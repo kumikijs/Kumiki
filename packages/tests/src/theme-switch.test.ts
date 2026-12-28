@@ -205,9 +205,7 @@ describe("switching app.theme through its slot", () => {
     // The classes stay, so a settled element keeps its end state (fill-mode).
     expect(root.querySelector("#sw")?.classList.contains("kumiki-anim")).toBe(true);
     expect(root.querySelector("#risen")?.classList.contains("kumiki-motion")).toBe(true);
-    expect(document.getElementById("kumiki-motions")?.textContent).toContain(
-      "[data-kumiki-settled]",
-    );
+    expect(document.head.textContent).toContain("[data-kumiki-settled]");
 
     // An ordinary re-render after the switch still animates what it inserts.
     await press(root, "Reveal");

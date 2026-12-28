@@ -107,6 +107,9 @@ defineKumikiElement("cart-counter", createApp, {
   of a plain type (`Int`, `Text`) takes any value, so check it in the host, `NaN` from `parse` too.
 - `shadow: true` renders into a shadow root, so the host page's CSS and the app's do not reach each
   other. Without it the app renders into the element's own children and the page's CSS applies.
+- Several apps on a page each keep their own themes and motions. The first one mounted in the
+  document paints the page with its theme's `bg`, `fg` and font, and any other, or one in a shadow
+  root, paints its own element.
 - In TSX the tag needs a declaration in the host's JSX types, as any custom element does.
 
 ## The app and the host talking

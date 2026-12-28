@@ -3,7 +3,7 @@ import { defineKumikiElement } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareApp, lifecycleReducer, mountApp } from "./helpers/app.ts";
 import { captureConsole } from "./helpers/console.ts";
-import { freshRoot, freshTag, type SlotElement } from "./helpers/dom.ts";
+import { control, freshRoot, freshTag, ownSheet, type SlotElement } from "./helpers/dom.ts";
 import { tick } from "./helpers/time.ts";
 
 const CAP = "telemetry.track";
@@ -260,7 +260,7 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     const el = document.createElement(tag);
     host.appendChild(el);
     // Motion styles always inject: they carry the prefers-reduced-motion guard.
-    expect(el.shadowRoot?.getElementById("kumiki-motions")).toBeTruthy();
+    expect(el.shadowRoot?.getElementById("kumiki-animations")).toBeTruthy();
   });
 
   it("scopes theme background to the shadow container, leaving document.body untouched", () => {
@@ -276,9 +276,9 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     defineKumikiElement(tag, app, { shadow: true });
     const el = document.createElement(tag);
     host.appendChild(el);
-    const container = el.shadowRoot?.querySelector("div");
-    expect(container?.style.background).toBe("#101010");
-    expect(el.shadowRoot?.getElementById("kumiki-theme-base")).toBeTruthy();
+    const container = control(el.shadowRoot as ShadowRoot, "div");
+    expect(container.style.background).toBe("#101010");
+    expect(ownSheet(container, "theme")?.textContent).toContain("#222222");
     expect(document.body.style.background).toBe(bodyBefore);
   });
 

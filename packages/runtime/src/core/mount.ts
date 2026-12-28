@@ -18,6 +18,7 @@ import { makeReconcileDiag, quietSink } from "./reconcile-diag.ts";
 import {
   fromLogger,
   holdsCaughtPanic,
+  pageTaken,
   type RenderPanicSink,
   recordRenderPanic,
   registerAppRoot,
@@ -34,7 +35,7 @@ import {
   volatileAtPanic,
   volatileValues,
 } from "./slot-write.ts";
-import { useStyleRoot } from "./style-root.ts";
+import { dropStyles, openStyles } from "./style-root.ts";
 import { resolvedThemeName } from "./theme.ts";
 import { makeMappingTileCtx, type TileElementMap } from "./tile-ctx.ts";
 import {
@@ -178,11 +179,13 @@ export function mountCore(
   if (!("route" in app.live)) {
     app.live.route = emptyRoute();
   }
-  // Which root is written to is the page's, and another app may be mounted under another one.
-  const writeOwnStyles = (): void =>
-    useStyleRoot(options.styleRoot ?? document, options.styleHost ?? null);
-  writeOwnStyles();
-  ensureBaseSheet();
+  const hasPage = !options.styleRoot && !pageTaken(target);
+  const styles = openStyles(
+    options.styleRoot,
+    options.styleHost ?? (hasPage ? document.body : undefined),
+  );
+  (app as MountedApp)._styles = styles;
+  ensureBaseSheet(styles);
   const { routing, motion, theming } = options;
   (app as MountedApp)._motion = motion;
   const base = options.base ?? app.base;
@@ -242,6 +245,7 @@ export function mountCore(
     const view = newView(into, served);
     views.push(view);
     registerAppRoot(into, app);
+    theming?.enter(app, into);
     withRenderingApp(app, boundaryPanics, () => {
       oweFocus([withRenderingView(view.target, () => renderPass(view))]);
     });
@@ -284,7 +288,6 @@ export function mountCore(
   };
   const renderPass = (view: MountView): PassResult => {
     const target = view.target;
-    writeOwnStyles();
     const endPass = autoFocus?.beginPass(view, view.served && !view.root);
     const focus = snapshotFocus(target);
     theming?.reapply(app);
@@ -593,7 +596,7 @@ export function mountCore(
   routing?.installNavEffects(app, nav);
   for (const installer of options.builtins ?? []) installer(app, nav);
 
-  theming?.applyInitial(app);
+  theming?.enter(app, target);
 
   const seams = app as MountedApp & { _holdLeave?: HoldLeave; _closeOnDispose?: CloseOnDispose };
   seams._rerender = render;
@@ -712,6 +715,7 @@ export function mountCore(
     const step = (run: () => void): void => collectThrows(failed, run);
     step(() => view.target.replaceChildren());
     step(() => unregisterAppRoot(view.target, app));
+    step(() => theming?.leave(app, view.target, views.length === 0));
     if (views.length === 0) {
       disposed = true;
       mountedShapes.delete(app);
@@ -728,6 +732,7 @@ export function mountCore(
       step(() => effects?.dispose());
       step(() => episode?.endBindRun());
       step(() => titlePage?.(null));
+      dropStyles(styles);
     }
     rethrowCollected("throws disposing the app", failed);
   }

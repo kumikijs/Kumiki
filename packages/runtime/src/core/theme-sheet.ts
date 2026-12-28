@@ -15,8 +15,10 @@ export const HOST_STYLES: readonly [property: string, ...path: string[]][] = [
 export const themeText = (theme: Theme | null, ...path: string[]): string | undefined =>
   valueAt(theme, path, false);
 
-/** The rules by which the tiles follow `theme`. */
-export function themeSheet(theme: Theme): string {
+/** The rules by which the tiles that `within` matches follow `theme`. */
+export function themeSheet(theme: Theme, within: string): string {
+  const tiles = (...kinds: string[]): string =>
+    `:is(${kinds.map((kind) => `[data-kumiki-tile="${kind}"]`).join(", ")})${within}`;
   const text = (...path: string[]): string | undefined => themeText(theme, ...path);
   const page = text("colors", "bg") ?? "#fff";
   const surface = text("colors", "surface") ?? page;
@@ -27,46 +29,46 @@ export function themeSheet(theme: Theme): string {
     builtIn.find((color) => contrast(color, page) >= 4.5 && contrast(color, surface) >= 4.5);
   const link = read("primary", "#0070f3", "#0058c0", "#7ab8ff");
   return asDefaults(`
-[data-kumiki-tile="card"], [data-kumiki-tile="modal-content"], [data-kumiki-tile="drawer-content"], [data-kumiki-tile="popover-content"] {
+${tiles("card", "modal-content", "drawer-content", "popover-content")} {
   background: ${surface};
 }
-[data-kumiki-tile="card"] {
+${tiles("card")} {
   border: 1px solid ${border};
   box-shadow: ${text("shadow", "sm") ?? "0 1px 2px rgba(0,0,0,0.08)"};
 }
-[data-kumiki-tile="modal"], [data-kumiki-tile="drawer"], [data-kumiki-tile="popover"] { color: ${fg} }
-[data-kumiki-tile="button"], [data-kumiki-tile="input"], [data-kumiki-tile="textarea"], [data-kumiki-tile="select"] {
+${tiles("modal", "drawer", "popover")} { color: ${fg} }
+${tiles("button", "input", "textarea", "select")} {
   background: ${surface};
   color: ${fg};
   border: 1px solid ${border};
 }
-[data-kumiki-tile="button"] {
+${tiles("button")} {
   padding: 6px 12px;
   cursor: pointer;
   border-radius: ${text("radius", "md") ?? "8px"};
 }
-[data-kumiki-tile="button"]:hover { filter: brightness(0.97) }
-[data-kumiki-tile="input"], [data-kumiki-tile="textarea"], [data-kumiki-tile="select"] {
+${tiles("button")}:hover { filter: brightness(0.97) }
+${tiles("input", "textarea", "select")} {
   font: inherit;
   padding: 6px 10px;
   border-radius: ${text("radius", "sm") ?? "4px"};
 }
-[data-kumiki-tile="input"]:focus, [data-kumiki-tile="textarea"]:focus, [data-kumiki-tile="select"]:focus {
+${tiles("input", "textarea", "select")}:focus {
   outline: 2px solid ${text("colors", "primary") ?? "#0070f3"};
   outline-offset: 1px;
 }
-[data-kumiki-tile]::placeholder { color: inherit; opacity: ${contrast(fg, surface) >= 7 ? 0.75 : 1} }
-[data-kumiki-tile="link"] { color: ${link ?? fg}; text-decoration: ${link ? "none" : "underline"} }
-[data-kumiki-tile="link"]:hover { text-decoration: underline }
-[data-kumiki-tile="error"] { color: ${read("danger", "#c00", "#ff8a80") ?? fg} }
-[data-kumiki-tile="divider"] { color: ${border} }
-[data-kumiki-tile="skeleton"] { background: color-mix(in srgb, ${fg} 12%, transparent) }
-[data-kumiki-tile="heading"] {
+[data-kumiki-tile]${within}::placeholder { color: inherit; opacity: ${contrast(fg, surface) >= 7 ? 0.75 : 1} }
+${tiles("link")} { color: ${link ?? fg}; text-decoration: ${link ? "none" : "underline"} }
+${tiles("link")}:hover { text-decoration: underline }
+${tiles("error")} { color: ${read("danger", "#c00", "#ff8a80") ?? fg} }
+${tiles("divider")} { color: ${border} }
+${tiles("skeleton")} { background: color-mix(in srgb, ${fg} 12%, transparent) }
+${tiles("heading")} {
   font-size: ${text("typography", "size", "xl") ?? "28px"};
   font-weight: 700;
   margin: 0 0 8px;
 }
-[data-kumiki-tile="markdown"] p { margin: 0 0 12px }
+${tiles("markdown")} p { margin: 0 0 12px }
 `);
 }
 
