@@ -38,6 +38,8 @@ export type BindScope = Map<string, string>;
 export type EvalCtx = {
   gen: GenCtx;
   localBinds: BindScope;
+  /** Every identifier declared so far in the body this belongs to, shadowed ones included. */
+  issued: Set<string>;
   /**
    * Inside a reducer, the slots it writes: a read of one takes the write pending in `_next` over
    * the value in `_live`.
@@ -56,11 +58,16 @@ export function makeEvalCtx(
 ): EvalCtx {
   const localBinds: BindScope =
     locals instanceof Map ? new Map(locals) : new Map([...locals].map((n) => [n, jsBinding(n)]));
-  return { gen, localBinds, pendingWrites };
+  return { gen, localBinds, issued: new Set(localBinds.values()), pendingWrites };
 }
 
 export function childCtx(ctx: EvalCtx): EvalCtx {
-  const child = makeEvalCtx(ctx.gen, ctx.localBinds, ctx.pendingWrites);
+  const child: EvalCtx = {
+    gen: ctx.gen,
+    localBinds: new Map(ctx.localBinds),
+    issued: ctx.issued,
+    pendingWrites: ctx.pendingWrites,
+  };
   if (ctx.volatileBinds) child.volatileBinds = ctx.volatileBinds;
   return child;
 }
@@ -73,7 +80,7 @@ export function addBind(ctx: EvalCtx, name: string): EvalCtx {
 }
 
 export function declareBind(ctx: EvalCtx, name: string): string {
-  const js = freshBinding(ctx.localBinds, name);
+  const js = freshBinding(ctx.issued, name);
   ctx.localBinds.set(name, js);
   if (ctx.volatileBinds?.has(name)) {
     ctx.volatileBinds = new Set([...ctx.volatileBinds].filter((held) => held !== name));
@@ -86,14 +93,16 @@ export function bindRef(ctx: EvalCtx, name: string): string {
   return ctx.localBinds.get(name) ?? jsBinding(name);
 }
 
-function freshBinding(scope: BindScope, name: string): string {
+/**
+ * An identifier nothing in the body has declared. A shadowed one stays taken: the declaration that
+ * shadows it may sit in the same block, and may read it.
+ */
+function freshBinding(issued: Set<string>, name: string): string {
   const base = jsBinding(name);
-  if (!scope.has(name)) return base;
-  const taken = new Set(scope.values());
-  for (let n = 1; ; n++) {
-    const candidate = `${base}$${n}`;
-    if (!taken.has(candidate)) return candidate;
-  }
+  let js = base;
+  for (let n = 1; issued.has(js); n++) js = `${base}$${n}`;
+  issued.add(js);
+  return js;
 }
 
 function mapSpecialChars(name: string): string {
