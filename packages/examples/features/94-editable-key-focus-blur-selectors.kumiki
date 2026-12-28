@@ -1,6 +1,6 @@
 # Feature: `ui.key` / `ui.focus` / `ui.blur` on an `editable` — the selector
 # form of the three events the runtime attaches to whatever element a tile
-# produced. A `<div contenteditable="true">` is focusable without a
+# produced. A `<div contenteditable="plaintext-only">` is focusable without a
 # `tabindex`, so all three reach it natively; writing the handler on the tile
 # (`editable(onFocus=entered)`) is the other spelling of the same wiring.
 #

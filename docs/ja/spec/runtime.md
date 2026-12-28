@@ -594,7 +594,7 @@ renderer が `WeakMap<HTMLElement, Handlers>` に現在の handler を格納し�
 一度も持たない tile には何も張らない。
 
 **value 書き込みのガード**  テキスト入力（`input`, `textarea`, `editable`）は
-`.value === newNode.value`（`editable` は `textContent`）のときは代入を skip
+フィールドがすでに `newNode.value`（`editable` は `newNode.text`）を表示しているときは代入を skip
 （typing 中のキャレット reset を回避）。加えて `compositionstart` から
 `compositionend` の間は書き込み自体を skip する — JP/CN/KR IME で候補ウィンドウ
 表示中に上書きすると変換候補が中断され失われるため。slider は

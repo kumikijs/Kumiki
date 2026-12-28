@@ -637,7 +637,7 @@ conditional branch that introduces one later. A tile that never carries one
 registers nothing.
 
 **Value-write guards.** Text inputs (`input`, `textarea`, `editable`) skip
-the `.value` / `.textContent` assignment when it already matches
+the assignment of the text when the field already shows
 `newNode.value` / `newNode.text` (so typing does not reset the caret) and
 skip it entirely while an IME composition is in flight (`compositionstart`
 → `compositionend`) so the browser's JP/CN/KR candidate window is not

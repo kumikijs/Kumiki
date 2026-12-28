@@ -20,8 +20,36 @@ import {
   writeBind,
 } from "./_shared.ts";
 
+/**
+ * The content that shows `text` in an `editable`. The line break that ends a content starts no line,
+ * so a text ending in one takes another, as a browser adds one when Enter is pressed at the end.
+ */
+export function drawnText(text: string): string {
+  return text.endsWith("\n") ? `${text}\n` : text;
+}
+
+/**
+ * The text an `editable` shows. A browser writes a line break as a newline or a `<br>`, or gives the
+ * line a block where it edits rich text only.
+ */
+function textIn(div: HTMLElement): string {
+  let text = "";
+  const read = (node: Node): void => {
+    for (const child of node.childNodes) {
+      if (child.nodeType === Node.TEXT_NODE) text += child.nodeValue;
+      else if (child.nodeName === "BR") text += "\n";
+      else {
+        if (/^(DIV|P)$/.test(child.nodeName) && text && !text.endsWith("\n")) text += "\n";
+        read(child);
+      }
+    }
+  };
+  read(div);
+  return text.replace(/\n$/, "");
+}
+
 function showEditable(div: HTMLElement, text: string): void {
-  const was = div.textContent ?? "";
+  const was = textIn(div);
   if (was === text) return;
   const selection = activeIn(div) === div ? document.getSelection() : null;
   let caret: number | undefined;
@@ -31,7 +59,7 @@ function showEditable(div: HTMLElement, text: string): void {
     before.setEnd(selection.focusNode, selection.focusOffset);
     caret = before.toString().length;
   }
-  div.textContent = text;
+  div.textContent = drawnText(text);
   if (caret !== undefined) selection?.collapse(div.firstChild ?? div, caretIn(text, was, caret));
 }
 
@@ -46,16 +74,17 @@ function handlersOf(
 export const editableTile: TileRenderer<"editable"> = (node) => {
   const div = document.createElement("div");
   div.dataset.kumikiTile = "editable";
-  div.contentEditable = "true";
+  // A line break is part of the text, and spaces side by side are too.
+  div.style.whiteSpace = "pre-wrap";
   const id = tileId(node);
   if (id) div.id = id;
   if (node.bind) bindDataset(div, node.bind, node.bindPath);
-  div.textContent = node.text ?? "";
+  div.textContent = drawnText(node.text ?? "");
   installCompositionGuard(div);
   setHandlers(div, handlersOf(div, node));
   div.addEventListener("input", () => {
     const state = INPUT_STATE.get(div);
-    const value = div.textContent ?? "";
+    const value = textIn(div);
     if (state?.bind) {
       const app = liveApp(div);
       if (app) writeBind(app, div, state.bind, state.bindPath, value);

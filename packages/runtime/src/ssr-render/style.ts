@@ -73,6 +73,8 @@ function baseDecls(node: TileNode): StyleDecl[] {
     case "error":
       // The colour is the whole of what says "this is an error" before the theme stylesheet arrives, and it is the renderer's own, not a prop's.
       return [["color", "#c00"]];
+    case "editable":
+      return [["white-space", "pre-wrap"]];
     case "divider":
       // A vertical rule separates columns rather than rows: it takes its height from the row it is in and draws on its left edge, an `<hr>`'s own border being the horizontal one.
       return node.props?.orientation === "vertical" ? VERTICAL_DIVIDER_DECLS : [];

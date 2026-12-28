@@ -491,11 +491,13 @@ page(heading("Inbox"), title="Inbox (" + unread.show + ")")
 | `select` | セレクト | `bind`, `options` (List of `{label, value}`), `placeholder`, `onChange` |
 | `slider` | スライダー | `bind`, `value`, `min`, `max`, `step`, `onChange` |
 | `switch` | トグル | `value`, `onClick`, `onChange` |
-| `editable` | contenteditable なテキストフィールド —— `<div contenteditable="true">` で、`input` のたびに `textContent` をプレーンテキストとして書き戻す | `bind`, `text`（位置引数でも名前付きでも。`bind` が無いときだけ読む）, `id` |
+| `editable` | テキストの大きさに合わせて広がるテキストフィールド —— `<div contenteditable="plaintext-only">` で、`input` のたびに書き戻す | `bind`, `text`（位置引数でも名前付きでも。`bind` が無いときだけ読む）, `id` |
 
 `button` の `text` はラベルで、ほかと同じくどちらで書いても 1 つの prop である（[言語 §1.7.1](./language.md#_1-7-1-構文)）：`button() {text: "Save"}` は `Save` を表示する。`button` の `loading` はボタンを無効化し、`aria-busy` を付け、ラベルの手前にスピナーを置く（[フォーム §5.8](./forms.md#_5-8-ui-during-submission)）。`disabled` は単独で無効化する。`variant` は `data-kumiki-variant` 属性になる——`class` やテーマのスタイルシートが選択するためのフックである。Kumiki はどの variant 名にも見た目を同梱しない：「ghost」ボタンがどう見えるべきかはデザインの決定であり、ここで発明すればそれは言語機能になってしまう。
 
 `check` の `label` と `radio` の `label` はボックスの横に出るテキストで、両者を包む `<label>` の中、`<input>` の後ろの `<span>` になる。クライアントでもサーバーレンダリングでも同じで、ラベルが空なら何も出さない。ラベルはタイルのテキストと同じくその値の `show`（[§2.2.7](#_2-2-7-int-float)）であり、`Bytes` はその base64、バリアントはそのタグになる。`radio` の `group` はその `<input>` の `name` 属性であり、それを共有するラジオが 1 つの組になるのはこのためである（[フォーム §5.5.2](./forms.md#_5-5-2-radio)）。`slider` の `value` は[フォーム §5.3](./forms.md#_5-3-入力要素の共通-props) の一方向の値である：スライダーはそれを表示し、reducer が変えればそれに追従する。`bind` が併記されていればそちらが読まれる（[W0216](./errors.md#w0216-selection-beside-bind-warning)）。`group` も `value` も、引数としても props ブロックにも書ける。
+
+`editable` が保持するのはテキストだけである。Enter を押すと、画面と同じように slot でも行が始まり、`"\n"` として入る。テキストは改行と空白をそのまま表示し（`white-space: pre-wrap`）、これはクライアントでもサーバーレンダリングでも同じである。ブラウザは書式のショートカットを受け付けず、貼り付けやドロップではマークアップを除いたテキストだけを入れる。動く例：[419-editable-lines](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/419-editable-lines.kumiki)。`plaintext-only` を持たないブラウザ（136 より前の Firefox）には、代わりに `contenteditable="true"` を渡す。そこでは次に描画されるまで書式が画面に残るが、slot に入るのは改行も含めてテキストだけである。
 
 ### 2.3.5 フォーム
 
