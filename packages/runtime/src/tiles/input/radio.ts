@@ -6,11 +6,13 @@ import {
   clearBindDataset,
   controlPayload,
   INPUT_STATE,
+  type InputHandlers,
   inputHandlers,
   liveApp,
   reconcileId,
   setHandlers,
   setStringAttr,
+  showDrawnValue,
   tileId,
   valueKey,
   writeBind,
@@ -49,6 +51,27 @@ function setRadioValue(inp: HTMLInputElement, value: unknown): void {
   if (inp.getAttribute("value") !== key) inp.setAttribute("value", key);
 }
 
+function handlersOf(
+  inp: HTMLInputElement,
+  node: Parameters<TileRenderer<"radio">>[0],
+): InputHandlers {
+  const { selected } = node;
+  return selected === undefined
+    ? inputHandlers(node)
+    : inputHandlers(node, () => {
+        inp.checked = selected;
+      });
+}
+
+/** The radios the browser lets one be chosen of with `inp`, that one included. */
+function radiosBeside(inp: HTMLInputElement): HTMLInputElement[] {
+  if (!inp.name) return [inp];
+  const root = inp.getRootNode() as Document | ShadowRoot;
+  return [...root.querySelectorAll<HTMLInputElement>('input[type="radio"]')].filter(
+    (other) => other.name === inp.name && other.form === inp.form,
+  );
+}
+
 export const radioTile: TileRenderer<"radio"> = (node) => {
   const wrap = document.createElement("label");
   wrap.dataset.kumikiTile = "radio";
@@ -61,7 +84,7 @@ export const radioTile: TileRenderer<"radio"> = (node) => {
   wrap.appendChild(inp);
   syncLabel(wrap, node.props);
   if (node.bind) bindDataset(inp, node.bind, node.bindPath);
-  setHandlers(inp, inputHandlers(node));
+  setHandlers(inp, handlersOf(inp, node));
   setRadioValue(inp, node.value);
   inp.addEventListener("change", () => {
     const state = INPUT_STATE.get(inp);
@@ -69,8 +92,14 @@ export const radioTile: TileRenderer<"radio"> = (node) => {
       const app = liveApp(inp);
       if (app) writeBind(app, inp, state.bind, state.bindPath, RADIO_VALUE.get(inp));
     }
-    if (state?.onClick) state.onClick(controlPayload(wrap, state, {}));
-    if (state?.onChange) state.onChange(controlPayload(wrap, state, { checked: inp.checked }));
+    const { checked } = inp;
+    try {
+      if (state?.onClick) state.onClick(controlPayload(wrap, state, {}));
+      if (state?.onChange) state.onChange(controlPayload(wrap, state, { checked }));
+    } finally {
+      // Choosing one has cleared the one chosen before, which gets no event of its own.
+      for (const radio of radiosBeside(inp)) showDrawnValue(radio);
+    }
   });
   applyControlState(inp, node.props);
   return wrap;
@@ -86,7 +115,7 @@ export const radioPatcher: TilePatcher<"radio"> = (el, _oldNode, newNode) => {
     if (inp.checked !== nextChecked) inp.checked = nextChecked;
     if (newNode.bind) bindDataset(inp, newNode.bind, newNode.bindPath);
     else clearBindDataset(inp);
-    setHandlers(inp, inputHandlers(newNode));
+    setHandlers(inp, handlersOf(inp, newNode));
     setRadioValue(inp, newNode.value);
   }
   syncLabel(wrap, newNode.props);

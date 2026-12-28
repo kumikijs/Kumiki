@@ -1,0 +1,136 @@
+{
+  "steps": [
+    {
+      "label": "a topping is taken",
+      "do": {
+        "click": "#olives"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Small with olives for table 7, spice 1, note []"],
+        "elementState": {
+          "#olives input": {
+            "checked": true
+          }
+        }
+      }
+    },
+    {
+      "label": "so is a second",
+      "do": {
+        "click": "#basil"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Small with olives and basil for table 7, spice 1, note []"],
+        "elementState": {
+          "#basil input": {
+            "checked": true
+          }
+        }
+      }
+    },
+    {
+      "label": "a third is not, and its box is empty again",
+      "do": {
+        "click": "#onion"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Small with olives and basil for table 7, spice 1, note []"],
+        "elementState": {
+          "#onion input": {
+            "checked": false
+          },
+          "#olives input": {
+            "checked": true
+          }
+        }
+      }
+    },
+    {
+      "label": "the size that is sold out leaves the one chosen",
+      "do": {
+        "click": "#Large"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Small with olives and basil for table 7, spice 1, note []"],
+        "elementState": {
+          "#Large input": {
+            "checked": false
+          },
+          "#Small input": {
+            "checked": true
+          }
+        }
+      }
+    },
+    {
+      "label": "another is chosen",
+      "do": {
+        "click": "#Medium"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Medium with olives and basil for table 7, spice 1, note []"],
+        "elementState": {
+          "#Medium input": {
+            "checked": true
+          },
+          "#Small input": {
+            "checked": false
+          }
+        }
+      }
+    },
+    {
+      "label": "a table number is typed",
+      "do": {
+        "fill": "#table",
+        "value": "12"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Medium with olives and basil for table 12, spice 1, note []"],
+        "elementState": {
+          "#table": {
+            "value": "12"
+          }
+        }
+      }
+    },
+    {
+      "label": "one too long is not taken up",
+      "do": {
+        "fill": "#table",
+        "value": "123"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Medium with olives and basil for table 12, spice 1, note []"],
+        "elementState": {
+          "#table": {
+            "value": "12"
+          }
+        }
+      }
+    },
+    {
+      "label": "nor is more spice than the kitchen has",
+      "do": {
+        "fill": "#spice",
+        "value": "5"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Medium with olives and basil for table 12, spice 1, note []"],
+        "elementState": {
+          "#spice": {
+            "value": "1"
+          }
+        }
+      }
+    }
+  ]
+}

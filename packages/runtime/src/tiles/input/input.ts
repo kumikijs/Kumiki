@@ -4,6 +4,7 @@ import {
   bindDataset,
   clearBindDataset,
   controlPayload,
+  handled,
   IME_COMPOSING,
   INPUT_STATE,
   type InputHandlers,
@@ -13,6 +14,8 @@ import {
   reconcileId,
   setHandlers,
   setStringAttr,
+  showDrawnValue,
+  showText,
   tileId,
   writeBind,
 } from "./_shared.ts";
@@ -28,16 +31,37 @@ function setBooleanAttr(inp: HTMLElement, name: string, on: boolean): void {
 type InputNode = Parameters<TileRenderer<"input">>[0];
 
 /** The handler slot for an input, with the reader its bound slot's type needs. */
-function withParse(h: InputHandlers, node: InputNode): InputHandlers {
+function handlersOf(inp: HTMLInputElement, node: InputNode): InputHandlers {
+  const { value } = node;
+  const h =
+    value === undefined || inp.type === "file"
+      ? inputHandlers(node)
+      : inputHandlers(node, () => {
+          if (!readsSame(node, inp.value)) showText(inp, value);
+        });
   if (node.parse) h.parse = node.parse;
   return h;
 }
 
+/** Whether `text` is another way to write the value of `node`, as `1.0` is of 1 on the way to 1.05. */
 function readsSame(node: InputNode, text: string): boolean {
-  if (!node.parse) return false;
+  if (!node.parse) {
+    return node.type === "number" && text !== "" && Number(text) === Number(node.value);
+  }
   const shown = node.parse.read(text);
   const held = node.parse.read(node.value ?? "");
   return shown._tag === "Some" && held._tag === "Some" && shown._0 === held._0;
+}
+
+/** The types a browser takes part by part, each part making a date or time of its own on the way. */
+const IN_PARTS = new Set(["date", "datetime-local", "month", "week", "time"]);
+
+const TYPING_PARTS = new WeakSet<HTMLElement>();
+
+/** Hands an event of `inp` to `handle`. A number, date or time still being typed is left there. */
+function handledIn(inp: HTMLInputElement, handle: () => void): void {
+  if (inp.validity?.badInput || TYPING_PARTS.has(inp)) handle();
+  else handled(inp, handle);
 }
 
 function applyLimits(inp: HTMLInputElement, node: InputNode): void {
@@ -63,19 +87,22 @@ export const inputTile: TileRenderer<"input"> = (node) => {
     inp.value = node.value ?? "";
     installCompositionGuard(inp);
   }
-  setHandlers(inp, withParse(inputHandlers(node), node));
+  setHandlers(inp, handlersOf(inp, node));
   inp.addEventListener("input", () => {
     const state = INPUT_STATE.get(inp);
     if (state?.bind && inp.type !== "file") {
       const app = liveApp(inp);
       if (app) writeBind(app, inp, state.bind, state.bindPath, inp.value, state.parse);
     }
-    if (state?.onInput) state.onInput(controlPayload(inp, state, { value: inp.value }));
+    const onInput = state?.onInput;
+    if (onInput) {
+      handledIn(inp, () => onInput(controlPayload(inp, state, { value: inp.value })));
+    }
   });
   inp.addEventListener("change", () => {
     const state = INPUT_STATE.get(inp);
-    if (!state?.onChange) return;
     if (inp.type === "file") {
+      if (!state?.onChange) return;
       const list = inp.files;
       const files: Array<{ name: string; size: number; type: string; _file: File }> = [];
       if (list) {
@@ -86,8 +113,15 @@ export const inputTile: TileRenderer<"input"> = (node) => {
       }
       state.onChange(controlPayload(inp, state, { files }));
     } else {
-      state.onChange(controlPayload(inp, state, { value: inp.value }));
+      handledIn(inp, () => state?.onChange?.(controlPayload(inp, state, { value: inp.value })));
     }
+  });
+  inp.addEventListener("keydown", () => {
+    if (IN_PARTS.has(inp.type)) TYPING_PARTS.add(inp);
+  });
+  inp.addEventListener("blur", () => {
+    TYPING_PARTS.delete(inp);
+    showDrawnValue(inp);
   });
   applyControlState(inp, node.props);
   return inp;
@@ -108,9 +142,9 @@ export const inputPatcher: TilePatcher<"input"> = (el, _oldNode, newNode) => {
     else clearBindDataset(inp);
     const nextValue = newNode.value ?? "";
     if (inp.value !== nextValue && !IME_COMPOSING.has(inp) && !readsSame(newNode, inp.value)) {
-      inp.value = nextValue;
+      showText(inp, nextValue);
     }
   }
-  setHandlers(inp, withParse(inputHandlers(newNode), newNode));
+  setHandlers(inp, handlersOf(inp, newNode));
   applyControlState(el, (newNode as { props?: TileProps }).props);
 };

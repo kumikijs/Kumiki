@@ -1,0 +1,41 @@
+# Feature (forms.md): a control with a one-way `value=` shows what the slot holds.
+#
+# Each control here goes through a reducer that takes up some of what the user does and
+# not the rest: at most two toppings, a size that is not sold out, a table number of two
+# characters, no more spice than 3. What it does not take up is gone from the control
+# once the reducer has run, so the page shows the order as it is. A `ui.change` reducer
+# hears a field as the user leaves it, so the note stays as it is typed until then.
+
+type Size = Small | Medium | Large
+
+slot toppings : Set(Text) = []
+slot size     : Size      = Small
+slot table    : Text      = "7"
+slot spice    : Int       = 1
+slot note     : Text      = ""
+
+reducer pick on=ui.change(Topping) do=
+    if toppings.has($el.name) || toppings.size < 2 then toppings := toppings.toggle($el.name)
+reducer sized  on=ui.change(SizeRadio) do= if $el.of != Large then size := $el.of
+reducer seated on=ui.input(Table)      do= if $event.value.length <= 2 then table := $event.value
+reducer spiced on=ui.change(Spice)     do= if $event.value <= 3 then spice := $event.value
+reducer noted  on=ui.change(Note)      do= note := $event.value.trim
+
+tile Topping   in=Text = check(value=toppings.has($1), label=$1) {name: $1, id: $1}
+tile SizeRadio in=Size = radio(group="size", selected=size == $1, label=$1.show) {of: $1, id: $1.show}
+tile Table = input(value=table, id="table", aria-label="Table")
+tile Spice = slider(value=spice, min=0, max=5, id="spice", aria-label="Spice")
+tile Note  = input(value=note, id="note", aria-label="Note")
+
+tile App = column(
+  row(for t in ["olives", "basil", "onion"] Topping(t)),
+  row(for s in [Small, Medium, Large] SizeRadio(s)),
+  Table,
+  Spice,
+  Note,
+  text(size.show + " with " + toppings.to-list.join(" and ") + " for table " + table + ", spice " + spice.show + ", note [" + note + "]"))
+
+app OneWayValue
+  caps   = []
+  routes = {"/" -> App}
+  init   = []

@@ -149,7 +149,7 @@ Do not write `onSubmit` on the form itself. For the submit handler, write `ui.su
 | prop | Type | Meaning |
 |---|---|---|
 | `bind` | slot, or a path into one ([§5.1](#_5-1-two-way-binding-of-individual-inputs)) | Two-way binding |
-| `value` | expr | One-way value (instead of `bind`; updated in a reducer) |
+| `value` | expr | One-way value (instead of `bind`; updated in a reducer, [§5.3.4](#_5-3-4-one-way-value)) |
 | `onChange` | reducer name | Reducer called when the value changes |
 | `onInput` | reducer name | Called on the input event (more frequent than onChange) |
 | `placeholder` | `Text` | Placeholder (`input` / `textarea` / `select`) |
@@ -214,6 +214,35 @@ A served page ([Runtime §10.6.1](./runtime.md#_10-6-1-ssr)) does not carry `aut
 
 ---
 
+### 5.3.4 One-way `value`
+
+A control given its value with `value=` rather than `bind=` shows that value and writes nothing. What the user does to it goes to the reducer on its event, and the reducer decides what becomes of it:
+
+```kumiki fragment
+tile Topping in=Text = check(value=toppings.has($1), label=$1) {name: $1}
+
+reducer pick on=ui.change(Topping)
+    do= if toppings.has($el.name) || toppings.size < 2
+          then toppings := toppings.toggle($el.name)
+```
+
+Once the event has been handled, the control shows the value its tile was last rendered with. A third topping ticked above is refused, so its box is empty again. The same holds when no reducer wrote anything, when one wrote another value than the one chosen, and when no reducer listens at all. The `selected` of a `radio` and the `text` of an `editable` are one-way values too, and refusing the choice of a `radio` chooses the one of its `group` that was chosen before.
+
+When that is depends on the control:
+
+| Control | Shows its value again |
+|---|---|
+| `check`, `switch`, `radio`, `select` | after each change |
+| `slider` | after each change, and once it is let go while it is being dragged |
+| `input`, `textarea`, `editable` with a `ui.input` reducer (or an `onInput`) | after each input, or once an input method has composed the word |
+| `input`, `textarea`, `editable` without one | when the user leaves the field, after its `ui.change` reducer |
+
+A field keeps what is typed until the user leaves it when nothing listens for each input, so a reducer on `ui.change` receives the whole text. Text put back leaves the caret between the characters it was between. A number is left as it is written while it reads as the value, as `1.0` does on the way to `1.05`, and so is a number, date or time the user is part of the way through typing, until they leave the field.
+
+A control given neither a `bind` nor a value holds what the user gives it, and the program does not change it. A bound control that shows a value its slot refused keeps it, with the message of the refinement ([§5.1.2](#_5-1-2-handling-of-refinement)).
+
+Working example: [417-one-way-value-follows-the-slot](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/417-one-way-value-follows-the-slot.kumiki).
+
 ## 5.4 Delivering Individual Input Events to a reducer
 
 When `bind` is not enough (e.g., you want to run custom processing on every input), wrap that input in a **dedicated small tile** and receive `ui.input` / `ui.change`:
@@ -259,7 +288,7 @@ tile FilterSelect = select(
 |---|---|---|
 | `bind=<slot>` | `bind=filter` | Directly tied to a single slot. Updates the slot automatically on change |
 | `bind=<path>` | `bind=draft.priority`, `bind=issues[id].status` | Bind to a path into a slot: a field, `.get` or an index. Immutable update via `_setPath` |
-| `value=<expr>` | `value=issues[id].status` | **Read-only display**. Handle change yourself in a `ui.change(SelectTile)` reducer |
+| `value=<expr>` | `value=issues[id].status` | **One-way**: shows the value and writes nothing ([§5.3.4](#_5-3-4-one-way-value)). Handle change yourself in a `ui.change(SelectTile)` reducer |
 
 In the `value=` form, on a change event the reducer subscribing to `ui.change(<SelectTile>)` is called, and you can receive the selected variant value via `$event.value`:
 

@@ -30,6 +30,7 @@ type FocusSnapshot = {
   selStart: number | null;
   selEnd: number | null;
   hasSelection: boolean;
+  value: string;
   /** Whether the pass took the control away with a change its user had yet to leave it for. */
   tookChange: () => boolean;
 };
@@ -56,6 +57,7 @@ function snapshotFocus(view: HTMLElement): FocusSnapshot | null {
     selStart: hasSelection ? el.selectionStart : null,
     selEnd: hasSelection ? el.selectionEnd : null,
     hasSelection,
+    value: el.value,
     tookChange: () => {
       el.removeEventListener("change", note, { capture: true });
       return tookChange;
@@ -91,7 +93,9 @@ function restoreFocus(snap: FocusSnapshot, before: Drawn, now: DrawnView): void 
   if (activeIn(el) !== el) return;
   if (tookChange && !CHANGE_TO_COME.has(el)) changeWhenLeft(el);
   if (!snap.hasSelection || snap.selStart === null || snap.selEnd === null) return;
-  const { selectionStart, selectionEnd } = el as HTMLInputElement;
+  const { value, selectionStart, selectionEnd } = el as HTMLInputElement;
+  // The patch that gave it another text has found the caret's place in it.
+  if (kept && value !== snap.value) return;
   if (selectionStart === snap.selStart && selectionEnd === snap.selEnd) return;
   try {
     (el as HTMLInputElement).setSelectionRange(snap.selStart, snap.selEnd);

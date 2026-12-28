@@ -3,7 +3,9 @@ import {
   applyControlState,
   bindDataset,
   clearBindDataset,
+  handled,
   INPUT_STATE,
+  type InputHandlers,
   inputHandlers,
   liveApp,
   reconcileId,
@@ -48,6 +50,16 @@ function applyScale(inp: HTMLInputElement, node: Parameters<TileRenderer<"slider
   }
 }
 
+function handlersOf(
+  inp: HTMLInputElement,
+  node: Parameters<TileRenderer<"slider">>[0],
+): InputHandlers {
+  const { value } = node;
+  return value == null
+    ? inputHandlers(node)
+    : inputHandlers(node, () => showValue(inp, String(value)));
+}
+
 export const sliderTile: TileRenderer<"slider"> = (node) => {
   const inp = document.createElement("input");
   inp.dataset.kumikiTile = "slider";
@@ -57,7 +69,7 @@ export const sliderTile: TileRenderer<"slider"> = (node) => {
   applyScale(inp, node);
   if (node.bind) bindDataset(inp, node.bind, node.bindPath);
   if (node.value != null) inp.value = String(node.value);
-  setHandlers(inp, inputHandlers(node));
+  setHandlers(inp, handlersOf(inp, node));
   trackDrag(inp);
   inp.addEventListener("input", () => {
     const state = INPUT_STATE.get(inp);
@@ -68,7 +80,7 @@ export const sliderTile: TileRenderer<"slider"> = (node) => {
   });
   inp.addEventListener("change", () => {
     const state = INPUT_STATE.get(inp);
-    if (state?.onChange) state.onChange({ ...(state.el ?? {}), value: Number(inp.value) });
+    handled(inp, () => state?.onChange?.({ ...(state.el ?? {}), value: Number(inp.value) }));
   });
   applyControlState(inp, node.props);
   return inp;
@@ -81,6 +93,6 @@ export const sliderPatcher: TilePatcher<"slider"> = (el, _oldNode, newNode) => {
   if (newNode.bind) bindDataset(inp, newNode.bind, newNode.bindPath);
   else clearBindDataset(inp);
   if (newNode.value != null) showValue(inp, String(newNode.value));
-  setHandlers(inp, inputHandlers(newNode));
+  setHandlers(inp, handlersOf(inp, newNode));
   applyControlState(el, (newNode as { props?: TileProps }).props);
 };

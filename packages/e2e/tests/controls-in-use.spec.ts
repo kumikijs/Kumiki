@@ -71,3 +71,95 @@ tile Off = button(text="Off")
   await expect(page.locator("#field")).toHaveJSProperty("disabled", true);
   await expect(page.locator("#field")).toHaveJSProperty("required", true);
 });
+
+test.describe("what a reducer does not take up of a one-way value", () => {
+  const digits = app(
+    `slot code : Text = "1234"
+reducer typed on=ui.input(Code) do=
+    if Int.parse($event.value).is-some then code := $event.value
+tile Code = input(value=code, id="code", aria-label="Code")
+`,
+    `Code, text("code " + code)`,
+  );
+
+  test("leaves the caret in the field where it was", async ({ page }) => {
+    await open(page, digits);
+    const code = page.locator("#code");
+    await code.focus();
+    await page.keyboard.press("Home");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.type("x");
+    await expect(code).toHaveValue("1234");
+    // Taken up, so what is typed next goes where the refused letter would have.
+    await page.keyboard.type("5y6");
+    await expect(code).toHaveValue("156234");
+    await expect(page.getByText("code 156234")).toBeVisible();
+  });
+
+  test("leaves the caret in an editable region where it was", async ({ page }) => {
+    await open(
+      page,
+      app(
+        `slot name : Text = "abcd"
+reducer typed on=ui.input(Name) do=
+    if not $event.value.contains("x") then name := $event.value
+tile Name = editable(text=name, id="name", aria-label="Name")
+`,
+        `Name, text("name " + name)`,
+      ),
+    );
+    await page.locator("#name").focus();
+    await page.keyboard.press("Home");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.type("x1x2");
+    await expect(page.locator("#name")).toHaveText("a12bcd");
+    await expect(page.getByText("name a12bcd")).toBeVisible();
+  });
+
+  test("is left alone in a number or a date until it is typed to its end", async ({ page }) => {
+    await open(
+      page,
+      app(
+        `slot price : Float = 1.0
+slot day   : Text  = "2026-03-04"
+reducer priced on=ui.input(Price) do= match Float.parse($event.value) with
+    | Some(f) -> price := f
+    | None    -> ()
+reducer dated on=ui.change(Day) do=
+    if $event.value.starts-with("202") then day := $event.value
+tile Price = input(type="number", step="any", value=price.show, id="price", aria-label="Price")
+tile Day   = input(type="date", value=day, id="day", aria-label="Day")
+`,
+        `Price, Day, text("price " + price.show + " on " + day)`,
+      ),
+    );
+    await page.locator("#price").focus();
+    await page.keyboard.press("End");
+    await page.keyboard.type(".05");
+    await expect(page.locator("#price")).toHaveValue("1.05");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("05062027");
+    await expect(page.getByText("price 1.05 on 2027-05-06")).toBeVisible();
+    // Out of the year and into it again, to type another.
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.type("1999");
+    await expect(page.locator("#day")).toHaveValue("1999-05-06");
+    await page.locator("#price").focus();
+    await expect(page.locator("#day")).toHaveValue("2027-05-06");
+  });
+
+  test("is gone from a field once an input method has composed it, and not before", async ({
+    page,
+  }) => {
+    await open(page, digits);
+    const code = page.locator("#code");
+    await code.focus();
+    await page.keyboard.press("End");
+    const ime = await page.context().newCDPSession(page);
+    await ime.send("Input.imeSetComposition", { text: "に", selectionStart: 1, selectionEnd: 1 });
+    await expect(code).toHaveValue("1234に");
+    await ime.send("Input.insertText", { text: "日" });
+    await expect(code).toHaveValue("1234");
+  });
+});
