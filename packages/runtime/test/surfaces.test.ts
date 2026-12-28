@@ -32,11 +32,20 @@ const button = (id: string, props: Record<string, unknown> = {}): TileNode => ({
   props: { id, ...props },
 });
 
-type Modal = { open?: boolean; onClose?: () => void; key?: string };
+type Surface = { open?: boolean; onClose?: () => void; key?: string; title?: string };
+type Kind = "modal" | "drawer" | "popover";
 
-const modal = (id: string, children: TileNode[], { onClose, key, ...rest }: Modal): TileNode =>
+const modal = (id: string, children: TileNode[], props: Surface): TileNode =>
+  surface("modal", id, children, props);
+
+const surface = (
+  kind: Kind,
+  id: string,
+  children: TileNode[],
+  { onClose, key, ...rest }: Surface,
+): TileNode =>
   ({
-    kind: "modal",
+    kind,
     children,
     props: { id, onClose },
     ...rest,
@@ -290,5 +299,143 @@ describe("a confirm", () => {
     expect(document.querySelector<HTMLDialogElement>("[data-kumiki-confirm]")?.open).toBe(true);
     answer(dialogs()[0], say);
     expect(focused()).toBe("asks");
+  });
+});
+
+describe.each(["drawer", "popover"] as const)("a %s", (kind) => {
+  const page = (open: boolean, onClose: (() => void) | undefined, opener = {}): TileNode[] => [
+    button("opener", opener),
+    { kind: "text", text: "beside", props: { id: "beside" } },
+    surface(kind, "s", [{ kind: "text", text: "in it", props: { id: "text" } }, button("in")], {
+      open,
+      title: "Title",
+      ...(onClose ? { onClose } : {}),
+    }),
+  ];
+
+  it.each<[what: string, times: number, act: () => void]>([
+    ["a click outside", 1, () => control(root, "#beside").click()],
+    ["a click on the page around the app", 1, () => document.body.click()],
+    ["Escape", 1, () => press("Escape")],
+    ["another key", 0, () => press("Enter")],
+    ["a click on what it holds", 0, () => control(root, "#text").click()],
+    ["a click on its title", 0, () => control(root, "#s h2").click()],
+    ["a click on an empty place in it", 0, () => control(root, "#s").click()],
+    ["the user selecting a text from in it to outside", 0, () => drag("#text", "#beside")],
+    ["the user selecting a text from outside into it", 0, () => drag("#beside", "#text")],
+    ["a click on a toast", 0, () => clickToast()],
+  ])("runs its onClose at %s: %i", async (_, times, act) => {
+    const asked = vi.fn();
+    await show(() => page(true, asked));
+    act();
+    expect(asked).toHaveBeenCalledTimes(times);
+  });
+
+  it("is open after the click that opens it, and closed after the next one there", async () => {
+    let open = false;
+    const set = (to: boolean) => () => {
+      open = to;
+      void redraw();
+    };
+    for (const press of [() => set(!open)(), set(true)]) {
+      const redraw_ = await show(() => page(open, set(false), { onClick: press }));
+      redraw = redraw_;
+      for (const after of [true, false, true, false]) {
+        control(root, "#opener").click();
+        await settled();
+        expect(open).toBe(after);
+      }
+      dispose();
+    }
+  });
+  let redraw: () => Promise<void>;
+
+  it("leaves the focus where it is as it opens, and gives it back if it closes with it", async () => {
+    let open = false;
+    const again = await show(() => page(open, () => {}));
+    for (const inside of [true, false]) {
+      focus("opener");
+      open = true;
+      await again();
+      expect(focused()).toBe("opener");
+      if (inside) focus("in");
+      open = false;
+      await again();
+      expect(focused()).toBe("opener");
+    }
+    open = true;
+    await again();
+    (document.activeElement as HTMLElement).blur();
+    open = false;
+    await again();
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
+/** A press on one element that ends on another, which a browser tells their common parent of. */
+function drag(from: string, to: string): void {
+  control(root, from).dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  control(root, to).dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+  let around: Element = control(root, from);
+  while (!around.contains(control(root, to))) around = around.parentElement as Element;
+  around.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+}
+
+function clickToast(): void {
+  emit("toast", { kind: "error", text: "Not saved" });
+  control(document, "[data-kumiki-toast-dismiss]").click();
+}
+
+describe("surfaces open together", () => {
+  const drawn = (
+    asked: string[],
+    ...open: [kind: Kind, id: string, children?: TileNode[]][]
+  ): TileNode[] =>
+    open.map(([kind, id, children = []]) =>
+      surface(kind, id, [button(`in-${id}`), ...children], { onClose: () => asked.push(id) }),
+    );
+
+  it("ask only the one that opened last on Escape", async () => {
+    const asked: string[] = [];
+    await show(() => drawn(asked, ["drawer", "a"], ["popover", "b"]));
+    press("Escape");
+    expect(asked).toEqual(["b"]);
+  });
+
+  it("ask the next one on Escape where the uppermost has no onClose", async () => {
+    const asked: string[] = [];
+    await show(() => [...drawn(asked, ["drawer", "a"]), surface("popover", "b", [], {})]);
+    press("Escape");
+    expect(asked).toEqual(["a"]);
+  });
+
+  it("ask each that the click is outside of", async () => {
+    const asked: string[] = [];
+    await show(() => drawn(asked, ["drawer", "a", drawn(asked, ["popover", "b"])]));
+    control(root, "#in-b").click();
+    expect(asked).toEqual([]);
+    control(root, "#in-a").click();
+    expect(asked).toEqual(["b"]);
+    document.body.click();
+    expect(asked).toEqual(["b", "b", "a"]);
+  });
+
+  it("ask nothing of what a modal is over", async () => {
+    const asked: string[] = [];
+    await show(() => drawn(asked, ["drawer", "a"], ["modal", "m", drawn(asked, ["popover", "p"])]));
+    control(root, "#in-m").click();
+    expect(asked).toEqual(["p"]);
+    // The backdrop, which asks for the popover on it alone.
+    control(root, "#m").click();
+    expect(asked).toEqual(["p", "p"]);
+  });
+
+  it("ask a modal on a click on its backdrop, unless the press began in it", async () => {
+    const asked: string[] = [];
+    await show(() => drawn(asked, ["drawer", "a"], ["modal", "m"]));
+    control(root, "#m").click();
+    expect(asked).toEqual(["m"]);
+    drag("#in-m", "#m");
+    expect(asked).toEqual(["m"]);
   });
 });

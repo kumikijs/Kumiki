@@ -87,9 +87,9 @@ const SURFACE_SEATS: ChildSeats = { host: (el) => el.firstElementChild };
 type SurfaceHandlers = { onClose?: EventHandler; el?: Record<string, unknown> };
 const SURFACE_STATE = new WeakMap<HTMLElement, SurfaceHandlers>();
 
-function askToClose(wrap: HTMLElement): void {
-  const state = SURFACE_STATE.get(wrap);
-  state?.onClose?.(state.el ?? {});
+function closingOf(wrap: HTMLElement): (() => void) | undefined {
+  const { onClose, el = {} } = SURFACE_STATE.get(wrap) ?? {};
+  return onClose && (() => onClose(el));
 }
 
 function surfaceHandlers(node: { props?: TileProps }): SurfaceHandlers {
@@ -148,8 +148,8 @@ function renderSurface(
     wrap.setAttribute("role", "dialog");
     // For the focus where nothing in it takes any.
     wrap.tabIndex = -1;
-    startSurface(wrap as HTMLDialogElement, () => askToClose(wrap));
   }
+  startSurface(wrap, () => closingOf(wrap));
   applySurfaceLabel(wrap, node.title);
   applySurfaceOpen(wrap, node.kind, node.open);
   if (node.kind === "modal") {
@@ -170,9 +170,6 @@ function renderSurface(
   }
   SURFACE_STATE.set(wrap, surfaceHandlers(node));
   seatChildren(wrap, SURFACE_SEATS);
-  wrap.addEventListener("click", (e) => {
-    if (e.target === wrap) askToClose(wrap);
-  });
   const inner = document.createElement("div");
   inner.dataset.kumikiTile = `${node.kind}-content`;
   inner.style.background = "#fff";
@@ -199,12 +196,12 @@ function applySurfaceOpen(
 ): void {
   if (kind === "modal") {
     wrap.style.display = open === false ? "none" : "flex";
-    openSurface(wrap, open !== false);
   } else if (open === false) {
     wrap.style.display = "none";
   } else {
     wrap.style.display = "";
   }
+  openSurface(wrap, open !== false);
 }
 
 function reconcileSurfaceTitle(inner: HTMLElement, title: string | undefined): void {

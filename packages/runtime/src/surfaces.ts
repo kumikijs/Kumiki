@@ -1,14 +1,21 @@
-import { activeIn, asOwnChange, ensureStyleNode, LEAVING } from "./core.ts";
+import { activeIn, asOwnChange, ensureStyleNode, inOwnChange, LEAVING } from "./core.ts";
 
-/** A `modal`: whether the program has it open, and what it took the focus from. */
+/** A `modal`, a `drawer` or a `popover`. */
 type Surface = {
-  readonly el: HTMLDialogElement;
-  readonly onClose: () => void;
+  readonly el: HTMLElement;
+  /** The element of a `modal`, which keeps the user from the page behind it. */
+  readonly dialog: HTMLDialogElement | undefined;
+  /** What the user asking to close it runs, where the program has given it something. */
+  readonly closing: () => (() => void) | undefined;
+  /** Whether the program has it open. */
   open: boolean;
+  /** What had the focus before this. */
   from: HTMLElement | undefined;
+  /** Whether the focus is in it. */
+  holds: boolean;
 };
 
-// The surface paints its own backdrop. In `:where`, so that a rule of the author's own wins.
+// A modal paints its own backdrop. In `:where`, so that a rule of the author's own wins.
 const MODAL_CSS = `
 :where([data-kumiki-tile="modal"])::backdrop { background: none }
 `;
@@ -24,25 +31,33 @@ const up: Surface[] = [];
 /** Those a program has opened that are not up yet, or not seen where they stand. */
 const asked = new Set<Surface>();
 
-/** Takes `el` for a modal, which {@link openSurface} opens and closes. `onClose` hears of Escape. */
-export function startSurface(el: HTMLDialogElement, onClose: () => void): void {
-  ensureStyleNode("kumiki-modal", MODAL_CSS);
-  const surface: Surface = { el, onClose, open: false, from: undefined };
+/** Takes `el` for a surface, a `<dialog>` for a modal, which {@link openSurface} opens and closes. */
+export function startSurface(el: HTMLElement, closing: Surface["closing"]): void {
+  const dialog = el.tagName === "DIALOG" ? (el as HTMLDialogElement) : undefined;
+  const surface: Surface = { el, dialog, closing, open: false, from: undefined, holds: false };
   SURFACES.set(el, surface);
   // A control in it with `auto-focus` has the focus before the surface is up.
   el.addEventListener("focusin", ({ relatedTarget: from }) => {
-    if (!up.includes(surface) && from instanceof HTMLElement && !el.contains(from)) {
-      surface.from = from;
-    }
+    surface.holds = true;
+    if (!(from instanceof HTMLElement) || el.contains(from)) return;
+    if (!surface.from || !up.includes(surface)) surface.from = from;
   });
+  el.addEventListener("focusout", ({ relatedTarget: to }) => {
+    if (!inOwnChange()) surface.holds = to instanceof Node && el.contains(to);
+  });
+  if (dialog) startDialog(surface, dialog);
+}
+
+function startDialog(surface: Surface, dialog: HTMLDialogElement): void {
+  ensureStyleNode("kumiki-modal", MODAL_CSS);
   // The browser may ask to close it, as for the back gesture of a phone. The program closes it.
-  el.addEventListener("cancel", (e) => {
-    if (e.target !== el) return;
+  dialog.addEventListener("cancel", (e) => {
+    if (e.target !== dialog) return;
     e.preventDefault();
-    onClose();
+    surface.closing()?.();
   });
-  el.addEventListener("close", (e) => {
-    if (e.target === el && surface.open) followSoon();
+  dialog.addEventListener("close", (e) => {
+    if (e.target === dialog && surface.open) followSoon();
   });
 }
 
@@ -57,7 +72,7 @@ export function openSurface(el: HTMLElement, open: boolean): void {
     asked.delete(surface);
     resized?.unobserve(el);
     // At once, so that what the same render brings on screen can take the focus.
-    asOwnChange(() => hide(surface.el));
+    asOwnChange(() => hide(surface.dialog));
   }
   followSoon();
 }
@@ -68,8 +83,8 @@ function show(el: HTMLDialogElement): void {
   else el.open = true;
 }
 
-function hide(el: HTMLDialogElement): void {
-  if (!el.open) return;
+function hide(el: HTMLDialogElement | undefined): void {
+  if (!el?.open) return;
   if (el.close) el.close();
   else el.open = false;
 }
@@ -116,7 +131,7 @@ function isDisplayed(el: HTMLElement): boolean {
 function follow(): void {
   let from: HTMLElement | undefined;
   for (const surface of [...up].reverse()) {
-    if (isSeen(surface) && surface.el.open) continue;
+    if (isSeen(surface) && surface.dialog?.open !== false) continue;
     from = surface.from ?? from;
     takeDown(surface);
   }
@@ -133,7 +148,7 @@ function follow(): void {
 
 /** Brings the surface up. `last` is what the one drawn again as this one took the focus from. */
 function bringUp(surface: Surface, last: HTMLElement | undefined): void {
-  const { el } = surface;
+  const { el, dialog } = surface;
   asked.delete(surface);
   if (up.includes(surface)) return;
   const active = focusedBy(el);
@@ -142,14 +157,15 @@ function bringUp(surface: Surface, last: HTMLElement | undefined): void {
   if (up.length === 0) watchPage();
   up.push(surface);
   watch(el);
+  if (!dialog) return;
   if (!held) {
-    show(el);
+    show(dialog);
     if (!el.contains(activeIn(el))) focusFirstIn(el);
     return;
   }
   // A dialog going up focuses its first control, and the user is in another already.
   asOwnChange(() => {
-    show(el);
+    show(dialog);
     if (activeIn(el) !== held) held.focus({ preventScroll: true });
   });
 }
@@ -173,24 +189,27 @@ function focusFirstIn(el: HTMLElement): void {
 }
 
 function takeDown(surface: Surface): void {
-  const { el, from } = surface;
+  const { el, dialog, from, holds } = surface;
   up.splice(up.indexOf(surface), 1);
   if (surface.open) asked.add(surface);
   surface.from = undefined;
+  surface.holds = false;
   if (up.length === 0) leavePage();
   asOwnChange(() => {
-    hide(el);
+    hide(dialog);
     const back = from?.isConnected ? from : from?.id && document.getElementById(from.id);
-    if (!back) return;
+    if (!back || !(dialog || holds)) return;
     const active = focusedBy(back);
     if (!active || el.contains(active)) back.focus({ preventScroll: true });
   });
   document.body.append(...el.querySelectorAll(`:scope > ${ABOVE}`));
 }
 
+const uppermostModal = (): Surface | undefined => up.filter(({ dialog }) => dialog).at(-1);
+
 /** Keeps what is above any dialog in the uppermost one, where alone the user can reach it. */
 function seatAbove(): void {
-  const top = up.at(-1)?.el;
+  const top = uppermostModal()?.el;
   if (!top) return;
   for (const el of document.querySelectorAll(ABOVE)) {
     if (el.parentElement !== top) top.append(el);
@@ -218,33 +237,82 @@ function watchPage(): void {
   watch(document);
   // A `<details>` that closes leaves what is in it its size.
   document.addEventListener("toggle", followSoon, { capture: true });
-  document.addEventListener("keydown", noteUppermost, { capture: true });
+  document.addEventListener("pointerdown", notePress, { capture: true });
+  document.addEventListener("pointerup", notePress, { capture: true });
+  document.addEventListener("keydown", noteReached, { capture: true });
+  document.addEventListener("click", noteReached, { capture: true });
   document.addEventListener("keydown", closeOnEscape);
+  document.addEventListener("click", closeOnOutside);
+  // Safari on a phone makes a click of a tap only where something up to the body hears clicks.
+  for (const el of document.body.children) el.addEventListener("click", hear);
 }
 
 function leavePage(): void {
   watcher?.disconnect();
   document.removeEventListener("toggle", followSoon, { capture: true });
-  document.removeEventListener("keydown", noteUppermost, { capture: true });
+  document.removeEventListener("pointerdown", notePress, { capture: true });
+  document.removeEventListener("pointerup", notePress, { capture: true });
+  document.removeEventListener("keydown", noteReached, { capture: true });
+  document.removeEventListener("click", noteReached, { capture: true });
   document.removeEventListener("keydown", closeOnEscape);
+  document.removeEventListener("click", closeOnOutside);
+  for (const el of document.body.children) el.removeEventListener("click", hear);
+  pressed = [];
 }
 
-/** A key as it went down, and the surface it is for, before a reducer on the key ran. */
-let pressed: { key: KeyboardEvent; surface: Surface | undefined } | undefined;
+const hear = (): void => {};
 
-function noteUppermost(key: KeyboardEvent): void {
-  if (key.key !== "Escape" || key.isComposing) return;
-  // A dialog of the page's own, or a `confirm`, is over the surfaces and takes the key itself.
-  const dialog = key.composedPath().find((at) => at instanceof HTMLDialogElement);
-  const other =
-    (dialog && !SURFACES.has(dialog)) || document.querySelector("[data-kumiki-confirm]");
-  pressed = { key, surface: other ? undefined : up.at(-1) };
+type Path = readonly EventTarget[];
+
+/** Where the pointer went down, and where it came up. */
+let pressed: readonly Path[] = [];
+
+function notePress(press: PointerEvent): void {
+  const path = press.composedPath();
+  pressed = press.type === "pointerdown" ? [path] : [...pressed, path];
 }
+
+/** An event, and the surfaces it could reach before a reducer on it ran, the uppermost first. */
+let reached: { event: Event; surfaces: readonly Surface[] } | undefined;
+
+function noteReached(event: Event): void {
+  const modal = uppermostModal();
+  // The page's own dialog, a `confirm` or a toast, which takes the event itself.
+  const other = event
+    .composedPath()
+    .find((at) => at instanceof Element && at.matches(`dialog, ${ABOVE}`) && !SURFACES.has(at));
+  const asks = event.type === "keydown" && document.querySelector("[data-kumiki-confirm]");
+  const reaches = ({ el }: Surface): boolean =>
+    !asks && (!modal || modal.el.contains(el)) && (!other || (other as Element).contains(el));
+  reached = { event, surfaces: up.filter(reaches).reverse() };
+}
+
+const reachedBy = (event: Event): readonly Surface[] =>
+  reached?.event === event ? reached.surfaces : [];
 
 function closeOnEscape(key: KeyboardEvent): void {
-  if (pressed?.key !== key || !pressed.surface || key.defaultPrevented) return;
-  const { surface } = pressed;
+  if (key.key !== "Escape" || key.isComposing || key.defaultPrevented) return;
+  const surface = reachedBy(key).find(({ dialog, closing }) => dialog || closing());
+  if (!surface) return;
   // The browser would close the dialog itself, if not at once then on the next press.
   key.preventDefault();
-  if (surface.open && !key.repeat) surface.onClose();
+  if (surface.open && !key.repeat) surface.closing()?.();
+}
+
+/**
+ * Asks each surface the click is outside of to close, and a modal on whose backdrop alone it is. A
+ * press that began or ended in one, as when a text is selected, is a click on what is around both.
+ */
+function closeOnOutside(click: MouseEvent): void {
+  const paths = [click.composedPath(), ...(click.detail > 0 ? pressed : [])];
+  let closed = false;
+  for (const { el, dialog, closing, open } of reachedBy(click)) {
+    if (!open) continue;
+    const isOutside = (path: Path): boolean =>
+      dialog ? !closed && path[0] === el : !path.includes(el);
+    const close = paths.every(isOutside) && closing();
+    if (!close) continue;
+    closed = true;
+    close();
+  }
 }
