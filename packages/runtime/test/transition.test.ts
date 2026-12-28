@@ -346,18 +346,21 @@ describe("the focus beside a tile that is leaving", () => {
     props: { id },
   });
 
-  it("goes to the control that stands where the focused one stood", () => {
+  it.each([
+    ["goes to the control of its name that is drawn in its place", "title", "title", true],
+    ["goes to no other control that is drawn in its place", "title", "note", false],
+  ])("%s", (_, before, after, focused) => {
     let old = true;
     const { app, el } = column(() => [
       old
-        ? { kind: "card", key: "a", props: FADE, children: [field("old")] }
-        : { kind: "box", key: "a", children: [field("new")] },
+        ? { kind: "card", key: "a", props: FADE, children: [field(before)] }
+        : { kind: "box", key: "a", children: [field(after)] },
     ]);
     el.querySelector("input")?.focus();
     old = false;
     app._rerender();
-    expect(document.activeElement?.id).toBe("new");
     expect(el.querySelectorAll("input")).toHaveLength(2);
+    expect(document.activeElement).toBe(focused ? el.querySelectorAll("input")[1] : document.body);
   });
 });
 

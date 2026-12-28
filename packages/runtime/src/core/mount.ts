@@ -299,6 +299,7 @@ export function mountCore(
     writeOwnStyles();
     const endPass = autoFocus?.beginPass(view, view.served && !view.root);
     const focus = snapshotFocus(target);
+    const before = { tree: view.tree, map: view.map };
     theming?.reapply(app);
     const theme = resolvedThemeName(app) ?? null;
     const themeChanged = theme !== view.theme;
@@ -369,7 +370,7 @@ export function mountCore(
     view.root = dom;
     view.tree = panicked ? null : renderedTree;
     view.map = newMap;
-    if (focus) restoreFocus(focus, target);
+    if (focus) restoreFocus(focus, before, view);
     const { path } = slotValues.route as ParsedRoute;
     return { tree: renderedTree, touched, focus: endPass?.(path) };
   };

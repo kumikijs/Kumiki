@@ -1,12 +1,18 @@
 import { inOwnChange } from "./own-change.ts";
+import { type Drawn, nodesOf, sameTileIn } from "./same-tile.ts";
 import { LEAVING } from "./seats.ts";
 
 /** Where focus and the caret were inside a view before a pass that may rebuild its controls. */
 export type FocusSnapshot = {
-  el: Element;
+  el: HTMLElement;
+  /** What the control is bound to, as its marker says it. */
   bind: string | undefined;
   id: string | undefined;
-  path: number[];
+  /** The controls there were before the pass, this one included. */
+  controls: ReadonlySet<Element>;
+  /** The elements around the control and itself, from under the view down, and where each stood. */
+  around: readonly Element[];
+  path: readonly number[];
   selStart: number | null;
   selEnd: number | null;
   hasSelection: boolean;
@@ -30,6 +36,8 @@ export function snapshotFocus(view: HTMLElement): FocusSnapshot | null {
   const active = activeIn(view);
   if (!active || !holdsFocusState(active) || !view.contains(active)) return null;
   const el = active as HTMLInputElement;
+  const bind = el.dataset.kumikiBind;
+  const id = el.id || undefined;
   const hasSelection = el.tagName === "INPUT" || el.tagName === "TEXTAREA";
   let tookChange = CHANGE_TO_COME.has(el);
   const note = (): void => {
@@ -38,8 +46,10 @@ export function snapshotFocus(view: HTMLElement): FocusSnapshot | null {
   el.addEventListener("change", note, { capture: true });
   return {
     el,
-    bind: el.dataset.kumikiBind ?? undefined,
-    id: el.id || undefined,
+    bind,
+    id,
+    controls: new Set(controlsIn(view)),
+    around: elementsAround(el, view),
     path: domPath(el, view),
     selStart: hasSelection ? el.selectionStart : null,
     selEnd: hasSelection ? el.selectionEnd : null,
@@ -51,37 +61,73 @@ export function snapshotFocus(view: HTMLElement): FocusSnapshot | null {
   };
 }
 
+const controlsIn = (view: Element): HTMLElement[] => [
+  ...view.querySelectorAll<HTMLElement>("input, textarea, select, [contenteditable]"),
+];
+
+function elementsAround(el: Element, view: Element): Element[] {
+  const around: Element[] = [];
+  for (let at: Element | null = el; at && at !== view; at = at.parentElement) around.unshift(at);
+  return around;
+}
+
 /**
- * Refocus the control the snapshot names: by bind, then by id, then the focused element itself while the pass kept it in the view, and only then by its position.
- * The position is the last resort because an element that is not a tile, such as a fieldset's `<legend>`, can come and go in front of the control.
+ * Puts the focus and the caret back on the control that had them, where a pass moved it or drew it
+ * again. A control that is gone leaves them to no other.
  */
-export function restoreFocus(snap: FocusSnapshot, view: HTMLElement): void {
+export function restoreFocus(
+  snap: FocusSnapshot,
+  before: Drawn,
+  now: Drawn & { readonly target: Element },
+): void {
   const tookChange = snap.tookChange();
-  // A marker can hold a quoted index key (`notes["a"]`), so it is compared as a
-  // string rather than spliced into a selector.
-  const byBind = snap.bind
-    ? [...view.querySelectorAll<HTMLElement>("[data-kumiki-bind]")].filter(
-        (e) => e.dataset.kumikiBind === snap.bind,
-      )
-    : null;
-  let found: Element | null =
-    byBind?.length === 1
-      ? (byBind[0] ?? null)
-      : snap.id
-        ? view.querySelector(`#${CSS.escape(snap.id)}`)
-        : null;
-  const kept = view.contains(snap.el) && !snap.el.closest(`[${LEAVING}]`);
-  found ??= kept ? snap.el : elementAtPath(snap.path, view);
-  if (!found || !holdsFocusState(found)) return;
-  const el = found as HTMLElement;
+  const kept = now.target.contains(snap.el) && !snap.el.closest(`[${LEAVING}]`);
+  const el = kept ? snap.el : (drawnAgain(snap, before, now) ?? namedAlike(snap, now.target));
+  if (!el || !holdsFocusState(el)) {
+    // One that is on its way out stands in the page still.
+    snap.el.blur();
+    return;
+  }
   el.focus();
   if (tookChange && !CHANGE_TO_COME.has(el)) changeWhenLeft(el);
   if (!snap.hasSelection || snap.selStart === null || snap.selEnd === null) return;
+  const { selectionStart, selectionEnd } = el as HTMLInputElement;
+  if (selectionStart === snap.selStart && selectionEnd === snap.selEnd) return;
   try {
     (el as HTMLInputElement).setSelectionRange(snap.selStart, snap.selEnd);
   } catch {
     // Some input types reject setSelectionRange; focus has already landed.
   }
+}
+
+/** The control in the element the pass drew for the tile that held it. */
+function drawnAgain(
+  { el, bind, id, around, path }: FocusSnapshot,
+  before: Drawn,
+  now: Drawn & { readonly target: Element },
+): HTMLElement | undefined {
+  let found: Element | null | undefined;
+  if (before.tree) {
+    const nodes = nodesOf(before, new Set(around));
+    const holder = nodes[nodes.length - 1];
+    if (!holder) return undefined;
+    const under = path.slice(around.indexOf(before.map.get(holder) as Element) + 1);
+    const node = sameTileIn(now.tree, nodes);
+    const tile = node && now.map.get(node);
+    found = tile && elementAtPath(under, tile);
+  } else if (bind === undefined && id === undefined) {
+    // Served markup, which came with no tree and which the first render draws again as it is.
+    found = elementAtPath(path, now.target);
+  }
+  return found?.tagName === el.tagName ? (found as HTMLElement) : undefined;
+}
+
+/** The one control of the same `bind`, or else of the same `id`, that the pass drew. */
+function namedAlike({ bind, id, controls }: FocusSnapshot, view: Element): HTMLElement | undefined {
+  const drawn = controlsIn(view).filter((el) => !controls.has(el));
+  const bound = bind === undefined ? [] : drawn.filter((el) => el.dataset.kumikiBind === bind);
+  if (bound.length === 1) return bound[0];
+  return id === undefined ? undefined : drawn.find((el) => el.id === id);
 }
 
 /** The controls {@link changeWhenLeft} has yet to fire a `change` on. */
@@ -124,7 +170,7 @@ export function domPath(el: Element, root: Element): number[] {
   return path;
 }
 
-export function elementAtPath(path: number[], root: Element): Element | null {
+export function elementAtPath(path: readonly number[], root: Element): Element | null {
   let cur: Element | null = root;
   for (const idx of path) {
     if (!cur) return null;

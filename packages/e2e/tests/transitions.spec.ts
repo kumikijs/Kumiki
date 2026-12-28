@@ -480,16 +480,16 @@ app A caps=[nav.push] routes={"/" -> Home, "/about" -> About} init=[]`,
   expect(await opacityOf(page, "#home")).toBeCloseTo(opacity, 1);
 });
 
-test("typing goes on in the control that takes the place of one that leaves", async ({ page }) => {
+test("typing goes on in the control of the same bind that takes the place of one that leaves", async ({
+  page,
+}) => {
   await open(
     page,
     `slot long : Bool = false
 slot typed : Text = ""
-reducer on1 on=ui.input(Short) do= 
-    typed := $event.value
-    long := $event.value.length > 2
-tile Short = input(value=typed, aria-label="Short")
-tile Long = input(value=typed, aria-label="Long")
+reducer on1 on=ui.input(Short) do= long := $event.value.length > 2
+tile Short = input(bind=typed, aria-label="Short")
+tile Long = input(bind=typed, aria-label="Long")
 tile Page = column(if long then box(Long) else card(Short) {${SLOW}})
 app A caps=[] routes={"/" -> Page} init=[]`,
   );

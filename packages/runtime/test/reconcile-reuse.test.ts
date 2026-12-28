@@ -301,8 +301,8 @@ describe("a patched tile keeps its element and the state the browser holds on it
   it("moves a select's bind marker, which focus restoration looks it up by, with its bind", () => {
     const { bump, dispose } = drive((n) =>
       n === 0
-        ? { kind: "select", bind: "draft", bindPath: ["title"], options: [] }
-        : { kind: "select", options: [] },
+        ? { kind: "select", props: { id: "s" }, bind: "draft", bindPath: ["title"], options: [] }
+        : { kind: "select", props: { id: "s" }, options: [] },
     );
     const sel = defined(root.querySelector("select"), "the mounted select");
     expect(sel.dataset.kumikiBind).toBe("draft.title");
@@ -318,7 +318,12 @@ describe("a patched tile keeps its element and the state the browser holds on it
     let bind: "a" | "b" = "a";
     const app = bareApp({
       slots: { a: { value: "" }, b: { value: "" } },
-      root: () => ({ kind: "input", bind, placeholder: bind === "a" ? "first" : "second" }),
+      root: () => ({
+        kind: "input",
+        id: "field",
+        bind,
+        placeholder: bind === "a" ? "first" : "second",
+      }),
     });
     const { dispose } = mount(app, root);
     const live = defined(app.live, "the app's live slots");

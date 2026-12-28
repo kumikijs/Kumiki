@@ -565,6 +565,7 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `414-reducer-test-expect-panics.kumiki` | slot, reducer, tile | testing | [§8.2.4](./testing.md#_8-2-4-expecting-a-panic) |
 | `418-get-reads-by-receiver.kumiki` | slot, reducer, tile, fn | stdlib | [§2.2.4](./stdlib.md#_2-2-4-option-t) |
 | `421-let-bound-shared-tag.kumiki` | type, slot, reducer, tile | core | [§1.3.1](./language.md#_1-3-1-syntax) |
+| `422-focus-stays-with-its-control.kumiki` | slot, reducer, tile | forms | [Runtime §10.3.9](./runtime.md#_10-3-9-focus-restoration) |
 | `424-a-test-takes-nan-as-the-same-as-nan.kumiki` | slot, effect, reducer, tile | testing | [§8.2.2](./testing.md#_8-2-2-wildcards) [§8.4](./testing.md#_8-4-tile-snapshot-tests) |
 | `425-given-event-effect-outcome.kumiki` | slot, effect, reducer, tile | testing | [§8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes) |
 | `426-given-event-effect-result.kumiki` | slot, effect, reducer, tile | testing | [§8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes) |

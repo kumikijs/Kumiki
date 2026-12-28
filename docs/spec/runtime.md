@@ -250,11 +250,16 @@ a reorder leaves in place does not reach the fallback at all: the keyed pass
 places only the children that have to move ([§10.3.10](#_10-3-10-stable-tile-identity)), so the cursor never
 leaves.
 
-It maintains the focus and cursor position of an input/textarea being edited even after re-rendering:
-- Elements with `bind=`: re-identified by the `data-kumiki-bind` attribute (a nested path is a full path string)
-- Elements with `id=`: re-identified by id
-- Neither (e.g. a search box with only `value=`): the focused element itself while the pass kept it in the view, and only an element the pass rebuilt is re-identified positionally by a **DOM child-index path**. So an element that is not a tile coming or going in front of the control, such as a `fieldset`'s `<legend>`, does not hand focus to a sibling
-- `<select>` is included in the snapshot set so the reorder / bailout paths can restore focus on the picker (its native open-dropdown state is unrecoverable here — that guarantee comes from the patch path in [§10.3.11](#_10-3-11-identity-preserving-reconciliation-190))
+It puts the focus and the caret of the control being edited back on that control, and on no other. After the pass the control is, in this order:
+- the focused element itself, where the pass kept it in the view
+- the control in the element the pass drew anew for the **same tile**: the one found by going down the tree to where the tile was, by the `key` or `place` of each tile on the way ([§10.3.10](#_10-3-10-stable-tile-identity)), or by its position in a child list that has neither
+- the one control the pass drew anew with the same `bind=`, compared as the full path its `data-kumiki-bind` attribute holds, or else with the same `id=`. So `if wide then row(Search) else column(Search)` keeps the typing going
+
+Where none of these is there, the control is gone and the focus goes to the page's `<body>`, as it does when a browser loses a focused element. What takes the control's place, or the row after a removed one, does not get the focus, so the keys still to come go nowhere rather than into another field.
+
+A control in the place of another is another tile, drawn as an element of its own, unless the two have the same `id=`, are bound alike, or have neither. A control written once is bound alike whichever entry a `[…]` in its `bind` names, so `input(bind=rows[at].title)` stays the element it is as `at` moves. In a row that a `for` draws and no `{key: …}` names, the entry counts too: a row patched to show another element of the list has another control in it.
+
+`<select>` is included in the snapshot set so the reorder / bailout paths can restore focus on the picker (its native open-dropdown state is unrecoverable here — that guarantee comes from the patch path in [§10.3.11](#_10-3-11-identity-preserving-reconciliation-190)).
 
 A control with `auto-focus` that a pass brings on screen takes the focus over the one it restored, once no reducer is running ([Forms §5.3.3](./forms.md#_5-3-3-auto-focus)). Whether a control the pass made anew was on screen before is decided by its tile, its `id`, what it is bound to and where it stands.
 
