@@ -1,6 +1,7 @@
 import { assignable, typeToString } from "../assignable.ts";
 import {
   type Expr,
+  insideQuotes,
   isTileExpr,
   type Pos,
   type TileArg,
@@ -996,7 +997,7 @@ function checkNamingProp(
         code: "E0107",
         kind: "undef-motion",
         message: `Reference to undefined motion "${value.value}"`,
-        pos: value.pos,
+        pos: insideQuotes(value),
       });
     }
     return true;
@@ -1015,7 +1016,7 @@ function checkNamingProp(
         code: "E0102",
         kind: "undef-reducer",
         message: `Reference to undefined reducer "${reducer}"`,
-        pos: value.pos,
+        pos: value.kind === "Str" ? insideQuotes(value) : value.pos,
       });
     }
     return true;

@@ -139,7 +139,7 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
       code: "E0211",
       kind: "undef-tile-in-selector",
       message: `Reducer "${r.name}" subscribes to ui.${r.on.ev}(${r.on.selector.tile}) but tile "${r.on.selector.tile}" is not declared`,
-      pos: r.on.pos,
+      pos: r.on.selector.tilePos,
     });
   }
   if (r.on.kind === "UiEvent" && r.on.selector.tile !== "_" && r.on.selector.id !== undefined) {
@@ -363,7 +363,7 @@ function checkStmt(
     return;
   }
   if (s.kind === "Emit") {
-    checkEmitTarget(s.effect, s.args, sym, errors, ctx, s.pos);
+    checkEmitTarget(s.effect, s.args, sym, errors, ctx, s.effectPos);
     checkEffectArgs(s.effect, s.args, sym, errors, ctx);
     return;
   }
@@ -373,7 +373,7 @@ function checkStmt(
         code: "E0106",
         kind: "undef-timer",
         message: `stop-timer refers to undefined timer name "${s.name}"`,
-        pos: s.pos,
+        pos: s.namePos,
       });
     }
     return;

@@ -28,13 +28,7 @@ import {
   type PatchAnchor,
   type SkipReason,
 } from "./patch.ts";
-import {
-  appendAppCap,
-  identifierAt,
-  removeContentArg,
-  replaceAt,
-  replaceOnLine,
-} from "./text-edit.ts";
+import { appendAppCap, identifierAt, isNameAt, removeContentArg, replaceAt } from "./text-edit.ts";
 
 /** A planned repair without the diagnostic it answers, or the reason there is none. */
 type Planned = Omit<AutoPatch, "code" | "message"> | Declined;
@@ -44,30 +38,12 @@ type Declined = { reason: string; candidates?: string[] };
 
 type Planner = (err: KumikiError, store: Store) => Planned;
 
-function nameAnchor(store: Store, pos: Pos, missing: string): PatchAnchor {
-  const line = store.lines[pos.line - 1];
-  const at = pos.col - 1;
-  return line !== undefined && line.slice(at, at + missing.length) === missing
-    ? { kind: "span", pos }
-    : { kind: "line", pos };
-}
-
 /**
  * Whether `pos` is at a `$` name, which only a binder in scope supplies, never a top-level
  * definition.
  */
 function atPositional(store: Store, pos: Pos): boolean {
   return store.lines[pos.line - 1]?.[pos.col - 1] === "$";
-}
-
-/** Apply a name-suggest repair the way its anchor says it writes. */
-function applyNameFix(anchor: PatchAnchor, missing: string, suggested: string) {
-  return (text: string): string =>
-    anchor.kind === "span"
-      ? replaceAt(text, anchor.pos, missing, suggested)
-      : anchor.kind === "line"
-        ? replaceOnLine(text, anchor.pos, missing, suggested)
-        : text;
 }
 
 function namesIn(store: Store, ...layers: string[]): string[] {
@@ -87,8 +63,6 @@ type NameRepair = {
   declared?: (store: Store) => Iterable<string>;
   emptyPool?: string;
   noSuggestion: string;
-  /** Write at the name when it sits at the diagnostic's position, else on its line. */
-  anchored: boolean;
   pick?: (quoted: readonly string[]) => string;
 };
 
@@ -108,24 +82,27 @@ function nameRepair(r: NameRepair): Planner {
     if (near.length > 1) return { reason: "close-names-tied", candidates: near };
     const suggested = near[0];
     if (suggested === undefined) return { reason: `${r.prefix}${r.noSuggestion}` };
-    const anchor: PatchAnchor = r.anchored
-      ? nameAnchor(store, err.pos, missing)
-      : { kind: "span", pos: err.pos };
+    if (!isNameAt(store, err.pos, missing)) return { reason: "name-not-at-position" };
     return {
       description: `replace "${missing}" with "${suggested}" at ${placeOf(err.pos)}`,
-      apply: applyNameFix(anchor, missing, suggested),
-      anchor,
+      apply: (text) => replaceAt(text, err.pos, missing, suggested),
+      anchor: { kind: "span", pos: err.pos },
     };
   };
 }
 
-const anyDefinition = nameRepair({
-  prefix: "",
-  quoted: 1,
-  pool: (store) => namesIn(store),
-  noSuggestion: "no-close-name-suggestion",
-  anchored: true,
-});
+/** The first name the message quotes, for the closest one the program declares in `layers`. */
+const declaredIn = (...layers: string[]): Planner =>
+  nameRepair({
+    prefix: "",
+    quoted: 1,
+    pool: (store) => namesIn(store, ...layers),
+    noSuggestion: "no-close-name-suggestion",
+  });
+
+// A slot, or a `fn` handed to a higher-order method by its bare name.
+const undefinedValue = declaredIn("slot", "fn");
+const undefinedSlot = declaredIn("slot");
 
 /** The message names the field first, then the reducer the field misspells. */
 const reducerInField = nameRepair({
@@ -134,16 +111,16 @@ const reducerInField = nameRepair({
   pick: (quoted) => quoted[1]!,
   pool: (store) => namesIn(store, "reducer"),
   noSuggestion: "no-close-name-suggestion",
-  anchored: true,
 });
 
 const undefinedName: Planner = (err, store) =>
-  (err.message.includes('" refers to undefined reducer "') ? reducerInField : anyDefinition)(
-    err,
-    store,
-  );
+  (err.message.includes('" refers to undefined reducer "')
+    ? reducerInField
+    : err.kind === "undef-slot"
+      ? undefinedSlot
+      : undefinedValue)(err, store);
 
-function variantTag(prefix: string, anchored: boolean): Planner {
+function variantTag(prefix: string): Planner {
   return nameRepair({
     prefix,
     quoted: 2,
@@ -153,7 +130,6 @@ function variantTag(prefix: string, anchored: boolean): Planner {
     },
     emptyPool: "unresolved-variant-type",
     noSuggestion: "no-close-tag",
-    anchored,
   });
 }
 
@@ -170,12 +146,10 @@ function outOfScopeReason(err: KumikiError): Declined | undefined {
 
 /**
  * A `$` name renamed to the nearest top-level definition can type-check, and is never what a binder
- * in scope supplied. An assignment's position is at its target's last member, not at the `$`, so
- * the name the message reports is checked too.
+ * in scope supplied.
  */
 function positionalReason(err: KumikiError, store: Store): Declined | undefined {
-  const named = /"([^"]+)"/.exec(err.message)?.[1];
-  if (!named?.startsWith("$") && !atPositional(store, err.pos)) return undefined;
+  if (!atPositional(store, err.pos)) return undefined;
   return {
     reason: err.kind === "undef-slot" ? "e0103-positional-not-a-slot" : "e0103-positional-unbound",
   };
@@ -186,7 +160,6 @@ const closeTag = nameRepair({
   quoted: 1,
   pool: (store) => constructorTags(store.program),
   noSuggestion: "no-close-variant",
-  anchored: false,
 });
 
 // No tag fits a type that is no union, so a tag written there is an E0201 again; and a definition's
@@ -210,7 +183,6 @@ const UNDEFINED_NAME: ReadonlyMap<string, Planner> = new Map([
       quoted: 1,
       pool: (store) => qualifierCandidates(store.program),
       noSuggestion: "no-close-qualifier",
-      anchored: false,
     }),
   ],
 ]);
@@ -227,7 +199,6 @@ const closeTile = nameRepair({
   pick: undefinedTileName,
   pool: (store) => namesIn(store, "tile"),
   noSuggestion: "no-close-name-suggestion",
-  anchored: true,
 });
 
 // A tag named where a tile is named alone — the target of a route, a sub-route, an error-boundary,
@@ -246,27 +217,25 @@ const undefinedCallee = nameRepair({
   pool: (store, quoted) => calleeCandidates(namesIn(store, "fn"), quoted[0]!),
   declared: (store) => namesIn(store, "fn"),
   noSuggestion: "no-close-callee",
-  anchored: false,
 });
 
 const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
-  ["E0102", anyDefinition], // undef-reducer
+  ["E0102", declaredIn("reducer")], // undef-reducer
   [
     "E0103", // undef-ref / undef-slot
     (err, store) =>
       outOfScopeReason(err) ?? positionalReason(err, store) ?? undefinedName(err, store),
   ],
   ["E0105", undefinedTile], // undef-tile
-  ["E0107", anyDefinition], // undef-motion
+  ["E0107", declaredIn("motion")], // undef-motion
   [
     "E0211", // undef-tile-in-selector
     nameRepair({
       prefix: "",
       quoted: 1,
       pick: (quoted) => quoted[quoted.length - 1]!,
-      pool: (store) => namesIn(store),
+      pool: (store) => namesIn(store, "tile"),
       noSuggestion: "no-close-name-suggestion",
-      anchored: true,
     }),
   ],
   [
@@ -280,7 +249,6 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
       },
       emptyPool: "empty-timer-namespace",
       noSuggestion: "no-close-timer",
-      anchored: true,
     }),
   ],
   ["E0116", (err, store) => (UNDEFINED_NAME.get(err.kind) ?? undefinedCallee)(err, store)],
@@ -292,7 +260,6 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
       pool: (store) => typeCandidates(namesIn(store, "type")),
       declared: (store) => namesIn(store, "type"),
       noSuggestion: "no-close-type",
-      anchored: false,
     }),
   ],
   [
@@ -303,7 +270,6 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
       pool: (store) => namesIn(store, "effect").concat([...BUILTIN_EFFECT_CAPS.keys()]),
       declared: (store) => namesIn(store, "effect"),
       noSuggestion: "no-close-effect",
-      anchored: false,
     }),
   ],
   [
@@ -313,11 +279,10 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
       quoted: 1,
       pool: (store) => namesIn(store, "theme", "slot"),
       noSuggestion: "no-close-theme",
-      anchored: false,
     }),
   ],
-  ["E0216", variantTag("e0216-", false)],
-  ["E0209", variantTag("e0209-", true)],
+  ["E0216", variantTag("e0216-")],
+  ["E0209", variantTag("e0209-")],
   [
     "E0301",
     (err, store) => {
@@ -403,6 +368,9 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
   ],
 ]);
 
+/** The codes `kumiki fix` looks for a repair of. */
+export const PLANNED_CODES: readonly string[] = [...PLANNERS.keys()];
+
 export function planFixesExplained(
   store: Store,
   errors: KumikiError[],
@@ -433,13 +401,13 @@ export function planFixes(store: Store, errors: KumikiError[]): AutoPatch[] {
   return planFixesExplained(store, errors).patches;
 }
 
-const ANCHOR_TIER: Record<PatchAnchor["kind"], number> = { span: 0, line: 1, region: 2 };
+const ANCHOR_TIER: Record<PatchAnchor["kind"], number> = { span: 0, region: 1 };
 
 /**
- * Exact spans first, bottom-up so earlier offsets stay valid; then line and region patches. The
- * sort is stable, so two patches it does not tell apart (two in the `line` tier, two in the
- * `region` tier, or two spans at one position) keep the plan's order. A `region` patch must not
- * depend on that order; see `PatchAnchor`.
+ * Exact spans first, bottom-up so earlier offsets stay valid; then region patches. The sort is
+ * stable, so two patches it does not tell apart (two in the `region` tier, or two spans at one
+ * position) keep the plan's order. A `region` patch must not depend on that order; see
+ * `PatchAnchor`.
  */
 function applicationOrder<P extends AutoPatch>(patches: P[]): P[] {
   return [...patches].sort((a, b) => {

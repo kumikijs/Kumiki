@@ -637,7 +637,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         });
         return;
       }
-      checkEmitTarget(e.effect, e.args, sym, errors, ctx, e.pos);
+      checkEmitTarget(e.effect, e.args, sym, errors, ctx, e.effectPos);
       checkEffectArgs(e.effect, e.args, sym, errors, ctx);
       return;
   }

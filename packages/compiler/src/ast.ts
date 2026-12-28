@@ -251,6 +251,11 @@ export type TypeExpr =
   | { kind: "TypeNominal"; inner: TypeExpr; refinement?: Refinement; pos: Pos }
   | { kind: "TypeRefinement"; inner: TypeExpr; refinement: Refinement; pos: Pos };
 
+/** Where the text of a string literal starts, for a literal whose text is a name. */
+export function insideQuotes(str: { pos: Pos }): Pos {
+  return { ...str.pos, col: str.pos.col + 1 };
+}
+
 const TILE_EXPR_KINDS: ReadonlySet<string> = new Set([
   "TileCall",
   "TileFor",
@@ -406,7 +411,7 @@ export type EventPattern =
   | {
       kind: "UiEvent";
       ev: UiEventKind;
-      selector: { tile: string; id?: string; tilePos?: Pos };
+      selector: { tile: string; id?: string; tilePos: Pos };
       pos: Pos;
     }
   | {
@@ -437,8 +442,8 @@ export type { UiEventKind };
 export type Statement =
   | { kind: "SlotAssign"; lvalue: Lvalue; rhs: Expr; pos: Pos }
   | { kind: "LetStmt"; name: string; namePos: Pos; rhs: Expr; pos: Pos }
-  | { kind: "Emit"; effect: string; args: Expr[]; effectPos?: Pos; pos: Pos }
-  | { kind: "StopTimer"; name: string; pos: Pos }
+  | { kind: "Emit"; effect: string; args: Expr[]; effectPos: Pos; pos: Pos }
+  | { kind: "StopTimer"; name: string; namePos: Pos; pos: Pos }
   | { kind: "ForStmt"; bind: string; bindPos: Pos; iter: Expr; body: Statement[]; pos: Pos }
   | { kind: "IfStmt"; cond: Expr; consequent: Statement[]; alternate: Statement[]; pos: Pos }
   | ({
@@ -534,7 +539,7 @@ type ExprForm =
   | ({ kind: "MatchExpr"; scrutinee: Expr; arms: MatchArm[]; pos: Pos } & EndsOuterArm)
   | { kind: "IfExpr"; cond: Expr; consequent: Expr; alternate: Expr; pos: Pos }
   | { kind: "LetIn"; name: string; namePos: Pos; value: Expr; body: Expr; pos: Pos }
-  | { kind: "EmitExpr"; effect: string; args: Expr[]; effectPos?: Pos; pos: Pos }
+  | { kind: "EmitExpr"; effect: string; args: Expr[]; effectPos: Pos; pos: Pos }
   | {
       kind: "Variant";
       name: string;
