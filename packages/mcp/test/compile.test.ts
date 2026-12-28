@@ -236,6 +236,61 @@ describe("kumiki_run_scenario", () => {
     }
   });
 
+  const TRACED = `slot password : Text volatile = ""
+slot email : Text = ""
+slot sent : Int = 0
+effect ping cap=http.get in=Unit out=Result(Unit, HttpError) map-request={url: "/ping"}
+effect login cap=http.post in={email: Text, password: Text} out=Result(Unit, HttpError)
+    map-request={url: "/login", body: Json($1)}
+reducer send on=ui.click(Send) do=
+    emit login({email: email, password: password})
+    password := ""
+    sent := sent + 1
+tile Send = button(text="Send")
+tile App = column(
+    input(bind=email, id="email", placeholder="Email"),
+    input(bind=password, id="password", type="password", placeholder="Password"),
+    Send,
+    text(" as " + email + ", typed " + password),
+    text("${" filler".repeat(200)}"))
+app A
+    caps   = [http.get, http.post]
+    routes = {"/" -> App, "/404" -> App}
+    init   = [ping()]
+`;
+
+  it("tells what each step changed and emitted, and what the page says where one failed", async () => {
+    const res = await callOnce("kumiki_run_scenario", {
+      source: TRACED,
+      scenario: {
+        steps: [
+          { do: { fill: "#email", value: "a@b.c" } },
+          { do: { fill: "#password", value: "hunter" }, expect: { domIncludes: ["Welcome"] } },
+          { label: "send", do: { clickText: "Send" }, expect: { state: { sent: 1 } } },
+          { expect: { noErrors: true } },
+        ],
+      },
+    });
+    expect(res.isError).toBe(true);
+    const page = `Send as a@b.c, typed [volatile]${" filler".repeat(200)}`;
+    expect(res.body.split("\n")).toEqual([
+      'mounted: {"email":"","sent":0}',
+      "    emits: ping()",
+      '[ok] step 0: fill #email="a@b.c"',
+      '    changed: {"email":"a@b.c"}',
+      '[FAIL] step 1: fill #password="hunter"',
+      '    assert: DOM should include "Welcome"',
+      `    page: "${page.slice(0, 1000)}" (the first 1000 of ${page.length} characters)`,
+      '[ok] step 2 (send): clickText "Send"',
+      '    changed: {"sent":1}',
+      '    emits: login({"email":"a@b.c","password":"[volatile]"})',
+      "[ok] step 3",
+      "",
+      "scenario FAILED",
+      'final state: {"email":"a@b.c","sent":1}',
+    ]);
+  });
+
   it("writes the final state as its assert lines write a value", async () => {
     const res = await callOnce("kumiki_run_scenario", {
       path: feature("187-stored-bytes-and-infinity"),
@@ -492,7 +547,7 @@ describe("the diagnostic wire shape", () => {
       });
       expect(passed.isError).toBe(false);
       expect(passed.items).toEqual([
-        '[ok] step 0\n\nscenario passed\nfinal state: {"count":0}',
+        'mounted: {"count":0}\n[ok] step 0\n\nscenario passed\nfinal state: {"count":0}',
         await warningsOf(FIX_WARNING_ONLY),
       ]);
       const failedRun = await callOnce("kumiki_run_scenario", {

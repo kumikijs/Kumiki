@@ -1,0 +1,50 @@
+import { volatileValues } from "../core/slot-write.ts";
+import type { AppShape } from "../index.ts";
+import { reportText } from "../testkit/expect.ts";
+import { hide, hideWithin, textsIn } from "../volatile-text.ts";
+
+/**
+ * What a trace that leaves the process says of a step. As in the episode log, no `volatile` slot is
+ * in it, and `[volatile]` stands for a text one held.
+ */
+export type ShownStep = {
+  state: Record<string, unknown>;
+  /** The slots of `state` that hold another value than they did at the step before. */
+  changed: Record<string, unknown>;
+  emits: { effect: string; args: unknown[] }[];
+  domText: string;
+};
+
+export type Shower = {
+  /** Remembers the texts the `volatile` slots hold now. */
+  note: () => void;
+  /** What to show of the next step. */
+  step: (step: Omit<ShownStep, "changed">) => ShownStep;
+};
+
+export function createShower(app: AppShape): Shower {
+  const texts = new Set<string>();
+  let before: Record<string, unknown> = {};
+  const note = (): void => {
+    const { held } = volatileValues(app.live ?? {}, null, app.slots);
+    for (const text of textsIn(held)) texts.add(text);
+  };
+  return {
+    note,
+    step({ state, emits, domText }) {
+      note();
+      const shown = Object.entries(state).filter(([name]) => !app.slots[name]?.volatile);
+      const changed = shown.filter(
+        ([name, value]) =>
+          !Object.hasOwn(before, name) || reportText(before[name]) !== reportText(value),
+      );
+      before = Object.fromEntries(shown);
+      return {
+        state: before,
+        changed: Object.fromEntries(changed),
+        emits: emits.map(({ effect, args }) => ({ effect, args: args.map((a) => hide(a, texts)) })),
+        domText: hideWithin(domText, texts),
+      };
+    },
+  };
+}

@@ -169,6 +169,7 @@ export {
   stateMismatches,
   textMismatches,
 } from "./scenario/expect.ts";
+export type { ShownStep } from "./scenario/shown.ts";
 export {
   type Action,
   BROWSER_ACTION_KEYS,
