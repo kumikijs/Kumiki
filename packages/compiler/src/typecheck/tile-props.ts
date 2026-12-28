@@ -19,6 +19,7 @@ import {
   isStateStyleProp,
   ownBuiltinProps,
   STYLE_PROPS,
+  takesOneValue,
 } from "../builtin-props.ts";
 import { BUILTIN_TILES, contentArg } from "../builtins.ts";
 import { isRuntimeAttr } from "../data-attrs.ts";
@@ -287,12 +288,32 @@ export function checkBuiltinProp(
     checkStateStyle(tile, prop, value, sym, errors, ctx);
     return;
   }
-  const reports = [...builtinPropTypes(prop, sym.tileKinds.merged(tile), on)].map((want) => {
+  const kinds = sym.tileKinds.merged(tile);
+  if (kinds.size > 0 && [...kinds].every((kind) => takesOneValue(kind, prop))) {
+    checkOneValue([...kinds], prop, value, sym, errors, ctx);
+    return;
+  }
+  const reports = [...builtinPropTypes(prop, kinds, on)].map((want) => {
     const report: KumikiError[] = [];
     checkPropType(want, value, sym, report, ctx);
     return report;
   });
   if (reports.every((report) => report.length > 0)) errors.push(...(reports[0] ?? []));
+}
+
+function checkOneValue(
+  kinds: readonly string[],
+  prop: string,
+  value: Expr,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  forEachBranch(value, sym, ctx, (v) => {
+    if (literalEntries(v) === null) return;
+    const message = `"${prop}" of ${kinds.join(" / ")} takes one value, and not one for each breakpoint (see docs/spec/style.md)`;
+    pushMismatch(errors, "E0201", message, v.pos);
+  });
 }
 
 const TEXT_MAP = appType("Map", primType("Text"), primType("Text"));
@@ -313,6 +334,12 @@ function checkPropType(
       return;
     case "Element":
       checkElementName(value, sym, errors, ctx);
+      return;
+    case "ResponsiveBool":
+      forEachBranch(value, sym, ctx, (v, scope) => {
+        const each = literalEntries(v)?.map((entry) => entry.value) ?? [v];
+        for (const at of each) checkAgainst(at, prim("Bool", at.pos), sym, errors, scope);
+      });
       return;
     case "TextMap":
       checkAgainst(value, TEXT_MAP, sym, errors, ctx);

@@ -298,6 +298,8 @@ grid(A, B, C, D) {
 
 キーは `base` + theme.breakpoints のキー（`sm`, `md`, `lg`, `xl`）。
 
+すべての短縮プロパティ（[§4.3.1](#_4-3-1-shorthand-properties)）が、このオブジェクトを取れる。`strike`・`bold`・`italic`、コンテナの props（[§4.4.1](#_4-4-1-row-column)）、`grid` の `cols` と `rows`、サイズの props（[§4.4.7](#_4-4-7-sizing)）、`scroll` の `max-height` も同じで、tile に直接書いても、状態のブロック（[§4.7](#_4-7-状態スタイル-hover-focus-etc)）の中に書いてもよい。それ以外は 1 つの値を取る。CSS である `style` の各項目と、要素のスタイルではなく tile 自身が読む prop、つまり `icon` と `spinner` の `size`、`overlay` の `align` である。そこに書くと [E0201](./errors.md#e0201-type-mismatch) になる。
+
 ブレイクポイントは**有効な theme のもの**である：その `breakpoints` を、省かれたキーについては [§4.2](#_4-2-design-tokens) の既定値（`sm` 640px、`md` 768px、`lg` 1024px、`xl` 1280px）の上に重ねる。したがって theme は `md` を動かすことも、独自のキー（`wide: "1800px"`）を加えることもできる。マップは、ビューポートが最小幅に達しているブレイクポイントのうち最も広いものの値に解決され、どれにも達しなければ `base` になる。grid の `cols` と `rows` も `gap` / `pad` と同じようにマップを取る。サーバーレンダリングにはビューポートが無いので `base` を配信する（[runtime §10.6.1](./runtime.md#_10-6-1-ssr)）。ブレイクポイントは px での大きさの広い順に試され、`rem` と `em` は 1 つあたり 16px（メディアクエリが解決に使う初期フォントサイズ）として数える。したがって theme は単位を混ぜてよい（`md: "48rem"` は `sm: "640px"` より上になる）。[§4.2](#_4-2-design-tokens) が認めない幅は順序から外される。値はタイルの描画時に選ばれる。ウィンドウをリサイズしても、タイルが次に描画されるまで選び直されない。
 
 ---

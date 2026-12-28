@@ -13,8 +13,6 @@ type Shorthand = {
   readonly section: TokenSection;
   /** What the message calls a token of the section. */
   readonly token: string;
-  /** Whether the prop takes a value for each breakpoint. */
-  readonly responsive?: true;
   /** The words CSS itself reads there, besides the ones it reads everywhere. */
   readonly keywords: ReadonlySet<string>;
 };
@@ -53,7 +51,7 @@ const FONT_SIZES = words(
 const FONT_WEIGHTS = words("normal bold bolder lighter");
 
 const color = { section: "colors", token: "color" } as const;
-const spacing = { section: "spacing", token: "spacing", responsive: true } as const;
+const spacing = { section: "spacing", token: "spacing" } as const;
 
 /** The shorthand props that name a token, and pass on as CSS what names none (style.md). */
 const SHORTHANDS: ReadonlyMap<string, Shorthand> = new Map<string, Shorthand>([
@@ -116,12 +114,10 @@ function checkShorthand(
   if (!shorthand) return;
   forEachBranch(value, sym, ctx, (v, scope) => {
     if (v.kind === "Str") checkWord(prop, shorthand, v.value, v.pos, sym, errors);
-    else if (shorthand.responsive) {
-      for (const at of literalEntries(v) ?? []) {
-        forEachBranch(at.value, sym, scope, (w) => {
-          if (w.kind === "Str") checkWord(prop, shorthand, w.value, w.pos, sym, errors);
-        });
-      }
+    for (const at of literalEntries(v) ?? []) {
+      forEachBranch(at.value, sym, scope, (w) => {
+        if (w.kind === "Str") checkWord(prop, shorthand, w.value, w.pos, sym, errors);
+      });
     }
   });
 }
