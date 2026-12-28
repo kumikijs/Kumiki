@@ -9,15 +9,6 @@ const COVER_PARENT: StyleDecl[] = [
   ["left", "0"],
 ];
 
-/** What makes an `<hr>` vertical, as the renderer sets it. */
-const VERTICAL_DIVIDER_DECLS: StyleDecl[] = [
-  ["align-self", "stretch"],
-  ["width", "0"],
-  ["height", "auto"],
-  ["border-top", "none"],
-  ["border-left", "1px solid currentColor"],
-];
-
 function baseDecls(node: TileNode): StyleDecl[] {
   switch (node.kind) {
     case "page":
@@ -65,9 +56,6 @@ function baseDecls(node: TileNode): StyleDecl[] {
       ];
     case "editable":
       return [["white-space", "pre-wrap"]];
-    case "divider":
-      // A vertical rule separates columns rather than rows: it takes its height from the row it is in and draws on its left edge, an `<hr>`'s own border being the horizontal one.
-      return node.props?.orientation === "vertical" ? VERTICAL_DIVIDER_DECLS : [];
     default:
       // A kind whose renderer paints nothing of its own. New kinds land here
       // by default, so a renderer that starts painting a base style diverges

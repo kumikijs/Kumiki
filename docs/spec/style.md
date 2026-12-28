@@ -86,7 +86,7 @@ A `typography.weight` token is a font weight, which `weight` resolves by name, a
 |---|---|---|
 | `colors.bg`, `colors.fg` | the page, and the text of every control, `modal`, `drawer` and `popover` (`fg`) | the page keeps its own; a control is dark on white |
 | `colors.surface` | the background of a `card`, a control (`button`, `input`, `textarea`, `select`) and the panel of a `modal`, `drawer` or `popover` | `bg` |
-| `colors.border` | the border of a `card` and a control | a faint `fg` |
+| `colors.border` | the border of a `card` and a control, a `divider` | a faint `fg` |
 | `colors.primary` | a `link`, the focus outline of a control | the built-in blue, for a `link` in a shade that has a contrast of 4.5:1 with both `bg` and `surface` |
 | `colors.danger` | an `error` | the built-in red, in such a shade |
 | `typography.family`, `typography.size.md`, `typography.line-height` | the page | the page keeps its own |
@@ -247,7 +247,7 @@ column(A, divider(), B)
 row(A, divider() {orientation: "vertical"}, B)
 ```
 
-`orientation` takes `horizontal` (the default) or `vertical`; a vertical rule stretches to the height of the row it is in.
+`orientation` takes `horizontal` (the default) or `vertical`. A horizontal rule is as wide as what it is in, and a vertical one as high as the row it is in, whatever the `align` there. It is a line of 1px in the theme's `border` color, and its `color` prop gives it another.
 
 ### 4.4.6 box
 

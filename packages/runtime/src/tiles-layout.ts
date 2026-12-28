@@ -70,19 +70,8 @@ function applyGridTracks(div: HTMLElement, props?: TileProps): void {
 }
 
 function applyDividerOrientation(hr: HTMLElement, props?: TileProps): void {
-  if (props?.orientation !== "vertical") {
-    hr.removeAttribute("aria-orientation");
-    for (const p of ["align-self", "width", "height", "border-left", "border-top"]) {
-      hr.style.removeProperty(p);
-    }
-    return;
-  }
-  hr.setAttribute("aria-orientation", "vertical");
-  hr.style.alignSelf = "stretch";
-  hr.style.width = "0";
-  hr.style.height = "auto";
-  hr.style.borderTop = "none";
-  hr.style.borderLeft = "1px solid currentColor";
+  if (props?.orientation === "vertical") hr.setAttribute("aria-orientation", "vertical");
+  else hr.removeAttribute("aria-orientation");
 }
 
 function renderFlexColumn(node: Node<"page" | "column">, ctx: TileCtx): HTMLElement {

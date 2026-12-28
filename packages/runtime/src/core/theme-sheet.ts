@@ -59,6 +59,7 @@ export function themeSheet(theme: Theme): string {
 [data-kumiki-tile="link"] { color: ${link ?? fg}; text-decoration: ${link ? "none" : "underline"} }
 [data-kumiki-tile="link"]:hover { text-decoration: underline }
 [data-kumiki-tile="error"] { color: ${read("danger", "#c00", "#ff8a80") ?? fg} }
+[data-kumiki-tile="divider"] { color: ${border} }
 [data-kumiki-tile="skeleton"] { background: color-mix(in srgb, ${fg} 12%, transparent) }
 [data-kumiki-tile="heading"] {
   font-size: ${text("typography", "size", "xl") ?? "28px"};
