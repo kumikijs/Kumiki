@@ -115,15 +115,27 @@ describe("modular runtime emission", () => {
     ],
     [
       "the focus to an app with an `auto-focus` control",
-      `${N}tile App = column(input(value="a", auto-focus=true))\napp A caps=[] ${page}`,
+      `${N}tile App = column(button(text="a", auto-focus=true))\napp A caps=[] ${page}`,
       ["startAutoFocus"],
       ["auto-focus"],
     ],
     [
       "the focus to an app whose one `auto_focus` is where it calls a tile",
-      `${N}tile Field = input(value="a")\ntile App = column(Field() {auto_focus: true})\napp A caps=[] ${page}`,
+      `${N}tile Save = button(text="a")\ntile App = column(Save() {auto_focus: true})\napp A caps=[] ${page}`,
       ["startAutoFocus"],
       ["auto-focus"],
+    ],
+    [
+      "what gives the focus back to an app with a control to type in",
+      `${N}tile App = column(input(value="a"), button(text="b"))\napp A caps=[] ${page}`,
+      ["keepFocus"],
+      ["keep-focus"],
+    ],
+    [
+      "none of it to an app whose controls are buttons",
+      `${N}tile App = column(button(text="b"))\napp A caps=[] ${page}`,
+      [],
+      [],
     ],
     [
       "the motion to an app with a `motion` prop",
@@ -139,13 +151,13 @@ describe("modular runtime emission", () => {
     ],
     [
       "the styles of the states to an app that styles one",
-      `${N}tile App = column(input(value="a") {disabled: {color: "gray"}})\napp A caps=[] ${page}`,
+      `${N}tile App = column(button(text="a") {disabled: {color: "gray"}})\napp A caps=[] ${page}`,
       ["applyStateStyles"],
       ["state-styles"],
     ],
     [
       "no styles of the states to an app that only sets one",
-      `${N}tile App = column(input(value="a") {disabled: true})\napp A caps=[] ${page}`,
+      `${N}tile App = column(button(text="a") {disabled: true})\napp A caps=[] ${page}`,
       [],
       [],
     ],
@@ -203,6 +215,7 @@ describe("modular runtime emission", () => {
     expect(handed?.split(", ").filter(Boolean)).toEqual(parts);
     const partModules = [
       "effects",
+      "keep-focus",
       "auto-focus",
       "motion",
       "state-styles",

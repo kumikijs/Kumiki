@@ -3,7 +3,6 @@ import type { StartFailure } from "../navigation.ts";
 import { forgetMovedRefusals, forgetRefusedBindsWithin, submitHeldBy } from "./binding.ts";
 import { collectThrows, rethrowCollected } from "./collect-throws.ts";
 import { withEnvRecord } from "./env.ts";
-import { restoreFocus, snapshotFocus } from "./focus.ts";
 import { slotLocation } from "./initial.ts";
 import { asOwnChange, inOwnChange } from "./own-change.ts";
 import {
@@ -298,7 +297,7 @@ export function mountCore(
     const target = view.target;
     writeOwnStyles();
     const endPass = autoFocus?.beginPass(view, view.served && !view.root);
-    const focus = snapshotFocus(target);
+    const giveFocusBack = options.keepFocus?.(target);
     theming?.reapply(app);
     const theme = resolvedThemeName(app) ?? null;
     const themeChanged = theme !== view.theme;
@@ -369,7 +368,7 @@ export function mountCore(
     view.root = dom;
     view.tree = panicked ? null : renderedTree;
     view.map = newMap;
-    if (focus) restoreFocus(focus, target);
+    giveFocusBack?.();
     const { path } = slotValues.route as ParsedRoute;
     return { tree: renderedTree, touched, focus: endPass?.(path) };
   };

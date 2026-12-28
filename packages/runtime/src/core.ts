@@ -17,7 +17,7 @@ export { ownName } from "./core/keyed-pairing.ts";
 export { tileNames } from "./core/lifecycle.ts";
 export { mountCore } from "./core/mount.ts";
 export { overridableInvoke } from "./core/overridable-invoke.ts";
-export { asOwnChange } from "./core/own-change.ts";
+export { asOwnChange, inOwnChange } from "./core/own-change.ts";
 export { pageTitle, titlePages } from "./core/page-title.ts";
 export {
   type EmitRefusal,

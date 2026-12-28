@@ -547,6 +547,8 @@ export type CoreParts = {
   startEffects: (host: EffectHost) => EffectRuns;
   /** Used once the app routes: follows the location through the mount's `routing`. */
   createNavigation: typeof createNavigation;
+  /** Used once the app has a control a user types or chooses in, which a render may draw again. */
+  keepFocus: (view: HTMLElement) => (() => void) | undefined;
   /** Used once a control has an `auto-focus` prop. */
   startAutoFocus: (isDisposed: () => boolean) => AutoFocusRuns;
   /** Used once a tile has a `motion` or `transition` prop. */
