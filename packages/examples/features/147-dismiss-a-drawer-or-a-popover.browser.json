@@ -1,0 +1,146 @@
+{
+  "steps": [
+    {
+      "label": "the click that opens it does not close it",
+      "do": {
+        "click": "#filter"
+      },
+      "expect": {
+        "state": {
+          "filter": true,
+          "asked": 0
+        }
+      }
+    },
+    {
+      "label": "nor does one inside",
+      "do": {
+        "click": "#hint"
+      },
+      "expect": {
+        "state": {
+          "filter": true,
+          "asked": 0
+        }
+      }
+    },
+    {
+      "do": {
+        "click": "#more"
+      },
+      "expect": {
+        "state": {
+          "menu": true,
+          "asked": 0
+        }
+      }
+    },
+    {
+      "do": {
+        "click": "#sort"
+      },
+      "expect": {
+        "state": {
+          "menu": true,
+          "sorted": 1,
+          "asked": 0
+        }
+      }
+    },
+    {
+      "label": "the button that opened the menu closes it, without its onClose",
+      "do": {
+        "click": "#more"
+      },
+      "expect": {
+        "state": {
+          "menu": false,
+          "filter": true,
+          "asked": 0
+        }
+      }
+    },
+    {
+      "do": {
+        "click": "#more"
+      },
+      "expect": {
+        "state": {
+          "menu": true
+        }
+      }
+    },
+    {
+      "label": "a click in the drawer is outside the menu alone",
+      "do": {
+        "click": "#hint"
+      },
+      "expect": {
+        "state": {
+          "menu": false,
+          "filter": true,
+          "asked": 1
+        }
+      }
+    },
+    {
+      "do": {
+        "click": "#more"
+      },
+      "expect": {
+        "state": {
+          "menu": true
+        }
+      }
+    },
+    {
+      "label": "Escape closes the upper one alone",
+      "do": {
+        "key": "#more",
+        "value": "Escape"
+      },
+      "expect": {
+        "state": {
+          "menu": false,
+          "filter": true,
+          "asked": 2
+        }
+      }
+    },
+    {
+      "do": {
+        "key": "#more",
+        "value": "Escape"
+      },
+      "expect": {
+        "state": {
+          "filter": false,
+          "asked": 3
+        }
+      }
+    },
+    {
+      "do": {
+        "click": "#filter"
+      },
+      "expect": {
+        "state": {
+          "filter": true
+        }
+      }
+    },
+    {
+      "label": "a click outside closes the drawer",
+      "do": {
+        "click": "#log"
+      },
+      "expect": {
+        "state": {
+          "filter": false,
+          "asked": 4
+        },
+        "noErrors": true
+      }
+    }
+  ]
+}

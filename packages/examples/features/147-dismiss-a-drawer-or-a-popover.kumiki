@@ -1,0 +1,41 @@
+# Feature: a click outside and Escape ask an open `popover` or `drawer` to close.
+#
+# Both run its `onClose`, and a click inside runs neither. The button that opens the menu closes it
+# too, by the same reducer. With the menu open over the drawer, Escape is for the menu alone.
+#
+# `asked` counts what the user asked of the two, whatever the page did about it.
+
+slot menu   : Bool = false
+slot filter : Bool = false
+slot asked  : Int  = 0
+slot sorted : Int  = 0
+
+reducer toggleMenu on=ui.click(More)   do= menu := not menu
+reducer openFilter on=ui.click(Filter) do= filter := true
+reducer sort       on=ui.click(Sort)   do= sorted := sorted + 1
+reducer closeMenu  on=ui.click(Never)
+    do= menu := false
+        asked := asked + 1
+reducer closeFilter on=ui.click(Never)
+    do= filter := false
+        asked := asked + 1
+
+tile Filter = button(text="filter", id="filter")
+tile More   = button(text="more", id="more")
+tile Sort   = button(text="sort", id="sort")
+tile Never  = button(text="never pressed")
+
+tile Menu = popover(Sort, open=menu, title="Menu", placement="bottom", onClose=closeMenu) {id: "menu"}
+
+tile Panel = drawer(box(More, Menu), text("Only the new ones", id="hint"),
+                    open=filter, side="right", title="Filter", onClose=closeFilter) {id: "panel"}
+
+tile App = column(
+    Filter, Panel, when(false, Never),
+    text("sorted " + sorted.show + ", asked " + asked.show, id="log"))
+    {gap: "md", h: 300}
+
+app Dismissed
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
