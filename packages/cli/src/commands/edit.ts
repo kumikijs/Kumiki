@@ -7,13 +7,17 @@ import { exitWithUsage, parseJsonOrExit, printOrExit, requireValue } from "./_sh
 
 const USAGE = "Usage: kumiki edit <file> <qname> <patch-json>";
 
-function loadPatch(positional: string | undefined, patchFile: string | undefined): unknown {
+async function loadPatch(
+  positional: string | undefined,
+  patchFile: string | undefined,
+): Promise<unknown> {
   if (patchFile !== undefined && positional !== undefined) {
     console.error("--patch-file and positional <patch-json> are mutually exclusive");
     exitWithUsage(USAGE);
   }
   if (patchFile !== undefined) {
-    return parseJsonOrExit(readInputFile(patchFile, "--patch-file"), `--patch-file '${patchFile}'`);
+    const patch = await readInputFile(patchFile, "--patch-file");
+    return parseJsonOrExit(patch, `--patch-file '${patchFile}'`);
   }
   if (positional === undefined) exitWithUsage(USAGE);
   return parseJsonOrExit(positional, "<patch-json>");
@@ -33,14 +37,14 @@ export function registerEdit(program: Command): string {
     )
     .allowExcessArguments(false)
     .action(
-      (
+      async (
         file: string | undefined,
         qname: string | undefined,
         patchJson: string | undefined,
         options: { patchFile?: string },
       ) => {
         if (!file || !qname) exitWithUsage(USAGE);
-        const patch = loadPatch(patchJson, options.patchFile);
+        const patch = await loadPatch(patchJson, options.patchFile);
         const path = sourceFileArg(file);
         printOrExit(() => describeEdit(editDef(path, qname, patch, WARN_SKIPPED)));
       },

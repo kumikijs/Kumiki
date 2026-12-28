@@ -34,7 +34,11 @@ export function registerAdd(program: Command): string {
         options: { bodyFile?: string; file?: string },
       ) => {
         if (!file || !layer || !name) exitWithUsage(USAGE);
-        const body = resolveBody({ positional: rest, bodyFile: options.bodyFile, usage: USAGE });
+        const body = await resolveBody({
+          positional: rest,
+          bodyFile: options.bodyFile,
+          usage: USAGE,
+        });
         const path = sourceFileArg(file);
         printOrExit(() =>
           describeEdit(

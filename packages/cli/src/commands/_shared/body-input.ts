@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { text } from "node:stream/consumers";
 import { Option } from "commander";
 import { messageOf } from "../../text.ts";
 import { exitWithUsage, requireValue } from "./usage.ts";
@@ -16,7 +17,11 @@ type ResolveBodyArgs = {
   usage: string;
 };
 
-export function resolveBody({ positional, bodyFile, usage }: ResolveBodyArgs): string {
+export async function resolveBody({
+  positional,
+  bodyFile,
+  usage,
+}: ResolveBodyArgs): Promise<string> {
   const hasPositional = positional.length > 0;
   if (bodyFile !== undefined && hasPositional) {
     console.error("--body-file and positional body are mutually exclusive");
@@ -27,17 +32,15 @@ export function resolveBody({ positional, bodyFile, usage }: ResolveBodyArgs): s
   return positional.join(" ");
 }
 
-/** Reads `source` as the value of `flag`: a path, or `-` for piped stdin. */
-export function readInputFile(source: string, flag: string): string {
-  if (source === "-") {
-    if (process.stdin.isTTY) {
-      console.error(`${flag} '-' expects piped stdin (pipe data in, or use ${flag} <path>)`);
-      process.exit(2);
-    }
-    return readFileSync(0, "utf8");
+/** Reads `source` as the value of `flag`: a path, or `-` for piped stdin, to its end. */
+export async function readInputFile(source: string, flag: string): Promise<string> {
+  if (source === "-" && process.stdin.isTTY) {
+    console.error(`${flag} '-' expects piped stdin (pipe data in, or use ${flag} <path>)`);
+    process.exit(2);
   }
   try {
-    return readFileSync(source, "utf8");
+    // As a stream: a synchronous read of a pipe its writer has not filled yet can fail at once.
+    return source === "-" ? await text(process.stdin) : readFileSync(source, "utf8");
   } catch (e) {
     console.error(`${flag} '${source}': cannot read (${messageOf(e)})`);
     process.exit(2);

@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { runCli, SPAWN } from "./helpers/cli.ts";
+import { runCli, runCliFedSlowly, SPAWN } from "./helpers/cli.ts";
 import { seed } from "./helpers/files.ts";
 
 const SOURCE = `slot count : Int = 0
@@ -51,6 +51,28 @@ describe("reading a body or a patch from a file", () => {
     expect(out).toMatch(reported);
     expect(readFileSync(target, "utf8")).toContain(body);
   });
+
+  // A second is longer than the CLI takes to start and read, so it finds the pipe empty.
+  it.each([
+    ["add", ["slot", "total"], "--body-file", ["Int\n  ", "= 0"], "Int\n  = 0"],
+    ["replace", ["slot.count"], "--body-file", ["Int\n    =", "    77"], "Int\n    =    77"],
+    [
+      "edit",
+      ["slot.count"],
+      "--patch-file",
+      ['{"find": "Int = 0", ', '"replace": "Int = 7"}'],
+      "Int = 7",
+    ],
+  ])(
+    "%s %s %s - waits for a writer that is late, and reads all it writes",
+    SPAWN,
+    async (verb, args, flag, parts, written) => {
+      const { out, code } = await runCliFedSlowly([verb, target, ...args, flag, "-"], parts, 1000);
+      expect(out).not.toContain("EAGAIN");
+      expect(code).toBe(0);
+      expect(readFileSync(target, "utf8")).toContain(written);
+    },
+  );
 
   it("edit --patch-file loads the patch JSON from <path>", SPAWN, () => {
     const patchFile = beside(

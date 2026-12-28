@@ -27,7 +27,11 @@ export function registerReplace(program: Command): string {
         options: { bodyFile?: string },
       ) => {
         if (!file || !qname) exitWithUsage(USAGE);
-        const body = resolveBody({ positional: rest, bodyFile: options.bodyFile, usage: USAGE });
+        const body = await resolveBody({
+          positional: rest,
+          bodyFile: options.bodyFile,
+          usage: USAGE,
+        });
         const path = sourceFileArg(file);
         printOrExit(() => describeEdit(replaceDef(path, qname, body, WARN_SKIPPED)));
       },
