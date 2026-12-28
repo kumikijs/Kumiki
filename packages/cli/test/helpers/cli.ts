@@ -2,6 +2,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { dirname, resolve } from "node:path";
 import type { Readable } from "node:stream";
+import { text } from "node:stream/consumers";
+import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -85,6 +87,28 @@ export function runCli(
     // A child killed by a signal from outside has no status and no error: NaN equals no exit code.
     code: res.status ?? Number.NaN,
   };
+}
+
+/** `runCli` with the child's stdin written in `parts`, each after a pause of `pauseMs`. */
+export async function runCliFedSlowly(
+  args: readonly string[],
+  parts: readonly string[],
+  pauseMs: number,
+): Promise<CliResult> {
+  const child = spawn(process.execPath, [...CLI_ARGV, ...args], {
+    timeout: CHILD_TIMEOUT_MS,
+    env: childEnv(),
+  });
+  // A child that ends before it has read everything closes the pipe; its output says why.
+  child.stdin.on("error", () => {});
+  const ended = Promise.all([text(child.stdout), text(child.stderr), once(child, "close")]);
+  for (const part of parts) {
+    await pause(pauseMs);
+    child.stdin.write(part);
+  }
+  child.stdin.end();
+  const [stdout, stderr] = await ended;
+  return { stdout, stderr, out: `${stdout}${stderr}`, code: child.exitCode ?? Number.NaN };
 }
 
 /** A CLI child left running by `spawnCli`. */
