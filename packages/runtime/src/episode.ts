@@ -1,5 +1,6 @@
 import { type BindSegment, bindLabel } from "./core/path.ts";
 import { type JoinedWrite, joinedWrite } from "./joined-writes.ts";
+import { withoutVolatileText } from "./volatile-text.ts";
 
 export type EpisodeTrigger = {
   kind: string;
@@ -10,6 +11,9 @@ export type EpisodeTrigger = {
 };
 
 export type SlotDiff = { name: string; before: unknown; after: unknown };
+
+/** What a reducer's run found in the app's `volatile` slots, and what it wrote to them, refused or not. */
+export type VolatileValues = { held: readonly unknown[]; written: readonly unknown[] };
 
 export type EnvReadKind = "now" | "random" | "fresh-id" | "effect-id" | "prefers-dark";
 
@@ -246,6 +250,8 @@ export type EpisodeLogger = {
     slotDiffs: SlotDiff[],
     emits: string[],
     envReads?: readonly EnvRead[],
+    /** The texts in it are not written to the log ({@link VolatileValues}). */
+    volatile?: VolatileValues,
   ): void;
   /**
    * Journal a write a bound control made, once the slot has taken it, as an episode of its own
@@ -279,6 +285,8 @@ export type EpisodeLogger = {
    * token is ignored. What committing the episode throws goes on to the caller.
    */
   cancelPendingEffect(token: string, name: string): void;
+  /** Put on the open episode the emits the server pass leaves to the page ({@link Episode.deferred}). */
+  recordDeferred(emits: DeferredEmit[]): void;
   /** Append a `{kind: "signal-update", ...}` step to the open episode. */
   recordSignalUpdate(dirtySlots: string[], bindsUpdated?: string[]): void;
   recordPanic(
@@ -363,6 +371,8 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
    * closes one whose caller never got it back, as when a logger wrapping this one throws after it.
    */
   const ending = new Map<string, () => void>();
+  /** What the reducers of each open episode found in `volatile` slots, and wrote to them. */
+  const volatileOf = new WeakMap<Episode, VolatileValues[]>();
   /** Per-episode count of effect-starts whose effect-end has not landed yet. */
   const pending = new Map<Episode, number>();
   /**
@@ -486,11 +496,12 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
     const kept = openedAs.get(ep);
     if (!kept) throw new Error(`episode ${ep.id} committed without being opened`);
     openedAs.delete(ep);
+    kept.ep = withoutVolatileText(ep, volatileOf.get(ep) ?? []);
     const at = memory.reduce((i, m, k) => (m.seq < kept.seq ? k + 1 : i), 0);
     memory.splice(at, 0, kept);
     while (memory.length > memoryMax) memory.shift();
     persistLocalStorage();
-    if (opts.onCommit) hand(opts.onCommit, ep, thrown);
+    if (opts.onCommit) hand(opts.onCommit, kept.ep, thrown);
     return kept;
   }
 
@@ -538,9 +549,14 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
         commit(ep);
       }
     },
-    recordReducer(name, slotDiffs, emits, envReads) {
+    recordReducer(name, slotDiffs, emits, envReads, volatile) {
       const ep = topEpisode();
       if (!ep) return;
+      if (volatile) {
+        const found = volatileOf.get(ep) ?? [];
+        found.push(volatile);
+        volatileOf.set(ep, found);
+      }
       ep.steps.push({
         kind: "reducer",
         name,
@@ -652,6 +668,10 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
         if (count > 0) pending.set(ep, count - 1);
         settle(ep);
       }
+    },
+    recordDeferred(emits) {
+      const ep = topEpisode();
+      if (ep) ep.deferred = emits;
     },
     recordSignalUpdate(dirtySlots, bindsUpdated) {
       const ep = topEpisode();

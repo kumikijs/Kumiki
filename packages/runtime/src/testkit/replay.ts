@@ -37,6 +37,7 @@ import {
 import { withEnvReplay } from "../env-replay.ts";
 import { writtenValues } from "../joined-writes.ts";
 import { leftToThePage, standardEffectCap } from "../standard-effects.ts";
+import { hiddenAsIn } from "../volatile-text.ts";
 import type {
   EpisodeBindStep,
   EpisodeLogEntry,
@@ -375,12 +376,14 @@ function pastResults(emits: readonly RecordedEmit[], used: number): number {
 
 /**
  * The first of `emits` not spent yet whose recorded input is `input`, as the log keeps it, now
- * spent. One the log kept no input for matches any.
+ * spent. One the log kept no input for matches any, and so does a text the log hides.
  */
 function takeRecorded(emits: RecordedEmit[] | undefined, input: unknown): RecordedEmit | undefined {
   const logged = asLogged(input);
   const match = emits?.find(
-    (e) => !e.spent && (e.input === undefined || valueEqual(e.input.value, logged)),
+    (e) =>
+      !e.spent &&
+      (e.input === undefined || valueEqual(e.input.value, hiddenAsIn(logged, e.input.value))),
   );
   if (match) match.spent = true;
   return match;

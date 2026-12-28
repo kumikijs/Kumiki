@@ -63,6 +63,7 @@ const VALUES: Record<string, string> = {
 const BY_TYPE: Record<BuiltinPropType, string> = {
   Bool: "true",
   Text: '"x"',
+  TextMap: '{"x": "1"}',
   Float: "2",
   Options: "[]",
   Style: '{color: "red"}',

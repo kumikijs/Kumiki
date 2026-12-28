@@ -25,7 +25,13 @@ import {
   withRenderingView,
 } from "./rendering.ts";
 import { emptyRoute, pickRootTile } from "./route.ts";
-import { commitSlots, refusedWrites, type SlotMeta, slotWriteAccepted } from "./slot-write.ts";
+import {
+  commitSlots,
+  refusedWrites,
+  type SlotMeta,
+  slotWriteAccepted,
+  volatileValues,
+} from "./slot-write.ts";
 import { useStyleRoot } from "./style-root.ts";
 import { resolvedThemeName } from "./theme.ts";
 import { makeMappingTileCtx, type TileElementMap } from "./tile-ctx.ts";
@@ -509,9 +515,10 @@ export function mountCore(
     }
     const result = outcome.value;
     const refused = refusedWrites(result, app.slots);
+    const volatile = episode ? volatileValues(slotValues, result, app.slots) : undefined;
     if (refused.length > 0) {
       options.reportRejectedBatch?.(r.name, refused, app.slots);
-      episode?.recordReducer(r.name, [], [], envReads);
+      episode?.recordReducer(r.name, [], [], envReads, volatile);
       return [];
     }
     const { diffs, dirty } = commitSlots(slotValues, result.slots, app.slots);
@@ -523,6 +530,7 @@ export function mountCore(
         diffs,
         result.emits.map((e) => e.effect),
         envReads,
+        volatile,
       ),
     );
     const outer = emittingFor;

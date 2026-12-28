@@ -1,4 +1,4 @@
-import type { SlotDiff } from "../episode.ts";
+import type { SlotDiff, VolatileValues } from "../episode.ts";
 import type { PathSegment } from "./path.ts";
 import type { RefinementCheck } from "./types.ts";
 
@@ -115,6 +115,20 @@ export function refusedWrites(
     if (!slotAccepts(slotMetas[slot], value)) add({ slot, value });
   }
   return [...refused.values()];
+}
+
+/** What the `volatile` slots in `live` hold, and what `batch` writes to them or was refused there. */
+export function volatileValues(
+  live: Record<string, unknown>,
+  batch: ReducerBatch | null | undefined,
+  slotMetas: Record<string, SlotMeta>,
+): VolatileValues {
+  const writes = [...(batch?.rejected ?? [])];
+  for (const [slot, value] of Object.entries(batch?.slots ?? {})) writes.push({ slot, value });
+  return {
+    held: Object.keys(slotMetas).flatMap((name) => (slotMetas[name]?.volatile ? [live[name]] : [])),
+    written: writes.flatMap(({ slot, value }) => (slotMetas[slot]?.volatile ? [value] : [])),
+  };
 }
 
 /** Writes a batch nothing refused into `live`, and says what changed. */

@@ -646,13 +646,13 @@ app App
 
 ### 6.10.3 Caution for Sensitive Information in slots
 
-slots **are included** in the episode log. When placing a password or the like in a slot, specify `volatile=true`:
+The episode log records what is written to a slot, and what an effect is given and answers. Declare a slot that holds a password, a token or the like `volatile`:
 
 ```kumiki fragment
 slot password : Text   volatile   = ""   # not written to the episode log, cleared on reload too
 ```
 
-A `volatile` slot is excluded from persistence.
+A `volatile` slot is excluded from persistence. In the log, `"[volatile]"` also stands in place of its text where an effect is given it and where an event or an answer brought it ([runtime.md §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)). A text made from it is written as it is, so give the effect the token itself, and write `"Bearer " + $1` in its `map-request`.
 
 ---
 
@@ -668,7 +668,7 @@ A `volatile` slot is excluded from persistence.
 | `params` fills a url, and a `..` in one sends nothing | A value from data stays a value: joined with `+`, an id could name another resource of the API, asked for with the visitor's own rights |
 | Global headers stay on one origin | The header is usually a token, and a url from data can name any host |
 | Recommend HTTP-only cookies | Structurally reduces XSS risk |
-| `volatile` slot | Structurally prevents the bug of a password remaining in the log |
+| `volatile` slot | Keeps a password out of the log, both the slot's own writes and the text on its way to an effect |
 
 ---
 

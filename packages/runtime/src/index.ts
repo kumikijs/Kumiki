@@ -155,6 +155,7 @@ export {
   isUnhandledPanic,
   type PanicStep,
   type SlotDiff,
+  type VolatileValues,
 } from "./episode.ts";
 export type { JoinedWrite } from "./joined-writes.ts";
 export { navigateFault } from "./navigate-check.ts";

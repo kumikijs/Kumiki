@@ -2,7 +2,7 @@ import { withEnvRecord } from "./core/env.ts";
 import { seedInitialValues } from "./core/initial.ts";
 import { recordRenderPanic, withRenderingApp } from "./core/rendering.ts";
 import { pickRootTile, unmatchedPattern } from "./core/route.ts";
-import { commitSlots, refusedWrites } from "./core/slot-write.ts";
+import { commitSlots, refusedWrites, volatileValues } from "./core/slot-write.ts";
 import { seedSlotDefaults } from "./core/types.ts";
 import {
   type AppShape,
@@ -187,16 +187,17 @@ export async function renderToString(
           return { html: renderTileToString(tree), title: pageTitle(app, tree) };
         }),
     );
+    if (deferred.length > 0) logger.recordDeferred(deferred);
     logger.endTrigger();
 
     const list = logger.list();
-    const committed = list[list.length - 1];
-    if (!committed) {
+    const recorded = list[list.length - 1];
+    if (!recorded) {
       throw new Error("renderToString: bootstrap episode was not committed (in-flight effects?)");
     }
-    const recorded = deferred.length > 0 ? { ...committed, deferred } : committed;
     options.onEpisode?.(recorded);
-    const bootstrap = withheldEpisode(recorded);
+    // The page runs a deferred effect, so it is served the arguments themselves.
+    const bootstrap = withheldEpisode(deferred.length > 0 ? { ...recorded, deferred } : recorded);
 
     // An assigning loop would drop a slot named "__proto__".
     const slots: SsrSnapshot = Object.fromEntries(
@@ -311,9 +312,10 @@ function applyReducerOnSsr(
   }
   const applied = outcome.value;
   const refused = refusedWrites(applied, slotMetas);
+  const volatile = volatileValues(live, applied, slotMetas);
   if (refused.length > 0) {
     reportRejectedBatch(r.name, refused, slotMetas);
-    logger.recordReducer(r.name, [], [], envReads);
+    logger.recordReducer(r.name, [], [], envReads, volatile);
     return [];
   }
   const { diffs, dirty } = commitSlots(live, applied.slots, slotMetas);
@@ -322,6 +324,7 @@ function applyReducerOnSsr(
     diffs,
     applied.emits.map((e) => e.effect),
     envReads,
+    volatile,
   );
   dirtyAcc.push(...dirty);
   return applied.emits;

@@ -1,4 +1,4 @@
-import type { AppShape, Episode, EpisodeLogEntry, EpisodeStep } from "@kumikijs/runtime";
+import type { AppShape, Episode, EpisodeStep } from "@kumikijs/runtime";
 import { _stdlib, _stdlibTest, createEpisodeLogger, hydrate } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { recordedRender } from "./helpers/bootstrap.ts";
@@ -86,7 +86,7 @@ describe("the bootstrap a page is served", () => {
 
 describe("a log that opens on the bootstrap a page was served", () => {
   /** The episodes of a page that hydrated the server's render and was clicked once. */
-  async function hydratedLog(): Promise<EpisodeLogEntry[]> {
+  async function hydratedLog(): Promise<Episode[]> {
     const app = namedUserApp();
     const { rendered } = await recordedRender(app, { providers });
     delete app.live;
@@ -97,15 +97,15 @@ describe("a log that opens on the bootstrap a page was served", () => {
       root.remove();
     });
     root.querySelector("button")?.click();
-    return JSON.parse(JSON.stringify(page.episodes())) as EpisodeLogEntry[];
+    return page.episodes();
   }
 
   it("replays on the bootstrap's writes as recorded, without running its reducers", async () => {
     const [bootstrap, click] = await hydratedLog();
     const loaded = vi.fn();
     const { report } = replayRecorded(replayableApp(namedUserApp(loaded)), [
-      bootstrap as EpisodeLogEntry,
-      click as EpisodeLogEntry,
+      bootstrap as Episode,
+      click as Episode,
     ]);
     expect(loaded).not.toHaveBeenCalled();
     expect(report).toMatchObject({
@@ -122,7 +122,7 @@ describe("a log that opens on the bootstrap a page was served", () => {
     const app = replayableApp(namedUserApp());
     delete app.slots.loadedAt;
     delete app.live.loadedAt;
-    const { report } = replayRecorded(app, [bootstrap as EpisodeLogEntry]);
+    const { report } = replayRecorded(app, [bootstrap as Episode]);
     expect(report.finalSlots).toEqual({ user: { id: "u_1", name: "Yui" }, count: 0, draft: "" });
   });
 

@@ -639,13 +639,13 @@ app App
 
 ### 6.10.3 機微情報の slot 注意
 
-slot は episode log に**含まれる**。パスワード等を slot に置く場合は `volatile=true` を指定する：
+episode log は、slot への書き込みと、effect に渡したものとその答えを記録する。パスワードやトークンなどを持つ slot は `volatile` と宣言する：
 
 ```kumiki fragment
 slot password : Text   volatile   = ""   # episode log に書き込まれない、リロードでも消える
 ```
 
-`volatile` slot は永続化対象から外れる。
+`volatile` slot は永続化対象から外れる。ログでは、そのテキストが effect に渡るところと、イベントや答えがそれを運んできたところにも、代わりに `"[volatile]"` が置かれる（[runtime.md §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)）。それから作ったテキストはそのまま書かれるので、effect にはトークンそのものを渡し、`"Bearer " + $1` はその `map-request` に書く。
 
 ---
 
@@ -661,7 +661,7 @@ slot password : Text   volatile   = ""   # episode log に書き込まれない�
 | `params` が url を埋め、`..` を含む url は送らない | データから来た値は値のままにする：`+` で連結すると、id が API の別のリソースを指し、訪問者自身の権限で要求しうる |
 | グローバルなヘッダーは 1 つの origin に留まる | ヘッダーはたいていトークンであり、データから来た url はどのホストも指しうる |
 | HTTP-only cookie 推奨 | XSS リスクを構造で減らす |
-| `volatile` slot | パスワードが log に残るバグを構造で防ぐ |
+| `volatile` slot | slot への書き込みと、effect へ渡る途中のテキストの両方で、パスワードを log に残さない |
 
 ---
 
