@@ -1,0 +1,47 @@
+{
+  "steps": [
+    {
+      "do": {
+        "fill": "#name",
+        "value": ""
+      },
+      "expect": {
+        "domIncludes": ["Required"]
+      }
+    },
+    {
+      "do": {
+        "click": "#ask"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "asking": true
+        },
+        "domIncludes": ["The dialog is of the theme too."]
+      }
+    },
+    {
+      "do": {
+        "click": "#close"
+      },
+      "expect": {
+        "state": {
+          "asking": false
+        }
+      }
+    },
+    {
+      "do": {
+        "click": "#flip"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "look": "Light"
+        },
+        "domIncludes": ["theme: Light"]
+      }
+    }
+  ]
+}

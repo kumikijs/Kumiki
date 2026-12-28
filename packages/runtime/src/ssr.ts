@@ -1,9 +1,11 @@
-import { BASE_CSS } from "./core/base-sheet.ts";
+import { asDefaults, BASE_CSS } from "./core/base-sheet.ts";
 import { withEnvRecord } from "./core/env.ts";
 import { seedInitialValues } from "./core/initial.ts";
 import { recordRenderPanic, withRenderingApp } from "./core/rendering.ts";
 import { pickRootTile, unmatchedPattern } from "./core/route.ts";
 import { commitSlots, refusedWrites, volatileAtPanic, volatileValues } from "./core/slot-write.ts";
+import { currentThemeOf } from "./core/theme.ts";
+import { HOST_STYLES, themeSheet, themeText } from "./core/theme-sheet.ts";
 import { seedSlotDefaults } from "./core/types.ts";
 import {
   type AppShape,
@@ -35,6 +37,8 @@ import { basePath, isOnePage, outsideBase, pathBelow, resolveTarget } from "./ro
 import { followRedirects, normalizeLocation, splitPath } from "./router.ts";
 import { renderTileToString } from "./ssr-render.ts";
 import { leftToThePage } from "./standard-effects.ts";
+import { SURFACE_CSS } from "./tiles-overlay.ts";
+import { STATUS_CSS } from "./tiles-status.ts";
 import { volatileTextsOf } from "./volatile-text.ts";
 
 export type RenderToStringOptions = {
@@ -67,7 +71,7 @@ export type RenderedSnapshot = {
 };
 
 export type RenderToStringResult = {
-  /** What the mount's target holds until the page hydrates: the tiles, and the defaults they look by. */
+  /** What the mount's target holds until the page hydrates: the tiles, and the rules they look by. */
   html: string;
   /**
    * What the page is called: the `title` of the `page` served, or else of `app.meta`. It is the
@@ -188,7 +192,7 @@ export async function renderToString(
         underItsBase(app, base, () => {
           const tree = pickRootTile(app, live);
           return {
-            html: `<style>${BASE_CSS}</style>${renderTileToString(tree)}`,
+            html: `<style>${servedCss(app)}</style>${renderTileToString(tree)}`,
             title: pageTitle(app, tree),
           };
         }),
@@ -227,6 +231,22 @@ export async function renderToString(
   } finally {
     seedSlotDefaults(live, app.slots);
   }
+}
+
+/**
+ * The rules a mount of `app` puts in the page, for the page to have until then. What the mount
+ * writes on the body wins over the page's own rules, which `!important` does in this layer.
+ */
+function servedCss(app: AppShape): string {
+  const theme = currentThemeOf(app);
+  const defaults = `${BASE_CSS}${SURFACE_CSS}${STATUS_CSS}`;
+  if (!theme) return defaults;
+  const body = HOST_STYLES.flatMap(([property, ...path]) => {
+    const value = themeText(theme, ...path);
+    return value === undefined ? [] : [`${property}: ${value} !important;`];
+  });
+  const css = `${defaults}${themeSheet(theme)}${asDefaults(`body { ${body.join(" ")} }`)}`;
+  return css.replaceAll("<", "\\3c ");
 }
 
 /** `emit` as a page is given it to run, `logged` being the same as the server's log keeps it. */

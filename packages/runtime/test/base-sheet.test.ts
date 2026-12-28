@@ -23,6 +23,34 @@ it("puts the defaults of the tiles ahead of the sheets a page has, once for all 
   expect(document.querySelectorAll("#kumiki-base")).toHaveLength(1);
 });
 
+it("serves what the page's theme makes of the tiles and the page, and nothing that ends the sheet", async () => {
+  const app = () =>
+    bareApp({
+      slots: { look: { value: "Dark" } },
+      themes: {
+        Light: { colors: { bg: "#ffffff" } },
+        Dark: {
+          colors: { bg: "#0a0a0a", fg: "#ffffff" },
+          typography: { family: "</style><b>" },
+        },
+      },
+      themeName: "look",
+      root: () => ({ kind: "card", children: [] }),
+    });
+  const root = freshRoot();
+  root.innerHTML = (await renderToString(app())).html;
+  expect(root.querySelector("b")).toBeNull();
+  const served = root.querySelector("style")?.textContent;
+  const { dispose } = mount(app(), root, { served: true });
+  onTestFinished(() => {
+    dispose();
+    root.remove();
+    document.body.removeAttribute("style");
+  });
+  expect(served).toContain(document.getElementById("kumiki-theme-base")?.textContent);
+  expect(served).toContain("body { background: #0a0a0a !important; color: #ffffff !important;");
+});
+
 it("serves the defaults the page has once it is mounted, and leaves one copy of them", async () => {
   const root = freshRoot();
   root.innerHTML = (await renderToString(cardApp())).html;
@@ -32,6 +60,6 @@ it("serves the defaults the page has once it is mounted, and leaves one copy of 
     dispose();
     root.remove();
   });
-  expect(served).toBe(document.getElementById("kumiki-base")?.textContent);
+  expect(served).toContain(document.getElementById("kumiki-base")?.textContent);
   expect([...root.children].map((el) => el.tagName)).toEqual(["DIV"]);
 });

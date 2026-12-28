@@ -1,7 +1,9 @@
 import type { BindReader, PathSegment, TilePatchers, TileRenderers } from "./core.ts";
 import {
+  asDefaults,
   currentTheme,
   ensureSpinnerStyles,
+  ensureStyleNode,
   failedRefinement,
   getRenderingApp,
   getRenderingView,
@@ -75,6 +77,13 @@ function defaultFieldError(pred: string, args: (number | string)[]): string {
   }
 }
 
+export const STATUS_CSS: string = asDefaults(`
+:where([data-kumiki-tile="skeleton"]) { background: #eee }
+:where([data-kumiki-tile="error"]) { color: #c00 }
+`);
+
+const ensureStatusStyles = (): void => ensureStyleNode("kumiki-status", STATUS_CSS);
+
 export const statusTiles: TileRenderers = {
   spinner(node) {
     ensureSpinnerStyles();
@@ -93,6 +102,7 @@ export const statusTiles: TileRenderers = {
     return span;
   },
   skeleton() {
+    ensureStatusStyles();
     const div = document.createElement("div");
     div.dataset.kumikiTile = "skeleton";
     div.setAttribute("aria-busy", "true");
@@ -117,12 +127,12 @@ export const statusTiles: TileRenderers = {
     return div;
   },
   error(node) {
+    ensureStatusStyles();
     const span = document.createElement("span");
     span.dataset.kumikiTile = "error";
     span.setAttribute("role", "alert");
     span.setAttribute("aria-live", "assertive");
     span.dataset.field = node.field;
-    span.style.color = "#c00";
     span.textContent = resolveFieldError(node.field, node.path);
     return span;
   },

@@ -80,6 +80,20 @@ A `spacing` token is a length, a `radius` token a corner radius and a `typograph
 
 A `typography.weight` token is a font weight, which `weight` resolves by name, and a number there is the weight itself, not a length (`heavy: 900`).
 
+**What a theme paints by itself.** These keys show without a prop that names them:
+
+| Key | What takes it | Where the theme leaves it out |
+|---|---|---|
+| `colors.bg`, `colors.fg` | the page, and the text of every control, `modal`, `drawer` and `popover` (`fg`) | the page keeps its own; a control is dark on white |
+| `colors.surface` | the background of a `card`, a control (`button`, `input`, `textarea`, `select`) and the panel of a `modal`, `drawer` or `popover` | `bg` |
+| `colors.border` | the border of a `card` and a control | a faint `fg` |
+| `colors.primary` | a `link`, the focus outline of a control | the built-in blue, for a `link` in a shade that has a contrast of 4.5:1 with both `bg` and `surface` |
+| `colors.danger` | an `error` | the built-in red, in such a shade |
+| `typography.family`, `typography.size.md`, `typography.line-height` | the page | the page keeps its own |
+| `typography.size.xl`, `radius.md`, `radius.sm`, `shadow.sm` | a `heading`; a `button`; the other controls; a `card` | the built-in token |
+
+So `{bg: …, fg: …}` is a whole theme: every builtin is as legible as that pair is. A shade is reckoned from a color written in hex, as `rgb(…)`, `white` or `black`. Where `bg` or `surface` is written in another way, or no shade reads on it, the `link` and the `error` are `fg` and the `link` is underlined.
+
 ### 4.2.1 Syntax
 
 ```

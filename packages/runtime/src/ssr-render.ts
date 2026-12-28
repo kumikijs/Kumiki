@@ -358,7 +358,7 @@ export function renderTileToString(node: TileNode): string {
     case "popover": {
       const title = attrValue(node.title);
       const inner =
-        `<div data-kumiki-tile="${node.kind}-content" style="background: #fff">` +
+        `<div data-kumiki-tile="${node.kind}-content">` +
         `${title === undefined ? "" : `<h2>${escapeText(String(title))}</h2>`}` +
         `${renderChildren(node.children)}</div>`;
       return el(

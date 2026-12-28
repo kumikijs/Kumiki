@@ -12,7 +12,9 @@ import {
   type TileRenderers,
 } from "./core.ts";
 
-const POPOVER_CSS = asDefaults(`
+export const SURFACE_CSS: string = asDefaults(`
+:where([data-kumiki-tile="modal"], [data-kumiki-tile="drawer"], [data-kumiki-tile="popover"]) { color: #1a1a1a }
+:where([data-kumiki-tile="modal-content"], [data-kumiki-tile="drawer-content"], [data-kumiki-tile="popover-content"]) { background: #fff }
 :where([data-kumiki-tile]:has(> [data-kumiki-tile="popover"][data-placement])) { position: relative }
 :where([data-kumiki-tile="popover"][data-placement]) { position: absolute; z-index: 1; width: max-content }
 :where([data-kumiki-tile="popover"][data-placement="top"]) { bottom: 100%; left: 0 }
@@ -116,6 +118,7 @@ function renderSurface(
   node: TileNode & { kind: "modal" | "drawer" | "popover" },
   ctx: TileCtx,
 ): HTMLElement {
+  ensureStyleNode("kumiki-surfaces", SURFACE_CSS);
   const wrap = document.createElement("div");
   wrap.dataset.kumikiTile = node.kind;
   if (node.kind === "modal") wrap.setAttribute("role", "dialog");
@@ -133,7 +136,6 @@ function renderSurface(
     wrap.style.bottom = "0";
     wrap.style[node.side === "right" ? "right" : "left"] = "0";
   } else {
-    ensureStyleNode("kumiki-popover", POPOVER_CSS);
     applyPlacement(wrap, node.placement);
   }
   SURFACE_STATE.set(wrap, surfaceHandlers(node));
@@ -145,7 +147,6 @@ function renderSurface(
   });
   const inner = document.createElement("div");
   inner.dataset.kumikiTile = `${node.kind}-content`;
-  inner.style.background = "#fff";
   if (node.title) {
     const h = document.createElement("h2");
     h.textContent = node.title;
