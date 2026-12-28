@@ -21,11 +21,13 @@ type NavSource = "push" | "replace" | "pop";
  * guards opened.
  */
 type HeldMove = {
-  /** The `generation` of the sync that set out on it. */
+  /** The `generation` this move set out as. */
   gen: number;
   oldRoute: ParsedRoute;
   newRoute: ParsedRoute;
   source: NavSource;
+  /** Has the history at the entry the move leads to. */
+  commit: () => void;
   closes: (() => void)[];
 };
 
@@ -71,11 +73,18 @@ export function createNavigation(deps: {
   const { app, slots, routing, router, root, fireRouteEvent, render } = deps;
   let pendingLeave: HeldMove | null = null;
   let leaving: HeldMove | null = null;
-  // Bumped by every sync, so one that a leave guard's own navigation overtook stops there.
+  // Bumped by every move, so one that a leave guard's own navigation overtook stops there.
   let generation = 0;
   const scrollSaved = new Map<string, { x: number; y: number }>();
-  /** How the move the next sync makes was made. */
-  let lastNavSource: NavSource = "push";
+  /** The history entry of the page shown. */
+  let shownEntry: string | undefined;
+  /**
+   * Whether the browser is at another entry than the page shown: a Back or Forward has moved it by
+   * the time the app hears of one, and it stays there while a leave guard holds that move.
+   */
+  let astray = false;
+  /** What is to run once the return to the page shown has settled, while one is under way. */
+  let returning: (() => void)[] | null = null;
   let unsubscribe: (() => void) | undefined;
   /** Whether a move has entered a route. A move within the page shown enters none. */
   let entered = false;
@@ -132,37 +141,97 @@ export function createNavigation(deps: {
     scrollSaved.set(routing.href(route), { x, y });
   };
 
-  function syncRouteFromLocation(): void {
-    const gen = ++generation;
-    const source = lastNavSource;
-    // A navigation while a move is held replaces it. The held move never committed, so this one
-    // starts from the route still shown.
-    const dropped = pendingLeave;
+  /** The move the guards hold, or are deciding on, if there is one. */
+  function moveUnderWay(): HeldMove | null {
+    if (pendingLeave) return pendingLeave;
+    return leaving?.gen === generation ? leaving : null;
+  }
+
+  /** Gives up the move under way, if there is one, and says whether a leave guard held it. */
+  function withdraw(): boolean {
+    generation++;
+    const held = pendingLeave;
     pendingLeave = null;
-    closeAll(dropped);
-    const redirectTo = routing.findRedirect(app.routes, router.read());
-    if (redirectTo !== null) router.replace(redirectTo);
+    closeAll(held);
+    return held !== null;
+  }
+
+  /**
+   * Runs `go` with the browser at the entry of the page shown. A browser takes its time to go back
+   * there, so what is asked for meanwhile waits its turn.
+   */
+  function fromShown(go: () => void): void {
+    if (returning) {
+      returning.push(go);
+      return;
+    }
+    if (!astray) {
+      go();
+      return;
+    }
+    const waiting = [go];
+    returning = waiting;
+    router.returnTo(shownEntry, (there) => {
+      returning = null;
+      astray = false;
+      const failed: unknown[] = [];
+      if (!there) {
+        collectThrows(failed, () => router.replace(routing.href(slots.route as ParsedRoute)));
+        shownEntry = router.entry();
+      }
+      for (const run of waiting) collectThrows(failed, run);
+      rethrowCollected("throws moving on from the page shown", failed);
+    });
+  }
+
+  /**
+   * Set out for the location `target` leads to, or for the one Back or Forward has the browser at.
+   * The history is written only once no leave guard holds the move, so a move given up leaves it
+   * as it was. `withdrew` says that a held move was given up for this one before the browser was
+   * back at the page shown.
+   */
+  function setOut(how: NavSource, target?: string, withdrew = false): void {
+    // The entry a push has yet to add is the one a replace of its page takes the place of.
+    const source = how === "replace" && moveUnderWay()?.source === "push" ? "push" : how;
+    const dropped = withdraw() || withdrew;
+    const gen = generation;
+    const asked = target === undefined ? router.read() : router.locate(target);
+    const redirectTo = routing.findRedirect(app.routes, asked);
     const oldRoute = slots.route as ParsedRoute;
-    const newRoute = routing.parseLocation(app.routes, router.read());
-    // Back to the location still shown only withdraws the held move: nothing was left, so
+    const newRoute = routing.parseLocation(
+      app.routes,
+      redirectTo === null ? asked : router.locate(redirectTo),
+    );
+    const commit = (): void => {
+      const to = redirectTo ?? target;
+      if (to !== undefined) {
+        if (source === "push") router.push(to);
+        else router.replace(to);
+      }
+      shownEntry = router.entry();
+      astray = false;
+    };
+    // To the location still shown, it only withdraws the held move: nothing was left, so
     // nothing is entered, and the route shown is still the one a move under way scrolls for.
     if (dropped && oldRoute && routing.href(newRoute) === routing.href(oldRoute)) {
+      if (source === "pop") commit();
       render();
       return;
     }
+    if (source === "pop") astray = true;
     if (oldRoute) leaveScrollAt(oldRoute);
     // A `route.leave` reducer that throws past its body decides nothing: the move is held or made
     // as it would have been, and what it threw is handed on after that.
     const failed: unknown[] = [];
     const handOn = (): void => rethrowCollected(movingTo(newRoute), failed);
     if (oldRoute && !sameRoute(oldRoute, newRoute)) {
-      const move: HeldMove = { gen, oldRoute, newRoute, source, closes: [] };
+      const move: HeldMove = { gen, oldRoute, newRoute, source, commit, closes: [] };
       leaving = move;
       collectThrows(failed, () =>
         fireRouteEvent?.("leave", oldRoute, () => gen === generation, move),
       );
       leaving = null;
-      // A guard's own navigation ran its sync inside the one above, and that one has the last word.
+      // A guard's own navigation set out inside the call above, and that one has the last word.
       if (gen !== generation) {
         handOn();
         return;
@@ -174,6 +243,7 @@ export function createNavigation(deps: {
       }
     }
     collectThrows(failed, () => {
+      commit();
       // A move to another route enters it, even at the URL shown.
       const within = oldRoute !== undefined && sameRoute(oldRoute, newRoute);
       const jump = within ? routing.jump(oldRoute, newRoute, root) : undefined;
@@ -220,19 +290,18 @@ export function createNavigation(deps: {
     if (outcome === "yes") {
       // The page is left now, wherever the window was when the move was held.
       leaveScrollAt(p.oldRoute);
+      p.commit();
       enter(p.newRoute, p.source);
       return;
     }
-    // `replace` notifies no subscriber, so the leave guard does not run again.
-    router.replace(routing.href(p.oldRoute));
-    slots.route = p.oldRoute;
+    fromShown(() => undefined);
     render();
   }
 
   /**
    * The scroll of a move into `route`: back to where its URL was left for Back or Forward, else to
    * the top. Settled before the move's reducers run, since a navigation they emit that a leave
-   * guard holds has not moved the app, but has still set how the next move is made.
+   * guard holds keeps a place for the page shown.
    */
   function scrollInto(route: ParsedRoute, source: NavSource): () => void {
     const saved = source === "pop" ? scrollSaved.get(routing.href(route)) : undefined;
@@ -260,13 +329,20 @@ export function createNavigation(deps: {
 
   return {
     navigate(path, replace) {
-      lastNavSource = replace ? "replace" : "push";
-      if (replace) router.replace(path);
-      else router.push(path);
-      syncRouteFromLocation();
+      const withdrew = astray && withdraw();
+      fromShown(() => setOut(replace ? "replace" : "push", path, withdrew));
     },
     back() {
-      router.back();
+      if (astray) withdraw();
+      fromShown(() => {
+        // Back from a page not gone to yet is the page shown.
+        if (moveUnderWay()?.source === "push") {
+          withdraw();
+          render();
+        } else {
+          router.back();
+        }
+      });
     },
     // Only a guard's own modal holds the move (`HoldLeave` has the rule), and only until a
     // navigation made while the guards run replaces it: one within the route runs no guards and so
@@ -306,9 +382,11 @@ export function createNavigation(deps: {
         const location = at ? `route "${at.pathname}${at.search}${at.hash}"` : "route";
         failed = { location, thrown };
       }
+      shownEntry = router.entry();
       unsubscribe = router.subscribe(() => {
-        lastNavSource = "pop";
-        syncRouteFromLocation();
+        // One that comes before the browser is back at the page shown has the last word.
+        returning = null;
+        setOut("pop");
       });
       return failed;
     },

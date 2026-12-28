@@ -304,14 +304,14 @@ describe("route.leave guard — what counts as leaving", () => {
 });
 
 describe("route.leave guard — No on a move within one pattern", () => {
-  it("puts back the old URL whole: path, query and hash", async () => {
+  it("keeps the old URL whole: path, query and hash", async () => {
     const app = leaveGuardApp("/todos/:id/edit") as Hooked;
     const handle = mountDirtyAt(app, "/todos/1/edit?tab=a#notes");
     try {
       app._navigate?.("/todos/2/edit");
       await settle();
       expect(dialogs(), "a params-only move leaves todo 1").toHaveLength(1);
-      expect(href()).toBe("/todos/2/edit");
+      expect(href()).toBe("/todos/1/edit?tab=a#notes");
 
       answer(dialogs()[0], "no");
       await Promise.resolve();
@@ -818,7 +818,7 @@ describe("route.leave guard — a navigation back to the route still shown", () 
       await settle();
       expect(dialogs()).toHaveLength(1);
 
-      // Browser Back while the dialog is open lands on the route still shown.
+      // Back from the page not gone to yet is the route still shown.
       app._dispatch?.("goBack", {});
       await settle();
       expect(dialogs()).toHaveLength(0);
@@ -905,7 +905,7 @@ describe("route.leave guard — Escape", () => {
 });
 
 describe("route.leave guard — No after the held move was replaced", () => {
-  it("puts back the URL of the route still shown", async () => {
+  it("is at the URL of the route still shown", async () => {
     const app = leaveGuardApp() as Hooked;
     const handle = mountDirtyAt(app, "/edit");
     try {
@@ -913,7 +913,7 @@ describe("route.leave guard — No after the held move was replaced", () => {
       await settle();
       app._navigate?.("/about");
       await settle();
-      expect(href()).toBe("/about");
+      expect(href()).toBe("/edit");
       answer(dialogs()[0], "no");
       await Promise.resolve();
       expect(dialogs()).toHaveLength(0);

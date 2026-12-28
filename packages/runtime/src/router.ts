@@ -16,6 +16,7 @@ import {
   someOf,
   unmatchedPattern,
 } from "./core.ts";
+import { keyedEntries, numberedEntries } from "./history-entries.ts";
 import {
   BASE_ORIGIN,
   basePath,
@@ -32,22 +33,43 @@ import { filledTemplate, filledWithDots, withQuery } from "./url-template.ts";
 export { createNavigation } from "./navigation.ts";
 
 /** Where a router keeps the app's location. */
-type LocationSource = Omit<Router, "read"> & {
+type LocationSource = Omit<Router, "read" | "locate"> & {
   /** The location, or `null` on a page outside the base path, where the app has none. */
   at(): LocationLike | null;
 };
 
 function historySource(base: string): LocationSource {
+  const entries = typeof navigation === "undefined" ? numberedEntries() : keyedEntries(navigation);
+  let returning: { entry: string; settled: (there: boolean) => void } | undefined;
   return {
     at: () => {
       const pathname = pathBelow(base, location.pathname);
       return pathname === null ? null : { pathname, search: location.search, hash: location.hash };
     },
-    push: (p) => history.pushState(null, "", underBase(base, p)),
-    replace: (p) => history.replaceState(null, "", underBase(base, p)),
+    push: (p) => history.pushState(entries.nextState(), "", underBase(base, p)),
+    replace: (p) => history.replaceState(entries.sameState(), "", underBase(base, p)),
     back: () => history.back(),
+    entry: entries.current,
+    returnTo(entry, settled) {
+      if (entry === undefined || entry === entries.current()) {
+        settled(entry !== undefined);
+        return;
+      }
+      const wanted = { entry, settled };
+      returning = wanted;
+      entries.goTo(entry, () => {
+        if (returning !== wanted) return;
+        returning = undefined;
+        settled(false);
+      });
+    },
     subscribe: (cb) => {
-      const h = (): void => cb();
+      const h = (): void => {
+        const wanted = returning;
+        returning = undefined;
+        if (wanted !== undefined && wanted.entry === entries.current()) wanted.settled(true);
+        else cb();
+      };
       window.addEventListener("popstate", h);
       return () => window.removeEventListener("popstate", h);
     },
@@ -191,22 +213,28 @@ function writtenPath(path: string): string {
 }
 
 function memorySource(initialPath = "/"): LocationSource {
-  const stack: string[] = [normalizeLocation(initialPath)];
+  const entries: string[] = [normalizeLocation(initialPath)];
+  let current = 0;
   const listeners = new Set<() => void>();
   return {
-    at: () => splitPath(stack[stack.length - 1] ?? "/"),
+    at: () => splitPath(entries[current] ?? "/"),
     // Held as `location` holds the URL a target leads to, so `/.//a` is the path `//a`.
     push: (p) => {
-      stack.push(normalizeLocation(p));
+      entries.splice(++current, entries.length, normalizeLocation(p));
     },
     replace: (p) => {
-      stack[stack.length - 1] = normalizeLocation(p);
+      entries[current] = normalizeLocation(p);
     },
     back: () => {
-      if (stack.length > 1) {
-        stack.pop();
+      if (current > 0) {
+        current--;
         for (const l of listeners) l();
       }
+    },
+    entry: () => String(current),
+    returnTo: (entry, settled) => {
+      if (entry !== undefined) current = Number(entry);
+      settled(entry !== undefined);
     },
     subscribe: (cb) => {
       listeners.add(cb);
@@ -573,12 +601,16 @@ export const routing: RoutingImpl = {
     const source = mode === "memory" ? memorySource(initialPath) : historySource(base);
     // Where the page shown is: outside the base the app has no location, and stays on that page.
     let shown = splitPath("/");
-    const resolving =
-      (go: (path: string) => void) =>
+    const resolved = (path: string): string => {
+      const { pathname, search, hash } = source.at() ?? shown;
+      const at = pathname + search + hash;
+      return resolveTarget(ownOriginPath(path, at, base), at);
+    };
+    const written =
+      (write: (path: string) => void) =>
       (path: string): void => {
-        const { pathname, search, hash } = source.at() ?? shown;
-        const at = pathname + search + hash;
-        go(resolveTarget(ownOriginPath(path, at, base), at));
+        write(resolved(path));
+        shown = source.at() ?? shown;
       };
     return {
       read: () => {
@@ -587,9 +619,12 @@ export const routing: RoutingImpl = {
         shown = at ?? splitPath("/");
         return shown;
       },
-      push: resolving(source.push),
-      replace: resolving(source.replace),
+      locate: (path) => splitPath(normalizeLocation(resolved(path))),
+      push: written(source.push),
+      replace: written(source.replace),
       back: source.back,
+      entry: source.entry,
+      returnTo: source.returnTo,
       // A page outside the base is not the app's to show: what put the browser there shows it.
       subscribe: (cb) =>
         source.subscribe(() => {

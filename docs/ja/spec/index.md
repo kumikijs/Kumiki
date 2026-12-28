@@ -523,6 +523,7 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `341-password-confirmation.kumiki` | slot, effect, reducer, tile, fn | フォーム | [§5.6.1](./forms.md#_5-6-1-フォーム横断の例) |
 | `342-tile-call-as-child.kumiki` | slot, reducer, tile, fn | コア | [§1.7.1](./language.md#_1-7-1-構文) |
 | `343-sign-in-guard.kumiki` | type, slot, effect, reducer, tile, app | ルーティング | [§3.11](./routing.md#_3-11-example-routing-with-authentication) |
+| `344-leave-guard-keeps-history.kumiki` | route.leave, confirm, navigate-back | ルーティング | [§3.5.2](./routing.md#_3-5-2-leave-ガード) |
 | `345-test-seed-reads-declared-values.kumiki` | slot, reducer, tile | テスト | [§8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes) |
 | `347-tile-mount-each-entry.kumiki` | slot, reducer, tile | ライフサイクル | [§7.1](./lifecycle.md#_7-1-list-of-lifecycle-events) [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |
 | `350-tile-mount-hides-a-sibling.kumiki` | slot, reducer, tile | ライフサイクル | [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |

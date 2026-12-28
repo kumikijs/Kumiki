@@ -84,7 +84,9 @@ async function follow(effect: Effect, router: RouterMode, input: Input) {
   return {
     assigned: seen.assign.mock.calls.map((c) => c[0]),
     replaced: seen.replace.mock.calls.map((c) => c[0]),
-    written: [...seen.pushState.mock.calls, ...seen.replaceState.mock.calls].map((c) => c[2]),
+    written: [...seen.pushState.mock.calls, ...seen.replaceState.mock.calls].flatMap(
+      ([, , url]) => url ?? [],
+    ),
     shown: root.textContent,
     path: (app.live?.route as { path: string }).path,
     left,

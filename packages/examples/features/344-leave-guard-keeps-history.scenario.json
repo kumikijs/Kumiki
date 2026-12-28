@@ -1,0 +1,117 @@
+{
+  "steps": [
+    {
+      "do": {
+        "clickText": "Help"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["How it works"]
+      }
+    },
+    {
+      "do": {
+        "clickText": "Note"
+      },
+      "expect": {
+        "domIncludes": ["Your note"]
+      }
+    },
+    {
+      "do": {
+        "fill": "input",
+        "value": "milk"
+      },
+      "expect": {
+        "state": {
+          "draft": "milk",
+          "saved": ""
+        }
+      }
+    },
+    {
+      "label": "Back with unsaved text asks first",
+      "do": {
+        "clickText": "Back"
+      },
+      "expect": {
+        "domIncludes": ["Your note", "Leave without saving?"]
+      }
+    },
+    {
+      "label": "No stays on the note",
+      "do": {
+        "click": "[data-kumiki-confirm] button[data-kumiki-confirm-action='no']"
+      },
+      "expect": {
+        "domIncludes": ["Your note"],
+        "domExcludes": ["Leave without saving?"],
+        "state": {
+          "draft": "milk"
+        }
+      }
+    },
+    {
+      "label": "a link asks as well",
+      "do": {
+        "clickText": "Inbox"
+      },
+      "expect": {
+        "domIncludes": ["Your note", "Leave without saving?"]
+      }
+    },
+    {
+      "do": {
+        "click": "[data-kumiki-confirm] button[data-kumiki-confirm-action='no']"
+      },
+      "expect": {
+        "domIncludes": ["Your note"]
+      }
+    },
+    {
+      "do": {
+        "clickText": "Back"
+      },
+      "expect": {
+        "domIncludes": ["Leave without saving?"]
+      }
+    },
+    {
+      "do": {
+        "click": "[data-kumiki-confirm] button[data-kumiki-confirm-action='no']"
+      },
+      "expect": {
+        "domIncludes": ["Your note"]
+      }
+    },
+    {
+      "do": {
+        "clickText": "Save"
+      },
+      "expect": {
+        "state": {
+          "saved": "milk"
+        }
+      }
+    },
+    {
+      "label": "after three times No, Back still leads to the page before the note",
+      "do": {
+        "clickText": "Back"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["How it works"]
+      }
+    },
+    {
+      "label": "and the one before that",
+      "do": {
+        "clickText": "Back"
+      },
+      "expect": {
+        "domIncludes": ["Your inbox"]
+      }
+    }
+  ]
+}

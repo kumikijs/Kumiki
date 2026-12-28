@@ -801,9 +801,19 @@ export type LocationLike = { pathname: string; search: string; hash: string };
 
 export interface Router {
   read(): LocationLike;
+  /** The location `push` and `replace` would take `path` to. */
+  locate(path: string): LocationLike;
   push(path: string): void;
   replace(path: string): void;
   back(): void;
+  /** Names the history entry the router is at, or `undefined` where the browser cannot tell it from another. */
+  entry(): string | undefined;
+  /**
+   * Go back to `entry`, one that `entry()` named, telling no subscriber. `settled` is called once:
+   * with `true` at the entry, or with `false` where the history has no way to it. A move of the
+   * visitor's that comes first replaces the return, and the subscribers hear of that instead.
+   */
+  returnTo(entry: string | undefined, settled: (there: boolean) => void): void;
   /** Subscribe to out-of-band location changes (browser back/forward). */
   subscribe(cb: () => void): () => void;
 }
