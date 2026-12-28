@@ -111,6 +111,45 @@ describe("a top-level `let` over an earlier `let`", () => {
     );
     expect(await seenAfter(src)).toBe("first/second");
   });
+
+  it("gives each `let` of a chain the value of the one before it", LOADS, async () => {
+    const src = program(
+      "app.start",
+      `let s = "a"
+        let s = s + "b"
+        let s = s + "c"
+        let s = s + "d"
+        let s = s + "e"
+        seen := s`,
+    );
+    expect(await seenAfter(src)).toBe("abcde");
+  });
+
+  it.each([
+    {
+      where: "in an arm in a loop, over the arm's bind and the loop's",
+      body: `for a in ["x"] {
+          match Some(a + "1") with
+            | Some(a) -> { let a = a + "2"
+                           let a = a + "3"
+                           seen := a }
+            | None    -> { () }
+        }`,
+      slots: { seen: "x123" },
+    },
+    {
+      where: "in an `if`, over two outside it",
+      body: `let a = "1"
+        let a = a + "2"
+        if flag then { let a = a + "3"
+                       let a = a + "4"
+                       seen := a } else { () }
+        after := a`,
+      slots: { seen: "1234", after: "12" },
+    },
+  ])("gives two `let`s of one name $where", LOADS, async ({ body, slots }) => {
+    expect(await apply(program("app.start", body))).toEqual(slots);
+  });
 });
 
 describe("the nested forms shadow as they always did", () => {
