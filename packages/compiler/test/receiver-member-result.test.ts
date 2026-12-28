@@ -356,10 +356,6 @@ describe("what stays undecidable", () => {
     expect(codesOf(withSink("Text", "$event.head"))).toEqual([]);
   });
 
-  it("says nothing about a fold from `{}`, the empty Map and the empty Set alike", () => {
-    expect(codesOf(withSink("Text", "xs.fold({}, $2)"))).toEqual([]);
-  });
-
   it("pow stays undecidable", () => {
     expect(codesOf(withSink("Text", "xs.length.pow(2)"))).toEqual([]);
   });

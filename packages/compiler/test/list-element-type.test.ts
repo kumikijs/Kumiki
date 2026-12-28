@@ -98,7 +98,7 @@ describe("sort takes a list with an order", () => {
     "rows.map($1.name)",
     "[3, 1]",
     "[]",
-    "[rows].fold({}, $2)",
+    "[rows, 0].head.get",
   ])("`%s.sort` is accepted", (list) => {
     expect(errors(`${list}.sort`)).toEqual([]);
     expect(errors(`${list}.sort()`)).toEqual([]);
@@ -183,7 +183,7 @@ describe("join takes a list of Text", () => {
     '"a b".split(" ")',
     "[]",
     "nums.fold([], $1.push($2.show))",
-    "[ts].fold({}, $2)",
+    "[ts, 0].head.get",
   ])("`%s.join` is accepted", (list) => {
     expect(errors(`${list}.join(",")`)).toEqual([]);
   });

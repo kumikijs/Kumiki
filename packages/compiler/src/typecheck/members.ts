@@ -41,8 +41,16 @@ import {
   STDLIB_TYPES,
   unionTagReading,
 } from "../stdlib-types.ts";
-import { unwrappedType } from "./against.ts";
-import { bindLocal, type Ctx, innerScope, type KumikiError, type SymbolTable } from "./context.ts";
+import { checkAgainst, unwrappedType } from "./against.ts";
+import {
+  bindLocal,
+  type Ctx,
+  hasError,
+  innerScope,
+  type KumikiError,
+  type SymbolTable,
+} from "./context.ts";
+import { initAsUsed, startsFromEmptyBraces } from "./fold-place.ts";
 import {
   commonType,
   container,
@@ -403,7 +411,10 @@ function placements(
       continue;
     }
     const param = params[i] ?? null;
-    if (param === "self") {
+    if (param === "self" && t.name === "Set" && arg.kind === "ListLit") {
+      // A list literal where a Set is declared is the Set of its items.
+      for (const item of arg.items) place(TYPE_ARGUMENT_OF.T, item);
+    } else if (param === "self") {
       const other = unaliasType(inferType(arg, sym, ctx), sym);
       if (other?.kind !== "TypeApp" || other.name !== t.name) continue;
       for (const [at, type] of other.args.entries()) placed.push({ at, type, of: other });
@@ -490,8 +501,11 @@ export function bindFragment(
   const fragment = fragmentArgument(call.method);
   const [first, second] = fragmentBindings(recv, call, sym, ctx);
   // `fold`'s fragment answers the next `$1`, so `$1` and its result share the accumulator's type.
+  const init = call.args[0];
   const acc =
-    fragment?.second === "element" ? accumulatorType(first, second, body, sym, ctx) : null;
+    fragment?.second === "element" && init !== undefined
+      ? foldAccumulator(call, init, { written: first, elem: second, body }, sym, ctx)
+      : null;
   const scope = innerScope(ctx);
   bindLocal(scope, "$1", acc?.type ?? first);
   const shape = fragment?.second === "pair-value" ? fragmentShape(recv, call, sym, ctx) : undefined;
@@ -503,6 +517,42 @@ export function bindFragment(
     bindLocal(scope, "$2", second);
   }
   return { scope, acc };
+}
+
+/**
+ * The accumulator of `fold`, the call `call`. One that starts from a `{}`, which is no more a Map
+ * than a Set or a record, has the type of the place the `fold` lands in, or is what the fragment
+ * uses `$1` as, or what it answers; `null` where none of them says.
+ */
+function foldAccumulator(
+  call: Expr & { kind: "MethodCall" },
+  init: Expr,
+  { written, elem, body }: { written: TypeExpr | null; elem: TypeExpr | null; body: Expr },
+  sym: SymbolTable,
+  ctx: Ctx,
+): Accumulator | null {
+  if (!startsFromEmptyBraces(init)) return accumulatorType(written, elem, body, sym, ctx);
+  const answer = (acc: TypeExpr | null): TypeExpr | null => {
+    const scope = innerScope(ctx);
+    bindLocal(scope, "$1", acc);
+    bindLocal(scope, "$2", elem);
+    return inferType(body, sym, scope);
+  };
+  const declared = sym.declaredFolds.get(call);
+  if (declared !== undefined && takes(declared, init, sym, ctx)) {
+    return { type: declared, result: answer(declared) };
+  }
+  const used = accumulatorType(initAsUsed(init, written, body), elem, body, sym, ctx);
+  if (used !== null) return used;
+  const result = answer(null);
+  if (result !== null && isKnown(result, sym)) return { type: result, result };
+  return declared === undefined ? null : { type: declared, result: null };
+}
+
+function takes(declared: TypeExpr, value: Expr, sym: SymbolTable, ctx: Ctx): boolean {
+  const refused: KumikiError[] = [];
+  checkAgainst(value, declared, sym, refused, ctx);
+  return !hasError(refused);
 }
 
 /** How many times `accumulatorType` reads the fragment, each time with the type it widened to. */

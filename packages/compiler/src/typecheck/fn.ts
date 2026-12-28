@@ -4,6 +4,7 @@ import { checkAgainst } from "./against.ts";
 import { checkValueName } from "./capitalised-names.ts";
 import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
 import { checkExpr } from "./expr.ts";
+import { declareFolds } from "./fold-place.ts";
 import { inferType } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import { resolveType } from "./types.ts";
@@ -37,6 +38,7 @@ export function checkFn(fn: FnDef, sym: SymbolTable, errors: KumikiError[]): voi
     resolveType(p.type, sym, errors);
   }
   if (fn.ret) resolveType(fn.ret, sym, errors);
+  declareFolds(fn.body, fn.ret ?? null, sym);
   checkExpr(fn.body, sym, errors, ctx);
   checkAgainst(fn.body, fn.ret ?? null, sym, errors, ctx);
 }

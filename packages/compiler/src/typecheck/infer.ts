@@ -151,7 +151,7 @@ export function freshResultType(qualifier: string, pos: Pos, sym: SymbolTable): 
   return assignable(prim("Text", pos), named, sym) ? named : null;
 }
 
-function receiverMemberResult(
+export function receiverMemberResult(
   recv: TypeExpr | null,
   member: string,
   argCount: number,

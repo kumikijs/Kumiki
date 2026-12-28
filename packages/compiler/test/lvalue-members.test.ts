@@ -755,12 +755,8 @@ describe("a membership read and the other index reads stay legal", () => {
     expect(checkSource(shown(decls, expr))).toEqual([]);
   });
 
-  // `{}` is the empty Map and the empty Set alike, so a fold it starts has an
-  // accumulator of no known type, and a false error there is worse than silence.
-  it.each([
-    ["the accumulator of a fold from {}", `slot xs : List(Int) = [1]`, `xs.fold({}, $1[$2])`],
-  ])("says nothing about an index into %s", (_how, decls, expr) => {
-    expect(checkSource(shown(decls, expr))).toEqual([]);
+  it("says nothing about an index into a value of undecided type", () => {
+    expect(checkSource(shown(`slot xs : List(Int) = [1]`, `[xs, ""].head.get[0]`))).toEqual([]);
   });
 });
 

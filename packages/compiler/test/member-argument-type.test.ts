@@ -161,7 +161,7 @@ reducer go on=ui.click(Btn) do=
     ["a List of another element", "xs.zip(ts)"],
     ["an empty literal", "xs.zip([])"],
     ["a nominal List", "xs.zip(tags)"],
-    ["a value whose type is undecided", "xs.zip(xs.fold({}, $1))"],
+    ["a value whose type is undecided", "xs.zip([xs, 0].head.get)"],
   ])("takes %s as the other of a zip, whose element is its own", (_, call) => {
     const defs = `${SLOTS}\ntype Tags = nominal List(Text)\nslot tags : Tags = ["a"]`;
     expect(

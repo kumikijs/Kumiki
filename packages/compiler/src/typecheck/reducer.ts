@@ -40,6 +40,7 @@ import {
   elementTypeOf,
 } from "./expr.ts";
 import { walkStatements } from "./expr-walk.ts";
+import { declareFolds } from "./fold-place.ts";
 import { inferType, prim } from "./infer.ts";
 import { classifyMember, undefMemberError, unplacedMemberMessage } from "./members.ts";
 import { nestedScopes } from "./nested-scopes.ts";
@@ -403,8 +404,10 @@ function checkStmt(
   }
   writtenRoots.add(shape);
   checkLvalue(s.lvalue, sym, errors, ctx);
+  const declared = lvalueType(s.lvalue, sym);
+  declareFolds(s.rhs, declared, sym);
   checkExpr(s.rhs, sym, errors, ctx);
-  checkAgainst(s.rhs, lvalueType(s.lvalue, sym), sym, errors, ctx);
+  checkAgainst(s.rhs, declared, sym, errors, ctx);
 }
 
 // A read moved into the body would still be after an expression that ended the name last.

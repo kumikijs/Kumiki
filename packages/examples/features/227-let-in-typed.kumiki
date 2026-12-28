@@ -10,11 +10,9 @@
 # record's own `size` field, and `.keys` of a `let` over a `Map(Int, Text)` are
 # its `Int` keys.
 #
-# A bind shadows a slot of its name even when the checker cannot decide its
-# value's type, and is then undecidable rather than typed as that slot:
-# a `fold` from `{}`, the empty Map and the empty Set alike, has none, so
-# `let box = xs.fold({}, $1.insert($2, $2 * 2)) in box.size` is the size of the
-# Map it built, 3, and not the `size` field of the slot `box` it shadows.
+# A bind shadows a slot of its name, and is typed as its own value rather than
+# as that slot: `let box = xs.fold({}, $1.insert($2, $2 * 2)) in box.size` is
+# the size of the Map it built, 3, and not the `size` field of the slot `box`.
 
 type Box = {size: Int, label: Text}
 

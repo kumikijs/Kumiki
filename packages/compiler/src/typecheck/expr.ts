@@ -76,6 +76,13 @@ import {
   wildcardText,
 } from "./context.ts";
 import { currentFnName } from "./fn.ts";
+import {
+  declareFolds,
+  EMPTY_BRACES,
+  isEmptyBraces,
+  startsFromEmptyBraces,
+  undecidedBraces,
+} from "./fold-place.ts";
 import { fragmentAnswerType, withAnyT } from "./fragment-answer.ts";
 import {
   arithmeticResult,
@@ -419,12 +426,13 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
     case "UnaryOp": {
       checkExpr(e.rhs, sym, errors, ctx);
       const rt = inferType(e.rhs, sym, ctx);
+      const operand = operandText(e.rhs, rt, sym);
       if (e.op === "!") checkCondition(e.rhs, rt, sym, errors, '"!"');
-      else if (isKnown(rt, sym) && !isNumeric(rt, sym)) {
+      else if (operand !== null && !isNumeric(rt, sym)) {
         errors.push({
           code: "E0201",
           kind: "type-mismatch",
-          message: `Operator "-" expects a number but got ${typeToString(rt as TypeExpr)}`,
+          message: `Operator "-" expects a number but got ${operand}`,
           pos: e.rhs.pos,
         });
       }
@@ -464,6 +472,8 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         checkExpr(member, sym, errors, ctx);
         return;
       }
+      const params = isBuiltinCall(e.callee, sym) ? undefined : sym.fns.get(e.callee)?.params;
+      for (const [i, a] of e.args.entries()) declareFolds(a, params?.[i]?.type ?? null, sym);
       if (e.callee === "Decoder.Json") checkDecodedArgs(e.args, sym, errors, ctx);
       else for (const a of e.args) checkExpr(a, sym, errors, ctx);
       const before = errors.length;
@@ -539,8 +549,9 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         if (shape !== undefined) e.fragmentShape = shape ?? "undecided";
         for (const [i, a] of e.args.entries()) {
           if (fragment?.index !== i) {
-            checkExpr(a, sym, errors, ctx);
             const declared = memberArgType(recvType, e.method, i, e.args.length, sym);
+            declareFolds(a, e.method === "copy" ? recvType : declared, sym);
+            checkExpr(a, sym, errors, ctx);
             if (declared !== null) checkAgainst(a, declared, sym, errors, ctx);
             continue;
           }
@@ -556,8 +567,11 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
           const { scope: inner, acc } = bindFragment(recvType, e, body, sym, ctx);
           const init = acc && e.args[0];
           const held = init && inferType(init, sym, ctx);
+          const before = errors.length;
           // The accumulator may be the fragment's type, which holds the init's.
-          if (held) fits(held, acc.type, init.pos, sym, errors);
+          if (init && startsFromEmptyBraces(init)) checkAgainst(init, acc.type, sym, errors, ctx);
+          else if (held) fits(held, acc.type, init.pos, sym, errors);
+          declareFolds(body, acc?.type ?? null, sym);
           checkExpr(body, sym, errors, inner);
           if (e.method === "sort-by" && i === 0) {
             checkSortKey(inferType(body, sym, inner), a.pos, recvType, sym, errors);
@@ -567,6 +581,12 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
             memberArgType(recvType, e.method, i, e.args.length, sym) ??
             fragmentAnswerType(recvType, e.method, sym);
           if (declared !== null) checkAgainst(body, declared, sym, errors, inner);
+          const from = fragment.second === "element" ? e.args[0] : undefined;
+          if (from && !hasError(inReceiver) && !hasError(errors, before)) {
+            for (const braces of undecidedBraces(from, acc?.type ?? null, sym)) {
+              errors.push(untypedFoldInit(braces.pos));
+            }
+          }
         }
         if (e.method === "get-or" && recvType !== null) {
           // A program's own union checks the default against the Option or Result it reads as, the
@@ -967,6 +987,23 @@ export function binOpResult(
   return arithmeticResult(e.op, lt, rt, sym, e.pos);
 }
 
+/** What a diagnostic calls the operand `e` of type `t`, `null` where nothing decides it. */
+function operandText(e: Expr, t: TypeExpr | null, sym: SymbolTable): string | null {
+  if (isEmptyBraces(e)) return EMPTY_BRACES;
+  return t !== null && isKnown(t, sym) ? typeToString(t) : null;
+}
+
+function untypedFoldInit(pos: Pos): KumikiError {
+  return {
+    code: "E0246",
+    kind: "untyped-fold-init",
+    message:
+      "`fold` starts from {}, the empty Map, Set and record alike, and nothing says which this one is — " +
+      "start from a value with a type, such as `empty()` with `fn empty() -> Map(Text, Int) = {}`",
+    pos,
+  };
+}
+
 function checkBinOpOperands(
   e: Expr & { kind: "BinOp" },
   sym: SymbolTable,
@@ -982,11 +1019,12 @@ function checkBinOpOperands(
 
   const requireNumeric = (): void => {
     for (const [t, side] of sides) {
-      if (isKnown(t, sym) && !isNumeric(t, sym)) {
+      const operand = operandText(side, t, sym);
+      if (operand !== null && !isNumeric(t, sym)) {
         errors.push({
           code: "E0201",
           kind: "type-mismatch",
-          message: `Operator "${e.op}" expects a number but got ${typeToString(t as TypeExpr)}`,
+          message: `Operator "${e.op}" expects a number but got ${operand}`,
           pos: side.pos,
         });
       }
@@ -995,7 +1033,7 @@ function checkBinOpOperands(
 
   if (e.op === "+") {
     if (isPrimNamed(lt, sym, "Text") || isPrimNamed(rt, sym, "Text")) return;
-    if (!isKnown(lt, sym) || !isKnown(rt, sym)) return;
+    if (sides.some(([t, side]) => operandText(side, t, sym) === null)) return;
     requireNumeric();
     return;
   }
@@ -1005,11 +1043,12 @@ function checkBinOpOperands(
   }
   if (BOOLEAN_OPS.has(e.op)) {
     for (const [t, side] of sides) {
-      if (isKnown(t, sym) && !isPrimNamed(t, sym, "Bool")) {
+      const operand = operandText(side, t, sym);
+      if (operand !== null && !isPrimNamed(t, sym, "Bool")) {
         errors.push({
           code: "E0201",
           kind: "type-mismatch",
-          message: `Operator "${e.op}" expects Bool but got ${typeToString(t as TypeExpr)}`,
+          message: `Operator "${e.op}" expects Bool but got ${operand}`,
           pos: side.pos,
         });
       }
@@ -1026,6 +1065,16 @@ function checkBinOpOperands(
   };
 
   if (COMPARISON_OPS.has(e.op)) {
+    const braces = [e.lhs, e.rhs].find(isEmptyBraces);
+    if (braces) {
+      errors.push({
+        code: "E0201",
+        kind: "type-mismatch",
+        message: `Operator "${e.op}" has no order for ${EMPTY_BRACES}`,
+        pos: braces.pos,
+      });
+      return;
+    }
     if (!isKnown(lt, sym) || !isKnown(rt, sym)) return;
     const lf = orderingFamily(lt, sym);
     if (lf !== null && lf === orderingFamily(rt, sym) && nominallyComparable(lt, rt, sym)) return;
@@ -1091,11 +1140,12 @@ export function checkCondition(
   errors: KumikiError[],
   site: string,
 ): void {
-  if (!isKnown(t, sym) || isPrimNamed(t, sym, "Bool")) return;
+  const operand = operandText(e, t, sym);
+  if (operand === null || isPrimNamed(t, sym, "Bool")) return;
   errors.push({
     code: "E0201",
     kind: "type-mismatch",
-    message: `Condition of ${site} must be Bool but got ${typeToString(t as TypeExpr)}`,
+    message: `Condition of ${site} must be Bool but got ${operand}`,
     pos: e.pos,
   });
 }

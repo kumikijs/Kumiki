@@ -297,8 +297,8 @@ test t =
 
 describe("an el value carrying a field its reducer's type does not declare", () => {
   it.each([
-    ["inside a Some, for a missing .get", `{el: ["boom"].fold({}, Some({message: $2}))}`, "_tag"],
-    ["misspelt", `{el: ["boom"].fold({}, {mesage: $2})}`, "mesage"],
+    ["inside a Some, for a missing .get", `{el: [Some({message: "boom"}), 0].head.get}`, "_tag"],
+    ["misspelt", `{el: [{mesage: "boom"}, 0].head.get}`, "mesage"],
   ])("throws in the test's body when the field is %s", async (_, event, field) => {
     const src = reducerTest("onPanic", event);
     expect(pointedErrorsOf(src)).toEqual([]);
