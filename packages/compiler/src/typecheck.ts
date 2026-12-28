@@ -112,11 +112,11 @@ export function check(
   });
 }
 
-function checkAll(
+/** What the names of `program` stand for, and the reports of gathering them. */
+export function symbolsOf(
   program: Program,
-  registeredCaps: RegisteredCapabilities,
-  iconDomain: Set<string>,
-): KumikiError[] {
+  iconDomain: Set<string> = new Set(),
+): { sym: SymbolTable; errors: KumikiError[] } {
   const errors: KumikiError[] = [];
   // Registered before anything reads them: the kinds below are worked out once per tile and kept.
   const tiles: ReadonlyMap<string, TileDef> = new Map(
@@ -207,6 +207,15 @@ function checkAll(
     if (def.kind === "TileDef") collectPrefetchTargets(def.body, sym.prefetchTargets);
   }
 
+  return { sym, errors };
+}
+
+function checkAll(
+  program: Program,
+  registeredCaps: RegisteredCapabilities,
+  iconDomain: Set<string>,
+): KumikiError[] {
+  const { sym, errors } = symbolsOf(program, iconDomain);
   const index = buildDefIndex(program);
   sym.fnLoops = nodesOnCycles(sym.fns.keys(), fnEdges(sym, index));
   const routeChain = routeChainResolver(sym);

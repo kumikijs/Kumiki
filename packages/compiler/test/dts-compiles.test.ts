@@ -38,9 +38,9 @@ describe("generateDts output compiles", () => {
       slot s : Provider = {a: 1}
       ${APP_TAIL}
     `);
-    expect(gen).toContain("export type KumikiProvider<In, Out> = (");
+    expect(gen).toContain("export type KumikiProvider<In, Ok, Err> = (");
     expect(gen).toContain("export interface KumikiSlots {");
-    expect(gen).toContain("export interface KumikiProviders {");
+    expect(gen).toContain("export type KumikiProviders = {");
     expect(gen).toContain("export type Provider = { a: number };");
     expect(tscDiagnostics(gen)).toEqual([]);
   });
@@ -169,7 +169,7 @@ describe("generateDts output compiles", () => {
       tile App = column(B)
       app A caps=[telemetry.track] routes={"/" -> App, "/404" -> App} init=[]
     `);
-    expect(gen).toMatch(/"telemetry\.track"\??: KumikiProvider<\{ name: string \}, null>/);
+    expect(gen).toContain('"telemetry.track"?: KumikiProvider<{ name: string }, null, unknown>;');
     expect(tscDiagnostics(gen)).toEqual([]);
   });
 

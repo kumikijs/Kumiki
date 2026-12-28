@@ -89,6 +89,15 @@ export function effectOutcomeType(
     : null;
 }
 
+/**
+ * What the capability of `eff` is asked with: the request its `map-request` builds, or its input.
+ * `null` for a request the checker leaves untyped.
+ */
+export function effectRequestType(eff: EffectDef, sym: SymbolTable): TypeExpr | null {
+  if (!eff.mapRequest) return eff.inType;
+  return inferType(eff.mapRequest, sym, effectScope(eff, sym, eff.mapRequest));
+}
+
 export function checkEffect(eff: EffectDef, sym: SymbolTable, errors: KumikiError[]): void {
   // The runtime registers each standard effect at mount, over whatever codegen wrote under its
   // name, so a declaration under one never runs.
