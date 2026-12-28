@@ -49,6 +49,7 @@ export default defineConfig([
       router: "src/router.ts",
       "url-template": "src/url-template.ts",
       effects: "src/effects.ts",
+      "keep-focus": "src/keep-focus.ts",
       "auto-focus": "src/auto-focus.ts",
       motion: "src/motion.ts",
       "state-styles": "src/state-styles.ts",

@@ -56,12 +56,12 @@ describe("an app compiled with `runtimeParts`", () => {
       `tile Home = column(link(to="/about", text="go"))
 tile About = column(text("about"))
 app A caps=[nav.push] routes={"/" -> Home, "/about" -> About, "/404" -> Home} init=[]`,
-      ["createNavigation", "routing"],
+      ["createNavigation", "keepFocus", "routing"],
     ],
     [
       "the focus",
       withApp(`tile App = column(input(value="a", auto-focus=true))`),
-      ["startAutoFocus"],
+      ["keepFocus", "startAutoFocus"],
     ],
   ])("carries, beside its tiles and the core, %s", async (_what, src, parts) => {
     const runtime = await runtimeOf(src);
