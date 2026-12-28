@@ -572,7 +572,7 @@ reducer afterChange
         emit save(todos)
 ```
 
-### 6.8.3 楽観的更新 + サーバ同期
+### 6.8.3 楽観的更新 + サーバ同期 {#_6-8-3-楽観的更新-サーバ同期}
 
 ```kumiki fragment
 type TodoId = nominal Text where uuid
