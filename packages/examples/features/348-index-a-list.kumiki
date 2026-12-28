@@ -1,0 +1,58 @@
+# A list indexed by id, grouped, and reduced to its distinct values: once with to-map, group-by and
+# to-set, and once in a loop. The loop writes into one copy of each collection, so it takes time in
+# proportion to the list; the value `first` read on the way stays as it was read.
+
+type UserId = nominal Text where nonempty
+type User   = {id: UserId, name: Text, team: Text}
+
+slot users   : List(User)            = [
+    {id: "u1", name: "Aki",  team: "web"},
+    {id: "u2", name: "Bo",   team: "infra"},
+    {id: "u3", name: "Chie", team: "web"}
+]
+slot byId    : Map(UserId, User)     = {}
+slot byTeam  : Map(Text, List(User)) = {}
+slot teams   : Set(Text)             = []
+slot first   : Map(UserId, User)     = {}
+
+reducer index on=ui.click(IndexBtn)
+    do= byId   := users.to-map($1.id)
+        byTeam := users.group-by($1.team)
+        teams  := users.map($1.team).to-set
+
+reducer loop on=ui.click(LoopBtn)
+    do= for u in users {
+            byId[u.id]     := u
+            byTeam[u.team] := byTeam.get-or(u.team, []).push(u)
+            teams          := teams.add(u.team)
+            if byId.size == 1 then first := byId
+        }
+
+reducer clear on=ui.click(ClearBtn)
+    do= byId   := {}
+        byTeam := {}
+        teams  := []
+        first  := {}
+
+fn names(m: Map(UserId, User)) -> Text = m.values.map($1.name).join(", ")
+
+tile IndexBtn = button(text="Index",     onClick=index)
+tile LoopBtn  = button(text="Loop",      onClick=loop)
+tile ClearBtn = button(text="Clear",     onClick=clear)
+
+tile App = column(
+    row(IndexBtn, LoopBtn, ClearBtn),
+    text("by id: " + names(byId)),
+    for t in byTeam.keys text(t + ": " + byTeam[t].map($1.name).join(", ")),
+    text("teams: " + teams.to-list.join(", ")),
+    text("first: " + names(first))
+)
+
+app IndexAList
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test loop-answers-as-the-methods = reducer-test loop
+    given  = {slots: {byId: {}, byTeam: {}, teams: []}, event: {type: ui.click, target: LoopBtn}}
+    expect = {slots: {byId: users.to-map($1.id), byTeam: users.group-by($1.team), teams: users.map($1.team).to-set}}

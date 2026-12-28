@@ -50,6 +50,9 @@ export const RECEIVER_MEMBERS = {
     "join",
     "chunk",
     "zip",
+    "to-map",
+    "group-by",
+    "to-set",
   ],
   Option: ["is-some", "is-none", "get", "get-or", "map", "flat-map", "filter", "or", "to-list"],
   Result: [
@@ -226,6 +229,9 @@ export const RECEIVER_PARAMS = {
     join: ["Text"],
     chunk: ["Int"],
     zip: ["self-any-T"],
+    "to-map": [null],
+    "group-by": [null],
+    "to-set": [],
   },
   Option: {
     "is-some": [],
@@ -366,6 +372,8 @@ type FragmentMethod =
   | "map"
   | "find"
   | "sort-by"
+  | "to-map"
+  | "group-by"
   | "fold"
   | "flat-map"
   | "update"
@@ -397,6 +405,9 @@ export const FRAGMENT_ARGUMENTS = {
   find: { index: 0, second: "pair-value", answer: null, on: { List: ["T"] } },
   // Its key, which `checkSortKey` checks.
   "sort-by": { index: 0, second: "pair-value", answer: null, on: { List: ["T"] } },
+  // The key of the entry the element goes to, which types the Map they answer.
+  "to-map": { index: 0, second: "pair-value", answer: null, on: { List: ["T"] } },
+  "group-by": { index: 0, second: "pair-value", answer: null, on: { List: ["T"] } },
   // The next accumulator, typed as `Acc`.
   fold: { index: 1, second: "element", answer: null, on: { List: ["Acc", "T"] } },
   "flat-map": { index: 0, answer: "self-any-T", on: { Option: ["T"], Result: ["T"] } },

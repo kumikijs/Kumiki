@@ -57,6 +57,8 @@ const TAKES: Partial<Record<Receiver, Record<string, number>>> = {
     join: 1,
     chunk: 1,
     zip: 1,
+    "to-map": 1,
+    "group-by": 1,
   },
   Option: { "get-or": 1, map: 1, "flat-map": 1, filter: 1, or: 1 },
   Result: { "get-or": 1, map: 1, "map-err": 1, "flat-map": 1, or: 1 },

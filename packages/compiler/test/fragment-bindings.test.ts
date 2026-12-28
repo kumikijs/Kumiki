@@ -577,6 +577,8 @@ describe("a fn named as the fragment is checked as the call it stands for", () =
       "List.fold": ["Text", "Int"],
       "List.map": ["Int"],
       "List.sort-by": ["Int"],
+      "List.to-map": ["Int"],
+      "List.group-by": ["Int"],
       "Map.filter": ["Text", "Int"],
       "Map.map": ["Text", "Int"],
       "Map.update": ["Int"],

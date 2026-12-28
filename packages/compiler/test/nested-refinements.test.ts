@@ -488,6 +488,37 @@ slot draft  : Option(Entry) = None`);
   }
 });
 
+describe("a gate asked about one entry", () => {
+  const ask = (slot: string, v: unknown, focus: PathSegment[]) =>
+    defined(meta(slot).refineFailure, `slot "${slot}"'s failure reader`)(v, focus)?.path;
+
+  it.each<[string, string, unknown, PathSegment, unknown[]]>([
+    ["a List", "tags", ["too long", "too long"], { at: 1 }, [1]],
+    ["a Map", "byId", { "1": "too long", "2": "too long" }, { at: 2 }, [{ entry: 2 }]],
+    [
+      "a Map a reducer adds a key to",
+      "byId",
+      { "-1": "a", "-2": "b" },
+      { at: -2, put: true },
+      [{ key: -2 }],
+    ],
+    ["a Set", "nums", { "-1": true, "-2": true }, { at: -2, put: true }, [{ member: -2 }]],
+  ])("names that entry's failure alone in %s", (_in, slot, v, step, path) => {
+    expect(ask(slot, v, [step])).toEqual(path);
+  });
+
+  it.each<[string, string, unknown, PathSegment]>([
+    ["a List whose other element fails", "tags", ["too long", "ok"], { at: 1 }],
+    ["a Map whose other entry fails", "byId", { "1": "too long", "2": "b" }, { at: 2, put: true }],
+    ["a Map that no longer has it", "byId", { "-1": "too long" }, { at: 2, put: true }],
+    ["a Set that no longer has it", "nums", { "-1": true }, { at: 2, put: true }],
+    // What a control is bound to: its key was there before, and the control cannot change it.
+    ["an entry of a Map under a key that fails", "byId", { "-1": "a" }, { at: -1 }],
+  ])("takes %s", (_what, slot, v, step) => {
+    expect(ask(slot, v, [step])).toBeUndefined();
+  });
+});
+
 describe("a gate asked about a path into a program's own union", () => {
   const UNIONS = program(`type Post     = {title: Text where nonempty, body: Text where nonempty}
 type Draft    = Some(Post) | None

@@ -301,9 +301,13 @@ function receiverMemberResult(
           return text();
         case "chunk":
           return list(t);
+        case "to-set":
+          return a0 && container("Set", [a0], pos);
         case "map":
         case "fold":
         case "zip":
+        case "to-map":
+        case "group-by":
           return byArgument;
         default:
           return unlisted(member);

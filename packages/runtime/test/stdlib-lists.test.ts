@@ -145,6 +145,47 @@ describe("listSort", () => {
   });
 });
 
+describe("listToMap and listGroupBy", () => {
+  const users = [
+    { id: "b", team: 2 },
+    { id: "a", team: 1 },
+    { id: "b", team: 1 },
+  ];
+
+  it("listToMap puts each element under its key, the last where two have one", () => {
+    const byId = _stdlibCore.listToMap(users, (u) => u.id);
+    expect(byId).toEqual({ b: users[2], a: users[1] });
+    expect(Object.keys(byId)).toEqual(["b", "a"]);
+  });
+
+  it("listGroupBy keeps the elements of each key in the order of the list", () => {
+    expect(_stdlibCore.listGroupBy(users, (u) => u.team)).toEqual({
+      2: [users[0]],
+      1: [users[1], users[2]],
+    });
+  });
+
+  it("give keys that are the same value one entry", () => {
+    const at = (x: number) => ({ y: 0, x });
+    expect(Object.keys(_stdlibCore.listToMap([1, 1, 2], at))).toHaveLength(2);
+    expect(Object.values(_stdlibCore.listGroupBy([1, 1, 2], at))).toEqual([[1, 1], [2]]);
+  });
+
+  it("keep an element whose key is a name the prototype has", () => {
+    for (const key of ["__proto__", "constructor"]) {
+      expect(Object.entries(_stdlibCore.listToMap([1, 2], () => key))).toEqual([[key, 2]]);
+      expect(Object.entries(_stdlibCore.listGroupBy([1, 2], () => key))).toEqual([[key, [1, 2]]]);
+      expect(Object.entries(_stdlibCore.setOf([key]))).toEqual([[key, true]]);
+    }
+  });
+
+  it("answer nothing for a list that is not there", () => {
+    expect(_stdlibCore.listToMap(undefined, String)).toEqual({});
+    expect(_stdlibCore.listGroupBy(null, String)).toEqual({});
+    expect(_stdlibCore.setOf(undefined)).toEqual({});
+  });
+});
+
 describe("listFind", () => {
   it("wraps a hit in Some, so is-some reads true", () => {
     const hit = _stdlibCore.listFind([3, 1, 2], (x) => x > 2);

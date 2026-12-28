@@ -73,6 +73,13 @@ describe("a call whose result its argument decides has a type", () => {
     ],
     ["xs.zip(ts)", "List(Tuple(Int, Text))"],
     ["xs.zip([])", "List(Tuple(Int, ?))"],
+    ["xs.to-map($1.show)", "Map(Text, Int)"],
+    ["xs.to-map(label)", "Map(Text, Int)"],
+    ["m.entries.to-map($2)", "Map(Int, Tuple(Text, Int))"],
+    ["xs.to-map($event)", "Map(?, Int)"],
+    ["xs.group-by($1 > 1)", "Map(Bool, List(Int))"],
+    ["ts.to-set", "Set(Text)"],
+    ["xs.map($1.show).to-set()", "Set(Text)"],
   ])("%s is a %s", (rhs, type) => {
     expect(summaries("Bytes", 'Bytes.from-text("")', rhs)).toEqual([
       `E0201 Expected Bytes but got ${type}`,

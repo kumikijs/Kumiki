@@ -180,6 +180,21 @@ slot name : Text where nonempty = ""    # 不正な値で始まる — 許され
 reducer clear on=ui.click(Btn) do= name := ""    # 拒否される — 許されない
 ```
 
+#### ループの中の書き込み {#writes-in-a-loop}
+
+書き込みは、変更する前の値をそのまま残す：`let`、別の slot、emit の引数、episode ログは、渡されたときの値を持ち続ける。reducer が `Map`・`Set`・`List`・record に最初に書き込むときにコピーが作られ、同じ実行の中の後の書き込みは、ほかの何かがそれを丸ごと読むまで、そのコピーに対して行われる。したがって、コレクションを埋めるループの時間は、そのエントリの数に比例する：
+
+```kumiki fragment
+reducer index on=ui.click(Btn)
+    do= for x in items { byId[x.id] := x
+                         ids := ids.add(x.id)
+                         groups[x.kind] := groups.get-or(x.kind, []).push(x) }
+
+fn byId(items: List(Item)) -> Map(Text, Item) = items.fold({}, $1.insert($2.id, $2))
+```
+
+これはパスを通した書き込み、代入先そのものに対する `insert`・`add`・`remove`・`toggle`・`update`・`push`、そして `fold` のアキュムレータに対する同じメソッドに当てはまる。コレクションの 1 か所を読むこと（`m[k]`、`m.get-or(k, 0)`）や、それについて尋ねること（`has`・`size`・`length`・`is-empty`・`contains`）では、コピーへの書き込みは続く。丸ごと読むと（`let before = m`、`emit save(m)`、`m.values`）続かない：`before` は変わってはならないので、次の書き込みはもう一度コピーする。slot の型の内側の refinement は、それぞれの書き込みが置いたものについて検査され、バッチの終わりに値全体について検査される。
+
 #### コミットしたバッチの後に続くもの {#what-follows-a-committed-batch}
 
 バッチがコミットされると、reducer がその episode に記録され、reducer の emit は emit した順に dispatch され、その `stop-timer` が実行され、ページは書き込まれた内容を描画し、バッチが slot を変えたときはその描画が記録される（[§10.5.1](#_10-5-1-structure-of-an-episode) の `reducer` step と `signal-update` step）。これらはそれぞれ、それより前のものが throw したかどうかにかかわらず実行される。emit の dispatch や、reducer またはその描画を記録するホストの episode logger のように、そのどれかが throw しても、後の emit は dispatch され、タイマーは止まり、ページは描画される。コミットしたバッチが中途半端に適用されたまま残ることはない。
@@ -1411,7 +1426,7 @@ defineKumikiElement("my-widget", App, {
 
 | 機能 | 保証 |
 |---|---|
-| `Map`, `Set`, `List` | 純粋（in-place mutation なし） |
+| `Map`, `Set`, `List` | 純粋：プログラムが読んだ値は変わらない。1 回の実行の中では、ほかの誰も見ていないコピーに書き込むことがある（[§10.3.3](#writes-in-a-loop)） |
 | `Option`, `Result` | 値としての `match` の網羅検査（[E0227](./errors.md#e0227-non-exhaustive-match)）。どの arm にも一致しない値は panic になる |
 | `now`, `random()` | 式が書ける場所ならどこでも呼べる。**reducer 本体の中で**読んだ値は、その episode の step に `env-reads` として記録される（[§10.5.1](#_10-5-1-structure-of-an-episode)）ため、replay は新しい値を引かずに同じ値を再現する。それ以外の場所（tile の式、描画）での読みは記録されず、それらを replay するものも無い |
 | `*.fresh()` | UUIDv7 を生成。`now` / `random()` と同じ reducer 本体スコープで `env-reads` として記録されるため、replay した episode は実行が実際に刻んだ ID を刻む |

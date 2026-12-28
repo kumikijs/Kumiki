@@ -562,6 +562,9 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
           if (e.method === "sort-by" && i === 0) {
             checkSortKey(inferType(body, sym, inner), a.pos, recvType, sym, errors);
           }
+          if (e.method === "to-map" || e.method === "group-by") {
+            refuseDecoderKey("Map", inferType(body, sym, inner), a.pos, sym, errors);
+          }
           const declared =
             acc?.type ??
             memberArgType(recvType, e.method, i, e.args.length, sym) ??
@@ -837,7 +840,7 @@ function orderingFamily(t: TypeExpr | null, sym: SymbolTable): string | null {
 /**
  * E0201 for a `List` member whose signature takes only some element types, on a list of another:
  * `contains` and `unique` compare elements with `==`, `sort` with `<`, and `join` puts each into the
- * text as it is.
+ * text as it is. E0204 for `to-set`, whose elements become keys.
  * A Set's and a Map's members compare keys, but a key type holding a Decoder is refused where it is
  * written, and a Map literal's at its key.
  */
@@ -851,6 +854,10 @@ function refuseElements(
   const r = unaliasType(receiver, sym);
   const element = r?.kind === "TypeApp" && r.name === "List" ? (r.args[0] ?? null) : null;
   if (element === null) return;
+  if (member === "to-set") {
+    refuseDecoderKey("Set", element, pos, sym, errors);
+    return;
+  }
   const why = elementProblem(element, member, sym);
   if (why === null) return;
   errors.push({
@@ -859,6 +866,18 @@ function refuseElements(
     message: `".${member}" ${why}`,
     pos,
   });
+}
+
+/** Refuse what a member would key a `container` by, where it is or holds a Decoder. */
+function refuseDecoderKey(
+  container: "Map" | "Set",
+  key: TypeExpr | null,
+  pos: Pos,
+  sym: SymbolTable,
+  errors: KumikiError[],
+): void {
+  const held = heldDecoder(key, sym);
+  if (key && held) errors.push(decoderKeyError({ container, key, whole: held.whole }, pos));
 }
 
 /** A fragment for `map` that gives the text of an `element` with nothing left out, or null for none. */
