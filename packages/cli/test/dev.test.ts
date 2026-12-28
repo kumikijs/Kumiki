@@ -90,7 +90,7 @@ describe("kumiki dev", () => {
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain('<div id="app">');
-    expect(html).toContain('<div id="kumiki-dev-panel">');
+    expect(html).toContain('<div id="kumiki-dev-panel" ');
     expect(html).toContain('type="module"');
     expect(html).toContain("/@kumiki-dev/client.ts");
   });

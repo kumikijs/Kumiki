@@ -162,7 +162,7 @@ export function installDevPanel(opts: Options): {
       overlay = null;
     }
     if (overlayKeyHandler) {
-      window.removeEventListener("keydown", overlayKeyHandler);
+      window.removeEventListener("keydown", overlayKeyHandler, { capture: true });
       overlayKeyHandler = null;
     }
   }
@@ -176,6 +176,7 @@ export function installDevPanel(opts: Options): {
     dismissOverlay();
     overlayFromEpisode = fromEpisode;
     overlay = el("div", "kdp-overlay");
+    overlay.dataset.kumikiAbove = "";
     const card = el("div", "kdp-overlay-card");
     const titleEl = el("h3", "kdp-overlay-title");
     titleEl.textContent = title;
@@ -191,9 +192,13 @@ export function installDevPanel(opts: Options): {
     overlay.appendChild(card);
     overlay.addEventListener("click", dismissOverlay);
     overlayKeyHandler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") dismissOverlay();
+      if (e.key !== "Escape") return;
+      // The overlay is over the app's own dialogs, which are not to close with it.
+      e.stopPropagation();
+      e.preventDefault();
+      dismissOverlay();
     };
-    window.addEventListener("keydown", overlayKeyHandler);
+    window.addEventListener("keydown", overlayKeyHandler, { capture: true });
     document.body.appendChild(overlay);
   }
 

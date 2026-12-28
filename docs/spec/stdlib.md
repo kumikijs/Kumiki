@@ -553,6 +553,10 @@ A `popover` with a `placement` stands on that side of the tile it is written in,
 box(button(text="More"), popover(Menu(), open=menuOpen, placement="bottom"))
 ```
 
+An open `modal` is over everything else on the page, and nothing behind it can be reached with the pointer, the keyboard or a screen reader. It takes the focus as it opens: to its control with [`auto-focus`](./forms.md#_5-3-3-auto-focus), or else to its first control, or else to the dialog itself. As it closes, or goes from the page, the control that had the focus gets it back, and so does the one drawn since with the same `id`. One that opens while another is open goes over it and gives the focus back to it. A toast and a [`confirm`](./lifecycle.md#_7-6-confirmation-dialogs) that the program shows meanwhile are over the `modal` and can be answered there.
+
+The program closes a `modal`, by setting `open` to `false`. Escape, which is for the uppermost one, and a click on the backdrop run its `onClose`, and one whose `onClose` changes nothing stays open.
+
 A `toast` tile stays for as long as it is rendered. One that leaves by itself after a `duration` is the [`toast` effect](./lifecycle.md#_7-7-toasts).
 
 ### 2.3.8 Feedback

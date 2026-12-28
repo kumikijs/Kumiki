@@ -101,6 +101,14 @@ function surfaceDecls(
       ["align-items", "center"],
       ["justify-content", "center"],
       ["background", "rgba(0,0,0,0.4)"],
+      ["width", "auto"],
+      ["height", "auto"],
+      ["max-width", "none"],
+      ["max-height", "none"],
+      ["margin", "0"],
+      ["border", "0"],
+      ["padding", "0"],
+      ["color", "inherit"],
     ];
   }
   // A drawer / popover has no `display` of its own when it is open: the renderer clears the property rather than naming a value, so the element falls back to what the stylesheet computes for it.

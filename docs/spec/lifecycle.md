@@ -369,7 +369,7 @@ Every toast the runtime draws can be dismissed, whatever its duration: by its di
 | A `label {for: "x"}` must name an `id="x"` that exists | [E0705](./errors.md#e0705-a11y-label-for), under `--strict-a11y` |
 | An `input`, `textarea`, `select`, `slider`, `check`, `radio` or `switch` must have a name: a `label`, or an `aria-label` | [E0706](./errors.md#e0706-a11y-control), under `--strict-a11y` |
 | Keyboard operations (Tab/Enter/Esc) are automatic in the runtime | Runtime guarantee |
-| Focus management: `modal` traps focus | Runtime guarantee |
+| Focus management: an open `modal` takes the focus, keeps it, and gives it back as it closes ([Standard Library §2.3.7](./stdlib.md#_2-3-7-overlays)), and so does the dialog of `confirm`. A `drawer` and a `popover` are not modal: the page beside them stays within reach, and the focus stays where it is unless a control in them has `auto-focus` | Runtime guarantee |
 | `aria-live` regions: automatic for `toast` (`role="status"`, polite) and `error` (`role="alert"`, assertive) — the tiles and the `toast` effect's banner alike, client and server; in the banner the region is its text alone, not the dismiss button beside it | Runtime guarantee |
 
 The checked rows are **off by default and errors when on**: without `--strict-a11y` the compiler filters them out entirely rather than reporting them as warnings, so a build is silent about them; with the flag they fail the build. The runtime guarantees hold either way.

@@ -1,0 +1,103 @@
+{
+  "steps": [
+    {
+      "do": {
+        "focus": "#open-account"
+      }
+    },
+    {
+      "label": "it opens on its first control",
+      "do": {
+        "click": "#open-account"
+      },
+      "expect": {
+        "state": {
+          "account": true
+        },
+        "focused": "#open-sure"
+      }
+    },
+    {
+      "label": "one opened from inside another opens on the control with auto-focus",
+      "do": {
+        "click": "#open-sure"
+      },
+      "expect": {
+        "state": {
+          "sure": true
+        },
+        "focused": "#reason"
+      }
+    },
+    {
+      "label": "Escape closes the upper one, and the focus goes to what opened it",
+      "do": {
+        "key": "#reason",
+        "value": "Escape"
+      },
+      "expect": {
+        "state": {
+          "sure": false,
+          "account": true
+        },
+        "focused": "#open-sure"
+      }
+    },
+    {
+      "do": {
+        "key": "#open-sure",
+        "value": "Escape"
+      },
+      "expect": {
+        "state": {
+          "account": false
+        },
+        "focused": "#open-account",
+        "noErrors": true
+      }
+    },
+    {
+      "do": {
+        "focus": "#open-locked"
+      }
+    },
+    {
+      "do": {
+        "click": "#open-locked"
+      },
+      "expect": {
+        "state": {
+          "locked": true
+        },
+        "focused": "#unlock"
+      }
+    },
+    {
+      "label": "Escape asks, and the program leaves it open",
+      "do": {
+        "key": "#unlock",
+        "value": "Escape"
+      },
+      "expect": {
+        "state": {
+          "locked": true,
+          "asks": 1
+        },
+        "focused": "#unlock"
+      }
+    },
+    {
+      "label": "one that leaves the page gives the focus back too",
+      "do": {
+        "click": "#unlock"
+      },
+      "expect": {
+        "state": {
+          "locked": false
+        },
+        "focused": "#open-locked",
+        "noErrors": true
+      }
+    }
+  ]
+}

@@ -237,7 +237,7 @@ const INDEX_HTML = `<!doctype html>
   </head>
   <body>
     <div id="app"></div>
-    <div id="kumiki-dev-panel"></div>
+    <div id="kumiki-dev-panel" data-kumiki-above></div>
   </body>
 </html>
 `;

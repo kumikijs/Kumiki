@@ -1,0 +1,54 @@
+# Feature: while a `modal` is open the user is in it, and closing it brings them back.
+#
+# It takes the focus to its first control, or to the one with `auto-focus`. Nothing behind it can be
+# reached, and Escape asks for what `onClose` does. The one opened from inside another goes over it,
+# and each gives the focus back to the button that opened it.
+#
+# `asks` counts what Escape and the backdrop ask for. The program is what closes a modal: `Locked`
+# stays open until its button is pressed, however often it is asked to close.
+
+slot account : Bool = false
+slot sure    : Bool = false
+slot locked  : Bool = false
+slot behind  : Int  = 0
+slot asks    : Int  = 0
+slot reason  : Text = ""
+
+reducer openAccount on=ui.click(OpenAccount) do= account := true
+reducer hideAccount on=ui.click(HideAccount) do= account := false
+reducer openSure    on=ui.click(OpenSure)    do= sure := true
+reducer hideSure    on=ui.click(HideSure)    do= sure := false
+reducer openLocked  on=ui.click(OpenLocked)  do= locked := true
+reducer unlock      on=ui.click(Unlock)      do= locked := false
+reducer count       on=ui.click(Behind)      do= behind := behind + 1
+reducer ask         on=ui.click(Never)       do= asks := asks + 1
+
+tile OpenAccount = button(text="account", id="open-account")
+tile HideAccount = button(text="done", id="hide-account")
+tile OpenSure    = button(text="delete it", id="open-sure")
+tile HideSure    = button(text="keep it", id="hide-sure")
+tile OpenLocked  = button(text="lock", id="open-locked")
+tile Unlock      = button(text="unlock", id="unlock")
+tile Behind      = button(text="behind", id="behind")
+tile Never       = button(text="never pressed")
+
+tile Account = modal(OpenSure, HideAccount, open=account, title="Account", onClose=hideAccount) {id: "account"}
+
+tile Sure = modal(
+    text("There is no way back."),
+    HideSure,
+    input(bind=reason, id="reason", auto-focus=true, aria={label: "reason"}),
+    open=sure, title="Delete it?", onClose=hideSure) {id: "sure"}
+
+tile Locked = modal(text("Locked"), Unlock, title="Locked", onClose=ask) {id: "locked"}
+
+tile App = column(
+    OpenAccount, OpenLocked, Behind,
+    text("behind " + behind.show + ", asked " + asks.show),
+    Sure, Account, when(locked, Locked), when(false, Never))
+    {gap: "md"}
+
+app ModalFocus
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
