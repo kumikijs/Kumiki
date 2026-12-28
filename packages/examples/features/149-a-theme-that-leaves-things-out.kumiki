@@ -1,0 +1,29 @@
+# Feature: what a theme leaves out is the built-in default, whichever theme was active before.
+#
+# `Dark` gives the page a text colour and a font, and `Light` gives neither. Back in `Light` the
+# text is dark and in the page's own font again, as on the first render. `Nope` names no theme, which
+# is the page of an app without one, and the console says so.
+
+slot look : Text = "Light"
+
+theme Light = {colors: {bg: "#ffffff"}}
+theme Dark  = {
+    colors: {bg: "#000000", fg: "#ffffff", surface: "#222222"},
+    typography: {family: "serif", size: {md: "30px"}}
+}
+
+reducer light on=ui.click(Light_) do= look := "Light"
+reducer dark  on=ui.click(Dark_)  do= look := "Dark"
+reducer none  on=ui.click(None_)  do= look := "Nope"
+
+tile Light_ = button(text="light", id="light")
+tile Dark_  = button(text="dark", id="dark")
+tile None_  = button(text="none", id="none")
+
+tile App = page(row(Light_, Dark_, None_) {gap: "sm"}, text("theme: " + look))
+
+app PartialThemes
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+    theme  = look

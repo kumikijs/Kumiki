@@ -1,0 +1,52 @@
+{
+  "steps": [
+    {
+      "do": {
+        "click": "#dark"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "look": "Dark"
+        },
+        "domIncludes": ["theme: Dark"]
+      }
+    },
+    {
+      "do": {
+        "click": "#light"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "look": "Light"
+        },
+        "domIncludes": ["theme: Light"]
+      }
+    },
+    {
+      "do": {
+        "click": "#dark"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "look": "Dark"
+        },
+        "domIncludes": ["theme: Dark"]
+      }
+    },
+    {
+      "do": {
+        "click": "#none"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "look": "Nope"
+        },
+        "domIncludes": ["theme: Nope"]
+      }
+    }
+  ]
+}
