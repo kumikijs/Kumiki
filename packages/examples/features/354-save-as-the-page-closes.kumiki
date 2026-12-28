@@ -39,6 +39,8 @@ effect visits cap=storage.read
 reducer typed    on=ui.input(Draft)      do= emit keep($event.value)
 reducer restored on=restore.ok($text, _) do= draft := $text.get-or("")
 reducer visited  on=visits.ok($n, _)     do= seen := $n.get-or(0) + 1
+reducer unread   on=restore.err(_, _)    do= draft := ""
+reducer afresh   on=visits.err(_, _)     do= seen := 1
 reducer leave    on=app.stop             do= emit count(seen)
 
 tile Draft = input(type="text", bind=draft, onInput=typed, aria-label="Draft") {id: "draft"}
