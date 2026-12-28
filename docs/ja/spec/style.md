@@ -86,7 +86,7 @@ theme DefaultTheme = {
 |---|---|---|
 | `colors.bg`、`colors.fg` | ページ。`fg` は各コントロールと `modal`・`drawer`・`popover` の文字にも使う | ページは元のまま。コントロールは白地に濃い文字 |
 | `colors.surface` | `card`、コントロール（`button`・`input`・`textarea`・`select`）、`modal`・`drawer`・`popover` のパネルの背景 | `bg` |
-| `colors.border` | `card` とコントロールの枠線 | 薄くした `fg` |
+| `colors.border` | `card` とコントロールの枠線、`divider` | 薄くした `fg` |
 | `colors.primary` | `link`、コントロールのフォーカス枠 | 組み込みの青。`link` では `bg` と `surface` の両方に対してコントラスト比 4.5:1 を持つ濃さを選ぶ |
 | `colors.danger` | `error` | 組み込みの赤。濃さの選び方は同じ |
 | `typography.family`、`typography.size.md`、`typography.line-height` | ページ | ページは元のまま |
@@ -247,7 +247,7 @@ column(A, divider(), B)
 row(A, divider() {orientation: "vertical"}, B)
 ```
 
-`orientation` は `horizontal`（既定）または `vertical` を取る。垂直の線は入っている行の高さいっぱいに伸びる。
+`orientation` は `horizontal`（既定）または `vertical` を取る。水平の線は入れ物の幅いっぱいに、垂直の線は入っている行の高さいっぱいに伸び、そこの `align` には左右されない。線は 1px で theme の `border` の色を取り、`color` prop で変えられる。
 
 ### 4.4.6 box
 
