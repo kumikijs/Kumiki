@@ -1202,7 +1202,7 @@ hydration の手順は、決まった順に同期で進む。クライアント�
   };
   ```
 
-  `snapshot` は `renderToString` が返す snapshot エンベロープ（[§10.6.1](#_10-6-1-ssr)）である。このとき snapshot のバージョン検査はページが行う：`kumiki` フィールドが `1` でない snapshot に対しては 3 つとも設定せず、`#root` を空で配信し、バンドルはコールドブートする。`bootstrapEpisode` のない `hydrate: true` は拒否される：マウントは何かを始める前に例外を投げ、何にもフォールバックしない。モジュールとして import したアプリ（`exportApp`、Vite プラグイン）は `@kumikijs/runtime` の `hydrate(app, target, rendered)` で hydration し、こちらはバージョン検査を自ら行う。
+  `snapshot` は `renderToString` が返す snapshot エンベロープ（[§10.6.1](#_10-6-1-ssr)）である。このとき snapshot のバージョン検査はページが行う：`kumiki` フィールドが `1` でない snapshot に対しては 3 つとも設定せず、`#root` を空で配信し、バンドルはコールドブートする。`bootstrapEpisode` のない `hydrate: true` は拒否される：マウントは何かを始める前に例外を投げ、何にもフォールバックしない。モジュールとして import したアプリ（`exportApp`、Vite プラグイン）は `@kumikijs/runtime` の `hydrate(app, target, rendered)` で hydration し、こちらはバージョン検査を自ら行う。`kumiki build --module` のモジュールは、同じことをする `hydrate` を自ら export する。
 
   snapshot はデータであり、slot はユーザーが書いたものを持つことがある。JSON のブロックとしても、上の代入としても、`<script>` 要素に書き込むページは、JSON の中の `<` をすべて `\u003c` と書く。読み戻せば同じテキストになる。そのまま書くと、slot の中の `</script>` がそこで要素を閉じ、ブラウザは続きを実行する：
 
@@ -1252,6 +1252,7 @@ kumiki build app.kumiki ./out                  # アプリを ./out に書き出
 kumiki build app.kumiki ./out --minify         # app.js を minify し、runtime/ をアプリが使う分に削る
 kumiki build app.kumiki ./out --bundle         # アプリとランタイムを1ファイルに結合
 kumiki build app.kumiki ./out --base /my-app/  # オリジンの下のパスでアプリを配信
+kumiki build app.kumiki ./out --module         # 別のページがマウントするモジュールを書き出す（§10.8.2）
 ```
 
 1 つ目の引数は `.kumiki` ファイルか[プログラムのディレクトリ](./language.md#_1-1-2-the-files-of-a-program)、2 つ目は書き出し先のディレクトリで、なければ作られる。ビルドが書き出すのは次のとおり：
@@ -1324,11 +1325,11 @@ minify され、`runtime/` の各モジュールは minify されたうえで、
 ルドがそう出力している — かつ丸ごとである。つまり、それを import するどのアプリに
 も同じファイルが入る。
 
-**未実装。** ほかのターゲット向けのビルド（`--target=ssr`・`edge`・`static`）と bundle 分析（`--analyze`）は計画である。`kumiki build` にそのオプションはなく、渡すと拒否される。サーバで描画したアプリは、代わりに API で配信する：Vite プラグイン（後述）でモジュールにコンパイルし、リクエストごとに [`renderToString`](#_10-6-1-ssr) で描画し、ページで [hydration](#_10-6-2-hydration) する。静的サイトは、同じ描画をパスごとに前もって 1 回ずつ行えばよい：
+**未実装。** ほかのターゲット向けのビルド（`--target=ssr`・`edge`・`static`）と bundle 分析（`--analyze`）は計画である。`kumiki build` にそのオプションはなく、渡すと拒否される。サーバで描画したアプリは、代わりに API で配信する：Vite プラグインか `--module`（どちらも後述）でモジュールにコンパイルし、リクエストごとに [`renderToString`](#_10-6-1-ssr) で描画し、ページで [hydration](#_10-6-2-hydration) する。静的サイトは、同じ描画をパスごとに前もって 1 回ずつ行えばよい：
 
 ```js
 import { renderToString, routing } from "@kumikijs/runtime";
-import { createApp } from "./app.kumiki";
+import { createApp } from "./app.kumiki"; // `kumiki build --module` なら "./out/app.js"
 
 const { html, snapshot } = await renderToString(createApp(), { route: "/posts/42", routing });
 ```
@@ -1337,7 +1338,7 @@ const { html, snapshot } = await renderToString(createApp(), { route: "/posts/42
 
 ### 10.8.1 Vite プラグイン（`@kumikijs/vite`） {#_10-8-1-vite-plugin-kumikijs-vite}
 
-**ビルド統合のエコシステム接点**：既存の Vite プロジェクト（したがって Next / Astro / SvelteKit なども）に Kumiki を持ち込み、`.kumiki` ファイルを通常のモジュールと同じように `import` する。各ソースは、コンパイル済み `AppShape` を **default export する ESM モジュール**にコンパイルされる（codegen の `exportApp` 経由。自動 mount はしない — mount の責務は import 側にあり、`mount` または `defineKumikiElement` を使う）。
+**ビルド統合のエコシステム接点**：Vite がビルドするプロジェクト（Astro や SvelteKit のプロジェクトもそうである）に Kumiki を持ち込み、`.kumiki` ファイルを通常のモジュールと同じように `import` する。Next.js のように別のツールがビルドするプロジェクトは、`kumiki build --module` が書き出すモジュールを import する（[§10.8.2](#_10-8-2-a-module-for-another-page-module)）。各ソースは、コンパイル済み `AppShape` を **default export する ESM モジュール**にコンパイルされる（codegen の `exportApp` 経由。自動 mount はしない — mount の責務は import 側にあり、`mount` または `defineKumikiElement` を使う）。
 
 ```ts
 // vite.config.ts
@@ -1390,6 +1391,41 @@ mount(App, document.getElementById("root"));
 
 検証：`packages/vite/test/plugin.test.ts`（コンパイル）、`runtime-parts.test.ts`（実際の `vite build` に載る部品）、`runtime-dedupe.test.ts`（そこでランタイムが 1 つ）、`several-plugins.test.ts`（1 つの設定に複数のプラグイン）、`diagnostics.test.ts`（位置付き失敗・マニフェスト探索）、`query-imports.test.ts`（各 import 形式を `vite build` と dev サーバで）、`spa-fallback.test.ts`（デコードできないパスのページ読み込みを dev / preview サーバで）、`program-directory.test.ts`（複数ファイルのプログラム）。アプリが持つランタイムの `mount` での扱いと、ホストがそれに加えるものは `packages/runtime/test/app-runtime.test.ts`、dev サーバでもランタイムが 1 つであることは `packages/tests/src/installed-packages.test.ts`、どの例も `kumiki build` と同じページになることは `packages/tests/src/` の `built-examples-<n>.test.ts`。型ヘルパ生成器（`generateDts`）は `packages/compiler/test/dts.test.ts` と `dts-compiles.test.ts`。
 
+### 10.8.2 別のページのためのモジュール（`--module`） {#_10-8-2-a-module-for-another-page-module}
+
+```bash
+kumiki build counter.kumiki ./generated/counter --module
+```
+
+`--module` は、アプリを ES モジュールとして書き出す。別のプロジェクトのページがそれを import し、そのページを何がビルドしていても、何もビルドしていなくてもよい。`index.html` は書き出さず、モジュールを import しても何もマウントされない：
+
+```
+generated/counter/
+├── app.js                 ← モジュール
+├── app.d.ts               ← その型
+└── runtime/               ← アプリが import するランタイムモジュール
+```
+
+```js
+import { createApp, mount } from "./generated/counter/app.js";
+
+const { dispose } = mount(createApp(), document.querySelector("#counter"), { router: "memory" });
+```
+
+| export | 内容 |
+|---|---|
+| `createApp()` | 自分の状態を持つアプリを作る |
+| `default` | 1 つのアプリ。モジュールを import するすべてのコードが共有する |
+| `mount`、`hydrate`、`defineKumikiElement` | `@kumikijs/runtime` の同名の関数。このモジュールのアプリに使う（[§10.6.2](#_10-6-2-hydration)、[§10.9](#_10-9-ランタイム-api-埋め込み用)） |
+
+- **パッケージは要らない。** モジュールは、アプリが使うランタイムの部品を持ち、相対パスで import する。だからブラウザはそのまま読み込み（`<script type="module">`）、バンドラはプラグインもローダーもなしで受け取る。`app.d.ts` も何も import しない。このアプリには、モジュールの `mount` を使う。`@kumikijs/runtime` の `mount` でもマウントできるが、そちらはランタイムのすべての部品をページに持ち込む。
+- **ほかのオプションの意味は、ページを書き出すときと同じである。** `--bundle` はランタイムを `app.js` にリンクし、`--minify` は `runtime/` を届く分だけに削り、`--base` はアプリを配信するパスになる。マウントに `base` オプションを渡せば、そちらが優先される。
+- **モジュールはそれぞれ自分のランタイムを持つ。** 1 つのページに 2 つ置いても、ランタイムのコードもモジュールレベルの状態も共有しない。Vite がビルドするページなら、プラグインがすべてのアプリに 1 つのランタイムを出荷する。
+- **サーバでも import できる。** モジュールは何かをマウントするまで DOM に触れないので、ページを先にサーバで描画するフレームワークがそこで import しても問題ない。アプリ自体は、ブラウザがマウントしたときに現れる。サーバでは `@kumikijs/runtime` の [`renderToString`](#_10-6-1-ssr) がアプリを描画し、モジュールの `hydrate` がそれを引き継ぐ。
+- **書き出すのは 1 回だけである。** ソースは監視されない。編集したあとと、モジュールを import するプロジェクトをビルドする前に、もう一度コマンドを実行する。Next.js 用のスクリプトとコンポーネントは[ガイド](../guide/embedding.md)にある。
+
+検証：`packages/cli/test/build-module.test.ts`（各構成を `#root` のないページとサーバで import すること、その関数と型）、`packages/e2e/tests/built-module.spec.ts`（[§10.9.1](#_10-9-1-web-component-embedding-definekumikielement) の例を、どのツールもビルドしないページで、ブラウザで動かす）。
+
 ---
 
 ## 10.9 ランタイム API（埋め込み用）
@@ -1431,13 +1467,18 @@ again.env.live;                                 // その一覧では答えら�
 
 **外向きのエコシステムの接点**：コンパイル済みのアプリを標準のカスタム要素として包み、Kumiki 専用の統合なしで、任意のホストページやフレームワーク（React / Vue / Svelte / 素の HTML）に置けるようにする。ホストとの橋渡しを双方向に行い、マウントのライフサイクルも持つ。要素が接続するとアプリをマウントし、要素が移動する間は保ち、要素がページから外れたままになると dispose する。
 
-```ts
-import { defineKumikiElement } from "@kumikijs/runtime";
-import App from "./my-compiled-app.js"; // バンドルがデフォルトエクスポートする AppShape
+```js
+// `kumiki build widget.kumiki ./widget --module` が書き出したもの（§10.8.2）
+import { createApp, defineKumikiElement } from "./widget/app.js";
 
-defineKumikiElement("my-widget", App, {
+defineKumikiElement("my-widget", createApp, {
   // 内向き（ホスト → アプリ）：カスタム capability のホスト側の実装
-  providers: { "payments.charge": async (input) => /* … */ },
+  providers: {
+    "payments.charge": async (input) => {
+      const response = await fetch("/charges", { method: "POST", body: JSON.stringify(input) });
+      return { kind: response.ok ? "ok" : "err", value: await response.json() };
+    },
+  },
   // 外向き（アプリ → ホスト）：カスタム capability の effect を DOM の CustomEvent として出す
   events: ["telemetry.track"],
   // 宣言的な props：監視する属性を slot に対応づける
@@ -1453,12 +1494,14 @@ defineKumikiElement("my-widget", App, {
 </script>
 ```
 
+Vite プラグインを使うプロジェクトでは、`defineKumikiElement` は `@kumikijs/runtime` から、`createApp` は `.kumiki` ファイルから import する（[§10.8.1](#_10-8-1-vite-plugin-kumikijs-vite)）。
+
 - **内向き** — `providers` は `mount` に渡される（[標準 capability](./stdlib.md#_2-5-standard-capabilities) と同じカスタム capability の接点）。`attributeSlots` は監視する属性を slot に対応づけ、接続時と変更時に適用される。命令的な `el.setSlot(name, v)` / `el.setSlots({…})` は live の slot に（refinement を通して）書き、`el.getSlot(name)` / `el.slots` はそれを読む。`setSlot` は書き込みが受け入れられたかどうかを返す。`setSlots` は各書き込みをほかの書き込みの結果によらず行い、すべてが受け入れられたかどうかを返す。ホストが `el.setSlot` / `el.setSlots` / `attributeSlots` で、アプリが slot を宣言していない名前に書き込むと（名前の打ち間違いなど）、その書き込みは拒否される。live の slot 表は元のままで、その名前の slot は生まれず、ランタイムはその名前と、書き込みを受け入れたはずの名前を添えてコンソールに警告する。受け入れる名前は、アプリ自身が宣言した slot と、どのマウントも持つ `route` だけである。`Object.prototype` だけが持つ名前（`toString`、`__proto__`）は slot ではない。slot の refinement が拒否する値は警告なしに拒否される。bind されたコントロールは、入力中に読み取った値を refinement が受け入れないたびに（`between(0, 11)` に対する 12 など）この形で拒否するからである。それでも `setSlot` はその書き込みに `false` を返す。要素が最初に接続される前の `setSlot` / `setSlots` の書き込みは、書き込んだ時点で検査され（`setSlot` はその時点で結果を返す）、受け入れられたものは保留される。要素が接続されるまでは、`setSlot` が `true` を返した後でも、`getSlot` は `undefined` を返し、`slots` は空である。要素が接続されると、アプリのマウントと `attributeSlots` の属性の適用が済んでから、保留した書き込みを書き込んだ順に行う。したがって最初の接続では、同じ slot について保留した書き込みが属性に勝つ。その後の接続では属性だけが適用される（属性が 7 で保留した書き込みが 5 なら、要素は 5 を表示し、取り外して付け直すと 7 を表示する）。要素の接続中にホストが行った書き込み（アプリが開始時に発行する、`events` にある capability のリスナーからの書き込みなど）は、その slot への保留した書き込みより新しいので、保留した書き込みは捨てられる。接続中の throw で保留した書き込みが失われることはない。属性の `parse` が throw しても、ほかの属性の適用と保留した書き込みはそのまま行われ、その後に throw されたものが `connectedCallback` から抜ける。マウント自体が throw した場合、要素はマウントされないままで、書き込みは次の接続まで保留される。slot の初期値が throw したために開始できないアプリは、要素の接続の前も後も書き込みを受け入れない。`createApp` factory を渡した場合、要素は最初の書き込みの時点で、それが受け入れられたかどうかによらずアプリを作り、接続時にそのアプリをマウントする。
 - **外向き** — `events` の各 capability には、`CustomEvent(cap, { detail: input, bubbles, composed })` を発行して ok を返す中継が付く。`providers[cap]` があれば、その capability ではそれが中継を**置き換える**。
 - **スタイルの分離** — 既定では要素の **light DOM** に描画する（ランタイムのテーマ / motion のスタイルは、単独のページのものと同じく document に入る）。`shadow: true` を渡すと **open な shadow root** に描画する：アプリの motion / テーマ / 状態の `<style>` ノードは（`mount` の `styleRoot` を通して）shadow root に入り、テーマの背景色 / 前景色 / フォントは shadow の中のコンテナに適用される —— したがってホストページの CSS は中に入らず、Kumiki の CSS は外に漏れない。
 - **1 ページに複数のアプリ** — `mount` でマウントしたアプリも要素にしたアプリも、それぞれ自分のスタイルを持つ。テーマ、motion、状態のスタイルは、それを宣言したアプリの tile にだけ届く。その tile の中にマウントされた別のアプリの tile にも届かない。したがって 2 つのアプリが同じ名前のテーマや motion を持ってよい。`dispose` は、ほかのアプリが使っていない規則を取り除く。ページ自体の背景とフォントは 1 組だけで、それを持つアプリがほかに無いときに document に最初にマウントされたアプリのものになる。`dispose` はページに元の値を戻し、次にマウントされたアプリがそれを持つ。それ以外のアプリのテーマは、そのアプリをマウントした要素を塗る。shadow root の中のテーマもすべてそうする。`mount` の `styleHost` には、代わりに塗る要素を渡せる。アプリのテーマが書いていない色やフォントは、どの要素とも同じく、周りのページから継承する。
 - **ロケーション** — 1 ページだけのアプリは、ホストのページのパスが何であってもそのページを表示する（[ルーティング §3.1.3](./routing.md#_3-1-3-404-is-reserved)）。ページが 2 つ以上あるアプリや、リンクやナビゲーションを持つアプリには `router: "memory"` を渡す（[ルーティング §3.3.4](./routing.md#_3-3-4-ルータソース-history-と-memory)）。デフォルトのルータではホストのページのパスとマッチを取り、リンクはホストのページの URL を変えてしまう。`route` を読む 1 ページだけのアプリも、`router: "memory"` を渡さないかぎり、ホストのページのパス・クエリ・ハッシュを読む。
-- 登録は冪等である。同じコンポーネントの**独立したインスタンスを複数**置くには、モジュールのデフォルトエクスポートの代わりに `createApp` factory を渡す：`defineKumikiElement("my-widget", createApp)`。各要素が自分の状態を作る（`createApp()` は呼ぶたびに固有の状態を持つ `AppShape` を返す）。デフォルトの `AppShape` を渡すと、そのタグのすべての要素が 1 つのインスタンスを共有する。
+- 登録は冪等である。上のようにモジュールの `createApp` ファクトリを渡すと、各要素が自分の状態を持つアプリを作る。デフォルトエクスポート（1 つの `AppShape`）を渡すと、そのタグのすべての要素が 1 つのインスタンスを共有する。
 - **共有するインスタンスの意味。** 1 つの `AppShape` は**アプリ 1 つ**であり、いくつのホストにマウントしても 1 つである（`mount` を 2 回呼んでも、`defineKumikiElement` に factory ではなく `AppShape` を渡して要素を複数置いても同じ）。各ホストは**ビュー**であり、同じ slot を映し、片方のクリックは全部を再描画し、どの要素への `setSlot` も唯一の状態への書き込みになる。まだ接続していない要素への書き込みは、アプリがほかの要素を通してすでに動いていても、**内向き**のとおり保留され、その要素が接続したときに、その時点で slot が持つ値の上から行われる。アプリが**一度だけ**持つもの — `app.init`、`app.start`、タイマー、ルータ、effect dispatcher — は最初のマウントに属する。2 つ目のビューを足しても初期化は再実行されず、タイマーが二重に刻むこともない。差分照合の状態はビューごとに持つので、DOM の同一性保持はホスト単位で働く。
 - **破棄はビュー単位である。** 1 つのビューを dispose するとそのホストは空になり登録も外れるが、他のビューは動き続ける。アプリ自体が畳まれるのは**最後の**ビューが消えたときで、その後に同じ shape を再度マウントすれば `app.init` / `app.start` / タイマー / ルータはやり直しになる。ただし**状態はリセットされない**：`app.live` は shape のものであり、アプリが書き込んだ slot の値は次のマウントに持ち越される。宣言時の既定値から始まる shape が欲しいなら `createApp()` を使う。ビューの追加に `hydrate` は使えない — サーバの snapshot は**まっさらな**状態に重ねるものであり、このアプリの状態は既に生きているからである。一方 `served` はビューごとに渡せる。これはアプリではなく、そのビューのホストが何を持っているかを言うものだからである：`served: true` でマウントしたビューはそのホストが持つマークアップを置き換え、渡さずにマウントしたビューはホストが持つものの後に木を加える。アプリを始めたマウントにどちらが渡されたかには左右されない。
 - **移動した要素は、それまでの続きから動く。** フレームワークがリストを並べ替えるときのように、ホストは要素をよく移動する。1 つのタスクの中で要素を取り除いて戻すと、アプリはそのまま残る。slot、タイマー、実行中の effect は続き、`app.init` も `app.start` も再び実行されない。取り除いた要素のフォーカスとスクロール位置はプラットフォームが失わせるが、`parent.moveBefore(el, …)` はそれも保つ。タスクが終わったときにまだページの外にある要素は、そこで dispose される。`app.stop` の reducer が 1 回実行され、`createApp` で作った要素は、再び接続すると最初から始まる。

@@ -72,6 +72,6 @@ The non-goals above imply a positive principle: **the language itself never grow
 
 - **Inbound** — host code injects implementations for declared capabilities (`mount(app, target, { providers })`); standard capabilities like `http.*` can be overridden the same way. See [Standard Capabilities](../spec/stdlib.md#_2-5-standard-capabilities).
 - **Outbound** — a Kumiki app embeds into any page as a Web Component (`defineKumikiElement`). See [Runtime](../spec/runtime.md).
-- **Build** — `@kumikijs/vite` lets any Vite project `import App from "./app.kumiki"`, with generated TS types for the providers.
+- **Build** — `@kumikijs/vite` lets any Vite project `import App from "./app.kumiki"`, with generated TS types for the providers, and `kumiki build --module` writes the app as a module that any other project imports. See [Embedding an App](./embedding.md).
 
 A `.kumiki` file means the same thing everywhere, because nothing host-specific can leak into it.

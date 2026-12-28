@@ -9,6 +9,7 @@ Start at [Getting Started](./getting-started.md): install, write one file, run i
 | How do I write this file myself? | [Your First App](./your-first-app.md) |
 | I know React. What changed? | [Thinking in Kumiki](./thinking-in-kumiki.md) |
 | How do I do one specific thing? | [Recipes](./recipes.md) |
+| How do I show an app in my Next.js, Vite or plain HTML page? | [Embedding an App](./embedding.md) |
 | Why is the language shaped like this? | [Design Philosophy](./design-philosophy.md) |
 | Are the claims measured? | [Benchmarks](./benchmarks.md) |
 | Can I just try it? | [Playground](./playground.md) |

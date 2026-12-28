@@ -1,6 +1,6 @@
 ---
 name: embed
-description: Put a Kumiki app into a page another tool builds: the Vite plugin that makes a .kumiki file an import, `mount` and `createApp`, a React wrapper, and `defineKumikiElement` for a custom element. Read when a .kumiki app has to appear inside an existing Vite, React, Vue or Svelte project, or beside other content on a page.
+description: Put a Kumiki app into a page another tool builds: the Vite plugin that makes a .kumiki file an import, `kumiki build --module` for Next.js and every other host, `mount` and `createApp`, a React wrapper, and `defineKumikiElement` for a custom element. Read when a .kumiki app has to appear inside an existing Vite, Next.js, React, Vue or Svelte project, or beside other content on a page.
 ---
 
 # Embedding a Kumiki app in a host page
@@ -14,7 +14,8 @@ nothing about whether the app works.
 
 ## Make `.kumiki` an import
 
-The plugin is for a project Vite builds.
+The plugin is for a project Vite builds. For Next.js, or a page no tool builds, read "A host Vite
+does not build" first.
 
 ```sh
 npm i @kumikijs/runtime      # `mount` and `defineKumikiElement` come from here
@@ -143,6 +144,27 @@ defineKumikiElement("cart-counter", createApp, {
 
 ## A host Vite does not build
 
-There is no plugin for it. Build the app as its own page, `kumiki build app.kumiki ./out`, serve
-that directory, and link to it or frame it. `kumiki build --help` lists `--base`, for a page served
-under a path, and `--bundle`, for a single file.
+Next.js, another bundler, or a page no tool builds imports what the CLI writes:
+
+```sh
+kumiki build widgets/counter.kumiki generated/counter --module
+```
+
+`generated/counter/app.js` is a module that mounts nothing by itself, `app.d.ts` beside it has its
+types, and `runtime/` the parts of the runtime the app uses. It exports what the sections above
+import from two places: `createApp` and the default export, and `mount`, `hydrate` and
+`defineKumikiElement`. No package has to be installed for it, and no plugin or loader configured.
+
+```ts
+import { createApp, mount } from "../generated/counter/app.js";
+```
+
+- **In Next.js**, mount it from a client component: the React component above with `"use client"` as
+  its first line and this import in place of its two. The server can import the module, and the app
+  appears once the browser has mounted it.
+- **Nothing builds it again by itself.** Put the command in a script of the host's `package.json`
+  that `dev` and `build` run first: `"build": "npm run kumiki && next build"`. After an edit of the
+  `.kumiki` file, run it again and reload the page.
+- **In plain HTML**, a `<script type="module">` imports it by its URL. Add `--bundle` for one file.
+- To show the app as a page of its own instead, leave out `--module`, serve the directory, and link
+  to it or frame it. `kumiki build --help` lists `--base`, for a page served under a path.

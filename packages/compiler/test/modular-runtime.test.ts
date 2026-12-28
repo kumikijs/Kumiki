@@ -34,7 +34,7 @@ tile App = column(B)
 app A caps=[session.write] routes={"/" -> App, "/404" -> App} init=[]
 `;
 
-function modular(src: string, options: { includeTests?: boolean } = {}) {
+function modular(src: string, options: { includeTests?: boolean; exportApp?: boolean } = {}) {
   const result = compile(src, {
     runtimeSpecifier: "unused",
     runtimeModulesDir: "./runtime",
@@ -446,6 +446,16 @@ app A caps=[${cap}] routes={"/" -> App, "/404" -> App} init=[]
     const importLines = js.split("\n").filter((l) => l.startsWith("import "));
     expect(importLines).toHaveLength(1);
     expect(importLines[0]).toBe('import { mount, _stdlib, storageWrite } from "./runtime.js";');
+  });
+
+  it("exports what mounts the app beside the app, from a module of the runtime", () => {
+    const r = modular(COUNTER, { exportApp: true });
+    expect(r.js).not.toContain("document");
+    expect(r.js).toContain("export default App;");
+    expect(r.js).toContain(
+      'export { defineKumikiElement, hydrate, mount } from "./runtime/embed.js";',
+    );
+    expect(r.runtimeModules).toEqual([...modular(COUNTER).runtimeModules, "embed"]);
   });
 
   it("rejects bundle: true combined with runtimeModulesDir", () => {

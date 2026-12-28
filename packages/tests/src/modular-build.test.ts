@@ -66,6 +66,7 @@ describe("the runtime's dist/modules", () => {
       "core",
       "stdlib",
       "testkit",
+      "embed",
       "router",
       ...Object.values(CORE_PARTS),
       "effects-storage",

@@ -26,7 +26,8 @@ import { exitWithUsage } from "./_shared/usage.ts";
 
 const require = createRequire(import.meta.url);
 
-const USAGE = "Usage: kumiki build <file> <outdir> [--minify] [--bundle] [--base <path>]";
+const USAGE =
+  "Usage: kumiki build <file> <outdir> [--module] [--minify] [--bundle] [--base <path>]";
 
 function readRuntimeModule(name: string): string {
   const modulePath = require.resolve(`@kumikijs/runtime/modules/${name}.js`);
@@ -52,15 +53,28 @@ function buildHtml(base: string): string {
 `;
 }
 
+/** The types of the `app.js` that a `--module` build writes. */
+const moduleTypes = (): string =>
+  readFileSync(require.resolve("@kumikijs/runtime/modules/app-module.d.ts"), "utf8");
+
 export type BuildOptions = {
+  /** Write a module that exports the app, for another page to mount, in place of a page. */
+  module?: boolean;
   minify?: boolean;
   bundle?: boolean;
   /** The path the app is served under, with a slash at both ends. Default: the root of its origin. */
   base?: string;
 };
 
-/** The files a build writes, as content — assembled before anything lands on disk. */
-type Artifacts = { appJs: string; modules: Map<string, string>; html: string };
+/**
+ * The files a build writes, as content — assembled before anything lands on disk. `companion` is
+ * the one that goes with `app.js`: the page that loads it, or the types of the module it is.
+ */
+type Artifacts = {
+  appJs: string;
+  modules: Map<string, string>;
+  companion: { name: string; content: string };
+};
 
 /**
  * The `rolldown` that Vite links with. Vite exposes no `rolldown()`, and its `build` would run its
@@ -125,16 +139,19 @@ async function link(artifacts: Artifacts, bundle: boolean): Promise<Artifacts> {
         `kumiki build: expected ${expected}, got ${[...written.keys()].join(", ") || "nothing"}`,
       );
     }
-    return { appJs, modules, html: artifacts.html };
+    return { ...artifacts, appJs, modules };
   } finally {
     await build.close();
   }
 }
 
-/** What a build wrote: the runtime modules beside `app.js`, or how many it linked into it. */
+/**
+ * What a build wrote: the file that goes with `app.js`, and the runtime modules beside it, or how
+ * many it linked into it.
+ */
 export type BuildReport =
   | { kind: "fail"; warnings: KumikiError[]; errors: KumikiError[] }
-  | { kind: "ok"; warnings: KumikiError[]; modules: string[]; linked: number };
+  | { kind: "ok"; warnings: KumikiError[]; companion: string; modules: string[]; linked: number };
 
 /**
  * Builds the program at `inputPath` into `outdir`, against `capabilities`: by default those of the
@@ -157,6 +174,7 @@ export async function buildFile(
       base,
       runtimeSpecifier: "./runtime/core.js",
       runtimeModulesDir: "./runtime",
+      exportApp: options.module === true,
       capabilities,
       ...icons,
     });
@@ -169,14 +187,16 @@ export async function buildFile(
   let artifacts: Artifacts = {
     appJs: result.js,
     modules: new Map(result.runtimeModules.map((m) => [m, readRuntimeModule(m)])),
-    html: buildHtml(base),
+    companion: options.module
+      ? { name: "app.d.ts", content: moduleTypes() }
+      : { name: "index.html", content: buildHtml(base) },
   };
   if (options.minify || options.bundle) {
     artifacts = await link(artifacts, options.bundle === true);
   }
   mkdirSync(outdir, { recursive: true });
   writeFileSync(resolve(outdir, "app.js"), artifacts.appJs);
-  writeFileSync(resolve(outdir, "index.html"), artifacts.html);
+  writeFileSync(resolve(outdir, artifacts.companion.name), artifacts.companion.content);
   if (artifacts.modules.size > 0) {
     mkdirSync(resolve(outdir, "runtime"), { recursive: true });
     for (const [name, code] of artifacts.modules) {
@@ -186,6 +206,7 @@ export async function buildFile(
   return {
     kind: "ok",
     warnings: result.warnings,
+    companion: artifacts.companion.name,
     modules: [...artifacts.modules.keys()],
     linked: result.runtimeModules.length,
   };
@@ -209,15 +230,14 @@ export async function buildCmd(
     process.exitCode = 1;
     return;
   }
+  const wrote = `Wrote ${outdir}/${report.companion}, app.js`;
   if (report.modules.length > 0) {
     console.log(
-      `Wrote ${outdir}/index.html, app.js${options.minify ? " (minified)" : ""}, runtime/ (${report.modules.join(", ")})`,
+      `${wrote}${options.minify ? " (minified)" : ""}, runtime/ (${report.modules.join(", ")})`,
     );
     return;
   }
-  console.log(
-    `Wrote ${outdir}/index.html, app.js (bundled, minified — ${report.linked} runtime modules linked in)`,
-  );
+  console.log(`${wrote} (bundled, minified — ${report.linked} runtime modules linked in)`);
 }
 
 export function registerBuild(program: Command): string {
@@ -226,6 +246,10 @@ export function registerBuild(program: Command): string {
     .description("Compile a program and write app.js + runtime/ + index.html into <outdir>")
     .argument("<file>", PROGRAM_ARG)
     .argument("<outdir>", "output directory")
+    .option(
+      "--module",
+      "write a module that exports the app, for a page of your own to mount, with app.d.ts in place of index.html",
+    )
     .option(
       "--minify",
       "minify app.js and cut runtime/ down to what the app uses (off by default — the debug loop reads app.js)",
@@ -237,10 +261,11 @@ export function registerBuild(program: Command): string {
       async (
         input: string,
         outdir: string,
-        options: { minify?: boolean; bundle?: boolean; base?: string },
+        options: { module?: boolean; minify?: boolean; bundle?: boolean; base?: string },
       ) => {
         if (!input || !outdir) exitWithUsage(USAGE);
         await buildCmd(input, outdir, {
+          module: options.module === true,
           minify: options.minify === true,
           bundle: options.bundle === true,
           ...(options.base !== undefined ? { base: options.base } : {}),

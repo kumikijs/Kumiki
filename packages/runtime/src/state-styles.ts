@@ -5,11 +5,11 @@ import {
   pickBaseValue,
   propStyleDecls,
   type ResponsivePick,
+  STATES,
   type StyleDecl,
   type TileProps,
 } from "./core.ts";
 import { importantCss, ruleSet } from "./style-rules.ts";
-import { STATES } from "./tile-states.ts";
 
 type State = (typeof STATES)[number];
 

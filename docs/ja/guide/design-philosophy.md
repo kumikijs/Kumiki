@@ -72,6 +72,6 @@ Kumiki は次のものを意図的に**目指しません**。
 
 - **Inbound** — 宣言済み capability の実装をホスト側が注入します（`mount(app, target, { providers })`）。`http.*` などの標準 capability も同じ仕組みで上書きできます。[標準 capability](../spec/stdlib.md#_2-5-standard-capabilities) を参照してください。
 - **Outbound** — Kumiki アプリは Web Component（`defineKumikiElement`）として任意のページに埋め込めます。[ランタイム](../spec/runtime.md) を参照してください。
-- **Build** — `@kumikijs/vite` で任意の Vite プロジェクトから `import App from "./app.kumiki"` でき、provider 用の TS 型も生成されます。
+- **Build** — `@kumikijs/vite` で任意の Vite プロジェクトから `import App from "./app.kumiki"` でき、provider 用の TS 型も生成されます。Vite を使わないプロジェクトは、`kumiki build --module` が書き出すモジュールを import します。[アプリを組み込む](./embedding.md) を参照してください。
 
 ホスト固有のものが `.kumiki` に漏れ込めないからこそ、同じファイルがどこでも同じ意味を持ちます。

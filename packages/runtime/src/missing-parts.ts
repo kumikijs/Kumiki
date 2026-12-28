@@ -2,11 +2,11 @@ import {
   type CoreParts,
   mapOf,
   pickBaseValue,
+  STATES,
   type TileNode,
   type TileProps,
   tileStyleDecls,
 } from "./core.ts";
-import { STATES } from "./tile-states.ts";
 
 /** The props of a tile that a part of the runtime gives their effect, with the part. */
 const NEEDS: readonly (readonly [prop: string, part: keyof CoreParts])[] = [

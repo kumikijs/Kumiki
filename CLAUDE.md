@@ -55,7 +55,7 @@ Published packages (`packages/*`, all released at one version):
 | `@kumikijs/runtime` | DOM runtime — signal graph, mount, effect dispatch, SSR, and the smoke / scenario runners. Compiled apps import from it (or it's inlined via `bundle: true`). |
 | `@kumikijs/cli` | The `kumiki` commands listed above. |
 | `@kumikijs/mcp` | MCP server exposing the compiler, AI-editing, and spec search as MCP tools. |
-| `@kumikijs/vite` | Vite plugin — `import App from "./app.kumiki"` in any Vite/Next project (compiles via `exportApp`; optional typed `.gen.ts` provider helpers). |
+| `@kumikijs/vite` | Vite plugin — `import App from "./app.kumiki"` in any project Vite builds (compiles via `exportApp`; optional typed `.gen.ts` provider helpers). |
 | `@kumikijs/syntax` | TextMate grammar for `.kumiki` (Shiki / VitePress / VS Code). |
 | `@kumikijs/icons` | Built-in icon set, bundled by the CLI and the Vite plugin. |
 | `kumiki` | Thin CLI wrapper over `@kumikijs/cli`; the package users install. |

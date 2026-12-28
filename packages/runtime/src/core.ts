@@ -80,6 +80,7 @@ export {
   type SlotGate,
   type SlotMeta,
   slotAccepts,
+  slotWriteAccepted,
 } from "./core/slot-write.ts";
 export { ensureSpinnerStyles } from "./core/spinner-styles.ts";
 export {
@@ -172,3 +173,4 @@ export {
 export { valueEqual } from "./core/value-equal.ts";
 export { eventPayload, typedVolatile } from "./core/volatile-control.ts";
 export type { EnvRead, EnvReadKind, PanicCategory, PanicCauseLink } from "./episode.ts";
+export { STATES } from "./tile-states.ts";
