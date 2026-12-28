@@ -1,6 +1,7 @@
 import type { EffectDef, FnDef, ReducerDef, SlotDef, TileDef, TypeDef } from "../ast.ts";
 import { CORE_PARTS, isPerTileFamily, TILE_FAMILY, type TileFamily } from "../builtins.ts";
 import type { KeyedByPlace } from "../def-graph.ts";
+import { fnScope } from "../fn-scope.ts";
 import type { HoldsKeys, IsAnimated } from "../loop-places.ts";
 import type { ParseReading } from "../parse-reading.ts";
 import type { Decoders } from "./decoders.ts";
@@ -49,6 +50,16 @@ export type EvalCtx = {
   pendingWrites?: PendingWrites;
   /** Of the names in scope, those that hold something of a `volatile` slot. */
   volatileBinds?: ReadonlySet<string>;
+  owners?: Owners;
+};
+
+/**
+ * The variables that know which containers are copies a run has made, for each slot a reducer
+ * writes into in place, by its name, and each accumulator a `fold` does, by the JS it is bound to.
+ */
+export type Owners = {
+  readonly slots: ReadonlyMap<string, string>;
+  readonly binds: ReadonlyMap<string, string>;
 };
 
 export type PendingWrites = ReadonlySet<string> | undefined;
@@ -63,6 +74,11 @@ export function makeEvalCtx(
   return { gen, localBinds, issued: new Set(localBinds.values()), pendingWrites };
 }
 
+/** Where `fn`'s body is evaluated. */
+export function fnEvalCtx(fn: FnDef, gen: GenCtx): EvalCtx {
+  return makeEvalCtx(gen, new Map(fnScope(fn).map((b) => [b.name, jsBinding(b.param)])));
+}
+
 export function childCtx(ctx: EvalCtx): EvalCtx {
   const child: EvalCtx = {
     gen: ctx.gen,
@@ -71,6 +87,7 @@ export function childCtx(ctx: EvalCtx): EvalCtx {
     pendingWrites: ctx.pendingWrites,
   };
   if (ctx.volatileBinds) child.volatileBinds = ctx.volatileBinds;
+  if (ctx.owners) child.owners = ctx.owners;
   return child;
 }
 

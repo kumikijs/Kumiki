@@ -40,31 +40,25 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
   /** Whether the focus names `tag`'s payload: `.get` enters `Some`'s and `Ok`'s, not `Err`'s. */
   const getNames = (tag: string): string => (tag === "Err" ? "false" : "o[0]?.get === true");
 
-  let indexDeclared = false;
+  let entriesDeclared = false;
 
   /**
-   * A focus whose next step is not an index names nothing here, so the position
-   * is checked whole, as `at` checks one no step can name. `named` says whether
-   * the index `o[0].at` names this position; a Map key (`named` `null`) is named
-   * by no index, so a focus that names an entry skips the key's predicates.
+   * The stored keys of the entries a List, a Set or a Map is checked at: the one the focus names,
+   * where its next step is an index, and otherwise every one, as `at` checks what no step can name.
    */
-  const atIndex = (
-    stepJs: string,
-    check: string,
-    valueJs: string,
-    named: string | null,
-  ): string => {
-    if (!indexDeclared) {
-      indexDeclared = true;
+  const focusedKeys = (): string => {
+    if (!entriesDeclared) {
+      entriesDeclared = true;
       decls.push(
         `const _rqAt = (o) => typeof o?.[0] === "object" && o[0] !== null && "at" in o[0];`,
+        `const _rqKeys = (v, o) => { if (!_rqAt(o)) return Object.keys(v); const k = _s.entryKey(o[0].at); return Object.hasOwn(v, k) ? [k] : []; };`,
       );
     }
-    const found = `return { ...f, path: [${stepJs}, ...f.path] };`;
-    return named === null
-      ? `if (!_rqAt(o) && (f = ${named$(check)}(${valueJs}))) ${found}`
-      : `if ((!_rqAt(o) || ${named}) && (f = ${named$(check)}(${valueJs}, _rqAt(o) ? o.slice(1) : undefined))) ${found}`;
+    return "_rqKeys(v, o)";
   };
+
+  const atEntry = (stepJs: string, check: string, valueJs: string): string =>
+    `if ((f = ${named$(check)}(${valueJs}, _rqAt(o) ? o.slice(1) : undefined))) return { ...f, path: [${stepJs}, ...f.path] };`;
 
   /** `check` as a helper's name, declaring it first when it is an arrow. */
   const named$ = (check: string): string => (isHelper(check) ? check : hoist(check));
@@ -295,13 +289,13 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
           t,
           "Array.isArray(v)",
           check
-            ? [`for (const [i, e] of v.entries()) { ${atIndex("i", check, "e", "o[0].at === i")} }`]
+            ? [`for (const k of ${focusedKeys()}) { ${atEntry("Number(k)", check, "v[k]")} }`]
             : [],
         );
       }
       case "Set": {
         const check = sub(a0);
-        const members = `Array.isArray(v) ? v : Object.entries(v).map(([k, e]) => (e === true ? ${keyJs(a0, "k")} : e))`;
+        const members = `Array.isArray(v) ? v : ${focusedKeys()}.map((k) => (v[k] === true ? ${keyJs(a0, "k")} : v[k]))`;
         return walk(
           t,
           object,
@@ -315,16 +309,15 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
         const kk = read === "k" ? "k" : "kk";
         const key = sub(a0);
         if (key) {
+          // A control bound to an entry leaves its key as it is, and must not be refused for it.
           steps.push(
-            `for (const k of Object.keys(v)) { ${bind}${atIndex(`{ key: ${kk} }`, key, kk, null)} }`,
+            `if (!_rqAt(o) || o[0].put) for (const k of ${focusedKeys()}) { ${bind}if ((f = ${named$(key)}(${kk}))) return { ...f, path: [{ key: ${kk} }, ...f.path] }; }`,
           );
         }
         const val = sub(a1);
         if (val) {
-          // By the stored key: an index that is a record or a tag is a fresh object, never `===` the entry's.
-          const named = "_s.entryKey(o[0].at) === k";
           steps.push(
-            `for (const [k, e] of Object.entries(v)) { ${bind}${atIndex(`{ entry: ${kk} }`, val, "e", named)} }`,
+            `for (const k of ${focusedKeys()}) { ${bind}${atEntry(`{ entry: ${kk} }`, val, "v[k]")} }`,
           );
         }
         return walk(t, `${object} && !Array.isArray(v)`, steps);

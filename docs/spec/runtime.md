@@ -179,6 +179,21 @@ slot name : Text where nonempty = ""    # starts invalid — allowed
 reducer clear on=ui.click(Btn) do= name := ""    # rejected — not allowed
 ```
 
+#### Writes in a loop {#writes-in-a-loop}
+
+A write leaves the value it changes as it was: a `let`, another slot, an emit's argument and the episode log keep what they were given. The first write a reducer makes to a `Map`, a `Set`, a `List` or a record copies it, and a later write in the same run goes into that copy for as long as nothing else has read it whole. So a loop that fills a collection takes time in proportion to its entries:
+
+```kumiki fragment
+reducer index on=ui.click(Btn)
+    do= for x in items { byId[x.id] := x
+                         ids := ids.add(x.id)
+                         groups[x.kind] := groups.get-or(x.kind, []).push(x) }
+
+fn byId(items: List(Item)) -> Map(Text, Item) = items.fold({}, $1.insert($2.id, $2))
+```
+
+This holds for a write through a path, for `insert`, `add`, `remove`, `toggle`, `update` and `push` on what the assignment writes to, and for the same methods on the accumulator of a `fold`. Reading one place of the collection (`m[k]`, `m.get-or(k, 0)`), or asking about it (`has`, `size`, `length`, `is-empty`, `contains`), leaves the copy to be written on. Reading it whole (`let before = m`, `emit save(m)`, `m.values`) does not: the next write copies it again, as `before` may not change. The refinements inside the slot's type are checked on what each write puts there, and on the whole value when the batch ends.
+
 #### What follows a committed batch
 
 Once a batch commits, the reducer is recorded on its episode, its emits are dispatched in the order it emitted them, its `stop-timer`s run, the page renders what it wrote, and that render is recorded when the batch changed a slot (the `reducer` and `signal-update` steps of [§10.5.1](#_10-5-1-structure-of-an-episode)). Each of these runs whatever the ones before it threw. When one of them throws, such as the dispatch of an emit or a host's episode logger recording the reducer or its render, the later emits are still dispatched, the timers still stop, and the page still renders. A committed batch is never left half-applied. One render paints at a time: a render asked for while another is painting is done once that one has painted, with what the slots hold by then.
@@ -1527,7 +1542,7 @@ For the built-ins enumerated in [Standard Library](./stdlib.md), the runtime imp
 
 | Feature | Guarantee |
 |---|---|
-| `Map`, `Set`, `List` | pure (no in-place mutation) |
+| `Map`, `Set`, `List` | pure: no value a program has read ever changes. A run may write into a copy nothing else has seen ([§10.3.3](#writes-in-a-loop)) |
 | `Option`, `Result` | exhaustiveness check for a value `match` ([E0227](./errors.md#e0227-non-exhaustive-match)); a value no arm matches panics |
 | `now`, `random()` | callable wherever an expression is. A read **inside a reducer body** has the value it returned recorded on that episode's step as `env-reads` ([§10.5.1](#_10-5-1-structure-of-an-episode)), so a replay reproduces it rather than drawing a new value; a read anywhere else (a tile expression, a render) is not recorded, and nothing replays those |
 | `*.fresh()` | generates UUIDv7; recorded as an `env-reads` entry like `now` / `random()` under the same reducer-body scope, so a replayed episode stamps the ids the run actually stamped |

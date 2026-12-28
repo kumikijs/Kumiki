@@ -1,6 +1,8 @@
+import { type Owned, setEntry, writable } from "./owned.ts";
 import { KumikiPanic } from "./panic.ts";
 
-export type PathSegment = string | number | { get: true } | { at: unknown };
+/** `put` marks an entry a reducer writes, whose key its Map's refinements then check too. */
+export type PathSegment = string | number | { get: true } | { at: unknown; put?: true };
 
 /** The segments a `bind=` path can hold — what `TileNode.bindPath` carries. */
 export type BindSegment = Extract<PathSegment, string | { get: true } | { at: unknown }>;
@@ -63,6 +65,7 @@ export function _setPathHelper(
   path: readonly PathSegment[],
   value: unknown,
   atGap?: (gap: PathGap) => void,
+  own?: Owned,
 ): unknown {
   if (path.length === 0) return value;
   const step = path[0] as PathSegment;
@@ -77,10 +80,13 @@ export function _setPathHelper(
         return obj;
       }
       if (o._tag === "Some" || o._tag === "Ok") {
-        return { ...o, _0: _setPathHelper(o._0, rest, value, atGap) };
+        const inner = _setPathHelper(o._0, rest, value, atGap, own);
+        const out = writable(o, own);
+        out._0 = inner;
+        return out;
       }
     }
-    return _setPathHelper(obj, rest, value, atGap);
+    return _setPathHelper(obj, rest, value, atGap, own);
   }
   if (Array.isArray(obj)) {
     const at = listPosition(obj, head);
@@ -88,8 +94,9 @@ export function _setPathHelper(
     if (rest.length > 0 && (element === undefined || element === null)) {
       throw new KumikiPanic(`Index ${at} of a List holds no value to write through`);
     }
-    const out = [...obj];
-    out[at] = _setPathHelper(element, rest, value, atGap);
+    const inner = _setPathHelper(element, rest, value, atGap, own);
+    const out = writable(obj, own);
+    out[at] = inner;
     return out;
   }
   if (typeof head === "number" && (obj === null || typeof obj !== "object")) {
@@ -101,7 +108,10 @@ export function _setPathHelper(
   }
   const cur = (obj && typeof obj === "object" ? obj : {}) as Record<string, unknown>;
   const key = entryKey(head);
-  return { ...cur, [key]: _setPathHelper(cur[key], rest, value, atGap) };
+  const inner = _setPathHelper(cur[key], rest, value, atGap, own);
+  const out = writable(cur, own);
+  setEntry(out, key, inner);
+  return out;
 }
 
 export function isEntryOf(m: unknown, key: unknown): boolean {

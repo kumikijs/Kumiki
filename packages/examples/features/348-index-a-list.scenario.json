@@ -1,0 +1,22 @@
+{
+  "steps": [
+    {
+      "do": { "clickText": "Index" },
+      "expect": {
+        "domIncludes": ["by id: Aki, Bo, Chie", "web: Aki, Chie", "infra: Bo", "teams: web, infra"],
+        "state": { "teams": { "web": true, "infra": true } }
+      }
+    },
+    {
+      "do": { "clickText": "Clear" },
+      "expect": { "domIncludes": ["by id: "], "domExcludes": ["Aki"] }
+    },
+    {
+      "do": { "clickText": "Loop" },
+      "expect": {
+        "domIncludes": ["by id: Aki, Bo, Chie", "web: Aki, Chie", "infra: Bo", "teams: web, infra"],
+        "state": { "first": { "u1": { "id": "u1", "name": "Aki", "team": "web" } } }
+      }
+    }
+  ]
+}

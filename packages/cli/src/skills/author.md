@@ -178,6 +178,8 @@ Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` exp
 - **Records are updated by copy**: `profile.copy(age = profile.age + 1)`.
 - **Duration literals** (`300ms`, `5s`, `1m`; there is no `h`) are written in effect policies,
   `retry=` and `timer(…)`; in an expression, use `Duration.h(1)`.
+- **A list by key** is `todos.to-map($1.id)`, in lists by key `todos.group-by($1.status)`, and its
+  distinct values `todos.map($1.tag).to-set`; none of them needs a loop.
 - **Lambdas** use positional binders: `$1`, `$2` (`$2` is the value when iterating a `Map`).
 - **A password or a token goes in a `volatile` slot** (`slot password : Text volatile = ""`): the
   episode log hides its text, and a hot reload drops it.

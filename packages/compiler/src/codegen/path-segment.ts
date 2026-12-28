@@ -20,8 +20,14 @@ export function indexSegmentJs(keyJs: string): string {
   return `{ at: ${keyJs} }`;
 }
 
+/** The segment of an entry a reducer writes: see `PathSegment` in the runtime's `core/path.ts`. */
+function putSegmentJs(keyJs: string): string {
+  return `{ at: ${keyJs}, put: true }`;
+}
+
 /** `step` as the JS that evaluates to its segment, its key lowered by `keyJs`. */
-export function segmentJs(step: PathStep, keyJs: (key: Expr) => string): string {
+export function segmentJs(step: PathStep, keyJs: (key: Expr) => string, put = false): string {
   if (typeof step === "string") return JSON.stringify(step);
-  return "at" in step ? indexSegmentJs(keyJs(step.at)) : JSON.stringify(UNWRAP_SEGMENT);
+  if (!("at" in step)) return JSON.stringify(UNWRAP_SEGMENT);
+  return (put ? putSegmentJs : indexSegmentJs)(keyJs(step.at));
 }

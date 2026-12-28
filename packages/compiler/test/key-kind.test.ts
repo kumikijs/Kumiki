@@ -57,6 +57,14 @@ describe("a reader of a numeric key records number", () => {
     expect(kindOf(`slot m : Map(Int, Text) = {}`, resType, rhs)).toBe("number");
   });
 
+  it.each([
+    ["xs.to-map($1).keys", "List(Int)"],
+    ["xs.group-by($1).keys", "List(Int)"],
+    ["xs.to-set.to-list", "List(Int)"],
+  ])("a List(Int) / %s", (rhs, resType) => {
+    expect(kindOf("slot xs : List(Int) = []", resType, rhs)).toBe("number");
+  });
+
   // A Set's `filter` hands its predicate each element as an `[element, true]` entry.
   it.each([
     ["Set(Int)", "st.filter($1 > 1)"],
