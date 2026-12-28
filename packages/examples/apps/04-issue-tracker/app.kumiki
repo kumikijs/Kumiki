@@ -208,7 +208,7 @@ reducer createIssue
         }
         draft := emptyDraft()
         emit saveIssues(issues)
-        emit navigate({path: "/issues/" + id.show, params: {}, query: {}})
+        emit navigate({path: "/issues/{id}", params: {"id": id.show}, query: {}})
 
 reducer cancelNew
     on=ui.click(CancelNewBtn)
@@ -361,7 +361,7 @@ tile IssueRow
     in=IssueId
     = row(
         column(
-          link(to="/issues/" + $1.show) {text: issues[$1].title, size: "lg", weight: "bold"},
+          link(to="/issues/{id}", params={"id": $1.show}) {text: issues[$1].title, size: "lg", weight: "bold"},
           row(
             text(statusLabel(issues[$1].status)) {color: statusColor(issues[$1].status), size: "sm"},
             text(priorityLabel(issues[$1].priority)) {color: priorityColor(issues[$1].priority), size: "sm"},

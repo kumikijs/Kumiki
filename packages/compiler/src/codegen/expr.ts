@@ -305,6 +305,7 @@ export const KNOWN_METHODS: ReadonlySet<string> = new Set([
   "to-option", // Result(T,E).to-option → Option(T)
   "parse-int", // Text.parse-int → Option(Int)
   "parse-float", // Text.parse-float → Option(Float)
+  "url-encode", // Text.url-encode → Text
   "abs", // Int/Float.abs
   "neg", // Int/Float.neg
   "floor", // Float.floor → Int
@@ -325,6 +326,8 @@ export const KNOWN_METHODS: ReadonlySet<string> = new Set([
   "sort", // List(T).sort → List(T)
   "ms", // Time/Duration.ms → Int
 ]);
+
+const urlEncodeJs = (js: string): string => `_s.percentEncoded(String((${js}) ?? ""))`;
 
 type MemberRead = (js: string, e: Expr & { kind: "FieldAccess" }, gen: GenCtx) => string;
 
@@ -358,6 +361,7 @@ const MEMBER_READS: ReadonlyMap<string, MemberRead> = new Map<string, MemberRead
   ["to-option", (js) => `_s.toOption(${js})`],
   ["parse-int", (js) => readingJs("Int", js)],
   ["parse-float", (js) => readingJs("Float", js)],
+  ["url-encode", urlEncodeJs],
   ["abs", (js) => `Math.abs(${js})`],
   ["neg", (js) => `(-(${js}))`],
   ["floor", (js) => `Math.floor(${js})`],
@@ -605,6 +609,8 @@ export function methodCallJs(
       return readingJs("Int", recvJs);
     case "parse-float":
       return readingJs("Float", recvJs);
+    case "url-encode":
+      return urlEncodeJs(recvJs);
     case "abs":
       return `Math.abs(${recvJs})`;
     case "floor":

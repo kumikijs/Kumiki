@@ -23,7 +23,7 @@ effect loadPage cap=http.get
                 in=PageQuery
                 out=Result(Text, HttpError)
                 policy=latest-per-key($1)
-                map-request={url: "/api/users/" + $1.user + "/pages/" + $1.page.show, decode: Decoder.Text}
+                map-request={url: "/api/users/{user}/pages/{page}", params: {"user": $1.user, "page": $1.page.show}, decode: Decoder.Text}
 
 reducer both   on=ui.click(Both)     do= emit loadPage({user: "ada", page: 1})
                                          emit loadPage({user: "ada", page: 2})

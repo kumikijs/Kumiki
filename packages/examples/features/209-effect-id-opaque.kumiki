@@ -19,7 +19,7 @@ effect search       cap=http.get
                     in=Text
                     out=Result(Text, HttpError)
                     policy=latest
-                    map-request={url: "/api/search?q=" + $1, decode: Decoder.Text}
+                    map-request={url: "/api/search", query: {"q": $1}, decode: Decoder.Text}
 effect cancelSearch cap=http.cancel in=EffectId out=Unit
 
 reducer start  on=ui.click(SearchBtn) do= lastSearch := emit search(query)

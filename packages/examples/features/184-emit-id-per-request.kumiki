@@ -15,7 +15,7 @@ slot status : Text     = ""
 effect load cap=http.get
             in=Text
             out=Result(Text, HttpError)
-            map-request={url: "/api/parts/" + $1, decode: Decoder.Text}
+            map-request={url: "/api/parts/{id}", params: {"id": $1}, decode: Decoder.Text}
 
 effect cancelLoad cap=http.cancel in=EffectId out=Unit
 

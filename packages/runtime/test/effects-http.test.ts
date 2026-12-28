@@ -340,12 +340,112 @@ describe("httpFetch base-url", () => {
   });
 });
 
-describe("httpFetch global headers and credentials under a base-url", () => {
+describe("httpFetch params", () => {
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  /** The URL fetched for `input`, or the `HttpError` of a request that was not sent. */
+  async function sent(
+    input: { url: string; params?: Record<string, string>; query?: Record<string, string> },
+    baseUrl = "",
+  ): Promise<unknown> {
+    const { calls } = stubFetch(() => new Response("null"));
+    const result = await httpFetch("DELETE", input, { baseUrl });
+    if (calls.length > 0) return calls[0]?.url;
+    expect(result).toMatchObject({ kind: "err", final: true, value: { status: 0 } });
+    return (result.value as { message: string }).message;
+  }
+
+  it.each([
+    ["7", "/todos/7/notes"],
+    ["a/b", "/todos/a%2Fb/notes"],
+    ["../admin", "/todos/..%2Fadmin/notes"],
+    ["1?all=true#x", "/todos/1%3Fall%3Dtrue%23x/notes"],
+    ["{id}", "/todos/%7Bid%7D/notes"],
+    ["$&", "/todos/%24%26/notes"],
+    ["日本", "/todos/%E6%97%A5%E6%9C%AC/notes"],
+    ["\uD800", "/todos/%EF%BF%BD/notes"],
+  ])("fills {id} with %j as one path segment", async (id, want) => {
+    expect(await sent({ url: "/todos/{id}/notes", params: { id } })).toBe(want);
+  });
+
+  it("fills every name it is given, each place one is written, and leaves the others", async () => {
+    const url = "/{a}/{b}/{a}?tag={b}&c={c}";
+    expect(await sent({ url, params: { a: "1", b: "x&y" }, query: { q: "z" } })).toBe(
+      "/1/x%26y/1?tag=x%26y&c={c}&q=z",
+    );
+  });
+
+  it("reads a name that `params` does not hold itself as unfilled", async () => {
+    expect(await sent({ url: "/{toString}", params: {} })).toBe("/{toString}");
+  });
+
+  it("fills the url and not the base-url", async () => {
+    const params = { id: "7" };
+    expect(await sent({ url: "/{id}", params }, "https://x/{id}")).toBe("https://x/{id}/7");
+  });
+
+  it.each([
+    ["/todos/{id}", { id: "." }, '{id} is "."'],
+    ["/todos/{id}/notes", { id: ".." }, '{id} is ".."'],
+    ["/{a}{b}", { a: ".", b: "." }, '{a}{b} is ".."'],
+  ])("sends nothing where %s is filled by %j", async (url, params, refused) => {
+    expect(await sent({ url, params })).toBe(`${refused}, which names no path segment`);
+  });
+
+  it.each([
+    ["/todos?q={q}", { q: ".." }, "/todos?q=.."],
+    ["/files/v{n}", { n: "." }, "/files/v."],
+    ["/todos", { id: ".." }, "/todos"],
+  ])("sends %s filled by %j, where no segment is only dots", async (url, params, to) => {
+    expect(await sent({ url, params })).toBe(to);
+  });
+
+  it.each([
+    ["/todos/../admin", ""],
+    ["/todos/..", ""],
+    ["/todos/..?x=1", ""],
+    ["/todos/%2e%2E/admin", ""],
+    ["/todos/.%2e/admin", ""],
+    ["/todos\\..\\admin", ""],
+    ["/todos/.\t./admin", ""],
+    ["/todos/.. ", ""],
+    ["/../admin", ""],
+    ["todos/../admin", ""],
+    ["https://x/v1/../admin", ""],
+    ["../admin", "https://x/v1"],
+    ["../admin", "/v1"],
+    ["/../admin", "https://x/v1"],
+  ])("sends nothing to %j under the base %j, which climbs out of a path", async (url, base) => {
+    expect(await sent({ url }, base)).toMatch(/climbs out of a path with "\.\."$/);
+  });
+
+  it.each([
+    ["../items", ""],
+    ["../../items", ""],
+    ["./../items", ""],
+    ["/a/...", ""],
+    ["/a/..b", ""],
+    ["/a/b..", ""],
+    ["/a?next=/x/../y", ""],
+    ["/a#/x/../y", ""],
+    ["/x", "../api"],
+  ])("sends a request to %j under the base %j", async (url, base) => {
+    expect(await sent({ url }, base)).toBe(base + url);
+  });
+});
+
+describe("httpFetch global headers and credentials", () => {
   const originalFetch = globalThis.fetch;
   const API = "https://api.example.com";
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   /** What the request to `url` carried of the program's global `headers` and `credentials`. */
@@ -405,13 +505,47 @@ describe("httpFetch global headers and credentials under a base-url", () => {
     });
   });
 
-  it("sends them with every request when there is no base-url", async () => {
-    for (const base of [undefined, ""]) {
-      expect(await carried("https://cdn.other.org/x", base)).toEqual({
+  describe.each([undefined, ""])("with the base-url %j", (base) => {
+    it.each([
+      ["/items"],
+      ["items"],
+      ["?page=2"],
+      [`${location.origin}/items`],
+    ])("sends them with %s, on the page's origin", async (url) => {
+      const warn = vi.spyOn(console, "warn");
+      expect(await carried(url, base)).toEqual({
         headers: { Authorization: "Bearer t" },
         credentials: "include",
       });
-    }
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      "https://cdn.other.org/x",
+      "//cdn.other.org/x",
+    ])("keeps the headers from %s, on another origin, and says so", async (url) => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      expect(await carried(url, base)).toEqual({ headers: {}, credentials: "include" });
+      expect(warn.mock.calls.flat().join("\n")).toContain("Set app.http.base-url");
+    });
+  });
+
+  it("says once per app that the headers were kept back", async () => {
+    stubFetch(() => new Response("null"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const app = { headers: () => ({ Authorization: "Bearer t" }) };
+    await httpFetch("GET", { url: "https://a.example/x" }, app);
+    await httpFetch("GET", { url: "https://b.example/x" }, app);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain("https://a.example/x");
+  });
+
+  it("sends the headers only with a relative url where there is no page, as on a server", async () => {
+    vi.stubGlobal("location", undefined);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const kept = { headers: { Authorization: "Bearer t" }, credentials: "include" };
+    expect(await carried("/items")).toEqual(kept);
+    expect(await carried("http://localhost/items")).toEqual({ ...kept, headers: {} });
   });
 });
 

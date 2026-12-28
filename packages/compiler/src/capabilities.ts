@@ -134,9 +134,10 @@ const RANGE: RequestField = {
 const HEADERS = field("headers", textMap);
 
 const HTTP_URL = needed("url", text);
+const PARAMS = field("params", textMap);
 const QUERY = field("query", textMap);
-const HTTP_READ = [HTTP_URL, HEADERS, QUERY, DECODE];
-const HTTP_SEND = [HTTP_URL, HEADERS, QUERY, field("body"), DECODE];
+const HTTP_READ = [HTTP_URL, PARAMS, HEADERS, QUERY, DECODE];
+const HTTP_SEND = [HTTP_URL, PARAMS, HEADERS, QUERY, field("body"), DECODE];
 
 const KEY = needed("key", text);
 const STORE = needed("store", text);

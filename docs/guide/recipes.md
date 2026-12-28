@@ -39,6 +39,7 @@ Each recipe links to a corresponding minimal example. The fastest path is to loo
 |---|---|
 | Routing, parameters, and 404 | [18-routing](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/18-routing.kumiki) |
 | Fetch data over HTTP | [19-effect-http](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/19-effect-http.kumiki) |
+| Put a value into a URL | [463-values-in-a-url](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/463-values-in-a-url.kumiki) |
 | Persist to localStorage | [20-effect-storage](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/20-effect-storage.kumiki) |
 | Periodic execution (timer) | [21-timer](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/21-timer.kumiki) |
 | Split a program across files | [453-program-in-several-files](https://github.com/kumikijs/Kumiki/tree/main/packages/examples/features/453-program-in-several-files.kumiki) |

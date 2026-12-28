@@ -1,0 +1,24 @@
+{
+  "effects": {
+    "load": [{ "outcome": "ok", "value": { "name": "a/b?c", "body": "the note a/b?c" } }]
+  },
+  "steps": [
+    {
+      "label": "url-encode writes a text as one segment",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["opened: -", "encoded: a%2Fb%20%26%20c"]
+      }
+    },
+    {
+      "label": "the note whose name holds a / and a ? opens",
+      "do": { "clickText": "Load a/b?c" },
+      "expect": { "noErrors": true, "domIncludes": ["opened: the note a/b?c"] }
+    },
+    {
+      "label": "a link's params and query reach the page as they were",
+      "do": { "clickText": "Open a/b" },
+      "expect": { "noErrors": true, "domIncludes": ["One note", "name: a/b", "tab: x&y"] }
+    }
+  ]
+}

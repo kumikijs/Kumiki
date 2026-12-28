@@ -1,18 +1,21 @@
 import {
   type AppShape,
   type BuiltinEffects,
+  fillNames,
   type LocationLike,
   type MountedApp,
   type NavContext,
   NONE,
   overridableInvoke,
   type ParsedRoute,
+  percentEncoded,
   type RedirectEntry,
   type Router,
   type RoutingImpl,
   shownResult,
   someOf,
   unmatchedPattern,
+  withQuery,
 } from "./core.ts";
 import {
   BASE_ORIGIN,
@@ -435,27 +438,31 @@ function decodeParam(s: string): string {
   }
 }
 
-/** What `navigate` and `navigate-replace` are handed. */
-type NavInput = {
+/** A target, and what is put into it: `params` where it names them, and `query` after it. */
+type TargetInput = {
   path: string;
   params?: Record<string, string>;
   query?: Record<string, string>;
-  external?: boolean;
 };
 
-function buildPath(x: NavInput): string {
-  let p = x.path;
-  if (x.params) {
-    for (const [k, v] of Object.entries(x.params)) {
-      p = p.replace(`{${k}}`, encodeURIComponent(v));
-      p = p.replace(`:${k}`, encodeURIComponent(v));
-    }
-  }
-  if (x.query) {
-    const q = new URLSearchParams(x.query).toString();
-    if (q) p += `?${q}`;
-  }
-  return p;
+/** What `navigate` and `navigate-replace` are handed. */
+type NavInput = TargetInput & { external?: boolean };
+
+/** The target `x` writes. A template written as one of this app's paths names one whatever its params hold. */
+function builtTarget({ path, params = {}, query }: TargetInput): string {
+  let p = fillNames(path, params);
+  for (const [k, v] of Object.entries(params)) p = p.replace(`:${k}`, percentEncoded(v));
+  const built = withQuery(p, query);
+  return leavesOrigin(path) ? built : keptAPath(built);
+}
+
+/** Where `link(to=, params=, query=)` leads: the target `navigate` goes to with the same three. */
+export function linkTarget(
+  to: string,
+  params: Record<string, string>,
+  query: Record<string, string>,
+): string {
+  return builtTarget({ path: to, params, query });
 }
 
 /**
@@ -476,9 +483,7 @@ function placeOf(target: URL): string {
  * A refusal is the effect's `err`.
  */
 function go(app: AppShape, nav: NavContext, x: NavInput, replace: boolean): void {
-  const built = buildPath(x);
-  // A template written as one of this app's paths names one whatever its params hold.
-  const path = leavesOrigin(x.path) ? built : keptAPath(built);
+  const path = builtTarget(x);
   const judgement = judged(path, basePath((app as MountedApp)._base));
   if (judgement.disposition === "route") nav.navigate(path, replace);
   else if (judgement.disposition === "unsafe") throw new Error(refusal(path));

@@ -290,11 +290,14 @@ contains(s)                 : Bool             ; s is Text
 split(sep)                  : List(Text)       ; sep is Text
 replace(from, to)           : Text             ; from and to are Text
 slice(start, end)           : Text             ; start and end are Int; without end, to the text's end
+url-encode                  : Text
 parse-int                   : Option(Int)
 parse-float                 : Option(Float)
 ```
 
 `replace(from, to)` replaces every occurrence of `from`, matched as plain text, with `to` as written: `"a-b-c".replace("-", "+")` is `"a+b+c"`, and `"a.b.c".replace(".", "/")` is `"a/b/c"`. `to` has no substitution syntax. A `$` in it is text, whatever follows it, so `"cost: X".replace("X", "$$5")` is `"cost: $$5"` and `"a-b".replace("-", "$&")` is `"a$&b"`, whether `to` is a literal or a value read from a slot. Occurrences are found left to right and do not overlap, so `"aaa".replace("aa", "b")` is `"ba"`; an empty `from` matches at every UTF-16 code-unit position, the end included, so `"abc".replace("", "-")` is `"-a-b-c-"`.
+
+`text.url-encode` is `text` percent-encoded as one part of a URL, a path segment or a query value: every character but ASCII letters, digits and `-_.!~*'()` is written as the `%XX` of its UTF-8 bytes, so `"a/b & c".url-encode` is `"a%2Fb%20%26%20c"`. Half of a surrogate pair, which has no UTF-8, is written as `U+FFFD`. A `link`, a `navigate` and a request take the value as it is, in their `params` or `query` ([Routing §3.3.3](./routing.md#_3-3-3-dynamic-path-construction), [HTTP §6.1.2](./http.md#_6-1-2-standard-effect)), and encode it themselves; this member is for a URL written anywhere else, as in `image(src="/avatars/" + name.url-encode + ".png")`.
 
 `text.parse-int` reads `text` as [`Int.parse(text)`](#_2-4-3-type-conversion) does, and `text.parse-float` as `Float.parse(text)` does. It is one reading, so the two spellings never make different values of the same text. Only decimal text is read, and only the whole of it: `"3.7".parse-int`, `"1e3".parse-int`, `"0x10".parse-int` and `" 12 ".parse-int` are all `None`, while `"3.7".parse-float` is `Some(3.7)` and `"1e3".parse-float` is `Some(1000)`. A fraction is not truncated into an `Int` — when truncating is what is meant, write `text.parse-float.map($1.to-int)` — and blanks are not read past: `text.trim.parse-int` reads text that may carry them. Where an `Option` of a refined type is held, the text is read as that type instead, by its own `parse`: with `type Cents = nominal Int where positive`, `t.parse-int` written into an `Option(Cents)` is [E0242](./errors.md#e0242-parse-skips-refinement), and `Cents.parse(t)` is the reading.
 
@@ -558,7 +561,7 @@ A `skeleton` stands in for what is still loading. Its `kind` is a `"box"` at lea
 | `if cond then tA else tB` | conditional branch |
 | `for x in coll tile` | iteration |
 | `route-outlet` | output position for nested routes |
-| `link(to=...)` | route navigation link |
+| `link(to=..., params=..., query=...)` | route navigation link ([Routing §3.3.1](./routing.md#_3-3-1-the-link-element-recommended)) |
 
 ### 2.3.10 Common Specification of props
 
@@ -610,6 +613,7 @@ Each prop below takes a value of the type the table gives it, and a value that c
 | `level` | `Float` | `heading` |
 | `as` | `Text`, one of the elements [§2.3.1](#_2-3-1-structural-elements) lists | `page`, `region`, `row`, `column`, `stack`, `grid`, `box`, `card`, `panel`, `scroll` |
 | `external` | `Bool` | `link` |
+| `params`, `query`, `prefetch-args` | `Map(Text, Text)` | `link` |
 | `controls`, `autoplay` | `Bool` | `video` |
 | `ordered` | `Bool` | `list` |
 | `open` | `Bool` | `modal`, `drawer`, `popover`, `details` |

@@ -1,0 +1,49 @@
+# Feature: a value goes into a URL as one part of it, whatever it holds.
+#
+# `params` fills each `{name}` of a request's `url`, a `link`'s `to` and a
+# `navigate`'s `path`, percent-encoded, so a `/`, a `?` or a `#` in it stays in
+# the one path segment it is written in; `query` writes a query string the same
+# way. Joined with `+`, the value would be read as part of the URL: the
+# note named "notes/../admin" would name another resource. A url that still
+# climbs out of its path with a `..`, or a param that is only `..`, sends no
+# request and is the effect's `err`.
+#
+# Everywhere else, such as an image's `src`, `.url-encode` writes a text as one
+# segment.
+
+type Note = {name: Text, body: Text}
+
+slot opened : Text = "-"
+slot failed : Text = "-"
+
+effect load cap=http.get in=Text out=Result(Note, HttpError)
+    map-request={url: "/notes/{name}", params: {"name": $1}, query: {"by": "a&b"}, decode: Decoder.Json(Note)}
+effect joined cap=http.get in=Text out=Result(Note, HttpError)
+    map-request={url: "/notes/" + $1, decode: Decoder.Json(Note)}
+
+reducer filled  on=ui.click(FilledBtn) do= emit load("a/b?c")
+reducer dots    on=ui.click(DotsBtn)   do= emit load("..")
+reducer climbs  on=ui.click(ClimbsBtn) do= emit joined("../admin")
+reducer loaded  on=load.ok($n, _)      do= opened := $n.body
+reducer refused on=load.err($e, _)     do= failed := $e.message
+reducer read    on=joined.ok($n, _)    do= opened := $n.body
+reducer stopped on=joined.err($e, _)   do= failed := $e.message
+
+tile FilledBtn = button(text="Load a/b?c", onClick=filled)
+tile DotsBtn   = button(text="Load ..", onClick=dots)
+tile ClimbsBtn = button(text="Join ../admin", onClick=climbs)
+
+tile Home = page(heading("Notes"),
+                 FilledBtn, DotsBtn, ClimbsBtn,
+                 text("opened: " + opened),
+                 text("failed: " + failed),
+                 text("encoded: " + "a/b & c".url-encode),
+                 link(to="/note/{name}", params={"name": "a/b"}, query={"tab": "x&y"}, text="Open a/b"))
+tile One  = page(heading("One note"),
+                 text("name: " + route.params.get-or("name", "?")),
+                 text("tab: " + route.query.get-or("tab", "?")))
+
+app ValuesInAUrl
+    caps   = [http.get, nav.push]
+    routes = {"/" -> Home, "/note/:name" -> One}
+    init   = []

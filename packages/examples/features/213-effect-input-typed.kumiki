@@ -22,7 +22,7 @@ effect loadUser cap=http.get
                 in=UserQuery
                 out=Result(Text, HttpError)
                 policy=latest-per-key($1.id)
-                map-request={url: "/api/users/" + $1.id, query: {"size": $1.size.show}, decode: Decoder.Text}
+                map-request={url: "/api/users/{id}", params: {"id": $1.id}, query: {"size": $1.size.show}, decode: Decoder.Text}
 
 reducer go     on=ui.click(Go)        do= emit loadUser({id: "7", size: 20})
 reducer loaded on=loadUser.ok($t, _)  do= state := Loaded($t)

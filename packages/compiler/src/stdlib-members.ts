@@ -78,6 +78,7 @@ export const RECEIVER_MEMBERS = {
     "slice",
     "parse-int",
     "parse-float",
+    "url-encode",
   ],
   Int: [
     "abs",
@@ -263,6 +264,7 @@ export const RECEIVER_PARAMS = {
     slice: ["Int", "Int"],
     "parse-int": [],
     "parse-float": [],
+    "url-encode": [],
   },
   Time: {
     plus: ["Duration"],

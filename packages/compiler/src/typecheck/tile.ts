@@ -28,7 +28,6 @@ import {
 } from "../redirects.ts";
 import { shadowingRoute } from "../route-rank.ts";
 import { rendersThroughShow } from "../shown-props.ts";
-import { appType, primType } from "../stdlib-types.ts";
 import {
   firesUnheardClauses,
   focusReach,
@@ -82,6 +81,7 @@ import {
 } from "./expr.ts";
 import { inferType } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
+import { checkLinkParams } from "./path-params.ts";
 import {
   armScope,
   checkArmsAfterNestedMatch,
@@ -804,6 +804,7 @@ function checkTileCall(
   checkIconName(t, sym, errors);
   checkButtonType(t, errors, ctx);
   checkRuntimeAttrs(t, errors);
+  checkLinkParams(t, errors);
   checkBindStrictProp(t, errors);
   checkBindTargetSteps(t, sym, errors, ctx);
   checkBindTargetRoot(t, sym, errors, ctx);
@@ -892,7 +893,7 @@ function checkTileCall(
       errors.push(notATile(occupantOf(v, sym, ctx), place, v, sym));
       continue;
     }
-    if (arg.name !== undefined && checkNamingProp(t.name, arg.name, v, sym, errors, ctx)) continue;
+    if (arg.name !== undefined && checkNamingProp(t.name, arg.name, v, sym, errors)) continue;
     checkPropValue(arg.name, v, sym, errors, ctx);
     if (shownWhereWritten(t.name, arg.name)) noteShown(v, sym, ctx);
     if (arg.name !== undefined) {
@@ -910,7 +911,7 @@ function checkTileCall(
     if (prop.name === "bind" && dropsBind) continue;
     if (HANDLER_NAMES.has(prop.name)) {
       checkHandlerBinding(t, prop.name, "prop", prop.value, sym, errors);
-    } else if (!checkNamingProp(t.name, prop.name, prop.value, sym, errors, ctx)) {
+    } else if (!checkNamingProp(t.name, prop.name, prop.value, sym, errors)) {
       checkPropValue(prop.name, prop.value, sym, errors, ctx);
       if (shownWhereWritten(t.name, prop.name)) noteShown(prop.value, sym, ctx);
       checkBuiltinProp(t.name, prop.name, prop.value, sym, errors, ctx);
@@ -978,11 +979,9 @@ function tileAsProp(tile: string, name: string, pos: Pos): KumikiError {
   };
 }
 
-const PREFETCH_ARGS_TYPE = appType("Map", primType("Text"), primType("Text"));
-
 /**
- * Checks a prop whose value names a motion or a link's prefetch target, or is that target's
- * `$route.params`, in either spelling; false for any other prop.
+ * Checks a prop whose value names a motion or a link's prefetch target, in either spelling; false
+ * for any other prop.
  */
 function checkNamingProp(
   tile: string,
@@ -990,7 +989,6 @@ function checkNamingProp(
   value: Expr,
   sym: SymbolTable,
   errors: KumikiError[],
-  ctx: Ctx,
 ): boolean {
   if (name === "motion" && value.kind === "Str") {
     if (!sym.motions.has(value.value)) {
@@ -1003,8 +1001,7 @@ function checkNamingProp(
     }
     return true;
   }
-  if (tile !== "link") return false;
-  if (name === "prefetch") {
+  if (tile === "link" && name === "prefetch") {
     const reducer = value.kind === "Ref" ? value.name : value.kind === "Str" ? value.value : null;
     if (reducer === null) {
       errors.push({
@@ -1023,11 +1020,7 @@ function checkNamingProp(
     }
     return true;
   }
-  if (name !== "prefetch-args") return false;
-  // Handed on as the prefetch target's `$route.params`.
-  checkExpr(value, sym, errors, ctx);
-  checkAgainst(value, PREFETCH_ARGS_TYPE, sym, errors, ctx);
-  return true;
+  return false;
 }
 
 function checkHandlerBinding(

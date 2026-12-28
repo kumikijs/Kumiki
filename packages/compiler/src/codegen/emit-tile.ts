@@ -412,6 +412,11 @@ function tileCallJs(
     return e === undefined ? undefined : show(jsOfExpr(e, ctx), e);
   };
   const truthy = (js: string): string => `!!(${js})`;
+  const linkTargetJs = (to: string, params?: string, query?: string): string => {
+    if (params === undefined && query === undefined) return to;
+    gen.buildsLinkTarget = true;
+    return `linkTarget(${to}, ${params ?? "{}"}, ${query ?? "{}"})`;
+  };
   const emitBuiltin = (): string => {
     switch (name) {
       case "page":
@@ -539,7 +544,7 @@ function tileCallJs(
         return `({ kind: "label", text: ${text}, props: ${propsObj} })`;
       }
       case "link": {
-        const to = shownProp("to") ?? '""';
+        const to = linkTargetJs(shownProp("to") ?? '""', propJs("params"), propJs("query"));
         const fields = [`kind: "link"`, `text: ${contentJs(t, ctx)}`, `to: ${to}`];
         const prefetch = prop("prefetch");
         if (prefetch?.kind === "Ref") {

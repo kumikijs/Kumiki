@@ -21,11 +21,11 @@ slot user   : Text = "guest"
 effect loadQuote cap=http.get
                  in=Text
                  out=Result(Text, HttpError)
-                 map-request={url: "/quote/" + $1, decode: Decoder.Text}
+                 map-request={url: "/quote/{id}", params: {"id": $1}, decode: Decoder.Text}
 effect loadUser  cap=http.get
                  in=Text
                  out=Result(Text, HttpError)
-                 map-request={url: "/user/" + $1, decode: Decoder.Text}
+                 map-request={url: "/user/{id}", params: {"id": $1}, decode: Decoder.Text}
 
 reducer showQuote  on=loadQuote.ok($q, $day) do= quote := $q + " (" + $day + ")"
 reducer markQuoted on=loadQuote.ok(_, _)     do= quoted := true

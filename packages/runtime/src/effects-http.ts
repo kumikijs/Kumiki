@@ -1,4 +1,13 @@
-import { type EffectResult, type HttpError, MAX_TIMER_MS, NONE, someOf } from "./core.ts";
+import {
+  type EffectResult,
+  fillNames,
+  type HttpError,
+  MAX_TIMER_MS,
+  NONE,
+  shownResult,
+  someOf,
+  withQuery,
+} from "./core.ts";
 import { abortedHttpError } from "./effects.ts";
 import { type Decode, decodeOf, decodeRead, decodesJson } from "./effects-decode.ts";
 
@@ -61,6 +70,7 @@ export async function httpFetch(
 ): Promise<EffectResult> {
   const x = input as {
     url?: string;
+    params?: Record<string, string>;
     headers?: Record<string, string>;
     query?: Record<string, string>;
     body?: unknown;
@@ -68,11 +78,17 @@ export async function httpFetch(
   };
   const base = httpCfg?.baseUrl ?? "";
   // A request whose type the checker does not know can hold any value here.
-  const url = withQuery(joinBase(base, String(x.url ?? "")), x.query);
-  // Under a base, the program's own headers and credentials stay on the base's origin.
-  const global = base === "" || sameOrigin(url, base);
+  const target = requestUrl(base, String(x.url ?? ""), x.params ?? {});
   // Each failure before the request is `final`: nothing was sent, so a retry would fail the same
   // way.
+  if ("refused" in target) {
+    return { kind: "err", value: httpError(0, target.refused), final: true };
+  }
+  const url = withQuery(target.url, x.query);
+  // The program's own headers stay on the base's origin, or the page's where there is no base.
+  // `credentials` without a base go everywhere: a cookie is only ever sent to its own origin.
+  const own = sameOrigin(url, base);
+  if (!own && base === "" && httpCfg?.headers) warnWithheld(httpCfg, url);
   const decode = decodeOf(x.decode);
   if (typeof decode === "object") {
     return { kind: "err", value: httpError(0, decode.refused), final: true };
@@ -89,7 +105,7 @@ export async function httpFetch(
   const headers: Record<string, string> = {};
   const layers = [
     defaultHeaders(decode, encoded.contentType),
-    global && httpCfg?.headers ? safeCallHeaders(httpCfg.headers) : {},
+    own && httpCfg?.headers ? safeCallHeaders(httpCfg.headers) : {},
     x.headers ?? {},
   ];
   // A value the types rule out but a lax decoder let through as `undefined` sets nothing, so it
@@ -102,7 +118,7 @@ export async function httpFetch(
   const init: RequestInit = {
     method,
     headers,
-    credentials: credentialsOf(global ? httpCfg?.credentials : undefined),
+    credentials: credentialsOf(own || base === "" ? httpCfg?.credentials : undefined),
   };
   if (encoded.body !== undefined) init.body = encoded.body;
 
@@ -225,6 +241,52 @@ function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/**
+ * `url` under `base`, with each `{name}` that `params` fills encoded as the one path segment or
+ * query value it is written in, or why no request is sent. No encoding makes a `..` segment a name:
+ * the URL parser takes it and the segment before it out of the path, so a value that holds one leads
+ * to a path the program did not write.
+ */
+function requestUrl(
+  base: string,
+  url: string,
+  params: Record<string, string>,
+): { url: string } | { refused: string } {
+  for (const written of (url.split(/[?#]/, 1)[0] ?? "").split("/")) {
+    const filled = fillNames(written, params);
+    if (filled !== written && (filled === "." || filled === "..")) {
+      return { refused: `${written} is "${filled}", which names no path segment` };
+    }
+  }
+  const joined = joinBase(base, fillNames(url, params));
+  if (climbs(joined)) return { refused: `${shownResult(joined)} climbs out of a path with ".."` };
+  return { url: joined };
+}
+
+/** Whether a `..` segment follows one that `url` names, its host or root included, as none does in `../a`. */
+function climbs(url: string): boolean {
+  // As the URL parser reads it: without the controls it drops, and with `\` for `/`.
+  const read = Array.from(url, (c) => (c < " " ? "" : c))
+    .join("")
+    .trim();
+  const segments = (read.split(/[?#]/, 1)[0] ?? "")
+    .split(/[/\\]/)
+    .map((s) => s.replace(/%2e/gi, "."));
+  const first = segments.findIndex((s) => s !== "." && s !== "..");
+  return first >= 0 && segments.includes("..", first);
+}
+
+const warnedOfWithheld = new WeakSet<HttpCfg>();
+
+function warnWithheld(httpCfg: HttpCfg, url: string): void {
+  if (warnedOfWithheld.has(httpCfg)) return;
+  warnedOfWithheld.add(httpCfg);
+  console.warn(
+    `kumiki: app.http.headers do not go with ${shownResult(url)}: with no base-url they stay on the ` +
+      "page's own origin. Set app.http.base-url to the API's address, or to \"/\" where that is the page's.",
+  );
+}
+
 const ABSOLUTE_URL = /^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|\/\/)/;
 
 // The base is a prefix, not a URL to resolve against: `new URL("/users", base)`
@@ -238,26 +300,17 @@ function joinBase(base: string, url: string): string {
   return url.startsWith("/") ? trimmed + url : `${trimmed}/${url}`;
 }
 
-// A relative url and a path-only base both resolve against the page; with no http(s) page, as on
-// a server, against one placeholder origin, so they still agree with each other.
+// A relative url and a path-only base, an empty one included, both resolve against the page; with
+// no http(s) page, as on a server, against one placeholder origin no url can name, so they still
+// agree with each other.
 function sameOrigin(url: string, base: string): boolean {
   const href = (globalThis as { location?: { href?: string } }).location?.href;
-  const page = href && /^https?:/i.test(href) ? href : "http://localhost/";
+  const page = href && /^https?:/i.test(href) ? href : "http://page.invalid/";
   try {
     return new URL(url, page).origin === new URL(base, page).origin;
   } catch {
     return false;
   }
-}
-
-function withQuery(url: string, query: Record<string, string> | undefined): string {
-  const qs = new URLSearchParams(query ?? {}).toString();
-  if (!qs) return url;
-  const hash = url.indexOf("#");
-  const path = hash < 0 ? url : url.slice(0, hash);
-  const fragment = hash < 0 ? "" : url.slice(hash);
-  const sep = !path.includes("?") ? "?" : path.endsWith("?") || path.endsWith("&") ? "" : "&";
-  return path + sep + qs + fragment;
 }
 
 function isAbortError(e: unknown): boolean {

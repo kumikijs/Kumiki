@@ -119,7 +119,7 @@ describe("a request with a field its capability needs left out", () => {
       {
         code: "E0215",
         message:
-          'The http.get request has no field "urll" — did you mean "url"? (accepted: url, headers, query, decode)',
+          'The http.get request has no field "urll" — did you mean "url"? (accepted: url, params, headers, query, decode)',
         text: "urll: $1}",
       },
     ]);

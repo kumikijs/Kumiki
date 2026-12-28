@@ -22,7 +22,7 @@ effect load cap=http.get
             in=Text
             out=Result(Text, HttpError)
             policy=latest-per-key(account.get)
-            map-request={url: "/api/" + $1, decode: Decoder.Text}
+            map-request={url: "/api/{name}", params: {"name": $1}, decode: Decoder.Text}
 
 reducer loaded  on=load.ok($body, _) do= notes := $body
 reducer failed  on=load.err($err, _) do= notes := "err: " + $err.message

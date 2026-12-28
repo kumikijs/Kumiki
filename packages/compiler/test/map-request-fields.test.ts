@@ -91,7 +91,7 @@ tile App = text("x")`,
     const nope = checkSource(misspelt).find((d) => d.message.includes('"nope"'));
     expect(nope?.code).toBe("E0215");
     expect(nope?.message).not.toContain("did you mean");
-    expect(nope?.message).toContain("url, headers, query, decode");
+    expect(nope?.message).toContain("url, params, headers, query, decode");
   });
 
   // The method is the capability's, and `timeout` / `credentials` are `app.http`'s.

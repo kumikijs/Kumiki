@@ -12,7 +12,7 @@ tile BoardColumnTask
     in=TaskId
     = card(
         column(
-          link(to="/projects/" + tasks[$1].projectId.show + "/tasks/" + $1.show) {
+          link(to="/projects/{id}/tasks/{taskId}", params={"id": tasks[$1].projectId.show, "taskId": $1.show}) {
             text: tasks[$1].title, weight: "bold"
           },
           row(

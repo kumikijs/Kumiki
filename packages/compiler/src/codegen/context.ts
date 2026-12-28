@@ -21,6 +21,8 @@ export type GenCtx = {
   usedIcons: Set<string>;
   /** Whether the generated code reads the `route` slot (set during generation). */
   readsRoute: boolean;
+  /** Whether the generated code fills a link's target when it renders (set during generation). */
+  buildsLinkTarget: boolean;
   refinements: NestedRefinements;
   decoders: Decoders;
   usedReaders: Set<ParseReading>;
@@ -144,6 +146,7 @@ export const EMITTED_MODULE_BINDINGS: readonly string[] = [
   "routing",
   ...Object.keys(CORE_PARTS),
   "httpFetch",
+  "linkTarget",
   "installToast",
   "installConfirm",
   "storageRead",

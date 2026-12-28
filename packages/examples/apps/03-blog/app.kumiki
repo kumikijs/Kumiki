@@ -72,19 +72,19 @@ effect fetchPost  cap=http.get
                   out=Result(Post, HttpError)
                   policy=latest-per-key($1)
                   retry=exponential(3, 200ms, 2.0)
-                  map-request={url: "/api/posts/" + $1.show, decode: Decoder.Json(Post)}
+                  map-request={url: "/api/posts/{id}", params: {"id": $1.show}, decode: Decoder.Json(Post)}
 
 effect savePost   cap=http.put
                   in={id: PostId, title: Text, body: Text, tags: List(Text)}
                   out=Result(Post, HttpError)
                   policy=latest
-                  map-request={url: "/api/posts/" + $1.id.show, body: Json($1), decode: Decoder.Json(Post)}
+                  map-request={url: "/api/posts/{id}", params: {"id": $1.id.show}, body: Json($1), decode: Decoder.Json(Post)}
 
 effect deletePost cap=http.delete
                   in=PostId
                   out=Result(Unit, HttpError)
                   policy=latest-per-key($1)
-                  map-request={url: "/api/posts/" + $1.show, decode: Decoder.None}
+                  map-request={url: "/api/posts/{id}", params: {"id": $1.show}, decode: Decoder.None}
 
 # ====== Fns ======
 
@@ -200,7 +200,7 @@ reducer saveOk
         posts[$p.id] := Loaded($p)
         editor := None
         emit toast({kind: "success", text: "Saved", duration: Some(Duration.s(2))})
-        emit navigate({path: "/posts/" + $p.id.show, params: {}, query: {}})
+        emit navigate({path: "/posts/{id}", params: {"id": $p.id.show}, query: {}})
 
 reducer saveErr
     on=savePost.err($e, _)
@@ -261,7 +261,7 @@ tile LoadedPostCard
         | Failed(e)  -> card(text("Failed: " + e.message) {color: "danger"}) {pad: "md"}
         | Loaded(p)  -> card(
                           column(
-                            link(to="/posts/" + p.id.show) {
+                            link(to="/posts/{id}", params={"id": p.id.show}) {
                               text: p.title, size: "lg", weight: "bold"
                             },
                             text(previewBody(p.body)) {color: "muted"},
@@ -295,7 +295,7 @@ tile PostDetailBody
         text(formatDate($1.publishedAt)) {color: "muted"},
         markdown($1.body),
         when(isAuthorOf(session, $1),
-          link(to="/posts/" + $1.id.show + "/edit") {text: "Edit"}))
+          link(to="/posts/{id}/edit", params={"id": $1.id.show}) {text: "Edit"}))
         {gap: "md"}
 
 tile PostDetail
@@ -335,7 +335,7 @@ tile PostEditForm
           BodyInput,
           row(
             SaveEditBtn {loading: editSaving},
-            link(to="/posts/" + route.params.get-or("id", "")) {text: "Cancel"}
+            link(to="/posts/{id}", params=route.params) {text: "Cancel"}
           ) {gap: "sm"}
         ) {gap: "sm"})
 

@@ -1,3 +1,4 @@
+import { renderToString, routing } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { find, mountApp } from "./helpers/dom.ts";
 import { loadSource } from "./helpers/load.ts";
@@ -139,5 +140,79 @@ app P
     expect(href()).toBeNull();
     find(root, "#docs").click();
     expect(href()).toBe("https://example.com/docs");
+  });
+});
+
+describe("a link with params and query", () => {
+  const source = (link: string): string => `
+slot id : Text = "a/b"
+tile Home = column(${link})
+app P
+    caps   = []
+    routes = {"/" -> Home}
+    init   = []
+`;
+
+  it.each([
+    ["one path segment", '"/todos/{id}/edit"', 'params={"id": id}', "/todos/a%2Fb/edit"],
+    ["a query", '"/todos"', 'query={"q": "x&y"}', "/todos?q=x%26y"],
+    [
+      "both, ahead of the hash",
+      '"/t/{id}?a=1#top"',
+      'params={"id": id}, query={"b": "2"}',
+      "/t/a%2Fb?a=1&b=2#top",
+    ],
+    [
+      "another origin's path",
+      '"https://x.example/{id}"',
+      'params={"id": id}',
+      "https://x.example/a%2Fb",
+    ],
+    [
+      "a path still where a param is empty",
+      '"/{lang}/{id}"',
+      'params={"lang": "", "id": "evil.example"}',
+      "/.//evil.example",
+    ],
+  ])("leads to %s", async (_, to, given, href) => {
+    const app = await loadSource(source(`link(to=${to}, ${given}, text="open")`));
+    const { root } = mountApp(app);
+    expect(find(root, "a").getAttribute("href")).toBe(href);
+    const served = document.createElement("div");
+    served.innerHTML = (await renderToString(app, { route: "/", routing })).html;
+    expect(find(served, "a").getAttribute("href")).toBe(href);
+  });
+
+  it("leads where a navigate with the same three goes", async () => {
+    const app = await loadSource(`
+reducer open on=ui.click(Open)
+    do= emit navigate({path: "/t/{id}?a=1#top", params: {"id": "a/b"}, query: {"b": "2"}})
+tile Open = button(text="open")
+app P
+    caps   = [nav.push]
+    routes = {"/" -> Open, "/t/:id" -> Open}
+    init   = []
+`);
+    const { root, handle } = mountApp(app);
+    find(root, "button").click();
+    expect(location.href.slice(location.origin.length)).toBe("/t/a%2Fb?a=1&b=2#top");
+    handle.dispose();
+    history.replaceState(null, "", "/");
+  });
+
+  it("follows the slot its params read", async () => {
+    const app = await loadSource(`
+slot id : Int = 1
+reducer next on=ui.click(Next) do= id := id + 1
+tile Next = button(text="next")
+tile Home = column(Next, link(to="/todos/{id}", params={"id": id.show}, text="open"))
+app P
+    caps   = []
+    routes = {"/" -> Home}
+    init   = []
+`);
+    const { root } = mountApp(app);
+    find(root, "button").click();
+    expect(find(root, "a").getAttribute("href")).toBe("/todos/2");
   });
 });

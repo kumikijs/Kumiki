@@ -43,7 +43,7 @@ function from(home: string, needle: string): string {
   return home.slice(at);
 }
 
-type PropType = "Bool" | "Text" | "Float" | "Options" | "Element";
+type PropType = "Bool" | "Text" | "Float" | "Options" | "Element" | "TextMap";
 
 const INPUTS = [
   "button",
@@ -97,6 +97,7 @@ const SPEC: [props: string[], type: PropType, tiles: string[], atCallSite: AtCal
   [["level"], "Float", ["heading"], "held"],
   [["as"], "Element", CONTAINERS, "held"],
   [["external"], "Bool", ["link"], "held"],
+  [["params", "query", "prefetch-args"], "TextMap", ["link"], "data"],
   [["controls", "autoplay"], "Bool", ["video"], "data"],
   [["ordered"], "Bool", ["list"], "data"],
   [["open"], "Bool", ["modal", "drawer", "popover", "details"], "data"],
@@ -120,6 +121,7 @@ const WRONG: Record<PropType, [value: string, message: string]> = {
   Float: [`"2"`, "E0201 Expected Float but got Text"],
   Options: [`"a"`, "E0201 Expected List({label: Text, value}) but got Text"],
   Element: ["true", "E0201 Expected Text but got Bool"],
+  TextMap: [`"a"`, "E0201 Expected Map(Text, Text) but got Text"],
 };
 
 /** Values of the type: an `Int` is one of a `Float`. */
@@ -129,6 +131,7 @@ const RIGHT: Record<PropType, string[]> = {
   Float: ["2", "2.5", "n"],
   Options: [`[{label: "A", value: "a"}]`, "opts"],
   Element: [`"nav"`, "fruit"],
+  TextMap: [`{"id": "7"}`, "{}", `{"id": fruit}`],
 };
 
 const cases = SPEC.flatMap(([props, type, tiles, atCallSite]) =>

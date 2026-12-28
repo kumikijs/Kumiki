@@ -34,7 +34,7 @@ import {
   unionAsTagReceiver,
 } from "./members.ts";
 import { parseSkipsRefinement } from "./parse-refinement.ts";
-import { checkPathParams } from "./path-params.ts";
+import { checkNavigationParams } from "./path-params.ts";
 import { armScope, matchedType } from "./patterns.ts";
 import { checkEmittedRequest } from "./request-fields.ts";
 
@@ -817,9 +817,9 @@ export function checkEmitTarget(
     return;
   }
   checkAgainst(arg, inType, sym, errors, ctx, { code: "E0202", omittable });
-  checkPathParams(effect, arg, errors);
+  checkNavigationParams(effect, arg, errors);
   if (cap !== null && !sym.effects.get(effect)?.mapRequest) {
-    checkEmittedRequest(arg, cap, sym, errors, ctx);
+    checkEmittedRequest(arg, effect, cap, sym, errors, ctx);
     const declared = sym.effects.get(effect);
     if (declared) checkEmittedDecodes(arg, declared, sym, errors, ctx);
   }

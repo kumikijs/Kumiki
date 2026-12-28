@@ -28,6 +28,7 @@ export type RuntimeUsage = {
   /** The parts of `mountCore` the app uses, in stable order. */
   parts: CorePart[];
   router: boolean;
+  linkTarget: boolean;
   storage: StorageHandler[];
   /** The IndexedDB effect handlers referenced by generated invokes. */
   indexed: IndexedHandler[];
@@ -169,6 +170,7 @@ export function analyzeRuntimeUsage(
     tiles,
     parts,
     router,
+    linkTarget: gen.buildsLinkTarget,
     storage,
     indexed,
     http,
@@ -206,7 +208,13 @@ function namedImports(usage: RuntimeUsage): NamedImport[] {
     ["core", ["mountCore", ...partsOf("core")]],
     ["testkit", usage.testkit ? ["_stdlibTest"] : []],
     ...[...ownModules].map((module): NamedImport => [module, partsOf(module)]),
-    ["router", usage.router ? [...partsOf("router"), "routing"] : []],
+    [
+      "router",
+      [
+        ...(usage.router ? [...partsOf("router"), "routing"] : []),
+        ...(usage.linkTarget ? ["linkTarget"] : []),
+      ],
+    ],
     ["effects-storage", usage.storage],
     ["effects-indexed", usage.indexed],
     ["effects-http", usage.http ? ["httpFetch"] : []],
@@ -245,6 +253,7 @@ export function emitImportHeader(usage: RuntimeUsage, opts: RuntimeImports): str
       ...usage.storage,
       ...usage.indexed,
       ...(usage.http ? ["httpFetch"] : []),
+      ...(usage.linkTarget ? ["linkTarget"] : []),
     ];
     return [
       `import { ${names.join(", ")} } from "${opts.runtimeSpecifier}";`,

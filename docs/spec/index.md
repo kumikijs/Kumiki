@@ -138,7 +138,7 @@ AI-editing CRDT ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-
 | [W0220](./errors.md#w0220-unproven-type-match-warning) | `unproven-type-match` | all | core |
 | [W0221](./errors.md#w0221-test-verifies-nothing-warning) | `test-verifies-nothing` | effect | testing |
 | [W0222](./errors.md#w0222-unread-prop-warning) | `unread-prop` | tile | stdlib |
-| [W0223](./errors.md#w0223-unfilled-path-param-warning) | `unfilled-path-param` | reducer | routing |
+| [W0223](./errors.md#w0223-unfilled-path-param-warning) | `unfilled-path-param` | reducer / tile / effect | routing |
 | [W0224](./errors.md#w0224-unknown-style-token-warning) | `unknown-style-token` | tile | style |
 | [W0226](./errors.md#w0226-required-radio-without-group-warning) | `required-radio-without-group` | tile | forms |
 | [E0301](./errors.md#e0301-missing-capability) | `missing-capability` | effect | stdlib |
@@ -600,5 +600,6 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `460-page-titles.kumiki` | slot, reducer, tile, app | stdlib | [§2.3.1](./stdlib.md#_2-3-1-structural-elements) |
 | `461-loading-list-and-menu.kumiki` | type, slot, reducer, tile, app | stdlib | [§2.3.1](./stdlib.md#_2-3-1-structural-elements) [§2.3.7](./stdlib.md#_2-3-7-overlays) [§2.3.8](./stdlib.md#_2-3-8-feedback) |
 | `462-link-target-from-data.kumiki` | type, slot, reducer, tile | routing | [§3.3.1](./routing.md#_3-3-1-the-link-element-recommended) |
+| `463-values-in-a-url.kumiki` | type, slot, effect, reducer, tile, app | http | [§6.1.2](./http.md#_6-1-2-standard-effect) [§3.3.3](./routing.md#_3-3-3-dynamic-path-construction) [§2.2.6](./stdlib.md#_2-2-6-text) |
 <!-- examples:end -->
 :::

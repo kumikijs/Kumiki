@@ -32,7 +32,7 @@ reducer createTask
                            }
                            draftTask := {title: "", description: "", priority: Med, assignee: "", tags: "", dueDate: ""}
                            emit saveTasks(tasks)
-                           emit navigate({path: "/projects/" + pid.show + "/tasks/" + tid.show, params: {}, query: {}})
+                           emit navigate({path: "/projects/{id}/tasks/{taskId}", params: {"id": pid.show, "taskId": tid.show}, query: {}})
 
 reducer onEnterNewTask
     on=route.enter("/projects/:id/new-task")
@@ -62,7 +62,7 @@ tile NewTaskForm
           NewTaskDueDateInput,
           row(
             button(text="Create task", type="submit") {bg: "primary"},
-            link(to="/projects/" + route.params.get-or("id", "")) {text: "Cancel"}
+            link(to="/projects/{id}", params=route.params) {text: "Cancel"}
           ) {gap: "sm"}
         ) {gap: "sm"}
       ) {pad: "md", bg: "surface", radius: "md"}
@@ -74,7 +74,7 @@ tile NewTaskPage
           match currentProject(route, projects) with
             | None    -> ProjectNotFound
             | Some(p) -> column(
-                          link(to="/projects/" + p.id.show) {text: "< Back to " + p.name, color: "muted", size: "sm"},
+                          link(to="/projects/{id}", params={"id": p.id.show}) {text: "< Back to " + p.name, color: "muted", size: "sm"},
                           heading("New task in " + p.name) {size: "xl"},
                           NewTaskForm
                         ) {gap: "md"}

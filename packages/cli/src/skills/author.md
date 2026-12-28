@@ -78,6 +78,10 @@ app Todos
     init   = [loadTodos()]
 ```
 
+A value goes into a URL through `params`, which encodes it, not joined on with `+`:
+`link(to="/todos/{id}", params={"id": id.show}, text="Open")`, and the same `{id}` and `params` in a
+`navigate`'s `path` and an HTTP request's `url`.
+
 A path no route matches shows a built-in "Not found" page; `"/404" -> NotFound` in `routes` puts a
 tile of the app's own there.
 
