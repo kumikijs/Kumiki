@@ -23,6 +23,16 @@ import {
   withClient,
 } from "./helpers/client.ts";
 
+const iconApp = (name: string): string =>
+  [
+    `tile App = column(icon(name="${name}"), text("with an icon"))`,
+    "app Iconic",
+    "    caps   = []",
+    '    routes = {"/" -> App, "/404" -> App}',
+    "    init   = []",
+    "",
+  ].join("\n");
+
 describe("kumiki_check strict options", () => {
   it("hides a11y diagnostics by default but surfaces them under strictA11y", async () => {
     expect((await callOnce("kumiki_check", { path: FIX_A11Y })).body).toBe("ok — no diagnostics");
@@ -37,6 +47,15 @@ describe("kumiki_check strict options", () => {
   ])("accepts %o on a clean file and reports no diagnostics", async (strict) => {
     const res = await callOnce("kumiki_check", { path: FIX_COUNTER_TESTS, ...strict });
     expect(res.body).toBe("ok — no diagnostics");
+  });
+
+  it("knows the built-in icons where it is given no path to find them from", async () => {
+    const check = async (name: string) => {
+      const source = iconApp(name);
+      return (await callOnce("kumiki_check", { source, strictIcons: true })).body;
+    };
+    expect(await check("check")).toBe("ok — no diagnostics");
+    expect(await check("cheque")).toContain("E0704");
   });
 });
 
@@ -97,7 +116,7 @@ describe("kumiki_smoke answers the requests a program sends", () => {
     expect(res.isError).toBe(false);
   });
 
-  it("and runs no module of the program's project to do it", { timeout: 30000 }, async () => {
+  it("and runs no module of the program's project for its icons", { timeout: 30000 }, async () => {
     const icons = join(project.path, "node_modules", "@kumikijs", "icons");
     const ran = join(project.path, "icons-ran");
     mkdirSync(icons, { recursive: true });
@@ -110,19 +129,11 @@ describe("kumiki_smoke answers the requests a program sends", () => {
       `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(ran)}, "");\nexport const ALL_ICONS = {};\n`,
     );
     const file = join(project.path, "app.kumiki");
-    writeFileSync(
-      file,
-      [
-        'tile App = column(icon(name="check"), text("with an icon"))',
-        "app Iconic",
-        "    caps   = []",
-        '    routes = {"/" -> App, "/404" -> App}',
-        "    init   = []",
-        "",
-      ].join("\n"),
-    );
+    writeFileSync(file, iconApp("check"));
     const res = await callOnce("kumiki_smoke", { path: file });
     expect(res.body).toMatch(/^ok — mounted, rendered, /);
+    const js = (await callOnce("kumiki_build", { path: file, includeJs: true })).body;
+    expect(js).toMatch(/App\.icons = \{\s*"check": "M/);
     expect(existsSync(ran)).toBe(false);
   });
 });

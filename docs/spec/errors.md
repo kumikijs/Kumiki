@@ -2248,6 +2248,20 @@ It is a warning, because the rows are right once the transition has ended.
 
 **Fix**: Give the row a key that stays with its element: `{key: t.id.show, transition: "fade"}`.
 
+### W0228 `icon-set-missing` (warning)
+
+The program names a built-in icon, and the toolchain cannot read `@kumikijs/icons`.
+
+> `the built-in icons could not be read, so this icon, and every other that no theme.icons names, is drawn as its name in brackets: <reason>`
+
+The set is the one the project installs itself, or the one the toolchain brings ([Style §4.8.1](./style.md#_4-8-1-built-in-set)). `<reason>` is the error of reading it: the package is not found, or the one the project has does not load, which is then given by its path.
+
+It is reported once, at the first `icon` whose literal name is in no `theme.icons` block. A program that names only icons of its themes is not reported.
+
+It is a warning, because the app runs and only the icons are lost. Under `--strict-icons` each of the names is an [E0704](#e0704-unknown-icon) too.
+
+**Fix**: Install the Kumiki packages again, install `@kumikijs/icons` in the project, or register the names in `theme.icons`.
+
 ## E06xx — reducer Write Rules
 
 ### E0601 `duplicate-write`
@@ -2370,9 +2384,9 @@ Strict-icons checking is enabled via `check(program, { strictIcons: true, iconNa
 
 > `Unknown icon name "<x>" — not in @kumikijs/icons or any theme.icons block`
 
-A literal `icon(name="<x>")` or `icon() {name: "<x>"}` reference whose name is not in the `iconNames` set passed to `check()` (typically the keys of `@kumikijs/icons`'s `ALL_ICONS`) and is not declared in any `theme.icons` block in the source. Dynamic `icon(name=<expr>)` calls are never checked — the name is unresolvable at check time and falls through to the runtime placeholder (see [Style §4.8.4](./style.md#_4-8-4-strict-mode)).
+A literal `icon(name="<x>")` or `icon() {name: "<x>"}` reference whose name is not in the `iconNames` set passed to `check()` (the names of `@kumikijs/icons`, for the toolchain) and is not declared in any `theme.icons` block in the source. Dynamic `icon(name=<expr>)` calls are never checked — the name is unresolvable at check time and falls through to the runtime placeholder (see [Style §4.8.4](./style.md#_4-8-4-strict-mode)).
 
-**Fix**: Correct the typo, register the custom path in `theme.icons`, or install `@kumikijs/icons` so the built-in name is in scope.
+**Fix**: Correct the typo, register the custom path in `theme.icons`, or, for a built-in name the set has gained since, update Kumiki.
 
 Testing-DSL invariants (currently E0712 to E0718; E0710–E0719 reserved for this purpose) fire only inside test-family definitions and do not require an opt-in flag.
 

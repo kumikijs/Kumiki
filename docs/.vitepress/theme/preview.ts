@@ -1,4 +1,5 @@
 import { compile, parseCapabilityManifest } from "@kumikijs/compiler";
+import { ALL_ICONS } from "@kumikijs/icons";
 import runtimeBundle from "@kumikijs/runtime/bundle?raw";
 
 const exampleModules = import.meta.glob("../../../packages/examples/features/*.kumiki", {
@@ -27,6 +28,7 @@ export function compileToJs(source: string): ReturnType<typeof compile> {
     bundle: true,
     readRuntimeBundle: () => runtimeBundle,
     capabilities,
+    icons: ALL_ICONS,
   });
 }
 

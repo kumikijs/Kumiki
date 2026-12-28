@@ -17,7 +17,11 @@ import {
   parseFailure,
   type RegisteredCapabilities,
 } from "@kumikijs/compiler";
-import { nodeRuntimeBundleReader, resolveBuiltinIcons } from "@kumikijs/compiler/node";
+import {
+  type BuiltinIcons,
+  nodeRuntimeBundleReader,
+  resolveBuiltinIcons,
+} from "@kumikijs/compiler/node";
 import { z } from "zod";
 import {
   absPath,
@@ -61,8 +65,7 @@ type StrictCheckOpts = {
   strictA11y?: boolean;
   strictIcons?: boolean;
   strictSelectorId?: boolean;
-  iconNames?: Iterable<string>;
-};
+} & BuiltinIcons;
 
 function validate(
   source: string,
@@ -90,7 +93,7 @@ export function registerCompileTools(tool: RegisterTool): void {
     "kumiki_check",
     {
       title: "Check Kumiki source",
-      description: `Parse and typecheck a Kumiki program. Pass \`source\` (text) or \`path\` (file). Returns ok, or a JSON list of diagnostics (codes: docs/spec/errors.md) that is flagged \`isError\` only when one of them has \`severity\` \`"error"\`. ${DIAGNOSTIC_SHAPE} The \`strict*\` toggles surface diagnostics that are hidden by default: \`strictA11y\` (E0701..E0703, E0705, E0706), \`strictIcons\` (E0704), \`strictSelectorId\` (E0212). With \`path\` + \`strictIcons\`, @kumikijs/icons is resolved to widen the icon-name domain; when the package isn't installed, only theme.icons is used.`,
+      description: `Parse and typecheck a Kumiki program. Pass \`source\` (text) or \`path\` (file). Returns ok, or a JSON list of diagnostics (codes: docs/spec/errors.md) that is flagged \`isError\` only when one of them has \`severity\` \`"error"\`. ${DIAGNOSTIC_SHAPE} The \`strict*\` toggles surface diagnostics that are hidden by default: \`strictA11y\` (E0701..E0703, E0705, E0706), \`strictIcons\` (E0704), \`strictSelectorId\` (E0212). \`strictIcons\` knows the names of theme.icons and of the built-in icons: with \`path\`, those of the @kumikijs/icons the program's project has, and otherwise those Kumiki came with.`,
       inputSchema: {
         source: z.string().optional().describe("Full Kumiki source text"),
         path: programPath.optional(),
@@ -112,15 +115,14 @@ export function registerCompileTools(tool: RegisterTool): void {
       },
     },
     async (input) => {
+      // Only `strictIcons` judges a name by the set of the program's project, a module of which runs.
+      const iconsOf = input.strictIcons && input.path ? absPath(input.path) : undefined;
       const strictOpts: StrictCheckOpts = {
+        ...(await resolveBuiltinIcons(iconsOf)),
         ...(input.strictA11y ? { strictA11y: true } : {}),
         ...(input.strictIcons ? { strictIcons: true } : {}),
         ...(input.strictSelectorId ? { strictSelectorId: true } : {}),
       };
-      if (input.strictIcons && input.path) {
-        const registry = await resolveBuiltinIcons(absPath(input.path));
-        if (registry) strictOpts.iconNames = Object.keys(registry);
-      }
       const result = validate(readSource(input), capsForInput(input), strictOpts);
       if (result.ok) return text("ok — no diagnostics");
       const body = json(result.diagnostics);
@@ -150,6 +152,7 @@ export function registerCompileTools(tool: RegisterTool): void {
           bundle: true,
           readRuntimeBundle: nodeRuntimeBundleReader,
           capabilities: capsForInput(input),
+          ...(await resolveBuiltinIcons()),
         });
       } catch (e) {
         // `compile()` throws on source it cannot parse; that is a diagnostic like any other here.
@@ -177,7 +180,7 @@ export function registerCompileTools(tool: RegisterTool): void {
     },
     async (input, { signal }) => {
       // Only the fixture is read from beside the path. `sourcePath` would also have the run import
-      // the icon set the program's project resolves, which is a module of that project. A file
+      // the icon set the program's project has, which is a module of that project. A file
       // under another name is still run: a fixture is named after the `.kumiki` it sits beside.
       const program = input.path ? absPath(input.path) : undefined;
       const fixtureOf = program?.endsWith(".kumiki") ? program : undefined;

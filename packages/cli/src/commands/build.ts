@@ -11,11 +11,14 @@ import {
   parseFailure,
   type RegisteredCapabilities,
 } from "@kumikijs/compiler";
-import { readProgram, resolveCapabilityManifest } from "@kumikijs/compiler/node";
+import {
+  readProgram,
+  resolveBuiltinIcons,
+  resolveCapabilityManifest,
+} from "@kumikijs/compiler/node";
 import type { Command } from "commander";
 import type { Rolldown } from "vite";
 import { formatDiagnostic } from "../diagnostic.ts";
-import { builtinIconSubset } from "../icons.ts";
 import { BASE_OPTION, parseBase } from "./_shared/base.ts";
 import { capsFor } from "./_shared/caps.ts";
 import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
@@ -154,27 +157,22 @@ export async function buildFile(
 ): Promise<BuildReport> {
   const source = readProgram(inputPath);
   const base = options.base ?? "/";
-  const baseOpts = {
-    base,
-    runtimeSpecifier: "./runtime/core.js",
-    runtimeModulesDir: "./runtime",
-    capabilities,
-  };
-  let first: CompileResult;
+  const icons = await resolveBuiltinIcons(inputPath);
+  let result: CompileResult;
   try {
-    first = compile(source, baseOpts);
+    result = compile(source, {
+      base,
+      runtimeSpecifier: "./runtime/core.js",
+      runtimeModulesDir: "./runtime",
+      capabilities,
+      ...icons,
+    });
   } catch (e) {
     // The lexer and the parser throw where the checker reports.
     if (!(e instanceof LexError || e instanceof ParseError)) throw e;
     return { kind: "fail", warnings: [], errors: [parseFailure(e)] };
   }
-  if (first.kind === "fail") return first;
-  let result = first;
-  const icons = await builtinIconSubset(inputPath, first.usedIcons);
-  if (icons) {
-    const second = compile(source, { ...baseOpts, icons });
-    if (second.kind === "ok") result = second;
-  }
+  if (result.kind === "fail") return result;
   let artifacts: Artifacts = {
     appJs: result.js,
     modules: new Map(result.runtimeModules.map((m) => [m, readRuntimeModule(m)])),
@@ -194,7 +192,7 @@ export async function buildFile(
   }
   return {
     kind: "ok",
-    warnings: first.warnings,
+    warnings: result.warnings,
     modules: [...artifacts.modules.keys()],
     linked: result.runtimeModules.length,
   };

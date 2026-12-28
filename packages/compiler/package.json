@@ -57,6 +57,7 @@
     "lint": "biome check src test"
   },
   "dependencies": {
+    "@kumikijs/icons": "workspace:*",
     "@kumikijs/runtime": "workspace:*"
   },
   "devDependencies": {

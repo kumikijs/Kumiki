@@ -1,3 +1,4 @@
+import { ALL_ICONS } from "@kumikijs/icons";
 import { describe, expect, it } from "vitest";
 import {
   buildSrcdoc,
@@ -35,6 +36,12 @@ describe("preview pipeline", () => {
       expect(r.srcdoc).toContain('<script type="module">');
       expect(r.srcdoc).toContain("fetchQuote");
     }
+  });
+
+  it("compileExample draws the built-in icons an example names, and carries no other", () => {
+    const r = compileExample("47-icon-set.kumiki");
+    expect(r.kind === "ok" && r.srcdoc).toContain(ALL_ICONS.star);
+    expect(r.kind === "ok" && r.srcdoc).not.toContain(ALL_ICONS.wifi);
   });
 
   it("compileExample returns an error result for unknown names", () => {

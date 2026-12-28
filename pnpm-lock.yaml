@@ -232,6 +232,9 @@ importers:
       '@kumikijs/compiler':
         specifier: workspace:*
         version: link:../packages/compiler
+      '@kumikijs/icons':
+        specifier: workspace:*
+        version: link:../packages/icons
       '@kumikijs/runtime':
         specifier: workspace:*
         version: link:../packages/runtime
@@ -342,6 +345,9 @@ importers:
 
   packages/compiler:
     dependencies:
+      '@kumikijs/icons':
+        specifier: workspace:*
+        version: link:../icons
       '@kumikijs/runtime':
         specifier: workspace:*
         version: link:../runtime
