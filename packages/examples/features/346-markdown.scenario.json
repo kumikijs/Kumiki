@@ -1,0 +1,27 @@
+{
+  "steps": [
+    {
+      "label": "the text is drawn without its marks",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Trip to Kyoto", "the tickets", "See the plan."],
+        "domExcludes": ["#", "*", "`", "]("]
+      }
+    },
+    {
+      "label": "a link in a quote moves within the app",
+      "do": { "click": "blockquote a" },
+      "expect": { "noErrors": true, "domIncludes": ["Back to the note"] }
+    },
+    { "do": { "clickText": "Back to the note" } },
+    {
+      "label": "raw HTML stays text",
+      "do": { "fill": "textarea", "value": "1. <b>one</b>\n2. [two](/plan)" },
+      "expect": { "noErrors": true, "domIncludes": ["<b>one</b>"] }
+    },
+    {
+      "do": { "click": "ol li a" },
+      "expect": { "noErrors": true, "domIncludes": ["The plan"] }
+    }
+  ]
+}

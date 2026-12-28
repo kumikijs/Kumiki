@@ -25,6 +25,14 @@ const CONTAINER_PROPS = {
   style: { "letter-spacing": "0.02em" },
 };
 
+const MARKDOWN = [
+  "# A *title*",
+  "one\ntwo `code` [three](/three 'Three') ![four](https://example.com/4.png) <script>",
+  "```ts\nfive()\n```",
+  "> six\n>\n> 7. seven\n>    - eight\n\n---",
+  "- nine\n\n- [ten](javascript:void 0)",
+].join("\n\n");
+
 const TEXT_PROPS = {
   color: "primary",
   size: "xxl",
@@ -135,7 +143,7 @@ const TABLE: Record<TileNode["kind"], KindRow> = {
   },
   markdown: {
     cases: [
-      ["markdown", { kind: "markdown", text: "one\ntwo\n\nthree", props: TEXT_PROPS }],
+      ["markdown", { kind: "markdown", text: MARKDOWN, props: TEXT_PROPS }],
       ["markdown (empty)", { kind: "markdown", text: "" }],
     ],
   },

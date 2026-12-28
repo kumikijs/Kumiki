@@ -2,7 +2,13 @@ import type { TileNode, TilePatcher, TileProps, TileRenderer } from "../../core.
 import { getRenderingApp, resolveApp, warnUnresolvedEvent } from "../../core.ts";
 import { type LinkTarget, linkHref, linkRefusal, targetDisposition } from "../../router.ts";
 
-type LinkState = { target: LinkTarget; external: boolean; base: string | undefined };
+type LinkState = {
+  target: LinkTarget;
+  external: boolean;
+  base: string | undefined;
+  /** Whether a page load for a path of the app is as it should be, and no fault of the mount's. */
+  loadsPages: boolean;
+};
 
 const LINK_STATE = new WeakMap<HTMLElement, LinkState>();
 
@@ -30,8 +36,10 @@ function applyExternal(a: HTMLAnchorElement, props?: TileProps): void {
   }
 }
 
+type LinkNode = Extract<TileNode, { kind: "link" }>;
+
 /** Points `a` where `node` leads, which the click reads back from its state. */
-function applyTarget(a: HTMLAnchorElement, node: Extract<TileNode, { kind: "link" }>): void {
+function applyTarget(a: HTMLAnchorElement, node: LinkNode, loadsPages: boolean): void {
   const base = getRenderingApp()?._base;
   const was = LINK_STATE.get(a);
   if (was?.target.to !== node.to || was.target.refused !== node.refused || was.base !== base) {
@@ -39,15 +47,19 @@ function applyTarget(a: HTMLAnchorElement, node: Extract<TileNode, { kind: "link
     if (href === undefined) a.removeAttribute("href");
     else a.href = href;
   }
-  LINK_STATE.set(a, { target: node, external: isExternal(node.props), base });
+  LINK_STATE.set(a, { target: node, external: isExternal(node.props), base, loadsPages });
   applyExternal(a, node.props);
 }
 
-export const linkTile: TileRenderer<"link"> = (node) => {
+/**
+ * The `<a>` of a link and what its click does. `loadsPages` is for a link that data brought: an app
+ * of one page is built without a router whatever its data says.
+ */
+export function linkElement(node: LinkNode, loadsPages = false): HTMLAnchorElement {
   const a = document.createElement("a");
   a.dataset.kumikiTile = "link";
   a.textContent = node.text;
-  applyTarget(a, node);
+  applyTarget(a, node, loadsPages);
   a.addEventListener("click", (e) => {
     const state = LINK_STATE.get(a);
     const target = state?.target ?? node;
@@ -76,6 +88,7 @@ export const linkTile: TileRenderer<"link"> = (node) => {
       return;
     }
     if (app._unrouted) {
+      if (state?.loadsPages) return;
       warnLink(
         a,
         to,
@@ -87,6 +100,11 @@ export const linkTile: TileRenderer<"link"> = (node) => {
     e.preventDefault();
     app._navigate(to, false);
   });
+  return a;
+}
+
+export const linkTile: TileRenderer<"link"> = (node) => {
+  const a = linkElement(node);
   if (node.prefetch) {
     const reducer = node.prefetch;
     const payload = node.prefetchArgs ?? {};
@@ -124,8 +142,13 @@ export const linkTile: TileRenderer<"link"> = (node) => {
   return a;
 };
 
+/** Has `a`, which `linkElement` made, lead where `node` does. */
+export function retargetLink(a: HTMLAnchorElement, node: LinkNode): void {
+  applyTarget(a, node, LINK_STATE.get(a)?.loadsPages ?? false);
+}
+
 export const linkPatcher: TilePatcher<"link"> = (el, _oldNode, newNode) => {
   const a = el as HTMLAnchorElement;
   if (a.textContent !== newNode.text) a.textContent = newNode.text;
-  applyTarget(a, newNode);
+  retargetLink(a, newNode);
 };
