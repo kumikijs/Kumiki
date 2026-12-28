@@ -577,6 +577,7 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `431-coverage-counts-the-status-handler.kumiki` | type, slot, effect, reducer, tile, app | testing | [§8.7](./testing.md#_8-7-the-runner) |
 | `432-status-handler-own-err-once.kumiki` | slot, effect, reducer, tile, app | http | [§6.3.2](./http.md#_6-3-2-global-handling-of-401) |
 | `433-a-toast-goes-with-its-app.kumiki` | slot, reducer, tile, app | lifecycle | [§7.7](./lifecycle.md#_7-7-toasts) |
+| `434-inline-edit.kumiki` | slot, reducer, tile | forms | [§1.6.1](./language.md#_1-6-1-syntax) |
 | `435-event-payload-types.kumiki` | type, slot, reducer, tile | stdlib | [§2.3.12](./stdlib.md#_2-3-12-what-an-event-carries), [§1.6.5](./language.md#_1-6-5-positional-binding) |
 | `436-fold-from-empty.kumiki` | slot, reducer, tile, fn | stdlib | [§2.2.3](./stdlib.md#_2-2-3-list-t) [E0246](./errors.md#e0246-untyped-fold-init) |
 | `437-reserved-word-fields.kumiki` | type, slot, effect, reducer, tile | core | [§1.9](./language.md#_1-9-expression-language) [§6.1.4](./http.md#_6-1-4-the-decoder-type) |

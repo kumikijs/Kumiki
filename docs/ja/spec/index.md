@@ -577,6 +577,7 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `431-coverage-counts-the-status-handler.kumiki` | type, slot, effect, reducer, tile, app | テスト | [§8.7](./testing.md#_8-7-ランナー) |
 | `432-status-handler-own-err-once.kumiki` | slot, effect, reducer, tile, app | HTTP/Storage | [§6.3.2](./http.md#_6-3-2-global-handling-of-401) |
 | `433-a-toast-goes-with-its-app.kumiki` | slot, reducer, tile, app | ライフサイクル | [§7.7](./lifecycle.md#_7-7-トースト) |
+| `434-inline-edit.kumiki` | slot, reducer, tile | フォーム | [§1.6.1](./language.md#_1-6-1-構文) |
 | `435-event-payload-types.kumiki` | type, slot, reducer, tile | 標準ライブラリ | [§2.3.12](./stdlib.md#_2-3-12-what-an-event-carries), [§1.6.5](./language.md#_1-6-5-positional-binding) |
 | `436-fold-from-empty.kumiki` | slot, reducer, tile, fn | 標準ライブラリ | [§2.2.3](./stdlib.md#_2-2-3-list-t) [E0246](./errors.md#e0246-untyped-fold-init) |
 | `437-reserved-word-fields.kumiki` | type, slot, effect, reducer, tile | コア | [§1.9](./language.md#_1-9-式言語) [§6.1.4](./http.md#_6-1-4-decoder-型) |

@@ -24,6 +24,7 @@ export {
   storageWrite,
 } from "./effects-storage.ts";
 export { installToast } from "./effects-toast.ts";
+export { keepFocus } from "./keep-focus.ts";
 export { motion } from "./motion.ts";
 export { listenPageEvents } from "./page-events.ts";
 export { routeEvents } from "./route-events.ts";
