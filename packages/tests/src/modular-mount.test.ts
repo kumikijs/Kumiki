@@ -98,7 +98,7 @@ tile App = column(card(text("in")) {transition: "fade"}, card(text("turned")) {m
     const [faded, turned] = root.querySelectorAll<HTMLElement>('[data-kumiki-tile="card"]');
     expect(faded?.classList).toContain("kumiki-anim-fade");
     for (const name of ["kumiki-fade", "kumiki-motion-Turn"]) {
-      expect(document.head.textContent).toContain(`@keyframes ${name} `);
+      expect(document.head.textContent).toContain(`@keyframes ${name}`);
     }
     expect(turned?.classList).toContain("kumiki-motion-Turn");
   });

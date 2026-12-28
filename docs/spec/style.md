@@ -136,7 +136,7 @@ tile Card = box(
             }
 ```
 
-`@colors.surface` is resolved from the theme. It is automatically re-rendered when the theme is switched. A key the active theme leaves out takes the same built-in default as the matching shorthand prop ([§4.3.1](#_4-3-1-shorthand-properties)): `@radius.md` resolves as `radius: "md"` does and `@shadow.sm` as `shadow: "sm"` does, and likewise `@spacing` as `pad`, `@colors` as `bg`, `@typography.size` as `size` and `@typography.weight` as `weight`. Of `colors.bg`, `colors.fg`, `typography.family`, `typography.size.md` and `typography.line-height`, which style the page itself, one the active theme leaves out is as the page has it without a theme. What a theme shows never depends on the theme that was active before it.
+`@colors.surface` is resolved from the theme. It is automatically re-rendered when the theme is switched. A key the active theme leaves out takes the same built-in default as the matching shorthand prop ([§4.3.1](#_4-3-1-shorthand-properties)): `@radius.md` resolves as `radius: "md"` does and `@shadow.sm` as `shadow: "sm"` does, and likewise `@spacing` as `pad`, `@colors` as `bg`, `@typography.size` as `size` and `@typography.weight` as `weight`. Of `colors.bg`, `colors.fg`, `typography.family`, `typography.size.md` and `typography.line-height`, which style the page itself ([one app's, where a page has several](./runtime.md#_10-9-1-web-component-embedding-definekumikielement)), one the active theme leaves out is as the page has it without a theme. What a theme shows never depends on the theme that was active before it.
 
 ### 4.3.1 Shorthand Properties
 

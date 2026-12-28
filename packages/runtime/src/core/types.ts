@@ -6,6 +6,7 @@ import type { BindSegment, PathSegment } from "./path.ts";
 import type { reportRejectedBatch } from "./refinement.ts";
 import type { RenderPanic } from "./rendering.ts";
 import type { RefusedWrite, SlotMeta } from "./slot-write.ts";
+import type { AppStyles } from "./style-root.ts";
 import type { TileElementMap } from "./tile-ctx.ts";
 
 export type SsrSnapshot = Record<string, unknown>;
@@ -555,9 +556,12 @@ export type LeavingTiles = {
 };
 
 export type ThemingImpl = {
-  applyInitial(app: AppShape): void;
+  /** Styles the page, or `target` where the app has not got the page, by the theme from here on. */
+  enter(app: AppShape, target: HTMLElement): void;
   /** Applies the theme again when the app has chosen another since. */
   reapply(app: AppShape): void;
+  /** Gives back what `enter` styled, which is the page only with the `last` target of the app. */
+  leave(app: AppShape, target: HTMLElement, last: boolean): void;
 };
 
 /**
@@ -806,6 +810,8 @@ export type MountedApp = AppShape & {
   _rerender: () => void;
   /** The base path the app is mounted or rendered under, for the links and the router. */
   _base?: string | undefined;
+  /** Where the app has its styles, while it is mounted. */
+  _styles?: AppStyles | undefined;
   /** The app's {@link CoreParts.motion}, for the tiles it renders. */
   _motion?: MotionImpl | undefined;
   /** The app's {@link CoreParts.applyStateStyles}, likewise. */

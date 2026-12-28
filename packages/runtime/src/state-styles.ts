@@ -1,25 +1,15 @@
 import {
-  appendStyleNode,
-  findStyleNode,
+  drawnBy,
+  ensureStyleNode,
+  getRenderingApp,
   mapWeight,
   pickForViewport,
   propStyleDecls,
   type StyleDecl,
+  stylesOf,
   type TileProps,
 } from "./core.ts";
 import { STATES } from "./tile-states.ts";
-
-const SHEET_ID = "kumiki-state-styles";
-
-/** The style node under the active root that holds the rules of the states. */
-function stateStyleSheet(): HTMLStyleElement {
-  const known = findStyleNode(SHEET_ID);
-  if (known) return known;
-  const sheet = document.createElement("style");
-  sheet.id = SHEET_ID;
-  appendStyleNode(sheet);
-  return sheet;
-}
 
 type State = (typeof STATES)[number];
 
@@ -90,20 +80,20 @@ function undoneDecls(block: TileProps, kind: string): StyleDecl[] {
 // One node to a set of blocks, so that the order of the states holds inside it, whichever other
 // tile is styled by some of the same blocks.
 function ruleSetOf(blocks: [selector: string, decls: StyleDecl[]][]): string {
-  const sheet = stateStyleSheet();
+  const key = stylesOf(getRenderingApp())?.key ?? "";
+  const sheet = ensureStyleNode(`kumiki-states-${key}`, "");
   const sets = RULE_SETS.get(sheet) ?? new Map<string, string>();
   RULE_SETS.set(sheet, sets);
-  const key = JSON.stringify(blocks);
-  const known = sets.get(key);
+  const written = JSON.stringify(blocks);
+  const known = sets.get(written);
   if (known !== undefined) return known;
-  // Counted on the sheet, which another copy of the runtime on the page writes to as well.
-  const name = `s${sheet.childNodes.length + 1}`;
+  const name = `s${sets.size + 1}`;
   const rules = blocks.map(
     ([selector, decls]) =>
-      `[data-kumiki-state="${name}"]:where(${selector}) { ${importantCss(decls)} }\n`,
+      `[data-kumiki-state="${name}"]${drawnBy(key)}:where(${selector}) { ${importantCss(decls)} }\n`,
   );
   sheet.appendChild(document.createTextNode(rules.join("")));
-  sets.set(key, name);
+  sets.set(written, name);
   return name;
 }
 

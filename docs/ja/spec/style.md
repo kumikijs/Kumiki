@@ -136,7 +136,7 @@ tile Card = box(
             }
 ```
 
-`@colors.surface` は theme から解決される。テーマ切り替え時に自動で再描画される。有効な theme が省いたキーは、対応する短縮プロパティ（[§4.3.1](#_4-3-1-shorthand-properties)）と同じ組み込みの既定値を取る：`@radius.md` は `radius: "md"` と、`@shadow.sm` は `shadow: "sm"` と同じに解決され、`@spacing` は `pad`、`@colors` は `bg`、`@typography.size` は `size`、`@typography.weight` は `weight` と同様である。`colors.bg`・`colors.fg`・`typography.family`・`typography.size.md`・`typography.line-height` はページそのものを装飾するもので、有効な theme が省いたものは theme がないときのページのままになる。theme の表示が、その前に有効だった theme に左右されることはない。
+`@colors.surface` は theme から解決される。テーマ切り替え時に自動で再描画される。有効な theme が省いたキーは、対応する短縮プロパティ（[§4.3.1](#_4-3-1-shorthand-properties)）と同じ組み込みの既定値を取る：`@radius.md` は `radius: "md"` と、`@shadow.sm` は `shadow: "sm"` と同じに解決され、`@spacing` は `pad`、`@colors` は `bg`、`@typography.size` は `size`、`@typography.weight` は `weight` と同様である。`colors.bg`・`colors.fg`・`typography.family`・`typography.size.md`・`typography.line-height` はページそのものを装飾するもので（[1 ページに複数のアプリがあるときはそのうち 1 つの値](./runtime.md#_10-9-1-web-component-embedding-definekumikielement)）、有効な theme が省いたものは theme がないときのページのままになる。theme の表示が、その前に有効だった theme に左右されることはない。
 
 ### 4.3.1 短縮プロパティ {#_4-3-1-shorthand-properties}
 

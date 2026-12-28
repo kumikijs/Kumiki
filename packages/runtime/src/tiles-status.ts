@@ -82,7 +82,7 @@ export const STATUS_CSS: string = asDefaults(`
 :where([data-kumiki-tile="error"]) { color: #c00 }
 `);
 
-const ensureStatusStyles = (): void => ensureStyleNode("kumiki-status", STATUS_CSS);
+const ensureStatusStyles = (): unknown => ensureStyleNode("kumiki-status", STATUS_CSS);
 
 export const statusTiles: TileRenderers = {
   spinner(node) {

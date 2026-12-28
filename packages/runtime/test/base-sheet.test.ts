@@ -1,7 +1,7 @@
 import { mount, renderToString } from "@kumikijs/runtime";
 import { expect, it, onTestFinished } from "vitest";
 import { bareApp } from "./helpers/app.ts";
-import { freshRoot } from "./helpers/dom.ts";
+import { freshRoot, ownSheet } from "./helpers/dom.ts";
 
 const cardApp = () => bareApp({ root: () => ({ kind: "card", children: [] }) });
 
@@ -22,6 +22,10 @@ it("puts the defaults of the tiles ahead of the sheets a page has, once for all 
   expect(document.head.children[1]).toBe(own);
   expect(document.querySelectorAll("#kumiki-base")).toHaveLength(1);
 });
+
+/** The rules of `css`, each for the tiles of any app. */
+const forAnyApp = (css: string | null | undefined): string | undefined =>
+  css?.replace(/:where\(\[data-kumiki-(?:root|served)=.*?(?=(?:::?[a-z]+| p)? \{)/g, "");
 
 it("serves what the page's theme makes of the tiles and the page, and nothing that ends the sheet", async () => {
   const app = () =>
@@ -47,7 +51,7 @@ it("serves what the page's theme makes of the tiles and the page, and nothing th
     root.remove();
     document.body.removeAttribute("style");
   });
-  expect(served).toContain(document.getElementById("kumiki-theme-base")?.textContent);
+  expect(forAnyApp(served)).toContain(forAnyApp(ownSheet(root, "theme")?.textContent));
   expect(served).toContain("body { background: #0a0a0a !important; color: #ffffff !important;");
 });
 

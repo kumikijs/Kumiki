@@ -1,12 +1,8 @@
 import type { MountedApp, Theme, TileNode, TileProps } from "@kumikijs/runtime";
 import { mount } from "@kumikijs/runtime";
-import { afterEach, describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { bareApp } from "./helpers/app.ts";
-import { freshRoot } from "./helpers/dom.ts";
-
-afterEach(() => {
-  document.getElementById("kumiki-state-styles")?.remove();
-});
+import { freshRoot, ownSheet } from "./helpers/dom.ts";
 
 /** Mounts what `render` gives for `n`, which `set` changes, under the theme `picked` names. */
 function mounted(
@@ -43,11 +39,13 @@ function mounted(
 function rulesOf(el: Element | null): string[] {
   const name = el?.getAttribute("data-kumiki-state");
   if (name == null) return [];
-  const sheet = document.getElementById("kumiki-state-styles")?.textContent ?? "";
-  const picked = `[data-kumiki-state="${name}"]`;
-  return sheet
-    .split("\n")
-    .flatMap((rule) => (rule.startsWith(picked) ? [rule.slice(picked.length)] : []));
+  const target = el?.closest<HTMLElement>("[data-kumiki-root]");
+  const sheet = (target && ownSheet(target, "states")?.textContent) ?? "";
+  const inApp = `:where([data-kumiki-root="${target?.dataset.kumikiRoot}"] `;
+  return sheet.split("\n").flatMap((rule) => {
+    if (!rule.startsWith(`[data-kumiki-state="${name}"]${inApp}`)) return [];
+    return [rule.slice(rule.indexOf("*))") + 3)];
+  });
 }
 
 const NODES: Record<string, TileNode> = {
@@ -230,7 +228,7 @@ it("tiles with the same blocks share one set of rules", () => {
   const names = [...root.querySelectorAll("button")].map((b) => b.dataset.kumikiState);
   expect(new Set(names).size).toBe(2);
   expect(names[0]).toBe(names[2]);
-  expect(document.getElementById("kumiki-state-styles")?.childNodes).toHaveLength(2);
+  expect(ownSheet(root, "states")?.childNodes).toHaveLength(2);
 });
 
 it("an app keeps to the rules of its own style root while another is mounted under its own", () => {
@@ -249,7 +247,7 @@ it("an app keeps to the rules of its own style root while another is mounted und
     });
     const shown = (): string | undefined => {
       const name = root.querySelector("button")?.dataset.kumikiState;
-      const css = shadow.getElementById("kumiki-state-styles")?.textContent ?? "";
+      const css = ownSheet(root, "states")?.textContent ?? "";
       return css.split("\n").find((rule) => rule.startsWith(`[data-kumiki-state="${name}"]`));
     };
     return { rerender: () => (app as MountedApp)._rerender(), shown };

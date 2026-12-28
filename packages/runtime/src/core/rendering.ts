@@ -3,12 +3,21 @@ import { type PanicRecord, panicInfo } from "./panic.ts";
 import type { AppShape, MountedApp } from "./types.ts";
 
 const ROOT_ATTR = "data-kumiki-root";
+const PAGE_ATTR = "data-kumiki-page";
 
 const appByRoot = new WeakMap<Element, MountedApp>();
 
 export function registerAppRoot(target: Element, app: AppShape): void {
   appByRoot.set(target, app as MountedApp);
-  target.setAttribute(ROOT_ATTR, "");
+  const styles = (app as MountedApp)._styles;
+  target.setAttribute(ROOT_ATTR, styles?.key ?? "");
+  target.toggleAttribute(PAGE_ATTR, styles?.host === document.body);
+}
+
+/** Whether an app that is drawn somewhere else than in `target` styles the page itself. */
+export function pageTaken(target: Element): boolean {
+  const holder = document.querySelector(`[${PAGE_ATTR}]`);
+  return holder !== null && holder !== target;
 }
 
 /** No-op unless `app` is the current registrant, so disposing an older mount
@@ -17,6 +26,7 @@ export function unregisterAppRoot(target: Element, app: AppShape): void {
   if (appByRoot.get(target) !== app) return;
   appByRoot.delete(target);
   target.removeAttribute(ROOT_ATTR);
+  target.removeAttribute(PAGE_ATTR);
 }
 
 export function resolveApp(el: Element | null | undefined): MountedApp | undefined {

@@ -3,7 +3,7 @@ import { mount } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareApp } from "./helpers/app.ts";
 import { captureConsole } from "./helpers/console.ts";
-import { freshRoot } from "./helpers/dom.ts";
+import { freshRoot, ownSheet } from "./helpers/dom.ts";
 
 const BARE: Theme = {};
 const LIGHT: Theme = { colors: { bg: "#ffffff" } };
@@ -41,7 +41,7 @@ function themed(first: string): (name: string) => void {
 
 const page = (): [host: string, sheet: string | undefined] => [
   host.style.cssText,
-  document.getElementById("kumiki-theme-base")?.textContent ?? undefined,
+  ownSheet(root, "theme")?.textContent.replaceAll(root.dataset.kumikiRoot ?? "", "app"),
 ];
 
 describe("the page of a theme", () => {
@@ -66,7 +66,7 @@ describe("the page of a theme", () => {
     const warned = captureConsole("warn");
     const show = themed("DARK");
     show("Nope");
-    expect(page()).toEqual(["", undefined]);
+    expect(page()).toEqual(["", ""]);
     expect(warned.join()).toContain("rendering with the built-in defaults");
     show("DARK");
     expect(host.style.color).toBe("#ffffff");

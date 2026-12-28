@@ -192,7 +192,7 @@ export async function renderToString(
         underItsBase(app, base, () => {
           const tree = pickRootTile(app, live);
           return {
-            html: `<style>${servedCss(app)}</style>${renderTileToString(tree)}`,
+            html: `${servedStyle(app)}${renderTileToString(tree)}`,
             title: pageTitle(app, tree),
           };
         }),
@@ -237,16 +237,25 @@ export async function renderToString(
  * The rules a mount of `app` puts in the page, for the page to have until then. What the mount
  * writes on the body wins over the page's own rules, which `!important` does in this layer.
  */
-function servedCss(app: AppShape): string {
+function servedStyle(app: AppShape): string {
   const theme = currentThemeOf(app);
   const defaults = `${BASE_CSS}${SURFACE_CSS}${STATUS_CSS}`;
-  if (!theme) return defaults;
+  if (!theme) return `<style>${defaults}</style>`;
   const body = HOST_STYLES.flatMap(([property, ...path]) => {
     const value = themeText(theme, ...path);
     return value === undefined ? [] : [`${property}: ${value} !important;`];
   });
-  const css = `${defaults}${themeSheet(theme)}${asDefaults(`body { ${body.join(" ")} }`)}`;
-  return css.replaceAll("<", "\\3c ");
+  // Named by the theme, as another app may be served in the same page.
+  const from = `[data-kumiki-served="${textHash(JSON.stringify(theme))}"]`;
+  const rules = themeSheet(theme, `:where(${from} ~ *, ${from} ~ * *)`);
+  const css = `${defaults}${rules}${asDefaults(`body { ${body.join(" ")} }`)}`;
+  return `<style ${from.slice(1, -1)}>${css.replaceAll("<", "\\3c ")}</style>`;
+}
+
+function textHash(text: string): string {
+  let hash = 0;
+  for (let i = 0; i < text.length; i++) hash = (Math.imul(hash, 31) + text.charCodeAt(i)) | 0;
+  return (hash >>> 0).toString(36);
 }
 
 /** `emit` as a page is given it to run, `logged` being the same as the server's log keeps it. */

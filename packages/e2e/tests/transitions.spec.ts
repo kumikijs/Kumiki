@@ -298,7 +298,10 @@ test("a tile with an endless motion under its transition leaves in the transitio
       { Hide: "shown := false" },
     ),
   );
-  await expect(page.locator("#p")).toHaveCSS("animation-name", "kumiki-motion-Pulse, kumiki-fade");
+  await expect(page.locator("#p")).toHaveCSS(
+    "animation-name",
+    /^kumiki-motion-Pulse-\w+, kumiki-fade$/,
+  );
   await page.waitForTimeout(1200);
   await press(page, "Hide");
   await expect(leaving(page)).toHaveCount(1);

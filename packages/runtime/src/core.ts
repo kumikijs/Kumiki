@@ -94,7 +94,7 @@ export {
   type StyleDecl,
   wrapControl,
 } from "./core/style.ts";
-export { appendStyleNode, ensureStyleNode, findStyleNode } from "./core/style-root.ts";
+export { type AppStyles, drawnBy, ensureStyleNode, stylesOf } from "./core/style-root.ts";
 export { currentTheme, mapWeight, tokenRef } from "./core/theme.ts";
 export { theming } from "./core/theming.ts";
 export { isPlainDataBag } from "./core/tile-equality.ts";
