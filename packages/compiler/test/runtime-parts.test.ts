@@ -61,7 +61,7 @@ app A caps=[nav.push] routes={"/" -> Home, "/about" -> About, "/404" -> Home} in
     [
       "the focus",
       withApp(`tile App = column(input(value="a", auto-focus=true))`),
-      ["startAutoFocus"],
+      ["keepEntries", "startAutoFocus"],
     ],
   ])("carries, beside its tiles and the core, %s", async (_what, src, parts) => {
     const runtime = await runtimeOf(src);

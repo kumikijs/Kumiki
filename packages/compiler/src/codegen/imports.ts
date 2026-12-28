@@ -2,6 +2,7 @@ import { type AppDef, isStateStyleId, type ReducerDef } from "../ast.ts";
 import {
   CORE_PARTS,
   type CorePart,
+  INPUT_ELEMENTS,
   isPerTileFamily,
   TILE_FAMILY,
   type TileFamily,
@@ -148,6 +149,7 @@ export function analyzeRuntimeUsage(
     titlePages: usedTiles.has("page") && usedProps.has("title"),
     reportRejectedBatch: gen.slots.some((s) => slotGate(s.type, gen) !== "none"),
     reconcileKeyed: usedProps.has("key"),
+    keepEntries: INPUT_ELEMENTS.some((tile) => tile !== "button" && usedTiles.has(tile)),
   };
   const parts = (Object.keys(CORE_PARTS) as CorePart[]).filter((part) => uses[part]);
 

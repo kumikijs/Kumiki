@@ -116,14 +116,28 @@ describe("modular runtime emission", () => {
     [
       "the focus to an app with an `auto-focus` control",
       `${N}tile App = column(input(value="a", auto-focus=true))\napp A caps=[] ${page}`,
-      ["startAutoFocus"],
-      ["auto-focus"],
+      ["startAutoFocus", "keepEntries"],
+      ["auto-focus", "served-controls"],
     ],
     [
       "the focus to an app whose one `auto_focus` is where it calls a tile",
       `${N}tile Field = input(value="a")\ntile App = column(Field() {auto_focus: true})\napp A caps=[] ${page}`,
-      ["startAutoFocus"],
-      ["auto-focus"],
+      ["startAutoFocus", "keepEntries"],
+      ["auto-focus", "served-controls"],
+    ],
+    ...["input", "textarea", "check", "switch", "slider", "editable"].map(
+      (tile): [string, string, string[], string[]] => [
+        `what keeps an entry in served markup to an app with ${tile}`,
+        `${N}tile App = column(${tile}(aria-label="A"))\napp A caps=[] ${page}`,
+        ["keepEntries"],
+        ["served-controls"],
+      ],
+    ),
+    [
+      "nothing that keeps an entry to an app whose one control is a button",
+      `${N}tile App = column(button(text="Go"))\napp A caps=[] ${page}`,
+      [],
+      [],
     ],
     [
       "the motion to an app with a `motion` prop",
@@ -140,14 +154,14 @@ describe("modular runtime emission", () => {
     [
       "the styles of the states to an app that styles one",
       `${N}tile App = column(input(value="a") {disabled: {color: "gray"}})\napp A caps=[] ${page}`,
-      ["applyStateStyles"],
-      ["state-styles"],
+      ["applyStateStyles", "keepEntries"],
+      ["state-styles", "served-controls"],
     ],
     [
       "no styles of the states to an app that only sets one",
       `${N}tile App = column(input(value="a") {disabled: true})\napp A caps=[] ${page}`,
-      [],
-      [],
+      ["keepEntries"],
+      ["served-controls"],
     ],
     [
       "the page's events to an app with a reducer on one",
@@ -209,6 +223,7 @@ describe("modular runtime emission", () => {
       "page-events",
       "tile-events",
       "route-events",
+      "served-controls",
     ];
     expect(r.runtimeModules?.filter((m) => partModules.includes(m))).toEqual(modules);
   });
