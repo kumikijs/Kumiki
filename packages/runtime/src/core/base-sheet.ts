@@ -11,6 +11,7 @@ export const asDefaults = (css: string): string => `@layer kumiki {${css}}`;
  * have brings its own, in `:where` because it may come after the theme's.
  */
 export const BASE_CSS: string = asDefaults(`
+[data-kumiki-tile] { box-sizing: border-box }
 [data-kumiki-tile="card"] { margin-bottom: 12px; padding: 16px; border-radius: 8px }
 `);
 

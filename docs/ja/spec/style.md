@@ -271,6 +271,8 @@ box(content) {
 | `min-w`, `min-h`, `max-w`, `max-h` | min/max |
 | `aspect` | `"1/1"` / `"16/9"` 等 |
 
+どれも内容だけでなく、余白（padding）と枠線を含めた tile の大きさである。`{w: 200, pad: "lg"}` は 200px 幅になり、`{w: "full", pad: "lg"}` は入れ物と同じ幅になる。margin は含まない。別の測り方にしたいときは、tile の `class` で `box-sizing: content-box` を指定できる。
+
 `pad` / `gap` / `radius` / `shadow` と違い、これらはトークン名ではない——テーマに幅のスケールは存在せず、ここでの `"sm"` は中身のない名前になる。数値は px、それ以外は CSS としてそのまま渡る（`"auto"`、`"50vh"`、`"32rem"`）。唯一の略記が `"full"` である。
 
 ```kumiki snippet

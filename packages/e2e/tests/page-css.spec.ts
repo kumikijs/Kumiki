@@ -28,7 +28,8 @@ app A
 
 const RULES = `
 .mine { background: rgb(255, 0, 0); color: rgb(0, 0, 255); padding: 20px; margin: 7px; border: 3px solid;
-  border-radius: 1px; font-size: 33px; top: 5px; width: 90px }
+  border-radius: 1px; font-size: 33px; top: 5px; width: 90px;
+  box-sizing: content-box }
 [data-kumiki-variant="ghost"] { background: rgb(0, 255, 0); border-color: rgb(0, 0, 255) }
 `;
 
@@ -67,6 +68,7 @@ const MINE = {
   "border-top-width": "3px",
   "border-top-left-radius": "1px",
   "font-size": "33px",
+  "box-sizing": "content-box",
 };
 
 for (const [theme, named] of [
