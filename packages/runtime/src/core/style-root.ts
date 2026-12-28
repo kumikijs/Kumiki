@@ -12,11 +12,14 @@ export function findStyleNode(id: string): HTMLStyleElement | null {
   return root.getElementById(id) as HTMLStyleElement | null;
 }
 
-export function appendStyleNode(style: HTMLStyleElement): void {
+/** Where the style nodes of the active root stand. */
+export function styleRoot(): ParentNode & Node {
   const root = currentStyleRoot ?? document;
-  const head = (root as Document).head;
-  if (head) head.appendChild(style);
-  else (root as ShadowRoot).appendChild(style);
+  return (root as Document).head ?? root;
+}
+
+export function appendStyleNode(style: HTMLStyleElement): void {
+  styleRoot().appendChild(style);
 }
 
 /** Adds `css` under the active root as the style node `id`, unless it is there already. */

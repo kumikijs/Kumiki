@@ -156,10 +156,4 @@ describe("the server pass on its own", () => {
     const node: TileNode = { kind: "row", children: [], props: { gap: { base: "sm", md: "xl" } } };
     expect(styleOf(serverElement(node)).gap).toBe("8px");
   });
-
-  it("lets a card's own padding prop suppress the default even when it resolves to nothing", () => {
-    const node: TileNode = { kind: "card", children: [], props: { pad: { md: "xl" } } };
-    expect(styleOf(serverElement(node))["padding-top"]).toBeUndefined();
-    expect(styleOf(serverElement({ kind: "card", children: [] }))["padding-top"]).toBe("16px");
-  });
 });

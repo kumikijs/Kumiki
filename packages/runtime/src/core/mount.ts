@@ -1,5 +1,6 @@
 import type { EpisodeLogger, PanicReport } from "../episode.ts";
 import type { StartFailure } from "../navigation.ts";
+import { ensureBaseSheet } from "./base-sheet.ts";
 import { forgetMovedRefusals, forgetRefusedBindsWithin, submitHeldBy } from "./binding.ts";
 import { collectThrows, rethrowCollected } from "./collect-throws.ts";
 import { withEnvRecord } from "./env.ts";
@@ -181,6 +182,7 @@ export function mountCore(
   const writeOwnStyles = (): void =>
     useStyleRoot(options.styleRoot ?? document, options.styleHost ?? null);
   writeOwnStyles();
+  ensureBaseSheet();
   const { routing, motion, theming } = options;
   (app as MountedApp)._motion = motion;
   const base = options.base ?? app.base;

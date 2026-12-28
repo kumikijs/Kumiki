@@ -1,7 +1,7 @@
 import { feature } from "@kumikijs/examples";
 import { type AppShape, type CapabilityProvider, hydrate, renderToString } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { freshRoot, texts, waitUntil, withMounted } from "./helpers/dom.ts";
+import { freshRoot, servedTiles, texts, waitUntil, withMounted } from "./helpers/dom.ts";
 import { loadFactory } from "./helpers/load.ts";
 
 /** `/quote` answers 503 on its first call and `hello` after it; any other URL answers `ok`. */
@@ -108,9 +108,11 @@ async function servedAndHydrated(c: Case): Promise<{ served: Pass; hydrated: str
   const delivered = recordDeliveries(server);
   const rendered = await renderToString(server, { providers: c.providers() });
   const wire: typeof rendered = JSON.parse(JSON.stringify(rendered));
-  const page = document.createElement("div");
-  page.innerHTML = wire.html;
-  const served = { shown: texts(page), slots: wire.snapshot.slots, delivered: delivered() };
+  const served = {
+    shown: texts(servedTiles(wire.html)),
+    slots: wire.snapshot.slots,
+    delivered: delivered(),
+  };
   const target = freshRoot();
   target.innerHTML = wire.html;
   const handle = hydrate(createApp(), target, wire, { providers: c.providers() });

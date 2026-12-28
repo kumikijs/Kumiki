@@ -1,6 +1,5 @@
-import { renderToString } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { mountApp } from "./helpers/dom.ts";
+import { mountApp, served } from "./helpers/dom.ts";
 import { loadSource } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
 
@@ -46,10 +45,8 @@ async function clientElement(src: string, at?: string): Promise<HTMLElement> {
 }
 
 async function serverElement(src: string, at?: string): Promise<HTMLElement> {
-  const { html } = await renderToString(await loadSource(src));
-  const holder = document.createElement("div");
-  holder.innerHTML = html;
-  return pick(holder.firstElementChild, at, "server");
+  const page = await served(await loadSource(src));
+  return pick(page.firstElementChild, at, "server");
 }
 
 function check(el: HTMLElement, claim: Claim): void {
@@ -287,8 +284,8 @@ const BOTH_PATHS: Row[] = [
   },
   {
     name: "an empty token leaves the kind's own base alone",
-    tile: 'card(text("x")) {radius: "", bg: ""}',
-    claim: { style: { "border-radius": "8px", background: "" } },
+    tile: 'skeleton() {radius: "", bg: ""}',
+    claim: { style: { "border-radius": "8px", "background-color": "#eee" } },
   },
   {
     name: "a token the scale does not name is CSS already",

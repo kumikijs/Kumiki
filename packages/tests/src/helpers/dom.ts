@@ -107,11 +107,17 @@ export async function hydrateSource(
   return { app, root, html: rendered.html };
 }
 
+/** The tiles of served `html` under a detached element, without the sheet that comes before them. */
+export function servedTiles(html: string): HTMLElement {
+  const page = document.createElement("div");
+  page.innerHTML = html;
+  page.querySelector(":scope > style")?.remove();
+  return page;
+}
+
 /** The page `renderToString` serves for `app`, parsed under a detached element. */
 export async function served(app: AppShape): Promise<HTMLElement> {
-  const page = document.createElement("div");
-  page.innerHTML = (await renderToString(app)).html;
-  return page;
+  return servedTiles((await renderToString(app)).html);
 }
 
 /** Mount `app`, run `body` against its root, and tear both down whatever happens. */
@@ -141,9 +147,7 @@ export function textAt(app: AppShape, path: string): string {
 
 /** The text `html` renders, as `textContent` reads it. */
 export function textOf(html: string): string {
-  const el = document.createElement("div");
-  el.innerHTML = html;
-  return el.textContent ?? "";
+  return servedTiles(html).textContent ?? "";
 }
 
 /** The text of each element under `root` that has no child elements, in document order. */
