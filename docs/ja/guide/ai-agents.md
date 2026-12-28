@@ -12,7 +12,7 @@ Kumiki はエージェントが書くための言語で、エージェントが�
 | `kumiki skills get author` | 7 層、構文を写すためのプログラム全体、どの仕様文書が何に答えるか、つまずきやすいイディオム |
 | `kumiki skills get debug` | 診断の読み方、`kumiki fix` が直すもの、check は通るのに誤動作するアプリの追い方 |
 | `kumiki skills get iterate` | 要件をシナリオにして通るまで回す方法と、headless の実行が HTTP にどう答えるか |
-| `kumiki skills get embed` | 別のツールがビルドするページにアプリを組み込む方法：Vite プラグイン、`mount`、カスタム要素 |
+| `kumiki skills get embed` | 別のツールがビルドするページにアプリを組み込む方法：Vite プラグイン、`kumiki build --module`、`mount`、カスタム要素 |
 | `kumiki explain E0201` | 1 つの診断：規則、その理由、直し方 |
 | `kumiki spec` | 仕様文書の一覧と、そのサイズ、ファイルの場所 |
 

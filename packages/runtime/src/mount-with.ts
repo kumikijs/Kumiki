@@ -1,0 +1,42 @@
+import type { AppRuntime, AppShape, MountHandle, MountOptions } from "./core.ts";
+import { tellMissingParts } from "./missing-parts.ts";
+import type { RenderToStringResult } from "./ssr.ts";
+
+/** What {@link mountWith} is once it has a runtime for the app: the `mount` a host calls. */
+export type Mount = (app: AppShape, target: HTMLElement, options?: MountOptions) => MountHandle;
+
+/** What {@link hydratedWith} reads of a server's render. */
+export type Rendered = Pick<RenderToStringResult, "snapshot" | "bootstrapEpisode">;
+
+/** Mounts `app` with the parts of `runtime`, and what the host gives in `options` added to them. */
+export function mountWith(
+  runtime: AppRuntime,
+  app: AppShape,
+  target: HTMLElement,
+  options: MountOptions,
+): MountHandle {
+  const { mountCore, tiles, tilePatchers, builtins = [], ...parts } = runtime;
+  const given = { ...options, ...parts };
+  return mountCore(app, target, {
+    ...given,
+    ...(options.tiles || options.tilePatchers ? { onTile: tellMissingParts(given) } : {}),
+    hostTileKinds: options.hostTileKinds ?? Object.keys(options.tiles ?? {}),
+    tiles: options.tiles ? { ...tiles, ...options.tiles } : tiles,
+    tilePatchers: options.tilePatchers
+      ? { ...tilePatchers, ...options.tilePatchers }
+      : tilePatchers,
+    ...(options.routing ? { routing: options.routing } : {}),
+    builtins: [...builtins, ...(options.builtins ?? [])],
+  });
+}
+
+/** `options` for a mount that takes over the markup `rendered` was served with. */
+export function hydratedWith(rendered: Rendered, options: MountOptions): MountOptions {
+  if (rendered?.snapshot?.kumiki !== 1) return { ...options, served: true };
+  return {
+    ...options,
+    ssrSnapshot: rendered.snapshot.slots,
+    bootstrapEpisode: rendered.bootstrapEpisode,
+    hydrate: true,
+  };
+}

@@ -12,7 +12,7 @@ Everything comes from the `kumiki` the project has installed, so it describes th
 | `kumiki skills get author` | the 7 layers, a whole program to copy the syntax from, which spec document answers what, and the idioms that trip people up |
 | `kumiki skills get debug` | how to read a diagnostic, what `kumiki fix` repairs, and how to chase an app that checks but misbehaves |
 | `kumiki skills get iterate` | how to turn requirements into a scenario and loop until it passes, and how a headless run answers HTTP |
-| `kumiki skills get embed` | how to put an app into a page another tool builds: the Vite plugin, `mount`, a custom element |
+| `kumiki skills get embed` | how to put an app into a page another tool builds: the Vite plugin, `kumiki build --module`, `mount`, a custom element |
 | `kumiki explain E0201` | one diagnostic: the rule, why it exists, and the fix |
 | `kumiki spec` | the spec documents, with their sizes and where the files are |
 

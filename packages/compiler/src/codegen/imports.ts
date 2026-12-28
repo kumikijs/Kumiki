@@ -245,6 +245,14 @@ export function mountParts(usage: RuntimeUsage): string[] {
   ];
 }
 
+const moduleIn = (dir: string, module: string): string => `${dir.replace(/\/+$/, "")}/${module}.js`;
+
+/** The runtime module a host page mounts an app with. */
+export const EMBED_MODULE = "embed";
+
+export const emitEmbedExport = (runtimeModulesDir: string): string =>
+  `export { defineKumikiElement, hydrate, mount } from "${moduleIn(runtimeModulesDir, EMBED_MODULE)}";`;
+
 export function emitImportHeader(usage: RuntimeUsage, opts: RuntimeImports): string[] {
   if (!importsUsedParts(opts)) {
     const names = [
@@ -262,13 +270,13 @@ export function emitImportHeader(usage: RuntimeUsage, opts: RuntimeImports): str
       "",
     ];
   }
-  const dir = opts.runtimeModulesDir?.replace(/\/+$/, "");
+  const dir = opts.runtimeModulesDir || undefined;
   const named = namedImports(usage);
   const imports: NamedImport[] =
     dir === undefined
       ? [[`${opts.runtimeSpecifier}/parts`, named.flatMap(([, names]) => names)]]
-      : named.map(([module, names]) => [`${dir}/${module}.js`, names]);
-  const stdlib = dir === undefined ? `${opts.runtimeSpecifier}/stdlib` : `${dir}/stdlib.js`;
+      : named.map(([module, names]) => [moduleIn(dir, module), names]);
+  const stdlib = dir === undefined ? `${opts.runtimeSpecifier}/stdlib` : moduleIn(dir, "stdlib");
   const tileEntries = [
     ...usage.families.map((f) => `...${tileFamilyVar(f)}`),
     ...usage.tiles.map((t) => `${tileKey(t)}: ${tileVar(t)}`),

@@ -29,6 +29,8 @@ import { coverageJs, genTest } from "./codegen/emit-test.ts";
 import { bindReaderDecls, genRouteTile, genTile } from "./codegen/emit-tile.ts";
 import {
   analyzeRuntimeUsage,
+  EMBED_MODULE,
+  emitEmbedExport,
   emitImportHeader,
   importsUsedParts,
   isOnePage,
@@ -49,6 +51,10 @@ export type CodegenOptions = {
    * lists its definitions with none used. Off for production builds.
    */
   includeTests?: boolean;
+  /**
+   * Export the app and its `createApp` instead of mounting it in the page's `#root`. Beside its
+   * runtime (`runtimeModulesDir`), the module exports what mounts it too.
+   */
   exportApp?: boolean;
   runtimeModulesDir?: string;
   /**
@@ -312,6 +318,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     }
     lines.push("export default App;");
     lines.push("export { createApp };");
+    if (opts.runtimeModulesDir) lines.push(emitEmbedExport(opts.runtimeModulesDir));
   } else if (importsUsedParts(opts)) {
     const mountOpts = [
       ...mountParts(usage),
@@ -327,7 +334,10 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
 
   return {
     js: [...header, ...lines].join("\n"),
-    runtimeModules: usage.modules,
+    runtimeModules: [
+      ...usage.modules,
+      ...(opts.exportApp && opts.runtimeModulesDir ? [EMBED_MODULE] : []),
+    ],
     usedIcons: [...ctx.usedIcons].sort(),
   };
 }

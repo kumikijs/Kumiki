@@ -1230,7 +1230,7 @@ globalThis.__kumikiMount = {
 };
 ```
 
-The version check of step 1 is then the page's: for a snapshot whose `kumiki` is not `1` it sets none of the three and serves an empty `#root`, and the bundle boots cold. `hydrate: true` without `bootstrapEpisode` is refused: the mount throws before it starts anything, and nothing falls back. An app imported as a module (`exportApp`, the Vite plugin) hydrates with `hydrate(app, target, rendered)` from `@kumikijs/runtime`, which makes the version check itself.
+The version check of step 1 is then the page's: for a snapshot whose `kumiki` is not `1` it sets none of the three and serves an empty `#root`, and the bundle boots cold. `hydrate: true` without `bootstrapEpisode` is refused: the mount throws before it starts anything, and nothing falls back. An app imported as a module (`exportApp`, the Vite plugin) hydrates with `hydrate(app, target, rendered)` from `@kumikijs/runtime`, which makes the version check itself. The module of `kumiki build --module` exports a `hydrate` of its own that does the same.
 
 The snapshot is data, and its slots may hold what a user wrote. A page that writes it into a `<script>` element, as the JSON block of step 1 or as the assignment above, writes every `<` of the JSON as `\u003c`, which reads back as the same text. Left as it is, a `</script>` in a slot ends the element there, and the browser runs what follows:
 
@@ -1280,6 +1280,7 @@ kumiki build app.kumiki ./out                  # write the app into ./out
 kumiki build app.kumiki ./out --minify         # minify app.js, cut runtime/ to what the app uses
 kumiki build app.kumiki ./out --bundle         # link app + runtime into one file
 kumiki build app.kumiki ./out --base /my-app/  # serve the app under a path of its origin
+kumiki build app.kumiki ./out --module         # write a module for another page to mount (§10.8.2)
 ```
 
 The first argument is a `.kumiki` file or a [program directory](./language.md#_1-1-2-the-files-of-a-program), and the second the directory to write into, which is created if it is not there. A build writes:
@@ -1355,11 +1356,11 @@ runtime modules the default build copies alongside it are minified either way
 — they ship that way from the runtime's own build — and whole: the same files
 for every app that imports them.
 
-**Not implemented.** Builds for another target (`--target=ssr`, `edge`, `static`) and a bundle analysis (`--analyze`) are planned. `kumiki build` has no such options and refuses them. An app is served rendered through the API instead: compile it to a module with the Vite plugin (below), render it for a request with [`renderToString`](#_10-6-1-ssr), and [hydrate](#_10-6-2-hydration) it in the page. A static site is the same render run once for each path ahead of time:
+**Not implemented.** Builds for another target (`--target=ssr`, `edge`, `static`) and a bundle analysis (`--analyze`) are planned. `kumiki build` has no such options and refuses them. An app is served rendered through the API instead: compile it to a module with the Vite plugin or `--module` (both below), render it for a request with [`renderToString`](#_10-6-1-ssr), and [hydrate](#_10-6-2-hydration) it in the page. A static site is the same render run once for each path ahead of time:
 
 ```js
 import { renderToString, routing } from "@kumikijs/runtime";
-import { createApp } from "./app.kumiki";
+import { createApp } from "./app.kumiki"; // or "./out/app.js", from `kumiki build --module`
 
 const { html, snapshot } = await renderToString(createApp(), { route: "/posts/42", routing });
 ```
@@ -1368,7 +1369,7 @@ Each render takes an app of its own from `createApp()`. The module's default exp
 
 ### 10.8.1 Vite plugin (`@kumikijs/vite`)
 
-The **build-integration ecosystem seam**: drop Kumiki into an existing Vite project (and therefore Next/Astro/SvelteKit/etc.) and `import` `.kumiki` files like any module. Each source compiles to an ESM module that **default-exports the compiled `AppShape`** (via codegen's `exportApp` — no auto-mount; the importer owns mounting through `mount` or `defineKumikiElement`).
+The **build-integration ecosystem seam**: drop Kumiki into a project that Vite builds, as Astro's and SvelteKit's are, and `import` `.kumiki` files like any module. A project that another tool builds, such as Next.js, imports the module that `kumiki build --module` writes ([§10.8.2](#_10-8-2-a-module-for-another-page-module)). Each source compiles to an ESM module that **default-exports the compiled `AppShape`** (via codegen's `exportApp` — no auto-mount; the importer owns mounting through `mount` or `defineKumikiElement`).
 
 ```ts
 // vite.config.ts
@@ -1404,6 +1405,41 @@ The module also exports a `createApp()` factory — `import App, { createApp } f
   ```
 
 Verified by `packages/vite/test/plugin.test.ts` (compilation), `runtime-parts.test.ts` (the parts a real `vite build` ships), `runtime-dedupe.test.ts` (one runtime in it), `several-plugins.test.ts` (several plugins in one configuration), `diagnostics.test.ts` (located failures, manifest lookup), `query-imports.test.ts` (each import form, in `vite build` and the dev server), `spa-fallback.test.ts` (page loads of undecodable paths on the dev and preview servers) and `program-directory.test.ts` (a program in several files); what `mount` does with the runtime an app carries, and what a host adds to it, by `packages/runtime/test/app-runtime.test.ts`; that a dev server gives a page one runtime by `packages/tests/src/installed-packages.test.ts`; that every example shows the page `kumiki build` gives it by the `built-examples-<n>.test.ts` of `packages/tests/src/`; the typed-helper generator (`generateDts`) by `packages/compiler/test/dts.test.ts` and `dts-compiles.test.ts`.
+
+### 10.8.2 A module for another page (`--module`)
+
+```bash
+kumiki build counter.kumiki ./generated/counter --module
+```
+
+`--module` writes the app as an ES module that a page of another project imports, whatever builds that page, or nothing does. It writes no `index.html`, and importing the module mounts nothing:
+
+```
+generated/counter/
+├── app.js                 ← the module
+├── app.d.ts               ← its types
+└── runtime/               ← the runtime modules the app imports
+```
+
+```js
+import { createApp, mount } from "./generated/counter/app.js";
+
+const { dispose } = mount(createApp(), document.querySelector("#counter"), { router: "memory" });
+```
+
+| Export | What it is |
+|---|---|
+| `createApp()` | makes an app with a state of its own |
+| `default` | one app, which everything that imports the module shares |
+| `mount`, `hydrate`, `defineKumikiElement` | the functions of these names of `@kumikijs/runtime`, for the module's own app ([§10.6.2](#_10-6-2-hydration), [§10.9](#_10-9-runtime-api-for-embedding)) |
+
+- **It needs no package.** The module carries the parts of the runtime the app uses and imports them by relative paths, so a browser loads it as it is (`<script type="module">`), and a bundler takes it with no plugin or loader. `app.d.ts` imports nothing either. The module's `mount` is the one to use for its app: the one of `@kumikijs/runtime` mounts it too, and brings every part of the runtime into the page.
+- **The other options mean what they do for a page.** `--bundle` links the runtime into `app.js`, `--minify` cuts `runtime/` down to what is reached, and `--base` is the path the app is served under, over which a mount's own `base` option goes.
+- **Each module has a runtime of its own.** Two of them on one page do not share the runtime's code or its module-level state. Where Vite builds the page, the plugin ships one runtime for all of its apps.
+- **A server can import it.** The module touches no DOM until something is mounted, so a framework that renders its pages on a server first imports it there without harm. The app itself appears once the browser has mounted it. [`renderToString`](#_10-6-1-ssr) of `@kumikijs/runtime` renders it on the server, and the module's `hydrate` takes that over.
+- **It is written once.** Nothing watches the source: run the command again after an edit, and before the build of the project that imports the module. The [guide](../guide/embedding.md) has the scripts and the component for Next.js.
+
+Verified by `packages/cli/test/build-module.test.ts` (each layout imported in a page with no `#root` and on a server, its functions and its types) and `packages/e2e/tests/built-module.spec.ts` (the sample of [§10.9.1](#_10-9-1-web-component-embedding-definekumikielement) in a browser, on a page no tool builds).
 
 ---
 
@@ -1446,13 +1482,18 @@ Both take the body as a callback because the scope is process-wide while it is o
 
 The **outbound ecosystem seam**: wrap a compiled app as a standard custom element so it drops into any host page or framework (React/Vue/Svelte/plain HTML) without a Kumiki-specific integration. It bridges the host both ways and owns the mount lifecycle (mount on connect, dispose on disconnect).
 
-```ts
-import { defineKumikiElement } from "@kumikijs/runtime";
-import App from "./my-compiled-app.js"; // the AppShape the bundle exports by default
+```js
+// What `kumiki build widget.kumiki ./widget --module` wrote (§10.8.2)
+import { createApp, defineKumikiElement } from "./widget/app.js";
 
-defineKumikiElement("my-widget", App, {
+defineKumikiElement("my-widget", createApp, {
   // inbound (host → app): host implementations for custom capabilities
-  providers: { "payments.charge": async (input) => /* … */ },
+  providers: {
+    "payments.charge": async (input) => {
+      const response = await fetch("/charges", { method: "POST", body: JSON.stringify(input) });
+      return { kind: response.ok ? "ok" : "err", value: await response.json() };
+    },
+  },
   // outbound (app → host): custom-cap effects surface as DOM CustomEvents
   events: ["telemetry.track"],
   // declarative props: an observed attribute mapped to a slot
@@ -1468,11 +1509,13 @@ defineKumikiElement("my-widget", App, {
 </script>
 ```
 
+In a project with the Vite plugin, `defineKumikiElement` comes from `@kumikijs/runtime` and `createApp` from the `.kumiki` file ([§10.8.1](#_10-8-1-vite-plugin-kumikijs-vite)).
+
 - **Inbound** — `providers` are forwarded to `mount` (same custom-capability seam as [Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)); `attributeSlots` map observed attributes to slots (applied on connect and on change); imperative `el.setSlot(name, v)` / `el.setSlots({…})` write live slots (refinements enforced) and `el.getSlot(name)` / `el.slots` read them. `setSlot` returns whether its write was taken, and `setSlots`, which makes each of its writes whatever the others do, whether every one was. A write to a name the app declares no slot for (a typo in `setSlot`, in `setSlots` or in an `attributeSlots` entry) is refused: the live table is left as it was, so no slot of that name appears, and the runtime warns on the console with the name and the names it would have taken. Those are the app's own slots and `route`, which every mount carries; a name only `Object.prototype` has (`toString`, `__proto__`) is no slot. A value a slot's refinement refuses is refused without a warning, since a bound control refuses that way as the user types, at each value it reads that the refinement does not take, such as 12 for `between(0, 11)`; `setSlot` returns `false` for it all the same. A write `setSlot` / `setSlots` make before the element first connects is checked as it is made, so `setSlot` answers then, and a write it takes is held. Until the element connects, `getSlot` answers `undefined` and `slots` is empty, even after `setSlot` answered `true`. When the element connects, the held writes are made in the order they were made, once the app has mounted and the attributes `attributeSlots` maps have been applied, so on that first connect a held write wins over an attribute for the same slot; a later connect applies the attributes alone (with the attribute at 7 and a held 5, the element shows 5, and 7 after it is removed and appended again). A write the host makes while the element connects, such as from a listener of a capability in `events` that the app emits as it starts, is newer than the held writes to its slot, so those are dropped. A throw while connecting loses no held write: when an attribute's `parse` throws, the other attributes are applied and the held writes made all the same, and what was thrown then leaves `connectedCallback`; when mounting throws, the element is left unmounted and its writes stay held for its next connect. An app that cannot start, because a slot's initial value threw, takes no write, before the element connects as after. With a `createApp` factory, the element builds its app at the first write made to it, whether that write is taken or refused, and mounts that app when it connects.
 - **Outbound** — each capability in `events` gets a passthrough that dispatches `CustomEvent(cap, { detail: input, bubbles, composed })` and resolves ok; a `providers[cap]` entry **overrides** the passthrough for that capability.
 - **Style isolation** — by default it renders into the element's **light DOM** (the runtime's document-level theme/motion styles apply, matching a standalone page). Pass `shadow: true` to render into an **open shadow root**: the app's motion / theme / state `<style>` nodes are injected into the shadow root (via `mount`'s `styleRoot`), and theme background/foreground/font are applied to an in-shadow container — so host-page CSS does not bleed in and Kumiki's CSS does not leak out.
 - **Location.** An app of one page shows it whatever the host page's path is ([Routing §3.1.3](./routing.md#_3-1-3-404-is-reserved)). Give an app that has more pages, links or navigation `router: "memory"` ([Routing §3.3.4](./routing.md#_3-3-4-router-source-history-vs-memory)): under the default router the host page's path is the one it matches, and its links change the host page's URL. An app of one page that reads `route` reads the host page's path, query and hash too, unless it is given `router: "memory"`.
-- Registration is idempotent. For **multiple independent instances** of the same component, pass the compiled module's `createApp` factory instead of its default export — each element then builds its own state: `defineKumikiElement("my-widget", createApp)`. Passing the default `AppShape` shares one instance across all elements of that tag.
+- Registration is idempotent. Pass the compiled module's `createApp` factory, as above, and each element builds an app with a state of its own. Pass its default export, one `AppShape`, and all elements of that tag share the one instance.
 - **What a shared instance means.** One `AppShape` is one app, however many hosts it is mounted into — through `defineKumikiElement` or by calling `mount` twice. Every host is a *view*: they show the same slots, a click in one re-renders all of them, and an imperative `setSlot` on any element is a write to the one state. On an element that has not connected yet, that write is held as **Inbound** describes, even while the app is live through another element: it is made when that element connects, over whatever the slot holds by then. What the app owns **once** belongs to the first mount — `app.init`, `app.start`, the timers, the router, the effect dispatcher — so mounting a second view does not re-run initialization or double a timer's ticks. Each view keeps its own reconcile state, so identity-preserving diffing works per host.
 - **Teardown is per view.** Disposing one view empties and un-registers its host and leaves every other view interactive; the app itself is torn down when the **last** view goes, after which mounting the shape again starts it over — `app.init`, `app.start`, the timers and the router run again. Its *state* is not reset: `app.live` is the shape's, and a slot the app had written keeps that value into the next mount. `createApp()` is what returns a shape at its declared defaults. A view cannot be added with `hydrate` — a server snapshot overlays a *fresh* state, and this app's is already live. `served` can be given per view, since it says what that view's host holds rather than anything about the app: a view mounted with `served: true` replaces the markup its host holds, and one mounted without it adds its tree after whatever its host holds, whatever the mount that started the app was given.
 - **Disconnecting lets go of the mount, whatever disposing throws.** The element lets go of its mount before disposing it, so when `dispose` throws (taking one of the app's lifecycle listeners off the window throws, say) the element has let go of it all the same, and connecting it again mounts the app again, as after any disconnect. Disposing runs each of its steps whatever an earlier one threw, so the old mount stops as on any disconnect, save the listener that would not come off, which the disposed app ignores. The throw is not caught: it leaves `disconnectedCallback`, and the platform reports it as it reports any throw from a custom element's callback.

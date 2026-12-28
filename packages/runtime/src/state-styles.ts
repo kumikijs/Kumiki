@@ -4,10 +4,10 @@ import {
   mapWeight,
   pickForViewport,
   propStyleDecls,
+  STATES,
   type StyleDecl,
   type TileProps,
 } from "./core.ts";
-import { STATES } from "./tile-states.ts";
 
 const SHEET_ID = "kumiki-state-styles";
 

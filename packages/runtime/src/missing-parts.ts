@@ -1,5 +1,4 @@
-import type { CoreParts, TileNode } from "./core.ts";
-import { STATES } from "./tile-states.ts";
+import { type CoreParts, STATES, type TileNode } from "./core.ts";
 
 /** The props of a tile that a part of the runtime gives their effect, with the part. */
 const NEEDS: readonly (readonly [prop: string, part: keyof CoreParts])[] = [

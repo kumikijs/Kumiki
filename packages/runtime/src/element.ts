@@ -1,7 +1,12 @@
-import { collectThrows, rethrowCollected } from "./core/collect-throws.ts";
-import { slotWriteAccepted } from "./core/slot-write.ts";
-import type { AppShape, CapabilityProvider, MountOptions } from "./index.ts";
-import { mount } from "./index.ts";
+import {
+  type AppShape,
+  type CapabilityProvider,
+  collectThrows,
+  type MountOptions,
+  rethrowCollected,
+  slotWriteAccepted,
+} from "./core.ts";
+import type { Mount } from "./mount-with.ts";
 
 /** Maps one observed attribute to a slot, with an optional parser (default: raw string). */
 export type AttributeSlotBinding = {
@@ -31,10 +36,12 @@ type AppWithSetSlot = AppShape & {
 const cannotStart = (app: AppShape): boolean =>
   Object.values(app.slots).some((meta) => "thrown" in meta);
 
-export function defineKumikiElement(
+/** Registers `tagName` as an element that starts its app with `mount`. */
+export function defineElement(
+  mount: Mount,
   tagName: string,
   app: AppShape | (() => AppShape),
-  options: KumikiElementOptions = {},
+  options: KumikiElementOptions,
 ): void {
   if (typeof customElements === "undefined") {
     throw new Error(

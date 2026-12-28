@@ -44,6 +44,7 @@ export default defineConfig([
   {
     entry: {
       core: "src/core.ts",
+      embed: "src/embed.ts",
       stdlib: "src/stdlib.ts",
       testkit: "src/testkit.ts",
       router: "src/router.ts",
@@ -96,5 +97,15 @@ export default defineConfig([
     // from it stays in that entry instead of moving to a chunk of its own.
     inputOptions: { preserveEntrySignatures: "allow-extension" },
     outputOptions: publishedOutputOptions,
+  },
+  // One file with every type in it, so that the module is typed where no `@kumikijs/runtime` is
+  // installed.
+  {
+    entry: { "app-module": "src/app-module.ts" },
+    outDir: "dist/modules",
+    format: "esm",
+    dts: { dtsOnly: true },
+    fixedExtension: false,
+    clean: false,
   },
 ]);

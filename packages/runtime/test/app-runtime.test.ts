@@ -17,6 +17,7 @@ import {
 } from "@kumikijs/runtime";
 import * as parts from "@kumikijs/runtime/parts";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import * as embed from "../src/embed.ts";
 import { bareApp } from "./helpers/app.ts";
 import { captureConsole } from "./helpers/console.ts";
 import { freshRoot, freshTag } from "./helpers/dom.ts";
@@ -64,15 +65,21 @@ function mountIn(app: AppShape, options?: MountOptions): void {
 
 type Start = (app: AppShape) => Promise<void> | void;
 
-const starts: [string, Start][] = [
-  ["mount", (app) => mountIn(app)],
+const startsOf = (api: typeof embed): [string, Start][] => [
+  [
+    "mount",
+    (app) => {
+      const handle = api.mount(app, root);
+      onTestFinished(() => handle.dispose());
+    },
+  ],
   [
     "hydrate",
     async (app) => {
       const rendered = await renderToString(app);
       delete app.live;
       root.innerHTML = rendered.html;
-      const handle = hydrate(app, root, rendered);
+      const handle = api.hydrate(app, root, rendered);
       onTestFinished(() => handle.dispose());
     },
   ],
@@ -80,11 +87,20 @@ const starts: [string, Start][] = [
     "defineKumikiElement",
     (app) => {
       const tag = freshTag();
-      defineKumikiElement(tag, app);
+      api.defineKumikiElement(tag, app);
       root.append(document.createElement(tag));
       onTestFinished(() => root.replaceChildren());
     },
   ],
+];
+
+const starts = [
+  ...startsOf({ mount, hydrate, defineKumikiElement }).map(
+    ([name, start]) => [`${name} of the package`, start] as const,
+  ),
+  ...startsOf(embed).map(
+    ([name, start]) => [`${name} of a module that holds its app`, start] as const,
+  ),
 ];
 
 describe.each(starts)("an app that carries its runtime, started by %s", (_name, start) => {
@@ -276,6 +292,11 @@ describe("an app that carries no runtime", () => {
   it("is refused, saying how to bring the full runtime, by a build that left it out", () => {
     vi.stubGlobal("__KUMIKI_FULL_RUNTIME__", false);
     expect(() => mount(written(), root)).toThrow(/`__KUMIKI_FULL_RUNTIME__`/);
+    expect(root.childNodes).toHaveLength(0);
+  });
+
+  it("is refused by the `mount` of a module that holds another app", () => {
+    expect(() => embed.mount(written(), root)).toThrow(/carries no `runtime`/);
     expect(root.childNodes).toHaveLength(0);
   });
 
