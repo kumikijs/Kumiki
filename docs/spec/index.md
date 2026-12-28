@@ -509,6 +509,8 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `336-field-tile-binds-by-key.kumiki` | type, slot, tile | forms | [§5.1.1](./forms.md#_5-1-1-elements-that-support-bind) |
 | `337-fn-named-like-a-binding.kumiki` | slot, reducer, tile, fn | core | [§1.8.5](./language.md#_1-8-5-calling-from-tile-reducer) |
 | `338-property-reads-slots.kumiki` | slot, reducer, tile | testing | [§8.3.1](./testing.md#_8-3-1-syntax) |
+| `340-optimistic-update.kumiki` | type, slot, effect, reducer, tile | http | [§6.8.3](./http.md#_6-8-3-optimistic-update-server-sync) |
+| `341-password-confirmation.kumiki` | slot, effect, reducer, tile, fn | forms | [§5.6.1](./forms.md#_5-6-1-cross-form-example) |
 | `342-tile-call-as-child.kumiki` | slot, reducer, tile, fn | core | [§1.7.1](./language.md#_1-7-1-syntax) |
 | `345-test-seed-reads-declared-values.kumiki` | slot, reducer, tile | testing | [§8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes) |
 | `347-tile-mount-each-entry.kumiki` | slot, reducer, tile | lifecycle | [§7.1](./lifecycle.md#_7-1-list-of-lifecycle-events) [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |

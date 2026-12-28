@@ -219,17 +219,24 @@ A served page ([Runtime §10.6.1](./runtime.md#_10-6-1-ssr)) does not carry `aut
 When `bind` is not enough (e.g., you want to run custom processing on every input), wrap that input in a **dedicated small tile** and receive `ui.input` / `ui.change`:
 
 ```kumiki fragment
-slot pw  : Text                   = ""
-slot pw2 : Text                   = ""
-slot pwError : Option(Text)       = None
+slot query : Text       = ""
+slot hits  : List(Text) = []
 
-tile Pw1Input = input(bind=pw,  type="password")
-tile Pw2Input = input(bind=pw2, type="password")
+effect search cap=http.get
+              in=Text
+              out=Result(List(Text), HttpError)
+              policy=debounce(200ms)
+              map-request={url: "/api/search", query: {"q": $1}, decode: Decoder.Json(List(Text))}
 
-reducer validatePw
-    on=ui.input(Pw2Input)
-    do= pwError := if pw == pw2 then None else Some("Passwords don't match")
+tile SearchInput = input(bind=query, type="search", aria-label="Search")
+
+reducer searchTyped on=ui.input(SearchInput)  do= emit search(query)
+reducer found       on=search.ok($hits, _)    do= hits := $hits
 ```
+
+`query` holds the new text by the time the reducer runs: a `bind` writes ahead of the event it came with.
+
+A value that other slots determine needs no event. Work it out where it is used: a slot that a reducer writes on the input of one field is out of date once the other field changes ([§5.6.1](#_5-6-1-cross-form-example)).
 
 `ui.input(TileName)` receives events from the **root element** rendered by the TileName tile. For a composite tile, to target something other than the root element, split it into finer tiles.
 
@@ -334,31 +341,33 @@ A `bind` into part of a slot — `input(bind=form.age)`, `input(bind=draft.nick.
 
 ### 5.6.1 Cross-Form Example
 
-```kumiki snippet
-slot pw  : Text  = ""
-slot pw2 : Text  = ""
-slot pwError : Option(Text) = None
+```kumiki fragment
+slot pw  : Text volatile = ""
+slot pw2 : Text volatile = ""
 
-fn validatePassword(p1: Text, p2: Text) -> Option(Text)
-   = if p1 == p2 then None else Some("Passwords don't match")
+fn matching(first: Text, second: Text) -> Bool = first == second
 
-tile Pw2Input = input(bind=pw2, type="password")
+reducer doSignup
+    on=ui.submit(SignupForm)
+    do= if matching(pw, pw2) then emit signUp({password: pw})
 
-reducer onPw2Change
-    on=ui.input(Pw2Input)
-    do= pwError := validatePassword(pw, pw2)
-
-tile SignupForm
-    = form(
-        column(
-          input(bind=pw, type="password"),
-          Pw2Input,
-          when(pwError.is-some,
-            text(pwError.get) {color: "danger"}),
-          button(text="Sign up", type="submit", disabled=pwError.is-some)))
-
-reducer doSignup on=ui.submit(SignupForm) do= ...
+tile SignupForm = form(
+    column(
+        input(bind=pw, type="password", required=true)
+          {id: "pw", aria-label: "Password", auto-complete: "new-password"},
+        input(bind=pw2, type="password", required=true)
+          {id: "pw2", aria-label: "Password again", auto-complete: "new-password"},
+        when(pw2 != "" && not matching(pw, pw2),
+          text("Passwords don't match") {color: "danger"}),
+        button(text="Sign up", type="submit", disabled=not matching(pw, pw2)) {id: "send"}
+    ) {gap: "sm"}
+)
 ```
+
+- The mismatch is worked out from both slots wherever it is needed, so an edit to either field moves the message and the button. A slot written on the `ui.input` of the second field would not notice the first one changing later.
+- The submit asks again. The disabled button is for the visitor to see, and not every submit of a form goes through it.
+
+Working example: [341-password-confirmation](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/341-password-confirmation.kumiki).
 
 ---
 
