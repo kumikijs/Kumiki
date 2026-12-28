@@ -86,23 +86,40 @@ does not answer fails the run and names the key to add.
 
 ```json
 {
-  "GET /notes": { "json": [{ "id": "n1", "title": "First" }] },
-  "POST /notes": [{ "status": 503, "text": "busy" }, { "status": 201, "json": { "id": "n2", "title": "Second" } }],
+  "GET /notes": [
+    { "json": [] },
+    { "json": [{ "id": "n1", "title": "First" }] }
+  ],
+  "POST /notes": { "status": 201, "json": { "id": "n1", "title": "First" } },
   "DELETE /notes/n1": { "status": 204 }
 }
 ```
 
-- A key is the method in capitals and the path of the request's URL. The origin is not part of it,
-  so `base-url: "https://api.example.com"` changes no key. Add the query to answer that query alone
-  (`"GET /notes?tag=a"`); a key without one answers every query.
+- A key is the method in capitals and the whole path of the URL the request goes to. Only the
+  origin is left out: under `base-url: "https://api.example.com"` a request for `/notes` is
+  `"GET /notes"`, and under `base-url: "https://api.example.com/v1"` it is `"GET /v1/notes"`. Add
+  the query to answer that query alone (`"GET /notes?tag=a"`); a key without one answers every
+  query.
 - A response takes `status` (200 when left out), a body as `json` or as `text`, and `headers`.
   Nothing else: the body is not written at the top level, nor under `body`.
-- A list is answered in order and its last response repeats, which is how a retry is shown failing
-  and then succeeding.
+- A list answers the requests to its key in order, one response each, and its last one repeats.
 
-**A scenario** does not read that file. It answers each effect by its name, from `effects`, so the
-request is never built: what a scenario proves about an HTTP effect is what the app does with its
-result, and `smoke` with the fixture proves the request and the decoding.
+A green `smoke` proves that each request the app sent during the run is one the file answers. It
+does not prove two things:
+
+- **What happens after the run.** `smoke` waits 20 ms after the mount and after each interaction,
+  then stops the app. A request behind a retry's backoff or a `debounce` longer than that is never
+  sent: the rest of a list is not read, and a response the file lacks is not reported. Show a retry
+  in the scenario instead: script the effect's results in order, and add a `{"wait": …}` step
+  longer than the backoffs.
+- **That a body decodes.** A body the decoder refuses resolves the effect as an err, the `.err`
+  reducer takes it, and the run stays green. `smoke` reports it, as `decode failed: missing at
+  .title`, only for an effect that has no `.err` reducer: run `smoke` on a new fixture before the
+  effect has one, or compare the fixture's bodies with the effect's `out` type yourself.
+
+**A scenario** does not read that file. It answers each effect by its name, from `effects`, so no
+request is built and no body is decoded: it proves what the app does with a result, and nothing
+about the request or the shape of the response.
 
 ## Stopping rules
 

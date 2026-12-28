@@ -939,22 +939,25 @@ The headless tiers never reach the network. `kumiki smoke` runs an app's HTTP ef
 ```json
 {
   "GET /quote": { "json": { "text": "Make it work.", "author": "Kent Beck" } },
-  "POST /quotes": [
-    { "status": 503, "text": "busy" },
-    { "status": 201, "json": { "id": 7 } }
+  "GET /quotes": [
+    { "json": [] },
+    { "json": [{ "id": 7, "text": "Make it work." }] }
   ],
+  "POST /quotes": { "status": 503, "text": "busy" },
   "DELETE /quotes/7": { "status": 204 }
 }
 ```
 
-- **A key is a request**: its method in capitals, a space, and the path of its URL from the `/` on. The origin is not part of it, so the `base-url` of `app.http` ([HTTP §6.3.1](./http.md#_6-3-1-injecting-global-headers)) changes no key. A key that carries a query (`"GET /quotes?tag=a"`) answers the request with exactly that query and is looked up first; a key without one answers the path whatever its query.
-- **A value is a response, or a list of responses.** A response is an object of `status` (a whole number from 200 to 599, and 200 when left out), `json` (the body, serialized, with `content-type: application/json` unless `headers` names one), `text` (the body as written; `json` is the body when both are there) and `headers` (an object of strings). A list is answered in order, one response to a request, and its last response repeats: that is how a `retry=` is shown failing and then succeeding.
+- **A key is a request**: its method in capitals, a space, and the path of the URL it is sent to, from the `/` on. The origin is not part of the key and the whole path is, the path of an `app.http` `base-url` ([HTTP §6.3.1](./http.md#_6-3-1-injecting-global-headers)) included: under `https://api.example.com` a request for `/quote` is `"GET /quote"`, and under `https://api.example.com/v1` it is `"GET /v1/quote"`. A key that carries a query (`"GET /quotes?tag=a"`) answers the request with exactly that query and is looked up first; a key without one answers the path whatever its query.
+- **A value is a response, or a list of responses.** A response is an object of `status` (a whole number from 200 to 599, and 200 when left out), `json` (the body, serialized, with `content-type: application/json` unless `headers` names one), `text` (the body as written; `json` is the body when both are there) and `headers` (an object of strings). A list is answered in order, one response to each request the run sends to its key, and its last response repeats.
 - **The file is closed.** A document that is not an object, a key that is not a request, an empty list, a value that is not a response, a key a response does not take, and a `status`, `text` or `headers` of another type are each a problem in the file. The run reports every one of them with the file's path, and does not start. Read leniently, a key no request can match and a body written where no response reads it — at the top of the response, or under `body` — answer something other than what the file says, and the run stays green on it.
 - **A request the fixture does not answer fails the run**, in the phase that sent it: `no HTTP fixture for GET /quote — add "GET /quote" to <dir>/app.http.json (the headless tiers never reach the network)`. The request is not attempted. It fails the run even when the app has an `.err` reducer for it: what the app does with an answer nobody wrote is not what the run was asked to show. A run that has no file to read a fixture from — a source handed to `kumiki_smoke` without a `path` — says that instead: `the run has none: a program run from its file reads the .http.json beside it`.
+- **The run asks only for what the app sends while it lasts.** `kumiki smoke` waits 20 ms after the mount and after each interaction, and then disposes the app, which cancels what is pending. A request that the backoff of a `retry=` or a `debounce` would send later than that is not sent: the responses a list holds for it are not read, and a response the file lacks is not reported. A retry is shown by a scenario, which scripts the effect's results in order and waits past the backoff.
+- **A body the decoder refuses is an answer like any other.** The effect resolves as an err ([HTTP §6.1.4](./http.md#_6-1-4-the-decoder-type)) and its `.err` reducer takes it, as in a browser, so the run stays green: a fixture may answer so on purpose, to show what the app does then. The run fails where an err always fails one, for an effect with no `.err` reducer: `effect "loadQuote" returned an error with no .err reducer: decode failed: missing at .text`.
 
 `kumiki_smoke` reads the fixture beside the `path` it is given, as the verb does.
 
-A scenario does not answer from this file. `kumiki run` replaces each effect's result by the effect's name, from the scenario's `effects` (the effect script, below), so no request is built: a scenario shows what the app does with a result, and `smoke` with the fixture shows the request and its decoding. `kumiki run` installs the fixture all the same, so a file that is not one is refused there too. `kumiki test` runs no effect and reads none.
+A scenario does not answer from this file. `kumiki run` replaces each effect's result by the effect's name, from the scenario's `effects` (the effect script, below), so no request is built and no body is decoded: a scenario shows what the app does with a result, and `smoke` with the fixture shows that the requests the app sends are the ones the file answers. Neither asserts that a response decodes as the type the effect declares. `kumiki run` installs the fixture all the same, so a file that is not one is refused there too. `kumiki test` runs no effect and reads none.
 
 ### Example-corpus guard: runtime truth, not just compilation
 

@@ -730,22 +730,25 @@ headless の層はネットワークに出ない。`kumiki smoke` はアプリ�
 ```json
 {
   "GET /quote": { "json": { "text": "Make it work.", "author": "Kent Beck" } },
-  "POST /quotes": [
-    { "status": 503, "text": "busy" },
-    { "status": 201, "json": { "id": 7 } }
+  "GET /quotes": [
+    { "json": [] },
+    { "json": [{ "id": 7, "text": "Make it work." }] }
   ],
+  "POST /quotes": { "status": 503, "text": "busy" },
   "DELETE /quotes/7": { "status": 204 }
 }
 ```
 
-- **キーはリクエストである**: 大文字のメソッド、空白 1 つ、URL の `/` 以降のパス。オリジンは含まないので、`app.http` の `base-url`（[HTTP §6.3.1](./http.md#_6-3-1-injecting-global-headers)）はどのキーも変えない。クエリを含むキー（`"GET /quotes?tag=a"`）はちょうどそのクエリのリクエストに答え、先に探される。クエリのないキーは、クエリが何であってもそのパスに答える。
-- **値はレスポンス、またはレスポンスのリストである。** レスポンスは `status`（200 から 599 の整数。省略時は 200）、`json`（ボディ。シリアライズされ、`headers` が指定しないかぎり `content-type: application/json` が付く）、`text`（書いたとおりのボディ。両方あるときは `json` がボディになる）、`headers`（文字列のオブジェクト）からなるオブジェクトである。リストはリクエスト 1 つにレスポンス 1 つを順に返し、最後のレスポンスを繰り返す。`retry=` が失敗してから成功する様子はこれで示す。
+- **キーはリクエストである**: 大文字のメソッド、空白 1 つ、リクエストの送り先 URL の `/` 以降のパス。オリジンはキーに含まれず、パスは全体が含まれる。`app.http` の `base-url`（[HTTP §6.3.1](./http.md#_6-3-1-injecting-global-headers)）が持つパスもその一部である。`https://api.example.com` のもとで `/quote` へのリクエストは `"GET /quote"`、`https://api.example.com/v1` のもとでは `"GET /v1/quote"` になる。クエリを含むキー（`"GET /quotes?tag=a"`）はちょうどそのクエリのリクエストに答え、先に探される。クエリのないキーは、クエリが何であってもそのパスに答える。
+- **値はレスポンス、またはレスポンスのリストである。** レスポンスは `status`（200 から 599 の整数。省略時は 200）、`json`（ボディ。シリアライズされ、`headers` が指定しないかぎり `content-type: application/json` が付く）、`text`（書いたとおりのボディ。両方あるときは `json` がボディになる）、`headers`（文字列のオブジェクト）からなるオブジェクトである。リストは、実行がそのキーに送るリクエスト 1 つにつきレスポンス 1 つを順に返し、最後のレスポンスを繰り返す。
 - **ファイルは閉じている。** オブジェクトでない文書、リクエストでないキー、空のリスト、レスポンスでない値、レスポンスが取らないキー、型の違う `status`・`text`・`headers` は、いずれもファイルの問題である。実行はそのすべてをファイルのパスとともに報告し、開始しない。寛容に読むと、どのリクエストにも一致しえないキーや、レスポンスが読まない場所 — レスポンスの直下や `body` の下 — に書いたボディは、ファイルに書いてあるのとは違う答えを返し、実行はそれでも緑のままになる。
 - **fixture が答えないリクエストは実行を失敗させる。** 失敗はそのリクエストを送ったフェーズのものになる: `no HTTP fixture for GET /quote — add "GET /quote" to <dir>/app.http.json (the headless tiers never reach the network)`。リクエストは試みられない。アプリがそのための `.err` reducer を持っていても実行は失敗する。誰も書いていない答えに対してアプリが何をするかは、その実行が示すよう求められたことではないからである。fixture を読むファイルを持たない実行 — `path` なしで `kumiki_smoke` に渡されたソース — は、代わりにそのことを述べる: `the run has none: a program run from its file reads the .http.json beside it`。
+- **実行が尋ねるのは、実行のあいだにアプリが送るリクエストだけである。** `kumiki smoke` は mount のあとと各操作のあとに 20 ms 待ち、それからアプリを dispose する。dispose は保留中のものを取り消す。`retry=` のバックオフや `debounce` がそれより後に送るはずのリクエストは送られない。リストがそのリクエストのために持つレスポンスは読まれず、ファイルに欠けているレスポンスも報告されない。リトライはシナリオで示す。シナリオは effect の結果を順にスクリプトし、バックオフより長く待つ。
+- **デコーダが拒否するボディも、ほかと同じ 1 つの答えである。** effect は err として解決し（[HTTP §6.1.4](./http.md#_6-1-4-decoder-型)）、ブラウザでと同じくその `.err` reducer が受け取るので、実行は緑のままになる。fixture は、そのときアプリが何をするかを示すために、わざとそう答えてよい。実行が失敗するのは、err がいつでも実行を失敗させる場合、つまり `.err` reducer を持たない effect のときである: `effect "loadQuote" returned an error with no .err reducer: decode failed: missing at .text`。
 
 `kumiki_smoke` は、verb と同じく、渡された `path` の隣の fixture を読む。
 
-シナリオはこのファイルから答えない。`kumiki run` は各 effect の結果を、シナリオの `effects`（後述の effect スクリプト）から effect の名前で差し替えるので、リクエストは組み立てられない。シナリオが示すのはアプリが結果をどう扱うかであり、リクエストとそのデコードを示すのは fixture を使う `smoke` である。それでも `kumiki run` は fixture を読み込むので、fixture でないファイルはそこでも拒否される。`kumiki test` は effect を実行せず、fixture も読まない。
+シナリオはこのファイルから答えない。`kumiki run` は各 effect の結果を、シナリオの `effects`（後述の effect スクリプト）から effect の名前で差し替えるので、リクエストは組み立てられず、ボディもデコードされない。シナリオが示すのはアプリが結果をどう扱うかであり、fixture を使う `smoke` が示すのは、アプリの送るリクエストがファイルの答えるリクエストであることである。レスポンスが effect の宣言する型としてデコードできることは、どちらも検証しない。それでも `kumiki run` は fixture を読み込むので、fixture でないファイルはそこでも拒否される。`kumiki test` は effect を実行せず、fixture も読まない。
 
 ### example コーパスガード：コンパイルでなくランタイム真正性
 

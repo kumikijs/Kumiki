@@ -139,6 +139,59 @@ describe("the fetch double answers from the fixture, never from a host", () => {
     const report = await drive(searching, { "GET /quote": OK });
     expect(report.issues.map((i) => i.message)).toEqual([]);
   });
+
+  describe("under a base-url that has a path", () => {
+    const VERSIONED = `${QUOTE}    http   = {base-url: "https://api.example.com/v1"}\n`;
+
+    it("has that path in the key, and the origin out of it", async () => {
+      const report = await drive(VERSIONED, { "GET /v1/quote": OK });
+      expect(report.issues.map((i) => i.message)).toEqual([]);
+      expect(httpRequests()).toEqual(["GET /v1/quote"]);
+    });
+
+    it("is not answered by a key that leaves the path out", async () => {
+      const report = await drive(VERSIONED, { "GET /quote": OK });
+      expect(report.issues.map((i) => i.message).join("\n")).toContain(
+        'no HTTP fixture for GET /v1/quote — add "GET /v1/quote" to',
+      );
+    });
+  });
+});
+
+describe("a smoke run asks the fixture only for what the app sends while it lasts", () => {
+  it("ends before a retry's backoff, so the responses behind it are never read", async () => {
+    const patient = QUOTE.replace("exponential(3, 10ms, 2.0)", "exponential(3, 200ms, 2.0)");
+    const report = await drive(patient, { "GET /quote": [{ status: 503 }, { status: 503 }, OK] });
+    expect(report.ok).toBe(true);
+    expect(httpRequests()).toEqual(["GET /quote"]);
+  });
+
+  it("ends before a debounce, so the request is never sent and needs no response", async () => {
+    const debounced = QUOTE.replace("policy=latest", "policy=debounce(300ms)");
+    const report = await drive(debounced, {});
+    expect(report.ok).toBe(true);
+    expect(httpRequests()).toEqual([]);
+  });
+});
+
+describe("a body the effect's decoder refuses", () => {
+  const NO_QUOTE = { "GET /quote": { json: { wrong: "shape" } } };
+
+  it("goes to the effect's .err reducer, and the run stays green", async () => {
+    const report = await drive(QUOTE, NO_QUOTE);
+    expect(report.ok).toBe(true);
+    expect(httpRequests()).toEqual(["GET /quote"]);
+  });
+
+  it("fails the run of an effect that has no .err reducer", async () => {
+    const unhandled = QUOTE.replace(/^reducer failed .*\n/m, "");
+    const report = await drive(unhandled, NO_QUOTE);
+    expect(report.issues.map((i) => i.message)).toEqual([
+      expect.stringContaining(
+        'effect "fetchQuote" returned an error with no .err reducer: decode failed: missing at .text',
+      ),
+    ]);
+  });
 });
 
 describe("a fixture that is there, and one that is not", () => {
