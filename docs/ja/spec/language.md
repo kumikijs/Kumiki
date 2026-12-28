@@ -675,8 +675,8 @@ issue.copy(status=Done, priority=High)
 | 構文 | 意味 |
 |---|---|
 | `$1`, `$2`, ... | `effect-event` の bind 順、`fn` 内では引数順、**tile 内ではその tile の `in=` 引数**（`$1` のみ — tile が取る positional 引数は1つ）、effect の `map-request` と `latest-per-key` の key 内ではその effect の `in=` の入力（`$1` のみ、[§1.5.2](#_1-5-2-意味)） |
-| `$el` | `ui.*` イベントの発火元 tile の `{...}` props |
-| `$event` | `ui.*` イベント、`app.error`、`route.error` のペイロード |
+| `$el` | `ui.*` イベントの発火元 tile の `{...}` props と、イベントがそれに加えるもの（[標準ライブラリ §2.3.12](./stdlib.md#_2-3-12-what-an-event-carries)） |
+| `$event` | `app.error`、`route.error` のペイロード。`ui.*` イベントでは `$el` と同じレコード |
 | `$route` | route.enter / route.leave / route.error 時の Route と、link のプリフェッチ対象 — それ以外では束縛されない（[ルーティング §3.4](./routing.md#_3-4-ルートライフサイクル)）。他の reducer は `route` slot を読む |
 
 後ろの 3 つのうちどれが束縛されるかは、reducer のトリガで決まる：
@@ -705,7 +705,9 @@ issue.copy(status=Done, priority=High)
 
 > **2つ目の束縛は effect が emit されたときの入力であり、`in=` が宣言する型を持つ。** 標準 effect のものは、[標準ライブラリ §2.6](./stdlib.md#_2-6-標準-effect) が与える `in=` である。入力の全体であって、`latest-per-key` policy がそこから読むキーではない。`effect updateNote … in=Note … policy=latest-per-key($1.id)` なら `updateNote.ok(_, $note)` は `$note : Note` を束縛し、ノートの id は `$note.id` である。`Map(NoteId, Note)` に対する `notes.has($note)` は **E0201**、`$note.idd` は **E0108** になる。id を束縛するのは、入力が id そのものである effect（`in=NoteId`）だけである。何も渡さない emit（`in=Unit` の effect）の入力は `()` である。
 
-> **`$route` は `Route` であり、panic の `$event` は型を持つ。** `route.enter` / `route.leave` / `route.error` の reducer では、`$route` は標準の `Route` 型を持つ —— `route` slot がどこでもそうであるように（[ルーティング §3.2](./routing.md#_3-2-current-route-state)）。それ以外のトリガの[プリフェッチ](./routing.md#_3-8-prefetch)対象は、それを宣言された型なしで読む：自分のトリガで発火したときは空だからだ。`app.error` reducer の `$event` は標準の `PanicInfo` であり、`route.error(<pattern>)` reducer のものは `RouteErrorInfo` —— 同じフィールドに、その reducer が指す `pattern` が乗ったもの —— である（[ライフサイクル §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)）。したがって `Int` の slot への `n := $route.path` は **E0201** であり、`$event.mesage` は **E0108** である。それ以外のトリガの `$event` は宣言された型を持たない。
+> **`$route` は `Route` であり、panic の `$event` は型を持つ。** `route.enter` / `route.leave` / `route.error` の reducer では、`$route` は標準の `Route` 型を持つ —— `route` slot がどこでもそうであるように（[ルーティング §3.2](./routing.md#_3-2-current-route-state)）。それ以外のトリガの[プリフェッチ](./routing.md#_3-8-prefetch)対象は、それを宣言された型なしで読む：自分のトリガで発火したときは空だからだ。`app.error` reducer の `$event` は標準の `PanicInfo` であり、`route.error(<pattern>)` reducer のものは `RouteErrorInfo` —— 同じフィールドに、その reducer が指す `pattern` が乗ったもの —— である（[ライフサイクル §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)）。したがって `Int` の slot への `n := $route.path` は **E0201** であり、`$event.mesage` は **E0108** である。
+
+> **`ui.*` トリガの `$el` と `$event` は tile が型を与える。** どちらも同じ 1 つのレコードを指す：イベントが発火した要素のデータ prop と、イベントが加えるフィールドであり、後者は tile の種類とイベントごとに [標準ライブラリ §2.3.12](./stdlib.md#_2-3-12-what-an-event-carries) に挙げる。したがってテキストの `input` に対する `ui.input(Field)` では、`Int` の slot への `n := $event.value` は **E0201** であり、`$event.vaule` は **E0108** である。どの要素も何も渡さない reducer、たとえばどのハンドラ prop も名指さない `ui.click(_)` の reducer は、どちらも宣言された型なしで読む。
 
 > **`fn` 内の positional は引数である。** `$1` は1番目の引数、`$2` は2番目の引数で、値も型もその引数が宣言するものと同じである。したがって `fn plus(a: Int, b: Int) -> Int = $1 + $2` は `a + b` である。positional は引数1つにつき1つだけあり、引数を持たない `fn` の `$1` や、引数が1つの `fn` の `$2` は未定義参照（**E0103**）になる。body 内のフラグメントは自分の `$1` / `$2` を束縛し、それが `fn` のものを隠す：`fn dbl(xs: List(Int)) -> List(Int) = $1.map($1 * 2)` では、レシーバは `xs` で、フラグメントの `$1` は各要素である。
 

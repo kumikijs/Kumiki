@@ -75,6 +75,7 @@ import {
   severityOf,
   wildcardText,
 } from "./context.ts";
+import { payloadFieldError } from "./event-payload.ts";
 import { currentFnName } from "./fn.ts";
 import { fragmentAnswerType, withAnyT } from "./fragment-answer.ts";
 import {
@@ -232,6 +233,24 @@ function shownValue(e: Expr): Expr | undefined {
     default:
       return undefined;
   }
+}
+
+/** Whether `field` is none the event hands over as `base`, which is reported here. */
+function refusePayloadField(
+  base: Expr,
+  field: string,
+  pos: Pos,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): boolean {
+  if (base.kind !== "Ref" || ctx.uiEvent === undefined) return false;
+  const { payload } = ctx.uiEvent;
+  // A `let` or a pattern may have taken the name.
+  if (ctx.localTypes.get(base.name) !== payload.type) return false;
+  if (classifyMember(payload.type, field, sym) !== "unknown") return false;
+  errors.push(payloadFieldError(base.name, field, ctx.uiEvent, pos));
+  return true;
 }
 
 export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx: Ctx): void {
@@ -436,6 +455,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         return;
       }
       checkExpr(e.base, sym, errors, ctx);
+      if (refusePayloadField(e.base, e.field, e.pos, sym, errors, ctx)) return;
       classifyFieldAccess(e, sym, errors, ctx);
       if (e.accessKind === "shortcut") {
         refuseElements(inferType(e.base, sym, ctx), e.field, e.pos, sym, errors);
@@ -447,6 +467,10 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
     case "Index": {
       checkExpr(e.base, sym, errors, ctx);
       checkExpr(e.index, sym, errors, ctx);
+      if (e.index.kind === "Str") {
+        const { value, pos } = e.index;
+        if (refusePayloadField(e.base, value, pos, sym, errors, ctx)) return;
+      }
       checkIndexStep(inferType(e.base, sym, ctx), e.index, "read", e.index.pos, sym, errors, ctx);
       return;
     }

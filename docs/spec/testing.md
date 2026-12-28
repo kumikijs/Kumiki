@@ -38,7 +38,7 @@ what it is:
 | `no-panics` / `no-errors` in an `episode-test`'s `expect` | the literal `true` | [E0201](./errors.md#e0201-type-mismatch), [E0718](./errors.md#e0718-test-expects-nothing) |
 | a `delay` mock's milliseconds | an `Int`, a count of milliseconds | [E0201](./errors.md#e0201-type-mismatch) |
 | a slot value (in `given.slots`, `expect.slots` or `slots-equal`), an `expect.effects` argument, a `given.mocks` payload | a value of the slot's declared type, the effect's `in=` type, the effect's `out=` half | [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
-| a `given.event` field, when the test runs a reducer whose trigger types `$event` | a field of that type, holding a value of the field's type | [E0108](./errors.md#e0108-undef-member), [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
+| a `given.event` field, when the test runs a reducer whose `$event` has a type | a field of that type, holding a value of the field's type | [E0108](./errors.md#e0108-undef-member), [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
 | a `given.event` field, when the test runs a reducer an effect's outcome triggers | `value` on `.ok` or `error` on `.err`, and `key`, holding a value of the type the trigger's bind has | [E0108](./errors.md#e0108-undef-member), [E0201](./errors.md#e0201-type-mismatch), [E0213](./errors.md#e0213-call-arity-mismatch), [E0214](./errors.md#e0214-missing-record-field), [E0215](./errors.md#e0215-unknown-record-field), [E0216](./errors.md#e0216-unknown-variant) |
 | a `given` / `expect` **section** key | one of the closed set that kind accepts | [E0714](./errors.md#e0714-test-section-unknown) |
 
@@ -197,8 +197,16 @@ both kinds, each reads the fields the test leaves out as its own type's, and the
 hands the reducer no `$el`, and a reducer that reads one is **E0245**. A
 field neither type declares, which an `el` value the checker cannot type can
 still carry, fails the test rather than reaching the reducer.
-On every other trigger but an effect's outcome `$event` has no declared type,
-and its payload is not checked.
+
+A `ui.*` reducer's payload is the record [Standard Library
+§2.3.12](./stdlib.md#_2-3-12-what-an-event-carries) gives the element the event
+fires on, and a test's is held to it: on `ui.key(Field)`,
+`{type: ui.key, target: Field, keyy: "Enter"}` is **E0108** and `key: 13` is
+**E0201**. A field only some of the trigger's elements hand over may be written,
+since the event may be one of theirs. Nothing is filled in here: the reducer
+reads the fields the test writes and no others, so a test writes each one the
+reducer reads. A payload is not checked where the trigger has no such record,
+as `ui.click(_)` has none.
 
 A reducer an effect's outcome triggers is handed the result by position, as a
 delivered result is: `<effect>.ok($value, $input)` / `<effect>.err($error, $input)`
@@ -219,8 +227,8 @@ value ([§8.5](#_8-5-effect-mock)): leaving it out is **E0214**, at the
 the trigger binds as `_`, or does not bind, may be left out, and holds any value
 when it is written. The same holds for a reducer a `property-test`'s invariant runs, and an `app.error` or `route.error` reducer it
 runs as well reads none of the three fields, which do not fail the test there.
-Where the invariant also runs a reducer whose trigger types no `$event`, and
-none whose trigger does, that reducer reads whatever field the test writes, so
+Where the invariant also runs a reducer whose `$event` has no declared type, and
+none whose `$event` does, that reducer reads whatever field the test writes, so
 a field the outcome does not have is not reported; `el` still is, since it
 stands for the payload the outcome is read from. Without this, `$e` would be
 undefined whatever the test wrote: a test of

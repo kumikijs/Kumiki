@@ -18,10 +18,12 @@ import {
 } from "../ast.ts";
 import { callsBuiltin } from "../builtin-calls.ts";
 import type { PlaysWithoutKey } from "../loop-places.ts";
+import type { UiEvent } from "./event-payload.ts";
 import { type NestedScopes, nestedScopes } from "./nested-scopes.ts";
 import type { ReducerCallers } from "./payload-binds.ts";
 import type { ShownTheme } from "./theme.ts";
 import type { TileKinds, WrittenTexts } from "./tile-collect.ts";
+import type { TileElements } from "./tile-elements.ts";
 
 export type Severity = "error" | "warning";
 
@@ -149,6 +151,10 @@ export type SymbolTable = {
   elReads: ElReads;
   /** The builtin kinds each tile renders, along the edges each check follows. */
   tileKinds: TileKinds;
+  /** The elements an event reaches, and what each is written with. */
+  elements: TileElements;
+  /** The scope each call in a tile's body reads its props in, once that tile is checked. */
+  callScopes: WeakMap<TileExpr, Ctx>;
   playsWithoutKey: PlaysWithoutKey;
   // The program's own tags come first, so a did-you-mean tie goes to one of them.
   constructorTags: ReadonlySet<string>;
@@ -214,6 +220,10 @@ export type Ctx = {
   localBinders: Map<string, LocalBinder>;
   runReducerScope?: boolean;
   wildcardsReportedElsewhere?: boolean;
+  /** What a `ui.*` trigger hands the reducer as `$el` and `$event`, where that is known. */
+  uiEvent?: UiEvent;
+  /** Where a tile's own body is checked: each call in it is noted with the scope its props are read in. */
+  callScopes?: WeakMap<TileExpr, Ctx>;
   /** The payload names no call of the reducer can be relied on to fill, each with what a read of it is told. */
   unfilledBinds?: ReadonlyMap<string, string>;
   routeReadsSeen?: { name: string; pos: Pos }[];
