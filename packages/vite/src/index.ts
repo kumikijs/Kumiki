@@ -431,17 +431,6 @@ export function kumiki(given: KumikiPluginOptions = {}): Plugin {
       if (file === null) return null;
       const source = recompiles ? sourceOf(file) : code;
 
-      // Without the registry, `theme.icons` alone defines the strict-icons domain.
-      let iconNames: string[] = [];
-      if (options.strictIcons) {
-        const registry = await resolveBuiltinIcons(file);
-        if (registry) {
-          iconNames = Object.keys(registry);
-        } else {
-          this.warn("strictIcons: @kumikijs/icons not resolved; checking against theme.icons only");
-        }
-      }
-
       // Not bounded by Vite's `root`: `kumiki dev` makes the `.kumiki` file's own directory the root so the static `import App` resolves, and a manifest that `kumiki check` reads has to be the manifest the dev server reads. One rule — up to the nearest `package.json` — is the only way every tool agrees about one file.
       let caps: CapabilityLookup;
       try {
@@ -451,7 +440,7 @@ export function kumiki(given: KumikiPluginOptions = {}): Plugin {
       }
 
       const base = options.base ?? config?.base;
-      const baseOpts = {
+      const compileOpts = {
         runtimeSpecifier: RUNTIME_SPECIFIER,
         exportApp: true,
         ...(options.bundle
@@ -460,47 +449,31 @@ export function kumiki(given: KumikiPluginOptions = {}): Plugin {
         ...(base === undefined ? {} : { base }),
         capabilities: caps,
         ...(options.strictA11y ? { strictA11y: true as const } : {}),
-        ...(options.strictIcons ? { strictIcons: true as const, iconNames } : {}),
+        ...(options.strictIcons ? { strictIcons: true as const } : {}),
         ...(options.strictSelectorId ? { strictSelectorId: true as const } : {}),
         ...(options.slotTypeKeys ? { slotTypeKeys: true as const } : {}),
-      } as const;
+        ...(await resolveBuiltinIcons(file)),
+      };
 
       // A lex or parse error leaves `compile` as an exception rather than a result.
-      let first: CompileResult;
+      let result: CompileResult;
       try {
-        first = compile(source, baseOpts);
+        result = compile(source, compileOpts);
       } catch (e) {
         reportThrown(this, e, file);
       }
       // Emitted before the error bail-out: `this.error` throws, and warnings found alongside a fatal error would be lost.
-      for (const w of first.warnings) {
+      for (const w of result.warnings) {
         this.warn({
           message: worded(w),
           loc: locOf(file, w.pos),
         });
       }
-      if (first.kind !== "ok") {
-        const detail = first.errors.map((e) => `  ${worded(e)}`).join("\n");
+      if (result.kind !== "ok") {
+        const detail = result.errors.map((e) => `  ${worded(e)}`).join("\n");
         const message = `Kumiki compile failed (${file}):\n${detail}`;
-        const head = first.errors[0];
+        const head = result.errors[0];
         this.error({ message, id: file, ...(head ? { loc: locOf(file, head.pos) } : {}) });
-      }
-
-      // Re-codegen with only the icons the first pass used, so unused paths never reach the output.
-      let result = first;
-      if (first.usedIcons.length > 0) {
-        const registry = await resolveBuiltinIcons(file);
-        if (registry) {
-          const subset: Record<string, string> = {};
-          for (const name of first.usedIcons) {
-            const path = registry[name];
-            if (typeof path === "string") subset[name] = path;
-          }
-          if (Object.keys(subset).length > 0) {
-            const second = compile(source, { ...baseOpts, icons: subset });
-            if (second.kind === "ok") result = second;
-          }
-        }
       }
 
       if (options.types) writeIfChanged(`${file}.gen.ts`, generateDts(result.program));

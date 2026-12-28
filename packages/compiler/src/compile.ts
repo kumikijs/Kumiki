@@ -45,7 +45,10 @@ export type ExtendedCodegenOptions = CodegenOptions & {
   strictA11y?: boolean;
   strictIcons?: boolean;
   strictSelectorId?: boolean;
+  /** The names `strictIcons` accepts beside those of `theme.icons`; without it, those of `icons`. */
   iconNames?: Iterable<string>;
+  /** Why there are no `icons`: a program that names a built-in icon is warned with it. */
+  iconSetMissing?: string;
 };
 
 /** Inline a runtime bundle into generated module code, stripping the bridging import/export lines. */
@@ -73,7 +76,8 @@ export function compile(source: string, opts: ExtendedCodegenOptions): CompileRe
     ...(opts.strictA11y ? { strictA11y: true } : {}),
     ...(opts.strictIcons ? { strictIcons: true } : {}),
     ...(opts.strictSelectorId ? { strictSelectorId: true } : {}),
-    ...(opts.iconNames ? { iconNames: opts.iconNames } : {}),
+    iconNames: opts.iconNames ?? Object.keys(opts.icons ?? {}),
+    ...(opts.iconSetMissing === undefined ? {} : { iconSetMissing: opts.iconSetMissing }),
   });
   const errors = diags.filter((d) => severityOf(d) === "error");
   const warnings = diags.filter((d) => severityOf(d) === "warning");

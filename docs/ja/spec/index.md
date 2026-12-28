@@ -156,6 +156,7 @@ AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#
 | [E0402](./errors.md#e0402-motion-invalid-timing) | `motion-invalid-timing` | tile | スタイル |
 | [E0403](./errors.md#e0403-motion-malformed) | `motion-malformed` | tile | スタイル |
 | [W0227](./errors.md#w0227-transition-without-key-warning) | `transition-without-key` | tile | スタイル |
+| [W0228](./errors.md#w0228-icon-set-missing-warning) | `icon-set-missing` | tile | スタイル |
 | [E0601](./errors.md#e0601-duplicate-write) | `duplicate-write` | reducer | コア |
 | [E0602](./errors.md#e0602-unassignable-member) | `unassignable-member` | reducer / tile | コア |
 | [E0701](./errors.md#e0701-a11y-button) | `a11y-button` | tile | ライフサイクル |

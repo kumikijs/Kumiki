@@ -149,43 +149,37 @@ export function resolveCapabilities(kumikiFilePath: string): string[] {
   return resolveCapabilityManifest(kumikiFilePath).capabilities;
 }
 
-const ICON_REGISTRY_CACHE = new Map<string, Record<string, string> | null>();
-export async function resolveBuiltinIcons(
-  kumikiFilePath: string,
-): Promise<Record<string, string> | null> {
-  const baseDir = directoryOf(kumikiFilePath);
-  if (ICON_REGISTRY_CACHE.has(baseDir)) return ICON_REGISTRY_CACHE.get(baseDir) ?? null;
-  let resolved: string;
+/** The built-in icon set, or why there is none, as `check` and `compile` take it. */
+export type BuiltinIcons =
+  | { icons: Record<string, string>; iconNames: string[] }
+  | { iconSetMissing: string };
+
+/**
+ * The icon set a program is drawn with: the one its project has, and otherwise the one this
+ * toolchain came with. Without a program, no module of any project is run to find it.
+ */
+export async function resolveBuiltinIcons(kumikiFilePath?: string): Promise<BuiltinIcons> {
+  let own: string | null = null;
   try {
-    const require = createRequire(join(baseDir, "_"));
-    resolved = require.resolve("@kumikijs/icons");
+    if (kumikiFilePath !== undefined) own = projectIconSet(directoryOf(kumikiFilePath));
+    const { ALL_ICONS } = own === null ? await import("@kumikijs/icons") : await import(own);
+    if (!ALL_ICONS || typeof ALL_ICONS !== "object") throw new Error("it exports no ALL_ICONS");
+    const icons = Object.fromEntries(
+      Object.entries(ALL_ICONS).filter((e): e is [string, string] => typeof e[1] === "string"),
+    );
+    return { icons, iconNames: Object.keys(icons) };
   } catch (e) {
-    const code = (e as NodeJS.ErrnoException).code;
-    if (code !== "MODULE_NOT_FOUND") {
-      console.error(`@kumikijs/icons resolution failed: ${(e as Error).message}`);
-    }
-    ICON_REGISTRY_CACHE.set(baseDir, null);
-    return null;
+    const reason = e instanceof Error ? e.message : String(e);
+    return { iconSetMissing: own === null ? reason : `${own}: ${reason}` };
   }
+}
+
+/** The URL of the `@kumikijs/icons` that `dir` resolves, or null where the project has none. */
+function projectIconSet(dir: string): string | null {
   try {
-    const mod = (await import(pathToFileURL(resolved).href)) as {
-      ALL_ICONS?: Record<string, unknown>;
-    };
-    const all = mod.ALL_ICONS;
-    if (!all || typeof all !== "object") {
-      console.error(`@kumikijs/icons at ${resolved}: missing or invalid ALL_ICONS export`);
-      ICON_REGISTRY_CACHE.set(baseDir, null);
-      return null;
-    }
-    const filtered: Record<string, string> = {};
-    for (const [k, v] of Object.entries(all)) {
-      if (typeof v === "string") filtered[k] = v;
-    }
-    ICON_REGISTRY_CACHE.set(baseDir, filtered);
-    return filtered;
+    return pathToFileURL(createRequire(resolve(dir, "_")).resolve("@kumikijs/icons")).href;
   } catch (e) {
-    console.error(`@kumikijs/icons import failed: ${(e as Error).message}`);
-    ICON_REGISTRY_CACHE.set(baseDir, null);
-    return null;
+    if ((e as NodeJS.ErrnoException).code === "MODULE_NOT_FOUND") return null;
+    throw e;
   }
 }

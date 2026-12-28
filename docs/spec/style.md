@@ -368,7 +368,9 @@ icon(name="check") {size: "md", color: "success"}
 
 ### 4.8.1 Built-in set
 
-A closed set of names ships in `@kumikijs/icons` (Heroicons v2 Solid, 24×24 single-path, fill-based). The toolchain — `@kumikijs/vite` and the `kumiki` CLI — scans compiled tiles for `icon(name=<literal>)` calls and bakes only the referenced path data into the generated `App.icons`, so apps that don't use icons pay zero bundle cost.
+A closed set of names ships in `@kumikijs/icons` (Heroicons v2 Solid, 24×24 single-path, fill-based). The toolchain — `@kumikijs/vite`, the `kumiki` CLI and the MCP server — brings the package with it, so there is nothing to install for it: it scans compiled tiles for `icon(name=<literal>)` calls and bakes only the referenced path data into the generated `App.icons`, so apps that don't use icons pay zero bundle cost.
+
+A project that installs `@kumikijs/icons` itself is drawn with the version it has. The MCP server is the exception: it builds and runs a program with its own set, so that it runs no module of the project. Where the set cannot be read, as after an incomplete install, `check`, `build` and the Vite plugin warn with the reason ([W0228](./errors.md#w0228-icon-set-missing-warning)).
 
 Names in the initial set, grouped by intent:
 
@@ -403,8 +405,6 @@ theme MyTheme = {
 ```
 
 Resolution order at render time: `theme.icons[name]` → compile-baked built-in (`App.icons[name]`) → fallback to a `[name]` placeholder. The placeholder keeps unknown names visible without crashing the render, which surfaces typos during smoke runs.
-
-Standalone apps (no `@kumikijs/icons` installed) can still use `icon(name=…)` — just register every name they need through `theme.icons`.
 
 ### 4.8.4 Strict mode
 

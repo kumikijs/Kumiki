@@ -2163,6 +2163,20 @@ tile Todos = column(for t in todos card(text(t.title)) {transition: "fade"})
 
 **修正**：要素と一緒に動く key を行に与える：`{key: t.id.show, transition: "fade"}`。
 
+### W0228 `icon-set-missing` (warning)
+
+プログラムが組み込みのアイコンを名指しているのに、ツールチェインが `@kumikijs/icons` を読めない。
+
+> `the built-in icons could not be read, so this icon, and every other that no theme.icons names, is drawn as its name in brackets: <理由>`
+
+セットは、プロジェクトが自分で入れたものか、ツールチェインが伴うものである（[スタイル §4.8.1](./style.md#_4-8-1-組み込みセット)）。`<理由>` は、それを読もうとしたときのエラーである。パッケージが見つからないか、プロジェクトの持つものを読み込めないかのどちらかで、後者ではそのパスが付く。
+
+報告は、`theme.icons` のどのブロックにもない名前をリテラルで書いた最初の `icon` の位置で 1 度だけ行う。プログラムの使うアイコンがテーマのものだけなら、報告しない。
+
+アプリは動き、欠けるのはアイコンだけなので、これは警告である。`--strict-icons` のもとでは、名前ごとの [E0704](#e0704-unknown-icon) も報告される。
+
+**修正**：Kumiki のパッケージを入れ直すか、`@kumikijs/icons` をプロジェクトに入れるか、名前を `theme.icons` に登録する。
+
 ## E06xx — reducer の書き込み規則
 
 ### E0601 `duplicate-write`
@@ -2287,9 +2301,9 @@ strict-icons 検査は `check(program, { strictIcons: true, iconNames })` で有
 
 > `Unknown icon name "<x>" — not in @kumikijs/icons or any theme.icons block`
 
-リテラルの `icon(name="<x>")` または `icon() {name: "<x>"}` 参照のうち、`check()` に渡された `iconNames`（通常は `@kumikijs/icons` の `ALL_ICONS` キー集合）にも、ソース内のどの `theme.icons` ブロックにも含まれない名前。動的な `icon(name=<expr>)` は check 時に解決不能なので対象外で、ランタイムのプレースホルダにフォールバックする（[スタイル §4.8.4](./style.md#_4-8-4-strict-mode) 参照）。
+リテラルの `icon(name="<x>")` または `icon() {name: "<x>"}` 参照のうち、`check()` に渡された `iconNames`（ツールチェインでは `@kumikijs/icons` の名前）にも、ソース内のどの `theme.icons` ブロックにも含まれない名前。動的な `icon(name=<expr>)` は check 時に解決不能なので対象外で、ランタイムのプレースホルダにフォールバックする（[スタイル §4.8.4](./style.md#_4-8-4-strict-mode) 参照）。
 
-**修正**：タイポを直す、カスタムパスを `theme.icons` に登録する、または `@kumikijs/icons` をインストールして組み込み名を有効化する。
+**修正**：タイポを直す、カスタムパスを `theme.icons` に登録する、または、組み込みセットに後から加わった名前なら Kumiki を更新する。
 
 テスト DSL 不変条件（現時点では E0712 / E0713 / E0714 / E0715 / E0716 / E0717 / E0718。E0710–E0719 はこの用途のために予約）は test 系定義の内部でのみ発火し、オプトインフラグを必要としない。
 

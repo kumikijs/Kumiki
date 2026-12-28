@@ -70,6 +70,8 @@ export function check(
     strictIcons?: boolean;
     strictSelectorId?: boolean;
     iconNames?: Iterable<string>;
+    /** Why the built-in icon set could not be read: a program that names one is warned with it. */
+    iconSetMissing?: string;
     capabilities?: RegisteredCapabilities;
     requireApp?: boolean;
     /** Also reports what only follows from another diagnostic, with `followsFrom` set. */
@@ -85,6 +87,16 @@ export function check(
     }
   }
   const errors = checkAll(program, opts?.capabilities ?? [], iconDomain);
+  const undrawn = errors.find((e) => e.code === "E0704");
+  if (opts?.iconSetMissing !== undefined && undrawn !== undefined) {
+    errors.push({
+      code: "W0228",
+      severity: "warning",
+      kind: "icon-set-missing",
+      message: `the built-in icons could not be read, so this icon, and every other that no theme.icons names, is drawn as its name in brackets: ${opts.iconSetMissing}`,
+      pos: undrawn.pos,
+    });
+  }
   const [first, ...extras] = program.defs.filter((d): d is AppDef => d.kind === "AppDef");
   if (first === undefined && opts?.requireApp !== false) {
     errors.push({

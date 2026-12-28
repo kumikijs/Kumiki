@@ -58,6 +58,7 @@ export type CodegenOptions = {
   runtimeParts?: boolean;
   /** Reads an `episode-test`'s `load` file; without it, such a test fails instead of replaying nothing. */
   readEpisodeLog?: (relativePath: string) => string;
+  /** The built-in icon set. The app carries the path data of the icons it names, and no other. */
   icons?: Record<string, string>;
   /**
    * Give each slot a key of its type (`typeKey`), which `kumiki dev` compares on a hot update to

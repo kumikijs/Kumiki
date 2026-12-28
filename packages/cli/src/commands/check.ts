@@ -51,22 +51,11 @@ export async function checkCmd(
 ): Promise<void> {
   const inputPath = sourceFileArg(inputArg);
   const store = load(inputPath);
-  let iconNames: string[] = [];
-  if (strictIcons) {
-    const registry = await resolveBuiltinIcons(inputPath);
-    if (registry) {
-      iconNames = Object.keys(registry);
-    } else {
-      console.error(
-        "note: --strict-icons: @kumikijs/icons not resolved; checking against theme.icons only",
-      );
-    }
-  }
   const all = check(store.program, {
     strictA11y,
     strictIcons,
     strictSelectorId,
-    iconNames,
+    ...(await resolveBuiltinIcons(inputPath)),
     capabilities: capsFor(inputPath),
     followOns: true,
   });

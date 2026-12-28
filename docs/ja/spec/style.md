@@ -368,7 +368,9 @@ icon(name="check") {size: "md", color: "success"}
 
 ### 4.8.1 組み込みセット
 
-閉じた名前集合を `@kumikijs/icons` が提供する（Heroicons v2 Solid、24×24、単一パス、fill ベース）。ツールチェイン（`@kumikijs/vite` と `kumiki` CLI）はコンパイル済みタイルから `icon(name=<リテラル>)` 呼び出しを走査し、参照された分のパスデータだけを生成後の `App.icons` に焼き込む。アイコンを使わないアプリのバンドルコストはゼロ。
+閉じた名前集合を `@kumikijs/icons` が提供する（Heroicons v2 Solid、24×24、単一パス、fill ベース）。ツールチェイン（`@kumikijs/vite`、`kumiki` CLI、MCP サーバ）はこのパッケージを伴うので、そのために入れるものはない。ツールチェインはコンパイル済みタイルから `icon(name=<リテラル>)` 呼び出しを走査し、参照された分のパスデータだけを生成後の `App.icons` に焼き込む。アイコンを使わないアプリのバンドルコストはゼロ。
+
+プロジェクトが `@kumikijs/icons` を自分で入れていれば、その版で描画する。MCP サーバは例外で、プロジェクトのモジュールを実行しないように、自分のセットでプログラムをビルドし実行する。インストールが不完全なときのようにセットを読めなければ、`check`・`build`・Vite プラグインが理由とともに警告する（[W0228](./errors.md#w0228-icon-set-missing-warning)）。
 
 初期セットの名前を用途別に示す：
 
@@ -403,8 +405,6 @@ theme MyTheme = {
 ```
 
 レンダリング時の解決順は `theme.icons[name]` → コンパイル時に焼き込んだ組み込み（`App.icons[name]`）→ `[name]` プレースホルダへのフォールバック。プレースホルダは未知の名前をレンダリングを壊さずに可視化するので、smoke 実行でタイポが表に出る。
-
-`@kumikijs/icons` を入れないスタンドアロンのアプリでも `icon(name=…)` は使える——必要な名前をすべて `theme.icons` に登録すればよい。
 
 ### 4.8.4 strict モード {#_4-8-4-strict-mode}
 
