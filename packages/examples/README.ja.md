@@ -24,7 +24,7 @@
 |---|---|---|
 | [01-counter](./apps/01-counter/) | 25 行 | slot / reducer / tile / イベント |
 | [02-todomvc](./apps/02-todomvc/) | 168 行 | todo の `Map`・フィルタ・`bind` と `error(field=…)` を使うフォーム・localStorage 永続化 |
-| [03-blog](./apps/03-blog/) | 423 行 | ルーティング・HTTP fetch・サスペンス |
+| [03-blog](./apps/03-blog/) | 442 行 | ルーティング・HTTP fetch・サスペンス |
 | [04-issue-tracker](./apps/04-issue-tracker/) | 727 行 | CRUD・`Map`・`Option` バリアント・フォーム・日付 |
 | [05-project-management](./apps/05-project-management/) | 1222 行（12 ファイル） | 機能ごとに分けたプログラム・入れ子データ・カンバン・コメント・タグ・テーマ切替 |
 | [06-expenses](./apps/06-expenses/) | 56 行 | `Map` + `fold` の集計・`Int.parse`・合計を変えないフィルタ |
