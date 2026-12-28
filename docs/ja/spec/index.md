@@ -519,6 +519,8 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `336-field-tile-binds-by-key.kumiki` | type, slot, tile | フォーム | [§5.1.1](./forms.md#_5-1-1-elements-that-support-bind) |
 | `337-fn-named-like-a-binding.kumiki` | slot, reducer, tile, fn | コア | [§1.8.5](./language.md#_1-8-5-calling-from-tile-reducer) |
 | `338-property-reads-slots.kumiki` | slot, reducer, tile | テスト | [§8.3.1](./testing.md#_8-3-1-構文) |
+| `340-optimistic-update.kumiki` | type, slot, effect, reducer, tile | HTTP/Storage | [§6.8.3](./http.md#_6-8-3-楽観的更新-サーバ同期) |
+| `341-password-confirmation.kumiki` | slot, effect, reducer, tile, fn | フォーム | [§5.6.1](./forms.md#_5-6-1-フォーム横断の例) |
 | `342-tile-call-as-child.kumiki` | slot, reducer, tile, fn | コア | [§1.7.1](./language.md#_1-7-1-構文) |
 | `345-test-seed-reads-declared-values.kumiki` | slot, reducer, tile | テスト | [§8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes) |
 | `347-tile-mount-each-entry.kumiki` | slot, reducer, tile | ライフサイクル | [§7.1](./lifecycle.md#_7-1-list-of-lifecycle-events) [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |

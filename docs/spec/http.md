@@ -584,23 +584,46 @@ A change made within the 300 ms before the page is closed or reloaded, or the ap
 ### 6.8.3 Optimistic Update + Server Sync
 
 ```kumiki fragment
+type TodoId = nominal Text where uuid
+type Todo   = {id: TodoId, text: Text, done: Bool, pending: Bool}
+
+slot todos : Map(TodoId, Todo) = {}
+slot draft : Text              = ""
+
+effect createOnServer cap=http.post
+                      in={text: Text, clientId: TodoId}
+                      out=Result({id: TodoId, text: Text, done: Bool}, HttpError)
+                      map-request={
+                          url: "/api/todos",
+                          body: Json({text: $1.text}),
+                          decode: Decoder.Json({id: TodoId, text: Text, done: Bool})
+                      }
+
 reducer addOptimistic
     on=ui.submit(NewTodoForm)
-    do= let id = TodoId.fresh()
-        todos[id] := {id, text=draft, done=false, pending=true}
+    do= let id   = TodoId.fresh()
+        let text = draft
+        todos[id] := {id: id, text: text, done: false, pending: true}
         draft := ""
-        emit createOnServer({text: draft, clientId: id.show})
+        emit createOnServer({text: text, clientId: id})
 
 reducer addOk
-    on=createOnServer.ok($serverTodo, $clientId)
-    do= todos := todos.remove(TodoId.parse($clientId).get-or(""))
-        todos[$serverTodo.id] := $serverTodo
+    on=createOnServer.ok($saved, $sent)
+    do= todos := todos.remove($sent.clientId)
+        todos[$saved.id] := {id: $saved.id, text: $saved.text, done: $saved.done, pending: false}
 
 reducer addErr
-    on=createOnServer.err($e, $clientId)
-    do= todos := todos.remove(TodoId.parse($clientId).get-or(""))
-        emit toast({kind: "error", text: "Failed to save"})
+    on=createOnServer.err($error, $sent)
+    do= todos := todos.remove($sent.clientId)
+        draft := if draft == "" then $sent.text else draft
+        emit toast({kind: "error", text: "Could not save: " + $sent.text})
 ```
+
+- `$sent`, the second argument of a result, is the whole input the effect was emitted with. The row is found by `$sent.clientId`, so each save finds its own whichever answers first.
+- A reducer reads what it has already written. On the line after `draft := ""`, `draft` is `""`, so the text is taken into a `let` first, and the row and the request both hold it.
+- A save that fails takes its row out again, shows a toast, and puts the text back in the field unless something else has been typed since.
+
+Working example: [340-optimistic-update](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/340-optimistic-update.kumiki).
 
 ---
 

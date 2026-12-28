@@ -574,26 +574,49 @@ reducer afterChange
 
 ページを閉じるか再読み込みする直前、またはアプリを dispose する直前の 300 ms 以内の変更も保存される。待機中のストレージ書き込みは、アプリが止まるときに launch される（[ランタイム §10.4.3](./runtime.md#_10-4-3-policy-処理)）。待機中の `http.*` リクエストは、そのとき送られない。
 
-### 6.8.3 楽観的更新 + サーバ同期
+### 6.8.3 楽観的更新 + サーバ同期 {#_6-8-3-楽観的更新-サーバ同期}
 
 ```kumiki fragment
+type TodoId = nominal Text where uuid
+type Todo   = {id: TodoId, text: Text, done: Bool, pending: Bool}
+
+slot todos : Map(TodoId, Todo) = {}
+slot draft : Text              = ""
+
+effect createOnServer cap=http.post
+                      in={text: Text, clientId: TodoId}
+                      out=Result({id: TodoId, text: Text, done: Bool}, HttpError)
+                      map-request={
+                          url: "/api/todos",
+                          body: Json({text: $1.text}),
+                          decode: Decoder.Json({id: TodoId, text: Text, done: Bool})
+                      }
+
 reducer addOptimistic
     on=ui.submit(NewTodoForm)
-    do= let id = TodoId.fresh()
-        todos[id] := {id, text=draft, done=false, pending=true}
+    do= let id   = TodoId.fresh()
+        let text = draft
+        todos[id] := {id: id, text: text, done: false, pending: true}
         draft := ""
-        emit createOnServer({text: draft, clientId: id.show})
+        emit createOnServer({text: text, clientId: id})
 
 reducer addOk
-    on=createOnServer.ok($serverTodo, $clientId)
-    do= todos := todos.remove(TodoId.parse($clientId).get-or(""))
-        todos[$serverTodo.id] := $serverTodo
+    on=createOnServer.ok($saved, $sent)
+    do= todos := todos.remove($sent.clientId)
+        todos[$saved.id] := {id: $saved.id, text: $saved.text, done: $saved.done, pending: false}
 
 reducer addErr
-    on=createOnServer.err($e, $clientId)
-    do= todos := todos.remove(TodoId.parse($clientId).get-or(""))
-        emit toast({kind: "error", text: "Failed to save"})
+    on=createOnServer.err($error, $sent)
+    do= todos := todos.remove($sent.clientId)
+        draft := if draft == "" then $sent.text else draft
+        emit toast({kind: "error", text: "Could not save: " + $sent.text})
 ```
+
+- 結果の 2 つ目の引数 `$sent` は、effect に渡した入力の全体である。`$sent.clientId` で行を見つけるので、保存の応答がどの順に届いても、それぞれ自分の行に当たる。
+- reducer は、自分がすでに書いた値を読む。`draft := ""` の次の行では `draft` は `""` なので、テキストを先に `let` で取っておき、行とリクエストの両方に渡す。
+- 保存に失敗すると、その行を取り除いてトーストを出し、その後に何も入力されていなければテキストを入力欄に戻す。
+
+動作する例：[340-optimistic-update](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/340-optimistic-update.kumiki)。
 
 ---
 

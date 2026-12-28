@@ -248,17 +248,24 @@ reducer pick on=ui.change(Topping)
 `bind` で十分足りない（例：入力の都度カスタム処理を走らせたい）場合は、その入力を**専用の小 tile**でラップして `ui.input` / `ui.change` を受ける：
 
 ```kumiki fragment
-slot pw  : Text                   = ""
-slot pw2 : Text                   = ""
-slot pwError : Option(Text)       = None
+slot query : Text       = ""
+slot hits  : List(Text) = []
 
-tile Pw1Input = input(bind=pw,  type="password")
-tile Pw2Input = input(bind=pw2, type="password")
+effect search cap=http.get
+              in=Text
+              out=Result(List(Text), HttpError)
+              policy=debounce(200ms)
+              map-request={url: "/api/search", query: {"q": $1}, decode: Decoder.Json(List(Text))}
 
-reducer validatePw
-    on=ui.input(Pw2Input)
-    do= pwError := if pw == pw2 then None else Some("Passwords don't match")
+tile SearchInput = input(bind=query, type="search", aria-label="Search")
+
+reducer searchTyped on=ui.input(SearchInput)  do= emit search(query)
+reducer found       on=search.ok($hits, _)    do= hits := $hits
 ```
+
+reducer が走る時点で、`query` にはこの入力がすでに入っている。`bind` はコントロールのイベントより先に書き込まれる。
+
+ほかの slot から求められる値にイベントは要らない。使う場所でその都度求める。片方のフィールドのイベントで reducer が書いた slot は、もう片方が後から変わっても古いままになる（[§5.6.1](#_5-6-1-フォーム横断の例)）。
 
 `ui.input(TileName)` は TileName tile が描画する**ルート要素**のイベントを受け取る。複合 tile の場合、ルート要素以外を狙うには更に細かい tile に分割する。
 
@@ -363,31 +370,33 @@ slot の一部への `bind`（`input(bind=form.age)`、`input(bind=draft.nick.ge
 
 ### 5.6.1 フォーム横断の例
 
-```kumiki snippet
-slot pw  : Text  = ""
-slot pw2 : Text  = ""
-slot pwError : Option(Text) = None
+```kumiki fragment
+slot pw  : Text volatile = ""
+slot pw2 : Text volatile = ""
 
-fn validatePassword(p1: Text, p2: Text) -> Option(Text)
-   = if p1 == p2 then None else Some("Passwords don't match")
+fn matching(first: Text, second: Text) -> Bool = first == second
 
-tile Pw2Input = input(bind=pw2, type="password")
+reducer doSignup
+    on=ui.submit(SignupForm)
+    do= if matching(pw, pw2) then emit signUp({password: pw})
 
-reducer onPw2Change
-    on=ui.input(Pw2Input)
-    do= pwError := validatePassword(pw, pw2)
-
-tile SignupForm
-    = form(
-        column(
-          input(bind=pw, type="password"),
-          Pw2Input,
-          when(pwError.is-some,
-            text(pwError.get) {color: "danger"}),
-          button(text="Sign up", type="submit", disabled=pwError.is-some)))
-
-reducer doSignup on=ui.submit(SignupForm) do= ...
+tile SignupForm = form(
+    column(
+        input(bind=pw, type="password", required=true)
+          {id: "pw", aria-label: "Password", auto-complete: "new-password"},
+        input(bind=pw2, type="password", required=true)
+          {id: "pw2", aria-label: "Password again", auto-complete: "new-password"},
+        when(pw2 != "" && not matching(pw, pw2),
+          text("Passwords don't match") {color: "danger"}),
+        button(text="Sign up", type="submit", disabled=not matching(pw, pw2)) {id: "send"}
+    ) {gap: "sm"}
+)
 ```
+
+- 不一致は、必要な場所で 2 つの slot から求める。そのため、どちらのフィールドを編集してもメッセージとボタンが追従する。2 つ目のフィールドの `ui.input` で書く slot に持たせると、1 つ目のフィールドを後から変えたことに気づかない。
+- 送信のときにもう一度確かめる。無効にしたボタンは訪問者に見せるものであって、フォームの送信はボタンを通るとは限らない。
+
+動作する例：[341-password-confirmation](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/341-password-confirmation.kumiki)。
 
 ---
 
