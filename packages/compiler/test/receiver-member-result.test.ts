@@ -360,8 +360,15 @@ describe("what stays undecidable", () => {
     expect(codesOf(withSink("Text", "xs.fold({}, $2)"))).toEqual([]);
   });
 
-  it("pow stays undecidable", () => {
-    expect(codesOf(withSink("Text", "xs.length.pow(2)"))).toEqual([]);
+  // What has these members gives them one type, whichever it is.
+  it.each([
+    ["Int", "xs.fold({}, $1).show"],
+    ["Int", "xs.fold({}, $1).show()"],
+    ["Text", "xs.fold({}, $1).floor"],
+    ["Text", "xs.fold({}, $1).to-ms"],
+    ["Text", "xs.fold({}, $1).pow(2)"],
+  ])("types a member of an undecided receiver that is of one type: a %s refuses %s", (sink, expr) => {
+    expect(codesOf(withSink(sink, expr))).toEqual(["E0201"]);
   });
 });
 
@@ -446,5 +453,42 @@ describe("what must keep compiling", () => {
 reducer a on=ui.click(B) do= n := m.get("k").get-or(xs.length)`);
     const r = compile(src, { runtimeSpecifier: "./runtime.js" });
     expect(r.kind).toBe("ok");
+  });
+});
+
+describe("show on a record", () => {
+  const written = (type: string, slot: string, expr: string) =>
+    codesOf(`type Bare = {a: Int, name: Text}
+type Own = {show: Int}
+${withButtonApp(`slot bare : Bare = {a: 1, name: "x"}
+slot own : Own = {show: 3}
+slot ${slot} : ${type} = ${type === "Int" ? "0" : '""'}
+fn bump(k: Int) -> Int = k + 1
+reducer r on=ui.click(B) do= ${slot} := ${expr}`)}`);
+
+  it.each([
+    "bare.show",
+    "bare.show()",
+    "Bare.show(bare)",
+    "{a: 1}.show",
+  ])("%s is a Text", (expr) => {
+    expect(written("Text", "t", expr)).toEqual([]);
+    expect(written("Int", "n", expr)).toEqual(["E0201"]);
+    expect(written("Int", "n", `bump(${expr})`)).toEqual(["E0201"]);
+    expect(written("Int", "n", `${expr}.length`)).toEqual([]);
+  });
+
+  it("is the field a record declares by that name", () => {
+    expect(written("Int", "n", "own.show")).toEqual([]);
+    expect(written("Text", "t", "own.show")).toEqual(["E0201"]);
+  });
+
+  it.each([
+    ["bare.nope", "E0108"],
+    ["bare.floor", "E0108"],
+    ["bare.floor()", "E0108"],
+    ["bare.nope()", "E0801"],
+  ])("%s, no field and no member, is one %s", (expr, code) => {
+    expect(written("Text", "t", expr)).toEqual([code]);
   });
 });

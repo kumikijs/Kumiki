@@ -305,17 +305,17 @@ parse-float                 : Option(Float)
 ```
 abs, neg, min(b), max(b), clamp(lo, hi)
 floor, ceil, round                            ; -> Int
-sqrt, log, exp, pow(n)                        ; log は自然対数
+sqrt, log, exp, pow(n)                        ; -> Float。log は自然対数
 show, to-float (Int), to-int (Float, 切り捨て)
 ```
 
-`floor` / `ceil` / `round` は受け手が何であれ `Int` に**型付けされる**。`round` の中間値は上（+∞ 方向）へ丸める——`(-2.5).round` は `-2` である。`sqrt` / `log` / `exp` は `Float` に型付けされる。`abs` と `neg` は単項 `-` と同じく受け手の型を持つので、`nominal` はその名前を保つ：`type Cents = nominal Int` のもとで `c.neg` は `Cents` である。`where` を持つ受け手は、その素の `Int` か `Float` を答える。`neg` は `positive` を、`abs` は `negative` を破るからである。`min`・`max`・`clamp` は渡された数のいずれかを答えるので、受け手か引数のどれかが `Float` なら `Float`、すべてが `Int` なら `Int` である：`Int` の `n` について、`n.max(1)` は `Int`、`n.max(0.5)` は `Float` である。受け手が `Int` で、どの引数も `Float` でなく、型を検査器が決められない引数があるとき、答えは型を持たない：`n.max(n.pow(2))` は型を持たず、`n.clamp(0.5, n.pow(2))` は `Float` である。`pow` には結果型がない：`2.pow(3)` は `Int` だが `2.pow(-1)` は `0.5` であり、受け手が結果を決めるわけでもない。したがって `pow` の式は代入先に対して検査されない。
+`floor` / `ceil` / `round` は受け手が何であれ `Int` に**型付けされる**。`round` の中間値は上（+∞ 方向）へ丸める——`(-2.5).round` は `-2` である。`sqrt` / `log` / `exp` は `Float` に型付けされる。`abs` と `neg` は単項 `-` と同じく受け手の型を持つので、`nominal` はその名前を保つ：`type Cents = nominal Int` のもとで `c.neg` は `Cents` である。`where` を持つ受け手は、その素の `Int` か `Float` を答える。`neg` は `positive` を、`abs` は `negative` を破るからである。`min`・`max`・`clamp` は渡された数のいずれかを答えるので、受け手か引数のどれかが `Float` なら `Float`、すべてが `Int` なら `Int` である：`Int` の `n` について、`n.max(1)` は `Int`、`n.max(0.5)` は `Float` である。受け手が `Int` で、どの引数も `Float` でなく、型を検査器が決められない引数があるとき、答えは型を持たない。`pow` は `/` と同じく常に `Float` である（[言語 §1.9.4](./language.md#_1-9-4-operator-types)）：`2.pow(-1)` は `0.5` なので、`Int` の受け手は `Int` を約束しない。整数がほしいところでは `.to-int` か `.round` を取る：`n := n.pow(2).to-int`。
 
 Kumiki の算術はこれで全部である。`math` 名前空間は存在しない：修飾子は大文字始まりの名前なので、`math.abs(x)` は `math` という名前への参照になり [E0103](./errors.md#e0103-undef-ref-undef-slot) を報告する。
 
 定義域の外を渡せばプラットフォームの答えがそのまま出る——`(-1.0).sqrt` は `NaN`、`(0.0).log` は `-Infinity`——そして `.show` はそれぞれ `"NaN"` / `"-Infinity"` と描画する。有限でない `Float` の値——これらの関数が定義域の外で与える値と、`/` が 0 の除数に与える値（`1.0 / 0.0` は `Infinity`。[言語 §1.9.4](./language.md#_1-9-4-演算子の型)）——もほかと同じ数値である：`sort` は `-Infinity` をすべての有限値の前に、`Infinity` を後ろに、`NaN` を他のすべての要素の後ろに並べる（[§2.2.3](#_2-2-3-list-t)）。Kumiki に非数を表す別の型はない。上の `Int` は型であって値の保証ではない：`(-1.0).sqrt.floor` は `Int` に型付けされ、値は `NaN` である。slot がそれを拒むための道具は refinement（`where between(…)`）である。
 
-`x.show` は **全型共通**の文字列化メソッド。Int / Float / Bool / variant / nominal すべて `.show : Text` を返す。Kumiki には `to-text` という名前は存在しない。`EffectId` に対する `.show` は [E0204](./errors.md#e0204-effect-id-misuse) になる。不透明なハンドルであり、その文字列表現はランタイムが決めるからである（[§2.1.1.1](#_2-1-1-1-effectid)）。
+`x.show` は **全型共通**の文字列化メソッド。record も含め、すべての値が `.show : Text` を持つ。`show` というフィールドを宣言した record では、そのフィールドを読む。Kumiki には `to-text` という名前は存在しない。`EffectId` に対する `.show` は [E0204](./errors.md#e0204-effect-id-misuse) になる。不透明なハンドルであり、その文字列表現はランタイムが決めるからである（[§2.1.1.1](#_2-1-1-1-effectid)）。
 
 値をテキストに入れる形もこの1つである：`Text` との `+`（[§2.4.5](#_2-4-5-文字列フォーマット)）、`fmt`、`TypeName.show(v)`（[§2.4.3](#_2-4-3-型変換)）、tile のテキストは、どれも値をその `show` で描画する。null 相当は空文字、バリアントはタグ、数値・`Bool`・`Text` はその文字列である。record とコレクションは、プログラムがそれを書くリテラルの形で書かれる：
 
