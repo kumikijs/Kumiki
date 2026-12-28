@@ -93,7 +93,7 @@ describe("a bare .get that reads a payload or a field is unchanged", () => {
     ["res.get", "a Result"],
     ["p.get", "a union that reads as an Option"],
     ["g.get", "a record whose field is named get"],
-    ["lo.fold({}, $2).get", "a receiver whose type is not decided"],
+    ["g[sink].get", "a receiver whose type is not decided"],
     ["lo.map($1.get)", "a fragment's $1 that is an Option"],
   ])("%s, on %s, passes", (bare) => {
     expect(reported(`sink := (${bare}).show`)).toEqual([]);

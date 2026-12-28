@@ -6,6 +6,7 @@ import { checkAgainst } from "./against.ts";
 import { checkValueName } from "./capitalised-names.ts";
 import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
 import { checkExpr } from "./expr.ts";
+import { declareFolds } from "./fold-place.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import {
   type RouteChainResolver,
@@ -133,6 +134,7 @@ export function checkSlot(
     endedScopes: new Map(),
     nestedScopes: nestedScopes(slot.init),
   };
+  declareFolds(slot.init, slot.type, sym);
   checkExpr(slot.init, sym, errors, ctx);
   checkAgainst(slot.init, slot.type, sym, errors, ctx);
 }

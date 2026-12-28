@@ -356,17 +356,13 @@ describe("what stays undecidable", () => {
     expect(codesOf(withSink("Text", "$event.head"))).toEqual([]);
   });
 
-  it("says nothing about a fold from `{}`, the empty Map and the empty Set alike", () => {
-    expect(codesOf(withSink("Text", "xs.fold({}, $2)"))).toEqual([]);
-  });
-
   // What has these members gives them one type, whichever it is.
   it.each([
-    ["Int", "xs.fold({}, $1).show"],
-    ["Int", "xs.fold({}, $1).show()"],
-    ["Text", "xs.fold({}, $1).floor"],
-    ["Text", "xs.fold({}, $1).to-ms"],
-    ["Text", "xs.fold({}, $1).pow(2)"],
+    ["Int", "$event.show"],
+    ["Int", "$event.show()"],
+    ["Text", "$event.floor"],
+    ["Text", "$event.to-ms"],
+    ["Text", "$event.pow(2)"],
   ])("types a member of an undecided receiver that is of one type: a %s refuses %s", (sink, expr) => {
     expect(codesOf(withSink(sink, expr))).toEqual(["E0201"]);
   });

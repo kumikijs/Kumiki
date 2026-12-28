@@ -79,6 +79,7 @@ import {
   noteShown,
   refuseRenderedHandle,
 } from "./expr.ts";
+import { declareFolds } from "./fold-place.ts";
 import { inferType } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import { checkLinkParams } from "./path-params.ts";
@@ -589,6 +590,7 @@ function checkTileInput(
     });
     return;
   }
+  declareFolds(value, def.in, sym);
   checkAgainst(value, def.in, sym, errors, ctx);
 }
 

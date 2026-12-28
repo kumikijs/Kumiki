@@ -98,7 +98,7 @@ describe("a key that is no Text names no field of a record", () => {
     "c[name]",
     "c[short]",
     'c["la" + "bel"]',
-    "c[[key].fold({}, $2)]",
+    "c[[key, 0].head.get]",
   ])("%s names a field only when it runs, so it has no type", (read) => {
     expect(errors(read, "Text")).toEqual([]);
     expect(errors(read, "Int")).toEqual([]);

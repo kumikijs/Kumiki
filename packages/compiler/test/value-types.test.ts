@@ -372,12 +372,6 @@ describe("undecidable types stay silent", () => {
     expect(untypedEvent(`slot n : Int = 0`, `n := $event.head`)).toEqual([]);
   });
 
-  it("says nothing about a fold whose init has no type", () => {
-    expect(
-      reducerCodes(`slot n : Int = 0\nslot l : List(Int) = []`, `n := l.fold({}, $2)`),
-    ).toEqual([]);
-  });
-
   it("says nothing about an opaque type parameter", () => {
     expect(appCodes(`type Box(T) = {v: T}\ntype Pair(T) = {a: Box(T), b: T}`)).toEqual([]);
   });

@@ -15,6 +15,7 @@ import { checkEmittedDecodes } from "./answer-type.ts";
 import { readsCapitalisedName } from "./capitalised-names.ts";
 import { type Ctx, hasError, type KumikiError, type SymbolTable } from "./context.ts";
 import { fits, letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
+import { declareFolds, EMPTY_BRACES } from "./fold-place.ts";
 import { containerRead, openResult } from "./fragment-result.ts";
 import {
   container,
@@ -117,7 +118,7 @@ export function checkAgainst(
       pushMismatch(
         errors,
         code,
-        `Expected ${typeToString(declared)} but got {}, an empty Map, Set or record${variantForType(d, (t) => !refusesEmptyBraces(unaliasType(t, sym) ?? t), sym)}`,
+        `Expected ${typeToString(declared)} but got ${EMPTY_BRACES}${variantForType(d, (t) => !refusesEmptyBraces(unaliasType(t, sym) ?? t), sym)}`,
         e.pos,
       );
     }
@@ -411,6 +412,26 @@ function checkRecordLit(
   }
 }
 
+/** The payloads `d` gives the variant `tag`, `null` where it is no union. */
+export function declaredPayloads(
+  d: TypeExpr,
+  tag: string,
+  pos: Pos,
+): readonly TypeExpr[] | "unknown-tag" | null {
+  if (d.kind === "TypeUnion") {
+    return d.variants.find((v) => v.name === tag)?.payloads ?? "unknown-tag";
+  }
+  if (d.kind === "TypeApp" && d.name === "Option") {
+    if (tag === "None") return [];
+    return tag === "Some" ? [d.args[0] ?? unknownType(pos)] : "unknown-tag";
+  }
+  if (d.kind === "TypeApp" && d.name === "Result") {
+    if (tag === "Ok") return [d.args[0] ?? unknownType(pos)];
+    return tag === "Err" ? [d.args[1] ?? unknownType(pos)] : "unknown-tag";
+  }
+  return null;
+}
+
 function checkVariantAgainst(
   e: Expr & { kind: "Variant" },
   d: TypeExpr,
@@ -420,25 +441,7 @@ function checkVariantAgainst(
   ctx: Ctx,
   code: MismatchCode,
 ): void {
-  const payloadsOf = (): TypeExpr[] | "unknown-tag" | null => {
-    if (d.kind === "TypeUnion") {
-      const v = d.variants.find((variant) => variant.name === e.name);
-      return v ? v.payloads : "unknown-tag";
-    }
-    if (d.kind === "TypeApp" && d.name === "Option") {
-      if (e.name === "None") return [];
-      if (e.name === "Some") return [d.args[0] ?? unknownType(e.pos)];
-      return "unknown-tag";
-    }
-    if (d.kind === "TypeApp" && d.name === "Result") {
-      if (e.name === "Ok") return [d.args[0] ?? unknownType(e.pos)];
-      if (e.name === "Err") return [d.args[1] ?? unknownType(e.pos)];
-      return "unknown-tag";
-    }
-    return null;
-  };
-
-  const payloads = payloadsOf();
+  const payloads = declaredPayloads(d, e.name, e.pos);
   // A type that is no union names no tags, so a tag no union declares is not judged here: left
   // unmarked, `checkExpr`'s undefined-variant report stands. No tag fits the type either, so the
   // report carries it for `kumiki fix`.
@@ -789,6 +792,7 @@ export function checkEmitTarget(
     return;
   }
   const { cap, inType, omittable } = input;
+  if (args[0]) declareFolds(args[0], inType, sym);
   if (cap !== null && ctx.capsAvailable && !ctx.capsAvailable.has(cap)) {
     errors.push({
       code: "E0301",

@@ -50,6 +50,7 @@ import { effectBindTypes, effectOutcomeType, isEffect } from "./effect.ts";
 import { everyField, handsOver, type UiEvent, uiPayload } from "./event-payload.ts";
 import { checkEffectArgs, checkExpr } from "./expr.ts";
 import { walkExpr } from "./expr-walk.ts";
+import { declareFolds } from "./fold-place.ts";
 import { prim } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import { eventPayloadType } from "./reducer.ts";
@@ -617,8 +618,9 @@ function checkTestSlotMap(
         pos: f.pos,
       });
     }
-    checkExpr(f.value, sym, errors, ctx);
     const slot = sym.slots.get(f.name);
+    declareFolds(f.value, slot?.type ?? null, sym);
+    checkExpr(f.value, sym, errors, ctx);
     if (slot) checkAgainst(f.value, slot.type, sym, errors, ctx);
     else if (known) checkRouteSeed(f.value, sym, errors, ctx, role);
   }

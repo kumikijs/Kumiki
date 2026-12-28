@@ -156,6 +156,7 @@ function checkAll(
     variantReports: new Map(),
     appliedIntArgs: new WeakSet(),
     fnResults: new Map(),
+    declaredFolds: new Map(),
     fnLoops: new Set(),
     unionsByTag: unionsByTag([...program.defs, ...STDLIB_TYPES]),
     numberLiterals: { met: new Set(), judged: new Set() },

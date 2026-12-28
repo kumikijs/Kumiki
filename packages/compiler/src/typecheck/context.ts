@@ -181,6 +181,8 @@ export type SymbolTable = {
   appliedIntArgs: WeakSet<Refinement>;
   /** The result of each `fn` declared without `->`, read off its body once per check. */
   fnResults: Map<string, TypeExpr | null>;
+  /** The type of the place each `fold` from a `{}` lands in, which its accumulator has. */
+  declaredFolds: Map<Expr, TypeExpr>;
   /** The `fn`s that can reach themselves through the `fn`s they call: those E0006 reports. */
   fnLoops: ReadonlySet<string>;
   /**

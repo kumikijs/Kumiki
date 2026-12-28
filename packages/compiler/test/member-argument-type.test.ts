@@ -162,7 +162,7 @@ reducer go on=ui.click(Btn) do=
     ["a List of another element", "xs.zip(ts)"],
     ["an empty literal", "xs.zip([])"],
     ["a nominal List", "xs.zip(tags)"],
-    ["a value whose type is undecided", "xs.zip(xs.fold({}, $1))"],
+    ["a value whose type is undecided", "xs.zip([xs, 0].head.get)"],
   ])("takes %s as the other of a zip, whose element is its own", (_, call) => {
     const defs = `${SLOTS}\ntype Tags = nominal List(Text)\nslot tags : Tags = ["a"]`;
     expect(
@@ -610,7 +610,7 @@ slot hit   : Option(Int) = None`;
     ["cents := cents.clamp(0, yen)", "yen)", "Expected Cents but got Yen"],
     ["cents := cents.max(if b then yen else 0)", "yen else 0)", "Expected Cents but got Yen"],
     ["f := rate.min(cents)", "cents)", "Expected Rate but got Cents"],
-    ["n := n.pow(limit)", "limit)", "Expected Float but got Option(Int)"],
+    ["f := n.pow(limit)", "limit)", "Expected Float but got Option(Int)"],
     ["f := 2.pow(true)", "true)", "Expected Float but got Bool"],
   ])("`%s` is E0201 at the argument", (stmt, text, message) => {
     expect(errors(stmt)).toEqual([{ code: "E0201", message, text }]);
@@ -626,7 +626,7 @@ slot hit   : Option(Int) = None`;
     "f := rate.max(1).clamp(0, 1.5)",
     // A bound is no value of the refined type: it may lie past the range.
     "n := small.min(20)",
-    "n := cents.pow(yen)",
+    "f := cents.pow(yen)",
     "f := f.pow(0.5)",
   ])("accepts `%s`", (stmt) => {
     expect(errors(stmt)).toEqual([]);

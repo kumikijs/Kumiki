@@ -251,11 +251,11 @@ describe("a match that ends an arm takes the arms written after it", () => {
 
   it("does not take an arm as covered when that hinges on an undecidable type", () => {
     const src = program(
-      "fn f(x: Color, cs: List(Color)) -> Int = match x with | Red -> match cs.fold({}, $2) with | Red -> 1 | Green -> 2 | Blue -> 3 | _ -> 4 | _ -> 5",
+      "fn f(x: Color, cs: List(Color)) -> Int = match x with | Red -> match [cs.head.get, 0].head.get with | Red -> 1 | Green -> 2 | Blue -> 3 | _ -> 4 | _ -> 5",
     );
     expect(pointedDiagnosticsOf(src)).toEqual([
       {
-        ...unreachable(src, "value", "_", "match cs", "match x"),
+        ...unreachable(src, "value", "_", "match [cs", "match x"),
         text: "_ -> 5",
       },
       { ...xMissing, text: expect.stringMatching(/^match x/) },
