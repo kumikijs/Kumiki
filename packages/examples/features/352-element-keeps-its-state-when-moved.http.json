@@ -1,0 +1,3 @@
+{
+  "GET /note": { "json": { "name": "a note" } }
+}

@@ -1,6 +1,9 @@
 import type { AppShape } from "./core.ts";
 
-/** Fires the `app.*` events the page raises, for those a reducer waits on; answers what stops listening. */
+/**
+ * Fires the `app.*` events the page raises, for those a reducer waits on; answers what stops
+ * listening, which the app does as it is disposed.
+ */
 export function listenPageEvents(app: AppShape, fire: (name: string) => void): Array<() => void> {
   if (typeof window === "undefined") return [];
   const has = (name: string): boolean =>
@@ -9,7 +12,10 @@ export function listenPageEvents(app: AppShape, fire: (name: string) => void): A
   if (has("app.stop")) {
     const onUnload = (): void => fire("app.stop");
     window.addEventListener("beforeunload", onUnload);
-    unsubs.push(() => window.removeEventListener("beforeunload", onUnload));
+    unsubs.push(() => {
+      window.removeEventListener("beforeunload", onUnload);
+      fire("app.stop");
+    });
   }
   if (has("app.visible") || has("app.hidden")) {
     const onVis = (): void => {

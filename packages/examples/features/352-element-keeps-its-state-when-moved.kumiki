@@ -1,0 +1,44 @@
+# Feature: a custom element that a host moves in its page goes on where it was
+# (spec/runtime.md).
+#
+# Embedded with `defineKumikiElement("my-note", createApp)`, each element has a
+# state of its own. A host moves one by putting it elsewhere, as a list that is
+# reordered does: the platform takes the element out and puts it back in one
+# task. The app does not stop in between, so the count, the draft and the
+# request under way are still there.
+#
+# An element that stays out stops its app: `app.stop` runs once, as it does when
+# the page is closed.
+#
+# The scenario runs the app by itself. `packages/e2e` moves it in a page.
+
+slot count : Int  = 0
+slot draft : Text = ""
+slot found : Text = "nothing yet"
+
+effect load cap=http.get
+            in=Unit
+            out=Result({name: Text}, HttpError)
+            map-request={url: "/note", decode: Decoder.Json({name: Text})}
+
+reducer started on=app.start         do= emit log({level: "info", message: "started", data: {}})
+reducer stopped on=app.stop          do= emit log({level: "info", message: "stopped", data: {}})
+reducer bump    on=ui.click(Bump)    do= count := count + 1
+reducer ask     on=ui.click(Ask)     do= emit load()
+reducer loaded  on=load.ok($note, _) do= found := $note.name
+reducer failed  on=load.err(_, _)    do= found := "no answer"
+
+tile Bump = button(text="+1") {id: "bump"}
+tile Ask  = button(text="Load") {id: "ask"}
+
+tile Note = column(
+    row(Bump, Ask) {gap: "sm"},
+    text("count " + count.show) {id: "count"},
+    input(type="text", bind=draft, aria-label="Draft") {id: "draft"},
+    text(found) {id: "found"}
+) {pad: "md", gap: "sm"}
+
+app MovedElement
+    caps   = [http.get, log.write]
+    routes = {"/" -> Note}
+    init   = []

@@ -87,14 +87,14 @@ describe("lifecycle events — runtime wiring", () => {
     expect(live.stops).toBe(1);
   });
 
-  it("removes window listeners on dispose", async () => {
+  it("fires app.stop as it is disposed, and no event of the page after that", async () => {
     const { app, dispose } = await mounted();
     const live = app.live as Record<string, unknown>;
     dispose();
+    expect(live.stops).toBe(1);
     window.dispatchEvent(new Event("offline"));
     window.dispatchEvent(new Event("beforeunload"));
-    expect(live.online).toBe(true);
-    expect(live.stops).toBe(0);
+    expect([live.online, live.stops]).toEqual([true, 1]);
   });
 });
 
