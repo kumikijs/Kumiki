@@ -23,6 +23,67 @@ async function boxOf(page: Page, selector: string) {
   return { ...box, right: box.x + box.width, bottom: box.y + box.height };
 }
 
+const FULL = `
+type Draft = {name: Text}
+theme Look = {colors: {bg: "#ffffff", fg: "#111111", surface: "#f0f0f0"}}
+slot draft : Draft = {name: "x"}
+slot pick  : Text = "a"
+tile App = column(
+    box(text("a box"), pad="lg", w="full"),
+    card(text("a card"), w="full"),
+    card(input(bind=pick, aria-label="in a card") {w: "full"}),
+    row(text("a row"), pad-x="xl", w="full"),
+    scroll(text("scroll"), pad="md", w="full"),
+    input(bind=pick, aria-label="input", w="full"),
+    textarea(bind=pick, aria-label="textarea", w="full"),
+    select(options=[{label: "A", value: "a"}], bind=pick, aria-label="select", w="full"),
+    editable(bind=pick, aria-label="editable", w="full", pad="md"),
+    button(text="button", w="full"),
+    link(text="link", to="/", w="full", pad="sm"),
+    fieldset(text("field"), legend="a legend", pad="md", w="full"),
+    form(input(bind=draft.name, aria-label="name") {w: "full"}, pad="md", w="full"),
+    details(text("more"), summary="summary", pad="md", w="full"),
+    list(list-item(text("item")), w="full"),
+    table(table-body(table-row(table-cell(text("cell"), pad="md"))), w="full"),
+    code("let x = 1", pad="md", w="full"),
+    toast(text="toast", w="full"),
+    skeleton(w="full"),
+    text("in a border", w="full", style={border: "5px solid", padding: 11})) {id: "all"}
+`;
+
+for (const [name, look] of [
+  ["a theme", "\n    theme  = Look\n"],
+  ["no theme", ""],
+] as const) {
+  test(`with ${name}, a tile that is "full" wide is as wide as what it is in, on a phone`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 700 });
+    await open(page, app(FULL).trimEnd() + look);
+    const measured = await page.evaluate(() => {
+      const room = (el: Element): number => {
+        const { paddingLeft, paddingRight, borderLeftWidth, borderRightWidth } =
+          getComputedStyle(el);
+        const taken = [paddingLeft, paddingRight, borderLeftWidth, borderRightWidth];
+        return taken.reduce(
+          (left, width) => left - Number.parseFloat(width),
+          el.getBoundingClientRect().width,
+        );
+      };
+      const full = [...document.querySelectorAll<HTMLElement>("#all [data-kumiki-tile]")].filter(
+        (el) => el.style.width === "100%",
+      );
+      return full.map((el) => ({
+        tile: el.dataset.kumikiTile,
+        over: Math.round(el.getBoundingClientRect().width - room(el.parentElement!)),
+      }));
+    });
+    expect(measured.length).toBe(21);
+    expect(measured.filter(({ over }) => over !== 0)).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  });
+}
+
 for (const side of ["top", "bottom", "left", "right"] as const) {
   test(`a popover stands at the ${side} of the tile it is written in, and moves nothing`, async ({
     page,

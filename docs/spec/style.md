@@ -271,6 +271,8 @@ box(content) {
 | `min-w`, `min-h`, `max-w`, `max-h` | min/max |
 | `aspect` | `"1/1"` / `"16/9"`, etc. |
 
+Each measures the tile with its padding and its border, not its content alone: `{w: 200, pad: "lg"}` is 200px wide, and `{w: "full", pad: "lg"}` is as wide as what the tile is in. A margin comes on top. The `class` of a tile can say `box-sizing: content-box` to have it otherwise.
+
 Unlike `pad` / `gap` / `radius` / `shadow`, these are not token names: there is no width scale in the theme, so `"sm"` here would be a name with nothing behind it. A number is pixels and anything else is passed through as CSS (`"auto"`, `"50vh"`, `"32rem"`), with `"full"` as the one shorthand.
 
 ```kumiki snippet
