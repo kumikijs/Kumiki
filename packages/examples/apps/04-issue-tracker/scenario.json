@@ -8,7 +8,7 @@
       "label": "storage has nothing stored, so the list is ready and empty",
       "expect": {
         "noErrors": true,
-        "state": { "ready": true },
+        "state": { "waiting": [] },
         "domIncludes": ["Issues", "No issues"]
       }
     },

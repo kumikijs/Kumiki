@@ -51,11 +51,11 @@ describe("compile output snapshots", () => {
         "AppDef": 1,
         "EffectDef": 2,
         "FnDef": 3,
-        "ReducerDef": 8,
+        "ReducerDef": 9,
         "SlotDef": 4,
         "ThemeDef": 1,
-        "TileDef": 11,
-        "TypeDef": 3,
+        "TileDef": 13,
+        "TypeDef": 4,
       }
     `);
   });

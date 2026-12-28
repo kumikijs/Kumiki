@@ -37,6 +37,7 @@ import { parseSkipsRefinement } from "./parse-refinement.ts";
 import { checkNavigationParams } from "./path-params.ts";
 import { armScope, matchedType } from "./patterns.ts";
 import { checkEmittedRequest } from "./request-fields.ts";
+import { noteTypedRead } from "./unhandled-read.ts";
 
 /** What a site adds to reading a value against its declared type. */
 type AgainstOptions = {
@@ -821,7 +822,10 @@ export function checkEmitTarget(
   if (cap !== null && !sym.effects.get(effect)?.mapRequest) {
     checkEmittedRequest(arg, effect, cap, sym, errors, ctx);
     const declared = sym.effects.get(effect);
-    if (declared) checkEmittedDecodes(arg, declared, sym, errors, ctx);
+    if (declared) {
+      checkEmittedDecodes(arg, declared, sym, errors, ctx);
+      noteTypedRead(arg, declared, sym, ctx);
+    }
   }
 }
 

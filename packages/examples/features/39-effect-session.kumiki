@@ -3,9 +3,11 @@
 # the `.err` branch keeps an unavailable backend (opaque-origin sandbox /
 # private mode) visible instead of silently failing.
 
+type Load = Loading | Ready | Unreadable(Text)
+
 slot draft  : Text = ""
-slot ready  : Bool = false
-slot status : Text = "loading…"
+slot load   : Load = Loading
+slot status : Text = "ready"
 
 effect loadDraft cap=session.read
                  in=Unit
@@ -19,21 +21,24 @@ effect saveDraft cap=session.write
                  policy=debounce(300ms)
                  map-request={key: "draft", value: $1}
 
-reducer boot     on=app.start            do= emit loadDraft()
-reducer loaded   on=loadDraft.ok($o, _)  do= draft  := $o.get-or("")
-                                            ready  := true
-                                            status := "ready"
-reducer loadFail on=loadDraft.err(_, _)  do= ready  := true
-                                            status := "session unavailable"
-reducer edit     on=ui.input(DraftInput)
+reducer boot      on=app.start              do= emit loadDraft()
+reducer loaded    on=loadDraft.ok($o, _)    do= draft := $o.get-or("")
+                                               load  := Ready
+reducer loadFail  on=loadDraft.err($why, _) do= load := Unreadable($why)
+reducer startOver on=ui.click(StartOverBtn) do= load := Ready
+reducer edit      on=ui.input(DraftInput)
     do= draft := $el.value
         emit saveDraft(draft)
-reducer saved    on=saveDraft.ok(_, _)   do= status := "saved (this tab only)"
-reducer saveFail on=saveDraft.err(_, _)  do= status := "session unavailable"
+reducer saved     on=saveDraft.ok(_, _)     do= status := "saved (this tab only)"
+reducer saveFail  on=saveDraft.err(_, _)    do= status := "session unavailable"
 
-tile DraftInput = textarea(bind=draft, placeholder="Draft kept until the tab closes...", aria-label="Draft")
-tile StatusLine = text(status)
-tile App = column(DraftInput, StatusLine) {pad: "lg", gap: "md"}
+tile DraftInput   = textarea(bind=draft, placeholder="Draft kept until the tab closes...", aria-label="Draft")
+tile StatusLine   = text(status)
+tile StartOverBtn = button(text="Start an empty draft")
+tile App = match load with
+    | Loading         -> column(text("loading…")) {pad: "lg"}
+    | Ready           -> column(DraftInput, StatusLine) {pad: "lg", gap: "md"}
+    | Unreadable(why) -> column(text("The draft could not be read: " + why), StartOverBtn) {pad: "lg", gap: "md"}
 
 app EffectSession
     caps   = [session.read, session.write]

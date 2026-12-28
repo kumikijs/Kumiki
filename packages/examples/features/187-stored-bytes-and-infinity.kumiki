@@ -11,11 +11,9 @@
 #
 # A value JSON can hold is stored as its plain JSON text instead.
 #
-# There is no `.err` reducer below on purpose: `smoke` clicks Save, then Load,
-# through the real handler over happy-dom's localStorage, and an unhandled
-# `err` is an error it reports. `187-stored-bytes-and-infinity.browser.json`
-# makes the same two clicks on Chromium's localStorage, `btoa` and `atob`, and
-# expects the line Load shows. A scenario's scripted results are JSON, which
+# `187-stored-bytes-and-infinity.browser.json` clicks Save, then Load, on
+# Chromium's localStorage, `btoa` and `atob`, and expects the line Load shows.
+# A scenario's scripted results are JSON, which
 # cannot carry these two values, so the scenario scripts a read that finds
 # nothing; packages/tests/src/storage-round-trip.test.ts runs the round trip
 # through the real handler and checks what it reads back.
@@ -42,6 +40,7 @@ reducer loaded on=load.ok($o, _)    do=
     match $o with
       | Some(b) -> shown := "same=" + (b == sent).show + " data=" + b.data.show + " ratio=" + b.ratio.show
       | None    -> shown := "nothing stored"
+reducer unread on=load.err($e, _)   do= shown := "not loaded: " + $e
 
 tile SaveBtn = button(text="Save") {id: "save"}
 tile LoadBtn = button(text="Load") {id: "load"}

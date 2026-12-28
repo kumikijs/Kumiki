@@ -94,9 +94,8 @@ tile ProjectsPage
         TopNav,
         column(
           heading("Projects") {size: "xxl"},
-          NewProjectForm,
-          when(ready, ActiveProjectsSection),
-          when(ready, ArchivedProjectsSection),
-          when(not ready, spinner() {size: "lg"})
+          if waiting.is-empty
+            then column(NewProjectForm, ActiveProjectsSection, ArchivedProjectsSection) {gap: "lg"}
+            else StoreNotRead
         ) {pad: "lg", gap: "lg", max-w: 960}
       )

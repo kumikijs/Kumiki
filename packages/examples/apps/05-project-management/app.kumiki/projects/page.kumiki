@@ -49,8 +49,10 @@ tile ProjectPage
     = page(
         TopNav,
         column(
-          match currentProject(route, projects) with
-            | None    -> ProjectNotFound
-            | Some(p) -> ProjectContent(p)
+          if not waiting.is-empty
+            then StoreNotRead
+            else match currentProject(route, projects) with
+                   | None    -> ProjectNotFound
+                   | Some(p) -> ProjectContent(p)
         ) {pad: "lg", gap: "md", max-w: 1200}
       )

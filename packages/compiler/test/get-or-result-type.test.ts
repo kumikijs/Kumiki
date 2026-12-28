@@ -172,6 +172,7 @@ effect loadSession cap=storage.read
                    map-request={key: "session", decode: Decoder.Json(Session)}
 reducer boot   on=app.start             do= emit loadSession()
 reducer sessIn on=loadSession.ok($s, _) do= session := $s.get-or(None)
+reducer unread on=loadSession.err(_, _) do= session := None
 tile B = button(text="x")
 tile App = column(B)
 app A

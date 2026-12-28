@@ -12,7 +12,7 @@ import type {
 } from "./ast.ts";
 import { failsWithText } from "./capabilities.ts";
 import type { GenCtx } from "./codegen/context.ts";
-import { HANDLER_MEMO_PREAMBLE, jsBinding } from "./codegen/context.ts";
+import { HANDLER_MEMO_PREAMBLE, jsBinding, makeEvalCtx } from "./codegen/context.ts";
 import { decoders } from "./codegen/decoders.ts";
 import {
   appAnalyticsJson,
@@ -28,6 +28,7 @@ import { emitSlots } from "./codegen/emit-slot.ts";
 import { coverageJs, genTest } from "./codegen/emit-test.ts";
 import { bindReaderDecls, genRouteTile, genTile } from "./codegen/emit-tile.ts";
 import { encoders } from "./codegen/encoders.ts";
+import { jsOfExpr } from "./codegen/expr.ts";
 import {
   analyzeRuntimeUsage,
   emitImportHeader,
@@ -118,7 +119,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     readsRoute: false,
     buildsLinkTarget: false,
     refinements,
-    decoders: decoders({ types }, refinements),
+    decoders: decoders({ types }, refinements, (e) => jsOfExpr(e, makeEvalCtx(ctx, []))),
     encoders: encoders({ types }),
     usedReaders: new Set(),
     showShapes: showShapes(),

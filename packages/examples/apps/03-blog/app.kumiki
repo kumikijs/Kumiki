@@ -114,6 +114,9 @@ reducer boot      on=app.start             do= emit loadSession()
 
 reducer sessIn    on=loadSession.ok($s,_)  do= session := $s
 
+# Signing in again replaces a session that could not be read.
+reducer sessLost  on=loadSession.err(_, _) do= session := None
+
 reducer indexIn
     on=fetchIndex.ok($l, _)
     do= postIndex := Loaded($l)

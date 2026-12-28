@@ -1,11 +1,15 @@
 # Feature: localStorage persistence — load on start (once), save on change (debounce).
-# Models BOTH branches: the `.err` reducers turn a storage backend that is
-# unavailable (sandbox / private mode) into a visible `unavailable` status
-# instead of a silent no-op.
+# Models BOTH branches: a storage backend that is unavailable (sandbox / private
+# mode), or a stored value the type refuses, is shown instead of a silent no-op.
+#
+# A save replaces what is stored, so the note can be edited only once it has been
+# read, or once the user gives up the one that could not be.
+
+type Load = Loading | Ready | Unreadable(Text)
 
 slot text   : Text = ""
-slot ready  : Bool = false
-slot status : Text = "loading…"
+slot load   : Load = Loading
+slot status : Text = "ready"
 
 effect loadText cap=storage.read
                 in=Unit
@@ -19,21 +23,24 @@ effect saveText cap=storage.write
                 policy=debounce(300ms)
                 map-request={key: "note", value: $1}
 
-reducer boot     on=app.start          do= emit loadText()
-reducer loaded   on=loadText.ok($o, _) do= text   := $o.get-or("")
-                                          ready  := true
-                                          status := "ready"
-reducer loadFail on=loadText.err(_, _) do= ready  := true
-                                          status := "storage unavailable"
-reducer edit     on=ui.input(NoteInput)
+reducer boot      on=app.start              do= emit loadText()
+reducer loaded    on=loadText.ok($o, _)     do= text := $o.get-or("")
+                                               load := Ready
+reducer loadFail  on=loadText.err($why, _)  do= load := Unreadable($why)
+reducer startOver on=ui.click(StartOverBtn) do= load := Ready
+reducer edit      on=ui.input(NoteInput)
     do= text := $el.value
         emit saveText(text)
-reducer saved    on=saveText.ok(_, _)  do= status := "saved"
-reducer saveFail on=saveText.err(_, _) do= status := "storage unavailable"
+reducer saved     on=saveText.ok(_, _)      do= status := "saved"
+reducer saveFail  on=saveText.err(_, _)     do= status := "storage unavailable"
 
-tile NoteInput  = textarea(bind=text, placeholder="Auto-saved note...", aria-label="Note")
-tile StatusLine = text(status)
-tile App = column(NoteInput, StatusLine) {pad: "lg", gap: "md"}
+tile NoteInput    = textarea(bind=text, placeholder="Auto-saved note...", aria-label="Note")
+tile StatusLine   = text(status)
+tile StartOverBtn = button(text="Start an empty note")
+tile App = match load with
+    | Loading         -> column(text("loading…")) {pad: "lg"}
+    | Ready           -> column(NoteInput, StatusLine) {pad: "lg", gap: "md"}
+    | Unreadable(why) -> column(text("The note could not be read: " + why), StartOverBtn) {pad: "lg", gap: "md"}
 
 app EffectStorage
     caps   = [storage.read, storage.write]

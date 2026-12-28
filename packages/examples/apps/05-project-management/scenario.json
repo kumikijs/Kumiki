@@ -10,7 +10,7 @@
       "label": "nothing is stored, so the projects page offers its create form and nothing else",
       "expect": {
         "noErrors": true,
-        "state": { "ready": true, "themeName": "Light" },
+        "state": { "waiting": [], "themeName": "Light" },
         "domIncludes": ["Projects", "Create new project", "No active projects yet."]
       }
     },

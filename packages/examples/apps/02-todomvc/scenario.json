@@ -7,7 +7,7 @@
       "label": "storage answers 'nothing stored yet', so the list is ready and empty",
       "expect": {
         "noErrors": true,
-        "state": { "ready": true, "draft": "" },
+        "state": { "load": { "_tag": "Ready" }, "draft": "" },
         "domIncludes": ["Todos", "0 items left"]
       }
     },

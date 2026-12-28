@@ -98,6 +98,7 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0243` | no | Whether to move the bind onto a control inside the tile, to call a control instead of the builtin, or to pass the value as content is user intent. |
 | `E0244` | no | The attribute's name is one the page's stylesheet or tests select by, so only the author can choose another. |
 | `E0248` | no | Which key the JSON holds the tag under, and what the record around a payload calls it, is what the API decides. |
+| `E0249` | no | Which value stands for an absent one is user intent. |
 | `E0220` | no | The fallback's `in=` is fixed, but whether its body reads the panic the way `PanicInfo` gives it is user intent. |
 | `E0210` | no | Adding type arguments requires synthesizing user-intent — outside static repair. |
 | `E0003` | no | Synthesizing an entry point means choosing a root tile, a route table and a capability set — user intent, not static repair. |
@@ -2009,6 +2010,20 @@ It is reported at the key, or at the variant. A type parameter is no record, sin
 
 **Fix**: Give the payload a field, `Circle({r: Float})` for `Circle(Float)`, and write `tag=` on the `type` whose right-hand side lists the variants. For a union no API reads, leave `tag=` out.
 
+### E0249 `refused-default`
+
+The default of a field ([Type Layer](./language.md#a-field-s-default)) is a literal that the field's own `where` refuses. A decoded record is held to that predicate, so every record without the field would fail to decode, which is what the default is there to prevent.
+
+> `The default of "<field>" is refused by its type, <T> (<predicate>), so every record without the field fails to decode. Give a value the type takes, or make the field an Option`
+
+```kumiki fragment
+type Todo = {id: Text, title: Text where nonempty = ""}
+```
+
+It is reported at the default. One that is computed, such as a `fn` call, is held to the predicate as it is read.
+
+**Fix**: Write a value the predicate takes, `title: Text where nonempty = "untitled"`. When no value stands for an absent one, declare the field an `Option`, which is read as `None` without a default.
+
 ## E03xx — Capabilities and Purity
 
 ### E0301 `missing-capability`
@@ -2068,6 +2083,10 @@ A slot's initial value reads another slot — or itself, or the runtime's `route
 > `Slot "<name>" reads "route" in its initial value; derived slots are prohibited, and this one cannot be computed at all: initial values are evaluated while the module loads, and the runtime installs the route during the mount that follows. Take the route from a route.enter reducer, which runs with the route the app landed on`
 >
 > `Slot "<name>" reads "<read>" through "<fn>" (<fn> → … → <read>) in its initial value; …`
+
+The default of a type's field ([Type Layer](./language.md#a-field-s-default)) is held to the same rule, since a decoder reads it wherever the type is read:
+
+> `Type "<name>" reads slot "<other>" in the default of a field; a default is part of the type, so it stands on its own: write a literal, or set the field in the reducer that takes the decoded value`
 
 The lowering agrees with the invariant: a slot read is emitted as a lookup in the live-value table, and that table is built from the slot table, not before it, so an initializer that reads a slot throws, whichever order the two slots are declared in — the declaration order is not what decides it. Where it throws depends on how much the initializer computes. A bare read, `slot b : Int = a`, is written into the slot table as it is, so it throws while the module is imported, and nothing mounts. An initializer that computes more, such as `a + 1`, is computed where its throw is kept: the mount reports the throw at the slot, and the app does not start ([Store Layer Syntax](./language.md#_1-4-1-syntax)). Because no initializer may read a slot, a cycle between initializers cannot be written, and has no code of its own.
 
@@ -2175,6 +2194,18 @@ effect draft  cap=storage.read in=Text out=Result(Draft, Text)
 An answer that is no `Option`, `List` or `Unit` where the handler gives one is reported at the `out=`, with or without a `decode`. Otherwise each decoder a literal request writes is held to the `out=`, and reported where it is written: in each branch of an `if` or `match` that yields the request or its `decode`, and in the argument of an `emit` of an effect with no `map-request`. A decoder a name holds or a `fn` answers is not read, nor is a request a `fn` builds. A type that is reported for what it is, such as one naming a type nothing declares, is not held to the other.
 
 **Fix**: Declare the `out=` the message gives, and read the `Option` a read by key answers with `match` or `.get-or(…)`; or write the decoder that delivers the type declared.
+
+### W0229 `unhandled-read-failure` (warning)
+
+An effect on `storage.read`, `session.read` or `indexed.read` reads by a type, `Decoder.Json(T)`, a reducer takes what it reads, and none takes its `.err`.
+
+> `Effect "<name>" reads what <cap> holds by a type, and no reducer takes its .err: a value the type refuses, such as one an earlier release stored, looks to the program like none, and the next write replaces it. Add a reducer on=<name>.err($why, _) that keeps the program from writing`
+
+What the store holds was written by an earlier run, perhaps of an earlier release whose `T` was another. A value the present `T` refuses is still stored, but a program that takes only `.ok` stays as it starts, usually empty, and its first save replaces everything under the key ([HTTP §6.7.3](./http.md#_6-7-3-example)).
+
+It is reported at the effect. A read with no `decode`, or by `Decoder.Text`, is not reported, since no type refuses its value, and neither is a read whose `.ok` no reducer takes.
+
+**Fix**: Take the failure, and offer nothing that saves until the user has decided what to do with what is stored: `reducer failed on=loadTodos.err($why, _) do= load := Unreadable($why)`. When the type is to change without a failure, see [HTTP §6.8.4](./http.md#_6-8-4-when-a-stored-type-changes).
 
 ## E04xx — Motion
 

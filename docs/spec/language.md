@@ -184,7 +184,7 @@ type-expr   ::= primitive
 primitive   ::= 'Text' | 'Int' | 'Float' | 'Bool' | 'Unit' | 'Bytes' | 'Time' | 'File' | 'EffectId'
 nominal-type ::= 'nominal' type-expr
 record-type ::= '{' field (',' field)* '}'
-field       ::= identifier ':' type-expr
+field       ::= identifier ':' type-expr ('=' expr)?
 union-type  ::= variant ('|' variant)+
 variant     ::= identifier ( '(' type-expr (',' type-expr)* ')' )?
 generic-type ::= identifier '(' type-expr (',' type-expr)* ')'
@@ -293,6 +293,20 @@ type Contact tag="type" = Email({address: Text})
 `Decoder.Json(Contact)` reads that object as `Email({address: "ann@example.com"})`, and `Json(c)` sends it back so; `Nowhere` is `{"type": "Nowhere"}` ([the JSON of a value](./http.md#the-json-of-a-value)). Nothing else reads `tag=`: inside the program a `Contact` is written, matched, shown and compared as it would be without one, and a union without one is assignable to it on the same terms.
 
 The variant's fields stand beside the tag, so each variant carries one record (through any alias, `nominal` or `where`) or nothing, no such record has a field of the tag's name, and `tag=` is written on the definition that lists the variants. The key is any text but `""` and `_tag`, the one the runtime marks a variant with. Anything else is [E0248](./errors.md#e0248-invalid-union-tag). A payload that is no record is given a name by wrapping it: `Circle({r: Float})`, not `Circle(Float)`.
+
+#### A field's default {#a-field-s-default}
+
+A field can say what it is read as when a value has none of that name. A value stored before the type declared the field then still reads:
+
+```kumiki fragment
+type Todo = {id: TodoId, text: Text, done: Bool, starred: Bool = false}
+```
+
+`Decoder.Json(Todo)` reads `{"id": "a", "text": "milk", "done": true}` as a `Todo` whose `starred` is `false` ([what `Decoder.Json(T)` checks](./http.md#what-decoder-json-t-checks)). The default stands in for an absent field alone: one that is there and is not of the field's type is refused as it would be without a default, and so is a `null`. It wins over the `None` an absent `Option` field is read as.
+
+Nothing but a decoder reads it. A record literal still writes every field, so a program that adds a field finds every place that builds the record.
+
+A default is part of a `type` definition, at any depth of its right-hand side; a record type written anywhere else takes none. It is evaluated for each record it is read into, and stands on its own as a slot's initial value does ([§1.4.2](#_1-4-2-invariants)): one that reads a slot is [E0304](./errors.md#e0304-derived-slot). It is a value of the field's type, or [E0201](./errors.md#e0201-type-mismatch), and one that the field's `where` refuses is [E0249](./errors.md#e0249-refused-default). A field typed by the definition's own parameter is given one by an expression that has every type, such as `None` for an `Option(T)`.
 
 ### 1.3.4 Examples
 

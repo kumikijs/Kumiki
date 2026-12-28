@@ -79,6 +79,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 | `E0243` | なし | bind を tile の中のコントロールに移すのか、builtin の代わりにコントロールを呼ぶのか、値を内容として渡すのかは作者の意図。 |
 | `E0244` | なし | その属性の名前はページのスタイルシートやテストが選択に使うものなので、別の名前を選べるのは作者だけである。 |
 | `E0248` | なし | JSON がタグをどのキーに持つか、ペイロードを包むレコードがそれを何と呼ぶかは、API が決めることである。 |
+| `E0249` | なし | ない値の代わりにどの値を使うかはユーザの意図である。 |
 | `E0220` | なし | フォールバックの `in=` は決まっているが、その body が `PanicInfo` の与える形で panic を読むかは作者の意図である。 |
 | `E0301` | あり | 必要なケイパビリティをアプリの `caps = [...]` 配列の最後の要素の直後へ追記する。その要素の後ろのコメントはコメントのまま残る。 |
 | `E0003` | なし | エントリポイントの合成は root tile・ルートテーブル・ケイパビリティ集合の選択を伴う。静的修復ではなくユーザの意図である。 |
@@ -1967,6 +1968,20 @@ builtin の呼び出しでも user tile の呼び出しでも、どちらの書�
 
 **修正**：ペイロードにフィールドを与え（`Circle(Float)` は `Circle({r: Float})`）、`tag=` は右辺にバリアントを並べた `type` に書く。どの API も読まない union なら `tag=` を外す。
 
+### E0249 `refused-default`
+
+フィールドの既定値（[型レイヤ](./language.md#a-field-s-default)）が、そのフィールド自身の `where` に拒否されるリテラルである。デコードしたレコードはその述語で検査されるので、そのフィールドを持たないレコードはどれもデコードに失敗する。それを防ぐのが既定値の役目である。
+
+> `The default of "<field>" is refused by its type, <T> (<predicate>), so every record without the field fails to decode. Give a value the type takes, or make the field an Option`
+
+```kumiki fragment
+type Todo = {id: Text, title: Text where nonempty = ""}
+```
+
+既定値の位置で報告する。`fn` 呼び出しのように計算される既定値は、読むときに述語で検査される。
+
+**修正**：述語が受け入れる値を書く：`title: Text where nonempty = "untitled"`。ない値の代わりになる値がなければ、フィールドを `Option` にする。`Option` は既定値がなくても `None` として読まれる。
+
 ## E03xx — ケイパビリティと純粋性
 
 ### E0301 `missing-capability`
@@ -2026,6 +2041,10 @@ slot の初期値がほかの slot——あるいは自分自身、あるいは 
 > `Slot "<name>" reads "route" in its initial value; derived slots are prohibited, and this one cannot be computed at all: initial values are evaluated while the module loads, and the runtime installs the route during the mount that follows. Take the route from a route.enter reducer, which runs with the route the app landed on`
 >
 > `Slot "<name>" reads "<read>" through "<fn>" (<fn> → … → <read>) in its initial value; …`
+
+型のフィールドの既定値（[型レイヤ](./language.md#a-field-s-default)）にも同じ規則を適用する。その型を読む場所ならどこでも、デコーダが既定値を読むからである：
+
+> `Type "<name>" reads slot "<other>" in the default of a field; a default is part of the type, so it stands on its own: write a literal, or set the field in the reducer that takes the decoded value`
 
 低水準化もこの不変条件と一致している：slot の読み取りはライブ値テーブルの参照として出力されるが、そのテーブルは slot テーブルより先ではなく、slot テーブルから作られる。したがって slot を読む初期値は、2 つの slot をどちらの順で宣言しても例外になる——宣言順が決め手ではない。どこで例外になるかは、初期値がどれだけ計算するかによる。`slot b : Int = a` のような素の読み取りはそのまま slot テーブルに書かれるので、モジュールのインポート中に例外になり、何もマウントされない。`a + 1` のようにそれ以上を計算する初期値は、その throw を保持する場所で計算される。マウントがその throw を slot の位置で報告し、アプリは開始しない（[store 層の構文](./language.md#_1-4-1-構文)）。どの初期値も slot を読めない以上、初期値どうしの循環は書きようがなく、専用のコードも持たない。
 
@@ -2133,6 +2152,18 @@ effect draft  cap=storage.read in=Text out=Result(Draft, Text)
 ハンドラが `Option`・`List`・`Unit` を渡すところでそうでない型を宣言すると、`decode` の有無にかかわらず `out=` の位置で報告される。それ以外では、リテラルのリクエストが書く decoder の 1 つ 1 つを `out=` と照合し、decoder が書かれた位置で報告する。リクエストやその `decode` を生む `if` や `match` の各分岐と、`map-request` を持たない effect への `emit` の引数も対象になる。名前が持つ decoder、`fn` が返す decoder、`fn` が組み立てるリクエストは読まない。どこにも宣言されていない型を名指すものなど、それ自体が報告される型は、もう一方とは照合しない。
 
 **修正**：メッセージが示す `out=` を宣言し、キー指定の read が返す `Option` を `match` か `.get-or(…)` で読む。または、宣言した型を渡す decoder を書く。
+
+### W0229 `unhandled-read-failure` (warning)
+
+`storage.read`・`session.read`・`indexed.read` の effect が型で読み（`Decoder.Json(T)`）、読んだ値を受け取る reducer があるのに、`.err` を受け取る reducer がない。
+
+> `Effect "<name>" reads what <cap> holds by a type, and no reducer takes its .err: a value the type refuses, such as one an earlier release stored, looks to the program like none, and the next write replaces it. Add a reducer on=<name>.err($why, _) that keeps the program from writing`
+
+保存されている値は以前の実行が書いたものであり、`T` が今と違う以前のリリースが書いたものかもしれない。今の `T` が拒否する値もストレージには残っている。しかし `.ok` だけを受け取るプログラムは開始時のまま、たいていは空のままになり、最初の保存がそのキーの内容をすべて置き換える（[HTTP §6.7.3](./http.md#_6-7-3-例)）。
+
+effect の位置で報告する。`decode` のない read と `Decoder.Text` の read は、値を拒否する型がないので報告しない。`.ok` を受け取る reducer がない read も報告しない。
+
+**修正**：失敗を受け取り、保存されている値をどうするかをユーザが決めるまで、保存につながる操作を出さない：`reducer failed on=loadTodos.err($why, _) do= load := Unreadable($why)`。型を変えても失敗しないようにするには [HTTP §6.8.4](./http.md#_6-8-4-when-a-stored-type-changes) を参照。
 
 ## E04xx — モーション
 

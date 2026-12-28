@@ -1,9 +1,32 @@
-import type { NumberLiteral, Pos, Refinement, RefinementNumber, TypeExpr } from "../ast.ts";
+import type {
+  Expr,
+  NumberLiteral,
+  Pos,
+  Refinement,
+  RefinementNumber,
+  TypeExpr,
+  TypeField,
+} from "../ast.ts";
 import { isRefinementPred } from "../refinements.ts";
 import { isPrimTypeName } from "../stdlib-types.ts";
 import { ParseError, TokenStream } from "./token-stream.ts";
 
-export class TypeParser extends TokenStream {
+export abstract class TypeParser extends TokenStream {
+  /** Whether a record type being read may give a field a default: in a `type` definition alone. */
+  private takesDefaults = false;
+
+  protected abstract parseExpr(): Expr;
+
+  /** The right-hand side of a `type` definition. */
+  protected parseTypeBody(): TypeExpr {
+    this.takesDefaults = true;
+    try {
+      return this.parseTypeExpr();
+    } finally {
+      this.takesDefaults = false;
+    }
+  }
+
   protected parseTypeExpr(): TypeExpr {
     return this.descend(() => this.parseTypeExprNested());
   }
@@ -88,7 +111,7 @@ export class TypeParser extends TokenStream {
   protected parseTypeAtom(): TypeExpr {
     if (this.matchOp("{")) {
       const start = this.next();
-      const fields: { name: string; type: TypeExpr; pos: Pos }[] = [];
+      const fields: TypeField[] = [];
       if (!this.matchOp("}")) {
         fields.push(this.parseTypeField());
         while (this.matchOp(",")) {
@@ -118,11 +141,20 @@ export class TypeParser extends TokenStream {
     return { kind: "TypeRef", name, pos: t.pos };
   }
 
-  protected parseTypeField(): { name: string; type: TypeExpr; pos: Pos } {
+  protected parseTypeField(): TypeField {
     const tok = this.eat("ident");
     this.eat("op", ":");
     const type = this.parseTypeExpr();
-    return { name: tok.value, type, pos: tok.pos };
+    const field: TypeField = { name: tok.value, type, pos: tok.pos };
+    if (!this.matchOp("=")) return field;
+    if (!this.takesDefaults) {
+      throw new ParseError(
+        `The default of "${tok.value}" is read by \`Decoder.Json\` of a named type: write this record as a \`type\` definition and the default there`,
+        this.peek().pos,
+      );
+    }
+    this.next();
+    return { ...field, default: this.parseExpr() };
   }
 
   protected parseRefinement(): Refinement {

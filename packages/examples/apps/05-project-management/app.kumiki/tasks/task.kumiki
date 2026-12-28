@@ -148,7 +148,6 @@ fn statusOptions() -> List({label: Text, value: Status})
 reducer tasksLoaded
     on=loadTasks.ok($m, _)
     do= tasks := $m.get-or({})
-        ready := true
+        waiting := waiting.filter($1 != "tasks")
 
-reducer tasksLoadFailed    on=loadTasks.err(_, _)    do= tasks := {}
-                                                         ready := true
+reducer tasksLoadFailed on=loadTasks.err($why, _) do= unread["tasks"] := $why

@@ -31,6 +31,11 @@ async function mountUntil(
   return { root, live, dispose };
 }
 
+const loadIs =
+  (tag: string) =>
+  ({ live }: { live: Record<string, unknown> }): boolean =>
+    (live.load as { _tag?: string } | undefined)?._tag === tag;
+
 const UUID = "0b8f2c1e-3d4a-4f5b-8c6d-7e8f9a0b1c2d";
 const todo = (id: string, text: string) => ({ id, text, done: false, createdAt: 1 });
 
@@ -47,16 +52,41 @@ describe("a Decoder.Json(T) whose T refuses the stored value", () => {
     }
   });
 
-  it("gets 02-todomvc past its boot screen when one stored entry is refused", async () => {
+  it("keeps what 02-todomvc stored until the user starts over", async () => {
     // A base-36 id, as an older `fresh()` wrote them, beside one the type takes.
-    localStorage.setItem(
-      "todos",
-      JSON.stringify({ k3j9x: todo("k3j9x", "old"), [UUID]: todo(UUID, "kept") }),
-    );
-    const m = await mountUntil(await loadApp(TODOMVC), ({ live }) => live.ready === true);
+    const stored = JSON.stringify({ k3j9x: todo("k3j9x", "old"), [UUID]: todo(UUID, "kept") });
+    localStorage.setItem("todos", stored);
+    const m = await mountUntil(await loadApp(TODOMVC), loadIs("Unreadable"));
     try {
-      expect(m.live.todos).toEqual({});
+      expect(m.root.textContent).toContain("could not be read");
+      expect(m.root.querySelector("input")).toBeNull();
+      expect(localStorage.getItem("todos")).toBe(stored);
+      clickContaining(m.root, "Start with an empty list");
+      await waitUntil(() => loadIs("Ready")(m));
       expect(m.root.textContent).toContain("0 items left");
+    } finally {
+      m.dispose();
+    }
+  });
+
+  it.each([
+    { name: "04-issue-tracker", key: "comments", after: "No issues" },
+    { name: "05-project-management", key: "pm.tasks", after: "Create new project" },
+  ])("keeps the $key $name stored until the user starts without them", async ({
+    name,
+    key,
+    after,
+  }) => {
+    const stored = JSON.stringify({ c1: { id: 1 } });
+    localStorage.setItem(key, stored);
+    const m = await mountUntil(await loadApp(app(name)), ({ root }) =>
+      (root.textContent ?? "").includes("could not be read"),
+    );
+    try {
+      expect(m.root.textContent).not.toContain(after);
+      expect(localStorage.getItem(key)).toBe(stored);
+      clickContaining(m.root, "Start without them");
+      await waitUntil(() => (m.root.textContent ?? "").includes(after));
     } finally {
       m.dispose();
     }
@@ -64,7 +94,7 @@ describe("a Decoder.Json(T) whose T refuses the stored value", () => {
 
   it("still restores 02-todomvc from a value the type accepts", async () => {
     localStorage.setItem("todos", JSON.stringify({ [UUID]: todo(UUID, "kept") }));
-    const m = await mountUntil(await loadApp(TODOMVC), ({ live }) => live.ready === true);
+    const m = await mountUntil(await loadApp(TODOMVC), loadIs("Ready"));
     try {
       expect(Object.keys(m.live.todos as object)).toEqual([UUID]);
       expect(m.root.textContent).toContain("kept");

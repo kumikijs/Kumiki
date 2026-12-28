@@ -1,0 +1,22 @@
+{
+  "steps": [
+    {
+      "label": "the todos an earlier release stored are all there, none of them starred",
+      "expect": {
+        "noErrors": true,
+        "visible": ["2 todos", "buy milk, done", "walk the dog"],
+        "hidden": [", starred"]
+      }
+    },
+    {
+      "label": "the new field is written like any other",
+      "do": { "clickText": "Star buy milk" },
+      "expect": { "visible": ["buy milk, done, starred"] }
+    },
+    {
+      "label": "and the save kept every todo",
+      "do": { "clickText": "Read again" },
+      "expect": { "visible": ["2 todos", "buy milk, done, starred", "walk the dog"] }
+    }
+  ]
+}

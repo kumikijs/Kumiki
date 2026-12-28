@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkSource } from "./helpers/diagnostics.ts";
+import { checkSource, errorsOf } from "./helpers/diagnostics.ts";
 
 const app = (defs: string, caps = "storage.read"): string =>
   `type Session = {email: Text}
@@ -22,7 +22,7 @@ reducer boot-${name} on=app.start do= emit ${name}()`;
 const LOAD = effect("loadSession", "Result(Option(Session), Text)");
 
 const diagnostics = (src: string) =>
-  checkSource(src).map((e) => `${e.code} ${e.pos.line} ${e.message}`);
+  errorsOf(src).map((e) => `${e.code} ${e.pos.line} ${e.message}`);
 
 describe("the Ok payload of a Result out=", () => {
   it("is the Ok type: a slot of another type is a mismatch, a slot of that type is not", () => {
@@ -399,7 +399,7 @@ reducer b on=loadSession.ok($s, _) do= label := $s`),
     ["what a test writes for it", "n := 1", 'event: {type: load.ok, value: "x", key: 5}'],
   ])("an in= whose type is undefined is reported alone, not at %s", (_, body, event) => {
     const src = `slot n : Int = 0
-effect load cap=storage.read in=Missing out=Result(Option(Text), Text) map-request={key: "k", decode: Decoder.Json(Text)}
+effect load cap=storage.read in=Missing out=Result(Option(Text), Text) map-request={key: "k", decode: Decoder.Text}
 reducer done on=load.ok(_, $k) do= ${body}`;
     const test = `
 test t =

@@ -130,6 +130,8 @@ export type SymbolTable = {
   /** Names declared by `timer(d, name=N)` triggers — the `stop-timer` namespace. */
   timerNames: Set<string>;
   prefetchTargets: Set<string>;
+  /** The effects that read what is stored by a type, a `Decoder.Json(T)`. */
+  typedReads: Set<string>;
   /** Names declared by `motion N = {…}` — the `motion` prop namespace. */
   motions: Set<string>;
   /** Names declared by `theme N = {…}` — the `app.theme` namespace. */

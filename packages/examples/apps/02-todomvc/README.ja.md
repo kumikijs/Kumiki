@@ -12,6 +12,7 @@
 - フィルタ状態（All / Active / Done）の切り替えと、`bg` / `color` による選択中タブの表示
 - `effect` + localStorage による永続化（`saveTodos` の debounce）
 - ライフサイクル `app.start` での復元
+- ロードが成功するまで保存につながるものを出さず、読めなかった todo を上書きしない
 
 ## 実行
 

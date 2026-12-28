@@ -32,7 +32,7 @@ another language. `text` and `heading` show their first argument, a container (`
 # A comment runs from `#` to the end of its line. Conditions combine with `&&`, `||` and `not`.
 type TodoId = nominal Text
 type Todo   = {id: TodoId, title: Text, done: Bool}
-type Load   = Loading | Ready | Failed(Text)
+type Load   = Loading | Ready | Unreadable(Text)
 
 slot todos : Map(TodoId, Todo) = {}
 slot draft : Text              = ""
@@ -48,9 +48,11 @@ effect saveTodos cap=storage.write
                  policy=debounce(300ms)
                  map-request={key: "todos", value: $1}
 
+# A save replaces everything stored, so nothing that saves is shown before the load succeeds.
 reducer loaded on=loadTodos.ok($saved, _) do= todos := $saved.get-or({})
                                               load  := Ready
-reducer failed on=loadTodos.err($why, _)  do= load := Failed($why)
+reducer unread on=loadTodos.err($why, _)  do= load := Unreadable($why)
+reducer reset  on=ui.click(ResetBtn)      do= load := Ready
 reducer add    on=ui.submit(AddForm)      do= if not draft.trim.is-empty then {
                                                 let id = TodoId.fresh()
                                                 todos[id] := {id, title=draft.trim, done=false}
@@ -64,13 +66,13 @@ tile AddForm  = form(row(input(bind=draft, placeholder="New todo", aria-label="N
                          button(text="Add", type="submit")))
 tile TodoList = column(for id in todos.keys
                          row(Check(id), text(todos[id].title)) {key: id.show})
+tile ResetBtn = button(text="Start with an empty list")
 tile App      = column(
                   heading("Todos"),
-                  AddForm,
                   match load with
-                    | Loading     -> spinner()
-                    | Ready       -> TodoList
-                    | Failed(why) -> text(why) {color: "danger"})
+                    | Loading         -> spinner()
+                    | Ready           -> column(AddForm, TodoList)
+                    | Unreadable(why) -> column(text(why) {color: "danger"}, ResetBtn))
 
 app Todos
     caps   = [storage.read, storage.write]
@@ -175,6 +177,12 @@ Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` exp
   `{"type": "Email", "address": "…"}`, name the key on the type:
   `type Contact tag="type" = Email({address: Text}) | Phone({number: Text})`. `body: Json(v)` sends
   the same forms.
+- **A stored value is read by the types of every later release** (`W0229`). Give a field you add to
+  a stored type a default for the values that lack it, `starred: Bool = false`: `Decoder.Json` reads
+  it, and a record literal still writes every field. A renamed field or a changed type needs a new
+  key; `kumiki spec http` has the recipe under "When a Stored Type Changes". What the type still
+  refuses is the load's `.err`: show it, and save nothing until the user starts over, as the program
+  above does.
 - **A password or a token goes in a `volatile` slot** (`slot password : Text volatile = ""`): the
   episode log hides its text, and a hot reload drops it.
 - **Events** carry `$el` (the element's data), `$event`, and in route reducers `$route`.

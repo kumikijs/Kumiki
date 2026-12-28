@@ -8,11 +8,22 @@ import { loadApp } from "./helpers/load.ts";
 import { answerConfirm, failureDetail } from "./helpers/scenario.ts";
 
 describe("examples driven by a scenario", () => {
-  it("surfaces an unavailable storage backend as a status (20-effect-storage)", async () => {
+  it("asks before it starts over a note it could not read (20-effect-storage)", async () => {
     const app = await loadApp(feature("20-effect-storage"));
     const report = await runScenario(app, freshRoot(), {
       steps: [
-        { expect: { noErrors: true, state: { status: "storage unavailable", ready: true } } },
+        {
+          expect: {
+            noErrors: true,
+            state: { load: { _tag: "Unreadable" } },
+            domIncludes: ["The note could not be read: SecurityError"],
+            domExcludes: ["ready"],
+          },
+        },
+        {
+          do: { clickText: "Start an empty note" },
+          expect: { noErrors: true, state: { load: { _tag: "Ready" }, text: "" } },
+        },
       ],
       effects: { loadText: [{ outcome: "err", value: "SecurityError" }] },
     });

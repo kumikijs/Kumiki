@@ -131,13 +131,13 @@ The form a type is written in is decided by the type the checker gives the body:
 
 #### What `Decoder.Json(T)` checks {#what-decoder-json-t-checks}
 
-The parsed value is checked against `T` position by position. A record is a plain object holding every field the type declares but those that are `Option`s, each of that field's type. A `List` is an array of its element type, a `Tuple` an array of exactly its types, a `Map` a plain object whose values are of its value type and whose keys are stored as its key type stores them ([Standard Library §2.2.2](./stdlib.md#_2-2-2-set-t)), so `"07"` is no key of a `Map(Int, V)`, and a `Set` a plain object holding `true` under each of its members. A plain object is one whose prototype is `Object.prototype` or `null`, in whichever realm made it, so the `Uint8Array` a read of storage's tagged form gives back for a `Bytes`, or a `Date` or JS `Map` an IndexedDB clone holds, is no record, `Map` or `Set`. A key type with no text of its own is stored as `"null"` for `Unit` and as its JSON for `Bytes` and `File`, the way a structured key is, so those are the only keys a `Map` or `Set` of one takes. An `Option`, a `Result` and a value of a union are one of the forms [above](#the-json-of-a-value). A `nominal` type is checked as its base. `Int` is a whole number, `Float` any number, `Text` a string, `Bool` `true` or `false`, `Unit` `null`, and `Bytes` only a value that holds bytes, as a read of storage's tagged form gives back; JSON text holds none. An `Int` may also be a number that is not finite, which one computed from a `Float` can be (`(-1.0).sqrt.floor` is `NaN`) and storage keeps. A structured key stores such a number as `null` ([Standard Library §2.2.2](./stdlib.md#_2-2-2-set-t)), so inside one an `Int`, `Float` or `Time` position also takes `null`, and a `Bytes` is the plain object it reads back as. A key is the text the program stores it under, so a variant inside one, `None` included, is only the object whose `_tag` names it. A generic that applies itself to a growing argument, such as `type Nest(A) = {v: A, next: Option(Nest(List(A)))}`, is a new type at every level, so the check stops 32 levels down: a position past that goes unchecked and is handed on as it came: a `Time` there is not read from text, and it keeps every key (see below). A refinement along such a type in a slot is [E0803](./errors.md#e0803-unimplemented-refinement) instead, but every type has a shape to check, so a diagnostic here would refuse a `Decoder.Json` of such a type however shallow the values it reads. Every predicate `T` carries is then checked, at every position it is written at — the check a write to a slot of type `T` gets ([§10.3.3](./runtime.md#_10-3-3-batching)).
+The parsed value is checked against `T` position by position. A record is a plain object holding every field the type declares, each of that field's type; one it does not have is read as the [field's default](./language.md#a-field-s-default) when the type gives it one, and as `None` when the field is an `Option`. A `List` is an array of its element type, a `Tuple` an array of exactly its types, a `Map` a plain object whose values are of its value type and whose keys are stored as its key type stores them ([Standard Library §2.2.2](./stdlib.md#_2-2-2-set-t)), so `"07"` is no key of a `Map(Int, V)`, and a `Set` a plain object holding `true` under each of its members. A plain object is one whose prototype is `Object.prototype` or `null`, in whichever realm made it, so the `Uint8Array` a read of storage's tagged form gives back for a `Bytes`, or a `Date` or JS `Map` an IndexedDB clone holds, is no record, `Map` or `Set`. A key type with no text of its own is stored as `"null"` for `Unit` and as its JSON for `Bytes` and `File`, the way a structured key is, so those are the only keys a `Map` or `Set` of one takes. An `Option`, a `Result` and a value of a union are one of the forms [above](#the-json-of-a-value). A `nominal` type is checked as its base. `Int` is a whole number, `Float` any number, `Text` a string, `Bool` `true` or `false`, `Unit` `null`, and `Bytes` only a value that holds bytes, as a read of storage's tagged form gives back; JSON text holds none. An `Int` may also be a number that is not finite, which one computed from a `Float` can be (`(-1.0).sqrt.floor` is `NaN`) and storage keeps. A structured key stores such a number as `null` ([Standard Library §2.2.2](./stdlib.md#_2-2-2-set-t)), so inside one an `Int`, `Float` or `Time` position also takes `null`, and a `Bytes` is the plain object it reads back as. A key is the text the program stores it under, so a variant inside one, `None` included, is only the object whose `_tag` names it. A generic that applies itself to a growing argument, such as `type Nest(A) = {v: A, next: Option(Nest(List(A)))}`, is a new type at every level, so the check stops 32 levels down: a position past that goes unchecked and is handed on as it came: a `Time` there is not read from text, and it keeps every key (see below). A refinement along such a type in a slot is [E0803](./errors.md#e0803-unimplemented-refinement) instead, but every type has a shape to check, so a diagnostic here would refuse a `Decoder.Json` of such a type however shallow the values it reads. Every predicate `T` carries is then checked, at every position it is written at — the check a write to a slot of type `T` gets ([§10.3.3](./runtime.md#_10-3-3-batching)).
 
 A value `T` refuses is the same `HttpError`. Its `message` names the first position, in the order the type lists them, that does not fit, and what belongs there: `decode failed: expected Int at .id` for a field of the wrong type, `decode failed: missing at .name` for an absent one, `decode failed: expected User` for a body that is no record, and `decode failed: uuid at .id` for a refused predicate. What is neither `null` nor a `T` is no `Option(T)`: `decode failed: expected Option(Text) at .nick`. Under a `tag=`, an object with no tag is `missing` at its key, and one whose tag names no variant is refused there: `decode failed: expected Contact at .type`. The shape is checked before the predicates. A value nested deeper than the check can walk, such as a recursive type's text nested tens of thousands of levels deep, is refused the same way, with the error the walk stopped on after `decode failed: `.
 
 JSON has no time, so a `Time` position — a `Time`, or a `nominal` or `where` over one — reads text by the grammar of `Time.parse` ([Standard Library §2.2.8](./stdlib.md#_2-2-8-time)): ISO 8601 text in that grammar is the instant it names, and a JSON number is that many milliseconds, a whole number or, as storage restores one, a number that is not finite. Anything else is refused at that position, a number written as a string included: `"1772877600000"` is no text `Time.parse` reads, so `{"at": "1772877600000"}` is `decode failed: expected Time at .at`, and so is an offset without its colon (`"+0000"`). What the check hands on holds the instant where the text was, so `.ok` receives a `Time` that `plus`, `diff`, `to-ms` and the comparison operators read. So does a `T` that is a `Time` itself: the body `"2026-03-07T10:00:00Z"` read as a `Time` is that instant.
 
-What the check accepts it hands on as a value it builds, holding only what `T` declares: each record holds the fields its type declares and no other key, and each variant its `_tag` and that variant's payloads. `{"_tag": "a", "n": 1, "note": "x"}` read as a `{n: Int}` is `{n: 1}`, and `{"_tag": "None", "_0": 1}` read as an `Option(Int)` is `{"_tag": "None"}`. So `show` and `==` see a value of `T`: the record is `==` to the `{n=1}` the program builds, and `.show` is `{n: 1}`. A `File` keeps `_file`, the runtime's handle on the picked file, beside its three fields ([Standard Library §2.1.3](./stdlib.md#_2-1-3-domain-types-provided-by-the-standard-library)), and a `Route` keeps `childPattern`, the pattern of the sub-route the runtime matched under a nested route ([Routing §3.6](./routing.md#_3-6-nested-routes)), so a `route` the program stored reads back as the one it held. A `Map` keeps every key and a `Set` every member, since those are its data, not fields. The key that matters most is `_tag`, which the runtime marks a variant with ([E0240](./errors.md#e0240-reserved-field-name)): a record that kept it would read as a variant, and `show` would render the record above as `a`. A structured `Map` key or `Set` member is not read without such a key: one with fewer keys is another key, so one that holds a key its type does not declare is refused at that key as `expected <T>`. A `Set(T)` or `Map(T, V)` stored when `T` declared a field it no longer does therefore makes the whole read `.err`, where a `T` stored then reads without that field. Each position the check reads is built for that position alone, so one object at two positions is read as two: with `u` the object `{"id": 1, "name": "x"}`, `{a: u, b: u}` read as `{a: {id: Int, name: Text}, b: {id: Int}}` is `{a: {id: 1, name: "x"}, b: {id: 1}}`, whichever field the type declares first. A `Bytes`, a `File`'s `_file`, and a position past the 32 levels above are handed on as they came. The value the check is given is left as it was, its text and its undeclared keys included, whether the check accepts it or not.
+What the check accepts it hands on as a value it builds, holding only what `T` declares: each record holds the fields its type declares and no other key, and each variant its `_tag` and that variant's payloads. `{"_tag": "a", "n": 1, "note": "x"}` read as a `{n: Int}` is `{n: 1}`, and `{"_tag": "None", "_0": 1}` read as an `Option(Int)` is `{"_tag": "None"}`. So `show` and `==` see a value of `T`: the record is `==` to the `{n=1}` the program builds, and `.show` is `{n: 1}`. A `File` keeps `_file`, the runtime's handle on the picked file, beside its three fields ([Standard Library §2.1.3](./stdlib.md#_2-1-3-domain-types-provided-by-the-standard-library)), and a `Route` keeps `childPattern`, the pattern of the sub-route the runtime matched under a nested route ([Routing §3.6](./routing.md#_3-6-nested-routes)), so a `route` the program stored reads back as the one it held. A `Map` keeps every key and a `Set` every member, since those are its data, not fields. The key that matters most is `_tag`, which the runtime marks a variant with ([E0240](./errors.md#e0240-reserved-field-name)): a record that kept it would read as a variant, and `show` would render the record above as `a`. A structured `Map` key or `Set` member is not read without such a key, nor with a default in place of a field it does not have: one with fewer keys is another key, so one that holds a key its type does not declare is refused at that key as `expected <T>`. A `Set(T)` or `Map(T, V)` stored when `T` declared a field it no longer does therefore makes the whole read `.err`, where a `T` stored then reads without that field. Each position the check reads is built for that position alone, so one object at two positions is read as two: with `u` the object `{"id": 1, "name": "x"}`, `{a: u, b: u}` read as `{a: {id: Int, name: Text}, b: {id: Int}}` is `{a: {id: 1, name: "x"}, b: {id: 1}}`, whichever field the type declares first. A `Bytes`, a `File`'s `_file`, and a position past the 32 levels above are handed on as they came. The value the check is given is left as it was, its text and its undeclared keys included, whether the check accepts it or not.
 
 A host provider registered for a read capability (`http.*`, `storage.read`, `session.read`, `indexed.read`; [Standard Library §2.5](./stdlib.md#_2-5-standard-capabilities)) receives this check as the request's `decode`, a function: given the parsed value it answers as a provider does, `{kind: "ok", value}` with the `T` it read when the value is one, and `{kind: "err", value}` with the failure (`{kind, args, path}`, whose `kind` is the refused predicate, `expected <T>` (such as `"expected Int"`), or `missing`) when it is not. That `value` is what the check hands on above, with each instant it read from text and none of the keys `T` does not declare, so the provider delivers it: an `http.*` provider as the `value` of its own `ok`, and one for `storage.read`, `session.read` or `indexed.read` inside the `Some` that read answers. The value the provider gave `decode` is left as it was, so delivering that one instead hands on text where an instant belongs and the keys `T` does not declare, and nothing checks what a provider delivers again. `decode` reads a frozen value as any other, and one object at two positions as two. It throws, rather than answering, on a value nested deeper than it can walk. `decode` is the string `"json"` only for an argument that names no type.
 
@@ -501,7 +501,7 @@ A `value` that holds a picked `File` anywhere in it is `err` too, and the built-
 
 The read's decoder reads the stored text as [6.1.4](#_6-1-4-the-decoder-type) reads a response body: `Decoder.Json(T)`, and a read with no `decode` (or a `null` one), decode the stored form, as the next paragraph says; `Decoder.Text` delivers the stored text as it is, so a value stored in the tagged form reads with its leading `~`; `Decoder.Bytes` delivers the stored text's UTF-8 bytes; `Decoder.None` delivers `Unit`, so the read answers only whether the key is there. One stored text `Decoder.Bytes` reads as what it holds: a single `Bytes` in the tagged form, which is what `storage-write` stores for a `Bytes`, reads as those bytes (`~{"$bytes":"aGk="}` as the two bytes of `hi`), so a `Bytes` written reads back under `Decoder.Bytes` as itself. Any other text, tagged or not, reads as its UTF-8, a tagged text that does not decode included. A missing key is `Ok(None)` whatever the decoder. A `Bytes` aside, what `storage-write` wrote (JSON, or the tagged form) is read back by `Decoder.Json`: a `Text` it wrote reads under `Decoder.Text` as its JSON, quotes included (`"dark"`). A plain text another writer stored (`dark`) is read by `Decoder.Text`. A `decode` that is no decoder makes the read `.err` with a `Text` naming it.
 
-`Decoder.Json(T)`, and a read with no `decode`, decode the stored text by its form. In the tagged form, an object with a key that starts with a single `$` is a tag and nothing else: `{"$bytes": …}` holding standard base64 with its padding, or `{"$float": …}` holding `"NaN"`, `"Infinity"`, `"-Infinity"` or `"-0"`, with no other key. A stored text that is not JSON, or a tagged text with anything else where a tag belongs, does not decode, and the read is `.err` with a `Text` starting `decode failed:` that names the key and the storage. When the read's `Decoder.Json(T)` refuses the value it decoded, checked as [6.1.4](#_6-1-4-the-decoder-type) checks a response, the read is `.err` with a `Text` starting `decode failed:` too. So storage that an older build wrote, or that was edited by hand, and that the type now refuses reaches the program as a failure its `.err` reducer handles. It is not an `.ok` whose writes the reducer's batch then refuses ([§10.3.3](./runtime.md#_10-3-3-batching)), which would leave an app that ends its loading state in that reducer on the loading screen.
+`Decoder.Json(T)`, and a read with no `decode`, decode the stored text by its form. In the tagged form, an object with a key that starts with a single `$` is a tag and nothing else: `{"$bytes": …}` holding standard base64 with its padding, or `{"$float": …}` holding `"NaN"`, `"Infinity"`, `"-Infinity"` or `"-0"`, with no other key. A stored text that is not JSON, or a tagged text with anything else where a tag belongs, does not decode, and the read is `.err` with a `Text` starting `decode failed:` that names the key and the storage. When the read's `Decoder.Json(T)` refuses the value it decoded, checked as [6.1.4](#_6-1-4-the-decoder-type) checks a response, the read is `.err` with a `Text` starting `decode failed:` too. So storage that an older build wrote, or that was edited by hand, and that the type now refuses reaches the program as a failure its `.err` reducer handles. It is not an `.ok` whose writes the reducer's batch then refuses ([§10.3.3](./runtime.md#_10-3-3-batching)), which would leave an app that ends its loading state in that reducer on the loading screen. A field added since the value was stored refuses it too, unless the field has a default ([6.8.4](#_6-8-4-when-a-stored-type-changes)).
 
 What `Decoder.Json(T)` accepts reaches the program holding only what `T` declares ([6.1.4](#_6-1-4-the-decoder-type)), and the stored text keeps every key until a write replaces it. So a value read with a narrower `T` than it was written with, as a later build whose `T` dropped a field reads what an older one stored, and written back, is stored without the keys `T` does not declare: they are gone from storage, and nothing reports it. A read with no `decode` hands on the value as it was stored, every key included.
 
@@ -509,14 +509,15 @@ What `Decoder.Json(T)` accepts reaches the program holding only what `T` declare
 
 ### 6.7.3 Example
 
-```kumiki snippet
-slot todos : Map(TodoId, Todo) = {}
+A save writes a whole value under its key, so it replaces everything there, and what is there may be a value the load could not read: one an earlier release stored under another type, or one edited by hand. A program that starts empty after such a load loses it at the first save. So nothing that saves is on the page before the load has succeeded, and after a load that failed only the user decides to start over:
 
-effect saveTodos cap=storage.write
-                 in=Map(TodoId, Todo)
-                 out=Result(Unit, Text)
-                 policy=debounce(300ms)
-                 map-request={key: "todos", value: $1}
+```kumiki
+type TodoId = nominal Text where uuid
+type Todo   = {id: TodoId, text: Text, done: Bool}
+type Load   = Loading | Ready | Unreadable(Text)
+
+slot todos : Map(TodoId, Todo) = {}
+slot load  : Load              = Loading
 
 effect loadTodos cap=storage.read
                  in=Unit
@@ -524,19 +525,35 @@ effect loadTodos cap=storage.read
                  policy=once
                  map-request={key: "todos", decode: Decoder.Json(Map(TodoId, Todo))}
 
-reducer boot
-    on=app.start
-    do= emit loadTodos()
+effect saveTodos cap=storage.write
+                 in=Map(TodoId, Todo)
+                 out=Result(Unit, Text)
+                 policy=debounce(300ms)
+                 map-request={key: "todos", value: $1}
 
-reducer todosLoaded
-    on=loadTodos.ok($maybeMap, _)
-    do= todos := $maybeMap.get-or({})
+reducer todosLoaded on=loadTodos.ok($saved, _) do= todos := $saved.get-or({})
+                                                   load  := Ready
+reducer todosUnread on=loadTodos.err($why, _)  do= load := Unreadable($why)
+reducer startOver   on=ui.click(StartOverBtn)  do= load := Ready
+reducer toggle      on=ui.click(TodoCheck)     do= todos[$el.todoId].done := not todos[$el.todoId].done
+                                                   emit saveTodos(todos)
 
-reducer onChange
-    on=ui.click(TodoRow)
-    do= ...
-        emit saveTodos(todos)
+tile TodoCheck in=TodoId = check(value=todos[$1].done, aria-label=todos[$1].text) {todoId: $1}
+tile StartOverBtn = button(text="Start with an empty list")
+
+tile App
+    = match load with
+        | Loading         -> spinner()
+        | Ready           -> column(for id in todos.keys TodoCheck(id) {key: id.show})
+        | Unreadable(why) -> column(text("The saved todos could not be read: " + why), StartOverBtn)
+
+app Todos
+    caps   = [storage.read, storage.write]
+    routes = {"/" -> App}
+    init   = [loadTodos()]
 ```
+
+The stored value stays as it was until `startOver` runs and a save follows. A read by a type whose failure no reducer takes is [W0229](./errors.md#w0229-unhandled-read-failure-warning).
 
 ### 6.7.4 sessionStorage / IndexedDB
 
@@ -588,9 +605,13 @@ The first `indexed-*` effect that runs opens the database, and later effects sha
 ### 6.8.1 Load on Startup
 
 ```kumiki fragment
-reducer boot on=app.start do= emit loadAll()
-reducer loaded on=loadAll.ok($data, _) do= state := $data
+reducer boot   on=app.start            do= emit loadAll()
+reducer loaded on=loadAll.ok($data, _) do= state := $data.get-or(empty())
+                                           load  := Ready
+reducer unread on=loadAll.err($why, _) do= load := Unreadable($why)
 ```
+
+What can save is shown while `load` is `Ready` alone ([6.7.3](#_6-7-3-example)).
 
 ### 6.8.2 Save Changes with debounce
 
@@ -627,6 +648,67 @@ reducer addErr
     do= todos := todos.remove(TodoId.parse($clientId).get-or(""))
         emit toast({kind: "error", text: "Failed to save"})
 ```
+
+### 6.8.4 When a Stored Type Changes
+
+What a release stored is read by the types of every release after it.
+
+| the change | what to write |
+|---|---|
+| a field is added | a [default](./language.md#a-field-s-default) on the field, `starred: Bool = false`, or an `Option` |
+| a field is removed | nothing: a key the type does not declare is dropped as the value is read |
+| a field is renamed or its type changes, or a predicate becomes narrower | another key for the new type, and the old key read by the old type when the new one holds nothing |
+
+The old type stays in the program under a name of its own, and a `fn` turns it into the new one:
+
+```kumiki
+type TodoId = nominal Text where uuid
+type State  = Open | Finished
+type Todo   = {id: TodoId, text: Text, state: State}
+type TodoV1 = {id: TodoId, text: Text, done: Bool}
+type Load   = Loading | Ready | Unreadable(Text)
+
+slot todos : Map(TodoId, Todo) = {}
+slot load  : Load              = Loading
+
+effect loadTodos   cap=storage.read
+                   in=Unit
+                   out=Result(Option(Map(TodoId, Todo)), Text)
+                   map-request={key: "todos.v2", decode: Decoder.Json(Map(TodoId, Todo))}
+
+effect loadTodosV1 cap=storage.read
+                   in=Unit
+                   out=Result(Option(Map(TodoId, TodoV1)), Text)
+                   map-request={key: "todos", decode: Decoder.Json(Map(TodoId, TodoV1))}
+
+fn fromV1(t: TodoV1) -> Todo
+   = {id: t.id, text: t.text, state: if t.done then Finished else Open}
+
+reducer todosLoaded   on=loadTodos.ok($saved, _)   do=
+    match $saved with
+      | Some(ts) -> { todos := ts; load := Ready }
+      | None     -> emit loadTodosV1()
+reducer todosLoadedV1 on=loadTodosV1.ok($saved, _) do= todos := $saved.get-or({}).map(fromV1($2))
+                                                       load  := Ready
+reducer todosUnread   on=loadTodos.err($why, _)    do= load := Unreadable($why)
+reducer todosUnreadV1 on=loadTodosV1.err($why, _)  do= load := Unreadable($why)
+
+tile App
+    = match load with
+        | Loading         -> spinner()
+        | Ready           -> column(
+                               text(todos.size.show + " todos"),
+                               for t in todos.values
+                                 text(t.text + ": " + t.state.show) {key: t.id.show})
+        | Unreadable(why) -> text("The saved todos could not be read: " + why)
+
+app Todos
+    caps   = [storage.read]
+    routes = {"/" -> App}
+    init   = [loadTodos()]
+```
+
+The old key is left as it is, so going back to the earlier release still finds its value. A save, written as in [6.7.3](#_6-7-3-example), goes to the new key.
 
 ---
 

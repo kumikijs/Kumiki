@@ -22,6 +22,7 @@ import {
 } from "./request-fields.ts";
 import { noteSentInput, noteSentRequest } from "./sent-body.ts";
 import { resolveType } from "./types.ts";
+import { noteTypedRead } from "./unhandled-read.ts";
 
 /** Whether `name` is an effect a program can name: one it declares, or a standard one. */
 export function isEffect(name: string, sym: SymbolTable): boolean {
@@ -152,6 +153,7 @@ export function checkEffect(eff: EffectDef, sym: SymbolTable, errors: KumikiErro
     checkRequestFields(eff.mapRequest, eff, sym, errors, scope);
     checkStorageRequest(eff.mapRequest, eff, sym, errors, scope);
     noteSentRequest(eff.mapRequest, eff, sym, scope);
+    noteTypedRead(eff.mapRequest, eff, sym, scope);
   } else {
     checkStorageInput(eff, sym, errors);
     noteSentInput(eff, sym);

@@ -1,0 +1,49 @@
+{
+  "effects": {
+    "loadTodos": [
+      {
+        "outcome": "ok",
+        "value": {
+          "_tag": "Some",
+          "_0": {
+            "a": { "id": "a", "text": "buy milk", "done": true, "starred": false },
+            "b": { "id": "b", "text": "walk the dog", "done": false, "starred": false }
+          }
+        }
+      },
+      {
+        "outcome": "ok",
+        "value": {
+          "_tag": "Some",
+          "_0": {
+            "a": { "id": "a", "text": "buy milk", "done": true, "starred": true },
+            "b": { "id": "b", "text": "walk the dog", "done": false, "starred": false }
+          }
+        }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "label": "the todos an earlier release stored are all there, none of them starred",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["2 todos", "buy milk, done", "walk the dog"],
+        "domExcludes": [", starred", "could not be read"]
+      }
+    },
+    {
+      "label": "the new field is written like any other",
+      "do": { "clickText": "Star buy milk" },
+      "expect": { "noErrors": true, "domIncludes": ["buy milk, done, starred"] }
+    },
+    {
+      "label": "and the save kept every todo",
+      "do": { "clickText": "Read again" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["2 todos", "buy milk, done, starred", "walk the dog"]
+      }
+    }
+  ]
+}
