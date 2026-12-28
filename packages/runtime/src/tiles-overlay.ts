@@ -1,5 +1,6 @@
 import {
   applyContainerProps,
+  asDefaults,
   type ChildSeats,
   type EventHandler,
   ensureStyleNode,
@@ -11,15 +12,14 @@ import {
   type TileRenderers,
 } from "./core.ts";
 
-// In `:where`, so that a class of the author's own wins over each.
-const POPOVER_CSS = `
+const POPOVER_CSS = asDefaults(`
 :where([data-kumiki-tile]:has(> [data-kumiki-tile="popover"][data-placement])) { position: relative }
 :where([data-kumiki-tile="popover"][data-placement]) { position: absolute; z-index: 1; width: max-content }
 :where([data-kumiki-tile="popover"][data-placement="top"]) { bottom: 100%; left: 0 }
 :where([data-kumiki-tile="popover"][data-placement="bottom"]) { top: 100%; left: 0 }
 :where([data-kumiki-tile="popover"][data-placement="left"]) { right: 100%; top: 0 }
 :where([data-kumiki-tile="popover"][data-placement="right"]) { left: 100%; top: 0 }
-`;
+`);
 
 function applyPlacement(el: HTMLElement, placement: string | undefined): void {
   if (placement) el.dataset.placement = placement;

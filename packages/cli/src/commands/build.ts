@@ -40,9 +40,11 @@ function buildHtml(base: string): string {
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Kumiki App</title>
   <style>
-    body { font-family: system-ui, sans-serif; margin: 0; padding: 24px; background: #fafafa; color: #1a1a1a; }
-    button { padding: 6px 12px; font-size: 16px; cursor: pointer; }
-    h1 { margin: 0 0 12px; }
+    @layer kumiki {
+      body { font-family: system-ui, sans-serif; margin: 0; padding: 24px; background: #fafafa; color: #1a1a1a; }
+      button { padding: 6px 12px; font-size: 16px; cursor: pointer; }
+      h1 { margin: 0 0 12px; }
+    }
   </style>
 </head>
 <body>

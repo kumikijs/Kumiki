@@ -1,4 +1,5 @@
 import { valueAt } from "../theme-tokens.ts";
+import { asDefaults } from "./base-sheet.ts";
 import { appendStyleNode, findStyleNode, styleHostEl } from "./style-root.ts";
 import { currentThemeOf, resolvedThemeName } from "./theme.ts";
 import type { AppShape, Theme, ThemingImpl } from "./types.ts";
@@ -62,7 +63,8 @@ function applyThemeDefaults(app: AppShape): void {
   const css = document.createElement("style");
   css.id = "kumiki-theme-base";
   css.appendChild(
-    document.createTextNode(`
+    document.createTextNode(
+      asDefaults(`
 [data-kumiki-tile="card"] {
   background: ${color("surface", "#fff")};
   border: 1px solid ${color("border", "#e0e0e0")};
@@ -101,6 +103,7 @@ function applyThemeDefaults(app: AppShape): void {
 }
 [data-kumiki-tile="markdown"] p { margin: 0 0 12px; }
 `),
+    ),
   );
   appendStyleNode(css);
 }

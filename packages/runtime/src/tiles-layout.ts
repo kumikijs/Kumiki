@@ -99,11 +99,6 @@ function renderBox(
   ctx: TileCtx,
 ): HTMLElement {
   const div = containerElement(node);
-  if (node.kind === "card") {
-    if (!node.props || node.props.pad === undefined) div.style.padding = "16px";
-    div.style.marginBottom = "12px";
-    div.style.borderRadius = "8px";
-  }
   if (node.kind === "scroll") {
     div.style.overflow = "auto";
   }

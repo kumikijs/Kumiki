@@ -32,13 +32,6 @@ function baseDecls(node: TileNode): StyleDecl[] {
         ["display", "flex"],
         ["flex-direction", "row"],
       ];
-    case "card":
-      return [
-        // The default only applies when the tile did not ask for padding, the same condition the renderer checks.
-        ...(node.props?.pad === undefined ? ([["padding", "16px"]] as StyleDecl[]) : []),
-        ["margin-bottom", "12px"],
-        ["border-radius", "8px"],
-      ];
     case "scroll":
       return [["overflow", "auto"]];
     case "fieldset":

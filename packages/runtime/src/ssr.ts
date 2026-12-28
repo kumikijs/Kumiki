@@ -1,3 +1,4 @@
+import { BASE_CSS } from "./core/base-sheet.ts";
 import { withEnvRecord } from "./core/env.ts";
 import { seedInitialValues } from "./core/initial.ts";
 import { recordRenderPanic, withRenderingApp } from "./core/rendering.ts";
@@ -66,6 +67,7 @@ export type RenderedSnapshot = {
 };
 
 export type RenderToStringResult = {
+  /** What the mount's target holds until the page hydrates: the tiles, and the defaults they look by. */
   html: string;
   /**
    * What the page is called: the `title` of the `page` served, or else of `app.meta`. It is the
@@ -185,7 +187,10 @@ export async function renderToString(
       () =>
         underItsBase(app, base, () => {
           const tree = pickRootTile(app, live);
-          return { html: renderTileToString(tree), title: pageTitle(app, tree) };
+          return {
+            html: `<style>${BASE_CSS}</style>${renderTileToString(tree)}`,
+            title: pageTitle(app, tree),
+          };
         }),
     );
     if (deferred.length > 0) logger.recordDeferred(deferred);

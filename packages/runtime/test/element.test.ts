@@ -276,8 +276,8 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     defineKumikiElement(tag, app, { shadow: true });
     const el = document.createElement(tag);
     host.appendChild(el);
-    const container = el.shadowRoot?.firstElementChild as HTMLElement;
-    expect(container.style.background).toBe("#101010");
+    const container = el.shadowRoot?.querySelector("div");
+    expect(container?.style.background).toBe("#101010");
     expect(el.shadowRoot?.getElementById("kumiki-theme-base")).toBeTruthy();
     expect(document.body.style.background).toBe(bodyBefore);
   });

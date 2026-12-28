@@ -13,6 +13,15 @@ Instead:
 3. Express **layout via tile primitives** (`row` / `column` / `grid`) props
 4. Pass through with `class` / `style` props **only when absolutely necessary**
 
+**What wins.** How a tile looks is decided by four things, each over the ones before it:
+
+1. the runtime's defaults, such as the padding of a `card`
+2. the active theme
+3. the CSS of the page the app is in, which a `class` is there for
+4. the style props of the tile (`pad`, `bg`, `style`, a state block)
+
+The first two are rules in the cascade layer `kumiki`, which the runtime puts before any other. So every rule of the page wins over them, a single class or an element selector, wherever its sheet stands, and also a rule that is itself in a layer, as the utilities of Tailwind are. That goes for a reset too: one that takes the background off each `button` takes the theme's.
+
 This covers the visual needs of an ordinary SPA. Reusable, arbitrary animations are provided by the [`motion` definition](#_4-9-1-the-motion-definition).
 
 ---

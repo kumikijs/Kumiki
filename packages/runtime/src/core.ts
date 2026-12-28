@@ -1,4 +1,5 @@
 export { applyAppMeta } from "./core/app-meta.ts";
+export { asDefaults } from "./core/base-sheet.ts";
 export {
   type BindView,
   forgetRefusedBindsWithin,

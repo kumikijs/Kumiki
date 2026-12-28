@@ -335,10 +335,9 @@ describe("icon", () => {
 
 describe("card padding", () => {
   it.each([
-    ["applies the default padding when the card names none", undefined, "16px"],
-    ["yields to the padding the card asks for", "sm", "8px"],
-  ])("%s", (_, pad, padding) => {
-    const props = pad === undefined ? {} : { pad };
+    ["is left to the page's sheets when the card names none", {}, ""],
+    ["is what the card asks for", { pad: "sm" }, "8px"],
+  ])("%s", (_, props, padding) => {
     const root = freshRoot();
     mount(bareApp({ root: () => ({ kind: "card", children: [], props }) }), root);
     const card = defined(root.querySelector<HTMLElement>("[data-kumiki-tile=card]"), "card");
