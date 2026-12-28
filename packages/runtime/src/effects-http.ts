@@ -68,23 +68,20 @@ export async function httpFetch(
   httpCfg?: HttpCfg,
   externalSignal?: AbortSignal,
 ): Promise<EffectResult> {
-  const x = input as {
-    url?: string;
-    params?: Record<string, string>;
+  const x = input as RequestTarget & {
     headers?: Record<string, string>;
-    query?: Record<string, string>;
     body?: unknown;
     decode?: unknown;
   };
   const base = httpCfg?.baseUrl ?? "";
-  // A request whose type the checker does not know can hold any value here.
-  const target = requestUrl(base, String(x.url ?? ""), x.params ?? {});
   // Each failure before the request is `final`: nothing was sent, so a retry would fail the same
   // way.
-  if ("refused" in target) {
-    return { kind: "err", value: httpError(0, target.refused), final: true };
+  let url: string;
+  try {
+    url = requestUrl(x, base);
+  } catch (e) {
+    return { kind: "err", value: httpError(0, errorText(e)), final: true };
   }
-  const url = withQuery(target.url, x.query);
   // The program's own headers stay on the base's origin, or the page's where there is no base.
   // `credentials` without a base go everywhere: a cookie is only ever sent to its own origin.
   const own = sameOrigin(url, base);
@@ -241,26 +238,35 @@ function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/** The part of an HTTP effect's request that names what is asked for. */
+export type RequestTarget = {
+  url?: string;
+  params?: Record<string, string>;
+  query?: Record<string, string>;
+};
+
 /**
- * `url` under `base`, with each `{name}` that `params` fills encoded as the one path segment or
- * query value it is written in, or why no request is sent. No encoding makes a `..` segment a name:
- * the URL parser takes it and the segment before it out of the path, so a value that holds one leads
- * to a path the program did not write.
+ * The URL the built-in handler fetches for a request under the base-url `base`, for a host provider
+ * that sends the request itself. Each `{name}` of `url` is filled from `params`, encoded as the one
+ * path segment or query value it is written in.
+ *
+ * Throws where the handler refuses the request. No encoding makes a `..` segment a name: the URL
+ * parser takes it and the segment before it out of the path, so a value that holds one leads to a
+ * path the program did not write.
  */
-function requestUrl(
-  base: string,
-  url: string,
-  params: Record<string, string>,
-): { url: string } | { refused: string } {
-  for (const written of (url.split(/[?#]/, 1)[0] ?? "").split("/")) {
+export function requestUrl(request: RequestTarget, base = ""): string {
+  // A request whose type the checker does not know can hold any value here.
+  const template = String(request.url ?? "");
+  const params = request.params ?? {};
+  for (const written of (template.split(/[?#]/, 1)[0] ?? "").split("/")) {
     const filled = fillNames(written, params);
     if (filled !== written && (filled === "." || filled === "..")) {
-      return { refused: `${written} is "${filled}", which names no path segment` };
+      throw new Error(`${written} is "${filled}", which names no path segment`);
     }
   }
-  const joined = joinBase(base, fillNames(url, params));
-  if (climbs(joined)) return { refused: `${shownResult(joined)} climbs out of a path with ".."` };
-  return { url: joined };
+  const joined = joinBase(base, fillNames(template, params));
+  if (climbs(joined)) throw new Error(`${shownResult(joined)} climbs out of a path with ".."`);
+  return withQuery(joined, request.query ?? {});
 }
 
 /** Whether a `..` segment follows one that `url` names, its host or root included, as none does in `../a`. */

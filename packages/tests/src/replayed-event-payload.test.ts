@@ -7,15 +7,10 @@ import type {
   ReplayEvent,
   Scenario,
 } from "@kumikijs/runtime";
-import {
-  _stdlibTest,
-  createEpisodeLogger,
-  renderToString,
-  replayEpisodes,
-  runScenario,
-} from "@kumikijs/runtime";
+import { _stdlibTest, createEpisodeLogger, replayEpisodes, runScenario } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { withRoot } from "./helpers/dom.ts";
+import { recordedRender } from "./helpers/episodes.ts";
 import { loadApp } from "./helpers/load.ts";
 import { failureDetail } from "./helpers/scenario.ts";
 
@@ -115,17 +110,15 @@ describe("a replayed entry reducer gets the payload it ran with", () => {
 describe("an ssr.hydrate bootstrap episode replays", () => {
   async function bootstrap(): Promise<EpisodeLogEntry> {
     const app = await loadApp(EXAMPLE);
-    const rendered = await renderToString(app, {
+    const { rendered, recorded } = await recordedRender(app, {
       providers: {
         "http.get": async () => ({ kind: "ok" as const, value: { text: "hi", author: "me" } }),
       },
     });
     expect(rendered.html).toContain("quote=hi");
-    const [ep] = serialized([rendered.bootstrapEpisode as EpisodeLogEntry]);
-    if (!ep) throw new Error("renderToString returned no bootstrap episode");
-    expect(ep.trigger.kind).toBe("ssr.hydrate");
-    expect(ep.trigger.payload).toBeUndefined();
-    return ep;
+    expect(recorded.trigger.kind).toBe("ssr.hydrate");
+    expect(recorded.trigger.payload).toBeUndefined();
+    return recorded;
   }
 
   it("hands its first `.ok` reducer the recorded `effect-end` value as `$1`", async () => {

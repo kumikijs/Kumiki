@@ -447,6 +447,16 @@ export const _stdlibTest = {
         diffAt: "episodes",
       };
     }
+    // Every `expect` holds over writes made as the log has them, whatever the program now does.
+    if (report.replayed === 0) {
+      return {
+        name,
+        pass: false,
+        expected: "at least one episode replayed",
+        actual: `${report.takenAsRecorded.join(", ")}: the copy of a bootstrap a page is served, which holds no effect's value to replay on`,
+        diffAt: "episodes",
+      };
+    }
     // An entry reducer whose result the log lacks ran with no `$1`, so the slots it wrote and any
     // panic it raised come from the missing value, not the program: each `expect` would hold over
     // it, or name a slot or a panic rather than the missing result.

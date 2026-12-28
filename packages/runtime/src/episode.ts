@@ -54,12 +54,19 @@ export type EpisodeStep =
       "slot-diffs": SlotDiff[];
       ts: number;
     }
-  | { kind: "effect-start"; name: string; args: unknown; ts: number }
+  | {
+      kind: "effect-start";
+      name: string;
+      /** Absent on an episode whose values are {@link Episode.withheld}. */
+      args?: unknown;
+      ts: number;
+    }
   | {
       kind: "effect-end";
       name: string;
       result: "ok" | "err";
-      value: unknown;
+      /** Absent on an episode whose values are {@link Episode.withheld}. */
+      value?: unknown;
       /**
        * Which of the episode's `effect-start` steps of `name` this answers, counting from 0, when
        * an earlier one still waits for its outcome: two emits of one effect can settle in either
@@ -124,7 +131,43 @@ export type Episode = {
    * pass runs none of them, so the page that hydrates it does.
    */
   deferred?: DeferredEmit[];
+  /**
+   * On the copy of an `ssr.hydrate` bootstrap a page is served only: what each effect was given and
+   * answered, what a reducer read from its environment, and where a panic was thrown are left out.
+   */
+  withheld?: true;
 };
+
+/**
+ * `ep` as it may leave the server: without the values of {@link Episode.withheld}, which hold more
+ * than the page shows, such as a whole response a reducer kept one field of.
+ */
+export function withheldEpisode(ep: Episode): Episode {
+  return { ...ep, steps: ep.steps.map(withheldStep), withheld: true };
+}
+
+function withheldStep(step: EpisodeStep): EpisodeStep {
+  switch (step.kind) {
+    case "effect-start": {
+      const { args: _, ...kept } = step;
+      return kept;
+    }
+    case "effect-end": {
+      const { value: _, ...kept } = step;
+      return kept;
+    }
+    case "reducer": {
+      const { "env-reads": _, ...kept } = step;
+      return kept;
+    }
+    case "panic": {
+      const { "env-reads": _reads, stack: _stack, cause: _cause, ...kept } = step;
+      return kept;
+    }
+    default:
+      return step;
+  }
+}
 
 export type DeferredEmit = { effect: string; args: unknown[] };
 

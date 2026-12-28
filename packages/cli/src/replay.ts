@@ -106,7 +106,10 @@ export function formatEvent(ev: ReplayEvent): string | null {
       const skipped = ev.entryReducerMissing
         ? `  (not replayed: ${ev.entryReducerMissing.message})`
         : "";
-      return `episode ${ev.episodeId} — ${ev.trigger.kind}${target}${missing}${unrouted}${initMissing}${skipped}`;
+      const taken = ev.takenAsRecorded
+        ? "  (taken as recorded: a page's bootstrap holds no effect's value)"
+        : "";
+      return `episode ${ev.episodeId} — ${ev.trigger.kind}${target}${missing}${unrouted}${initMissing}${skipped}${taken}`;
     }
     case "reducer": {
       const diffs = ev.slotDiffs
@@ -256,6 +259,9 @@ export async function replayCmd(
       .map((m) => `${m.episodeId}: ${m.effect}`)
       .join(", ");
     console.log(`from-log results missing: ${formatted}`);
+  }
+  if (report.takenAsRecorded.length > 0) {
+    console.log(`taken as recorded: ${report.takenAsRecorded.join(", ")}`);
   }
   if (report.stoppedAt !== null) {
     console.log(`(stopped at step ${report.stoppedAt})`);

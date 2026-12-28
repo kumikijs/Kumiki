@@ -1,4 +1,11 @@
-import type { AppShape, CapabilityProvider, EffectSpec, Episode } from "@kumikijs/runtime";
+import type {
+  AppShape,
+  CapabilityProvider,
+  EffectSpec,
+  Episode,
+  RenderToStringOptions,
+  RenderToStringResult,
+} from "@kumikijs/runtime";
 import { renderToString } from "@kumikijs/runtime";
 import type { HttpError } from "../../src/core.ts";
 import { httpError as failure } from "../../src/effects-http.ts";
@@ -24,13 +31,25 @@ export function httpEffect(name: string): EffectSpec {
   };
 }
 
+/** What the server answers for `app`, and the whole bootstrap episode it keeps. */
+export async function recordedRender(
+  app: AppShape,
+  options: RenderToStringOptions = {},
+): Promise<{ rendered: RenderToStringResult; recorded: Episode }> {
+  const kept: Episode[] = [];
+  const rendered = await renderToString(app, { ...options, onEpisode: (ep) => kept.push(ep) });
+  const [recorded] = kept;
+  if (!recorded || kept.length > 1) throw new Error(`the render handed ${kept.length} episodes`);
+  return { rendered, recorded };
+}
+
 /** The bootstrap the SSR pass records for `build()`, with `provider` answering its requests. */
 export async function bootstrapOf(
   build: () => Partial<AppShape>,
   provider: CapabilityProvider,
 ): Promise<{ episode: Episode; slots: Record<string, unknown> }> {
-  const rendered = await renderToString(replayableApp(build()), {
+  const { rendered, recorded } = await recordedRender(replayableApp(build()), {
     providers: { "http.get": provider },
   });
-  return { episode: rendered.bootstrapEpisode, slots: rendered.snapshot.slots };
+  return { episode: recorded, slots: rendered.snapshot.slots };
 }

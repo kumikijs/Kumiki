@@ -116,7 +116,7 @@ export {
 } from "./core.ts";
 export { type DispatchTarget, dispatchFault } from "./dispatch-check.ts";
 export { installConfirm } from "./effects-confirm.ts";
-export { httpFetch } from "./effects-http.ts";
+export { httpFetch, type RequestTarget, requestUrl } from "./effects-http.ts";
 export {
   type IndexedDbCfg,
   type IndexedDbStore,

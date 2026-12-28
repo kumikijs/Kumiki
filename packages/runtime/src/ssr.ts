@@ -28,6 +28,7 @@ import {
   type DeferredEmit,
   type Episode,
   type EpisodeLogger,
+  withheldEpisode,
 } from "./episode.ts";
 import { basePath, isOnePage, outsideBase, pathBelow, resolveTarget } from "./route-target.ts";
 import { followRedirects, normalizeLocation, splitPath } from "./router.ts";
@@ -42,6 +43,12 @@ export type RenderToStringOptions = {
   routing?: RoutingImpl;
   /** Host capability providers — same shape as `MountOptions.providers`. */
   providers?: Record<string, CapabilityProvider>;
+  /**
+   * Handed the bootstrap episode whole, with what each effect was given and answered, for a log the
+   * server keeps: `kumiki replay` runs it again. It is not for the page, whose `snapshot` leaves
+   * those values out.
+   */
+  onEpisode?: (episode: Episode) => void;
   /** Test seam — wall-clock by default. */
   now?: () => number;
   /** Test seam — ULID-shape episode ids by default. */
@@ -52,6 +59,7 @@ export type RenderedSnapshot = {
   kumiki: 1;
   route: string;
   slots: SsrSnapshot;
+  /** The `app.init` chain, its effects' values {@link Episode.withheld}. */
   bootstrap: Episode;
   renderedAt: number;
 };
@@ -64,6 +72,7 @@ export type RenderToStringResult = {
    */
   title: string | undefined;
   snapshot: RenderedSnapshot;
+  /** The snapshot's `bootstrap`. */
   bootstrapEpisode: Episode;
 };
 
@@ -185,7 +194,9 @@ export async function renderToString(
     if (!committed) {
       throw new Error("renderToString: bootstrap episode was not committed (in-flight effects?)");
     }
-    const bootstrap = deferred.length > 0 ? { ...committed, deferred } : committed;
+    const recorded = deferred.length > 0 ? { ...committed, deferred } : committed;
+    options.onEpisode?.(recorded);
+    const bootstrap = withheldEpisode(recorded);
 
     // An assigning loop would drop a slot named "__proto__".
     const slots: SsrSnapshot = Object.fromEntries(

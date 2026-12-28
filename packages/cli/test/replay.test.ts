@@ -461,6 +461,42 @@ describe("kumiki replay of a bootstrap whose `app.init` results it cannot all ha
   });
 });
 
+describe("kumiki replay of the bootstrap a page was served", () => {
+  it("says it took the bootstrap's writes as recorded, and shows them", async () => {
+    const log = seedLines(
+      [
+        JSON.stringify({
+          id: "ep_page",
+          trigger: { kind: "ssr.hydrate", target: "/" },
+          steps: [
+            { kind: "effect-start", name: "loadUser" },
+            { kind: "effect-end", name: "loadUser", result: "ok" },
+            {
+              kind: "reducer",
+              name: "showUser",
+              "slot-diffs": [{ name: "user", before: "guest", after: "Yui" }],
+              emits: [],
+            },
+          ],
+          status: "completed",
+          withheld: true,
+        }),
+      ],
+      "page-bootstrap.log.jsonl",
+    );
+    const { out, err } = await printed(() =>
+      replayCmd(INIT_RESULTS, [], { fromLog: log, mocks: {} }),
+    );
+    expect(out).toContain(
+      "episode ep_page — ssr.hydrate on /  (taken as recorded: a page's bootstrap holds no effect's value)\n",
+    );
+    expect(out).toContain('  [reducer] showUser  user: "guest" -> "Yui"\n');
+    expect(out).toContain("taken as recorded: ep_page\n\n0 episode(s) replayed");
+    expect(err).toBe("");
+    expect(process.exitCode).toBeUndefined();
+  });
+});
+
 describe("a --mock outcome carries exactly one JSON value", () => {
   it.each(["ok()", "err()", "ok( )", "err(\t)"])("refuses %j, which names no value", (spec) => {
     const outcome = spec.slice(0, spec.indexOf("("));

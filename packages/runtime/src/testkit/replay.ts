@@ -125,6 +125,11 @@ export type ReplayEvent =
        * log has. The reducers its result reached do not run.
        */
       initResultsMissing?: string[];
+      /**
+       * The log holds a page's copy of a bootstrap, without the values its reducers ran on: no
+       * reducer runs, and each write the log recorded is made as it was.
+       */
+      takenAsRecorded?: true;
     }
   | {
       kind: "reducer";
@@ -263,8 +268,10 @@ export type ReplayReport = {
    * gives them; one replay stopped before its `episode-end` is here too.
    */
   chainsCut: ({ episodeId: string } & ChainCut)[];
+  /** Episodes whose writes were made as recorded, as `episode-start`'s `takenAsRecorded` says. */
+  takenAsRecorded: string[];
   /**
-   * Episodes replay ran: every one it reached, up to and including the one `untilStep` stopped in, but those in `entryReducersMissing`.
+   * Episodes replay ran: every one it reached, up to and including the one `untilStep` stopped in, but those in `entryReducersMissing` and `takenAsRecorded`.
    */
   replayed: number;
 };
@@ -649,6 +656,10 @@ export function executeEpisode(
     }
     return false;
   };
+
+  if (ep.withheld) {
+    return { panics, unhandledErrors, stopped: takeAsRecorded(app, ep, emit) };
+  }
 
   // The entry step: the first `reducer` step, or the first `panic` step naming the reducer whose
   // body threw (one with no `name` is a capability refusal or a render panic, a boundary's
@@ -1046,6 +1057,40 @@ export function executeEpisode(
 
 type ReplayPanic = ReturnType<typeof executeEpisode>["panics"][number];
 
+/**
+ * Make each write `ep` recorded, in the slots the program still declares, and run nothing: the
+ * page's copy of a bootstrap leaves out what its reducers ran on. Says whether replay stopped there.
+ */
+function takeAsRecorded(
+  app: ReplayApp,
+  ep: EpisodeLogEntry,
+  emit: (ev: ReplayEvent) => boolean,
+): boolean {
+  const start = { kind: "episode-start", episodeId: ep.id, trigger: ep.trigger } as const;
+  if (emit({ ...start, takenAsRecorded: true })) return true;
+  const dirty = new Set<string>();
+  for (const s of ep.steps) {
+    if (s.kind !== "reducer") continue;
+    const slotDiffs = (s["slot-diffs"] ?? []).flatMap(({ name, after }) => {
+      if (!Object.hasOwn(app.slots, name)) return [];
+      const before = app.live[name];
+      app.live[name] = after;
+      dirty.add(name);
+      return [{ name, before, after }];
+    });
+    const at = { episodeId: ep.id, stepIndex: 0 };
+    if (emit({ kind: "reducer", ...at, name: s.name, slotDiffs })) return true;
+  }
+  if (
+    dirty.size > 0 &&
+    emit({ kind: "signal-update", episodeId: ep.id, stepIndex: 0, dirty: [...dirty] })
+  ) {
+    return true;
+  }
+  emit(episodeEnd(ep));
+  return false;
+}
+
 /** Why a bind step of `ep` cannot be made again: it names no slot, or one the program lacks. */
 function unwritableBind(ep: EpisodeLogEntry, app: ReplayApp): MissingEntryReducer | undefined {
   for (const [i, s] of ep.steps.entries()) {
@@ -1150,7 +1195,9 @@ export function replayEpisodes(input: {
   const initResultsMissing: ReplayReport["initResultsMissing"] = [];
   const initResultsNotReplayed: ReplayReport["initResultsNotReplayed"] = [];
   const resultsUnrouted: ReplayReport["resultsUnrouted"] = [];
+  const takenAsRecorded: ReplayReport["takenAsRecorded"] = [];
   const noting: ReplayObserver = (ev) => {
+    if (ev.kind === "episode-start" && ev.takenAsRecorded) takenAsRecorded.push(ev.episodeId);
     if (ev.kind === "episode-start" && ev.entryResultUnrouted !== undefined) {
       resultsUnrouted.push({ episodeId: ev.episodeId, ...ev.entryResultUnrouted });
     }
@@ -1181,9 +1228,10 @@ export function replayEpisodes(input: {
   let stopped = false;
   let replayed = 0;
   for (const ep of episodes) {
-    const missingBefore = entryReducersMissing.length;
+    const notRun = () => entryReducersMissing.length + takenAsRecorded.length;
+    const before = notRun();
     const r = executeEpisode(app, ep, mocks, noting, stepCounter, untilStep, envDrift);
-    if (entryReducersMissing.length === missingBefore) replayed++;
+    if (notRun() === before) replayed++;
     for (const p of r.panics) panics.push({ episodeId: ep.id, ...p });
     for (const u of r.unhandledErrors) unhandledErrors.push({ episodeId: ep.id, effect: u.effect });
     if (r.cut) chainsCut.push({ episodeId: ep.id, ...r.cut });
@@ -1209,6 +1257,7 @@ export function replayEpisodes(input: {
     resultsUnrouted,
     entryReducersMissing,
     chainsCut,
+    takenAsRecorded,
     replayed,
   };
 }

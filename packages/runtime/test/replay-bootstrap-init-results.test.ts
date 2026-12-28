@@ -7,9 +7,9 @@ import type {
   ReducerSpec,
   ReplayEvent,
 } from "@kumikijs/runtime";
-import { createEpisodeLogger, hydrate, renderToString } from "@kumikijs/runtime";
+import { createEpisodeLogger, hydrate } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { bootstrapOf, httpEffect, httpError } from "./helpers/bootstrap.ts";
+import { bootstrapOf, httpEffect, httpError, recordedRender } from "./helpers/bootstrap.ts";
 import { captureConsole } from "./helpers/console.ts";
 import { freshRoot } from "./helpers/dom.ts";
 import {
@@ -499,10 +499,17 @@ describe("a standard effect an `ssr.hydrate` bootstrap's reducer emits", () => {
   /** The `count` episodes a page hydrating the server's render of `logging(caps)` comes to hold. */
   async function recordHydrated(caps: string[], count: number): Promise<Episode[]> {
     const app = logging(caps);
-    const rendered = await renderToString(app, { providers: { "http.get": counting() } });
+    const { rendered, recorded } = await recordedRender(app, {
+      providers: { "http.get": counting() },
+    });
     delete app.live;
     const root = freshRoot();
-    const page = hydrate(app, root, rendered, { episodeLogger: createEpisodeLogger() });
+    const page = hydrate(
+      app,
+      root,
+      { ...rendered, bootstrapEpisode: recorded },
+      { episodeLogger: createEpisodeLogger() },
+    );
     onTestFinished(() => {
       page.dispose();
       root.remove();

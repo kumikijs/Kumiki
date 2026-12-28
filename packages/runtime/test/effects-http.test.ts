@@ -1,4 +1,4 @@
-import { type EffectResult, httpFetch } from "@kumikijs/runtime";
+import { type EffectResult, httpFetch, requestUrl } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 type FetchCall = { url: string; init: RequestInit };
@@ -370,6 +370,15 @@ describe("httpFetch params", () => {
     ["\uD800", "/todos/%EF%BF%BD/notes"],
   ])("fills {id} with %j as one path segment", async (id, want) => {
     expect(await sent({ url: "/todos/{id}/notes", params: { id } })).toBe(want);
+  });
+
+  it("has the URL it fetches from requestUrl, which a host provider calls for the same", async () => {
+    const request = { url: "/{id}", params: { id: "a/b" }, query: { q: "z" } };
+    expect(requestUrl(request, "https://x/v1")).toBe("https://x/v1/a%2Fb?q=z");
+    expect(await sent(request, "https://x/v1")).toBe("https://x/v1/a%2Fb?q=z");
+    expect(() => requestUrl({ url: "/{id}", params: { id: ".." } })).toThrow(
+      '{id} is "..", which names no path segment',
+    );
   });
 
   it("fills every name it is given, each place one is written, and leaves the others", async () => {

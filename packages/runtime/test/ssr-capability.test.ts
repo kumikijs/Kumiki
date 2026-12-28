@@ -8,6 +8,7 @@ import type {
 import { createEpisodeLogger, hydrate, mount, renderToString } from "@kumikijs/runtime";
 import type { Mock } from "vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { recordedRender } from "./helpers/bootstrap.ts";
 import { captureConsole } from "./helpers/console.ts";
 import { freshRoot } from "./helpers/dom.ts";
 
@@ -179,15 +180,11 @@ describe("the bootstrap episode records the skip", () => {
   it("shows the effect that would have run, then why, then its cancel, and commits", async () => {
     const { app } = makeApp("storage.write", []);
 
-    const { bootstrapEpisode } = await renderToString(app);
+    const { recorded } = await recordedRender(app);
 
-    expect(bootstrapEpisode.status).toBe("panic");
-    expect(bootstrapEpisode.steps.map((s) => s.kind)).toEqual([
-      "effect-start",
-      "panic",
-      "effect-cancel",
-    ]);
-    const [start, panic, cancel] = bootstrapEpisode.steps;
+    expect(recorded.status).toBe("panic");
+    expect(recorded.steps.map((s) => s.kind)).toEqual(["effect-start", "panic", "effect-cancel"]);
+    const [start, panic, cancel] = recorded.steps;
     expect(start).toMatchObject({ kind: "effect-start", name: "save", args: "draft" });
     expect(panic).toMatchObject({ kind: "panic", category: "capability" });
     expect(cancel).toMatchObject({ kind: "effect-cancel", targetId: "save" });
