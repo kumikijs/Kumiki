@@ -412,10 +412,11 @@ function tileCallJs(
     return e === undefined ? undefined : show(jsOfExpr(e, ctx), e);
   };
   const truthy = (js: string): string => `!!(${js})`;
+  /** The fields of a link that say where it leads. */
   const linkTargetJs = (to: string, params?: string, query?: string): string => {
-    if (params === undefined && query === undefined) return to;
+    if (params === undefined && query === undefined) return `to: ${to}`;
     gen.buildsLinkTarget = true;
-    return `linkTarget(${to}, ${params ?? "{}"}, ${query ?? "{}"})`;
+    return `...linkTarget(${to}, ${params ?? "{}"}, ${query ?? "{}"})`;
   };
   const emitBuiltin = (): string => {
     switch (name) {
@@ -544,8 +545,8 @@ function tileCallJs(
         return `({ kind: "label", text: ${text}, props: ${propsObj} })`;
       }
       case "link": {
-        const to = linkTargetJs(shownProp("to") ?? '""', propJs("params"), propJs("query"));
-        const fields = [`kind: "link"`, `text: ${contentJs(t, ctx)}`, `to: ${to}`];
+        const target = linkTargetJs(shownProp("to") ?? '""', propJs("params"), propJs("query"));
+        const fields = [`kind: "link"`, `text: ${contentJs(t, ctx)}`, target];
         const prefetch = prop("prefetch");
         if (prefetch?.kind === "Ref") {
           fields.push(`prefetch: ${JSON.stringify(prefetch.name)}`);

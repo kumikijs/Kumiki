@@ -73,6 +73,8 @@ export type TileNode = (
       kind: "link";
       text: string;
       to: string;
+      /** Why no click follows the link, where its `params` lead elsewhere than `to` says. */
+      refused?: string;
       /** The reducer to dispatch when the link enters the viewport. */
       prefetch?: string;
       /** The payload that reducer's `$el` / `$event` binding receives. */

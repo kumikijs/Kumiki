@@ -6,7 +6,8 @@
 # way. Joined with `+`, the value would be read as part of the URL: the
 # note named "notes/../admin" would name another resource. A url that still
 # climbs out of its path with a `..`, or a param that is only `..`, sends no
-# request and is the effect's `err`.
+# request and is the effect's `err`. A `link` with such a param has no `href`,
+# and a click on it leads nowhere.
 #
 # Everywhere else, such as an image's `src`, `.url-encode` writes a text as one
 # segment.
@@ -38,7 +39,8 @@ tile Home = page(heading("Notes"),
                  text("opened: " + opened),
                  text("failed: " + failed),
                  text("encoded: " + "a/b & c".url-encode),
-                 link(to="/note/{name}", params={"name": "a/b"}, query={"tab": "x&y"}, text="Open a/b"))
+                 link(to="/note/{name}", params={"name": "a/b"}, query={"tab": "x&y"}, text="Open a/b"),
+                 link(to="/note/{name}", params={"name": ".."}, text="Open .."))
 tile One  = page(heading("One note"),
                  text("name: " + route.params.get-or("name", "?")),
                  text("tab: " + route.query.get-or("tab", "?")))

@@ -47,7 +47,7 @@ effect http-post cap=http.post
 
 リクエストは、effect が何を宣言していても `HttpError` で失敗する（[6.1.4](#_6-1-4-decoder-型)、[6.4.1](#_6-4-1-挙動)）。そのため `http.get`・`http.post`・`http.put`・`http.patch`・`http.delete` の effect は、別名を介してでも、`HttpError` に代入可能な `E` を持つ `out=Result(T, E)` を宣言する：`HttpError` そのもの、その別名、またはそのフィールドのレコードである。`out=Result(Me, Text)` や `out=Me` のようなそれ以外の `out=` は **[E0307](./errors.md#e0307-err-type-not-http-error)** になる：届く失敗は宣言したものではなく、`app.http` は `HttpError` で失敗すると宣言した effect からしか status を振り向けない（[6.3.2](#_6-3-2-global-handling-of-401)）。`http.cancel` はリクエストを送らず、`out=Unit` を宣言する（[6.4](#_6-4-cancellation)）。
 
-`params` は `url` を埋める：`url` の中の `{name}` は、どこに何度書かれていても、その名前のエントリの値に置き換わる。値は `.url-encode` と同じくパーセントエンコードされる（[標準ライブラリ §2.2.6](./stdlib.md#_2-2-6-text)）。こうして埋めた値は、中身が何であっても、書かれたパスセグメント 1 つの中に収まる：`url: "/users/{id}"` の下で id が `a/b?c` なら `/users/a%2Fb%3Fc` へのリクエストになる。`"/users/" + id` なら、クエリの付いた別のパスへのリクエストになってしまう。どのエントリも埋めない `{name}` は書かれたまま送られ、検査から見えるものには警告が出る（[W0223](./errors.md#w0223-unfilled-path-param-warning)）。`url` が名指さないエントリは無視される。`params` が埋めるのはリクエストの `url` であって、`base-url` ではない。
+`params` は `url` を埋める：`url` の中の `{name}` は、どこに何度書かれていても、その名前のエントリの値に置き換わる。値は `.url-encode` と同じくパーセントエンコードされる（[標準ライブラリ §2.2.6](./stdlib.md#_2-2-6-text)）。こうして埋めた値は、中身が何であっても、書かれたパスセグメント 1 つの中に収まる：`url: "/users/{id}"` の下で id が `a/b?c` なら `/users/a%2Fb%3Fc` へのリクエストになる。`"/users/" + id` なら、クエリの付いた別のパスへのリクエストになってしまう。どのエントリも埋めない `{name}` は書かれたまま送られ、検査から見えるものには警告が出る（[W0223](./errors.md#w0223-unfilled-path-param-warning)）。`url` が名指さないエントリは無視される。`params` が埋めるのはリクエストの `url` であって、`base-url` ではない。パスとして書かれた `url` は、`params` が何を持っていてもパスのままである：`team` が空で `user` が `evil.com` なら、`/{team}/{user}` はホスト `evil.com` ではなく、API のパス `//evil.com` へのリクエストになる。
 
 `.` と `..` は、どうエンコードしてもセグメントの名前にならない：URL は前者を取り除き、後者を手前のセグメントごとパスから取り除く。そのため、どちらもサーバーには届かず、リクエストを送る前に effect を `status` が `0` の `HttpError` で失敗させる：
 
@@ -222,7 +222,7 @@ app App
 
 `query` はこうして決まる URL に付け加える（[§6.1.2](#_6-1-2-standard-effect)）。
 
-`headers` は、アプリ自身の API へのリクエストにだけ付く：`base-url` の origin — スキーム・ホスト・ポート — 、`base-url` がなければページの origin へのリクエストである。ベースに連結した url と、その origin 上の絶対 url がこれにあたる。パスだけのベースと相対 url はページの origin 上にあり、URL として読めないベースには、リクエストが乗る origin がない。それ以外の origin へのリクエストにはグローバルなヘッダーが付かないので、`headers` の中のトークンがその origin の外へ出ることはない。そのようなリクエストは、必要なものを自身の `headers` に書く。したがって、ページと別の origin に API を持つアプリは、その origin を `base-url` に書く。書かなければ、ヘッダーを付けなかった最初のリクエストで、そのことを伝える警告がコンソールに出る。
+`headers` は、アプリ自身の API へのリクエストにだけ付く：`base-url` の origin — スキーム・ホスト・ポート — 、`base-url` がなければページの origin へのリクエストである。ベースに連結した url と、その origin 上の絶対 url がこれにあたる。URL として読めないベースには、リクエストが乗る origin がない。ベースがないかパスだけのときの相対 url は、`fetch` が読むとおりに document のベース URL に対して読まれるので、ページの `<base href>` が別の origin を名指さない限り、ページの origin 上にある。サンドボックスのフレームには origin がなく、その `about:srcdoc` は、ベース URL を受け継いだ元の origin の上にあるものとする。それ以外の origin へのリクエストにはグローバルなヘッダーが付かないので、`headers` の中のトークンがその origin の外へ出ることはない。そのようなリクエストは、必要なものを自身の `headers` に書く。したがって、ページと別の origin に API を持つアプリは、その origin を `base-url` に書く。書かなければ、ヘッダーを付けなかった最初のリクエストで、そのことを伝える警告がコンソールに出る。
 
 `credentials` も、`base-url` があれば同じ規則に従い、それ以外の origin へのリクエストでは既定値（[§6.9](#_6-9-default-settings)）になる。`base-url` がなければ、すべてのリクエストに付く：`credentials` が決めるのは、ブラウザが持つ cookie を送るかどうかだけであり、cookie はそれぞれ自分の origin にしか送られない。
 

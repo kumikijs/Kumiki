@@ -15,13 +15,11 @@ import {
   shownResult,
   someOf,
   unmatchedPattern,
-  withQuery,
 } from "./core.ts";
 import {
   BASE_ORIGIN,
   basePath,
   isOnePage,
-  keptAPath,
   leavesOrigin,
   onOriginOf,
   outsideBase,
@@ -29,6 +27,7 @@ import {
   resolveTarget,
   underBase,
 } from "./route-target.ts";
+import { filledTemplate, filledWithDots, withQuery } from "./url-template.ts";
 
 export { createNavigation } from "./navigation.ts";
 
@@ -143,21 +142,29 @@ export function targetDisposition(to: string, base?: string): TargetDisposition 
   return judged(to, basePath(base)).disposition;
 }
 
+/** Where a link leads, and, where no click on it is followed, why its `params` say so. */
+export type LinkTarget = { to: string; refused?: string };
+
+/** Why no click on a link to `target` is followed, or nothing where one is. */
+export function linkRefusal({ to, refused }: LinkTarget, base?: string): string | undefined {
+  return refused ?? (targetDisposition(to, base) === "unsafe" ? refusal(to) : undefined);
+}
+
 /**
- * The `href` of a link to `to`, and none for a target a click is refused: the browser follows an
+ * The `href` of a link to `target`, and none for one a click is refused: the browser follows an
  * `href` without the click handler for a modified click, "open in new tab", and a served page whose
  * script has not run.
  */
-export function linkHref(to: string, base?: string): string | undefined {
-  if (targetDisposition(to, base) === "unsafe") return undefined;
-  return underBase(basePath(base), to);
+export function linkHref(target: LinkTarget, base?: string): string | undefined {
+  if (linkRefusal(target, base) !== undefined) return undefined;
+  return underBase(basePath(base), target.to);
 }
 
 /**
  * Why `to`, which `targetDisposition` finds `"unsafe"`, is refused. It names the scheme, or shows
  * the target cut short where it is no URL: a `data:` target can run to megabytes.
  */
-export function refusal(to: string): string {
+function refusal(to: string): string {
   const target = asHref(to);
   return target === null
     ? `${shownResult(to)} names an origin but is not a URL`
@@ -448,12 +455,16 @@ type TargetInput = {
 /** What `navigate` and `navigate-replace` are handed. */
 type NavInput = TargetInput & { external?: boolean };
 
-/** The target `x` writes. A template written as one of this app's paths names one whatever its params hold. */
-function builtTarget({ path, params = {}, query }: TargetInput): string {
-  let p = fillNames(path, params);
-  for (const [k, v] of Object.entries(params)) p = p.replace(`:${k}`, percentEncoded(v));
-  const built = withQuery(p, query);
-  return leavesOrigin(path) ? built : keptAPath(built);
+/** Where `x` leads: the path as written, and why it leads nowhere, where a param is no segment's name. */
+function builtTarget({ path, params = {}, query }: TargetInput): LinkTarget {
+  const fill = (part: string): string => {
+    let p = fillNames(part, params);
+    for (const [k, v] of Object.entries(params)) p = p.replace(`:${k}`, percentEncoded(v));
+    return p;
+  };
+  const refused = filledWithDots(path, fill);
+  if (refused !== undefined) return { to: path, refused };
+  return { to: withQuery(filledTemplate(path, fill), query) };
 }
 
 /** Where `link(to=, params=, query=)` leads: the target `navigate` goes to with the same three. */
@@ -461,7 +472,7 @@ export function linkTarget(
   to: string,
   params: Record<string, string>,
   query: Record<string, string>,
-): string {
+): LinkTarget {
   return builtTarget({ path: to, params, query });
 }
 
@@ -483,7 +494,8 @@ function placeOf(target: URL): string {
  * A refusal is the effect's `err`.
  */
 function go(app: AppShape, nav: NavContext, x: NavInput, replace: boolean): void {
-  const path = builtTarget(x);
+  const { to: path, refused } = builtTarget(x);
+  if (refused !== undefined) throw new Error(refused);
   const judgement = judged(path, basePath((app as MountedApp)._base));
   if (judgement.disposition === "route") nav.navigate(path, replace);
   else if (judgement.disposition === "unsafe") throw new Error(refusal(path));

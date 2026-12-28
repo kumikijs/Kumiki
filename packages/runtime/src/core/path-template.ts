@@ -12,14 +12,3 @@ export function fillNames(template: string, params: Record<string, string>): str
     Object.hasOwn(params, name) ? percentEncoded(String(params[name])) : written,
   );
 }
-
-/** `url` with `query` after the query string it already has, in front of its fragment. */
-export function withQuery(url: string, query: Record<string, string> = {}): string {
-  const qs = new URLSearchParams(query).toString();
-  if (!qs) return url;
-  const hash = url.indexOf("#");
-  const path = hash < 0 ? url : url.slice(0, hash);
-  const fragment = hash < 0 ? "" : url.slice(hash);
-  const sep = !path.includes("?") ? "?" : path.endsWith("?") || path.endsWith("&") ? "" : "&";
-  return path + sep + qs + fragment;
-}

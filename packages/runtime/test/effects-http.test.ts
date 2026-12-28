@@ -401,6 +401,8 @@ describe("httpFetch params", () => {
     ["/todos/{id}", { id: "." }, '{id} is "."'],
     ["/todos/{id}/notes", { id: ".." }, '{id} is ".."'],
     ["/{a}{b}", { a: ".", b: "." }, '{a}{b} is ".."'],
+    ["/{a}%2E", { a: "." }, '{a}%2E is ".."'],
+    ["/todos\\\\{id}", { id: "." }, '{id} is "."'],
   ])("sends nothing where %s is filled by %j", async (url, params, refused) => {
     expect(await sent({ url, params })).toBe(`${refused}, which names no path segment`);
   });
@@ -414,6 +416,20 @@ describe("httpFetch params", () => {
   });
 
   it.each([
+    ["/{lang}/{id}", "", "/.//evil.example"],
+    ["/{lang}/{id}", "/", "/.//evil.example"],
+    ["/{lang}/{id}", "/api", "/api/.//evil.example"],
+    ["/{lang}/{id}", "https://x/v1", "https://x/v1/.//evil.example"],
+    ["{lang}//{id}", "", "/.//evil.example"],
+    ["{id}:search", "", "./evil.example:search"],
+    ["{id}:search", "https://x/v1", "https://x/v1/./evil.example:search"],
+    ["https://y/{lang}/{id}", "https://x/v1", "https://y//evil.example"],
+    ["//{id}/{lang}", "https://x/v1", "//evil.example/"],
+  ])("fills %s under the base %j without leading to another host than it names", async (url, base, to) => {
+    expect(await sent({ url, params: { lang: "", id: "evil.example" } }, base)).toBe(to);
+  });
+
+  it.each([
     ["/todos/../admin", ""],
     ["/todos/..", ""],
     ["/todos/..?x=1", ""],
@@ -422,6 +438,7 @@ describe("httpFetch params", () => {
     ["/todos\\..\\admin", ""],
     ["/todos/.\t./admin", ""],
     ["/todos/.. ", ""],
+    ["/todos/..\u0001", ""],
     ["/../admin", ""],
     ["todos/../admin", ""],
     ["https://x/v1/../admin", ""],
@@ -549,8 +566,49 @@ describe("httpFetch global headers and credentials", () => {
     expect(warn.mock.calls[0]?.[0]).toContain("https://a.example/x");
   });
 
+  describe("on a page whose base URL is not its location", () => {
+    const sent = { headers: { Authorization: "Bearer t" }, credentials: "include" };
+    const withheld = { ...sent, headers: {} };
+
+    function pageAt(href: string, origin: string, baseURI: string): void {
+      vi.stubGlobal("location", { href });
+      vi.stubGlobal("origin", origin);
+      vi.spyOn(document, "baseURI", "get").mockReturnValue(baseURI);
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+    }
+
+    it.each([
+      ["items", undefined, withheld],
+      ["items", "/api", { headers: {}, credentials: "same-origin" }],
+      ["https://app.example/items", undefined, sent],
+      ["items", "https://app.example", sent],
+      ["https://cdn.example/items", "https://cdn.example", sent],
+    ])("reads %s under the base-url %j against its <base href>", async (url, base, carries) => {
+      pageAt("https://app.example/a", "https://app.example", "https://cdn.example/x/");
+      expect(await carried(url, base)).toEqual(carries);
+    });
+
+    it.each([
+      ["items", undefined, sent],
+      ["items", "/api", sent],
+      ["https://app.example/items", undefined, sent],
+      ["https://cdn.example/items", undefined, withheld],
+    ])("reads %s under the base-url %j in an about:srcdoc frame", async (url, base, carries) => {
+      for (const origin of ["https://app.example", "null"]) {
+        pageAt("about:srcdoc", origin, "https://app.example/run");
+        expect(await carried(url, base)).toEqual(carries);
+      }
+    });
+
+    it("keeps them from the <base href> of an about:srcdoc frame", async () => {
+      pageAt("about:srcdoc", "https://app.example", "https://cdn.example/");
+      expect(await carried("items")).toEqual(withheld);
+    });
+  });
+
   it("sends the headers only with a relative url where there is no page, as on a server", async () => {
     vi.stubGlobal("location", undefined);
+    vi.stubGlobal("document", undefined);
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const kept = { headers: { Authorization: "Bearer t" }, credentials: "include" };
     expect(await carried("/items")).toEqual(kept);

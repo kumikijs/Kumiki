@@ -16,6 +16,11 @@
       "expect": { "noErrors": true, "domIncludes": ["opened: the note a/b?c"] }
     },
     {
+      "label": "a link whose param is no segment's name leads nowhere",
+      "do": { "clickText": "Open .." },
+      "expect": { "noErrors": true, "domIncludes": ["Notes", "opened: the note a/b?c"] }
+    },
+    {
       "label": "a link's params and query reach the page as they were",
       "do": { "clickText": "Open a/b" },
       "expect": { "noErrors": true, "domIncludes": ["One note", "name: a/b", "tab: x&y"] }

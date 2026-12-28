@@ -252,7 +252,7 @@ export function renderTileToString(node: TileNode): string {
         node,
         "a",
         {
-          href: linkHref(node.to, getRenderingApp()?._base),
+          href: linkHref(node, getRenderingApp()?._base),
           "data-kumiki-tile": "link",
           target: external ? "_blank" : undefined,
           rel: external ? "noopener noreferrer" : undefined,

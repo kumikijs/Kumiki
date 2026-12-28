@@ -191,6 +191,25 @@ describe("runtime: a navigate or navigate-replace to another origin", () => {
     });
   });
 
+  it.each(
+    ROWS.flatMap((row) =>
+      ["/users/{id}/settings", "/users/:id/settings", "https://example.com/{id}/x"].flatMap(
+        (path) => ["..", "."].map((id) => ({ ...row, path, id })),
+      ),
+    ),
+  )("refuses $effect under the $router router of $path where $id fills a segment", async ({
+    effect,
+    router,
+    path,
+    id,
+  }) => {
+    const [named] = path.match(/\{id\}|:id/) ?? [];
+    expect(await follow(effect, router, { path, params: { id }, external: true })).toEqual({
+      ...STAYED,
+      refused: [`Error: ${named} is "${id}", which names no path segment`],
+    });
+  });
+
   it.each([
     { router: "history", external: false, written: ["/.//evil.com"] },
     { router: "history", external: true, written: ["/.//evil.com"] },

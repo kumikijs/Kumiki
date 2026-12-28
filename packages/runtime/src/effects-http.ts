@@ -6,10 +6,17 @@ import {
   NONE,
   shownResult,
   someOf,
-  withQuery,
 } from "./core.ts";
 import { abortedHttpError } from "./effects.ts";
 import { type Decode, decodeOf, decodeRead, decodesJson } from "./effects-decode.ts";
+import {
+  filledTemplate,
+  filledWithDots,
+  leavesOrigin,
+  pathSegments,
+  plainDots,
+  withQuery,
+} from "./url-template.ts";
 
 export type HttpCfg = {
   baseUrl?: string;
@@ -250,34 +257,23 @@ export type RequestTarget = {
  * that sends the request itself. Each `{name}` of `url` is filled from `params`, encoded as the one
  * path segment or query value it is written in.
  *
- * Throws where the handler refuses the request. No encoding makes a `..` segment a name: the URL
- * parser takes it and the segment before it out of the path, so a value that holds one leads to a
- * path the program did not write.
+ * Throws where the handler refuses the request: a `..` segment takes the one before it out of the
+ * path, so it leads to a path the program did not write.
  */
 export function requestUrl(request: RequestTarget, base = ""): string {
   // A request whose type the checker does not know can hold any value here.
   const template = String(request.url ?? "");
-  const params = request.params ?? {};
-  for (const written of (template.split(/[?#]/, 1)[0] ?? "").split("/")) {
-    const filled = fillNames(written, params);
-    if (filled !== written && (filled === "." || filled === "..")) {
-      throw new Error(`${written} is "${filled}", which names no path segment`);
-    }
-  }
-  const joined = joinBase(base, fillNames(template, params));
+  const fill = (part: string): string => fillNames(part, request.params ?? {});
+  const refused = filledWithDots(template, fill);
+  if (refused !== undefined) throw new Error(refused);
+  const joined = joinBase(base, filledTemplate(template, fill));
   if (climbs(joined)) throw new Error(`${shownResult(joined)} climbs out of a path with ".."`);
   return withQuery(joined, request.query ?? {});
 }
 
 /** Whether a `..` segment follows one that `url` names, its host or root included, as none does in `../a`. */
 function climbs(url: string): boolean {
-  // As the URL parser reads it: without the controls it drops, and with `\` for `/`.
-  const read = Array.from(url, (c) => (c < " " ? "" : c))
-    .join("")
-    .trim();
-  const segments = (read.split(/[?#]/, 1)[0] ?? "")
-    .split(/[/\\]/)
-    .map((s) => s.replace(/%2e/gi, "."));
+  const segments = pathSegments(url).map(plainDots);
   const first = segments.findIndex((s) => s !== "." && s !== "..");
   return first >= 0 && segments.includes("..", first);
 }
@@ -306,14 +302,24 @@ function joinBase(base: string, url: string): string {
   return url.startsWith("/") ? trimmed + url : `${trimmed}/${url}`;
 }
 
-// A relative url and a path-only base, an empty one included, both resolve against the page; with
-// no http(s) page, as on a server, against one placeholder origin no url can name, so they still
-// agree with each other.
+/** `href` where it is a page's a url can be relative to, which `about:srcdoc` is not. */
+const webPage = (href?: string): string | undefined =>
+  href !== undefined && /^https?:/i.test(href) ? href : undefined;
+
+/**
+ * Whether `url` is on the origin `base` names, or on the page's where it names none. `fetch` reads
+ * a relative url against the document's base URL, which `<base href>` can put on another origin
+ * than the page's. With no page, as on a server, both are read against an origin no url can name.
+ */
 function sameOrigin(url: string, base: string): boolean {
-  const href = (globalThis as { location?: { href?: string } }).location?.href;
-  const page = href && /^https?:/i.test(href) ? href : "http://page.invalid/";
+  const { document, location, origin }: Partial<Pick<Window, "document" | "location" | "origin">> =
+    globalThis;
+  const readAgainst = webPage(document?.baseURI ?? location?.href) ?? "http://page.invalid/";
+  // A sandboxed frame has no origin, and its `about:srcdoc` has its parent's base URL.
+  const page = webPage(location?.href) ?? webPage(origin) ?? readAgainst;
   try {
-    return new URL(url, page).origin === new URL(base, page).origin;
+    const own = new URL(leavesOrigin(base) ? base : page, readAgainst);
+    return new URL(url, readAgainst).origin === own.origin;
   } catch {
     return false;
   }

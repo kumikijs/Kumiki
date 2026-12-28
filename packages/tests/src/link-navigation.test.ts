@@ -1,5 +1,5 @@
 import { renderToString, routing } from "@kumikijs/runtime";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { find, mountApp } from "./helpers/dom.ts";
 import { loadSource } from "./helpers/load.ts";
 
@@ -157,6 +157,12 @@ app P
     ["one path segment", '"/todos/{id}/edit"', 'params={"id": id}', "/todos/a%2Fb/edit"],
     ["a query", '"/todos"', 'query={"q": "x&y"}', "/todos?q=x%26y"],
     [
+      "a mail, whose reader takes a + as written",
+      '"mailto:{m}"',
+      'params={"m": "a@b.example"}, query={"subject": "1 + 1"}',
+      "mailto:a%40b.example?subject=1%20%2B%201",
+    ],
+    [
       "both, ahead of the hash",
       '"/t/{id}?a=1#top"',
       'params={"id": id}, query={"b": "2"}',
@@ -181,6 +187,39 @@ app P
     const served = document.createElement("div");
     served.innerHTML = (await renderToString(app, { route: "/", routing })).html;
     expect(find(served, "a").getAttribute("href")).toBe(href);
+  });
+
+  it.each([
+    [".."],
+    ["."],
+  ])("leads nowhere where %j fills a segment, which would lead to another path", async (dots) => {
+    const app = await loadSource(`
+slot id : Text = "${dots}"
+reducer named on=ui.click(Name) do= id := "7"
+tile Name = button(text="name")
+tile Home = column(Name, link(to="/users/{id}/settings", params={"id": id}, text="open"))
+tile Settings = text("settings")
+app P
+    caps   = []
+    routes = {"/" -> Home, "/settings" -> Settings, "/users/settings" -> Settings}
+    init   = []
+`);
+    const served = document.createElement("div");
+    served.innerHTML = (await renderToString(app, { route: "/", routing })).html;
+    expect(find(served, "a").hasAttribute("href")).toBe(false);
+
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { root, handle } = mountApp(app);
+    expect(find(root, "a").hasAttribute("href")).toBe(false);
+    find(root, "a").click();
+    expect(root.textContent).toContain("open");
+    expect(warn.mock.calls.flat().join("\n")).toContain(
+      `was ignored: {id} is "${dots}", which names no path segment`,
+    );
+    find(root, "button").click();
+    expect(find(root, "a").getAttribute("href")).toBe("/users/7/settings");
+    warn.mockRestore();
+    handle.dispose();
   });
 
   it("leads where a navigate with the same three goes", async () => {

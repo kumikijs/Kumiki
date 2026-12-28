@@ -40,7 +40,7 @@ export {
   type PathGap,
   type PathSegment,
 } from "./core/path.ts";
-export { fillNames, percentEncoded, withQuery } from "./core/path-template.ts";
+export { fillNames, percentEncoded } from "./core/path-template.ts";
 export { PatchRequiresRebuild } from "./core/reconcile.ts";
 export {
   failedRefinement,

@@ -1,8 +1,8 @@
 import type { TileNode, TilePatcher, TileProps, TileRenderer } from "../../core.ts";
 import { getRenderingApp, resolveApp, warnUnresolvedEvent } from "../../core.ts";
-import { linkHref, refusal, targetDisposition } from "../../router.ts";
+import { type LinkTarget, linkHref, linkRefusal, targetDisposition } from "../../router.ts";
 
-type LinkState = { to: string; external: boolean; base: string | undefined };
+type LinkState = { target: LinkTarget; external: boolean; base: string | undefined };
 
 const LINK_STATE = new WeakMap<HTMLElement, LinkState>();
 
@@ -34,12 +34,12 @@ function applyExternal(a: HTMLAnchorElement, props?: TileProps): void {
 function applyTarget(a: HTMLAnchorElement, node: Extract<TileNode, { kind: "link" }>): void {
   const base = getRenderingApp()?._base;
   const was = LINK_STATE.get(a);
-  if (was?.to !== node.to || was.base !== base) {
-    const href = linkHref(node.to, base);
+  if (was?.target.to !== node.to || was.target.refused !== node.refused || was.base !== base) {
+    const href = linkHref(node, base);
     if (href === undefined) a.removeAttribute("href");
     else a.href = href;
   }
-  LINK_STATE.set(a, { to: node.to, external: isExternal(node.props), base });
+  LINK_STATE.set(a, { target: node, external: isExternal(node.props), base });
   applyExternal(a, node.props);
 }
 
@@ -50,17 +50,18 @@ export const linkTile: TileRenderer<"link"> = (node) => {
   applyTarget(a, node);
   a.addEventListener("click", (e) => {
     const state = LINK_STATE.get(a);
-    const to = state?.to ?? node.to;
-    const disposition = targetDisposition(to, state?.base);
-    if (disposition === "unsafe") {
+    const target = state?.target ?? node;
+    const { to } = target;
+    const refused = linkRefusal(target, state?.base);
+    if (refused !== undefined) {
       e.preventDefault();
-      warnLink(a, to, `was ignored: ${refusal(to)}`);
+      warnLink(a, to, `was ignored: ${refused}`);
       return;
     }
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     // The router has no route for an external link or another origin, so the browser keeps the click.
     if (state?.external) return;
-    if (disposition === "browser") {
+    if (targetDisposition(to, state?.base) === "browser") {
       warnLink(
         a,
         to,
