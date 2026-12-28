@@ -46,6 +46,7 @@ function stack(): Stack {
   if (open) return open;
   const el: Stack = document.createElement("div");
   el.dataset.kumikiToastStack = "";
+  el.dataset.kumikiAbove = "";
   el.style.cssText = STACK_STYLE;
   el.addEventListener("focusin", (e) => {
     const from = e.relatedTarget;
@@ -131,6 +132,8 @@ function show(app: AppWithHooks, t: ToastInput): void {
   banner.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     e.stopPropagation();
+    // Nor does the browser take the press for one on the dialog the stack is in.
+    e.preventDefault();
     leave();
   });
   const ms = durationMs(t.duration, t.kind);

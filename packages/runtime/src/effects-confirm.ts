@@ -1,5 +1,7 @@
 import {
   type AppShape,
+  activeIn,
+  asOwnChange,
   type BuiltinEffects,
   type BuiltinInstaller,
   type CloseOnDispose,
@@ -36,14 +38,19 @@ export const installConfirm: BuiltinInstaller = (app) => {
   };
 };
 
+const BACKDROP_ID = "kumiki-confirm";
+
+/** The backdrop, in place of the box a browser draws a `<dialog>` as. */
+const OVERLAY_STYLE =
+  "position:fixed;inset:0;width:auto;height:auto;max-width:none;max-height:none;margin:0;border:0;padding:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;";
+
 function renderConfirmModal(app: AppWithHooks, t: ConfirmInput): Promise<void> {
   return new Promise<void>((resolve) => {
-    const overlay = document.createElement("div");
+    const overlay = document.createElement("dialog");
     overlay.dataset.kumikiConfirm = "1";
     overlay.setAttribute("role", "dialog");
     overlay.setAttribute("aria-modal", "true");
-    overlay.style.cssText =
-      "position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:10000;";
+    overlay.style.cssText = OVERLAY_STYLE;
 
     const dialog = document.createElement("div");
     dialog.style.cssText =
@@ -79,12 +86,27 @@ function renderConfirmModal(app: AppWithHooks, t: ConfirmInput): Promise<void> {
     actions.appendChild(yesBtn);
     dialog.appendChild(actions);
     overlay.appendChild(dialog);
+    const from = activeIn(document);
     document.body.appendChild(overlay);
+    if (!document.getElementById(BACKDROP_ID)) {
+      const style = document.createElement("style");
+      style.id = BACKDROP_ID;
+      style.textContent = "[data-kumiki-confirm]::backdrop { background: none }";
+      document.head.appendChild(style);
+    }
+    overlay.showModal?.();
 
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") finish("no");
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      finish("no");
     };
     document.addEventListener("keydown", onKey);
+    // Asked by the browser otherwise than by a key, as for the back gesture of a phone.
+    overlay.addEventListener("cancel", (e) => {
+      e.preventDefault();
+      finish("no");
+    });
 
     let open = true;
     // Answering, the move it held being dropped, and the app being disposed can each close it.
@@ -93,7 +115,12 @@ function renderConfirmModal(app: AppWithHooks, t: ConfirmInput): Promise<void> {
       open = false;
       release?.();
       document.removeEventListener("keydown", onKey);
-      overlay.remove();
+      const answered = overlay.contains(activeIn(document));
+      asOwnChange(() => {
+        overlay.close?.();
+        overlay.remove();
+        if (answered && from instanceof HTMLElement) from.focus({ preventScroll: true });
+      });
       resolve();
     };
     const release = app._closeOnDispose?.(close);

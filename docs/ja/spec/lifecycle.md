@@ -369,7 +369,7 @@ reducer notifySave
 | `label {for: "x"}` は存在する `id="x"` を指すこと | [E0705](./errors.md#e0705-a11y-label-for)、`--strict-a11y` 時 |
 | `input`・`textarea`・`select`・`slider`・`check`・`radio`・`switch` には必ず名前（`label` か `aria-label`） | [E0706](./errors.md#e0706-a11y-control)、`--strict-a11y` 時 |
 | キーボード操作 (Tab/Enter/Esc) はランタイムが自動 | ランタイム保証 |
-| フォーカス管理: `modal` は trap focus | ランタイム保証 |
+| フォーカス管理: 開いている `modal` はフォーカスを取り、中に留め、閉じるときに返す（[標準ライブラリ §2.3.7](./stdlib.md#_2-3-7-オーバーレイ)）。`confirm` のダイアログも同じ。`drawer` と `popover` はモーダルではない。横にあるページは操作でき、中のコントロールに `auto-focus` がなければフォーカスも動かない | ランタイム保証 |
 | `aria-live` 領域: `toast`（`role="status"`、polite）と `error`（`role="alert"`、assertive）で自動 — tile も `toast` effect のバナーも、クライアント／サーバとも。バナーでは領域はそのテキストだけで、隣の閉じるボタンは含まない | ランタイム保証 |
 
 検査される行は**デフォルト off、on のときはエラー**。`--strict-a11y` を付けなければコンパイラはこれらを警告として報告するのではなく完全に除外するため、ビルドは何も言わない。フラグを付けるとビルドが落ちる。ランタイム保証はどちらでも成立する。

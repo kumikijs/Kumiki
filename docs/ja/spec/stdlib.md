@@ -538,6 +538,10 @@ page(heading("Inbox"), title="Inbox (" + unread.show + ")")
 box(button(text="More"), popover(Menu(), open=menuOpen, placement="bottom"))
 ```
 
+開いている `modal` はページのほかのすべての上に表示され、その背後にはポインタでもキーボードでもスクリーンリーダーでも届かない。開くときにフォーカスを取る。取るのは [`auto-focus`](./forms.md#_5-3-3-auto-focus) を持つコントロール、なければ最初のコントロール、それもなければダイアログ自身である。閉じるか、ページからなくなると、フォーカスは直前に持っていたコントロールに戻る。そのコントロールが描き直されていれば、同じ `id` を持つものに戻る。開いている `modal` があるときに開いたものはその上に重なり、フォーカスを下の `modal` に返す。その間にプログラムが出したトーストと [`confirm`](./lifecycle.md#_7-6-confirmation-dialogs) は `modal` の上に表示され、そこで操作できる。
+
+`modal` を閉じるのはプログラムで、`open` を `false` にして閉じる。Escape（いちばん上の `modal` に届く）と背景のクリックは `onClose` を実行する。`onClose` が何も変えなければ `modal` は開いたままである。
+
 `toast` tile はレンダーされている間ずっと表示される。`duration` が過ぎると自分で消えるのは [`toast` effect](./lifecycle.md#_7-7-トースト) である。
 
 ### 2.3.8 フィードバック

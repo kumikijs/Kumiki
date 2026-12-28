@@ -10,6 +10,7 @@ import {
   type TileProps,
   type TileRenderers,
 } from "./core.ts";
+import { openSurface, startSurface } from "./surfaces.ts";
 
 // In `:where`, so that a class of the author's own wins over each.
 const POPOVER_CSS = `
@@ -39,6 +40,18 @@ function coverParent(el: HTMLElement): void {
   el.style.left = "0";
 }
 
+/** Undoes the box a browser draws a `<dialog>` as. */
+const NO_DIALOG_BOX = {
+  width: "auto",
+  height: "auto",
+  maxWidth: "none",
+  maxHeight: "none",
+  margin: "0",
+  border: "0",
+  padding: "0",
+  color: "inherit",
+};
+
 function applyOverlayAlign(layer: HTMLElement, align: string): void {
   const parts = align.split("-");
   const has = (k: string): boolean => parts.includes(k);
@@ -66,6 +79,12 @@ const SURFACE_SEATS: ChildSeats = { host: (el) => el.firstElementChild };
 
 type SurfaceHandlers = { onClose?: EventHandler; el?: Record<string, unknown> };
 const SURFACE_STATE = new WeakMap<HTMLElement, SurfaceHandlers>();
+
+function askToClose(wrap: HTMLElement): void {
+  const state = SURFACE_STATE.get(wrap);
+  state?.onClose?.(state.el ?? {});
+}
+
 function surfaceHandlers(node: { props?: TileProps }): SurfaceHandlers {
   const h: SurfaceHandlers = {};
   if (node.props?.onClose) h.onClose = node.props.onClose;
@@ -116,9 +135,14 @@ function renderSurface(
   node: TileNode & { kind: "modal" | "drawer" | "popover" },
   ctx: TileCtx,
 ): HTMLElement {
-  const wrap = document.createElement("div");
+  const wrap = document.createElement(node.kind === "modal" ? "dialog" : "div");
   wrap.dataset.kumikiTile = node.kind;
-  if (node.kind === "modal") wrap.setAttribute("role", "dialog");
+  if (node.kind === "modal") {
+    wrap.setAttribute("role", "dialog");
+    // For the focus where nothing in it takes any.
+    wrap.tabIndex = -1;
+    startSurface(wrap as HTMLDialogElement, () => askToClose(wrap));
+  }
   applySurfaceLabel(wrap, node.title);
   applySurfaceOpen(wrap, node.kind, node.open);
   if (node.kind === "modal") {
@@ -127,6 +151,7 @@ function renderSurface(
     wrap.style.alignItems = "center";
     wrap.style.justifyContent = "center";
     wrap.style.background = "rgba(0,0,0,0.4)";
+    Object.assign(wrap.style, NO_DIALOG_BOX);
   } else if (node.kind === "drawer") {
     wrap.style.position = "fixed";
     wrap.style.top = "0";
@@ -139,9 +164,7 @@ function renderSurface(
   SURFACE_STATE.set(wrap, surfaceHandlers(node));
   seatChildren(wrap, SURFACE_SEATS);
   wrap.addEventListener("click", (e) => {
-    if (e.target !== wrap) return;
-    const state = SURFACE_STATE.get(wrap);
-    if (state?.onClose) state.onClose(state.el ?? {});
+    if (e.target === wrap) askToClose(wrap);
   });
   const inner = document.createElement("div");
   inner.dataset.kumikiTile = `${node.kind}-content`;
@@ -169,6 +192,7 @@ function applySurfaceOpen(
 ): void {
   if (kind === "modal") {
     wrap.style.display = open === false ? "none" : "flex";
+    openSurface(wrap, open !== false);
   } else if (open === false) {
     wrap.style.display = "none";
   } else {
