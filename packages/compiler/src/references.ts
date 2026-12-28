@@ -16,7 +16,7 @@ import type {
   TypeDef,
   TypeExpr,
 } from "./ast.ts";
-import { assertNever, isNameAlone, isTileExpr } from "./ast.ts";
+import { assertNever, insideQuotes, isNameAlone, isTileExpr } from "./ast.ts";
 import {
   callsBuiltin,
   QUALIFIED_CALL_NAMESPACES,
@@ -178,7 +178,7 @@ class Walker {
   }
 
   private addQuoted(layer: RefLayer, str: { value: string; pos: Pos }): void {
-    this.add(layer, str.value, { ...str.pos, col: str.pos.col + 1 });
+    this.add(layer, str.value, insideQuotes(str));
   }
 
   typeExpr(t: TypeExpr | undefined): void {

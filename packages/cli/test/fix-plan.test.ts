@@ -1014,7 +1014,7 @@ describe("planFixesExplained: skip-reason classification", () => {
   it("self-match does not eclipse a close alternative candidate", () => {
     const { patches } = planFixesExplained(
       storeOf('tile App = heading("hi")\ntile Apps = label("hi")\n'),
-      [synth("E0102", 'reducer refers to undefined name "App"')],
+      [{ ...synth("E0105", 'Reference to undefined tile "App"'), pos: { line: 1, col: 6 } }],
     );
     expect(patches).toHaveLength(1);
     expect(patches[0]?.description).toContain('replace "App" with "Apps"');
@@ -1030,8 +1030,11 @@ describe("planFixesExplained: skip-reason classification", () => {
     }[] = [
       {
         code: "E0102",
-        defs: (a, b) => [`slot ${a} : Int = 0`, `slot ${b} : Int = 0`],
-        message: 'reducer refers to undefined name "count"',
+        defs: (a, b) => [
+          `reducer ${a} on=app.start do= n := 1`,
+          `reducer ${b} on=app.start do= n := 2`,
+        ],
+        message: 'Reference to undefined reducer "count"',
         tied: ["countA", "countB"],
       },
       {
@@ -1156,12 +1159,9 @@ describe("planFixesExplained: skip-reason classification", () => {
 
     it("lets a declared fn outrank a built-in call at the same distance", () => {
       // `randm` is one edit from the declared `rando` and from the built-in `random`.
-      const store = storeOf('fn rando(x: Int) -> Int = x\ntile App = heading("hi")\n');
-      const { patches, skipped } = planFixesExplained(store, [
-        synth("E0116", 'Call to undefined function "randm"'),
-      ]);
-      expect(skipped).toEqual([]);
-      expect(patches.map((p) => p.description)).toEqual(['replace "randm" with "rando" at 1:1']);
+      expect(
+        planSource(`slot n : Int = randm(1)\nfn rando(x: Int) -> Int = x\n${withApp("[]")}`),
+      ).toMatchObject({ skipped: [], patches: ['replace "randm" with "rando" at 1:16'] });
     });
   });
 });

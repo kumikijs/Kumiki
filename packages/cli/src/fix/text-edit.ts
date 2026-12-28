@@ -1,7 +1,6 @@
 import type { Pos, Program, Token } from "@kumikijs/compiler";
 import { LexError, lex, ParseError, parse, TEXT_ARG_BUILTINS } from "@kumikijs/compiler";
 import { lineSpan, type Store } from "../store.ts";
-import { escapeRegExp } from "../text.ts";
 
 const OPENING = new Set(["(", "[", "{"]);
 const CLOSING = new Set([")", "]", "}"]);
@@ -21,6 +20,12 @@ export function identifierAt(store: Store, pos: Pos): string | null {
   return m[0];
 }
 
+/** Whether the whole word at `pos` is `name`, which a dot may qualify. */
+export function isNameAt(store: Store, pos: Pos, name: string): boolean {
+  const rest = store.lines[pos.line - 1]?.slice(pos.col - 1);
+  return rest?.startsWith(name) === true && !/^[A-Za-z0-9_-]/.test(rest.slice(name.length));
+}
+
 export function replaceAt(text: string, pos: Pos, missing: string, replacement: string): string {
   const span = lineSpan(text, pos.line);
   if (!span) return text;
@@ -28,24 +33,6 @@ export function replaceAt(text: string, pos: Pos, missing: string, replacement: 
   if (at + missing.length > span.end) return text;
   if (text.slice(at, at + missing.length) !== missing) return text;
   return text.slice(0, at) + replacement + text.slice(at + missing.length);
-}
-
-/** Replaces the first whole-word `missing` on `pos`'s line. */
-export function replaceOnLine(
-  text: string,
-  pos: Pos,
-  missing: string,
-  replacement: string,
-): string {
-  const span = lineSpan(text, pos.line);
-  if (!span) return text;
-  const line = text.slice(span.start, span.end);
-  const re = new RegExp(`\\b${escapeRegExp(missing)}\\b`);
-  const at = line.search(re);
-  if (at === -1) return text;
-  return (
-    text.slice(0, span.start + at) + replacement + text.slice(span.start + at + missing.length)
-  );
 }
 
 /**

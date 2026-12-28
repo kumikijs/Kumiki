@@ -170,7 +170,7 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
             code: "E0104",
             kind: "undef-effect",
             message: `Mock targets undefined effect "${m.name}"`,
-            pos: t.mocks.pos,
+            pos: m.pos,
           });
         }
         const v = m.value;
@@ -250,7 +250,7 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
           code: "E0103",
           kind: "undef-slot",
           message: `Reference to undefined slot "${n.slot}" in <slots.${n.slot}>`,
-          pos: n.pos,
+          pos: n.slotPos,
         });
       }
     });
@@ -267,7 +267,7 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
         code: "E0102",
         kind: "undef-reducer",
         message: `Reference to undefined reducer "${t.target}"`,
-        pos: t.pos,
+        pos: t.targetPos ?? t.pos,
       });
     }
     const mocks = isRecordValue(t.given) ? givenSection<"reducer-test">(t, "mocks") : undefined;
@@ -278,7 +278,7 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
             code: "E0104",
             kind: "undef-effect",
             message: `Mock targets undefined effect "${m.name}"`,
-            pos: mocks.pos,
+            pos: m.pos,
           });
         }
       }

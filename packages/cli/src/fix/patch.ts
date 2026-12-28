@@ -2,8 +2,7 @@ import type { KumikiError, Pos } from "@kumikijs/compiler";
 
 export type PatchAnchor =
   | { kind: "span"; pos: Pos }
-  | { kind: "line"; pos: Pos }
-  // Composed after every other tier, in the plan's order, which no patch may rely on: its `apply`
+  // Composed after every span, in the plan's order, which no patch may rely on: its `apply`
   // finds where to write in the text it is handed. A test-repair splice keeps its plan-time
   // offsets because it is applied alone, to the source it was planned on.
   | { kind: "region" };
