@@ -4,6 +4,7 @@ import {
   type CapabilityLookup,
   failsWithHttpError,
   type RegisteredCapabilities,
+  registeredNames,
   STANDARD_CAPABILITIES,
 } from "../capabilities.ts";
 import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
@@ -285,7 +286,7 @@ function checkCapabilities(
   errors: KumikiError[],
 ): void {
   const lookup = "searched" in registered ? registered : undefined;
-  const names = new Set("searched" in registered ? registered.capabilities : registered);
+  const names = registeredNames(registered);
   const custom = app.caps.filter((cap) => !STANDARD_CAPABILITIES.has(cap));
   for (const cap of custom) {
     if (names.has(cap)) continue;

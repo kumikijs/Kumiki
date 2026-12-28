@@ -29,6 +29,7 @@ import { buildDefIndex, type DefIndex, referencesIn } from "./references.ts";
 import { isReservedTypeName, STDLIB_TYPES } from "./stdlib-types.ts";
 import { constructorTags, qualifierCandidates, unionsByTag } from "./symbols.ts";
 import { checkApp } from "./typecheck/app.ts";
+import { checkCapabilityProvided } from "./typecheck/capability-provider.ts";
 import type { KumikiError, SymbolTable } from "./typecheck/context.ts";
 import { checkEffect } from "./typecheck/effect.ts";
 import { checkFieldDefaults } from "./typecheck/field-default.ts";
@@ -257,7 +258,10 @@ function checkAll(
     if (def.kind === "TileDef") checkTile(def, sym, errors);
     if (def.kind === "ReducerDef") checkReducer(def, sym, errors);
     if (def.kind === "FnDef") checkFn(def, sym, errors);
-    if (def.kind === "EffectDef") checkEffect(def, sym, errors);
+    if (def.kind === "EffectDef") {
+      checkEffect(def, sym, errors);
+      checkCapabilityProvided(def, sym, registeredCaps, errors);
+    }
     if (def.kind === "AppDef") checkApp(def, sym, errors, registeredCaps, routeChain);
     if (def.kind === "MotionDef") checkMotion(def, errors);
     if (def.kind === "ThemeDef") checkTheme(def, errors);

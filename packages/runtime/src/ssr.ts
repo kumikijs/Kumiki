@@ -37,7 +37,7 @@ import { basePath, isOnePage, outsideBase, pathBelow, resolveTarget } from "./ro
 import { followRedirects, normalizeLocation, splitPath } from "./router.ts";
 import { collectingRules } from "./ssr-render/style.ts";
 import { renderTileToString } from "./ssr-render.ts";
-import { leftToThePage } from "./standard-effects.ts";
+import { leftToThePage, needsThePage } from "./standard-effects.ts";
 import { textHash } from "./text-hash.ts";
 import { SURFACE_CSS } from "./tiles-overlay.ts";
 import { STATUS_CSS } from "./tiles-status.ts";
@@ -180,7 +180,7 @@ export async function renderToString(
     await Promise.all(
       app.init.map(async (entry) => {
         if ("thrown" in entry) return reportInitThrow(entry.effect, entry.thrown, logger);
-        for (const emit of deferStandard(app, [entry], deferred)) {
+        for (const emit of deferToThePage(app, [entry], caps, deferred)) {
           await dispatchEmit(app, live, emit, caps, logger, deferred);
         }
       }),
@@ -264,20 +264,27 @@ function served(emit: DeferredEmit, logged: DeferredEmit | undefined): DeferredE
 }
 
 /**
- * Move the standard effects of the batch `emits` into `deferred`, and return the rest for this pass
- * to run. It installs no standard effect: each acts on a page, so it waits for the one that hydrates
- * this render. Taking a whole batch's at once keeps them ahead of any its results emit, as a mount
- * dispatches the batch before a result of it arrives.
+ * Move the effects of the batch `emits` that act on a page into `deferred`, and return the rest for
+ * this pass to run: a standard effect, which this pass does not install, and one of the app's own
+ * whose capability only a page can answer, unless the server was given a provider for it. Each waits
+ * for the page that hydrates this render. Taking a whole batch's at once keeps them ahead of any its
+ * results emit, as a mount dispatches the batch before a result of it arrives.
  */
-function deferStandard(
+function deferToThePage(
   app: AppShape,
   emits: readonly EmitSpec[],
+  caps: CapabilityRegistry,
   deferred: DeferredEmit[],
 ): EmitSpec[] {
+  const waits = (name: string): boolean => {
+    if (leftToThePage(app.effects, name)) return true;
+    const cap = Object.hasOwn(app.effects, name) ? app.effects[name]?.cap : undefined;
+    return cap !== undefined && needsThePage(cap) && !caps.provider(cap);
+  };
   const kept: EmitSpec[] = [];
   for (const emit of emits) {
     const { effect, args } = emit;
-    if (leftToThePage(app.effects, effect)) {
+    if (waits(effect)) {
       deferred.push({ effect, args });
     } else kept.push(emit);
   }
@@ -324,7 +331,7 @@ async function dispatchEmit(
     if (result.kind === "err" && reached.length === 0) {
       reportUnhandledEffectError(emit.effect, result.value);
     }
-    for (const nextEmit of deferStandard(app, followUps, deferred)) {
+    for (const nextEmit of deferToThePage(app, followUps, caps, deferred)) {
       await dispatchEmit(app, live, nextEmit, caps, logger, deferred);
     }
     if (dirty.length > 0) logger.recordSignalUpdate(dirty);

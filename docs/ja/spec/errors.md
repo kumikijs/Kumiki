@@ -101,6 +101,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 | `E0306` | なし | `E` を `Text` に書き換えること自体は機械的だが、古い `E` に合わせて書かれた `.err` の読み取り（`$e.message`、`$e.code`）もメッセージに合わせて書き直す必要があり、それらのフィールドで何を得たかったかはユーザの意図である。 |
 | `E0307` | なし | `out=` を `Result(T, HttpError)` に書き換えること自体は機械的だが、古い `E` に合わせて書かれたテストの mock（`Text` に対する `err("boom")`）も `HttpError` に書き直す必要があり、プログラムが自身の `E` に何を持たせたかったかはユーザの意図である。 |
 | `E0310` | なし | メッセージは答えを受け取れる `out=` を示すが、間違っているのが `out=` と `decode` のどちらかはユーザの意図であり、古い型に合わせて書かれた `.ok` の読み取りも書き直す必要がある。 |
+| `E0311` | なし | `E` を `{message: Text}` に書き換えること自体は機械的だが、古い `E` に合わせて書かれた `.err` の読み取りも `message` に合わせて書き直す必要があり、古い `E` から何を得たかったかはユーザの意図である。 |
 | `E0210` | なし | 型引数の追加はユーザの意図の合成であり、静的修復の外側にある。 |
 | `E0714` | あり | キーを、メッセージが提案するセクションに書き換える。候補はテストの種別と節ごとの閉じた一覧である。診断はそのセクションを `nearestSection` に持ち、これがなければ修正を出さない：近いセクションがないか同じ近さのものが 2 つあるとき、キーがセクションの名前で始まるもっと長い名前（`slots-not`）であるとき、キーがテストのもう一方の節のセクションであるとき、その節がそのセクションをすでに書いているか 2 度綴り間違えているとき、`panic` が別のセクションと並ぶことになるとき。書き換えによってセクションの中のエラーがチェッカーに見えるようになるなら、その書き換えだけをスキップ理由 `e0714-section-has-errors` で外し、残りのパッチを書き込む。 |
 | その他 | なし | 現時点では自動修復の対象外（よくある形が見つかれば issue を立てること）。 |
@@ -1793,9 +1794,11 @@ builtin が取るのは、すべての tile が取る prop（[標準ライブラ
 
 ### W0223 `unfilled-path-param` (warning)
 
-パスか URL に、並んで書かれた `params` が埋めない `{name}` がある：`navigate` か `navigate-replace` の `path`、`link` の `to`（[ルーティング §3.3.3](./routing.md#_3-3-3-動的パス構築)）、または HTTP リクエストの `url`（[HTTP §6.1.2](./http.md#_6-1-2-standard-effect)）である。リクエストは、effect の `map-request` が書いたものでも `emit` が書いたものでもよい。アプリは波括弧が残ったままのパスへ移動し、または URL へリクエストするが、それに応えるルートやサーバーはまずない。
+パスか URL に、並んで書かれた `params` が埋めない `{name}` がある：`navigate` か `navigate-replace` の `path`、`nav.push` か `nav.replace` に対するプログラム自身の effect の `path`、`link` の `to`（[ルーティング §3.3.3](./routing.md#_3-3-3-動的パス構築)）、または HTTP リクエストの `url`（[HTTP §6.1.2](./http.md#_6-1-2-standard-effect)）である。リクエストは、effect の `map-request` が書いたものでも `emit` が書いたものでもよい。アプリは波括弧が残ったままのパスへ移動し、または URL へリクエストするが、それに応えるルートやサーバーはまずない。
 
 > `<effect> goes to "<path>" with "{<name>}" left in it: params has no "<name>" (see docs/spec/routing.md)`
+>
+> `effect "<effect>" goes to "<path>" with "{<name>}" left in it: params has no "<name>" (see docs/spec/routing.md)`
 >
 > `link leads to "<path>" with "{<name>}" left in it: params has no "<name>" (see docs/spec/routing.md)`
 >
@@ -2165,7 +2168,7 @@ effect persist cap=storage.write in=Map(ItemId, Item) out=Result(Unit, Text)
 
 ### E0309 `incomplete-request`
 
-`storage.read`・`session.read`・`indexed.read`・`indexed.write`・`indexed.delete`、またはリクエストを送る `http.*` の capability の effect が、ハンドラに必要なフィールドを欠くリクエストを作っている（[リクエストのフィールド](./http.md#_6-6-1-request-fields)）。`app.http` に `base-url` の無いアプリの HTTP のリクエストなら `url`、読み取りなら `key`、IndexedDB を使うものなら `store` がこれに当たる。ハンドラがそのすべてで失敗するわけではない。キーの無い読み取りは、一度も書かれていないキーの読み取りと同じ `Ok(None)` を返し、`base-url` も `url` も無いリクエストはページ自身を取得する。リクエストは effect の入力か、`map-request` が組み立てたものである。
+`storage.read`・`session.read`・`indexed.read`・`indexed.write`・`indexed.delete`・`nav.push`・`nav.replace`・`notification.show`、またはリクエストを送る `http.*` の capability の effect が、ハンドラに必要なフィールドを欠くリクエストを作っている（[リクエストのフィールド](./http.md#_6-6-1-request-fields)）。`app.http` に `base-url` の無いアプリの HTTP のリクエストなら `url`、読み取りなら `key`、IndexedDB を使うものなら `store`、移動なら `path`、トーストなら `kind` と `text` がこれに当たる。ハンドラがそのすべてで失敗するわけではない。キーの無い読み取りは、一度も書かれていないキーの読み取りと同じ `Ok(None)` を返し、`base-url` も `url` も無いリクエストはページ自身を取得する。リクエストは effect の入力か、`map-request` が組み立てたものである。
 
 ```kumiki
 effect load cap=storage.read in=Text out=Result(Option(Int), Text)
@@ -2193,6 +2196,8 @@ effect の `out=` が、その capability の組み込みハンドラが渡さ�
 | `storage.read`・`session.read`・`key` を持つ `indexed.read` | `decode` が渡すものの `Option`。そのキーに何も保存されていなければ `None` |
 | `key` を持たない `indexed.read` | 読んだレコードの `List` |
 | `storage.write`・`session.write`・`indexed.write`・`indexed.delete` | `Unit` |
+| `nav.push`・`nav.replace`・`nav.back`・`clipboard.write`・`notification.show`・`log.write` | `Unit` |
+| `geo.read` | `{latitude: Float, longitude: Float, accuracy: Float}` |
 
 `Decoder.Json(T)` は `T`、`Decoder.Text` は `Text`、`Decoder.Bytes` は `Bytes`、`Decoder.None` は `Unit` を渡す（[Decoder 型](./http.md#_6-1-4-decoder-型)）。
 
@@ -2207,7 +2212,7 @@ effect draft  cap=storage.read in=Text out=Result(Draft, Text)
 >
 > `effect "draft" declares its answer as Draft, but storage.read answers an Option, None when nothing is stored under the key — declare out=Result(Option(Draft), Text)`
 
-ハンドラが `Option`・`List`・`Unit` を渡すところでそうでない型を宣言すると、`decode` の有無にかかわらず `out=` の位置で報告される。それ以外では、リテラルのリクエストが書く decoder の 1 つ 1 つを `out=` と照合し、decoder が書かれた位置で報告する。リクエストやその `decode` を生む `if` や `match` の各分岐と、`map-request` を持たない effect への `emit` の引数も対象になる。名前が持つ decoder、`fn` が返す decoder、`fn` が組み立てるリクエストは読まない。どこにも宣言されていない型を名指すものなど、それ自体が報告される型は、もう一方とは照合しない。
+ハンドラが `Option`・`List`・`Unit`・位置を渡すところでそうでない型を宣言すると、`decode` の有無にかかわらず `out=` の位置で報告される。それ以外では、リテラルのリクエストが書く decoder の 1 つ 1 つを `out=` と照合し、decoder が書かれた位置で報告する。リクエストやその `decode` を生む `if` や `match` の各分岐と、`map-request` を持たない effect への `emit` の引数も対象になる。名前が持つ decoder、`fn` が返す decoder、`fn` が組み立てるリクエストは読まない。どこにも宣言されていない型を名指すものなど、それ自体が報告される型は、もう一方とは照合しない。
 
 **修正**：メッセージが示す `out=` を宣言し、キー指定の read が返す `Option` を `match` か `.get-or(…)` で読む。または、宣言した型を渡す decoder を書く。
 
@@ -2222,6 +2227,36 @@ effect draft  cap=storage.read in=Text out=Result(Draft, Text)
 effect の位置で報告する。`decode` のない read と `Decoder.Text` の read は、値を拒否する型がないので報告しない。`.ok` を受け取る reducer がない read も報告しない。
 
 **修正**：失敗を受け取り、保存されている値をどうするかをユーザが決めるまで、保存につながる操作を出さない：`reducer failed on=loadTodos.err($why, _) do= load := Unreadable($why)`。型を変えても失敗しないようにするには [HTTP §6.8.4](./http.md#_6-8-4-when-a-stored-type-changes) を参照。
+
+### E0311 `err-type-not-message`
+
+`nav.push`・`nav.replace`・`clipboard.write`・`geo.read` の effect が、`{message: Text}` でない `E` を持つ `out=Result(T, E)` を宣言している。ランタイムは `E` の宣言にかかわらず、`message` だけを持つレコードでこれらを失敗させる（[標準 capability](./stdlib.md#_2-5-standard-capabilities)）。`E` が `Text` なら `why := $e` は `Text` の slot にレコードを格納し、`E` が `HttpError` なら `$e.status` は `undefined` を読むことになる。alias 越しに `{message: Text}` を名指す `E` は、そのレコードである。2引数の `Result` でない `out=` は失敗について何も主張しないので、この検査の対象ではなく、`.err($e, _)` は `$e : {message: Text}` を束縛する。
+
+```kumiki
+effect copy cap=clipboard.write in=Text out=Result(Unit, Text)
+```
+
+> `effect "<name>" with cap=<cap> declares its error as <E>, but <cap> delivers a failure as {message: Text} — declare out=Result(<T>, {message: Text})`
+
+**修正**：エラーを `{message: Text}` と宣言し、`$e.message` を読む。
+
+### W0230 `capability-without-provider` (warning)
+
+ランタイムが名前だけを持ち、実装を持たない標準 capability（[標準 capability](./stdlib.md#_2-5-standard-capabilities)）を使う effect がある。`clipboard.read`・`crypto.random`・`crypto.hash`・`media.camera`・`media.microphone`・`socket.connect`・`socket.send` と、`app.analytics` のないアプリの `analytics.send` がこれに当たる。アプリをマウントするページがその provider を渡さない限り、呼び出しはすべて `{message: "Capability <cap> has no provider"}` で失敗する。
+
+> `effect "<name>" fails on every call: the runtime has no <cap> of its own — give mount() a provider for it and list "<cap>" in kumiki.caps.json (see docs/spec/stdlib.md)`
+>
+> `effect "<name>" fails on every call: the runtime has no analytics.send of its own — give mount() a provider for it and list "analytics.send" in kumiki.caps.json, or set app.analytics (see docs/spec/stdlib.md)`
+
+```kumiki snippet
+effect paste cap=clipboard.read in=Unit out=Result(Text, {message: Text})
+```
+
+effect ごとに 1 件、`cap=` の位置で報告する。コンパイラにはアプリをマウントするページが見えないので、そのページが provider を持つことはマニフェストで述べる。`kumiki.caps.json` に載っている capability については何も報告しない。カスタム capability は必ずマニフェストに載っているので、報告されることはない。
+
+他の警告と同じく、`check` もビルドも失敗させない。`smoke` は、そのような effect を呼び出すと失敗する。
+
+**修正**：`mount` にその capability の provider を渡し（[実装の供給](./stdlib.md#host-capability-providers)）、名前を `kumiki.caps.json` に載せる。`analytics.send` には `app.analytics` でもよい。ページにそのような provider がないなら、effect を取り除く。
 
 ## E04xx — モーション
 

@@ -7,10 +7,10 @@ import { LOADABLE, loadReducer } from "./helpers/module.ts";
 function app(binds: string, body = 'seen := "x"'): string {
   return `slot seen : Text = ""
 
-effect ping cap=log.write
+effect ping cap=http.get
             in=Text
-            out=Result(Text, Text)
-            map-request={level: "info", message: "p"}
+            out=Result(Text, HttpError)
+            map-request={url: "/ping", decode: Decoder.Text}
 
 reducer pinged
     on=ping.ok(${binds})
@@ -19,7 +19,7 @@ reducer pinged
 tile App = column(text(seen))
 
 app A
-    caps   = [log.write]
+    caps   = [http.get]
     routes = {"/" -> App, "/404" -> App}
     init   = []`;
 }

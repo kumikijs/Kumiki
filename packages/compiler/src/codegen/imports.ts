@@ -21,6 +21,7 @@ import { collectEmits } from "./emit-reducer.ts";
 import { slotGate } from "./emit-slot.ts";
 
 type IndexedHandler = "indexedRead" | "indexedWrite" | "indexedDelete";
+type DeviceHandler = "clipboardWrite" | "geoRead";
 
 export type RuntimeUsage = {
   /** Tile family modules the app renders whole, in stable order. */
@@ -33,6 +34,8 @@ export type RuntimeUsage = {
   storage: StorageHandler[];
   /** The IndexedDB effect handlers referenced by generated invokes. */
   indexed: IndexedHandler[];
+  /** The handlers of the browser's clipboard and position referenced by generated invokes. */
+  device: DeviceHandler[];
   http: boolean;
   toast: boolean;
   confirm: boolean;
@@ -127,6 +130,9 @@ export function analyzeRuntimeUsage(
   if (effects.some((e) => e.cap === "indexed.read")) indexed.push("indexedRead");
   if (effects.some((e) => e.cap === "indexed.write")) indexed.push("indexedWrite");
   if (effects.some((e) => e.cap === "indexed.delete")) indexed.push("indexedDelete");
+  const device: DeviceHandler[] = [];
+  if (effects.some((e) => e.cap === "clipboard.write")) device.push("clipboardWrite");
+  if (effects.some((e) => e.cap === "geo.read")) device.push("geoRead");
   const http = effects.some((e) => e.cap.startsWith("http."));
   const toast = app.caps.includes("notification.show") || emits.has("toast");
   const confirm = emits.has("confirm");
@@ -167,6 +173,7 @@ export function analyzeRuntimeUsage(
     ...(router ? ["router"] : []),
     ...(storage.length > 0 ? ["effects-storage"] : []),
     ...(indexed.length > 0 ? ["effects-indexed"] : []),
+    ...(device.length > 0 ? ["effects-device"] : []),
     ...(http ? ["effects-http"] : []),
     ...(toast ? ["effects-toast"] : []),
     ...(confirm ? ["effects-confirm"] : []),
@@ -181,6 +188,7 @@ export function analyzeRuntimeUsage(
     linkTarget: gen.buildsLinkTarget,
     storage,
     indexed,
+    device,
     http,
     toast,
     confirm,
@@ -225,6 +233,7 @@ function namedImports(usage: RuntimeUsage): NamedImport[] {
     ],
     ["effects-storage", usage.storage],
     ["effects-indexed", usage.indexed],
+    ["effects-device", usage.device],
     ["effects-http", usage.http ? ["httpFetch"] : []],
     ["effects-toast", usage.toast ? ["installToast"] : []],
     ["effects-confirm", usage.confirm ? ["installConfirm"] : []],
@@ -268,6 +277,7 @@ export function emitImportHeader(usage: RuntimeUsage, opts: RuntimeImports): str
       "_stdlib",
       ...usage.storage,
       ...usage.indexed,
+      ...usage.device,
       ...(usage.http ? ["httpFetch"] : []),
       ...(usage.linkTarget ? ["linkTarget"] : []),
     ];

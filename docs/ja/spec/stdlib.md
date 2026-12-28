@@ -817,22 +817,25 @@ panic(message)             : never        ; プログラムを停止（reducer �
 
 `app.caps` で宣言できる capability の標準セット：
 
-| capability | 用途 |
-|---|---|
-| `http.get`, `http.post`, `http.put`, `http.patch`, `http.delete` | HTTP リクエスト |
-| `http.cancel` | 進行中の HTTP リクエストを `EffectId` でキャンセル（[Cancellation](./http.md#_6-4-cancellation) 参照） |
-| `storage.read`, `storage.write` | localStorage |
-| `session.read`, `session.write` | sessionStorage |
-| `indexed.read`, `indexed.write` | IndexedDB |
-| `nav.push`, `nav.replace`, `nav.back` | ルート遷移 |
-| `clipboard.read`, `clipboard.write` | クリップボード |
-| `notification.show` | デスクトップ通知 |
-| `analytics.send` | 計測イベント送信 |
-| `log.write` | ログ出力 |
-| `crypto.random`, `crypto.hash` | 暗号 |
-| `media.camera`, `media.microphone` | メディアデバイス |
-| `geo.read` | 位置情報 |
-| `socket.connect`, `socket.send` | WebSocket |
+| capability | 用途 | 答えるもの |
+|---|---|---|
+| `http.get`, `http.post`, `http.put`, `http.patch`, `http.delete` | HTTP リクエスト | ランタイム |
+| `http.cancel` | 進行中の HTTP リクエストを `EffectId` でキャンセル（[Cancellation](./http.md#_6-4-cancellation) 参照） | ランタイム |
+| `storage.read`, `storage.write` | localStorage | ランタイム |
+| `session.read`, `session.write` | sessionStorage | ランタイム |
+| `indexed.read`, `indexed.write`, `indexed.delete` | IndexedDB | ランタイム |
+| `nav.push`, `nav.replace`, `nav.back` | ルート遷移 | ランタイム |
+| `clipboard.write` | テキストをクリップボードに置く | ランタイム |
+| `geo.read` | デバイスの位置 | ランタイム |
+| `notification.show` | ページ内のトーストとダイアログ | ランタイム |
+| `log.write` | ログ出力 | ランタイム |
+| `analytics.send` | 計測イベント送信 | `app.analytics`。イベントを記録するか（`provider: "console"`）、捨てる（`"noop"`）。無ければホストの provider が必要 |
+| `clipboard.read` | クリップボードを読む | ホストの provider が必要 |
+| `crypto.random`, `crypto.hash` | 暗号 | ホストの provider が必要 |
+| `media.camera`, `media.microphone` | メディアデバイス | ホストの provider が必要 |
+| `socket.connect`, `socket.send` | WebSocket | ホストの provider が必要 |
+
+**ホストの provider が必要**な capability には、名前だけがあって実装がない。アプリをマウントするページが [provider](#host-capability-providers) を渡すまで、それに対する呼び出しはすべて `{message: "Capability <name> has no provider"}` で失敗する。`check` はそのような capability を使う effect を警告し（[W0230](./errors.md#w0230-capability-without-provider-warning)）、`smoke` は `.err` reducer が受け取るかどうかによらず、その呼び出しで失敗する。どちらも、名前を `kumiki.caps.json`（下記）に載せれば止まる。載せることは、ホストがそれを持つと述べることである。
 
 標準でも登録済みでもない capability を `app.caps` に書くとコンパイルエラー（[E0302](./errors.md#e0302-unknown-capability)）。
 
@@ -848,7 +851,7 @@ panic(message)             : never        ; プログラムを停止（reducer �
 }
 ```
 
-各エントリは `group.action` 形式（小文字・ドット区切り）の capability 名で、裸の文字列でも `description` を持つオブジェクトでもよい。登録された名前は `app.caps` で受理され、それに紐づく effect（`effect track cap=telemetry.track …`）は emit 可能になり、capability 境界で dispatch される — 標準 effect と全く同様に scenario でモックできる。標準集合に既にある名前は再宣言してはならない。
+各エントリは `group.action` 形式（小文字・ドット区切り）の capability 名で、裸の文字列でも `description` を持つオブジェクトでもよい。登録された名前は `app.caps` で受理され、それに紐づく effect（`effect track cap=telemetry.track …`）は emit 可能になり、capability 境界で dispatch される — 標準 effect と全く同様に scenario でモックできる。ホストの provider が必要な標準 capability も、ホストがそれを渡すと述べるために同じように載せる。ランタイムが答える標準 capability は載せてはならない。
 
 **マニフェストを探す場所。** マニフェストは*プロジェクト*に対して capability を登録するものなので、`.kumiki` ファイルのあるディレクトリ、または[プログラムのディレクトリ](./language.md#_1-1-2-the-files-of-a-program)自身から 1 階層ずつ上へ、プロジェクトルート（最も近い `package.json` を持つディレクトリ。無ければファイルシステムのルート）まで含めて探索する。この上限はどのツールでも同じで、ホスト側のプロジェクトルート（Vite の `root`。`kumiki dev` では `.kumiki` ファイル自身のディレクトリ）で狭められることはない — 1 つのファイルは、どのツールが読んでも 1 つのマニフェストに解決されなければならない。読まれるのは**最も近い**マニフェスト 1 つだけで、それより上は参照しない。探索経路上に存在するが壊れているマニフェストは、そのファイル名を挙げたエラーになる — 黙って上のマニフェストへ落ちることはない。それでも `app.caps` の名前が未登録なら [E0302](./errors.md#e0302-unknown-capability) が報告され、そのメッセージが読まれたマニフェスト、または探索したディレクトリを示す。プロジェクトに属さないファイルが、`package.json` で結び付いていない上のマニフェストからケイパビリティを受け取っているときは、プログラムが通っても [W0225](./errors.md#w0225-manifest-outside-project-warning) がそのマニフェストを名指す。
 
@@ -881,11 +884,69 @@ mount(App, root, {
 
 コンパイルされたバンドルは `#root` に自動でマウントする。バンドルを埋め込むホストは、モジュールを読み込む前に `globalThis.__kumikiProviders` へ代入することで provider を登録できる。
 
+#### クリップボードと位置
+
+```kumiki fragment
+effect copy   cap=clipboard.write
+              in=Text
+              out=Result(Unit, {message: Text})
+
+effect locate cap=geo.read
+              in=Unit
+              out=Result({latitude: Float, longitude: Float, accuracy: Float}, {message: Text})
+              map-request={high-accuracy: true, timeout: Duration.s(10), max-age: Duration.m(1)}
+```
+
+`clipboard.write` はコピーする `Text` を取る。effect の入力か、`map-request` が作るものである。`geo.read` はレコードを取り、どのフィールドも省略できる。`map-request` のない `in=Unit` は、すべてを省略したものである：
+
+| フィールド | 型 | 省略したとき |
+|---|---|---|
+| `high-accuracy` | `Bool` | `false`：いちばん早く分かる位置 |
+| `timeout` | `Duration` | デバイスが答えるまで待つ |
+| `max-age` | `Duration` | `Duration.ms(0)`：ブラウザが覚えている位置は使わない |
+
+答えは度で表した緯度と経度と、それがどれだけずれうるかをメートルで表した `accuracy` である。別の答えを宣言した `out=` は [E0310](./errors.md#e0310-wrong-answer-type)、`{message: Text}` でないエラーを宣言した `out=` は [E0311](./errors.md#e0311-err-type-not-message) になる。`message` は次のどれかなので、プログラムはそれを比べられる：
+
+| `message` | いつ | `retry=` の再試行 |
+|---|---|---|
+| `"permission denied"` | 訪問者が、またはブラウザ自身が拒んだ | しない |
+| `"unavailable"` | ページにクリップボードや位置情報がない。またはデバイスが位置を特定できなかった | 位置を特定できなかったときだけ |
+| `"timeout"` | `geo.read` が `timeout` のうちに位置を得られなかった | する |
+| `"aborted"` | `geo.read` がキャンセルされたか、新しい emit に置き換えられた（[Cancellation](./http.md#_6-4-cancellation)） | しない |
+
+クリップボードのそれ以外の失敗は、ブラウザ自身のテキストになる。どちらも、HTTPS か `localhost` で配信したページでだけ動く。クリック、タップ、キー入力をきっかけとしない effect がクリップボードに書くことを、ブラウザは拒むことがある。サーバーパス（[SSR](./runtime.md#_10-6-1-ssr)）はどちらも実行せず、ページに任せる。動く例：[362-copy-a-text](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/362-copy-a-text.kumiki)、[365-where-the-device-is](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/365-where-the-device-is.kumiki)。
+
+#### `nav.*`・`log.write`・`notification.show` に対するプログラム自身の effect
+
+標準 effect（[§2.6](#_2-6-標準-effect)）は `policy` も `retry` も `map-request` も取らない。それらが欲しいプログラムは、同じ capability に対する自身の effect を、自身の名前で宣言する。ランタイムは標準 effect と同じようにそれに答える：
+
+```kumiki fragment
+effect showResults cap=nav.replace
+                   in=Text
+                   out=Result(Unit, {message: Text})
+                   policy=debounce(200ms)
+                   map-request={path: "/search", query: {"q": $1}}
+```
+
+| capability | 同じ答え方をするもの | リクエスト |
+|---|---|---|
+| `nav.push` | `navigate` | `{path: Text}`。`params`・`query`・`external` も書ける |
+| `nav.replace` | `navigate-replace` | 同上 |
+| `nav.back` | `navigate-back` | 読まれない |
+| `log.write` | `log` | 任意の値。そのまま出力する |
+| `notification.show` | `toast` | `{kind: Text, text: Text}`。`duration: Option(Duration)` も書ける |
+
+どれも `Unit` を答える。拒まれた `nav.push` と `nav.replace` は、`navigate` と同じく `{message: Text}` で失敗する。リクエストは上のフィールドと照合され（[E0215](./errors.md#e0215-unknown-record-field)、[E0309](./errors.md#e0309-incomplete-request)）、`path` の中の `{name}` は `params` と照合される（[W0223](./errors.md#w0223-unfilled-path-param-warning)）。`confirm` に当たる effect はない。`confirm` が名指す reducer がその答えだからである。動く例：[375-navigation-with-a-policy](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/375-navigation-with-a-policy.kumiki)。
+
+#### 実装の供給（ホストの provider） {#host-capability-providers}
+
+カスタム capability と、ホストの provider が必要な標準 capability には、組み込みの実装がない。アプリをマウントするホストが、`mount` の `providers` に capability 名をキーとして実装を渡す。provider は effect のリクエスト（`map-request` 適用済み）を受け取り、`{kind: "ok" | "err", value}` を同期または非同期に返す。
+
 **標準 capability の上書き。** ホストの provider は*標準* capability（`http.*`、`storage.*`、`nav.*`、`notification.show`、`log.write` など）にも登録でき、capability に結び付いた effect は、標準のものも宣言されたものも、`confirm` を除いてすべて組み込み実装より先に `caps.provider(cap)` を参照する。これによりホストは Kumiki のソースを変えずに、HTTP トランスポートの差し替え、認証ヘッダの注入、フレームワークのルーターの接続、トースト UI の置き換えができる。`confirm` は常にランタイム自身のダイアログを描画する（[§2.6.5](#_2-6-5-confirm)）。その答えは `onYes` または `onNo` の reducer を dispatch することで、leave ガードの下ではさらにガードが保留している遷移を確定することで届けられるが（[ルーティング §3.5.2](./routing.md#_3-5-2-leave-ガード)）、`EffectResult`（`{kind:"ok"|"err", value}`）を返す provider にはそのどちらもできない。したがって `notification.show` の provider が置き換えるのは `toast` だけである。provider は effect のリクエスト（`map-request` 適用済み）を受け取り、登録が無ければ組み込みの動作がそのまま走る。`http.*` の provider は `url`・`params`・`query` をプログラムが書いたまま受け取る。`@kumikijs/runtime` の `requestUrl(request, base)` は、それらが `base` の下で作る 1 つの URL を、組み込みのハンドラと同じエンコードで返し、そのハンドラが拒否するリクエストでは throw する（[HTTP §6.1.2](./http.md#_6-1-2-standard-effect)）。
 
 **標準 capability の provider が返す err 値。** storage / session / indexed capability の provider は、組み込みハンドラと同じく、それらの effect が宣言する `Text` を err 値として返す。それ以外の err 値を返した場合も例外を投げた場合も、両者に共通の読み方で `Text` として配送される：`Error` は `Name: message`、`Text` の `message` フィールドを持つレコードはそのフィールド、それ以外はその JSON テキスト（`undefined` のように JSON が無いときは `String` 形）になる。`{kind, value}` でない結果は err になり、その `Text` は、HTTP やカスタムの effect でそうした結果の `{message}` が持つのと同じメッセージ（下記）になる。
 
-**`.err` reducer が受け取る値。** storage / session / indexed の effect は、`out=Result(T, Text)` が宣言する `Text`、つまり失敗のメッセージで失敗する（[ストレージ Effect](./http.md#_6-7-storage-effects)）。HTTP effect は `out=` が宣言する `HttpError` レコードで失敗する（[HTTP 共通](./http.md#_6-1-http-共通)）。カスタム capability の err 値はその provider が返す err の `value` であり、provider が未登録なら `{message: "Capability <name> has no provider"}` になる。HTTP やカスタムの effect で invoke が例外を投げた場合（`map-request` が panic した、provider が throw した）は、投げられた値のテキストを持つ `{message: Text}` として配送される。provider の答えが `{kind, value}` でない場合（`undefined` を含む）も同じで、`retry=` はそれを再試行しない。その `message` は `Error: effect "<name>" (<cap>) resolved to <答え>, not {kind, value}` になる。`kumiki run` の scenario が台本に書いた結果も同じように読まれるので、provider ではなく effect を名指す。答えが `Error` なら `Name: message` と書かれる。それ以外はその JSON テキストで書かれ、JSON が無いとき（`undefined`、`Symbol`、関数）や JSON に書けないとき（循環、`BigInt`）は `String` 形、`String` も書けないときは `[object Object]` のような `Object.prototype.toString` のタグになる。こうして書かれたテキストが 200 文字を超えるときは、先頭の 200 文字に `…` を続けたものになる。`retry` の試行間の待機中にキャンセルされたカスタム effect も、同じ形の `{message: "aborted"}` として配送される（[HTTP §6.5](./http.md#_6-5-リトライ)）。動く例：[297-provider-result-checked](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/297-provider-result-checked.kumiki)。
+**`.err` reducer が受け取る値。** storage / session / indexed の effect は、`out=Result(T, Text)` が宣言する `Text`、つまり失敗のメッセージで失敗する（[ストレージ Effect](./http.md#_6-7-storage-effects)）。HTTP effect は `out=` が宣言する `HttpError` レコードで失敗する（[HTTP 共通](./http.md#_6-1-http-共通)）。`nav.push`・`nav.replace`・`clipboard.write`・`geo.read` は `{message: Text}` で失敗し、それらに対するプログラム自身の effect はそれを宣言する（[E0311](./errors.md#e0311-err-type-not-message)）。カスタム capability の err 値はその provider が返す err の `value` であり、provider が未登録なら `{message: "Capability <name> has no provider"}` になる。ホストの provider が必要な標準 capability でも同じで、`retry=` はそれを再試行しない。HTTP やカスタムの effect で invoke が例外を投げた場合（`map-request` が panic した、provider が throw した）は、投げられた値のテキストを持つ `{message: Text}` として配送される。provider の答えが `{kind, value}` でない場合（`undefined` を含む）も同じで、`retry=` はそれを再試行しない。その `message` は `Error: effect "<name>" (<cap>) resolved to <答え>, not {kind, value}` になる。`kumiki run` の scenario が台本に書いた結果も同じように読まれるので、provider ではなく effect を名指す。答えが `Error` なら `Name: message` と書かれる。それ以外はその JSON テキストで書かれ、JSON が無いとき（`undefined`、`Symbol`、関数）や JSON に書けないとき（循環、`BigInt`）は `String` 形、`String` も書けないときは `[object Object]` のような `Object.prototype.toString` のタグになる。こうして書かれたテキストが 200 文字を超えるときは、先頭の 200 文字に `…` を続けたものになる。`retry` の試行間の待機中にキャンセルされたカスタム effect も、同じ形の `{message: "aborted"}` として配送される（[HTTP §6.5](./http.md#_6-5-リトライ)）。動く例：[297-provider-result-checked](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/297-provider-result-checked.kumiki)。
 
 **未処理の effect エラーは surface され、決して silent にならない。** `err` に解決した effect は、対応するすべての `.err` reducer へ配送される。エラーを受け取る reducer が**一つもない**場合（その effect に配線された `.err` reducer も、`HttpError` で失敗すると宣言した effect なら、エラーの status に対して `app.http` が名指す reducer（`on-401` / `on-403` / `on-5xx`、[認証](./http.md#_6-3-認証)）もない場合）、捨てられたエラーは `console.error`（`[kumiki] effect "<name>" returned an error with no .err reducer: …`）で報告され、検証 tier（`console.error` を捕捉する `smoke` / `runScenario`）が検知する — live panic モデル（[エラー処理](./lifecycle.md#_7-2-error-handling)）と整合する。これらの reducer はどれも、本体が何をしてもそのエラーを受け取る：panic した reducer はその panic として、refinement にバッチを拒否された reducer はその拒否として報告され、捨てられたエラーとしても報告されることはない。ホストの episode logger がリクエストの `effect-end` を記録するときに throw した `err` は、どの reducer にも届かず、捨てられたエラーとしても報告されない：代わりに logger の throw が、アプリのエラーとして報告される（[結果の配送](./runtime.md#_10-4-5-delivery-of-results)）。サーバーパス（[SSR](./runtime.md#_10-6-1-ssr)）もこれらの reducer をマウントと同じく数える。失敗した capability が no-op に見えてはならない：storage 利用不可ケース（opaque-origin サンドボックス、プライベートモード）がまさにこれで、`storage.read` / `storage.write` は `err` を返し、`.ok` だけを扱うアプリは黙って何もしないことになる。よってデフォルト契約は **`err` + surface された報告**であり、プログラムは `.err` reducer（空でもよい）を配線してエラーを処理（または意図的に無視）することを選ぶ。in-memory storage フォールバックはデフォルト挙動では**ない**（契約を覆い隠すため）；欲しいホストは `storage.*` provider で明示的に供給する。
 
@@ -895,7 +956,7 @@ mount(App, root, {
 
 ## 2.6 標準 effect
 
-各 capability に対応する標準 effect。`app.caps` に capability があれば自動で使える。
+ランタイム自身が宣言する effect。併記した capability が `app.caps` にあれば使える。それ以外の capability には、プログラムが自身の effect を宣言する。
 
 逆向きも検査される：これらを capability 無しで emit すると [E0301](./errors.md#e0301-missing-capability) になる。これらには `cap=` を読み取る `effect` 宣言が無い — ランタイム自身が登録するものだからである — ので、要求元は各 effect が登録されているケイパビリティであり、以下の各 effect に併記してある。この節はその全件であり、コンパイラが保持している一覧そのものである。
 

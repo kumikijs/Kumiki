@@ -249,7 +249,14 @@ export type EffectSpec = {
 
 export type EffectResult =
   | { kind: "ok"; value: unknown }
-  | { kind: "err"; value: unknown; final?: boolean };
+  | {
+      kind: "err";
+      value: unknown;
+      /** Set where another attempt would fail the same way, so `retry` makes none. */
+      final?: boolean;
+      /** Set where the call failed because the runtime has no such capability and no provider was given. */
+      noProvider?: boolean;
+    };
 
 /**
  * A host's implementation of a capability. The input is what the effects bound to it declare, which
@@ -312,6 +319,8 @@ export type UnmatchableCancel =
 
 export type RuntimeDiagnostic =
   | ({ kind: "unmatchable-cancel"; targetId: string } & UnmatchableCancel)
+  /** A call of `effect` failed for want of a provider: neither the runtime nor the host has its `cap`. */
+  | { kind: "capability-without-provider"; effect: string; cap: string }
   | (DiagnosticSite & { kind: "reconcile-fallback" } & ReconcileFallback)
   | (DiagnosticSite & {
       kind: "never-equal-prop";

@@ -5,6 +5,7 @@ import {
   type MountOptions,
   mountCore as mountParts,
 } from "./core.ts";
+import { clipboardWrite, geoRead } from "./effects-device.ts";
 import { httpFetch } from "./effects-http.ts";
 import { indexedDelete, indexedQuery, indexedRead, indexedWrite } from "./effects-indexed.ts";
 import {
@@ -116,6 +117,7 @@ export {
 } from "./core.ts";
 export { type DispatchTarget, dispatchFault } from "./dispatch-check.ts";
 export { installConfirm } from "./effects-confirm.ts";
+export { clipboardWrite, geoRead } from "./effects-device.ts";
 export { httpFetch, type RequestTarget, requestUrl } from "./effects-http.ts";
 export {
   type IndexedDbCfg,
@@ -298,6 +300,8 @@ export const builtinEffects: {
   indexedWrite: typeof indexedWrite;
   indexedDelete: typeof indexedDelete;
   indexedQuery: typeof indexedQuery;
+  clipboardWrite: typeof clipboardWrite;
+  geoRead: typeof geoRead;
 } = {
   storageRead,
   storageWrite,
@@ -310,4 +314,6 @@ export const builtinEffects: {
   indexedWrite,
   indexedDelete,
   indexedQuery,
+  clipboardWrite,
+  geoRead,
 };

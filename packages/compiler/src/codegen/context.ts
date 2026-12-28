@@ -197,6 +197,8 @@ export const EMITTED_MODULE_BINDINGS: readonly string[] = [
   "indexedRead",
   "indexedWrite",
   "indexedDelete",
+  "clipboardWrite",
+  "geoRead",
   ...new Set(
     Object.values(TILE_FAMILY).flatMap((f) => [tileFamilyVar(f), tilePatcherFamilyVar(f)]),
   ),

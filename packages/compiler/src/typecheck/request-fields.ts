@@ -6,6 +6,7 @@ import {
   type RequestField,
   type RequestSchema,
   requestSchema,
+  requestValue,
 } from "../capabilities.ts";
 import { checkAgainst } from "./against.ts";
 import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
@@ -199,7 +200,12 @@ export function checkRequestFields(
   errors: KumikiError[],
   ctx: Ctx,
 ): void {
+  const value = requestValue(eff.cap);
   forEachEnd(e, sym, ctx, (end, scope) => {
+    if (value) {
+      checkAgainst(end, value, sym, errors, scope);
+      return;
+    }
     const literal = namedFields(end);
     if (literal) checkRequestLiteral(literal, end.pos, eff, sym, errors, scope);
     else {
@@ -291,14 +297,18 @@ export function checkDeclaredRequest(
 ): void {
   if (eff.mapRequest) return;
   const at = { subject: "its input", pos: eff.inType.pos };
-  checkRequestType(eff.inType, at, eff, sym, errors, (field, takes) =>
+  const mismatch = (type: TypeExpr, takes: TypeExpr, pos: Pos): void =>
     pushMismatch(
       errors,
       "E0201",
-      `Expected ${typeToString(takes)} but got ${typeToString(field.type)}: with no map-request, effect "${eff.name}"'s input is the ${eff.cap} request`,
-      // Through an alias, at the name the effect writes rather than in a definition it shares.
-      eff.inType.kind === "TypeRecord" ? field.type.pos : eff.inType.pos,
-    ),
+      `Expected ${typeToString(takes)} but got ${typeToString(type)}: with no map-request, effect "${eff.name}"'s input is the ${eff.cap} request`,
+      pos,
+    );
+  const value = requestValue(eff.cap);
+  if (value && !assignable(eff.inType, value, sym)) mismatch(eff.inType, value, eff.inType.pos);
+  checkRequestType(eff.inType, at, eff, sym, errors, (field, takes) =>
+    // Through an alias, at the name the effect writes rather than in a definition it shares.
+    mismatch(field.type, takes, eff.inType.kind === "TypeRecord" ? field.type.pos : eff.inType.pos),
   );
 }
 

@@ -48,13 +48,23 @@ export function builtinEffectCall(eff: EffectDef, reqVar: string, env: TypeEnv):
     const method = eff.cap.slice("http.".length).toUpperCase();
     return `httpFetch(${JSON.stringify(method)}, ${reqVar}, _http, _signal)`;
   }
+  if (eff.cap === "clipboard.write") return `clipboardWrite(${reqVar})`;
+  if (eff.cap === "geo.read") return `geoRead(${reqVar}, _signal)`;
   return null;
 }
 
 /** What an effect with no `map-request` is invoked with. */
 const INPUT = "_input";
 
-export function genEffect(eff: EffectDef, gen: GenCtx): string {
+/** The err of a call on a capability nobody answers; `reported` where `check` warned of it. */
+function noProviderErr(cap: string, reported: boolean): string {
+  const message = JSON.stringify(`Capability ${cap} has no provider`);
+  const flags = reported ? "final: true, noProvider: true" : "final: true";
+  return `{ kind: "err", value: { message: ${message} }, ${flags} }`;
+}
+
+/** `unprovided` says that nothing is known to answer the effect's capability. */
+export function genEffect(eff: EffectDef, gen: GenCtx, unprovided: boolean): string {
   const capJs = JSON.stringify(eff.cap);
   const mapped = eff.mapRequest ? makeEvalCtx(gen, ["$1"]) : null;
   const request =
@@ -64,10 +74,7 @@ export function genEffect(eff: EffectDef, gen: GenCtx): string {
         ? gen.encoders.sentJs(INPUT, eff.sentAs)
         : INPUT;
   const reqVar = request === INPUT ? INPUT : "_req";
-  const builtin = builtinEffectCall(eff, reqVar, gen);
-  const fallback =
-    builtin ??
-    `{ kind: "err", value: { message: ${JSON.stringify(`Capability ${eff.cap} has no provider`)} } }`;
+  const fallback = builtinEffectCall(eff, reqVar, gen) ?? noProviderErr(eff.cap, unprovided);
   const head = reqVar === "_req" ? `const _req = ${request}; ` : "";
   const params = `${mapped ? bindRef(mapped, "$1") : INPUT}, _caps, _signal`;
   const lookup = `const _provider = _caps.provider(${capJs});`;

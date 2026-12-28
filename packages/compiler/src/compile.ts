@@ -1,5 +1,4 @@
 import type { Pos, Program } from "./ast.ts";
-import type { RegisteredCapabilities } from "./capabilities.ts";
 import { type CodegenOptions, codegen, RUNTIME_HELPERS } from "./codegen.ts";
 import { lex } from "./lexer.ts";
 import { parse } from "./parser.ts";
@@ -38,8 +37,6 @@ export type ExtendedCodegenOptions = CodegenOptions & {
   /** Inline the runtime source into the output so the generated module needs no external import. */
   bundle?: boolean;
   readRuntimeBundle?: () => string;
-  /** Project-registered capabilities (from `kumiki.caps.json`) accepted in `app.caps`. */
-  capabilities?: RegisteredCapabilities;
   /** Reads an `episode-test`'s `load` file; without it, such a test fails instead of replaying nothing. */
   readEpisodeLog?: (relativePath: string) => string;
   strictA11y?: boolean;

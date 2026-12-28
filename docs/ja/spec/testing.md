@@ -719,6 +719,8 @@ expect(Object.keys(todos)).toHaveLength(1)
 
 `kumiki smoke <file>` は、コンパイル済みアプリを headless DOM（happy-dom）に mount し、初期描画後にすべての操作可能要素へイベントを発火させ、各ステップでランタイム例外・コンソールエラー・未処理 rejection・空描画を監視する。ここでの**空**とは、テキストも、それ自体が内容となる要素（画像、コントロール、ステータス領域）もない描画を指す。空のコンテナが重なっただけの木は描画ではなく白紙である。フォームは、内側のフィールドを埋めた後に直接 submit される。`form` タイルは submit ボタンを持たないことが多く、持っていても合成クリックで submit されるかどうかは DOM ごとに異なる activation behaviour である——フォームへの直接 dispatch はどの DOM でも同じ意味になり、ボタンのないフォームで `ui.submit` reducer に到達する唯一の経路でもある。「型は通るが、ランタイムに存在しないメソッドを呼んで操作時に落ちる」「描画されない」といった、従来は人がブラウザで確認していたクラスのバグを自動で検出する。汎用であり、アプリ固有の知識を持たない。
 
+ホストの provider が必要な標準 capability（[標準 capability](./stdlib.md#_2-5-standard-capabilities)）を使う effect は、`.err` reducer がエラーを受け取っても、呼び出された時点で実行を失敗させる：`effect "<name>" fails on every call: the runtime has no <cap> of its own, and mount() was given no provider for it`。ページでも、呼び出しのたびにその reducer が走ることになるからである。`kumiki.caps.json` に載っている capability はホストのものであり、それに対する呼び出しは、エラーを受け取る `.err` reducer がないときだけ issue になる。
+
 実行が終わると、smoke は mount を dispose する。dispose が投げたものと、dispose 中に出力された各エラーは、`dispose` フェーズの issue として実行の issue の後に並び、他の issue と同じく実行を失敗させる。レポートが組み立てられる前に throw した smoke の実行も mount を dispose する。呼び出し側が受け取るのは実行自身の throw であり、dispose が出力したものや投げたものはコンソールへ出る。
 
 `kumiki test` と同じく（[出力](#_8-7-1-output)）、コンパイルの警告を自身の出力より先に stderr へ出力する。警告は出力も終了コードも変えない。

@@ -337,6 +337,7 @@ test u = reducer-test go
         "analytics.send",
       ),
     ).toEqual([
+      expect.stringMatching(/^W0230 1:17 /),
       "E0201 5:71 Expected Int but got Text",
       "E0201 6:42 Expected Text but got Int",
       "E0201 8:71 Expected Text but got Int",

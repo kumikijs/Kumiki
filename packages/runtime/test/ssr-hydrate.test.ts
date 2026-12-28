@@ -202,7 +202,7 @@ describe("hydrate", () => {
     await vi.waitFor(() => expect(ran).toEqual(["boot", "started"]));
     expect(provider).toHaveBeenCalledTimes(1);
     expect(warnings).toEqual([
-      'kumiki: the server left "loadUser" for this page to run, and this runtime has no standard effect of that name, so it was skipped.',
+      'kumiki: the server left "loadUser" for this page to run, and it is no effect a server leaves, so it was skipped.',
     ]);
   });
 

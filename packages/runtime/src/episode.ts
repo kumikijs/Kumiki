@@ -133,8 +133,8 @@ export type Episode = {
   steps: EpisodeStep[];
   status: EpisodeStatus;
   /**
-   * On an `ssr.hydrate` bootstrap only: the standard effects its chain emitted, in order. The server
-   * pass runs none of them, so the page that hydrates it does.
+   * On an `ssr.hydrate` bootstrap only: the effects its chain emitted that act on a page, in order.
+   * The server pass runs none of them, so the page that hydrates it does.
    */
   deferred?: DeferredEmit[];
   /**

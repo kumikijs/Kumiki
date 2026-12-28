@@ -397,6 +397,18 @@ app A caps=[] routes={"/" -> Home, "/404" -> ${notFound}} init=[]`).runtimeModul
     expect(r.runtimeModules).toContain("effects-storage");
   });
 
+  it.each([
+    ["clipboard.write", "in=Text out=Unit", "clipboardWrite"],
+    ["geo.read", "in=Unit out={latitude: Float, longitude: Float, accuracy: Float}", "geoRead"],
+  ])("an app on %s ships effects-device, and takes only its handler from it", (cap, decl, handler) => {
+    const r = modular(
+      withApp(`effect ask cap=${cap} ${decl}\ntile App = text("x")`, { caps: cap }),
+    );
+    expect(r.js).toContain(`import { ${handler} } from "./runtime/effects-device.js"`);
+    expect(r.runtimeModules).toContain("effects-device");
+    expect(modular(STORED).runtimeModules).not.toContain("effects-device");
+  });
+
   const clearing = (cap: string, decl: string) => `
 type Nothing = Unit
 effect wipe cap=${cap} ${decl} out=Result(Unit, Text)

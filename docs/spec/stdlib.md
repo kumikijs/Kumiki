@@ -818,22 +818,25 @@ panic(message)             : never        ; stops the program (inside a reducer 
 
 The standard set of capabilities that can be declared in `app.caps`:
 
-| capability | Use |
-|---|---|
-| `http.get`, `http.post`, `http.put`, `http.patch`, `http.delete` | HTTP requests |
-| `http.cancel` | Cancel an in-flight HTTP request by `EffectId` (see [Cancellation](./http.md#_6-4-cancellation)) |
-| `storage.read`, `storage.write` | localStorage |
-| `session.read`, `session.write` | sessionStorage |
-| `indexed.read`, `indexed.write` | IndexedDB |
-| `nav.push`, `nav.replace`, `nav.back` | route navigation |
-| `clipboard.read`, `clipboard.write` | clipboard |
-| `notification.show` | desktop notifications |
-| `analytics.send` | sending measurement events |
-| `log.write` | log output |
-| `crypto.random`, `crypto.hash` | cryptography |
-| `media.camera`, `media.microphone` | media devices |
-| `geo.read` | location information |
-| `socket.connect`, `socket.send` | WebSocket |
+| capability | Use | Answered by |
+|---|---|---|
+| `http.get`, `http.post`, `http.put`, `http.patch`, `http.delete` | HTTP requests | the runtime |
+| `http.cancel` | Cancel an in-flight HTTP request by `EffectId` (see [Cancellation](./http.md#_6-4-cancellation)) | the runtime |
+| `storage.read`, `storage.write` | localStorage | the runtime |
+| `session.read`, `session.write` | sessionStorage | the runtime |
+| `indexed.read`, `indexed.write`, `indexed.delete` | IndexedDB | the runtime |
+| `nav.push`, `nav.replace`, `nav.back` | route navigation | the runtime |
+| `clipboard.write` | putting a text on the clipboard | the runtime |
+| `geo.read` | where the device is | the runtime |
+| `notification.show` | a toast or a dialog in the page | the runtime |
+| `log.write` | log output | the runtime |
+| `analytics.send` | sending measurement events | `app.analytics`, which logs each event (`provider: "console"`) or drops it (`"noop"`); without it, needs a host provider |
+| `clipboard.read` | reading the clipboard | needs a host provider |
+| `crypto.random`, `crypto.hash` | cryptography | needs a host provider |
+| `media.camera`, `media.microphone` | media devices | needs a host provider |
+| `socket.connect`, `socket.send` | WebSocket | needs a host provider |
+
+A capability that **needs a host provider** has a name and nothing behind it: every call on it fails, with `{message: "Capability <name> has no provider"}`, until the page that mounts the app gives a [provider](#supplying-the-implementation-host-capability-providers) for it. `check` warns of an effect on one ([W0230](./errors.md#w0230-capability-without-provider-warning)), and `smoke` fails at the call, whether or not an `.err` reducer takes it. Both end once the name is listed in `kumiki.caps.json` (below), which says that the host has it.
 
 Writing a capability in `app.caps` that is neither standard nor registered is a compile error ([E0302](./errors.md#e0302-unknown-capability)).
 
@@ -849,15 +852,69 @@ A project can extend the accepted set with a **`kumiki.caps.json`** manifest:
 }
 ```
 
-Each entry is a capability name in `group.action` form (lowercase, dot-separated) — either a bare string or an object with a `description`. A registered name is then accepted in `app.caps`, and an effect bound to it (`effect track cap=telemetry.track …`) becomes emittable and is dispatched at the capability boundary — and is mockable in scenarios exactly like a standard effect. A name already in the standard set must not be re-declared.
+Each entry is a capability name in `group.action` form (lowercase, dot-separated) — either a bare string or an object with a `description`. A registered name is then accepted in `app.caps`, and an effect bound to it (`effect track cap=telemetry.track …`) becomes emittable and is dispatched at the capability boundary — and is mockable in scenarios exactly like a standard effect. A standard capability that needs a host provider is listed the same way, to say that the host gives one. A standard capability the runtime answers must not be listed.
 
 **Where the manifest is looked for.** The manifest registers capabilities for a *project*, so it is searched for from the directory holding the `.kumiki` file, or from a [program directory](./language.md#_1-1-2-the-files-of-a-program) itself, upwards, one directory at a time, up to and including the project root — the nearest directory holding a `package.json`, or the filesystem root when there is none. The bound is the same for every tool: a host's own notion of a project root (Vite's `root`, which for `kumiki dev` is the `.kumiki` file's own directory) does not narrow it, because one file must resolve to one manifest whichever tool reads it. The **nearest** manifest is the one that is read; the rest are not consulted. A manifest on that path that exists but is malformed is an error naming the file, never a silent fall-through to one further up. When a name in `app.caps` is still unregistered, [E0302](./errors.md#e0302-unknown-capability) is reported, and its message names the manifest that was read, or the directories that were searched. When a file in no project takes a capability from a manifest further up, which no `package.json` ties to it, [W0225](./errors.md#w0225-manifest-outside-project-warning) names that manifest although the program passes.
 
 This is a **capability-boundary registration: a declarative manifest, not new syntax or arbitrary code** — consistent with Kumiki's non-goal of macro/DSL extension. Working example: [27-custom-capability](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/27-custom-capability.kumiki) (+ its `kumiki.caps.json`).
 
+#### Clipboard and position
+
+```kumiki fragment
+effect copy   cap=clipboard.write
+              in=Text
+              out=Result(Unit, {message: Text})
+
+effect locate cap=geo.read
+              in=Unit
+              out=Result({latitude: Float, longitude: Float, accuracy: Float}, {message: Text})
+              map-request={high-accuracy: true, timeout: Duration.s(10), max-age: Duration.m(1)}
+```
+
+`clipboard.write` takes the `Text` to copy: the effect's input, or what its `map-request` gives. `geo.read` takes a record whose fields may each be left out, and `in=Unit` with no `map-request` leaves them all out:
+
+| Field | Type | Without it |
+|---|---|---|
+| `high-accuracy` | `Bool` | `false`: the position that is quickest to find |
+| `timeout` | `Duration` | the call waits as long as the device takes |
+| `max-age` | `Duration` | `Duration.ms(0)`: a position the browser remembers is not taken |
+
+It answers the latitude and the longitude in degrees, and in `accuracy` how far off they may be, in metres. An `out=` that declares another answer is [E0310](./errors.md#e0310-wrong-answer-type), and one that declares another error than `{message: Text}` is [E0311](./errors.md#e0311-err-type-not-message). The `message` is one of these, so a program can compare it:
+
+| `message` | When | Retried by `retry=` |
+|---|---|---|
+| `"permission denied"` | the visitor, or the browser on its own, refused | no |
+| `"unavailable"` | the page has no clipboard, or no geolocation; or the device could not tell its position | only for the position |
+| `"timeout"` | `geo.read` found no position within its `timeout` | yes |
+| `"aborted"` | `geo.read` was cancelled, or a newer emit replaced it ([Cancellation](./http.md#_6-4-cancellation)) | no |
+
+Any other failure of the clipboard is the browser's own text. Both work only on a page served over HTTPS or from `localhost`, and a browser may refuse to write the clipboard for an effect that no click, tap or key press led to. The server pass ([SSR](./runtime.md#_10-6-1-ssr)) runs neither, and leaves it to the page. Working examples: [362-copy-a-text](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/362-copy-a-text.kumiki), [365-where-the-device-is](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/365-where-the-device-is.kumiki).
+
+#### An effect of the program's own on `nav.*`, `log.write` or `notification.show`
+
+A standard effect ([§2.6](#_2-6-standard-effects)) takes no `policy`, no `retry` and no `map-request`. A program that wants one declares an effect of its own, under a name of its own, on the same capability. The runtime answers it as it answers the standard effect:
+
+```kumiki fragment
+effect showResults cap=nav.replace
+                   in=Text
+                   out=Result(Unit, {message: Text})
+                   policy=debounce(200ms)
+                   map-request={path: "/search", query: {"q": $1}}
+```
+
+| capability | Answers as | Its request |
+|---|---|---|
+| `nav.push` | `navigate` | `{path: Text}`, with `params`, `query` and `external` where it has them |
+| `nav.replace` | `navigate-replace` | the same |
+| `nav.back` | `navigate-back` | none is read |
+| `log.write` | `log` | any value, logged as it is |
+| `notification.show` | `toast` | `{kind: Text, text: Text}`, with a `duration: Option(Duration)` where it has one |
+
+Each answers `Unit`. A `nav.push` or `nav.replace` that is refused fails with `{message: Text}`, as `navigate` does. The request is held to the fields above ([E0215](./errors.md#e0215-unknown-record-field), [E0309](./errors.md#e0309-incomplete-request)), and a `{name}` in its `path` to its `params` ([W0223](./errors.md#w0223-unfilled-path-param-warning)). `confirm` has no such effect, since the reducers it names are its answer. Working example: [375-navigation-with-a-policy](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/375-navigation-with-a-policy.kumiki).
+
 #### Supplying the implementation (host capability providers)
 
-A custom capability has **no built-in implementation** — the manifest only makes the name *declarable*. The host that mounts the app supplies the implementation at the capability boundary, via `mount`'s options:
+A custom capability has **no built-in implementation** — the manifest only makes the name *declarable* — and neither has a standard one that needs a host provider. The host that mounts the app supplies the implementation at the capability boundary, via `mount`'s options:
 
 ```ts
 import { mount } from "@kumikijs/runtime";
@@ -878,13 +935,13 @@ mount(App, root, {
 });
 ```
 
-With `types: true` the Vite plugin [generates the type](./runtime.md#_10-8-1-vite-plugin-kumikijs-vite) of these providers from the program. Beside the input a provider is handed the mount's capabilities and an `AbortSignal`, which aborts when the request is cancelled, replaced or left behind by a dispose. It returns an `EffectResult` (`{kind:"ok"|"err", value}`), sync or async; a thrown error is normalized to `err`, and so is anything else it returns, `undefined` included (the err it becomes, per capability, is below). This is **Kumiki's inbound ecosystem seam**: arbitrary JS / npm libraries are confined to the provider, behind a typed, mockable, episode-tracked boundary, so the language core needs no FFI. If an effect on a custom capability fires with no provider registered, it resolves to `err {message: "Capability <name> has no provider"}`. In a `kumiki run` scenario, the scripted effect outcome overrides the provider (the runner mocks at the same boundary), so tests stay hermetic.
+With `types: true` the Vite plugin [generates the type](./runtime.md#_10-8-1-vite-plugin-kumikijs-vite) of these providers from the program. Beside the input a provider is handed the mount's capabilities and an `AbortSignal`, which aborts when the request is cancelled, replaced or left behind by a dispose. It returns an `EffectResult` (`{kind:"ok"|"err", value}`), sync or async; a thrown error is normalized to `err`, and so is anything else it returns, `undefined` included (the err it becomes, per capability, is below). This is **Kumiki's inbound ecosystem seam**: arbitrary JS / npm libraries are confined to the provider, behind a typed, mockable, episode-tracked boundary, so the language core needs no FFI. If an effect on a custom capability fires with no provider registered, it resolves to `err {message: "Capability <name> has no provider"}`, which `retry=` does not attempt again. In a `kumiki run` scenario, the scripted effect outcome overrides the provider (the runner mocks at the same boundary), so tests stay hermetic.
 
 The compiled bundle auto-mounts to `#root`; a host embedding the bundle can register providers by assigning `globalThis.__kumikiProviders` before the module loads.
 
 **Overriding a standard capability.** A provider may also be registered for a *standard* capability (`http.*`, `storage.*`, `nav.*`, `notification.show`, `log.write`, …) — every effect bound to a capability, standard or declared, consults `caps.provider(cap)` before its built-in implementation, except `confirm`. This lets a host swap the HTTP transport (axios / ofetch), inject auth headers, plug in a framework router, or replace the toast UI, without changing the Kumiki source. `confirm` always renders the runtime's own dialog ([§2.6.5](#_2-6-5-confirm)): its answer is delivered by dispatching the `onYes` or `onNo` reducer and, under a leave guard, by settling the move the guard holds ([Routing §3.5.2](./routing.md#_3-5-2-leave-guard)), and a provider returns an `EffectResult`, which can do neither. A `notification.show` provider therefore replaces `toast` and nothing else. The provider receives the effect's (already `map-request`-mapped) request; when none is registered the built-in behavior runs unchanged. An `http.*` provider is handed `url`, `params` and `query` as the program wrote them, and `requestUrl(request, base)` from `@kumikijs/runtime` answers the one URL they make under `base`, encoded as the built-in handler encodes them, or throws where that handler refuses the request ([HTTP §6.1.2](./http.md#_6-1-2-standard-effect)). A provider for a storage / session / indexed capability returns the `Text` those effects declare as its err value, as the built-in handlers do. Any other err value it returns, and anything it throws, is delivered as a `Text` read the same way for both: an `Error` is `Name: message`, a record with a `Text` `message` field is that field, and anything else is its JSON text (or its `String` form when JSON has none, as for `undefined`). A result that is not `{kind, value}` is an err whose `Text` is the message an HTTP or custom effect's `{message}` carries for one (below).
 
-**What an `.err` reducer receives.** A storage / session / indexed effect fails with the `Text` its `out=Result(T, Text)` declares — the failure's message ([Storage Effects](./http.md#_6-7-storage-effects)). An HTTP effect fails with the `HttpError` record its `out=` declares ([HTTP Common](./http.md#_6-1-http-common)). A custom capability's err value is the `value` of the err its provider returns; with no provider registered it is `{message: "Capability <name> has no provider"}`. On an HTTP or custom effect, an invoke that throws — its `map-request` panics, or its provider throws — is delivered as `{message: Text}`, the thrown value's text. So is a provider's answer that is not `{kind, value}`, `undefined` included, and `retry=` does not attempt it again. Its `message` is `Error: effect "<name>" (<cap>) resolved to <answer>, not {kind, value}`, naming the effect rather than a provider, because a `kumiki run` scenario's scripted outcome is read the same way. An `Error` answer is written as `Name: message`. Any other is written as its JSON text; as its `String` form when JSON has none (`undefined`, a `Symbol`, a function) or cannot write it (a cycle, a `BigInt`); and as `Object.prototype.toString`'s tag, such as `[object Object]`, when `String` cannot either. A text written this way that runs past 200 characters is cut to its first 200, followed by `…`. A custom effect cancelled while it waits between `retry` attempts is delivered the same shape, `{message: "aborted"}` ([HTTP §6.5](./http.md#_6-5-retry)). Working example: [297-provider-result-checked](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/297-provider-result-checked.kumiki).
+**What an `.err` reducer receives.** A storage / session / indexed effect fails with the `Text` its `out=Result(T, Text)` declares — the failure's message ([Storage Effects](./http.md#_6-7-storage-effects)). An HTTP effect fails with the `HttpError` record its `out=` declares ([HTTP Common](./http.md#_6-1-http-common)). `nav.push`, `nav.replace`, `clipboard.write` and `geo.read` fail with `{message: Text}`, which an effect of the program's own on them declares ([E0311](./errors.md#e0311-err-type-not-message)). A custom capability's err value is the `value` of the err its provider returns; with no provider registered it is `{message: "Capability <name> has no provider"}`, as it is on a standard capability that needs a host provider. On an HTTP or custom effect, an invoke that throws — its `map-request` panics, or its provider throws — is delivered as `{message: Text}`, the thrown value's text. So is a provider's answer that is not `{kind, value}`, `undefined` included, and `retry=` does not attempt it again. Its `message` is `Error: effect "<name>" (<cap>) resolved to <answer>, not {kind, value}`, naming the effect rather than a provider, because a `kumiki run` scenario's scripted outcome is read the same way. An `Error` answer is written as `Name: message`. Any other is written as its JSON text; as its `String` form when JSON has none (`undefined`, a `Symbol`, a function) or cannot write it (a cycle, a `BigInt`); and as `Object.prototype.toString`'s tag, such as `[object Object]`, when `String` cannot either. A text written this way that runs past 200 characters is cut to its first 200, followed by `…`. A custom effect cancelled while it waits between `retry` attempts is delivered the same shape, `{message: "aborted"}` ([HTTP §6.5](./http.md#_6-5-retry)). Working example: [297-provider-result-checked](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/297-provider-result-checked.kumiki).
 
 **Unhandled effect errors are surfaced, never silent.** An effect that resolves to `err` is delivered to every matching `.err` reducer. If **no** reducer takes the error (no `.err` reducer wired for that effect, and, for an effect declared to fail with an `HttpError`, none that `app.http` names for its status: `on-401` / `on-403` / `on-5xx`, [Authentication](./http.md#_6-3-authentication)), the dropped error is reported via `console.error` (`[kumiki] effect "<name>" returned an error with no .err reducer: …`), so the verification tiers (`smoke` / `runScenario`, which capture `console.error`) flag it — consistent with the live-panic model ([Error Handling](./lifecycle.md#_7-2-error-handling)). Each of these reducers takes the error whatever its body does: one that panics is reported as that panic, and one whose batch a refinement refuses as that refusal, never also as a dropped error. An `err` the host's episode logger threw on, as it recorded the request's `effect-end`, reaches no reducer and is not reported as a dropped error either: the logger's throw is reported instead, as an error of the app ([Delivery of Results](./runtime.md#_10-4-5-delivery-of-results)). The server pass ([SSR](./runtime.md#_10-6-1-ssr)) counts these reducers as a mount does. A failed capability must never look like a no-op: the storage-unavailable case (opaque-origin sandbox, private mode) is exactly this — `storage.read` / `storage.write` return `err`, and an app handling only `.ok` would otherwise silently do nothing. The default contract is therefore **`err` plus a surfaced report**; a program opts into handling (or deliberately ignoring) the error by wiring an `.err` reducer — even an empty one. An in-memory storage fallback is **not** the default behavior (it would paper over this contract); a host that wants one supplies it explicitly via a `storage.*` provider.
 
@@ -894,7 +951,7 @@ The compiled bundle auto-mounts to `#root`; a host embedding the bundle can regi
 
 ## 2.6 Standard Effects
 
-The standard effect corresponding to each capability. If the capability is in `app.caps`, it is automatically usable.
+The effects the runtime declares itself, each usable once the capability written with it is in `app.caps`. On any other capability a program declares its own effect.
 
 The converse is checked too: emitting one of these without its capability in `app.caps` is [E0301](./errors.md#e0301-missing-capability). They have no `effect` declaration to read a `cap=` off — the runtime registers them itself — so the requirement comes from the capability each is registered behind, written with each effect below. This section lists all of them, and it is the list the compiler holds.
 

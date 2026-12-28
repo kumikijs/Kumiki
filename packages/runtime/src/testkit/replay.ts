@@ -920,7 +920,11 @@ export function executeEpisode(
     if (written === null) return false;
     for (const eEmit of res.emits ?? []) {
       // The page dispatched it once it hydrated, so its result opens an episode of its own.
-      if (ep.trigger.kind === "ssr.hydrate" && leftToThePage(app.effects, eEmit.effect)) continue;
+      const { effect } = eEmit;
+      const deferred = ep.deferred?.some((d) => d.effect === effect);
+      if (deferred || (ep.trigger.kind === "ssr.hydrate" && leftToThePage(app.effects, effect))) {
+        continue;
+      }
       const refusal = refusalOf(app, eEmit.effect);
       if (refusal !== undefined) {
         if (replayRefusal(eEmit, refusal, reducer)) return true;
