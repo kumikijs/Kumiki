@@ -1,67 +1,102 @@
-# AI Editing API, CRDT ops, and Referential Integrity
+# AI Editing API, Edit ops, and Referential Integrity
 
-Kumiki code is stored not in physical files but in a **content-addressable CRDT graph**. Rather than editing text files, an AI agent issues **structured editing operations (ops)**.
+A Kumiki program is text: a `.kumiki` file, or a directory of them ([§9.10](#_9-10-filesystem-compatibility-layer)). An AI agent changes it one definition at a time, with **structured editing operations (ops)**, instead of rewriting the text of the file.
 
 This provides:
 
-- Per-file merge conflicts cannot occur in principle
+- An op names the definition it changes, so it holds whatever else in the file has moved
 - The impact scope of an edit can be computed statically
-- References don't break on rename (hash is invariant)
-- An **automatic repair loop** can be run when an edit fails
+- References don't break on rename: the op rewrites each of them, and the hash is invariant
+- An op that would add an error is not written, and an **automatic repair loop** can be run on the errors there are
 
 ## 9.1 Overview
 
 An edit travels a loop with three stops:
 
-1. **The store** — the CRDT graph, holding a set of definitions, each addressed by the hash of its own body.
-2. **The projection** — text that `kumiki view` renders out of the store, covering whichever definitions the agent asked for.
-3. **The op** — what the agent writes back, and what `kumiki op apply` folds into the store.
+1. **The program** — a set of definitions, each with a qualified name, `<layer>.<name>`.
+2. **The view** — the text of the definitions the agent asked for, which `kumiki view` prints. `kumiki list` says which definitions there are, and `kumiki refs` which of them name one.
+3. **The op** — what the agent writes back: `add`, `replace`, `edit`, `rename` or `remove`. The program it would leave is checked before it is written, and the op is recorded in a log beside the program.
 
-So the AI reads a text cross-section of the graph and answers with an op, never with a text diff.
+So the AI reads a cross-section of the program and answers with an op, never with a text diff.
+
+An earlier design kept the program in a content-addressable CRDT graph, of which the text was a projection. None of it is implemented; [The Graph Store](../design/graph-store.md) keeps it as a design note.
 
 ---
 
 ## 9.2 The kumiki CLI
 
+Every verb, with its arguments in the order they are given. One in `<…>` is needed and one in `[…]` may be left out; `...` after a name takes several. The `<file>` is the program: a `.kumiki` file, or a program's directory ([§9.10](#_9-10-filesystem-compatibility-layer)). Every verb also takes `--help`, and `kumiki --version` is in [§9.2.6](#_9-2-6-skills-diagnostics-and-the-spec).
+
+<!-- verbs:start -->
+
+| verb | Arguments | Options | What it does |
+|---|---|---|---|
+| `build` | `<file> <outdir>` | `--minify`, `--bundle`, `--base <path>` | writes the app the program compiles to ([Runtime](./runtime.md)) |
+| `list` | `<file> [layer]` | — | lists the definitions (§9.2.1) |
+| `view` | `<file> <qname>` | `--with-deps`, `--hash`, `--history` | prints a definition (§9.2.1) |
+| `refs` | `<file> <qname>` | — | lists the definitions that reference one (§9.2.1) |
+| `check` | `<file>` | `--json`, `--types`, `--refs`, `--effects`, `--strict-a11y`, `--strict-icons`, `--strict-selector-id` | reports the program's diagnostics (§9.2.3) |
+| `smoke` | `<file>` | `--diagnostics-as-issues` | mounts the app without a browser and interacts with it ([Testing §8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification)) |
+| `dev` | `<file>` | `--port <n>`, `--base <path>`, `--episode-log <path>`, `--strict-a11y` | serves the app, and reloads it as the program changes ([Runtime §10.7](./runtime.md#_10-7-development-server)) |
+| `test` | `<file> [filter]` | `--coverage`, `--watch` | runs the program's `test` definitions ([Testing §8.7](./testing.md#_8-7-the-runner)) |
+| `run` | `<file> <scenario>` | `--episode-log <path>` | drives the app through a scenario ([Testing §8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification)) |
+| `replay` | `<file> [episode-id]` | `--from-log <path>`, `--mock <spec>`, `--until-step <n>` | runs recorded episodes again; `--from-log` is needed ([Runtime §10.5.3](./runtime.md#_10-5-3-replay)) |
+| `add` | `<file> <layer> <name> [body...]` | `--body-file <path>`, `--file <path>` | adds a definition (§9.2.2) |
+| `replace` | `<file> <qname> [body...]` | `--body-file <path>` | replaces a definition's body (§9.2.2) |
+| `remove` | `<file> <qname...>` | `--cascade` | removes definitions as one op ([§9.4.1](#_9-4-1-pre-check-at-op-issuance)) |
+| `rename` | `<file> <qname> <new-name>` | — | renames a definition and its references (§9.2.2) |
+| `edit` | `<file> <qname> [patch-json]` | `--patch-file <path>` | changes part of a definition's text (§9.2.2) |
+| `patch apply` | `<file> <ops-file>` | — | applies several ops as one write (§9.2.2) |
+| `patch revert` | `<file> <op-id>` | — | undoes a logged op (§9.2.2) |
+| `lock` | `<file> <agent-id> <pattern>` | — | reserves definitions for an agent ([§9.8.3](#_9-8-3-task-boundaries)) |
+| `unlock` | `<file> <agent-id>` | — | releases an agent's locks ([§9.8.3](#_9-8-3-task-boundaries)) |
+| `fix` | `<file> [code]` | `--apply`, `--auto-patch <test-name>` | proposes or writes repairs (§9.2.4) |
+| `skills list` | — | — | lists the skills (§9.2.6) |
+| `skills get` | `<name>` | — | prints one (§9.2.6) |
+| `explain` | `<code>` | — | prints a diagnostic's entry in the error catalog (§9.2.6) |
+| `spec` | `[doc]` | — | lists the spec documents, or prints one (§9.2.6) |
+
+<!-- verbs:end -->
+
 ### 9.2.1 Read Commands
 
 ```bash
-kumiki view <selector>              # render a definition as text and output it
-kumiki view slot.todos              # a single definition
-kumiki view 'slot.*'                # wildcard
-kumiki view --with-deps reducer.add # output related definitions together
-kumiki view --hash slot.todos       # display the content-hash
-kumiki view --history slot.todos    # this definition's edit history
-kumiki view --refs slot.todos       # list the referrers of this definition
-kumiki list <layer>                 # all definition names within a layer
-kumiki list                         # all definition names (with layer prefix)
+kumiki list app.kumiki                          # every definition: its layer, its name, its lines
+kumiki list app.kumiki slot                     # the definitions of one layer
+kumiki view app.kumiki slot.todos               # a definition's text
+kumiki view app.kumiki reducer.add --with-deps  # the definitions it depends on, and it
+kumiki view app.kumiki slot.todos --hash        # its content-hash (§9.5.1)
+kumiki view app.kumiki slot.todos --history     # the ops made on it (§9.5.3)
+kumiki refs app.kumiki slot.todos               # the definitions that reference it
 ```
 
-A definition's text runs from its first token to its last, however the lines around it are laid out. Two definitions can share a line, and a line inside a string literal belongs to the string even when it starts with `#`. `kumiki view` prints that text, with `\n` line breaks, and `kumiki list` gives the lines it starts and ends on. For the line `fn helper(x: Int) -> Int = x + 1   slot c : Int = 2`, `kumiki view fn.helper` prints `fn helper(x: Int) -> Int = x + 1`, and `kumiki list` gives that one line for both definitions. A comment after the last token, on its line, is outside the text, as are comment lines before its first token or after its last; a comment line between its tokens is part of it.
+A definition's text runs from its first token to its last, however the lines around it are laid out. Two definitions can share a line, and a line inside a string literal belongs to the string even when it starts with `#`. `kumiki view` prints that text, with `\n` line breaks, and `kumiki list` gives the lines it starts and ends on. For the line `fn helper(x: Int) -> Int = x + 1   slot c : Int = 2`, `kumiki view app.kumiki fn.helper` prints `fn helper(x: Int) -> Int = x + 1`, and `kumiki list` gives that one line for both definitions. A comment after the last token, on its line, is outside the text, as are comment lines before its first token or after its last; a comment line between its tokens is part of it.
 
 A referrer is a definition that names this one at a position where the checker or the lowering reads the name as this definition, and the qualifier of a type-member call is such a position: `ItemId.fresh()`, `ItemId.parse(t)` and `ItemId.show(v)` name the type `ItemId` ([Standard Library §2.4.1](./stdlib.md#_2-4-1-id-generation), [§2.4.3](./stdlib.md#_2-4-3-type-conversion)). So is the argument of `Decoder.Json(T)`, which the lowering decodes by: in `Decoder.Json(Map(ItemId, Item))`, `ItemId` and `Item` are references. A reducer that mints ids with `ItemId.fresh()` is a referrer of `type.ItemId`, and `rename` rewrites the qualifier with the other references. On `Decoder`, `EffectId`, `Duration` and `Bytes`, only `parse` / `show` given an argument is a type-member call, and it names a built-in type rather than one of the program's — `Decoder` and `Duration` are reserved ([E0231](./errors.md#e0231-reserved-type-name)), and `EffectId` and `Bytes` are primitives; the namespace's built-in calls (`Decoder.Text`, `Duration.ms(5)`, `EffectId.none`) name no type, and `Decoder.fresh()` is E0116 ([E0117](./errors.md#e0117-undef-type)).
 
 ### 9.2.2 Write Commands
 
 ```bash
-kumiki add <layer> <name> <body>            # add a new definition
-kumiki add ... --body-file <path>           # read body from a file ('-' = stdin) — preserves whitespace
-kumiki add ... --file <path>                # the file it goes to, in a program of several (§9.10)
-kumiki replace <layer>.<name> <body>        # replace a definition
-kumiki replace ... --body-file <path>       # read body from a file ('-' = stdin) — preserves whitespace
-kumiki edit <layer>.<name> <patch>          # partial edit (e.g., inside a reducer's do=)
-kumiki edit ... --patch-file <path>         # read patch JSON from a file ('-' = stdin)
-kumiki rename <layer>.<old> <new>           # rename (hash invariant)
-kumiki remove <layer>.<name>...             # remove, several as one op (fails if another definition references one)
-kumiki patch apply <ops-file>               # apply several ops as one write (one JSON op on each line)
-kumiki patch revert <op-id>                 # revert a specific op
+kumiki add app.kumiki slot step 'Int = 1'               # add a definition
+kumiki add app.kumiki reducer inc --body-file inc.txt   # its body from a file ('-' = stdin), whitespace kept
+kumiki add app.kumiki slot step 'Int = 1' --file count/slots.kumiki   # the file it goes to, in a program of several (§9.10)
+kumiki replace app.kumiki slot.step 'Int = 2'           # replace a definition's body
+kumiki replace app.kumiki reducer.inc --body-file inc.txt
+kumiki edit app.kumiki slot.step '{"find": "2", "replace": "3"}'   # change part of a definition's text
+kumiki edit app.kumiki reducer.inc --patch-file patch.json         # the patch from a file ('-' = stdin)
+kumiki rename app.kumiki slot.step stride               # rename a definition and its references
+kumiki remove app.kumiki slot.stride reducer.inc        # remove, several as one op (fails if another definition references one)
+kumiki patch apply app.kumiki ops.jsonl                 # apply several ops as one write (one JSON op on each line)
+kumiki patch revert app.kumiki op_01MAYYWQ9JZ9QBQSJTYQP8PSFA   # undo the op with that id
 ```
 
 Multi-line bodies (a reducer's `do=` block, a fn's multi-line RHS, etc.) must go through `--body-file` — the positional form is joined with single spaces so whitespace-significant content (newlines, tab runs) is lost. `-` reads stdin to its end, however late or slowly it is written, so the body can come from another command; with a terminal as stdin the verb says to pipe data in and exits `2`. Passing `--body-file` alongside a positional body is rejected as a mutually-exclusive conflict.
 
 The `<layer>` of `add` is one of the labels `kumiki list` takes: `type`, `slot`, `effect`, `reducer`, `tile`, `fn`, `app`, `theme`, `motion`, `test`. For any other word, `kumiki add` exits `2` before it reads the file. `<name>` is one identifier, and `add` rejects anything else. The body is the definition without `<layer> <name>` and the separator after it: `Int = 0` for `slot count : Int = 0`, `heading("Hi")` for `tile Greeting = heading("Hi")`. A tile's clauses (`in=`, `error-boundary=`, `scroll-restoration=`, `sub-routes=`) and a type's parameters sit between the name and the `=`, so a body with them starts with them and includes the `=`. `in=Text = heading($1)` writes `tile Greet in=Text = heading($1)`, and `(T) = {v: T}` writes `type Box(T) = {v: T}`. A `replace` body that does not start with clauses or parameters keeps the ones the definition has: on `tile Greeting error-boundary=Oops = …`, the body `heading("Hello")` writes `tile Greeting error-boundary=Oops = heading("Hello")`. To change them, the body states the ones to keep. To drop them all, it starts at the `=`. After its `replaced` line, `replace` prints one line for each clause or parameter the definition no longer has, `  dropped error-boundary` or `  dropped parameter T`, so a write that passes validation does not lose one unnoticed.
 
-`rename` rewrites the definition's own name and every reference to it. Two props name a definition in a string literal, and that name is a reference too: a tile's `motion: "Spin"` ([§4.9.1](./style.md#_4-9-1-the-motion-definition)) and a link's `prefetch: "loadTodo"` ([§3.8](./routing.md#_3-8-prefetch)). There the text between the quotes is rewritten and the quotes stay, so `kumiki rename motion.Spin Whirl` turns `{motion: "Spin"}` into `{motion: "Whirl"}`. A word in a comment, or in any other string literal, that merely shares the name is left alone.
+The patch of an `edit` has one of two shapes. `{"find": "a", "replace": "b"}` replaces the first `a` in the definition. `{"body:2": "replace 'a' -> 'b'"}` replaces the first `a` on the definition's second line, counted from the line it starts on, and may name several lines, each with a key of its own. When the text to replace is not there, for example because the definition has changed since the agent read it, the op is refused, and the message names the text and, in the second shape, the line.
+
+`rename` rewrites the definition's own name and every reference to it. Two props name a definition in a string literal, and that name is a reference too: a tile's `motion: "Spin"` ([§4.9.1](./style.md#_4-9-1-the-motion-definition)) and a link's `prefetch: "loadTodo"` ([§3.8](./routing.md#_3-8-prefetch)). There the text between the quotes is rewritten and the quotes stay, so `kumiki rename app.kumiki motion.Spin Whirl` turns `{motion: "Spin"}` into `{motion: "Whirl"}`. A word in a comment, or in any other string literal, that merely shares the name is left alone.
 
 A rename that would change what a name reads is refused, and nothing is written. That is a reference it rewrites where the new name already reads something else (where a tile is expected, a program tile or a builtin tile's call; anywhere, a binding in scope), and a name already spelled the new name that would come to read the renamed definition. On this file,
 
@@ -72,11 +107,11 @@ tile leaf = text("t")
 tile App = column(when(c, total))
 ```
 
-`kumiki rename slot.total leaf` exits `1` with `Cannot rename slot.total to leaf: tile.App reads it at 4:27, where leaf would read tile.leaf instead`, and `kumiki rename tile.leaf total` exits `1` with `Cannot rename tile.leaf to total: tile.App names total at 4:27, where it reads slot.total and would read tile.total instead`. The position is the line and column of the name in the file as it is, before the rename.
+`kumiki rename app.kumiki slot.total leaf` exits `1` with `Cannot rename slot.total to leaf: tile.App reads it at 4:27, where leaf would read tile.leaf instead`, and `kumiki rename app.kumiki tile.leaf total` exits `1` with `Cannot rename tile.leaf to total: tile.App names total at 4:27, where it reads slot.total and would read tile.total instead`. The position is the line and column of the name in the file as it is, before the rename.
 
-Every other write op is held to the same rule for the definitions whose text it leaves as it was: `add`, `replace`, `edit`, `patch apply` and `patch revert` are rejected, and nothing is written, when a name in one of them would read something else. A built-in function counts as what a call reads, and so does a standard type a program may declare its own of ([E0231](./errors.md#e0231-reserved-type-name)) as what a type name reads. A program may declare `fn random`, and its calls of `random` then reach that `fn` ([Language §1.8.5](./language.md#_1-8-5-calling-from-tile-reducer)), so on a file whose `reducer.go` calls the built-in, `kumiki add fn random '() -> Float = 0.5'` exits `1` with `add rejected: reducer.go names random at 2:40, where it reads the builtin random and would read fn.random instead`. The same `add` is written when no definition calls `random`. The rule holds in the other direction too: on a file that declares `fn random`, an `edit` that respells it `fn dice` would leave the calls of `random` to the built-in, and is rejected. A name that reads nothing before or after the write is not held to anything, and neither is one in a definition `check` reports an error in before it: adding what such a definition needs is how it is repaired.
+Every other write op is held to the same rule for the definitions whose text it leaves as it was: `add`, `replace`, `edit`, `patch apply` and `patch revert` are rejected, and nothing is written, when a name in one of them would read something else. A built-in function counts as what a call reads, and so does a standard type a program may declare its own of ([E0231](./errors.md#e0231-reserved-type-name)) as what a type name reads. A program may declare `fn random`, and its calls of `random` then reach that `fn` ([Language §1.8.5](./language.md#_1-8-5-calling-from-tile-reducer)), so on a file whose `reducer.go` calls the built-in, `kumiki add app.kumiki fn random '() -> Float = 0.5'` exits `1` with `add rejected: reducer.go names random at 2:40, where it reads the builtin random and would read fn.random instead`. The same `add` is written when no definition calls `random`. The rule holds in the other direction too: on a file that declares `fn random`, an `edit` that respells it `fn dice` would leave the calls of `random` to the built-in, and is rejected. A name that reads nothing before or after the write is not held to anything, and neither is one in a definition `check` reports an error in before it: adding what such a definition needs is how it is repaired.
 
-`replace`, `edit`, `remove` and `rename` work on a definition's text as `kumiki view` prints it (§9.2.1), from its first token to its last. `replace` and `edit` write over that text, so another definition on the same line and a comment after the last token stay as they are, and an `edit` looks for its `find` text, and counts the lines its `body:<n>` keys name, in that text alone. A `replace` or an `edit` whose new text would change any other definition is rejected, and nothing is written: on the line `slot c : Int = 2   fn helper(x: Int) -> Int = x + 1`, the body `Int = 3 # was 2` would put `fn helper` inside its comment, so `kumiki replace slot.c 'Int = 3 # was 2'` exits `1` with `replace rejected: writing slot.c would change fn.helper too`. A definition the new text brings in is added, not changed, so a body can still go on to define one (§9.8.3). `remove` takes the lines a definition stands on, comments on them included, when no other definition shares them. When one does, it takes the definition's text and the spaces between it and the definition it shares a line with, the one before it when both sides do: on the line `fn helper(x: Int) -> Int = x + 1   slot c : Int = 2`, `remove slot.c` leaves `fn helper(x: Int) -> Int = x + 1` and `remove fn.helper` leaves `slot c : Int = 2`, and on the line `slot a : Int = 0   slot b : Int = 1   slot c : Int = 2`, `remove slot.b` leaves `slot a : Int = 0   slot c : Int = 2`. `rename` finds the definition's own name as the token after its keyword, on whichever line that is.
+`replace`, `edit`, `remove` and `rename` work on a definition's text as `kumiki view` prints it (§9.2.1), from its first token to its last. `replace` and `edit` write over that text, so another definition on the same line and a comment after the last token stay as they are, and an `edit` looks for its `find` text, and counts the lines its `body:<n>` keys name, in that text alone. A `replace` or an `edit` whose new text would change any other definition is rejected, and nothing is written: on the line `slot c : Int = 2   fn helper(x: Int) -> Int = x + 1`, the body `Int = 3 # was 2` would put `fn helper` inside its comment, so `kumiki replace app.kumiki slot.c 'Int = 3 # was 2'` exits `1` with `replace rejected: writing slot.c would change fn.helper too`. A definition the new text brings in is added, not changed, so a body can still go on to define one (§9.8.3). `remove` takes the lines a definition stands on, comments on them included, when no other definition shares them. When one does, it takes the definition's text and the spaces between it and the definition it shares a line with, the one before it when both sides do: on the line `fn helper(x: Int) -> Int = x + 1   slot c : Int = 2`, `remove slot.c` leaves `fn helper(x: Int) -> Int = x + 1` and `remove fn.helper` leaves `slot c : Int = 2`, and on the line `slot a : Int = 0   slot b : Int = 1   slot c : Int = 2`, `remove slot.b` leaves `slot a : Int = 0   slot c : Int = 2`. `rename` finds the definition's own name as the token after its keyword, on whichever line that is.
 
 A write op is validated by re-parsing and re-typechecking the program it would leave, and is **refused for a `severity: "error"` diagnostic it adds**. Nothing is written then. An error that was in the program before does not refuse the op, whatever definition it is in, so a program with two errors is repaired one definition at a time. The op's answer lists the ones it leaves. An error is the same one before and after when its code, its message and the definition it is in are the same, wherever the text has moved to; after a `rename`, with the new name in place of the old. So an op that ends an error in one definition and causes one like it in another is refused. What `check` reports only because of an undefined name follows from that name's error and is not listed beside it.
 
@@ -88,9 +123,9 @@ replace rejected: Validation failed: it would add 1 error; nothing was written (
   already there: E0201 at 2:16 in slot.b: Expected Int but got Text
 ```
 
-A program is built one definition at a time, so it is app-less until the `app` lands; **`E0003 missing-app` neither refuses a write op nor is listed by one**. Whether the program is a complete application is what `kumiki check` reports, not what a mid-edit graph must already satisfy.
+A program is built one definition at a time, so it is app-less until the `app` lands; **`E0003 missing-app` neither refuses a write op nor is listed by one**. Whether the program is a complete application is what `kumiki check` reports, not what a program in the middle of being edited must already satisfy.
 
-`patch apply` is one write of several ops, for a change no single op can make: a slot's type and the reducer that writes it have to change together. The ops file holds one op on each line, in the form the op log records ([§9.3](#_9-3-the-form-of-a-crdt-op)); `op`, `layer`, `name` and what that op needs are enough. Each op works on the program as the ones before it leave it. The program between two of them has to parse, and may have any other error: **validation runs once, after the last op**, by the rule above, against the program before the first. Either all of them are written, each logged under an `op-id` of its own, or none is. This bundle applies on a program where neither of its ops would alone:
+`patch apply` is one write of several ops, for a change no single op can make: a slot's type and the reducer that writes it have to change together. The ops file holds one op on each line, in the form the op log records ([§9.3](#_9-3-the-form-of-an-op)); `op`, `layer`, `name` and what that op needs are enough. Each op works on the program as the ones before it leave it. The program between two of them has to parse, and may have any other error: **validation runs once, after the last op**, by the rule above, against the program before the first. Either all of them are written, each logged under an `op-id` of its own, or none is. This bundle applies on a program where neither of its ops would alone:
 
 ```jsonl
 {"op": "replace", "layer": "slot", "name": "n", "body": "Bool = false"}
@@ -112,26 +147,35 @@ The op log `<file>.kumiki-ops.jsonl` holds one op per line, and each line ends i
 ### 9.2.3 Validation Commands
 
 ```bash
-kumiki check                       # types, references, effects, everything
-kumiki check --types               # types only
-kumiki check --refs                # referential integrity only
-kumiki check --effects             # capability/policy consistency only
-kumiki check --a11y                # accessibility conventions
+kumiki check app.kumiki                        # types, references, effects, everything
+kumiki check app.kumiki --types                # types only
+kumiki check app.kumiki --refs                 # referential integrity only
+kumiki check app.kumiki --effects              # capability/policy consistency only
+kumiki check app.kumiki --strict-a11y          # everything, and the accessibility conventions
+kumiki check app.kumiki --strict-icons         # everything, and icon names no icon set has
+kumiki check app.kumiki --strict-selector-id   # everything, and ui.<event>(Tile#id) no id can match
+kumiki check app.kumiki --json                 # the diagnostics as JSON, for a program to read
 ```
 
 The three narrowing flags select along one axis: what kind of mistake a diagnostic describes. They name what to keep, so they compose — `--types --refs` reports both bands rather than one of them. Structure (`E00xx`), opt-in checks and testing-DSL invariants (`E07xx`), and runtime hazards (`E08xx`) are not on that axis — no flag selects them, so **every narrowing reports them anyway**. A flag can decide which kind of mistake you want to hear about; it cannot make a program with no entry point look sound.
 
+`--json` prints the diagnostics the other flags leave as one JSON array on stdout, `[]` when there is none, and nothing else there. [§9.6](#_9-6-error-codes-and-automatic-repair) gives its shape. The exit code is the one the same command has without it. A program that does not parse is one diagnostic, [E0000](./errors.md#e0000-parse-error). When nothing could be checked, because there is no program at the path or the project's `kumiki.caps.json` cannot be read, stdout stays empty, stderr says why, and the exit code is `1`: an empty stdout never means "no errors".
+
 ### 9.2.4 Fix Assistance
 
 ```bash
-kumiki fix --auto-patch <error-id>          # propose a CRDT op that auto-fixes the error
-kumiki fix --apply                          # apply the proposal as-is
-kumiki fix --interactive                    # apply proposals one at a time with confirmation
+kumiki fix app.kumiki                                # each diagnostic, with its repair where it has one
+kumiki fix app.kumiki E0103                          # the diagnostics of one code
+kumiki fix app.kumiki --apply                        # write the repairs
+kumiki fix app.kumiki --auto-patch addsOne           # the edit that makes the failing test `addsOne` pass
+kumiki fix app.kumiki --auto-patch addsOne --apply   # write it
 ```
+
+[Auto-patch Coverage](./errors.md#auto-patch-coverage) says which codes have a repair, and [Testing §8.7.2](./testing.md#_8-7-2-fixing-from-a-failing-test) what a failing test can be repaired from. Without `--apply`, `fix` writes nothing.
 
 ### 9.2.5 Exit Codes
 
-Every verb reports through its exit code, because that is the only part of the output a shell reads. `kumiki fix --apply && kumiki build …` has to stop when the file is still broken, and `kumiki test app.kumiki 'checkout-*'` has to fail when the name it was given matches nothing.
+Every verb reports through its exit code, because that is the only part of the output a shell reads. `kumiki fix app.kumiki --apply && kumiki build app.kumiki dist` has to stop when the file is still broken, and `kumiki test app.kumiki 'checkout-*'` has to fail when the name it was given matches nothing.
 
 | code | meaning |
 |---|---|
@@ -189,7 +233,7 @@ A name none of them has exits `2`, and the message lists what there is — or, f
 
 The MCP tools of the same names (§9.7) answer from the same copies. `kumiki_skills_get`, `kumiki_explain` and `kumiki_spec_get` return the text the verb prints; the list tools return one entry per line, without the verb's header. A name none of them has, or docs that are not there, is an `isError` result carrying the verb's message.
 
-## 9.3 The Form of a CRDT op
+## 9.3 The Form of an op
 
 ### 9.3.1 op Kinds
 
@@ -197,13 +241,15 @@ The MCP tools of the same names (§9.7) answer from the same copies. `kumiki_ski
 |---|---|
 | `add` | Add a new definition |
 | `replace` | Replace a definition body |
-| `edit` | Edit part of a definition (field update, adding/removing statements inside a reducer's do=, etc.) |
-| `rename` | Rename (hash invariant; references updated by a separate op) |
-| `remove` | Remove a definition (dependent ops auto-generated) |
-| `link` | Add a reference (explicit) |
-| `unlink` | Remove a reference (explicit) |
+| `edit` | Change part of a definition's text |
+| `rename` | Rename a definition and every reference to it (its hash is invariant) |
+| `remove` | Remove a definition, or several as one op |
+
+`patch revert` logs the op that undoes another as one of these too.
 
 ### 9.3.2 Wire Format
+
+An op as the op log `<file>.kumiki-ops.jsonl` records it, on one line there:
 
 ```json
 {
@@ -212,10 +258,10 @@ The MCP tools of the same names (§9.7) answer from the same copies. `kumiki_ski
   "name": "todos",
   "body": "Map(TodoId, Todo) = {}",
   "author": "agent:claude-1",
-  "ts": 1779884546123,
-  "op-id": "op_01JC...",
-  "parent-ops": ["op_01JB..."],
-  "depends-on": ["type:TodoId@h:9ab3...", "type:Todo@h:7cde..."]
+  "ts": 1798482845462,
+  "op-id": "op_01MAYYWQRPZ0W1M9K6BYN129XE",
+  "parent-ops": ["op_01MAYYWQ9JZ9QBQSJTYQP8PSFA"],
+  "depends-on": ["type:TodoId@h:4ce558ba68888971", "type:Todo@h:22e063467235bb30"]
 }
 ```
 
@@ -226,11 +272,11 @@ The MCP tools of the same names (§9.7) answer from the same copies. `kumiki_ski
 | `name` | target name |
 | `body` | new body (required for add/replace), as [§9.2.2](#_9-2-2-write-commands) describes it. A tile's or a type's always states its clauses or parameters, and starts at its `=` when it has none (`= heading("Hi")`), so `patch apply` writes the definition the op wrote, whatever clauses the definition has gained since |
 | `prev` | `replace` and `edit` only: the definition's text before the op, as the file held it from its first token to its last, such as `slot   count  : N    = 0`. `patch revert` writes it back in place of what the op wrote: the definition, and the comments and blank lines after it that the op's body or patch ended with, while the file still holds them as the op wrote them. So clauses and parameters that no logged body has, such as ones written by hand, come back too, and so does what separated the name from the body, such as a comment after the name or a line break. The `replace` that `patch revert` logs records in `prev` all the text it wrote over, what followed the definition included, so reverting the revert puts that back too |
-| `author` | issuing agent |
+| `author` | the agent that made the op: what the environment variable `KUMIKI_AUTHOR` holds, or `agent:local` |
 | `ts` | issue time (UNIX ms) |
 | `op-id` | the op's ULID |
-| `parent-ops` | id of the immediately preceding op this op relies on (CRDT ordering guarantee) |
-| `depends-on` | hashes of other definitions the body references (for referential integrity verification) |
+| `parent-ops` | the `op-id` of the op logged before this one; empty for the first op of a log |
+| `depends-on` | the definitions the body references, each with the hash it had when the op was made |
 | `removed` | a `remove` that cascaded or named several definitions only: every definition the op deleted, the requested ones first in the order they were given ([§9.4.1](#_9-4-1-pre-check-at-op-issuance)) |
 | `bodies` | `remove` only: every definition the op deleted, the requested one first, as `{layer, name, body, text, after, gap, last}`: the body it had when it was deleted, its text as the remove cut it (the lines it stood on, comments included, or its text from its first token to its last when another definition still shared one of them), the definition it followed in the file (`after`, absent for the first one), how many lines lay between the end of that one, or the start of the file, and its first line (`gap`, 0 when it started on the line that one ended on), and `last: true` when its last line ended the file with no line break after it, also when another definition after it on that line ended the file (absent otherwise). `patch revert` restores these ([§9.4.1](#_9-4-1-pre-check-at-op-issuance)) |
 | `with` | `add` only: further definitions `{layer, name, body}` added in the same op — how the revert of a `remove` that took several restores the rest |
@@ -241,42 +287,23 @@ The MCP tools of the same names (§9.7) answer from the same copies. `kumiki_ski
 
 A `prev` that does not start with `<layer> <name>` holds the definition's body, as an earlier version logged it, and `patch revert` writes it back as a `replace` body. `patch revert` of a `replace` or an `edit` logged without `prev` falls back to the last body the log has for the definition. A tile or a type body there that does not state its clauses or parameters keeps the ones the definition has, as in a `replace`. A logged body that is a whole definition, starting with `<layer> <name>`, is refused, naming the definition, and nothing is written.
 
-### 9.3.3 op Convergence Guarantees
-
-The Kumiki graph is an **Add-Wins LWW-Map** (last-write-wins + add takes priority over remove).
-
-- When same-name adds come from multiple agents: the winner is decided by the lexicographic order of `op-id`
-- When add and remove cross: add wins (better to keep it than to create a dangling reference)
-- replace vs replace: the one with the newer ts wins
-- rename vs remove: rename wins
-
-These are mathematically guaranteed to converge. However, **semantic consistency requires separate checking** (next section).
-
 ## 9.4 Enforcing Referential Integrity
 
-Even though CRDT guarantees syntactic convergence, **semantic conflicts** are a separate matter:
+A reference to a definition that is not there is never written. Say two agents work on one program:
 
-- A: `kumiki remove slot.draft`
-- B: `kumiki add tile.NewForm input(bind=draft)`
+- A: `kumiki remove app.kumiki slot.draft`
+- B: `kumiki add app.kumiki tile NewForm 'input(bind=draft)'`
 
-After both converge as CRDT, the reference from `tile.NewForm` to `slot.draft` becomes dangling.
-
-Kumiki prevents this in **two stages**:
+Either op is sound on the program both agents read, and the two together leave `tile.NewForm` with a reference to nothing. Writes to one program take turns (§9.2.2) and each is checked against the program as it is when its turn comes, so the op that comes second is refused: A's because `tile.NewForm` references `slot.draft`, or B's because `draft` is undefined.
 
 ### 9.4.1 Pre-Check at op Issuance
 
 ```bash
-kumiki remove slot.draft
-# Error: cannot remove slot.draft (referenced by 3 tiles, 2 reducers)
-#   tile.NewForm:1
-#   tile.Compose:4
-#   tile.SearchBox:1
-#   reducer.submitNew:2
-#   reducer.clearDraft:1
-# Use --cascade to remove all dependents, or --force to leave dangling
+kumiki remove app.kumiki slot.draft
+# Error: Cannot remove slot.draft: 2 references (reducer.clearDraft:4, tile.NewForm:6). Name what refers to it in the same remove, or re-run with --cascade.
 ```
 
-`--cascade` includes the dependents in the same op bundle and removes them too. The dependents are every definition that references the removed one, directly or transitively, which can include the `app`. A definition that the removed one references stays, unless it is a dependent as well. `--force` tolerates dangling (emits a warning).
+`--cascade` removes the dependents too, in the same op. The dependents are every definition that references the removed one, directly or transitively, which can include the `app`. A definition that the removed one references stays, unless it is a dependent as well.
 
 Several names are removed as one op, and what is checked is the references from outside them:
 
@@ -287,7 +314,7 @@ kumiki remove app.kumiki reducer.go tile.B
 
 A button and the reducer that handles it reference each other, so neither can go alone, and `--cascade` would take every tile that shows the button as well. Named together they go, and when any other definition references one of them the op is refused, names that reference and writes nothing. With `--cascade` the dependents of each named definition go too. A name written twice counts once.
 
-An `effect` declared under the name of a [standard effect](./stdlib.md#_2-6-standard-effects) ([E0234](./errors.md#e0234-reserved-effect-name)) has no dependents. Once the declaration is gone its name is still the built-in's, so an `emit`, an `app.init` entry or an `on=<name>.ok` / `.err` reducer that uses it does not dangle: `kumiki remove effect.navigate` removes the declaration alone, with `--cascade` or without. The program it leaves is validated as every edit's is, so the remove is refused when an `emit` or `app.init` entry passes an argument the built-in does not take, or when `app.caps` lacks the built-in's capability. It is refused as well while the program has any other error, such as the `E0234` of a second effect declared under a standard name; the declarations of such a program are deleted in the file itself.
+An `effect` declared under the name of a [standard effect](./stdlib.md#_2-6-standard-effects) ([E0234](./errors.md#e0234-reserved-effect-name)) has no dependents. Once the declaration is gone its name is still the built-in's, so an `emit`, an `app.init` entry or an `on=<name>.ok` / `.err` reducer that uses it does not dangle: `kumiki remove app.kumiki effect.navigate` removes the declaration alone, with `--cascade` or without. The program it leaves is validated as every edit's is, so the remove is refused when an `emit` or `app.init` entry passes an argument the built-in does not take, or when `app.caps` lacks the built-in's capability. It is refused as well while the program has any other error, such as the `E0234` of a second effect declared under a standard name; the declarations of such a program are deleted in the file itself.
 
 `kumiki patch revert` of that remove is refused, since it would declare the effect under the reserved name again.
 
@@ -295,33 +322,16 @@ The `remove` op of a cascade or of several names lists every definition it took 
 
 Reverting that `add` removes exactly the set it added: the named definition and every member of `with`. It does not re-derive the set from what references the named definition now, so a member that no longer depends on it is still removed. A member renamed since is removed under its new name ([§9.5.3](#_9-5-3-names-at-display-time)). It is refused, before anything is written, if a member is no longer in the file (removed since) or if a definition outside the set references a member; the error names each such reference as `<outside> references <member>`. A member locked by another agent refuses it too, as for any op ([§9.8.3](#_9-8-3-task-boundaries)): the file is left byte-identical and nothing is logged. The same holds for each definition the restoring `add` puts back. `patch apply` of a `remove` that carries `removed` likewise removes that recorded set, under the same refusals.
 
-### 9.4.2 Post-Check at op Application
-
-When ops from multiple agents arrive simultaneously, the **graph store performs a reference check at the transaction boundary**:
-
-```
-transaction begin
-  apply op_A (remove slot.draft)
-  apply op_B (add tile.NewForm with ref to draft)
-check refs
-  -> dangling: tile.NewForm -> slot.draft
-resolve:
-  policy=strict: rollback both ops, mark as conflict
-  policy=heal:   add slot.draft back with default value, log conflict
-  policy=warn:   apply both, mark warning, emit notification
-transaction commit
-```
-
-The resolve policy is set via `kumiki config conflict-policy <strict|heal|warn>`. Default is `strict`.
-
 ## 9.5 hash Computation and Reference Resolution
 
 ### 9.5.1 hash Computation
 
 ```
-canonical(body) = AST normalization (identifiers replaced by type hash + position, field names alphabetized, whitespace stripped)
-hash(def) = blake3(canonical(def.body) ⊕ hash(dep1) ⊕ hash(dep2) ⊕ ...)
+canonical(body) = the tokens of the body, a reference to a definition replaced by its layer and hash
+hash(def)       = sha256(canonical(def.body), the hashes of its direct dependencies in order)
 ```
+
+`kumiki view --hash` prints the first 16 hexadecimal digits.
 
 No definition's name is part of the hash. The definition's own name is left out, and a reference to another definition counts as that definition's hash, not as its spelling. Whitespace and comments are not part of it either. So a rename leaves the hash of the renamed definition, and of every definition that references it, as it was, and so does a change of whitespace or comments. A `depends-on` digest recorded before a rename still matches `kumiki view --hash` of the dependency after it. A change to what a body says (`Int = 0` to `Int = 1`) changes the hash of that definition and of every definition that depends on it, with the one known exception below. Two definitions that differ only in their names, such as `slot a : Int = 0` and `slot b : Int = 0`, have the same hash. The hash reads the definition's text from its first token to its last (§9.2.1), so it is the same whether the definition has its lines to itself or shares one with another definition.
 
@@ -331,49 +341,46 @@ Known limitation: a reference counts as the hash of the definition it names, and
 
 ### 9.5.2 Reference Resolution
 
-A name reference like `users` in the source text is recorded within the graph store as `slot:hash:9ab3c1...`.
+The text of a program references a definition by name, and so does the op log. What a name refers to is read off the program each time a verb needs it, by the rules of the checker and the build:
 
-- Name → hash resolution is done at compile time / op application time
-- Even with the same name, a different dependency yields a different hash
-- Renaming is only a `(rename, name-old, name-new)` op. The hash is invariant
 - A name written where a tile belongs (`column(leaf)`) refers to the tile of that name even when a slot or a `fn` shares it, and where a value belongs (`text(leaf)`) to the value ([Language §1.7.1](./language.md#_1-7-1-syntax)), so `refs`, `rename` and `remove --cascade` follow the definition the checker and the build resolve there
 - Where a tile is expected (a `when` / `if` / `for` / `match` arm, a container's child, a tile body, a tile-test's `expect`), a name no program tile has refers to the slot or `fn` of that name, which the checker reports there as a value, not a tile ([E0128](./errors.md#e0128-value-as-child)). So does a builtin tile's name written alone that a slot or `fn` has (`when(c, divider)` beside `slot divider`); with its call or a prop block (`divider()`) it is the builtin and refers to nothing. A binding in scope of the name is a local, which refers to nothing either. So `refs` lists the read, and `rename` rewrites it: the rename is still refused, now by the program's own E0128 at the new name rather than by an E0105 for the old one. A new name that a program tile has is refused before that, since the read would come to read that tile, and so is a builtin tile's name where the read is a call, as `twice()` would become `divider()` (§9.2.2)
 
 ### 9.5.3 Names at Display Time
 
-When retrieved via `kumiki view`, hashes are turned back into human-readable names (**labels**).
+The op log names a definition as it was called when the op was logged, and `view --history` and `patch revert` follow it from there to the name it has now. A rename changes a definition's name, not which definition it is. A remove ends the definition: one added under its name afterwards, or renamed to it, is another definition. Only `kumiki patch revert` of that remove puts the same one back, as the `add` it logs records in `reverts` (§9.3.2), so ops can be undone in reverse order across a remove: once the remove is undone, `patch revert` of an op made before it acts on the definition as if it had never left, and `view --history` lists the ops made before the remove, the remove and the restore. A remove undone more than once puts back a copy each time, and the definition is then the copy put back last of those still in the file: the others are left as they are, and it is ended only once they all are. After `kumiki rename app.kumiki slot.count total`:
 
-A rename moves the label, not the definition. A remove ends the definition: one added under its name afterwards, or renamed to it, is another definition. Only `kumiki patch revert` of that remove puts the same one back, as the `add` it logs records in `reverts` (§9.3.2), so ops can be undone in reverse order across a remove: once the remove is undone, `patch revert` of an op made before it acts on the definition as if it had never left, and `view --history` lists the ops made before the remove, the remove and the restore. A remove undone more than once puts back a copy each time, and the definition is then the copy put back last of those still in the file: the others are left as they are, and it is ended only once they all are. After `kumiki rename slot.count total`:
-
-- `kumiki view --history slot.total` lists the ops made on the definition while it was `slot.count`, back to the op that added it, then the rename, then the ops made since. Ops on an earlier definition that was called `slot.total` and removed stay listed too. `slot.count` keeps listing the ops made under it, as that name's history, including the ops on an earlier definition that was called `slot.count` and removed; `slot.total` does not list those.
+- `kumiki view app.kumiki slot.total --history` lists the ops made on the definition while it was `slot.count`, back to the op that added it, then the rename, then the ops made since. Ops on an earlier definition that was called `slot.total` and removed stay listed too. `slot.count` keeps listing the ops made under it, as that name's history, including the ops on an earlier definition that was called `slot.count` and removed; `slot.total` does not list those.
 - `kumiki patch revert` of an op made before the rename acts on the definition under the name it has now. Reverting a `replace` of `slot.count` restores the earlier body on `slot.total`, even if another definition has taken the name `slot.count` since. The earlier body is looked up under whichever name the definition had when the op log recorded it. Where that body names the definition itself, as its own name and in each reference to itself (a recursive type or fn), it is written with the name the definition has now, at the positions a rename rewrites, so it refers to itself rather than to whatever has its earlier name.
 - `kumiki patch revert` of an op on a definition that a later op removed is refused before anything is written, naming the op that ended it: `patch revert: <op> replaced slot.count, which is no longer in the program: <op> removed slot.count; nothing was written`. That holds whatever has the name now, a definition added under it or renamed to it since included, until the remove is undone. A restore logged before `reverts` existed does not say what it undid, so there the removed definition stays ended.
 
 ## 9.6 Error Codes and Automatic Repair
 
-All errors are structured:
+Every error is structured. `kumiki check app.kumiki --json` prints this for a program whose `tile.Rows` misspells `slot todos`:
 
 ```json
-{
-  "code": "E0103",
-  "kind": "undef-ref",
-  "location": "tile.TodoRow.body:2",
-  "message": "Reference to undefined slot 'usres'",
-  "suggestion": {
-    "kind": "did-you-mean",
-    "name": "users",
-    "similarity": 0.92
-  },
-  "auto-patch": {
-    "op": "edit",
-    "layer": "tile",
-    "name": "TodoRow",
-    "patch": {"body:2": "replace 'usres' -> 'users'"}
+[
+  {
+    "code": "E0103",
+    "kind": "undef-ref",
+    "message": "Reference to undefined name \"tods\"",
+    "file": "app.kumiki",
+    "line": 4,
+    "col": 12,
+    "definition": "tile.Rows",
+    "severity": "error"
   }
-}
+]
 ```
 
-This `edit` op replaces the first `usres` on line 2 of `tile.TodoRow`, counting from the definition's first line. If `usres` is not on that line, for example because the line has changed since the error was reported, the op is rejected like any other failed write (§9.2.5): it exits `1`, writes nothing and logs nothing, and the message names the text and the line. A `{"find": …, "replace": …}` patch is rejected the same way when `find` is not in the definition.
+Each diagnostic has the fields of [Errors](./errors.md#the-form-of-an-error), with its position as `line` and `col`, `severity` always there, and two more. `file` is the file it is in, as a path from the program's directory, or the name of a program's one file; `line` counts from the start of that file. `definition` is the qualified name of the definition it is in, which `view`, `replace` and `edit` take; it is absent when the place is in none, as for a program that does not parse or has no `app`. Warnings come before errors.
+
+The repair is not among the fields: `kumiki fix app.kumiki` proposes it, under the diagnostic it is for.
+
+```text
+error E0103 undef-ref at 4:12: Reference to undefined name "tods"
+  fix: replace "tods" with "todos" at 4:12
+```
 
 ### 9.6.1 Where the codes are defined
 
@@ -384,22 +391,19 @@ For automatic repair, the column that matters is errors.md's own **Auto-patch Co
 ### 9.6.2 Automatic Repair Loop
 
 ```bash
-# AI agent script
-while true; do
-    errors=$(kumiki check --json)
-    if [ -z "$errors" ]; then break; fi
-    for err in $errors; do
-        if has_auto_patch "$err"; then
-            kumiki patch apply <(echo "$err" | jq .auto-patch)
-        else
-            # delegate the fix to the AI
-            echo "$err" | ai-fix
-        fi
-    done
+# Exits 0 once app.kumiki has no error, and 1 when ten rounds did not get there.
+for round in $(seq 10); do
+    errors=$(kumiki check app.kumiki --json) && exit 0
+    [ -n "$errors" ] || exit 1                  # nothing was checked, and stderr says why
+    kumiki fix app.kumiki --apply && exit 0     # what has one repair needs no decision
+    kumiki check app.kumiki --json |
+        jq -c 'map(select(.severity == "error")) | first' |
+        ai-fix app.kumiki                       # the agent: a diagnostic in, an op out
 done
+exit 1
 ```
 
-With `kumiki fix --auto-patch <code>`, errors that have an auto-patch are resolved structurally. Only errors without an auto-patch are placed in the AI's context for it to fix.
+`kumiki fix --apply` repairs what [Auto-patch Coverage](./errors.md#auto-patch-coverage) lists, and exits `0` when no error is left. Only what it cannot repair reaches the AI's context, one error at a time. `ai-fix` stands for the agent: it reads the diagnostic, reads its `definition` with `kumiki view`, and answers with an op such as `kumiki replace`. An op that would add an error is refused (§9.2.2), so a round never leaves the program with more of them.
 
 ## 9.7 MCP Server
 
@@ -460,22 +464,18 @@ From the AI, these are called in place of file operations.
 
 ## 9.8 Agent Parallel Development Protocol
 
-Coordination when multiple agents edit simultaneously:
+Coordination when multiple agents edit one program at the same time:
 
 ### 9.8.1 Concurrency
 
-- Each agent works with a **snapshot of the local graph store**
-- The output is an op bundle
-- Push ops to the master graph store → converge via CRDT
+- An op is made on the program as it is when the op runs, not on the one the agent read. A write verb holds the file's write lock while it reads the program, checks what the op would leave and writes it (§9.2.2), so the ops of several agents land one after another and none is silently lost.
+- An op names one definition, so two agents that change different definitions of one file do not conflict, in whichever order their ops land.
+- Of two ops that `replace` one definition, the later one stands. The log has both, and the text the later one wrote over is its `prev` (§9.3.2).
+- Agents that work on copies of a program, such as branches or worktrees, bring them together as any text files are brought together. The verbs do not merge programs.
 
-### 9.8.2 Lock-Free
+### 9.8.2 A Refused op
 
-The graph store takes no locks. ops can be pushed at any time. However:
-
-- They may be rejected by referential integrity
-- A rejected agent pulls the latest master and retries
-
-This is about coordination between agents: nobody reserves a definition before editing it. Writing one `.kumiki` file is a separate matter — the write verbs take turns on the file itself (§9.2.2), so a concurrent op either lands or is rejected, and is never silently lost.
+Nobody reserves a definition before editing it, so the program may have changed since the agent read it. An op that is no longer sound is refused, with exit code `1` and nothing written (§9.2.2): its definition is gone, what it references is gone, or the text an `edit` replaces is not there any more. The agent then reads the definition again and makes the op anew.
 
 ### 9.8.3 Task Boundaries
 
@@ -487,13 +487,13 @@ agent-2: slot.user*,  reducer.user-*, tile.User*
 agent-3: slot.route,  reducer.route-*
 ```
 
-This is a convention, but an **ownership lock** (optional) can be added to the Kumiki compiler:
+This is a convention. An **ownership lock**, which is optional, holds the agents to it:
 
 ```bash
 kumiki lock app.kumiki agent-1 'slot.todos*,reducer.todo-*'
 ```
 
-If another agent issues an op in the same namespace, it is rejected.
+An op another agent makes on a definition the pattern covers is refused. The agent an op is from is what `KUMIKI_AUTHOR` holds when it is made, such as `agent-1` (§9.3.2).
 
 A pattern is a comma-separated list of globs over qualified names. The whitespace around each glob is ignored and an empty glob is dropped, and a pattern names at least one glob: one that names none, like `','`, is refused before the file is read, as an argument of the wrong shape, and the command exits `2` (§9.2.5). In a glob, `*` stands for any run of characters, dots included, and every other character stands for itself. `lock` grants the globs to the agent unless one of them overlaps a pattern another agent holds, that is, unless some name with exactly one dot, the shape of every qualified name, could match both; in a qualified name that dot is the one between its layer and its name. A glob that matches no qualified name may therefore still be refused (`slot.count?` overlaps `slot.*`); such a glob locks nothing, so nothing is lost. `slot.count` and `slot.*` overlap, and so do `slot.a*` and `slot.*b`, though neither contains the other: both match `slot.ab`. `slot.a*` and `*.inc` do not, since only a name with a second dot, like `slot.a.inc`, matches both. Granting an overlapping pattern would leave each agent refused by the other's lock on the names both match, so nobody could edit them. An overlap refuses the whole request: the command exits `1`, the lock file is left unchanged, and the message names the overlapping pattern and the agent holding it, says that none of the request was granted, and says that the holder has to `unlock` first or the request has to ask for a glob that does not overlap. Only other agents' patterns are compared: a glob is never refused for overlapping one the agent itself holds. `unlock` releases every pattern the agent holds. For an agent that holds none it exits `1`, the lock file is neither created nor rewritten, and the message names the agents that do hold a lock, or says that none does. Like every verb, `lock` and `unlock` refuse a path with no file at it (§9.2.5), so an agent that mistypes the path is told so rather than granted a lock that guards nothing.
 
@@ -503,18 +503,18 @@ The locks are kept in the lock file `<file>.kumiki-locks.json`, which `lock` and
 
 ## 9.9 The Relationship Between episode and op
 
-The runtime episode log is recorded against the build artifact. ops are **the edit history of the source graph**. The two are separated:
+The runtime episode log is recorded against the build artifact. ops are **the edit history of the source**. The two are separated:
 
 | | op log | episode log |
 |---|---|---|
 | Target | changes to source definitions | runtime state changes |
-| Persisted to | graph store | episode store |
-| Purpose | parallel development / regression checking | debugging / replay test |
-| Unit | CRDT op | reducer execution + effect result |
+| Persisted to | `<file>.kumiki-ops.jsonl`, beside the program | the file `--episode-log` names |
+| Purpose | history (`view --history`) and undo (`patch revert`) | debugging / replay test |
+| Unit | op | reducer execution + effect result |
 
 → The episode log is in [Runtime](./runtime.md).
 
-## 9.10 Filesystem Compatibility Layer
+## 9.10 The Files of a Program {#_9-10-filesystem-compatibility-layer}
 
 A program on the disk is one `.kumiki` file, or a directory whose name ends in `.kumiki` that holds the files of the program ([Language §1.1.2](./language.md#_1-1-2-the-files-of-a-program)). Every verb takes either, and so does the `path` of an MCP tool. A directory differs in this:
 
@@ -528,44 +528,16 @@ A program on the disk is one `.kumiki` file, or a directory whose name ends in `
 
 Moving a definition from one file to another is an edit of the text, not an op: its name, its hash and its references stay, and so does its history.
 
-The graph store can also be **projected as such a directory**, with one definition in each file:
-
-```
-project.kumiki/
-├── types/
-│   ├── User.kumiki
-│   └── TodoId.kumiki
-├── slots/
-│   └── todos.kumiki
-├── effects/
-│   └── loadTodo.kumiki
-├── reducers/
-│   └── add.kumiki
-├── tiles/
-│   ├── TodoRow.kumiki
-│   └── App.kumiki
-├── fns/
-│   └── matchFilter.kumiki
-└── .kumiki/
-    ├── store.crdt        ← CRDT graph body (binary)
-    ├── op-log.jsonl
-    └── episode-log.jsonl
-```
-
-`kumiki sync` performs bidirectional sync: file edit → convert to op → apply to store, or store change → reflect to files.
-
-This allows coexistence with existing Git-based workflows. However, **the true source of compatibility is on the graph store side**.
-
 ## 9.11 Design Decision Record
 
 | Decision | Rationale |
 |---|---|
 | Edits are structured ops, not file diffs | Semantically safe in parallel merges |
-| Referential integrity in two stages, at op issuance and application | Structurally prevents semantic conflicts in CRDT |
+| Referential integrity checked as the op is written, on the program as it is then | Two ops that are each sound cannot leave a reference to nothing |
 | Automatic repair loop | Structurally shortens the AI's debugging cycle |
 | Provide an MCP server | Usable directly from AI agents |
 | Optional ownership lock | Mechanizes the convention for parallel development |
-| Compatibility with file projection | Coexists with existing tools (Git/editors) |
+| The source is the text of the program, in ordinary files | Coexists with existing tools (Git/editors) |
 
 ---
 

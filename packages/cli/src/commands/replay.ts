@@ -8,7 +8,7 @@ import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage, requireValue } from "./_shared/usage.ts";
 
 const USAGE =
-  "Usage: kumiki replay <input.kumiki> --from-log <log.jsonl> [<episode-id>] [--mock '<eff>:<spec>']* [--until-step N]";
+  "Usage: kumiki replay <file> --from-log <log.jsonl> [<episode-id>] [--mock '<eff>:<spec>']* [--until-step N]";
 
 function parseUntilStep(raw: string): number {
   const n = Number(raw);
@@ -27,9 +27,13 @@ export function registerReplay(program: Command): string {
   program
     .command("replay")
     .description("Replay a recorded episode log against the compiled app")
-    .argument("[input]", PROGRAM_ARG)
+    .argument("<file>", PROGRAM_ARG)
     .argument("[episode-id]", "optional single episode id to replay")
-    .option("--from-log <path>", "JSONL episode log to replay from (required)", requireValue(USAGE))
+    .requiredOption(
+      "--from-log <path>",
+      "JSONL episode log to replay from (required)",
+      requireValue(USAGE),
+    )
     .option(
       "--mock <spec>",
       "override an effect: 'name:from-log|ignore|ok(...)|err(...)'",
@@ -40,7 +44,7 @@ export function registerReplay(program: Command): string {
     .allowExcessArguments(false)
     .action(
       async (
-        input: string | undefined,
+        input: string,
         episodeId: string | undefined,
         options: { fromLog?: string; mock: string[]; untilStep?: number },
       ) => {

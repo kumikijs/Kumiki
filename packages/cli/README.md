@@ -13,8 +13,9 @@ npx @kumikijs/cli --help
 ## Usage
 
 ```sh
-kumiki build <input.kumiki> <outdir>   # compile to a runnable app
-kumiki check <input.kumiki>            # type-check and report diagnostics
+kumiki build app.kumiki dist        # compile to a runnable app
+kumiki check app.kumiki             # type-check and report diagnostics
+kumiki check app.kumiki --json      # the diagnostics as one JSON array on stdout
 ```
 
 Run `kumiki` with no arguments to see the full command list (list / view / add / replace / remove / rename / fix / smoke / run).

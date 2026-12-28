@@ -3,7 +3,7 @@ import { describeSite, findReferences, load } from "../store.ts";
 import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage } from "./_shared/usage.ts";
 
-const USAGE = "Usage: kumiki refs <input.kumiki> <qname>";
+const USAGE = "Usage: kumiki refs <file> <qname>";
 
 export function refsCmd(inputArg: string, qname: string): void {
   const store = load(sourceFileArg(inputArg));
@@ -27,10 +27,10 @@ export function registerRefs(program: Command): string {
   program
     .command("refs")
     .description("Print every definition that references <qname>")
-    .argument("[input]", PROGRAM_ARG)
-    .argument("[qname]", "qualified name")
+    .argument("<file>", PROGRAM_ARG)
+    .argument("<qname>", "qualified name")
     .allowExcessArguments(false)
-    .action((input: string | undefined, qname: string | undefined) => {
+    .action((input: string, qname: string) => {
       if (!input || !qname) exitWithUsage(USAGE);
       refsCmd(input, qname);
     });

@@ -9,10 +9,10 @@ export function registerUnlock(program: Command): string {
   program
     .command("unlock")
     .description("Release all locks owned by <agent-id>")
-    .argument("[file]", PROGRAM_ARG)
-    .argument("[agent-id]", "agent id whose locks to release")
+    .argument("<file>", PROGRAM_ARG)
+    .argument("<agent-id>", "agent id whose locks to release")
     .allowExcessArguments(false)
-    .action((file: string | undefined, agentId: string | undefined) => {
+    .action((file: string, agentId: string) => {
       if (!file || !agentId) exitWithUsage(USAGE);
       const path = sourceFileArg(file);
       printOrExit(() => {

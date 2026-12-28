@@ -23,7 +23,7 @@ import { exitWithUsage } from "./_shared/usage.ts";
 
 const require = createRequire(import.meta.url);
 
-const USAGE = "Usage: kumiki build <input.kumiki> <outdir> [--minify] [--bundle] [--base <path>]";
+const USAGE = "Usage: kumiki build <file> <outdir> [--minify] [--bundle] [--base <path>]";
 
 function readRuntimeModule(name: string): string {
   const modulePath = require.resolve(`@kumikijs/runtime/modules/${name}.js`);
@@ -233,8 +233,8 @@ export function registerBuild(program: Command): string {
   program
     .command("build")
     .description("Compile a program and write app.js + runtime/ + index.html into <outdir>")
-    .argument("[input]", PROGRAM_ARG)
-    .argument("[outdir]", "output directory")
+    .argument("<file>", PROGRAM_ARG)
+    .argument("<outdir>", "output directory")
     .option(
       "--minify",
       "minify app.js and cut runtime/ down to what the app uses (off by default — the debug loop reads app.js)",
@@ -244,8 +244,8 @@ export function registerBuild(program: Command): string {
     .allowExcessArguments(false)
     .action(
       async (
-        input: string | undefined,
-        outdir: string | undefined,
+        input: string,
+        outdir: string,
         options: { minify?: boolean; bundle?: boolean; base?: string },
       ) => {
         if (!input || !outdir) exitWithUsage(USAGE);

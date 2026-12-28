@@ -16,7 +16,7 @@
 | [HTTP / Storage](./http.md) | HTTP / Storage effects とポリシー（latest / debounce / once …） |
 | [ライフサイクル](./lifecycle.md) | ライフサイクル、ケイパビリティ、エラー境界、サスペンス |
 | [ランタイム](./runtime.md) | ランタイム実装ガイド（signal graph・mount・dispatch・dispose） |
-| [AI 編集](./ai-edit.md) | AI 編集 API、CRDT op、参照整合性 |
+| [AI 編集](./ai-edit.md) | AI 編集 API、編集 op、参照整合性 |
 | [テスト](./testing.md) | テスト戦略 |
 | [エラーコード](./errors.md) | エラーコードカタログ（E0000..E08xx） |
 
@@ -43,7 +43,7 @@
 | [エラー](./errors.md) | [E02xx](./errors.md#e02xx-—-型) | [E01xx](./errors.md#e01xx-—-名前解決) | [E03xx](./errors.md#e03xx-—-ケイパビリティと純粋性) | [E06xx](./errors.md#e06xx-—-reducer-の書き込み規則) | [E04xx](./errors.md#e04xx-—-モーション) [E07xx](./errors.md#e07xx-—-オプトイン検査-a11y-strict-icons-テスト-dsl-不変条件) | [E03xx](./errors.md#e03xx-—-ケイパビリティと純粋性) [E08xx](./errors.md#e08xx-—-ランタイムハザード) | [E00xx](./errors.md#e00xx-—-構造) |
 <!-- matrix:end -->
 
-AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#_9-3-1-op-の種類)）は全層の定義に一様に適用される。マトリクスの行には層固有のセクションのみを載せている。
+AI 編集の op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#_9-3-1-op-の種類)）は全層の定義に一様に適用される。マトリクスの行には層固有のセクションのみを載せている。
 :::
 
 ::: details 診断コード — エラーコードの全コードを層と機能で分類

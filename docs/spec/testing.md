@@ -15,7 +15,7 @@ test-def ::= 'test' identifier '=' test-expr
 test-expr ::= reducer-test | tile-test | episode-test | property-test
 ```
 
-A `test` definition is **the sixth layer**. It is stored in the CRDT graph and run with `kumiki test`. It is not included in the production build.
+A `test` definition is **the sixth layer**. It stands in the program beside the definitions it tests, and is run with `kumiki test`. It is not included in the production build.
 
 > **Implementation status.** Implemented: `reducer-test`, `tile-test`, `property-test` ([Property Tests](#_8-3-property-tests)), and `episode-test` ([Episode replay](#_8-6-episode-replay)) backed by the runtime [Episode Loop](./runtime.md#_10-5-episode-loop); the `kumiki test` runner with name / `prefix*` filtering, per-test **timings** (`(1ms)` / `(100 cases, 23ms)`), `--coverage`, and `--watch`; `kumiki fix --auto-patch <test-name>` ([Fixing from a failing test](#_8-7-2-fixing-from-a-failing-test)); `expect` **wildcards** (`<any-id>` / `<slots.X>`, [Wildcards](#_8-2-2-wildcards)); and **effect-result mocks** inside `reducer-test` (`given.mocks`, [Effect mock](#_8-5-effect-mock)). The runner prints `PASS` / `FAIL` lines plus `expected` / `actual` / `diff at <path>` and — when it can isolate a scalar leaf — the value arrow (`"a" -> "b"`) on failure.
 
@@ -837,11 +837,11 @@ The emit gets no result, as under `ignore`, so the `.ok` / `.err` reducers the r
 ## 8.7 The Runner
 
 ```bash
-kumiki test                    # run all tests
-kumiki test reducer-test       # reducer-test only
-kumiki test addTodo-*          # wildcard filter
-kumiki test --watch            # re-run on change
-kumiki test --coverage         # coverage (per reducer/effect/tile)
+kumiki test app.kumiki               # run all tests
+kumiki test app.kumiki addsOne       # the test of that name
+kumiki test app.kumiki 'adds*'       # those whose names start with it
+kumiki test app.kumiki --watch       # re-run on change
+kumiki test app.kumiki --coverage    # coverage (per reducer/effect/tile)
 ```
 
 Every run reports the `test` definitions of the file it was given and nothing else — a `--watch` re-run and each call of the MCP `kumiki_test` too, though both load one program after another in a single process. `--watch` runs them again after each save of the program, one that replaces the file by another as `kumiki replace` and many editors do included, and once for a save however many times it touches the file. A run that fails, as on a file that is missing or does not compile, does not end the watch. A file with no `test` reports none. Without a filter, `kumiki test` prints `no tests found` and `kumiki_test` returns an empty `results`. With a filter, `kumiki test` prints `no tests match "<filter>"` on stderr and exits 1, and `kumiki_test` returns the empty `results` with `isError`.

@@ -555,7 +555,7 @@ describe("kumiki dev — CLI dispatch argument parsing", () => {
     () => {
       const { code, out } = runCli(["dev"]);
       expect(code).toBe(2);
-      expect(out).toMatch(/kumiki dev <input\.kumiki>/);
+      expect(out).toMatch(/kumiki dev <file>/);
     },
     DISPATCH_TIMEOUT_MS,
   );

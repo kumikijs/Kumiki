@@ -1,13 +1,13 @@
-# AI 編集 API・CRDT op・参照整合性
+# AI 編集 API・編集 op・参照整合性
 
-Kumiki のコードは物理ファイルではなく **content-addressable CRDT graph** に格納される。AI エージェントはテキストファイルを編集するのではなく、**構造化された編集オペレーション（op）** を発行する。
+Kumiki のプログラムはテキストである。1 つの `.kumiki` ファイルか、そのディレクトリである（[§9.10](#_9-10-filesystem-compatibility-layer)）。AI エージェントはファイルのテキストを書き直すのではなく、**構造化された編集オペレーション（op）** で定義を 1 つずつ変える。
 
 これにより：
 
-- ファイル単位のマージ衝突が原理的に発生しない
+- op は変える定義を名前で指すので、ファイルのほかの部分がどう動いていても通用する
 - 編集の影響範囲が静的に計算できる
-- リネームで参照が壊れない（hash 不変）
-- 編集失敗時に**自動修復ループ**が回せる
+- リネームで参照が壊れない（op がすべての参照を書き換え、hash は不変）
+- エラーを増やす op は書き込まれず、すでにあるエラーには**自動修復ループ**を回せる
 
 ---
 
@@ -15,55 +15,90 @@ Kumiki のコードは物理ファイルではなく **content-addressable CRDT 
 
 編集は 3 つの地点を巡る:
 
-1. **store** — CRDT graph。定義の集合を保持し、各定義は自身の本体のハッシュで参照される。
-2. **projection** — `kumiki view` が store から描き出すテキスト。エージェントが求めた定義だけを含む。
-3. **op** — エージェントが書き戻すもの。`kumiki op apply` が store に畳み込む。
+1. **プログラム** — 定義の集合。各定義は修飾名 `<layer>.<name>` を持つ。
+2. **ビュー** — エージェントが求めた定義のテキスト。`kumiki view` が出力する。どんな定義があるかは `kumiki list` が、ある定義を名指すのはどれかは `kumiki refs` が答える。
+3. **op** — エージェントが書き戻すもの。`add`・`replace`・`edit`・`rename`・`remove` のどれかである。op が残すプログラムは書き込む前に検査され、op はプログラムの隣のログに記録される。
 
-つまり AI が読むのは graph のテキスト断面であり、返すのは op であって、テキスト diff ではない。
+つまり AI が読むのはプログラムの断面であり、返すのは op であって、テキスト diff ではない。
+
+以前の設計では、プログラムを content-addressable CRDT graph に格納し、テキストはその projection だった。それは何も実装されておらず、[graph store](../design/graph-store.md) に設計ノートとして残してある。
 
 ---
 
 ## 9.2 kumiki CLI
 
+すべての verb と、その引数を与える順に示す。`<…>` は必要な引数、`[…]` は省ける引数で、名前の後の `...` は複数を受け取る。`<file>` はプログラムである：`.kumiki` ファイルか、プログラムのディレクトリ（[§9.10](#_9-10-filesystem-compatibility-layer)）。どの verb も `--help` を受け取る。`kumiki --version` は [§9.2.6](#_9-2-6-skills-diagnostics-and-the-spec) にある。
+
+<!-- verbs:start -->
+
+| verb | 引数 | オプション | すること |
+|---|---|---|---|
+| `build` | `<file> <outdir>` | `--minify`, `--bundle`, `--base <path>` | プログラムをコンパイルしたアプリを書き出す（[ランタイム](./runtime.md)） |
+| `list` | `<file> [layer]` | — | 定義を一覧する（§9.2.1） |
+| `view` | `<file> <qname>` | `--with-deps`, `--hash`, `--history` | 定義を出力する（§9.2.1） |
+| `refs` | `<file> <qname>` | — | 定義を参照する定義を一覧する（§9.2.1） |
+| `check` | `<file>` | `--json`, `--types`, `--refs`, `--effects`, `--strict-a11y`, `--strict-icons`, `--strict-selector-id` | プログラムの診断を報告する（§9.2.3） |
+| `smoke` | `<file>` | `--diagnostics-as-issues` | ブラウザなしでアプリを mount して操作する（[テスト §8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification)） |
+| `dev` | `<file>` | `--port <n>`, `--base <path>`, `--episode-log <path>`, `--strict-a11y` | アプリを配信し、プログラムが変わるたびに読み直す（[ランタイム §10.7](./runtime.md#_10-7-development-server)） |
+| `test` | `<file> [filter]` | `--coverage`, `--watch` | プログラムの `test` 定義を実行する（[テスト §8.7](./testing.md#_8-7-ランナー)） |
+| `run` | `<file> <scenario>` | `--episode-log <path>` | アプリをシナリオのとおりに動かす（[テスト §8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification)） |
+| `replay` | `<file> [episode-id]` | `--from-log <path>`, `--mock <spec>`, `--until-step <n>` | 記録した episode をもう一度実行する。`--from-log` は必要（[ランタイム §10.5.3](./runtime.md#_10-5-3-replay)） |
+| `add` | `<file> <layer> <name> [body...]` | `--body-file <path>`, `--file <path>` | 定義を追加する（§9.2.2） |
+| `replace` | `<file> <qname> [body...]` | `--body-file <path>` | 定義の body を差し替える（§9.2.2） |
+| `remove` | `<file> <qname...>` | `--cascade` | 定義を 1 つの op として削除する（[§9.4.1](#_9-4-1-pre-check-at-op-issuance)） |
+| `rename` | `<file> <qname> <new-name>` | — | 定義とそれへの参照の名前を変える（§9.2.2） |
+| `edit` | `<file> <qname> [patch-json]` | `--patch-file <path>` | 定義のテキストの一部を変える（§9.2.2） |
+| `patch apply` | `<file> <ops-file>` | — | 複数の op を 1 つの書き込みとして適用する（§9.2.2） |
+| `patch revert` | `<file> <op-id>` | — | 記録された op を取り消す（§9.2.2） |
+| `lock` | `<file> <agent-id> <pattern>` | — | 定義をエージェントのものとして確保する（[§9.8.3](#_9-8-3-task-boundaries)） |
+| `unlock` | `<file> <agent-id>` | — | エージェントのロックを解放する（[§9.8.3](#_9-8-3-task-boundaries)） |
+| `fix` | `<file> [code]` | `--apply`, `--auto-patch <test-name>` | 修復を提案する、または書き込む（§9.2.4） |
+| `skills list` | — | — | スキルを一覧する（§9.2.6） |
+| `skills get` | `<name>` | — | スキルを 1 つ出力する（§9.2.6） |
+| `explain` | `<code>` | — | エラーカタログにある診断の項目を出力する（§9.2.6） |
+| `spec` | `[doc]` | — | 仕様の文書を一覧する、または 1 つ出力する（§9.2.6） |
+
+<!-- verbs:end -->
+
 ### 9.2.1 読み取り系
 
 ```bash
-kumiki view <selector>              # 定義をテキスト化して出力
-kumiki view slot.todos              # 単一定義
-kumiki view 'slot.*'                # ワイルドカード
-kumiki view --with-deps reducer.add # 関連定義もまとめて出力
-kumiki view --hash slot.todos       # content-hash を表示
-kumiki view --history slot.todos    # この定義の編集履歴
-kumiki view --refs slot.todos       # この定義への参照元一覧
-kumiki list <layer>                 # レイヤ内の全定義名
-kumiki list                         # 全定義名（layer prefix 付き）
+kumiki list app.kumiki                          # すべての定義。レイヤ、名前、行
+kumiki list app.kumiki slot                     # 1 つのレイヤの定義
+kumiki view app.kumiki slot.todos               # 定義のテキスト
+kumiki view app.kumiki reducer.add --with-deps  # 依存する定義と、その定義
+kumiki view app.kumiki slot.todos --hash        # content-hash（§9.5.1）
+kumiki view app.kumiki slot.todos --history     # その定義に対する op（§9.5.3）
+kumiki refs app.kumiki slot.todos               # その定義を参照する定義
 ```
 
-定義のテキストは、周りの行がどう並んでいても、その最初のトークンから最後のトークンまでである。2 つの定義が 1 行を共有することもでき、文字列リテラルの中の行は `#` で始まっていてもその文字列の一部である。`kumiki view` はそのテキストを `\n` の改行で出力し、`kumiki list` はそれが始まる行と終わる行を示す。`fn helper(x: Int) -> Int = x + 1   slot c : Int = 2` という行について、`kumiki view fn.helper` は `fn helper(x: Int) -> Int = x + 1` を出力し、`kumiki list` は両方の定義にその 1 行を示す。最後のトークンの後、同じ行にあるコメントは、最初のトークンより前や最後のトークンより後のコメント行と同じく、テキストの外にある。トークンの間にあるコメント行はテキストの一部である。
+定義のテキストは、周りの行がどう並んでいても、その最初のトークンから最後のトークンまでである。2 つの定義が 1 行を共有することもでき、文字列リテラルの中の行は `#` で始まっていてもその文字列の一部である。`kumiki view` はそのテキストを `\n` の改行で出力し、`kumiki list` はそれが始まる行と終わる行を示す。`fn helper(x: Int) -> Int = x + 1   slot c : Int = 2` という行について、`kumiki view app.kumiki fn.helper` は `fn helper(x: Int) -> Int = x + 1` を出力し、`kumiki list` は両方の定義にその 1 行を示す。最後のトークンの後、同じ行にあるコメントは、最初のトークンより前や最後のトークンより後のコメント行と同じく、テキストの外にある。トークンの間にあるコメント行はテキストの一部である。
 
 参照元とは、checker または lowering がその名前をこの定義として読む位置でこの定義を指す定義であり、型メンバ呼び出しの qualifier もそこに含まれる：`ItemId.fresh()`・`ItemId.parse(t)`・`ItemId.show(v)` は型 `ItemId` を指す（[標準ライブラリ §2.4.1](./stdlib.md#_2-4-1-id-生成)・[§2.4.3](./stdlib.md#_2-4-3-型変換)）。lowering がデコードの型として読む `Decoder.Json(T)` の引数も同じで、`Decoder.Json(Map(ItemId, Item))` の `ItemId` と `Item` は参照である。`ItemId.fresh()` で id を生成する reducer は `type.ItemId` の参照元であり、`rename` は他の参照とともに qualifier も書き換える。`Decoder`・`EffectId`・`Duration`・`Bytes` では、引数を与えた `parse` / `show` だけが型メンバ呼び出しであり、それが指すのはプログラムの型ではなく組み込みの型である — `Decoder` と `Duration` は予約され（[E0231](./errors.md#e0231-reserved-type-name)）、`EffectId` と `Bytes` はプリミティブである。名前空間の組み込み呼び出し（`Decoder.Text`・`Duration.ms(5)`・`EffectId.none`）は型を指さず、`Decoder.fresh()` は E0116 である（[E0117](./errors.md#e0117-undef-type)）。
 
 ### 9.2.2 書き込み系 {#_9-2-2-write-commands}
 
 ```bash
-kumiki add <layer> <name> <body>            # 新規定義追加
-kumiki add ... --body-file <path>           # body をファイルから読む（'-' で stdin）— 空白を保持
-kumiki add ... --file <path>                # 複数ファイルのプログラムで、定義を書くファイル（§9.10）
-kumiki replace <layer>.<name> <body>        # 定義差し替え
-kumiki replace ... --body-file <path>       # body をファイルから読む（'-' で stdin）— 空白を保持
-kumiki edit <layer>.<name> <patch>          # 部分編集（reducer の do= 内など）
-kumiki edit ... --patch-file <path>         # patch JSON をファイルから読む（'-' で stdin）
-kumiki rename <layer>.<old> <new>           # リネーム（hash 不変）
-kumiki remove <layer>.<name>...             # 削除。複数なら 1 つの op（ほかの定義からの参照があれば失敗）
-kumiki patch apply <ops-file>               # 複数の op を 1 つの書き込みとして適用（1 行に JSON の op 1 つ）
-kumiki patch revert <op-id>                 # 特定 op を取り消し
+kumiki add app.kumiki slot step 'Int = 1'               # 定義を追加
+kumiki add app.kumiki reducer inc --body-file inc.txt   # body をファイルから読む（'-' で stdin）。空白を保持
+kumiki add app.kumiki slot step 'Int = 1' --file count/slots.kumiki   # 複数ファイルのプログラムで、定義を書くファイル（§9.10）
+kumiki replace app.kumiki slot.step 'Int = 2'           # 定義の body を差し替え
+kumiki replace app.kumiki reducer.inc --body-file inc.txt
+kumiki edit app.kumiki slot.step '{"find": "2", "replace": "3"}'   # 定義のテキストの一部を変更
+kumiki edit app.kumiki reducer.inc --patch-file patch.json         # patch をファイルから読む（'-' で stdin）
+kumiki rename app.kumiki slot.step stride               # 定義とそれへの参照の名前を変更
+kumiki remove app.kumiki slot.stride reducer.inc        # 削除。複数なら 1 つの op（ほかの定義からの参照があれば失敗）
+kumiki patch apply app.kumiki ops.jsonl                 # 複数の op を 1 つの書き込みとして適用（1 行に JSON の op 1 つ）
+kumiki patch revert app.kumiki op_01MAYYWQ9JZ9QBQSJTYQP8PSFA   # その id の op を取り消し
 ```
 
 複数行の body（reducer の `do=` ブロック、fn の複数行 RHS 等）は `--body-file` を使うこと — 位置引数の形は空白1つで join されるため、改行やタブ幅は失われる。`-` は、どれだけ遅く、あるいは少しずつ書かれても、stdin を終わりまで読む。したがって body を別のコマンドから渡せる。stdin が端末のときは、データをパイプで渡すように伝えて `2` で終了する。`--body-file` と位置引数 body を同時指定すると相互排他エラーとして拒否される。
 
 `add` の `<layer>` は `kumiki list` が受け付けるラベルのいずれか（`type`・`slot`・`effect`・`reducer`・`tile`・`fn`・`app`・`theme`・`motion`・`test`）で、それ以外の語に対して `kumiki add` はファイルを読む前に `2` で終了する。`<name>` は識別子 1 つであり、`add` はそれ以外を拒否する。body は定義から `<layer> <name>` とその後の区切りを除いたもので、`slot count : Int = 0` なら `Int = 0`、`tile Greeting = heading("Hi")` なら `heading("Hi")` である。tile の節（`in=`・`error-boundary=`・`scroll-restoration=`・`sub-routes=`）と type のパラメータは名前と `=` の間に置かれるので、それらを持つ body はそれらで始まり `=` も含む。`in=Text = heading($1)` は `tile Greet in=Text = heading($1)` を書き、`(T) = {v: T}` は `type Box(T) = {v: T}` を書く。節やパラメータで始まらない `replace` の body は、定義が持つものを残す。`tile Greeting error-boundary=Oops = …` に対して body `heading("Hello")` は `tile Greeting error-boundary=Oops = heading("Hello")` を書く。変えるには残すものを body に書き、すべて外すには body を `=` から始める。`replace` は `replaced` の行の後に、定義から無くなった節やパラメータごとに 1 行（`  dropped error-boundary`、`  dropped parameter T`）を出力する。検証を通る書き込みで、それらが気づかれずに失われることはない。
 
-`rename` は定義自身の名前と、それへの参照をすべて書き換える。文字列リテラルで定義を指す prop は 2 つあり、その名前も参照である：tile の `motion: "Spin"`（[§4.9.1](./style.md#_4-9-1-the-motion-definition)）と link の `prefetch: "loadTodo"`（[§3.8](./routing.md#_3-8-prefetch)）。そこでは引用符の間の文字列が書き換わり、引用符はそのまま残るので、`kumiki rename motion.Spin Whirl` は `{motion: "Spin"}` を `{motion: "Whirl"}` にする。たまたま同じ綴りの、コメント中の語や他の文字列リテラルには触れない。
+`edit` の patch には 2 つの形がある。`{"find": "a", "replace": "b"}` は、定義の中の最初の `a` を置き換える。`{"body:2": "replace 'a' -> 'b'"}` は、定義が始まる行から数えて 2 行目の最初の `a` を置き換え、行ごとにキーを分けて複数の行を指せる。エージェントが読んだ後に定義が変わったなどで、置き換えるテキストがそこに無いとき、op は拒否され、メッセージはそのテキストと、2 つ目の形では行を名指しする。
+
+`rename` は定義自身の名前と、それへの参照をすべて書き換える。文字列リテラルで定義を指す prop は 2 つあり、その名前も参照である：tile の `motion: "Spin"`（[§4.9.1](./style.md#_4-9-1-the-motion-definition)）と link の `prefetch: "loadTodo"`（[§3.8](./routing.md#_3-8-prefetch)）。そこでは引用符の間の文字列が書き換わり、引用符はそのまま残るので、`kumiki rename app.kumiki motion.Spin Whirl` は `{motion: "Spin"}` を `{motion: "Whirl"}` にする。たまたま同じ綴りの、コメント中の語や他の文字列リテラルには触れない。
 
 名前が読むものを変えてしまう `rename` は拒否され、何も書き込まれない。書き換える参照の位置で新しい名前がすでに別のものを読む場合（tile の位置ではプログラムが定義する tile か builtin tile の呼び出し、どこでもスコープ内の束縛）と、すでに新しい名前で書かれた名前が、名前を変える定義を読むようになる場合である。次のファイルで、
 
@@ -74,11 +109,11 @@ tile leaf = text("t")
 tile App = column(when(c, total))
 ```
 
-`kumiki rename slot.total leaf` は `Cannot rename slot.total to leaf: tile.App reads it at 4:27, where leaf would read tile.leaf instead` を出して `1` で終了し、`kumiki rename tile.leaf total` は `Cannot rename tile.leaf to total: tile.App names total at 4:27, where it reads slot.total and would read tile.total instead` を出して `1` で終了する。位置は、名前を変える前の今のファイルでの、その名前の行と列である。
+`kumiki rename app.kumiki slot.total leaf` は `Cannot rename slot.total to leaf: tile.App reads it at 4:27, where leaf would read tile.leaf instead` を出して `1` で終了し、`kumiki rename app.kumiki tile.leaf total` は `Cannot rename tile.leaf to total: tile.App names total at 4:27, where it reads slot.total and would read tile.total instead` を出して `1` で終了する。位置は、名前を変える前の今のファイルでの、その名前の行と列である。
 
-ほかの書き込み op も、テキストを変えない定義については同じ規則に従う：そのどれかの中の名前が別のものを読むようになる `add`・`replace`・`edit`・`patch apply`・`patch revert` は拒否され、何も書き込まれない。呼び出しが読むものには組み込み関数も数え、型の名前が読むものには、プログラムが同じ名前で宣言できる標準の型（[E0231](./errors.md#e0231-reserved-type-name)）も数える。プログラムは `fn random` を宣言でき、`random` の呼び出しは以後その `fn` に届く（[言語 §1.8.5](./language.md#_1-8-5-calling-from-tile-reducer)）。そこで、`reducer.go` が組み込みを呼んでいるファイルでは、`kumiki add fn random '() -> Float = 0.5'` は `add rejected: reducer.go names random at 2:40, where it reads the builtin random and would read fn.random instead` を出して `1` で終了する。どの定義も `random` を呼んでいなければ、同じ `add` は書き込まれる。逆の向きにも同じ規則が働く：`fn random` を宣言しているファイルで、それを `fn dice` と綴り直す `edit` は、`random` の呼び出しを組み込みに委ねることになるので拒否される。書き込みの前か後に何も読まない名前は縛られない。書き込みの前に `check` がエラーを報告する定義の中の名前も同じである：そのような定義に必要なものを加えることが、その修正だからである。
+ほかの書き込み op も、テキストを変えない定義については同じ規則に従う：そのどれかの中の名前が別のものを読むようになる `add`・`replace`・`edit`・`patch apply`・`patch revert` は拒否され、何も書き込まれない。呼び出しが読むものには組み込み関数も数え、型の名前が読むものには、プログラムが同じ名前で宣言できる標準の型（[E0231](./errors.md#e0231-reserved-type-name)）も数える。プログラムは `fn random` を宣言でき、`random` の呼び出しは以後その `fn` に届く（[言語 §1.8.5](./language.md#_1-8-5-calling-from-tile-reducer)）。そこで、`reducer.go` が組み込みを呼んでいるファイルでは、`kumiki add app.kumiki fn random '() -> Float = 0.5'` は `add rejected: reducer.go names random at 2:40, where it reads the builtin random and would read fn.random instead` を出して `1` で終了する。どの定義も `random` を呼んでいなければ、同じ `add` は書き込まれる。逆の向きにも同じ規則が働く：`fn random` を宣言しているファイルで、それを `fn dice` と綴り直す `edit` は、`random` の呼び出しを組み込みに委ねることになるので拒否される。書き込みの前か後に何も読まない名前は縛られない。書き込みの前に `check` がエラーを報告する定義の中の名前も同じである：そのような定義に必要なものを加えることが、その修正だからである。
 
-`replace`・`edit`・`remove`・`rename` は、`kumiki view` が出力するとおりの定義のテキスト（§9.2.1）、すなわち最初のトークンから最後のトークンまでに対して働く。`replace` と `edit` はそのテキストを書き換えるので、同じ行にある別の定義も、最後のトークンの後のコメントもそのまま残る。`edit` は `find` のテキストをそのテキストの中だけで探し、`body:<n>` のキーが指す行もその中で数える。新しいテキストが他の定義を 1 つでも変えてしまう `replace` や `edit` は拒否され、何も書き込まれない：`slot c : Int = 2   fn helper(x: Int) -> Int = x + 1` という行で、本体 `Int = 3 # was 2` は `fn helper` をそのコメントの中に入れてしまうので、`kumiki replace slot.c 'Int = 3 # was 2'` は `replace rejected: writing slot.c would change fn.helper too` を出して `1` で終了する。新しいテキストが持ち込む定義は変更ではなく追加なので、本体が続けて新しい定義を書くことは引き続きできる（§9.8.3）。`remove` は、定義が占める行を他の定義が共有していなければ、その行をコメントも含めて取り除く。共有していれば、定義のテキストと、行を共有する定義との間の空白を取り除く。両側の定義と共有しているときは、前の定義との間の空白である：`fn helper(x: Int) -> Int = x + 1   slot c : Int = 2` という行で、`remove slot.c` は `fn helper(x: Int) -> Int = x + 1` を、`remove fn.helper` は `slot c : Int = 2` を残し、`slot a : Int = 0   slot b : Int = 1   slot c : Int = 2` という行で、`remove slot.b` は `slot a : Int = 0   slot c : Int = 2` を残す。`rename` は定義自身の名前を、キーワードの次のトークンとして、それがどの行にあっても見つける。
+`replace`・`edit`・`remove`・`rename` は、`kumiki view` が出力するとおりの定義のテキスト（§9.2.1）、すなわち最初のトークンから最後のトークンまでに対して働く。`replace` と `edit` はそのテキストを書き換えるので、同じ行にある別の定義も、最後のトークンの後のコメントもそのまま残る。`edit` は `find` のテキストをそのテキストの中だけで探し、`body:<n>` のキーが指す行もその中で数える。新しいテキストが他の定義を 1 つでも変えてしまう `replace` や `edit` は拒否され、何も書き込まれない：`slot c : Int = 2   fn helper(x: Int) -> Int = x + 1` という行で、本体 `Int = 3 # was 2` は `fn helper` をそのコメントの中に入れてしまうので、`kumiki replace app.kumiki slot.c 'Int = 3 # was 2'` は `replace rejected: writing slot.c would change fn.helper too` を出して `1` で終了する。新しいテキストが持ち込む定義は変更ではなく追加なので、本体が続けて新しい定義を書くことは引き続きできる（§9.8.3）。`remove` は、定義が占める行を他の定義が共有していなければ、その行をコメントも含めて取り除く。共有していれば、定義のテキストと、行を共有する定義との間の空白を取り除く。両側の定義と共有しているときは、前の定義との間の空白である：`fn helper(x: Int) -> Int = x + 1   slot c : Int = 2` という行で、`remove slot.c` は `fn helper(x: Int) -> Int = x + 1` を、`remove fn.helper` は `slot c : Int = 2` を残し、`slot a : Int = 0   slot b : Int = 1   slot c : Int = 2` という行で、`remove slot.b` は `slot a : Int = 0   slot c : Int = 2` を残す。`rename` は定義自身の名前を、キーワードの次のトークンとして、それがどの行にあっても見つける。
 
 書き込み op は、それが残すプログラムを再パース・再型検査して検証され、**その op が増やす `severity: "error"` の診断があれば拒否される**。そのときは何も書き込まれない。前からプログラムにあったエラーは、どの定義の中にあっても op を拒否する理由にはならないので、エラーが 2 つあるプログラムは定義を 1 つずつ直せる。残ったエラーは op の答えに並ぶ。前後のエラーは、コード・メッセージ・それがある定義が同じなら、テキストがどこへ動いていても同じエラーである。`rename` の後では、古い名前を新しい名前に置き換えて比べる。したがって、ある定義のエラーを無くして同じようなエラーを別の定義に起こす op は拒否される。未定義の名前があるためだけに `check` が報告するものは、その名前のエラーの続きなので、並べては表示しない。
 
@@ -90,9 +125,9 @@ replace rejected: Validation failed: it would add 1 error; nothing was written (
   already there: E0201 at 2:16 in slot.b: Expected Int but got Text
 ```
 
-プログラムは定義を 1 つずつ積み上げて構築されるため、`app` が入るまでは app 不在の状態が続く。したがって **`E0003 missing-app` は書き込み op を拒否させず、op の答えにも並ばない**。完成したアプリケーションかどうかは `kumiki check` が報告するものであり、編集途中のグラフが既に満たしているべき条件ではない。
+プログラムは定義を 1 つずつ積み上げて構築されるため、`app` が入るまでは app 不在の状態が続く。したがって **`E0003 missing-app` は書き込み op を拒否させず、op の答えにも並ばない**。完成したアプリケーションかどうかは `kumiki check` が報告するものであり、編集途中のプログラムが既に満たしているべき条件ではない。
 
-`patch apply` は複数の op を 1 つにまとめた書き込みで、1 つの op ではできない変更のためにある。slot の型と、それに書き込む reducer は一緒に変えなければならない。ops ファイルは 1 行に op を 1 つ持ち、形は op ログが記録するもの（[§9.3](#_9-3-crdt-op-の形式)）と同じで、`op`・`layer`・`name` とその op に必要なものがあれば足りる。それぞれの op は、前の op が残したプログラムに対して働く。op と op の間のプログラムは構文解析できなければならないが、ほかのエラーはあってよい：**検証は最後の op の後に一度だけ**、上の規則で、最初の op の前のプログラムと比べて行われる。すべてが書き込まれてそれぞれ自分の `op-id` でログに残るか、1 つも書き込まれないかのどちらかである。次のバンドルは、どちらの op も単独では拒否されるプログラムに適用できる：
+`patch apply` は複数の op を 1 つにまとめた書き込みで、1 つの op ではできない変更のためにある。slot の型と、それに書き込む reducer は一緒に変えなければならない。ops ファイルは 1 行に op を 1 つ持ち、形は op ログが記録するもの（[§9.3](#_9-3-op-の形式)）と同じで、`op`・`layer`・`name` とその op に必要なものがあれば足りる。それぞれの op は、前の op が残したプログラムに対して働く。op と op の間のプログラムは構文解析できなければならないが、ほかのエラーはあってよい：**検証は最後の op の後に一度だけ**、上の規則で、最初の op の前のプログラムと比べて行われる。すべてが書き込まれてそれぞれ自分の `op-id` でログに残るか、1 つも書き込まれないかのどちらかである。次のバンドルは、どちらの op も単独では拒否されるプログラムに適用できる：
 
 ```jsonl
 {"op": "replace", "layer": "slot", "name": "n", "body": "Bool = false"}
@@ -114,26 +149,35 @@ op ログ `<file>.kumiki-ops.jsonl` は 1 行に 1 つの op を持ち、各行�
 ### 9.2.3 検証系
 
 ```bash
-kumiki check                       # 型・参照・effect 全部
-kumiki check --types               # 型のみ
-kumiki check --refs                # 参照整合性のみ
-kumiki check --effects             # capability・policy 整合性のみ
-kumiki check --a11y                # アクセシビリティ規約
+kumiki check app.kumiki                        # 型・参照・effect 全部
+kumiki check app.kumiki --types                # 型のみ
+kumiki check app.kumiki --refs                 # 参照整合性のみ
+kumiki check app.kumiki --effects              # capability・policy 整合性のみ
+kumiki check app.kumiki --strict-a11y          # 全部と、アクセシビリティ規約
+kumiki check app.kumiki --strict-icons         # 全部と、どのアイコンセットにも無いアイコン名
+kumiki check app.kumiki --strict-selector-id   # 全部と、どの id にも一致しえない ui.<event>(Tile#id)
+kumiki check app.kumiki --json                 # プログラムが読むための、JSON の診断
 ```
 
 3 つの絞り込みフラグは「どの種類の誤りか」という 1 本の軸で選ぶ。フラグは残すものを指定するので合成される — `--types --refs` は片方ではなく両方の帯を報告する。構造（`E00xx`）、オプトイン検査とテスト DSL 不変条件（`E07xx`）、ランタイムハザード（`E08xx`）はその軸に乗っていない — どのフラグも選択しないため、**どの絞り込みでも必ず報告される**。フラグが決められるのは「どの種類の誤りを聞きたいか」であって、エントリポイントの無いプログラムを健全に見せることはできない。
 
+`--json` は、ほかのフラグが残す診断を 1 つの JSON 配列として stdout に出力する。診断が無ければ `[]` で、stdout にはそれ以外を出力しない。形は [§9.6](#_9-6-error-codes-and-automatic-repair) にある。終了コードは、同じコマンドを `--json` なしで実行したときと同じである。構文解析できないプログラムは 1 つの診断 [E0000](./errors.md#e0000-parse-error) になる。そのパスにプログラムが無い、プロジェクトの `kumiki.caps.json` が読めないなどで何も検査できなかったときは、stdout は空のままで、理由は stderr に出力され、終了コードは `1` になる。空の stdout が「エラーなし」を意味することはない。
+
 ### 9.2.4 修正補助
 
 ```bash
-kumiki fix --auto-patch <error-id>          # エラーを自動修正する CRDT op を提案
-kumiki fix --apply                          # 提案をそのまま適用
-kumiki fix --interactive                    # 提案を 1 つずつ確認しながら適用
+kumiki fix app.kumiki                                # 各診断と、あればその修復
+kumiki fix app.kumiki E0103                          # 1 つのコードの診断
+kumiki fix app.kumiki --apply                        # 修復を書き込む
+kumiki fix app.kumiki --auto-patch addsOne           # 失敗するテスト `addsOne` を通す編集
+kumiki fix app.kumiki --auto-patch addsOne --apply   # それを書き込む
 ```
+
+どのコードに修復があるかは[自動修正のカバレッジ](./errors.md#auto-patch-coverage)が、失敗するテストから何を修復できるかは[テスト §8.7.2](./testing.md#_8-7-2-fixing-from-a-failing-test) が述べる。`--apply` が無ければ、`fix` は何も書き込まない。
 
 ### 9.2.5 終了コード
 
-どの verb も終了コードで結果を報告する。出力のうちシェルが読むのはそこだけだからである。`kumiki fix --apply && kumiki build …` はファイルが壊れたままなら止まらなければならないし、`kumiki test app.kumiki 'checkout-*'` は渡された名前がどのテストにも一致しなければ失敗しなければならない。
+どの verb も終了コードで結果を報告する。出力のうちシェルが読むのはそこだけだからである。`kumiki fix app.kumiki --apply && kumiki build app.kumiki dist` はファイルが壊れたままなら止まらなければならないし、`kumiki test app.kumiki 'checkout-*'` は渡された名前がどのテストにも一致しなければ失敗しなければならない。
 
 | code | 意味 |
 |---|---|
@@ -191,7 +235,7 @@ kumiki --version             # CLI のバージョン。上の verb が答える
 
 同じ名前の MCP ツール（§9.7）は同じ写しから答える。`kumiki_skills_get`・`kumiki_explain`・`kumiki_spec_get` は verb が出力するテキストを返し、一覧のツールは verb の見出しを付けずに 1 行に 1 項目を返す。どれにも無い名前や、写しが無いことは、verb のメッセージを持つ `isError` の結果になる。
 
-## 9.3 CRDT op の形式
+## 9.3 op の形式
 
 ### 9.3.1 op の種類
 
@@ -199,13 +243,15 @@ kumiki --version             # CLI のバージョン。上の verb が答える
 |---|---|
 | `add` | 新規定義追加 |
 | `replace` | 定義本体を差し替え |
-| `edit` | 定義の一部編集（field 更新、reducer の do= 内文の追加削除など） |
-| `rename` | 名前変更（hash 不変、参照は別 op で更新）|
-| `remove` | 定義削除（dependent ops 自動生成） |
-| `link` | 参照追加（明示） |
-| `unlink` | 参照削除（明示） |
+| `edit` | 定義のテキストの一部を変更 |
+| `rename` | 定義とそれへのすべての参照の名前を変更（hash 不変） |
+| `remove` | 定義を削除。複数なら 1 つの op |
+
+`patch revert` も、ほかの op を取り消す op をこのどれかとして記録する。
 
 ### 9.3.2 wire format
+
+op ログ `<file>.kumiki-ops.jsonl` が記録する op。ログでは 1 行に書かれる：
 
 ```json
 {
@@ -214,10 +260,10 @@ kumiki --version             # CLI のバージョン。上の verb が答える
   "name": "todos",
   "body": "Map(TodoId, Todo) = {}",
   "author": "agent:claude-1",
-  "ts": 1779884546123,
-  "op-id": "op_01JC...",
-  "parent-ops": ["op_01JB..."],
-  "depends-on": ["type:TodoId@h:9ab3...", "type:Todo@h:7cde..."]
+  "ts": 1798482845462,
+  "op-id": "op_01MAYYWQRPZ0W1M9K6BYN129XE",
+  "parent-ops": ["op_01MAYYWQ9JZ9QBQSJTYQP8PSFA"],
+  "depends-on": ["type:TodoId@h:4ce558ba68888971", "type:Todo@h:22e063467235bb30"]
 }
 ```
 
@@ -228,11 +274,11 @@ kumiki --version             # CLI のバージョン。上の verb が答える
 | `name` | 対象名 |
 | `body` | 新本体（add/replace で必須）。形は [§9.2.2](#_9-2-2-write-commands) のとおり。tile と type の body は常に節やパラメータを書き、それらが無ければ `=` から始まる（`= heading("Hi")`）。そのため `patch apply` は、定義がその後どんな節を得ていても、op が書いた定義を書く |
 | `prev` | `replace` と `edit` のみ：op の前の定義のテキスト。ファイルにあったとおりの、最初のトークンから最後のトークンまで（`slot   count  : N    = 0` など）。`patch revert` はこれを op が書いたものの位置に書き戻す。すなわち定義と、op の body や patch の終わりにあった、定義の後のコメントや空行である（ファイルがそれらを op が書いたとおりに持っている限り）。したがって手で書いた節のようにどのログの body にも無い節やパラメータも戻り、名前と本体の間にあったもの（名前の後のコメント、改行など）も戻る。`patch revert` が記録する `replace` は、定義の後にあったものも含めて上書きしたすべてのテキストを `prev` に記録するので、その revert を revert するとそれも戻る |
-| `author` | 発行エージェント |
+| `author` | op を発行したエージェント。環境変数 `KUMIKI_AUTHOR` の値で、無ければ `agent:local` |
 | `ts` | 発行時刻（UNIX ms） |
 | `op-id` | op の ULID |
-| `parent-ops` | この op が依拠する直前 op の id（CRDT 順序保証） |
-| `depends-on` | 本体が参照する他定義の hash（参照整合性検証用） |
+| `parent-ops` | この op の前に記録された op の `op-id`。ログの最初の op では空 |
+| `depends-on` | 本体が参照する定義。それぞれ、op を発行した時点の hash を付ける |
 | `removed` | cascade したか、複数の定義を名指しした `remove` のみ：op が削除したすべての定義。要求された定義が、与えられた順に先頭に並ぶ（[§9.4.1](#_9-4-1-pre-check-at-op-issuance)） |
 | `bodies` | `remove` のみ：op が削除したすべての定義を `{layer, name, body, text, after, gap, last}` として記録する。要求された定義が先頭。削除時点の本体、remove が切り取ったとおりのテキスト（定義が占めていた行をコメントも含めて。そのどれかをその時点でまだ他の定義が共有していた場合は、最初のトークンから最後のトークンまで）、ファイル内でその直前にあった定義（`after`。最初の定義には無い）、その定義の終わり（またはファイルの先頭）からこの定義の最初の行までの間にあった行の数（`gap`。その定義が終わる行から始まっていた場合は 0）、そして最後の行が改行の無いままファイルを終えていたときの `last: true`（その行で後に続く別の定義がファイルを終えていた場合も含む。そうでなければ無い）である。`patch revert` はこれを復元する（[§9.4.1](#_9-4-1-pre-check-at-op-issuance)） |
 | `with` | `add` のみ：同じ op で追加される他の定義 `{layer, name, body}`。複数を取り除いた `remove` の revert が残りの定義を復元する手段 |
@@ -243,42 +289,23 @@ kumiki --version             # CLI のバージョン。上の verb が答える
 
 `<layer> <name>` で始まらない `prev` は、以前のバージョンが記録したとおり定義の本体を持っており、`patch revert` はそれを `replace` の body として書き戻す。`prev` 無しで記録された `replace` や `edit` の `patch revert` は、ログがその定義について持つ直近の body を使う。そこにある tile や type の body が節やパラメータを書いていなければ、`replace` と同じく定義が持つものが残る。`<layer> <name>` で始まる、定義全体であるログの body は、その定義を名指しして拒否され、何も書き込まれない。
 
-### 9.3.3 op の収束保証
-
-Kumiki graph は **Add-Wins LWW-Map**（最終書き込み勝ち + 削除より追加優先）。
-
-- 同名 add が複数エージェントから来た場合: `op-id` の辞書順で勝者決定
-- add と remove が交差: add 勝ち（dangling reference になるくらいなら残す）
-- replace 同士: ts 新しい方が勝つ
-- rename と remove: rename 勝ち
-
-これらは数学的に収束保証される。が、**意味的整合性は別途検査が必要**（次節）。
-
 ## 9.4 参照整合性の強制
 
-CRDT が構文収束を保証しても、**意味的衝突**は別問題：
+存在しない定義への参照が書き込まれることはない。2 つのエージェントが 1 つのプログラムで作業しているとする：
 
-- A: `kumiki remove slot.draft`
-- B: `kumiki add tile.NewForm input(bind=draft)`
+- A: `kumiki remove app.kumiki slot.draft`
+- B: `kumiki add app.kumiki tile NewForm 'input(bind=draft)'`
 
-両方が CRDT として収束したあと、`tile.NewForm` から `slot.draft` への参照が dangling になる。
-
-Kumiki はこれを **2 段階で防ぐ**：
+どちらの op も、両者が読んだプログラムの上では正しいが、両方が入ると `tile.NewForm` に何も指さない参照が残る。1 つのプログラムへの書き込みは順番に行われ（§9.2.2）、それぞれ自分の番が来た時点のプログラムに対して検査されるので、後になった op が拒否される。A の op なら `tile.NewForm` が `slot.draft` を参照しているため、B の op なら `draft` が未定義だからである。
 
 ### 9.4.1 op 発行時の事前検査 {#_9-4-1-pre-check-at-op-issuance}
 
 ```bash
-kumiki remove slot.draft
-# Error: cannot remove slot.draft (referenced by 3 tiles, 2 reducers)
-#   tile.NewForm:1
-#   tile.Compose:4
-#   tile.SearchBox:1
-#   reducer.submitNew:2
-#   reducer.clearDraft:1
-# Use --cascade to remove all dependents, or --force to leave dangling
+kumiki remove app.kumiki slot.draft
+# Error: Cannot remove slot.draft: 2 references (reducer.clearDraft:4, tile.NewForm:6). Name what refers to it in the same remove, or re-run with --cascade.
 ```
 
-`--cascade` で依存元も同一 op バンドルに含めて remove する。依存元とは、remove する定義を直接または推移的に参照するすべての定義であり、`app` も含まれうる。remove する定義が参照している定義は、それ自身も依存元でない限り残る。`--force` は dangling 許容（warning 出力）。
+`--cascade` を付けると、依存元も同じ op で remove する。依存元とは、remove する定義を直接または推移的に参照するすべての定義であり、`app` も含まれうる。remove する定義が参照している定義は、それ自身も依存元でない限り残る。
 
 複数の名前は 1 つの op として remove され、検査するのはその外からの参照である：
 
@@ -289,7 +316,7 @@ kumiki remove app.kumiki reducer.go tile.B
 
 ボタンとそれを処理する reducer は互いを参照するので、どちらも単独では消せず、`--cascade` ではボタンを表示するすべての tile も消える。並べて名指しすれば両方が消える。ほかの定義がそのどれかを参照していれば op は拒否され、その参照を名指しして何も書き込まない。`--cascade` を付けると、名指しした各定義の依存元も消える。同じ名前を 2 度書いても 1 度と数える。
 
-[標準 effect](./stdlib.md#_2-6-標準-effect) の名前で宣言された `effect`（[E0234](./errors.md#e0234-reserved-effect-name)）には依存元が無い。宣言がなくなってもその名前は組み込みのものであり続けるので、それを使う `emit`・`app.init` のエントリ・`on=<name>.ok` / `.err` の reducer は dangling にならない：`kumiki remove effect.navigate` は `--cascade` の有無によらず宣言だけを削除する。残るプログラムは他の編集と同じく検証されるので、組み込みが受け取らない引数を渡す `emit` か `app.init` のエントリがあるとき、または `app.caps` に組み込みの capability が無いとき、remove は拒否される。標準 effect の名前で宣言された 2 つ目の effect の `E0234` のように、プログラムにほかのエラーがある間も拒否される。そのようなプログラムでは、ファイル上で宣言を直接削除する。
+[標準 effect](./stdlib.md#_2-6-標準-effect) の名前で宣言された `effect`（[E0234](./errors.md#e0234-reserved-effect-name)）には依存元が無い。宣言がなくなってもその名前は組み込みのものであり続けるので、それを使う `emit`・`app.init` のエントリ・`on=<name>.ok` / `.err` の reducer は dangling にならない：`kumiki remove app.kumiki effect.navigate` は `--cascade` の有無によらず宣言だけを削除する。残るプログラムは他の編集と同じく検証されるので、組み込みが受け取らない引数を渡す `emit` か `app.init` のエントリがあるとき、または `app.caps` に組み込みの capability が無いとき、remove は拒否される。標準 effect の名前で宣言された 2 つ目の effect の `E0234` のように、プログラムにほかのエラーがある間も拒否される。そのようなプログラムでは、ファイル上で宣言を直接削除する。
 
 その remove の `kumiki patch revert` は、予約された名前で effect を宣言し直すことになるので拒否される。
 
@@ -297,33 +324,16 @@ cascade の、または複数の名前の `remove` op は、取り除いたす�
 
 その `add` を revert すると、それが追加した集合、すなわち名前付きの定義と `with` のすべての要素を、ちょうどそのとおりに取り除く。現在その定義を参照しているものから集合を導き直すことはしないので、もう依存していない要素も取り除かれる。その後に rename された要素は新しい名前で取り除かれる（[§9.5.3](#_9-5-3-names-at-display-time)）。要素がもうファイルにない（その後に remove された）場合、集合の外の定義が要素を参照している場合は、何も書き込む前に拒否される。エラーはそのような参照をそれぞれ `<外の定義> references <要素>` として名指しする。要素が他のエージェントにロックされている場合も、他の op と同じく拒否される（[§9.8.3](#_9-8-3-task-boundaries)）：ファイルはバイト単位で元のままで、op は記録されない。復元する `add` が戻す各定義についても同じである。`removed` を持つ `remove` を `patch apply` した場合も同じく、記録された集合を同じ拒否条件のもとで取り除く。
 
-### 9.4.2 op 適用時の事後検査
-
-複数エージェントの op が同時に着信した場合、**graph store はトランザクション境界で参照検査**を実行：
-
-```
-transaction begin
-  apply op_A (remove slot.draft)
-  apply op_B (add tile.NewForm with ref to draft)
-check refs
-  -> dangling: tile.NewForm -> slot.draft
-resolve:
-  policy=strict: rollback both ops, mark as conflict
-  policy=heal:   add slot.draft back with default value, log conflict
-  policy=warn:   apply both, mark warning, emit notification
-transaction commit
-```
-
-resolve policy は `kumiki config conflict-policy <strict|heal|warn>` で設定。デフォルト `strict`。
-
 ## 9.5 hash 計算と参照解決
 
 ### 9.5.1 hash 計算
 
 ```
-canonical(body) = AST正規化 (識別子は型hash+位置に置換、フィールド名アルファベット順、空白除去)
-hash(def) = blake3(canonical(def.body) ⊕ hash(dep1) ⊕ hash(dep2) ⊕ ...)
+canonical(body) = 本体のトークン列。定義への参照は、そのレイヤと hash に置き換える
+hash(def)       = sha256(canonical(def.body), 直接の依存先の hash を並べたもの)
 ```
+
+`kumiki view --hash` は最初の 16 桁（16 進）を出力する。
 
 hash にはどの定義の名前も含まれない。定義自身の名前は除かれ、他の定義への参照はその綴りではなく参照先の hash として数えられる。空白とコメントも含まれない。したがって rename は、rename された定義とそれを参照するすべての定義の hash を変えない。空白やコメントの変更も同じである。rename の前に記録された `depends-on` のダイジェストは、rename の後も依存先の `kumiki view --hash` と一致する。本体の意味の変更（`Int = 0` を `Int = 1` にする）は、その定義とそれに依存するすべての定義の hash を変える。ただし下記の既知の例外が 1 つある。`slot a : Int = 0` と `slot b : Int = 0` のように名前だけが異なる 2 つの定義は、同じ hash を持つ。hash は定義の最初のトークンから最後のトークンまでのテキスト（§9.2.1）を読むので、定義が自分だけの行にあっても、他の定義と共有する行にあっても同じである。
 
@@ -333,75 +343,69 @@ hash にはどの定義の名前も含まれない。定義自身の名前は除
 
 ### 9.5.2 参照解決
 
-ソーステキストの `users` のような名前参照は graph store 内では `slot:hash:9ab3c1...` として記録される。
+プログラムのテキストは定義を名前で参照し、op ログも同じである。名前が何を指すかは、verb が必要とするたびに、チェッカとビルドの規則でプログラムから読み取られる：
 
-- 名前 → hash 解決はコンパイル時 / op 適用時に行う
-- 同名でも依存先が変われば別 hash
-- リネームは `(rename, name-old, name-new)` op のみ。hash は不変
 - tile の位置に書いた名前（`column(leaf)`）は、slot や `fn` が同じ名前を持っていてもその名前の tile を指し、値の位置（`text(leaf)`）では値を指す（[言語 §1.7.1](./language.md#_1-7-1-構文)）ので、`refs`・`rename`・`remove --cascade` はチェッカとビルドがそこで解決する定義に従う
 - tile の位置（`when` / `if` / `for` / `match` の腕、コンテナの子、tile の本体、tile-test の `expect`）では、プログラムが定義する tile が持たない名前はその名前の slot か `fn` を指し、チェッカはそこでそれを tile でない値として報告する（[E0128](./errors.md#e0128-value-as-child)）。単独で書いた builtin tile の名前も、slot か `fn` がその名前を持てばそれを指す（`slot divider` の横の `when(c, divider)`）。呼び出しや prop ブロックを付けると（`divider()`）builtin で、何も指さない。その名前のスコープ内の束縛はローカルで、これも何も指さない。よって `refs` はその読みを挙げ、`rename` はそれを書き換える：rename は引き続き拒否されるが、古い名前への E0105 ではなく、新しい名前でのプログラム自身の E0128 による。プログラムが定義する tile が持つ新しい名前は、その読みがその tile を読むようになるのでそれより前に拒否され、読みが呼び出しのときは builtin tile の名前も同じである（`twice()` が `divider()` になる）（§9.2.2）
 
 ### 9.5.3 表示時の名前 {#_9-5-3-names-at-display-time}
 
-`kumiki view` で取り出すと hash は人間可読名に戻される（**ラベル**）。
+op ログは、op を記録した時点の名前で定義を指し、`view --history` と `patch revert` はそこから今の名前までたどる。rename が変えるのは定義の名前であり、どの定義であるかではない。remove は定義を終わらせる：その後にその名前で add された定義や、その名前へ rename された定義は、別の定義である。同じ定義を戻すのはその remove の `kumiki patch revert` だけで、それが記録する `add` が `reverts` でそのことを示す（§9.3.2）。したがって remove をまたいで op を逆順に取り消せる。remove を取り消した後は、それより前の op の `patch revert` は、定義が一度も無くならなかったかのように作用し、`view --history` は remove より前の op、remove、復元を列挙する。2 回以上取り消された remove はそのたびに写しを戻すので、その定義は、まだファイルにある写しのうち最後に戻されたものになる。ほかの写しはそのまま残り、定義が終わるのは写しがすべて無くなったときである。`kumiki rename app.kumiki slot.count total` の後は次のようになる：
 
-rename が動かすのはラベルであり、定義ではない。remove は定義を終わらせる：その後にその名前で add された定義や、その名前へ rename された定義は、別の定義である。同じ定義を戻すのはその remove の `kumiki patch revert` だけで、それが記録する `add` が `reverts` でそのことを示す（§9.3.2）。したがって remove をまたいで op を逆順に取り消せる。remove を取り消した後は、それより前の op の `patch revert` は、定義が一度も無くならなかったかのように作用し、`view --history` は remove より前の op、remove、復元を列挙する。2 回以上取り消された remove はそのたびに写しを戻すので、その定義は、まだファイルにある写しのうち最後に戻されたものになる。ほかの写しはそのまま残り、定義が終わるのは写しがすべて無くなったときである。`kumiki rename slot.count total` の後は次のようになる：
-
-- `kumiki view --history slot.total` は、定義が `slot.count` だった間の op（定義を add した op まで遡る）、rename、その後の op を順に列挙する。以前に `slot.total` という名前で、remove された定義の op も列挙されたままである。`slot.count` は、その名前の履歴として、その名前で行われた op を引き続き列挙する。以前に `slot.count` という名前で remove された定義の op もそこに含まれるが、`slot.total` はそれらを列挙しない。
+- `kumiki view app.kumiki slot.total --history` は、定義が `slot.count` だった間の op（定義を add した op まで遡る）、rename、その後の op を順に列挙する。以前に `slot.total` という名前で、remove された定義の op も列挙されたままである。`slot.count` は、その名前の履歴として、その名前で行われた op を引き続き列挙する。以前に `slot.count` という名前で remove された定義の op もそこに含まれるが、`slot.total` はそれらを列挙しない。
 - rename より前の op を `kumiki patch revert` すると、その定義の現在の名前に対して作用する。`slot.count` の `replace` を revert すると、以前の本体が `slot.total` に復元される。その後に別の定義が `slot.count` という名前を取っていても同じである。以前の本体は、op ログがそれを記録した時点で定義が持っていた名前で探される。その本体が定義自身を名指す箇所、すなわち自身の名前と、自身への各参照（再帰する型や fn）は、rename が書き換えるのと同じ位置で、定義の現在の名前で書かれる。したがって復元された本体は、以前の名前を今持っている定義ではなく、自身を参照する。
 - 後の op が remove した定義に対する op を `kumiki patch revert` すると、何も書き込む前に拒否され、定義を終わらせた op が名指しされる：`patch revert: <op> replaced slot.count, which is no longer in the program: <op> removed slot.count; nothing was written`。その remove が取り消されるまでは、現在その名前を何が持っていても同じであり、その後にその名前で add された定義やその名前へ rename された定義も含む。`reverts` が存在する前に記録された復元は何を取り消したかを示さないので、そこでは remove された定義は終わったままである。
 
-## 9.6 エラーコードと自動修復
+## 9.6 エラーコードと自動修復 {#_9-6-error-codes-and-automatic-repair}
 
-すべてのエラーは構造化されている：
+すべてのエラーは構造化されている。`tile.Rows` が `slot todos` の綴りを誤っているプログラムに対して、`kumiki check app.kumiki --json` は次を出力する：
 
 ```json
-{
-  "code": "E0103",
-  "kind": "undef-ref",
-  "location": "tile.TodoRow.body:2",
-  "message": "Reference to undefined slot 'usres'",
-  "suggestion": {
-    "kind": "did-you-mean",
-    "name": "users",
-    "similarity": 0.92
-  },
-  "auto-patch": {
-    "op": "edit",
-    "layer": "tile",
-    "name": "TodoRow",
-    "patch": {"body:2": "replace 'usres' -> 'users'"}
+[
+  {
+    "code": "E0103",
+    "kind": "undef-ref",
+    "message": "Reference to undefined name \"tods\"",
+    "file": "app.kumiki",
+    "line": 4,
+    "col": 12,
+    "definition": "tile.Rows",
+    "severity": "error"
   }
-}
+]
 ```
 
-この `edit` op は、`tile.TodoRow` の 2 行目（定義の最初の行から数える）にある最初の `usres` を置き換える。その行に `usres` が無い場合（エラーが報告された後にその行が変わった場合など）、op は失敗した他の書き込みと同じく拒否される（§9.2.5）：終了コードは `1` で、何も書き込まれず、何も記録されず、メッセージはそのテキストと行を名指しする。`{"find": …, "replace": …}` のパッチも、`find` が定義に無いときは同じく拒否される。
+各診断は[エラー](./errors.md#エラーの形)のフィールドを持ち、位置は `line` と `col`、`severity` は必ずある。加わるフィールドは 2 つである。`file` は診断のあるファイルで、プログラムのディレクトリからのパス、または 1 ファイルのプログラムならその名前である。`line` はそのファイルの先頭から数える。`definition` は診断のある定義の修飾名で、`view`・`replace`・`edit` がそのまま受け取る。構文解析できないプログラムや `app` の無いプログラムの診断のように、位置がどの定義の中でもなければ、このフィールドは無い。warning はエラーより先に並ぶ。
+
+修復はフィールドに含まれない。`kumiki fix app.kumiki` が、対象の診断の下に提案する。
+
+```text
+error E0103 undef-ref at 4:12: Reference to undefined name "tods"
+  fix: replace "tods" with "todos" at 4:12
+```
 
 ### 9.6.1 コードの定義場所
 
 [エラーコード仕様](./errors.md) が、すべてのコードを 1 箇所で規範的に定義する — 何が発生させ、どんなメッセージを持ち、どう直すか。ここでは再掲しない。表が 2 つあったせいで `E0302` は「effect の直接呼び出し」と「未知の capability」の両方を意味するようになった。どちらの文書を開いたかで意味が変わるコードは、errors.md が言うところの永続的な契約ではない。
 
-自動修復に関して見るべきは errors.md の **自動修復のカバレッジ** 表で、コードごとに `kumiki fix` が修復できるか、どの戦略で行うかを示す。下記のループはそれを消費する。
+自動修復に関して見るべきは errors.md の **自動修正のカバレッジ** 表で、コードごとに `kumiki fix` が修復できるか、どの戦略で行うかを示す。下記のループはそれを消費する。
 
 ### 9.6.2 自動修復ループ
 
 ```bash
-# AI agent script
-while true; do
-    errors=$(kumiki check --json)
-    if [ -z "$errors" ]; then break; fi
-    for err in $errors; do
-        if has_auto_patch "$err"; then
-            kumiki patch apply <(echo "$err" | jq .auto-patch)
-        else
-            # AI に修正を委ねる
-            echo "$err" | ai-fix
-        fi
-    done
+# app.kumiki のエラーが無くなれば 0、10 周しても残れば 1 で終了する。
+for round in $(seq 10); do
+    errors=$(kumiki check app.kumiki --json) && exit 0
+    [ -n "$errors" ] || exit 1                  # 何も検査されていない。理由は stderr にある
+    kumiki fix app.kumiki --apply && exit 0     # 修復が 1 つに決まるものに判断は要らない
+    kumiki check app.kumiki --json |
+        jq -c 'map(select(.severity == "error")) | first' |
+        ai-fix app.kumiki                       # エージェント。診断を受け取り、op を返す
 done
+exit 1
 ```
 
-`kumiki fix --auto-patch <code>` で auto-patch があるエラーは構造的に解決される。auto-patch がないエラーだけ AI のコンテキストに乗せて修正させる。
+`kumiki fix --apply` は[自動修正のカバレッジ](./errors.md#auto-patch-coverage)が挙げるものを修復し、エラーが残らなければ `0` で終了する。それが修復できないものだけが、エラー 1 つずつ AI のコンテキストに乗る。`ai-fix` はエージェントを表す：診断を読み、その `definition` を `kumiki view` で読み、`kumiki replace` などの op で答える。エラーを増やす op は拒否される（§9.2.2）ので、1 周の後にエラーが増えていることはない。
 
 ## 9.7 MCP サーバ {#_9-7-mcp-server}
 
@@ -462,22 +466,18 @@ AI からはファイル操作の代わりにこれらを呼ぶ。
 
 ## 9.8 エージェント並列開発プロトコル
 
-複数エージェントが同時に編集する際の協調：
+複数のエージェントが 1 つのプログラムを同時に編集するときの協調：
 
 ### 9.8.1 同時性
 
-- 各エージェントは **ローカル graph store のスナップショット**を持って作業
-- 出力は op バンドル
-- マスター graph store に op を push → CRDT で収束
+- op は、エージェントが読んだ時点ではなく、op を実行する時点のプログラムに対して行われる。書き込み系 verb は、プログラムを読み、op が残すものを検査し、書き込むまでの間、ファイルの書き込みロックを保持する（§9.2.2）。そのため複数のエージェントの op は 1 つずつ順に反映され、黙って失われるものはない。
+- op は 1 つの定義を名指しするので、同じファイルの別々の定義を変える 2 つのエージェントは、op がどの順に反映されても衝突しない。
+- 1 つの定義への 2 つの `replace` は、後のものが残る。ログには両方があり、後の op が上書きしたテキストはその `prev` である（§9.3.2）。
+- ブランチや worktree のようにプログラムの写しで作業するエージェントは、ほかのテキストファイルと同じ方法でそれらを合わせる。verb はプログラムをマージしない。
 
-### 9.8.2 ロックなし
+### 9.8.2 拒否された op
 
-graph store はロックを取らない。op はいつでも push 可能。ただし：
-
-- 参照整合性で reject される可能性あり
-- reject されたエージェントはマスターの最新を pull して再試行
-
-これはエージェント間の調整の話であり、定義を編集前に予約する者はいない。1 つの `.kumiki` ファイルへの書き込みは別の話で、書き込み系 verb はファイルそのものの上で順番を取る（§9.2.2）。そのため並行する op は反映されるか reject されるかのどちらかで、黙って失われることはない。
+定義を編集前に予約する者はいないので、エージェントが読んだ後にプログラムが変わっていることがある。もう正しくない op は、終了コード `1` で拒否され、何も書き込まれない（§9.2.2）：その定義が無くなった、参照するものが無くなった、`edit` が置き換えるテキストがもうそこに無い、などの場合である。そのときエージェントは定義を読み直して op を作り直す。
 
 ### 9.8.3 タスク境界 {#_9-8-3-task-boundaries}
 
@@ -489,13 +489,13 @@ agent-2: slot.user*,  reducer.user-*, tile.User*
 agent-3: slot.route,  reducer.route-*
 ```
 
-これは規約だが、Kumiki コンパイラに **ownership lock**（オプション）を追加できる：
+これは規約である。**ownership lock**（任意）を使うと、エージェントにそれを守らせられる：
 
 ```bash
 kumiki lock app.kumiki agent-1 'slot.todos*,reducer.todo-*'
 ```
 
-同名空間に他エージェントが op を出すと reject される。
+パターンに含まれる定義への、ほかのエージェントの op は拒否される。op がどのエージェントのものかは、発行した時点の `KUMIKI_AUTHOR` の値（`agent-1` など）による（§9.3.2）。
 
 パターンは、修飾名に対するグロブをカンマで区切って並べたものである。各グロブの前後の空白は無視され、空のグロブは取り除かれる。パターンは少なくとも 1 つのグロブを名指す：1 つも名指さないパターン（`','` など）は、ファイルを読む前に引数の形が誤っているものとして拒否され、コマンドは exit `2` となる（§9.2.5）。グロブの中で `*` はドットも含め任意の文字の並びを表し、それ以外の文字はその文字自身を表す。`lock` は、グロブのどれかが他のエージェントの保持するパターンと重なる場合、つまりドットをちょうど 1 つ持つ名前（すべての修飾名がこの形をしている）で両方にマッチしうるものがある場合を除いて、グロブをそのエージェントに与える。修飾名では、そのドットはレイヤと名前の間にあるものである。したがって、どの修飾名にもマッチしないグロブが拒否されることもある（`slot.count?` は `slot.*` と重なる）。そのようなグロブは何もロックしないので、失われるものはない。`slot.count` と `slot.*` は重なり、`slot.a*` と `slot.*b` も、どちらも他方を含んではいないが、ともに `slot.ab` にマッチするので重なる。`slot.a*` と `*.inc` は重ならない。両方にマッチするのは `slot.a.inc` のように 2 つ目のドットを持つ名前だけだからである。重なるパターンを与えると、両方にマッチする名前について各エージェントが相手のロックに拒否され、誰もそれを編集できなくなる。重なりがあれば要求全体が拒否される：コマンドは exit `1` となり、ロックファイルは変更されず、メッセージは重なったパターンとそれを保持するエージェントを名指しし、要求のどれも与えられなかったこと、そして保持者が先に `unlock` するか、重ならないグロブを求める必要があることを告げる。比較されるのは他のエージェントのパターンだけである：エージェント自身が保持するパターンと重なることを理由にグロブが拒否されることはない。`unlock` はエージェントが保持するすべてのパターンを解放する。何も保持していないエージェントに対しては exit `1` となり、ロックファイルは作成も書き換えもされず、メッセージはロックを保持しているエージェントを名指しする（1 つも無ければそう告げる）。すべての verb と同じく、`lock` と `unlock` はファイルの無いパスを拒否する（§9.2.5）。パスを打ち間違えたエージェントは、何も守らないロックを与えられるのではなく、そのことを告げられる。
 
@@ -505,18 +505,18 @@ kumiki lock app.kumiki agent-1 'slot.todos*,reducer.todo-*'
 
 ## 9.9 episode と op の関係
 
-実行時の episode log はビルド成果物に対して記録される。op は **ソース graph の編集履歴**。両者は分離されている：
+実行時の episode log はビルド成果物に対して記録される。op は **ソースの編集履歴**。両者は分離されている：
 
 | | op log | episode log |
 |---|---|---|
 | 対象 | ソース定義の変更 | 実行時の状態変化 |
-| 永続化先 | graph store | episode store |
-| 用途 | 並列開発・回帰検査 | デバッグ・replay test |
-| 単位 | CRDT op | reducer 実行 + effect 結果 |
+| 永続化先 | プログラムの隣の `<file>.kumiki-ops.jsonl` | `--episode-log` が指すファイル |
+| 用途 | 履歴（`view --history`）と取り消し（`patch revert`） | デバッグ・replay test |
+| 単位 | op | reducer 実行 + effect 結果 |
 
 → episode log は [ランタイム](./runtime.md)。
 
-## 9.10 ファイルシステムとの互換層 {#_9-10-filesystem-compatibility-layer}
+## 9.10 プログラムのファイル {#_9-10-filesystem-compatibility-layer}
 
 ディスク上のプログラムは、1 つの `.kumiki` ファイルか、プログラムのファイルを収めた、名前が `.kumiki` で終わるディレクトリである（[言語コア §1.1.2](./language.md#_1-1-2-the-files-of-a-program)）。すべての verb と、MCP ツールの `path` は、どちらも受け取る。ディレクトリでは次の点が違う：
 
@@ -530,44 +530,16 @@ kumiki lock app.kumiki agent-1 'slot.todos*,reducer.todo-*'
 
 定義を別のファイルへ移すのはテキストの編集であって、op ではない。名前もハッシュも参照も変わらず、履歴もそのまま続く。
 
-graph store を、定義ごとに 1 ファイルとして**このディレクトリに projection** することもできる：
-
-```
-project.kumiki/
-├── types/
-│   ├── User.kumiki
-│   └── TodoId.kumiki
-├── slots/
-│   └── todos.kumiki
-├── effects/
-│   └── loadTodo.kumiki
-├── reducers/
-│   └── add.kumiki
-├── tiles/
-│   ├── TodoRow.kumiki
-│   └── App.kumiki
-├── fns/
-│   └── matchFilter.kumiki
-└── .kumiki/
-    ├── store.crdt        ← CRDT graph 本体（バイナリ）
-    ├── op-log.jsonl
-    └── episode-log.jsonl
-```
-
-`kumiki sync` で双方向同期：ファイル編集 → op に変換 → store に適用、または store の変更 → ファイルに反映。
-
-これにより既存の Git ベースの workflow とも共存可能。ただし**真の互換性は graph store 側**にある。
-
 ## 9.11 設計上の判断記録
 
 | 判断 | 理由 |
 |---|---|
 | 編集はファイル diff ではなく構造化 op | 並列マージで意味的に安全 |
-| 参照整合性は op 発行時と適用時の 2 段階 | CRDT の意味的衝突を構造で防ぐ |
+| 参照整合性は op を書き込むとき、その時点のプログラムに対して検査 | それぞれは正しい 2 つの op が、何も指さない参照を残すことはない |
 | 自動修復ループ | AI のデバッグサイクルを構造で短縮 |
 | MCP サーバ提供 | AI エージェントから直接使える |
 | ownership lock オプション | 並列開発の規約を機械化 |
-| ファイル投影との互換 | 既存ツール (Git/エディタ) と共存 |
+| ソースは、普通のファイルに書かれたプログラムのテキスト | 既存ツール (Git/エディタ) と共存 |
 
 ---
 

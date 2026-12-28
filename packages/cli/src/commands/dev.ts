@@ -6,7 +6,7 @@ import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage, requireValue } from "./_shared/usage.ts";
 
 const USAGE =
-  "Usage: kumiki dev <input.kumiki> [--port <n>] [--base <path>] [--episode-log <file>] [--strict-a11y]";
+  "Usage: kumiki dev <file> [--port <n>] [--base <path>] [--episode-log <file>] [--strict-a11y]";
 
 function parsePort(raw: string): number {
   const n = Number(raw);
@@ -32,13 +32,13 @@ export function registerDev(program: Command): string {
   program
     .command("dev")
     .description("Run a Vite-backed dev server with HMR + episode/dev panel")
-    .argument("[input]", PROGRAM_ARG)
+    .argument("<file>", PROGRAM_ARG)
     .option("--port <n>", "TCP port to bind", parsePort)
     .option(...BASE_OPTION, parseBase)
     .option("--episode-log <path>", "append committed episodes here", parseEpisodeLog)
     .option("--strict-a11y", "promote a11y warnings to errors")
     .allowExcessArguments(false)
-    .action(async (input: string | undefined, options: DevOptions) => {
+    .action(async (input: string, options: DevOptions) => {
       if (!input) exitWithUsage(USAGE);
       const inputPath = sourceFileArg(input);
       const devOpts: DevCmdOptions = {

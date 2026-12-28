@@ -1,4 +1,12 @@
-import { type KumikiError, placeOf, severityOf } from "@kumikijs/compiler";
+import { basename } from "node:path";
+import {
+  type JsonDiagnostic,
+  type KumikiError,
+  placeOf,
+  severityOf,
+  toJsonDiagnostic,
+} from "@kumikijs/compiler";
+import { definitionAt, type Store } from "./store.ts";
 
 /** A `line:col` a message names, such as where E0103's name is declared later. */
 const POSITION_IN_MESSAGE = /\b\d+:\d+\b/g;
@@ -13,4 +21,43 @@ export function diagnosticKey(d: KumikiError): string {
 
 export function formatDiagnostic(d: KumikiError): string {
   return `${severityOf(d)} ${d.code} ${d.kind} at ${placeOf(d.pos)}: ${d.message}`;
+}
+
+/** A diagnostic in JSON that says where it is without the program at hand. */
+export type ProgramDiagnostic = JsonDiagnostic & {
+  /** From the program's directory, which for a program in one file is the one the file is in. */
+  file: string;
+  /** Its qualified name; absent where the place is in none, or the program did not parse. */
+  definition?: string;
+};
+
+/** `d` of the program at `path`; `store` is what it parsed to, and absent when it did not. */
+export function diagnosticInProgram(
+  path: string,
+  store: Store | undefined,
+  d: KumikiError,
+): ProgramDiagnostic {
+  const {
+    file = basename(path),
+    line,
+    col,
+    severity,
+    code,
+    kind,
+    message,
+    ...repair
+  } = toJsonDiagnostic(d);
+  // A program without an `app` is reported at its start, where some other definition may be.
+  const at = store && d.code !== "E0003" ? definitionAt(store, d.pos) : undefined;
+  return {
+    code,
+    kind,
+    message,
+    file,
+    line,
+    col,
+    ...(at ? { definition: `${at.layer}.${at.name}` } : {}),
+    ...repair,
+    severity,
+  };
 }
