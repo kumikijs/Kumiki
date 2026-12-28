@@ -1,0 +1,32 @@
+# Feature: what an `overlay` lays over its base takes the pointer only where it is drawn.
+#
+# The badge sits in a corner of the page, so the button and the field under the rest of its layer
+# answer as they would without it, and the badge answers a click of its own. The veil is as large
+# as the page and keeps the pointer from everything under it until it is lifted.
+
+slot saves  : Int  = 0
+slot reads  : Int  = 0
+slot name   : Text = ""
+slot veiled : Bool = false
+
+reducer save on=ui.click(Save)   do= saves := saves + 1
+reducer read on=ui.click(Badge)  do= reads := reads + 1
+reducer veil on=ui.click(Veil)   do= veiled := true
+reducer lift on=ui.click(Lift)   do= veiled := false
+
+tile Save  = button(text="save", id="save")
+tile Veil  = button(text="veil", id="veil")
+tile Name  = input(bind=name, id="name", aria={label: "name"})
+tile Badge = button(text="3 new", id="badge")
+tile Lift  = button(text="lift", id="lift")
+tile Cover = column(Lift) {w: "full", h: "full", justify: "end", bg: "#eee", id: "cover"}
+
+tile Page = column(Save, Veil, Name, text(saves.show + " saved, " + reads.show + " read"))
+            {h: 240, gap: "md"}
+
+tile App = overlay(Page, Badge, when(veiled, Cover)) {align: "top-right"}
+
+app OverlayPointer
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

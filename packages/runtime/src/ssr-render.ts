@@ -68,7 +68,7 @@ export function renderTileToString(node: TileNode): string {
           // The layer index counts the children that survive the filter, as the renderer's does: a `when` that renders nothing must not consume the base-layer slot.
           i === 0
             ? renderTileToString(child)
-            : `<div data-kumiki-tile="overlay-layer" style="${layer}">${renderTileToString(child)}</div>`,
+            : `<div data-kumiki-tile="overlay-layer" style="${layer}"><div style="display: contents; pointer-events: auto">${renderTileToString(child)}</div></div>`,
         )
         .join("");
       return el(node, "div", { "data-kumiki-tile": "overlay" }, inner);

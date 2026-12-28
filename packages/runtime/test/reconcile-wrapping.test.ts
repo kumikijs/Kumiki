@@ -3,7 +3,7 @@ import { mount } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { appOf } from "./helpers/app.ts";
 import { freshRoot } from "./helpers/dom.ts";
-import { childAt, keyedRowsApp, overlayLayers } from "./helpers/reconcile-apps.ts";
+import { childAt, keyedRowsApp, layeredTiles, overlayLayers } from "./helpers/reconcile-apps.ts";
 
 let root: HTMLElement;
 
@@ -19,7 +19,7 @@ function expectIntactLayers(overlay: HTMLElement, layerCount: number): void {
   const layers = overlayLayers(overlay);
   expect(layers.length).toBe(layerCount);
   for (const layer of layers) {
-    expect(layer.children.length).toBe(1);
+    expect(layeredTiles(layer).length).toBe(1);
     expect(layer.style.position).toBe("absolute");
   }
   expect((overlay.children[0] as HTMLElement).dataset.kumikiTile).toBe("text");
@@ -65,8 +65,7 @@ describe("an overlay's keyed children stay inside their layers", () => {
     app._rerender?.();
 
     expect(overlayLayers(overlay)[0]).toBe(layer);
-    expect(layer.children.length).toBe(1);
-    expect(childAt(layer, 0).tagName).toBe("H1");
+    expect(layeredTiles(layer).map((el) => el.tagName)).toEqual(["H1"]);
     expect(overlay.children.length).toBe(2);
     dispose();
   });
@@ -86,7 +85,11 @@ describe("an overlay's keyed children stay inside their layers", () => {
     secondKind = "heading";
     app._rerender?.();
     expectIntactLayers(overlay, 2);
-    expect(overlayLayers(overlay).map((l) => childAt(l, 0).tagName)).toEqual(["H1", "SPAN"]);
+    expect(
+      overlayLayers(overlay)
+        .flatMap(layeredTiles)
+        .map((el) => el.tagName),
+    ).toEqual(["H1", "SPAN"]);
     dispose();
   });
 

@@ -56,7 +56,14 @@ function wrapLayer(child: HTMLElement, overlay: { props?: TileProps }): HTMLElem
   coverParent(layer);
   layer.style.display = "flex";
   applyOverlayAlign(layer, overlayAlign(overlay));
-  layer.appendChild(child);
+  // The layer covers the base and only the child in it is there for the pointer. The child takes
+  // that from an element without a box, so whichever tile stands in for it later does too.
+  layer.style.pointerEvents = "none";
+  const seat = document.createElement("div");
+  seat.style.display = "contents";
+  seat.style.pointerEvents = "auto";
+  seat.appendChild(child);
+  layer.appendChild(seat);
   return layer;
 }
 
