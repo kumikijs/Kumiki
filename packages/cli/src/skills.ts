@@ -132,13 +132,36 @@ export function specDocs(roots: DocRoots = docRoots()): string[] {
   return markdownNames(roots.spec);
 }
 
-/** What `kumiki spec` prints. */
+/** A document's first top-level heading, or `""` when it opens with none. */
+function titleOf(text: string): string {
+  return /^# +(.+?) *$/m.exec(text)?.[1] ?? "";
+}
+
+/**
+ * What `kumiki spec` prints. The size and the directory are for a reader that pays for every line
+ * it reads: they say which documents not to print whole, and where to read part of one instead.
+ */
 export function specListing(roots: DocRoots = docRoots()): string {
+  const docs = specDocs(roots).map((name) => {
+    const text = readFileSync(join(roots.spec, `${name}.md`));
+    return {
+      name,
+      size: `${Math.ceil(text.byteLength / 1024)} KB`,
+      title: titleOf(text.toString("utf8")),
+    };
+  });
+  const name = Math.max(0, ...docs.map((d) => d.name.length));
+  const size = Math.max(0, ...docs.map((d) => d.size.length));
   return [
-    "The Kumiki spec this CLI ships with. Read a document with `kumiki spec <doc>`; `language`",
-    "is the one to read before writing Kumiki.",
+    "The Kumiki spec this CLI ships with. `kumiki spec <doc>` prints a document; `language` is the",
+    "one to read before writing Kumiki.",
     "",
-    ...specDocs(roots).map((d) => `  ${d}`),
+    ...docs.map((d) => `  ${d.name.padEnd(name)}  ${d.size.padStart(size)}  ${d.title}`.trimEnd()),
+    "",
+    "They are the Markdown files in:",
+    `  ${roots.spec}`,
+    "Most are long: search them there, or read the part you need, rather than printing one whole.",
+    "`kumiki explain E0201` prints one diagnostic's entry of `errors`.",
     "",
   ].join("\n");
 }

@@ -152,16 +152,19 @@ kumiki skills                # list the skills (also `kumiki skills list`)
 kumiki skills get author     # how to write a program, and the idioms that trip people up
 kumiki skills get debug      # how to read a diagnostic, use fix, and chase an app that misbehaves
 kumiki skills get iterate    # how to turn requirements into a scenario and loop until it passes
+kumiki skills get embed      # how to put an app into a page another tool builds
 kumiki explain E0201         # one diagnostic's entry in the error catalog
-kumiki spec                  # list the spec documents
+kumiki spec                  # list the spec documents, and say where the files are
 kumiki spec language         # one spec document, by its file name
+kumiki --version             # the version of the CLI, and so of what the verbs above answer with
 ```
 
 These three verbs are how an agent learns Kumiki from the toolchain it is about to use. Their answers come from the copy of this spec and of the skills that the CLI is built with, so they describe the compiler of the same version rather than whatever an agent remembers, and an installed `kumiki` answers without the repository. `KUMIKI_SPEC_DIR` points them at another copy of the spec; set but empty, it counts as unset.
 
 - **`skills`** — a skill is one Markdown file, named by its file name. Its frontmatter, in the shape of an agent skill, repeats the `name` and gives a `description` of when to read it. `kumiki skills` lists each with its description; `kumiki skills get <name>` prints the file whole.
 - **`explain`** — a code is read in either case and names the entry of [errors.md](./errors.md) under its heading: from that heading to the next entry or band, so the entry's own subsections come with it.
-- **`spec`** — a document is named by its file name, with or without `.md`.
+- **`spec`** — a document is named by its file name, with or without `.md`. With no document, the verb lists them, each with its size in KB and its title, which is its first heading, and then names the directory the files are in. Most documents are longer than a reader that pays for every line wants to print: the size says which, and the directory is where such a reader searches the files or reads part of one.
+- **`--version`** — `kumiki --version`, or `-V`, prints the version of the CLI's package on a line of its own and exits `0`. It is the version of the spec and the skills the three verbs read.
 
 A name none of them has exits `2`, and the message lists what there is — or, for `explain`, says that the code has no entry or is not a code. When the directory a verb reads has nothing in it — the skills, the spec, or the spec's `errors.md` for `explain` — the verb exits `1` and names the directory it looked in, rather than answering as if the name were unknown: that is a mistyped `KUMIKI_SPEC_DIR` or a build without its copies, not a question about the name.
 

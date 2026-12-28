@@ -105,7 +105,7 @@ pnpm kumiki check packages/examples/apps/01-counter/app.kumiki
 :::
 
 ::: details AI エージェントから操作する場合
-エージェントには `kumiki skills` を使わせてください。`kumiki skills get author` がプログラムの書き方、続いて `debug` と `iterate`、`kumiki explain E0201` が 1 つの診断の説明、`kumiki spec` が仕様文書の一覧で、どれもインストールした CLI から答えます。エージェントが自分で見つけられるようにするには、skill を入れます：`npx skills add kumikijs/Kumiki`。
+エージェントには `kumiki skills` を使わせてください。プログラムを書く・直す・検証する・組み込むときに読むものを一覧します。`kumiki explain E0201` が 1 つの診断の説明、`kumiki spec` が仕様文書の一覧で、どれもインストールした CLI から答えます。エージェントが自分で見つけられるようにするには、skill を入れます：`npx skills add kumikijs/Kumiki`。
 
-`@kumikijs/mcp` は check・build・定義単位の編集・スキル・診断の項目・仕様を MCP ツールとして公開しています。クライアントの設定例は [README](https://github.com/kumikijs/Kumiki/blob/main/packages/mcp/README.md) を参照してください。
+Claude Code のプラグイン、`AGENTS.md` に書く 1 節、MCP サーバーの設定は [AI エージェントと使う](./ai-agents.md) にあります。
 :::

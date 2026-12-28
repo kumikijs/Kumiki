@@ -23,7 +23,7 @@ Kumiki コンパイラと AI 編集ツールチェインを **MCP（Model Contex
 | `kumiki_auto_patch` | 失敗している `test` 1 つからファイルを修復する。提案のみ、または `apply` で書き込み |
 | `kumiki_history` | 定義に触れた op ログの項目 |
 | `kumiki_episode_list` / `kumiki_episode_tail` / `kumiki_episode` | ファイルの隣に記録された実行時 episode。要約の一覧、直近の全体、または id を指定した 1 件 |
-| `kumiki_skills_list` / `kumiki_skills_get` | Kumiki を書くためのスキル（`author` / `debug` / `iterate`）。1 行に 1 つの一覧、または `kumiki skills get` が出力する 1 つの全文 |
+| `kumiki_skills_list` / `kumiki_skills_get` | Kumiki を書くためのスキル（`author` / `debug` / `embed` / `iterate`）。1 行に 1 つの一覧、または `kumiki skills get` が出力する 1 つの全文 |
 | `kumiki_explain` | `kumiki explain` が出力するもの：エラーカタログの診断の項目（`E0201`） |
 | `kumiki_spec_list` / `kumiki_spec_get` / `kumiki_spec_search` | 仕様文書。1 行に 1 つの名前の一覧、または `kumiki spec` が出力する 1 つの全文。それらの検索 |
 
@@ -31,11 +31,26 @@ Kumiki コンパイラと AI 編集ツールチェインを **MCP（Model Contex
 
 ## 起動
 
+MCP クライアント（例: Claude Code）の設定。`npx` がサーバーを取得して実行します。Node 24 以降が必要です:
+
+```json
+{
+  "mcpServers": {
+    "kumiki": {
+      "command": "npx",
+      "args": ["-y", "@kumikijs/mcp"]
+    }
+  }
+}
+```
+
+サーバーをプロジェクトの Kumiki のバージョンに揃えるには、プロジェクトにインストールし（`npm i -D @kumikijs/mcp`）、代わりにその bin を実行します: `"args": ["kumiki-mcp"]`。
+
+このリポジトリの clone からは、ソースのまま起動できます:
+
 ```sh
 pnpm --filter @kumikijs/mcp start
 ```
-
-MCP クライアント（例: Claude Code）の設定例:
 
 ```json
 {

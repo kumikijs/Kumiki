@@ -1,6 +1,6 @@
 ---
 name: iterate
-description: Turn requirements into a scenario and loop write, run, diagnose and patch until it passes, without a human clicking through the app.
+description: Turn requirements into a scenario and loop write, run, diagnose and patch until it passes, without a human clicking through the app. Also how a headless run answers the HTTP requests an app sends.
 ---
 
 # Iterating on a Kumiki app without a human in the loop
@@ -17,7 +17,8 @@ mocked at the capability boundary**, so a run is deterministic and never reaches
 
 1. **Write** the app (`kumiki skills get author`).
 2. **Check and build**: `kumiki check`, `kumiki build`. On a diagnostic, `kumiki skills get debug`.
-3. **Smoke**: `kumiki smoke`. It mounts the app and exercises the UI.
+3. **Smoke**: `kumiki smoke`. It mounts the app and exercises the UI. An app that sends HTTP
+   requests needs their responses in a file first: "HTTP without a network", below.
 4. **Write the scenario** — the acceptance criteria, made runnable. Translate the user's
    requirements, not your implementation, into steps with assertions on **state**:
 
@@ -61,9 +62,64 @@ mocked at the capability boundary**, so a run is deterministic and never reaches
   `domIncludes` / `domExcludes`, `errorIncludes` (an error the step means to cause),
   `actionErrorIncludes` (a control the platform refuses, or a form that holds its submit back), and
   `boundaryFired` (whether an `error-boundary` caught a panic; `noErrors` passes on one).
-- **Effects**: per-effect queues of `{ "outcome": "ok" | "err", "value": … }`, answered in order.
+- **Effects**: per-effect queues of `{ "outcome": "ok" | "err", "value": … }`, answered in order;
+  the last one repeats. `value` is what the effect's `.ok` or `.err` reducer receives as `$1`. An
+  effect with no queue answers `ok` with no value.
+
+A value in `state`, or in an effect's `value`, is written the way the program holds it: a record
+and a `Map` as an object, a `List` as an array, and a variant as an object that names it in `_tag`
+and carries its payloads in `_0`, `_1`, … — `{"_tag": "Loaded"}`, `{"_tag": "Some", "_0": 3}`,
+`{"_tag": "None"}`. A variant is never the bare text `"Loaded"`.
 
 Assert on state before text: state is the app's meaning, text is incidental.
+
+Keep the scenario beside the source (`app.scenario.json`), in the project: it is the app's
+acceptance test, and whoever changes the app next runs it again.
+
+## HTTP without a network
+
+Neither `smoke` nor a scenario sends a request, so both need to be told what the server answers.
+
+**`smoke`** runs the app's HTTP effects for real, against a file of responses beside the source:
+`app.http.json` for `app.kumiki`, whether that is a file or a program directory. A request the file
+does not answer fails the run and names the key to add.
+
+```json
+{
+  "GET /notes": [
+    { "json": [] },
+    { "json": [{ "id": "n1", "title": "First" }] }
+  ],
+  "POST /notes": { "status": 201, "json": { "id": "n1", "title": "First" } },
+  "DELETE /notes/n1": { "status": 204 }
+}
+```
+
+- A key is the method in capitals and the whole path of the URL the request goes to. Only the
+  origin is left out: under `base-url: "https://api.example.com"` a request for `/notes` is
+  `"GET /notes"`, and under `base-url: "https://api.example.com/v1"` it is `"GET /v1/notes"`. Add
+  the query to answer that query alone (`"GET /notes?tag=a"`); a key without one answers every
+  query.
+- A response takes `status` (200 when left out), a body as `json` or as `text`, and `headers`.
+  Nothing else: the body is not written at the top level, nor under `body`.
+- A list answers the requests to its key in order, one response each, and its last one repeats.
+
+A green `smoke` proves that each request the app sent during the run is one the file answers. It
+does not prove two things:
+
+- **What happens after the run.** `smoke` waits 20 ms after the mount and after each interaction,
+  then stops the app. A request behind a retry's backoff or a `debounce` longer than that is never
+  sent: the rest of a list is not read, and a response the file lacks is not reported. Show a retry
+  in the scenario instead: script the effect's results in order, and add a `{"wait": …}` step
+  longer than the backoffs.
+- **That a body decodes.** A body the decoder refuses resolves the effect as an err, the `.err`
+  reducer takes it, and the run stays green. `smoke` reports it, as `decode failed: missing at
+  .title`, only for an effect that has no `.err` reducer: run `smoke` on a new fixture before the
+  effect has one, or compare the fixture's bodies with the effect's `out` type yourself.
+
+**A scenario** does not read that file. It answers each effect by its name, from `effects`, so no
+request is built and no body is decoded: it proves what the app does with a result, and nothing
+about the request or the shape of the response.
 
 ## Stopping rules
 

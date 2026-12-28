@@ -176,7 +176,15 @@ export function registerCompileTools(tool: RegisterTool): void {
       },
     },
     async (input, { signal }) => {
-      const report = await smokeSource(readSource(input), capsForInput(input), { signal });
+      // Only the fixture is read from beside the path. `sourcePath` would also have the run import
+      // the icon set the program's project resolves, which is a module of that project. A file
+      // under another name is still run: a fixture is named after the `.kumiki` it sits beside.
+      const program = input.path ? absPath(input.path) : undefined;
+      const fixtureOf = program?.endsWith(".kumiki") ? program : undefined;
+      const report = await smokeSource(readSource(input), capsForInput(input), {
+        signal,
+        ...(fixtureOf ? { httpFixtureOf: fixtureOf } : {}),
+      });
       if (report.ok) {
         return text(
           ...withWarnings(

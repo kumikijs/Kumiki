@@ -12,7 +12,16 @@ export type HttpResponseFixture = {
   headers?: Record<string, string>;
 };
 
+/**
+ * The response of each request a run makes, keyed `METHOD /path`: the path of the request's URL,
+ * with its query when the key is for that query alone. A list is answered in order, and its last
+ * response repeats.
+ */
 export type HttpFixture = Record<string, HttpResponseFixture | HttpResponseFixture[]>;
+
+const RESPONSE_KEYS = ["status", "json", "text", "headers"] as const satisfies ReadonlyArray<
+  keyof HttpResponseFixture
+>;
 
 /** The page the headless tiers open, which each smoke or scenario run starts on. */
 export const PAGE_URL = "http://localhost/";
@@ -27,11 +36,17 @@ export function atPageRoot(): void {
 }
 
 let currentFixture: HttpFixture | null = null;
+let currentFile: string | undefined;
 let cursors: Record<string, number> = {};
 let requestLog: string[] = [];
 
-export function useHttpFixture(fixture: HttpFixture | null): void {
+/**
+ * Answer the requests that follow from `fixture`. `file` is where it was read from, or would have
+ * been: a request it does not answer is reported with that path, as the place its response goes.
+ */
+export function useHttpFixture(fixture: HttpFixture | null, file?: string): void {
   currentFixture = fixture;
+  currentFile = file;
   cursors = {};
   requestLog = [];
 }
@@ -40,11 +55,16 @@ export function httpRequests(): string[] {
   return [...requestLog];
 }
 
-export function readHttpFixture(kumikiPath: string): HttpFixture | null {
+/** Where the fixture of the program at `kumikiPath` is: beside it, under the program's name. */
+export function httpFixturePath(kumikiPath: string): string {
   if (!kumikiPath.endsWith(".kumiki")) {
     throw new Error(`not a Kumiki source, so nothing sits beside it: ${kumikiPath}`);
   }
-  const path = `${kumikiPath.slice(0, -".kumiki".length)}.http.json`;
+  return `${kumikiPath.slice(0, -".kumiki".length)}.http.json`;
+}
+
+export function readHttpFixture(kumikiPath: string): HttpFixture | null {
+  const path = httpFixturePath(kumikiPath);
   let raw: string;
   try {
     raw = readFileSync(path, "utf8");
@@ -52,11 +72,92 @@ export function readHttpFixture(kumikiPath: string): HttpFixture | null {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw e;
   }
+  let doc: unknown;
   try {
-    return JSON.parse(raw) as HttpFixture;
+    doc = JSON.parse(raw);
   } catch (e) {
     throw new Error(`${path} is not valid JSON: ${messageOf(e)}`);
   }
+  const problems = fixtureProblems(doc);
+  if (problems.length > 0) {
+    throw new Error([`${path} is not an HTTP fixture:`, ...problems].join("\n  "));
+  }
+  return doc as HttpFixture;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** A value as a problem names it: a scalar as its JSON, anything larger by its kind. */
+function shown(v: unknown): string {
+  if (Array.isArray(v)) return "a list";
+  return isRecord(v) ? "an object" : JSON.stringify(v);
+}
+
+const REQUEST_KEY = /^[A-Z]+ \/\S*$/;
+
+/**
+ * What keeps `doc` from being a fixture, in the order the file has it. A key no request can match
+ * and a key a response does not take are both read as nothing, so a file with either would answer
+ * differently from what it says: they are refused instead.
+ */
+function fixtureProblems(doc: unknown): string[] {
+  if (!isRecord(doc)) {
+    return [
+      `it must be an object of requests, each "METHOD /path" with its response, not ${shown(doc)}`,
+    ];
+  }
+  return Object.entries(doc).flatMap(([key, entry]) => {
+    const where = JSON.stringify(key);
+    if (!REQUEST_KEY.test(key)) {
+      return [
+        `${where}: not a request — a key is the method in capitals, a space, and the path from its "/" on, as "GET /quote" is; the origin is not part of it`,
+      ];
+    }
+    if (!Array.isArray(entry)) {
+      return isRecord(entry)
+        ? responseProblems(entry, where)
+        : [`${where}: must be a response or a list of responses, not ${shown(entry)}`];
+    }
+    if (entry.length === 0) return [`${where}: a list of responses needs at least one`];
+    return entry.flatMap((response: unknown, i) =>
+      isRecord(response)
+        ? responseProblems(response, `${where}[${i}]`)
+        : [`${where}[${i}]: must be a response, not ${shown(response)}`],
+    );
+  });
+}
+
+function responseProblems(response: Record<string, unknown>, where: string): string[] {
+  const problems = Object.keys(response)
+    .filter((key) => !(RESPONSE_KEYS as readonly string[]).includes(key))
+    .map((key) => `${where}: unknown key "${key}" (${RESPONSE_KEYS.join(", ")})`);
+  const { status, text, headers } = response;
+  // The range a `Response` can be constructed with.
+  if (
+    status !== undefined &&
+    !(typeof status === "number" && Number.isInteger(status) && status >= 200 && status <= 599)
+  ) {
+    problems.push(
+      `${where}: "status" must be a whole number from 200 to 599, not ${shown(status)}`,
+    );
+  }
+  if (text !== undefined && typeof text !== "string") {
+    problems.push(`${where}: "text" must be a string, not ${shown(text)}`);
+  }
+  if (headers !== undefined) {
+    if (!isRecord(headers)) {
+      problems.push(`${where}: "headers" must be an object of strings, not ${shown(headers)}`);
+    } else {
+      for (const [name, value] of Object.entries(headers)) {
+        if (typeof value === "string") continue;
+        problems.push(
+          `${where}: "headers" must be an object of strings; "${name}" is ${shown(value)}`,
+        );
+      }
+    }
+  }
+  return problems;
 }
 
 export function installTestDoubles(): void {
@@ -79,7 +180,7 @@ function installFetchDouble(): void {
     if (!found.found) {
       const key = `${method} ${target.pathname}${target.search}`;
       console.error(
-        `no HTTP fixture for ${key} — ${found.why} (the headless tiers never reach the network)`,
+        `no HTTP fixture for ${key} — ${found.why(key)} (the headless tiers never reach the network)`,
       );
       throw new Error(`no HTTP fixture for ${key}`);
     }
@@ -91,12 +192,17 @@ function installFetchDouble(): void {
 type Lookup =
   | { found: true; response: HttpResponseFixture }
   /** `why` is appended to the miss message, so an empty queue does not read as a missing key. */
-  | { found: false; why: string };
+  | { found: false; why: (request: string) => string };
 
 /** Resolve one request to the next scripted response, advancing that key's queue. */
 function lookup(method: string, target: URL): Lookup {
-  const miss = { found: false as const, why: "add it to the example's .http.json" };
-  if (!currentFixture) return miss;
+  const from = currentFile ?? "the fixture the run was given";
+  const miss = { found: false as const, why: (request: string) => `add "${request}" to ${from}` };
+  if (!currentFixture) {
+    if (currentFile !== undefined) return miss;
+    const none = "the run has none: a program run from its file reads the .http.json beside it";
+    return { found: false, why: () => none };
+  }
   const withQuery = `${method} ${target.pathname}${target.search}`;
   const withoutQuery = `${method} ${target.pathname}`;
   const key = currentFixture[withQuery] !== undefined ? withQuery : withoutQuery;
@@ -105,7 +211,7 @@ function lookup(method: string, target: URL): Lookup {
   if (!Array.isArray(entry)) return { found: true, response: entry };
   const first = entry[0];
   if (first === undefined) {
-    return { found: false, why: `its queue in the .http.json is empty` };
+    return { found: false, why: () => `its queue in ${from} is empty` };
   }
   const idx = cursors[key] ?? 0;
   cursors[key] = idx + 1;

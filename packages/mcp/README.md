@@ -23,7 +23,7 @@ Exposes the Kumiki compiler and the AI editing toolchain as an **MCP (Model Cont
 | `kumiki_auto_patch` | Repair the file from one failing `test`, as a proposal or written with `apply` |
 | `kumiki_history` | The op-log entries that touched a definition |
 | `kumiki_episode_list` / `kumiki_episode_tail` / `kumiki_episode` | The runtime episodes logged beside the file: summaries, the latest in full, or one by id |
-| `kumiki_skills_list` / `kumiki_skills_get` | The skills for writing Kumiki (`author` / `debug` / `iterate`): one per line, or one in full as `kumiki skills get` prints it |
+| `kumiki_skills_list` / `kumiki_skills_get` | The skills for writing Kumiki (`author` / `debug` / `embed` / `iterate`): one per line, or one in full as `kumiki skills get` prints it |
 | `kumiki_explain` | What `kumiki explain` prints: a diagnostic's entry in the error catalog (`E0201`) |
 | `kumiki_spec_list` / `kumiki_spec_get` / `kumiki_spec_search` | The spec documents: one name per line, or one in full as `kumiki spec` prints it; and a search across them |
 
@@ -31,11 +31,26 @@ Exposes the Kumiki compiler and the AI editing toolchain as an **MCP (Model Cont
 
 ## Startup
 
+Configuration for an MCP client (e.g. Claude Code). `npx` fetches the server and runs it; it needs Node 24 or later:
+
+```json
+{
+  "mcpServers": {
+    "kumiki": {
+      "command": "npx",
+      "args": ["-y", "@kumikijs/mcp"]
+    }
+  }
+}
+```
+
+To pin the server to a project's version of Kumiki, install it there (`npm i -D @kumikijs/mcp`) and run its bin instead: `"args": ["kumiki-mcp"]`.
+
+From a clone of this repository, the server runs from source:
+
 ```sh
 pnpm --filter @kumikijs/mcp start
 ```
-
-Example configuration for an MCP client (e.g. Claude Code):
 
 ```json
 {

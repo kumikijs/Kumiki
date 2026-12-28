@@ -1,6 +1,6 @@
 ---
 name: author
-description: Write a Kumiki program: the 7 layers, the check / build / smoke loop that proves it runs, and the idioms that trip people up. Read before writing or extending a .kumiki file.
+description: Write or change a Kumiki program: the 7 layers, a whole program to copy the syntax from, which spec document answers what, the check / build / smoke loop that proves it runs, and the idioms that trip people up. Read before writing or editing a .kumiki file.
 ---
 
 # Authoring Kumiki
@@ -20,11 +20,62 @@ Kumiki is a declarative front-end app language. A program is a set of independen
 | `fn` | pure helpers — a `fn` never reads a slot | `fn double(n: Int) -> Int = n * 2` |
 | `app` | the root: capabilities, routes, startup effects, theme | below |
 
-```
-app MyApp
+## A whole program
+
+Every layer but `fn`, in the shapes most programs use. Copy the syntax from here rather than from
+another language. `text` and `heading` show their first argument, a container (`column`, `row`,
+`form`) shows its arguments as children, and every other builtin takes named arguments
+(`button(text="Add")`, `input(bind=draft)`). An event reaches a reducer through the tile it names
+(`ui.click(Check)`), and an effect answers through its `.ok` / `.err` reducers.
+
+```kumiki
+# A comment runs from `#` to the end of its line. Conditions combine with `&&`, `||` and `not`.
+type TodoId = nominal Text
+type Todo   = {id: TodoId, title: Text, done: Bool}
+type Load   = Loading | Ready | Failed(Text)
+
+slot todos : Map(TodoId, Todo) = {}
+slot draft : Text              = ""
+slot load  : Load              = Loading
+
+effect loadTodos cap=storage.read
+                 in=Unit
+                 out=Result(Option(Map(TodoId, Todo)), Text)
+                 map-request={key: "todos", decode: Decoder.Json(Map(TodoId, Todo))}
+effect saveTodos cap=storage.write
+                 in=Map(TodoId, Todo)
+                 out=Result(Unit, Text)
+                 policy=debounce(300ms)
+                 map-request={key: "todos", value: $1}
+
+reducer loaded on=loadTodos.ok($saved, _) do= todos := $saved.get-or({})
+                                              load  := Ready
+reducer failed on=loadTodos.err($why, _)  do= load := Failed($why)
+reducer add    on=ui.submit(AddForm)      do= if not draft.trim.is-empty then {
+                                                let id = TodoId.fresh()
+                                                todos[id] := {id, title=draft.trim, done=false}
+                                                draft := ""
+                                                emit saveTodos(todos) }
+reducer toggle on=ui.click(Check)         do= todos[$el.todoId].done := not todos[$el.todoId].done
+                                              emit saveTodos(todos)
+
+tile Check in=TodoId = check(value=todos[$1].done, aria-label=todos[$1].title) {todoId: $1}
+tile AddForm  = form(row(input(bind=draft, placeholder="New todo", aria-label="New todo"),
+                         button(text="Add", type="submit")))
+tile TodoList = column(for id in todos.keys
+                         row(Check(id), text(todos[id].title)) {key: id.show})
+tile App      = column(
+                  heading("Todos"),
+                  AddForm,
+                  match load with
+                    | Loading     -> spinner()
+                    | Ready       -> TodoList
+                    | Failed(why) -> text(why) {color: "danger"})
+
+app Todos
     caps   = [storage.read, storage.write]
     routes = {"/" -> App}
-    init   = []
+    init   = [loadTodos()]
 ```
 
 A path no route matches shows a built-in "Not found" page; `"/404" -> NotFound` in `routes` puts a
@@ -40,8 +91,24 @@ from the directory; the other edits find the definition by its name.
 
 ## Workflow
 
-1. Read the spec for what you are about to write. `kumiki spec language` is the one document to
-   read first; `kumiki spec` lists the rest (stdlib, routing, style, forms, http, lifecycle, …).
+1. Read the spec for what you are about to write. `kumiki spec` lists the documents, each with its
+   size, and says where the files are. `language` is the one to read first, and it is long: read it
+   from its file in parts, and search the others for the name you need, rather than printing a
+   whole document.
+
+   | writing | read |
+   |---|---|
+   | any definition, an expression, a pattern | `language` |
+   | a builtin tile and its props, a collection method, `T.fresh()`, a capability | `stdlib` |
+   | an HTTP or storage effect: its request, decoder, policy, retry | `http` |
+   | an input, `bind=`, validation, a form's submit | `forms` |
+   | more than one page, links, `route` | `routing` |
+   | layout props, a theme, a motion | `style` |
+   | startup, timers, confirm and toast, error boundaries | `lifecycle` |
+   | `test` definitions, scenarios, what `smoke` does | `testing` |
+   | the build's output, the dev server, embedding in a host page | `runtime` |
+   | the per-definition edit verbs, exit codes, the MCP tools | `ai-edit` |
+
 2. Write the program.
 3. Verify it. All three, every time:
 
@@ -56,8 +123,27 @@ from the directory; the other edits find the definition by its name.
    catches wrong behavior. Do not call an app done before both.
 4. On a diagnostic, `kumiki skills get debug`.
 
+`kumiki dev app.kumiki` serves the app with hot reload for a person to look at. To put the app into
+a page another tool builds, `kumiki skills get embed`.
+
 The MCP server `@kumikijs/mcp` offers the same verbs as tools (`kumiki_check`, `kumiki_build`,
 `kumiki_smoke`, `kumiki_explain`, …).
+
+## Changing a program that exists
+
+Read only what the change touches. A definition is named `<layer>.<name>`:
+
+```sh
+kumiki list app.kumiki                   # every definition, with its lines
+kumiki view app.kumiki reducer.add       # one definition; --with-deps adds what it reads
+kumiki refs app.kumiki slot.draft        # what reads or writes it
+kumiki rename app.kumiki slot.draft title  # the definition and every reference to it
+```
+
+Edit the file directly, or one definition at a time with `kumiki replace` / `add` / `remove`, which
+refuse a change that leaves the program with an error. Those verbs and `rename` record each change
+in an op log beside the source (`app.kumiki.kumiki-ops.jsonl`); `kumiki spec ai-edit` describes them.
+Then verify as above: the scenario that passed before the change has to pass after it.
 
 ## Idioms that trip people up
 
@@ -85,4 +171,3 @@ Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` exp
   (`Text where nonempty`, `Int where between(13, 120)`), bind the input, and show
   `error(field=…)` beside it; the form's `ui.submit` reducer runs only when every bound field
   passes.
-

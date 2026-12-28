@@ -1,0 +1,23 @@
+{
+  "name": "kumiki",
+  "owner": {
+    "name": "Kumiki",
+    "url": "https://github.com/kumikijs"
+  },
+  "metadata": {
+    "description": "Skills for writing, debugging, verifying and embedding Kumiki programs."
+  },
+  "plugins": [
+    {
+      "name": "kumiki",
+      "description": "Write, change, debug, verify and embed Kumiki programs (.kumiki files), with instructions read from the installed kumiki CLI so that they match its version.",
+      "source": "./skills",
+      "strict": false,
+      "skills": ["./kumiki"],
+      "homepage": "https://kumikijs.dev",
+      "repository": "https://github.com/kumikijs/Kumiki",
+      "license": "Apache-2.0",
+      "keywords": ["kumiki", "web", "framework", "dsl"]
+    }
+  ]
+}

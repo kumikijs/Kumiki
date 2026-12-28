@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { app } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
@@ -139,6 +139,59 @@ describe("the fetch double answers from the fixture, never from a host", () => {
     const report = await drive(searching, { "GET /quote": OK });
     expect(report.issues.map((i) => i.message)).toEqual([]);
   });
+
+  describe("under a base-url that has a path", () => {
+    const VERSIONED = `${QUOTE}    http   = {base-url: "https://api.example.com/v1"}\n`;
+
+    it("has that path in the key, and the origin out of it", async () => {
+      const report = await drive(VERSIONED, { "GET /v1/quote": OK });
+      expect(report.issues.map((i) => i.message)).toEqual([]);
+      expect(httpRequests()).toEqual(["GET /v1/quote"]);
+    });
+
+    it("is not answered by a key that leaves the path out", async () => {
+      const report = await drive(VERSIONED, { "GET /quote": OK });
+      expect(report.issues.map((i) => i.message).join("\n")).toContain(
+        'no HTTP fixture for GET /v1/quote — add "GET /v1/quote" to',
+      );
+    });
+  });
+});
+
+describe("a smoke run asks the fixture only for what the app sends while it lasts", () => {
+  it("ends before a retry's backoff, so the responses behind it are never read", async () => {
+    const patient = QUOTE.replace("exponential(3, 10ms, 2.0)", "exponential(3, 200ms, 2.0)");
+    const report = await drive(patient, { "GET /quote": [{ status: 503 }, { status: 503 }, OK] });
+    expect(report.ok).toBe(true);
+    expect(httpRequests()).toEqual(["GET /quote"]);
+  });
+
+  it("ends before a debounce, so the request is never sent and needs no response", async () => {
+    const debounced = QUOTE.replace("policy=latest", "policy=debounce(300ms)");
+    const report = await drive(debounced, {});
+    expect(report.ok).toBe(true);
+    expect(httpRequests()).toEqual([]);
+  });
+});
+
+describe("a body the effect's decoder refuses", () => {
+  const NO_QUOTE = { "GET /quote": { json: { wrong: "shape" } } };
+
+  it("goes to the effect's .err reducer, and the run stays green", async () => {
+    const report = await drive(QUOTE, NO_QUOTE);
+    expect(report.ok).toBe(true);
+    expect(httpRequests()).toEqual(["GET /quote"]);
+  });
+
+  it("fails the run of an effect that has no .err reducer", async () => {
+    const unhandled = QUOTE.replace(/^reducer failed .*\n/m, "");
+    const report = await drive(unhandled, NO_QUOTE);
+    expect(report.issues.map((i) => i.message)).toEqual([
+      expect.stringContaining(
+        'effect "fetchQuote" returned an error with no .err reducer: decode failed: missing at .text',
+      ),
+    ]);
+  });
 });
 
 describe("a fixture that is there, and one that is not", () => {
@@ -167,7 +220,165 @@ describe("a fixture that is there, and one that is not", () => {
     const report = await drive(QUOTE, { "GET /quote": [] });
     const said = report.issues.map((i) => i.message).join("\n");
     expect(said).toContain("queue");
-    expect(said).not.toContain("add it to the example");
+    expect(said).not.toContain("add it to");
+  });
+});
+
+const fixtureBeside = (source: string): string => join(dirname(source), "app.http.json");
+
+/** `fixture` written beside a fresh copy of the QUOTE program; returns the program's path. */
+function quoteWithFixture(fixture: string | null): string {
+  const source = seed(QUOTE);
+  if (fixture !== null) writeFileSync(fixtureBeside(source), fixture);
+  return source;
+}
+
+describe("a request the fixture does not answer says where its response goes", () => {
+  const issuesOf = async (source: string): Promise<string> => {
+    const report = await smokeSource(QUOTE, ["http.get"], { sourcePath: source });
+    return report.issues.map((i) => i.message).join("\n");
+  };
+
+  it.each([
+    ["no fixture file", null],
+    ["a fixture file without the request", JSON.stringify({ "GET /other": OK })],
+  ])("names the file beside the source, given %s", async (_, fixture) => {
+    const source = quoteWithFixture(fixture);
+    expect(await issuesOf(source)).toContain(
+      `no HTTP fixture for GET /quote — add "GET /quote" to ${fixtureBeside(source)}`,
+    );
+  });
+
+  it("names no file for a run that was handed its fixture", async () => {
+    const report = await drive(QUOTE, {});
+    expect(report.issues.map((i) => i.message).join("\n")).toContain(
+      'no HTTP fixture for GET /quote — add "GET /quote" to the fixture the run was given',
+    );
+  });
+
+  it("says a run of a source alone has no fixture, and where one is read from", async () => {
+    const report = await smokeSource(QUOTE, ["http.get"]);
+    expect(report.issues.map((i) => i.message).join("\n")).toContain(
+      "no HTTP fixture for GET /quote — the run has none: a program run from its file reads the .http.json beside it",
+    );
+  });
+});
+
+describe("a fixture file that is not one is refused, with every problem in it", () => {
+  const refusal = (fixture: unknown): string => {
+    const source = quoteWithFixture(JSON.stringify(fixture));
+    try {
+      readHttpFixture(source);
+    } catch (e) {
+      return String(e).replace(fixtureBeside(source), "<file>");
+    }
+    return "read";
+  };
+  const refused = (...problems: string[]): string =>
+    ["Error: <file> is not an HTTP fixture:", ...problems.map((p) => `  ${p}`)].join("\n");
+
+  it.each([
+    [
+      "a list where the requests go",
+      [OK],
+      'it must be an object of requests, each "METHOD /path" with its response, not a list',
+    ],
+    [
+      "a key with the origin in it",
+      { "GET https://api.example.com/quote": OK },
+      '"GET https://api.example.com/quote": not a request — a key is the method in capitals, a space, and the path from its "/" on, as "GET /quote" is; the origin is not part of it',
+    ],
+    [
+      "a key without a method",
+      { "/quote": OK },
+      '"/quote": not a request — a key is the method in capitals, a space, and the path from its "/" on, as "GET /quote" is; the origin is not part of it',
+    ],
+    [
+      "a method in lower case",
+      { "get /quote": OK },
+      '"get /quote": not a request — a key is the method in capitals, a space, and the path from its "/" on, as "GET /quote" is; the origin is not part of it',
+    ],
+    [
+      "a body where a response goes",
+      { "GET /quote": "made of wood" },
+      '"GET /quote": must be a response or a list of responses, not "made of wood"',
+    ],
+    [
+      "a list with no response in it",
+      { "GET /quote": [] },
+      '"GET /quote": a list of responses needs at least one',
+    ],
+    [
+      "a key a response does not take",
+      { "GET /quote": { status: 200, body: OK.json } },
+      '"GET /quote": unknown key "body" (status, json, text, headers)',
+    ],
+    [
+      "one in a queue",
+      { "GET /quote": [{ status: 500 }, { data: OK.json }] },
+      '"GET /quote"[1]: unknown key "data" (status, json, text, headers)',
+    ],
+    [
+      "a status written as text",
+      { "GET /quote": { status: "500" } },
+      '"GET /quote": "status" must be a whole number from 200 to 599, not "500"',
+    ],
+    [
+      "a status no response carries",
+      { "GET /quote": { status: 0 } },
+      '"GET /quote": "status" must be a whole number from 200 to 599, not 0',
+    ],
+    [
+      "a text that is not text",
+      { "GET /quote": { text: { text: "made of wood" } } },
+      '"GET /quote": "text" must be a string, not an object',
+    ],
+    [
+      "headers that are not an object of strings",
+      { "GET /quote": { headers: { "retry-after": 3 } } },
+      '"GET /quote": "headers" must be an object of strings; "retry-after" is 3',
+    ],
+    [
+      "headers given as a list",
+      { "GET /quote": { headers: [["retry-after", "3"]] } },
+      '"GET /quote": "headers" must be an object of strings, not a list',
+    ],
+  ])("%s", (_, fixture, problem) => {
+    expect(refusal(fixture)).toBe(refused(problem));
+  });
+
+  it("reports every problem at once, in the order the file has them", () => {
+    expect(
+      refusal({
+        "GET /quote": { body: OK.json, status: 99 },
+        quote: OK,
+        "POST /quote": [{ status: 201, json: OK.json }, null],
+      }),
+    ).toBe(
+      refused(
+        '"GET /quote": unknown key "body" (status, json, text, headers)',
+        '"GET /quote": "status" must be a whole number from 200 to 599, not 99',
+        '"quote": not a request — a key is the method in capitals, a space, and the path from its "/" on, as "GET /quote" is; the origin is not part of it',
+        '"POST /quote"[1]: must be a response, not null',
+      ),
+    );
+  });
+
+  it("reads one that uses every form a response has", () => {
+    const fixture = {
+      "GET /quote": [{ status: 503, headers: { "retry-after": "1" } }, OK],
+      "GET /quote?lang=ja": { json: null },
+      "DELETE /quote/1": { status: 204 },
+      "GET /motto": { text: "no nails" },
+    };
+    expect(readHttpFixture(quoteWithFixture(JSON.stringify(fixture)))).toEqual(fixture);
+  });
+
+  it("fails the smoke run that would have read it", async () => {
+    const source = quoteWithFixture(JSON.stringify({ "GET /quote": { body: OK.json } }));
+    await expect(smokeSource(QUOTE, ["http.get"], { sourcePath: source })).rejects.toThrow(
+      'unknown key "body"',
+    );
   });
 });
 
