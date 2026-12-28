@@ -634,6 +634,7 @@ box(button(text="More"), popover(Menu(), open=menuOpen, placement="bottom"))
 | `test-id` | `Text` | `data-kumiki-test` 属性（[テスト §8.8](./testing.md#_8-8-integration-tests-browser-driven)） |
 | `id` | `Text` | 要素の `id`。reducer セレクタの `#id` 部分でもある（[§1.6.2](./language.md#_1-6-2-セレクタ)） |
 | `role` | `Text` | `role` 属性。tile の種別が前提とする値を上書きする |
+| `hidden` | `Bool`、またはブレークポイントごとに `Bool` を 1 つずつ持つブロック | `true` の間、ページに tile を何も表示しない（[スタイル §4.5.1](./style.md#_4-5-1-hiding-a-tile)）。`open` で表示を切り替える `modal`・`drawer`・`popover` には使えない |
 | `aria-*` | `aria-label` は `Text`。それ以外は任意の型 | その ARIA 属性で、値はその `show`。`aria` マップを介さず単体で書く形 |
 | `data-*` | 任意の型 | その属性で、値はその `show`。`data-kumiki-` で始まる名前はランタイムのもの（[E0244](./errors.md#e0244-reserved-attribute)） |
 

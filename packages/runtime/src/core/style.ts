@@ -1,5 +1,5 @@
+import { getRenderingApp } from "./rendering.ts";
 import {
-  currentTheme,
   mapAlign,
   mapColor,
   mapJustify,
@@ -9,14 +9,14 @@ import {
   mapToken,
   mapWeight,
 } from "./theme.ts";
-import type { ThemeValue, TileProps } from "./types.ts";
+import type { TileProps } from "./types.ts";
 
 export type StyleDecl = [property: string, value: string];
 
 /** The value of a style prop for one width: the entry of its map for that, or itself if it is no map. */
 export type ResponsivePick = (raw: unknown) => unknown;
 
-const asMap = (raw: unknown): Record<string, unknown> | undefined =>
+export const mapOf = (raw: unknown): Record<string, unknown> | undefined =>
   raw === null || typeof raw !== "object" || Array.isArray(raw)
     ? undefined
     : (raw as Record<string, unknown>);
@@ -24,55 +24,18 @@ const asMap = (raw: unknown): Record<string, unknown> | undefined =>
 const asScalar = (v: unknown): string | number | undefined =>
   (typeof v === "string" && v !== "") || typeof v === "number" ? v : undefined;
 
-/** The value a server can know: the base, or the literal if it is not a map. */
+/** The value below every breakpoint. */
 export const pickBaseValue: ResponsivePick = (raw) => {
-  const map = asMap(raw);
+  const map = mapOf(raw);
   return map ? map.base : raw;
 };
 
-/** The breakpoints a theme that declares none of its own gets. */
-const DEFAULT_BREAKPOINTS: Record<string, ThemeValue> = {
-  sm: "640px",
-  md: "768px",
-  lg: "1024px",
-  xl: "1280px",
-};
-
-function breakpointWidth(w: ThemeValue): [string, number] | undefined {
-  if (typeof w === "object") return undefined;
-  const m = /^(\d+(?:\.\d+)?|\.\d+)(px|rem|em)?$/.exec(String(w).trim());
-  if (!m) return undefined;
-  const n = Number(m[1]);
-  return m[2] ? [`${m[1]}${m[2]}`, m[2] === "px" ? n : n * 16] : [`${n}px`, n];
-}
-
-export const pickForViewport: ResponsivePick = (raw) => {
-  const m = asMap(raw);
-  if (!m) return raw;
-  const declared = currentTheme()?.breakpoints;
-  const bps = {
-    ...DEFAULT_BREAKPOINTS,
-    ...(declared && typeof declared === "object" ? declared : {}),
-  };
-  const widest: [string, string, number][] = [];
-  for (const [k, w] of Object.entries(bps)) {
-    const width = breakpointWidth(w);
-    if (width) widest.push([k, ...width]);
-  }
-  widest.sort((a, b) => b[2] - a[2]);
-  for (const [bp, w] of widest) {
-    if (m[bp] !== undefined && window.matchMedia(`(min-width: ${w})`).matches) {
-      return m[bp];
-    }
-  }
-  return m.base;
-};
-
-export function gridTracks(
-  props: TileProps | undefined,
-  pick: ResponsivePick,
-): { cols: string; rows: string | undefined } {
-  return { cols: track(pick(props?.cols)) ?? "repeat(3, 1fr)", rows: track(pick(props?.rows)) };
+function gridDecls(props: TileProps, pick: ResponsivePick): StyleDecl[] {
+  const rows = track(pick(props.rows));
+  return [
+    ["grid-template-columns", track(pick(props.cols)) ?? "repeat(3, 1fr)"],
+    ...(rows === undefined ? [] : [["grid-template-rows", rows] as StyleDecl]),
+  ];
 }
 
 function track(raw: unknown): string | undefined {
@@ -91,7 +54,6 @@ function scrollDecls(props: TileProps, pick: ResponsivePick): StyleDecl[] {
   ];
 }
 
-/** What a `skeleton` paints before the props a tile writes over it. */
 function skeletonDecls(props: TileProps, pick: ResponsivePick): StyleDecl[] {
   const h = asScalar(pick(props.h));
   const height = h === undefined ? undefined : mapLength(h);
@@ -126,12 +88,23 @@ function styleBlockDecls(raw: unknown): StyleDecl[] {
   return out;
 }
 
-export function propStyleDecls(
-  props: TileProps | undefined,
+/** What a `kind` paints by its own props, before the ones every tile has. */
+const OWN_DECLS: Record<
+  string,
+  ((props: TileProps, pick: ResponsivePick) => StyleDecl[]) | undefined
+> = { grid: gridDecls, skeleton: skeletonDecls };
+
+/** The style of a tile's element, at the width that `pick` reads its props for. */
+export function tileStyleDecls(
+  props: TileProps = {},
   pick: ResponsivePick,
-  kind?: string,
+  kind = "",
 ): StyleDecl[] {
-  if (!props) return kind === "skeleton" ? skeletonDecls({}, pick) : [];
+  return [...(OWN_DECLS[kind]?.(props, pick) ?? []), ...propStyleDecls(props, pick, kind)];
+}
+
+/** The style that a tile's props, or those of a state's block, give its element. */
+export function propStyleDecls(props: TileProps, pick: ResponsivePick, kind?: string): StyleDecl[] {
   const owned = kind === undefined ? undefined : KIND_OWNED_PROPS[kind];
   if (owned) {
     props = Object.create(
@@ -141,7 +114,7 @@ export function propStyleDecls(
   }
   const scalar = (raw: unknown) => asScalar(pick(raw));
   const text = (raw: unknown) => token(pick(raw));
-  const out: StyleDecl[] = kind === "skeleton" ? skeletonDecls(props, pick) : [];
+  const out: StyleDecl[] = [];
   const gap = scalar(props.gap);
   if (gap !== undefined) out.push(["gap", mapToken(String(gap))]);
   const gapX = scalar(props.gap_x);
@@ -214,24 +187,24 @@ function mapLength(v: string | number): string {
   return v === "full" ? "100%" : v;
 }
 
-export function setDecls(el: HTMLElement, decls: StyleDecl[]): void {
-  for (const [k, v] of decls) el.style.setProperty(k, v);
-}
-
-export function patchPropStyle(
+/** Styles `el` by its tile's props `after`, in place of what those `before` styled it by. */
+export function patchTileStyle(
   el: HTMLElement,
   before: TileProps | undefined,
   after: TileProps | undefined,
   kind?: string,
 ): void {
-  const was = propStyleDecls(before, pickForViewport, kind);
-  const now = propStyleDecls(after, pickForViewport, kind);
+  const was = el.dataset.kumikiStyle === undefined && before ? inlineDecls(before, kind) : [];
+  const now = getRenderingApp()?._breakpoints?.apply(el, after, kind) ?? inlineDecls(after, kind);
   // CSS ignores a value it cannot read, which would leave the one before it on the element.
   for (const [prop, value] of was) {
     if (!now.some(([p, v]) => p === prop && v === value)) el.style.removeProperty(prop);
   }
-  setDecls(el, now);
+  for (const [prop, value] of now) el.style.setProperty(prop, value);
 }
+
+const inlineDecls = (props: TileProps | undefined, kind: string | undefined): StyleDecl[] =>
+  tileStyleDecls(props, pickBaseValue, kind);
 
 /** An attribute a tile's props ask for. */
 export type AttrDecl = [name: string, value: string];
@@ -309,11 +282,7 @@ export function patchCommonProps(
 }
 
 export function applyContainerProps(el: HTMLElement, props?: TileProps, kind?: string): void {
-  if (!props) return;
-  setDecls(el, propStyleDecls(props, pickForViewport, kind));
+  if (props) patchTileStyle(el, undefined, props, kind);
 }
 
-export function applyTextProps(el: HTMLElement, props?: TileProps, kind?: string): void {
-  if (!props) return;
-  setDecls(el, propStyleDecls(props, pickForViewport, kind));
-}
+export { applyContainerProps as applyTextProps };

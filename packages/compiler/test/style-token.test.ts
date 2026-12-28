@@ -54,6 +54,7 @@ describe("a shorthand prop with a value for each breakpoint", () => {
     ["bold", 'text("a") {bold: {base: true, md: lit}}'],
     ["italic", 'text("a") {italic: if lit then {md: true} else false}'],
     ["size of a text", 'text("a") {size: {base: "sm", md: "xl"}}'],
+    ["hidden", "Card {hidden: {base: true, md: lit}}"],
     ["align of a row", 'row(text("a")) {align: {base: "start", md: "end"}}'],
   ])("passes: %s", (_, tile) => {
     expect(pointedDiagnosticsOf(program(tile))).toEqual([]);
@@ -79,8 +80,12 @@ describe("a shorthand prop with a value for each breakpoint", () => {
     ]);
   });
 
-  it("is refused where an entry of a yes or no is neither", () => {
-    expect(pointedDiagnosticsOf(program('text("a") {bold: {base: true, md: "yes"}}'))).toEqual([
+  it.each([
+    ["bold", 'text("a") {bold: {base: true, md: "yes"}}'],
+    ["hidden", 'row(text("a")) {hidden: {base: true, md: "yes"}}'],
+    ["hidden where it calls a tile", 'Card {hidden: "yes"}'],
+  ])("is refused where an entry of a yes or no is neither: %s", (_, tile) => {
+    expect(pointedDiagnosticsOf(program(tile))).toEqual([
       expect.objectContaining({ code: "E0201", text: expect.stringMatching(/^"yes"/) }),
     ]);
   });

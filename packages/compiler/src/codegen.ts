@@ -116,6 +116,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     types,
     usedTiles: new Set(),
     usedProps: new Set(),
+    followsWidth: false,
     usedIcons: new Set(),
     readsRoute: false,
     drawsOther: false,

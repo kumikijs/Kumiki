@@ -1813,6 +1813,8 @@ A prop written on a builtin that does not take it, and that no reducer reads off
 >
 > `"<prop>" is no prop of <tile>(), and no reducer reads $el.<prop>; it is a prop of <tile> / <tile> (see docs/spec/stdlib.md)`
 >
+> `"hidden" is no prop of <tile>(), which its "open" shows and hides (see docs/spec/style.md)`
+>
 > `<tile> is never in the state "<state>", so its style is never used; it is a state of <tile> / <tile> (see docs/spec/style.md)`
 >
 > `a "<state>" style takes no "<prop>"[; did you mean "<near>"?] (see docs/spec/style.md)`

@@ -41,11 +41,10 @@ function rulesOf(el: Element | null): string[] {
   if (name == null) return [];
   const target = el?.closest<HTMLElement>("[data-kumiki-root]");
   const sheet = (target && ownSheet(target, "states")?.textContent) ?? "";
-  const inApp = `:where([data-kumiki-root="${target?.dataset.kumikiRoot}"] `;
-  return sheet.split("\n").flatMap((rule) => {
-    if (!rule.startsWith(`[data-kumiki-state="${name}"]${inApp}`)) return [];
-    return [rule.slice(rule.indexOf("*))") + 3)];
-  });
+  const mark = `[data-kumiki-state="${name}"]`;
+  return sheet
+    .split("\n")
+    .flatMap((rule) => (rule.startsWith(mark) ? [rule.slice(mark.length)] : []));
 }
 
 const NODES: Record<string, TileNode> = {

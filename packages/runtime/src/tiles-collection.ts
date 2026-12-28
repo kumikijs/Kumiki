@@ -1,5 +1,4 @@
 import {
-  applyContainerProps,
   PatchRequiresRebuild,
   type TileCtx,
   type TileNode,
@@ -35,7 +34,6 @@ export const collectionTiles: TileRenderers = {
   list(node, ctx) {
     const list = document.createElement(node.ordered ? "ol" : "ul");
     list.dataset.kumikiTile = "list";
-    applyContainerProps(list, node.props);
     appendChildren(list, node.children, ctx);
     return list;
   },
@@ -66,7 +64,6 @@ export const collectionPatchers: TilePatchers = {
     if (list.tagName !== wantTag) {
       throw new PatchRequiresRebuild(`list "ordered" flipped (${list.tagName} → ${wantTag})`);
     }
-    applyContainerProps(list, newNode.props);
   },
   "list-item"() {},
   table() {},

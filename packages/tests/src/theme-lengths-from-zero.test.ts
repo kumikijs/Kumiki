@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { find, mountFeature, stubViewport } from "./helpers/dom.ts";
+import { find, mountFeature, resizeWindow } from "./helpers/dom.ts";
 
-/** The inline styles the theme example paints on its two cards, their column and a label, at `width`px. */
+/** The styles the theme example paints on its two cards, their column and a label, at `width`px. */
 async function paintedAt(width: number) {
-  stubViewport(width);
+  resizeWindow(width);
   const { root, errors } = await mountFeature("277-theme-lengths-from-zero");
-  const style = (id: string): CSSStyleDeclaration => find(root, `#${id}`).style;
+  const style = (id: string): CSSStyleDeclaration => getComputedStyle(find(root, `#${id}`));
   return {
     flush: style("flush"),
     label: style("flush-label"),

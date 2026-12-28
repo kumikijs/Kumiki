@@ -1,5 +1,6 @@
-import { pickBaseValue, propStyleDecls } from "../core/style.ts";
-import { gridTracks, type StyleDecl, type TileNode, type TileProps } from "../core.ts";
+import { bandRules, tileStyle } from "../breakpoints.ts";
+import type { StyleDecl, TileNode, TileProps } from "../core.ts";
+import { ruleName } from "../style-rules.ts";
 import { FIELDSET_RESET } from "../tiles/input/fieldset.ts";
 
 const COVER_PARENT: StyleDecl[] = [
@@ -35,14 +36,8 @@ function baseDecls(node: TileNode): StyleDecl[] {
           : undefined;
       return token ? [["font-size", token]] : [];
     }
-    case "grid": {
-      const { cols, rows } = gridTracks(node.props, pickBaseValue);
-      return [
-        ["display", "grid"],
-        ["grid-template-columns", cols],
-        ...(rows ? ([["grid-template-rows", rows]] as StyleDecl[]) : []),
-      ];
-    }
+    case "grid":
+      return [["display", "grid"]];
     case "overlay":
       return [["position", "relative"]];
     case "modal":
@@ -154,11 +149,41 @@ function isOneValue(value: string): boolean {
 
 const isPropertyName = (name: string): boolean => /^(--[\w-]+|-?[a-z][a-z-]*)$/i.test(name);
 
-export function styleAttr(node: TileNode): string | undefined {
-  const decls = [
-    ...baseDecls(node),
-    ...propStyleDecls((node as { props?: TileProps }).props, pickBaseValue, node.kind),
-  ].filter(([name, value]) => isPropertyName(name) && isOneValue(value));
-  if (decls.length === 0) return undefined;
-  return decls.map(([k, v]) => `${k}: ${v}`).join("; ");
+const written = (decls: StyleDecl[], mark = ""): string =>
+  decls
+    .filter(([name, value]) => isPropertyName(name) && isOneValue(value))
+    .map(([name, value]) => `${name}: ${value}${mark}`)
+    .join("; ");
+
+/** What the tiles being rendered whose style is not one at every width have rules for, by their names. */
+let held: Map<string, string> | undefined;
+let rules = "";
+
+/**
+ * What `render` answers, and the rules that its tiles are styled by. Outside of it there is nowhere
+ * for a rule, so a tile is styled as it is below every breakpoint.
+ */
+export function collectingRules<T>(render: () => T): { result: T; rules: string } {
+  held = new Map();
+  rules = "";
+  try {
+    return { result: render(), rules };
+  } finally {
+    held = undefined;
+  }
+}
+
+export function styleAttrs(node: TileNode): Record<string, string | undefined> {
+  const { kind, props } = node as { kind: TileNode["kind"]; props?: TileProps };
+  const { own, bands } = tileStyle(props, kind);
+  if (bands[0] === undefined || held === undefined) {
+    return { style: written([...baseDecls(node), ...(bands[0]?.decls ?? own)]) || undefined };
+  }
+  const key = JSON.stringify(bands);
+  const name = ruleName(key, held);
+  if (!held.has(name)) {
+    held.set(name, key);
+    rules += bandRules(bands, name, (decls) => written(decls, " !important"));
+  }
+  return { style: written(baseDecls(node)) || undefined, "data-kumiki-style": name };
 }

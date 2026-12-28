@@ -229,6 +229,16 @@ export function checkPropIsRead(
   if (!BUILTIN_TILES.has(tile) || isBuiltinProp(tile, prop)) return;
   if (sym.elReads.whole || sym.elReads.names.has(prop)) return;
   if (prop === "strict" && refusesStrict(tile)) return; // E0219
+  if (prop === "hidden") {
+    errors.push({
+      code: "W0222",
+      kind: "unread-prop",
+      severity: "warning",
+      message: `"hidden" is no prop of ${tile}(), which its "open" shows and hides (see docs/spec/style.md)`,
+      pos,
+    });
+    return;
+  }
   const others = builtinsTaking(prop);
   const own = ownBuiltinProps(tile);
   const near = nearestName(

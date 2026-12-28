@@ -5,8 +5,8 @@
 # `cols` and `rows` take a map like any other responsive prop: the grid below
 # is one column on a phone, two from `md`, four from `lg` and six from `wide`.
 # A viewport of 600px is `md` under this theme, not the 768px default, so it
-# gets two columns, the larger gap and the larger text. Server rendering has no viewport and
-# serves `base`.
+# gets two columns, the larger gap and the larger text. The layout follows the window as it is
+# resized, and a page from a server has the one of the window it is opened in.
 
 theme Narrow = {
     breakpoints: { sm: "300px", md: "500px", lg: "900px", xl: "1400px", wide: "1800px" }

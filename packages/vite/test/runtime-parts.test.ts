@@ -21,7 +21,7 @@ const TMP = scratchRoot(import.meta.url);
 
 /** The tiles, effects and other parts of the runtime that an app can do without. */
 const OPTIONAL =
-  /^(?:tiles[-/]|effects|router$|navigation$|motion$|state-styles$|testkit|scenario|smoke$|episode$)/;
+  /^(?:tiles[-/]|effects|router$|navigation$|motion$|state-styles$|breakpoints$|testkit|scenario|smoke$|episode$)/;
 
 /** What of {@link OPTIONAL} has code in the page Vite builds from `main` beside `sources`. */
 async function partsBuilt(

@@ -1,5 +1,5 @@
 import type { TilePatcher, TileRenderer } from "../../core.ts";
-import { applyTextProps, PatchRequiresRebuild } from "../../core.ts";
+import { PatchRequiresRebuild } from "../../core.ts";
 
 export function headingTag(level: unknown): string {
   const n = typeof level === "number" && !Number.isNaN(level) ? Math.trunc(level) : 1;
@@ -10,7 +10,6 @@ export const headingTile: TileRenderer<"heading"> = (node) => {
   const h = document.createElement(headingTag(node.props?.level));
   h.dataset.kumikiTile = "heading";
   h.textContent = node.text;
-  applyTextProps(h, node.props);
   return h;
 };
 
@@ -21,5 +20,4 @@ export const headingPatcher: TilePatcher<"heading"> = (el, _oldNode, newNode) =>
     throw new PatchRequiresRebuild(`heading level changed (${el.tagName} → ${want})`);
   }
   if (el.textContent !== newNode.text) el.textContent = newNode.text;
-  applyTextProps(el, newNode.props);
 };

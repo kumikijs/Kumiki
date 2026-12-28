@@ -201,6 +201,20 @@ describe("what a host's renderer draws with a part of the runtime the app does n
       given: { applyStateStyles: parts.applyStateStyles },
       has: (el) => el.dataset.kumikiState !== undefined,
     },
+    {
+      what: "hidden",
+      drawn: input({ hidden: true }),
+      part: "breakpointStyles",
+      given: { breakpointStyles: parts.breakpointStyles },
+      has: (el) => getComputedStyle(el).display === "none",
+    },
+    {
+      what: "max-w",
+      drawn: input({ max_w: { base: "1px", sm: "2px" } }),
+      part: "breakpointStyles",
+      given: { breakpointStyles: parts.breakpointStyles },
+      has: (el) => getComputedStyle(el).maxWidth === "2px",
+    },
   ])("says once that $what needs `$part`, and does it when given that", ({
     what,
     drawn,

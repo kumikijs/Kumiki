@@ -210,6 +210,8 @@ const importsShared = (tile: string): [string, readonly string[]] => [
 export const RUNTIME_MODULE_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   testkit: ["effects"],
   router: ["url-template"],
+  breakpoints: ["style-rules"],
+  "state-styles": ["style-rules"],
   "effects-storage": ["effects-decode"],
   "effects-indexed": ["effects-decode"],
   "effects-http": ["effects", "effects-decode", "url-template"],
@@ -245,6 +247,7 @@ export const CORE_PARTS = {
   keepFocus: "keep-focus",
   startAutoFocus: "auto-focus",
   motion: "motion",
+  breakpointStyles: "breakpoints",
   applyStateStyles: "state-styles",
   listenPageEvents: "page-events",
   trackTileEvents: "tile-events",

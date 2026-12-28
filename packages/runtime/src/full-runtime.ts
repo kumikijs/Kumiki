@@ -1,4 +1,5 @@
 import { startAutoFocus } from "./auto-focus.ts";
+import { breakpointStyles } from "./breakpoints.ts";
 import {
   type AppRuntime,
   applyAppMeta,
@@ -34,6 +35,7 @@ export const coreParts: CoreParts = {
   keepFocus,
   startAutoFocus,
   motion,
+  breakpointStyles,
   applyStateStyles,
   theming,
   applyAppMeta,

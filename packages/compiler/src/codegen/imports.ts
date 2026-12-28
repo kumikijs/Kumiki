@@ -141,6 +141,7 @@ export function analyzeRuntimeUsage(
       INPUT_ELEMENTS.some((tile) => tile !== "button" && usedTiles.has(tile)),
     startAutoFocus: usedProps.has("auto_focus"),
     motion: usedProps.has("motion") || usedProps.has("transition"),
+    breakpointStyles: gen.followsWidth,
     applyStateStyles: [...usedProps].some(isStateStyleId),
     listenPageEvents: reducers.some((r) => isPageEvent(r.on)),
     trackTileEvents: reducers.some(

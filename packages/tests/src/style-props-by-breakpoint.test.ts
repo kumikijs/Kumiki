@@ -1,6 +1,7 @@
 import type { STYLE_PROP_NAMES } from "@kumikijs/compiler";
-import { describe, expect, it } from "vitest";
-import { find, mountSource, served, stubViewport } from "./helpers/dom.ts";
+import { renderToString } from "@kumikijs/runtime";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { freshRoot, mountSource, resizeWindow, styled } from "./helpers/dom.ts";
 import { loadSource } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
 
@@ -52,20 +53,33 @@ const rows = Object.entries({ ...STYLE_PROPS, ...OF_SOME_TILES }).map(([prop, ro
 const program = (tile: string, prop: string, value: string): string =>
   withApp(`tile App = ${tile} {${prop}: ${value}, id: "it"}`);
 
-async function mounted(source: string, width: number, css: string): Promise<string> {
-  stubViewport(width);
+/** The property `css` of the tile that `source` shows, in a window of each of `widths` in turn. */
+async function mounted(source: string, css: string, widths: number[]): Promise<string[]> {
   const { root } = await mountSource(source);
-  return find(root, "#it").style.getPropertyValue(css);
+  return widths.map((width) => {
+    resizeWindow(width);
+    return styled(root, "#it", css);
+  });
+}
+
+/** The same of the page that a server sends for it, before any script of it runs. */
+async function sent(source: string, css: string, widths: number[]): Promise<string[]> {
+  const page = freshRoot();
+  onTestFinished(() => page.remove());
+  page.innerHTML = (await renderToString(await loadSource(source))).html;
+  return widths.map((width) => {
+    resizeWindow(width);
+    return styled(page, "#it", css);
+  });
 }
 
 describe("a style prop takes a map of breakpoints", () => {
   it.each(rows)("$prop", async ({ tile, prop, base, md, css }) => {
     const map = program(tile, prop, `{base: ${base}, md: ${md}}`);
     const [narrow, wide] = [program(tile, prop, base), program(tile, prop, md)];
-    const expected = [await mounted(narrow, 400, css), await mounted(wide, 800, css)];
+    const expected = [...(await mounted(narrow, css, [400])), ...(await mounted(wide, css, [800]))];
     expect(expected[0]).not.toBe(expected[1]);
-    expect([await mounted(map, 400, css), await mounted(map, 800, css)]).toEqual(expected);
-    const page = await served(await loadSource(map));
-    expect(find(page, "#it").style.getPropertyValue(css)).toBe(expected[0]);
+    expect(await mounted(map, css, [400, 800])).toEqual(expected);
+    expect(await sent(map, css, [400, 800])).toEqual(expected);
   });
 });

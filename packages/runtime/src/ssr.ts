@@ -35,8 +35,10 @@ import {
 } from "./episode.ts";
 import { basePath, isOnePage, outsideBase, pathBelow, resolveTarget } from "./route-target.ts";
 import { followRedirects, normalizeLocation, splitPath } from "./router.ts";
+import { collectingRules } from "./ssr-render/style.ts";
 import { renderTileToString } from "./ssr-render.ts";
 import { leftToThePage } from "./standard-effects.ts";
+import { textHash } from "./text-hash.ts";
 import { SURFACE_CSS } from "./tiles-overlay.ts";
 import { STATUS_CSS } from "./tiles-status.ts";
 import { volatileTextsOf } from "./volatile-text.ts";
@@ -191,8 +193,9 @@ export async function renderToString(
       () =>
         underItsBase(app, base, () => {
           const tree = pickRootTile(app, live);
+          const { result: tiles, rules } = collectingRules(() => renderTileToString(tree));
           return {
-            html: `${servedStyle(app)}${renderTileToString(tree)}`,
+            html: `${servedStyle(app, rules)}${tiles}`,
             title: pageTitle(app, tree),
           };
         }),
@@ -234,28 +237,24 @@ export async function renderToString(
 }
 
 /**
- * The rules a mount of `app` puts in the page, for the page to have until then. What the mount
- * writes on the body wins over the page's own rules, which `!important` does in this layer.
+ * The rules a mount of `app` puts in the page, for the page to have until then, `tileRules` being
+ * those of the tiles in it. What the mount writes on the body wins over the page's own rules, which
+ * `!important` does in this layer.
  */
-function servedStyle(app: AppShape): string {
+function servedStyle(app: AppShape, tileRules: string): string {
   const theme = currentThemeOf(app);
+  const styled = (attr: string, css: string): string =>
+    `<style${attr}>${`${css}${tileRules}`.replaceAll("<", "\\3c ")}</style>`;
   const defaults = `${BASE_CSS}${servedPageCss()}${SURFACE_CSS}${STATUS_CSS}`;
-  if (!theme) return `<style>${defaults}</style>`;
+  if (!theme) return styled("", defaults);
   const body = HOST_STYLES.flatMap(([property, ...path]) => {
     const value = themeText(theme, ...path);
     return value === undefined ? [] : [`${property}: ${value} !important;`];
   });
   // Named by the theme, as another app may be served in the same page.
-  const from = `[data-kumiki-served="${textHash(JSON.stringify(theme))}"]`;
-  const rules = themeSheet(theme, `:where(${from} ~ *, ${from} ~ * *)`);
-  const css = `${defaults}${rules}${asDefaults(`body { ${body.join(" ")} }`)}`;
-  return `<style ${from.slice(1, -1)}>${css.replaceAll("<", "\\3c ")}</style>`;
-}
-
-function textHash(text: string): string {
-  let hash = 0;
-  for (let i = 0; i < text.length; i++) hash = (Math.imul(hash, 31) + text.charCodeAt(i)) | 0;
-  return (hash >>> 0).toString(36);
+  const served = `data-kumiki-served="${textHash(JSON.stringify(theme))}"`;
+  const rules = themeSheet(theme, `:where([${served}] ~ *, [${served}] ~ * *)`);
+  return styled(` ${served}`, `${defaults}${rules}${asDefaults(`body { ${body.join(" ")} }`)}`);
 }
 
 /** `emit` as a page is given it to run, `logged` being the same as the server's log keeps it. */

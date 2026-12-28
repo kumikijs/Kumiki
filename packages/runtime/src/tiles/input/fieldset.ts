@@ -1,7 +1,7 @@
 // Ships with the form tiles rather than in the layout family, which any app with a `column`, `row` or `page` downloads, so an app with no fieldset does not download the legend.
 
 import type { StyleDecl, TilePatcher, TileProps, TileRenderer } from "../../core.ts";
-import { applyContainerProps, attrValue } from "../../core.ts";
+import { attrValue } from "../../core.ts";
 
 /** A `<fieldset>`'s user-agent margin, border, padding and min-width, reset so it lays out as the `<div>` containers do; a prop that sets one still wins. The server pass writes the same. */
 export const FIELDSET_RESET: readonly StyleDecl[] = [
@@ -35,7 +35,6 @@ export const fieldsetTile: TileRenderer<"fieldset"> = (node, ctx) => {
   const el = document.createElement("fieldset");
   el.dataset.kumikiTile = "fieldset";
   for (const [name, value] of FIELDSET_RESET) el.style.setProperty(name, value);
-  applyContainerProps(el, node.props);
   syncLegend(el, node.props);
   for (const child of node.children) {
     if (child != null) el.appendChild(ctx.render(child));
@@ -44,6 +43,5 @@ export const fieldsetTile: TileRenderer<"fieldset"> = (node, ctx) => {
 };
 
 export const fieldsetPatcher: TilePatcher<"fieldset"> = (el, _oldNode, newNode) => {
-  applyContainerProps(el, newNode.props);
   syncLegend(el, newNode.props);
 };
