@@ -77,10 +77,7 @@ export function pairKeyedChildren(
 }
 
 /** Which tile a node is, where others take turns with it: codegen gives one with a transition an `_at`. */
-const whatIs = ({ kind, props }: TileNode): string => `${kind} ${props?._at}`;
-
-/** Whether two nodes in one place are one tile, before and after. */
-export const isSameTile = (a: TileNode, b: TileNode): boolean => whatIs(a) === whatIs(b);
+export const whatIs = ({ kind, props }: TileNode): string => `${kind} ${props?._at}`;
 
 /** What tells a child from its siblings, and from another tile that stood in its place. */
 export const ownName = (node: TileNode): string =>

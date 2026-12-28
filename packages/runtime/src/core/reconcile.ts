@@ -1,6 +1,7 @@
-import { allIdentified, isSameTile, ownName } from "./keyed-pairing.ts";
+import { allIdentified, ownName } from "./keyed-pairing.ts";
 import type { ReconcileDiag } from "./reconcile-diag.ts";
 import { getRenderingApp } from "./rendering.ts";
+import { childrenOf, isInRow, isSameTile } from "./same-tile.ts";
 import { patchCommonProps, patchPropStyle } from "./style.ts";
 import type { TileElementMap } from "./tile-ctx.ts";
 import { tileFieldsEqual, tileTouchedId } from "./tile-equality.ts";
@@ -46,7 +47,7 @@ export function reconcileTree(
 ): { el: HTMLElement; touched: string[] } {
   const { oldNode, oldEl, newNode, ...given } = args;
   const pass: Pass = { ...given, touched: [] };
-  return { el: reconcileNode(oldNode, oldEl, newNode, pass), touched: pass.touched };
+  return { el: reconcileNode(oldNode, oldEl, newNode, pass, false), touched: pass.touched };
 }
 
 function reconcileNode(
@@ -54,9 +55,11 @@ function reconcileNode(
   oldEl: HTMLElement,
   newNode: TileNode,
   pass: Pass,
+  around: boolean,
 ): HTMLElement {
   const { oldMap, newMap, ctx, patchers, motion, touched, diag } = pass;
-  if (!isSameTile(oldNode, newNode)) {
+  const inRow = isInRow(newNode, around);
+  if (!isSameTile(oldNode, newNode, inRow)) {
     return replaceByAnother(oldNode, oldEl, newNode, pass);
   }
   if (!tileFieldsEqual(oldNode, newNode)) {
@@ -104,8 +107,8 @@ function reconcileNode(
       throw e;
     }
   }
-  const oldChildren = getTileChildren(oldNode);
-  const newChildren = getTileChildren(newNode);
+  const oldChildren = childrenOf(oldNode);
+  const newChildren = childrenOf(newNode);
   if (oldChildren.length === 0 && newChildren.length === 0) {
     newMap.set(newNode, oldEl);
     return oldEl;
@@ -128,7 +131,7 @@ function reconcileNode(
       touched,
       ctx,
       motion,
-      reconcile: (from, el, to) => reconcileNode(from, el, to, pass),
+      reconcile: (from, el, to) => reconcileNode(from, el, to, pass, inRow),
     });
     if (outcome.matched) {
       newMap.set(newNode, oldEl);
@@ -152,7 +155,9 @@ function reconcileNode(
     diag?.fallback(resolved.fallback, newNode);
     return replaceWithFreshTile(oldEl, newNode, ctx, touched);
   }
-  for (const pair of resolved.pairs) reconcileNode(pair.oldNode, pair.oldEl, pair.newNode, pass);
+  for (const pair of resolved.pairs) {
+    reconcileNode(pair.oldNode, pair.oldEl, pair.newNode, pass, inRow);
+  }
   newMap.set(newNode, oldEl);
   return oldEl;
 }
@@ -179,10 +184,10 @@ function replaceByAnother(
 
 /** Draws `newNode`, of whose children before and after one list is empty, inside `oldEl`. */
 function adoptFreshChildren(
-  oldChildren: TileNode[],
+  oldChildren: readonly TileNode[],
   oldEl: HTMLElement,
   newNode: TileNode,
-  newChildren: TileNode[],
+  newChildren: readonly TileNode[],
   { ctx, oldMap, newMap, motion, touched }: Pass,
 ): HTMLElement {
   const fresh = ctx.render(newNode);
@@ -221,8 +226,8 @@ type PositionalChildResult =
   | { readonly paired: false; readonly fallback: PositionalChildFallback };
 
 function resolvePositionalChildren(
-  oldChildren: TileNode[],
-  newChildren: TileNode[],
+  oldChildren: readonly TileNode[],
+  newChildren: readonly TileNode[],
   oldMap: TileElementMap,
 ): PositionalChildResult {
   const pairs: PositionalChildPair[] = [];
@@ -260,11 +265,4 @@ function replaceWithFreshTile(
   }
   parent.replaceChild(fresh, oldEl);
   return fresh;
-}
-
-const EMPTY_TILES: TileNode[] = [];
-
-function getTileChildren(node: TileNode): TileNode[] {
-  const c = (node as { children?: TileNode[] }).children;
-  return Array.isArray(c) ? c : EMPTY_TILES;
 }

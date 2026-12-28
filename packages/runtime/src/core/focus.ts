@@ -22,7 +22,7 @@ export function domPath(el: Element, root: Element): number[] {
   return path;
 }
 
-export function elementAtPath(path: number[], root: Element): Element | null {
+export function elementAtPath(path: readonly number[], root: Element): Element | null {
   let cur: Element | null = root;
   for (const idx of path) {
     if (!cur) return null;

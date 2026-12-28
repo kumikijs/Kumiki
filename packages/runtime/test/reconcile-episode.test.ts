@@ -94,7 +94,7 @@ describe("an episode's binds-updated names the tiles a render rebuilt or patched
   it("names a live input by the bind path it has now, after the path changes", () => {
     let bindPath: BindSegment[] = ["title"];
     let value = "initial";
-    const app = advancingApp(() => [{ kind: "input", bind: "todo", bindPath, value }]);
+    const app = advancingApp(() => [{ kind: "input", id: "field", bind: "todo", bindPath, value }]);
     const { committed, dispose } = mountRecorded(app);
     const input = root.querySelector("input");
 
