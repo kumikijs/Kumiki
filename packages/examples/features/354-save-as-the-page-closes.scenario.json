@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {
+      "label": "the first visit starts with an empty draft",
+      "expect": { "noErrors": true, "state": { "draft": "", "seen": 1 } }
+    },
+    {
+      "label": "typing asks for a save",
+      "do": { "fill": "#draft", "value": "half a letter" },
+      "expect": { "noErrors": true, "state": { "draft": "half a letter" } }
+    }
+  ]
+}

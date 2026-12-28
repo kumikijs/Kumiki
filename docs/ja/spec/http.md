@@ -572,6 +572,8 @@ reducer afterChange
         emit save(todos)
 ```
 
+ページを閉じるか再読み込みする直前、またはアプリを dispose する直前の 300 ms 以内の変更も保存される。待機中のストレージ書き込みは、アプリが止まるときに launch される（[ランタイム §10.4.3](./runtime.md#_10-4-3-policy-処理)）。待機中の `http.*` リクエストは、そのとき送られない。
+
 ### 6.8.3 楽観的更新 + サーバ同期
 
 ```kumiki fragment

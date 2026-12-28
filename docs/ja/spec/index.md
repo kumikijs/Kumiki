@@ -526,6 +526,7 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `351-time-format-no-instant.kumiki` | type, slot, effect, reducer, tile | 標準ライブラリ | [§2.2.8](./stdlib.md#_2-2-8-time) |
 | `352-element-keeps-its-state-when-moved.kumiki` | slot, effect, reducer, tile | コア | [§10.9.1](./runtime.md#_10-9-1-web-component-embedding-definekumikielement) |
 | `353-tag-key-in-map-and-set.kumiki` | slot, reducer, tile | 標準ライブラリ | [§2.2.2](./stdlib.md#_2-2-2-set-t) |
+| `354-save-as-the-page-closes.kumiki` | slot, effect, reducer, tile | HTTP/Storage | [§10.4.3](./runtime.md#_10-4-3-policy-処理) [§7.1.2](./lifecycle.md#_7-1-2-app-stop) |
 | `357-replay-runs-app-error.kumiki` | slot, reducer, tile, app | コア | [§10.5.3](./runtime.md#_10-5-3-replay) [§8.6](./testing.md#_8-6-episode-replay) |
 | `359-tile-mount-loop-stopped.kumiki` | slot, reducer, tile | ライフサイクル | [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |
 | `363-union-tag-members.kumiki` | type, slot, reducer, tile, fn | 標準ライブラリ | [§2.2.3](./stdlib.md#_2-2-3-list-t) |

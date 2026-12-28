@@ -39,12 +39,12 @@ Effects emitted inside the `app.start` reducer are **passed synchronously to the
 
 ### 7.1.2 app.stop
 
-The timing at which the browser fires `beforeunload`, and the first step of disposing the app ([Runtime §10.4.7](./runtime.md#_10-4-7-dispose)), such as by a component that unmounts or a custom element that is taken out of the page. An app that is being disposed gets no `.ok` or `.err` of what these reducers emit. Only processing that completes in a short time can be executed (browser specification).
+The timing at which the browser fires `beforeunload`, and the first step of disposing the app ([Runtime §10.4.7](./runtime.md#_10-4-7-dispose)), such as by a component that unmounts or a custom element that is taken out of the page. An app that is being disposed gets no `.ok` or `.err` of what these reducers emit. What they emit launches at once, whatever the `policy=` of the effect ([Runtime §10.4.3](./runtime.md#_10-4-3-policy-handling)), and a storage write that a `debounce` or a `queue` still held back launches after them, so an effect that saves needs no second one without the policy. Only processing that completes in a short time can be executed (browser specification): a request to a server may be cut off as the page closes.
 
 ```kumiki fragment
 reducer cleanup
     on=app.stop
-    do= emit persist(todos)         # only synchronous storage.write is practical
+    do= emit persist(todos)         # only a write to the browser's storage is sure to be done
 ```
 
 ### 7.1.3 app.visible / app.hidden

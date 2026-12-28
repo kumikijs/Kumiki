@@ -682,7 +682,7 @@ export function mountCore(
       effects?.init();
     }
     fireLifecycle("app.start");
-    stopPageEvents = options.listenPageEvents?.(app, fireLifecycle) ?? [];
+    stopPageEvents = options.listenPageEvents?.(app, fireLifecycle, effects) ?? [];
     for (const r of app.reducers) {
       if (r.event.kind === "timer") {
         const handle = setInterval(() => applyReducer(r, {}), r.event.intervalMs);

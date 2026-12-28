@@ -579,6 +579,8 @@ reducer afterChange
         emit save(todos)
 ```
 
+A change made within the 300 ms before the page is closed or reloaded, or the app is disposed, is saved too: a storage write that waits launches as the app stops ([Runtime §10.4.3](./runtime.md#_10-4-3-policy-handling)). A waiting `http.*` request is not sent then.
+
 ### 6.8.3 Optimistic Update + Server Sync
 
 ```kumiki fragment
