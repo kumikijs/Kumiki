@@ -1,4 +1,4 @@
-import { asDefaults, BASE_CSS } from "./core/base-sheet.ts";
+import { asDefaults, BASE_CSS, servedPageCss } from "./core/base-sheet.ts";
 import { withEnvRecord } from "./core/env.ts";
 import { seedInitialValues } from "./core/initial.ts";
 import { recordRenderPanic, withRenderingApp } from "./core/rendering.ts";
@@ -239,7 +239,7 @@ export async function renderToString(
  */
 function servedStyle(app: AppShape): string {
   const theme = currentThemeOf(app);
-  const defaults = `${BASE_CSS}${SURFACE_CSS}${STATUS_CSS}`;
+  const defaults = `${BASE_CSS}${servedPageCss()}${SURFACE_CSS}${STATUS_CSS}`;
   if (!theme) return `<style>${defaults}</style>`;
   const body = HOST_STYLES.flatMap(([property, ...path]) => {
     const value = themeText(theme, ...path);

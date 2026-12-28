@@ -33,9 +33,11 @@
   "devDependencies": {
     "@kumikijs/cli": "workspace:*",
     "@kumikijs/examples": "workspace:*",
+    "@kumikijs/vite": "workspace:*",
     "@playwright/test": "catalog:",
     "@types/node": "catalog:",
     "tsx": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vite": "catalog:"
   }
 }

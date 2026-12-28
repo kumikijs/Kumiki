@@ -441,7 +441,7 @@ Kumiki's built-in tiles. They are **semantic tags** and are not literal translat
 
 | Element | Role | Main props |
 |---|---|---|
-| `page` | the app's root screen | `title`, `class` |
+| `page` | the app's root screen, with a padding of 24px until `pad` gives it another ([Style §4.10](./style.md#_4-10-global-css-reset)) | `title`, `class` |
 | `region` | a named section | `aria-label`, `class` |
 | `row` | horizontal layout | `gap`, `align`, `justify` |
 | `column` | vertical layout | `gap`, `align`, `justify` |

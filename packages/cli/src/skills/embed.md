@@ -109,6 +109,9 @@ defineKumikiElement("cart-counter", createApp, {
   in the host, `NaN` from `parse` too.
 - `shadow: true` renders into a shadow root, so the host page's CSS and the app's do not reach each
   other. Without it the app renders into the element's own children and the page's CSS applies.
+- An app beside other content leaves that content alone: the runtime's reset is for the app's tiles.
+  Only where the app is all a page shows does the `<body>` lose its margin and get a font. A `page`
+  tile has a padding of 24px; `page(…) {pad: 0}` has none.
 - Several apps on a page each keep their own themes and motions. The first one mounted in the
   document paints the page with its theme's `bg`, `fg` and font, and any other, or one in a shadow
   root, paints its own element.

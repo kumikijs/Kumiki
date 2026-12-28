@@ -313,6 +313,24 @@ describe("a toast beside a modal", () => {
     }
   });
 
+  it("leaves what stood beside the page's body there again", async () => {
+    const panel = document.createElement("div");
+    panel.dataset.kumikiAbove = "";
+    document.documentElement.append(panel);
+    let shown = ["one", "two"];
+    const redraw = await show(() =>
+      ["one", "two"].map((id) => modal(id, [button(`in-${id}`)], { open: shown.includes(id) })),
+    );
+    expect(panel.parentElement).toBe(dialog("two"));
+    shown = ["one"];
+    await redraw();
+    expect(panel.parentElement).toBe(dialog("one"));
+    shown = [];
+    await redraw();
+    expect(panel.parentElement).toBe(document.documentElement);
+    panel.remove();
+  });
+
   it("stays when the modal it is shown in goes with the app", async () => {
     await show(() => [modal("m", [button("a")], {})]);
     const other = freshRoot();

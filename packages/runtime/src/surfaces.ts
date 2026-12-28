@@ -23,6 +23,9 @@ const MODAL_CSS = `
 /** On what the runtime shows over the page, and the user is to reach over a dialog too. */
 const ABOVE = "[data-kumiki-above]";
 
+/** Where each of these stands while no dialog is up. */
+const HOMES = new WeakMap<Element, Element>();
+
 const SURFACES = new WeakMap<Element, Surface>();
 
 /** Those the user sees, the uppermost last. */
@@ -242,7 +245,9 @@ function takeDown(surface: Surface): void {
     const active = focusedBy(back);
     if (!active || el.contains(active)) back.focus({ preventScroll: true });
   });
-  document.body.append(...el.querySelectorAll(`:scope > ${ABOVE}`));
+  for (const above of el.querySelectorAll(`:scope > ${ABOVE}`)) {
+    (HOMES.get(above) ?? document.body).append(above);
+  }
 }
 
 const uppermostModal = (): Surface | undefined => up.filter(({ dialog }) => dialog).at(-1);
@@ -252,7 +257,10 @@ function seatAbove(): void {
   const top = uppermostModal()?.el;
   if (!top) return;
   for (const el of document.querySelectorAll(ABOVE)) {
-    if (el.parentElement !== top) top.append(el);
+    const { parentElement: at } = el;
+    if (at === top) continue;
+    if (at && !SURFACES.has(at)) HOMES.set(el, at);
+    top.append(el);
   }
 }
 

@@ -383,6 +383,9 @@ importers:
       '@kumikijs/examples':
         specifier: workspace:*
         version: link:../examples
+      '@kumikijs/vite':
+        specifier: workspace:*
+        version: link:../vite
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.65.1
@@ -395,6 +398,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vite:
+        specifier: 'catalog:'
+        version: 8.4.0(@types/node@25.9.1)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)
 
   packages/examples:
     devDependencies:

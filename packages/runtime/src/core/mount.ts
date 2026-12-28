@@ -185,7 +185,7 @@ export function mountCore(
     options.styleHost ?? (hasPage ? document.body : undefined),
   );
   (app as MountedApp)._styles = styles;
-  ensureBaseSheet(styles);
+  ensureBaseSheet(styles, target);
   const { routing, motion, theming } = options;
   (app as MountedApp)._motion = motion;
   const base = options.base ?? app.base;

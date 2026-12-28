@@ -507,7 +507,22 @@ Deferred: multi-stop percentage keyframes, color/blur/skew properties.
 
 ## 4.10 Global CSS / Reset
 
-The runtime embeds a minimal reset CSS. Adding to it from the app side is **intentionally impossible**.
+The runtime brings a minimal reset with it, so an app looks the same in `kumiki dev`, in a build and mounted by a project of its own:
+
+| What | Has | Changed by |
+|---|---|---|
+| every tile | `box-sizing: border-box` | a `class` |
+| a `page` | `padding: 24px`, or none inside another `page` | `pad`: `page(…) {pad: 0}` reaches the edges of the window, and with `h: "100vh"` fills it without a scroll |
+| a `heading` | `margin: 0 0 12px`, or what the [theme](#_4-2-design-tokens) makes of it | the `style` prop |
+| a `button`, an `input`, a `textarea`, a `select` | the font of what it is in | `size`, `weight` |
+| a `button` | `padding: 6px 12px`, `cursor: pointer` | `pad` |
+| the page's `<body>`, when it shows the app and nothing else | `margin: 0`, `font-family: system-ui, sans-serif` | the theme's `typography.family` |
+
+They are rules of the layer `kumiki`, so the theme, the CSS of the page and the props win over them ([§4.2](#_4-2-design-tokens)), as they do over the box of a `card` and the line of a `divider`. All but the last are for the tiles alone and match nothing outside the app.
+
+The page is the app's where the app is mounted in the `<body>`, or in an element directly in it, beside which there is nothing but scripts, styles and empty `<div>`s as the app is mounted. Everywhere else the app is a part of a page that has a look of its own: that page keeps its margin and its font, and the app is in that font.
+
+Adding to the reset from the app side is **intentionally impossible**.
 
 Rationale: global CSS becomes an implicit dependency the AI cannot track. All decoration is kept self-contained in tile props.
 

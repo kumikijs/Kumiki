@@ -44,6 +44,9 @@ const BACKDROP_ID = "kumiki-confirm";
 const OVERLAY_STYLE =
   "position:fixed;inset:0;width:auto;height:auto;max-width:none;max-height:none;margin:0;border:0;padding:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;";
 
+// The dialog stands beside the app, whose defaults are for its tiles.
+const BUTTON_STYLE = "font:inherit;padding:6px 12px;cursor:pointer;";
+
 function renderConfirmModal(app: AppWithHooks, t: ConfirmInput): Promise<void> {
   return new Promise<void>((resolve) => {
     const overlay = document.createElement("dialog");
@@ -74,11 +77,13 @@ function renderConfirmModal(app: AppWithHooks, t: ConfirmInput): Promise<void> {
 
     const noBtn = document.createElement("button");
     noBtn.type = "button";
+    noBtn.style.cssText = BUTTON_STYLE;
     noBtn.textContent = "No";
     noBtn.dataset.kumikiConfirmAction = "no";
 
     const yesBtn = document.createElement("button");
     yesBtn.type = "button";
+    yesBtn.style.cssText = BUTTON_STYLE;
     yesBtn.textContent = "Yes";
     yesBtn.dataset.kumikiConfirmAction = "yes";
 

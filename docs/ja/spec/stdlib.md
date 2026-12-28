@@ -440,7 +440,7 @@ Kumiki の組み込みタイル。**意味タグ**であり HTML タグの直訳
 
 | 要素 | 役割 | 主な props |
 |---|---|---|
-| `page` | アプリのルート画面 | `title`, `class` |
+| `page` | アプリのルート画面。`pad` で変えるまで 24px の余白を持つ（[スタイル §4.10](./style.md#_4-10-global-css-reset)） | `title`, `class` |
 | `region` | 名前付きセクション | `aria-label`, `class` |
 | `row` | 水平レイアウト | `gap`, `align`, `justify` |
 | `column` | 垂直レイアウト | `gap`, `align`, `justify` |

@@ -26,7 +26,7 @@ describe("installDevPanel", () => {
   it("renders 'no episodes yet' before the first push", () => {
     const logger = createEpisodeLogger();
     installDevPanel({ logger, getApp: emptyApp });
-    expect(document.body.textContent).toContain("no episodes yet");
+    expect(document.documentElement.textContent).toContain("no episodes yet");
   });
 
   it("opens the panic overlay when the latest episode ended in a panic", () => {

@@ -541,6 +541,7 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `355-json-an-api-writes.kumiki` | type, effect, reducer | HTTP/Storage | [§6.1](./http.md#the-json-of-a-value) |
 | `356-stored-by-an-older-type.kumiki` | type, slot, effect, reducer, tile, fn | HTTP/Storage | [§6.8.4](./http.md#_6-8-4-when-a-stored-type-changes) |
 | `357-replay-runs-app-error.kumiki` | slot, reducer, tile, app | コア | [§10.5.3](./runtime.md#_10-5-3-replay) [§8.6](./testing.md#_8-6-episode-replay) |
+| `358-a-page-to-the-edges.kumiki` | tile, theme | スタイル | [§4.10](./style.md#_4-10-global-css-reset) |
 | `359-tile-mount-loop-stopped.kumiki` | slot, reducer, tile | ライフサイクル | [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |
 | `363-union-tag-members.kumiki` | type, slot, reducer, tile, fn | 標準ライブラリ | [§2.2.3](./stdlib.md#_2-2-3-list-t) |
 | `364-navigate-off-origin.kumiki` | slot, reducer, tile | ルーティング | [§3.3.2](./routing.md#_3-3-2-effect-として書く) |
