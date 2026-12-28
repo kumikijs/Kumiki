@@ -510,6 +510,7 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `337-fn-named-like-a-binding.kumiki` | slot, reducer, tile, fn | core | [§1.8.5](./language.md#_1-8-5-calling-from-tile-reducer) |
 | `338-property-reads-slots.kumiki` | slot, reducer, tile | testing | [§8.3.1](./testing.md#_8-3-1-syntax) |
 | `342-tile-call-as-child.kumiki` | slot, reducer, tile, fn | core | [§1.7.1](./language.md#_1-7-1-syntax) |
+| `344-leave-guard-keeps-history.kumiki` | route.leave, confirm, navigate-back | routing | [§3.5.2](./routing.md#_3-5-2-leave-guard) |
 | `345-test-seed-reads-declared-values.kumiki` | slot, reducer, tile | testing | [§8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes) |
 | `347-tile-mount-each-entry.kumiki` | slot, reducer, tile | lifecycle | [§7.1](./lifecycle.md#_7-1-list-of-lifecycle-events) [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |
 | `350-tile-mount-hides-a-sibling.kumiki` | slot, reducer, tile | lifecycle | [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |

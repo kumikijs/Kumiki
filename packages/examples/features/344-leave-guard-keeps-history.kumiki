@@ -1,0 +1,30 @@
+# Feature: answering No to a leave guard leaves the history as it was.
+#
+# The note asks before it is left while it holds unsaved text. No to Back, to a
+# link and to Back again keeps every page behind the note where it was, so Back
+# after saving still leads to the page before it.
+
+slot draft : Text = ""
+slot saved : Text = ""
+
+reducer save  on=ui.click(Save) do= saved := draft
+reducer goBack on=ui.click(Back) do= emit navigate-back()
+
+reducer askToLeave on=route.leave("/note")
+    do= if draft != saved
+        then emit confirm({title: "Leave without saving?", onYes: discard, onNo: stay})
+        else ()
+reducer discard on=ui.click(_) do= draft := saved
+reducer stay    on=ui.click(_) do= ()
+
+tile Back  = button(text="Back")
+tile Save  = button(text="Save")
+tile Nav   = row(link(to="/", text="Inbox"), link(to="/help", text="Help"), link(to="/note", text="Note"), Back)
+tile Inbox = page(heading("Your inbox"), Nav)
+tile Help  = page(heading("How it works"), Nav)
+tile Note  = page(heading("Your note"), input(bind=draft, aria-label="Text"), Save, Nav)
+
+app LeaveGuardKeepsHistory
+    caps   = [notification.show, nav.push, nav.back]
+    routes = {"/" -> Inbox, "/help" -> Help, "/note" -> Note, "/404" -> Inbox}
+    init   = []
