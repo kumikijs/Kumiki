@@ -220,6 +220,7 @@ export function tileExprJs(
   implicitKey?: ImplicitKey,
   root?: RootSite,
 ): string {
+  if (t.kind !== "TileCall") gen.drawsOther = true;
   switch (t.kind) {
     case "TileFor": {
       const iter = jsOfExpr(t.iter, ctx);

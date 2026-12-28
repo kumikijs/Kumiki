@@ -21,6 +21,8 @@ export type GenCtx = {
   usedIcons: Set<string>;
   /** Whether the generated code reads the `route` slot (set during generation). */
   readsRoute: boolean;
+  /** Whether one render can draw another tile where the one before drew one (set during generation). */
+  drawsOther: boolean;
   /** Whether the generated code fills a link's target when it renders (set during generation). */
   buildsLinkTarget: boolean;
   refinements: NestedRefinements;

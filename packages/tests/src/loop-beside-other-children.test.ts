@@ -142,9 +142,12 @@ describe("a child with a key beside one without", () => {
   });
 });
 
-describe("a column no child of which has a key", () => {
-  it("rebuilds when its length changes, and reports it", async () => {
-    const source = program(`heading("items"), when(open, text("open"))`, "open := true");
+describe("a column whose children nothing brings or takes away", () => {
+  it("is rebuilt, and reports it, as one of another length takes its place", async () => {
+    const source = program(
+      `if open then column(text("a"), text("b")) {id: "held"} else column(text("a")) {id: "held"}`,
+      "open := true",
+    ).replace(' {id: "held"})\napp', ")\napp");
     expect(await edited(source)).toMatchObject({
       sameColumn: false,
       diagnostics: [{ reason: "child-count-change", oldCount: 1, newCount: 2 }],

@@ -11,9 +11,7 @@
 # There is genuinely nothing to match at an empty boundary, so the reconciler
 # stopped trying: it re-enters the column's renderer for a fresh interior and
 # moves that into the element it already has. The container survives, and
-# `kumiki dev` reports no `child-count-change` for either direction. Compare
-# with `unkeyed-conditional-rebuild`, where a list that changes length WITHOUT
-# passing through empty still needs keys to avoid the rebuild.
+# `kumiki dev` reports no `child-count-change` for either direction.
 #
 # `Filter` is that contrast in one app: it never empties, so dropping a row
 # there is an ordinary keyed removal, and the same rows keep their elements.

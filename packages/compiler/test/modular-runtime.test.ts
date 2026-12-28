@@ -132,7 +132,13 @@ describe("modular runtime emission", () => {
       ["keep-focus"],
     ],
     [
-      "none of it to an app whose controls are buttons",
+      "what gives the focus back to an app that draws one tile or another",
+      `slot up : Bool = true\ntile App = if up then row(button(text="b")) else column(button(text="b"))\napp A caps=[] ${page}`,
+      ["keepFocus"],
+      ["keep-focus"],
+    ],
+    [
+      "none of it to an app that draws the same buttons each time",
       `${N}tile App = column(button(text="b"))\napp A caps=[] ${page}`,
       [],
       [],
@@ -198,6 +204,12 @@ describe("modular runtime emission", () => {
       [],
     ],
     [
+      "what gives the focus back to an app that changes its theme, which draws all of it again",
+      `${N}slot look : Text = "Light"\ntheme Light = {colors: {bg: "#fff"}}\n${root}\napp A caps=[] ${page} theme=look`,
+      ["keepFocus", "theming"],
+      ["keep-focus"],
+    ],
+    [
       "the document's metadata to an app with a `meta`",
       `${N}${root}\napp A caps=[] ${page} meta={title: "T"}`,
       ["applyAppMeta"],
@@ -230,7 +242,7 @@ describe("modular runtime emission", () => {
     const r = modular(ROUTED);
     expect(r.js).toContain('import { createNavigation, routing } from "./runtime/router.js"');
     expect(r.js).toMatch(
-      /mountCore\([\s\S]*\{ tiles: _tiles, tilePatchers: _patchers, createNavigation, routing,/,
+      /mountCore\([\s\S]*\{ tiles: _tiles, tilePatchers: _patchers, createNavigation, keepFocus, routing,/,
     );
     expect(r.runtimeModules).toContain("router");
   });

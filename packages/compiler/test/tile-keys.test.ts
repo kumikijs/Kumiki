@@ -170,6 +170,7 @@ describe("the place of a child with no key", () => {
     const tree = await rendered(`slot xs : List(Int) = [1, 2]
 slot up : Bool = true
 tile Items = for x in xs Row
+tile Hint = when(up, Row)
 tile Named = text("named") {key: "n"}
 tile Row = text("row")
 tile App = column(${children})`);
@@ -190,6 +191,13 @@ tile App = column(${children})`);
     [
       "beside a for in a branch not taken",
       'text("a"), if up then text("b") else Items',
+      ["App.0.0", "App.0.1"],
+    ],
+    ["beside a when", 'text("a"), when(up, Row), text("b")', ["App.0.0", "App.0.1", "App.0.2"]],
+    ["beside a call of a tile that renders a when", 'Hint, text("a")', ["App.0.0", "App.0.1"]],
+    [
+      "beside a when in a branch",
+      'if up then text("a") else Hint, text("b")',
       ["App.0.0", "App.0.1"],
     ],
     [
@@ -215,11 +223,10 @@ tile App   = row(column(text("a"), Items), column(text("b"), Items), Page, Page)
     expect(firsts).toEqual(["App.1.0", "App.4.0", "Page.0.0", "Page.0.0"]);
   });
 
-  it("is not written where no child has a key", async () => {
-    expect(await placesIn('text("a"), row(Items), when(up, Row)')).toEqual([
-      undefined,
-      undefined,
-      undefined,
-    ]);
+  it.each([
+    ["every child is always one node", 'text("a"), row(Items), if up then Row else text("b")', 3],
+    ["the one that comes and goes is alone", "when(up, Row)", 1],
+  ])("is not written where %s", async (_, children, count) => {
+    expect(await placesIn(children)).toEqual(new Array(count).fill(undefined));
   });
 });

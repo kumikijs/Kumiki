@@ -16,14 +16,14 @@ export function keepFocus(view: HTMLElement): GiveFocusBack | undefined {
   return focus ? (before, now) => restoreFocus(focus, before, now) : undefined;
 }
 
-/** Where focus and the caret were inside a view before a pass that may rebuild its controls. */
+/** Where focus and the caret were inside a view before a pass that may rebuild what had them. */
 type FocusSnapshot = {
   el: HTMLElement;
   /** What the control is bound to, as its marker says it. */
   bind: string | undefined;
   id: string | undefined;
-  /** The controls there were before the pass, this one included. */
-  controls: ReadonlySet<Element>;
+  /** What had a `bind` or an `id` before the pass. */
+  named: ReadonlySet<Element>;
   /** The elements around the control and itself, from under the view down, and where each stood. */
   around: readonly Element[];
   path: readonly number[];
@@ -34,15 +34,9 @@ type FocusSnapshot = {
   tookChange: () => boolean;
 };
 
-const holdsFocusState = (el: Element): boolean =>
-  el.tagName === "INPUT" ||
-  el.tagName === "TEXTAREA" ||
-  el.tagName === "SELECT" ||
-  (el as HTMLElement).isContentEditable === true;
-
 function snapshotFocus(view: HTMLElement): FocusSnapshot | null {
   const active = activeIn(view);
-  if (!active || !holdsFocusState(active) || !view.contains(active)) return null;
+  if (!active || !view.contains(active)) return null;
   const el = active as HTMLInputElement;
   const bind = el.dataset.kumikiBind;
   const id = el.id || undefined;
@@ -56,7 +50,7 @@ function snapshotFocus(view: HTMLElement): FocusSnapshot | null {
     el,
     bind,
     id,
-    controls: new Set(controlsIn(view)),
+    named: new Set(namedIn(view)),
     around: elementsAround(el, view),
     path: domPath(el, view),
     selStart: hasSelection ? el.selectionStart : null,
@@ -69,8 +63,8 @@ function snapshotFocus(view: HTMLElement): FocusSnapshot | null {
   };
 }
 
-const controlsIn = (view: Element): HTMLElement[] => [
-  ...view.querySelectorAll<HTMLElement>("input, textarea, select, [contenteditable]"),
+const namedIn = (view: Element): HTMLElement[] => [
+  ...view.querySelectorAll<HTMLElement>("[data-kumiki-bind], [id]"),
 ];
 
 function elementsAround(el: Element, view: Element): Element[] {
@@ -87,12 +81,14 @@ function restoreFocus(snap: FocusSnapshot, before: Drawn, now: DrawnView): void 
   const tookChange = snap.tookChange();
   const kept = now.target.contains(snap.el) && !snap.el.closest(`[${LEAVING}]`);
   const el = kept ? snap.el : (drawnAgain(snap, before, now) ?? namedAlike(snap, now.target));
-  if (!el || !holdsFocusState(el)) {
+  if (!el) {
     // One that is on its way out stands in the page still.
     snap.el.blur();
     return;
   }
-  el.focus();
+  // The page stays where the user has scrolled it, also where the control is out of sight.
+  if (activeIn(el) !== el) el.focus({ preventScroll: true });
+  if (activeIn(el) !== el) return;
   if (tookChange && !CHANGE_TO_COME.has(el)) changeWhenLeft(el);
   if (!snap.hasSelection || snap.selStart === null || snap.selEnd === null) return;
   const { selectionStart, selectionEnd } = el as HTMLInputElement;
@@ -127,8 +123,8 @@ function drawnAgain(
 }
 
 /** The one control of the same `bind`, or else of the same `id`, that the pass drew. */
-function namedAlike({ bind, id, controls }: FocusSnapshot, view: Element): HTMLElement | undefined {
-  const drawn = controlsIn(view).filter((el) => !controls.has(el));
+function namedAlike({ bind, id, named }: FocusSnapshot, view: Element): HTMLElement | undefined {
+  const drawn = namedIn(view).filter((el) => !named.has(el));
   const bound = bind === undefined ? [] : drawn.filter((el) => el.dataset.kumikiBind === bind);
   if (bound.length === 1) return bound[0];
   return id === undefined ? undefined : drawn.find((el) => el.id === id);
