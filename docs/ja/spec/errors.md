@@ -800,6 +800,8 @@ union がそのタグを持つとき、ほかに報告するものは無い：`t
 >
 > `input(<min|max>=…) is a Time, which limits a field with type="date" / type="datetime-local" (see docs/spec/forms.md)`
 >
+> `"<prop>" of <tile> takes one value, and not one for each breakpoint (see docs/spec/style.md)`
+>
 > `".sort-by" orders by its key as "<" does, which needs a number, Text or Time, but the key is <type>`
 >
 > `".sort" orders its elements as "<" does, which needs a number, Text or Time, but these are <type> — sort-by orders them by a key`

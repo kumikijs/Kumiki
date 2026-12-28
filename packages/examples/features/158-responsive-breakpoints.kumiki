@@ -5,7 +5,7 @@
 # `cols` and `rows` take a map like any other responsive prop: the grid below
 # is one column on a phone, two from `md`, four from `lg` and six from `wide`.
 # A viewport of 600px is `md` under this theme, not the 768px default, so it
-# gets two columns and the larger gap. Server rendering has no viewport and
+# gets two columns, the larger gap and the larger text. Server rendering has no viewport and
 # serves `base`.
 
 theme Narrow = {
@@ -15,6 +15,7 @@ theme Narrow = {
 tile App = column(
     grid(text("a"), text("b"), text("c"), text("d"), text("e"), text("f"))
         {cols: {base: 1, md: 2, lg: 4, wide: 6}, rows: {base: "auto", lg: "80px"}, id: "tracks"},
+    text("sized") {size: {base: "sm", md: "xl"}, color: {base: "muted", md: "primary"}, id: "sized"},
     column(text("spaced")) {gap: {base: "sm", md: "lg"}, pad: {base: "md", lg: "xl"}, id: "spaced"})
 
 app ResponsiveBreakpoints

@@ -13,15 +13,21 @@ import type { ThemeValue, TileProps } from "./types.ts";
 
 export type StyleDecl = [property: string, value: string];
 
-export type ResponsivePick = (raw: unknown) => string | number | undefined;
+/** The value of a style prop for one width: the entry of its map for that, or itself if it is no map. */
+export type ResponsivePick = (raw: unknown) => unknown;
+
+const asMap = (raw: unknown): Record<string, unknown> | undefined =>
+  raw === null || typeof raw !== "object" || Array.isArray(raw)
+    ? undefined
+    : (raw as Record<string, unknown>);
 
 const asScalar = (v: unknown): string | number | undefined =>
   (typeof v === "string" && v !== "") || typeof v === "number" ? v : undefined;
 
 /** The value a server can know: the base, or the literal if it is not a map. */
 export const pickBaseValue: ResponsivePick = (raw) => {
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return asScalar(raw);
-  return asScalar((raw as Record<string, unknown>).base);
+  const map = asMap(raw);
+  return map ? map.base : raw;
 };
 
 /** The breakpoints a theme that declares none of its own gets. */
@@ -41,8 +47,8 @@ function breakpointWidth(w: ThemeValue): [string, number] | undefined {
 }
 
 export const pickForViewport: ResponsivePick = (raw) => {
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return asScalar(raw);
-  const m = raw as Record<string, unknown>;
+  const m = asMap(raw);
+  if (!m) return raw;
   const declared = currentTheme()?.breakpoints;
   const bps = {
     ...DEFAULT_BREAKPOINTS,
@@ -56,10 +62,10 @@ export const pickForViewport: ResponsivePick = (raw) => {
   widest.sort((a, b) => b[2] - a[2]);
   for (const [bp, w] of widest) {
     if (m[bp] !== undefined && window.matchMedia(`(min-width: ${w})`).matches) {
-      return asScalar(m[bp]);
+      return m[bp];
     }
   }
-  return asScalar(m.base);
+  return m.base;
 };
 
 export function gridTracks(
@@ -69,7 +75,8 @@ export function gridTracks(
   return { cols: track(pick(props?.cols)) ?? "repeat(3, 1fr)", rows: track(pick(props?.rows)) };
 }
 
-function track(v: string | number | undefined): string | undefined {
+function track(raw: unknown): string | undefined {
+  const v = asScalar(raw);
   return typeof v === "number" ? `repeat(${v}, 1fr)` : v;
 }
 
@@ -77,7 +84,7 @@ function scrollDecls(props: TileProps, pick: ResponsivePick): StyleDecl[] {
   const { direction } = props;
   const overflow =
     direction === "vertical" ? "hidden auto" : direction === "horizontal" ? "auto hidden" : "auto";
-  const maxHeight = pick(props.max_height);
+  const maxHeight = asScalar(pick(props.max_height));
   return [
     ["overflow", overflow],
     ...(maxHeight === undefined ? [] : [["max-height", mapLength(maxHeight)] as StyleDecl]),
@@ -86,7 +93,7 @@ function scrollDecls(props: TileProps, pick: ResponsivePick): StyleDecl[] {
 
 /** What a `skeleton` paints before the props a tile writes over it. */
 function skeletonDecls(props: TileProps, pick: ResponsivePick): StyleDecl[] {
-  const h = pick(props.h);
+  const h = asScalar(pick(props.h));
   const height = h === undefined ? undefined : mapLength(h);
   const background: StyleDecl = ["background", "#eee"];
   if (props.kind === "text") {
@@ -132,51 +139,54 @@ export function propStyleDecls(
       Object.fromEntries(owned.map((name) => [name, { value: undefined }])),
     ) as TileProps;
   }
+  const scalar = (raw: unknown) => asScalar(pick(raw));
+  const text = (raw: unknown) => token(pick(raw));
   const out: StyleDecl[] = kind === "skeleton" ? skeletonDecls(props, pick) : [];
-  const gap = pick(props.gap);
+  const gap = scalar(props.gap);
   if (gap !== undefined) out.push(["gap", mapToken(String(gap))]);
-  const gapX = pick(props.gap_x);
+  const gapX = scalar(props.gap_x);
   if (gapX !== undefined) out.push(["column-gap", mapToken(String(gapX))]);
-  const gapY = pick(props.gap_y);
+  const gapY = scalar(props.gap_y);
   if (gapY !== undefined) out.push(["row-gap", mapToken(String(gapY))]);
-  const align = pick(props.align);
+  const align = scalar(props.align);
   if (align !== undefined) out.push(["align-items", mapAlign(String(align))]);
-  const justify = pick(props.justify);
+  const justify = scalar(props.justify);
   if (justify !== undefined) out.push(["justify-content", mapJustify(String(justify))]);
-  const pad = pick(props.pad);
+  const pad = scalar(props.pad);
   if (pad !== undefined) out.push(["padding", mapToken(String(pad))]);
-  const padX = pick(props.pad_x);
+  const padX = scalar(props.pad_x);
   if (padX !== undefined) {
     out.push(["padding-left", mapToken(String(padX))], ["padding-right", mapToken(String(padX))]);
   }
-  const padY = pick(props.pad_y);
+  const padY = scalar(props.pad_y);
   if (padY !== undefined) {
     out.push(["padding-top", mapToken(String(padY))], ["padding-bottom", mapToken(String(padY))]);
   }
   for (const [prop, css] of SIZING_PROPS) {
-    const v = pick(props[prop]);
+    const v = scalar(props[prop]);
     if (v !== undefined) out.push([css, mapLength(v)]);
   }
   if (kind === "scroll") out.push(...scrollDecls(props, pick));
   // `aspect` is a ratio, not a length: `1` means 1/1, and `1px` means nothing.
-  const aspect = pick(props.aspect);
+  const aspect = scalar(props.aspect);
   if (aspect !== undefined) out.push(["aspect-ratio", String(aspect)]);
-  if (typeof props.wrap === "boolean") out.push(["flex-wrap", props.wrap ? "wrap" : "nowrap"]);
-  const bg = token(props.bg);
+  const wrap = pick(props.wrap);
+  if (typeof wrap === "boolean") out.push(["flex-wrap", wrap ? "wrap" : "nowrap"]);
+  const bg = text(props.bg);
   if (bg !== undefined) out.push(["background", mapColor(bg)]);
-  const radius = token(props.radius);
+  const radius = text(props.radius);
   if (radius !== undefined) out.push(["border-radius", mapRadius(radius)]);
-  const shadow = token(props.shadow);
+  const shadow = text(props.shadow);
   if (shadow !== undefined) out.push(["box-shadow", mapShadow(shadow)]);
-  if (props.strike) out.push(["text-decoration", "line-through"]);
-  const color = token(props.color);
+  if (pick(props.strike)) out.push(["text-decoration", "line-through"]);
+  const color = text(props.color);
   if (color !== undefined) out.push(["color", mapColor(color)]);
-  const size = token(props.size);
+  const size = text(props.size);
   if (size !== undefined) out.push(["font-size", mapSize(size)]);
   const emphasis = kind === "text" ? props : undefined;
-  const weight = asScalar(props.weight) ?? (emphasis?.bold === true ? "bold" : undefined);
+  const weight = scalar(props.weight) ?? (pick(emphasis?.bold) === true ? "bold" : undefined);
   if (weight !== undefined) out.push(["font-weight", mapWeight(String(weight))]);
-  if (emphasis?.italic === true) out.push(["font-style", "italic"]);
+  if (pick(emphasis?.italic) === true) out.push(["font-style", "italic"]);
   out.push(...styleBlockDecls(props.style));
   return out;
 }

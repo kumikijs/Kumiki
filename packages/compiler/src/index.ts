@@ -6,6 +6,7 @@ export {
   type BuiltinPropType,
   COMMON_PROPS,
   ownBuiltinProps,
+  STYLE_PROP_NAMES,
 } from "./builtin-props.ts";
 export {
   BUILTIN_TILES,
