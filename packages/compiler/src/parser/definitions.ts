@@ -183,9 +183,16 @@ export class Parser extends AppParser {
       }
       this.eat("op", ")");
     }
+    let tag: TypeDef["tag"];
+    if (this.matchT("ident", "tag")) {
+      this.next();
+      this.eat("op", "=");
+      const key = this.eat("str");
+      tag = { key: key.value, pos: key.pos };
+    }
     this.eat("op", "=");
     const body = this.parseTypeExpr();
-    return { kind: "TypeDef", name, params, body, pos: start.pos };
+    return { kind: "TypeDef", name, params, ...(tag && { tag }), body, pos: start.pos };
   }
 
   private parseSlot(): SlotDef {

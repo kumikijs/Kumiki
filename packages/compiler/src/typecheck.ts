@@ -49,6 +49,7 @@ import {
 } from "./typecheck/tile-collect.ts";
 import { tileElements } from "./typecheck/tile-elements.ts";
 import { checkTypeDef, reservedTypeName } from "./typecheck/types.ts";
+import { checkUnionTag } from "./typecheck/union-tag.ts";
 import { describeDuplicate, findDuplicateDefinitions, findWrittenNames } from "./uniqueness.ts";
 
 export {
@@ -246,6 +247,7 @@ function checkAll(
       const reserved = reservedTypeName(def);
       if (reserved) errors.push(reserved);
       checkTypeDef(def, sym, errors);
+      checkUnionTag(def, sym, errors);
     }
     if (def.kind === "SlotDef") checkSlot(def, sym, errors, index, routeChain);
     if (def.kind === "TileDef") checkTile(def, sym, errors);

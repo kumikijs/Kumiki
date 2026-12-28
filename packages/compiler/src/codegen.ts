@@ -27,6 +27,7 @@ import { genReducer } from "./codegen/emit-reducer.ts";
 import { emitSlots } from "./codegen/emit-slot.ts";
 import { coverageJs, genTest } from "./codegen/emit-test.ts";
 import { bindReaderDecls, genRouteTile, genTile } from "./codegen/emit-tile.ts";
+import { encoders } from "./codegen/encoders.ts";
 import {
   analyzeRuntimeUsage,
   emitImportHeader,
@@ -120,6 +121,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     buildsLinkTarget: false,
     refinements,
     decoders: decoders({ types }, refinements),
+    encoders: encoders({ types }),
     usedReaders: new Set(),
     showShapes: showShapes(),
     keyedByPlace: keyedByPlace(tileNamed),
@@ -288,7 +290,13 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     lines.push(`App.routes.push(${builtInNotFoundJs(app.routes, ctx)});`);
   }
 
-  lines.splice(refinementsAt, 0, ...ctx.refinements.decls, ...ctx.decoders.decls);
+  lines.splice(
+    refinementsAt,
+    0,
+    ...ctx.refinements.decls,
+    ...ctx.decoders.decls,
+    ...ctx.encoders.decls,
+  );
   lines.push("  return App;");
   lines.push("}"); // end createApp
   lines.push("");

@@ -105,6 +105,7 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0245` | no | What the body should read instead, a slot or a name the trigger binds, is user intent. |
 | `E0246` | no | Which of a `Map`, a `Set` and a record the `{}` was meant as, and of what, is user intent. |
 | `E0247` | no | Whether to write another value, make this one the slot's default, or keep it in a slot of its own is user intent. |
+| `E0248` | no | Which key the JSON holds the tag under, and what the record around a payload calls it, is what the API decides. |
 | `E0220` | no | The fallback's `in=` is fixed, but whether its body reads the panic the way `PanicInfo` gives it is user intent. |
 | `E0210` | no | Adding type arguments requires synthesizing user-intent — outside static repair. |
 | `E0003` | no | Synthesizing an entry point means choosing a root tile, a route table and a capability set — user intent, not static repair. |
@@ -2047,6 +2048,22 @@ A literal is a text or a number written in the assignment. It is judged where it
 What the slot's declared default holds in the same place is not refused ([runtime.md §10.3.3](./runtime.md#a-write-may-put-the-default-back)), so `title := ""` is no error on `slot title : Text where nonempty = ""`. Where the default there is another value, the message ends by naming it: `…, or put back "x", which the slot's declared default holds here`. Where the program computes the default, nothing is reported. The rows of a List, a Set or a Map have no default to go back to, so an empty row is reported, and the message says where to keep one: `An entry that starts out empty is kept in a slot of its own, as that slot's default, and added once it is filled in`.
 
 **Fix**: Write a value the type takes. To start from an empty value and come back to it, make it the slot's default. For a row that starts out empty, see [forms.md §5.2.3](./forms.md#_5-2-3-clearing-a-form-and-adding-an-empty-row).
+
+### E0248 `invalid-union-tag`
+
+A type's `tag=` names the key that holds a variant's name in JSON, beside the fields of the record the variant carries ([Type Layer](./language.md#the-key-of-a-union-s-tag-in-json)), and this definition has no such place for it: it is no union, a variant carries something other than one record, a record it carries has a field of that name, or the key is `""` or the runtime's own `_tag`.
+
+> `tag= names the key that holds a union's variant, but "<type>" is <T>: write it on the definition that lists the variants`
+>
+> `Variant "<tag>" of "<type>" carries <T>, which has no fields to stand beside the "<key>" that tag= names: carry one record, or nothing`
+>
+> `Variant "<tag>" of "<type>" carries a record with a field "<key>", the key tag= names for the variant`
+>
+> `tag="<key>" on "<type>" is the key the runtime marks a variant with`
+
+It is reported at the key, or at the variant. A type parameter is no record, since it can be applied to a type that is none: carry it in one, `Added({item: T})`.
+
+**Fix**: Give the payload a field, `Circle({r: Float})` for `Circle(Float)`, and write `tag=` on the `type` whose right-hand side lists the variants. For a union no API reads, leave `tag=` out.
 
 ## E03xx — Capabilities and Purity
 

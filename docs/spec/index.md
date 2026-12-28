@@ -132,6 +132,7 @@ AI-editing ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-3-1-o
 | [E0245](./errors.md#e0245-event-bind-out-of-scope) | `event-bind-out-of-scope` | reducer | core |
 | [E0246](./errors.md#e0246-untyped-fold-init) | `untyped-fold-init` | all | stdlib |
 | [E0247](./errors.md#e0247-refused-literal) | `refused-literal` | reducer | forms |
+| [E0248](./errors.md#e0248-invalid-union-tag) | `invalid-union-tag` | type | core |
 | [W0213](./errors.md#w0213-handler-on-inert-tile-warning) | `handler-on-inert-tile` | tile | core |
 | [W0214](./errors.md#w0214-fmt-placeholder-argument-mismatch-warning) | `fmt-placeholder-argument-mismatch` | all | stdlib |
 | [W0216](./errors.md#w0216-selection-beside-bind-warning) | `selection-beside-bind` | tile | forms |
@@ -535,6 +536,7 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `352-element-keeps-its-state-when-moved.kumiki` | slot, effect, reducer, tile | core | [§10.9.1](./runtime.md#_10-9-1-web-component-embedding-definekumikielement) |
 | `353-tag-key-in-map-and-set.kumiki` | slot, reducer, tile | stdlib | [§2.2.2](./stdlib.md#_2-2-2-set-t) |
 | `354-save-as-the-page-closes.kumiki` | slot, effect, reducer, tile | http | [§10.4.3](./runtime.md#_10-4-3-policy-handling) [§7.1.2](./lifecycle.md#_7-1-2-app-stop) |
+| `355-json-an-api-writes.kumiki` | type, effect, reducer | http | [§6.1](./http.md#the-json-of-a-value) |
 | `357-replay-runs-app-error.kumiki` | slot, reducer, tile, app | core | [§10.5.3](./runtime.md#_10-5-3-replay) [§8.6](./testing.md#_8-6-episode-replay) |
 | `359-tile-mount-loop-stopped.kumiki` | slot, reducer, tile | lifecycle | [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |
 | `363-union-tag-members.kumiki` | type, slot, reducer, tile, fn | stdlib | [§2.2.3](./stdlib.md#_2-2-3-list-t) |

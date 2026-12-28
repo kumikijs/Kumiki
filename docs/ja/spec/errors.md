@@ -86,6 +86,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 | `E0245` | なし | body が代わりに何を読むか、slot なのかトリガが束縛する名前なのかは作者の意図である。 |
 | `E0246` | なし | `{}` を `Map`・`Set`・レコードのどれとして、何を入れるつもりで書いたのかは作者の意図。 |
 | `E0247` | なし | 別の値を書くか、この値を slot の初期値にするか、専用の slot に置くかは、ユーザの意図である。 |
+| `E0248` | なし | JSON がタグをどのキーに持つか、ペイロードを包むレコードがそれを何と呼ぶかは、API が決めることである。 |
 | `E0220` | なし | フォールバックの `in=` は決まっているが、その body が `PanicInfo` の与える形で panic を読むかは作者の意図である。 |
 | `E0301` | あり | 必要なケイパビリティをアプリの `caps = [...]` 配列の最後の要素の直後へ追記する。その要素の後ろのコメントはコメントのまま残る。 |
 | `E0003` | なし | エントリポイントの合成は root tile・ルートテーブル・ケイパビリティ集合の選択を伴う。静的修復ではなくユーザの意図である。 |
@@ -2005,6 +2006,22 @@ reducer が、場所の refinement が拒否するリテラルをその場所に
 slot の宣言時の初期値が同じ場所に持つ値は拒否されない（[runtime.md §10.3.3](./runtime.md#a-write-may-put-the-default-back)）ので、`slot title : Text where nonempty = ""` に対する `title := ""` はエラーではない。そこにある初期値が別の値なら、メッセージは最後にそれを挙げる：`…, or put back "x", which the slot's declared default holds here`。初期値をプログラムが計算するところでは、何も報告しない。List・Set・Map の行には戻るべき初期値がないので、空の行は報告され、メッセージはその置き場所を示す：`An entry that starts out empty is kept in a slot of its own, as that slot's default, and added once it is filled in`。
 
 **修正**：型が受け取る値を書く。空の値から始めてそこに戻るなら、それを slot の初期値にする。空で始まる行については [forms.md §5.2.3](./forms.md#_5-2-3-clearing-a-form-and-adding-an-empty-row) を参照。
+
+### E0248 `invalid-union-tag`
+
+型の `tag=` は、JSON でバリアントの名前を持つキーを、そのバリアントが持つレコードのフィールドの隣に置く（[型レイヤ](./language.md#the-key-of-a-union-s-tag-in-json)）。この定義にはその場所がない：union でない、バリアントがレコード 1 つ以外のものを持つ、持っているレコードに同じ名前のフィールドがある、またはキーが `""` かランタイム自身の `_tag` である。
+
+> `tag= names the key that holds a union's variant, but "<type>" is <T>: write it on the definition that lists the variants`
+>
+> `Variant "<tag>" of "<type>" carries <T>, which has no fields to stand beside the "<key>" that tag= names: carry one record, or nothing`
+>
+> `Variant "<tag>" of "<type>" carries a record with a field "<key>", the key tag= names for the variant`
+>
+> `tag="<key>" on "<type>" is the key the runtime marks a variant with`
+
+キー、またはバリアントの位置で報告する。型パラメータは、レコードでない型にも適用できるのでレコードではない：`Added({item: T})` のようにレコードに入れて持つ。
+
+**修正**：ペイロードにフィールドを与え（`Circle(Float)` は `Circle({r: Float})`）、`tag=` は右辺にバリアントを並べた `type` に書く。どの API も読まない union なら `tag=` を外す。
 
 ## E03xx — ケイパビリティと純粋性
 

@@ -169,8 +169,9 @@ Siblings do not add up — a tree is as deep as its deepest path. A chain `tile 
 ### 1.3.1 Syntax
 
 ```
-type-def    ::= 'type' identifier ('(' type-param (',' type-param)* ')')? '=' type-expr
+type-def    ::= 'type' identifier ('(' type-param (',' type-param)* ')')? type-tag? '=' type-expr
 type-param  ::= identifier
+type-tag    ::= 'tag' '=' text-literal
 type-expr   ::= primitive
               | nominal-type
               | record-type
@@ -278,6 +279,20 @@ A predicate is a question about a value, so a value of the wrong shape answers i
 The set is closed, and a name outside it is a parse error. The arguments are checked too — a bound that is text, a fractional or negative length, `len-lt(0)` (shorter than every text), a pattern that does not compile, a range with nothing in it are all [E0804](./errors.md#e0804-refinement-args-invalid), because a refinement no value can satisfy and one every value satisfies are the same defect. A registered predicate the toolchain does not lower is [E0803](./errors.md#e0803-unimplemented-refinement) at build time rather than a check that silently passes.
 
 Arbitrary Boolean predicates are prohibited. Reason: if the AI is forced to write proofs, the debugging loop breaks down.
+
+#### The key of a union's tag in JSON {#the-key-of-a-union-s-tag-in-json}
+
+An API that sends one of several records usually says which under a key of the record itself: `{"type": "Email", "address": "ann@example.com"}`. A union's definition names that key with `tag=`:
+
+```kumiki fragment
+type Contact tag="type" = Email({address: Text})
+                        | Phone({number: Text, country: Option(Text)})
+                        | Nowhere
+```
+
+`Decoder.Json(Contact)` reads that object as `Email({address: "ann@example.com"})`, and `Json(c)` sends it back so; `Nowhere` is `{"type": "Nowhere"}` ([the JSON of a value](./http.md#the-json-of-a-value)). Nothing else reads `tag=`: inside the program a `Contact` is written, matched, shown and compared as it would be without one, and a union without one is assignable to it on the same terms.
+
+The variant's fields stand beside the tag, so each variant carries one record (through any alias, `nominal` or `where`) or nothing, no such record has a field of the tag's name, and `tag=` is written on the definition that lists the variants. The key is any text but `""` and `_tag`, the one the runtime marks a variant with. Anything else is [E0248](./errors.md#e0248-invalid-union-tag). A payload that is no record is given a name by wrapping it: `Circle({r: Float})`, not `Circle(Float)`.
 
 ### 1.3.4 Examples
 

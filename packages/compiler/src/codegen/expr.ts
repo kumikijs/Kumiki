@@ -94,7 +94,8 @@ function fragmentArrowJs(params: readonly string[], body: string): string {
 
 /** `e`'s value, which may go anywhere: a container it reads whole is no longer written in place. */
 export function jsOfExpr(e: Expr, ctx: EvalCtx): string {
-  return lentJs(e, ctx, readJs(e, ctx));
+  const js = lentJs(e, ctx, readJs(e, ctx));
+  return e.sentAs ? ctx.gen.encoders.sentJs(js, e.sentAs) : js;
 }
 
 /** `e`, whose value goes back to `place`: an update of what is there is made in place. */

@@ -5,6 +5,7 @@ import { fnScope } from "../fn-scope.ts";
 import type { HoldsKeys, IsAnimated } from "../loop-places.ts";
 import type { ParseReading } from "../parse-reading.ts";
 import type { Decoders } from "./decoders.ts";
+import type { Encoders } from "./encoders.ts";
 import type { NestedRefinements } from "./nested-refinements.ts";
 import type { ShowShapes } from "./show-shapes.ts";
 
@@ -28,6 +29,7 @@ export type GenCtx = {
   buildsLinkTarget: boolean;
   refinements: NestedRefinements;
   decoders: Decoders;
+  encoders: Encoders;
   usedReaders: Set<ParseReading>;
   showShapes: ShowShapes;
   keyedByPlace: KeyedByPlace;

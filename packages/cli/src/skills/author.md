@@ -181,6 +181,11 @@ Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` exp
 - **A list by key** is `todos.to-map($1.id)`, in lists by key `todos.group-by($1.status)`, and its
   distinct values `todos.map($1.tag).to-set`; none of them needs a loop.
 - **Lambdas** use positional binders: `$1`, `$2` (`$2` is the value when iterating a `Map`).
+- **Write a type for the JSON the API has.** `Decoder.Json(T)` reads `null` or a missing field as
+  the `None` of an `Option`, and the string `"Admin"` as a variant that carries nothing. For
+  `{"type": "Email", "address": "…"}`, name the key on the type:
+  `type Contact tag="type" = Email({address: Text}) | Phone({number: Text})`. `body: Json(v)` sends
+  the same forms.
 - **A password or a token goes in a `volatile` slot** (`slot password : Text volatile = ""`): the
   episode log hides its text, and a hot reload drops it.
 - **Events**: a `ui.*` reducer reads `$el` / `$event`, one record: the element's data props, and

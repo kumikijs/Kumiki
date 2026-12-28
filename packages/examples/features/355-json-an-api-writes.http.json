@@ -1,0 +1,22 @@
+{
+  "GET /account": {
+    "json": {
+      "id": 7,
+      "nickname": null,
+      "role": "Member",
+      "contacts": [{ "type": "Email", "address": "ann@example.com" }, { "type": "Nowhere" }]
+    }
+  },
+  "PUT /account": {
+    "json": {
+      "id": 7,
+      "nickname": "Ann",
+      "role": "Admin",
+      "contacts": [
+        { "type": "Email", "address": "ann@example.com" },
+        { "type": "Nowhere" },
+        { "type": "Phone", "number": "555" }
+      ]
+    }
+  }
+}

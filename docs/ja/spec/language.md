@@ -169,8 +169,9 @@ fresh  self  now  null
 ### 1.3.1 構文
 
 ```
-type-def    ::= 'type' identifier ('(' type-param (',' type-param)* ')')? '=' type-expr
+type-def    ::= 'type' identifier ('(' type-param (',' type-param)* ')')? type-tag? '=' type-expr
 type-param  ::= identifier
+type-tag    ::= 'tag' '=' text-literal
 type-expr   ::= primitive
               | nominal-type
               | record-type
@@ -278,6 +279,20 @@ slot form : Contact = {email: "ada@example.com", age: 36}
 述語の集合は閉じており、集合外の名前はパースエラーになる。引数も検査される。テキストの境界値、小数や負の長さ、`len-lt(0)`（あらゆるテキストより短い）、コンパイルできないパターン、空の範囲はいずれも [E0804](./errors.md#e0804-refinement-args-invalid) である — どの値も満たせない refinement と、あらゆる値が満たしてしまう refinement は同じ欠陥だからである。登録済みでもツールチェインが lower しない述語は、黙って通るチェックではなくビルド時の [E0803](./errors.md#e0803-unimplemented-refinement) になる。
 
 任意 Boolean 述語は禁止。理由：AI が証明を書く必要が生じるとデバッグループが壊れる。
+
+#### JSON で union のタグを持つキー {#the-key-of-a-union-s-tag-in-json}
+
+いくつかのレコードのどれか 1 つを送る API は、たいていどれであるかをレコード自身のキーで示す：`{"type": "Email", "address": "ann@example.com"}`。union の定義は、そのキーを `tag=` で名指す：
+
+```kumiki fragment
+type Contact tag="type" = Email({address: Text})
+                        | Phone({number: Text, country: Option(Text)})
+                        | Nowhere
+```
+
+`Decoder.Json(Contact)` はこのオブジェクトを `Email({address: "ann@example.com"})` として読み、`Json(c)` は同じ形で送り返す。`Nowhere` は `{"type": "Nowhere"}` である（[値の JSON](./http.md#the-json-of-a-value)）。`tag=` を読むのはこの 2 つだけである：プログラムの中では、`Contact` は `tag=` がないときと同じように書かれ、照合され、表示され、比較され、`tag=` のない union からも同じ条件で代入できる。
+
+バリアントのフィールドはタグの隣に並ぶ。そのため、各バリアントは（エイリアス・`nominal`・`where` を通してもよい）レコードを 1 つ持つか、何も持たない。そのレコードはタグと同じ名前のフィールドを持たず、`tag=` はバリアントを並べた定義に書く。キーは `""` と、ランタイムがバリアントに印を付ける `_tag` を除く任意のテキストである。これに反するものは [E0248](./errors.md#e0248-invalid-union-tag) になる。レコードでないペイロードは、包んで名前を付ける：`Circle(Float)` ではなく `Circle({r: Float})`。
 
 ### 1.3.4 例
 
