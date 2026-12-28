@@ -70,9 +70,9 @@ export function restoreFocus(snap: FocusSnapshot, view: HTMLElement): void {
   }
 }
 
-/** The elements in `parent` but for those of tiles on their way out. */
+/** The elements in `parent` but for those of tiles on their way out, and a style served with them. */
 const standingIn = (parent: Element): Element[] =>
-  [...parent.children].filter((child) => !child.hasAttribute(LEAVING));
+  [...parent.children].filter((child) => !child.hasAttribute(LEAVING) && child.tagName !== "STYLE");
 
 export function domPath(el: Element, root: Element): number[] {
   const path: number[] = [];
