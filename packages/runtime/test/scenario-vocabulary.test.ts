@@ -25,15 +25,120 @@ describe.each(["headless", "browser"] as const)("validating a %s step", (tier) =
   });
 });
 
+describe.each(["headless", "browser"] as const)("validating the keys of a %s step", (tier) => {
+  it.each<[string, object, string[]]>([
+    [
+      "a misspelt key, with the closest one",
+      { do: { click: "#go" }, expects: { state: { n: 99 } } },
+      ['steps[0]: unknown step key "expects" (label, do, expect) — did you mean "expect"?'],
+    ],
+    [
+      "a misspelt key that is the step's only one",
+      { doo: { click: "#go" } },
+      ['steps[0]: unknown step key "doo" (label, do, expect) — did you mean "do"?'],
+    ],
+    [
+      "a key close to none, under the step's label",
+      { label: "go", do: { click: "#go" }, timeout: 5 },
+      ['steps[0] (go): unknown step key "timeout" (label, do, expect)'],
+    ],
+    ["a step that is empty", {}, ['steps[0]: a step needs a "do", an "expect" or both']],
+    [
+      "a step that has a label alone",
+      { label: "go" },
+      ['steps[0] (go): a step needs a "do", an "expect" or both'],
+    ],
+  ])("reports %s", (_, step, problems) => {
+    expect(validateScenario({ steps: [step] }, tier)).toEqual(problems);
+  });
+
+  it.each([[null], ["click"], [["click"]]])("reports %j in place of a step", (step) => {
+    expect(validateScenario({ steps: [step] }, tier)).toEqual([
+      `steps[0] must be a step {label, do, expect}, not ${JSON.stringify(step)}`,
+    ]);
+  });
+});
+
+describe.each(["headless", "browser"] as const)("validating the fields of a %s action", (tier) => {
+  it.each<[string, object, string]>([
+    ["a selector that is not text", { click: 3 }, '"click" must be a non-empty text, not 3'],
+    ["an empty selector", { fill: "", value: "a" }, '"fill" must be a non-empty text, not ""'],
+    ["a value the action does not take", { click: "#s", value: "b" }, '"click" takes no "value"'],
+    [
+      "a payload the action does not take",
+      { clickText: "Go", payload: { id: "a" } },
+      '"clickText" takes no "payload"',
+    ],
+    [
+      "a payload that is not an object",
+      { dispatch: "pick", payload: "a" },
+      'a "payload" must be an object, not "a"',
+    ],
+  ])("reports %s", (_, action, problem) => {
+    expect(validateScenario({ steps: [{ do: action }] }, tier)).toEqual([`steps[0]: ${problem}`]);
+  });
+});
+
+describe("validating the value of an assertion", () => {
+  const TEXT_LISTS = {
+    headless: ["domIncludes", "domExcludes", "errorIncludes", "actionErrorIncludes"],
+    browser: [
+      "domIncludes",
+      "domExcludes",
+      "actionErrorIncludes",
+      "visible",
+      "hidden",
+      "animating",
+    ],
+  } as const;
+  const textLists = (["headless", "browser"] as const).flatMap((tier) =>
+    TEXT_LISTS[tier].map((key) => ({ tier, key })),
+  );
+  const problemsOf = (expected: object, tier: "headless" | "browser"): string[] =>
+    validateScenario({ steps: [{ expect: expected }] }, tier);
+
+  it.each(textLists)("takes one text or a list of them as $key ($tier)", ({ tier, key }) => {
+    expect(problemsOf({ [key]: "a" }, tier)).toEqual([]);
+    expect(problemsOf({ [key]: ["a", "b"] }, tier)).toEqual([]);
+  });
+
+  it.each(
+    textLists.flatMap((c) => [3, "", [""], ["a", 3], { a: 1 }].map((value) => ({ ...c, value }))),
+  )("refuses $value as $key ($tier)", ({ tier, key, value }) => {
+    expect(problemsOf({ [key]: value }, tier)).toEqual([
+      `steps[0]: "${key}" must be a non-empty text or a list of them, not ${JSON.stringify(value)}`,
+    ]);
+  });
+
+  it.each<[string, "headless" | "browser", unknown, string]>([
+    ["noErrors", "headless", false, "true, or left out"],
+    ["noErrors", "browser", "yes", "true, or left out"],
+    ["boundaryFired", "headless", "Report", "true or false"],
+    ["state", "headless", ["n"], "an object from slot (or dotted path) to expected value"],
+    ["state", "browser", "n", "an object from slot (or dotted path) to expected value"],
+    ["focused", "browser", ["#a"], "a selector"],
+    [
+      "elementState",
+      "browser",
+      { "#a": "x" },
+      "an object from selector to an object of its element's properties",
+    ],
+  ])("refuses the wrong shape as %s (%s)", (key, tier, value, wants) => {
+    expect(problemsOf({ [key]: value }, tier)).toEqual([
+      `steps[0]: "${key}" must be ${wants}, not ${JSON.stringify(value)}`,
+    ]);
+  });
+
+  it("names the assertion a misspelt one is closest to", () => {
+    expect(problemsOf({ domInclude: "a" }, "headless").join()).toContain(
+      'did you mean "domIncludes"?',
+    );
+  });
+});
+
 describe("validating boundaryFired", () => {
   it.each([true, false])("accepts %s in a scenario", (fired) => {
     expect(validateScenario({ steps: [{ expect: { boundaryFired: fired } }] })).toEqual([]);
-  });
-
-  it("refuses the tile's name, which would read as true whatever caught the panic", () => {
-    expect(validateScenario({ steps: [{ expect: { boundaryFired: "Report" } }] })).toEqual([
-      'steps[0]: "boundaryFired" must be true or false, not "Report"',
-    ]);
   });
 
   it("is refused in a browser fixture, for a reason of its own", () => {
@@ -97,7 +202,7 @@ describe("validating a scenario's scripted effect results", () => {
     [
       "a key a script does not have",
       { effects: { load: [{ outcome: "ok", vaule: 1 }] } },
-      ['effects.load[0]: unknown key "vaule" (outcome, value)'],
+      ['effects.load[0]: unknown key "vaule" (outcome, value) — did you mean "value"?'],
     ],
     [
       "a script that is text",
@@ -198,12 +303,28 @@ describe("validating a scenario's scripted effect results", () => {
       defaultEffect: { outcome: "maybe" },
     });
     expect(problems).toEqual([
-      'unknown scenario key "stpes" (steps, effects, defaultEffect)',
+      'unknown scenario key "stpes" (steps, effects, defaultEffect) — did you mean "steps"?',
       'effects.a[0]: unknown key "extra" (outcome, value)',
       'effects.a[0].outcome must be "ok" or "err", not "no"',
       'effects.b[0].outcome must be "ok" or "err"; it is missing',
       'defaultEffect.outcome must be "ok" or "err", not "maybe"',
       'a scenario needs a "steps" array',
+    ]);
+  });
+
+  it("reports a script for an effect the app does not have, with the closest name", () => {
+    const problems = validateScenario(
+      {
+        steps: [{ expect: { noErrors: true } }],
+        effects: { sav: [{ outcome: "fail" }], save: [{ outcome: "ok" }], purge: [] },
+      },
+      "headless",
+      ["load", "save"],
+    );
+    expect(problems).toEqual([
+      'effects.sav: the app has no effect named "sav" — did you mean "save"?',
+      'effects.sav[0].outcome must be "ok" or "err", not "fail"',
+      'effects.purge: the app has no effect named "purge"',
     ]);
   });
 

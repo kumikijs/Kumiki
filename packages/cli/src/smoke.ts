@@ -190,13 +190,8 @@ function loadScenario(path: string): Scenario {
   } catch (e) {
     throw new Error(`${path} is not valid JSON: ${messageOf(e)}`);
   }
-  const steps = (doc as { steps?: unknown } | null)?.steps;
-  if (!Array.isArray(steps)) {
-    throw new Error(`${path} is not a scenario: it needs a "steps" array`);
-  }
-  const bad = steps.findIndex((s) => typeof s !== "object" || s === null || Array.isArray(s));
-  if (bad !== -1) {
-    throw new Error(`${path} is not a scenario: steps[${bad}] is not a step object`);
+  if (typeof doc !== "object" || doc === null || Array.isArray(doc)) {
+    throw new Error(`${path} is not a scenario: it must be an object with a "steps" array`);
   }
   return doc as Scenario;
 }

@@ -221,6 +221,21 @@ describe("kumiki_run_scenario", () => {
     expect(res.body).toContain("action failed: no element matching selector #typo");
   });
 
+  it("names everything wrong with the scenario at once, a misspelt key of the document too", async () => {
+    const res = await callOnce("kumiki_run_scenario", {
+      path: FIX_COUNTER_TESTS,
+      scenario: {
+        steps: [{ expects: { state: { count: 99 } } }, { expect: { noErrors: false } }],
+        efects: {},
+        effects: { sav: [{ outcome: "err" }] },
+      },
+    });
+    expect(res.isError).toBe(true);
+    for (const wrong of ['"efects"', '"expects"', '"noErrors"', '"sav"']) {
+      expect(res.body).toContain(wrong);
+    }
+  });
+
   it("writes the final state as its assert lines write a value", async () => {
     const res = await callOnce("kumiki_run_scenario", {
       path: feature("187-stored-bytes-and-infinity"),

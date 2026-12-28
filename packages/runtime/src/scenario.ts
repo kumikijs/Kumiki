@@ -24,6 +24,7 @@ import {
   type Expect,
   type ScenarioStep,
   type StepOutcome,
+  textsOf,
   unhandledAction,
   validateScenario,
 } from "./scenario/vocabulary.ts";
@@ -146,7 +147,7 @@ export async function runScenario(
   if (opts.episodeLogger) mountOpts.episodeLogger = opts.episodeLogger;
 
   try {
-    const problems = validateScenario(scenario);
+    const problems = validateScenario(scenario, "headless", Object.keys(app.effects));
     if (problems.length > 0) {
       steps.push(mkStep("scenario document", undefined, [], [], app, rendered(), problems));
       return finish();
@@ -198,10 +199,10 @@ export async function runScenario(
       }
       const all = errorBuf.map((line) => (line === threw?.line ? threw : { said: line, line }));
       const claimed = (e: ReportedError): boolean =>
-        (step.expect?.errorIncludes ?? []).some((s) => e.said.includes(s));
+        textsOf(step.expect?.errorIncludes).some((s) => e.said.includes(s));
       const expected = all.filter(claimed).map((e) => e.line);
       const unexpected = all.filter((e) => !claimed(e)).map((e) => e.line);
-      const verdict = judgeRefusal(step.expect?.actionErrorIncludes ?? [], fault);
+      const verdict = judgeRefusal(textsOf(step.expect?.actionErrorIncludes), fault);
       // Read once: the assertions match this text, and the trace's `domText` shows it with whitespace collapsed.
       const text = rendered();
       const result = mkStep(
@@ -516,7 +517,7 @@ function evaluateExpect(
   if (expect.noErrors && reported.unexpected.length > 0) {
     failures.push(`expected no errors but got: ${reported.unexpected.join("; ")}`);
   }
-  for (const s of expect.errorIncludes ?? []) {
+  for (const s of textsOf(expect.errorIncludes)) {
     if (!reported.all.some((e) => e.said.includes(s))) {
       failures.push(
         `expected an error including "${s}" but got: ${
