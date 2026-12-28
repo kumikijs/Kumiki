@@ -242,6 +242,9 @@ export type AppDef = {
 
 // ----- Types -----
 
+/** `starred: Bool = false`: `default` is what a decoded record without the field holds. */
+export type TypeField = { name: string; type: TypeExpr; default?: Expr; pos: Pos };
+
 export type TypeExpr =
   | {
       kind: "TypePrim";
@@ -250,7 +253,7 @@ export type TypeExpr =
     }
   | { kind: "TypeRef"; name: string; pos: Pos }
   | { kind: "TypeApp"; name: string; args: TypeExpr[]; pos: Pos }
-  | { kind: "TypeRecord"; fields: { name: string; type: TypeExpr; pos: Pos }[]; pos: Pos }
+  | { kind: "TypeRecord"; fields: TypeField[]; pos: Pos }
   | { kind: "TypeUnion"; variants: { name: string; payloads: TypeExpr[]; pos: Pos }[]; pos: Pos }
   | { kind: "TypeNominal"; inner: TypeExpr; refinement?: Refinement; pos: Pos }
   | { kind: "TypeRefinement"; inner: TypeExpr; refinement: Refinement; pos: Pos };

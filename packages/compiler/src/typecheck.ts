@@ -31,6 +31,7 @@ import { constructorTags, qualifierCandidates, unionsByTag } from "./symbols.ts"
 import { checkApp } from "./typecheck/app.ts";
 import type { KumikiError, SymbolTable } from "./typecheck/context.ts";
 import { checkEffect } from "./typecheck/effect.ts";
+import { checkFieldDefaults } from "./typecheck/field-default.ts";
 import { checkFn } from "./typecheck/fn.ts";
 import { checkUndeclaredIntLiterals } from "./typecheck/int-literal.ts";
 import { checkMotion } from "./typecheck/motion.ts";
@@ -49,6 +50,7 @@ import {
 } from "./typecheck/tile-collect.ts";
 import { tileElements } from "./typecheck/tile-elements.ts";
 import { checkTypeDef, reservedTypeName } from "./typecheck/types.ts";
+import { unhandledReads } from "./typecheck/unhandled-read.ts";
 import { checkUnionTag } from "./typecheck/union-tag.ts";
 import { describeDuplicate, findDuplicateDefinitions, findWrittenNames } from "./uniqueness.ts";
 
@@ -149,6 +151,7 @@ export function symbolsOf(
     timerNames: new Set(),
     prefetchTargets: new Set(),
     reducerCallers: reducerCallers(program, index),
+    typedReads: new Set(),
     motions: new Set(),
     themes: new Set(),
     shownThemes: shownThemes(
@@ -248,6 +251,7 @@ function checkAll(
       if (reserved) errors.push(reserved);
       checkTypeDef(def, sym, errors);
       checkUnionTag(def, sym, errors);
+      checkFieldDefaults(def, sym, errors, index, routeChain);
     }
     if (def.kind === "SlotDef") checkSlot(def, sym, errors, index, routeChain);
     if (def.kind === "TileDef") checkTile(def, sym, errors);
@@ -271,6 +275,7 @@ function checkAll(
     found.set(def, own);
   }
   for (const def of program.defs) errors.push(...(found.get(def) ?? []));
+  errors.push(...unhandledReads(program, sym));
   checkUndeclaredIntLiterals(sym, errors);
   checkCycles(program, sym, index, errors);
   checkWrittenNames(program, errors);

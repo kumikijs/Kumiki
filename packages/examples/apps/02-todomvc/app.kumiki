@@ -6,13 +6,14 @@
 type TodoId = nominal Text where uuid
 type Todo   = {id: TodoId, text: Text where nonempty, done: Bool, createdAt: Time}
 type Filter = All | Active | Done
+type Load   = Loading | Ready | Unreadable(Text)
 
 # ====== Slots ======
 
 slot todos  : Map(TodoId, Todo)              = {}
 slot filter : Filter                         = All
 slot draft  : Text where len-lt(280)         = ""
-slot ready  : Bool                           = false
+slot load   : Load                           = Loading
 
 # ====== Effects ======
 
@@ -47,9 +48,13 @@ fn sortedIds(ts: Map(TodoId, Todo)) -> List(TodoId)
 reducer boot         on=app.start            do= emit loadTodos()
 
 reducer todosLoaded  on=loadTodos.ok($m, _)  do= todos := $m.get-or({})
-                                                 ready := true
+                                                 load  := Ready
 
-reducer todosFailed  on=loadTodos.err(_, _)  do= ready := true
+# A save replaces everything stored, so none runs over todos that could not be read until the user
+# gives them up.
+reducer todosFailed  on=loadTodos.err($why, _) do= load := Unreadable($why)
+
+reducer startOver    on=ui.click(StartOverBtn) do= load := Ready
 
 reducer addTodo
     on=ui.submit(NewTodoForm)
@@ -131,13 +136,23 @@ tile Footer
         ClearBtn)
       {justify: "between", align: "center"}
 
+tile StartOverBtn = button(text="Start with an empty list")
+
+tile LoadFailure
+    in=Text
+    = column(
+        text("The saved todos could not be read. They are still stored.", role="alert") {color: "danger"},
+        text($1) {color: "muted", size: "sm"},
+        StartOverBtn)
+      {gap: "sm"}
+
 tile App
     = page(
         heading("Todos") {size: "xxl"},
-        NewTodoForm,
-        when(ready,
-          column(TodoList, Footer) {gap: "md"}),
-        when(not ready, spinner() {size: "lg"}))
+        match load with
+          | Loading         -> spinner() {size: "lg"}
+          | Ready           -> column(NewTodoForm, TodoList, Footer) {gap: "md"}
+          | Unreadable(why) -> LoadFailure(why))
       {pad: "lg", gap: "md", max-w: 640}
 
 tile NotFound = page(

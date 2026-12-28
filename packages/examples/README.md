@@ -23,10 +23,10 @@ From small to large. Shows how features combine in real apps.
 | App | Lines | Main takeaways |
 |---|---|---|
 | [01-counter](./apps/01-counter/) | 25 lines | slot / reducer / tile / events |
-| [02-todomvc](./apps/02-todomvc/) | 168 lines | a `Map` of todos, filters, a form with `bind` and `error(field=…)`, localStorage persistence |
-| [03-blog](./apps/03-blog/) | 423 lines | routing, HTTP fetch, suspense |
-| [04-issue-tracker](./apps/04-issue-tracker/) | 727 lines | CRUD, `Map`, `Option` variants, forms, dates |
-| [05-project-management](./apps/05-project-management/) | 1222 lines in 12 files | a program split by feature, nested data, kanban, comments, tags, theme switching |
+| [02-todomvc](./apps/02-todomvc/) | 183 lines | a `Map` of todos, filters, a form with `bind` and `error(field=…)`, localStorage persistence |
+| [03-blog](./apps/03-blog/) | 426 lines | routing, HTTP fetch, suspense |
+| [04-issue-tracker](./apps/04-issue-tracker/) | 757 lines | CRUD, `Map`, `Option` variants, forms, dates |
+| [05-project-management](./apps/05-project-management/) | 1253 lines in 12 files | a program split by feature, nested data, kanban, comments, tags, theme switching |
 | [06-expenses](./apps/06-expenses/) | 56 lines | aggregation with `Map` + `fold`, `Int.parse`, a filter that leaves the total alone |
 | [07-http](./apps/07-http/) | 49 lines | `app.http` (base URL, a header from a slot, `on-401`, timeout) and `retry=exponential(…)` |
 | [08-ssr-hydration](./apps/08-ssr-hydration/) | 42 lines | the SSR snapshot, `volatile` slots, interaction after hydration |

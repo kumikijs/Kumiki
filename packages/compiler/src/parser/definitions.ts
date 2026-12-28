@@ -191,7 +191,7 @@ export class Parser extends AppParser {
       tag = { key: key.value, pos: key.pos };
     }
     this.eat("op", "=");
-    const body = this.parseTypeExpr();
+    const body = this.parseTypeBody();
     return { kind: "TypeDef", name, params, ...(tag && { tag }), body, pos: start.pos };
   }
 

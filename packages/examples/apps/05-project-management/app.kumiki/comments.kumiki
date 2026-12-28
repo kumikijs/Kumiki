@@ -35,8 +35,9 @@ fn commentsForTask(cs: Map(CommentId, Comment), tid: TaskId) -> List(CommentId)
 reducer commentsLoaded
     on=loadComments.ok($m, _)
     do= comments := $m.get-or({})
+        waiting := waiting.filter($1 != "comments")
 
-reducer commentsLoadFailed on=loadComments.err(_, _) do= comments := {}
+reducer commentsLoadFailed on=loadComments.err($why, _) do= unread["comments"] := $why
 
 reducer addComment
     on=ui.submit(AddCommentForm)

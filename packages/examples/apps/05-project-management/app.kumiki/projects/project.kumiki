@@ -54,8 +54,9 @@ fn archivedProjectIds(ps: Map(ProjectId, Project)) -> List(ProjectId)
 reducer projectsLoaded
     on=loadProjects.ok($m, _)
     do= projects := $m.get-or({})
+        waiting := waiting.filter($1 != "projects")
 
-reducer projectsLoadFailed on=loadProjects.err(_, _) do= projects := {}
+reducer projectsLoadFailed on=loadProjects.err($why, _) do= unread["projects"] := $why
 
 reducer archiveProject
     on=ui.click(ArchiveProjectBtn)

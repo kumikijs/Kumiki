@@ -66,6 +66,17 @@ ${APP_A}`;
     expect(out).toContain('button(text="label"');
   });
 
+  it("finds a fn in the default of a type's field, and renames it there", () => {
+    const f = seed(`type Todo = {id: Int, tag: Text = untagged()}
+fn untagged() -> Text = "none"
+tile App = text("x")
+
+${APP_A}`);
+    expect(qnamesOf(findReferences(load(f), "fn.untagged"))).toEqual(["type.Todo"]);
+    renameDef(f, "fn.untagged", "no-tag");
+    expect(readFileSync(f, "utf8")).toContain("type Todo = {id: Int, tag: Text = no-tag()}");
+  });
+
   // `badge` is a slot and a tile, `stamp` a fn and a tile: `Shelf` writes them as children, where
   // they are the tiles, and `Notes` reads them where a value belongs.
   const SHARED = feature("290-tile-name-as-child");

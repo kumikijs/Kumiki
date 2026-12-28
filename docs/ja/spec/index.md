@@ -133,6 +133,7 @@ AI 編集の op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#_9-3-
 | [E0246](./errors.md#e0246-untyped-fold-init) | `untyped-fold-init` | all | 標準ライブラリ |
 | [E0247](./errors.md#e0247-refused-literal) | `refused-literal` | reducer | フォーム |
 | [E0248](./errors.md#e0248-invalid-union-tag) | `invalid-union-tag` | type | コア |
+| [E0249](./errors.md#e0249-refused-default) | `refused-default` | type | コア |
 | [W0213](./errors.md#w0213-handler-on-inert-tile-warning) | `handler-on-inert-tile` | tile | コア |
 | [W0214](./errors.md#w0214-fmt-placeholder-argument-mismatch-warning) | `fmt-placeholder-argument-mismatch` | all | 標準ライブラリ |
 | [W0216](./errors.md#w0216-selection-beside-bind-warning) | `selection-beside-bind` | tile | フォーム |
@@ -161,6 +162,7 @@ AI 編集の op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#_9-3-
 | [E0403](./errors.md#e0403-motion-malformed) | `motion-malformed` | tile | スタイル |
 | [W0227](./errors.md#w0227-transition-without-key-warning) | `transition-without-key` | tile | スタイル |
 | [W0228](./errors.md#w0228-icon-set-missing-warning) | `icon-set-missing` | tile | スタイル |
+| [W0229](./errors.md#w0229-unhandled-read-failure-warning) | `unhandled-read-failure` | effect, reducer | HTTP/Storage |
 | [E0601](./errors.md#e0601-duplicate-write) | `duplicate-write` | reducer | コア |
 | [E0602](./errors.md#e0602-unassignable-member) | `unassignable-member` | reducer / tile | コア |
 | [E0701](./errors.md#e0701-a11y-button) | `a11y-button` | tile | ライフサイクル |
@@ -537,6 +539,7 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `353-tag-key-in-map-and-set.kumiki` | slot, reducer, tile | 標準ライブラリ | [§2.2.2](./stdlib.md#_2-2-2-set-t) |
 | `354-save-as-the-page-closes.kumiki` | slot, effect, reducer, tile | HTTP/Storage | [§10.4.3](./runtime.md#_10-4-3-policy-処理) [§7.1.2](./lifecycle.md#_7-1-2-app-stop) |
 | `355-json-an-api-writes.kumiki` | type, effect, reducer | HTTP/Storage | [§6.1](./http.md#the-json-of-a-value) |
+| `356-stored-by-an-older-type.kumiki` | type, slot, effect, reducer, tile, fn | HTTP/Storage | [§6.8.4](./http.md#_6-8-4-when-a-stored-type-changes) |
 | `357-replay-runs-app-error.kumiki` | slot, reducer, tile, app | コア | [§10.5.3](./runtime.md#_10-5-3-replay) [§8.6](./testing.md#_8-6-episode-replay) |
 | `359-tile-mount-loop-stopped.kumiki` | slot, reducer, tile | ライフサイクル | [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |
 | `363-union-tag-members.kumiki` | type, slot, reducer, tile, fn | 標準ライブラリ | [§2.2.3](./stdlib.md#_2-2-3-list-t) |

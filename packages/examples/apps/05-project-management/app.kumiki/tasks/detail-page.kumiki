@@ -248,8 +248,10 @@ tile TaskDetailPage
     = page(
         TopNav,
         column(
-          match currentTask(route, tasks) with
-            | None    -> TaskNotFound
-            | Some(t) -> TaskDetailContent(t)
+          if not waiting.is-empty
+            then StoreNotRead
+            else match currentTask(route, tasks) with
+                   | None    -> TaskNotFound
+                   | Some(t) -> TaskDetailContent(t)
         ) {pad: "lg", gap: "md", max-w: 900}
       )

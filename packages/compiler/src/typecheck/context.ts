@@ -135,6 +135,8 @@ export type SymbolTable = {
   prefetchTargets: Set<string>;
   /** What calls each reducer beside its trigger and a link's prefetch. */
   reducerCallers: ReducerCallers;
+  /** The effects that read what is stored by a type, a `Decoder.Json(T)`. */
+  typedReads: Set<string>;
   /** Names declared by `motion N = {…}` — the `motion` prop namespace. */
   motions: Set<string>;
   /** Names declared by `theme N = {…}` — the `app.theme` namespace. */

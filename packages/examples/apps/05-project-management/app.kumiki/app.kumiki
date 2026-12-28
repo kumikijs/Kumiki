@@ -1,6 +1,8 @@
-# The app: its routes, what it loads as it starts, the bar on top of every page, and the page for a path that has none.
+# The app: its routes, what it loads as it starts and what it shows until that is read, the bar on top of every page, and the page for a path that has none.
 
-slot ready : Bool = false
+# What the app still waits to read, and what it could not, each by the name a user knows it by.
+slot waiting : List(Text)      = ["projects", "tasks", "comments"]
+slot unread  : Map(Text, Text) = {}
 
 reducer boot
     on=app.start
@@ -8,6 +10,26 @@ reducer boot
         emit loadTasks()
         emit loadComments()
         emit loadTheme()
+
+reducer startWithoutUnread
+    on=ui.click(StartWithoutUnreadBtn)
+    do= waiting := waiting.filter(not unread.has($1))
+        unread := {}
+
+tile StartWithoutUnreadBtn = button(text="Start without them")
+
+# Shown in place of whatever can save: a save replaces everything stored under its key, what could
+# not be read included.
+tile StoreNotRead
+    = if unread.is-empty
+        then spinner() {size: "lg"}
+        else column(
+               heading("Some of the saved data could not be read") {size: "lg"},
+               text("It is still stored. Starting without it replaces it at the next change.", role="alert"),
+               for name in unread.keys
+                 text(name + ": " + unread[name]) {key: name, color: "muted", size: "sm"},
+               StartWithoutUnreadBtn
+             ) {gap: "sm"}
 
 tile TopNav
     = row(

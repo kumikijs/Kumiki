@@ -184,7 +184,7 @@ type-expr   ::= primitive
 primitive   ::= 'Text' | 'Int' | 'Float' | 'Bool' | 'Unit' | 'Bytes' | 'Time' | 'File' | 'EffectId'
 nominal-type ::= 'nominal' type-expr
 record-type ::= '{' field (',' field)* '}'
-field       ::= field-name ':' type-expr           ; §1.9
+field       ::= field-name ':' type-expr ('=' expr)?   ; §1.9
 union-type  ::= variant ('|' variant)+
 variant     ::= identifier ( '(' type-expr (',' type-expr)* ')' )?
 generic-type ::= identifier '(' type-expr (',' type-expr)* ')'
@@ -293,6 +293,20 @@ type Contact tag="type" = Email({address: Text})
 `Decoder.Json(Contact)` はこのオブジェクトを `Email({address: "ann@example.com"})` として読み、`Json(c)` は同じ形で送り返す。`Nowhere` は `{"type": "Nowhere"}` である（[値の JSON](./http.md#the-json-of-a-value)）。`tag=` を読むのはこの 2 つだけである：プログラムの中では、`Contact` は `tag=` がないときと同じように書かれ、照合され、表示され、比較され、`tag=` のない union からも同じ条件で代入できる。
 
 バリアントのフィールドはタグの隣に並ぶ。そのため、各バリアントは（エイリアス・`nominal`・`where` を通してもよい）レコードを 1 つ持つか、何も持たない。そのレコードはタグと同じ名前のフィールドを持たず、`tag=` はバリアントを並べた定義に書く。キーは `""` と、ランタイムがバリアントに印を付ける `_tag` を除く任意のテキストである。これに反するものは [E0248](./errors.md#e0248-invalid-union-tag) になる。レコードでないペイロードは、包んで名前を付ける：`Circle(Float)` ではなく `Circle({r: Float})`。
+
+#### フィールドの既定値 {#a-field-s-default}
+
+フィールドには、値にその名前のフィールドがないときに何として読むかを書ける。型がそのフィールドを宣言する前に保存した値も、そのまま読める：
+
+```kumiki fragment
+type Todo = {id: TodoId, text: Text, done: Bool, starred: Bool = false}
+```
+
+`Decoder.Json(Todo)` は `{"id": "a", "text": "milk", "done": true}` を `starred` が `false` の `Todo` として読む（[`Decoder.Json(T)` が検査すること](./http.md#what-decoder-json-t-checks)）。既定値が代わりになるのは、フィールドがないときだけである：フィールドがあってその型の値でなければ、既定値がないときと同じく拒否する。`null` も同じである。`Option` のフィールドがないときに読まれる `None` よりも、既定値が優先する。
+
+既定値を読むのはデコーダだけである。レコードリテラルは今までどおりすべてのフィールドを書く。そのため、フィールドを足したプログラムは、そのレコードを作るすべての場所を見つけられる。
+
+既定値は `type` 定義の一部であり、右辺のどの深さにも書ける。ほかの場所に書いたレコード型には書けない。既定値は、読み込むレコードごとに評価され、slot の初期値と同じく単独で成り立つ（[§1.4.2](#_1-4-2-不変条件)）：slot を読むものは [E0304](./errors.md#e0304-derived-slot) になる。既定値はフィールドの型の値であり、そうでなければ [E0201](./errors.md#e0201-type-mismatch)、フィールドの `where` が拒否するものは [E0249](./errors.md#e0249-refused-default) になる。定義自身の型パラメータを型に持つフィールドには、`Option(T)` の `None` のように、どの型でも成り立つ式を書く。
 
 ### 1.3.4 例
 

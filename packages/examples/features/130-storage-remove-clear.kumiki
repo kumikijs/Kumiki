@@ -9,10 +9,10 @@
 # its input. A remove used to store the string "undefined" under the key and
 # report ok, and a clear always erred.
 #
-# There is no `.err` reducer below on purpose: an unhandled `err` is an error
+# The writes have no `.err` reducer on purpose: an unhandled `err` is an error
 # `smoke` reports, and `smoke` clicks the buttons in document order — Save,
-# Forget, Load, Wipe — against the real localStorage, so a remove that did not
-# remove fails the Load. A real app handles `.err` (see 20-effect-storage).
+# Forget, Load, Wipe — against the real localStorage. A real app handles it
+# (see 20-effect-storage).
 
 slot shown : Text = "idle"
 
@@ -43,6 +43,7 @@ reducer saved     on=save.ok(_, _)   do= shown := "saved"
 reducer forgotten on=forget.ok(_, _) do= shown := "forgotten"
 reducer wiped     on=wipe.ok(_, _)   do= shown := "wiped"
 reducer loaded    on=load.ok($o, _)  do= shown := "loaded " + $o.get-or("<none>")
+reducer unread    on=load.err($e, _) do= shown := "not loaded: " + $e
 
 tile SaveBtn   = button(text="Save")   {id: "save"}
 tile ForgetBtn = button(text="Forget") {id: "forget"}

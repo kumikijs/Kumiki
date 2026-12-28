@@ -1,6 +1,6 @@
 import { VARIANT_TAG_FIELD } from "@kumikijs/runtime/variant-tag";
 import { type TypeEnv, typeToString, unaliasType } from "../assignable.ts";
-import { assertNever, type TypeExpr } from "../ast.ts";
+import { assertNever, type Expr, type TypeExpr } from "../ast.ts";
 import {
   bareKeys,
   bareVariants,
@@ -81,7 +81,12 @@ export const literalKey = (name: string): string =>
 export const member = (x: string, name: string): string =>
   IDENTIFIER.test(name) && name !== "__proto__" ? `${x}.${name}` : `${x}[${JSON.stringify(name)}]`;
 
-export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders {
+/** `defaultJs` lowers the default a type's field declares. */
+export function decoders(
+  env: TypeEnv,
+  refinements: NestedRefinements,
+  defaultJs: (e: Expr) => string,
+): Decoders {
   const decls: string[] = [];
   let next = 0;
   let refusal: string | undefined;
@@ -125,6 +130,12 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
     (entry ??= declare(
       '(o, k, x) => { if (k === "__proto__") Object.defineProperty(o, k, { value: x, writable: true, enumerable: true, configurable: true }); else o[k] = x; }',
     ));
+
+  /** What a record without `field` is read as holding there, or `undefined` when it has to be there. */
+  const absentJs = (field: { type: TypeExpr; default?: Expr }): string | undefined => {
+    if (field.default) return `(${defaultJs(field.default)})`;
+    return optionPayload(jsonShape(field.type, env)) ? NONE_JS : undefined;
+  };
 
   /** A `Time` read from a number, or from text by `Time.parse`'s grammar, refused as `kind`. */
   const time = (): string =>
@@ -323,7 +334,7 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
 
     /** A record's checks, reading each field it declares and each key `also` names that it holds. */
     const recordOf = (
-      fields: readonly { name: string; type: TypeExpr }[],
+      fields: readonly { name: string; type: TypeExpr; default?: Expr }[],
       label: string,
       generics: readonly string[],
       also: readonly string[] = [],
@@ -339,9 +350,10 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
           const name = JSON.stringify(field.name);
           const held = member("v", field.name);
           const read = at(field.type, held, generics);
-          if (!inKey && optionPayload(jsonShape(field.type, env))) {
-            const orNone = `Object.hasOwn(v, ${name}) ? ${read ?? held} : ${NONE_JS}`;
-            return take(orNone, held, name, `x${i}`);
+          const absent = inKey ? undefined : absentJs(field);
+          if (absent !== undefined) {
+            const orAbsent = `Object.hasOwn(v, ${name}) ? ${read ?? held} : ${absent}`;
+            return take(orAbsent, held, name, `x${i}`);
           }
           return [
             `if (!Object.hasOwn(v, ${name})) return ${fail("missing", `[${name}]`)};`,
