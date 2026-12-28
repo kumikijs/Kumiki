@@ -91,14 +91,14 @@ describe("patch apply / revert", () => {
   };
 
   it("applies a JSONL ops bundle in order", () => {
-    const ids = patchApplyFile(
+    const { edits } = patchApplyFile(
       path,
       writeOps([
         { op: "add", layer: "slot", name: "lastSync", body: "Option(Time) = None" },
         { op: "replace", layer: "slot", name: "lastSync", body: "Option(Time) = Some(now)" },
       ]),
     );
-    expect(ids).toHaveLength(2);
+    expect(edits).toHaveLength(2);
     expect(viewDef(load(path), "slot.lastSync")).toContain("= Some(now)");
   });
 

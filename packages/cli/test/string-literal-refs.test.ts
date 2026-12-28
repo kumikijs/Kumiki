@@ -75,7 +75,7 @@ describe("a definition named in a string literal", () => {
     const after = renamed(made, "motion.Spin", "Whirl");
 
     const replayed = seed(SHARED, "replayed.kumiki");
-    expect(patchApplyFile(replayed, `${made}.kumiki-ops.jsonl`)).toHaveLength(1);
+    expect(patchApplyFile(replayed, `${made}.kumiki-ops.jsonl`).edits).toHaveLength(1);
     expect(readFileSync(replayed, "utf8")).toBe(after);
   });
 

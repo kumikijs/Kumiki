@@ -1,3 +1,7 @@
+import type { BundleReport } from "./bundle.ts";
+import type { Committed } from "./commit.ts";
+import { errorLines } from "./write-errors.ts";
+
 /** The definitions one remove takes, by qualified name. */
 export type RemovedNames = readonly [string, ...string[]];
 
@@ -25,13 +29,26 @@ export type EditReport<Op extends keyof EditDetails = keyof EditDetails> = {
     op: K;
     /** The definition as the edit was given it: a rename's is the old name. */
     qname: string;
-    /** The op's `op-id` in the op log. */
-    opId: string;
-  } & EditDetails[K];
+  } & Committed &
+    EditDetails[K];
 }[Op];
 
 /** The report as `kumiki` and the MCP tools print it. */
 export function describeEdit(report: EditReport): string {
+  return [describeOp(report), ...errorLines("already there", report.remaining)].join("\n");
+}
+
+/** What a bundle did, as `kumiki` and the MCP tools print it. */
+export function describeBundle({ edits, remaining }: BundleReport): string {
+  return [
+    `applied ${edits.length} ops: ${edits.map((e) => e.opId).join(", ")}`,
+    // One with nothing to say beside its id has been named by it.
+    ...edits.map(describeOp).filter((said) => said.includes("\n")),
+    ...errorLines("already there", remaining),
+  ].join("\n");
+}
+
+function describeOp(report: EditReport): string {
   const opIdSuffix = `  (${report.opId})`;
   switch (report.op) {
     case "add":

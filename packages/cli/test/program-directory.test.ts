@@ -249,8 +249,8 @@ describe("editing a program in several files", () => {
 
   it("writes no file when the program would not check", () => {
     const dir = program();
-    expect(refusal(dir, () => replaceDef(dir, "slot.n", 'Int = ""'))).toContain(
-      "replace rejected: Validation failed: E0",
+    expect(refusal(dir, () => replaceDef(dir, "slot.n", 'Int = ""'))).toMatch(
+      /^replace rejected: Validation failed: .*\n {2}new: E0201 at count\/slots\.kumiki:\d+:\d+ in slot\.n: /,
     );
   });
 

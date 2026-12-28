@@ -248,7 +248,7 @@ describe("patch apply and patch revert on an op log whose last line is torn", ()
     const first = replaceDef(file, "slot.a", "Int = 1").opId;
     appendFileSync(logPath(), TORN);
 
-    const ids = patchApplyFile(
+    const { edits } = patchApplyFile(
       file,
       bundle(
         { op: "replace", layer: "slot", name: "a", body: "Int = 2" },
@@ -258,8 +258,7 @@ describe("patch apply and patch revert on an op log whose last line is torn", ()
     );
 
     expect(readFileSync(file, "utf8")).toBe("slot a : Int = 2\n\nslot b : Int = 0\n");
-    expect(logLines().map((e) => e["op-id"])).toEqual([first, ...ids]);
-    // The bundle's first op cut the torn line off, so only it read one.
+    expect(logLines().map((e) => e["op-id"])).toEqual([first, ...edits.map((e) => e.opId)]);
     expect(reported).toEqual([at(2)]);
   });
 
@@ -282,7 +281,7 @@ describe("patch apply and patch revert on an op log whose last line is torn", ()
     expect(reported).toEqual([at(2)]);
   });
 
-  it("patch apply whose later op fails puts back the file and the log, torn line and all", () => {
+  it("patch apply that would add an error touches neither the file nor the log, torn line and all", () => {
     replaceDef(file, "slot.a", "Int = 1");
     appendFileSync(logPath(), TORN);
     const before = { source: readFileSync(file, "utf8"), log: logText() };
@@ -296,11 +295,10 @@ describe("patch apply and patch revert on an op log whose last line is torn", ()
         ),
         report,
       ),
-    ).toThrowError("patch apply rejected: add rejected: Validation failed");
+    ).toThrowError("patch apply rejected: Validation failed");
     expect({ source: readFileSync(file, "utf8"), log: logText() }).toEqual(before);
     expect(before.log.endsWith(`\n${TORN}`)).toBe(true);
-    // Only the bundle's first op read the log with the torn line on it.
-    expect(reported).toEqual([at(2)]);
+    expect(reported).toEqual([]);
   });
 
   it("patch revert logs its op after the last complete entry", () => {

@@ -109,8 +109,7 @@ ${APP_A}`;
     expect([...out].sort()).toEqual([...removed].sort());
   });
 
-  // A slot read alone in an arm is E0128, so a rename is refused whatever it rewrites; the
-  // refusal names the check of the rewritten program. `divider` is a builtin's name too.
+  // A slot read alone in an arm is E0128. `divider` is a builtin's name too.
   const READ_IN_ARM = (slot: string): string => `slot ${slot} : Int = 2
 slot c : Bool = true
 tile App = column(text("a"), when(c, ${slot}))
@@ -124,10 +123,11 @@ ${APP_A}`;
   it.each([
     "total",
     "divider",
-  ])("refuses a rename of slot %s an arm reads, with that read's E0128 rather than an E0105", (slot) => {
-    expect(() => renameDef(seed(READ_IN_ARM(slot)), `slot.${slot}`, "sep")).toThrow(
-      "rename rejected: Validation failed: E0128 A value is not a tile: a `when` arm has to be a tile.",
-    );
+  ])("renames slot %s an arm reads, leaving that read's E0128 and adding no E0105", (slot) => {
+    const file = seed(READ_IN_ARM(slot));
+    const { remaining } = renameDef(file, `slot.${slot}`, "sep");
+    expect(remaining.map((e) => [e.error.code, e.definition])).toEqual([["E0128", "tile.App"]]);
+    expect(read(file)).toBe(READ_IN_ARM("sep"));
   });
 
   it.each([

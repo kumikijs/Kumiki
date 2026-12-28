@@ -1,6 +1,7 @@
 import {
   addDef,
   CASCADE_HELP,
+  describeBundle,
   describeEdit,
   describeSkipped,
   editDef,
@@ -10,6 +11,7 @@ import {
   listDefs,
   load,
   type OpLogOptions,
+  patchApply,
   removeDefs,
   renameDef,
   replaceDef,
@@ -50,6 +52,18 @@ function opLogAnswer<T>(run: (options: OpLogOptions) => T, answer: (value: T) =>
   const result = text(answer(value));
   return { content: [...result.content, ...skippedItem(skipped)] };
 }
+
+/** One op of `kumiki_patch_apply`: a line of an op log is one too, so what else it holds passes. */
+const bundleOp = z.looseObject({
+  op: z.enum(["add", "replace", "edit", "rename", "remove"]),
+  layer: z.enum(LAYERS),
+  name: z.string().describe("The definition's bare name, without its layer"),
+  body: z.string().optional().describe("For add and replace, as `kumiki_add` takes it"),
+  patch: z.unknown().optional().describe("For edit, as `kumiki_edit` takes it"),
+  newName: z.string().optional().describe("For rename"),
+  cascade: z.boolean().optional().describe("For remove, as `kumiki_remove` takes it"),
+  file: z.string().optional().describe("For add, as `kumiki_add` takes it"),
+});
 
 /** Labelled as `withWarnings` labels a compile's warnings, for a client that joins the items. */
 function skippedItem(skipped: readonly SkippedOpLogLine[]) {
@@ -222,6 +236,19 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     },
     async ({ path, name, patch }) =>
       opLogAnswer((options) => editDef(absPath(path), name, patch, options), describeEdit),
+  );
+
+  tool(
+    "kumiki_patch_apply",
+    {
+      title: "Apply several edits as one",
+      description:
+        "Apply several edits in order as one write, for a change no single edit can make because the definitions it touches have to agree: a slot's type and the reducer that writes it. What they leave together is validated once, after the last; when that fails nothing is written, and each error names the ops at fault. Returns `applied <n> ops: <op-id>, …`." +
+        SKIPPED_LINE_NOTE,
+      inputSchema: { path: programPath, ops: z.array(bundleOp).nonempty() },
+    },
+    async ({ path, ops }) =>
+      opLogAnswer((options) => patchApply(absPath(path), ops, options), describeBundle),
   );
 
   tool(

@@ -55,7 +55,7 @@ kumiki edit <layer>.<name> <patch>          # 部分編集（reducer の do= 内
 kumiki edit ... --patch-file <path>         # patch JSON をファイルから読む（'-' で stdin）
 kumiki rename <layer>.<old> <new>           # リネーム（hash 不変）
 kumiki remove <layer>.<name>...             # 削除。複数なら 1 つの op（ほかの定義からの参照があれば失敗）
-kumiki patch apply <file>                   # CRDT op バンドルを適用
+kumiki patch apply <ops-file>               # 複数の op を 1 つの書き込みとして適用（1 行に JSON の op 1 つ）
 kumiki patch revert <op-id>                 # 特定 op を取り消し
 ```
 
@@ -80,7 +80,26 @@ tile App = column(when(c, total))
 
 `replace`・`edit`・`remove`・`rename` は、`kumiki view` が出力するとおりの定義のテキスト（§9.2.1）、すなわち最初のトークンから最後のトークンまでに対して働く。`replace` と `edit` はそのテキストを書き換えるので、同じ行にある別の定義も、最後のトークンの後のコメントもそのまま残る。`edit` は `find` のテキストをそのテキストの中だけで探し、`body:<n>` のキーが指す行もその中で数える。新しいテキストが他の定義を 1 つでも変えてしまう `replace` や `edit` は拒否され、何も書き込まれない：`slot c : Int = 2   fn helper(x: Int) -> Int = x + 1` という行で、本体 `Int = 3 # was 2` は `fn helper` をそのコメントの中に入れてしまうので、`kumiki replace slot.c 'Int = 3 # was 2'` は `replace rejected: writing slot.c would change fn.helper too` を出して `1` で終了する。新しいテキストが持ち込む定義は変更ではなく追加なので、本体が続けて新しい定義を書くことは引き続きできる（§9.8.3）。`remove` は、定義が占める行を他の定義が共有していなければ、その行をコメントも含めて取り除く。共有していれば、定義のテキストと、行を共有する定義との間の空白を取り除く。両側の定義と共有しているときは、前の定義との間の空白である：`fn helper(x: Int) -> Int = x + 1   slot c : Int = 2` という行で、`remove slot.c` は `fn helper(x: Int) -> Int = x + 1` を、`remove fn.helper` は `slot c : Int = 2` を残し、`slot a : Int = 0   slot b : Int = 1   slot c : Int = 2` という行で、`remove slot.b` は `slot a : Int = 0   slot c : Int = 2` を残す。`rename` は定義自身の名前を、キーワードの次のトークンとして、それがどの行にあっても見つける。
 
-書き込み系 op はファイルの再パース・再型検査で検証され、`severity: "error"` の診断が 1 つでも出ればロールバックする。ただし例外が 1 つある。プログラムは定義を 1 つずつ積み上げて構築されるため `app` が入るまでは app 不在の状態が続く。したがって **`E0003 missing-app` は書き込み op をロールバックさせない**。完成したアプリケーションかどうかは `kumiki check` が報告するものであり、編集途中のグラフが既に満たしているべき条件ではない。
+書き込み op は、それが残すプログラムを再パース・再型検査して検証され、**その op が増やす `severity: "error"` の診断があれば拒否される**。そのときは何も書き込まれない。前からプログラムにあったエラーは、どの定義の中にあっても op を拒否する理由にはならないので、エラーが 2 つあるプログラムは定義を 1 つずつ直せる。残ったエラーは op の答えに並ぶ。前後のエラーは、コード・メッセージ・それがある定義が同じなら、テキストがどこへ動いていても同じエラーである。`rename` の後では、古い名前を新しい名前に置き換えて比べる。したがって、ある定義のエラーを無くして同じようなエラーを別の定義に起こす op は拒否される。未定義の名前があるためだけに `check` が報告するものは、その名前のエラーの続きなので、並べては表示しない。
+
+拒否のメッセージには、その op が増やすはずだったエラー、続けて前からあったエラーが、それぞれコード、op が書くはずだったテキストでの行と列、それがある定義とともに並ぶ。`slot b : Int = "y"` が前からプログラムにあるとき：
+
+```text
+replace rejected: Validation failed: it would add 1 error; nothing was written (each at its place in the text it would have written)
+  new: E0103 at 3:38 in tile.App: Reference to undefined name "nope"
+  already there: E0201 at 2:16 in slot.b: Expected Int but got Text
+```
+
+プログラムは定義を 1 つずつ積み上げて構築されるため、`app` が入るまでは app 不在の状態が続く。したがって **`E0003 missing-app` は書き込み op を拒否させず、op の答えにも並ばない**。完成したアプリケーションかどうかは `kumiki check` が報告するものであり、編集途中のグラフが既に満たしているべき条件ではない。
+
+`patch apply` は複数の op を 1 つにまとめた書き込みで、1 つの op ではできない変更のためにある。slot の型と、それに書き込む reducer は一緒に変えなければならない。ops ファイルは 1 行に op を 1 つ持ち、形は op ログが記録するもの（[§9.3](#_9-3-crdt-op-の形式)）と同じで、`op`・`layer`・`name` とその op に必要なものがあれば足りる。それぞれの op は、前の op が残したプログラムに対して働く。op と op の間のプログラムは構文解析できなければならないが、ほかのエラーはあってよい：**検証は最後の op の後に一度だけ**、上の規則で、最初の op の前のプログラムと比べて行われる。すべてが書き込まれてそれぞれ自分の `op-id` でログに残るか、1 つも書き込まれないかのどちらかである。次のバンドルは、どちらの op も単独では拒否されるプログラムに適用できる：
+
+```jsonl
+{"op": "replace", "layer": "slot", "name": "n", "body": "Bool = false"}
+{"op": "replace", "layer": "reducer", "name": "inc", "body": "on=ui.click(B) do= n := not n"}
+```
+
+拒否されたバンドルは、原因の op を名指しする。定義が無い、テキストが構文解析できないなどで実行できない op は、その位置で示される：`patch apply rejected: op 2 (replace slot.missing): Definition "slot.missing" not found`。op が残すエラーの後ろには、そのエラーがどの op からあるかと、それとは別の op であれば、エラーのある定義を最後に書いた op が続く：`new: E0201 at 2:37 in reducer.inc: … [op 1 (replace slot.n)]`。
 
 書き込み op は自身が触れる定義を変え、ファイルの残りは改行も含めてそのまま残す。op が書かない行はそれぞれ自分の改行（`\n` または `\r\n`、[§1.2](./language.md#_1-2-字句)）を保つ。例外はファイル末尾の行を削除する場合だけで、そのときはその直前の改行も一緒に消える。op が書く改行 — body の行と行の間、追加する定義の前後 — はすべてそのファイルの改行、すなわちファイル中の最初の改行（改行が 1 つも無ければ `\n`）になる。与えられた body や patch の中の改行も同じく書かれるので、CRLF で保存した body ファイルが LF のファイルに CRLF を持ち込むことはない。したがって CRLF で保存されたファイルに対する `rename` は、リネームした名前とその参照だけを変えて行末は変えず、`add` は CRLF の行を追記する。`patch apply` も同じ verb を通して書き込み、`patch revert` も同じように改行を書く。
 
@@ -138,7 +157,7 @@ verb ごとに、`1` が意味するのは以下である。
 | `view` / `refs` | ファイルが構文解析できない、または完全名がその中で定義されていない。`view --history` が要求するのはファイルだけであり、構文解析できないファイルでも `0` で終了する — 削除された定義にも履歴はあり、まさにそのときに参照されるからである。op ログが、途切れた最後の行以外に op でない行を含む場合も `1` で終了する（§9.2.2） |
 | `list` | ファイルについてだけ：そのパスにファイルが無い、または構文解析できない。どの種類の定義も指さないフィルタは許可された集合の外にある位置引数なので `2`。実在するがその下に定義が無い場合は何も出力せず `0` |
 | `skills` / `explain` / `spec` | 読むディレクトリが空である（§9.2.6）。存在しないスキル・コード・文書は許された集合の外にある位置引数なので `2` になる |
-| `add` / `replace` / `remove` / `rename` / `edit` / `patch` | 書き込みが拒否されロールバックされた。構文解析できないファイルへの書き込みは、ファイルにも op ログにも何も書かないうちにすべて拒否されるので、そのファイルは手で直す |
+| `add` / `replace` / `remove` / `rename` / `edit` / `patch` | 書き込みが拒否され、何も書き込まれなかった。構文解析できないファイルへの書き込みは、ファイルにも op ログにも何も書かないうちにすべて拒否されるので、そのファイルは手で直す |
 | `lock` / `unlock` | `lock` が求めたパターンと重なるパターンを他のエージェントが保持している、`unlock` が名指したエージェントが解放すべきロックを保持していない、またはロックファイルを `lock` の書く形として読めない（[§9.8.3](#_9-8-3-task-boundaries)） |
 | `replay` | ログが読めない、指定した episode がログに無い、再生した episode が panic したか未処理の effect エラーを出した、または episode の入口の reducer がプログラムに無い、あるいはログがそれを名指さないか記録していないため再生されなかった（[§10.5.3](./runtime.md#_10-5-3-replay)） |
 | `dev` | サーバを起動できなかった。起動後は中断されるまで動き続けるので何も報告しない |
@@ -415,6 +434,7 @@ npx @kumikijs/mcp
 | `kumiki_edit` | `path: string, name: string, patch: object` | op-id |
 | `kumiki_rename` | `path: string, name: string, newName: string` | op-id |
 | `kumiki_remove` | `path: string, name: string \| string[], cascade?: bool` | op-id + 削除された定義名（[§9.4.1](#_9-4-1-pre-check-at-op-issuance)） |
+| `kumiki_patch_apply` | `path: string, ops: object[]` | 1 つの書き込みとして適用した各 op の op-id（[§9.2.2](#_9-2-2-write-commands)） |
 | `kumiki_history` | `path: string, name: string` | op 履歴 |
 | `kumiki_episode` | `path: string, episodeId: string` | その id の episode（JSON） |
 | `kumiki_episode_list` | `path: string, limit?: number` | 直近の episode の要約。新しい順（`limit` を省くと 20 件） |
@@ -428,7 +448,7 @@ npx @kumikijs/mcp
 
 <!-- tools:end -->
 
-定義の `name` は修飾名 `<layer>.<name>`（`slot.count`）である。`kumiki_add` は `layer` と並べて修飾なしの名前（`count`）を受け取り、`kumiki_rename` の `newName` も修飾なしである。
+定義の `name` は修飾名 `<layer>.<name>`（`slot.count`）である。`kumiki_add` は `layer` と並べて修飾なしの名前（`count`）を受け取り、`kumiki_rename` の `newName` も修飾なしである。`kumiki_patch_apply` の op は op ログの op と同じ形で、修飾なしの名前を持つ `{op, layer, name}` に、種類に応じて `body`・`patch`・`newName`・`cascade` を加える。
 
 `capabilities` は、`app.caps` に書けるプロジェクト登録の capability である（[標準 capability](./stdlib.md#_2-5-standard-capabilities)）。省略すると、`path` の位置かその上で最も近い `kumiki.caps.json` が登録するものになり、`source` では空になる。
 

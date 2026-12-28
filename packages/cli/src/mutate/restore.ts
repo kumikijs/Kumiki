@@ -1,12 +1,12 @@
 import { rewriteFile, splitFiles } from "@kumikijs/compiler";
 import { readProgram } from "@kumikijs/compiler/node";
-import { homeFile, joinLines, load, loadSource, type Store, spliceLines } from "../store.ts";
+import { homeFile, joinLines, loadSource, type Store, spliceLines } from "../store.ts";
 import { withWriteLock } from "../write-lock.ts";
 import { programFile } from "../write-program.ts";
-import { commit } from "./commit.ts";
+import { onDisk } from "./commit.ts";
 import { appended, bodyOf, withText } from "./definition-text.ts";
 import { enforceLock } from "./locks.ts";
-import { type DefSpec, type LogOptions, logOp } from "./op-log.ts";
+import type { DefSpec, LogOptions } from "./op-log.ts";
 
 /**
  * Where a definition's text goes back: `gap` lines after the end of the definition `after` names,
@@ -38,7 +38,8 @@ export function replaceText(
   enforceLock(path, qname);
   return withWriteLock(path, () => {
     enforceLock(path, qname);
-    const store = load(path);
+    const draft = onDisk(path, options);
+    const store = draft.load();
     const entry = store.byQName.get(qname);
     if (!entry) throw new Error(`Definition "${qname}" not found`);
     const { start, end } = entry.range;
@@ -50,23 +51,19 @@ export function replaceText(
         : end;
     const prev = store.source.slice(start, to).split(/\r?\n/).join("\n");
     const next = withText(store, { ...entry, range: { ...entry.range, end: to } }, text);
-    return commit(
-      path,
-      next,
-      "replace",
-      () => {
-        const written = load(path);
+    const { opId } = draft.commit(next, {
+      verb: "replace",
+      op: (written) => {
         const now = written.byQName.get(qname);
-        if (now === undefined) throw new Error(`the text written back does not define ${qname}`);
+        if (now === undefined) {
+          throw new Error(`replace rejected: the text written back does not define ${qname}`);
+        }
         const body = bodyOf(written, now, "replace");
-        return logOp(
-          path,
-          { op: "replace", layer: entry.layer, name: entry.name, body, prev },
-          options,
-        );
+        return { op: "replace", layer: entry.layer, name: entry.name, body, prev };
       },
-      qname,
-    );
+      only: qname,
+    });
+    return opId;
   });
 }
 
@@ -98,17 +95,15 @@ export function restoreDefs(
       const file = files.get(d);
       return { layer, name, body, ...(file === undefined ? {} : { file }) };
     };
-    return commit(path, next, "add", () =>
-      logOp(
-        path,
-        {
-          op: "add",
-          ...spec(main),
-          ...(rest.length > 0 ? { with: rest.map(spec) } : {}),
-        },
-        options,
-      ),
-    );
+    const { opId } = onDisk(path, options).commit(next, {
+      verb: "add",
+      op: () => ({
+        op: "add",
+        ...spec(main),
+        ...(rest.length > 0 ? { with: rest.map(spec) } : {}),
+      }),
+    });
+    return opId;
   });
 }
 

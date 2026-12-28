@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import type { Command } from "commander";
-import { patchApplyFile, patchRevert } from "../mutate.ts";
+import { describeBundle, patchApplyFile, patchRevert } from "../mutate.ts";
 import { WARN_SKIPPED } from "./_shared/op-log.ts";
 import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage, printOrExit } from "./_shared/usage.ts";
@@ -25,10 +25,9 @@ export function registerPatch(program: Command): string {
     .action((file: string | undefined, opsFile: string | undefined) => {
       if (!file || !opsFile) exitWithUsage(APPLY_USAGE);
       const path = sourceFileArg(file);
-      printOrExit(() => {
-        const ids = patchApplyFile(path, resolve(process.cwd(), opsFile), WARN_SKIPPED);
-        return `applied ${ids.length} ops: ${ids.join(", ")}`;
-      });
+      printOrExit(() =>
+        describeBundle(patchApplyFile(path, resolve(process.cwd(), opsFile), WARN_SKIPPED)),
+      );
     });
 
   patch

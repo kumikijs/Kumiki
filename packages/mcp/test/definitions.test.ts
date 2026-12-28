@@ -534,6 +534,11 @@ describe("a tool that reads an op log whose last line is torn", () => {
       /^renamed slot\.count -> total {2}\(op_\w+\)$/,
     ],
     ["kumiki_remove", { name: "app.Counter" }, /^removed app\.Counter {2}\(op_\w+\)$/],
+    [
+      "kumiki_patch_apply",
+      { ops: [{ op: "add", layer: "slot", name: "step", body: "Int = 1" }] },
+      /^applied 1 ops: op_\w+$/,
+    ],
   ])("%s answers with its edit, then the skipped line", async (tool, args, answer) => {
     await withClient(async (client) => {
       await seedTorn(client);
@@ -617,5 +622,78 @@ describe("a tool that reads an op log with nothing to skip answers with the answ
     expect(res.isError).toBe(false);
     expect(res.items).toHaveLength(1);
     expect(res.items[0]).toMatch(answer);
+  });
+});
+
+describe("kumiki_patch_apply", () => {
+  const workdir = useWorkdir();
+  const PROGRAM = `slot n : Int = 0
+slot wrong : Int = "x"
+reducer inc on=ui.click(B) do= n := n + 1
+tile B = button(text="go")
+tile App = column(B, text(n.show), text(wrong.show))
+app A
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+`;
+  const toBool = { op: "replace", layer: "slot", name: "n", body: "Bool = false" };
+  const toggle = {
+    op: "replace",
+    layer: "reducer",
+    name: "inc",
+    body: "on=ui.click(B) do= n := not n",
+  };
+  const LEFT = "  already there: E0201 at 2:20 in slot.wrong: Expected Int but got Text";
+
+  const seeded = (): string => {
+    const file = join(workdir.path, "app.kumiki");
+    writeFileSync(file, PROGRAM);
+    return file;
+  };
+
+  it("changes two definitions that have to agree, and lists the error that was there", async () => {
+    const path = seeded();
+    const res = await callOnce("kumiki_patch_apply", { path, ops: [toBool, toggle] });
+    expect(res.isError).toBe(false);
+    const ids = readOpLog(path).map((op) => op["op-id"]);
+    expect(res.body).toBe(`applied 2 ops: ${ids.join(", ")}\n${LEFT}`);
+    expect(readFileSync(path, "utf8")).toBe(
+      PROGRAM.replace("Int = 0", "Bool = false").replace("n := n + 1", "n := not n"),
+    );
+  });
+
+  it("applies the lines of an op log", async () => {
+    const path = seeded();
+    await callOnce("kumiki_patch_apply", { path, ops: [toBool, toggle] });
+    const ops = readOpLog(path);
+    const changed = readFileSync(path, "utf8");
+    writeFileSync(path, PROGRAM);
+    const res = await callOnce("kumiki_patch_apply", { path, ops });
+    expect(res.isError).toBe(false);
+    expect(readFileSync(path, "utf8")).toBe(changed);
+  });
+
+  it.each<[string, string, Record<string, unknown>, string]>([
+    [
+      "a bundle, naming the op at fault",
+      "kumiki_patch_apply",
+      { ops: [toBool] },
+      "Expected Bool but got Int [op 1 (replace slot.n)]",
+    ],
+    [
+      "a single edit",
+      "kumiki_replace",
+      { name: "slot.n", body: "Bool = false" },
+      "Expected Bool but got Int",
+    ],
+  ])("refuses %s, with each error's code, place and definition", async (_, tool, args, error) => {
+    const path = seeded();
+    const res = await callOnce(tool, { path, ...args });
+    expect(res.isError).toBe(true);
+    const lines = errorMessage(res.body).split("\n");
+    expect(lines).toContain(`  new: E0201 at 3:37 in reducer.inc: ${error}`);
+    expect(lines.at(-1)).toBe(LEFT);
+    expect(readFileSync(path, "utf8")).toBe(PROGRAM);
   });
 });

@@ -34,12 +34,14 @@ describe("patch apply that fails", () => {
     expect(state()).toEqual(before);
   });
 
-  it("puts the bytes back when an earlier op was written", () => {
+  it("leaves them untouched when a later op cannot be made", () => {
     const { apply, state } = given("slot a : Int = 0\n", [setA, { ...setA, name: "missing" }]);
     const before = state();
 
-    expect(apply).toThrowError('patch apply rejected: Definition "slot.missing" not found');
+    expect(apply).toThrowError(
+      'patch apply rejected: op 2 (replace slot.missing): Definition "slot.missing" not found',
+    );
 
-    expect(state().map((s) => s.bytes)).toEqual(before.map((s) => s.bytes));
+    expect(state()).toEqual(before);
   });
 });

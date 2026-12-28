@@ -183,7 +183,7 @@ describe("patch revert and patch apply", () => {
     const lf = readFileSync(made, "utf8");
 
     const replayed = seed(CRLF, "replayed.kumiki");
-    expect(patchApplyFile(replayed, `${made}.kumiki-ops.jsonl`)).toHaveLength(5);
+    expect(patchApplyFile(replayed, `${made}.kumiki-ops.jsonl`).edits).toHaveLength(5);
     expect(readFileSync(replayed, "utf8")).toBe(crlf(lf));
   });
 });

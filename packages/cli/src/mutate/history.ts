@@ -52,7 +52,7 @@ function patchRevertLocked(path: string, opId: string, options: OpLogOptions): s
     case "remove": {
       const placed = placedDefs(log, idx);
       if (placed !== undefined) return restoreDefs(path, placed, undoing);
-      return addDefs(path, removedDefs(log, idx, opId), undoing);
+      return addDefs(path, removedDefs(log, idx, opId), undoing).opId;
     }
     case "replace": {
       const prev = recordedPrev(target) ?? priorBody(log, idx, target.layer, target.name);

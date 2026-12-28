@@ -113,7 +113,7 @@ ${APP_A}`,
       ops,
       `${add("slot", "x", "Int = 0")}\n${add("fn", "random", "() -> Float = 0.5")}\n`,
     );
-    expect(() => patchApplyFile(file, ops)).toThrowError(captured("add", "2:40"));
+    expect(() => patchApplyFile(file, ops)).toThrowError(captured("patch apply", "2:40"));
     expect(read(file)).toBe(source);
   });
 
@@ -184,7 +184,7 @@ ${APP_A}`;
   it("add of a type under a reserved name reports that the name is reserved", () => {
     const file = seed(`slot left : Duration = Duration.s(1)\ntile App = text("a")\n${APP_A}`);
     expect(() => addDef(file, "type", "Duration", "nominal Int")).toThrowError(
-      /^add rejected: Validation failed: E0231 /,
+      /^add rejected: Validation failed: .*\n {2}new: E0231 at \d+:\d+ in type\.Duration: /,
     );
   });
 });

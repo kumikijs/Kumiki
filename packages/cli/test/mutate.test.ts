@@ -205,6 +205,7 @@ describe("describeEdit: the report an edit gives of itself", () => {
       op: "remove",
       qname: "slot.count",
       opId: "op_0001",
+      remaining: [],
       removed: ["slot.count", "slot.step", "app.Counter", "tile.App"],
       cascaded: ["app.Counter", "tile.App"],
     });
@@ -217,17 +218,27 @@ describe("describeEdit: the report an edit gives of itself", () => {
 
   it.each([
     [
-      { op: "remove", qname: "app.Counter", opId: "op_0", removed: ["app.Counter"], cascaded: [] },
+      {
+        op: "remove",
+        qname: "app.Counter",
+        opId: "op_0",
+        remaining: [],
+        removed: ["app.Counter"],
+        cascaded: [],
+      },
       "removed app.Counter  (op_0)",
     ],
-    [{ op: "add", qname: "slot.step", opId: "op_1" }, "added slot.step  (op_1)"],
+    [{ op: "add", qname: "slot.step", opId: "op_1", remaining: [] }, "added slot.step  (op_1)"],
     [
-      { op: "replace", qname: "slot.step", opId: "op_2", dropped: [] },
+      { op: "replace", qname: "slot.step", opId: "op_2", remaining: [], dropped: [] },
       "replaced slot.step  (op_2)",
     ],
-    [{ op: "edit", qname: "reducer.inc", opId: "op_3" }, "edited reducer.inc  (op_3)"],
     [
-      { op: "rename", qname: "slot.step", newName: "stride", opId: "op_4" },
+      { op: "edit", qname: "reducer.inc", opId: "op_3", remaining: [] },
+      "edited reducer.inc  (op_3)",
+    ],
+    [
+      { op: "rename", qname: "slot.step", newName: "stride", opId: "op_4", remaining: [] },
       "renamed slot.step -> stride  (op_4)",
     ],
   ] satisfies [EditReport, string][])("reports %o on one line", (report, line) => {
@@ -268,7 +279,7 @@ describe("describeEdit: the report an edit gives of itself", () => {
   ])("$verb returns the report of the op it logged", ({ run, report }) => {
     const file = seedCopy(COUNTER);
     const returned = run(file);
-    expect(returned).toEqual({ ...report, opId: lastOp(file)["op-id"] });
+    expect(returned).toEqual({ ...report, opId: lastOp(file)["op-id"], remaining: [] });
   });
 
   it("reports a real cascade off what removeDef returned", () => {

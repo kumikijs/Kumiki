@@ -145,8 +145,17 @@ kumiki rename app.kumiki slot.draft title  # the definition and every reference 
 ```
 
 Edit the file directly, or one definition at a time with `kumiki replace` / `add` / `remove`, which
-refuse a change that leaves the program with an error. Those verbs and `rename` record each change
-in an op log beside the source (`app.kumiki.kumiki-ops.jsonl`); `kumiki spec ai-edit` describes them.
+refuse a change that adds an error to the program and list the errors that were already there. When
+two definitions have to change together (a slot's type and the reducer that writes it), put one op
+on each line of a file and apply them as one write, `kumiki patch apply app.kumiki ops.jsonl`:
+
+```jsonl
+{"op": "replace", "layer": "slot", "name": "n", "body": "Bool = false"}
+{"op": "replace", "layer": "reducer", "name": "inc", "body": "on=ui.click(B) do= n := not n"}
+```
+
+Those verbs and `rename` record each change in an op log beside the source
+(`app.kumiki.kumiki-ops.jsonl`); `kumiki spec ai-edit` describes them.
 Then verify as above: the scenario that passed before the change has to pass after it.
 
 ## Idioms that trip people up

@@ -10,6 +10,7 @@ const ARGS: Record<string, Record<string, unknown>> = {
   kumiki_remove: { name: "slot.x" },
   kumiki_rename: { name: "slot.x", newName: "y" },
   kumiki_edit: { name: "slot.x", patch: { find: "0", replace: "1" } },
+  kumiki_patch_apply: { ops: [{ op: "remove", layer: "slot", name: "x" }] },
   kumiki_view: { name: "slot.x" },
   kumiki_refs: { name: "slot.x" },
   kumiki_history: { name: "slot.x" },
