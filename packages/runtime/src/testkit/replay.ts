@@ -648,11 +648,12 @@ export function executeEpisode(
       reportRejectedBatch(reducerName, refused, app.slots);
       return null;
     }
+    if (ranRefused && [...written, ...rejected].some(isHidden)) return null;
     const diffs: { name: string; before: unknown; after: unknown }[] = [];
-    for (const [k, v] of Object.entries(res?.slots ?? {})) {
-      const before = app.live[k];
-      app.live[k] = v;
-      if (!sameValue(before, v)) diffs.push({ name: k, before, after: v });
+    for (const { slot: name, value: after } of written) {
+      const before = app.live[name];
+      app.live[name] = after;
+      if (!sameValue(before, after)) diffs.push({ name, before, after });
     }
     return diffs;
   };
@@ -677,7 +678,8 @@ export function executeEpisode(
   };
 
   if (ep.withheld) {
-    return { panics, unhandledErrors, stopped: takeAsRecorded(app, ep, emit) };
+    const stopped = takeAsRecorded(app, ep, emit, { panics, unhandledErrors });
+    return { panics, unhandledErrors, stopped };
   }
 
   // The entry step: the first `reducer` step, or the first `panic` step naming the reducer whose
@@ -1072,18 +1074,52 @@ export function executeEpisode(
 type ReplayPanic = ReturnType<typeof executeEpisode>["panics"][number];
 
 /**
+ * Whether the run handed a failure of `effect` to no reducer. The page's copy of a bootstrap leaves
+ * out the status a failure carried, so one a status handler may have taken is taken as handled
+ * where the episode ran that handler.
+ */
+function failedUnhandled(app: ReplayApp, effect: string, ran: ReadonlySet<string>): boolean {
+  if (reducersReached(app, effect, "err", undefined).length > 0) return false;
+  const { on401, on403, on5xx } = app.http ?? {};
+  const byStatus = app.effects[effect]?.httpError ? [on401, on403, on5xx] : [];
+  return !byStatus.some((name) => name !== undefined && ran.has(name));
+}
+
+/**
  * Make each write `ep` recorded, in the slots the program still declares, and run nothing: the
- * page's copy of a bootstrap leaves out what its reducers ran on. Says whether replay stopped there.
+ * page's copy of a bootstrap leaves out what its reducers ran on. What failed is reported as the
+ * run did. Says whether replay stopped there.
  */
 function takeAsRecorded(
   app: ReplayApp,
   ep: EpisodeLogEntry,
   emit: (ev: ReplayEvent) => boolean,
+  failed: Pick<ReturnType<typeof executeEpisode>, "panics" | "unhandledErrors">,
 ): boolean {
   const start = { kind: "episode-start", episodeId: ep.id, trigger: ep.trigger } as const;
   if (emit({ ...start, takenAsRecorded: true })) return true;
+  const at = { episodeId: ep.id, stepIndex: 0 };
   const dirty = new Set<string>();
+  const ran = new Set(
+    ep.steps.flatMap((s) =>
+      (s.kind === "reducer" || s.kind === "panic") && s.name !== undefined ? [s.name] : [],
+    ),
+  );
   for (const s of ep.steps) {
+    if (s.kind === "effect-end" && s.result === "err" && failedUnhandled(app, s.name, ran)) {
+      failed.unhandledErrors.push({ effect: s.name });
+    }
+    // A render's panic is reported as the episode ends, as every log's is.
+    if (s.kind === "panic" && s.category !== "tile-render") {
+      const { message, location, category } = s;
+      const panic = {
+        message,
+        ...(location !== undefined ? { location } : {}),
+        ...(category !== undefined ? { category } : {}),
+      };
+      failed.panics.push(panic);
+      if (emit({ kind: "panic", ...at, ...panic })) return true;
+    }
     if (s.kind !== "reducer") continue;
     const slotDiffs = (s["slot-diffs"] ?? []).flatMap(({ name, after }) => {
       if (!Object.hasOwn(app.slots, name)) return [];
@@ -1092,8 +1128,8 @@ function takeAsRecorded(
       dirty.add(name);
       return [{ name, before, after }];
     });
-    const at = { episodeId: ep.id, stepIndex: 0 };
-    if (emit({ kind: "reducer", ...at, name: s.name, slotDiffs })) return true;
+    const refused = s.refused ? { refused: true as const } : {};
+    if (emit({ kind: "reducer", ...at, name: s.name, slotDiffs, ...refused })) return true;
   }
   if (
     dirty.size > 0 &&

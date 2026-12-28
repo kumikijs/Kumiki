@@ -599,7 +599,7 @@ FAIL  bootstrap-trimmed-of-its-entry-result (Nms)
   diff at:  episodes
 ```
 
-ページに配信された bootstrap の写し、すなわち `"withheld": true` の付いたもの（[ランタイム §10.5.1.1](./runtime.md#_10-5-1-1-bootstrap-episode-ssr-hydration)）は effect の値を 1 つも持たないので、replay は記録された書き込みを行い、reducer は走らせない。hydrate されたページのログの上のテストは、その後の episode をそこから判定する。それしか持たないログは `episode-test` を**失敗**させる：
+ページに配信された bootstrap の写し、すなわち `"withheld": true` の付いたもの（[ランタイム §10.5.1.1](./runtime.md#_10-5-1-1-bootstrap-episode-ssr-hydration)）は effect の値を 1 つも持たないので、replay は記録された書き込みを行い、reducer は走らせない。hydrate されたページのログの上のテストは、その後の episode をそこから判定し、サーバーで失敗したと写しが述べるものがあれば `no-panics` や `no-errors` で失敗する。それしか持たないログは `episode-test` を**失敗**させる：
 
 ```
 FAIL  a-page's-bootstrap-alone (Nms)

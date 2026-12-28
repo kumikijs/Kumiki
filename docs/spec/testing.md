@@ -802,7 +802,7 @@ FAIL  bootstrap-trimmed-of-its-entry-result (Nms)
   diff at:  episodes
 ```
 
-The copy of a bootstrap a page was served, `"withheld": true` ([runtime.md §10.5.1.1](./runtime.md#_10-5-1-1-bootstrap-episode-ssr-hydration)), holds none of its effects' values, so replay makes the writes it recorded and runs no reducer. A test over the log of a hydrated page judges the episodes after it from there. A log that holds nothing else **fails** the `episode-test`:
+The copy of a bootstrap a page was served, `"withheld": true` ([runtime.md §10.5.1.1](./runtime.md#_10-5-1-1-bootstrap-episode-ssr-hydration)), holds none of its effects' values, so replay makes the writes it recorded and runs no reducer. A test over the log of a hydrated page judges the episodes after it from there, and fails `no-panics` or `no-errors` on what the copy says failed on the server. A log that holds nothing else **fails** the `episode-test`:
 
 ```
 FAIL  a-page's-bootstrap-alone (Nms)

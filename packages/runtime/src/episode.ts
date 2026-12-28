@@ -146,10 +146,34 @@ export type Episode = {
 
 /**
  * `ep` as it may leave the server: without the values of {@link Episode.withheld}, which hold more
- * than the page shows, such as a whole response a reducer kept one field of.
+ * than the page shows, such as a whole response a reducer kept one field of, and without a write
+ * that a later one replaced, which the page shows nothing of either.
  */
 export function withheldEpisode(ep: Episode): Episode {
-  return { ...ep, steps: ep.steps.map(withheldStep), withheld: true };
+  return { ...ep, steps: withLastWrites(ep.steps).map(withheldStep), withheld: true };
+}
+
+/** `steps`, with one write of each slot, where the last was made, from what the first one found. */
+function withLastWrites(steps: readonly EpisodeStep[]): EpisodeStep[] {
+  const found = new Map<string, unknown>();
+  const last = new Map<string, SlotDiff>();
+  for (const step of steps) {
+    if (step.kind !== "reducer") continue;
+    for (const diff of step["slot-diffs"]) {
+      if (!found.has(diff.name)) found.set(diff.name, diff.before);
+      last.set(diff.name, diff);
+    }
+  }
+  return steps.map((step) =>
+    step.kind === "reducer"
+      ? {
+          ...step,
+          "slot-diffs": step["slot-diffs"].flatMap((diff) =>
+            last.get(diff.name) === diff ? [{ ...diff, before: found.get(diff.name) }] : [],
+          ),
+        }
+      : step,
+  );
 }
 
 function withheldStep(step: EpisodeStep): EpisodeStep {

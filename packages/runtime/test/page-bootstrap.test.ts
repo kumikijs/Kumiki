@@ -1,10 +1,10 @@
-import type { AppShape, Episode, EpisodeStep } from "@kumikijs/runtime";
+import type { AppShape, Episode, EpisodeStep, RenderToStringOptions } from "@kumikijs/runtime";
 import { _stdlib, _stdlibTest, createEpisodeLogger, hydrate } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { recordedRender } from "./helpers/bootstrap.ts";
+import { httpError, recordedRender } from "./helpers/bootstrap.ts";
 import { captureConsole } from "./helpers/console.ts";
 import { freshRoot } from "./helpers/dom.ts";
-import { replayableApp, replayRecorded } from "./helpers/episode-apps.ts";
+import { memoryStorage, replayableApp, replayRecorded } from "./helpers/episode-apps.ts";
 import { type User, userApp } from "./helpers/ssr-user-app.ts";
 
 afterEach(() => vi.restoreAllMocks());
@@ -13,6 +13,9 @@ afterEach(() => vi.restoreAllMocks());
 const ROW = { id: "u_1", name: "Yui", passwordHash: "hash-of-yui" };
 
 const providers = { "http.get": async () => ({ kind: "ok" as const, value: ROW }) };
+
+/** The answers of a server whose database is down. */
+const failing = { "http.get": async () => ({ kind: "err" as const, value: httpError(500) }) };
 
 /** `userApp` whose `userLoaded` keeps the user's id and name, and the time it did. */
 function namedUserApp(onLoaded: (user: User) => void = () => {}): AppShape {
@@ -62,6 +65,40 @@ describe("the bootstrap a page is served", () => {
     expect(steps(bootstrap, "reducer")).toEqual([kept]);
   });
 
+  it("holds of each slot the last write alone, from what the first one found", async () => {
+    const app = userApp();
+    app.slots.raw = { value: null };
+    app.reducers = app.reducers.flatMap((r) =>
+      r.name === "userLoaded"
+        ? [
+            { ...r, name: "kept", apply: (_live, { $1 }) => ({ slots: { raw: $1 }, emits: [] }) },
+            {
+              ...r,
+              apply: (live) => {
+                const { id, name } = live.raw as User;
+                return { slots: { user: { id, name }, raw: "read" }, emits: [] };
+              },
+            },
+          ]
+        : [r],
+    );
+    const { rendered, recorded } = await recordedRender(app, { providers });
+    expect(JSON.stringify(recorded)).toContain(ROW.passwordHash);
+    expect(JSON.stringify(rendered)).not.toContain(ROW.passwordHash);
+    expect(
+      steps(rendered.snapshot.bootstrap, "reducer").map((s) => [s.name, s["slot-diffs"]]),
+    ).toEqual([
+      ["kept", []],
+      [
+        "userLoaded",
+        [
+          { name: "user", before: expect.anything(), after: { id: "u_1", name: "Yui" } },
+          { name: "raw", before: null, after: "read" },
+        ],
+      ],
+    ]);
+  });
+
   it("says that a reducer panicked, and not where in the server's code", async () => {
     captureConsole();
     const app = namedUserApp(() => {
@@ -86,12 +123,15 @@ describe("the bootstrap a page is served", () => {
 
 describe("a log that opens on the bootstrap a page was served", () => {
   /** The episodes of a page that hydrated the server's render and was clicked once. */
-  async function hydratedLog(): Promise<Episode[]> {
-    const app = namedUserApp();
-    const { rendered } = await recordedRender(app, { providers });
+  async function hydratedLog(
+    app = namedUserApp(),
+    answers: RenderToStringOptions["providers"] = providers,
+    logger = createEpisodeLogger(),
+  ): Promise<Episode[]> {
+    const { rendered } = await recordedRender(app, { providers: answers });
     delete app.live;
     const root = freshRoot();
-    const page = hydrate(app, root, rendered, { episodeLogger: createEpisodeLogger() });
+    const page = hydrate(app, root, rendered, { episodeLogger: logger });
     onTestFinished(() => {
       page.dispose();
       root.remove();
@@ -149,5 +189,151 @@ describe("a log that opens on the bootstrap a page was served", () => {
             diffAt: "episodes",
           },
     );
+  });
+
+  const boom = (): never => {
+    throw new Error("no such user");
+  };
+
+  it("says of a reducer's panic on the server what the log holds of it", async () => {
+    captureConsole();
+    const log = await hydratedLog(namedUserApp(boom));
+    const { report, events } = replayRecorded(replayableApp(namedUserApp()), log);
+    const panic = {
+      message: "no such user",
+      location: 'reducer "userLoaded"',
+      category: "hydrate",
+    };
+    expect(report.panics).toEqual([{ episodeId: log[0]?.id, ...panic }]);
+    expect(events.filter((ev) => ev.kind === "panic")).toMatchObject([panic]);
+  });
+
+  it.each<{ why: string; change: (app: AppShape) => void; dropped: string[] }>([
+    { why: "no reducer takes", change: () => {}, dropped: ["loadUser"] },
+    {
+      why: "a reducer of the effect takes",
+      change: (app) => {
+        app.reducers.push({
+          name: "failed",
+          event: { kind: "effect", effect: "loadUser", outcome: "err" },
+          apply: () => ({ slots: { count: -1 }, emits: [] }),
+        });
+      },
+      dropped: [],
+    },
+    {
+      why: "the app's status handler took",
+      change: (app) => {
+        app.reducers.push({
+          name: "down",
+          event: { kind: "ui", ev: "click" },
+          apply: () => ({ slots: { count: -1 }, emits: [] }),
+        });
+        app.http = { on5xx: "down" };
+      },
+      dropped: [],
+    },
+    {
+      why: "the app's status handler is for another status than",
+      change: (app) => {
+        app.reducers.push({
+          name: "signedOut",
+          event: { kind: "ui", ev: "click" },
+          apply: () => ({ slots: { count: -1 }, emits: [] }),
+        });
+        app.http = { on401: "signedOut" };
+      },
+      dropped: ["loadUser"],
+    },
+  ])("counts a failure on the server that $why", async ({ change, dropped }) => {
+    captureConsole();
+    const app = namedUserApp();
+    change(app);
+    const log = await hydratedLog(app, failing);
+    const { report } = replayRecorded(replayableApp(app), log);
+    expect(report.unhandledErrors.map((u) => u.effect)).toEqual(dropped);
+  });
+
+  it.each([
+    {
+      expects: { noPanics: true },
+      answers: providers,
+      onLoaded: boom,
+      diffAt: "panics",
+      actual: "no such user",
+    },
+    {
+      expects: { noErrors: true },
+      answers: failing,
+      onLoaded: () => {},
+      diffAt: "errors",
+      actual: "loadUser",
+    },
+  ])("fails an episode-test that expects $expects", async ({
+    expects,
+    answers,
+    onLoaded,
+    diffAt,
+    actual,
+  }) => {
+    captureConsole();
+    const episodes = await hydratedLog(namedUserApp(onLoaded), answers);
+    const result = _stdlibTest.runEpisodeTest({
+      name: "t",
+      app: replayableApp(namedUserApp()),
+      episodes,
+      mocks: {},
+      expect: expects,
+    });
+    expect(result).toMatchObject({ pass: false, diffAt });
+    expect((result as { actual: string }).actual).toContain(actual);
+  });
+
+  describe("and on an effect the server left to it", () => {
+    /** `userApp` that keeps the id in the volatile `draft` and logs it, which the page does. */
+    function loggingApp(): AppShape {
+      const app = userApp([
+        {
+          name: "logged",
+          event: { kind: "effect", effect: "log", outcome: "ok" },
+          apply: (live) => ({ slots: { count: (live.count as number) + 1 }, emits: [] }),
+        },
+      ]);
+      app.caps.push("log.write");
+      app.reducers = app.reducers.map((r) =>
+        r.name === "userLoaded"
+          ? {
+              ...r,
+              apply: (_live, { $1 }) => {
+                const { id, name } = $1 as User;
+                const message = `${name} came`;
+                return {
+                  slots: { draft: id },
+                  emits: [{ effect: "log", args: [{ level: "info", message, data: { id } }] }],
+                };
+              },
+            }
+          : r,
+      );
+      return app;
+    }
+
+    it("holds no text of a volatile slot, in memory or in localStorage", async () => {
+      const printed = vi.spyOn(console, "log").mockImplementation(() => {});
+      const { impl: localStorageImpl, backing } = memoryStorage();
+      const logger = createEpisodeLogger({ localStorage: true, localStorageImpl });
+      const log = await hydratedLog(loggingApp(), providers, logger);
+      const emitted = { level: "info", message: "Yui came" };
+      expect(printed).toHaveBeenCalledWith("[kumiki]", { ...emitted, data: { id: "u_1" } });
+      await vi.waitFor(() => expect(JSON.stringify(logger.list())).toContain("logged"));
+
+      const args = [{ ...emitted, data: { id: "[volatile]" } }];
+      expect(log[0]?.deferred).toEqual([{ effect: "log", args }]);
+      const kept = JSON.stringify(logger.list());
+      expect(kept).toContain("Yui came");
+      expect(kept).not.toContain("u_1");
+      expect([...backing.values()].join()).toContain("Yui came");
+      expect([...backing.values()].join()).not.toContain("u_1");
+    });
   });
 });
