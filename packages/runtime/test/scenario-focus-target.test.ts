@@ -14,12 +14,12 @@ afterEach(() => {
 });
 
 /**
- * Run a scenario that focuses `#w` and then blurs it, over the tree `render` builds around an
+ * Run a scenario that focuses `target` and then blurs it, over the tree `render` builds around an
  * `onFocus` / `onBlur` spy each. Hands back the run's report, the spies, and each event a
  * capturing listener on the root saw, as `<type> <tag of its target>`: neither event bubbles, so
  * capture is the one way to see where it was dispatched.
  */
-async function focusThenBlur(render: (handlers: TileProps) => TileNode) {
+async function focusThenBlur(render: (handlers: TileProps) => TileNode, target = "#w") {
   const onFocus = vi.fn();
   const onBlur = vi.fn();
   const reached: string[] = [];
@@ -32,7 +32,7 @@ async function focusThenBlur(render: (handlers: TileProps) => TileNode) {
   const report = await runScenario(
     app,
     root,
-    { steps: [{ do: { focus: "#w" } }, { do: { blur: "#w" } }] },
+    { steps: [{ do: { focus: target } }, { do: { blur: target } }] },
     { settleMs: 0 },
   );
   return { report, onFocus, onBlur, reached };
@@ -50,7 +50,10 @@ describe("a scenario's focus and blur on a tile that wraps the element taking fo
     ["radio", "input", { kind: "radio", group: "g" }],
     ["details", "summary", { kind: "details", summary: "Q", children: [] }],
   ])("focus the %s's <%s>, blur nothing, and run no handler on the wrapper", async (_, takesFocus, node) => {
-    const { report, onFocus, onBlur, reached } = await focusThenBlur(carrying(node));
+    const { report, onFocus, onBlur, reached } = await focusThenBlur(
+      carrying(node),
+      `[data-kumiki-tile="${node.kind}"]`,
+    );
     expect(report.ok, JSON.stringify(report.steps)).toBe(true);
     expect(onFocus).not.toHaveBeenCalled();
     expect(onBlur).not.toHaveBeenCalled();

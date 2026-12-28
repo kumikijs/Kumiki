@@ -13,7 +13,7 @@
     {
       "label": "ticking the check runs its ui.change reducer, after the bind is written",
       "do": {
-        "click": "#agree input"
+        "click": "#agree"
       },
       "expect": {
         "noErrors": true,
@@ -27,7 +27,7 @@
     {
       "label": "a key in the checkbox bubbles to the label and runs its ui.key reducer",
       "do": {
-        "key": "#agree input",
+        "key": "#agree",
         "value": " "
       },
       "expect": {
@@ -40,7 +40,7 @@
     {
       "label": "a switch takes ui.change the same way",
       "do": {
-        "click": "#lit input"
+        "click": "#lit"
       },
       "expect": {
         "noErrors": true,
@@ -53,7 +53,7 @@
     {
       "label": "and a radio",
       "do": {
-        "click": "#big input"
+        "click": "#big"
       },
       "expect": {
         "noErrors": true,
@@ -68,7 +68,7 @@
     {
       "label": "and a key in the radio reaches its ui.key reducer the same way",
       "do": {
-        "key": "#big input",
+        "key": "#big",
         "value": " "
       },
       "expect": {

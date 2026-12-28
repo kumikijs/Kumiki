@@ -13,7 +13,7 @@
     {
       "label": "focusing the check focuses its <input>, so the onFocus on its <label> does not run",
       "do": {
-        "focus": "#agree"
+        "focus": "[data-kumiki-tile='check']"
       },
       "expect": {
         "noErrors": true,
@@ -25,7 +25,7 @@
     {
       "label": "blurring the check fires nothing, as blur() on a <label> does, so its onBlur does not run",
       "do": {
-        "blur": "#agree"
+        "blur": "[data-kumiki-tile='check']"
       },
       "expect": {
         "noErrors": true,

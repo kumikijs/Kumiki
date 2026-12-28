@@ -9,7 +9,7 @@
         "noErrors": true,
         "domIncludes": ["Small with olives for table 7, spice 1, note []"],
         "elementState": {
-          "#olives input": {
+          "#olives": {
             "checked": true
           }
         }
@@ -24,7 +24,7 @@
         "noErrors": true,
         "domIncludes": ["Small with olives and basil for table 7, spice 1, note []"],
         "elementState": {
-          "#basil input": {
+          "#basil": {
             "checked": true
           }
         }
@@ -39,10 +39,10 @@
         "noErrors": true,
         "domIncludes": ["Small with olives and basil for table 7, spice 1, note []"],
         "elementState": {
-          "#onion input": {
+          "#onion": {
             "checked": false
           },
-          "#olives input": {
+          "#olives": {
             "checked": true
           }
         }
@@ -57,10 +57,10 @@
         "noErrors": true,
         "domIncludes": ["Small with olives and basil for table 7, spice 1, note []"],
         "elementState": {
-          "#Large input": {
+          "#Large": {
             "checked": false
           },
-          "#Small input": {
+          "#Small": {
             "checked": true
           }
         }
@@ -75,10 +75,10 @@
         "noErrors": true,
         "domIncludes": ["Medium with olives and basil for table 7, spice 1, note []"],
         "elementState": {
-          "#Medium input": {
+          "#Medium": {
             "checked": true
           },
-          "#Small input": {
+          "#Small": {
             "checked": false
           }
         }

@@ -463,9 +463,13 @@ function performAction(
       el.dispatchEvent(new Event("input", { bubbles: true }));
       return;
     }
-    if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) {
+    const holdsText =
+      el instanceof HTMLTextAreaElement ||
+      (el instanceof HTMLInputElement && !/^(?:checkbox|radio)$/.test(el.type));
+    if (!holdsText) {
+      const type = el instanceof HTMLInputElement ? ` type=${el.type}` : "";
       throw new ActionNotRun(
-        `${a.fill} matched <${el.tagName.toLowerCase()}>, which holds no text to fill — ` +
+        `${a.fill} matched <${el.tagName.toLowerCase()}${type}>, which holds no text to fill — ` +
           "fill targets input / textarea / editable",
       );
     }

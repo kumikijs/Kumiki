@@ -40,6 +40,15 @@ const COMMON_PROPS = {
   aria: { label: "Labelled" },
 };
 
+/** What names a control and what styles it, which a box puts on two elements. */
+const NAMED = {
+  ...COMMON_PROPS,
+  id: "c",
+  role: "menuitemcheckbox",
+  "data-*": { "data-kind": "box" },
+  pad: "sm",
+};
+
 /** A child to hang under a container, so a container's subtree is not empty. */
 const CHILD: TileNode = { kind: "text", text: "child" };
 
@@ -248,6 +257,7 @@ const TABLE: Record<TileNode["kind"], KindRow> = {
       ["check (id, control state)", { kind: "check", checked: false, props: { id: "c" } }],
       ["check (required)", { kind: "check", checked: false, props: { required: true } }],
       ["check (bind)", { kind: "check", checked: true, bind: "agreed" }],
+      ["check (named and styled)", { kind: "check", checked: true, props: NAMED }],
       ["check (label)", { kind: "check", checked: true, props: { label: "I agree" } }],
       ["check (empty label)", { kind: "check", checked: false, props: { label: "" } }],
       // A label that is not Text follows the legend's rule: a number renders as its digits, a Bool renders nothing.
@@ -261,6 +271,8 @@ const TABLE: Record<TileNode["kind"], KindRow> = {
       ["switch (required)", { kind: "switch", checked: false, props: { required: true } }],
       ["switch (id)", { kind: "switch", checked: false, props: { id: "s" } }],
       ["switch (bind)", { kind: "switch", checked: false, bind: "lit" }],
+      ["switch (label)", { kind: "switch", checked: true, props: { label: "Dark" } }],
+      ["switch (named and styled)", { kind: "switch", checked: false, props: NAMED }],
     ],
   },
   radio: {
@@ -270,6 +282,7 @@ const TABLE: Record<TileNode["kind"], KindRow> = {
         { kind: "radio", group: "plan", value: "pro", selected: true, props: { label: "Pro" } },
       ],
       ["radio (required)", { kind: "radio", group: "plan", value: "a", props: { required: true } }],
+      ["radio (named and styled)", { kind: "radio", group: "plan", props: NAMED }],
       ["radio (no label)", { kind: "radio", group: "plan", value: "free" }],
       [
         "radio (number label)",

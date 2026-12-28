@@ -17,6 +17,7 @@ import {
   noteBindWrite,
   resolveApp,
   warnUnresolvedEvent,
+  wrapControl,
 } from "../../core.ts";
 
 /** The app owning the mount tree `el` sits in; warns once when there is none. */
@@ -287,16 +288,37 @@ function toggleHandlers(
       });
 }
 
-/** A checkbox wrapped in a label, shared by `check` and `switch`; `check` adds its label `<span>` on top. */
+/** The text after the box of a `check`, `radio` or `switch`, by the `legend` rule: a number shows its digits; a Bool or an empty Text shows nothing. */
+export function boxLabelText(props: TileProps | undefined): string {
+  const label = attrValue(props?.label);
+  return label === undefined ? "" : String(label);
+}
+
+/** Shows that text as a trailing `<span>`. */
+export function syncBoxLabel(wrap: HTMLElement, props: TileProps | undefined): void {
+  const text = boxLabelText(props);
+  const span = wrap.querySelector("span");
+  if (!text) {
+    span?.remove();
+    return;
+  }
+  if (!span) {
+    const s = document.createElement("span");
+    s.textContent = text;
+    wrap.appendChild(s);
+  } else if (span.textContent !== text) {
+    span.textContent = text;
+  }
+}
+
+/** A checkbox wrapped in a label, shared by `check` and `switch`. */
 export function toggleTile<K extends ToggleKind>(kind: K, role?: string): TileRenderer<K> {
   return (node) => {
     const wrap = document.createElement("label");
     wrap.dataset.kumikiTile = kind;
-    if (role) wrap.setAttribute("role", role);
-    const id = tileId(node);
-    if (id) wrap.id = id;
     const inp = document.createElement("input");
     inp.type = "checkbox";
+    if (role) inp.setAttribute("role", role);
     inp.checked = node.checked;
     if (node.bind) bindDataset(inp, node.bind, node.bindPath);
     setHandlers(inp, toggleHandlers(inp, node));
@@ -312,14 +334,14 @@ export function toggleTile<K extends ToggleKind>(kind: K, role?: string): TileRe
         if (state?.onChange) state.onChange({ ...(state.el ?? {}), checked });
       });
     });
-    wrap.appendChild(inp);
+    wrapControl(wrap, inp);
+    syncBoxLabel(wrap, node.props);
     applyControlState(inp, node.props);
     return wrap;
   };
 }
 
 export const patchToggle: TilePatcher<ToggleKind> = (el, _oldNode, newNode) => {
-  reconcileId(el, newNode);
   const inp = el.firstElementChild as HTMLInputElement | null;
   if (inp) {
     if (inp.checked !== newNode.checked) inp.checked = newNode.checked;
@@ -327,5 +349,6 @@ export const patchToggle: TilePatcher<ToggleKind> = (el, _oldNode, newNode) => {
     else clearBindDataset(inp);
     setHandlers(inp, toggleHandlers(inp, newNode));
   }
+  syncBoxLabel(el, newNode.props);
   applyControlState(el.querySelector("input") ?? el, newNode.props);
 };

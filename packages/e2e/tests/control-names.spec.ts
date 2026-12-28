@@ -13,7 +13,7 @@ const FIELDS: [kind: string, role: Role, call: string][] = [
 const BOXES: typeof FIELDS = [
   ["check", "checkbox", "check(bind=b"],
   ["radio", "radio", 'radio(group="g", value="a"'],
-  ["switch", "checkbox", "switch(bind=b"],
+  ["switch", "switch", "switch(bind=b"],
 ];
 
 async function render(page: Page, tiles: string): Promise<void> {
@@ -38,7 +38,7 @@ test.describe("the accessible name of a control", () => {
     });
   }
 
-  for (const [kind, role, call] of FIELDS) {
+  for (const [kind, role, call] of [...FIELDS, ...BOXES]) {
     test(`is the label that names its id: ${kind}`, async ({ page }) => {
       await render(page, `label(text="Named") {for: "c"}, ${call}, id="c")`);
       await expect(page.getByRole(role, { name: "Named", exact: true })).toHaveCount(1);
@@ -46,17 +46,31 @@ test.describe("the accessible name of a control", () => {
   }
 
   for (const [kind, role, call] of BOXES) {
-    test(`is not the label that names its id: ${kind}`, async ({ page }) => {
-      await render(page, `label(text="Named") {for: "c"}, ${call}, id="c")`);
-      await expect(page.getByRole(role)).toHaveCount(1);
-      await expect(page.getByRole(role, { name: "Named" })).toHaveCount(0);
-    });
-  }
-
-  for (const [kind, role, call] of BOXES.slice(0, 2)) {
     test(`is its own label prop: ${kind}`, async ({ page }) => {
       await render(page, `${call}, label="Named")`);
       await expect(page.getByRole(role, { name: "Named", exact: true })).toHaveCount(1);
+    });
+  }
+});
+
+test.describe("a box is one control", () => {
+  for (const [kind, role, call] of BOXES) {
+    test(`that both labels tick, and its role tells the state of: ${kind}`, async ({ page }) => {
+      await render(
+        page,
+        `label(text="Beside") {for: "c"}, ${call}, id="c", label="Own"), ${kind}(aria-label="Other")`,
+      );
+      const box = page.getByRole(role, { name: "Beside Own" });
+      await expect(box).not.toBeChecked();
+      await page.getByText("Beside").click();
+      await expect(box).toBeChecked();
+      await expect(box).toBeFocused();
+      if (kind !== "radio") {
+        await page.getByText("Own").click();
+        await expect(box).not.toBeChecked();
+      }
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole(role, { name: "Other" })).toBeFocused();
     });
   }
 });

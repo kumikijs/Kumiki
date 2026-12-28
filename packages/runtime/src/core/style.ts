@@ -264,6 +264,14 @@ function classTokensOf(decls: AttrDecl[]): string[] {
   return decl ? decl[1].split(/\s+/).filter((t) => t !== "") : [];
 }
 
+/** The control in the element of a tile that wraps one: it is what the tile's `id`, `role` and names are of. */
+const CONTROL_IN = new WeakMap<HTMLElement, HTMLElement>();
+
+export function wrapControl(wrap: HTMLElement, control: HTMLElement): void {
+  CONTROL_IN.set(wrap, control);
+  wrap.prepend(control);
+}
+
 export function applyCommonProps(el: HTMLElement, props?: TileProps): void {
   patchCommonProps(el, undefined, props);
 }
@@ -281,11 +289,12 @@ export function patchCommonProps(
     if (!nowClasses.includes(token)) el.classList.remove(token);
   }
   for (const token of nowClasses) el.classList.add(token);
+  const named = CONTROL_IN.get(el) ?? el;
   for (const [name] of was) {
-    if (name !== "class" && !now.some(([n]) => n === name)) el.removeAttribute(name);
+    if (name !== "class" && !now.some(([n]) => n === name)) named.removeAttribute(name);
   }
   for (const [name, value] of now) {
-    if (name !== "class") el.setAttribute(name, value);
+    if (name !== "class") named.setAttribute(name, value);
   }
 }
 

@@ -58,7 +58,7 @@ describe("a prop of a builtin nothing reads", () => {
 
   it.each([
     ["one", 'row(text("a")) {cols: 2}', "cols", "row", "grid"],
-    ["several", 'text("a") {label: "b"}', "label", "text", "check / radio"],
+    ["several", 'text("a") {label: "b"}', "label", "text", "check / radio / switch"],
     [
       "a control's without that state",
       "select(options=[]) {readonly: true}",

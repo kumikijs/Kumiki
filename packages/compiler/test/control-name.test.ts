@@ -19,6 +19,7 @@ const reported = (...of: Parameters<typeof program>) =>
   }));
 
 const BY_LABEL = "an aria-label, or an id that a label {for: …} names";
+const BOX = "a label, an aria-label, or an id that a label {for: …} names";
 const unnamed = (tile: string, how = BY_LABEL) => ({
   code: "E0706",
   message: `${tile} must have ${how}`,
@@ -31,9 +32,9 @@ describe("a control nothing names", () => {
     ["textarea(bind=s)", "textarea", BY_LABEL],
     ["select(bind=s, options=opts())", "select", BY_LABEL],
     ["slider(bind=n)", "slider", BY_LABEL],
-    ["check(bind=b)", "check", "a label or an aria-label"],
-    ['radio(group="g", value="a")', "radio", "a label or an aria-label"],
-    ["switch(bind=b)", "switch", "an aria-label"],
+    ["check(bind=b)", "check", BOX],
+    ['radio(group="g", value="a")', "radio", BOX],
+    ["switch(bind=b)", "switch", BOX],
   ])("is reported: %s", (tile, name, how) => {
     expect(reported(tile)).toEqual([unnamed(name, how)]);
   });
@@ -53,13 +54,6 @@ describe("a control nothing names", () => {
   it("is reported with a type that a label names in one of its branches", () => {
     expect(reported('input(type=if b then "submit" else "password", value=s)')).toEqual([
       unnamed("input"),
-    ]);
-  });
-
-  // The `id` is on the wrapping `<label>`, which another label's `for` names to no effect.
-  it("is reported on a wrapped control whose id a label names", () => {
-    expect(reported('row(label(text="Dark") {for: "dark"}, switch(bind=b) {id: "dark"})')).toEqual([
-      unnamed("switch", "an aria-label"),
     ]);
   });
 
@@ -88,6 +82,9 @@ describe("a control something names, or may", () => {
     ["an aria map", 'input(bind=s) {aria: {label: "Name"}}'],
     ["a check's label", 'check(bind=b, label="Done")'],
     ["a radio's label", 'radio(group="g", value="a") {label: "A"}'],
+    ["a switch's label", 'switch(bind=b, label="Dark")'],
+    ["a label that names a check", 'row(label(text="Done") {for: "d"}, check(bind=b, id="d"))'],
+    ["a label that names a switch", 'row(label(text="Dark") {for: "d"}, switch(bind=b, id="d"))'],
     ["a label that names its id", 'row(label(text="Name") {for: "n"}, input(bind=s, id="n"))'],
     ["a computed id", "input(bind=s, id=s)"],
     ["a computed for", 'row(label(text="Name") {for: s}, input(bind=s, id="n"))'],

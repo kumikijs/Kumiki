@@ -558,9 +558,9 @@ export async function performAction(page: Page, a: Action): Promise<void> {
     await refuse(target, "fill", describeAction(a));
     const found = await target.evaluate(
       (el: Element) => ({
-        tag: el.tagName.toLowerCase(),
+        tag: el.tagName.toLowerCase() + (el instanceof HTMLInputElement ? ` type=${el.type}` : ""),
         fillable:
-          el instanceof HTMLInputElement ||
+          (el instanceof HTMLInputElement && !/^(?:checkbox|radio)$/.test(el.type)) ||
           el instanceof HTMLTextAreaElement ||
           el.getAttribute("contenteditable") !== null,
       }),

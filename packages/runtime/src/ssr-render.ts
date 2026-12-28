@@ -1,7 +1,8 @@
-import { attrValue, getRenderingApp, type TileNode, type TileProps } from "./core.ts";
+import { attrValue, getRenderingApp, type TileNode } from "./core.ts";
 import { linkHref } from "./router.ts";
 import {
   bindAttr,
+  box,
   controlAttrs,
   el,
   escapeAttr,
@@ -12,19 +13,12 @@ import {
 } from "./ssr-render/html.ts";
 import { overlayLayerStyle } from "./ssr-render/style.ts";
 import { valueKey } from "./tiles/input/_shared.ts";
-import { boxLabelText } from "./tiles/input/check.ts";
 import { headingTag } from "./tiles/text/heading.ts";
 import { containerAttrs, containerTag } from "./tiles-layout.ts";
 
 /** The spinner a loading button carries, as the renderer builds it. */
 const BUTTON_SPINNER =
   '<span data-kumiki-tile="spinner" aria-hidden="true" style="margin-right: 0.4em"></span>';
-
-/** A `check` or `radio` label is a `<span>` after the `<input>`, as the renderers append it. */
-function boxLabel(props: TileProps | undefined): string {
-  const label = boxLabelText(props);
-  return label ? `<span>${escapeText(label)}</span>` : "";
-}
 
 function renderChildren(children: TileNode[]): string {
   let out = "";
@@ -155,39 +149,17 @@ export function renderTileToString(node: TileNode): string {
       );
     }
     case "check":
-    case "switch": {
-      const inner = serializeAttrs({
-        type: "checkbox",
-        checked: node.checked,
-        ...controlAttrs(node.props, { readonly: true, required: true }),
-        "data-kumiki-bind": bindAttr(node),
-      });
-      return el(
-        node,
-        "label",
-        node.kind === "switch"
-          ? { "data-kumiki-tile": "switch", role: "switch" }
-          : { "data-kumiki-tile": "check" },
-        `<input${inner}>${node.kind === "check" ? boxLabel(node.props) : ""}`,
-      );
-    }
-    case "radio": {
-      const inner = serializeAttrs({
+      return box(node, { type: "checkbox", checked: node.checked });
+    case "switch":
+      return box(node, { type: "checkbox", role: "switch", checked: node.checked });
+    case "radio":
+      return box(node, {
         type: "radio",
         name: node.group,
         // The key the mounted radio writes, as an `<option>` carries its value's key.
         value: node.value === undefined ? undefined : valueKey(node.value),
         checked: node.selected,
-        ...controlAttrs(node.props, { readonly: true, required: true }),
-        "data-kumiki-bind": bindAttr(node),
       });
-      return el(
-        node,
-        "label",
-        { "data-kumiki-tile": "radio" },
-        `<input${inner}>${boxLabel(node.props)}`,
-      );
-    }
     case "select": {
       const bind = bindAttr(node);
       // A variant or record option is never the very object the slot holds, so
