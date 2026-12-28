@@ -29,7 +29,7 @@ import {
   type UnmatchableCancel,
   valueEqual,
 } from "./core.ts";
-import { STANDARD_EFFECTS } from "./standard-effects.ts";
+import { needsThePage, STANDARD_EFFECTS, standardProvider } from "./standard-effects.ts";
 
 /** The effects of a mounted app: what its reducers and its `init` emit, run, and their results handed back. */
 export function startEffects(host: EffectHost): EffectRuns {
@@ -102,7 +102,7 @@ export function startEffects(host: EffectHost): EffectRuns {
 
   const dispatcher = makeEffectDispatcher(
     app,
-    makeCapabilityRegistry(app.caps, withAnalyticsDefault(app, host.providers)),
+    makeCapabilityRegistry(app, withAnalyticsDefault(app, host.providers)),
     handleEffectResult,
     handleRefusedEmit,
     handleLaunchThrow,
@@ -112,9 +112,9 @@ export function startEffects(host: EffectHost): EffectRuns {
     host.onDiagnostic,
   );
 
-  // No reducer body emits an `app.init` entry, so this reads its key, and reports here what
-  // computing its arguments threw as the app object was built. Either throw is the program's
-  // failure rather than the mount's, so the mount carries on.
+  // No reducer body emits an `app.init` entry, nor what the server left for the page, so this reads
+  // its key, and reports here what computing its arguments threw as the app object was built.
+  // Either throw is the program's failure rather than the mount's, so the mount carries on.
   function dispatchInitEntry(entry: InitEntry): void {
     let keyed: EmitSpec;
     try {
@@ -134,10 +134,12 @@ export function startEffects(host: EffectHost): EffectRuns {
     },
     resume(deferred) {
       for (const emit of deferred) {
-        if (STANDARD_EFFECTS.has(emit.effect)) dispatcher.dispatch(emit);
-        else {
+        const { effect } = emit;
+        if (STANDARD_EFFECTS.has(effect) || needsThePage(own(app.effects, effect)?.cap ?? "")) {
+          dispatchInitEntry(emit);
+        } else {
           console.warn(
-            `kumiki: the server left "${emit.effect}" for this page to run, and this runtime has no standard effect of that name, so it was skipped.`,
+            `kumiki: the server left "${effect}" for this page to run, and it is no effect a server leaves, so it was skipped.`,
           );
         }
       }
@@ -147,13 +149,13 @@ export function startEffects(host: EffectHost): EffectRuns {
 }
 
 function makeCapabilityRegistry(
-  allowed: string[],
+  app: AppShape,
   providers?: Record<string, CapabilityProvider>,
 ): CapabilityRegistry {
-  const ok = new Set(allowed);
+  const ok = new Set(app.caps);
   return {
     has: (c) => ok.has(c),
-    provider: (c) => providers?.[c],
+    provider: (c) => providers?.[c] ?? standardProvider(app.effects, c),
   };
 }
 
@@ -393,7 +395,11 @@ function makeEffectDispatcher(
       state.inflight.set(id, ctl);
       state.runs.add(run);
       // An invoke that throws, or resolves to no result, is already this request's err here.
-      const { kind: outcome, value } = await runEffect(eff, input, caps, ctl.signal);
+      const result = await runEffect(eff, input, caps, ctl.signal);
+      const { kind: outcome, value } = result;
+      if (result.kind === "err" && result.noProvider) {
+        onDiagnostic?.({ kind: "capability-without-provider", effect: eff.name, cap: eff.cap });
+      }
       // Released before its result is delivered, so a cancel the `.ok` / `.err` reducers emit
       // finds a request that is over. Under `latest` a newer request may hold the id by now.
       if (state.inflight.get(id) === ctl) {

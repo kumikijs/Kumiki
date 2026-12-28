@@ -1,0 +1,18 @@
+{
+  "effects": {
+    "showResults": [{ "outcome": "err", "value": { "message": "The move was refused" } }]
+  },
+  "steps": [
+    { "label": "no search at first", "expect": { "domIncludes": ["Results for: (nothing)"] } },
+    {
+      "label": "nothing moves while the visitor types",
+      "do": { "fill": "input", "value": "tea" },
+      "expect": { "noErrors": true, "domExcludes": ["The move was refused"] }
+    },
+    {
+      "label": "the move goes out once the typing stops, and its refusal is shown",
+      "do": { "wait": 300 },
+      "expect": { "noErrors": true, "domIncludes": ["The move was refused"] }
+    }
+  ]
+}

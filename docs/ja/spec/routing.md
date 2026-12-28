@@ -175,6 +175,8 @@ effect navigate-back    cap=nav.back     in=Unit                                
 
 リンクでもたどらない宛先は、`external` の有無によらず拒否される：`http:`・`https:`・`mailto:`・`tel:`・`sms:` 以外のスキーム（`javascript:` や `data:` など。`"javascript:" is a scheme this runtime does not navigate to`）と、オリジンを名指すが URL ではない宛先（`https://exa mple.com/x` など）である。`message` は宛先全体ではなくスキームを示し、URL ではない宛先は 200 文字で切って示す。
 
+標準 effect は `policy` も `retry` も取らない。訪問者の入力に合わせて検索ページのアドレスを書き換えるときのように、それらが要る移動は、`nav.push` か `nav.replace` に対するプログラム自身の effect で書く（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）。動く例：[375-navigation-with-a-policy](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/375-navigation-with-a-policy.kumiki)。
+
 ### 3.3.3 動的パス構築
 
 ```kumiki snippet

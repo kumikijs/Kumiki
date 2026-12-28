@@ -130,6 +130,9 @@ defineKumikiElement("cart-counter", createApp, {
   effect's input as its `detail`, and the effect is ok. The capability is registered in
   `kumiki.caps.json` first: `kumiki spec stdlib` under "Registering custom capabilities" and
   "Supplying the implementation", and `kumiki spec runtime` under "Web Component embedding".
+  A standard capability the runtime has nothing behind, such as `clipboard.read` or
+  `crypto.random`, works the same way: `check` reports W0230 until the manifest lists it, and every
+  call fails until the host gives the provider.
 
 ## A host Vite does not build
 

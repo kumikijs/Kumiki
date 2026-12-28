@@ -425,7 +425,7 @@ Where a literal writes `decode`, its value is held to the field's type, [`Decode
 
 The decoder a literal writes is held to the effect's `out=` as well, since `.ok` binds what it delivers as the type `out=` declares. `out=Result(Text, HttpError)` with `decode: Decoder.Bytes` is [E0310](./errors.md#e0310-wrong-answer-type), reported at the decoder, and so is a decoder in any branch that yields the request, and one in an `emit`'s argument to an effect with no `map-request`. A decoder a name holds, or a request a `fn` builds, is not.
 
-A capability with no row has no request schema, and its `map-request` builds whatever its host provider reads: a custom capability, and every other standard capability (`nav.*`, `log.write`, …), whose declared effects reach a provider and no built-in handler. `http.cancel` takes no `map-request` at all ([E0303](./errors.md#e0303-invalid-cancel-target)).
+The requests of `nav.push`, `nav.replace`, `notification.show`, `clipboard.write` and `geo.read` are held the same way, to the fields [Standard Library §2.5](./stdlib.md#_2-5-standard-capabilities) gives. Any other capability has no request schema, and its `map-request` builds whatever its host provider reads: a custom capability, and a standard one that needs a host provider. `http.cancel` takes no `map-request` at all ([E0303](./errors.md#e0303-invalid-cancel-target)).
 
 ---
 

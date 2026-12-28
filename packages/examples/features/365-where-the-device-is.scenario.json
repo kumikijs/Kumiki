@@ -1,0 +1,27 @@
+{
+  "effects": {
+    "locate": [
+      {
+        "outcome": "ok",
+        "value": { "latitude": 35.68, "longitude": 139.77, "accuracy": 20 }
+      },
+      { "outcome": "err", "value": { "message": "timeout" } }
+    ]
+  },
+  "steps": [
+    { "label": "nothing is asked at first", "expect": { "domIncludes": ["Nowhere yet"] } },
+    {
+      "label": "the position is shown",
+      "do": { "clickText": "Find me" },
+      "expect": { "noErrors": true, "domIncludes": ["35.68, 139.77 within 20 m"] }
+    },
+    {
+      "label": "a failure is told by its message, and the last position stays",
+      "do": { "clickText": "Find me" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Could not tell: timeout", "35.68, 139.77 within 20 m"]
+      }
+    }
+  ]
+}

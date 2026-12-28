@@ -1,4 +1,4 @@
-import type { BuiltinEffectName } from "./core.ts";
+import type { BuiltinEffectName, CapabilityProvider, EffectSpec } from "./core.ts";
 
 /**
  * The capability `mount` installs each standard effect under, `""` for none. Keyed by
@@ -27,6 +27,38 @@ export const STANDARD_EFFECTS: ReadonlySet<string> = new Set(Object.keys(STANDAR
  */
 export function leftToThePage(effects: object, name: string): boolean {
   return STANDARD_EFFECTS.has(name) && !Object.hasOwn(effects, name);
+}
+
+/**
+ * The standard effect that answers a call on each capability, whichever effect makes it.
+ * `notification.show` is `toast`'s: a `confirm` answers by the reducers it names.
+ */
+const ANSWERED_BY: ReadonlyMap<string, BuiltinEffectName> = new Map([
+  ["log.write", "log"],
+  ["nav.push", "navigate"],
+  ["nav.replace", "navigate-replace"],
+  ["nav.back", "navigate-back"],
+  ["notification.show", "toast"],
+]);
+
+/** The provider the runtime itself is of `cap`, out of the standard effects a mount installed. */
+export function standardProvider(
+  effects: Readonly<Record<string, EffectSpec>>,
+  cap: string,
+): CapabilityProvider | undefined {
+  const name = ANSWERED_BY.get(cap);
+  return name && effects[name]?.invoke;
+}
+
+const PAGE_CAPABILITIES: ReadonlySet<string> = new Set([
+  ...ANSWERED_BY.keys(),
+  "clipboard.write",
+  "geo.read",
+]);
+
+/** Whether the runtime answers `cap` with what only a page has: its location, its clipboard, its visitor. */
+export function needsThePage(cap: string): boolean {
+  return PAGE_CAPABILITIES.has(cap);
 }
 
 /** The capability `mount` installs the standard effect `name` under, or `undefined` for any other. */

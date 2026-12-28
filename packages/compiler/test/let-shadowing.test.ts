@@ -9,10 +9,10 @@ import { withButtonApp, withRoot } from "./helpers/programs.ts";
 function program(on: string, body: string): string {
   const usesEffect = on.startsWith("ping.");
   const effect = usesEffect
-    ? `effect ping cap=log.write
+    ? `effect ping cap=http.get
             in=Unit
-            out=Result(Text, Text)
-            map-request={level: "info", message: "ping"}
+            out=Result(Text, HttpError)
+            map-request={url: "/ping", decode: Decoder.Text}
 
 `
     : "";
@@ -28,7 +28,7 @@ ${effect}reducer subject
 tile Page = column(text(seen))
 
 app A
-    caps   = [${usesEffect ? "log.write" : ""}]
+    caps   = [${usesEffect ? "http.get" : ""}]
     routes = {"/" -> Page, "/404" -> Page}
     init   = []
 `;
@@ -358,7 +358,7 @@ describe("an E0103 for a name read outside its scope names the scope", () => {
     message: expect.stringContaining(REPAIR[hint]),
   });
   const pingLike = (name: string) =>
-    `effect ${name} cap=log.write in=Unit out=Result(Text, Text) map-request={level: "info", message: "m"}`;
+    `effect ${name} cap=http.get in=Unit out=Result(Text, HttpError) map-request={url: "/ping", decode: Decoder.Text}`;
   /** The program with `tile` as its page's body, beside a reducer that reads nothing. */
   const page = (tile: string) => program("app.start", "()").replace("column(text(seen))", tile);
   /** The program with `fn` declared beside its reducer. */
@@ -372,9 +372,9 @@ describe("an E0103 for a name read outside its scope names the scope", () => {
     program("app.start", "()")
       .replace(
         "reducer subject",
-        'effect say cap=log.write\n    in=Text\n    out=Result(Text, Text)\n    map-request={level: "info", message: $1}\n\nreducer subject',
+        "effect say cap=http.get\n    in=Text\n    out=Result(Text, HttpError)\n    map-request={url: $1, decode: Decoder.Text}\n\nreducer subject",
       )
-      .replace("caps   = []", "caps   = [log.write]")
+      .replace("caps   = []", "caps   = [http.get]")
       .replace("init   = []", `init   = ${init}`);
   /** The program with an `http` block of `fields`. */
   const httpIs = (fields: string) => `${program("app.start", "()")}    http   = {${fields}}\n`;
@@ -382,7 +382,7 @@ describe("an E0103 for a name read outside its scope names the scope", () => {
   const withEffect = (effect: string) =>
     program("app.start", "()")
       .replace("reducer subject", `${effect}\n\nreducer subject`)
-      .replace("caps   = []", "caps   = [log.write]");
+      .replace("caps   = []", "caps   = [http.get]");
   /** The program with `test`, of the effects `ping` and `pong`, declared after it. */
   const withTest = (test: string) =>
     `${withEffect(`${pingLike("ping")}\n${pingLike("pong")}`)}\ntest probe =\n    ${test}\n`;
@@ -935,7 +935,7 @@ describe("an E0103 for a name read outside its scope names the scope", () => {
       expect(undefinedNames(source)).toEqual([ahead(source, name, hint, declaration)]);
     });
 
-    const EFFECT = "cap=log.write out=Result(Text, Text)";
+    const EFFECT = "cap=http.post out=Result(Text, HttpError)";
     const EPISODE = 'episode-test\n        load   = "probe.fixture.jsonl"';
     // Each definition builds the table its check reads from its own expressions.
     it.each<Omit<Ahead, "reads"> & { place: string }>([
@@ -970,7 +970,7 @@ describe("an E0103 for a name read outside its scope names the scope", () => {
       {
         place: "the `map-request` of an effect that declares `in=Unit`",
         source: withEffect(
-          `effect probe ${EFFECT} in=Unit map-request={level: n, message: let n = "info" in n}`,
+          `effect probe ${EFFECT} in=Unit map-request={url: n, body: let n = "info" in n}`,
         ),
         name: "n",
         hint: "let-in later around both reads",
@@ -979,7 +979,7 @@ describe("an E0103 for a name read outside its scope names the scope", () => {
       {
         place: "the `map-request` of an effect that declares `in=Text`",
         source: withEffect(
-          `effect probe ${EFFECT} in=Text map-request={level: n, message: let n = $1 in n}`,
+          `effect probe ${EFFECT} in=Text map-request={url: n, body: let n = $1 in n}`,
         ),
         name: "n",
         hint: "let-in later around both reads",
@@ -988,7 +988,7 @@ describe("an E0103 for a name read outside its scope names the scope", () => {
       {
         place: "an effect's policy key",
         source: withEffect(
-          `effect probe ${EFFECT} in=Text map-request={level: "info", message: $1} policy=latest-per-key(k + (let k = $1 in k))`,
+          `effect probe ${EFFECT} in=Text map-request={url: $1, decode: Decoder.Text} policy=latest-per-key(k + (let k = $1 in k))`,
         ),
         name: "k",
         hint: "let-in later around both reads",
@@ -1159,7 +1159,7 @@ slot t    : Text      = ""
 slot name : Text      = ""
 slot key  : Text      = ""
 slot xs   : List(Int) = []
-effect e cap=log.write in=Unit out=Result(Unit, Text) map-request={level: "info", message: "m"}`;
+effect e cap=log.write in=Unit out=Result(Unit, Text)`;
   const summaries = (defs: string) =>
     summariesOf(withButtonApp(`${SLOTS}\n${defs}`, { caps: "log.write" }));
   const onClick = (body: string) => `reducer r on=ui.click(B) do= ${body}`;

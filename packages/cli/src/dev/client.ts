@@ -57,6 +57,7 @@ const mountOptions = {
       case "never-equal-prop":
         return console.warn("[kumiki] never-equal prop", d);
       case "unmatchable-cancel":
+      case "capability-without-provider":
         return console.warn(`[kumiki] ${describeDiagnostic(d)}`, d);
       case "reconcile-fallback":
         return console.warn("[kumiki] reconcile fallback", d);

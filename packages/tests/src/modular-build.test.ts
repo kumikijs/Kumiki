@@ -70,6 +70,7 @@ describe("the runtime's dist/modules", () => {
       ...Object.values(CORE_PARTS),
       "effects-storage",
       "effects-indexed",
+      "effects-device",
       "effects-http",
       "effects-toast",
       "effects-confirm",

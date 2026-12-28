@@ -171,6 +171,8 @@ export type EffectDef = {
   kind: "EffectDef";
   name: string;
   cap: string;
+  /** Where the capability is written. */
+  capPos: Pos;
   inType: TypeExpr;
   outType: TypeExpr;
   policy?: PolicyExpr;

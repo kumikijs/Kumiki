@@ -41,7 +41,8 @@ export type SmokeOptions = {
   /** Milliseconds to let async effects/timers settle after each step. Default: 30. */
   settleMs?: number;
   /**
-   * Also record each reconcile diagnostic as an issue, so any identity-losing rebuild fails the run.
+   * Also record every other diagnostic as an issue, so any identity-losing rebuild fails the run. A
+   * call that fails for want of a provider is one either way.
    */
   diagnosticsAsIssues?: boolean;
   /** Ends the run at its current wait: the app is disposed, and the signal's reason is thrown. */
@@ -74,7 +75,7 @@ export async function smoke(
 
   const onDiagnostic = (d: RuntimeDiagnostic): void => {
     diagnostics.push({ phase, trigger: currentTrigger, diagnostic: d });
-    if (!diagnosticsAsIssues) return;
+    if (!diagnosticsAsIssues && d.kind !== "capability-without-provider") return;
     issues.push({ phase, message: describeDiagnostic(d), trigger: currentTrigger });
   };
 
@@ -197,6 +198,9 @@ export async function smoke(
 export function describeDiagnostic(d: RuntimeDiagnostic): string {
   if (d.kind === "unmatchable-cancel") {
     return `the cancel of ${JSON.stringify(d.targetId)} can match no request: ${describeUnmatchable(d)}`;
+  }
+  if (d.kind === "capability-without-provider") {
+    return `effect "${d.effect}" fails on every call: the runtime has no ${d.cap} of its own, and mount() was given no provider for it`;
   }
   const where = d.tile ? `${d.tile} (${d.tileKind})` : d.tileKind;
   if (d.kind === "never-equal-prop") {

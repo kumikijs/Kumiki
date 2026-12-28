@@ -418,7 +418,7 @@ effect loadUser cap=http.get
 
 `.ok` は decoder が渡すものを `out=` の宣言する型で束縛するので、リテラルが書く decoder は effect の `out=` とも照合される。`decode: Decoder.Bytes` に対する `out=Result(Text, HttpError)` は、decoder の位置で [E0310](./errors.md#e0310-wrong-answer-type) になる。リクエストを生むどの分岐の decoder も、`map-request` を持たない effect への `emit` の引数に書いた decoder も同じである。名前が持つ decoder と、`fn` が組み立てるリクエストは照合しない。
 
-行の無い capability にはリクエストのスキーマが無く、その `map-request` はホスト provider が読むものを何でも組み立ててよい：カスタム capability と、それ以外の標準 capability（`nav.*`・`log.write` など）がこれに当たり、その宣言した effect は provider に届き、組み込みハンドラには届かない。`http.cancel` は `map-request` そのものを取らない（[E0303](./errors.md#e0303-invalid-cancel-target)）。
+`nav.push`・`nav.replace`・`notification.show`・`clipboard.write`・`geo.read` のリクエストも、[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities) が示すフィールドと同じように照合される。それ以外の capability にはリクエストのスキーマが無く、その `map-request` はホスト provider が読むものを何でも組み立ててよい：カスタム capability と、ホストの provider が必要な標準 capability がこれに当たる。`http.cancel` は `map-request` そのものを取らない（[E0303](./errors.md#e0303-invalid-cancel-target)）。
 
 ---
 

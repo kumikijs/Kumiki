@@ -132,11 +132,11 @@ describe("the SSR pass gates an effect on its capability", () => {
   });
 
   it("leaves a declared sibling in the same init alone", async () => {
-    const { app, ran } = makeApp("storage.write", ["log.write"]);
+    const { app, ran } = makeApp("storage.write", ["storage.read"]);
     app.effects.ping = {
       name: "ping",
-      cap: "log.write",
-      invoke: makeInvoke("log.write", ran, "pinged"),
+      cap: "storage.read",
+      invoke: makeInvoke("storage.read", ran, "pinged"),
     };
     app.init.push({ effect: "ping", args: ["hello"] });
 

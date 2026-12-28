@@ -175,6 +175,8 @@ With `external: true`, the router does not move and the browser takes the target
 
 A target no link is followed to is refused with or without `external`: a scheme other than `http:`, `https:`, `mailto:`, `tel:` and `sms:`, such as `javascript:` or `data:` (`"javascript:" is a scheme this runtime does not navigate to`), or a target that names an origin but is no URL, such as `https://exa mple.com/x`. The `message` names the scheme rather than the whole target, and shows a target that is no URL cut at 200 characters.
 
+A standard effect takes no `policy` and no `retry`. A move that needs one, such as a search page's address written as the visitor types, is an effect of the program's own on `nav.push` or `nav.replace` ([Standard Library §2.5](./stdlib.md#_2-5-standard-capabilities)). Working example: [375-navigation-with-a-policy](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/375-navigation-with-a-policy.kumiki).
+
 ### 3.3.3 Dynamic Path Construction
 
 ```kumiki snippet

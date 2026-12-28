@@ -213,7 +213,7 @@ describe("the shapes the built-ins take are still accepted", () => {
 });
 
 describe("a declaration under a standard effect's name", () => {
-  const shadowed = `effect navigate cap=nav.push in=Text out=Unit\n`;
+  const shadowed = `effect navigate cap=nav.push in=Text out=Unit map-request={path: $1}\n`;
   const reserved = `E0234 ${reservedEffectNameMessage("navigate")}`;
   it("takes the declaration's in=", () => {
     expect(diagnostics(`emit navigate("/about")\n${shadowed}`)).toEqual([reserved]);

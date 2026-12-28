@@ -48,16 +48,23 @@ export function builtinEffectCall(eff: EffectDef, reqVar: string, env: TypeEnv):
     const method = eff.cap.slice("http.".length).toUpperCase();
     return `httpFetch(${JSON.stringify(method)}, ${reqVar}, _http, _signal)`;
   }
+  if (eff.cap === "clipboard.write") return `clipboardWrite(${reqVar})`;
+  if (eff.cap === "geo.read") return `geoRead(${reqVar}, _signal)`;
   return null;
 }
 
-export function genEffect(eff: EffectDef, gen: GenCtx): string {
+/** The err of a call on a capability nobody answers; `reported` where `check` warned of it. */
+function noProviderErr(cap: string, reported: boolean): string {
+  const message = JSON.stringify(`Capability ${cap} has no provider`);
+  const flags = reported ? "final: true, noProvider: true" : "final: true";
+  return `{ kind: "err", value: { message: ${message} }, ${flags} }`;
+}
+
+/** `unprovided` says that nothing is known to answer the effect's capability. */
+export function genEffect(eff: EffectDef, gen: GenCtx, unprovided: boolean): string {
   const capJs = JSON.stringify(eff.cap);
   const reqVar = eff.mapRequest ? "_req" : "_input";
-  const builtin = builtinEffectCall(eff, reqVar, gen);
-  const fallback =
-    builtin ??
-    `{ kind: "err", value: { message: ${JSON.stringify(`Capability ${eff.cap} has no provider`)} } }`;
+  const fallback = builtinEffectCall(eff, reqVar, gen) ?? noProviderErr(eff.cap, unprovided);
   const mapped = eff.mapRequest ? makeEvalCtx(gen, ["$1"]) : null;
   const head = mapped && eff.mapRequest ? `const _req = ${jsOfExpr(eff.mapRequest, mapped)}; ` : "";
   const params = `${mapped ? bindRef(mapped, "$1") : "_input"}, _caps, _signal`;

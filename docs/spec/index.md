@@ -152,6 +152,8 @@ AI-editing CRDT ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-
 | [E0308](./errors.md#e0308-not-a-storage-write) | `not-a-storage-write` | effect | http |
 | [E0309](./errors.md#e0309-incomplete-request) | `incomplete-request` | effect | http |
 | [E0310](./errors.md#e0310-wrong-answer-type) | `wrong-answer-type` | effect | http |
+| [E0311](./errors.md#e0311-err-type-not-message) | `err-type-not-message` | effect | stdlib |
+| [W0230](./errors.md#w0230-capability-without-provider-warning) | `capability-without-provider` | effect | stdlib |
 | [E0401](./errors.md#e0401-motion-unknown-property) | `motion-unknown-property` | tile | style |
 | [E0402](./errors.md#e0402-motion-invalid-timing) | `motion-invalid-timing` | tile | style |
 | [E0403](./errors.md#e0403-motion-malformed) | `motion-malformed` | tile | style |
@@ -517,8 +519,10 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `353-tag-key-in-map-and-set.kumiki` | slot, reducer, tile | stdlib | [§2.2.2](./stdlib.md#_2-2-2-set-t) |
 | `357-replay-runs-app-error.kumiki` | slot, reducer, tile, app | core | [§10.5.3](./runtime.md#_10-5-3-replay) [§8.6](./testing.md#_8-6-episode-replay) |
 | `359-tile-mount-loop-stopped.kumiki` | slot, reducer, tile | lifecycle | [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |
+| `362-copy-a-text.kumiki` | slot, effect, reducer, tile | stdlib | [§2.5](./stdlib.md#_2-5-standard-capabilities) |
 | `363-union-tag-members.kumiki` | type, slot, reducer, tile, fn | stdlib | [§2.2.3](./stdlib.md#_2-2-3-list-t) |
 | `364-navigate-off-origin.kumiki` | slot, reducer, tile | routing | [§3.3.2](./routing.md#_3-3-2-writing-it-as-an-effect) |
+| `365-where-the-device-is.kumiki` | slot, effect, reducer, tile | stdlib | [§2.5](./stdlib.md#_2-5-standard-capabilities) |
 | `366-proto-as-a-name.kumiki` | type, slot, reducer, tile | testing | [§8.3.1](./testing.md#_8-3-1-syntax) [§1.3.6](./language.md#_1-3-6-invariants) |
 | `367-leave-guard-navigates-before-asking.kumiki` | slot, reducer, tile | lifecycle | [§7.6](./lifecycle.md#_7-6-confirmation-dialogs) [§3.4](./routing.md#_3-4-route-lifecycle) |
 | `368-only-a-leave-guard-dialog-holds-the-move.kumiki` | slot, reducer, tile, app | routing | [§3.5.2](./routing.md#_3-5-2-leave-guard) [§7.6](./lifecycle.md#_7-6-confirmation-dialogs) |
@@ -528,6 +532,7 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `372-nan-in-a-value-is-not-equal-to-itself.kumiki` | slot, reducer, tile | core | [§1.9.4](./language.md#_1-9-4-operator-types) |
 | `373-set-slot-before-connect.kumiki` | type, slot, reducer, tile | core | [§10.9.1](./runtime.md#_10-9-1-web-component-embedding-definekumikielement) |
 | `374-snapshot-ignores-prototype-names.kumiki` | slot, reducer, tile | core | [§1.4.1](./language.md#_1-4-1-syntax) [§10.6.2](./runtime.md#_10-6-2-hydration) |
+| `375-navigation-with-a-policy.kumiki` | slot, effect, reducer, tile, app | routing | [§2.5](./stdlib.md#_2-5-standard-capabilities) [§3.3.2](./routing.md#_3-3-2-writing-it-as-an-effect) |
 | `376-test-event-omitted-fields.kumiki` | slot, reducer, tile, app | testing | [§8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes) |
 | `378-union-fragment-payload.kumiki` | type, slot, reducer, tile, fn | stdlib | [§2.2.3](./stdlib.md#_2-2-3-list-t) |
 | `379-union-fragment-answer.kumiki` | type, slot, reducer, tile, fn | stdlib | [§2.2.3](./stdlib.md#_2-2-3-list-t) [§2.2.5](./stdlib.md#_2-2-5-result-t-e) |

@@ -1,0 +1,21 @@
+{
+  "effects": {
+    "copy": [
+      { "outcome": "ok", "value": null },
+      { "outcome": "err", "value": { "message": "permission denied" } }
+    ]
+  },
+  "steps": [
+    { "label": "nothing is copied at first", "expect": { "domIncludes": ["Not copied yet"] } },
+    {
+      "label": "the link is copied",
+      "do": { "clickText": "Copy link" },
+      "expect": { "noErrors": true, "domIncludes": ["Copied https://kumiki.example/r/7f3a"] }
+    },
+    {
+      "label": "a refusal is told by its message",
+      "do": { "clickText": "Copy link" },
+      "expect": { "noErrors": true, "domIncludes": ["Allow this page to use the clipboard"] }
+    }
+  ]
+}

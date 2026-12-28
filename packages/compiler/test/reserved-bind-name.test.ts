@@ -8,10 +8,10 @@ import { importModule, LOADABLE, type ReducerShape } from "./helpers/module.ts";
 function program(binds: string, body: string, outcome: "ok" | "err" = "ok"): string {
   return `slot seen : Text = ""
 
-effect ping cap=log.write
+effect ping cap=http.get
             in=Unit
-            out=Result(Text, Text)
-            map-request={level: "info", message: "ping"}
+            out=Result(Text, HttpError)
+            map-request={url: "/ping", decode: Decoder.Text}
 
 reducer subject
     on=ping.${outcome}(${binds})
@@ -20,7 +20,7 @@ reducer subject
 tile Page = column(text(seen))
 
 app A
-    caps   = [log.write]
+    caps   = [http.get]
     routes = {"/" -> Page, "/404" -> Page}
     init   = []
 `;

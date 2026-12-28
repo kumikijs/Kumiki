@@ -10,7 +10,7 @@ import type {
   TileDef,
   TypeDef,
 } from "./ast.ts";
-import { failsWithText } from "./capabilities.ts";
+import { failsWithText, lacksProvider, type RegisteredCapabilities } from "./capabilities.ts";
 import type { GenCtx } from "./codegen/context.ts";
 import { HANDLER_MEMO_PREAMBLE, jsBinding } from "./codegen/context.ts";
 import { decoders } from "./codegen/decoders.ts";
@@ -73,6 +73,8 @@ export type CodegenOptions = {
    * takes it as its own `base`, unless it is given another.
    */
   base?: string;
+  /** Project-registered capabilities (from `kumiki.caps.json`), which the page's host answers. */
+  capabilities?: RegisteredCapabilities;
 };
 
 export type CodegenResult = {
@@ -145,7 +147,8 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
   if (effects.some((e) => failsWithText(e.cap))) lines.push(TEXT_FAILURE_HELPER);
   lines.push("const _effects = {");
   for (const eff of effects) {
-    lines.push(`  ${JSON.stringify(eff.name)}: ${genEffect(eff, ctx)},`);
+    const unprovided = lacksProvider(eff.cap, app, opts.capabilities ?? []);
+    lines.push(`  ${JSON.stringify(eff.name)}: ${genEffect(eff, ctx, unprovided)},`);
   }
   lines.push("};");
   lines.push("");

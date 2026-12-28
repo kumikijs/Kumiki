@@ -52,6 +52,17 @@ describe("generateDts", () => {
     expect(dts).not.toContain('"http.get"');
   });
 
+  it("emits one for a standard capability that only the host answers", () => {
+    const dts = dtsOf(`
+      effect digest cap=crypto.hash in=Text out=Result(Text, Text)
+      effect copy   cap=clipboard.write in=Text out=Unit
+      tile App = text("x")
+      app A caps=[crypto.hash, clipboard.write] routes={"/" -> App, "/404" -> App} init=[]
+    `);
+    expect(dts).toContain('"crypto.hash"?: KumikiProvider<string, ');
+    expect(dts).not.toContain('"clipboard.write"');
+  });
+
   it("maps List/Option and unwraps nominal/refinement types", () => {
     const dts = dtsOf(`
       type Cents = nominal Int where positive

@@ -110,6 +110,7 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0306` | no | Rewriting `E` to `Text` is mechanical, but every `.err` read written to the old `E` (`$e.message`, `$e.code`) then needs rewriting to the message, and what the program wanted from those fields is user intent. |
 | `E0307` | no | Rewriting `out=` to `Result(T, HttpError)` is mechanical, but every test mock written to the old `E` (`err("boom")` for a `Text`) then needs rewriting to an `HttpError`, and what the program meant its own `E` to carry is user intent. |
 | `E0310` | no | The message gives the `out=` that takes the answer, but whether the `out=` or the `decode` is the mistake is user intent, and every `.ok` read of the old type then needs rewriting. |
+| `E0311` | no | Rewriting `E` to `{message: Text}` is mechanical, but every `.err` read written to the old `E` then needs rewriting to its `message`, and what the program wanted from the old one is user intent. |
 | `E0714` | yes | Rename the key to the section the message suggests, from the closed list of the test's kind and clause. The diagnostic carries that section in `nearestSection`, and there is no patch without it: when no section is close or two are equally close, when the key is a longer name that begins with a section's (`slots-not`), when it is a section of the test's other clause, when the clause already writes that section or misspells it twice, and when it would put `panic` beside another section. A rename that shows the checker an error inside the section is left out, with the skip reason `e0714-section-has-errors`, and the rest of the patches are written. |
 | Others | no | Not currently auto-repairable (open an issue if a common shape emerges). |
 
@@ -1811,9 +1812,11 @@ It is a warning because the program runs as it would without the prop, unless th
 
 ### W0223 `unfilled-path-param` (warning)
 
-A path or a URL has a `{name}` that the `params` beside it does not fill: a `navigate`'s or `navigate-replace`'s `path`, a `link`'s `to` ([Routing §3.3.3](./routing.md#_3-3-3-dynamic-path-construction)), or the `url` of an HTTP request ([HTTP §6.1.2](./http.md#_6-1-2-standard-effect)), whether its effect's `map-request` writes it or an `emit` does. The app goes to the path, or requests the URL, with the braces still in it, which no route and no server is likely to answer.
+A path or a URL has a `{name}` that the `params` beside it does not fill: a `navigate`'s or `navigate-replace`'s `path`, the `path` of an effect of the program's own on `nav.push` or `nav.replace`, a `link`'s `to` ([Routing §3.3.3](./routing.md#_3-3-3-dynamic-path-construction)), or the `url` of an HTTP request ([HTTP §6.1.2](./http.md#_6-1-2-standard-effect)). A request counts whether its effect's `map-request` writes it or an `emit` does. The app goes to the path, or requests the URL, with the braces still in it, which no route and no server is likely to answer.
 
 > `<effect> goes to "<path>" with "{<name>}" left in it: params has no "<name>" (see docs/spec/routing.md)`
+>
+> `effect "<effect>" goes to "<path>" with "{<name>}" left in it: params has no "<name>" (see docs/spec/routing.md)`
 >
 > `link leads to "<path>" with "{<name>}" left in it: params has no "<name>" (see docs/spec/routing.md)`
 >
@@ -2113,7 +2116,7 @@ Each branch of an `if` or `match` and the body of a `let` is a request of its ow
 
 ### E0309 `incomplete-request`
 
-An effect on `storage.read`, `session.read`, `indexed.read`, `indexed.write`, `indexed.delete` or an `http.*` capability that sends a request makes one without a field its handler needs ([Request fields](./http.md#_6-6-1-request-fields)): the `url` of an HTTP request in an app whose `app.http` gives no `base-url`, the `key` of a read, the `store` of anything on IndexedDB. The handler would not fail on all of these. A read under no key answers `Ok(None)`, as one of a key never written does, and a request with no `url` and no `base-url` fetches the page itself. The request is the effect's input, or what its `map-request` builds.
+An effect on `storage.read`, `session.read`, `indexed.read`, `indexed.write`, `indexed.delete`, `nav.push`, `nav.replace`, `notification.show` or an `http.*` capability that sends a request makes one without a field its handler needs ([Request fields](./http.md#_6-6-1-request-fields)): the `url` of an HTTP request in an app whose `app.http` gives no `base-url`, the `key` of a read, the `store` of anything on IndexedDB, the `path` of a move, the `kind` and the `text` of a toast. The handler would not fail on all of these. A read under no key answers `Ok(None)`, as one of a key never written does, and a request with no `url` and no `base-url` fetches the page itself. The request is the effect's input, or what its `map-request` builds.
 
 ```kumiki
 effect load cap=storage.read in=Text out=Result(Option(Int), Text)
@@ -2141,6 +2144,8 @@ An effect's `out=` declares an `.ok` that the built-in handler of its capability
 | `storage.read`, `session.read`, `indexed.read` with a `key` | an `Option` of what the `decode` delivers, `None` when nothing is stored under the key |
 | `indexed.read` with no `key` | a `List` of the records it reads |
 | `storage.write`, `session.write`, `indexed.write`, `indexed.delete` | `Unit` |
+| `nav.push`, `nav.replace`, `nav.back`, `clipboard.write`, `notification.show`, `log.write` | `Unit` |
+| `geo.read` | `{latitude: Float, longitude: Float, accuracy: Float}` |
 
 `Decoder.Json(T)` delivers a `T`, `Decoder.Text` a `Text`, `Decoder.Bytes` a `Bytes` and `Decoder.None` a `Unit` ([The Decoder Type](./http.md#_6-1-4-the-decoder-type)).
 
@@ -2155,9 +2160,39 @@ effect draft  cap=storage.read in=Text out=Result(Draft, Text)
 >
 > `effect "draft" declares its answer as Draft, but storage.read answers an Option, None when nothing is stored under the key — declare out=Result(Option(Draft), Text)`
 
-An answer that is no `Option`, `List` or `Unit` where the handler gives one is reported at the `out=`, with or without a `decode`. Otherwise each decoder a literal request writes is held to the `out=`, and reported where it is written: in each branch of an `if` or `match` that yields the request or its `decode`, and in the argument of an `emit` of an effect with no `map-request`. A decoder a name holds or a `fn` answers is not read, nor is a request a `fn` builds. A type that is reported for what it is, such as one naming a type nothing declares, is not held to the other.
+An answer that is no `Option`, `List`, `Unit` or position where the handler gives one is reported at the `out=`, with or without a `decode`. Otherwise each decoder a literal request writes is held to the `out=`, and reported where it is written: in each branch of an `if` or `match` that yields the request or its `decode`, and in the argument of an `emit` of an effect with no `map-request`. A decoder a name holds or a `fn` answers is not read, nor is a request a `fn` builds. A type that is reported for what it is, such as one naming a type nothing declares, is not held to the other.
 
 **Fix**: Declare the `out=` the message gives, and read the `Option` a read by key answers with `match` or `.get-or(…)`; or write the decoder that delivers the type declared.
+
+### E0311 `err-type-not-message`
+
+An effect on `nav.push`, `nav.replace`, `clipboard.write` or `geo.read` declares `out=Result(T, E)` with an `E` that is not `{message: Text}`. The runtime fails these with a record of one field, `message`, whatever `E` says ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)). With an `E` of `Text`, `why := $e` would store the record in a `Text` slot, and with an `E` of `HttpError`, `$e.status` would read `undefined`. An `E` that names `{message: Text}` through an alias is that record. An `out=` that is no two-argument `Result` claims nothing about the failure, so it is not held here, and `.err($e, _)` binds `$e : {message: Text}` for it.
+
+```kumiki
+effect copy cap=clipboard.write in=Text out=Result(Unit, Text)
+```
+
+> `effect "<name>" with cap=<cap> declares its error as <E>, but <cap> delivers a failure as {message: Text} — declare out=Result(<T>, {message: Text})`
+
+**Fix**: Declare the error as `{message: Text}`, and read `$e.message`.
+
+### W0230 `capability-without-provider` (warning)
+
+An effect is on a standard capability that the runtime has a name for and nothing behind ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)): `clipboard.read`, `crypto.random`, `crypto.hash`, `media.camera`, `media.microphone`, `socket.connect` or `socket.send`, or `analytics.send` in an app with no `app.analytics`. Unless the page that mounts the app gives a provider for it, every call fails with `{message: "Capability <cap> has no provider"}`.
+
+> `effect "<name>" fails on every call: the runtime has no <cap> of its own — give mount() a provider for it and list "<cap>" in kumiki.caps.json (see docs/spec/stdlib.md)`
+>
+> `effect "<name>" fails on every call: the runtime has no analytics.send of its own — give mount() a provider for it and list "analytics.send" in kumiki.caps.json, or set app.analytics (see docs/spec/stdlib.md)`
+
+```kumiki snippet
+effect paste cap=clipboard.read in=Unit out=Result(Text, {message: Text})
+```
+
+It is reported at the `cap=`, once for each effect. The compiler does not see the page that mounts the app, so the manifest is where the program says that the page has a provider: nothing is reported for a capability that `kumiki.caps.json` lists. A custom capability is in the manifest already, so it is never reported.
+
+Like every warning it fails neither `check` nor the build. `smoke` does fail when it calls such an effect.
+
+**Fix**: Give `mount` a provider for the capability ([Supplying the implementation](./stdlib.md#supplying-the-implementation-host-capability-providers)), and list the name in `kumiki.caps.json`. For `analytics.send`, `app.analytics` does as well. Where the page has no such provider, remove the effect.
 
 ## E04xx — Motion
 

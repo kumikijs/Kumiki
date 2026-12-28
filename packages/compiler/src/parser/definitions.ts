@@ -331,6 +331,7 @@ export class Parser extends AppParser {
     const start = this.eat("kw", "effect");
     const name = this.eat("ident").value;
     let cap: string | undefined;
+    let capPos = start.pos;
     let inType: TypeExpr | undefined;
     let outType: TypeExpr | undefined;
     let policy: PolicyExpr | undefined;
@@ -349,6 +350,7 @@ export class Parser extends AppParser {
       if (key.kind === "kw" && key.value === "cap") {
         this.next();
         this.eat("op", "=");
+        capPos = this.peek().pos;
         cap = this.readQualifiedName();
       } else if (key.kind === "kw" && key.value === "in") {
         this.next();
@@ -382,6 +384,7 @@ export class Parser extends AppParser {
       kind: "EffectDef",
       name,
       cap,
+      capPos,
       inType,
       outType,
       pos: start.pos,

@@ -58,6 +58,7 @@ export default defineConfig([
       "effects-decode": "src/effects-decode.ts",
       "effects-storage": "src/effects-storage.ts",
       "effects-indexed": "src/effects-indexed.ts",
+      "effects-device": "src/effects-device.ts",
       "effects-http": "src/effects-http.ts",
       "effects-toast": "src/effects-toast.ts",
       "effects-confirm": "src/effects-confirm.ts",
