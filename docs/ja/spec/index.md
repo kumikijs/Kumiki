@@ -544,6 +544,7 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `358-a-page-to-the-edges.kumiki` | tile, theme | スタイル | [§4.10](./style.md#_4-10-global-css-reset) |
 | `359-tile-mount-loop-stopped.kumiki` | slot, reducer, tile | ライフサイクル | [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |
 | `360-shown-by-width.kumiki` | slot, reducer, tile | スタイル | [§4.5.1](./style.md#_4-5-1-hiding-a-tile) |
+| `361-debounced-search.kumiki` | slot, effect, reducer, tile, app | HTTP/Storage | [§6.4.2](./http.md#_6-4-2-what-a-policy-does-with-a-running-request) |
 | `363-union-tag-members.kumiki` | type, slot, reducer, tile, fn | 標準ライブラリ | [§2.2.3](./stdlib.md#_2-2-3-list-t) |
 | `364-navigate-off-origin.kumiki` | slot, reducer, tile | ルーティング | [§3.3.2](./routing.md#_3-3-2-effect-として書く) |
 | `366-proto-as-a-name.kumiki` | type, slot, reducer, tile | テスト | [§8.3.1](./testing.md#_8-3-1-構文) [§1.3.6](./language.md#_1-3-6-不変条件) |

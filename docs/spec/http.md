@@ -337,7 +337,7 @@ A reducer on any trigger takes the call unless it reads a value the call does no
 
 ## 6.4 Cancellation
 
-It is automatically canceled by `policy=latest` or `policy=latest-per-key(...)`. Manual cancellation is:
+A newer emit cancels the running request of the same effect under `policy=latest`, `policy=latest-per-key(...)` and, for an effect that reads, `policy=debounce(...)` ([6.4.2](#_6-4-2-what-a-policy-does-with-a-running-request)). Manual cancellation is:
 
 ```kumiki fragment
 slot searchEffectId : EffectId = EffectId.none
@@ -362,19 +362,63 @@ The id an `emit` yields names the request that emit starts or, when the policy d
 - **`policy=latest` and `policy=latest-per-key(<expr>)`** run one request per key, and the id is that key's: `<effect-name>:<key>`. `<key>` is `_` under `latest`. Under `latest-per-key` it is that expression, **evaluated once, where the `emit` runs**: a slot it reads has the value the reducer body has written up to that statement, and a write later in the same body is not seen. The dispatcher runs the request under that same key, so the id names the request the `emit` started even when the body goes on to write the slot the key reads. The key is the policy's alone: the reducer the result reaches binds the effect's whole input beside the result, so `on=save.ok(_, $note)` under `latest-per-key($1.id)` reads the id as `$note.id` ([language §1.6.5](./language.md#_1-6-5-positional-binding)). A later emit under the same key aborts that request and runs its own under the same id, so a cancel through either id aborts the one that is running. An `app.init` entry is emitted outside any reducer body; its key is evaluated when it is dispatched, against the slots' values at that moment. A panic in that key is the program's failure, not the mount's: it is reported as a throw past a request's launch is ([runtime §10.4.5](./runtime.md#_10-4-5-delivery-of-results)), to `console.error` and to `app.error` under `category: "effect"` with `location` `effect "<name>"`, and with an `episode-id` that is `None` unless the host's episode logger has an episode open as the mount runs ([Lifecycle §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)). That entry's request does not run; the entries after it are still dispatched, and the app mounts. A `latest-per-key` key is written the way a Map key is stored ([stdlib §2.2.2](./stdlib.md#_2-2-2-set-t)) — a primitive as its text, a record, tuple, `List`, `Map` or variant as its JSON with each record's fields in sorted order — so two emits share an id exactly when their keys are `==` (whatever its declared type, not for a non-finite number), and a key type for which that does not hold is [E0233](./errors.md#e0233-policy-key-type) ([language §1.5.2](./language.md#_1-5-2-semantics)).
 - **Every other policy** — none, `queue`, `debounce`, `throttle`, `once` — makes each `emit` a request of its own, with an id of its own that no other emit yields: two emits of one effect, from one reducer body or from two, yield two ids, and cancelling the request one of them starts leaves the other's as it is. The id is `<effect-name>#` followed by a new id from the generator `<T>.fresh()` draws from ([stdlib §2.4.1](./stdlib.md#_2-4-1-id-generation)), recorded as an `effect-id` read of its own ([runtime §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)), so a replayed reducer body yields the id the recorded one did.
 
-An emit the policy **drops** starts no request, and its id names the request that absorbed it: under `throttle`, an emit inside the window names the request that opened the window; under `once`, an emit of an input already seen names the request that input launched; under `debounce`, an emit that a later one replaced before the timer fired names what the later one names. So `lastId := emit work(x)` followed by `emit cancel(lastId)` reaches the request the policy kept, whichever emit `lastId` came from. Once that request settles, a dropped id names nothing, as a settled one does.
+An emit the policy **drops** starts no request, and its id names the request that absorbed it: under `throttle`, an emit inside the window names the request that opened the window; under `once`, an emit of an input already seen names the request that input launched; under `debounce`, an emit that a later one replaced names what the later one names, whether it was still waiting on the timer or was a read already running ([6.4.2](#_6-4-2-what-a-policy-does-with-a-running-request)). So `lastId := emit work(x)` followed by `emit cancel(lastId)` reaches the request the policy kept, whichever emit `lastId` came from. Once that request settles, a dropped id names nothing, as a settled one does.
 
 An `effect ... cap=http.cancel` must declare `in=EffectId out=Unit`; any other shape is rejected at compile time ([E0303](./errors.md#e0303-invalid-cancel-target)).
 
 ### 6.4.1 Behavior
 
 - A cancel against an unknown / already-completed `EffectId` is a silent no-op (cancellation is an idempotent intent, not a contract violation), and the episode log records it as an `effect-cancel` step marked `"released": false` ([runtime §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)). An id no emit can have yielded is a mistake rather than a late cancel, and a mount that listens is told of it: `kumiki dev` writes it to `console.warn`, and `kumiki run` prints it under the step ([runtime §10.3.12](./runtime.md#_10-3-12-reconcile-diagnostics)). A production mount, which does not listen, stays silent. A program holds no such id of its own making, since an `EffectId` comes only from an `emit`; it can hold one across a hot reload that renamed the effect or changed its policy, or from a host that wrote the slot.
-- The cancelled effect's `.err` reducer fires with `{status: 0, message: "aborted", body: None}` so the same `HttpError`-shaped path covers both abort and network failure. This normalization also applies to the automatic cancellations triggered by `policy=latest` / `policy=latest-per-key`. `status: 0` means no HTTP response arrived — the same value a timeout and a network failure report — and it is a value of `HttpStatus`, which admits it ([stdlib §2.1.3](./stdlib.md#_2-1-3-domain-types-provided-by-the-standard-library)), so a slot holding the `HttpError` accepts it.
+- The cancelled effect's `.err` reducer fires with `{status: 0, message: "aborted", body: None}` so the same `HttpError`-shaped path covers both abort and network failure. This normalization also applies to the automatic cancellations triggered by `policy=latest` / `policy=latest-per-key`. A read that a newer one replaces under `policy=debounce` runs no `.err` reducer ([6.4.2](#_6-4-2-what-a-policy-does-with-a-running-request)). `status: 0` means no HTTP response arrived — the same value a timeout and a network failure report — and it is a value of `HttpStatus`, which admits it ([stdlib §2.1.3](./stdlib.md#_2-1-3-domain-types-provided-by-the-standard-library)), so a slot holding the `HttpError` accepts it.
 - An `HttpError`'s `body` is an `Option(Text)`. It is `Some` of the response's body text whenever a response arrived and its body was read: a status outside 2xx, and a 2xx whose body does not decode ([6.1.4](#_6-1-4-the-decoder-type)). An empty body is `Some("")`, not `None`. `body` is `None` when no response arrived — an abort, a cancellation, a timeout, a network failure, a request body that cannot be sent, all with `status: 0` — and when a response arrived but its body could not be read. That error keeps the response's own `status`, a 2xx's included, so a 2xx is not retried ([6.5](#_6-5-retry)), unless what stopped the read is the request's own cancellation or timeout: that is the `aborted` error above, whatever the status.
 - A cancel acts on the one request its id names. Any other request of the same effect that is in flight keeps running and delivers its own `.ok` / `.err`.
 - Under `queue`, a cancel affects only the entry its id names. An entry still waiting is removed from the queue: its request is never made and no `.err` fires. An entry that is running is aborted like any in-flight request, and the queue goes on with the next entry. Every other entry runs as it would have.
 - A cancel with the id of an emit still waiting on its `debounce` timer, or of an emit that one replaced, clears that timer, so the pending-but-not-yet-issued request never lands and no `.err` fires. This holds from the emit on: a cancel that a reducer the release's report runs (such as an `app.error` reducer) emits while the emit is still releasing the request it replaced, before its timer is set ([runtime §10.4.5](./runtime.md#_10-4-5-delivery-of-results)), keeps that timer from being set. A request the timer has already fired is a request of its own: a cancel through the id of a later emit, still waiting on the timer, leaves it running.
 - A `throttle` window marker is **left intact** by cancel — the request that opened the window has already launched (a cancel through its id, or through the id of an emit the window dropped, aborts that in-flight request), and clearing the marker would let an immediate next emit slip past the rate limit before the window closes.
+
+### 6.4.2 What a policy does with a running request
+
+A slow answer to an older request can come after the answer to a newer one. What an emit does with a request of the same effect that is still running is the policy's to say:
+
+| policy | What becomes of the running request |
+|---|---|
+| none | It goes on. Both deliver their results, in the order the answers come. |
+| `latest` | Aborted, read or write. Its `.err` reducer runs, with `aborted`. |
+| `latest-per-key(k)` | The same, for a request of the same key. One of another key goes on. |
+| `queue` | It goes on. The newer request starts once it is over. |
+| `debounce(d)` | A **read** is aborted when the newer request launches, and no reducer of it runs. A **write** goes on, and both deliver their results. |
+| `throttle(d)` | It goes on. Inside the window the newer emit is dropped, and after it both deliver their results. |
+| `once` | It goes on. An emit of the same input is dropped, and one of another input delivers its own result. |
+
+A read is an effect of `http.get`, `storage.read`, `session.read`, `indexed.read`, `clipboard.read` or `geo.read`. Every other capability counts as a write, one that `kumiki.caps.json` registers included, since it may change something, and a change is not to be given up halfway because another one follows.
+
+So a search that asks as its user types needs `debounce` alone, and compares nothing in its reducer:
+
+```kumiki
+slot query : Text = ""
+slot found : Text = ""
+
+effect search cap=http.get
+              in=Text
+              out=Result(Text, HttpError)
+              policy=debounce(300ms)
+              map-request={url: "/api/search", query: {"q": $1}, decode: Decoder.Text}
+
+reducer typed on=ui.input(Query)     do= emit search($event.value)
+reducer shown on=search.ok($text, _) do= found := $text
+
+tile Query = input(bind=query, type="search") {aria-label: "Search"}
+tile Home  = column(Query, text(found))
+
+app Search caps=[http.get] routes={"/" -> Home} init=[]
+```
+
+- The older request runs until the newer one launches, not until the newer emit. An answer that comes while the user is still typing is shown, and an emit cancelled before its timer fires takes nothing with it.
+- The replaced read is over as an emit replaced before the timer fired is: neither `.ok` nor `.err` runs, it makes no further `retry` attempt, and its episode records an `effect-cancel` ([runtime §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)).
+- A search sent with `http.post` counts as a write. Its reducer tells an older answer by the input it was sent with: `reducer shown on=search.ok($text, $q) do= if $q == query then found := $text`.
+- Writes whose order matters take `queue`. Two debounced writes that are both under way reach the server in no order Kumiki can promise.
+
+Working example: [361-debounced-search](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/361-debounced-search.kumiki).
 
 ---
 

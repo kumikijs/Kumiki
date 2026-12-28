@@ -218,6 +218,19 @@ export function isGatedCap(cap: string): boolean {
   return cap !== "" && cap !== "http.cancel";
 }
 
+/**
+ * The standard capabilities that only read, so that aborting a request of one leaves nothing half
+ * done. Any other, one a host registered included, may change something.
+ */
+const READS: ReadonlySet<string> = new Set([
+  "http.get",
+  "storage.read",
+  "session.read",
+  "indexed.read",
+  "clipboard.read",
+  "geo.read",
+]);
+
 /** Why no emit can have yielded `id`, or nothing when one may have, `keysRun` being those that ran. */
 function unmatchable(
   id: string,
@@ -296,7 +309,13 @@ function makeEffectDispatcher(
     | { kind: "throttle"; h: Timer; id: string };
   type QueueEntry = { id: string; token: string; run: () => Promise<void> };
   type Queue = { tail: Promise<void>; pending: QueueEntry[] };
-  type Run = { name: string; token: string; ctl: AbortController; outlives: boolean };
+  type Run = {
+    name: string;
+    id: string;
+    token: string;
+    ctl: AbortController;
+    outlives: boolean;
+  };
   // What a launch is handed beside its request: the `effect-start` token a policy recorded at the
   // emit, or, under `once`, what gives the input back should recording it at the launch throw.
   type Start = { token: string; unspend?: never } | { token?: never; unspend: () => void };
@@ -401,7 +420,7 @@ function makeEffectDispatcher(
       token = presetToken ?? claim(eff, input, start?.unspend);
       if (token === undefined) return;
       const ctl = new AbortController();
-      const run: Run = { name: eff.name, token, ctl, outlives: stopping };
+      const run: Run = { name: eff.name, id, token, ctl, outlives: stopping };
       state.inflight.set(id, ctl);
       state.runs.add(run);
       // An invoke that throws, or resolves to no result, is already this request's err here.
@@ -431,6 +450,19 @@ function makeEffectDispatcher(
     } catch (e) {
       onThrow(name, e);
     }
+  };
+
+  // Aborts the requests of `name` that run, whose results no reducer gets now, and has their ids
+  // name the request `by` names.
+  const supersede = (name: string, by: string): Run[] => {
+    const older = [...state.runs].filter((run) => run.name === name);
+    for (const run of older) {
+      run.ctl.abort();
+      state.runs.delete(run);
+      if (state.inflight.get(run.id) === run.ctl) state.inflight.delete(run.id);
+      absorb(run.id, by);
+    }
+    return older;
   };
 
   const noteKey = (eff: EffectSpec, id: string): void => {
@@ -583,7 +615,10 @@ function makeEffectDispatcher(
         if (token === undefined) return;
         const run = (): void => {
           state.timers.delete(eff.name);
+          const older = READS.has(eff.cap) ? supersede(eff.name, id) : [];
           void launch(eff, input, id, { token });
+          // Last, so that a reducer the release's report runs finds the newer request running.
+          for (const run of older) if (run.token) release(run.token, eff.name);
         };
         if (stopping) run();
         else {

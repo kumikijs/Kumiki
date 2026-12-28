@@ -178,6 +178,12 @@ Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` exp
   with a `match`.
 - **A `fn` reads no slot** (`E0305`); pass the value in as an argument.
 - **Records are updated by copy**: `profile.copy(age = profile.age + 1)`.
+- **The policy of an effect decides which answer wins.** A search sent as the user types is an
+  `http.get` effect with `policy=debounce(300ms)`, emitted on `ui.input`: a request that still runs
+  when the next one goes out is aborted and reaches no reducer, so `.ok` compares nothing. `latest`
+  waits for nothing, and runs `.err` with `aborted` for the request it replaces. `debounce` never
+  aborts a write; `queue` keeps writes in order. `kumiki spec http` has the table, under "What a
+  policy does with a running request".
 - **Duration literals** (`300ms`, `5s`, `1m`; there is no `h`) are written in effect policies,
   `retry=` and `timer(…)`; in an expression, use `Duration.h(1)`.
 - **A list by key** is `todos.to-map($1.id)`, in lists by key `todos.group-by($1.status)`, and its

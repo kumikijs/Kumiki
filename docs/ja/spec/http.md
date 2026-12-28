@@ -330,7 +330,7 @@ trigger が何であれ、reducer は、この呼び出しが渡さない値を�
 
 ## 6.4 キャンセル {#_6-4-cancellation}
 
-`policy=latest` または `policy=latest-per-key(...)` で自動キャンセルされる。手動キャンセルは：
+同じ effect の新しい emit は、`policy=latest`、`policy=latest-per-key(...)`、そして読み取りの effect では `policy=debounce(...)` のとき、実行中のリクエストをキャンセルする（[6.4.2](#_6-4-2-what-a-policy-does-with-a-running-request)）。手動キャンセルは：
 
 ```kumiki fragment
 slot searchEffectId : EffectId = EffectId.none
@@ -355,19 +355,63 @@ reducer cancelSearch
 - **`policy=latest` と `policy=latest-per-key(<expr>)`** は key ごとに 1 つのリクエストを実行し、id はその key のもの `<effect-name>:<key>` である。`latest` では `<key>` は `_`。`latest-per-key` ではその式を **`emit` が実行された地点で 1 回だけ評価した値** である。key が読む slot は、reducer 本体がその文までに書き込んだ値を持ち、同じ本体の後続の書き込みは見えない。dispatcher はリクエストをこの同じ key で実行するため、本体がその後 key の読む slot を書き換えても、id は `emit` が開始したリクエストを指す。このキーは policy だけのものである：結果が届く reducer が結果と並べて束縛するのは effect の入力の全体なので、`latest-per-key($1.id)` のもとの `on=save.ok(_, $note)` は id を `$note.id` と読む（[言語 §1.6.5](./language.md#_1-6-5-positional-binding)）。同じ key の後続の emit はそのリクエストを abort し、自分のリクエストを同じ id で実行するので、どちらの id で cancel しても実行中のほうが abort される。`app.init` のエントリは reducer 本体の外で emit されるため、その key は dispatch された時点の slot の値で評価される。その key の panic はマウントではなくプログラムの失敗である：リクエストの起動の中での throw と同じく報告され（[runtime §10.4.5](./runtime.md#_10-4-5-delivery-of-results)）、`console.error` と、`category: "effect"`・`location` `effect "<name>"` で `app.error` に伝えられる。`episode-id` は、マウントの時点でホストの episode logger が episode を開いていない限り `None` である（[ライフサイクル §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)）。そのエントリのリクエストは実行されない。後続のエントリは引き続き dispatch され、アプリはマウントされる。`latest-per-key` の key は Map の key が格納されるのと同じ書き方で書かれる（[標準ライブラリ §2.2.2](./stdlib.md#_2-2-2-set-t)）— プリミティブはそのテキスト、レコード・タプル・`List`・`Map`・バリアントは各レコードのフィールドを整列した JSON — ので、2 つの emit が同じ id を持つのはそれらの key が `==` であるときに限られ（宣言された型が何であれ、有限でない数は例外である）、そうならない key の型は [E0233](./errors.md#e0233-policy-key-type) になる（[言語 §1.5.2](./language.md#_1-5-2-意味)）。
 - **それ以外の policy** — 指定なし、`queue`、`debounce`、`throttle`、`once` — では、`emit` 1 回が 1 つのリクエストであり、他のどの emit も返さない固有の id を持つ。同じ effect の 2 回の emit は、1 つの reducer 本体からでも 2 つからでも 2 つの id を返し、一方が開始したリクエストを cancel しても、他方のリクエストはそのままである。id は `<effect-name>#` に、`<T>.fresh()` と同じ生成器（[stdlib §2.4.1](./stdlib.md#_2-4-1-id-生成)）による新しい ID を続けたもので、専用の `effect-id` の読みとして記録される（[runtime §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)）ため、replay した reducer 本体は記録時と同じ id を返す。
 
-policy が**捨てた** emit はリクエストを開始せず、その id はそれを吸収したリクエストを指す：`throttle` ではウィンドウ内の emit がウィンドウを開いたリクエストを、`once` では既に見た入力に対する emit がその入力で開始したリクエストを、`debounce` ではタイマー発火前に後続の emit に置き換えられた emit が、その後続の emit の指すものを指す。したがって `lastId := emit work(x)` の後の `emit cancel(lastId)` は、`lastId` がどの emit から来たものであれ、policy が残したリクエストに届く。そのリクエストが完了した後は、完了した id と同じく、捨てられた id も何も指さない。
+policy が**捨てた** emit はリクエストを開始せず、その id はそれを吸収したリクエストを指す：`throttle` ではウィンドウ内の emit がウィンドウを開いたリクエストを、`once` では既に見た入力に対する emit がその入力で開始したリクエストを、`debounce` では後続の emit に置き換えられた emit が、タイマーを待っていたか、読み取りとしてすでに実行中だったか（[6.4.2](#_6-4-2-what-a-policy-does-with-a-running-request)）にかかわらず、その後続の emit の指すものを指す。したがって `lastId := emit work(x)` の後の `emit cancel(lastId)` は、`lastId` がどの emit から来たものであれ、policy が残したリクエストに届く。そのリクエストが完了した後は、完了した id と同じく、捨てられた id も何も指さない。
 
 `cap=http.cancel` の effect は `in=EffectId out=Unit` を満たさなければならず、それ以外の形はコンパイル時に拒否される（[E0303](./errors.md#e0303-invalid-cancel-target)）。
 
 ### 6.4.1 挙動
 
 - 未知 / 既完了 `EffectId` への cancel は silent no-op（キャンセルは契約違反ではなく冪等な意図）であり、episode ログには `"released": false` を付けた `effect-cancel` step として記録される（[runtime §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)）。どの emit も返しえない id は遅すぎた cancel ではなく誤りであり、購読しているマウントには知らされる：`kumiki dev` は `console.warn` に書き、`kumiki run` はそのステップの下に出力する（[runtime §10.3.12](./runtime.md#_10-3-12-reconcile-の診断)）。購読していない本番マウントは無音のままである。`EffectId` は `emit` からしか得られないので、プログラムが自分でそのような id を作ることはない。effect の名前や policy を変えたホットリロードをまたいで持ち越した id や、ホストが slot に書いた id がこれに当たる。
-- キャンセルされた effect の `.err` reducer は `{status: 0, message: "aborted", body: None}` で起動する。`HttpError` 形が abort と通信失敗の両方を覆う。`policy=latest` / `policy=latest-per-key` による自動キャンセルにも同じ正規化が適用される。`status: 0` は HTTP レスポンスが届かなかったことを表し（タイムアウトと通信失敗も同じ値を返す）、`HttpStatus` はこの値を許す（[標準ライブラリ §2.1.3](./stdlib.md#_2-1-3-domain-types-provided-by-the-standard-library)）ので、`HttpError` を保持する slot はそれを受け入れる。
+- キャンセルされた effect の `.err` reducer は `{status: 0, message: "aborted", body: None}` で起動する。`HttpError` 形が abort と通信失敗の両方を覆う。`policy=latest` / `policy=latest-per-key` による自動キャンセルにも同じ正規化が適用される。`policy=debounce` のもとで新しい読み取りに置き換えられた読み取りでは、`.err` reducer は起動しない（[6.4.2](#_6-4-2-what-a-policy-does-with-a-running-request)）。`status: 0` は HTTP レスポンスが届かなかったことを表し（タイムアウトと通信失敗も同じ値を返す）、`HttpStatus` はこの値を許す（[標準ライブラリ §2.1.3](./stdlib.md#_2-1-3-domain-types-provided-by-the-standard-library)）ので、`HttpError` を保持する slot はそれを受け入れる。
 - `HttpError` の `body` は `Option(Text)` である。レスポンスが届き、その本文を読めたときは常に本文テキストの `Some` になる。2xx 以外のステータスと、本文を decode できない 2xx（[6.1.4](#_6-1-4-decoder-型)）がこれにあたる。空の本文は `None` ではなく `Some("")` である。`body` が `None` になるのは、レスポンスが届かなかったとき — 中断、キャンセル、タイムアウト、通信失敗、送れないリクエスト本文で、いずれも `status: 0` — と、レスポンスは届いたがその本文を読めなかったときである。後者のエラーは 2xx を含めレスポンス自身の `status` を保つので、2xx はリトライされない（[6.5](#_6-5-リトライ)）。ただし読み取りを止めたのがそのリクエスト自身のキャンセルかタイムアウトなら、ステータスにかかわらず上の `aborted` エラーになる。
 - cancel が作用するのは、その id が指す 1 つのリクエストだけである。同じ effect の他の進行中リクエストは実行を続け、それぞれの `.ok` / `.err` を届ける。
 - `queue` では、cancel はその id が指すエントリにだけ作用する。まだ待機中のエントリはキューから取り除かれ、そのリクエストは発行されず `.err` も起動しない。実行中のエントリは他の進行中リクエストと同じく abort され、キューは次のエントリへ進む。他のエントリはすべて本来どおり実行される。
 - `debounce` タイマーを待っている emit、またはそれが置き換えた emit の id で cancel すると、そのタイマーはクリアされ、まだ発行されていない待機中リクエストは発生せず `.err` も起動しない。これは emit の時点から成り立つ：emit が置き換えたリクエストをまだ解放している間、つまりそのタイマーが設定される前に、その解放の報告が実行する reducer（`app.error` の reducer など）が emit した cancel（[runtime §10.4.5](./runtime.md#_10-4-5-delivery-of-results)）は、そのタイマーが設定されないようにする。タイマーがすでに発火したリクエストはそれ自体が 1 つのリクエストであり、タイマーを待っている後続の emit の id で cancel しても実行を続ける。
 - `throttle` のウィンドウマーカーは **そのまま維持される**。ウィンドウを開いたリクエストはすでに launch 済み（その id、またはウィンドウが捨てた emit の id で cancel すると、その進行中リクエストが abort される）であり、マーカーを消すと直後の emit がウィンドウ終了前にレート制限をすり抜けてしまう。
+
+### 6.4.2 実行中のリクエストを policy がどう扱うか {#_6-4-2-what-a-policy-does-with-a-running-request}
+
+古いリクエストへの遅い応答は、新しいリクエストへの応答より後に届くことがある。同じ effect のリクエストがまだ実行中のときに emit が来ると、そのリクエストがどうなるかは policy が決める：
+
+| policy | 実行中のリクエストがどうなるか |
+|---|---|
+| 指定なし | 続く。両方が、応答の届いた順に結果を届ける。 |
+| `latest` | 読み取りでも書き込みでも abort される。その `.err` reducer が `aborted` で起動する。 |
+| `latest-per-key(k)` | 同じ key のリクエストは同上。別の key のものは続く。 |
+| `queue` | 続く。新しいリクエストは、それが終わってから始まる。 |
+| `debounce(d)` | **読み取り**は、新しいリクエストが launch されるときに abort され、その reducer はどれも起動しない。**書き込み**は続き、両方が結果を届ける。 |
+| `throttle(d)` | 続く。ウィンドウ内の新しい emit は捨てられ、ウィンドウの後なら両方が結果を届ける。 |
+| `once` | 続く。同じ入力の emit は捨てられ、別の入力の emit は自分の結果を届ける。 |
+
+読み取りとは、`http.get`、`storage.read`、`session.read`、`indexed.read`、`clipboard.read`、`geo.read` の effect である。それ以外の capability は、`kumiki.caps.json` で登録したものも含めて、すべて書き込みとして扱う。何かを変更するかもしれず、変更は、別の変更が続くからといって途中でやめてよいものではないからである。
+
+したがって、入力しながら問い合わせる検索は `debounce` だけで書け、reducer で何も比べなくてよい：
+
+```kumiki
+slot query : Text = ""
+slot found : Text = ""
+
+effect search cap=http.get
+              in=Text
+              out=Result(Text, HttpError)
+              policy=debounce(300ms)
+              map-request={url: "/api/search", query: {"q": $1}, decode: Decoder.Text}
+
+reducer typed on=ui.input(Query)     do= emit search($event.value)
+reducer shown on=search.ok($text, _) do= found := $text
+
+tile Query = input(bind=query, type="search") {aria-label: "Search"}
+tile Home  = column(Query, text(found))
+
+app Search caps=[http.get] routes={"/" -> Home} init=[]
+```
+
+- 古いリクエストは、新しい emit までではなく、新しいリクエストが launch されるまで続く。まだ入力している間に届いた応答は表示され、タイマーが発火する前にキャンセルされた emit は、何も道連れにしない。
+- 置き換えられた読み取りは、タイマーの発火前に置き換えられた emit と同じ終わり方をする：`.ok` も `.err` も起動せず、`retry` の次の試行も行わず、その episode は `effect-cancel` を記録する（[runtime §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)）。
+- `http.post` で送る検索は書き込みとして扱われる。その reducer は、送ったときの入力で古い応答を見分ける：`reducer shown on=search.ok($text, $q) do= if $q == query then found := $text`。
+- 順序が問題になる書き込みには `queue` を使う。どちらも実行中の 2 つの debounce された書き込みがサーバに届く順序を、Kumiki は約束できない。
+
+動く例：[361-debounced-search](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/361-debounced-search.kumiki)。
 
 ---
 
