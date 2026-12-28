@@ -183,6 +183,8 @@ export {
   type ScenarioStep,
   type ScenarioTier,
   type StepOutcome,
+  type Texts,
+  textsOf,
   validateScenario,
 } from "./scenario/vocabulary.ts";
 export {

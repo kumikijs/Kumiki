@@ -28,6 +28,7 @@ import {
   stateMismatches,
   submitFault,
   textMismatches,
+  textsOf,
   validateScenario as validateScenarioFor,
 } from "@kumikijs/runtime";
 import {
@@ -283,7 +284,7 @@ async function serveScenario(
         .catch(() => "");
       const verdict: RefusalVerdict =
         driverError === undefined
-          ? judgeRefusal(step.expect?.actionErrorIncludes ?? [], fault)
+          ? judgeRefusal(textsOf(step.expect?.actionErrorIncludes), fault)
           : { failures: [] };
       const failures = [...verdict.failures];
       if (!lost) {
@@ -648,7 +649,7 @@ async function evaluateExpect(
       .catch(() => false);
     if (!isFocused) failures.push(`expected focus on ${expect.focused}`);
   }
-  for (const t of expect.visible ?? []) {
+  for (const t of textsOf(expect.visible)) {
     const vis = await page
       .getByText(t, { exact: false })
       .first()
@@ -656,7 +657,7 @@ async function evaluateExpect(
       .catch(() => false);
     if (!vis) failures.push(`"${t}" should be visible`);
   }
-  for (const t of expect.hidden ?? []) {
+  for (const t of textsOf(expect.hidden)) {
     const vis = await page
       .getByText(t, { exact: false })
       .first()
@@ -664,7 +665,7 @@ async function evaluateExpect(
       .catch(() => false);
     if (vis) failures.push(`"${t}" should be hidden`);
   }
-  for (const sel of expect.animating ?? []) {
+  for (const sel of textsOf(expect.animating)) {
     const isAnimating = await page
       .evaluate((s: string) => {
         const el = document.querySelector(s);

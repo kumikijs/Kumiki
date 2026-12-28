@@ -5,16 +5,25 @@ export function noReducerNamed(written: string, names: Iterable<string>): string
   return noneNamed("reducer", written, names);
 }
 
+/** The words a scenario's scripted results use for an effect name none of `names` matches. */
+export function noEffectNamed(written: string, names: Iterable<string>): string {
+  return noneNamed("effect", written, names);
+}
+
 /** The words a replayed bind write uses for a slot name none of `names` matches. */
 export function noSlotNamed(written: string, names: Iterable<string>): string {
   return noneNamed("slot", written, names);
 }
 
 function noneNamed(what: string, written: string, names: Iterable<string>): string {
+  return `no ${what} named "${written}"${didYouMean(written, names)}`;
+}
+
+/** ` — did you mean "<name>"?` for the names closest to `written`, or nothing when none is close. */
+export function didYouMean(written: string, names: Iterable<string>): string {
   const near = nearestNames(written, names);
   // A tie names every name in it, so declaration order does not answer what distance does not.
-  const hint = near.length === 0 ? "" : ` — did you mean ${orList(near)}?`;
-  return `no ${what} named "${written}"${hint}`;
+  return near.length === 0 ? "" : ` — did you mean ${orList(near)}?`;
 }
 
 /** A reducer as a `{dispatch}` step sees it: its name, and the id it is scoped to. */

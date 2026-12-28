@@ -98,6 +98,8 @@ describe("an expectation the headless tier cannot evaluate is a failure", () => 
         { expect: { animating: [".a"] } as never },
         { do: { press: "Enter" } as never },
         { expect: { domContains: ["x"] } as never },
+        { expects: { state: { n: 99 } } } as never,
+        { expect: { noErrors: false } },
       ],
       effects: { save: [{ outcome: "fail" as never }] },
     });
@@ -106,8 +108,26 @@ describe("an expectation the headless tier cannot evaluate is a failure", () => 
     expect(text).toMatch(/animating/);
     expect(text).toMatch(/press/);
     expect(text).toMatch(/domContains/);
+    expect(text).toMatch(/"expects"/);
+    expect(text).toMatch(/noErrors/);
     expect(text).toMatch(/effects\.save\[0\]\.outcome/);
+    expect(text).toMatch(/no effect named "save"/);
     expect(root.childElementCount).toBe(0);
+  });
+});
+
+describe("an assertion that names one text without a list around it", () => {
+  it.each<[string, Scenario["steps"][number], string]>([
+    ["domIncludes", { expect: { domIncludes: "dilates" } }, 'should include "dilates"'],
+    ["domExcludes", { expect: { domExcludes: "bump" } }, 'should NOT include "bump"'],
+    ["errorIncludes", { expect: { errorIncludes: "boom" } }, 'an error including "boom"'],
+    [
+      "actionErrorIncludes",
+      { do: { clickText: "bump" }, expect: { actionErrorIncludes: "disabled" } },
+      'to be refused for "disabled"',
+    ],
+  ])("looks for the whole text of %s", async (_, step, failure) => {
+    expect(await failuresOf({ steps: [step] })).toContain(failure);
   });
 });
 
