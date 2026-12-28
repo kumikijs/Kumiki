@@ -9,6 +9,7 @@ import { type KumikiPluginOptions, kumiki } from "../src/index.ts";
 import {
   buildInto,
   configOf,
+  olderPlugin,
   project,
   recordingWarnings,
   resolveIdOf,
@@ -23,16 +24,9 @@ const TMP = scratchRoot(import.meta.url);
 /** A literal the runtime carries and nothing else does — one hit set per copy. */
 const RUNTIME_MARK = "__kumikiRenderPanic__";
 
-/**
- * `where` defaults to the file's scratch root, inside the workspace, where the project itself
- * resolves `@kumikijs/runtime`.
- */
-function buildProject(
-  main: string,
-  opts?: KumikiPluginOptions,
-  where: string = TMP,
-): Promise<string> {
-  const root = project({ where, source: readFileSync(COUNTER, "utf8"), main });
+/** Inside the workspace, where the project itself resolves `@kumikijs/runtime`. */
+function buildProject(main: string, opts?: KumikiPluginOptions): Promise<string> {
+  const root = project({ where: TMP, source: readFileSync(COUNTER, "utf8"), main });
   return buildInto(root, join(root, "dist"), [kumiki(opts)]);
 }
 
@@ -74,12 +68,19 @@ describe("the built app carries one runtime", () => {
     expect(bundled).toBe(one * 2);
   }, 60_000);
 
-  it("builds where the project cannot resolve the runtime at all", async () => {
-    const where = mkdtempSync(join(tmpdir(), "kumiki-"));
-    onTestFinished(() => removeScratch(where));
-    const out = await buildProject(MOUNTS_THE_APP, undefined, where);
-    expect(out).toContain(RUNTIME_MARK);
-  }, 60_000);
+  it.each([
+    ["alone", () => [kumiki()]],
+    ["beside a plugin of an older release", () => [olderPlugin(), kumiki()]],
+  ])(
+    "builds %s where the project cannot resolve the runtime at all",
+    async (_how, plugins) => {
+      const where = mkdtempSync(join(tmpdir(), "kumiki-"));
+      onTestFinished(() => removeScratch(where));
+      const root = project({ where, source: readFileSync(COUNTER, "utf8"), main: MOUNTS_THE_APP });
+      expect(await buildInto(root, join(root, "dist"), plugins())).toContain(RUNTIME_MARK);
+    },
+    60_000,
+  );
 
   it("has the plugin's own where the project installed an older release, and says so", async () => {
     const root = withOlderRuntime(
@@ -191,9 +192,8 @@ describe("resolving the runtime", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("asks the bundler to keep one copy of the runtime", async () => {
-    const env = { command: "build", mode: "production" } as const;
-    const partial = (await configOf().call({} as never, {}, env)) as
+  it("asks the bundler to keep one copy of the runtime", () => {
+    const partial = configOf().call({} as never, {}, { command: "build", mode: "production" }) as
       | { resolve?: { dedupe?: string[] } }
       | null
       | undefined;

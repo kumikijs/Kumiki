@@ -27,7 +27,6 @@ import {
   type Environment,
   normalizePath,
   type Plugin,
-  type PluginOption,
   type ResolvedConfig,
   type Rollup,
   type ViteDevServer,
@@ -117,6 +116,10 @@ function kumikiFile(id: string): string | null {
   if (q === -1) return file;
   return VITE_QUERY_RE.test(id.slice(q)) ? null : file;
 }
+
+/** The source that a program's module is compiled from. */
+const sourceOf = (file: string): string =>
+  isProgramDirectory(file) ? readProgram(file) : readFileSync(file, "utf8");
 
 /** The module ids of the program directories `file` is one of the files of. */
 const programsOf = (file: string): string[] => programsAround(file).map(normalizePath);
@@ -258,16 +261,9 @@ const PLUGIN_NAME = "vite-plugin-kumiki";
 /** What a plugin tells the others of its configuration, which another copy of this package may have made. */
 type KumikiPluginApi = { readonly options: KumikiPluginOptions };
 
-/** Each plugin of this name in `plugins`, by what it tells the others: one of an older release tells nothing. */
+/** Each plugin of this name in `plugins`, by what it tells the others, which is nothing for one of an older release. */
 const apisIn = (plugins: readonly Plugin[]): Array<KumikiPluginApi | undefined> =>
   plugins.filter(({ name }) => name === PLUGIN_NAME).map(({ api }) => api);
-
-/** The plugins of `option`, which a configuration can nest and promise. */
-async function pluginsOf(option: PluginOption): Promise<Plugin[]> {
-  const given = await option;
-  if (Array.isArray(given)) return (await Promise.all(given.map(pluginsOf))).flat();
-  return given ? [given] : [];
-}
 
 /** The options that several plugins of one configuration compile an app by. */
 function sharedOptions(all: readonly KumikiPluginOptions[]): KumikiPluginOptions {
@@ -279,58 +275,76 @@ function sharedOptions(all: readonly KumikiPluginOptions[]): KumikiPluginOptions
   };
 }
 
+/** What a plugin does in one configuration. */
+type Role = {
+  config?: ResolvedConfig;
+  server?: ViteDevServer;
+  options: KumikiPluginOptions;
+  /** Whether the apps are this plugin's to compile, and not those of another one that comes later. */
+  compiles: boolean;
+  /** Whether a plugin of an older release, which cannot be told to leave them, compiles the apps before. */
+  recompiles: boolean;
+  runtimeIsOlder: boolean;
+  saidRuntimeIsOlder: boolean;
+};
+
 export function kumiki(given: KumikiPluginOptions = {}): Plugin {
   const api: KumikiPluginApi = { options: given };
-  let options = given;
-  /** Whether the apps are this plugin's to compile, and not another's of the same configuration. */
-  let compiles = true;
-  let runtimeIsOlder = false;
-  let saidRuntimeIsOlder = false;
-  let config: ResolvedConfig | undefined;
-  let server: ViteDevServer | undefined;
-  const appBase = (): { base?: string } => {
-    const base = options.base ?? config?.base;
-    return base === undefined ? {} : { base };
+  const alone: Role = {
+    options: given,
+    compiles: true,
+    recompiles: false,
+    runtimeIsOlder: false,
+    saidRuntimeIsOlder: false,
   };
+  let latest = alone;
+  // A dev server that restarts resolves a configuration anew with the plugins it had, and the server before it runs on if that fails.
+  const roles = new WeakMap<ResolvedConfig, Role>();
+  /** Before Vite had environments, a hook could not tell which configuration it is called for. */
+  const roleIn = (environment: Environment | undefined): Role =>
+    (environment && roles.get(environment.getTopLevelConfig())) ?? latest;
   return {
     name: PLUGIN_NAME,
     enforce: "pre",
     api,
     configResolved(resolved) {
-      config = resolved;
-      runtimeIsOlder = hasOlderRuntime(resolved.root);
+      const role: Role = {
+        ...alone,
+        config: resolved,
+        runtimeIsOlder: hasOlderRuntime(resolved.root),
+      };
+      latest = role;
+      roles.set(resolved, role);
       const apis = apisIn(resolved.plugins);
       // Some releases of Vite resolve a worker's plugins with the configuration of the page, which does not list them.
       if (!apis.includes(api)) return;
       const sharing = apis.filter((other) => other !== undefined);
-      if (sharing.length < apis.length) {
-        compiles = false;
-        resolved.logger.warn(
-          `${PLUGIN_NAME}: this configuration also has the plugin of an older @kumikijs/vite, which compiles its .kumiki files without the options given to this one. Update that @kumikijs/vite to have both apply.`,
+      role.compiles = sharing.at(-1) === api;
+      role.recompiles = sharing.length < apis.length;
+      role.options = sharedOptions(sharing.map((other) => other.options));
+      if (!role.compiles || !role.recompiles) return;
+      if (apis.at(-1) === undefined) {
+        throw new Error(
+          `${PLUGIN_NAME}: the plugin of an older @kumikijs/vite comes last in this configuration, where it would compile again what this one has. Update that @kumikijs/vite.`,
         );
-        return;
       }
-      compiles = sharing[0] === api;
-      options = sharedOptions(sharing.map((other) => other.options));
+      resolved.logger.warn(
+        `${PLUGIN_NAME}: this configuration also has the plugin of an older @kumikijs/vite, which compiles each .kumiki file before this one does it again. A file that it cannot compile fails, so update that @kumikijs/vite.`,
+      );
     },
-    async config(user) {
+    config(user) {
       const root = resolve(user.root ?? ".");
-      const leavesApps = apisIn(await pluginsOf(user.plugins)).includes(undefined);
       const shared = {
         // A project with two copies of the runtime on disk (its own install plus a nested one) would otherwise bundle both; the resolution below only guarantees that the compiled module and the app agree.
         resolve: { dedupe: [RUNTIME_SPECIFIER] },
         // Vite has a server import an installed package by its name, which would lead to the older one.
-        ...(!leavesApps && hasOlderRuntime(root)
-          ? { ssr: { noExternal: [RUNTIME_SPECIFIER] } }
-          : {}),
+        ...(hasOlderRuntime(root) ? { ssr: { noExternal: [RUNTIME_SPECIFIER] } } : {}),
       };
       if (given.bundle) return shared;
       return {
         ...shared,
-        // Every app compiled here carries the parts of the runtime it is mounted with, and one that an older plugin compiles does not.
-        ...(leavesApps
-          ? {}
-          : { define: { [FULL_RUNTIME_FLAG]: user.define?.[FULL_RUNTIME_FLAG] ?? "false" } }),
+        // Every app compiled here carries the parts of the runtime it is mounted with.
+        define: { [FULL_RUNTIME_FLAG]: user.define?.[FULL_RUNTIME_FLAG] ?? "false" },
         // A cold dev server reads no `.kumiki` file when it looks for what to pre-bundle: it would find the entry points an app imports late and reload the page, or serve them beside a pre-bundle of the one the page imports, as a second copy.
         optimizeDeps: preBundlesRuntime(root)
           ? { include: [...RUNTIME_ENTRIES] }
@@ -339,19 +353,20 @@ export function kumiki(given: KumikiPluginOptions = {}): Plugin {
     },
     // A returned function installs after Vite's HTML fallback and before the middleware that serves HTML, so its rewrite is still served.
     configureServer(devServer) {
-      server = devServer;
+      (roles.get(devServer.config) ?? latest).server = devServer;
       return undecodablePathFallback(devServer);
     },
     configurePreviewServer: undecodablePathFallback,
     async resolveId(source, importer, opts) {
-      if (!compiles) return null;
+      const role = roleIn(this.environment);
+      if (!role.compiles) return null;
       if (!RUNTIME_ENTRIES.has(source)) {
         const written = kumikiFile(source);
-        if (written === null || config === undefined) return null;
+        if (written === null || role.config === undefined) return null;
         const directory = importedDirectory(
           written,
           importer,
-          importRules(config, this.environment, isForServer(this.environment, opts)),
+          importRules(role.config, this.environment, isForServer(this.environment, opts)),
         );
         return directory === null ? null : normalizePath(directory);
       }
@@ -360,11 +375,15 @@ export function kumiki(given: KumikiPluginOptions = {}): Plugin {
       // A build that leaves the runtime out says so of the name its own modules import. The rest of the runtime is left out with it, or the build would have a second copy.
       if ((await resolveOwn(RUNTIME_SPECIFIER))?.external) return { id: source, external: true };
       // The project's own resolution wins, so the app and the compiled module share one copy; this only answers when there is nothing to share.
-      if (!runtimeIsOlder) {
-        return (await resolveOwn(source)) ? null : pluginLocalRuntime(this, source);
+      if (!role.runtimeIsOlder) {
+        // An older plugin offers its own copy where the project has none, and withdraws it once this one answers.
+        const found = role.recompiles
+          ? installedPackage(RUNTIME_SPECIFIER, role.config?.root ?? ".") !== undefined
+          : (await resolveOwn(source)) !== null;
+        return found ? null : pluginLocalRuntime(this, source);
       }
-      if (!saidRuntimeIsOlder) {
-        saidRuntimeIsOlder = true;
+      if (!role.saidRuntimeIsOlder) {
+        role.saidRuntimeIsOlder = true;
         this.warn(
           "this project has an older @kumikijs/runtime than its .kumiki files are compiled for, so they are given the plugin's own copy. Update @kumikijs/runtime to have them use the project's.",
         );
@@ -372,6 +391,7 @@ export function kumiki(given: KumikiPluginOptions = {}): Plugin {
       return pluginLocalRuntime(this, source);
     },
     load(id, opts) {
+      const { compiles, server } = roleIn(this.environment);
       if (!compiles) return null;
       const directory = kumikiFile(id);
       if (directory === null || !isProgramDirectory(directory)) return null;
@@ -392,6 +412,7 @@ export function kumiki(given: KumikiPluginOptions = {}): Plugin {
     },
     // The module of a program directory is the directory's, so Vite finds none for a file of it.
     watchChange(id) {
+      const { server } = roleIn(this.environment);
       if (server === undefined) return;
       for (const directory of programsOf(id)) {
         for (const graph of moduleGraphsOf(server)) graph.onFileChange(directory);
@@ -404,9 +425,11 @@ export function kumiki(given: KumikiPluginOptions = {}): Plugin {
       return programs.length === 0 ? undefined : [...new Set([...modules, ...programs])];
     },
     async transform(code, id) {
+      const { compiles, recompiles, config, options } = roleIn(this.environment);
       if (!compiles) return null;
       const file = kumikiFile(id);
       if (file === null) return null;
+      const source = recompiles ? sourceOf(file) : code;
 
       // Without the registry, `theme.icons` alone defines the strict-icons domain.
       let iconNames: string[] = [];
@@ -427,13 +450,14 @@ export function kumiki(given: KumikiPluginOptions = {}): Plugin {
         reportThrown(this, e, file);
       }
 
+      const base = options.base ?? config?.base;
       const baseOpts = {
         runtimeSpecifier: RUNTIME_SPECIFIER,
         exportApp: true,
         ...(options.bundle
           ? { bundle: true as const, readRuntimeBundle: nodeRuntimeBundleReader }
           : { runtimeParts: true as const }),
-        ...appBase(),
+        ...(base === undefined ? {} : { base }),
         capabilities: caps,
         ...(options.strictA11y ? { strictA11y: true as const } : {}),
         ...(options.strictIcons ? { strictIcons: true as const, iconNames } : {}),
@@ -444,7 +468,7 @@ export function kumiki(given: KumikiPluginOptions = {}): Plugin {
       // A lex or parse error leaves `compile` as an exception rather than a result.
       let first: CompileResult;
       try {
-        first = compile(code, baseOpts);
+        first = compile(source, baseOpts);
       } catch (e) {
         reportThrown(this, e, file);
       }
@@ -473,7 +497,7 @@ export function kumiki(given: KumikiPluginOptions = {}): Plugin {
             if (typeof path === "string") subset[name] = path;
           }
           if (Object.keys(subset).length > 0) {
-            const second = compile(code, { ...baseOpts, icons: subset });
+            const second = compile(source, { ...baseOpts, icons: subset });
             if (second.kind === "ok") result = second;
           }
         }

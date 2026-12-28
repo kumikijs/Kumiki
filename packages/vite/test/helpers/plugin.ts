@@ -1,5 +1,6 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { compile } from "@kumikijs/compiler";
 import { build, createLogger, type Plugin, type PluginOption } from "vite";
 import { expect } from "vitest";
 import { type KumikiPluginOptions, kumiki } from "../../src/index.ts";
@@ -66,7 +67,7 @@ export async function transformCodeUnder(
 ): Promise<string> {
   const plugin = kumiki(opts);
   const config: HookFn<"config"> = hookOf(plugin.config, "config");
-  await config.call({} as never, {}, env);
+  config.call({} as never, {}, env);
   const transform = hookOf(plugin.transform, "transform");
   const out = (await transform.call(throwingCtx() as never, src, file)) as { code: string } | null;
   if (!out) throw new Error("transform returned null");
@@ -121,6 +122,26 @@ export function project({
   writeFileSync(join(root, "src", "main.ts"), main);
   return root;
 }
+
+/**
+ * The plugin as a release made it that told the others nothing: its apps carry no runtime, and it
+ * has a runtime of its own for what nothing else resolves.
+ */
+export const olderPlugin = (): Plugin => ({
+  name: "vite-plugin-kumiki",
+  enforce: "pre",
+  async resolveId(source, importer, opts) {
+    if (source !== "@kumikijs/runtime") return null;
+    const resolved = await this.resolve(source, importer, { ...opts, skipSelf: true });
+    return resolved ? null : "/of/the/older/plugin/runtime.js";
+  },
+  transform(code, id) {
+    if (!id.endsWith(".kumiki")) return null;
+    const compiled = compile(code, { runtimeSpecifier: "@kumikijs/runtime", exportApp: true });
+    if (compiled.kind !== "ok") throw new Error("the fixture does not compile");
+    return { code: compiled.js, map: null };
+  },
+});
 
 /** Installs, for a project at `root`, a runtime of `manifest` and `files`. */
 export function installRuntime(
