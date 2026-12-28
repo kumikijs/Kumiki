@@ -541,6 +541,8 @@ box(button(text="More"), popover(Menu(), open=menuOpen, placement="bottom"))
 
 An open `modal` is over everything else on the page, and nothing behind it can be reached with the pointer, the keyboard or a screen reader. It takes the focus as it opens: to its control with [`auto-focus`](./forms.md#_5-3-3-auto-focus), or else to its first control, or else to the dialog itself. As it closes, or goes from the page, the control that had the focus gets it back, and so does the one drawn since with the same `id`. One that opens while another is open goes over it and gives the focus back to it. A toast and a [`confirm`](./lifecycle.md#_7-6-confirmation-dialogs) that the program shows meanwhile are over the `modal` and can be answered there.
 
+A `modal` or a `drawer` that is larger than the window scrolls, and opens at its start. The page behind an open `modal` stays where it is scrolled to. A `drawer` is never wider than the window, and its `w` takes in its `pad`.
+
 The program closes a `modal`, a `drawer` and a `popover`, by setting `open` to `false`. What the user does to close one runs its `onClose`, and one whose `onClose` changes nothing stays open:
 
 | The user | `modal` | `drawer`, `popover` |

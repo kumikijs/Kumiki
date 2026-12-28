@@ -144,6 +144,37 @@ function follow(): void {
     else if (isGone(surface.el)) asked.delete(surface);
   }
   seatAbove();
+  holdPage(uppermostModal() !== undefined);
+}
+
+/** Has the page let go again, while it is held where it is scrolled to. */
+let letGo: (() => void) | undefined;
+
+function holdPage(hold: boolean): void {
+  if (hold === (letGo !== undefined)) return;
+  if (!hold) {
+    letGo?.();
+    letGo = undefined;
+    return;
+  }
+  const { body, documentElement: html } = document;
+  // The one of the two whose `overflow` is the window's.
+  const own = getComputedStyle(html).overflow;
+  const scroller = own && own !== "visible" ? html : body;
+  const { overflow } = scroller.style;
+  const { scrollbarGutter } = html.style;
+  // Another copy of the runtime on the page has it held already, and lets it go.
+  const holds = overflow !== "hidden";
+  if (holds) {
+    // So that nothing moves as the scrollbar goes.
+    if (window.innerWidth > html.clientWidth) html.style.scrollbarGutter = "stable";
+    scroller.style.overflow = "hidden";
+  }
+  letGo = () => {
+    if (!holds) return;
+    scroller.style.overflow = overflow;
+    html.style.scrollbarGutter = scrollbarGutter;
+  };
 }
 
 /** Brings the surface up. `last` is what the one drawn again as this one took the focus from. */
@@ -152,22 +183,27 @@ function bringUp(surface: Surface, last: HTMLElement | undefined): void {
   asked.delete(surface);
   if (up.includes(surface)) return;
   const active = focusedBy(el);
-  const held = active && el.contains(active) ? active : undefined;
-  surface.from = (held ? surface.from : active) ?? last;
+  const isIn = active && el.contains(active);
+  surface.from = (isIn ? surface.from : active) ?? last;
   if (up.length === 0) watchPage();
   up.push(surface);
   watch(el);
   if (!dialog) return;
-  if (!held) {
+  // Before the browser does as the dialog goes up, since it would scroll to the control it focuses,
+  // past the start of what does not fit the window.
+  if (!isIn) focusFirstIn(el);
+  const held = focusedBy(el);
+  if (!held || !el.contains(held)) {
+    // Another dialog is over it until it is up.
     show(dialog);
     if (!el.contains(activeIn(el))) focusFirstIn(el);
-    return;
+  } else {
+    asOwnChange(() => {
+      show(dialog);
+      if (activeIn(el) !== held) held.focus({ preventScroll: true });
+    });
   }
-  // A dialog going up focuses its first control, and the user is in another already.
-  asOwnChange(() => {
-    show(dialog);
-    if (activeIn(el) !== held) held.focus({ preventScroll: true });
-  });
+  if (!isIn && !activeIn(el)?.hasAttribute("autofocus")) el.scrollTop = 0;
 }
 
 /** What has the focus in the document or shadow root of `node`, if anything has. */
@@ -176,13 +212,17 @@ function focusedBy(node: Node): HTMLElement | undefined {
   return active instanceof HTMLElement && active !== document.body ? active : undefined;
 }
 
-const CONTROLS = "a[href], button, input, select, textarea, summary, [contenteditable], [tabindex]";
+const CONTROLS =
+  "a[href], audio[controls], button, input, select, summary, textarea, video[controls], [contenteditable], [tabindex]";
 
-/** What a browser does as a dialog goes up, for a DOM that does not. */
+/** Focuses the first control in `el` that takes the focus, or else `el` itself. */
 function focusFirstIn(el: HTMLElement): void {
-  for (const control of el.querySelectorAll<HTMLElement>(CONTROLS)) {
+  const controls = ["[autofocus]", CONTROLS].flatMap((which) => [
+    ...el.querySelectorAll<HTMLElement>(which),
+  ]);
+  for (const control of controls) {
     if (control.matches(":disabled") || !isDisplayed(control)) continue;
-    control.focus();
+    control.focus({ preventScroll: true });
     if (activeIn(el) === control) return;
   }
   el.focus();
