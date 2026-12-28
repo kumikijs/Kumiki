@@ -28,8 +28,18 @@ export type SlotMeta = {
   refineKind?: string;
   refineArgs?: (number | string)[];
   refineAll?: RefinementPart[];
-  refineFailure?: (v: unknown, at?: readonly PathSegment[]) => RefinementFailure | undefined;
+  refineFailure?: RefinementWalk;
 };
+
+/**
+ * The first predicate `v` fails, at or below `at`. With `initial`, a place of `v` that holds what
+ * `initial` holds there fails none.
+ */
+export type RefinementWalk = (
+  v: unknown,
+  at?: readonly PathSegment[],
+  initial?: unknown,
+) => RefinementFailure | undefined;
 
 export type RefinementStep =
   | string
@@ -46,19 +56,23 @@ export type RefinementFailure = {
 };
 
 export type RefinementNaming = {
+  value?: unknown;
   refineKind?: string;
   refineArgs?: (number | string)[];
   refineAll?: RefinementPart[];
-  refineFailure?: (v: unknown, at?: readonly PathSegment[]) => RefinementFailure | undefined;
+  refineFailure?: RefinementWalk;
 };
 
 /** The slot fields that decide whether a value is let in. */
 export type SlotGate = {
+  /** The declared default, which the refinements do not gate. */
+  value?: unknown;
   refine?: RefinementCheck;
-  refineFailure?: RefinementNaming["refineFailure"];
+  refineFailure?: RefinementWalk;
 };
 
-export function slotAccepts(
+/** Whether the slot's refinements hold for `value`, the declared default as any other. */
+export function slotPasses(
   meta: SlotGate | undefined,
   value: unknown,
   at?: readonly PathSegment[],
@@ -68,8 +82,21 @@ export function slotAccepts(
 }
 
 /**
+ * Whether a write may leave the slot holding `value`: its refinements hold for it, but where it is
+ * what the declared default is, so that a write can always put the default back.
+ */
+export function slotAccepts(
+  meta: SlotGate | undefined,
+  value: unknown,
+  at?: readonly PathSegment[],
+): boolean {
+  if (meta?.refineFailure) return meta.refineFailure(value, at, meta.value) === undefined;
+  return meta?.refine ? meta.refine(value) || value === meta.value : true;
+}
+
+/**
  * Whether a write of `value` to the slot `name` is let in: the app declares `name`, or it is
- * `route`, which every mount carries, and the slot's refinement takes `value`. Own keys only, so a
+ * `route`, which every mount carries, and the slot takes `value`. Own keys only, so a
  * name the prototype answers (`toString`, `__proto__`) is no slot. A name that is no slot is
  * reported on the console; a refused value is not, since a bound control refuses that way as the
  * user types, at each value it reads that the refinement does not take, such as 12 for
@@ -91,7 +118,7 @@ export function slotWriteAccepted(
   return slotAccepts(slots[name], value, at);
 }
 
-/** A write a reducer's batch makes that the slot's refinement refuses. */
+/** A write a reducer's batch makes that the slot does not take. */
 export type RefusedWrite = { readonly slot: string; readonly value: unknown };
 
 /** What a reducer's body hands back that decides whether its batch commits. */

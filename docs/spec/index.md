@@ -129,6 +129,7 @@ AI-editing CRDT ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-
 | [E0242](./errors.md#e0242-parse-skips-refinement) | `parse-skips-refinement` | all | stdlib |
 | [E0243](./errors.md#e0243-bind-on-no-control) | `bind-on-no-control` | tile | forms |
 | [E0244](./errors.md#e0244-reserved-attribute) | `reserved-attribute` | tile | stdlib |
+| [E0247](./errors.md#e0247-refused-literal) | `refused-literal` | reducer | forms |
 | [W0213](./errors.md#w0213-handler-on-inert-tile-warning) | `handler-on-inert-tile` | tile | core |
 | [W0214](./errors.md#w0214-fmt-placeholder-argument-mismatch-warning) | `fmt-placeholder-argument-mismatch` | all | stdlib |
 | [W0216](./errors.md#w0216-selection-beside-bind-warning) | `selection-beside-bind` | tile | forms |
@@ -513,6 +514,7 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `345-test-seed-reads-declared-values.kumiki` | slot, reducer, tile | testing | [§8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes) |
 | `347-tile-mount-each-entry.kumiki` | slot, reducer, tile | lifecycle | [§7.1](./lifecycle.md#_7-1-list-of-lifecycle-events) [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |
 | `348-index-a-list.kumiki` | type, slot, reducer, fn, tile, test | stdlib | [§2.2.3](./stdlib.md#_2-2-3-list-t) |
+| `349-add-and-clear-a-form.kumiki` | type, slot, reducer, tile, test | forms | [§5.2.3](./forms.md#_5-2-3-clearing-a-form-and-adding-an-empty-row) [§E0247](./errors.md#e0247-refused-literal) |
 | `350-tile-mount-hides-a-sibling.kumiki` | slot, reducer, tile | lifecycle | [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |
 | `351-time-format-no-instant.kumiki` | type, slot, effect, reducer, tile | stdlib | [§2.2.8](./stdlib.md#_2-2-8-time) |
 | `353-tag-key-in-map-and-set.kumiki` | slot, reducer, tile | stdlib | [§2.2.2](./stdlib.md#_2-2-2-set-t) |

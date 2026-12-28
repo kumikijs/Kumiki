@@ -78,6 +78,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 | `E0129` | あり | テキスト系 builtin の `text=` を位置引数の内容にする。または、位置引数に隠れた `text=` と、`editable` の `bind=` に置き換えられる内容を取り除く。それ以外の捨てられる位置引数には一意の修正が無く、`{ … }` ブロックの `text` は書き換えないので、どちらもパッチしない。 |
 | `E0243` | なし | bind を tile の中のコントロールに移すのか、builtin の代わりにコントロールを呼ぶのか、値を内容として渡すのかは作者の意図。 |
 | `E0244` | なし | その属性の名前はページのスタイルシートやテストが選択に使うものなので、別の名前を選べるのは作者だけである。 |
+| `E0247` | なし | 別の値を書くか、この値を slot の初期値にするか、専用の slot に置くかは、ユーザの意図である。 |
 | `E0220` | なし | フォールバックの `in=` は決まっているが、その body が `PanicInfo` の与える形で panic を読むかは作者の意図である。 |
 | `E0301` | あり | 必要なケイパビリティをアプリの `caps = [...]` 配列の最後の要素の直後へ追記する。その要素の後ろのコメントはコメントのまま残る。 |
 | `E0003` | なし | エントリポイントの合成は root tile・ルートテーブル・ケイパビリティ集合の選択を伴う。静的修復ではなくユーザの意図である。 |
@@ -864,7 +865,7 @@ property-test の invariant では、連鎖して書く `.run-reducer(name)` の
 
 `.map` の式断片が返す値は、呼び出しがそれの写すコンテナに入る位置で、リストリテラルの要素と同じように読まれる：受け手と宣言された位置がともに `List`・`Option`・`Result`・`Map` のいずれか同じものであるとき、それぞれの答えは宣言された型がそこに持つもの——`List(T)` なら `T`——と照合されるので、合わなければ答えの位置で報告され、バリアントのペイロード、数値リテラル、`parse`（[E0242](#e0242-parse-skips-refinement)）はそこで判定される。`Option` として読める自作の union（[stdlib §2.2](./stdlib.md#_2-2-コレクションメソッド)）は、どちらの側でもここではその `Option` である：`type Maybe(T) = Some(T) | None` と `type Color = Red | Blue(Int)` のもとで、`a := v.map(Blue("x"))` は、`v` が `Option(Int)` でも `Maybe(Int)` でも、`a` が `Option(Color)` でも `Maybe(Color)` でも、`"x"` で `Expected Int but got Text` になる。また `Maybe(Float)` に入る `v.map(9007199254740993)` は、そのリテラルを安全な範囲の外の `Int`（[E0217](#e0217-int-literal-precision)）ではなく `Float` として読む。したがって `Maybe(Int)` 上の `v.map($1 + 1)` を `Maybe(Text)` に入れると、`$1 + 1` で `Expected Text but got Int` になる。`.map-err` の答えも同じように、宣言された `Result` のエラーとして読まれ、`.flat-map` の答えは宣言された値そのものとして読まれる。呼び出しが宣言されたものと違うコンテナを返すとき、またはコンテナのほかの型引数が違うときは、呼び出しそのものが不一致である：`Map(Text, Int)` 上の `m.map($2 + 1)` を `Map(Int, Int)` に入れると `Expected Map(Int, Int) but got Map(Text, Int)` になる。
 
-代入可能性は構造的で、暗黙変換は 1 つだけ — `Int` は `Float` の位置へ流れ、その逆は流れない。別名と generic の具体化は辿り、`where` の refinement は透過する：この検査が refinement を評価することはない。`type Volume = nominal Int where between(0, 11)` に対する `volume := 50` はこのエラーではなく、値が範囲内かどうかはバリデーションが決める（[Forms §5.6](./forms.md#_5-6-バリデーション戦略)を参照）。
+代入可能性は構造的で、暗黙変換は 1 つだけ — `Int` は `Float` の位置へ流れ、その逆は流れない。別名と generic の具体化は辿り、`where` の refinement は透過する：この検査が refinement を評価することはない。`type Volume = nominal Int where between(0, 11)` に対する `volume := level` は、`Int` の `level` が何を持っていてもこのエラーではなく、値が範囲内かどうかはバリデーションが決める（[Forms §5.6](./forms.md#_5-6-バリデーション戦略)を参照）。範囲外のリテラル `volume := 50` は [E0247](#e0247-refused-literal) である。
 
 `Tuple` の長さは型の一部である（[stdlib §2.1.2](./stdlib.md#_2-1-2-汎化型)）：`Tuple(Int, Text)` と `Tuple(Int, Text, Int)` は、どの深さでも —— `List` / `Map` / `Option` / レコード / 別のタプルの内側でも同じく —— どちらの向きにも互いを拒否する。タプルパターンは自身と同じ長さの値にしか一致しないので（[E0207](#e0207-pat-arity-mismatch)）、3 要素の位置に置かれたペアは 3 要素のアームをすべて素通りすることになる。長さの異なるタプルリテラルはリテラルの位置で 1 回だけ — `Expected Tuple(Int, Text, Int) but got a tuple of 2 item(s)` — 報告され、長さが合うものは要素ごとに検査される。
 
@@ -1949,6 +1950,18 @@ prop が `data-kumiki-…` と綴られている。`data-*` と綴った prop �
 builtin の呼び出しでも user tile の呼び出しでも、どちらの書き方でも、名前の位置で報告する。HTML は `data-Kumiki-tile` を同じ名前として読むので、大文字小文字は区別しない。`data-kumiki` そのものは自由に使える。
 
 **修正**：属性に自分の名前を付ける：`data-tile`。テストが選択に使うものなら `test-id` を、ボタンの `data-kumiki-variant` なら `variant` を書く。
+
+### E0247 `refused-literal`
+
+reducer が、場所の refinement が拒否するリテラルをその場所に書いている：`slot volume : Int where between(0, 11) = 5` に対する `volume := 50`。この書き込みに届いた実行は、プログラムがそのとき何を持っていても、書いた slot と発行した effect ごと丸ごと破棄される（[runtime.md §10.3.3](./runtime.md#a-batch-commits-all-or-nothing)）。
+
+> `Slot "<slot>" cannot hold <literal> here (<refinement>), so this write discards all the reducer writes and emits. Write a value the refinement takes (see docs/spec/forms.md)`
+
+リテラルとは、代入の中に書かれたテキストまたは数値である。それが届く場所で判定する：書かれた slot またはパス、書かれたエントリのキー、リテラルのフィールド・ペイロード・要素・エントリ、`if` や `match` の枝、`let … in` の本体、そして `push`・`add`・`concat`・`union`・`merge`・`insert`・`update`・`copy` が値に入れるもの。読むのはリテラルだけである：名前・呼び出し・演算子から来る値（`volume := level`、`volume := volume + 1`）は、書かれるときに判定される。
+
+slot の宣言時の初期値が同じ場所に持つ値は拒否されない（[runtime.md §10.3.3](./runtime.md#a-write-may-put-the-default-back)）ので、`slot title : Text where nonempty = ""` に対する `title := ""` はエラーではない。そこにある初期値が別の値なら、メッセージは最後にそれを挙げる：`…, or put back "x", which the slot's declared default holds here`。初期値をプログラムが計算するところでは、何も報告しない。List・Set・Map の行には戻るべき初期値がないので、空の行は報告され、メッセージはその置き場所を示す：`An entry that starts out empty is kept in a slot of its own, as that slot's default, and added once it is filled in`。
+
+**修正**：型が受け取る値を書く。空の値から始めてそこに戻るなら、それを slot の初期値にする。空で始まる行については [forms.md §5.2.3](./forms.md#_5-2-3-clearing-a-form-and-adding-an-empty-row) を参照。
 
 ## E03xx — ケイパビリティと純粋性
 

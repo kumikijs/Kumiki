@@ -170,15 +170,26 @@ A value from outside the program is checked before it reaches a reducer. A respo
 
 Two things a refinement does **not** gate:
 
-- **The declared default.** `slot email : Text where email = ""` starts out holding a value its own refinement rejects — that is what makes `error(field=email)` show a message on a pristine form ([Error Display](./forms.md#_5-7-1-refinement-violation-of-an-individual-field)).
+- **The declared default.** `slot email : Text where email = ""` starts out holding a value its own refinement rejects — that is what makes `error(field=email)` show a message on a pristine form ([Error Display](./forms.md#_5-7-1-refinement-violation-of-an-individual-field)). A write can put it back, whole or in part ([below](#a-write-may-put-the-default-back)).
 - **Two-way `bind`.** Input rejection is per field and never reports ([Handling of refinement](./forms.md#_5-1-2-handling-of-refinement)) — a half-typed value is expected, not a defect. The slot keeps its previous value, the field keeps what was typed, and `error(field=…)` renders the message for what the field shows.
 
-**The two combine into a trap.** A slot whose declared default violates its own refinement cannot be *reset* to that default from a reducer: `name := ""` on a `Text where nonempty` slot is a write like any other, so it discards the batch. Either widen the slot's type and refine at the boundary, or model the empty case with `Option`:
+#### A write may put the default back {#a-write-may-put-the-default-back}
+
+A predicate does not refuse what the slot's declared default holds in the same place. So a form is cleared by writing its defaults, in the batch that used what was typed:
 
 ```kumiki fragment
-slot name : Text where nonempty = ""    # starts invalid — allowed
-reducer clear on=ui.click(Btn) do= name := ""    # rejected — not allowed
+slot name  : Text where nonempty = ""    # starts invalid — allowed
+slot names : List(Text) = []
+reducer add on=ui.submit(NameForm)
+    do= names := names.push(name)
+        name  := ""                      # back to the default — allowed
 ```
+
+The place is the one a rejection names: the slot itself, a record's field, a variant's payload while the default is of the same tag, a tuple's item, a List's element at the same index, a Map's entry under the same key. Each is compared on its own, so on `slot form : {title: Text where nonempty, who: Text where nonempty} = {title: "", who: ""}` all of `form := {title: "", who: ""}`, `form.title := ""` and `form := {title: "", who: "Ada"}` are taken. What the default holds elsewhere counts for nothing: `""` in a row added to a `Map` that starts out empty is refused ([Forms §5.2.3](./forms.md#_5-2-3-clearing-a-form-and-adding-an-empty-row)).
+
+The rule is about writes: a reducer's, a `bind`'s and a host's. A value put back still **fails** its refinement, so `error(field=…)` shows its message and a form that binds it is not submitted, as on a pristine form.
+
+A literal written straight into a place that can only refuse it is reported before the program runs ([E0247](./errors.md#e0247-refused-literal)).
 
 #### Writes in a loop {#writes-in-a-loop}
 

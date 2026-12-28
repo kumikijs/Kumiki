@@ -20,11 +20,13 @@
 type NonEmpty(T) = T where nonempty
 type Short       = Text where len-lt(7)
 
+slot typed : Text = ""
+
 slot name : NonEmpty(Text)            = "ada"
 slot tag  : NonEmpty(Short)           = "ku"
 slot deep : NonEmpty(NonEmpty(Short)) = "ku"
 
-reducer clearName on=ui.click(ClearBtn) do= name := if name == "ada" then "grace" else ""
+reducer clearName on=ui.click(ClearBtn) do= name := if name == "ada" then "grace" else typed
 reducer growTag   on=ui.click(GrowBtn)  do= tag := tag + "kiki"
 reducer growDeep  on=ui.click(DeepBtn)  do= deep := deep + "kiki"
 

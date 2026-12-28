@@ -30,11 +30,18 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
 
   const carries = (t: TypeExpr): boolean => scanPositions(t, env).carries;
 
-  const at = (stepJs: string, check: string, valueJs: string, onPath?: string): string => {
+  /** `initialJs` is what the declared default holds where `valueJs` is, or `undefined`. */
+  const at = (
+    stepJs: string,
+    check: string,
+    valueJs: string,
+    initialJs: string,
+    onPath?: string,
+  ): string => {
     const found = `return { ...f, path: [${stepJs}, ...f.path] };`;
     return onPath === undefined
-      ? `if ((f = ${named$(check)}(${valueJs}))) ${found}`
-      : `if ((!o?.length || ${onPath}) && (f = ${named$(check)}(${valueJs}, o?.slice(1)))) ${found}`;
+      ? `if ((f = ${named$(check)}(${valueJs}, undefined, ${initialJs}))) ${found}`
+      : `if ((!o?.length || ${onPath}) && (f = ${named$(check)}(${valueJs}, o?.slice(1), ${initialJs}))) ${found}`;
   };
 
   /** Whether the focus names `tag`'s payload: `.get` enters `Some`'s and `Ok`'s, not `Err`'s. */
@@ -58,7 +65,31 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
   };
 
   const atEntry = (stepJs: string, check: string, valueJs: string): string =>
-    `if ((f = ${named$(check)}(${valueJs}, _rqAt(o) ? o.slice(1) : undefined))) return { ...f, path: [${stepJs}, ...f.path] };`;
+    `if ((f = ${named$(check)}(${valueJs}, _rqAt(o) ? o.slice(1) : undefined, ${initialEntryJs()}))) return { ...f, path: [${stepJs}, ...f.path] };`;
+
+  let initialEntryDeclared = false;
+
+  /** What the declared default holds under the key `k`. */
+  const initialEntryJs = (): string => {
+    if (!initialEntryDeclared) {
+      initialEntryDeclared = true;
+      decls.push(`const _rqIn = (d, k) => (d && Object.hasOwn(d, k) ? d[k] : undefined);`);
+    }
+    return "_rqIn(d, k)";
+  };
+
+  let keepsDeclared = false;
+
+  /** A predicate's check, which what the declared default holds in the same place need not pass. */
+  const predicate = (r: Refinement): string[] => {
+    const body = refinementBodyJs(r);
+    if (!body) return [];
+    if (!keepsDeclared) {
+      keepsDeclared = true;
+      decls.push(`const _rqKept = (v, d) => d !== undefined && v === d;`);
+    }
+    return [`if (!(${body}) && !_rqKept(v, d)) return ${FAIL(r)};`];
+  };
 
   /** `check` as a helper's name, declaring it first when it is an arrow. */
   const named$ = (check: string): string => (isHelper(check) ? check : hoist(check));
@@ -89,7 +120,8 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
           t.fields.flatMap((field) => {
             const check = explain(field.type, generics);
             const name = JSON.stringify(field.name);
-            return check ? [at(name, check, `v[${fieldKey(field.name)}]`, `o[0] === ${name}`)] : [];
+            const key = fieldKey(field.name);
+            return check ? [at(name, check, `v[${key}]`, `d?.[${key}]`, `o[0] === ${name}`)] : [];
           }),
         );
       case "TypeUnion": {
@@ -111,8 +143,9 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
                   ? `{ variant: ${tag} }`
                   : `{ variant: ${tag}, payload: ${i} }`;
               const onPath = read ? getNames(variant.name) : "false";
+              const payload = JSON.stringify(`_${i}`);
               return [
-                `if (v.${VARIANT_TAG_FIELD} === ${tag}) { ${at(step, check, `v[${JSON.stringify(`_${i}`)}]`, onPath)} }`,
+                `if (v.${VARIANT_TAG_FIELD} === ${tag}) { ${at(step, check, `v[${payload}]`, initialPayloadJs(tag, payload), onPath)} }`,
               ];
             }),
           ),
@@ -146,7 +179,7 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
     if (fn === undefined) {
       throw new Error(`nested refinement lowering: "${t.name}" carries a refinement with no walk`);
     }
-    decls.push(`const ${name} = ${isHelper(fn) ? `(v, o) => ${fn}(v, o)` : fn};`);
+    decls.push(`const ${name} = ${isHelper(fn) ? `(v, o, d) => ${fn}(v, o, d)` : fn};`);
     return name;
   };
 
@@ -166,11 +199,8 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
   /** One level of a chain's checks: the type the chain ends at first, then predicates base outward. */
   const ownSteps = (outermostFirst: readonly Refinement[], end: string | undefined): string[] => {
     const steps: string[] = [];
-    if (end) steps.push(`if ((f = ${named$(end)}(v, o))) return f;`);
-    for (const r of [...outermostFirst].reverse()) {
-      const body = refinementBodyJs(r);
-      if (body) steps.push(`if (!(${body})) return ${FAIL(r)};`);
-    }
+    if (end) steps.push(`if ((f = ${named$(end)}(v, o, d))) return f;`);
+    for (const r of [...outermostFirst].reverse()) steps.push(...predicate(r));
     return steps;
   };
 
@@ -187,7 +217,7 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
       walkerDeclared = true;
       decls.push(WALK_LINKS);
     }
-    return `(v, o) => _rqLinks(${link.name}, v, o)`;
+    return `(v, o, d) => _rqLinks(${link.name}, v, o, d)`;
   };
 
   type Level = { readonly key: string | null; readonly outermostFirst: Refinement[] };
@@ -241,7 +271,7 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
       if (own.length > 0) {
         const name = `_rq${next++}`;
         // Falling off the end answers `undefined`, which a link says by returning nothing.
-        const fn = `(v, o) => { ${localOf(own)}${own.join(" ")} }`;
+        const fn = `(v, o, d) => { ${localOf(own)}${own.join(" ")} }`;
         decls.push(`const ${name} = [${fn}${link ? `, ${link.name}` : ""}];`);
         link = { name, chained: link !== undefined };
       }
@@ -277,7 +307,7 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
       const name = JSON.stringify(tag);
       return check
         ? [
-            `if (v.${VARIANT_TAG_FIELD} === ${name}) { ${at(`{ variant: ${name} }`, check, "v._0", getNames(tag))} }`,
+            `if (v.${VARIANT_TAG_FIELD} === ${name}) { ${at(`{ variant: ${name} }`, check, "v._0", initialPayloadJs(name, '"_0"'), getNames(tag))} }`,
           ]
         : [];
     };
@@ -299,7 +329,11 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
         return walk(
           t,
           object,
-          check ? [`for (const m of ${members}) { ${at("{ member: m }", check, "m")} }`] : [],
+          check
+            ? [
+                `for (const m of ${members}) { ${at("{ member: m }", check, "m", "d && _s.setHas(d, m) ? m : undefined")} }`,
+              ]
+            : [],
         );
       }
       case "Map": {
@@ -311,7 +345,7 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
         if (key) {
           // A control bound to an entry leaves its key as it is, and must not be refused for it.
           steps.push(
-            `if (!_rqAt(o) || o[0].put) for (const k of ${focusedKeys()}) { ${bind}if ((f = ${named$(key)}(${kk}))) return { ...f, path: [{ key: ${kk} }, ...f.path] }; }`,
+            `if (!_rqAt(o) || o[0].put) for (const k of ${focusedKeys()}) { ${bind}if ((f = ${named$(key)}(${kk}, undefined, d && Object.hasOwn(d, k) ? ${kk} : undefined))) return { ...f, path: [{ key: ${kk} }, ...f.path] }; }`,
           );
         }
         const val = sub(a1);
@@ -339,7 +373,7 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
           "Array.isArray(v)",
           t.args.flatMap((x, i) => {
             const check = sub(x);
-            return check ? [at(String(i), check, `v[${i}]`)] : [];
+            return check ? [at(String(i), check, `v[${i}]`, `d?.[${i}]`)] : [];
           }),
         );
       default:
@@ -370,19 +404,23 @@ export function nestedRefinements(env: TypeEnv): NestedRefinements {
 
 /** Walks a chain's links from the base outward, each link's own checks in turn. */
 const WALK_LINKS = [
-  "const _rqLinks = (l, v, o) => {",
+  "const _rqLinks = (l, v, o, d) => {",
   "const own = [];",
   "for (let at = l; at !== undefined; at = at[1]) own.push(at[0]);",
   "let f;",
-  "for (let i = own.length - 1; i >= 0; i -= 1) if ((f = own[i](v, o))) return f;",
+  "for (let i = own.length - 1; i >= 0; i -= 1) if ((f = own[i](v, o, d))) return f;",
   "return undefined;",
   "};",
 ].join(" ");
 
+/** What the declared default holds as `payload` of `tag`, where it is of that variant. */
+const initialPayloadJs = (tag: string, payload: string): string =>
+  `d?.${VARIANT_TAG_FIELD} === ${tag} ? d[${payload}] : undefined`;
+
 /** A statement-bodied explain function, or `undefined` when it has no steps. */
 function fnOf(steps: string[]): string | undefined {
   if (steps.length === 0) return undefined;
-  return `(v, o) => { ${localOf(steps)}${steps.join(" ")} return undefined; }`;
+  return `(v, o, d) => { ${localOf(steps)}${steps.join(" ")} return undefined; }`;
 }
 
 /** The `f` a check's steps assign a nested failure to, declared when one does. */

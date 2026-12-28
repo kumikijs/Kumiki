@@ -448,7 +448,7 @@ describe("diagnostic messages", () => {
 describe("more that stays silent", () => {
   it("says nothing about a refinement, which the runtime evaluates instead", () => {
     expect(
-      reducerCodes(`type N = nominal Int where between(0, 999)\nslot c : N = 0`, `c := 5000`),
+      reducerCodes(`type N = nominal Int where between(0, 999)\nslot c : N = 0`, `c := c + 5000`),
     ).toEqual([]);
   });
 

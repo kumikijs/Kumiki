@@ -72,6 +72,8 @@ reducer editTodo
 
 `slot draft : Text where len-lt(280)` の場合、入力が 280 文字を超えるとその値は**拒否**される：slot は最後に受け取った値を保つ。モードは 1 つで、意図的に静かである — 入力途中の値は欠陥ではなく想定内なので、何も報告しない。**代入**経路（reducer 内の `draft := …`）での refinement 違反は逆のケースで、reducer のバッチを丸ごと破棄したうえで報告される。[batching](./runtime.md#a-batch-commits-all-or-nothing) を参照。
 
+slot の宣言時の初期値は、型が何と言っていても拒否されない（[ランタイム §10.3.3](./runtime.md#a-write-may-put-the-default-back)）：`""` で始まる slot のフィールドを空にすると `""` に戻り、`error(field=…)` は手つかずのフィールドと同じメッセージを出す。
+
 コントロールは入力されたものを表示し続けるので、フィールドが slot の受け取る値に編集されるまで、フィールドと slot は食い違う。`error(field=draft)` は**フィールドが表示しているもの**について語る（[§5.7.1](#_5-7-1-refinement-violation-of-an-individual-field)）：refinement が拒否した値をフィールドが表示している間は、その値のメッセージを出す。slot を書き換える reducer はフィールドも一緒に動かし、メッセージは再び slot に従う。bind した `Int` / `Float` / `Time` がそもそも読めないテキスト（[§5.1.1](#_5-1-1-elements-that-support-bind)）も、refinement の有無にかかわらず同様である：そのメッセージは読み方のものであり、どの refinement のメッセージよりも先に出る。したがって、フィールドが slot の保持していない値を表示するのは、その理由を述べるメッセージと一緒のときだけである。この規則には 2 つの補足がある。対象のフィールドは同じビューのものである — 1 つの app を複数のホストにマウントした場合（[runtime.md §10.9](./runtime.md#_10-9-ランタイム-api-埋め込み用)）、各ビューの `error(field=…)` は自分のビューのフィールドについて語り、他のビューのフィールドは slot の値を表示したままである。また IME の変換中は、変換が経由する途中の値ごとにメッセージを再計算せず、変換が確定したときに一度だけ決める。
 
 ```kumiki snippet
@@ -79,7 +81,7 @@ input(bind=draft)
 error(field=draft)
 ```
 
-本節の以前の版が第 2 のモードとして規定していた `strict` prop（拒否された値を受け取り、フォーム単位の `valid` フラグを false にする）は [E0219](./errors.md#e0219-bind-strict-prop) である。そのフラグを読むものは存在せず、自身の型が拒否する値を slot が保持することは、そこへ至る他のすべての経路が防ぐように作られている状態である。
+本節の以前の版が第 2 のモードとして規定していた `strict` prop（拒否された値を受け取り、フォーム単位の `valid` フラグを false にする）は [E0219](./errors.md#e0219-bind-strict-prop) である。そのフラグを読むものは存在せず、最初に持つ初期値を除いて、自身の型が拒否する値を slot が保持することは、そこへ至る他のすべての経路が防ぐように作られている状態である。
 
 ---
 
@@ -140,7 +142,33 @@ form 自体には `onSubmit` を書かない。submit ハンドラは **その f
 - `button(type="submit")` をクリックするか、`input` で Enter キーで発火
 - そのボタンのクリック reducer（ボタン自身への `ui.click`、ボタンを包む tile から持ち上げられたもの、`onClick=` 引数）は submit とは独立している：ボタンをクリックすると、クリック reducer が走り、**かつ** form が送信される。クリック reducer を束縛してもクリックはキャンセルされないので、ここでクリック reducer が代わりを務められないのは `type` だけである：クリック reducer は form の中のボタンの送信を止めず、止めるのは `type="button"` である。（`disabled` / `loading` のボタンも送信しない：無効化されているので、そもそも活性化されない。）
 - `type` は `submit` / `button` / `reset` のいずれかで、そのまま DOM に書かれ、意味を持つのは form の中だけである。`type` を書かなかったボタンは HTML の既定に従う — すなわち `submit` になるので、form の中にあって送信させたくないボタンには `type="button"` が必要である。3 つ以外のリテラルは [E0201](./errors.md#e0201-type-mismatch) になる：不正な `type` 属性は `submit` に解決されるので、綴り間違いは送信してしまう
-- クリック reducer を持つ `type="reset"` のボタンは、reducer を実行し、**かつ** form をリセットする。リセットはフィールドの DOM 上の値を既定値に戻すが、`bind` された slot はそのまま残る — `reset` を listen しているものはない。form をクリアするには、`type="button"` のボタンの reducer で slot に書き込む
+- クリック reducer を持つ `type="reset"` のボタンは、reducer を実行し、**かつ** form をリセットする。リセットはフィールドの DOM 上の値を既定値に戻すが、`bind` された slot はそのまま残る — `reset` を listen しているものはない。form をクリアするには、`type="button"` のボタンの reducer か、送信で走る reducer で slot に書き込む（[§5.2.3](#_5-2-3-clearing-a-form-and-adding-an-empty-row)）
+
+### 5.2.3 フォームのクリアと、空の行の追加 {#_5-2-3-clearing-a-form-and-adding-an-empty-row}
+
+フィールドは空で始まり、その型の規則は空の値を拒否することがある。slot の宣言時の初期値には規則が適用されず、書き込みはその値に戻せる（[ランタイム §10.3.3](./runtime.md#a-write-may-put-the-default-back)）。したがって、入力された値を使う reducer がフォームもクリアする：
+
+```kumiki fragment
+type Member = {name: Text where nonempty, email: Text where email}
+
+slot members : List(Member) = []
+slot draft   : Member       = {name: "", email: ""}
+
+reducer add on=ui.submit(MemberForm)
+    do= members := members.push(draft)
+        draft   := {name: "", email: ""}
+
+tile MemberForm = form(column(
+    input(bind=draft.name,  id="name"),  error(field=draft.name),
+    input(bind=draft.email, id="email"), error(field=draft.email),
+    button(text="Add", type="submit")))
+```
+
+フィールドはそれぞれ別々に判定されるので、ほかのフィールドが空のままでも、reducer は 1 つだけを埋められる（`draft.name := profile.name`）。
+
+**空の行**。`members` は `{name: "", email: ""}` を受け取らない：初期値は行を持たないので、行が空でもよいと述べているものはなく、`members` から `Member` を読むコードはその規則に頼ってよい。入力中の行は、上の `draft` のように専用の slot に置き、送信されたときに加える。行をその場で編集し、未完成のまま残ることがあるなら、それは別の型である：規則のない型（`type MemberRow = {name: Text, email: Text}`）で行を宣言し、使うところで `Member` にする。行の規則が拒否するリテラルは [E0247](./errors.md#e0247-refused-literal) になる。
+
+動く例：[349-add-and-clear-a-form](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/349-add-and-clear-a-form.kumiki)。
 
 ---
 
@@ -328,7 +356,7 @@ refinement 層は [§1.3.3](./language.md#_1-3-3-登録済み-refinement-述語)
 - **代入**（reducer 内の `age := …`）はバッチ全体を破棄し、報告する — slot は書かれず、effect も発行されない（[ランタイム §10.3.3](./runtime.md#_10-3-3-batching)）。
 - **`bind`** はそのフィールドの値だけを受け取らず、何も報告しない。入力途中の値は欠陥ではなく想定内だからである。フィールドはその値を表示し続け、`error(field=…)` がそのメッセージを出す（[§5.1.2](#_5-1-2-refinement-の扱い)）。
 
-どちらも**宣言時の初期値**は通さない： `slot email : Email = ""` は自分自身の refinement が拒否する値から始まり、それが未入力のフォームにメッセージを出す仕組みである（[§5.7.1](#_5-7-1-refinement-violation-of-an-individual-field)）。
+どちらも**宣言時の初期値**は通さない： `slot email : Email = ""` は自分自身の refinement が拒否する値から始まり、それが未入力のフォームにメッセージを出す仕組みである（[§5.7.1](#_5-7-1-refinement-violation-of-an-individual-field)）。そして、どちらもその値に戻せる（[§5.2.3](#_5-2-3-clearing-a-form-and-adding-an-empty-row)）。
 
 slot の一部への `bind`（`input(bind=form.age)`、`input(bind=draft.nick.get)`）は、**書き込むパスで**判定する：そのパスに沿った述語（slot 自身の型のものを含む）と、パスの終点より下のすべての述語である。兄弟フィールドの述語はそのパス上にないので、兄弟が失敗していても書き込みは拒否されない。これにより、デフォルトが複数のフィールドで失敗するレコードでも、どの順番でも入力できる。`error(field=…)` が判定するときは、拒否された値を表示しているフィールドをその時点の slot に重ねて判定する。したがって、後から兄弟フィールドを書いても、そのフィールドにもう当てはまらないメッセージが戻ってくることはない。slot 全体に bind したコントロールは、その中へ bind したフィールドが収まる値を表示しているので、両方が拒否された値を表示しているときは slot 全体の値を先に重ね、その上にフィールドの値を重ねる。
 

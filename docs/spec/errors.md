@@ -97,6 +97,7 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0129` | yes | Make a text builtin's `text=` its positional content, or remove the `text=` a positional argument shadows and the content the `bind=` of an `editable` replaces. No patch for any other dropped positional argument, which has no single repair, or for a `text` in the `{ … }` block. |
 | `E0243` | no | Whether to move the bind onto a control inside the tile, to call a control instead of the builtin, or to pass the value as content is user intent. |
 | `E0244` | no | The attribute's name is one the page's stylesheet or tests select by, so only the author can choose another. |
+| `E0247` | no | Whether to write another value, make this one the slot's default, or keep it in a slot of its own is user intent. |
 | `E0220` | no | The fallback's `in=` is fixed, but whether its body reads the panic the way `PanicInfo` gives it is user intent. |
 | `E0210` | no | Adding type arguments requires synthesizing user-intent — outside static repair. |
 | `E0003` | no | Synthesizing an entry point means choosing a root tile, a route table and a capability set — user intent, not static repair. |
@@ -906,7 +907,7 @@ A fragment's answer is checked where the method's signature fixes it. A `filter`
 
 A `.map` fragment's answer is read where the call lands in the container it maps, as a list literal's item is: where the receiver and the declared place are the same one of `List`, `Option`, `Result` and `Map`, each answer is held to what the declared one holds there, the `T` of a `List(T)`, so a mismatch is reported at the answer, and a variant's payload, a number literal and a `parse` ([E0242](#e0242-parse-skips-refinement)) are judged there. A program's own union that reads as an `Option` ([stdlib §2.2](./stdlib.md#_2-2-collection-methods)) is that `Option` here, on either side: with `type Maybe(T) = Some(T) | None` and `type Color = Red | Blue(Int)`, `a := v.map(Blue("x"))` is `Expected Int but got Text` at `"x"` whether `v` is an `Option(Int)` or a `Maybe(Int)`, and `a` an `Option(Color)` or a `Maybe(Color)`; and `v.map(9007199254740993)` into a `Maybe(Float)` reads its literal as a `Float`, not as an `Int` outside the safe range ([E0217](#e0217-int-literal-precision)). So `v.map($1 + 1)` over a `Maybe(Int)`, into a `Maybe(Text)`, is `Expected Text but got Int` at `$1 + 1`. The answer of a `.map-err` is read the same way, as the declared `Result`'s error, and that of a `.flat-map` as the declared value itself. Where the call answers another container than the declared one, or a container whose other type arguments differ, the call is the mismatch: over a `Map(Text, Int)`, `m.map($2 + 1)` into a `Map(Int, Int)` is `Expected Map(Int, Int) but got Map(Text, Int)`.
 
-Assignability is structural, with one implicit conversion — `Int` flows into a `Float` position and never the reverse. Aliases and generic instantiations are followed, and a `where` refinement is transparent: this check never evaluates one. On `type Volume = nominal Int where between(0, 11)`, `volume := 50` is not this error — whether a value is in range is decided at validation ([Forms §5.6](./forms.md#_5-6-validation-strategy)).
+Assignability is structural, with one implicit conversion — `Int` flows into a `Float` position and never the reverse. Aliases and generic instantiations are followed, and a `where` refinement is transparent: this check never evaluates one. On `type Volume = nominal Int where between(0, 11)`, `volume := level` is not this error, whatever the `Int` `level` holds — whether a value is in range is decided at validation ([Forms §5.6](./forms.md#_5-6-validation-strategy)). A literal out of range, `volume := 50`, is [E0247](#e0247-refused-literal).
 
 A `Tuple`'s length is part of its type ([stdlib §2.1.2](./stdlib.md#_2-1-2-generic-types)): `Tuple(Int, Text)` and `Tuple(Int, Text, Int)` refuse each other in both directions, at any depth — inside a `List`, `Map`, `Option`, record or another tuple alike. A tuple pattern matches only a value of its own length ([E0207](#e0207-pat-arity-mismatch)), so a pair in a triple's place would fall through every three-item arm. A tuple literal of another length is reported once, at the literal — `Expected Tuple(Int, Text, Int) but got a tuple of 2 item(s)` — and one of the right length is checked item by item.
 
@@ -1991,6 +1992,18 @@ A prop is spelled `data-kumiki-…`. A prop spelled `data-*` is that attribute o
 It is reported at the name, on a builtin's call and on a user tile's, in either spelling, and in any case, since HTML reads `data-Kumiki-tile` as the same name. `data-kumiki` itself is free.
 
 **Fix**: Give the attribute a name of its own, `data-tile`. For a hook a test selects by write `test-id`, and for a button's `data-kumiki-variant` write `variant`.
+
+### E0247 `refused-literal`
+
+A reducer writes a literal to a place whose refinement refuses it: `volume := 50` on `slot volume : Int where between(0, 11) = 5`. Every run that reaches the write is discarded whole, with the slots it wrote and the effects it emitted ([runtime.md §10.3.3](./runtime.md#a-batch-commits-all-or-nothing)), whatever the program holds by then.
+
+> `Slot "<slot>" cannot hold <literal> here (<refinement>), so this write discards all the reducer writes and emits. Write a value the refinement takes (see docs/spec/forms.md)`
+
+A literal is a text or a number written in the assignment. It is judged where it lands: at the slot or the path written, as the key of the entry written, as a field, a payload, an item or an entry of a literal, in a branch of an `if` or a `match`, in the body of a `let … in`, and as what `push`, `add`, `concat`, `union`, `merge`, `insert`, `update` or `copy` puts into the value. Only the literal is read: a value that comes from a name, a call or an operator (`volume := level`, `volume := volume + 1`) is judged when it is written.
+
+What the slot's declared default holds in the same place is not refused ([runtime.md §10.3.3](./runtime.md#a-write-may-put-the-default-back)), so `title := ""` is no error on `slot title : Text where nonempty = ""`. Where the default there is another value, the message ends by naming it: `…, or put back "x", which the slot's declared default holds here`. Where the program computes the default, nothing is reported. The rows of a List, a Set or a Map have no default to go back to, so an empty row is reported, and the message says where to keep one: `An entry that starts out empty is kept in a slot of its own, as that slot's default, and added once it is filled in`.
+
+**Fix**: Write a value the type takes. To start from an empty value and come back to it, make it the slot's default. For a row that starts out empty, see [forms.md §5.2.3](./forms.md#_5-2-3-clearing-a-form-and-adding-an-empty-row).
 
 ## E03xx — Capabilities and Purity
 

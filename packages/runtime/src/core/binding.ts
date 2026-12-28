@@ -6,7 +6,7 @@ import {
   bindPathStartsWith,
   type PathSegment,
 } from "./path.ts";
-import { slotAccepts } from "./slot-write.ts";
+import { slotPasses } from "./slot-write.ts";
 import type { AppShape, BindReader } from "./types.ts";
 
 type RefusedBind = {
@@ -125,7 +125,7 @@ export function judgeShownField(
   const refused = refusedBindShown(app, slot, view, held, at);
   if (refused?.unread) return { valid: false, unread: refused.unread };
   const value = refused ? refused.value : held;
-  return slotAccepts(meta, value, at) ? { valid: true } : { valid: false, value };
+  return slotPasses(meta, value, at) ? { valid: true } : { valid: false, value };
 }
 
 const heldSubmits = new WeakMap<Event, readonly string[]>();

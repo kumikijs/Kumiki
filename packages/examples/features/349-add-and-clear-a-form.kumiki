@@ -1,0 +1,51 @@
+# A form whose rules live in its types, added from and cleared by one submit. The rules refuse an
+# empty field, and a write may still put back the empty default each field starts out with. The list
+# keeps finished members only, so the one being written has a slot of its own.
+
+type Member = {name: Text where nonempty, email: Text where email, seats: Int where between(1, 9)}
+
+slot members : List(Member) = []
+slot draft   : Member       = {name: "", email: "", seats: 0}
+slot profile : Text         = "Ada"
+
+reducer add on=ui.submit(MemberForm)
+    do= members := members.push(draft)
+        draft   := {name: "", email: "", seats: 0}
+
+reducer fillName on=ui.click(FillBtn)
+    do= draft.name := profile
+
+reducer clearName on=ui.click(ClearBtn)
+    do= draft.name := ""
+
+tile FillBtn  = button(text="Use my name", type="button")
+tile ClearBtn = button(text="Clear the name", type="button")
+
+tile MemberForm = form(column(
+    label(text="Name") {for: "name"},
+    input(bind=draft.name, id="name"),
+    error(field=draft.name),
+    label(text="Email") {for: "email"},
+    input(bind=draft.email, id="email"),
+    error(field=draft.email),
+    label(text="Seats") {for: "seats"},
+    input(bind=draft.seats, id="seats", type="number"),
+    error(field=draft.seats),
+    row(FillBtn, ClearBtn, button(text="Add", type="submit")) {gap: "sm"}) {gap: "sm"})
+
+tile App = column(
+    heading("Members: " + members.length.show),
+    for m in members text(m.name + " <" + m.email + "> x" + m.seats.show),
+    MemberForm) {pad: "lg", gap: "md"}
+
+app AddAndClear
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test adding-clears-the-draft =
+    reducer-test add
+        given  = {slots: {members: [], draft: {name: "Ada", email: "ada@example.com", seats: 2}},
+                  event: {type: ui.submit, target: MemberForm}}
+        expect = {slots: {members: [{name: "Ada", email: "ada@example.com", seats: 2}],
+                          draft: {name: "", email: "", seats: 0}}}

@@ -29,28 +29,33 @@ slot owed  : Int where negative                    = -1
 slot slug  : Text where regex("[a-z]+(-[a-z]+)*")  = "first-post"
 slot size  : Text where one-of("sm", "md", "lg")   = "md"
 
+# What was typed or pasted: text no predicate has seen. A literal a predicate refuses is not
+# written straight into a slot, since `check` reports it.
+slot typed : {contact: Text, site: Text, token: Text, slug: Text, size: Text} =
+    {contact: "not-an-email", site: "kumiki.dev", token: "not-a-uuid", slug: "Not A Slug", size: "xl"}
+
 reducer setContact on=ui.click(ContactBtn)
-    do= contact := if contact == "" then "ada@example.com" else "not-an-email"
+    do= contact := if contact == "" then "ada@example.com" else typed.contact
 
 reducer setSite on=ui.click(SiteBtn)
-    do= site := if site == "https://kumiki.dev" then "https://kumiki.dev/docs" else "kumiki.dev"
+    do= site := if site == "https://kumiki.dev" then "https://kumiki.dev/docs" else typed.site
 
 reducer setToken on=ui.click(TokenBtn)
     do= token := if token == "3f2504e0-4f89-11d3-9a0c-0305e82c3301"
                  then "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
-                 else "not-a-uuid"
+                 else typed.token
 
 reducer setQty on=ui.click(QtyBtn)
-    do= qty := if qty == 1 then 2 else 0
+    do= qty := if qty == 1 then 2 else qty - 2
 
 reducer setOwed on=ui.click(OwedBtn)
-    do= owed := if owed == -1 then -2 else 0
+    do= owed := if owed == -1 then -2 else owed + 2
 
 reducer setSlug on=ui.click(SlugBtn)
-    do= slug := if slug == "first-post" then "second-post" else "Not A Slug"
+    do= slug := if slug == "first-post" then "second-post" else typed.slug
 
 reducer setSize on=ui.click(SizeBtn)
-    do= size := if size == "md" then "lg" else "xl"
+    do= size := if size == "md" then "lg" else typed.size
 
 tile ContactBtn = button(text="contact", onClick=setContact)
 tile SiteBtn    = button(text="site",    onClick=setSite)

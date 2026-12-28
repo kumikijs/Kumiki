@@ -72,6 +72,8 @@ A `select` shows the option whose `value` equals the bound value and writes the 
 
 For `slot draft : Text where len-lt(280)`, when the input exceeds 280 characters the value is **refused**: the slot keeps the last value it accepted. There is one mode, and it is deliberately quiet — a half-typed value is expected, not a defect, so nothing is reported. A refinement violation on the **assignment** path (`draft := …` inside a reducer) is the opposite case — it discards the whole reducer batch and is reported, see [batching](./runtime.md#a-batch-commits-all-or-nothing).
 
+The slot's declared default is not refused, whatever its type says ([Runtime §10.3.3](./runtime.md#a-write-may-put-the-default-back)): emptying a field whose slot starts out as `""` puts `""` back, and `error(field=…)` shows the message a pristine field has.
+
 The control keeps what was typed, so the field and the slot disagree until the field is edited to a value the slot accepts. `error(field=draft)` speaks for **what the field shows** ([§5.7.1](#_5-7-1-refinement-violation-of-an-individual-field)): while the field shows a value the refinement refused, the message is that value's. A reducer that rewrites the slot moves the field with it, and the message then follows the slot again. The same holds for text a bound `Int`, `Float` or `Time` cannot read at all ([§5.1.1](#_5-1-1-elements-that-support-bind)), on a slot with a refinement or without one: its message is the reading's, and comes before any refinement's. So the field shows a value the slot does not hold only together with the message saying why. Two refinements of that rule: the field in question is the one in the same view — with one app mounted into several hosts ([runtime.md §10.9](./runtime.md#_10-9-runtime-api-for-embedding)), each view's `error(field=…)` speaks for its own view's field, which in every other view still shows the slot's value; and during an IME composition the message is settled once, when the composition ends, not re-derived for every intermediate value the composition passes through.
 
 ```kumiki snippet
@@ -79,7 +81,7 @@ input(bind=draft)
 error(field=draft)
 ```
 
-A `strict` prop, which an earlier revision of this section specified as a second mode (take the refused value and turn a form-level `valid` flag false), is [E0219](./errors.md#e0219-bind-strict-prop). Nothing ever read that flag, and a slot that holds a value its own type refuses is what every other path to it is built to prevent.
+A `strict` prop, which an earlier revision of this section specified as a second mode (take the refused value and turn a form-level `valid` flag false), is [E0219](./errors.md#e0219-bind-strict-prop). Nothing ever read that flag, and a slot that holds a value its own type refuses, other than the default it starts out with, is what every other path to it is built to prevent.
 
 ---
 
@@ -140,7 +142,33 @@ Do not write `onSubmit` on the form itself. For the submit handler, write `ui.su
 - Fires by clicking `button(type="submit")`, or by pressing the Enter key in an `input`
 - A click reducer on that button — `ui.click` on it, one lifted onto it from a tile that wraps it, or an `onClick=` argument — is independent of the submit: clicking the button runs the click reducer **and** submits the form. Nothing a click reducer is bound to cancels the click, so `type` is the one thing here a click reducer can't replace: a click reducer never keeps a button inside a form from submitting it, and `type="button"` does. (A `disabled` or `loading` button does not submit either: it is disabled, so it is never activated.)
 - `type` is one of `submit` / `button` / `reset`, written through to the DOM verbatim, and is only meaningful inside a form. A button that does **not** write one keeps the HTML default, which is `submit` — so a button inside a form that is not meant to submit it must say `type="button"`. A literal outside the three is [E0201](./errors.md#e0201-type-mismatch): an invalid `type` attribute resolves to `submit`, so the typo submits
-- A `type="reset"` button with a click reducer runs the reducer **and** resets the form, which puts the fields' DOM values back to their defaults but leaves the `bind`ed slots as they were — nothing listens for `reset`. To clear a form, write the slots in a reducer on a `type="button"` button
+- A `type="reset"` button with a click reducer runs the reducer **and** resets the form, which puts the fields' DOM values back to their defaults but leaves the `bind`ed slots as they were — nothing listens for `reset`. To clear a form, write the slots in a reducer on a `type="button"` button, or in the one the submit runs ([§5.2.3](#_5-2-3-clearing-a-form-and-adding-an-empty-row))
+
+### 5.2.3 Clearing a Form, and Adding an Empty Row {#_5-2-3-clearing-a-form-and-adding-an-empty-row}
+
+A field starts out empty, and the rules on its type may refuse an empty value. The slot's declared default is not held to them, and a write may put it back ([Runtime §10.3.3](./runtime.md#a-write-may-put-the-default-back)), so the reducer that uses what was typed also clears the form:
+
+```kumiki fragment
+type Member = {name: Text where nonempty, email: Text where email}
+
+slot members : List(Member) = []
+slot draft   : Member       = {name: "", email: ""}
+
+reducer add on=ui.submit(MemberForm)
+    do= members := members.push(draft)
+        draft   := {name: "", email: ""}
+
+tile MemberForm = form(column(
+    input(bind=draft.name,  id="name"),  error(field=draft.name),
+    input(bind=draft.email, id="email"), error(field=draft.email),
+    button(text="Add", type="submit")))
+```
+
+Each field is judged on its own, so a reducer may fill in one (`draft.name := profile.name`) while the others are still empty.
+
+**An empty row.** `members` takes no `{name: "", email: ""}`: its default holds no row, so nothing says that one may be empty, and code that reads a `Member` from it may rely on its rules. Keep the row being written in a slot of its own, as `draft` above, and add it once it is submitted. Where rows are edited in place and one may stay unfinished, that is another type: declare the rows without the rules (`type MemberRow = {name: Text, email: Text}`) and make `Member`s of them where they are used. A literal that a row's rules refuse is [E0247](./errors.md#e0247-refused-literal).
+
+Working example: [349-add-and-clear-a-form](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/349-add-and-clear-a-form.kumiki).
 
 ---
 
@@ -328,7 +356,7 @@ The two write paths differ in how loud they are, and a `bind` is further judged 
 - **Assignment** (`age := …` in a reducer) discards the whole batch and reports it — no slot written, no effect emitted ([Runtime §10.3.3](./runtime.md#_10-3-3-batching)).
 - **`bind`** refuses the value for that field alone and reports nothing, because a half-typed value is expected rather than a defect. The field keeps showing it, and `error(field=…)` renders its message ([§5.1.2](#_5-1-2-handling-of-refinement)).
 
-Neither gates the **declared default**: `slot email : Email = ""` starts out holding a value its own refinement rejects, which is what puts a message on a pristine form ([§5.7.1](#_5-7-1-refinement-violation-of-an-individual-field)).
+Neither gates the **declared default**: `slot email : Email = ""` starts out holding a value its own refinement rejects, which is what puts a message on a pristine form ([§5.7.1](#_5-7-1-refinement-violation-of-an-individual-field)), and both can put it back ([§5.2.3](#_5-2-3-clearing-a-form-and-adding-an-empty-row)).
 
 A `bind` into part of a slot — `input(bind=form.age)`, `input(bind=draft.nick.get)` — is judged **at the path it writes**: the predicates along that path, on the slot's own type included, and every one below where it ends. A predicate on a sibling is not on that path, so a sibling that fails does not refuse the write. That is what lets a record whose default fails several fields be filled in any order. The field that shows a refused value is laid over the slot as it is now when `error(field=…)` judges it, so a sibling written afterwards does not bring back a message that field no longer deserves. A control bound to the whole slot shows the value the fields bound into it sit in, so when both show refused values the slot's is laid first and the fields' over it.
 
