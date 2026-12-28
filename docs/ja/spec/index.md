@@ -338,9 +338,9 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `143-fn-positional-arguments.kumiki` | slot, reducer, fn, tile | コア | [§1.6.5](./language.md#_1-6-5-positional-binding) |
 | `144-builtin-effect-input.kumiki` | slot, reducer, tile | 標準ライブラリ | [§2.6](./stdlib.md#_2-6-標準-effect) |
 | `145-receiver-members.kumiki` | slot, reducer, tile | 標準ライブラリ | [§2.2.3](./stdlib.md#_2-2-3-list-t) |
-| `146-modal-holds-the-focus.kumiki` | slot, reducer, tile | 標準ライブラリ | [§2.3.7](./stdlib.md#_2-3-7-オーバーレイ) |
-| `147-dismiss-a-drawer-or-a-popover.kumiki` | slot, reducer, tile | 標準ライブラリ | [§2.3.7](./stdlib.md#_2-3-7-オーバーレイ) |
-| `148-a-dialog-taller-than-the-window.kumiki` | slot, reducer, tile | 標準ライブラリ | [§2.3.7](./stdlib.md#_2-3-7-オーバーレイ) |
+| `146-modal-holds-the-focus.kumiki` | slot, reducer, tile | 標準ライブラリ | [§2.3.7](./stdlib.md#_2-3-7-オーバーレイ) |
+| `147-dismiss-a-drawer-or-a-popover.kumiki` | slot, reducer, tile | 標準ライブラリ | [§2.3.7](./stdlib.md#_2-3-7-オーバーレイ) |
+| `148-a-dialog-taller-than-the-window.kumiki` | slot, reducer, tile | 標準ライブラリ | [§2.3.7](./stdlib.md#_2-3-7-オーバーレイ) |
 | `149-a-theme-that-leaves-things-out.kumiki` | slot, reducer, tile, app | スタイル | [§4.3](./style.md#_4-3-トークン参照) |
 | `150-a-dark-theme-of-two-colors.kumiki` | slot, reducer, tile, app | スタイル | [§4.2](./style.md#_4-2-design-tokens) |
 | `151-list-tile-in-two-places.kumiki` | slot, reducer, tile | コア | [§10.3.10](./runtime.md#_10-3-10-安定タイル-identity) |

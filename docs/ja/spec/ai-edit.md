@@ -33,7 +33,7 @@ Kumiki のプログラムはテキストである。1 つの `.kumiki` ファイ
 
 | verb | 引数 | オプション | すること |
 |---|---|---|---|
-| `build` | `<file> <outdir>` | `--minify`, `--bundle`, `--base <path>` | プログラムをコンパイルしたアプリを書き出す（[ランタイム](./runtime.md)） |
+| `build` | `<file> <outdir>` | `--module`, `--minify`, `--bundle`, `--base <path>` | プログラムをコンパイルしたアプリを書き出す（[ランタイム](./runtime.md)） |
 | `list` | `<file> [layer]` | — | 定義を一覧する（§9.2.1） |
 | `view` | `<file> <qname>` | `--with-deps`, `--hash`, `--history` | 定義を出力する（§9.2.1） |
 | `refs` | `<file> <qname>` | — | 定義を参照する定義を一覧する（§9.2.1） |

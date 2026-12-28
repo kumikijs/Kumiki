@@ -31,7 +31,7 @@ Every verb, with its arguments in the order they are given. One in `<…>` is ne
 
 | verb | Arguments | Options | What it does |
 |---|---|---|---|
-| `build` | `<file> <outdir>` | `--minify`, `--bundle`, `--base <path>` | writes the app the program compiles to ([Runtime](./runtime.md)) |
+| `build` | `<file> <outdir>` | `--module`, `--minify`, `--bundle`, `--base <path>` | writes the app the program compiles to ([Runtime](./runtime.md)) |
 | `list` | `<file> [layer]` | — | lists the definitions (§9.2.1) |
 | `view` | `<file> <qname>` | `--with-deps`, `--hash`, `--history` | prints a definition (§9.2.1) |
 | `refs` | `<file> <qname>` | — | lists the definitions that reference one (§9.2.1) |
