@@ -117,6 +117,8 @@ export type TypeDef = {
   kind: "TypeDef";
   name: string;
   params: string[];
+  /** `tag="type"`: the key that holds the variant's name where JSON writes a value of the union. */
+  tag?: { key: string; pos: Pos };
   body: TypeExpr;
   pos: Pos;
 };
@@ -176,6 +178,8 @@ export type EffectDef = {
   policy?: PolicyExpr;
   retry?: RetryExpr;
   mapRequest?: Expr; // record literal usually
+  /** Set by the checker on an HTTP effect with no `map-request`, whose input is the request. */
+  sentAs?: SentAs;
   /** Clauses written more than once — the later one won silently. */
   duplicateClauses?: DuplicateName[];
   pos: Pos;
@@ -487,7 +491,15 @@ export type Expr = ExprForm & {
   showShape?: ShowShape;
   /** Set by the checker on a `Time` a date field is limited by: the pattern the field's text has. */
   timePattern?: string;
+  /** Set by the checker where a `map-request` ends in an HTTP request, or a literal one's body. */
+  sentAs?: SentAs;
 };
+
+/**
+ * What an HTTP effect sends an expression as: a request, or the body of one. `type` is the body's,
+ * which decides how JSON writes it, or `null` where the checker does not know it.
+ */
+export type SentAs = { readonly part: "request" | "body"; readonly type: TypeExpr | null };
 
 type ExprForm =
   | { kind: "Num"; value: number; raw: string; pos: Pos }

@@ -97,6 +97,7 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0129` | yes | Make a text builtin's `text=` its positional content, or remove the `text=` a positional argument shadows and the content the `bind=` of an `editable` replaces. No patch for any other dropped positional argument, which has no single repair, or for a `text` in the `{ … }` block. |
 | `E0243` | no | Whether to move the bind onto a control inside the tile, to call a control instead of the builtin, or to pass the value as content is user intent. |
 | `E0244` | no | The attribute's name is one the page's stylesheet or tests select by, so only the author can choose another. |
+| `E0248` | no | Which key the JSON holds the tag under, and what the record around a payload calls it, is what the API decides. |
 | `E0220` | no | The fallback's `in=` is fixed, but whether its body reads the panic the way `PanicInfo` gives it is user intent. |
 | `E0210` | no | Adding type arguments requires synthesizing user-intent — outside static repair. |
 | `E0003` | no | Synthesizing an entry point means choosing a root tile, a route table and a capability set — user intent, not static repair. |
@@ -1991,6 +1992,22 @@ A prop is spelled `data-kumiki-…`. A prop spelled `data-*` is that attribute o
 It is reported at the name, on a builtin's call and on a user tile's, in either spelling, and in any case, since HTML reads `data-Kumiki-tile` as the same name. `data-kumiki` itself is free.
 
 **Fix**: Give the attribute a name of its own, `data-tile`. For a hook a test selects by write `test-id`, and for a button's `data-kumiki-variant` write `variant`.
+
+### E0248 `invalid-union-tag`
+
+A type's `tag=` names the key that holds a variant's name in JSON, beside the fields of the record the variant carries ([Type Layer](./language.md#the-key-of-a-union-s-tag-in-json)), and this definition has no such place for it: it is no union, a variant carries something other than one record, a record it carries has a field of that name, or the key is `""` or the runtime's own `_tag`.
+
+> `tag= names the key that holds a union's variant, but "<type>" is <T>: write it on the definition that lists the variants`
+>
+> `Variant "<tag>" of "<type>" carries <T>, which has no fields to stand beside the "<key>" that tag= names: carry one record, or nothing`
+>
+> `Variant "<tag>" of "<type>" carries a record with a field "<key>", the key tag= names for the variant`
+>
+> `tag="<key>" on "<type>" is the key the runtime marks a variant with`
+
+It is reported at the key, or at the variant. A type parameter is no record, since it can be applied to a type that is none: carry it in one, `Added({item: T})`.
+
+**Fix**: Give the payload a field, `Circle({r: Float})` for `Circle(Float)`, and write `tag=` on the `type` whose right-hand side lists the variants. For a union no API reads, leave `tag=` out.
 
 ## E03xx — Capabilities and Purity
 

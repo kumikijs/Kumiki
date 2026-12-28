@@ -1,0 +1,32 @@
+{
+  "effects": {
+    "loadAccount": [
+      {
+        "outcome": "ok",
+        "value": {
+          "id": 7,
+          "nickname": { "_tag": "None" },
+          "role": { "_tag": "Member" },
+          "contacts": [{ "_tag": "Email", "_0": { "address": "ann@example.com" } }]
+        }
+      }
+    ],
+    "saveAccount": [{ "outcome": "err", "value": { "status": 0, "message": "offline" } }]
+  },
+  "steps": [
+    {
+      "label": "the program reads variants, whatever JSON they came in",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["loaded", "no nickname is Member", "mail ann@example.com"]
+      }
+    },
+    {
+      "do": { "clickText": "Promote" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["offline", "Ann is Admin", "call -- 555"]
+      }
+    }
+  ]
+}

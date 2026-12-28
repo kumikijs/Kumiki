@@ -42,7 +42,7 @@ export function isDefinitionName(name: string): boolean {
 
 const HEADER_START: ReadonlyMap<string, RegExp> = new Map([
   ["tile", /^\s*(?:=|[A-Za-z_][A-Za-z0-9_-]*\s*=)/],
-  ["type", /^\s*[(=]/],
+  ["type", /^\s*(?:[(=]|tag\s*=)/],
 ]);
 
 function statesHeader(layer: string, body: string): boolean {
@@ -216,7 +216,10 @@ export function headerItems(def: Def | undefined): string[] {
         ...(def.subRoutes !== undefined ? ["sub-routes"] : []),
       ];
     case "TypeDef":
-      return def.params.map((p) => `parameter ${p}`);
+      return [
+        ...def.params.map((p) => `parameter ${p}`),
+        ...(def.tag !== undefined ? ["tag"] : []),
+      ];
     default:
       return [];
   }

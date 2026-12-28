@@ -51,16 +51,25 @@ export function builtinEffectCall(eff: EffectDef, reqVar: string, env: TypeEnv):
   return null;
 }
 
+/** What an effect with no `map-request` is invoked with. */
+const INPUT = "_input";
+
 export function genEffect(eff: EffectDef, gen: GenCtx): string {
   const capJs = JSON.stringify(eff.cap);
-  const reqVar = eff.mapRequest ? "_req" : "_input";
+  const mapped = eff.mapRequest ? makeEvalCtx(gen, ["$1"]) : null;
+  const request =
+    mapped && eff.mapRequest
+      ? jsOfExpr(eff.mapRequest, mapped)
+      : eff.sentAs
+        ? gen.encoders.sentJs(INPUT, eff.sentAs)
+        : INPUT;
+  const reqVar = request === INPUT ? INPUT : "_req";
   const builtin = builtinEffectCall(eff, reqVar, gen);
   const fallback =
     builtin ??
     `{ kind: "err", value: { message: ${JSON.stringify(`Capability ${eff.cap} has no provider`)} } }`;
-  const mapped = eff.mapRequest ? makeEvalCtx(gen, ["$1"]) : null;
-  const head = mapped && eff.mapRequest ? `const _req = ${jsOfExpr(eff.mapRequest, mapped)}; ` : "";
-  const params = `${mapped ? bindRef(mapped, "$1") : "_input"}, _caps, _signal`;
+  const head = reqVar === "_req" ? `const _req = ${request}; ` : "";
+  const params = `${mapped ? bindRef(mapped, "$1") : INPUT}, _caps, _signal`;
   const lookup = `const _provider = _caps.provider(${capJs});`;
   const call = `_provider(${reqVar}, _caps, _signal)`;
   // An answer that is no `{kind, value}` is handed on as it came: the runtime reads it into the

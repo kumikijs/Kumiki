@@ -170,6 +170,11 @@ Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` exp
 - **Duration literals** (`300ms`, `5s`, `1m`; there is no `h`) are written in effect policies,
   `retry=` and `timer(…)`; in an expression, use `Duration.h(1)`.
 - **Lambdas** use positional binders: `$1`, `$2` (`$2` is the value when iterating a `Map`).
+- **Write a type for the JSON the API has.** `Decoder.Json(T)` reads `null` or a missing field as
+  the `None` of an `Option`, and the string `"Admin"` as a variant that carries nothing. For
+  `{"type": "Email", "address": "…"}`, name the key on the type:
+  `type Contact tag="type" = Email({address: Text}) | Phone({number: Text})`. `body: Json(v)` sends
+  the same forms.
 - **A password or a token goes in a `volatile` slot** (`slot password : Text volatile = ""`): the
   episode log hides its text, and a hot reload drops it.
 - **Events** carry `$el` (the element's data), `$event`, and in route reducers `$route`.

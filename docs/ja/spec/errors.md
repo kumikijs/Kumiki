@@ -78,6 +78,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 | `E0129` | あり | テキスト系 builtin の `text=` を位置引数の内容にする。または、位置引数に隠れた `text=` と、`editable` の `bind=` に置き換えられる内容を取り除く。それ以外の捨てられる位置引数には一意の修正が無く、`{ … }` ブロックの `text` は書き換えないので、どちらもパッチしない。 |
 | `E0243` | なし | bind を tile の中のコントロールに移すのか、builtin の代わりにコントロールを呼ぶのか、値を内容として渡すのかは作者の意図。 |
 | `E0244` | なし | その属性の名前はページのスタイルシートやテストが選択に使うものなので、別の名前を選べるのは作者だけである。 |
+| `E0248` | なし | JSON がタグをどのキーに持つか、ペイロードを包むレコードがそれを何と呼ぶかは、API が決めることである。 |
 | `E0220` | なし | フォールバックの `in=` は決まっているが、その body が `PanicInfo` の与える形で panic を読むかは作者の意図である。 |
 | `E0301` | あり | 必要なケイパビリティをアプリの `caps = [...]` 配列の最後の要素の直後へ追記する。その要素の後ろのコメントはコメントのまま残る。 |
 | `E0003` | なし | エントリポイントの合成は root tile・ルートテーブル・ケイパビリティ集合の選択を伴う。静的修復ではなくユーザの意図である。 |
@@ -1949,6 +1950,22 @@ prop が `data-kumiki-…` と綴られている。`data-*` と綴った prop �
 builtin の呼び出しでも user tile の呼び出しでも、どちらの書き方でも、名前の位置で報告する。HTML は `data-Kumiki-tile` を同じ名前として読むので、大文字小文字は区別しない。`data-kumiki` そのものは自由に使える。
 
 **修正**：属性に自分の名前を付ける：`data-tile`。テストが選択に使うものなら `test-id` を、ボタンの `data-kumiki-variant` なら `variant` を書く。
+
+### E0248 `invalid-union-tag`
+
+型の `tag=` は、JSON でバリアントの名前を持つキーを、そのバリアントが持つレコードのフィールドの隣に置く（[型レイヤ](./language.md#the-key-of-a-union-s-tag-in-json)）。この定義にはその場所がない：union でない、バリアントがレコード 1 つ以外のものを持つ、持っているレコードに同じ名前のフィールドがある、またはキーが `""` かランタイム自身の `_tag` である。
+
+> `tag= names the key that holds a union's variant, but "<type>" is <T>: write it on the definition that lists the variants`
+>
+> `Variant "<tag>" of "<type>" carries <T>, which has no fields to stand beside the "<key>" that tag= names: carry one record, or nothing`
+>
+> `Variant "<tag>" of "<type>" carries a record with a field "<key>", the key tag= names for the variant`
+>
+> `tag="<key>" on "<type>" is the key the runtime marks a variant with`
+
+キー、またはバリアントの位置で報告する。型パラメータは、レコードでない型にも適用できるのでレコードではない：`Added({item: T})` のようにレコードに入れて持つ。
+
+**修正**：ペイロードにフィールドを与え（`Circle(Float)` は `Circle({r: Float})`）、`tag=` は右辺にバリアントを並べた `type` に書く。どの API も読まない union なら `tag=` を外す。
 
 ## E03xx — ケイパビリティと純粋性
 

@@ -95,21 +95,30 @@ export type DecodeCheck = (
   v: unknown,
 ) => { kind: "ok"; value: unknown } | { kind: "err"; value: DecodeFailure };
 
-/** The `decode` the compiled effect `effect` of `src` hands its capability's provider. */
-export async function decodeHandedBy(src: string, effect = "load"): Promise<unknown> {
-  const mod = await importModule<{ default: AppShape }>(compileOrFail(src, LOADABLE), "decoder");
+/** The request the compiled effect `effect` of `src`, given `input`, hands its capability's provider. */
+export async function requestHandedBy<R extends object>(
+  src: string,
+  effect: string,
+  input?: unknown,
+): Promise<R> {
+  const mod = await importModule<{ default: AppShape }>(compileOrFail(src, LOADABLE), "request");
   const eff = mod.default.effects[effect];
   if (!eff) expect.fail(`the program no longer declares \`${effect}\``);
-  let seen: { decode?: unknown } | undefined;
+  let seen: R | undefined;
   const caps = {
-    provider: () => async (req: { decode?: unknown }) => {
+    provider: () => async (req: R) => {
       seen = req;
       return { kind: "ok", value: null };
     },
   } as unknown as Parameters<typeof eff.invoke>[1];
-  await eff.invoke(undefined, caps, new AbortController().signal);
+  await eff.invoke(input, caps, new AbortController().signal);
   if (!seen) expect.fail(`\`${effect}\` did not reach its provider`);
-  return seen.decode;
+  return seen;
+}
+
+/** The `decode` the compiled effect `effect` of `src` hands its capability's provider. */
+export async function decodeHandedBy(src: string, effect = "load"): Promise<unknown> {
+  return (await requestHandedBy<{ decode?: unknown }>(src, effect)).decode;
 }
 
 /** The reducer `name` of a fresh app instance from `src`. */

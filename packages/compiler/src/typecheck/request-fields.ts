@@ -21,7 +21,7 @@ export type Named = { readonly name: string; readonly pos: Pos; readonly value: 
  * Each expression `e` may end in, through the branches of an `if` or `match` and the body of a
  * `let`, with the scope it is read in, so a name a `let` or a `match` arm binds has its type there.
  */
-function forEachEnd(
+export function forEachEnd(
   e: Expr,
   sym: SymbolTable,
   ctx: Ctx,
@@ -52,7 +52,7 @@ type RequestLiteral = { readonly named: readonly Named[]; readonly whole: boolea
  * The fields a record or map literal names, and whether they are all it has: a map's key may be
  * computed. `undefined` for any other expression.
  */
-function namedFields(e: Expr): RequestLiteral | undefined {
+export function namedFields(e: Expr): RequestLiteral | undefined {
   if (e.kind === "RecordLit") return { named: e.fields, whole: true };
   if (e.kind !== "MapLit") return undefined;
   const named = e.entries.flatMap((ent) =>

@@ -83,6 +83,11 @@ function fragmentArrowJs(params: readonly string[], body: string): string {
 }
 
 export function jsOfExpr(e: Expr, ctx: EvalCtx): string {
+  const js = jsOfForm(e, ctx);
+  return e.sentAs ? ctx.gen.encoders.sentJs(js, e.sentAs) : js;
+}
+
+function jsOfForm(e: Expr, ctx: EvalCtx): string {
   switch (e.kind) {
     case "Num":
       return String(e.value);

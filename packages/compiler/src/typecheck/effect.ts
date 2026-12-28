@@ -20,6 +20,7 @@ import {
   checkStorageInput,
   checkStorageRequest,
 } from "./request-fields.ts";
+import { noteSentInput, noteSentRequest } from "./sent-body.ts";
 import { resolveType } from "./types.ts";
 
 /** Whether `name` is an effect a program can name: one it declares, or a standard one. */
@@ -150,7 +151,11 @@ export function checkEffect(eff: EffectDef, sym: SymbolTable, errors: KumikiErro
     checkExpr(eff.mapRequest, sym, errors, scope);
     checkRequestFields(eff.mapRequest, eff, sym, errors, scope);
     checkStorageRequest(eff.mapRequest, eff, sym, errors, scope);
-  } else checkStorageInput(eff, sym, errors);
+    noteSentRequest(eff.mapRequest, eff, sym, scope);
+  } else {
+    checkStorageInput(eff, sym, errors);
+    noteSentInput(eff, sym);
+  }
   // The key runs at dispatch time, so a name unchecked here fails on the first
   // dispatch rather than at check time.
   if (eff.policy?.kind === "PolLatestKey") {

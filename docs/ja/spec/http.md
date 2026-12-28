@@ -75,14 +75,16 @@ type HttpBody(T) = Json(T)
 
 | variant | リクエスト本文 |
 |---|---|
-| `Json(v)` | `v` の JSON。`Unit` の `Json` は `null` |
+| `Json(v)` | [`v` の JSON](#the-json-of-a-value)。`Unit` の `Json` は `null` |
 | `Form(m)` | `m` を URL エンコードしたもの（`a=1&b=2`） |
 | `Multipart(m)` | `m` の `FormData`。`FileV` のエントリはファイルとして送る。ファイルを持たない `FileV`（JSON からデコードした `File` で、名前・サイズ・タイプしか持たない）はリクエスト前に `HttpError{status: 0}` で effect を失敗させる |
 | `Text(t)` | `t` そのまま |
 | `Bytes(b)` | `b` のバイト列 |
 | `Empty` | 本文なし |
 
-ハンドラは本文を、どの型が宣言したかに関わらずタグだけで送る：タグが `Json`・`Form`・`Multipart`・`Text`・`Bytes`・`Empty` の値はその variant として送られ、それ以外の値（レコード・リスト・素の `Text`）は `Json` と同じく JSON で送られる。`Text` を入力に取る `body: $1` は `x` ではなく `"x"` を送る。生のテキストを送るには `Text($1)` と書く。その variant 以外でありうるのは、どの `HttpBody(T)` も宣言していない本文だけである：型を検査されない `map-request` の `body`（[6.6.1](#_6-6-1-request-fields)）、または effect が別の型で宣言した `body` フィールド（`body: Note` など）。そうした型の variant でそのタグのどれかを持つものも、その variant として送られる：`type Box = Full(Int) | Empty` のもとでの `body: Box` では `Empty` は本文を送らず、`type Payload = Text(Text) | Json(Int)` のもとでは `Text("a")` は `a` として、`Json(3)` は `3` として送られる。
+ハンドラは本文を、どの型が宣言したかに関わらずタグだけで送る：タグが `Json`・`Form`・`Multipart`・`Text`・`Bytes`・`Empty` の値はその variant として送られ、それ以外の値（レコード・リスト・素の `Text`）は `Json` と同じく JSON で送られる。その JSON は本文自身の型のものである。`Text` を入力に取る `body: $1` は `x` ではなく `"x"` を送る。生のテキストを送るには `Text($1)` と書く。その variant 以外でありうるのは、どの `HttpBody(T)` も宣言していない本文だけである：型を検査されない `map-request` の `body`（[6.6.1](#_6-6-1-request-fields)）、または effect が別の型で宣言した `body` フィールド（`body: Note` など）。そうした型の variant でそのタグのどれかを持つものも、その variant として送られる：`type Box = Full(Int) | Empty` のもとでの `body: Box` では `Empty` は本文を送らず、`type Payload = Text(Text) | Json(Int)` のもとでは `Text("a")` は `a` として、`Json(3)` は `3` として送られる。
+
+`http.*` の capability のホスト provider（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）は、本文をタグごと受け取り、`Json` が持つ値はすでにその JSON になっている：`body: Json($1)` のもとで `{nick: None}` の `$1` は `{_tag: "Json", _0: {nick: null}}` として届くので、provider は `JSON.stringify(body._0)` を送ればよい。
 
 `GET` と `HEAD` は `body` が何であっても本文を送らない。`http.get` のリクエストには `body` フィールドが無いので、それを書く `map-request` は拒否される（[6.6.1](#_6-6-1-request-fields)）。
 
@@ -103,9 +105,35 @@ JSON の本文はデータを持つので、`T` の中のどこにある不透�
 
 レスポンスの decode は型としてはコンパイル時に検査され、実行時には本文が宣言した型に照らして検査される：JSON の構文、形、そしてその型が持つすべての述語である。JSON として壊れている 2xx の本文は、レスポンス自身の `status`、`decode failed:` で始まる `message`、`body` にレスポンス本文（`Some(text)`）を持つ `HttpError` になる。レスポンスは届いているので接続エラー（`status: 0`）ではなく、リトライもされない（[6.5](#_6-5-リトライ)）。本文のない 2xx（204 など）には `Decoder.None` が必要で、そうしないとデフォルトの decoder がその status で `decode failed:` を報告する。
 
-parse した値は、プログラムが `T` を保持する形、つまり `Json(v)` が送り `storage-write` が保存する形（[6.7.2](#_6-7-2-宣言-localstorage)）で、位置ごとに `T` に照らして検査される。レコードは、型が宣言するすべてのフィールドを、それぞれそのフィールドの型で持つ素のオブジェクトである。`List` は要素型の配列、`Tuple` はちょうどその型の並びの配列、`Map` は値が値型で、キーがキー型の保存する形で保存されている素のオブジェクト（[標準ライブラリ §2.2.2](./stdlib.md#_2-2-2-set-t)）なので `"07"` は `Map(Int, V)` のキーではなく、`Set` は各要素の下に `true` を持つ素のオブジェクトである。素のオブジェクトとは、どの realm で作られたものであれ、プロトタイプが `Object.prototype` か `null` のオブジェクトである。したがって storage のタグ付き形式を読み戻した `Bytes` の `Uint8Array` や、IndexedDB の複製が持つ `Date` や JS の `Map` は、レコードでも `Map` でも `Set` でもない。それ自身のテキストを持たないキー型は、構造を持つキーと同じように、`Unit` なら `"null"`、`Bytes` と `File` なら JSON として保存されるので、それを要素やキーとする `Map` や `Set` が受け取るのはそのキーだけである。`Option`・`Result`・union の値は、`_tag` がバリアントの一つを名指し、そのバリアントのペイロードを `_0`・`_1`・… に持つオブジェクトである：`{"_tag": "Some", "_0": 1}` と `{"_tag": "None"}`。したがって JSON の `null` は `None` ではない。`nominal` 型はその基底として検査する。`Int` は整数、`Float` は任意の数値、`Text` は文字列、`Bool` は `true` か `false`、`Unit` は `null`、`Bytes` はバイト列を保持する値（storage のタグ付き形式を読み戻したものなど）だけである。JSON テキストはバイト列を持たない。`Int` は有限でない数値でもよい。`Float` から計算した `Int` はそうなりうる（`(-1.0).sqrt.floor` は `NaN`）し、storage はそれを保つ。構造を持つキーはそのような数値を `null` として保存するので（[標準ライブラリ §2.2.2](./stdlib.md#_2-2-2-set-t)）、その中の `Int`・`Float`・`Time` の位置は `null` も受け取り、`Bytes` は読み戻される素のオブジェクトである。`type Nest(A) = {v: A, next: Option(Nest(List(A)))}` のように自身を育つ引数に適用するジェネリックは段ごとに新しい型になるので、検査は 32 段で止まる：それより深い位置は検査されず、届いたとおりに渡される。そこにある `Time` はテキストから読まず、キーもすべて残る（下記）。slot の型でそのような型に沿う refinement は [E0803](./errors.md#e0803-unimplemented-refinement) になるが、形はどの型にもあるので、ここで診断を出すと、読む値がどれほど浅くてもそのような型の `Decoder.Json` を拒否することになる。続いて `T` が持つすべての述語を、それが書かれたすべての位置で検査する。型 `T` の slot への書き込みが受けるのと同じ検査である（[§10.3.3](./runtime.md#_10-3-3-batching)）。
+#### 値の JSON {#the-json-of-a-value}
 
-`T` が拒否した値も同じ `HttpError` になる。`message` は、型が並べる順で最初に合わない位置と、そこにあるべきものを示す：型の違うフィールドなら `decode failed: expected Int at .id`、ないフィールドなら `decode failed: missing at .name`、レコードでない本文なら `decode failed: expected User`、拒否された述語なら `decode failed: uuid at .id`。形は述語より先に検査する。検査がたどれないほど深く入れ子になった値（数万段の入れ子になった再帰型のテキストなど）も同じように拒否され、`decode failed: ` の後にたどる途中で止まったエラーが続く。
+`Decoder.Json(T)` は、API がその型の値に対して書く JSON を読み、`Json(v)` は同じ形で送る：
+
+| 型 | JSON | ほかに読む形 |
+|---|---|---|
+| レコード | フィールドのオブジェクト | |
+| `Option(T)` | `None` は `null`、`Some(x)` は `x` の JSON | `None` は、オブジェクトにそのフィールドがない形 |
+| 何も持たないバリアント | その名前：`"Admin"` | |
+| [`tag=`](./language.md#the-key-of-a-union-s-tag-in-json) を持つ union のバリアント | 持っているレコードのオブジェクトに、そのキーで名前を加えたもの：`{"type": "Email", "address": "…"}` | 何も持たないバリアントなら、名前だけ |
+| それ以外のバリアントと `Result` | `{"_tag": "Circle", "_0": 1.5}`：名前を `_tag` に、各ペイロードの JSON を `_0`・`_1`・… に持つ | |
+| `List(T)`・`Tuple(T1, …)` | 配列 | |
+| `Map(K, V)`・`Set(T)` | [保存されるキー](./stdlib.md#_2-2-2-set-t)のオブジェクト。`Set` は各要素の下に `true` を持つ。何も持たないバリアントのキーはその名前になる：`{"Admin": 3}` | |
+| `Time` | ミリ秒の数値 | `Time.parse` の文法のテキスト |
+| `Text`・`Int`・`Float`・`Bool`・`Unit` | 文字列、数値、`true` か `false`、`null` | |
+
+`type Role = Admin | Member` のもとで、`Decoder.Json({nick: Option(Text), role: Role})` は `{"nick": null, "role": "Admin"}` も `{"role": "Admin"}` も `{nick: None, role: Admin}` として読み、その値の `Json` は前者を送る。名前は綴りのとおりに読む：`"admin"` は `Role` ではない。
+
+`None` が `null` になるのは、それで `Some` と区別がつくところだけである。それ自身の JSON が `null` か `Option` のバリアントになる `Some` は `{"_tag": "Some", "_0": …}` として送る：`Option(Option(Int))` の `Some(None)` は `{"_tag": "Some", "_0": null}` であり、`Some(())` も同じである。`type Maybe = Some(Text) | None` のように `Option` の 2 つのバリアントを持つプログラム自身の union は、`Option` として読めるので `Option` と同じように書く。
+
+どの形で書くかは、検査器が本文に与える型で決まる：`$1` なら `in=` が宣言した型、リテラルならそのフィールドの型である。`let` が束縛した値のように検査器が型を知らないところでは、値が持つものから書く。上の形のうちそれで分からないのは、`tag=` が名指すキーだけである。`Form`・`Multipart`・`Text`・`Bytes` はプログラムの型の値を持たず、`query` と `params` はテキストである。
+
+**プログラムが値を保持する形も読む。** `storage-write` と `indexed-write` は値をプログラムが保持するとおりに保存する（[6.7.2](#_6-7-2-宣言-localstorage)）。そこでは `Some`・`None`・`Admin` を含むどのバリアントも、`_tag` がその名前を、`_0`・`_1`・… がペイロードを持つオブジェクトである。`Decoder.Json(T)` は、どのケイパビリティのために読むときも、`T` がバリアントを持つ位置でそのようなオブジェクトを読む。そのため、以前のビルドが保存したものや API に送ったものもそのまま読める：`{"_tag": "None"}` は `None` である。
+
+#### `Decoder.Json(T)` が検査するもの {#what-decoder-json-t-checks}
+
+parse した値は、位置ごとに `T` に照らして検査される。レコードは、型が宣言するフィールドのうち `Option` を除くすべてを、それぞれそのフィールドの型で持つ素のオブジェクトである。`List` は要素型の配列、`Tuple` はちょうどその型の並びの配列、`Map` は値が値型で、キーがキー型の保存する形で保存されている素のオブジェクト（[標準ライブラリ §2.2.2](./stdlib.md#_2-2-2-set-t)）なので `"07"` は `Map(Int, V)` のキーではなく、`Set` は各要素の下に `true` を持つ素のオブジェクトである。素のオブジェクトとは、どの realm で作られたものであれ、プロトタイプが `Object.prototype` か `null` のオブジェクトである。したがって storage のタグ付き形式を読み戻した `Bytes` の `Uint8Array` や、IndexedDB の複製が持つ `Date` や JS の `Map` は、レコードでも `Map` でも `Set` でもない。それ自身のテキストを持たないキー型は、構造を持つキーと同じように、`Unit` なら `"null"`、`Bytes` と `File` なら JSON として保存されるので、それを要素やキーとする `Map` や `Set` が受け取るのはそのキーだけである。`Option`・`Result`・union の値は、[上](#the-json-of-a-value)の形のどれかである。`nominal` 型はその基底として検査する。`Int` は整数、`Float` は任意の数値、`Text` は文字列、`Bool` は `true` か `false`、`Unit` は `null`、`Bytes` はバイト列を保持する値（storage のタグ付き形式を読み戻したものなど）だけである。JSON テキストはバイト列を持たない。`Int` は有限でない数値でもよい。`Float` から計算した `Int` はそうなりうる（`(-1.0).sqrt.floor` は `NaN`）し、storage はそれを保つ。構造を持つキーはそのような数値を `null` として保存するので（[標準ライブラリ §2.2.2](./stdlib.md#_2-2-2-set-t)）、その中の `Int`・`Float`・`Time` の位置は `null` も受け取り、`Bytes` は読み戻される素のオブジェクトである。キーはプログラムがそれを保存するテキストなので、その中のバリアントは `None` も含めて、`_tag` がその名前を持つオブジェクトだけである。`type Nest(A) = {v: A, next: Option(Nest(List(A)))}` のように自身を育つ引数に適用するジェネリックは段ごとに新しい型になるので、検査は 32 段で止まる：それより深い位置は検査されず、届いたとおりに渡される。そこにある `Time` はテキストから読まず、キーもすべて残る（下記）。slot の型でそのような型に沿う refinement は [E0803](./errors.md#e0803-unimplemented-refinement) になるが、形はどの型にもあるので、ここで診断を出すと、読む値がどれほど浅くてもそのような型の `Decoder.Json` を拒否することになる。続いて `T` が持つすべての述語を、それが書かれたすべての位置で検査する。型 `T` の slot への書き込みが受けるのと同じ検査である（[§10.3.3](./runtime.md#_10-3-3-batching)）。
+
+`T` が拒否した値も同じ `HttpError` になる。`message` は、型が並べる順で最初に合わない位置と、そこにあるべきものを示す：型の違うフィールドなら `decode failed: expected Int at .id`、ないフィールドなら `decode failed: missing at .name`、レコードでない本文なら `decode failed: expected User`、拒否された述語なら `decode failed: uuid at .id`。`null` でも `T` でもないものは `Option(T)` ではない：`decode failed: expected Option(Text) at .nick`。`tag=` のもとでは、タグのないオブジェクトはそのキーで `missing` になり、どのバリアントも名指さないタグはそのキーで拒否される：`decode failed: expected Contact at .type`。形は述語より先に検査する。検査がたどれないほど深く入れ子になった値（数万段の入れ子になった再帰型のテキストなど）も同じように拒否され、`decode failed: ` の後にたどる途中で止まったエラーが続く。
 
 JSON には時刻がないので、`Time` の位置（`Time`、またはそれに対する `nominal` か `where`）はテキストを `Time.parse` の文法で読む（[標準ライブラリ §2.2.8](./stdlib.md#_2-2-8-time)）：その文法の ISO 8601 テキストはそれが指す時刻であり、JSON の数値はそのミリ秒数（整数、または storage が復元したときの有限でない数値）である。それ以外は、文字列で書いた数値も含めてその位置で拒否される：`"1772877600000"` は `Time.parse` が読むテキストではないので、`{"at": "1772877600000"}` は `decode failed: expected Time at .at` になり、コロンのないオフセット（`"+0000"`）も同じである。検査が渡す値はテキストのあった位置に時刻を持つので、`.ok` は `plus`・`diff`・`to-ms` と比較演算子が読める `Time` を受け取る。`T` 自体が `Time` であるときも同じで、本文 `"2026-03-07T10:00:00Z"` を `Time` として読むとその時刻になる。
 
