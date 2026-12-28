@@ -47,11 +47,11 @@ describe("two requests one reducer started, under no policy", () => {
 });
 
 /** One `work` effect under `policy`, reducers that emit it, and two that cancel the ids they kept. */
-function workApp(policy: string): string {
+function workApp(policy: string, cap = "http.get"): string {
   return `slot idA : EffectId = EffectId.none
 slot idB : EffectId = EffectId.none
 slot log : Text     = ""
-effect work cap=http.get in=Text out=Result(Text, HttpError)
+effect work cap=${cap} in=Text out=Result(Text, HttpError)
             ${policy}
             map-request={url: "/work/" + $1, decode: Decoder.Text}
 effect cancelWork cap=http.cancel in=EffectId out=Unit
@@ -77,17 +77,18 @@ tile GoMixBtn  = button(text="GoMix", onClick=goMix)
 tile StopABtn  = button(text="StopA", onClick=stopA)
 tile StopBBtn  = button(text="StopB", onClick=stopB)
 tile App = column(GoABtn, GoBBtn, AgainABtn, GoAllBtn, GoMixBtn, StopABtn, StopBBtn, text("log:" + log))
-app M caps=[http.get, http.cancel] routes={"/" -> App, "/404" -> App} init=[]`;
+app M caps=[${cap}, http.cancel] routes={"/" -> App, "/404" -> App} init=[]`;
 }
 
 describe("`emit cancel(idA)` aborts request A alone while B is in flight too", () => {
   it.each([
-    ["no policy", ""],
-    ["once", "policy=once"],
-    ["throttle", "policy=throttle(5ms)"],
-    ["debounce", "policy=debounce(5ms)"],
-  ])("%s", async (_label, policy) => {
-    const app = await loadSource(workApp(policy));
+    ["no policy", "", "http.get"],
+    ["once", "policy=once", "http.get"],
+    ["throttle", "policy=throttle(5ms)", "http.get"],
+    // A read under `debounce` would give A up as B goes out.
+    ["debounce, of an effect that writes", "policy=debounce(5ms)", "http.post"],
+  ])("%s", async (_label, policy, cap) => {
+    const app = await loadSource(workApp(policy, cap));
     const held: Held[] = [];
     double = stubFetch(holdEach(held));
     await withMounted(app, async (root) => {
