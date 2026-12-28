@@ -19,6 +19,7 @@ type KumikiError = {
   laterScope?: NestedScopeKind;   // E0103 のみ：名前を宣言するスコープが、参照より後に始まる
   untaggedType?: string;          // E0116 の `undef-variant` のみ：タグが書かれた位置で宣言された、union でない型
   nearestSection?: string;        // E0714 のみ：キーを書き換える先の、ただ 1 つのセクション
+  followsFrom?: string;           // `check --json` の E0801 のみ：絞り込みフラグが外した、この診断と同じことを述べる診断のコード
 };
 
 type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-expr";
@@ -28,11 +29,11 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 
 `kumiki check` は各診断を、重大度で始まる 1 行で出力する：`<severity> <code> <kind> at <line>:<col>: <message>`。たとえば `error E0103 undef-ref at 4:30: Reference to undefined name "totl"` や `warning W0212 ui-event-tile-mismatch at 2:17: …`。複数ファイルのプログラム（[言語コア §1.1.2](./language.md#_1-1-2-the-files-of-a-program)）では位置が `at tasks/task.kumiki:4:30` のようにファイルで始まり、行はそのファイルの中での行である。重大度の語は `severity` フィールドそのものなので、読み手はコードの先頭文字が何を表すかを知らなくても、助言の診断と失敗とを見分けられる。`build`・`test`・`smoke`・`run`・`replay` も同じ形で診断を出力する。`fix` も、一覧にする診断をすべてこの形で行頭から出力する。パッチを提案する診断（その下に字下げした `fix: …` の行で編集を示す）、パッチのないエラー（後ろに `[<reason>]` が付く）、残ったエラー、警告、そして `--auto-patch` ではコンパイルエラーと、拒否したパッチが持ち込むはずだったエラーである。MCP の `kumiki_fix` のドライランも同じ形で一覧にし、パッチのないエラーの後ろには `(no auto-patch)` が付く。JSON で答える MCP ツールは、代わりに各診断に `severity` を載せる。
 
-パースエラーは `ParseError`（`message` + `pos`）、字句エラーは `LexError` として `throw` される。どちらも `code` を持たない — その段は最初のエラーで停止するので、コードが指し示すべき診断の集合が存在しない。出力そのものが診断の集合であるツール（ビルドの報告 — `kumiki build` はそれをチェッカの診断と同じ形で表示する — 、`kumiki fix` のロールバック報告、MCP ツールの JSON エンベロープ）は、「診断ゼロ = クリーン」が保たれるように [E0000](#e0000-parse-error) を合成する。MCP ツールの JSON に含まれる診断はすべて `severity` を持ち、省略されない。クライアントは上記の既定値を知らなくてよい。
+パースエラーは `ParseError`（`message` + `pos`）、字句エラーは `LexError` として `throw` される。どちらも `code` を持たない — その段は最初のエラーで停止するので、コードが指し示すべき診断の集合が存在しない。出力そのものが診断の集合であるツール（ビルドの報告 — `kumiki build` はそれをチェッカの診断と同じ形で表示する — 、`kumiki fix` のロールバック報告、MCP ツールの JSON エンベロープ）は、「診断ゼロ = クリーン」が保たれるように [E0000](#e0000-parse-error) を合成する。`kumiki check --json` と MCP ツールの JSON に含まれる診断はすべて `severity` を持ち、省略されないので、クライアントは上記の既定値を知らなくてよい。位置は `line` と `col` で持つ。`kumiki check --json` は、診断のある `file` と `definition` を加える（[AI 編集 §9.6](./ai-edit.md#_9-6-error-codes-and-automatic-repair)）。
 
 チェッカのコードは `packages/compiler/src/typecheck.ts` と `packages/compiler/src/typecheck/` 配下のモジュールから発行され、`E0000` は `packages/compiler/src/compile.ts` の `parseFailure` が組み立て、上記のツールがそれを呼ぶ。
 
-診断のなかには、どの修正が当てはまるか、あるいはどれも当てはまらないかを示すフィールドを持つものがあり、`kumiki fix` はメッセージではなくそのフィールドを読んで修正を選ぶ：[E0129](#e0129-unrendered-arg) の `unrendered`、[E0218](#e0218-for-over-non-list) の `accessor`、[E0103](#e0103-undef-ref-undef-slot) の `endedScope` または `laterScope`、[E0116](#e0116-undef-call-undef-variant-undef-qualifier) の `undef-variant` の `untaggedType`、[E0714](#e0714-test-section-unknown) の `nearestSection` である。どれも当てはまらない診断には現れないので、フィールドがないことにも意味がある。たとえばスコープのフィールドをどちらも持たない E0103 は、ただの綴り間違いとして読まれる。MCP ツールの JSON はそのフィールドを診断にそのまま載せるので、クライアントはメッセージの文面を照合せず、フィールドからどの修正が当てはまるかを見分けられる。
+診断のなかには、どの修正が当てはまるか、あるいはどれも当てはまらないかを示すフィールドを持つものがあり、`kumiki fix` はメッセージではなくそのフィールドを読んで修正を選ぶ：[E0129](#e0129-unrendered-arg) の `unrendered`、[E0218](#e0218-for-over-non-list) の `accessor`、[E0103](#e0103-undef-ref-undef-slot) の `endedScope` または `laterScope`、[E0116](#e0116-undef-call-undef-variant-undef-qualifier) の `undef-variant` の `untaggedType`、[E0714](#e0714-test-section-unknown) の `nearestSection` である。どれも当てはまらない診断には現れないので、フィールドがないことにも意味がある。たとえばスコープのフィールドをどちらも持たない E0103 は、ただの綴り間違いとして読まれる。`kumiki check --json` と MCP ツールは、そのフィールドを診断にそのまま載せるので、クライアントはメッセージの文面を照合せず、フィールドからどの修正が当てはまるかを見分けられる。
 
 ## コード体系
 
@@ -48,7 +49,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 | `E08xx` | ランタイムハザード（コンパイルは通るが実行で壊れる書き方） |
 | `W02xx` | 非致命的な警告（ビルドは成功する） |
 
-## 自動修正のカバレッジ
+## 自動修正のカバレッジ {#auto-patch-coverage}
 
 `kumiki fix`（および `kumiki fix --apply`）は、診断の一部についてソースを決定的に書き換える。適用されたパッチはすべて回帰ゲートを通る：合成後のソースを再パース・再型検査してから書き込みを確定し、結果に新しい失敗が入るか、既存の失敗を 1 つも解消できなかった場合はロールバックする。
 

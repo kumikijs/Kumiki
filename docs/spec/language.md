@@ -1179,8 +1179,8 @@ is a Map literal keyed by one, such as `{Decoder.Text: 1}`
 
 - **A flat global namespace**
 - A separate namespace per layer
-- References are **written by name** and resolved to a content-hash when stored in the CRDT graph
-- Rename = a CRDT op that gives a definition a new name and updates the references to it. The hash of the definition, and of every definition referencing it, stays the same
+- References are **written by name** and resolved within the layer the place calls for. A definition also has a content-hash, in which a reference counts as the hash of what it names
+- Rename = an op that gives a definition a new name and updates the references to it. The hash of the definition, and of every definition referencing it, stays the same
 
 → [AI Editing](./ai-edit.md)
 
@@ -1189,7 +1189,7 @@ is a Map literal keyed by one, such as `{Decoder.Text: 1}`
 ## 1.11 content-hash Computation
 
 ```
-hash(def) = blake3(
+hash(def) = sha256(
     canonical(def.body)
   ⊕ hash(direct-dependency-1)
   ⊕ hash(direct-dependency-2)

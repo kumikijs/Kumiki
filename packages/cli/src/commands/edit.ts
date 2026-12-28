@@ -5,7 +5,8 @@ import { WARN_SKIPPED } from "./_shared/op-log.ts";
 import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage, parseJsonOrExit, printOrExit, requireValue } from "./_shared/usage.ts";
 
-const USAGE = "Usage: kumiki edit <file> <qname> <patch-json>";
+const USAGE =
+  "Usage: kumiki edit <file> <qname> <patch-json>\n       kumiki edit <file> <qname> --patch-file <path>";
 
 function loadPatch(positional: string | undefined, patchFile: string | undefined): unknown {
   if (patchFile !== undefined && positional !== undefined) {
@@ -23,8 +24,8 @@ export function registerEdit(program: Command): string {
   program
     .command("edit")
     .description("Apply a structured patch to a definition")
-    .argument("[file]", PROGRAM_ARG)
-    .argument("[qname]", "qualified name")
+    .argument("<file>", PROGRAM_ARG)
+    .argument("<qname>", "qualified name")
     .argument("[patch-json]", "inline JSON patch (prefer --patch-file for large patches)")
     .option(
       "--patch-file <path>",
@@ -34,8 +35,8 @@ export function registerEdit(program: Command): string {
     .allowExcessArguments(false)
     .action(
       (
-        file: string | undefined,
-        qname: string | undefined,
+        file: string,
+        qname: string,
         patchJson: string | undefined,
         options: { patchFile?: string },
       ) => {

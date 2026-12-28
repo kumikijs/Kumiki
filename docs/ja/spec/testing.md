@@ -15,7 +15,7 @@ test-def ::= 'test' identifier '=' test-expr
 test-expr ::= reducer-test | tile-test | episode-test | property-test
 ```
 
-`test` 定義は **6 つ目のレイヤ**。CRDT graph に格納され、`kumiki test` で実行される。本番ビルドには含まれない。
+`test` 定義は **6 つ目のレイヤ**。プログラムの中に、テストする定義と並べて書き、`kumiki test` で実行する。本番ビルドには含まれない。
 
 > **実装状況.** 実装済み：`reducer-test`、`tile-test`、`property-test`（[Property テスト](#_8-3-property-tests)）、`kumiki test` ランナー（名前 / `prefix*` フィルタ、テストごとの**時間**表示 `(1ms)` / `(100 cases, 23ms)`、`--coverage`、`--watch`）、`kumiki fix --auto-patch <test-name>`（[失敗テストからの修正](#_8-7-2-fixing-from-a-failing-test)）、`expect` の**ワイルドカード**（`<any-id>` / `<slots.X>`、[ワイルドカード](#_8-2-2-wildcards)）、`reducer-test` 内の **effect 結果モック**（`given.mocks`、[Effect mock](#_8-5-effect-mock)）、および `episode-test`（[Episode リプレイ](#_8-6-episode-replay)、ランタイムの [Episode Loop](./runtime.md#_10-5-episode-loop) に支えられる）。ランナーは `PASS` / `FAIL` 行と、失敗時に `expected` / `actual` / `diff at <path>`、およびスカラーのリーフを特定できる場合は値矢印（`"a" -> "b"`）を表示する。
 
@@ -626,11 +626,11 @@ FAIL  from-log-with-nothing-recorded (Nms)
 ## 8.7 ランナー
 
 ```bash
-kumiki test                    # 全テスト実行
-kumiki test reducer-test       # reducer-test のみ
-kumiki test addTodo-*          # ワイルドカードフィルタ
-kumiki test --watch            # 変更時に再実行
-kumiki test --coverage         # カバレッジ (reducer/effect/tile 単位)
+kumiki test app.kumiki               # 全テスト実行
+kumiki test app.kumiki addsOne       # その名前のテスト
+kumiki test app.kumiki 'adds*'       # 名前がそれで始まるテスト
+kumiki test app.kumiki --watch       # 変更時に再実行
+kumiki test app.kumiki --coverage    # カバレッジ (reducer/effect/tile 単位)
 ```
 
 各実行は渡されたファイルの `test` 定義だけを報告する。ひとつのプロセスでプログラムを次々に読み込む `--watch` の再実行や MCP の `kumiki_test` も同じである。`test` を持たないファイルは何も報告しない。フィルタがなければ、`kumiki test` は `no tests found` と出力し、`kumiki_test` は空の `results` を返す。フィルタがあれば、`kumiki test` は stderr に `no tests match "<filter>"` と出力して `1` で終了し、`kumiki_test` は空の `results` を `isError` 付きで返す。

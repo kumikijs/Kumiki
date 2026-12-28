@@ -2,7 +2,7 @@ export { describeCaughtPanic, HEADLESS_ACTION_KEYS, reportText } from "@kumikijs
 export { type BuildOptions, type BuildReport, buildFile } from "./commands/build.ts";
 export { type CheckScope, filterByScope } from "./commands/check.ts";
 export { type DevCmdOptions, devCmd, startDevServer } from "./dev.ts";
-export { formatDiagnostic } from "./diagnostic.ts";
+export { formatDiagnostic, type ProgramDiagnostic } from "./diagnostic.ts";
 export {
   type AutoPatch,
   applyFixPlan,
@@ -65,6 +65,7 @@ export {
   viewHash,
   viewHistory,
 } from "./mutate.ts";
+export { type DeclaredVerb, declaredCli } from "./program.ts";
 export {
   type DocRoots,
   docRoots,

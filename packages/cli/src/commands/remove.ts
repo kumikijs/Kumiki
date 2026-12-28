@@ -10,14 +10,14 @@ export function registerRemove(program: Command): string {
   program
     .command("remove")
     .description("Remove one or more definitions as one op")
-    .argument("[file]", PROGRAM_ARG)
+    .argument("<file>", PROGRAM_ARG)
     .argument(
-      "[qname...]",
+      "<qname...>",
       "qualified names; references between the named definitions do not refuse the op",
     )
     .option("--cascade", CASCADE_HELP)
     .allowExcessArguments(false)
-    .action((file: string | undefined, qnames: string[], options: { cascade?: boolean }) => {
+    .action((file: string, qnames: string[], options: { cascade?: boolean }) => {
       if (!file || qnames.length === 0 || qnames.includes("")) exitWithUsage(USAGE);
       const path = sourceFileArg(file);
       printOrExit(() =>

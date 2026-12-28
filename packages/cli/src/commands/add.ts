@@ -6,15 +6,16 @@ import { WARN_SKIPPED } from "./_shared/op-log.ts";
 import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage, printOrExit } from "./_shared/usage.ts";
 
-const USAGE = "Usage: kumiki add <file> <layer> <name> <body> [--file <path>]";
+const USAGE =
+  "Usage: kumiki add <file> <layer> <name> <body> [--file <path>]\n       kumiki add <file> <layer> <name> --body-file <path> [--file <path>]";
 
 export function registerAdd(program: Command): string {
   program
     .command("add")
     .description("Add a new definition to a program")
-    .argument("[file]", PROGRAM_ARG)
-    .addArgument(new Argument("[layer]", "kind of definition to add").choices([...LAYERS]))
-    .argument("[name]", "definition name")
+    .argument("<file>", PROGRAM_ARG)
+    .addArgument(new Argument("<layer>", "kind of definition to add").choices([...LAYERS]))
+    .argument("<name>", "definition name")
     .argument(
       "[body...]",
       "body tokens: a tile's clauses or a type's parameters, if any, go first (joined by spaces; prefer --body-file for multi-line)",
@@ -27,9 +28,9 @@ export function registerAdd(program: Command): string {
     .allowExcessArguments(false)
     .action(
       async (
-        file: string | undefined,
-        layer: string | undefined,
-        name: string | undefined,
+        file: string,
+        layer: string,
+        name: string,
         rest: string[],
         options: { bodyFile?: string; file?: string },
       ) => {

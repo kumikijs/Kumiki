@@ -4,11 +4,10 @@
 
 ## 10.1 コンパイルパイプライン
 
-8 つのフェーズがあり、それぞれが自分の担当するエラーを次へ渡さずに弾く:
+7 つのフェーズがあり、それぞれが自分の担当するエラーを次へ渡さずに弾く:
 
 | フェーズ | 生成物 | 弾くもの |
 |---|---|---|
-| project (selector) | kumiki source — CRDT graph store のテキスト断面 | — |
 | parse | AST | — |
 | 名前解決 | resolved AST | `undef-ref`、dangling 参照 |
 | 型検査 | typed AST | `type-mismatch`、refinement 違反 |
@@ -1178,11 +1177,11 @@ Cloudflare Workers / Vercel Edge 等での SSR：
 ## 10.7 開発サーバ {#_10-7-development-server}
 
 ```bash
-kumiki dev                          # 開発サーバ起動
-kumiki dev --port 5173
-kumiki dev --episode-log ./eps.log
-kumiki dev --strict-a11y
-kumiki dev --base /my-app/          # オリジンの下のパスでアプリを配信
+kumiki dev app.kumiki                          # 開発サーバ起動
+kumiki dev app.kumiki --port 5173
+kumiki dev app.kumiki --episode-log ./eps.log
+kumiki dev app.kumiki --strict-a11y
+kumiki dev app.kumiki --base /my-app/          # オリジンの下のパスでアプリを配信
 ```
 
 サーバはどのパスのページ読み込みにもアプリを返すので、再読み込みしても表示中のルートに留まる。`--base` を付けると、同じ `--base` でのビルドと同じく、アプリとそのモジュールとパネルを[ベースパス](./routing.md#_3-3-5-base-path)の下で配信する。

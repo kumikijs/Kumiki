@@ -4,11 +4,10 @@ For runtime implementers, this defines the compilation pipeline and the executio
 
 ## 10.1 Compilation Pipeline
 
-Eight stages, each rejecting its own class of error before the next one runs:
+Seven stages, each rejecting its own class of error before the next one runs:
 
 | Stage | Produces | Rejects |
 |---|---|---|
-| project (selector) | Kumiki source — a text view of the CRDT graph store | — |
 | parse | AST | — |
 | name resolution | resolved AST | `undef-ref`, dangling references |
 | type check | typed AST | `type-mismatch`, refinement violations |
@@ -1251,11 +1250,11 @@ SSR on Cloudflare Workers / Vercel Edge, etc.:
 ## 10.7 Development Server
 
 ```bash
-kumiki dev                          # start the development server
-kumiki dev --port 5173
-kumiki dev --episode-log ./eps.log
-kumiki dev --strict-a11y
-kumiki dev --base /my-app/          # serve the app under a path of the origin
+kumiki dev app.kumiki                          # start the development server
+kumiki dev app.kumiki --port 5173
+kumiki dev app.kumiki --episode-log ./eps.log
+kumiki dev app.kumiki --strict-a11y
+kumiki dev app.kumiki --base /my-app/          # serve the app under a path of the origin
 ```
 
 The server answers a page load at any path with the app, so a reload stays on the route it is on. `--base` serves the app, its modules and its panel under the [base path](./routing.md#_3-3-5-base-path), as the build with that `--base` is.

@@ -45,6 +45,36 @@ function registrarsFor(argv: readonly string[]): typeof REGISTRARS {
   return named.length > 0 ? named : REGISTRARS;
 }
 
+/** A verb as the program declares it, such as `patch apply` with `["<file>", "<ops-file>"]`. */
+export type DeclaredVerb = {
+  name: string;
+  /** Each as help shows it: `<file>`, `[layer]` where it may be left out, `<qname...>` for several. */
+  args: string[];
+  /** Each option's flags, with the value it takes: `--json`, `--file <path>`. */
+  options: string[];
+};
+
+/** Every verb of the CLI, and the options `kumiki` takes on its own. */
+export async function declaredCli(): Promise<{ options: string[]; verbs: DeclaredVerb[] }> {
+  const { program } = await buildProgram([]);
+  return { options: optionsOf(program), verbs: verbsUnder(program, "") };
+}
+
+const optionsOf = (command: Command): string[] => command.options.map(({ flags }) => flags);
+
+/** A command that only holds others, as `patch` does, is named by them. */
+function verbsUnder(parent: Command, prefix: string): DeclaredVerb[] {
+  return parent.commands.flatMap((command) => {
+    const name = `${prefix}${command.name()}`;
+    if (command.commands.length > 0) return verbsUnder(command, `${name} `);
+    const args = command.registeredArguments.map((arg) => {
+      const shown = arg.variadic ? `${arg.name()}...` : arg.name();
+      return arg.required ? `<${shown}>` : `[${shown}]`;
+    });
+    return [{ name, args, options: optionsOf(command) }];
+  });
+}
+
 async function buildProgram(
   argv: readonly string[],
 ): Promise<{ program: Command; usages: ReadonlyMap<string, string> }> {

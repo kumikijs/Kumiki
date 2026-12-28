@@ -1159,8 +1159,8 @@ items.fold(0, $1 + $2.price)               # ($1: acc, $2: elem)
 
 - **フラットなグローバル名前空間**
 - レイヤごとに別名前空間
-- 参照は **名前で書き**、CRDT graph 保存時に content-hash に解決
-- リネーム = 定義に新しい名前を付け、それへの参照を更新する CRDT op。その定義と、それを参照するすべての定義の hash は変わらない
+- 参照は **名前で書き**、その位置が求めるレイヤの中で解決する。定義は content-hash も持ち、その計算では参照を参照先の hash として数える
+- リネーム = 定義に新しい名前を付け、それへの参照を更新する op。その定義と、それを参照するすべての定義の hash は変わらない
 
 → [AI 編集](./ai-edit.md)
 
@@ -1169,7 +1169,7 @@ items.fold(0, $1 + $2.price)               # ($1: acc, $2: elem)
 ## 1.11 content-hash 計算
 
 ```
-hash(def) = blake3(
+hash(def) = sha256(
     canonical(def.body)
   ⊕ hash(direct-dependency-1)
   ⊕ hash(direct-dependency-2)

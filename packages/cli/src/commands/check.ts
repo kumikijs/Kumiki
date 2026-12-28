@@ -1,8 +1,8 @@
-import { check, type KumikiError, severityOf } from "@kumikijs/compiler";
-import { resolveBuiltinIcons } from "@kumikijs/compiler/node";
+import { check, type KumikiError, parseFailure, severityOf } from "@kumikijs/compiler";
+import { readProgram, resolveBuiltinIcons } from "@kumikijs/compiler/node";
 import type { Command } from "commander";
-import { formatDiagnostic } from "../diagnostic.ts";
-import { load } from "../store.ts";
+import { diagnosticInProgram, formatDiagnostic, type ProgramDiagnostic } from "../diagnostic.ts";
+import { loadSource, type Store } from "../store.ts";
 import { plural } from "../text.ts";
 import { capsFor } from "./_shared/caps.ts";
 import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
@@ -10,7 +10,7 @@ import { applyStrictFlags } from "./_shared/strict-flags.ts";
 import { exitWithUsage } from "./_shared/usage.ts";
 
 const USAGE =
-  "Usage: kumiki check <input.kumiki> [--strict-a11y] [--strict-icons] [--strict-selector-id] [--types] [--refs] [--effects]";
+  "Usage: kumiki check <file> [--json] [--strict-a11y] [--strict-icons] [--strict-selector-id] [--types] [--refs] [--effects]";
 
 export type CheckScope = "types" | "refs" | "effects";
 
@@ -42,15 +42,22 @@ function withoutRepeats(reported: KumikiError[]): KumikiError[] {
   return reported.filter((d) => d.followsFrom === undefined || !codes.has(d.followsFrom));
 }
 
-export async function checkCmd(
-  inputArg: string,
-  strictA11y: boolean,
-  strictIcons: boolean,
-  strictSelectorId: boolean,
-  scopes: readonly CheckScope[],
-): Promise<void> {
+const printJson = (diagnostics: readonly ProgramDiagnostic[]): void =>
+  console.log(JSON.stringify(diagnostics, null, 2));
+
+async function checkCmd(inputArg: string, options: CheckOptions): Promise<void> {
   const inputPath = sourceFileArg(inputArg);
-  const store = load(inputPath);
+  const source = readProgram(inputPath);
+  let store: Store;
+  try {
+    store = loadSource(source);
+  } catch (e) {
+    if (!options.json) throw e;
+    printJson([diagnosticInProgram(inputPath, undefined, parseFailure(e))]);
+    process.exitCode = 1;
+    return;
+  }
+  const { strictA11y = false, strictIcons = false, strictSelectorId = false } = options;
   let iconNames: string[] = [];
   if (strictIcons) {
     const registry = await resolveBuiltinIcons(inputPath);
@@ -70,20 +77,22 @@ export async function checkCmd(
     capabilities: capsFor(inputPath),
     followOns: true,
   });
-  const filtered = withoutRepeats(filterByScope(all, scopes));
+  const filtered = withoutRepeats(filterByScope(all, scopesFrom(options)));
   const warnings = filtered.filter((d) => severityOf(d) === "warning");
   const errors = filtered.filter((d) => severityOf(d) === "error");
-  for (const d of [...warnings, ...errors]) {
-    console.error(formatDiagnostic(d));
-  }
-  if (errors.length > 0) {
-    process.exitCode = 1;
+  const reported = [...warnings, ...errors];
+  if (errors.length > 0) process.exitCode = 1;
+  if (options.json) {
+    printJson(reported.map((d) => diagnosticInProgram(inputPath, store, d)));
     return;
   }
+  for (const d of reported) console.error(formatDiagnostic(d));
+  if (errors.length > 0) return;
   console.log(warnings.length > 0 ? `ok (${plural(warnings.length)})` : "ok");
 }
 
 type CheckOptions = {
+  json?: boolean;
   strictA11y?: boolean;
   strictIcons?: boolean;
   strictSelectorId?: boolean;
@@ -106,20 +115,18 @@ export function registerCheck(program: Command): string {
     .description(
       "Typecheck / validate a program. The narrowing flags below compose (giving two reports both bands) and always also report structure (E00*), opt-in checks (E07*) and runtime hazards (E08*), which no narrowing selects.",
     )
-    .argument("[input]", PROGRAM_ARG)
+    .argument("<file>", PROGRAM_ARG)
+    .option(
+      "--json",
+      "print the diagnostics on stdout as one JSON array, each with its file and definition",
+    )
     .option("--types", "narrow to type errors (E02*/E04*/E06*)")
     .option("--refs", "narrow to reference errors (E01*)")
     .option("--effects", "narrow to effect errors (E03*)")
     .allowExcessArguments(false)
-    .action(async (input: string | undefined, options: CheckOptions) => {
+    .action(async (input: string, options: CheckOptions) => {
       if (!input) exitWithUsage(USAGE);
-      await checkCmd(
-        input,
-        Boolean(options.strictA11y),
-        Boolean(options.strictIcons),
-        Boolean(options.strictSelectorId),
-        scopesFrom(options),
-      );
+      await checkCmd(input, options);
     });
   applyStrictFlags(cmd);
   return USAGE;

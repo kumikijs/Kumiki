@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { CASCADE_HELP } from "../src/mutate.ts";
+import { declaredCli } from "../src/program.ts";
 import { runCli, SPAWN } from "./helpers/cli.ts";
 
 const VERBS = ["list", "view", "refs", "remove", "rename", "lock", "unlock", "patch"];
+const { options, verbs } = await declaredCli();
+const TAKING_A_PROGRAM = verbs.filter(({ args }) => args[0] === "<file>");
 
 describe("verb registration", () => {
   it.each(VERBS)("%s answers --help with its own usage", SPAWN, (verb) => {
@@ -11,11 +14,17 @@ describe("verb registration", () => {
     expect(out).toContain(`kumiki ${verb}`);
   });
 
-  it.each(VERBS)("%s exits 2 with its usage when required arguments are missing", SPAWN, (verb) => {
-    const { out, code } = runCli([verb]);
-    expect(code).toBe(2);
-    expect(out).toContain(`kumiki ${verb}`);
-  });
+  it.each(TAKING_A_PROGRAM)(
+    "$name exits 2 without a program, and its usage names each option",
+    SPAWN,
+    ({ name, options }) => {
+      const { stdout, stderr, code } = runCli(name.split(" "));
+      expect(code).toBe(2);
+      expect(stdout).toBe("");
+      expect(stderr).toContain(`kumiki ${name} <file>`);
+      for (const flag of options) expect(stderr).toContain(flag.split(" ")[0]);
+    },
+  );
 
   // `skills author` forgets `get`, so `author` reaches the default `list` as an extra argument.
   it.each([
@@ -53,7 +62,6 @@ const EVERY_VERB = [
   "skills",
   "explain",
   "spec",
-  "help",
 ];
 
 const listedVerbs = (help: string): string[] =>
@@ -66,7 +74,31 @@ describe.each([
 ])("kumiki with %s", (_, args) => {
   it("lists every verb, in the order the program registers them", SPAWN, () => {
     const { out } = runCli(args);
-    expect(listedVerbs(out)).toEqual(EVERY_VERB);
+    expect(listedVerbs(out)).toEqual([...EVERY_VERB, "help"]);
+  });
+});
+
+describe("declaredCli", () => {
+  it("has every verb, a verb of several by each of them, and the CLI's own options", () => {
+    const named = [...new Set(verbs.map(({ name }) => name.split(" ")[0]))];
+    expect(named).toEqual(EVERY_VERB);
+    expect(verbs.map(({ name }) => name).filter((name) => name.includes(" "))).toEqual([
+      "patch apply",
+      "patch revert",
+      "skills list",
+      "skills get",
+    ]);
+    expect(options).toEqual(["-V, --version"]);
+  });
+
+  it("gives what a verb needs, what it can do without, and the value an option takes", () => {
+    const declared = Object.fromEntries(verbs.map(({ name, ...rest }) => [name, rest]));
+    expect(declared.add).toEqual({
+      args: ["<file>", "<layer>", "<name>", "[body...]"],
+      options: ["--body-file <path>", "--file <path>"],
+    });
+    expect(declared.remove).toEqual({ args: ["<file>", "<qname...>"], options: ["--cascade"] });
+    expect(declared["skills list"]).toEqual({ args: [], options: [] });
   });
 });
 

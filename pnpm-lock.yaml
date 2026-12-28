@@ -245,6 +245,9 @@ importers:
       '@happy-dom/global-registrator':
         specifier: 'catalog:'
         version: 21.0.4
+      '@kumikijs/cli':
+        specifier: workspace:*
+        version: link:../packages/cli
       '@kumikijs/mcp':
         specifier: workspace:*
         version: link:../packages/mcp

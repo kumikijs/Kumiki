@@ -16,7 +16,7 @@ You do not have to read it end to end. [Language Core](./language.md) is the one
 | [HTTP / Storage](./http.md) | HTTP / Storage effects and policies (latest / debounce / once …) |
 | [Lifecycle](./lifecycle.md) | Lifecycle, capabilities, error boundaries, suspense |
 | [Runtime](./runtime.md) | Runtime implementation guide (signal graph, mount, dispatch, dispose) |
-| [AI Editing](./ai-edit.md) | AI editing API, CRDT ops, referential integrity |
+| [AI Editing](./ai-edit.md) | AI editing API, edit ops, referential integrity |
 | [Testing](./testing.md) | Testing strategy |
 | [Error Codes](./errors.md) | Error code catalog (E0000..E08xx) |
 
@@ -43,7 +43,7 @@ A cell links to the section that specifies that intersection; `—` means the di
 | [Errors](./errors.md) | [E02xx](./errors.md#e02xx-—-types) | [E01xx](./errors.md#e01xx-—-name-resolution) | [E03xx](./errors.md#e03xx-—-capabilities-and-purity) | [E06xx](./errors.md#e06xx-—-reducer-write-rules) | [E04xx](./errors.md#e04xx-—-motion) [E07xx](./errors.md#e07xx-—-opt-in-checks-a11y-strict-icons-testing-dsl-invariants) | [E03xx](./errors.md#e03xx-—-capabilities-and-purity) [E08xx](./errors.md#e08xx-—-runtime-hazards) | [E00xx](./errors.md#e00xx-—-structure) |
 <!-- matrix:end -->
 
-AI-editing CRDT ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-3-1-op-kinds)) apply uniformly to definitions of every layer; the matrix row lists only the layer-specific sections.
+AI-editing ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-3-1-op-kinds)) apply uniformly to definitions of every layer; the matrix row lists only the layer-specific sections.
 :::
 
 ::: details Diagnostic codes — every code in Error Codes, by layer and feature

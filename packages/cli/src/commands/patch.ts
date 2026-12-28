@@ -19,10 +19,10 @@ export function registerPatch(program: Command): string {
   patch
     .command("apply")
     .description("Replay an ops.jsonl file against <file>")
-    .argument("[file]", PROGRAM_ARG)
-    .argument("[ops-file]", "ops JSONL file")
+    .argument("<file>", PROGRAM_ARG)
+    .argument("<ops-file>", "ops JSONL file")
     .allowExcessArguments(false)
-    .action((file: string | undefined, opsFile: string | undefined) => {
+    .action((file: string, opsFile: string) => {
       if (!file || !opsFile) exitWithUsage(APPLY_USAGE);
       const path = sourceFileArg(file);
       printOrExit(() =>
@@ -33,10 +33,10 @@ export function registerPatch(program: Command): string {
   patch
     .command("revert")
     .description("Revert a previously-applied op by id")
-    .argument("[file]", PROGRAM_ARG)
-    .argument("[op-id]", "the op id to revert")
+    .argument("<file>", PROGRAM_ARG)
+    .argument("<op-id>", "the op id to revert")
     .allowExcessArguments(false)
-    .action((file: string | undefined, opId: string | undefined) => {
+    .action((file: string, opId: string) => {
       if (!file || !opId) exitWithUsage(REVERT_USAGE);
       const path = sourceFileArg(file);
       printOrExit(() => {
