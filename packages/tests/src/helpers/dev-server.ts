@@ -2,6 +2,9 @@ import { spawn } from "node:child_process";
 import { lookup } from "node:dns/promises";
 import { once } from "node:events";
 import { get } from "node:http";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { createLogger, createServer, type PluginOption } from "vite";
 
 /**
  * node:http rather than fetch: the test setup replaces fetch with a fixture-only double. The server
@@ -63,5 +66,42 @@ export async function withDevServer(
       child.kill();
       await once(child, "exit");
     }
+  }
+}
+
+/**
+ * The modules the page of the project at `root` loads from a cold `vite` dev server, starting at
+ * `entry`, with the plugin the project has installed. `warn` is told what the server warns of.
+ */
+export async function servedModules(
+  root: string,
+  entry: string,
+  warn: (message: string) => void,
+): Promise<{ url: string; code: string }[]> {
+  const installed = join(root, "node_modules", "@kumikijs", "vite", "dist", "index.js");
+  const { kumiki }: { kumiki: () => PluginOption } = await import(pathToFileURL(installed).href);
+  const logger = createLogger("silent");
+  logger.warn = warn;
+  const server = await createServer({
+    root,
+    configFile: false,
+    customLogger: logger,
+    plugins: [kumiki()],
+    server: { port: 0 },
+  });
+  try {
+    await server.listen();
+    const { client } = server.environments;
+    const loaded = new Map<string, string>();
+    const load = async (url: string): Promise<void> => {
+      if (loaded.has(url)) return;
+      loaded.set(url, (await client.transformRequest(url))?.code ?? "");
+      const module = await client.moduleGraph.getModuleByUrl(url);
+      for (const imported of module?.importedModules ?? []) await load(imported.url);
+    };
+    await load(entry);
+    return Array.from(loaded, ([url, code]) => ({ url, code }));
+  } finally {
+    await server.close();
   }
 }

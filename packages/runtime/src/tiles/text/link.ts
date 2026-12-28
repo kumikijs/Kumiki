@@ -1,7 +1,7 @@
 import type { TileNode, TilePatcher, TileProps, TileRenderer } from "../../core.ts";
 import { getRenderingApp, resolveApp, warnUnresolvedEvent } from "../../core.ts";
 import { basePath, underBase } from "../../route-target.ts";
-import { refusal, type TargetDisposition, targetDisposition } from "../../router.ts";
+import { refusal, targetDisposition } from "../../router.ts";
 
 type LinkState = { to: string; external: boolean; base: string | undefined };
 
@@ -13,14 +13,9 @@ function isExternal(props?: TileProps): boolean {
 
 const warnedLink = new WeakMap<Element, string>();
 
-function warnLink(a: HTMLAnchorElement, to: string, disposition: TargetDisposition): void {
+function warnLink(a: HTMLAnchorElement, to: string, what: string): void {
   if (warnedLink.get(a) === to) return;
   warnedLink.set(a, to);
-  const what =
-    disposition === "browser"
-      ? "is outside this app; the router cannot serve it, so the browser navigates it " +
-        "(add `{external: true}`)"
-      : `was ignored: ${refusal(to)}`;
   console.warn(
     `kumiki: link ${JSON.stringify(a.textContent ?? "")} -> ${JSON.stringify(to)} ${what}`,
   );
@@ -57,18 +52,32 @@ export const linkTile: TileRenderer<"link"> = (node) => {
     const disposition = targetDisposition(to, state?.base);
     if (disposition === "unsafe") {
       e.preventDefault();
-      warnLink(a, to, disposition);
+      warnLink(a, to, `was ignored: ${refusal(to)}`);
       return;
     }
     // The router has no route for an external link or another origin, so the browser keeps the click.
     if (state?.external) return;
     if (disposition === "browser") {
-      warnLink(a, to, disposition);
+      warnLink(
+        a,
+        to,
+        "is outside this app; the router cannot serve it, so the browser navigates it " +
+          "(add `{external: true}`)",
+      );
       return;
     }
     const app = resolveApp(a);
     if (!app) {
       warnUnresolvedEvent(a, "link click; falling back to native navigation");
+      return;
+    }
+    if (app._unrouted) {
+      warnLink(
+        a,
+        to,
+        "loads a page: the runtime this app carries has no `createNavigation` and `routing` to " +
+          'follow it in place. Give `mount` the ones that "@kumikijs/runtime/parts" exports.',
+      );
       return;
     }
     e.preventDefault();

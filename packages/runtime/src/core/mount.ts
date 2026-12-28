@@ -32,7 +32,7 @@ import { makeMappingTileCtx, type TileElementMap } from "./tile-ctx.ts";
 import {
   type AppShape,
   type CloseOnDispose,
-  type CoreParts,
+  type CoreMountOptions,
   type HoldLeave,
   type MountedApp,
   type MountHandle,
@@ -132,7 +132,7 @@ function mountUnstartable(
 export function mountCore(
   app: AppShape,
   target: HTMLElement,
-  options: MountOptions & Partial<CoreParts> = {},
+  options: CoreMountOptions = {},
 ): MountHandle {
   const running = mountedShapes.get(app);
   if (running) {
@@ -286,14 +286,14 @@ export function mountCore(
     motion?.setSettling(repaint);
     if (repaint) forgetRefusedBindsWithin(app, target);
     let newMap: TileElementMap = new WeakMap();
-    let tileCtx = makeMappingTileCtx(tiles, newMap);
+    let tileCtx = makeMappingTileCtx(tiles, newMap, options.onTile);
     let dom: HTMLElement | null = null;
     let renderedTree: TileNode | null = null;
     let touched: string[] = [];
     let panicked = false;
     const fullRender = (tree: TileNode): HTMLElement => {
       newMap = new WeakMap();
-      tileCtx = makeMappingTileCtx(tiles, newMap);
+      tileCtx = makeMappingTileCtx(tiles, newMap, options.onTile);
       return tileCtx.render(tree);
     };
     try {
@@ -619,6 +619,7 @@ export function mountCore(
     return true;
   };
   seams._navigate = (path, replace) => navigation?.navigate(path, !!replace);
+  seams._unrouted = !navigation;
   seams._holdLeave = (close) => navigation?.holdLeave(close, emittingFor);
   const closeOnDispose = new Set<() => void>();
   seams._closeOnDispose = (close) => {

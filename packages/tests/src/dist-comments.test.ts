@@ -38,12 +38,12 @@ describe("published dist comments", () => {
   });
 
   it("keeps the tree-shaking annotations in the runtime bundle", () => {
-    expect(runtimeDist("index.js")).toMatch(/\/\* @__PURE__ \*\//);
+    expect(runtimeDist("bundle.js")).toMatch(/\/\* @__PURE__ \*\//);
   });
 });
 
-describe("the runtime's dist/index.js stays inlineable", () => {
-  const bundle = runtimeDist("index.js");
+describe("the runtime's dist/bundle.js stays inlineable", () => {
+  const bundle = runtimeDist("bundle.js");
 
   it("is not minified", () => {
     const lines = bundle.split("\n");

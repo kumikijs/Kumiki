@@ -1,5 +1,6 @@
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -322,18 +323,20 @@ app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
   });
 });
 
-// The runtime keeps module-level state, so the page works only if the dev
-// client and the app import it through one URL.
+// The runtime keeps module-level state, so the page works only if what the dev client imports of it
+// and what the app does are of one copy.
 describe("the runtime kumiki dev serves", () => {
   const RUNTIME = "@kumikijs/runtime";
+  /** What the dev client imports, and the two entry points a compiled app does. */
+  const ENTRIES = [RUNTIME, `${RUNTIME}/parts`, `${RUNTIME}/stdlib`] as const;
+  /** A literal of the runtime's core, so each module that has it is a copy of the core. */
+  const CORE_MARK = "__kumikiRenderPanic__";
   const requireHere = createRequire(import.meta.url);
   // Resolved per describe, not at collection, so a runtime that stops resolving fails these
   // cases alone rather than the whole file.
-  let pluginRuntime: string;
+  let pluginRuntime: string[];
   beforeAll(() => {
-    pluginRuntime = normalizePath(
-      createRequire(requireHere.resolve("@kumikijs/vite")).resolve(RUNTIME),
-    );
+    pluginRuntime = runtimeFrom(dirname(requireHere.resolve("@kumikijs/vite")));
   });
   /** The workspace links the runtime into this package, so a project here resolves the link. */
   const WORKSPACE_TMP = resolve(import.meta.dirname, "../test-tmp");
@@ -361,8 +364,10 @@ app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
     return dir;
   }
 
-  function runtimeFrom(dir: string): string {
-    return normalizePath(createRequire(join(dir, "package.json")).resolve(RUNTIME));
+  /** The files that {@link ENTRIES} are to a module in `dir`. */
+  function runtimeFrom(dir: string): string[] {
+    const { resolve: resolveFrom } = createRequire(join(dir, "package.json"));
+    return ENTRIES.map((entry) => normalizePath(resolveFrom(entry)));
   }
 
   /** Asked of the directories, not of `require`: the runner's `NODE_PATH` is not read by Vite. */
@@ -388,35 +393,35 @@ app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
     return { ...started, warned: warnings.join("\n") };
   }
 
-  function mountImport(code: string): string {
-    const m = /import\s*\{[^}]*\bmount\b[^}]*\}\s*from\s*"([^"]+)"/.exec(code);
-    if (!m?.[1]) throw new Error(`no import of mount in:\n${code}`);
-    return m[1];
-  }
-
   /**
-   * Requests the client, its app and the app's runtime as a browser would, then asks the server
-   * which file and pre-bundle served the runtime.
+   * Requests the client and every module it imports, as a browser would, and answers the files they
+   * are served from, the pre-bundle of each entry point of the runtime that has one, and how many
+   * of the modules have the runtime's core.
    */
   async function loadPage(server: ViteDevServer, url: string) {
-    const get = async (path: string) => {
+    const { moduleGraph, depsOptimizer } = server.environments.client;
+    const loaded = new Map<string, { file: string | null; code: string }>();
+    const load = async (path: string): Promise<void> => {
+      if (loaded.has(path)) return;
       const res = await fetch(new URL(path, url));
       expect(res.status, path).toBe(200);
-      return res.text();
+      const module = await moduleGraph.getModuleByUrl(path);
+      loaded.set(path, { file: module?.file ?? null, code: await res.text() });
+      for (const { url: imported } of module?.importedModules ?? []) {
+        // As the page asks for a module whose name is not a script's: without it, it is the text.
+        await load(imported.endsWith(".kumiki") ? `${imported}?import` : imported);
+      }
     };
-    const client = await get("/@kumiki-dev/client.ts");
-    const appUrl = /import\s+\w+\s+from\s*"([^"]+\.kumiki[^"]*)"/.exec(client)?.[1];
-    if (!appUrl) throw new Error(`the dev client imports no .kumiki module:\n${client}`);
-    const appCode = await get(appUrl);
-    const clientRuntime = mountImport(client);
-    const appRuntime = mountImport(appCode);
-    await get(appRuntime);
-    const env = server.environments.client;
-    const served = (await env.moduleGraph.getModuleByUrl(appRuntime))?.file;
-    const meta = env.depsOptimizer?.metadata;
+    await load("/@kumiki-dev/client.ts");
+
+    const meta = depsOptimizer?.metadata;
     expect(meta, "the client environment has a deps optimizer").toBeDefined();
-    const prebundle = meta?.optimized[RUNTIME] ?? meta?.discovered[RUNTIME];
-    return { clientRuntime, appRuntime, served, prebundle };
+    const modules = [...loaded.values()];
+    return {
+      files: modules.map(({ file }) => file),
+      prebundles: ENTRIES.map((entry) => meta?.optimized[entry] ?? meta?.discovered[entry]),
+      cores: modules.filter(({ code }) => code.includes(CORE_MARK)).length,
+    };
   }
 
   it("serves the plugin's runtime, without a warning, where the root cannot resolve one", async () => {
@@ -429,30 +434,36 @@ app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
     expect(warned).not.toContain("Failed to resolve dependency");
 
     const page = await loadPage(server, url);
-    expect(page.appRuntime).toBe(page.clientRuntime);
-    expect(page.served).toBe(pluginRuntime);
-    expect(page.prebundle).toBeUndefined();
+    expect(page.cores).toBe(1);
+    expect(page.files).toEqual(expect.arrayContaining(pluginRuntime));
+    expect(page.prebundles).toEqual(ENTRIES.map(() => undefined));
   });
 
   it("pre-bundles the runtime the project installed, once, for the client and the app", async () => {
     const dir = project();
     writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "p", private: true }));
     const installed = join(dir, "node_modules", "@kumikijs", "runtime");
-    mkdirSync(installed, { recursive: true });
+    const dist = dirname(requireHere.resolve(`${RUNTIME}/bundle`));
+    cpSync(dist, join(installed, "dist"), { recursive: true });
+    const exports = {
+      ".": "./dist/index.js",
+      "./parts": "./dist/parts.js",
+      "./stdlib": "./dist/stdlib.js",
+    };
     writeFileSync(
       join(installed, "package.json"),
-      JSON.stringify({ name: RUNTIME, type: "module", exports: { ".": "./index.js" } }),
+      JSON.stringify({ name: RUNTIME, type: "module", exports }),
     );
-    // `./bundle` is the published `.` entry: one file that imports nothing.
-    copyFileSync(requireHere.resolve(`${RUNTIME}/bundle`), join(installed, "index.js"));
     const own = runtimeFrom(dir);
-    expect(own).not.toBe(pluginRuntime);
+    expect(own).not.toEqual(pluginRuntime);
 
     const { server, url } = await serve(dir);
     const page = await loadPage(server, url);
-    expect(page.appRuntime).toBe(page.clientRuntime);
-    expect(page.prebundle?.src).toBe(own);
-    expect(page.served).toBe(page.prebundle?.file);
+    expect(page.cores).toBe(1);
+    expect(page.prebundles.map((prebundle) => prebundle?.src)).toEqual(own);
+    expect(page.files).toEqual(
+      expect.arrayContaining(page.prebundles.map((prebundle) => prebundle?.file)),
+    );
   });
 
   it("does not pre-bundle a runtime linked from the workspace, and serves its source once, for the client and the app", async () => {
@@ -461,13 +472,13 @@ app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
     writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "p", private: true }));
     const linked = runtimeFrom(dir);
     // So this case cannot tell the link's answer from the plugin's: what it pins is the pre-bundle.
-    expect(linked, "the workspace link is the plugin's own copy").toBe(pluginRuntime);
+    expect(linked, "the workspace link is the plugin's own copy").toEqual(pluginRuntime);
 
     const { server, url } = await serve(dir);
     const page = await loadPage(server, url);
-    expect(page.appRuntime).toBe(page.clientRuntime);
-    expect(page.served).toBe(linked);
-    expect(page.prebundle).toBeUndefined();
+    expect(page.cores).toBe(1);
+    expect(page.files).toEqual(expect.arrayContaining(linked));
+    expect(page.prebundles).toEqual(ENTRIES.map(() => undefined));
   });
 });
 

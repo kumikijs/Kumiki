@@ -58,8 +58,13 @@ export function inlineRuntime(generatedJs: string, runtimeBundleJs: string): str
 }
 
 export function compile(source: string, opts: ExtendedCodegenOptions): CompileResult {
-  if (opts.bundle && opts.runtimeModulesDir) {
-    throw new Error("compile(): `bundle: true` and `runtimeModulesDir` are mutually exclusive.");
+  const from = [
+    ...(opts.bundle ? ["`bundle: true`"] : []),
+    ...(opts.runtimeModulesDir ? ["`runtimeModulesDir`"] : []),
+    ...(opts.runtimeParts ? ["`runtimeParts: true`"] : []),
+  ];
+  if (from.length > 1) {
+    throw new Error(`compile(): ${from.join(" and ")} are mutually exclusive.`);
   }
   const tokens = lex(source);
   const program = parse(tokens);

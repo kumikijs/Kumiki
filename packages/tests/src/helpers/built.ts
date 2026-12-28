@@ -1,5 +1,5 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   atPageRoot,
@@ -10,38 +10,73 @@ import {
   useHttpFixture,
 } from "@kumikijs/cli";
 import { exampleLabel } from "@kumikijs/examples";
+import { kumiki } from "@kumikijs/vite";
+import { normalizePath, build as viteBuild } from "vite";
 import { describe, expect, it, vi } from "vitest";
 import { TMP_ROOT } from "./load.ts";
 
-/** A layout `kumiki build` writes, as its flags name it. */
-export type Layout = { flags: string; options: BuildOptions };
+/** A way to build the page of a program, whose `app.js` mounts it. */
+export type Layout = { name: string; build: (file: string, outDir: string) => Promise<void> };
 
-export const DEFAULT_LAYOUT: Layout = { flags: "no flags", options: {} };
+const kumikiBuild = (name: string, options: BuildOptions): Layout => ({
+  name,
+  build: async (file, outDir) => {
+    const report = await buildFile(file, outDir, options);
+    if (report.kind === "fail") {
+      throw new Error(`${file}: ${report.errors.map((e) => `${e.code} ${e.message}`).join(", ")}`);
+    }
+  },
+});
 
-/** The layouts a build links: one file a runtime module, and all of it one file. */
+const DEFAULT_LAYOUT = kumikiBuild("kumiki build", {});
+
+/** The page of a project that imports the program through the Vite plugin and mounts it itself. */
+const VITE_LAYOUT: Layout = {
+  name: "vite build",
+  build: async (file, outDir) => {
+    const main = join(outDir, "main.ts");
+    writeFileSync(
+      main,
+      `import App from ${JSON.stringify(normalizePath(file))};
+import { mount } from "@kumikijs/runtime";
+const { __kumikiProviders: providers, __kumikiMount } = globalThis;
+mount(App, document.getElementById("root"), { providers, ...__kumikiMount });`,
+    );
+    await viteBuild({
+      root: outDir,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [kumiki()],
+      build: {
+        outDir,
+        emptyOutDir: false,
+        rolldownOptions: { input: main, output: { entryFileNames: "app.js" } },
+      },
+    });
+  },
+};
+
+/** The layouts that link the runtime: one file a runtime module, all of it one file, and Vite's. */
 export const LINKED_LAYOUTS: readonly Layout[] = [
-  { flags: "--minify", options: { minify: true } },
-  { flags: "--bundle", options: { bundle: true } },
+  kumikiBuild("kumiki build --minify", { minify: true }),
+  kumikiBuild("kumiki build --bundle", { bundle: true }),
+  VITE_LAYOUT,
 ];
 
-/** `kumiki build` of the program at `file`, in a directory of its own. */
-export async function buildOf(file: string, options: BuildOptions): Promise<string> {
-  return buildInto(mkdtempSync(join(TMP_ROOT, "built-")), file, options);
-}
-
-async function buildInto(outDir: string, file: string, options: BuildOptions): Promise<string> {
-  const report = await buildFile(file, outDir, options);
-  if (report.kind === "fail") {
-    throw new Error(`${file}: ${report.errors.map((e) => `${e.code} ${e.message}`).join(", ")}`);
-  }
+/** Build the program at `file` to `layout`, in a directory of its own. */
+export async function buildOf(file: string, layout: Layout): Promise<string> {
+  const outDir = mkdtempSync(join(TMP_ROOT, "built-"));
+  await layout.build(file, outDir);
   return outDir;
 }
 
-/** `kumiki build` of the program `source`, in a directory of its own. */
-export async function buildOfSource(source: string, options: BuildOptions): Promise<string> {
-  const file = join(mkdtempSync(join(TMP_ROOT, "built-")), "app.kumiki");
+/** Build the program `source` to `layout`, in a directory of its own. */
+export async function buildOfSource(source: string, layout: Layout): Promise<string> {
+  const outDir = mkdtempSync(join(TMP_ROOT, "built-"));
+  const file = join(outDir, "app.kumiki");
   writeFileSync(file, source);
-  return buildInto(dirname(file), file, options);
+  await layout.build(file, outDir);
+  return outDir;
 }
 
 /**
@@ -66,9 +101,9 @@ export async function openBuilt(outDir: string): Promise<HTMLElement> {
 const OPENED_AT = new Date("2026-01-01T12:00:00Z");
 const SETTLE_MS = 30;
 
-/** What the page built from `file` with `options` shows once it has settled, on a page of its own. */
-async function pageOf(file: string, options: BuildOptions): Promise<string> {
-  const outDir = await buildOf(file, options);
+/** What the page built from `file` to `layout` shows once it has settled, on a page of its own. */
+async function pageOf(file: string, layout: Layout): Promise<string> {
+  const outDir = await buildOf(file, layout);
   useHttpFixture(readHttpFixture(file));
   clearStorage();
   atPageRoot();
@@ -87,14 +122,14 @@ async function pageOf(file: string, options: BuildOptions): Promise<string> {
 
 /** Each of `files` shows the page its default build shows, whichever layout it is built to. */
 export function describeBuiltExamples(files: readonly string[]): void {
-  describe("every example shows the same page from each layout kumiki build writes", () => {
+  describe("every example shows the same page from each layout it is built to", () => {
     it.each(files.map((file) => ({ file, name: exampleLabel(file) })))("$name", async ({
       file,
     }) => {
-      const page = await pageOf(file, DEFAULT_LAYOUT.options);
+      const page = await pageOf(file, DEFAULT_LAYOUT);
       expect(page).not.toBe("");
-      for (const { flags, options } of LINKED_LAYOUTS) {
-        expect(await pageOf(file, options), flags).toBe(page);
+      for (const layout of LINKED_LAYOUTS) {
+        expect(await pageOf(file, layout), layout.name).toBe(page);
       }
     });
   });

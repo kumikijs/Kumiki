@@ -28,8 +28,8 @@ export function resolveIdOf(): HookFn<"resolveId"> {
   return hookOf(kumiki().resolveId, "resolveId");
 }
 
-export function configOf(): HookFn<"config"> {
-  return hookOf(kumiki().config, "config");
+export function configOf(opts?: KumikiPluginOptions): HookFn<"config"> {
+  return hookOf(kumiki(opts).config, "config");
 }
 
 /** A plugin context whose `error` throws the reported message and whose `warn` records. */

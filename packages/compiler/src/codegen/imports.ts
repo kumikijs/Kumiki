@@ -184,60 +184,61 @@ function tileKey(kind: string): string {
   return /^[A-Za-z_$][\w$]*$/.test(kind) ? kind : JSON.stringify(kind);
 }
 
-export function emitImportHeader(
-  usage: RuntimeUsage,
-  opts: { runtimeModulesDir?: string; runtimeSpecifier: string },
-): string[] {
-  const header: string[] = [];
-  if (opts.runtimeModulesDir) {
-    const dir = opts.runtimeModulesDir.replace(/\/+$/, "");
-    const partsOf = (module: string) => usage.parts.filter((part) => CORE_PARTS[part] === module);
-    header.push(
-      `import { ${["mountCore", ...partsOf("core")].join(", ")} } from "${dir}/core.js";`,
-    );
-    // Read off the namespace, so a linked build keeps only the functions the module calls.
-    header.push(`import * as ${usage.testkit ? "_stdlibCore" : "_s"} from "${dir}/stdlib.js";`);
-    if (usage.testkit) header.push(`import { _stdlibTest } from "${dir}/testkit.js";`);
-    for (const part of usage.parts) {
-      const module = CORE_PARTS[part];
-      if (module === "core" || module === "router") continue;
-      header.push(`import { ${part} } from "${dir}/${module}.js";`);
-    }
-    if (usage.router)
-      header.push(
-        `import { ${[...partsOf("router"), "routing"].join(", ")} } from "${dir}/router.js";`,
-      );
-    if (usage.storage.length > 0)
-      header.push(`import { ${usage.storage.join(", ")} } from "${dir}/effects-storage.js";`);
-    if (usage.indexed.length > 0)
-      header.push(`import { ${usage.indexed.join(", ")} } from "${dir}/effects-indexed.js";`);
-    if (usage.http) header.push(`import { httpFetch } from "${dir}/effects-http.js";`);
-    if (usage.toast) header.push(`import { installToast } from "${dir}/effects-toast.js";`);
-    if (usage.confirm) header.push(`import { installConfirm } from "${dir}/effects-confirm.js";`);
-    for (const f of usage.families) {
-      header.push(
-        `import { ${tileFamilyVar(f)}, ${tilePatcherFamilyVar(f)} } from "${dir}/tiles-${f}.js";`,
-      );
-    }
-    for (const t of usage.tiles) {
-      header.push(
-        `import { ${tileVar(t)}, ${tilePatcherVar(t)} } from "${dir}/${tileModule(t)}.js";`,
-      );
-    }
-    header.push("");
-    if (usage.testkit) header.push("const _s = { ..._stdlibCore, ..._stdlibTest };");
-    const tileEntries = [
-      ...usage.families.map((f) => `...${tileFamilyVar(f)}`),
-      ...usage.tiles.map((t) => `${tileKey(t)}: ${tileVar(t)}`),
-    ];
-    const patcherEntries = [
-      ...usage.families.map((f) => `...${tilePatcherFamilyVar(f)}`),
-      ...usage.tiles.map((t) => `${tileKey(t)}: ${tilePatcherVar(t)}`),
-    ];
-    header.push(`const _tiles = { ${tileEntries.join(", ")} };`);
-    header.push(`const _patchers = { ${patcherEntries.join(", ")} };`);
-    header.push("");
-  } else {
+/** Where the generated module imports the runtime from. */
+export type RuntimeImports = {
+  runtimeModulesDir?: string;
+  runtimeParts?: boolean;
+  runtimeSpecifier: string;
+};
+
+/** Whether the generated module imports only what the app uses, rather than the whole runtime. */
+export const importsUsedParts = (opts: RuntimeImports): boolean =>
+  opts.runtimeParts === true || !!opts.runtimeModulesDir;
+
+type NamedImport = [module: string, names: string[]];
+
+/** The runtime modules the app imports by name, with what it imports of each. */
+function namedImports(usage: RuntimeUsage): NamedImport[] {
+  const partsOf = (module: string) => usage.parts.filter((part) => CORE_PARTS[part] === module);
+  const ownModules = new Set<string>(usage.parts.map((part) => CORE_PARTS[part]));
+  for (const module of ["core", "router"]) ownModules.delete(module);
+  const imports: NamedImport[] = [
+    ["core", ["mountCore", ...partsOf("core")]],
+    ["testkit", usage.testkit ? ["_stdlibTest"] : []],
+    ...[...ownModules].map((module): NamedImport => [module, partsOf(module)]),
+    ["router", usage.router ? [...partsOf("router"), "routing"] : []],
+    ["effects-storage", usage.storage],
+    ["effects-indexed", usage.indexed],
+    ["effects-http", usage.http ? ["httpFetch"] : []],
+    ["effects-toast", usage.toast ? ["installToast"] : []],
+    ["effects-confirm", usage.confirm ? ["installConfirm"] : []],
+    ...usage.families.map(
+      (f): NamedImport => [`tiles-${f}`, [tileFamilyVar(f), tilePatcherFamilyVar(f)]],
+    ),
+    ...usage.tiles.map(
+      (t): NamedImport => [tileModule(t) as string, [tileVar(t), tilePatcherVar(t)]],
+    ),
+  ];
+  return imports.filter(([, names]) => names.length > 0);
+}
+
+/** What `mountCore` is given of the runtime, as the properties of an object literal. */
+export function mountParts(usage: RuntimeUsage): string[] {
+  const builtins = [
+    ...(usage.toast ? ["installToast"] : []),
+    ...(usage.confirm ? ["installConfirm"] : []),
+  ];
+  return [
+    "tiles: _tiles",
+    "tilePatchers: _patchers",
+    ...usage.parts,
+    ...(usage.router ? ["routing"] : []),
+    ...(builtins.length > 0 ? [`builtins: [${builtins.join(", ")}]`] : []),
+  ];
+}
+
+export function emitImportHeader(usage: RuntimeUsage, opts: RuntimeImports): string[] {
+  if (!importsUsedParts(opts)) {
     const names = [
       "mount",
       "_stdlib",
@@ -245,10 +246,36 @@ export function emitImportHeader(
       ...usage.indexed,
       ...(usage.http ? ["httpFetch"] : []),
     ];
-    header.push(`import { ${names.join(", ")} } from "${opts.runtimeSpecifier}";`);
-    header.push("");
-    header.push("const _s = _stdlib;");
-    header.push("");
+    return [
+      `import { ${names.join(", ")} } from "${opts.runtimeSpecifier}";`,
+      "",
+      "const _s = _stdlib;",
+      "",
+    ];
   }
-  return header;
+  const dir = opts.runtimeModulesDir?.replace(/\/+$/, "");
+  const named = namedImports(usage);
+  const imports: NamedImport[] =
+    dir === undefined
+      ? [[`${opts.runtimeSpecifier}/parts`, named.flatMap(([, names]) => names)]]
+      : named.map(([module, names]) => [`${dir}/${module}.js`, names]);
+  const stdlib = dir === undefined ? `${opts.runtimeSpecifier}/stdlib` : `${dir}/stdlib.js`;
+  const tileEntries = [
+    ...usage.families.map((f) => `...${tileFamilyVar(f)}`),
+    ...usage.tiles.map((t) => `${tileKey(t)}: ${tileVar(t)}`),
+  ];
+  const patcherEntries = [
+    ...usage.families.map((f) => `...${tilePatcherFamilyVar(f)}`),
+    ...usage.tiles.map((t) => `${tileKey(t)}: ${tilePatcherVar(t)}`),
+  ];
+  return [
+    ...imports.map(([from, names]) => `import { ${names.join(", ")} } from "${from}";`),
+    // Read off the namespace, so a linked build keeps only the functions the module calls.
+    `import * as ${usage.testkit ? "_stdlibCore" : "_s"} from "${stdlib}";`,
+    "",
+    ...(usage.testkit ? ["const _s = { ..._stdlibCore, ..._stdlibTest };"] : []),
+    `const _tiles = { ${tileEntries.join(", ")} };`,
+    `const _patchers = { ${patcherEntries.join(", ")} };`,
+    "",
+  ];
 }

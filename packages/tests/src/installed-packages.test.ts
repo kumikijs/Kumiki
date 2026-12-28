@@ -3,9 +3,12 @@ import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { app } from "@kumikijs/examples";
 import { ALL_ICONS } from "@kumikijs/icons";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { httpGet, withDevServer } from "./helpers/dev-server.ts";
-import { installPacked } from "./helpers/installed.ts";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { httpGet, servedModules, withDevServer } from "./helpers/dev-server.ts";
+import { installPacked, projectOf } from "./helpers/installed.ts";
+
+/** A literal of the runtime's core, so each module that has it is a copy of the core. */
+const CORE_MARK = "__kumikiRenderPanic__";
 
 const ICON_APP = `tile App = icon() {name: "plus"}
 app A
@@ -37,6 +40,21 @@ describe("the packages as npm installs them", { timeout: 60_000 }, () => {
       const served = await httpGet(new URL(runtime!, url));
       expect(served.status, served.body).toBe(200);
     });
+  });
+
+  it("a dev server gives the page one runtime where only the plugin has it", async () => {
+    const page = projectOf(project.dir, ["@kumikijs/vite", "vite"], {
+      "index.html": `<script type="module" src="/main.ts"></script>`,
+      "main.ts": `import { mount } from "@kumikijs/runtime";
+import App from "./app.kumiki";
+mount(App, document.body);`,
+      "app.kumiki": readFileSync(app("01-counter"), "utf8"),
+    });
+    onTestFinished(page.remove);
+    const warned: string[] = [];
+    const modules = await servedModules(page.dir, "/main.ts", (message) => warned.push(message));
+    expect(modules.filter(({ code }) => code.includes(CORE_MARK))).toHaveLength(1);
+    expect(warned).toEqual([]);
   });
 
   it("kumiki build draws a built-in icon from the installed set", () => {
