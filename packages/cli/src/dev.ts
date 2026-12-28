@@ -1,4 +1,5 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import type { IncomingHttpHeaders } from "node:http";
 import { dirname, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin, ViteDevServer } from "vite";
@@ -97,6 +98,19 @@ type InternalOptions = {
   episodeLog?: string;
 };
 
+/**
+ * Whether a page of another site sent the request, which a browser lets any page do to `localhost`.
+ * `Sec-Fetch-Site` holds behind a proxy that rewrites `Host`; a browser leaves it out on plain HTTP
+ * to another machine, where `Origin` says it. A client that is no browser sends neither.
+ */
+function isCrossSite(headers: IncomingHttpHeaders): boolean {
+  const site = headers["sec-fetch-site"];
+  if (site !== undefined) return site !== "same-origin";
+  const { origin, host } = headers;
+  if (origin === undefined) return false;
+  return !URL.canParse(origin) || new URL(origin).host !== host;
+}
+
 function kumikiDevPlugin(opts: InternalOptions): Plugin {
   const devSrcDir = dirname(fileURLToPath(import.meta.url));
   const clientTemplate = readFileSync(join(devSrcDir, "dev", "client.ts"), "utf8");
@@ -120,6 +134,11 @@ function kumikiDevPlugin(opts: InternalOptions): Plugin {
           res.end();
           return;
         }
+        if (isCrossSite(req.headers)) {
+          res.statusCode = 403;
+          res.end();
+          return;
+        }
         const chunks: Buffer[] = [];
         const fail = (status: number, message: string) => {
           server.config.logger.error(`[kumiki dev] ${message}`);
@@ -136,15 +155,16 @@ function kumikiDevPlugin(opts: InternalOptions): Plugin {
             res.end();
             return;
           }
+          let episode: unknown;
           try {
-            JSON.parse(body);
+            episode = JSON.parse(body);
           } catch (e) {
             fail(400, `invalid episode JSON: ${messageOf(e)}`);
             return;
           }
           if (opts.episodeLog) {
             try {
-              appendFileSync(opts.episodeLog, `${body}\n`);
+              appendFileSync(opts.episodeLog, `${JSON.stringify(episode)}\n`);
             } catch (e) {
               fail(500, `failed to append episode log: ${messageOf(e)}`);
               return;
