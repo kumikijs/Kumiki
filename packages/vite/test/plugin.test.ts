@@ -189,7 +189,7 @@ describe("vite-plugin-kumiki", () => {
     expect(gen).toContain("export interface KumikiSlots {");
     expect(gen).toContain("count: number;");
     expect(gen).toContain('"last-error": string;');
-    expect(gen).toMatch(/"telemetry\.track"\??: KumikiProvider<\{ name: string \}, null>/);
+    expect(gen).toContain('"telemetry.track"?: KumikiProvider<{ name: string }, null, unknown>;');
     expect(tscErrors(genPath)).toEqual([]);
   });
 

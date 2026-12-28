@@ -822,6 +822,33 @@ panic(message)             : never        ; プログラムを停止（reducer �
 
 これは **capability 境界の登録、すなわち宣言的マニフェストであって、新しい構文や任意コードではない** — Kumiki の非ゴール「マクロ/DSL 拡張をしない」と整合する。動く例：[27-custom-capability](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/27-custom-capability.kumiki)（+ その `kumiki.caps.json`）。
 
+#### 実装を与える（ホストの provider） {#supplying-the-implementation-host-capability-providers}
+
+カスタム capability に**組み込みの実装はない** — マニフェストは名前を*宣言できる*ようにするだけである。アプリをマウントするホストが、`mount` のオプションで capability 境界に実装を与える：
+
+```ts
+import { mount } from "@kumikijs/runtime";
+import { stripe } from "./stripe.ts"; // npm のライブラリはここ、ホスト側に置く
+
+mount(App, root, {
+  providers: {
+    // capability 名をキーとし、（map-request を経た）effect の入力を受け取る
+    "payments.charge": async (input: ChargeReq) => {
+      try {
+        const r = await stripe.charges.create(input);
+        return { kind: "ok", value: { id: r.id } };
+      } catch (e) {
+        return { kind: "err", value: { message: String(e) } };
+      }
+    },
+  },
+});
+```
+
+`types: true` を与えた Vite プラグインは、これらの provider の[型をプログラムから生成する](./runtime.md#_10-8-1-vite-plugin-kumikijs-vite)。provider は入力のほかに、マウントの capability と、リクエストが取り消されるか、置き換えられるか、dispose で置き去りにされたときに中断する `AbortSignal` を渡される。返すのは `EffectResult`（`{kind:"ok"|"err", value}`）で、同期でも非同期でもよい。投げられたエラーは `err` に正規化され、`undefined` を含むそれ以外の戻り値も同じである（capability ごとにどの err 値になるかは下に述べる）。これが **Kumiki が外のエコシステムを受け入れる継ぎ目**である：任意の JS と npm ライブラリは provider の中に閉じ込められ、型を持ち、モックでき、episode に記録される境界の向こうに置かれるので、言語のコアに FFI は要らない。provider の登録がないカスタム capability の effect が発火すると、`err {message: "Capability <name> has no provider"}` に解決する。`kumiki run` の scenario では、台本に書いた effect の結果が provider に優先する（ランナーは同じ境界でモックする）ので、テストは外部に依存しない。
+
+コンパイルされたバンドルは `#root` に自動でマウントする。バンドルを埋め込むホストは、モジュールを読み込む前に `globalThis.__kumikiProviders` へ代入することで provider を登録できる。
+
 **標準 capability の上書き。** ホストの provider は*標準* capability（`http.*`、`storage.*`、`nav.*`、`notification.show`、`log.write` など）にも登録でき、capability に結び付いた effect は、標準のものも宣言されたものも、`confirm` を除いてすべて組み込み実装より先に `caps.provider(cap)` を参照する。これによりホストは Kumiki のソースを変えずに、HTTP トランスポートの差し替え、認証ヘッダの注入、フレームワークのルーターの接続、トースト UI の置き換えができる。`confirm` は常にランタイム自身のダイアログを描画する（[§2.6.5](#_2-6-5-confirm)）。その答えは `onYes` または `onNo` の reducer を dispatch することで、leave ガードの下ではさらにガードが保留している遷移を確定することで届けられるが（[ルーティング §3.5.2](./routing.md#_3-5-2-leave-ガード)）、`EffectResult`（`{kind:"ok"|"err", value}`）を返す provider にはそのどちらもできない。したがって `notification.show` の provider が置き換えるのは `toast` だけである。provider は effect のリクエスト（`map-request` 適用済み）を受け取り、登録が無ければ組み込みの動作がそのまま走る。`http.*` の provider は `url`・`params`・`query` をプログラムが書いたまま受け取る。`@kumikijs/runtime` の `requestUrl(request, base)` は、それらが `base` の下で作る 1 つの URL を、組み込みのハンドラと同じエンコードで返し、そのハンドラが拒否するリクエストでは throw する（[HTTP §6.1.2](./http.md#_6-1-2-standard-effect)）。
 
 **標準 capability の provider が返す err 値。** storage / session / indexed capability の provider は、組み込みハンドラと同じく、それらの effect が宣言する `Text` を err 値として返す。それ以外の err 値を返した場合も例外を投げた場合も、両者に共通の読み方で `Text` として配送される：`Error` は `Name: message`、`Text` の `message` フィールドを持つレコードはそのフィールド、それ以外はその JSON テキスト（`undefined` のように JSON が無いときは `String` 形）になる。`{kind, value}` でない結果は err になり、その `Text` は、HTTP やカスタムの effect でそうした結果の `{message}` が持つのと同じメッセージ（下記）になる。

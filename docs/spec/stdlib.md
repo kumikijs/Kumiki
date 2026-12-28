@@ -834,9 +834,9 @@ import { stripe } from "./stripe.ts"; // any npm library lives here, host-side
 mount(App, root, {
   providers: {
     // keyed by capability name; receives the effect's (map-request-mapped) input
-    "payments.charge": async (input) => {
+    "payments.charge": async (input: ChargeReq) => {
       try {
-        const r = await stripe.charges.create(input as ChargeReq);
+        const r = await stripe.charges.create(input);
         return { kind: "ok", value: { id: r.id } };
       } catch (e) {
         return { kind: "err", value: { message: String(e) } };
@@ -846,7 +846,7 @@ mount(App, root, {
 });
 ```
 
-A provider returns an `EffectResult` (`{kind:"ok"|"err", value}`), sync or async; a thrown error is normalized to `err`, and so is anything else it returns, `undefined` included (the err it becomes, per capability, is below). This is **Kumiki's inbound ecosystem seam**: arbitrary JS / npm libraries are confined to the provider, behind a typed, mockable, episode-tracked boundary, so the language core needs no FFI. If an effect on a custom capability fires with no provider registered, it resolves to `err {message: "Capability <name> has no provider"}`. In a `kumiki run` scenario, the scripted effect outcome overrides the provider (the runner mocks at the same boundary), so tests stay hermetic.
+With `types: true` the Vite plugin [generates the type](./runtime.md#_10-8-1-vite-plugin-kumikijs-vite) of these providers from the program. Beside the input a provider is handed the mount's capabilities and an `AbortSignal`, which aborts when the request is cancelled, replaced or left behind by a dispose. It returns an `EffectResult` (`{kind:"ok"|"err", value}`), sync or async; a thrown error is normalized to `err`, and so is anything else it returns, `undefined` included (the err it becomes, per capability, is below). This is **Kumiki's inbound ecosystem seam**: arbitrary JS / npm libraries are confined to the provider, behind a typed, mockable, episode-tracked boundary, so the language core needs no FFI. If an effect on a custom capability fires with no provider registered, it resolves to `err {message: "Capability <name> has no provider"}`. In a `kumiki run` scenario, the scripted effect outcome overrides the provider (the runner mocks at the same boundary), so tests stay hermetic.
 
 The compiled bundle auto-mounts to `#root`; a host embedding the bundle can register providers by assigning `globalThis.__kumikiProviders` before the module loads.
 

@@ -125,7 +125,9 @@ defineKumikiElement("cart-counter", createApp, {
   ```
 
   A provider answers `{ kind: "ok", value }` or `{ kind: "err", value }`, and the effect resolves
-  as that; anything else it returns, or throws, is an err. On an element,
+  as that; anything else it returns, or throws, is an err. `kumiki({ types: true })` in the Vite
+  configuration writes `app.kumiki.gen.ts` beside the program, and its `KumikiProviders` types
+  these providers by the program's effects. On an element,
   `events: ["telemetry.track"]` dispatches a DOM `CustomEvent` of that name instead, with the
   effect's input as its `detail`, and the effect is ok. The capability is registered in
   `kumiki.caps.json` first: `kumiki spec stdlib` under "Registering custom capabilities" and

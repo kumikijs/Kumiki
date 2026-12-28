@@ -249,11 +249,18 @@ export type EffectResult =
   | { kind: "ok"; value: unknown }
   | { kind: "err"; value: unknown; final?: boolean };
 
-export type CapabilityProvider = (
-  input: unknown,
-  caps: CapabilityRegistry,
-  signal?: AbortSignal,
-) => Promise<EffectResult> | EffectResult;
+/**
+ * A host's implementation of a capability. The input is what the effects bound to it declare, which
+ * only their program knows, so a provider may name a narrower one: TypeScript takes that of a
+ * method, and refuses it of a function type.
+ */
+export type CapabilityProvider = {
+  provider(
+    input: unknown,
+    caps: CapabilityRegistry,
+    signal?: AbortSignal,
+  ): Promise<EffectResult> | EffectResult;
+}["provider"];
 
 export type CapabilityRegistry = {
   has(cap: string): boolean;
