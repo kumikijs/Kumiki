@@ -9,6 +9,9 @@
 # `round()` is written with its parentheses and the others without, because both
 # spellings are the language: an argument-less method reads either way.
 #
+# `pow` is a `Float` whatever its receiver, as `/` is: `2.pow(-1)` is 0.5. So
+# the area of a square of whole sides takes `.to-int` to reach an `Int` slot.
+#
 # `random()` is the one that is not a method, because it has no receiver. It
 # reads the environment like `now` and, like `now`, is callable anywhere. The
 # roll below is asserted through `inRange` rather than by value: what a scenario
@@ -20,6 +23,8 @@ slot up      : Int   = 0
 slot nearest : Int   = 0
 slot root    : Float = 0.0
 slot squared : Float = 0.0
+slot side    : Int   = 7
+slot area    : Int   = 0
 slot lnOne   : Float = -1.0
 slot expZero : Float = 0.0
 slot negative : Float = 0.0 - 2.5
@@ -36,6 +41,7 @@ reducer measure on=ui.click(MeasureBtn)
         nearest := base.round()
         root    := base.sqrt
         squared := base.sqrt.pow(2)
+        area    := side.pow(2).to-int
         lnOne   := 1.0.log
         expZero := 0.0.exp
         # Ties go up, toward +inf — the same rule JS rounds by, and the one a
@@ -59,7 +65,7 @@ tile App
         heading("Int / Float methods"),
         MeasureBtn,
         text("floor=" + down.show + " ceil=" + up.show + " round=" + nearest.show),
-        text("sqrt=" + root.show + " pow=" + squared.show),
+        text("sqrt=" + root.show + " pow=" + squared.show + " area=" + area.show),
         text("log=" + lnOne.show + " exp=" + expZero.show),
         text("round(-2.5)=" + negRound.show + " floor(-2.5)=" + negFloor.show),
         text("sqrt(-1)=" + notNumber + " log(0)=" + noBound),

@@ -15,6 +15,7 @@
           "nearest": 2,
           "root": 1.5,
           "squared": 2.25,
+          "area": 49,
           "lnOne": 0.0,
           "expZero": 1.0,
           "negRound": -2,
@@ -24,7 +25,7 @@
         },
         "domIncludes": [
           "floor=2 ceil=3 round=2",
-          "sqrt=1.5 pow=2.25",
+          "sqrt=1.5 pow=2.25 area=49",
           "round(-2.5)=-2 floor(-2.5)=-3",
           "sqrt(-1)=NaN log(0)=-Infinity"
         ]

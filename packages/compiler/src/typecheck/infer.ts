@@ -29,6 +29,7 @@ import { binOpResult, letInScope } from "./expr.ts";
 import { fnResultType } from "./fn.ts";
 import { fragmentCallResult } from "./fragment-result.ts";
 import {
+  classifyMember,
   memberReceivers,
   receiverBeside,
   receiverHolding,
@@ -402,20 +403,19 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
     case "FieldAccess": {
       const inferred = inferType(e.base, sym, ctx);
       const base = unaliasType(inferred, sym);
-      if (!base) return null;
-      if (base.kind === "TypeRecord") return recordFieldType(base, e.field);
-      if (base.kind === "TypePrim") {
-        const t = primFieldType(base.name, e.field);
-        if (t) return t;
+      if (base?.kind === "TypeRecord") {
+        const field = recordFieldType(base, e.field);
+        if (field) return field;
       }
-      const decided =
+      if (base?.kind === "TypePrim") {
+        const field = primFieldType(base.name, e.field);
+        if (field) return field;
+      }
+      return (
         numberMemberResult(inferred, e.field, [], sym, ctx, e.pos) ??
-        receiverMemberResult(base, e.field, 0, sym, e.pos);
-      if (decided) return decided;
-      // A member whose result is the same whatever the receiver (`n.show`,
-      // `f.to-int`).
-      const fixed = METHOD_RESULT.get(e.field);
-      return fixed ? prim(fixed, e.pos) : null;
+        receiverMemberResult(base, e.field, 0, sym, e.pos) ??
+        fixedMemberResult(inferred, e.field, sym, e.pos)
+      );
     }
     case "Index": {
       const step = indexStep(inferType(e.base, sym, ctx), sym);
@@ -439,9 +439,7 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
           sym,
           e.pos,
         );
-      if (decided) return decided;
-      const fixed = METHOD_RESULT.get(e.method);
-      return fixed ? prim(fixed, e.pos) : null;
+      return decided ?? fixedMemberResult(recv, e.method, sym, e.pos);
     }
     case "RecordLit":
       return {
@@ -673,6 +671,21 @@ function throughAliases(t: TypeExpr, params: ReadonlySet<string>, sym: SymbolTab
   return cur;
 }
 
+/**
+ * A member's result where it is the same whatever has the member (`n.show`, `f.to-int`), and so
+ * where the receiver's type is undecided too: the runtime reads the member there by its name.
+ */
+function fixedMemberResult(
+  recv: TypeExpr | null,
+  member: string,
+  sym: SymbolTable,
+  pos: Pos,
+): TypeExpr | null {
+  const fixed = METHOD_RESULT.get(member);
+  if (fixed === undefined || classifyMember(recv, member, sym) === "unknown") return null;
+  return prim(fixed, pos);
+}
+
 const NUMBER_KEEPING: ReadonlySet<string> = new Set(["abs", "neg"]);
 const NUMBER_JOINING: ReadonlyMap<string, number> = new Map([
   ["min", 1],
@@ -682,7 +695,7 @@ const NUMBER_JOINING: ReadonlyMap<string, number> = new Map([
 
 // `abs` and `neg` keep the receiver's type. `min`, `max` and `clamp` answer one of the numbers they
 // are given, so a Float among them makes the answer a Float, and otherwise an argument whose type is
-// undecided leaves an Int's answer undecided. `pow` answers no type (stdlib.md, Int / Float).
+// undecided leaves an Int's answer undecided. `pow` answers a Float as `/` does: `2.pow(-1)` is 0.5.
 function numberMemberResult(
   recv: TypeExpr | null,
   member: string,
@@ -692,7 +705,11 @@ function numberMemberResult(
   pos: Pos,
 ): TypeExpr | null {
   const t = unaliasType(recv, sym);
-  if (t?.kind !== "TypePrim" || (t.name !== "Int" && t.name !== "Float")) return null;
+  const raised = member === "pow" && args.length === 1;
+  // No other receiver has a `pow`, so an undecided one's answers what a number's does.
+  if (t === null) return raised ? prim("Float", pos) : null;
+  if (t.kind !== "TypePrim" || (t.name !== "Int" && t.name !== "Float")) return null;
+  if (raised) return prim("Float", pos);
   if (NUMBER_KEEPING.has(member)) return keptNumberType(recv, t.name, sym, pos);
   if (NUMBER_JOINING.get(member) !== args.length) return null;
   if (t.name === "Float") return prim("Float", pos);

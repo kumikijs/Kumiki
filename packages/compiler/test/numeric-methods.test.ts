@@ -172,17 +172,21 @@ describe("what the checker knows about the result", () => {
   });
 
   it("leaves an Int's max undecided when its argument's type is", () => {
-    expect(codesFor("Text", "i.max(i.pow(2))")).toEqual([]);
+    expect(codesFor("Text", "i.max([1].fold({}, $1))")).toEqual([]);
   });
 
-  it("leaves pow undecided rather than guessing", () => {
-    expect(codesFor("Int", "i.pow(2)")).toEqual([]);
-    expect(codesFor("Float", "f.pow(2)")).toEqual([]);
-  });
-
-  it("checks a pow expression against no target at all", () => {
-    expect(codesFor("Text", "f.pow(2)")).toEqual([]);
-    expect(codesFor("Int", "i.pow(0 - 1)")).toEqual([]);
+  // `2.pow(-1)` is 0.5, so an Int's `pow` is no Int, as `4 / 2` is none.
+  it.each([
+    "i.pow(2)",
+    "f.pow(2)",
+    "i.pow(0 - 1)",
+    "[1].fold({}, $1).pow(2)",
+  ])("takes %s as Float", (expr) => {
+    expect(codesFor("Float", expr)).toEqual([]);
+    expect(codesFor("Int", expr)).toEqual(["E0201"]);
+    expect(codesFor("Text", expr)).toEqual(["E0201"]);
+    expect(codesFor("Int", `${expr}.to-int`)).toEqual([]);
+    expect(codesFor("Int", `${expr}.nope`)).toEqual(["E0108"]);
   });
 });
 

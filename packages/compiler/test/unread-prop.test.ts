@@ -117,7 +117,7 @@ ${program('text("a") {message: "1"}')}`;
   // The names `$el` is lowered to a call on, rather than to a read of the prop so named.
   const MEMBERS = [...new Set([...Object.values(RECEIVER_MEMBERS).flat(), ...UNIVERSAL_MEMBERS])];
   it.each(MEMBERS)("is reported beside $el.%s only where that reads one prop", (member) => {
-    const src = program('text("a") {todoId: "1"}', `picked := $el.${member}`);
+    const src = program('text("a") {todoId: "1"}', `let read = $el.${member}; picked := "x"`);
     const { js } = codegen(parse(lex(src)), LOADABLE);
     const readsOneProp = js.includes(`["${member}"]`);
     const codes = pointedDiagnosticsOf(src).map((d) => d.code);
