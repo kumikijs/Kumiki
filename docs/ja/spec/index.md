@@ -568,6 +568,7 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `414-reducer-test-expect-panics.kumiki` | slot, reducer, tile | テスト | [§8.2.4](./testing.md#_8-2-4-expecting-a-panic) |
 | `417-one-way-value-follows-the-slot.kumiki` | slot, reducer, tile | フォーム | [§5.3.4](./forms.md#_5-3-4-単方向の-value) |
 | `418-get-reads-by-receiver.kumiki` | slot, reducer, tile, fn | 標準ライブラリ | [§2.2.4](./stdlib.md#_2-2-4-option-t) |
+| `419-editable-lines.kumiki` | slot, reducer, tile | フォーム | [§2.3.4](./stdlib.md#_2-3-4-入力要素) |
 | `421-let-bound-shared-tag.kumiki` | type, slot, reducer, tile | コア | [§1.3.1](./language.md#_1-3-1-構文) |
 | `422-focus-stays-with-its-control.kumiki` | slot, reducer, tile | フォーム | [ランタイム §10.3.9](./runtime.md#_10-3-9-focus-復元) |
 | `424-a-test-takes-nan-as-the-same-as-nan.kumiki` | slot, effect, reducer, tile | テスト | [§8.2.2](./testing.md#_8-2-2-wildcards) [§8.4](./testing.md#_8-4-tile-snapshot-tests) |

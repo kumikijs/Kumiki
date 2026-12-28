@@ -277,9 +277,9 @@ describe("a patched tile keeps its element and the state the browser holds on it
         ],
       }),
       "#e",
-      (el) => expect(el.contentEditable).toBe("true"),
+      (el) => expect(el.contentEditable).toBe("plaintext-only"),
       (el) => {
-        expect(el.contentEditable).toBe("true");
+        expect(el.contentEditable).toBe("plaintext-only");
         expect(el.textContent).toBe("hello");
       },
     ],

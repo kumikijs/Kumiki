@@ -248,14 +248,19 @@ export function setStringAttr(inp: HTMLElement, name: string, value: string | un
   else inp.setAttribute(name, next);
 }
 
+/** The `contenteditable` of an `editable`, which holds text and no markup. */
+export function editableMode(props: TileProps | undefined): "false" | "plaintext-only" {
+  return props?.disabled === true || props?.readonly === true ? "false" : "plaintext-only";
+}
+
 export function applyControlState(el: HTMLElement, props?: TileProps): void {
   el.toggleAttribute("autofocus", props?.auto_focus === true);
   // Not `isContentEditable`, which an element inherits from the page around the app.
   if (el.dataset.kumikiTile === "editable") {
-    el.setAttribute(
-      "contenteditable",
-      props?.disabled === true || props?.readonly === true ? "false" : "true",
-    );
+    const mode = editableMode(props);
+    el.setAttribute("contenteditable", mode);
+    // A browser that does not know the mode takes the attribute for none.
+    if (el.contentEditable !== mode) el.setAttribute("contenteditable", "true");
     return;
   }
   if ("disabled" in el) {

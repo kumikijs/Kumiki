@@ -44,7 +44,7 @@ describe("a render with nothing in it is not a render", () => {
     { selector: "button", tile: 'button(text="", aria-label="close")' },
     { selector: "progress", tile: "progress(value=0.5)" },
     { selector: "hr", tile: "divider()" },
-    { selector: "[contenteditable='true']", tile: "editable()" },
+    { selector: "[contenteditable]:not([contenteditable='false'])", tile: "editable()" },
     { selector: "[role='status']", tile: "spinner()" },
     { selector: "[aria-busy='true']", tile: "skeleton()" },
   ];

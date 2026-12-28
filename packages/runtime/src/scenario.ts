@@ -29,6 +29,7 @@ import {
 } from "./scenario/vocabulary.ts";
 import { settle } from "./settle.ts";
 import { submitFault } from "./submit-check.ts";
+import { drawnText } from "./tiles/input/editable.ts";
 
 export type Scenario = {
   steps: ScenarioStep[];
@@ -459,7 +460,7 @@ function performAction(
     if (!el) throw new ActionNotRun(`no input matching selector ${a.fill}`);
     refuse("fill", el);
     if (el.getAttribute("contenteditable") !== null) {
-      el.textContent = a.value;
+      el.textContent = drawnText(a.value);
       el.dispatchEvent(new Event("input", { bubbles: true }));
       return;
     }

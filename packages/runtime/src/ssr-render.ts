@@ -11,8 +11,9 @@ import {
   tileIdOf,
 } from "./ssr-render/html.ts";
 import { overlayLayerStyle } from "./ssr-render/style.ts";
-import { valueKey } from "./tiles/input/_shared.ts";
+import { editableMode, valueKey } from "./tiles/input/_shared.ts";
 import { boxLabelText } from "./tiles/input/check.ts";
+import { drawnText } from "./tiles/input/editable.ts";
 import { headingTag } from "./tiles/text/heading.ts";
 import { containerAttrs, containerTag } from "./tiles-layout.ts";
 
@@ -441,11 +442,10 @@ export function renderTileToString(node: TileNode): string {
         "div",
         {
           "data-kumiki-tile": "editable",
-          contenteditable:
-            node.props?.disabled === true || node.props?.readonly === true ? "false" : "true",
+          contenteditable: editableMode(node.props),
           "data-kumiki-bind": bind,
         },
-        escapeText(node.text ?? ""),
+        escapeText(drawnText(node.text ?? "")),
       );
     }
   }

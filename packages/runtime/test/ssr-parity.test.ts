@@ -375,6 +375,7 @@ const TABLE: Record<TileNode["kind"], KindRow> = {
       ["editable", { kind: "editable", text: "note", bind: "draft", props: { id: "e" } }],
       ["editable (readonly)", { kind: "editable", text: "note", props: { readonly: true } }],
       ["editable (no bind)", { kind: "editable", text: "", bind: "" }],
+      ["editable (an empty last line)", { kind: "editable", text: "a  b\n" }],
     ],
   },
   image: {

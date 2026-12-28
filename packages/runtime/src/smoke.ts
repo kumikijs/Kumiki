@@ -261,7 +261,7 @@ export const SMOKE_CONTENT_SELECTORS = [
   "button",
   "progress",
   "hr",
-  "[contenteditable='true']",
+  "[contenteditable]:not([contenteditable='false'])",
   "[role='status']",
   "[aria-busy='true']",
 ] as const;

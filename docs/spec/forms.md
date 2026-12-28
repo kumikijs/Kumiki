@@ -54,7 +54,7 @@ reducer editTodo
 |---|---|
 | `input` | `Text` (`type=text/email/password/url/search/tel`, or any other field whose value is the text typed: `number/date/datetime-local/time/month/week/color`), `Int`/`Float` (`type=number`), `Time` (`type=date/datetime-local`) |
 | `textarea` | `Text` |
-| `editable` | `Text` (written back as the field's plain-text `textContent`) |
+| `editable` | `Text` (the field's text, with a `"\n"` for each line break) |
 | `select` | Any (a type the `value` of each of `options` is assignable to) |
 | `slider` | `Int` / `Float` (an `Int` with a whole `min` and `step`) |
 | `check` / `switch` | `Bool` |

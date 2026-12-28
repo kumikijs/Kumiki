@@ -54,7 +54,7 @@ reducer editTodo
 |---|---|
 | `input` | `Text` (`type=text/email/password/url/search/tel`、または値が入力されたテキストそのものである他のフィールド：`number/date/datetime-local/time/month/week/color`), `Int`/`Float` (`type=number`), `Time` (`type=date/datetime-local`) |
 | `textarea` | `Text` |
-| `editable` | `Text`（フィールドのプレーンテキストの `textContent` として書き戻す） |
+| `editable` | `Text`（フィールドのテキスト。改行は `"\n"`） |
 | `select` | 任意（`options` の各 `value` を代入できる型） |
 | `slider` | `Int` / `Float`（`Int` では `min` と `step` も整数） |
 | `check` / `switch` | `Bool` |
