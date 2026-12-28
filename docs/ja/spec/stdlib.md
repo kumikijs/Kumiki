@@ -619,6 +619,8 @@ ARIA の値はタイルのテキストと同じくその `show`（[§2.2.7](#_2-
 | `value`, `max` | `Float` | `progress` |
 | `alt`, `loading` | `Text` | `image` |
 
+`text` の `bold` と `italic` は `Bool`、またはブレークポイントごとに `Bool` を 1 つずつ持つブロックを取る（[スタイル §4.5](./style.md#_4-5-responsive)）。
+
 最初の 5 行は [フォーム §5.3](./forms.md#_5-3-入力要素の共通-props) の共通 props を、その行が挙げる各要素について型付けするものであり、`form` の 2 行は [フォーム §5.2.1](./forms.md#_5-2-1-form-props) である。`check` / `switch` の `value` と `radio` の `selected` は、`bind=` なしで書かれたコントロールの選択状態である（[フォーム §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)）。`Float` の prop は、あらゆる `Float` の位置と同じく `Int` も取る（[E0201](./errors.md#e0201-type-mismatch)）。`List({label: Text, value})` は、選択肢が表示する `Text` である `label` と、選んだときに書き込まれる `value` をそれぞれ持つレコードの `List` である。レコードはほかのフィールドを持ってもよく、それらは読まれない。したがって `options=["apple", "pear"]` は各要素で拒否され、`label` か `value` の無い要素や、`label` が `Text` でない要素（`{label: 7, value: "a"}`。数値は `.show` で表示する）も同様に拒否される。`if`・`match`・`let` で書いた値は分岐ごとに、リテラルは要素ごとに判定するので、報告は誤っている分岐や要素の位置に出る。
 
 `aria-label` も `Text` であり、どの tile でも、どちらの書き方でも、user tile の呼び出し側で書いたものも含めてそうである：それが付く要素の名前、つまりスクリーンリーダーが読み上げる名前であり、`--strict-a11y` は `button` と `link` でそれを読む（[E0701](./errors.md#e0701-a11y-button)、[E0703](./errors.md#e0703-a11y-link)）。`alt` は `image` にとってのその名前であり（[E0702](./errors.md#e0702-a11y-image)）、ほかの tile はこれを描画しない。そこに書いた数値やバリアントは、誰も名前として書いていないもので要素を名付けることになり、`image` は `Text` でない `alt` を捨てる。したがって `button(aria-label=42)` も、`size` が union のスロットである `image(src=u) {alt: size}` も、それぞれ値の位置でこのエラーになる。`aria` マップの `label` はほかの ARIA の値と同じく表示され（[§2.3.10](#_2-3-10-props-の共通仕様)）、ここでは検査しない。

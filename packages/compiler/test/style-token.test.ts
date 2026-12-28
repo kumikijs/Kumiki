@@ -35,6 +35,57 @@ const unresolved = (ref: string, near?: string) => ({
   at: ref,
 });
 
+describe("a shorthand prop with a value for each breakpoint", () => {
+  it.each([
+    ["bg", "primry", "color", "primary"],
+    ["color", "dangr", "color", "danger"],
+    ["gap", "tiny", "spacing", undefined],
+    ["radius", "pil", "radius", "pill"],
+    ["shadow", "smm", "shadow", "sm"],
+    ["size", "gigantic", "font size", undefined],
+    ["weight", "mediun", "font weight", "medium"],
+  ])('is held to its tokens at each: %s: "%s"', (prop, word, token, near) => {
+    expect(reported(`box(text("a")) {${prop}: {base: "inherit", md: "${word}"}}`)).toEqual([
+      dropped(prop, word, token, near),
+    ]);
+  });
+
+  it.each([
+    ["bold", 'text("a") {bold: {base: true, md: lit}}'],
+    ["italic", 'text("a") {italic: if lit then {md: true} else false}'],
+    ["size of a text", 'text("a") {size: {base: "sm", md: "xl"}}'],
+    ["align of a row", 'row(text("a")) {align: {base: "start", md: "end"}}'],
+  ])("passes: %s", (_, tile) => {
+    expect(pointedDiagnosticsOf(program(tile))).toEqual([]);
+  });
+
+  it.each([
+    ["an icon's size", 'icon(name="check") {size: AT}', '"size" of icon takes one value'],
+    ["a spinner's size", "spinner(size=AT)", '"size" of spinner takes one value'],
+    ["the size of a tile that is an icon", "Mark {size: AT}", '"size" of icon takes one value'],
+    [
+      "an overlay's align",
+      'overlay(text("a"), text("b")) {align: if lit then "center" else AT}',
+      '"align" of overlay takes one value',
+    ],
+  ])("is refused where the tile reads one value: %s", (_, tile, message) => {
+    const map = '{base: "sm", md: "xl"}';
+    expect(pointedDiagnosticsOf(program(tile.replace("AT", map)))).toEqual([
+      expect.objectContaining({
+        code: "E0201",
+        message: `${message}, and not one for each breakpoint (see docs/spec/style.md)`,
+        text: expect.stringMatching(/^\{base/),
+      }),
+    ]);
+  });
+
+  it("is refused where an entry of a yes or no is neither", () => {
+    expect(pointedDiagnosticsOf(program('text("a") {bold: {base: true, md: "yes"}}'))).toEqual([
+      expect.objectContaining({ code: "E0201", text: expect.stringMatching(/^"yes"/) }),
+    ]);
+  });
+});
+
 describe("a shorthand prop naming no token", () => {
   it.each([
     ["bg", "primry", "color", "primary"],

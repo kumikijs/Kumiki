@@ -298,6 +298,8 @@ grid(A, B, C, D) {
 
 The keys are `base` plus the keys of theme.breakpoints (`sm`, `md`, `lg`, `xl`).
 
+Every shorthand ([§4.3.1](#_4-3-1-shorthand-properties)) takes one, as do `strike`, `bold` and `italic`, the props of a container ([§4.4.1](#_4-4-1-row-column)), a `grid`'s `cols` and `rows`, the sizing props ([§4.4.7](#_4-4-7-sizing)) and a `scroll`'s `max-height`, on a tile and in the block of a state ([§4.7](#_4-7-state-styles-hover-focus-etc)). The other props take one value: a `style` entry, which is CSS, and what a tile reads by itself and not as the style of its element, the `size` of an `icon` or a `spinner` and the `align` of an `overlay`. A map there is [E0201](./errors.md#e0201-type-mismatch).
+
 The breakpoints are the **active theme's**: its `breakpoints` over the [§4.2](#_4-2-design-tokens) defaults (`sm` 640px, `md` 768px, `lg` 1024px, `xl` 1280px) for any key it leaves out, so a theme can move `md` or add a key of its own (`wide: "1800px"`). A map resolves to the value of the widest breakpoint whose minimum width the viewport reaches, and to `base` below all of them. A grid's `cols` and `rows` take a map the same way as `gap` / `pad`. Server rendering has no viewport and serves `base` ([runtime §10.6.1](./runtime.md#_10-6-1-ssr)). Breakpoints are tried widest first by their size in px, with `rem` and `em` counted at 16px each — the initial font size a media query resolves them against — so a theme can mix units (`md: "48rem"` sits above `sm: "640px"`); a width [§4.2](#_4-2-design-tokens) does not recognise is left out of the order. The value is picked when the tile renders: resizing the window does not re-pick it until the tile next renders.
 
 ---

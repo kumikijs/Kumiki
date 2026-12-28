@@ -70,10 +70,10 @@ const blockProps = (block: object): TileProps =>
 /** What a block writes to undo a prop of its tile, where the tile itself would write nothing. */
 function undoneDecls(block: TileProps, kind: string): StyleDecl[] {
   const out: StyleDecl[] = [];
-  if (block.strike === false) out.push(["text-decoration", "none"]);
+  if (pickForViewport(block.strike) === false) out.push(["text-decoration", "none"]);
   if (kind !== "text") return out;
-  if (block.bold === false) out.push(["font-weight", mapWeight("normal")]);
-  if (block.italic === false) out.push(["font-style", "normal"]);
+  if (pickForViewport(block.bold) === false) out.push(["font-weight", mapWeight("normal")]);
+  if (pickForViewport(block.italic) === false) out.push(["font-style", "normal"]);
   return out;
 }
 
