@@ -89,7 +89,9 @@ mount(Counter, document.body);
 mount(Notes, document.body);`,
       { "notes.kumiki": `tile App = column(markdown("*a note*"))\n${APP_A}` },
     );
-    expect(parts).toEqual([...COUNTER_PARTS, "tiles/text/markdown"]);
+    expect(parts).toEqual(
+      [...COUNTER_PARTS, "router", "tiles/text/link", "tiles/text/markdown"].sort(),
+    );
   });
 
   it("has every part where the project says that it mounts an app that carries none", async () => {

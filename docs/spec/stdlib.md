@@ -472,7 +472,7 @@ A `scroll` scrolls both ways, or with `direction` only the way it says: `"vertic
 | `heading` | heading | `level` (1-6) |
 | `link` | link | `to`, `external` |
 | `code` | code | `lang` |
-| `markdown` | Markdown rendering | (content is the argument) |
+| `markdown` | Markdown rendering ([below](#_2-3-2-1-markdown)) | (content is the argument) |
 
 Each value builtin reads its content from one place ([Language §1.7.1](./language.md#_1-7-1-syntax)): `text`, `heading`, `code` and `markdown` from their first positional argument; `link`, `label` and `editable` from their first positional argument, or `text=` when none is written; `image` and `icon` from `src=` and `name=`. That `text=`, `src=` and `name=` can also be written in the `{ … }` block (`label() {text: "Name"}`, `icon() {name: "plus"}`), as a prop can, and when a call writes both, the block's value is the content. An argument written as content that the builtin does not read — a second positional, a positional on `image` / `icon`, `text=` on a text builtin with no positional, `text=` beside a positional on `link` / `label` / `editable`, any content on an `editable` that has a `bind=`, the last three in either spelling — is never rendered and is [E0129](./errors.md#e0129-unrendered-arg).
 
@@ -481,6 +481,32 @@ Each value builtin reads its content from one place ([Language §1.7.1](./langua
 `link` `external` opens the link in a new browsing context (`target="_blank"`, with the `rel="noopener noreferrer"` that has to accompany it) and leaves it to the browser rather than the router.
 
 A `to` on another origin is left to the browser with or without it: the router can only serve a same-origin target ([routing §3.3.1](./routing.md#_3-3-1-the-link-element-recommended)). `external` chooses the new browsing context; it is not what makes such a link work.
+
+#### 2.3.2.1 `markdown`
+
+`markdown` draws a Markdown text as elements, in the page and in server rendering alike. It reads the text as [CommonMark](https://spec.commonmark.org/) does, for these forms:
+
+| Form | Written | Drawn as |
+|---|---|---|
+| Paragraph | lines up to a blank one | `<p>`, each line break in it a `<br>` |
+| Heading | `# …` to `###### …`, or a line under it of `===` or `---` | `<h1>` … `<h6>` |
+| Emphasis | `*…*` or `_…_`, `**…**` or `__…__` | `<em>`, `<strong>` |
+| Inline code | `` `…` `` | `<code>` |
+| Code block | lines between two of ```` ``` ```` or `~~~`, or indented by four spaces | `<pre><code>`, the language after the fence as `data-lang` |
+| Quote | `> …` | `<blockquote>` |
+| List | `- …`, `* …`, `+ …`; `1. …`, `1) …` | `<ul>`, `<ol>`, nested by indentation |
+| Rule | `---`, `***` or `___` on a line of its own | `<hr>` |
+| Link | `[text](target "title")`, `<https://…>`, `<name@host>` | a `link` tile |
+| Image | `![alt](target)` | a link to the image, named by its `alt` |
+| Escape | `\` before a punctuation mark | the mark itself |
+
+It differs from CommonMark in two ways: a line break in a paragraph is shown as one, and emphasis next to Chinese, Japanese or Korean text needs no space around it (`これは**「重要」**です`).
+
+Everything else is shown as it is written. That includes raw HTML, character references (`&amp;`), a link by reference (`[text][name]`), tables, strikethrough, task lists, footnotes, and a bare `https://…`. A text may come from a visitor, so nothing in it becomes an element or an attribute other than those above, and drawing it loads nothing: that is why an image is a link. Blocks, and emphasis in a line, nest 100 deep; what a text nests deeper is text.
+
+A link in the text is held to the rules of the `link` tile. A path moves within the app ([routing §3.3.1](./routing.md#_3-3-1-the-link-element-recommended)), a target of a scheme such as `javascript:` leads nowhere, and one on another origin is drawn with `external: true`, which the text has no way to say. An app of one page has no router, so there a path loads the page it names.
+
+When the text changes, the elements of the blocks before and after the change stay as they are, so a text that grows, as an answer streamed into a chat does, keeps what is selected and focused in it.
 
 ### 2.3.3 Media Elements
 

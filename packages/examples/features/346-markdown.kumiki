@@ -1,0 +1,16 @@
+# Feature: `markdown` draws a Markdown text as elements.
+#
+# The note is written on the left and read on the right. Raw HTML in it stays
+# text, and its links follow the rules of the `link` tile: a path moves within
+# the app.
+
+slot note : Text = "# Trip to *Kyoto*\n\nBring:\n\n- the **tickets**\n- `umbrella`\n\n> See [the plan](/plan)."
+
+tile Editor = textarea(bind=note, rows=8, aria-label="Note")
+tile Home   = page(row(Editor, box(markdown(note)) {test-id: "note"}))
+tile Plan   = page(heading("The plan"), link(to="/", text="Back to the note"))
+
+app Notes
+    caps   = [nav.push]
+    routes = {"/" -> Home, "/plan" -> Plan, "/404" -> Home}
+    init   = []

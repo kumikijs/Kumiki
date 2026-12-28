@@ -525,6 +525,7 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `343-sign-in-guard.kumiki` | type, slot, effect, reducer, tile, app | ルーティング | [§3.11](./routing.md#_3-11-example-routing-with-authentication) |
 | `344-leave-guard-keeps-history.kumiki` | route.leave, confirm, navigate-back | ルーティング | [§3.5.2](./routing.md#_3-5-2-leave-ガード) |
 | `345-test-seed-reads-declared-values.kumiki` | slot, reducer, tile | テスト | [§8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes) |
+| `346-markdown.kumiki` | slot, tile, app | 標準ライブラリ | [§2.3.2.1](./stdlib.md#_2-3-2-1-markdown) |
 | `347-tile-mount-each-entry.kumiki` | slot, reducer, tile | ライフサイクル | [§7.1](./lifecycle.md#_7-1-list-of-lifecycle-events) [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |
 | `350-tile-mount-hides-a-sibling.kumiki` | slot, reducer, tile | ライフサイクル | [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |
 | `351-time-format-no-instant.kumiki` | type, slot, effect, reducer, tile | 標準ライブラリ | [§2.2.8](./stdlib.md#_2-2-8-time) |

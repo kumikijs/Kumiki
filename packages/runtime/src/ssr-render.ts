@@ -1,4 +1,5 @@
 import { attrValue, getRenderingApp, type TileNode } from "./core.ts";
+import { type MarkdownNode, parseMarkdown } from "./markdown.ts";
 import { linkHref } from "./router.ts";
 import {
   bindAttr,
@@ -15,11 +16,34 @@ import { overlayLayerStyle } from "./ssr-render/style.ts";
 import { editableMode, valueKey } from "./tiles/input/_shared.ts";
 import { drawnText } from "./tiles/input/editable.ts";
 import { headingTag } from "./tiles/text/heading.ts";
+import { markdownLink } from "./tiles/text/markdown.ts";
 import { containerAttrs, containerTag } from "./tiles-layout.ts";
 
 /** The spinner a loading button carries, as the renderer builds it. */
 const BUTTON_SPINNER =
   '<span data-kumiki-tile="spinner" aria-hidden="true" style="margin-right: 0.4em"></span>';
+
+function linkAttrs(node: Extract<TileNode, { kind: "link" }>): Record<string, string | undefined> {
+  const external = node.props?.external === true;
+  return {
+    href: linkHref(node, getRenderingApp()?._base),
+    "data-kumiki-tile": "link",
+    target: external ? "_blank" : undefined,
+    rel: external ? "noopener noreferrer" : undefined,
+  };
+}
+
+function markdownHtml(node: MarkdownNode): string {
+  if (typeof node === "string") return escapeText(node);
+  const { tag, attrs, children } = node;
+  const own =
+    tag === "a"
+      ? linkAttrs(markdownLink(node, getRenderingApp()?._base))
+      : { style: tag === "pre" ? "overflow-x: auto;" : undefined };
+  const open = `<${tag}${serializeAttrs({ ...own, ...attrs })}>`;
+  if (tag === "br" || tag === "hr") return open;
+  return `${open}${children.map(markdownHtml).join("")}</${tag}>`;
+}
 
 function renderChildren(children: TileNode[]): string {
   let out = "";
@@ -219,27 +243,17 @@ export function renderTileToString(node: TileNode): string {
         },
         renderChildren(node.children),
       );
-    case "link": {
-      const external = node.props?.external === true;
+    case "link":
+      return el(node, "a", linkAttrs(node), escapeText(node.text));
+    case "markdown":
       return el(
         node,
-        "a",
-        {
-          href: linkHref(node, getRenderingApp()?._base),
-          "data-kumiki-tile": "link",
-          target: external ? "_blank" : undefined,
-          rel: external ? "noopener noreferrer" : undefined,
-        },
-        escapeText(node.text),
+        "div",
+        { "data-kumiki-tile": "markdown" },
+        parseMarkdown(node.text ?? "")
+          .map(markdownHtml)
+          .join(""),
       );
-    }
-    case "markdown": {
-      const inner = (node.text ?? "")
-        .split(/\n\s*\n/)
-        .map((para) => `<p style="white-space: pre-wrap">${escapeText(para.trim())}</p>`)
-        .join("");
-      return el(node, "div", { "data-kumiki-tile": "markdown" }, inner);
-    }
     case "image":
       // `alt` is read from the props, not hardcoded empty: a served page whose stated purpose is that a screen reader and a crawler see something is the last place to throw the alt text away.
       return el(
