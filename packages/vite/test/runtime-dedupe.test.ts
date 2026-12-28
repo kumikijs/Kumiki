@@ -5,7 +5,15 @@ import { app } from "@kumikijs/examples";
 import type { Plugin, Rollup } from "vite";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { type KumikiPluginOptions, kumiki } from "../src/index.ts";
-import { buildInto, configOf, project, resolveIdOf, transformCode } from "./helpers/plugin.ts";
+import {
+  buildInto,
+  configOf,
+  project,
+  resolveIdOf,
+  transformCode,
+  warningsOf,
+  withOlderRuntime,
+} from "./helpers/plugin.ts";
 import { removeScratch, scratchRoot } from "./helpers/scratch.ts";
 
 const COUNTER = app("01-counter");
@@ -65,6 +73,18 @@ describe("the built app carries one runtime", () => {
     onTestFinished(() => removeScratch(where));
     const out = await buildProject(MOUNTS_THE_APP, undefined, where);
     expect(out).toContain(RUNTIME_MARK);
+  }, 60_000);
+
+  it("has the plugin's own where the project installed an older release, and says so", async () => {
+    const root = withOlderRuntime(
+      project({ where: TMP, source: readFileSync(COUNTER, "utf8"), main: MOUNTS_THE_APP }),
+    );
+    const out = await buildInto(root, join(root, "dist"), [kumiki()]);
+    expect(out).toContain(RUNTIME_MARK);
+    expect(out).not.toContain("the older runtime");
+    expect(await warningsOf(root, [kumiki()])).toEqual([
+      expect.stringContaining("older @kumikijs/runtime"),
+    ]);
   }, 60_000);
 
   // A library leaves the runtime to the page that uses it, by the name the page imports it by.

@@ -187,13 +187,28 @@ function pluginLocalRuntime(ctx: Rollup.PluginContext, entry: string): string | 
   }
 }
 
+/** Whether the runtime installed in `dir` has not every one of {@link RUNTIME_ENTRIES}, as one of an older release does not. */
+function lacksEntries(dir: string): boolean {
+  const { exports }: { exports?: Record<string, unknown> } = JSON.parse(
+    readFileSync(join(dir, "package.json"), "utf8"),
+  );
+  return (
+    exports !== undefined &&
+    [...RUNTIME_ENTRIES].some((entry) => !(entry.replace(RUNTIME_SPECIFIER, ".") in exports))
+  );
+}
+
 /**
  * Whether Vite can pre-bundle the runtime that a project at `root` imports. It can for one installed
  * there, and not for one that the project links to or has only as a dependency of this package.
  */
 function preBundlesRuntime(root: string): boolean {
   const dir = installedPackage(RUNTIME_SPECIFIER, root);
-  return dir !== undefined && normalizePath(realpathSync(dir)).includes("/node_modules/");
+  return (
+    dir !== undefined &&
+    normalizePath(realpathSync(dir)).includes("/node_modules/") &&
+    !lacksEntries(dir)
+  );
 }
 
 /**
@@ -232,8 +247,27 @@ function reportThrown(ctx: Rollup.PluginContext, e: unknown, file: string): neve
   ctx.error({ message, id: file });
 }
 
-export function kumiki(options: KumikiPluginOptions = {}): Plugin {
-  const bundle = options.bundle ?? false;
+const PLUGIN_NAME = "vite-plugin-kumiki";
+
+/** What a plugin tells the others of its configuration, which another copy of this package may have made. */
+type KumikiPluginApi = { readonly options: KumikiPluginOptions };
+
+/** The options that several plugins of one configuration compile an app by. */
+function sharedOptions(all: readonly KumikiPluginOptions[]): KumikiPluginOptions {
+  return {
+    ...Object.assign({}, ...all),
+    // One that does not inline the runtime has configured the page for apps that carry their own.
+    bundle: all.every((options) => options.bundle),
+  };
+}
+
+export function kumiki(given: KumikiPluginOptions = {}): Plugin {
+  const api: KumikiPluginApi = { options: given };
+  let options = given;
+  /** Whether the apps are this plugin's to compile, and not another's of the same configuration. */
+  let compiles = true;
+  /** Whether the project has a runtime that no app compiled here can run with. */
+  let runtimeIsOlder = false;
   let config: ResolvedConfig | undefined;
   let server: ViteDevServer | undefined;
   const appBase = (): { base?: string } => {
@@ -241,15 +275,38 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
     return base === undefined ? {} : { base };
   };
   return {
-    name: "vite-plugin-kumiki",
+    name: PLUGIN_NAME,
     enforce: "pre",
+    api,
     configResolved(resolved) {
       config = resolved;
+      const installed = installedPackage(RUNTIME_SPECIFIER, resolved.root);
+      runtimeIsOlder = installed !== undefined && lacksEntries(installed);
+      const apis = resolved.plugins
+        .filter(({ name }) => name === PLUGIN_NAME)
+        .map((plugin): KumikiPluginApi | undefined => plugin.api);
+      // Some releases of Vite resolve a worker's plugins with the configuration of the page, which does not list them.
+      if (!apis.includes(api)) return;
+      const sharing = apis.filter((other) => other !== undefined);
+      if (sharing.length < apis.length) {
+        compiles = false;
+        resolved.logger.warn(
+          `${PLUGIN_NAME}: this configuration also has the plugin of an older @kumikijs/vite, which compiles its .kumiki files without the options given to this one. Update that @kumikijs/vite to have both apply.`,
+        );
+        return;
+      }
+      compiles = sharing[0] === api;
+      options = sharedOptions(sharing.map((other) => other.options));
+      if (compiles && runtimeIsOlder) {
+        resolved.logger.warn(
+          `${PLUGIN_NAME}: this project has an older @kumikijs/runtime than its .kumiki files are compiled for, so the page is given the plugin's own copy. Update @kumikijs/runtime to have it use the project's.`,
+        );
+      }
     },
     config(user) {
       // A project with two copies of the runtime on disk (its own install plus a nested one) would otherwise bundle both; the resolution below only guarantees that the compiled module and the app agree.
       const shared = { resolve: { dedupe: [RUNTIME_SPECIFIER] } };
-      if (bundle) return shared;
+      if (given.bundle) return shared;
       return {
         ...shared,
         // Every app compiled here carries the parts of the runtime it is mounted with.
@@ -267,6 +324,7 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
     },
     configurePreviewServer: undecodablePathFallback,
     async resolveId(source, importer, opts) {
+      if (!compiles) return null;
       if (!RUNTIME_ENTRIES.has(source)) {
         const written = kumikiFile(source);
         if (written === null || config === undefined) return null;
@@ -282,9 +340,12 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
       // A build that leaves the runtime out says so of the name its own modules import. The rest of the runtime is left out with it, or the build would have a second copy.
       if ((await resolveOwn(RUNTIME_SPECIFIER))?.external) return { id: source, external: true };
       // The project's own resolution wins, so the app and the compiled module share one copy; this only answers when there is nothing to share.
-      return (await resolveOwn(source)) ? null : pluginLocalRuntime(this, source);
+      return !runtimeIsOlder && (await resolveOwn(source))
+        ? null
+        : pluginLocalRuntime(this, source);
     },
     load(id, opts) {
+      if (!compiles) return null;
       const directory = kumikiFile(id);
       if (directory === null || !isProgramDirectory(directory)) return null;
       // Vite asks this of a file it reads itself, for a page and not for code that the server runs.
@@ -316,6 +377,7 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
       return programs.length === 0 ? undefined : [...new Set([...modules, ...programs])];
     },
     async transform(code, id) {
+      if (!compiles) return null;
       const file = kumikiFile(id);
       if (file === null) return null;
 
@@ -341,9 +403,10 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
       const baseOpts = {
         runtimeSpecifier: RUNTIME_SPECIFIER,
         exportApp: true,
-        ...(bundle ? { bundle } : { runtimeParts: true }),
+        ...(options.bundle
+          ? { bundle: true as const, readRuntimeBundle: nodeRuntimeBundleReader }
+          : { runtimeParts: true as const }),
         ...appBase(),
-        ...(bundle ? { readRuntimeBundle: nodeRuntimeBundleReader } : {}),
         capabilities: caps,
         ...(options.strictA11y ? { strictA11y: true as const } : {}),
         ...(options.strictIcons ? { strictIcons: true as const, iconNames } : {}),

@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { build, type Plugin, type PluginOption } from "vite";
+import { build, createLogger, type Plugin, type PluginOption, resolveConfig } from "vite";
 import { expect } from "vitest";
 import { type KumikiPluginOptions, kumiki } from "../../src/index.ts";
 
@@ -122,6 +122,28 @@ export function project({
   return root;
 }
 
+/** Installs, for a project at `root`, a runtime of `manifest` and `files`. */
+export function installRuntime(
+  root: string,
+  manifest: { exports?: Record<string, string> },
+  files: Record<string, string> = {},
+): void {
+  const installed = join(root, "node_modules", "@kumikijs", "runtime");
+  mkdirSync(installed, { recursive: true });
+  writeFileSync(join(installed, "package.json"), JSON.stringify(manifest));
+  for (const [name, source] of Object.entries(files)) writeFileSync(join(installed, name), source);
+}
+
+/** The project at `root`, with a runtime of a release that had one entry point for all of it. */
+export function withOlderRuntime(root: string): string {
+  installRuntime(
+    root,
+    { exports: { ".": "./index.js" } },
+    { "index.js": `export const mount = () => "the older runtime";\n` },
+  );
+  return root;
+}
+
 /** `vite build` the project's `src/main.ts` into `outDir`; return the concatenated output. */
 export async function buildInto(
   root: string,
@@ -145,4 +167,12 @@ export async function buildInto(
     .filter((entry) => entry.isFile())
     .map((entry) => readFileSync(join(entry.parentPath, entry.name), "utf8"))
     .join("\n");
+}
+
+/** What Vite warns of when it resolves the configuration of a project at `root` with `plugins`. */
+export async function warningsOf(root: string, plugins: PluginOption[]): Promise<string[]> {
+  const warnings: string[] = [];
+  const customLogger = { ...createLogger(), warn: (message: string) => warnings.push(message) };
+  await resolveConfig({ configFile: false, root, plugins, customLogger }, "build");
+  return warnings;
 }
