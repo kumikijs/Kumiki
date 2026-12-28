@@ -82,7 +82,8 @@ same two calls.
 ## As a custom element
 
 One registration, and the tag works in any markup: plain HTML, a template of any framework, or
-content a CMS renders. It mounts when the element connects and disposes when it disconnects.
+content a CMS renders. The app mounts when the element connects, goes on while the host moves the
+element, and is disposed once the element stays out of the page.
 
 ```ts
 import { defineKumikiElement } from "@kumikijs/runtime";

@@ -1,6 +1,6 @@
 import type { AppShape, CapabilityProvider, MountedApp } from "@kumikijs/runtime";
 import { defineKumikiElement } from "@kumikijs/runtime";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { bareApp, lifecycleReducer, mountApp } from "./helpers/app.ts";
 import { captureConsole } from "./helpers/console.ts";
 import { control, freshRoot, freshTag, ownSheet, type SlotElement } from "./helpers/dom.ts";
@@ -319,28 +319,118 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
   it.each([
     ["one shared app", (): AppShape | (() => AppShape) => makeOnlineApp()],
     ["a createApp factory", (): AppShape | (() => AppShape) => makeOnlineApp],
-  ])("lets a throw from disposing %s out of disconnectedCallback, and mounts it again on reconnect", (_, appFor) => {
+  ])("lets the throw from disposing %s out, and mounts it again on reconnect", (_, appFor) => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const tag = freshTag();
     defineKumikiElement(tag, appFor());
-    const el = document.createElement(tag) as SlotElement & {
-      connectedCallback(): void;
-      disconnectedCallback(): void;
-    };
+    const el = document.createElement(tag) as SlotElement;
     host.appendChild(el);
     const stuck = new Error("listener stuck");
-    // Called as a browser calls them when the element is taken out and put back, not through
-    // `remove()`: happy-dom rethrows the throw where a browser reports it, and the removal would
-    // run `disconnectedCallback` a second time, which lets go of the mount on its own.
     whileOnlineStaysOn(stuck, () => {
-      expect(() => el.disconnectedCallback()).toThrow(stuck);
+      el.remove();
+      expect(() => vi.runAllTimers()).toThrow(stuck);
     });
-    el.connectedCallback();
+    host.appendChild(el);
     expect(el.textContent).toBe("Count: 0");
     // The old mount's `online` listener never came off; the disposed app ignores it.
     window.dispatchEvent(new Event("online"));
     expect(el.textContent).toBe("Count: 1");
     el.setSlot("count", 4);
     expect(el.textContent).toBe("Count: 4");
+  });
+});
+
+describe("an element taken out of the page", () => {
+  const told: string[] = [];
+  const tell = (name: string) =>
+    lifecycleReducer(name, () => {
+      told.push(name);
+      return { slots: {}, emits: [] };
+    });
+
+  /** Holds a count, and tells when it starts and stops. */
+  function makeCounter(): AppShape {
+    const app: AppShape = bareApp({
+      slots: { count: { value: 0 } },
+      reducers: [tell("app.start"), tell("app.stop")],
+      root: () => ({ kind: "input", value: String(app.live?.count), props: { id: "count" } }),
+    });
+    return app;
+  }
+
+  let host: HTMLElement;
+  beforeEach(() => {
+    told.length = 0;
+    host = freshRoot();
+  });
+  afterEach(async () => {
+    host.remove();
+    await tick(0);
+  });
+
+  function counter(app: AppShape | (() => AppShape), options = {}): () => SlotElement {
+    const tag = freshTag();
+    defineKumikiElement(tag, app, options);
+    return () => document.createElement(tag) as SlotElement;
+  }
+
+  describe.each([
+    ["in its children", {}],
+    ["in a shadow root", { shadow: true }],
+  ])("that draws %s", (_, options) => {
+    it("goes on where it was when it is put back in the same task", async () => {
+      const el = host.appendChild(counter(makeCounter, options)());
+      el.setSlot("count", 5);
+      const field = (el.shadowRoot ?? el).querySelector("input");
+      freshRoot(host).append(el);
+      await Promise.resolve();
+      el.remove();
+      await Promise.resolve();
+      freshRoot(host).append(el);
+      await tick(0);
+      expect((el.shadowRoot ?? el).querySelector("input")).toBe(field);
+      expect([el.getSlot("count"), told]).toEqual([5, ["app.start"]]);
+    });
+
+    it("stops once when it stays out, and starts over when it is put back later", async () => {
+      const el = host.appendChild(counter(makeCounter, options)());
+      el.setSlot("count", 5);
+      freshRoot(host).append(el);
+      el.remove();
+      await tick(0);
+      expect(told).toEqual(["app.start", "app.stop"]);
+      expect((el.shadowRoot ?? el).querySelector("input")).toBeNull();
+      host.append(el);
+      expect([el.getSlot("count"), told]).toEqual([0, ["app.start", "app.stop", "app.start"]]);
+    });
+
+    it("starts the one shared app over in the element that takes its place", async () => {
+      const make = counter(makeCounter(), options);
+      host.appendChild(make()).remove();
+      host.appendChild(make());
+      expect(told).toEqual(["app.start", "app.stop", "app.start"]);
+      await tick(0);
+      expect(told).toHaveLength(3);
+      host.replaceChildren();
+      await tick(0);
+      expect(told.at(-1)).toBe("app.stop");
+    });
+  });
+
+  it("takes an attribute and a write while it is out", async () => {
+    const make = counter(makeCounter, {
+      attributeSlots: { "data-count": { slot: "count", parse: Number } },
+    });
+    const el = host.appendChild(make());
+    el.remove();
+    el.setAttribute("data-count", "3");
+    expect(el.getSlot("count")).toBe(3);
+    expect(el.setSlot("count", 4)).toBe(true);
+    host.append(el);
+    expect(el.getSlot("count")).toBe(4);
   });
 });
 
@@ -553,7 +643,7 @@ describe("a write made before the element first connects", () => {
 
   it.each(
     apps(),
-  )("%s: a held write wins over an attribute on the first connect only", (_, appFor) => {
+  )("%s: a held write wins over an attribute on the first connect only", async (_, appFor) => {
     const tag = freshTag();
     defineKumikiElement(tag, appFor(), {
       attributeSlots: { "data-count": { slot: "count", parse: (raw) => Number(raw) } },
@@ -564,6 +654,7 @@ describe("a write made before the element first connects", () => {
     host.appendChild(el);
     expect(el.getSlot("count")).toBe(5);
     el.remove();
+    await tick(0);
     host.appendChild(el);
     expect(el.getSlot("count")).toBe(7);
   });
@@ -572,7 +663,7 @@ describe("a write made before the element first connects", () => {
     // One shared app keeps its state into the next mount; a factory builds a new app each connect.
     ["one shared app", 6, () => makeApp()],
     ["a createApp factory", 0, () => makeApp],
-  ])("%s: makes the held writes on the first connect only, so after a write, a remove and an append it shows %i", (_, reconnected, appFor) => {
+  ])("%s: makes the held writes on the first connect only, so after a write, a remove and a later append it shows %i", async (_, reconnected, appFor) => {
     const tag = freshTag();
     defineKumikiElement(tag, appFor());
     const el = document.createElement(tag) as SlotElement;
@@ -580,6 +671,7 @@ describe("a write made before the element first connects", () => {
     host.appendChild(el);
     expect(el.setSlot("count", 6)).toBe(true);
     el.remove();
+    await tick(0);
     host.appendChild(el);
     expect(el.getSlot("count")).toBe(reconnected);
   });

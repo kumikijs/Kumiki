@@ -743,7 +743,7 @@ describe("runtime: a mount that throws once the app has started", () => {
     expect(root.hasAttribute("data-kumiki-root")).toBe(false);
   });
 
-  const ROUTER_STUCK = new Error("router listener stuck");
+  const LISTENER_STUCK = new Error("listener stuck");
 
   // What stops the app, what that throws, and how many requests are running when it does.
   it.each<[string, (started: ReturnType<typeof startedApp>) => unknown, Error, number]>([
@@ -755,23 +755,23 @@ describe("runtime: a mount that throws once the app has started", () => {
         const { dispose } = mount(app, root);
         return thrownBy(dispose);
       },
-      ROUTER_STUCK,
+      LISTENER_STUCK,
       1,
     ],
   ])("runs every step of stopping the app when one of them throws, from %s", (_, stop, thrown, running) => {
     captureConsole("error");
     const started = startedApp('tile.mount("A")');
     const left = watchGlobals();
-    // The router's is the first listener the teardown takes off.
+    // Those of the page's events are the first listeners the teardown takes off.
     vi.mocked(window.removeEventListener).mockImplementationOnce(() => {
-      throw ROUTER_STUCK;
+      throw LISTENER_STUCK;
     });
     expect(stop(started)).toBe(thrown);
     const added = [...vi.mocked(window.addEventListener).mock.calls];
     onTestFinished(() => {
       for (const [type, fn] of added) window.removeEventListener(type, fn);
     });
-    expect(left()).toEqual({ intervals: 0, listeners: ["window:popstate"] });
+    expect(left()).toEqual({ intervals: 0, listeners: ["window:online"] });
     expect(started.requests.map((signal) => signal?.aborted)).toEqual(Array(running).fill(true));
     expect(root.childNodes.length).toBe(0);
     expect(root.hasAttribute("data-kumiki-root")).toBe(false);

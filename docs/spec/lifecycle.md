@@ -7,7 +7,7 @@ When the runtime hands a reducer control — startup, route changes, timers — 
 | Event | Timing |
 |---|---|
 | `app.start` | Immediately after app startup (when initial slot values are fixed and the runtime is mounted) |
-| `app.stop` | Just before app termination (before closing the browser / closing the tab) |
+| `app.stop` | Just before app termination: the browser or the tab closes, or the app is disposed |
 | `app.error` | When an uncaught error occurs |
 | `app.http-401` | When an HTTP 401 is received (arrives via `app.http.on-401`) |
 | `app.http-403` | Same, for 403 |
@@ -39,7 +39,7 @@ Effects emitted inside the `app.start` reducer are **passed synchronously to the
 
 ### 7.1.2 app.stop
 
-The timing at which the browser fires `beforeunload`. Only processing that completes in a short time can be executed (browser specification).
+The timing at which the browser fires `beforeunload`, and the first step of disposing the app ([Runtime §10.4.7](./runtime.md#_10-4-7-dispose)), such as by a component that unmounts or a custom element that is taken out of the page. An app that is being disposed gets no `.ok` or `.err` of what these reducers emit. Only processing that completes in a short time can be executed (browser specification).
 
 ```kumiki fragment
 reducer cleanup
@@ -392,7 +392,7 @@ slot toast : Option(Toast)    transient = None  # discarded on reload
 slot password : Text          volatile  = ""    # not written to the episode log either
 ```
 
-A slot with no modifier does not keep its value when the new code changed the slot's type, since a value of the old type may be no value of the new one, nor when the new code's refinement on the slot refuses the value: the slot starts at the new code's initial value instead. The type is compared with every type name in it expanded, a recursive type by where it recurs rather than by its name. So a change to a type it refers to counts, as does one that only widens it, such as an added variant: types are compared, not values. Renaming a type, reordering a record's fields or a union's variants, or adding or dropping `nominal` or a refinement does not count. A type too big to compare this way is compared as written, so there renaming a type counts too. The new code then mounts as on any mount and runs `app.init` and `app.start` again, so a value they write replaces the kept one.
+A slot with no modifier does not keep its value when the new code changed the slot's type, since a value of the old type may be no value of the new one, nor when the new code's refinement on the slot refuses the value: the slot starts at the new code's initial value instead. The type is compared with every type name in it expanded, a recursive type by where it recurs rather than by its name. So a change to a type it refers to counts, as does one that only widens it, such as an added variant: types are compared, not values. Renaming a type, reordering a record's fields or a union's variants, or adding or dropping `nominal` or a refinement does not count. A type too big to compare this way is compared as written, so there renaming a type counts too. The value kept is the one the old app ends with, its `app.stop` reducers included. The new code then mounts as on any mount and runs `app.init` and `app.start` again, so a value they write replaces the kept one.
 
 ---
 

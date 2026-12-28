@@ -43,6 +43,7 @@ export function defineKumikiElement(
   }
   if (customElements.get(tagName)) return;
 
+  const shared = typeof app !== "function";
   const makeApp: () => AppShape = typeof app === "function" ? app : () => app;
 
   const attributeSlots = options.attributeSlots ?? {};
@@ -59,6 +60,9 @@ export function defineKumikiElement(
     return Object.assign(merged, options.providers ?? {});
   };
 
+  // Taken out of the page in the task under way, which may yet put them back.
+  const out = new Set<KumikiAppElement>();
+
   class KumikiAppElement extends HTMLElement {
     static get observedAttributes(): string[] {
       return observed;
@@ -71,7 +75,11 @@ export function defineKumikiElement(
     private early: { app: AppShape; writes: [string, unknown][] } | null = null;
 
     connectedCallback(): void {
+      out.delete(this);
       if (this.handle) return;
+      const failed: unknown[] = [];
+      // One shared app starts over in an element that takes the place of its last one.
+      if (shared) for (const el of out) collectThrows(failed, () => el.letGo());
       const app = this.early?.app ?? makeApp();
       let target: HTMLElement = this;
       const mountOpts: MountOptions = { providers: buildProviders(this) };
@@ -95,7 +103,6 @@ export function defineKumikiElement(
         this.app = null;
         throw e;
       }
-      const failed: unknown[] = [];
       for (const attr of observed) {
         if (!this.hasAttribute(attr)) continue;
         collectThrows(failed, () => this.applyAttr(attr, this.getAttribute(attr)));
@@ -106,9 +113,22 @@ export function defineKumikiElement(
       rethrowCollected("throws connecting the element", failed);
     }
 
+    // An element that is moved is taken out and put back in one task, so once that is over it is
+    // known whether this one stays out.
     disconnectedCallback(): void {
-      // Let go before disposing: a dispose that throws must not leave a handle that keeps the
-      // next connect from mounting. The throw leaves this callback, and the platform reports it.
+      out.add(this);
+      setTimeout(() => {
+        if (out.has(this)) this.letGo();
+      });
+    }
+
+    // `moveBefore` calls this one, where there is one, in place of the two above.
+    connectedMoveCallback(): void {}
+
+    private letGo(): void {
+      out.delete(this);
+      // Before disposing: a dispose that throws must not leave a handle that keeps the next connect
+      // from mounting.
       const handle = this.handle;
       this.handle = null;
       handle?.dispose();

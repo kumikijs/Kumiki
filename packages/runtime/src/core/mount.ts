@@ -722,12 +722,14 @@ export function mountCore(
   }
   mountedShapes.set(app, { attach });
   function disposeView(view: MountView): void {
-    const at = views.indexOf(view);
-    if (at === -1) return;
-    views.splice(at, 1);
     // Each step runs whatever an earlier one threw, so one throw leaves nothing else running.
     const failed: unknown[] = [];
     const step = (run: () => void): void => collectThrows(failed, run);
+    // First, while the app is whole: the reducers of `app.stop` run here.
+    if (views[0] === view && !views[1]) for (const stop of stopPageEvents.splice(0)) step(stop);
+    const at = views.indexOf(view);
+    if (at === -1) return;
+    views.splice(at, 1);
     step(() => asOwnChange(() => view.target.replaceChildren()));
     step(() => unregisterAppRoot(view.target, app));
     step(() => theming?.leave(app, view.target, views.length === 0));
@@ -743,7 +745,6 @@ export function mountCore(
       // timer would keep the process alive.
       for (const close of closeOnDispose) step(close);
       step(() => navigation?.dispose());
-      for (const stop of stopPageEvents) step(stop);
       step(() => effects?.dispose());
       step(() => episode?.endBindRun());
       step(() => titlePage?.(null));
