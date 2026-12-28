@@ -71,7 +71,7 @@
       "label": "boot — the stored session is restored and the index loads",
       "expect": {
         "noErrors": true,
-        "state": { "session": { "_tag": "Some" }, "postIndex": { "_tag": "Loaded" } }
+        "state": { "auth": { "_tag": "SignedIn" }, "postIndex": { "_tag": "Loaded" } }
       }
     },
     {
@@ -107,7 +107,7 @@
       "do": { "clickText": "Logout" },
       "expect": {
         "noErrors": true,
-        "state": { "session": { "_tag": "None" } },
+        "state": { "auth": { "_tag": "SignedOut" } },
         "domIncludes": ["Log in"]
       }
     },

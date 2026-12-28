@@ -7,6 +7,9 @@ type PostId   = nominal Text where uuid
 type UserId   = nominal Text where uuid
 type Session  = {userId: UserId, token: Text}
 
+# `Unknown` until storage has answered: a guard on the first route runs before that.
+type Auth     = Unknown | SignedOut | SignedIn(Session)
+
 type Post = {
     id: PostId,
     title: Text where nonempty,
@@ -20,7 +23,7 @@ type LoadResult(T) = Idle | Loading | Loaded(T) | Failed(HttpError)
 
 # ====== Slots ======
 
-slot session     : Option(Session)                = None
+slot auth        : Auth                           = Unknown
 slot loginEmail  : Text                           = ""
 slot loginPw     : Text                volatile   = ""
 slot loginError  : Option(HttpError)              = None
@@ -91,10 +94,15 @@ effect deletePost cap=http.delete
 fn routeId(r: Route) -> Option(PostId)
    = PostId.parse(r.params.get-or("id", ""))
 
-fn isAuthorOf(s: Option(Session), p: Post) -> Bool
-   = match s with
-       | Some(sess) -> sess.userId == p.authorId
-       | None       -> false
+fn sessionOf(a: Auth) -> Option(Session)
+   = match a with
+       | SignedIn(s) -> Some(s)
+       | _           -> None
+
+fn isAuthorOf(a: Auth, p: Post) -> Bool
+   = match a with
+       | SignedIn(s) -> s.userId == p.authorId
+       | _           -> false
 
 fn previewBody(b: Text) -> Text
    = if b.length > 200 then b.slice(0, 200) + "..." else b
@@ -102,17 +110,31 @@ fn previewBody(b: Text) -> Text
 fn formatDate(t: Time) -> Text
    = t.format("yyyy-MM-dd")
 
-fn sessionLabel(s: Option(Session)) -> Text
-   = match s with
-       | Some(sess) -> "Hi, " + sess.userId.show.slice(0, 8)
-       | None       -> ""
+fn wantsSession(r: Route) -> Bool
+   = r.pattern == "/posts/:id/edit"
+
+fn sessionLabel(s: Session) -> Text
+   = "Hi, " + s.userId.show.slice(0, 8)
 
 # ====== Lifecycle reducers ======
 
 reducer boot      on=app.start             do= emit loadSession()
                                                emit fetchIndex()
 
-reducer sessIn    on=loadSession.ok($s,_)  do= session := $s
+# The guard on the first route has run by now, and let an `Unknown` through.
+reducer sessIn
+    on=loadSession.ok($s, _)
+    do= auth := match $s with | Some(s) -> SignedIn(s) | None -> SignedOut
+        if $s.is-none && wantsSession(route)
+        then emit navigate-replace({path: "/login", params: {}, query: {}})
+        else ()
+
+reducer sessErr
+    on=loadSession.err(_, _)
+    do= auth := SignedOut
+        if wantsSession(route)
+        then emit navigate-replace({path: "/login", params: {}, query: {}})
+        else ()
 
 reducer indexIn
     on=fetchIndex.ok($l, _)
@@ -146,7 +168,7 @@ reducer doLogin
 reducer loginOk
     on=login.ok($s, _)
     do= loginPending := false
-        session := Some($s)
+        auth := SignedIn($s)
         loginPw := ""
         emit saveSession($s)
         emit navigate({path: "/posts", params: {}, query: {}})
@@ -158,14 +180,14 @@ reducer loginFailed
 
 reducer doLogout
     on=ui.click(LogoutBtn)
-    do= session := None
+    do= auth := SignedOut
         emit clearSession()
         emit logout()
         emit navigate({path: "/login", params: {}, query: {}})
 
 reducer requireAuth
     on=route.enter("/posts/:id/edit")
-    do= if session.is-none
+    do= if auth == SignedOut
         then emit navigate-replace({path: "/login", params: {}, query: {}})
         else ()
 
@@ -219,13 +241,10 @@ tile Nav
     = row(
         link(to="/posts") {text: "Posts"},
         link(to="/about") {text: "About"},
-        when(session.is-some,
-          row(
-            text(sessionLabel(session)) {color: "muted"},
-            LogoutBtn
-          ) {gap: "sm"}),
-        when(session.is-none,
-          link(to="/login") {text: "Log in"}))
+        match auth with
+            | SignedIn(s) -> row(text(sessionLabel(s)) {color: "muted"}, LogoutBtn) {gap: "sm"}
+            | SignedOut   -> link(to="/login") {text: "Log in"}
+            | Unknown     -> text(""))
       {gap: "md", justify: "between", pad: "md", bg: "surface"}
 
 tile LoginForm
@@ -294,7 +313,7 @@ tile PostDetailBody
         heading($1.title),
         text(formatDate($1.publishedAt)) {color: "muted"},
         markdown($1.body),
-        when(isAuthorOf(session, $1),
+        when(isAuthorOf(auth, $1),
           link(to="/posts/{id}/edit", params={"id": $1.id.show}) {text: "Edit"}))
         {gap: "md"}
 
@@ -412,7 +431,7 @@ app Blog
     theme  = DefaultTheme
     http   = {
         base-url: "https://api.example.com",
-        headers:  {"Authorization": fmt("Bearer {0}", session.map($1.token).get-or(""))},
+        headers:  {"Authorization": fmt("Bearer {0}", sessionOf(auth).map($1.token).get-or(""))},
         on-401:   doLogout,
         timeout:  10000
     }

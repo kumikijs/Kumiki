@@ -49,13 +49,15 @@ export const allFiles = (): string[] => [...featureFiles(), ...appFiles()];
 
 export type ScenarioCase = { kumiki: string; scenario: string; label: string };
 
+/** The fixtures of a feature: `<feature><suffix>`, and `<feature>.<case><suffix>` for one more. */
 const featureScenarios = (suffix: string): ScenarioCase[] =>
   readdirSync(featuresDir)
     .filter((f) => f.endsWith(suffix))
     .sort()
     .map((f) => {
       const label = f.slice(0, -suffix.length);
-      return { kumiki: feature(label), scenario: join(featuresDir, f), label };
+      const [name = label] = label.split(".");
+      return { kumiki: feature(name), scenario: join(featuresDir, f), label };
     });
 
 const appScenarios = (matches: (file: string) => boolean): ScenarioCase[] =>

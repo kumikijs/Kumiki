@@ -37,6 +37,8 @@ reducer boot
 
 Effects emitted inside the `app.start` reducer are **passed synchronously to the dispatcher** (as the reducer's return value). The dispatcher checks capabilities and executes them according to policy.
 
+The `route.enter` of the first route follows in the same turn, before any of these effects has answered, a `storage.read` included. So a guard on it cannot act on what they load: [Routing §3.5.1](./routing.md#_3-5-1-enter-guard) says what it can know.
+
 ### 7.1.2 app.stop
 
 The timing at which the browser fires `beforeunload`. Only processing that completes in a short time can be executed (browser specification).

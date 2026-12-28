@@ -37,6 +37,8 @@ reducer boot
 
 `app.start` reducer の中で emit した effect は **synchronous に dispatcher へ渡される**（reducer の戻り値として）。dispatcher は capability を check し、policy に従って実行する。
 
+最初のルートの `route.enter` は同じターンの中で続けて発火する。これらの effect はまだ 1 つも応答しておらず、`storage.read` も同じである。したがって最初のルートのガードは、effect が読み込むものをもとに動けない。ガードが何を知りうるかは [ルーティング §3.5.1](./routing.md#_3-5-1-enter-guard) にある。
+
 ### 7.1.2 app.stop
 
 ブラウザが `beforeunload` を発火したタイミング。短時間で完了する処理のみ実行可能（ブラウザ仕様）。

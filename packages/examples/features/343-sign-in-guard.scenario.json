@@ -1,0 +1,46 @@
+{
+  "effects": {
+    "loadSession": [{ "outcome": "ok", "value": { "_tag": "None" } }],
+    "signIn": [{ "outcome": "ok", "value": "s-1" }],
+    "saveSession": [{ "outcome": "ok", "value": null }]
+  },
+  "steps": [
+    {
+      "label": "a visitor with no session is asked to sign in on the first route",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "session": { "_tag": "SignedOut" },
+          "wanted": { "_tag": "Some", "_0": { "path": "/app/inbox" } }
+        },
+        "domIncludes": ["Sign in"],
+        "domExcludes": ["Inbox"]
+      }
+    },
+    {
+      "label": "and on any other, which is remembered with its query",
+      "do": { "navigate": "/app/inbox?tab=2" },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "wanted": { "_tag": "Some", "_0": { "path": "/app/inbox", "query": { "tab": "2" } } }
+        }
+      }
+    },
+    { "do": { "fill": "#email", "value": "ada@example.com" }, "expect": { "noErrors": true } },
+    { "do": { "fill": "#password", "value": "secret" }, "expect": { "noErrors": true } },
+    {
+      "label": "signing in leads back there",
+      "do": { "submit": "#email" },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "session": { "_tag": "SignedIn", "_0": "s-1" },
+          "wanted": { "_tag": "None" },
+          "password": ""
+        },
+        "domIncludes": ["at /app/inbox, tab 2"]
+      }
+    }
+  ]
+}
