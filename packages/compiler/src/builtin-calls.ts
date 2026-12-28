@@ -3,16 +3,34 @@ import { isPrimTypeName, type PrimName } from "./stdlib-types.ts";
 
 export type BuiltinArity = { readonly min: number; readonly max: number };
 
-const exactly = (n: number): BuiltinArity => ({ min: n, max: n });
-const atLeast = (n: number): BuiltinArity => ({ min: n, max: Number.POSITIVE_INFINITY });
+/** `any` is a value of any type, and `decoded type` the type a decoder reads, which is no value. */
+export type BuiltinParam = PrimName | "List(Int)" | "any" | "decoded type";
 
-export const BUILTIN_CALLS: ReadonlyMap<string, BuiltinArity> = new Map([
-  ["now", exactly(0)],
-  ["random", exactly(0)],
-  ["fmt", atLeast(1)],
-  ["panic", exactly(1)],
-  ["file-url", exactly(1)],
-  ["prefers-dark", exactly(0)],
+/** A builtin's parameters, and what each argument past them is where it takes any number more. */
+export type BuiltinCall = BuiltinArity & {
+  readonly params: readonly BuiltinParam[];
+  readonly rest?: BuiltinParam;
+};
+
+const takes = (...params: BuiltinParam[]): BuiltinCall => ({
+  min: params.length,
+  max: params.length,
+  params,
+});
+const takesMore = (params: BuiltinParam[], rest: BuiltinParam): BuiltinCall => ({
+  min: params.length,
+  max: Number.POSITIVE_INFINITY,
+  params,
+  rest,
+});
+
+export const BUILTIN_CALLS: ReadonlyMap<string, BuiltinCall> = new Map([
+  ["now", takes()],
+  ["random", takes()],
+  ["fmt", takesMore(["Text"], "any")],
+  ["panic", takes("Text")],
+  ["file-url", takes("File")],
+  ["prefers-dark", takes()],
 ]);
 
 // Kept out of BUILTIN_CALLS so the checker reports it outside a property-test invariant: its
@@ -26,22 +44,22 @@ export const UNQUALIFIED_BUILTIN_CALLS: ReadonlySet<string> = new Set([
 ]);
 
 /** Callees codegen lowers by their full `Qualifier.member` name. */
-export const QUALIFIED_BUILTIN_CALLS: ReadonlyMap<string, BuiltinArity> = new Map([
-  ["EffectId.none", exactly(0)],
-  ["Duration.ms", exactly(1)],
-  ["Duration.s", exactly(1)],
-  ["Duration.m", exactly(1)],
-  ["Duration.min", exactly(1)],
-  ["Duration.h", exactly(1)],
-  ["Duration.d", exactly(1)],
-  ["Duration.days", exactly(1)],
-  ["Bytes.from-text", exactly(1)],
-  ["Bytes.from-base64", exactly(1)],
-  ["Bytes.from-bytes", exactly(1)],
-  ["Decoder.Json", exactly(1)],
-  ["Decoder.Text", exactly(0)],
-  ["Decoder.Bytes", exactly(0)],
-  ["Decoder.None", exactly(0)],
+export const QUALIFIED_BUILTIN_CALLS: ReadonlyMap<string, BuiltinCall> = new Map([
+  ["EffectId.none", takes()],
+  ["Duration.ms", takes("Float")],
+  ["Duration.s", takes("Float")],
+  ["Duration.m", takes("Float")],
+  ["Duration.min", takes("Float")],
+  ["Duration.h", takes("Float")],
+  ["Duration.d", takes("Float")],
+  ["Duration.days", takes("Float")],
+  ["Bytes.from-text", takes("Text")],
+  ["Bytes.from-base64", takes("Text")],
+  ["Bytes.from-bytes", takes("List(Int)")],
+  ["Decoder.Json", takes("decoded type")],
+  ["Decoder.Text", takes()],
+  ["Decoder.Bytes", takes()],
+  ["Decoder.None", takes()],
 ]);
 
 export const QUALIFIED_CALL_NAMESPACES: ReadonlySet<string> = new Set([
@@ -70,10 +88,10 @@ export function qualifiedCallee(qualifier: string, member: string): string {
   return BUILTIN_MEMBERS.get(written) ?? written;
 }
 
-export const TYPE_MEMBER_CALLS: ReadonlyMap<string, BuiltinArity> = new Map([
-  ["fresh", exactly(0)],
-  ["parse", exactly(1)],
-  ["show", exactly(1)],
+export const TYPE_MEMBER_CALLS: ReadonlyMap<string, BuiltinCall> = new Map([
+  ["fresh", takes()],
+  ["parse", takes("Text")],
+  ["show", takes("any")],
 ]);
 
 /**
@@ -92,7 +110,7 @@ export function readsBareMemberAsCall(qualifier: string, member: string): boolea
 export const UNIMPLEMENTED_CALLS: ReadonlySet<string> = new Set(["trace"]);
 
 /**
- * The spelling builtinArity and codegen lower a qualifier under: a capitalised identifier with no
+ * The spelling builtinCall and codegen lower a qualifier under: a capitalised identifier with no
  * hyphen. The parser only checks the leading capital, so `My-Type.fresh()` still parses as a
  * qualified call.
  */
@@ -117,7 +135,7 @@ export function isMissingNamespaceMember(callee: string, argCount: number): bool
 
 // One rule for checkCallee, which resolves the name against the type table, and the reference
 // walker, which reads it as an edge to that type, so refs and rename see exactly the qualifiers
-// checkCallee resolves. The spelling is builtinArity's and codegen's: a looser one would make
+// checkCallee resolves. The spelling is builtinCall's and codegen's: a looser one would make
 // `My-Type.fresh()`, which nothing lowers, an undefined type instead of E0116, and a stricter one
 // would let a call codegen lowers skip this check.
 export function typeMemberQualifier(callee: string, argCount: number): string | undefined {
@@ -209,7 +227,8 @@ export function visitDecodedParts(
   } else value(e);
 }
 
-export function builtinArity(callee: string): BuiltinArity | undefined {
+/** What the builtin `callee` takes, `T.parse` on any qualifier included. */
+export function builtinCall(callee: string): BuiltinCall | undefined {
   const named = BUILTIN_CALLS.get(callee) ?? QUALIFIED_BUILTIN_CALLS.get(callee);
   if (named) return named;
   const dot = callee.indexOf(".");
@@ -217,20 +236,9 @@ export function builtinArity(callee: string): BuiltinArity | undefined {
   return TYPE_MEMBER_CALLS.get(callee.slice(dot + 1));
 }
 
-const TYPED_ARGUMENTS: ReadonlyMap<string, readonly PrimName[]> = new Map([
-  ["fmt", ["Text"]],
-  ["file-url", ["File"]],
-]);
-
-/**
- * The types of the leading arguments of a call that reaches the builtin `callee`, `T.parse` on any
- * qualifier included. An argument past them is not held to a type here: `fmt` renders what fills
- * its template.
- */
-export function builtinArgumentTypes(callee: string): readonly PrimName[] {
-  const typed = TYPED_ARGUMENTS.get(callee);
-  if (typed !== undefined) return typed;
-  return callee.endsWith(".parse") ? ["Text"] : [];
+/** What the argument at `index` of a call to `builtin` is. */
+export function builtinParam(builtin: BuiltinCall, index: number): BuiltinParam {
+  return builtin.params[index] ?? builtin.rest ?? "any";
 }
 
 /**
@@ -238,7 +246,7 @@ export function builtinArgumentTypes(callee: string): readonly PrimName[] {
  * takes its calls instead (Language §1.8.5), so this alone does not say which one a call reaches.
  */
 export function isBuiltinCallee(callee: string): boolean {
-  return builtinArity(callee) !== undefined;
+  return builtinCall(callee) !== undefined;
 }
 
 // A `fn` the program declares under a builtin's name wins. Codegen and the checker both ask this,

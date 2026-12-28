@@ -32,6 +32,7 @@ import {
   type FragmentArgument,
   fragmentArgument,
   fragmentBinds,
+  isCheckedElsewhere,
   isFixedParam,
   memberArity,
   receiverParams,
@@ -540,7 +541,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         for (const [i, a] of e.args.entries()) {
           if (fragment?.index !== i) {
             checkExpr(a, sym, errors, ctx);
-            const declared = memberArgType(recvType, e.method, i, e.args.length, sym);
+            const declared = memberArgType(recvType, e, i, sym, ctx);
             if (declared !== null) checkAgainst(a, declared, sym, errors, ctx);
             continue;
           }
@@ -564,7 +565,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
           }
           const declared =
             acc?.type ??
-            memberArgType(recvType, e.method, i, e.args.length, sym) ??
+            memberArgType(recvType, e, i, sym, ctx) ??
             fragmentAnswerType(recvType, e.method, sym);
           if (declared !== null) checkAgainst(body, declared, sym, errors, inner);
         }
@@ -1184,22 +1185,39 @@ export function letInScope(e: Expr & { kind: "LetIn" }, sym: SymbolTable, ctx: C
 // no key). `slice(start)` is that least count, so its start is read.
 function memberArgType(
   recv: TypeExpr | null,
-  member: string,
+  { method, args }: Expr & { kind: "MethodCall" },
   index: number,
-  argCount: number,
   sym: SymbolTable,
+  ctx: Ctx,
 ): TypeExpr | null {
   // A program's own union that reads as an `Option` or a `Result` has that one's parameters.
   const t = unionAsTagReceiver(recv, sym) ?? unaliasType(recv, sym);
   if (t?.kind !== "TypeApp" && t?.kind !== "TypePrim") return null;
-  const params = receiverParams(t.name, member);
-  if (params === undefined || argCount < (memberArity(member, [t.name])?.min ?? 0)) return null;
-  const param = params[index] ?? null;
-  if (param === null) return null;
+  const params = receiverParams(t.name, method);
+  if (params === undefined || args.length < (memberArity(method, [t.name])?.min ?? 0)) return null;
+  const param = params[index];
+  const arg = args[index];
+  if (param === undefined || arg === undefined || isCheckedElsewhere(param)) return null;
   if (param === "self") return recv;
+  if (param === "comparable") return comparableNumber(recv, inferType(arg, sym, ctx), sym, t.pos);
   if (isFixedParam(param)) return fixedParamType(param, t.pos);
   if (t.kind !== "TypeApp") return null;
   return param === "self-any-T" ? withAnyT(t) : (t.args[TYPE_ARGUMENT_OF[param]] ?? null);
+}
+
+/**
+ * The type a number `<` compares with one of type `recv` is held to, where `given` is written: a
+ * `Float` beside an `Int` is a `Float`, and a `nominal` beside another is refused as `recv`.
+ */
+function comparableNumber(
+  recv: TypeExpr | null,
+  given: TypeExpr | null,
+  sym: SymbolTable,
+  pos: Pos,
+): TypeExpr | null {
+  if (!nominallyComparable(recv, given, sym)) return recv;
+  const mixed = [recv, given].some((t) => isPrimNamed(t, sym, "Float"));
+  return prim(mixed ? "Float" : "Int", pos);
 }
 
 function fixedParamType(param: FixedParam, pos: Pos): TypeExpr {

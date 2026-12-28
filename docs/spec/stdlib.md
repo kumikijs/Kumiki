@@ -71,7 +71,7 @@ A program uses these names without declaring them. `PanicInfo`, `RouteErrorInfo`
 
 ## 2.2 Collection Methods
 
-**An argument has its parameter's type.** In the signatures of §2.2.1–§2.2.5, `K` and `V` are a `Map(K, V)`'s key and value types, `T` is a `Set(T)`'s or a `List(T)`'s element type and the payload of an `Option(T)`'s `Some` or a `Result(T, E)`'s `Ok`, and `E` is the payload of a `Result(T, E)`'s `Err`. A parameter of one of those types takes a value of it, and the `other` of `merge` / `union` / `intersect` / `diff` / `concat` / `or` is another value of the receiver's type. A parameter of a `Text` or a `Time` member, like the `Int` or the `Text` of a `List` member, has the one type its signature names, not one taken from the receiver:
+**An argument has its parameter's type.** In the signatures of §2.2.1–§2.2.5, `K` and `V` are a `Map(K, V)`'s key and value types, `T` is a `Set(T)`'s or a `List(T)`'s element type and the payload of an `Option(T)`'s `Some` or a `Result(T, E)`'s `Ok`, and `E` is the payload of a `Result(T, E)`'s `Err`. A parameter of one of those types takes a value of it, and the `other` of `merge` / `union` / `intersect` / `diff` / `concat` / `or` is another value of the receiver's type. A parameter of a `Text` or a `Time` member, like the `Int` or the `Text` of a `List` member, has the one type its signature names, not one taken from the receiver. A parameter of an `Int` or a `Float` member is a number:
 
 | Receiver | Parameter | Members |
 |---|---|---|
@@ -91,8 +91,12 @@ A program uses these names without declaring them. `PanicInfo`, `RouteErrorInfo`
 | `Time` | a `Duration` | `plus` / `minus` |
 | | a `Time` | `diff` |
 | | a `Text` | `format` |
+| `Int`, `Float` | a number the receiver compares with | `min` / `max` / `clamp`, both of its arguments |
+| | a `Float` | `pow` |
 
-A call passes the arguments its signature lists, no fewer and no more ([E0213](./errors.md#e0213-call-arity-mismatch)); only the `end` of `slice` may be left out. An argument is checked against that type the way a value written to a place of the type is, so a mismatch is [E0201](./errors.md#e0201-type-mismatch) at the argument: `xs.push("3")` on a `List(Int)` is reported at `"3"`, as `xs := ["3"]` is, and `m.insert(1, 0)` on a `Map(Text, Int)` at the `1`. `s.replace("-", 3)` on a `Text` is reported at the `3`, and `t.plus("1")` on a `Time` at the `"1"`. A receiver that leaves one of those types open, as `[]`, `None` and `Err("x")` do, takes a value of any type there, and the call's answer has the type that value makes it: `[].push("a")` is a `List(Text)` and `Err("x").or(Ok(1))` a `Result(Int, Text)`. So `Err("x").or(Ok("a"))` written to a `Result(Int, Text)` is E0201 at the call, and `[].push(1).push("a")` is E0201 at the `"a"`. The same rule admits what a slot admits — an `Int` where a `Float` is the element, `None` where an `Option(T)` is, a `Text` where the key is declared `nominal Text`. The other parameters of a collection are not the receiver's to type: a fragment other than `update`'s, the initial accumulator of `fold`, and the element type of `zip`'s `other`, which is any `List(U)` (one that is no `List` is E0201 at the argument); the `default` of `get-or` is checked against what the call answers. Where the checker cannot decide the receiver's type, no argument is read against a parameter type, though each argument's own expression is still checked. That is the accumulator `$1` of a `fold` from `{}` and that `fold`'s result, and the result of a `fn` with no `->` whose body's type is not decided. So `xs.fold({}, $1.add($2)).add("w")` on a `List(Int)` passes `check`. That is a gap in what the checker resolves, not a rule a program may rely on. A receiver that is itself a call is typed by what it answers ([Language §1.8.6](./language.md#_1-8-6-partial-application-and-higher-order-functions)): `xs.map($1 * 2).push("w")` is E0201 at `"w"`.
+A number the receiver compares with is one `<` takes beside it ([Language §1.9.4](./language.md#_1-9-4-operator-types)): an `Int` or a `Float`, whichever the receiver is, and not one of another `nominal`. With `type Cents = nominal Int` and `type Yen = nominal Int`, `cents.max(0)`, `cents.max(cents)` and `cents.max(0.5)` are accepted, and `cents.max(yen)` is `Expected Cents but got Yen`. The arguments of the built-in functions are held to their types in the same way: a `Duration` constructor takes a `Float` ([§2.2.9](#_2-2-9-duration)), a `Bytes` constructor a `Text` or a `List(Int)` ([§2.2.10](#_2-2-10-bytes)), `fmt`'s template, `T.parse` and `panic` a `Text`, and `file-url` a `File`. The rest of `fmt`'s arguments and `T.show`'s take a value of any type.
+
+A call passes the arguments its signature lists, no fewer and no more ([E0213](./errors.md#e0213-call-arity-mismatch)); only the `end` of `slice` may be left out. An argument is checked against that type the way a value written to a place of the type is, so a mismatch is [E0201](./errors.md#e0201-type-mismatch) at the argument: `xs.push("3")` on a `List(Int)` is reported at `"3"`, as `xs := ["3"]` is, and `m.insert(1, 0)` on a `Map(Text, Int)` at the `1`. `s.replace("-", 3)` on a `Text` is reported at the `3`, and `t.plus("1")` on a `Time` at the `"1"`. A receiver that leaves one of those types open, as `[]`, `None` and `Err("x")` do, takes a value of any type there, and the call's answer has the type that value makes it: `[].push("a")` is a `List(Text)` and `Err("x").or(Ok(1))` a `Result(Int, Text)`. So `Err("x").or(Ok("a"))` written to a `Result(Int, Text)` is E0201 at the call, and `[].push(1).push("a")` is E0201 at the `"a"`. The same rule admits what a slot admits — an `Int` where a `Float` is the element, `None` where an `Option(T)` is, a `Text` where the key is declared `nominal Text`. The other parameters of a collection are not the receiver's to type. The initial accumulator of `fold` and the answer of a `map` or a `map-err` fragment are of any type, and so is the element of `zip`'s `other`, which is any `List(U)` (one that is no `List` is E0201 at the argument). The predicate of `filter` and `find` answers a `Bool`, and a `flat-map` fragment the receiver's own container ([§2.2.3](#_2-2-3-list-t), [§2.2.5](#_2-2-5-result-t-e)); `sort-by`'s key is a number, a `Text` or a `Time`; `fold`'s fragment answers the next accumulator; and the `default` of `get-or` is checked against what the call answers. Where the checker cannot decide the receiver's type, no argument is read against a parameter type, though each argument's own expression is still checked. That is the accumulator `$1` of a `fold` from `{}` and that `fold`'s result, and the result of a `fn` with no `->` whose body's type is not decided. So `xs.fold({}, $1.add($2)).add("w")` on a `List(Int)` passes `check`. That is a gap in what the checker resolves, not a rule a program may rely on. A receiver that is itself a call is typed by what it answers ([Language §1.8.6](./language.md#_1-8-6-partial-application-and-higher-order-functions)): `xs.map($1 * 2).push("w")` is E0201 at `"w"`.
 
 ### 2.2.1 Map(K, V)
 
@@ -239,7 +243,7 @@ fn norm() -> List(Todo) = todos.reverse       # same as above
 
 **`sort` orders the elements themselves the same way when they are all numbers or all `Text`**, judged by each element's runtime type with the absent ones left out: a `List(Int)`, `List(Float)` or `List(Time)` numerically, and a `List(Text)` in UTF-16 code-unit order, so `[3, 1, 2, 10].sort` is `[1, 2, 3, 10]` and `["9", "10"].sort` is `["10", "9"]`. An absent element sorts after every other, keeping its order, as an absent key does in `sort-by`. Non-finite `Float` values — what the functions of [§2.2.7](#_2-2-7-int-float) give outside their domain, and what `/` gives for a zero divisor ([language §1.9.4](./language.md#_1-9-4-operator-types)) — are numbers like any other: `-Infinity` sorts before every finite value and `Infinity` after, so `[10.0, 9.0, 1.5, 1.0 / 0.0].sort` is `[1.5, 9.0, 10.0, Infinity]`. `NaN`, which `<` orders against nothing, sorts after every other element, `Infinity` included, as a `NaN` key does in `sort-by`: `[(-1.0).sqrt, 2.0, 1.0].sort` is `[1.0, 2.0, NaN]`. A list holding both numbers and `Text` — a `List(Float)` some of whose values arrived as `Text`, say — is ordered by each element's text instead, absent elements still last, because `<` between a number and a `Text` is no order: such a list holding `10`, `"9"` and `2` sorts as `10`, `2`, `"9"`, where `sort-by` on the same keys gives `2`, `"9"`, `10`.
 
-**A `filter` predicate answers a `Bool`**, over a `List`, an `Option`, a `Map` and a `Set` alike, and over a program's own union read as an `Option` as above: an element is kept when it holds. A predicate that answers anything else is [E0201](./errors.md#e0201-type-mismatch) at the predicate — over a `List(Int)`, `xs.filter($1 + 1)` is `Expected Bool but got Int`, and so are `xs.filter(f)` for `fn f(n: Int) -> Int` and `score.filter($1 + 1)` over `type Score = Some(Int) | None` — and one whose answer the checker cannot type is checked against nothing.
+**A `filter` or `find` predicate answers a `Bool`**, for `filter` over a `List`, an `Option`, a `Map` and a `Set` alike, and over a program's own union read as an `Option` as above: `filter` keeps each element it holds for, and `find` answers the first. A predicate that answers anything else is [E0201](./errors.md#e0201-type-mismatch) at the predicate — over a `List(Int)`, `xs.filter($1 + 1)` is `Expected Bool but got Int`, and so are `xs.find($1 + 1)`, `xs.filter(f)` for `fn f(n: Int) -> Int` and `score.filter($1 + 1)` over `type Score = Some(Int) | None` — and one whose answer the checker cannot type is checked against nothing.
 
 ### 2.2.4 Option(T)
 
@@ -304,9 +308,9 @@ parse-float                 : Option(Float)
 ### 2.2.7 Int / Float
 
 ```
-abs, neg, min(b), max(b), clamp(lo, hi)
+abs, neg, min(b), max(b), clamp(lo, hi)       ; b, lo and hi are numbers the receiver compares with
 floor, ceil, round                            ; -> Int
-sqrt, log, exp, pow(n)                        ; log is the natural logarithm
+sqrt, log, exp, pow(n)                        ; log is the natural logarithm; n is Float
 show, to-float (Int), to-int (Float, truncated)
 ```
 
@@ -383,7 +387,7 @@ A date that is not on the calendar names no instant, so `Time.parse("2026-02-30"
 ### 2.2.9 Duration
 
 ```
-Duration.ms(n)              : Duration
+Duration.ms(n)              : Duration   ; n is Float, so an Int too
 Duration.s(n)               : Duration
 Duration.m(n)               : Duration   ; min is also valid
 Duration.h(n)               : Duration
@@ -407,8 +411,8 @@ fn elapsed(start: Time) -> Duration = now.diff(start)
 `Bytes` is a raw byte sequence (`Uint8Array` at runtime). It has no collection-style methods in v0.x; only constructors are provided.
 
 ```
-Bytes.from-text(text)       : Bytes        ; UTF-8 encode
-Bytes.from-base64(text)     : Bytes        ; standard base64 decode
+Bytes.from-text(text)       : Bytes        ; UTF-8 encode; text is Text
+Bytes.from-base64(text)     : Bytes        ; standard base64 decode; text is Text
 Bytes.from-bytes(list)      : Bytes        ; from List(Int) (each value masked to its low 8 bits)
 ```
 
@@ -726,7 +730,7 @@ When you concatenate `Text` with another type using `+`, the equivalent of `show
 
 ```
 trace(label, value)        : T            ; records to the episode log with a label, returns the value as is
-panic(message)             : never        ; stops the program (inside a reducer only)
+panic(message)             : never        ; stops the program (inside a reducer only); message is Text
 ```
 
 `trace` is **not implemented yet**: a lowered expression has no route to the mount's episode logger, so recording one needs a runtime seam that does not exist. `check` reports [E0802](./errors.md#e0802-unimplemented-function) for a call to it in a program that declares no `fn trace`, rather than letting the name become an undefined global at evaluation time. `panic` is implemented.

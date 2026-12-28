@@ -127,7 +127,7 @@ export const UNIVERSAL_MEMBERS: ReadonlySet<string> = new Set(["show"]);
 export type Receiver = keyof typeof RECEIVER_MEMBERS;
 export type MemberOf<R extends Receiver> = (typeof RECEIVER_MEMBERS)[R][number];
 
-const FIXED_PARAMS = ["Int", "Text", "Time", "Duration"] as const;
+const FIXED_PARAMS = ["Int", "Float", "Text", "Time", "Duration"] as const;
 
 /** A parameter of the type it names, whatever the receiver's type arguments are. */
 export type FixedParam = (typeof FIXED_PARAMS)[number];
@@ -144,34 +144,69 @@ type SetParam = "T" | "self";
 // `self-any-T` is the receiver's own type with any element: a `List(?)` over a `List(T)`.
 type ListParam = "T" | "self" | "self-any-T" | "Int" | "Text";
 
-export type ReceiverParam = MapParam | SetParam | ListParam | FixedParam;
+// A number `<` compares the receiver with: an `Int` or a `Float`, and of its own `nominal` type
+// where it has one.
+type NumberParam = "comparable";
+
+/**
+ * A parameter another rule checks: a fragment's answer is its row's `answer` in
+ * `FRAGMENT_ARGUMENTS`, `get-or`'s default is what the call answers, and `fold`'s init decides the
+ * accumulator's type.
+ */
+type ParamCheckedElsewhere = "fragment" | "default" | "init";
+
+const CHECKED_ELSEWHERE: ReadonlySet<string> = new Set([
+  "fragment",
+  "default",
+  "init",
+] satisfies ParamCheckedElsewhere[]);
+
+export type ReceiverParam =
+  | MapParam
+  | SetParam
+  | ListParam
+  | NumberParam
+  | FixedParam
+  | ParamCheckedElsewhere;
+
+export function isCheckedElsewhere(param: ReceiverParam): param is ParamCheckedElsewhere {
+  return CHECKED_ELSEWHERE.has(param);
+}
+
+/** A parameter that is a type argument of the receiver. */
+export type TypeArgumentParam = Exclude<
+  MapParam | SetParam | ListParam,
+  "self" | "self-any-T" | FixedParam
+>;
+
+export function isTypeArgumentParam(param: ReceiverParam): param is TypeArgumentParam {
+  return param in TYPE_ARGUMENT_OF;
+}
 
 type ParamRow<R extends Receiver, P extends string> = Readonly<
-  Record<MemberOf<R>, readonly (P | null)[]>
+  Record<MemberOf<R>, readonly (P | ParamCheckedElsewhere)[]>
 >;
 
 const NUMBER_PARAMS = {
   abs: [],
   neg: [],
-  min: [null],
-  max: [null],
-  clamp: [null, null],
+  min: ["comparable"],
+  max: ["comparable"],
+  clamp: ["comparable", "comparable"],
   floor: [],
   ceil: [],
   round: [],
   sqrt: [],
   log: [],
   exp: [],
-  pow: [null],
-} as const satisfies Readonly<Record<MemberOf<"Int"> & MemberOf<"Float">, readonly null[]>>;
+  pow: ["Float"],
+} as const satisfies Readonly<
+  Record<MemberOf<"Int"> & MemberOf<"Float">, readonly (NumberParam | FixedParam)[]>
+>;
 
 /**
  * The parameters of each member of each receiver, as many as its signature in stdlib.md has. A
  * member without a line here is a `tsc` error.
- *
- * `null` is a parameter this table does not type. `get-or`'s default is one: it is checked against
- * what the call answers. A fragment is another: its answer, such as `filter`'s `Bool`, is its row's
- * `answer` in `FRAGMENT_ARGUMENTS`. So are the `Int` or `Float` a number's member takes.
  */
 export const RECEIVER_PARAMS = {
   Map: {
@@ -182,14 +217,14 @@ export const RECEIVER_PARAMS = {
     "is-empty": [],
     has: ["K"],
     get: ["K"],
-    "get-or": ["K", null],
+    "get-or": ["K", "default"],
     insert: ["K", "V"],
     remove: ["K"],
     // The fragment answers the entry's new value.
     update: ["K", "V"],
     merge: ["self"],
-    filter: [null],
-    map: [null],
+    filter: ["fragment"],
+    map: ["fragment"],
   },
   Set: {
     size: [],
@@ -200,7 +235,7 @@ export const RECEIVER_PARAMS = {
     union: ["self"],
     intersect: ["self"],
     diff: ["self"],
-    filter: [null],
+    filter: ["fragment"],
     "to-list": [],
   },
   List: {
@@ -216,13 +251,13 @@ export const RECEIVER_PARAMS = {
     slice: ["Int", "Int"],
     reverse: [],
     sort: [],
-    "sort-by": [null],
+    "sort-by": ["fragment"],
     unique: [],
-    map: [null],
-    filter: [null],
+    map: ["fragment"],
+    filter: ["fragment"],
     contains: ["T"],
-    find: [null],
-    fold: [null, null],
+    find: ["fragment"],
+    fold: ["init", "fragment"],
     join: ["Text"],
     chunk: ["Int"],
     zip: ["self-any-T"],
@@ -231,10 +266,10 @@ export const RECEIVER_PARAMS = {
     "is-some": [],
     "is-none": [],
     get: [],
-    "get-or": [null],
-    map: [null],
-    "flat-map": [null],
-    filter: [null],
+    "get-or": ["default"],
+    map: ["fragment"],
+    "flat-map": ["fragment"],
+    filter: ["fragment"],
     or: ["self"],
     "to-list": [],
   },
@@ -243,10 +278,10 @@ export const RECEIVER_PARAMS = {
     "is-err": [],
     get: [],
     "get-err": [],
-    "get-or": [null],
-    map: [null],
-    "map-err": [null],
-    "flat-map": [null],
+    "get-or": ["default"],
+    map: ["fragment"],
+    "map-err": ["fragment"],
+    "flat-map": ["fragment"],
     or: ["self"],
     "to-option": [],
   },
@@ -307,7 +342,7 @@ export type FragmentPositional = FragmentParams[FragmentReceiver] | "Acc";
 
 /** Which type argument of its receiver each type parameter is. */
 export const TYPE_ARGUMENT_OF = { T: 0, K: 0, V: 1, E: 1 } as const satisfies Record<
-  FragmentParams[FragmentReceiver] | Exclude<ReceiverParam, "self" | "self-any-T" | FixedParam>,
+  FragmentParams[FragmentReceiver] | TypeArgumentParam,
   number
 >;
 
@@ -393,8 +428,7 @@ export const FRAGMENT_ARGUMENTS = {
     answer: null,
     on: { List: ["T"], Option: ["T"], Result: ["T"], Map: ["K", "V"] },
   },
-  // Its `pred` is not held to a `Bool`: of the predicates, only `filter`'s is.
-  find: { index: 0, second: "pair-value", answer: null, on: { List: ["T"] } },
+  find: { index: 0, second: "pair-value", answer: "Bool", on: { List: ["T"] } },
   // Its key, which `checkSortKey` checks.
   "sort-by": { index: 0, second: "pair-value", answer: null, on: { List: ["T"] } },
   // The next accumulator, typed as `Acc`.
@@ -454,7 +488,7 @@ export function mappedParam(
   return MAPPED_ROWS.get(method)?.get(receiver);
 }
 
-const PARAM_ROWS = new Map<string, ReadonlyMap<string, readonly (ReceiverParam | null)[]>>(
+const PARAM_ROWS = new Map<string, ReadonlyMap<string, readonly ReceiverParam[]>>(
   Object.entries(RECEIVER_PARAMS).map(([r, row]) => [r, new Map(Object.entries(row))]),
 );
 
@@ -462,7 +496,7 @@ const PARAM_ROWS = new Map<string, ReadonlyMap<string, readonly (ReceiverParam |
 export function receiverParams(
   receiver: string,
   member: string,
-): readonly (ReceiverParam | null)[] | undefined {
+): readonly ReceiverParam[] | undefined {
   return PARAM_ROWS.get(receiver)?.get(member);
 }
 

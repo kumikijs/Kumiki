@@ -26,8 +26,8 @@ import {
   fragmentArgument,
   fragmentBinds,
   hasMember,
-  isFixedParam,
   isReceiver,
+  isTypeArgumentParam,
   memberArity,
   type Receiver,
   receiverParams,
@@ -402,12 +402,12 @@ function placements(
       place(i, arg);
       continue;
     }
-    const param = params[i] ?? null;
+    const param = params[i];
     if (param === "self") {
       const other = unaliasType(inferType(arg, sym, ctx), sym);
       if (other?.kind !== "TypeApp" || other.name !== t.name) continue;
       for (const [at, type] of other.args.entries()) placed.push({ at, type, of: other });
-    } else if (param !== null && param !== "self-any-T" && !isFixedParam(param)) {
+    } else if (param !== undefined && isTypeArgumentParam(param)) {
       place(TYPE_ARGUMENT_OF[param], arg);
     }
   }

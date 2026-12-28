@@ -71,7 +71,7 @@ let id = emit fetchQuote()
 
 ## 2.2 コレクションメソッド
 
-**引数はそのパラメータの型を持つ**。§2.2.1〜§2.2.5 のシグネチャでは、`K` と `V` は `Map(K, V)` のキーと値の型、`T` は `Set(T)` や `List(T)` の要素型、および `Option(T)` の `Some` や `Result(T, E)` の `Ok` のペイロードの型、`E` は `Result(T, E)` の `Err` のペイロードの型である。これらの型のパラメータはその型の値を取り、`merge` / `union` / `intersect` / `diff` / `concat` / `or` の `other` はレシーバと同じ型の別の値である。`Text` と `Time` のメンバーのパラメータの型は、`List` のメンバーの `Int` や `Text` と同じく、レシーバによらず 1 つに決まっている：
+**引数はそのパラメータの型を持つ**。§2.2.1〜§2.2.5 のシグネチャでは、`K` と `V` は `Map(K, V)` のキーと値の型、`T` は `Set(T)` や `List(T)` の要素型、および `Option(T)` の `Some` や `Result(T, E)` の `Ok` のペイロードの型、`E` は `Result(T, E)` の `Err` のペイロードの型である。これらの型のパラメータはその型の値を取り、`merge` / `union` / `intersect` / `diff` / `concat` / `or` の `other` はレシーバと同じ型の別の値である。`Text` と `Time` のメンバーのパラメータの型は、`List` のメンバーの `Int` や `Text` と同じく、レシーバによらず 1 つに決まっている。`Int` と `Float` のメンバーのパラメータは数である：
 
 | レシーバ | パラメータ | メンバー |
 |---|---|---|
@@ -91,8 +91,12 @@ let id = emit fetchQuote()
 | `Time` | `Duration` | `plus` / `minus` |
 | | `Time` | `diff` |
 | | `Text` | `format` |
+| `Int`、`Float` | レシーバと比較できる数 | `min` / `max` / `clamp`（両方の引数） |
+| | `Float` | `pow` |
 
-呼び出しはシグネチャが挙げる引数を過不足なく渡す（[E0213](./errors.md#e0213-call-arity-mismatch)）。省けるのは `slice` の `end` だけである。引数はその型の場所へ書き込まれる値と同じようにその型と照合されるので、合わなければ引数の位置で [E0201](./errors.md#e0201-type-mismatch) になる：`List(Int)` に対する `xs.push("3")` は `xs := ["3"]` と同じく `"3"` で報告され、`Map(Text, Int)` に対する `m.insert(1, 0)` は `1` で報告される。`Text` に対する `s.replace("-", 3)` は `3` で、`Time` に対する `t.plus("1")` は `"1"` で報告される。`[]`・`None`・`Err("x")` のようにこれらの型のどれかを決めないレシーバは、そこにどの型の値も取り、呼び出しが返すものの型はその値が決める：`[].push("a")` は `List(Text)`、`Err("x").or(Ok(1))` は `Result(Int, Text)` である。したがって `Err("x").or(Ok("a"))` を `Result(Int, Text)` に書けば呼び出しの位置で E0201 になり、`[].push(1).push("a")` は `"a"` で E0201 になる。同じ規則は slot が受け入れるものを受け入れる — 要素が `Float` の位置への `Int`、`Option(T)` の位置への `None`、キーが `nominal Text` と宣言された位置への `Text`。コレクションのそれ以外のパラメータはレシーバが型を与えるものではない：`update` 以外のフラグメント、`fold` の初期アキュムレータ、そして `zip` の `other` の要素型で、`other` はどの `List(U)` でもよい（`List` でなければ引数の位置で E0201 になる）。`get-or` の `default` は呼び出しが返す型と照合される。型検査器がレシーバの型を決定できない場所では、どの引数もパラメータの型と照合されない（各引数の式そのものは検査される）。そうした場所は init が `{}` である `fold` のアキュムレータ `$1` とその `fold` の結果、そして `->` を持たず本体の型も決まらない `fn` の結果である。したがって `List(Int)` に対する `xs.fold({}, $1.add($2)).add("w")` は `check` を通る。これはチェッカーが解決できる範囲の欠落であって、プログラムが頼ってよい規則ではない。それ自身が呼び出しであるレシーバの型は、その呼び出しが返すものの型である（[言語 §1.8.6](./language.md#_1-8-6-部分適用と高階関数)）：`xs.map($1 * 2).push("w")` は `"w"` で E0201 になる。
+レシーバと比較できる数とは、`<` がレシーバの隣に取る数である（[言語 §1.9.4](./language.md#_1-9-4-operator-types)）：レシーバがどちらであっても `Int` か `Float` で、別の `nominal` の数ではないもの。`type Cents = nominal Int` と `type Yen = nominal Int` のもとで、`cents.max(0)`・`cents.max(cents)`・`cents.max(0.5)` は受け入れられ、`cents.max(yen)` は `Expected Cents but got Yen` である。ビルトイン関数の引数も同じようにその型と照合される：`Duration` の構築子は `Float`（[§2.2.9](#_2-2-9-duration)）、`Bytes` の構築子は `Text` か `List(Int)`（[§2.2.10](#_2-2-10-bytes)）、`fmt` のテンプレートと `T.parse` と `panic` は `Text`、`file-url` は `File` を取る。`fmt` の残りの引数と `T.show` の引数はどの型の値も取る。
+
+呼び出しはシグネチャが挙げる引数を過不足なく渡す（[E0213](./errors.md#e0213-call-arity-mismatch)）。省けるのは `slice` の `end` だけである。引数はその型の場所へ書き込まれる値と同じようにその型と照合されるので、合わなければ引数の位置で [E0201](./errors.md#e0201-type-mismatch) になる：`List(Int)` に対する `xs.push("3")` は `xs := ["3"]` と同じく `"3"` で報告され、`Map(Text, Int)` に対する `m.insert(1, 0)` は `1` で報告される。`Text` に対する `s.replace("-", 3)` は `3` で、`Time` に対する `t.plus("1")` は `"1"` で報告される。`[]`・`None`・`Err("x")` のようにこれらの型のどれかを決めないレシーバは、そこにどの型の値も取り、呼び出しが返すものの型はその値が決める：`[].push("a")` は `List(Text)`、`Err("x").or(Ok(1))` は `Result(Int, Text)` である。したがって `Err("x").or(Ok("a"))` を `Result(Int, Text)` に書けば呼び出しの位置で E0201 になり、`[].push(1).push("a")` は `"a"` で E0201 になる。同じ規則は slot が受け入れるものを受け入れる — 要素が `Float` の位置への `Int`、`Option(T)` の位置への `None`、キーが `nominal Text` と宣言された位置への `Text`。コレクションのそれ以外のパラメータはレシーバが型を与えるものではない。`fold` の初期アキュムレータと、`map` / `map-err` のフラグメントが返す値はどの型でもよい。`zip` の `other` の要素もそうで、`other` はどの `List(U)` でもよい（`List` でなければ引数の位置で E0201 になる）。`filter` と `find` の述語は `Bool` を、`flat-map` のフラグメントは受け手自身のコンテナを返す（[§2.2.3](#_2-2-3-list-t)、[§2.2.5](#_2-2-5-result-t-e)）。`sort-by` のキーは数・`Text`・`Time` のいずれかであり、`fold` のフラグメントは次のアキュムレータを返し、`get-or` の `default` は呼び出しが返す型と照合される。型検査器がレシーバの型を決定できない場所では、どの引数もパラメータの型と照合されない（各引数の式そのものは検査される）。そうした場所は init が `{}` である `fold` のアキュムレータ `$1` とその `fold` の結果、そして `->` を持たず本体の型も決まらない `fn` の結果である。したがって `List(Int)` に対する `xs.fold({}, $1.add($2)).add("w")` は `check` を通る。これはチェッカーが解決できる範囲の欠落であって、プログラムが頼ってよい規則ではない。それ自身が呼び出しであるレシーバの型は、その呼び出しが返すものの型である（[言語 §1.8.6](./language.md#_1-8-6-部分適用と高階関数)）：`xs.map($1 * 2).push("w")` は `"w"` で E0201 になる。
 
 ### 2.2.1 Map(K, V)
 
@@ -238,7 +242,7 @@ fn norm() -> List(Todo) = todos.reverse       # 同上
 
 **`sort` は、要素がすべて数値かすべて `Text` なら、要素そのものを同じ順で並べる**。判断するのは各要素の実行時の型で、欠落した要素は数えない：`List(Int)` / `List(Float)` / `List(Time)` は数値として、`List(Text)` は UTF-16 コード単位の順に並べる。したがって `[3, 1, 2, 10].sort` は `[1, 2, 3, 10]`、`["9", "10"].sort` は `["10", "9"]` である。欠落した要素は、`sort-by` で欠落したキーが並ぶのと同じく、他のすべての要素の後ろに互いの順を保って並ぶ。有限でない `Float` の値——[§2.2.7](#_2-2-7-int-float) の関数が定義域の外で与える値と、`/` が 0 の除数に与える値（[言語 §1.9.4](./language.md#_1-9-4-演算子の型)）——もほかと同じ数値である：`-Infinity` はすべての有限値の前に、`Infinity` は後ろに並ぶので、`[10.0, 9.0, 1.5, 1.0 / 0.0].sort` は `[1.5, 9.0, 10.0, Infinity]` である。`<` がどの値とも順序づけない `NaN` は、`Infinity` も含めて他のすべての要素の後ろに並ぶ。`sort-by` で `NaN` のキーが並ぶのと同じ位置である：`[(-1.0).sqrt, 2.0, 1.0].sort` は `[1.0, 2.0, NaN]`。数値と `Text` の両方を持つリスト（たとえば一部の値が `Text` として届いた `List(Float)`）は、代わりに各要素のテキストの順に並び、欠落した要素はやはり最後になる。数値と `Text` の間の `<` は順序にならないためである：`10`、`"9"`、`2` を持つそのようなリストは `10`、`2`、`"9"` の順になり、同じキーに対する `sort-by` は `2`、`"9"`、`10` の順になる。
 
-**`filter` の述語は `Bool` を返す**。`List`・`Option`・`Map`・`Set` のいずれの上でも、上で述べたように `Option` として読まれるプログラム自身の union の上でも同じで、述語が成り立つ要素が残る。それ以外を返す述語は、述語の位置で [E0201](./errors.md#e0201-type-mismatch) になる——`List(Int)` 上の `xs.filter($1 + 1)` は `Expected Bool but got Int` であり、`fn f(n: Int) -> Int` に対する `xs.filter(f)` も、`type Score = Some(Int) | None` 上の `score.filter($1 + 1)` も同じである。返す値の型を型検査器が決められない述語は、何とも照合されない。
+**`filter` と `find` の述語は `Bool` を返す**。`filter` では `List`・`Option`・`Map`・`Set` のいずれの上でも、上で述べたように `Option` として読まれるプログラム自身の union の上でも同じである。`filter` は述語が成り立つ要素を残し、`find` はその最初の 1 つを答える。それ以外を返す述語は、述語の位置で [E0201](./errors.md#e0201-type-mismatch) になる——`List(Int)` 上の `xs.filter($1 + 1)` は `Expected Bool but got Int` であり、`xs.find($1 + 1)` も、`fn f(n: Int) -> Int` に対する `xs.filter(f)` も、`type Score = Some(Int) | None` 上の `score.filter($1 + 1)` も同じである。返す値の型を型検査器が決められない述語は、何とも照合されない。
 
 ### 2.2.4 Option(T)
 
@@ -303,9 +307,9 @@ parse-float                 : Option(Float)
 ### 2.2.7 Int / Float
 
 ```
-abs, neg, min(b), max(b), clamp(lo, hi)
+abs, neg, min(b), max(b), clamp(lo, hi)       ; b、lo、hi はレシーバと比較できる数
 floor, ceil, round                            ; -> Int
-sqrt, log, exp, pow(n)                        ; log は自然対数
+sqrt, log, exp, pow(n)                        ; log は自然対数。n は Float
 show, to-float (Int), to-int (Float, 切り捨て)
 ```
 
@@ -382,7 +386,7 @@ YYYY-MM-DD ( [Tt ] HH:MM ( :SS ( .fraction )? )? )? ( Z | z | ±HH:MM )?
 ### 2.2.9 Duration
 
 ```
-Duration.ms(n)              : Duration
+Duration.ms(n)              : Duration   ; n は Float なので Int も可
 Duration.s(n)               : Duration
 Duration.m(n)               : Duration   ; min と書いても可
 Duration.h(n)               : Duration
@@ -406,8 +410,8 @@ fn elapsed(start: Time) -> Duration = now.diff(start)
 `Bytes` は生のバイト列で、ランタイム上は `Uint8Array` として表現される。v0.x ではコレクション系メソッドは持たず、構築子のみを提供する。
 
 ```
-Bytes.from-text(text)       : Bytes        ; UTF-8 エンコード
-Bytes.from-base64(text)     : Bytes        ; 標準 base64 デコード
+Bytes.from-text(text)       : Bytes        ; UTF-8 エンコード。text は Text
+Bytes.from-base64(text)     : Bytes        ; 標準 base64 デコード。text は Text
 Bytes.from-bytes(list)      : Bytes        ; List(Int) から（各値は下位 8bit にマスク）
 ```
 
@@ -725,7 +729,7 @@ fmt(template, ...args)     : Text         ; "Hello {0}, you have {1}"
 
 ```
 trace(label, value)        : T            ; episode log にラベル付きで記録、値はそのまま返す
-panic(message)             : never        ; プログラムを停止（reducer 内のみ）
+panic(message)             : never        ; プログラムを停止（reducer 内のみ）。message は Text
 ```
 
 `trace` は**未実装**である。lowering された式から mount の episode logger へ到達する経路が無く、記録するには存在しないランタイム接続点が要る。`check` は `fn trace` を宣言していないプログラムでのこの呼び出しに対して [E0802](./errors.md#e0802-unimplemented-function) を報告し、名前が評価時に未定義グローバルへ落ちることを防ぐ。`panic` は実装済み。
