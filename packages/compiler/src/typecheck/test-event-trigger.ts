@@ -224,7 +224,7 @@ function typeText(e: NamedEvent): string {
 }
 
 /** The trigger as `on=` writes it, without an effect outcome's binds or a timer's arguments. */
-function triggerText(on: EventPattern): string {
+export function triggerText(on: EventPattern): string {
   if (on.kind !== "UiEvent") return typeText(eventOfTrigger(on));
   const id = on.selector.id === undefined ? "" : `#${on.selector.id}`;
   return `ui.${on.ev}(${on.selector.tile}${id})`;

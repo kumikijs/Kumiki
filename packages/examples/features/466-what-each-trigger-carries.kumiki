@@ -1,0 +1,54 @@
+# Feature: a reducer reads only what its trigger carries
+# (language.md, "Positional Binding").
+#
+# A `ui.*` event carries `$el`, the data of the tile it fired on, and `$event`.
+# An effect hands its reducer a result and the input it was emitted with, by the
+# names the trigger gives them. A timer and a `confirm`'s answer carry nothing,
+# so their reducers read a slot the event was written to:
+#
+#   reducer saved   on=save.ok(_, _)  do= last := $event.value   # E0245
+#   reducer tick    on=timer.clock    do= last := $el.fruit      # E0245
+#   reducer removed on=ui.click(Yes)  do= gone := $el.fruit      # E0245 where a
+#                                                 # `confirm` names `removed`
+
+slot fruits  : List(Text)   = ["apple", "pear", "plum"]
+slot asked   : Option(Text) = None
+slot stored  : Text         = "nothing"
+slot removed : Text         = "nothing"
+
+effect save cap=storage.write
+            in=Text
+            out=Result(Unit, Text)
+            map-request={key: "last-kept", value: $1}
+
+reducer keep on=ui.click(Keep) do= emit save($el.fruit)
+reducer keepSaved on=save.ok(_, $fruit) do= stored := $fruit
+
+reducer askRemove
+    on=ui.click(Remove)
+    do= asked := Some($el.fruit)
+        emit confirm({title: "Remove it?", onYes: remove, onNo: leave})
+reducer remove on=ui.click(_)
+    do= match asked with
+          | Some(fruit) -> { removed := fruit; fruits := fruits.filter($1 != fruit) }
+          | None        -> ()
+        asked := None
+reducer leave on=ui.click(_) do= asked := None
+
+tile Keep   in=Text = button(text="Keep " + $1)   {id: "keep-" + $1, fruit: $1}
+tile Remove in=Text = button(text="Remove " + $1) {id: "remove-" + $1, fruit: $1}
+
+tile App = column(
+    for fruit in fruits row(text(fruit), Keep(fruit), Remove(fruit)),
+    text("stored: " + stored),
+    text("removed: " + removed)) {gap: "md", pad: "lg"}
+
+app WhatEachTriggerCarries
+    caps   = [storage.write, notification.show]
+    routes = {"/" -> App}
+    init   = []
+
+test the-effect-names-its-input =
+    reducer-test keepSaved
+        given  = {slots: {stored: "nothing"}, event: {type: save.ok, key: "pear"}}
+        expect = {slots: {stored: "pear"}, effects: []}

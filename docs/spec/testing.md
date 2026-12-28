@@ -194,7 +194,7 @@ are `None`, `category` is `"unknown"`, and a `route.error(<pattern>)` reducer's
 runs the reducer on a whole `PanicInfo`. Where an invariant runs reducers of
 both kinds, each reads the fields the test leaves out as its own type's, and the
 `app.error` reducer reads no `pattern`. Only `$event` is filled in: a live panic
-hands the reducer no `$el`, so `$el` holds just the fields the test writes. A
+hands the reducer no `$el`, and a reducer that reads one is **E0245**. A
 field neither type declares, which an `el` value the checker cannot type can
 still carry, fails the test rather than reaching the reducer.
 On every other trigger but an effect's outcome `$event` has no declared type,

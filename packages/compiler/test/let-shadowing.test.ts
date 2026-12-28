@@ -25,7 +25,8 @@ ${effect}reducer subject
     on=${on}
     do= ${body}
 
-tile Page = column(text(seen))
+tile Go   = button(text="go")
+tile Page = column(Go, text(seen))
 
 app A
     caps   = [${usesEffect ? "log.write" : ""}]
@@ -60,7 +61,7 @@ describe("a top-level `let` over a positional binding", () => {
 
   it("leaves one declaration of each reserved name its body names", LOADS, async () => {
     const result = compile(
-      program("app.start", 'let $route = "x"\n        seen := $route + $el.a + $event.b'),
+      program("ui.click(Go)", 'let $route = "x"\n        seen := $route + $el.a + $event.b'),
       LOADABLE,
     );
     if (result.kind !== "ok") expect.fail(result.errors.map((e) => e.code).join("\n"));
@@ -399,7 +400,7 @@ describe("an E0103 for a name read outside its scope names the scope", () => {
   const pingLike = (name: string) =>
     `effect ${name} cap=log.write in=Unit out=Result(Text, Text) map-request={level: "info", message: "m"}`;
   /** The program with `tile` as its page's body, beside a reducer that reads nothing. */
-  const page = (tile: string) => program("app.start", "()").replace("column(text(seen))", tile);
+  const page = (tile: string) => program("app.start", "()").replace("column(Go, text(seen))", tile);
   /** The program with `fn` declared beside its reducer. */
   const withFn = (fn: string) =>
     program("app.start", "()").replace("tile Page", `${fn}\n\ntile Page`);
