@@ -4,17 +4,28 @@ import {
   bindDataset,
   clearBindDataset,
   controlPayload,
+  handled,
   IME_COMPOSING,
   INPUT_STATE,
+  type InputHandlers,
   inputHandlers,
   installCompositionGuard,
   liveApp,
   reconcileId,
   setHandlers,
   setStringAttr,
+  showText,
   tileId,
   writeBind,
 } from "./_shared.ts";
+
+function handlersOf(
+  ta: HTMLTextAreaElement,
+  node: Parameters<TileRenderer<"textarea">>[0],
+): InputHandlers {
+  const { value } = node;
+  return value === undefined ? inputHandlers(node) : inputHandlers(node, () => showText(ta, value));
+}
 
 export const textareaTile: TileRenderer<"textarea"> = (node) => {
   const ta = document.createElement("textarea");
@@ -26,18 +37,19 @@ export const textareaTile: TileRenderer<"textarea"> = (node) => {
   if (node.bind) bindDataset(ta, node.bind, node.bindPath);
   ta.value = node.value ?? "";
   installCompositionGuard(ta);
-  setHandlers(ta, inputHandlers(node));
+  setHandlers(ta, handlersOf(ta, node));
   ta.addEventListener("input", () => {
     const state = INPUT_STATE.get(ta);
     if (state?.bind) {
       const app = liveApp(ta);
       if (app) writeBind(app, ta, state.bind, state.bindPath, ta.value);
     }
-    if (state?.onInput) state.onInput(controlPayload(ta, state, { value: ta.value }));
+    const onInput = state?.onInput;
+    if (onInput) handled(ta, () => onInput(controlPayload(ta, state, { value: ta.value })));
   });
   ta.addEventListener("change", () => {
     const state = INPUT_STATE.get(ta);
-    if (state?.onChange) state.onChange(controlPayload(ta, state, { value: ta.value }));
+    handled(ta, () => state?.onChange?.(controlPayload(ta, state, { value: ta.value })));
   });
   applyControlState(ta, node.props);
   return ta;
@@ -51,7 +63,7 @@ export const textareaPatcher: TilePatcher<"textarea"> = (el, _oldNode, newNode) 
   if (newNode.bind) bindDataset(ta, newNode.bind, newNode.bindPath);
   else clearBindDataset(ta);
   const nextValue = newNode.value ?? "";
-  if (ta.value !== nextValue && !IME_COMPOSING.has(ta)) ta.value = nextValue;
-  setHandlers(ta, inputHandlers(newNode));
+  if (ta.value !== nextValue && !IME_COMPOSING.has(ta)) showText(ta, nextValue);
+  setHandlers(ta, handlersOf(ta, newNode));
   applyControlState(el, (newNode as { props?: TileProps }).props);
 };

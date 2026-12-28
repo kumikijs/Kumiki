@@ -313,7 +313,7 @@ function toggleJs(
     fields.push(...bindFields(bindInfo), `checked: !!(${bindInfo.read})`);
   } else {
     const value = propValue(t, "value", ctx);
-    fields.push(`checked: !!(${value ? jsOfExpr(value, ctx) : "false"})`);
+    fields.push(value ? `checked: !!(${jsOfExpr(value, ctx)})` : "checked: false, own: true");
   }
   fields.push(`props: ${propsObj}`);
   return `({ ${fields.join(", ")} })`;
@@ -690,6 +690,7 @@ function tileCallJs(
           fields.push(...bindFields(bindInfo), `text: ${showJs(bindInfo.read, undefined, gen)}`);
         } else {
           fields.push(`text: ${contentJs(t, ctx)}`);
+          if (!contentArg(t)) fields.push("own: true");
         }
         field(fields, "id");
         fields.push(`props: ${propsObj}`);

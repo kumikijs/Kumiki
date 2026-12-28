@@ -158,11 +158,11 @@ describe("a universally-lifted handler across renders", () => {
     const spy = vi.spyOn(HTMLElement.prototype, "addEventListener");
     try {
       const app: AppShape = bareApp({
-        root: (): TileNode => ({ kind: "input", value: "", props: {} }),
+        root: (): TileNode => ({ kind: "textarea", value: "", props: {} }),
       });
       const { dispose } = mount(app, root);
       const registered = spy.mock.calls.map((call) => String(call[0]));
-      // The input renderer wires its own — `input`, `change`, and the IME
+      // The textarea renderer wires its own — `input`, `change`, and the IME
       // composition pair — unconditionally. None of those are these four.
       expect(registered.filter((event) => UNIVERSAL_EVENTS.has(event))).toEqual([]);
       expect(registered.length, "the renderer's own listeners are still there").toBeGreaterThan(0);

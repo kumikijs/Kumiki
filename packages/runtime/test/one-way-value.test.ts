@@ -1,0 +1,264 @@
+import type { TileNode } from "@kumikijs/runtime";
+import { mount } from "@kumikijs/runtime";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { appOf } from "./helpers/app.ts";
+import { control, fire, freshRoot } from "./helpers/dom.ts";
+
+let root: HTMLElement;
+
+beforeEach(() => {
+  root = freshRoot();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  root.remove();
+});
+
+type Handlers = { onInput?: () => void; onChange?: () => void };
+
+/** Mounts what `tile` draws of the value in hand, and answers a way to render it with another. */
+function show<V>(value: V, tile: (value: V) => TileNode): { set: (next: V) => void } {
+  let held = value;
+  const app = appOf(() => tile(held));
+  mount(app, root);
+  return {
+    set: (next) => {
+      held = next;
+      app._rerender?.();
+    },
+  };
+}
+
+/** Types `text` over what the field holds, the caret after its `at`-th character. */
+function type(el: HTMLInputElement | HTMLTextAreaElement, text: string, at = text.length): void {
+  el.focus();
+  el.value = text;
+  el.setSelectionRange(at, at);
+  fire(el, "input");
+}
+
+/** Gives the control another value, and leaves it. */
+function edited(el: HTMLInputElement, value: string): void {
+  el.value = value;
+  fire(el, "input");
+  fire(el, "change");
+}
+
+const boxNode = (kind: "check" | "switch", checked: boolean, props: Handlers): TileNode => ({
+  kind,
+  checked,
+  props,
+});
+
+describe("a control with a one-way value shows it again after an event no reducer took up", () => {
+  it.each(["check", "switch"] as const)("a %s", (kind) => {
+    const onChange = vi.fn();
+    show(false, (checked) => boxNode(kind, checked, { onChange }));
+    const box = control<HTMLInputElement>(root, "input");
+    box.click();
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ checked: true }));
+    expect(box.checked).toBe(false);
+  });
+
+  it("a radio, and the one of its group that was chosen", () => {
+    const onChange = vi.fn();
+    show("a", (chosen) => ({
+      kind: "row",
+      children: ["a", "b", "c"].map(
+        (value): TileNode => ({
+          kind: "radio",
+          group: "g",
+          value,
+          selected: value === chosen,
+          props: { onChange },
+        }),
+      ),
+    }));
+    const radios = [...root.querySelectorAll("input")];
+    radios[1]?.click();
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(radios.map((radio) => radio.checked)).toEqual([true, false, false]);
+  });
+
+  it("a select", () => {
+    const onChange = vi.fn();
+    show("b", (value) => ({
+      kind: "select",
+      value,
+      options: ["a", "b"].map((o) => ({ label: o, value: o })),
+      props: { onChange },
+    }));
+    const select = control<HTMLSelectElement>(root, "select");
+    select.selectedIndex = 0;
+    fire(select, "change");
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ value: "a" }));
+    expect(select.selectedIndex).toBe(1);
+  });
+
+  it("a slider", () => {
+    const onChange = vi.fn();
+    show(3, (value) => ({ kind: "slider", value, props: { onChange } }));
+    const slider = control<HTMLInputElement>(root, "input");
+    slider.value = "7";
+    fire(slider, "change");
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ value: 7 }));
+    expect(slider.value).toBe("3");
+  });
+
+  it.each(["input", "textarea"] as const)("an %s, as it is typed in", (kind) => {
+    const onInput = vi.fn();
+    show("12", (value) => ({ kind, value, props: { onInput } }));
+    const field = control<HTMLInputElement>(root, kind);
+    type(field, "12a");
+    expect(onInput).toHaveBeenCalledWith(expect.objectContaining({ value: "12a" }));
+    expect(field.value).toBe("12");
+  });
+
+  it("an editable, as it is typed in", () => {
+    const onInput = vi.fn();
+    show("12", (text) => ({ kind: "editable", text, props: { onInput } }));
+    const field = control(root, "[contenteditable]");
+    field.textContent = "12a";
+    fire(field, "input");
+    expect(onInput).toHaveBeenCalledWith(expect.objectContaining({ value: "12a" }));
+    expect(field.textContent).toBe("12");
+  });
+
+  it.each<[string, TileNode, (el: HTMLInputElement) => void, unknown]>([
+    ["check", { kind: "check", checked: true }, (el) => el.click(), true],
+    ["slider", { kind: "slider", value: 3 }, (el) => edited(el, "7"), "3"],
+    ["input", { kind: "input", value: "a" }, (el) => edited(el, "b"), "a"],
+  ])("a %s nothing listens to", (_, node, act, drawn) => {
+    show(null, () => node);
+    const el = control<HTMLInputElement>(root, "input");
+    act(el);
+    expect(typeof drawn === "boolean" ? el.checked : el.value).toBe(drawn);
+  });
+
+  it("which is the value of the newest render", () => {
+    let set: (next: string) => void = () => {};
+    const onInput = (): void => set("34");
+    ({ set } = show("12", (value) => ({ kind: "input", value, props: { onInput } })));
+    const field = control<HTMLInputElement>(root, "input");
+    type(field, "12a");
+    expect(field.value).toBe("34");
+    set("56");
+    type(field, "56a");
+    expect(field.value).toBe("34");
+  });
+
+  it("also when the reducer throws", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const onChange = (): void => {
+      throw new Error("refused");
+    };
+    show(false, (checked) => boxNode("check", checked, { onChange }));
+    const box = control<HTMLInputElement>(root, "input");
+    const threw = vi.fn((e: Event) => e.preventDefault());
+    window.addEventListener("error", threw, { once: true });
+    try {
+      box.click();
+    } catch {
+      // happy-dom hands a listener's throw to the caller.
+    }
+    window.removeEventListener("error", threw);
+    expect(box.checked).toBe(false);
+  });
+});
+
+describe("text that is still being typed is left alone", () => {
+  it("until the user leaves a field that no reducer hears each key of", () => {
+    const onChange = vi.fn();
+    show("milk", (value) => ({ kind: "input", value, props: { onChange } }));
+    const field = control<HTMLInputElement>(root, "input");
+    type(field, "eggs");
+    expect(field.value).toBe("eggs");
+    fire(field, "change");
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ value: "eggs" }));
+    expect(field.value).toBe("milk");
+  });
+
+  it("while it writes the same number another way", () => {
+    show("1", (value) => ({ kind: "input", type: "number", value, props: { onInput: () => {} } }));
+    const field = control<HTMLInputElement>(root, "input");
+    for (const [typed, shown] of [
+      ["1.0", "1.0"],
+      ["1.05", "1"],
+    ] as const) {
+      field.value = typed;
+      fire(field, "input");
+      expect(field.value).toBe(shown);
+    }
+  });
+
+  it("until the user leaves a date they type part by part", () => {
+    const onChange = vi.fn();
+    show("2026-03-04", (value) => ({ kind: "input", type: "date", value, props: { onChange } }));
+    const field = control<HTMLInputElement>(root, "input");
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true }));
+    edited(field, "0002-03-04");
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ value: "0002-03-04" }));
+    expect(field.value).toBe("0002-03-04");
+    fire(field, "blur");
+    expect(field.value).toBe("2026-03-04");
+    // Chosen from the calendar, not typed.
+    edited(field, "2026-03-05");
+    expect(field.value).toBe("2026-03-04");
+  });
+
+  it("until an input method has composed the word", () => {
+    vi.useFakeTimers();
+    show("", (value) => ({ kind: "input", value, props: { onInput: () => {} } }));
+    const field = control<HTMLInputElement>(root, "input");
+    fire(field, "compositionstart");
+    type(field, "に");
+    expect(field.value).toBe("に");
+    fire(field, "compositionend");
+    vi.runAllTimers();
+    expect(field.value).toBe("");
+  });
+});
+
+describe("a control that is given no value is the user's own", () => {
+  it.each<[string, TileNode, string]>([
+    ["check", { kind: "check", checked: false, own: true, props: { onChange: () => {} } }, "input"],
+    [
+      "switch",
+      { kind: "switch", checked: false, own: true, props: { onChange: () => {} } },
+      "input",
+    ],
+    ["radio", { kind: "radio", props: { onChange: () => {} } }, "input"],
+  ])("a %s", (_, node, selector) => {
+    show(null, () => node);
+    const box = control<HTMLInputElement>(root, selector);
+    box.click();
+    expect(box.checked).toBe(true);
+  });
+
+  it("an input", () => {
+    show(null, () => ({ kind: "input", props: { onInput: () => {} } }));
+    const field = control<HTMLInputElement>(root, "input");
+    type(field, "mine");
+    fire(field, "change");
+    expect(field.value).toBe("mine");
+  });
+});
+
+describe("the caret stays between the characters it was between", () => {
+  it.each([
+    ["a letter typed in the middle is refused", "123", "12a3", 3, "123", 2],
+    ["a letter erased in the middle is put back", "123", "13", 1, "123", 2],
+    ["the text is rewritten as it is typed", "ab", "axb", 2, "AXB", 2],
+    ["the text after the caret is kept and the one before it grows", "14", "124", 2, "1,24", 3],
+    ["what is left is shorter than where it was", "", "abc", 3, "a", 1],
+  ])("where %s", (_, before, typed, at, after, caret) => {
+    let set: (next: string) => void = () => {};
+    const onInput = (): void => set(after);
+    ({ set } = show(before, (value) => ({ kind: "input", value, props: { onInput } })));
+    const field = control<HTMLInputElement>(root, "input");
+    type(field, typed, at);
+    expect(field.value).toBe(after);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([caret, caret]);
+  });
+});

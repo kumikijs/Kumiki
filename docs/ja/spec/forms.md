@@ -149,7 +149,7 @@ form 自体には `onSubmit` を書かない。submit ハンドラは **その f
 | prop | 型 | 意味 |
 |---|---|---|
 | `bind` | slot、またはその中へのパス（[§5.1](#_5-1-個別入力の双方向束縛)） | 双方向束縛 |
-| `value` | expr | 単方向値（`bind` の代わりに、reducer で更新） |
+| `value` | expr | 単方向値（`bind` の代わりに、reducer で更新。[§5.3.4](#_5-3-4-単方向の-value)） |
 | `onChange` | reducer name | 値変更時に呼ばれる reducer |
 | `onInput` | reducer name | input イベントで呼ばれる（onChange より高頻度） |
 | `placeholder` | `Text` | プレースホルダ（`input` / `textarea` / `select`） |
@@ -214,6 +214,35 @@ input(bind=phone, type="tel", pattern="[0-9\\-]+")
 
 ---
 
+### 5.3.4 単方向の `value`
+
+`bind=` ではなく `value=` で値を渡したコントロールは、その値を表示するだけで、何も書き込まない。ユーザーの操作はそのイベントの reducer に渡り、どう扱うかは reducer が決める。
+
+```kumiki fragment
+tile Topping in=Text = check(value=toppings.has($1), label=$1) {name: $1}
+
+reducer pick on=ui.change(Topping)
+    do= if toppings.has($el.name) || toppings.size < 2
+          then toppings := toppings.toggle($el.name)
+```
+
+イベントの処理が終わると、コントロールは、そのタイルが最後に描画された値を表示する。上の例で 3 つ目のトッピングにチェックを入れても受け付けられないので、そのボックスは空に戻る。reducer が何も書かなかったときも、選ばれたものとは別の値を書いたときも、聞いている reducer が 1 つもないときも同じである。`radio` の `selected` と `editable` の `text` も単方向の値で、`radio` の選択が受け付けられなければ、同じ `group` でその前に選ばれていたものが選ばれた状態に戻る。
+
+いつ戻るかはコントロールによる。
+
+| コントロール | 値を表示し直すとき |
+|---|---|
+| `check`・`switch`・`radio`・`select` | 変更のたび |
+| `slider` | 変更のたび。ドラッグ中は、手を離したとき |
+| `ui.input` の reducer（または `onInput`）がある `input`・`textarea`・`editable` | 入力のたび。IME で変換中は、変換が確定したとき |
+| それがない `input`・`textarea`・`editable` | ユーザーがフィールドを離れたとき、`ui.change` の reducer の後 |
+
+入力のたびに聞いているものがなければ、フィールドはユーザーが離れるまで入力された文字を保つので、`ui.change` の reducer は入力された全体を受け取る。文字が戻されても、キャレットは元と同じ文字の間に残る。数値は、`1.05` を入力する途中の `1.0` のように、値と同じ数を表している間は書かれたとおりに残る。入力途中の数値・日付・時刻も、ユーザーがフィールドを離れるまでは残る。
+
+`bind` も値も渡されていないコントロールは、ユーザーが入れたものを保ち、プログラムはそれを変えない。slot が拒否した値を表示している束縛されたコントロールは、refinement のメッセージとともにその値を保つ（[§5.1.2](#_5-1-2-refinement-の扱い)）。
+
+動く例：[417-one-way-value-follows-the-slot](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/417-one-way-value-follows-the-slot.kumiki)。
+
 ## 5.4 個別入力イベントを reducer に届ける
 
 `bind` で十分足りない（例：入力の都度カスタム処理を走らせたい）場合は、その入力を**専用の小 tile**でラップして `ui.input` / `ui.change` を受ける：
@@ -259,7 +288,7 @@ tile FilterSelect = select(
 |---|---|---|
 | `bind=<slot>` | `bind=filter` | 単一 slot に直結。change で slot を自動更新 |
 | `bind=<path>` | `bind=draft.priority`、`bind=issues[id].status` | slot の中へのパス（フィールド、`.get`、インデックス）に bind。`_setPath` で immutable update |
-| `value=<expr>` | `value=issues[id].status` | **read-only 表示**。change は `ui.change(SelectTile)` reducer で自分でハンドル |
+| `value=<expr>` | `value=issues[id].status` | **単方向**。値を表示するだけで、何も書き込まない（[§5.3.4](#_5-3-4-単方向の-value)）。change は `ui.change(SelectTile)` reducer で自分でハンドル |
 
 `value=` 形式の場合、change イベントで `ui.change(<SelectTile>)` を購読する reducer が呼ばれ、`$event.value` で選択された variant 値を受け取れる：
 

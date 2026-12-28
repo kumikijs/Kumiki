@@ -54,6 +54,8 @@ export type TileNode = (
   | {
       kind: "check";
       checked: boolean;
+      /** Whether it is given neither a `bind` nor a value, so that what it shows is the user's own. */
+      own?: boolean;
       props?: TileProps;
       bind?: string;
       bindPath?: BindSegment[];
@@ -61,6 +63,7 @@ export type TileNode = (
   | {
       kind: "switch";
       checked: boolean;
+      own?: boolean;
       props?: TileProps;
       bind?: string;
       bindPath?: BindSegment[];
@@ -163,6 +166,7 @@ export type TileNode = (
   | {
       kind: "editable";
       text: string;
+      own?: boolean;
       props?: TileProps;
       bind?: string;
       bindPath?: BindSegment[];
