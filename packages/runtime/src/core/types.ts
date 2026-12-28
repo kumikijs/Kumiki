@@ -53,15 +53,17 @@ export type TileNode = (
     }
   | {
       kind: "check";
-      /** Absent where the box is given neither a `bind` nor a `value`, and is the user's own. */
-      checked?: boolean;
+      checked: boolean;
+      /** Whether it is given neither a `bind` nor a value, so that what it shows is the user's own. */
+      own?: boolean;
       props?: TileProps;
       bind?: string;
       bindPath?: BindSegment[];
     }
   | {
       kind: "switch";
-      checked?: boolean;
+      checked: boolean;
+      own?: boolean;
       props?: TileProps;
       bind?: string;
       bindPath?: BindSegment[];
@@ -163,7 +165,8 @@ export type TileNode = (
     }
   | {
       kind: "editable";
-      text?: string;
+      text: string;
+      own?: boolean;
       props?: TileProps;
       bind?: string;
       bindPath?: BindSegment[];

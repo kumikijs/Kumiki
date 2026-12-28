@@ -20,6 +20,7 @@ const TILE_NOT_CONTENT: ReadonlySet<string> = new Set([
   "row",
   "bind",
   "bindPath",
+  "own",
   "parse",
   "prefetch",
   "prefetchArgs",

@@ -39,10 +39,8 @@ function handlersOf(
   div: HTMLElement,
   node: Parameters<TileRenderer<"editable">>[0],
 ): InputHandlers {
-  const { text } = node;
-  return text === undefined
-    ? inputHandlers(node)
-    : inputHandlers(node, () => showEditable(div, text));
+  const { text, own } = node;
+  return own ? inputHandlers(node) : inputHandlers(node, () => showEditable(div, text));
 }
 
 export const editableTile: TileRenderer<"editable"> = (node) => {

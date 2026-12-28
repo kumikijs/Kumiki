@@ -313,7 +313,7 @@ function toggleJs(
     fields.push(...bindFields(bindInfo), `checked: !!(${bindInfo.read})`);
   } else {
     const value = propValue(t, "value", ctx);
-    if (value) fields.push(`checked: !!(${jsOfExpr(value, ctx)})`);
+    fields.push(value ? `checked: !!(${jsOfExpr(value, ctx)})` : "checked: false, own: true");
   }
   fields.push(`props: ${propsObj}`);
   return `({ ${fields.join(", ")} })`;
@@ -688,8 +688,9 @@ function tileCallJs(
         const bindInfo = extractBindPath(prop("bind"), ctx);
         if (bindInfo) {
           fields.push(...bindFields(bindInfo), `text: ${showJs(bindInfo.read, undefined, gen)}`);
-        } else if (contentArg(t)) {
+        } else {
           fields.push(`text: ${contentJs(t, ctx)}`);
+          if (!contentArg(t)) fields.push("own: true");
         }
         field(fields, "id");
         fields.push(`props: ${propsObj}`);

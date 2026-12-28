@@ -222,8 +222,12 @@ describe("text that is still being typed is left alone", () => {
 
 describe("a control that is given no value is the user's own", () => {
   it.each<[string, TileNode, string]>([
-    ["check", { kind: "check", props: { onChange: () => {} } }, "input"],
-    ["switch", { kind: "switch", props: { onChange: () => {} } }, "input"],
+    ["check", { kind: "check", checked: false, own: true, props: { onChange: () => {} } }, "input"],
+    [
+      "switch",
+      { kind: "switch", checked: false, own: true, props: { onChange: () => {} } },
+      "input",
+    ],
     ["radio", { kind: "radio", props: { onChange: () => {} } }, "input"],
   ])("a %s", (_, node, selector) => {
     show(null, () => node);

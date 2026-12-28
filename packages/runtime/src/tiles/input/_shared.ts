@@ -279,8 +279,8 @@ function toggleHandlers(
   inp: HTMLInputElement,
   node: Parameters<TileRenderer<ToggleKind>>[0],
 ): InputHandlers {
-  const { checked } = node;
-  return checked === undefined
+  const { checked, own } = node;
+  return own
     ? inputHandlers(node)
     : inputHandlers(node, () => {
         inp.checked = checked;
@@ -297,7 +297,7 @@ export function toggleTile<K extends ToggleKind>(kind: K, role?: string): TileRe
     if (id) wrap.id = id;
     const inp = document.createElement("input");
     inp.type = "checkbox";
-    inp.checked = node.checked === true;
+    inp.checked = node.checked;
     if (node.bind) bindDataset(inp, node.bind, node.bindPath);
     setHandlers(inp, toggleHandlers(inp, node));
     inp.addEventListener("change", () => {
@@ -322,8 +322,7 @@ export const patchToggle: TilePatcher<ToggleKind> = (el, _oldNode, newNode) => {
   reconcileId(el, newNode);
   const inp = el.firstElementChild as HTMLInputElement | null;
   if (inp) {
-    const checked = newNode.checked === true;
-    if (inp.checked !== checked) inp.checked = checked;
+    if (inp.checked !== newNode.checked) inp.checked = newNode.checked;
     if (newNode.bind) bindDataset(inp, newNode.bind, newNode.bindPath);
     else clearBindDataset(inp);
     setHandlers(inp, toggleHandlers(inp, newNode));
