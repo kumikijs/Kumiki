@@ -37,8 +37,10 @@ export {
 export { type Coverage, type LoadedApp, loadApp } from "./load.ts";
 export {
   addDef,
+  type BundleReport,
   CASCADE_HELP,
   type DefSpec,
+  describeBundle,
   describeEdit,
   describeSkipped,
   type EditReport,
@@ -47,6 +49,8 @@ export {
   lockDef,
   type OpLogEntry,
   type OpLogOptions,
+  type PlacedError,
+  patchApply,
   patchApplyFile,
   patchRevert,
   type RemovedNames,

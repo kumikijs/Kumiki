@@ -1,5 +1,5 @@
 import * as fs from "node:fs";
-import { directDeps, load, type Store } from "../store.ts";
+import { directDeps, type Store } from "../store.ts";
 import { messageOf } from "../text.ts";
 import { computeHash } from "./hash.ts";
 
@@ -263,9 +263,8 @@ function removedTextsProblem(bodies: readonly RemovedDef[]): string | undefined 
   return undefined;
 }
 
-function computeDependsOn(path: string, layer: string, name: string, body: string): string[] {
+function computeDependsOn(store: Store, layer: string, name: string, body: string): string[] {
   try {
-    const store = load(path);
     const qname = `${layer}.${name}`;
     const deps = store.byQName.has(qname)
       ? directDeps(store, qname)
@@ -296,12 +295,38 @@ function depsFromBody(store: Store, body: string, selfName: string): string[] {
   return [...refs].sort();
 }
 
-export function logOp(path: string, op: RawOp, options: LogOptions): string {
-  const id = newId("op");
+/** An op with what the log says of it that does not depend on the log. */
+export type OpRecord = { id: string; ts: number; op: RawOp; dependsOn: string[] };
+
+/** `op` as one made now, on the program that holds what it wrote. */
+export function opRecord(op: RawOp, written: Store): OpRecord {
+  return {
+    id: newId("op"),
+    ts: Date.now(),
+    op,
+    dependsOn: op.body === undefined ? [] : computeDependsOn(written, op.layer, op.name, op.body),
+  };
+}
+
+/** Appends `records` to the op log at once, each the parent of the next. */
+export function appendOps(path: string, records: readonly OpRecord[], options: LogOptions): void {
   const log = reported(readOpLogFile(path), options);
-  const parent = log.entries.at(-1)?.["op-id"];
-  const dependsOn = op.body !== undefined ? computeDependsOn(path, op.layer, op.name, op.body) : [];
-  const entry: OpLogEntry = {
+  if (records.length === 0) return;
+  let parent = log.entries.at(-1)?.["op-id"];
+  const lines = records.map((record) => {
+    const line = JSON.stringify(entryOf(record, parent, options));
+    parent = record.id;
+    return line;
+  });
+  appendLines(opLogPath(path), lines, log);
+}
+
+function entryOf(
+  { id, ts, op, dependsOn }: OpRecord,
+  parent: string | undefined,
+  options: LogOptions,
+): OpLogEntry {
+  return {
     op: op.op,
     layer: op.layer,
     name: op.name,
@@ -315,14 +340,12 @@ export function logOp(path: string, op: RawOp, options: LogOptions): string {
     ...(op.prev !== undefined ? { prev: op.prev } : {}),
     ...(op.patch !== undefined ? { patch: op.patch } : {}),
     author: authorOf(),
-    ts: Date.now(),
+    ts,
     "op-id": id,
     "parent-ops": parent ? [parent] : [],
     "depends-on": dependsOn,
     ...(options.reverts !== undefined ? { reverts: options.reverts } : {}),
   };
-  appendLine(opLogPath(path), JSON.stringify(entry), log);
-  return id;
 }
 
 /** A failed append that left the op log other than it was. */
@@ -336,12 +359,12 @@ export class OpLogChanged extends Error {
   }
 }
 
-/** Appends after the log's complete lines, so the new line never runs on from a torn or unterminated one. */
-function appendLine(file: string, line: string, log: OpLogFile): void {
+/** Appends after the log's complete lines, so a new one never runs on from a torn or unterminated one. */
+function appendLines(file: string, lines: readonly string[], log: OpLogFile): void {
   const { end } = log;
   if (log.skipped !== null) fs.truncateSync(file, log.end.size);
   try {
-    fs.appendFileSync(file, `${end?.unterminated ? "\n" : ""}${line}\n`);
+    fs.appendFileSync(file, `${end?.unterminated ? "\n" : ""}${lines.join("\n")}\n`);
   } catch (e) {
     try {
       if (end === null) fs.rmSync(file, { force: true });

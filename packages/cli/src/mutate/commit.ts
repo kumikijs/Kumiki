@@ -1,72 +1,170 @@
-import { check, lex, parse, type RegisteredCapabilities, severityOf } from "@kumikijs/compiler";
-import {
-  CapabilityManifestError,
-  readProgram,
-  resolveCapabilityManifest,
-} from "@kumikijs/compiler/node";
-import { definitionText, loadSource, type Store } from "../store.ts";
+import type { RegisteredCapabilities } from "@kumikijs/compiler";
+import { CapabilityManifestError, resolveCapabilityManifest } from "@kumikijs/compiler/node";
+import { definitionText, load, loadSource, type Store } from "../store.ts";
 import { messageOf } from "../text.ts";
 import { writeProgram } from "../write-program.ts";
 import { capturedRead } from "./definition-text.ts";
 import { lockViolation } from "./locks.ts";
-import { OpLogChanged } from "./op-log.ts";
+import {
+  appendOps,
+  type LogOptions,
+  OpLogChanged,
+  type OpRecord,
+  opRecord,
+  type RawOp,
+} from "./op-log.ts";
+import {
+  type BlamedError,
+  compareErrors,
+  errorLines,
+  errorsOf,
+  type PlacedError,
+  type Renamed,
+} from "./write-errors.ts";
 
 /** The one order qualified names are listed in, in reports and in checks. */
 export const compareQNames = (a: string, b: string): number => a.localeCompare(b);
 
-function validate(
-  path: string,
-  before: string,
-  src: string,
-  only: string | undefined,
-): { ok: true } | { ok: false; message: string } {
-  let capabilities: RegisteredCapabilities;
-  try {
-    capabilities = resolveCapabilityManifest(path);
-  } catch (e) {
-    if (!(e instanceof CapabilityManifestError)) throw e;
-    return { ok: false, message: `capability manifest error: ${e.message}` };
-  }
-  let errors: ReturnType<typeof check>;
-  try {
-    const program = parse(lex(src));
-    errors = check(program, { requireApp: false, capabilities }).filter(
-      (d) => severityOf(d) === "error",
-    );
-  } catch (e) {
-    return { ok: false, message: `Parse/lex failed: ${String(e)}` };
-  }
-  const a = storeOf(before);
-  const b = storeOf(src);
-  const { changed, added } = definitionChanges(a, b);
-  // Reported first: a definition the write changed by mistake is why the checker may now object.
-  const others = changed.filter((q) => only !== undefined && q !== only);
-  if (others.length > 0) {
-    return { ok: false, message: `writing ${only} would change ${others.join(", ")} too` };
-  }
-  const captured = a && b && capturedRead(a, b, capabilities);
-  if (captured) return { ok: false, message: captured };
-  if (errors.length > 0) {
-    const summary = errors
-      .slice(0, 3)
-      .map((e) => `${e.code} ${e.message}`)
-      .join("; ");
-    return { ok: false, message: `Validation failed: ${summary}` };
-  }
-  const locked = lockViolation(path, [...changed, ...added].sort(compareQNames));
-  return locked === undefined ? { ok: true } : { ok: false, message: locked };
+/** What a verb is about to write, beside the text. */
+export type Change = {
+  verb: string;
+  /** The op to log, given the program with the text written. */
+  op: (written: Store) => RawOp;
+  /** The one definition the text may change; without it, the text may change any. */
+  only?: string;
+  renamed?: Renamed;
+};
+
+export type Committed = {
+  /** The op's `op-id` in the op log. */
+  opId: string;
+  /** The errors the program had before the write, and still has. */
+  remaining: readonly PlacedError[];
+};
+
+/**
+ * The program a verb edits: the one on disk, which each op is written to, or the text a bundle has
+ * made of it so far.
+ */
+export type Draft = {
+  readonly path: string;
+  load(): Store;
+  commit(next: string, change: Change): Committed;
+  /** Log an op that changes no text. */
+  log(op: RawOp): Committed;
+};
+
+/** The program at `path` itself: a commit validates, writes and logs. The write lock is the caller's. */
+export function onDisk(path: string, options: LogOptions): Draft {
+  return {
+    path,
+    load: () => load(path),
+    commit(next, { verb, op, only, renamed }) {
+      const rejected = (why: string): Error => new Error(`${verb} rejected: ${why}`);
+      const capabilities = capabilitiesFor(path, rejected);
+      const before = load(path);
+      const after = parsed(next, rejected);
+      // Reported first: a definition the write changed by mistake is why the checker may now object.
+      const strays = strayChange(before, after, only);
+      if (strays !== undefined) throw rejected(strays);
+      const renames = renamed === undefined ? [] : [renamed];
+      const { captured, added, remaining } = programChange(before, after, capabilities, renames);
+      if (captured !== undefined) throw rejected(captured);
+      if (added.length > 0) throw rejected(validationFailure(added, remaining));
+      const locked = touchedLock(path, before, after);
+      if (locked !== undefined) throw rejected(locked);
+      const record = opRecord(op(after), after);
+      writeLogged(path, before.source, next, [record], verb, options);
+      return { opId: record.id, remaining };
+    },
+    log(op) {
+      const record = opRecord(op, load(path));
+      appendOps(path, [record], options);
+      return { opId: record.id, remaining: [] };
+    },
+  };
 }
 
-// Every edit of a source asks this under the write lock, just before it writes — the mutators
-// through `validate`, `fix` in `writeFix` — so a definition is held to its lock whichever way the
-// edit reached it. A write that puts the file back as it was before a failed op asks nothing.
+export function capabilitiesFor(
+  path: string,
+  rejected: (why: string) => Error,
+): RegisteredCapabilities {
+  try {
+    return resolveCapabilityManifest(path);
+  } catch (e) {
+    if (!(e instanceof CapabilityManifestError)) throw e;
+    throw rejected(`capability manifest error: ${e.message}`);
+  }
+}
+
+export function parsed(source: string, rejected: (why: string) => Error): Store {
+  try {
+    return loadSource(source);
+  } catch (e) {
+    throw rejected(`Parse/lex failed: ${String(e)}`);
+  }
+}
+
+/** Why a text meant to change the definition `only` changes others: it swallowed them. */
+export function strayChange(
+  before: Store,
+  after: Store,
+  only: string | undefined,
+): string | undefined {
+  if (only === undefined) return undefined;
+  const others = definitionChanges(before, after).changed.filter((q) => q !== only);
+  return others.length > 0 ? `writing ${only} would change ${others.join(", ")} too` : undefined;
+}
+
+/** What going from `before` to `after` does to the program as a whole. */
+export function programChange(
+  before: Store,
+  after: Store,
+  capabilities: RegisteredCapabilities,
+  renamed: readonly Renamed[],
+): { captured: string | undefined; added: PlacedError[]; remaining: PlacedError[] } {
+  const had = errorsOf(before, capabilities);
+  const has = errorsOf(after, capabilities);
+  return { captured: capturedRead(before, after, had), ...compareErrors(had, has, renamed) };
+}
+
+const ofErrors = (n: number): string => `${n} error${n === 1 ? "" : "s"}`;
+
+/** Every error a refused write would add, then the ones it would only leave. */
+export function validationFailure(
+  added: readonly BlamedError[],
+  remaining: readonly PlacedError[],
+): string {
+  return [
+    `Validation failed: it would add ${ofErrors(added.length)}; nothing was written (each at its place in the text it would have written)`,
+    ...errorLines("new", added),
+    ...errorLines("already there", remaining),
+  ].join("\n");
+}
+
+// Every edit of a source asks this under the write lock, just before it writes — the mutators as
+// they commit, `fix` in `writeFix` — so a definition is held to its lock whichever way the edit
+// reached it. A write that puts the file back as it was before a failed op asks nothing.
 export function touchedLockViolation(
   path: string,
   before: string,
   after: string,
 ): string | undefined {
-  const { changed, added } = definitionChanges(storeOf(before), storeOf(after));
-  return lockViolation(path, [...changed, ...added].sort(compareQNames));
+  return touchedLock(path, storeOf(before), storeOf(after));
+}
+
+export function touchedLock(
+  path: string,
+  before: Store | undefined,
+  after: Store | undefined,
+): string | undefined {
+  return lockViolation(path, touched(before, after));
+}
+
+/** The definitions going from `before` to `after` changes, removes or adds, in one order. */
+export function touched(before: Store | undefined, after: Store | undefined): string[] {
+  const { changed, added } = definitionChanges(before, after);
+  return [...changed, ...added].sort(compareQNames);
 }
 
 /** The definitions of `before` that `after` holds otherwise or not at all, and those it adds. */
@@ -103,41 +201,37 @@ function definitionTexts(store: Store | undefined): Map<string, string> {
   return out;
 }
 
-/**
- * Validates `next`, writes it, then logs the op; a failed log restores the file. With `only`, a
- * `next` that changes any definition but that one is rejected.
- */
-export function commit(
+/** Writes `next` over `before`, then logs `ops`; a failed log restores the file. */
+export function writeLogged(
   path: string,
+  before: string,
   next: string,
+  ops: readonly OpRecord[],
   verb: string,
-  log: () => string,
-  only?: string,
-): string {
-  const before = readProgram(path);
-  const v = validate(path, before, next, only);
-  if (!v.ok) throw new Error(`${verb} rejected: ${v.message}`);
+  options: LogOptions,
+): void {
   writeProgram(path, before, next);
+  const what = ops.length === 1 ? "the op" : "the ops";
   try {
-    return log();
+    appendOps(path, ops, options);
   } catch (e) {
     const mayHoldOp = e instanceof OpLogChanged && e.mayHoldOp;
     try {
       writeProgram(path, next, before);
     } catch (r) {
       throw new Error(
-        `${verb} failed: the op could not be logged (${messageOf(e)}), and restoring ${path} failed too (${messageOf(r)}); ${mayHoldOp ? "the file holds this op's edit" : "the file holds an edit the op log does not"}`,
+        `${verb} failed: ${what} could not be logged (${messageOf(e)}), and restoring ${path} failed too (${messageOf(r)}); ${mayHoldOp ? "the file holds this op's edit" : "the file holds an edit the op log does not"}`,
         { cause: e },
       );
     }
     if (e instanceof OpLogChanged) {
       throw new Error(
-        `${verb} ${mayHoldOp ? "failed" : "rejected"}: the op could not be logged (${e.message}); the file was restored`,
+        `${verb} ${mayHoldOp ? "failed" : "rejected"}: ${what} could not be logged (${e.message}); the file was restored`,
         { cause: e },
       );
     }
     throw new Error(
-      `${verb} rejected: the op could not be logged (${messageOf(e)}); the file was restored and nothing was written`,
+      `${verb} rejected: ${what} could not be logged (${messageOf(e)}); the file was restored and nothing was written`,
       { cause: e },
     );
   }

@@ -94,17 +94,16 @@ effect navigate cap=nav.push in=Target out=Unit`,
     const file = seed(program(RESTATED, GO, "nav.push"));
     const { opId } = removeDef(file, "effect.navigate", false);
     const removed = read(file);
-    expect(() => patchRevert(file, opId)).toThrowError(/Validation failed: E0234 /);
+    expect(() => patchRevert(file, opId)).toThrowError(
+      /^ {2}new: E0234 at \d+:\d+ in effect\.navigate: /m,
+    );
     expect(read(file)).toBe(removed);
   });
 
-  it("is refused while a second effect is declared under a standard name", () => {
-    const source = program(`${RESTATED}\n${LOGGED}`, GO, "nav.push, log.write");
-    const file = seed(source);
-    expect(() => removeDef(file, "effect.navigate", false)).toThrowError(
-      /^remove rejected: Validation failed: E0234 Effect "log" /,
-    );
-    expect(read(file)).toBe(source);
+  it("leaves a second effect declared under a standard name, and says so", () => {
+    const file = seed(program(`${RESTATED}\n${LOGGED}`, GO, "nav.push, log.write"));
+    const { remaining } = removeDef(file, "effect.navigate", false);
+    expect(remaining).toMatchObject([{ error: { code: "E0234" }, definition: "effect.log" }]);
   });
 
   it.each([
@@ -135,7 +134,7 @@ effect navigate cap=nav.push in=Target out=Unit`,
   ])("is refused, writing nothing, when %s", (_what, source, code) => {
     const file = seed(source);
     expect(() => removeDef(file, "effect.navigate", true)).toThrowError(
-      new RegExp(`^remove rejected: Validation failed: ${code} `),
+      new RegExp(`^remove rejected: Validation failed: .*\n {2}new: ${code} at `),
     );
     expect(read(file)).toBe(source);
     expect(readOpLog(file)).toEqual([]);

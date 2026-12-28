@@ -1,16 +1,13 @@
 import {
   buildDefIndex,
-  check,
   type Def,
   LexError,
   lex,
   type Pos,
   placeOf,
   type Reference,
-  type RegisteredCapabilities,
   readsBuiltin,
   referencesIn,
-  severityOf,
   type Token,
 } from "@kumikijs/compiler";
 import {
@@ -18,7 +15,6 @@ import {
   definitionText,
   homeFile,
   joinLines,
-  lineSpan,
   loadSource,
   posInText,
   referenceSites,
@@ -27,6 +23,7 @@ import {
   spliceLines,
 } from "../store.ts";
 import { escapeRegExp } from "../text.ts";
+import type { PlacedError } from "./write-errors.ts";
 
 export function isDefinitionName(name: string): boolean {
   let tokens: Token[];
@@ -297,32 +294,25 @@ function undefinedRead({ ref: { layer, name } }: Read): string | undefined {
 const capture = (read: Read, was: string | undefined, would: string): string =>
   `${read.from} names ${read.ref.name} at ${placeOf(read.pos)}, where it reads ${was ?? "no definition"} and would read ${would} instead`;
 
-/** The offsets in the source of the errors `check` reports. */
-function errorOffsets(store: Store, capabilities: RegisteredCapabilities): number[] {
-  return check(store.program, { requireApp: false, capabilities }).flatMap((d) => {
-    const line = severityOf(d) === "error" && d.pos ? lineSpan(store.source, d.pos.line) : null;
-    return line && d.pos ? [line.start + d.pos.col - 1] : [];
-  });
-}
-
 /**
  * Why going from `before` to `after` would change what a definition reads whose text is the same in
  * both. `undefined` when every such name reads the same, reads nothing on one side, or is in a
- * definition with an error, which the write repairs: `1 + random()` in an `Int` slot, once a `fn
+ * definition with one of the errors `before` has, which the write repairs: `1 + random()` in an `Int` slot, once a `fn
  * random` returning one is added.
  */
 export function capturedRead(
   before: Store,
   after: Store,
-  capabilities: RegisteredCapabilities,
+  errors: readonly PlacedError[],
 ): string | undefined {
+  const broken = new Set(errors.map((e) => e.definition));
   const had = buildDefIndex(before.program);
   const has = buildDefIndex(after.program);
-  let errors: number[] | undefined;
   for (const old of before.defs) {
     const name = `${old.layer}.${old.name}`;
     const now = after.byQName.get(name);
-    if (!now || definitionText(before, old) !== definitionText(after, now)) continue;
+    if (!now || broken.has(name)) continue;
+    if (definitionText(before, old) !== definitionText(after, now)) continue;
     // One tree under both indexes, so a name is at the same position on both sides.
     const was = readsIn(name, referencesIn(old.def, had));
     const would = readsIn(name, referencesIn(old.def, has));
@@ -330,8 +320,6 @@ export function capturedRead(
       const from = was.get(pos)?.reads ?? undefinedRead(read);
       const to = would.get(pos)?.reads ?? undefinedRead(read);
       if (from === undefined || to === undefined || from === to) continue;
-      errors ??= errorOffsets(before, capabilities);
-      if (errors.some((o) => old.range.start <= o && o < old.range.end)) break;
       return capture(read, from, to);
     }
   }

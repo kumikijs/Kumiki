@@ -53,7 +53,7 @@ kumiki edit <layer>.<name> <patch>          # partial edit (e.g., inside a reduc
 kumiki edit ... --patch-file <path>         # read patch JSON from a file ('-' = stdin)
 kumiki rename <layer>.<old> <new>           # rename (hash invariant)
 kumiki remove <layer>.<name>...             # remove, several as one op (fails if another definition references one)
-kumiki patch apply <file>                   # apply a CRDT op bundle
+kumiki patch apply <ops-file>               # apply several ops as one write (one JSON op on each line)
 kumiki patch revert <op-id>                 # revert a specific op
 ```
 
@@ -78,7 +78,26 @@ Every other write op is held to the same rule for the definitions whose text it 
 
 `replace`, `edit`, `remove` and `rename` work on a definition's text as `kumiki view` prints it (§9.2.1), from its first token to its last. `replace` and `edit` write over that text, so another definition on the same line and a comment after the last token stay as they are, and an `edit` looks for its `find` text, and counts the lines its `body:<n>` keys name, in that text alone. A `replace` or an `edit` whose new text would change any other definition is rejected, and nothing is written: on the line `slot c : Int = 2   fn helper(x: Int) -> Int = x + 1`, the body `Int = 3 # was 2` would put `fn helper` inside its comment, so `kumiki replace slot.c 'Int = 3 # was 2'` exits `1` with `replace rejected: writing slot.c would change fn.helper too`. A definition the new text brings in is added, not changed, so a body can still go on to define one (§9.8.3). `remove` takes the lines a definition stands on, comments on them included, when no other definition shares them. When one does, it takes the definition's text and the spaces between it and the definition it shares a line with, the one before it when both sides do: on the line `fn helper(x: Int) -> Int = x + 1   slot c : Int = 2`, `remove slot.c` leaves `fn helper(x: Int) -> Int = x + 1` and `remove fn.helper` leaves `slot c : Int = 2`, and on the line `slot a : Int = 0   slot b : Int = 1   slot c : Int = 2`, `remove slot.b` leaves `slot a : Int = 0   slot c : Int = 2`. `rename` finds the definition's own name as the token after its keyword, on whichever line that is.
 
-A write op is validated by re-parsing and re-typechecking the file, and rolls back on any `severity: "error"` diagnostic — with one exception. A program is built one definition at a time, so it is app-less until the `app` lands; **`E0003 missing-app` does not roll back a write op**. Whether the program is a complete application is what `kumiki check` reports, not what a mid-edit graph must already satisfy.
+A write op is validated by re-parsing and re-typechecking the program it would leave, and is **refused for a `severity: "error"` diagnostic it adds**. Nothing is written then. An error that was in the program before does not refuse the op, whatever definition it is in, so a program with two errors is repaired one definition at a time. The op's answer lists the ones it leaves. An error is the same one before and after when its code, its message and the definition it is in are the same, wherever the text has moved to; after a `rename`, with the new name in place of the old. So an op that ends an error in one definition and causes one like it in another is refused. What `check` reports only because of an undefined name follows from that name's error and is not listed beside it.
+
+A refusal lists each error the op would add, and then the ones that were already there, each with its code, its line and column in the text the op would have written, and its definition. With `slot b : Int = "y"` already in the program:
+
+```text
+replace rejected: Validation failed: it would add 1 error; nothing was written (each at its place in the text it would have written)
+  new: E0103 at 3:38 in tile.App: Reference to undefined name "nope"
+  already there: E0201 at 2:16 in slot.b: Expected Int but got Text
+```
+
+A program is built one definition at a time, so it is app-less until the `app` lands; **`E0003 missing-app` neither refuses a write op nor is listed by one**. Whether the program is a complete application is what `kumiki check` reports, not what a mid-edit graph must already satisfy.
+
+`patch apply` is one write of several ops, for a change no single op can make: a slot's type and the reducer that writes it have to change together. The ops file holds one op on each line, in the form the op log records ([§9.3](#_9-3-the-form-of-a-crdt-op)); `op`, `layer`, `name` and what that op needs are enough. Each op works on the program as the ones before it leave it. The program between two of them has to parse, and may have any other error: **validation runs once, after the last op**, by the rule above, against the program before the first. Either all of them are written, each logged under an `op-id` of its own, or none is. This bundle applies on a program where neither of its ops would alone:
+
+```jsonl
+{"op": "replace", "layer": "slot", "name": "n", "body": "Bool = false"}
+{"op": "replace", "layer": "reducer", "name": "inc", "body": "on=ui.click(B) do= n := not n"}
+```
+
+A refused bundle names the ops at fault. An op that cannot be made, because its definition is not there or its text does not parse, is named by its place: `patch apply rejected: op 2 (replace slot.missing): Definition "slot.missing" not found`. An error the ops leave is followed by the op since which it is there and, when it is another one, the op that last wrote the definition it is in: `new: E0201 at 2:37 in reducer.inc: … [op 1 (replace slot.n)]`.
 
 A write op changes the definitions it touches and leaves the rest of the file as it was, line breaks included. A line it does not write keeps its own line break (`\n` or `\r\n`, [§1.2](./language.md#_1-2-lexical)); only removing the lines at the very end of a file takes the line break before them too. Every line break it writes — between the lines of a body, around a definition it adds — is the file's: the first one in the file, or `\n` when the file has none. A line break inside the body or patch it is given is written the same way, so a body file saved with CRLF does not bring CRLF into an LF file. On a file saved with CRLF, a `rename` therefore changes the renamed name and its references and no line end, and an `add` appends CRLF lines. `patch apply` writes through the same verbs, and `patch revert` writes line breaks the same way.
 
@@ -136,7 +155,7 @@ Per verb, `1` means:
 | `view` / `refs` | the file does not parse, or the qualified name is not defined in it. `view --history` requires only the file, and exits `0` on one that does not parse: a definition that was removed still has a history, and that is when it is asked for. It also exits `1` when the op log holds a line that is not an op, other than a torn last line (§9.2.2) |
 | `list` | only for the file: there is none at that path, or it does not parse. A filter that names no kind of definition is a positional outside its allowed set, so it is `2`; a real one with nothing under it prints nothing and exits `0` |
 | `skills` / `explain` / `spec` | the directory they read has nothing in it (§9.2.6). A skill, code or document they do not have is a positional outside its allowed set, so it is `2` |
-| `add` / `replace` / `remove` / `rename` / `edit` / `patch` | the write was rejected and rolled back. A file that does not parse rejects every write, before anything is written to it or to its op log, so it is repaired by hand |
+| `add` / `replace` / `remove` / `rename` / `edit` / `patch` | the write was refused, and nothing was written. A file that does not parse rejects every write, before anything is written to it or to its op log, so it is repaired by hand |
 | `lock` / `unlock` | another agent holds a pattern overlapping one `lock` asks for, the agent `unlock` names holds no lock to release, or the lock file cannot be read in the shape `lock` writes ([§9.8.3](#_9-8-3-task-boundaries)) |
 | `replay` | the log is unreadable, the named episode is not in it, a replayed episode panicked or surfaced an unhandled effect error, or an episode was not replayed because its entry reducer is not in the program, or the log does not name or record it ([§10.5.3](./runtime.md#_10-5-3-replay)) |
 | `dev` | the server could not start. Once it is serving it runs until interrupted, and so reports nothing |
@@ -413,6 +432,7 @@ The tools provided (an argument marked `?` may be left out):
 | `kumiki_edit` | `path: string, name: string, patch: object` | op-id |
 | `kumiki_rename` | `path: string, name: string, newName: string` | op-id |
 | `kumiki_remove` | `path: string, name: string \| string[], cascade?: bool` | op-id + the names removed ([§9.4.1](#_9-4-1-pre-check-at-op-issuance)) |
+| `kumiki_patch_apply` | `path: string, ops: object[]` | the op-id of each op, all applied as one write ([§9.2.2](#_9-2-2-write-commands)) |
 | `kumiki_history` | `path: string, name: string` | op history |
 | `kumiki_episode` | `path: string, episodeId: string` | the episode with that id (JSON) |
 | `kumiki_episode_list` | `path: string, limit?: number` | summaries of the latest episodes, newest first (20 unless `limit` says otherwise) |
@@ -426,7 +446,7 @@ The tools provided (an argument marked `?` may be left out):
 
 <!-- tools:end -->
 
-The `name` of a definition is its qualified name, `<layer>.<name>` (`slot.count`). `kumiki_add` takes the bare name (`count`), beside `layer`, and so does the `newName` of `kumiki_rename`.
+The `name` of a definition is its qualified name, `<layer>.<name>` (`slot.count`). `kumiki_add` takes the bare name (`count`), beside `layer`, and so does the `newName` of `kumiki_rename`. An op of `kumiki_patch_apply` is an op log's: `{op, layer, name}` with the bare name, and `body`, `patch`, `newName` or `cascade` as its kind needs.
 
 `capabilities` are the project-registered capabilities `app.caps` may name ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)). Left out, they are the ones the nearest `kumiki.caps.json` at or above `path` registers, and none for a `source`.
 

@@ -118,6 +118,14 @@ function lineBreakOf(text: string): string {
   return LINE_BREAK.exec(text)?.[0] ?? "\n";
 }
 
+/** The definition `pos` is in; none for a place outside them, as a program without an `app` has. */
+export function definitionAt(store: Store, pos: Pos): DefEntry | undefined {
+  const line = lineSpan(store.source, pos.line);
+  if (line === null) return undefined;
+  const at = line.start + pos.col - 1;
+  return store.defs.find(({ range }) => range.start <= at && at < range.end);
+}
+
 /** A body or a patch carries whichever line break it was written with; the file keeps one. */
 export function joinLines(source: string, lines: readonly string[]): string {
   return lines.join("\n").split(LINE_BREAK).join(lineBreakOf(source));
