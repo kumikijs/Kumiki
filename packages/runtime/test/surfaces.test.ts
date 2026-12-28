@@ -183,6 +183,45 @@ describe("a modal", () => {
   });
 });
 
+describe("the page behind a modal", () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute("style");
+    document.body.removeAttribute("style");
+  });
+
+  it.each([
+    ["the window scrolls by its own", "", "body"],
+    ["the page says how the window scrolls", "auto", "html"],
+  ])("does not scroll until the last one closes, where %s", async (_, overflow, held) => {
+    document.documentElement.style.overflow = overflow;
+    const scroller = control(document, held);
+    let shown: string[] = [];
+    const redraw = await show(() =>
+      ["one", "two"].map((id) => modal(id, [button(id)], { open: shown.includes(id) })),
+    );
+    for (const [ids, now] of [
+      [["one"], "hidden"],
+      [["one", "two"], "hidden"],
+      [["two"], "hidden"],
+      [[], overflow],
+    ] as const) {
+      shown = [...ids];
+      await redraw();
+      expect(scroller.style.overflow).toBe(now);
+    }
+  });
+
+  it("scrolls again when the modal goes with the app, and scrolls beside a drawer", async () => {
+    await show(() => [modal("m", [button("a")], {})]);
+    expect(document.body.style.overflow).toBe("hidden");
+    dispose();
+    await settled();
+    expect(document.body.style.overflow).toBe("");
+    await show(() => [surface("drawer", "d", [button("b")], {})]);
+    expect(document.body.style.overflow).toBe("");
+  });
+});
+
 describe("Escape in a modal", () => {
   it("asks the uppermost one to close, which stays until the program closes it", async () => {
     const asked: string[] = [];

@@ -87,6 +87,11 @@ function baseDecls(node: TileNode): StyleDecl[] {
   }
 }
 
+const SCROLLS: StyleDecl[] = [
+  ["overflow", "auto"],
+  ["overscroll-behavior", "contain"],
+];
+
 function surfaceDecls(
   kind: "modal" | "drawer" | "popover",
   open: boolean | undefined,
@@ -98,8 +103,9 @@ function surfaceDecls(
       ["display", closed ? "none" : "flex"],
       ["position", "fixed"],
       ...COVER_PARENT,
-      ["align-items", "center"],
-      ["justify-content", "center"],
+      ["align-items", "safe center"],
+      ["justify-content", "safe center"],
+      ...SCROLLS,
       ["background", "rgba(0,0,0,0.4)"],
       ["width", "auto"],
       ["height", "auto"],
@@ -120,6 +126,9 @@ function surfaceDecls(
       ["top", "0"],
       ["bottom", "0"],
       [side === "right" ? "right" : "left", "0"],
+      ["box-sizing", "border-box"],
+      ["max-width", "100%"],
+      ...SCROLLS,
     ];
   }
   return hidden;

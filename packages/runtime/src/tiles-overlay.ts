@@ -40,6 +40,12 @@ function coverParent(el: HTMLElement): void {
   el.style.left = "0";
 }
 
+/** Lets `el` scroll by itself, and the page behind it stay where it is at the end of that. */
+function letScroll(el: HTMLElement): void {
+  el.style.overflow = "auto";
+  el.style.overscrollBehavior = "contain";
+}
+
 /** Undoes the box a browser draws a `<dialog>` as. */
 const NO_DIALOG_BOX = {
   width: "auto",
@@ -155,8 +161,10 @@ function renderSurface(
   if (node.kind === "modal") {
     wrap.style.position = "fixed";
     coverParent(wrap);
-    wrap.style.alignItems = "center";
-    wrap.style.justifyContent = "center";
+    // What is larger than the window starts at its edge, where scrolling reaches all of it.
+    wrap.style.alignItems = "safe center";
+    wrap.style.justifyContent = "safe center";
+    letScroll(wrap);
     wrap.style.background = "rgba(0,0,0,0.4)";
     Object.assign(wrap.style, NO_DIALOG_BOX);
   } else if (node.kind === "drawer") {
@@ -164,6 +172,9 @@ function renderSurface(
     wrap.style.top = "0";
     wrap.style.bottom = "0";
     wrap.style[node.side === "right" ? "right" : "left"] = "0";
+    wrap.style.boxSizing = "border-box";
+    wrap.style.maxWidth = "100%";
+    letScroll(wrap);
   } else {
     ensureStyleNode("kumiki-popover", POPOVER_CSS);
     applyPlacement(wrap, node.placement);
