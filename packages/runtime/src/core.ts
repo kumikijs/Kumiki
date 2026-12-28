@@ -13,11 +13,11 @@ export { type EnvScopeOutcome, type EnvScopeReport, newId, readEnv } from "./cor
 export { activeIn, domPath, elementAtPath } from "./core/focus.ts";
 export { initEmitOf } from "./core/initial.ts";
 export { reconcileKeyed } from "./core/keyed-children.ts";
-export { ownName } from "./core/keyed-pairing.ts";
+export { allIdentified, ownName } from "./core/keyed-pairing.ts";
 export { tileNames } from "./core/lifecycle.ts";
 export { mountCore } from "./core/mount.ts";
 export { overridableInvoke } from "./core/overridable-invoke.ts";
-export { asOwnChange } from "./core/own-change.ts";
+export { asOwnChange, inOwnChange } from "./core/own-change.ts";
 export { pageTitle, titlePages } from "./core/page-title.ts";
 export {
   type EmitRefusal,
@@ -59,6 +59,7 @@ export {
   warnUnresolvedEvent,
 } from "./core/rendering.ts";
 export { routeChain, unmatchedPattern } from "./core/route.ts";
+export { childrenOf, isInRow, isSameTile } from "./core/same-tile.ts";
 export {
   type ChildSeats,
   hostIn,
@@ -111,13 +112,16 @@ export {
   type CloseOnDispose,
   type CoreParts,
   type DiagnosticSite,
+  type Drawn,
   type DrawnTile,
+  type DrawnView,
   type EffectHost,
   type EffectResult,
   type EffectRuns,
   type EffectSpec,
   type EmitSpec,
   type EventHandler,
+  type GiveFocusBack,
   type HoldLeave,
   type HttpError,
   type InitEntry,

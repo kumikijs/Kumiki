@@ -12,6 +12,7 @@ import {
 import { startEffects } from "./effects.ts";
 import { installConfirm } from "./effects-confirm.ts";
 import { installToast } from "./effects-toast.ts";
+import { keepFocus } from "./keep-focus.ts";
 import { motion } from "./motion.ts";
 import { listenPageEvents } from "./page-events.ts";
 import { routeEvents } from "./route-events.ts";
@@ -29,6 +30,7 @@ import { textPatchers, textTiles } from "./tiles-text.ts";
 export const coreParts: CoreParts = {
   startEffects,
   createNavigation,
+  keepFocus,
   startAutoFocus,
   motion,
   applyStateStyles,

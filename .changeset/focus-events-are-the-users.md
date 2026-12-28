@@ -1,4 +1,5 @@
 ---
+"@kumikijs/compiler": patch
 "@kumikijs/runtime": patch
 ---
 

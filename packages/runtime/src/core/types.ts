@@ -385,6 +385,18 @@ export type RoutingImpl = {
   installNavEffects(app: AppShape, nav: NavContext): void;
 };
 
+/** What a pass drew: the tree, and the element each of its nodes became. */
+export type Drawn = { readonly tree: TileNode | null; readonly map: TileElementMap };
+
+/** What a pass drew in the `target` of a view. */
+export type DrawnView = Drawn & { readonly target: Element };
+
+/**
+ * Gives the focus and the caret back to the control that had them ahead of a pass, where the pass
+ * moved it or drew it again. A control that is gone leaves them to no other.
+ */
+export type GiveFocusBack = (before: Drawn, now: DrawnView) => void;
+
 /** What {@link CoreParts.routeEvents} is given of the app whose route reducers it runs. */
 export type RouteEventHost = {
   app: AppShape;
@@ -547,6 +559,8 @@ export type CoreParts = {
   startEffects: (host: EffectHost) => EffectRuns;
   /** Used once the app routes: follows the location through the mount's `routing`. */
   createNavigation: typeof createNavigation;
+  /** Used once the app has a control a user types or chooses in, which a render may draw again. */
+  keepFocus: (view: HTMLElement) => GiveFocusBack | undefined;
   /** Used once a control has an `auto-focus` prop. */
   startAutoFocus: (isDisposed: () => boolean) => AutoFocusRuns;
   /** Used once a tile has a `motion` or `transition` prop. */

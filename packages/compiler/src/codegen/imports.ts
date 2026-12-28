@@ -2,6 +2,7 @@ import { type AppDef, isStateStyleId, type ReducerDef } from "../ast.ts";
 import {
   CORE_PARTS,
   type CorePart,
+  INPUT_ELEMENTS,
   isPerTileFamily,
   TILE_FAMILY,
   type TileFamily,
@@ -133,6 +134,7 @@ export function analyzeRuntimeUsage(
   const uses: Record<CorePart, boolean> = {
     startEffects: emits.size > 0,
     createNavigation: router,
+    keepFocus: INPUT_ELEMENTS.some((tile) => tile !== "button" && usedTiles.has(tile)),
     startAutoFocus: usedProps.has("auto_focus"),
     motion: usedProps.has("motion") || usedProps.has("transition"),
     applyStateStyles: [...usedProps].some(isStateStyleId),
