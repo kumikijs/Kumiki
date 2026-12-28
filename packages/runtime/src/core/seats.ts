@@ -33,7 +33,10 @@ export function seatOf(
   host: Element,
   { wrap }: ChildSeats,
 ): HTMLElement | undefined {
-  const around = el.parentElement;
-  if (around === host) return el;
-  return wrap && around?.parentElement === host ? around : undefined;
+  let seat = el;
+  while (seat.parentElement !== host) {
+    if (!wrap || !seat.parentElement) return undefined;
+    seat = seat.parentElement;
+  }
+  return seat;
 }

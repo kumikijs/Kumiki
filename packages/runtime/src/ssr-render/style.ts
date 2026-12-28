@@ -125,6 +125,7 @@ export function overlayLayerStyle(align: string): string {
     ["display", "flex"],
     ["align-items", has("top") ? "flex-start" : has("bottom") ? "flex-end" : "center"],
     ["justify-content", has("left") ? "flex-start" : has("right") ? "flex-end" : "center"],
+    ["pointer-events", "none"],
   ];
   return decls.map(([k, v]) => `${k}: ${v}`).join("; ");
 }

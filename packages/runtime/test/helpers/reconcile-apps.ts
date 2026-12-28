@@ -12,6 +12,10 @@ export const childList = (parent: Element): HTMLElement[] =>
 export const overlayLayers = (overlay: Element): HTMLElement[] =>
   childList(overlay).filter((c) => c.dataset.kumikiTile === "overlay-layer");
 
+/** What stands in a layer for its child: one element, and nothing beside it. */
+export const layeredTiles = (layer: Element): HTMLElement[] =>
+  childList(layer).flatMap((seat) => childList(seat));
+
 /** A `kind` parent whose children are one keyed text row per id `order()` returns. */
 export function keyedRowsApp(order: () => string[], kind: TileNode["kind"] = "column"): AppShape {
   return bareApp({

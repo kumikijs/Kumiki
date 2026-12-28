@@ -1,0 +1,30 @@
+{
+  "steps": [
+    {
+      "label": "a click on the button lands on it, although the badge's layer covers it",
+      "do": { "click": "#save" },
+      "expect": { "state": { "saves": 1, "reads": 0 }, "noErrors": true }
+    },
+    {
+      "label": "the badge takes its own click",
+      "do": { "click": "#badge" },
+      "expect": { "state": { "saves": 1, "reads": 1 } }
+    },
+    {
+      "do": { "fill": "#name", "value": "Ada" },
+      "expect": { "state": { "name": "Ada" } }
+    },
+    {
+      "do": { "click": "#veil" },
+      "expect": { "state": { "veiled": true }, "visible": ["lift"] }
+    },
+    {
+      "do": { "click": "#lift" },
+      "expect": { "state": { "veiled": false }, "noErrors": true }
+    },
+    {
+      "do": { "click": "#save" },
+      "expect": { "state": { "saves": 2 } }
+    }
+  ]
+}
