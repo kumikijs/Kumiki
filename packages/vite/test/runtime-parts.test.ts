@@ -6,7 +6,14 @@ import { app } from "@kumikijs/examples";
 import { build, type UserConfig } from "vite";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { kumiki } from "../src/index.ts";
-import { APP_A, configOf, project, transformCode } from "./helpers/plugin.ts";
+import {
+  APP_A,
+  configOf,
+  installRuntime,
+  project,
+  transformCode,
+  withOlderRuntime,
+} from "./helpers/plugin.ts";
 import { removeScratch, scratchRoot } from "./helpers/scratch.ts";
 
 const COUNTER = readFileSync(app("01-counter"), "utf8");
@@ -129,9 +136,7 @@ describe("what the plugin adds to the project's configuration", () => {
 
   it("has a dev server pre-bundle the runtime the project installed, from the start", () => {
     const root = project({ where: TMP, source: COUNTER });
-    const installed = join(root, "node_modules", "@kumikijs", "runtime");
-    mkdirSync(installed, { recursive: true });
-    writeFileSync(join(installed, "package.json"), "{}");
+    installRuntime(root, {});
     expect(configured({ root }).optimizeDeps?.include).toEqual([
       "@kumikijs/runtime",
       "@kumikijs/runtime/parts",
@@ -142,9 +147,10 @@ describe("what the plugin adds to the project's configuration", () => {
   it.each([
     ["links to", () => TMP],
     ["does not have", () => mkdtempSync(join(tmpdir(), "kumiki-"))],
+    ["has from an older release", () => withOlderRuntime(project({ where: TMP, source: COUNTER }))],
   ])("keeps a runtime the project %s from being pre-bundled in part", (_how, rootOf) => {
     const root = rootOf();
-    if (root !== TMP) onTestFinished(() => removeScratch(root));
+    if (!root.startsWith(TMP)) onTestFinished(() => removeScratch(root));
     expect(configured({ root }).optimizeDeps).toEqual({ exclude: ["@kumikijs/runtime"] });
   });
 

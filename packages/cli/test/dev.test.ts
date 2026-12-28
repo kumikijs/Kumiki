@@ -424,6 +424,22 @@ app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
     };
   }
 
+  it("serves the plugin's runtime, once, where the project installed one of an older release", async () => {
+    const dir = project();
+    const installed = join(dir, "node_modules", "@kumikijs", "runtime");
+    mkdirSync(installed, { recursive: true });
+    writeFileSync(
+      join(installed, "package.json"),
+      JSON.stringify({ name: RUNTIME, type: "module", exports: { ".": "./index.js" } }),
+    );
+    writeFileSync(join(installed, "index.js"), "export const mount = undefined;\n");
+
+    const { server, url } = await serve(dir);
+    const page = await loadPage(server, url);
+    expect(page.cores).toBe(1);
+    expect(page.files).toEqual(expect.arrayContaining(pluginRuntime));
+  });
+
   it("serves the plugin's runtime, without a warning, where the root cannot resolve one", async () => {
     const dir = project();
     expect(runtimeAbove(dir), "a directory above the OS temp dir holds @kumikijs/runtime").toBe(
@@ -479,6 +495,25 @@ app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
     expect(page.cores).toBe(1);
     expect(page.files).toEqual(expect.arrayContaining(linked));
     expect(page.prebundles).toEqual(ENTRIES.map(() => undefined));
+  });
+
+  it("compiles the app once where the project's vite.config has the plugin too, by its options but those the dev server decides", async () => {
+    const dir = project("workspace");
+    writeFileSync(
+      join(dir, "vite.config.mjs"),
+      `import { kumiki } from "@kumikijs/vite";
+export default { plugins: [kumiki({ types: true, bundle: true, base: "/pages/" })] };
+`,
+    );
+
+    const { server, url } = await serve(dir);
+    const page = await loadPage(server, url);
+    expect(page.cores).toBe(1);
+    expect(existsSync(join(dir, "app.kumiki.gen.ts"))).toBe(true);
+
+    const app = await (await fetch(new URL("/app.kumiki?import", url))).text();
+    expect(app).toContain("typeKey");
+    expect(app).not.toContain("/pages/");
   });
 });
 

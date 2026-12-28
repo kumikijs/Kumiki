@@ -1,11 +1,21 @@
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { app } from "@kumikijs/examples";
-import type { Plugin, Rollup } from "vite";
+import { build, type Plugin, type Rollup } from "vite";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { type KumikiPluginOptions, kumiki } from "../src/index.ts";
-import { buildInto, configOf, project, resolveIdOf, transformCode } from "./helpers/plugin.ts";
+import {
+  buildInto,
+  configOf,
+  olderPlugin,
+  project,
+  recordingWarnings,
+  resolveIdOf,
+  transformCode,
+  withOlderRuntime,
+} from "./helpers/plugin.ts";
 import { removeScratch, scratchRoot } from "./helpers/scratch.ts";
 
 const COUNTER = app("01-counter");
@@ -14,22 +24,20 @@ const TMP = scratchRoot(import.meta.url);
 /** A literal the runtime carries and nothing else does — one hit set per copy. */
 const RUNTIME_MARK = "__kumikiRenderPanic__";
 
-/**
- * `where` defaults to the file's scratch root, inside the workspace, where the project itself
- * resolves `@kumikijs/runtime`.
- */
-function buildProject(
-  main: string,
-  opts?: KumikiPluginOptions,
-  where: string = TMP,
-): Promise<string> {
-  const root = project({ where, source: readFileSync(COUNTER, "utf8"), main });
+/** Inside the workspace, where the project itself resolves `@kumikijs/runtime`. */
+function buildProject(main: string, opts?: KumikiPluginOptions): Promise<string> {
+  const root = project({ where: TMP, source: readFileSync(COUNTER, "utf8"), main });
   return buildInto(root, join(root, "dist"), [kumiki(opts)]);
 }
 
 type External = NonNullable<Rollup.ExternalOption>;
 
 const marks = (code: string): number => code.split(RUNTIME_MARK).length - 1;
+
+const leavesOut = (external: External): Plugin => ({
+  name: "leaves-the-runtime-out",
+  config: () => ({ build: { rolldownOptions: { external } } }),
+});
 
 const MOUNTS_THE_APP = `
 import App from "./app.kumiki";
@@ -60,12 +68,64 @@ describe("the built app carries one runtime", () => {
     expect(bundled).toBe(one * 2);
   }, 60_000);
 
-  it("builds where the project cannot resolve the runtime at all", async () => {
-    const where = mkdtempSync(join(tmpdir(), "kumiki-"));
-    onTestFinished(() => removeScratch(where));
-    const out = await buildProject(MOUNTS_THE_APP, undefined, where);
+  it.each([
+    ["alone", () => [kumiki()]],
+    ["beside a plugin of an older release", () => [olderPlugin(), kumiki()]],
+  ])(
+    "builds %s where the project cannot resolve the runtime at all",
+    async (_how, plugins) => {
+      const where = mkdtempSync(join(tmpdir(), "kumiki-"));
+      onTestFinished(() => removeScratch(where));
+      const root = project({ where, source: readFileSync(COUNTER, "utf8"), main: MOUNTS_THE_APP });
+      expect(await buildInto(root, join(root, "dist"), plugins())).toContain(RUNTIME_MARK);
+    },
+    60_000,
+  );
+
+  it("has the plugin's own where the project installed an older release, and says so", async () => {
+    const root = withOlderRuntime(
+      project({ where: TMP, source: readFileSync(COUNTER, "utf8"), main: MOUNTS_THE_APP }),
+    );
+    const { plugin, warnings } = recordingWarnings();
+    const out = await buildInto(root, join(root, "dist"), [kumiki(), plugin]);
     expect(out).toContain(RUNTIME_MARK);
+    expect(out).not.toContain("the older runtime");
+    expect(warnings).toEqual([expect.stringContaining("older @kumikijs/runtime")]);
   }, 60_000);
+
+  it("has the plugin's own in a server build too, where the project installed an older release", async () => {
+    const main = `import { createApp } from "./app.kumiki";
+import { renderToString } from "@kumikijs/runtime";
+export const render = () => renderToString(createApp());
+`;
+    const root = withOlderRuntime(
+      project({ where: TMP, source: readFileSync(COUNTER, "utf8"), main }),
+    );
+    await build({
+      root,
+      logLevel: "silent",
+      plugins: [kumiki()],
+      build: { ssr: join(root, "src", "main.ts"), rolldownOptions: { output: { format: "es" } } },
+    });
+    const server: { render: () => Promise<{ html: string }> } = await import(
+      pathToFileURL(join(root, "dist", "main.js")).href
+    );
+    expect((await server.render()).html).toContain("Count: 0");
+  }, 60_000);
+
+  it("says nothing of the older release that a project installed and leaves out of its build", async () => {
+    const root = withOlderRuntime(
+      project({ where: TMP, source: readFileSync(COUNTER, "utf8"), main: MOUNTS_THE_APP }),
+    );
+    const { plugin, warnings } = recordingWarnings();
+    const out = await buildInto(root, join(root, "dist"), [
+      kumiki(),
+      plugin,
+      leavesOut(["@kumikijs/runtime"]),
+    ]);
+    expect(marks(out)).toBe(0);
+    expect(warnings).toEqual([]);
+  });
 
   // A library leaves the runtime to the page that uses it, by the name the page imports it by.
   it.each<[string, External]>([
@@ -76,11 +136,7 @@ describe("the built app carries one runtime", () => {
     const main =
       'export { default } from "./app.kumiki";\nexport { mount } from "@kumikijs/runtime";';
     const root = project({ where: TMP, source: readFileSync(COUNTER, "utf8"), main });
-    const leavesOut: Plugin = {
-      name: "leaves-the-runtime-out",
-      config: () => ({ build: { rolldownOptions: { external } } }),
-    };
-    const out = await buildInto(root, join(root, "dist"), [kumiki(), leavesOut]);
+    const out = await buildInto(root, join(root, "dist"), [kumiki(), leavesOut(external)]);
     expect(marks(out)).toBe(0);
     expect(Array.from(out.matchAll(/ from "([^"]+)"/g), ([, from]) => from).sort()).toEqual([
       "@kumikijs/runtime",

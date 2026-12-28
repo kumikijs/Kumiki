@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { build, type Plugin, type PluginOption } from "vite";
+import { compile } from "@kumikijs/compiler";
+import { build, createLogger, type Plugin, type PluginOption } from "vite";
 import { expect } from "vitest";
 import { type KumikiPluginOptions, kumiki } from "../../src/index.ts";
 
@@ -120,6 +121,58 @@ export function project({
   writeFileSync(join(root, "src", "app.kumiki"), source);
   writeFileSync(join(root, "src", "main.ts"), main);
   return root;
+}
+
+/**
+ * The plugin as a release made it that told the others nothing: its apps carry no runtime, and it
+ * has a runtime of its own for what nothing else resolves.
+ */
+export const olderPlugin = (): Plugin => ({
+  name: "vite-plugin-kumiki",
+  enforce: "pre",
+  async resolveId(source, importer, opts) {
+    if (source !== "@kumikijs/runtime") return null;
+    const resolved = await this.resolve(source, importer, { ...opts, skipSelf: true });
+    return resolved ? null : "/of/the/older/plugin/runtime.js";
+  },
+  transform(code, id) {
+    if (!id.endsWith(".kumiki")) return null;
+    const compiled = compile(code, { runtimeSpecifier: "@kumikijs/runtime", exportApp: true });
+    if (compiled.kind !== "ok") throw new Error("the fixture does not compile");
+    return { code: compiled.js, map: null };
+  },
+});
+
+/** Installs, for a project at `root`, a runtime of `manifest` and `files`. */
+export function installRuntime(
+  root: string,
+  manifest: { exports?: Record<string, string> },
+  files: Record<string, string> = {},
+): void {
+  const installed = join(root, "node_modules", "@kumikijs", "runtime");
+  mkdirSync(installed, { recursive: true });
+  writeFileSync(join(installed, "package.json"), JSON.stringify(manifest));
+  for (const [name, source] of Object.entries(files)) writeFileSync(join(installed, name), source);
+}
+
+/** The project at `root`, with a runtime of a release that had one entry point for all of it. */
+export function withOlderRuntime(root: string): string {
+  installRuntime(
+    root,
+    { exports: { ".": "./index.js" } },
+    { "index.js": `export const mount = () => "the older runtime";\n` },
+  );
+  return root;
+}
+
+/** Keeps what Vite warns of, in the place of its own logger. */
+export function recordingWarnings(): { plugin: Plugin; warnings: string[] } {
+  const warnings: string[] = [];
+  const customLogger = {
+    ...createLogger("silent"),
+    warn: (message: string) => warnings.push(message),
+  };
+  return { plugin: { name: "records-warnings", config: () => ({ customLogger }) }, warnings };
 }
 
 /** `vite build` the project's `src/main.ts` into `outDir`; return the concatenated output. */
