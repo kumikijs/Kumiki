@@ -203,17 +203,18 @@ export function jsOfExpr(e: Expr, ctx: EvalCtx): string {
     case "TupleLit":
       return `[${e.items.map((it) => jsOfExpr(it, ctx)).join(", ")}]`;
     case "MapLit": {
+      const anyIds: string[] = [];
       const slotKeys: string[] = [];
       const parts = e.entries.flatMap((en) => {
         const value = jsOfExpr(en.value, ctx);
-        if (en.key.kind === "Wildcard" && en.key.wild === "slot") {
-          slotKeys.push(`[${jsOfExpr(en.key, ctx)}, ${value}]`);
-          return [];
+        if (en.key.kind !== "Wildcard") {
+          return [`[_s.entryKey(${jsOfExpr(en.key, ctx)})]: ${value}`];
         }
-        const keyJs =
-          en.key.kind === "Wildcard" ? "[_s.WILD_KEY]" : `[_s.entryKey(${jsOfExpr(en.key, ctx)})]`;
-        return [`${keyJs}: ${value}`];
+        if (en.key.wild === "slot") slotKeys.push(`[${jsOfExpr(en.key, ctx)}, ${value}]`);
+        else anyIds.push(value);
+        return [];
       });
+      if (anyIds.length > 0) parts.push(`[_s.WILD_ENTRIES]: [${anyIds.join(", ")}]`);
       if (slotKeys.length > 0) parts.push(`[_s.WILD_SLOT_KEYS]: [${slotKeys.join(", ")}]`);
       return `{ ${parts.join(", ")} }`;
     }

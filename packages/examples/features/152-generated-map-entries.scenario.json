@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {
+      "label": "starts with no items",
+      "expect": { "noErrors": true, "domIncludes": ["items: 0"] }
+    },
+    {
+      "label": "one click adds both",
+      "do": { "click": "#add-pair" },
+      "expect": { "noErrors": true, "domIncludes": ["items: 2", "Wash", "Dry"] }
+    }
+  ]
+}

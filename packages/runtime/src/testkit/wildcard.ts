@@ -4,8 +4,8 @@ import { sameValue } from "./same-value.ts";
 // `@@`-prefixed sentinels never collide with a Kumiki field name.
 export const WILD = "@@kumiki:wild";
 
-/** A wildcard map key (`<any-id>` in key position): pairs with the one generated entry. */
-export const WILD_KEY = "@@kumiki:wild-key";
+/** The values of a Map literal's `<any-id>` keys: each pairs with one generated entry. */
+export const WILD_ENTRIES = "@@kumiki:wild-entries";
 
 /** How many `<any-id>` members a Set literal has: each pairs with one generated member. */
 export const WILD_MEMBERS = "@@kumiki:wild-members";
@@ -71,7 +71,7 @@ export function wildcardEqual(
   const eo = keySlotEntries(expected as Record<string, unknown>, finalSlots);
   if (eo === undefined) return false;
   const ao = actual as Record<string, unknown>;
-  const literalKeys = Object.keys(eo).filter((k) => k !== WILD_KEY && k !== WILD_MEMBERS);
+  const literalKeys = Object.keys(eo).filter((k) => k !== WILD_ENTRIES && k !== WILD_MEMBERS);
   for (const k of literalKeys) {
     if (!Object.hasOwn(ao, k) || !wildcardEqual(eo[k], ao[k], finalSlots)) return false;
   }
@@ -79,14 +79,42 @@ export function wildcardEqual(
   if (Object.hasOwn(eo, WILD_MEMBERS)) {
     return leftover.length === eo[WILD_MEMBERS] && leftover.every((k) => ao[k] === true);
   }
-  if (Object.hasOwn(eo, WILD_KEY)) {
-    if (leftover.length !== 1) return false;
-    return wildcardEqual(eo[WILD_KEY], ao[leftover[0] as string], finalSlots);
+  if (Object.hasOwn(eo, WILD_ENTRIES)) {
+    const wanted = eo[WILD_ENTRIES] as unknown[];
+    return pairsAll(wanted, leftover, (want, k) => wildcardEqual(want, ao[k], finalSlots));
   }
   return leftover.length === 0;
 }
 
+/** Whether every one of `wanted` can be paired with one of `found` of its own, and none is left. */
+function pairsAll<W, F>(
+  wanted: readonly W[],
+  found: readonly F[],
+  fits: (want: W, candidate: F) => boolean,
+): boolean {
+  if (wanted.length !== found.length) return false;
+  const candidates = wanted.map((w) => found.flatMap((f, i) => (fits(w, f) ? [i] : [])));
+  const takenBy = new Map<number, number>();
+  // One that fits several must give way to one that fits fewer, so a taken candidate is asked to move.
+  const place = (w: number, tried: Set<number>): boolean =>
+    (candidates[w] ?? []).some((f) => {
+      if (tried.has(f)) return false;
+      tried.add(f);
+      const holder = takenBy.get(f);
+      if (holder !== undefined && !place(holder, tried)) return false;
+      takenBy.set(f, w);
+      return true;
+    });
+  return wanted.every((_, w) => place(w, new Set()));
+}
+
 const ANY_ID_SHOWN = "<any-id>";
+
+/** The key each of `count` `<any-id>`s is shown under, numbered where there are several. */
+const anyIdKeys = (count: number): string[] =>
+  count === 1
+    ? [ANY_ID_SHOWN]
+    : Array.from({ length: count }, (_, i) => `${ANY_ID_SHOWN} ${i + 1}`);
 
 /**
  * `pattern` as a failing test shows it: each `<slots.X>` as slot X after execution and each
@@ -106,18 +134,19 @@ export function shownPattern(pattern: unknown, finalSlots: Record<string, unknow
     if (!Object.hasOwn(shown, k)) Object.defineProperty(shown, k, { value: v, enumerable: true });
   };
   for (const k of Object.keys(po)) {
-    if (k === WILD_KEY || k === WILD_MEMBERS || k === WILD_SLOT_KEYS) continue;
+    if (k === WILD_ENTRIES || k === WILD_MEMBERS || k === WILD_SLOT_KEYS) continue;
     put(k, shownPattern(po[k], finalSlots));
   }
-  if (Object.hasOwn(po, WILD_KEY)) put(ANY_ID_SHOWN, shownPattern(po[WILD_KEY], finalSlots));
+  const entries = Object.hasOwn(po, WILD_ENTRIES) ? (po[WILD_ENTRIES] as unknown[]) : [];
+  for (const [i, key] of anyIdKeys(entries.length).entries()) {
+    put(key, shownPattern(entries[i], finalSlots));
+  }
   if (Object.hasOwn(po, WILD_SLOT_KEYS)) {
     for (const [w, v] of po[WILD_SLOT_KEYS] as [Record<string, unknown>, unknown][]) {
       put(entryKey(slotWildValue(w, finalSlots)), shownPattern(v, finalSlots));
     }
   }
   const members = Object.hasOwn(po, WILD_MEMBERS) ? (po[WILD_MEMBERS] as number) : 0;
-  for (let i = 1; i <= members; i++) {
-    put(members === 1 ? ANY_ID_SHOWN : `${ANY_ID_SHOWN} ${i}`, true);
-  }
+  for (const key of anyIdKeys(members)) put(key, true);
   return shown;
 }

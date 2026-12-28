@@ -1,0 +1,34 @@
+# Feature: several `<any-id>` keys in one Map literal of a reducer-test `expect`.
+#
+#   expect = {slots: {items: {<any-id>: "Wash", <any-id>: "Dry"}}}
+#
+# Each `<any-id>` key asks for a generated entry of its own, so the literal
+# above names two entries and no more. Which of them was written first makes
+# no difference, and a value may itself be `<any-id>`.
+
+type ItemId = nominal Text where uuid
+
+slot items : Map(ItemId, Text) = {}
+
+reducer addPair on=ui.click(AddPair) do=
+    items := items.insert(ItemId.fresh(), "Wash").insert(ItemId.fresh(), "Dry")
+
+tile AddPair = button(text="Add a pair") {id: "add-pair"}
+
+tile App = column(
+  AddPair,
+  text("items: " + items.size.show),
+  for item in items.values text(item))
+
+app GeneratedMapEntries
+  caps   = []
+  routes = {"/" -> App}
+  init   = []
+
+test names-both-entries = reducer-test addPair
+    given  = {event: {type: ui.click, target: AddPair}}
+    expect = {slots: {items: {<any-id>: "Dry", <any-id>: "Wash"}}}
+
+test names-one-of-them = reducer-test addPair
+    given  = {event: {type: ui.click, target: AddPair}}
+    expect = {slots: {items: {<any-id>: <any-id>, <any-id>: "Wash"}}}
