@@ -183,7 +183,7 @@ type-expr   ::= primitive
 primitive   ::= 'Text' | 'Int' | 'Float' | 'Bool' | 'Unit' | 'Bytes' | 'Time' | 'File' | 'EffectId'
 nominal-type ::= 'nominal' type-expr
 record-type ::= '{' field (',' field)* '}'
-field       ::= identifier ':' type-expr
+field       ::= field-name ':' type-expr           ; §1.9
 union-type  ::= variant ('|' variant)+
 variant     ::= identifier ( '(' type-expr (',' type-expr)* ')' )?
 generic-type ::= identifier '(' type-expr (',' type-expr)* ')'
@@ -550,7 +550,7 @@ block         ::= '{' statement-list '}'
 stmt-body     ::= block | statement-list   ; newline-based. Stops at `else` / `|` / `}`
 lvalue        ::= path
 path          ::= identifier
-                | path '.' identifier        ; field path (Option/Result auto-unwrapped)
+                | path '.' field-name        ; field path (Option/Result auto-unwrapped), §1.9
                 | path '[' expr ']'          ; index/key path
 ```
 
@@ -1016,7 +1016,7 @@ The common expressions used in the right-hand side of a reducer's `do=`, inside 
 ```
 expr        ::= literal
               | qname                          ; slot, let-binding, fn-arg, builtin reference
-              | expr '.' identifier            ; field access
+              | expr '.' field-name            ; field access
               | expr '[' expr ']'              ; index
               | expr binop expr
               | unop expr
@@ -1024,6 +1024,7 @@ expr        ::= literal
               | 'match' expr 'with' match-arm+
               | 'let' identifier '=' expr 'in' expr
               | call
+              | expr '.' 'copy' '(' field-name '=' expr (',' field-name '=' expr)* ')'
               | record-lit
               | collection-lit
               | '(' expr ')'
@@ -1048,7 +1049,7 @@ binop       ::= '+' | '-' | '*' | '/' | '%'
 unop        ::= '-' | '!'
 ```
 
-**A `{ … }` literal is a record when its first key is a field name, and a Map otherwise.** A field name is an identifier or any reserved word except the four that are an expression on their own — the values `true`, `false` and `now`, and `null`, which is no value at all — so `{type: ui.click, target: Go}` and `{for: "name"}` are records. Those four are keys. `{true: "on", false: "off"}` is a `Map(Bool, Text)`, the same Map `{(true): "on", false: "off"}` writes, and `{now: "start"}` is a `Map(Time, Text)`. `{null: 1}` is a Map too, and its key is [E0235](./errors.md#e0235-null-value). Any other first key — a string, a number, `Some(1)`, a name in parentheses `(k)` — makes the literal a Map as well. The first key decides for the whole literal: `{a: 1, true: 2}` is a parse error at `true`, which is a value, not a record field name. `{true}` and `{true = 1}` are the same parse error: a Map key is followed by `:`, so a `true` followed by `,`, `=` or `}` stands where a field name goes. A `null` in any of these places is a parse error too, and its message says `null` is not a value either.
+**A `{ … }` literal is a record when its first key is a field name, and a Map otherwise.** A field name is an identifier or any reserved word except the four that are an expression on their own — the values `true`, `false` and `now`, and `null`, which is no value at all. It is the same name wherever a record's field is written, a record type, an assigned path (`rec.type := v`) and a `.copy(type=v)` as much as a literal, so `type Event = {id: Int, type: Text}` describes a JSON object with a `type` key. So `{type: ui.click, target: Go}` and `{for: "name"}` are records. Those four are keys. `{true: "on", false: "off"}` is a `Map(Bool, Text)`, the same Map `{(true): "on", false: "off"}` writes, and `{now: "start"}` is a `Map(Time, Text)`. `{null: 1}` is a Map too, and its key is [E0235](./errors.md#e0235-null-value). Any other first key — a string, a number, `Some(1)`, a name in parentheses `(k)` — makes the literal a Map as well. The first key decides for the whole literal: `{a: 1, true: 2}` is a parse error at `true`, which is a value, not a record field name. `{true}` and `{true = 1}` are the same parse error: a Map key is followed by `:`, so a `true` followed by `,`, `=` or `}` stands where a field name goes. A `null` in any of these places is a parse error too, and its message says `null` is not a value either.
 
 An `if` and a `match` evaluate to one of their branches, so **every branch has to fit where the expression lands**. `p := match ou with | Some(id) -> id | None -> p` is [E0201](./errors.md#e0201-type-mismatch) at the `Some` arm when `ou` is an `Option(UserId)` and `p` a `PostId` — each arm is read with the types its pattern binds, exactly as `p := ou.get-or(p)` is. Where nothing declares a type (a `let`, an operand), the expression has its branches' common type. When the branches disagree, that is the base they share, with the nominal dropped: a `UserId` branch beside a `PostId` branch gives `Text`. An `Int` branch beside a `Float` one gives `Float`, the type an `Int` widens to, as `1 + 1.5` is a `Float`. A `List` literal's elements, and a `Map` literal's keys and its values, meet the same way: `[1, 1.5]` is a `List(Float)`. A branch that leaves a `?` open meets one that decides it as the decided type, whichever is written first: `if b then None else Some(1.5)` and `if b then Some(1.5) else None` are both `Option(Float)`, and `[None, Some(1.5)]` is a `List(Option(Float))`. A branch written as a tag that a union of the program's own holds is that union's value too ([§1.3.2](#_1-3-2-built-in-generic-types)), so beside branches holding that union's values it meets them as that union: with `pick` a `Pick` (`type Pick = Some(Int) | None`), `if b then pick else None` and `if b then None else pick` are both `Pick`, and `[None, pick]` is a `List(Pick)`. Where every branch is written as a tag, there or inside a record or a container, the value is each union's that holds all of those tags: `if b then {at: Some(1)} else {at: None}` is a value of `{at: Pick}`, and not of a record whose union has no `None`. The `if` then has `Pick`'s members, so `(if b then pick else None).get-or(7, 9)` is [E0213](./errors.md#e0213-call-arity-mismatch) as `pick.get-or(7, 9)` is. A branch holding an `Option(Int)` written as no tag, such as an `Option(Int)` slot, shares no base with `pick`. A generic union's parameter that its values leave open is what the tags written beside them make it: with `type Tri(T) = Some(T) | None | Other`, `if b then Other else Some(1)` is a `Tri(Int)`, and `[Other, Some(1), Some("x")]` and `[Other, None]`, whose tags make the parameter two types that do not join or nothing, have no element type. The expression has no type, and nothing is reported against it, only when the branches share no base or one branch's type cannot be decided.
 

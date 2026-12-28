@@ -183,7 +183,7 @@ type-expr   ::= primitive
 primitive   ::= 'Text' | 'Int' | 'Float' | 'Bool' | 'Unit' | 'Bytes' | 'Time' | 'File' | 'EffectId'
 nominal-type ::= 'nominal' type-expr
 record-type ::= '{' field (',' field)* '}'
-field       ::= identifier ':' type-expr
+field       ::= field-name ':' type-expr           ; §1.9
 union-type  ::= variant ('|' variant)+
 variant     ::= identifier ( '(' type-expr (',' type-expr)* ')' )?
 generic-type ::= identifier '(' type-expr (',' type-expr)* ')'
@@ -548,7 +548,7 @@ block         ::= '{' statement-list '}'
 stmt-body     ::= block | statement-list   ; 改行ベース。`else` / `|` / `}` で停止
 lvalue        ::= path
 path          ::= identifier
-                | path '.' identifier        ; field path（Option/Result は自動展開）
+                | path '.' field-name        ; field path（Option/Result は自動展開）
                 | path '[' expr ']'          ; index/key path
 ```
 
@@ -1004,7 +1004,7 @@ reducer の `do=` 右辺、tile の中、fn の本体で使う共通式。
 ```
 expr        ::= literal
               | qname                          ; slot, let-binding, fn-arg, builtin 参照
-              | expr '.' identifier            ; field access
+              | expr '.' field-name            ; field access
               | expr '[' expr ']'              ; index
               | expr binop expr
               | unop expr
@@ -1012,6 +1012,7 @@ expr        ::= literal
               | 'match' expr 'with' match-arm+
               | 'let' identifier '=' expr 'in' expr
               | call
+              | expr '.' 'copy' '(' field-name '=' expr (',' field-name '=' expr)* ')'
               | record-lit
               | collection-lit
               | '(' expr ')'
@@ -1036,7 +1037,7 @@ binop       ::= '+' | '-' | '*' | '/' | '%'
 unop        ::= '-' | '!'
 ```
 
-**`{ … }` リテラルは、最初のキーがフィールド名ならレコード、そうでなければ Map である。** フィールド名は識別子か予約語なので `{type: ui.click, target: Go}` や `{for: "name"}` はレコードだが、単独で式になる予約語 — 値である `true`・`false`・`now` と、値ですらない `null` — はフィールド名ではない。これら 4 つはキーである。`{true: "on", false: "off"}` は `Map(Bool, Text)` で、`{(true): "on", false: "off"}` が書くのと同じ Map になり、`{now: "start"}` は `Map(Time, Text)` になる。`{null: 1}` も Map であり、そのキーは [E0235](./errors.md#e0235-null-value) になる。それ以外の最初のキー — 文字列、数値、`Some(1)`、括弧で囲んだ名前 `(k)` — もリテラルを Map にする。リテラル全体の読み方は最初のキーが決める。`{a: 1, true: 2}` は `true` の位置で構文エラーになる。`true` は値であり、レコードのフィールド名ではないからである。`{true}` や `{true = 1}` も同じ構文エラーになる。Map のキーには `:` が続くので、`,`・`=`・`}` が続く `true` はフィールド名の位置にある。これらの位置の `null` も構文エラーになり、そのメッセージは `null` が値でもないことを述べる。
+**`{ … }` リテラルは、最初のキーがフィールド名ならレコード、そうでなければ Map である。** フィールド名は、識別子か、単独で式になる 4 つ — 値である `true`・`false`・`now` と、値ですらない `null` — を除く予約語である。レコードのフィールドを書く位置ならどこでも同じ名前であり、リテラルだけでなくレコード型、代入先のパス（`rec.type := v`）、`.copy(type=v)` にも書ける。したがって `type Event = {id: Int, type: Text}` は `type` キーを持つ JSON オブジェクトを表す。`{type: ui.click, target: Go}` や `{for: "name"}` はレコードであり、除いた 4 つはキーである。`{true: "on", false: "off"}` は `Map(Bool, Text)` で、`{(true): "on", false: "off"}` が書くのと同じ Map になり、`{now: "start"}` は `Map(Time, Text)` になる。`{null: 1}` も Map であり、そのキーは [E0235](./errors.md#e0235-null-value) になる。それ以外の最初のキー — 文字列、数値、`Some(1)`、括弧で囲んだ名前 `(k)` — もリテラルを Map にする。リテラル全体の読み方は最初のキーが決める。`{a: 1, true: 2}` は `true` の位置で構文エラーになる。`true` は値であり、レコードのフィールド名ではないからである。`{true}` や `{true = 1}` も同じ構文エラーになる。Map のキーには `:` が続くので、`,`・`=`・`}` が続く `true` はフィールド名の位置にある。これらの位置の `null` も構文エラーになり、そのメッセージは `null` が値でもないことを述べる。
 
 `if` と `match` の値はいずれかの分岐の値なので、**どの分岐も式の行き先に合っていなければならない**。`ou` が `Option(UserId)`、`p` が `PostId` のとき、`p := match ou with | Some(id) -> id | None -> p` は `Some` の arm で [E0201](./errors.md#e0201-type-mismatch) になる。各 arm はそのパターンが束縛する型で読まれ、`p := ou.get-or(p)` と同じ扱いになる。型を宣言する側がない位置（`let`、演算子のオペランド）では、式の型は分岐の共通の型になる。分岐どうしが食い違う場合、共通の型は分岐が共有する基底型で、nominal は落ちる。`UserId` の分岐と `PostId` の分岐なら `Text` になる。`Int` の分岐と `Float` の分岐なら、`Int` が広がる先の `Float` になる。`1 + 1.5` が `Float` であるのと同じである。`List` リテラルの要素、`Map` リテラルのキーと値も同じように合わさる：`[1, 1.5]` は `List(Float)` である。`?` を残す分岐とそれを決める分岐は、どちらが先に書かれていても決まった型で合わさる：`if b then None else Some(1.5)` も `if b then Some(1.5) else None` も `Option(Float)` であり、`[None, Some(1.5)]` は `List(Option(Float))` である。プログラム自身の union が保持するタグとして書かれた分岐は、その union の値でもある（[§1.3.2](#_1-3-2-ビルトイン汎化型)）ので、その union の値を持つ分岐と並べば、その union として合わさる。`pick` が `Pick`（`type Pick = Some(Int) | None`）のとき、`if b then pick else None` も `if b then None else pick` も `Pick` であり、`[None, pick]` は `List(Pick)` である。どの分岐もタグとして書かれているとき、その値は、分岐の値そのものでも record やコンテナの中でも、それらのタグをすべて持つそれぞれの union の値である：`if b then {at: Some(1)} else {at: None}` は `{at: Pick}` の値であり、`None` を持たない union を持つ record の値ではない。このとき `if` は `Pick` のメンバーを持つので、`(if b then pick else None).get-or(7, 9)` は `pick.get-or(7, 9)` と同じく [E0213](./errors.md#e0213-call-arity-mismatch) になる。`Option(Int)` の slot のように、タグとして書かれていない `Option(Int)` を持つ分岐は、`pick` と基底型を共有しない。generic な union の型引数をその値が決めないままにしているとき、型引数は並んで書かれたタグが決める。`type Tri(T) = Some(T) | None | Other` のとき、`if b then Other else Some(1)` は `Tri(Int)` であり、タグが型引数を合わさらない 2 つの型にする `[Other, Some(1), Some("x")]` や、タグが型引数を決めない `[Other, None]` は要素の型を持たない。式が型を持たず何も報告されないのは、分岐が基底型を共有しない場合か、型が決められない分岐がある場合だけである。
 

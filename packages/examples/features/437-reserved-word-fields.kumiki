@@ -1,0 +1,35 @@
+# Feature (language.md): a record's field may be named by a reserved word, in the
+# record type, a literal, an assigned path and a `.copy` alike, so the JSON of an
+# API that has a `type` or a `for` key is decoded into the fields it has.
+#
+#   type Happening = {id: Int, type: Text, for: Text}
+#   last.type := "seen"
+#   last.copy(for="nobody")
+#
+# `true`, `false`, `now` and `null` are whole expressions, so none names a field.
+
+type Happening = {id: Int, type: Text, for: Text}
+
+slot last   : Happening = {id: 0, type: "none", for: "nobody"}
+slot failed : Text      = ""
+
+effect load cap=http.get
+            in=Unit
+            out=Result(Happening, HttpError)
+            map-request={url: "/api/happenings/last", decode: Decoder.Json(Happening)}
+
+reducer open   on=ui.click(Load)  do= emit load()
+reducer loaded on=load.ok($h, _)  do= last := $h
+reducer broken on=load.err($e, _) do= failed := $e.message
+reducer mark   on=ui.click(Mark)  do= last.type := last.type + ", seen"
+reducer clear  on=ui.click(Clear) do= last := last.copy(for="nobody", id=0)
+
+tile Load  = button(text="Load")  {id: "load"}
+tile Mark  = button(text="Mark")  {id: "mark"}
+tile Clear = button(text="Clear") {id: "clear"}
+tile App = column(Load, Mark, Clear, text(last.id.show + ": " + last.type + " for " + last.for))
+
+app ReservedWordFields
+    caps   = [http.get]
+    routes = {"/" -> App}
+    init   = []

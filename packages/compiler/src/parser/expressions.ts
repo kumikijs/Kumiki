@@ -5,10 +5,15 @@ import {
   isNameAlone,
   type Pattern,
   type Pos,
-  type Token,
 } from "../ast.ts";
 import { qualifiedCallee, readsBareMemberAsCall } from "../builtin-calls.ts";
-import { ParseError } from "./token-stream.ts";
+import {
+  type ExpressionKeyword,
+  fieldNameOf,
+  isExpressionKeyword,
+  isWord,
+  ParseError,
+} from "./token-stream.ts";
 import { TypeParser } from "./types.ts";
 
 type MatchNode<K, B> = {
@@ -21,25 +26,18 @@ type MatchNode<K, B> = {
 /** Stays in step with the AST's spelling of the prefix operators. */
 type UnaryOp = Extract<Expr, { kind: "UnaryOp" }>["op"];
 
-// Being a whole expression is what keeps these from naming a record field, so `{true: "on"}` is a
-// Map. `null` is no value, but is read here so the checker reports it wherever it is written.
-const EXPRESSION_KEYWORDS: ReadonlyMap<string, (pos: Pos) => Expr> = new Map([
-  ["true", (pos: Pos): Expr => ({ kind: "Bool", value: true, pos })],
-  ["false", (pos: Pos): Expr => ({ kind: "Bool", value: false, pos })],
-  ["now", (pos: Pos): Expr => ({ kind: "Call", callee: "now", args: [], pos })],
-  ["null", (pos: Pos): Expr => ({ kind: "Null", pos })],
-]);
+const KEYWORD_EXPRESSIONS: Record<ExpressionKeyword, (pos: Pos) => Expr> = {
+  true: (pos) => ({ kind: "Bool", value: true, pos }),
+  false: (pos) => ({ kind: "Bool", value: false, pos }),
+  now: (pos) => ({ kind: "Call", callee: "now", args: [], pos }),
+  // No value, but read here so the checker reports it wherever it is written.
+  null: (pos) => ({ kind: "Null", pos }),
+};
 
 function calledKeywordMessage(keyword: string): string {
   return keyword === "null"
     ? "`null` takes no parentheses, and is not a value — Kumiki has no null"
     : `\`${keyword}\` is a value and takes no parentheses — write \`${keyword}\``;
-}
-
-function fieldNameOf(t: Token): string | undefined {
-  if (t.kind === "ident") return t.value;
-  if (t.kind === "kw" && !EXPRESSION_KEYWORDS.has(t.value)) return t.value;
-  return undefined;
 }
 
 /** The call of a member of the type or namespace a name written alone stands for. */
@@ -226,17 +224,17 @@ export class ExpressionParser extends TypeParser {
           const args: Expr[] = [];
           const isCopyKwargs =
             fld === "copy" &&
-            this.matchT("ident") &&
+            isWord(this.peek()) &&
             this.matchTAt(1, "op", "=") &&
             !this.matchTAt(2, "op", "=");
           if (isCopyKwargs) {
             const fields: { kind: "RecordField"; name: string; value: Expr; pos: Pos }[] = [];
             const firstPos = this.peek().pos;
             const readKwarg = (): void => {
-              const nameTok = this.eat("ident");
+              const name = this.eatFieldName();
               this.eat("op", "=");
               const value = this.parseExpr();
-              fields.push({ kind: "RecordField", name: nameTok.value, value, pos: nameTok.pos });
+              fields.push({ kind: "RecordField", name: name.value, value, pos: name.pos });
             };
             readKwarg();
             while (this.matchOp(",")) {
@@ -295,11 +293,10 @@ export class ExpressionParser extends TypeParser {
       this.next();
       return { kind: "Str", value: t.value, pos: t.pos };
     }
-    const expressionKeyword = t.kind === "kw" ? EXPRESSION_KEYWORDS.get(t.value) : undefined;
-    if (t.kind === "kw" && expressionKeyword) {
+    if (t.kind === "kw" && isExpressionKeyword(t.value)) {
       this.next();
       this.rejectCalledKeyword(t.value);
-      return expressionKeyword(t.pos);
+      return KEYWORD_EXPRESSIONS[t.value](t.pos);
     }
     if (t.kind === "kw" && t.value === "if") {
       return this.parseIfExpr();
@@ -561,7 +558,7 @@ export class ExpressionParser extends TypeParser {
     const k0 = this.peek();
     const k1 = this.peek(1);
     const isRecord =
-      (k0.kind === "ident" || k0.kind === "kw") &&
+      isWord(k0) &&
       k1.kind === "op" &&
       (k1.value === "=" ||
         k1.value === "," ||
@@ -570,21 +567,8 @@ export class ExpressionParser extends TypeParser {
     if (isRecord) {
       const fields: { name: string; value: Expr; pos: Pos }[] = [];
       while (true) {
-        const keyTok = this.peek();
-        const fieldName = fieldNameOf(keyTok);
-        if (fieldName === undefined) {
-          if (keyTok.kind === "kw") {
-            throw new ParseError(
-              keyTok.value === "null"
-                ? "`null` is not a record field name, and not a value — Kumiki has no null"
-                : `\`${keyTok.value}\` is a value, not a record field name`,
-              keyTok.pos,
-            );
-          }
-          throw new ParseError("Expected a record field name", keyTok.pos);
-        }
-        const fieldPos = keyTok.pos;
-        const read = readField?.(fieldName);
+        const field = this.peekFieldName();
+        const read = readField?.(field.value);
         let value: Expr;
         if (this.matchTAt(1, "op", "=") || this.matchTAt(1, "op", ":")) {
           this.next();
@@ -595,9 +579,9 @@ export class ExpressionParser extends TypeParser {
           value = read();
         } else {
           this.next();
-          value = { kind: "Ref", name: fieldName, pos: fieldPos };
+          value = { kind: "Ref", name: field.value, pos: field.pos };
         }
-        fields.push({ name: fieldName, value, pos: fieldPos });
+        fields.push({ name: field.value, value, pos: field.pos });
         if (!this.matchOp(",")) break;
         this.next();
       }
