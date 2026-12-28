@@ -1,0 +1,32 @@
+# Feature: a `link` whose target comes from data leads only where a page can go.
+#
+# A profile's website is a text somebody typed, and a `javascript:` text is a
+# target too: a browser that follows it runs it in this page. A `link` to such a
+# scheme is rendered without an `href`, so a click, a click with a modifier key,
+# "open in new tab" and a served page whose script has not run have nothing to
+# follow. The other links here keep theirs.
+#
+# A click on it says why on the console and changes nothing.
+
+type Profile = {id: Int, name: Text, website: Text}
+
+slot profiles : List(Profile) =
+  [{id: 1, name: "Ada", website: "https://example.com/ada"},
+   {id: 2, name: "Bob", website: "javascript:alert(1)"}]
+
+slot left : Int = 0
+
+reducer leaving on=route.leave("/") do= left := left + 1
+
+tile Row in=Profile = row(text($1.name), link(to=$1.website, text=$1.name + "'s site") {external: true})
+
+tile Home  = page(heading("Profiles"),
+                  text("left: " + left.show),
+                  for p in profiles Row(p) {key: p.id.show},
+                  link(to="/about", text="About"))
+tile About = page(heading("About page"), text("left: " + left.show))
+
+app LinkTargetFromData
+    caps   = [nav.push]
+    routes = {"/" -> Home, "/about" -> About}
+    init   = []

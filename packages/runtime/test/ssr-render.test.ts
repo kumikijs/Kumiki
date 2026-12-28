@@ -1,5 +1,5 @@
-import type { TileNode } from "@kumikijs/runtime";
-import { describe, expect, it } from "vitest";
+import { renderTileToString, type TileNode } from "@kumikijs/runtime";
+import { describe, expect, it, vi } from "vitest";
 import { defined } from "./helpers/defined.ts";
 import { serverElement, styleOf } from "./helpers/ssr-elements.ts";
 
@@ -25,6 +25,21 @@ describe("the server pass on its own", () => {
     const progress = serverElement({ kind: "progress", value: 3, max: 10 });
     expect(progress.getAttribute("value")).toBe("3");
     expect(progress.getAttribute("max")).toBe("10");
+  });
+
+  it.each([
+    ["//example.com/docs", "//example.com/docs"],
+    ["https://example.com/docs", "https://example.com/docs"],
+    ["/docs", "/docs"],
+    ["javascript:void 0", null],
+    ["http://[", null],
+  ])("writes a link to %s, where there is no document, with the href %s", (to, href) => {
+    vi.stubGlobal("document", undefined);
+    const html = renderTileToString({ kind: "link", text: "Docs", to });
+    vi.unstubAllGlobals();
+    const host = document.createElement("div");
+    host.innerHTML = html;
+    expect(host.querySelector("a")?.getAttribute("href")).toBe(href);
   });
 
   // `selected` is a property on the client, so a served page carries it only as the attribute.

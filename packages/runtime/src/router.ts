@@ -97,12 +97,12 @@ const BROWSER_SCHEMES = new Set(["http:", "https:", "mailto:", "tel:", "sms:"]);
 
 /**
  * `to`, a target that names an origin of its own, read as the document reads an `href`: against
- * its base URL, which a sandboxed frame's `about:srcdoc` takes from its parent. `null` for one that
- * is no URL there.
+ * its base URL, which a sandboxed frame's `about:srcdoc` takes from its parent. A server has no
+ * document, and there a `//host` still names a host. `null` for one that is no URL there.
  */
 function asHref(to: string): URL | null {
   try {
-    return new URL(to, typeof document !== "undefined" ? document.baseURI : undefined);
+    return new URL(to, typeof document !== "undefined" ? document.baseURI : BASE_ORIGIN);
   } catch {
     return null;
   }
@@ -138,6 +138,16 @@ function judged(
  */
 export function targetDisposition(to: string, base?: string): TargetDisposition {
   return judged(to, basePath(base)).disposition;
+}
+
+/**
+ * The `href` of a link to `to`, and none for a target a click is refused: the browser follows an
+ * `href` without the click handler for a modified click, "open in new tab", and a served page whose
+ * script has not run.
+ */
+export function linkHref(to: string, base?: string): string | undefined {
+  if (targetDisposition(to, base) === "unsafe") return undefined;
+  return underBase(basePath(base), to);
 }
 
 /**

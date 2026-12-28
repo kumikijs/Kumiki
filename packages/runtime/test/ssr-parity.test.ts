@@ -130,6 +130,7 @@ const TABLE: Record<TileNode["kind"], KindRow> = {
         "link (external)",
         { kind: "link", text: "Docs", to: "https://x", props: { external: true } },
       ],
+      ["link (no href to follow)", { kind: "link", text: "Run", to: "javascript:void 0" }],
     ],
   },
   markdown: {

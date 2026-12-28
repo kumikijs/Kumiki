@@ -599,5 +599,6 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `459-font-weights.kumiki` | slot, reducer, tile, app | style | [§4.2](./style.md#_4-2-design-tokens) [§4.3.1](./style.md#_4-3-1-shorthand-properties) |
 | `460-page-titles.kumiki` | slot, reducer, tile, app | stdlib | [§2.3.1](./stdlib.md#_2-3-1-structural-elements) |
 | `461-loading-list-and-menu.kumiki` | type, slot, reducer, tile, app | stdlib | [§2.3.1](./stdlib.md#_2-3-1-structural-elements) [§2.3.7](./stdlib.md#_2-3-7-overlays) [§2.3.8](./stdlib.md#_2-3-8-feedback) |
+| `462-link-target-from-data.kumiki` | type, slot, reducer, tile | routing | [§3.3.1](./routing.md#_3-3-1-the-link-element-recommended) |
 <!-- examples:end -->
 :::

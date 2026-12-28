@@ -1,7 +1,6 @@
 import type { TileNode, TilePatcher, TileProps, TileRenderer } from "../../core.ts";
 import { getRenderingApp, resolveApp, warnUnresolvedEvent } from "../../core.ts";
-import { basePath, underBase } from "../../route-target.ts";
-import { refusal, targetDisposition } from "../../router.ts";
+import { linkHref, refusal, targetDisposition } from "../../router.ts";
 
 type LinkState = { to: string; external: boolean; base: string | undefined };
 
@@ -35,7 +34,11 @@ function applyExternal(a: HTMLAnchorElement, props?: TileProps): void {
 function applyTarget(a: HTMLAnchorElement, node: Extract<TileNode, { kind: "link" }>): void {
   const base = getRenderingApp()?._base;
   const was = LINK_STATE.get(a);
-  if (was?.to !== node.to || was.base !== base) a.href = underBase(basePath(base), node.to);
+  if (was?.to !== node.to || was.base !== base) {
+    const href = linkHref(node.to, base);
+    if (href === undefined) a.removeAttribute("href");
+    else a.href = href;
+  }
   LINK_STATE.set(a, { to: node.to, external: isExternal(node.props), base });
   applyExternal(a, node.props);
 }
@@ -46,7 +49,6 @@ export const linkTile: TileRenderer<"link"> = (node) => {
   a.textContent = node.text;
   applyTarget(a, node);
   a.addEventListener("click", (e) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     const state = LINK_STATE.get(a);
     const to = state?.to ?? node.to;
     const disposition = targetDisposition(to, state?.base);
@@ -55,6 +57,7 @@ export const linkTile: TileRenderer<"link"> = (node) => {
       warnLink(a, to, `was ignored: ${refusal(to)}`);
       return;
     }
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     // The router has no route for an external link or another origin, so the browser keeps the click.
     if (state?.external) return;
     if (disposition === "browser") {

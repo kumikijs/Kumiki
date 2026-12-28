@@ -23,7 +23,7 @@ type Clicked = { intercepted: boolean; html: string; warnings: string[] };
 async function clickLink(
   to: string,
   props = "{}",
-  opts: { again?: boolean; router?: "history" | "memory" } = {},
+  opts: { again?: boolean; router?: "history" | "memory"; click?: MouseEventInit } = {},
 ): Promise<Clicked> {
   const app = await loadSource(linkSource(to, props));
   const { root } = mountApp(app, opts.router ? { router: opts.router } : {});
@@ -41,7 +41,9 @@ async function clickLink(
   window.addEventListener("click", guard);
   try {
     const fire = (): void =>
-      void a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      void a.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, ...opts.click }),
+      );
     fire();
     if (opts.again) fire();
     return { intercepted, html: root.textContent ?? "", warnings };
@@ -96,11 +98,46 @@ describe("a link the router cannot serve is left to the browser", () => {
   });
 });
 
-describe("a javascript: target is cancelled rather than run", () => {
-  it.each(["{}", "{external: true}"])("with props %s", async (props) => {
-    const r = await clickLink("javascript:void 0", props);
+describe("a target no link is followed to", () => {
+  const refused = ["javascript:void 0", " JavaScript:void 0", "data:text/html,x", "http://["];
+
+  it.each(refused)("%s gets no href for the browser to follow", async (to) => {
+    const { root } = mountApp(await loadSource(linkSource(to, "{external: true}")));
+    expect(find(root, '[data-kumiki-tile="link"]').hasAttribute("href")).toBe(false);
+  });
+
+  it.each([
+    ["{}", {}],
+    ["{external: true}", {}],
+    ["{}", { ctrlKey: true }],
+    ["{}", { metaKey: true }],
+    ["{}", { shiftKey: true }],
+  ])("is refused with props %s and a click %o", async (props, click) => {
+    const r = await clickLink("javascript:void 0", props, { click });
     expect(r.intercepted).toBe(true);
     expect(r.html).not.toContain("arrived at next");
     expect(r.warnings.join("\n")).toContain("does not navigate");
+  });
+
+  it("loses the href it had, and gets one back with a target that can be followed", async () => {
+    const app = await loadSource(`
+slot target : Text = "/next"
+reducer script on=ui.click(ScriptBtn) do= target := "javascript:void 0"
+reducer docs   on=ui.click(DocsBtn)   do= target := "https://example.com/docs"
+tile ScriptBtn = button(text="script", id="script")
+tile DocsBtn   = button(text="docs", id="docs")
+tile Home      = column(ScriptBtn, DocsBtn, link(to=target, text="docs"))
+app P
+    caps   = []
+    routes = {"/" -> Home}
+    init   = []
+`);
+    const { root } = mountApp(app);
+    const href = (): string | null => find(root, '[data-kumiki-tile="link"]').getAttribute("href");
+    expect(href()).toBe("/next");
+    find(root, "#script").click();
+    expect(href()).toBeNull();
+    find(root, "#docs").click();
+    expect(href()).toBe("https://example.com/docs");
   });
 });
