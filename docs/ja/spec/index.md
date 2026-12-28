@@ -575,6 +575,7 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `431-coverage-counts-the-status-handler.kumiki` | type, slot, effect, reducer, tile, app | テスト | [§8.7](./testing.md#_8-7-ランナー) |
 | `432-status-handler-own-err-once.kumiki` | slot, effect, reducer, tile, app | HTTP/Storage | [§6.3.2](./http.md#_6-3-2-global-handling-of-401) |
 | `433-a-toast-goes-with-its-app.kumiki` | slot, reducer, tile, app | ライフサイクル | [§7.7](./lifecycle.md#_7-7-トースト) |
+| `437-reserved-word-fields.kumiki` | type, slot, effect, reducer, tile | コア | [§1.9](./language.md#_1-9-式言語) [§6.1.4](./http.md#_6-1-4-decoder-型) |
 | `438-undefined-tag-where-a-type-is-declared.kumiki` | type, slot, reducer, tile | コア | [§E0116](./errors.md#e0116-undef-call-undef-variant-undef-qualifier) |
 | `439-status-handler-takes-only-http-errors.kumiki` | type, slot, effect, reducer, tile, app | HTTP/Storage | [§6.1.2](./http.md#_6-1-2-standard-effect) [§6.3.2](./http.md#_6-3-2-global-handling-of-401) |
 | `440-key-and-hover-steps.kumiki` | slot, reducer, tile | テスト | [§8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification) |

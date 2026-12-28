@@ -1,0 +1,3 @@
+{
+  "GET /api/happenings/last": { "json": { "id": 1, "type": "click", "for": "ann" } }
+}

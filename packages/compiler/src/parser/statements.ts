@@ -325,7 +325,7 @@ export class StatementParser extends ExpressionParser {
       if (this.matchOp(".")) {
         this.chainStep(chain);
         this.next();
-        const f = this.eat("ident");
+        const f = this.eatFieldName();
         lv = { kind: "LField", base: lv, field: f.value, pos: f.pos };
       } else if (this.matchOp("[")) {
         this.chainStep(chain);

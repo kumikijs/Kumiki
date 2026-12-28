@@ -92,6 +92,12 @@ describe("Decoder.Json(T) through the built-in http handler", () => {
     expect(settled.err).toEqual({ _tag: "None" });
   });
 
+  it("reads a key that is a reserved word into the field of that name", async () => {
+    const src = program("type Happening = {id: Int, type: Text}", "Happening");
+    const settled = await answer(src, { id: 1, type: "click" });
+    expect(settled.got).toEqual({ _tag: "Some", _0: { id: 1, type: "click" } });
+  });
+
   // The runtime tells a variant from a record by its `_tag` field.
   it("drops the keys a User does not declare, _tag among them, so .ok gets a User", async () => {
     const settled = await answer(USER, { _tag: "a", id: 7, name: "Ann", title: "dropped" });

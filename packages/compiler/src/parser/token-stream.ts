@@ -21,6 +21,24 @@ const DURATION_UNITS: ReadonlyMap<string, number> = new Map([
   ["m", 60_000],
 ]);
 
+const EXPRESSION_KEYWORDS = ["true", "false", "now", "null"] as const;
+
+/** A reserved word that is a whole expression, which is what keeps it from naming a record field. */
+export type ExpressionKeyword = (typeof EXPRESSION_KEYWORDS)[number];
+
+export function isExpressionKeyword(word: string): word is ExpressionKeyword {
+  return EXPRESSION_KEYWORDS.some((keyword) => keyword === word);
+}
+
+/** Whether `t` is spelled as a name, one the language reserves included. */
+export function isWord(t: Token): t is Token & { kind: "ident" | "kw" } {
+  return t.kind === "ident" || t.kind === "kw";
+}
+
+export function fieldNameOf(t: Token): string | undefined {
+  return isWord(t) && !(t.kind === "kw" && isExpressionKeyword(t.value)) ? t.value : undefined;
+}
+
 /** A chain the parser is reading with a loop; see `TokenStream.startChain`. */
 export interface Chain {
   /**
@@ -257,6 +275,26 @@ export class TokenStream {
       );
     }
     return ms;
+  }
+
+  /** The name of a record's field, in a type, a literal, a `.copy` and an assigned path alike. */
+  protected eatFieldName(): { value: string; pos: Pos } {
+    const name = this.peekFieldName();
+    this.next();
+    return name;
+  }
+
+  protected peekFieldName(): { value: string; pos: Pos } {
+    const t = this.peek();
+    const value = fieldNameOf(t);
+    if (value !== undefined) return { value, pos: t.pos };
+    if (t.kind !== "kw") throw new ParseError("Expected a record field name", t.pos);
+    throw new ParseError(
+      t.value === "null"
+        ? "`null` is not a record field name, and not a value — Kumiki has no null"
+        : `\`${t.value}\` is a value, not a record field name`,
+      t.pos,
+    );
   }
 
   /** An identifier, or a keyword used where only a name can appear. */

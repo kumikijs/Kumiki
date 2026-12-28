@@ -119,10 +119,10 @@ export class TypeParser extends TokenStream {
   }
 
   protected parseTypeField(): { name: string; type: TypeExpr; pos: Pos } {
-    const tok = this.eat("ident");
+    const name = this.eatFieldName();
     this.eat("op", ":");
     const type = this.parseTypeExpr();
-    return { name: tok.value, type, pos: tok.pos };
+    return { name: name.value, type, pos: name.pos };
   }
 
   protected parseRefinement(): Refinement {
