@@ -1,6 +1,6 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import type { KumikiError, RegisteredCapabilities } from "@kumikijs/compiler";
-import { isProgramDirectory, readProgram } from "@kumikijs/compiler/node";
+import { readProgram } from "@kumikijs/compiler/node";
 import {
   createEpisodeLogger,
   describeCaughtPanic,
@@ -485,19 +485,15 @@ export async function testCmd(
       }
     };
     await runSafe();
-    const { watch } = await import("node:fs");
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const watcher = watch(path, { recursive: isProgramDirectory(path) }, () => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => {
-        console.log("\n— change detected —");
-        void runSafe();
-      }, 100);
+    const { watchProgram } = await import("./watch-program.ts");
+    const stop = watchProgram(path, () => {
+      console.log("\n— change detected —");
+      void runSafe();
     });
     // Only once the watcher is in place: a change saved after this line is seen.
     console.log("\nwatching for changes… (Ctrl-C to stop)");
     process.on("SIGINT", () => {
-      watcher.close();
+      stop();
       console.log("\nwatch stopped");
       process.exit(0);
     });
