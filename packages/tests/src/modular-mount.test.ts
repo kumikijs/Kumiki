@@ -47,9 +47,9 @@ const compiledWith =
 describe.each<[string, Open]>([
   ["the runtime's modules", compiledWith({ runtimeModulesDir: pathToFileURL(modulesDir).href })],
   ["the runtime's one file", compiledWith({})],
-  ...LINKED_LAYOUTS.map(({ flags, options }): [string, Open] => [
-    `kumiki build ${flags}`,
-    async (src) => openBuilt(await buildOfSource(src, options)),
+  ...LINKED_LAYOUTS.map((layout): [string, Open] => [
+    layout.name,
+    async (src) => openBuilt(await buildOfSource(src, layout)),
   ]),
 ])("a page built from %s", (_which, open) => {
   let errors: MockInstance<typeof console.error>;

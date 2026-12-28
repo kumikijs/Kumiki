@@ -29,6 +29,14 @@
       "types": "./dist/index.d.ts",
       "default": "./src/index.ts"
     },
+    "./parts": {
+      "types": "./dist/parts.d.ts",
+      "default": "./src/parts.ts"
+    },
+    "./stdlib": {
+      "types": "./dist/stdlib.d.ts",
+      "default": "./src/stdlib.ts"
+    },
     "./text-distance": {
       "types": "./dist/text-distance.d.ts",
       "default": "./src/text-distance.ts"
@@ -49,7 +57,7 @@
       "types": "./dist/variant-tag.d.ts",
       "default": "./src/variant-tag.ts"
     },
-    "./bundle": "./dist/index.js",
+    "./bundle": "./dist/bundle.js",
     "./bundle.min": "./dist/bundle.min.js",
     "./modules/*": "./dist/modules/*"
   },
@@ -63,6 +71,14 @@
       ".": {
         "types": "./dist/index.d.ts",
         "import": "./dist/index.js"
+      },
+      "./parts": {
+        "types": "./dist/parts.d.ts",
+        "import": "./dist/parts.js"
+      },
+      "./stdlib": {
+        "types": "./dist/stdlib.d.ts",
+        "import": "./dist/stdlib.js"
       },
       "./text-distance": {
         "types": "./dist/text-distance.d.ts",
@@ -84,7 +100,7 @@
         "types": "./dist/variant-tag.d.ts",
         "import": "./dist/variant-tag.js"
       },
-      "./bundle": "./dist/index.js",
+      "./bundle": "./dist/bundle.js",
       "./bundle.min": "./dist/bundle.min.js",
       "./modules/*": "./dist/modules/*"
     }

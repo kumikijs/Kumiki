@@ -72,7 +72,7 @@ Requires the checkout's runtime built (`pnpm --filter @kumikijs/runtime build`, 
 
 `budget.json` maps an app to the most bytes its gzipped `--bundle` build may take, and the workflow fails a PR that takes one over it. Only the counter has a budget: it uses the least of the runtime, so its size is what every app pays before it uses anything. An app with no budget can grow freely, and its growth is read from the table.
 
-When a PR is over budget, first look at whether the bytes belong in every app. Runtime code that only some apps reach should be one of the parts `mountCore` is handed (`CoreParts` in `packages/runtime/src/core/types.ts`), which the compiler imports only for an app that uses it (`CORE_PARTS` in `packages/compiler/src/builtins.ts`). When every app does need them, raise the number in `budget.json` in the same PR, to the measured size plus a few hundred bytes, and say in the PR description what the bytes buy.
+When a PR is over budget, first look at whether the bytes belong in every app. Runtime code that only some apps reach should be one of the parts `mountCore` is handed (`CoreParts` in `packages/runtime/src/core/types.ts`), which the compiler imports only for an app that uses it (`CORE_PARTS` in `packages/compiler/src/builtins.ts`, and an export of `packages/runtime/src/parts.ts`). When every app does need them, raise the number in `budget.json` in the same PR, to the measured size plus a few hundred bytes, and say in the PR description what the bytes buy.
 
 ## Reactivity cost (runtime re-render baseline)
 

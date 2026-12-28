@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -56,4 +64,23 @@ export function installPacked(): { dir: string; bin: string; remove: () => void 
     bin: join(modules, "kumiki", "dist", "kumiki.js"),
     remove: () => rmSync(dir, { recursive: true, force: true }),
   };
+}
+
+/**
+ * A project of `files` that has of the packages in `installed` only `dependencies`, as pnpm lays
+ * one out: what those depend on themselves is where they are, and not in the project.
+ */
+export function projectOf(
+  installed: string,
+  dependencies: readonly string[],
+  files: Record<string, string>,
+): { dir: string; remove: () => void } {
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), "kumiki-project-"));
+  for (const name of dependencies) {
+    const link = join(dir, "node_modules", name);
+    mkdirSync(dirname(link), { recursive: true });
+    symlinkSync(realpathSync(join(installed, "node_modules", name)), link, "junction");
+  }
+  for (const [name, source] of Object.entries(files)) writeFileSync(join(dir, name), source);
+  return { dir, remove: () => rmSync(dir, { recursive: true, force: true }) };
 }

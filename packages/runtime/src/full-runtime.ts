@@ -1,0 +1,69 @@
+import { startAutoFocus } from "./auto-focus.ts";
+import {
+  type AppRuntime,
+  applyAppMeta,
+  type CoreParts,
+  mountCore,
+  reconcileKeyed,
+  reportRejectedBatch,
+  theming,
+  titlePages,
+} from "./core.ts";
+import { startEffects } from "./effects.ts";
+import { installConfirm } from "./effects-confirm.ts";
+import { installToast } from "./effects-toast.ts";
+import { motion } from "./motion.ts";
+import { listenPageEvents } from "./page-events.ts";
+import { routeEvents } from "./route-events.ts";
+import { createNavigation, routing } from "./router.ts";
+import { applyStateStyles } from "./state-styles.ts";
+import { trackTileEvents } from "./tile-events.ts";
+import { collectionPatchers, collectionTiles } from "./tiles-collection.ts";
+import { inputPatchers, inputTiles } from "./tiles-input.ts";
+import { layoutPatchers, layoutTiles } from "./tiles-layout.ts";
+import { mediaPatchers, mediaTiles } from "./tiles-media.ts";
+import { overlayPatchers, overlayTiles } from "./tiles-overlay.ts";
+import { statusPatchers, statusTiles } from "./tiles-status.ts";
+import { textPatchers, textTiles } from "./tiles-text.ts";
+
+export const coreParts: CoreParts = {
+  startEffects,
+  createNavigation,
+  startAutoFocus,
+  motion,
+  applyStateStyles,
+  theming,
+  applyAppMeta,
+  titlePages,
+  reportRejectedBatch,
+  reconcileKeyed,
+  listenPageEvents,
+  trackTileEvents,
+  routeEvents,
+};
+
+/** Every part there is, for an app that does not say which it uses. */
+export const fullRuntime: AppRuntime = {
+  ...coreParts,
+  mountCore,
+  tiles: {
+    ...layoutTiles,
+    ...textTiles,
+    ...inputTiles,
+    ...collectionTiles,
+    ...overlayTiles,
+    ...mediaTiles,
+    ...statusTiles,
+  },
+  tilePatchers: {
+    ...layoutPatchers,
+    ...textPatchers,
+    ...inputPatchers,
+    ...collectionPatchers,
+    ...overlayPatchers,
+    ...mediaPatchers,
+    ...statusPatchers,
+  },
+  routing,
+  builtins: [installToast, installConfirm],
+};

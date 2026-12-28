@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   type CompileResult,
@@ -31,15 +31,15 @@ import {
   type Rollup,
   type ViteDevServer,
 } from "vite";
-import { type ImportRules, importedDirectory } from "./program-import.ts";
+import { type ImportRules, importedDirectory, installedPackage } from "./program-import.ts";
 import { undecodablePathFallback } from "./spa-fallback.ts";
 
 export type KumikiPluginOptions = {
   /**
    * Inline the @kumikijs/runtime into each compiled module so it is self-contained.
-   * Default: false — the module `import`s "@kumikijs/runtime" and the bundler ships one copy.
+   * Default: false — the module `import`s what its app uses of "@kumikijs/runtime", and the bundler ships that alone, once.
    *
-   * Turning this on duplicates the runtime as soon as anything else imports it, which the documented way to use this plugin does (`mount` / `defineKumikiElement` come from the same package), and each further `.kumiki` import adds another copy.
+   * Turning this on inlines all of it, and duplicates it as soon as anything else imports it, which the documented way to use this plugin does (`mount` / `defineKumikiElement` come from the same package), and each further `.kumiki` import adds another copy.
    * The copies do not merely take space — the runtime keeps module-level state, and the injected state-style sheet is found by DOM id while its sequence counter restarts per copy.
    * Use it only for a module that must stand alone with no runtime dependency.
    */
@@ -93,6 +93,15 @@ function writeIfChanged(path: string, content: string): void {
 const KUMIKI_RE = /\.kumiki$/;
 
 const RUNTIME_SPECIFIER = "@kumikijs/runtime";
+
+/** The entry points of the runtime that the page and its compiled modules import. */
+const RUNTIME_ENTRIES: ReadonlySet<string> = new Set([
+  RUNTIME_SPECIFIER,
+  `${RUNTIME_SPECIFIER}/parts`,
+  `${RUNTIME_SPECIFIER}/stdlib`,
+]);
+
+const FULL_RUNTIME_FLAG = "__KUMIKI_FULL_RUNTIME__";
 
 const VITE_QUERY_RE = /[?&](?:raw|url|worker|sharedworker)(?:&|$)/;
 
@@ -169,13 +178,22 @@ function moduleGraphsOf(
  * Where this plugin's own copy of the runtime lives — the fallback for a project that installed `@kumikijs/vite` alone.
  * `@kumikijs/runtime` is a dependency of this package, so it is always on disk; under a strict node_modules layout it is not resolvable *from the project*, and without this the generated `import` would simply fail.
  */
-function pluginLocalRuntime(ctx: Rollup.PluginContext): string | null {
+function pluginLocalRuntime(ctx: Rollup.PluginContext, entry: string): string | null {
   try {
-    return normalizePath(fileURLToPath(import.meta.resolve(RUNTIME_SPECIFIER)));
+    return normalizePath(fileURLToPath(import.meta.resolve(entry)));
   } catch (e) {
-    ctx.warn(`${RUNTIME_SPECIFIER} could not be resolved from the plugin: ${(e as Error).message}`);
+    ctx.warn(`${entry} could not be resolved from the plugin: ${(e as Error).message}`);
     return null;
   }
+}
+
+/**
+ * Whether Vite can pre-bundle the runtime that a project at `root` imports. It can for one installed
+ * there, and not for one that the project links to or has only as a dependency of this package.
+ */
+function preBundlesRuntime(root: string): boolean {
+  const dir = installedPackage(RUNTIME_SPECIFIER, root);
+  return dir !== undefined && normalizePath(realpathSync(dir)).includes("/node_modules/");
 }
 
 /**
@@ -228,9 +246,19 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
     configResolved(resolved) {
       config = resolved;
     },
-    config() {
+    config(user) {
       // A project with two copies of the runtime on disk (its own install plus a nested one) would otherwise bundle both; the resolution below only guarantees that the compiled module and the app agree.
-      return { resolve: { dedupe: [RUNTIME_SPECIFIER] } };
+      const shared = { resolve: { dedupe: [RUNTIME_SPECIFIER] } };
+      if (bundle) return shared;
+      return {
+        ...shared,
+        // Every app compiled here carries the parts of the runtime it is mounted with.
+        define: { [FULL_RUNTIME_FLAG]: user.define?.[FULL_RUNTIME_FLAG] ?? "false" },
+        // A cold dev server reads no `.kumiki` file when it looks for what to pre-bundle: it would find the entry points an app imports late and reload the page, or serve them beside a pre-bundle of the one the page imports, as a second copy.
+        optimizeDeps: preBundlesRuntime(resolve(user.root ?? "."))
+          ? { include: [...RUNTIME_ENTRIES] }
+          : { exclude: [RUNTIME_SPECIFIER] },
+      };
     },
     // A returned function installs after Vite's HTML fallback and before the middleware that serves HTML, so its rewrite is still served.
     configureServer(devServer) {
@@ -239,7 +267,7 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
     },
     configurePreviewServer: undecodablePathFallback,
     async resolveId(source, importer, opts) {
-      if (source !== RUNTIME_SPECIFIER) {
+      if (!RUNTIME_ENTRIES.has(source)) {
         const written = kumikiFile(source);
         if (written === null || config === undefined) return null;
         const directory = importedDirectory(
@@ -249,9 +277,12 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
         );
         return directory === null ? null : normalizePath(directory);
       }
+      const resolveOwn = (entry: string) =>
+        this.resolve(entry, importer, { ...opts, skipSelf: true });
+      // A build that leaves the runtime out says so of the name its own modules import. The rest of the runtime is left out with it, or the build would have a second copy.
+      if ((await resolveOwn(RUNTIME_SPECIFIER))?.external) return { id: source, external: true };
       // The project's own resolution wins, so the app and the compiled module share one copy; this only answers when there is nothing to share.
-      const own = await this.resolve(source, importer, { ...opts, skipSelf: true });
-      return own ? null : pluginLocalRuntime(this);
+      return (await resolveOwn(source)) ? null : pluginLocalRuntime(this, source);
     },
     load(id, opts) {
       const directory = kumikiFile(id);
@@ -310,7 +341,7 @@ export function kumiki(options: KumikiPluginOptions = {}): Plugin {
       const baseOpts = {
         runtimeSpecifier: RUNTIME_SPECIFIER,
         exportApp: true,
-        bundle,
+        ...(bundle ? { bundle } : { runtimeParts: true }),
         ...appBase(),
         ...(bundle ? { readRuntimeBundle: nodeRuntimeBundleReader } : {}),
         capabilities: caps,
