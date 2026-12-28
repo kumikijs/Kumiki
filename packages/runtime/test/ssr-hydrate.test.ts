@@ -471,6 +471,19 @@ describe("hydrate", () => {
     expect(started).toEqual([]);
   });
 
+  it("leaves the focus on the unbound control the visitor is in", async () => {
+    const app = bareApp({
+      root: () => ({ kind: "column", children: [{ kind: "input" }, { kind: "input" }] }),
+    });
+    const rendered = await serverRendered(app);
+    const root = freshRoot();
+    root.innerHTML = rendered.html;
+    root.querySelectorAll("input")[1]?.focus();
+    const handle = hydrate(app, root, rendered);
+    onTestFinished(() => handle.dispose());
+    expect(document.activeElement).toBe(root.querySelectorAll("input")[1]);
+  });
+
   it("replaces an SSR-prefilled DOM root instead of appending a second tree", async () => {
     const app = makeApp();
     const rendered = await serverRendered(app);
