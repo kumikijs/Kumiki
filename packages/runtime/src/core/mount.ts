@@ -5,6 +5,7 @@ import { collectThrows, rethrowCollected } from "./collect-throws.ts";
 import { withEnvRecord } from "./env.ts";
 import { restoreFocus, snapshotFocus } from "./focus.ts";
 import { slotLocation } from "./initial.ts";
+import { asOwnChange, inOwnChange } from "./own-change.ts";
 import {
   type PanicRecord,
   panicInfo,
@@ -240,9 +241,8 @@ export function mountCore(
     const view = newView(into, served);
     views.push(view);
     registerAppRoot(into, app);
-    withRenderingApp(app, boundaryPanics, () => {
-      oweFocus([withRenderingView(view.target, () => renderPass(view))]);
-    });
+    withRenderingApp(app, boundaryPanics, () => oweFocus(paint([view])));
+    if (repaintOwed) render();
     autoFocus?.settle();
     return { dispose: () => disposeView(view), episodes: () => episode?.list() ?? [] };
   };
@@ -257,14 +257,28 @@ export function mountCore(
     applyReducer,
     reportFailure: reducerFailed,
   });
+  let painting = false;
+  /** A render was asked for while one was painting, which had read some of the slots by then. */
+  let repaintOwed = false;
+  const paint = (painted: readonly MountView[]): PassResult[] => {
+    painting = true;
+    repaintOwed = false;
+    try {
+      return asOwnChange(() =>
+        painted.map((view) => withRenderingView(view.target, () => renderPass(view))),
+      );
+    } finally {
+      painting = false;
+    }
+  };
   const render = (panics = boundaryPanics): void => {
     if (disposed || routeEvents?.handlingError()) return;
+    if (painting) {
+      repaintOwed = true;
+      return;
+    }
     withRenderingApp(app, panics, () => {
-      const passes: PassResult[] = [];
-      for (let i = 0; i < views.length; i++) {
-        const view = views[i]!;
-        passes.push(withRenderingView(view.target, () => renderPass(view)));
-      }
+      const passes = paint(views);
       const tree = passes[0]?.tree ?? null;
       lastRenderTouched = passes.flatMap((pass) => pass.touched);
       oweFocus(passes);
@@ -272,7 +286,7 @@ export function mountCore(
       syncTileEvents?.(tree);
     });
     // Once more without them, so no message still names a value no control shows.
-    if (forgetMovedRefusals(app)) render(panics);
+    if (forgetMovedRefusals(app) || repaintOwed) render(panics);
     autoFocus?.settle();
   };
   const placeRoot = (view: MountView, dom: HTMLElement): void => {
@@ -596,6 +610,7 @@ export function mountCore(
   const seams = app as MountedApp & { _holdLeave?: HoldLeave; _closeOnDispose?: CloseOnDispose };
   seams._rerender = render;
   seams._dispatch = (reducerName, el) => {
+    if (inOwnChange()) return;
     const r = app.reducers.find((x) => x.name === reducerName);
     if (!r) return;
     const wantId = r.selector?.id;
@@ -708,7 +723,7 @@ export function mountCore(
     // Each step runs whatever an earlier one threw, so one throw leaves nothing else running.
     const failed: unknown[] = [];
     const step = (run: () => void): void => collectThrows(failed, run);
-    step(() => view.target.replaceChildren());
+    step(() => asOwnChange(() => view.target.replaceChildren()));
     step(() => unregisterAppRoot(view.target, app));
     if (views.length === 0) {
       disposed = true;

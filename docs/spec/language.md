@@ -565,6 +565,8 @@ In other words, you can mix one-line layout and block layout. When writing in ne
 declare the same `on=` pattern (e.g. both subscribe to `ui.click(SubmitBtn)`), all
 of them fire in definition order — see [§1.6.4](#_1-6-4-invariants) Invariant 3.
 
+**`ui.focus`, `ui.blur` and `ui.change` are the user's.** A browser fires `blur` and `change` on a focused control that is taken off the page, and `focus` on one that gets it back. A render that takes the control away, moves it or draws it again runs no reducer on either: the user has not left it. So in a field a `ui.key` reducer hides on Escape, a `ui.blur` reducer that saves what was typed does not run, and the `ui.change` of a field that was drawn again while the user typed in it runs once, when they leave it. A control that takes the focus by `auto-focus` ([Forms §5.3.3](./forms.md#_5-3-3-auto-focus)) runs its `ui.focus`.
+
 ### 1.6.2 Selectors
 
 A selector is **`TileName`** or **`TileName#id`** only (CSS attribute selectors have been removed).
