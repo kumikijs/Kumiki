@@ -248,6 +248,7 @@ export const CORE_PARTS = {
   listenPageEvents: "page-events",
   trackTileEvents: "tile-events",
   routeEvents: "route-events",
+  keepEntries: "served-controls",
   theming: "core",
   applyAppMeta: "core",
   titlePages: "core",

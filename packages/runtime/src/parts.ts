@@ -29,6 +29,7 @@ export { motion } from "./motion.ts";
 export { listenPageEvents } from "./page-events.ts";
 export { routeEvents } from "./route-events.ts";
 export { createNavigation, linkTarget, routing } from "./router.ts";
+export { keepEntries } from "./served-controls.ts";
 export { applyStateStyles } from "./state-styles.ts";
 export { _stdlibTest } from "./testkit.ts";
 export { trackTileEvents } from "./tile-events.ts";

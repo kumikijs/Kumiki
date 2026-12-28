@@ -125,12 +125,14 @@ describe("modular runtime emission", () => {
       ["startAutoFocus"],
       ["auto-focus"],
     ],
-    [
-      "what gives the focus back to an app with a control to type in",
-      `${N}tile App = column(input(value="a"), button(text="b"))\napp A caps=[] ${page}`,
-      ["keepFocus"],
-      ["keep-focus"],
-    ],
+    ...["input", "textarea", "check", "switch", "slider", "editable"].map(
+      (tile): [string, string, string[], string[]] => [
+        `what gives the focus back, and keeps an entry in served markup, to an app with ${tile}`,
+        `${N}tile App = column(${tile}(aria-label="A"))\napp A caps=[] ${page}`,
+        ["keepFocus", "keepEntries"],
+        ["keep-focus", "served-controls"],
+      ],
+    ),
     [
       "what gives the focus back to an app that draws one tile or another",
       `slot up : Bool = true\ntile App = if up then row(button(text="b")) else column(button(text="b"))\napp A caps=[] ${page}`,
@@ -138,7 +140,7 @@ describe("modular runtime emission", () => {
       ["keep-focus"],
     ],
     [
-      "none of it to an app that draws the same buttons each time",
+      "neither to an app that draws the same buttons each time",
       `${N}tile App = column(button(text="b"))\napp A caps=[] ${page}`,
       [],
       [],
@@ -234,6 +236,7 @@ describe("modular runtime emission", () => {
       "page-events",
       "tile-events",
       "route-events",
+      "served-controls",
     ];
     expect(r.runtimeModules?.filter((m) => partModules.includes(m))).toEqual(modules);
   });

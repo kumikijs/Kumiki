@@ -199,6 +199,7 @@ export function mountCore(
 
   options.applyAppMeta?.(app);
   const served = options.hydrate === true || options.served === true;
+  const handEntries = served ? options.keepEntries?.(app, target, snapshot) : undefined;
   const titlePage = options.titlePages?.(app, served);
 
   type MountView = {
@@ -243,12 +244,14 @@ export function mountCore(
   const asRun = autoFocus?.asRun ?? ((body: () => void): void => body());
   const attach = (into: HTMLElement, served: boolean): MountHandle => {
     const view = newView(into, served);
+    const handEntries = served ? options.keepEntries?.(app, into, undefined) : undefined;
     views.push(view);
     registerAppRoot(into, app);
     theming?.enter(app, into);
     withRenderingApp(app, boundaryPanics, () => oweFocus(paint([view])));
     if (repaintOwed) render();
     autoFocus?.settle();
+    handEntries?.();
     return { dispose: () => disposeView(view), episodes: () => episode?.list() ?? [] };
   };
   let lastRenderTouched: string[] = [];
@@ -721,6 +724,7 @@ export function mountCore(
     throw e;
   }
   mountedShapes.set(app, { attach });
+  handEntries?.();
   function disposeView(view: MountView): void {
     // Each step runs whatever an earlier one threw, so one throw leaves nothing else running.
     const failed: unknown[] = [];

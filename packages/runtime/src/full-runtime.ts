@@ -17,6 +17,7 @@ import { motion } from "./motion.ts";
 import { listenPageEvents } from "./page-events.ts";
 import { routeEvents } from "./route-events.ts";
 import { createNavigation, routing } from "./router.ts";
+import { keepEntries } from "./served-controls.ts";
 import { applyStateStyles } from "./state-styles.ts";
 import { trackTileEvents } from "./tile-events.ts";
 import { collectionPatchers, collectionTiles } from "./tiles-collection.ts";
@@ -42,6 +43,7 @@ export const coreParts: CoreParts = {
   listenPageEvents,
   trackTileEvents,
   routeEvents,
+  keepEntries,
 };
 
 /** Every part there is, for an app that does not say which it uses. */
