@@ -52,6 +52,7 @@ import {
   checkPatternBinds,
 } from "./patterns.ts";
 import { triggerBinds, unfilledBinds } from "./payload-binds.ts";
+import { refusedLiterals } from "./refused-literal.ts";
 import { namedByHandler } from "./tile-collect.ts";
 
 /** The scope a reducer's statements are checked in. */
@@ -413,7 +414,9 @@ function checkStmt(
   const declared = lvalueType(s.lvalue, sym);
   declareFolds(s.rhs, declared, sym);
   checkExpr(s.rhs, sym, errors, ctx);
+  const before = errors.length;
   checkAgainst(s.rhs, declared, sym, errors, ctx);
+  if (errors.length === before) errors.push(...refusedLiterals(s.lvalue, s.rhs, sym));
 }
 
 // A read moved into the body would still be after an expression that ended the name last.

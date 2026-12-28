@@ -104,8 +104,9 @@ defineKumikiElement("cart-counter", createApp, {
   every element of the tag a view of one app.
 - `attributeSlots` writes an attribute into a slot, on connect and on each change. From script,
   `el.setSlot("count", 5)` writes one and `el.getSlot("count")` reads one. A value the slot's
-  refinement refuses (`where between(0, 99)`) is not written, and `setSlot` answers `false`; a slot
-  of a plain type (`Int`, `Text`) takes any value, so check it in the host, `NaN` from `parse` too.
+  refinement refuses (`where between(0, 99)`), other than its declared default, is not written, and
+  `setSlot` answers `false`; a slot of a plain type (`Int`, `Text`) takes any value, so check it
+  in the host, `NaN` from `parse` too.
 - `shadow: true` renders into a shadow root, so the host page's CSS and the app's do not reach each
   other. Without it the app renders into the element's own children and the page's CSS applies.
 - Several apps on a page each keep their own themes and motions. The first one mounted in the

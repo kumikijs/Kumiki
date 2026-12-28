@@ -284,8 +284,17 @@ const probe = (call: string): string =>
 tile App = column(text("x"))`);
 
 describe("every parameter of the standard library's members", () => {
-  // What a program may write any value for: a new value, a new error and the first accumulator.
-  const FREE = new Set(["Map.map", "List.map", "Option.map", "Result.map", "Result.map-err"]);
+  // What a program may write any value for: a new value, a new error, the key of an entry and the
+  // first accumulator.
+  const FREE = new Set([
+    "Map.map",
+    "List.map",
+    "List.to-map",
+    "List.group-by",
+    "Option.map",
+    "Result.map",
+    "Result.map-err",
+  ]);
   const isFree = (name: string, at: number): boolean =>
     FREE.has(name) || (name === "List.fold" && at === 0);
   const IN_PLACE: Readonly<Record<string, string>> = {

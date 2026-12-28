@@ -1,0 +1,51 @@
+{
+  "steps": [
+    {
+      "label": "every field starts out empty, and says what it wants",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Members: 0", "Required", "Invalid email format"]
+      }
+    },
+    {
+      "label": "a reducer fills in one field while the others are still empty",
+      "do": { "clickText": "Use my name" },
+      "expect": {
+        "noErrors": true,
+        "state": { "draft": { "name": "Ada", "email": "", "seats": 0 } }
+      }
+    },
+    {
+      "label": "and puts it back to empty",
+      "do": { "clickText": "Clear the name" },
+      "expect": {
+        "noErrors": true,
+        "state": { "draft": { "name": "", "email": "", "seats": 0 } },
+        "domIncludes": ["Required"]
+      }
+    },
+    { "do": { "fill": "#name", "value": "Grace" } },
+    { "do": { "fill": "#email", "value": "grace@example.com" } },
+    { "do": { "fill": "#seats", "value": "3" } },
+    {
+      "label": "one submit adds the member and clears the form",
+      "do": { "clickText": "Add" },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "members": [{ "name": "Grace", "email": "grace@example.com", "seats": 3 }],
+          "draft": { "name": "", "email": "", "seats": 0 }
+        },
+        "domIncludes": ["Members: 1", "Grace <grace@example.com> x3", "Required"]
+      }
+    },
+    {
+      "label": "the cleared form is held like the pristine one, so nothing empty is added",
+      "do": { "submit": "form" },
+      "expect": {
+        "actionErrorIncludes": ["draft.name, draft.email, draft.seats fail their validation"],
+        "domIncludes": ["Members: 1"]
+      }
+    }
+  ]
+}

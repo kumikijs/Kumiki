@@ -254,7 +254,7 @@ type Contact = {email: Text where email, age: Int where between(0, 120)}
 slot form : Contact = {email: "ada@example.com", age: 36}
 ```
 
-のもとで `form.email := "nope"` は `form := {email: "nope", age: 36}` とまったく同じように拒否され、どちらの経路でも `age := 999` も同様である。位置は入れ子にも再帰にもなり — `List(Contact)`、再帰型 `type Tree = {label: Text where nonempty, kids: List(Tree)}` — 検査は有限である値をたどる。拒否された値は、フィールドの宣言順で最初に失敗した述語に対して、失敗した場所への**パス**付きで報告される：`(email at .email)`、`(nonempty at .kids[1].label)`、バリアントのペイロードなら `(nonempty at .Found)`、リスト要素なら `(len-lt(6) at [1])`。`error` タイルはその述語のメッセージを描画する（[フォーム §5.7.1](./forms.md#_5-7-1-refinement-violation-of-an-individual-field)）。
+のもとで `form.email := "nope"` は `form := {email: "nope", age: 36}` とまったく同じように拒否され、どちらの経路でも `age := 999` も同様である。位置は入れ子にも再帰にもなり — `List(Contact)`、再帰型 `type Tree = {label: Text where nonempty, kids: List(Tree)}` — 検査は有限である値をたどる。slot の宣言時の初期値がその場所に持つ値を持つ場所は、拒否されない（[ランタイム §10.3.3](./runtime.md#a-write-may-put-the-default-back)）。拒否された値は、フィールドの宣言順で最初に失敗した述語に対して、失敗した場所への**パス**付きで報告される：`(email at .email)`、`(nonempty at .kids[1].label)`、バリアントのペイロードなら `(nonempty at .Found)`、リスト要素なら `(len-lt(6) at [1])`。`error` タイルはその述語のメッセージを描画する（[フォーム §5.7.1](./forms.md#_5-7-1-refinement-violation-of-an-individual-field)）。
 
 パスは slot の値から内側へ向かうステップの列（ランタイムの `RefinementFailure.path`）であり、報告は各ステップを次のように書く：
 
@@ -325,7 +325,7 @@ fn toUser(p: PostId) -> UserId       = p + ""
 
 前者は算術が `Int` に、後者は `+ ""` が `Text` に着地する。恒等な body はコンパイルできない — `fn toUser(p: PostId) -> UserId = p` は E0201 である。`p` はまだ `PostId` だからである。この `fn` が実際に何かを変換していることは検査されない。記録されるのは意図であり、強制されるのは body の型だけである。
 
-`where` の refinement 自体は同定に寄与せず（`type Positive = Int where positive` は `Int` である）、compile 時ではなく runtime の検査のままである（[Forms §5.6](./forms.md#_5-6-バリデーション戦略)）：`type Volume = nominal Int where between(0, 11)` に対する `volume := 50` は型としては正しく、範囲を決めるのはバリデーションである。
+`where` の refinement 自体は同定に寄与せず（`type Positive = Int where positive` は `Int` である）、compile 時ではなく runtime の検査のままである（[Forms §5.6](./forms.md#_5-6-バリデーション戦略)）：`type Volume = nominal Int where between(0, 11)` に対する `volume := level` は、どんな `Int` の `level` についても型としては正しく、範囲を決めるのはバリデーションである。拒否されるしかない場所に書かれたリテラル、`volume := 50` だけを、`check` が [E0247](./errors.md#e0247-refused-literal) として報告する。
 
 
 ### 1.3.6 不変条件
@@ -669,7 +669,7 @@ issue.copy(status=Done, priority=High)
      - `if cond then x := 1 else x := 2; x := 3` ✗ (排他分岐合算後にさらに同 path)
    - 同じ shape でも index 値が違う (`m[k1]` と `m[k2]`) のは静的判定不能なため 1 write として扱う（厳しい側）。複数 key を更新したい場合は `for` ループを使う
 5. **`fn` 呼び出しは可能**（純粋なので安全）
-6. **バッチは全部通るか全部通らないか**: どれか 1 つの slot の新しい値がその型の refinement に違反したら、その reducer 適用は丸ごと破棄される — slot 書き込みなし、`emit` なし、`stop-timer` なし — そして拒否が報告される（[batching](./runtime.md#a-batch-commits-all-or-nothing) 参照）。到達しうる境界はプログラム側の責任である。ガードは自分で書く
+6. **バッチは全部通るか全部通らないか**: どれか 1 つの slot の新しい値が、slot の宣言時の初期値と同じところを除いて、その型の refinement に違反したら、その reducer 適用は丸ごと破棄される — slot 書き込みなし、`emit` なし、`stop-timer` なし — そして拒否が報告される（[batching](./runtime.md#a-batch-commits-all-or-nothing) 参照）。到達しうる境界はプログラム側の責任である。ガードは自分で書く
    - `Volume = nominal Int where between(0, 11)` に対する `volume := volume + 1` は 11 で ✗（拒否され、報告される）
    - `if volume < 11 then volume := volume + 1` ✓
 7. **slot の読みは、同じ本体がその slot に最後に書き込んだ値を読む。** 読みがどこにあっても同じ：`match` の arm、文としての `if` / `match`、`let … in` の本体、メソッドの述語や要素ラムダ（`names.filter($1 == noteKey)`）、本体の直下。`noteKey := "b"` の後に実行される `noteKey` の読みは、その適用の中ではすべて `"b"` になる。その適用の中でその slot への書き込みがまだ一つも実行されていないうちに実行される読みは、reducer が始まったときに slot が持っていた値を読む。

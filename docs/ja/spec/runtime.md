@@ -169,15 +169,26 @@ reducer bump on=ui.click(Btn)
 
 refinement が門番を**しない**ものが 2 つある:
 
-- **宣言時の初期値**。`slot email : Text where email = ""` は自身の refinement が拒否する値を最初から保持する。これこそが、手つかずのフォームで `error(field=email)` にメッセージを出させている仕組みである（[エラー表示](./forms.md#_5-7-エラー表示)）。
+- **宣言時の初期値**。`slot email : Text where email = ""` は自身の refinement が拒否する値を最初から保持する。これこそが、手つかずのフォームで `error(field=email)` にメッセージを出させている仕組みである（[エラー表示](./forms.md#_5-7-エラー表示)）。書き込みは、全体でも一部でも、この値に戻せる（[後述](#a-write-may-put-the-default-back)）。
 - **双方向 `bind`**。入力の拒否はフィールド単位で、報告も出ない（[refinement の扱い](./forms.md#_5-1-2-refinement-の扱い)）。入力途中の値は欠陥ではなく想定内だからである。slot は以前の値を保ち、フィールドは入力されたものを表示し続け、`error(field=…)` はフィールドが表示しているものについてメッセージを出す。
 
-**この 2 つは組み合わさると罠になる**。宣言時の初期値が自身の refinement に違反している slot は、reducer からその初期値に*リセット*できない。`Text where nonempty` の slot に対する `name := ""` は他と変わらない書き込みなので、バッチを破棄する。slot の型を広げて境界で refine するか、空のケースを `Option` でモデル化すること:
+#### 書き込みは初期値に戻せる {#a-write-may-put-the-default-back}
+
+slot の宣言時の初期値が同じ場所に持っている値を、述語は拒否しない。したがって、入力された値を使うバッチの中で初期値を書けば、フォームをクリアできる:
 
 ```kumiki fragment
-slot name : Text where nonempty = ""    # 不正な値で始まる — 許される
-reducer clear on=ui.click(Btn) do= name := ""    # 拒否される — 許されない
+slot name  : Text where nonempty = ""    # 不正な値で始まる — 許される
+slot names : List(Text) = []
+reducer add on=ui.submit(NameForm)
+    do= names := names.push(name)
+        name  := ""                      # 初期値に戻す — 許される
 ```
+
+「場所」とは拒否の報告が名指す場所である: slot 自身、レコードのフィールド、初期値が同じタグであるときのバリアントのペイロード、タプルの要素、List の同じ添字の要素、Map の同じキーのエントリ。それぞれを別々に比べるので、`slot form : {title: Text where nonempty, who: Text where nonempty} = {title: "", who: ""}` では `form := {title: "", who: ""}`、`form.title := ""`、`form := {title: "", who: "Ada"}` のどれも受け取られる。別の場所に初期値が持っている値は関係しない: 空で始まる `Map` に加える行の中の `""` は拒否される（[フォーム §5.2.3](./forms.md#_5-2-3-clearing-a-form-and-adding-an-empty-row)）。
+
+この規則は、reducer・`bind`・ホストの書き込みについてのものである。戻した値は refinement に**違反したまま**なので、手つかずのフォームと同じく、`error(field=…)` はメッセージを表示し、それを bind するフォームは送信されない。
+
+拒否するしかない場所に直接書いたリテラルは、プログラムを動かす前に報告される（[E0247](./errors.md#e0247-refused-literal)）。
 
 #### ループの中の書き込み {#writes-in-a-loop}
 

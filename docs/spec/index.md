@@ -131,6 +131,7 @@ AI-editing ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-3-1-o
 | [E0244](./errors.md#e0244-reserved-attribute) | `reserved-attribute` | tile | stdlib |
 | [E0245](./errors.md#e0245-event-bind-out-of-scope) | `event-bind-out-of-scope` | reducer | core |
 | [E0246](./errors.md#e0246-untyped-fold-init) | `untyped-fold-init` | all | stdlib |
+| [E0247](./errors.md#e0247-refused-literal) | `refused-literal` | reducer | forms |
 | [W0213](./errors.md#w0213-handler-on-inert-tile-warning) | `handler-on-inert-tile` | tile | core |
 | [W0214](./errors.md#w0214-fmt-placeholder-argument-mismatch-warning) | `fmt-placeholder-argument-mismatch` | all | stdlib |
 | [W0216](./errors.md#w0216-selection-beside-bind-warning) | `selection-beside-bind` | tile | forms |
@@ -528,6 +529,7 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `346-markdown.kumiki` | slot, tile, app | stdlib | [§2.3.2.1](./stdlib.md#_2-3-2-1-markdown) |
 | `347-tile-mount-each-entry.kumiki` | slot, reducer, tile | lifecycle | [§7.1](./lifecycle.md#_7-1-list-of-lifecycle-events) [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |
 | `348-index-a-list.kumiki` | type, slot, reducer, fn, tile, test | stdlib | [§2.2.3](./stdlib.md#_2-2-3-list-t) |
+| `349-add-and-clear-a-form.kumiki` | type, slot, reducer, tile, test | forms | [§5.2.3](./forms.md#_5-2-3-clearing-a-form-and-adding-an-empty-row) [§E0247](./errors.md#e0247-refused-literal) |
 | `350-tile-mount-hides-a-sibling.kumiki` | slot, reducer, tile | lifecycle | [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |
 | `351-time-format-no-instant.kumiki` | type, slot, effect, reducer, tile | stdlib | [§2.2.8](./stdlib.md#_2-2-8-time) |
 | `352-element-keeps-its-state-when-moved.kumiki` | slot, effect, reducer, tile | core | [§10.9.1](./runtime.md#_10-9-1-web-component-embedding-definekumikielement) |

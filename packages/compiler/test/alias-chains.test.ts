@@ -77,17 +77,17 @@ describe("a chain of definitions that each add `where`s to the one before", () =
     [
       "a nominal at every level",
       true,
-      (t) => `slot x : ${t} = 7\nreducer w on=ui.click(B) do= x := 8`,
+      (t) => `slot x : ${t} = 7\nreducer w on=ui.click(B) do= x := 7`,
     ],
     [
       "a record field",
       false,
-      (t) => `slot r : {v: ${t}} = {v: 7}\nreducer w on=ui.click(B) do= r := {v: 8}`,
+      (t) => `slot r : {v: ${t}} = {v: 7}\nreducer w on=ui.click(B) do= r := {v: 7}`,
     ],
     [
       "a list element",
       false,
-      (t) => `slot l : List(${t}) = [7]\nreducer w on=ui.click(B) do= l := [7, 8]`,
+      (t) => `slot l : List(${t}) = [7]\nreducer w on=ui.click(B) do= l := [7, 7]`,
     ],
     [
       "a fn's parameter and result",
@@ -99,18 +99,18 @@ describe("a chain of definitions that each add `where`s to the one before", () =
       "two values compared",
       false,
       (t) =>
-        `slot x : ${t} = 7\nslot y : ${t} = 7\nreducer w on=ui.click(B) do= if x == y then x := 8`,
+        `slot x : ${t} = 7\nslot y : ${t} = 7\nreducer w on=ui.click(B) do= if x == y then x := 7`,
     ],
     [
       "a property test's generated value",
       false,
       (t) => `slot x : ${t} = 7
-reducer w on=ui.click(B) do= x := 8
+reducer w on=ui.click(B) do= x := 7
 test gen =
     property-test
         for-all   = {n: ${t}}
         given     = {slots: {x: 7}, event: {type: ui.click, target: B}}
-        invariant = run-reducer(w).slots.x == 8`,
+        invariant = run-reducer(w).slots.x == 7`,
     ],
   ];
 
@@ -144,8 +144,8 @@ test gen =
     property-test
         for-all   = {n: T19999}
         given     = {slots: {x: 7}, event: {type: ui.click, target: B}}
-        invariant = run-reducer(r).slots.x == 8`,
-      "x := 8",
+        invariant = run-reducer(r).slots.x == 7`,
+      "x := 7",
     );
     compileOrFail(src, { runtimeSpecifier: "@kumikijs/runtime", includeTests: true });
   }, 30_000);

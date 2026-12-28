@@ -191,4 +191,27 @@ Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` exp
 - **Form validation lives in the type.** Put the rule on the slot or record field
   (`Text where nonempty`, `Int where between(13, 120)`), bind the input, and show
   `error(field=…)` beside it; the form's `ui.submit` reducer runs only when every bound field
-  passes.
+  passes. The slot's default may be empty all the same, and a write may always put it back, so the
+  reducer that adds also clears:
+
+  ```kumiki
+  type Member = {name: Text where nonempty, email: Text where email}
+  slot members : List(Member) = []
+  slot draft   : Member       = {name: "", email: ""}
+
+  reducer add on=ui.submit(MemberForm) do= members := members.push(draft)
+                                           draft   := {name: "", email: ""}
+
+  tile MemberForm = form(
+      input(bind=draft.name,  placeholder="Name",  aria-label="Name"),  error(field=draft.name),
+      input(bind=draft.email, placeholder="Email", aria-label="Email"), error(field=draft.email),
+      button(text="Add", type="submit"))
+  tile App = column(MemberForm, for m in members text(m.name)) {pad: "lg", gap: "md"}
+  app Members
+      caps   = []
+      routes = {"/" -> App, "/404" -> App}
+      init   = []
+  ```
+
+  Any other literal the rules refuse is `E0247`. An empty row in `members` is one of those: write
+  it in `draft`, and add it when the form is submitted.

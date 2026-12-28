@@ -33,14 +33,16 @@ export function showRefinementFailure(f: {
   return `${pred}${at}`;
 }
 
+/** With `initial`, the failure that keeps `value` from being written: see `slotAccepts`. */
 export function failedRefinement(
   value: unknown,
   meta: RefinementNaming | undefined,
   at?: readonly PathSegment[],
+  initial?: unknown,
 ): { kind?: string; args?: (number | string)[]; path?: readonly RefinementStep[] } {
   // A type with predicates below its own chain answers with the failure itself, which is the only reader that can say *where* inside the value.
   if (meta?.refineFailure) {
-    const deep = meta.refineFailure(value, at);
+    const deep = meta.refineFailure(value, at, initial);
     if (!deep) return {};
     return deep.path.length === 0 ? { kind: deep.kind, args: deep.args } : deep;
   }
@@ -74,7 +76,7 @@ export function namedRejections(
   return refused.map(({ slot, value }) => ({
     slot,
     value,
-    ...failedRefinement(value, slotMetas[slot]),
+    ...failedRefinement(value, slotMetas[slot], undefined, slotMetas[slot]?.value),
   }));
 }
 

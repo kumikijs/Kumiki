@@ -264,8 +264,8 @@ export const RECEIVER_PARAMS = {
     join: ["Text"],
     chunk: ["Int"],
     zip: ["self-any-T"],
-    "to-map": [null],
-    "group-by": [null],
+    "to-map": ["fragment"],
+    "group-by": ["fragment"],
     "to-set": [],
   },
   Option: {

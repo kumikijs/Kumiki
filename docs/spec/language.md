@@ -254,7 +254,7 @@ type Contact = {email: Text where email, age: Int where between(0, 120)}
 slot form : Contact = {email: "ada@example.com", age: 36}
 ```
 
-`form.email := "nope"` is refused exactly as `form := {email: "nope", age: 36}` is, and so is `age := 999` by way of either. The positions nest and recurse — `List(Contact)`, a recursive `type Tree = {label: Text where nonempty, kids: List(Tree)}` — and the check walks the value, which is finite. A refused value is reported against the first predicate it fails, fields in declaration order, with the **path** to where it failed: `(email at .email)`, `(nonempty at .kids[1].label)`, `(nonempty at .Found)` for a variant's payload, `(len-lt(6) at [1])` for a list element. The `error` tile renders that predicate's message ([Forms §5.7.1](./forms.md#_5-7-1-refinement-violation-of-an-individual-field)).
+`form.email := "nope"` is refused exactly as `form := {email: "nope", age: 36}` is, and so is `age := 999` by way of either. The positions nest and recurse — `List(Contact)`, a recursive `type Tree = {label: Text where nonempty, kids: List(Tree)}` — and the check walks the value, which is finite. A place that holds what the slot's declared default holds there is not refused ([Runtime §10.3.3](./runtime.md#a-write-may-put-the-default-back)). A refused value is reported against the first predicate it fails, fields in declaration order, with the **path** to where it failed: `(email at .email)`, `(nonempty at .kids[1].label)`, `(nonempty at .Found)` for a variant's payload, `(len-lt(6) at [1])` for a list element. The `error` tile renders that predicate's message ([Forms §5.7.1](./forms.md#_5-7-1-refinement-violation-of-an-individual-field)).
 
 A path is the list of steps from the slot's value inward — `RefinementFailure.path` in the runtime — and the report writes each step this way:
 
@@ -325,7 +325,7 @@ fn toUser(p: PostId) -> UserId       = p + ""
 
 The arithmetic in the first lands on `Int`; the `+ ""` in the second lands on `Text`. The identity body does not compile — `fn toUser(p: PostId) -> UserId = p` is E0201, because `p` is still a `PostId`. Nothing checks that such a `fn` converts anything; it records the intent, and the type of its body is all that is enforced.
 
-A `where` refinement carries no identity of its own — `type Positive = Int where positive` is `Int` — and remains a runtime check ([Forms §5.6](./forms.md#_5-6-validation-strategy)) rather than a compile-time one: on `type Volume = nominal Int where between(0, 11)`, `volume := 50` is well typed, and the range is what validation decides.
+A `where` refinement carries no identity of its own — `type Positive = Int where positive` is `Int` — and remains a runtime check ([Forms §5.6](./forms.md#_5-6-validation-strategy)) rather than a compile-time one: on `type Volume = nominal Int where between(0, 11)`, `volume := level` is well typed for any `Int` `level`, and the range is what validation decides. Only a literal written where it can only be refused, `volume := 50`, is reported by `check`, as [E0247](./errors.md#e0247-refused-literal).
 
 
 ### 1.3.6 Invariants
@@ -675,7 +675,7 @@ issue.copy(status=Done, priority=High)
      - `if cond then x := 1 else x := 2; x := 3` ✗ (same path again after combining mutually exclusive branches)
    - Even with the same shape, different index values (`m[k1]` and `m[k2]`) cannot be statically decided, so they are treated as 1 write (the stricter side). If you want to update multiple keys, use a `for` loop
 5. **Calling `fn` is allowed** (safe because it is pure)
-6. **The batch commits all-or-nothing**: if any slot's new value violates its type's refinement, the entire reducer application is discarded — no slot write, no `emit`, no `stop-timer` — and the rejection is reported (see [batching](./runtime.md#a-batch-commits-all-or-nothing)). A reachable bound is the program's business: write the guard.
+6. **The batch commits all-or-nothing**: if any slot's new value violates its type's refinement, other than where it is what the slot's declared default is, the entire reducer application is discarded — no slot write, no `emit`, no `stop-timer` — and the rejection is reported (see [batching](./runtime.md#a-batch-commits-all-or-nothing)). A reachable bound is the program's business: write the guard.
    - `volume := volume + 1` on `Volume = nominal Int where between(0, 11)` ✗ at 11 (rejected and reported)
    - `if volume < 11 then volume := volume + 1` ✓
 7. **A slot read reads the value the body most recently wrote to that slot**, wherever the read sits: in a `match` arm, in a statement-level `if` / `match`, in the body of a `let … in`, in a method's predicate or element lambda (`names.filter($1 == noteKey)`), or directly in the body. After `noteKey := "b"`, every read of `noteKey` that runs later in that application is `"b"`. A read that runs before any write to that slot in this application reads the value the slot held when the reducer started.

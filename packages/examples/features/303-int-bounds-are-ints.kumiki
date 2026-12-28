@@ -15,8 +15,8 @@ slot size  : Size  = 1
 slot ratio : Ratio = 0.25
 
 reducer rate   on=ui.click(StarBtn)  do= stars := stars + 1
-reducer resize on=ui.click(SizeBtn)  do= size := if size == 1 then 2 else 4
-reducer tune   on=ui.click(RatioBtn) do= ratio := if ratio == 0.25 then 0.5 else 0.75
+reducer resize on=ui.click(SizeBtn)  do= size := size * 2
+reducer tune   on=ui.click(RatioBtn) do= ratio := ratio + 0.25
 
 tile StarBtn  = button(text="star")  {id: "star"}
 tile SizeBtn  = button(text="size")  {id: "size"}

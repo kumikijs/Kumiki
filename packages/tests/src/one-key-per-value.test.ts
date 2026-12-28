@@ -167,8 +167,9 @@ describe("a key written in a Map literal is stored the way insert stores it", ()
   it("is gated like an inserted key, so a refined value in it is refused, not a crash", async () => {
     const src = withApp(`${TYPES}
 slot m : Map(Pt, Text where nonempty) = {}
+slot typed : Text = ""
 reducer go on=ui.click(Go) do=
-    m := {{x: 0, y: 0}: ""}
+    m := {{x: 0, y: 0}: typed}
 tile Go = button(text="go") {id: "go"}
 tile App = column(Go, text("n=" + m.size.show))`);
     const report = await runScenario(await loadSource(src), freshRoot(), {
