@@ -285,7 +285,7 @@ const BOTH_PATHS: Row[] = [
   {
     name: "an empty token leaves the kind's own base alone",
     tile: 'skeleton() {radius: "", bg: ""}',
-    claim: { style: { "border-radius": "8px", "background-color": "#eee" } },
+    claim: { style: { "border-radius": "8px", background: "" } },
   },
   {
     name: "a token the scale does not name is CSS already",

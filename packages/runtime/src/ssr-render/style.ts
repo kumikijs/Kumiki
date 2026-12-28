@@ -63,9 +63,6 @@ function baseDecls(node: TileNode): StyleDecl[] {
         ["padding", "8px 12px"],
         ["border-radius", "6px"],
       ];
-    case "error":
-      // The colour is the whole of what says "this is an error" before the theme stylesheet arrives, and it is the renderer's own, not a prop's.
-      return [["color", "#c00"]];
     case "editable":
       return [["white-space", "pre-wrap"]];
     case "divider":
@@ -107,7 +104,6 @@ function surfaceDecls(
       ["margin", "0"],
       ["border", "0"],
       ["padding", "0"],
-      ["color", "inherit"],
     ];
   }
   // A drawer / popover has no `display` of its own when it is open: the renderer clears the property rather than naming a value, so the element falls back to what the stylesheet computes for it.

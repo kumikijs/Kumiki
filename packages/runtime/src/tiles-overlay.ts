@@ -13,7 +13,9 @@ import {
 } from "./core.ts";
 import { openSurface, startSurface } from "./surfaces.ts";
 
-const POPOVER_CSS = asDefaults(`
+export const SURFACE_CSS: string = asDefaults(`
+:where([data-kumiki-tile="modal"], [data-kumiki-tile="drawer"], [data-kumiki-tile="popover"]) { color: #1a1a1a }
+:where([data-kumiki-tile="modal-content"], [data-kumiki-tile="drawer-content"], [data-kumiki-tile="popover-content"]) { background: #fff }
 :where([data-kumiki-tile]:has(> [data-kumiki-tile="popover"][data-placement])) { position: relative }
 :where([data-kumiki-tile="popover"][data-placement]) { position: absolute; z-index: 1; width: max-content }
 :where([data-kumiki-tile="popover"][data-placement="top"]) { bottom: 100%; left: 0 }
@@ -55,7 +57,6 @@ const NO_DIALOG_BOX = {
   margin: "0",
   border: "0",
   padding: "0",
-  color: "inherit",
 };
 
 function applyOverlayAlign(layer: HTMLElement, align: string): void {
@@ -148,6 +149,7 @@ function renderSurface(
   node: TileNode & { kind: "modal" | "drawer" | "popover" },
   ctx: TileCtx,
 ): HTMLElement {
+  ensureStyleNode("kumiki-surfaces", SURFACE_CSS);
   const wrap = document.createElement(node.kind === "modal" ? "dialog" : "div");
   wrap.dataset.kumikiTile = node.kind;
   if (node.kind === "modal") {
@@ -176,14 +178,12 @@ function renderSurface(
     wrap.style.maxWidth = "100%";
     letScroll(wrap);
   } else {
-    ensureStyleNode("kumiki-popover", POPOVER_CSS);
     applyPlacement(wrap, node.placement);
   }
   SURFACE_STATE.set(wrap, surfaceHandlers(node));
   seatChildren(wrap, SURFACE_SEATS);
   const inner = document.createElement("div");
   inner.dataset.kumikiTile = `${node.kind}-content`;
-  inner.style.background = "#fff";
   if (node.title) {
     const h = document.createElement("h2");
     h.textContent = node.title;

@@ -88,14 +88,15 @@ function scrollDecls(props: TileProps, pick: ResponsivePick): StyleDecl[] {
 function skeletonDecls(props: TileProps, pick: ResponsivePick): StyleDecl[] {
   const h = pick(props.h);
   const height = h === undefined ? undefined : mapLength(h);
-  const background: StyleDecl = ["background", "#eee"];
   if (props.kind === "text") {
-    return [background, ["border-radius", "4px"], ["height", height ?? "1em"]];
+    return [
+      ["border-radius", "4px"],
+      ["height", height ?? "1em"],
+    ];
   }
   if (props.kind === "circle") {
     const across = height ?? "40px";
     return [
-      background,
       ["border-radius", "50%"],
       ["width", across],
       ["height", across],
@@ -103,7 +104,6 @@ function skeletonDecls(props: TileProps, pick: ResponsivePick): StyleDecl[] {
     ];
   }
   return [
-    background,
     ["border-radius", "8px"],
     height === undefined ? ["min-height", "60px"] : ["height", height],
   ];
