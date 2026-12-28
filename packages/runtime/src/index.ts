@@ -153,6 +153,7 @@ export {
   type EpisodeStep,
   type EpisodeTrigger,
   isUnhandledPanic,
+  type PanicReport,
   type PanicStep,
   type SlotDiff,
   type VolatileValues,

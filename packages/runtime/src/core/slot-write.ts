@@ -1,6 +1,6 @@
 import type { SlotDiff, VolatileValues } from "../episode.ts";
 import type { PathSegment } from "./path.ts";
-import type { RefinementCheck } from "./types.ts";
+import type { ReducerSpec, RefinementCheck } from "./types.ts";
 
 export type RefinementPart = {
   kind: string;
@@ -129,6 +129,25 @@ export function volatileValues(
     held: Object.keys(slotMetas).flatMap((name) => (slotMetas[name]?.volatile ? [live[name]] : [])),
     written: writes.flatMap(({ slot, value }) => (slotMetas[slot]?.volatile ? [value] : [])),
   };
+}
+
+/**
+ * What a run of `reducer` on `payload` that panicked is taken to have found in the `volatile` slots
+ * and written to them. How far the body came is not known, so where it writes something of
+ * `payload` to one, that is all of it but what tells the tile of a `ui` event from another.
+ */
+export function volatileAtPanic(
+  reducer: Pick<ReducerSpec, "takesVolatile">,
+  payload: Record<string, unknown>,
+  live: Record<string, unknown>,
+  slotMetas: Record<string, SlotMeta>,
+): VolatileValues {
+  const { held } = volatileValues(live, null, slotMetas);
+  if (!reducer.takesVolatile) return { held, written: [] };
+  const { $el, ...given } = payload as { $el?: Record<string, unknown> };
+  if ($el === undefined) return { held, written: [given] };
+  const { id: _id, type: _type, ...said } = $el;
+  return { held, written: [said] };
 }
 
 /** Writes a batch nothing refused into `live`, and says what changed. */

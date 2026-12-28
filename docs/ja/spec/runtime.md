@@ -921,6 +921,7 @@ effect 完了時、結果を `<effect-name>.ok($value, $input)` / `<effect-name>
 
 `reducer` step は次も持つ：
 
+- `refused`: slot の refinement がバッチの書き込みの 1 つを拒否し（[§10.3.3](#_10-3-3-batching)）、1 つも書かれず何も emit されなかったときに `true`。`slot-diffs` と `emits` は空である。それ以外の step では**省略**され、古いランタイムが書いたログにも無い。
 - `env-reads`: reducer 本体が実行中に**環境**から読んだ値を、読んだ順に並べたもの。各要素は `{kind, value}` で、`kind` は `now` / `random` / `fresh-id` / `effect-id` / `prefers-dark` のいずれか — 答えがプログラムの外から来るビルトイン、すなわち slot の値からは決まらないものである。`effect-id` は、emit ごとに固有の `EffectId` を与える policy のもとで `emit` 式が読むものである（[http.md §6.4](./http.md#_6-4-cancellation)）。値は `<T>.fresh()` と同じ生成器から来るが kind は別なので、本体を編集する前に記録したログ — `emit` を足した場合や、emit が何も読まなかった頃のログ — に対して replay しても、`emit` が記録された答えを `fresh()` に渡すことも、その逆も起きない。本体が何も読まなかった場合（大半の reducer がそうである）このフィールドは**省略される**。refinement がバッチを棄却した reducer（[§10.3.3](#_10-3-3-batching)）でも読みは記録する：本体は走ったのであり、それを再実行する replay が同じ答えを見なければ、そもそも棄却しないかもしれない。
 
   記録されるスコープは **reducer 本体** であり、それだけである。これらのビルトインは式が書ける場所ならどこでも呼べる（[§10.10](#_10-10-implementation-responsibilities-of-the-standard-library)）が、tile の式の中の `now` や描画中の `prefers-dark()` のように reducer 本体の外で読まれた値は**記録されず、再現もされない**。描画を replay するものは無いので、それらの読みには再現すべき対象が無い。
@@ -977,14 +978,18 @@ effect 完了時、結果を `<effect-name>.ok($value, $input)` / `<effect-name>
 **volatile なテキスト。** `volatile` な slot の持つものは、slot 自身への書き込みのほかにもログの中を通る。`emit login({password: password})` はそれを effect に渡し、その slot を埋める reducer は、それを運ぶイベントや答えの上で走る。そこで、ログが残す episode では、次のテキストのそれぞれの代わりに `"[volatile]"` が置かれる。
 
 - `effect-start` の `args` と、`deferred` の emit（[§10.5.1.1](#_10-5-1-1-bootstrap-episode-ssr-hydration)）の `args` の中：episode の reducer のどれかが走ったときに `volatile` な slot が持っていたテキストと、そのどれかが `volatile` な slot に書いたテキスト。レコードのフィールドや `Option` の中身のように、slot の値の内側にあるテキストも含む。
-- episode の reducer が走る元になった `trigger.payload` と `effect-end` の `value` の中：そのどれかが `volatile` な slot に書いたテキスト。slot の refinement が拒否した書き込みも含む。通常の slot にも入れたテキストは残る。`slot-diffs` がそれを持っており、replay はそこに行き着かなければならないからである。
-- その両方：パスワード欄（`type="password"`）のテキスト、そこに文字を打ち込むキー、そして `volatile` な slot の持つものを見せている欄のテキスト。プログラムがそれをどう使うかによらない。reducer が通常の slot に入れたものは、上と同じく payload に残る。
+- episode の reducer が走る元になった `trigger.payload` と `effect-end` の `value` の中：そのどれかが `volatile` な slot に書いたテキスト。slot の refinement が拒否した書き込みも含む。通常の slot にも入れたテキストは、`Set` の要素や `Map` のキーとして入れたものも含めて残る。`slot-diffs` がそれを持っており、replay はそこに行き着かなければならないからである。
+- その両方：パスワード欄（`type="password"`）や **volatile なコントロール** のテキストと、そこに文字を打ち込むキーの `key` と `code`。プログラムがそれをどう使うかにも、それを囲む container の上のものも含めて、どの reducer が先に受け取るかにもよらない。ブラウザが文字を名指さないキー（`Dead`・`Process`・`Unidentified`）は、文字を打ち込むものとして数える。reducer が通常の slot に入れたテキストは、上と同じく payload に残る。
+
+volatile なコントロールとは、`volatile` な slot に bind されているか、その持つものを見せている `input`・`textarea`・`editable`・`select`・`radio` である。slot を直接名指すものだけでなく、slot の値を渡された名前、すなわち `for` の名前、`match` の腕の名前、tile の `$1` を介するものも含む。reducer のどれかがそのイベントから何かを `volatile` な slot に書く tile も、どの種類であれこれに含まれる。`volatile` な slot の持つテキストをたまたま見せているだけの欄では、そのテキストは伏せられるが、打ち込まれるキーは伏せられない。
+
+panic した reducer は、それまでに何を書いたかを残さない。そのため、走る元になったものの何かを本体が `volatile` な slot に書く reducer では、その元にあったテキストがすべてそこに書かれたものとして数えられる。`ui` のイベントがどの tile のものかを示す `id` と `type` だけは別である。
 
 たとえば `{"kind": "effect-start", "name": "login", "args": {"email": "yui@example.com", "password": "[volatile]"}, ...}` となる。変わるのはログの写しだけである。effect、reducer、`deferred` の effect を走らせるページには、テキストそのものが渡る。
 
-ログが探すのはテキスト全体の一致だけである。それから作ったテキスト（`"Bearer " + token`）、数値、`Map` のキー、panic のメッセージが引用するもの、reducer が環境から読んだもの（`env-reads`）は、そのまま書かれる。したがって、effect には slot のテキストそのものを渡し、それを使うヘッダーは `map-request` で組み立てる。`map-request` の作るリクエストはログに載らない。
+ログが探すのはテキスト全体の一致だけである。それから作ったテキスト（`"Bearer " + token`）、数値、`Set` の要素や `Map` のキー、panic のメッセージが引用するもの、reducer が環境から読んだもの（`env-reads`）は、そのまま書かれる。したがって、effect には slot のテキストそのものを渡し、それを使うヘッダーは `map-request` で組み立てる。`map-request` の作るリクエストはログに載らない。
 
-replay は、記録された実行がテキストを持っていたところで `"[volatile]"` の上を走る。そのため、パスワードの長さを測ったり分割したりする reducer は、記録と別の道を通ることがある。`from-log` の mock は、それをどのテキストの代わりとしても扱う（[§10.5.3](#_10-5-3-replay)）。
+replay は、記録された実行がテキストを持っていたところで `"[volatile]"` の上を走る。そのため、パスワードの長さを測ったり分割したりする reducer は、記録と別の道を通ることがある。`from-log` の mock は、それをどのテキストの代わりとしても扱う（[§10.5.3](#_10-5-3-replay)）。refinement もそのテキストを判定できない。`"[volatile]"` を `volatile` な slot に入れる書き込みについて、replay は記録された実行に従い、その step が `refused` であるときにバッチを拒否する。
 
 **遅延 policy effect の帰属。** `policy=debounce(d)` と `policy=queue` で emit された effect は、トリガとなった reducer の episode が一旦閉じた *後* に launch する：`debounce` は `setTimeout` が満了したとき、`queue` は先に並ぶエントリが終わったときである。そのため dispatcher は `effect-start` step (とその episode トークン) を *launch 時* ではなく *dispatch 時* に確保し、遅れて届く `effect-end` および `.ok` / `.err` reducer 連鎖が元 episode 上に着地するようにする — 因果連鎖は一本に保たれる。確保された launch が実行前に捨てられると、その episode には `effect-end` の代わりに `effect-cancel` step が残る。いつそうなるかは下の **cancel の帰属** が述べる。`policy=throttle(d)` は先頭呼び出しを同期 `launch` するため (通常の同期パスで `effect-start` が attach される)、window 内の後続 dispatch は黙って抑制される — 元 reducer の `emits` には抑制された effect 名が残るが、続く `effect-start` は出ない。
 

@@ -115,8 +115,9 @@ export function formatEvent(ev: ReplayEvent): string | null {
       const diffs = ev.slotDiffs
         .map((d) => `${d.name}: ${jsonOrNull(d.before)} -> ${jsonOrNull(d.after)}`)
         .join(", ");
+      const refused = ev.refused ? "  (refused)" : "";
       const env = ev.env ? `  (env: ${formatEnvDrift(ev.env)})` : "";
-      return `  [reducer] ${ev.name}${diffs ? `  ${diffs}` : ""}${env}`;
+      return `  [reducer] ${ev.name}${diffs ? `  ${diffs}` : ""}${refused}${env}`;
     }
     case "bind": {
       const diffs = ev.slotDiffs

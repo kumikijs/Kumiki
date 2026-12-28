@@ -3,6 +3,7 @@ import {
   applyControlState,
   bindDataset,
   clearBindDataset,
+  controlPayload,
   IME_COMPOSING,
   INPUT_STATE,
   inputHandlers,
@@ -31,7 +32,7 @@ export const editableTile: TileRenderer<"editable"> = (node) => {
       const app = liveApp(div);
       if (app) writeBind(app, div, state.bind, state.bindPath, value);
     }
-    if (state?.onInput) state.onInput({ ...(state.el ?? {}), value });
+    if (state?.onInput) state.onInput(controlPayload(div, state, { value }));
   });
   applyControlState(div, node.props);
   return div;

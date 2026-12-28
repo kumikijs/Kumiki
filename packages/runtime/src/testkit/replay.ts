@@ -37,7 +37,7 @@ import {
 import { withEnvReplay } from "../env-replay.ts";
 import { writtenValues } from "../joined-writes.ts";
 import { leftToThePage, standardEffectCap } from "../standard-effects.ts";
-import { hiddenAsIn } from "../volatile-text.ts";
+import { hiddenAsIn, holdsVolatileText } from "../volatile-text.ts";
 import type {
   EpisodeBindStep,
   EpisodeLogEntry,
@@ -138,6 +138,8 @@ export type ReplayEvent =
       stepIndex: number;
       name: string;
       slotDiffs: { name: string; before: unknown; after: unknown }[];
+      /** A slot's refinement refused a write, so none of the run's was made. */
+      refused?: true;
       /**
        * Where this body's environment reads came from.
        */
@@ -623,11 +625,25 @@ export function executeEpisode(
   }[] = [];
   const unhandledErrors: { effect: string }[] = [];
 
+  // A refinement cannot judge a text the log hides, so a batch that writes one to a volatile slot
+  // is refused where the run's was, by `ranRefused`.
   const writeSlots = (
     reducerName: string,
     res: { slots?: Record<string, unknown>; rejected?: RefusedWrite[] } | undefined,
+    ranRefused: boolean,
   ): { name: string; before: unknown; after: unknown }[] | null => {
-    const refused = refusedWrites(res, app.slots);
+    const written = Object.entries(res?.slots ?? {}).map(([slot, value]) => ({ slot, value }));
+    const rejected = res?.rejected ?? [];
+    const isHidden = ({ slot, value }: RefusedWrite): boolean =>
+      app.slots[slot]?.volatile === true && holdsVolatileText(value);
+    const judged = written.filter((write) => !isHidden(write));
+    const refused = refusedWrites(
+      {
+        slots: Object.fromEntries(judged.map(({ slot, value }) => [slot, value])),
+        rejected: rejected.filter((write) => !isHidden(write)),
+      },
+      app.slots,
+    );
     if (refused.length > 0) {
       reportRejectedBatch(reducerName, refused, app.slots);
       return null;
@@ -749,24 +765,17 @@ export function executeEpisode(
     emit(start) ||
     (recorded?.kind === "cancelled" &&
       emit({ kind: "effect-cancel", episodeId: ep.id, stepIndex: 0, name: start.name }));
-  const recordedEnvReads: Record<string, EnvRead[][]> = {};
-  const harvestEnvReads = (name: string | undefined, reads: EnvRead[] | undefined): void => {
-    if (name === undefined) return;
-    const list = recordedEnvReads[name] ?? [];
-    list.push(reads ?? []);
-    recordedEnvReads[name] = list;
-  };
+  /** What the log says of each run of a reducer that replay has yet to make again, in order. */
+  const runsLeft = new Map<string, { envReads: EnvRead[]; refused: boolean }[]>();
   for (const s of ep.steps) {
-    if (s.kind === "reducer" || s.kind === "panic") harvestEnvReads(s.name, s["env-reads"]);
+    if ((s.kind !== "reducer" && s.kind !== "panic") || s.name === undefined) continue;
+    const left = runsLeft.get(s.name) ?? [];
+    left.push({
+      envReads: s["env-reads"] ?? [],
+      refused: s.kind === "reducer" && s.refused === true,
+    });
+    runsLeft.set(s.name, left);
   }
-  const envCursors: Record<string, number> = {};
-
-  const takeEnvReads = (reducerName: string): EnvRead[] => {
-    const list = recordedEnvReads[reducerName] ?? [];
-    const idx = envCursors[reducerName] ?? 0;
-    envCursors[reducerName] = idx + 1;
-    return list[idx] ?? [];
-  };
 
   // The steps the live dispatcher writes for an emit it refuses: the panic, then the `app.error`
   // reducers' steps, or, under a policy that claims the `effect-start` at the emit, that start
@@ -846,7 +855,8 @@ export function executeEpisode(
   // queuing the reducers it runs. Says whether replay stopped there.
   function runReducer(reducer: ReducerSpec, payload: Record<string, unknown>): boolean {
     runs.set(reducer.name, (runs.get(reducer.name) ?? 0) + 1);
-    const outcome = withEnvReplay(takeEnvReads(reducer.name), () =>
+    const recordedRun = runsLeft.get(reducer.name)?.shift();
+    const outcome = withEnvReplay(recordedRun?.envReads ?? [], () =>
       reducer.apply(app.live, payload),
     );
     const stepEnv: EnvDrift = {
@@ -889,7 +899,7 @@ export function executeEpisode(
       return tellAppError(reducer, rec, `reducer "${reducer.name}"`);
     }
     const res = outcome.value;
-    const written = writeSlots(reducer.name, res);
+    const written = writeSlots(reducer.name, res, recordedRun?.refused === true);
     const diffs = written ?? [];
     for (const d of diffs) dirtyForEpisode.add(d.name);
     if (
@@ -899,6 +909,7 @@ export function executeEpisode(
         stepIndex: 0,
         name: reducer.name,
         slotDiffs: diffs,
+        ...(written === null ? { refused: true as const } : {}),
         ...(envClean ? {} : { env: stepEnv }),
       })
     ) {

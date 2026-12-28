@@ -10,7 +10,6 @@ import { editedIn } from "./helpers/source.ts";
 
 const EXAMPLE = feature("464-sign-in-and-the-episode-log");
 const beside = (path: string, ending: string) => path.replace(/\.kumiki$/, ending);
-const FIXTURE = beside(EXAMPLE, ".fixture.jsonl");
 const SOURCE = readFileSync(EXAMPLE, "utf8");
 
 /** The log the example's scenario records of `source`. */
@@ -20,21 +19,40 @@ async function logOf(name: string, source: string): Promise<EpisodeLogEntry[]> {
   return recordScenario(path);
 }
 
-describe("the log of a sign-in whose password and token are in volatile slots", () => {
-  it("is the example's fixture, and holds neither", async () => {
-    const log = await recordScenario(EXAMPLE);
-    const kept = parseEpisodeLogText(readFileSync(FIXTURE, "utf8")) as EpisodeLogEntry[];
-    expect(log.map(untimed)).toEqual(kept.map(untimed));
+describe.each([
+  {
+    of: "464-sign-in-and-the-episode-log",
+    replays: "replay-the-sign-in",
+    keeps: "yui@example.com",
+    hides: /horse|t-81f3/,
+  },
+  {
+    of: "465-a-door-code-in-the-episode-log",
+    replays: "replay-the-codes",
+    keeps: "Enter",
+    hides: /47|11|08|15|"4"/,
+  },
+])("the log of example $of", ({ of, replays, keeps, hides }) => {
+  const example = feature(of);
+
+  it("is its fixture, and holds nothing of a volatile slot", async () => {
+    const log = (await recordScenario(example)).map(untimed);
+    const kept = parseEpisodeLogText(
+      readFileSync(beside(example, ".fixture.jsonl"), "utf8"),
+    ) as EpisodeLogEntry[];
+    expect(log).toEqual(kept.map(untimed));
     const text = JSON.stringify(log);
-    expect(text).toContain("yui@example.com");
-    expect(text).not.toMatch(/horse|t-81f3/);
+    expect(text).toContain(keeps);
+    expect(text).not.toMatch(hides);
   });
 
   it("replays to the slots it recorded", async () => {
-    const results = await testFile(withFixture(EXAMPLE, await recordScenario(EXAMPLE)));
-    expect(results).toMatchObject([{ name: "replay-the-sign-in", pass: true }]);
+    const results = await testFile(withFixture(example, await recordScenario(example)));
+    expect(results).toMatchObject([{ name: replays, pass: true }]);
   });
+});
 
+describe("the log of a sign-in whose password and token are in volatile slots", () => {
   it.each([
     ["password", "correct horse"],
     ["token", "t-81f3"],

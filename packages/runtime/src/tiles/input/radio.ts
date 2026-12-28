@@ -4,6 +4,7 @@ import {
   applyControlState,
   bindDataset,
   clearBindDataset,
+  controlPayload,
   INPUT_STATE,
   inputHandlers,
   liveApp,
@@ -68,8 +69,8 @@ export const radioTile: TileRenderer<"radio"> = (node) => {
       const app = liveApp(inp);
       if (app) writeBind(app, inp, state.bind, state.bindPath, RADIO_VALUE.get(inp));
     }
-    if (state?.onClick) state.onClick(state.el ?? {});
-    if (state?.onChange) state.onChange({ ...(state.el ?? {}), checked: inp.checked });
+    if (state?.onClick) state.onClick(controlPayload(wrap, state, {}));
+    if (state?.onChange) state.onChange(controlPayload(wrap, state, { checked: inp.checked }));
   });
   applyControlState(inp, node.props);
   return wrap;

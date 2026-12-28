@@ -42,6 +42,8 @@ export type EpisodeStep =
       name: string;
       "slot-diffs": SlotDiff[];
       emits: string[];
+      /** A slot's refinement refused a write, so none of the run's was made; absent on any other. */
+      refused?: true;
       "env-reads"?: EnvRead[];
       ts: number;
     }
@@ -173,7 +175,15 @@ function withheldStep(step: EpisodeStep): EpisodeStep {
   }
 }
 
-export type DeferredEmit = { effect: string; args: unknown[] };
+export type DeferredEmit = {
+  effect: string;
+  args: unknown[];
+  /**
+   * On the copy a page is served only: the texts of `args` a `volatile` slot held on the server,
+   * which the page's own log is not to hold either.
+   */
+  volatile?: string[];
+};
 
 export type EpisodeLocalStorage = {
   getItem(key: string): string | null;
@@ -242,6 +252,24 @@ type BindRun = {
   writes: JoinedWrite[];
 };
 
+/** A caught throw, as {@link EpisodeLogger.recordPanic} journals it. */
+export type PanicReport = {
+  message: string;
+  location?: string | undefined;
+  tile?: string | undefined;
+  stack?: string | undefined;
+  cause?: PanicCauseLink[] | undefined;
+  category?: PanicCategory | undefined;
+  /** The reducer that threw, when the throw came from a reducer body. */
+  name?: string | undefined;
+  /** What that body read from the environment before it threw. */
+  envReads?: readonly EnvRead[] | undefined;
+  /** The texts in it are not written to the log ({@link VolatileValues}). */
+  volatile?: VolatileValues | undefined;
+  /** An `error-boundary` caught it; the step carries `handled: true` only when this is `true`. */
+  handled?: boolean | undefined;
+};
+
 export type EpisodeLogger = {
   beginTrigger(t: Omit<EpisodeTrigger, "ts"> & { ts?: number }): string;
   endTrigger(): void;
@@ -252,6 +280,8 @@ export type EpisodeLogger = {
     envReads?: readonly EnvRead[],
     /** The texts in it are not written to the log ({@link VolatileValues}). */
     volatile?: VolatileValues,
+    /** A slot's refinement refused a write, so the run wrote and emitted nothing. */
+    refused?: boolean,
   ): void;
   /**
    * Journal a write a bound control made, once the slot has taken it, as an episode of its own
@@ -289,23 +319,11 @@ export type EpisodeLogger = {
   recordDeferred(emits: DeferredEmit[]): void;
   /** Append a `{kind: "signal-update", ...}` step to the open episode. */
   recordSignalUpdate(dirtySlots: string[], bindsUpdated?: string[]): void;
-  recordPanic(
-    info: {
-      message: string;
-      location?: string | undefined;
-      tile?: string | undefined;
-      stack?: string | undefined;
-      cause?: PanicCauseLink[] | undefined;
-      category?: PanicCategory | undefined;
-      /** The reducer that threw, when the throw came from a reducer body. */
-      name?: string | undefined;
-      /** What that body read from the environment before it threw. */
-      envReads?: readonly EnvRead[] | undefined;
-      /** An `error-boundary` caught it; the step carries `handled: true` only when this is `true`. */
-      handled?: boolean | undefined;
-    },
-    token?: string,
-  ): string | undefined;
+  recordPanic(info: PanicReport, token?: string): string | undefined;
+  /**
+   * Keep the bootstrap a page was served, without the texts its `deferred` emits name as volatile,
+   * which no later episode holds either.
+   */
   ingestBootstrap(ep: Episode): void;
   /** Snapshot of currently retained episodes, in the order their triggers began. */
   list(): Episode[];
@@ -373,6 +391,8 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
   const ending = new Map<string, () => void>();
   /** What the reducers of each open episode found in `volatile` slots, and wrote to them. */
   const volatileOf = new WeakMap<Episode, VolatileValues[]>();
+  /** The texts the server's `volatile` slots held that it handed the page. */
+  const servedTexts: string[] = [];
   /** Per-episode count of effect-starts whose effect-end has not landed yet. */
   const pending = new Map<Episode, number>();
   /**
@@ -496,7 +516,10 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
     const kept = openedAs.get(ep);
     if (!kept) throw new Error(`episode ${ep.id} committed without being opened`);
     openedAs.delete(ep);
-    kept.ep = withoutVolatileText(ep, volatileOf.get(ep) ?? []);
+    kept.ep = withoutVolatileText(ep, [
+      ...(volatileOf.get(ep) ?? []),
+      { held: servedTexts, written: servedTexts },
+    ]);
     const at = memory.reduce((i, m, k) => (m.seq < kept.seq ? k + 1 : i), 0);
     memory.splice(at, 0, kept);
     while (memory.length > memoryMax) memory.shift();
@@ -526,6 +549,13 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
     }
   }
 
+  function noteVolatile(ep: Episode, volatile: VolatileValues | undefined): void {
+    if (!volatile) return;
+    const found = volatileOf.get(ep) ?? [];
+    found.push(volatile);
+    volatileOf.set(ep, found);
+  }
+
   return {
     beginTrigger(t) {
       const ts = t.ts ?? now();
@@ -549,19 +579,16 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
         commit(ep);
       }
     },
-    recordReducer(name, slotDiffs, emits, envReads, volatile) {
+    recordReducer(name, slotDiffs, emits, envReads, volatile, refused) {
       const ep = topEpisode();
       if (!ep) return;
-      if (volatile) {
-        const found = volatileOf.get(ep) ?? [];
-        found.push(volatile);
-        volatileOf.set(ep, found);
-      }
+      noteVolatile(ep, volatile);
       ep.steps.push({
         kind: "reducer",
         name,
         "slot-diffs": slotDiffs,
         emits,
+        ...(refused ? { refused } : {}),
         ...(envReads !== undefined && envReads.length > 0 ? { "env-reads": envReads.slice() } : {}),
         ts: now(),
       });
@@ -683,13 +710,19 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
         ts: now(),
       });
     },
-    ingestBootstrap(ep) {
+    ingestBootstrap(served) {
+      servedTexts.push(...(served.deferred ?? []).flatMap((d) => d.volatile ?? []));
+      const { deferred, ...kept } = served;
+      const ep: Episode = deferred
+        ? { ...kept, deferred: deferred.map(({ effect, args }) => ({ effect, args })) }
+        : served;
       open(ep);
       store(ep);
     },
     recordPanic(info, token) {
       const ep = (token !== undefined ? inflight.get(token) : undefined) ?? topEpisode();
       if (!ep) return undefined;
+      noteVolatile(ep, info.volatile);
       const step: EpisodeStep = { kind: "panic", message: info.message, ts: now() };
       if (info.location !== undefined) step.location = info.location;
       if (info.tile !== undefined) step.tile = info.tile;

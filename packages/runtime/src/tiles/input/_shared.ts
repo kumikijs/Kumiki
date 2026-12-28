@@ -12,6 +12,7 @@ import {
   attrValue,
   bindLabel,
   entryKey,
+  eventPayload,
   noteBindWrite,
   resolveApp,
   warnUnresolvedEvent,
@@ -171,6 +172,15 @@ export function inputHandlers(node: {
   if (node.props?.onClick) h.onClick = node.props.onClick;
   if (node.props?.el !== undefined) h.el = node.props.el;
   return h;
+}
+
+/** What an event on the control in `el` hands its reducers: what the tile is written with, and `now`, what the control holds. */
+export function controlPayload(
+  el: HTMLElement,
+  state: InputHandlers,
+  now: Record<string, unknown>,
+): Record<string, unknown> {
+  return eventPayload({ ...(state.el ?? {}), ...now }, el);
 }
 
 export function reconcileId(el: HTMLElement, node: { id?: unknown; props?: unknown }): void {

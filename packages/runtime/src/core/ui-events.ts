@@ -1,4 +1,5 @@
 import type { EventHandler, TileProps } from "./types.ts";
+import { eventPayload, noteVolatileTile } from "./volatile-control.ts";
 
 type UiHandlerSlot = {
   onKeyDown?: EventHandler;
@@ -27,6 +28,7 @@ function toUiHandlerSlot(props?: TileProps): UiHandlerSlot {
 }
 
 export function refreshUiHandlerSlot(el: HTMLElement, props?: TileProps): void {
+  noteVolatileTile(el, props);
   const slot = toUiHandlerSlot(props);
   UI_HANDLER_STATE.set(el, slot);
   if (slotHasHandler(slot)) installUiEventListeners(el);
@@ -34,6 +36,7 @@ export function refreshUiHandlerSlot(el: HTMLElement, props?: TileProps): void {
 
 export function applyUiEventHandlers(el: HTMLElement, props?: TileProps): void {
   if (!props) return;
+  noteVolatileTile(el, props);
   const slot = toUiHandlerSlot(props);
   if (!slotHasHandler(slot)) return;
   UI_HANDLER_STATE.set(el, slot);
@@ -47,19 +50,19 @@ function installUiEventListeners(el: HTMLElement): void {
   el.addEventListener("keydown", (e) => {
     const state = UI_HANDLER_STATE.get(el);
     if (!state?.onKeyDown) return;
-    const ke = e as KeyboardEvent;
-    state.onKeyDown({ ...(state.el ?? {}), key: ke.key, code: ke.code });
+    const { key, code, target } = e as KeyboardEvent;
+    state.onKeyDown(eventPayload({ ...(state.el ?? {}), key, code }, el, target as Element));
   });
   el.addEventListener("mouseenter", () => {
     const state = UI_HANDLER_STATE.get(el);
-    if (state?.onMouseEnter) state.onMouseEnter(state.el ?? {});
+    if (state?.onMouseEnter) state.onMouseEnter(eventPayload(state.el ?? {}, el));
   });
   el.addEventListener("focus", () => {
     const state = UI_HANDLER_STATE.get(el);
-    if (state?.onFocus) state.onFocus(state.el ?? {});
+    if (state?.onFocus) state.onFocus(eventPayload(state.el ?? {}, el));
   });
   el.addEventListener("blur", () => {
     const state = UI_HANDLER_STATE.get(el);
-    if (state?.onBlur) state.onBlur(state.el ?? {});
+    if (state?.onBlur) state.onBlur(eventPayload(state.el ?? {}, el));
   });
 }

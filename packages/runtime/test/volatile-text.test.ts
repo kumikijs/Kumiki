@@ -216,6 +216,29 @@ describe("what a reducer ran on, in the log", () => {
     expect(eventOf(ep).value).toBe(HIDDEN);
   });
 
+  it.each<[string, Record<string, unknown>, string]>([
+    ["the member of a Set", { "room-1": true }, "room-1"],
+    ["the key of a Map", { "room-1": 1 }, "room-1"],
+    ["the member of a Set in a record", { rooms: { "room-1": true } }, "room-1"],
+    ["nothing for another text", { "room-2": true }, HIDDEN],
+  ])("keeps one the reducer also wrote to an ordinary slot as %s", async (_, shown, logged) => {
+    const app = appWith((_live, { $event }) => ({
+      slots: { secret: typedIn($event), shown },
+      emits: [],
+    }));
+    expect(eventOf(await recorded(app, { value: "room-1" }))).toEqual({ value: logged });
+  });
+
+  it.each([
+    "Dead",
+    "Process",
+    "Unidentified",
+  ])("hides what a %s key typed into a password field, which its code says", async (key) => {
+    const app = appWith(() => ({ slots: {}, emits: [] }));
+    const ep = await recorded(app, { type: "password", key, code: "KeyH" });
+    expect(eventOf(ep)).toEqual({ type: "password", key: HIDDEN, code: HIDDEN });
+  });
+
   it("hides, in an effect's answer, the text a reducer moved to a volatile slot", async () => {
     const app = appWith(() => ({ slots: {}, emits: send("in") }));
     Object.assign(app.effects.send as object, {
@@ -230,6 +253,64 @@ describe("what a reducer ran on, in the log", () => {
       },
     });
     expect(stepOf(await recorded(app), "effect-end").value).toEqual({ token: HIDDEN, name: "Yui" });
+  });
+});
+
+describe("what a reducer that panicked ran on, in the log", () => {
+  /** What the server answers `send` with, and what `sent`, which `takes` it into `secret`, panics on. */
+  const ANSWER = { token: "t-1", name: "Yui" };
+
+  function answeredApp(takes: boolean): AppShape {
+    const app = appWith(() => ({ slots: {}, emits: send("in") }), "held");
+    Object.assign(app.effects.send as object, {
+      invoke: async () => ({ kind: "ok", value: ANSWER }),
+    });
+    app.reducers.push({
+      name: "sent",
+      event: { kind: "effect", effect: "send", outcome: "ok" },
+      ...(takes ? { takesVolatile: true } : {}),
+      apply: () => {
+        throw new Error("boom");
+      },
+    });
+    return app;
+  }
+
+  it.each([
+    [true, { token: HIDDEN, name: HIDDEN }],
+    [false, ANSWER],
+  ])("hides an effect's answer where the reducer takes something of it: %s", async (takes, logged) => {
+    captureConsole("error");
+    expect(stepOf(await recorded(answeredApp(takes)), "effect-end").value).toEqual(logged);
+  });
+
+  it("hides them from the episode a server keeps too", async () => {
+    captureConsole("error");
+    const app = answeredApp(true);
+    app.init = [{ effect: "send", args: ["held"] }];
+    const { recorded: kept } = await recordedRender(app);
+    expect(kept.status).toBe("panic");
+    expect(stepOf(kept, "effect-end").value).toEqual({ token: HIDDEN, name: HIDDEN });
+    expect(stepOf(kept, "effect-start").args).toBe(HIDDEN);
+  });
+
+  it("hides what the event says of the tile, and not which tile it is", async () => {
+    captureConsole("error");
+    const app = appWith(() => {
+      throw new Error("boom");
+    });
+    Object.assign(app.reducers[0] as object, { takesVolatile: true });
+    const ep = await recorded(app, { id: "pay", type: "button", code: "4711" });
+    expect(eventOf(ep)).toEqual({ id: "pay", type: "button", code: HIDDEN });
+  });
+
+  it("hides what a volatile slot held where an effect of the episode was given it", async () => {
+    captureConsole("error");
+    const app = answeredApp(false);
+    Object.assign(app.reducers[0] as object, {
+      apply: () => ({ slots: {}, emits: send({ password: "held" }) }),
+    });
+    expect(argsIn(await recorded(app))).toEqual({ password: HIDDEN });
   });
 });
 
@@ -257,12 +338,50 @@ describe("the bootstrap episode a server keeps", () => {
     expect(stepOf(kept, "effect-end").value).toBe(HIDDEN);
     expect(kept.deferred).toEqual([{ effect: "log", args: [{ token: HIDDEN }] }]);
     expect(rendered.snapshot.bootstrap.deferred).toEqual([
-      { effect: "log", args: [{ token: "t-1" }] },
+      { effect: "log", args: [{ token: "t-1" }], volatile: ["t-1"] },
     ]);
   });
 });
 
 describe("a replay of a log that hides a text", () => {
+  /** An app whose reducer keeps what is typed in `secret`, which `refine` judges, and says so. */
+  function judging(refine: (text: string) => boolean): AppShape {
+    const app = appWith((_live, { $event }) => ({
+      slots: { secret: typedIn($event), shown: "kept" },
+      emits: [],
+    }));
+    Object.assign(app.slots.secret as object, { refine: (v: unknown) => refine(String(v)) });
+    return app;
+  }
+
+  it.each([
+    { takes: "is longer than 11", refine: (t: string) => t.length > 11, typed: "correct horse" },
+    { takes: "is longer than 7", refine: (t: string) => t.length > 7, typed: "horse" },
+    { takes: "is 4 digits", refine: (t: string) => /^[0-9]{4}$/.test(t), typed: "4711" },
+    { takes: "is no marker", refine: (t: string) => !t.startsWith("["), typed: "horse" },
+  ])("follows what the run's refinement, which takes a text that $takes, said of $typed", async ({
+    refine,
+    typed,
+  }) => {
+    captureConsole("error");
+    const ep = await recorded(judging(refine), { value: typed });
+    expect(eventOf(ep).value).toBe(HIDDEN);
+    const taken = refine(typed);
+    expect("refused" in stepOf(ep, "reducer")).toBe(!taken);
+    const { report, events } = replayRecorded(replayableApp(judging(refine)), [ep]);
+    expect(report.finalSlots.shown).toBe(taken ? "kept" : "");
+    expect(events.filter((ev) => ev.kind === "reducer" && ev.refused)).toHaveLength(taken ? 0 : 1);
+  });
+
+  it("judges the writes that hold no hidden text by the program it replays against", async () => {
+    captureConsole("error");
+    const takesAny = judging(() => true);
+    const ep = await recorded(takesAny, { value: "horse" });
+    const now = judging(() => true);
+    Object.assign(now.slots.shown as object, { refine: (v: unknown) => v !== "kept" });
+    expect(replayRecorded(replayableApp(now), [ep]).report.finalSlots.shown).toBe("");
+  });
+
   it("answers an emit whose text the log hides, whatever the replay gives in its place", async () => {
     const build = () => {
       const app = appWith((live) => ({

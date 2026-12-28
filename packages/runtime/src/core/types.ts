@@ -189,6 +189,8 @@ export type TileProps = Record<string, unknown> & {
   onFocus?: EventHandler;
   onBlur?: EventHandler;
   el?: Record<string, unknown>;
+  /** The tile's text goes to a `volatile` slot, or comes from one. */
+  _volatile?: boolean;
 };
 
 export type ReducerSpec = {
@@ -199,6 +201,8 @@ export type ReducerSpec = {
     | { kind: "effect"; effect: string; outcome: "ok" | "err" }
     | { kind: "timer"; intervalMs: number; name?: string }
     | { kind: "lifecycle"; name: string };
+  /** It writes something of what it runs on to a `volatile` slot. */
+  takesVolatile?: true;
   apply: (
     slots: Record<string, unknown>,
     payload: Record<string, unknown>,

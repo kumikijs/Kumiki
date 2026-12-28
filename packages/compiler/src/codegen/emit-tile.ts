@@ -7,6 +7,7 @@ import { BUILTIN_TILES, contentArg, positionalIsTile, tileNamedAt } from "../bui
 import { TIME_INPUT_PATTERNS } from "../input-bind.ts";
 import type { ParseReading } from "../parse-reading.ts";
 import { unionAsTagReceiver } from "../typecheck/members.ts";
+import { patternBinds } from "../typecheck/nested-scopes.ts";
 import {
   addBind,
   bindRef,
@@ -27,6 +28,7 @@ import {
   propsFor,
   propValue,
 } from "./selector.ts";
+import { holdVolatile, readsVolatile } from "./volatile-tiles.ts";
 
 export function genTile(tile: TileDef, gen: GenCtx): string {
   const ctx = makeEvalCtx(gen, new Set(tile.in ? ["$1"] : []));
@@ -223,6 +225,7 @@ export function tileExprJs(
       const iter = jsOfExpr(t.iter, ctx);
       const inner = childCtx(ctx);
       const bind = declareBind(inner, t.bind);
+      if (readsVolatile(t.iter, ctx)) holdVolatile(inner, [t.bind]);
       const { name, id } = nameOf(namesIn(gen).loops, t);
       const key: ImplicitKey = { js: `__fk${id}`, read: false };
       const body = tileExprJs(t.body, gen, inner, enclosingTiles, key, root);
@@ -236,15 +239,25 @@ export function tileExprJs(
       return `((${jsOfExpr(t.cond, ctx)}) ? (${tileExprJs(t.body, gen, ctx, enclosingTiles, implicitKey, root)}) : null)`;
     case "TileIf":
       return `((${jsOfExpr(t.cond, ctx)}) ? (${tileExprJs(t.consequent, gen, ctx, enclosingTiles, implicitKey, root)}) : (${tileExprJs(t.alternate, gen, ctx, enclosingTiles, implicitKey, root)}))`;
-    case "TileMatch":
+    case "TileMatch": {
       gen.usedTiles.add("text");
+      const ofVolatile = readsVolatile(t.scrutinee, ctx);
       return matchValueJs(
         jsOfExpr(t.scrutinee, ctx),
         t.arms,
         ctx,
-        (arm, inner) => tileExprJs(arm.body, gen, inner, enclosingTiles, implicitKey, root),
+        (arm, inner) => {
+          if (ofVolatile) {
+            holdVolatile(
+              inner,
+              patternBinds(arm.pattern).map((b) => b.name),
+            );
+          }
+          return tileExprJs(arm.body, gen, inner, enclosingTiles, implicitKey, root);
+        },
         `{ kind: "text", text: "" }`,
       );
+    }
     case "TileCall":
       return tileCallJs(
         t as TileExpr & { kind: "TileCall" },
@@ -714,6 +727,7 @@ function userTileCallJs(
     const oneJs = jsOfExpr(v as Expr, ctx);
     const written = callSiteProps(t, ctx, turnOf(t, gen));
     const bodyCtx = addBind(inner, "$1");
+    if (readsVolatile(v as Expr, ctx)) holdVolatile(bodyCtx, ["$1"]);
     const bodyJs = lowerBody(bodyCtx);
     const propsJs = written(root.wired);
     const bind = `const ${bindRef(bodyCtx, "$1")} = _arg;`;

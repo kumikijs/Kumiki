@@ -160,4 +160,5 @@ export {
   type UnmatchableCancel,
 } from "./core/types.ts";
 export { valueEqual } from "./core/value-equal.ts";
+export { eventPayload, typedVolatile } from "./core/volatile-control.ts";
 export type { EnvRead, EnvReadKind, PanicCategory, PanicCauseLink } from "./episode.ts";

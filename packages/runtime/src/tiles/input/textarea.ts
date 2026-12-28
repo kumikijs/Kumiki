@@ -3,6 +3,7 @@ import {
   applyControlState,
   bindDataset,
   clearBindDataset,
+  controlPayload,
   IME_COMPOSING,
   INPUT_STATE,
   inputHandlers,
@@ -32,11 +33,11 @@ export const textareaTile: TileRenderer<"textarea"> = (node) => {
       const app = liveApp(ta);
       if (app) writeBind(app, ta, state.bind, state.bindPath, ta.value);
     }
-    if (state?.onInput) state.onInput({ ...(state.el ?? {}), value: ta.value });
+    if (state?.onInput) state.onInput(controlPayload(ta, state, { value: ta.value }));
   });
   ta.addEventListener("change", () => {
     const state = INPUT_STATE.get(ta);
-    if (state?.onChange) state.onChange({ ...(state.el ?? {}), value: ta.value });
+    if (state?.onChange) state.onChange(controlPayload(ta, state, { value: ta.value }));
   });
   applyControlState(ta, node.props);
   return ta;

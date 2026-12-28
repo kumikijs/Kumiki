@@ -1,0 +1,37 @@
+{
+  "steps": [
+    {
+      "label": "a key of the code is pressed",
+      "do": { "key": "#code", "value": "4" },
+      "expect": { "noErrors": true, "domIncludes": ["last key: -"] }
+    },
+    {
+      "label": "the code is taken",
+      "do": { "fill": "#code", "value": "4711" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["codes taken: 1"],
+        "state": { "code": "4711" }
+      }
+    },
+    {
+      "label": "a longer one is refused",
+      "do": { "fill": "#code", "value": "4711471" },
+      "expect": {
+        "domIncludes": ["codes taken: 1"],
+        "state": { "code": "4711" },
+        "errorIncludes": ["slot \"code\" cannot hold \"4711471\" (len-lt(7))"]
+      }
+    },
+    {
+      "label": "another one is taken",
+      "do": { "fill": "#code", "value": "0815" },
+      "expect": { "domIncludes": ["codes taken: 2"], "state": { "code": "0815" } }
+    },
+    {
+      "label": "Enter is a key that types nothing",
+      "do": { "key": "#code", "value": "Enter" },
+      "expect": { "domIncludes": ["last key: Enter"] }
+    }
+  ]
+}

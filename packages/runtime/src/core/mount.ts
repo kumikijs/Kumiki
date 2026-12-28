@@ -1,4 +1,4 @@
-import type { EnvRead, EpisodeLogger } from "../episode.ts";
+import type { EpisodeLogger, PanicReport } from "../episode.ts";
 import type { StartFailure } from "../navigation.ts";
 import { forgetMovedRefusals, forgetRefusedBindsWithin, submitHeldBy } from "./binding.ts";
 import { collectThrows, rethrowCollected } from "./collect-throws.ts";
@@ -30,6 +30,7 @@ import {
   refusedWrites,
   type SlotMeta,
   slotWriteAccepted,
+  volatileAtPanic,
   volatileValues,
 } from "./slot-write.ts";
 import { useStyleRoot } from "./style-root.ts";
@@ -384,19 +385,19 @@ export function mountCore(
     location: string,
     e: unknown,
     reducer?: string,
-    envReads?: readonly EnvRead[],
+    ran: Pick<PanicReport, "envReads" | "volatile"> = {},
   ): void {
     reportPanic(location, e);
     fireAppError(panicInfo(e, "reducer"), location, {
       ...(reducer !== undefined ? { name: reducer } : {}),
-      ...(envReads !== undefined && envReads.length > 0 ? { envReads } : {}),
+      ...ran,
     });
   }
 
   function fireAppError(
     rec: PanicRecord,
     location: string,
-    extra: { name?: string; envReads?: readonly EnvRead[] } = {},
+    extra: Pick<PanicReport, "name" | "envReads" | "volatile"> = {},
     token?: string,
   ): void {
     // Read through `fromLogger`, as a boundary records, so a logger that throws costs the
@@ -510,7 +511,10 @@ export function mountCore(
     const outcome = withEnvRecord(() => r.apply(slotValues, payload));
     const envReads = outcome.env.reads;
     if (!outcome.ok) {
-      handleLivePanic(`reducer "${r.name}"`, outcome.error, r.name, envReads);
+      handleLivePanic(`reducer "${r.name}"`, outcome.error, r.name, {
+        envReads,
+        ...(episode ? { volatile: volatileAtPanic(r, payload, slotValues, app.slots) } : {}),
+      });
       return [];
     }
     const result = outcome.value;
@@ -518,7 +522,7 @@ export function mountCore(
     const volatile = episode ? volatileValues(slotValues, result, app.slots) : undefined;
     if (refused.length > 0) {
       options.reportRejectedBatch?.(r.name, refused, app.slots);
-      episode?.recordReducer(r.name, [], [], envReads, volatile);
+      episode?.recordReducer(r.name, [], [], envReads, volatile, true);
       return [];
     }
     const { diffs, dirty } = commitSlots(slotValues, result.slots, app.slots);

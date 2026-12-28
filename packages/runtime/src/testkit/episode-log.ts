@@ -6,6 +6,8 @@ export type EpisodeReducerStep = {
   name: string;
   "slot-diffs"?: { name: string; before?: unknown; after: unknown }[];
   emits?: string[];
+  /** A slot's refinement refused a write, so none of the run's was made. Absent in older logs. */
+  refused?: boolean;
   /** What the body read from the environment. Absent in older logs. */
   "env-reads"?: EnvRead[];
   ts?: number;

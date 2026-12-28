@@ -60,8 +60,9 @@ function readsOf(kind: string): string[] {
 }
 
 // What a mount reads beside the props a source names: the handlers, the data they are handed, the
-// marker of the tile a node came from, and the map codegen gathers every `data-*` into.
-const HANDED = new Set([...HANDLERS, "onClose", "el", "-tile", "data-*"]);
+// markers of the tile a node came from and of one whose text goes to a `volatile` slot, and the map
+// codegen gathers every `data-*` into.
+const HANDED = new Set([...HANDLERS, "onClose", "el", "-tile", "-volatile", "data-*"]);
 
 // Codegen lifts a `key` out of the props and writes an `aria-label` into the `aria` map.
 const LIFTED = ["key", "aria-label"];

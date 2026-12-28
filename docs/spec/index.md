@@ -602,5 +602,6 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `462-link-target-from-data.kumiki` | type, slot, reducer, tile | routing | [§3.3.1](./routing.md#_3-3-1-the-link-element-recommended) |
 | `463-values-in-a-url.kumiki` | type, slot, effect, reducer, tile, app | http | [§6.1.2](./http.md#_6-1-2-standard-effect) [§3.3.3](./routing.md#_3-3-3-dynamic-path-construction) [§2.2.6](./stdlib.md#_2-2-6-text) |
 | `464-sign-in-and-the-episode-log.kumiki` | type, slot, effect, reducer, tile, app, test | http | [§10.5.1](./runtime.md#_10-5-1-structure-of-an-episode) [§1.4.1](./language.md#_1-4-1-syntax) [§8.6](./testing.md#_8-6-episode-replay) |
+| `465-a-door-code-in-the-episode-log.kumiki` | type, slot, reducer, tile, test | core | [§10.5.1](./runtime.md#_10-5-1-structure-of-an-episode) [§10.5.3](./runtime.md#_10-5-3-replay) [§1.3.3](./language.md#_1-3-3-registered-refinement-predicates) |
 <!-- examples:end -->
 :::

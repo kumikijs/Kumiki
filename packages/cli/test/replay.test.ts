@@ -191,6 +191,27 @@ describe("formatEvent effect-end", () => {
   });
 });
 
+describe("formatEvent reducer", () => {
+  const ran: ReplayEvent = {
+    kind: "reducer",
+    episodeId: "ep_0001",
+    stepIndex: 1,
+    name: "save",
+    slotDiffs: [{ name: "count", before: 1, after: 2 }],
+  };
+
+  it.each<[string, ReplayEvent, string]>([
+    ["the slots it moved", ran, "  [reducer] save  count: 1 -> 2"],
+    [
+      "that a refinement refused its writes",
+      { ...ran, slotDiffs: [], refused: true, env: { live: 1, unused: 0, malformed: 0 } },
+      "  [reducer] save  (refused)  (env: 1 read live)",
+    ],
+  ])("prints %s", (_, ev, line) => {
+    expect(formatEvent(ev)).toBe(line);
+  });
+});
+
 describe("formatEvent bind", () => {
   const bind = (rest: Partial<Extract<ReplayEvent, { kind: "bind" }>>): ReplayEvent => ({
     kind: "bind",

@@ -1,11 +1,16 @@
 import { isPlainDataBag } from "./core/tile-equality.ts";
+import { typedVolatile } from "./core/volatile-control.ts";
 import type { Episode, EpisodeStep, VolatileValues } from "./episode.ts";
 
 /** What the log writes in place of a text a `volatile` slot holds, or one typed into a password field. */
 export const VOLATILE_TEXT = "[volatile]";
 
-/** Every text in `values` but the empty one, and not a variant's name, which is no text of the program. */
-function textsIn(values: Iterable<unknown>): Set<string> {
+/**
+ * Every text in `values` but the empty one, and not a variant's name, which is no text of the
+ * program. With `keys`, that is also each name a value is held under, as a Set holds its members
+ * and a Map its keys.
+ */
+function textsIn(values: Iterable<unknown>, keys = false): Set<string> {
   const texts = new Set<string>();
   const seen = new Set<object>();
   const todo = [...values];
@@ -16,7 +21,11 @@ function textsIn(values: Iterable<unknown>): Set<string> {
     seen.add(x);
     if (Array.isArray(x)) for (const part of x) todo.push(part);
     else if (isPlainDataBag(x)) {
-      for (const [key, part] of Object.entries(x)) if (key !== "_tag") todo.push(part);
+      for (const [key, part] of Object.entries(x)) {
+        if (key === "_tag") continue;
+        if (keys && key !== "") texts.add(key);
+        todo.push(part);
+      }
     }
   }
   return texts;
@@ -59,16 +68,23 @@ function hide(value: unknown, texts: ReadonlySet<string>): unknown {
     : replaceTexts(value, (text) => (texts.has(text) ? VOLATILE_TEXT : text));
 }
 
+/** The key a browser names for one whose character it does not say: an IME's, or an accent's. */
+const UNSAID_KEYS = new Set(["Dead", "Process", "Unidentified"]);
+
 /**
  * What a UI event's payload says was typed where the log does not follow: the text of a password
- * field and a key that types into one, and the text of a field that shows one of `held`.
+ * field or of a volatile tile, and a key that types into one, and the text of a field that shows
+ * one of `held`.
  */
 function typedText(payload: unknown, held: ReadonlySet<string>): unknown[] {
   const el = (payload as { $el?: Record<string, unknown> } | null | undefined)?.$el;
   if (!el) return [];
   const { type, value, key, code } = el;
-  if (type !== "password") return typeof value === "string" && held.has(value) ? [value] : [];
-  return typeof key === "string" && [...key].length === 1 ? [value, key, code] : [value];
+  if (type !== "password" && !typedVolatile(el)) {
+    return typeof value === "string" && held.has(value) ? [value] : [];
+  }
+  const types = typeof key === "string" && ([...key].length === 1 || UNSAID_KEYS.has(key));
+  return types ? [value, key, code] : [value];
 }
 
 /**
@@ -106,7 +122,19 @@ export function withoutVolatileText(ep: Episode, volatile: readonly VolatileValu
 function recordedTexts(steps: readonly EpisodeStep[]): Set<string> {
   return textsIn(
     steps.flatMap((s) => (s.kind === "reducer" ? s["slot-diffs"].map((d) => d.after) : [])),
+    true,
   );
+}
+
+/** Each text of `args` that `logged`, the same as the log keeps it, has {@link VOLATILE_TEXT} for. */
+export function volatileTextsOf(args: readonly unknown[], logged: readonly unknown[]): string[] {
+  const kept = textsIn(logged);
+  return kept.has(VOLATILE_TEXT) ? [...textsIn(args)].filter((text) => !kept.has(text)) : [];
+}
+
+/** Whether some text in `value` is, or was made from, one the log has {@link VOLATILE_TEXT} for. */
+export function holdsVolatileText(value: unknown): boolean {
+  return [...textsIn([value], true)].some((text) => text.includes(VOLATILE_TEXT));
 }
 
 /** `value` with {@link VOLATILE_TEXT} for each text that stands where `logged` has it. */
