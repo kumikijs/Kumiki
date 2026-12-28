@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { compile } from "@kumikijs/compiler";
 import { nodeRuntimeBundleReader } from "@kumikijs/compiler/node";
 import { app, feature } from "@kumikijs/examples";
@@ -59,6 +59,22 @@ describe("kumiki_smoke answers the requests a program sends", () => {
     expect(res.body).toContain(
       "no HTTP fixture for GET /quote — the run has none: a program run from its file reads the .http.json beside it",
     );
+  });
+
+  it.each([
+    { named: "its name", end: "" },
+    { named: "its name and a slash", end: "/" },
+  ])("for a program directory given by $named", { timeout: 30000 }, async ({ end }) => {
+    const program = join(project.path, "shop.kumiki");
+    mkdirSync(program);
+    writeFileSync(join(program, "quotes.kumiki"), readFileSync(QUOTES, "utf8"));
+    writeFileSync(
+      join(project.path, "shop.http.json"),
+      readFileSync(join(dirname(QUOTES), "app.http.json"), "utf8"),
+    );
+    const res = await callOnce("kumiki_smoke", { path: `${program}${end}` });
+    expect(res.body).toMatch(/^ok — mounted, rendered, /);
+    expect(res.isError).toBe(false);
   });
 
   it("and refuses a fixture that is not one, naming its file", { timeout: 30000 }, async () => {
