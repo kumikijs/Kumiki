@@ -1,0 +1,62 @@
+{
+  "steps": [
+    {
+      "label": "the first letter takes the message away and the field keeps the focus",
+      "do": {
+        "fill": "#name",
+        "value": "A"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "name": "A",
+          "error": ""
+        },
+        "hidden": ["Your name is required."],
+        "focused": "#name"
+      }
+    },
+    {
+      "label": "clearing the field brings the message back",
+      "do": {
+        "fill": "#name",
+        "value": ""
+      },
+      "expect": {
+        "noErrors": true,
+        "visible": ["Your name is required."],
+        "focused": "#name"
+      }
+    },
+    {
+      "label": "the button shows the details and keeps the focus",
+      "do": {
+        "key": "#details",
+        "value": "Enter"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "open": true
+        },
+        "visible": ["It is shown to the people you invite."],
+        "focused": "#details"
+      }
+    },
+    {
+      "label": "and hides them again",
+      "do": {
+        "key": "#details",
+        "value": "Enter"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "open": false
+        },
+        "hidden": ["It is shown to the people you invite."],
+        "focused": "#details"
+      }
+    }
+  ]
+}

@@ -250,7 +250,7 @@ a reorder leaves in place does not reach the fallback at all: the keyed pass
 places only the children that have to move ([§10.3.10](#_10-3-10-stable-tile-identity)), so the cursor never
 leaves.
 
-It puts the focus and the caret of the control being edited back on that control, and on no other. After the pass the control is, in this order:
+It puts the focus, and the caret of a field, back on the control that had them, and on no other: a field, a `button`, a `link` or whatever else the user was in. It scrolls nothing into view, and it leaves a control that still has the focus alone, so an input method goes on composing in it. After the pass the control is, in this order:
 - the focused element itself, where the pass kept it in the view
 - the control in the element the pass drew anew for the **same tile**: the one found by going down the tree to where the tile was, by the `key` or `place` of each tile on the way ([§10.3.10](#_10-3-10-stable-tile-identity)), or by its position in a child list that has neither
 - the one control the pass drew anew with the same `bind=`, compared as the full path its `data-kumiki-bind` attribute holds, or else with the same `id=`. So `if wide then row(Search) else column(Search)` keeps the typing going
@@ -259,7 +259,7 @@ Where none of these is there, the control is gone and the focus goes to the page
 
 A control in the place of another is another tile, drawn as an element of its own, unless the two have the same `id=`, are bound alike, or have neither. A control written once is bound alike whichever entry a `[…]` in its `bind` names, so `input(bind=rows[at].title)` stays the element it is as `at` moves. In a row that a `for` draws and no `{key: …}` names, the entry counts too: a row patched to show another element of the list has another control in it.
 
-`<select>` is included in the snapshot set so the reorder / bailout paths can restore focus on the picker (its native open-dropdown state is unrecoverable here — that guarantee comes from the patch path in [§10.3.11](#_10-3-11-identity-preserving-reconciliation-190)).
+A `<select>` gets the focus back like the others, so the reorder / bailout paths leave it on the picker (its native open-dropdown state is unrecoverable here — that guarantee comes from the patch path in [§10.3.11](#_10-3-11-identity-preserving-reconciliation-190)).
 
 A control with `auto-focus` that a pass brings on screen takes the focus over the one it restored, once no reducer is running ([Forms §5.3.3](./forms.md#_5-3-3-auto-focus)). Whether a control the pass made anew was on screen before is decided by its tile, its `id`, what it is bound to and where it stands.
 
@@ -298,9 +298,9 @@ type TileNode = (/* … kind variants … */) & {
   When any child has neither, the reconciler falls back to the pre-#188
   structural walk (position + `kind` + data-prop equality; length change →
   rebuild). The compiler writes a `place` on every other child of a container
-  that holds a keyed one, or one that plays a transition as it comes and goes
-  (**What the compiler emits**, item 5), so in a compiled program the structural
-  walk is for the containers with neither.
+  whose children can come and go (**What the compiler emits**, item 5), so in a
+  compiled program the structural walk is for the containers that always hold
+  the same number of them.
 - **The structural walk is all-or-nothing per parent too.** Its two remaining
   give-up conditions — a hole in the child list, and an old child with no
   element mapping — are decided for the whole list *before* any of it is
@@ -540,14 +540,18 @@ type TileNode = (/* … kind variants … */) & {
    else keeps its keys as they are.
 4. **`TileWhen` / `TileIf` / `TileMatch`** are transparent: the implicit key
    flows through the branch that emits the tile.
-5. **A child with no key beside one that has a key** carries its `place`: the
-   container it is written in, and its position among the children written there,
-   counted from 0, the number item 3 leads a list's keys with. This is a
-   container that holds what a `for` renders, a tile with a `{key: …}`, or a tile
-   with a `transition` beside a child that a condition brings and takes away,
-   whether written there, in a branch, or by a tile called there. In `column(heading("items"), for x in xs text(x.show))`
+5. **A child with no key in a container whose children can come and go** carries
+   its `place`: the container it is written in, and its position among the children
+   written there, counted from 0, the number item 3 leads a list's keys with. This
+   is a container of several children that holds a `when`, what a `for` renders, or
+   a tile with a `{key: …}`, and one that holds a tile with a `transition` beside a
+   child that a condition brings and takes away, whether written there, in a
+   branch, or by a tile called there. In `column(heading("items"), for x in xs text(x.show))`
    the heading is known by its place and the rows by their keys, so a reorder of
-   `xs` moves rows, and an insert adds one, with the heading left as it is. The
+   `xs` moves rows, and an insert adds one, with the heading left as it is. In
+   `column(NameField, when(error != "", text(error)))` the field is the element it
+   was as the message comes and goes, with its caret, what is being composed in it
+   and its undo history, and no key is written for it. The
    place counts what is written and not what is rendered, so a `when` that
    renders nothing does not shift the children after it. It names the container
    too, so when one branch's `column` is drawn where another's was, no child of
@@ -692,7 +696,7 @@ actionable without re-deriving it from the source:
 | reason | evidence | what was lost |
 |---|---|---|
 | `no-patcher` | — | The tile's data props changed and no patcher is registered for its kind, so the subtree was rebuilt — discarding focus, caret, `<select>` open state, `<video>` playback on that element. |
-| `child-count-change` | `oldCount`, `newCount` | A child list with no key in it changed length, so the parent was rebuilt. Giving a child a `key` lifts this, since its siblings are then told apart by their place ([§10.3.10](#_10-3-10-stable-tile-identity)): the keyed matcher then survives insert / remove / reorder without touching the untouched siblings. Never fires when one side of the change is empty — that boundary keeps the parent regardless of keys ([§10.3.10](#_10-3-10-stable-tile-identity)). |
+| `child-count-change` | `oldCount`, `newCount` | A child list with neither a `key` nor a `place` in it changed length, so the parent was rebuilt. The compiler writes a `place` wherever the children of one container can come and go ([§10.3.10](#_10-3-10-stable-tile-identity)), so a compiled program comes to this where a container takes the place of another of its kind, as the branches of an `if` do, and a host-built tree wherever its lists change length without keys. Never fires when one side of the change is empty — that boundary keeps the parent regardless of keys ([§10.3.10](#_10-3-10-stable-tile-identity)). |
 | `child-hole` | `index` | A children array had an empty slot. Kumiki codegen flattens nils away, so this only reaches the walker from a host-built tile tree. Reported before any sibling is applied ([§10.3.10](#_10-3-10-stable-tile-identity)), so the parent's rebuild is the only thing this render did. |
 | `child-unmapped` | `index`, `childKind` | An old child had no entry in the node → element map, meaning its parent's renderer built it without going through `ctx.render`. The walker cannot reuse what it cannot find, so that parent rebuilds on every render. Reported before any sibling is applied, same as `child-hole`. |
 | `wrapped-children` | `index`, `childKind` | Every child carried a `key` or a `place`, but the parent's renderer wraps its children instead of placing them directly ([§10.3.10](#_10-3-10-stable-tile-identity)), so the keyed matcher stood down and the positional walk ran. Only a host renderer comes to this. Rebuilds nothing on its own: what is lost is reorder-stable element identity, not the subtree. |

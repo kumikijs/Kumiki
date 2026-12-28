@@ -19,17 +19,17 @@ type Placed = {
 
 /**
  * `keyed`: some of it has a key of its own, being what a `for` renders or a call with a `{key: …}`.
- * `optional`: some of it is there in one render and not in another. `animated`: some of it has a
- * `transition`.
+ * `optional`: some of it is there in one render and not in another. `varying`: one render of it can
+ * have more nodes than another. `animated`: some of it has a `transition`.
  */
-type Trait = "keyed" | "optional" | "animated";
+type Trait = "keyed" | "optional" | "varying" | "animated";
 
 function placedBy(t: TileExpr): Placed {
   switch (t.kind) {
     case "TileFor":
       return { loops: [t], calls: [], traits: new Set(["keyed"]) };
     case "TileWhen":
-      return anyOf([placedBy(t.body)]);
+      return anyOf([placedBy(t.body), NOTHING]);
     case "TileIf":
       return anyOf([placedBy(t.consequent), placedBy(t.alternate)]);
     case "TileMatch":
@@ -44,7 +44,9 @@ function placedBy(t: TileExpr): Placed {
   }
 }
 
-/** What a condition chooses between, one or none of which is there. */
+const NOTHING: Placed = { loops: [], calls: [], traits: new Set(["varying"]) };
+
+/** What a condition chooses between, one of which is there. */
 const anyOf = (parts: readonly Placed[]): Placed => ({
   loops: parts.flatMap((p) => p.loops),
   calls: parts.flatMap((p) => p.calls),
@@ -107,16 +109,22 @@ function traitsHeld(tileNamed: TileNamed): (placed: Placed) => ReadonlySet<Trait
 }
 
 /**
- * Whether a container holds a node with a key of its own, or one that plays a transition as it comes
- * and goes. Codegen then says of its other children which written child each is, so that the
- * reconciler can tell every node in it from the rest.
+ * Whether the position of a node in a container does not say which written child it is, or its
+ * `transition` needs it said: where the container holds a node with a key of its own, a child beside
+ * others that comes and goes, or one that plays a transition as it does. Codegen then says of each
+ * child without a key which written child it is, so that the reconciler can tell every node from the
+ * rest.
  */
 export function holdsKeys(tileNamed: TileNamed): HoldsKeys {
   const traitsOf = traitsHeld(tileNamed);
   return (container, args) => {
     const placed = [...placedIn(container, args, tileNamed).values()];
     const held = new Set(placed.flatMap((p) => [...traitsOf(p)]));
-    return held.has("keyed") || (held.has("optional") && held.has("animated"));
+    return (
+      held.has("keyed") ||
+      (held.has("varying") && placed.length > 1) ||
+      (held.has("optional") && held.has("animated"))
+    );
   };
 }
 
