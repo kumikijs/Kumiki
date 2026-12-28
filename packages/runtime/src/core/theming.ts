@@ -1,21 +1,48 @@
 import { valueAt } from "../theme-tokens.ts";
 import { appendStyleNode, findStyleNode, styleHostEl } from "./style-root.ts";
 import { currentThemeOf, resolvedThemeName } from "./theme.ts";
-import type { AppShape, ThemingImpl } from "./types.ts";
+import type { AppShape, Theme, ThemingImpl } from "./types.ts";
 
-let lastAppliedThemeName: string | null = null;
+/** What a theme styles the page's host with, and where it says so. */
+const HOST_STYLES: readonly [property: string, ...path: string[]][] = [
+  ["background", "colors", "bg"],
+  ["color", "colors", "fg"],
+  ["font-family", "typography", "family"],
+  ["font-size", "typography", "size", "md"],
+  ["line-height", "typography", "line-height"],
+];
+
+/** What each host had of its own in the properties a theme has styled since. */
+const HOST_OWN = new WeakMap<HTMLElement, Map<string, string>>();
+
+/** Styles `host` by `theme`, and by nothing an earlier theme gave it. */
+function styleHost(host: HTMLElement, theme: Theme | null): void {
+  const own = HOST_OWN.get(host) ?? new Map<string, string>();
+  HOST_OWN.set(host, own);
+  for (const [property, ...path] of HOST_STYLES) {
+    const had = own.get(property);
+    if (had !== undefined) host.style.setProperty(property, had);
+    const value = valueAt(theme, path, false);
+    if (value === undefined) continue;
+    if (had === undefined) own.set(property, ownValue(host, property));
+    host.style.setProperty(property, value);
+  }
+}
+
+// `background` reads as nothing where the host has a `background-color` and no more.
+const ownValue = ({ style }: HTMLElement, property: string): string =>
+  style.getPropertyValue(property) || style.getPropertyValue(`${property}-color`);
+
+/** The name of the theme each app was last styled by. */
+const applied = new WeakMap<AppShape, string | undefined>();
 
 function applyInitialTheme(app: AppShape): void {
-  lastAppliedThemeName = null;
+  applied.set(app, resolvedThemeName(app));
   applyThemeDefaults(app);
-  lastAppliedThemeName = resolvedThemeName(app) ?? null;
 }
 
 function maybeReapplyTheme(app: AppShape): void {
-  const name = resolvedThemeName(app);
-  if (name === lastAppliedThemeName) return;
-  lastAppliedThemeName = name ?? null;
-  applyThemeDefaults(app);
+  if (resolvedThemeName(app) !== applied.get(app)) applyInitialTheme(app);
 }
 
 function applyThemeDefaults(app: AppShape): void {
@@ -27,21 +54,11 @@ function applyThemeDefaults(app: AppShape): void {
     );
   }
   const theme = currentThemeOf(app);
+  styleHost(styleHostEl(), theme);
+  findStyleNode("kumiki-theme-base")?.remove();
   if (!theme) return;
   const text = (...path: string[]): string | undefined => valueAt(theme, path, false);
   const color = (name: string, fallback: string): string => text("colors", name) ?? fallback;
-  const host = styleHostEl();
-  const bg = text("colors", "bg");
-  if (bg !== undefined) host.style.background = bg;
-  const fg = text("colors", "fg");
-  if (fg !== undefined) host.style.color = fg;
-  const family = text("typography", "family");
-  if (family !== undefined) host.style.fontFamily = family;
-  const size = text("typography", "size", "md");
-  if (size !== undefined) host.style.fontSize = size;
-  const lineHeight = text("typography", "line-height");
-  if (lineHeight !== undefined) host.style.lineHeight = lineHeight;
-  findStyleNode("kumiki-theme-base")?.remove();
   const css = document.createElement("style");
   css.id = "kumiki-theme-base";
   css.appendChild(
