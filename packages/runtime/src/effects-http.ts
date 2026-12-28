@@ -1,6 +1,22 @@
-import { type EffectResult, type HttpError, MAX_TIMER_MS, NONE, someOf } from "./core.ts";
+import {
+  type EffectResult,
+  fillNames,
+  type HttpError,
+  MAX_TIMER_MS,
+  NONE,
+  shownResult,
+  someOf,
+} from "./core.ts";
 import { abortedHttpError } from "./effects.ts";
 import { type Decode, decodeOf, decodeRead, decodesJson } from "./effects-decode.ts";
+import {
+  filledTemplate,
+  filledWithDots,
+  leavesOrigin,
+  pathSegments,
+  plainDots,
+  withQuery,
+} from "./url-template.ts";
 
 export type HttpCfg = {
   baseUrl?: string;
@@ -59,20 +75,24 @@ export async function httpFetch(
   httpCfg?: HttpCfg,
   externalSignal?: AbortSignal,
 ): Promise<EffectResult> {
-  const x = input as {
-    url?: string;
+  const x = input as RequestTarget & {
     headers?: Record<string, string>;
-    query?: Record<string, string>;
     body?: unknown;
     decode?: unknown;
   };
   const base = httpCfg?.baseUrl ?? "";
-  // A request whose type the checker does not know can hold any value here.
-  const url = withQuery(joinBase(base, String(x.url ?? "")), x.query);
-  // Under a base, the program's own headers and credentials stay on the base's origin.
-  const global = base === "" || sameOrigin(url, base);
   // Each failure before the request is `final`: nothing was sent, so a retry would fail the same
   // way.
+  let url: string;
+  try {
+    url = requestUrl(x, base);
+  } catch (e) {
+    return { kind: "err", value: httpError(0, errorText(e)), final: true };
+  }
+  // The program's own headers stay on the base's origin, or the page's where there is no base.
+  // `credentials` without a base go everywhere: a cookie is only ever sent to its own origin.
+  const own = sameOrigin(url, base);
+  if (!own && base === "" && httpCfg?.headers) warnWithheld(httpCfg, url);
   const decode = decodeOf(x.decode);
   if (typeof decode === "object") {
     return { kind: "err", value: httpError(0, decode.refused), final: true };
@@ -89,7 +109,7 @@ export async function httpFetch(
   const headers: Record<string, string> = {};
   const layers = [
     defaultHeaders(decode, encoded.contentType),
-    global && httpCfg?.headers ? safeCallHeaders(httpCfg.headers) : {},
+    own && httpCfg?.headers ? safeCallHeaders(httpCfg.headers) : {},
     x.headers ?? {},
   ];
   // A value the types rule out but a lax decoder let through as `undefined` sets nothing, so it
@@ -102,7 +122,7 @@ export async function httpFetch(
   const init: RequestInit = {
     method,
     headers,
-    credentials: credentialsOf(global ? httpCfg?.credentials : undefined),
+    credentials: credentialsOf(own || base === "" ? httpCfg?.credentials : undefined),
   };
   if (encoded.body !== undefined) init.body = encoded.body;
 
@@ -225,6 +245,50 @@ function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/** The part of an HTTP effect's request that names what is asked for. */
+export type RequestTarget = {
+  url?: string;
+  params?: Record<string, string>;
+  query?: Record<string, string>;
+};
+
+/**
+ * The URL the built-in handler fetches for a request under the base-url `base`, for a host provider
+ * that sends the request itself. Each `{name}` of `url` is filled from `params`, encoded as the one
+ * path segment or query value it is written in.
+ *
+ * Throws where the handler refuses the request: a `..` segment takes the one before it out of the
+ * path, so it leads to a path the program did not write.
+ */
+export function requestUrl(request: RequestTarget, base = ""): string {
+  // A request whose type the checker does not know can hold any value here.
+  const template = String(request.url ?? "");
+  const fill = (part: string): string => fillNames(part, request.params ?? {});
+  const refused = filledWithDots(template, fill);
+  if (refused !== undefined) throw new Error(refused);
+  const joined = joinBase(base, filledTemplate(template, fill));
+  if (climbs(joined)) throw new Error(`${shownResult(joined)} climbs out of a path with ".."`);
+  return withQuery(joined, request.query ?? {});
+}
+
+/** Whether a `..` segment follows one that `url` names, its host or root included, as none does in `../a`. */
+function climbs(url: string): boolean {
+  const segments = pathSegments(url).map(plainDots);
+  const first = segments.findIndex((s) => s !== "." && s !== "..");
+  return first >= 0 && segments.includes("..", first);
+}
+
+const warnedOfWithheld = new WeakSet<HttpCfg>();
+
+function warnWithheld(httpCfg: HttpCfg, url: string): void {
+  if (warnedOfWithheld.has(httpCfg)) return;
+  warnedOfWithheld.add(httpCfg);
+  console.warn(
+    `kumiki: app.http.headers do not go with ${shownResult(url)}: with no base-url they stay on the ` +
+      "page's own origin. Set app.http.base-url to the API's address, or to \"/\" where that is the page's.",
+  );
+}
+
 const ABSOLUTE_URL = /^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|\/\/)/;
 
 // The base is a prefix, not a URL to resolve against: `new URL("/users", base)`
@@ -238,26 +302,27 @@ function joinBase(base: string, url: string): string {
   return url.startsWith("/") ? trimmed + url : `${trimmed}/${url}`;
 }
 
-// A relative url and a path-only base both resolve against the page; with no http(s) page, as on
-// a server, against one placeholder origin, so they still agree with each other.
+/** `href` where it is a page's a url can be relative to, which `about:srcdoc` is not. */
+const webPage = (href?: string): string | undefined =>
+  href !== undefined && /^https?:/i.test(href) ? href : undefined;
+
+/**
+ * Whether `url` is on the origin `base` names, or on the page's where it names none. `fetch` reads
+ * a relative url against the document's base URL, which `<base href>` can put on another origin
+ * than the page's. With no page, as on a server, both are read against an origin no url can name.
+ */
 function sameOrigin(url: string, base: string): boolean {
-  const href = (globalThis as { location?: { href?: string } }).location?.href;
-  const page = href && /^https?:/i.test(href) ? href : "http://localhost/";
+  const { document, location, origin }: Partial<Pick<Window, "document" | "location" | "origin">> =
+    globalThis;
+  const readAgainst = webPage(document?.baseURI ?? location?.href) ?? "http://page.invalid/";
+  // A sandboxed frame has no origin, and its `about:srcdoc` has its parent's base URL.
+  const page = webPage(location?.href) ?? webPage(origin) ?? readAgainst;
   try {
-    return new URL(url, page).origin === new URL(base, page).origin;
+    const own = new URL(leavesOrigin(base) ? base : page, readAgainst);
+    return new URL(url, readAgainst).origin === own.origin;
   } catch {
     return false;
   }
-}
-
-function withQuery(url: string, query: Record<string, string> | undefined): string {
-  const qs = new URLSearchParams(query ?? {}).toString();
-  if (!qs) return url;
-  const hash = url.indexOf("#");
-  const path = hash < 0 ? url : url.slice(0, hash);
-  const fragment = hash < 0 ? "" : url.slice(hash);
-  const sep = !path.includes("?") ? "?" : path.endsWith("?") || path.endsWith("&") ? "" : "&";
-  return path + sep + qs + fragment;
 }
 
 function isAbortError(e: unknown): boolean {

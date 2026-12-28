@@ -138,7 +138,7 @@ AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#
 | [W0220](./errors.md#w0220-unproven-type-match-warning) | `unproven-type-match` | all | コア |
 | [W0221](./errors.md#w0221-test-verifies-nothing-warning) | `test-verifies-nothing` | effect | テスト |
 | [W0222](./errors.md#w0222-unread-prop-warning) | `unread-prop` | tile | 標準ライブラリ |
-| [W0223](./errors.md#w0223-unfilled-path-param-warning) | `unfilled-path-param` | reducer | ルーティング |
+| [W0223](./errors.md#w0223-unfilled-path-param-warning) | `unfilled-path-param` | reducer / tile / effect | ルーティング |
 | [W0224](./errors.md#w0224-unknown-style-token-warning) | `unknown-style-token` | tile | スタイル |
 | [W0226](./errors.md#w0226-required-radio-without-group-warning) | `required-radio-without-group` | tile | フォーム |
 | [E0301](./errors.md#e0301-missing-capability) | `missing-capability` | effect | 標準ライブラリ |
@@ -599,5 +599,9 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `459-font-weights.kumiki` | slot, reducer, tile, app | スタイル | [§4.2](./style.md#_4-2-design-tokens) [§4.3.1](./style.md#_4-3-1-shorthand-properties) |
 | `460-page-titles.kumiki` | slot, reducer, tile, app | 標準ライブラリ | [§2.3.1](./stdlib.md#_2-3-1-構造要素) |
 | `461-loading-list-and-menu.kumiki` | type, slot, reducer, tile, app | 標準ライブラリ | [§2.3.1](./stdlib.md#_2-3-1-構造要素) [§2.3.7](./stdlib.md#_2-3-7-オーバーレイ) [§2.3.8](./stdlib.md#_2-3-8-フィードバック) |
+| `462-link-target-from-data.kumiki` | type, slot, reducer, tile | ルーティング | [§3.3.1](./routing.md#_3-3-1-link-要素-推奨) |
+| `463-values-in-a-url.kumiki` | type, slot, effect, reducer, tile, app | HTTP | [§6.1.2](./http.md#_6-1-2-standard-effect) [§3.3.3](./routing.md#_3-3-3-動的パス構築) [§2.2.6](./stdlib.md#_2-2-6-text) |
+| `464-sign-in-and-the-episode-log.kumiki` | type, slot, effect, reducer, tile, app, test | HTTP | [§10.5.1](./runtime.md#_10-5-1-structure-of-an-episode) [§1.4.1](./language.md#_1-4-1-構文) [§8.6](./testing.md#_8-6-episode-replay) |
+| `465-a-door-code-in-the-episode-log.kumiki` | type, slot, reducer, tile, test | コア | [§10.5.1](./runtime.md#_10-5-1-structure-of-an-episode) [§10.5.3](./runtime.md#_10-5-3-replay) [§1.3.3](./language.md#_1-3-3-登録済み-refinement-述語) |
 <!-- examples:end -->
 :::

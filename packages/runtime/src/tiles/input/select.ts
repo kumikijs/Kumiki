@@ -3,6 +3,7 @@ import {
   applyControlState,
   bindDataset,
   clearBindDataset,
+  controlPayload,
   INPUT_STATE,
   inputHandlers,
   liveApp,
@@ -100,7 +101,7 @@ export const selectTile: TileRenderer<"select"> = (node) => {
       const app = liveApp(sel);
       if (app) writeBind(app, sel, state.bind, state.bindPath, matched.value);
     }
-    if (state?.onChange) state.onChange({ ...(state.el ?? {}), value: matched.value });
+    if (state?.onChange) state.onChange(controlPayload(sel, state, { value: matched.value }));
   });
   applyControlState(sel, node.props);
   return sel;

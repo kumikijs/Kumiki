@@ -22,6 +22,7 @@ import {
 } from "../builtin-props.ts";
 import { BUILTIN_TILES, contentArg } from "../builtins.ts";
 import { isRuntimeAttr } from "../data-attrs.ts";
+import { appType, primType } from "../stdlib-types.ts";
 import { HANDLER_NAMES } from "../ui-lifts.ts";
 import { checkAgainst } from "./against.ts";
 import { bindNamesNoPlace, refusesStrict } from "./bind.ts";
@@ -298,6 +299,8 @@ export function checkBuiltinProp(
   if (reports.every((report) => report.length > 0)) errors.push(...(reports[0] ?? []));
 }
 
+const TEXT_MAP = appType("Map", primType("Text"), primType("Text"));
+
 function checkPropType(
   want: BuiltinPropType,
   value: Expr,
@@ -314,6 +317,9 @@ function checkPropType(
       return;
     case "Element":
       checkElementName(value, sym, errors, ctx);
+      return;
+    case "TextMap":
+      checkAgainst(value, TEXT_MAP, sym, errors, ctx);
       return;
     default:
       checkAgainst(value, prim(want, value.pos), sym, errors, ctx);

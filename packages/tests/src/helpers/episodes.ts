@@ -7,10 +7,17 @@ import type {
   EpisodeLoggerOptions,
   EpisodeMockPolicy,
   EpisodeStep,
+  RenderToStringOptions,
+  RenderToStringResult,
   Scenario,
   ScenarioStep,
 } from "@kumikijs/runtime";
-import { createEpisodeLogger, replayEpisodes, runScenario } from "@kumikijs/runtime";
+import {
+  createEpisodeLogger,
+  renderToString,
+  replayEpisodes,
+  runScenario,
+} from "@kumikijs/runtime";
 import { expect } from "vitest";
 import { withRoot } from "./dom.ts";
 import { loadApp, writeSource } from "./load.ts";
@@ -36,6 +43,20 @@ export function untimed(ep: EpisodeLogEntry): unknown {
     status: ep.status,
     steps: ep.steps.map(({ ts: _stepTs, ...step }) => step),
   };
+}
+
+/** What the server answers for `app`, and the bootstrap episode it keeps, as a log holds it. */
+export async function recordedRender(
+  app: AppShape,
+  options: RenderToStringOptions = {},
+): Promise<{ rendered: RenderToStringResult; recorded: EpisodeLogEntry }> {
+  const lines: string[] = [];
+  const rendered = await renderToString(app, {
+    ...options,
+    onEpisode: (ep) => lines.push(JSON.stringify(ep)),
+  });
+  expect(lines).toHaveLength(1);
+  return { rendered, recorded: JSON.parse(lines[0] as string) };
 }
 
 /** The slot values the recorded reducer produced — what a replay must land on. */

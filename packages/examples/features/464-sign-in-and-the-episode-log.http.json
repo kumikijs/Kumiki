@@ -1,0 +1,4 @@
+{
+  "POST /api/sign-in": { "json": { "token": "t-81f3", "name": "Yui" } },
+  "GET /api/inbox/unread": { "json": 3 }
+}

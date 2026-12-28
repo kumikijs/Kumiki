@@ -3,10 +3,9 @@ import { testFile } from "@kumikijs/cli";
 import { parseEpisodeLogText } from "@kumikijs/compiler/node";
 import { feature } from "@kumikijs/examples";
 import type { EpisodeLogEntry } from "@kumikijs/runtime";
-import { renderToString } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
-import { untimed } from "./helpers/episodes.ts";
+import { recordedRender, untimed } from "./helpers/episodes.ts";
 import { loadApp } from "./helpers/load.ts";
 
 const EXAMPLE = feature("401-replay-status-handler-result");
@@ -16,7 +15,7 @@ const [recorded] = parseEpisodeLogText(readFileSync(FIXTURE, "utf8")) as Episode
 
 describe("an `ssr.hydrate` bootstrap a reducer `app.http` names for a status opens", () => {
   it("has a fixture the SSR pass records when the init request answers 401", async () => {
-    const rendered = await renderToString(await loadApp(EXAMPLE), {
+    const { recorded: fresh } = await recordedRender(await loadApp(EXAMPLE), {
       providers: {
         "http.get": async () => ({
           kind: "err" as const,
@@ -24,8 +23,6 @@ describe("an `ssr.hydrate` bootstrap a reducer `app.http` names for a status ope
         }),
       },
     });
-    // Through JSON, because that is how an episode reaches the log.
-    const fresh = JSON.parse(JSON.stringify(rendered.bootstrapEpisode)) as EpisodeLogEntry;
     expect(untimed(fresh)).toEqual(untimed(defined(recorded, "the fixture's bootstrap")));
   });
 

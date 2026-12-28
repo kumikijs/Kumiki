@@ -802,6 +802,17 @@ FAIL  bootstrap-trimmed-of-its-entry-result (Nms)
   diff at:  episodes
 ```
 
+The copy of a bootstrap a page was served, `"withheld": true` ([runtime.md §10.5.1.1](./runtime.md#_10-5-1-1-bootstrap-episode-ssr-hydration)), holds none of its effects' values, so replay makes the writes it recorded and runs no reducer. A test over the log of a hydrated page judges the episodes after it from there, and fails `no-panics` or `no-errors` on what the copy says failed on the server. A log that holds nothing else **fails** the `episode-test`:
+
+```
+FAIL  a-page's-bootstrap-alone (Nms)
+  expected: at least one episode replayed
+  actual:   ep_0001: the copy of a bootstrap a page is served, which holds no effect's value to replay on
+  diff at:  episodes
+```
+
+To test the chain itself, record the episode `renderToString` hands its `onEpisode`.
+
 Either way the reducers that result reached did not run: `no-panics` / `no-errors` would hold over it, and `slots-equal` would name a slot they left unwritten. Record the log again.
 
 A `from-log` mock that finds nothing recorded left for an emit — the log lost the effect's `effect-end` or `effect-cancel` steps, or the program now emits the effect more often than the run did, or with an input the run did not — **fails** an `episode-test` too, after the checks above and ahead of every `expect`, and the report names the episode and the effect once for each such emit:

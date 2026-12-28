@@ -185,6 +185,7 @@ function receiverMemberResult(
       case "trim":
       case "replace":
       case "slice":
+      case "url-encode":
         return text();
       case "split":
         return list(text());

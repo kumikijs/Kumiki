@@ -22,6 +22,7 @@
 effect http-get cap=http.get
                 in={
                   url: Url,
+                  params: Map(Text, Text),
                   headers: Map(Text, Text),
                   query: Map(Text, Text),
                   decode: Decoder
@@ -31,6 +32,7 @@ effect http-get cap=http.get
 effect http-post cap=http.post
                  in={
                    url: Url,
+                   params: Map(Text, Text),
                    headers: Map(Text, Text),
                    query: Map(Text, Text),
                    body: HttpBody(T),
@@ -44,6 +46,13 @@ effect http-post cap=http.post
 `Decoded` と `T` は、ここでも [6.7](#_6-7-storage-effects) のストレージの宣言でも、プログラムが選ぶ型を表す：`Decoded` は応答を decode した先の型（`decode: Decoder.Json(User)` なら `User`）、`T` はリクエストが運ぶものの型 — 本文の `Json` が持つもの（[6.1.3](#_6-1-3-httpbody-型)）、または書き込みが保存しクエリが返す値 — である。プログラム自身の宣言は、その位置に自分の型を書く：`body: HttpBody(Note)`、`out=Result(User, HttpError)`。
 
 リクエストは、effect が何を宣言していても `HttpError` で失敗する（[6.1.4](#_6-1-4-decoder-型)、[6.4.1](#_6-4-1-挙動)）。そのため `http.get`・`http.post`・`http.put`・`http.patch`・`http.delete` の effect は、別名を介してでも、`HttpError` に代入可能な `E` を持つ `out=Result(T, E)` を宣言する：`HttpError` そのもの、その別名、またはそのフィールドのレコードである。`out=Result(Me, Text)` や `out=Me` のようなそれ以外の `out=` は **[E0307](./errors.md#e0307-err-type-not-http-error)** になる：届く失敗は宣言したものではなく、`app.http` は `HttpError` で失敗すると宣言した effect からしか status を振り向けない（[6.3.2](#_6-3-2-global-handling-of-401)）。`http.cancel` はリクエストを送らず、`out=Unit` を宣言する（[6.4](#_6-4-cancellation)）。
+
+`params` は `url` を埋める：`url` の中の `{name}` は、どこに何度書かれていても、その名前のエントリの値に置き換わる。値は `.url-encode` と同じくパーセントエンコードされる（[標準ライブラリ §2.2.6](./stdlib.md#_2-2-6-text)）。こうして埋めた値は、中身が何であっても、書かれたパスセグメント 1 つの中に収まる：`url: "/users/{id}"` の下で id が `a/b?c` なら `/users/a%2Fb%3Fc` へのリクエストになる。`"/users/" + id` なら、クエリの付いた別のパスへのリクエストになってしまう。どのエントリも埋めない `{name}` は書かれたまま送られ、検査から見えるものには警告が出る（[W0223](./errors.md#w0223-unfilled-path-param-warning)）。`url` が名指さないエントリは無視される。`params` が埋めるのはリクエストの `url` であって、`base-url` ではない。パスとして書かれた `url` は、`params` が何を持っていてもパスのままである：`team` が空で `user` が `evil.com` なら、`/{team}/{user}` はホスト `evil.com` ではなく、API のパス `//evil.com` へのリクエストになる。
+
+`.` と `..` は、どうエンコードしてもセグメントの名前にならない：URL は前者を取り除き、後者を手前のセグメントごとパスから取り除く。そのため、どちらもサーバーには届かず、リクエストを送る前に effect を `status` が `0` の `HttpError` で失敗させる：
+
+- `params` が `.` か `..` で埋めたセグメント：`{id} is "..", which names no path segment`
+- 名前のあるセグメントの後ろに `..` のセグメント（`%2e%2e` と書かれたものも含む）が続く URL。プログラムがどう組み立てたかは問わない：`"/users/../admin" climbs out of a path with ".."`。相対の `url` が `../data.json` のように `..` で始まるのは構わない。
 
 `query` は `http.*` のすべてのメソッド（get・post・put・patch・delete）で同じく URL のクエリ文字列として送られる。各エントリは URL エンコードされ（`URLSearchParams` による。空白は `+` に、値の中の `&` はエスケープされる）、`url` が既に持つクエリ文字列の後ろ・フラグメントの前に付け足される。空の `query` は `url` をそのまま残す。クエリ文字列中のエントリの順序は保証されないので、それに依存してはならない。
 
@@ -139,7 +148,7 @@ effect loadUser cap=http.get
                 out=Result(User, HttpError)
                 policy=latest-per-key($1)
                 retry=exponential(3, 200ms, 2.0)
-                map-request={url: apiBase + "/users/" + $1.show, decode: Decoder.Json(User)}
+                map-request={url: apiBase + "/users/{id}", params: {"id": $1.show}, decode: Decoder.Json(User)}
 
 reducer fetchUser
     on=ui.click(LoadBtn)
@@ -176,7 +185,7 @@ reducer added
 
 ### 6.3.1 グローバル header の注入 {#_6-3-1-injecting-global-headers}
 
-`app.http` で全 HTTP effect（`base-url` があるときはその origin へのもの — 後述）に自動付与する header を宣言できる：
+`app.http` で、アプリ自身の API（`base-url`、なければページの origin — 後述）へリクエストするすべての HTTP effect に自動付与する header を宣言できる：
 
 ```kumiki fragment
 app App
@@ -195,7 +204,7 @@ app App
 | http フィールド | 意味 | 評価タイミング |
 |---|---|---|
 | `base-url` | 相対 URL のベース — `Text`、または `Text` の上に作られた型（`Url`・`Email`・`Uuid` など） | リクエストごと |
-| `headers` | 全リクエストに付与（`base-url` があるときはその origin へのリクエストだけ — 後述）— リクエスト自身の `headers` と同じ `Map(Text, Text)` | リクエストごと |
+| `headers` | `base-url` の origin、なければページの origin へのリクエストすべてに付与（後述）— リクエスト自身の `headers` と同じ `Map(Text, Text)` | リクエストごと |
 | `timeout` | デフォルトタイムアウト。1 から 2147483647 のミリ秒数 — `Int` に代入可能なもの：`Int`・`Duration`・ユーザ定義の `nominal Int` | リクエストごと |
 | `credentials` | fetch の credentials モード（既定値は [§6.9](#_6-9-default-settings)。`base-url` があるときはその origin へのリクエストだけ — 後述）— `omit` / `same-origin` / `include` のいずれかの `Text` | リクエストごと |
 | `on-401` | 401 を受けた reducer（コンパイラが解決する — 未知の名前は [E0102](./errors.md#e0102-undef-reducer)） | コンパイル時に解決 |
@@ -213,7 +222,9 @@ app App
 
 `query` はこうして決まる URL に付け加える（[§6.1.2](#_6-1-2-standard-effect)）。
 
-`base-url` があるとき、`headers` と `credentials` は、ベースの origin — スキーム・ホスト・ポート — へのリクエストにだけ付く：ベースに連結した url と、その origin 上の絶対 url である。それ以外の origin へのリクエストにはグローバルなヘッダーが付かず、`credentials` は既定値（[§6.9](#_6-9-default-settings)）になるので、`headers` の中のトークンがベースの origin の外へ出ることはない。そのようなリクエストは、必要なものを自身の `headers` に書く。パスだけのベースと相対 url はページの origin 上にあり、URL として読めないベースには、リクエストが乗る origin がない。`base-url` がないときは、どちらもすべてのリクエストに付く。
+`headers` は、アプリ自身の API へのリクエストにだけ付く：`base-url` の origin — スキーム・ホスト・ポート — 、`base-url` がなければページの origin へのリクエストである。ベースに連結した url と、その origin 上の絶対 url がこれにあたる。URL として読めないベースには、リクエストが乗る origin がない。ベースがないかパスだけのときの相対 url は、`fetch` が読むとおりに document のベース URL に対して読まれるので、ページの `<base href>` が別の origin を名指さない限り、ページの origin 上にある。サンドボックスのフレームには origin がなく、その `about:srcdoc` は、ベース URL を受け継いだ元の origin の上にあるものとする。それ以外の origin へのリクエストにはグローバルなヘッダーが付かないので、`headers` の中のトークンがその origin の外へ出ることはない。そのようなリクエストは、必要なものを自身の `headers` に書く。したがって、ページと別の origin に API を持つアプリは、その origin を `base-url` に書く。書かなければ、ヘッダーを付けなかった最初のリクエストで、そのことを伝える警告がコンソールに出る。
+
+`credentials` も、`base-url` があれば同じ規則に従い、それ以外の origin へのリクエストでは既定値（[§6.9](#_6-9-default-settings)）になる。`base-url` がなければ、すべてのリクエストに付く：`credentials` が決めるのは、ブラウザが持つ cookie を送るかどうかだけであり、cookie はそれぞれ自分の origin にしか送られない。
 
 値を取るフィールドはすべて**式**であり、slot を読んでよい。4 つとも評価されるのは
 アプリの構築時ではなく**リクエストを行う時**である：slot を書く reducer は次の
@@ -350,7 +361,7 @@ effect loadCritical cap=http.get
 
 `N` は最初の 1 回を含め、送るリクエストすべてを数える。したがって `N` 回の試行は、リトライとしては最大 `N - 1` 回である。`exponential(3, 200ms, 2.0)` が送るのは最大 3 回で、1 回目はすぐに、2 回目は 1 回目の失敗から 200 ms 後に、3 回目は 2 回目の失敗から 400 ms 後に送る。最後の試行も失敗した effect は、その試行の `.err` を届ける。`N` が 1 または 0 なら、`none` と同じく 1 回だけ送る。
 
-HTTP の effect では、リトライは **5xx と接続エラーのみ**が対象である。4xx はリトライしない（仕様）。本文を読めなかった 2xx（[6.4.1](#_6-4-1-挙動)）、本文が JSON として壊れている 2xx、および decode した値を `T` が拒否した 2xx（[6.1.4](#_6-1-4-decoder-型)）もリトライしない。サーバーはすでにリクエストを受理しているので、リトライは同じ副作用をもう一度起こすだけになる。リクエストを送る前に失敗したリクエストも、`status` は接続エラーと同じ `0` だがリトライしない。送れないリクエスト本文（[6.1.3](#_6-1-3-httpbody-型)）や、どの decoder でもない `decode`（[6.1.4](#_6-1-4-decoder-型)）は、何度試しても同じように失敗する。
+HTTP の effect では、リトライは **5xx と接続エラーのみ**が対象である。4xx はリトライしない（仕様）。本文を読めなかった 2xx（[6.4.1](#_6-4-1-挙動)）、本文が JSON として壊れている 2xx、および decode した値を `T` が拒否した 2xx（[6.1.4](#_6-1-4-decoder-型)）もリトライしない。サーバーはすでにリクエストを受理しているので、リトライは同じ副作用をもう一度起こすだけになる。リクエストを送る前に失敗したリクエストも、`status` は接続エラーと同じ `0` だがリトライしない。`..` でパスから出る URL（[6.1.2](#_6-1-2-standard-effect)）、送れないリクエスト本文（[6.1.3](#_6-1-3-httpbody-型)）、どの decoder でもない `decode`（[6.1.4](#_6-1-4-decoder-型)）は、何度試しても同じように失敗する。
 
 `retry=` は `http.cancel` 以外のどの effect でも受理され、読むのは `.err` に届く形の err である。それに数値の `status` があれば上の規則どおりに決まるので、HTTP またはカスタム capability のホストの provider が返す `{status: 404, …}` はリトライせず、`{status: 503, …}` はリトライする。**数値の `status` を持たない err は、内容にかかわらずリトライする。** ストレージ・セッション・IndexedDB の effect が失敗として渡す `Text`（[6.7](#_6-7-storage-effects)）はすべてこれにあたる。そこではホストの provider の失敗も同じで、err は先に `Text` として読まれるので、中の `status` は数えない。`{message: "denied"}` のようなカスタム capability の err もそうである。そのような err からは、過ぎ去る失敗と繰り返す失敗を見分けられない。したがって、次の試行で結果が変わりうる effect にだけ `retry=` を宣言する：容量が尽きたストレージは N 回すべて失敗し、`.err` は最後の試行まで届かない。例外を投げた invoke と、`{kind, value}` でない答えは、どの capability でもリトライしない（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）。
 
@@ -370,7 +381,8 @@ effect loadUser cap=http.get
                 out=Result(User, HttpError)
                 policy=latest-per-key($1)
                 map-request={
-                    url: apiBase + "/users/" + $1.show,
+                    url: apiBase + "/users/{id}",
+                    params: {"id": $1.show},
                     headers: {},
                     query: {},
                     decode: Decoder.Json(User)
@@ -385,8 +397,8 @@ effect loadUser cap=http.get
 
 | capability | リクエストのフィールド | 必須 |
 |---|---|---|
-| `http.get` | `url`, `headers`, `query`, `decode` | `base-url` がなければ `url` |
-| `http.post`, `http.put`, `http.patch`, `http.delete` | `url`, `headers`, `query`, `body`, `decode` | `base-url` がなければ `url` |
+| `http.get` | `url`, `params`, `headers`, `query`, `decode` | `base-url` がなければ `url` |
+| `http.post`, `http.put`, `http.patch`, `http.delete` | `url`, `params`, `headers`, `query`, `body`, `decode` | `base-url` がなければ `url` |
 | `storage.read`, `session.read` | `key`, `decode` | `key` |
 | `storage.write`, `session.write` | `key`, `value` | `key` |
 | `key` を持つ `indexed.read`（`indexed-read`） | `store`, `key`, `decode` | `store`, `key` |
@@ -627,13 +639,13 @@ app App
 
 ### 6.10.3 機微情報の slot 注意
 
-slot は episode log に**含まれる**。パスワード等を slot に置く場合は `volatile=true` を指定する：
+episode log は、slot への書き込みと、effect に渡したものとその答えを記録する。パスワードやトークンなどを持つ slot は `volatile` と宣言する：
 
 ```kumiki fragment
 slot password : Text   volatile   = ""   # episode log に書き込まれない、リロードでも消える
 ```
 
-`volatile` slot は永続化対象から外れる。
+`volatile` slot は永続化対象から外れる。ログでは、そのテキストが effect に渡るところと、イベントや答えがそれを運んできたところにも、代わりに `"[volatile]"` が置かれる（[runtime.md §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)）。それから作ったテキストはそのまま書かれるので、effect にはトークンそのものを渡し、`"Bearer " + $1` はその `map-request` に書く。
 
 ---
 
@@ -646,8 +658,10 @@ slot password : Text   volatile   = ""   # episode log に書き込まれない�
 | Decoder で型安全 decode | JSON.parse → as でキャストする慣習を排除 |
 | 4xx はリトライしない | 4xx はクライアント側の問題なので無意味な再試行を避ける |
 | status のない err はリトライする | もう一度試せば結果が変わりうるかを知るのは作者だけであり、それを伝える手段が `retry=` である |
+| `params` が url を埋め、`..` を含む url は送らない | データから来た値は値のままにする：`+` で連結すると、id が API の別のリソースを指し、訪問者自身の権限で要求しうる |
+| グローバルなヘッダーは 1 つの origin に留まる | ヘッダーはたいていトークンであり、データから来た url はどのホストも指しうる |
 | HTTP-only cookie 推奨 | XSS リスクを構造で減らす |
-| `volatile` slot | パスワードが log に残るバグを構造で防ぐ |
+| `volatile` slot | slot への書き込みと、effect へ渡る途中のテキストの両方で、パスワードを log に残さない |
 
 ---
 

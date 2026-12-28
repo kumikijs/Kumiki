@@ -116,7 +116,7 @@ export {
 } from "./core.ts";
 export { type DispatchTarget, dispatchFault } from "./dispatch-check.ts";
 export { installConfirm } from "./effects-confirm.ts";
-export { httpFetch } from "./effects-http.ts";
+export { httpFetch, type RequestTarget, requestUrl } from "./effects-http.ts";
 export {
   type IndexedDbCfg,
   type IndexedDbStore,
@@ -153,13 +153,15 @@ export {
   type EpisodeStep,
   type EpisodeTrigger,
   isUnhandledPanic,
+  type PanicReport,
   type PanicStep,
   type SlotDiff,
+  type VolatileValues,
 } from "./episode.ts";
 export type { JoinedWrite } from "./joined-writes.ts";
 export { navigateFault } from "./navigate-check.ts";
 export { RUNTIME_OVERLAY_SELECTORS, TOAST_STACK_SELECTOR } from "./overlays.ts";
-export { routing } from "./router.ts";
+export { linkTarget, routing } from "./router.ts";
 export {
   partialMatch,
   readDottedPath,

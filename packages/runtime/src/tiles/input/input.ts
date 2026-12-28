@@ -3,6 +3,7 @@ import {
   applyControlState,
   bindDataset,
   clearBindDataset,
+  controlPayload,
   IME_COMPOSING,
   INPUT_STATE,
   type InputHandlers,
@@ -69,7 +70,7 @@ export const inputTile: TileRenderer<"input"> = (node) => {
       const app = liveApp(inp);
       if (app) writeBind(app, inp, state.bind, state.bindPath, inp.value, state.parse);
     }
-    if (state?.onInput) state.onInput({ ...(state.el ?? {}), value: inp.value });
+    if (state?.onInput) state.onInput(controlPayload(inp, state, { value: inp.value }));
   });
   inp.addEventListener("change", () => {
     const state = INPUT_STATE.get(inp);
@@ -83,9 +84,9 @@ export const inputTile: TileRenderer<"input"> = (node) => {
           if (f) files.push({ name: f.name, size: f.size, type: f.type, _file: f });
         }
       }
-      state.onChange({ ...(state.el ?? {}), files });
+      state.onChange(controlPayload(inp, state, { files }));
     } else {
-      state.onChange({ ...(state.el ?? {}), value: inp.value });
+      state.onChange(controlPayload(inp, state, { value: inp.value }));
     }
   });
   applyControlState(inp, node.props);

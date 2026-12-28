@@ -21,7 +21,7 @@ import {
 } from "./core.ts";
 
 export { initEmit, slotInitial } from "./core/initial.ts";
-export { emitId, entryKey, isEntryOf as setHas } from "./core.ts";
+export { emitId, entryKey, isEntryOf as setHas, percentEncoded } from "./core.ts";
 
 /**
  * How a Map's keys or a Set's members read back from the object keys they are stored under.

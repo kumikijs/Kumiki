@@ -39,6 +39,7 @@
 |---|---|
 | ルーティング・パラメータ・404 | [18-routing](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/18-routing.kumiki) |
 | HTTP からデータ取得 | [19-effect-http](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/19-effect-http.kumiki) |
+| 値を URL に入れる | [463-values-in-a-url](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/463-values-in-a-url.kumiki) |
 | localStorage に永続化 | [20-effect-storage](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/20-effect-storage.kumiki) |
 | 定期実行（タイマー） | [21-timer](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/21-timer.kumiki) |
 | プログラムを複数のファイルに分ける | [453-program-in-several-files](https://github.com/kumikijs/Kumiki/tree/main/packages/examples/features/453-program-in-several-files.kumiki) |

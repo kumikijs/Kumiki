@@ -279,7 +279,7 @@ function formatStep(step: EpisodeStep): string {
       const diffs = step["slot-diffs"]
         .map((d) => `${d.name}: ${safeStringify(d.before, 0)} → ${safeStringify(d.after, 0)}`)
         .join(", ");
-      return `[reducer] ${step.name}${diffs ? `  ${diffs}` : ""}`;
+      return `[reducer] ${step.name}${diffs ? `  ${diffs}` : ""}${step.refused ? "  (refused)" : ""}`;
     }
     case "bind": {
       const diffs = step["slot-diffs"]

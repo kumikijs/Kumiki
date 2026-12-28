@@ -24,7 +24,7 @@ effect loadTheme cap=http.get
                  in=Text
                  out=Result(Text, HttpError)
                  policy=latest-per-key($1)
-                 map-request={url: "/theme/" + $1, decode: Decoder.Text}
+                 map-request={url: "/theme/{name}", params: {"name": $1}, decode: Decoder.Text}
 
 effect loadQuote cap=http.get
                  in=Unit

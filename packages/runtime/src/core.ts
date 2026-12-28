@@ -40,6 +40,7 @@ export {
   type PathGap,
   type PathSegment,
 } from "./core/path.ts";
+export { fillNames, percentEncoded } from "./core/path-template.ts";
 export { PatchRequiresRebuild } from "./core/reconcile.ts";
 export {
   failedRefinement,
@@ -159,4 +160,5 @@ export {
   type UnmatchableCancel,
 } from "./core/types.ts";
 export { valueEqual } from "./core/value-equal.ts";
+export { eventPayload, typedVolatile } from "./core/volatile-control.ts";
 export type { EnvRead, EnvReadKind, PanicCategory, PanicCauseLink } from "./episode.ts";

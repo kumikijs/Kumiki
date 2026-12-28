@@ -21,6 +21,7 @@ import {
   propsKey,
 } from "./context.ts";
 import { jsOfExpr, showAttrJs, showEachJs, showJs } from "./expr.ts";
+import { isVolatileTile } from "./volatile-tiles.ts";
 
 export function keyFor(t: TileExpr & { kind: "TileCall" }, ctx: EvalCtx): string | null {
   const key = propValue(t, "key", ctx);
@@ -150,7 +151,10 @@ export function propsFor(
   explicitByHandler: HandlerWiring = explicitHandlers(t),
   at?: string,
 ): NodeProps {
-  const { entries, payload, wired } = writtenProps(t, ctx, enclosingTiles, explicitByHandler, at);
+  const written = writtenProps(t, ctx, enclosingTiles, explicitByHandler, at);
+  const { entries, payload, reducers } = written;
+  const wired = reducers.length > 0;
+  if (isVolatileTile(t, reducers, ctx)) entries.push("_volatile: true");
   return { js: propsJs(entries, wired ? payload : []), wired };
 }
 
@@ -182,7 +186,7 @@ function writtenProps(
   enclosingTiles: EnclosingTiles | undefined,
   explicitByHandler: HandlerWiring,
   at: string | undefined,
-): { entries: string[]; payload: string[]; wired: boolean } {
+): { entries: string[]; payload: string[]; reducers: string[] } {
   const entries: string[] = at === undefined ? [] : [`_at: ${JSON.stringify(at)}`];
   const aria: AriaParts = { map: null, direct: [] };
   const data: Array<[attr: string, value: Expr]> = [];
@@ -206,6 +210,12 @@ function writtenProps(
   }
 
   const emittedHandlers = new Set<string>();
+  const reducers: string[] = [];
+  const wire = (handlerName: string, names: string[]): void => {
+    entries.push(`${handlerName}: ${handlerRef(names)}`);
+    emittedHandlers.add(handlerName);
+    reducers.push(...names);
+  };
   const pushHandler = (ev: UiEventKind | null, handlerName: string): void => {
     const explicit = explicitByHandler.get(handlerName) ?? [];
     const implicit: string[] =
@@ -221,17 +231,14 @@ function writtenProps(
         : [];
     const names = inDefinitionOrder([...explicit, ...implicit], ctx);
     if (names.length === 0) return;
-    entries.push(`${handlerName}: ${handlerRef(names)}`);
-    emittedHandlers.add(handlerName);
+    wire(handlerName, names);
   };
   for (const lift of UI_LIFTS) {
     if (lift.tiles !== null && !lift.tiles.has(t.name)) continue;
     pushHandler(lift.ev, lift.handler);
   }
   for (const [handlerName, names] of explicitByHandler) {
-    if (emittedHandlers.has(handlerName)) continue;
-    entries.push(`${handlerName}: ${handlerRef(inDefinitionOrder(names, ctx))}`);
-    emittedHandlers.add(handlerName);
+    if (!emittedHandlers.has(handlerName)) wire(handlerName, inDefinitionOrder(names, ctx));
   }
   const payload: string[] = [];
   // Style, as the `style` block is, and no data for a reducer.
@@ -258,5 +265,5 @@ function writtenProps(
     payload.push(`aria: ${mergedAria(aria, ctx, false)}`);
   }
   if (data.length > 0) entries.push(`"data-*": ${dataAttrsJs(data, ctx)}`);
-  return { entries, payload, wired: emittedHandlers.size > 0 };
+  return { entries, payload, reducers };
 }

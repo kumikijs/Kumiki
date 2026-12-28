@@ -373,7 +373,7 @@ init-expr   ::= literal | record-literal | collection-literal | builtin-call
 |---|---|
 | (なし) | ホットリロード時に維持・永続化対象 |
 | `transient` | ホットリロード時に破棄 |
-| `volatile` | episode log に書かれない、ホットリロード時に破棄 |
+| `volatile` | episode log に書かれない（そのテキストを effect やイベントが運ぶところでも書かれない。[Runtime §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)）、ホットリロード時に破棄 |
 
 modifier は最大 1 つ。`volatile` は `transient` がすることをすべて含むので、両方を並べても `volatile` 単独が言っていない事は何も言わない。
 
@@ -498,7 +498,7 @@ effect loadUser  cap=http.get
                  out=Result(User, HttpError)
                  policy=latest-per-key($1)
                  retry=exponential(3, 200ms, 2.0)
-                 map-request={url: "/api/users/" + $1.show, decode: Decoder.Json(User)}
+                 map-request={url: "/api/users/{id}", params: {"id": $1.show}, decode: Decoder.Json(User)}
 
 effect persist   cap=storage.write
                  in=Map(TodoId, Todo)

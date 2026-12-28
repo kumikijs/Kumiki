@@ -1,0 +1,3 @@
+{
+  "GET /notes/a%2Fb%3Fc": { "json": { "name": "a/b?c", "body": "the note a/b?c" } }
+}

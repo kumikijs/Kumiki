@@ -78,6 +78,10 @@ app Todos
     init   = [loadTodos()]
 ```
 
+A value goes into a URL through `params`, which encodes it, not joined on with `+`:
+`link(to="/todos/{id}", params={"id": id.show}, text="Open")`, and the same `{id}` and `params` in a
+`navigate`'s `path` and an HTTP request's `url`.
+
 A path no route matches shows a built-in "Not found" page; `"/404" -> NotFound` in `routes` puts a
 tile of the app's own there.
 
@@ -166,6 +170,8 @@ Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` exp
 - **Duration literals** (`300ms`, `5s`, `1m`; there is no `h`) are written in effect policies,
   `retry=` and `timer(…)`; in an expression, use `Duration.h(1)`.
 - **Lambdas** use positional binders: `$1`, `$2` (`$2` is the value when iterating a `Map`).
+- **A password or a token goes in a `volatile` slot** (`slot password : Text volatile = ""`): the
+  episode log hides its text, and a hot reload drops it.
 - **Events** carry `$el` (the element's data), `$event`, and in route reducers `$route`.
 - **Form validation lives in the type.** Put the rule on the slot or record field
   (`Text where nonempty`, `Int where between(13, 120)`), bind the input, and show

@@ -21,6 +21,8 @@ export type GenCtx = {
   usedIcons: Set<string>;
   /** Whether the generated code reads the `route` slot (set during generation). */
   readsRoute: boolean;
+  /** Whether the generated code fills a link's target when it renders (set during generation). */
+  buildsLinkTarget: boolean;
   refinements: NestedRefinements;
   decoders: Decoders;
   usedReaders: Set<ParseReading>;
@@ -41,6 +43,8 @@ export type EvalCtx = {
    * the value in `_live`.
    */
   pendingWrites?: PendingWrites;
+  /** Of the names in scope, those that hold something of a `volatile` slot. */
+  volatileBinds?: ReadonlySet<string>;
 };
 
 export type PendingWrites = ReadonlySet<string> | undefined;
@@ -56,7 +60,9 @@ export function makeEvalCtx(
 }
 
 export function childCtx(ctx: EvalCtx): EvalCtx {
-  return makeEvalCtx(ctx.gen, ctx.localBinds, ctx.pendingWrites);
+  const child = makeEvalCtx(ctx.gen, ctx.localBinds, ctx.pendingWrites);
+  if (ctx.volatileBinds) child.volatileBinds = ctx.volatileBinds;
+  return child;
 }
 
 /** A copy of `ctx` with `name` declared in it — see {@link declareBind}. */
@@ -69,6 +75,9 @@ export function addBind(ctx: EvalCtx, name: string): EvalCtx {
 export function declareBind(ctx: EvalCtx, name: string): string {
   const js = freshBinding(ctx.localBinds, name);
   ctx.localBinds.set(name, js);
+  if (ctx.volatileBinds?.has(name)) {
+    ctx.volatileBinds = new Set([...ctx.volatileBinds].filter((held) => held !== name));
+  }
   return js;
 }
 
@@ -144,6 +153,7 @@ export const EMITTED_MODULE_BINDINGS: readonly string[] = [
   "routing",
   ...Object.keys(CORE_PARTS),
   "httpFetch",
+  "linkTarget",
   "installToast",
   "installConfirm",
   "storageRead",

@@ -136,6 +136,7 @@ describe("a member whose result the receiver decides resolves to that result", (
     "txt.trim",
     'txt.replace("a", "b")',
     "txt.slice(0, 1)",
+    "txt.url-encode",
   ])("%s is a Text", (expr) => {
     expect(rejects("Int", expr)).toBe(true);
   });

@@ -4,10 +4,11 @@ import type {
   EpisodeLogEntry,
   EpisodeStep,
 } from "@kumikijs/runtime";
-import { KumikiPanic, renderToString, withEnvRecord, withEnvReplay } from "@kumikijs/runtime";
+import { KumikiPanic, withEnvRecord, withEnvReplay } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import * as _stdlibCore from "../src/stdlib.ts";
 import { bareApp } from "./helpers/app.ts";
+import { recordedRender } from "./helpers/bootstrap.ts";
 import {
   type ReplayableApp,
   recordDispatch,
@@ -317,10 +318,10 @@ describe("the other two recording paths", () => {
       ],
       root: () => ({ kind: "text", text: "" }),
     });
-    const rendered = await renderToString(app, {
+    const { recorded } = await recordedRender(app, {
       providers: { "http.get": async () => ({ kind: "ok", value: null }) },
     });
-    const step = rendered.snapshot.bootstrap.steps.find((s) => s.kind === "reducer") as
+    const step = recorded.steps.find((s) => s.kind === "reducer") as
       | Extract<EpisodeStep, { kind: "reducer" }>
       | undefined;
     expect(step?.name).toBe("booted");

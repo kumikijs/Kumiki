@@ -7,10 +7,11 @@ import type {
   ReducerSpec,
   ReplayEvent,
 } from "@kumikijs/runtime";
-import { _stdlibTest, createEpisodeLogger, hydrate, renderToString } from "@kumikijs/runtime";
+import { _stdlibTest, createEpisodeLogger, hydrate } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as _stdlibCore from "../src/stdlib.ts";
 import { lifecycleReducer } from "./helpers/app.ts";
+import { recordedRender } from "./helpers/bootstrap.ts";
 import { captureConsole } from "./helpers/console.ts";
 import { freshRoot } from "./helpers/dom.ts";
 import {
@@ -573,9 +574,14 @@ describe("replay of a server-rendered bootstrap, where the server told no app.er
   ])("tells none after $failure", async (row) => {
     const liveSeen: Seen[] = [];
     const live = shaped(row.shape, liveSeen);
-    const rendered = await renderToString(live);
+    const { rendered, recorded: bootstrapEpisode } = await recordedRender(live);
     const root = freshRoot();
-    const hydrated = hydrate(live, root, rendered, { episodeLogger: createEpisodeLogger() });
+    const hydrated = hydrate(
+      live,
+      root,
+      { ...rendered, bootstrapEpisode },
+      { episodeLogger: createEpisodeLogger() },
+    );
     const recorded = hydrated.episodes();
     hydrated.dispose();
     root.remove();

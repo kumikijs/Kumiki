@@ -22,6 +22,7 @@ A program declares its own effect against the capability. The shape below is the
 effect http-get cap=http.get
                 in={
                   url: Url,
+                  params: Map(Text, Text),
                   headers: Map(Text, Text),
                   query: Map(Text, Text),
                   decode: Decoder
@@ -31,6 +32,7 @@ effect http-get cap=http.get
 effect http-post cap=http.post
                  in={
                    url: Url,
+                   params: Map(Text, Text),
                    headers: Map(Text, Text),
                    query: Map(Text, Text),
                    body: HttpBody(T),
@@ -44,6 +46,13 @@ effect http-post cap=http.post
 `Decoded` and `T` stand for types the program chooses, here and in the storage declarations of [6.7](#_6-7-storage-effects): `Decoded` is the type the answer is decoded into (`User`, for `decode: Decoder.Json(User)`), and `T` the type of what the request carries — what a body's `Json` holds ([6.1.3](#_6-1-3-the-httpbody-type)), or the value a write stores and a query answers. A program's own declaration writes its types in their place: `body: HttpBody(Note)`, `out=Result(User, HttpError)`.
 
 Every request fails with an `HttpError` ([6.1.4](#_6-1-4-the-decoder-type), [6.4.1](#_6-4-1-behavior)), whatever the effect declares, so an effect on `http.get`, `http.post`, `http.put`, `http.patch` or `http.delete` declares `out=Result(T, E)`, through any alias, with an `E` assignable to `HttpError`: `HttpError` itself, an alias of it, or a record of its fields. Any other `out=`, such as `out=Result(Me, Text)` or `out=Me`, is **[E0307](./errors.md#e0307-err-type-not-http-error)**: the failure that arrives is not the one it declares, and `app.http` routes a status only from an effect declared to fail with an `HttpError` ([6.3.2](#_6-3-2-global-handling-of-401)). `http.cancel` sends no request; it declares `out=Unit` ([6.4](#_6-4-cancellation)).
+
+`params` fills `url`: each `{name}` in it, wherever and however often it is written, is replaced by the entry of that name, percent-encoded as `.url-encode` writes it ([Standard Library §2.2.6](./stdlib.md#_2-2-6-text)). A value so filled stays in the one path segment it is written in, whatever it holds: under `url: "/users/{id}"`, the id `a/b?c` requests `/users/a%2Fb%3Fc`, where `"/users/" + id` would request another path, with a query. A `{name}` no entry fills is sent as written, and the check warns of one it can see ([W0223](./errors.md#w0223-unfilled-path-param-warning)); an entry `url` does not name is ignored. `params` fills the request's `url` and not the `base-url`. A `url` written as a path stays one whatever `params` holds: with an empty `team`, `/{team}/{user}` requests the path `//evil.com` of the API for the user `evil.com`, and not the host `evil.com`.
+
+No encoding makes `.` or `..` the name of a segment: a URL drops the first, and takes the second out of the path together with the segment before it. So neither reaches the server, and both fail the effect before any request is sent, with an `HttpError` whose `status` is `0`:
+
+- a segment that `params` fills with `.` or `..`: `{id} is "..", which names no path segment`;
+- a URL in which a `..` segment, written so or as `%2e%2e`, follows a named one, however the program built it: `"/users/../admin" climbs out of a path with ".."`. A relative `url` may still start with `..`, as `../data.json` does.
 
 `query` is sent as the URL's query string, by every `http.*` method alike (get, post, put, patch and delete): each entry is URL-encoded (`URLSearchParams`, so a space becomes `+` and an `&` inside a value is escaped) and appended to `url`, after any query string `url` already carries and before a fragment. An empty `query` leaves `url` as written. The order of the entries in the query string is not guaranteed; do not rely on it.
 
@@ -139,7 +148,7 @@ effect loadUser cap=http.get
                 out=Result(User, HttpError)
                 policy=latest-per-key($1)
                 retry=exponential(3, 200ms, 2.0)
-                map-request={url: apiBase + "/users/" + $1.show, decode: Decoder.Json(User)}
+                map-request={url: apiBase + "/users/{id}", params: {"id": $1.show}, decode: Decoder.Json(User)}
 
 reducer fetchUser
     on=ui.click(LoadBtn)
@@ -176,7 +185,7 @@ reducer added
 
 ### 6.3.1 Injecting Global Headers
 
-In `app.http` you can declare headers that are automatically applied to all HTTP effects (under a `base-url`, to those on its origin — see below):
+In `app.http` you can declare headers that are automatically applied to every HTTP effect that requests the app's own API (its `base-url`, or the page's origin — see below):
 
 ```kumiki fragment
 app App
@@ -195,7 +204,7 @@ app App
 | http field | Meaning | Evaluated |
 |---|---|---|
 | `base-url` | Base for relative URLs — a `Text` or a type built on `Text` (`Url`, `Email`, `Uuid`, …) | per request |
-| `headers` | Applied to every request (under a `base-url`, only to its origin — below) — a `Map(Text, Text)`, the type of a request's own `headers` | per request |
+| `headers` | Applied to every request to the `base-url`'s origin, or the page's where there is none (below) — a `Map(Text, Text)`, the type of a request's own `headers` | per request |
 | `timeout` | Default timeout, a number of milliseconds from 1 to 2147483647 — anything assignable to `Int`: an `Int`, a `Duration`, a user `nominal Int` | per request |
 | `credentials` | fetch credentials mode (default in [§6.9](#_6-9-default-settings); under a `base-url`, only to its origin — below) — a `Text`, one of `omit` / `same-origin` / `include` | per request |
 | `on-401` | Reducer that receives a 401 (resolved by the compiler — an unknown name is [E0102](./errors.md#e0102-undef-reducer)) | resolved at compile time |
@@ -213,7 +222,9 @@ app App
 
 `query` is appended to the URL this gives ([§6.1.2](#_6-1-2-standard-effect)).
 
-With a `base-url`, `headers` and `credentials` go only with a request to the base's origin — its scheme, host and port: a url joined to the base, or an absolute url on that origin. A request to any other origin carries no global header and the default `credentials` ([§6.9](#_6-9-default-settings)), so a token in `headers` never leaves the base's origin; such a request names what it needs in its own `headers`. A path-only base and a relative url are on the page's origin, and a base that cannot be read as a URL has no origin a request is on. With no `base-url`, both go with every request.
+`headers` go only with a request to the app's own API: one on the origin of the `base-url` — its scheme, host and port — or, with no `base-url`, on the page's. That is a url joined to the base, or an absolute url on that origin; a base that cannot be read as a URL has no origin a request is on. A relative url, with no base or a path-only one, is read as `fetch` reads it, against the document's base URL, so it is on the page's origin unless a `<base href>` in the page names another. A sandboxed frame has no origin, and its `about:srcdoc` stands on the one it takes its base URL from. A request to any other origin carries no global header, so a token in `headers` never leaves that origin; such a request names what it needs in its own `headers`. An app whose API is on another origin than its page therefore writes that origin as its `base-url`; where it writes none, the first request the headers are withheld from logs a console warning that says so.
+
+`credentials` follow the same rule under a `base-url`, and a request to any other origin has the default ones ([§6.9](#_6-9-default-settings)). With no `base-url` they go with every request: they only say whether the browser sends the cookies it holds, each of which goes to its own origin alone.
 
 Every field that takes a value takes an **expression**, and may read a slot. All
 four are evaluated **when a request is made**, not when the app is built: a
@@ -357,7 +368,7 @@ effect loadCritical cap=http.get
 
 `N` counts every request sent, the first included, so `N` attempts are at most `N - 1` retries. `exponential(3, 200ms, 2.0)` sends at most three: the first at once, the second 200 ms after the first fails, and the third 400 ms after the second fails. An effect whose last attempt fails delivers that attempt's `.err`. An `N` of 1 or 0 sends one request, as `none` does.
 
-On an HTTP effect, retries only target **5xx and connection errors**. 4xx is not retried (by specification), and neither is a 2xx whose body cannot be read ([6.4.1](#_6-4-1-behavior)), does not parse as JSON, or holds a value `T` refuses ([6.1.4](#_6-1-4-the-decoder-type)): the server already accepted the request, so a retry would duplicate its effect. Nor is a request that fails before it is sent, though its `status` is `0` as a connection error's is: a request body that cannot be sent ([6.1.3](#_6-1-3-the-httpbody-type)) or a `decode` that is no decoder ([6.1.4](#_6-1-4-the-decoder-type)) fails every attempt the same way.
+On an HTTP effect, retries only target **5xx and connection errors**. 4xx is not retried (by specification), and neither is a 2xx whose body cannot be read ([6.4.1](#_6-4-1-behavior)), does not parse as JSON, or holds a value `T` refuses ([6.1.4](#_6-1-4-the-decoder-type)): the server already accepted the request, so a retry would duplicate its effect. Nor is a request that fails before it is sent, though its `status` is `0` as a connection error's is: a url that climbs out of its path with a `..` ([6.1.2](#_6-1-2-standard-effect)), a request body that cannot be sent ([6.1.3](#_6-1-3-the-httpbody-type)) and a `decode` that is no decoder ([6.1.4](#_6-1-4-the-decoder-type)) each fail every attempt the same way.
 
 `retry=` is accepted on every effect but an `http.cancel` one, and what it reads is the err as `.err` would get it: a numeric `status` in it decides as above, so the `{status: 404, …}` a host provider of an HTTP or a custom capability answers is not retried, and its `{status: 503, …}` is. **An err with no numeric `status` is retried, whatever it says.** That is every `Text` a storage, session or indexed effect fails with ([6.7](#_6-7-storage-effects)), a host provider's failure there included, since its err is read as its `Text` first and a `status` in it does not count, and a custom capability's err such as `{message: "denied"}`. Nothing in such an err tells a failure that passes from one that comes back, so declare `retry=` there only for an effect whose next attempt can go differently: a full store fails all N attempts, and its `.err` waits for the last of them. An invoke that throws and an answer that is not `{kind, value}` are not retried on any capability ([stdlib §2.5](./stdlib.md#_2-5-standard-capabilities)).
 
@@ -377,7 +388,8 @@ effect loadUser cap=http.get
                 out=Result(User, HttpError)
                 policy=latest-per-key($1)
                 map-request={
-                    url: apiBase + "/users/" + $1.show,
+                    url: apiBase + "/users/{id}",
+                    params: {"id": $1.show},
                     headers: {},
                     query: {},
                     decode: Decoder.Json(User)
@@ -392,8 +404,8 @@ What `map-request` builds is the request its capability's built-in handler reads
 
 | capability | request fields | needed |
 |---|---|---|
-| `http.get` | `url`, `headers`, `query`, `decode` | `url`, with no `base-url` |
-| `http.post`, `http.put`, `http.patch`, `http.delete` | `url`, `headers`, `query`, `body`, `decode` | `url`, with no `base-url` |
+| `http.get` | `url`, `params`, `headers`, `query`, `decode` | `url`, with no `base-url` |
+| `http.post`, `http.put`, `http.patch`, `http.delete` | `url`, `params`, `headers`, `query`, `body`, `decode` | `url`, with no `base-url` |
 | `storage.read`, `session.read` | `key`, `decode` | `key` |
 | `storage.write`, `session.write` | `key`, `value` | `key` |
 | `indexed.read` with a `key` (`indexed-read`) | `store`, `key`, `decode` | `store`, `key` |
@@ -634,13 +646,13 @@ app App
 
 ### 6.10.3 Caution for Sensitive Information in slots
 
-slots **are included** in the episode log. When placing a password or the like in a slot, specify `volatile=true`:
+The episode log records what is written to a slot, and what an effect is given and answers. Declare a slot that holds a password, a token or the like `volatile`:
 
 ```kumiki fragment
 slot password : Text   volatile   = ""   # not written to the episode log, cleared on reload too
 ```
 
-A `volatile` slot is excluded from persistence.
+A `volatile` slot is excluded from persistence. In the log, `"[volatile]"` also stands in place of its text where an effect is given it and where an event or an answer brought it ([runtime.md §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)). A text made from it is written as it is, so give the effect the token itself, and write `"Bearer " + $1` in its `map-request`.
 
 ---
 
@@ -653,8 +665,10 @@ A `volatile` slot is excluded from persistence.
 | Type-safe decode via Decoder | Eliminates the JSON.parse → as cast convention |
 | Don't retry 4xx | 4xx is a client-side problem, so avoid pointless retries |
 | Retry an err that has no status | Only the author knows whether another attempt can go differently, and `retry=` is how they say so |
+| `params` fills a url, and a `..` in one sends nothing | A value from data stays a value: joined with `+`, an id could name another resource of the API, asked for with the visitor's own rights |
+| Global headers stay on one origin | The header is usually a token, and a url from data can name any host |
 | Recommend HTTP-only cookies | Structurally reduces XSS risk |
-| `volatile` slot | Structurally prevents the bug of a password remaining in the log |
+| `volatile` slot | Keeps a password out of the log, both the slot's own writes and the text on its way to an effect |
 
 ---
 

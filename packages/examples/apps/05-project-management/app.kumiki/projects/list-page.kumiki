@@ -21,7 +21,7 @@ reducer createProject
         }
         draftProject := {name: "", description: "", color: "#0070f3"}
         emit saveProjects(projects)
-        emit navigate({path: "/projects/" + pid.show, params: {}, query: {}})
+        emit navigate({path: "/projects/{id}", params: {"id": pid.show}, query: {}})
 
 tile ArchiveProjectBtn   = button(text="Archive") {variant: "ghost"}
 tile UnarchiveProjectBtn = button(text="Unarchive") {variant: "ghost"}
@@ -49,7 +49,7 @@ tile ProjectCard
     = card(
         column(
           row(
-            link(to="/projects/" + $1.show) {text: projects[$1].name, size: "lg", weight: "bold"},
+            link(to="/projects/{id}", params={"id": $1.show}) {text: projects[$1].name, size: "lg", weight: "bold"},
             text(if projects[$1].archived then "Archived" else "") {color: "muted", size: "sm"}
           ) {justify: "between"},
           text(projects[$1].description) {color: "muted"},
@@ -59,7 +59,7 @@ tile ProjectCard
             text(projectTaskCount(tasks, $1).show + " total") {color: "muted", size: "sm"}
           ) {gap: "md"},
           row(
-            link(to="/projects/" + $1.show) {text: "Open"},
+            link(to="/projects/{id}", params={"id": $1.show}) {text: "Open"},
             if projects[$1].archived
               then UnarchiveProjectBtn {projectId: $1}
               else ArchiveProjectBtn {projectId: $1},

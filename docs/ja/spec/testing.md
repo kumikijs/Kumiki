@@ -599,6 +599,17 @@ FAIL  bootstrap-trimmed-of-its-entry-result (Nms)
   diff at:  episodes
 ```
 
+ページに配信された bootstrap の写し、すなわち `"withheld": true` の付いたもの（[ランタイム §10.5.1.1](./runtime.md#_10-5-1-1-bootstrap-episode-ssr-hydration)）は effect の値を 1 つも持たないので、replay は記録された書き込みを行い、reducer は走らせない。hydrate されたページのログの上のテストは、その後の episode をそこから判定し、サーバーで失敗したと写しが述べるものがあれば `no-panics` や `no-errors` で失敗する。それしか持たないログは `episode-test` を**失敗**させる：
+
+```
+FAIL  a-page's-bootstrap-alone (Nms)
+  expected: at least one episode replayed
+  actual:   ep_0001: the copy of a bootstrap a page is served, which holds no effect's value to replay on
+  diff at:  episodes
+```
+
+連鎖そのものをテストするには、`renderToString` が `onEpisode` に渡す episode を記録する。
+
 どちらの場合も、その結果が届いた reducer は走らなかった。`no-panics` / `no-errors` はその上で成り立ってしまい、`slots-equal` はそれらの reducer が書かなかった slot を名指す。ログを記録し直す。
 
 `from-log` の mock が emit に対して記録済みのものをもう見つけられない場合 — ログがその effect の `effect-end` や `effect-cancel` の step を失った、あるいはプログラムが記録時より多くその effect を emit するようになった、または記録時になかった入力で emit するようになった — も `episode-test` を**失敗**させる。それは上の検査の後、どの `expect` よりも先に報告され、その報告はそのような emit ごとに episode と effect を名指す：

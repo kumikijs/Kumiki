@@ -1769,15 +1769,19 @@ builtin が取るのは、すべての tile が取る prop（[標準ライブラ
 
 ### W0223 `unfilled-path-param` (warning)
 
-`navigate` か `navigate-replace` に渡したパスに、`params` が埋めない `{name}` がある（[ルーティング §3.3.3](./routing.md#_3-3-3-動的パス構築)）。アプリは波括弧が残ったままのパスへ移動し、そのパスに一致するルートはまずない。
+パスか URL に、並んで書かれた `params` が埋めない `{name}` がある：`navigate` か `navigate-replace` の `path`、`link` の `to`（[ルーティング §3.3.3](./routing.md#_3-3-3-動的パス構築)）、または HTTP リクエストの `url`（[HTTP §6.1.2](./http.md#_6-1-2-standard-effect)）である。リクエストは、effect の `map-request` が書いたものでも `emit` が書いたものでもよい。アプリは波括弧が残ったままのパスへ移動し、または URL へリクエストするが、それに応えるルートやサーバーはまずない。
 
 > `<effect> goes to "<path>" with "{<name>}" left in it: params has no "<name>" (see docs/spec/routing.md)`
+>
+> `link leads to "<path>" with "{<name>}" left in it: params has no "<name>" (see docs/spec/routing.md)`
+>
+> `effect "<effect>" requests "<url>" with "{<name>}" left in it: params has no "<name>" (see docs/spec/http.md)`
 
 ```kumiki invalid
 emit navigate({path: "/todos/{id}", params: {}})
 ```
 
-パスの位置で、名前ごとに 1 件報告する。どちらの側も、書かれたとおりに読めるときだけ読む。つまり、テキストリテラルの `path` と、キーがテキストのマップリテラルか省略された `params` の組である。計算されたパス（`"/todos/" + id`）、計算された `params`、計算されたキーを持つマップは報告しない。[E0704](#e0704-unknown-icon) がアイコン名に適用する、リテラルだけを見る規則と同じである。
+パスか URL の位置で、名前ごとに 1 件報告する。どちらの側も、書かれたとおりに読めるときだけ読む。つまり、テキストリテラルのパスと、キーがテキストのマップリテラルか省略された `params` の組である。計算されたパス（`"/todos/" + id`）、計算された `params`、計算されたキーを持つマップは報告しない。[E0704](#e0704-unknown-icon) がアイコン名に適用する、リテラルだけを見る規則と同じである。
 
 **修正**：パスと同じ綴りの名前を `params` に加える：`params: {"id": id}`。
 
@@ -2083,7 +2087,7 @@ effect load cap=storage.read in=Text out=Result(Option(Int), Text)
 
 `if` や `match` の各分岐と `let` の本体は、それぞれが 1 つのリクエストである。リクエストに無いフィールドは、あるフィールドを列挙する [E0215](#e0215-unknown-record-field) になるので、`{urll: $1}` はそのエラーだけになる。フィールドはあるが型が違うものは [E0201](#e0201-type-mismatch) である。キーを計算するマップリテラルのように、ここで型の分からないリクエストはハンドラに任せる。そのフィールドを持ちうる `Map` も、実行時にはレコードと同じオブジェクトなのでハンドラに任せる。`key` の無い `storage.write` と `session.write` は [E0308](#e0308-not-a-storage-write) である。
 
-**修正**：そのフィールドを名指す `map-request` を書く。`map-request={key: $1, decode: Decoder.Json(Int)}` や `map-request={url: "/api/notes/" + $1, decode: Decoder.Json(Note)}` のようにする。入力がリクエストそのものである effect は、`in=` でそのフィールドを宣言する：`in={key: Text, decode: Decoder}`。
+**修正**：そのフィールドを名指す `map-request` を書く。`map-request={key: $1, decode: Decoder.Json(Int)}` や `map-request={url: "/api/notes/{id}", params: {"id": $1}, decode: Decoder.Json(Note)}` のようにする。入力がリクエストそのものである effect は、`in=` でそのフィールドを宣言する：`in={key: Text, decode: Decoder}`。
 
 ### E0310 `wrong-answer-type`
 

@@ -1,12 +1,14 @@
 import {
   type AppShape,
   type BuiltinEffects,
+  fillNames,
   type LocationLike,
   type MountedApp,
   type NavContext,
   NONE,
   overridableInvoke,
   type ParsedRoute,
+  percentEncoded,
   type RedirectEntry,
   type Router,
   type RoutingImpl,
@@ -18,7 +20,6 @@ import {
   BASE_ORIGIN,
   basePath,
   isOnePage,
-  keptAPath,
   leavesOrigin,
   onOriginOf,
   outsideBase,
@@ -26,6 +27,7 @@ import {
   resolveTarget,
   underBase,
 } from "./route-target.ts";
+import { filledTemplate, filledWithDots, withQuery } from "./url-template.ts";
 
 export { createNavigation } from "./navigation.ts";
 
@@ -97,12 +99,12 @@ const BROWSER_SCHEMES = new Set(["http:", "https:", "mailto:", "tel:", "sms:"]);
 
 /**
  * `to`, a target that names an origin of its own, read as the document reads an `href`: against
- * its base URL, which a sandboxed frame's `about:srcdoc` takes from its parent. `null` for one that
- * is no URL there.
+ * its base URL, which a sandboxed frame's `about:srcdoc` takes from its parent. A server has no
+ * document, and there a `//host` still names a host. `null` for one that is no URL there.
  */
 function asHref(to: string): URL | null {
   try {
-    return new URL(to, typeof document !== "undefined" ? document.baseURI : undefined);
+    return new URL(to, typeof document !== "undefined" ? document.baseURI : BASE_ORIGIN);
   } catch {
     return null;
   }
@@ -140,11 +142,29 @@ export function targetDisposition(to: string, base?: string): TargetDisposition 
   return judged(to, basePath(base)).disposition;
 }
 
+/** Where a link leads, and, where no click on it is followed, why its `params` say so. */
+export type LinkTarget = { to: string; refused?: string };
+
+/** Why no click on a link to `target` is followed, or nothing where one is. */
+export function linkRefusal({ to, refused }: LinkTarget, base?: string): string | undefined {
+  return refused ?? (targetDisposition(to, base) === "unsafe" ? refusal(to) : undefined);
+}
+
+/**
+ * The `href` of a link to `target`, and none for one a click is refused: the browser follows an
+ * `href` without the click handler for a modified click, "open in new tab", and a served page whose
+ * script has not run.
+ */
+export function linkHref(target: LinkTarget, base?: string): string | undefined {
+  if (linkRefusal(target, base) !== undefined) return undefined;
+  return underBase(basePath(base), target.to);
+}
+
 /**
  * Why `to`, which `targetDisposition` finds `"unsafe"`, is refused. It names the scheme, or shows
  * the target cut short where it is no URL: a `data:` target can run to megabytes.
  */
-export function refusal(to: string): string {
+function refusal(to: string): string {
   const target = asHref(to);
   return target === null
     ? `${shownResult(to)} names an origin but is not a URL`
@@ -425,27 +445,35 @@ function decodeParam(s: string): string {
   }
 }
 
-/** What `navigate` and `navigate-replace` are handed. */
-type NavInput = {
+/** A target, and what is put into it: `params` where it names them, and `query` after it. */
+type TargetInput = {
   path: string;
   params?: Record<string, string>;
   query?: Record<string, string>;
-  external?: boolean;
 };
 
-function buildPath(x: NavInput): string {
-  let p = x.path;
-  if (x.params) {
-    for (const [k, v] of Object.entries(x.params)) {
-      p = p.replace(`{${k}}`, encodeURIComponent(v));
-      p = p.replace(`:${k}`, encodeURIComponent(v));
-    }
-  }
-  if (x.query) {
-    const q = new URLSearchParams(x.query).toString();
-    if (q) p += `?${q}`;
-  }
-  return p;
+/** What `navigate` and `navigate-replace` are handed. */
+type NavInput = TargetInput & { external?: boolean };
+
+/** Where `x` leads: the path as written, and why it leads nowhere, where a param is no segment's name. */
+function builtTarget({ path, params = {}, query }: TargetInput): LinkTarget {
+  const fill = (part: string): string => {
+    let p = fillNames(part, params);
+    for (const [k, v] of Object.entries(params)) p = p.replace(`:${k}`, percentEncoded(v));
+    return p;
+  };
+  const refused = filledWithDots(path, fill);
+  if (refused !== undefined) return { to: path, refused };
+  return { to: withQuery(filledTemplate(path, fill), query) };
+}
+
+/** Where `link(to=, params=, query=)` leads: the target `navigate` goes to with the same three. */
+export function linkTarget(
+  to: string,
+  params: Record<string, string>,
+  query: Record<string, string>,
+): LinkTarget {
+  return builtTarget({ path: to, params, query });
 }
 
 /**
@@ -466,9 +494,8 @@ function placeOf(target: URL): string {
  * A refusal is the effect's `err`.
  */
 function go(app: AppShape, nav: NavContext, x: NavInput, replace: boolean): void {
-  const built = buildPath(x);
-  // A template written as one of this app's paths names one whatever its params hold.
-  const path = leavesOrigin(x.path) ? built : keptAPath(built);
+  const { to: path, refused } = builtTarget(x);
+  if (refused !== undefined) throw new Error(refused);
   const judgement = judged(path, basePath((app as MountedApp)._base));
   if (judgement.disposition === "route") nav.navigate(path, replace);
   else if (judgement.disposition === "unsafe") throw new Error(refusal(path));

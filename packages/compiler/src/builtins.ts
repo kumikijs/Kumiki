@@ -209,9 +209,10 @@ const importsShared = (tile: string): [string, readonly string[]] => [
  */
 export const RUNTIME_MODULE_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   testkit: ["effects"],
+  router: ["url-template"],
   "effects-storage": ["effects-decode"],
   "effects-indexed": ["effects-decode"],
-  "effects-http": ["effects", "effects-decode"],
+  "effects-http": ["effects", "effects-decode", "url-template"],
   "tiles-text-link": ["router"],
   ...Object.fromEntries(
     [

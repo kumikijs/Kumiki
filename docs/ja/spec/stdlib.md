@@ -289,11 +289,14 @@ contains(s)                 : Bool             ; s は Text
 split(sep)                  : List(Text)       ; sep は Text
 replace(from, to)           : Text             ; from と to は Text
 slice(start, end)           : Text             ; start と end は Int。end を省くとテキストの末尾まで
+url-encode                  : Text
 parse-int                   : Option(Int)
 parse-float                 : Option(Float)
 ```
 
 `replace(from, to)` は、プレーンテキストとして照合した `from` の出現箇所をすべて、書かれたとおりの `to` に置き換える：`"a-b-c".replace("-", "+")` は `"a+b+c"`、`"a.b.c".replace(".", "/")` は `"a/b/c"` である。`to` に置換構文はない。`to` の中の `$` は後に何が続いてもただの文字であり、`"cost: X".replace("X", "$$5")` は `"cost: $$5"`、`"a-b".replace("-", "$&")` は `"a$&b"` になる。`to` がリテラルでも slot から読んだ値でも同じである。出現箇所は左から重ならないように探すので、`"aaa".replace("aa", "b")` は `"ba"` になる。空の `from` は末尾を含む UTF-16 コード単位のすべての位置に一致し、`"abc".replace("", "-")` は `"-a-b-c-"` になる。
+
+`text.url-encode` は、`text` を URL の 1 つの部分（パスセグメントかクエリの値）としてパーセントエンコードしたものである：ASCII の英数字と `-_.!~*'()` 以外の文字は、UTF-8 のバイト列の `%XX` で書かれるので、`"a/b & c".url-encode` は `"a%2Fb%20%26%20c"` になる。UTF-8 で表せないサロゲートペアの片割れは `U+FFFD` として書かれる。`link`・`navigate`・リクエストは、`params` か `query` に値をそのまま受け取り（[ルーティング §3.3.3](./routing.md#_3-3-3-動的パス構築)、[HTTP §6.1.2](./http.md#_6-1-2-standard-effect)）、自分でエンコードする。このメンバーは、`image(src="/avatars/" + name.url-encode + ".png")` のように、それ以外の場所に書く URL のためのものである。
 
 `text.parse-int` は [`Int.parse(text)`](#_2-4-3-型変換) と、`text.parse-float` は `Float.parse(text)` と同じように `text` を読む。読み方は一つなので、2 つの綴りが同じテキストから違う値を作ることはない。読むのは 10 進のテキストだけで、しかもその全体である：`"3.7".parse-int`・`"1e3".parse-int`・`"0x10".parse-int`・`" 12 ".parse-int` はいずれも `None` であり、`"3.7".parse-float` は `Some(3.7)`、`"1e3".parse-float` は `Some(1000)` である。小数は `Int` に切り捨てられない——切り捨てたいなら `text.parse-float.map($1.to-int)` と書く。前後の空白も読み飛ばさない：空白があり得るテキストは `text.trim.parse-int` で読む。refinement のある型の `Option` を持つ位置では、テキストをその型として、その型自身の `parse` で読む：`type Cents = nominal Int where positive` のもとで `Option(Cents)` に書いた `t.parse-int` は [E0242](./errors.md#e0242-parse-skips-refinement) であり、読み取りは `Cents.parse(t)` である。
 
@@ -557,7 +560,7 @@ box(button(text="More"), popover(Menu(), open=menuOpen, placement="bottom"))
 | `if cond then tA else tB` | 条件分岐 |
 | `for x in coll tile` | 反復 |
 | `route-outlet` | ネストルートの出力位置 |
-| `link(to=...)` | ルート遷移リンク |
+| `link(to=..., params=..., query=...)` | ルート遷移リンク（[ルーティング §3.3.1](./routing.md#_3-3-1-link-要素-推奨)） |
 
 ### 2.3.10 props の共通仕様
 
@@ -609,6 +612,7 @@ ARIA の値はタイルのテキストと同じくその `show`（[§2.2.7](#_2-
 | `level` | `Float` | `heading` |
 | `as` | `Text`。[§2.3.1](#_2-3-1-構造要素) が挙げる要素のいずれか | `page`, `region`, `row`, `column`, `stack`, `grid`, `box`, `card`, `panel`, `scroll` |
 | `external` | `Bool` | `link` |
+| `params`, `query`, `prefetch-args` | `Map(Text, Text)` | `link` |
 | `controls`, `autoplay` | `Bool` | `video` |
 | `ordered` | `Bool` | `list` |
 | `open` | `Bool` | `modal`, `drawer`, `popover`, `details` |
@@ -769,7 +773,7 @@ panic(message)             : never        ; プログラムを停止（reducer �
 
 これは **capability 境界の登録、すなわち宣言的マニフェストであって、新しい構文や任意コードではない** — Kumiki の非ゴール「マクロ/DSL 拡張をしない」と整合する。動く例：[27-custom-capability](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/27-custom-capability.kumiki)（+ その `kumiki.caps.json`）。
 
-**標準 capability の上書き。** ホストの provider は*標準* capability（`http.*`、`storage.*`、`nav.*`、`notification.show`、`log.write` など）にも登録でき、capability に結び付いた effect は、標準のものも宣言されたものも、`confirm` を除いてすべて組み込み実装より先に `caps.provider(cap)` を参照する。これによりホストは Kumiki のソースを変えずに、HTTP トランスポートの差し替え、認証ヘッダの注入、フレームワークのルーターの接続、トースト UI の置き換えができる。`confirm` は常にランタイム自身のダイアログを描画する（[§2.6.5](#_2-6-5-confirm)）。その答えは `onYes` または `onNo` の reducer を dispatch することで、leave ガードの下ではさらにガードが保留している遷移を確定することで届けられるが（[ルーティング §3.5.2](./routing.md#_3-5-2-leave-ガード)）、`EffectResult`（`{kind:"ok"|"err", value}`）を返す provider にはそのどちらもできない。したがって `notification.show` の provider が置き換えるのは `toast` だけである。provider は effect のリクエスト（`map-request` 適用済み）を受け取り、登録が無ければ組み込みの動作がそのまま走る。
+**標準 capability の上書き。** ホストの provider は*標準* capability（`http.*`、`storage.*`、`nav.*`、`notification.show`、`log.write` など）にも登録でき、capability に結び付いた effect は、標準のものも宣言されたものも、`confirm` を除いてすべて組み込み実装より先に `caps.provider(cap)` を参照する。これによりホストは Kumiki のソースを変えずに、HTTP トランスポートの差し替え、認証ヘッダの注入、フレームワークのルーターの接続、トースト UI の置き換えができる。`confirm` は常にランタイム自身のダイアログを描画する（[§2.6.5](#_2-6-5-confirm)）。その答えは `onYes` または `onNo` の reducer を dispatch することで、leave ガードの下ではさらにガードが保留している遷移を確定することで届けられるが（[ルーティング §3.5.2](./routing.md#_3-5-2-leave-ガード)）、`EffectResult`（`{kind:"ok"|"err", value}`）を返す provider にはそのどちらもできない。したがって `notification.show` の provider が置き換えるのは `toast` だけである。provider は effect のリクエスト（`map-request` 適用済み）を受け取り、登録が無ければ組み込みの動作がそのまま走る。`http.*` の provider は `url`・`params`・`query` をプログラムが書いたまま受け取る。`@kumikijs/runtime` の `requestUrl(request, base)` は、それらが `base` の下で作る 1 つの URL を、組み込みのハンドラと同じエンコードで返し、そのハンドラが拒否するリクエストでは throw する（[HTTP §6.1.2](./http.md#_6-1-2-standard-effect)）。
 
 **標準 capability の provider が返す err 値。** storage / session / indexed capability の provider は、組み込みハンドラと同じく、それらの effect が宣言する `Text` を err 値として返す。それ以外の err 値を返した場合も例外を投げた場合も、両者に共通の読み方で `Text` として配送される：`Error` は `Name: message`、`Text` の `message` フィールドを持つレコードはそのフィールド、それ以外はその JSON テキスト（`undefined` のように JSON が無いときは `String` 形）になる。`{kind, value}` でない結果は err になり、その `Text` は、HTTP やカスタムの effect でそうした結果の `{message}` が持つのと同じメッセージ（下記）になる。
 

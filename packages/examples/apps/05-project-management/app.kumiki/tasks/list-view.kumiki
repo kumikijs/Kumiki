@@ -9,7 +9,7 @@ tile TaskCard
     = card(
         column(
           row(
-            link(to="/projects/" + tasks[$1].projectId.show + "/tasks/" + $1.show) {
+            link(to="/projects/{id}/tasks/{taskId}", params={"id": tasks[$1].projectId.show, "taskId": $1.show}) {
               text: tasks[$1].title, size: "lg", weight: "bold"
             },
             text(statusLabel(tasks[$1].status)) {color: statusColor(tasks[$1].status), weight: "medium"}
@@ -28,7 +28,7 @@ tile TaskCard
                 TaskTagPill(tag) {key: tag}
             ) {gap: "xs", wrap: true}),
           row(
-            link(to="/projects/" + tasks[$1].projectId.show + "/tasks/" + $1.show) {text: "Open"},
+            link(to="/projects/{id}/tasks/{taskId}", params={"id": tasks[$1].projectId.show, "taskId": $1.show}) {text: "Open"},
             MoveTaskBtn {taskId: $1},
             DeleteTaskBtn {taskId: $1}
           ) {gap: "sm", justify: "end"}

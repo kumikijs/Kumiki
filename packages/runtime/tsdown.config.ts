@@ -47,6 +47,7 @@ export default defineConfig([
       stdlib: "src/stdlib.ts",
       testkit: "src/testkit.ts",
       router: "src/router.ts",
+      "url-template": "src/url-template.ts",
       effects: "src/effects.ts",
       "auto-focus": "src/auto-focus.ts",
       motion: "src/motion.ts",

@@ -37,6 +37,7 @@ import {
 import { withEnvReplay } from "../env-replay.ts";
 import { writtenValues } from "../joined-writes.ts";
 import { leftToThePage, standardEffectCap } from "../standard-effects.ts";
+import { hiddenAsIn, holdsVolatileText } from "../volatile-text.ts";
 import type {
   EpisodeBindStep,
   EpisodeLogEntry,
@@ -125,6 +126,11 @@ export type ReplayEvent =
        * log has. The reducers its result reached do not run.
        */
       initResultsMissing?: string[];
+      /**
+       * The log holds a page's copy of a bootstrap, without the values its reducers ran on: no
+       * reducer runs, and each write the log recorded is made as it was.
+       */
+      takenAsRecorded?: true;
     }
   | {
       kind: "reducer";
@@ -132,6 +138,8 @@ export type ReplayEvent =
       stepIndex: number;
       name: string;
       slotDiffs: { name: string; before: unknown; after: unknown }[];
+      /** A slot's refinement refused a write, so none of the run's was made. */
+      refused?: true;
       /**
        * Where this body's environment reads came from.
        */
@@ -263,8 +271,10 @@ export type ReplayReport = {
    * gives them; one replay stopped before its `episode-end` is here too.
    */
   chainsCut: ({ episodeId: string } & ChainCut)[];
+  /** Episodes whose writes were made as recorded, as `episode-start`'s `takenAsRecorded` says. */
+  takenAsRecorded: string[];
   /**
-   * Episodes replay ran: every one it reached, up to and including the one `untilStep` stopped in, but those in `entryReducersMissing`.
+   * Episodes replay ran: every one it reached, up to and including the one `untilStep` stopped in, but those in `entryReducersMissing` and `takenAsRecorded`.
    */
   replayed: number;
 };
@@ -368,12 +378,14 @@ function pastResults(emits: readonly RecordedEmit[], used: number): number {
 
 /**
  * The first of `emits` not spent yet whose recorded input is `input`, as the log keeps it, now
- * spent. One the log kept no input for matches any.
+ * spent. One the log kept no input for matches any, and so does a text the log hides.
  */
 function takeRecorded(emits: RecordedEmit[] | undefined, input: unknown): RecordedEmit | undefined {
   const logged = asLogged(input);
   const match = emits?.find(
-    (e) => !e.spent && (e.input === undefined || valueEqual(e.input.value, logged)),
+    (e) =>
+      !e.spent &&
+      (e.input === undefined || valueEqual(e.input.value, hiddenAsIn(logged, e.input.value))),
   );
   if (match) match.spent = true;
   return match;
@@ -613,20 +625,35 @@ export function executeEpisode(
   }[] = [];
   const unhandledErrors: { effect: string }[] = [];
 
+  // A refinement cannot judge a text the log hides, so a batch that writes one to a volatile slot
+  // is refused where the run's was, by `ranRefused`.
   const writeSlots = (
     reducerName: string,
     res: { slots?: Record<string, unknown>; rejected?: RefusedWrite[] } | undefined,
+    ranRefused: boolean,
   ): { name: string; before: unknown; after: unknown }[] | null => {
-    const refused = refusedWrites(res, app.slots);
+    const written = Object.entries(res?.slots ?? {}).map(([slot, value]) => ({ slot, value }));
+    const rejected = res?.rejected ?? [];
+    const isHidden = ({ slot, value }: RefusedWrite): boolean =>
+      app.slots[slot]?.volatile === true && holdsVolatileText(value);
+    const judged = written.filter((write) => !isHidden(write));
+    const refused = refusedWrites(
+      {
+        slots: Object.fromEntries(judged.map(({ slot, value }) => [slot, value])),
+        rejected: rejected.filter((write) => !isHidden(write)),
+      },
+      app.slots,
+    );
     if (refused.length > 0) {
       reportRejectedBatch(reducerName, refused, app.slots);
       return null;
     }
+    if (ranRefused && [...written, ...rejected].some(isHidden)) return null;
     const diffs: { name: string; before: unknown; after: unknown }[] = [];
-    for (const [k, v] of Object.entries(res?.slots ?? {})) {
-      const before = app.live[k];
-      app.live[k] = v;
-      if (!sameValue(before, v)) diffs.push({ name: k, before, after: v });
+    for (const { slot: name, value: after } of written) {
+      const before = app.live[name];
+      app.live[name] = after;
+      if (!sameValue(before, after)) diffs.push({ name, before, after });
     }
     return diffs;
   };
@@ -649,6 +676,11 @@ export function executeEpisode(
     }
     return false;
   };
+
+  if (ep.withheld) {
+    const stopped = takeAsRecorded(app, ep, emit, { panics, unhandledErrors });
+    return { panics, unhandledErrors, stopped };
+  }
 
   // The entry step: the first `reducer` step, or the first `panic` step naming the reducer whose
   // body threw (one with no `name` is a capability refusal or a render panic, a boundary's
@@ -735,24 +767,17 @@ export function executeEpisode(
     emit(start) ||
     (recorded?.kind === "cancelled" &&
       emit({ kind: "effect-cancel", episodeId: ep.id, stepIndex: 0, name: start.name }));
-  const recordedEnvReads: Record<string, EnvRead[][]> = {};
-  const harvestEnvReads = (name: string | undefined, reads: EnvRead[] | undefined): void => {
-    if (name === undefined) return;
-    const list = recordedEnvReads[name] ?? [];
-    list.push(reads ?? []);
-    recordedEnvReads[name] = list;
-  };
+  /** What the log says of each run of a reducer that replay has yet to make again, in order. */
+  const runsLeft = new Map<string, { envReads: EnvRead[]; refused: boolean }[]>();
   for (const s of ep.steps) {
-    if (s.kind === "reducer" || s.kind === "panic") harvestEnvReads(s.name, s["env-reads"]);
+    if ((s.kind !== "reducer" && s.kind !== "panic") || s.name === undefined) continue;
+    const left = runsLeft.get(s.name) ?? [];
+    left.push({
+      envReads: s["env-reads"] ?? [],
+      refused: s.kind === "reducer" && s.refused === true,
+    });
+    runsLeft.set(s.name, left);
   }
-  const envCursors: Record<string, number> = {};
-
-  const takeEnvReads = (reducerName: string): EnvRead[] => {
-    const list = recordedEnvReads[reducerName] ?? [];
-    const idx = envCursors[reducerName] ?? 0;
-    envCursors[reducerName] = idx + 1;
-    return list[idx] ?? [];
-  };
 
   // The steps the live dispatcher writes for an emit it refuses: the panic, then the `app.error`
   // reducers' steps, or, under a policy that claims the `effect-start` at the emit, that start
@@ -832,7 +857,8 @@ export function executeEpisode(
   // queuing the reducers it runs. Says whether replay stopped there.
   function runReducer(reducer: ReducerSpec, payload: Record<string, unknown>): boolean {
     runs.set(reducer.name, (runs.get(reducer.name) ?? 0) + 1);
-    const outcome = withEnvReplay(takeEnvReads(reducer.name), () =>
+    const recordedRun = runsLeft.get(reducer.name)?.shift();
+    const outcome = withEnvReplay(recordedRun?.envReads ?? [], () =>
       reducer.apply(app.live, payload),
     );
     const stepEnv: EnvDrift = {
@@ -875,7 +901,7 @@ export function executeEpisode(
       return tellAppError(reducer, rec, `reducer "${reducer.name}"`);
     }
     const res = outcome.value;
-    const written = writeSlots(reducer.name, res);
+    const written = writeSlots(reducer.name, res, recordedRun?.refused === true);
     const diffs = written ?? [];
     for (const d of diffs) dirtyForEpisode.add(d.name);
     if (
@@ -885,6 +911,7 @@ export function executeEpisode(
         stepIndex: 0,
         name: reducer.name,
         slotDiffs: diffs,
+        ...(written === null ? { refused: true as const } : {}),
         ...(envClean ? {} : { env: stepEnv }),
       })
     ) {
@@ -1046,6 +1073,74 @@ export function executeEpisode(
 
 type ReplayPanic = ReturnType<typeof executeEpisode>["panics"][number];
 
+/**
+ * Whether the run handed a failure of `effect` to no reducer. The page's copy of a bootstrap leaves
+ * out the status a failure carried, so one a status handler may have taken is taken as handled
+ * where the episode ran that handler.
+ */
+function failedUnhandled(app: ReplayApp, effect: string, ran: ReadonlySet<string>): boolean {
+  if (reducersReached(app, effect, "err", undefined).length > 0) return false;
+  const { on401, on403, on5xx } = app.http ?? {};
+  const byStatus = app.effects[effect]?.httpError ? [on401, on403, on5xx] : [];
+  return !byStatus.some((name) => name !== undefined && ran.has(name));
+}
+
+/**
+ * Make each write `ep` recorded, in the slots the program still declares, and run nothing: the
+ * page's copy of a bootstrap leaves out what its reducers ran on. What failed is reported as the
+ * run did. Says whether replay stopped there.
+ */
+function takeAsRecorded(
+  app: ReplayApp,
+  ep: EpisodeLogEntry,
+  emit: (ev: ReplayEvent) => boolean,
+  failed: Pick<ReturnType<typeof executeEpisode>, "panics" | "unhandledErrors">,
+): boolean {
+  const start = { kind: "episode-start", episodeId: ep.id, trigger: ep.trigger } as const;
+  if (emit({ ...start, takenAsRecorded: true })) return true;
+  const at = { episodeId: ep.id, stepIndex: 0 };
+  const dirty = new Set<string>();
+  const ran = new Set(
+    ep.steps.flatMap((s) =>
+      (s.kind === "reducer" || s.kind === "panic") && s.name !== undefined ? [s.name] : [],
+    ),
+  );
+  for (const s of ep.steps) {
+    if (s.kind === "effect-end" && s.result === "err" && failedUnhandled(app, s.name, ran)) {
+      failed.unhandledErrors.push({ effect: s.name });
+    }
+    // A render's panic is reported as the episode ends, as every log's is.
+    if (s.kind === "panic" && s.category !== "tile-render") {
+      const { message, location, category } = s;
+      const panic = {
+        message,
+        ...(location !== undefined ? { location } : {}),
+        ...(category !== undefined ? { category } : {}),
+      };
+      failed.panics.push(panic);
+      if (emit({ kind: "panic", ...at, ...panic })) return true;
+    }
+    if (s.kind !== "reducer") continue;
+    const slotDiffs = (s["slot-diffs"] ?? []).flatMap(({ name, after }) => {
+      if (!Object.hasOwn(app.slots, name)) return [];
+      const before = app.live[name];
+      app.live[name] = after;
+      dirty.add(name);
+      return [{ name, before, after }];
+    });
+    const refused = s.refused ? { refused: true as const } : {};
+    if (emit({ kind: "reducer", ...at, name: s.name, slotDiffs, ...refused })) return true;
+  }
+  if (
+    dirty.size > 0 &&
+    emit({ kind: "signal-update", episodeId: ep.id, stepIndex: 0, dirty: [...dirty] })
+  ) {
+    return true;
+  }
+  emit(episodeEnd(ep));
+  return false;
+}
+
 /** Why a bind step of `ep` cannot be made again: it names no slot, or one the program lacks. */
 function unwritableBind(ep: EpisodeLogEntry, app: ReplayApp): MissingEntryReducer | undefined {
   for (const [i, s] of ep.steps.entries()) {
@@ -1150,7 +1245,9 @@ export function replayEpisodes(input: {
   const initResultsMissing: ReplayReport["initResultsMissing"] = [];
   const initResultsNotReplayed: ReplayReport["initResultsNotReplayed"] = [];
   const resultsUnrouted: ReplayReport["resultsUnrouted"] = [];
+  const takenAsRecorded: ReplayReport["takenAsRecorded"] = [];
   const noting: ReplayObserver = (ev) => {
+    if (ev.kind === "episode-start" && ev.takenAsRecorded) takenAsRecorded.push(ev.episodeId);
     if (ev.kind === "episode-start" && ev.entryResultUnrouted !== undefined) {
       resultsUnrouted.push({ episodeId: ev.episodeId, ...ev.entryResultUnrouted });
     }
@@ -1181,9 +1278,10 @@ export function replayEpisodes(input: {
   let stopped = false;
   let replayed = 0;
   for (const ep of episodes) {
-    const missingBefore = entryReducersMissing.length;
+    const notRun = () => entryReducersMissing.length + takenAsRecorded.length;
+    const before = notRun();
     const r = executeEpisode(app, ep, mocks, noting, stepCounter, untilStep, envDrift);
-    if (entryReducersMissing.length === missingBefore) replayed++;
+    if (notRun() === before) replayed++;
     for (const p of r.panics) panics.push({ episodeId: ep.id, ...p });
     for (const u of r.unhandledErrors) unhandledErrors.push({ episodeId: ep.id, effect: u.effect });
     if (r.cut) chainsCut.push({ episodeId: ep.id, ...r.cut });
@@ -1209,6 +1307,7 @@ export function replayEpisodes(input: {
     resultsUnrouted,
     entryReducersMissing,
     chainsCut,
+    takenAsRecorded,
     replayed,
   };
 }

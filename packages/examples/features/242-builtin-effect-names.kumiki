@@ -13,7 +13,7 @@ slot toasted : Int  = 0
 effect fetchLog cap=http.get
                 in=Text
                 out=Result(Text, HttpError)
-                map-request={url: "/api/logs/" + $1, decode: Decoder.Text}
+                map-request={url: "/api/logs/{id}", params: {"id": $1}, decode: Decoder.Text}
 
 reducer load       on=ui.click(LoadBtn)  do= emit fetchLog("today")
                                              emit log({level: "info", message: "loading", data: {"day": "today"}})

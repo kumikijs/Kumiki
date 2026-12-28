@@ -50,6 +50,75 @@ describe("a {name} no params entry fills", () => {
   });
 });
 
+/** A program whose `load` requests `url` with `params`, through its `map-request` or as its input. */
+const requesting = {
+  "map-request": (request: string) => `effect load cap=http.get in=Text out=Result(Text, HttpError)
+      map-request=${request}
+reducer open on=ui.click(Go) do= emit load("7")`,
+  "an emit's argument": (request: string) => `effect load cap=http.get
+      in={url: Text, params: Map(Text, Text)} out=Result(Text, HttpError)
+reducer open on=ui.click(Go) do= emit load(${request})`,
+};
+
+describe.each(Object.entries(requesting))("a request's url, in %s", (_, load) => {
+  const pointed = (request: string) =>
+    pointedDiagnosticsOf(`${load(request)}
+tile Go = button(text="go")
+app A caps=[http.get] routes={"/" -> Go, "/404" -> Go} init=[]
+`).map(({ code, message }) => ({ code, message }));
+
+  it("is reported for a {name} no params entry fills", () => {
+    expect(pointed('{url: "/{team}/todos/{id}", params: {"team": "a"}}')).toEqual([
+      {
+        code: "W0223",
+        message:
+          'effect "load" requests "/{team}/todos/{id}" with "{id}" left in it: params has no "id" (see docs/spec/http.md)',
+      },
+    ]);
+  });
+
+  it("is not reported where params fills it, nor where it names nothing", () => {
+    expect(pointed('{url: "/todos/{id}", params: {"id": "7"}}')).toEqual([]);
+    expect(pointed('{url: "/todos", params: {}}')).toEqual([]);
+  });
+});
+
+describe("a link's target", () => {
+  const link = (call: string) =>
+    pointedDiagnosticsOf(`slot id : Text = "7"
+tile Go = ${call}
+app A caps=[] routes={"/" -> Go, "/404" -> Go} init=[]
+`).map(({ code, message }) => ({ code, message }));
+
+  it.each([
+    'link(to="/todos/{id}", text="open")',
+    'link(to="/todos/{id}", params={"todo": id}, text="open")',
+    'link("open") {to: "/todos/{id}", params: {}}',
+  ])("is reported for a {name} no params entry fills: %s", (call) => {
+    expect(link(call)).toEqual([
+      {
+        code: "W0223",
+        message:
+          'link leads to "/todos/{id}" with "{id}" left in it: params has no "id" (see docs/spec/routing.md)',
+      },
+    ]);
+  });
+
+  it.each([
+    'link(to="/todos/{id}", params={"id": id}, text="open")',
+    'link("open") {to: "/todos/{id}", params: {"id": id}}',
+    'link(to="/todos/" + id, text="open")',
+  ])("is not reported: %s", (call) => {
+    expect(link(call)).toEqual([]);
+  });
+
+  it.each(["params", "query"])("takes a Map(Text, Text) as its %s", (prop) => {
+    expect(link(`link(to="/todos", ${prop}={"id": 7}, text="open")`)).toEqual([
+      { code: "E0201", message: "Expected Text but got Int" },
+    ]);
+  });
+});
+
 describe("a path that is not reported", () => {
   it.each([
     ["one whose names are filled", '{path: "/todos/{id}", params: {"id": id}}'],

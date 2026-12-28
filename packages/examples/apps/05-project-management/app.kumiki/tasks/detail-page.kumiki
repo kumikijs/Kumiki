@@ -159,7 +159,7 @@ tile SubtaskRow
     in=TaskId
     = card(
         row(
-          link(to="/projects/" + tasks[$1].projectId.show + "/tasks/" + $1.show) {
+          link(to="/projects/{id}/tasks/{taskId}", params={"id": tasks[$1].projectId.show, "taskId": $1.show}) {
             text: tasks[$1].title
           },
           text(statusLabel(tasks[$1].status)) {color: statusColor(tasks[$1].status), size: "sm"},
@@ -219,7 +219,7 @@ tile TaskDetailContent
     in=Task
     = column(
         row(
-          link(to="/projects/" + $1.projectId.show) {text: "< Back", color: "muted"},
+          link(to="/projects/{id}", params={"id": $1.projectId.show}) {text: "< Back", color: "muted"},
           DeleteTaskBtn {taskId: $1.id}
         ) {justify: "between"},
         column(

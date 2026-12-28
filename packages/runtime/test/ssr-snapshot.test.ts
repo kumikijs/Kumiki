@@ -8,6 +8,7 @@ import {
 } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { boundaryAround, lifecycleReducer } from "./helpers/app.ts";
+import { recordedRender } from "./helpers/bootstrap.ts";
 import { captureConsole } from "./helpers/console.ts";
 import { freshRoot } from "./helpers/dom.ts";
 import { GUEST, type User, userApp, userProvider } from "./helpers/ssr-user-app.ts";
@@ -136,15 +137,15 @@ describe("renderToString", () => {
 
   it("records a panic step, with its stack and category, when an SSR reducer throws", async () => {
     captureConsole();
-    const result = await renderToString(panickingApp(new Error("boom from userLoaded")), {
+    const { recorded } = await recordedRender(panickingApp(new Error("boom from userLoaded")), {
       providers: { "http.get": userProvider() },
     });
 
-    const panicStep = result.bootstrapEpisode.steps.find((s) => s.kind === "panic") as
+    const panicStep = recorded.steps.find((s) => s.kind === "panic") as
       | { message: string; location?: string; stack?: string; category?: string }
       | undefined;
     expect(panicStep?.message).toContain("boom");
-    expect(result.bootstrapEpisode.status).toBe("panic");
+    expect(recorded.status).toBe("panic");
     expect(panicStep?.location).toBe(`reducer "userLoaded"`);
     expect(panicStep?.category).toBe("hydrate");
     expect(panicStep?.stack).toMatch(/at .+/);
@@ -153,11 +154,11 @@ describe("renderToString", () => {
   it("keeps the Error.cause chain of an SSR reducer panic", async () => {
     captureConsole();
     const error = new Error("boom from userLoaded", { cause: new Error("root disk") });
-    const result = await renderToString(panickingApp(error), {
+    const { recorded } = await recordedRender(panickingApp(error), {
       providers: { "http.get": userProvider() },
     });
 
-    const panicStep = result.bootstrapEpisode.steps.find((s) => s.kind === "panic") as
+    const panicStep = recorded.steps.find((s) => s.kind === "panic") as
       | { cause?: Array<{ message: string }> }
       | undefined;
     expect(panicStep?.cause?.[0]?.message).toBe("root disk");

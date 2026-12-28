@@ -8,6 +8,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
+import { request } from "node:http";
 import { createRequire } from "node:module";
 import { type AddressInfo, connect } from "node:net";
 import { dirname, join, resolve } from "node:path";
@@ -57,6 +58,30 @@ describe("kumiki dev", () => {
     bound = address;
     close = () => server.close();
     return server;
+  }
+
+  /**
+   * Posts `body` to the episode log as a client that is no browser does, or with the `headers` a
+   * browser adds. The `fetch` of the test window sends that window's own origin.
+   */
+  function postEpisode(
+    body: string,
+    headers: Record<string, string> = {},
+    under = baseUrl,
+  ): Promise<{ status: number | undefined; text: string }> {
+    return new Promise((resolve, reject) => {
+      const url = new URL("__kumiki/episode", under);
+      const req = request(url, { method: "POST", headers }, (res) => {
+        let text = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk: string) => {
+          text += chunk;
+        });
+        res.on("end", () => resolve({ status: res.statusCode, text }));
+      });
+      req.on("error", reject);
+      req.end(body);
+    });
   }
 
   it("serves an HTML root with the panel container and client script tag", async () => {
@@ -168,15 +193,8 @@ app A caps=[telemetry.track] routes={"/" -> App, "/404" -> App} init=[]
       status: "completed",
     };
 
-    const post = (body: object) =>
-      fetch(new URL("/__kumiki/episode", baseUrl), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
-
-    expect((await post(ep1)).status).toBe(204);
-    expect((await post(ep2)).status).toBe(204);
+    expect((await postEpisode(JSON.stringify(ep1))).status).toBe(204);
+    expect((await postEpisode(JSON.stringify(ep2))).status).toBe(204);
 
     expect(existsSync(logFile)).toBe(true);
     const lines = readFileSync(logFile, "utf8").trim().split("\n");
@@ -187,12 +205,39 @@ app A caps=[telemetry.track] routes={"/" -> App, "/404" -> App} init=[]
 
   it("discards POSTs to /__kumiki/episode silently when --episode-log is unset", async () => {
     await start();
-    const res = await fetch(new URL("/__kumiki/episode", baseUrl), {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id: "ep_xxx" }),
-    });
+    const res = await postEpisode(JSON.stringify({ id: "ep_xxx" }));
     expect(res.status).toBe(204);
+  });
+
+  it.each([
+    ["another site's page", { origin: "https://example.com" }],
+    ["a page without an origin of its own", { origin: "null" }],
+    ["another port of this machine", { origin: "http://localhost:1" }],
+    ["a page the browser calls cross-site", { "sec-fetch-site": "cross-site" }],
+    ["a page the browser calls same-site", { "sec-fetch-site": "same-site" }],
+  ])("refuses an episode from %s and writes nothing", async (_, headers) => {
+    const logFile = join(tmpRoot, "episodes.jsonl");
+    await start({ episodeLog: logFile });
+    expect((await postEpisode('{"id":"ep_1"}', headers)).status).toBe(403);
+    expect(existsSync(logFile)).toBe(false);
+  });
+
+  it("takes an episode from its own page, at the address of the request or behind a proxy", async () => {
+    const logFile = join(tmpRoot, "episodes.jsonl");
+    await start({ episodeLog: logFile });
+    expect((await postEpisode('{"id":"ep_1"}', { origin: new URL(baseUrl).origin })).status).toBe(
+      204,
+    );
+    const proxied = { origin: "https://dev.example.com", "sec-fetch-site": "same-origin" };
+    expect((await postEpisode('{"id":"ep_2"}', proxied)).status).toBe(204);
+    expect(readFileSync(logFile, "utf8")).toBe('{"id":"ep_1"}\n{"id":"ep_2"}\n');
+  });
+
+  it("writes an episode as one line however the request spells it", async () => {
+    const logFile = join(tmpRoot, "episodes.jsonl");
+    await start({ episodeLog: logFile });
+    expect((await postEpisode('{\n  "id":\n  "ep_1"\n}')).status).toBe(204);
+    expect(readFileSync(logFile, "utf8")).toBe('{"id":"ep_1"}\n');
   });
 
   it("rejects non-POST requests to /__kumiki/episode with 405", async () => {
@@ -204,13 +249,9 @@ app A caps=[telemetry.track] routes={"/" -> App, "/404" -> App} init=[]
   it("returns 400 with an error body on /__kumiki/episode POSTs that are not valid JSON", async () => {
     const logFile = join(tmpRoot, "episodes.jsonl");
     await start({ episodeLog: logFile });
-    const res = await fetch(new URL("/__kumiki/episode", baseUrl), {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: "{not valid json",
-    });
+    const res = await postEpisode("{not valid json");
     expect(res.status).toBe(400);
-    const payload = (await res.json()) as { error: string };
+    const payload = JSON.parse(res.text) as { error: string };
     expect(payload.error).toMatch(/invalid episode JSON/);
     if (existsSync(logFile)) {
       expect(readFileSync(logFile, "utf8")).toBe("");
@@ -232,24 +273,16 @@ app A caps=[telemetry.track] routes={"/" -> App, "/404" -> App} init=[]
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(logged).toHaveBeenCalledWith("[kumiki dev] request stream error: aborted");
 
-    const res = await fetch(new URL("/__kumiki/episode", baseUrl), {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id: "ep_after" }),
-    });
+    const res = await postEpisode(JSON.stringify({ id: "ep_after" }));
     expect(res.status).toBe(204);
     expect(readFileSync(logFile, "utf8").trim().split("\n")).toEqual(['{"id":"ep_after"}']);
   });
 
   it("returns 500 when --episode-log points at a path that cannot be written", async () => {
     await start({ episodeLog: tmpRoot });
-    const res = await fetch(new URL("/__kumiki/episode", baseUrl), {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id: "ep_zzz" }),
-    });
+    const res = await postEpisode(JSON.stringify({ id: "ep_zzz" }));
     expect(res.status).toBe(500);
-    const payload = (await res.json()) as { error: string };
+    const payload = JSON.parse(res.text) as { error: string };
     expect(payload.error).toMatch(/failed to append episode log/);
   });
 
@@ -269,10 +302,7 @@ app A caps=[telemetry.track] routes={"/" -> App, "/404" -> App} init=[]
     expect(appUrl.startsWith("/my-app/")).toBe(true);
     expect(await (await fetch(new URL(appUrl, baseUrl))).text()).toContain('base: "/my-app/"');
 
-    const posted = await fetch(new URL("__kumiki/episode", under), {
-      method: "POST",
-      body: '{"id":"ep_1"}',
-    });
+    const posted = await postEpisode('{"id":"ep_1"}', {}, under.href);
     expect(posted.status).toBe(204);
     expect(readFileSync(logFile, "utf8")).toBe('{"id":"ep_1"}\n');
   });

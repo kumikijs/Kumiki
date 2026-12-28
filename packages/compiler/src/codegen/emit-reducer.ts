@@ -14,7 +14,9 @@ import {
 } from "./context.ts";
 import { slotGate } from "./emit-slot.ts";
 import { jsOfExpr, matchStmtJs, reducerEmitJs, slotReadJs } from "./expr.ts";
+import { lvalueRootName } from "./lvalue.ts";
 import { isUnwrapStep, type PathStep, segmentJs, UNWRAP_SEGMENT } from "./path-segment.ts";
+import { takesVolatile } from "./volatile-tiles.ts";
 
 function slotWriteJs(slot: string, valueJs: string, gen: GenCtx): string {
   const def = gen.slots.find((s) => s.name === slot);
@@ -181,7 +183,7 @@ export function genReducer(r: ReducerDef, gen: GenCtx): string {
     name: ${JSON.stringify(r.name)},
     selector: ${selectorJs},
     event: ${eventJs},
-    apply: (_slotsLive, _payload) => {
+${takesVolatile(r, gen) ? "    takesVolatile: true,\n" : ""}    apply: (_slotsLive, _payload) => {
       ${stmtLines.join("\n      ")}
     },
   },`;
@@ -311,9 +313,4 @@ export function genSlotAssign(lv: Lvalue, rhs: Expr, ctx: EvalCtx): string {
   // The runtime's setter, which `bind=` write-back also calls.
   const updated = `_s.setPath(${baseJs}, [${pathExpr}], ${rhsJs})`;
   return nextWriteJs(root, slotWriteJs(root, updated, ctx.gen));
-}
-
-export function lvalueRootName(lv: Lvalue): string {
-  while (lv.kind !== "LSlot") lv = lv.base;
-  return lv.name;
 }

@@ -1811,15 +1811,19 @@ It is a warning because the program runs as it would without the prop, unless th
 
 ### W0223 `unfilled-path-param` (warning)
 
-`navigate` or `navigate-replace` is given a path with a `{name}` that its `params` does not fill ([Routing §3.3.3](./routing.md#_3-3-3-dynamic-path-construction)). The app goes to the path with the braces still in it, which no route is likely to match.
+A path or a URL has a `{name}` that the `params` beside it does not fill: a `navigate`'s or `navigate-replace`'s `path`, a `link`'s `to` ([Routing §3.3.3](./routing.md#_3-3-3-dynamic-path-construction)), or the `url` of an HTTP request ([HTTP §6.1.2](./http.md#_6-1-2-standard-effect)), whether its effect's `map-request` writes it or an `emit` does. The app goes to the path, or requests the URL, with the braces still in it, which no route and no server is likely to answer.
 
 > `<effect> goes to "<path>" with "{<name>}" left in it: params has no "<name>" (see docs/spec/routing.md)`
+>
+> `link leads to "<path>" with "{<name>}" left in it: params has no "<name>" (see docs/spec/routing.md)`
+>
+> `effect "<effect>" requests "<url>" with "{<name>}" left in it: params has no "<name>" (see docs/spec/http.md)`
 
 ```kumiki invalid
 emit navigate({path: "/todos/{id}", params: {}})
 ```
 
-It is reported at the path, once for each name. Both sides are read only where they are written out: a `path` that is a text literal, beside a `params` that is a literal map with text keys, or left out. A computed path (`"/todos/" + id`), a computed `params` and a map with a computed key are not reported, the same literal-only rule [E0704](#e0704-unknown-icon) applies to icon names.
+It is reported at the path or URL, once for each name. Both sides are read only where they are written out: a path that is a text literal, beside a `params` that is a literal map with text keys, or left out. A computed path (`"/todos/" + id`), a computed `params` and a map with a computed key are not reported, the same literal-only rule [E0704](#e0704-unknown-icon) applies to icon names.
 
 **Fix**: Add the name to `params`, spelt as the path spells it: `params: {"id": id}`.
 
@@ -2125,7 +2129,7 @@ effect load cap=storage.read in=Text out=Result(Option(Int), Text)
 
 Each branch of an `if` or `match` and the body of a `let` is a request of its own. A field the request does not have is [E0215](#e0215-unknown-record-field), which lists the fields it has, so `{urll: $1}` is that error alone, and a field that is there with the wrong type is [E0201](#e0201-type-mismatch). A request whose type is not known here, such as a map literal with a computed key, is left to the handler, and so is a `Map` that may hold the field, since it runs as the object a record does. A `storage.write` or `session.write` with no `key` is [E0308](#e0308-not-a-storage-write).
 
-**Fix**: Write a `map-request` that names the field: `map-request={key: $1, decode: Decoder.Json(Int)}`, or `map-request={url: "/api/notes/" + $1, decode: Decoder.Json(Note)}`. An effect whose input is the request itself declares the field in its `in=`: `in={key: Text, decode: Decoder}`.
+**Fix**: Write a `map-request` that names the field: `map-request={key: $1, decode: Decoder.Json(Int)}`, or `map-request={url: "/api/notes/{id}", params: {"id": $1}, decode: Decoder.Json(Note)}`. An effect whose input is the request itself declares the field in its `in=`: `in={key: Text, decode: Decoder}`.
 
 ### E0310 `wrong-answer-type`
 

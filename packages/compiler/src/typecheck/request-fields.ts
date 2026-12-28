@@ -11,6 +11,7 @@ import { checkAgainst } from "./against.ts";
 import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
 import { letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
 import { inferType, isPrimNamed } from "./infer.ts";
+import { checkRequestParams } from "./path-params.ts";
 import { armScope, matchedType } from "./patterns.ts";
 
 type FieldType = (TypeExpr & { kind: "TypeRecord" })["fields"][number];
@@ -227,6 +228,7 @@ function checkRequestLiteral(
   const written = named.map((n) => n.name);
   const schema = requestSchema(eff.cap, written);
   if (!schema) return;
+  checkRequestParams(eff.name, eff.cap, named, errors);
   const { request, fields } = schema;
   const names = fields.map((f) => f.name);
   let unknown = false;
@@ -261,6 +263,7 @@ function checkRequestLiteral(
  */
 export function checkEmittedRequest(
   arg: Expr,
+  effect: string,
   cap: string,
   sym: SymbolTable,
   errors: KumikiError[],
@@ -268,6 +271,7 @@ export function checkEmittedRequest(
 ): void {
   if (requestSchema(cap, []) === undefined) return;
   forEachLiteral(arg, sym, ctx, (named) => {
+    checkRequestParams(effect, cap, named, errors);
     const schema = requestSchema(
       cap,
       named.map((n) => n.name),

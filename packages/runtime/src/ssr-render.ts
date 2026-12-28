@@ -1,5 +1,5 @@
 import { attrValue, getRenderingApp, type TileNode, type TileProps } from "./core.ts";
-import { basePath, underBase } from "./route-target.ts";
+import { linkHref } from "./router.ts";
 import {
   bindAttr,
   controlAttrs,
@@ -252,7 +252,7 @@ export function renderTileToString(node: TileNode): string {
         node,
         "a",
         {
-          href: underBase(basePath(getRenderingApp()?._base), node.to),
+          href: linkHref(node, getRenderingApp()?._base),
           "data-kumiki-tile": "link",
           target: external ? "_blank" : undefined,
           rel: external ? "noopener noreferrer" : undefined,

@@ -9,9 +9,16 @@ import { TAKES_FOCUS } from "./ui-lifts.ts";
 
 /**
  * `Options` is a `select`'s option list: records with a `Text` `label` and a `value`, and maybe more.
- * `Element` is the name of one of `CONTAINER_ELEMENTS`.
+ * `Element` is the name of one of `CONTAINER_ELEMENTS`, and `TextMap` a `Map(Text, Text)`.
  */
-export type BuiltinPropType = "Bool" | "Text" | "Float" | "Options" | "Style" | "Element";
+export type BuiltinPropType =
+  | "Bool"
+  | "Text"
+  | "Float"
+  | "Options"
+  | "Style"
+  | "Element"
+  | "TextMap";
 
 /** The elements `as` picks from: a container is drawn as a `div` for any other name. */
 export const CONTAINER_ELEMENTS = [
@@ -115,7 +122,17 @@ export const BUILTIN_PROP_ROWS = [
     tiles: ["text", "heading", "code", "markdown", "link", "label", "editable"],
     readFrom: "call",
   },
-  { props: ["to", "prefetch", "prefetch-args"], tiles: ["link"], readFrom: "call" },
+  {
+    props: ["to", "prefetch"],
+    tiles: ["link"],
+    readFrom: "call",
+  },
+  {
+    props: ["params", "query", "prefetch-args"],
+    type: "TextMap",
+    tiles: ["link"],
+    readFrom: "call",
+  },
   { props: ["lang"], tiles: ["code"], readFrom: "call" },
   { props: ["bold", "italic"], type: "Bool", tiles: ["text"], readFrom: "props" },
   { props: ["for"], tiles: ["label"], readFrom: "props" },

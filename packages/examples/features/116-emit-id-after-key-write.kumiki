@@ -14,7 +14,7 @@ effect load cap=http.get
             in=Text
             out=Result(Text, HttpError)
             policy=latest-per-key(noteKey)
-            map-request={url: "/api/notes/" + $1, decode: Decoder.Text}
+            map-request={url: "/api/notes/{id}", params: {"id": $1}, decode: Decoder.Text}
 
 effect cancelLoad cap=http.cancel in=EffectId out=Unit
 

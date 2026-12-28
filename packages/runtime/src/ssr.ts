@@ -2,7 +2,7 @@ import { withEnvRecord } from "./core/env.ts";
 import { seedInitialValues } from "./core/initial.ts";
 import { recordRenderPanic, withRenderingApp } from "./core/rendering.ts";
 import { pickRootTile, unmatchedPattern } from "./core/route.ts";
-import { commitSlots, refusedWrites } from "./core/slot-write.ts";
+import { commitSlots, refusedWrites, volatileAtPanic, volatileValues } from "./core/slot-write.ts";
 import { seedSlotDefaults } from "./core/types.ts";
 import {
   type AppShape,
@@ -28,11 +28,13 @@ import {
   type DeferredEmit,
   type Episode,
   type EpisodeLogger,
+  withheldEpisode,
 } from "./episode.ts";
 import { basePath, isOnePage, outsideBase, pathBelow, resolveTarget } from "./route-target.ts";
 import { followRedirects, normalizeLocation, splitPath } from "./router.ts";
 import { renderTileToString } from "./ssr-render.ts";
 import { leftToThePage } from "./standard-effects.ts";
+import { volatileTextsOf } from "./volatile-text.ts";
 
 export type RenderToStringOptions = {
   /** The path the request asks for, with the base path it is below. Default: the app's first page. */
@@ -42,6 +44,12 @@ export type RenderToStringOptions = {
   routing?: RoutingImpl;
   /** Host capability providers — same shape as `MountOptions.providers`. */
   providers?: Record<string, CapabilityProvider>;
+  /**
+   * Handed the bootstrap episode whole, with what each effect was given and answered, for a log the
+   * server keeps: `kumiki replay` runs it again. It is not for the page, whose `snapshot` leaves
+   * those values out.
+   */
+  onEpisode?: (episode: Episode) => void;
   /** Test seam — wall-clock by default. */
   now?: () => number;
   /** Test seam — ULID-shape episode ids by default. */
@@ -52,6 +60,7 @@ export type RenderedSnapshot = {
   kumiki: 1;
   route: string;
   slots: SsrSnapshot;
+  /** The `app.init` chain, its effects' values {@link Episode.withheld}. */
   bootstrap: Episode;
   renderedAt: number;
 };
@@ -64,6 +73,7 @@ export type RenderToStringResult = {
    */
   title: string | undefined;
   snapshot: RenderedSnapshot;
+  /** The snapshot's `bootstrap`. */
   bootstrapEpisode: Episode;
 };
 
@@ -178,14 +188,21 @@ export async function renderToString(
           return { html: renderTileToString(tree), title: pageTitle(app, tree) };
         }),
     );
+    if (deferred.length > 0) logger.recordDeferred(deferred);
     logger.endTrigger();
 
     const list = logger.list();
-    const committed = list[list.length - 1];
-    if (!committed) {
+    const recorded = list[list.length - 1];
+    if (!recorded) {
       throw new Error("renderToString: bootstrap episode was not committed (in-flight effects?)");
     }
-    const bootstrap = deferred.length > 0 ? { ...committed, deferred } : committed;
+    options.onEpisode?.(recorded);
+    // The page runs a deferred effect, so it is served the arguments themselves.
+    const bootstrap = withheldEpisode(
+      recorded.deferred
+        ? { ...recorded, deferred: deferred.map((d, i) => served(d, recorded.deferred?.[i])) }
+        : recorded,
+    );
 
     // An assigning loop would drop a slot named "__proto__".
     const slots: SsrSnapshot = Object.fromEntries(
@@ -205,6 +222,12 @@ export async function renderToString(
   } finally {
     seedSlotDefaults(live, app.slots);
   }
+}
+
+/** `emit` as a page is given it to run, `logged` being the same as the server's log keeps it. */
+function served(emit: DeferredEmit, logged: DeferredEmit | undefined): DeferredEmit {
+  const volatile = volatileTextsOf(emit.args, logged?.args ?? emit.args);
+  return volatile.length > 0 ? { ...emit, volatile } : emit;
 }
 
 /**
@@ -294,15 +317,17 @@ function applyReducerOnSsr(
       ...panicInfo(outcome.error, "hydrate"),
       location: `reducer "${r.name}"`,
       name: r.name,
-      ...(envReads.length > 0 ? { envReads } : {}),
+      envReads,
+      volatile: volatileAtPanic(r, payload, live, slotMetas),
     });
     return [];
   }
   const applied = outcome.value;
   const refused = refusedWrites(applied, slotMetas);
+  const volatile = volatileValues(live, applied, slotMetas);
   if (refused.length > 0) {
     reportRejectedBatch(r.name, refused, slotMetas);
-    logger.recordReducer(r.name, [], [], envReads);
+    logger.recordReducer(r.name, [], [], envReads, volatile, true);
     return [];
   }
   const { diffs, dirty } = commitSlots(live, applied.slots, slotMetas);
@@ -311,6 +336,7 @@ function applyReducerOnSsr(
     diffs,
     applied.emits.map((e) => e.effect),
     envReads,
+    volatile,
   );
   dirtyAcc.push(...dirty);
   return applied.emits;

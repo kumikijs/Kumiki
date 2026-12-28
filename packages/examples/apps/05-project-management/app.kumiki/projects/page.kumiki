@@ -24,7 +24,7 @@ tile ProjectPageHeader
           text($1.description) {color: "muted"}
         ) {gap: "xs"},
         row(
-          link(to="/projects/" + $1.id.show + "/new-task") {text: "+ New task"},
+          link(to="/projects/{id}/new-task", params={"id": $1.id.show}) {text: "+ New task"},
           ViewModeToggleBtn
         ) {gap: "sm", align: "center"}
       ) {justify: "between", align: "center"}

@@ -6,6 +6,8 @@ export type EpisodeReducerStep = {
   name: string;
   "slot-diffs"?: { name: string; before?: unknown; after: unknown }[];
   emits?: string[];
+  /** A slot's refinement refused a write, so none of the run's was made. Absent in older logs. */
+  refused?: boolean;
   /** What the body read from the environment. Absent in older logs. */
   "env-reads"?: EnvRead[];
   ts?: number;
@@ -29,7 +31,7 @@ type EpisodeEffectEndStep = {
   kind: "effect-end";
   name: string;
   result: "ok" | "err";
-  value: unknown;
+  value?: unknown;
   /**
    * Which of the episode's `effect-start` steps of the effect this answers, counting from 0; absent
    * when it answers the earliest of them still waiting, and in a log written before it existed.
@@ -83,6 +85,8 @@ export type EpisodeLogEntry = {
   trigger: { kind: string; target?: string; payload?: unknown; ts?: number };
   steps: EpisodeStepLite[];
   status: "completed" | "panic" | "cancelled" | "ongoing";
+  /** The copy of a bootstrap a page was served, which holds no effect's value. */
+  withheld?: true;
 };
 
 export type EpisodeMockPolicy =

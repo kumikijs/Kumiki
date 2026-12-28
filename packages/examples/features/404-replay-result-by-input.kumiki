@@ -25,7 +25,7 @@ effect loadUser cap=http.get
                 in=Text
                 out=Result(User, HttpError)
                 policy=once
-                map-request={url: "/api/users/" + $1, decode: Decoder.Json(User)}
+                map-request={url: "/api/users/{id}", params: {"id": $1}, decode: Decoder.Json(User)}
 
 reducer openA    on=ui.click(OpenA)       do= emit loadUser("a")
 reducer openBoth on=ui.click(OpenBoth)    do= emit loadUser("a")

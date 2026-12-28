@@ -1,5 +1,6 @@
 import { feature } from "@kumikijs/examples";
-import { type CapabilityProvider, mount } from "@kumikijs/runtime";
+import type { CapabilityProvider, RequestTarget } from "@kumikijs/runtime";
+import { mount, requestUrl } from "@kumikijs/runtime";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { click, freshRoot, settled, withMounted } from "./helpers/dom.ts";
 import { loadFactory } from "./helpers/load.ts";
@@ -17,7 +18,7 @@ const PANIC = "get called on None";
 async function remountSignedOut(): Promise<{ text: string; errors: string[]; asked: string[] }> {
   const asked: string[] = [];
   const answer: CapabilityProvider = (input) => {
-    const { url } = input as { url: string };
+    const url = requestUrl(input as RequestTarget);
     asked.push(url);
     return { kind: "ok", value: `from ${url}` };
   };

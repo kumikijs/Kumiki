@@ -27,7 +27,7 @@ export { installToast } from "./effects-toast.ts";
 export { motion } from "./motion.ts";
 export { listenPageEvents } from "./page-events.ts";
 export { routeEvents } from "./route-events.ts";
-export { createNavigation, routing } from "./router.ts";
+export { createNavigation, linkTarget, routing } from "./router.ts";
 export { applyStateStyles } from "./state-styles.ts";
 export { _stdlibTest } from "./testkit.ts";
 export { trackTileEvents } from "./tile-events.ts";

@@ -1,0 +1,43 @@
+{
+  "effects": {
+    "signIn": [
+      {
+        "outcome": "err",
+        "value": { "status": 401, "message": "Wrong password", "body": { "_tag": "None" } }
+      },
+      { "outcome": "ok", "value": { "token": "t-81f3", "name": "Yui" } }
+    ],
+    "loadInbox": [{ "outcome": "ok", "value": 3 }]
+  },
+  "steps": [
+    {
+      "label": "the address is typed",
+      "do": { "fill": "#email", "value": "yui@example.com" },
+      "expect": { "noErrors": true, "state": { "email": "yui@example.com" } }
+    },
+    {
+      "label": "a password the server refuses",
+      "do": { "fill": "#password", "value": "horse" },
+      "expect": { "noErrors": true, "state": { "password": "horse" } }
+    },
+    {
+      "label": "leaves the form up and says why",
+      "do": { "submit": "#email" },
+      "expect": { "noErrors": true, "domIncludes": ["Wrong password", "Sign in"] }
+    },
+    {
+      "label": "the right one",
+      "do": { "fill": "#password", "value": "correct horse" },
+      "expect": { "noErrors": true, "state": { "password": "correct horse" } }
+    },
+    {
+      "label": "signs in, and the token it answers loads the inbox",
+      "do": { "submit": "#email" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Yui, 3 unread"],
+        "state": { "token": "t-81f3", "password": "" }
+      }
+    }
+  ]
+}

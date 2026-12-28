@@ -20,7 +20,7 @@ slot loadId  : EffectId = EffectId.none
 effect loadReport cap=http.get
                   in=Text
                   out=Result(Text, HttpError)
-                  map-request={url: "/reports/" + $1, decode: Decoder.Text}
+                  map-request={url: "/reports/{id}", params: {"id": $1}, decode: Decoder.Text}
 
 effect cancelLoad cap=http.cancel in=EffectId out=Unit
 

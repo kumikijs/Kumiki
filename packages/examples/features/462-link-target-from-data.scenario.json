@@ -1,0 +1,27 @@
+{
+  "steps": [
+    {
+      "label": "every profile shows a link",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Profiles", "left: 0", "Ada's site", "Bob's site"]
+      }
+    },
+    {
+      "label": "a click on the link to a javascript: target leads nowhere",
+      "do": { "clickText": "Bob's site" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Profiles", "left: 0", "Bob's site"]
+      }
+    },
+    {
+      "label": "a link to a path of the app is followed",
+      "do": { "clickText": "About" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["About page", "left: 1"]
+      }
+    }
+  ]
+}

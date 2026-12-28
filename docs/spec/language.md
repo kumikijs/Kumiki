@@ -373,7 +373,7 @@ init-expr   ::= literal | record-literal | collection-literal | builtin-call
 |---|---|
 | (none) | Retained on hot reload; subject to persistence |
 | `transient` | Discarded on hot reload |
-| `volatile` | Not written to the episode log; discarded on hot reload |
+| `volatile` | Not written to the episode log, nor its text where an effect or an event carries it ([Runtime §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)); discarded on hot reload |
 
 At most one modifier: `volatile` already does everything `transient` does, so writing both says nothing `volatile` alone does not.
 
@@ -500,7 +500,7 @@ effect loadUser  cap=http.get
                  out=Result(User, HttpError)
                  policy=latest-per-key($1)
                  retry=exponential(3, 200ms, 2.0)
-                 map-request={url: "/api/users/" + $1.show, decode: Decoder.Json(User)}
+                 map-request={url: "/api/users/{id}", params: {"id": $1.show}, decode: Decoder.Json(User)}
 
 effect persist   cap=storage.write
                  in=Map(TodoId, Todo)
