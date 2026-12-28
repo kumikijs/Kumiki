@@ -1,8 +1,5 @@
 import {
-  applyContainerProps,
-  gridTracks,
   PatchRequiresRebuild,
-  pickForViewport,
   type TileCtx,
   type TileNode,
   type TilePatchers,
@@ -62,13 +59,6 @@ function appendChildren(el: HTMLElement, children: TileNode[], ctx: TileCtx): vo
   }
 }
 
-function applyGridTracks(div: HTMLElement, props?: TileProps): void {
-  const t = gridTracks(props, pickForViewport);
-  div.style.gridTemplateColumns = t.cols;
-  if (t.rows) div.style.gridTemplateRows = t.rows;
-  else div.style.removeProperty("grid-template-rows");
-}
-
 function applyDividerOrientation(hr: HTMLElement, props?: TileProps): void {
   if (props?.orientation === "vertical") hr.setAttribute("aria-orientation", "vertical");
   else hr.removeAttribute("aria-orientation");
@@ -78,7 +68,6 @@ function renderFlexColumn(node: Node<"page" | "column">, ctx: TileCtx): HTMLElem
   const div = containerElement(node);
   div.style.display = "flex";
   div.style.flexDirection = "column";
-  applyContainerProps(div, node.props);
   appendChildren(div, node.children, ctx);
   return div;
 }
@@ -95,7 +84,6 @@ function renderBox(
     div.style.display = "flex";
     div.style.flexDirection = "column";
   }
-  applyContainerProps(div, node.props);
   appendChildren(div, node.children, ctx);
   return div;
 }
@@ -107,7 +95,6 @@ export const layoutTiles: TileRenderers = {
     const div = containerElement(node);
     div.style.display = "flex";
     div.style.flexDirection = "row";
-    applyContainerProps(div, node.props);
     appendChildren(div, node.children, ctx);
     return div;
   },
@@ -120,8 +107,6 @@ export const layoutTiles: TileRenderers = {
   grid(node, ctx) {
     const div = containerElement(node);
     div.style.display = "grid";
-    applyGridTracks(div, node.props);
-    applyContainerProps(div, node.props);
     appendChildren(div, node.children, ctx);
     return div;
   },
@@ -140,16 +125,15 @@ export const layoutTiles: TileRenderers = {
 };
 
 function patchContainer(
-  el: HTMLElement,
+  _el: HTMLElement,
   oldNode: Node<ContainerKind>,
   newNode: Node<ContainerKind>,
 ): void {
   // Another `as` is a different element, which cannot be retagged in place. The nodes say so and
-  // `el` does not: a host's renderer may draw the container as an element of its own choice.
+  // the element does not: a host's renderer may draw the container as an element of its own choice.
   const was = containerTag(oldNode.props);
   const want = containerTag(newNode.props);
   if (was !== want) throw new PatchRequiresRebuild(`"as" changed (${was} → ${want})`);
-  applyContainerProps(el, newNode.props);
 }
 
 export const layoutPatchers: TilePatchers = {
@@ -162,10 +146,7 @@ export const layoutPatchers: TilePatchers = {
   stack: patchContainer,
   region: patchContainer,
   scroll: patchContainer,
-  grid(el, oldNode, newNode) {
-    applyGridTracks(el, newNode.props);
-    patchContainer(el, oldNode, newNode);
-  },
+  grid: patchContainer,
   divider(el, _oldNode, newNode) {
     applyDividerOrientation(el as HTMLElement, newNode.props);
   },

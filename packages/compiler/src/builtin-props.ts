@@ -188,6 +188,7 @@ const COMMON_PROP_TYPES: ReadonlyMap<string, BuiltinPropType> = new Map([
   ["test-id", "Text"],
   ["aria-label", "Text"],
   ["style", "Style"],
+  ["hidden", "ResponsiveBool"],
 ]);
 
 /** The props that are CSS declarations: the ones a state's block takes as well (style.md). */
@@ -220,6 +221,19 @@ export const STYLE_PROP_NAMES = [
 
 export const STYLE_PROPS: ReadonlySet<string> = new Set(STYLE_PROP_NAMES);
 
+/** The props of some tiles that are CSS of their element, as {@link STYLE_PROP_NAMES} are of every one. */
+const OWN_STYLE_PROPS = ["bold", "italic", "cols", "rows", "max-height"];
+
+/** Whether a tile's `prop`, spelt with a `-` or a `_`, may have a value for each breakpoint. */
+export function isResponsiveProp(prop: string): boolean {
+  const kebab = prop.replaceAll("_", "-");
+  if (kebab === "style") return false;
+  return STYLE_PROPS.has(kebab) || OWN_STYLE_PROPS.includes(kebab) || kebab === "hidden";
+}
+
+/** The tiles that `open=` shows and hides, and `hidden` does not. */
+const OPENED = new Set(["modal", "drawer", "popover"]);
+
 /**
  * The props every builtin takes, whatever it renders (stdlib.md, style.md), bar an `aria-*` or a
  * `data-*`, which are one each.
@@ -251,6 +265,7 @@ export function ownBuiltinProps(tile: string, readFrom?: "props" | "call"): stri
 export function isBuiltinProp(tile: string, prop: string): boolean {
   const own = BY_TILE.get(tile);
   if (prop === "bind" || prop.startsWith("aria-") || isDataAttr(prop)) return true;
+  if (prop === "hidden") return !OPENED.has(tile);
   if (COMMON_PROPS.has(prop) || own?.has(prop)) return true;
   const kebab = prop.replaceAll("_", "-");
   // Codegen gathers a name into the `aria` map only where it is spelt `aria-`.

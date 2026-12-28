@@ -190,6 +190,7 @@ export function mountCore(
   (app as MountedApp)._motion = motion;
   const base = options.base ?? app.base;
   (app as MountedApp)._base = base;
+  (app as MountedApp)._breakpoints = options.breakpointStyles;
   (app as MountedApp)._applyStateStyles = options.applyStateStyles;
   motion?.ensureStyles(app);
   const slotValues = app.live;

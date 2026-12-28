@@ -85,11 +85,12 @@ export {
   applyContainerProps,
   applyTextProps,
   attrValue,
-  gridTracks,
-  pickForViewport,
+  mapOf,
+  pickBaseValue,
   propStyleDecls,
   type ResponsivePick,
   type StyleDecl,
+  tileStyleDecls,
 } from "./core/style.ts";
 export { type AppStyles, drawnBy, ensureStyleNode, stylesOf } from "./core/style-root.ts";
 export { currentTheme, mapWeight, tokenRef } from "./core/theme.ts";
@@ -101,7 +102,9 @@ export {
   type AppShape,
   type AutoFocusControl,
   type AutoFocusRuns,
+  type Band,
   type BindReader,
+  type BreakpointsImpl,
   type BuiltinEffectName,
   type BuiltinEffects,
   type BuiltinInstaller,

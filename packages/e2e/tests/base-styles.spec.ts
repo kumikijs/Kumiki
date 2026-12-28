@@ -1,14 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { dirname, extname, join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { extname, join } from "node:path";
 import { buildFile, startDevServer } from "@kumikijs/cli";
-import { compile } from "@kumikijs/compiler";
-import { type AppShape, renderToString } from "@kumikijs/runtime";
 import { kumiki } from "@kumikijs/vite";
 import { expect, type Page, test } from "@playwright/test";
 import { createServer as createViteServer } from "vite";
+import { projectDir, renderedBy } from "./helpers/server.ts";
 
 const program = (tiles: string, theme = ""): string => `${tiles}
 tile NotFound = page(heading("404"))
@@ -37,13 +35,6 @@ tile App = page(
     markdown("# Title\n\nA *paragraph*."))`;
 
 type Served = { url: string; close: () => Promise<unknown> };
-
-/** An empty directory below this package, where a project resolves what the package depends on. */
-function projectDir(): string {
-  const under = join(import.meta.dirname, "..", "node_modules", ".tmp");
-  mkdirSync(under, { recursive: true });
-  return mkdtempSync(join(under, "base-styles-"));
-}
 
 async function serveBuild(source: string): Promise<Served> {
   const dir = projectDir();
@@ -208,16 +199,7 @@ test("a page that shows more than the app keeps its own margin, font and element
 });
 
 test("a served app looks before its script runs as it does after", async ({ page }) => {
-  const built = compile(program(EVERY_KIND), {
-    runtimeSpecifier: import.meta.resolve("@kumikijs/runtime"),
-    exportApp: true,
-  });
-  if (built.kind === "fail") throw new Error(JSON.stringify(built.errors));
-  const module = join(projectDir(), "app.mjs");
-  writeFileSync(module, built.js);
-  const { default: app } = (await import(pathToFileURL(module).href)) as { default: AppShape };
-  rmSync(dirname(module), { recursive: true });
-  const { html } = await renderToString(app);
+  const html = await renderedBy(program(EVERY_KIND));
   const root = `<div id="root">${html}</div>`;
   const bodyOf = async (body: string) => {
     await page.setContent(`<!doctype html><body>${body}<script></script></body>`);

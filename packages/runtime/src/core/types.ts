@@ -6,6 +6,7 @@ import type { BindSegment, PathSegment } from "./path.ts";
 import type { reportRejectedBatch } from "./refinement.ts";
 import type { RenderPanic } from "./rendering.ts";
 import type { RefusedWrite, SlotMeta } from "./slot-write.ts";
+import type { ResponsivePick, StyleDecl } from "./style.ts";
 import type { AppStyles } from "./style-root.ts";
 import type { TileElementMap } from "./tile-ctx.ts";
 
@@ -541,6 +542,19 @@ export type ThemingImpl = {
   leave(app: AppShape, target: HTMLElement, last: boolean): void;
 };
 
+/** The widths of the window from `from` up to `below`, with no end where one is left out, and a style at them. */
+export type Band = { from?: string; below?: string; decls: StyleDecl[] };
+
+/** What a prop with a value for each breakpoint does. */
+export type BreakpointsImpl = {
+  /** Styles `el` by rules where the style of its tile is not one at every width, and answers what is left for the element to hold itself. */
+  apply(el: HTMLElement, props: TileProps | undefined, kind: string | undefined): StyleDecl[];
+  /** What `declsAt` answers at each width at which a prop that it picks from has a value of its own. */
+  bands(declsAt: (pick: ResponsivePick) => StyleDecl[]): Band[];
+  /** The text of `rule` for the widths of `band` alone. */
+  within(band: Band, rule: string): string;
+};
+
 /**
  * The parts of a mount an app can do without, each in a runtime module of its own. The package's
  * `mount` and `mountCore` bring them all; a build made of the runtime's modules hands the core only
@@ -555,6 +569,8 @@ export type CoreParts = {
   startAutoFocus: (isDisposed: () => boolean) => AutoFocusRuns;
   /** Used once a tile has a `motion` or `transition` prop. */
   motion: MotionImpl;
+  /** Used once a prop may have a value for each breakpoint, and once a tile has a `hidden`. */
+  breakpointStyles: BreakpointsImpl;
   /** Used once a tile has a style for one of its states. */
   applyStateStyles: (el: HTMLElement, props: TileProps | undefined, kind: string) => void;
   /** Used once the app declares a theme. */
@@ -786,6 +802,8 @@ export type MountedApp = AppShape & {
   _styles?: AppStyles | undefined;
   /** The app's {@link CoreParts.motion}, for the tiles it renders. */
   _motion?: MotionImpl | undefined;
+  /** The app's {@link CoreParts.breakpointStyles}, likewise. */
+  _breakpoints?: BreakpointsImpl | undefined;
   /** The app's {@link CoreParts.applyStateStyles}, likewise. */
   _applyStateStyles?: CoreParts["applyStateStyles"] | undefined;
   _submitHeldBy: (e: Event) => readonly string[] | undefined;

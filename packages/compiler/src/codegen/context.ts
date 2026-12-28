@@ -18,6 +18,8 @@ export type GenCtx = {
   usedTiles: Set<string>;
   /** The tile props the generated code writes, by {@link jsProperty} (filled during generation). */
   usedProps: Set<string>;
+  /** Whether a tile the generated code makes may be styled by the width of the window (set during generation). */
+  followsWidth: boolean;
   usedIcons: Set<string>;
   /** Whether the generated code reads the `route` slot (set during generation). */
   readsRoute: boolean;

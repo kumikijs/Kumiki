@@ -3,6 +3,7 @@
  * name the compiler imports it by, for a bundler to leave out what the app does not name.
  */
 export { startAutoFocus } from "./auto-focus.ts";
+export { breakpointStyles } from "./breakpoints.ts";
 export {
   applyAppMeta,
   mountCore,

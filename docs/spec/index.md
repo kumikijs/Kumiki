@@ -520,6 +520,7 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `357-replay-runs-app-error.kumiki` | slot, reducer, tile, app | core | [§10.5.3](./runtime.md#_10-5-3-replay) [§8.6](./testing.md#_8-6-episode-replay) |
 | `358-a-page-to-the-edges.kumiki` | tile, theme | style | [§4.10](./style.md#_4-10-global-css-reset) |
 | `359-tile-mount-loop-stopped.kumiki` | slot, reducer, tile | lifecycle | [§7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount) |
+| `360-shown-by-width.kumiki` | slot, reducer, tile | style | [§4.5.1](./style.md#_4-5-1-hiding-a-tile) |
 | `363-union-tag-members.kumiki` | type, slot, reducer, tile, fn | stdlib | [§2.2.3](./stdlib.md#_2-2-3-list-t) |
 | `364-navigate-off-origin.kumiki` | slot, reducer, tile | routing | [§3.3.2](./routing.md#_3-3-2-writing-it-as-an-effect) |
 | `366-proto-as-a-name.kumiki` | type, slot, reducer, tile | testing | [§8.3.1](./testing.md#_8-3-1-syntax) [§1.3.6](./language.md#_1-3-6-invariants) |

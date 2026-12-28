@@ -305,15 +305,24 @@ export async function navigate(app: AppShape, path: string): Promise<void> {
   await tick(0);
 }
 
-/**
- * Answer every `window.matchMedia` query as a viewport `width`px wide would, reading a `rem` or `em`
- * `min-width` at 16px, until the test ends.
- */
-export function stubViewport(width: number): void {
-  const spy = vi.spyOn(window, "matchMedia").mockImplementation((q: string) => {
-    const m = /min-width:\s*([\d.]+)(px|rem|em)\)/.exec(q);
-    const px = m ? Number(m[1]) * (m[2] === "px" ? 1 : 16) : Number.NaN;
-    return { matches: width >= px, media: q } as MediaQueryList;
-  });
-  onTestFinished(() => spy.mockRestore());
+/** Make the window `width`px wide, until the test ends. */
+export function resizeWindow(width: number): void {
+  const was = window.innerWidth;
+  setWidth(width);
+  onTestFinished(() => setWidth(was));
 }
+
+function setWidth(width: number): void {
+  const { happyDOM } = window as unknown as {
+    happyDOM: { setViewport(viewport: { width: number }): void };
+  };
+  happyDOM.setViewport({ width });
+  // happy-dom keeps the style it computed for an element until the document changes.
+  const sheet = document.createElement("style");
+  document.head.append(sheet);
+  sheet.remove();
+}
+
+/** The CSS property `css` of the element `selector` finds under `root`, as the window is wide now. */
+export const styled = (root: ParentNode, selector: string, css: string): string =>
+  getComputedStyle(find(root, selector)).getPropertyValue(css);

@@ -141,8 +141,46 @@ describe("modular runtime emission", () => {
       "the styles of the states to an app that styles one",
       `${N}tile App = column(input(value="a") {disabled: {color: "gray"}})\napp A caps=[] ${page}`,
       ["applyStateStyles"],
-      ["state-styles"],
+      ["state-styles", "style-rules"],
     ],
+    ...[
+      ["a prop with a value for each", `row(text("a")) {gap: {base: "sm", md: "lg"}}`],
+      ["one of a tile's own", `grid(text("a")) {cols: {base: 1, md: 2}}`],
+      ["one where it calls a tile", `Row {gap: {base: "sm", md: "lg"}}`],
+      ["one in a branch", `row(text("a")) {gap: if n == 0 then {md: "lg"} else "sm"}`],
+      ["one a `fn` answers", `row(text("a")) {gap: gapOf(n)}`],
+      ["a prop whose type is not at hand", `row(text("a")) {color: tones.get("a").get-or("red")}`],
+      ["a tile that may be hidden", `row(text("a")) {hidden: n == 0}`],
+    ].map(([what, tile]): [string, string, string[], string[]] => [
+      `the styles of the breakpoints to an app with ${what}`,
+      `${N}slot tones : Map(Text, Text) = {}
+fn gapOf(n: Int) = if n == 0 then {base: "sm", md: "lg"} else {base: "lg"}
+tile Row = row(text("a"))
+tile App = ${tile}\napp A caps=[] ${page}`,
+      ["breakpointStyles"],
+      ["breakpoints", "style-rules"],
+    ]),
+    [
+      "those of the breakpoints and of the states to an app whose block of one has the other",
+      `${N}tile App = row(text("a")) {hover: {gap: {base: "sm", md: "lg"}}}\napp A caps=[] ${page}`,
+      ["breakpointStyles", "applyStateStyles"],
+      ["breakpoints", "state-styles", "style-rules"],
+    ],
+    ...[
+      ["one value", `row(text("a")) {gap: "sm", color: @colors.primary, w: 100 + n}`],
+      ["a value for each branch", `row(text("a")) {gap: if n == 0 then "sm" else "lg"}`],
+      ["the text of a slot", `row(text("a")) {color: tone}`],
+      ["the text a `fn` answers", `row(text("a")) {color: toneOf(n)}`],
+      ["a `style` block", `row(text("a")) {style: {color: "red"}}`],
+    ].map(([what, tile]): [string, string, string[], string[]] => [
+      `no styles of the breakpoints to an app whose props have ${what}`,
+      `${N}type Tone = Text
+slot tone : Tone = "red"
+fn toneOf(n: Int) -> Text = if n == 0 then "red" else "blue"
+tile App = ${tile}\napp A caps=[] ${page}`,
+      [],
+      [],
+    ]),
     [
       "no styles of the states to an app that only sets one",
       `${N}tile App = column(input(value="a") {disabled: true})\napp A caps=[] ${page}`,
@@ -205,7 +243,9 @@ describe("modular runtime emission", () => {
       "effects",
       "auto-focus",
       "motion",
+      "breakpoints",
       "state-styles",
+      "style-rules",
       "page-events",
       "tile-events",
       "route-events",

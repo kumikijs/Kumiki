@@ -1,7 +1,7 @@
 import { allIdentified, isSameTile, ownName } from "./keyed-pairing.ts";
 import type { ReconcileDiag } from "./reconcile-diag.ts";
 import { getRenderingApp } from "./rendering.ts";
-import { patchCommonProps, patchPropStyle } from "./style.ts";
+import { patchCommonProps, patchTileStyle } from "./style.ts";
 import type { TileElementMap } from "./tile-ctx.ts";
 import { tileFieldsEqual, tileTouchedId } from "./tile-equality.ts";
 import type {
@@ -77,7 +77,7 @@ function reconcileNode(
         (oldNode as { props?: TileProps }).props,
         (newNode as { props?: TileProps }).props,
       );
-      patchPropStyle(
+      patchTileStyle(
         oldEl,
         (oldNode as { props?: TileProps }).props,
         (newNode as { props?: TileProps }).props,

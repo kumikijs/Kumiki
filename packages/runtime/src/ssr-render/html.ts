@@ -1,6 +1,6 @@
 import { commonAttrDecls } from "../core/style.ts";
 import { attrValue, type BindSegment, bindLabel, type TileNode, type TileProps } from "../core.ts";
-import { styleAttr } from "./style.ts";
+import { styleAttrs } from "./style.ts";
 
 const VOID_TAGS = new Set(["br", "hr", "img", "input"]);
 
@@ -67,7 +67,7 @@ export function el(
   attrs: Record<string, string | number | boolean | undefined>,
   children: string,
 ): string {
-  const attrStr = serializeAttrs({ style: styleAttr(node), ...attrs, ...commonAttrs(node) });
+  const attrStr = serializeAttrs({ ...styleAttrs(node), ...attrs, ...commonAttrs(node) });
   if (VOID_TAGS.has(tag)) return `<${tag}${attrStr}>`;
   return `<${tag}${attrStr}>${children}</${tag}>`;
 }
