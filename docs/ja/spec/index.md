@@ -129,6 +129,7 @@ AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#
 | [E0242](./errors.md#e0242-parse-skips-refinement) | `parse-skips-refinement` | all | 標準ライブラリ |
 | [E0243](./errors.md#e0243-bind-on-no-control) | `bind-on-no-control` | tile | フォーム |
 | [E0244](./errors.md#e0244-reserved-attribute) | `reserved-attribute` | tile | 標準ライブラリ |
+| [E0245](./errors.md#e0245-event-bind-out-of-scope) | `event-bind-out-of-scope` | reducer | コア |
 | [W0213](./errors.md#w0213-handler-on-inert-tile-warning) | `handler-on-inert-tile` | tile | コア |
 | [W0214](./errors.md#w0214-fmt-placeholder-argument-mismatch-warning) | `fmt-placeholder-argument-mismatch` | all | 標準ライブラリ |
 | [W0216](./errors.md#w0216-selection-beside-bind-warning) | `selection-beside-bind` | tile | フォーム |

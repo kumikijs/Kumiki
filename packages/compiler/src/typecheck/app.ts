@@ -16,6 +16,7 @@ import { checkEffectArgs, checkExpr, fits, pushMismatch } from "./expr.ts";
 import { walkStatements } from "./expr-walk.ts";
 import { container, prim } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
+import { unfilledBinds } from "./payload-binds.ts";
 import { eventPayloadType } from "./reducer.ts";
 import {
   notFoundEntry,
@@ -83,7 +84,6 @@ export function checkApp(
     localTypes: new Map(),
     localBinders: new Map(),
     capsAvailable: new Set(app.caps),
-    routeBind: "unbound",
     endedScopes: new Map(),
     nestedScopes: nestedScopes(...app.init),
     rootsShareNoExpression: true,
@@ -195,7 +195,7 @@ function unhandedRead(
   const on = reducer.on;
   const bound = on.kind === "EffectEvent" ? boundPayload(on, pos, sym, errors) : null;
   if (bound) return bound;
-  const name = firstReservedRead(reducer.do);
+  const name = firstReservedRead(reducer.do, unfilledBinds(reducer, sym));
   if (name === undefined) return null;
   if (on.kind !== "LifecycleEvent") return { name };
   const type = reservedBindType(on, name);
@@ -232,9 +232,15 @@ function reservedBindType(
   return null;
 }
 
-/** The first of `$event`, `$el` and `$route` that `body` reads, leaving out one it declares itself. */
-function firstReservedRead(body: Statement[]): string | undefined {
-  const own = new Set(nestedScopes(body).keys());
+/**
+ * The first of `$event`, `$el` and `$route` that `body` reads, leaving out one it declares itself
+ * and one of `reported`, whose reads are reported in the reducer.
+ */
+function firstReservedRead(
+  body: Statement[],
+  reported: ReadonlyMap<string, string>,
+): string | undefined {
+  const own = new Set([...nestedScopes(body).keys(), ...reported.keys()]);
   for (const s of body) if (s.kind === "LetStmt") own.add(s.name);
   let first: string | undefined;
   walkStatements(body, (e) => {
