@@ -217,6 +217,7 @@ describe("a served control the visitor changed before the script started", () =>
       {
         kind: "check",
         checked: false,
+        own: true,
         props: { onChange: (el) => heard.push(["check", el.checked]) },
       },
     ]);
