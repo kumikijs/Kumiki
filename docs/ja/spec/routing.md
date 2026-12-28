@@ -274,19 +274,22 @@ reducer cleanupOnLeave
 
 ルート遷移を阻止したいケース（未保存変更、未ログインなど）。
 
-### 3.5.1 enter ガード
+### 3.5.1 enter ガード {#_3-5-1-enter-guard}
 
 `route.enter(pattern)` の reducer 中で `emit navigate-replace(...)` を出すと、リダイレクトとして扱われる。
 
 ```kumiki fragment
 reducer requireAuth
     on=route.enter("/admin/*")
-    do= if session.is-none
-        then emit navigate-replace({path: "/login", params: {}})
-        else ()
+    do= if session == SignedOut
+        then emit navigate-replace({path: "/login", params: {}, query: {}})
 ```
 
 ガードがリダイレクトしたあとは、連鎖の残りの `route.enter` の reducer は走らない（[§3.4](#_3-4-ルートライフサイクル)）。したがって `route.enter("/admin/users")` のローダーは `/login` へ向かう途中で走らない。
+
+**最初のルートのガードは、effect の応答をまだ見られない。** アプリは起動と同じターンの中、`app.start` のすぐ後に最初のルートへ入る（[ライフサイクル §7.1.1](./lifecycle.md#_7-1-1-app-start)）。その時点で応答した effect は 1 つもなく、`app.init` の `storage.read` も例外ではない。slot をストレージの値から始めることもできない。したがってガードに見えるのは、初期値と `app.start` の reducer が書いた値だけである。サーバが描画したページを hydrate するときは、サーバの `app.init` が読み込んだものに限って見える（[ランタイム §10.6.2](./runtime.md#_10-6-2-hydration)）。
+
+そのため、ストレージから埋める slot には、「無い」とは別に「まだ分からない」を表す値が要る。`session : Option(SessionId) = None` として `session.is-none` を見るガードは、サインイン済みの訪問者をリロードのたびに `/login` へ送る。3 つの状態の持ち方と、応答が届いてからすることは [§3.11](#_3-11-example-routing-with-authentication) にある。
 
 ### 3.5.2 leave ガード
 
@@ -468,52 +471,103 @@ app App
 
 ---
 
-## 3.11 例: 認証付きルーティング
+## 3.11 例: 認証付きルーティング {#_3-11-example-routing-with-authentication}
 
-```kumiki fragment
+```kumiki
 type SessionId = nominal Text
+type Session   = Unknown | SignedOut | SignedIn(SessionId)
 
-slot session : Option(SessionId) = None
-slot loginRedirect : Option(Text) = None
+slot session  : Session       = Unknown
+slot wanted   : Option(Route) = None
+slot email    : Text          = ""
+slot password : Text volatile = ""
 
 effect loadSession cap=storage.read
                    in=Unit
                    out=Result(Option(SessionId), Text)
-                   policy=once
                    map-request={key: "session", decode: Decoder.Json(SessionId)}
 
-reducer boot
-    on=app.start
-    do= emit loadSession()
+effect saveSession cap=storage.write
+                   in=SessionId
+                   out=Result(Unit, Text)
+                   map-request={key: "session", value: $1}
+
+effect signIn cap=http.post
+              in={email: Text, password: Text}
+              out=Result(SessionId, HttpError)
+              map-request={url: "/api/session", body: Json($1), decode: Decoder.Json(SessionId)}
 
 reducer sessionLoaded
-    on=loadSession.ok($s, _)
-    do= session := $s
+    on=loadSession.ok($stored, _)
+    do= match $stored with
+            | Some(id) -> session := SignedIn(id)
+            | None     -> { session := SignedOut
+                            emit navigate-replace({path: route.path, params: {}, query: route.query}) }
+
+reducer sessionUnread
+    on=loadSession.err(_, _)
+    do= session := SignedOut
+        emit navigate-replace({path: route.path, params: {}, query: route.query})
 
 reducer requireAuth
     on=route.enter("/app/*")
-    do= if session.is-none
-        then { loginRedirect := Some(route.path)
+    do= if session == SignedOut
+        then { wanted := Some($route)
                emit navigate-replace({path: "/login", params: {}, query: {}}) }
-        else ()
 
-reducer afterLogin
-    on=ui.submit(LoginForm)
-    do= session := Some(SessionId.fresh())
-        let back = loginRedirect.get-or("/app")
-        emit navigate-replace({path: back, params: {}, query: {}})
-        loginRedirect := None
+reducer doSignIn
+    on=ui.submit(SignInForm)
+    do= emit signIn({email: email, password: password})
 
-app SecureApp
-    caps   = [storage.read, nav.push, nav.replace]
+reducer signedIn
+    on=signIn.ok($id, _)
+    do= let back = wanted
+        session  := SignedIn($id)
+        wanted   := None
+        password := ""
+        emit saveSession($id)
+        match back with
+            | Some(to) -> emit navigate-replace({path: to.path, params: {}, query: to.query})
+            | None     -> emit navigate-replace({path: "/app/inbox", params: {}, query: {}})
+
+reducer signInFailed
+    on=signIn.err($error, _)
+    do= emit toast({kind: "error", text: "Could not sign in: " + $error.message})
+
+tile SignInForm = form(
+    column(
+        input(bind=email, type="email", required=true) {id: "email", aria-label: "Email"},
+        input(bind=password, type="password", required=true)
+          {id: "password", aria-label: "Password"},
+        button(text="Sign in", type="submit")
+    ) {gap: "sm"}
+)
+
+tile LoginPage = page(heading("Sign in"), SignInForm)
+
+tile AppShell = page(
+    match session with
+        | SignedIn(_) -> column(heading("Inbox"), text("at " + route.path + ", tab " + route.query.get-or("tab", "1")))
+        | Unknown     -> text("Loading")
+        | SignedOut   -> text(""))
+
+app SignInGuard
+    caps   = [storage.read, storage.write, http.post, nav.replace, notification.show]
     routes = {
-        "/"        -> Landing,
-        "/login"   -> LoginPage,
-        "/app/*"   -> AppShell,
-        "/404"     -> NotFound
+        "/"      ->> "/app/inbox",
+        "/login" -> LoginPage,
+        "/app/*" -> AppShell
     }
-    init   = []
+    init   = [loadSession()]
 ```
+
+リロードすると、アプリは `/app/inbox?tab=2` で開く。このときセッションについては何も分かっておらず、`session` は `Unknown` である（[§3.5.1](#_3-5-1-enter-guard)）。ガードはこれを通し、ページは読み込み中と表示する。ストレージの応答で決まる：
+
+- ストレージにセッションがあれば、訪問者はその場に留まる。`/login` が表示されることはない。
+- なければ、同じルートに入り直し、ガードを `SignedOut` で走らせる。このガードはルートを控えて `/login` へ移り、サインインするとそのパスとクエリに戻る。入り直すと、データを読み込む reducer も含めて、そのルートの `route.enter` の reducer がすべてもう一度走る。
+- ストレージが読めないときは `.err` になる。それを受ける reducer がないと `session` は `Unknown` のままで、ページは読み込み中のままになる。
+
+動作する例：[343-sign-in-guard](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/343-sign-in-guard.kumiki)。
 
 ---
 

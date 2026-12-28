@@ -37,6 +37,8 @@ reducer boot
 
 Effects emitted inside the `app.start` reducer are **passed synchronously to the dispatcher** (as the reducer's return value). The dispatcher checks capabilities and executes them according to policy.
 
+The `route.enter` of the first route follows in the same turn, before any of these effects has answered, a `storage.read` included. So a guard on it cannot act on what they load: [Routing §3.5.1](./routing.md#_3-5-1-enter-guard) says what it can know.
+
 ### 7.1.2 app.stop
 
 The timing at which the browser fires `beforeunload`, and the first step of disposing the app ([Runtime §10.4.7](./runtime.md#_10-4-7-dispose)), such as by a component that unmounts or a custom element that is taken out of the page. An app that is being disposed gets no `.ok` or `.err` of what these reducers emit. What they emit launches at once, whatever the `policy=` of the effect ([Runtime §10.4.3](./runtime.md#_10-4-3-policy-handling)), and a storage write that a `debounce` or a `queue` still held back launches after them, so an effect that saves needs no second one without the policy. Only processing that completes in a short time can be executed (browser specification): a request to a server may be cut off as the page closes.

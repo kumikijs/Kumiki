@@ -37,6 +37,8 @@ reducer boot
 
 `app.start` reducer の中で emit した effect は **synchronous に dispatcher へ渡される**（reducer の戻り値として）。dispatcher は capability を check し、policy に従って実行する。
 
+最初のルートの `route.enter` は同じターンの中で続けて発火する。これらの effect はまだ 1 つも応答しておらず、`storage.read` も同じである。したがって最初のルートのガードは、effect が読み込むものをもとに動けない。ガードが何を知りうるかは [ルーティング §3.5.1](./routing.md#_3-5-1-enter-guard) にある。
+
 ### 7.1.2 app.stop
 
 ブラウザが `beforeunload` を発火したタイミングと、アプリを dispose する最初の手順（[ランタイム §10.4.7](./runtime.md#_10-4-7-dispose)）。後者は、コンポーネントのアンマウントや、カスタム要素がページから取り除かれたときに起きる。dispose されるアプリには、これらの reducer が emit した effect の `.ok` / `.err` は届かない。これらの reducer が emit したものは、effect の `policy=` によらずすぐに launch され（[ランタイム §10.4.3](./runtime.md#_10-4-3-policy-処理)）、`debounce` や `queue` がまだ抱えていたストレージ書き込みはその後に launch される。したがって、保存する effect に、policy の無いものをもう 1 つ用意する必要はない。短時間で完了する処理のみ実行可能（ブラウザ仕様）：サーバーへのリクエストは、ページが閉じるときに途中で切れることがある。

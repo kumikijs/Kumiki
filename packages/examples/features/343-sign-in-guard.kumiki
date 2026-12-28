@@ -1,0 +1,97 @@
+# Feature (routing.md, authentication): a page that wants a sign-in, over a
+# session kept in storage.
+#
+# The first route is entered as the app starts, before any effect has answered,
+# so the guard on it cannot know yet whether there is a session. `Unknown` is
+# that state: the guard lets it through, and the page says it is loading. With
+# an `Option` for the session, `None` would stand for both "no" and "not known
+# yet", and every reload would send a signed-in visitor to `/login`.
+#
+# The answer that there is none enters the route again, which runs its guards
+# with `SignedOut`.
+
+type SessionId = nominal Text
+type Session   = Unknown | SignedOut | SignedIn(SessionId)
+
+slot session  : Session       = Unknown
+slot wanted   : Option(Route) = None
+slot email    : Text          = ""
+slot password : Text volatile = ""
+
+effect loadSession cap=storage.read
+                   in=Unit
+                   out=Result(Option(SessionId), Text)
+                   map-request={key: "session", decode: Decoder.Json(SessionId)}
+
+effect saveSession cap=storage.write
+                   in=SessionId
+                   out=Result(Unit, Text)
+                   map-request={key: "session", value: $1}
+
+effect signIn cap=http.post
+              in={email: Text, password: Text}
+              out=Result(SessionId, HttpError)
+              map-request={url: "/api/session", body: Json($1), decode: Decoder.Json(SessionId)}
+
+reducer sessionLoaded
+    on=loadSession.ok($stored, _)
+    do= match $stored with
+            | Some(id) -> session := SignedIn(id)
+            | None     -> { session := SignedOut
+                            emit navigate-replace({path: route.path, params: {}, query: route.query}) }
+
+reducer sessionUnread
+    on=loadSession.err(_, _)
+    do= session := SignedOut
+        emit navigate-replace({path: route.path, params: {}, query: route.query})
+
+reducer requireAuth
+    on=route.enter("/app/*")
+    do= if session == SignedOut
+        then { wanted := Some($route)
+               emit navigate-replace({path: "/login", params: {}, query: {}}) }
+
+reducer doSignIn
+    on=ui.submit(SignInForm)
+    do= emit signIn({email: email, password: password})
+
+reducer signedIn
+    on=signIn.ok($id, _)
+    do= let back = wanted
+        session  := SignedIn($id)
+        wanted   := None
+        password := ""
+        emit saveSession($id)
+        match back with
+            | Some(to) -> emit navigate-replace({path: to.path, params: {}, query: to.query})
+            | None     -> emit navigate-replace({path: "/app/inbox", params: {}, query: {}})
+
+reducer signInFailed
+    on=signIn.err($error, _)
+    do= emit toast({kind: "error", text: "Could not sign in: " + $error.message})
+
+tile SignInForm = form(
+    column(
+        input(bind=email, type="email", required=true) {id: "email", aria-label: "Email"},
+        input(bind=password, type="password", required=true)
+          {id: "password", aria-label: "Password"},
+        button(text="Sign in", type="submit")
+    ) {gap: "sm"}
+)
+
+tile LoginPage = page(heading("Sign in"), SignInForm)
+
+tile AppShell = page(
+    match session with
+        | SignedIn(_) -> column(heading("Inbox"), text("at " + route.path + ", tab " + route.query.get-or("tab", "1")))
+        | Unknown     -> text("Loading")
+        | SignedOut   -> text(""))
+
+app SignInGuard
+    caps   = [storage.read, storage.write, http.post, nav.replace, notification.show]
+    routes = {
+        "/"      ->> "/app/inbox",
+        "/login" -> LoginPage,
+        "/app/*" -> AppShell
+    }
+    init   = [loadSession()]

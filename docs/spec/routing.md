@@ -281,12 +281,15 @@ Emitting `emit navigate-replace(...)` inside a `route.enter(pattern)` reducer is
 ```kumiki fragment
 reducer requireAuth
     on=route.enter("/admin/*")
-    do= if session.is-none
-        then emit navigate-replace({path: "/login", params: {}})
-        else ()
+    do= if session == SignedOut
+        then emit navigate-replace({path: "/login", params: {}, query: {}})
 ```
 
 Once the guard has redirected, the rest of the chain's `route.enter` reducers do not run ([§3.4](#_3-4-route-lifecycle)), so a loader on `route.enter("/admin/users")` does not run on the way to `/login`.
+
+**A guard on the first route sees no answer.** The app enters it in the same turn as it starts, right after `app.start` ([Lifecycle §7.1.1](./lifecycle.md#_7-1-1-app-start)). No effect has answered by then, not even a `storage.read` in `app.init`, and a slot cannot start from storage. So the guard sees the initial values and what an `app.start` reducer wrote. A page hydrated from a server is the exception for what the server's `app.init` loaded ([Runtime §10.6.2](./runtime.md#_10-6-2-hydration)).
+
+A slot that is filled from storage therefore needs a value for "not known yet", apart from the one for "there is none". With `session : Option(SessionId) = None`, a guard on `session.is-none` sends every signed-in visitor to `/login` on every reload. [§3.11](#_3-11-example-routing-with-authentication) shows the three states, and what to do once the answer is there.
 
 ### 3.5.2 leave Guard
 
@@ -470,50 +473,101 @@ A target can still reach another origin at run time. One led by a parameter or a
 
 ## 3.11 Example: Routing with Authentication
 
-```kumiki fragment
+```kumiki
 type SessionId = nominal Text
+type Session   = Unknown | SignedOut | SignedIn(SessionId)
 
-slot session : Option(SessionId) = None
-slot loginRedirect : Option(Text) = None
+slot session  : Session       = Unknown
+slot wanted   : Option(Route) = None
+slot email    : Text          = ""
+slot password : Text volatile = ""
 
 effect loadSession cap=storage.read
                    in=Unit
                    out=Result(Option(SessionId), Text)
-                   policy=once
                    map-request={key: "session", decode: Decoder.Json(SessionId)}
 
-reducer boot
-    on=app.start
-    do= emit loadSession()
+effect saveSession cap=storage.write
+                   in=SessionId
+                   out=Result(Unit, Text)
+                   map-request={key: "session", value: $1}
+
+effect signIn cap=http.post
+              in={email: Text, password: Text}
+              out=Result(SessionId, HttpError)
+              map-request={url: "/api/session", body: Json($1), decode: Decoder.Json(SessionId)}
 
 reducer sessionLoaded
-    on=loadSession.ok($s, _)
-    do= session := $s
+    on=loadSession.ok($stored, _)
+    do= match $stored with
+            | Some(id) -> session := SignedIn(id)
+            | None     -> { session := SignedOut
+                            emit navigate-replace({path: route.path, params: {}, query: route.query}) }
+
+reducer sessionUnread
+    on=loadSession.err(_, _)
+    do= session := SignedOut
+        emit navigate-replace({path: route.path, params: {}, query: route.query})
 
 reducer requireAuth
     on=route.enter("/app/*")
-    do= if session.is-none
-        then { loginRedirect := Some(route.path)
+    do= if session == SignedOut
+        then { wanted := Some($route)
                emit navigate-replace({path: "/login", params: {}, query: {}}) }
-        else ()
 
-reducer afterLogin
-    on=ui.submit(LoginForm)
-    do= session := Some(SessionId.fresh())
-        let back = loginRedirect.get-or("/app")
-        emit navigate-replace({path: back, params: {}, query: {}})
-        loginRedirect := None
+reducer doSignIn
+    on=ui.submit(SignInForm)
+    do= emit signIn({email: email, password: password})
 
-app SecureApp
-    caps   = [storage.read, nav.push, nav.replace]
+reducer signedIn
+    on=signIn.ok($id, _)
+    do= let back = wanted
+        session  := SignedIn($id)
+        wanted   := None
+        password := ""
+        emit saveSession($id)
+        match back with
+            | Some(to) -> emit navigate-replace({path: to.path, params: {}, query: to.query})
+            | None     -> emit navigate-replace({path: "/app/inbox", params: {}, query: {}})
+
+reducer signInFailed
+    on=signIn.err($error, _)
+    do= emit toast({kind: "error", text: "Could not sign in: " + $error.message})
+
+tile SignInForm = form(
+    column(
+        input(bind=email, type="email", required=true) {id: "email", aria-label: "Email"},
+        input(bind=password, type="password", required=true)
+          {id: "password", aria-label: "Password"},
+        button(text="Sign in", type="submit")
+    ) {gap: "sm"}
+)
+
+tile LoginPage = page(heading("Sign in"), SignInForm)
+
+tile AppShell = page(
+    match session with
+        | SignedIn(_) -> column(heading("Inbox"), text("at " + route.path + ", tab " + route.query.get-or("tab", "1")))
+        | Unknown     -> text("Loading")
+        | SignedOut   -> text(""))
+
+app SignInGuard
+    caps   = [storage.read, storage.write, http.post, nav.replace, notification.show]
     routes = {
-        "/"        -> Landing,
-        "/login"   -> LoginPage,
-        "/app/*"   -> AppShell,
-        "/404"     -> NotFound
+        "/"      ->> "/app/inbox",
+        "/login" -> LoginPage,
+        "/app/*" -> AppShell
     }
-    init   = []
+    init   = [loadSession()]
 ```
+
+A reload opens the app on `/app/inbox?tab=2` with nothing known about the session, which is `Unknown` ([§3.5.1](#_3-5-1-enter-guard)). The guard lets that through and the page says it is loading. What storage answers settles it:
+
+- With a session in storage, the visitor stays where they are, and `/login` is never shown.
+- Without one, entering the route again runs its guards on `SignedOut`. This one keeps the route and goes to `/login`, and signing in goes back to its path and its query. Entering it again runs every `route.enter` reducer of the route, a loader included.
+- A storage that cannot be read is an `.err`. Without a reducer on it, the session would stay `Unknown` and the page would load forever.
+
+Working example: [343-sign-in-guard](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/343-sign-in-guard.kumiki).
 
 ---
 
