@@ -42,14 +42,9 @@ ${tiles("button", "input", "textarea", "select")} {
   color: ${fg};
   border: 1px solid ${border};
 }
-${tiles("button")} {
-  padding: 6px 12px;
-  cursor: pointer;
-  border-radius: ${text("radius", "md") ?? "8px"};
-}
+${tiles("button")} { border-radius: ${text("radius", "md") ?? "8px"} }
 ${tiles("button")}:hover { filter: brightness(0.97) }
 ${tiles("input", "textarea", "select")} {
-  font: inherit;
   padding: 6px 10px;
   border-radius: ${text("radius", "sm") ?? "4px"};
 }

@@ -36,6 +36,9 @@ export const installConfirm: BuiltinInstaller = (app) => {
   };
 };
 
+// The dialog stands beside the app, whose defaults are for its tiles.
+const BUTTON_STYLE = "font:inherit;padding:6px 12px;cursor:pointer;";
+
 function renderConfirmModal(app: AppWithHooks, t: ConfirmInput): Promise<void> {
   return new Promise<void>((resolve) => {
     const overlay = document.createElement("div");
@@ -67,11 +70,13 @@ function renderConfirmModal(app: AppWithHooks, t: ConfirmInput): Promise<void> {
 
     const noBtn = document.createElement("button");
     noBtn.type = "button";
+    noBtn.style.cssText = BUTTON_STYLE;
     noBtn.textContent = "No";
     noBtn.dataset.kumikiConfirmAction = "no";
 
     const yesBtn = document.createElement("button");
     yesBtn.type = "button";
+    yesBtn.style.cssText = BUTTON_STYLE;
     yesBtn.textContent = "Yes";
     yesBtn.dataset.kumikiConfirmAction = "yes";
 

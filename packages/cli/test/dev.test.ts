@@ -84,13 +84,12 @@ describe("kumiki dev", () => {
     });
   }
 
-  it("serves an HTML root with the panel container and client script tag", async () => {
+  it("serves an HTML root with the app's container and client script tag", async () => {
     await start();
     const res = await fetch(baseUrl);
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain('<div id="app">');
-    expect(html).toContain('<div id="kumiki-dev-panel">');
     expect(html).toContain('type="module"');
     expect(html).toContain("/@kumiki-dev/client.ts");
   });

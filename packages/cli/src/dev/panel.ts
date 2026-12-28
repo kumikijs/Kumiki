@@ -57,8 +57,10 @@ export function installDevPanel(opts: Options): {
   onRemount(): void;
   showError(message: string, location?: string): void;
 } {
-  const host = document.getElementById("kumiki-dev-panel");
-  if (!host) throw new Error("kumiki dev: #kumiki-dev-panel container missing");
+  // Beside the body, whose one content the app is to be, as it is on the page of a build.
+  const host = document.createElement("div");
+  host.id = "kumiki-dev-panel";
+  document.documentElement.append(host);
 
   const styleEl = document.createElement("style");
   styleEl.textContent = STYLE;
@@ -194,7 +196,7 @@ export function installDevPanel(opts: Options): {
       if (e.key === "Escape") dismissOverlay();
     };
     window.addEventListener("keydown", overlayKeyHandler);
-    document.body.appendChild(overlay);
+    host.append(overlay);
   }
 
   // The episode that committed last, not the last one `list()` holds: that one is the episode

@@ -505,7 +505,22 @@ tile Loader = box(icon(name="spinner")) {motion: "Spin"}
 
 ## 4.10 グローバル CSS / リセット {#_4-10-global-css-reset}
 
-ランタイムは最小リセット CSS を埋め込む。アプリ側からの追加は **意図的に不可能**。
+ランタイムは最小のリセットを自分で持つ。そのため、アプリの見た目は `kumiki dev` でも、ビルドでも、自前のプロジェクトがマウントしたときも同じになる：
+
+| 対象 | 値 | 変えるもの |
+|---|---|---|
+| すべてのタイル | `box-sizing: border-box` | `class` |
+| `page` | `padding: 24px`。別の `page` の中ではなし | `pad`：`page(…) {pad: 0}` はウィンドウの端まで届き、`h: "100vh"` を足すとスクロールなしでウィンドウを満たす |
+| `heading` | `margin: 0 0 12px`。または[テーマ](#_4-2-design-tokens)が決める値 | `style` prop |
+| `button`・`input`・`textarea`・`select` | 置かれた場所のフォント | `size`・`weight` |
+| `button` | `padding: 6px 12px`、`cursor: pointer` | `pad` |
+| アプリだけを表示するページの `<body>` | `margin: 0`、`font-family: system-ui, sans-serif` | テーマの `typography.family` |
+
+これらはレイヤ `kumiki` の規則なので、`card` の余白や `divider` の線と同じく、テーマ・ページの CSS・props のどれもがこれに優先する（[§4.2](#_4-2-design-tokens)）。最後の行を除き、対象はタイルだけであり、アプリの外の要素には当たらない。
+
+ページがアプリのものになるのは、アプリを `<body>`、またはその直下の要素にマウントし、マウントする時点でその隣にスクリプト・スタイル・空の `<div>` しかないときである。それ以外では、アプリは固有の見た目を持つページの一部である。そのページの余白とフォントは変わらず、アプリはそのフォントで表示される。
+
+リセットへのアプリ側からの追加は **意図的に不可能**。
 
 理由：グローバル CSS は AI が追跡できない暗黙依存になる。すべての装飾はタイル props で完結させる。
 

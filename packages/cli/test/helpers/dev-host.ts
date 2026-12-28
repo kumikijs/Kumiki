@@ -1,9 +1,8 @@
-/** Empty the page and give it the two containers `kumiki dev`'s page has: `#app` and the panel's. */
+/** Empty the page and give it the container `kumiki dev`'s page has, with no panel in it yet. */
 export function setupHost(): void {
+  document.getElementById("kumiki-dev-panel")?.remove();
   document.body.replaceChildren();
   const app = document.createElement("div");
   app.id = "app";
-  const panelHost = document.createElement("div");
-  panelHost.id = "kumiki-dev-panel";
-  document.body.append(app, panelHost);
+  document.body.append(app);
 }

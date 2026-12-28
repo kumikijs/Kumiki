@@ -63,9 +63,7 @@ const escapeScript = (js: string): string => js.replace(/<\/script/gi, "<\\/scri
 const moduleScript = (js: string): string => `<script type="module">${escapeScript(js)}</script>`;
 
 function htmlPage(body: string): string {
-  return `<!doctype html><html><head><meta charset="utf-8">
-<style>body{font-family:system-ui,sans-serif;margin:0;padding:16px}</style></head>
-<body>${body}</body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"></head><body>${body}</body></html>`;
 }
 
 /** Each run loads a fresh page, so every runtime overlay in it is this run's. */
