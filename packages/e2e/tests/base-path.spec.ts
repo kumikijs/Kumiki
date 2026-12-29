@@ -40,7 +40,7 @@ async function serveBuild(): Promise<Served> {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     close: async () => {
       const closed = new Promise((done) => server.close(done));
-      // The browser opens connections ahead of its requests, and `close` waits for those to end.
+      // The browser keeps a socket open for its next request, which `close` alone waits for.
       server.closeAllConnections();
       await closed;
       rmSync(dir, { recursive: true, force: true });

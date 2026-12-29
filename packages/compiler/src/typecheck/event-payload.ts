@@ -153,11 +153,13 @@ function selectedType(call: Call, sym: SymbolTable, scope: Ctx): TypeExpr | null
 }
 
 /** A slider moves from its `min` by its `step`, so it is at an `Int` only where both are. */
-function slidType(call: Call, sym: SymbolTable, scope: Ctx): TypeExpr {
-  const whole = ["min", "step"].every((name) => {
+function slidType(call: Call, sym: SymbolTable, scope: Ctx): TypeExpr | null {
+  const scale = ["min", "step"].flatMap((name) => {
     const value = propOf(call, name, scope)?.value;
-    return value === undefined || isPrimNamed(inferType(value, sym, scope), sym, "Int");
+    return value === undefined ? [] : [inferType(value, sym, scope)];
   });
+  if (scale.includes(null)) return null;
+  const whole = scale.every((type) => isPrimNamed(type, sym, "Int"));
   return prim(whole ? "Int" : "Float", call.pos);
 }
 

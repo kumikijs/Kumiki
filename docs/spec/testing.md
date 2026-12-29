@@ -207,6 +207,10 @@ since the event may be one of theirs. Nothing is filled in here: the reducer
 reads the fields the test writes and no others, so a test writes each one the
 reducer reads. A payload is not checked where the trigger has no such record,
 as `ui.click(_)` has none.
+An `el` value written any other way than as a record is held to the fields it has. A `File` has no
+literal, so a picked file is written as the record of its fields:
+`files: [{name: "a.png", size: 3, type: "image/png"}]`. Where an invariant runs reducers whose
+tiles hand over one field as different types, a value of that field is held to neither.
 
 A reducer an effect's outcome triggers is handed the result by position, as a
 delivered result is: `<effect>.ok($value, $input)` / `<effect>.err($error, $input)`
