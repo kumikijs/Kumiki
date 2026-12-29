@@ -417,12 +417,10 @@ function makeEffectDispatcher(
       state.inflight.set(id, ctl);
       state.runs.add(run);
       // An invoke that throws, or resolves to no result, is already this request's err here.
-      const { kind: outcome, value } = await runEffect(eff, input, caps, ctl.signal, async (ms) => {
-        if (disposed) return false;
-        run.betweenAttempts = true;
-        const goesOn = await sleep(ms, ctl.signal);
-        run.betweenAttempts = false;
-        return goesOn;
+      const { kind: outcome, value } = await runEffect(eff, input, caps, ctl.signal, (waiting) => {
+        run.betweenAttempts = waiting;
+        // An app that stopped let this attempt finish, and makes no further one.
+        if (waiting && disposed) ctl.abort();
       });
       // Released before its result is delivered, so a cancel the `.ok` / `.err` reducers emit
       // finds a request that is over. Under `latest` a newer request may hold the id by now.
@@ -779,14 +777,14 @@ export function standInValue(
  * The result one run of `eff` delivers: its invoke, attempted again as `eff.retry` says, with an
  * attempt that throws or resolves to no result read as its err. It never rejects. The live
  * dispatcher and the server pass both run an effect through here, so the two deliver the same
- * result. `wait` holds each further attempt back, and answers whether it is still to be made.
+ * result. `onWait` is told as the wait before a further attempt begins, and as it ends.
  */
 export async function runEffect(
   eff: EffectSpec,
   input: unknown,
   caps: CapabilityRegistry,
   signal?: AbortSignal,
-  wait: (ms: number) => Promise<boolean> = (ms) => sleep(ms, signal),
+  onWait?: (waiting: boolean) => void,
 ): Promise<EffectResult> {
   try {
     const policy = eff.retry;
@@ -802,7 +800,10 @@ export async function runEffect(
         policy.kind === "linear" ? policy.ms : policy.ms * policy.factor ** (attempt - 1);
       // An abort during the wait has no attempt running to answer it, so the aborted err
       // comes from here.
-      if (!(await wait(delay))) return { kind: "err", value: abortedErr(eff) };
+      onWait?.(true);
+      const goesOn = await sleep(delay, signal);
+      onWait?.(false);
+      if (!goesOn) return { kind: "err", value: abortedErr(eff) };
       last = resultOf(eff, await eff.invoke(input, caps, signal));
     }
     return last;
