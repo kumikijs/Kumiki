@@ -14,7 +14,12 @@ import {
   reachedFrom,
   type TileEdge,
 } from "../def-graph.ts";
-import { HANDLER_NAMES, handlerForEvent, handlerReducerName, WRAPS_FOCUSED } from "../ui-lifts.ts";
+import {
+  HANDLER_NAMES,
+  handlerForEvent,
+  handlerReducerName,
+  KEEPS_SCROLL_UNFOCUSED,
+} from "../ui-lifts.ts";
 import type { SymbolTable } from "./context.ts";
 
 /** For each question a check asks of a tile, the builtin kinds it renders: each follows its own edges. */
@@ -50,9 +55,11 @@ export type TileKinds = {
   /**
    * Whether a subscription on the tile reaches a scroll that may take focus (W0212). Chromium
    * leaves a scroll out of the tab order while it holds an element that takes focus, so a scroll
-   * is left out only where every way its content renders holds one (`WRAPS_FOCUSED`).
+   * is left out only where every way its content renders holds one (`KEEPS_SCROLL_UNFOCUSED`).
    */
   readonly focusableScroll: (tileName: string) => boolean;
+  /** Whether the scroll written as `call` may take focus. */
+  readonly mayTakeFocus: (call: TileExpr & { kind: "TileCall" }) => boolean;
 };
 
 // A node of the walks below is a program tile's name, or a builtin's behind this prefix, which no
@@ -124,6 +131,7 @@ export function tileKinds(tiles: ReadonlyMap<string, TileDef>): TileKinds {
     // A builtin asked by name is a call with no content to read.
     focusableScroll: (tileName) =>
       BUILTIN_TILES.has(tileName) ? tileName === "scroll" : scrolls(tileName).size > 0,
+    mayTakeFocus: (call) => !held(call),
   };
 }
 
@@ -133,7 +141,7 @@ function rendersContent(builtin: string): boolean {
 }
 
 /**
- * Whether every way a tree renders holds an element of `WRAPS_FOCUSED` that takes focus, one not
+ * Whether every way a tree renders holds an element of `KEEPS_SCROLL_UNFOCUSED`, one not
  * written `disabled`. Read so that a scroll is never wrongly taken to hold one: what may render
  * nothing (a `when`, a `for`), a tile placed with an `error-boundary` fallback that holds none,
  * and a tile on a loop of tiles hold none. Each tile is answered once.
@@ -165,7 +173,7 @@ function focusHeld(tiles: ReadonlyMap<string, TileDef>): (tree: TileExpr) => boo
         return t.arms.length > 0 && t.arms.every((arm) => holds(arm.body, tileHolds));
       case "TileCall":
         if (!BUILTIN_TILES.has(t.name)) return placedHolds(tiles.get(t.name));
-        if (WRAPS_FOCUSED.has(t.name)) return writtenProp(t, "disabled") === undefined;
+        if (KEEPS_SCROLL_UNFOCUSED.has(t.name)) return writtenProp(t, "disabled") === undefined;
         if (!rendersContent(t.name)) return false;
         return t.args.some((a) => {
           if (a.name !== undefined) return false;

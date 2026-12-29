@@ -11,6 +11,7 @@ import {
 } from "../ast.ts";
 import { BUILTIN_TILES } from "../builtins.ts";
 import { forAllGenerator, noGeneratorMessage } from "../for-all-generator.ts";
+import { FILE_FIELDS } from "../stdlib-types.ts";
 import {
   bareNameAt,
   type EventTile,
@@ -50,7 +51,7 @@ import { effectBindTypes, effectOutcomeType, isEffect } from "./effect.ts";
 import { everyField, handsOver, type UiEvent, uiPayload } from "./event-payload.ts";
 import { checkEffectArgs, checkExpr } from "./expr.ts";
 import { walkExpr } from "./expr-walk.ts";
-import { prim } from "./infer.ts";
+import { commonType, inferType, prim } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import { eventPayloadType } from "./reducer.ts";
 import { checkRouteSeed, isTestSlot } from "./slot.ts";
@@ -801,11 +802,9 @@ function checkEventPayload(
   for (const f of written) {
     // `PanicInfo` and `RouteErrorInfo` share a field's type, so it is checked once.
     const types = new Map<string, { type: TypeExpr; omittable?: Omittable | undefined }>();
-    for (const { fields } of records) {
-      const field = fields.find((d) => d.name === f.name);
-      if (field) types.set(typeToString(field.type), { type: field.type });
-    }
-    let named = types.size > 0;
+    const declared = declaredTypes(f.name, records, sym);
+    for (const type of declared) types.set(typeToString(type), { type });
+    let named = records.some(({ fields }) => fields.some((d) => d.name === f.name));
     for (const o of outcomes) {
       const position = resultFields(o).indexOf(f.name);
       if (position === -1) continue;
@@ -843,6 +842,48 @@ function checkEventPayload(
   );
 }
 
+/**
+ * The types a test's value of the field `name` is held to. Two tiles may hand over one field as
+ * different types, and a value is of one of them, so theirs is the type they share, or none.
+ */
+function declaredTypes(
+  name: string,
+  records: readonly RecordReader[],
+  sym: SymbolTable,
+): TypeExpr[] {
+  const typeIn = ({ fields }: RecordReader) => fields.filter((d) => d.name === name);
+  const elsewhere = records.filter((r) => !r.read.ui).flatMap(typeIn);
+  const handedOver = records.filter((r) => r.read.ui).flatMap(typeIn);
+  const shared = commonType(
+    handedOver.map((d) => d.type),
+    sym,
+  );
+  return [...elsewhere.map((d) => d.type), ...(shared ? [asWritten(shared, sym)] : [])];
+}
+
+/** `type` as a test writes a value of it: a `File` has no literal, so its fields stand for it. */
+function asWritten(type: TypeExpr, sym: SymbolTable, within: readonly string[] = []): TypeExpr {
+  switch (type.kind) {
+    case "TypePrim":
+      return type.name === "File" ? { ...FILE_FIELDS, pos: type.pos } : type;
+    case "TypeApp":
+      return { ...type, args: type.args.map((arg) => asWritten(arg, sym, within)) };
+    case "TypeRecord":
+      return {
+        ...type,
+        fields: type.fields.map((d) => ({ ...d, type: asWritten(d.type, sym, within) })),
+      };
+    case "TypeRef": {
+      const named = within.includes(type.name) ? undefined : unaliasType(type, sym);
+      if (named?.kind !== "TypePrim" && named?.kind !== "TypeRecord") return type;
+      const written = asWritten(named, sym, [...within, type.name]);
+      return typeToString(written) === typeToString(named) ? type : written;
+    }
+    default:
+      return type;
+  }
+}
+
 /** The fields two readers of one value each take it without. */
 const bothOmit = (a: Omittable | undefined, b: Omittable | undefined): Omittable | undefined =>
   a && b && ((field) => a(field) && b(field));
@@ -850,7 +891,8 @@ const bothOmit = (a: Omittable | undefined, b: Omittable | undefined): Omittable
 /**
  * Every reader reads the one `el` value, so it is held to the type that holds each other reader's
  * fields: a `RouteErrorInfo` where an `app.error` and a `route.error` reducer both run. A value a
- * reader refuses is one mistake, reported once.
+ * reader refuses is one mistake, reported once. Of what a ui event hands over it need hold only
+ * what the reducer reads, so it is held to the types of the fields it has.
  */
 function checkEventValue(
   el: Expr,
@@ -860,6 +902,25 @@ function checkEventValue(
   errors: KumikiError[],
   ctx: Ctx,
 ): void {
+  if (records.some((r) => r.read.ui)) {
+    const given = inferType(el, sym, ctx);
+    const own = given && unaliasType(given, sym);
+    if (own?.kind !== "TypeRecord") return;
+    const fields = own.fields.map((d) => {
+      const [type = d.type] = declaredTypes(d.name, records, sym);
+      return { ...d, type };
+    });
+    const unnamed = fields.find(
+      (d) => !records.some((r) => r.fields.some((f) => f.name === d.name)),
+    );
+    if (unnamed) {
+      const message = noEventFieldMessage(unnamed.name, records);
+      errors.push({ code: "E0108", kind: "undef-member", message, pos: el.pos });
+      return;
+    }
+    checkAgainst(el, { ...own, fields }, sym, errors, ctx);
+    return;
+  }
   const covering =
     records.length === readers.length
       ? records.find((wide) => records.every((narrow) => holdsFields(wide, narrow)))

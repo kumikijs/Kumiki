@@ -67,6 +67,11 @@ slot choices : List({label: Text, value: Fruit}) = []`;
     expect(typeRead("ui.change(Subject)", "$event.files", subject)).toEqual([]);
   });
 
+  it("a slider whose scale has no known type hands over a value that is held to none", () => {
+    const subject = "slider(value=n, min=[1].fold({}, $2), max=9)";
+    expect(typeRead("ui.change(Subject)", "$event.value", subject)).toEqual([]);
+  });
+
   it("what the event says replaces the prop of the same name", () => {
     const subject = "input(value=n.show) {code: n}";
     expect(typeRead("ui.click(_)", "$event.code", subject)).toEqual([]);
@@ -219,6 +224,26 @@ tile App = column(Sheet)`;
     expect(errorCodes(program("ui.click(_)", "t := $el.setp", tiles))).toEqual(["E0108"]);
   });
 
+  it("asks no element that never delivers the event", () => {
+    const on = (event: string, body: string, app: string) =>
+      errorCodes(program(event, body, `tile App = column(${app})\ntile Panel = ${SCROLLED}`));
+    const SCROLLED = 'scroll(input(value=t, aria-label="q") {act: "a"})';
+    const reads = "t := $el.act";
+    expect(on("ui.focus(Panel)", reads, "Panel")).toEqual([]);
+    const field = 'input(value=t, aria-label="f", onFocus=r) {act: "f"}';
+    const deaf = 'check(value=b, aria-label="c", onFocus=r)';
+    expect(on("ui.click(_)", reads, `${field}, ${deaf}`)).toEqual([]);
+    const still = 'text("x", onKeyDown=r)';
+    expect(on("ui.click(_)", "t := $el.key", `${field}, ${still}`)).toEqual(["E0108"]);
+  });
+
+  it("reads a handler on a builtin's call off the builtin, though a tile has its name", () => {
+    const tiles = `tile slider = select(options=[{label: "a", value: "b"}], value=t, aria-label="z")
+tile App = column(slider(value=n, onChange=r, aria-label="q"))`;
+    expect(errorCodes(program("ui.change(_)", "n := $event.value", tiles))).toEqual([]);
+    expect(errorCodes(program("ui.change(_)", "t := $event.value", tiles))).toEqual(["E0201"]);
+  });
+
   it.each([
     ["no element fires it", "ui.submit(App)", 'tile App = column(button(text="b"))'],
     ["nothing names the reducer", "ui.click(_)", 'tile App = column(button(text="b"))'],
@@ -261,5 +286,47 @@ test enter =
     expect(summariesOf(tested("{type: ui.key, target: Field, key: 13}"))).toEqual([
       "E0201 Expected Text but got Int",
     ]);
+  });
+
+  it("writes a picked file as its fields", () => {
+    const picked = (files: string) => `${program(
+      "ui.change(Picker)",
+      "doc := $event.files.head",
+      'tile Picker = input(type="file", aria-label="p")\ntile App = column(Picker)',
+    )}
+test pick =
+    reducer-test r
+        given  = {slots: {}, event: {type: ui.change, target: Picker, files: ${files}}}
+        expect = {slots: {}, effects: []}`;
+    expect(errorCodes(picked('[{name: "a.png", size: 3, type: "image/png"}]'))).toEqual([]);
+    expect(errorCodes(picked('[{name: "a.png", size: "3", type: "image/png"}]'))).toEqual([
+      "E0201",
+    ]);
+  });
+
+  const property = (event: string, forAll = "{k: Int}") => `${program(
+    "ui.change(Sl)",
+    "n := $event.value",
+    `tile Sl = slider(value=n, aria-label="s") {row: "a"}
+tile Go = button(text="go") {value: b}
+tile App = column(Sl, Go)`,
+    "reducer go on=ui.click(Go) do= n := n + 1",
+  )}
+test holds =
+    property-test
+        for-all   = ${forAll}
+        given     = {slots: {n: 0}, event: ${event}}
+        invariant = run-reducer(r).run-reducer(go).slots.n >= 0`;
+
+  it("holds a field two reducers are handed as different types to neither", () => {
+    expect(errorCodes(property("{value: 3}"))).toEqual([]);
+    expect(errorCodes(property("{value: 3, valeu: 3}"))).toEqual(["E0108"]);
+  });
+
+  it("asks a value that is no literal for no field but the ones it has", () => {
+    expect(errorCodes(property("{el: e}", "{e: {row: Text}}"))).toEqual([]);
+    expect(errorCodes(property('{el: if true then {row: "a"} else {row: "b"}}'))).toEqual([]);
+    expect(errorCodes(property("{el: e}", "{e: {row: Int}}"))).toEqual(["E0201"]);
+    expect(errorCodes(property("{el: e}", "{e: {rwo: Text}}"))).toEqual(["E0108"]);
   });
 });

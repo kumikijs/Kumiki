@@ -1,13 +1,24 @@
-import { type AppDef, type Expr, type TileDef, type TileExpr, writtenProp } from "../ast.ts";
+import {
+  type AppDef,
+  type Expr,
+  type TileDef,
+  type TileExpr,
+  type UiEventKind,
+  writtenProp,
+} from "../ast.ts";
+import { BUILTIN_TILES } from "../builtins.ts";
 import { expansionTargets } from "../def-graph.ts";
 import { elFields } from "../el-payload.ts";
 import {
+  focusReach,
   HANDLER_NAMES,
   HANDLER_PROP_TILES,
   handlerReducerName,
+  liftForHandler,
+  mayHoldFocus,
   UI_EVENT_TILE_KINDS,
 } from "../ui-lifts.ts";
-import { fallbackChain, placedTile, rendersBuiltin } from "./tile-collect.ts";
+import { fallbackChain, placedTile, rendersBuiltin, type TileKinds } from "./tile-collect.ts";
 
 type Call = TileExpr & { kind: "TileCall" };
 
@@ -54,9 +65,9 @@ type Body = {
 /** Where the elements an event is subscribed to on a tile render, worked out once per tile. */
 export type TileElements = {
   /** The elements a subscription to the event `ev` on the tile reaches, `undefined` where a name in it is no tile. */
-  readonly subscribed: (tile: string, ev: string) => readonly TileElement[] | undefined;
+  readonly subscribed: (tile: string, ev: UiEventKind) => readonly TileElement[] | undefined;
   /** The ids those elements have, or that one of them is computed or missing. */
-  readonly ids: (tile: string, ev: string) => TileIds;
+  readonly ids: (tile: string, ev: UiEventKind) => TileIds;
   /** The elements whose handler prop names the reducer. */
   readonly wired: (reducer: string) => readonly WiredElement[];
   /**
@@ -151,6 +162,7 @@ function alternatively<K>(into: Map<K, Written>, at: K, written: Written): void 
 
 export function tileElements(
   tiles: ReadonlyMap<string, TileDef>,
+  kinds: TileKinds,
   app: AppDef | undefined,
 ): TileElements {
   const bodies = new Map<string, Body>();
@@ -226,10 +238,27 @@ export function tileElements(
     rendered.set(tile, made);
     return made;
   };
-  const firing = (tile: string, ev: string): readonly TileElement[] => {
+  /** Whether `ev` reaches a handler attached to the element of `call`; W0213 names the kinds it never does. */
+  const hears = (ev: UiEventKind, call: Call): boolean => {
+    switch (focusReach(ev)) {
+      case "at-target":
+        return (
+          UI_EVENT_TILE_KINDS[ev]?.has(call.name) === true &&
+          (call.name !== "scroll" || kinds.mayTakeFocus(call))
+        );
+      case "bubbling": {
+        const inside = kinds.inCall(call);
+        return !inside?.size || mayHoldFocus(inside);
+      }
+      default:
+        return true;
+    }
+  };
+  const firing = (tile: string, ev: UiEventKind): readonly TileElement[] => {
     const fires = UI_EVENT_TILE_KINDS[ev];
     const { elements } = renderedBy(tile);
-    return fires ? elements.filter(({ call }) => fires.has(call.name)) : elements;
+    if (!fires) return elements;
+    return elements.filter(({ call }) => fires.has(call.name) && hears(ev, call));
   };
 
   /** Each call that names a reducer in a handler prop, by the reducer and the handler. */
@@ -248,11 +277,14 @@ export function tileElements(
   });
   const wiredTo = (handler: string, calls: readonly HandlerCall[]) => {
     const takes = HANDLER_PROP_TILES[handler];
+    const ev = liftForHandler(handler)?.ev;
+    const runs = (call: Call): boolean =>
+      takes ? takes.has(call.name) : ev === undefined || hears(ev, call);
     const own = new Map<Call, Written>();
     const starts = new Map<string, Written>();
     for (const { by, root, call } of calls) {
       const written = root ? under(imposedOn(by), writtenBy(call)) : writtenBy(call);
-      if (tiles.has(call.name)) alternatively(starts, call.name, written);
+      if (!BUILTIN_TILES.has(call.name)) alternatively(starts, call.name, written);
       else alternatively(own, call, written);
     }
     // A user tile's call wires its handlers on the nodes its body may come to, and on none of a
@@ -262,7 +294,7 @@ export function tileElements(
       ...[...own].map(([call, written]) => ({ call, written })),
       ...elementsAt(at, true),
     ];
-    return elements.filter(({ call }) => !takes || takes.has(call.name));
+    return elements.filter(({ call }) => runs(call));
   };
 
   const placers = lazy(() => {

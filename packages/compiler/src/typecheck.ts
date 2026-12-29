@@ -126,6 +126,7 @@ function checkAll(
     program.defs.flatMap((d) => (d.kind === "TileDef" ? [[d.name, d] as const] : [])),
   );
   const index = buildDefIndex(program);
+  const kinds = tileKinds(tiles);
   const sym: SymbolTable = {
     types: new Map(STDLIB_TYPES.map((t) => [t.name, t])),
     slots: new Map(),
@@ -159,9 +160,10 @@ function checkAll(
     fnLoops: new Set(),
     unionsByTag: unionsByTag([...program.defs, ...STDLIB_TYPES]),
     numberLiterals: { met: new Set(), judged: new Set() },
-    tileKinds: tileKinds(tiles),
+    tileKinds: kinds,
     elements: tileElements(
       tiles,
+      kinds,
       program.defs.filter((d): d is AppDef => d.kind === "AppDef").at(-1),
     ),
     callScopes: new WeakMap(),
