@@ -6,6 +6,7 @@ import {
   collectThrows,
   type HoldLeave,
   rethrowCollected,
+  stylesOf,
 } from "./core.ts";
 import { openSurface, startSurface } from "./surfaces.ts";
 
@@ -95,6 +96,8 @@ function renderConfirmModal(app: AppWithHooks, t: ConfirmInput): Promise<void> {
     if (!document.getElementById(BACKDROP_ID)) {
       const style = document.createElement("style");
       style.id = BACKDROP_ID;
+      const nonce = stylesOf(app)?.nonce;
+      if (nonce) style.nonce = nonce;
       style.textContent = "[data-kumiki-confirm]::backdrop { background: none }";
       document.head.appendChild(style);
     }

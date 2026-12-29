@@ -229,10 +229,10 @@ A control with `auto-focus=true` takes the focus when it appears:
 
 - when the app mounts it, on the first render, when the route's path changes, or as a `when`, an `if` or a `match` comes to show it;
 - when the `modal`, `drawer` or `popover` it is in opens, each time;
-- when its `auto-focus` turns `true`;
+- when its `auto-focus` turns `true`, or the `hidden` of a tile it is in turns `false`;
 - when it takes the place of a control with another `id`, or bound to another slot, as the field of a wizard's next step does.
 
-It takes the focus once each time. A render that updates the control, or that makes it anew where it stood because something beside it came or went, leaves the focus where the user has put it, and so does a change of theme.
+It takes the focus once each time. A render that updates the control, or that makes it anew where it stood because something beside it came or went, leaves the focus where the user has put it, and so does a change of theme, or a window made wider than a breakpoint at which the control is `hidden`.
 
 Of several that appear together, the first in the document that can take the focus has it: one that is disabled, or inside a closed overlay, is passed over. A control that a `tile.mount` reducer brings on screen, such as one in a `modal` it opens, comes before those of the render the tile mounted in. When the app is mounted in several places, the controls in the one that has the focus come first.
 

@@ -1,7 +1,14 @@
-import { bandRules, tileStyle } from "../breakpoints.ts";
-import type { StyleDecl, TileNode, TileProps } from "../core.ts";
+import { bandRules, mapDecls, tileStyle } from "../breakpoints.ts";
+import {
+  pickBaseValue,
+  type StyleDecl,
+  type TileNode,
+  type TileProps,
+  tileStyleDecls,
+} from "../core.ts";
 import { ruleName } from "../style-rules.ts";
 import { FIELDSET_RESET } from "../tiles/input/fieldset.ts";
+import { VERTICAL_DIVIDER } from "../tiles-layout.ts";
 
 const COVER_PARENT: StyleDecl[] = [
   ["top", "0"],
@@ -44,11 +51,8 @@ function baseDecls(node: TileNode): StyleDecl[] {
     case "drawer":
     case "popover":
       return surfaceDecls(node.kind, node.open, node.side);
-    case "toast":
-      return [
-        ["padding", "8px 12px"],
-        ["border-radius", "6px"],
-      ];
+    case "divider":
+      return node.props?.orientation === "vertical" ? VERTICAL_DIVIDER : [];
     case "editable":
       return [["white-space", "pre-wrap"]];
     default:
@@ -133,10 +137,12 @@ function isOneValue(value: string): boolean {
 
 const isPropertyName = (name: string): boolean => /^(--[\w-]+|-?[a-z][a-z-]*)$/i.test(name);
 
-const written = (decls: StyleDecl[], mark = ""): string =>
+const isWritable = ([name, value]: StyleDecl): boolean => isPropertyName(name) && isOneValue(value);
+
+const written = (decls: StyleDecl[]): string =>
   decls
-    .filter(([name, value]) => isPropertyName(name) && isOneValue(value))
-    .map(([name, value]) => `${name}: ${value}${mark}`)
+    .filter(isWritable)
+    .map(([name, value]) => `${name}: ${value}`)
     .join("; ");
 
 /** What the tiles being rendered whose style is not one at every width have rules for, by their names. */
@@ -159,15 +165,26 @@ export function collectingRules<T>(render: () => T): { result: T; rules: string 
 
 export function styleAttrs(node: TileNode): Record<string, string | undefined> {
   const { kind, props } = node as { kind: TileNode["kind"]; props?: TileProps };
-  const { own, bands } = tileStyle(props, kind);
-  if (bands[0] === undefined || held === undefined) {
-    return { style: written([...baseDecls(node), ...(bands[0]?.decls ?? own)]) || undefined };
+  const drawn = baseDecls(node);
+  if (held === undefined) {
+    return {
+      style: written([...drawn, ...tileStyleDecls(props, pickBaseValue, kind)]) || undefined,
+    };
   }
-  const key = JSON.stringify(bands);
+  const { own, bands } = tileStyle(props, kind);
+  const style = written([...drawn, ...own]) || undefined;
+  if (bands.length === 0) return { style };
+  const ready = mapDecls(bands, (decl) => {
+    const [property, value] = decl;
+    if (!isWritable(decl)) return [];
+    const wins = drawn.some(([name]) => property === name || property.startsWith(`${name}-`));
+    return [[property, wins ? `${value} !important` : value]];
+  });
+  const key = JSON.stringify(ready);
   const name = ruleName(key, held);
   if (!held.has(name)) {
     held.set(name, key);
-    rules += bandRules(bands, name, (decls) => written(decls, " !important"));
+    rules += bandRules(ready, name);
   }
-  return { style: written(baseDecls(node)) || undefined, "data-kumiki-style": name };
+  return { style, "data-kumiki-style": name };
 }

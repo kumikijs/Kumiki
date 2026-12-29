@@ -22,7 +22,6 @@ import { makeReconcileDiag, quietSink } from "./reconcile-diag.ts";
 import {
   fromLogger,
   holdsCaughtPanic,
-  pageTaken,
   type RenderPanicSink,
   recordRenderPanic,
   registerAppRoot,
@@ -39,7 +38,7 @@ import {
   volatileAtPanic,
   volatileValues,
 } from "./slot-write.ts";
-import { dropStyles, openStyles } from "./style-root.ts";
+import { closeStyles, enterTree, leaveTree, openStyles, type Tree, treeOf } from "./style-root.ts";
 import { resolvedThemeName } from "./theme.ts";
 import { makeMappingTileCtx, type TileElementMap } from "./tile-ctx.ts";
 import {
@@ -75,6 +74,7 @@ const VIEW_REFUSED = [
   "bootstrapEpisode",
   "styleRoot",
   "styleHost",
+  "nonce",
 ] as const;
 
 const VIEW_IGNORED = [
@@ -193,20 +193,12 @@ export function mountCore(
   if (!("route" in app.live)) {
     app.live.route = emptyRoute();
   }
-  const hasPage = !options.styleRoot && !pageTaken(target);
-  const styles = openStyles(
-    options.styleRoot,
-    options.styleHost ?? (hasPage ? document.body : undefined),
-  );
-  (app as MountedApp)._styles = styles;
-  ensureBaseSheet(styles, target);
   const { routing, motion, theming } = options;
   (app as MountedApp)._motion = motion;
   const base = options.base ?? app.base;
   (app as MountedApp)._base = base;
   (app as MountedApp)._breakpoints = options.breakpointStyles;
   (app as MountedApp)._applyStateStyles = options.applyStateStyles;
-  motion?.ensureStyles(app);
   const slotValues = app.live;
 
   const tiles = options.tiles ?? {};
@@ -214,11 +206,14 @@ export function mountCore(
 
   options.applyAppMeta?.(app);
   const served = options.hydrate === true || options.served === true;
+  const ownTree = options.styleRoot ?? treeOf(target);
   const titlePage = options.titlePages?.(app, served);
 
   type MountView = AppView & {
     /** Being disposed, which its `app.stop` reducers may lead its host to ask for again. */
     leaving?: boolean;
+    /** Where the styles of what is drawn in the target are. */
+    styledIn: Tree;
     /** The target holds served markup, which the first render replaces. */
     served: boolean;
     root: HTMLElement | null;
@@ -234,15 +229,16 @@ export function mountCore(
     /** What the pass owes the control its user was put out of, to run once the page is drawn. */
     left: (() => void) | undefined;
   };
-  const newView = (into: HTMLElement, served: boolean): MountView => ({
+  const newView = (into: HTMLElement, served: boolean, styledIn: Tree): MountView => ({
     target: into,
+    styledIn,
     served,
     root: null,
     tree: null,
     map: new WeakMap(),
     theme: null,
   });
-  const ownView = newView(target, served);
+  const ownView = newView(target, served, ownTree);
   const views: MountView[] = [ownView];
   const tellCaught = (e: unknown, site: string): void => {
     try {
@@ -260,10 +256,11 @@ export function mountCore(
     autoFocus?.owe(passes.flatMap(({ focus }) => focus ?? []));
   const asRun = autoFocus?.asRun ?? ((body: () => void): void => body());
   const attach = (into: HTMLElement, served: boolean): MountHandle => {
-    const view = newView(into, served);
+    const view = newView(into, served, treeOf(into));
     const handEntries = served ? options.keepEntries?.(app, into) : undefined;
     views.push(view);
     registerAppRoot(into, app);
+    enterTree(styles, view.styledIn);
     theming?.enter(app, into);
     const passes = withRenderingApp(app, boundaryPanics, () => paint([view]));
     oweFocus(passes);
@@ -661,8 +658,6 @@ export function mountCore(
   routing?.installNavEffects(app, nav);
   for (const installer of options.builtins ?? []) installer(app, nav);
 
-  theming?.enter(app, target);
-
   const seams = app as MountedApp & { _holdLeave?: HoldLeave; _closeOnDispose?: CloseOnDispose };
   seams._views = views;
   seams._rerender = render;
@@ -721,8 +716,13 @@ export function mountCore(
   // What threw resolving the route the app opens on, until it is reported.
   let unresolved: StartFailure | undefined;
   let handEntries: (() => void) | undefined;
+  const styles = openStyles(target, { ...options, styleRoot: ownTree });
+  (app as MountedApp)._styles = styles;
   try {
     registerAppRoot(target, app);
+    ensureBaseSheet(styles, target, served);
+    motion?.ensureStyles(app);
+    theming?.enter(app, target);
     unresolved = navigation?.start();
     if (served) handEntries = options.keepEntries?.(app, target);
     let lastPanics: RenderPanicSink | undefined;
@@ -796,6 +796,9 @@ export function mountCore(
     step(() => asOwnChange(() => view.target.replaceChildren()));
     step(() => unregisterAppRoot(view.target, app));
     step(() => theming?.leave(app, view.target, views.length === 0));
+    if (!views.some(({ styledIn }) => styledIn === view.styledIn)) {
+      step(() => leaveTree(styles, view.styledIn));
+    }
     if (views.length === 0) {
       disposed = true;
       mountedShapes.delete(app);
@@ -811,7 +814,7 @@ export function mountCore(
       step(() => effects?.dispose());
       step(() => episode?.endBindRun());
       step(() => titlePage?.(null));
-      dropStyles(styles);
+      step(() => closeStyles(styles));
     }
     rethrowCollected("throws disposing the app", failed);
   }

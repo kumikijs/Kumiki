@@ -320,8 +320,9 @@ function checkOneValue(
   errors: KumikiError[],
   ctx: Ctx,
 ): void {
-  forEachBranch(value, sym, ctx, (v) => {
-    if (literalEntries(v) === null) return;
+  forEachBranch(value, sym, ctx, (v, scope) => {
+    if (literalEntries(v) === null && breakpointTypes(inferType(v, sym, scope), sym) === null)
+      return;
     const message = `"${prop}" of ${kinds.join(" / ")} takes one value, and not one for each breakpoint (see docs/spec/style.md)`;
     pushMismatch(errors, "E0201", message, v.pos);
   });
@@ -332,6 +333,15 @@ export function declareBuiltinProp(tile: string, prop: string, value: Expr, sym:
   const on = BUILTIN_TILES.has(tile) ? "builtin" : "user-tile";
   const wants = builtinPropTypes(prop, sym.tileKinds.merged(tile), on);
   if ([...wants].includes("TextMap")) declareFolds(value, TEXT_MAP, sym);
+}
+
+/** The types of the values in a map of breakpoints of type `t`, or `null` where `t` is no such map. */
+function breakpointTypes(t: TypeExpr | null, sym: SymbolTable): TypeExpr[] | null {
+  const u = t && unaliasType(t, sym);
+  if (u?.kind === "TypeRecord") return u.fields.map((field) => field.type);
+  if (u?.kind !== "TypeApp" || u.name !== "Map") return null;
+  const [key, value] = u.args;
+  return key && value && assignable(key, prim("Text", u.pos), sym) ? [value] : null;
 }
 
 function checkPropType(
@@ -353,8 +363,12 @@ function checkPropType(
       return;
     case "ResponsiveBool":
       forEachBranch(value, sym, ctx, (v, scope) => {
-        const each = literalEntries(v)?.map((entry) => entry.value) ?? [v];
-        for (const at of each) checkAgainst(at, prim("Bool", at.pos), sym, errors, scope);
+        const types = breakpointTypes(inferType(v, sym, scope), sym);
+        const isBool = (t: TypeExpr): boolean =>
+          isOpaque(t, sym) || assignable(t, prim("Bool", t.pos), sym);
+        const each = literalEntries(v)?.map((entry) => entry.value);
+        if (!each && types?.every(isBool)) return;
+        for (const at of each ?? [v]) checkAgainst(at, prim("Bool", at.pos), sym, errors, scope);
       });
       return;
     case "TextMap":

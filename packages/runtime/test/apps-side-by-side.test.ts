@@ -1,5 +1,5 @@
 import type { AppShape, MountedApp, Theme } from "@kumikijs/runtime";
-import { defineKumikiElement, mount } from "@kumikijs/runtime";
+import { mount } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { bareApp } from "./helpers/app.ts";
 import { freshRoot, freshTag, ownSheet } from "./helpers/dom.ts";
@@ -174,11 +174,78 @@ it("styles each place an app is drawn in, until that is disposed", () => {
   expect([a.style.background, b.style.background]).toEqual(["", "#000000"]);
 });
 
-it("styles an element of its own as a block, which shows a background behind the tiles in it", () => {
+it("styles the custom element it is in as a block, unless that has a display of its own", () => {
   open(look(RED), freshRoot());
-  const tag = freshTag();
-  defineKumikiElement(tag, () => look(BLUE));
-  const el = document.body.appendChild(document.createElement(tag));
-  expect(el.style.background).toBe(BLUE.bg);
-  expect(ownSheet(el, "theme")?.textContent).toContain(`${tag} { display: block }`);
+  const drawnIn = (display: string): HTMLElement => {
+    const el = document.body.appendChild(document.createElement(freshTag()));
+    el.style.display = display;
+    open(look(BLUE), el);
+    expect(el.style.background).toBe(BLUE.bg);
+    return el;
+  };
+  const el = drawnIn("");
+  expect(ownSheet(el, "theme")?.textContent).toContain(
+    `${el.localName}[data-kumiki-root="${el.dataset.kumikiRoot}"]:not([hidden]) { display: block }`,
+  );
+  expect(ownSheet(drawnIn("none"), "theme")?.textContent).not.toContain("display: block");
+});
+
+it("has the page through any number of mounts in one place, none of them disposed", () => {
+  const root = freshRoot();
+  for (const app of [look(RED), look(BLUE), look(RED)]) open(app, root);
+  expect([document.body.style.background, root.style.background]).toEqual([RED.bg, ""]);
+});
+
+it("counts as the first on the page with the document for a `styleRoot`", () => {
+  const root = freshRoot();
+  open(look(RED), root, { styleRoot: document });
+  expect([document.body.style.background, root.style.background]).toEqual([RED.bg, ""]);
+});
+
+it("leaves the page to an app that was mounted in an element still to be put in it", () => {
+  const [a, b] = [document.createElement("div"), document.createElement("div")];
+  open(look(RED), a);
+  open(look(BLUE), b);
+  expect([document.body.style.background, b.style.background]).toEqual([RED.bg, BLUE.bg]);
+});
+
+it("gives an element two apps are told to style to the one that stays", () => {
+  const styleHost = freshRoot();
+  styleHost.style.background = "beige";
+  const first = open(look(RED), freshRoot(), { styleHost });
+  const second = open(look(BLUE), freshRoot(), { styleHost });
+  expect(styleHost.style.background).toBe(BLUE.bg);
+  second.dispose();
+  expect(styleHost.style.background).toBe(RED.bg);
+  first.dispose();
+  expect(styleHost.style.background).toBe("beige");
+});
+
+it("has its styles in each shadow root it is drawn in, for as long as it is", () => {
+  const app = look(RED);
+  const shadowed = (): HTMLElement =>
+    freshRoot().attachShadow({ mode: "open" }).appendChild(document.createElement("div"));
+  const [a, b] = [shadowed(), shadowed()];
+  const sheets = (at: HTMLElement): string[] =>
+    [...(at.getRootNode() as ShadowRoot).querySelectorAll("style")].map(
+      ({ id, textContent }) => `${id}: ${textContent}`,
+    );
+  open(app, a);
+  const view = open(app, b);
+  expect(sheets(b)).toHaveLength(5);
+  expect(sheets(b)).toEqual(sheets(a));
+  (app as MountedApp)._setSlot("theme", "Dark");
+  expect(sheets(b)).toEqual(sheets(a));
+  view.dispose();
+  expect(sheets(b)).toEqual([]);
+  expect(sheets(a)).toHaveLength(5);
+});
+
+it("leaves the rules of a runtime that does not count who uses them", () => {
+  const older = document.createElement("style");
+  older.id = "kumiki-animations";
+  document.head.append(older);
+  open(look(RED), freshRoot()).dispose();
+  expect(older.isConnected).toBe(true);
+  older.remove();
 });

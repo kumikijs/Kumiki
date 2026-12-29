@@ -1,0 +1,70 @@
+import {
+  collectionTiles,
+  inputTiles,
+  layoutTiles,
+  type MountedApp,
+  mount,
+  overlayTiles,
+  type TileNode,
+  type TileProps,
+  type TileRenderer,
+  textTiles,
+} from "@kumikijs/runtime";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { appOf } from "./helpers/app.ts";
+import { defined } from "./helpers/defined.ts";
+import { control, freshRoot } from "./helpers/dom.ts";
+
+const BUILT_IN = {
+  ...layoutTiles,
+  ...collectionTiles,
+  ...overlayTiles,
+  ...textTiles,
+  ...inputTiles,
+} as Record<string, TileRenderer | undefined>;
+
+describe("a built-in renderer that a host's puts in a frame of its own", () => {
+  it.each<[node: TileNode, css: string, value: string]>([
+    [{ kind: "grid", children: [], props: { cols: 4 } }, "grid-template-columns", "repeat(4, 1fr)"],
+    [{ kind: "grid", children: [] }, "grid-template-columns", "repeat(3, 1fr)"],
+    [{ kind: "column", children: [], props: { gap: "9px" } }, "gap", "9px"],
+    [{ kind: "row", children: [], props: { gap: "9px" } }, "gap", "9px"],
+    [{ kind: "box", children: [], props: { pad: "9px" } }, "padding", "9px"],
+    [{ kind: "list", ordered: false, children: [], props: { pad: "9px" } }, "padding", "9px"],
+    [{ kind: "overlay", children: [], props: { w: 90 } }, "width", "90px"],
+    [{ kind: "text", text: "a", props: { color: "red" } }, "color", "red"],
+    [{ kind: "heading", text: "a", props: { color: "red" } }, "color", "red"],
+    [{ kind: "icon", name: "check", props: { color: "red" } }, "color", "red"],
+    [{ kind: "fieldset", children: [], props: { pad: "9px" } }, "padding", "9px"],
+  ])("styles the element it draws: $kind", (node, css, value) => {
+    const root = freshRoot();
+    const framed: TileRenderer = (each, ctx) => {
+      const frame = document.createElement("section");
+      frame.append(defined(BUILT_IN[each.kind], each.kind)(each as never, ctx));
+      return frame;
+    };
+    const { dispose } = mount(
+      appOf(() => node),
+      root,
+      { tiles: { [node.kind]: framed } },
+    );
+    onTestFinished(dispose);
+    const drawn = control(root, `section > [data-kumiki-tile="${node.kind}"]`);
+    expect(drawn.style.getPropertyValue(css)).toBe(value);
+  });
+});
+
+describe("a tile that a renderer by hand gives no props at first", () => {
+  it("loses the look of having none with the first it is given", () => {
+    let props: TileProps | undefined;
+    const app = appOf(() => ({ kind: "skeleton", ...(props && { props }) })) as MountedApp;
+    const root = freshRoot();
+    onTestFinished(mount(app, root).dispose);
+    const bone = control(root, "[data-kumiki-tile=skeleton]");
+    expect(bone.style.minHeight).toBe("60px");
+    props = { kind: "circle" };
+    app._rerender?.();
+    expect(control(root, "[data-kumiki-tile=skeleton]")).toBe(bone);
+    expect([bone.style.height, bone.style.minHeight]).toEqual(["40px", ""]);
+  });
+});

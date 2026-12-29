@@ -81,4 +81,86 @@ describe("the page of a theme", () => {
     show("BARE");
     expect([host.style.backgroundColor, host.style.margin]).toEqual(["beige", "4px"]);
   });
+
+  it.each([
+    ["a background of several parts", "background-image: url(a.png); background-size: cover"],
+    ["an image under a color", "background-image: url(a.png); background-color: beige"],
+    ["what it has as important", "background-color: red !important; color: maroon !important"],
+  ])("gives the host back %s", (_, style) => {
+    host.style.cssText = style;
+    const own = host.style.cssText;
+    const show = themed("DARK");
+    show("BARE");
+    expect(host.style.cssText).toBe(own);
+    show("DARK");
+    dispose();
+    expect(host.style.cssText).toBe(own);
+  });
+
+  it("leaves the host what the page gives it under a theme", () => {
+    const show = themed("DARK");
+    host.style.color = "navy";
+    show("BARE");
+    expect(host.style.color).toBe("navy");
+    show("LIGHT");
+    host.style.color = "green";
+    show("BARE");
+    expect(host.style.color).toBe("green");
+  });
+
+  it("is given back as the app is disposed, and a later one finds it as it is by then", () => {
+    themed("DARK");
+    dispose();
+    expect(page()).toEqual(["", undefined]);
+    host.style.cssText = "color: navy;";
+    themed("BARE");
+    expect(host.style.color).toBe("navy");
+  });
+
+  describe("with another app on it", () => {
+    const beside = (extra: Partial<AppShape>): (() => void) =>
+      mount(
+        bareApp({ root: () => ({ kind: "text", text: "beside" }), ...extra }),
+        freshRoot(host),
+        { styleHost: host },
+      ).dispose;
+
+    it.each<[string, Partial<AppShape>]>([
+      ["that has no theme", {}],
+      ["that declares no theme", { themes: {} }],
+      ["whose theme no theme has the name of", { themes: { LIGHT }, themeName: "Nope" }],
+    ])("stays as it is beside one %s", (_, extra) => {
+      captureConsole("warn");
+      themed("DARK");
+      const dark = page();
+      const leave = beside(extra);
+      expect(page()).toEqual(dark);
+      leave();
+      expect(page()).toEqual(dark);
+    });
+
+    it("is again that of the first once the second is disposed", () => {
+      const show = themed("DARK");
+      const dark = page();
+      const leave = beside({ themes: { LIGHT }, themeName: "LIGHT" });
+      expect(host.style.backgroundColor).toBe("#ffffff");
+      leave();
+      expect(page()).toEqual(dark);
+      show("BARE");
+      expect(host.style.cssText).toBe("");
+    });
+  });
+
+  it("is not looked for by an app without a theme, which mounts ahead of the <body>", () => {
+    const { body } = document;
+    body.remove();
+    try {
+      const app = bareApp({ root: () => ({ kind: "text", text: "plain" }) });
+      const target = document.createElement("div");
+      dispose = mount(app, target).dispose;
+      expect(target.textContent).toBe("plain");
+    } finally {
+      document.documentElement.append(body);
+    }
+  });
 });

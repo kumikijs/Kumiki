@@ -20,7 +20,7 @@ Instead:
 3. the CSS of the page the app is in, which a `class` is there for
 4. the style props of the tile (`pad`, `bg`, `style`, a state block)
 
-The first two are rules in the cascade layer `kumiki`, which the runtime puts before any other. So every rule of the page wins over them, a single class or an element selector, wherever its sheet stands, and also a rule that is itself in a layer, as the utilities of Tailwind are. That goes for a reset too: one that takes the background off each `button` takes the theme's.
+The first two are rules in the cascade layer `kumiki`, which the runtime puts before any other. So every rule of the page wins over them, a single class or an element selector, wherever its sheet stands, and also a rule that is itself in a layer, as the utilities of Tailwind are. That goes for a reset too: one that takes the background off each `button` takes the theme's. What a theme gives the page itself, its background, its text color and its font ([§4.3](#_4-3-token-references)), is written on the `<body>` and wins over the page's rules for it.
 
 This covers the visual needs of an ordinary SPA. Reusable, arbitrary animations are provided by the [`motion` definition](#_4-9-1-the-motion-definition).
 
@@ -84,8 +84,8 @@ A `typography.weight` token is a font weight, which `weight` resolves by name, a
 
 | Key | What takes it | Where the theme leaves it out |
 |---|---|---|
-| `colors.bg`, `colors.fg` | the page, and the text of every control, `modal`, `drawer` and `popover` (`fg`) | the page keeps its own; a control is dark on white |
-| `colors.surface` | the background of a `card`, a control (`button`, `input`, `textarea`, `select`) and the panel of a `modal`, `drawer` or `popover` | `bg` |
+| `colors.bg`, `colors.fg` | the page, and the text of every control, `modal`, `drawer` and `popover` (`fg`) | the page keeps its own; the text of a control is dark or white, whichever reads on `surface` |
+| `colors.surface` | the background of a `card`, a control (`button`, `input`, `textarea`, `select`) and the panel of a `modal`, `drawer` or `popover` | `bg`, where the theme has an `fg` as well and `bg` is one opaque color; else white, or a near black under an `fg` too light for white |
 | `colors.border` | the border of a `card` and a control, a `divider` | a faint `fg` |
 | `colors.primary` | a `link`, the focus outline of a control | the built-in blue, for a `link` in a shade that has a contrast of 4.5:1 with both `bg` and `surface` |
 | `colors.danger` | an `error` | the built-in red, in such a shade |
@@ -93,6 +93,8 @@ A `typography.weight` token is a font weight, which `weight` resolves by name, a
 | `typography.size.xl`, `radius.md`, `radius.sm`, `shadow.sm` | a `heading`; a `button`; the other controls; a `card` | the built-in token |
 
 So `{bg: …, fg: …}` is a whole theme: every builtin is as legible as that pair is. A shade is reckoned from a color written in hex, as `rgb(…)`, `white` or `black`. Where `bg` or `surface` is written in another way, or no shade reads on it, the `link` and the `error` are `fg` and the `link` is underlined.
+
+A `placeholder` is the text of the control faded, or in italics where it would not read faded. The panel of a `modal`, `drawer` or `popover` is opaque under any theme: a `surface` that is see-through or a gradient is painted over white, or over the near black. The browser draws its own parts, such as the calendar button of a date field, for a dark page or a light one (`color-scheme`): on the page by `bg`, and in a control, a `card` and a panel by `surface`.
 
 ### 4.2.1 Syntax
 
@@ -247,7 +249,7 @@ column(A, divider(), B)
 row(A, divider() {orientation: "vertical"}, B)
 ```
 
-`orientation` takes `horizontal` (the default) or `vertical`. A horizontal rule is as wide as what it is in, and a vertical one as high as the row it is in, whatever the `align` there. It is a line of 1px in the theme's `border` color, and its `color` prop gives it another.
+`orientation` takes `horizontal` (the default) or `vertical`. A horizontal rule is as wide as what it is in, or as the room its neighbours leave in a `row`, and a vertical one as high as the row it is in, whatever the `align` there. One with a `w` is placed by the `align`. It is a line of 1px in the theme's `border` color, and its `color` prop gives it another.
 
 ### 4.4.6 box
 
@@ -300,9 +302,9 @@ The keys are `base` plus the keys of theme.breakpoints (`sm`, `md`, `lg`, `xl`).
 
 Every shorthand ([§4.3.1](#_4-3-1-shorthand-properties)) takes one, as do `strike`, `bold` and `italic`, the props of a container ([§4.4.1](#_4-4-1-row-column)), a `grid`'s `cols` and `rows`, the sizing props ([§4.4.7](#_4-4-7-sizing)) and a `scroll`'s `max-height`, on a tile and in the block of a state ([§4.7](#_4-7-state-styles-hover-focus-etc)). The other props take one value: a `style` entry, which is CSS, and what a tile reads by itself and not as the style of its element, the `size` of an `icon` or a `spinner` and the `align` of an `overlay`. A map there is [E0201](./errors.md#e0201-type-mismatch).
 
-The breakpoints are the **active theme's**: its `breakpoints` over the [§4.2](#_4-2-design-tokens) defaults (`sm` 640px, `md` 768px, `lg` 1024px, `xl` 1280px) for any key it leaves out, so a theme can move `md` or add a key of its own (`wide: "1800px"`). A map resolves to the value of the widest breakpoint whose minimum width the viewport reaches, and to `base` below all of them. A grid's `cols` and `rows` take a map the same way as `gap` / `pad`. Breakpoints are tried widest first by their size in px, with `rem` and `em` counted at 16px each — the initial font size a media query resolves them against — so a theme can mix units (`md: "48rem"` sits above `sm: "640px"`); a width [§4.2](#_4-2-design-tokens) does not recognise is left out of the order.
+The breakpoints are the **active theme's**: its `breakpoints` over the [§4.2](#_4-2-design-tokens) defaults (`sm` 640px, `md` 768px, `lg` 1024px, `xl` 1280px) for any key it leaves out, so a theme can move `md` or add a key of its own (`wide: "1800px"`). A map resolves to the value of the widest breakpoint whose minimum width the viewport reaches, and to `base` below all of them. A grid's `cols` and `rows` take a map the same way as `gap` / `pad`. Breakpoints are tried widest first by their size in px, with `rem` and `em` counted at 16px each — the initial font size a media query resolves them against — so a theme can mix units (`md: "48rem"` sits above `sm: "640px"`), and a reader whose browser has a larger font reaches a `rem` width later while the order stays; a width [§4.2](#_4-2-design-tokens) does not recognise is left out of the order.
 
-The value follows the window as it is resized or rotated, with no render: the style of a tile with a map is not inline but a rule for each width it changes at, in an `@media` query. A page from a server carries the rules, so it is laid out for its window before any script runs ([runtime §10.6.1](./runtime.md#_10-6-1-ssr)). The rules are `!important`, so a `class` loses to them as it does to an inline style, and the style of a state ([§4.7](#_4-7-state-styles-hover-focus-etc)) wins over them.
+The value follows the window as it is resized or rotated, with no render: the style of a tile with a map is not inline but a rule for each width it changes at, in an `@media` query. A page from a server carries the rules, so it is laid out for its window before any script runs ([runtime §10.6.1](./runtime.md#_10-6-1-ssr)). What is the same at every width stays inline. The rules rank as an inline style does: over a `class` and any other selector of the page, and under an animation. The style of a state ([§4.7](#_4-7-state-styles-hover-focus-etc)) wins over them.
 
 ### 4.5.1 Hiding a Tile
 
@@ -312,7 +314,7 @@ The value follows the window as it is resized or rotated, with no render: the st
 row(Logo, Menu {hidden: {base: true, md: false}}, MenuButton {hidden: {md: true}})
 ```
 
-The tile stays in the tree: it is still rendered, its element keeps what the reader typed in it, and it is laid out as it was once it is shown again. To leave a tile out of the page, use `when` or `if`.
+The tile stays in the tree: it is still rendered, its element keeps what the reader typed in it, and it is laid out as it was once it is shown again. In an `overlay` the layer that holds it goes too, so the pointer reaches what is under it. To leave a tile out of the page, use `when` or `if`.
 
 Working example: [360-shown-by-width](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/360-shown-by-width.kumiki).
 

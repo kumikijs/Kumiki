@@ -18,9 +18,10 @@ export const BASE_CSS: string = asDefaults(`
 :is(button, input, textarea, select)[data-kumiki-tile] { font: inherit }
 button[data-kumiki-tile] { padding: 6px 12px; cursor: pointer }
 [data-kumiki-tile="card"] { margin-bottom: 12px; padding: 16px; border-radius: 8px }
-[data-kumiki-tile="divider"] { align-self: stretch; margin: 8px 0; border: 0 solid; border-top-width: 1px }
+[data-kumiki-tile="divider"] { flex-shrink: 9999; width: 100%; margin: 8px 0; border: 0 solid; border-top-width: 1px }
 :where([data-kumiki-tile="divider"]) { color: #ddd }
-[data-kumiki-tile="divider"][aria-orientation="vertical"] { margin: 0; border-width: 0 0 0 1px }
+[data-kumiki-tile="row"] > [data-kumiki-tile="divider"] { align-self: center }
+[data-kumiki-tile="divider"][aria-orientation="vertical"] { flex-shrink: 0; align-self: stretch; width: 1px; margin: 0 }
 `);
 
 /** What a page's body can hold beside an app that is all the page shows. */
@@ -35,20 +36,36 @@ const pageCss = (where = ""): string =>
 export const servedPageCss = (): string =>
   pageCss(`:has(> * > [data-kumiki-tile]):not(:has(> :not(${BESIDE}) ~ :not(${BESIDE})))`);
 
-/** Whether the page is the one app's that is drawn in `target`, and no host's that shows more. */
-const fillsPage = (target: Element): boolean =>
-  (target === document.body || target.parentNode === document.body) &&
-  [...document.body.children].every((el) => el === target || el.matches(BESIDE));
+/**
+ * Whether the page is the one app's that is drawn in `target`, and no host's that shows more. What
+ * was served in the target gives way to the app.
+ */
+function fillsPage(target: Element, served: boolean): boolean {
+  const { body } = document;
+  if (target === body && served) return true;
+  if (!body || (target !== body && target.parentNode !== body)) return false;
+  return [...body.childNodes].every((node) =>
+    node instanceof Element
+      ? node === target || node.matches(BESIDE)
+      : !(node instanceof Text) || node.data.trim() === "",
+  );
+}
 
 /**
  * Puts the defaults in, ahead of the page's own sheets: a layer ranks by where it is first named.
  * A page that an app is only a part of keeps the margin and the font it has. One that the runtime
  * gave them to has them until the last of its apps is gone.
  */
-export function ensureBaseSheet(styles: AppStyles, target: Element): void {
-  const id = "kumiki-page";
-  if (styles.root === document && (document.getElementById(id) || fillsPage(target))) {
-    ensureStyleNode(id, pageCss(), styles, true);
-  }
+export function ensureBaseSheet(styles: AppStyles, target: Element, served: boolean): void {
+  const takePage = (): void => {
+    const id = "kumiki-page";
+    if (!styles.trees.has(document)) return;
+    if (document.getElementById(id) || fillsPage(target, served)) {
+      ensureStyleNode(id, pageCss(), styles, true);
+    }
+  };
+  // Until the page is read to its end, what it shows beside the app may be still to come.
+  if (document.readyState !== "loading") takePage();
+  else document.addEventListener("DOMContentLoaded", takePage, { once: true });
   ensureStyleNode("kumiki-base", BASE_CSS, styles, true);
 }

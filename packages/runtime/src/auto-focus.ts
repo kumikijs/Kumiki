@@ -27,11 +27,26 @@ function whatIs(el: HTMLElement): string {
   return JSON.stringify([tile.dataset.kumikiTile, el.id, bind]);
 }
 
+/** Whether no element of `chain` is hidden: by its own style, or by the rule a `hidden` tile has. */
+const isDisplayed = (chain: readonly Element[]): boolean =>
+  chain.every((at) => {
+    const { style, dataset } = at as HTMLElement;
+    return (
+      style.display !== "none" &&
+      (dataset.kumikiStyle === undefined || getComputedStyle(at).display !== "none")
+    );
+  });
+
 function autoFocusControls(view: HTMLElement): AutoFocusControl[] {
   return Array.from(view.querySelectorAll<HTMLElement>("[autofocus]"), (el) => {
     const chain = chainOf(el, view);
-    const displayed = chain.every((at) => (at as HTMLElement).style.display !== "none");
-    return { el, what: whatIs(el), displayed, chain, path: domPath(el, view) };
+    return {
+      el,
+      what: whatIs(el),
+      displayed: isDisplayed(chain),
+      chain,
+      path: domPath(el, view),
+    };
   });
 }
 
@@ -112,6 +127,10 @@ export function startAutoFocus(isDisposed: () => boolean): AutoFocusRuns {
     beginPass(view, hydrating) {
       const { target } = view;
       const held = holdsFocus(target);
+      // One that a resized window has shown or hidden since is not shown by this pass.
+      for (const control of painted.get(view)?.controls ?? []) {
+        control.displayed = isDisplayed(control.chain);
+      }
       return (path) => {
         const last = painted.get(view);
         const { controls, shown } = trackAutoFocus(

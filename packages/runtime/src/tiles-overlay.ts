@@ -10,6 +10,7 @@ import {
   type TilePatchers,
   type TileProps,
   type TileRenderers,
+  writeTileStyle,
 } from "./core.ts";
 import { openSurface, startSurface } from "./surfaces.ts";
 
@@ -112,6 +113,7 @@ export const overlayTiles: TileRenderers = {
     const div = document.createElement("div");
     div.dataset.kumikiTile = "overlay";
     div.style.position = "relative";
+    writeTileStyle(div, node.props, node.kind);
     seatChildren(div, OVERLAY_SEATS);
     const kids = node.children.filter((c): c is TileNode => c != null);
     for (const [i, child] of kids.entries()) {
@@ -247,6 +249,7 @@ function patchSurface(
 
 export const overlayPatchers: TilePatchers = {
   overlay(el, _oldNode, newNode) {
+    writeTileStyle(el, newNode.props, newNode.kind);
     for (const layer of el.querySelectorAll<HTMLElement>(
       ":scope > [data-kumiki-tile=overlay-layer]",
     )) {

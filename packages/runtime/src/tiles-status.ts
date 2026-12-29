@@ -79,10 +79,11 @@ function defaultFieldError(pred: string, args: (number | string)[]): string {
 
 export const STATUS_CSS: string = asDefaults(`
 :where([data-kumiki-tile="skeleton"]) { background: #eee }
+:where([data-kumiki-tile="toast"]) { padding: 8px 12px; border-radius: 6px }
 :where([data-kumiki-tile="error"]) { color: #c00 }
 `);
 
-const ensureStatusStyles = (): unknown => ensureStyleNode("kumiki-status", STATUS_CSS);
+const ensureStatusStyles = (): void => ensureStyleNode("kumiki-status", STATUS_CSS);
 
 export const statusTiles: TileRenderers = {
   spinner(node) {
@@ -116,13 +117,12 @@ export const statusTiles: TileRenderers = {
     return p;
   },
   toast(node) {
+    ensureStatusStyles();
     const div = document.createElement("div");
     div.dataset.kumikiTile = "toast";
     div.setAttribute("role", "status");
     div.setAttribute("aria-live", "polite");
     if (node.level) div.dataset.level = node.level;
-    div.style.padding = "8px 12px";
-    div.style.borderRadius = "6px";
     div.textContent = node.text ?? "";
     return div;
   },

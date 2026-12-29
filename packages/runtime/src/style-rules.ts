@@ -1,8 +1,8 @@
-import { ensureStyleNode, getRenderingApp, type StyleDecl, stylesOf } from "./core.ts";
+import { type AppStyles, type StyleDecl, writeSheet } from "./core.ts";
 import { textHash } from "./text-hash.ts";
 
-/** What each sheet has rules for, by their names. */
-const HELD = new WeakMap<HTMLStyleElement, Map<string, string>>();
+/** What each sheet of an app has rules for, by their names. */
+const HELD = new WeakMap<AppStyles, Map<string, Map<string, string>>>();
 
 /**
  * The name of the rules made from `key`: its hash, so that another app in the page has the same
@@ -14,17 +14,31 @@ export function ruleName(key: string, held: ReadonlyMap<string, string>): string
   return name;
 }
 
-/** The name of the rules made from `key`, which the app's sheet `sheet` holds from now on. */
-export function ruleSet(sheet: string, key: string, rules: (name: string) => string): string {
-  const node = ensureStyleNode(`kumiki-${sheet}-${stylesOf(getRenderingApp())?.key ?? ""}`, "");
-  const held = HELD.get(node) ?? new Map<string, string>();
-  HELD.set(node, held);
+/** The name of the rules made from `key`, which the sheet `sheet` of an app holds from now on. */
+export function ruleSet(
+  styles: AppStyles,
+  sheet: string,
+  key: string,
+  rules: (name: string) => string,
+): string {
+  const sheets = HELD.get(styles) ?? new Map<string, Map<string, string>>();
+  HELD.set(styles, sheets);
+  const held = sheets.get(sheet) ?? new Map<string, string>();
+  sheets.set(sheet, held);
   const name = ruleName(key, held);
   if (!held.has(name)) {
     held.set(name, key);
-    node.appendChild(document.createTextNode(rules(name)));
+    const id = `kumiki-${sheet}-${styles.key}`;
+    writeSheet(id, `${styles.sheets.get(id)?.css ?? ""}${rules(name)}`, styles);
   }
   return name;
+}
+
+/** Whether the browser takes `value` for `property`. It drops one it cannot read. */
+export function isReadable(property: string, value: string): boolean {
+  const { style } = document.createElement("i");
+  style.setProperty(property, value);
+  return style.length > 0;
 }
 
 /**

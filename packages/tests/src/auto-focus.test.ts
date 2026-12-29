@@ -6,7 +6,16 @@ import {
   renderToString,
 } from "@kumikijs/runtime";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { button, click, find, freshRoot, mountSource, served, tick } from "./helpers/dom.ts";
+import {
+  button,
+  click,
+  find,
+  freshRoot,
+  mountSource,
+  resizeWindow,
+  served,
+  tick,
+} from "./helpers/dom.ts";
 import { loadSource } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
 
@@ -110,6 +119,26 @@ tile Late = input(auto-focus=true) {id: "late"}`,
     expect(focusedId()).toBeUndefined();
     press(root, "show");
     expect(focusedId()).toBe("it");
+  });
+
+  it("focuses the control of a tile that stops being hidden", async () => {
+    const { root } = await mountSource(
+      page(`box(input(auto-focus=true) {id: "it"}) {hidden: not shown}`),
+    );
+    expect(focusedId()).toBeUndefined();
+    press(root, "show");
+    expect(focusedId()).toBe("it");
+  });
+
+  it("leaves the focus where it is once a wider window has shown the control", async () => {
+    resizeWindow(400);
+    const { root } = await mountSource(
+      page(`box(input(auto-focus=true) {id: "it"}) {hidden: {base: true, md: false}}`),
+    );
+    resizeWindow(800);
+    find(root, "#other").focus();
+    click(root, "bump");
+    expect(focusedId()).toBe("other");
   });
 
   it.each([
