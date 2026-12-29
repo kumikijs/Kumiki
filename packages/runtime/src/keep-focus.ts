@@ -81,13 +81,14 @@ function restoreFocus(
     snap.el.blur();
     return undefined;
   }
-  // What a pass hides is as gone as what it takes away.
-  if (!isShown(el)) {
-    if (activeIn(el) === el) el.blur();
-    return undefined;
-  }
   const typing = isTyped(el) ? stillTyped(snap, el, before, now) : undefined;
   if (typing && isTyped(el) && el.value !== typing.text) el.value = typing.text;
+  // What a pass hides is as gone as what it takes away, until it is shown again.
+  if (!isShown(el)) {
+    if (activeIn(el) === el) el.blur();
+    if (typing) tellWhenLeft(el as TypedIn, typing);
+    return undefined;
+  }
   const stayed = activeIn(el) === el;
   if (isDisabled(el)) el.blur();
   // The page stays where the user has scrolled it, also where the control is out of sight.
