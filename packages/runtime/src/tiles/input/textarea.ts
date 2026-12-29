@@ -63,7 +63,7 @@ export const textareaPatcher: TilePatcher<"textarea"> = (el, oldNode, newNode) =
   reconcileId(ta, newNode);
   if (newNode.bind) bindDataset(ta, newNode.bind, newNode.bindPath);
   else clearBindDataset(ta);
-  const nextValue = nextText(oldNode, newNode);
+  const nextValue = nextText(oldNode.value, newNode.value);
   if (nextValue !== undefined && !IME_COMPOSING.has(ta)) showText(ta, nextValue);
   setHandlers(ta, handlersOf(ta, newNode));
   applyControlState(el, (newNode as { props?: TileProps }).props);

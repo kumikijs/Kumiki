@@ -49,7 +49,12 @@ describe("an app compiled with `runtimeParts`", () => {
       withButtonApp(`reducer say on=ui.click(B) do= emit toast({kind: "success", text: "saved"})`, {
         caps: "notification.show",
       }),
-      ["builtins", "startEffects"],
+      ["builtins", "keepFocus", "startEffects"],
+    ],
+    [
+      "what keeps the focus on a button as the client takes a served page over",
+      withApp(`tile App = column(button(text="a"))`),
+      ["keepFocus"],
     ],
     [
       "the router",

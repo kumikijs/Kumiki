@@ -112,15 +112,22 @@ tile Late = input(auto-focus=true) {id: "late"}`,
     expect(focusedId()).toBe("it");
   });
 
-  it("focuses the control of each step that takes the one before's place", async () => {
+  it.each([
+    ["with another bind", "input(bind=name, ", "input(bind=email, "],
+    ...["input", "check", "switch", "radio"].map((kind) => [
+      `with another id alone, as a ${kind}`,
+      `${kind}(`,
+      `${kind}(`,
+    ]),
+  ])("focuses the control of each step that takes the one before's place %s", async (_, first, then) => {
     const { root } = await mountSource(
       page(`if step == 1
-         then input(bind=name, auto-focus=true) {id: "name"}
-         else input(bind=email, auto-focus=true) {id: "email"}`),
+         then ${first}auto-focus=true) {id: "first"}
+         else ${then}auto-focus=true) {id: "then"}`),
     );
-    expect(focusedId()).toBe("name");
+    expect(focusedId()).toBe("first");
     press(root, "next");
-    expect(focusedId()).toBe("email");
+    expect(focusedId()).toBe("then");
   });
 
   it("leaves the focus where it is as the rows of a list move", async () => {

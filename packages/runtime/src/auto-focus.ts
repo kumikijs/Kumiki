@@ -24,7 +24,7 @@ function chainOf(el: Element, view: Element): Element[] {
 function whatIs(el: HTMLElement): string {
   const tile = el.closest<HTMLElement>("[data-kumiki-tile]") ?? el;
   const bind = el.dataset.kumikiBind?.replace(/\[\d+\]/g, "[]");
-  return JSON.stringify([tile.dataset.kumikiTile, tile.id, bind]);
+  return JSON.stringify([tile.dataset.kumikiTile, el.id, bind]);
 }
 
 function autoFocusControls(view: HTMLElement): AutoFocusControl[] {

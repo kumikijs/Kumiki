@@ -139,6 +139,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     keyedByPlace: keyedByPlace(tileNamed),
     holdsKeys: holdsKeys(tileNamed),
     isAnimated: isAnimated(tileNamed),
+    written: new Map(),
   };
 
   const lines: string[] = [];
@@ -332,6 +333,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     themed: themes.length > 0 || app.theme !== undefined,
     testkit: !!opts.includeTests && tests.length > 0,
     router,
+    hostMounts: opts.exportApp === true,
   });
 
   const header = emitImportHeader(usage, opts);

@@ -18,9 +18,10 @@ const TILE_NOT_CONTENT: ReadonlySet<string> = new Set([
   "alike",
   "place",
   "row",
+  "written",
   "bind",
   "bindPath",
-  "own",
+  "oneWay",
   "parse",
   "prefetch",
   "prefetchArgs",
@@ -44,8 +45,16 @@ const STATE_STYLE_NAMES: ReadonlyMap<string, string> = new Map([
   [":selected", "selected style"],
 ]);
 
+/** What a control shows where its node names no state, which leaves what it shows to the user. */
+const UNSTATED: ReadonlyMap<unknown, readonly [field: string, value: unknown]> = new Map([
+  ["check", ["value", false]],
+  ["switch", ["value", false]],
+  ["editable", ["text", ""]],
+]);
+
 function tileContent(node: unknown): Map<string, unknown> {
-  const out = new Map<string, unknown>();
+  const unstated = UNSTATED.get(tileField(node, "kind"));
+  const out = new Map<string, unknown>(unstated && [unstated]);
   if (node === null || typeof node !== "object") return out;
   const isContent = (v: unknown): boolean => v !== undefined && typeof v !== "function";
   for (const [k, v] of Object.entries(node)) {

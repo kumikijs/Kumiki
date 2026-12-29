@@ -2,7 +2,7 @@ import type { TileNode } from "@kumikijs/runtime";
 import { mount } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appOf } from "./helpers/app.ts";
-import { control, fire, freshRoot } from "./helpers/dom.ts";
+import { control, fire, freshRoot, typeInto } from "./helpers/dom.ts";
 
 let root: HTMLElement;
 
@@ -48,6 +48,7 @@ function edited(el: HTMLInputElement, value: string): void {
 const boxNode = (kind: "check" | "switch", checked: boolean, props: Handlers): TileNode => ({
   kind,
   checked,
+  oneWay: true,
   props,
 });
 
@@ -117,7 +118,7 @@ describe("a control with a one-way value shows it again after an event no reduce
 
   it("an editable, as it is typed in", () => {
     const onInput = vi.fn();
-    show("12", (text) => ({ kind: "editable", text, props: { onInput } }));
+    show("12", (text) => ({ kind: "editable", text, oneWay: true, props: { onInput } }));
     const field = control(root, "[contenteditable]");
     field.textContent = "12a";
     fire(field, "input");
@@ -126,7 +127,7 @@ describe("a control with a one-way value shows it again after an event no reduce
   });
 
   it.each<[string, TileNode, (el: HTMLInputElement) => void, unknown]>([
-    ["check", { kind: "check", checked: true }, (el) => el.click(), true],
+    ["check", { kind: "check", checked: true, oneWay: true }, (el) => el.click(), true],
     ["slider", { kind: "slider", value: 3 }, (el) => edited(el, "7"), "3"],
     ["input", { kind: "input", value: "a" }, (el) => edited(el, "b"), "a"],
   ])("a %s nothing listens to", (_, node, act, drawn) => {
@@ -176,8 +177,8 @@ describe("a control given no value keeps what the user gave it as its tile chang
     ["an input", { kind: "input" }, (el) => type(el, "typed"), text],
     ["a textarea", { kind: "textarea" }, (el) => type(el, "typed"), text],
     ["a slider", { kind: "slider", max: 9 }, (el) => edited(el, "7"), text],
-    ["a check", { kind: "check", checked: false, own: true }, (el) => el.click(), box],
-    ["a switch", { kind: "switch", checked: false, own: true }, (el) => el.click(), box],
+    ["a check", { kind: "check" }, (el) => el.click(), box],
+    ["a switch", { kind: "switch" }, (el) => el.click(), box],
     ["a radio", { kind: "radio", value: "a" }, (el) => el.click(), box],
     ["a select", { kind: "select", options }, (el) => edited(el, '"b"'), text],
     [
@@ -201,8 +202,6 @@ describe("a control given no value keeps what the user gave it as its tile chang
   it("an editable", () => {
     const { set } = show("one", (label) => ({
       kind: "editable",
-      text: "",
-      own: true,
       props: { aria: { label } },
     }));
     const el = control(root, "[contenteditable]");
@@ -264,6 +263,42 @@ describe("text that is still being typed is left alone", () => {
     }
   });
 
+  it("while a number is emptied to type another", () => {
+    show("5", (value) => ({ kind: "input", type: "number", value, props: { onInput: () => {} } }));
+    const field = control<HTMLInputElement>(root, "input");
+    typeInto(field, "");
+    expect(field.value).toBe("");
+    fire(field, "blur");
+    expect(field.value).toBe("5");
+  });
+
+  it.each<[string, (label: string) => TileNode]>([
+    ["input", (label) => ({ kind: "input", value: "old", props: { aria: { label } } })],
+    ["textarea", (label) => ({ kind: "textarea", value: "old", props: { aria: { label } } })],
+    [
+      "editable",
+      (label) => ({ kind: "editable", text: "old", oneWay: true, props: { aria: { label } } }),
+    ],
+  ])("as a render changes another prop of an %s", (_, tile) => {
+    const { set } = show<string>("one", tile);
+    const field = control(root, "[aria-label='one']");
+    const text = field instanceof HTMLDivElement ? "textContent" : "value";
+    Object.assign(field, { [text]: "typed" });
+    fire(field, "input");
+    set("two");
+    expect(field.getAttribute("aria-label")).toBe("two");
+    expect(field).toHaveProperty(text, "typed");
+    fire(field, field instanceof HTMLDivElement ? "blur" : "change");
+    expect(field).toHaveProperty(text, "old");
+  });
+
+  it("but not as the 0 that an emptied number would be", () => {
+    show("", (value) => ({ kind: "input", type: "number", value, props: { onInput: () => {} } }));
+    const field = control<HTMLInputElement>(root, "input");
+    typeInto(field, "0");
+    expect(field.value).toBe("");
+  });
+
   it("until the user leaves a date they type part by part", () => {
     const onChange = vi.fn();
     show("2026-03-04", (value) => ({ kind: "input", type: "date", value, props: { onChange } }));
@@ -290,17 +325,29 @@ describe("text that is still being typed is left alone", () => {
     vi.runAllTimers();
     expect(field.value).toBe("");
   });
+
+  it("as is a word composed in a field that no reducer hears each key of", () => {
+    vi.useFakeTimers();
+    const onChange = vi.fn();
+    show("", (value) => ({ kind: "input", value, props: { onChange } }));
+    const field = control<HTMLInputElement>(root, "input");
+    fire(field, "compositionstart");
+    type(field, "に");
+    fire(field, "compositionend");
+    vi.runAllTimers();
+    expect(field.value).toBe("に");
+    fire(field, "change");
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ value: "に" }));
+  });
 });
 
 describe("a control that is given no value is the user's own", () => {
   it.each<[string, TileNode, string]>([
-    ["check", { kind: "check", checked: false, own: true, props: { onChange: () => {} } }, "input"],
-    [
-      "switch",
-      { kind: "switch", checked: false, own: true, props: { onChange: () => {} } },
-      "input",
-    ],
+    ["check", { kind: "check", props: { onChange: () => {} } }, "input"],
+    ["switch", { kind: "switch", props: { onChange: () => {} } }, "input"],
     ["radio", { kind: "radio", props: { onChange: () => {} } }, "input"],
+    // As an app compiled before `oneWay` draws a box, whether or not it is given a value.
+    ["check with no word on it", { kind: "check", checked: false, props: {} }, "input"],
   ])("a %s", (_, node, selector) => {
     show(null, () => node);
     const box = control<HTMLInputElement>(root, selector);
@@ -332,5 +379,22 @@ describe("the caret stays between the characters it was between", () => {
     type(field, typed, at);
     expect(field.value).toBe(after);
     expect([field.selectionStart, field.selectionEnd]).toEqual([caret, caret]);
+  });
+
+  it.each([
+    "input",
+    "textarea",
+  ] as const)("and what is selected in an %s stays selected", (kind) => {
+    const { set } = show("tick 1 of 9", (value) => ({ kind, value }));
+    const field = control<HTMLInputElement>(root, kind);
+    field.focus();
+    const selected = (): string => field.value.slice(...bounds());
+    const bounds = (): [number, number] => [field.selectionStart ?? 0, field.selectionEnd ?? 0];
+    field.setSelectionRange(0, 11, "backward");
+    set("tick 10 of 9");
+    expect([selected(), field.selectionDirection]).toEqual(["tick 10 of 9", "backward"]);
+    field.setSelectionRange(8, 10);
+    set("tick 9 of 9");
+    expect(selected()).toBe("of");
   });
 });

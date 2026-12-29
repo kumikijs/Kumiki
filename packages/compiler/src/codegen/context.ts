@@ -42,6 +42,8 @@ export type GenCtx = {
   keyedByPlace: KeyedByPlace;
   holdsKeys: HoldsKeys;
   isAnimated: IsAnimated;
+  /** The number of each thing the program writes that one was asked for (filled during generation). */
+  written: Map<string, number>;
   expectedTree?: boolean;
 };
 
@@ -65,6 +67,8 @@ export type EvalCtx = {
   owners?: Owners;
   /** Inside a reducer, the places its assignments give a value of their own. */
   written?: WrittenPlaces;
+  /** In a tile, the number of what each name in scope stands for. */
+  standsFor?: ReadonlyMap<string, number>;
 };
 
 /**
@@ -108,6 +112,7 @@ export function childCtx(ctx: EvalCtx): EvalCtx {
   if (ctx.volatileBinds) child.volatileBinds = ctx.volatileBinds;
   if (ctx.owners) child.owners = ctx.owners;
   if (ctx.written) child.written = ctx.written;
+  if (ctx.standsFor) child.standsFor = ctx.standsFor;
   return child;
 }
 

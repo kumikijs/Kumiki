@@ -8,7 +8,7 @@ import {
   type MountHandle,
   type MountOptions,
 } from "./core.ts";
-import { tellMissingParts } from "./missing-parts.ts";
+import { tellLostFocus, tellMissingParts } from "./missing-parts.ts";
 import type { RenderToStringResult } from "./ssr.ts";
 
 /** What {@link mountWith} is once it has a runtime for the app: the `mount` a host calls. */
@@ -28,9 +28,10 @@ export function mountWith(
   const given = { ...options, ...parts };
   // What only the mount that starts an app can say has it started, where nothing in the page shows it.
   if (isAway(app) && configuresApp(options)) letGoOfAway(app);
+  const hostDraws = options.tiles !== undefined || options.tilePatchers !== undefined;
   const handle = mountCore(app, target, {
+    ...(hostDraws ? { keepFocus: tellLostFocus(), onTile: tellMissingParts(given) } : {}),
     ...given,
-    ...(options.tiles || options.tilePatchers ? { onTile: tellMissingParts(given) } : {}),
     hostTileKinds: options.hostTileKinds ?? Object.keys(options.tiles ?? {}),
     tiles: options.tiles ? { ...tiles, ...options.tiles } : tiles,
     tilePatchers: options.tilePatchers

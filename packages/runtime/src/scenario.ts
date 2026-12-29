@@ -532,7 +532,9 @@ function performAction(
   if ("hover" in a) {
     const el = find(root, a.hover);
     if (!el) throw new ActionNotRun(`no element matching selector ${a.hover}`);
-    el.dispatchEvent(new MouseEvent("mouseenter"));
+    // The `id` of a box is on its `<input>`, which a pointer enters with the label that listens.
+    const tile = el.matches("label[data-kumiki-tile] > input") ? el.parentElement : null;
+    for (const entered of [tile, el]) entered?.dispatchEvent(new MouseEvent("mouseenter"));
     return;
   }
   if ("fill" in a) {

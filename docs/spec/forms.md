@@ -265,7 +265,7 @@ When that is depends on the control:
 | `input`, `textarea`, `editable` with a `ui.input` reducer (or an `onInput`) | after each input, or once an input method has composed the word |
 | `input`, `textarea`, `editable` without one | when the user leaves the field, after its `ui.change` reducer |
 
-A field keeps what is typed until the user leaves it when nothing listens for each input, so a reducer on `ui.change` receives the whole text. Text put back leaves the caret between the characters it was between. A number is left as it is written while it reads as the value, as `1.0` does on the way to `1.05`, and so is a number, date or time the user is part of the way through typing, until they leave the field.
+A field keeps what is typed until the user leaves it when nothing listens for each input, so a reducer on `ui.change` receives the whole text. A render that gives the field another `placeholder`, but no other value, leaves the text there too. Text put back leaves the caret, and what is selected, between the characters it was between. A number is left as it is written while it reads as the value, as `1.0` does on the way to `1.05`, and so is a number, date or time the user is part of the way through typing, or has emptied to type another, until they leave the field.
 
 A control given neither a `bind` nor a value holds what the user gives it, and the program does not change it: a render that gives its tile another `placeholder` leaves the text there. A `select` whose chosen option is no longer among its `options` shows its `placeholder`, or its first option without one. A bound control that shows a value its slot refused keeps it, with the message of the refinement ([§5.1.2](#_5-1-2-handling-of-refinement)).
 

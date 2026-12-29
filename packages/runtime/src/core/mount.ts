@@ -10,7 +10,6 @@ import {
 import { collectThrows, rethrowCollected } from "./collect-throws.ts";
 import { withEnvRecord } from "./env.ts";
 import { slotLocation } from "./initial.ts";
-import { asOwnChange, inOwnChange } from "./own-change.ts";
 import {
   type PanicRecord,
   panicInfo,
@@ -61,6 +60,9 @@ import {
   seedSlotDefaults,
   type TileNode,
 } from "./types.ts";
+
+/** As many times in a row as one render may draw the page: the redirect limit. */
+const MAX_PAINTS_IN_A_ROW = 20;
 
 const mountedShapes = new WeakMap<
   AppShape,
@@ -229,6 +231,8 @@ export function mountCore(
     tree: TileNode | null;
     touched: string[];
     focus: PassFocus | undefined;
+    /** What the pass owes the control its user was put out of, to run once the page is drawn. */
+    left: (() => void) | undefined;
   };
   const newView = (into: HTMLElement, served: boolean): MountView => ({
     target: into,
@@ -261,9 +265,11 @@ export function mountCore(
     views.push(view);
     registerAppRoot(into, app);
     theming?.enter(app, into);
-    withRenderingApp(app, boundaryPanics, () => oweFocus(paint([view])));
+    const passes = withRenderingApp(app, boundaryPanics, () => paint([view]));
+    oweFocus(passes);
     if (repaintOwed) render();
     autoFocus?.settle();
+    for (const { left } of passes) left?.();
     handEntries?.();
     return { dispose: () => disposeView(view), episodes: () => episode?.list() ?? [] };
   };
@@ -279,6 +285,20 @@ export function mountCore(
     applyReducer,
     reportFailure: reducerFailed,
   });
+  let changingPage = false;
+  /**
+   * Runs `change`, in which the app takes elements off its page, moves them or gives one its focus
+   * back. A browser fires `blur`, `focus` and `change` for that at once, inside `change`, as it does
+   * when the user leaves a control, and no reducer is to hear of those.
+   */
+  const asOwnChange = <T>(change: () => T): T => {
+    changingPage = true;
+    try {
+      return change();
+    } finally {
+      changingPage = false;
+    }
+  };
   let painting = false;
   /** A render was asked for while one was painting, which had read some of the slots by then. */
   let repaintOwed = false;
@@ -299,18 +319,29 @@ export function mountCore(
       repaintOwed = true;
       return;
     }
-    withRenderingApp(app, panics, () => {
-      const passes = paint(views);
-      const tree = passes[0]?.tree ?? null;
-      lastRenderTouched = passes.flatMap((pass) => pass.touched);
-      oweFocus(passes);
-      titlePage?.(tree);
-      syncTileEvents?.(tree);
-    });
-    behind.clear();
-    // Once more without them, so no message still names a value no control shows.
-    if (forgetMovedRefusals(app) || repaintOwed) render(panics);
+    const lefts: PassResult["left"][] = [];
+    for (let paints = 1; ; paints++) {
+      withRenderingApp(app, panics, () => {
+        const passes = paint(views);
+        const tree = passes[0]?.tree ?? null;
+        lastRenderTouched = passes.flatMap((pass) => pass.touched);
+        lefts.push(...passes.map(({ left }) => left));
+        oweFocus(passes);
+        titlePage?.(tree);
+        syncTileEvents?.(tree);
+      });
+      behind.clear();
+      // Once more without them, so no message still names a value no control shows.
+      if (disposed || (!forgetMovedRefusals(app) && !repaintOwed)) break;
+      if (paints === MAX_PAINTS_IN_A_ROW) {
+        console.error(
+          `[kumiki] a slot is written each time the page is drawn, which asks for another render — stopped after ${paints} in a row`,
+        );
+        break;
+      }
+    }
     autoFocus?.settle();
+    for (const left of lefts) left?.();
   };
   const placeRoot = (view: MountView, dom: HTMLElement): void => {
     if (view.root) view.target.replaceChild(dom, view.root);
@@ -393,9 +424,9 @@ export function mountCore(
     view.root = dom;
     view.tree = panicked ? null : renderedTree;
     view.map = newMap;
-    giveFocusBack?.(before, view);
+    const left = giveFocusBack?.(before, view);
     const { path } = slotValues.route as ParsedRoute;
-    return { tree: renderedTree, touched, focus: endPass?.(path) };
+    return { tree: renderedTree, touched, focus: endPass?.(path), left };
   };
 
   function fireLifecycle(name: string, payload: Record<string, unknown> = {}): void {
@@ -596,7 +627,7 @@ export function mountCore(
         namedTimers.delete(name);
       }
     }
-    step(() => render());
+    if (!painting || dirty.length > 0) step(() => render());
     if (dirty.length > 0) {
       step(() => episode?.recordSignalUpdate(dirty, Array.from(new Set(lastRenderTouched))));
     }
@@ -636,7 +667,7 @@ export function mountCore(
   seams._views = views;
   seams._rerender = render;
   seams._dispatch = (reducerName, el) => {
-    if (inOwnChange()) return;
+    if (changingPage) return;
     const r = app.reducers.find((x) => x.name === reducerName);
     if (!r) return;
     const wantId = r.selector?.id;
@@ -668,7 +699,8 @@ export function mountCore(
         episode?.recordBind({ ...from, slot: name, path: at, before, after: value, volatile });
       }
     } finally {
-      render();
+      // The page being drawn may write a slot each time it is, as a listener of the host's does.
+      if (!painting || !Object.is(before, value)) render();
     }
     return true;
   };

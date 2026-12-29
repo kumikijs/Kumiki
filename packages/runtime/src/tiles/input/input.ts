@@ -46,11 +46,13 @@ function handlersOf(inp: HTMLInputElement, node: InputNode): InputHandlers {
 
 /** Whether `text` is another way to write the value of `node`, as `1.0` is of 1 on the way to 1.05. */
 function readsSame(node: InputNode, text: string): boolean {
+  const { value = "" } = node;
   if (!node.parse) {
-    return node.type === "number" && text !== "" && Number(text) === Number(node.value);
+    const areNumbers = node.type === "number" && text !== "" && value !== "";
+    return areNumbers && Number(text) === Number(value);
   }
   const shown = node.parse.read(text);
-  const held = node.parse.read(node.value ?? "");
+  const held = node.parse.read(value);
   return shown._tag === "Some" && held._tag === "Some" && shown._0 === held._0;
 }
 
@@ -59,9 +61,13 @@ const IN_PARTS = new Set(["date", "datetime-local", "month", "week", "time"]);
 
 const TYPING_PARTS = new WeakSet<HTMLElement>();
 
-/** Hands an event of `inp` to `handle`. A number, date or time still being typed is left there. */
+/** Whether `inp` holds a number, date or time still being typed, as one emptied to type another. */
+const isUnfinished = (inp: HTMLInputElement): boolean =>
+  inp.validity?.badInput || TYPING_PARTS.has(inp) || (inp.type === "number" && inp.value === "");
+
+/** Hands an event of `inp` to `handle`, and leaves what is still being typed there. */
 function handledIn(inp: HTMLInputElement, handle: () => void): void {
-  if (inp.validity?.badInput || TYPING_PARTS.has(inp)) handle();
+  if (isUnfinished(inp)) handle();
   else handled(inp, handle);
 }
 
@@ -131,7 +137,9 @@ export const inputTile: TileRenderer<"input"> = (node) => {
 export const inputPatcher: TilePatcher<"input"> = (el, oldNode, newNode) => {
   const inp = el as HTMLInputElement;
   const nextType = newNode.type ?? "text";
-  if (inp.type !== nextType) inp.type = nextType;
+  // Another type may take none of what the field holds.
+  const retyped = inp.type !== nextType;
+  if (retyped) inp.type = nextType;
   setStringAttr(inp, "placeholder", newNode.placeholder);
   reconcileId(inp, newNode);
   setStringAttr(inp, "accept", newNode.accept == null ? undefined : String(newNode.accept));
@@ -141,7 +149,8 @@ export const inputPatcher: TilePatcher<"input"> = (el, oldNode, newNode) => {
   if (!isFile) {
     if (newNode.bind) bindDataset(inp, newNode.bind, newNode.bindPath);
     else clearBindDataset(inp);
-    const nextValue = nextText(oldNode, newNode);
+    const nextValue =
+      nextText(oldNode.value, newNode.value) ?? (retyped ? newNode.value : undefined);
     if (
       nextValue !== undefined &&
       inp.value !== nextValue &&

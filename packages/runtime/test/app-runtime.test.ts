@@ -256,6 +256,40 @@ describe("what a host's renderer draws with a part of the runtime the app does n
     expect(errors).toEqual([]);
   });
 
+  describe("a control it draws again", () => {
+    const { keepFocus } = parts;
+    const drawInput: TileRenderer = () => document.createElement("input");
+
+    /** Mounts it, goes into it and renders `tick` times; answers whether it has the focus then. */
+    function focusedAfter(ticks: number, given: MountOptions = {}): boolean {
+      let n = 0;
+      const app = {
+        ...headingless(),
+        root: () => ({ kind: "field", n }) as unknown as TileNode,
+        routes: [],
+      } as AppShape;
+      mountIn(app, { ...given, tiles: { field: drawInput } as Partial<TileRenderers> });
+      root.querySelector("input")?.focus();
+      while (n < ticks) {
+        n += 1;
+        app._rerender?.();
+      }
+      return document.activeElement === root.querySelector("input");
+    }
+
+    it("loses the focus without `keepFocus`, which is said once", () => {
+      expect(focusedAfter(2)).toBe(false);
+      expect(errors).toEqual([
+        '[kumiki] a render drew a <input> again or moved it, and it lost the focus: the runtime this app carries has no `keepFocus`. Give `mount` the one that "@kumikijs/runtime/parts" exports.',
+      ]);
+    });
+
+    it("has it still when given that", () => {
+      expect(focusedAfter(2, { keepFocus })).toBe(true);
+      expect(errors).toEqual([]);
+    });
+  });
+
   describe("a link", () => {
     const link: TileNode = { kind: "link", to: "/about", text: "about" };
     const click = (el: HTMLElement): MouseEvent => {
