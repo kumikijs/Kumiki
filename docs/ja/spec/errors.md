@@ -78,6 +78,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 | `E0129` | あり | テキスト系 builtin の `text=` を位置引数の内容にする。または、位置引数に隠れた `text=` と、`editable` の `bind=` に置き換えられる内容を取り除く。それ以外の捨てられる位置引数には一意の修正が無く、`{ … }` ブロックの `text` は書き換えないので、どちらもパッチしない。 |
 | `E0243` | なし | bind を tile の中のコントロールに移すのか、builtin の代わりにコントロールを呼ぶのか、値を内容として渡すのかは作者の意図。 |
 | `E0244` | なし | その属性の名前はページのスタイルシートやテストが選択に使うものなので、別の名前を選べるのは作者だけである。 |
+| `E0245` | なし | body が代わりに何を読むか、slot なのかトリガが束縛する名前なのかは作者の意図である。 |
 | `E0248` | なし | JSON がタグをどのキーに持つか、ペイロードを包むレコードがそれを何と呼ぶかは、API が決めることである。 |
 | `E0249` | なし | ない値の代わりにどの値を使うかはユーザの意図である。 |
 | `E0250` | なし | 値がどちらの型のつもりだったのかは作者の意図である。 |
@@ -556,13 +557,13 @@ builtin tile の名前も候補に含まれない。tile は関数ではなく�
 
 ### E0119 `route-bind-out-of-scope`
 
-reducer が `$route` を読んでいるが、その reducer のペイロードにランタイムはルートを入れない。`$route` が束縛されるのは `route.enter` / `route.leave` / `route.error` の reducer と、link が `prefetch` に指名した reducer — プリフェッチと実際の遷移で 1 つの body を共有できるよう、後者は前者と同じ束縛で発火する（[ルーティング §3.4](./routing.md#_3-4-ルートライフサイクル)、[§3.8](./routing.md#_3-8-prefetch)）。それ以外のトリガは、ルートを含まないペイロードで reducer を適用する。
+reducer が `$route` を読んでいるが、その reducer のペイロードにランタイムはルートを入れない。`$route` が束縛されるのは `route.enter` / `route.leave` / `route.error` の reducer と、link が `prefetch` に指名した reducer — プリフェッチと実際の遷移で 1 つの body を共有できるよう、後者は前者と同じ束縛で発火する（[ルーティング §3.4](./routing.md#_3-4-ルートライフサイクル)、[§3.8](./routing.md#_3-8-prefetch)）。それ以外のトリガは、ルートを含まないペイロードで reducer を適用する。tile のハンドラ prop と `confirm` の `onYes` / `onNo` も同じなので、それらからも名指しされる route の reducer は `$route` を読めず、メッセージはどれが呼んでいるかを示す。
 
 > `"$route" is only bound in a route.enter / route.leave / route.error reducer and in a link's prefetch target; nothing binds one here, so every field off it reads undefined. Read the "route" slot instead — it holds the current route and is in scope everywhere`
 
 この検査がないと、読みは空オブジェクトに落ちる：`$route.params.get-or("id", "")` はフォールバックを返し、`$route.pattern` は `undefined` を返す。それらとの比較はすべて false になり、reducer の body 全体が黙って何もしない。`fn` や tile の body はそもそもペイロードで適用されないので、そこでの `$route` はこれではなく未定義の名前（[E0103](#e0103-undef-ref-undef-slot)）である。`app.init` の引数は [E0120](#e0120-route-in-app-init) を報告する — 上のメッセージが `route` slot を無条件に薦められるのはそのためで、その助言が成り立たない唯一の位置はこの検査に到達しない。`let` やパターンが束縛した名前はその束縛であってペイロードではないので、そもそも報告されない。
 
-**修正**：`route` slot を読む（[ルーティング §3.2](./routing.md#_3-2-current-route-state)）。ランタイムが保守しており、どの層からも読める。`kumiki fix` が書き換えを提案する。
+**修正**：`route` slot を読む（[ルーティング §3.2](./routing.md#_3-2-current-route-state)）。ランタイムが保守しており、どの層からも読める。`kumiki fix` が書き換えを提案する。リンクがその reducer を prefetch もする場合、`$route` はリンク先のルートであり、slot はまだそれを保持していない。その場合は、slot を読む別の reducer を用意し、ハンドラ prop や `confirm` にはそちらを書く。メッセージもそう案内し、`kumiki fix` は読み取りを書き換えない。
 
 ### E0120 `route-in-app-init`
 
@@ -1952,6 +1953,20 @@ prop が `data-kumiki-…` と綴られている。`data-*` と綴った prop �
 builtin の呼び出しでも user tile の呼び出しでも、どちらの書き方でも、名前の位置で報告する。HTML は `data-Kumiki-tile` を同じ名前として読むので、大文字小文字は区別しない。`data-kumiki` そのものは自由に使える。
 
 **修正**：属性に自分の名前を付ける：`data-tile`。テストが選択に使うものなら `test-id` を、ボタンの `data-kumiki-variant` なら `variant` を書く。
+
+### E0245 `event-bind-out-of-scope`
+
+reducer が `$el` または `$event` を読んでいるが、その reducer を呼ぶものの中に、それを渡さないものがある。`ui.*` のトリガは両方を束縛し、`app.error` と `route.error` は `$event` を束縛する。それ以外のトリガはどちらも束縛しない（[言語 §1.6.5](./language.md#_1-6-5-positional-binding)）。
+
+> ``"$event" is the payload of a ui event, an app.error or a route.error, and `load.ok` carries none, so every field off it reads undefined. Name what the effect hands over in the trigger: on=load.ok($value, $input)``
+>
+> ``"$el" is the props of the tile a ui event fired on, and a link's `prefetch` calls this reducer without one, so every field off it then reads undefined``
+
+この検査がないと、読みは空オブジェクトに落ちる：`load.ok` の reducer の `label := $event.value` は `Text` の slot に `undefined` を格納し、`timer` の reducer の `todos[$el.id]` は `undefined` というエントリに書き込む。
+
+reducer の body は 1 つしかないので、呼び出すものすべてに合わせて検査される。`onYes` か `onNo` でその reducer を名指しする `confirm` はどちらも渡さず、link の `prefetch` は `$route` だけを渡す。tile のハンドラ prop は両方を渡すが、それで束縛しないトリガの分が埋まるわけではない。`let` やパターンが束縛した名前はその束縛であり、報告されない。
+
+**修正**：effect の reducer では、結果と入力にトリガで名前を付ける：`on=load.ok($value, $input)`。それ以外では slot を読む：イベントが運ぶ値を `ui.*` の reducer で `emit` や `confirm` の前に slot へ書き、ここではそれを読む。
 
 ### E0248 `invalid-union-tag`
 

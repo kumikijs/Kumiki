@@ -190,22 +190,6 @@ ${TAIL}`;
   });
 });
 
-describe("$event on any other trigger has no type", () => {
-  it.each([
-    'route.enter("/")',
-    'route.leave("/")',
-    "app.start",
-    "tile.mount(App)",
-    "timer(1s)",
-  ])("on %s", (trigger) => {
-    const src = `slot n : Int = 0
-reducer probe on=${trigger} do= n := $event.message
-tile App = column(Go, text(n.show))
-${TAIL}`;
-    expect(pointedErrorsOf(src)).toEqual([]);
-  });
-});
-
 // The names are reserved (E0231), so the declaration is refused and the name keeps its meaning.
 describe("a program's own type of the same name does not change them", () => {
   const reserved = (name: string, text: string) => ({
@@ -284,14 +268,15 @@ ${TAIL}`;
   });
 
   it("shadows them when the bind's type is unknown, too", () => {
-    // `$el` is untyped: reading the bind must not fall through to the value it shadows.
+    // An http effect's `$e` is untyped: reading the bind must not fall through to the value it shadows.
     const src = `slot n : Int = 0
-reducer a on=ui.click(Go) do= let route = $el.depth
-                              n := route
-reducer b on=route.enter("/") do= let $route = $el.depth
-                                  n := $route
-reducer c on=app.error do= let $event = $el.depth
-                           n := $event
+effect load cap=http.get in=Unit out=Result(Text, HttpError) map-request={url: "/"}
+reducer a on=load.err($e, _) do= let route = $e.depth
+                                 n := route
+reducer b on=load.err($e, _) do= let $route = $e.depth
+                                 n := $route
+reducer c on=load.err($e, _) do= let $event = $e.depth
+                                 n := $event
 tile App = column(Go)
 ${TAIL}`;
     expect(pointedErrorsOf(src)).toEqual([]);

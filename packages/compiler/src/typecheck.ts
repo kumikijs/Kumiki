@@ -34,6 +34,7 @@ import { checkFieldDefaults } from "./typecheck/field-default.ts";
 import { checkFn } from "./typecheck/fn.ts";
 import { checkUndeclaredIntLiterals } from "./typecheck/int-literal.ts";
 import { checkMotion } from "./typecheck/motion.ts";
+import { reducerCallers } from "./typecheck/payload-binds.ts";
 import { checkReducer, elReads } from "./typecheck/reducer.ts";
 import { routeChainResolver } from "./typecheck/route-chain.ts";
 import { checkSlot } from "./typecheck/slot.ts";
@@ -125,6 +126,7 @@ function checkAll(
   const tiles: ReadonlyMap<string, TileDef> = new Map(
     program.defs.flatMap((d) => (d.kind === "TileDef" ? [[d.name, d] as const] : [])),
   );
+  const index = buildDefIndex(program);
   const sym: SymbolTable = {
     types: new Map(STDLIB_TYPES.map((t) => [t.name, t])),
     slots: new Map(),
@@ -135,6 +137,7 @@ function checkAll(
     timerNames: new Set(),
     prefetchTargets: new Set(),
     typedReads: new Set(),
+    reducerCallers: reducerCallers(program, index),
     motions: new Set(),
     themes: new Set(),
     shownThemes: shownThemes(
@@ -211,7 +214,6 @@ function checkAll(
     if (def.kind === "TileDef") collectPrefetchTargets(def.body, sym.prefetchTargets);
   }
 
-  const index = buildDefIndex(program);
   sym.fnLoops = nodesOnCycles(sym.fns.keys(), fnEdges(sym, index));
   const routeChain = routeChainResolver(sym);
   for (const def of program.defs) {
