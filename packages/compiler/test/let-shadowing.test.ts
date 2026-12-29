@@ -1298,7 +1298,7 @@ describe("a body that declares one name thousands of times", () => {
     const [one, eight] = [lowered(500), lowered(4000)];
     const timed = (source: string): number => {
       const start = performance.now();
-      expect(compile(source, {}).kind).toBe("ok");
+      expect(compile(source, { runtimeSpecifier: "./runtime.js" }).kind).toBe("ok");
       return performance.now() - start;
     };
     timed(one);
