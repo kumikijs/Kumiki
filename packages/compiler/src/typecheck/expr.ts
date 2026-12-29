@@ -64,6 +64,7 @@ import {
 } from "./capitalised-names.ts";
 import {
   bindLocal,
+  boundNames,
   type Ctx,
   checkArms,
   endScope,
@@ -373,6 +374,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         kind: "undef-ref",
         message: `Reference to undefined name "${e.name}"${arithmeticHint(e.name, sym, ctx)}`,
         pos: e.pos,
+        ...boundNames(ctx),
       });
       return;
     }
