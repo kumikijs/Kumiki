@@ -14,7 +14,7 @@ import { withApp, withRoot } from "./helpers/programs.ts";
 /** The reducer body under test, wrapped in the smallest program that parses. */
 const withBody = (decls: string, body: string): string =>
   withApp(`${decls}
-reducer act on=ui.click(Btn)
+reducer act on=ui.click(_)
     do= ${body}
 tile Btn = button(text="go")
 tile App = column(Btn)`);

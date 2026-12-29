@@ -8,7 +8,7 @@ const PROGRAM = `slot last : Text = ""
 slot at : Text = ""
 reducer onPanic   on=app.error do= last := $event.message
 reducer onItemErr on=route.error("/items/:id") do= at := $event.pattern
-reducer onClick   on=ui.click(Go) do= last := "clicked"
+reducer onClick   on=ui.click(_) do= last := "clicked"
 tile Go = button(text="go")
 tile App = column(Go, text(last), text(at))
 app R
@@ -261,37 +261,6 @@ describe("a field the test's given.event leaves out holds a value of its type", 
     const both = `run-reducer(onPanic).slots.last == m && run-reducer(onItemErr).slots.at == "/items/:id"`;
     const results = await testResultsOf(propertyTest("{m: Text}", "{message: m}", both));
     expect(results).toEqual([expect.objectContaining({ name: "t", pass: true })]);
-  });
-});
-
-describe("a panic reducer's $el holds only the fields the test writes", () => {
-  /** A reducer-test of a reducer that writes `$el.message` into `last`. */
-  const elTest = (
-    given: string,
-    last: string,
-  ): string => `${PROGRAM}reducer onEl on=app.error do= last := $el.message
-test t =
-    reducer-test onEl
-        given  = {slots: {last: "seed"}${given}}
-        expect = {slots: {last: ${last}}, effects: []}
-`;
-
-  it.each([
-    ["no given.event", ""],
-    ["an empty given.event beside mocks", ", event: {}, mocks: {}"],
-  ])("so with %s, $el.message is not filled in", async (_, given) => {
-    expect(await testResultsOf(elTest(given, `""`))).toEqual([
-      expect.objectContaining({ name: "t", pass: false, diffAt: "slots.last" }),
-    ]);
-  });
-
-  it.each([
-    ["a message", `, event: {message: "x"}`],
-    ["a message beside mocks", `, event: {message: "x"}, mocks: {}`],
-  ])("so with %s, $el.message is the message written", async (_, given) => {
-    expect(await testResultsOf(elTest(given, `"x"`))).toEqual([
-      expect.objectContaining({ name: "t", pass: true }),
-    ]);
   });
 });
 

@@ -47,7 +47,8 @@ kumiki fix app.kumiki --apply  # apply them
 - **a missing capability** (`E0301`): adds it to `app.caps`;
 - **a section of a test's `given` / `expect`** (`E0714`): renames the key to the one close section;
 - **a `for` over a `Map` / `Set`** (`E0218`): appends `.keys` / `.to-list`;
-- **`$route` in a reducer whose trigger binds none** (`E0119`): reads `route` instead;
+- **`$route` in a reducer whose trigger binds none** (`E0119`): reads `route` instead, unless a
+  link prefetches the reducer;
 - **a label written where the builtin does not read it** (`E0129`): corrects `text=`, and
   removes the positional and `text=` content of an `editable` that has a `bind=`.
 
