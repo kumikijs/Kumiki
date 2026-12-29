@@ -1,4 +1,4 @@
-import { attrValue, getRenderingApp, type TileNode } from "./core.ts";
+import { attrValue, getRenderingApp, POINTER_EVENTS, type TileNode } from "./core.ts";
 import { type MarkdownNode, parseMarkdown } from "./markdown.ts";
 import { linkHref } from "./router.ts";
 import {
@@ -92,7 +92,7 @@ export function renderTileToString(node: TileNode): string {
           // The layer index counts the children that survive the filter, as the renderer's does: a `when` that renders nothing must not consume the base-layer slot.
           i === 0
             ? renderTileToString(child)
-            : `<div data-kumiki-tile="overlay-layer" style="${layer}"><div style="display: contents; pointer-events: auto">${renderTileToString(child)}</div></div>`,
+            : `<div data-kumiki-tile="overlay-layer" style="${layer}"><div style="display: contents; pointer-events: ${POINTER_EVENTS}">${renderTileToString(child)}</div></div>`,
         )
         .join("");
       return el(node, "div", { "data-kumiki-tile": "overlay" }, inner);

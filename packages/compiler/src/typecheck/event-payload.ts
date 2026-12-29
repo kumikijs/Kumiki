@@ -1,5 +1,5 @@
 import { nearestName } from "@kumikijs/runtime/text-distance";
-import { unknownType } from "../assignable.ts";
+import { isOpaque, unknownType } from "../assignable.ts";
 import type { EventPattern, Pos, ReducerDef, TileExpr, TypeExpr, UiEventKind } from "../ast.ts";
 import { placeOf } from "../program-files.ts";
 import { liftForHandler } from "../ui-lifts.ts";
@@ -158,7 +158,7 @@ function slidType(call: Call, sym: SymbolTable, scope: Ctx): TypeExpr | null {
     const value = propOf(call, name, scope)?.value;
     return value === undefined ? [] : [inferType(value, sym, scope)];
   });
-  if (scale.includes(null)) return null;
+  if (scale.some((type) => isOpaque(type, sym))) return null;
   const whole = scale.every((type) => isPrimNamed(type, sym, "Int"));
   return prim(whole ? "Int" : "Float", call.pos);
 }

@@ -185,6 +185,27 @@ describe("a keyed list in each built-in container", () => {
   });
 });
 
+it("leaves in a layer the node that is also the overlay's base", () => {
+  const line: TileNode = { kind: "divider", key: "line" };
+  let n = 0;
+  const app = appOf(() => ({
+    kind: "overlay",
+    children: [
+      line,
+      { kind: "column", key: "c", children: [line, { kind: "text", key: "n", text: `n${n}` }] },
+    ],
+  }));
+  const { dispose } = mount(app, root);
+  const overlay = root.firstElementChild as HTMLElement;
+  const drawn = () => overlay.outerHTML.replaceAll(/n\d/g, "n");
+  const before = drawn();
+  n = 1;
+  app._rerender?.();
+  expect(overlay.textContent).toBe("n1");
+  expect(drawn()).toBe(before);
+  dispose();
+});
+
 describe("an overlay's align", () => {
   it("lays out the layers it already has, and those that join it", () => {
     let align = "top-left";

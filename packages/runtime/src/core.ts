@@ -89,6 +89,7 @@ export {
   applyTextProps,
   attrValue,
   mapOf,
+  POINTER_EVENTS,
   pickBaseValue,
   propStyleDecls,
   type ResponsivePick,

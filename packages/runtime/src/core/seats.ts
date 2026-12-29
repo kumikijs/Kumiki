@@ -7,6 +7,8 @@ export type ChildSeats = {
   /** From which child on each goes into an element of its own, which `wrap` makes. */
   readonly wrapsFrom?: number;
   readonly wrap?: (child: HTMLElement, parentNode: TileNode) => HTMLElement;
+  /** How many elements `wrap` puts around a child, one in the other. */
+  readonly wrapDepth?: number;
 };
 
 /** On what stands in a parent for a tile that is gone and still plays its transition out. */
@@ -31,12 +33,12 @@ export function hostIn(el: HTMLElement): Element | null {
 export function seatOf(
   el: HTMLElement,
   host: Element,
-  { wrap }: ChildSeats,
+  { wrapDepth = 0 }: ChildSeats,
 ): HTMLElement | undefined {
-  let seat = el;
-  while (seat.parentElement !== host) {
-    if (!wrap || !seat.parentElement) return undefined;
+  let seat: HTMLElement | null = el;
+  for (let around = 0; seat && around <= wrapDepth; around++) {
+    if (seat.parentElement === host) return seat;
     seat = seat.parentElement;
   }
-  return seat;
+  return undefined;
 }
