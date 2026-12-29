@@ -5,13 +5,23 @@ import {
   domPath,
   elementAtPath,
   type GiveFocusBack,
-  inOwnChange,
   LEAVING,
 } from "./core.ts";
 import { nodesOf, sameTileIn } from "./tile-lookup.ts";
+import {
+  followTyping,
+  isTyped,
+  stillTyped,
+  type TypedIn,
+  type Typing,
+  tellChange,
+  tellWhenLeft,
+  untoldIn,
+} from "./typed-text.ts";
 
-/** Notes which control in `view` has the focus, and where its caret is. */
+/** Notes which control in `view` has the focus, where its caret is and what is typed in it. */
 export function keepFocus(view: HTMLElement): GiveFocusBack | undefined {
+  followTyping(view);
   const focus = snapshotFocus(view);
   return focus ? (before, now) => restoreFocus(focus, before, now) : undefined;
 }
@@ -30,11 +40,10 @@ type FocusSnapshot = {
   selStart: number | null;
   selEnd: number | null;
   hasSelection: boolean;
-  /** Whether the pass took the control away with a change its user had yet to leave it for. */
-  tookChange: () => boolean;
+  untold: Typing | undefined;
 };
 
-const holdsFocusState = (el: Element): boolean =>
+const holdsFocusState = (el: Element): el is HTMLElement =>
   el.tagName === "INPUT" ||
   el.tagName === "TEXTAREA" ||
   el.tagName === "SELECT" ||
@@ -46,12 +55,7 @@ function snapshotFocus(view: HTMLElement): FocusSnapshot | null {
   const el = active as HTMLInputElement;
   const bind = el.dataset.kumikiBind;
   const id = el.id || undefined;
-  const hasSelection = el.tagName === "INPUT" || el.tagName === "TEXTAREA";
-  let tookChange = CHANGE_TO_COME.has(el);
-  const note = (): void => {
-    tookChange = true;
-  };
-  el.addEventListener("change", note, { capture: true });
+  const hasSelection = isTyped(el);
   return {
     el,
     bind,
@@ -62,10 +66,7 @@ function snapshotFocus(view: HTMLElement): FocusSnapshot | null {
     selStart: hasSelection ? el.selectionStart : null,
     selEnd: hasSelection ? el.selectionEnd : null,
     hasSelection,
-    tookChange: () => {
-      el.removeEventListener("change", note, { capture: true });
-      return tookChange;
-    },
+    untold: untoldIn(el),
   };
 }
 
@@ -83,25 +84,40 @@ function elementsAround(el: Element, view: Element): Element[] {
  * Puts the focus and the caret back on the control that had them, where a pass moved it or drew it
  * again. A control that is gone leaves them to no other.
  */
-function restoreFocus(snap: FocusSnapshot, before: Drawn, now: DrawnView): void {
-  const tookChange = snap.tookChange();
+function restoreFocus(
+  snap: FocusSnapshot,
+  before: Drawn,
+  now: DrawnView,
+): (() => void) | undefined {
   const kept = now.target.contains(snap.el) && !snap.el.closest(`[${LEAVING}]`);
   const el = kept ? snap.el : (drawnAgain(snap, before, now) ?? namedAlike(snap, now.target));
   if (!el || !holdsFocusState(el)) {
     // One that is on its way out stands in the page still.
     snap.el.blur();
-    return;
+    return undefined;
   }
-  el.focus();
-  if (tookChange && !CHANGE_TO_COME.has(el)) changeWhenLeft(el);
-  if (!snap.hasSelection || snap.selStart === null || snap.selEnd === null) return;
-  const { selectionStart, selectionEnd } = el as HTMLInputElement;
-  if (selectionStart === snap.selStart && selectionEnd === snap.selEnd) return;
-  try {
-    (el as HTMLInputElement).setSelectionRange(snap.selStart, snap.selEnd);
-  } catch {
-    // Some input types reject setSelectionRange; focus has already landed.
+  // What a pass hides is as gone as what it takes away.
+  if (!isShown(el)) {
+    if (activeIn(el) === el) el.blur();
+    return undefined;
   }
+  const typing = isTyped(el) ? stillTyped(snap, el, before, now) : undefined;
+  if (typing && isTyped(el) && el.value !== typing.text) el.value = typing.text;
+  const stayed = activeIn(el) === el;
+  if (isDisabled(el)) el.blur();
+  else el.focus();
+  if (activeIn(el) !== el) return () => putOut(el, typing);
+  if (typing && !stayed) tellWhenLeft(el as TypedIn, typing);
+  if (snap.hasSelection && snap.selStart !== null && snap.selEnd !== null) {
+    const { selectionStart, selectionEnd } = el as HTMLInputElement;
+    if (selectionStart === snap.selStart && selectionEnd === snap.selEnd) return undefined;
+    try {
+      (el as HTMLInputElement).setSelectionRange(snap.selStart, snap.selEnd);
+    } catch {
+      // Some input types reject setSelectionRange; focus has already landed.
+    }
+  }
+  return undefined;
 }
 
 /** The control in the element the pass drew for the tile that held it. */
@@ -134,26 +150,12 @@ function namedAlike({ bind, id, controls }: FocusSnapshot, view: Element): HTMLE
   return id === undefined ? undefined : drawn.find((el) => el.id === id);
 }
 
-/** The controls {@link changeWhenLeft} has yet to fire a `change` on. */
-const CHANGE_TO_COME = new WeakSet<Element>();
+const isShown = (el: HTMLElement): boolean => el.checkVisibility?.() ?? true;
 
-/**
- * Fires on `el` the `change` its user has coming when leaving it. The browser fired it as the pass
- * moved the control or drew it again, and sees no change in it since.
- */
-function changeWhenLeft(el: HTMLElement): void {
-  CHANGE_TO_COME.add(el);
-  const settled = new AbortController();
-  const once = { capture: true, signal: settled.signal };
-  const settle = (): void => {
-    settled.abort();
-    CHANGE_TO_COME.delete(el);
-  };
-  el.addEventListener("change", settle, once);
-  const left = (): void => {
-    if (inOwnChange()) return;
-    settle();
-    el.dispatchEvent(new Event("change", { bubbles: true }));
-  };
-  el.addEventListener("blur", left, once);
+const isDisabled = (el: HTMLElement): boolean => el.matches(":disabled, [contenteditable='false']");
+
+/** Tells `el` that its user is not in it any more: the pass disabled it, so no browser will. */
+function putOut(el: HTMLElement, typing: Typing | undefined): void {
+  if (typing) tellChange(el);
+  el.dispatchEvent(new FocusEvent("blur"));
 }

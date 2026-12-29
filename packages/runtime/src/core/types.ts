@@ -385,18 +385,6 @@ export type RoutingImpl = {
   installNavEffects(app: AppShape, nav: NavContext): void;
 };
 
-/** What a pass drew: the tree, and the element each of its nodes became. */
-export type Drawn = { readonly tree: TileNode | null; readonly map: TileElementMap };
-
-/** What a pass drew in the `target` of a view. */
-export type DrawnView = Drawn & { readonly target: Element };
-
-/**
- * Gives the focus and the caret back to the control that had them ahead of a pass, where the pass
- * moved it or drew it again. A control that is gone leaves them to no other.
- */
-export type GiveFocusBack = (before: Drawn, now: DrawnView) => void;
-
 /** What {@link CoreParts.routeEvents} is given of the app whose route reducers it runs. */
 export type RouteEventHost = {
   app: AppShape;
@@ -549,6 +537,19 @@ export type ThemingImpl = {
   reapply(app: AppShape): void;
 };
 
+/** What a pass drew: the tree, and the element each of its nodes became. */
+export type Drawn = { readonly tree: TileNode | null; readonly map: TileElementMap };
+
+/** What a pass drew in the `target` of a view. */
+export type DrawnView = Drawn & { readonly target: Element };
+
+/**
+ * Gives the focus and the caret back to the control that had them ahead of a pass, where the pass
+ * moved it or drew it again. Answers what is to run once the page is drawn, where the control is on
+ * it and its user is not in it any more.
+ */
+export type GiveFocusBack = (before: Drawn, now: DrawnView) => (() => void) | undefined;
+
 /**
  * The parts of a mount an app can do without, each in a runtime module of its own. The package's
  * `mount` and `mountCore` bring them all; a build made of the runtime's modules hands the core only
@@ -559,7 +560,10 @@ export type CoreParts = {
   startEffects: (host: EffectHost) => EffectRuns;
   /** Used once the app routes: follows the location through the mount's `routing`. */
   createNavigation: typeof createNavigation;
-  /** Used once the app has a control a user types or chooses in, which a render may draw again. */
+  /**
+   * Used once the app has a control a user types or chooses in, which a render may draw again.
+   * Called ahead of each pass over a view.
+   */
   keepFocus: (view: HTMLElement) => GiveFocusBack | undefined;
   /** Used once a control has an `auto-focus` prop. */
   startAutoFocus: (isDisposed: () => boolean) => AutoFocusRuns;
