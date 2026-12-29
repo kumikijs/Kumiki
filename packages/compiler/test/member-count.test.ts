@@ -183,7 +183,7 @@ describe("a receiver whose type is undecided", () => {
   const codes = (written: string): string[] =>
     codesOf(
       withApp(`slot shown : Text = ""
-reducer go on=ui.click(B) do= shown := (${written}).show
+reducer go on=ui.click(_) do= shown := (${written}).show
 tile B = button(text="go")
 tile App = column(B)`),
     );

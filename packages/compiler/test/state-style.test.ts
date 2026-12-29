@@ -9,7 +9,7 @@ fn look(b: Bool) -> {bg: Text} = {bg: if b then "danger" else "primary"}
 tile Card = box(text("card"))
 tile Save = button(text="Save")
 tile Either = if on-it then Card else Save
-reducer pick on=ui.click(Go) do= ${body}
+reducer pick on=ui.click(_) do= ${body}
 tile Go = button(text="go")
 tile Root = column(Go, ${tile})
 app A caps=[] routes={"/" -> Root, "/404" -> Root} init=[]

@@ -7,7 +7,7 @@ import { withApp } from "./helpers/programs.ts";
 /** The call under test, wrapped in the smallest program that parses. */
 const withCall = (decls: string, call: string): string =>
   withApp(`${decls}
-reducer act on=ui.click(Btn)
+reducer act on=ui.click(_)
     do= sink := ${call}
 tile Btn = button(text="go")
 tile App = column(Btn)`);
