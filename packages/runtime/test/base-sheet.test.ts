@@ -1,4 +1,10 @@
-import { type AppShape, mount, renderToString } from "@kumikijs/runtime";
+import {
+  type AppShape,
+  mount,
+  renderStylesToString,
+  renderTileToString,
+  renderToString,
+} from "@kumikijs/runtime";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { bareApp } from "./helpers/app.ts";
 import { freshRoot } from "./helpers/dom.ts";
@@ -62,6 +68,12 @@ it("serves what the theme makes of the page to the host the mount is to have", a
   );
   expect(html).toContain("#shop { background: #0a0a0a !important;");
   expect(html).not.toContain("body {");
+});
+
+it("answers the rules by themselves, for a tile that is rendered alone", async () => {
+  const app = cardApp();
+  const { html } = await renderToString(app);
+  expect(`<style>${renderStylesToString(app)}</style>${renderTileToString(app.root())}`).toBe(html);
 });
 
 it("serves the defaults the page has once it is mounted, and leaves one copy of them", async () => {
