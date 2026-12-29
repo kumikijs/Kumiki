@@ -1,7 +1,5 @@
 import {
   type Expr,
-  isBlock,
-  isStateStyle,
   isTileExpr,
   propId,
   type TileExpr,
@@ -10,6 +8,7 @@ import {
   writtenProp,
 } from "../ast.ts";
 import { isDataAttr } from "../data-attrs.ts";
+import { elFields, isWiring } from "../el-payload.ts";
 import { rendersThroughShow } from "../shown-props.ts";
 import { HANDLER_NAMES, handlerReducerName, UI_LIFTS } from "../ui-lifts.ts";
 import {
@@ -27,21 +26,6 @@ export function keyFor(t: TileExpr & { kind: "TileCall" }, ctx: EvalCtx): string
   const key = propValue(t, "key", ctx);
   if (!key) return null;
   return showJs(jsOfExpr(key, ctx), key, ctx.gen);
-}
-
-function isNotPropData(tile: string, name: string, forEl = false): boolean {
-  if (HANDLER_NAMES.has(name)) return true;
-  if (name === "key") return true;
-  if (tile === "link" && (name === "prefetch" || name === "prefetch-args")) return true;
-  if (forEl && name === "style") return true;
-  // On every tile, in either spelling: a control's own `bind` field carries the lvalue, and as data
-  // it would read the slot for nothing, here or in a user tile's call-site props.
-  if (name === "bind") return true;
-  // An `error` tile walks its `field` path itself and renders nothing where a step reaches no
-  // value (`.get` on a `None`, an index past a List's end), which a read of it would panic on.
-  // Only the path's index keys are evaluated, and a key's own read can still panic.
-  if (tile === "error" && name === "field") return true;
-  return false;
 }
 
 // A tile-test's expected tree states what it compares with named arguments only.
@@ -203,8 +187,7 @@ function writtenProps(
 
   const block = blockOf(t, ctx);
   for (const p of block) {
-    if (HANDLER_NAMES.has(p.name)) continue;
-    if (isNotPropData(t.name, p.name)) continue;
+    if (isWiring(t.name, p.name)) continue;
     if (collectAria(p.name, p.value, aria)) continue;
     push(p.name, p.value);
   }
@@ -240,25 +223,17 @@ function writtenProps(
   for (const [handlerName, names] of explicitByHandler) {
     if (!emittedHandlers.has(handlerName)) wire(handlerName, inDefinitionOrder(names, ctx));
   }
-  const payload: string[] = [];
-  // Style, as the `style` block is, and no data for a reducer.
-  const isStyle = (name: string, value: Expr): boolean =>
-    isStateStyle(name, value) && isBlock(value);
-  for (const p of block) {
-    if (isNotPropData(t.name, p.name, true) || isStyle(p.name, p.value)) continue;
-    if (p.name === "aria" || p.name.startsWith("aria-")) continue;
-    payload.push(`${propertyKey(p.name)}: ${jsOfExpr(p.value, ctx)}`);
-  }
   for (const a of t.args) {
-    if (a.name === undefined || isTileExpr(a.value) || isNotPropData(t.name, a.name, true))
-      continue;
+    if (a.name === undefined || isTileExpr(a.value) || a.name === "style") continue;
+    if (isWiring(t.name, a.name)) continue;
     // Not when the block writes the same prop: it wins.
     if (writtenProp(t, propId(a.name, a.value), block)?.value !== a.value) continue;
     if (collectAria(a.name, a.value, aria)) continue;
     push(a.name, a.value);
-    if (isStyle(a.name, a.value)) continue;
-    payload.push(`${propertyKey(a.name)}: ${jsOfExpr(a.value, ctx)}`);
   }
+  const payload = elFields(t, block).fields.map(
+    (f) => `${propertyKey(f.name)}: ${jsOfExpr(f.value, ctx)}`,
+  );
   const ariaJs = mergedAria(aria, ctx, true);
   if (ariaJs) {
     entries.push(`aria: ${ariaJs}`);

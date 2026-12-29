@@ -1,0 +1,67 @@
+# Feature: `$el` and `$event` have the types the tile writes and the event adds.
+#
+# One record holds the element's data props and what the event says, so a select's
+# reducer reads the option's own value, a slider's a number, a check's a `Bool`
+# and a row's button the id its call site wrote. Each goes into a slot of that
+# type with no conversion, and a misspelt field or one of another type does not
+# compile.
+
+type Priority = Low | High
+type TaskId = nominal Text
+type Task = {id: TaskId, title: Text}
+
+slot tasks : List(Task) = [{id: "t1", title: "Write"}, {id: "t2", title: "Send"}]
+slot picked : Option(TaskId) = None
+slot priority : Priority = Low
+slot volume : Int = 3
+slot ratio : Float = 0.5
+slot urgent : Bool = false
+slot draft : Text = ""
+slot sent : List(Text) = []
+
+reducer pick on=ui.click(TaskRow) do= picked := Some($el.task)
+reducer rank on=ui.change(Rank) do= priority := $event.value
+reducer turn on=ui.change(Volume) do= volume := $event.value
+reducer mix on=ui.change(Ratio) do= ratio := $event.value
+reducer flag on=ui.change(Urgent) do= urgent := $event.checked
+reducer write on=ui.input(Draft) do= draft := $event.value
+reducer send on=ui.key(Draft)
+    do= if $event.key == "Enter"
+        then { sent := sent.push(draft); draft := "" }
+
+tile TaskRow in=Task = button(text=$1.title)
+tile Rank = select(value=priority, id="priority", aria-label="Priority",
+                   options=[{label: "Low", value: Low}, {label: "High", value: High}])
+tile Volume = slider(value=volume, min=0, max=10, step=1, id="volume", aria-label="Volume")
+tile Ratio = slider(value=ratio, min=0, max=1, step=0.25, id="ratio", aria-label="Ratio")
+tile Urgent = check(value=urgent, label="Urgent", id="urgent")
+tile Draft = input(value=draft, id="draft", aria-label="Draft")
+
+tile App = column(
+    for t in tasks TaskRow(t) {task: t.id, key: t.id},
+    Rank,
+    Volume,
+    Ratio,
+    Urgent,
+    Draft,
+    text("picked " + (match picked with | Some(id) -> id | None -> "nothing")),
+    text("priority " + priority.show),
+    text("volume " + (volume + 1).show),
+    text("ratio " + ratio.show),
+    text("urgent " + urgent.show),
+    text("sent " + sent.join(", ")))
+  {pad: "lg", gap: "md"}
+
+app EventPayloadTypes
+    caps   = []
+    routes = {"/" -> App}
+
+test enter-sends =
+    reducer-test send
+        given  = {slots: {draft: "hi", sent: []}, event: {type: ui.key, target: Draft, key: "Enter"}}
+        expect = {slots: {draft: "", sent: ["hi"]}, effects: []}
+
+test another-key-does-not =
+    reducer-test send
+        given  = {slots: {draft: "hi", sent: []}, event: {type: ui.key, target: Draft, key: "a"}}
+        expect = {slots: {draft: "hi", sent: []}, effects: []}

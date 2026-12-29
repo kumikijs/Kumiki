@@ -45,7 +45,7 @@ app A
 /** `sink` is declared `<sinkType>`, and the expression is assigned into it. */
 const withSink = (sinkType: string, expr: string): string =>
   program(`slot sink : ${sinkType} = ${DEFAULTS[sinkType]}
-reducer act on=ui.click(Btn)
+reducer act on=ui.click(_)
     do= sink := ${expr}`);
 
 /** The member resolved to something, and that something is not `sinkType`. */
@@ -298,7 +298,7 @@ describe("a decided result reaches a loop variable too", () => {
   const inLoop = (body: string): string[] =>
     codesOf(
       program(`slot sink : Int = 0
-reducer act on=ui.click(Btn)
+reducer act on=ui.click(_)
     do= ${body}`),
     );
 

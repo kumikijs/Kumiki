@@ -26,7 +26,7 @@ effect readDraft cap=storage.read
                  map-request={key: "draft", decode: Decoder.Json(Text)}
 reducer me on=fetchMe.ok($m, _) do= session := $m.name
 reducer handler on=${trigger} do= ${body}
-tile B = button(text="b")
+tile B = button(text="b") {id: "b", variant: "v"}
 tile App = column(text("session=" + session), B)
 app Repro
     caps   = [http.get, http.post, storage.read]
@@ -90,7 +90,7 @@ describe("app.http: a status handler's trigger", () => {
       "$route.path",
       typed("Route", 'route.leave("/")', "$route"),
     ],
-    ["a ui event, its $event", "ui.click(B)", "$event.value", unfilled("$event")],
+    ["a ui event, its $event", "ui.click(B)", "$event.variant", unfilled("$event")],
     ["a ui event, its $el", "ui.click(B)", "$el.id", unfilled("$el")],
   ])("reports %s when the body reads it", (_, trigger, read, message) => {
     expect(diagnosticsOf(program(trigger, "on-401", `session := ${read}`))).toEqual([message]);
@@ -108,11 +108,14 @@ describe("app.http: a status handler's trigger", () => {
   });
 
   it.each([
-    ["the index a write goes through", `seen[$event.value] := "y"`],
-    ["an if", `if true then session := $event.value else session := "n"`],
-    ["a for", "for w in [1] { session := $event.value }"],
-    ["a match arm", "match pick with\n    | Some(p) -> session := $event.value\n    | None -> ()"],
-    ["a let", "let v = $event.value\n    session := v"],
+    ["the index a write goes through", `seen[$event.variant] := "y"`],
+    ["an if", `if true then session := $event.variant else session := "n"`],
+    ["a for", "for w in [1] { session := $event.variant }"],
+    [
+      "a match arm",
+      "match pick with\n    | Some(p) -> session := $event.variant\n    | None -> ()",
+    ],
+    ["a let", "let v = $event.variant\n    session := v"],
   ])("reports a read in %s", (_, body) => {
     expect(diagnosticsOf(program("ui.click(B)", "on-401", body))).toEqual([unfilled("$event")]);
   });

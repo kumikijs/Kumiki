@@ -112,6 +112,7 @@ export function checkTile(tile: TileDef, sym: SymbolTable, errors: KumikiError[]
     localBinders: new Map(),
     endedScopes: new Map(),
     nestedScopes: nestedScopes(tile.body),
+    callScopes: sym.callScopes,
   };
   if (tile.in) {
     resolveType(tile.in, sym, errors);
@@ -782,6 +783,7 @@ function checkTileCall(
   ctx: Ctx,
   place: TilePlace | null,
 ): void {
+  ctx.callScopes?.set(t, ctx);
   const unknown = !namesTile(t.name, sym);
   if (place === null) {
     if (unknown) errors.push(undefinedTile(t.name, t.pos));

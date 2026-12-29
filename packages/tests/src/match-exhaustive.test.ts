@@ -56,14 +56,14 @@ tile App = column(B, text("n: " + n.show), Body)`),
     ));
 });
 
-// `$el` has no type the checker reads, so coverage of `$el.choice` is decided at run time.
+// A record read by a computed key has no type, so coverage of the match is decided at run time.
 const UNDECIDED = withApp(`type Color = Red | Green | Blue
 slot n      : Int  = 0
 slot tries  : Int  = 0
 slot failed : Text = "-"
 reducer pick on=ui.click(Pick)
     do= tries := tries + 1
-        n := match $el.choice with | Red -> 1 | Green -> 2
+        n := match {choice: $el.choice}["" + "choice"] with | Red -> 1 | Green -> 2
 reducer on-panic on=app.error
     do= failed := $event.message
 tile Pick in=Color = button(text="pick") {id: $1.show, choice: $1}
@@ -83,7 +83,7 @@ describe("a value match in a reducer whose coverage is undecidable", () => {
           state: {
             n: 0,
             tries: 0,
-            failed: `No arm of the match at ${placeOf(UNDECIDED, "match $el")} matches its value`,
+            failed: `No arm of the match at ${placeOf(UNDECIDED, "match {choice")} matches its value`,
           },
           errorIncludes: ['panic in reducer "pick"'],
         },

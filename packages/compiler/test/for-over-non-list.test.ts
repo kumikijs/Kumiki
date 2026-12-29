@@ -61,7 +61,7 @@ tile App = column(for x in ${target} text("row"))`),
   reducer: (target: string) =>
     withApp(`${DECLS}
 slot n : Int = 0
-reducer tally on=ui.click(Tally) do=
+reducer tally on=ui.click(_) do=
     for x in ${target} { n := n + 1 }
 tile Tally = button(text="tally")
 tile App = column(Tally)`),
@@ -186,7 +186,7 @@ tile App = column(Each(state.items))`);
   it("takes the List a match arm binds, in a tile and in a reducer", () => {
     const src = withApp(`${DECLS}
 slot n : Int = 0
-reducer tally on=ui.click(Tally) do=
+reducer tally on=ui.click(_) do=
     match loaded with
       | Some(ys) -> for y in ys { n := n + 1 }
       | None -> n := 0
@@ -202,10 +202,10 @@ tile App = column(
   it("takes a List a reducer's let binds, and a nested for over a field of the loop variable", () => {
     const src = withApp(`${DECLS}
 slot n : Int = 0
-reducer tally on=ui.click(Tally) do=
+reducer tally on=ui.click(_) do=
     let zs = xs.filter($1 != "")
     for z in zs { n := n + 1 }
-reducer tags on=ui.click(Tally) do=
+reducer tags on=ui.click(_) do=
     for it in state.items { for tg in it.tags { n := n + 1 } }
 tile Tally = button(text="tally")
 tile App = column(Tally)`);
@@ -283,7 +283,7 @@ describe("a local that hides a slot is judged by its own type", () => {
   const reducerForm = (body: string) =>
     withApp(`${DECLS}
 slot n : Int = 0
-reducer tally on=ui.click(Tally) do=
+reducer tally on=ui.click(_) do=
     ${body}
 tile Tally = button(text="tally")
 tile App = column(Tally)`);
@@ -318,7 +318,7 @@ describe("a for over an Option(List(T)) it has not unwrapped", () => {
   const REDUCER_FORM = withApp(`slot loaded : Option(List(Text)) = Some(["a", "b"])
 slot count  : Int                = 0
 
-reducer tally on=ui.click(Tally)
+reducer tally on=ui.click(_)
     do= for x in loaded { count := count + 1 }
 
 tile Tally = button(text="tally") {id: "tally"}

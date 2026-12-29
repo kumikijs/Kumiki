@@ -8,7 +8,7 @@ const PROGRAM = `slot last : Text = ""
 slot at : Text = ""
 reducer onPanic   on=app.error do= last := $event.message
 reducer onItemErr on=route.error("/items/:id") do= at := $event.pattern
-reducer onClick   on=ui.click(Go) do= last := "clicked"
+reducer onClick   on=ui.click(_) do= last := "clicked"
 tile Go = button(text="go")
 tile App = column(Go, text(last), text(at))
 app R
