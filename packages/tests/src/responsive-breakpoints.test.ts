@@ -96,7 +96,10 @@ app Resp
 tile App = check(bind=agreed, label="Agree")
     {pad: {base: "sm", md: "md"}, checked: {pad: {md: "xl"}}, id: "it"}`),
     );
-    expect(across(root, "[data-kumiki-tile=check]", "padding", [400, 800])).toEqual(["8px", "40px"]);
+    expect(across(root, "[data-kumiki-tile=check]", "padding", [400, 800])).toEqual([
+      "8px",
+      "40px",
+    ]);
   });
 
   it("over a class, as a prop of one value does", async () => {
