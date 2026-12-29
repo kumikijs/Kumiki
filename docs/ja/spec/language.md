@@ -690,9 +690,23 @@ issue.copy(status=Done, priority=High)
 | 構文 | 意味 |
 |---|---|
 | `$1`, `$2`, ... | `effect-event` の bind 順、`fn` 内では引数順、**tile 内ではその tile の `in=` 引数**（`$1` のみ — tile が取る positional 引数は1つ）、effect の `map-request` と `latest-per-key` の key 内ではその effect の `in=` の入力（`$1` のみ、[§1.5.2](#_1-5-2-意味)） |
-| `$el` | イベント発火元 tile の `{...}` props |
-| `$event` | イベントペイロード |
+| `$el` | `ui.*` イベントの発火元 tile の `{...}` props |
+| `$event` | `ui.*` イベント、`app.error`、`route.error` のペイロード |
 | `$route` | route.enter / route.leave / route.error 時の Route と、link のプリフェッチ対象 — それ以外では束縛されない（[ルーティング §3.4](./routing.md#_3-4-ルートライフサイクル)）。他の reducer は `route` slot を読む |
+
+後ろの 3 つのうちどれが束縛されるかは、reducer のトリガで決まる：
+
+| トリガ | `$el` | `$event` | `$route` |
+|---|---|---|---|
+| `ui.<event>(<Tile>)` | あり | あり | — |
+| `<effect>.ok` / `<effect>.err` | — | — | — |
+| `timer(<duration>)` | — | — | — |
+| `app.error` | — | あり | — |
+| それ以外の `app.*`、`tile.mount`、`tile.unmount` | — | — | — |
+| `route.enter`、`route.leave` | — | — | あり |
+| `route.error` | — | あり | あり |
+
+トリガが束縛しない `$el` / `$event` の読み取りは **E0245**、`$route` の読み取りは **E0119** である。effect が渡す値は、代わりにトリガで名前を付ける：`on=load.ok($value, $input)`。トリガ以外からも呼ばれる reducer は、その呼び出し元にも合わせて検査される：tile のハンドラ prop は `$el` と `$event` を渡して `$route` を渡さず、[`confirm`](./stdlib.md#_2-6-標準-effect) の `onYes` / `onNo` はどれも渡さず、link の[プリフェッチ](./routing.md#_3-8-prefetch)は `$route` だけを渡す。
 
 これ以外の `$` の名前は束縛されない。現在時刻は `now` である（[stdlib.md §2.4.2](./stdlib.md#_2-4-2-時刻)）ので、`$now` は未定義の参照（**E0103**）になる。
 

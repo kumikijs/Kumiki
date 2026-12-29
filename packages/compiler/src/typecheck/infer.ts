@@ -383,13 +383,6 @@ function unionMemberResult(
   return result !== null && (member === "filter" || member === "or") ? union : result;
 }
 
-// A `$route` nothing binds has no value to type. A prefetch target fired by its own trigger is
-// handed no route, so its `$route` is typed only when that trigger is a route one too.
-function routeType(name: string, ctx: Ctx): TypeExpr | null {
-  if (name === "route" || (name === "$route" && ctx.routeBind === "bound")) return refType("Route");
-  return null;
-}
-
 /** Best-effort static type of an expression; `null` = undecidable / dynamic. */
 export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null {
   switch (e.kind) {
@@ -408,7 +401,7 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
       if (ctx.localBinds.has(e.name)) return null;
       // The slot table first: a program's own `slot route` is E0115, and its
       // reads keep the slot's type rather than drawing a second report.
-      return sym.slots.get(e.name)?.type ?? routeType(e.name, ctx) ?? null;
+      return sym.slots.get(e.name)?.type ?? (e.name === "route" ? refType("Route") : null);
     }
     case "FieldAccess": {
       const inferred = inferType(e.base, sym, ctx);
@@ -527,7 +520,7 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
       // `<any-id>` matches whatever value is there, so only a `<slots.X>` has a type, and only
       // where the test compares it as a whole value.
       if (e.wild !== "slot" || !ctx.reducerExpect || ctx.misplacedWildcard?.(e)) return null;
-      return sym.slots.get(e.slot)?.type ?? routeType(e.slot, ctx) ?? null;
+      return sym.slots.get(e.slot)?.type ?? (e.slot === "route" ? refType("Route") : null);
     case "Call": {
       const builtin = isBuiltinCall(e.callee, sym);
       if (builtin && e.callee === RUN_REDUCER && ctx.runReducerScope) {

@@ -2,7 +2,6 @@ import {
   assertNever,
   type Expr,
   isTileExpr,
-  type ReducerDef,
   type TileDef,
   type TileExpr,
   writtenProp,
@@ -455,9 +454,7 @@ export function subscriptionIds(tile: TileDef, ev: string, sym: SymbolTable): Ti
  * whatever element carries it, so E0212 cannot tell which ids reach it.
  */
 export function namedByHandler(reducer: string, sym: SymbolTable): boolean {
-  const named = new Set<string>();
-  for (const def of sym.tiles.values()) collectHandlerReducers(def.body, named);
-  return named.has(reducer);
+  return sym.reducerCallers.handler.has(reducer);
 }
 
 /** Whether the tile renders a handler for `ev` that names the reducer, as `onClick=r` does for a click. */
@@ -470,7 +467,7 @@ export function wiresReducer(tile: string, ev: string, reducer: string, sym: Sym
   return named.has(reducer);
 }
 
-function collectHandlerReducers(
+export function collectHandlerReducers(
   expr: TileExpr,
   out: Set<string>,
   handlers: ReadonlySet<string> = HANDLER_NAMES,
@@ -501,11 +498,6 @@ function collectHandlerReducers(
     default:
       assertNever(expr);
   }
-}
-
-export function bindsRoute(r: ReducerDef, sym: SymbolTable): boolean {
-  if (r.on.kind === "LifecycleEvent" && r.on.name.startsWith("route.")) return true;
-  return sym.prefetchTargets.has(r.name);
 }
 
 type Call = TileExpr & { kind: "TileCall" };

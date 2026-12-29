@@ -1,0 +1,30 @@
+{
+  "steps": [
+    {
+      "label": "the click carries the fruit, and the effect hands it to its reducer",
+      "do": { "click": "#keep-pear" },
+      "expect": { "noErrors": true, "domIncludes": ["stored: pear"], "state": { "stored": "pear" } }
+    },
+    {
+      "label": "the dialog's No leaves the list",
+      "do": { "click": "#remove-apple" },
+      "expect": { "noErrors": true, "domIncludes": ["Remove it?"] }
+    },
+    {
+      "do": { "click": "[data-kumiki-confirm-action='no']" },
+      "expect": { "noErrors": true, "domIncludes": ["removed: nothing"] }
+    },
+    {
+      "label": "its Yes removes the fruit the click wrote to a slot",
+      "do": { "click": "#remove-apple" }
+    },
+    {
+      "do": { "click": "[data-kumiki-confirm-action='yes']" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["removed: apple"],
+        "state": { "fruits": ["pear", "plum"], "removed": "apple" }
+      }
+    }
+  ]
+}
