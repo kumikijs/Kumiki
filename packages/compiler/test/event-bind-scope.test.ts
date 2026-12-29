@@ -9,7 +9,7 @@ slot t : Text = ""
 effect ping cap=log.write in=Unit out=Result(Unit, Text) map-request={level: "info", message: "m"}
 ${defs}
 reducer subject on=${on} do= ${body}
-tile B = button(text="b")
+tile B = button(text="b") {id: "b", variant: "v"}
 tile App = column(B, text(n.show), text(t)${tiles && `, ${tiles}`})
 app A
     caps   = [log.write, notification.show, nav.push]
@@ -17,7 +17,7 @@ app A
     init   = []
 `;
 
-const READS = { $el: "n := $el.count", $event: "t := $event.value" } as const;
+const READS = { $el: "t := $el.id", $event: "t := $event.variant" } as const;
 type Bind = keyof typeof READS;
 
 const CARRIED = {
@@ -93,7 +93,7 @@ describe("a reducer something else calls too is held to every caller", () => {
     const src = program({
       on: "app.start",
       body: READS.$el,
-      tiles: 'button(text="again", onClick=subject) {count: 1}',
+      tiles: 'button(text="again", onClick=subject) {id: "again"}',
     });
     expect(codesOf(src)).toEqual(["E0245"]);
   });
@@ -118,7 +118,7 @@ tile F = form(button(text="f", type="submit"))`,
   it("a link that prefetches it hands over a $route alone", () => {
     const src = program({
       on: "ui.click(B)",
-      body: "t := $route.path\n        n := $el.count",
+      body: "t := $route.path + $el.id",
       tiles: 'link("7", to="/items/7", prefetch=subject, prefetch-args={"id": "7"})',
     });
     expect(pointedErrorsOf(src)).toEqual([
