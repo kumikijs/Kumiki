@@ -17,7 +17,6 @@ export { ownName } from "./core/keyed-pairing.ts";
 export { tileNames } from "./core/lifecycle.ts";
 export { mountCore } from "./core/mount.ts";
 export { overridableInvoke } from "./core/overridable-invoke.ts";
-export { asOwnChange, inOwnChange } from "./core/own-change.ts";
 export { pageTitle, titlePages } from "./core/page-title.ts";
 export {
   type EmitRefusal,
@@ -111,13 +110,16 @@ export {
   type CloseOnDispose,
   type CoreParts,
   type DiagnosticSite,
+  type Drawn,
   type DrawnTile,
+  type DrawnView,
   type EffectHost,
   type EffectResult,
   type EffectRuns,
   type EffectSpec,
   type EmitSpec,
   type EventHandler,
+  type GiveFocusBack,
   type HoldLeave,
   type HttpError,
   type InitEntry,
