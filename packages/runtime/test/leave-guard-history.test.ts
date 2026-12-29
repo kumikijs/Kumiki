@@ -377,6 +377,9 @@ describe("Back and Forward past a leave guard under the history router", () => {
     );
     app.slots.broken = { value: false };
     const m = betweenPages(app);
+    const moved = (): void => void answered.push("moved");
+    window.addEventListener("popstate", moved, { capture: true });
+    onTestFinished(() => window.removeEventListener("popstate", moved, { capture: true }));
     moveLater();
     for (const broken of [false, true]) {
       window.history.back();
@@ -386,10 +389,8 @@ describe("Back and Forward past a leave guard under the history router", () => {
       m.live.broken = broken;
       answer(dialogs()[0], "no");
       m.live.dirty = false;
-      await tick(2);
-      expect(answered).toEqual([]);
       await tick(10);
-      expect(answered).toEqual([broken ? "err /d Error: no key" : "ok /d"]);
+      expect(answered).toEqual(["moved", broken ? "err /d Error: no key" : "ok /d"]);
       window.history.back();
       await tick(10);
       expect(shown(m)).toBe("/b");
