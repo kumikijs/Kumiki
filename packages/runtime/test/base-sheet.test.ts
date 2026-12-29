@@ -75,7 +75,7 @@ it("answers the rules by themselves, for a tile that is rendered alone", async (
   const card: TileNode = { kind: "card", children: [] };
   const app = bareApp({ root: () => card });
   const { html } = await renderToString(app);
-  expect(`<style>${renderStylesToString(app)}</style>${renderTileToString(card)}`).toBe(html);
+  expect(`${renderStylesToString(app)}${renderTileToString(card)}`).toBe(html);
 });
 
 it("serves the defaults the page has once it is mounted, and leaves one copy of them", async () => {

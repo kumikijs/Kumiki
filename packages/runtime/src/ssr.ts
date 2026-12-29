@@ -195,10 +195,9 @@ export async function renderToString(
       (e, site) => recordRenderPanic(logger, e, site, true).episodeId,
       () =>
         underItsBase(app, base, () => {
-          const nonce = options.nonce ? ` nonce="${escapeAttr(options.nonce)}"` : "";
           const tree = pickRootTile(app, live);
           return {
-            html: `<style${nonce}>${renderStylesToString(app, options)}</style>${renderTileToString(tree)}`,
+            html: `${renderStylesToString(app, options)}${renderTileToString(tree)}`,
             title: pageTitle(app, tree),
           };
         }),
@@ -240,21 +239,21 @@ export async function renderToString(
 }
 
 /**
- * The rules a mount of `app` puts in the page, for a `<style>` in the page to have until then: the
- * `html` of {@link renderToString} starts with them, and what `renderTileToString` answers looks as
- * it does on a page only under them. What the mount writes on the body wins over the page's own
- * rules, which `!important` does in this layer.
+ * A `<style>` of the rules a mount of `app` puts in the page, for the page to have until then: the
+ * `html` of {@link renderToString} starts with it, and what `renderTileToString` answers looks as it
+ * does on a page only after it. What the mount writes on the body wins over the page's own rules,
+ * which `!important` does in this layer.
  */
 export function renderStylesToString(
   app: AppShape,
-  { styleHost = "body" }: Pick<RenderToStringOptions, "styleHost"> = {},
+  { styleHost = "body", nonce }: Pick<RenderToStringOptions, "styleHost" | "nonce"> = {},
 ): string {
   const theme = currentThemeOf(app);
   const defaults = `${BASE_CSS}${SURFACE_CSS}${STATUS_CSS}`;
-  if (!theme) return defaults;
   const own = hostStyles(theme).map(([property, value]) => `${property}: ${value} !important;`);
-  const css = `${defaults}${themeSheet(theme)}${asDefaults(`${styleHost} { ${own.join(" ")} }`)}`;
-  return css.replaceAll("<", "\\3c ");
+  const themed = theme && `${themeSheet(theme)}${asDefaults(`${styleHost} { ${own.join(" ")} }`)}`;
+  const css = `${defaults}${themed ?? ""}`.replaceAll("<", "\\3c ");
+  return `<style${nonce ? ` nonce="${escapeAttr(nonce)}"` : ""}>${css}</style>`;
 }
 
 /** `emit` as a page is given it to run, `logged` being the same as the server's log keeps it. */
