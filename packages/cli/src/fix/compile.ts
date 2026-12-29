@@ -59,7 +59,7 @@ type NameRepair = {
   /** How many quoted names the message must carry; the misspelled one is the first unless `pick` says otherwise. */
   quoted: 1 | 2;
   /** The names the misspelling may be close to; null when there are none to pick from. */
-  pool: (store: Store, quoted: readonly string[]) => Iterable<string> | null;
+  pool: (store: Store, quoted: readonly string[], err: KumikiError) => Iterable<string> | null;
   /** The program's own names in a pool that holds built-in ones too, which outrank them at a tie. */
   declared?: (store: Store) => Iterable<string>;
   emptyPool?: string;
@@ -76,7 +76,7 @@ function nameRepair(r: NameRepair): Planner {
     const quoted = quotedNames(err.message);
     if (quoted.length < r.quoted) return { reason: `${r.prefix}quoted-name-extract-failed` };
     const missing = r.pick?.(quoted) ?? quoted[0]!;
-    const pool = r.pool(store, quoted);
+    const pool = r.pool(store, quoted, err);
     if (pool === null) return { reason: `${r.prefix}${r.emptyPool}` };
     const near = nearestNames(missing, pool, r.declared?.(store));
     // Writing the first of a tie would let the order of the program's definitions pick the name.
@@ -101,9 +101,27 @@ const declaredIn = (...layers: string[]): Planner =>
     noSuggestion: "no-close-name-suggestion",
   });
 
-// A slot, or a `fn` handed to a higher-order method by its bare name.
-const undefinedValue = declaredIn("slot", "fn");
-const undefinedSlot = declaredIn("slot");
+// A slot, a name bound around it, or a `fn` handed to a higher-order method by its bare name.
+const undefinedValue = nameRepair({
+  prefix: "",
+  quoted: 1,
+  pool: (store, _, { namesInScope = [] }) => [...namesIn(store, "slot", "fn"), ...namesInScope],
+  noSuggestion: "no-close-name-suggestion",
+});
+
+const closeSlot = declaredIn("slot");
+
+// Only a slot takes an assignment, so where the name is a bound one, or is as close to one as to
+// any slot, a slot written there would be a guess.
+const undefinedSlot: Planner = (err, store) => {
+  const slots = namesIn(store, "slot");
+  const bound = (err.namesInScope ?? []).filter((name) => !slots.includes(name));
+  const written = quotedNames(err.message)[0] ?? "";
+  const near = nearestNames(written, [...slots, ...bound]);
+  return bound.includes(written) || near.some((name) => bound.includes(name))
+    ? { reason: "e0103-target-may-be-a-bound-name" }
+    : closeSlot(err, store);
+};
 
 /** The message names the field first, then the reducer the field misspells. */
 const reducerInField = nameRepair({
@@ -521,7 +539,7 @@ export function applyFixPlan(
   }
   const full = gateComposed(plan.errors, planned.after, capabilities, plan.followOns);
   const { gate, after, written, setAside } = (full.blocked?.reason === "introduced"
-    ? withoutExposingRenames(plan, before, capabilities)
+    ? withoutExposingRepairs(plan, before, capabilities)
     : undefined) ?? { gate: full, ...planned, setAside: [] };
   const applied = written.length;
   if (gate.blocked !== undefined) {
@@ -565,11 +583,12 @@ function compose(
 }
 
 /**
- * The checker reads nothing inside a test section it does not know, so a rename to one it does can
- * be what shows it an error there. Leaves out each rename that does, so that the rest of the plan is
- * written; absent when nothing can be.
+ * The checker does not read what an unknown name takes: a section's entries, an effect's argument
+ * and capability, a tile's props. A repair of the name can therefore be what shows it an error
+ * there. Leaves out each repair that does, so that the rest of the plan is written; absent when
+ * nothing can be.
  */
-function withoutExposingRenames(
+function withoutExposingRepairs(
   plan: FixPlan,
   before: string,
   capabilities: RegisteredCapabilities,
@@ -581,19 +600,28 @@ function withoutExposingRenames(
       gate: gateComposed(plan.errors, composed.after, capabilities, plan.followOns),
     };
   };
-  const kept = plan.patches.filter((p) => p.code !== "E0714");
-  const setAside: SkipReason[] = [];
-  for (const rename of plan.patches.filter((p) => p.code === "E0714")) {
-    if (attempt([...kept, rename]).gate.blocked === undefined) {
-      kept.push(rename);
-    } else {
-      const { code, message, diagnostic } = rename;
-      setAside.push({ code, reason: "e0714-section-has-errors", message, diagnostic });
-    }
+  const kept: CompilePatch[] = [];
+  let aside = plan.patches;
+  // Again while one more is kept: a repair may need another one of the plan beside it.
+  for (let tried = -1; tried !== aside.length; ) {
+    tried = aside.length;
+    aside = aside.filter((patch) => {
+      if (attempt([...kept, patch]).gate.blocked?.reason === "introduced") return true;
+      kept.push(patch);
+      return false;
+    });
   }
-  if (setAside.length === 0) return undefined;
   const rest = attempt(kept);
-  return rest.gate.blocked === undefined ? { ...rest, setAside } : undefined;
+  if (rest.gate.blocked !== undefined) return undefined;
+  const setAside = aside.map(
+    ({ code, message, diagnostic }): SkipReason => ({
+      code,
+      reason: code === "E0714" ? "e0714-section-has-errors" : "repair-shows-an-error",
+      message,
+      diagnostic,
+    }),
+  );
+  return { ...rest, setAside };
 }
 
 /** Why a write `fix` made did not land; each member is the field it becomes on the result. */

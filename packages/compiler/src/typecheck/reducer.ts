@@ -24,6 +24,7 @@ import { checkAgainst, checkEmitTarget, checkIndexStep, lvalueType } from "./aga
 import { capitalisedBindError, checkValueName, isCapitalised } from "./capitalised-names.ts";
 import {
   bindLocal,
+  boundNames,
   type Ctx,
   type ElReads,
   innerScope,
@@ -400,6 +401,7 @@ function checkStmt(
       kind: "undef-slot",
       message: `Assignment to undefined slot "${root}"`,
       pos: s.pos,
+      ...boundNames(ctx),
     });
   }
   const shape = lvalueShape(s.lvalue);

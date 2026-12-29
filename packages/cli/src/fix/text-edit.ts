@@ -8,12 +8,16 @@ const COMMA = new Set([","]);
 const EQUALS = new Set(["="]);
 const GROUP = new Set(["("]);
 
+// The lexer ends a name before a `-` that no more of it follows.
+const WORD = /^[A-Za-z_](?:[A-Za-z0-9_]|-(?=[A-Za-z0-9_-]))*/;
+const GOES_ON = /^(?:[A-Za-z0-9_]|-[A-Za-z0-9_-])/;
+
 /** The plain name at `pos`, or null when it is followed by `.`, `(` or `[`. */
 export function identifierAt(store: Store, pos: Pos): string | null {
   const line = store.lines[pos.line - 1];
   if (line === undefined) return null;
   const rest = line.slice(pos.col - 1);
-  const m = /^[A-Za-z_][A-Za-z0-9_-]*/.exec(rest);
+  const m = WORD.exec(rest);
   if (!m) return null;
   const after = rest.slice(m[0].length);
   if (/^[.([]/.test(after)) return null;
@@ -23,7 +27,7 @@ export function identifierAt(store: Store, pos: Pos): string | null {
 /** Whether the whole word at `pos` is `name`, which a dot may qualify. */
 export function isNameAt(store: Store, pos: Pos, name: string): boolean {
   const rest = store.lines[pos.line - 1]?.slice(pos.col - 1);
-  return rest?.startsWith(name) === true && !/^[A-Za-z0-9_-]/.test(rest.slice(name.length));
+  return rest?.startsWith(name) === true && !GOES_ON.test(rest.slice(name.length));
 }
 
 export function replaceAt(text: string, pos: Pos, missing: string, replacement: string): string {

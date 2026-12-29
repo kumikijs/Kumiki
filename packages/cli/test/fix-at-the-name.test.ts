@@ -61,6 +61,10 @@ const CASES: Record<string, string[]> = {
   E0103: [
     inReducer("count := «cont|count» + 1"),
     inReducer("«cont|count» := 1"),
+    inReducer("count := «cont|count»- 1"),
+    inReducer("count := «cont|count»-(1)"),
+    inReducer("let total = 1\n    count := «totl|total»"),
+    withBase("tile App = column(for user in users text(«usr|user».name))"),
     inReducer('«usr|user».name := user.name + "usr"'),
     inReducer('«usrs|users»[0].name := "x"'),
     withBase('reducer usr on=ui.click(Btn) do= «usr|user».name := «usr|user».name + "x"'),
@@ -119,6 +123,7 @@ const CASES: Record<string, string[]> = {
   E0209: [
     inReducer("match status with | «Idel|Idle» -> count := 0 | Busy -> count := 1"),
     inApp('match status with | «Idel|Idle» -> text("Idel") | Busy -> text("b")'),
+    inReducer("match status with | «Idel|Idle»-> count := 0 | Busy -> count := 1"),
   ],
   E0211: [
     withBase("reducer Bttn on=ui.click(«Bttn|Btn») do= count := 1"),
@@ -173,5 +178,70 @@ describe("a diagnostic is at the name it quotes, and its repair writes there alo
     const file = seed(source);
     applyFixPlan(file, undefined);
     expect(readFileSync(file, "utf8")).toBe(repaired);
+  });
+});
+
+/** What `kumiki fix` leaves of `source`, and why it left what it did. */
+function fixed(source: string): { text: string; skipped: string[] } {
+  const file = seed(source);
+  const { skipped } = applyFixPlan(file, undefined);
+  return { text: readFileSync(file, "utf8"), skipped: skipped.map((s) => s.reason) };
+}
+
+describe("a name that is bound where the misspelt one is written", () => {
+  it.each([
+    ["is as close as a slot is", "let cound = 1\n    count := coun", "close-names-tied"],
+    [
+      "is the one an assignment is written to",
+      "let total = 1\n    total := 2",
+      "e0103-target-may-be-a-bound-name",
+    ],
+    [
+      "is close to an assignment's target",
+      "let total = 1\n    totl := 2",
+      "e0103-target-may-be-a-bound-name",
+    ],
+  ])("leaves the name as written when it %s", (_, body, reason) => {
+    const source = inReducer(body);
+    expect(fixed(source)).toEqual({ text: source, skipped: [reason] });
+  });
+});
+
+describe("a repair that shows the checker an error it could not read before", () => {
+  const noted = (marked: string): string =>
+    `${marked}\nslot flag : Bool = false\nreducer other on=ui.click(Pane) do= flag := «flg|flag»`;
+
+  it.each([
+    [
+      "a capability the app lacks",
+      withBase(noted('reducer go on=ui.click(Btn) do= emit tost("saved")')).replace(
+        ", notification.show",
+        "",
+      ),
+      "E0104",
+    ],
+    [
+      "an argument of another type",
+      withBase(noted("reducer go on=ui.click(Btn) do= emit trak(1)")),
+      "E0104",
+    ],
+    [
+      "an event that does not fit the reducer",
+      withBase(
+        noted(
+          "test t =\n    reducer-test bmp\n        given  = {slots: {count: 0}, event: {type: ui.click, target: Pane}}\n        expect = {}",
+        ),
+      ),
+      "E0102",
+    ],
+  ])("is left out for %s, and the rest is written", (_, marked, code) => {
+    const { source, repaired } = readMarks(marked);
+    const file = seed(source);
+    const result = applyFixPlan(file, undefined);
+    expect(readFileSync(file, "utf8")).toBe(repaired);
+    expect(result.skipped.map((s) => [s.code, s.reason])).toEqual([
+      [code, "repair-shows-an-error"],
+    ]);
+    expect(result.remaining.map((e) => e.code)).toEqual([code]);
   });
 });

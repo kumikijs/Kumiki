@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pointedErrorsOf } from "./helpers/diagnostics.ts";
+import { errorsOf, pointedErrorsOf } from "./helpers/diagnostics.ts";
 import { withRoot } from "./helpers/programs.ts";
 
 const DEFS = `type User = {name: Text}
@@ -71,5 +71,26 @@ describe("a diagnostic is at the name it quotes", () => {
     ],
   ])("%s", (_, source, code, text) => {
     expect(pointedErrorsOf(source)).toEqual([{ code, text, message: expect.any(String) }]);
+  });
+});
+
+describe("an undefined name is reported with the names bound around it", () => {
+  it.each([
+    [
+      "in a reducer",
+      go("let first = 1\n    for each in list user.name := lst\n    let after = 2"),
+      ["first", "each"],
+    ],
+    ["as the target of an assignment", go("let first = 1\n    frst := 2"), ["first"]],
+    ["in a tile", program("tile L = column(for each in list text(eahc))"), ["each"]],
+    ["in a fn", program("fn f(x: Int, y: Int) -> Int = z"), ["x", "y"]],
+    [
+      "in a fragment, without the names no program writes",
+      go("list := list.map($1 + z)"),
+      undefined,
+    ],
+    ["where nothing is bound", go("user.name := usr"), undefined],
+  ])("%s", (_, source, names) => {
+    expect(errorsOf(source).map((e) => [e.code, e.namesInScope])).toEqual([["E0103", names]]);
   });
 });

@@ -44,6 +44,11 @@ export type KumikiError = {
    * `kumiki fix` reads it to skip the rename.
    */
   laterScope?: NestedScopeKind;
+  /**
+   * E0103 only: the names a binder supplies where the undefined one is written, when there are any;
+   * `kumiki fix` weighs them with the slots, as either may be the one meant.
+   */
+  namesInScope?: readonly string[];
   /** E0218 only: the member whose append alone makes the target a List; `kumiki fix` reads it. */
   accessor?: "keys" | "to-list";
   /**
@@ -82,10 +87,10 @@ export function hasError(diagnostics: readonly KumikiError[], from = 0): boolean
 }
 
 /**
- * Every field a JSON diagnostic passes on is a string, a number or a boolean: a field that is not
- * one, such as a node of the AST, would reach a tool's JSON as it is, or break `JSON.stringify`.
+ * Every field a JSON diagnostic passes on is a string, a number, a boolean or a list of strings: a
+ * field that is none of them, such as a node of the AST, would reach a tool's JSON as it is, or break `JSON.stringify`.
  */
-type JsonFields<T extends { [K in keyof T]: string | number | boolean }> = T;
+type JsonFields<T extends { [K in keyof T]: string | number | boolean | readonly string[] }> = T;
 
 /**
  * A diagnostic as a tool that answers in JSON gives it: `pos` as `line` and `col`, `severity`
@@ -301,6 +306,12 @@ export function bindLocal(
   if (reported === (ctx.reportedBinds?.has(name) ?? false)) return;
   const others = [...(ctx.reportedBinds ?? [])].filter((held) => held !== name);
   ctx.reportedBinds = new Set(reported ? [...others, name] : others);
+}
+
+/** `ctx`'s bindings a program spells itself, as an E0103 carries them; `$1` and its like are not. */
+export function boundNames(ctx: Ctx): Pick<KumikiError, "namesInScope"> {
+  const names = [...ctx.localBinds].filter((name) => !name.startsWith("$"));
+  return names.length === 0 ? {} : { namesInScope: names };
 }
 
 /** A copy of `ctx` whose bindings can be extended without touching the parent. */
