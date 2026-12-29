@@ -130,8 +130,13 @@ export function shownPattern(pattern: unknown, finalSlots: Record<string, unknow
     return pattern;
   const po = pattern as Record<string, unknown>;
   const shown: Record<string, unknown> = {};
-  const put = (k: string, v: unknown): void => {
-    if (!Object.hasOwn(shown, k)) Object.defineProperty(shown, k, { value: v, enumerable: true });
+  // Two keys that come to the same one are why a test fails, so the later says what it is written as.
+  const put = (key: string, v: unknown, written = key): void => {
+    let as = key;
+    for (let n = 1; Object.hasOwn(shown, as); n++) {
+      as = `${key} (${written}${n === 1 ? "" : ` ${n}`})`;
+    }
+    Object.defineProperty(shown, as, { value: v, enumerable: true });
   };
   for (const k of Object.keys(po)) {
     if (k === WILD_ENTRIES || k === WILD_MEMBERS || k === WILD_SLOT_KEYS) continue;
@@ -143,7 +148,8 @@ export function shownPattern(pattern: unknown, finalSlots: Record<string, unknow
   }
   if (Object.hasOwn(po, WILD_SLOT_KEYS)) {
     for (const [w, v] of po[WILD_SLOT_KEYS] as [Record<string, unknown>, unknown][]) {
-      put(entryKey(slotWildValue(w, finalSlots)), shownPattern(v, finalSlots));
+      const key = entryKey(slotWildValue(w, finalSlots));
+      put(key, shownPattern(v, finalSlots), `<slots.${String(w.slot)}>`);
     }
   }
   const members = Object.hasOwn(po, WILD_MEMBERS) ? (po[WILD_MEMBERS] as number) : 0;
