@@ -18,7 +18,6 @@ import { makeReconcileDiag, quietSink } from "./reconcile-diag.ts";
 import {
   fromLogger,
   holdsCaughtPanic,
-  pageTaken,
   type RenderPanicSink,
   recordRenderPanic,
   registerAppRoot,
@@ -35,7 +34,7 @@ import {
   volatileAtPanic,
   volatileValues,
 } from "./slot-write.ts";
-import { dropStyles, openStyles } from "./style-root.ts";
+import { closeStyles, enterTree, leaveTree, openStyles, type Tree, treeOf } from "./style-root.ts";
 import { resolvedThemeName } from "./theme.ts";
 import { makeMappingTileCtx, type TileElementMap } from "./tile-ctx.ts";
 import {
@@ -67,6 +66,7 @@ const VIEW_REFUSED = [
   "bootstrapEpisode",
   "styleRoot",
   "styleHost",
+  "nonce",
 ] as const;
 
 const VIEW_IGNORED = [
@@ -179,11 +179,8 @@ export function mountCore(
   if (!("route" in app.live)) {
     app.live.route = emptyRoute();
   }
-  const hasPage = !options.styleRoot && !pageTaken(target);
-  const styles = openStyles(
-    options.styleRoot,
-    options.styleHost ?? (hasPage ? document.body : undefined),
-  );
+  const ownTree = options.styleRoot ?? treeOf(target);
+  const styles = openStyles(target, { ...options, styleRoot: ownTree });
   (app as MountedApp)._styles = styles;
   ensureBaseSheet(styles);
   const { routing, motion, theming } = options;
@@ -203,6 +200,8 @@ export function mountCore(
 
   type MountView = {
     target: HTMLElement;
+    /** Where the styles of what is drawn in the target are. */
+    styledIn: Tree;
     /** The target holds served markup, which the first render replaces. */
     served: boolean;
     root: HTMLElement | null;
@@ -216,15 +215,16 @@ export function mountCore(
     touched: string[];
     focus: PassFocus | undefined;
   };
-  const newView = (into: HTMLElement, served: boolean): MountView => ({
+  const newView = (into: HTMLElement, served: boolean, styledIn: Tree): MountView => ({
     target: into,
+    styledIn,
     served,
     root: null,
     tree: null,
     map: new WeakMap(),
     theme: null,
   });
-  const ownView = newView(target, served);
+  const ownView = newView(target, served, ownTree);
   const views: MountView[] = [ownView];
   const tellCaught = (e: unknown, site: string): void => {
     try {
@@ -242,9 +242,10 @@ export function mountCore(
     autoFocus?.owe(passes.flatMap(({ focus }) => focus ?? []));
   const asRun = autoFocus?.asRun ?? ((body: () => void): void => body());
   const attach = (into: HTMLElement, served: boolean): MountHandle => {
-    const view = newView(into, served);
+    const view = newView(into, served, treeOf(into));
     views.push(view);
     registerAppRoot(into, app);
+    enterTree(styles, view.styledIn);
     theming?.enter(app, into);
     withRenderingApp(app, boundaryPanics, () => {
       oweFocus([withRenderingView(view.target, () => renderPass(view))]);
@@ -716,6 +717,9 @@ export function mountCore(
     step(() => view.target.replaceChildren());
     step(() => unregisterAppRoot(view.target, app));
     step(() => theming?.leave(app, view.target, views.length === 0));
+    if (!views.some(({ styledIn }) => styledIn === view.styledIn)) {
+      step(() => leaveTree(styles, view.styledIn));
+    }
     if (views.length === 0) {
       disposed = true;
       mountedShapes.delete(app);
@@ -732,7 +736,7 @@ export function mountCore(
       step(() => effects?.dispose());
       step(() => episode?.endBindRun());
       step(() => titlePage?.(null));
-      dropStyles(styles);
+      step(() => closeStyles(styles));
     }
     rethrowCollected("throws disposing the app", failed);
   }

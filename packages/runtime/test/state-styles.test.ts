@@ -228,7 +228,7 @@ it("tiles with the same blocks share one set of rules", () => {
   const names = [...root.querySelectorAll("button")].map((b) => b.dataset.kumikiState);
   expect(new Set(names).size).toBe(2);
   expect(names[0]).toBe(names[2]);
-  expect(ownSheet(root, "states")?.childNodes).toHaveLength(2);
+  expect(ownSheet(root, "states")?.textContent?.match(/kumiki-state=/g)).toHaveLength(2);
 });
 
 it("an app keeps to the rules of its own style root while another is mounted under its own", () => {

@@ -13,9 +13,10 @@ export const asDefaults = (css: string): string => `@layer kumiki {${css}}`;
 export const BASE_CSS: string = asDefaults(`
 [data-kumiki-tile] { box-sizing: border-box }
 [data-kumiki-tile="card"] { margin-bottom: 12px; padding: 16px; border-radius: 8px }
-[data-kumiki-tile="divider"] { align-self: stretch; margin: 8px 0; border: 0 solid; border-top-width: 1px }
+[data-kumiki-tile="divider"] { flex-shrink: 9999; width: 100%; margin: 8px 0; border: 0 solid; border-top-width: 1px }
 :where([data-kumiki-tile="divider"]) { color: #ddd }
-[data-kumiki-tile="divider"][aria-orientation="vertical"] { margin: 0; border-width: 0 0 0 1px }
+[data-kumiki-tile="row"] > [data-kumiki-tile="divider"] { align-self: center }
+[data-kumiki-tile="divider"][aria-orientation="vertical"] { flex-shrink: 0; align-self: stretch; width: 1px; margin: 0 }
 `);
 
 /** Puts the defaults in, ahead of the page's own sheets: a layer ranks by where it is first named. */

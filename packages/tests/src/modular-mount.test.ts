@@ -63,6 +63,7 @@ describe.each<[string, Open]>([
   afterEach(() => {
     vi.restoreAllMocks();
     document.head.replaceChildren();
+    document.body.replaceWith(document.createElement("body"));
     document.title = "";
   });
 
