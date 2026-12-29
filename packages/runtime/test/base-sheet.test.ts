@@ -4,6 +4,7 @@ import {
   renderStylesToString,
   renderTileToString,
   renderToString,
+  type TileNode,
 } from "@kumikijs/runtime";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { bareApp } from "./helpers/app.ts";
@@ -71,9 +72,10 @@ it("serves what the theme makes of the page to the host the mount is to have", a
 });
 
 it("answers the rules by themselves, for a tile that is rendered alone", async () => {
-  const app = cardApp();
+  const card: TileNode = { kind: "card", children: [] };
+  const app = bareApp({ root: () => card });
   const { html } = await renderToString(app);
-  expect(`<style>${renderStylesToString(app)}</style>${renderTileToString(app.root())}`).toBe(html);
+  expect(`<style>${renderStylesToString(app)}</style>${renderTileToString(card)}`).toBe(html);
 });
 
 it("serves the defaults the page has once it is mounted, and leaves one copy of them", async () => {
