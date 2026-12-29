@@ -19,6 +19,7 @@ import {
 import { callsBuiltin } from "../builtin-calls.ts";
 import type { PlaysWithoutKey } from "../loop-places.ts";
 import { type NestedScopes, nestedScopes } from "./nested-scopes.ts";
+import type { ReducerCallers } from "./payload-binds.ts";
 import type { ShownTheme } from "./theme.ts";
 import type { TileKinds, WrittenTexts } from "./tile-collect.ts";
 
@@ -59,7 +60,15 @@ export type KumikiError = {
    * is it or nearest to it, or one of the two is `panic`; `kumiki fix` reads it.
    */
   nearestSection?: string;
+  /**
+   * E0119 only: a link prefetches the reducer too, and the `route` slot is not the route that hands
+   * it; `kumiki fix` reads it to propose no rewrite.
+   */
+  prefetched?: true;
 };
+
+/** What a read of a name no call of the reducer can be relied on to fill is told. */
+export type UnfilledBind = Pick<KumikiError, "message" | "prefetched">;
 
 export function severityOf(d: Pick<KumikiError, "severity">): Severity {
   return d.severity ?? "error";
@@ -130,6 +139,8 @@ export type SymbolTable = {
   /** Names declared by `timer(d, name=N)` triggers — the `stop-timer` namespace. */
   timerNames: Set<string>;
   prefetchTargets: Set<string>;
+  /** What calls each reducer beside its trigger and a link's prefetch. */
+  reducerCallers: ReducerCallers;
   /** Names declared by `motion N = {…}` — the `motion` prop namespace. */
   motions: Set<string>;
   /** Names declared by `theme N = {…}` — the `app.theme` namespace. */
@@ -211,8 +222,8 @@ export type Ctx = {
   localBinders: Map<string, LocalBinder>;
   runReducerScope?: boolean;
   wildcardsReportedElsewhere?: boolean;
-  /** `prefetch`: bound only when a link's prefetch fires the reducer, and `{}` on its own trigger. */
-  routeBind: "bound" | "prefetch" | "unbound" | "no-payload";
+  /** The payload names no call of the reducer can be relied on to fill. */
+  unfilledBinds?: ReadonlyMap<string, UnfilledBind>;
   routeReadsSeen?: { name: string; pos: Pos }[];
   fragmentFnCallsSeen?: { name: string; pos: Pos }[];
   undeclaredInputReads?: Pos[];
@@ -324,7 +335,6 @@ export function pureScope(
   const ctx: Ctx = {
     kind: "slot-init",
     localBinds: new Set(),
-    routeBind: "no-payload",
     endedScopes: new Map(),
     nestedScopes: nestedScopes(...exprs),
     localTypes: new Map(),

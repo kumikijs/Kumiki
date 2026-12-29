@@ -92,13 +92,19 @@ describe("app.http: a status handler's trigger", () => {
     ],
     ["a ui event, its $event", "ui.click(B)", "$event.value", unfilled("$event")],
     ["a ui event, its $el", "ui.click(B)", "$el.id", unfilled("$el")],
-    ["tile.mount", "tile.mount(B)", "$el.id", unfilled("$el")],
-    ["app.start", "app.start", "$event.message", unfilled("$event")],
-    ["a timer", "timer(1s)", "$event.message", unfilled("$event")],
-    ["app.http-401", "app.http-401", "$event.message", unfilled("$event")],
-    ["an http effect's .err", "fetchMe.err($e, _)", "$event.message", unfilled("$event")],
   ])("reports %s when the body reads it", (_, trigger, read, message) => {
     expect(diagnosticsOf(program(trigger, "on-401", `session := ${read}`))).toEqual([message]);
+  });
+
+  it.each([
+    ["tile.mount", "tile.mount(B)", "$el.id"],
+    ["app.start", "app.start", "$event.message"],
+    ["a timer", "timer(1s)", "$event.message"],
+    ["app.http-401", "app.http-401", "$event.message"],
+    ["an http effect's .err", "fetchMe.err($e, _)", "$event.message"],
+  ])("leaves a read %s does not fill either to the reducer's own report", (_, trigger, read) => {
+    const src = program(trigger, "on-401", `session := ${read}`);
+    expect(checkSource(src).map((e) => e.code)).toEqual(["E0245"]);
   });
 
   it.each([

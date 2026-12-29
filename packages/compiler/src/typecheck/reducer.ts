@@ -49,8 +49,9 @@ import {
   checkPatternAgainstType,
   checkPatternBinds,
 } from "./patterns.ts";
+import { triggerBinds, unfilledBinds } from "./payload-binds.ts";
 import { refusedLiterals } from "./refused-literal.ts";
-import { bindsRoute, namedByHandler, outletFilled, subscriptionIds } from "./tile-collect.ts";
+import { namedByHandler, outletFilled, subscriptionIds } from "./tile-collect.ts";
 
 /** The scope a reducer's statements are checked in. */
 type ReducerCtx = Ctx & {
@@ -65,7 +66,7 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
     localTypes: new Map(),
     localBinders: new Map(),
     capsAvailable: new Set(sym.app?.caps ?? []),
-    routeBind: routeBindOf(r, sym),
+    unfilledBinds: unfilledBinds(r, sym),
     endedScopes: new Map(),
     nestedScopes: nestedScopes(r.do),
     endedInBody: new Set(),
@@ -196,8 +197,16 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
       }
     }
   }
-  ctx.localBinds.add("$el");
-  bindLocal(ctx, "$event", eventPayloadType(r.on));
+  // A prefetch target fired by its own trigger is handed no route, so its `$route` is typed only
+  // when that trigger is a route one too.
+  const types = {
+    $el: null,
+    $event: eventPayloadType(r.on),
+    $route: triggerBinds(r.on).has("$route") ? refType("Route") : null,
+  };
+  for (const [name, type] of Object.entries(types)) {
+    if (!ctx.unfilledBinds?.has(name)) bindLocal(ctx, name, type);
+  }
 
   const writtenRoots = new Set<string>();
   for (const stmt of r.do) checkStmt(stmt, sym, errors, ctx, writtenRoots);
@@ -273,13 +282,6 @@ function checkRoutePattern(r: ReducerDef, sym: SymbolTable, errors: KumikiError[
     message: `Reducer "${r.name}" subscribes to ${target.event}(${quoted}), but ${why}. ${declared}`,
     pos: target.pos,
   });
-}
-
-// A route trigger hands `$route` the route on every firing; a prefetch target on another trigger
-// is handed one only when the prefetch fires it.
-function routeBindOf(r: ReducerDef, sym: SymbolTable): Ctx["routeBind"] {
-  if (r.on.kind === "LifecycleEvent" && r.on.name.startsWith("route.")) return "bound";
-  return bindsRoute(r, sym) ? "prefetch" : "unbound";
 }
 
 /** The type a reducer's trigger hands `$event`, or `null` where the trigger declares none. */
