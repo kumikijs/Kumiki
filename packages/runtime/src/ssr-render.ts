@@ -177,14 +177,17 @@ export function renderTileToString(node: TileNode): string {
       return box(node, { type: "checkbox", checked: node.checked });
     case "switch":
       return box(node, { type: "checkbox", role: "switch", checked: node.checked });
-    case "radio":
+    case "radio": {
+      const bind = bindAttr(node);
       return box(node, {
         type: "radio",
-        name: node.group,
+        // Until the script runs, only a `name` makes a browser clear the others as one is chosen.
+        name: stringAttr(node.group) ?? (bind === undefined ? undefined : `kumiki:${bind}`),
         // The key the mounted radio writes, as an `<option>` carries its value's key.
         value: node.value === undefined ? undefined : valueKey(node.value),
         checked: node.selected,
       });
+    }
     case "select": {
       const bind = bindAttr(node);
       // A variant or record option is never the very object the slot holds, so
@@ -432,6 +435,8 @@ export function renderTileToString(node: TileNode): string {
           "data-kumiki-tile": "editable",
           contenteditable: editableMode(node.props),
           "data-kumiki-bind": bind,
+          // What a visitor's edit is told by, as an element keeps no record of the text it came with.
+          "data-kumiki-text": node.text ?? "",
         },
         escapeText(drawnText(node.text ?? "")),
       );

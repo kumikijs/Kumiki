@@ -24,6 +24,11 @@ function pageOf(
   return app;
 }
 
+/** A reducer that writes `slots` as the app starts. */
+const startingWith = (slots: Slots): Partial<AppShape> => ({
+  reducers: [lifecycleReducer("app.start", () => ({ slots, emits: [] }))],
+});
+
 type Start = (app: AppShape, root: HTMLElement, options?: MountOptions) => void;
 
 /** `app` served into the page, `visit` made of it, and the script started over it at last. */
@@ -309,11 +314,7 @@ describe("a served control the visitor changed before the script started", () =>
     const app = pageOf(
       { rows: ["x", "y"] },
       (live) => (live.rows as string[]).map(() => ({ kind: "input" })),
-      {
-        reducers: [
-          lifecycleReducer("app.start", () => ({ slots: { rows: ["new", "x", "y"] }, emits: [] })),
-        ],
-      },
+      startingWith({ rows: ["new", "x", "y"] }),
     );
     const root = await visited(app, (served) => typeInto(input(served), "for x"));
     expect(Array.from(root.querySelectorAll("input"), (el) => el.value)).toEqual(["", "", ""]);
@@ -323,11 +324,7 @@ describe("a served control the visitor changed before the script started", () =>
     const app = pageOf(
       { draft: "" },
       (live) => [{ kind: "input", bind: "draft", value: String(live.draft) }],
-      {
-        reducers: [
-          lifecycleReducer("app.start", () => ({ slots: { draft: "restored" }, emits: [] })),
-        ],
-      },
+      startingWith({ draft: "restored" }),
     );
     await visited(app, (served) => typeInto(input(served), "typed"));
     expect(app.live.draft).toBe("typed");
@@ -337,11 +334,7 @@ describe("a served control the visitor changed before the script started", () =>
     const app = pageOf(
       { note: "served" },
       (live) => [{ kind: "editable", bind: "note", text: String(live.note) }],
-      {
-        reducers: [
-          lifecycleReducer("app.start", () => ({ slots: { note: "restored" }, emits: [] })),
-        ],
-      },
+      startingWith({ note: "restored" }),
     );
     const root = await visited(app, () => {});
     expect(app.live.note).toBe("restored");
@@ -359,7 +352,7 @@ describe("a served control the visitor changed before the script started", () =>
           props: { disabled: live.locked === true },
         },
       ],
-      { reducers: [lifecycleReducer("app.start", () => ({ slots: { locked: true }, emits: [] }))] },
+      startingWith({ locked: true }),
     );
     const root = await visited(app, (served) => typeInto(input(served), "typed"));
     expect(app.live.draft).toBe("");
@@ -409,6 +402,149 @@ describe("a served control the visitor changed before the script started", () =>
     expect(input(first).value).toBe("typed");
   });
 
+  it.each<[string, TileNode, (root: HTMLElement) => void]>([
+    ["an input", { kind: "input" }, (root) => typeInto(input(root), "typed")],
+    [
+      "an editable",
+      { kind: "editable", text: "" },
+      (root) => {
+        control(root, "[contenteditable]").textContent = "typed";
+      },
+    ],
+  ])("is not entered in %s the start of the app made read-only", async (_, node, visit) => {
+    const app = pageOf(
+      { draft: "served", locked: false },
+      (live) => [
+        {
+          ...node,
+          [node.kind === "input" ? "value" : "text"]: String(live.draft),
+          bind: "draft",
+          props: { readonly: live.locked === true },
+        } as TileNode,
+      ],
+      startingWith({ locked: true }),
+    );
+    await visited(app, visit);
+    expect(app.live.draft).toBe("served");
+  });
+
+  it("sends nothing to a control that shows the entry already", async () => {
+    const onChange = vi.fn();
+    const app = pageOf(
+      { done: false, note: "" },
+      (live) => [
+        { kind: "check", checked: live.done === true, props: { onChange } },
+        { kind: "input", value: String(live.note), props: { onInput: onChange, onChange } },
+      ],
+      startingWith({ done: true, note: "same" }),
+    );
+    const root = await visited(app, (served) => {
+      tickBox(input(served, "[type=checkbox]"));
+      typeInto(input(served, "[type=text]"), "same");
+    });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input(root, "[type=checkbox]").checked).toBe(true);
+  });
+
+  it.each([
+    ["beside", ["promo", "terms"]],
+    ["in place of", ["promo"]],
+  ])("knows a box by its id where the start shows another %s it", async (_, shown) => {
+    const agreed: unknown[] = [];
+    const app = pageOf(
+      { shown: ["terms"] },
+      (live) =>
+        (live.shown as string[]).map((id) => ({
+          kind: "check",
+          checked: false,
+          props: { id, el: { id }, onChange: (el) => agreed.push(el.id) },
+        })),
+      startingWith({ shown }),
+    );
+    await visited(app, (served) => tickBox(input(served, "#terms input")));
+    expect(agreed).toEqual(shown.filter((id) => id === "terms"));
+  });
+
+  it("sends the change of a control whose value is not typed at once", async () => {
+    const onChange = vi.fn();
+    const app = pageOf({}, () => [{ kind: "input", type: "date", props: { onChange } }]);
+    await visited(app, (served) => {
+      input(served).focus();
+      typeInto(input(served), "2030-01-02");
+    });
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[string, (field: HTMLInputElement) => void]>([
+    [
+      "Enter is pressed",
+      (field) => field.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter" })),
+    ],
+    ["its form is submitted", (field) => field.form?.requestSubmit()],
+  ])("tells a field still being typed in that it changed as %s, once", async (_, leave) => {
+    const heard: string[] = [];
+    const app = pageOf({}, () => [
+      {
+        kind: "form",
+        props: { onSubmit: () => heard.push("submit") },
+        children: [
+          { kind: "input", props: { onChange: (el) => heard.push(`change ${el.value}`) } },
+        ],
+      },
+    ]);
+    const root = await visited(app, (served) => {
+      input(served).focus();
+      typeInto(input(served), "me@x.io");
+    });
+    leave(input(root));
+    expect(heard[0]).toBe("change me@x.io");
+    input(root).blur();
+    expect(heard.filter((event) => event !== "submit")).toHaveLength(1);
+  });
+
+  describe("in an editable", () => {
+    const text = (root: ParentNode) => control(root, "[contenteditable]");
+
+    it.each([
+      ["whose line breaks the parser rewrites", "a\r\nb", "a\r\nb"],
+      ["drawn from a value the client does not have", "of the server", ""],
+    ])("is told from the text of one %s", async (_, served, mounted) => {
+      const onInput = vi.fn();
+      let drawn = served;
+      const app = pageOf({}, () => [{ kind: "editable", text: drawn, props: { onInput } }]);
+      const root = await visited(
+        app,
+        (page) => {
+          page.innerHTML = page.innerHTML.replaceAll("\r\n", "\n");
+          drawn = mounted;
+        },
+        (started, target) => {
+          const handle = mount(started, target, { served: true });
+          onTestFinished(() => handle.dispose());
+        },
+      );
+      expect(onInput).not.toHaveBeenCalled();
+      expect(text(root).textContent).toBe(mounted);
+    });
+
+    it("keeps the lines, and the caret in the one it was in", async () => {
+      const app = pageOf({ memo: "" }, (live) => [
+        { kind: "editable", bind: "memo", text: String(live.memo) },
+      ]);
+      const root = await visited(app, (served) => {
+        const el = text(served);
+        el.focus();
+        el.innerHTML = "one<div>two</div>";
+        document.getSelection()?.collapse(el.querySelector("div")?.firstChild ?? null, 2);
+      });
+      expect(text(root).innerHTML).toBe("one<div>two</div>");
+      expect(app.live.memo).toBe("onetwo");
+      const caret = document.getSelection();
+      expect([caret?.focusNode?.textContent, caret?.focusOffset]).toEqual(["two", 2]);
+      expect(text(root).contains(caret?.focusNode ?? null)).toBe(true);
+    });
+  });
+
   it("records the write in an episode of its own, after those that start the app", async () => {
     const app = pageOf({ draft: "" }, (live) => [
       { kind: "input", bind: "draft", value: String(live.draft) },
@@ -425,5 +561,216 @@ describe("a served control the visitor changed before the script started", () =>
     const kinds = handle.episodes().map((episode) => episode.trigger.kind);
     expect(kinds[0]).toBe("ssr.hydrate");
     expect(kinds).toHaveLength(2);
+  });
+});
+
+type Row = { id: string; done: boolean };
+
+describe("the entries of a visitor in several rows", () => {
+  /** What a row's box hands its reducer to name the row by, and how the reducer finds the row. */
+  const byId = {
+    data: (row: Row) => ({ id: row.id }),
+    names: (row: Row, _: number, el: Record<string, unknown>) => row.id === el.id,
+  };
+  const byIndex = {
+    data: (_: Row, i: number) => ({ i }),
+    names: (_: Row, i: number, el: Record<string, unknown>) => i === el.i,
+  };
+
+  it.each([
+    { rows: "keyed rows", keyed: true, named: byId, labelled: false, land: ["a", "b", "d"] },
+    {
+      rows: "keyed rows named by index",
+      keyed: true,
+      named: byIndex,
+      labelled: false,
+      land: ["a", "b", "d"],
+    },
+    { rows: "rows with no key", keyed: false, named: byId, labelled: false, land: ["a", "b", "d"] },
+    // Nothing tells where the others went, so they are dropped and land on no other row.
+    {
+      rows: "labelled rows with no key named by index",
+      keyed: false,
+      named: byIndex,
+      labelled: true,
+      land: ["a"],
+    },
+  ])("land on their own in $rows that the first one moves", async ({
+    keyed,
+    named,
+    labelled,
+    land,
+  }) => {
+    for (const shown of [
+      (rows: Row[]) => [...rows].sort((a, b) => Number(a.done) - Number(b.done)),
+      (rows: Row[]) => rows.filter((row) => !row.done),
+    ]) {
+      const app = pageOf(
+        { rows: ["a", "b", "c", "d"].map((id) => ({ id, done: false })) },
+        (live) =>
+          shown(live.rows as Row[]).map((row, i, rows) => ({
+            kind: "check",
+            checked: row.done,
+            ...(keyed ? { key: row.id } : {}),
+            props: {
+              ...(labelled ? { label: row.id } : {}),
+              el: { value: row.done, ...named.data(row, i) },
+              onChange: (el) => {
+                const ticked = rows.find((other, at) => named.names(other, at, el));
+                app._setSlot(
+                  "rows",
+                  (app.live.rows as Row[]).map((other) =>
+                    other.id === ticked?.id ? { ...other, done: !other.done } : other,
+                  ),
+                );
+              },
+            },
+          })),
+      );
+      await visited(app, (served) => {
+        const boxes = served.querySelectorAll("input");
+        for (const at of [0, 1, 3]) tickBox(boxes[at] as HTMLInputElement);
+      });
+      expect((app.live.rows as Row[]).flatMap((row) => (row.done ? row.id : []))).toEqual(land);
+    }
+  });
+
+  it("do not undo what an earlier one did to them", async () => {
+    const app = pageOf({ all: false, row: false }, (live) => [
+      {
+        kind: "check",
+        checked: live.all === true,
+        props: { id: "all", onChange: () => setAll() },
+      },
+      {
+        kind: "check",
+        checked: live.row === true,
+        props: { onChange: () => app._setSlot("row", !app.live.row) },
+      },
+    ]);
+    const setAll = () => {
+      app._setSlot("all", true);
+      app._setSlot("row", true);
+    };
+    await visited(app, (served) => {
+      for (const box of served.querySelectorAll("input")) tickBox(box);
+    });
+    expect(app.live.row).toBe(true);
+  });
+});
+
+describe("what a visitor entered on a page the app has left", () => {
+  /** What the inputs hear in an app of two pages alike, `/` served and its two inputs filled in. */
+  const heardAcross = async (overrides: Partial<AppShape>, onHeard = (_: MountedApp) => {}) => {
+    const heard: string[] = [];
+    const page = (pattern: string): TileNode => ({
+      kind: "column",
+      children: ["first", "second"].map((name) => ({
+        kind: "input",
+        props: {
+          onInput: (el) => {
+            heard.push(`${pattern} ${name} ${el.value}`);
+            onHeard(app as MountedApp);
+          },
+        },
+      })),
+    });
+    const app: AppShape = bareApp({
+      caps: ["nav.push"],
+      routes: ["/", "/home"].map((pattern) => ({ pattern, tile: () => page(pattern) })),
+      ...overrides,
+    });
+    const { html } = await renderToString(app, { route: "/" });
+    Reflect.deleteProperty(app, "live");
+    const root = freshRoot();
+    root.innerHTML = html;
+    for (const field of root.querySelectorAll("input")) typeInto(field, "me");
+    const handle = mount(app, root, { served: true, router: "memory", initialPath: "/" });
+    onTestFinished(() => handle.dispose());
+    return heard;
+  };
+
+  const navigating = (path: string) =>
+    lifecycleReducer("app.start", () => ({
+      slots: {},
+      emits: [{ effect: "navigate", args: [{ path }] }],
+    }));
+
+  it("goes with it, as the start of the app moves on", async () => {
+    const start = navigating("/home");
+    expect(await heardAcross({ reducers: [start] })).toEqual([]);
+  });
+
+  it("goes with it, as another entry moves on", async () => {
+    const heard = await heardAcross({}, (app) => app._navigate("/home"));
+    expect(heard).toEqual(["/ first me"]);
+  });
+
+  it("is kept as the start of the app writes to the query alone", async () => {
+    const start = navigating("/?tab=2");
+    expect(await heardAcross({ reducers: [start] })).toEqual(["/ first me", "/ second me"]);
+  });
+});
+
+describe("what a browser does to a served page on its own", () => {
+  const served = async (...nodes: TileNode[]) => {
+    const { html } = await renderToString(pageOf({}, () => nodes));
+    const root = freshRoot();
+    root.innerHTML = html;
+    return root;
+  };
+
+  it("does not put back by position what a control with no name held", async () => {
+    const root = await served(
+      { kind: "input" },
+      { kind: "input", props: { auto_complete: "email" } },
+      { kind: "textarea" },
+      { kind: "check", checked: false },
+      { kind: "switch", checked: false },
+      { kind: "slider" },
+      { kind: "select", options: [] },
+      { kind: "radio", value: 1 },
+      { kind: "radio", value: 1, group: "g" },
+    );
+    const controls = [...root.querySelectorAll("input, textarea, select")];
+    expect(controls.map((el) => el.getAttribute("autocomplete"))).toEqual([
+      "off",
+      "email",
+      ...Array(6).fill("off"),
+      null,
+    ]);
+  });
+
+  it("clears the radio chosen before of those with one bind", async () => {
+    const [first, second, other] = (
+      await served(
+        { kind: "radio", bind: "size", value: "s" },
+        { kind: "radio", bind: "size", value: "l" },
+        { kind: "radio", bind: "rows", bindPath: [{ at: 0 }, "size"], value: "s" },
+      )
+    ).querySelectorAll("input");
+    expect(first?.name).toBe(second?.name);
+    expect(first?.name).not.toBe("");
+    expect(other?.name).not.toBe(first?.name);
+  });
+
+  // Safari puts the state of a textarea and a select back by position, `autocomplete="off"` or not.
+  it.each([
+    ["back_forward", [["one"], ["", ""]]],
+    ["reload", [["one"], ["one", ""]]],
+  ])("does not have a textarea's text taken for the visitor's after a %s", async (type, want) => {
+    vi.spyOn(performance, "getEntriesByType").mockReturnValue([
+      { type } as PerformanceNavigationTiming,
+    ]);
+    onTestFinished(() => void vi.restoreAllMocks());
+    const texts = [];
+    for (const rows of [1, 2]) {
+      const app = pageOf({}, () =>
+        Array.from({ length: rows }, () => ({ kind: "textarea", value: "" })),
+      );
+      const root = await visited(app, (page) => typeInto(control(page, "textarea"), "one"));
+      texts.push(Array.from(root.querySelectorAll("textarea"), (el) => el.value));
+    }
+    expect(texts).toEqual(want);
   });
 });

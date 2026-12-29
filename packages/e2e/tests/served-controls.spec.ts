@@ -19,10 +19,15 @@ slot level  : Int  = 5
 slot memo   : Text = "memo"
 slot code   : Text where len-lt(4) = "ab"
 slot files  : Text = ""
+slot sent   : Text = ""
 
+reducer email on=ui.change(Email) do= sent := $event.value
+reducer send  on=ui.submit(SignUp) do= sent := "sent " + sent
 reducer chose on=ui.change(Upload) do= files := match $event.files.head with | Some(f) -> f.name | None -> ""
 
 tile Upload = input(type="file", id="upload", aria-label="Upload")
+tile Email  = input(type="email", id="email", aria-label="Email")
+tile SignUp = form(Email)
 tile Held   = text(draft + "|" + note + "|" + agreed.show + "|" + loud.show + "|" + size.show + "|" + pick + "|" + level.show + "|" + memo + "|" + code + "|" + files) {id: "held"}
 tile App = column(
     input(bind=draft, id="draft", aria-label="Draft"),
@@ -37,6 +42,8 @@ tile App = column(
     input(bind=code, id="code", aria-label="Code"),
     input(id="loose", aria-label="Loose"),
     Upload,
+    SignUp,
+    text(sent) {id: "sent"},
     Held)
 app Served
     caps   = []
@@ -57,7 +64,7 @@ function script(options: { exportApp?: boolean }): string {
   return compiled.js;
 }
 
-/** Opens the page the server renders, and answers what lets its script arrive. */
+/** Opens the page the server renders, and answers what lets its script arrive, on each visit. */
 async function openServed(page: Page): Promise<() => Promise<void>> {
   const module = (await import(
     `data:text/javascript,${encodeURIComponent(script({ exportApp: true }))}`
@@ -69,15 +76,16 @@ async function openServed(page: Page): Promise<() => Promise<void>> {
     bootstrapEpisode: snapshot.bootstrap,
   }).replaceAll("<", "\\u003c");
   let arrive = (): void => {};
-  const arrived = new Promise<void>((resolve) => {
-    arrive = resolve;
-  });
+  let arrived: Promise<void> | undefined;
   await page.route("http://kumiki.local/**", async (route) => {
     const { pathname } = new URL(route.request().url());
     if (pathname === "/") {
+      arrived = new Promise((resolve) => {
+        arrive = resolve;
+      });
       await route.fulfill({
         contentType: "text/html",
-        body: `<!doctype html><meta charset="utf-8"><title>Served</title><div id="root">${html}</div><script>globalThis.__kumikiMount = ${seam}</script><script type="module" src="/app.js"></script>`,
+        body: `<!doctype html><meta charset="utf-8"><title>Served</title><div id="root">${html}</div><script>globalThis.__kumikiMount = ${seam}</script><script type="module" async src="/app.js"></script>`,
       });
     } else if (pathname === "/app.js") {
       await arrived;
@@ -86,8 +94,8 @@ async function openServed(page: Page): Promise<() => Promise<void>> {
   });
   // The document is not done loading while its script is on the way.
   await page.goto("http://kumiki.local/", { waitUntil: "commit" });
-  const root = await page.locator("#held").elementHandle();
   return async () => {
+    const root = await page.locator("#held").elementHandle();
     arrive();
     await page.waitForFunction((el) => !el?.isConnected, root);
   };
@@ -156,4 +164,46 @@ test("a page nobody touched starts as it was served", async ({ page }) => {
   const arrive = await openServed(page);
   await arrive();
   await expect(held(page)).toHaveText(UNTOUCHED);
+});
+
+test("the lines typed in an editable are kept", async ({ page }) => {
+  const arrive = await openServed(page);
+  await page.locator("#memo").click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("next li");
+  await arrive();
+  await page.keyboard.type("ne");
+  await expect(page.locator("#memo")).toHaveText("memo\nnext line", { useInnerText: true });
+});
+
+test("of two radios chosen one after the other, the last is kept", async ({ page }) => {
+  const arrive = await openServed(page);
+  await page.getByLabel("Large").check();
+  await page.getByLabel("Small").check();
+  await arrive();
+  await expect(held(page)).toHaveText(UNTOUCHED);
+  await expect(page.getByLabel("Small")).toBeChecked();
+});
+
+test("Enter submits what was typed before the script arrived", async ({ page }) => {
+  const arrive = await openServed(page);
+  await page.locator("#email").click();
+  await page.keyboard.type("me@x.io");
+  await arrive();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#sent")).toHaveText("sent me@x.io");
+});
+
+test("what a browser puts back as the visitor comes back is no entry", async ({ page }) => {
+  const arrive = await openServed(page);
+  await arrive();
+  await page.locator("#draft").fill("left behind");
+  await page.getByLabel("Agreed").check();
+  await page.goto("http://kumiki.local/elsewhere");
+  await page.goBack({ waitUntil: "domcontentloaded" });
+  await expect(page.locator("#draft")).toHaveValue("");
+  await arrive();
+  await expect(held(page)).toHaveText(UNTOUCHED);
+  await expect(page.getByLabel("Agreed")).not.toBeChecked();
 });

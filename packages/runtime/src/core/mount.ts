@@ -207,7 +207,6 @@ export function mountCore(
 
   options.applyAppMeta?.(app);
   const served = options.hydrate === true || options.served === true;
-  const handEntries = served ? options.keepEntries?.(app, target, snapshot) : undefined;
   const titlePage = options.titlePages?.(app, served);
 
   type MountView = AppView & {
@@ -253,7 +252,7 @@ export function mountCore(
   const asRun = autoFocus?.asRun ?? ((body: () => void): void => body());
   const attach = (into: HTMLElement, served: boolean): MountHandle => {
     const view = newView(into, served);
-    const handEntries = served ? options.keepEntries?.(app, into, undefined) : undefined;
+    const handEntries = served ? options.keepEntries?.(app, into) : undefined;
     views.push(view);
     registerAppRoot(into, app);
     theming?.enter(app, into);
@@ -679,9 +678,11 @@ export function mountCore(
   };
   // What threw resolving the route the app opens on, until it is reported.
   let unresolved: StartFailure | undefined;
+  let handEntries: (() => void) | undefined;
   try {
     registerAppRoot(target, app);
     unresolved = navigation?.start();
+    if (served) handEntries = options.keepEntries?.(app, target);
     let lastPanics: RenderPanicSink | undefined;
     if (bootstrap) {
       episode?.ingestBootstrap(bootstrap);
