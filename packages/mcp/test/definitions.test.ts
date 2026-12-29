@@ -361,12 +361,18 @@ describe("ownership locks", () => {
       ["kumiki_remove", { path: file, name: "reducer.reset", cascade: true }],
       ["kumiki_rename", { path: file, name: "tile.ResetBtn", newName: "ClearBtn" }],
       ["kumiki_edit", { path: file, name: "tile.IncBtn", patch: { find: '"+"', replace: '"++"' } }],
+      [
+        "kumiki_patch_apply",
+        { path: file, ops: [{ op: "remove", layer: "reducer", name: "reset", cascade: true }] },
+      ],
     ];
     await withClient(async (client) => {
       for (const [tool, args] of calls) {
         const res = await call(client, tool, args);
         expect(res.isError, tool).toBe(true);
-        expect(errorMessage(res.body), tool).toBe(message);
+        expect(errorMessage(res.body), tool).toBe(
+          tool === "kumiki_patch_apply" ? `patch apply rejected: ${message}` : message,
+        );
         // Its own kind, so a client tells it from a lock violation or a rejected write.
         expect(JSON.parse(res.body).error.kind, tool).toBe("lock-file");
       }

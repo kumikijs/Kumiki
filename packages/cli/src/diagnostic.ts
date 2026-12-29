@@ -6,6 +6,7 @@ import {
   severityOf,
   toJsonDiagnostic,
 } from "@kumikijs/compiler";
+import { isProgramDirectory } from "@kumikijs/compiler/node";
 import { definitionAt, type Store } from "./store.ts";
 
 /** A `line:col` a message names, such as where E0103's name is declared later. */
@@ -25,8 +26,11 @@ export function formatDiagnostic(d: KumikiError): string {
 
 /** A diagnostic in JSON that says where it is without the program at hand. */
 export type ProgramDiagnostic = JsonDiagnostic & {
-  /** From the program's directory, which for a program in one file is the one the file is in. */
-  file: string;
+  /**
+   * From the program's directory, which for a program in one file is the one the file is in; absent
+   * where the place is in none of a program's several.
+   */
+  file?: string;
   /** Its qualified name; absent where the place is in none, or the program did not parse. */
   definition?: string;
 };
@@ -38,7 +42,7 @@ export function diagnosticInProgram(
   d: KumikiError,
 ): ProgramDiagnostic {
   const {
-    file = basename(path),
+    file = isProgramDirectory(path) ? undefined : basename(path),
     line,
     col,
     severity,
@@ -53,7 +57,7 @@ export function diagnosticInProgram(
     code,
     kind,
     message,
-    file,
+    ...(file === undefined ? {} : { file }),
     line,
     col,
     ...(at ? { definition: `${at.layer}.${at.name}` } : {}),

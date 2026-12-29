@@ -14,6 +14,7 @@ import {
   patchRevert,
   readOpLog,
   removeDef,
+  removeDefs,
   renameDef,
   replaceDef,
   viewDef,
@@ -21,7 +22,7 @@ import {
 import { check } from "@kumikijs/compiler";
 import { app } from "@kumikijs/examples";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addDefs, removeSet } from "../src/mutate/verbs.ts";
+import { addDefs } from "../src/mutate/verbs.ts";
 import { writeLockPath } from "../src/write-lock.ts";
 import { NO_PROGRAM, renamed, seed, seedCopy } from "./helpers/files.ts";
 import { lastOp } from "./helpers/op-log.ts";
@@ -313,14 +314,14 @@ describe("parallel op merge", () => {
   });
 });
 
-describe("the write verbs history replays, called outside any write lock", () => {
+describe("a write verb called outside any write lock", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
   it.each([
     ["addDefs", (path: string) => addDefs(path, [{ layer: "slot", name: "extra", body: "N = 0" }])],
-    ["removeSet", (path: string) => removeSet(path, ["tile.ResetBtn"], false)],
+    ["removeDefs", (path: string) => removeDefs(path, ["tile.ResetBtn"], false)],
   ] as const)("%s takes the write lock itself, so it waits on a writer holding it", (_, verb) => {
     vi.stubEnv("KUMIKI_WRITE_LOCK_WAIT_MS", "200");
     const path = seedCopy(COUNTER);

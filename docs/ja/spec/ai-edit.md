@@ -49,7 +49,7 @@ Kumiki のプログラムはテキストである。1 つの `.kumiki` ファイ
 | `rename` | `<file> <qname> <new-name>` | — | 定義とそれへの参照の名前を変える（§9.2.2） |
 | `edit` | `<file> <qname> [patch-json]` | `--patch-file <path>` | 定義のテキストの一部を変える（§9.2.2） |
 | `patch apply` | `<file> <ops-file>` | — | 複数の op を 1 つの書き込みとして適用する（§9.2.2） |
-| `patch revert` | `<file> <op-id>` | — | 記録された op を取り消す（§9.2.2） |
+| `patch revert` | `<file> <op-id>...` | — | 記録された op を取り消す（§9.2.2） |
 | `lock` | `<file> <agent-id> <pattern>` | — | 定義をエージェントのものとして確保する（[§9.8.3](#_9-8-3-task-boundaries)） |
 | `unlock` | `<file> <agent-id>` | — | エージェントのロックを解放する（[§9.8.3](#_9-8-3-task-boundaries)） |
 | `fix` | `<file> [code]` | `--apply`, `--auto-patch <test-name>` | 修復を提案する、または書き込む（§9.2.4） |
@@ -89,7 +89,7 @@ kumiki edit app.kumiki reducer.inc --patch-file patch.json         # patch を�
 kumiki rename app.kumiki slot.step stride               # 定義とそれへの参照の名前を変更
 kumiki remove app.kumiki slot.stride reducer.inc        # 削除。複数なら 1 つの op（ほかの定義からの参照があれば失敗）
 kumiki patch apply app.kumiki ops.jsonl                 # 複数の op を 1 つの書き込みとして適用（1 行に JSON の op 1 つ）
-kumiki patch revert app.kumiki op_01MAYYWQ9JZ9QBQSJTYQP8PSFA   # その id の op を取り消し
+kumiki patch revert app.kumiki op_01MAYYWQ9JZ9QBQSJTYQP8PSFA   # その id の op を取り消し。複数なら 1 つの書き込みで
 ```
 
 複数行の body（reducer の `do=` ブロック、fn の複数行 RHS 等）は `--body-file` を使うこと — 位置引数の形は空白1つで join されるため、改行やタブ幅は失われる。`--body-file` と位置引数 body を同時指定すると相互排他エラーとして拒否される。
@@ -135,6 +135,10 @@ replace rejected: Validation failed: it would add 1 error; nothing was written (
 ```
 
 拒否されたバンドルは、原因の op を名指しする。定義が無い、テキストが構文解析できないなどで実行できない op は、その位置で示される：`patch apply rejected: op 2 (replace slot.missing): Definition "slot.missing" not found`。名前が読むものの規則は op ごとに、前の op が残したプログラムに対して、バンドルの前からそこにあった名前について働く。バンドルの op が書いた名前は最後の op が残すものを読み、後の op が書く定義で何を読むかはその op が決める。この拒否も op を名指しし、その op の前での名前の位置を示す：`patch apply rejected: op 2 (add fn.random): reducer.go names random at 2:40, …`。op が残すエラーの後ろには、そのエラーがどの op からあるかと、それとは別の op であれば、エラーのある定義を最後に書いた op が続く：`new: E0201 at 2:37 in reducer.inc: … [op 1 (replace slot.n)]`。
+
+op は、自分が削除する定義への参照を残してもよい。`remove slot.n` は、その slot を読む reducer の `replace` の後だけでなく前にも置ける。バンドルのどの op も書き直さなかった参照は、バンドルが増やすエラーになり、その `remove` が原因の op として示される。
+
+id を複数渡した `patch revert` も、それらの op を 1 つの書き込みとして、同じ規則で取り消す。互いを必要とする op のバンドルはこの方法で取り消す。id を 1 つずつ渡すと、2 つの revert の間のプログラムは、バンドルにすることで書かずに済ませたプログラムそのものになるからである。最後に記録された op から取り消すので、id の順序は問わない。revert はそれぞれ 1 つの op としてログに残り、すべてが書き込まれるか、1 つも書き込まれないかのどちらかである。拒否は、revert を取り消す対象の op で示す：`new: E0201 at 2:37 in reducer.inc: … [revert of op_…]`。
 
 書き込み op は自身が触れる定義を変え、ファイルの残りは改行も含めてそのまま残す。op が書かない行はそれぞれ自分の改行（`\n` または `\r\n`、[§1.2](./language.md#_1-2-字句)）を保つ。例外はファイル末尾の行を削除する場合だけで、そのときはその直前の改行も一緒に消える。op が書く改行 — body の行と行の間、追加する定義の前後 — はすべてそのファイルの改行、すなわちファイル中の最初の改行（改行が 1 つも無ければ `\n`）になる。与えられた body や patch の中の改行も同じく書かれるので、CRLF で保存した body ファイルが LF のファイルに CRLF を持ち込むことはない。したがって CRLF で保存されたファイルに対する `rename` は、リネームした名前とその参照だけを変えて行末は変えず、`add` は CRLF の行を追記する。`patch apply` も同じ verb を通して書き込み、`patch revert` も同じように改行を書く。
 
@@ -322,7 +326,7 @@ kumiki remove app.kumiki reducer.go tile.B
 
 cascade の、または複数の名前の `remove` op は、取り除いたすべての定義を `removed` に列挙し（要求された定義が先頭）、それぞれの本体を `bodies` に記録する。その op を `kumiki patch revert` すると、それらすべてを **1 つの** `add` op として復元する：最初に要求された定義がその `layer` / `name` / `body` になり、ほかの定義はその `with` リストになる。本体は remove に記録されたものなので、その時点でファイルにあったものである。rename が依存元を書き換えて新しい本体を記録しなかった場合も同じである。各定義は remove が記録した `text` として、直前にあった定義（`after`。その後の rename が与えた名前で探す）の終わり、またはファイルの先頭から `gap` 行後に書き戻されるので、remove の直後にそれを revert するとファイルは remove の前のとおりに戻る。ただし他の定義と行を共有していた定義は別で、独立した行に戻る。その行を始めていた定義なら共有していた行の前に、そうでなければ後に入る。共有していた行の末尾のコメントは、その行に残った定義とともに残る。remove がその行のすべての定義を取り除くときは、最後に取り除く定義がその時点で行を占めているので、その `text` はコメントも含めた行全体になり、コメントはその定義とともに戻る：`slot step : Int = 2   reducer inc on=ui.click(IncBtn) do= count := count + step  # note` という行で `remove slot.step --cascade` を revert すると、`slot step : Int = 2` が独立した行に、`reducer inc on=ui.click(IncBtn) do= count := count + step  # note` がその次の行に書かれる。直前にあった定義と次の定義の間の行が今はそれより少なければ、次の定義とその上のコメント行のすぐ上に入る。ファイルがその行より前で終わっていれば、そこまでの行は空行として書かれ、定義は `last` を記録していない限り改行で終わる。直前にあった定義がもうファイルに無ければ、それを取り除いた `remove` が記録した、その定義があった位置からさらに `gap` 行後に入る（その位置の定義も無ければ、さらに同じようにたどる）ので、remove を古い順に revert しても新しい順と同じく元の位置に戻る。直前にあった定義が手で消されたか、`text` が存在する前に記録された op で消されたために、それがあった位置をどの `remove` も記録していないときに限り、`add` が書くのと同じくファイルの末尾に入る。`text` が存在する前に記録された `remove` は、各本体を `add` と同じくファイルの末尾に書く。`bodies` が存在する前に記録された `remove` は、remove より前に op ログがその名前について記録した最後の本体にフォールバックする。どれか 1 つでも見つからなければ、revert は何も書き込まずに `1` で終了し、復元できなかった定義を名指しする。`removed` なしで記録された cascade は、何を取り除いたかが不明なので拒否される。revert が部分的な復元を成功として報告することはない。
 
-その `add` を revert すると、それが追加した集合、すなわち名前付きの定義と `with` のすべての要素を、ちょうどそのとおりに取り除く。現在その定義を参照しているものから集合を導き直すことはしないので、もう依存していない要素も取り除かれる。その後に rename された要素は新しい名前で取り除かれる（[§9.5.3](#_9-5-3-names-at-display-time)）。要素がもうファイルにない（その後に remove された）場合、集合の外の定義が要素を参照している場合は、何も書き込む前に拒否される。エラーはそのような参照をそれぞれ `<外の定義> references <要素>` として名指しする。要素が他のエージェントにロックされている場合も、他の op と同じく拒否される（[§9.8.3](#_9-8-3-task-boundaries)）：ファイルはバイト単位で元のままで、op は記録されない。復元する `add` が戻す各定義についても同じである。`removed` を持つ `remove` を `patch apply` した場合も同じく、記録された集合を同じ拒否条件のもとで取り除く。
+その `add` を revert すると、それが追加した集合、すなわち名前付きの定義と `with` のすべての要素を、ちょうどそのとおりに取り除く。現在その定義を参照しているものから集合を導き直すことはしないので、もう依存していない要素も取り除かれる。その後に rename された要素は新しい名前で取り除かれる（[§9.5.3](#_9-5-3-names-at-display-time)）。要素がもうファイルにない（その後に remove された）場合、集合の外の定義が要素を参照している場合は、何も書き込む前に拒否される。エラーはそのような参照をそれぞれ `<外の定義> references <要素>` として名指しする。要素が他のエージェントにロックされている場合も、他の op と同じく拒否される（[§9.8.3](#_9-8-3-task-boundaries)）：ファイルはバイト単位で元のままで、op は記録されない。復元する `add` が戻す各定義についても同じである。`removed` を持つ `remove` を `patch apply` した場合も同じく、記録された集合を同じ拒否条件のもとで取り除く。ただし、集合の外からの参照を片付けるのはバンドルである（[§9.2.2](#_9-2-2-write-commands)）。
 
 ## 9.5 hash 計算と参照解決
 
@@ -346,7 +350,7 @@ hash にはどの定義の名前も含まれない。定義自身の名前は除
 プログラムのテキストは定義を名前で参照し、op ログも同じである。名前が何を指すかは、verb が必要とするたびに、チェッカとビルドの規則でプログラムから読み取られる：
 
 - tile の位置に書いた名前（`column(leaf)`）は、slot や `fn` が同じ名前を持っていてもその名前の tile を指し、値の位置（`text(leaf)`）では値を指す（[言語 §1.7.1](./language.md#_1-7-1-構文)）ので、`refs`・`rename`・`remove --cascade` はチェッカとビルドがそこで解決する定義に従う
-- tile の位置（`when` / `if` / `for` / `match` の腕、コンテナの子、tile の本体、tile-test の `expect`）では、プログラムが定義する tile が持たない名前はその名前の slot か `fn` を指し、チェッカはそこでそれを tile でない値として報告する（[E0128](./errors.md#e0128-value-as-child)）。単独で書いた builtin tile の名前も、slot か `fn` がその名前を持てばそれを指す（`slot divider` の横の `when(c, divider)`）。呼び出しや prop ブロックを付けると（`divider()`）builtin で、何も指さない。その名前のスコープ内の束縛はローカルで、これも何も指さない。よって `refs` はその読みを挙げ、`rename` はそれを書き換える：rename は引き続き拒否されるが、古い名前への E0105 ではなく、新しい名前でのプログラム自身の E0128 による。プログラムが定義する tile が持つ新しい名前は、その読みがその tile を読むようになるのでそれより前に拒否され、読みが呼び出しのときは builtin tile の名前も同じである（`twice()` が `divider()` になる）（§9.2.2）
+- tile の位置（`when` / `if` / `for` / `match` の腕、コンテナの子、tile の本体、tile-test の `expect`）では、プログラムが定義する tile が持たない名前はその名前の slot か `fn` を指し、チェッカはそこでそれを tile でない値として報告する（[E0128](./errors.md#e0128-value-as-child)）。単独で書いた builtin tile の名前も、slot か `fn` がその名前を持てばそれを指す（`slot divider` の横の `when(c, divider)`）。呼び出しや prop ブロックを付けると（`divider()`）builtin で、何も指さない。その名前のスコープ内の束縛はローカルで、これも何も指さない。よって `refs` はその読みを挙げ、`rename` はそれを書き換える：rename は書き込まれ、もとからあったプログラム自身の E0128 を、新しい名前で、まだ残っているエラーとして挙げる。プログラムが定義する tile が持つ新しい名前は、その読みがその tile を読むようになるのでそれより前に拒否され、読みが呼び出しのときは builtin tile の名前も同じである（`twice()` が `divider()` になる）（§9.2.2）
 
 ### 9.5.3 表示時の名前 {#_9-5-3-names-at-display-time}
 
@@ -375,7 +379,7 @@ op ログは、op を記録した時点の名前で定義を指し、`view --his
 ]
 ```
 
-各診断は[エラー](./errors.md#エラーの形)のフィールドを持ち、位置は `line` と `col`、`severity` は必ずある。加わるフィールドは 2 つである。`file` は診断のあるファイルで、プログラムのディレクトリからのパス、または 1 ファイルのプログラムならその名前である。`line` はそのファイルの先頭から数える。`definition` は診断のある定義の修飾名で、`view`・`replace`・`edit` がそのまま受け取る。構文解析できないプログラムや `app` の無いプログラムの診断のように、位置がどの定義の中でもなければ、このフィールドは無い。warning はエラーより先に並ぶ。
+各診断は[エラー](./errors.md#エラーの形)のフィールドを持ち、位置は `line` と `col`、`severity` は必ずある。加わるフィールドは 2 つである。`file` は診断のあるファイルで、プログラムのディレクトリからのパス、または 1 ファイルのプログラムならその名前である。`line` はそのファイルの先頭から数える。`app` の無いディレクトリの `E0003` のように、プログラムのものであってどのファイルのものでもない診断には `file` が無い。`definition` は診断のある定義の修飾名で、`view`・`replace`・`edit` がそのまま受け取る。構文解析できないプログラムや `app` の無いプログラムの診断のように、位置がどの定義の中でもなければ、このフィールドは無い。warning はエラーより先に並ぶ。
 
 修復はフィールドに含まれない。`kumiki fix app.kumiki` が、対象の診断の下に提案する。
 
@@ -520,7 +524,7 @@ kumiki lock app.kumiki agent-1 'slot.todos*,reducer.todo-*'
 
 ディスク上のプログラムは、1 つの `.kumiki` ファイルか、プログラムのファイルを収めた、名前が `.kumiki` で終わるディレクトリである（[言語コア §1.1.2](./language.md#_1-1-2-the-files-of-a-program)）。すべての verb と、MCP ツールの `path` は、どちらも受け取る。ディレクトリでは次の点が違う：
 
-- **位置はファイルを含む。** `kumiki list` は `slot     filter  (tasks/filter.kumiki:3-3)` と出力し、`kumiki refs` はファイルのパスとその中の行を出力する。診断は `error E0103 undef-ref at tasks/filter.kumiki:9:14: …` となる。JSON の診断は、ディレクトリからのパスを `file` に持ち、`line` はそのファイルの中での行である。
+- **位置はファイルを含む。** `kumiki list` は `slot     filter  (tasks/filter.kumiki:3-3)` と出力し、`kumiki refs` はファイルのパスとその中の行を出力する。診断は `error E0103 undef-ref at tasks/filter.kumiki:9:14: …` となる。JSON の診断は、ディレクトリからのパスを `file` に持ち、`line` はそのファイルの中での行である。どのファイルのものでもない診断には `file` が無い。
 - **`add` は定義を書くファイルを受け取る。** `kumiki add app.kumiki slot filter 'Text = ""' --file tasks/filter.kumiki` のように指定し、`kumiki_add` では `file` に渡す。値はディレクトリからのパスで、`.kumiki` で終わり、`.` で始まる名前を含まない。定義はそのファイルの末尾に書かれる。まだ無いファイルは、途中のディレクトリも含めて作られる。指定しなければ op は拒否され、メッセージが今あるファイルを並べる。1 ファイルのプログラムにはファイルの選択肢が無いので、`--file` は拒否される。
 - **ほかの書き込み op は定義の名前で動く。** `replace`・`edit`・`rename`・`remove`・`fix` は、変更する箇所があるファイルをそれぞれ書き換え、ほかのファイルには触れない。最後の定義が削除されたファイルは、空のまま残る。
 - **書き込みはディレクトリに対して行い、その中のファイルに対しては行わない。** プログラムのディレクトリにあるファイルを渡すと、書き込み op・`lock`・`unlock` は拒否され、メッセージがディレクトリの名前を示す。そのファイルを対象にするロックと op ログはディレクトリのものであり、ほかのファイルがそのファイルの定義を名前で参照しているからである。`package.json` のあるディレクトリは、名前にかかわらず、ここではプロジェクトとして扱う。
