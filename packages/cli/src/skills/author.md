@@ -172,7 +172,9 @@ Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` exp
 - **Lambdas** use positional binders: `$1`, `$2` (`$2` is the value when iterating a `Map`).
 - **A password or a token goes in a `volatile` slot** (`slot password : Text volatile = ""`): the
   episode log hides its text, and a hot reload drops it.
-- **Events** carry `$el` (the element's data), `$event`, and in route reducers `$route`.
+- **Events**: a `ui.*` reducer reads `$el` (the element's data) and `$event`, `app.error` reads
+  `$event`, and a route reducer `$route`. No other trigger carries one (`E0245`, `E0119`): an effect
+  hands over what its trigger names, `on=load.ok($value, $input)`, and the rest read a slot.
 - **Form validation lives in the type.** Put the rule on the slot or record field
   (`Text where nonempty`, `Int where between(13, 120)`), bind the input, and show
   `error(field=…)` beside it; the form's `ui.submit` reducer runs only when every bound field

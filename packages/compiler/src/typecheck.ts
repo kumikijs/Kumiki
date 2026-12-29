@@ -33,6 +33,7 @@ import { checkEffect } from "./typecheck/effect.ts";
 import { checkFn } from "./typecheck/fn.ts";
 import { checkUndeclaredIntLiterals } from "./typecheck/int-literal.ts";
 import { checkMotion } from "./typecheck/motion.ts";
+import { reducerCallers } from "./typecheck/payload-binds.ts";
 import { checkReducer, elReads } from "./typecheck/reducer.ts";
 import { routeChainResolver } from "./typecheck/route-chain.ts";
 import { checkSlot } from "./typecheck/slot.ts";
@@ -116,12 +117,13 @@ export function check(
 export function symbolsOf(
   program: Program,
   iconDomain: Set<string> = new Set(),
-): { sym: SymbolTable; errors: KumikiError[] } {
+): { sym: SymbolTable; errors: KumikiError[]; index: DefIndex } {
   const errors: KumikiError[] = [];
   // Registered before anything reads them: the kinds below are worked out once per tile and kept.
   const tiles: ReadonlyMap<string, TileDef> = new Map(
     program.defs.flatMap((d) => (d.kind === "TileDef" ? [[d.name, d] as const] : [])),
   );
+  const index = buildDefIndex(program);
   const sym: SymbolTable = {
     types: new Map(STDLIB_TYPES.map((t) => [t.name, t])),
     slots: new Map(),
@@ -131,6 +133,7 @@ export function symbolsOf(
     effects: new Map(),
     timerNames: new Set(),
     prefetchTargets: new Set(),
+    reducerCallers: reducerCallers(program, index),
     motions: new Set(),
     themes: new Set(),
     shownThemes: shownThemes(
@@ -207,7 +210,7 @@ export function symbolsOf(
     if (def.kind === "TileDef") collectPrefetchTargets(def.body, sym.prefetchTargets);
   }
 
-  return { sym, errors };
+  return { sym, errors, index };
 }
 
 function checkAll(
@@ -215,8 +218,7 @@ function checkAll(
   registeredCaps: RegisteredCapabilities,
   iconDomain: Set<string>,
 ): KumikiError[] {
-  const { sym, errors } = symbolsOf(program, iconDomain);
-  const index = buildDefIndex(program);
+  const { sym, errors, index } = symbolsOf(program, iconDomain);
   sym.fnLoops = nodesOnCycles(sym.fns.keys(), fnEdges(sym, index));
   const routeChain = routeChainResolver(sym);
   for (const def of program.defs) {
