@@ -390,7 +390,7 @@ A slow answer to an older request can come after the answer to a newer one. What
 | `throttle(d)` | It goes on. Inside the window the newer emit is dropped, and after it both deliver their results. |
 | `once` | It goes on. An emit of the same input is dropped, and one of another input delivers its own result. |
 
-A read is an effect of `http.get`, `storage.read`, `session.read`, `indexed.read`, `clipboard.read` or `geo.read`. Every other capability counts as a write, one that `kumiki.caps.json` registers included, since it may change something, and a change is not to be given up halfway because another one follows.
+A read is an effect of `http.get`, `storage.read`, `session.read`, `indexed.read`, `clipboard.read` or `geo.read`. Every other capability counts as a write, one that `kumiki.caps.json` registers included, since it may change something, and a change is not to be given up halfway because another one follows. A read that the program cancelled before the newer request launched is over by then: its `.err` reducer runs as [6.4.1](#_6-4-1-behavior) says, and its id does not name the newer request.
 
 So a search that asks as its user types needs `debounce` alone, and compares nothing in its reducer:
 
