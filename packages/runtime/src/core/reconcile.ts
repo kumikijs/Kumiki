@@ -24,6 +24,10 @@ export class PatchRequiresRebuild extends Error {
   }
 }
 
+/** Whether a patcher threw `e` to decline: the patcher of a host can be from another copy of this. */
+const asksForRebuild = (e: unknown): boolean =>
+  (e as Partial<PatchRequiresRebuild> | null)?.isPatchRequiresRebuild === true;
+
 /** What one pass over the tree works with, the same at every node it reaches. */
 type Pass = {
   readonly oldMap: TileElementMap;
@@ -66,7 +70,7 @@ function reconcileNode(
       try {
         patcher(oldEl, oldNode as never, newNode as never, ctx);
       } catch (e) {
-        if (e instanceof PatchRequiresRebuild) {
+        if (asksForRebuild(e)) {
           return replaceWithFreshTile(oldEl, newNode, ctx, touched);
         }
         throw e;
@@ -98,7 +102,7 @@ function reconcileNode(
     try {
       patchers.error?.(oldEl, oldNode as never, newNode as never, ctx);
     } catch (e) {
-      if (e instanceof PatchRequiresRebuild) {
+      if (asksForRebuild(e)) {
         return replaceWithFreshTile(oldEl, newNode, ctx, touched);
       }
       throw e;

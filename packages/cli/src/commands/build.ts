@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -68,15 +68,24 @@ export type BuildOptions = {
   base?: string;
 };
 
-/**
- * The files a build writes, as content — assembled before anything lands on disk. `companion` is
- * the one that goes with `app.js`: the page that loads it, or the types of the module it is.
- */
+/** A file that goes with `app.js`. `yields` leaves one of its name that is there already. */
+type Companion = { name: string; content: string; yields?: boolean };
+
+/** The files a build writes, as content — assembled before anything lands on disk. */
 type Artifacts = {
   appJs: string;
   modules: Map<string, string>;
-  companion: { name: string; content: string };
+  companions: Companion[];
 };
+
+/**
+ * What goes with a module: its types, and what tells Node and a bundler that its files are ES
+ * modules, whatever the project around them says of its own.
+ */
+const moduleCompanions = (): Companion[] => [
+  { name: "app.d.ts", content: moduleTypes() },
+  { name: "package.json", content: '{ "type": "module" }\n', yields: true },
+];
 
 /**
  * The `rolldown` that Vite links with. Vite exposes no `rolldown()`, and its `build` would run its
@@ -148,12 +157,18 @@ async function link(artifacts: Artifacts, bundle: boolean): Promise<Artifacts> {
 }
 
 /**
- * What a build wrote: the file that goes with `app.js`, and the runtime modules beside it, or how
+ * What a build wrote: the files that go with `app.js`, and the runtime modules beside it, or how
  * many it linked into it.
  */
 export type BuildReport =
   | { kind: "fail"; warnings: KumikiError[]; errors: KumikiError[] }
-  | { kind: "ok"; warnings: KumikiError[]; companion: string; modules: string[]; linked: number };
+  | {
+      kind: "ok";
+      warnings: KumikiError[];
+      companions: string[];
+      modules: string[];
+      linked: number;
+    };
 
 /**
  * Builds the program at `inputPath` into `outdir`, against `capabilities`: by default those of the
@@ -194,16 +209,19 @@ export async function buildFile(
   let artifacts: Artifacts = {
     appJs: result.js,
     modules: new Map(result.runtimeModules.map((m) => [m, readRuntimeModule(m)])),
-    companion: options.module
-      ? { name: "app.d.ts", content: moduleTypes() }
-      : { name: "index.html", content: buildHtml(base) },
+    companions: options.module
+      ? moduleCompanions()
+      : [{ name: "index.html", content: buildHtml(base) }],
   };
   if (options.minify || options.bundle) {
     artifacts = await link(artifacts, options.bundle === true);
   }
   mkdirSync(outdir, { recursive: true });
   writeFileSync(resolve(outdir, "app.js"), artifacts.appJs);
-  writeFileSync(resolve(outdir, artifacts.companion.name), artifacts.companion.content);
+  const companions = artifacts.companions.filter(
+    ({ name, yields }) => !(yields && existsSync(resolve(outdir, name))),
+  );
+  for (const { name, content } of companions) writeFileSync(resolve(outdir, name), content);
   if (artifacts.modules.size > 0) {
     mkdirSync(resolve(outdir, "runtime"), { recursive: true });
     for (const [name, code] of artifacts.modules) {
@@ -213,7 +231,7 @@ export async function buildFile(
   return {
     kind: "ok",
     warnings: first.warnings,
-    companion: artifacts.companion.name,
+    companions: companions.map(({ name }) => name),
     modules: [...artifacts.modules.keys()],
     linked: result.runtimeModules.length,
   };
@@ -237,7 +255,7 @@ export async function buildCmd(
     process.exitCode = 1;
     return;
   }
-  const wrote = `Wrote ${outdir}/${report.companion}, app.js`;
+  const wrote = `Wrote ${outdir}/${[...report.companions, "app.js"].join(", ")}`;
   if (report.modules.length > 0) {
     console.log(
       `${wrote}${options.minify ? " (minified)" : ""}, runtime/ (${report.modules.join(", ")})`,

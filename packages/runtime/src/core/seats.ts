@@ -1,3 +1,4 @@
+import { pageState } from "./page-state.ts";
 import type { TileNode } from "./types.ts";
 
 /** How a renderer seats its children where it does not put each straight under its own element. */
@@ -12,7 +13,7 @@ export type ChildSeats = {
 /** On what stands in a parent for a tile that is gone and still plays its transition out. */
 export const LEAVING = "data-kumiki-leaving";
 
-const SEATS = new WeakMap<HTMLElement, ChildSeats>();
+const SEATS = pageState("seats", () => new WeakMap<HTMLElement, ChildSeats>());
 
 /** Tells the reconciler where the renderer that made `el` puts the children in it. */
 export function seatChildren(el: HTMLElement, seats: ChildSeats): void {

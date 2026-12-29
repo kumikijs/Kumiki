@@ -3,6 +3,7 @@ import {
   type ChildSeats,
   type EventHandler,
   ensureStyleNode,
+  pageState,
   seatChildren,
   type TileCtx,
   type TileNode,
@@ -65,7 +66,10 @@ const OVERLAY_SEATS: ChildSeats = { wrapsFrom: 1, wrap: wrapLayer };
 const SURFACE_SEATS: ChildSeats = { host: (el) => el.firstElementChild };
 
 type SurfaceHandlers = { onClose?: EventHandler; el?: Record<string, unknown> };
-const SURFACE_STATE = new WeakMap<HTMLElement, SurfaceHandlers>();
+const SURFACE_STATE = /* @__PURE__ */ pageState(
+  "surfaceState",
+  () => new WeakMap<HTMLElement, SurfaceHandlers>(),
+);
 function surfaceHandlers(node: { props?: TileProps }): SurfaceHandlers {
   const h: SurfaceHandlers = {};
   if (node.props?.onClose) h.onClose = node.props.onClose;

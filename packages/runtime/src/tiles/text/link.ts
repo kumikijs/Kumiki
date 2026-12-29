@@ -1,10 +1,13 @@
 import type { TileNode, TilePatcher, TileProps, TileRenderer } from "../../core.ts";
-import { getRenderingApp, resolveApp, warnUnresolvedEvent } from "../../core.ts";
+import { getRenderingApp, pageState, resolveApp, warnUnresolvedEvent } from "../../core.ts";
 import { type LinkTarget, linkHref, linkRefusal, targetDisposition } from "../../router.ts";
 
 type LinkState = { target: LinkTarget; external: boolean; base: string | undefined };
 
-const LINK_STATE = new WeakMap<HTMLElement, LinkState>();
+const LINK_STATE = /* @__PURE__ */ pageState(
+  "linkState",
+  () => new WeakMap<HTMLElement, LinkState>(),
+);
 
 function isExternal(props?: TileProps): boolean {
   return props?.external === true;

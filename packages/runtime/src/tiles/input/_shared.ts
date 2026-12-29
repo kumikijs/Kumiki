@@ -14,6 +14,7 @@ import {
   entryKey,
   eventPayload,
   noteBindWrite,
+  pageState,
   resolveApp,
   warnUnresolvedEvent,
 } from "../../core.ts";
@@ -65,7 +66,10 @@ function settleRefusal(
 }
 
 /** A refused write made mid-composition, settled on `compositionend`. */
-const PENDING_REFUSAL = new WeakMap<HTMLElement, () => void>();
+const PENDING_REFUSAL = /* @__PURE__ */ pageState(
+  "pendingRefusal",
+  () => new WeakMap<HTMLElement, () => void>(),
+);
 
 export function bindDataset(
   el: HTMLElement,
@@ -139,9 +143,15 @@ export type InputHandlers = {
   parse?: BindReader;
 };
 
-export const INPUT_STATE: WeakMap<HTMLElement, InputHandlers> = new WeakMap();
+export const INPUT_STATE: WeakMap<HTMLElement, InputHandlers> = /* @__PURE__ */ pageState(
+  "inputState",
+  () => new WeakMap<HTMLElement, InputHandlers>(),
+);
 
-export const IME_COMPOSING: WeakSet<HTMLElement> = new WeakSet();
+export const IME_COMPOSING: WeakSet<HTMLElement> = /* @__PURE__ */ pageState(
+  "imeComposing",
+  () => new WeakSet<HTMLElement>(),
+);
 
 export function installCompositionGuard(el: HTMLElement): void {
   el.addEventListener("compositionstart", () => {

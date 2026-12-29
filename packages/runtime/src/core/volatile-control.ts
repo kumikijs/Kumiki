@@ -1,10 +1,11 @@
+import { pageState } from "./page-state.ts";
 import type { TileProps } from "./types.ts";
 
 /** The elements of the tiles whose text goes to a `volatile` slot, or comes from one. */
-const VOLATILE_TILES = new WeakSet<Element>();
+const VOLATILE_TILES = pageState("volatileTiles", () => new WeakSet<Element>());
 
 /** The payloads of the events on what is typed into one. */
-const TYPED_VOLATILE = new WeakSet<object>();
+const TYPED_VOLATILE = pageState("typedVolatile", () => new WeakSet<object>());
 
 export function noteVolatileTile(el: Element, props?: TileProps): void {
   if (props?._volatile === true) VOLATILE_TILES.add(el);

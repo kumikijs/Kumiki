@@ -1,3 +1,4 @@
+import { pageState } from "./page-state.ts";
 import { KumikiPanic } from "./panic.ts";
 import {
   _setPathHelper,
@@ -17,7 +18,10 @@ type RefusedBind = {
   unread: BindReader["as"] | undefined;
 };
 
-const refusedBinds = new WeakMap<object, Map<HTMLElement, RefusedBind>>();
+const refusedBinds = pageState(
+  "refusedBinds",
+  () => new WeakMap<object, Map<HTMLElement, RefusedBind>>(),
+);
 
 /** What a bound control shows: a box's tick, its value, or an editable's text. */
 function shownValue(el: HTMLElement): string {
@@ -128,7 +132,7 @@ export function judgeShownField(
   return slotAccepts(meta, value, at) ? { valid: true } : { valid: false, value };
 }
 
-const heldSubmits = new WeakMap<Event, readonly string[]>();
+const heldSubmits = pageState("heldSubmits", () => new WeakMap<Event, readonly string[]>());
 
 /** Record that a form's gate held `e` back, and what the fields that did it bind. */
 export function noteHeldSubmit(e: Event, fields: readonly string[]): void {

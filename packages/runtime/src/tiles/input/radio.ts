@@ -1,5 +1,5 @@
 import type { TilePatcher, TileProps, TileRenderer } from "../../core.ts";
-import { attrValue } from "../../core.ts";
+import { attrValue, pageState } from "../../core.ts";
 import {
   applyControlState,
   bindDataset,
@@ -16,7 +16,10 @@ import {
   writeBind,
 } from "./_shared.ts";
 
-const RADIO_VALUE = new WeakMap<HTMLElement, unknown>();
+const RADIO_VALUE = /* @__PURE__ */ pageState(
+  "radioValue",
+  () => new WeakMap<HTMLElement, unknown>(),
+);
 
 /** The text after the box as a trailing `<span>`, by check.ts's `boxLabelText` rule; spelled out here because each tile module ships on its own. */
 function syncLabel(wrap: HTMLElement, props: TileProps | undefined): void {

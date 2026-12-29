@@ -1342,6 +1342,7 @@ kumiki build counter.kumiki ./generated/counter --module
 generated/counter/
 ├── app.js                 ← モジュール
 ├── app.d.ts               ← その型
+├── package.json           ← { "type": "module" }
 └── runtime/               ← アプリが import するランタイムモジュール
 ```
 
@@ -1357,13 +1358,13 @@ const { dispose } = mount(createApp(), document.querySelector("#counter"), { rou
 | `default` | 1 つのアプリ。モジュールを import するすべてのコードが共有する |
 | `mount`、`hydrate`、`defineKumikiElement` | `@kumikijs/runtime` の同名の関数。このモジュールのアプリに使う（[§10.6.2](#_10-6-2-hydration)、[§10.9](#_10-9-ランタイム-api-埋め込み用)） |
 
-- **パッケージは要らない。** モジュールは、アプリが使うランタイムの部品を持ち、相対パスで import する。だからブラウザはそのまま読み込み（`<script type="module">`）、バンドラはプラグインもローダーもなしで受け取る。`app.d.ts` も何も import しない。このアプリには、モジュールの `mount` を使う。`@kumikijs/runtime` の `mount` でもマウントできるが、そちらはランタイムのすべての部品をページに持ち込む。
+- **パッケージは要らない。** モジュールは、アプリが使うランタイムの部品を持ち、相対パスで import する。だからブラウザはそのまま読み込み（`<script type="module">`）、バンドラはプラグインもローダーもなしで受け取る。`app.d.ts` も何も import しない。`package.json` は、ファイルが ES モジュールであることを Node とバンドラに伝える。これがないと、`"type": "commonjs"` のプロジェクトの中では CommonJS として読まれる。ディレクトリに `package.json` がすでにあれば書き換えないので、`"type": "module"` はそちらに書く。このアプリには、モジュールの `mount` を使う。`@kumikijs/runtime` の `mount` でもマウントできるが、そちらはランタイムのすべての部品をページに持ち込む。
 - **ほかのオプションの意味は、ページを書き出すときと同じである。** `--bundle` はランタイムを `app.js` にリンクし、`--minify` は `runtime/` を届く分だけに削り、`--base` はアプリを配信するパスになる。マウントに `base` オプションを渡せば、そちらが優先される。
-- **モジュールはそれぞれ自分のランタイムを持つ。** 1 つのページに 2 つ置いても、ランタイムのコードもモジュールレベルの状態も共有しない。Vite がビルドするページなら、プラグインがすべてのアプリに 1 つのランタイムを出荷する。
+- **モジュールはそれぞれ自分のランタイムを持つ。** 1 つのページに 2 つ置いても、ランタイムのコードは共有しない。Vite がビルドするページなら、プラグインがすべてのアプリに 1 つのランタイムを出荷する。ホストがモジュールの `mount` に渡すものは、別のコピーである `@kumikijs/runtime` からも取れる。バージョンは揃える。レンダラーや `@kumikijs/runtime/parts` の部品は、描画する相手のアプリを見つける。`createEpisodeLogger` も、`volatile` のフィールドに入力された内容をログに残さない。
 - **サーバでも import できる。** モジュールは何かをマウントするまで DOM に触れないので、ページを先にサーバで描画するフレームワークがそこで import しても問題ない。アプリ自体は、ブラウザがマウントしたときに現れる。サーバでは `@kumikijs/runtime` の [`renderToString`](#_10-6-1-ssr) がアプリを描画し、モジュールの `hydrate` がそれを引き継ぐ。
 - **書き出すのは 1 回だけである。** ソースは監視されない。編集したあとと、モジュールを import するプロジェクトをビルドする前に、もう一度コマンドを実行する。Next.js 用のスクリプトとコンポーネントは[ガイド](../guide/embedding.md)にある。
 
-検証：`packages/cli/test/build-module.test.ts`（各構成を `#root` のないページとサーバで import すること、その関数と型）、`packages/e2e/tests/built-module.spec.ts`（[§10.9.1](#_10-9-1-web-component-embedding-definekumikielement) の例を、どのツールもビルドしないページで、ブラウザで動かす）。
+検証：`packages/cli/test/build-module.test.ts`（各構成を `#root` のないページと、自分のファイルが CommonJS であるサーバで import すること、その関数と型）、`packages/runtime/test/two-runtimes.test.ts`（ランタイムの別のコピーから取ったレンダラーとロガー）、`packages/e2e/tests/built-module.spec.ts`（[§10.9.1](#_10-9-1-web-component-embedding-definekumikielement) の例を、どのツールもビルドしないページで、ブラウザで動かす）。
 
 ---
 

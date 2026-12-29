@@ -143,7 +143,9 @@ kumiki build widgets/counter.kumiki generated/counter --module
 `generated/counter/app.js` is a module that mounts nothing by itself, `app.d.ts` beside it has its
 types, and `runtime/` the parts of the runtime the app uses. It exports what the sections above
 import from two places: `createApp` and the default export, and `mount`, `hydrate` and
-`defineKumikiElement`. No package has to be installed for it, and no plugin or loader configured.
+`defineKumikiElement`. No package has to be installed for it, and no plugin or loader configured. A
+`package.json` beside them says that they are ES modules; one that is already in the directory is left
+as it is, and then has to say `"type": "module"` itself.
 
 ```ts
 import { createApp, mount } from "../generated/counter/app.js";
