@@ -230,6 +230,8 @@ export type Ctx = {
    * outside a tile it stays empty. E0229 reads it to say what a bind target's root is.
    */
   localBinders: Map<string, LocalBinder>;
+  /** The locals whose value, or the list a `for` reads them from, is itself reported. */
+  reportedBinds?: ReadonlySet<string>;
   runReducerScope?: boolean;
   wildcardsReportedElsewhere?: boolean;
   /** What a `ui.*` trigger hands the reducer as `$el` and `$event`, where that is known. */
@@ -289,12 +291,16 @@ export function bindLocal(
   name: string,
   type: TypeExpr | null,
   binder?: LocalBinder,
+  reported = false,
 ): void {
   ctx.localBinds.add(name);
   if (type) ctx.localTypes.set(name, type);
   else ctx.localTypes.delete(name);
   if (binder) ctx.localBinders.set(name, binder);
   else ctx.localBinders.delete(name);
+  if (reported === (ctx.reportedBinds?.has(name) ?? false)) return;
+  const others = [...(ctx.reportedBinds ?? [])].filter((held) => held !== name);
+  ctx.reportedBinds = new Set(reported ? [...others, name] : others);
 }
 
 /** A copy of `ctx` whose bindings can be extended without touching the parent. */

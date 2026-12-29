@@ -42,7 +42,7 @@ import {
 } from "./expr.ts";
 import { walkStatements } from "./expr-walk.ts";
 import { declareFolds } from "./fold-place.ts";
-import { inferType, prim } from "./infer.ts";
+import { inferType, isReported, prim } from "./infer.ts";
 import { classifyMember, undefMemberError, unplacedMemberMessage } from "./members.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import {
@@ -335,7 +335,9 @@ function checkStmt(
   if (s.kind === "ForStmt") {
     checkIterationTarget(s.iter, sym, errors, ctx);
     checkValueName(s.bind, "`for` variable", s.bindPos, errors);
-    const bind = (inner: Ctx) => bindLocal(inner, s.bind, elementTypeOf(s.iter, sym, ctx));
+    const reported = isReported(s.iter, sym, ctx);
+    const bind = (inner: Ctx) =>
+      bindLocal(inner, s.bind, elementTypeOf(s.iter, sym, ctx), undefined, reported);
     checkBodies("for", [{ stmts: s.body, bind }], sym, errors, ctx, writtenRoots);
     return;
   }
@@ -367,7 +369,7 @@ function checkStmt(
   if (s.kind === "LetStmt") {
     checkValueName(s.name, "`let`", s.namePos, errors);
     checkExpr(s.rhs, sym, errors, ctx);
-    bindLocal(ctx, s.name, inferType(s.rhs, sym, ctx));
+    bindLocal(ctx, s.name, inferType(s.rhs, sym, ctx), undefined, isReported(s.rhs, sym, ctx));
     return;
   }
   if (s.kind === "Emit") {
