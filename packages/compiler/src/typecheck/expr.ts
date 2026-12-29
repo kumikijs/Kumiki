@@ -110,11 +110,13 @@ import {
 } from "./members.ts";
 import { laterDeclaration } from "./nested-scopes.ts";
 import {
+  armScope,
   checkArmsAfterNestedMatch,
   checkMatchCovers,
   checkMatchedType,
   checkPatternAgainstType,
   checkPatternBinds,
+  matchedType,
 } from "./patterns.ts";
 import { routeInAppInitMessage } from "./route-chain.ts";
 import { checkStepReceiver } from "./step-receiver.ts";
@@ -541,8 +543,9 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         for (const [i, a] of e.args.entries()) {
           if (fragment?.index !== i) {
             checkExpr(a, sym, errors, ctx);
-            const declared = memberArgType(recvType, e, i, sym, ctx);
-            if (declared !== null) checkAgainst(a, declared, sym, errors, ctx);
+            const param = memberParam(recvType, e, i, sym);
+            if (param === "comparable") checkComparable(a, recvType, sym, errors, ctx);
+            else if (param !== null) checkAgainst(a, param, sym, errors, ctx);
             continue;
           }
           if (isFragmentFnName(a, sym, ctx)) {
@@ -563,9 +566,10 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
           if (e.method === "sort-by" && i === 0) {
             checkSortKey(inferType(body, sym, inner), a.pos, recvType, sym, errors);
           }
+          const param = memberParam(recvType, e, i, sym);
           const declared =
             acc?.type ??
-            memberArgType(recvType, e, i, sym, ctx) ??
+            (param === "comparable" ? null : param) ??
             fragmentAnswerType(recvType, e.method, sym);
           if (declared !== null) checkAgainst(body, declared, sym, errors, inner);
         }
@@ -1183,13 +1187,12 @@ export function letInScope(e: Expr & { kind: "LetIn" }, sym: SymbolTable, ctx: C
 // A call given fewer arguments than its member's least count has none read against it: which
 // argument it meant as which is not decided (`m.get-or(d)` is the Option reading, whose argument is
 // no key). `slice(start)` is that least count, so its start is read.
-function memberArgType(
+function memberParam(
   recv: TypeExpr | null,
   { method, args }: Expr & { kind: "MethodCall" },
   index: number,
   sym: SymbolTable,
-  ctx: Ctx,
-): TypeExpr | null {
+): TypeExpr | "comparable" | null {
   // A program's own union that reads as an `Option` or a `Result` has that one's parameters.
   const t = unionAsTagReceiver(recv, sym) ?? unaliasType(recv, sym);
   if (t?.kind !== "TypeApp" && t?.kind !== "TypePrim") return null;
@@ -1199,10 +1202,42 @@ function memberArgType(
   const arg = args[index];
   if (param === undefined || arg === undefined || isCheckedElsewhere(param)) return null;
   if (param === "self") return recv;
-  if (param === "comparable") return comparableNumber(recv, inferType(arg, sym, ctx), sym, t.pos);
+  if (param === "comparable") return param;
   if (isFixedParam(param)) return fixedParamType(param, t.pos);
   if (t.kind !== "TypeApp") return null;
   return param === "self-any-T" ? withAnyT(t) : (t.args[TYPE_ARGUMENT_OF[param]] ?? null);
+}
+
+/** Holds each number `e` may be, one branch or another, to what `<` compares with a `recv`. */
+function checkComparable(
+  e: Expr,
+  recv: TypeExpr | null,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  switch (e.kind) {
+    case "IfExpr":
+      sym.judgedJoins.add(e);
+      checkComparable(e.consequent, recv, sym, errors, ctx);
+      checkComparable(e.alternate, recv, sym, errors, ctx);
+      return;
+    case "LetIn":
+      checkComparable(e.body, recv, sym, errors, letInScope(e, sym, ctx));
+      return;
+    case "MatchExpr": {
+      sym.judgedJoins.add(e);
+      const scrutinee = matchedType(inferType(e.scrutinee, sym, ctx), e.arms, sym);
+      for (const arm of e.arms) {
+        checkComparable(arm.body, recv, sym, errors, armScope(arm, scrutinee, sym, ctx));
+      }
+      return;
+    }
+    default: {
+      const declared = comparableNumber(recv, inferType(e, sym, ctx), sym, e.pos);
+      checkAgainst(e, declared, sym, errors, ctx);
+    }
+  }
 }
 
 /**

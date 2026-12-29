@@ -609,6 +609,15 @@ slot hit   : Option(Int) = None`;
     ["cents := cents.max(yen)", "yen)", "Expected Cents but got Yen"],
     ["cents := cents.clamp(0, yen)", "yen)", "Expected Cents but got Yen"],
     ["cents := cents.max(if b then yen else 0)", "yen else 0)", "Expected Cents but got Yen"],
+    ["cents := cents.max(if b then 0 else yen)", "yen)", "Expected Cents but got Yen"],
+    ["cents := cents.max(if b then cents else yen)", "yen)", "Expected Cents but got Yen"],
+    ["f := cents.max(if b then 0.5 else yen)", "yen)", "Expected Cents but got Yen"],
+    ["cents := cents.max(let y = yen in y)", "y)", "Expected Cents but got Yen"],
+    [
+      "cents := cents.max(match hit with | Some(_) -> 0 | None -> yen)",
+      "yen)",
+      "Expected Cents but got Yen",
+    ],
     ["f := rate.min(cents)", "cents)", "Expected Rate but got Cents"],
     ["n := n.pow(limit)", "limit)", "Expected Float but got Option(Int)"],
     ["f := 2.pow(true)", "true)", "Expected Float but got Bool"],
@@ -624,6 +633,9 @@ slot hit   : Option(Int) = None`;
     "f := cents.max(0.5)",
     "f := n.max(f).min(3)",
     "f := rate.max(1).clamp(0, 1.5)",
+    // A branch whose type is undecided says nothing of the other.
+    "f := n.max(if b then 0.5 else [1].fold({}, $1))",
+    "f := n.clamp(0, match hit with | Some(h) -> h.min(9) | None -> 0.5)",
     // A bound is no value of the refined type: it may lie past the range.
     "n := small.min(20)",
     "n := cents.pow(yen)",
