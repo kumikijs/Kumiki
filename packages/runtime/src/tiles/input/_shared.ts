@@ -155,6 +155,11 @@ export function showDrawnValue(el: HTMLElement): void {
   if (!IME_COMPOSING.has(el)) INPUT_STATE.get(el)?.showAgain?.();
 }
 
+/** The text a field drawn from `was` shows as `now`, or nothing where what it holds is the user's. */
+export function nextText(was: { value?: string }, now: { value?: string }): string | undefined {
+  return now.value ?? (was.value === undefined ? undefined : "");
+}
+
 /** Hands an event of `el` to its reducers, after which the control shows what its tile says. */
 export function handled(el: HTMLElement, handle: () => void): void {
   try {
@@ -341,10 +346,10 @@ export function toggleTile<K extends ToggleKind>(kind: K, role?: string): TileRe
   };
 }
 
-export const patchToggle: TilePatcher<ToggleKind> = (el, _oldNode, newNode) => {
+export const patchToggle: TilePatcher<ToggleKind> = (el, oldNode, newNode) => {
   const inp = el.firstElementChild as HTMLInputElement | null;
   if (inp) {
-    if (inp.checked !== newNode.checked) inp.checked = newNode.checked;
+    if (!(oldNode.own && newNode.own)) inp.checked = newNode.checked;
     if (newNode.bind) bindDataset(inp, newNode.bind, newNode.bindPath);
     else clearBindDataset(inp);
     setHandlers(inp, toggleHandlers(inp, newNode));

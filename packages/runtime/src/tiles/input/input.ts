@@ -11,6 +11,7 @@ import {
   inputHandlers,
   installCompositionGuard,
   liveApp,
+  nextText,
   reconcileId,
   setHandlers,
   setStringAttr,
@@ -127,7 +128,7 @@ export const inputTile: TileRenderer<"input"> = (node) => {
   return inp;
 };
 
-export const inputPatcher: TilePatcher<"input"> = (el, _oldNode, newNode) => {
+export const inputPatcher: TilePatcher<"input"> = (el, oldNode, newNode) => {
   const inp = el as HTMLInputElement;
   const nextType = newNode.type ?? "text";
   if (inp.type !== nextType) inp.type = nextType;
@@ -140,8 +141,13 @@ export const inputPatcher: TilePatcher<"input"> = (el, _oldNode, newNode) => {
   if (!isFile) {
     if (newNode.bind) bindDataset(inp, newNode.bind, newNode.bindPath);
     else clearBindDataset(inp);
-    const nextValue = newNode.value ?? "";
-    if (inp.value !== nextValue && !IME_COMPOSING.has(inp) && !readsSame(newNode, inp.value)) {
+    const nextValue = nextText(oldNode, newNode);
+    if (
+      nextValue !== undefined &&
+      inp.value !== nextValue &&
+      !IME_COMPOSING.has(inp) &&
+      !readsSame(newNode, inp.value)
+    ) {
       showText(inp, nextValue);
     }
   }

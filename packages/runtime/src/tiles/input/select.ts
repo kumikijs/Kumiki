@@ -22,9 +22,8 @@ function reconcileSelectOptions(
   sel: HTMLSelectElement,
   placeholder: string | undefined,
   options: Options,
-  currentValue: unknown,
+  currentKey: string,
 ): void {
-  const currentKey = valueKey(currentValue);
   const unmatched = !options.some((o) => valueKey(o?.value) === currentKey);
   const existing: HTMLOptionElement[] = Array.from(sel.options);
   const firstOption = existing[0];
@@ -92,7 +91,7 @@ function handlersOf(
   options: Options,
 ): InputHandlers {
   const { value, placeholder } = node;
-  const showAgain = () => reconcileSelectOptions(sel, placeholder, options, value);
+  const showAgain = () => reconcileSelectOptions(sel, placeholder, options, valueKey(value));
   return {
     ...inputHandlers(node, "value" in node ? showAgain : undefined),
     selectOptions: options,
@@ -106,7 +105,7 @@ export const selectTile: TileRenderer<"select"> = (node) => {
   const id = tileId(node);
   if (id) sel.id = id;
   const options: Options = node.options ?? [];
-  reconcileSelectOptions(sel, node.placeholder, options, node.value);
+  reconcileSelectOptions(sel, node.placeholder, options, valueKey(node.value));
   setHandlers(sel, handlersOf(sel, node, options));
   sel.addEventListener("change", () => {
     const state = INPUT_STATE.get(sel);
@@ -124,13 +123,14 @@ export const selectTile: TileRenderer<"select"> = (node) => {
   return sel;
 };
 
-export const selectPatcher: TilePatcher<"select"> = (el, _oldNode, newNode) => {
+export const selectPatcher: TilePatcher<"select"> = (el, oldNode, newNode) => {
   const sel = el as HTMLSelectElement;
   reconcileId(sel, newNode);
   if (newNode.bind) bindDataset(sel, newNode.bind, newNode.bindPath);
   else clearBindDataset(sel);
   const options: Options = newNode.options ?? [];
-  reconcileSelectOptions(sel, newNode.placeholder, options, newNode.value);
+  const key = "value" in oldNode || "value" in newNode ? valueKey(newNode.value) : sel.value;
+  reconcileSelectOptions(sel, newNode.placeholder, options, key);
   setHandlers(sel, handlersOf(sel, newNode, options));
   applyControlState(el, (newNode as { props?: TileProps }).props);
 };
