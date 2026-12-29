@@ -150,11 +150,14 @@ describe("runtime: a throw while resolving the route the app mounts at", () => {
     };
     vi.spyOn(window.history, "replaceState").mockImplementation(refuse);
     vi.spyOn(window.history, "pushState").mockImplementation(refuse);
-    const { app, reported } = routedApp({ moveOn: true });
+    const { app, reported, pages } = routedApp({ moveOn: true });
     expect(() => mountRouted(app, root, { router: "history" })).not.toThrow();
     await tick(0);
-    expect(root.textContent).toBe("not found, saw route");
-    expect(shown(app)).toMatchObject({ path: "/old", pattern: "/404" });
+    expect(pages).toEqual(["not found, saw nothing"]);
+    // The app moves on, and the page's URL is the one thing that does not.
+    expect(root.textContent).toBe("home");
+    expect(shown(app)).toMatchObject({ path: "/home", pattern: "/home" });
+    expect(location.pathname).toBe("/old");
     expect(reported).toEqual([
       expect.objectContaining({
         message: "The history refused the write",
