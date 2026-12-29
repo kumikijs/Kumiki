@@ -288,10 +288,12 @@ effect search cap=http.get
 tile SearchInput = input(bind=query, type="search", aria-label="Search")
 
 reducer searchTyped on=ui.input(SearchInput)  do= emit search(query)
-reducer found       on=search.ok($hits, _)    do= hits := $hits
+reducer found       on=search.ok($hits, $sent) do= if $sent == query then hits := $hits
 ```
 
 reducer が走る時点で、`query` にはこの入力がすでに入っている。`bind` はコントロールのイベントより先に書き込まれる。
+
+`debounce` は入力が続く間リクエストを待たせるだけで、すでに送ったものは止めない。応答は送った順に届くとは限らないので、`found` は、いま入力欄にあるテキストへの応答だけを残す。
 
 ほかの slot から求められる値にイベントは要らない。使う場所でその都度求める。片方のフィールドのイベントで reducer が書いた slot は、もう片方が後から変わっても古いままになる（[§5.6.1](#_5-6-1-フォーム横断の例)）。
 
@@ -403,6 +405,11 @@ slot pw  : Text volatile = ""
 slot pw2 : Text volatile = ""
 
 fn matching(first: Text, second: Text) -> Bool = first == second
+
+effect signUp cap=http.post
+              in={password: Text}
+              out=Result(Unit, HttpError)
+              map-request={url: "/api/sign-up", body: Json($1), decode: Decoder.None}
 
 reducer doSignup
     on=ui.submit(SignupForm)

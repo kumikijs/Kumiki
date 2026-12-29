@@ -288,10 +288,12 @@ effect search cap=http.get
 tile SearchInput = input(bind=query, type="search", aria-label="Search")
 
 reducer searchTyped on=ui.input(SearchInput)  do= emit search(query)
-reducer found       on=search.ok($hits, _)    do= hits := $hits
+reducer found       on=search.ok($hits, $sent) do= if $sent == query then hits := $hits
 ```
 
 `query` holds the new text by the time the reducer runs: a `bind` writes ahead of the event it came with.
+
+`debounce` holds a request back while the typing goes on, and does not stop one already sent. The answers may arrive in another order than the requests went, so `found` keeps only the one for the text the field still holds.
 
 A value that other slots determine needs no event. Work it out where it is used: a slot that a reducer writes on the input of one field is out of date once the other field changes ([§5.6.1](#_5-6-1-cross-form-example)).
 
@@ -403,6 +405,11 @@ slot pw  : Text volatile = ""
 slot pw2 : Text volatile = ""
 
 fn matching(first: Text, second: Text) -> Bool = first == second
+
+effect signUp cap=http.post
+              in={password: Text}
+              out=Result(Unit, HttpError)
+              map-request={url: "/api/sign-up", body: Json($1), decode: Decoder.None}
 
 reducer doSignup
     on=ui.submit(SignupForm)
