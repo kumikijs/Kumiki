@@ -16,7 +16,7 @@ import {
   storageWrite,
 } from "./effects-storage.ts";
 import { coreParts, fullRuntime } from "./full-runtime.ts";
-import { tellMissingParts } from "./missing-parts.ts";
+import { tellLostFocus, tellMissingParts } from "./missing-parts.ts";
 import type { RenderToStringResult } from "./ssr.ts";
 
 export {
@@ -269,9 +269,10 @@ function runtimeOf(app: AppShape): AppRuntime {
 export function mount(app: AppShape, target: HTMLElement, options: MountOptions = {}): MountHandle {
   const { mountCore, tiles, tilePatchers, builtins = [], ...parts } = runtimeOf(app);
   const given = { ...options, ...parts };
+  const hostDraws = options.tiles !== undefined || options.tilePatchers !== undefined;
   return mountCore(app, target, {
+    ...(hostDraws ? { keepFocus: tellLostFocus(), onTile: tellMissingParts(given) } : {}),
     ...given,
-    ...(options.tiles || options.tilePatchers ? { onTile: tellMissingParts(given) } : {}),
     hostTileKinds: options.hostTileKinds ?? Object.keys(options.tiles ?? {}),
     tiles: options.tiles ? { ...tiles, ...options.tiles } : tiles,
     tilePatchers: options.tilePatchers
