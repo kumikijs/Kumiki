@@ -5,7 +5,7 @@ import { recordRenderPanic, withRenderingApp } from "./core/rendering.ts";
 import { pickRootTile, unmatchedPattern } from "./core/route.ts";
 import { commitSlots, refusedWrites, volatileAtPanic, volatileValues } from "./core/slot-write.ts";
 import { currentThemeOf } from "./core/theme.ts";
-import { HOST_STYLES, themeSheet, themeText } from "./core/theme-sheet.ts";
+import { hostStyles, themeSheet } from "./core/theme-sheet.ts";
 import { seedSlotDefaults } from "./core/types.ts";
 import {
   type AppShape,
@@ -35,6 +35,7 @@ import {
 } from "./episode.ts";
 import { basePath, isOnePage, outsideBase, pathBelow, resolveTarget } from "./route-target.ts";
 import { followRedirects, normalizeLocation, splitPath } from "./router.ts";
+import { escapeAttr } from "./ssr-render/html.ts";
 import { renderTileToString } from "./ssr-render.ts";
 import { leftToThePage } from "./standard-effects.ts";
 import { SURFACE_CSS } from "./tiles-overlay.ts";
@@ -46,6 +47,10 @@ export type RenderToStringOptions = {
   route?: string;
   /** The path the app is served under, as the mount that hydrates the page is given it. */
   base?: string;
+  /** A selector of the element the mount that hydrates the page is given as `styleHost`. Default: `body`. */
+  styleHost?: string;
+  /** The nonce the page's Content-Security-Policy has for the `<style>` in the `html`. */
+  nonce?: string;
   routing?: RoutingImpl;
   /** Host capability providers — same shape as `MountOptions.providers`. */
   providers?: Record<string, CapabilityProvider>;
@@ -190,9 +195,10 @@ export async function renderToString(
       (e, site) => recordRenderPanic(logger, e, site, true).episodeId,
       () =>
         underItsBase(app, base, () => {
+          const nonce = options.nonce ? ` nonce="${escapeAttr(options.nonce)}"` : "";
           const tree = pickRootTile(app, live);
           return {
-            html: `<style>${servedCss(app)}</style>${renderTileToString(tree)}`,
+            html: `<style${nonce}>${servedCss(app, options.styleHost)}</style>${renderTileToString(tree)}`,
             title: pageTitle(app, tree),
           };
         }),
@@ -237,15 +243,12 @@ export async function renderToString(
  * The rules a mount of `app` puts in the page, for the page to have until then. What the mount
  * writes on the body wins over the page's own rules, which `!important` does in this layer.
  */
-function servedCss(app: AppShape): string {
+function servedCss(app: AppShape, host = "body"): string {
   const theme = currentThemeOf(app);
   const defaults = `${BASE_CSS}${SURFACE_CSS}${STATUS_CSS}`;
   if (!theme) return defaults;
-  const body = HOST_STYLES.flatMap(([property, ...path]) => {
-    const value = themeText(theme, ...path);
-    return value === undefined ? [] : [`${property}: ${value} !important;`];
-  });
-  const css = `${defaults}${themeSheet(theme)}${asDefaults(`body { ${body.join(" ")} }`)}`;
+  const own = hostStyles(theme).map(([property, value]) => `${property}: ${value} !important;`);
+  const css = `${defaults}${themeSheet(theme)}${asDefaults(`${host} { ${own.join(" ")} }`)}`;
   return css.replaceAll("<", "\\3c ");
 }
 

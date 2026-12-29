@@ -20,7 +20,7 @@ Instead:
 3. the CSS of the page the app is in, which a `class` is there for
 4. the style props of the tile (`pad`, `bg`, `style`, a state block)
 
-The first two are rules in the cascade layer `kumiki`, which the runtime puts before any other. So every rule of the page wins over them, a single class or an element selector, wherever its sheet stands, and also a rule that is itself in a layer, as the utilities of Tailwind are. That goes for a reset too: one that takes the background off each `button` takes the theme's.
+The first two are rules in the cascade layer `kumiki`, which the runtime puts before any other. So every rule of the page wins over them, a single class or an element selector, wherever its sheet stands, and also a rule that is itself in a layer, as the utilities of Tailwind are. That goes for a reset too: one that takes the background off each `button` takes the theme's. What a theme gives the page itself, its background, its text color and its font ([§4.3](#_4-3-token-references)), is written on the `<body>` and wins over the page's rules for it.
 
 This covers the visual needs of an ordinary SPA. Reusable, arbitrary animations are provided by the [`motion` definition](#_4-9-1-the-motion-definition).
 
@@ -84,8 +84,8 @@ A `typography.weight` token is a font weight, which `weight` resolves by name, a
 
 | Key | What takes it | Where the theme leaves it out |
 |---|---|---|
-| `colors.bg`, `colors.fg` | the page, and the text of every control, `modal`, `drawer` and `popover` (`fg`) | the page keeps its own; a control is dark on white |
-| `colors.surface` | the background of a `card`, a control (`button`, `input`, `textarea`, `select`) and the panel of a `modal`, `drawer` or `popover` | `bg` |
+| `colors.bg`, `colors.fg` | the page, and the text of every control, `modal`, `drawer` and `popover` (`fg`) | the page keeps its own; the text of a control is dark or white, whichever reads on `surface` |
+| `colors.surface` | the background of a `card`, a control (`button`, `input`, `textarea`, `select`) and the panel of a `modal`, `drawer` or `popover` | `bg`, where the theme has an `fg` as well and `bg` is one opaque color; else white, or a near black under an `fg` too light for white |
 | `colors.border` | the border of a `card` and a control | a faint `fg` |
 | `colors.primary` | a `link`, the focus outline of a control | the built-in blue, for a `link` in a shade that has a contrast of 4.5:1 with both `bg` and `surface` |
 | `colors.danger` | an `error` | the built-in red, in such a shade |
@@ -93,6 +93,8 @@ A `typography.weight` token is a font weight, which `weight` resolves by name, a
 | `typography.size.xl`, `radius.md`, `radius.sm`, `shadow.sm` | a `heading`; a `button`; the other controls; a `card` | the built-in token |
 
 So `{bg: …, fg: …}` is a whole theme: every builtin is as legible as that pair is. A shade is reckoned from a color written in hex, as `rgb(…)`, `white` or `black`. Where `bg` or `surface` is written in another way, or no shade reads on it, the `link` and the `error` are `fg` and the `link` is underlined.
+
+The panel of a `modal`, `drawer` or `popover` is opaque under any theme: a `surface` that is see-through or a gradient is painted over white, or over the near black. The browser draws its own parts, such as the calendar button of a date field, for a dark page or a light one (`color-scheme`): on the page by `bg`, and in a control, a `card` and a panel by `surface`.
 
 ### 4.2.1 Syntax
 

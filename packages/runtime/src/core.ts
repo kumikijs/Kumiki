@@ -91,7 +91,7 @@ export {
   type ResponsivePick,
   type StyleDecl,
 } from "./core/style.ts";
-export { appendStyleNode, ensureStyleNode, findStyleNode } from "./core/style-root.ts";
+export { appendStyleNode, ensureStyleNode, findStyleNode, styleNode } from "./core/style-root.ts";
 export { currentTheme, mapWeight, tokenRef } from "./core/theme.ts";
 export { theming } from "./core/theming.ts";
 export { isPlainDataBag } from "./core/tile-equality.ts";

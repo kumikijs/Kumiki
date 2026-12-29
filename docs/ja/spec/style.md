@@ -20,7 +20,7 @@ Kumiki は **CSS を直接書かせない**。CSS のカスケード・特異度
 3. アプリが置かれたページの CSS（`class` はこのためにある）
 4. tile の装飾 props（`pad`・`bg`・`style`・状態ブロック）
 
-最初の 2 つはカスケードレイヤー `kumiki` の中の規則で、ランタイムはこのレイヤーをほかのどのレイヤーよりも前に置く。したがってページの規則は、クラス 1 つでも要素セレクタでも、そのシートがどこにあっても、これらに勝つ。Tailwind のユーティリティのように、それ自体がレイヤーの中にある規則も同じである。リセット CSS も例外ではなく、すべての `button` の背景を消すリセットは theme の背景も消す。
+最初の 2 つはカスケードレイヤー `kumiki` の中の規則で、ランタイムはこのレイヤーをほかのどのレイヤーよりも前に置く。したがってページの規則は、クラス 1 つでも要素セレクタでも、そのシートがどこにあっても、これらに勝つ。Tailwind のユーティリティのように、それ自体がレイヤーの中にある規則も同じである。リセット CSS も例外ではなく、すべての `button` の背景を消すリセットは theme の背景も消す。theme がページそのものに与える背景・文字色・フォント（[§4.3](#_4-3-トークン参照)）は `<body>` に直接書かれ、ページの規則に勝つ。
 
 これで普通の SPA に必要な見た目はカバーできる。再利用可能で任意のアニメーションは [`motion` 定義](#_4-9-1-the-motion-definition) が提供する。
 
@@ -84,8 +84,8 @@ theme DefaultTheme = {
 
 | キー | 使うもの | theme が省いたとき |
 |---|---|---|
-| `colors.bg`、`colors.fg` | ページ。`fg` は各コントロールと `modal`・`drawer`・`popover` の文字にも使う | ページは元のまま。コントロールは白地に濃い文字 |
-| `colors.surface` | `card`、コントロール（`button`・`input`・`textarea`・`select`）、`modal`・`drawer`・`popover` のパネルの背景 | `bg` |
+| `colors.bg`、`colors.fg` | ページ。`fg` は各コントロールと `modal`・`drawer`・`popover` の文字にも使う | ページは元のまま。コントロールの文字は、`surface` の上で読める方の濃い色か白 |
+| `colors.surface` | `card`、コントロール（`button`・`input`・`textarea`・`select`）、`modal`・`drawer`・`popover` のパネルの背景 | theme に `fg` もあり、`bg` が不透明な 1 色なら `bg`。それ以外は白。`fg` が白の上で読めないほど明るければ黒に近い色 |
 | `colors.border` | `card` とコントロールの枠線 | 薄くした `fg` |
 | `colors.primary` | `link`、コントロールのフォーカス枠 | 組み込みの青。`link` では `bg` と `surface` の両方に対してコントラスト比 4.5:1 を持つ濃さを選ぶ |
 | `colors.danger` | `error` | 組み込みの赤。濃さの選び方は同じ |
@@ -93,6 +93,8 @@ theme DefaultTheme = {
 | `typography.size.xl`、`radius.md`、`radius.sm`、`shadow.sm` | 順に `heading`、`button`、その他のコントロール、`card` | 組み込みのトークン |
 
 したがって `{bg: …, fg: …}` だけで 1 つの theme になる。どの組み込み tile も、その 2 色の組と同じだけ読みやすい。濃さは、16 進・`rgb(…)`・`white`・`black` で書かれた色から計算する。`bg` や `surface` がそれ以外の書き方のとき、または読める濃さがないとき、`link` と `error` は `fg` になり、`link` には下線が付く。
+
+`modal`・`drawer`・`popover` のパネルは、どの theme でも不透明になる。`surface` が半透明やグラデーションのときは、白か黒に近い色の上に塗る。日付欄のカレンダーボタンのようにブラウザ自身が描く部分は、暗いページ用か明るいページ用かに合わせる（`color-scheme`）。ページでは `bg`、コントロール・`card`・パネルでは `surface` で決まる。
 
 ### 4.2.1 構文
 

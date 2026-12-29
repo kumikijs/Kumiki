@@ -58,11 +58,6 @@ function baseDecls(node: TileNode): StyleDecl[] {
     case "drawer":
     case "popover":
       return surfaceDecls(node.kind, node.open, node.side);
-    case "toast":
-      return [
-        ["padding", "8px 12px"],
-        ["border-radius", "6px"],
-      ];
     case "divider":
       // A vertical rule separates columns rather than rows: it takes its height from the row it is in and draws on its left edge, an `<hr>`'s own border being the horizontal one.
       return node.props?.orientation === "vertical" ? VERTICAL_DIVIDER_DECLS : [];
