@@ -1,4 +1,5 @@
 import type { STYLE_PROP_NAMES } from "@kumikijs/compiler";
+import type { MountedApp } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { find, mountSource, served, stubViewport } from "./helpers/dom.ts";
 import { loadSource } from "./helpers/load.ts";
@@ -67,5 +68,21 @@ describe("a style prop takes a map of breakpoints", () => {
     expect([await mounted(map, 400, css), await mounted(map, 800, css)]).toEqual(expected);
     const page = await served(await loadSource(map));
     expect(find(page, "#it").style.getPropertyValue(css)).toBe(expected[0]);
+  });
+
+  it.each(rows)("$prop, whose value for another width goes with the next render", async (row) => {
+    const { tile, prop, base, md, css } = row;
+    const source = withApp(`slot n : Int = 0
+tile App = ${tile} {${prop}: {base: ${base}, md: ${md}}, id: "it", class: "at-" + n.show}`);
+    for (const [from, to] of [
+      [400, 800],
+      [800, 400],
+    ] as const) {
+      stubViewport(from);
+      const { root, app } = await mountSource(source);
+      stubViewport(to);
+      (app as MountedApp)._setSlot("n", 1);
+      expect(find(root, ".at-1").style.getPropertyValue(css)).toBe(await mounted(source, to, css));
+    }
   });
 });

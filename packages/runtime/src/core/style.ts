@@ -218,19 +218,18 @@ export function setDecls(el: HTMLElement, decls: StyleDecl[]): void {
   for (const [k, v] of decls) el.style.setProperty(k, v);
 }
 
-export function patchPropStyle(
-  el: HTMLElement,
-  before: TileProps | undefined,
-  after: TileProps | undefined,
-  kind?: string,
-): void {
-  const was = propStyleDecls(before, pickForViewport, kind);
-  const now = propStyleDecls(after, pickForViewport, kind);
+/** What the props of an element's tile last wrote in its style, at the width the page had then. */
+const WRITTEN = new WeakMap<HTMLElement, StyleDecl[]>();
+
+/** Styles `el` by `props`, and by nothing that the props of its tile wrote there before. */
+export function writePropStyle(el: HTMLElement, props: TileProps | undefined, kind?: string): void {
+  const now = propStyleDecls(props, pickForViewport, kind);
   // CSS ignores a value it cannot read, which would leave the one before it on the element.
-  for (const [prop, value] of was) {
+  for (const [prop, value] of WRITTEN.get(el) ?? []) {
     if (!now.some(([p, v]) => p === prop && v === value)) el.style.removeProperty(prop);
   }
   setDecls(el, now);
+  WRITTEN.set(el, now);
 }
 
 /** An attribute a tile's props ask for. */
