@@ -484,13 +484,16 @@ export async function testCmd(
         console.error(`test run failed: ${messageOf(e)}`);
       }
     };
-    await runSafe();
     const { watchProgram } = await import("./watch-program.ts");
+    let runs = Promise.resolve();
     const stop = watchProgram(path, () => {
-      console.log("\n— change detected —");
-      void runSafe();
+      runs = runs.then(() => {
+        console.log("\n— change detected —");
+        return runSafe();
+      });
     });
-    // Only once the watcher is in place: a change saved after this line is seen.
+    runs = runs.then(runSafe);
+    await runs;
     console.log("\nwatching for changes… (Ctrl-C to stop)");
     process.on("SIGINT", () => {
       stop();

@@ -96,6 +96,47 @@ describe("watching a program for its saves", () => {
     expect(await runsAfter(() => atomicWriteFileSync(file, `${CLEAN}# 2\n`))).toBe(1);
   });
 
+  it.skipIf(process.platform === "win32")(
+    "follows a link that comes to name another file",
+    async () => {
+      const [one, two] = [seed(CLEAN), seed(`${CLEAN}# two\n`)];
+      const link = join(tempDir(), "linked.kumiki");
+      symlinkSync(one, link);
+      const { runsAfter } = watched(link);
+      const relink = (): void => {
+        symlinkSync(two, `${link}~`);
+        renameSync(`${link}~`, link);
+      };
+      expect(await runsAfter(relink)).toBe(1);
+      expect(await runsAfter(() => writeFileSync(two, `${CLEAN}# 2\n`))).toBe(1);
+    },
+  );
+
+  it.skipIf(process.platform === "win32")("follows a link in a program directory", async () => {
+    const shared = seed(CLEAN);
+    const directory = seedFiles({ "more.kumiki": "" });
+    symlinkSync(shared, join(directory, "main.kumiki"));
+    const { runsAfter } = watched(directory);
+    for (const n of [1, 2]) {
+      expect(await runsAfter(() => atomicWriteFileSync(shared, `${CLEAN}# ${n}\n`))).toBe(1);
+    }
+  });
+
+  it("goes on when the directory is away, as a checkout takes and restores it", async () => {
+    const directory = seedFiles({ "main.kumiki": CLEAN, "parts/more.kumiki": "" });
+    const { runsAfter } = watched(directory);
+    expect(await runsAfter(() => renameSync(directory, `${directory}~`))).toBe(1);
+    expect(await runsAfter(() => renameSync(`${directory}~`, directory))).toBe(1);
+    const file = join(directory, "parts/more.kumiki");
+    expect(await runsAfter(() => writeFileSync(file, "# 1\n"))).toBe(1);
+  });
+
+  it("begins with a file that is missing", async () => {
+    const file = join(tempDir(), "app.kumiki");
+    const { runsAfter } = watched(file);
+    expect(await runsAfter(() => writeFileSync(file, CLEAN))).toBe(1);
+  });
+
   it("calls once for each save of a file in a program directory", async () => {
     const directory = seedFiles({ "main.kumiki": CLEAN, "parts/more.kumiki": "" });
     const { runsAfter } = watched(directory);

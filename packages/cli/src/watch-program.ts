@@ -1,46 +1,44 @@
-import { type FSWatcher, realpathSync, watch } from "node:fs";
-import { basename, dirname } from "node:path";
-import { isProgramDirectory } from "@kumikijs/compiler/node";
+import { statSync } from "node:fs";
+import { join } from "node:path";
+import { isProgramDirectory, programFilePaths } from "@kumikijs/compiler/node";
 
-/** Long enough for the several events of one save, which may remove the file for a moment. */
-const QUIET_MS = 100;
+/** Between two looks at the files. A save is over once two in a row find the same. */
+const LOOK_MS = 100;
 
 /**
  * Call `onChange` once for each save of the program at `path`. Returns what ends the watch.
  *
- * A file is watched through its directory: a save that renames another file over it would leave a
- * watch of the file itself on the one that was replaced.
+ * The files are looked at by their paths, as a run reads them. What a system reports by itself is
+ * about the file or the directory that was there when the watch began, so it goes silent when a save
+ * replaces a file, a checkout takes the directory away, or a link or a mount leads somewhere else.
  */
 export function watchProgram(path: string, onChange: () => void): () => void {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const changed = (): void => {
-    clearTimeout(timer);
-    timer = setTimeout(onChange, QUIET_MS);
-  };
-  const watchers: FSWatcher[] = isProgramDirectory(path)
-    ? [watch(path, { recursive: true }, changed)]
-    : Array.from(entriesOf(path), ([directory, names]) =>
-        watch(directory, (_event, name) => {
-          // A platform that cannot say which entry changed says nothing, not that none did.
-          if (name === null || names.has(name)) changed();
-        }),
-      );
-  return () => {
-    clearTimeout(timer);
-    for (const watcher of watchers) watcher.close();
-  };
+  let known = stampOf(path);
+  let last = known;
+  const looking = setInterval(() => {
+    const now = stampOf(path);
+    if (now === last && now !== known) {
+      known = now;
+      onChange();
+    }
+    last = now;
+  }, LOOK_MS);
+  return () => clearInterval(looking);
 }
 
-/** Each directory a save of the file at `path` can happen in, and the names it has there. */
-function entriesOf(path: string): Map<string, Set<string>> {
-  // The file's own path differs where `path` is a link, or is written in another letter case.
-  const own = realpathSync.native(path);
-  const entries = new Map<string, Set<string>>();
-  for (const [directory, name] of [
-    [realpathSync.native(dirname(path)), basename(path)],
-    [dirname(own), basename(own)],
-  ] as const) {
-    entries.set(directory, (entries.get(directory) ?? new Set()).add(name));
+/** What is the same until one of the files of the program at `path` is written, replaced, added or removed. */
+function stampOf(path: string): string {
+  try {
+    const files = isProgramDirectory(path)
+      ? programFilePaths(path).map((file) => join(path, file))
+      : [path];
+    return files
+      .map((file) => {
+        const { dev, ino, size, mtimeNs } = statSync(file, { bigint: true });
+        return [file, dev, ino, size, mtimeNs].join("\t");
+      })
+      .join("\n");
+  } catch {
+    return "";
   }
-  return entries;
 }
