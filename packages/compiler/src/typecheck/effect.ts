@@ -21,6 +21,7 @@ import {
   checkRequestFields,
   checkStorageInput,
   checkStorageRequest,
+  declareRequestFolds,
 } from "./request-fields.ts";
 import { noteSentInput, noteSentRequest } from "./sent-body.ts";
 import { resolveType } from "./types.ts";
@@ -162,6 +163,7 @@ export function checkEffect(eff: EffectDef, sym: SymbolTable, errors: KumikiErro
   checkDeclaredRequest(eff, sym, errors);
   if (eff.mapRequest) {
     const scope = effectScope(eff, sym, eff.mapRequest);
+    declareRequestFolds(eff.mapRequest, eff, sym, scope);
     checkExpr(eff.mapRequest, sym, errors, scope);
     checkRequestFields(eff.mapRequest, eff, sym, errors, scope);
     checkStorageRequest(eff.mapRequest, eff, sym, errors, scope);

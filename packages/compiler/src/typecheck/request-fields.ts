@@ -11,6 +11,7 @@ import {
 import { checkAgainst } from "./against.ts";
 import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
 import { letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
+import { declareFolds } from "./fold-place.ts";
 import { inferType, isPrimNamed } from "./infer.ts";
 import { checkRequestParams } from "./path-params.ts";
 import { armScope, matchedType } from "./patterns.ts";
@@ -190,6 +191,20 @@ function checkRequestType(
     const takes = schema.fields.find((f) => f.name === field.name)?.type;
     if (takes && !assignable(field.type, takes, sym)) mismatch(field, takes);
   }
+}
+
+/** To be called before `e`, the `map-request` of `eff`, is checked itself. */
+export function declareRequestFolds(e: Expr, eff: EffectDef, sym: SymbolTable, ctx: Ctx): void {
+  forEachLiteral(e, sym, ctx, (named) => {
+    const schema = requestSchema(
+      eff.cap,
+      named.map((n) => n.name),
+    );
+    for (const { name, value } of named) {
+      const field = schema?.fields.find((f) => f.name === name);
+      declareFolds(value, field?.type ?? null, sym);
+    }
+  });
 }
 
 /** The request a `map-request` builds, held to the fields its capability has and their rules. */

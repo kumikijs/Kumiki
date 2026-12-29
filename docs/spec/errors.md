@@ -2035,9 +2035,13 @@ A reducer is held to everything that calls it, since it has one body for all of 
 
 ### E0246 `untyped-fold-init`
 
-A `fold` starts from a `{}` that nothing gives a type. `{}` is the empty `Map`, the empty `Set` and the empty record alike, so which one the accumulator is comes from the place the `fold` lands in, from the members its fragment calls on `$1`, or from what the fragment answers ([stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)). In `xs.fold({}, if $2 > 9 then $1.remove($2) else $1).size` none of them says: `.remove` and `.size` are a `Map`'s and a `Set`'s.
+A `fold` starts from a `{}` that nothing gives a type. `{}` is the empty `Map`, the empty `Set` and the empty record alike, so which one the accumulator is comes from the place the `fold` lands in, from what its fragment does with `$1`, or from what the fragment answers in its place ([stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)). In `xs.fold({}, if $2 > 9 then $1.remove($2) else $1).size` none of them says: `.remove` and `.size` are a `Map`'s and a `Set`'s.
 
 > `` `fold` starts from {}, the empty Map, Set and record alike, and nothing says which this one is — start from a value with a type, such as `empty()` with `fn empty() -> Map(Text, Int) = {}` ``
+
+Where the members say that it is a Map or a Set and only the type of its keys is left open, as in `[].fold({}, $1.insert($2, 1))`, the message says so: a key is stored as text, and is read back as a value of its type only where that type is known.
+
+> `` `fold` starts from {}, and nothing says what the keys of this Map are — start from a value with a type, such as `empty()` with `fn empty() -> Map(Text, Int) = {}` ``
 
 It is reported at each such `{}`, the init itself or a field or an item of it. A `fold` whose receiver or fragment is itself reported adds none.
 

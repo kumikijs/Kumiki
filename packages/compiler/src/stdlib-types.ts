@@ -47,6 +47,9 @@ const record = (fields: Record<string, TypeExpr>): RecordType => ({
 
 export { app as appType, prim as primType, record as recordType, ref as refType };
 
+/** `Map(Text, Text)`, as a tile's `data=` and a request's `headers` are. */
+export const TEXT_MAP: TypeExpr = app("Map", prim("Text"), prim("Text"));
+
 const nominal = (
   inner: TypeExpr,
   pred?: RefinementPred,

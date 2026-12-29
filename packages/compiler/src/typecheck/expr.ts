@@ -81,8 +81,10 @@ import { currentFnName } from "./fn.ts";
 import {
   declareFolds,
   EMPTY_BRACES,
+  emptyBracesIn,
   isEmptyBraces,
-  startsFromEmptyBraces,
+  typeAt,
+  type Undecided,
   undecidedBraces,
 } from "./fold-place.ts";
 import { fragmentAnswerType, withAnyT } from "./fragment-answer.ts";
@@ -574,11 +576,14 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         for (const [i, a] of e.args.entries()) {
           if (fragment?.index !== i) {
             const param = memberParam(recvType, e, i, sym);
-            const declared = param === "comparable" || e.method === "copy" ? recvType : param;
-            declareFolds(a, declared, sym);
+            const comparable = param === "comparable";
+            const declared =
+              (comparable ? null : param) ??
+              (i === e.args.length - 1 ? defaultType(recvType, e, sym) : null);
+            declareFolds(a, comparable || e.method === "copy" ? recvType : declared, sym);
             checkExpr(a, sym, errors, ctx);
-            if (param === "comparable") checkComparable(a, recvType, sym, errors, ctx);
-            else if (param !== null) checkAgainst(a, param, sym, errors, ctx);
+            if (comparable) checkComparable(a, recvType, sym, errors, ctx);
+            else if (declared !== null) checkAgainst(a, declared, sym, errors, ctx);
             continue;
           }
           if (isFragmentFnName(a, sym, ctx)) {
@@ -595,9 +600,21 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
           const held = init && inferType(init, sym, ctx);
           const before = errors.length;
           // The accumulator may be the fragment's type, which holds the init's.
-          if (init && startsFromEmptyBraces(init)) checkAgainst(init, acc.type, sym, errors, ctx);
-          else if (held) fits(held, acc.type, init.pos, sym, errors);
-          declareFolds(body, acc?.type ?? null, sym);
+          const param = memberParam(recvType, e, i, sym);
+          const declared =
+            acc?.type ??
+            (param === "comparable" ? null : param) ??
+            fragmentAnswerType(recvType, e.method, sym);
+          if (init && sym.declaredFolds.get(e) === acc.type) {
+            checkAgainst(init, acc.type, sym, errors, ctx);
+          } else if (init) {
+            // Read off the fragment, that type declares nothing of what the init writes out.
+            for (const { braces, at } of emptyBracesIn(init)) {
+              checkAgainst(braces, typeAt(acc.type, at, sym), sym, errors, ctx);
+            }
+            if (held) fits(held, acc.type, init.pos, sym, errors);
+          }
+          declareFolds(body, declared, sym);
           checkExpr(body, sym, errors, inner);
           if (e.method === "sort-by" && i === 0) {
             checkSortKey(inferType(body, sym, inner), a.pos, recvType, sym, errors);
@@ -605,29 +622,12 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
           if (e.method === "to-map" || e.method === "group-by") {
             refuseDecoderKey("Map", inferType(body, sym, inner), a.pos, sym, errors);
           }
-          const param = memberParam(recvType, e, i, sym);
-          const declared =
-            acc?.type ??
-            (param === "comparable" ? null : param) ??
-            fragmentAnswerType(recvType, e.method, sym);
           if (declared !== null) checkAgainst(body, declared, sym, errors, inner);
           const from = fragment.second === "element" ? e.args[0] : undefined;
           if (from && !hasError(inReceiver) && !hasError(errors, before)) {
             for (const braces of undecidedBraces(from, acc?.type ?? null, sym)) {
-              errors.push(untypedFoldInit(braces.pos));
+              errors.push(untypedFoldInit(braces));
             }
-          }
-        }
-        if (e.method === "get-or" && recvType !== null) {
-          // A program's own union checks the default against the Option or Result it reads as, the
-          // reading that types the call's result.
-          const want = getOrResultType(
-            unionAsTagReceiver(recvType, sym) ?? unaliasType(recvType, sym),
-            e.args.length,
-          );
-          const fallback = e.args.at(-1);
-          if (want !== null && fallback !== undefined) {
-            checkAgainst(fallback, want, sym, errors, ctx);
           }
         }
       }
@@ -1039,13 +1039,19 @@ function operandText(e: Expr, t: TypeExpr | null, sym: SymbolTable): string | nu
   return t !== null && isKnown(t, sym) ? typeToString(t) : null;
 }
 
-function untypedFoldInit(pos: Pos): KumikiError {
+const UNDECIDED: Record<Undecided["of"], string> = {
+  kind: "the empty Map, Set and record alike, and nothing says which this one is",
+  Map: "and nothing says what the keys of this Map are",
+  Set: "and nothing says what the members of this Set are",
+};
+
+function untypedFoldInit({ pos, of }: Undecided): KumikiError {
   return {
     code: "E0246",
     kind: "untyped-fold-init",
     message:
-      "`fold` starts from {}, the empty Map, Set and record alike, and nothing says which this one is — " +
-      "start from a value with a type, such as `empty()` with `fn empty() -> Map(Text, Int) = {}`",
+      `\`fold\` starts from {}, ${UNDECIDED[of]} — start from a value with a type, such as ` +
+      "`empty()` with `fn empty() -> Map(Text, Int) = {}`",
     pos,
   };
 }
@@ -1273,6 +1279,19 @@ export function letInScope(e: Expr & { kind: "LetIn" }, sym: SymbolTable, ctx: C
   const inner = innerScope(ctx);
   bindLocal(inner, e.name, inferType(e.value, sym, ctx), undefined, isReported(e.value, sym, ctx));
   return inner;
+}
+
+/**
+ * The type of the default `call`, a `get-or`, is given: a program's own union checks it against the
+ * Option or Result it reads as, the reading that types the call's result.
+ */
+function defaultType(
+  recv: TypeExpr | null,
+  call: Expr & { kind: "MethodCall" },
+  sym: SymbolTable,
+): TypeExpr | null {
+  if (call.method !== "get-or" || recv === null) return null;
+  return getOrResultType(unionAsTagReceiver(recv, sym) ?? unaliasType(recv, sym), call.args.length);
 }
 
 // A call given fewer arguments than its member's least count has none read against it: which

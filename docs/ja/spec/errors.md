@@ -1993,9 +1993,13 @@ reducer の body は 1 つしかないので、呼び出すものすべてに合
 
 ### E0246 `untyped-fold-init`
 
-`fold` が、何も型を与えない `{}` から始まっている。`{}` は空の `Map` でも空の `Set` でも空のレコードでもあるので、アキュムレータがそのどれなのかは、`fold` が置かれた位置、式断片が `$1` に呼ぶメンバー、式断片が返すもののどれかから決まる（[stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)）。`xs.fold({}, if $2 > 9 then $1.remove($2) else $1).size` ではどれからも決まらない：`.remove` も `.size` も、`Map` と `Set` の両方にある。
+`fold` が、何も型を与えない `{}` から始まっている。`{}` は空の `Map` でも空の `Set` でも空のレコードでもあるので、アキュムレータがそのどれなのかは、`fold` が置かれた位置、式断片が `$1` に対してすること、式断片がその代わりに返すもののどれかから決まる（[stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)）。`xs.fold({}, if $2 > 9 then $1.remove($2) else $1).size` ではどれからも決まらない：`.remove` も `.size` も、`Map` と `Set` の両方にある。
 
 > `` `fold` starts from {}, the empty Map, Set and record alike, and nothing says which this one is — start from a value with a type, such as `empty()` with `fn empty() -> Map(Text, Int) = {}` ``
+
+`[].fold({}, $1.insert($2, 1))` のように、Map か Set であることはメンバーから決まり、キーの型だけが決まらないときは、メッセージがそう述べる：キーはテキストとして格納され、その型の値として読み戻されるのは、型がわかっているときだけである。
+
+> `` `fold` starts from {}, and nothing says what the keys of this Map are — start from a value with a type, such as `empty()` with `fn empty() -> Map(Text, Int) = {}` ``
 
 報告されるのはそうした `{}` のそれぞれの位置であり、init そのもののことも、そのフィールドや要素のこともある。レシーバか式断片が自身で報告される `fold` には、これを加えない。
 

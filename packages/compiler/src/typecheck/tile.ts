@@ -101,6 +101,7 @@ import {
   checkPropIsRead,
   checkRuntimeAttrs,
   checkSelectBind,
+  declareBuiltinProp,
 } from "./tile-props.ts";
 import { resolveType } from "./types.ts";
 
@@ -897,6 +898,7 @@ function checkTileCall(
       continue;
     }
     if (arg.name !== undefined && checkNamingProp(t.name, arg.name, v, sym, errors)) continue;
+    if (arg.name !== undefined) declareBuiltinProp(t.name, arg.name, v, sym);
     checkPropValue(arg.name, v, sym, errors, ctx);
     if (shownWhereWritten(t.name, arg.name)) noteShown(v, sym, ctx);
     if (arg.name !== undefined) {
@@ -915,6 +917,7 @@ function checkTileCall(
     if (HANDLER_NAMES.has(prop.name)) {
       checkHandlerBinding(t, prop.name, "prop", prop.value, sym, errors);
     } else if (!checkNamingProp(t.name, prop.name, prop.value, sym, errors)) {
+      declareBuiltinProp(t.name, prop.name, prop.value, sym);
       checkPropValue(prop.name, prop.value, sym, errors, ctx);
       if (shownWhereWritten(t.name, prop.name)) noteShown(prop.value, sym, ctx);
       checkBuiltinProp(t.name, prop.name, prop.value, sym, errors, ctx);

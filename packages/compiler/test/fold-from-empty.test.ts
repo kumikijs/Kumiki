@@ -16,9 +16,12 @@ slot many  : List(Map(Text, Int)) = []
 slot n     : Int            = 0
 slot t     : Text           = ""
 slot yes   : Bool           = false
+slot ps    : List({cat: Text, price: Float}) = []
 effect save cap=storage.write in=Map(Text, Int) out=Result(Unit, Text) map-request={key: "k", value: $1}
 fn total(m: Map(Text, Int)) -> Int = m.size
-fn step(acc: Map(Int, Text), x: Item) -> Map(Int, Text) = acc.insert(x.id, x.cat)`;
+fn step(acc: Map(Int, Text), x: Item) -> Map(Int, Text) = acc.insert(x.id, x.cat)
+fn bump(acc: Map(Text, Int), k: Text) -> Map(Text, Int) = acc.insert(k, acc.get-or(k, 0) + 1)
+fn tagged(k: Text) -> Map(Text, Bool) = {"a": k == "a"}`;
 
 const inReducer = (body: string) => withReducer(DEFS, body, { caps: "storage.write" });
 const errors = (src: string) =>
@@ -48,6 +51,12 @@ describe("a fold from {} has the type of the place it lands in", () => {
     ["a member's argument", `many := many.push(${FOLD})`],
     ["an emit's argument", `emit save(${FOLD})`],
     ["another fold's fragment", `byCat := [1].fold(byCat, ${FOLD})`],
+    ["another fold's init", `byCat := [1].fold(${FOLD}, $1.remove("a"))`],
+    ["what an update's fragment answers", `nested := nested.update("k", ${FOLD})`],
+    ["what a map's fragment answers", `many := xs.map(xs.fold({}, $1.insert($2.cat, "oops")))`],
+    ["what a flat-map's fragment answers", `maybe := maybe.flat-map(Some(${FOLD}))`],
+    ["the default of an Option's get-or", `byCat := maybe.get-or(${FOLD})`],
+    ["the default of a Map's get-or", `byCat := nested.get-or("k", ${FOLD})`],
   ])("in %s", (_, body) => {
     expect(errors(inReducer(body))).toEqual([oops]);
   });
@@ -72,6 +81,24 @@ slot xs : List(Item) = []
 tile Count in=Map(Text, Int) = text($1.size.show)`,
     );
     expect(errors(src)).toEqual([oops]);
+  });
+
+  const words = "xs.fold({}, if $2.id > 1 then $1.remove($2.cat) else $1)";
+
+  it.each([
+    ["a link's params=", withRoot(`link("a", to="/", params=${words})`, DEFS)],
+    [
+      "a request's headers",
+      withReducer(
+        `${DEFS}
+effect ask cap=http.get in=List(Item) out=Result(Text, HttpError)
+  map-request={url: "/a", headers: $1.fold({}, if $2.id > 1 then $1.remove($2.cat) else $1)}`,
+        "n := 1",
+        { caps: "storage.write, http.get" },
+      ),
+    ],
+  ])("in %s", (_, src) => {
+    expect(errors(src)).toEqual([]);
   });
 
   it("in each field of a record it starts from", () => {
@@ -116,6 +143,73 @@ describe("a fold from {} that lands in no declared type is what its fragment use
       "{ids: Set(Int), by: Map(Text, Int)}",
     ],
     ["what a fn it calls answers", "xs.fold({}, step)", "Map(Int, Text)"],
+    [
+      "what a fn it calls in one branch takes",
+      "xs.fold({}, if yes then bump($1, $2.cat) else $1)",
+      "Map(Text, Int)",
+    ],
+    [
+      "what a fn it calls in one arm answers",
+      "xs.fold({}, match maybe with | Some(m) -> tagged($2.cat) | None -> $1)",
+      "Map(Text, Bool)",
+    ],
+    [
+      "what a fn it hands a field to takes",
+      "xs.fold({m: {}, n: 0}, $1.copy({m: bump($1.m, $2.cat)})).m",
+      "Map(Text, Int)",
+    ],
+    [
+      "a Map in a field it copies",
+      "xs.fold({ids: {}, n: 0}, $1.copy({ids: $1.ids.insert($2.id, true)})).ids",
+      "Map(Int, Bool)",
+    ],
+    [
+      "a Map its branches put an Int and a Float in",
+      "xs.fold({}, if yes then $1.insert($2.id, 1) else $1.insert($2.id, 0.5))",
+      "Map(Int, Float)",
+    ],
+    [
+      "a Set it unites with one of two lists",
+      "xs.fold({}, $1.union(if yes then [$2.id] else []))",
+      "Set(Int)",
+    ],
+    ["a Set of every item of a list", "xs.fold({}, $1.union([0.5, 1]))", "Set(Float)"],
+    [
+      "a Set of tags, whichever comes first",
+      "xs.fold({}, $1.union([Some($2.id), None]))",
+      "Set(Option(Int))",
+    ],
+    [
+      "a Map it reaches through a name",
+      "xs.fold({}, let m = $1 in m.insert($2.cat, $2.id))",
+      "Map(Text, Int)",
+    ],
+    [
+      "a tuple's item it takes apart",
+      "xs.fold(({}, 0), match $1 with | (m, k) -> (m.insert($2.cat, $2.id), k + 1))",
+      "Tuple(Map(Text, Int), Int)",
+    ],
+    [
+      "a Map its update puts wider values in",
+      "ps.fold({}, if $1.has($2.cat) then $1.update($2.cat, $1 + $2.price) else $1.insert($2.cat, 0))",
+      "Map(Text, Float)",
+    ],
+    [
+      "a Map it takes an entry out of first",
+      "xs.fold({}, $1.remove($2.cat).insert($2.cat, $2.id))",
+      "Map(Text, Int)",
+    ],
+    ["a Set it filters first", "xs.fold({}, $1.filter($1 > 1).add($2.id))", "Set(Int)"],
+    [
+      "a Map that is one of two values of it",
+      "xs.fold({}, (if yes then $1 else $1.remove($2.cat)).insert($2.cat, 1))",
+      "Map(Text, Int)",
+    ],
+    [
+      "what a fold inside its own starts from it",
+      "[xs].fold({}, $2.fold($1, $1.insert($2.id, $2.cat)))",
+      "Map(Int, Text)",
+    ],
   ])("%s", (_, fold, type) => {
     expect(typeOf(fold)).toEqual([`E0201 Expected Text but got ${type}`]);
   });
@@ -130,6 +224,33 @@ describe("a fold from {} that lands in no declared type is what its fragment use
     expect(
       typeOf("xs.fold({}, $1.insert($2.id, [1].fold(byCat, $1.insert($2.show, $2)).size))"),
     ).toEqual(["E0201 Expected Text but got Map(Int, Int)"]);
+  });
+});
+
+describe("the rest of what a fold with a {} starts from", () => {
+  it.each([
+    [
+      "a tag no union declares",
+      "index := xs.fold({byId: {}, cats: {}, n: Nope}, $1.copy({cats: $1.cats.add($2.cat)})).copy({n: 1})",
+      "E0116",
+    ],
+    [
+      "a tag without its payload",
+      "found := xs.fold({m: {}, f: Hit}, $1.copy({m: $1.m.insert($2.cat, 1)})).f",
+      "E0213",
+    ],
+    [
+      "a Decoder as a key",
+      "n := xs.fold({m: {}, l: {Decoder.Text: 1}}, $1.copy({m: $1.m.insert($2.cat, 1)})).m.size",
+      "E0204",
+    ],
+    [
+      "an Int that is no safe integer",
+      "n := xs.fold({m: {}, k: 9007199254740993}, {m: $1.m.insert($2.cat, 1), k: $1.k + 0.5}).m.size",
+      "E0217",
+    ],
+  ])("is refused for %s", (_, body, code) => {
+    expect(errors(inReducer(body)).map((e) => e.code)).toEqual([code]);
   });
 });
 
@@ -149,6 +270,21 @@ describe("a {} that nothing gives a type", () => {
     ["two items of a tuple", "n := match xs.fold(({}, {}), $1) with | (a, b) -> 1", ["{", "{"]],
   ])("is E0246 at %s", (_, body, places) => {
     expect(errors(inReducer(body))).toEqual(places.map(untyped));
+  });
+
+  it.each([
+    ["Map's keys", "n := [].fold({}, $1.insert($2, 1)).size", "the keys of this Map"],
+    ["Set's members", "n := [].fold({}, $1.add($2)).size", "the members of this Set"],
+  ])("is E0246 where nothing types a %s", (_, body, what) => {
+    expect(errors(inReducer(body))).toEqual([
+      {
+        code: "E0246",
+        message:
+          `\`fold\` starts from {}, and nothing says what ${what} are — ` +
+          "start from a value with a type, such as `empty()` with `fn empty() -> Map(Text, Int) = {}`",
+        at: "{",
+      },
+    ]);
   });
 
   it("is not reported beside an error in the receiver or the fragment", () => {

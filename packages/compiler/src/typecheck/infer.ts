@@ -656,7 +656,7 @@ function bindParams(
 
 const NO_PARAMS: ReadonlySet<string> = new Set();
 
-const isUndecided = (t: TypeExpr): boolean => t.kind === "TypeRef" && t.name === "?";
+export const isUndecided = (t: TypeExpr): boolean => t.kind === "TypeRef" && t.name === "?";
 
 // `t` past the aliases it names, as far as a union, a `nominal` or a type that names no definition:
 // a union and a `nominal` are types of their own, and `params` are the parameters being bound.

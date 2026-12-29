@@ -23,12 +23,13 @@ import {
 } from "../builtin-props.ts";
 import { BUILTIN_TILES, contentArg } from "../builtins.ts";
 import { isRuntimeAttr } from "../data-attrs.ts";
-import { appType, primType } from "../stdlib-types.ts";
+import { TEXT_MAP } from "../stdlib-types.ts";
 import { HANDLER_NAMES } from "../ui-lifts.ts";
 import { checkAgainst } from "./against.ts";
 import { bindNamesNoPlace, refusesStrict } from "./bind.ts";
 import { type Ctx, type KumikiError, propOf, type SymbolTable } from "./context.ts";
 import { fits, letInScope, pushMismatch } from "./expr.ts";
+import { declareFolds } from "./fold-place.ts";
 import { inferType, prim } from "./infer.ts";
 import { armScope } from "./patterns.ts";
 
@@ -326,7 +327,12 @@ function checkOneValue(
   });
 }
 
-const TEXT_MAP = appType("Map", primType("Text"), primType("Text"));
+/** To be called before `value`, a prop as {@link checkBuiltinProp} takes one, is checked itself. */
+export function declareBuiltinProp(tile: string, prop: string, value: Expr, sym: SymbolTable) {
+  const on = BUILTIN_TILES.has(tile) ? "builtin" : "user-tile";
+  const wants = builtinPropTypes(prop, sym.tileKinds.merged(tile), on);
+  if ([...wants].includes("TextMap")) declareFolds(value, TEXT_MAP, sym);
+}
 
 function checkPropType(
   want: BuiltinPropType,
