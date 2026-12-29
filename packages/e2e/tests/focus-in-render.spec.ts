@@ -321,6 +321,44 @@ app Hidden
   }
 });
 
+test("what is typed in a field a render hides is told once it is shown and left", async ({
+  page,
+}) => {
+  const errors = await open(
+    page,
+    `slot title : Text = "milk"
+slot shown : Bool = true
+slot saves : Int  = 0
+reducer save on=ui.change(Edit) do=
+    title := $event.value
+    saves := saves + 1
+reducer hide on=ui.key(Edit) do= if $event.key == "Escape" then shown := false
+reducer show on=ui.click(Show) do= shown := true
+tile Edit = input(value=title, id="edit", aria-label="Title")
+tile Show = button(text="show", id="show")
+tile App = column(
+  box(Edit) {style: {display: if shown then "block" else "none"}},
+  Show,
+  text(title + " " + saves.show) {id: "title"})
+app Kept
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+`,
+  );
+  await page.locator("#edit").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" and eggs");
+  await page.keyboard.press("Escape");
+  await page.locator("#show").click();
+  await expect(page.locator("#title")).toHaveText("milk 0");
+  await expect(page.locator("#edit")).toHaveValue("milk and eggs");
+  await page.locator("#edit").click();
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#title")).toHaveText("milk and eggs 1");
+  expect(errors).toEqual([]);
+});
+
 test("a toast that is dismissed runs `ui.focus` on the field it gives the focus back to", async ({
   page,
 }) => {
