@@ -100,7 +100,7 @@ describe("a bind its refinement refuses", () => {
   it("says so no longer once a render has drawn the page without the field", () => {
     const { app, input, error } = mountApp((live) => [
       { kind: "error", field: "contact" },
-      live?.saved ? { kind: "text", content: "Saved" } : field(live),
+      live?.saved ? { kind: "text", text: "Saved" } : field(live),
     ]);
     type(input, "ada@examplecom");
     expect(error()).toBe("Invalid email format");
