@@ -68,7 +68,7 @@ slot choices : List({label: Text, value: Fruit}) = []`;
   });
 
   it("a slider whose scale has no known type hands over a value that is held to none", () => {
-    const subject = "slider(value=n, min=[1].fold({}, $2), max=9)";
+    const subject = "slider(value=n, min=[].head.get, max=9)";
     expect(typeRead("ui.change(Subject)", "$event.value", subject)).toEqual([]);
   });
 
