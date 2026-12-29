@@ -105,14 +105,15 @@ export const radioTile: TileRenderer<"radio"> = (node) => {
   return wrap;
 };
 
-export const radioPatcher: TilePatcher<"radio"> = (el, _oldNode, newNode) => {
+export const radioPatcher: TilePatcher<"radio"> = (el, oldNode, newNode) => {
   const wrap = el as HTMLLabelElement;
   reconcileId(wrap, newNode);
   const inp = wrap.firstElementChild as HTMLInputElement | null;
   if (inp) {
     setStringAttr(inp, "name", newNode.group ? String(newNode.group) : undefined);
-    const nextChecked = !!newNode.selected;
-    if (inp.checked !== nextChecked) inp.checked = nextChecked;
+    if (oldNode.selected !== undefined || newNode.selected !== undefined) {
+      inp.checked = !!newNode.selected;
+    }
     if (newNode.bind) bindDataset(inp, newNode.bind, newNode.bindPath);
     else clearBindDataset(inp);
     setHandlers(inp, handlersOf(inp, newNode));

@@ -11,6 +11,7 @@ import {
   inputHandlers,
   installCompositionGuard,
   liveApp,
+  nextText,
   reconcileId,
   setHandlers,
   setStringAttr,
@@ -55,15 +56,15 @@ export const textareaTile: TileRenderer<"textarea"> = (node) => {
   return ta;
 };
 
-export const textareaPatcher: TilePatcher<"textarea"> = (el, _oldNode, newNode) => {
+export const textareaPatcher: TilePatcher<"textarea"> = (el, oldNode, newNode) => {
   const ta = el as HTMLTextAreaElement;
   setStringAttr(ta, "rows", newNode.rows ? String(newNode.rows) : undefined);
   setStringAttr(ta, "placeholder", newNode.placeholder);
   reconcileId(ta, newNode);
   if (newNode.bind) bindDataset(ta, newNode.bind, newNode.bindPath);
   else clearBindDataset(ta);
-  const nextValue = newNode.value ?? "";
-  if (ta.value !== nextValue && !IME_COMPOSING.has(ta)) showText(ta, nextValue);
+  const nextValue = nextText(oldNode, newNode);
+  if (nextValue !== undefined && !IME_COMPOSING.has(ta)) showText(ta, nextValue);
   setHandlers(ta, handlersOf(ta, newNode));
   applyControlState(el, (newNode as { props?: TileProps }).props);
 };

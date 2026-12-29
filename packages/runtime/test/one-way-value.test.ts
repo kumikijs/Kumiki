@@ -167,6 +167,78 @@ describe("a control with a one-way value shows it again after an event no reduce
   });
 });
 
+describe("a control given no value keeps what the user gave it as its tile changes", () => {
+  const options = ["a", "b"].map((o) => ({ label: o, value: o }));
+  const box = (el: HTMLInputElement): unknown => el.checked;
+  const text = (el: HTMLInputElement): unknown => el.value;
+
+  it.each<[string, TileNode, (el: HTMLInputElement) => void, (el: HTMLInputElement) => unknown]>([
+    ["an input", { kind: "input" }, (el) => type(el, "typed"), text],
+    ["a textarea", { kind: "textarea" }, (el) => type(el, "typed"), text],
+    ["a slider", { kind: "slider", max: 9 }, (el) => edited(el, "7"), text],
+    ["a check", { kind: "check", checked: false, own: true }, (el) => el.click(), box],
+    ["a switch", { kind: "switch", checked: false, own: true }, (el) => el.click(), box],
+    ["a radio", { kind: "radio", value: "a" }, (el) => el.click(), box],
+    ["a select", { kind: "select", options }, (el) => edited(el, '"b"'), text],
+    [
+      "a select with a placeholder",
+      { kind: "select", options, placeholder: "Pick" },
+      (el) => edited(el, '"b"'),
+      text,
+    ],
+  ])("%s", (_, node, act, given) => {
+    const { set } = show("one", (label) => ({ ...node, props: { aria: { label } } }) as TileNode);
+    const el = control<HTMLInputElement>(root, "input, textarea, select");
+    const before = given(el);
+    act(el);
+    const chosen = given(el);
+    expect(chosen).not.toBe(before);
+    set("two");
+    expect(control(root, "[aria-label='two']").contains(el)).toBe(true);
+    expect(given(el)).toBe(chosen);
+  });
+
+  it("an editable", () => {
+    const { set } = show("one", (label) => ({
+      kind: "editable",
+      text: "",
+      own: true,
+      props: { aria: { label } },
+    }));
+    const el = control(root, "[contenteditable]");
+    el.textContent = "typed";
+    fire(el, "input");
+    set("two");
+    expect(el.textContent).toBe("typed");
+  });
+
+  it("a select, until its options no longer have it", () => {
+    const { set } = show(["a", "b"], (values) => ({
+      kind: "select",
+      placeholder: "Pick",
+      options: values.map((o) => ({ label: o, value: o })),
+    }));
+    const select = control<HTMLSelectElement>(root, "select");
+    expect(select.selectedIndex).toBe(0);
+    set(["b", "a"]);
+    expect(select.selectedIndex).toBe(0);
+    select.selectedIndex = 1;
+    fire(select, "change");
+    set(["a", "b", "c"]);
+    expect(select.selectedIndex).toBe(2);
+    set(["a", "c"]);
+    expect(select.selectedIndex).toBe(0);
+  });
+
+  it("and is emptied once its tile stops giving it a value", () => {
+    const { set } = show<string | undefined>("held", (value) =>
+      value === undefined ? { kind: "input" } : { kind: "input", value },
+    );
+    set(undefined);
+    expect(control<HTMLInputElement>(root, "input").value).toBe("");
+  });
+});
+
 describe("text that is still being typed is left alone", () => {
   it("until the user leaves a field that no reducer hears each key of", () => {
     const onChange = vi.fn();
