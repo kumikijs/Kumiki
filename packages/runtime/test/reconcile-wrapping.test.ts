@@ -186,7 +186,7 @@ describe("a keyed list in each built-in container", () => {
 });
 
 it("leaves in a layer the node that is also the overlay's base", () => {
-  const line: TileNode = { kind: "divider" };
+  const line: TileNode = { kind: "divider", key: "line" };
   let n = 0;
   const app = appOf(() => ({
     kind: "overlay",
