@@ -21,7 +21,7 @@ export type AppStyles = {
   /** The trees that it is drawn in, and the style nodes there that count it among their users. */
   readonly trees: Map<Tree, Set<HTMLStyleElement>>;
   /** What its theme styles: `host`, or each element it is drawn in. */
-  hosts?: Set<HTMLElement>;
+  hosts?: Map<HTMLElement, { readonly inline: boolean }>;
   /** The name of the theme it was last styled by. */
   theme?: string | undefined;
 };
