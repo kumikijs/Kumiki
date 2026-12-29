@@ -90,6 +90,13 @@ ${APP_A}`;
     expect(missing).not.toHaveProperty("definition");
   });
 
+  it("names no file for a missing app of a program in several", SPAWN, () => {
+    const dir = seedFiles({ "count/slots.kumiki": "slot n : Int = 0\n" });
+    const [missing] = reported(runCli(["check", dir, "--json"]));
+    expect(missing).toMatchObject({ code: "E0003" });
+    expect(missing).not.toHaveProperty("file");
+  });
+
   it("names the file of a program in several, and the line in it", SPAWN, () => {
     const dir = seedFiles({
       "app.kumiki": APP_A,

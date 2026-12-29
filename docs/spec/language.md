@@ -4,13 +4,13 @@ The seven kinds of definition a Kumiki program is made of, plus the expressions,
 
 ## 1.1 Overall Program Structure
 
-A Kumiki program is a **set of 7 kinds of definitions**. Which file holds a definition means nothing to the program ([§1.1.2](#_1-1-2-the-files-of-a-program)); each definition is stored in a content-addressable graph as the following 4-tuple:
+A Kumiki program is a **set of 7 kinds of definitions**. Which file holds a definition means nothing to the program ([§1.1.2](#_1-1-2-the-files-of-a-program)); what tells two definitions apart is their layer and their name:
 
 ```
-(layer, name, body, content-hash)
+(layer, name, body)
 ```
 
-The textual representation is a projection from the graph and can be retrieved with `kumiki view` when needed (→ [AI Editing](./ai-edit.md)).
+The program is this text. `kumiki view` prints one definition of it, under its qualified name `<layer>.<name>`, and `kumiki view --hash` a hash of what the definition says, which a rename leaves as it was ([AI Editing](./ai-edit.md)).
 
 ```
 program     ::= definition*

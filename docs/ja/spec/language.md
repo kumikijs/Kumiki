@@ -4,13 +4,13 @@ Kumiki プログラムを構成する 7 種類の定義と、それらが共有�
 
 ## 1.1 プログラムの全体構造
 
-Kumiki プログラムは **7 種類の定義の集合**である。定義がどのファイルにあるかは、プログラムにとって何の意味も持たない（[§1.1.2](#_1-1-2-the-files-of-a-program)）。各定義は次の 4 つ組として content-addressable graph に格納される：
+Kumiki プログラムは **7 種類の定義の集合**である。定義がどのファイルにあるかは、プログラムにとって何の意味も持たない（[§1.1.2](#_1-1-2-the-files-of-a-program)）。2 つの定義を区別するのは、層と名前である：
 
 ```
-(layer, name, body, content-hash)
+(layer, name, body)
 ```
 
-テキスト表現は graph からの projection であり、必要なときに `kumiki view` で取り出せる（→ [AI 編集](./ai-edit.md)）。
+プログラムはこのテキストである。`kumiki view` は修飾名 `<layer>.<name>` を受け取ってその定義を出力し、`kumiki view --hash` は定義が述べる内容の hash を出力する。hash は rename で変わらない（[AI 編集](./ai-edit.md)）。
 
 ```
 program     ::= definition*

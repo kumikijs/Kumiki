@@ -47,7 +47,7 @@ Every verb, with its arguments in the order they are given. One in `<…>` is ne
 | `rename` | `<file> <qname> <new-name>` | — | renames a definition and its references (§9.2.2) |
 | `edit` | `<file> <qname> [patch-json]` | `--patch-file <path>` | changes part of a definition's text (§9.2.2) |
 | `patch apply` | `<file> <ops-file>` | — | applies several ops as one write (§9.2.2) |
-| `patch revert` | `<file> <op-id>` | — | undoes a logged op (§9.2.2) |
+| `patch revert` | `<file> <op-id...>` | — | undoes a logged op (§9.2.2) |
 | `lock` | `<file> <agent-id> <pattern>` | — | reserves definitions for an agent ([§9.8.3](#_9-8-3-task-boundaries)) |
 | `unlock` | `<file> <agent-id>` | — | releases an agent's locks ([§9.8.3](#_9-8-3-task-boundaries)) |
 | `fix` | `<file> [code]` | `--apply`, `--auto-patch <test-name>` | proposes or writes repairs (§9.2.4) |
@@ -87,7 +87,7 @@ kumiki edit app.kumiki reducer.inc --patch-file patch.json         # the patch f
 kumiki rename app.kumiki slot.step stride               # rename a definition and its references
 kumiki remove app.kumiki slot.stride reducer.inc        # remove, several as one op (fails if another definition references one)
 kumiki patch apply app.kumiki ops.jsonl                 # apply several ops as one write (one JSON op on each line)
-kumiki patch revert app.kumiki op_01MAYYWQ9JZ9QBQSJTYQP8PSFA   # undo the op with that id; several ids as one write
+kumiki patch revert app.kumiki op_01MAYYWQ9JZ9QBQSJTYQP8PSFA   # undo the op with that id, or several as one write
 ```
 
 Multi-line bodies (a reducer's `do=` block, a fn's multi-line RHS, etc.) must go through `--body-file` — the positional form is joined with single spaces so whitespace-significant content (newlines, tab runs) is lost. `-` reads stdin to its end, however late or slowly it is written, so the body can come from another command; with a terminal as stdin the verb says to pipe data in and exits `2`. Passing `--body-file` alongside a positional body is rejected as a mutually-exclusive conflict.
@@ -348,7 +348,7 @@ Known limitation: a reference counts as the hash of the definition it names, and
 The text of a program references a definition by name, and so does the op log. What a name refers to is read off the program each time a verb needs it, by the rules of the checker and the build:
 
 - A name written where a tile belongs (`column(leaf)`) refers to the tile of that name even when a slot or a `fn` shares it, and where a value belongs (`text(leaf)`) to the value ([Language §1.7.1](./language.md#_1-7-1-syntax)), so `refs`, `rename` and `remove --cascade` follow the definition the checker and the build resolve there
-- Where a tile is expected (a `when` / `if` / `for` / `match` arm, a container's child, a tile body, a tile-test's `expect`), a name no program tile has refers to the slot or `fn` of that name, which the checker reports there as a value, not a tile ([E0128](./errors.md#e0128-value-as-child)). So does a builtin tile's name written alone that a slot or `fn` has (`when(c, divider)` beside `slot divider`); with its call or a prop block (`divider()`) it is the builtin and refers to nothing. A binding in scope of the name is a local, which refers to nothing either. So `refs` lists the read, and `rename` rewrites it: the rename is still refused, now by the program's own E0128 at the new name rather than by an E0105 for the old one. A new name that a program tile has is refused before that, since the read would come to read that tile, and so is a builtin tile's name where the read is a call, as `twice()` would become `divider()` (§9.2.2)
+- Where a tile is expected (a `when` / `if` / `for` / `match` arm, a container's child, a tile body, a tile-test's `expect`), a name no program tile has refers to the slot or `fn` of that name, which the checker reports there as a value, not a tile ([E0128](./errors.md#e0128-value-as-child)). So does a builtin tile's name written alone that a slot or `fn` has (`when(c, divider)` beside `slot divider`); with its call or a prop block (`divider()`) it is the builtin and refers to nothing. A binding in scope of the name is a local, which refers to nothing either. So `refs` lists the read, and `rename` rewrites it: the rename is written, and lists the program's own E0128, now at the new name, among the errors that are still there. A new name that a program tile has is refused before that, since the read would come to read that tile, and so is a builtin tile's name where the read is a call, as `twice()` would become `divider()` (§9.2.2)
 
 ### 9.5.3 Names at Display Time
 
@@ -377,7 +377,7 @@ Every error is structured. `kumiki check app.kumiki --json` prints this for a pr
 ]
 ```
 
-Each diagnostic has the fields of [Errors](./errors.md#the-form-of-an-error), with its position as `line` and `col`, `severity` always there, and two more. `file` is the file it is in, as a path from the program's directory, or the name of a program's one file; `line` counts from the start of that file. `definition` is the qualified name of the definition it is in, which `view`, `replace` and `edit` take; it is absent when the place is in none, as for a program that does not parse or has no `app`. Warnings come before errors.
+Each diagnostic has the fields of [Errors](./errors.md#the-form-of-an-error), with its position as `line` and `col`, `severity` always there, and two more. `file` is the file it is in, as a path from the program's directory, or the name of a program's one file; `line` counts from the start of that file. A diagnostic that is of the program and of none of its files, as `E0003` is of a directory with no `app`, has no `file`. `definition` is the qualified name of the definition it is in, which `view`, `replace` and `edit` take; it is absent when the place is in none, as for a program that does not parse or has no `app`. Warnings come before errors.
 
 The repair is not among the fields: `kumiki fix app.kumiki` proposes it, under the diagnostic it is for.
 
@@ -522,7 +522,7 @@ The runtime episode log is recorded against the build artifact. ops are **the ed
 
 A program on the disk is one `.kumiki` file, or a directory whose name ends in `.kumiki` that holds the files of the program ([Language §1.1.2](./language.md#_1-1-2-the-files-of-a-program)). Every verb takes either, and so does the `path` of an MCP tool. A directory differs in this:
 
-- **A place names its file.** `kumiki list` gives `slot     filter  (tasks/filter.kumiki:3-3)`, `kumiki refs` gives the path of the file and the line in it, and a diagnostic is `error E0103 undef-ref at tasks/filter.kumiki:9:14: …`. A diagnostic in JSON has the file as `file`, a path from the directory, and `line` is the line in it.
+- **A place names its file.** `kumiki list` gives `slot     filter  (tasks/filter.kumiki:3-3)`, `kumiki refs` gives the path of the file and the line in it, and a diagnostic is `error E0103 undef-ref at tasks/filter.kumiki:9:14: …`. A diagnostic in JSON has the file as `file`, a path from the directory, and `line` is the line in it; one that is in none of the files has no `file`.
 - **`add` takes the file the definition goes to**: `kumiki add app.kumiki slot filter 'Text = ""' --file tasks/filter.kumiki`, and `file` in `kumiki_add`. It is a path from the directory, it ends in `.kumiki`, no name in it starts with `.`, and the definition goes to the end of that file. One the program does not have yet is created, and the directories above it. Without it the op is rejected, and the message lists the files there are. A program in one file has no choice of file, so there `--file` is rejected.
 - **Every other write op goes by the definition's name.** `replace`, `edit`, `rename`, `remove` and `fix` write each file that holds something they change, and leave the others alone. A file whose last definition is removed stays, empty.
 - **A write takes the directory, not one of its files.** A write op, `lock` and `unlock` are rejected when they are given a file of a program directory, and the message names the directory: its locks and its op log are the ones that cover the file, and its other files name what the file defines. A directory that holds a `package.json` is a project here, whatever its name is.
