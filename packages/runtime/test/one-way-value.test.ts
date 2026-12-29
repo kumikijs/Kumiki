@@ -263,6 +263,35 @@ describe("text that is still being typed is left alone", () => {
     }
   });
 
+  it("while a number is emptied to type another", () => {
+    show("5", (value) => ({ kind: "input", type: "number", value, props: { onInput: () => {} } }));
+    const field = control<HTMLInputElement>(root, "input");
+    typeInto(field, "");
+    expect(field.value).toBe("");
+    fire(field, "blur");
+    expect(field.value).toBe("5");
+  });
+
+  it.each<[string, (label: string) => TileNode]>([
+    ["input", (label) => ({ kind: "input", value: "old", props: { aria: { label } } })],
+    ["textarea", (label) => ({ kind: "textarea", value: "old", props: { aria: { label } } })],
+    [
+      "editable",
+      (label) => ({ kind: "editable", text: "old", oneWay: true, props: { aria: { label } } }),
+    ],
+  ])("as a render changes another prop of an %s", (_, tile) => {
+    const { set } = show("one", tile);
+    const field = control(root, "[aria-label='one']");
+    const text = field instanceof HTMLDivElement ? "textContent" : "value";
+    Object.assign(field, { [text]: "typed" });
+    fire(field, "input");
+    set("two");
+    expect(field.getAttribute("aria-label")).toBe("two");
+    expect(field).toHaveProperty(text, "typed");
+    fire(field, field instanceof HTMLDivElement ? "blur" : "change");
+    expect(field).toHaveProperty(text, "old");
+  });
+
   it("but not as the 0 that an emptied number would be", () => {
     show("", (value) => ({ kind: "input", type: "number", value, props: { onInput: () => {} } }));
     const field = control<HTMLInputElement>(root, "input");
@@ -350,5 +379,22 @@ describe("the caret stays between the characters it was between", () => {
     type(field, typed, at);
     expect(field.value).toBe(after);
     expect([field.selectionStart, field.selectionEnd]).toEqual([caret, caret]);
+  });
+
+  it.each([
+    "input",
+    "textarea",
+  ] as const)("and what is selected in an %s stays selected", (kind) => {
+    const { set } = show("tick 1 of 9", (value) => ({ kind, value }));
+    const field = control<HTMLInputElement>(root, kind);
+    field.focus();
+    const selected = (): string => field.value.slice(...bounds());
+    const bounds = (): [number, number] => [field.selectionStart ?? 0, field.selectionEnd ?? 0];
+    field.setSelectionRange(0, 11, "backward");
+    set("tick 10 of 9");
+    expect([selected(), field.selectionDirection]).toEqual(["tick 10 of 9", "backward"]);
+    field.setSelectionRange(8, 10);
+    set("tick 9 of 9");
+    expect(selected()).toBe("of");
   });
 });

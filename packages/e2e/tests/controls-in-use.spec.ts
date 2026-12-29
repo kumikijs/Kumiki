@@ -219,6 +219,26 @@ tile Note = textarea(value=note, id="note", aria-label="Note")
     await expect(note).toHaveJSProperty("selectionStart", "one\ntwo\n".length);
   });
 
+  test("leaves selected in an `editable` what the user selected", async ({ page }) => {
+    await open(
+      page,
+      app(
+        `slot n : Int = 1
+reducer more on=ui.key(Note) do= if $event.key == "F2" then n := n + 1
+tile Note = editable(text="tick " + n.show, id="note", aria-label="Note")
+`,
+        `Note`,
+      ),
+    );
+    const note = page.locator("#note");
+    await note.focus();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("F2");
+    await expect(note).toHaveText("tick 2");
+    await page.keyboard.type("z");
+    await expect(note).toHaveText("z");
+  });
+
   test("leaves the caret of an `editable`, also in a shadow tree", async ({ page }) => {
     await open(
       page,

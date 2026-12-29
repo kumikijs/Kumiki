@@ -157,9 +157,9 @@ export function showDrawnValue(el: HTMLElement): void {
   INPUT_STATE.get(el)?.showAgain?.();
 }
 
-/** The text a field drawn from `was` shows as `now`, or nothing where what it holds is the user's. */
-export function nextText(was: { value?: string }, now: { value?: string }): string | undefined {
-  return now.value ?? (was.value === undefined ? undefined : "");
+/** The text a field drawn with `was` is to show for `now`, or nothing where that is no other. */
+export function nextText(was: string | undefined, now: string | undefined): string | undefined {
+  return was === now ? undefined : (now ?? "");
 }
 
 /** Hands an event of `el` to its reducers, after which the control shows what its tile says. */
@@ -181,15 +181,19 @@ export function caretIn(text: string, was: string, caret: number): number {
   return text.endsWith(after) ? text.length - after.length : Math.min(caret, text.length);
 }
 
-/** Shows `text` in the field `el`, and leaves the caret between the characters it was between. */
+/** Shows `text` in the field `el`, and leaves the selection between the characters it was between. */
 export function showText(el: HTMLInputElement | HTMLTextAreaElement, text: string): void {
-  const { value, selectionEnd } = el;
-  if (value === text) return;
+  const { value: was, selectionStart, selectionEnd, selectionDirection } = el;
+  if (was === text) return;
   el.value = text;
-  if (selectionEnd === null || activeIn(el) !== el) return;
+  if (selectionStart === null || selectionEnd === null || activeIn(el) !== el) return;
   // Read back, since a `textarea` holds a CRLF of `text` as one character.
-  const at = caretIn(el.value, value, selectionEnd);
-  el.setSelectionRange(at, at);
+  const { value } = el;
+  el.setSelectionRange(
+    caretIn(value, was, selectionStart),
+    caretIn(value, was, selectionEnd),
+    selectionDirection ?? undefined,
+  );
 }
 
 export function installCompositionGuard(el: HTMLElement): void {
