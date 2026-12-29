@@ -583,7 +583,8 @@ reducer afterChange
 
 ```kumiki fragment
 type TodoId = nominal Text where uuid
-type Todo   = {id: TodoId, text: Text, done: Bool, pending: Bool}
+type Saving = Pending | Saved | Failed
+type Todo   = {id: TodoId, text: Text, done: Bool, saving: Saving}
 
 slot todos : Map(TodoId, Todo) = {}
 slot draft : Text              = ""
@@ -601,25 +602,43 @@ reducer addOptimistic
     on=ui.submit(NewTodoForm)
     do= let id   = TodoId.fresh()
         let text = draft
-        todos[id] := {id: id, text: text, done: false, pending: true}
+        todos[id] := {id: id, text: text, done: false, saving: Pending}
         draft := ""
         emit createOnServer({text: text, clientId: id})
 
 reducer addOk
     on=createOnServer.ok($saved, $sent)
     do= todos := todos.remove($sent.clientId)
-        todos[$saved.id] := {id: $saved.id, text: $saved.text, done: $saved.done, pending: false}
+        todos[$saved.id] := {id: $saved.id, text: $saved.text, done: $saved.done, saving: Saved}
 
 reducer addErr
-    on=createOnServer.err($error, $sent)
-    do= todos := todos.remove($sent.clientId)
-        draft := if draft == "" then $sent.text else draft
-        emit toast({kind: "error", text: "Could not save: " + $sent.text})
+    on=createOnServer.err(_, $sent)
+    do= todos[$sent.clientId].saving := Failed
+
+reducer addAgain
+    on=ui.click(TryAgain)
+    do= todos[$el.todoId].saving := Pending
+        emit createOnServer({text: todos[$el.todoId].text, clientId: $el.todoId})
+
+tile NewTodoForm = form(
+    row(
+        input(bind=draft, required=true) {id: "draft", aria-label: "New todo"},
+        button(text="Add", type="submit")
+    ) {gap: "sm"}
+)
+
+tile TryAgain in=Todo = button(text="Try again") {todoId: $1.id, aria-label: "Try again: " + $1.text}
+
+tile TodoRow in=Todo = row(
+    text($1.text),
+    when($1.saving == Pending, text("saving")),
+    when($1.saving == Failed, row(text("not saved") {color: "danger"}, TryAgain($1)) {gap: "sm"})
+) {gap: "sm"}
 ```
 
 - `$sent`, the second argument of a result, is the whole input the effect was emitted with. The row is found by `$sent.clientId`, so each save finds its own whichever answers first.
 - A reducer reads what it has already written. On the line after `draft := ""`, `draft` is `""`, so the text is taken into a `let` first, and the row and the request both hold it.
-- A save that fails takes its row out again, shows a toast, and puts the text back in the field unless something else has been typed since.
+- A save that fails leaves its row in the list, marked, with a button that sends it again. However many fail at once, no text is lost, and the field is left to what is being typed in it.
 
 Working example: [340-optimistic-update](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/340-optimistic-update.kumiki).
 

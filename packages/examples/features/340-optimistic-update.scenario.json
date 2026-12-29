@@ -3,40 +3,126 @@
     "createOnServer": [
       {
         "outcome": "ok",
-        "value": { "id": "0b0c2c5e-6a51-4a7e-9d3b-1f2a3b4c5d6e", "text": "milk", "done": false }
+        "value": {
+          "id": "0b0c2c5e-6a51-4a7e-9d3b-1f2a3b4c5d6e",
+          "text": "milk",
+          "done": false
+        }
       },
-      { "outcome": "err", "value": { "status": 503, "message": "unavailable" } }
+      {
+        "outcome": "err",
+        "value": {
+          "status": 503,
+          "message": "unavailable"
+        }
+      },
+      {
+        "outcome": "err",
+        "value": {
+          "status": 503,
+          "message": "unavailable"
+        }
+      },
+      {
+        "outcome": "ok",
+        "value": {
+          "id": "1c1d3d6f-7b62-4b8f-8e4c-2a3b4c5d6e7f",
+          "text": "bread",
+          "done": false
+        }
+      }
     ]
   },
   "steps": [
-    { "do": { "fill": "#draft", "value": "milk" }, "expect": { "noErrors": true } },
+    {
+      "do": {
+        "fill": "#draft",
+        "value": "milk"
+      },
+      "expect": {
+        "noErrors": true
+      }
+    },
     {
       "label": "the server's row takes the place of the one made here",
-      "do": { "submit": "#draft" },
+      "do": {
+        "submit": "#draft"
+      },
       "expect": {
         "noErrors": true,
         "state": {
           "draft": "",
           "todos": {
-            "0b0c2c5e-6a51-4a7e-9d3b-1f2a3b4c5d6e": { "text": "milk", "pending": false }
+            "0b0c2c5e-6a51-4a7e-9d3b-1f2a3b4c5d6e": {
+              "text": "milk",
+              "saving": { "_tag": "Saved" }
+            }
           }
         },
         "domIncludes": ["todos: 1", "milk"],
-        "domExcludes": ["(saving)", "Could not save"]
+        "domExcludes": ["saving", "not saved"]
       }
     },
-    { "do": { "fill": "#draft", "value": "bread" }, "expect": { "noErrors": true } },
     {
-      "label": "a save that fails takes its own row out, and gives the text back",
-      "do": { "submit": "#draft" },
+      "do": {
+        "fill": "#draft",
+        "value": "bread"
+      },
+      "expect": {
+        "noErrors": true
+      }
+    },
+    {
+      "label": "a save that fails keeps its row, and leaves the field to the next todo",
+      "do": {
+        "submit": "#draft"
+      },
       "expect": {
         "noErrors": true,
         "state": {
-          "draft": "bread",
-          "todos": { "0b0c2c5e-6a51-4a7e-9d3b-1f2a3b4c5d6e": { "text": "milk" } }
+          "draft": ""
         },
-        "domIncludes": ["Could not save: bread", "todos: 1"],
-        "domExcludes": ["(saving)"]
+        "domIncludes": ["todos: 2", "bread", "not saved"]
+      }
+    },
+    {
+      "do": {
+        "fill": "#draft",
+        "value": "eggs"
+      },
+      "expect": {
+        "noErrors": true
+      }
+    },
+    {
+      "label": "so does another that fails after it",
+      "do": {
+        "submit": "#draft"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "draft": ""
+        },
+        "domIncludes": ["todos: 3", "bread", "eggs"]
+      }
+    },
+    {
+      "label": "a row sent again is saved",
+      "do": {
+        "click": "button[aria-label='Try again: bread']"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "todos": {
+            "1c1d3d6f-7b62-4b8f-8e4c-2a3b4c5d6e7f": {
+              "text": "bread",
+              "saving": { "_tag": "Saved" }
+            }
+          }
+        },
+        "domIncludes": ["todos: 3", "eggs", "not saved"]
       }
     }
   ]
