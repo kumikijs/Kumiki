@@ -280,7 +280,7 @@ describe("text that is still being typed is left alone", () => {
       (label) => ({ kind: "editable", text: "old", oneWay: true, props: { aria: { label } } }),
     ],
   ])("as a render changes another prop of an %s", (_, tile) => {
-    const { set } = show("one", tile);
+    const { set } = show<string>("one", tile);
     const field = control(root, "[aria-label='one']");
     const text = field instanceof HTMLDivElement ? "textContent" : "value";
     Object.assign(field, { [text]: "typed" });
