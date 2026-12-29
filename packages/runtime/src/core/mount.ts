@@ -726,6 +726,10 @@ export function mountCore(
       step(() => effects?.dispose());
       step(() => episode?.endBindRun());
       step(() => titlePage?.(null));
+      step(() => {
+        writeOwnStyles();
+        theming?.leave(app);
+      });
     }
     rethrowCollected("throws disposing the app", failed);
   }

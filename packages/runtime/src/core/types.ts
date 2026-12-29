@@ -535,6 +535,8 @@ export type ThemingImpl = {
   applyInitial(app: AppShape): void;
   /** Applies the theme again when the app has chosen another since. */
   reapply(app: AppShape): void;
+  /** Leaves the page to the other apps on it, and to itself where there is none. */
+  leave(app: AppShape): void;
 };
 
 /**
