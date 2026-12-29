@@ -7,7 +7,7 @@ async function payloadReads(event: string, body: string): Promise<string[]> {
   const reducer = await loadReducer(
     withApp(`slot seen : Text = ""
 reducer r on=${event} do= ${body}
-tile I = input(value=seen)
+tile I = input(value=seen) {tag: "t"}
 tile App = column(I)`),
     "r",
   );
@@ -45,7 +45,7 @@ describe("what a reducer reads off the payload it is run with", () => {
     const reducer = await loadReducer(
       withApp(`slot seen : Text = ""
 reducer r on=ui.input(I) do= seen := $el.tag + $event.value
-tile I = input(value=seen)
+tile I = input(value=seen) {tag: "t"}
 tile App = column(I)`),
       "r",
     );

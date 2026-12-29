@@ -415,6 +415,16 @@ A `Tuple` has no fields and no members but `show`: its items have no names, and 
 
 When the name is a member of other receivers, the message ends with `— it is a member of <receivers>`, naming them (`Type "Result" has no member ".filter" — it is a member of Map / Set / List / Option`). A `Text` literal key that names no field of a record or a `File` is the same error with the same message, at the key: `cfg["nope"]` is reported as `cfg.nope` is ([Language §1.6.3](./language.md#_1-6-3-lvalue-semantics)). A key reads a field only, so for `cfg["show"]` and `file["show"]` the message is `<Record type | Type "<T>"> has no field "show" — it is a member, written ".show", and a key reads a field`. `<T>` is the receiver the member table reads, through any alias, `where` or `nominal` over it — and a `Duration` is named `Duration`, not the `Int` it is a `nominal` over (`Type "Duration" has no member ".ms"`). On a union the name is followed by `— a union has no fields; read a variant's payload with a match`, before any `— it is a member of <receivers>` (`Type "Foo(Int)" has no member ".keys" — a union has no fields; read a variant's payload with a match — it is a member of Map`), and `<T>` is the union as the program writes it: `"U"` for a slot declared `U`, `"A(Int) | Z"` for one declared with the union inline.
 
+A `ui.*` reducer reads `$el` and `$event` as the record [Standard Library §2.3.12](./stdlib.md#_2-3-12-what-an-event-carries) gives the element the event fires on, and any other name on it is this error, in the body and in a test's `given.event`. The message lists what the event hands over. Without it `t := $event.vaule` wrote `undefined` into a `Text` slot.
+
+> ``"$event" has no field "vaule" — did you mean "value"? `ui.input(Field)` hands over "id" and "value" (see docs/spec/stdlib.md)``
+>
+> `"$el" has no field "act" where the event comes from the switch at 9:42, which writes none: write "act" on it as well, or subscribe to a tile whose every element does`
+>
+> ``Reducer "sent" is handed no field "keyy" — did you mean "key"? `ui.key(Field)` hands over "id", "key" and "code" (see docs/spec/stdlib.md)``
+
+The second form is a field that only some of the elements the event may come from hand over.
+
 A test's `given.event.type` written as an effect's outcome reads the member as the outcome, as the trigger `on=<effect>.ok(…)` / `.err(…)` does, and an effect has two: `ok` and `err`. Any other (`type: persist.done`) is this error at the effect's name ([Testing §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)).
 
 > `Effect "<name>" has no outcome "<member>": its result is <name>.ok or <name>.err`
@@ -425,7 +435,7 @@ A test's `given.event`, handed to a reducer an effect's outcome triggers, has th
 >
 > `Reducers "<a>" and "<b>" read given.event, and neither has a field "<name>" ("<field>" / …)`
 
-The second form is a `property-test` whose invariant runs several reducers, one of them an effect's outcome's, none of which has the field. A reducer whose trigger types no `$event` reads any field, so where the invariant runs one and no reducer whose trigger types `$event`, only `el` is reported.
+The second form is a `property-test` whose invariant runs several reducers, one of them an effect's outcome's, none of which has the field. A reducer whose `$event` has no type reads any field, so where the invariant runs one and no reducer whose `$event` has a type, only `el` is reported.
 
 **Fix**: Correct the member name, or — if `recv` is a record — use a field that exists, and read it without parentheses. See [List(T)](./stdlib.md#_2-2-3-list-t). On a union, read the payload with a `match` (`match u with | A(n) -> n | Z -> 0`), and write the value whole (`u := A(n + 1)`). A field a payload declares is read in the arm that binds the payload, and written by building the variant again: `match p with | A(r) -> r.x | Z -> 0`, and `p := match p with | A(r) -> A(r.copy(x=r.x + 1)) | Z -> Z`. In a test's `given.event.type`, write the outcome the reducer waits on, `ok` or `err`; in the `given.event` of a reducer an effect's outcome triggers, write the result as `value` or `error`, and the input the effect was emitted with as `key`.
 

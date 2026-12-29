@@ -95,7 +95,7 @@ describe("a call whose result its argument decides has a type", () => {
 describe("a receiver that leaves a type open reads it from the value placed there", () => {
   it.each([
     ["[].push(1)", "List(Int)"],
-    ["[].prepend($event)", "List(?)"],
+    ["[].prepend(xs.fold({}, $1))", "List(?)"],
     ["[].concat(ts)", "List(Text)"],
     ["[].concat([])", "List(?)"],
     ["[None].push(Some(1))", "List(Option(Int))"],

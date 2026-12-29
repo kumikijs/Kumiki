@@ -156,7 +156,7 @@ reducer keep on=ui.click(B) do= n := let o = None in o.get-or("not an Int")`),
     expect(
       checkSource(
         withButtonApp(`slot n : Int = 0
-reducer keep on=ui.click(B) do= n := $event.get-or("not an Int")`),
+reducer keep on=ui.click(_) do= n := $event.get-or("not an Int")`),
       ),
     ).toEqual([]);
   });
