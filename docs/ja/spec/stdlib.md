@@ -806,7 +806,7 @@ effect locate cap=geo.read
 | `"timeout"` | `geo.read` が `timeout` のうちに位置を得られなかった | する |
 | `"aborted"` | `geo.read` がキャンセルされたか、新しい emit に置き換えられた（[Cancellation](./http.md#_6-4-cancellation)） | しない |
 
-クリップボードのそれ以外の失敗は、ブラウザ自身のテキストになる。どちらも、HTTPS か `localhost` で配信したページでだけ動く。クリック、タップ、キー入力をきっかけとしない effect がクリップボードに書くことを、ブラウザは拒むことがある。サーバーパス（[SSR](./runtime.md#_10-6-1-ssr)）はどちらも実行せず、ページに任せる。動く例：[362-copy-a-text](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/362-copy-a-text.kumiki)、[365-where-the-device-is](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/365-where-the-device-is.kumiki)。
+クリップボードのそれ以外の失敗は、ブラウザ自身のテキストになる。どちらも、HTTPS か `localhost` で配信したページでだけ動く。クリック、タップ、キー入力をきっかけとしない effect がクリップボードに書くことを、ブラウザは拒むことがある。サーバーパス（[SSR](./runtime.md#_10-6-1-ssr)）はどちらも実行せず、ページに任せる。そのためにページには入力の全体が配信され、`map-request` がリクエストに入れなかったものも含まれる。訪問者に読まれてはならないものを入力に書いてはならない。動く例：[362-copy-a-text](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/362-copy-a-text.kumiki)、[365-where-the-device-is](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/365-where-the-device-is.kumiki)。
 
 #### `nav.*`・`log.write`・`notification.show` に対するプログラム自身の effect
 
@@ -828,7 +828,7 @@ effect showResults cap=nav.replace
 | `log.write` | `log` | 任意の値。そのまま出力する |
 | `notification.show` | `toast` | `{kind: Text, text: Text}`。`duration: Option(Duration)` も書ける |
 
-どれも `Unit` を答える。拒まれた `nav.push` と `nav.replace` は、`navigate` と同じく `{message: Text}` で失敗する。リクエストは上のフィールドと照合され（[E0215](./errors.md#e0215-unknown-record-field)、[E0309](./errors.md#e0309-incomplete-request)）、`path` の中の `{name}` は `params` と照合される（[W0223](./errors.md#w0223-unfilled-path-param-warning)）。`confirm` に当たる effect はない。`confirm` が名指す reducer がその答えだからである。動く例：[375-navigation-with-a-policy](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/375-navigation-with-a-policy.kumiki)。
+どれも `Unit` を答える。拒まれた `nav.push` と `nav.replace` は、`navigate` と同じく `{message: Text}` で失敗する。リクエストは上のフィールドと照合され（[E0215](./errors.md#e0215-unknown-record-field)、[E0309](./errors.md#e0309-incomplete-request)）、`path` の中の `{name}` は `params` と照合される（[W0223](./errors.md#w0223-unfilled-path-param-warning)）。`confirm` に当たる effect はない。`confirm` が名指す reducer がその答えだからである。サーバーの描画がページに任せたものは、前の節のものと同じく、入力の全体とともに配信される。動く例：[375-navigation-with-a-policy](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/375-navigation-with-a-policy.kumiki)。
 
 #### 実装の供給（ホストの provider） {#host-capability-providers}
 

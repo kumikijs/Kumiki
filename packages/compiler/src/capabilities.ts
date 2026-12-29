@@ -256,6 +256,13 @@ export function requestSchema(cap: string, names: readonly string[]): RequestSch
     : { request: `${cap} request with no key`, fields: row.withoutKey };
 }
 
+/** The type of a request that has every field of `schema`. */
+export function requestType({ fields }: RequestSchema): TypeExpr {
+  return recordType(
+    Object.fromEntries(fields.map(({ name, type = unknownType(NO_POS) }) => [name, type])),
+  );
+}
+
 /** An effect declared `in=Unit`, through any alias or nominal over it, is emitted with no argument. */
 export function declaresNoInput(inType: TypeExpr | null, env: TypeEnv): boolean {
   const u = unaliasType(inType, env);

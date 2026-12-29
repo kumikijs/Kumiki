@@ -3,7 +3,7 @@ import { seedInitialValues } from "./core/initial.ts";
 import { recordRenderPanic, withRenderingApp } from "./core/rendering.ts";
 import { pickRootTile, unmatchedPattern } from "./core/route.ts";
 import { commitSlots, refusedWrites, volatileAtPanic, volatileValues } from "./core/slot-write.ts";
-import { seedSlotDefaults } from "./core/types.ts";
+import { own, seedSlotDefaults } from "./core/types.ts";
 import {
   type AppShape,
   type CapabilityProvider,
@@ -165,15 +165,15 @@ export async function renderToString(
     provider: (cap: string) => options.providers?.[cap],
   };
 
-  const deferred: DeferredEmit[] = [];
+  const left: LeftToThePage = { emits: [], ids: new Set() };
 
   try {
     logger.beginTrigger({ kind: "ssr.hydrate", target: servedPath });
     await Promise.all(
       app.init.map(async (entry) => {
         if ("thrown" in entry) return reportInitThrow(entry.effect, entry.thrown, logger);
-        for (const emit of deferToThePage(app, [entry], caps, deferred)) {
-          await dispatchEmit(app, live, emit, caps, logger, deferred);
+        for (const emit of deferToThePage(app, [entry], caps, left)) {
+          await dispatchEmit(app, live, emit, caps, logger, left);
         }
       }),
     );
@@ -188,7 +188,7 @@ export async function renderToString(
           return { html: renderTileToString(tree), title: pageTitle(app, tree) };
         }),
     );
-    if (deferred.length > 0) logger.recordDeferred(deferred);
+    if (left.emits.length > 0) logger.recordDeferred(left.emits);
     logger.endTrigger();
 
     const list = logger.list();
@@ -200,7 +200,7 @@ export async function renderToString(
     // The page runs a deferred effect, so it is served the arguments themselves.
     const bootstrap = withheldEpisode(
       recorded.deferred
-        ? { ...recorded, deferred: deferred.map((d, i) => served(d, recorded.deferred?.[i])) }
+        ? { ...recorded, deferred: left.emits.map((d, i) => served(d, recorded.deferred?.[i])) }
         : recorded,
     );
 
@@ -224,6 +224,9 @@ export async function renderToString(
   }
 }
 
+/** What a render leaves to the page that hydrates it, and the ids its reducers kept of these emits. */
+type LeftToThePage = { readonly emits: DeferredEmit[]; readonly ids: Set<string> };
+
 /** `emit` as a page is given it to run, `logged` being the same as the server's log keeps it. */
 function served(emit: DeferredEmit, logged: DeferredEmit | undefined): DeferredEmit {
   const volatile = volatileTextsOf(emit.args, logged?.args ?? emit.args);
@@ -231,29 +234,37 @@ function served(emit: DeferredEmit, logged: DeferredEmit | undefined): DeferredE
 }
 
 /**
- * Move the effects of the batch `emits` that act on a page into `deferred`, and return the rest for
- * this pass to run: a standard effect, which this pass does not install, and one of the app's own
- * whose capability only a page can answer, unless the server was given a provider for it. Each waits
- * for the page that hydrates this render. Taking a whole batch's at once keeps them ahead of any its
- * results emit, as a mount dispatches the batch before a result of it arrives.
+ * Move the effects of the batch `emits` that act on a page into `left`, and return the rest for
+ * this pass to run: a standard effect, which this pass does not install, one of the app's own whose
+ * capability only a page can answer, unless the server was given a provider for it, and a cancel of
+ * one of these. Each waits for the page that hydrates this render. Taking a whole batch's at once
+ * keeps them ahead of any its results emit, as a mount dispatches the batch before a result of it
+ * arrives.
  */
 function deferToThePage(
   app: AppShape,
   emits: readonly EmitSpec[],
   caps: CapabilityRegistry,
-  deferred: DeferredEmit[],
+  left: LeftToThePage,
 ): EmitSpec[] {
-  const waits = (name: string): boolean => {
-    if (leftToThePage(app.effects, name)) return true;
-    const cap = Object.hasOwn(app.effects, name) ? app.effects[name]?.cap : undefined;
-    return cap !== undefined && needsThePage(cap) && !caps.provider(cap);
+  const waits = ({ effect, args }: EmitSpec): boolean => {
+    if (leftToThePage(app.effects, effect)) return true;
+    const cap = own(app.effects, effect)?.cap;
+    if (cap === undefined) return false;
+    if (cap === "http.cancel") return left.ids.has(args[0] as string);
+    return needsThePage(cap) && !caps.provider(cap);
   };
   const kept: EmitSpec[] = [];
   for (const emit of emits) {
-    const { effect, args } = emit;
-    if (waits(effect)) {
-      deferred.push({ effect, args });
-    } else kept.push(emit);
+    const { effect, args, id } = emit;
+    if (!waits(emit)) {
+      kept.push(emit);
+      continue;
+    }
+    if (id !== undefined) left.ids.add(id);
+    // Under `latest` and `latest-per-key` the page has the id from the policy.
+    const byPolicy = own(app.effects, effect)?.policy?.kind.startsWith("latest");
+    left.emits.push({ effect, args, ...(id === undefined || byPolicy ? {} : { id }) });
   }
   return kept;
 }
@@ -264,7 +275,7 @@ async function dispatchEmit(
   emit: EmitSpec,
   caps: CapabilityRegistry,
   logger: EpisodeLogger,
-  deferred: DeferredEmit[],
+  left: LeftToThePage,
 ): Promise<void> {
   const effect = Object.hasOwn(app.effects, emit.effect) ? app.effects[emit.effect] : undefined;
   if (!effect) {
@@ -298,8 +309,8 @@ async function dispatchEmit(
     if (result.kind === "err" && reached.length === 0) {
       reportUnhandledEffectError(emit.effect, result.value);
     }
-    for (const nextEmit of deferToThePage(app, followUps, caps, deferred)) {
-      await dispatchEmit(app, live, nextEmit, caps, logger, deferred);
+    for (const nextEmit of deferToThePage(app, followUps, caps, left)) {
+      await dispatchEmit(app, live, nextEmit, caps, logger, left);
     }
     if (dirty.length > 0) logger.recordSignalUpdate(dirty);
   } finally {

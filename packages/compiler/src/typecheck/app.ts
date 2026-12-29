@@ -293,7 +293,7 @@ function checkCapabilities(
       pos: app.pos,
     });
   }
-  const accepted = [...new Set(custom)].filter((cap) => names.has(cap));
+  const accepted = [...new Set(app.caps)].filter((cap) => names.has(cap));
   if (lookup?.manifestPath && lookup.outsideProject && accepted.length > 0) {
     errors.push({
       code: "W0225",

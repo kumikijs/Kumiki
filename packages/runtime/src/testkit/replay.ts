@@ -2,6 +2,7 @@ import { seedInitialValues } from "../core/initial.ts";
 import { refusedEmitRecord } from "../core/panic.ts";
 import { emptyRoute } from "../core/route.ts";
 import { refusedWrites } from "../core/slot-write.ts";
+import { own } from "../core/types.ts";
 import {
   _setPathHelper,
   bindLabel,
@@ -921,7 +922,10 @@ export function executeEpisode(
     for (const eEmit of res.emits ?? []) {
       // The page dispatched it once it hydrated, so its result opens an episode of its own.
       const { effect } = eEmit;
-      const deferred = ep.deferred?.some((d) => d.effect === effect);
+      const cancels = own(app.effects, effect)?.cap === "http.cancel";
+      const deferred = ep.deferred?.some(
+        (d) => d.effect === effect && (!cancels || d.args?.[0] === eEmit.args?.[0]),
+      );
       if (deferred || (ep.trigger.kind === "ssr.hydrate" && leftToThePage(app.effects, effect))) {
         continue;
       }

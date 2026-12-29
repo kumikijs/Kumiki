@@ -168,13 +168,19 @@ export function generateDts(program: Program): string {
   out.push("}");
   out.push("");
 
-  const hosted = effects.filter((e) => onlyHostAnswers(e.cap));
+  // The one provider of a capability is handed the request of every effect on it.
+  const hosted = new Map<string, EffectDef[]>();
+  for (const e of effects) {
+    if (onlyHostAnswers(e.cap)) hosted.set(e.cap, [...(hosted.get(e.cap) ?? []), e]);
+  }
+  const anyOf = (types: readonly TypeExpr[]): string =>
+    [...new Set(types.map((t) => tsOfType(t, ctx)))].join(" | ");
   out.push("/** Host implementations for the capabilities this app leaves to its host. */");
   out.push(`export interface ${HELPER_PROVIDERS} {`);
-  for (const e of hosted) {
-    const input = tsOfType(e.inType, ctx);
-    const output = tsOfType(e.outType, ctx);
-    out.push(`  ${JSON.stringify(e.cap)}?: ${HELPER_PROVIDER}<${input}, ${output}>;`);
+  for (const [cap, called] of hosted) {
+    const input = anyOf(called.map((e) => e.inType));
+    const output = anyOf(called.map((e) => e.outType));
+    out.push(`  ${JSON.stringify(cap)}?: ${HELPER_PROVIDER}<${input}, ${output}>;`);
   }
   out.push("}");
   out.push("");
