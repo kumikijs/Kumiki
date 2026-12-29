@@ -238,7 +238,7 @@ function reservedBindType(
  */
 function firstReservedRead(
   body: Statement[],
-  reported: ReadonlyMap<string, string>,
+  reported: ReadonlyMap<string, unknown>,
 ): string | undefined {
   const own = new Set([...nestedScopes(body).keys(), ...reported.keys()]);
   for (const s of body) if (s.kind === "LetStmt") own.add(s.name);

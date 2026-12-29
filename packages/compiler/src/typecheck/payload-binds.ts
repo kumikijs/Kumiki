@@ -1,7 +1,7 @@
 import type { EventPattern, Program, ReducerDef } from "../ast.ts";
 import type { DefIndex } from "../references.ts";
 import { referencesIn } from "../references.ts";
-import type { KumikiError, SymbolTable } from "./context.ts";
+import type { SymbolTable, UnfilledBind } from "./context.ts";
 import { triggerText } from "./test-event-trigger.ts";
 import { collectHandlerReducers } from "./tile-collect.ts";
 
@@ -51,28 +51,37 @@ export function reducerCallers(program: Program, index: DefIndex): ReducerCaller
  * The names `r`'s body cannot rely on, each with the first caller that hands it none. A reducer a
  * link prefetches may read `$route` whatever its trigger, so `$route` is not held to that trigger.
  */
-export function unfilledBinds(
-  r: ReducerDef,
-  sym: SymbolTable,
-): ReadonlyMap<string, KumikiError["message"]> {
+export function unfilledBinds(r: ReducerDef, sym: SymbolTable): ReadonlyMap<string, UnfilledBind> {
   const own = triggerBinds(r.on);
   const prefetched = sym.prefetchTargets.has(r.name);
   const handled = sym.reducerCallers.handler.has(r.name);
   const confirmed = sym.reducerCallers.confirm.has(r.name);
-  const unfilled = new Map<string, string>();
+  const unfilled = new Map<string, UnfilledBind>();
   for (const name of ["$el", "$event"] as const) {
-    if (!own.has(name)) unfilled.set(name, ownTriggerMessage(name, r.on));
-    else if (confirmed) unfilled.set(name, callerMessage(name, "a `confirm` that names it"));
-    else if (prefetched) unfilled.set(name, callerMessage(name, "a link's `prefetch`"));
+    if (!own.has(name)) unfilled.set(name, { message: ownTriggerMessage(name, r.on) });
+    else if (confirmed) unfilled.set(name, { message: callerMessage(name, CONFIRM) });
+    else if (prefetched)
+      unfilled.set(name, { message: callerMessage(name, "a link's `prefetch`") });
   }
-  if (!own.has("$route")) {
-    if (!prefetched) unfilled.set("$route", ROUTE_OUT_OF_SCOPE);
+  if (!own.has("$route") && !prefetched) {
+    unfilled.set("$route", { message: ROUTE_OUT_OF_SCOPE });
   } else if (handled || confirmed) {
-    const by = handled ? "a tile's handler prop" : "a `confirm` that names it";
-    unfilled.set("$route", `${callerMessage("$route", by)}. ${READ_THE_SLOT}`);
+    const said = callerMessage("$route", handled ? "a tile's handler prop" : CONFIRM);
+    unfilled.set(
+      "$route",
+      prefetched
+        ? { message: `${said}. ${GIVE_IT_ITS_OWN}`, prefetched }
+        : { message: `${said}. ${READ_THE_SLOT}` },
+    );
   }
   return unfilled;
 }
+
+const CONFIRM = "a `confirm` that names it";
+
+const GIVE_IT_ITS_OWN =
+  "Name a reducer of its own there: a link prefetches this one too, with the route the link " +
+  'goes to, which the "route" slot does not hold until the visitor is on it';
 
 const READ_THE_SLOT = `Read the "route" slot instead — it holds the current route and is in scope everywhere`;
 

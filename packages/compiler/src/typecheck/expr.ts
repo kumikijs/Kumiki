@@ -282,7 +282,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
           ...(e.name === "$route"
             ? { code: "E0119", kind: "route-bind-out-of-scope" }
             : { code: "E0245", kind: "event-bind-out-of-scope" }),
-          message: unfilled,
+          ...unfilled,
           pos: e.pos,
         });
         return;
