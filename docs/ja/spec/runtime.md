@@ -182,7 +182,7 @@ reducer clear on=ui.click(Btn) do= name := ""    # 拒否される — 許され
 
 #### コミットしたバッチの後に続くもの {#what-follows-a-committed-batch}
 
-バッチがコミットされると、reducer がその episode に記録され、reducer の emit は emit した順に dispatch され、その `stop-timer` が実行され、ページは書き込まれた内容を描画し、バッチが slot を変えたときはその描画が記録される（[§10.5.1](#_10-5-1-structure-of-an-episode) の `reducer` step と `signal-update` step）。これらはそれぞれ、それより前のものが throw したかどうかにかかわらず実行される。emit の dispatch や、reducer またはその描画を記録するホストの episode logger のように、そのどれかが throw しても、後の emit は dispatch され、タイマーは止まり、ページは描画される。コミットしたバッチが中途半端に適用されたまま残ることはない。描画は 1 度に 1 つである。別の描画がページを書き換えている間に求められた描画は、それが書き換え終えた後に、その時点の slot の値で行われる。
+バッチがコミットされると、reducer がその episode に記録され、reducer の emit は emit した順に dispatch され、その `stop-timer` が実行され、ページは書き込まれた内容を描画し、バッチが slot を変えたときはその描画が記録される（[§10.5.1](#_10-5-1-structure-of-an-episode) の `reducer` step と `signal-update` step）。これらはそれぞれ、それより前のものが throw したかどうかにかかわらず実行される。emit の dispatch や、reducer またはその描画を記録するホストの episode logger のように、そのどれかが throw しても、後の emit は dispatch され、タイマーは止まり、ページは描画される。コミットしたバッチが中途半端に適用されたまま残ることはない。描画は 1 度に 1 つである。別の描画がページを書き換えている間に求められた描画は、それが書き換え終えた後に、その時点の slot の値で行われる。書き換えの間の書き込みのうち、slot の値を変えないものは描画を求めない。1 つの描画から続けて行われる描画は 20 回までである。それを超えるときは、ページが描かれるたびに slot が書き込まれていることを `console.error` が知らせ、ページは最後に描かれたままになる。
 
 throw されたものは、残りがすべて実行された後で、reducer の本体の外の throw として引き渡される。reducer が開いた episode を episode logger が閉じるときの throw も同じである。episode logger がその episode を開くときの throw も同じように、ほかの throw より先に引き渡される。reducer はそれでも実行され、logger が throw する前に episode を開いていたなら、その episode は reducer の実行が終わるときに閉じられる。effect の結果では各 throw が [§10.4.5](#_10-4-5-delivery-of-results) のとおりに報告され、`app.error` reducer と `route.error` reducer ではその reducer 自身の失敗として報告される（[lifecycle.md §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)、[§7.5](./lifecycle.md#_7-5-404-と-error-ページ)）。それ以外のトリガーでは、クリックのようにその reducer を実行したものへ渡される。throw した step が 1 つならその throw そのもの、複数ならそれぞれの throw を順に保持する 1 つの `AggregateError` であり、そのメッセージは各 throw のメッセージを挙げる。これらの step の中で走る reducer、たとえば描画が発火する `tile.mount` reducer は、自分の throw をその step へ 1 つずつ引き渡すので、各 throw はやはり個別に報告される。
 
@@ -250,12 +250,18 @@ pass は動かす必要のある子だけを配置するので（[§10.3.10](#_1
 
 focus と、入力欄ではカーソル位置を、それを持っていたコントロールに戻す。ほかのコントロールには決して渡さない。対象は入力欄、`button`、`link` など、ユーザーがいたものすべてである。戻すときに何もスクロールしない。focus を持ち続けているコントロールには触れないので、インプットメソッドの変換はその中で続く。pass の後のそのコントロールは、次の順で特定する:
 - pass がその要素を view に残していれば、focus のあった要素自体
-- pass が**同じタイル**のために作り直した要素の中のコントロール。タイルは、木をルートから、途中の各タイルの `key` または `place`（[§10.3.10](#_10-3-10-安定タイル-identity)）、どちらもない子リストでは位置をたどって特定する
-- pass が作り直したコントロールのうち、同じ `bind=`（`data-kumiki-bind` 属性が持つ full path で比べる）を持つただ 1 つのもの、なければ同じ `id=` を持つもの。そのため `if wide then row(Search) else column(Search)` では入力がそのまま続く
+- そのコントロールがあった場所に pass が作り直したコントロール。ただし、それが**同じコントロール**であるときに限る。場所は、木をルートから、途中の各タイルの `key` または `place`（[§10.3.10](#_10-3-10-安定タイル-identity)）で、どちらもなく長さの変わらない子リストでは位置でたどって特定する。まわりのタイルは別の種類に変わっていてもよいので、`if wide then row(Search) else column(Search)` では入力がそのまま続く
+- pass がほかの場所に作り直した、同じ名前で呼べるコントロール。同じ `id=` を持つもの、なければ同じ `bind=` を持つもの、なければ同じように書かれたものである。複数あるときは、数が pass の前と同じ場合に限り、その中での順番が同じものとする。前からあった行のコントロールは、その `id=` や `bind=` が前の行の番号に変わっていても、その行のものである
 
 どれもなければ、そのコントロールは消えたのであり、focus はページの `<body>` に移る。ブラウザが focus のある要素を失ったときと同じである。コントロールのあった場所に来たものや、取り除かれた行の次の行は focus を得ないので、続けて打たれたキーは別の欄に入らず、どこにも届かない。
 
-別のコントロールの場所に来たコントロールは別のタイルであり、それ自身の要素として描かれる。ただし、両者の `id=` が同じか、束縛先が同じか、どちらにも `bind=` と `id=` がないときは同じタイルである。一度だけ書かれたコントロールの束縛先は、`bind` の `[…]` がどの要素を指していても同じとみなすので、`input(bind=rows[at].title)` は `at` が動いても同じ要素のままである。`for` が描き、`{key: …}` の名前がない行の中では、どの要素を指すかも比べる。リストの別の要素を表示するように patch された行の中にあるのは、別のコントロールである。
+ユーザーが値を入れるコントロールは、別のコントロールの場所に来ても別のタイルであり、それ自身の要素として描かれる。`button` と `link` は違い、前の要素に patch されて focus を保つので、`Play` が `Pause` に変わっても続けて押せる。どのコントロールかを問うのは、pass が作り直したときだけである。前後の 2 つのコントロールは、次のどれかが成り立つとき同じものである。
+
+- `id=` が同じ。
+- 同じスロットの同じ要素に束縛されている。
+- **同じように書かれている**。コンパイラは、そのようなコントロールに同じ番号を付ける。木の `written` がそれである（[§10.3.10](#_10-3-10-安定タイル-identity)）。比べるのは `bind=`、なければ `value=`（`radio` では `selected=`、`editable` ではテキスト）と `id=` で、`$1` はタイルに渡されたものとして読む。そのため、タイルが `input(value=$1)` を一度しか書いていなくても、`Field(first)` と `Field(last)` は 2 つのコントロールである。`input(placeholder="Search")` や `button`、`link` のように、プログラムの状態を何も表示しないコントロールは、それ自身と、それをルートに持つタイルの呼び出しに書かれたものすべてで比べる。
+
+同じように書かれていても、2 つの `radio` は `value=` の値が違えば別のコントロールである。ほかのコントロールは、同じように書かれていれば、`id=` の値や、`bind=` の `[…]` が指す要素が変わっても同じ要素のままである。`input(bind=rows[at].title)` は `at` が変わってもそうである。どの要素を指すかを数えるのは、`for` が描き、`{key: …}` の名前がない行の中だけである。リストの別の要素を表示するように patch された行の中にあるのは、別のコントロールである。`{key: …}` のある行は番号が変わっても同じ行であり、`[…]` はその番号かもしれないので数えない。
 
 `<select>` にもほかと同じく focus が戻るので、reorder / bailout パスでもピッカーへの focus は復元される（open dropdown の状態は復元不能で、それは [§10.3.11](#_10-3-11-要素同一性を保った-reconciliation-190) の patch パス側の保証）。
 
@@ -264,7 +270,8 @@ pass が新しく表示した `auto-focus` のコントロールは、実行中�
 ### 10.3.10 安定タイル identity
 
 compiler↔runtime のタイル木コントラクトが keyed reconcile 用のインスタンス
-identity フィールドを持つ（#187 で diff カーネルを、#188 で end-to-end 配線）:
+identity フィールドを持つ（#187 で diff カーネルを、#188 で end-to-end 配線）。
+`written` は、そのコントロールがプログラムの書いたどのコントロールかを表す（[§10.3.9](#_10-3-9-focus-復元)）:
 
 ```ts
 type TileNode = (/* … kind variants … */) & {
@@ -272,6 +279,7 @@ type TileNode = (/* … kind variants … */) & {
   readonly alike?: string;
   readonly place?: string;
   readonly row?: { readonly at: string; readonly shown: string };
+  readonly written?: number;
 };
 ```
 
@@ -1112,7 +1120,7 @@ kumiki replay <input.kumiki> --from-log <log> --until-step 5  # 観測した 5 �
 - ページを配信する描画は、`app.init` の因果連鎖をまとめたブートストラップエピソード（`trigger.kind = "ssr.hydrate"`）の最後の段であり、その episode の内側で走って、episode は描画の後に commit される。何も panic しない描画は何も足さない。描画中に `error-boundary` が捕捉した panic は、そのそれぞれが連鎖の step の後に `panic` step（`category: "tile-render"`、`location` は fallback に渡されるもの、`handled: true` — [§10.5.1](#_10-5-1-structure-of-an-episode)）を足し、episode を `status: "panic"` にする。HTML に配信される fallback は、そのブートストラップエピソードの id を `episode-id` として持つ（[lifecycle.md §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)）。どの境界も捕捉しない描画 panic はここには記録されず、`renderToString` から throw として抜ける。
 - **配信される HTML は、クライアントが塗るのと同じインラインスタイルを持つ**：tile の要素と、その kind 自身のレイアウト（`column` の flex 軸、`card` のボックス寸法、`grid` のトラック）、および prop が対応付けるプロパティ（`gap` / `align` / `justify` / `pad` / `max-w` / `bg` / `radius` / `style`、テキスト tile では `color` / `size` / `weight` / `strike`）。これが無いと初期描画ではすべてのコンテナがブロックとして並び、hydration が終わった瞬間にページがリフローする — SSR が取り除くはずのレイアウトシフトそのものである。
   - **レスポンシブ**値（`{base, sm, md, …}`）は `base` に畳まれる：ブレークポイントはビューポートについての問いであり、サーバにビューポートは無い。
-  - **配信されない**のは、インライン宣言では運べないもの：`transition` と状態のブロック（`hover: {…}`、[スタイル §4.7](./style.md#_4-7-状態スタイル-hover-focus-etc)）、`motion` 層は注入された CSS に紐づき、hydration 時にクライアントが付ける。`popover` を `placement` の側に置く規則も同じである。イベントハンドラ・フォーカス状態・解決済みの `icon` SVG も同様 — プレースホルダはレンダラが書くのと同じ要素・同じ属性だが、クライアントがパスを解決するまでは空でサイズも無いので、icon の到着は後続を動かす。テーマのスタイルシートが塗るものも同じ理由で配信されない：`card` の面・境界・影、`button` / `input` / `link` のリングはクライアントがマウント時に注入する規則であり、サーバはそれらを欠いた箱を配信する。
+  - **配信されない**のは、インライン宣言では運べないもの：`transition` と状態のブロック（`hover: {…}`、[スタイル §4.7](./style.md#_4-7-状態スタイル-hover-focus-etc)）、`motion` 層は注入された CSS に紐づき、hydration 時にクライアントが付ける。`popover` を `placement` の側に置く規則、ブラウザが `<dialog>` に付ける枠を `modal` から外す規則、`modal` と `drawer` をスクロールさせる規則も同じである。イベントハンドラ・フォーカス状態・解決済みの `icon` SVG も同様 — プレースホルダはレンダラが書くのと同じ要素・同じ属性だが、クライアントがパスを解決するまでは空でサイズも無いので、icon の到着は後続を動かす。テーマのスタイルシートが塗るものも同じ理由で配信されない：`card` の面・境界・影、`button` / `input` / `link` のリングはクライアントがマウント時に注入する規則であり、サーバはそれらを欠いた箱を配信する。
 - **配信される要素ツリーはクライアントが組み立てるものと同じ**であり、外側の要素だけが一致するのではない：レンダラが自前の要素を入れ子にする tile は、同じ入れ子で配信される。初期描画のレイアウトを決めるのは要素ツリーであり（平坦なツリーは入れ子のツリーと違う並び方をする）、クローラが読むのもそれである。
   - `markdown` はレンダラが解釈するのと同じ段落（空行ごとに 1 つ、`white-space: pre-wrap`）として配信される。生のソースを 1 つのテキストノードに入れるのではない。
   - `overlay` は 2 つめ以降の子を、レンダラが組むのと同じ絶対配置のレイヤーで包み、`align` で配置する。
@@ -1318,7 +1326,7 @@ mount(App, document.getElementById("root"));
 
 - **ページに載るのは、アプリが使うランタイムだけ** — コンパイル済みモジュールは、アプリが使うものだけを `@kumikijs/runtime/parts` と `@kumikijs/runtime/stdlib` から import し、`AppShape` はそれを `runtime` として持つ。中身は、コア、アプリにあるタイルのレンダラ、ルーティングするならルータ、emit する effect である。`mount`・`hydrate`・`defineKumikiElement` は、アプリが持つランタイムでアプリを起動するので、上のページのビルドに載る部品は `kumiki build` が載せるものと同じになる。`.kumiki` を複数 import するページには、それぞれが使う部品が載る。
   - **ホストが `mount` に渡すものは、その部品に加わる**：`tiles` と `tilePatchers` は種類ごとにアプリのものへ上書きし、`routing` はアプリのものと置き換わり、`builtins` はアプリのものの後に入る。ホストのレンダラが、アプリ自身にはない組み込みタイルを描画するなら、`@kumikijs/runtime` が export するファミリからそれも渡す：`tiles: { ...collectionTiles, chart }`。渡さなければ、レンダラのないタイルとして報告される。
-  - **ホストのレンダラは、描画するタイルに要るほかの部品も渡す**：`@kumikijs/runtime/parts` から import し、同じ名前のオプションにする：`mount(App, el, { startAutoFocus, tiles })`。アプリが持つのは、自身のソースが使う部品だけだからである。`auto-focus` を付けたコントロールには `startAutoFocus`、ユーザーがいる間に描画が動かしたり作り直したりするコントロールには `keepFocus`（[§10.3.9](#_10-3-9-focus-復元)）、`motion` か `transition` を付けたタイルには `motion`、`:hover` などの状態ブロックを付けたタイルには `applyStateStyles`、`link` には `createNavigation` と `routing` が要る。部品のない prop は効果を持たず、そのことと渡すべき部品の名前が、部品ごとに 1 回 `console.error` に出る。ルータのないリンクはブラウザに任され、ブラウザがリンク先のページを読み込む。これは `console.warn` に出る。
+  - **ホストのレンダラは、描画するタイルに要るほかの部品も渡す**：`@kumikijs/runtime/parts` から import し、同じ名前のオプションにする：`mount(App, el, { startAutoFocus, tiles })`。アプリが持つのは、自身のソースが使う部品だけだからである。`auto-focus` を付けたコントロールには `startAutoFocus`、ユーザーがいる間に描画が動かしたり作り直したりするコントロールには `keepFocus`（[§10.3.9](#_10-3-9-focus-復元)）、`motion` か `transition` を付けたタイルには `motion`、`:hover` などの状態ブロックを付けたタイルには `applyStateStyles`、`link` には `createNavigation` と `routing` が要る。部品のない prop は効果を持たず、そのことと渡すべき部品の名前が、部品ごとに 1 回 `console.error` に出る。描画がコントロールを動かすか作り直してフォーカスが失われたときも同じである。ルータのないリンクはブラウザに任され、ブラウザがリンク先のページを読み込む。これは `console.warn` に出る。
   - **`runtime` を持たない `AppShape`**（手で書いたもの、別の方法でコンパイルしたもの）にはすべての部品が要り、`mount` がそれを渡す。ただし、プラグインを使ってビルドしたページは別である。プラグインは `__KUMIKI_FULL_RUNTIME__` を `false` と定義してその部品をページから外すので、`mount` はこの定義の名前を挙げて例外を投げる。そのようなアプリを mount するプロジェクトは、Vite の設定に `define: { __KUMIKI_FULL_RUNTIME__: true }` と書いて部品を残す。
 - **ランタイムは共有され、複製されない** — `@kumikijs/runtime` の各エントリポイントはモジュールを共有しているので、ページとコンパイル済みモジュールが import するものを、バンドラは 1 つだけ載せる。`bundle: true` は代わりにランタイム全体をモジュールへインライン展開する — 単体で完結させたいモジュール向け。そのアプリは `runtime` を持たず、プラグインも何も定義しない。上の `mount` のように、ほかにランタイムを import するものがあれば、全体の 2 つ目のコピーが載る（`.kumiki` を 1 つ import するごとにさらに 1 コピー）。コピー同士はランタイムのモジュールレベル状態を共有しない。プラグインは、プロジェクト側で解決できるならそちらを、できなければ自身の依存を解決するので、`@kumikijs/vite` だけを入れたプロジェクトでもビルドは通り、いずれの場合もコピーは 1 つ。プロジェクトの `@kumikijs/runtime` が、アプリの import するエントリポイントを持たない古いリリースのものであれば、ページ全体にもサーバ用ビルドにもプラグイン自身のコピーを使い、更新を促す警告を出す。ライブラリのビルドのように `external: ["@kumikijs/runtime"]` でランタイムを外に残すと、コンパイル済みモジュールが import するエントリポイントも一緒に外に残るので、ライブラリを使うページのコピーは 1 つになる。
 - **オプション** — `bundle`（デフォルト `false`、上記）。`types`（デフォルト `false`：型付き provider 記述のために `KumikiSlots` / `KumikiProviders` ヘルパを持つ兄弟ファイル `<name>.kumiki.gen.ts` を出力する。内容が変わったときだけ書き込む — プログラム自身の `Slots` / `Providers` 型と衝突しないよう接頭辞を付けている）。`slotTypeKeys`（デフォルト `false`：コンパイルされた各 slot に、ホットアップデートが比べる型のキー `typeKey` を持たせる — [ホットリロード時の状態](./lifecycle.md#_7-9-ホットリロード時の状態)。`kumiki dev` がこれを有効にし、ほかにこのキーを読むものはない）。

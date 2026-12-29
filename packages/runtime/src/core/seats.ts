@@ -12,6 +12,16 @@ export type ChildSeats = {
 /** On what stands in a parent for a tile that is gone and still plays its transition out. */
 export const LEAVING = "data-kumiki-leaving";
 
+/** On what the runtime shows over the page, which stands in a dialog while that keeps the page out. */
+export const ABOVE = "data-kumiki-above";
+
+/** Puts `drawn` in the tile `el` in place of what its renderer has drawn in it. */
+export function replaceDrawn(el: HTMLElement, drawn: Iterable<Node>): void {
+  const above = [...el.children].filter((child) => child.hasAttribute(ABOVE));
+  for (const node of [...el.childNodes]) if (!above.includes(node as Element)) node.remove();
+  el.prepend(...drawn);
+}
+
 const SEATS = new WeakMap<HTMLElement, ChildSeats>();
 
 /** Tells the reconciler where the renderer that made `el` puts the children in it. */

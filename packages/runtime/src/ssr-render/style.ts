@@ -85,11 +85,6 @@ function baseDecls(node: TileNode): StyleDecl[] {
   }
 }
 
-const SCROLLS: StyleDecl[] = [
-  ["overflow", "auto"],
-  ["overscroll-behavior", "contain"],
-];
-
 function surfaceDecls(
   kind: "modal" | "drawer" | "popover",
   open: boolean | undefined,
@@ -103,16 +98,7 @@ function surfaceDecls(
       ...COVER_PARENT,
       ["align-items", "safe center"],
       ["justify-content", "safe center"],
-      ...SCROLLS,
       ["background", "rgba(0,0,0,0.4)"],
-      ["width", "auto"],
-      ["height", "auto"],
-      ["max-width", "none"],
-      ["max-height", "none"],
-      ["margin", "0"],
-      ["border", "0"],
-      ["padding", "0"],
-      ["color", "inherit"],
     ];
   }
   // A drawer / popover has no `display` of its own when it is open: the renderer clears the property rather than naming a value, so the element falls back to what the stylesheet computes for it.
@@ -124,9 +110,6 @@ function surfaceDecls(
       ["top", "0"],
       ["bottom", "0"],
       [side === "right" ? "right" : "left", "0"],
-      ["box-sizing", "border-box"],
-      ["max-width", "100%"],
-      ...SCROLLS,
     ];
   }
   return hidden;
