@@ -108,9 +108,9 @@ export function checkTile(tile: TileDef, sym: SymbolTable, errors: KumikiError[]
     localBinds: new Set(),
     localTypes: new Map(),
     localBinders: new Map(),
-    routeBind: "no-payload",
     endedScopes: new Map(),
     nestedScopes: nestedScopes(tile.body),
+    callScopes: sym.callScopes,
   };
   if (tile.in) {
     resolveType(tile.in, sym, errors);
@@ -160,7 +160,6 @@ function readsUndeclaredInput(tile: TileDef, sym: SymbolTable): boolean {
     localBinds: new Set(),
     localTypes: new Map(),
     localBinders: new Map(),
-    routeBind: "no-payload",
     endedScopes: new Map(),
     // No hint from this table would be read: only the input reads are kept.
     nestedScopes: new Map(),
@@ -781,6 +780,7 @@ function checkTileCall(
   ctx: Ctx,
   place: TilePlace | null,
 ): void {
+  ctx.callScopes?.set(t, ctx);
   const unknown = !namesTile(t.name, sym);
   if (place === null) {
     if (unknown) errors.push(undefinedTile(t.name, t.pos));
