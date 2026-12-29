@@ -12,7 +12,14 @@ import {
 } from "./core.ts";
 import { openSurface, startSurface } from "./surfaces.ts";
 
-// In `:where`, so that a class of the author's own wins over each.
+// Each is in `:where`, so that a class of the author's own wins over it.
+
+// Undoes the box a browser draws a `<dialog>` as. The surface paints its own backdrop.
+const MODAL_CSS = `
+:where([data-kumiki-tile="modal"]) { width: auto; height: auto; max-width: none; max-height: none; margin: 0; border: 0; padding: 0; color: inherit }
+:where([data-kumiki-tile="modal"])::backdrop { background: none }
+`;
+
 const POPOVER_CSS = `
 :where([data-kumiki-tile]:has(> [data-kumiki-tile="popover"][data-placement])) { position: relative }
 :where([data-kumiki-tile="popover"][data-placement]) { position: absolute; z-index: 1; width: max-content }
@@ -39,18 +46,6 @@ function coverParent(el: HTMLElement): void {
   el.style.bottom = "0";
   el.style.left = "0";
 }
-
-/** Undoes the box a browser draws a `<dialog>` as. */
-const NO_DIALOG_BOX = {
-  width: "auto",
-  height: "auto",
-  maxWidth: "none",
-  maxHeight: "none",
-  margin: "0",
-  border: "0",
-  padding: "0",
-  color: "inherit",
-};
 
 function applyOverlayAlign(layer: HTMLElement, align: string): void {
   const parts = align.split("-");
@@ -141,6 +136,7 @@ function renderSurface(
     wrap.setAttribute("role", "dialog");
     // For the focus where nothing in it takes any.
     wrap.tabIndex = -1;
+    ensureStyleNode("kumiki-modal", MODAL_CSS);
   }
   startSurface(wrap, () => closingOf(wrap));
   applySurfaceLabel(wrap, node.title);
@@ -151,7 +147,6 @@ function renderSurface(
     wrap.style.alignItems = "center";
     wrap.style.justifyContent = "center";
     wrap.style.background = "rgba(0,0,0,0.4)";
-    Object.assign(wrap.style, NO_DIALOG_BOX);
   } else if (node.kind === "drawer") {
     wrap.style.position = "fixed";
     wrap.style.top = "0";

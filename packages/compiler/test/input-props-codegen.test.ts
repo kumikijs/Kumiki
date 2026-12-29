@@ -5,10 +5,8 @@ import { withRoot } from "./helpers/programs.ts";
 
 /** The fields a `<kind>` tile node carries ahead of its props, as the compiled module writes them. */
 function fieldsOf(js: string, kind: string): string {
-  const at = js.indexOf(`kind: "${kind}", `);
-  if (at < 0) expect.fail(`no ${kind} node in the compiled module`);
-  const rest = js.slice(at + `kind: "${kind}", `.length);
-  return rest.slice(0, rest.indexOf(", props: "));
+  const fields = js.match(new RegExp(`kind: "${kind}", written: \\d+, (.*?), props: `))?.[1];
+  return fields ?? expect.fail(`no ${kind} node in the compiled module`);
 }
 
 describe("a radio's group and a slider's value reach the node", () => {

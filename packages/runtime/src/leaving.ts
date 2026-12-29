@@ -6,6 +6,7 @@ import {
   LEAVING,
   type LeavingTiles,
   ownName,
+  replaceDrawn,
   type SeatedTile,
   seatOf,
   seatsIn,
@@ -87,7 +88,7 @@ export function swapChildren(from: DrawnTile, to: DrawnTile): void {
   const host = hostIn(from.el);
   const freshHost = hostIn(to.el);
   if (!host || !freshHost) {
-    from.el.replaceChildren(...to.el.childNodes);
+    replaceDrawn(from.el, to.el.childNodes);
     return;
   }
   const gone = seatedIn(from, host);
@@ -104,7 +105,7 @@ export function swapChildren(from: DrawnTile, to: DrawnTile): void {
   const taking = drawn.slice(first);
   const leaving = leave(host, gone, taking.length > 0);
   if (![...host.childNodes].some(leaving.holds)) {
-    from.el.replaceChildren(...to.el.childNodes);
+    replaceDrawn(from.el, to.el.childNodes);
   } else {
     for (const node of [...host.childNodes]) if (!leaving.holds(node)) node.remove();
     host.prepend(...drawn.slice(0, first));

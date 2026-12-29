@@ -5,13 +5,23 @@ import {
   domPath,
   elementAtPath,
   type GiveFocusBack,
-  inOwnChange,
   LEAVING,
 } from "./core.ts";
-import { nodesOf, sameTileIn } from "./tile-lookup.ts";
+import { nodesOf, sameTileIn, tileNamed, tilesOf } from "./tile-lookup.ts";
+import {
+  followTyping,
+  isTyped,
+  stillTyped,
+  type TypedIn,
+  type Typing,
+  tellChange,
+  tellWhenLeft,
+  untoldIn,
+} from "./typed-text.ts";
 
-/** Notes which control in `view` has the focus, and where its caret is. */
+/** Notes what in `view` has the focus, where its caret is and what is typed in it. */
 export function keepFocus(view: HTMLElement): GiveFocusBack | undefined {
+  followTyping(view);
   const focus = snapshotFocus(view);
   return focus ? (before, now) => restoreFocus(focus, before, now) : undefined;
 }
@@ -19,53 +29,33 @@ export function keepFocus(view: HTMLElement): GiveFocusBack | undefined {
 /** Where focus and the caret were inside a view before a pass that may rebuild what had them. */
 type FocusSnapshot = {
   el: HTMLElement;
-  /** What the control is bound to, as its marker says it. */
-  bind: string | undefined;
-  id: string | undefined;
-  /** What had a `bind` or an `id` before the pass. */
-  named: ReadonlySet<Element>;
   /** The elements around the control and itself, from under the view down, and where each stood. */
   around: readonly Element[];
   path: readonly number[];
   selStart: number | null;
   selEnd: number | null;
   hasSelection: boolean;
-  /** Whether the pass took the control away with a change its user had yet to leave it for. */
-  tookChange: () => boolean;
+  untold: Typing | undefined;
 };
+
+/** What a user types or chooses in. */
+const CONTROL = "input, textarea, select, [contenteditable]";
 
 function snapshotFocus(view: HTMLElement): FocusSnapshot | null {
   const active = activeIn(view);
   if (!active || !view.contains(active)) return null;
   const el = active as HTMLInputElement;
-  const bind = el.dataset.kumikiBind;
-  const id = el.id || undefined;
-  const hasSelection = el.tagName === "INPUT" || el.tagName === "TEXTAREA";
-  let tookChange = CHANGE_TO_COME.has(el);
-  const note = (): void => {
-    tookChange = true;
-  };
-  el.addEventListener("change", note, { capture: true });
+  const hasSelection = isTyped(el);
   return {
     el,
-    bind,
-    id,
-    named: new Set(namedIn(view)),
     around: elementsAround(el, view),
     path: domPath(el, view),
     selStart: hasSelection ? el.selectionStart : null,
     selEnd: hasSelection ? el.selectionEnd : null,
     hasSelection,
-    tookChange: () => {
-      el.removeEventListener("change", note, { capture: true });
-      return tookChange;
-    },
+    untold: untoldIn(el),
   };
 }
-
-const namedIn = (view: Element): HTMLElement[] => [
-  ...view.querySelectorAll<HTMLElement>("[data-kumiki-bind], [id]"),
-];
 
 function elementsAround(el: Element, view: Element): Element[] {
   const around: Element[] = [];
@@ -77,79 +67,90 @@ function elementsAround(el: Element, view: Element): Element[] {
  * Puts the focus and the caret back on the control that had them, where a pass moved it or drew it
  * again. A control that is gone leaves them to no other.
  */
-function restoreFocus(snap: FocusSnapshot, before: Drawn, now: DrawnView): void {
-  const tookChange = snap.tookChange();
+function restoreFocus(
+  snap: FocusSnapshot,
+  before: Drawn,
+  now: DrawnView,
+): (() => void) | undefined {
   const kept = now.target.contains(snap.el) && !snap.el.closest(`[${LEAVING}]`);
-  const el = kept ? snap.el : (drawnAgain(snap, before, now) ?? namedAlike(snap, now.target));
+  const el = kept ? snap.el : drawnAgain(snap, before, now);
   if (!el) {
     // One that is on its way out stands in the page still.
     snap.el.blur();
-    return;
+    return undefined;
   }
+  const typing = isTyped(el) ? stillTyped(snap, el, before, now) : undefined;
+  if (typing && isTyped(el) && el.value !== typing.text) el.value = typing.text;
+  // What a pass hides is as gone as what it takes away, until it is shown again.
+  if (!isShown(el)) {
+    if (activeIn(el) === el) el.blur();
+    if (typing) tellWhenLeft(el as TypedIn, typing);
+    return undefined;
+  }
+  const stayed = activeIn(el) === el;
+  if (isDisabled(el)) el.blur();
   // The page stays where the user has scrolled it, also where the control is out of sight.
-  if (activeIn(el) !== el) el.focus({ preventScroll: true });
-  if (activeIn(el) !== el) return;
-  if (tookChange && !CHANGE_TO_COME.has(el)) changeWhenLeft(el);
-  if (!snap.hasSelection || snap.selStart === null || snap.selEnd === null) return;
-  const { selectionStart, selectionEnd } = el as HTMLInputElement;
-  if (selectionStart === snap.selStart && selectionEnd === snap.selEnd) return;
-  try {
-    (el as HTMLInputElement).setSelectionRange(snap.selStart, snap.selEnd);
-  } catch {
-    // Some input types reject setSelectionRange; focus has already landed.
+  else if (!stayed) el.focus({ preventScroll: true });
+  if (activeIn(el) !== el) return () => putOut(el, typing);
+  if (typing && !stayed) tellWhenLeft(el as TypedIn, typing);
+  if (snap.hasSelection && snap.selStart !== null && snap.selEnd !== null) {
+    const { selectionStart, selectionEnd } = el as HTMLInputElement;
+    if (selectionStart === snap.selStart && selectionEnd === snap.selEnd) return undefined;
+    try {
+      (el as HTMLInputElement).setSelectionRange(snap.selStart, snap.selEnd);
+    } catch {
+      // Some input types reject setSelectionRange; focus has already landed.
+    }
   }
+  return undefined;
 }
 
-/** The control in the element the pass drew for the tile that held it. */
-function drawnAgain(
-  { el, bind, id, around, path }: FocusSnapshot,
-  before: Drawn,
-  now: DrawnView,
-): HTMLElement | undefined {
-  let found: Element | null | undefined;
-  if (before.tree) {
-    const nodes = nodesOf(before, new Set(around));
-    const holder = nodes[nodes.length - 1];
-    if (!holder) return undefined;
-    const under = path.slice(around.indexOf(before.map.get(holder) as Element) + 1);
-    const node = sameTileIn(now.tree, nodes);
-    const tile = node && now.map.get(node);
-    found = tile && elementAtPath(under, tile);
-  } else if (bind === undefined && id === undefined) {
-    // Served markup, which came with no tree and which the first render draws again as it is.
-    found = elementAtPath(path, now.target);
+/** The element the pass drew for the one that is gone. */
+function drawnAgain(snap: FocusSnapshot, before: Drawn, now: DrawnView): HTMLElement | undefined {
+  if (!before.tree) return servedAgain(snap, now);
+  const { el, around, path } = snap;
+  const nodes = nodesOf(before, new Set(around));
+  const holder = nodes.at(-1);
+  if (!holder) return undefined;
+  const elsBefore = new Set(tilesOf(before.tree).map((node) => before.map.get(node)));
+  const found = sameTileIn(now.tree, nodes, (node) => !elsBefore.has(now.map.get(node)));
+  const tile = found && now.map.get(found);
+  if (!tile) return undefined;
+  const under = path.slice(around.indexOf(before.map.get(holder) as Element) + 1);
+  const inPlace = elementAtPath(under, tile);
+  return inPlace?.tagName === el.tagName ? (inPlace as HTMLElement) : controlIn(tile, el);
+}
+
+/** The element the first render drew over the one of a served page, which came with no tree. */
+function servedAgain({ el, path }: FocusSnapshot, now: DrawnView): HTMLElement | undefined {
+  const bind = el.dataset.kumikiBind;
+  const id = el.id || el.closest("label")?.id || undefined;
+  const inPlace = elementAtPath(path, now.target) as HTMLElement | null;
+  if (
+    inPlace?.tagName === el.tagName &&
+    inPlace.dataset.kumikiBind === bind &&
+    inPlace.id === el.id
+  ) {
+    return inPlace;
   }
-  return found?.tagName === el.tagName ? (found as HTMLElement) : undefined;
+  const named = tileNamed(now.tree, id, bind);
+  const tile = named && now.map.get(named);
+  return tile && controlIn(tile, el);
 }
 
-/** The one control of the same `bind`, or else of the same `id`, that the pass drew. */
-function namedAlike({ bind, id, named }: FocusSnapshot, view: Element): HTMLElement | undefined {
-  const drawn = namedIn(view).filter((el) => !named.has(el));
-  const bound = bind === undefined ? [] : drawn.filter((el) => el.dataset.kumikiBind === bind);
-  if (bound.length === 1) return bound[0];
-  return id === undefined ? undefined : drawn.find((el) => el.id === id);
+/** What stands in `tile` for `el`, which stood in the tile before it. */
+function controlIn(tile: HTMLElement, el: Element): HTMLElement | undefined {
+  if (tile.tagName === el.tagName) return tile;
+  if (!el.matches(CONTROL)) return undefined;
+  return tile.matches(CONTROL) ? tile : (tile.querySelector<HTMLElement>(CONTROL) ?? undefined);
 }
 
-/** The controls {@link changeWhenLeft} has yet to fire a `change` on. */
-const CHANGE_TO_COME = new WeakSet<Element>();
+const isShown = (el: HTMLElement): boolean => el.checkVisibility?.() ?? true;
 
-/**
- * Fires on `el` the `change` its user has coming when leaving it. The browser fired it as the pass
- * moved the control or drew it again, and sees no change in it since.
- */
-function changeWhenLeft(el: HTMLElement): void {
-  CHANGE_TO_COME.add(el);
-  const settled = new AbortController();
-  const once = { capture: true, signal: settled.signal };
-  const settle = (): void => {
-    settled.abort();
-    CHANGE_TO_COME.delete(el);
-  };
-  el.addEventListener("change", settle, once);
-  const left = (): void => {
-    if (inOwnChange()) return;
-    settle();
-    el.dispatchEvent(new Event("change", { bubbles: true }));
-  };
-  el.addEventListener("blur", left, once);
+const isDisabled = (el: HTMLElement): boolean => el.matches(":disabled, [contenteditable='false']");
+
+/** Tells `el` that its user is not in it any more: the pass disabled it, so no browser will. */
+function putOut(el: HTMLElement, typing: Typing | undefined): void {
+  if (typing) tellChange(el);
+  el.dispatchEvent(new FocusEvent("blur"));
 }

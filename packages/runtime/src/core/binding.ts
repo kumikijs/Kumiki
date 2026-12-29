@@ -145,15 +145,15 @@ export function refusedBindControls(app: object): HTMLElement[] {
 }
 
 /**
- * Drop the refused values whose control now binds another path, as one bound
- * through an index does once the index moves, and say whether any was dropped.
+ * Drop the refused values whose control is gone or now binds another path, as one
+ * bound through an index does once the index moves, and say whether any was dropped.
  * A tile laid out before the control read the refusal before it was patched.
  */
 export function forgetMovedRefusals(app: object): boolean {
   const byEl = refusedBinds.get(app);
   let moved = false;
   for (const [el, r] of byEl ?? []) {
-    if (el.dataset.kumikiBind === bindLabel(r.slot, r.path)) continue;
+    if (el.isConnected && el.dataset.kumikiBind === bindLabel(r.slot, r.path)) continue;
     byEl?.delete(el);
     moved = true;
   }

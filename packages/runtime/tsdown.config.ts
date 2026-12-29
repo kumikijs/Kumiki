@@ -83,6 +83,7 @@ export default defineConfig([
       "tiles-input-fieldset": "src/tiles/input/fieldset.ts",
       "tiles-input-editable": "src/tiles/input/editable.ts",
       "tiles-collection": "src/tiles-collection.ts",
+      surfaces: "src/surfaces.ts",
       "tiles-overlay": "src/tiles-overlay.ts",
       "tiles-media": "src/tiles-media.ts",
       "tiles-status": "src/tiles-status.ts",
