@@ -38,8 +38,11 @@ export type BindScope = Map<string, string>;
 export type EvalCtx = {
   gen: GenCtx;
   localBinds: BindScope;
-  /** Every identifier declared so far in the body this belongs to, shadowed ones included. */
-  issued: Set<string>;
+  /**
+   * Every identifier declared so far in the body this belongs to, shadowed ones included, with the
+   * suffix its next declaration tries first.
+   */
+  issued: Map<string, number>;
   /**
    * Inside a reducer, the slots it writes: a read of one takes the write pending in `_next` over
    * the value in `_live`.
@@ -58,7 +61,12 @@ export function makeEvalCtx(
 ): EvalCtx {
   const localBinds: BindScope =
     locals instanceof Map ? new Map(locals) : new Map([...locals].map((n) => [n, jsBinding(n)]));
-  return { gen, localBinds, issued: new Set(localBinds.values()), pendingWrites };
+  return {
+    gen,
+    localBinds,
+    issued: new Map([...localBinds.values()].map((js) => [js, 1])),
+    pendingWrites,
+  };
 }
 
 export function childCtx(ctx: EvalCtx): EvalCtx {
@@ -97,11 +105,13 @@ export function bindRef(ctx: EvalCtx, name: string): string {
  * An identifier nothing in the body has declared. A shadowed one stays taken: the declaration that
  * shadows it may sit in the same block, and may read it.
  */
-function freshBinding(issued: Set<string>, name: string): string {
+function freshBinding(issued: Map<string, number>, name: string): string {
   const base = jsBinding(name);
-  let js = base;
-  for (let n = 1; issued.has(js); n++) js = `${base}$${n}`;
-  issued.add(js);
+  let n = issued.get(base) ?? 0;
+  let js = n === 0 ? base : `${base}$${n}`;
+  while (issued.has(js)) js = `${base}$${++n}`;
+  issued.set(js, 1);
+  issued.set(base, n + 1);
   return js;
 }
 
