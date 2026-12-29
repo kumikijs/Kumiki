@@ -27,7 +27,7 @@ describe("buildFile", () => {
     expect(report).toEqual({
       kind: "ok",
       warnings: [],
-      companion: "index.html",
+      companions: ["index.html"],
       modules,
       linked: 4,
     });

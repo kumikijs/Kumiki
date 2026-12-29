@@ -1,9 +1,10 @@
 import { collectThrows } from "./collect-throws.ts";
+import { pageState } from "./page-state.ts";
 import { reportPanic } from "./panic.ts";
 import type { AppShape, AppView, MountedApp } from "./types.ts";
 
 /** What the page told an app while it was away, by the views of the mount it told. */
-const missed = new WeakMap<readonly AppView[], Array<() => void>>();
+const missed = pageState("missedAway", () => new WeakMap<readonly AppView[], Array<() => void>>());
 
 const viewsOf = (app: AppShape): readonly AppView[] => (app as Partial<MountedApp>)._views ?? [];
 

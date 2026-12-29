@@ -1,4 +1,5 @@
 import type { TilePatcher, TileProps, TileRenderer } from "../../core.ts";
+import { pageState } from "../../core.ts";
 import {
   applyControlState,
   bindDataset,
@@ -16,7 +17,10 @@ import {
 } from "./_shared.ts";
 
 /** The sliders being dragged, each with the value a pass gave it meanwhile. */
-const DRAGGED = new WeakMap<HTMLInputElement, string | undefined>();
+const DRAGGED = /* @__PURE__ */ pageState(
+  "draggedSliders",
+  () => new WeakMap<HTMLInputElement, string | undefined>(),
+);
 
 /** Leaves `inp` to the pointer from its press until the browser has reported where the drag ended. */
 function trackDrag(inp: HTMLInputElement): void {

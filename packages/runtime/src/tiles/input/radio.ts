@@ -1,5 +1,5 @@
 import type { TilePatcher, TileProps, TileRenderer } from "../../core.ts";
-import { wrapControl } from "../../core.ts";
+import { pageState, wrapControl } from "../../core.ts";
 import {
   applyControlState,
   bindDataset,
@@ -17,7 +17,10 @@ import {
   writeBind,
 } from "./_shared.ts";
 
-const RADIO_VALUE = new WeakMap<HTMLElement, unknown>();
+const RADIO_VALUE = /* @__PURE__ */ pageState(
+  "radioValue",
+  () => new WeakMap<HTMLElement, unknown>(),
+);
 
 // The bind writes the value itself; the attribute carries only its key, the one the served
 // radio carries, so both render paths mark up the same `value`.

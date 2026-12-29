@@ -1498,6 +1498,7 @@ kumiki build counter.kumiki ./generated/counter --module
 generated/counter/
 ├── app.js                 ← the module
 ├── app.d.ts               ← its types
+├── package.json           ← { "type": "module" }
 └── runtime/               ← the runtime modules the app imports
 ```
 
@@ -1513,13 +1514,13 @@ const { dispose } = mount(createApp(), document.querySelector("#counter"), { rou
 | `default` | one app, which everything that imports the module shares |
 | `mount`, `hydrate`, `defineKumikiElement` | the functions of these names of `@kumikijs/runtime`, for the module's own app ([§10.6.2](#_10-6-2-hydration), [§10.9](#_10-9-runtime-api-for-embedding)) |
 
-- **It needs no package.** The module carries the parts of the runtime the app uses and imports them by relative paths, so a browser loads it as it is (`<script type="module">`), and a bundler takes it with no plugin or loader. `app.d.ts` imports nothing either. The module's `mount` is the one to use for its app: the one of `@kumikijs/runtime` mounts it too, and brings every part of the runtime into the page.
+- **It needs no package.** The module carries the parts of the runtime the app uses and imports them by relative paths, so a browser loads it as it is (`<script type="module">`), and a bundler takes it with no plugin or loader. `app.d.ts` imports nothing either. The `package.json` tells Node and a bundler that the files are ES modules, which a project of `"type": "commonjs"` around them would deny. A `package.json` that is already in the directory stays as it is, so there it is yours to say it. The module's `mount` is the one to use for its app: the one of `@kumikijs/runtime` mounts it too, and brings every part of the runtime into the page.
 - **The other options mean what they do for a page.** `--bundle` links the runtime into `app.js`, `--minify` cuts `runtime/` down to what is reached, and `--base` is the path the app is served under, over which a mount's own `base` option goes.
-- **Each module has a runtime of its own.** Two of them on one page do not share the runtime's code or its module-level state. Where Vite builds the page, the plugin ships one runtime for all of its apps.
+- **Each module has a runtime of its own.** Two of them on one page do not share the runtime's code. Where Vite builds the page, the plugin ships one runtime for all of its apps. What a host gives the module's `mount` can come from `@kumikijs/runtime` of the same version, although that is another copy: the renderers and the parts of `@kumikijs/runtime/parts` find the app that they draw for, and `createEpisodeLogger` keeps what is typed into a `volatile` field out of its log.
 - **A server can import it.** The module touches no DOM until something is mounted, so a framework that renders its pages on a server first imports it there without harm. The app itself appears once the browser has mounted it. [`renderToString`](#_10-6-1-ssr) of `@kumikijs/runtime` renders it on the server, and the module's `hydrate` takes that over.
 - **It is written once.** Nothing watches the source: run the command again after an edit, and before the build of the project that imports the module. The [guide](../guide/embedding.md) has the scripts and the component for Next.js.
 
-Verified by `packages/cli/test/build-module.test.ts` (each layout imported in a page with no `#root` and on a server, its functions and its types) and `packages/e2e/tests/built-module.spec.ts` (the sample of [§10.9.1](#_10-9-1-web-component-embedding-definekumikielement) in a browser, on a page no tool builds).
+Verified by `packages/cli/test/build-module.test.ts` (each layout imported in a page with no `#root` and by a server whose own files are CommonJS, its functions and its types), `packages/runtime/test/two-runtimes.test.ts` (the renderers and the logger of another copy of the runtime) and `packages/e2e/tests/built-module.spec.ts` (the sample of [§10.9.1](#_10-9-1-web-component-embedding-definekumikielement) in a browser, on a page no tool builds).
 
 ---
 

@@ -1,4 +1,5 @@
 import { asDefaults } from "./base-sheet.ts";
+import { pageState } from "./page-state.ts";
 import { type AppStyles, drawnBy, stylesOf, writeSheet } from "./style-root.ts";
 import { currentThemeOf, resolvedThemeName } from "./theme.ts";
 import { hostStyles, themeSheet } from "./theme-sheet.ts";
@@ -14,7 +15,7 @@ type Shared = {
   readonly written: Map<string, { readonly own: readonly Declaration[]; readonly value: string }>;
 };
 
-const SHARED = new WeakMap<HTMLElement, Shared>();
+const SHARED = pageState("sharedThemes", () => new WeakMap<HTMLElement, Shared>());
 
 /** Styles `host` by `theme`, and by nothing an earlier theme gave it. */
 function styleHost(host: HTMLElement, { written }: Shared, theme: Theme | null): void {

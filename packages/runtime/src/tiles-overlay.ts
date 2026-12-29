@@ -4,6 +4,7 @@ import {
   type EventHandler,
   ensureStyleNode,
   POINTER_EVENTS,
+  pageState,
   seatChildren,
   type TileCtx,
   type TileNode,
@@ -94,7 +95,10 @@ const OVERLAY_SEATS: ChildSeats = { wrapsFrom: 1, wrap: wrapLayer, wrapDepth: 2 
 const SURFACE_SEATS: ChildSeats = { host: (el) => el.firstElementChild };
 
 type SurfaceHandlers = { onClose?: EventHandler; el?: Record<string, unknown> };
-const SURFACE_STATE = new WeakMap<HTMLElement, SurfaceHandlers>();
+const SURFACE_STATE = /* @__PURE__ */ pageState(
+  "surfaceState",
+  () => new WeakMap<HTMLElement, SurfaceHandlers>(),
+);
 
 function closingOf(wrap: HTMLElement): (() => void) | undefined {
   const { onClose, el = {} } = SURFACE_STATE.get(wrap) ?? {};

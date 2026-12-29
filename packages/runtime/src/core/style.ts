@@ -1,3 +1,4 @@
+import { pageState } from "./page-state.ts";
 import { getRenderingApp } from "./rendering.ts";
 import {
   mapAlign,
@@ -265,7 +266,7 @@ function classTokensOf(decls: AttrDecl[]): string[] {
 }
 
 /** The control in the element of a tile that wraps one: it is what the tile's `id`, `role` and names are of. */
-const CONTROL_IN = new WeakMap<HTMLElement, HTMLElement>();
+const CONTROL_IN = pageState("controlIn", () => new WeakMap<HTMLElement, HTMLElement>());
 
 export function wrapControl(wrap: HTMLElement, control: HTMLElement): void {
   CONTROL_IN.set(wrap, control);

@@ -1,3 +1,4 @@
+import { pageState } from "./page-state.ts";
 import type { TileNode } from "./types.ts";
 
 /** How a renderer seats its children where it does not put each straight under its own element. */
@@ -24,7 +25,7 @@ export function replaceDrawn(el: HTMLElement, drawn: Iterable<Node>): void {
   el.prepend(...drawn);
 }
 
-const SEATS = new WeakMap<HTMLElement, ChildSeats>();
+const SEATS = pageState("seats", () => new WeakMap<HTMLElement, ChildSeats>());
 
 /** Tells the reconciler where the renderer that made `el` puts the children in it. */
 export function seatChildren(el: HTMLElement, seats: ChildSeats): void {

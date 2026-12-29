@@ -76,7 +76,7 @@ export function Counter() {
 }
 ```
 
-Any page can then render `<Counter />`, more than once if it likes: each one is an app of its own. `app.d.ts`, beside the module, gives the imports their types.
+Any page can then render `<Counter />`, more than once if it likes: each one is an app of its own. `app.d.ts`, beside the module, gives the imports their types, and the `package.json` there says that the files are ES modules, so your own can say what your project needs.
 
 While `next dev` runs, `npm run kumiki` builds the app again after an edit, and reloading the page shows it. The directory is made from the source each time, so it can stay out of Git.
 

@@ -1,4 +1,4 @@
-import type { TilePatcher, TileProps, TileRenderer } from "../../core.ts";
+import { pageState, type TilePatcher, type TileProps, type TileRenderer } from "../../core.ts";
 import {
   applyControlState,
   bindDataset,
@@ -59,7 +59,7 @@ function readsSame(node: InputNode, text: string): boolean {
 /** The types a browser takes part by part, each part making a date or time of its own on the way. */
 const IN_PARTS = new Set(["date", "datetime-local", "month", "week", "time"]);
 
-const TYPING_PARTS = new WeakSet<HTMLElement>();
+const TYPING_PARTS = /* @__PURE__ */ pageState("typingParts", () => new WeakSet<HTMLElement>());
 
 /** Whether `inp` holds a number, date or time still being typed, as one emptied to type another. */
 const isUnfinished = (inp: HTMLInputElement): boolean =>
