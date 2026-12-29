@@ -33,7 +33,7 @@ import { filledTemplate, filledWithDots, withQuery } from "./url-template.ts";
 export { createNavigation } from "./navigation.ts";
 
 /** Where a router keeps the app's location. */
-type LocationSource = Omit<Router, "read" | "locate"> & {
+type LocationSource = Required<Omit<Router, "read" | "locate">> & {
   /** The location, or `null` on a page outside the base path, where the app has none. */
   at(): LocationLike | null;
 };
@@ -46,8 +46,8 @@ function historySource(base: string): LocationSource {
       const pathname = pathBelow(base, location.pathname);
       return pathname === null ? null : { pathname, search: location.search, hash: location.hash };
     },
-    push: (p) => history.pushState(entries.nextState(), "", underBase(base, p)),
-    replace: (p) => history.replaceState(entries.sameState(), "", underBase(base, p)),
+    push: (p) => entries.push(underBase(base, p)),
+    replace: (p) => entries.replace(underBase(base, p)),
     back: () => history.back(),
     entry: entries.current,
     returnTo(entry, settled) {
@@ -67,7 +67,7 @@ function historySource(base: string): LocationSource {
       const h = (): void => {
         const wanted = returning;
         returning = undefined;
-        if (wanted !== undefined && wanted.entry === entries.current()) wanted.settled(true);
+        if (entries.arrived(wanted?.entry)) wanted?.settled(true);
         else cb();
       };
       window.addEventListener("popstate", h);
@@ -521,17 +521,18 @@ function placeOf(target: URL): string {
  * with or without it.
  * A refusal is the effect's `err`.
  */
-function go(app: AppShape, nav: NavContext, x: NavInput, replace: boolean): void {
+function go(app: AppShape, nav: NavContext, x: NavInput, replace: boolean): Promise<void> | void {
   const { to: path, refused } = builtTarget(x);
   if (refused !== undefined) throw new Error(refused);
   const judgement = judged(path, basePath((app as MountedApp)._base));
-  if (judgement.disposition === "route") nav.navigate(path, replace);
-  else if (judgement.disposition === "unsafe") throw new Error(refusal(path));
-  else if (x.external !== true) {
+  if (judgement.disposition === "route") return nav.navigate(path, replace);
+  if (judgement.disposition === "unsafe") throw new Error(refusal(path));
+  if (x.external !== true) {
     throw new Error(
       `${shownResult(placeOf(judgement.target))} is outside this app; add external: true to follow it`,
     );
-  } else if (replace) location.replace(path);
+  }
+  if (replace) location.replace(path);
   else location.assign(path);
 }
 
@@ -541,7 +542,7 @@ function installNavEffects(app: AppShape, nav: NavContext): void {
     name: "navigate",
     cap: "nav.push",
     invoke: overridableInvoke("nav.push", async (input) => {
-      go(app, nav, input as NavInput, false);
+      await go(app, nav, input as NavInput, false);
       return { kind: "ok", value: null };
     }),
   };
@@ -549,7 +550,7 @@ function installNavEffects(app: AppShape, nav: NavContext): void {
     name: "navigate-replace",
     cap: "nav.replace",
     invoke: overridableInvoke("nav.replace", async (input) => {
-      go(app, nav, input as NavInput, true);
+      await go(app, nav, input as NavInput, true);
       return { kind: "ok", value: null };
     }),
   };
@@ -557,7 +558,7 @@ function installNavEffects(app: AppShape, nav: NavContext): void {
     name: "navigate-back",
     cap: "nav.back",
     invoke: overridableInvoke("nav.back", async () => {
-      nav.back();
+      await nav.back();
       return { kind: "ok", value: null };
     }),
   };

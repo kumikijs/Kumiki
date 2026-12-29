@@ -12,6 +12,7 @@ import {
   rethrowCollected,
   unmatchedPattern,
 } from "./core.ts";
+import { BASE_ORIGIN } from "./route-target.ts";
 
 /** How a move was made: a `navigate`, a `navigate-replace`, or Back or Forward. */
 type NavSource = "push" | "replace" | "pop";
@@ -31,12 +32,19 @@ type HeldMove = {
   closes: (() => void)[];
 };
 
+/** Something to run once the browser is back at the page shown. `drop` gives it up. */
+type Turn = { run: () => void; drop: () => void };
+
 /** What threw while the route the app mounts at was resolved, and the location it was read at. */
 export type StartFailure = { location: string; thrown: unknown };
 
 export type Navigation = {
-  navigate(path: string, replace: boolean): void;
-  back(): void;
+  /**
+   * Answers nothing where the move has set out, and otherwise what settles once it has, or once
+   * another has taken its place.
+   */
+  navigate(path: string, replace: boolean): Promise<void> | undefined;
+  back(): Promise<void> | undefined;
   /**
    * Backs the `_holdLeave` seam every `confirm` modal calls as it opens. `emittedFor` is the move
    * whose leave guard is dispatching that `confirm`, if one is; see `HoldLeave`.
@@ -83,11 +91,21 @@ export function createNavigation(deps: {
    * the time the app hears of one, and it stays there while a leave guard holds that move.
    */
   let astray = false;
-  /** What is to run once the return to the page shown has settled, while one is under way. */
-  let returning: (() => void)[] | null = null;
+  /** What waits for the return to the page shown to settle, while one is under way. */
+  let returning: Turn[] | null = null;
+  let disposed = false;
   let unsubscribe: (() => void) | undefined;
   /** Whether a move has entered a route. A move within the page shown enters none. */
   let entered = false;
+
+  const entryNow = (): string | undefined => router.entry?.();
+
+  /** The location `target` leads to. */
+  const located = (target: string): LocationLike => {
+    if (router.locate) return router.locate(target);
+    const { pathname, search, hash } = router.read();
+    return new URL(target, BASE_ORIGIN + pathname + search + hash);
+  };
 
   /** What the throws of one move count as, named by the route it set out for. */
   const movingTo = (route: ParsedRoute): string => `throws moving to ${routing.href(route)}`;
@@ -158,30 +176,50 @@ export function createNavigation(deps: {
 
   /**
    * Runs `go` with the browser at the entry of the page shown. A browser takes its time to go back
-   * there, so what is asked for meanwhile waits its turn.
+   * there, so what is asked for meanwhile waits its turn, and what `go` throws is its promise's.
    */
-  function fromShown(go: () => void): void {
-    if (returning) {
-      returning.push(go);
-      return;
-    }
-    if (!astray) {
+  function fromShown(go: () => void): Promise<void> | undefined {
+    if (!returning && !astray) {
       go();
-      return;
+      return undefined;
     }
-    const waiting = [go];
+    return new Promise((resolve, reject) => {
+      const run = (): void => {
+        try {
+          go();
+          resolve();
+        } catch (thrown) {
+          reject(thrown);
+        }
+      };
+      const turn: Turn = { run, drop: resolve };
+      if (returning) returning.push(turn);
+      else returnToShown([turn]);
+    });
+  }
+
+  function returnToShown(waiting: Turn[]): void {
     returning = waiting;
-    router.returnTo(shownEntry, (there) => {
+    const settled = (there: boolean): void => {
+      if (disposed) return;
       returning = null;
       astray = false;
       const failed: unknown[] = [];
       if (!there) {
         collectThrows(failed, () => router.replace(routing.href(slots.route as ParsedRoute)));
-        shownEntry = router.entry();
+        shownEntry = entryNow();
       }
-      for (const run of waiting) collectThrows(failed, run);
-      rethrowCollected("throws moving on from the page shown", failed);
-    });
+      for (const { run } of waiting) run();
+      rethrowCollected("throws going back to the page shown", failed);
+    };
+    if (router.returnTo) router.returnTo(shownEntry, settled);
+    else settled(false);
+  }
+
+  function dropWaiting(): void {
+    const waiting = returning;
+    returning = null;
+    for (const { drop } of waiting ?? []) drop();
   }
 
   /**
@@ -195,21 +233,24 @@ export function createNavigation(deps: {
     const source = how === "replace" && moveUnderWay()?.source === "push" ? "push" : how;
     const dropped = withdraw() || withdrew;
     const gen = generation;
-    const asked = target === undefined ? router.read() : router.locate(target);
+    const asked = target === undefined ? router.read() : located(target);
     const redirectTo = routing.findRedirect(app.routes, asked);
     const oldRoute = slots.route as ParsedRoute;
     const newRoute = routing.parseLocation(
       app.routes,
-      redirectTo === null ? asked : router.locate(redirectTo),
+      redirectTo === null ? asked : located(redirectTo),
     );
     const commit = (): void => {
       const to = redirectTo ?? target;
-      if (to !== undefined) {
-        if (source === "push") router.push(to);
-        else router.replace(to);
+      try {
+        if (to !== undefined) {
+          if (source === "push") router.push(to);
+          else router.replace(to);
+        }
+      } finally {
+        shownEntry = entryNow();
+        astray = false;
       }
-      shownEntry = router.entry();
-      astray = false;
     };
     // To the location still shown, it only withdraws the held move: nothing was left, so
     // nothing is entered, and the route shown is still the one a move under way scrolls for.
@@ -242,8 +283,9 @@ export function createNavigation(deps: {
         return;
       }
     }
+    // The route has been left, so it is moved on from even where the browser refuses the write.
+    collectThrows(failed, commit);
     collectThrows(failed, () => {
-      commit();
       // A move to another route enters it, even at the URL shown.
       const within = oldRoute !== undefined && sameRoute(oldRoute, newRoute);
       const jump = within ? routing.jump(oldRoute, newRoute, root) : undefined;
@@ -290,8 +332,10 @@ export function createNavigation(deps: {
     if (outcome === "yes") {
       // The page is left now, wherever the window was when the move was held.
       leaveScrollAt(p.oldRoute);
-      p.commit();
-      enter(p.newRoute, p.source);
+      const failed: unknown[] = [];
+      collectThrows(failed, p.commit);
+      collectThrows(failed, () => enter(p.newRoute, p.source));
+      rethrowCollected(movingTo(p.newRoute), failed);
       return;
     }
     fromShown(() => undefined);
@@ -330,13 +374,17 @@ export function createNavigation(deps: {
   return {
     navigate(path, replace) {
       const withdrew = astray && withdraw();
-      fromShown(() => setOut(replace ? "replace" : "push", path, withdrew));
+      return fromShown(() => setOut(replace ? "replace" : "push", path, withdrew));
     },
     back() {
-      if (astray) withdraw();
-      fromShown(() => {
+      // A guard that goes back answers the move it was asked about, and going back from the page
+      // shown would ask it again.
+      const answered = leaving?.gen === generation;
+      if (astray || answered) withdraw();
+      return fromShown(() => {
         // Back from a page not gone to yet is the page shown.
-        if (moveUnderWay()?.source === "push") {
+        if (answered) render();
+        else if (moveUnderWay()?.source === "push") {
           withdraw();
           render();
         } else {
@@ -382,10 +430,10 @@ export function createNavigation(deps: {
         const location = at ? `route "${at.pathname}${at.search}${at.hash}"` : "route";
         failed = { location, thrown };
       }
-      shownEntry = router.entry();
+      shownEntry = entryNow();
       unsubscribe = router.subscribe(() => {
         // One that comes before the browser is back at the page shown has the last word.
-        returning = null;
+        dropWaiting();
         setOut("pop");
       });
       return failed;
@@ -396,7 +444,9 @@ export function createNavigation(deps: {
       fireRouteEvent?.("enter", initial, () => shown(initial));
     },
     dispose() {
+      disposed = true;
       unsubscribe?.();
+      dropWaiting();
       // A dialog left open would outlive the app, and its answer would still move the router.
       const held = pendingLeave;
       pendingLeave = null;
