@@ -374,7 +374,7 @@ describe("what stays undecidable", () => {
       codesOf(withButtonApp(`slot t : Text = ""\nreducer r on=ui.click(B) do= ${body}`));
     expect(src("let q = ordr\n        t := q.floor")).toEqual(["E0103"]);
     expect(src("for q in ordrs { t := q.floor }")).toEqual(["E0103"]);
-    expect(src("let q = ordr\n        let q = [1].fold({}, $1)\n        t := q.floor")).toEqual([
+    expect(src("let q = ordr\n        let q = [].head.get\n        t := q.floor")).toEqual([
       "E0103",
       "E0201",
     ]);
@@ -387,7 +387,7 @@ describe("what stays undecidable", () => {
     ["Text", "$event.floor"],
     ["Text", "$event.to-ms"],
     ["Text", "$event.pow(2)"],
-    ["Text", "{total: xs.fold({}, $1)}.total.pow(2)"],
+    ["Text", "{total: [].head.get}.total.pow(2)"],
     ["Text", "[].head.get.pow(2)"],
   ])("types a member of an undecided receiver that is of one type: a %s refuses %s", (sink, expr) => {
     expect(codesOf(withSink(sink, expr))).toEqual(["E0201"]);

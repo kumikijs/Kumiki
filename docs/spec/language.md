@@ -583,7 +583,7 @@ path          ::= identifier
                 | path '[' expr ']'          ; index/key path
 ```
 
-**`ui.key`** runs its reducer for each key pressed in the tile, with the key as `$event.key` and `$event.code`. A key the user's input method takes is not one of them: those typed while a word is being composed, and the Enter that confirms it. So a field that sends on Enter sends nothing until the word is in the field, and the next Enter sends it whole ([411-enter-sends-a-message](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/411-enter-sends-a-message.kumiki)).
+**`ui.key`** runs its reducer for each key pressed in the tile, with the key as `$event.key` and `$event.code`. A key the user's input method takes is not one of them: those typed while a word is being composed, and the Enter that confirms it. So a field that sends on Enter sends nothing until the word is in the field, and the next Enter sends it whole. An Android keyboard takes no key: it presses Enter at once, and gives no name to the others, whose `$event.key` is `"Unidentified"` ([411-enter-sends-a-message](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/411-enter-sends-a-message.kumiki)).
 
 **Forms of `stmt-body`**:
 - Single statement: `if cond then x := 1 else x := 2`

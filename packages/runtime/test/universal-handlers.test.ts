@@ -155,9 +155,11 @@ describe("a universally-lifted handler across renders", () => {
   });
 
   it.each([
-    ["while a word is composed", { key: "Enter", isComposing: true }, 0],
+    ["while a word is composed", { key: "Enter", keyCode: 229, isComposing: true }, 0],
     ["that ended the composition, as Safari sends it", { key: "Enter", keyCode: 229 }, 0],
     ["after it", { key: "Enter", keyCode: 13 }, 1],
+    ["an Android keyboard sends ahead of it", { key: "Enter", keyCode: 13, isComposing: true }, 1],
+    ["an Android keyboard does not name", { key: "Unidentified", keyCode: 229 }, 1],
   ])("runs onKeyDown for the user's own keys only: a key %s", (_, init, runs) => {
     const calls: Record<string, unknown>[] = [];
     const { app, set } = handlerApp(calls);
@@ -174,12 +176,11 @@ describe("a universally-lifted handler across renders", () => {
     const spy = vi.spyOn(HTMLElement.prototype, "addEventListener");
     try {
       const app: AppShape = bareApp({
-        root: (): TileNode => ({ kind: "textarea", value: "", props: {} }),
+        root: (): TileNode => ({ kind: "check", checked: false, props: {} }),
       });
       const { dispose } = mount(app, root);
       const registered = spy.mock.calls.map((call) => String(call[0]));
-      // The textarea renderer wires its own — `input`, `change`, and the IME
-      // composition pair — unconditionally. None of those are these four.
+      // The renderer of a box wires its own `change` whatever its props, which is none of these.
       expect(registered.filter((event) => UNIVERSAL_EVENTS.has(event))).toEqual([]);
       expect(registered.length, "the renderer's own listeners are still there").toBeGreaterThan(0);
       dispose();

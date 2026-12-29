@@ -190,8 +190,14 @@ export function showText(el: HTMLInputElement | HTMLTextAreaElement, text: strin
 }
 
 export function installCompositionGuard(el: HTMLElement): void {
-  el.addEventListener("compositionstart", () => {
-    IME_COMPOSING.add(el);
+  for (const composing of ["compositionstart", "compositionupdate"]) {
+    el.addEventListener(composing, () => {
+      IME_COMPOSING.add(el);
+    });
+  }
+  // The field is the page's for a key the input method leaves to it, as an Enter that sends the text.
+  el.addEventListener("keydown", (e) => {
+    if (e.keyCode !== 229) IME_COMPOSING.delete(el);
   });
   el.addEventListener("compositionend", () => {
     IME_COMPOSING.delete(el);
