@@ -206,6 +206,7 @@ export {
   type RenderedSnapshot,
   type RenderToStringOptions,
   type RenderToStringResult,
+  renderStylesToString,
   renderToString,
 } from "./ssr.ts";
 export { renderTileToString } from "./ssr-render.ts";

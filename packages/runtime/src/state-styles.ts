@@ -1,6 +1,6 @@
 import {
+  type AppStyles,
   drawnBy,
-  ensureStyleNode,
   getRenderingApp,
   mapWeight,
   pickForViewport,
@@ -8,6 +8,7 @@ import {
   type StyleDecl,
   stylesOf,
   type TileProps,
+  writeSheet,
 } from "./core.ts";
 import { STATES } from "./tile-states.ts";
 
@@ -36,8 +37,8 @@ function stateSelector(kind: string, state: State, props: TileProps): string | n
   return own;
 }
 
-/** The names of the rule sets a sheet holds, by what they were made from. */
-const RULE_SETS = new WeakMap<HTMLStyleElement, Map<string, string>>();
+/** The names of the rule sets an app has, by what they were made from. */
+const RULE_SETS = new WeakMap<AppStyles, Map<string, string>>();
 
 /**
  * Styles `el` by the blocks its tile has for each state. The tile's own style is inline, which only
@@ -57,7 +58,8 @@ export function applyStateStyles(
     const decls = [...undoneDecls(styled, kind), ...propStyleDecls(styled, pickForViewport, kind)];
     if (selector !== null && decls.length > 0) blocks.push([selector, decls]);
   }
-  if (blocks.length > 0) el.dataset.kumikiState = ruleSetOf(blocks);
+  const styles = stylesOf(getRenderingApp());
+  if (styles && blocks.length > 0) el.dataset.kumikiState = ruleSetOf(styles, blocks);
   else if (el.dataset.kumikiState !== undefined) delete el.dataset.kumikiState;
 }
 
@@ -77,22 +79,21 @@ function undoneDecls(block: TileProps, kind: string): StyleDecl[] {
   return out;
 }
 
-// One node to a set of blocks, so that the order of the states holds inside it, whichever other
+// One rule set to a set of blocks, so that the order of the states holds inside it, whichever other
 // tile is styled by some of the same blocks.
-function ruleSetOf(blocks: [selector: string, decls: StyleDecl[]][]): string {
-  const key = stylesOf(getRenderingApp())?.key ?? "";
-  const sheet = ensureStyleNode(`kumiki-states-${key}`, "");
-  const sets = RULE_SETS.get(sheet) ?? new Map<string, string>();
-  RULE_SETS.set(sheet, sets);
+function ruleSetOf(styles: AppStyles, blocks: [selector: string, decls: StyleDecl[]][]): string {
+  const sets = RULE_SETS.get(styles) ?? new Map<string, string>();
+  RULE_SETS.set(styles, sets);
   const written = JSON.stringify(blocks);
   const known = sets.get(written);
   if (known !== undefined) return known;
   const name = `s${sets.size + 1}`;
   const rules = blocks.map(
     ([selector, decls]) =>
-      `[data-kumiki-state="${name}"]${drawnBy(key)}:where(${selector}) { ${importantCss(decls)} }\n`,
+      `[data-kumiki-state="${name}"]${drawnBy(styles.key)}:where(${selector}) { ${importantCss(decls)} }\n`,
   );
-  sheet.appendChild(document.createTextNode(rules.join("")));
+  const id = `kumiki-states-${styles.key}`;
+  writeSheet(id, `${styles.sheets.get(id)?.css ?? ""}${rules.join("")}`, styles);
   sets.set(written, name);
   return name;
 }

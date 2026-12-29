@@ -5,7 +5,7 @@ import { recordRenderPanic, withRenderingApp } from "./core/rendering.ts";
 import { pickRootTile, unmatchedPattern } from "./core/route.ts";
 import { commitSlots, refusedWrites, volatileAtPanic, volatileValues } from "./core/slot-write.ts";
 import { currentThemeOf } from "./core/theme.ts";
-import { HOST_STYLES, themeSheet, themeText } from "./core/theme-sheet.ts";
+import { hostStyles, themeSheet } from "./core/theme-sheet.ts";
 import { seedSlotDefaults } from "./core/types.ts";
 import {
   type AppShape,
@@ -35,6 +35,7 @@ import {
 } from "./episode.ts";
 import { basePath, isOnePage, outsideBase, pathBelow, resolveTarget } from "./route-target.ts";
 import { followRedirects, normalizeLocation, splitPath } from "./router.ts";
+import { escapeAttr } from "./ssr-render/html.ts";
 import { renderTileToString } from "./ssr-render.ts";
 import { leftToThePage } from "./standard-effects.ts";
 import { SURFACE_CSS } from "./tiles-overlay.ts";
@@ -46,6 +47,10 @@ export type RenderToStringOptions = {
   route?: string;
   /** The path the app is served under, as the mount that hydrates the page is given it. */
   base?: string;
+  /** A selector of the element the mount that hydrates the page is given as `styleHost`. Default: `body`. */
+  styleHost?: string;
+  /** The nonce the page's Content-Security-Policy has for the `<style>` in the `html`. */
+  nonce?: string;
   routing?: RoutingImpl;
   /** Host capability providers — same shape as `MountOptions.providers`. */
   providers?: Record<string, CapabilityProvider>;
@@ -192,7 +197,7 @@ export async function renderToString(
         underItsBase(app, base, () => {
           const tree = pickRootTile(app, live);
           return {
-            html: `${servedStyle(app)}${renderTileToString(tree)}`,
+            html: `${renderStylesToString(app, options)}${renderTileToString(tree)}`,
             title: pageTitle(app, tree),
           };
         }),
@@ -234,22 +239,29 @@ export async function renderToString(
 }
 
 /**
- * The rules a mount of `app` puts in the page, for the page to have until then. What the mount
- * writes on the body wins over the page's own rules, which `!important` does in this layer.
+ * A `<style>` of the rules a mount of `app` puts in the page, for the page to have until then: the
+ * `html` of {@link renderToString} starts with it, and what `renderTileToString` answers looks as it
+ * does on a page only after it. What the mount writes on the body wins over the page's own rules,
+ * which `!important` does in this layer.
  */
-function servedStyle(app: AppShape): string {
+export function renderStylesToString(
+  app: AppShape,
+  { styleHost = "body", nonce }: Pick<RenderToStringOptions, "styleHost" | "nonce"> = {},
+): string {
   const theme = currentThemeOf(app);
-  const defaults = `${BASE_CSS}${servedPageCss()}${SURFACE_CSS}${STATUS_CSS}`;
-  if (!theme) return `<style>${defaults}</style>`;
-  const body = HOST_STYLES.flatMap(([property, ...path]) => {
-    const value = themeText(theme, ...path);
-    return value === undefined ? [] : [`${property}: ${value} !important;`];
-  });
+  // What is served for an element of a larger page leaves the page as it is.
+  const page = styleHost === "body" ? servedPageCss() : "";
+  const defaults = `${BASE_CSS}${page}${SURFACE_CSS}${STATUS_CSS}`;
   // Named by the theme, as another app may be served in the same page.
-  const from = `[data-kumiki-served="${textHash(JSON.stringify(theme))}"]`;
-  const rules = themeSheet(theme, `:where(${from} ~ *, ${from} ~ * *)`);
-  const css = `${defaults}${rules}${asDefaults(`body { ${body.join(" ")} }`)}`;
-  return `<style ${from.slice(1, -1)}>${css.replaceAll("<", "\\3c ")}</style>`;
+  const name = theme ? ` data-kumiki-served="${textHash(JSON.stringify(theme))}"` : "";
+  const from = `[${name.trim()}]`;
+  const own = hostStyles(theme).map(([property, value]) => `${property}: ${value} !important;`);
+  const themed =
+    theme &&
+    themeSheet(theme, `:where(${from} ~ *, ${from} ~ * *)`) +
+      asDefaults(`${styleHost} { ${own.join(" ")} }`);
+  const css = `${defaults}${themed ?? ""}`.replaceAll("<", "\\3c ");
+  return `<style${nonce ? ` nonce="${escapeAttr(nonce)}"` : ""}${name}>${css}</style>`;
 }
 
 function textHash(text: string): string {

@@ -5,6 +5,7 @@ import {
   type MotionImpl,
   stylesOf,
   type TileProps,
+  writeSheet,
 } from "./core.ts";
 import { ANIMATED, leave, SETTLED, swapChildren } from "./leaving.ts";
 
@@ -22,7 +23,7 @@ const ANIMATION_CSS = `
 .kumiki-anim-slide-down { --kumiki-transition: kumiki-slide-down; }
 .kumiki-anim-fast { --kumiki-transition-time: 150ms; }
 .kumiki-anim-slow { --kumiki-transition-time: 600ms; }
-.kumiki-anim.kumiki-motion, .kumiki-anim[data-kumiki-tile="spinner"] { animation: var(--kumiki-motion), var(--kumiki-way-in); }
+.kumiki-anim.kumiki-motion { animation: var(--kumiki-motion), var(--kumiki-way-in); }
 :where(.kumiki-anim-slide-up, .kumiki-anim-slide-down):where(a, code, label, span) { display: inline-block; }
 @media (prefers-reduced-motion: reduce) { .kumiki-motion, .kumiki-anim { animation: none !important } }
 [${SETTLED}] { animation-delay: -99999s !important }
@@ -118,7 +119,7 @@ function ensureMotionStyles(app: AppShape): void {
   const rules = Object.entries(app.motions).map(([name, spec]) =>
     motionCss(name, spec, styles.key),
   );
-  ensureStyleNode(`kumiki-motions-${styles.key}`, rules.join("\n"), styles);
+  writeSheet(`kumiki-motions-${styles.key}`, rules.join("\n"), styles);
 }
 
 function applyMotion(el: HTMLElement, props?: TileProps): void {

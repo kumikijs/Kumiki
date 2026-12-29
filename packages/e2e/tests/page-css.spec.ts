@@ -111,6 +111,70 @@ for (const [theme, named] of [
   }
 }
 
+for (const [name, reset] of [
+  ["in a layer", "@layer base { *, ::before, ::after { margin: 0; padding: 0; border: 0 solid } }"],
+  ["of every element", "* { margin: 0; padding: 0; border: 0; background: none }"],
+  [
+    "by name",
+    "div, span, button, hr { margin: 0; padding: 0; border: 0; background: transparent }",
+  ],
+] as const) {
+  test(`a spinner is seen on a page with a reset ${name}`, async ({ page }) => {
+    await open(page, app(""), reset);
+    const spinner = page.locator("#spinner");
+    const seen = await spinner.evaluate((el) => {
+      el.style.animation = "none";
+      el.style.color = "rgb(255, 0, 0)";
+      el.style.opacity = "1";
+      el.style.fontSize = "80px";
+      return getComputedStyle(el).width;
+    });
+    expect(seen).toBe("100px");
+    const shot = `data:image/png;base64,${(await spinner.screenshot()).toString("base64")}`;
+    const red = await page.evaluate(async (src) => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const pen = canvas.getContext("2d") as CanvasRenderingContext2D;
+      pen.drawImage(image, 0, 0);
+      const at = (x: number, y: number): boolean => {
+        const [, green = 0] = pen.getImageData(x * image.width, y * image.height, 1, 1).data;
+        return green < 100;
+      };
+      return {
+        left: at(0.06, 0.5),
+        top: at(0.5, 0.06),
+        right: at(0.94, 0.5),
+        middle: at(0.5, 0.5),
+      };
+    }, shot);
+    expect(red).toEqual({ left: true, top: true, right: false, middle: false });
+  });
+}
+
+test("a spinner turns while a motion plays, and after it", async ({ page }) => {
+  await open(
+    page,
+    app("").replace(
+      "\ntile App = page(",
+      `
+motion Rise = {keyframes: {from: {translate-y: 8}, to: {translate-y: 0}}, duration: 50}
+tile App = page(
+    spinner(id="rises", motion="Rise"),`,
+    ),
+    "",
+  );
+  const spinner = page.locator("#rises");
+  await expect(spinner).toHaveCSS("animation-name", /^kumiki-motion-Rise-\w+, kumiki-spin$/);
+  await page.waitForTimeout(100);
+  const turned = (): Promise<string> => spinner.evaluate((el) => getComputedStyle(el).rotate);
+  const before = await turned();
+  await expect.poll(turned).not.toBe(before);
+});
+
 test("a page that says nothing gets the theme over the defaults", async ({ page }) => {
   await open(page, app("theme = Look"), "");
   expect(await styleOf(page, "card", ["background-color", "padding-top", "margin-bottom"])).toEqual(
