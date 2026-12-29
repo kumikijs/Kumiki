@@ -1,7 +1,10 @@
 import {
+  asJoined,
   assignable,
   asWritten,
   isOpaque,
+  isUndecided,
+  joinedTypes,
   paramSubstitution,
   recordFieldType,
   refinementsOf,
@@ -13,6 +16,7 @@ import {
 } from "../assignable.ts";
 import { type Expr, isIntLiteral, type Pos, type TypeExpr } from "../ast.ts";
 import { isQualifierName, QUALIFIED_BUILTIN_CALLS, RUN_REDUCER } from "../builtin-calls.ts";
+import { hasTagKeys, sameJson } from "../json-shape.ts";
 import { qualifierType } from "../parse-reading.ts";
 import { hasMember, isOwnMember } from "../stdlib-members.ts";
 import {
@@ -656,8 +660,6 @@ function bindParams(
 
 const NO_PARAMS: ReadonlySet<string> = new Set();
 
-export const isUndecided = (t: TypeExpr): boolean => t.kind === "TypeRef" && t.name === "?";
-
 // `t` past the aliases it names, as far as a union, a `nominal` or a type that names no definition:
 // a union and a `nominal` are types of their own, and `params` are the parameters being bound.
 function throughAliases(t: TypeExpr, params: ReadonlySet<string>, sym: SymbolTable): TypeExpr {
@@ -802,6 +804,31 @@ export function runReducerState(sym: SymbolTable, pos: Pos): TypeExpr {
  * none or one of them is undecided.
  */
 export function commonType(types: (TypeExpr | null)[], sym: SymbolTable): TypeExpr | null {
+  const common = sharedType(types, sym);
+  return common === null ? null : noteJoin(common, types, sym);
+}
+
+/**
+ * `common`, the type a value of one of `types` is read as. Types alike but for the `tag=` of a union
+ * in them read as one, and JSON still writes their values in different forms, so it says which.
+ */
+function noteJoin(
+  common: TypeExpr,
+  types: readonly (TypeExpr | null)[],
+  sym: SymbolTable,
+): TypeExpr {
+  if (!hasTagKeys(sym)) return common;
+  const joined = types.flatMap((t) => (t && joinedTypes(t)) ?? []);
+  const [a = common, b] = joined;
+  const other =
+    b ?? types.find((t) => t && !writtenVariants(t) && !sameJson(common, t, sym)) ?? undefined;
+  if (other === undefined) return common;
+  const written = writtenVariants(common);
+  const own = written ? asWritten({ ...common }, written) : { ...common };
+  return asJoined(own, [a, other]);
+}
+
+function sharedType(types: (TypeExpr | null)[], sym: SymbolTable): TypeExpr | null {
   const first = types[0];
   if (types.length === 0 || !first) return null;
   for (const t of types.slice(1)) {

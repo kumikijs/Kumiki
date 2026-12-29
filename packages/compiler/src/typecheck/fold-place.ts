@@ -1,9 +1,9 @@
-import { recordFieldType, unaliasType } from "../assignable.ts";
+import { isUndecided, recordFieldType, unaliasType } from "../assignable.ts";
 import type { Expr, Pos, TypeExpr } from "../ast.ts";
 import { declaredPayloads } from "./against.ts";
 import type { SymbolTable } from "./context.ts";
 import { containerRead, mappedPlace } from "./fragment-result.ts";
-import { isUndecided, receiverMemberResult } from "./infer.ts";
+import { receiverMemberResult } from "./infer.ts";
 
 /** What a diagnostic calls a `{}` that nothing has given a type. */
 export const EMPTY_BRACES = "{}, an empty Map, Set or record";

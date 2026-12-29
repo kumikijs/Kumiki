@@ -57,6 +57,12 @@ type Alias tag="type" = Shape`,
       "Added(T) | Cleared",
     ],
     [
+      `type T = {x: Int}
+type Event(T) tag="type" = Added(T) | Cleared`,
+      'Variant "Added" of "Event" carries T, which has no fields to stand beside the "type" that tag= names: carry one record, or nothing',
+      "Added(T) | Cleared",
+    ],
+    [
       `type Input tag="kind" = Field({kind: Text, name: Text}) | Gap`,
       'Variant "Field" of "Input" carries a record with a field "kind", the key tag= names for the variant',
       "Field({kind: Text, name: Text}) | Gap",

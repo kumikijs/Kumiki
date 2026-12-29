@@ -134,6 +134,7 @@ AI 編集の op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#_9-3-
 | [E0247](./errors.md#e0247-refused-literal) | `refused-literal` | reducer | フォーム |
 | [E0248](./errors.md#e0248-invalid-union-tag) | `invalid-union-tag` | type | コア |
 | [E0249](./errors.md#e0249-refused-default) | `refused-default` | type | コア |
+| [E0250](./errors.md#e0250-undecided-json) | `undecided-json` | effect | HTTP |
 | [W0213](./errors.md#w0213-handler-on-inert-tile-warning) | `handler-on-inert-tile` | tile | コア |
 | [W0214](./errors.md#w0214-fmt-placeholder-argument-mismatch-warning) | `fmt-placeholder-argument-mismatch` | all | 標準ライブラリ |
 | [W0216](./errors.md#w0216-selection-beside-bind-warning) | `selection-beside-bind` | tile | フォーム |

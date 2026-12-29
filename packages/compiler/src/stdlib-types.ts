@@ -162,6 +162,13 @@ export const STDLIB_TYPES: readonly TypeDef[] = [
   ),
 ];
 
+const httpBody = STDLIB_TYPES.find((d) => d.name === "HttpBody")?.body;
+
+/** The tags the HTTP handler sends a body by, whatever type declares the value. */
+export const HTTP_BODY_TAGS: ReadonlySet<string> = new Set(
+  httpBody?.kind === "TypeUnion" ? httpBody.variants.map((v) => v.name) : [],
+);
+
 // The runtime or the standard library builds or reads values of these, so a
 // program's own definition would be what the checker reasoned about while the
 // runtime kept to the entry above. The other entries name types only a program
