@@ -25,7 +25,8 @@ ${effect}reducer subject
     on=${on}
     do= ${body}
 
-tile Page = column(text(seen))
+tile Go   = button(text="go")
+tile Page = column(Go, text(seen))
 
 app A
     caps   = [${usesEffect ? "log.write" : ""}]
@@ -60,7 +61,7 @@ describe("a top-level `let` over a positional binding", () => {
 
   it("leaves one declaration of each reserved name its body names", LOADS, async () => {
     const result = compile(
-      program("app.start", 'let $route = "x"\n        seen := $route + $el.a + $event.b'),
+      program("ui.click(Go)", 'let $route = "x"\n        seen := $route + $el.a + $event.b'),
       LOADABLE,
     );
     if (result.kind !== "ok") expect.fail(result.errors.map((e) => e.code).join("\n"));
@@ -110,6 +111,45 @@ describe("a top-level `let` over an earlier `let`", () => {
       'let n = "first"\n        let n = n + "/second"\n        seen := n',
     );
     expect(await seenAfter(src)).toBe("first/second");
+  });
+
+  it("gives each `let` of a chain the value of the one before it", LOADS, async () => {
+    const src = program(
+      "app.start",
+      `let s = "a"
+        let s = s + "b"
+        let s = s + "c"
+        let s = s + "d"
+        let s = s + "e"
+        seen := s`,
+    );
+    expect(await seenAfter(src)).toBe("abcde");
+  });
+
+  it.each([
+    {
+      where: "in an arm in a loop, over the arm's bind and the loop's",
+      body: `for a in ["x"] {
+          match Some(a + "1") with
+            | Some(a) -> { let a = a + "2"
+                           let a = a + "3"
+                           seen := a }
+            | None    -> { () }
+        }`,
+      slots: { seen: "x123" },
+    },
+    {
+      where: "in an `if`, over two outside it",
+      body: `let a = "1"
+        let a = a + "2"
+        if flag then { let a = a + "3"
+                       let a = a + "4"
+                       seen := a } else { () }
+        after := a`,
+      slots: { seen: "1234", after: "12" },
+    },
+  ])("gives two `let`s of one name $where", LOADS, async ({ body, slots }) => {
+    expect(await apply(program("app.start", body))).toEqual(slots);
   });
 });
 
@@ -360,7 +400,7 @@ describe("an E0103 for a name read outside its scope names the scope", () => {
   const pingLike = (name: string) =>
     `effect ${name} cap=log.write in=Unit out=Result(Text, Text) map-request={level: "info", message: "m"}`;
   /** The program with `tile` as its page's body, beside a reducer that reads nothing. */
-  const page = (tile: string) => program("app.start", "()").replace("column(text(seen))", tile);
+  const page = (tile: string) => program("app.start", "()").replace("column(Go, text(seen))", tile);
   /** The program with `fn` declared beside its reducer. */
   const withFn = (fn: string) =>
     program("app.start", "()").replace("tile Page", `${fn}\n\ntile Page`);
@@ -1245,4 +1285,30 @@ slot bs : List(Bool) = [true]
 tile R = column(for ${name} in ${list} ${control}(bind=${name}))`;
     expect(codesOf(withRoot("R", defs))).toEqual(["E0229"]);
   });
+});
+
+describe("a body that declares one name thousands of times", () => {
+  const CALL = 'text(xs.map($1 + "b").join(","))';
+  const lowered = (calls: number): string =>
+    withRoot(
+      "R",
+      `slot xs : List(Text) = ["a"]\ntile R = column(${Array(calls).fill(CALL).join(", ")})`,
+    );
+
+  it("is lowered in time that grows with their number, not its square", () => {
+    const [one, eight] = [lowered(500), lowered(4000)];
+    const timed = (source: string): number => {
+      const start = performance.now();
+      expect(compile(source, { runtimeSpecifier: "./runtime.js" }).kind).toBe("ok");
+      return performance.now() - start;
+    };
+    timed(one);
+    let short = Number.POSITIVE_INFINITY;
+    let long = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < 3; i += 1) {
+      short = Math.min(short, timed(one));
+      long = Math.min(long, timed(eight));
+    }
+    expect(long).toBeLessThan(Math.max(24 * short, 500));
+  }, 60_000);
 });

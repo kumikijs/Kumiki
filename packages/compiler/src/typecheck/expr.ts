@@ -284,22 +284,18 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         });
         return;
       }
-      if (e.name === "$route" && ctx.routeBind !== "no-payload" && !ctx.localBinds.has(e.name)) {
-        if (ctx.routeBind === "unbound") {
-          errors.push({
-            code: "E0119",
-            kind: "route-bind-out-of-scope",
-            message:
-              `"$route" is only bound in a route.enter / route.leave / route.error reducer ` +
-              `and in a link's prefetch target; nothing binds one here, so every field off ` +
-              `it reads undefined. Read the "route" slot instead — ` +
-              `it holds the current route and is in scope everywhere`,
-            pos: e.pos,
-          });
-        }
+      if (ctx.localBinds.has(e.name)) return;
+      const unfilled = ctx.unfilledBinds?.get(e.name);
+      if (unfilled !== undefined) {
+        errors.push({
+          ...(e.name === "$route"
+            ? { code: "E0119", kind: "route-bind-out-of-scope" }
+            : { code: "E0245", kind: "event-bind-out-of-scope" }),
+          ...unfilled,
+          pos: e.pos,
+        });
         return;
       }
-      if (ctx.localBinds.has(e.name)) return;
       if (sym.slots.has(e.name)) {
         if (ctx.kind === "fn") {
           errors.push({

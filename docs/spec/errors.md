@@ -97,6 +97,7 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0129` | yes | Make a text builtin's `text=` its positional content, or remove the `text=` a positional argument shadows and the content the `bind=` of an `editable` replaces. No patch for any other dropped positional argument, which has no single repair, or for a `text` in the `{ … }` block. |
 | `E0243` | no | Whether to move the bind onto a control inside the tile, to call a control instead of the builtin, or to pass the value as content is user intent. |
 | `E0244` | no | The attribute's name is one the page's stylesheet or tests select by, so only the author can choose another. |
+| `E0245` | no | What the body should read instead, a slot or a name the trigger binds, is user intent. |
 | `E0246` | no | Which of a `Map`, a `Set` and a record the `{}` was meant as, and of what, is user intent. |
 | `E0220` | no | The fallback's `in=` is fixed, but whether its body reads the panic the way `PanicInfo` gives it is user intent. |
 | `E0210` | no | Adding type arguments requires synthesizing user-intent — outside static repair. |
@@ -596,13 +597,13 @@ A name that resolves to neither leaves the runtime looking up a theme that was n
 
 ### E0119 `route-bind-out-of-scope`
 
-A reducer reads `$route`, but the runtime does not put one in that reducer's payload. `$route` is bound in a `route.enter` / `route.leave` / `route.error` reducer, and in the reducer a link names as its `prefetch` target — which fires with the same binding so one body can serve both the prefetch and the navigation ([Routing §3.4](./routing.md#_3-4-route-lifecycle), [§3.8](./routing.md#_3-8-prefetch)). Every other trigger applies the reducer with a payload that has no route in it.
+A reducer reads `$route`, but the runtime does not put one in that reducer's payload. `$route` is bound in a `route.enter` / `route.leave` / `route.error` reducer, and in the reducer a link names as its `prefetch` target — which fires with the same binding so one body can serve both the prefetch and the navigation ([Routing §3.4](./routing.md#_3-4-route-lifecycle), [§3.8](./routing.md#_3-8-prefetch)). Every other trigger applies the reducer with a payload that has no route in it, and so do a tile's handler prop and a `confirm`'s `onYes` / `onNo`: a route reducer one of them also names may not read `$route` either, and the message says which of them calls it.
 
 > `"$route" is only bound in a route.enter / route.leave / route.error reducer and in a link's prefetch target; nothing binds one here, so every field off it reads undefined. Read the "route" slot instead — it holds the current route and is in scope everywhere`
 
 Without this check the read lowers to an empty object: `$route.params.get-or("id", "")` returns the fallback and `$route.pattern` returns `undefined`, so every comparison against them is false and the reducer's whole body quietly does nothing. A `fn` or a tile body is not applied with a payload at all, so `$route` there is an undefined name ([E0103](#e0103-undef-ref-undef-slot)) rather than this, and an `app.init` argument reports [E0120](#e0120-route-in-app-init) — which is what lets the message above promise the `route` slot without qualification: the one position where that advice would not hold never reaches this check. A name an enclosing `let` or pattern binds is that binding, not the payload, and is not reported at all.
 
-**Fix**: Read the `route` slot ([Routing §3.2](./routing.md#_3-2-current-route-state)), which the runtime maintains and every layer can read. `kumiki fix` proposes the rewrite.
+**Fix**: Read the `route` slot ([Routing §3.2](./routing.md#_3-2-current-route-state)), which the runtime maintains and every layer can read. `kumiki fix` proposes the rewrite. Where a link prefetches the reducer too, `$route` is the route the link goes to, which the slot does not hold yet: name another reducer in the handler prop or the `confirm`, one that reads the slot. The message then says so, and `kumiki fix` leaves the read as it is.
 
 ### E0120 `route-in-app-init`
 
@@ -1992,6 +1993,20 @@ A prop is spelled `data-kumiki-…`. A prop spelled `data-*` is that attribute o
 It is reported at the name, on a builtin's call and on a user tile's, in either spelling, and in any case, since HTML reads `data-Kumiki-tile` as the same name. `data-kumiki` itself is free.
 
 **Fix**: Give the attribute a name of its own, `data-tile`. For a hook a test selects by write `test-id`, and for a button's `data-kumiki-variant` write `variant`.
+
+### E0245 `event-bind-out-of-scope`
+
+A reducer reads `$el` or `$event`, but something that calls it hands over none. A `ui.*` trigger binds both, `app.error` and `route.error` bind `$event`, and no other trigger binds either ([Language §1.6.5](./language.md#_1-6-5-positional-binding)).
+
+> ``"$event" is the payload of a ui event, an app.error or a route.error, and `load.ok` carries none, so every field off it reads undefined. Name what the effect hands over in the trigger: on=load.ok($value, $input)``
+>
+> ``"$el" is the props of the tile a ui event fired on, and a link's `prefetch` calls this reducer without one, so every field off it then reads undefined``
+
+Without this check the read lowers to an empty object: `label := $event.value` in a `load.ok` reducer stores `undefined` in a `Text` slot, and `todos[$el.id]` in a `timer` reducer writes the entry `undefined`.
+
+A reducer is held to everything that calls it, since it has one body for all of them. A `confirm` whose `onYes` or `onNo` names it hands over neither, and a link's `prefetch` hands over a `$route` alone. A tile's handler prop hands over both, which does not make up for a trigger that binds none. A name an enclosing `let` or pattern binds is that binding and is not reported.
+
+**Fix**: In an effect's reducer, name the result and the input in the trigger, `on=load.ok($value, $input)`. Elsewhere read a slot: write what the event carries to one in the `ui.*` reducer, before the `emit` or the `confirm`, and read it here.
 
 ### E0246 `untyped-fold-init`
 

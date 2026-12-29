@@ -681,9 +681,23 @@ issue.copy(status=Done, priority=High)
 | Syntax | Meaning |
 |---|---|
 | `$1`, `$2`, ... | the bind order of an `effect-event`; within a `fn`, the argument order; **within a tile, the tile's `in=` argument** (`$1` only — a tile takes a single positional argument); within an effect's `map-request` and `latest-per-key` key, the effect's `in=` input (`$1` only, [§1.5.2](#_1-5-2-semantics)) |
-| `$el` | the `{...}` props of the tile that fired the event |
-| `$event` | the event payload |
+| `$el` | the `{...}` props of the tile a `ui.*` event fired on |
+| `$event` | the payload of a `ui.*` event, an `app.error` or a `route.error` |
 | `$route` | the Route at route.enter / route.leave / route.error, and in a link's prefetch target — nowhere else ([Routing §3.4](./routing.md#_3-4-route-lifecycle)). Any other reducer reads the `route` slot |
+
+A reducer's trigger decides which of the last three it binds:
+
+| Trigger | `$el` | `$event` | `$route` |
+|---|---|---|---|
+| `ui.<event>(<Tile>)` | yes | yes | — |
+| `<effect>.ok` / `<effect>.err` | — | — | — |
+| `timer(<duration>)` | — | — | — |
+| `app.error` | — | yes | — |
+| any other `app.*`, `tile.mount`, `tile.unmount` | — | — | — |
+| `route.enter`, `route.leave` | — | — | yes |
+| `route.error` | — | yes | yes |
+
+Reading `$el` or `$event` where the trigger binds none is **E0245**, and `$route` is **E0119**. What an effect hands over is named in the trigger instead, `on=load.ok($value, $input)`. A reducer something else calls as well is held to that caller too: a tile's handler prop hands over `$el` and `$event` and no `$route`, a [`confirm`](./stdlib.md#_2-6-standard-effects)'s `onYes` / `onNo` hands over none of them, and a link's [prefetch](./routing.md#_3-8-prefetch) hands over `$route` alone.
 
 No other `$` name is bound. The current time is `now` ([stdlib.md §2.4.2](./stdlib.md#_2-4-2-time)), so `$now` is an undefined reference (**E0103**).
 

@@ -131,7 +131,6 @@ export function checkSlot(
     localBinds: new Set(),
     localTypes: new Map(),
     localBinders: new Map(),
-    routeBind: "no-payload",
     endedScopes: new Map(),
     nestedScopes: nestedScopes(slot.init),
   };

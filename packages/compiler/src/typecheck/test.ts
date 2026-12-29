@@ -304,7 +304,6 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
       localBinds: new Set(),
       localTypes: new Map(),
       localBinders: new Map(),
-      routeBind: "no-payload",
       endedScopes: new Map(),
       nestedScopes: nestedScopes(t.expect),
       expectedTree: true,
@@ -326,7 +325,6 @@ function checkTileTestInput(t: TestDef, sym: SymbolTable, errors: KumikiError[])
         localBinds: new Set(),
         localTypes: new Map(),
         localBinders: new Map(),
-        routeBind: "no-payload",
         endedScopes: new Map(),
         // No hint from this table would be read: `checkAgainst` reports no undefined name.
         nestedScopes: new Map(),
@@ -362,7 +360,6 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
     localBinds: new Set(),
     localTypes: new Map(),
     localBinders: new Map(),
-    routeBind: "no-payload",
     endedScopes: new Map(),
     nestedScopes: nestedScopes(t.given, t.invariant, t.expect, t.mocks),
     rootsShareNoExpression: true,

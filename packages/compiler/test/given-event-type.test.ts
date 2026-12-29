@@ -264,37 +264,6 @@ describe("a field the test's given.event leaves out holds a value of its type", 
   });
 });
 
-describe("a panic reducer's $el holds only the fields the test writes", () => {
-  /** A reducer-test of a reducer that writes `$el.message` into `last`. */
-  const elTest = (
-    given: string,
-    last: string,
-  ): string => `${PROGRAM}reducer onEl on=app.error do= last := $el.message
-test t =
-    reducer-test onEl
-        given  = {slots: {last: "seed"}${given}}
-        expect = {slots: {last: ${last}}, effects: []}
-`;
-
-  it.each([
-    ["no given.event", ""],
-    ["an empty given.event beside mocks", ", event: {}, mocks: {}"],
-  ])("so with %s, $el.message is not filled in", async (_, given) => {
-    expect(await testResultsOf(elTest(given, `""`))).toEqual([
-      expect.objectContaining({ name: "t", pass: false, diffAt: "slots.last" }),
-    ]);
-  });
-
-  it.each([
-    ["a message", `, event: {message: "x"}`],
-    ["a message beside mocks", `, event: {message: "x"}, mocks: {}`],
-  ])("so with %s, $el.message is the message written", async (_, given) => {
-    expect(await testResultsOf(elTest(given, `"x"`))).toEqual([
-      expect.objectContaining({ name: "t", pass: true }),
-    ]);
-  });
-});
-
 describe("an el value carrying a field its reducer's type does not declare", () => {
   it.each([
     ["inside a Some, for a missing .get", `{el: [Some({message: "boom"}), 0].head.get}`, "_tag"],

@@ -22,7 +22,6 @@ function fnBodyScope(fn: FnDef): Ctx {
     localBinds: new Set(scope.map((b) => b.name)),
     localTypes: new Map(scope.map((b) => [b.name, b.type])),
     localBinders: new Map(),
-    routeBind: "no-payload",
     endedScopes: new Map(),
     nestedScopes: nestedScopes(fn.body),
   };
