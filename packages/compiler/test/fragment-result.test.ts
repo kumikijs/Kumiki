@@ -76,7 +76,7 @@ describe("a call whose result its argument decides has a type", () => {
     ["xs.to-map($1.show)", "Map(Text, Int)"],
     ["xs.to-map(label)", "Map(Text, Int)"],
     ["m.entries.to-map($2)", "Map(Int, Tuple(Text, Int))"],
-    ["xs.to-map($event)", "Map(?, Int)"],
+    ['xs.to-map(ids[ts.join("")])', "Map(?, Int)"],
     ["xs.group-by($1 > 1)", "Map(Bool, List(Int))"],
     ["ts.to-set", "Set(Text)"],
     ["xs.map($1.show).to-set()", "Set(Text)"],
@@ -102,7 +102,7 @@ describe("a call whose result its argument decides has a type", () => {
 describe("a receiver that leaves a type open reads it from the value placed there", () => {
   it.each([
     ["[].push(1)", "List(Int)"],
-    ["[].prepend($event)", "List(?)"],
+    ["[].prepend(xs.fold({}, $1))", "List(?)"],
     ["[].concat(ts)", "List(Text)"],
     ["[].concat([])", "List(?)"],
     ["[None].push(Some(1))", "List(Option(Int))"],

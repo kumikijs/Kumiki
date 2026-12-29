@@ -20,7 +20,7 @@ function fnCodes(type: string, expr: string): string[] {
 function codes(decls: string, expr: string): string[] {
   const src = `${decls}
 slot sink : Text = ""
-reducer run on=ui.click(Run) do= sink := (${expr}).show
+reducer run on=ui.click(_) do= sink := (${expr}).show
 ${APP}`;
   return codesOf(src);
 }

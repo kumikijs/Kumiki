@@ -97,6 +97,7 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0129` | yes | Make a text builtin's `text=` its positional content, or remove the `text=` a positional argument shadows and the content the `bind=` of an `editable` replaces. No patch for any other dropped positional argument, which has no single repair, or for a `text` in the `{ … }` block. |
 | `E0243` | no | Whether to move the bind onto a control inside the tile, to call a control instead of the builtin, or to pass the value as content is user intent. |
 | `E0244` | no | The attribute's name is one the page's stylesheet or tests select by, so only the author can choose another. |
+| `E0245` | no | What the body should read instead, a slot or a name the trigger binds, is user intent. |
 | `E0220` | no | The fallback's `in=` is fixed, but whether its body reads the panic the way `PanicInfo` gives it is user intent. |
 | `E0210` | no | Adding type arguments requires synthesizing user-intent — outside static repair. |
 | `E0003` | no | Synthesizing an entry point means choosing a root tile, a route table and a capability set — user intent, not static repair. |
@@ -411,6 +412,16 @@ A `Tuple` has no fields and no members but `show`: its items have no names, and 
 
 When the name is a member of other receivers, the message ends with `— it is a member of <receivers>`, naming them (`Type "Result" has no member ".filter" — it is a member of Map / Set / List / Option`). A `Text` literal key that names no field of a record or a `File` is the same error with the same message, at the key: `cfg["nope"]` is reported as `cfg.nope` is ([Language §1.6.3](./language.md#_1-6-3-lvalue-semantics)). A key reads a field only, so for `cfg["show"]` and `file["show"]` the message is `<Record type | Type "<T>"> has no field "show" — it is a member, written ".show", and a key reads a field`. `<T>` is the receiver the member table reads, through any alias, `where` or `nominal` over it — and a `Duration` is named `Duration`, not the `Int` it is a `nominal` over (`Type "Duration" has no member ".ms"`). On a union the name is followed by `— a union has no fields; read a variant's payload with a match`, before any `— it is a member of <receivers>` (`Type "Foo(Int)" has no member ".keys" — a union has no fields; read a variant's payload with a match — it is a member of Map`), and `<T>` is the union as the program writes it: `"U"` for a slot declared `U`, `"A(Int) | Z"` for one declared with the union inline.
 
+A `ui.*` reducer reads `$el` and `$event` as the record [Standard Library §2.3.12](./stdlib.md#_2-3-12-what-an-event-carries) gives the element the event fires on, and any other name on it is this error, in the body and in a test's `given.event`. The message lists what the event hands over. Without it `t := $event.vaule` wrote `undefined` into a `Text` slot.
+
+> ``"$event" has no field "vaule" — did you mean "value"? `ui.input(Field)` hands over "id" and "value" (see docs/spec/stdlib.md)``
+>
+> `"$el" has no field "act" where the event comes from the switch at 9:42, which writes none: write "act" on it as well, or subscribe to a tile whose every element does`
+>
+> ``Reducer "sent" is handed no field "keyy" — did you mean "key"? `ui.key(Field)` hands over "id", "key" and "code" (see docs/spec/stdlib.md)``
+
+The second form is a field that only some of the elements the event may come from hand over.
+
 A test's `given.event.type` written as an effect's outcome reads the member as the outcome, as the trigger `on=<effect>.ok(…)` / `.err(…)` does, and an effect has two: `ok` and `err`. Any other (`type: persist.done`) is this error at the effect's name ([Testing §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)).
 
 > `Effect "<name>" has no outcome "<member>": its result is <name>.ok or <name>.err`
@@ -421,7 +432,7 @@ A test's `given.event`, handed to a reducer an effect's outcome triggers, has th
 >
 > `Reducers "<a>" and "<b>" read given.event, and neither has a field "<name>" ("<field>" / …)`
 
-The second form is a `property-test` whose invariant runs several reducers, one of them an effect's outcome's, none of which has the field. A reducer whose trigger types no `$event` reads any field, so where the invariant runs one and no reducer whose trigger types `$event`, only `el` is reported.
+The second form is a `property-test` whose invariant runs several reducers, one of them an effect's outcome's, none of which has the field. A reducer whose `$event` has no type reads any field, so where the invariant runs one and no reducer whose `$event` has a type, only `el` is reported.
 
 **Fix**: Correct the member name, or — if `recv` is a record — use a field that exists, and read it without parentheses. See [List(T)](./stdlib.md#_2-2-3-list-t). On a union, read the payload with a `match` (`match u with | A(n) -> n | Z -> 0`), and write the value whole (`u := A(n + 1)`). A field a payload declares is read in the arm that binds the payload, and written by building the variant again: `match p with | A(r) -> r.x | Z -> 0`, and `p := match p with | A(r) -> A(r.copy(x=r.x + 1)) | Z -> Z`. In a test's `given.event.type`, write the outcome the reducer waits on, `ok` or `err`; in the `given.event` of a reducer an effect's outcome triggers, write the result as `value` or `error`, and the input the effect was emitted with as `key`.
 
@@ -595,13 +606,13 @@ A name that resolves to neither leaves the runtime looking up a theme that was n
 
 ### E0119 `route-bind-out-of-scope`
 
-A reducer reads `$route`, but the runtime does not put one in that reducer's payload. `$route` is bound in a `route.enter` / `route.leave` / `route.error` reducer, and in the reducer a link names as its `prefetch` target — which fires with the same binding so one body can serve both the prefetch and the navigation ([Routing §3.4](./routing.md#_3-4-route-lifecycle), [§3.8](./routing.md#_3-8-prefetch)). Every other trigger applies the reducer with a payload that has no route in it.
+A reducer reads `$route`, but the runtime does not put one in that reducer's payload. `$route` is bound in a `route.enter` / `route.leave` / `route.error` reducer, and in the reducer a link names as its `prefetch` target — which fires with the same binding so one body can serve both the prefetch and the navigation ([Routing §3.4](./routing.md#_3-4-route-lifecycle), [§3.8](./routing.md#_3-8-prefetch)). Every other trigger applies the reducer with a payload that has no route in it, and so do a tile's handler prop and a `confirm`'s `onYes` / `onNo`: a route reducer one of them also names may not read `$route` either, and the message says which of them calls it.
 
 > `"$route" is only bound in a route.enter / route.leave / route.error reducer and in a link's prefetch target; nothing binds one here, so every field off it reads undefined. Read the "route" slot instead — it holds the current route and is in scope everywhere`
 
 Without this check the read lowers to an empty object: `$route.params.get-or("id", "")` returns the fallback and `$route.pattern` returns `undefined`, so every comparison against them is false and the reducer's whole body quietly does nothing. A `fn` or a tile body is not applied with a payload at all, so `$route` there is an undefined name ([E0103](#e0103-undef-ref-undef-slot)) rather than this, and an `app.init` argument reports [E0120](#e0120-route-in-app-init) — which is what lets the message above promise the `route` slot without qualification: the one position where that advice would not hold never reaches this check. A name an enclosing `let` or pattern binds is that binding, not the payload, and is not reported at all.
 
-**Fix**: Read the `route` slot ([Routing §3.2](./routing.md#_3-2-current-route-state)), which the runtime maintains and every layer can read. `kumiki fix` proposes the rewrite.
+**Fix**: Read the `route` slot ([Routing §3.2](./routing.md#_3-2-current-route-state)), which the runtime maintains and every layer can read. `kumiki fix` proposes the rewrite. Where a link prefetches the reducer too, `$route` is the route the link goes to, which the slot does not hold yet: name another reducer in the handler prop or the `confirm`, one that reads the slot. The message then says so, and `kumiki fix` leaves the read as it is.
 
 ### E0120 `route-in-app-init`
 
@@ -1991,6 +2002,20 @@ A prop is spelled `data-kumiki-…`. A prop spelled `data-*` is that attribute o
 It is reported at the name, on a builtin's call and on a user tile's, in either spelling, and in any case, since HTML reads `data-Kumiki-tile` as the same name. `data-kumiki` itself is free.
 
 **Fix**: Give the attribute a name of its own, `data-tile`. For a hook a test selects by write `test-id`, and for a button's `data-kumiki-variant` write `variant`.
+
+### E0245 `event-bind-out-of-scope`
+
+A reducer reads `$el` or `$event`, but something that calls it hands over none. A `ui.*` trigger binds both, `app.error` and `route.error` bind `$event`, and no other trigger binds either ([Language §1.6.5](./language.md#_1-6-5-positional-binding)).
+
+> ``"$event" is the payload of a ui event, an app.error or a route.error, and `load.ok` carries none, so every field off it reads undefined. Name what the effect hands over in the trigger: on=load.ok($value, $input)``
+>
+> ``"$el" is the props of the tile a ui event fired on, and a link's `prefetch` calls this reducer without one, so every field off it then reads undefined``
+
+Without this check the read lowers to an empty object: `label := $event.value` in a `load.ok` reducer stores `undefined` in a `Text` slot, and `todos[$el.id]` in a `timer` reducer writes the entry `undefined`.
+
+A reducer is held to everything that calls it, since it has one body for all of them. A `confirm` whose `onYes` or `onNo` names it hands over neither, and a link's `prefetch` hands over a `$route` alone. A tile's handler prop hands over both, which does not make up for a trigger that binds none. A name an enclosing `let` or pattern binds is that binding and is not reported.
+
+**Fix**: In an effect's reducer, name the result and the input in the trigger, `on=load.ok($value, $input)`. Elsewhere read a slot: write what the event carries to one in the `ui.*` reducer, before the `emit` or the `confirm`, and read it here.
 
 ## E03xx — Capabilities and Purity
 

@@ -75,6 +75,7 @@ import {
   severityOf,
   wildcardText,
 } from "./context.ts";
+import { payloadFieldError } from "./event-payload.ts";
 import { currentFnName } from "./fn.ts";
 import { fragmentAnswerType, withAnyT } from "./fragment-answer.ts";
 import {
@@ -234,6 +235,24 @@ function shownValue(e: Expr): Expr | undefined {
   }
 }
 
+/** Whether `field` is none the event hands over as `base`, which is reported here. */
+function refusePayloadField(
+  base: Expr,
+  field: string,
+  pos: Pos,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): boolean {
+  if (base.kind !== "Ref" || ctx.uiEvent === undefined) return false;
+  const { payload } = ctx.uiEvent;
+  // A `let` or a pattern may have taken the name.
+  if (ctx.localTypes.get(base.name) !== payload.type) return false;
+  if (classifyMember(payload.type, field, sym) !== "unknown") return false;
+  errors.push(payloadFieldError(base.name, field, ctx.uiEvent, pos));
+  return true;
+}
+
 export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx: Ctx): void {
   // A number literal, its sign included, is one leaf; one no declared type reads is held to the
   // safe range after every definition is checked.
@@ -275,22 +294,18 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         });
         return;
       }
-      if (e.name === "$route" && ctx.routeBind !== "no-payload" && !ctx.localBinds.has(e.name)) {
-        if (ctx.routeBind === "unbound") {
-          errors.push({
-            code: "E0119",
-            kind: "route-bind-out-of-scope",
-            message:
-              `"$route" is only bound in a route.enter / route.leave / route.error reducer ` +
-              `and in a link's prefetch target; nothing binds one here, so every field off ` +
-              `it reads undefined. Read the "route" slot instead — ` +
-              `it holds the current route and is in scope everywhere`,
-            pos: e.pos,
-          });
-        }
+      if (ctx.localBinds.has(e.name)) return;
+      const unfilled = ctx.unfilledBinds?.get(e.name);
+      if (unfilled !== undefined) {
+        errors.push({
+          ...(e.name === "$route"
+            ? { code: "E0119", kind: "route-bind-out-of-scope" }
+            : { code: "E0245", kind: "event-bind-out-of-scope" }),
+          ...unfilled,
+          pos: e.pos,
+        });
         return;
       }
-      if (ctx.localBinds.has(e.name)) return;
       if (sym.slots.has(e.name)) {
         if (ctx.kind === "fn") {
           errors.push({
@@ -440,6 +455,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         return;
       }
       checkExpr(e.base, sym, errors, ctx);
+      if (refusePayloadField(e.base, e.field, e.pos, sym, errors, ctx)) return;
       classifyFieldAccess(e, sym, errors, ctx);
       if (e.accessKind === "shortcut") {
         refuseElements(inferType(e.base, sym, ctx), e.field, e.pos, sym, errors);
@@ -451,6 +467,10 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
     case "Index": {
       checkExpr(e.base, sym, errors, ctx);
       checkExpr(e.index, sym, errors, ctx);
+      if (e.index.kind === "Str") {
+        const { value, pos } = e.index;
+        if (refusePayloadField(e.base, value, pos, sym, errors, ctx)) return;
+      }
       checkIndexStep(inferType(e.base, sym, ctx), e.index, "read", e.index.pos, sym, errors, ctx);
       return;
     }
