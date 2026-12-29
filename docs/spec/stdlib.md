@@ -508,9 +508,9 @@ A `to` on another origin is left to the browser with or without it: the router c
 
 It differs from CommonMark in two ways: a line break in a paragraph is shown as one, and emphasis next to Chinese, Japanese or Korean text needs no space around it (`これは**「重要」**です`).
 
-Everything else is shown as it is written. That includes raw HTML, character references (`&amp;`), a link by reference (`[text][name]`), tables, strikethrough, task lists, footnotes, and a bare `https://…`. A text may come from a visitor, so nothing in it becomes an element or an attribute other than those above, and drawing it loads nothing: that is why an image is a link. Blocks, and emphasis in a line, nest 100 deep; what a text nests deeper is text.
+Everything else is shown as it is written. That includes raw HTML, character references (`&amp;`), a link by reference (`[text][name]`), tables, strikethrough, task lists, footnotes, and a bare `https://…`. A text may come from a visitor, so nothing in it becomes an element or an attribute other than those above, and drawing it loads nothing: that is why an image is a link. Blocks, and emphasis in a line, nest 100 deep, and the parentheses in a target 32; what a text nests deeper is text.
 
-A link in the text is held to the rules of the `link` tile. A path moves within the app ([routing §3.3.1](./routing.md#_3-3-1-the-link-element-recommended)), a target of a scheme such as `javascript:` leads nowhere, and one on another origin is drawn with `external: true`, which the text has no way to say. An app of one page has no router, so there a path loads the page it names.
+A link in the text is held to the rules of the `link` tile. A path moves within the app ([routing §3.3.1](./routing.md#_3-3-1-the-link-element-recommended)), a target of a scheme such as `javascript:` leads nowhere, and one on another origin is drawn with `external: true`, which the text has no way to say. In an app of one page a path loads the page it names, whether or not the app reads `route`.
 
 When the text changes, the elements of the blocks before and after the change stay as they are, so a text that grows, as an answer streamed into a chat does, keeps what is selected and focused in it.
 

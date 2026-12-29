@@ -32,252 +32,375 @@ type MarkdownTag =
 /** How deep blocks, and emphasis in a line, nest. What a text nests deeper stays as written, so no text overflows the stack. */
 const MAX_NESTING = 100;
 
+const SPACES = " \t";
+const isSpace = (c: string | undefined): boolean => c !== undefined && SPACES.includes(c);
+
+/** Without the spaces and tabs at its end. Others are text, such as the full-width space of a Japanese paragraph. */
+function trimEnd(text: string): string {
+  let end = text.length;
+  while (isSpace(text[end - 1])) end--;
+  return text.slice(0, end);
+}
+
+/**
+ * A line read from the left. Its spaces and tabs are counted in columns, a tab reaching to the next
+ * multiple of four, and a tab that is taken in part leaves the rest of it as spaces.
+ */
+class Line {
+  private readonly line: string;
+  private at = 0;
+  private column = 0;
+  private cut = false;
+  /** Where the text after the spaces and tabs at `at` begins. */
+  private textAt = 0;
+  private textColumn = 0;
+  private rule: { from: number; to: number } | undefined;
+
+  constructor(line: string) {
+    this.line = line;
+    this.findText();
+  }
+
+  private findText(): void {
+    this.textAt = this.at;
+    this.textColumn = this.column;
+    for (; isSpace(this.line[this.textAt]); this.textAt++) {
+      this.textColumn += this.line[this.textAt] === "\t" ? 4 - (this.textColumn % 4) : 1;
+    }
+  }
+
+  /** How many columns the text is indented by. */
+  get indent(): number {
+    return this.textColumn - this.column;
+  }
+
+  get blank(): boolean {
+    return this.textAt === this.line.length;
+  }
+
+  /** What `form`, a sticky expression, reads at the text. */
+  match(form: RegExp): RegExpExecArray | null {
+    form.lastIndex = this.textAt;
+    return form.exec(this.line);
+  }
+
+  /** Whether the text is three or more of one mark and nothing else. */
+  get isRule(): boolean {
+    this.rule ??= ruleIn(this.line);
+    return this.textAt >= this.rule.from && this.textAt <= this.rule.to;
+  }
+
+  /** Go past the indentation, up to `columns` of it. */
+  skip(columns: number): void {
+    for (let left = Math.min(columns, this.indent); left > 0; ) {
+      const width = this.line[this.at] === "\t" ? 4 - (this.column % 4) : 1;
+      const taken = Math.min(width, left);
+      left -= taken;
+      this.column += taken;
+      this.cut = taken < width;
+      if (!this.cut) this.at++;
+    }
+  }
+
+  /** Go past the first `length` characters of the text. */
+  take(length: number): void {
+    this.at = this.textAt + length;
+    this.column = this.textColumn + length;
+    this.cut = false;
+    this.findText();
+  }
+
+  get text(): string {
+    return this.line.slice(this.textAt);
+  }
+
+  /** What is left of the line, its indentation included. */
+  get rest(): string {
+    if (!this.cut) return this.line.slice(this.at);
+    return " ".repeat(4 - (this.column % 4)) + this.line.slice(this.at + 1);
+  }
+}
+
+/** Between which places of `line` a rule can begin. Read once, since a line may have as many places to look at as marks. */
+function ruleIn(line: string): { from: number; to: number } {
+  const mark = trimEnd(line).at(-1);
+  let from = line.length;
+  let to = -1;
+  if (mark === "-" || mark === "*" || mark === "_") {
+    for (let marks = 0; from > 0 && (isSpace(line[from - 1]) || line[from - 1] === mark); from--) {
+      if (line[from - 1] === mark && ++marks === 3) to = from - 1;
+    }
+  }
+  return { from, to };
+}
+
+/** A quote, a list item or the whole text, with the first line it is written on and the last. */
+type Container = {
+  tag: "blockquote" | "li" | "text";
+  /** The column that what is in an item is written from. */
+  offset: number;
+  blocks: Block[];
+  first: number;
+  last: number;
+};
+
+type List = {
+  tag: "ul" | "ol";
+  /** What tells a list from the one after it: its bullet, or what follows its numbers. */
+  kind: string;
+  start: number;
+  items: Container[];
+};
+
+type Leaf = {
+  tag: "p" | "pre" | "hr" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
+  lines: string[];
+  first: number;
+  last: number;
+  /** What fenced code is closed by, how far its fence is indented, and the language it names. */
+  fence?: { closing: RegExp; indent: number; lang: string };
+};
+
+type Block = Container | List | Leaf;
+
+const HEADING = /(#{1,6})(?:[ \t]+(.*))?$/sy;
+const UNDERLINE = /(=+|-+)[ \t]*$/y;
+const FENCE = /(`{3,}(?=[^`]*$)|~{3,})(.*)$/sy;
+const QUOTE = />/y;
+const ITEM = /(?:([-+*])|(\d{1,9})([.)]))(?=[ \t]|$)/y;
+/** An item that ends a paragraph: no empty one, and none whose number may have wrapped to the start of a line. */
+const ENDING_ITEM = /(?:[-+*]|0*1[.)])[ \t]+[^ \t]/y;
+
 /** The elements `source`, a Markdown text, is drawn as. */
 export function parseMarkdown(source: string): MarkdownNode[] {
-  return parseBlocks(source.split(/\r\n|\r|\n/), 0).blocks;
+  const reader = new BlockReader();
+  // The line break at the end ends the last line, and begins none.
+  const lines = source.replace(/(?:\r\n|\r|\n)$/, "").split(/\r\n|\r|\n/);
+  for (const line of lines) reader.read(new Line(line));
+  return reader.blocks.map(drawn);
 }
 
-const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/;
-const UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
-const FENCE = /^( {0,3})(`{3,}(?=[^`]*$)|~{3,})(.*)$/;
-const QUOTE = /^ {0,3}>/;
-const ITEM = /^ {0,3}(?:([-+*])|(\d{1,9})([.)]))(?=[ \t]|$)/;
+/**
+ * Reads a text line by line. A line goes on with the containers that are open as far as it has their
+ * marks or indentation, begins the blocks it has the marks of, and is text of the last one.
+ */
+class BlockReader {
+  private readonly whole = this.container("text");
+  /** The containers that are open, each in the one before it. */
+  private readonly open = [this.whole];
+  /** The paragraph or the code that is open in the last of them. */
+  private leaf: Leaf | undefined;
+  /** How many of `open` the line is in. */
+  private depth = 1;
+  private lines = 0;
 
-const isBlank = (line: string): boolean => line.trim() === "";
-const indentOf = (line: string): number => line.length - line.trimStart().length;
-
-/** The tabs that indent `line`, which begins at `column`, as the spaces up to the next multiple of four. */
-function spaced(line: string, column = 0): string {
-  const indent = /^[ \t]*/.exec(line)?.[0] ?? "";
-  if (!indent.includes("\t")) return line;
-  let spaces = "";
-  for (const c of indent) {
-    spaces += c === "\t" ? " ".repeat(4 - ((column + spaces.length) % 4)) : " ";
+  get blocks(): readonly Block[] {
+    return this.whole.blocks;
   }
-  return spaces + line.slice(indent.length);
-}
 
-const isRule = (line: string): boolean => /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(line);
-
-/** Whether `line`, read where a paragraph is open, ends it. Of the numbered items only a first one does, since a number may wrap to the start of a line. */
-function endsParagraph(line: string, nested: boolean): boolean {
-  if (isBlank(line) || HEADING.test(line) || FENCE.test(line) || isRule(line)) return true;
-  if (!nested) return false;
-  if (QUOTE.test(line)) return true;
-  const item = ITEM.exec(line);
-  if (!item || isBlank(line.slice(item[0].length))) return false;
-  return item[2] === undefined || Number(item[2]) === 1;
-}
-
-/** Says of each line a quote or a list item takes whether a paragraph is open after it, which the next line may go on with though it has no marker. */
-function paragraphTracker(): (line: string) => boolean {
-  let fence: string | undefined;
-  let open = false;
-  return (line) => {
-    let inner = line;
-    let marker = QUOTE.exec(inner) ?? ITEM.exec(inner);
-    for (let n = 0; marker && n < MAX_NESTING && !isRule(inner); n++) {
-      inner = inner.slice(marker[0].length);
-      marker = QUOTE.exec(inner) ?? ITEM.exec(inner);
+  read(line: Line): void {
+    this.lines++;
+    const quoted = this.goOn(line);
+    const written = this.readCode(line) ?? this.readBlocks(line);
+    for (const container of this.open.slice(0, written ? this.open.length : quoted)) {
+      container.last = this.lines;
     }
-    const mark = FENCE.exec(inner)?.[2];
-    if (fence !== undefined) {
-      if (mark?.startsWith(fence)) fence = undefined;
-      return false;
-    }
-    fence = mark;
-    const text = open || indentOf(inner) <= 3;
-    open = text && !mark && !isBlank(inner) && !HEADING.test(inner) && !isRule(inner);
-    return open;
-  };
-}
+  }
 
-/** `line` as one that goes on with a paragraph, indented so that it is read as no other block. */
-const continued = (line: string): string => `    ${line.trimStart()}`;
-
-/** The blocks of `lines`, and whether a blank line sets two of them apart. */
-function parseBlocks(
-  lines: readonly string[],
-  depth: number,
-): { blocks: MarkdownElement[]; apart: boolean } {
-  const blocks: MarkdownElement[] = [];
-  const nested = depth < MAX_NESTING;
-  let apart = false;
-  let blank = false;
-  let i = 0;
-  const at = (n: number): string => spaced(lines[n] ?? "");
-
-  while (i < lines.length) {
-    const line = at(i);
-    if (isBlank(line)) {
-      blank = true;
-      i++;
-      continue;
-    }
-    if (blank && blocks.length > 0) apart = true;
-    blank = false;
-
-    if (indentOf(line) > 3) {
-      const code: string[] = [];
-      let end = i;
-      for (; i < lines.length && (isBlank(at(i)) || indentOf(at(i)) > 3); i++) {
-        code.push(at(i).slice(4));
-        if (!isBlank(at(i))) end = i + 1;
+  /** Has the line go on with the containers it is in, and says how many are written on even if nothing follows. */
+  private goOn(line: Line): number {
+    let quoted = 0;
+    for (this.depth = 1; this.depth < this.open.length; this.depth++) {
+      const { tag, offset, blocks } = this.inner(1);
+      if (tag === "blockquote") {
+        if (line.indent > 3 || !line.match(QUOTE)) break;
+        line.take(1);
+        line.skip(1);
+        quoted = this.depth + 1;
+      } else {
+        // An item that begins with a blank line ends at the second one.
+        if (line.blank ? blocks.length === 0 : line.indent < offset) break;
+        line.skip(line.blank ? line.indent : offset);
       }
-      code.length -= i - end;
-      i = end;
-      blocks.push(codeBlock(code));
-      continue;
     }
+    return quoted;
+  }
 
-    const fence = FENCE.exec(line);
-    if (fence) {
-      const [, indent = "", mark = "", info = ""] = fence;
-      const closing = new RegExp(`^ {0,3}${mark[0]}{${mark.length},}[ \\t]*$`);
-      const code: string[] = [];
-      for (i++; i < lines.length && !closing.test(at(i)); i++) {
-        const text = lines[i] ?? "";
-        code.push(text.slice(Math.min(indent.length, indentOf(text))));
-      }
-      i++;
-      blocks.push(codeBlock(code, unescaped(info.trim().split(/\s/)[0] ?? "")));
-      continue;
+  /** Whether the line is written on, if it is one of the code that is open. */
+  private readCode(line: Line): boolean | undefined {
+    const code = this.leaf;
+    if (code?.tag !== "pre" || this.depth < this.open.length) return undefined;
+    if (!code.fence && line.indent < 4 && !line.blank) return undefined;
+    const written = code.fence !== undefined || !line.blank;
+    if (written) code.last = this.lines;
+    if (code.fence && line.indent < 4 && line.match(code.fence.closing)) {
+      this.leaf = undefined;
+      return true;
     }
+    line.skip(code.fence?.indent ?? 4);
+    code.lines.push(line.rest);
+    return written;
+  }
 
-    const heading = HEADING.exec(line);
+  private readBlocks(line: Line): boolean {
+    if (this.leaf?.tag === "pre") this.close();
+    let begun = this.begin(line);
+    const written = begun !== undefined || !line.blank;
+    while (begun === "container") begun = this.begin(line);
+    if (begun === "leaf") return true;
+    if (line.blank) {
+      if (!written) this.close();
+    } else if (this.leaf) {
+      // Without the marks of the containers it is in, the line still goes on with the paragraph.
+      this.leaf.lines.push(line.text);
+      this.leaf.last = this.lines;
+    } else {
+      this.leaf = this.addLeaf("p", [line.text]);
+    }
+    return written;
+  }
+
+  /** Begins the block whose mark the line has next. A leaf takes the rest of the line. */
+  private begin(line: Line): "container" | "leaf" | undefined {
+    if (line.blank) return undefined;
+    if (line.indent > 3) {
+      if (this.leaf) return undefined;
+      line.skip(4);
+      this.leaf = this.addLeaf("pre", [line.rest]);
+      return "leaf";
+    }
+    const paragraph = this.depth === this.open.length ? this.leaf : undefined;
+
+    const heading = line.match(HEADING);
     if (heading) {
-      const text = (heading[2] ?? "").trim().replace(/(^|[ \t])#+$/, "");
-      blocks.push(headed((heading[1] ?? "").length, text.trimEnd()));
-      i++;
-      continue;
+      const [, marks = "", text = ""] = heading;
+      const closed = trimEnd(text).replace(/(^|[ \t])#+$/, "");
+      this.addLeaf(`h${marks.length}` as Leaf["tag"], [closed]);
+      return "leaf";
     }
 
-    if (isRule(line)) {
-      blocks.push({ tag: "hr", children: [] });
-      i++;
-      continue;
+    const fence = line.match(FENCE);
+    if (fence) {
+      const [, mark = "", info = ""] = fence;
+      const closing = new RegExp(`${mark[0]}{${mark.length},}[ \\t]*$`, "y");
+      const lang = unescaped(info.trim().split(/\s/)[0] ?? "");
+      this.leaf = this.addLeaf("pre", [], { closing, indent: line.indent, lang });
+      return "leaf";
     }
 
-    if (nested && QUOTE.test(line)) {
-      const quoted: string[] = [];
-      const open = paragraphTracker();
-      let goesOn = false;
-      for (; i < lines.length; i++) {
-        const next = at(i);
-        const mark = QUOTE.exec(next);
-        if (mark) {
-          const inner = spaced(next.slice(mark[0].length), mark[0].length).replace(/^ /, "");
-          quoted.push(inner);
-          goesOn = open(inner);
-        } else if (goesOn && !ITEM.test(next) && !endsParagraph(next, true)) {
-          quoted.push(continued(next));
-        } else break;
-      }
-      blocks.push({ tag: "blockquote", children: parseBlocks(quoted, depth + 1).blocks });
-      continue;
+    const underline = paragraph && line.match(UNDERLINE);
+    if (underline) {
+      paragraph.tag = underline[1]?.startsWith("=") ? "h1" : "h2";
+      paragraph.last = this.lines;
+      this.leaf = undefined;
+      return "leaf";
     }
 
-    if (nested && ITEM.test(line)) {
-      const list = parseList(at, i, lines.length, depth);
-      blocks.push(list.block);
-      i = list.end;
-      continue;
+    if (line.isRule) {
+      this.addLeaf("hr");
+      return "leaf";
     }
 
-    const text = [line.trimStart()];
-    let level = 0;
-    for (i++; i < lines.length; i++) {
-      const next = at(i);
-      const underline = UNDERLINE.exec(next)?.[1];
-      if (underline !== undefined) {
-        level = underline.startsWith("=") ? 1 : 2;
-        i++;
-        break;
-      }
-      if (endsParagraph(next, nested)) break;
-      text.push(next.trimStart());
+    if (this.depth > MAX_NESTING) return undefined;
+
+    if (line.match(QUOTE)) {
+      const quote = this.container("blockquote");
+      this.add(quote);
+      this.enter(quote);
+      line.take(1);
+      line.skip(1);
+      return "container";
     }
-    const joined = text.join("\n").trimEnd();
-    blocks.push(level > 0 ? headed(level, joined) : { tag: "p", children: parseInline(joined) });
+
+    const item = line.match(ITEM);
+    if (item && (!paragraph || line.match(ENDING_ITEM))) {
+      const [marker, bullet, number, delimiter = ""] = item;
+      const column = line.indent + marker.length;
+      line.take(marker.length);
+      const pad = line.blank || line.indent > 4 ? 1 : line.indent;
+      line.skip(pad);
+      this.addItem(bullet ?? delimiter, Number(number ?? 1), column + pad);
+      return "container";
+    }
+    return undefined;
   }
-  return { blocks, apart };
+
+  /** The container the line is in, or the one `further` in. */
+  private inner(further = 0): Container {
+    return this.open[this.depth - 1 + further] ?? this.whole;
+  }
+
+  /** Closes what the line is not in. */
+  private close(): void {
+    this.open.length = this.depth;
+    this.leaf = undefined;
+  }
+
+  private add(block: Block): void {
+    this.close();
+    this.inner().blocks.push(block);
+  }
+
+  private addLeaf(tag: Leaf["tag"], lines: string[] = [], fence?: Leaf["fence"]): Leaf {
+    const leaf: Leaf = { tag, lines, first: this.lines, last: this.lines, ...(fence && { fence }) };
+    this.add(leaf);
+    return leaf;
+  }
+
+  private addItem(kind: string, start: number, offset: number): void {
+    const item = this.container("li", offset);
+    const before = this.inner().blocks.at(-1);
+    if (before && "items" in before && before.kind === kind) {
+      this.close();
+      before.items.push(item);
+    } else this.add({ tag: /[-+*]/.test(kind) ? "ul" : "ol", kind, start, items: [item] });
+    this.enter(item);
+  }
+
+  private container(tag: Container["tag"], offset = 0): Container {
+    return { tag, offset, blocks: [], first: this.lines, last: this.lines };
+  }
+
+  private enter(container: Container): void {
+    this.open.push(container);
+    this.depth++;
+  }
 }
 
-function headed(level: number, text: string): MarkdownElement {
-  return { tag: `h${level}` as MarkdownTag, children: parseInline(text) };
+/** Whether a blank line sets two of `blocks` apart. */
+function apart(blocks: readonly Block[]): boolean {
+  const ends = (block: Block): readonly { first: number; last: number }[] =>
+    "items" in block ? block.items : [block];
+  return blocks.some((block, i) => {
+    const before = blocks[i - 1];
+    return before && (ends(block)[0]?.first ?? 0) > (ends(before).at(-1)?.last ?? 0) + 1;
+  });
 }
 
-function codeBlock(lines: string[], lang = ""): MarkdownElement {
+function drawn(block: Block): MarkdownElement {
+  if ("items" in block) {
+    const { tag, start, items } = block;
+    const loose = apart(items) || items.some(({ blocks }) => apart(blocks));
+    const children = items.map(({ blocks }): MarkdownElement => {
+      const inside = blocks.map(drawn);
+      return {
+        tag: "li",
+        children: loose ? inside : inside.flatMap((el) => (el.tag === "p" ? el.children : [el])),
+      };
+    });
+    return { tag, ...(start !== 1 && { attrs: { start: String(start) } }), children };
+  }
+  if ("blocks" in block) return { tag: "blockquote", children: block.blocks.map(drawn) };
+  const { tag, lines, first, last, fence } = block;
+  if (tag !== "pre") return { tag, children: parseInline(trimEnd(lines.join("\n"))) };
+  // The blank lines after indented code are not a part of it.
+  const written = fence ? lines : lines.slice(0, last - first + 1);
   const code: MarkdownElement = {
     tag: "code",
-    children: lines.length > 0 ? [lines.join("\n")] : [],
+    children: written.length > 0 ? [written.join("\n")] : [],
   };
-  if (lang !== "") code.attrs = { "data-lang": lang };
-  return { tag: "pre", children: [code] };
-}
-
-/** The list that begins at line `start`, and the line after it. */
-function parseList(
-  at: (n: number) => string,
-  start: number,
-  length: number,
-  depth: number,
-): { block: MarkdownElement; end: number } {
-  const first = ITEM.exec(at(start));
-  /** What tells one list from the one after it: the bullet, or what follows the number. */
-  const kind = first?.[1] ?? first?.[3];
-  const items: { blocks: MarkdownElement[] }[] = [];
-  let loose = false;
-  let i = start;
-  let end = start;
-  for (;;) {
-    const line = i < length ? at(i) : "";
-    const marker = ITEM.exec(line);
-    if (!marker || (marker[1] ?? marker[3]) !== kind || isRule(line)) break;
-    if (i > end) loose = true;
-
-    const rest = spaced(line.slice(marker[0].length), marker[0].length);
-    const pad = isBlank(rest) || indentOf(rest) > 4 ? 1 : indentOf(rest);
-    const offset = marker[0].length + pad;
-    const content = [rest.slice(pad)];
-    const open = paragraphTracker();
-    let goesOn = open(content[0] ?? "");
-    end = ++i;
-    for (; i < length; i++) {
-      const next = at(i);
-      if (isBlank(next)) {
-        // An item that begins with a blank line ends at the second one.
-        if (content.every(isBlank)) break;
-        content.push("");
-        goesOn = false;
-        continue;
-      }
-      if (indentOf(next) >= offset) {
-        content.push(next.slice(offset));
-        goesOn = open(content.at(-1) ?? "");
-      } else if (goesOn && !ITEM.test(next) && !endsParagraph(next, true)) {
-        content.push(continued(next));
-      } else break;
-      end = i + 1;
-    }
-    content.length -= Math.min(i - end, content.length);
-    const { blocks, apart } = parseBlocks(content, depth + 1);
-    items.push({ blocks });
-    if (apart) loose = true;
-    while (i < length && isBlank(at(i))) i++;
-  }
-  const children = items.map(
-    ({ blocks }): MarkdownElement => ({
-      tag: "li",
-      children: loose ? blocks : blocks.flatMap((b) => (b.tag === "p" ? b.children : [b])),
-    }),
-  );
-  if (first?.[2] === undefined) return { block: { tag: "ul", children }, end };
-  const from = Number(first[2]);
-  return {
-    block: { tag: "ol", ...(from !== 1 && { attrs: { start: String(from) } }), children },
-    end,
-  };
+  if (fence?.lang) code.attrs = { "data-lang": fence.lang };
+  return { tag, children: [code] };
 }
 
 /** A run of `*` or `_`, which emphasises what it and another one enclose. */
@@ -344,7 +467,7 @@ function parseInline(text: string): MarkdownNode[] {
     const next = found ? found.index : text.length;
     const c = found?.[0];
     const before = text.slice(i, next);
-    if (next > i) pieces.push(plain(c === "\n" ? before.trimEnd() : before));
+    if (next > i) pieces.push(plain(c === "\n" ? trimEnd(before) : before));
     if (c === undefined) break;
     i = next + 1;
     if (c === "\n") {
@@ -364,7 +487,7 @@ function parseInline(text: string): MarkdownNode[] {
         pieces.push(plain("`".repeat(ticks)));
       } else {
         const code = text.slice(i, end).replaceAll("\n", " ");
-        const padded = /^ .* $/.test(code) && !isBlank(code);
+        const padded = code.startsWith(" ") && code.endsWith(" ") && /[^ ]/.test(code);
         const children = [padded ? code.slice(1, -1) : code];
         pieces.push({ node: { tag: "code", children }, depth: 0 });
         i = end + ticks;
@@ -430,12 +553,10 @@ function runAt(text: string, at: number, mark: string, length: number): Run {
   const before = [...text.slice(Math.max(0, at - 2), at)].at(-1) ?? " ";
   const after = [...text.slice(at + length, at + length + 2)][0] ?? " ";
   const punctuation = (c: string): boolean => PUNCTUATION.test(c) && !EAST_ASIAN.test(c);
+  const apartFrom = (outside: string): boolean =>
+    PUNCTUATION.test(outside) || EAST_ASIAN.test(outside);
   const leads = (inside: string, outside: string): boolean =>
-    /\S/.test(inside) &&
-    (!punctuation(inside) ||
-      /\s/.test(outside) ||
-      PUNCTUATION.test(outside) ||
-      EAST_ASIAN.test(outside));
+    /\S/.test(inside) && (!punctuation(inside) || /\s/.test(outside) || apartFrom(outside));
   const left = leads(after, before);
   const right = leads(before, after);
   const within = left && right && mark === "_";
@@ -443,8 +564,8 @@ function runAt(text: string, at: number, mark: string, length: number): Run {
     mark,
     count: length,
     length,
-    opens: left && (!within || PUNCTUATION.test(before)),
-    closes: right && (!within || PUNCTUATION.test(after)),
+    opens: left && (!within || apartFrom(before)),
+    closes: right && (!within || apartFrom(after)),
   };
 }
 
@@ -550,6 +671,7 @@ function linkAfter(
   const angled = matchAt(DESTINATION, text, start);
   if (angled === undefined && text[start] === "<") return undefined;
   const written = angled ?? bareDestination(text, start);
+  if (written === undefined) return undefined;
   let end = start + written.length + (angled === undefined ? 0 : 2);
   const gap = skipSpace(end);
   const title = gap > end ? matchAt(TITLE, text, gap) : undefined;
@@ -562,16 +684,19 @@ function linkAfter(
   };
 }
 
-/** The target at `at` that is not in angle brackets: up to a space, or to a `)` it did not open. */
-function bareDestination(text: string, at: number): string {
+/** How deep parentheses nest in a target. A limit keeps a text of links that never end from being read to its end for each. */
+const MAX_PARENTHESES = 32;
+
+/** The target at `at` that is not in angle brackets: up to a space, or to a `)` it did not open. One it opened has to be closed. */
+function bareDestination(text: string, at: number): string | undefined {
   let open = 0;
   let end = at;
   for (; end < text.length; end++) {
     const c = text[end] ?? "";
     if (c <= " " || (c === ")" && open === 0)) break;
-    if (c === "(") open++;
-    else if (c === ")") open--;
+    if (c === "(" && ++open > MAX_PARENTHESES) return undefined;
+    if (c === ")") open--;
     else if (c === "\\" && ESCAPABLE.test(text[end + 1] ?? "")) end++;
   }
-  return text.slice(at, end);
+  return open === 0 ? text.slice(at, end) : undefined;
 }

@@ -1,5 +1,6 @@
 import type { TileNode, TilePatcher, TileProps, TileRenderer } from "../../core.ts";
 import { getRenderingApp, resolveApp, warnUnresolvedEvent } from "../../core.ts";
+import { isOnePage } from "../../route-target.ts";
 import { type LinkTarget, linkHref, linkRefusal, targetDisposition } from "../../router.ts";
 
 type LinkState = {
@@ -87,6 +88,8 @@ export function linkElement(node: LinkNode, loadsPages = false): HTMLAnchorEleme
       warnUnresolvedEvent(a, "link click; falling back to native navigation");
       return;
     }
+    // Every path is the same page in an app of one, though it has a router for its `route`.
+    if (state?.loadsPages && isOnePage(app.routes)) return;
     if (app._unrouted) {
       if (state?.loadsPages) return;
       warnLink(

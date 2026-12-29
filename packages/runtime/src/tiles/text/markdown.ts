@@ -35,8 +35,13 @@ function draw(node: MarkdownNode): Node {
     if (node.tag === "pre") el.style.overflowX = "auto";
   }
   for (const [name, value] of Object.entries(node.attrs ?? {})) el.setAttribute(name, value);
-  el.append(...node.children.map(draw));
+  append(el, node.children);
   return el;
+}
+
+/** One by one, since a long text has more nodes than a call takes arguments. */
+function append(el: Element, nodes: MarkdownNode[]): void {
+  for (const node of nodes) el.append(draw(node));
 }
 
 function same(a: MarkdownNode | undefined, b: MarkdownNode | undefined): boolean {
@@ -71,10 +76,14 @@ function patchChildren(el: Element, was: MarkdownNode[], next: MarkdownNode[]): 
 }
 
 function patch(dom: ChildNode, was: MarkdownNode, next: MarkdownNode): void {
-  if (typeof was === "string" && typeof next === "string") {
-    if (was !== next) (dom as Text).data = next;
+  if (was === next) return;
+  if (typeof was === "string" && typeof next === "string" && dom instanceof Text) {
+    // Data that is set anew loses what is selected in it.
+    if (next.startsWith(was)) dom.appendData(next.slice(was.length));
+    else dom.data = next;
     return;
   }
+  // A page translated by the browser has an element of its own where a text was.
   if (typeof was === "string" || typeof next === "string" || was.tag !== next.tag) {
     dom.replaceWith(draw(next));
     return;
@@ -94,7 +103,7 @@ export const markdownTile: TileRenderer<"markdown"> = (node) => {
   const div = document.createElement("div");
   div.dataset.kumikiTile = "markdown";
   const nodes = parseMarkdown(node.text ?? "");
-  div.append(...nodes.map(draw));
+  append(div, nodes);
   DRAWN.set(div, nodes);
   return div;
 };

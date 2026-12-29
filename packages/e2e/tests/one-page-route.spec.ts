@@ -46,6 +46,22 @@ test("a built app of one page reads the query, path and hash it is opened at", a
   }
 });
 
+test("a path linked from a text of data loads the page it names", async ({ page }) => {
+  await serveBuild(
+    page,
+    `tile App = column(text("at " + route.path), markdown("See [pricing](/pricing)."))
+app OnePage
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+`,
+  );
+  await page.goto(`${HOST}/`);
+  await expect(shown(page)).toContainText("at /");
+  await page.getByRole("link", { name: "pricing" }).click();
+  await expect(shown(page)).toContainText("at /pricing");
+});
+
 test("Back and Forward read the query of the entry they reach", async ({ page }) => {
   await serveBuild(page, APP);
   await page.goto(`${HOST}/?q=one`);

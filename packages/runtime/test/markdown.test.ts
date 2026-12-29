@@ -43,6 +43,12 @@ describe("markdown", () => {
       "<p>これは<strong>「重要」</strong>です。<strong>注意!</strong>と</p>",
     ],
     [
+      "emphasis by underscores beside text without spaces",
+      "これは__重要__です。これは_「重要」_です",
+      "<p>これは<strong>重要</strong>です。これは<em>「重要」</em>です</p>",
+    ],
+    ["no emphasis in a name of two scripts", "日本_語_x", "<p>日本_語_x</p>"],
+    [
       "inline code as written",
       "`a *b* <i>` ``c ` d``",
       "<p><code>a *b* &lt;i&gt;</code> <code>c ` d</code></p>",
@@ -55,6 +61,7 @@ describe("markdown", () => {
       '<pre><code data-lang="ts">if (a) {\n\n  b\n}</code></pre><p>end</p>',
     ],
     ["fenced code that is not closed yet", "~~~\n# a", "<pre><code># a</code></pre>"],
+    ["a fence at the end of the text", "```\n", "<pre><code></code></pre>"],
     ["indented code", "a\n\n    b\n      c\n\nd", "<p>a</p><pre><code>b\n  c</code></pre><p>d</p>"],
     [
       "a quote and what goes on with it",
@@ -81,6 +88,41 @@ describe("markdown", () => {
       "1. a\n   ```\n   b\n   ```",
       "<ol><li>a<pre><code>b</code></pre></li></ol>",
     ],
+    [
+      "code in a list with its tabs",
+      "1. Do:\n   ```go\n   \tif x {\n   \t\treturn\n   ```",
+      '<ol><li>Do:<pre><code data-lang="go">\tif x {\n\t\treturn</code></pre></li></ol>',
+    ],
+    [
+      "code in a quote with its tabs, and the part of one that the indentation leaves",
+      ">     a:\n> \t\tb",
+      "<blockquote><pre><code>a:\n  b</code></pre></blockquote>",
+    ],
+    [
+      "a paragraph after code in a list",
+      "- a\n\n      code\ntext",
+      "<ul><li><p>a</p><pre><code>code</code></pre></li></ul><p>text</p>",
+    ],
+    [
+      "a paragraph after a fence deep in a list",
+      "- a\n  - b\n    - c\n      ```\n      d\n      ```\ntext",
+      "<ul><li>a<ul><li>b<ul><li>c<pre><code>d</code></pre></li></ul></li></ul></li></ul><p>text</p>",
+    ],
+    [
+      "a line of = after a list in a quote as text of its item",
+      "> - a\n===",
+      "<blockquote><ul><li>a<br>\n===</li></ul></blockquote>",
+    ],
+    [
+      "a line of = after a list in a list as text of its item",
+      "1. - a\n===",
+      "<ol><li><ul><li>a<br>\n===</li></ul></li></ol>",
+    ],
+    [
+      "spaces of another kind as text",
+      "　本文です。\n\n　　　　山田太郎\n\n\u00a0\u00a0\u00a0\u00a0b",
+      "<p>　本文です。</p><p>　　　　山田太郎</p><p>&nbsp;&nbsp;&nbsp;&nbsp;b</p>",
+    ],
     ["no list from a number that wrapped", "born in\n1984. Then", "<p>born in<br>\n1984. Then</p>"],
     [
       "a link",
@@ -92,6 +134,7 @@ describe("markdown", () => {
       "[a](/b_(c)) [d](</e f>)",
       '<p><a href="/b_(c)">a</a> <a href="/e f">d</a></p>',
     ],
+    ["no link whose parentheses stay open", "[a](/b_(c)", "<p>[a](/b_(c)</p>"],
     [
       "an address in angle brackets",
       "<https://a.example/b> <me@a.example>",
@@ -125,6 +168,22 @@ describe("markdown", () => {
     ["images", `${"![a ".repeat(5000)}${"](b)".repeat(5000)}`],
   ])("draws what nests thousands of %s as deep as it goes and the rest as text", (_, source) => {
     expect(clientElement(md(source)).textContent).not.toBe("");
+  });
+
+  // Reading a part of the text again for each mark in it takes from seconds to minutes here.
+  it.each([
+    ["links that never end", "[a](b".repeat(100_000)],
+    ["a line of list marks", `${"- ".repeat(250_000)}x`],
+    ["lines of rules that are none", `${"* ".repeat(5000)}x\n`.repeat(20)],
+    ["code marks without a partner", "`a``b".repeat(20_000)],
+    ["spaces within a line", `# a${" ".repeat(500_000)}b`],
+  ])("reads %s in one go", (_, source) => {
+    expect(clientElement(md(source)).textContent).not.toBe("");
+  });
+
+  it("draws a paragraph of more lines than a call takes arguments", () => {
+    const { lastChild } = clientElement(md("a\n".repeat(65_000)));
+    expect(lastChild?.childNodes.length).toBe(2 * 65_000 - 1);
   });
 });
 
@@ -166,6 +225,17 @@ describe("a link in markdown", () => {
     mountAt(pages("go to [the **next** page](/b)"), root, "memory");
     expect(follow(root.querySelector("a strong"))).toBe(false);
     expect(root.querySelector("h1")?.textContent).toBe("/b");
+  });
+
+  it("loads the page a path names in an app of one page, though it has a router", () => {
+    const warnings = captureConsole("warn");
+    const app = pages("[pricing](/pricing)", ["/"]);
+    const [only] = app.routes ?? [];
+    app.routes = [only, only && { ...only, pattern: "/404" }].filter((r) => r !== undefined);
+    mountAt(app, root, "memory", "/");
+    expect(follow(root.querySelector("a"))).toBe(true);
+    expect(app.live?.route).toMatchObject({ path: "/" });
+    expect(warnings).toEqual([]);
   });
 
   it("opens another site in a new tab, with nothing to warn of", () => {
@@ -214,6 +284,7 @@ describe("markdown whose text changes", () => {
     });
     app.routes = [
       { pattern: "/a", tile: () => ({ kind: "page", children: [md(app.live?.text as string)] }) },
+      { pattern: "/404", tile: () => ({ kind: "text", text: "not found" }) },
     ];
     m = mountAt(app, root, "memory");
   }
@@ -256,6 +327,19 @@ describe("markdown whose text changes", () => {
   ])("keeps the elements $change leaves as they were", ({ from, to, kept }) => {
     show(from);
     expect(tags(write(to))).toEqual(kept);
+  });
+
+  it("shows the new text where the browser has put a translation in place of the old", () => {
+    show("Hello *you*");
+    for (const text of [
+      tile().querySelector("p")?.firstChild,
+      tile().querySelector("em")?.firstChild,
+    ]) {
+      const translated = document.createElement("font");
+      translated.textContent = "translated";
+      text?.replaceWith(translated);
+    }
+    write("Hello again *all*");
   });
 
   it("follows a link whose target changed to where it leads now", () => {
