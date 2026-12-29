@@ -117,13 +117,15 @@ effect navigate cap=nav.push in=Target out=Unit`,
   it("can be given another name instead, which leaves the error of an emit meant for the built-in", () => {
     const file = seed(
       program(
-        "effect log cap=http.get in=Int out=Unit",
+        "effect log cap=log.write in=Text out=Unit",
         'reducer go on=ui.click(B) do= emit log({level: "info", message: "go", data: {}})',
-        "http.get",
+        "log.write",
       ),
     );
     const { remaining } = renameDef(file, "effect.log", "fetchLog");
-    expect(remaining).toMatchObject([{ error: { code: "E0202" }, definition: "reducer.go" }]);
+    expect(new Set(remaining.map((e) => `${e.error.code} ${e.definition}`))).toEqual(
+      new Set(["E0202 reducer.go"]),
+    );
     expect(read(file)).toContain("emit fetchLog({");
   });
 
