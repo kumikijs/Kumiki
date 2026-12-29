@@ -1,6 +1,5 @@
 import {
   type AppShape,
-  asOwnChange,
   type BuiltinEffects,
   type BuiltinInstaller,
   type CloseOnDispose,
@@ -120,7 +119,7 @@ function show(app: AppWithHooks, t: ToastInput): void {
       const heir = banner.nextElementSibling ?? banner.previousElementSibling;
       const back = home.kumikiFocusCameFrom;
       const next = heir ? heir.querySelector<HTMLElement>("[data-kumiki-toast-dismiss]") : back;
-      if (next?.isConnected) asOwnChange(() => next.focus());
+      if (next?.isConnected) next.focus();
     }
     banner.remove();
     if (!home.firstElementChild) home.remove();

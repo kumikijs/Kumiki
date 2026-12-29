@@ -14,6 +14,7 @@ import {
   bindLabel,
   entryKey,
   eventPayload,
+  getRenderingApp,
   noteBindWrite,
   resolveApp,
   warnUnresolvedEvent,
@@ -148,15 +149,17 @@ export const IME_COMPOSING: WeakSet<HTMLElement> = new WeakSet();
 
 /**
  * Shows in `el` the value its tile was last drawn with, which an event has moved it away from and
- * no reducer has taken up. A word being composed is left to its input method.
+ * no reducer has taken up. A word being composed is left to its input method. An event of a render
+ * that moves `el` is no user's, and no reducer hears of it.
  */
 export function showDrawnValue(el: HTMLElement): void {
-  if (!IME_COMPOSING.has(el)) INPUT_STATE.get(el)?.showAgain?.();
+  if (IME_COMPOSING.has(el) || getRenderingApp()) return;
+  INPUT_STATE.get(el)?.showAgain?.();
 }
 
-/** The text a field drawn from `was` shows as `now`, or nothing where what it holds is the user's. */
-export function nextText(was: { value?: string }, now: { value?: string }): string | undefined {
-  return now.value ?? (was.value === undefined ? undefined : "");
+/** The text a field drawn with `was` is to show for `now`, or nothing where that is no other. */
+export function nextText(was: string | undefined, now: string | undefined): string | undefined {
+  return was === now ? undefined : (now ?? "");
 }
 
 /** Hands an event of `el` to its reducers, after which the control shows what its tile says. */
@@ -178,14 +181,19 @@ export function caretIn(text: string, was: string, caret: number): number {
   return text.endsWith(after) ? text.length - after.length : Math.min(caret, text.length);
 }
 
-/** Shows `text` in the field `el`, and leaves the caret between the characters it was between. */
+/** Shows `text` in the field `el`, and leaves the selection between the characters it was between. */
 export function showText(el: HTMLInputElement | HTMLTextAreaElement, text: string): void {
-  const { value, selectionEnd } = el;
-  if (value === text) return;
+  const { value: was, selectionStart, selectionEnd, selectionDirection } = el;
+  if (was === text) return;
   el.value = text;
-  if (selectionEnd === null || activeIn(el) !== el) return;
-  const at = caretIn(text, value, selectionEnd);
-  el.setSelectionRange(at, at);
+  if (selectionStart === null || selectionEnd === null || activeIn(el) !== el) return;
+  // Read back, since a `textarea` holds a CRLF of `text` as one character.
+  const { value } = el;
+  el.setSelectionRange(
+    caretIn(value, was, selectionStart),
+    caretIn(value, was, selectionEnd),
+    selectionDirection ?? undefined,
+  );
 }
 
 export function installCompositionGuard(el: HTMLElement): void {
@@ -197,8 +205,11 @@ export function installCompositionGuard(el: HTMLElement): void {
     const settle = PENDING_REFUSAL.get(el);
     PENDING_REFUSAL.delete(el);
     settle?.();
-    // Some browsers send the `input` of the composed text after this.
-    setTimeout(() => showDrawnValue(el));
+    // Some browsers send the `input` of the composed text after this. A field no reducer hears each
+    // key of keeps the word until the user leaves it.
+    setTimeout(() => {
+      if (INPUT_STATE.get(el)?.onInput) showDrawnValue(el);
+    });
   });
 }
 
@@ -289,12 +300,12 @@ function toggleHandlers(
   inp: HTMLInputElement,
   node: Parameters<TileRenderer<ToggleKind>>[0],
 ): InputHandlers {
-  const { checked, own } = node;
-  return own
-    ? inputHandlers(node)
-    : inputHandlers(node, () => {
+  const { checked = false, oneWay } = node;
+  return oneWay
+    ? inputHandlers(node, () => {
         inp.checked = checked;
-      });
+      })
+    : inputHandlers(node);
 }
 
 /** A checkbox wrapped in a label, shared by `check` and `switch`; `check` adds its label `<span>` on top. */
@@ -307,7 +318,7 @@ export function toggleTile<K extends ToggleKind>(kind: K, role?: string): TileRe
     if (id) wrap.id = id;
     const inp = document.createElement("input");
     inp.type = "checkbox";
-    inp.checked = node.checked;
+    inp.checked = node.checked === true;
     if (node.bind) bindDataset(inp, node.bind, node.bindPath);
     setHandlers(inp, toggleHandlers(inp, node));
     inp.addEventListener("change", () => {
@@ -332,7 +343,9 @@ export const patchToggle: TilePatcher<ToggleKind> = (el, oldNode, newNode) => {
   reconcileId(el, newNode);
   const inp = el.firstElementChild as HTMLInputElement | null;
   if (inp) {
-    if (!(oldNode.own && newNode.own)) inp.checked = newNode.checked;
+    if (oldNode.checked !== undefined || newNode.checked !== undefined) {
+      inp.checked = newNode.checked === true;
+    }
     if (newNode.bind) bindDataset(inp, newNode.bind, newNode.bindPath);
     else clearBindDataset(inp);
     setHandlers(inp, toggleHandlers(inp, newNode));
