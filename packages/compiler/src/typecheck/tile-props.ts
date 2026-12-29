@@ -528,6 +528,26 @@ function checkSelectOptions(value: Expr, sym: SymbolTable, errors: KumikiError[]
   });
 }
 
+/** The type of each value an `options=` may offer, `null` for one that is not known. */
+export function optionValueTypes(options: Expr, sym: SymbolTable, ctx: Ctx): (TypeExpr | null)[] {
+  const types: (TypeExpr | null)[] = [];
+  const offered = (option: TypeExpr | null): void => {
+    const record = unaliasType(option, sym);
+    types.push(record?.kind === "TypeRecord" ? recordFieldType(record, "value") : null);
+  };
+  forEachBranch(options, sym, ctx, (list, scope) => {
+    if (list.kind === "ListLit") {
+      for (const item of list.items) {
+        forEachBranch(item, sym, scope, (option, at) => offered(inferType(option, sym, at)));
+      }
+      return;
+    }
+    const type = unaliasType(inferType(list, sym, scope), sym);
+    offered(type?.kind === "TypeApp" && type.name === "List" ? (type.args[0] ?? null) : null);
+  });
+  return types;
+}
+
 /**
  * Choosing an option writes its `value` to the bound place unchanged, so each one has to be
  * assignable to the bound type.
