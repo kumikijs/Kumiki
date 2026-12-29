@@ -202,6 +202,8 @@ function withheldStep(step: EpisodeStep): EpisodeStep {
 export type DeferredEmit = {
   effect: string;
   args: unknown[];
+  /** The id the reducer that emitted it kept, for a cancel in the page to name it by. */
+  id?: string;
   /**
    * On the copy a page is served only: the texts of `args` a `volatile` slot held on the server,
    * which the page's own log is not to hold either.
@@ -738,7 +740,7 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
       servedTexts.push(...(served.deferred ?? []).flatMap((d) => d.volatile ?? []));
       const { deferred, ...kept } = served;
       const ep: Episode = deferred
-        ? { ...kept, deferred: deferred.map(({ effect, args }) => ({ effect, args })) }
+        ? { ...kept, deferred: deferred.map(({ volatile: _, ...emit }) => emit) }
         : served;
       open(ep);
       store(ep);

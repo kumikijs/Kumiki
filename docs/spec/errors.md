@@ -1292,7 +1292,7 @@ The third form is a test's `given.event` for a reducer an effect's outcome trigg
 
 ### E0215 `unknown-record-field`
 
-A record literal, or a `.copy(f=v)` record update, names a field the declared type does not have; or an effect's `map-request` writes a field the request of its capability does not have ([HTTP §6.6.1](./http.md#_6-6-1-request-fields)).
+A record literal, or a `.copy(f=v)` record update, names a field the declared type does not have; or an effect's `map-request` writes a field the request of its capability does not have ([HTTP §6.6.1](./http.md#_6-6-1-request-fields)); or, with no `map-request`, its `in=` declares one spelt nearly as a field of a request that needs none, such as `timout` on `geo.read`.
 
 > `Record type has no field "<name>"`
 >

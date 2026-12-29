@@ -59,9 +59,9 @@ export function effectPayloadType(
   const u = unaliasType(out, sym);
   const result = u?.kind === "TypeApp" && u.name === "Result" ? u : null;
   if (outcome === "err") {
-    if (result?.args.length !== 2) return null;
-    if (failsWithText(eff.cap)) return { kind: "TypePrim", name: "Text", pos: eff.pos };
-    return failsWithMessage(eff.cap) ? MESSAGE_FAILURE : null;
+    if (failsWithMessage(eff.cap)) return MESSAGE_FAILURE;
+    if (result?.args.length !== 2 || !failsWithText(eff.cap)) return null;
+    return { kind: "TypePrim", name: "Text", pos: eff.pos };
   }
   if (result) return result.args.length === 2 ? (result.args[0] ?? null) : null;
   return out;

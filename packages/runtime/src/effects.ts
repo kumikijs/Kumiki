@@ -135,7 +135,8 @@ export function startEffects(host: EffectHost): EffectRuns {
     resume(deferred) {
       for (const emit of deferred) {
         const { effect } = emit;
-        if (STANDARD_EFFECTS.has(effect) || needsThePage(own(app.effects, effect)?.cap ?? "")) {
+        const cap = own(app.effects, effect)?.cap ?? "";
+        if (STANDARD_EFFECTS.has(effect) || needsThePage(cap) || cap === "http.cancel") {
           dispatchInitEntry(emit);
         } else {
           console.warn(

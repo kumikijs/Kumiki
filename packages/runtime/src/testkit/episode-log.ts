@@ -86,7 +86,7 @@ export type EpisodeLogEntry = {
   steps: EpisodeStepLite[];
   status: "completed" | "panic" | "cancelled" | "ongoing";
   /** The effects a server pass left to the page. */
-  deferred?: readonly { effect: string }[];
+  deferred?: readonly { effect: string; args?: readonly unknown[] }[];
   /** The copy of a bootstrap a page was served, which holds no effect's value. */
   withheld?: true;
 };

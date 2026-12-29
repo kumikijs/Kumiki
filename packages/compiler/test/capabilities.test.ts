@@ -185,10 +185,13 @@ describe("capability checking (E0302)", () => {
 });
 
 describe("a manifest outside any project (W0225)", () => {
-  const read = (outsideProject: boolean): CapabilityLookup => ({
+  const read = (
+    outsideProject: boolean,
+    capabilities = ["telemetry.track", "payments.charge"],
+  ): CapabilityLookup => ({
     searched: ["/home/u/notes", "/home/u"],
     manifestPath: "/home/u/kumiki.caps.json",
-    capabilities: ["telemetry.track", "payments.charge"],
+    capabilities,
     outsideProject,
   });
 
@@ -206,6 +209,13 @@ describe("a manifest outside any project (W0225)", () => {
     expect(warning?.message).toContain(
       'app.caps takes "telemetry.track", "payments.charge" from /home/u/kumiki.caps.json',
     );
+  });
+
+  it("names a standard capability that the manifest says the host has", () => {
+    const listing = read(true, ["crypto.hash", "telemetry.track"]);
+    const warnings = checkSrc(appWith("[crypto.hash]"), listing);
+    expect(warnings.map((e) => e.code)).toEqual(["W0225"]);
+    expect(warnings[0]?.message).toContain('app.caps takes "crypto.hash" from');
   });
 
   it.each([

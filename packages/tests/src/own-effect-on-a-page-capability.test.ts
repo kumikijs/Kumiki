@@ -154,6 +154,77 @@ app A
     expect(ask).toHaveBeenCalledOnce();
   });
 
+  describe("that a reducer of the chain keeps the id of", () => {
+    const search = (policy: string, more: string): string => `
+slot at  : Text     = "somewhere"
+slot req : EffectId = EffectId.none
+effect load   cap=storage.read in=Unit out=Result(Option(Text), Text) map-request={key: "k"}
+effect locate cap=geo.read in=Unit out=Result(${POSITION}, {message: Text}) ${policy}
+effect stop   cap=http.cancel in=EffectId out=Unit
+reducer loaded on=load.ok(_, _) do= let id = emit locate(); req := id${more}
+reducer found  on=locate.ok($p, _)  do= at := $p.latitude.show
+reducer lost   on=locate.err($e, _) do= at := $e.message
+reducer quit   on=ui.click(Quit) do= emit stop(req)
+tile Quit = button(text="Quit")
+tile Home = column(text(at), Quit)
+app A
+    caps   = [storage.read, geo.read, http.cancel]
+    routes = {"/" -> Home, "/404" -> Home}
+    init   = [load()]
+`;
+    const stored = { "storage.read": () => ({ kind: "ok" as const, value: null }) };
+    const silent = { getCurrentPosition: vi.fn() } as unknown as Geolocation;
+
+    const rendered = async (source: string) =>
+      renderToString(await loadSource(source), { routing, providers: stored });
+
+    /** The page that a server's render of `source` becomes, over what a browser never locates. */
+    async function hydrated(source: string): Promise<HTMLElement> {
+      const served = await rendered(source);
+      vi.spyOn(navigator, "geolocation", "get").mockReturnValue(silent);
+      const root = freshRoot();
+      root.innerHTML = served.html;
+      const page = hydrate(await loadSource(source), root, JSON.parse(JSON.stringify(served)));
+      onTestFinished(() => page.dispose());
+      await tick(0);
+      return root;
+    }
+
+    it.each([
+      "",
+      "policy=latest",
+      "policy=queue",
+      "policy=throttle(1s)",
+      "policy=once",
+    ])("is cancelled by that id in the page, %s", async (policy) => {
+      const root = await hydrated(search(policy, ""));
+      expect(root.textContent).toContain("somewhere");
+
+      await press(root, "Quit");
+
+      expect(root.textContent).toContain("aborted");
+    });
+
+    it("is served with that id, unless its policy says what it is", async () => {
+      const { snapshot } = await rendered(search("", ""));
+      const { req } = snapshot.slots;
+      expect(req).toMatch(/^locate#/);
+      expect(snapshot.bootstrap.deferred).toEqual([{ effect: "locate", args: [], id: req }]);
+
+      const latest = await rendered(search("policy=latest", ""));
+      expect(latest.snapshot.bootstrap.deferred).toEqual([{ effect: "locate", args: [] }]);
+    });
+
+    it.each([
+      "",
+      "policy=latest",
+    ])("and then cancels is cancelled in the page, %s", async (policy) => {
+      const root = await hydrated(search(policy, "; emit stop(id)"));
+
+      expect(root.textContent).toContain("aborted");
+    });
+  });
+
   it("runs it on the server where the server has a provider for it", async () => {
     const value = { latitude: 1.5, longitude: 2.5, accuracy: 3 };
     const served = await renderToString(await loadSource(locating), {

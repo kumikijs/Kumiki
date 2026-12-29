@@ -68,6 +68,17 @@ describe("generateDts", () => {
     expect(dts).not.toContain('"clipboard.write"');
   });
 
+  it("emits one for a capability of several effects, which takes what any of them hands it", () => {
+    const effect = (name: string, input: string) =>
+      `effect ${name} cap=analytics.send in=${input} out=Unit`;
+    const providers = dtsOf(
+      [effect("view", "Text"), effect("click", "{id: Int}"), effect("leave", "Text")].join("\n"),
+    ).match(/^ {2}"analytics.send".*$/gm);
+    expect(providers).toEqual([
+      '  "analytics.send"?: KumikiProvider<string | { id: number }, null, unknown>;',
+    ]);
+  });
+
   it("maps List/Option and unwraps nominal/refinement types", () => {
     const dts = dtsOf(`
       type Cents = nominal Int where positive

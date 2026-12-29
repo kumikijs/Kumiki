@@ -188,13 +188,15 @@ export function generateDts(program: Program): string {
   out.push("}");
   out.push("");
 
-  const hosted = effects.filter((e) => onlyHostAnswers(e.cap));
+  const hosted = new Map<string, EffectDef[]>();
+  for (const e of effects) {
+    if (onlyHostAnswers(e.cap)) hosted.set(e.cap, [...(hosted.get(e.cap) ?? []), e]);
+  }
   const { sym } = symbolsOf(program);
   out.push("/** Host implementations for the capabilities this app leaves to its host. */");
   // An alias rather than an interface, which TypeScript takes for no `Record<string, …>`.
   out.push(`export type ${HELPER_PROVIDERS} = {`);
-  for (const cap of new Set(hosted.map((e) => e.cap))) {
-    const sharing = hosted.filter((e) => e.cap === cap);
+  for (const [cap, sharing] of hosted) {
     out.push(`  ${JSON.stringify(cap)}?: ${providerTs(sharing, sym, ctx)};`);
   }
   out.push("};");

@@ -76,10 +76,40 @@ describe("the request an effect on a capability of the page makes", () => {
     expect([...new Set(reports)]).toEqual([report]);
   });
 
-  it("is refused where geo.read is asked by a field it has not", () => {
-    const effect = `effect e cap=geo.read in=Unit map-request={max-wait: Duration.s(1)} out=Result(${POSITION}, ${FAILS})`;
-    expect(summaries("geo.read", effect)).toEqual([
-      expect.stringContaining('E0215 The geo.read request has no field "max-wait"'),
+  const REQUEST = "{high-accuracy: Bool, timeout: Duration, max-age: Duration}";
+
+  it.each([
+    [
+      "in=Unit map-request={max-wait: Duration.s(1)}",
+      'E0215 The geo.read request has no field "max-wait" (accepted: high-accuracy, timeout, max-age)',
+    ],
+    [
+      "in={timout: Duration}",
+      'E0215 The geo.read request has no field "timout" — did you mean "timeout"? (accepted: high-accuracy, timeout, max-age)',
+    ],
+    [
+      "in=Duration",
+      `E0201 Expected ${REQUEST} but got Duration: with no map-request, effect "e"'s input is the geo.read request`,
+    ],
+    [
+      "in=Unit map-request=5",
+      `E0201 Expected ${REQUEST} but got Int: it is the geo.read request effect "e"'s map-request builds`,
+    ],
+  ])("is refused: geo.read %s", (rest, report) => {
+    const effect = `effect e cap=geo.read ${rest} out=Result(${POSITION}, ${FAILS})`;
+    expect(summaries("geo.read", effect)).toEqual([report]);
+  });
+
+  it("may be a value with more than the request, for a reducer to read back", () => {
+    const effect = `effect e cap=geo.read in={timeout: Duration, about: Text} out=Result(${POSITION}, ${FAILS})`;
+    expect(summaries("geo.read", effect)).toEqual([]);
+  });
+
+  it("is refused where a request that needs no field, under a base-url, is no record", () => {
+    const defs = "effect e cap=http.get in=Text out=Result(Text, HttpError)";
+    const source = withButtonApp(defs, { caps: "http.get" });
+    expect(summariesOf(`${source}\n    http = {base-url: "/api"}`)).toEqual([
+      expect.stringMatching(/^E0201 Expected \{url: Text, .*\} but got Text: with no map-request/),
     ]);
   });
 });
@@ -97,6 +127,19 @@ describe("the failure of an effect on a capability of the page", () => {
     const effect = (err: string) => `effect e cap=${cap} ${input} out=Result(${ok}, ${err})`;
     expect(summaries(cap, effect("Text"))).toEqual([notMessage(cap, ok, "Text")]);
     expect(summaries(cap, `type Why = ${FAILS}\n${effect("Why")}`)).toEqual([]);
+  });
+
+  it.each([
+    "clipboard.write",
+    "nav.push",
+    "nav.replace",
+    "geo.read",
+  ])("is bound with that type off %s, whatever its out= declares", (cap) => {
+    const input = cap === "geo.read" ? "Unit" : cap === "clipboard.write" ? "Text" : "{path: Text}";
+    const defs = `slot n : Int = 0
+effect e cap=${cap} in=${input} out=Unit
+reducer bad on=e.err($e, _) do= n := $e`;
+    expect(summaries(cap, defs)).toContain("E0201 Expected Int but got {message: Text}");
   });
 
   it("is bound with that type", () => {

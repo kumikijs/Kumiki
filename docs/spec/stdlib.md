@@ -889,7 +889,7 @@ It answers the latitude and the longitude in degrees, and in `accuracy` how far 
 | `"timeout"` | `geo.read` found no position within its `timeout` | yes |
 | `"aborted"` | `geo.read` was cancelled, or a newer emit replaced it ([Cancellation](./http.md#_6-4-cancellation)) | no |
 
-Any other failure of the clipboard is the browser's own text. Both work only on a page served over HTTPS or from `localhost`, and a browser may refuse to write the clipboard for an effect that no click, tap or key press led to. The server pass ([SSR](./runtime.md#_10-6-1-ssr)) runs neither, and leaves it to the page. Working examples: [362-copy-a-text](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/362-copy-a-text.kumiki), [365-where-the-device-is](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/365-where-the-device-is.kumiki).
+Any other failure of the clipboard is the browser's own text. Both work only on a page served over HTTPS or from `localhost`, and a browser may refuse to write the clipboard for an effect that no click, tap or key press led to. The server pass ([SSR](./runtime.md#_10-6-1-ssr)) runs neither, and leaves it to the page. The page is served the whole input for that, also the part a `map-request` leaves out, so an input holds nothing the visitor may not read. Working examples: [362-copy-a-text](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/362-copy-a-text.kumiki), [365-where-the-device-is](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/365-where-the-device-is.kumiki).
 
 #### An effect of the program's own on `nav.*`, `log.write` or `notification.show`
 
@@ -911,7 +911,7 @@ effect showResults cap=nav.replace
 | `log.write` | `log` | any value, logged as it is |
 | `notification.show` | `toast` | `{kind: Text, text: Text}`, with a `duration: Option(Duration)` where it has one |
 
-Each answers `Unit`. A `nav.push` or `nav.replace` that is refused fails with `{message: Text}`, as `navigate` does. The request is held to the fields above ([E0215](./errors.md#e0215-unknown-record-field), [E0309](./errors.md#e0309-incomplete-request)), and a `{name}` in its `path` to its `params` ([W0223](./errors.md#w0223-unfilled-path-param-warning)). `confirm` has no such effect, since the reducers it names are its answer. Working example: [375-navigation-with-a-policy](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/375-navigation-with-a-policy.kumiki).
+Each answers `Unit`. A `nav.push` or `nav.replace` that is refused fails with `{message: Text}`, as `navigate` does. The request is held to the fields above ([E0215](./errors.md#e0215-unknown-record-field), [E0309](./errors.md#e0309-incomplete-request)), and a `{name}` in its `path` to its `params` ([W0223](./errors.md#w0223-unfilled-path-param-warning)). `confirm` has no such effect, since the reducers it names are its answer. One a server render leaves to the page is served with its whole input, as those of the section above are. Working example: [375-navigation-with-a-policy](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/375-navigation-with-a-policy.kumiki).
 
 #### Supplying the implementation (host capability providers)
 
