@@ -29,6 +29,29 @@ reducer takeLet on=ui.click(LetBtn)
         let label = label + "+second"
         note := "let: " + label
 
+# A chain of `let`s over one name, each reading the one before it.
+reducer takeChain on=ui.click(ChainBtn)
+    do= let slug = "  Kumi Ki  "
+        let slug = slug.trim
+        let slug = slug.lower
+        let slug = slug.replace(" ", "-")
+        let slug = slug + "!"
+        note := "chain: " + slug
+
+# Each body declares the name twice over the binding outside it.
+reducer takeNested on=ui.click(NestedBtn)
+    do= let piece = "a"
+        let piece = piece + "b"
+        for item in items {
+          let item = piece + item
+          let item = item + "."
+          branch := branch + item
+        }
+        if ready then { let piece = piece + "c"
+                        let piece = piece + "d"
+                        note := "nested: " + piece }
+                 else { () }
+
 # A `for` bind shadows only inside the loop — the name is the outer one again
 # on the statement after it.
 reducer takeLoop on=ui.click(LoopBtn)
@@ -58,6 +81,8 @@ fn shout(word: Text) -> Text = let word = word + "!" in word
 
 tile ElBtn   = button(text="let over $el",   onClick=takeEl)
 tile LetBtn  = button(text="let over let",   onClick=takeLet)
+tile ChainBtn = button(text="a chain of lets", onClick=takeChain)
+tile NestedBtn = button(text="lets in two bodies", onClick=takeNested)
 tile LoopBtn = button(text="for over let",   onClick=takeLoop)
 tile ArmBtn  = button(text="arm over let",   onClick=takeArm)
 tile BranchBtn = button(text="let in a branch", onClick=takeBranch)
@@ -65,7 +90,7 @@ tile BranchBtn = button(text="let in a branch", onClick=takeBranch)
 tile Echo in={label: Text} = text("echo: " + $1.label)
 
 tile App = column(
-             row(ElBtn, LetBtn, LoopBtn, ArmBtn, BranchBtn) {gap: "sm"},
+             row(ElBtn, LetBtn, LoopBtn, ArmBtn, BranchBtn, ChainBtn, NestedBtn) {gap: "sm"},
              text(note),
              text("branch: " + branch),
              text("rounds: " + rounds.show),

@@ -104,7 +104,7 @@ describe("a read after a write whose value is undefined in JS", () => {
   ])("reads what the batch commits, %s", async (_row, read) => {
     const source = withApp(`slot got  : Text = "old"
 slot seen : Text = "unset"
-reducer go on=ui.click(Go) do= got := $el.missing
+reducer go on=ui.click(Go) do= got := {a: {b: 1}}["" + "a"].missing
                                seen := ${read}
 tile Go = button(text="go", onClick=go)
 tile App = column(Go)`);

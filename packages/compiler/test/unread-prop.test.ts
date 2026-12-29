@@ -7,7 +7,7 @@ import { LOADABLE } from "./helpers/module.ts";
 /** `tile` as the root of an app, with a user tile `Card` and a reducer that runs `body`. */
 const program = (tile: string, body = 'picked := "x"') => `slot picked : Text = ""
 tile Card in=Text = box(text($1))
-reducer pick on=ui.click(Go) do= ${body}
+reducer pick on=ui.click(_) do= ${body}
 tile Go = button(text="go")
 tile Root = column(Go, ${tile})
 app A caps=[] routes={"/" -> Root, "/404" -> Root} init=[]
