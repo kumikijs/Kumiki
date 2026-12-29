@@ -485,7 +485,7 @@ export type EffectRuns = {
   resume(deferred: readonly EmitSpec[]): void;
   /**
    * Runs `reducers`, those of the `app.stop` event. What they emit launches at once, and a write to
-   * the browser's storage that a policy holds back launches after them.
+   * the browser's storage that a policy holds back launches before them.
    */
   stop(reducers: () => void): void;
   dispose(): void;

@@ -317,6 +317,7 @@ function makeEffectDispatcher(
     token: string;
     ctl: AbortController;
     outlives: boolean;
+    betweenAttempts: boolean;
   };
   // What a launch is handed beside its request: the `effect-start` token a policy recorded at the
   // emit, or, under `once`, what gives the input back should recording it at the launch throw.
@@ -422,11 +423,22 @@ function makeEffectDispatcher(
       token = presetToken ?? claim(eff, input, start?.unspend);
       if (token === undefined) return;
       const ctl = new AbortController();
-      const run: Run = { name: eff.name, id, token, ctl, outlives: stopping };
+      const run: Run = {
+        name: eff.name,
+        id,
+        token,
+        ctl,
+        outlives: stopping,
+        betweenAttempts: false,
+      };
       state.inflight.set(id, ctl);
       state.runs.add(run);
       // An invoke that throws, or resolves to no result, is already this request's err here.
-      const result = await runEffect(eff, input, caps, ctl.signal);
+      const result = await runEffect(eff, input, caps, ctl.signal, (waiting) => {
+        run.betweenAttempts = waiting;
+        // An app that stopped let this attempt finish, and makes no further one.
+        if (waiting && disposed) ctl.abort();
+      });
       const { kind: outcome, value } = result;
       if (result.kind === "err" && result.noProvider) {
         onDiagnostic?.({ kind: "capability-without-provider", effect: eff.name, cap: eff.cap });
@@ -505,12 +517,10 @@ function makeEffectDispatcher(
   };
 
   return {
+    // What waits goes first, so that it does not overwrite what the reducers write to the same key.
     stop(reducers): void {
-      try {
-        whileStopping(reducers);
-      } finally {
-        flush();
-      }
+      flush();
+      whileStopping(reducers);
     },
     announce(emits: readonly EmitSpec[]): void {
       for (const emit of emits) {
@@ -638,14 +648,13 @@ function makeEffectDispatcher(
         const token = claim(eff, input);
         if (token === undefined) return;
         const run = (): Promise<void> => launch(eff, input, id, { token });
+        if (stopping) {
+          void run();
+          return;
+        }
         const entry: QueueEntry = { id, token, run };
         const q = state.queues.get(eff.name) ?? { tail: Promise.resolve(), pending: [] };
         q.pending.push(entry);
-        if (stopping) {
-          // The writes before this one go ahead of it, so that the last value written stays.
-          for (const e of q.pending.splice(isStorageWrite(eff) ? 0 : -1)) void e.run();
-          return;
-        }
         holding(eff);
         const runNext = async (): Promise<void> => {
           const idx = q.pending.indexOf(entry);
@@ -698,9 +707,10 @@ function makeEffectDispatcher(
         for (const e of q.pending.splice(0)) cancelled.push([e.token, name]);
       }
       // A launch is cancelled whether it is running or waiting between retry attempts, and so is
-      // one a cancel already aborted whose result has not come back.
+      // one a cancel already aborted whose result has not come back. One made as the app stopped
+      // finishes the attempt it is in.
       for (const run of state.runs) {
-        if (!run.outlives) run.ctl.abort();
+        if (!run.outlives || run.betweenAttempts) run.ctl.abort();
         cancelled.push([run.token, run.name]);
       }
       for (const m of [state.timers, state.queues, state.runs, state.inflight, state.absorbedBy]) {
@@ -804,13 +814,14 @@ export function standInValue(
  * The result one run of `eff` delivers: its invoke, attempted again as `eff.retry` says, with an
  * attempt that throws or resolves to no result read as its err. It never rejects. The live
  * dispatcher and the server pass both run an effect through here, so the two deliver the same
- * result.
+ * result. `onWait` is told as the wait before a further attempt begins, and as it ends.
  */
 export async function runEffect(
   eff: EffectSpec,
   input: unknown,
   caps: CapabilityRegistry,
   signal: AbortSignal,
+  onWait?: (waiting: boolean) => void,
 ): Promise<EffectResult> {
   try {
     const policy = eff.retry;
@@ -826,7 +837,10 @@ export async function runEffect(
         policy.kind === "linear" ? policy.ms : policy.ms * policy.factor ** (attempt - 1);
       // An abort during the wait has no attempt running to answer it, so the aborted err
       // comes from here.
-      if (!(await sleep(delay, signal))) return { kind: "err", value: abortedErr(eff) };
+      onWait?.(true);
+      const goesOn = await sleep(delay, signal);
+      onWait?.(false);
+      if (!goesOn) return { kind: "err", value: abortedErr(eff) };
       last = resultOf(eff, await eff.invoke(input, caps, signal));
     }
     return last;
