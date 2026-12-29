@@ -634,7 +634,7 @@ slot hit   : Option(Int) = None`;
     "f := n.max(f).min(3)",
     "f := rate.max(1).clamp(0, 1.5)",
     // A branch whose type is undecided says nothing of the other.
-    "f := n.max(if b then 0.5 else [1].fold({}, $1))",
+    "f := n.max(if b then 0.5 else [].head.get)",
     "f := n.clamp(0, match hit with | Some(h) -> h.min(9) | None -> 0.5)",
     // A bound is no value of the refined type: it may lie past the range.
     "n := small.min(20)",
