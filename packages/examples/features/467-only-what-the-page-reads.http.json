@@ -1,0 +1,1 @@
+{ "GET /api/me": { "json": { "name": "Ann", "token": "s3cret" } } }

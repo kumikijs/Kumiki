@@ -1,0 +1,37 @@
+# Feature: an effect that only a page can run is given no more than the page may
+# show (spec/stdlib.md).
+#
+# `loadMe` answers the whole account, its token too. A server that renders this
+# app runs `loadMe`, and leaves `greet` to the page, since a toast needs one. It
+# sends the page the input of `greet` for that, where a visitor can read it. So
+# `greet` takes the name alone.
+#
+# With `in=Account` and `emit greet($me)`, the same toast would send the token to
+# the browser, and `check` warns that nothing reads it.
+
+type Account = {name: Text, token: Text}
+
+slot who : Text = ""
+
+effect loadMe cap=http.get
+              in=Unit
+              out=Result(Account, HttpError)
+              map-request={url: "/api/me", decode: Decoder.Json(Account)}
+
+effect greet cap=notification.show
+             in={name: Text}
+             out=Unit
+             map-request={kind: "info", text: "Welcome back, " + $1.name}
+
+reducer loaded on=loadMe.ok($me, _)  do= who := $me.name; emit greet({name: $me.name})
+reducer failed on=loadMe.err(_, _)   do= who := "a guest"
+
+tile App = column(
+    heading("Your account"),
+    text(if who == "" then "Loading" else "Signed in as " + who)
+)
+
+app OnlyWhatThePageReads
+    caps   = [http.get, notification.show]
+    routes = {"/" -> App, "/404" -> App}
+    init   = [loadMe()]

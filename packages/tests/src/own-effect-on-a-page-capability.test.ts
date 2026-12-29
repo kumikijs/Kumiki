@@ -1,9 +1,11 @@
 import { smokeSource } from "@kumikijs/cli";
+import { check, lex, parse, STANDARD_CAPABILITIES } from "@kumikijs/compiler";
+import { feature } from "@kumikijs/examples";
 import type { CapabilityProvider } from "@kumikijs/runtime";
 import { hydrate, renderToString, routing } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { find, freshRoot, mountApp, mountSource, press, textOf, tick } from "./helpers/dom.ts";
-import { loadSource } from "./helpers/load.ts";
+import { loadApp, loadSource } from "./helpers/load.ts";
 
 const FAILS = "out=Result(Unit, {message: Text})";
 
@@ -234,6 +236,80 @@ app A
 
     expect(textOf(served.html)).toBe("1.5");
     expect(served.snapshot.bootstrap.deferred).toBeUndefined();
+  });
+});
+
+describe("the input a server render sends the page", () => {
+  const ACCOUNT = { name: "Ann", token: "s3cret" };
+  const account = { "http.get": () => ({ kind: "ok" as const, value: ACCOUNT }) };
+
+  it("holds what `greet` is emitted with, and not the account the server read", async () => {
+    const example = feature("467-only-what-the-page-reads");
+    const served = await renderToString(await loadApp(example), { routing, providers: account });
+    const sent = JSON.stringify(served);
+    expect(sent).toContain("Signed in as Ann");
+    expect(sent).not.toContain(ACCOUNT.token);
+
+    const root = freshRoot();
+    root.innerHTML = served.html;
+    const page = hydrate(await loadApp(example), root, JSON.parse(sent));
+    onTestFinished(() => page.dispose());
+
+    await vi.waitFor(() =>
+      expect(find(document, "[data-kumiki-toast]").textContent).toBe("Welcome back, Ann"),
+    );
+  });
+
+  const HTTP = ["Result(Unit, HttpError)", '{url: "/a", body: Json({name: $1.name})}'] as const;
+  const STORED = "Result(Unit, Text)";
+  const REFUSED = "Result(Unit, {message: Text})";
+  const ANSWERS: Readonly<Record<string, readonly [out: string, request: string]>> = {
+    "http.get": ["Result(Unit, HttpError)", '{url: "/a", query: {"q": $1.name}}'],
+    "http.post": HTTP,
+    "http.put": HTTP,
+    "http.patch": HTTP,
+    "http.delete": HTTP,
+    "storage.read": ["Result(Option(Text), Text)", "{key: $1.name}"],
+    "session.read": ["Result(Option(Text), Text)", "{key: $1.name}"],
+    "indexed.read": ["Result(Option(Text), Text)", '{store: "s", key: $1.name}'],
+    "storage.write": [STORED, '{key: "k", value: $1.name}'],
+    "session.write": [STORED, '{key: "k", value: $1.name}'],
+    "indexed.write": [STORED, '{store: "s", key: "k", value: $1.name}'],
+    "indexed.delete": [STORED, '{store: "s", key: $1.name}'],
+    "nav.push": [REFUSED, "{path: $1.name}"],
+    "nav.replace": [REFUSED, "{path: $1.name}"],
+    "notification.show": ["Unit", '{kind: "info", text: $1.name}'],
+    "clipboard.write": [REFUSED, "$1.name"],
+    "geo.read": [
+      "Result({latitude: Float, longitude: Float, accuracy: Float}, {message: Text})",
+      '{high-accuracy: $1.name == ""}',
+    ],
+  };
+
+  // An `http.cancel` takes an EffectId, which has no part to leave unread.
+  const TAKING_A_RECORD = [...STANDARD_CAPABILITIES].filter((cap) => cap !== "http.cancel");
+
+  it.each(
+    TAKING_A_RECORD,
+  )("holds what `check` warns that nothing reads, and only there, on %s", async (cap) => {
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("offline")));
+    onTestFinished(() => void vi.unstubAllGlobals());
+    silenced("error");
+    const [out, request] = ANSWERS[cap] ?? ["Unit", "{who: $1.name}"];
+    const source = `
+effect act cap=${cap} in={name: Text, token: Text} out=${out} map-request=${request}
+tile Home = text("x")
+app A
+    caps   = [${cap}]
+    routes = {"/" -> Home, "/404" -> Home}
+    ${cap.startsWith("indexed.") ? 'indexed-db = {name: "db", version: 1, stores: [{name: "s", key: "name"}]}' : ""}
+    init   = [act({name: "Ann", token: "s3cret"})]
+`;
+    const warned = check(parse(lex(source))).some((d) => d.code === "W0231");
+
+    const served = await renderToString(await loadSource(source), { routing });
+
+    expect(JSON.stringify(served).includes(ACCOUNT.token)).toBe(warned);
   });
 });
 

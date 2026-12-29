@@ -1,0 +1,15 @@
+{
+  "effects": {
+    "loadMe": [{ "outcome": "ok", "value": { "name": "Ann", "token": "s3cret" } }]
+  },
+  "steps": [
+    {
+      "label": "the account that was read names the visitor",
+      "expect": {
+        "noErrors": true,
+        "state": { "who": "Ann" },
+        "domIncludes": ["Signed in as Ann"]
+      }
+    }
+  ]
+}

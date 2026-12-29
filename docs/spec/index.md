@@ -160,6 +160,7 @@ AI-editing ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-3-1-o
 | [E0310](./errors.md#e0310-wrong-answer-type) | `wrong-answer-type` | effect | http |
 | [E0311](./errors.md#e0311-err-type-not-message) | `err-type-not-message` | effect | stdlib |
 | [W0230](./errors.md#w0230-capability-without-provider-warning) | `capability-without-provider` | effect | stdlib |
+| [W0231](./errors.md#w0231-unread-input-served-warning) | `unread-input-served` | effect | stdlib |
 | [E0401](./errors.md#e0401-motion-unknown-property) | `motion-unknown-property` | tile | style |
 | [E0402](./errors.md#e0402-motion-invalid-timing) | `motion-invalid-timing` | tile | style |
 | [E0403](./errors.md#e0403-motion-malformed) | `motion-malformed` | tile | style |
@@ -646,5 +647,6 @@ Layers name the definitions the example centers on, and list `app` only when the
 | `464-sign-in-and-the-episode-log.kumiki` | type, slot, effect, reducer, tile, app, test | http | [§10.5.1](./runtime.md#_10-5-1-structure-of-an-episode) [§1.4.1](./language.md#_1-4-1-syntax) [§8.6](./testing.md#_8-6-episode-replay) |
 | `465-a-door-code-in-the-episode-log.kumiki` | type, slot, reducer, tile, test | core | [§10.5.1](./runtime.md#_10-5-1-structure-of-an-episode) [§10.5.3](./runtime.md#_10-5-3-replay) [§1.3.3](./language.md#_1-3-3-registered-refinement-predicates) |
 | `466-what-each-trigger-carries.kumiki` | slot, effect, reducer, tile, app, test | core | [§1.6.5](./language.md#_1-6-5-positional-binding) [§1.5.2](./language.md#_1-5-2-semantics) |
+| `467-only-what-the-page-reads.kumiki` | type, slot, effect, reducer, tile, app | stdlib | [§2.5](./stdlib.md#_2-5-standard-capabilities) [§10.6.1](./runtime.md#_10-6-1-ssr) |
 <!-- examples:end -->
 :::
