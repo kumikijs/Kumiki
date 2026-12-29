@@ -300,7 +300,14 @@ function makeEffectDispatcher(
     | { kind: "throttle"; h: Timer; id: string };
   type QueueEntry = { id: string; token: string };
   type Queue = { tail: Promise<void>; pending: QueueEntry[] };
-  type Run = { name: string; id: string; token: string; ctl: AbortController };
+  type Run = {
+    name: string;
+    id: string;
+    token: string;
+    ctl: AbortController;
+    /** Whether the program cancelled it before a newer request took its place. */
+    outdated?: boolean;
+  };
   // What a launch is handed beside its request: the `effect-start` token a policy recorded at the
   // emit, or, under `once`, what gives the input back should recording it at the launch throw.
   type Start = { token: string; unspend?: never } | { token?: never; unspend: () => void };
@@ -415,7 +422,9 @@ function makeEffectDispatcher(
       }
       // Outside runEffect's catch: this is the request's one result, and what its delivery
       // throws is the app's to report, not a second result.
-      if (state.runs.delete(run)) onResult(eff.name, outcome, value, input, token);
+      if (!state.runs.delete(run)) return;
+      if (run.outdated && outcome === "ok") release(token, eff.name);
+      else onResult(eff.name, outcome, value, input, token);
     } catch (e) {
       onThrow(eff.name, e, token);
     }
@@ -435,14 +444,21 @@ function makeEffectDispatcher(
   };
 
   // Aborts the requests of `name` that run, whose results no reducer gets now, and has their ids
-  // name the request `by` names.
+  // name the request `by` names. One the program cancelled still owes its `.err` reducer an answer,
+  // but an `.ok` of it would be older than the newer request's.
   const supersede = (name: string, by: string): Run[] => {
-    const older = [...state.runs].filter((run) => run.name === name);
-    for (const run of older) {
+    const older: Run[] = [];
+    for (const run of state.runs) {
+      if (run.name !== name) continue;
+      if (state.inflight.get(run.id) !== run.ctl) {
+        run.outdated = true;
+        continue;
+      }
       run.ctl.abort();
       state.runs.delete(run);
-      if (state.inflight.get(run.id) === run.ctl) state.inflight.delete(run.id);
+      state.inflight.delete(run.id);
       absorb(run.id, by);
+      older.push(run);
     }
     return older;
   };

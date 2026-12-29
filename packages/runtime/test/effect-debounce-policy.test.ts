@@ -215,6 +215,49 @@ describe("a debounced read that a newer emit overtakes", () => {
     expect(requests[1]?.signal.aborted).toBe(true);
   });
 
+  describe("after the program cancelled it, before it answered", () => {
+    async function cancelledThenOvertaken(): Promise<Mounted> {
+      const mounted = mountDebounced("geo.read");
+      mounted.work("a");
+      await mounted.pass(WAIT);
+      mounted.cancel("a");
+      mounted.work("b");
+      await mounted.pass(WAIT);
+      return mounted;
+    }
+
+    it("tells its .err reducer what it answers, as any cancelled request does", async () => {
+      const { requests, results, logger, pass } = await cancelledThenOvertaken();
+      requests[0]?.answer({ kind: "err", value: "aborted" });
+      requests[1]?.answer(ok("new"));
+      await pass(0);
+      expect(results).toEqual(["a err aborted", "b ok new"]);
+      expect(told(logger, "a")).toEqual({
+        steps: ["effect-start", "effect-end"],
+        status: "completed",
+      });
+    });
+
+    it("tells no reducer an answer that is not the newer one's", async () => {
+      const { requests, results, logger, pass } = await cancelledThenOvertaken();
+      requests[1]?.answer(ok("new"));
+      await pass(0);
+      requests[0]?.answer(ok("old"));
+      await pass(0);
+      expect(results).toEqual(["b ok new"]);
+      expect(told(logger, "a")).toEqual({
+        steps: ["effect-start", "effect-cancel"],
+        status: "completed",
+      });
+    });
+
+    it("leaves the newer one alone when it is cancelled again", async () => {
+      const { requests, cancel } = await cancelledThenOvertaken();
+      cancel("a");
+      expect(requests.map(({ signal }) => signal.aborted)).toEqual([true, false]);
+    });
+  });
+
   it("does not keep the newer one from launching when the log cannot take that it is over", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const logger = throwingLogger("cancelPendingEffect", () => true);

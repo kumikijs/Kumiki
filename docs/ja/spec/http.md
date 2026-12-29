@@ -355,7 +355,7 @@ policy が**捨てた** emit はリクエストを開始せず、その id は�
 | `throttle(d)` | 続く。ウィンドウ内の新しい emit は捨てられ、ウィンドウの後なら両方が結果を届ける。 |
 | `once` | 続く。同じ入力の emit は捨てられ、別の入力の emit は自分の結果を届ける。 |
 
-読み取りとは、`http.get`、`storage.read`、`session.read`、`indexed.read`、`clipboard.read`、`geo.read` の effect である。それ以外の capability は、`kumiki.caps.json` で登録したものも含めて、すべて書き込みとして扱う。何かを変更するかもしれず、変更は、別の変更が続くからといって途中でやめてよいものではないからである。
+読み取りとは、`http.get`、`storage.read`、`session.read`、`indexed.read`、`clipboard.read`、`geo.read` の effect である。それ以外の capability は、`kumiki.caps.json` で登録したものも含めて、すべて書き込みとして扱う。何かを変更するかもしれず、変更は、別の変更が続くからといって途中でやめてよいものではないからである。新しいリクエストが launch される前にプログラム自身がキャンセルした読み取りは、その時点で終わっている。[6.4.1](#_6-4-1-挙動) のとおり `.err` reducer が起動し、その id は新しいリクエストを指さない。
 
 したがって、入力しながら問い合わせる検索は `debounce` だけで書け、reducer で何も比べなくてよい：
 
