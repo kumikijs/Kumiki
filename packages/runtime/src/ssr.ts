@@ -198,7 +198,7 @@ export async function renderToString(
           const nonce = options.nonce ? ` nonce="${escapeAttr(options.nonce)}"` : "";
           const tree = pickRootTile(app, live);
           return {
-            html: `<style${nonce}>${servedCss(app, options.styleHost)}</style>${renderTileToString(tree)}`,
+            html: `<style${nonce}>${renderStylesToString(app, options)}</style>${renderTileToString(tree)}`,
             title: pageTitle(app, tree),
           };
         }),
@@ -240,15 +240,20 @@ export async function renderToString(
 }
 
 /**
- * The rules a mount of `app` puts in the page, for the page to have until then. What the mount
- * writes on the body wins over the page's own rules, which `!important` does in this layer.
+ * The rules a mount of `app` puts in the page, for a `<style>` in the page to have until then: the
+ * `html` of {@link renderToString} starts with them, and what `renderTileToString` answers looks as
+ * it does on a page only under them. What the mount writes on the body wins over the page's own
+ * rules, which `!important` does in this layer.
  */
-function servedCss(app: AppShape, host = "body"): string {
+export function renderStylesToString(
+  app: AppShape,
+  { styleHost = "body" }: Pick<RenderToStringOptions, "styleHost"> = {},
+): string {
   const theme = currentThemeOf(app);
   const defaults = `${BASE_CSS}${SURFACE_CSS}${STATUS_CSS}`;
   if (!theme) return defaults;
   const own = hostStyles(theme).map(([property, value]) => `${property}: ${value} !important;`);
-  const css = `${defaults}${themeSheet(theme)}${asDefaults(`${host} { ${own.join(" ")} }`)}`;
+  const css = `${defaults}${themeSheet(theme)}${asDefaults(`${styleHost} { ${own.join(" ")} }`)}`;
   return css.replaceAll("<", "\\3c ");
 }
 
