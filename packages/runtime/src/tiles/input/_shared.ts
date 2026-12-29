@@ -274,6 +274,9 @@ export function applyControlState(el: HTMLElement, props?: TileProps): void {
   // Not `isContentEditable`, which an element inherits from the page around the app.
   if (el.dataset.kumikiTile === "editable") {
     const mode = editableMode(props);
+    const isIn = (now: string): boolean => now === mode || (now === "true" && mode !== "false");
+    // Set anew, the attribute has a browser forget what the user can undo.
+    if (isIn(el.contentEditable)) return;
     el.setAttribute("contenteditable", mode);
     // A browser that does not know the mode takes the attribute for none.
     if (el.contentEditable !== mode) el.setAttribute("contenteditable", "true");
