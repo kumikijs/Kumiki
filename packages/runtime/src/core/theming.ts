@@ -1,6 +1,6 @@
 import { valueAt } from "../theme-tokens.ts";
 import { asDefaults } from "./base-sheet.ts";
-import { appendStyleNode, findStyleNode, styleHostEl } from "./style-root.ts";
+import { appendStyleNode, styleHostEl, styleNode } from "./style-root.ts";
 import { currentThemeOf, resolvedThemeName } from "./theme.ts";
 import type { AppShape, Theme, ThemingImpl } from "./types.ts";
 
@@ -13,58 +13,90 @@ const HOST_STYLES: readonly [property: string, ...path: string[]][] = [
   ["line-height", "typography", "line-height"],
 ];
 
-/** What each host had of its own in the properties a theme has styled since. */
-const HOST_OWN = new WeakMap<HTMLElement, Map<string, string>>();
+type Declaration = readonly [property: string, value: string, priority: string];
+
+/** What the page's host shows of a theme, and the apps with a theme that share it. */
+type Shared = {
+  /** The one mounted last, or the last to switch its theme, comes last. */
+  apps: readonly AppShape[];
+  /** Each property a theme has on the host, as the host reads it, and what the host had there. */
+  readonly written: Map<string, { readonly own: readonly Declaration[]; readonly value: string }>;
+  sheet: HTMLStyleElement | undefined;
+};
+
+const SHARED = new WeakMap<HTMLElement, Shared>();
 
 /** Styles `host` by `theme`, and by nothing an earlier theme gave it. */
-function styleHost(host: HTMLElement, theme: Theme | null): void {
-  const own = HOST_OWN.get(host) ?? new Map<string, string>();
-  HOST_OWN.set(host, own);
+function styleHost(host: HTMLElement, { written }: Shared, theme: Theme | null): void {
   for (const [property, ...path] of HOST_STYLES) {
-    const had = own.get(property);
-    if (had !== undefined) host.style.setProperty(property, had);
+    const { own, value: was } = written.get(property) ?? {};
+    // What the page has given its host since is its own as well.
+    if (own && host.style.getPropertyValue(property) === was) {
+      host.style.removeProperty(property);
+      for (const declaration of own) host.style.setProperty(...declaration);
+    }
+    written.delete(property);
     const value = valueAt(theme, path, false);
     if (value === undefined) continue;
-    if (had === undefined) own.set(property, ownValue(host, property));
+    const had = declared(host.style, property);
     host.style.setProperty(property, value);
+    written.set(property, { own: had, value: host.style.getPropertyValue(property) });
   }
 }
 
-// `background` reads as nothing where the host has a `background-color` and no more.
-const ownValue = ({ style }: HTMLElement, property: string): string =>
-  style.getPropertyValue(property) || style.getPropertyValue(`${property}-color`);
+/** What `style` declares of `property`. A `background` it has only parts of reads as nothing. */
+function declared(style: CSSStyleDeclaration, property: string): Declaration[] {
+  const isPart = (name: string): boolean =>
+    property === "background" && name.startsWith("background-");
+  const names = style.getPropertyValue(property) ? [property] : Array.from(style).filter(isPart);
+  return names.map((name) => [name, style.getPropertyValue(name), style.getPropertyPriority(name)]);
+}
 
 /** The name of the theme each app was last styled by. */
 const applied = new WeakMap<AppShape, string | undefined>();
 
-function applyInitialTheme(app: AppShape): void {
-  applied.set(app, resolvedThemeName(app));
-  applyThemeDefaults(app);
-}
+const hasThemes = (app: AppShape): boolean => Object.keys(app.themes ?? {}).length > 0;
 
-function maybeReapplyTheme(app: AppShape): void {
-  if (resolvedThemeName(app) !== applied.get(app)) applyInitialTheme(app);
-}
-
-function applyThemeDefaults(app: AppShape): void {
+function applyTheme(app: AppShape): void {
+  if (!hasThemes(app)) return;
   const selected = resolvedThemeName(app);
+  applied.set(app, selected);
   if (selected && app.themes && !(selected in app.themes)) {
     console.warn(
       `Theme "${selected}" is not declared; rendering with the built-in defaults. ` +
-        `Declared themes: ${Object.keys(app.themes).join(", ") || "(none)"}`,
+        `Declared themes: ${Object.keys(app.themes).join(", ")}`,
     );
   }
-  const theme = currentThemeOf(app);
-  styleHost(styleHostEl(), theme);
-  findStyleNode("kumiki-theme-base")?.remove();
-  if (!theme) return;
+  const host = styleHostEl();
+  const shared = SHARED.get(host) ?? { apps: [], written: new Map(), sheet: undefined };
+  SHARED.set(host, shared);
+  shared.apps = [...shared.apps.filter((other) => other !== app), app];
+  show(host, shared);
+}
+
+function leave(app: AppShape): void {
+  const host = styleHostEl();
+  const shared = SHARED.get(host);
+  if (!shared?.apps.includes(app)) return;
+  shared.apps = shared.apps.filter((other) => other !== app);
+  show(host, shared);
+}
+
+/** Has the host, and the tiles under the sheet, show the theme of the last app that has one. */
+function show(host: HTMLElement, shared: Shared): void {
+  const theme = shared.apps.map(currentThemeOf).filter(Boolean).at(-1) ?? null;
+  styleHost(host, shared, theme);
+  shared.sheet?.remove();
+  shared.sheet = theme ? themeSheet(theme) : undefined;
+  if (shared.sheet) appendStyleNode(shared.sheet);
+}
+
+function themeSheet(theme: Theme): HTMLStyleElement {
   const text = (...path: string[]): string | undefined => valueAt(theme, path, false);
   const color = (name: string, fallback: string): string => text("colors", name) ?? fallback;
-  const css = document.createElement("style");
-  css.id = "kumiki-theme-base";
-  css.appendChild(
-    document.createTextNode(
-      asDefaults(`
+  return styleNode(
+    "kumiki-theme-base",
+    asDefaults(`
 [data-kumiki-tile="card"] {
   background: ${color("surface", "#fff")};
   border: 1px solid ${color("border", "#e0e0e0")};
@@ -103,13 +135,14 @@ function applyThemeDefaults(app: AppShape): void {
 }
 [data-kumiki-tile="markdown"] p { margin: 0 0 12px; }
 `),
-    ),
   );
-  appendStyleNode(css);
 }
 
 /** What an app that declares a theme paints from it outside its tiles: the page, and each tile's base look. */
 export const theming: ThemingImpl = {
-  applyInitial: applyInitialTheme,
-  reapply: maybeReapplyTheme,
+  applyInitial: applyTheme,
+  reapply(app) {
+    if (resolvedThemeName(app) !== applied.get(app)) applyTheme(app);
+  },
+  leave,
 };

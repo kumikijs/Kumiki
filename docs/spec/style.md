@@ -20,7 +20,7 @@ Instead:
 3. the CSS of the page the app is in, which a `class` is there for
 4. the style props of the tile (`pad`, `bg`, `style`, a state block)
 
-The first two are rules in the cascade layer `kumiki`, which the runtime puts before any other. So every rule of the page wins over them, a single class or an element selector, wherever its sheet stands, and also a rule that is itself in a layer, as the utilities of Tailwind are. That goes for a reset too: one that takes the background off each `button` takes the theme's.
+The first two are rules in the cascade layer `kumiki`, which the runtime puts before any other. So every rule of the page wins over them, a single class or an element selector, wherever its sheet stands, and also a rule that is itself in a layer, as the utilities of Tailwind are. That goes for a reset too: one that takes the background off each `button` takes the theme's. What a theme gives the page itself, its background, its text color and its font ([§4.3](#_4-3-token-references)), is written on the `<body>` and wins over the page's rules for it.
 
 This covers the visual needs of an ordinary SPA. Reusable, arbitrary animations are provided by the [`motion` definition](#_4-9-1-the-motion-definition).
 

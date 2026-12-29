@@ -1,4 +1,4 @@
-import { findStyleNode, styleRoot } from "./style-root.ts";
+import { findStyleNode, styleNode, styleRoot } from "./style-root.ts";
 
 /**
  * In the cascade layer that comes before every other one, so that any rule of the page wins over
@@ -13,9 +13,5 @@ export const BASE_CSS: string = asDefaults(`
 
 /** Puts the defaults in, ahead of the page's own sheets: a layer ranks by where it is first named. */
 export function ensureBaseSheet(): void {
-  if (findStyleNode("kumiki-base")) return;
-  const sheet = document.createElement("style");
-  sheet.id = "kumiki-base";
-  sheet.textContent = BASE_CSS;
-  styleRoot().prepend(sheet);
+  if (!findStyleNode("kumiki-base")) styleRoot().prepend(styleNode("kumiki-base", BASE_CSS));
 }

@@ -33,6 +33,7 @@ import {
 } from "./episode.ts";
 import { basePath, isOnePage, outsideBase, pathBelow, resolveTarget } from "./route-target.ts";
 import { followRedirects, normalizeLocation, splitPath } from "./router.ts";
+import { escapeAttr } from "./ssr-render/html.ts";
 import { renderTileToString } from "./ssr-render.ts";
 import { leftToThePage } from "./standard-effects.ts";
 import { volatileTextsOf } from "./volatile-text.ts";
@@ -42,6 +43,8 @@ export type RenderToStringOptions = {
   route?: string;
   /** The path the app is served under, as the mount that hydrates the page is given it. */
   base?: string;
+  /** The nonce the page's Content-Security-Policy has for the `<style>` in the `html`. */
+  nonce?: string;
   routing?: RoutingImpl;
   /** Host capability providers — same shape as `MountOptions.providers`. */
   providers?: Record<string, CapabilityProvider>;
@@ -186,9 +189,10 @@ export async function renderToString(
       (e, site) => recordRenderPanic(logger, e, site, true).episodeId,
       () =>
         underItsBase(app, base, () => {
+          const nonce = options.nonce ? ` nonce="${escapeAttr(options.nonce)}"` : "";
           const tree = pickRootTile(app, live);
           return {
-            html: `<style>${BASE_CSS}</style>${renderTileToString(tree)}`,
+            html: `<style${nonce}>${BASE_CSS}</style>${renderTileToString(tree)}`,
             title: pageTitle(app, tree),
           };
         }),

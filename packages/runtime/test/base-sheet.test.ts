@@ -1,5 +1,5 @@
-import { mount, renderToString } from "@kumikijs/runtime";
-import { expect, it, onTestFinished } from "vitest";
+import { type AppShape, mount, renderToString } from "@kumikijs/runtime";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { bareApp } from "./helpers/app.ts";
 import { freshRoot } from "./helpers/dom.ts";
 
@@ -34,4 +34,58 @@ it("serves the defaults the page has once it is mounted, and leaves one copy of 
   });
   expect(served).toBe(document.getElementById("kumiki-base")?.textContent);
   expect([...root.children].map((el) => el.tagName)).toEqual(["DIV"]);
+});
+
+/** An element in a shadow root of its own, and the ids of the style nodes in that root. */
+function inShadow(): { target: HTMLElement; sheets: () => string[] } {
+  const host = freshRoot();
+  const root = host.attachShadow({ mode: "open" });
+  const target = document.createElement("div");
+  root.append(target);
+  onTestFinished(() => host.remove());
+  return { target, sheets: () => [...root.querySelectorAll("style")].map(({ id }) => id) };
+}
+
+it("puts them in the shadow root a target is in, with no `styleRoot` given", () => {
+  const { target, sheets } = inShadow();
+  onTestFinished(mount(cardApp(), target).dispose);
+  expect(sheets()).toContain("kumiki-base");
+});
+
+it("puts them in the shadow root of a second view as well", () => {
+  const app = cardApp();
+  const first = freshRoot();
+  onTestFinished(mount(app, first).dispose);
+  const { target, sheets } = inShadow();
+  onTestFinished(mount(app, target).dispose);
+  expect(sheets()).toContain("kumiki-base");
+});
+
+describe("a page whose Content-Security-Policy names a nonce", () => {
+  const styled = (): AppShape =>
+    bareApp({
+      themes: { Look: { colors: { bg: "#fff" } } },
+      themeName: "Look",
+      motions: { Rise: {} },
+      root: () => ({
+        kind: "column",
+        children: [
+          { kind: "spinner", props: { motion: "Rise", transition: "fade" } },
+          { kind: "text", text: "a", props: { hover: { color: "red" } } },
+        ],
+      }),
+    });
+
+  it("has it on each `<style>` a mount writes", () => {
+    const { target } = inShadow();
+    onTestFinished(mount(styled(), target, { nonce: "abc" }).dispose);
+    const nodes = [...(target.getRootNode() as ShadowRoot).querySelectorAll("style")];
+    expect(nodes.length).toBeGreaterThan(4);
+    for (const node of nodes) expect(node.nonce, node.id).toBe("abc");
+  });
+
+  it("has it on the one it is served", async () => {
+    const { html } = await renderToString(styled(), { nonce: 'a"b' });
+    expect(html).toMatch(/^<style nonce="a&quot;b">/);
+  });
 });

@@ -5,6 +5,7 @@ import {
   pickForViewport,
   propStyleDecls,
   type StyleDecl,
+  styleNode,
   type TileProps,
 } from "./core.ts";
 import { STATES } from "./tile-states.ts";
@@ -15,8 +16,7 @@ const SHEET_ID = "kumiki-state-styles";
 function stateStyleSheet(): HTMLStyleElement {
   const known = findStyleNode(SHEET_ID);
   if (known) return known;
-  const sheet = document.createElement("style");
-  sheet.id = SHEET_ID;
+  const sheet = styleNode(SHEET_ID, "");
   appendStyleNode(sheet);
   return sheet;
 }
