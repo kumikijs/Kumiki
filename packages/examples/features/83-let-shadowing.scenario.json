@@ -73,6 +73,31 @@
           "branch": "then"
         }
       }
+    },
+    {
+      "label": "each `let` of a chain reads the one before it, however long the chain",
+      "do": {
+        "clickText": "a chain of lets"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "note": "chain: kumi-ki!"
+        }
+      }
+    },
+    {
+      "label": "two `let`s inside a body shadow the binding outside it",
+      "do": {
+        "clickText": "lets in two bodies"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "note": "nested: abcd",
+          "branch": "thenaba.abb."
+        }
+      }
     }
   ]
 }

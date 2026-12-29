@@ -14,7 +14,7 @@ const RECEIVERS: ReadonlyArray<[label: string, decl: string, recv: string]> = [
 
 const program = (decl: string, call: string): string => `${decl}
 slot sink : Text = ""
-reducer act on=ui.click(Btn)
+reducer act on=ui.click(_)
     do= sink := (${call}).show
 tile Btn = button(text="go")
 tile App = column(Btn)

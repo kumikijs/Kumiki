@@ -648,6 +648,25 @@ A prop a builtin does not take renders nothing. Unless a reducer reads it off `$
 
 A prop that neither this table nor another section types is not checked against one: `title`, `text`, `summary`, a `check`'s or `radio`'s `label` and a `fieldset`'s `legend` show any value as `show` does, and an attribute such as `rows` or `colspan` takes its value's text.
 
+### 2.3.12 What an Event Carries
+
+A `ui.*` reducer is handed one record, as `$el` and as `$event` alike ([Language §1.6.5](./language.md#_1-6-5-positional-binding)). It holds the data props of the tile the event fired on ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)), each with the type of the value written, and the fields the event adds:
+
+| Event | Element | Fields it adds |
+|---|---|---|
+| `ui.input` | `input`, `textarea`, `editable` | `value: Text`, the text now in it |
+| `ui.change` | `input`, `textarea` | `value: Text`, whatever the input's `type`: a `type="number"` hands over the text typed |
+| `ui.change` | `input(type="file")` | `files: List(File)`, and no `value` |
+| `ui.change` | `select` | `value`, the chosen option's own `value`, of the type the options give it |
+| `ui.change` | `slider` | `value: Int` where `min` and `step` are `Int`s or not written, `value: Float` otherwise |
+| `ui.change` | `check`, `switch`, `radio` | `checked: Bool` |
+| `ui.key` | every element that takes a key | `key: Text`, the key's name such as `"Enter"`, and `code: Text`, the physical key such as `"KeyA"` |
+| `ui.click`, `ui.submit`, `ui.hover`, `ui.focus`, `ui.blur` | every element that fires it | none |
+
+A field the event adds replaces the data prop of the same name. The props are those of the element as it renders: what the tile's own body writes, with what each call site writes on top. So with `tile Row = button(text="x") {todo: "none"}` used as `Row {todo: t.id}`, a `ui.click(Row)` reducer reads `$el.todo` as the type of `t.id`. A `bind=`, a handler prop, a `key`, a `style` or another prop the runtime applies to the element is no data, and the record holds none of them.
+
+Reading a field the record does not hold is [E0108](./errors.md#e0108-undef-member), so `$event.vaule` and an `$event.files` on a text input are reported, and using a field as another type is [E0201](./errors.md#e0201-type-mismatch), so `n := $event.value` into an `Int` slot of a text input is. A trigger may name a tile several elements of which fire the event, and a tile's handler props may name the same reducer. A field is then one that every one of those elements hands over; a selector's `#id` leaves only the elements that carry the id. A field to which they give different types, and a value whose type the checker cannot infer, are not checked against a type. An `input` whose `type` is computed may hand over either `value` or `files`, and neither is checked.
+
 ---
 
 ## 2.4 Built-in Functions
