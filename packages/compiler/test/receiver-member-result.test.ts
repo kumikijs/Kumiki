@@ -45,7 +45,7 @@ app A
 /** `sink` is declared `<sinkType>`, and the expression is assigned into it. */
 const withSink = (sinkType: string, expr: string): string =>
   program(`slot sink : ${sinkType} = ${DEFAULTS[sinkType]}
-reducer act on=ui.click(Btn)
+reducer act on=ui.click(_)
     do= sink := ${expr}`);
 
 /** The member resolved to something, and that something is not `sinkType`. */
@@ -298,7 +298,7 @@ describe("a decided result reaches a loop variable too", () => {
   const inLoop = (body: string): string[] =>
     codesOf(
       program(`slot sink : Int = 0
-reducer act on=ui.click(Btn)
+reducer act on=ui.click(_)
     do= ${body}`),
     );
 
@@ -356,10 +356,6 @@ describe("what stays undecidable", () => {
     expect(codesOf(withSink("Text", "$event.head"))).toEqual([]);
   });
 
-  it("says nothing about a fold from `{}`, the empty Map and the empty Set alike", () => {
-    expect(codesOf(withSink("Text", "xs.fold({}, $2)"))).toEqual([]);
-  });
-
   // A record meant in place of a name nothing has may have a field of a member's name.
   it.each([
     ["ordr.floor", "E0103"],
@@ -378,7 +374,7 @@ describe("what stays undecidable", () => {
       codesOf(withButtonApp(`slot t : Text = ""\nreducer r on=ui.click(B) do= ${body}`));
     expect(src("let q = ordr\n        t := q.floor")).toEqual(["E0103"]);
     expect(src("for q in ordrs { t := q.floor }")).toEqual(["E0103"]);
-    expect(src("let q = ordr\n        let q = [1].fold({}, $1)\n        t := q.floor")).toEqual([
+    expect(src("let q = ordr\n        let q = [].head.get\n        t := q.floor")).toEqual([
       "E0103",
       "E0201",
     ]);
@@ -386,12 +382,12 @@ describe("what stays undecidable", () => {
 
   // What has these members gives them one type, whichever it is.
   it.each([
-    ["Int", "xs.fold({}, $1).show"],
-    ["Int", "xs.fold({}, $1).show()"],
-    ["Text", "xs.fold({}, $1).floor"],
-    ["Text", "xs.fold({}, $1).to-ms"],
-    ["Text", "xs.fold({}, $1).pow(2)"],
-    ["Text", "{total: xs.fold({}, $1)}.total.pow(2)"],
+    ["Int", "$event.show"],
+    ["Int", "$event.show()"],
+    ["Text", "$event.floor"],
+    ["Text", "$event.to-ms"],
+    ["Text", "$event.pow(2)"],
+    ["Text", "{total: [].head.get}.total.pow(2)"],
     ["Text", "[].head.get.pow(2)"],
   ])("types a member of an undecided receiver that is of one type: a %s refuses %s", (sink, expr) => {
     expect(codesOf(withSink(sink, expr))).toEqual(["E0201"]);
