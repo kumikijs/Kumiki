@@ -47,7 +47,7 @@ Every verb, with its arguments in the order they are given. One in `<…>` is ne
 | `rename` | `<file> <qname> <new-name>` | — | renames a definition and its references (§9.2.2) |
 | `edit` | `<file> <qname> [patch-json]` | `--patch-file <path>` | changes part of a definition's text (§9.2.2) |
 | `patch apply` | `<file> <ops-file>` | — | applies several ops as one write (§9.2.2) |
-| `patch revert` | `<file> <op-id>...` | — | undoes a logged op (§9.2.2) |
+| `patch revert` | `<file> <op-id...>` | — | undoes a logged op (§9.2.2) |
 | `lock` | `<file> <agent-id> <pattern>` | — | reserves definitions for an agent ([§9.8.3](#_9-8-3-task-boundaries)) |
 | `unlock` | `<file> <agent-id>` | — | releases an agent's locks ([§9.8.3](#_9-8-3-task-boundaries)) |
 | `fix` | `<file> [code]` | `--apply`, `--auto-patch <test-name>` | proposes or writes repairs (§9.2.4) |

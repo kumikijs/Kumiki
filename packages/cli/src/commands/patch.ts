@@ -6,9 +6,9 @@ import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage, printOrExit } from "./_shared/usage.ts";
 
 const APPLY_USAGE = "Usage: kumiki patch apply <file> <ops.jsonl>";
-const REVERT_USAGE = "Usage: kumiki patch revert <file> <op-id>...";
+const REVERT_USAGE = "Usage: kumiki patch revert <file> <op-id...>";
 const USAGE =
-  "Usage: kumiki patch apply <file> <ops.jsonl>\n       kumiki patch revert <file> <op-id>...";
+  "Usage: kumiki patch apply <file> <ops.jsonl>\n       kumiki patch revert <file> <op-id...>";
 
 export function registerPatch(program: Command): string {
   const patch = program
@@ -34,7 +34,7 @@ export function registerPatch(program: Command): string {
     .command("revert")
     .description("Revert previously-applied ops by id, several as one write")
     .argument("<file>", PROGRAM_ARG)
-    .argument("<op-ids...>", "the op ids to revert, in any order")
+    .argument("<op-id...>", "the op ids to revert, in any order")
     .allowExcessArguments(false)
     .action((file: string, opIds: string[]) => {
       if (!file || opIds.some((id) => id === "")) exitWithUsage(REVERT_USAGE);

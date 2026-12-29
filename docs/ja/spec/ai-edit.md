@@ -49,7 +49,7 @@ Kumiki のプログラムはテキストである。1 つの `.kumiki` ファイ
 | `rename` | `<file> <qname> <new-name>` | — | 定義とそれへの参照の名前を変える（§9.2.2） |
 | `edit` | `<file> <qname> [patch-json]` | `--patch-file <path>` | 定義のテキストの一部を変える（§9.2.2） |
 | `patch apply` | `<file> <ops-file>` | — | 複数の op を 1 つの書き込みとして適用する（§9.2.2） |
-| `patch revert` | `<file> <op-id>...` | — | 記録された op を取り消す（§9.2.2） |
+| `patch revert` | `<file> <op-id...>` | — | 記録された op を取り消す（§9.2.2） |
 | `lock` | `<file> <agent-id> <pattern>` | — | 定義をエージェントのものとして確保する（[§9.8.3](#_9-8-3-task-boundaries)） |
 | `unlock` | `<file> <agent-id>` | — | エージェントのロックを解放する（[§9.8.3](#_9-8-3-task-boundaries)） |
 | `fix` | `<file> [code]` | `--apply`, `--auto-patch <test-name>` | 修復を提案する、または書き込む（§9.2.4） |
