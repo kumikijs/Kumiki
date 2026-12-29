@@ -305,7 +305,7 @@ describe("patch apply and patch revert on an op log whose last line is torn", ()
     const first = replaceDef(file, "slot.a", "Int = 1").opId;
     appendFileSync(logPath(), TORN);
 
-    const revert = patchRevert(file, first, report);
+    const revert = patchRevert(file, first, report).opId;
 
     expect(readFileSync(file, "utf8")).toBe("slot a : Int = 0\n");
     expect(logLines().map((e) => e["op-id"])).toEqual([first, revert]);

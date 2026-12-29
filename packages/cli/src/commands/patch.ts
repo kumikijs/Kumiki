@@ -1,14 +1,14 @@
 import { resolve } from "node:path";
 import type { Command } from "commander";
-import { describeBundle, patchApplyFile, patchRevert } from "../mutate.ts";
+import { describeBundle, describeRevert, patchApplyFile, patchRevertAll } from "../mutate.ts";
 import { WARN_SKIPPED } from "./_shared/op-log.ts";
 import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage, printOrExit } from "./_shared/usage.ts";
 
 const APPLY_USAGE = "Usage: kumiki patch apply <file> <ops.jsonl>";
-const REVERT_USAGE = "Usage: kumiki patch revert <file> <op-id>";
+const REVERT_USAGE = "Usage: kumiki patch revert <file> <op-id>...";
 const USAGE =
-  "Usage: kumiki patch apply <file> <ops.jsonl>\n       kumiki patch revert <file> <op-id>";
+  "Usage: kumiki patch apply <file> <ops.jsonl>\n       kumiki patch revert <file> <op-id>...";
 
 export function registerPatch(program: Command): string {
   const patch = program
@@ -32,17 +32,14 @@ export function registerPatch(program: Command): string {
 
   patch
     .command("revert")
-    .description("Revert a previously-applied op by id")
+    .description("Revert previously-applied ops by id, several as one write")
     .argument("<file>", PROGRAM_ARG)
-    .argument("<op-id>", "the op id to revert")
+    .argument("<op-ids...>", "the op ids to revert, in any order")
     .allowExcessArguments(false)
-    .action((file: string, opId: string) => {
-      if (!file || !opId) exitWithUsage(REVERT_USAGE);
+    .action((file: string, opIds: string[]) => {
+      if (!file || opIds.some((id) => id === "")) exitWithUsage(REVERT_USAGE);
       const path = sourceFileArg(file);
-      printOrExit(() => {
-        const newId = patchRevert(path, opId, WARN_SKIPPED);
-        return `reverted ${opId}  (${newId})`;
-      });
+      printOrExit(() => describeRevert(patchRevertAll(path, opIds, WARN_SKIPPED)));
     });
   return USAGE;
 }

@@ -191,7 +191,7 @@ export function removeIn(
   const unknown = requested.find((q) => !store.byQName.has(q));
   if (unknown !== undefined) throw new Error(`Definition "${unknown}" not found`);
   const taken = new Set<string>(requested);
-  if (!cascade) {
+  if (!cascade && draft.settlesEach) {
     const refs = requested
       .flatMap((q) => dependents(store, q))
       .filter((r) => !taken.has(r.qname))
@@ -205,8 +205,8 @@ export function removeIn(
         `Cannot remove ${requested.join(", ")}: ${refs.length} references (${summary}). Name what refers to it in the same remove, or re-run with --cascade.`,
       );
     }
-    return removeSetIn(draft, requested, cascade);
   }
+  if (!cascade) return removeSetIn(draft, requested, cascade);
   // A `Set` is walked in insertion order, additions made on the way included.
   for (const q of taken) for (const r of dependents(store, q)) taken.add(r.qname);
   const cascaded = [...taken].slice(requested.length).sort(compareQNames);
@@ -215,16 +215,6 @@ export function removeIn(
 }
 
 /** Removes exactly `set`, rejecting it when anything outside it references a member. */
-export function removeSet(
-  path: string,
-  set: RemovedNames,
-  cascade: boolean,
-  options: LogOptions = {},
-): EditReport<"remove"> {
-  enforceLock(path, set[0]);
-  return withWriteLock(path, () => removeSetIn(onDisk(path, options), set, cascade));
-}
-
 export function removeSetIn(
   draft: Draft,
   set: RemovedNames,
@@ -240,7 +230,8 @@ export function removeSetIn(
   }
   const members = new Set<string>(set);
   const dangling = new Set<string>();
-  for (const q of set) {
+  // What a later op of a bundle does not mend, the validation of what they all leave refuses.
+  for (const q of draft.settlesEach ? set : []) {
     for (const r of dependents(store, q)) {
       if (!members.has(r.qname)) dangling.add(`${r.qname} references ${q}`);
     }

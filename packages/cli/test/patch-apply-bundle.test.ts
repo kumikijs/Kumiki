@@ -1,5 +1,15 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { describeBundle, patchApply, patchRevert, readOpLog } from "@kumikijs/cli";
+import {
+  describeBundle,
+  load,
+  patchApply,
+  patchApplyFile,
+  patchRevert,
+  patchRevertAll,
+  readOpLog,
+  replaceDef,
+} from "@kumikijs/cli";
+import { check } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
 import { runCli, SPAWN } from "./helpers/cli.ts";
 import { APP_A, read, seed } from "./helpers/files.ts";
@@ -81,6 +91,94 @@ describe("a bundle is validated once, after its last op", () => {
   });
 });
 
+describe("a definition a bundle removes", () => {
+  const removeN = { op: "remove", layer: "slot", name: "n" };
+  const removeInc = { op: "remove", layer: "reducer", name: "inc" };
+  const label = { op: "replace", layer: "tile", name: "App", body: "= column(B)" };
+
+  it.each([
+    ["before", [removeN, removeInc, label]],
+    ["after", [removeInc, label, removeN]],
+  ])("may go %s the ops that settle what reads it", (_, ops) => {
+    const file = seed(COUNTER);
+    patchApply(file, ops);
+    expect(read(file)).not.toContain("slot n");
+    expect(check(load(file).program)).toEqual([]);
+  });
+
+  it("is named with its op where nothing settles what reads it", () => {
+    const lines = refusal(COUNTER, [removeN, label]).slice(1);
+    expect(lines).not.toEqual([]);
+    for (const line of lines) {
+      expect(line).toMatch(
+        /^ {2}new: E0103 at \d+:\d+ in reducer\.inc: .* \[op 1 \(remove slot\.n\)\]$/,
+      );
+    }
+  });
+});
+
+describe("undoing the ops of a bundle", () => {
+  const applied = (ops: readonly unknown[]): { file: string; ids: string[] } => {
+    const file = seed(COUNTER);
+    return { file, ids: patchApply(file, ops).edits.map((e) => e.opId) };
+  };
+
+  it.each([
+    ["in the order they were made", (ids: string[]) => ids],
+    ["the other way round", (ids: string[]) => [...ids].reverse()],
+    ["with one named twice", (ids: string[]) => [...ids, ...ids]],
+  ])("that need each other is one write, whatever order names them: %s", (_, order) => {
+    const { file, ids } = applied([toBool, toggle]);
+    for (const id of ids) expect(() => patchRevert(file, id)).toThrow("Validation failed");
+    const { reverts, remaining } = patchRevertAll(file, order(ids));
+    expect(read(file)).toBe(COUNTER);
+    expect(remaining).toEqual([]);
+    expect(reverts.map((r) => r.reverted)).toEqual([...ids].reverse());
+    expect(readOpLog(file).slice(2)).toMatchObject(
+      reverts.map(({ reverted, opId }) => ({ reverts: reverted, "op-id": opId })),
+    );
+  });
+
+  it("follows a definition the bundle added, renamed and rewrote", () => {
+    const { file, ids } = applied([
+      { op: "add", layer: "slot", name: "step", body: "Int = 1" },
+      { op: "rename", layer: "slot", name: "step", newName: "stride" },
+      { op: "edit", layer: "reducer", name: "inc", patch: { find: "+ 1", replace: "+ stride" } },
+      { op: "replace", layer: "slot", name: "stride", body: "Int = 2" },
+    ]);
+    patchRevertAll(file, ids);
+    expect(read(file).trimEnd()).toBe(COUNTER.trimEnd());
+  });
+
+  it("can itself be undone the same way", () => {
+    const { file, ids } = applied([toBool, toggle]);
+    const after = read(file);
+    const undone = patchRevertAll(file, ids).reverts.map((r) => r.opId);
+    patchRevertAll(file, undone);
+    expect(read(file)).toBe(after);
+  });
+
+  it("writes nothing when what they leave has a new error, and names the revert", () => {
+    const { file, ids } = applied([toBool, toggle]);
+    const other = patchApply(file, [{ op: "add", layer: "slot", name: "m", body: "Int = 0" }]);
+    const before = read(file);
+    expect(() => patchRevertAll(file, [ids[1] ?? "", other.edits[0]?.opId ?? ""])).toThrow(
+      new RegExp(`^patch revert rejected: Validation failed: [^]*\\[revert of ${ids[1]}\\]`),
+    );
+    expect(read(file)).toBe(before);
+    expect(readOpLog(file)).toHaveLength(3);
+  });
+
+  it.each<[string, (id: string) => string[], string]>([
+    ["no id", () => [], "patch revert: no op-id is named"],
+    ["an id the log has not", (id) => [id, "op_none"], 'patch revert: op-id "op_none" not found'],
+  ])("is refused for %s", (_, ids, message) => {
+    const { file, ids: made } = applied([toBool, toggle]);
+    expect(() => patchRevertAll(file, ids(made[0] ?? ""))).toThrow(message);
+    expect(readOpLog(file)).toHaveLength(2);
+  });
+});
+
 describe("a bundle that is refused names the ops at fault", () => {
   it("names the one after which the error is there", () => {
     const lines = refusal(COUNTER, [
@@ -159,6 +257,41 @@ describe("a bundle on a program that has errors", () => {
       expect.stringMatching(/^ {2}already there: E0201 at 2:\d+ in slot\.b: /),
     ]);
   });
+});
+
+it("reads a bundle that starts with a byte order mark", () => {
+  const file = seed(COUNTER);
+  const ops = `${file}.ops`;
+  writeFileSync(ops, `\uFEFF${JSON.stringify(toBool)}\n${JSON.stringify(toggle)}\n`);
+  expect(patchApplyFile(file, ops).edits).toHaveLength(2);
+});
+
+it("kumiki patch revert lists the errors that are there still", SPAWN, () => {
+  const file = seed(TWO_WRONG);
+  const { opId } = replaceDef(file, "slot.a", "Int = 1");
+  const { stdout, code } = runCli(["patch", "revert", file, opId]);
+  expect(code).toBe(1);
+  expect(stdout).toBe("");
+  const other = replaceDef(file, "slot.b", 'Int = "z"').opId;
+  expect(runCli(["patch", "revert", file, other]).stdout.split("\n")).toEqual([
+    expect.stringMatching(new RegExp(`^reverted ${other} {2}\\(op_\\w+\\)$`)),
+    expect.stringMatching(/^ {2}already there: E0201 at 2:16 in slot\.b: /),
+    "",
+  ]);
+});
+
+it("kumiki patch revert undoes the ops a bundle was answered with", SPAWN, () => {
+  const file = seed(COUNTER);
+  const ids = patchApply(file, [toBool, toggle]).edits.map((e) => e.opId);
+  const { stdout, code } = runCli(["patch", "revert", file, ...ids]);
+  expect(code).toBe(0);
+  expect(stdout.split("\n")).toEqual([
+    ...[...ids]
+      .reverse()
+      .map((id) => expect.stringMatching(new RegExp(`^reverted ${id} {2}\\(op_`))),
+    "",
+  ]);
+  expect(read(file)).toBe(COUNTER);
 });
 
 it("kumiki patch apply reads the bundle from a file, and says which line is no JSON", SPAWN, () => {

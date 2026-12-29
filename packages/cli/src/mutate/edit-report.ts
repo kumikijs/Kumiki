@@ -1,6 +1,6 @@
 import type { BundleReport } from "./bundle.ts";
 import type { Committed } from "./commit.ts";
-import { errorLines } from "./write-errors.ts";
+import { errorLines, type PlacedError } from "./write-errors.ts";
 
 /** The definitions one remove takes, by qualified name. */
 export type RemovedNames = readonly [string, ...string[]];
@@ -37,6 +37,22 @@ export type EditReport<Op extends keyof EditDetails = keyof EditDetails> = {
 export function describeEdit(report: EditReport): string {
   return [describeOp(report), ...errorLines("already there", report.remaining)].join("\n");
 }
+
+/** What reverting an op did: the op it is itself, and the errors it leaves. */
+export type RevertReport = Committed & { reverted: string };
+
+/** What reverting several ops did: the op logged for each one it undid, and the errors they leave. */
+export type RevertAllReport = {
+  reverts: readonly Pick<RevertReport, "reverted" | "opId">[];
+  remaining: readonly PlacedError[];
+};
+
+/** The report of a revert as `kumiki` prints it. */
+export const describeRevert = ({ reverts, remaining }: RevertAllReport): string =>
+  [
+    ...reverts.map(({ reverted, opId }) => `reverted ${reverted}  (${opId})`),
+    ...errorLines("already there", remaining),
+  ].join("\n");
 
 /** What a bundle did, as `kumiki` and the MCP tools print it. */
 export function describeBundle({ edits, remaining }: BundleReport): string {

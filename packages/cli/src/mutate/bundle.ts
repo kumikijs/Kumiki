@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { load, requireSourceFile, type Store } from "../store.ts";
+import { definitionText, load, requireSourceFile, type Store } from "../store.ts";
 import { messageOf } from "../text.ts";
 import { withWriteLock } from "../write-lock.ts";
 import {
@@ -15,6 +15,7 @@ import {
   validationFailure,
   writeLogged,
 } from "./commit.ts";
+import { captureProblem, capturesOf } from "./definition-text.ts";
 import type { EditReport } from "./edit-report.ts";
 import { UnreadableLockFileError } from "./locks.ts";
 import {
@@ -28,10 +29,12 @@ import { addIn, editIn, removeIn, removeSetIn, renameIn, replaceIn } from "./ver
 import {
   compareErrors,
   errorsOf,
-  followed,
   followedName,
+  nameBefore,
+  namesIn,
   type PlacedError,
   type Renamed,
+  respelling,
 } from "./write-errors.ts";
 
 /** What a bundle did: each op as its verb reports it, and the errors that were there before. */
@@ -51,7 +54,8 @@ export function patchApplyFile(
   const ops = lines.flatMap((line, i): unknown[] => {
     if (!line.trim()) return [];
     try {
-      return [JSON.parse(line)];
+      // `trim` takes a byte order mark off too, which `JSON.parse` refuses.
+      return [JSON.parse(line.trim())];
     } catch (e) {
       throw rejected(`line ${i + 1} of ${opsFile} is not valid JSON (${messageOf(e)})`);
     }
@@ -59,7 +63,9 @@ export function patchApplyFile(
   return patchApply(path, ops, options);
 }
 
-const rejected = (why: string): Error => new Error(`patch apply rejected: ${why}`);
+const PATCH_APPLY = "patch apply";
+
+const rejected = (why: string): Error => new Error(`${PATCH_APPLY} rejected: ${why}`);
 
 /**
  * Applies `ops` as one write: each sees the program as the ones before it leave it, and what they
@@ -72,8 +78,15 @@ export function patchApply(
 ): BundleReport {
   requireSourceFile(path);
   return withWriteLock(path, () => {
-    const bundle = new Bundle(path);
-    const edits = ops.map((op, i) => bundle.apply(op, i));
+    const bundle = new Bundle(path, PATCH_APPLY);
+    const edits = ops.map((op, i) => {
+      const named = nameOf(op);
+      return bundle.run(`op ${i + 1}${named === undefined ? "" : ` (${named})`}`, (draft) => {
+        const problem = opProblem(op);
+        if (problem !== undefined) throw new Error(problem);
+        return applyOne(draft, op as RawOp);
+      });
+    });
     return { edits, remaining: bundle.write(options) };
   });
 }
@@ -81,51 +94,64 @@ export function patchApply(
 /** One op of a bundle, and the program as it leaves it. */
 type Step = { label: string; record: OpRecord; after: Store; renamed: Renamed | undefined };
 
-class Bundle {
+/** Several ops written as one: `run` makes each, and `write` validates what they leave together. */
+export class Bundle {
   private readonly path: string;
+  private readonly verb: string;
   private readonly before: Store;
   private readonly steps: Step[] = [];
 
-  constructor(path: string) {
+  constructor(path: string, verb: string) {
     this.path = path;
+    this.verb = verb;
     try {
       this.before = load(path);
     } catch (e) {
-      throw rejected(messageOf(e));
+      throw this.rejected(messageOf(e));
     }
   }
 
-  apply(op: unknown, index: number): EditReport {
-    const named = nameOf(op);
-    const label = `op ${index + 1}${named === undefined ? "" : ` (${named})`}`;
+  /** The ops made so far, as they will be logged. */
+  get records(): OpRecord[] {
+    return this.steps.map(({ record }) => record);
+  }
+
+  /** Makes one op, which a report calls `label`; `reverts` is the one it undoes. */
+  run<T>(label: string, act: (draft: Draft) => T, reverts?: string): T {
     try {
-      const problem = opProblem(op);
-      if (problem !== undefined) throw new Error(problem);
-      return applyOne(this.draft(label), op as RawOp);
+      return act(this.draft(label, reverts));
     } catch (e) {
+      const why = `${this.verb} rejected: ${messageOf(e)}`;
       // The bundle's own trouble, not that op's.
-      if (e instanceof UnreadableLockFileError) throw rejected(messageOf(e));
-      throw new Error(`patch apply rejected: ${label}: ${messageOf(e)}`, { cause: e });
+      if (e instanceof UnreadableLockFileError) {
+        throw new UnreadableLockFileError(why, { cause: e });
+      }
+      throw new Error(`${this.verb} rejected: ${label}: ${messageOf(e)}`, { cause: e });
     }
+  }
+
+  private rejected(why: string): Error {
+    return new Error(`${this.verb} rejected: ${why}`);
   }
 
   /** The program so far, for one op: what the text holds is checked here, its types at the end. */
-  private draft(label: string): Draft {
+  private draft(label: string, reverts: string | undefined): Draft {
     const step = (record: OpRecord, after: Store, renamed?: Renamed): Committed => {
       this.steps.push({ label, record, after, renamed });
       return { opId: record.id, remaining: [] };
     };
     return {
       path: this.path,
+      settlesEach: false,
       load: () => this.now,
       commit: (next: string, { verb, op, only, renamed }: Change) => {
         const refused = (why: string): Error => new Error(`${verb} rejected: ${why}`);
         const after = parsed(next, refused);
         const why = strayChange(this.now, after, only) ?? touchedLock(this.path, this.now, after);
         if (why !== undefined) throw refused(why);
-        return step(opRecord(op(after), after), after, renamed);
+        return step(opRecord(op(after), after, reverts), after, renamed);
       },
-      log: (op) => step(opRecord(op, this.now), this.now),
+      log: (op) => step(opRecord(op, this.now, reverts), this.now),
     };
   }
 
@@ -137,36 +163,54 @@ class Bundle {
   write(options: OpLogOptions): PlacedError[] {
     const { before, now, steps } = this;
     if (steps.length === 0) return [];
-    const capabilities = capabilitiesFor(this.path, rejected);
-    const renames = this.renamesAfter(-1);
-    const { captured, added, remaining } = programChange(before, now, capabilities, renames);
-    if (captured !== undefined) throw rejected(captured);
+    const capabilities = capabilitiesFor(this.path, (why) => this.rejected(why));
+    const renames = this.renamesIn(0);
+    const { added, remaining, ended } = programChange(before, now, capabilities, renames);
+    const captured = this.captured(new Set(ended.map((e) => e.definition)));
+    if (captured !== undefined) throw this.rejected(captured);
     if (added.length > 0) {
       const had = errorsOf(before, capabilities);
-      // The new errors of the program as each op left it, spelled as the last op leaves them.
+      // The new errors of the program as each op left it.
       const addedBy = steps.map(
         ({ after }, i) =>
-          compareErrors(
-            had.map((e) => followed(e, renames)),
-            errorsOf(after, capabilities).map((e) => followed(e, this.renamesAfter(i))),
-            [],
-          ).added,
+          compareErrors(had, errorsOf(after, capabilities), this.renamesIn(0, i + 1)).added,
       );
       const blamed = added.map((e) => ({ ...e, ops: this.opsAtFault(e, addedBy) }));
-      throw rejected(validationFailure(blamed, remaining));
+      throw this.rejected(validationFailure(blamed, remaining));
     }
-    const records = steps.map((s) => s.record);
-    writeLogged(this.path, before.source, now.source, records, "patch apply", options);
+    writeLogged(this.path, before.source, now.source, this.records, this.verb, options);
     return remaining;
+  }
+
+  /**
+   * Why an op would make a name the program already held read something else. One in a definition
+   * the bundle repairs is its to change, and so is one in a definition a later op writes.
+   */
+  private captured(mended: ReadonlySet<string | undefined>): string | undefined {
+    for (const [i, { label, after }] of this.steps.entries()) {
+      for (const capture of capturesOf(this.steps[i - 1]?.after ?? this.before, after)) {
+        const earlier = this.renamesIn(0, i);
+        const own = nameBefore(capture.definition, earlier);
+        const written = this.steps.some(
+          ({ record }, j) =>
+            j > i && writes(record, followedName(capture.definition, this.renamesIn(i + 1, j))),
+        );
+        if (mended.has(own) || written || !holds(this.before, own, capture.name, earlier)) continue;
+        return `${label}: ${captureProblem(capture)}`;
+      }
+    }
+    return undefined;
   }
 
   /** The op since which the error is there, and the last one that wrote the definition it is in. */
   private opsAtFault(error: PlacedError, addedBy: readonly PlacedError[][]): string[] {
-    const there = addedBy.map((list) => compareErrors(list, [error], []).remaining.length > 0);
+    const there = addedBy.map(
+      (list, i) => compareErrors(list, [error], this.renamesIn(i + 1)).remaining.length > 0,
+    );
     const since = there.lastIndexOf(false) + 1;
     const wrote = this.steps.map(({ after }, i) => {
       const was = this.steps[i - 1]?.after ?? this.before;
-      const renames = this.renamesAfter(i);
+      const renames = this.renamesIn(i + 1);
       return touched(was, after).some((q) => followedName(q, renames) === error.definition);
     });
     return [...new Set([since, wrote.lastIndexOf(true)])]
@@ -174,9 +218,25 @@ class Bundle {
       .flatMap((i) => this.steps[i]?.label ?? []);
   }
 
-  private renamesAfter(index: number): Renamed[] {
-    return this.steps.slice(index + 1).flatMap(({ renamed }) => renamed ?? []);
+  /** What the ops from the one at `from` up to the one at `to` renamed, or up to the last. */
+  private renamesIn(from: number, to?: number): Renamed[] {
+    return this.steps.slice(from, to).flatMap(({ renamed }) => renamed ?? []);
   }
+}
+
+/** Whether the op says what the definition `qname` is, or takes it out. */
+function writes({ op }: OpRecord, qname: string): boolean {
+  if (op.op === "rename") return false;
+  const others = (op.with ?? []).map((d) => `${d.layer}.${d.name}`);
+  return [`${op.layer}.${op.name}`, ...(op.removed ?? []), ...others].includes(qname);
+}
+
+/** Whether `qname` holds the word that is `name` once `renamed` are done. */
+function holds(store: Store, qname: string, name: string, renamed: readonly Renamed[]): boolean {
+  const entry = store.byQName.get(qname);
+  if (entry === undefined) return false;
+  const respelled = respelling(renamed);
+  return namesIn(respelled(definitionText(store, entry))).includes(respelled(name));
 }
 
 /** `<op> <layer>.<name>`, as far as `op` says them. */
