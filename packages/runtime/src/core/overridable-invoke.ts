@@ -6,7 +6,7 @@ import type { EffectResult, EffectSpec } from "./types.ts";
  */
 export function overridableInvoke(
   cap: string,
-  fn: (input: unknown, signal?: AbortSignal) => Promise<EffectResult>,
+  fn: (input: unknown, signal: AbortSignal) => Promise<EffectResult>,
 ): EffectSpec["invoke"] {
   const invoke: EffectSpec["invoke"] = async (input, caps, signal) => {
     const p = caps.provider(cap);

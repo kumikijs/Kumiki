@@ -43,7 +43,7 @@ const PROVIDERS = `
 export const signals: unknown[] = [];
 export const providers: KumikiProviders = {
   "payments.charge": async ({ amount }, _caps, signal) => {
-    signal?.throwIfAborted();
+    signal.throwIfAborted();
     signals.push(signal);
     if (amount > 0) return { kind: "ok", value: { id: "r-" + amount.toFixed() } };
     return { kind: "err", value: { message: "nothing to pay" } };

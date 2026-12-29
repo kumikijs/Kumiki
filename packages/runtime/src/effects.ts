@@ -810,7 +810,7 @@ export async function runEffect(
   eff: EffectSpec,
   input: unknown,
   caps: CapabilityRegistry,
-  signal?: AbortSignal,
+  signal: AbortSignal,
 ): Promise<EffectResult> {
   try {
     const policy = eff.retry;
@@ -818,7 +818,7 @@ export async function runEffect(
     if (!policy) return last;
     for (let attempt = 1; attempt < policy.n; attempt++) {
       if (last.kind !== "err" || last.final) return last;
-      if (signal?.aborted) return last;
+      if (signal.aborted) return last;
       const status = readStatus(last.value);
       const retriable = status === null || status === 0 || status >= 500;
       if (!retriable) return last;

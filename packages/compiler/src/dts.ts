@@ -167,7 +167,7 @@ export function generateDts(program: Program): string {
   out.push(`export type ${HELPER_PROVIDER}<In, Ok, Err> = (`);
   out.push("  input: In,");
   out.push("  caps: { has(c: string): boolean; provider(c: string): unknown },");
-  out.push("  signal?: AbortSignal,");
+  out.push("  signal: AbortSignal,");
   out.push(") =>");
   out.push("  | { kind: 'ok'; value: Ok }");
   out.push("  | { kind: 'err'; value: Err }");
