@@ -1,5 +1,6 @@
 import { type AppShape, activeIn, type ParsedRoute, valueEqual } from "./core.ts";
 import { INPUT_STATE } from "./tiles/input/_shared.ts";
+import { textIn } from "./tiles/input/editable.ts";
 
 const EDITABLE = "[data-kumiki-tile='editable']";
 const CONTROLS = `input, textarea, select, ${EDITABLE}`;
@@ -29,7 +30,7 @@ function nameOf(el: HTMLElement): string {
   // A radio with a `bind` and no `group` is served with a `name` that the mounted one does not have.
   const name = bound === undefined ? el.getAttribute("name") : null;
   const choice = typeOf(el) === "radio" ? el.getAttribute("value") : null;
-  return JSON.stringify([el.tagName, el.getAttribute("type"), tileOf(el).id, bound, name, choice]);
+  return JSON.stringify([el.tagName, el.getAttribute("type"), el.id, bound, name, choice]);
 }
 
 type Named = { el: HTMLElement; name: string };
@@ -60,7 +61,7 @@ function servedOption(el: HTMLSelectElement): HTMLOptionElement | undefined {
 }
 
 function touched(el: HTMLElement): boolean {
-  if (isEditable(el)) return el.textContent !== (el.dataset.kumikiText ?? el.textContent);
+  if (isEditable(el)) return textIn(el) !== (el.dataset.kumikiText ?? textIn(el));
   if (isSelect(el)) return el.selectedOptions[0] !== servedOption(el);
   if (isArea(el)) return el.value !== el.defaultValue;
   const input = el as HTMLInputElement;
@@ -85,7 +86,7 @@ function mayBeAnothers(el: HTMLElement, controls: readonly Named[]): boolean {
 /** Puts in `el` what `was` holds, and answers whether `el` showed anything else until then. */
 function enter(el: HTMLElement, was: HTMLElement): boolean {
   if (isEditable(el)) {
-    const changes = el.textContent !== was.textContent;
+    const changes = textIn(el) !== textIn(was);
     // The nodes, as each line typed is an element of its own.
     el.replaceChildren(...was.childNodes);
     return changes;

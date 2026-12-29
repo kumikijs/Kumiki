@@ -461,7 +461,7 @@ describe("a served control the visitor changed before the script started", () =>
         })),
       startingWith({ shown }),
     );
-    await visited(app, (served) => tickBox(input(served, "#terms input")));
+    await visited(app, (served) => tickBox(input(served, "#terms")));
     expect(agreed).toEqual(shown.filter((id) => id === "terms"));
   });
 
@@ -527,6 +527,20 @@ describe("a served control the visitor changed before the script started", () =>
       expect(text(root).textContent).toBe(mounted);
     });
 
+    it.each([
+      ["nothing of one left as it was served, with a line break at its end", "a\n", undefined, []],
+      ["a line started in the middle of the text", "onetwo", "one<div>two</div>", ["one\ntwo"]],
+    ])("tells %s", async (_, drawn, entered, want) => {
+      const heard: unknown[] = [];
+      const app = pageOf({}, () => [
+        { kind: "editable", text: drawn, props: { onInput: (el) => heard.push(el.value) } },
+      ]);
+      await visited(app, (served) => {
+        if (entered !== undefined) text(served).innerHTML = entered;
+      });
+      expect(heard).toEqual(want);
+    });
+
     it("keeps the lines, and the caret in the one it was in", async () => {
       const app = pageOf({ memo: "" }, (live) => [
         { kind: "editable", bind: "memo", text: String(live.memo) },
@@ -538,7 +552,7 @@ describe("a served control the visitor changed before the script started", () =>
         document.getSelection()?.collapse(el.querySelector("div")?.firstChild ?? null, 2);
       });
       expect(text(root).innerHTML).toBe("one<div>two</div>");
-      expect(app.live.memo).toBe("onetwo");
+      expect(app.live.memo).toBe("one\ntwo");
       const caret = document.getSelection();
       expect([caret?.focusNode?.textContent, caret?.focusOffset]).toEqual(["two", 2]);
       expect(text(root).contains(caret?.focusNode ?? null)).toBe(true);
@@ -765,9 +779,7 @@ describe("what a browser does to a served page on its own", () => {
     onTestFinished(() => void vi.restoreAllMocks());
     const texts = [];
     for (const rows of [1, 2]) {
-      const app = pageOf({}, () =>
-        Array.from({ length: rows }, () => ({ kind: "textarea", value: "" })),
-      );
+      const app = pageOf({}, () => Array.from({ length: rows }, () => ({ kind: "textarea" })));
       const root = await visited(app, (page) => typeInto(control(page, "textarea"), "one"));
       texts.push(Array.from(root.querySelectorAll("textarea"), (el) => el.value));
     }

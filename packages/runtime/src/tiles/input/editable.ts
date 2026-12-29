@@ -50,7 +50,7 @@ function writtenIn(content: Node): string {
 }
 
 /** The text an `editable` shows, without the line break that `drawnText` adds. */
-const textIn = (div: HTMLElement): string => writtenIn(div).replace(/\n$/, "");
+export const textIn = (div: HTMLElement): string => writtenIn(div).replace(/\n$/, "");
 
 type Place = { startContainer: Node; startOffset: number; endContainer: Node; endOffset: number };
 

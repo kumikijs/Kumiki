@@ -313,7 +313,8 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
 
   lines.splice(
     refinementsAt,
-    0, ...foldSteps,
+    0,
+    ...foldSteps,
     ...ctx.refinements.decls,
     ...ctx.decoders.decls,
     ...ctx.encoders.decls,

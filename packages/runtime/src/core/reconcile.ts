@@ -57,6 +57,9 @@ export function reconcileTree(
   return { el: reconcileNode(oldNode, oldEl, newNode, pass, undefined), touched: pass.touched };
 }
 
+/** `node` as a control shows it that a user has since changed: a patcher leaves alone what is as drawn. */
+const withoutValue = (node: TileNode) => ({ ...node, value: undefined, text: undefined });
+
 function reconcileNode(
   oldNode: TileNode,
   oldEl: HTMLElement,
@@ -71,11 +74,12 @@ function reconcileNode(
   }
   const changed = !tileFieldsEqual(oldNode, newNode);
   if (changed) diag?.neverEqual(oldNode, newNode);
-  if (changed || pass.behind.has(oldEl)) {
+  const behind = pass.behind.has(oldEl);
+  if (changed || behind) {
     const patcher = (patchers as Record<string, TilePatcher | undefined>)[newNode.kind];
     if (patcher) {
       try {
-        patcher(oldEl, oldNode as never, newNode as never, ctx);
+        patcher(oldEl, (behind ? withoutValue(oldNode) : oldNode) as never, newNode as never, ctx);
       } catch (e) {
         if (asksForRebuild(e)) {
           return replaceWithFreshTile(oldEl, newNode, ctx, touched);

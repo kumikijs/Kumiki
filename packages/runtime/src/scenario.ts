@@ -118,13 +118,18 @@ export async function runScenario(
   const scripts = scenario.effects ?? {};
   const cursors: Record<string, number> = {};
   const def = scenario.defaultEffect ?? { outcome: "ok" as const, value: null };
-  const recorded = (eff: EffectSpec): EffectSpec => ({
-    ...eff,
-    invoke: (input, ...rest) => {
+  const recorded = (eff: EffectSpec): EffectSpec => {
+    const invoke: EffectSpec["invoke"] = (input, caps, signal) => {
       emitBuf.push({ effect: eff.name, args: [input] });
-      return eff.invoke(input, ...rest);
-    },
-  });
+      // A standard effect stands in for the provider of its capability, and knows itself by its invoke.
+      const provider = (cap: string) => {
+        const found = caps.provider(cap);
+        return found === invoke ? eff.invoke : found;
+      };
+      return eff.invoke(input, { ...caps, provider }, signal);
+    };
+    return { ...eff, invoke };
+  };
   for (const [name, eff] of Object.entries(app.effects)) {
     const result = (s: EffectScript): EffectResult => ({
       kind: s.outcome,
