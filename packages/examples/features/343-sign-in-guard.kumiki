@@ -7,8 +7,11 @@
 # an `Option` for the session, `None` would stand for both "no" and "not known
 # yet", and every reload would send a signed-in visitor to `/login`.
 #
-# The answer that there is none enters the route again, which runs its guards
-# with `SignedOut`.
+# Either answer enters the route again, which runs its guard and its loader with
+# the session known. The loader asks for nothing until then.
+#
+# The session is read as the app starts, not in `init`: a server that renders the
+# page runs that one, and has no storage to read.
 
 type SessionId = nominal Text
 type Session   = Unknown | SignedOut | SignedIn(SessionId)
@@ -17,6 +20,9 @@ slot session  : Session       = Unknown
 slot wanted   : Option(Route) = None
 slot email    : Text          = ""
 slot password : Text volatile = ""
+
+slot signingIn : Bool       = false
+slot inbox     : List(Text) = []
 
 effect loadSession cap=storage.read
                    in=Unit
@@ -33,12 +39,23 @@ effect signIn cap=http.post
               out=Result(SessionId, HttpError)
               map-request={url: "/api/session", body: Json($1), decode: Decoder.Json(SessionId)}
 
+effect loadInbox cap=http.get
+                 in=SessionId
+                 out=Result(List(Text), HttpError)
+                 map-request={
+                     url: "/api/inbox",
+                     headers: {"Authorization": "Bearer " + $1.show},
+                     decode: Decoder.Json(List(Text))
+                 }
+
+reducer start
+    on=app.start
+    do= emit loadSession()
+
 reducer sessionLoaded
     on=loadSession.ok($stored, _)
-    do= match $stored with
-            | Some(id) -> session := SignedIn(id)
-            | None     -> { session := SignedOut
-                            emit navigate-replace({path: route.path, params: {}, query: route.query}) }
+    do= session := match $stored with | Some(id) -> SignedIn(id) | None -> SignedOut
+        emit navigate-replace({path: route.path, params: {}, query: route.query})
 
 reducer sessionUnread
     on=loadSession.err(_, _)
@@ -51,31 +68,49 @@ reducer requireAuth
         then { wanted := Some($route)
                emit navigate-replace({path: "/login", params: {}, query: {}}) }
 
+reducer openInbox
+    on=route.enter("/app/*")
+    do= match session with
+            | SignedIn(id) -> emit loadInbox(id)
+            | _            -> ()
+
+reducer inboxLoaded
+    on=loadInbox.ok($messages, _)
+    do= inbox := $messages
+
+reducer inboxUnread
+    on=loadInbox.err(_, _)
+    do= emit toast({kind: "error", text: "Could not load the inbox"})
+
 reducer doSignIn
     on=ui.submit(SignInForm)
-    do= emit signIn({email: email, password: password})
+    do= if not signingIn
+        then { signingIn := true
+               emit signIn({email: email, password: password}) }
 
 reducer signedIn
     on=signIn.ok($id, _)
     do= let back = wanted
-        session  := SignedIn($id)
-        wanted   := None
-        password := ""
+        session   := SignedIn($id)
+        wanted    := None
+        password  := ""
+        signingIn := false
         emit saveSession($id)
         match back with
             | Some(to) -> emit navigate-replace({path: to.path, params: {}, query: to.query})
             | None     -> emit navigate-replace({path: "/app/inbox", params: {}, query: {}})
 
 reducer signInFailed
-    on=signIn.err($error, _)
-    do= emit toast({kind: "error", text: "Could not sign in: " + $error.message})
+    on=signIn.err(_, _)
+    do= signingIn := false
+        emit toast({kind: "error", text: "Could not sign in"})
 
 tile SignInForm = form(
     column(
         input(bind=email, type="email", required=true) {id: "email", aria-label: "Email"},
         input(bind=password, type="password", required=true)
           {id: "password", aria-label: "Password"},
-        button(text="Sign in", type="submit")
+        button(text="Sign in", type="submit", loading=signingIn)
     ) {gap: "sm"}
 )
 
@@ -83,15 +118,18 @@ tile LoginPage = page(heading("Sign in"), SignInForm)
 
 tile AppShell = page(
     match session with
-        | SignedIn(_) -> column(heading("Inbox"), text("at " + route.path + ", tab " + route.query.get-or("tab", "1")))
+        | SignedIn(_) -> column(
+                             heading("Inbox"),
+                             text("at " + route.path + ", tab " + route.query.get-or("tab", "1")),
+                             column(for message in inbox text(message)))
         | Unknown     -> text("Loading")
         | SignedOut   -> text(""))
 
 app SignInGuard
-    caps   = [storage.read, storage.write, http.post, nav.replace, notification.show]
+    caps   = [storage.read, storage.write, http.get, http.post, nav.replace, notification.show]
     routes = {
         "/"      ->> "/app/inbox",
         "/login" -> LoginPage,
         "/app/*" -> AppShell
     }
-    init   = [loadSession()]
+    init   = []

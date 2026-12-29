@@ -121,19 +121,20 @@ fn sessionLabel(s: Session) -> Text
 reducer boot      on=app.start             do= emit loadSession()
                                                emit fetchIndex()
 
-# The guard on the first route has run by now, and let an `Unknown` through.
+# The guard and the loader of the first route have run by now, on `Unknown`. A route
+# that wants a session is entered again, to run them on the answer.
 reducer sessIn
     on=loadSession.ok($s, _)
     do= auth := match $s with | Some(s) -> SignedIn(s) | None -> SignedOut
-        if $s.is-none && wantsSession(route)
-        then emit navigate-replace({path: "/login", params: {}, query: {}})
+        if wantsSession(route)
+        then emit navigate-replace({path: route.path, params: {}, query: route.query})
         else ()
 
 reducer sessErr
     on=loadSession.err(_, _)
     do= auth := SignedOut
         if wantsSession(route)
-        then emit navigate-replace({path: "/login", params: {}, query: {}})
+        then emit navigate-replace({path: route.path, params: {}, query: route.query})
         else ()
 
 reducer indexIn
@@ -195,9 +196,11 @@ reducer requireAuth
 
 reducer startEdit
     on=route.enter("/posts/:id/edit")
-    do= match routeId($route) with
-            | Some(pid) -> emit fetchPost(pid)
-            | None      -> emit navigate-replace({path: "/posts", params: {}, query: {}})
+    do= if auth == Unknown
+        then ()
+        else match routeId($route) with
+                 | Some(pid) -> emit fetchPost(pid)
+                 | None      -> emit navigate-replace({path: "/posts", params: {}, query: {}})
 
 reducer editorReady
     on=fetchPost.ok($p, $id)

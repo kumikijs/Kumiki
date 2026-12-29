@@ -287,7 +287,7 @@ reducer requireAuth
 
 ガードがリダイレクトしたあとは、連鎖の残りの `route.enter` の reducer は走らない（[§3.4](#_3-4-ルートライフサイクル)）。したがって `route.enter("/admin/users")` のローダーは `/login` へ向かう途中で走らない。
 
-**最初のルートのガードは、effect の応答をまだ見られない。** アプリは起動と同じターンの中、`app.start` のすぐ後に最初のルートへ入る（[ライフサイクル §7.1.1](./lifecycle.md#_7-1-1-app-start)）。その時点で応答した effect は 1 つもなく、`app.init` の `storage.read` も例外ではない。slot をストレージの値から始めることもできない。したがってガードに見えるのは、初期値と `app.start` の reducer が書いた値だけである。サーバが描画したページを hydrate するときは、サーバの `app.init` が読み込んだものに限って見える（[ランタイム §10.6.2](./runtime.md#_10-6-2-hydration)）。
+**最初のルートのガードは、effect の応答をまだ見られない。** アプリは起動と同じターンの中、`app.start` のすぐ後に最初のルートへ入る（[ライフサイクル §7.1.1](./lifecycle.md#_7-1-1-app-start)）。その時点で応答した effect は 1 つもなく、`app.init` の `storage.read` も例外ではない。slot をストレージの値から始めることもできない。したがってガードに見えるのは、初期値と `app.start` の reducer が書いた値だけである。サーバが描画したページを hydrate するときは、サーバの `app.init` が読み込んだものに限って見える（[ランタイム §10.6.2](./runtime.md#_10-6-2-hydration)）。ただし、ブラウザのストレージは `app.init` で読まない。サーバにはストレージがないのでそこでは `.err` になり、hydration は `app.init` をもう一度走らせない。読む場所は、ブラウザだけが走らせる `app.start` の reducer である。
 
 そのため、ストレージから埋める slot には、「無い」とは別に「まだ分からない」を表す値が要る。`session : Option(SessionId) = None` として `session.is-none` を見るガードは、サインイン済みの訪問者をリロードのたびに `/login` へ送る。3 つの状態の持ち方と、応答が届いてからすることは [§3.11](#_3-11-example-routing-with-authentication) にある。
 
@@ -482,6 +482,9 @@ slot wanted   : Option(Route) = None
 slot email    : Text          = ""
 slot password : Text volatile = ""
 
+slot signingIn : Bool       = false
+slot inbox     : List(Text) = []
+
 effect loadSession cap=storage.read
                    in=Unit
                    out=Result(Option(SessionId), Text)
@@ -497,12 +500,23 @@ effect signIn cap=http.post
               out=Result(SessionId, HttpError)
               map-request={url: "/api/session", body: Json($1), decode: Decoder.Json(SessionId)}
 
+effect loadInbox cap=http.get
+                 in=SessionId
+                 out=Result(List(Text), HttpError)
+                 map-request={
+                     url: "/api/inbox",
+                     headers: {"Authorization": "Bearer " + $1.show},
+                     decode: Decoder.Json(List(Text))
+                 }
+
+reducer start
+    on=app.start
+    do= emit loadSession()
+
 reducer sessionLoaded
     on=loadSession.ok($stored, _)
-    do= match $stored with
-            | Some(id) -> session := SignedIn(id)
-            | None     -> { session := SignedOut
-                            emit navigate-replace({path: route.path, params: {}, query: route.query}) }
+    do= session := match $stored with | Some(id) -> SignedIn(id) | None -> SignedOut
+        emit navigate-replace({path: route.path, params: {}, query: route.query})
 
 reducer sessionUnread
     on=loadSession.err(_, _)
@@ -515,31 +529,49 @@ reducer requireAuth
         then { wanted := Some($route)
                emit navigate-replace({path: "/login", params: {}, query: {}}) }
 
+reducer openInbox
+    on=route.enter("/app/*")
+    do= match session with
+            | SignedIn(id) -> emit loadInbox(id)
+            | _            -> ()
+
+reducer inboxLoaded
+    on=loadInbox.ok($messages, _)
+    do= inbox := $messages
+
+reducer inboxUnread
+    on=loadInbox.err(_, _)
+    do= emit toast({kind: "error", text: "Could not load the inbox"})
+
 reducer doSignIn
     on=ui.submit(SignInForm)
-    do= emit signIn({email: email, password: password})
+    do= if not signingIn
+        then { signingIn := true
+               emit signIn({email: email, password: password}) }
 
 reducer signedIn
     on=signIn.ok($id, _)
     do= let back = wanted
-        session  := SignedIn($id)
-        wanted   := None
-        password := ""
+        session   := SignedIn($id)
+        wanted    := None
+        password  := ""
+        signingIn := false
         emit saveSession($id)
         match back with
             | Some(to) -> emit navigate-replace({path: to.path, params: {}, query: to.query})
             | None     -> emit navigate-replace({path: "/app/inbox", params: {}, query: {}})
 
 reducer signInFailed
-    on=signIn.err($error, _)
-    do= emit toast({kind: "error", text: "Could not sign in: " + $error.message})
+    on=signIn.err(_, _)
+    do= signingIn := false
+        emit toast({kind: "error", text: "Could not sign in"})
 
 tile SignInForm = form(
     column(
         input(bind=email, type="email", required=true) {id: "email", aria-label: "Email"},
         input(bind=password, type="password", required=true)
           {id: "password", aria-label: "Password"},
-        button(text="Sign in", type="submit")
+        button(text="Sign in", type="submit", loading=signingIn)
     ) {gap: "sm"}
 )
 
@@ -547,25 +579,31 @@ tile LoginPage = page(heading("Sign in"), SignInForm)
 
 tile AppShell = page(
     match session with
-        | SignedIn(_) -> column(heading("Inbox"), text("at " + route.path + ", tab " + route.query.get-or("tab", "1")))
+        | SignedIn(_) -> column(
+                             heading("Inbox"),
+                             text("at " + route.path + ", tab " + route.query.get-or("tab", "1")),
+                             column(for message in inbox text(message)))
         | Unknown     -> text("Loading")
         | SignedOut   -> text(""))
 
 app SignInGuard
-    caps   = [storage.read, storage.write, http.post, nav.replace, notification.show]
+    caps   = [storage.read, storage.write, http.get, http.post, nav.replace, notification.show]
     routes = {
         "/"      ->> "/app/inbox",
         "/login" -> LoginPage,
         "/app/*" -> AppShell
     }
-    init   = [loadSession()]
+    init   = []
 ```
 
 リロードすると、アプリは `/app/inbox?tab=2` で開く。このときセッションについては何も分かっておらず、`session` は `Unknown` である（[§3.5.1](#_3-5-1-enter-guard)）。ガードはこれを通し、ページは読み込み中と表示する。ストレージの応答で決まる：
 
-- ストレージにセッションがあれば、訪問者はその場に留まる。`/login` が表示されることはない。
-- なければ、同じルートに入り直し、ガードを `SignedOut` で走らせる。このガードはルートを控えて `/login` へ移り、サインインするとそのパスとクエリに戻る。入り直すと、データを読み込む reducer も含めて、そのルートの `route.enter` の reducer がすべてもう一度走る。
+- どちらの応答でも、同じパスとクエリでルートに入り直す。`session` が決まった状態で、そのルートの `route.enter` の reducer がすべてもう一度走る。
+- ストレージにセッションがあれば、訪問者はその場に留まり、`/login` が表示されることはない。`openInbox` はそのセッションで読み込む。`session` が `Unknown` の間は何も要求しない。セッションのないリクエストになり、セッションを求める API には拒否されるからである。
+- なければ、ガードはルートを控えて `/login` へ移り、サインインするとそのパスとクエリに戻る。
 - ストレージが読めないときは `.err` になる。それを受ける reducer がないと `session` は `Unknown` のままで、ページは読み込み中のままになる。
+- セッションを `app.init` ではなく `app.start` で読むのは、サーバが描画したページでも読むためである（[§3.5.1](#_3-5-1-enter-guard)）。
+- `signingIn` があるので、サインインは一度に 1 つしか進まない。2 つ目があると、その応答は 1 つ目が消した `wanted` を見て、受信箱へ移ってしまう。
 
 動作する例：[343-sign-in-guard](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/343-sign-in-guard.kumiki)。
 
