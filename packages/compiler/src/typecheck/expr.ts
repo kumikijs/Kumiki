@@ -85,6 +85,7 @@ import {
   isKnown,
   isNumeric,
   isPrimNamed,
+  isReported,
   KNOWN_TOKEN_GROUPS,
   opaqueHandleOf,
   payloadCounts,
@@ -1175,7 +1176,7 @@ function checkJoined(
 /** The scope a `let … in` body is read in: the enclosing one, with the name bound. */
 export function letInScope(e: Expr & { kind: "LetIn" }, sym: SymbolTable, ctx: Ctx): Ctx {
   const inner = innerScope(ctx);
-  bindLocal(inner, e.name, inferType(e.value, sym, ctx));
+  bindLocal(inner, e.name, inferType(e.value, sym, ctx), undefined, isReported(e.value, sym, ctx));
   return inner;
 }
 

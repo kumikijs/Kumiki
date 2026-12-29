@@ -421,7 +421,7 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
       return (
         numberMemberResult(inferred, e.field, [], sym, ctx, e.pos) ??
         receiverMemberResult(base, e.field, 0, sym, e.pos) ??
-        fixedMemberResult(inferred, e.field, sym, e.pos)
+        (isReported(e.base, sym, ctx) ? null : fixedMemberResult(inferred, e.field, sym, e.pos))
       );
     }
     case "Index": {
@@ -446,7 +446,8 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
           sym,
           e.pos,
         );
-      return decided ?? fixedMemberResult(recv, e.method, sym, e.pos);
+      if (decided !== null || isReported(e.receiver, sym, ctx)) return decided;
+      return fixedMemberResult(recv, e.method, sym, e.pos);
     }
     case "RecordLit":
       return {
@@ -679,6 +680,32 @@ function throughAliases(t: TypeExpr, params: ReadonlySet<string>, sym: SymbolTab
 }
 
 /**
+ * Whether `e` names nothing, or reads a member of something that has none of it, and is reported for
+ * it. Its type is not known for another reason than an undecided one's: the value meant in its place
+ * may be a record with a field of the name a member has.
+ */
+export function isReported(e: Expr, sym: SymbolTable, ctx: Ctx): boolean {
+  switch (e.kind) {
+    case "Ref":
+      return ctx.localBinds.has(e.name)
+        ? (ctx.reportedBinds?.has(e.name) ?? false)
+        : inferType(e, sym, ctx) === null;
+    case "Variant":
+      return e.payload.length === 0 && inferType(e, sym, ctx) === null;
+    case "FieldAccess":
+    case "MethodCall": {
+      const [base, member] = e.kind === "FieldAccess" ? [e.base, e.field] : [e.receiver, e.method];
+      return (
+        isReported(base, sym, ctx) ||
+        classifyMember(inferType(base, sym, ctx), member, sym) === "unknown"
+      );
+    }
+    default:
+      return false;
+  }
+}
+
+/**
  * A member's result where it is the same whatever has the member (`n.show`, `f.to-int`), and so
  * where the receiver's type is undecided too: the runtime reads the member there by its name.
  */
@@ -714,7 +741,7 @@ function numberMemberResult(
   const t = unaliasType(recv, sym);
   const raised = member === "pow" && args.length === 1;
   // No other receiver has a `pow`, so an undecided one's answers what a number's does.
-  if (t === null) return raised ? prim("Float", pos) : null;
+  if (t === null || isUndecided(t)) return raised ? prim("Float", pos) : null;
   if (t.kind !== "TypePrim" || (t.name !== "Int" && t.name !== "Float")) return null;
   if (raised) return prim("Float", pos);
   if (NUMBER_KEEPING.has(member)) return keptNumberType(recv, t.name, sym, pos);

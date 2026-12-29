@@ -360,6 +360,30 @@ describe("what stays undecidable", () => {
     expect(codesOf(withSink("Text", "xs.fold({}, $2)"))).toEqual([]);
   });
 
+  // A record meant in place of a name nothing has may have a field of a member's name.
+  it.each([
+    ["ordr.floor", "E0103"],
+    ["ordr.floor()", "E0103"],
+    ["bare.nope.floor", "E0108"],
+    ["Bare.floor", "E0116"],
+    ["let q = ordr in q.floor", "E0103"],
+    ["let q = ordr in let r = q in r.floor", "E0103"],
+  ])("leaves %s to the one report of its receiver, %s", (expr, code) => {
+    const src = withSink("Text", expr);
+    expect(codesOf(`type Bare = {a: Int}\n${src}\nslot bare : Bare = {a: 1}`)).toEqual([code]);
+  });
+
+  it("leaves a name bound to such a receiver to it as well", () => {
+    const src = (body: string) =>
+      codesOf(withButtonApp(`slot t : Text = ""\nreducer r on=ui.click(B) do= ${body}`));
+    expect(src("let q = ordr\n        t := q.floor")).toEqual(["E0103"]);
+    expect(src("for q in ordrs { t := q.floor }")).toEqual(["E0103"]);
+    expect(src("let q = ordr\n        let q = [1].fold({}, $1)\n        t := q.floor")).toEqual([
+      "E0103",
+      "E0201",
+    ]);
+  });
+
   // What has these members gives them one type, whichever it is.
   it.each([
     ["Int", "xs.fold({}, $1).show"],
@@ -367,6 +391,8 @@ describe("what stays undecidable", () => {
     ["Text", "xs.fold({}, $1).floor"],
     ["Text", "xs.fold({}, $1).to-ms"],
     ["Text", "xs.fold({}, $1).pow(2)"],
+    ["Text", "{total: xs.fold({}, $1)}.total.pow(2)"],
+    ["Text", "[].head.get.pow(2)"],
   ])("types a member of an undecided receiver that is of one type: a %s refuses %s", (sink, expr) => {
     expect(codesOf(withSink(sink, expr))).toEqual(["E0201"]);
   });

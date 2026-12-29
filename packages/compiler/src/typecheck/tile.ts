@@ -79,7 +79,7 @@ import {
   noteShown,
   refuseRenderedHandle,
 } from "./expr.ts";
-import { inferType } from "./infer.ts";
+import { inferType, isReported } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import { checkLinkParams } from "./path-params.ts";
 import {
@@ -524,7 +524,7 @@ export function checkTileExpr(
       const inner = innerScope(ctx);
       const element = elementTypeOf(t.iter, sym, ctx);
       checkAnimatedRows(t, element, sym, errors, ctx);
-      bindLocal(inner, t.bind, element, "for");
+      bindLocal(inner, t.bind, element, "for", isReported(t.iter, sym, ctx));
       checkTileExpr(t.body, sym, errors, inner, { kind: "arm", of: "for" });
       endScope("for-expr", inner, ctx);
       return;
