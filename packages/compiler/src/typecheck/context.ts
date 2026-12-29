@@ -44,6 +44,11 @@ export type KumikiError = {
    * `kumiki fix` reads it to skip the rename.
    */
   laterScope?: NestedScopeKind;
+  /**
+   * E0103 only: the names a binder supplies where the undefined one is written, when there are any;
+   * `kumiki fix` weighs them with the slots, as either may be the one meant.
+   */
+  namesInScope?: readonly string[];
   /** E0218 only: the member whose append alone makes the target a List; `kumiki fix` reads it. */
   accessor?: "keys" | "to-list";
   /**
@@ -82,10 +87,10 @@ export function hasError(diagnostics: readonly KumikiError[], from = 0): boolean
 }
 
 /**
- * Every field a JSON diagnostic passes on is a string, a number or a boolean: a field that is not
- * one, such as a node of the AST, would reach a tool's JSON as it is, or break `JSON.stringify`.
+ * Every field a JSON diagnostic passes on is a string, a number, a boolean or a list of strings: a
+ * field that is none of them, such as a node of the AST, would reach a tool's JSON as it is, or break `JSON.stringify`.
  */
-type JsonFields<T extends { [K in keyof T]: string | number | boolean }> = T;
+type JsonFields<T extends { [K in keyof T]: string | number | boolean | readonly string[] }> = T;
 
 /**
  * A diagnostic as a tool that answers in JSON gives it: `pos` as `line` and `col`, `severity`
@@ -143,6 +148,8 @@ export type SymbolTable = {
   prefetchTargets: Set<string>;
   /** What calls each reducer beside its trigger and a link's prefetch. */
   reducerCallers: ReducerCallers;
+  /** The effects that read what is stored by a type, a `Decoder.Json(T)`. */
+  typedReads: Set<string>;
   /** Names declared by `motion N = {…}` — the `motion` prop namespace. */
   motions: Set<string>;
   /** Names declared by `theme N = {…}` — the `app.theme` namespace. */
@@ -189,6 +196,8 @@ export type SymbolTable = {
   appliedIntArgs: WeakSet<Refinement>;
   /** The result of each `fn` declared without `->`, read off its body once per check. */
   fnResults: Map<string, TypeExpr | null>;
+  /** The type of the place each `fold` from a `{}` lands in, which its accumulator has. */
+  declaredFolds: Map<Expr, TypeExpr>;
   /** The `fn`s that can reach themselves through the `fn`s they call: those E0006 reports. */
   fnLoops: ReadonlySet<string>;
   /**
@@ -226,6 +235,8 @@ export type Ctx = {
    * outside a tile it stays empty. E0229 reads it to say what a bind target's root is.
    */
   localBinders: Map<string, LocalBinder>;
+  /** The locals whose value, or the list a `for` reads them from, is itself reported. */
+  reportedBinds?: ReadonlySet<string>;
   runReducerScope?: boolean;
   wildcardsReportedElsewhere?: boolean;
   /** What a `ui.*` trigger hands the reducer as `$el` and `$event`, where that is known. */
@@ -285,12 +296,22 @@ export function bindLocal(
   name: string,
   type: TypeExpr | null,
   binder?: LocalBinder,
+  reported = false,
 ): void {
   ctx.localBinds.add(name);
   if (type) ctx.localTypes.set(name, type);
   else ctx.localTypes.delete(name);
   if (binder) ctx.localBinders.set(name, binder);
   else ctx.localBinders.delete(name);
+  if (reported === (ctx.reportedBinds?.has(name) ?? false)) return;
+  const others = [...(ctx.reportedBinds ?? [])].filter((held) => held !== name);
+  ctx.reportedBinds = new Set(reported ? [...others, name] : others);
+}
+
+/** `ctx`'s bindings a program spells itself, as an E0103 carries them; `$1` and its like are not. */
+export function boundNames(ctx: Ctx): Pick<KumikiError, "namesInScope"> {
+  const names = [...ctx.localBinds].filter((name) => !name.startsWith("$"));
+  return names.length === 0 ? {} : { namesInScope: names };
 }
 
 /** A copy of `ctx` whose bindings can be extended without touching the parent. */

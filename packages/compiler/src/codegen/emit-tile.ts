@@ -29,6 +29,7 @@ import {
   propValue,
 } from "./selector.ts";
 import { holdVolatile, readsVolatile } from "./volatile-tiles.ts";
+import { callWrittenAs, controlWrittenAs, isLiteral, letStandFor, writtenAs } from "./written.ts";
 
 export function genTile(tile: TileDef, gen: GenCtx): string {
   const ctx = makeEvalCtx(gen, new Set(tile.in ? ["$1"] : []));
@@ -46,6 +47,8 @@ type RootSite = {
   readonly handlers: HandlerWiring | undefined;
   /** Set once one of those nodes wires a handler, which reads the call's props as its `$el`. */
   wired: boolean;
+  /** The number of what the call writes, and the calls around it whose tiles have this root too. */
+  readonly written: number | undefined;
 };
 
 // Every position a user tile renders in (a call site, a bare child, a route target, another tile's
@@ -88,7 +91,11 @@ function boundaryJs(
   const fbCtx = makeEvalCtx(gen, ["$1"]);
   // The fallback takes the place of the tile's root, so a call around the tile merges its props
   // into the fallback as well, while the handlers that call names stay the tile's own.
-  const root: RootSite | undefined = outer && { handlers: undefined, wired: false };
+  const root: RootSite | undefined = outer && {
+    handlers: undefined,
+    wired: false,
+    written: undefined,
+  };
   const fbBody = tileExprJs(fb.body, gen, fbCtx, under(enclosingTiles, fb.name), undefined, root);
   const placed = placedTileJs(fb, fbBody, gen, enclosingTiles, undefined, root);
   if (outer && root?.wired) outer.wired = true;
@@ -220,12 +227,14 @@ export function tileExprJs(
   implicitKey?: ImplicitKey,
   root?: RootSite,
 ): string {
+  if (t.kind !== "TileCall") gen.drawsOther = true;
   switch (t.kind) {
     case "TileFor": {
       const iter = jsOfExpr(t.iter, ctx);
       const inner = childCtx(ctx);
       const bind = declareBind(inner, t.bind);
       if (readsVolatile(t.iter, ctx)) holdVolatile(inner, [t.bind]);
+      letStandFor(inner, t.bind, writtenAs(["each", writtenAs(t.iter, ctx)], ctx));
       const { name, id } = nameOf(namesIn(gen).loops, t);
       const key: ImplicitKey = { js: `__fk${id}`, read: false };
       const body = tileExprJs(t.body, gen, inner, enclosingTiles, key, root);
@@ -242,16 +251,16 @@ export function tileExprJs(
     case "TileMatch": {
       gen.usedTiles.add("text");
       const ofVolatile = readsVolatile(t.scrutinee, ctx);
+      const matched = writtenAs(t.scrutinee, ctx);
       return matchValueJs(
         jsOfExpr(t.scrutinee, ctx),
         t.arms,
         ctx,
         (arm, inner) => {
-          if (ofVolatile) {
-            holdVolatile(
-              inner,
-              patternBinds(arm.pattern).map((b) => b.name),
-            );
+          const binds = patternBinds(arm.pattern).map((b) => b.name);
+          if (ofVolatile) holdVolatile(inner, binds);
+          for (const bind of binds) {
+            letStandFor(inner, bind, writtenAs([matched, arm.pattern, bind], ctx));
           }
           return tileExprJs(arm.body, gen, inner, enclosingTiles, implicitKey, root);
         },
@@ -294,25 +303,25 @@ function pathJs(path: readonly PathStep[], ctx: EvalCtx): string {
   return `[${path.map((seg) => segmentJs(seg, (key) => jsOfExpr(key, ctx))).join(",")}]`;
 }
 
-function bindFields(bindInfo: Pick<BindInfo, "root" | "path" | "pathJs">): string[] {
+function bindFields(bindInfo: Pick<BindInfo, "root" | "path" | "pathJs">, gen: GenCtx): string[] {
+  gen.boundSlots.add(bindInfo.root);
   const fields = [`bind: ${JSON.stringify(bindInfo.root)}`];
   if (bindInfo.path.length > 0) fields.push(`bindPath: ${bindInfo.pathJs}`);
   return fields;
 }
 
 function toggleJs(
-  kind: "check" | "switch",
   t: TileExpr & { kind: "TileCall" },
   ctx: EvalCtx,
   propsObj: string,
+  fields: string[],
 ): string {
   const bindInfo = extractBindPath(propValue(t, "bind", ctx), ctx);
-  const fields = [`kind: ${JSON.stringify(kind)}`];
   if (bindInfo) {
-    fields.push(...bindFields(bindInfo), `checked: !!(${bindInfo.read})`);
+    fields.push(...bindFields(bindInfo, ctx.gen), `checked: !!(${bindInfo.read})`);
   } else {
     const value = propValue(t, "value", ctx);
-    fields.push(`checked: !!(${value ? jsOfExpr(value, ctx) : "false"})`);
+    if (value) fields.push(`checked: !!(${jsOfExpr(value, ctx)})`, "oneWay: true");
   }
   fields.push(`props: ${propsObj}`);
   return `({ ${fields.join(", ")} })`;
@@ -370,6 +379,11 @@ function boundInputValueJs(
   return showJs(readJs, undefined, gen);
 }
 
+/** The props that say which element a container is, which is drawn again as they change. */
+const REBUILDS = ["as", "ordered"] as const;
+
+const isComputed = (e: Expr | undefined): boolean => e !== undefined && !isLiteral(e);
+
 function tileCallJs(
   t: TileExpr & { kind: "TileCall" },
   gen: GenCtx,
@@ -379,6 +393,7 @@ function tileCallJs(
   root?: RootSite,
 ): string {
   const name = t.name;
+  if (REBUILDS.some((prop) => isComputed(propValue(t, prop, ctx)))) gen.drawsOther = true;
   const keyJs = keyFor(t, ctx);
   const loopKeyJs = keyJs === null && implicitKey ? readKey(implicitKey) : null;
   if (keyJs !== null || loopKeyJs !== null) gen.usedProps.add("key");
@@ -431,6 +446,10 @@ function tileCallJs(
     gen.buildsLinkTarget = true;
     return `...linkTarget(${to}, ${params ?? "{}"}, ${query ?? "{}"})`;
   };
+  const controlFields = (): string[] => [
+    `kind: ${JSON.stringify(name)}`,
+    `written: ${controlWrittenAs(t, ctx, root?.written)}`,
+  ];
   const emitBuiltin = (): string => {
     switch (name) {
       case "page":
@@ -463,13 +482,13 @@ function tileCallJs(
       }
       case "button": {
         const textJs = shownProp("text") ?? '""';
-        const fields = [`kind: "button"`, `text: ${textJs}`];
+        const fields = [...controlFields(), `text: ${textJs}`];
         field(fields, "type");
         fields.push(`props: ${propsObj}`);
         return `({ ${fields.join(", ")} })`;
       }
       case "input": {
-        const fields: string[] = [`kind: "input"`];
+        const fields = controlFields();
         const bindExpr = prop("bind");
         const bindInfo = extractBindPath(bindExpr, ctx);
         field(fields, "placeholder");
@@ -485,7 +504,7 @@ function tileCallJs(
         }
         field(fields, "multiple");
         if (bindInfo && bindExpr) {
-          fields.push(...bindFields(bindInfo));
+          fields.push(...bindFields(bindInfo, gen));
           const reading = boundReading(bindInfo, gen);
           if (reading) {
             gen.usedReaders.add(reading);
@@ -502,13 +521,16 @@ function tileCallJs(
         return `({ ${fields.join(", ")} })`;
       }
       case "textarea": {
-        const fields: string[] = [`kind: "textarea"`];
+        const fields = controlFields();
         const bindInfo = extractBindPath(prop("bind"), ctx);
         field(fields, "placeholder");
         field(fields, "id");
         field(fields, "rows");
         if (bindInfo) {
-          fields.push(...bindFields(bindInfo), `value: ${showJs(bindInfo.read, undefined, gen)}`);
+          fields.push(
+            ...bindFields(bindInfo, gen),
+            `value: ${showJs(bindInfo.read, undefined, gen)}`,
+          );
         } else {
           field(fields, "value", "value", show);
         }
@@ -517,12 +539,12 @@ function tileCallJs(
       }
       case "check":
       case "switch":
-        return toggleJs(name, t, ctx, propsObj);
+        return toggleJs(t, ctx, propsObj, controlFields());
       case "select": {
-        const fields: string[] = [`kind: "select"`];
+        const fields = controlFields();
         const bindInfo = extractBindPath(prop("bind"), ctx);
         if (bindInfo) {
-          fields.push(...bindFields(bindInfo), `value: ${bindInfo.read}`);
+          fields.push(...bindFields(bindInfo, gen), `value: ${bindInfo.read}`);
         } else {
           // No bind; allow a `value` for read-only / dispatch-via-reducer selects.
           field(fields, "value");
@@ -533,7 +555,7 @@ function tileCallJs(
         return `({ ${fields.join(", ")} })`;
       }
       case "radio": {
-        const fields: string[] = [`kind: "radio"`];
+        const fields = controlFields();
         const bindInfo = extractBindPath(prop("bind"), ctx);
         // The group is the `<input>`'s `name`, so `name` spells it too; `group` wins when both are written (W0217).
         const group = propJs("group") ?? propJs("name");
@@ -543,7 +565,10 @@ function tileCallJs(
         if (valueJs !== undefined) {
           fields.push(`value: ${valueJs}`);
           if (bindInfo) {
-            fields.push(...bindFields(bindInfo), `selected: _s.eq(${bindInfo.read}, ${valueJs})`);
+            fields.push(
+              ...bindFields(bindInfo, gen),
+              `selected: _s.eq(${bindInfo.read}, ${valueJs})`,
+            );
           }
         }
         fields.push(`props: ${propsObj}`);
@@ -559,7 +584,7 @@ function tileCallJs(
       }
       case "link": {
         const target = linkTargetJs(shownProp("to") ?? '""', propJs("params"), propJs("query"));
-        const fields = [`kind: "link"`, `text: ${contentJs(t, ctx)}`, target];
+        const fields = [...controlFields(), `text: ${contentJs(t, ctx)}`, target];
         const prefetch = prop("prefetch");
         if (prefetch?.kind === "Ref") {
           fields.push(`prefetch: ${JSON.stringify(prefetch.name)}`);
@@ -648,12 +673,12 @@ function tileCallJs(
         return `({ ${fields.join(", ")} })`;
       }
       case "slider": {
-        const fields: string[] = [`kind: "slider"`];
+        const fields = controlFields();
         const bindInfo = extractBindPath(prop("bind"), ctx);
         field(fields, "min");
         field(fields, "max");
         field(fields, "step");
-        if (bindInfo) fields.push(...bindFields(bindInfo), `value: ${bindInfo.read}`);
+        if (bindInfo) fields.push(...bindFields(bindInfo, gen), `value: ${bindInfo.read}`);
         else field(fields, "value");
         fields.push(`props: ${propsObj}`);
         return `({ ${fields.join(", ")} })`;
@@ -683,12 +708,15 @@ function tileCallJs(
         return `({ ${fields.join(", ")} })`;
       }
       case "editable": {
-        const fields: string[] = [`kind: "editable"`];
+        const fields = controlFields();
         const bindInfo = extractBindPath(prop("bind"), ctx);
         if (bindInfo) {
-          fields.push(...bindFields(bindInfo), `text: ${showJs(bindInfo.read, undefined, gen)}`);
-        } else {
-          fields.push(`text: ${contentJs(t, ctx)}`);
+          fields.push(
+            ...bindFields(bindInfo, gen),
+            `text: ${showJs(bindInfo.read, undefined, gen)}`,
+          );
+        } else if (contentArg(t)) {
+          fields.push(`text: ${contentJs(t, ctx)}`, "oneWay: true");
         }
         field(fields, "id");
         fields.push(`props: ${propsObj}`);
@@ -712,7 +740,12 @@ function userTileCallJs(
   const inner = makeEvalCtx(gen, new Set<string>());
   const arg1 = firstPositional(t);
   const handlers = explicitHandlers(t, outer?.handlers);
-  const root: RootSite = { handlers: handlers.size > 0 ? handlers : undefined, wired: false };
+  const isBare = t.args.length === 0 && t.props.length === 0;
+  const root: RootSite = {
+    handlers: handlers.size > 0 ? handlers : undefined,
+    wired: false,
+    written: isBare ? outer?.written : callWrittenAs(t, ctx, outer?.written),
+  };
   /** The body, lowered in `bodyCtx`; after it, `root` knows whether a handler reads the call's props. */
   const lowerBody = (bodyCtx: EvalCtx): string => {
     const js = tileExprJs(def.body, gen, bodyCtx, under(enclosingTiles, def.name), undefined, root);
@@ -728,6 +761,7 @@ function userTileCallJs(
     const written = callSiteProps(t, ctx, turnOf(t, gen));
     const bodyCtx = addBind(inner, "$1");
     if (readsVolatile(v as Expr, ctx)) holdVolatile(bodyCtx, ["$1"]);
+    letStandFor(bodyCtx, "$1", writtenAs(v, ctx));
     const bodyJs = lowerBody(bodyCtx);
     const propsJs = written(root.wired);
     const bind = `const ${bindRef(bodyCtx, "$1")} = _arg;`;

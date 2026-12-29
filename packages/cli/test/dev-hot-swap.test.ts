@@ -91,8 +91,9 @@ ${APP_A}`;
 
 /** A click on More pushes "kumiki", six letters long, onto `tags`, a `List(<tag>)`. */
 const tagger = (tag: string): string => `slot tags : List(${tag}) = []
+slot name : Text = "kumiki"
 
-reducer more on=ui.click(More) do= tags := tags.push("kumiki")
+reducer more on=ui.click(More) do= tags := tags.push(name)
 
 tile More = button(text="More") {id: "more"}
 tile App  = column(text("tags=" + tags.length) {id: "shown"}, More)

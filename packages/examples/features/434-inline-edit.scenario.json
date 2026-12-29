@@ -1,0 +1,120 @@
+{
+  "steps": [
+    {
+      "label": "the title opens as a field that has the focus",
+      "do": {
+        "click": "#view"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "draft": "milk",
+          "editing": true
+        }
+      }
+    },
+    {
+      "label": "a new text is typed",
+      "do": {
+        "fill": "#edit",
+        "value": "eggs"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "draft": "eggs",
+          "title": "milk"
+        }
+      }
+    },
+    {
+      "label": "Escape hides the field and keeps the title, since hiding it is no leaving it",
+      "do": {
+        "key": "#edit",
+        "value": "Escape"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "title": "milk",
+          "editing": false,
+          "commits": 0
+        },
+        "domIncludes": ["milk"]
+      }
+    },
+    {
+      "label": "opened again",
+      "do": {
+        "click": "#view"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "editing": true
+        }
+      }
+    },
+    {
+      "label": "and typed in",
+      "do": {
+        "fill": "#edit",
+        "value": "eggs"
+      },
+      "expect": {
+        "noErrors": true
+      }
+    },
+    {
+      "label": "Enter commits it once",
+      "do": {
+        "key": "#edit",
+        "value": "Enter"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "title": "eggs",
+          "editing": false,
+          "commits": 0
+        }
+      }
+    },
+    {
+      "label": "opened a third time",
+      "do": {
+        "click": "#view"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "editing": true
+        }
+      }
+    },
+    {
+      "label": "typed in",
+      "do": {
+        "fill": "#edit",
+        "value": "bread"
+      },
+      "expect": {
+        "noErrors": true
+      }
+    },
+    {
+      "label": "and left, which the user did, so it commits",
+      "do": {
+        "blur": "#edit"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "title": "bread",
+          "editing": false,
+          "commits": 1
+        }
+      }
+    }
+  ]
+}

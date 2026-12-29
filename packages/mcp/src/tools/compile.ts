@@ -1,7 +1,7 @@
 import {
-  describeCaughtPanic,
+  describeScenario,
   HEADLESS_ACTION_KEYS,
-  reportText,
+  PAGE_TEXT_LIMIT,
   runScenarioSource,
   smokeSource,
 } from "@kumikijs/cli";
@@ -17,7 +17,11 @@ import {
   parseFailure,
   type RegisteredCapabilities,
 } from "@kumikijs/compiler";
-import { nodeRuntimeBundleReader, resolveBuiltinIcons } from "@kumikijs/compiler/node";
+import {
+  type BuiltinIcons,
+  nodeRuntimeBundleReader,
+  resolveBuiltinIcons,
+} from "@kumikijs/compiler/node";
 import { z } from "zod";
 import {
   absPath,
@@ -61,8 +65,7 @@ type StrictCheckOpts = {
   strictA11y?: boolean;
   strictIcons?: boolean;
   strictSelectorId?: boolean;
-  iconNames?: Iterable<string>;
-};
+} & BuiltinIcons;
 
 function validate(
   source: string,
@@ -90,7 +93,7 @@ export function registerCompileTools(tool: RegisterTool): void {
     "kumiki_check",
     {
       title: "Check Kumiki source",
-      description: `Parse and typecheck a Kumiki program. Pass \`source\` (text) or \`path\` (file). Returns ok, or a JSON list of diagnostics (codes: docs/spec/errors.md) that is flagged \`isError\` only when one of them has \`severity\` \`"error"\`. ${DIAGNOSTIC_SHAPE} The \`strict*\` toggles surface diagnostics that are hidden by default: \`strictA11y\` (E0701..E0703, E0705, E0706), \`strictIcons\` (E0704), \`strictSelectorId\` (E0212). With \`path\` + \`strictIcons\`, @kumikijs/icons is resolved to widen the icon-name domain; when the package isn't installed, only theme.icons is used.`,
+      description: `Parse and typecheck a Kumiki program. Pass \`source\` (text) or \`path\` (file). Returns ok, or a JSON list of diagnostics (codes: docs/spec/errors.md) that is flagged \`isError\` only when one of them has \`severity\` \`"error"\`. ${DIAGNOSTIC_SHAPE} The \`strict*\` toggles surface diagnostics that are hidden by default: \`strictA11y\` (E0701..E0703, E0705, E0706), \`strictIcons\` (E0704), \`strictSelectorId\` (E0212). \`strictIcons\` knows the names of theme.icons and of the built-in icons: with \`path\`, those of the @kumikijs/icons the program's project has, and otherwise those Kumiki came with.`,
       inputSchema: {
         source: z.string().optional().describe("Full Kumiki source text"),
         path: programPath.optional(),
@@ -112,16 +115,16 @@ export function registerCompileTools(tool: RegisterTool): void {
       },
     },
     async (input) => {
+      const source = readSource(input);
+      // Only `strictIcons` judges a name by the set of the program's project, a module of which runs.
+      const iconsOf = input.strictIcons && input.path ? absPath(input.path) : undefined;
       const strictOpts: StrictCheckOpts = {
+        ...(await resolveBuiltinIcons(source, iconsOf)),
         ...(input.strictA11y ? { strictA11y: true } : {}),
         ...(input.strictIcons ? { strictIcons: true } : {}),
         ...(input.strictSelectorId ? { strictSelectorId: true } : {}),
       };
-      if (input.strictIcons && input.path) {
-        const registry = await resolveBuiltinIcons(absPath(input.path));
-        if (registry) strictOpts.iconNames = Object.keys(registry);
-      }
-      const result = validate(readSource(input), capsForInput(input), strictOpts);
+      const result = validate(source, capsForInput(input), strictOpts);
       if (result.ok) return text("ok — no diagnostics");
       const body = json(result.diagnostics);
       return result.failing ? failed(body) : text(body);
@@ -145,11 +148,13 @@ export function registerCompileTools(tool: RegisterTool): void {
         failed(`build failed:\n${json(toDiagnostics(diagnostics))}`);
       let result: CompileResult;
       try {
-        result = compile(readSource(input), {
+        const source = readSource(input);
+        result = compile(source, {
           runtimeSpecifier: "./runtime.js",
           bundle: true,
           readRuntimeBundle: nodeRuntimeBundleReader,
           capabilities: capsForInput(input),
+          ...(await resolveBuiltinIcons(source)),
         });
       } catch (e) {
         // `compile()` throws on source it cannot parse; that is a diagnostic like any other here.
@@ -177,7 +182,7 @@ export function registerCompileTools(tool: RegisterTool): void {
     },
     async (input, { signal }) => {
       // Only the fixture is read from beside the path. `sourcePath` would also have the run import
-      // the icon set the program's project resolves, which is a module of that project. A file
+      // the icon set the program's project has, which is a module of that project. A file
       // under another name is still run: a fixture is named after the `.kumiki` it sits beside.
       const program = input.path ? absPath(input.path) : undefined;
       const fixtureOf = program?.endsWith(".kumiki") ? program : undefined;
@@ -209,12 +214,13 @@ export function registerCompileTools(tool: RegisterTool): void {
     "kumiki_run_scenario",
     {
       title: "Run a scenario",
-      description: `Drive a Kumiki app through a scenario and return a per-step trace (slot state, DOM text, errors, emitted effects) plus assertion results. A step whose action could not run — a selector matching nothing, a \`fill\` aimed at an element that holds no text, a control the platform refuses to drive (\`disabled\` refuses any verb that drives a control; \`readonly\` and an editable's \`contenteditable="false"\` refuse the typing alone, so \`fill\` only; \`hover\` is never refused), or a {submit} the form holds back because a bound field fails its validation — reports \`action failed:\` instead of an error, and fails: the action never ran, so that step's state is not a state the app reached through it, and \`errorIncludes\` cannot claim it. Its fault is the step's, not the app's; what the app throws while an action runs is an \`error:\`. This is the substrate for an autonomous generate→run→observe→**fix** loop: write the user's requirements as scenario steps with \`expect\` assertions on state, run, read the trace, then close the loop without a human operating the app — on a failing test, call \`kumiki_auto_patch { apply: true, testName }\` (test-driven, deterministic literal repair); on a compile diagnostic, call \`kumiki_fix { apply: true }\` (rule-based). When the compile succeeds, the trace is the first content item. ${RUN_WARNINGS} ${DIAGNOSTIC_SHAPE}\n\nScenario shape: { steps: [{ label?, do?, expect? }], effects?: { <name>: [{outcome, value}] } }. An action \`do\` is one of: ${SCENARIO_ACTIONS}. {focus} / {blur} / {key} / {hover} dispatch the real DOM event, so a scenario alone verifies the listener wiring a \`ui.<event>\` reducer depends on. An \`expect\` is { noErrors?, errorIncludes?: [..], actionErrorIncludes?: [..], boundaryFired?: bool, state?: {slot: value}, domIncludes?: [..], domExcludes?: [..] } (state uses partial match; keys may be dotted paths; \`errorIncludes\` asserts an error WAS reported, for contracts whose point is that the runtime surfaces something; \`actionErrorIncludes\` asserts the step was REFUSED, for a control the platform will not drive or a {submit} the form held back because a bound field fails its validation; it matches the refusal alone, so a step that ran, or that failed for another reason such as a selector matching nothing, fails rather than claiming one; \`boundaryFired\` asserts whether an \`error-boundary\` caught a panic since the previous step, which \`noErrors\` passes on).`,
+      description: `Drive a Kumiki app through a scenario and return a trace: the slots the app mounted with, then for each step its verdict, its errors and failed assertions, the slots it changed (\`changed: {"count":1}\`), the effects it emitted with their input (\`emits: save({"id":"a"})\`) and, for a step that failed, the text of the page (\`page: "…"\`, its first ${PAGE_TEXT_LIMIT} characters); last, the final state. A \`volatile\` slot is left out, and \`[volatile]\` stands for a text one held. A step whose action could not run — a selector matching nothing, a \`fill\` aimed at an element that holds no text, a control the platform refuses to drive (\`disabled\` refuses any verb that drives a control; \`readonly\` and an editable's \`contenteditable="false"\` refuse the typing alone, so \`fill\` only; \`hover\` is never refused), or a {submit} the form holds back because a bound field fails its validation — reports \`action failed:\` instead of an error, and fails: the action never ran, so that step's state is not a state the app reached through it, and \`errorIncludes\` cannot claim it. Its fault is the step's, not the app's; what the app throws while an action runs is an \`error:\`. This is the substrate for an autonomous generate→run→observe→**fix** loop: write the user's requirements as scenario steps with \`expect\` assertions on state, run, read the trace, then close the loop without a human operating the app — on a failing test, call \`kumiki_auto_patch { apply: true, testName }\` (test-driven, deterministic literal repair); on a compile diagnostic, call \`kumiki_fix { apply: true }\` (rule-based). When the compile succeeds, the trace is the first content item. ${RUN_WARNINGS} ${DIAGNOSTIC_SHAPE}\n\nScenario shape: { steps: [{ label?, do?, expect? }], effects?: { <name>: [{outcome, value}] } }. An action \`do\` is one of: ${SCENARIO_ACTIONS}. {focus} / {blur} / {key} / {hover} dispatch the real DOM event, so a scenario alone verifies the listener wiring a \`ui.<event>\` reducer depends on. An \`expect\` is { noErrors?: true, errorIncludes?: text | [..], actionErrorIncludes?: text | [..], boundaryFired?: bool, state?: {slot: value}, domIncludes?: text | [..], domExcludes?: text | [..] } (state uses partial match; keys may be dotted paths; an unknown key, a value of another shape and an effect name the app does not have are all reported before the app is mounted; \`errorIncludes\` asserts an error WAS reported, for contracts whose point is that the runtime surfaces something; \`actionErrorIncludes\` asserts the step was REFUSED, for a control the platform will not drive or a {submit} the form held back because a bound field fails its validation; it matches the refusal alone, so a step that ran, or that failed for another reason such as a selector matching nothing, fails rather than claiming one; \`boundaryFired\` asserts whether an \`error-boundary\` caught a panic since the previous step, which \`noErrors\` passes on).`,
       inputSchema: {
         source: z.string().optional(),
         path: programPath.optional(),
         scenario: z
-          .object({
+          // Loose, so that the run reports a misspelt key instead of never seeing it.
+          .looseObject({
             steps: z.array(z.record(z.string(), z.unknown())),
             effects: z.record(z.string(), z.array(z.record(z.string(), z.unknown()))).optional(),
             defaultEffect: z.record(z.string(), z.unknown()).optional(),
@@ -230,28 +236,7 @@ export function registerCompileTools(tool: RegisterTool): void {
         capsForInput(input),
         { signal },
       );
-      const lines = report.steps.map((s, i) => {
-        const status = s.ok ? "ok" : "FAIL";
-        const head = `step ${i}${s.label ? ` (${s.label})` : ""}${s.action ? `: ${s.action}` : ""}`;
-        const sub = [
-          ...(s.actionError !== undefined ? [`    action failed: ${s.actionError}`] : []),
-          ...s.errors.map((e) => `    error: ${e}`),
-          ...s.expectedErrors.map((e) => `    expected error: ${e}`),
-          ...(s.expectedActionError !== undefined
-            ? [`    expected refusal: ${s.expectedActionError}`]
-            : []),
-          ...s.failures.map((f) => `    assert: ${f}`),
-          ...s.caughtPanics.map(
-            (p) => `    caught by an error-boundary: ${describeCaughtPanic(p)}`,
-          ),
-        ];
-        const emits = s.emits.length ? `    emits: ${s.emits.map((e) => e.effect).join(", ")}` : "";
-        return [`[${status}] ${head}`, ...sub, emits].filter(Boolean).join("\n");
-      });
-      const tail = report.ok ? "scenario passed" : "scenario FAILED";
-      const finalState = report.steps.at(-1)?.state ?? {};
-      const body = `${lines.join("\n")}\n\n${tail}\nfinal state: ${reportText(finalState)}`;
-      const parts = withWarnings(body, report.warnings);
+      const parts = withWarnings(describeScenario(report), report.warnings);
       return report.ok ? text(...parts) : failed(...parts);
     },
   );

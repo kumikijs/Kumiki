@@ -13,6 +13,15 @@ Instead:
 3. Express **layout via tile primitives** (`row` / `column` / `grid`) props
 4. Pass through with `class` / `style` props **only when absolutely necessary**
 
+**What wins.** How a tile looks is decided by four things, each over the ones before it:
+
+1. the runtime's defaults, such as the padding of a `card`
+2. the active theme
+3. the CSS of the page the app is in, which a `class` is there for
+4. the style props of the tile (`pad`, `bg`, `style`, a state block)
+
+The first two are rules in the cascade layer `kumiki`, which the runtime puts before any other. So every rule of the page wins over them, a single class or an element selector, wherever its sheet stands, and also a rule that is itself in a layer, as the utilities of Tailwind are. That goes for a reset too: one that takes the background off each `button` takes the theme's. What a theme gives the page itself, its background, its text color and its font ([§4.3](#_4-3-token-references)), is written on the `<body>` and wins over the page's rules for it.
+
 This covers the visual needs of an ordinary SPA. Reusable, arbitrary animations are provided by the [`motion` definition](#_4-9-1-the-motion-definition).
 
 ---
@@ -71,6 +80,22 @@ A `spacing` token is a length, a `radius` token a corner radius and a `typograph
 
 A `typography.weight` token is a font weight, which `weight` resolves by name, and a number there is the weight itself, not a length (`heavy: 900`).
 
+**What a theme paints by itself.** These keys show without a prop that names them:
+
+| Key | What takes it | Where the theme leaves it out |
+|---|---|---|
+| `colors.bg`, `colors.fg` | the page, and the text of every control, `modal`, `drawer` and `popover` (`fg`) | the page keeps its own; the text of a control is dark or white, whichever reads on `surface` |
+| `colors.surface` | the background of a `card`, a control (`button`, `input`, `textarea`, `select`) and the panel of a `modal`, `drawer` or `popover` | `bg`, where the theme has an `fg` as well and `bg` is one opaque color; else white, or a near black under an `fg` too light for white |
+| `colors.border` | the border of a `card` and a control, a `divider` | a faint `fg` |
+| `colors.primary` | a `link`, the focus outline of a control | the built-in blue, for a `link` in a shade that has a contrast of 4.5:1 with both `bg` and `surface` |
+| `colors.danger` | an `error` | the built-in red, in such a shade |
+| `typography.family`, `typography.size.md`, `typography.line-height` | the page | the page keeps its own |
+| `typography.size.xl`, `radius.md`, `radius.sm`, `shadow.sm` | a `heading`; a `button`; the other controls; a `card` | the built-in token |
+
+So `{bg: …, fg: …}` is a whole theme: every builtin is as legible as that pair is. A shade is reckoned from a color written in hex, as `rgb(…)`, `white` or `black`. Where `bg` or `surface` is written in another way, or no shade reads on it, the `link` and the `error` are `fg` and the `link` is underlined.
+
+A `placeholder` is the text of the control faded, or in italics where it would not read faded. The panel of a `modal`, `drawer` or `popover` is opaque under any theme: a `surface` that is see-through or a gradient is painted over white, or over the near black. The browser draws its own parts, such as the calendar button of a date field, for a dark page or a light one (`color-scheme`): on the page by `bg`, and in a control, a `card` and a panel by `surface`.
+
 ### 4.2.1 Syntax
 
 ```
@@ -113,7 +138,7 @@ tile Card = box(
             }
 ```
 
-`@colors.surface` is resolved from the theme. It is automatically re-rendered when the theme is switched. A key the active theme leaves out takes the same built-in default as the matching shorthand prop ([§4.3.1](#_4-3-1-shorthand-properties)): `@radius.md` resolves as `radius: "md"` does and `@shadow.sm` as `shadow: "sm"` does, and likewise `@spacing` as `pad`, `@colors` as `bg`, `@typography.size` as `size` and `@typography.weight` as `weight`.
+`@colors.surface` is resolved from the theme. It is automatically re-rendered when the theme is switched. A key the active theme leaves out takes the same built-in default as the matching shorthand prop ([§4.3.1](#_4-3-1-shorthand-properties)): `@radius.md` resolves as `radius: "md"` does and `@shadow.sm` as `shadow: "sm"` does, and likewise `@spacing` as `pad`, `@colors` as `bg`, `@typography.size` as `size` and `@typography.weight` as `weight`. Of `colors.bg`, `colors.fg`, `typography.family`, `typography.size.md` and `typography.line-height`, which style the page itself ([one app's, where a page has several](./runtime.md#_10-9-1-web-component-embedding-definekumikielement)), one the active theme leaves out is as the page has it without a theme. What a theme shows never depends on the theme that was active before it.
 
 ### 4.3.1 Shorthand Properties
 
@@ -198,7 +223,7 @@ stack(Card1, Card2, Card3) {gap: "md"}
 overlay(Content, when(modalOpen, Modal())) {align: "center"}
 ```
 
-`overlay(...children)` renders a `position: relative` container. The **first child is the base layer** (normal document flow); **each subsequent child is an overlay** placed absolutely over the container, so it does not shift the base layer's layout. This is the substrate for modals, toasts, dropdowns, and tooltips. The `align` prop places the overlaid children: a vertical part (`top` / `bottom`, default centered) and a horizontal part (`left` / `right`, default centered) joined with `-`, e.g. `top-left`, `bottom`, or `center` (the default). An unrecognized token falls back to `center`. Toggling an overlay child with `when(...)` mounts/unmounts it without disturbing the base layer.
+`overlay(...children)` renders a `position: relative` container. The **first child is the base layer** (normal document flow); **each subsequent child is an overlay** placed absolutely over the container, so it does not shift the base layer's layout. This is the substrate for modals, toasts, dropdowns, and tooltips. The `align` prop places the overlaid children: a vertical part (`top` / `bottom`, default centered) and a horizontal part (`left` / `right`, default centered) joined with `-`, e.g. `top-left`, `bottom`, or `center` (the default). An unrecognized token falls back to `center`. An overlaid child takes the pointer only where it is drawn: clicks reach the base layer everywhere else, and a child that covers the whole container (`{w: "full", h: "full"}`) keeps them from it. A `pointer-events` in the `style` of the `overlay` or of a tile around it holds for the overlaid children too; one that a `class` sets there holds for the base layer alone. Toggling an overlay child with `when(...)` mounts/unmounts it without disturbing the base layer.
 
 ### 4.4.4 panel / region / scroll / fieldset
 
@@ -224,7 +249,7 @@ column(A, divider(), B)
 row(A, divider() {orientation: "vertical"}, B)
 ```
 
-`orientation` takes `horizontal` (the default) or `vertical`; a vertical rule stretches to the height of the row it is in.
+`orientation` takes `horizontal` (the default) or `vertical`. A horizontal rule is as wide as what it is in, or as the room its neighbours leave in a `row`, and a vertical one as high as the row it is in, whatever the `align` there. One with a `w` is placed by the `align`. It is a line of 1px in the theme's `border` color, and its `color` prop gives it another.
 
 ### 4.4.6 box
 
@@ -247,6 +272,8 @@ box(content) {
 | `h` | height |
 | `min-w`, `min-h`, `max-w`, `max-h` | min/max |
 | `aspect` | `"1/1"` / `"16/9"`, etc. |
+
+Each measures the tile with its padding and its border, not its content alone: `{w: 200, pad: "lg"}` is 200px wide, and `{w: "full", pad: "lg"}` is as wide as what the tile is in. A margin comes on top. The `class` of a tile can say `box-sizing: content-box` to have it otherwise.
 
 Unlike `pad` / `gap` / `radius` / `shadow`, these are not token names: there is no width scale in the theme, so `"sm"` here would be a name with nothing behind it. A number is pixels and anything else is passed through as CSS (`"auto"`, `"50vh"`, `"32rem"`), with `"full"` as the one shorthand.
 
@@ -273,7 +300,23 @@ grid(A, B, C, D) {
 
 The keys are `base` plus the keys of theme.breakpoints (`sm`, `md`, `lg`, `xl`).
 
-The breakpoints are the **active theme's**: its `breakpoints` over the [§4.2](#_4-2-design-tokens) defaults (`sm` 640px, `md` 768px, `lg` 1024px, `xl` 1280px) for any key it leaves out, so a theme can move `md` or add a key of its own (`wide: "1800px"`). A map resolves to the value of the widest breakpoint whose minimum width the viewport reaches, and to `base` below all of them. A grid's `cols` and `rows` take a map the same way as `gap` / `pad`. Server rendering has no viewport and serves `base` ([runtime §10.6.1](./runtime.md#_10-6-1-ssr)). Breakpoints are tried widest first by their size in px, with `rem` and `em` counted at 16px each — the initial font size a media query resolves them against — so a theme can mix units (`md: "48rem"` sits above `sm: "640px"`); a width [§4.2](#_4-2-design-tokens) does not recognise is left out of the order. The value is picked when the tile renders: resizing the window does not re-pick it until the tile next renders.
+Every shorthand ([§4.3.1](#_4-3-1-shorthand-properties)) takes one, as do `strike`, `bold` and `italic`, the props of a container ([§4.4.1](#_4-4-1-row-column)), a `grid`'s `cols` and `rows`, the sizing props ([§4.4.7](#_4-4-7-sizing)) and a `scroll`'s `max-height`, on a tile and in the block of a state ([§4.7](#_4-7-state-styles-hover-focus-etc)). The other props take one value: a `style` entry, which is CSS, and what a tile reads by itself and not as the style of its element, the `size` of an `icon` or a `spinner` and the `align` of an `overlay`. A map there is [E0201](./errors.md#e0201-type-mismatch).
+
+The breakpoints are the **active theme's**: its `breakpoints` over the [§4.2](#_4-2-design-tokens) defaults (`sm` 640px, `md` 768px, `lg` 1024px, `xl` 1280px) for any key it leaves out, so a theme can move `md` or add a key of its own (`wide: "1800px"`). A map resolves to the value of the widest breakpoint whose minimum width the viewport reaches, and to `base` below all of them. A grid's `cols` and `rows` take a map the same way as `gap` / `pad`. Breakpoints are tried widest first by their size in px, with `rem` and `em` counted at 16px each — the initial font size a media query resolves them against — so a theme can mix units (`md: "48rem"` sits above `sm: "640px"`), and a reader whose browser has a larger font reaches a `rem` width later while the order stays; a width [§4.2](#_4-2-design-tokens) does not recognise is left out of the order.
+
+The value follows the window as it is resized or rotated, with no render: the style of a tile with a map is not inline but a rule for each width it changes at, in an `@media` query. A page from a server carries the rules, so it is laid out for its window before any script runs ([runtime §10.6.1](./runtime.md#_10-6-1-ssr)). What is the same at every width stays inline. The rules rank as an inline style does: over a `class` and any other selector of the page, and under an animation. The style of a state ([§4.7](#_4-7-state-styles-hover-focus-etc)) wins over them.
+
+### 4.5.1 Hiding a Tile
+
+`hidden` takes a tile out of the layout, and away from assistive technology, while it is `true`. It is a `Bool`, or a map with one for each breakpoint, and every tile takes it but `modal`, `drawer` and `popover`, whose `open` shows and hides them ([W0222](./errors.md#w0222-unread-prop-warning)).
+
+```kumiki snippet
+row(Logo, Menu {hidden: {base: true, md: false}}, MenuButton {hidden: {md: true}})
+```
+
+The tile stays in the tree: it is still rendered, its element keeps what the reader typed in it, and it is laid out as it was once it is shown again. In an `overlay` the layer that holds it goes too, so the pointer reaches what is under it. To leave a tile out of the page, use `when` or `if`.
+
+Working example: [360-shown-by-width](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/360-shown-by-width.kumiki).
 
 ---
 
@@ -368,7 +411,9 @@ icon(name="check") {size: "md", color: "success"}
 
 ### 4.8.1 Built-in set
 
-A closed set of names ships in `@kumikijs/icons` (Heroicons v2 Solid, 24×24 single-path, fill-based). The toolchain — `@kumikijs/vite` and the `kumiki` CLI — scans compiled tiles for `icon(name=<literal>)` calls and bakes only the referenced path data into the generated `App.icons`, so apps that don't use icons pay zero bundle cost.
+A closed set of names ships in `@kumikijs/icons` (Heroicons v2 Solid, 24×24 single-path, fill-based). The toolchain — `@kumikijs/vite`, the `kumiki` CLI and the MCP server — brings the package with it, so there is nothing to install for it: it scans compiled tiles for `icon(name=<literal>)` calls and bakes only the referenced path data into the generated `App.icons`, so apps that don't use icons pay zero bundle cost.
+
+A project that installs `@kumikijs/icons` itself is drawn with the version it has. Reading that set runs the package's module, which the toolchain does only for a program that names an icon no `theme.icons` block has. The MCP server is the exception: it builds, runs and tests a program with its own set, so that it runs no module of the project; only `kumiki_check` with `strictIcons`, which judges the names, reads the project's. Where the set cannot be read, as after an incomplete install, `check`, `build` and the Vite plugin warn with the reason ([W0228](./errors.md#w0228-icon-set-missing-warning)).
 
 Names in the initial set, grouped by intent:
 
@@ -403,8 +448,6 @@ theme MyTheme = {
 ```
 
 Resolution order at render time: `theme.icons[name]` → compile-baked built-in (`App.icons[name]`) → fallback to a `[name]` placeholder. The placeholder keeps unknown names visible without crashing the render, which surfaces typos during smoke runs.
-
-Standalone apps (no `@kumikijs/icons` installed) can still use `icon(name=…)` — just register every name they need through `theme.icons`.
 
 ### 4.8.4 Strict mode
 
@@ -480,7 +523,22 @@ Deferred: multi-stop percentage keyframes, color/blur/skew properties.
 
 ## 4.10 Global CSS / Reset
 
-The runtime embeds a minimal reset CSS. Adding to it from the app side is **intentionally impossible**.
+The runtime brings a minimal reset with it, so an app looks the same in `kumiki dev`, in a build and mounted by a project of its own:
+
+| What | Has | Changed by |
+|---|---|---|
+| every tile | `box-sizing: border-box` | a `class` |
+| a `page` | `padding: 24px`, or none inside another `page` | `pad`: `page(…) {pad: 0}` reaches the edges of the window, and with `h: "100vh"` fills it without a scroll |
+| a `heading` | `margin: 0 0 12px`, or what the [theme](#_4-2-design-tokens) makes of it | the `style` prop |
+| a `button`, an `input`, a `textarea`, a `select` | the font of what it is in | `size`, `weight` |
+| a `button` | `padding: 6px 12px`, `cursor: pointer` | `pad` |
+| the page's `<body>`, when it shows the app and nothing else | `margin: 0`, `font-family: system-ui, sans-serif` | the theme's `typography.family` |
+
+They are rules of the layer `kumiki`, so the theme, the CSS of the page and the props win over them ([§4.2](#_4-2-design-tokens)), as they do over the box of a `card` and the line of a `divider`. All but the last are for the tiles alone and match nothing outside the app.
+
+The page is the app's where the app is mounted in the `<body>`, or in an element directly in it, beside which there is nothing but scripts, styles and empty `<div>`s as the app is mounted. Everywhere else the app is a part of a page that has a look of its own: that page keeps its margin and its font, and the app is in that font.
+
+Adding to the reset from the app side is **intentionally impossible**.
 
 Rationale: global CSS becomes an implicit dependency the AI cannot track. All decoration is kept self-contained in tile props.
 

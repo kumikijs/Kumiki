@@ -22,15 +22,32 @@ export function pageTitle(app: AppShape, tree: TileNode): string | undefined {
   return titleIn(tree) ?? app.meta?.title;
 }
 
+/** One naming of the document: what it reads since, and what it read before. */
+type Naming = { written: string; before: string };
+
+/** The namings in force of every app on the page, the latest last. */
+const namings: Naming[] = [];
+
+/** Takes `naming` back, and answers what the document is called without it. */
+function without(naming: Naming): string {
+  const at = namings.indexOf(naming);
+  namings.splice(at, 1);
+  const now = document.title;
+  const next = namings[at];
+  if (!next) return now === naming.written ? naming.before : now;
+  // An app that named the document over this one, and outlives it.
+  if (next.before === naming.written) next.before = naming.before;
+  return now;
+}
+
 /**
- * Names the document after the page of each tree it is told of, and as it was before for none.
+ * Names the document after the page of each tree it is told of, and as it was before for none,
+ * whichever of the apps on a page goes first.
  * `served` is whether the server wrote the page, and so may have named the document after it.
  */
 export function titlePages(app: AppShape, served: boolean): (tree: TileNode | null) => void {
-  /** The title in force, and the text the document has read since it was written. */
   let own: string | undefined;
-  let written = "";
-  let untitled = "";
+  let naming: Naming | undefined;
   let handedOver = served;
   return (tree) => {
     const title = tree ? pageTitle(app, tree) : undefined;
@@ -38,14 +55,13 @@ export function titlePages(app: AppShape, served: boolean): (tree: TileNode | nu
     handedOver = false;
     // Written only on a change, so a title the host set meanwhile stays until the page's own does.
     if (title === own) return;
-    const before = document.title;
-    if (title === undefined) {
-      if (before === written) document.title = untitled;
-    } else {
-      document.title = title;
-      written = document.title;
-      if (own === undefined) untitled = servers && before === written ? "" : before;
-    }
     own = title;
+    const before = naming ? without(naming) : document.title;
+    naming = undefined;
+    document.title = title ?? before;
+    if (title === undefined) return;
+    const written = document.title;
+    naming = { written, before: servers && before === written ? "" : before };
+    namings.push(naming);
   };
 }

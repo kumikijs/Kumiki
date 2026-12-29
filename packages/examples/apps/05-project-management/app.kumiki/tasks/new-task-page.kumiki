@@ -71,12 +71,14 @@ tile NewTaskPage
     = page(
         TopNav,
         column(
-          match currentProject(route, projects) with
-            | None    -> ProjectNotFound
-            | Some(p) -> column(
-                          link(to="/projects/{id}", params={"id": p.id.show}) {text: "< Back to " + p.name, color: "muted", size: "sm"},
-                          heading("New task in " + p.name) {size: "xl"},
-                          NewTaskForm
-                        ) {gap: "md"}
+          if not waiting.is-empty
+            then StoreNotRead
+            else match currentProject(route, projects) with
+                   | None    -> ProjectNotFound
+                   | Some(p) -> column(
+                                 link(to="/projects/{id}", params={"id": p.id.show}) {text: "< Back to " + p.name, color: "muted", size: "sm"},
+                                 heading("New task in " + p.name) {size: "xl"},
+                                 NewTaskForm
+                               ) {gap: "md"}
         ) {pad: "lg", gap: "md", max-w: 720}
       )

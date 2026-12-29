@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 const packagesDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
-/** What `npm i kumiki @kumikijs/icons` brings in of this repository, by directory. */
+/** What `npm i kumiki` brings in of this repository, by directory. */
 const INSTALLED = ["kumiki", "cli", "compiler", "runtime", "vite", "icons"] as const;
 
 type Manifest = {

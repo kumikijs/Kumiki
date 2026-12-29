@@ -59,7 +59,7 @@ slot f  : Float          = 0.0`;
           `op := match ou with | Some(id) -> Some(p) | None -> None`,
           `lp := match ou with | Some(id) -> [p] | None -> []`,
           `f := match ou with | Some(id) -> 1 | None -> 2.5`,
-          `p := match ou with | Some(id) -> "x" | None -> p`,
+          `p := match ou with | Some(id) -> "a" | None -> p`,
         ].join("; "),
         defs,
       ),
@@ -173,8 +173,8 @@ describe("a match with no declared destination has its arms' common type", () =>
   });
 
   it("has no type when one arm's value is undecidable, rather than the other arm's", () => {
-    // A `fold` from `{}` has no type, so the `None` arm is undecidable.
-    const undecided = "[p].fold({}, $2)";
+    // A record read by a computed key has no type, so the `None` arm is undecidable.
+    const undecided = '{a: p}["" + "a"]';
     expect(
       inReducer(`let v = match ou with | Some(id) -> id | None -> ${undecided}; p := v`),
     ).toEqual([]);

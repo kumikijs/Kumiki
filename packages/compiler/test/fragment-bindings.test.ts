@@ -577,6 +577,8 @@ describe("a fn named as the fragment is checked as the call it stands for", () =
       "List.fold": ["Text", "Int"],
       "List.map": ["Int"],
       "List.sort-by": ["Int"],
+      "List.to-map": ["Int"],
+      "List.group-by": ["Int"],
       "Map.filter": ["Text", "Int"],
       "Map.map": ["Text", "Int"],
       "Map.update": ["Int"],
@@ -600,7 +602,7 @@ describe("a fn named as the fragment is checked as the call it stands for", () =
         const lead = ["", method === "fold" ? '"", ' : '"k", '][fragment.index];
         const errors = (f: string) =>
           summariesOf(
-            withApp(`fn probe(${params}) = [true].fold({}, $2)
+            withApp(`fn probe(${params}) = [true, 0].head.get
 fn run(c: ${receivers[receiver]}) = c.${method}(${lead}${f})
 tile App = text("x")`),
           );
@@ -616,7 +618,7 @@ tile App = text("x")`),
 
 describe("where the lowering's reading is not certain, nothing is bound", () => {
   it("a receiver whose type is not decided", () => {
-    const defs = `${LOUD}\nfn anything(n: Int) = [n].fold({}, [$2])`;
+    const defs = `${LOUD}\nfn anything(n: Int) = [[n], 0].head.get`;
     expect(diagnostics(defs, "anything(1).map(loud($1))", "List(Text)")).not.toContain(
       "E0201 Expected Text but got Int",
     );
@@ -625,8 +627,7 @@ describe("where the lowering's reading is not certain, nothing is bound", () => 
     );
   });
 
-  it("an accumulator whose init is `{}`, which is the empty Map and the empty Set alike", () => {
-    // Typed as either, the init would refuse a fn written for the other.
+  it("an accumulator whose init is `{}` is what the fn takes, a Map or a Set", () => {
     for (const acc of ["Map(Text, Int)", "Set(Int)"]) {
       const defs = `fn step(acc: ${acc}, x: Int) -> ${acc} = acc\nslot xs : List(Int) = [1, 2]`;
       expect(diagnostics(defs, "xs.fold({}, step)", acc, "{}"), acc).toEqual([]);

@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { compile } from "@kumikijs/compiler";
 import { nodeRuntimeBundlePath, readProgram, resolveCapabilities } from "@kumikijs/compiler/node";
+import { ALL_ICONS } from "@kumikijs/icons";
 import type * as Runtime from "@kumikijs/runtime";
 import type { AppShape, EpisodeStep, RenderedSnapshot } from "@kumikijs/runtime";
 import { type FetchLike, type FixtureCursors, fixtureFetch, type HttpFixture } from "./fixture";
@@ -43,6 +44,7 @@ async function load(path: string): Promise<{ app: AppShape; runtime: typeof Runt
     runtimeSpecifier: runtimeUrl,
     exportApp: true,
     capabilities: resolveCapabilities(path),
+    icons: ALL_ICONS,
   });
   if (result.kind !== "ok") {
     throw new Error(`${path}: ${result.errors.map((e) => `${e.code} ${e.message}`).join("; ")}`);

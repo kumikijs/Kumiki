@@ -1,15 +1,18 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { declaredCli } from "@kumikijs/cli";
 import { createMarkdownRenderer, defineConfig } from "vitepress";
 import { appTableProblems } from "./app-table";
 import { escapedBacktickProblems } from "./code-spans";
 import { codeTableProblems } from "./code-table";
+import { commandLineProblems } from "./command-lines";
 import { exampleTableProblems, repeatedNumbers } from "./example-table";
 import { runTogetherProblems } from "./line-breaks";
 import { registeredTools } from "./registered-tools";
 import { sectionParityProblems } from "./section-parity";
 import { toolListProblems, toolTableProblems } from "./tool-table";
+import { verbTableProblems } from "./verb-table";
 
 // Node's ESM loader evaluates this config and cannot import the .ts entry of @kumikijs/syntax,
 // so the grammar JSON is required directly.
@@ -72,6 +75,22 @@ export default defineConfig({
     if (toolProblems.length > 0) {
       throw new Error(
         `The tables of MCP tools disagree with what @kumikijs/mcp registers:\n${toolProblems.join("\n")}`,
+      );
+    }
+    const cli = await declaredCli();
+    const verbProblems = verbTableProblems(md, site.site.locales, read, cli.verbs);
+    if (verbProblems.length > 0) {
+      throw new Error(
+        `The spec's table of CLI verbs disagrees with what @kumikijs/cli declares:\n${verbProblems.join("\n")}`,
+      );
+    }
+    // A design note may show a command the CLI does not have.
+    const documenting = site.pages.filter((page) => !/(^|\/)design\//.test(page));
+    const commandProblems = commandLineProblems(md, documenting, read, cli);
+    if (commandProblems.length > 0) {
+      throw new Error(
+        "A command line shown in a page runs as it is written; the CLI would refuse these:\n" +
+          commandProblems.join("\n"),
       );
     }
     const parity = sectionParityProblems(md, site.site.locales, site.pages, read);
@@ -139,6 +158,7 @@ export default defineConfig({
                 { text: "Thinking in Kumiki", link: "/guide/thinking-in-kumiki" },
                 { text: "Design Philosophy", link: "/guide/design-philosophy" },
                 { text: "Recipes", link: "/guide/recipes" },
+                { text: "Embedding an App", link: "/guide/embedding" },
                 { text: "Using an AI Agent", link: "/guide/ai-agents" },
                 { text: "Benchmarks", link: "/guide/benchmarks" },
                 { text: "Playground", link: "/guide/playground" },
@@ -188,6 +208,7 @@ export default defineConfig({
                 { text: "Kumiki の考え方", link: "/ja/guide/thinking-in-kumiki" },
                 { text: "設計思想", link: "/ja/guide/design-philosophy" },
                 { text: "レシピ", link: "/ja/guide/recipes" },
+                { text: "アプリを組み込む", link: "/ja/guide/embedding" },
                 { text: "AI エージェントと使う", link: "/ja/guide/ai-agents" },
                 { text: "ベンチマーク", link: "/ja/guide/benchmarks" },
                 { text: "Playground", link: "/ja/guide/playground" },

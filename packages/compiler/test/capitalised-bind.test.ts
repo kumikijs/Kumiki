@@ -113,7 +113,7 @@ describe("a capitalised bind of an effect's outcome is E0130 at the bind", () =>
   const on = (trigger: string): string =>
     withApp(
       `slot n : Int = 0
-effect load cap=storage.read in=Text out=Result(Option(Text), Text) map-request={key: $1, decode: Decoder.Json(Text)}
+effect load cap=storage.read in=Text out=Result(Option(Text), Text) map-request={key: $1, decode: Decoder.Text}
 reducer loaded on=${trigger} do= n := 1
 tile App = column(text(n.show))`,
       { caps: "storage.read" },

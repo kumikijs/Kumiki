@@ -8,8 +8,18 @@ import { freshRoot } from "./helpers/dom.ts";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** `slot contact : Text where email`, an input bound to it, and its error tile. */
-function makeApp(): AppShape {
+type Live = AppShape["live"];
+
+const field = (live: Live): TileNode => ({
+  kind: "input",
+  bind: "contact",
+  value: String(live?.contact ?? ""),
+});
+
+/** `slot contact : Text where email`, and by default an input bound to it and its error tile. */
+function makeApp(
+  body: (live: Live) => TileNode[] = (live) => [field(live), { kind: "error", field: "contact" }],
+): AppShape {
   const app: AppShape = bareApp({
     slots: {
       contact: {
@@ -32,20 +42,18 @@ function makeApp(): AppShape {
         apply: () => ({ slots: { contact: "reset@example.com" }, emits: [] }),
       },
     ],
-    root: () => ({
-      kind: "column",
-      children: [
-        { kind: "input", bind: "contact", value: String(app.live?.contact ?? "") },
-        { kind: "error", field: "contact" },
-      ],
-    }),
+    root: () => ({ kind: "column", children: body(app.live) }),
   });
   return app;
 }
 
-function mountApp(): { app: MountedApp; input: HTMLInputElement; error: () => string } {
+function mountApp(body?: Parameters<typeof makeApp>[0]): {
+  app: MountedApp;
+  input: HTMLInputElement;
+  error: () => string;
+} {
   const root = freshRoot();
-  const app = makeApp();
+  const app = makeApp(body);
   mount(app, root);
   const input = root.querySelector("input") as HTMLInputElement;
   const error = () => (root.querySelector('[data-kumiki-tile="error"]')?.textContent ?? "").trim();
@@ -86,6 +94,18 @@ describe("a bind its refinement refuses", () => {
     // then about what the field shows now.
     app._dispatch("reset", {});
     expect(input.value).toBe("reset@example.com");
+    expect(error()).toBe("");
+  });
+
+  it("says so no longer once a render has drawn the page without the field", () => {
+    const { app, input, error } = mountApp((live) => [
+      { kind: "error", field: "contact" },
+      live?.saved ? { kind: "text", text: "Saved" } : field(live),
+    ]);
+    type(input, "ada@examplecom");
+    expect(error()).toBe("Invalid email format");
+    app._dispatch("save", {});
+    expect(input.isConnected).toBe(false);
     expect(error()).toBe("");
   });
 });
@@ -200,6 +220,15 @@ function mountControl(c: ControlCase): {
         event: { kind: "ui", ev: "click" },
         apply: () => ({ slots: { f: c.resetTo }, emits: [] }),
       },
+      {
+        name: "restore",
+        event: { kind: "ui", ev: "click" },
+        apply: () => ({
+          slots: { f: c.meta.value },
+          emits: [],
+          written: [{ slot: "f", path: [] }],
+        }),
+      },
     ],
     root: () =>
       ({
@@ -228,7 +257,96 @@ describe("a refused bind is judged by what its control shows", () => {
       expect(app.live.f).toEqual(c.resetTo);
       expect(error()).toBe("");
     });
+
+    it(`${c.name}: shows the slot's value again once a reducer writes it, as the slot held it`, () => {
+      const { app, control, error } = mountControl(c);
+      const shown = (): unknown =>
+        "value" in control ? (control as HTMLInputElement).value : control.textContent;
+      const before = shown();
+      c.refuse(control);
+      expect(shown()).not.toBe(before);
+      app._dispatch("restore", {});
+      expect(shown()).toBe(before);
+      expect(error()).toBe("");
+      // The next refusal is the user's again.
+      c.refuse(control);
+      app._dispatch("save", {});
+      expect(shown()).not.toBe(before);
+      expect(error()).toBe(c.message);
+    });
+
+    it(`${c.name}: shows the slot's value again once the host sets it, as the slot held it`, () => {
+      const { app, control, error } = mountControl(c);
+      c.refuse(control);
+      app._setSlot("f", c.meta.value);
+      expect(error()).toBe("");
+    });
   }
+});
+
+describe("a radio the slot refused", () => {
+  it("gives the choice back to the one the slot holds", () => {
+    const radio = (value: number) => ({
+      kind: "radio",
+      group: "size",
+      bind: "f",
+      value,
+      selected: app.live?.f === value,
+      props: {},
+    });
+    const app: AppShape = bareApp({
+      slots: {
+        f: {
+          value: 1,
+          refine: (v) => typeof v === "number" && v <= 5,
+          refineKind: "between",
+          refineArgs: [0, 5],
+        },
+      },
+      reducers: [
+        {
+          name: "restore",
+          event: { kind: "ui", ev: "click" },
+          apply: () => ({ slots: { f: 1 }, emits: [], written: [{ slot: "f", path: [] }] }),
+        },
+      ],
+      root: () => ({ kind: "column", children: [radio(1), radio(9)] }) as TileNode,
+    });
+    const root = freshRoot();
+    mount(app, root);
+    const [one, nine] = [...root.querySelectorAll("input")] as [HTMLInputElement, HTMLInputElement];
+    nine.click();
+    expect([one.checked, nine.checked]).toEqual([false, true]);
+    expect(app.live?.f).toBe(1);
+
+    (app as MountedApp)._dispatch("restore", {});
+
+    expect([one.checked, nine.checked]).toEqual([true, false]);
+  });
+});
+
+describe("two controls bound to one place", () => {
+  it("shows in one what the other writes, over a text the slot refused", () => {
+    const app: AppShape = bareApp({
+      slots: { f: { value: "ada@example.com", ...email } },
+      root: () => ({
+        kind: "column",
+        children: [
+          { kind: "input", bind: "f", value: String(app.live?.f) },
+          { kind: "input", bind: "f", value: String(app.live?.f) },
+        ],
+      }),
+    });
+    const root = freshRoot();
+    mount(app, root);
+    const [one, other] = [...root.querySelectorAll("input")] as [
+      HTMLInputElement,
+      HTMLInputElement,
+    ];
+    type(one, "ada@");
+    type(other, "ada@example.com");
+    expect(one.value).toBe("ada@example.com");
+  });
 });
 
 describe("a refused bind into a slot gated by a predicate inside its type", () => {

@@ -10,11 +10,11 @@ export function registerRename(program: Command): string {
   program
     .command("rename")
     .description("Rename a definition")
-    .argument("[file]", PROGRAM_ARG)
-    .argument("[qname]", "qualified name")
-    .argument("[new-name]", "new bare name")
+    .argument("<file>", PROGRAM_ARG)
+    .argument("<qname>", "qualified name")
+    .argument("<new-name>", "new bare name")
     .allowExcessArguments(false)
-    .action((file: string | undefined, qname: string | undefined, newName: string | undefined) => {
+    .action((file: string, qname: string, newName: string) => {
       if (!file || !qname || !newName) exitWithUsage(USAGE);
       const path = sourceFileArg(file);
       printOrExit(() => describeEdit(renameDef(path, qname, newName, WARN_SKIPPED)));

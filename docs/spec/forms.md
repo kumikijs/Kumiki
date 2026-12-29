@@ -54,7 +54,7 @@ reducer editTodo
 |---|---|
 | `input` | `Text` (`type=text/email/password/url/search/tel`, or any other field whose value is the text typed: `number/date/datetime-local/time/month/week/color`), `Int`/`Float` (`type=number`), `Time` (`type=date/datetime-local`) |
 | `textarea` | `Text` |
-| `editable` | `Text` (written back as the field's plain-text `textContent`) |
+| `editable` | `Text` (the field's text, with a `"\n"` for each line break) |
 | `select` | Any (a type the `value` of each of `options` is assignable to) |
 | `slider` | `Int` / `Float` (an `Int` with a whole `min` and `step`) |
 | `check` / `switch` | `Bool` |
@@ -72,14 +72,16 @@ A `select` shows the option whose `value` equals the bound value and writes the 
 
 For `slot draft : Text where len-lt(280)`, when the input exceeds 280 characters the value is **refused**: the slot keeps the last value it accepted. There is one mode, and it is deliberately quiet — a half-typed value is expected, not a defect, so nothing is reported. A refinement violation on the **assignment** path (`draft := …` inside a reducer) is the opposite case — it discards the whole reducer batch and is reported, see [batching](./runtime.md#a-batch-commits-all-or-nothing).
 
-The control keeps what was typed, so the field and the slot disagree until the field is edited to a value the slot accepts. `error(field=draft)` speaks for **what the field shows** ([§5.7.1](#_5-7-1-refinement-violation-of-an-individual-field)): while the field shows a value the refinement refused, the message is that value's. A reducer that rewrites the slot moves the field with it, and the message then follows the slot again. The same holds for text a bound `Int`, `Float` or `Time` cannot read at all ([§5.1.1](#_5-1-1-elements-that-support-bind)), on a slot with a refinement or without one: its message is the reading's, and comes before any refinement's. So the field shows a value the slot does not hold only together with the message saying why. Two refinements of that rule: the field in question is the one in the same view — with one app mounted into several hosts ([runtime.md §10.9](./runtime.md#_10-9-runtime-api-for-embedding)), each view's `error(field=…)` speaks for its own view's field, which in every other view still shows the slot's value; and during an IME composition the message is settled once, when the composition ends, not re-derived for every intermediate value the composition passes through.
+The slot's declared default is not refused, whatever its type says ([Runtime §10.3.3](./runtime.md#a-write-may-put-the-default-back)): emptying a field whose slot starts out as `""` puts `""` back, and `error(field=…)` shows the message a pristine field has.
+
+The control keeps what was typed, so the field and the slot disagree until the field is edited to a value the slot accepts. `error(field=draft)` speaks for **what the field shows** ([§5.7.1](#_5-7-1-refinement-violation-of-an-individual-field)): while the field shows a value the refinement refused, the message is that value's. A reducer that gives the field's place a value of its own moves the field with it, and the message then follows the slot again, whether or not that is the value the slot held already: `draft := {name: "", email: ""}` empties a field that shows `foo` over an empty `draft.email`. One that only carries over what the slot holds there, as `draft := draft.copy(name = …)` does for `draft.email`, and as `title := title.trim` does, leaves the field alone unless the slot's value there changes. The same holds for text a bound `Int`, `Float` or `Time` cannot read at all ([§5.1.1](#_5-1-1-elements-that-support-bind)), on a slot with a refinement or without one: its message is the reading's, and comes before any refinement's. So the field shows a value the slot does not hold only together with the message saying why. Two refinements of that rule: the field in question is the one in the same view — with one app mounted into several hosts ([runtime.md §10.9](./runtime.md#_10-9-runtime-api-for-embedding)), each view's `error(field=…)` speaks for its own view's field, which in every other view still shows the slot's value; and during an IME composition the message is settled once, when the composition ends, not re-derived for every intermediate value the composition passes through.
 
 ```kumiki snippet
 input(bind=draft)
 error(field=draft)
 ```
 
-A `strict` prop, which an earlier revision of this section specified as a second mode (take the refused value and turn a form-level `valid` flag false), is [E0219](./errors.md#e0219-bind-strict-prop). Nothing ever read that flag, and a slot that holds a value its own type refuses is what every other path to it is built to prevent.
+A `strict` prop, which an earlier revision of this section specified as a second mode (take the refused value and turn a form-level `valid` flag false), is [E0219](./errors.md#e0219-bind-strict-prop). Nothing ever read that flag, and a slot that holds a value its own type refuses, other than the default it starts out with, is what every other path to it is built to prevent.
 
 ---
 
@@ -140,7 +142,33 @@ Do not write `onSubmit` on the form itself. For the submit handler, write `ui.su
 - Fires by clicking `button(type="submit")`, or by pressing the Enter key in an `input`
 - A click reducer on that button — `ui.click` on it, one lifted onto it from a tile that wraps it, or an `onClick=` argument — is independent of the submit: clicking the button runs the click reducer **and** submits the form. Nothing a click reducer is bound to cancels the click, so `type` is the one thing here a click reducer can't replace: a click reducer never keeps a button inside a form from submitting it, and `type="button"` does. (A `disabled` or `loading` button does not submit either: it is disabled, so it is never activated.)
 - `type` is one of `submit` / `button` / `reset`, written through to the DOM verbatim, and is only meaningful inside a form. A button that does **not** write one keeps the HTML default, which is `submit` — so a button inside a form that is not meant to submit it must say `type="button"`. A literal outside the three is [E0201](./errors.md#e0201-type-mismatch): an invalid `type` attribute resolves to `submit`, so the typo submits
-- A `type="reset"` button with a click reducer runs the reducer **and** resets the form, which puts the fields' DOM values back to their defaults but leaves the `bind`ed slots as they were — nothing listens for `reset`. To clear a form, write the slots in a reducer on a `type="button"` button
+- A `type="reset"` button with a click reducer runs the reducer **and** resets the form, which puts the fields' DOM values back to their defaults but leaves the `bind`ed slots as they were — nothing listens for `reset`. To clear a form, write the slots in a reducer on a `type="button"` button, or in the one the submit runs ([§5.2.3](#_5-2-3-clearing-a-form-and-adding-an-empty-row))
+
+### 5.2.3 Clearing a Form, and Adding an Empty Row {#_5-2-3-clearing-a-form-and-adding-an-empty-row}
+
+A field starts out empty, and the rules on its type may refuse an empty value. The slot's declared default is not held to them, and a write may put it back ([Runtime §10.3.3](./runtime.md#a-write-may-put-the-default-back)), so the reducer that uses what was typed also clears the form:
+
+```kumiki fragment
+type Member = {name: Text where nonempty, email: Text where email}
+
+slot members : List(Member) = []
+slot draft   : Member       = {name: "", email: ""}
+
+reducer add on=ui.submit(MemberForm)
+    do= members := members.push(draft)
+        draft   := {name: "", email: ""}
+
+tile MemberForm = form(column(
+    input(bind=draft.name,  id="name"),  error(field=draft.name),
+    input(bind=draft.email, id="email"), error(field=draft.email),
+    button(text="Add", type="submit")))
+```
+
+Each field is judged on its own, so a reducer may fill in one (`draft.name := profile.name`) while the others are still empty.
+
+**An empty row.** `members` takes no `{name: "", email: ""}`: its default holds no row, so nothing says that one may be empty, and code that reads a `Member` from it may rely on its rules. Keep the row being written in a slot of its own, as `draft` above, and add it once it is submitted. Where rows are edited in place and one may stay unfinished, that is another type: declare the rows without the rules (`type MemberRow = {name: Text, email: Text}`) and make `Member`s of them where they are used. A literal that a row's rules refuse is [E0247](./errors.md#e0247-refused-literal).
+
+Working example: [349-add-and-clear-a-form](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/349-add-and-clear-a-form.kumiki).
 
 ---
 
@@ -149,7 +177,7 @@ Do not write `onSubmit` on the form itself. For the submit handler, write `ui.su
 | prop | Type | Meaning |
 |---|---|---|
 | `bind` | slot, or a path into one ([§5.1](#_5-1-two-way-binding-of-individual-inputs)) | Two-way binding |
-| `value` | expr | One-way value (instead of `bind`; updated in a reducer) |
+| `value` | expr | One-way value (instead of `bind`; updated in a reducer, [§5.3.4](#_5-3-4-one-way-value)) |
 | `onChange` | reducer name | Reducer called when the value changes |
 | `onInput` | reducer name | Called on the input event (more frequent than onChange) |
 | `placeholder` | `Text` | Placeholder (`input` / `textarea` / `select`) |
@@ -201,10 +229,10 @@ A control with `auto-focus=true` takes the focus when it appears:
 
 - when the app mounts it, on the first render, when the route's path changes, or as a `when`, an `if` or a `match` comes to show it;
 - when the `modal`, `drawer` or `popover` it is in opens, each time;
-- when its `auto-focus` turns `true`;
+- when its `auto-focus` turns `true`, or the `hidden` of a tile it is in turns `false`;
 - when it takes the place of a control with another `id`, or bound to another slot, as the field of a wizard's next step does.
 
-It takes the focus once each time. A render that updates the control, or that makes it anew where it stood because something beside it came or went, leaves the focus where the user has put it, and so does a change of theme.
+It takes the focus once each time. A render that updates the control, or that makes it anew where it stood because something beside it came or went, leaves the focus where the user has put it, and so does a change of theme, or a window made wider than a breakpoint at which the control is `hidden`.
 
 Of several that appear together, the first in the document that can take the focus has it: one that is disabled, or inside a closed overlay, is passed over. A control that a `tile.mount` reducer brings on screen, such as one in a `modal` it opens, comes before those of the render the tile mounted in. When the app is mounted in several places, the controls in the one that has the focus come first.
 
@@ -214,22 +242,60 @@ A served page ([Runtime §10.6.1](./runtime.md#_10-6-1-ssr)) does not carry `aut
 
 ---
 
+### 5.3.4 One-way `value`
+
+A control given its value with `value=` rather than `bind=` shows that value and writes nothing. What the user does to it goes to the reducer on its event, and the reducer decides what becomes of it:
+
+```kumiki fragment
+tile Topping in=Text = check(value=toppings.has($1), label=$1) {name: $1}
+
+reducer pick on=ui.change(Topping)
+    do= if toppings.has($el.name) || toppings.size < 2
+          then toppings := toppings.toggle($el.name)
+```
+
+Once the event has been handled, the control shows the value its tile was last rendered with. A third topping ticked above is refused, so its box is empty again. The same holds when no reducer wrote anything, when one wrote another value than the one chosen, and when no reducer listens at all. The `selected` of a `radio` and the `text` of an `editable` are one-way values too, and refusing the choice of a `radio` chooses the one of its `group` that was chosen before.
+
+When that is depends on the control:
+
+| Control | Shows its value again |
+|---|---|
+| `check`, `switch`, `radio`, `select` | after each change |
+| `slider` | after each change, and once it is let go while it is being dragged |
+| `input`, `textarea`, `editable` with a `ui.input` reducer (or an `onInput`) | after each input, or once an input method has composed the word |
+| `input`, `textarea`, `editable` without one | when the user leaves the field, after its `ui.change` reducer |
+
+A field keeps what is typed until the user leaves it when nothing listens for each input, so a reducer on `ui.change` receives the whole text. A render that gives the field another `placeholder`, but no other value, leaves the text there too. Text put back leaves the caret, and what is selected, between the characters it was between. A number is left as it is written while it reads as the value, as `1.0` does on the way to `1.05`, and so is a number, date or time the user is part of the way through typing, or has emptied to type another, until they leave the field.
+
+A control given neither a `bind` nor a value holds what the user gives it, and the program does not change it: a render that gives its tile another `placeholder` leaves the text there. A `select` whose chosen option is no longer among its `options` shows its `placeholder`, or its first option without one. A bound control that shows a value its slot refused keeps it, with the message of the refinement ([§5.1.2](#_5-1-2-handling-of-refinement)).
+
+Working example: [417-one-way-value-follows-the-slot](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/417-one-way-value-follows-the-slot.kumiki).
+
 ## 5.4 Delivering Individual Input Events to a reducer
 
 When `bind` is not enough (e.g., you want to run custom processing on every input), wrap that input in a **dedicated small tile** and receive `ui.input` / `ui.change`:
 
 ```kumiki fragment
-slot pw  : Text                   = ""
-slot pw2 : Text                   = ""
-slot pwError : Option(Text)       = None
+slot query : Text       = ""
+slot hits  : List(Text) = []
 
-tile Pw1Input = input(bind=pw,  type="password")
-tile Pw2Input = input(bind=pw2, type="password")
+effect search cap=http.get
+              in=Text
+              out=Result(List(Text), HttpError)
+              policy=debounce(200ms)
+              map-request={url: "/api/search", query: {"q": $1}, decode: Decoder.Json(List(Text))}
 
-reducer validatePw
-    on=ui.input(Pw2Input)
-    do= pwError := if pw == pw2 then None else Some("Passwords don't match")
+tile SearchInput = input(bind=query, type="search", aria-label="Search")
+
+reducer searchTyped on=ui.input(SearchInput)  do= emit search(query)
+reducer found       on=search.ok($hits, $sent) do= if $sent == query then hits := $hits
 ```
+
+`query` holds the new text by the time the reducer runs: a `bind` writes ahead of the event it came with.
+
+`debounce` holds a request back while the typing goes on, and does not stop one already sent. The answers may arrive in another order than the requests went, so `found` keeps only the one for the text the field still holds.
+
+A value that other slots determine needs no event. Work it out where it is used: a slot that a reducer writes on the input of one field is out of date once the other field changes ([§5.6.1](#_5-6-1-cross-form-example)).
 
 `ui.input(TileName)` receives events from the **root element** rendered by the TileName tile. For a composite tile, to target something other than the root element, split it into finer tiles.
 
@@ -259,7 +325,7 @@ tile FilterSelect = select(
 |---|---|---|
 | `bind=<slot>` | `bind=filter` | Directly tied to a single slot. Updates the slot automatically on change |
 | `bind=<path>` | `bind=draft.priority`, `bind=issues[id].status` | Bind to a path into a slot: a field, `.get` or an index. Immutable update via `_setPath` |
-| `value=<expr>` | `value=issues[id].status` | **Read-only display**. Handle change yourself in a `ui.change(SelectTile)` reducer |
+| `value=<expr>` | `value=issues[id].status` | **One-way**: shows the value and writes nothing ([§5.3.4](#_5-3-4-one-way-value)). Handle change yourself in a `ui.change(SelectTile)` reducer |
 
 In the `value=` form, on a change event the reducer subscribing to `ui.change(<SelectTile>)` is called, and you can receive the selected variant value via `$event.value`:
 
@@ -328,37 +394,44 @@ The two write paths differ in how loud they are, and a `bind` is further judged 
 - **Assignment** (`age := …` in a reducer) discards the whole batch and reports it — no slot written, no effect emitted ([Runtime §10.3.3](./runtime.md#_10-3-3-batching)).
 - **`bind`** refuses the value for that field alone and reports nothing, because a half-typed value is expected rather than a defect. The field keeps showing it, and `error(field=…)` renders its message ([§5.1.2](#_5-1-2-handling-of-refinement)).
 
-Neither gates the **declared default**: `slot email : Email = ""` starts out holding a value its own refinement rejects, which is what puts a message on a pristine form ([§5.7.1](#_5-7-1-refinement-violation-of-an-individual-field)).
+Neither gates the **declared default**: `slot email : Email = ""` starts out holding a value its own refinement rejects, which is what puts a message on a pristine form ([§5.7.1](#_5-7-1-refinement-violation-of-an-individual-field)), and both can put it back ([§5.2.3](#_5-2-3-clearing-a-form-and-adding-an-empty-row)).
 
 A `bind` into part of a slot — `input(bind=form.age)`, `input(bind=draft.nick.get)` — is judged **at the path it writes**: the predicates along that path, on the slot's own type included, and every one below where it ends. A predicate on a sibling is not on that path, so a sibling that fails does not refuse the write. That is what lets a record whose default fails several fields be filled in any order. The field that shows a refused value is laid over the slot as it is now when `error(field=…)` judges it, so a sibling written afterwards does not bring back a message that field no longer deserves. A control bound to the whole slot shows the value the fields bound into it sit in, so when both show refused values the slot's is laid first and the fields' over it.
 
 ### 5.6.1 Cross-Form Example
 
-```kumiki snippet
-slot pw  : Text  = ""
-slot pw2 : Text  = ""
-slot pwError : Option(Text) = None
+```kumiki fragment
+slot pw  : Text volatile = ""
+slot pw2 : Text volatile = ""
 
-fn validatePassword(p1: Text, p2: Text) -> Option(Text)
-   = if p1 == p2 then None else Some("Passwords don't match")
+fn matching(first: Text, second: Text) -> Bool = first == second
 
-tile Pw2Input = input(bind=pw2, type="password")
+effect signUp cap=http.post
+              in={password: Text}
+              out=Result(Unit, HttpError)
+              map-request={url: "/api/sign-up", body: Json($1), decode: Decoder.None}
 
-reducer onPw2Change
-    on=ui.input(Pw2Input)
-    do= pwError := validatePassword(pw, pw2)
+reducer doSignup
+    on=ui.submit(SignupForm)
+    do= if matching(pw, pw2) then emit signUp({password: pw})
 
-tile SignupForm
-    = form(
-        column(
-          input(bind=pw, type="password"),
-          Pw2Input,
-          when(pwError.is-some,
-            text(pwError.get) {color: "danger"}),
-          button(text="Sign up", type="submit", disabled=pwError.is-some)))
-
-reducer doSignup on=ui.submit(SignupForm) do= ...
+tile SignupForm = form(
+    column(
+        input(bind=pw, type="password", required=true)
+          {id: "pw", aria-label: "Password", auto-complete: "new-password"},
+        input(bind=pw2, type="password", required=true)
+          {id: "pw2", aria-label: "Password again", auto-complete: "new-password"},
+        when(pw2 != "" && not matching(pw, pw2),
+          text("Passwords don't match") {color: "danger"}),
+        button(text="Sign up", type="submit", disabled=not matching(pw, pw2)) {id: "send"}
+    ) {gap: "sm"}
+)
 ```
+
+- The mismatch is worked out from both slots wherever it is needed, so an edit to either field moves the message and the button. A slot written on the `ui.input` of the second field would not notice the first one changing later.
+- The submit asks again. The disabled button is for the visitor to see, and not every submit of a form goes through it.
+
+Working example: [341-password-confirmation](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/341-password-confirmation.kumiki).
 
 ---
 

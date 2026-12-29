@@ -94,7 +94,7 @@ slot n : Int   = 3`;
     expect(
       reducerCodes(
         `type Volume = nominal Int where between(0, 11)\nslot v : Volume = 5`,
-        `v := 50`,
+        `v := v + 45`,
       ),
     ).toEqual([]);
     expect(appCodes(`slot e : Email = "not-an-email"`)).toEqual([]);

@@ -79,7 +79,7 @@ type Step = { navigate: string } | { clickText: string };
 /** Asserts nothing about errors, so a case that expects a reported loop can read it. */
 async function walkIn(src: string, initialPath: string, steps: Step[]): Promise<StepResult[]> {
   const app = await loadSource(src, ["nav.push", "nav.back"]);
-  const scripted = steps.length > 0 ? steps.map((s) => ({ do: s })) : [{}];
+  const scripted = steps.length > 0 ? steps.map((s) => ({ do: s })) : [{ expect: {} }];
   const report = await withRoot((root) =>
     runScenario(app, root, { steps: scripted }, { router: "memory", initialPath }),
   );

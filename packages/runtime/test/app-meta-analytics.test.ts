@@ -79,9 +79,9 @@ function trackingApp(analytics: NonNullable<AppShape["analytics"]>, event: strin
       track: {
         name: "track",
         cap: "analytics.send",
-        invoke: async (input, caps) => {
+        invoke: async (input, caps, signal) => {
           const p = caps.provider("analytics.send");
-          if (p) return p(input, caps);
+          if (p) return p(input, caps, signal);
           return { kind: "err", value: { message: "no provider" } };
         },
       },

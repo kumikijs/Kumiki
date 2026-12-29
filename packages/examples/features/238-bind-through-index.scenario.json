@@ -16,7 +16,7 @@
     },
     {
       "label": "a box bound through it writes its own field of that element",
-      "do": { "click": "#done input" },
+      "do": { "click": "#done" },
       "expect": {
         "noErrors": true,
         "domIncludes": ["rows=oat milk/true/1,eggs/false/6"]

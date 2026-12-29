@@ -1,0 +1,56 @@
+{
+  "effects": {
+    "search": [
+      {
+        "outcome": "err",
+        "value": {
+          "status": 503,
+          "message": "Service Unavailable",
+          "body": { "_tag": "Some", "_0": "busy" }
+        }
+      },
+      { "outcome": "ok", "value": "kumiki: 12 pages" },
+      { "outcome": "ok", "value": "k: 4,800 pages" }
+    ]
+  },
+  "steps": [
+    {
+      "label": "nothing is asked before something is typed",
+      "expect": { "noErrors": true, "state": { "query": "", "found": "nothing yet" } }
+    },
+    {
+      "label": "the request for the first query goes out, and waits 400ms to ask a busy server again",
+      "do": { "fill": "#query", "value": "k" },
+      "expect": { "noErrors": true, "state": { "query": "k" } }
+    },
+    {
+      "label": "it has no answer yet",
+      "do": { "wait": 150 },
+      "expect": { "noErrors": true, "state": { "found": "nothing yet", "failed": 0 } }
+    },
+    {
+      "label": "the next query is typed meanwhile",
+      "do": { "fill": "#query", "value": "kumiki" },
+      "expect": { "noErrors": true, "state": { "query": "kumiki", "found": "nothing yet" } }
+    },
+    {
+      "label": "and answered at once",
+      "do": { "wait": 150 },
+      "expect": {
+        "noErrors": true,
+        "state": { "found": "kumiki: 12 pages" },
+        "domIncludes": ["Found: kumiki: 12 pages"]
+      }
+    },
+    {
+      "label": "the first request has been given up: it brings neither its answer nor a failure",
+      "do": { "wait": 500 },
+      "expect": {
+        "noErrors": true,
+        "state": { "query": "kumiki", "found": "kumiki: 12 pages", "failed": 0 },
+        "domIncludes": ["Found: kumiki: 12 pages", "Failed: 0"],
+        "domExcludes": ["k: 4,800 pages"]
+      }
+    }
+  ]
+}

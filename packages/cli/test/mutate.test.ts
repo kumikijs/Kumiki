@@ -14,6 +14,7 @@ import {
   patchRevert,
   readOpLog,
   removeDef,
+  removeDefs,
   renameDef,
   replaceDef,
   viewDef,
@@ -21,7 +22,7 @@ import {
 import { check } from "@kumikijs/compiler";
 import { app } from "@kumikijs/examples";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addDefs, removeSet } from "../src/mutate/verbs.ts";
+import { addDefs } from "../src/mutate/verbs.ts";
 import { writeLockPath } from "../src/write-lock.ts";
 import { NO_PROGRAM, renamed, seed, seedCopy } from "./helpers/files.ts";
 import { lastOp } from "./helpers/op-log.ts";
@@ -205,6 +206,7 @@ describe("describeEdit: the report an edit gives of itself", () => {
       op: "remove",
       qname: "slot.count",
       opId: "op_0001",
+      remaining: [],
       removed: ["slot.count", "slot.step", "app.Counter", "tile.App"],
       cascaded: ["app.Counter", "tile.App"],
     });
@@ -217,17 +219,27 @@ describe("describeEdit: the report an edit gives of itself", () => {
 
   it.each([
     [
-      { op: "remove", qname: "app.Counter", opId: "op_0", removed: ["app.Counter"], cascaded: [] },
+      {
+        op: "remove",
+        qname: "app.Counter",
+        opId: "op_0",
+        remaining: [],
+        removed: ["app.Counter"],
+        cascaded: [],
+      },
       "removed app.Counter  (op_0)",
     ],
-    [{ op: "add", qname: "slot.step", opId: "op_1" }, "added slot.step  (op_1)"],
+    [{ op: "add", qname: "slot.step", opId: "op_1", remaining: [] }, "added slot.step  (op_1)"],
     [
-      { op: "replace", qname: "slot.step", opId: "op_2", dropped: [] },
+      { op: "replace", qname: "slot.step", opId: "op_2", remaining: [], dropped: [] },
       "replaced slot.step  (op_2)",
     ],
-    [{ op: "edit", qname: "reducer.inc", opId: "op_3" }, "edited reducer.inc  (op_3)"],
     [
-      { op: "rename", qname: "slot.step", newName: "stride", opId: "op_4" },
+      { op: "edit", qname: "reducer.inc", opId: "op_3", remaining: [] },
+      "edited reducer.inc  (op_3)",
+    ],
+    [
+      { op: "rename", qname: "slot.step", newName: "stride", opId: "op_4", remaining: [] },
       "renamed slot.step -> stride  (op_4)",
     ],
   ] satisfies [EditReport, string][])("reports %o on one line", (report, line) => {
@@ -268,7 +280,7 @@ describe("describeEdit: the report an edit gives of itself", () => {
   ])("$verb returns the report of the op it logged", ({ run, report }) => {
     const file = seedCopy(COUNTER);
     const returned = run(file);
-    expect(returned).toEqual({ ...report, opId: lastOp(file)["op-id"] });
+    expect(returned).toEqual({ ...report, opId: lastOp(file)["op-id"], remaining: [] });
   });
 
   it("reports a real cascade off what removeDef returned", () => {
@@ -302,14 +314,14 @@ describe("parallel op merge", () => {
   });
 });
 
-describe("the write verbs history replays, called outside any write lock", () => {
+describe("a write verb called outside any write lock", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
   it.each([
     ["addDefs", (path: string) => addDefs(path, [{ layer: "slot", name: "extra", body: "N = 0" }])],
-    ["removeSet", (path: string) => removeSet(path, ["tile.ResetBtn"], false)],
+    ["removeDefs", (path: string) => removeDefs(path, ["tile.ResetBtn"], false)],
   ] as const)("%s takes the write lock itself, so it waits on a writer holding it", (_, verb) => {
     vi.stubEnv("KUMIKI_WRITE_LOCK_WAIT_MS", "200");
     const path = seedCopy(COUNTER);

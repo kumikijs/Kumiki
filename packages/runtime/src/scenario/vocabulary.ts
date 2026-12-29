@@ -1,5 +1,6 @@
 import type { ControlVerb } from "../control-check.ts";
 import { shownResult } from "../core/shown-result.ts";
+import { didYouMean, noEffectNamed } from "../dispatch-check.ts";
 
 /** One thing a scenario step does to the app, at either tier. Exactly one field names the action. */
 export type Action =
@@ -23,21 +24,28 @@ export type Action =
 /** One thing a browser-tier step does to the page: every {@link Action}, and setting a property. */
 export type BrowserAction = Action | { setProperty: string; property: string; value: unknown };
 
+/** One text, or several: a single one is written without a list around it. */
+export type Texts = string | readonly string[];
+
+/** The texts an assertion names. */
+export const textsOf = (texts: Texts | undefined): readonly string[] =>
+  typeof texts === "string" ? [texts] : (texts ?? []);
+
 type CommonExpect = {
-  /** No runtime errors since the previous step. */
+  /** No runtime errors since the previous step. `false` asks for nothing, and is refused. */
   noErrors?: boolean;
-  actionErrorIncludes?: string[];
+  actionErrorIncludes?: Texts;
   /** Partial match against the slot state (slot name or dotted path → expected value). */
   state?: Record<string, unknown>;
   /** Substrings that must appear in the rendered text: the mounted roots' and the runtime overlays'. */
-  domIncludes?: string[];
+  domIncludes?: Texts;
   /** Substrings that must NOT appear in the rendered text, read as `domIncludes` reads it. */
-  domExcludes?: string[];
+  domExcludes?: Texts;
 };
 
 /** Assertions a headless step evaluates against the snapshot taken after it. */
 export type Expect = CommonExpect & {
-  errorIncludes?: string[];
+  errorIncludes?: Texts;
   /** Whether an `error-boundary` caught a panic since the previous step. */
   boundaryFired?: boolean;
 };
@@ -47,16 +55,18 @@ export type BrowserExpect = CommonExpect & {
   /** A CSS selector that must be the focused element. */
   focused?: string;
   /** Text that must be actually visible (computed style, not just present). */
-  visible?: string[];
+  visible?: Texts;
   /** Text that must NOT be visible. */
-  hidden?: string[];
+  hidden?: Texts;
   /** Selectors whose element must carry a running animation. */
-  animating?: string[];
+  animating?: Texts;
   /** Selector → DOM property → expected value. */
   elementState?: Record<string, Record<string, unknown>>;
 };
 
 export type ScenarioStep<A = Action, E = Expect> = { label?: string; do?: A; expect?: E };
+
+const STEP_KEYS = ["label", "do", "expect"] as const satisfies readonly (keyof ScenarioStep)[];
 
 const SCRIPT_OUTCOMES = ["ok", "err"] as const;
 
@@ -71,6 +81,15 @@ type ActionKind<A> = A extends unknown ? keyof A : never;
 const ACTION_MODIFIERS = ["payload", "value", "property"] as const;
 
 type Modifier = (typeof ACTION_MODIFIERS)[number];
+
+/** The fields each action kind takes beside its own; a kind that is not here takes none. */
+const TAKES: Readonly<Record<string, readonly Modifier[]>> = {
+  dispatch: ["payload"],
+  key: ["value"],
+  fill: ["value"],
+  choose: ["value"],
+  setProperty: ["property", "value"],
+};
 
 export const HEADLESS_ACTION_KEYS = [
   "dispatch",
@@ -127,6 +146,7 @@ type _BrowserActionsCovered = Covers<Verb<BrowserAction>, (typeof BROWSER_ACTION
 type _HeadlessExpectsCovered = Covers<keyof Expect, (typeof HEADLESS_EXPECT_KEYS)[number]>;
 type _BrowserExpectsCovered = Covers<keyof BrowserExpect, (typeof BROWSER_EXPECT_KEYS)[number]>;
 type _ScriptKeysCovered = Covers<keyof EffectScript, (typeof SCRIPT_KEYS)[number]>;
+type _StepKeysCovered = Covers<keyof ScenarioStep, (typeof STEP_KEYS)[number]>;
 // A verb missing from `CONTROL_DEMANDS` would ask nothing of a disabled or read-only control.
 type _ControlVerbsTotal = Covers<Verb<Action> | Verb<BrowserAction>, ControlVerb>;
 
@@ -170,13 +190,59 @@ const TIERS: Record<ScenarioTier, TierRules> = {
 
 const OTHER_TIER: Record<ScenarioTier, ScenarioTier> = { headless: "browser", browser: "headless" };
 
+/** What an assertion's value has to be, in the words a refused one is answered with. */
+type Shape = { holds: (value: unknown) => boolean; wants: string };
+
+const isRecord = (v: unknown): v is object =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+// The empty text is in every text, so asserting it asserts nothing.
+const isText = (v: unknown): v is string => typeof v === "string" && v !== "";
+
+const TEXTS: Shape = {
+  holds: (v) => isText(v) || (Array.isArray(v) && v.every(isText)),
+  wants: "a non-empty text or a list of them",
+};
+
+const SHAPES: Record<keyof Expect | keyof BrowserExpect, Shape> = {
+  noErrors: {
+    holds: (v) => v === true,
+    wants: "true, or left out",
+  },
+  boundaryFired: { holds: (v) => typeof v === "boolean", wants: "true or false" },
+  errorIncludes: TEXTS,
+  actionErrorIncludes: TEXTS,
+  domIncludes: TEXTS,
+  domExcludes: TEXTS,
+  visible: TEXTS,
+  hidden: TEXTS,
+  animating: TEXTS,
+  state: { holds: isRecord, wants: "an object from slot (or dotted path) to expected value" },
+  focused: { holds: isText, wants: "a selector" },
+  elementState: {
+    holds: (v) => isRecord(v) && Object.values(v).every(isRecord),
+    wants: "an object from selector to an object of its element's properties",
+  },
+};
+
 const MAX_WAIT_MS = 60_000;
 
 const isWaitable = (ms: unknown): boolean =>
   typeof ms === "number" && Number.isFinite(ms) && ms >= 0 && ms <= MAX_WAIT_MS;
 
-/** Every problem with a scenario document as `tier` would run it; empty when it is runnable. */
-export function validateScenario(scenario: object, tier: ScenarioTier = "headless"): string[] {
+/** `unknown <what> "<key>" (<the known ones>)`, and the known one it is closest to. */
+const unknownKey = (what: string, key: string, known: readonly string[]): string =>
+  `unknown ${what} "${key}" (${known.join(", ")})${didYouMean(key, known)}`;
+
+/**
+ * Every problem with a scenario document as `tier` would run it; empty when it is runnable. With
+ * the names of the app's effects, a scripted result for none of them is a problem too.
+ */
+export function validateScenario(
+  scenario: object,
+  tier: ScenarioTier = "headless",
+  effectNames?: readonly string[],
+): string[] {
   const rules = TIERS[tier];
   const other = TIERS[OTHER_TIER[tier]];
   const problems: string[] = [];
@@ -184,12 +250,12 @@ export function validateScenario(scenario: object, tier: ScenarioTier = "headles
     const refused = rules.refusedDocumentKeys[key];
     if (refused !== undefined) problems.push(refused);
     else if (!rules.documentKeys.includes(key)) {
-      problems.push(`unknown scenario key "${key}" (${rules.documentKeys.join(", ")})`);
+      problems.push(unknownKey("scenario key", key, rules.documentKeys));
     }
   }
   const { effects, defaultEffect } = scenario as { effects?: unknown; defaultEffect?: unknown };
   if (effects !== undefined && rules.documentKeys.includes("effects")) {
-    problems.push(...validateEffectScripts(effects));
+    problems.push(...validateEffectScripts(effects, effectNames));
   }
   if (defaultEffect !== undefined && rules.documentKeys.includes("defaultEffect")) {
     problems.push(...validateScript(defaultEffect, "defaultEffect"));
@@ -200,10 +266,20 @@ export function validateScenario(scenario: object, tier: ScenarioTier = "headles
     return problems;
   }
   if (steps.length === 0) problems.push(`a ${rules.noun} with no steps asserts nothing`);
-  for (const [i, step] of (steps as (ScenarioStep<object, object> | undefined)[]).entries()) {
-    if (!step) continue;
-    const where = `steps[${i}]${step.label ? ` (${step.label})` : ""}`;
-    const { do: action, expect } = step as { do?: unknown; expect?: unknown };
+  for (const [i, step] of (steps as unknown[]).entries()) {
+    if (!isRecord(step)) {
+      problems.push(
+        `steps[${i}] must be a step {${STEP_KEYS.join(", ")}}, not ${shownResult(step)}`,
+      );
+      continue;
+    }
+    const { label, do: action, expect } = step as { [K in (typeof STEP_KEYS)[number]]?: unknown };
+    const where = `steps[${i}]${label ? ` (${label})` : ""}`;
+    const unknown = Object.keys(step).filter((k) => !(STEP_KEYS as readonly string[]).includes(k));
+    for (const key of unknown) problems.push(`${where}: ${unknownKey("step key", key, STEP_KEYS)}`);
+    if (action === undefined && expect === undefined && unknown.length === 0) {
+      problems.push(`${where}: a step needs a "do", an "expect" or both`);
+    }
     if (action !== undefined) {
       if (isRecord(action)) problems.push(...validateAction(action, where, rules, other));
       else
@@ -222,10 +298,10 @@ export function validateScenario(scenario: object, tier: ScenarioTier = "headles
   return problems;
 }
 
-const isRecord = (v: unknown): v is object =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
-function validateEffectScripts(effects: unknown): string[] {
+function validateEffectScripts(
+  effects: unknown,
+  effectNames: readonly string[] | undefined,
+): string[] {
   if (!isRecord(effects)) {
     return [
       `"effects" must map each effect's name to its scripted results, not ${shownResult(effects)}`,
@@ -234,6 +310,9 @@ function validateEffectScripts(effects: unknown): string[] {
   const problems: string[] = [];
   for (const [name, scripts] of Object.entries(effects)) {
     const where = `effects.${name}`;
+    if (effectNames !== undefined && !effectNames.includes(name)) {
+      problems.push(`${where}: the app has ${noEffectNamed(name, effectNames)}`);
+    }
     if (!Array.isArray(scripts)) {
       problems.push(`${where} must be a list of scripted results, not ${shownResult(scripts)}`);
       continue;
@@ -256,7 +335,7 @@ function validateScript(script: unknown, where: string): string[] {
   const problems: string[] = [];
   for (const key of Object.keys(script)) {
     if ((SCRIPT_KEYS as readonly string[]).includes(key)) continue;
-    problems.push(`${where}: unknown key "${key}" (${SCRIPT_KEYS.join(", ")})`);
+    problems.push(`${where}: ${unknownKey("key", key, SCRIPT_KEYS)}`);
   }
   const { outcome } = script as { outcome?: unknown };
   if (!(SCRIPT_OUTCOMES as readonly unknown[]).includes(outcome)) {
@@ -285,15 +364,26 @@ function validateAction(
   );
   const foreign = kinds.find(foreignTo(rules, other, "actions"));
   if (foreign !== undefined) return [`${where}: "${foreign}" is ${TO_E2E}`];
-  const all = rules.actions.join(", ");
   const unknown = kinds.find((k) => !rules.actions.includes(k));
-  if (unknown !== undefined) return [`${where}: unknown action "${unknown}" (${all})`];
-  if (kinds.length === 0) return [`${where}: "do" names no action (${all})`];
+  if (unknown !== undefined) {
+    return [`${where}: ${unknownKey("action", unknown, rules.actions)}`];
+  }
+  if (kinds.length === 0) {
+    return [`${where}: "do" names no action (${rules.actions.join(", ")})`];
+  }
   if (kinds.length > 1) {
     return [`${where}: "do" names ${kinds.join(" and ")}; a step does exactly one thing`];
   }
-  const kind = kinds[0];
+  const kind = kinds[0]!;
   const a = action as Record<string, unknown>;
+  const stray = ACTION_MODIFIERS.find((m) => m in a && !TAKES[kind]?.includes(m));
+  if (stray !== undefined) return [`${where}: "${kind}" takes no "${stray}"`];
+  if (kind !== "wait" && !isText(a[kind])) {
+    return [`${where}: "${kind}" must be a non-empty text, not ${shownResult(a[kind])}`];
+  }
+  if (a.payload !== undefined && !isRecord(a.payload)) {
+    return [`${where}: a "payload" must be an object, not ${shownResult(a.payload)}`];
+  }
   if ((kind === "fill" || kind === "choose") && typeof a.value !== "string") {
     return [`${where}: "${kind}" needs a string "value"`];
   }
@@ -319,15 +409,16 @@ function validateExpect(
   const problems: string[] = [];
   for (const [key, value] of Object.entries(expect)) {
     if (rules.expects.includes(key)) {
-      if (key === "boundaryFired" && typeof value !== "boolean") {
-        problems.push(`${where}: "boundaryFired" must be true or false, not ${shownResult(value)}`);
+      const { holds, wants } = SHAPES[key as keyof typeof SHAPES];
+      if (!holds(value)) {
+        problems.push(`${where}: "${key}" must be ${wants}, not ${shownResult(value)}`);
       }
       continue;
     }
     problems.push(
       isForeign(key)
         ? `${where}: "${key}" is ${rules.foreignExpect(key)}`
-        : `${where}: unknown expect key "${key}" (${rules.expects.join(", ")})`,
+        : `${where}: ${unknownKey("expect key", key, rules.expects)}`,
     );
   }
   return problems;

@@ -15,6 +15,7 @@ import { checkEmittedDecodes } from "./answer-type.ts";
 import { readsCapitalisedName } from "./capitalised-names.ts";
 import { type Ctx, hasError, type KumikiError, type SymbolTable } from "./context.ts";
 import { fits, letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
+import { declareFolds, EMPTY_BRACES, refusesEmptyBraces } from "./fold-place.ts";
 import { containerRead, openResult } from "./fragment-result.ts";
 import {
   container,
@@ -34,9 +35,9 @@ import {
   unionAsTagReceiver,
 } from "./members.ts";
 import { parseSkipsRefinement } from "./parse-refinement.ts";
-import { checkNavigationParams } from "./path-params.ts";
 import { armScope, matchedType } from "./patterns.ts";
 import { checkEmittedRequest } from "./request-fields.ts";
+import { noteTypedRead } from "./unhandled-read.ts";
 
 /** What a site adds to reading a value against its declared type. */
 type AgainstOptions = {
@@ -117,7 +118,7 @@ export function checkAgainst(
       pushMismatch(
         errors,
         code,
-        `Expected ${typeToString(declared)} but got {}, an empty Map, Set or record${variantForType(d, (t) => !refusesEmptyBraces(unaliasType(t, sym) ?? t), sym)}`,
+        `Expected ${typeToString(declared)} but got ${EMPTY_BRACES}${variantForType(d, (t) => !refusesEmptyBraces(unaliasType(t, sym) ?? t), sym)}`,
         e.pos,
       );
     }
@@ -411,6 +412,26 @@ function checkRecordLit(
   }
 }
 
+/** The payloads `d` gives the variant `tag`, `null` where it is no union. */
+export function declaredPayloads(
+  d: TypeExpr,
+  tag: string,
+  pos: Pos,
+): readonly TypeExpr[] | "unknown-tag" | null {
+  if (d.kind === "TypeUnion") {
+    return d.variants.find((v) => v.name === tag)?.payloads ?? "unknown-tag";
+  }
+  if (d.kind === "TypeApp" && d.name === "Option") {
+    if (tag === "None") return [];
+    return tag === "Some" ? [d.args[0] ?? unknownType(pos)] : "unknown-tag";
+  }
+  if (d.kind === "TypeApp" && d.name === "Result") {
+    if (tag === "Ok") return [d.args[0] ?? unknownType(pos)];
+    return tag === "Err" ? [d.args[1] ?? unknownType(pos)] : "unknown-tag";
+  }
+  return null;
+}
+
 function checkVariantAgainst(
   e: Expr & { kind: "Variant" },
   d: TypeExpr,
@@ -420,25 +441,7 @@ function checkVariantAgainst(
   ctx: Ctx,
   code: MismatchCode,
 ): void {
-  const payloadsOf = (): TypeExpr[] | "unknown-tag" | null => {
-    if (d.kind === "TypeUnion") {
-      const v = d.variants.find((variant) => variant.name === e.name);
-      return v ? v.payloads : "unknown-tag";
-    }
-    if (d.kind === "TypeApp" && d.name === "Option") {
-      if (e.name === "None") return [];
-      if (e.name === "Some") return [d.args[0] ?? unknownType(e.pos)];
-      return "unknown-tag";
-    }
-    if (d.kind === "TypeApp" && d.name === "Result") {
-      if (e.name === "Ok") return [d.args[0] ?? unknownType(e.pos)];
-      if (e.name === "Err") return [d.args[1] ?? unknownType(e.pos)];
-      return "unknown-tag";
-    }
-    return null;
-  };
-
-  const payloads = payloadsOf();
+  const payloads = declaredPayloads(d, e.name, e.pos);
   // A type that is no union names no tags, so a tag no union declares is not judged here: left
   // unmarked, `checkExpr`'s undefined-variant report stands. No tag fits the type either, so the
   // report carries it for `kumiki fix`.
@@ -789,6 +792,7 @@ export function checkEmitTarget(
     return;
   }
   const { cap, inType, omittable } = input;
+  if (args[0]) declareFolds(args[0], inType, sym);
   if (cap !== null && ctx.capsAvailable && !ctx.capsAvailable.has(cap)) {
     errors.push({
       code: "E0301",
@@ -817,11 +821,13 @@ export function checkEmitTarget(
     return;
   }
   checkAgainst(arg, inType, sym, errors, ctx, { code: "E0202", omittable });
-  checkNavigationParams(effect, arg, errors);
   if (cap !== null && !sym.effects.get(effect)?.mapRequest) {
     checkEmittedRequest(arg, effect, cap, sym, errors, ctx);
     const declared = sym.effects.get(effect);
-    if (declared) checkEmittedDecodes(arg, declared, sym, errors, ctx);
+    if (declared) {
+      checkEmittedDecodes(arg, declared, sym, errors, ctx);
+      noteTypedRead(arg, declared, sym, ctx);
+    }
   }
 }
 
@@ -859,18 +865,3 @@ export function effectInput(
     omittable: (f) => Object.hasOwn(builtin.defaults, f.name),
   };
 }
-
-// A name that resolves to nothing is not read here: E0117 reports the name, not the value.
-function refusesEmptyBraces(d: TypeExpr): boolean {
-  switch (d.kind) {
-    case "TypePrim":
-    case "TypeUnion":
-      return true;
-    case "TypeApp":
-      return REFUSES_EMPTY_BRACES.has(d.name);
-    default:
-      return false;
-  }
-}
-
-const REFUSES_EMPTY_BRACES: ReadonlySet<string> = new Set(["List", "Option", "Result", "Tuple"]);

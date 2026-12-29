@@ -17,6 +17,7 @@ import {
 } from "@kumikijs/runtime";
 import * as parts from "@kumikijs/runtime/parts";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import * as embed from "../src/embed.ts";
 import { bareApp } from "./helpers/app.ts";
 import { captureConsole } from "./helpers/console.ts";
 import { freshRoot, freshTag } from "./helpers/dom.ts";
@@ -64,15 +65,21 @@ function mountIn(app: AppShape, options?: MountOptions): void {
 
 type Start = (app: AppShape) => Promise<void> | void;
 
-const starts: [string, Start][] = [
-  ["mount", (app) => mountIn(app)],
+const startsOf = (api: typeof embed): [string, Start][] => [
+  [
+    "mount",
+    (app) => {
+      const handle = api.mount(app, root);
+      onTestFinished(() => handle.dispose());
+    },
+  ],
   [
     "hydrate",
     async (app) => {
       const rendered = await renderToString(app);
       delete app.live;
       root.innerHTML = rendered.html;
-      const handle = hydrate(app, root, rendered);
+      const handle = api.hydrate(app, root, rendered);
       onTestFinished(() => handle.dispose());
     },
   ],
@@ -80,11 +87,20 @@ const starts: [string, Start][] = [
     "defineKumikiElement",
     (app) => {
       const tag = freshTag();
-      defineKumikiElement(tag, app);
+      api.defineKumikiElement(tag, app);
       root.append(document.createElement(tag));
       onTestFinished(() => root.replaceChildren());
     },
   ],
+];
+
+const starts = [
+  ...startsOf({ mount, hydrate, defineKumikiElement }).map(
+    ([name, start]) => [`${name} of the package`, start] as const,
+  ),
+  ...startsOf(embed).map(
+    ([name, start]) => [`${name} of a module that holds its app`, start] as const,
+  ),
 ];
 
 describe.each(starts)("an app that carries its runtime, started by %s", (_name, start) => {
@@ -201,6 +217,20 @@ describe("what a host's renderer draws with a part of the runtime the app does n
       given: { applyStateStyles: parts.applyStateStyles },
       has: (el) => el.dataset.kumikiState !== undefined,
     },
+    {
+      what: "hidden",
+      drawn: input({ hidden: true }),
+      part: "breakpointStyles",
+      given: { breakpointStyles: parts.breakpointStyles },
+      has: (el) => getComputedStyle(el).display === "none",
+    },
+    {
+      what: "max-w",
+      drawn: input({ max_w: { base: "1px", sm: "2px" } }),
+      part: "breakpointStyles",
+      given: { breakpointStyles: parts.breakpointStyles },
+      has: (el) => getComputedStyle(el).maxWidth === "2px",
+    },
   ])("says once that $what needs `$part`, and does it when given that", ({
     what,
     drawn,
@@ -224,6 +254,40 @@ describe("what a host's renderer draws with a part of the runtime the app does n
   it("says nothing of a prop that is off", () => {
     mountCard(input({ auto_focus: false }));
     expect(errors).toEqual([]);
+  });
+
+  describe("a control it draws again", () => {
+    const { keepFocus } = parts;
+    const drawInput: TileRenderer = () => document.createElement("input");
+
+    /** Mounts it, goes into it and renders `tick` times; answers whether it has the focus then. */
+    function focusedAfter(ticks: number, given: MountOptions = {}): boolean {
+      let n = 0;
+      const app = {
+        ...headingless(),
+        root: () => ({ kind: "field", n }) as unknown as TileNode,
+        routes: [],
+      } as AppShape;
+      mountIn(app, { ...given, tiles: { field: drawInput } as Partial<TileRenderers> });
+      root.querySelector("input")?.focus();
+      while (n < ticks) {
+        n += 1;
+        app._rerender?.();
+      }
+      return document.activeElement === root.querySelector("input");
+    }
+
+    it("loses the focus without `keepFocus`, which is said once", () => {
+      expect(focusedAfter(2)).toBe(false);
+      expect(errors).toEqual([
+        '[kumiki] a render drew a <input> again or moved it, and it lost the focus: the runtime this app carries has no `keepFocus`. Give `mount` the one that "@kumikijs/runtime/parts" exports.',
+      ]);
+    });
+
+    it("has it still when given that", () => {
+      expect(focusedAfter(2, { keepFocus })).toBe(true);
+      expect(errors).toEqual([]);
+    });
   });
 
   describe("a link", () => {
@@ -276,6 +340,11 @@ describe("an app that carries no runtime", () => {
   it("is refused, saying how to bring the full runtime, by a build that left it out", () => {
     vi.stubGlobal("__KUMIKI_FULL_RUNTIME__", false);
     expect(() => mount(written(), root)).toThrow(/`__KUMIKI_FULL_RUNTIME__`/);
+    expect(root.childNodes).toHaveLength(0);
+  });
+
+  it("is refused by the `mount` of a module that holds another app", () => {
+    expect(() => embed.mount(written(), root)).toThrow(/carries no `runtime`/);
     expect(root.childNodes).toHaveLength(0);
   });
 

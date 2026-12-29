@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {
+      "label": "no search at first",
+      "expect": { "noErrors": true, "domIncludes": ["Results for: (nothing)"] }
+    },
+    {
+      "label": "typing moves nothing yet",
+      "do": { "fill": "input", "value": "tea" },
+      "expect": { "noErrors": true, "domIncludes": ["Results for: (nothing)"] }
+    },
+    {
+      "label": "the address follows once the typing stops",
+      "do": { "wait": 400 },
+      "expect": { "noErrors": true, "domIncludes": ["Results for: tea"] }
+    }
+  ]
+}

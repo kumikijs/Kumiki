@@ -19,15 +19,17 @@ import {
   isStateStyleProp,
   ownBuiltinProps,
   STYLE_PROPS,
+  takesOneValue,
 } from "../builtin-props.ts";
 import { BUILTIN_TILES, contentArg } from "../builtins.ts";
 import { isRuntimeAttr } from "../data-attrs.ts";
-import { appType, primType } from "../stdlib-types.ts";
+import { TEXT_MAP } from "../stdlib-types.ts";
 import { HANDLER_NAMES } from "../ui-lifts.ts";
 import { checkAgainst } from "./against.ts";
 import { bindNamesNoPlace, refusesStrict } from "./bind.ts";
 import { type Ctx, type KumikiError, propOf, type SymbolTable } from "./context.ts";
 import { fits, letInScope, pushMismatch } from "./expr.ts";
+import { declareFolds } from "./fold-place.ts";
 import { inferType, prim } from "./infer.ts";
 import { armScope } from "./patterns.ts";
 
@@ -134,21 +136,18 @@ export function checkA11y(
 type Control = {
   /** The ways to name it, as the message lists them. */
   readonly named: string;
-  /** The props beside the ARIA ones whose value names it. */
+  /** The props beside the ARIA ones and the `id` a `label` names it by whose value names it. */
   readonly by: readonly string[];
-  /**
-   * Whether a `label` names it by its `id`. The others render a wrapping `<label>`, which takes
-   * the `id` and which no other label names.
-   */
-  readonly byLabel: boolean;
 };
 
 const FIELD: Control = {
   named: "an aria-label, or an id that a label {for: …} names",
   by: [],
-  byLabel: true,
 };
-const BOX: Control = { named: "a label or an aria-label", by: ["label"], byLabel: false };
+const BOX: Control = {
+  named: "a label, an aria-label, or an id that a label {for: …} names",
+  by: ["label"],
+};
 
 /** The controls a user finds by an accessible name. */
 const CONTROLS: ReadonlyMap<string, Control> = new Map([
@@ -158,7 +157,7 @@ const CONTROLS: ReadonlyMap<string, Control> = new Map([
   ["slider", FIELD],
   ["check", BOX],
   ["radio", BOX],
-  ["switch", { named: "an aria-label", by: [], byLabel: false }],
+  ["switch", BOX],
 ]);
 
 // No label names these: the first is never shown, and the rest are buttons, named by their value.
@@ -172,7 +171,7 @@ const ARIA_NAMES = ["aria-label", "aria-labelledby"];
  */
 function mayBeNamed(
   t: TileExpr & { kind: "TileCall" },
-  { by, byLabel }: Control,
+  { by }: Control,
   sym: SymbolTable,
   ctx: Ctx,
 ): boolean {
@@ -182,11 +181,10 @@ function mayBeNamed(
   const naming = [...by, ...ARIA_NAMES];
   if (naming.some((prop) => written(prop) !== undefined)) return true;
   const fromCallSites = sym.propsFromCallSites.get(t);
-  if ([...naming, "aria", ...(byLabel ? ["id"] : [])].some((prop) => fromCallSites?.has(prop)))
-    return true;
+  if ([...naming, "aria", "id"].some((prop) => fromCallSites?.has(prop))) return true;
   const aria = written("aria");
   if (aria && !namesNone(aria)) return true;
-  const id = byLabel ? written("id") : undefined;
+  const id = written("id");
   if (id === undefined) return false;
   return id.kind !== "Str" || sym.labelTargets.computed || sym.labelTargets.literals.has(id.value);
 }
@@ -232,6 +230,16 @@ export function checkPropIsRead(
   if (!BUILTIN_TILES.has(tile) || isBuiltinProp(tile, prop)) return;
   if (sym.elReads.whole || sym.elReads.names.has(prop)) return;
   if (prop === "strict" && refusesStrict(tile)) return; // E0219
+  if (prop === "hidden") {
+    errors.push({
+      code: "W0222",
+      kind: "unread-prop",
+      severity: "warning",
+      message: `"hidden" is no prop of ${tile}(), which its "open" shows and hides (see docs/spec/style.md)`,
+      pos,
+    });
+    return;
+  }
   const others = builtinsTaking(prop);
   const own = ownBuiltinProps(tile);
   const near = nearestName(
@@ -291,7 +299,12 @@ export function checkBuiltinProp(
     checkStateStyle(tile, prop, value, sym, errors, ctx);
     return;
   }
-  const reports = [...builtinPropTypes(prop, sym.tileKinds.merged(tile), on)].map((want) => {
+  const kinds = sym.tileKinds.merged(tile);
+  if (kinds.size > 0 && [...kinds].every((kind) => takesOneValue(kind, prop))) {
+    checkOneValue([...kinds], prop, value, sym, errors, ctx);
+    return;
+  }
+  const reports = [...builtinPropTypes(prop, kinds, on)].map((want) => {
     const report: KumikiError[] = [];
     checkPropType(want, value, sym, report, ctx);
     return report;
@@ -299,7 +312,37 @@ export function checkBuiltinProp(
   if (reports.every((report) => report.length > 0)) errors.push(...(reports[0] ?? []));
 }
 
-const TEXT_MAP = appType("Map", primType("Text"), primType("Text"));
+function checkOneValue(
+  kinds: readonly string[],
+  prop: string,
+  value: Expr,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  forEachBranch(value, sym, ctx, (v, scope) => {
+    if (literalEntries(v) === null && breakpointTypes(inferType(v, sym, scope), sym) === null)
+      return;
+    const message = `"${prop}" of ${kinds.join(" / ")} takes one value, and not one for each breakpoint (see docs/spec/style.md)`;
+    pushMismatch(errors, "E0201", message, v.pos);
+  });
+}
+
+/** To be called before `value`, a prop as {@link checkBuiltinProp} takes one, is checked itself. */
+export function declareBuiltinProp(tile: string, prop: string, value: Expr, sym: SymbolTable) {
+  const on = BUILTIN_TILES.has(tile) ? "builtin" : "user-tile";
+  const wants = builtinPropTypes(prop, sym.tileKinds.merged(tile), on);
+  if ([...wants].includes("TextMap")) declareFolds(value, TEXT_MAP, sym);
+}
+
+/** The types of the values in a map of breakpoints of type `t`, or `null` where `t` is no such map. */
+function breakpointTypes(t: TypeExpr | null, sym: SymbolTable): TypeExpr[] | null {
+  const u = t && unaliasType(t, sym);
+  if (u?.kind === "TypeRecord") return u.fields.map((field) => field.type);
+  if (u?.kind !== "TypeApp" || u.name !== "Map") return null;
+  const [key, value] = u.args;
+  return key && value && assignable(key, prim("Text", u.pos), sym) ? [value] : null;
+}
 
 function checkPropType(
   want: BuiltinPropType,
@@ -317,6 +360,16 @@ function checkPropType(
       return;
     case "Element":
       checkElementName(value, sym, errors, ctx);
+      return;
+    case "ResponsiveBool":
+      forEachBranch(value, sym, ctx, (v, scope) => {
+        const types = breakpointTypes(inferType(v, sym, scope), sym);
+        const isBool = (t: TypeExpr): boolean =>
+          isOpaque(t, sym) || assignable(t, prim("Bool", t.pos), sym);
+        const each = literalEntries(v)?.map((entry) => entry.value);
+        if (!each && types?.every(isBool)) return;
+        for (const at of each ?? [v]) checkAgainst(at, prim("Bool", at.pos), sym, errors, scope);
+      });
       return;
     case "TextMap":
       checkAgainst(value, TEXT_MAP, sym, errors, ctx);

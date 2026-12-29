@@ -11,11 +11,11 @@ test("Enter on a link runs its ui.key reducer, then the link still navigates", a
 });
 
 test("a key pressed in a check's checkbox bubbles to the label's ui.key", async ({ page }) => {
-  await page.locator("#done input").focus();
+  await page.locator("#done").focus();
   await page.keyboard.press("Space");
   expect(await log(page)).toBe("ck ");
   // Space still toggles the box, as it would with no listener on the label.
-  await expect(page.locator("#done input")).toBeChecked();
+  await expect(page.locator("#done")).toBeChecked();
 });
 
 test("an arrow key on a slider runs its ui.key reducer and still moves it", async ({ page }) => {

@@ -1,0 +1,52 @@
+{
+  "steps": [
+    {
+      "label": "a note of three lines is written",
+      "do": {
+        "fill": "#note",
+        "value": "Milk\nEggs\nTea"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["3 lines"],
+        "state": {
+          "note": "Milk\nEggs\nTea"
+        }
+      }
+    },
+    {
+      "label": "each is a line where it is read",
+      "do": {
+        "click": "#toggle"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Milk", "Tea", "3 lines"]
+      }
+    },
+    {
+      "label": "and where it is edited again",
+      "do": {
+        "click": "#toggle"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Milk\nEggs\nTea"]
+      }
+    },
+    {
+      "label": "a line that is still empty is one too",
+      "do": {
+        "fill": "#note",
+        "value": "Milk\n"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["2 lines"],
+        "state": {
+          "note": "Milk\n"
+        }
+      }
+    }
+  ]
+}

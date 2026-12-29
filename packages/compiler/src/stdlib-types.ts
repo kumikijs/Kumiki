@@ -47,6 +47,9 @@ const record = (fields: Record<string, TypeExpr>): RecordType => ({
 
 export { app as appType, prim as primType, record as recordType, ref as refType };
 
+/** `Map(Text, Text)`, as a tile's `data=` and a request's `headers` are. */
+export const TEXT_MAP: TypeExpr = app("Map", prim("Text"), prim("Text"));
+
 const nominal = (
   inner: TypeExpr,
   pred?: RefinementPred,
@@ -158,6 +161,13 @@ export const STDLIB_TYPES: readonly TypeDef[] = [
     ["K"],
   ),
 ];
+
+const httpBody = STDLIB_TYPES.find((d) => d.name === "HttpBody")?.body;
+
+/** The tags the HTTP handler sends a body by, whatever type declares the value. */
+export const HTTP_BODY_TAGS: ReadonlySet<string> = new Set(
+  httpBody?.kind === "TypeUnion" ? httpBody.variants.map((v) => v.name) : [],
+);
 
 // The runtime or the standard library builds or reads values of these, so a
 // program's own definition would be what the checker reasoned about while the

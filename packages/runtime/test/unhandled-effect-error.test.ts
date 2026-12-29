@@ -16,10 +16,10 @@ function makeErringApp(withErrReducer: boolean): AppShape {
       track: {
         name: "track",
         cap,
-        invoke: async (input, caps) => {
+        invoke: async (input, caps, signal) => {
           const p = caps.provider(cap);
           if (!p) return { kind: "err", value: { message: "no provider" } };
-          return p(input, caps);
+          return p(input, caps, signal);
         },
       },
     },

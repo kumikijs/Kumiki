@@ -4,13 +4,13 @@ The seven kinds of definition a Kumiki program is made of, plus the expressions,
 
 ## 1.1 Overall Program Structure
 
-A Kumiki program is a **set of 7 kinds of definitions**. Which file holds a definition means nothing to the program ([§1.1.2](#_1-1-2-the-files-of-a-program)); each definition is stored in a content-addressable graph as the following 4-tuple:
+A Kumiki program is a **set of 7 kinds of definitions**. Which file holds a definition means nothing to the program ([§1.1.2](#_1-1-2-the-files-of-a-program)); what tells two definitions apart is their layer and their name:
 
 ```
-(layer, name, body, content-hash)
+(layer, name, body)
 ```
 
-The textual representation is a projection from the graph and can be retrieved with `kumiki view` when needed (→ [AI Editing](./ai-edit.md)).
+The program is this text. `kumiki view` prints one definition of it, under its qualified name `<layer>.<name>`, and `kumiki view --hash` a hash of what the definition says, which a rename leaves as it was ([AI Editing](./ai-edit.md)).
 
 ```
 program     ::= definition*
@@ -169,8 +169,9 @@ Siblings do not add up — a tree is as deep as its deepest path. A chain `tile 
 ### 1.3.1 Syntax
 
 ```
-type-def    ::= 'type' identifier ('(' type-param (',' type-param)* ')')? '=' type-expr
+type-def    ::= 'type' identifier ('(' type-param (',' type-param)* ')')? type-tag? '=' type-expr
 type-param  ::= identifier
+type-tag    ::= 'tag' '=' text-literal
 type-expr   ::= primitive
               | nominal-type
               | record-type
@@ -183,7 +184,7 @@ type-expr   ::= primitive
 primitive   ::= 'Text' | 'Int' | 'Float' | 'Bool' | 'Unit' | 'Bytes' | 'Time' | 'File' | 'EffectId'
 nominal-type ::= 'nominal' type-expr
 record-type ::= '{' field (',' field)* '}'
-field       ::= identifier ':' type-expr
+field       ::= field-name ':' type-expr ('=' expr)?   ; §1.9
 union-type  ::= variant ('|' variant)+
 variant     ::= identifier ( '(' type-expr (',' type-expr)* ')' )?
 generic-type ::= identifier '(' type-expr (',' type-expr)* ')'
@@ -254,7 +255,7 @@ type Contact = {email: Text where email, age: Int where between(0, 120)}
 slot form : Contact = {email: "ada@example.com", age: 36}
 ```
 
-`form.email := "nope"` is refused exactly as `form := {email: "nope", age: 36}` is, and so is `age := 999` by way of either. The positions nest and recurse — `List(Contact)`, a recursive `type Tree = {label: Text where nonempty, kids: List(Tree)}` — and the check walks the value, which is finite. A refused value is reported against the first predicate it fails, fields in declaration order, with the **path** to where it failed: `(email at .email)`, `(nonempty at .kids[1].label)`, `(nonempty at .Found)` for a variant's payload, `(len-lt(6) at [1])` for a list element. The `error` tile renders that predicate's message ([Forms §5.7.1](./forms.md#_5-7-1-refinement-violation-of-an-individual-field)).
+`form.email := "nope"` is refused exactly as `form := {email: "nope", age: 36}` is, and so is `age := 999` by way of either. The positions nest and recurse — `List(Contact)`, a recursive `type Tree = {label: Text where nonempty, kids: List(Tree)}` — and the check walks the value, which is finite. A place that holds what the slot's declared default holds there is not refused ([Runtime §10.3.3](./runtime.md#a-write-may-put-the-default-back)). A refused value is reported against the first predicate it fails, fields in declaration order, with the **path** to where it failed: `(email at .email)`, `(nonempty at .kids[1].label)`, `(nonempty at .Found)` for a variant's payload, `(len-lt(6) at [1])` for a list element. The `error` tile renders that predicate's message ([Forms §5.7.1](./forms.md#_5-7-1-refinement-violation-of-an-individual-field)).
 
 A path is the list of steps from the slot's value inward — `RefinementFailure.path` in the runtime — and the report writes each step this way:
 
@@ -278,6 +279,34 @@ A predicate is a question about a value, so a value of the wrong shape answers i
 The set is closed, and a name outside it is a parse error. The arguments are checked too — a bound that is text, a fractional or negative length, `len-lt(0)` (shorter than every text), a pattern that does not compile, a range with nothing in it are all [E0804](./errors.md#e0804-refinement-args-invalid), because a refinement no value can satisfy and one every value satisfies are the same defect. A registered predicate the toolchain does not lower is [E0803](./errors.md#e0803-unimplemented-refinement) at build time rather than a check that silently passes.
 
 Arbitrary Boolean predicates are prohibited. Reason: if the AI is forced to write proofs, the debugging loop breaks down.
+
+#### The key of a union's tag in JSON {#the-key-of-a-union-s-tag-in-json}
+
+An API that sends one of several records usually says which under a key of the record itself: `{"type": "Email", "address": "ann@example.com"}`. A union's definition names that key with `tag=`:
+
+```kumiki fragment
+type Contact tag="type" = Email({address: Text})
+                        | Phone({number: Text, country: Option(Text)})
+                        | Nowhere
+```
+
+`Decoder.Json(Contact)` reads that object as `Email({address: "ann@example.com"})`, and `Json(c)` sends it back so; `Nowhere` is `{"type": "Nowhere"}` ([the JSON of a value](./http.md#the-json-of-a-value)). Nothing else reads `tag=`: inside the program a `Contact` is written, matched, shown and compared as it would be without one, and a union without one is assignable to it on the same terms.
+
+The variant's fields stand beside the tag, so each variant carries one record (through any alias, `nominal` or `where`) or nothing, no such record has a field of the tag's name, and `tag=` is written on the definition that lists the variants. The key is any text but `""` and `_tag`, the one the runtime marks a variant with. Anything else is [E0248](./errors.md#e0248-invalid-union-tag). A payload that is no record is given a name by wrapping it: `Circle({r: Float})`, not `Circle(Float)`.
+
+#### A field's default {#a-field-s-default}
+
+A field can say what it is read as when a value has none of that name. A value stored before the type declared the field then still reads:
+
+```kumiki fragment
+type Todo = {id: TodoId, text: Text, done: Bool, starred: Bool = false}
+```
+
+`Decoder.Json(Todo)` reads `{"id": "a", "text": "milk", "done": true}` as a `Todo` whose `starred` is `false` ([what `Decoder.Json(T)` checks](./http.md#what-decoder-json-t-checks)). The default stands in for an absent field alone: one that is there and is not of the field's type is refused as it would be without a default, and so is a `null`. It wins over the `None` an absent `Option` field is read as.
+
+Nothing but a decoder reads it. A record literal still writes every field, so a program that adds a field finds every place that builds the record.
+
+A default is part of a `type` definition, at any depth of its right-hand side; a record type written anywhere else takes none. It is evaluated for each record it is read into, and stands on its own as a slot's initial value does ([§1.4.2](#_1-4-2-invariants)): one that reads a slot is [E0304](./errors.md#e0304-derived-slot). It is a value of the field's type, or [E0201](./errors.md#e0201-type-mismatch), and one that the field's `where` refuses is [E0249](./errors.md#e0249-refused-default). A field typed by the definition's own parameter is given one by an expression that has every type, such as `None` for an `Option(T)`.
 
 ### 1.3.4 Examples
 
@@ -325,7 +354,7 @@ fn toUser(p: PostId) -> UserId       = p + ""
 
 The arithmetic in the first lands on `Int`; the `+ ""` in the second lands on `Text`. The identity body does not compile — `fn toUser(p: PostId) -> UserId = p` is E0201, because `p` is still a `PostId`. Nothing checks that such a `fn` converts anything; it records the intent, and the type of its body is all that is enforced.
 
-A `where` refinement carries no identity of its own — `type Positive = Int where positive` is `Int` — and remains a runtime check ([Forms §5.6](./forms.md#_5-6-validation-strategy)) rather than a compile-time one: on `type Volume = nominal Int where between(0, 11)`, `volume := 50` is well typed, and the range is what validation decides.
+A `where` refinement carries no identity of its own — `type Positive = Int where positive` is `Int` — and remains a runtime check ([Forms §5.6](./forms.md#_5-6-validation-strategy)) rather than a compile-time one: on `type Volume = nominal Int where between(0, 11)`, `volume := level` is well typed for any `Int` `level`, and the range is what validation decides. Only a literal written where it can only be refused, `volume := 50`, is reported by `check`, as [E0247](./errors.md#e0247-refused-literal).
 
 
 ### 1.3.6 Invariants
@@ -550,9 +579,11 @@ block         ::= '{' statement-list '}'
 stmt-body     ::= block | statement-list   ; newline-based. Stops at `else` / `|` / `}`
 lvalue        ::= path
 path          ::= identifier
-                | path '.' identifier        ; field path (Option/Result auto-unwrapped)
+                | path '.' field-name        ; field path (Option/Result auto-unwrapped), §1.9
                 | path '[' expr ']'          ; index/key path
 ```
+
+**`ui.key`** runs its reducer for each key pressed in the tile, with the key as `$event.key` and `$event.code`. A key the user's input method takes is not one of them: those typed while a word is being composed, and the Enter that confirms it. So a field that sends on Enter sends nothing until the word is in the field, and the next Enter sends it whole. An Android keyboard takes no key: it presses Enter at once, and gives no name to the others, whose `$event.key` is `"Unidentified"` ([411-enter-sends-a-message](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/411-enter-sends-a-message.kumiki)).
 
 **Forms of `stmt-body`**:
 - Single statement: `if cond then x := 1 else x := 2`
@@ -564,6 +595,8 @@ In other words, you can mix one-line layout and block layout. When writing in ne
 **Multiple subscriptions to the same event are allowed.** When two or more reducers
 declare the same `on=` pattern (e.g. both subscribe to `ui.click(SubmitBtn)`), all
 of them fire in definition order — see [§1.6.4](#_1-6-4-invariants) Invariant 3.
+
+**`ui.focus`, `ui.blur` and `ui.change` are the user's.** A browser fires `blur` and `change` on a focused control that is taken off the page, and `focus` on one that gets it back. A render that takes the control away, hides it, moves it or draws it again runs no reducer on either: the user has not left it. So in a field a `ui.key` reducer hides on Escape, a `ui.blur` reducer that saves what was typed does not run. What the user typed in a field that is moved, hidden or drawn again stays in it, unless the render has another text for it, and the field's `ui.change` runs once, when they leave it or press Enter in it. A render that disables the field puts the user out of it, so its `ui.change` and its `ui.blur` run once the page is drawn. A control that takes the focus by `auto-focus` ([Forms §5.3.3](./forms.md#_5-3-3-auto-focus)) runs its `ui.focus`.
 
 ### 1.6.2 Selectors
 
@@ -671,7 +704,7 @@ issue.copy(status=Done, priority=High)
      - `if cond then x := 1 else x := 2; x := 3` ✗ (same path again after combining mutually exclusive branches)
    - Even with the same shape, different index values (`m[k1]` and `m[k2]`) cannot be statically decided, so they are treated as 1 write (the stricter side). If you want to update multiple keys, use a `for` loop
 5. **Calling `fn` is allowed** (safe because it is pure)
-6. **The batch commits all-or-nothing**: if any slot's new value violates its type's refinement, the entire reducer application is discarded — no slot write, no `emit`, no `stop-timer` — and the rejection is reported (see [batching](./runtime.md#a-batch-commits-all-or-nothing)). A reachable bound is the program's business: write the guard.
+6. **The batch commits all-or-nothing**: if any slot's new value violates its type's refinement, other than where it is what the slot's declared default is, the entire reducer application is discarded — no slot write, no `emit`, no `stop-timer` — and the rejection is reported (see [batching](./runtime.md#a-batch-commits-all-or-nothing)). A reachable bound is the program's business: write the guard.
    - `volume := volume + 1` on `Volume = nominal Int where between(0, 11)` ✗ at 11 (rejected and reported)
    - `if volume < 11 then volume := volume + 1` ✓
 7. **A slot read reads the value the body most recently wrote to that slot**, wherever the read sits: in a `match` arm, in a statement-level `if` / `match`, in the body of a `let … in`, in a method's predicate or element lambda (`names.filter($1 == noteKey)`), or directly in the body. After `noteKey := "b"`, every read of `noteKey` that runs later in that application is `"b"`. A read that runs before any write to that slot in this application reads the value the slot held when the reducer started.
@@ -897,7 +930,7 @@ fn-def      ::= 'fn' identifier
 fn-param    ::= identifier ':' type-expr
 ```
 
-**A `fn` that leaves out `->` returns the type of its body**, read with each parameter at its declared type. A call to it is checked wherever it lands, as a call to a `fn` declaring that type is: with `fn greeting() = "hello"`, `slot n : Int = greeting()` is [E0201](./errors.md#e0201-type-mismatch), and a member read off the call answers from that type. Two kinds of `fn` without `->` have no result type, and nothing is checked against what a call to them returns, though the call's arguments are still checked against the parameters: one whose body's own type the checker cannot decide — an empty `{}`, or a `fold` from one — and one on a loop of calls, which reaches itself again directly or through other `fn`s ([E0006](./errors.md#e0006-fn-cycle)). Every `fn` on such a loop is without a type unless it declares `->`, whichever of them a call reaches first. A `fn` that calls into a loop from outside it is read from its body like any other, with the loop's `fn`s answering no type.
+**A `fn` that leaves out `->` returns the type of its body**, read with each parameter at its declared type. A call to it is checked wherever it lands, as a call to a `fn` declaring that type is: with `fn greeting() = "hello"`, `slot n : Int = greeting()` is [E0201](./errors.md#e0201-type-mismatch), and a member read off the call answers from that type. Two kinds of `fn` without `->` have no result type, and nothing is checked against what a call to them returns, though the call's arguments are still checked against the parameters: one whose body's own type the checker cannot decide — an empty `{}`, or a record read by a computed key — and one on a loop of calls, which reaches itself again directly or through other `fn`s ([E0006](./errors.md#e0006-fn-cycle)). Every `fn` on such a loop is without a type unless it declares `->`, whichever of them a call reaches first. A `fn` that calls into a loop from outside it is read from its body like any other, with the loop's `fn`s answering no type.
 
 ### 1.8.3 Invariants
 
@@ -980,7 +1013,7 @@ A fn name in a fragment position is the call the method makes with the fragment'
 
 | Method | Receiver | `$1` | `$2` |
 |---|---|---|---|
-| `filter`, `map`, `find`, `sort-by` | `List(T)` | the element, `T` | — |
+| `filter`, `map`, `find`, `sort-by`, `to-map`, `group-by` | `List(T)` | the element, `T` | — |
 | `filter`, `map` | `Option(T)` | the value, `T` | — |
 | `map` | `Result(T, E)` | the `Ok` value, `T` | — |
 | `filter`, `map` | `Map(K, V)` | the key, `K` | the value, `V` |
@@ -990,9 +1023,9 @@ A fn name in a fragment position is the call the method makes with the fragment'
 | `update(k, f)` | `Map(K, V)` | the current value, `V` | — |
 | `map-err` | `Result(T, E)` | the error, `E` | — |
 
-Under `filter`, `map`, `find` and `sort-by`, a `T` that is a `Tuple(A, B)` — what `.entries` produces — is taken apart: `$1` is `A` and `$2` is `B` ([Stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)). A `Set`'s member is not: it is `$1` whole, as a `Map`'s key is. A positional is checked like any value of its type, and a fn name is checked as the call it stands for: with `fn loud(t: Text)`, `xs.map(loud($1))` over a `List(Int)` is [E0201](./errors.md#e0201-type-mismatch), and so is `xs.map(loud)`. `xs.fold(0, f)` checks `f`'s first parameter against the accumulator and its second against the element. The accumulator's type is the wider of the init's type and the fragment's result type — the one the other is assignable to, and the init's when each is assignable to the other, unless the result fills a `?` the init's type leaves (`[]` is a `List(?)`, `None` an `Option(?)`), where it is the result's — and `$1` has it at every step: over a `List(Float)`, `ps.fold(0, $1 + $2)` has a `Float` accumulator, an `Int` widening to a `Float`; [Stdlib §2.2.3](./stdlib.md#_2-2-3-list-t) says how far a widening goes. Where neither fits the other, the accumulator has the init's type and the fragment is [E0201](./errors.md#e0201-type-mismatch), reported at the fragment, or at the `fn`'s name when it is named bare: from an `Int` init, both `xs.fold(0, $1.show)` and `xs.fold(0, f)` with `fn f(acc: Int, x: Int) -> Text` are E0201. A fragment whose result type the checker cannot decide is checked against nothing, so a later step can still be handed another type: `xs.fold(0, [$1].fold({}, $2.show))` passes, since a `fold` from `{}` has no type.
+Under `filter`, `map`, `find`, `sort-by`, `to-map` and `group-by`, a `T` that is a `Tuple(A, B)` — what `.entries` produces — is taken apart: `$1` is `A` and `$2` is `B` ([Stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)). A `Set`'s member is not: it is `$1` whole, as a `Map`'s key is. A positional is checked like any value of its type, and a fn name is checked as the call it stands for: with `fn loud(t: Text)`, `xs.map(loud($1))` over a `List(Int)` is [E0201](./errors.md#e0201-type-mismatch), and so is `xs.map(loud)`. `xs.fold(0, f)` checks `f`'s first parameter against the accumulator and its second against the element. The accumulator's type is the wider of the init's type and the fragment's result type — the one the other is assignable to, and the init's when each is assignable to the other, unless the result fills a `?` the init's type leaves (`[]` is a `List(?)`, `None` an `Option(?)`), where it is the result's — and `$1` has it at every step: over a `List(Float)`, `ps.fold(0, $1 + $2)` has a `Float` accumulator, an `Int` widening to a `Float`; [Stdlib §2.2.3](./stdlib.md#_2-2-3-list-t) says how far a widening goes. Where neither fits the other, the accumulator has the init's type and the fragment is [E0201](./errors.md#e0201-type-mismatch), reported at the fragment, or at the `fn`'s name when it is named bare: from an `Int` init, both `xs.fold(0, $1.show)` and `xs.fold(0, f)` with `fn f(acc: Int, x: Int) -> Text` are E0201. A fragment whose result type the checker cannot decide is checked against nothing, so a later step can still be handed another type: `xs.fold(0, r[k])` passes, since a record read by a computed key has no type. An init of `{}` takes its type from the place the `fold` lands in or from what the fragment does with `$1`, and is [E0246](./errors.md#e0246-untyped-fold-init) where neither says ([Stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)).
 
-A positional whose type the checker cannot decide has none, and nothing is checked against it: over a receiver whose type is not decided (a type parameter, the result of a `fn` with no `->` whose body's type is not decided), for a `Map` key or a `Set` member that does not read back as its type — a `Bytes` one, or one whose type is a type parameter, is handed over as the string it is stored under — and for the accumulator of a `fold` whose init has no type of its own — `{}`, which is both the empty Map and the empty Set.
+A positional whose type the checker cannot decide has none, and nothing is checked against it: over a receiver whose type is not decided (a type parameter, the result of a `fn` with no `->` whose body's type is not decided) and for a `Map` key or a `Set` member that does not read back as its type — a `Bytes` one, or one whose type is a type parameter, is handed over as the string it is stored under.
 
 **The type of the call** is built from the receiver's type and the fragment's result. `map` answers the receiver's container with the result where the value the fragment replaces was. Each answers:
 
@@ -1004,8 +1037,9 @@ A positional whose type the checker cannot decide has none, and nothing is check
 | `flat-map(f)` | `Option(T)`, `Result(T, E)` | the container `f` answers, `Option(R)` or `Result(R, E)` |
 | `fold(init, f)` | `List(T)` | the accumulator's type |
 | `zip(other)` | `List(T)` | `List(Tuple(T, U))`, for an `other` that is a `List(U)` |
+| `to-map(f)`, `group-by(f)` | `List(T)` | `Map(R, T)`, `Map(R, List(T))` |
 
-So the call is held to the place it lands in, and a member chained after it to the type it has. Into a `List(Int)` slot, `xs.map($1.show)` is [E0201](./errors.md#e0201-type-mismatch) at `$1.show`, where the answer is written, and `xs.zip(ts)` is E0201 at the call; `xs.map($1 * 2).push("w")` is E0201 at `"w"`. A fragment of `map`, `map-err` or `flat-map` whose result type the checker cannot decide leaves a `?` in its place: the call is still a `List`, an `Option`, a `Result` or a `Map`. So does an `other` of `zip` whose type it cannot decide; one it knows to be no `List` is E0201 at the argument, as in `xs.zip(5)`. A `fold` has the accumulator's type only where its fragment is known to answer it: a `fold` from `{}`, one whose fragment's result type the checker cannot decide, and one whose fragment is itself reported have no type, so `xs.fold(0, [$1].fold({}, $2.show))` lands in a `Text` as in an `Int`. Over a program's own union that reads as an `Option` or a `Result` ([Stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)), `flat-map` answers the union, and `map` and `map-err` answer the `Option` or `Result` it reads as. What `map` and `map-err` build is a `Some`, a `None`, an `Ok` or an `Err`, so it is a value of each union with those variants too, as the variant written out is: over `type Pick = Some(Int) | None`, `pick.map($1 + 1)` lands in an `Option(Int)` and in a `Pick`. What a `fold` answers is its init or an answer of its fragment, so it is a value of each union that holds every variant either is written as: `xs.fold(None, Some($2))` lands in a `Pick`, and is E0201 into a `type Slot = Some(Int) | Nope`, which has no `None`. What a call answers on a receiver that leaves a type open ([Stdlib §2.2](./stdlib.md#_2-2-collection-methods)) is the receiver's value or one the call places beside it, and lands the same way: where `o` is a `None`, `o.or(Some(1))` lands in a `Pick`, and is E0201 into a `Slot`.
+So the call is held to the place it lands in, and a member chained after it to the type it has. Into a `List(Int)` slot, `xs.map($1.show)` is [E0201](./errors.md#e0201-type-mismatch) at `$1.show`, where the answer is written, and `xs.zip(ts)` is E0201 at the call; `xs.map($1 * 2).push("w")` is E0201 at `"w"`. A fragment of `map`, `map-err`, `flat-map`, `to-map` or `group-by` whose result type the checker cannot decide leaves a `?` in its place: the call is still a `List`, an `Option`, a `Result` or a `Map`. So does an `other` of `zip` whose type it cannot decide; one it knows to be no `List` is E0201 at the argument, as in `xs.zip(5)`. A `fold` has the accumulator's type only where its fragment is known to answer it: one whose fragment's result type the checker cannot decide, and one whose fragment is itself reported, have no type, so `xs.fold(0, r[k])`, where `k` is a `Text`, lands in a `Text` as in an `Int`. Over a program's own union that reads as an `Option` or a `Result` ([Stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)), `flat-map` answers the union, and `map` and `map-err` answer the `Option` or `Result` it reads as. What `map` and `map-err` build is a `Some`, a `None`, an `Ok` or an `Err`, so it is a value of each union with those variants too, as the variant written out is: over `type Pick = Some(Int) | None`, `pick.map($1 + 1)` lands in an `Option(Int)` and in a `Pick`. What a `fold` answers is its init or an answer of its fragment, so it is a value of each union that holds every variant either is written as: `xs.fold(None, Some($2))` lands in a `Pick`, and is E0201 into a `type Slot = Some(Int) | Nope`, which has no `None`. What a call answers on a receiver that leaves a type open ([Stdlib §2.2](./stdlib.md#_2-2-collection-methods)) is the receiver's value or one the call places beside it, and lands the same way: where `o` is a `None`, `o.or(Some(1))` lands in a `Pick`, and is E0201 into a `Slot`.
 
 ---
 
@@ -1016,7 +1050,7 @@ The common expressions used in the right-hand side of a reducer's `do=`, inside 
 ```
 expr        ::= literal
               | qname                          ; slot, let-binding, fn-arg, builtin reference
-              | expr '.' identifier            ; field access
+              | expr '.' field-name            ; field access
               | expr '[' expr ']'              ; index
               | expr binop expr
               | unop expr
@@ -1024,6 +1058,7 @@ expr        ::= literal
               | 'match' expr 'with' match-arm+
               | 'let' identifier '=' expr 'in' expr
               | call
+              | expr '.' 'copy' '(' field-name '=' expr (',' field-name '=' expr)* ')'
               | record-lit
               | collection-lit
               | '(' expr ')'
@@ -1048,13 +1083,13 @@ binop       ::= '+' | '-' | '*' | '/' | '%'
 unop        ::= '-' | '!'
 ```
 
-**A `{ … }` literal is a record when its first key is a field name, and a Map otherwise.** A field name is an identifier or any reserved word except the four that are an expression on their own — the values `true`, `false` and `now`, and `null`, which is no value at all — so `{type: ui.click, target: Go}` and `{for: "name"}` are records. Those four are keys. `{true: "on", false: "off"}` is a `Map(Bool, Text)`, the same Map `{(true): "on", false: "off"}` writes, and `{now: "start"}` is a `Map(Time, Text)`. `{null: 1}` is a Map too, and its key is [E0235](./errors.md#e0235-null-value). Any other first key — a string, a number, `Some(1)`, a name in parentheses `(k)` — makes the literal a Map as well. The first key decides for the whole literal: `{a: 1, true: 2}` is a parse error at `true`, which is a value, not a record field name. `{true}` and `{true = 1}` are the same parse error: a Map key is followed by `:`, so a `true` followed by `,`, `=` or `}` stands where a field name goes. A `null` in any of these places is a parse error too, and its message says `null` is not a value either.
+**A `{ … }` literal is a record when its first key is a field name, and a Map otherwise.** A field name is an identifier or any reserved word except the four that are an expression on their own — the values `true`, `false` and `now`, and `null`, which is no value at all. It is the same name wherever a record's field is written, a record type, an assigned path (`rec.type := v`) and a `.copy(type=v)` as much as a literal, so `type Event = {id: Int, type: Text}` describes a JSON object with a `type` key. So `{type: ui.click, target: Go}` and `{for: "name"}` are records. Those four are keys. `{true: "on", false: "off"}` is a `Map(Bool, Text)`, the same Map `{(true): "on", false: "off"}` writes, and `{now: "start"}` is a `Map(Time, Text)`. `{null: 1}` is a Map too, and its key is [E0235](./errors.md#e0235-null-value). Any other first key — a string, a number, `Some(1)`, a name in parentheses `(k)` — makes the literal a Map as well. The first key decides for the whole literal: `{a: 1, true: 2}` is a parse error at `true`, which is a value, not a record field name. `{true}` and `{true = 1}` are the same parse error: a Map key is followed by `:`, so a `true` followed by `,`, `=` or `}` stands where a field name goes. A `null` in any of these places is a parse error too, and its message says `null` is not a value either.
 
 An `if` and a `match` evaluate to one of their branches, so **every branch has to fit where the expression lands**. `p := match ou with | Some(id) -> id | None -> p` is [E0201](./errors.md#e0201-type-mismatch) at the `Some` arm when `ou` is an `Option(UserId)` and `p` a `PostId` — each arm is read with the types its pattern binds, exactly as `p := ou.get-or(p)` is. Where nothing declares a type (a `let`, an operand), the expression has its branches' common type. When the branches disagree, that is the base they share, with the nominal dropped: a `UserId` branch beside a `PostId` branch gives `Text`. An `Int` branch beside a `Float` one gives `Float`, the type an `Int` widens to, as `1 + 1.5` is a `Float`. A `List` literal's elements, and a `Map` literal's keys and its values, meet the same way: `[1, 1.5]` is a `List(Float)`. A branch that leaves a `?` open meets one that decides it as the decided type, whichever is written first: `if b then None else Some(1.5)` and `if b then Some(1.5) else None` are both `Option(Float)`, and `[None, Some(1.5)]` is a `List(Option(Float))`. A branch written as a tag that a union of the program's own holds is that union's value too ([§1.3.2](#_1-3-2-built-in-generic-types)), so beside branches holding that union's values it meets them as that union: with `pick` a `Pick` (`type Pick = Some(Int) | None`), `if b then pick else None` and `if b then None else pick` are both `Pick`, and `[None, pick]` is a `List(Pick)`. Where every branch is written as a tag, there or inside a record or a container, the value is each union's that holds all of those tags: `if b then {at: Some(1)} else {at: None}` is a value of `{at: Pick}`, and not of a record whose union has no `None`. The `if` then has `Pick`'s members, so `(if b then pick else None).get-or(7, 9)` is [E0213](./errors.md#e0213-call-arity-mismatch) as `pick.get-or(7, 9)` is. A branch holding an `Option(Int)` written as no tag, such as an `Option(Int)` slot, shares no base with `pick`. A generic union's parameter that its values leave open is what the tags written beside them make it: with `type Tri(T) = Some(T) | None | Other`, `if b then Other else Some(1)` is a `Tri(Int)`, and `[Other, Some(1), Some("x")]` and `[Other, None]`, whose tags make the parameter two types that do not join or nothing, have no element type. The expression has no type, and nothing is reported against it, only when the branches share no base or one branch's type cannot be decided.
 
 A `let x = v in body` evaluates to its body, read with `x` bound to `v`'s type, so the body is what lands where the expression is written: `fn label(n: Int) -> Text = let m = n + 1 in m` is [E0201](./errors.md#e0201-type-mismatch) at `m`, and `… in m.show` checks. Where nothing declares a type, the expression has its body's type, and a member read off it is that type's member: `(let b = box in b).size` on a record with a `size` field reads the field.
 
-Since a `match` evaluates to one of its arms, it needs **an arm for every value of the scrutinee's type**: each variant of a union (`None` and `Some` of an `Option`, `Ok` and `Err` of a `Result`) and each combination of a tuple's items. A variant pattern's binds take any payload, so `Some(v)` covers every `Some`; `_` and a name cover everything. `Bool`, `Int`, `Text`, records and lists have no variants to name and there are no literal patterns ([§1.9.1](#_1-9-1-prohibitions)), so `_` or a name is what covers them. A `match` whose arms leave a value out is [E0227](./errors.md#e0227-non-exhaustive-match), which names each value as the pattern that would match it (`Blue`, `None`, `(Some(_), Green)`). Where the scrutinee's type cannot be decided, for example `$el`, whose props the checker does not type, or the result of a `fold` from `{}`, a value no arm matches is a **panic** ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)). In a reducer, its writes roll back and `app.error` runs. During a render, the nearest `error-boundary` takes it; with none, the app shows the panic in place of the page, and `app.error` does not run. A value `match` never evaluates to anything but one of its arms.
+Since a `match` evaluates to one of its arms, it needs **an arm for every value of the scrutinee's type**: each variant of a union (`None` and `Some` of an `Option`, `Ok` and `Err` of a `Result`) and each combination of a tuple's items. A variant pattern's binds take any payload, so `Some(v)` covers every `Some`; `_` and a name cover everything. `Bool`, `Int`, `Text`, records and lists have no variants to name and there are no literal patterns ([§1.9.1](#_1-9-1-prohibitions)), so `_` or a name is what covers them. A `match` whose arms leave a value out is [E0227](./errors.md#e0227-non-exhaustive-match), which names each value as the pattern that would match it (`Blue`, `None`, `(Some(_), Green)`). Where the scrutinee's type cannot be decided, for example `$el`, whose props the checker does not type, or a record read by a computed key, a value no arm matches is a **panic** ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)). In a reducer, its writes roll back and `app.error` runs. During a render, the nearest `error-boundary` takes it; with none, the app shows the panic in place of the page, and `app.error` does not run. A value `match` never evaluates to anything but one of its arms.
 
 **A payload position only binds.** `Wrap(c)` matches every `Wrap` and names its payload `c`; a variant written there, `Wrap(Red)`, would be one more name and match every `Wrap` too, so a bind that starts with a capital letter is [E0130](./errors.md#e0130-capitalised-bind). Tell a payload's variants apart with a `match` on the bind, in parentheses where another arm follows it. The items of a tuple are patterns of their own, so a tuple tells several payloads apart at once:
 
@@ -1195,8 +1230,8 @@ is a Map literal keyed by one, such as `{Decoder.Text: 1}`
 
 - **A flat global namespace**
 - A separate namespace per layer
-- References are **written by name** and resolved to a content-hash when stored in the CRDT graph
-- Rename = a CRDT op that gives a definition a new name and updates the references to it. The hash of the definition, and of every definition referencing it, stays the same
+- References are **written by name** and resolved within the layer the place calls for. A definition also has a content-hash, in which a reference counts as the hash of what it names
+- Rename = an op that gives a definition a new name and updates the references to it. The hash of the definition, and of every definition referencing it, stays the same
 
 → [AI Editing](./ai-edit.md)
 
@@ -1205,7 +1240,7 @@ is a Map literal keyed by one, such as `{Decoder.Text: 1}`
 ## 1.11 content-hash Computation
 
 ```
-hash(def) = blake3(
+hash(def) = sha256(
     canonical(def.body)
   ⊕ hash(direct-dependency-1)
   ⊕ hash(direct-dependency-2)

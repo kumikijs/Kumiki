@@ -1,10 +1,12 @@
-import { typeToString, unaliasType } from "../assignable.ts";
+import { assignable, typeToString, unaliasType } from "../assignable.ts";
 import type { EffectDef, Expr, TypeExpr } from "../ast.ts";
 import {
   BUILTIN_EFFECTS,
   declaresNoInput,
   failsWithHttpError,
+  failsWithMessage,
   failsWithText,
+  MESSAGE_FAILURE,
   REDUCER_REF,
   sendsHttpRequest,
 } from "../capabilities.ts";
@@ -19,8 +21,11 @@ import {
   checkRequestFields,
   checkStorageInput,
   checkStorageRequest,
+  declareRequestFolds,
 } from "./request-fields.ts";
+import { noteSentInput, noteSentRequest } from "./sent-body.ts";
 import { resolveType } from "./types.ts";
+import { noteTypedRead } from "./unhandled-read.ts";
 
 /** Whether `name` is an effect a program can name: one it declares, or a standard one. */
 export function isEffect(name: string, sym: SymbolTable): boolean {
@@ -54,6 +59,7 @@ export function effectPayloadType(
   const u = unaliasType(out, sym);
   const result = u?.kind === "TypeApp" && u.name === "Result" ? u : null;
   if (outcome === "err") {
+    if (failsWithMessage(eff.cap)) return MESSAGE_FAILURE;
     if (result?.args.length !== 2 || !failsWithText(eff.cap)) return null;
     return { kind: "TypePrim", name: "Text", pos: eff.pos };
   }
@@ -64,7 +70,7 @@ export function effectPayloadType(
 /**
  * The type of each bind of an effect's outcome trigger, in order: what the effect answered, and the
  * input it was emitted with. `null` for one the checker leaves untyped: an `.err` off a capability
- * that does not fail with `Text`, and any bind of a name that is no effect.
+ * whose failures have no one type, and any bind of a name that is no effect.
  */
 export function effectBindTypes(
   { effect, outcome }: { effect: string; outcome: "ok" | "err" },
@@ -87,6 +93,15 @@ export function effectOutcomeType(
   return out?.kind === "TypeApp" && out.name === "Result" && out.args.length === 2
     ? (out.args[1] ?? null)
     : null;
+}
+
+/**
+ * What the capability of `eff` is asked with: the request its `map-request` builds, or its input.
+ * `null` for a request the checker leaves untyped.
+ */
+export function effectRequestType(eff: EffectDef, sym: SymbolTable): TypeExpr | null {
+  if (!eff.mapRequest) return eff.inType;
+  return inferType(eff.mapRequest, sym, effectScope(eff, sym, eff.mapRequest));
 }
 
 export function checkEffect(eff: EffectDef, sym: SymbolTable, errors: KumikiError[]): void {
@@ -144,13 +159,20 @@ export function checkEffect(eff: EffectDef, sym: SymbolTable, errors: KumikiErro
     }
   }
   checkTextFailure(eff, sym, errors);
+  checkMessageFailure(eff, sym, errors);
   checkDeclaredRequest(eff, sym, errors);
   if (eff.mapRequest) {
     const scope = effectScope(eff, sym, eff.mapRequest);
+    declareRequestFolds(eff.mapRequest, eff, sym, scope);
     checkExpr(eff.mapRequest, sym, errors, scope);
     checkRequestFields(eff.mapRequest, eff, sym, errors, scope);
     checkStorageRequest(eff.mapRequest, eff, sym, errors, scope);
-  } else checkStorageInput(eff, sym, errors);
+    noteSentRequest(eff.mapRequest, eff, sym, scope, errors);
+    noteTypedRead(eff.mapRequest, eff, sym, scope);
+  } else {
+    checkStorageInput(eff, sym, errors);
+    noteSentInput(eff, sym);
+  }
   // The key runs at dispatch time, so a name unchecked here fails on the first
   // dispatch rather than at check time.
   if (eff.policy?.kind === "PolLatestKey") {
@@ -216,13 +238,35 @@ function checkHttpFailure(eff: EffectDef, sym: SymbolTable, errors: KumikiError[
   });
 }
 
-function checkTextFailure(eff: EffectDef, sym: SymbolTable, errors: KumikiError[]): void {
-  if (!failsWithText(eff.cap)) return;
+/** The two sides of an `out=` that is a `Result`, or `undefined` where it declares no failure. */
+function declaredResult(
+  eff: EffectDef,
+  sym: SymbolTable,
+): { ok: TypeExpr; err: TypeExpr } | undefined {
   const out = unaliasType(eff.outType, sym);
-  if (out?.kind !== "TypeApp" || out.name !== "Result" || out.args.length !== 2) return;
-  const [ok, declared] = out.args;
-  const e = declared ? unaliasType(declared, sym) : null;
-  if (!ok || !declared || (e?.kind === "TypePrim" && e.name === "Text")) return;
+  if (out?.kind !== "TypeApp" || out.name !== "Result") return undefined;
+  const [ok, err, ...more] = out.args;
+  return ok && err && more.length === 0 ? { ok, err } : undefined;
+}
+
+function checkMessageFailure(eff: EffectDef, sym: SymbolTable, errors: KumikiError[]): void {
+  const declared = failsWithMessage(eff.cap) ? declaredResult(eff, sym) : undefined;
+  if (!declared || assignable(MESSAGE_FAILURE, declared.err, sym)) return;
+  const takes = typeToString(MESSAGE_FAILURE);
+  errors.push({
+    code: "E0311",
+    kind: "err-type-not-message",
+    message: `effect "${eff.name}" with cap=${eff.cap} declares its error as ${typeToString(declared.err)}, but ${eff.cap} delivers a failure as ${takes} — declare out=Result(${typeToString(declared.ok)}, ${takes})`,
+    pos: eff.pos,
+  });
+}
+
+function checkTextFailure(eff: EffectDef, sym: SymbolTable, errors: KumikiError[]): void {
+  const result = failsWithText(eff.cap) ? declaredResult(eff, sym) : undefined;
+  if (!result) return;
+  const { ok, err: declared } = result;
+  const e = unaliasType(declared, sym);
+  if (e?.kind === "TypePrim" && e.name === "Text") return;
   errors.push({
     code: "E0306",
     kind: "err-type-not-text",

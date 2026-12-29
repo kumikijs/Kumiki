@@ -1,21 +1,20 @@
-import { pickBaseValue, propStyleDecls } from "../core/style.ts";
-import { gridTracks, type StyleDecl, type TileNode, type TileProps } from "../core.ts";
+import { bandRules, mapDecls, tileStyle } from "../breakpoints.ts";
+import {
+  pickBaseValue,
+  type StyleDecl,
+  type TileNode,
+  type TileProps,
+  tileStyleDecls,
+} from "../core.ts";
+import { ruleName } from "../style-rules.ts";
 import { FIELDSET_RESET } from "../tiles/input/fieldset.ts";
+import { VERTICAL_DIVIDER } from "../tiles-layout.ts";
 
 const COVER_PARENT: StyleDecl[] = [
   ["top", "0"],
   ["right", "0"],
   ["bottom", "0"],
   ["left", "0"],
-];
-
-/** What makes an `<hr>` vertical, as the renderer sets it. */
-const VERTICAL_DIVIDER_DECLS: StyleDecl[] = [
-  ["align-self", "stretch"],
-  ["width", "0"],
-  ["height", "auto"],
-  ["border-top", "none"],
-  ["border-left", "1px solid currentColor"],
 ];
 
 function baseDecls(node: TileNode): StyleDecl[] {
@@ -32,13 +31,6 @@ function baseDecls(node: TileNode): StyleDecl[] {
         ["display", "flex"],
         ["flex-direction", "row"],
       ];
-    case "card":
-      return [
-        // The default only applies when the tile did not ask for padding, the same condition the renderer checks.
-        ...(node.props?.pad === undefined ? ([["padding", "16px"]] as StyleDecl[]) : []),
-        ["margin-bottom", "12px"],
-        ["border-radius", "8px"],
-      ];
     case "scroll":
       return [["overflow", "auto"]];
     case "fieldset":
@@ -51,31 +43,18 @@ function baseDecls(node: TileNode): StyleDecl[] {
           : undefined;
       return token ? [["font-size", token]] : [];
     }
-    case "grid": {
-      const { cols, rows } = gridTracks(node.props, pickBaseValue);
-      return [
-        ["display", "grid"],
-        ["grid-template-columns", cols],
-        ...(rows ? ([["grid-template-rows", rows]] as StyleDecl[]) : []),
-      ];
-    }
+    case "grid":
+      return [["display", "grid"]];
     case "overlay":
       return [["position", "relative"]];
     case "modal":
     case "drawer":
     case "popover":
       return surfaceDecls(node.kind, node.open, node.side);
-    case "toast":
-      return [
-        ["padding", "8px 12px"],
-        ["border-radius", "6px"],
-      ];
-    case "error":
-      // The colour is the whole of what says "this is an error" before the theme stylesheet arrives, and it is the renderer's own, not a prop's.
-      return [["color", "#c00"]];
     case "divider":
-      // A vertical rule separates columns rather than rows: it takes its height from the row it is in and draws on its left edge, an `<hr>`'s own border being the horizontal one.
-      return node.props?.orientation === "vertical" ? VERTICAL_DIVIDER_DECLS : [];
+      return node.props?.orientation === "vertical" ? VERTICAL_DIVIDER : [];
+    case "editable":
+      return [["white-space", "pre-wrap"]];
     default:
       // A kind whose renderer paints nothing of its own. New kinds land here
       // by default, so a renderer that starts painting a base style diverges
@@ -96,8 +75,8 @@ function surfaceDecls(
       ["display", closed ? "none" : "flex"],
       ["position", "fixed"],
       ...COVER_PARENT,
-      ["align-items", "center"],
-      ["justify-content", "center"],
+      ["align-items", "safe center"],
+      ["justify-content", "safe center"],
       ["background", "rgba(0,0,0,0.4)"],
     ];
   }
@@ -125,6 +104,7 @@ export function overlayLayerStyle(align: string): string {
     ["display", "flex"],
     ["align-items", has("top") ? "flex-start" : has("bottom") ? "flex-end" : "center"],
     ["justify-content", has("left") ? "flex-start" : has("right") ? "flex-end" : "center"],
+    ["pointer-events", "none"],
   ];
   return decls.map(([k, v]) => `${k}: ${v}`).join("; ");
 }
@@ -157,11 +137,54 @@ function isOneValue(value: string): boolean {
 
 const isPropertyName = (name: string): boolean => /^(--[\w-]+|-?[a-z][a-z-]*)$/i.test(name);
 
-export function styleAttr(node: TileNode): string | undefined {
-  const decls = [
-    ...baseDecls(node),
-    ...propStyleDecls((node as { props?: TileProps }).props, pickBaseValue, node.kind),
-  ].filter(([name, value]) => isPropertyName(name) && isOneValue(value));
-  if (decls.length === 0) return undefined;
-  return decls.map(([k, v]) => `${k}: ${v}`).join("; ");
+const isWritable = ([name, value]: StyleDecl): boolean => isPropertyName(name) && isOneValue(value);
+
+const written = (decls: StyleDecl[]): string =>
+  decls
+    .filter(isWritable)
+    .map(([name, value]) => `${name}: ${value}`)
+    .join("; ");
+
+/** What the tiles being rendered whose style is not one at every width have rules for, by their names. */
+let held: Map<string, string> | undefined;
+let rules = "";
+
+/**
+ * What `render` answers, and the rules that its tiles are styled by. Outside of it there is nowhere
+ * for a rule, so a tile is styled as it is below every breakpoint.
+ */
+export function collectingRules<T>(render: () => T): { result: T; rules: string } {
+  held = new Map();
+  rules = "";
+  try {
+    return { result: render(), rules };
+  } finally {
+    held = undefined;
+  }
+}
+
+export function styleAttrs(node: TileNode): Record<string, string | undefined> {
+  const { kind, props } = node as { kind: TileNode["kind"]; props?: TileProps };
+  const drawn = baseDecls(node);
+  if (held === undefined) {
+    return {
+      style: written([...drawn, ...tileStyleDecls(props, pickBaseValue, kind)]) || undefined,
+    };
+  }
+  const { own, bands } = tileStyle(props, kind);
+  const style = written([...drawn, ...own]) || undefined;
+  if (bands.length === 0) return { style };
+  const ready = mapDecls(bands, (decl) => {
+    const [property, value] = decl;
+    if (!isWritable(decl)) return [];
+    const wins = drawn.some(([name]) => property === name || property.startsWith(`${name}-`));
+    return [[property, wins ? `${value} !important` : value]];
+  });
+  const key = JSON.stringify(ready);
+  const name = ruleName(key, held);
+  if (!held.has(name)) {
+    held.set(name, key);
+    rules += bandRules(ready, name);
+  }
+  return { style, "data-kumiki-style": name };
 }

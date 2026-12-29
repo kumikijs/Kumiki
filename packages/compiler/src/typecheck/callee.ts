@@ -1,9 +1,10 @@
 import { constructorArity, isKnownTypeName } from "../assignable.ts";
-import type { Expr, Pos } from "../ast.ts";
+import type { Expr, Pos, TypeExpr } from "../ast.ts";
 import {
   type BuiltinArity,
-  builtinArgumentTypes,
-  builtinArity,
+  type BuiltinParam,
+  builtinCall,
+  builtinParam,
   isMissingNamespaceMember,
   typeMemberQualifier,
   UNIMPLEMENTED_CALLS,
@@ -22,7 +23,7 @@ import {
   type SymbolTable,
 } from "./context.ts";
 import { refuseRenderedHandle } from "./expr.ts";
-import { freshResultType, prim } from "./infer.ts";
+import { container, freshResultType, prim } from "./infer.ts";
 import type { ScopedDeclaration } from "./nested-scopes.ts";
 
 export function checkCallee(
@@ -109,24 +110,22 @@ export function checkCallee(
       return;
     }
   }
-  const arity = isBuiltinCall(callee, sym) ? builtinArity(callee) : undefined;
-  if (arity !== undefined) {
-    if (argCount < arity.min || argCount > arity.max) {
+  const builtin = isBuiltinCall(callee, sym) ? builtinCall(callee) : undefined;
+  if (builtin !== undefined) {
+    if (argCount < builtin.min || argCount > builtin.max) {
       errors.push({
         code: "E0213",
         kind: "call-arity-mismatch",
-        message: `Function "${callee}" expects ${wantedArguments(arity)} but got ${argCount}`,
+        message: `Function "${callee}" expects ${wantedArguments(builtin)} but got ${argCount}`,
         pos,
       });
       return;
     }
     if (callee === "fmt") reportFmtPlaceholders(args, pos, errors);
-    const types = builtinArgumentTypes(callee);
     for (const [i, arg] of args.entries()) {
       // A handle is reported as one, and not also as a template of another type.
       if (callee === "fmt" && refuseRenderedHandle(arg, "fmt(...)", sym, errors, ctx)) continue;
-      const type = types[i];
-      if (type !== undefined) checkAgainst(arg, prim(type, pos), sym, errors, ctx);
+      checkAgainst(arg, builtinParamType(builtinParam(builtin, i), pos), sym, errors, ctx);
     }
     return;
   }
@@ -190,6 +189,18 @@ function reportFmtPlaceholders(args: Expr[], pos: Pos, errors: KumikiError[]): v
     pos,
     severity: "warning",
   });
+}
+
+function builtinParamType(param: BuiltinParam, pos: Pos): TypeExpr | null {
+  switch (param) {
+    case "any":
+    case "decoded type":
+      return null;
+    case "List(Int)":
+      return container("List", [prim("Int", pos)], pos);
+    default:
+      return prim(param, pos);
+  }
 }
 
 function wantedArguments(arity: BuiltinArity): string {

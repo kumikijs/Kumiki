@@ -66,6 +66,32 @@ describe("a tile-test compares the fields its expected node states", () => {
     expect(r.leaf).toEqual({ expected: exp, actual: act });
   });
 
+  it.each([
+    ["check()", "check(value=lit)", "value"],
+    ["switch()", "switch(value=lit)", "value"],
+    ["editable()", 'editable(text=if lit then "x" else "")', "text"],
+  ])("takes %s for the state the tile has when it is given none", async (bare, given, field) => {
+    const source = `slot lit : Bool = false
+tile Bare  = ${bare}
+tile Given = ${given}
+test none  = tile-test Bare given={slots: {}} expect=${given.replace("lit", "false")}
+test off   = tile-test Given given={slots: {lit: false}} expect=${bare}
+test is-lit = tile-test Given given={slots: {lit: true}} expect=${bare}
+app A
+  caps = []
+  routes = {"/" -> Bare}
+  init = []
+`;
+    const path = writeSource(`tile-test-content-fields/${bare}`, source);
+    const results = await testFile(path);
+    expect(results.map((r) => [r.name, r.pass])).toEqual([
+      ["none", true],
+      ["off", true],
+      ["is-lit", false],
+    ]);
+    expect(results[2]?.diffAt).toBe(`${bare.slice(0, -2)}.${field}`);
+  });
+
   it("fails a disabled expectation against an enabled button, past the {…} block", async () => {
     // `go-disabled` states `{variant: "primary"}` where `Go` renders "ghost"; the block is styling, so the first difference is the argument.
     const source = edited("tile Go", "disabled=true", "disabled=false");

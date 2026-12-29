@@ -7,7 +7,8 @@
 # to answer `.ok` with that map, `loaded` wrote it into `notes`, the reducer's
 # batch was refused whole, and `status` stayed "loading" with nothing on the
 # page able to get past it. Now `refused` runs, and the app starts empty and
-# usable.
+# usable. It saves nothing, so nothing stored is lost; an app that saves asks
+# first, as 20-effect-storage does.
 #
 # `boot` writes the legacy map first, so `smoke` reads it back through the
 # real storage handler; the scenario scripts the two answers that gives.

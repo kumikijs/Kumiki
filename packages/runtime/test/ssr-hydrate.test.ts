@@ -202,7 +202,7 @@ describe("hydrate", () => {
     await vi.waitFor(() => expect(ran).toEqual(["boot", "started"]));
     expect(provider).toHaveBeenCalledTimes(1);
     expect(warnings).toEqual([
-      'kumiki: the server left "loadUser" for this page to run, and this runtime has no standard effect of that name, so it was skipped.',
+      'kumiki: the server left "loadUser" for this page to run, and it is no effect a server leaves, so it was skipped.',
     ]);
   });
 
@@ -469,6 +469,19 @@ describe("hydrate", () => {
     expect(thrownBy(() => hydrate(app, target, rendered, options))).toBe(REFUSED);
     expect(target.innerHTML).toBe(kept ? served : "");
     expect(started).toEqual([]);
+  });
+
+  it("leaves the focus on the unbound control the visitor is in", async () => {
+    const app = bareApp({
+      root: () => ({ kind: "column", children: [{ kind: "input" }, { kind: "input" }] }),
+    });
+    const rendered = await serverRendered(app);
+    const root = freshRoot();
+    root.innerHTML = rendered.html;
+    root.querySelectorAll("input")[1]?.focus();
+    const handle = hydrate(app, root, rendered);
+    onTestFinished(() => handle.dispose());
+    expect(document.activeElement).toBe(root.querySelectorAll("input")[1]);
   });
 
   it("replaces an SSR-prefilled DOM root instead of appending a second tree", async () => {

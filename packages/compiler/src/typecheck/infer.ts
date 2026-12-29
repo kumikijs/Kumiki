@@ -1,7 +1,10 @@
 import {
+  asJoined,
   assignable,
   asWritten,
   isOpaque,
+  isUndecided,
+  joinedTypes,
   paramSubstitution,
   recordFieldType,
   refinementsOf,
@@ -13,6 +16,7 @@ import {
 } from "../assignable.ts";
 import { type Expr, isIntLiteral, type Pos, type TypeExpr } from "../ast.ts";
 import { isQualifierName, QUALIFIED_BUILTIN_CALLS, RUN_REDUCER } from "../builtin-calls.ts";
+import { hasTagKeys, sameJson } from "../json-shape.ts";
 import { qualifierType } from "../parse-reading.ts";
 import { hasMember, isOwnMember } from "../stdlib-members.ts";
 import {
@@ -29,6 +33,7 @@ import { binOpResult, letInScope } from "./expr.ts";
 import { fnResultType } from "./fn.ts";
 import { fragmentCallResult } from "./fragment-result.ts";
 import {
+  classifyMember,
   memberReceivers,
   receiverBeside,
   receiverHolding,
@@ -105,7 +110,7 @@ export function opaqueHandleOf(t: TypeExpr | null, sym: SymbolTable): PrimName |
   return u?.kind === "TypePrim" && OPAQUE_HANDLES.has(u.name) ? u.name : undefined;
 }
 
-/** The member a qualified call names (`show` in `Int.show(v)`), by the spelling rule codegen and `builtinArity` apply. */
+/** The member a qualified call names (`show` in `Int.show(v)`), by the spelling rule codegen and `builtinCall` apply. */
 export function qualifiedMember(callee: string): string | null {
   const dot = callee.indexOf(".");
   return dot > 0 && isQualifierName(callee.slice(0, dot)) ? callee.slice(dot + 1) : null;
@@ -151,7 +156,7 @@ export function freshResultType(qualifier: string, pos: Pos, sym: SymbolTable): 
   return assignable(prim("Text", pos), named, sym) ? named : null;
 }
 
-function receiverMemberResult(
+export function receiverMemberResult(
   recv: TypeExpr | null,
   member: string,
   argCount: number,
@@ -301,9 +306,13 @@ function receiverMemberResult(
           return text();
         case "chunk":
           return list(t);
+        case "to-set":
+          return a0 && container("Set", [a0], pos);
         case "map":
         case "fold":
         case "zip":
+        case "to-map":
+        case "group-by":
           return byArgument;
         default:
           return unlisted(member);
@@ -402,20 +411,19 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
     case "FieldAccess": {
       const inferred = inferType(e.base, sym, ctx);
       const base = unaliasType(inferred, sym);
-      if (!base) return null;
-      if (base.kind === "TypeRecord") return recordFieldType(base, e.field);
-      if (base.kind === "TypePrim") {
-        const t = primFieldType(base.name, e.field);
-        if (t) return t;
+      if (base?.kind === "TypeRecord") {
+        const field = recordFieldType(base, e.field);
+        if (field) return field;
       }
-      const decided =
+      if (base?.kind === "TypePrim") {
+        const field = primFieldType(base.name, e.field);
+        if (field) return field;
+      }
+      return (
         numberMemberResult(inferred, e.field, [], sym, ctx, e.pos) ??
-        receiverMemberResult(base, e.field, 0, sym, e.pos);
-      if (decided) return decided;
-      // A member whose result is the same whatever the receiver (`n.show`,
-      // `f.to-int`).
-      const fixed = METHOD_RESULT.get(e.field);
-      return fixed ? prim(fixed, e.pos) : null;
+        receiverMemberResult(base, e.field, 0, sym, e.pos) ??
+        (isReported(e.base, sym, ctx) ? null : fixedMemberResult(inferred, e.field, sym, e.pos))
+      );
     }
     case "Index": {
       const step = indexStep(inferType(e.base, sym, ctx), sym);
@@ -439,9 +447,8 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
           sym,
           e.pos,
         );
-      if (decided) return decided;
-      const fixed = METHOD_RESULT.get(e.method);
-      return fixed ? prim(fixed, e.pos) : null;
+      if (decided !== null || isReported(e.receiver, sym, ctx)) return decided;
+      return fixedMemberResult(recv, e.method, sym, e.pos);
     }
     case "RecordLit":
       return {
@@ -653,8 +660,6 @@ function bindParams(
 
 const NO_PARAMS: ReadonlySet<string> = new Set();
 
-const isUndecided = (t: TypeExpr): boolean => t.kind === "TypeRef" && t.name === "?";
-
 // `t` past the aliases it names, as far as a union, a `nominal` or a type that names no definition:
 // a union and a `nominal` are types of their own, and `params` are the parameters being bound.
 function throughAliases(t: TypeExpr, params: ReadonlySet<string>, sym: SymbolTable): TypeExpr {
@@ -673,6 +678,47 @@ function throughAliases(t: TypeExpr, params: ReadonlySet<string>, sym: SymbolTab
   return cur;
 }
 
+/**
+ * Whether `e` names nothing, or reads a member of something that has none of it, and is reported for
+ * it. Its type is not known for another reason than an undecided one's: the value meant in its place
+ * may be a record with a field of the name a member has.
+ */
+export function isReported(e: Expr, sym: SymbolTable, ctx: Ctx): boolean {
+  switch (e.kind) {
+    case "Ref":
+      return ctx.localBinds.has(e.name)
+        ? (ctx.reportedBinds?.has(e.name) ?? false)
+        : inferType(e, sym, ctx) === null;
+    case "Variant":
+      return e.payload.length === 0 && inferType(e, sym, ctx) === null;
+    case "FieldAccess":
+    case "MethodCall": {
+      const [base, member] = e.kind === "FieldAccess" ? [e.base, e.field] : [e.receiver, e.method];
+      return (
+        isReported(base, sym, ctx) ||
+        classifyMember(inferType(base, sym, ctx), member, sym) === "unknown"
+      );
+    }
+    default:
+      return false;
+  }
+}
+
+/**
+ * A member's result where it is the same whatever has the member (`n.show`, `f.to-int`), and so
+ * where the receiver's type is undecided too: the runtime reads the member there by its name.
+ */
+function fixedMemberResult(
+  recv: TypeExpr | null,
+  member: string,
+  sym: SymbolTable,
+  pos: Pos,
+): TypeExpr | null {
+  const fixed = METHOD_RESULT.get(member);
+  if (fixed === undefined || classifyMember(recv, member, sym) === "unknown") return null;
+  return prim(fixed, pos);
+}
+
 const NUMBER_KEEPING: ReadonlySet<string> = new Set(["abs", "neg"]);
 const NUMBER_JOINING: ReadonlyMap<string, number> = new Map([
   ["min", 1],
@@ -682,7 +728,7 @@ const NUMBER_JOINING: ReadonlyMap<string, number> = new Map([
 
 // `abs` and `neg` keep the receiver's type. `min`, `max` and `clamp` answer one of the numbers they
 // are given, so a Float among them makes the answer a Float, and otherwise an argument whose type is
-// undecided leaves an Int's answer undecided. `pow` answers no type (stdlib.md, Int / Float).
+// undecided leaves an Int's answer undecided. `pow` answers a Float as `/` does: `2.pow(-1)` is 0.5.
 function numberMemberResult(
   recv: TypeExpr | null,
   member: string,
@@ -692,7 +738,11 @@ function numberMemberResult(
   pos: Pos,
 ): TypeExpr | null {
   const t = unaliasType(recv, sym);
-  if (t?.kind !== "TypePrim" || (t.name !== "Int" && t.name !== "Float")) return null;
+  const raised = member === "pow" && args.length === 1;
+  // No other receiver has a `pow`, so an undecided one's answers what a number's does.
+  if (t === null || isUndecided(t)) return raised ? prim("Float", pos) : null;
+  if (t.kind !== "TypePrim" || (t.name !== "Int" && t.name !== "Float")) return null;
+  if (raised) return prim("Float", pos);
   if (NUMBER_KEEPING.has(member)) return keptNumberType(recv, t.name, sym, pos);
   if (NUMBER_JOINING.get(member) !== args.length) return null;
   if (t.name === "Float") return prim("Float", pos);
@@ -754,6 +804,31 @@ export function runReducerState(sym: SymbolTable, pos: Pos): TypeExpr {
  * none or one of them is undecided.
  */
 export function commonType(types: (TypeExpr | null)[], sym: SymbolTable): TypeExpr | null {
+  const common = sharedType(types, sym);
+  return common === null ? null : noteJoin(common, types, sym);
+}
+
+/**
+ * `common`, the type a value of one of `types` is read as. Types alike but for the `tag=` of a union
+ * in them read as one, and JSON still writes their values in different forms, so it says which.
+ */
+function noteJoin(
+  common: TypeExpr,
+  types: readonly (TypeExpr | null)[],
+  sym: SymbolTable,
+): TypeExpr {
+  if (!hasTagKeys(sym)) return common;
+  const joined = types.flatMap((t) => (t && joinedTypes(t)) ?? []);
+  const [a = common, b] = joined;
+  const other =
+    b ?? types.find((t) => t && !writtenVariants(t) && !sameJson(common, t, sym)) ?? undefined;
+  if (other === undefined) return common;
+  const written = writtenVariants(common);
+  const own = written ? asWritten({ ...common }, written) : { ...common };
+  return asJoined(own, [a, other]);
+}
+
+function sharedType(types: (TypeExpr | null)[], sym: SymbolTable): TypeExpr | null {
   const first = types[0];
   if (types.length === 0 || !first) return null;
   for (const t of types.slice(1)) {

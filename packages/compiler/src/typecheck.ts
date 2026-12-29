@@ -29,8 +29,10 @@ import { buildDefIndex, type DefIndex, referencesIn } from "./references.ts";
 import { isReservedTypeName, STDLIB_TYPES } from "./stdlib-types.ts";
 import { constructorTags, qualifierCandidates, unionsByTag } from "./symbols.ts";
 import { checkApp } from "./typecheck/app.ts";
+import { checkCapabilityProvided } from "./typecheck/capability-provider.ts";
 import type { KumikiError, SymbolTable } from "./typecheck/context.ts";
 import { checkEffect } from "./typecheck/effect.ts";
+import { checkFieldDefaults } from "./typecheck/field-default.ts";
 import { checkFn } from "./typecheck/fn.ts";
 import { checkUndeclaredIntLiterals } from "./typecheck/int-literal.ts";
 import { checkMotion } from "./typecheck/motion.ts";
@@ -49,6 +51,8 @@ import {
 } from "./typecheck/tile-collect.ts";
 import { tileElements } from "./typecheck/tile-elements.ts";
 import { checkTypeDef, reservedTypeName } from "./typecheck/types.ts";
+import { unhandledReads } from "./typecheck/unhandled-read.ts";
+import { checkUnionTag } from "./typecheck/union-tag.ts";
 import { describeDuplicate, findDuplicateDefinitions, findWrittenNames } from "./uniqueness.ts";
 
 export {
@@ -73,6 +77,8 @@ export function check(
     strictIcons?: boolean;
     strictSelectorId?: boolean;
     iconNames?: Iterable<string>;
+    /** Why the built-in icon set could not be read: a program that names one is warned with it. */
+    iconSetMissing?: string;
     capabilities?: RegisteredCapabilities;
     requireApp?: boolean;
     /** Also reports what only follows from another diagnostic, with `followsFrom` set. */
@@ -88,6 +94,16 @@ export function check(
     }
   }
   const errors = checkAll(program, opts?.capabilities ?? [], iconDomain);
+  const undrawn = errors.find((e) => e.code === "E0704");
+  if (opts?.iconSetMissing !== undefined && undrawn !== undefined) {
+    errors.push({
+      code: "W0228",
+      severity: "warning",
+      kind: "icon-set-missing",
+      message: `the built-in icons could not be read, so this icon, and every other that no theme.icons names, is drawn as its name in brackets: ${opts.iconSetMissing}`,
+      pos: undrawn.pos,
+    });
+  }
   const [first, ...extras] = program.defs.filter((d): d is AppDef => d.kind === "AppDef");
   if (first === undefined && opts?.requireApp !== false) {
     errors.push({
@@ -115,11 +131,11 @@ export function check(
   });
 }
 
-function checkAll(
+/** What the names of `program` stand for, and the reports of gathering them. */
+export function symbolsOf(
   program: Program,
-  registeredCaps: RegisteredCapabilities,
-  iconDomain: Set<string>,
-): KumikiError[] {
+  iconDomain: Set<string> = new Set(),
+): { sym: SymbolTable; errors: KumikiError[]; index: DefIndex } {
   const errors: KumikiError[] = [];
   // Registered before anything reads them: the kinds below are worked out once per tile and kept.
   const tiles: ReadonlyMap<string, TileDef> = new Map(
@@ -137,6 +153,7 @@ function checkAll(
     timerNames: new Set(),
     prefetchTargets: new Set(),
     reducerCallers: reducerCallers(program, index),
+    typedReads: new Set(),
     motions: new Set(),
     themes: new Set(),
     shownThemes: shownThemes(
@@ -157,6 +174,7 @@ function checkAll(
     variantReports: new Map(),
     appliedIntArgs: new WeakSet(),
     fnResults: new Map(),
+    declaredFolds: new Map(),
     fnLoops: new Set(),
     unionsByTag: unionsByTag([...program.defs, ...STDLIB_TYPES]),
     numberLiterals: { met: new Set(), judged: new Set() },
@@ -219,6 +237,15 @@ function checkAll(
     if (def.kind === "TileDef") collectPrefetchTargets(def.body, sym.prefetchTargets);
   }
 
+  return { sym, errors, index };
+}
+
+function checkAll(
+  program: Program,
+  registeredCaps: RegisteredCapabilities,
+  iconDomain: Set<string>,
+): KumikiError[] {
+  const { sym, errors, index } = symbolsOf(program, iconDomain);
   sym.fnLoops = nodesOnCycles(sym.fns.keys(), fnEdges(sym, index));
   const routeChain = routeChainResolver(sym);
   const checkDef = (def: Def, errors: KumikiError[]): void => {
@@ -226,12 +253,17 @@ function checkAll(
       const reserved = reservedTypeName(def);
       if (reserved) errors.push(reserved);
       checkTypeDef(def, sym, errors);
+      checkUnionTag(def, sym, errors);
+      checkFieldDefaults(def, sym, errors, index, routeChain);
     }
     if (def.kind === "SlotDef") checkSlot(def, sym, errors, index, routeChain);
     if (def.kind === "TileDef") checkTile(def, sym, errors);
     if (def.kind === "ReducerDef") checkReducer(def, sym, errors);
     if (def.kind === "FnDef") checkFn(def, sym, errors);
-    if (def.kind === "EffectDef") checkEffect(def, sym, errors);
+    if (def.kind === "EffectDef") {
+      checkEffect(def, sym, errors);
+      checkCapabilityProvided(def, sym, registeredCaps, errors);
+    }
     if (def.kind === "AppDef") checkApp(def, sym, errors, registeredCaps, routeChain);
     if (def.kind === "MotionDef") checkMotion(def, errors);
     if (def.kind === "ThemeDef") checkTheme(def, errors);
@@ -249,6 +281,7 @@ function checkAll(
     found.set(def, own);
   }
   for (const def of program.defs) errors.push(...(found.get(def) ?? []));
+  errors.push(...unhandledReads(program, sym));
   checkUndeclaredIntLiterals(sym, errors);
   checkCycles(program, sym, index, errors);
   checkWrittenNames(program, errors);

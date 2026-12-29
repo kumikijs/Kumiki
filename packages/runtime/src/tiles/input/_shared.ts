@@ -9,13 +9,17 @@ import type {
 } from "../../core.ts";
 import {
   _setPathHelper,
+  activeIn,
   attrValue,
   bindLabel,
   entryKey,
   eventPayload,
+  getRenderingApp,
   noteBindWrite,
+  pageState,
   resolveApp,
   warnUnresolvedEvent,
+  wrapControl,
 } from "../../core.ts";
 
 /** The app owning the mount tree `el` sits in; warns once when there is none. */
@@ -65,7 +69,10 @@ function settleRefusal(
 }
 
 /** A refused write made mid-composition, settled on `compositionend`. */
-const PENDING_REFUSAL = new WeakMap<HTMLElement, () => void>();
+const PENDING_REFUSAL = /* @__PURE__ */ pageState(
+  "pendingRefusal",
+  () => new WeakMap<HTMLElement, () => void>(),
+);
 
 export function bindDataset(
   el: HTMLElement,
@@ -137,21 +144,89 @@ export type InputHandlers = {
   // Select-specific — decoded via valueKey lookup on `change`.
   selectOptions?: Array<{ label: unknown; value: unknown }>;
   parse?: BindReader;
+  /** Shows again the one-way value the tile was last drawn with, on a control that has one. */
+  showAgain?: () => void;
 };
 
-export const INPUT_STATE: WeakMap<HTMLElement, InputHandlers> = new WeakMap();
+export const INPUT_STATE: WeakMap<HTMLElement, InputHandlers> = /* @__PURE__ */ pageState(
+  "inputState",
+  () => new WeakMap<HTMLElement, InputHandlers>(),
+);
 
-export const IME_COMPOSING: WeakSet<HTMLElement> = new WeakSet();
+export const IME_COMPOSING: WeakSet<HTMLElement> = /* @__PURE__ */ pageState(
+  "imeComposing",
+  () => new WeakSet<HTMLElement>(),
+);
+
+/**
+ * Shows in `el` the value its tile was last drawn with, which an event has moved it away from and
+ * no reducer has taken up. A word being composed is left to its input method. An event of a render
+ * that moves `el` is no user's, and no reducer hears of it.
+ */
+export function showDrawnValue(el: HTMLElement): void {
+  if (IME_COMPOSING.has(el) || getRenderingApp()) return;
+  INPUT_STATE.get(el)?.showAgain?.();
+}
+
+/** The text a field drawn with `was` is to show for `now`, or nothing where that is no other. */
+export function nextText(was: string | undefined, now: string | undefined): string | undefined {
+  return was === now ? undefined : (now ?? "");
+}
+
+/** Hands an event of `el` to its reducers, after which the control shows what its tile says. */
+export function handled(el: HTMLElement, handle: () => void): void {
+  try {
+    handle();
+  } finally {
+    showDrawnValue(el);
+  }
+}
+
+/**
+ * Where a caret at `caret` in `was` is in the text that takes its place. What the user has just
+ * typed or erased before it may be what `text` does not take up, so the text after it says where it
+ * is, unless that has changed too.
+ */
+export function caretIn(text: string, was: string, caret: number): number {
+  const after = was.slice(caret);
+  return text.endsWith(after) ? text.length - after.length : Math.min(caret, text.length);
+}
+
+/** Shows `text` in the field `el`, and leaves the selection between the characters it was between. */
+export function showText(el: HTMLInputElement | HTMLTextAreaElement, text: string): void {
+  const { value: was, selectionStart, selectionEnd, selectionDirection } = el;
+  if (was === text) return;
+  el.value = text;
+  if (selectionStart === null || selectionEnd === null || activeIn(el) !== el) return;
+  // Read back, since a `textarea` holds a CRLF of `text` as one character.
+  const { value } = el;
+  el.setSelectionRange(
+    caretIn(value, was, selectionStart),
+    caretIn(value, was, selectionEnd),
+    selectionDirection ?? undefined,
+  );
+}
 
 export function installCompositionGuard(el: HTMLElement): void {
-  el.addEventListener("compositionstart", () => {
-    IME_COMPOSING.add(el);
+  for (const composing of ["compositionstart", "compositionupdate"]) {
+    el.addEventListener(composing, () => {
+      IME_COMPOSING.add(el);
+    });
+  }
+  // The field is the page's for a key the input method leaves to it, as an Enter that sends the text.
+  el.addEventListener("keydown", (e) => {
+    if (e.keyCode !== 229) IME_COMPOSING.delete(el);
   });
   el.addEventListener("compositionend", () => {
     IME_COMPOSING.delete(el);
     const settle = PENDING_REFUSAL.get(el);
     PENDING_REFUSAL.delete(el);
     settle?.();
+    // Some browsers send the `input` of the composed text after this. A field no reducer hears each
+    // key of keeps the word until the user leaves it.
+    setTimeout(() => {
+      if (INPUT_STATE.get(el)?.onInput) showDrawnValue(el);
+    });
   });
 }
 
@@ -159,12 +234,17 @@ export function setHandlers(el: HTMLElement, next: InputHandlers): void {
   INPUT_STATE.set(el, next);
 }
 
-export function inputHandlers(node: {
-  bind?: string;
-  bindPath?: BindSegment[];
-  props?: TileProps;
-}): InputHandlers {
+/** The handlers of the control `node` draws. `showAgain` is of the value it gives the control, if any. */
+export function inputHandlers(
+  node: {
+    bind?: string;
+    bindPath?: BindSegment[];
+    props?: TileProps;
+  },
+  showAgain?: () => void,
+): InputHandlers {
   const h: InputHandlers = {};
+  if (showAgain && node.bind === undefined) h.showAgain = showAgain;
   if (node.bind !== undefined) h.bind = node.bind;
   if (node.bindPath !== undefined) h.bindPath = node.bindPath;
   if (node.props?.onInput) h.onInput = node.props.onInput;
@@ -201,14 +281,22 @@ export function setStringAttr(inp: HTMLElement, name: string, value: string | un
   else inp.setAttribute(name, next);
 }
 
+/** The `contenteditable` of an `editable`, which holds text and no markup. */
+export function editableMode(props: TileProps | undefined): "false" | "plaintext-only" {
+  return props?.disabled === true || props?.readonly === true ? "false" : "plaintext-only";
+}
+
 export function applyControlState(el: HTMLElement, props?: TileProps): void {
   el.toggleAttribute("autofocus", props?.auto_focus === true);
   // Not `isContentEditable`, which an element inherits from the page around the app.
   if (el.dataset.kumikiTile === "editable") {
-    el.setAttribute(
-      "contenteditable",
-      props?.disabled === true || props?.readonly === true ? "false" : "true",
-    );
+    const mode = editableMode(props);
+    const isIn = (now: string): boolean => now === mode || (now === "true" && mode !== "false");
+    // Set anew, the attribute has a browser forget what the user can undo.
+    if (isIn(el.contentEditable)) return;
+    el.setAttribute("contenteditable", mode);
+    // A browser that does not know the mode takes the attribute for none.
+    if (el.contentEditable !== mode) el.setAttribute("contenteditable", "true");
     return;
   }
   if ("disabled" in el) {
@@ -228,42 +316,104 @@ export function applyControlState(el: HTMLElement, props?: TileProps): void {
 
 type ToggleKind = "check" | "switch";
 
-/** A checkbox wrapped in a label, shared by `check` and `switch`; `check` adds its label `<span>` on top. */
+function toggleHandlers(
+  inp: HTMLInputElement,
+  node: Parameters<TileRenderer<ToggleKind>>[0],
+): InputHandlers {
+  const { checked = false, oneWay } = node;
+  return oneWay
+    ? inputHandlers(node, () => {
+        inp.checked = checked;
+      })
+    : inputHandlers(node);
+}
+
+/** The text after the box of a `check`, `radio` or `switch`, by the `legend` rule: a number shows its digits; a Bool or an empty Text shows nothing. */
+export function boxLabelText(props: TileProps | undefined): string {
+  const label = attrValue(props?.label);
+  return label === undefined ? "" : String(label);
+}
+
+/** Shows that text as a trailing `<span>`. */
+export function syncBoxLabel(wrap: HTMLElement, props: TileProps | undefined): void {
+  const text = boxLabelText(props);
+  const span = wrap.querySelector("span");
+  if (!text) {
+    span?.remove();
+    return;
+  }
+  if (!span) {
+    const s = document.createElement("span");
+    s.textContent = text;
+    wrap.appendChild(s);
+  } else if (span.textContent !== text) {
+    span.textContent = text;
+  }
+}
+
+/** A checkbox wrapped in a label, shared by `check` and `switch`. */
 export function toggleTile<K extends ToggleKind>(kind: K, role?: string): TileRenderer<K> {
   return (node) => {
     const wrap = document.createElement("label");
     wrap.dataset.kumikiTile = kind;
-    if (role) wrap.setAttribute("role", role);
-    const id = tileId(node);
-    if (id) wrap.id = id;
     const inp = document.createElement("input");
     inp.type = "checkbox";
-    inp.checked = node.checked;
+    if (role) inp.setAttribute("role", role);
+    inp.checked = node.checked === true;
     if (node.bind) bindDataset(inp, node.bind, node.bindPath);
-    setHandlers(inp, inputHandlers(node));
+    setHandlers(inp, toggleHandlers(inp, node));
     inp.addEventListener("change", () => {
       const state = INPUT_STATE.get(inp);
       if (state?.bind) {
         const app = liveApp(inp);
         if (app) writeBind(app, inp, state.bind, state.bindPath, inp.checked);
       }
-      if (state?.onClick) state.onClick(state.el ?? {});
-      if (state?.onChange) state.onChange({ ...(state.el ?? {}), checked: inp.checked });
+      const { checked } = inp;
+      handled(inp, () => {
+        if (state?.onClick) state.onClick(state.el ?? {});
+        if (state?.onChange) state.onChange({ ...(state.el ?? {}), checked });
+      });
     });
-    wrap.appendChild(inp);
+    wrapControl(wrap, inp);
+    syncBoxLabel(wrap, node.props);
     applyControlState(inp, node.props);
     return wrap;
   };
 }
 
-export const patchToggle: TilePatcher<ToggleKind> = (el, _oldNode, newNode) => {
-  reconcileId(el, newNode);
+export const patchToggle: TilePatcher<ToggleKind> = (el, oldNode, newNode) => {
   const inp = el.firstElementChild as HTMLInputElement | null;
   if (inp) {
-    if (inp.checked !== newNode.checked) inp.checked = newNode.checked;
+    if (oldNode.checked !== undefined || newNode.checked !== undefined) {
+      inp.checked = newNode.checked === true;
+    }
     if (newNode.bind) bindDataset(inp, newNode.bind, newNode.bindPath);
     else clearBindDataset(inp);
-    setHandlers(inp, inputHandlers(newNode));
+    setHandlers(inp, toggleHandlers(inp, newNode));
   }
+  syncBoxLabel(el, newNode.props);
   applyControlState(el.querySelector("input") ?? el, newNode.props);
 };
+
+/**
+ * What an `editable`, or a part of one, has written in it. A browser writes a line break as a
+ * newline or a `<br>`, or gives the line a block where it edits rich text only.
+ */
+export function writtenIn(content: Node): string {
+  let text = "";
+  const read = (node: Node): void => {
+    for (const child of node.childNodes) {
+      if (child.nodeType === Node.TEXT_NODE) text += child.nodeValue;
+      else if (child.nodeName === "BR") text += "\n";
+      else {
+        if (/^(DIV|P)$/.test(child.nodeName) && text && !text.endsWith("\n")) text += "\n";
+        read(child);
+      }
+    }
+  };
+  read(content);
+  return text;
+}
+
+/** The text an `editable` shows, without the line break that `drawnText` adds. */
+export const textIn = (div: HTMLElement): string => writtenIn(div).replace(/\n$/, "");

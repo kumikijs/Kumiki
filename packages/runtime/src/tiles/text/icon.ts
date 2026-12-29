@@ -1,5 +1,5 @@
 import type { TilePatcher, TileRenderer } from "../../core.ts";
-import { applyTextProps, currentTheme, getRenderingApp } from "../../core.ts";
+import { currentTheme, getRenderingApp, writeTileStyle } from "../../core.ts";
 
 const ICON_SIZE_TOKENS: Record<string, string> = {
   sm: "16px",
@@ -48,7 +48,7 @@ export const iconTile: TileRenderer<"icon"> = (node) => {
   span.dataset.kumikiTile = "icon";
   span.dataset.kumikiIconName = node.name;
   const sizeRaw = node.props?.size;
-  applyTextProps(span, node.props, "icon");
+  writeTileStyle(span, node.props, node.kind);
 
   const d = resolveIconPath(node.name);
   if (!d) {
@@ -63,7 +63,7 @@ export const iconTile: TileRenderer<"icon"> = (node) => {
 export const iconPatcher: TilePatcher<"icon"> = (el, oldNode, newNode) => {
   const span = el as HTMLSpanElement;
   const sizeRaw = newNode.props?.size;
-  applyTextProps(span, newNode.props, "icon");
+  writeTileStyle(span, newNode.props, newNode.kind);
   if (oldNode.name !== newNode.name) {
     span.dataset.kumikiIconName = newNode.name;
     const d = resolveIconPath(newNode.name);

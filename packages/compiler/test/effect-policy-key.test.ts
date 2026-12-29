@@ -467,6 +467,7 @@ describe("a latest-per-key key of a type not keyed by its value is E0233", () =>
     ["a Float's neg", "", "$1.lat.neg", "Float", FLOAT],
     ["a Float's max", "", "$1.lat.max(0.0)", "Float", FLOAT],
     ["a Float's min against an Int", "", "$1.lat.min(0)", "Float", FLOAT],
+    ["a pow", "", "$1.lat.pow(2)", "Float", FLOAT],
     ["a Float's clamp", "", "$1.lat.clamp(0.0, 1.0)", "Float", FLOAT],
     ["an Int's max against a Float", "", "$1.lng.to-int.max(0.5)", "Float", FLOAT],
     ["an Int's clamp to a Float bound", "", "$1.lng.to-int.clamp(0, 0.5)", "Float", FLOAT],
@@ -496,13 +497,6 @@ describe("a latest-per-key key of a type not keyed by its value is E0233", () =>
     const source = `fn pick(s: Text) = s
 ${keyTypeApp("Text", "pick($1)")}`;
     expect(codesOf(source)).toEqual([]);
-  });
-
-  it.each([
-    // `pow` has no result type: the receiver does not decide whether it is an Int or a Float.
-    ["a pow", "", "$1.lat.pow(2)"],
-  ])("leaves a key of an undecided type alone: %s", (_what, defs, key) => {
-    expect(codesOf(`${defs}\n${keyTypeApp("Spot", key)}`)).toEqual([]);
   });
 });
 

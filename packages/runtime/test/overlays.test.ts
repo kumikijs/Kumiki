@@ -22,7 +22,11 @@ function added(install: BuiltinInstaller, name: string, input: unknown): Element
   const before = new Set(all());
   // Not awaited: a confirm's invoke settles when the dialog is answered. Both
   // effects append synchronously, before their first `await`.
-  void defined(app.effects[name], `the installed ${name} effect`).invoke(input, caps);
+  void defined(app.effects[name], `the installed ${name} effect`).invoke(
+    input,
+    caps,
+    new AbortController().signal,
+  );
   return all().filter((el) => !before.has(el));
 }
 

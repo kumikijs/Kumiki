@@ -1,5 +1,5 @@
 import { VARIANT_TAG_FIELD } from "@kumikijs/runtime/variant-tag";
-import type { Expr, FragmentShape, KeyKind, Pattern, Pos } from "../ast.ts";
+import type { Expr, FnDef, FragmentShape, KeyKind, Pattern, Pos } from "../ast.ts";
 import { callsBuiltin, decodedType, RUN_REDUCER } from "../builtin-calls.ts";
 import { fieldNamesReducer } from "../capabilities.ts";
 import { type ParseReading, parseQualifier } from "../parse-reading.ts";
@@ -12,7 +12,9 @@ import {
   declareBind,
   type EvalCtx,
   fieldKey,
+  fnEvalCtx,
   fnVar,
+  foldStepVar,
   type GenCtx,
   jsBinding,
   jsProperty,
@@ -21,6 +23,15 @@ import {
   propertyKey,
 } from "./context.ts";
 import { refinementJs } from "./emit-type.ts";
+import {
+  endsInUpdate,
+  ownerOf,
+  type Place,
+  placeOfAccumulator,
+  readsWithin,
+  updatesAgain,
+  updatesPlace,
+} from "./in-place.ts";
 
 /** Extract the reducer name from a `run-reducer(name)` argument (a bare ref). */
 export function reducerNameArg(e: Expr | undefined): string {
@@ -82,7 +93,30 @@ function fragmentArrowJs(params: readonly string[], body: string): string {
   return `((${params.join(", ")}) => (${body}))`;
 }
 
+/** `e`'s value, which may go anywhere: a container it reads whole is no longer written in place. */
 export function jsOfExpr(e: Expr, ctx: EvalCtx): string {
+  const js = lentJs(e, ctx, readJs(e, ctx));
+  return e.sentAs ? ctx.gen.encoders.sentJs(js, e.sentAs) : js;
+}
+
+/** `e`, whose value goes back to `place`: an update of what is there is made in place. */
+export function backToPlaceJs(e: Expr, ctx: EvalCtx, place: Place): string {
+  switch (e.kind) {
+    case "MatchExpr":
+    case "IfExpr":
+    case "LetIn":
+      return branchesJs(e, ctx, (branch, inner) => backToPlaceJs(branch, inner, place));
+    default:
+      if (place.isReadBy(e, ctx)) return readJs(e, ctx);
+      if (updatesPlace(e, ctx, place) || updatesAgain(e, ctx, place)) {
+        return methodCallJs(e.receiver, e.method, e.args, ctx, e.keyKind, e.fragmentShape, place);
+      }
+      return jsOfExpr(e, ctx);
+  }
+}
+
+/** `e` as it is read, for what goes no further than the expression it is in. */
+function readJs(e: Expr, ctx: EvalCtx): string {
   switch (e.kind) {
     case "Num":
       return String(e.value);
@@ -122,14 +156,15 @@ export function jsOfExpr(e: Expr, ctx: EvalCtx): string {
     case "UnaryOp":
       return `(${e.op === "!" ? "!" : "-"}${jsOfExpr(e.rhs, ctx)})`;
     case "FieldAccess": {
-      const baseJs = jsOfExpr(e.base, ctx);
+      const within = e.accessKind === "field" || readsWithin(e.field);
+      const baseJs = (within ? readJs : jsOfExpr)(e.base, ctx);
       if (e.accessKind === "field") return `(${baseJs})[${fieldKey(e.field)}]`;
       const read = MEMBER_READS.get(e.field);
       if (read) return read(baseJs, e, ctx.gen);
       return `(${baseJs})[${fieldKey(e.field)}]`;
     }
     case "Index": {
-      return `_s.index(${jsOfExpr(e.base, ctx)}, ${jsOfExpr(e.index, ctx)})`;
+      return `_s.index(${readJs(e.base, ctx)}, ${jsOfExpr(e.index, ctx)})`;
     }
     case "Call": {
       const cn = e.callee;
@@ -203,17 +238,18 @@ export function jsOfExpr(e: Expr, ctx: EvalCtx): string {
     case "TupleLit":
       return `[${e.items.map((it) => jsOfExpr(it, ctx)).join(", ")}]`;
     case "MapLit": {
+      const anyIds: string[] = [];
       const slotKeys: string[] = [];
       const parts = e.entries.flatMap((en) => {
         const value = jsOfExpr(en.value, ctx);
-        if (en.key.kind === "Wildcard" && en.key.wild === "slot") {
-          slotKeys.push(`[${jsOfExpr(en.key, ctx)}, ${value}]`);
-          return [];
+        if (en.key.kind !== "Wildcard") {
+          return [`[_s.entryKey(${jsOfExpr(en.key, ctx)})]: ${value}`];
         }
-        const keyJs =
-          en.key.kind === "Wildcard" ? "[_s.WILD_KEY]" : `[_s.entryKey(${jsOfExpr(en.key, ctx)})]`;
-        return [`${keyJs}: ${value}`];
+        if (en.key.wild === "slot") slotKeys.push(`[${jsOfExpr(en.key, ctx)}, ${value}]`);
+        else anyIds.push(value);
+        return [];
       });
+      if (anyIds.length > 0) parts.push(`[_s.WILD_ENTRIES]: [${anyIds.join(", ")}]`);
       if (slotKeys.length > 0) parts.push(`[_s.WILD_SLOT_KEYS]: [${slotKeys.join(", ")}]`);
       return `{ ${parts.join(", ")} }`;
     }
@@ -259,6 +295,9 @@ export const KNOWN_METHODS: ReadonlySet<string> = new Set([
   "remove",
   "insert",
   "sort-by",
+  "to-map", // List(T).to-map(expr) → Map(K, T)
+  "group-by", // List(T).group-by(expr) → Map(K, List(T))
+  "to-set", // List(T).to-set → Set(T)
   "fold",
   "show",
   "is-some",
@@ -356,6 +395,7 @@ const MEMBER_READS: ReadonlyMap<string, MemberRead> = new Map<string, MemberRead
   ["head", (js) => `_s.listHead(${js})`],
   ["tail", (js) => `_s.listTail(${js})`],
   ["last", (js) => `_s.listLast(${js})`],
+  ["to-set", (js) => `_s.setOf(${js})`],
   ["to-list", (js, e) => `_s.toList(${js}${keyKindArg(e.keyKind)})`],
   ["get-err", (js) => `_s.getErr(${js})`],
   ["to-option", (js) => `_s.toOption(${js})`],
@@ -416,12 +456,17 @@ function shownOperandJs(js: string, e: Expr | undefined, gen: GenCtx): string {
   return e?.showShape ? showJs(js, e, gen) : js;
 }
 
+/** The fn a fragment is the bare name of. */
+function fragmentFn(a: Expr, ctx: EvalCtx): FnDef | undefined {
+  if (a.kind !== "Ref" || ctx.localBinds.has(a.name)) return undefined;
+  if (ctx.gen.slots.some((s) => s.name === a.name)) return undefined;
+  return ctx.gen.fns.find((f) => f.name === a.name);
+}
+
 function fragmentFnCall(method: string, index: number, a: Expr, ctx: EvalCtx): Expr | null {
-  if (fragmentArgument(method)?.index !== index || a.kind !== "Ref") return null;
-  if (ctx.localBinds.has(a.name) || ctx.gen.slots.some((s) => s.name === a.name)) return null;
-  const fn = ctx.gen.fns.find((f) => f.name === a.name);
-  if (!fn) return null;
-  return fragmentCall(a.name, fn.params.length, a.pos);
+  if (fragmentArgument(method)?.index !== index) return null;
+  const fn = fragmentFn(a, ctx);
+  return fn ? fragmentCall(fn.name, fn.params.length, a.pos) : null;
 }
 
 export function methodCallJs(
@@ -431,6 +476,7 @@ export function methodCallJs(
   ctx: EvalCtx,
   keyKind?: KeyKind,
   shape?: FragmentShape,
+  updated?: Place,
 ): string {
   if (
     method === RUN_REDUCER &&
@@ -444,7 +490,10 @@ export function methodCallJs(
   const two = childCtx(one);
   const p2 = declareBind(two, "$2");
 
-  const recvJs = jsOfExpr(recv, ctx);
+  const own = updated ? `, ${updated.own}` : "";
+  const recvJs = updated
+    ? backToPlaceJs(recv, ctx, updated)
+    : (readsWithin(method) ? readJs : jsOfExpr)(recv, ctx);
   const takenApart = `const ${p1} = __x[0]; const ${p2} = __x[1];`;
   const isPair = "(Array.isArray(__x) && __x.length === 2)";
   const binds: Record<FragmentShape, string> = {
@@ -476,23 +525,29 @@ export function methodCallJs(
     case "has":
       return `_s.setHas(${recvJs}, ${argRaw(args[0]!)})`;
     case "toggle":
-      return `_s.setToggle(${recvJs}, ${argRaw(args[0]!)})`;
+      return `_s.setToggle(${recvJs}, ${argRaw(args[0]!)}${own})`;
     case "get":
       if (args.length === 0) return `_s.unwrap(${recvJs})`;
-      return `((_v) => _v === undefined ? _s.None : _s.Some(_v))(_s.mapGet(${recvJs}, ${argRaw(args[0]!)}))`;
+      return `((_v) => _v === undefined ? _s.None : _s.Some(_v))(${lentJs(recv, ctx, `_s.mapGet(${recvJs}, ${argRaw(args[0]!)})`)})`;
     case "get-or":
       if (args.length === 1) {
         return `_s.getOr(${recvJs}, ${argRaw(args[0]!)})`;
       }
       return `_s.mapGetOr(${recvJs}, ${argRaw(args[0]!)}, ${argRaw(args[1]!)})`;
     case "remove":
-      return `_s.mapRemove(${recvJs}, ${argRaw(args[0]!)})`;
+      return `_s.mapRemove(${recvJs}, ${argRaw(args[0]!)}${own})`;
     case "insert":
-      return `_s.mapInsert(${recvJs}, ${argRaw(args[0]!)}, ${argRaw(args[1]!)})`;
+      return `_s.mapInsert(${recvJs}, ${argRaw(args[0]!)}, ${argRaw(args[1]!)}${own})`;
     case "sort-by":
       return `_s.listSortBy(${recvJs}, ${argFnList(args[0]!)})`;
+    case "to-map":
+      return `_s.listToMap(${recvJs}, ${argFnList(args[0]!)})`;
+    case "group-by":
+      return `_s.listGroupBy(${recvJs}, ${argFnList(args[0]!)})`;
+    case "to-set":
+      return `_s.setOf(${recvJs})`;
     case "fold":
-      return `_s.listFold(${recvJs}, ${argRaw(args[0]!)}, ${fragmentArrowJs([p1, p2], jsOfExpr(args[1]!, two))})`;
+      return `_s.listFold(${recvJs}, ${argRaw(args[0]!)}, ${foldStepJs(written[1]!, args[1]!, two, p1, p2)})`;
     case "show":
       return showJs(recvJs, recv, ctx.gen);
     case "is-some":
@@ -511,7 +566,9 @@ export function methodCallJs(
     case "find":
       return `_s.listFind(${recvJs}, ${argFnList(args[0]!)})`;
     case "push":
-      return `[...(${recvJs} ?? []), ${argRaw(args[0]!)}]`;
+      return updated
+        ? `_s.listPush(${recvJs}, ${argRaw(args[0]!)}${own})`
+        : `[...(${recvJs} ?? []), ${argRaw(args[0]!)}]`;
     case "unique":
       return `_s.listUnique(${recvJs})`;
     case "reverse":
@@ -554,9 +611,9 @@ export function methodCallJs(
       return `({ ...((${recvJs}) ?? {}), ...((${argRaw(args[0]!)}) ?? {}) })`;
     case "update":
       // Within expr, $1 is the current value.
-      return `_s.mapUpdate(${recvJs}, ${argRaw(args[0]!)}, ${fragmentArrowJs([p1], jsOfExpr(args[1]!, one))})`;
+      return `_s.mapUpdate(${recvJs}, ${argRaw(args[0]!)}, ${fragmentArrowJs([p1], jsOfExpr(args[1]!, one))}${own})`;
     case "add":
-      return `_s.setAdd(${recvJs}, ${argRaw(args[0]!)})`;
+      return `_s.setAdd(${recvJs}, ${argRaw(args[0]!)}${own})`;
     case "union":
       return `_s.setUnion(${recvJs}, ${argRaw(args[0]!)})`;
     case "intersect":
@@ -636,6 +693,62 @@ export function methodCallJs(
     default:
       return `(${recvJs}).${jsProperty(method)}(${args.map(argRaw).join(", ")})`;
   }
+}
+
+/** `js`, what `e` reads or something in it, on its way out of where `e` reads it. */
+function lentJs(e: Expr, ctx: EvalCtx, js: string): string {
+  const own = ownerOf(e, ctx);
+  return own === undefined ? js : `_s.lent(${own}, ${js})`;
+}
+
+/**
+ * A `fold`'s step, from the accumulator `acc` and the element `elem` to the next accumulator, for
+ * `written`, which `body` is the call of where it names a fn.
+ */
+function foldStepJs(written: Expr, body: Expr, ctx: EvalCtx, acc: string, elem: string): string {
+  const fn = fragmentFn(written, ctx);
+  if (fn && updatesItsAccumulator(fn, ctx.gen)) {
+    ctx.gen.foldSteps.add(fn);
+    return foldStepVar(fn.name);
+  }
+  return updatesAccumulator(body, ctx, acc)
+    ? updateStepJs(body, ctx, acc, elem)
+    : fragmentArrowJs([acc, elem], jsOfExpr(body, ctx));
+}
+
+function updatesItsAccumulator(fn: FnDef, gen: GenCtx): boolean {
+  const [acc, elem, ...more] = fn.params;
+  if (!acc || !elem || more.length > 0) return false;
+  const inFn = fnEvalCtx(fn, gen);
+  return updatesAccumulator(fn.body, inFn, bindRef(inFn, acc.name));
+}
+
+/**
+ * `fn` as the step of a `fold`, for its accumulator to be updated in the copy an earlier step made,
+ * which a call of the fn could not do: it has no way to say who holds what it is handed.
+ */
+export function foldStepOfFn(fn: FnDef, gen: GenCtx): string {
+  const inFn = fnEvalCtx(fn, gen);
+  const [acc = "", elem = ""] = fn.params.map((p) => bindRef(inFn, p.name));
+  return `const ${foldStepVar(fn.name)} = ${updateStepJs(fn.body, inFn, acc, elem)};`;
+}
+
+const ownerOfAccumulator = (acc: string): string => `_own${acc}`;
+
+function updatesAccumulator(body: Expr, ctx: EvalCtx, acc: string): boolean {
+  return endsInUpdate(body, placeOfAccumulator(acc, ctx, ownerOfAccumulator(acc)).isIn);
+}
+
+/** The step to `body`, which updates the accumulator, made in the copy an earlier step made. */
+function updateStepJs(body: Expr, ctx: EvalCtx, acc: string, elem: string): string {
+  const own = ownerOfAccumulator(acc);
+  const place = placeOfAccumulator(acc, ctx, own);
+  const inner = childCtx(ctx);
+  inner.owners = {
+    slots: ctx.owners?.slots ?? new Map(),
+    binds: new Map([...(ctx.owners?.binds ?? []), [acc, own]]),
+  };
+  return fragmentArrowJs([acc, elem, own], backToPlaceJs(body, inner, place));
 }
 
 export function variantJs(name: string, payload: Expr[], ctx: EvalCtx): string {

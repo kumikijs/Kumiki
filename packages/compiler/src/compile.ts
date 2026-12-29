@@ -1,8 +1,7 @@
 import type { Pos, Program } from "./ast.ts";
-import type { RegisteredCapabilities } from "./capabilities.ts";
 import { type CodegenOptions, codegen, RUNTIME_HELPERS } from "./codegen.ts";
-import { lex } from "./lexer.ts";
-import { parse } from "./parser.ts";
+import { LexError, lex } from "./lexer.ts";
+import { ParseError, parse } from "./parser.ts";
 import { check, type KumikiError, severityOf } from "./typecheck.ts";
 
 export type CompileOk = {
@@ -38,14 +37,15 @@ export type ExtendedCodegenOptions = CodegenOptions & {
   /** Inline the runtime source into the output so the generated module needs no external import. */
   bundle?: boolean;
   readRuntimeBundle?: () => string;
-  /** Project-registered capabilities (from `kumiki.caps.json`) accepted in `app.caps`. */
-  capabilities?: RegisteredCapabilities;
   /** Reads an `episode-test`'s `load` file; without it, such a test fails instead of replaying nothing. */
   readEpisodeLog?: (relativePath: string) => string;
   strictA11y?: boolean;
   strictIcons?: boolean;
   strictSelectorId?: boolean;
+  /** The names `strictIcons` accepts beside those of `theme.icons`; without it, those of `icons`. */
   iconNames?: Iterable<string>;
+  /** Why there are no `icons`: a program that names a built-in icon is warned with it. */
+  iconSetMissing?: string;
 };
 
 /** Inline a runtime bundle into generated module code, stripping the bridging import/export lines. */
@@ -55,6 +55,18 @@ export function inlineRuntime(generatedJs: string, runtimeBundleJs: string): str
   // Drop the generated code's `import { mount, ... } from "..."` line.
   const withoutImport = generatedJs.replace(/^import \{[^}]*\} from "[^"]*";\s*$/m, "");
   return `${sanitized}\n${withoutImport}`;
+}
+
+/** Whether an `icon` of `source` names one of the built-in set: as a literal no `theme.icons` has. */
+export function namesBuiltinIcon(source: string): boolean {
+  // Most programs have no icon, and need no check to say so.
+  if (!source.includes("icon")) return false;
+  try {
+    return check(parse(lex(source)), { strictIcons: true }).some((d) => d.code === "E0704");
+  } catch (e) {
+    if (e instanceof LexError || e instanceof ParseError) return false;
+    throw e;
+  }
 }
 
 export function compile(source: string, opts: ExtendedCodegenOptions): CompileResult {
@@ -73,7 +85,8 @@ export function compile(source: string, opts: ExtendedCodegenOptions): CompileRe
     ...(opts.strictA11y ? { strictA11y: true } : {}),
     ...(opts.strictIcons ? { strictIcons: true } : {}),
     ...(opts.strictSelectorId ? { strictSelectorId: true } : {}),
-    ...(opts.iconNames ? { iconNames: opts.iconNames } : {}),
+    iconNames: opts.iconNames ?? Object.keys(opts.icons ?? {}),
+    ...(opts.iconSetMissing === undefined ? {} : { iconSetMissing: opts.iconSetMissing }),
   });
   const errors = diags.filter((d) => severityOf(d) === "error");
   const warnings = diags.filter((d) => severityOf(d) === "warning");

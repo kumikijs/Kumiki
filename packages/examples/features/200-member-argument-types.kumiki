@@ -11,10 +11,16 @@
 # into a `List(Option(Int))`, a `Text` as the key of a `Map(TodoId, V)`, a
 # record with every field — so every write below keeps its slot's element
 # type, and the sums and lookups add up as numbers.
+#
+# A number's `min` / `max` / `clamp` takes a number `<` would compare it with:
+# a literal, an `Int` or a `Float`, and `spent` beside another `Cents`, but no
+# number of another `nominal` and no `Option`. `find` answers by a `Bool`, and
+# `Duration.h` and `Bytes.from-text` take their one type too.
 
 type TodoId = nominal Text
 type Todo   = {title: Text, done: Bool}
 type Color  = Red | Green | Blue
+type Cents  = nominal Int
 
 slot prices : List(Float)       = [1.5]
 slot counts : Map(Text, Int)    = {}
@@ -23,6 +29,13 @@ slot tags   : Set(Text)         = []
 slot colors : Set(Color)        = []
 slot picks  : List(Option(Int)) = []
 slot byNum  : Map(Int, Text)    = {}
+slot spent  : Cents             = 120
+slot budget : Cents             = 100
+slot share  : Float             = 0.0
+slot firstOver : Option(Float)  = None
+slot start  : Time              = Time.parse("1970-01-01T00:00Z").get-or(now)
+slot due    : Time              = Time.parse("1970-01-01T00:00Z").get-or(now)
+slot packed : Bytes             = Bytes.from-bytes([])
 
 reducer fill on=ui.click(Fill) do=
     prices := prices.push(2).prepend(3).concat([4, 0.5])
@@ -32,6 +45,11 @@ reducer fill on=ui.click(Fill) do=
     colors := colors.add(Red).add(Green).remove(Green).toggle(Blue)
     picks  := picks.push(Some(1)).push(None).prepend(Some(2))
     byNum  := byNum.insert(1, "one").insert(2, "two")
+    share  := spent.clamp(0, budget).max(0.5)
+    spent  := spent.min(budget)
+    firstOver := prices.find($1 > 1)
+    due    := start.plus(Duration.h(1.5))
+    packed := Bytes.from-text("hi")
 
 tile Fill = button(text="fill") {id: "fill"}
 

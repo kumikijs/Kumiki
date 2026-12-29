@@ -1,5 +1,6 @@
 import {
   type AppShape,
+  activeIn,
   type BuiltinEffects,
   type BuiltinInstaller,
   type CloseOnDispose,
@@ -38,13 +39,20 @@ const DISMISS_STYLE =
  */
 type Stack = HTMLElement & { kumikiFocusCameFrom?: HTMLElement | null };
 
-/** The document's one stack, opened by the first toast that needs it. Looked up rather than kept:
- * the page may have taken it away, as a test that empties `<body>` does. */
+type Page = Document & { kumikiToasts?: Stack };
+
+/**
+ * The document's one stack, opened by the first toast that needs it. The page may have taken it away
+ * since, and it stands in a dialog that is over the page, whichever shadow root that is in.
+ */
 function stack(): Stack {
-  const open = document.querySelector<Stack>("[data-kumiki-toast-stack]");
-  if (open) return open;
+  const page: Page = document;
+  const open = page.kumikiToasts;
+  if (open?.parentElement) return open;
   const el: Stack = document.createElement("div");
+  page.kumikiToasts = el;
   el.dataset.kumikiToastStack = "";
+  el.dataset.kumikiAbove = "";
   el.style.cssText = STACK_STYLE;
   el.addEventListener("focusin", (e) => {
     const from = e.relatedTarget;
@@ -115,7 +123,7 @@ function show(app: AppWithHooks, t: ToastInput): void {
     release?.();
     // Focus that would fall to <body> goes to the toast taking this one's place, or back where it
     // came from when none does. It moves before the banner goes, so it never passes through <body>.
-    if (banner.contains(document.activeElement)) {
+    if (banner.contains(activeIn(banner))) {
       const heir = banner.nextElementSibling ?? banner.previousElementSibling;
       const back = home.kumikiFocusCameFrom;
       const next = heir ? heir.querySelector<HTMLElement>("[data-kumiki-toast-dismiss]") : back;
@@ -130,6 +138,8 @@ function show(app: AppWithHooks, t: ToastInput): void {
   banner.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     e.stopPropagation();
+    // Nor does the browser take the press for one on the dialog the stack is in.
+    e.preventDefault();
     leave();
   });
   const ms = durationMs(t.duration, t.kind);

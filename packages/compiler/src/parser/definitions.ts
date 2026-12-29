@@ -183,9 +183,16 @@ export class Parser extends AppParser {
       }
       this.eat("op", ")");
     }
+    let tag: TypeDef["tag"];
+    if (this.matchT("ident", "tag")) {
+      this.next();
+      this.eat("op", "=");
+      const key = this.eat("str");
+      tag = { key: key.value, pos: key.pos };
+    }
     this.eat("op", "=");
-    const body = this.parseTypeExpr();
-    return { kind: "TypeDef", name, params, body, pos: start.pos };
+    const body = this.parseTypeBody();
+    return { kind: "TypeDef", name, params, ...(tag && { tag }), body, pos: start.pos };
   }
 
   private parseSlot(): SlotDef {
@@ -331,6 +338,7 @@ export class Parser extends AppParser {
     const start = this.eat("kw", "effect");
     const name = this.eat("ident").value;
     let cap: string | undefined;
+    let capPos = start.pos;
     let inType: TypeExpr | undefined;
     let outType: TypeExpr | undefined;
     let policy: PolicyExpr | undefined;
@@ -349,6 +357,7 @@ export class Parser extends AppParser {
       if (key.kind === "kw" && key.value === "cap") {
         this.next();
         this.eat("op", "=");
+        capPos = this.peek().pos;
         cap = this.readQualifiedName();
       } else if (key.kind === "kw" && key.value === "in") {
         this.next();
@@ -382,6 +391,7 @@ export class Parser extends AppParser {
       kind: "EffectDef",
       name,
       cap,
+      capPos,
       inType,
       outType,
       pos: start.pos,

@@ -24,6 +24,7 @@ import { checkAgainst, checkEmitTarget, checkIndexStep, lvalueType } from "./aga
 import { capitalisedBindError, checkValueName, isCapitalised } from "./capitalised-names.ts";
 import {
   bindLocal,
+  boundNames,
   type Ctx,
   type ElReads,
   innerScope,
@@ -41,7 +42,8 @@ import {
   elementTypeOf,
 } from "./expr.ts";
 import { walkStatements } from "./expr-walk.ts";
-import { inferType, prim } from "./infer.ts";
+import { declareFolds } from "./fold-place.ts";
+import { inferType, isReported, prim } from "./infer.ts";
 import { classifyMember, undefMemberError, unplacedMemberMessage } from "./members.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import {
@@ -51,6 +53,7 @@ import {
   checkPatternBinds,
 } from "./patterns.ts";
 import { triggerBinds, unfilledBinds } from "./payload-binds.ts";
+import { refusedLiterals } from "./refused-literal.ts";
 import { namedByHandler } from "./tile-collect.ts";
 
 /** The scope a reducer's statements are checked in. */
@@ -141,7 +144,7 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
       code: "E0211",
       kind: "undef-tile-in-selector",
       message: `Reducer "${r.name}" subscribes to ui.${r.on.ev}(${r.on.selector.tile}) but tile "${r.on.selector.tile}" is not declared`,
-      pos: r.on.pos,
+      pos: r.on.selector.tilePos,
     });
   }
   if (r.on.kind === "UiEvent" && r.on.selector.tile !== "_" && r.on.selector.id !== undefined) {
@@ -333,7 +336,9 @@ function checkStmt(
   if (s.kind === "ForStmt") {
     checkIterationTarget(s.iter, sym, errors, ctx);
     checkValueName(s.bind, "`for` variable", s.bindPos, errors);
-    const bind = (inner: Ctx) => bindLocal(inner, s.bind, elementTypeOf(s.iter, sym, ctx));
+    const reported = isReported(s.iter, sym, ctx);
+    const bind = (inner: Ctx) =>
+      bindLocal(inner, s.bind, elementTypeOf(s.iter, sym, ctx), undefined, reported);
     checkBodies("for", [{ stmts: s.body, bind }], sym, errors, ctx, writtenRoots);
     return;
   }
@@ -365,11 +370,11 @@ function checkStmt(
   if (s.kind === "LetStmt") {
     checkValueName(s.name, "`let`", s.namePos, errors);
     checkExpr(s.rhs, sym, errors, ctx);
-    bindLocal(ctx, s.name, inferType(s.rhs, sym, ctx));
+    bindLocal(ctx, s.name, inferType(s.rhs, sym, ctx), undefined, isReported(s.rhs, sym, ctx));
     return;
   }
   if (s.kind === "Emit") {
-    checkEmitTarget(s.effect, s.args, sym, errors, ctx, s.pos);
+    checkEmitTarget(s.effect, s.args, sym, errors, ctx, s.effectPos);
     checkEffectArgs(s.effect, s.args, sym, errors, ctx);
     return;
   }
@@ -379,7 +384,7 @@ function checkStmt(
         code: "E0106",
         kind: "undef-timer",
         message: `stop-timer refers to undefined timer name "${s.name}"`,
-        pos: s.pos,
+        pos: s.namePos,
       });
     }
     return;
@@ -396,6 +401,7 @@ function checkStmt(
       kind: "undef-slot",
       message: `Assignment to undefined slot "${root}"`,
       pos: s.pos,
+      ...boundNames(ctx),
     });
   }
   const shape = lvalueShape(s.lvalue);
@@ -409,8 +415,12 @@ function checkStmt(
   }
   writtenRoots.add(shape);
   checkLvalue(s.lvalue, sym, errors, ctx);
+  const declared = lvalueType(s.lvalue, sym);
+  declareFolds(s.rhs, declared, sym);
   checkExpr(s.rhs, sym, errors, ctx);
-  checkAgainst(s.rhs, lvalueType(s.lvalue, sym), sym, errors, ctx);
+  const before = errors.length;
+  checkAgainst(s.rhs, declared, sym, errors, ctx);
+  if (errors.length === before) errors.push(...refusedLiterals(s.lvalue, s.rhs, sym));
 }
 
 // A read moved into the body would still be after an expression that ended the name last.

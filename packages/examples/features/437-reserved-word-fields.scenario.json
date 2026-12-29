@@ -1,0 +1,26 @@
+{
+  "effects": {
+    "load": [{ "outcome": "ok", "value": { "id": 1, "type": "click", "for": "ann" } }]
+  },
+  "steps": [
+    {
+      "label": "an answer with a `type` and a `for` key lands in the fields of those names",
+      "do": { "click": "#load" },
+      "expect": {
+        "noErrors": true,
+        "state": { "last": { "id": 1, "type": "click", "for": "ann" }, "failed": "" },
+        "domIncludes": ["1: click for ann"]
+      }
+    },
+    {
+      "label": "an assigned path writes the `type` field alone",
+      "do": { "click": "#mark" },
+      "expect": { "noErrors": true, "domIncludes": ["1: click, seen for ann"] }
+    },
+    {
+      "label": "`.copy` replaces the `for` field by its name",
+      "do": { "click": "#clear" },
+      "expect": { "noErrors": true, "domIncludes": ["0: click, seen for nobody"] }
+    }
+  ]
+}

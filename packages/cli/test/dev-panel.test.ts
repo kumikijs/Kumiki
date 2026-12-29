@@ -26,7 +26,7 @@ describe("installDevPanel", () => {
   it("renders 'no episodes yet' before the first push", () => {
     const logger = createEpisodeLogger();
     installDevPanel({ logger, getApp: emptyApp });
-    expect(document.body.textContent).toContain("no episodes yet");
+    expect(document.documentElement.textContent).toContain("no episodes yet");
   });
 
   it("opens the panic overlay when the latest episode ended in a panic", () => {
@@ -82,6 +82,23 @@ describe("installDevPanel", () => {
     const overlays = document.querySelectorAll(".kdp-overlay");
     expect(overlays).toHaveLength(1);
     expect(overlays[0]?.textContent).toContain("second");
+  });
+
+  it("keeps the Escape that dismisses the overlay from the app under it", () => {
+    const panel = installDevPanel({ logger: createEpisodeLogger(), getApp: emptyApp });
+    const heard = vi.fn();
+    document.addEventListener("keydown", heard);
+    const press = (): KeyboardEvent => {
+      const key = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+      document.body.dispatchEvent(key);
+      return key;
+    };
+    panel.showError("boom", "tile App");
+    expect(press().defaultPrevented).toBe(true);
+    expect(heard).not.toHaveBeenCalled();
+    expect(press().defaultPrevented).toBe(false);
+    expect(heard).toHaveBeenCalledOnce();
+    document.removeEventListener("keydown", heard);
   });
 
   it("showError surfaces an arbitrary error through the overlay (HMR remount fallback)", () => {

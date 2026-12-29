@@ -372,12 +372,6 @@ describe("undecidable types stay silent", () => {
     expect(untypedEvent(`slot n : Int = 0`, `n := $event.head`)).toEqual([]);
   });
 
-  it("says nothing about a fold whose init has no type", () => {
-    expect(
-      reducerCodes(`slot n : Int = 0\nslot l : List(Int) = []`, `n := l.fold({}, $2)`),
-    ).toEqual([]);
-  });
-
   it("says nothing about an opaque type parameter", () => {
     expect(appCodes(`type Box(T) = {v: T}\ntype Pair(T) = {a: Box(T), b: T}`)).toEqual([]);
   });
@@ -451,7 +445,7 @@ describe("diagnostic messages", () => {
 describe("more that stays silent", () => {
   it("says nothing about a refinement, which the runtime evaluates instead", () => {
     expect(
-      reducerCodes(`type N = nominal Int where between(0, 999)\nslot c : N = 0`, `c := 5000`),
+      reducerCodes(`type N = nominal Int where between(0, 999)\nslot c : N = 0`, `c := c + 5000`),
     ).toEqual([]);
   });
 

@@ -7,7 +7,7 @@ When the runtime hands a reducer control — startup, route changes, timers — 
 | Event | Timing |
 |---|---|
 | `app.start` | Immediately after app startup (when initial slot values are fixed and the runtime is mounted) |
-| `app.stop` | Just before app termination (before closing the browser / closing the tab) |
+| `app.stop` | Just before app termination: the browser or the tab closes, or the app is disposed |
 | `app.error` | When an uncaught error occurs |
 | `app.http-401` | When an HTTP 401 is received (arrives via `app.http.on-401`) |
 | `app.http-403` | Same, for 403 |
@@ -37,14 +37,16 @@ reducer boot
 
 Effects emitted inside the `app.start` reducer are **passed synchronously to the dispatcher** (as the reducer's return value). The dispatcher checks capabilities and executes them according to policy.
 
+The `route.enter` of the first route follows in the same turn, before any of these effects has answered, a `storage.read` included. So a guard on it cannot act on what they load: [Routing §3.5.1](./routing.md#_3-5-1-enter-guard) says what it can know.
+
 ### 7.1.2 app.stop
 
-The timing at which the browser fires `beforeunload`. Only processing that completes in a short time can be executed (browser specification).
+The timing at which the browser fires `beforeunload`, and the first step of disposing the app ([Runtime §10.4.7](./runtime.md#_10-4-7-dispose)), such as by a component that unmounts or a custom element that is taken out of the page. A host often disposes its app because the page is closing: the dispose does not run them again then, unless a slot has changed since `beforeunload`. A close the user calls off leaves the page open, and an `app.stop` that saves then saves what was written after it. An app that is being disposed gets no `.ok` or `.err` of what these reducers emit, and no control they show with `auto-focus` takes the focus from the page. What they emit launches at once, whatever the `policy=` of the effect ([Runtime §10.4.3](./runtime.md#_10-4-3-policy-handling)), and a storage write that a `debounce` or a `queue` still held back launches before they run. So an effect that saves needs no second one without the policy, and a key that these reducers write or remove is left as they leave it. Only processing that completes in a short time can be executed (browser specification): a request to a server may be cut off as the page closes.
 
 ```kumiki fragment
 reducer cleanup
     on=app.stop
-    do= emit persist(todos)         # only synchronous storage.write is practical
+    do= emit persist(todos)         # only a write to the browser's storage is sure to be done
 ```
 
 ### 7.1.3 app.visible / app.hidden
@@ -369,7 +371,7 @@ Every toast the runtime draws can be dismissed, whatever its duration: by its di
 | A `label {for: "x"}` must name an `id="x"` that exists | [E0705](./errors.md#e0705-a11y-label-for), under `--strict-a11y` |
 | An `input`, `textarea`, `select`, `slider`, `check`, `radio` or `switch` must have a name: a `label`, or an `aria-label` | [E0706](./errors.md#e0706-a11y-control), under `--strict-a11y` |
 | Keyboard operations (Tab/Enter/Esc) are automatic in the runtime | Runtime guarantee |
-| Focus management: `modal` traps focus | Runtime guarantee |
+| Focus management: an open `modal` takes the focus, keeps it, and gives it back as it closes ([Standard Library §2.3.7](./stdlib.md#_2-3-7-overlays)), and so does the dialog of `confirm`. A `drawer` and a `popover` are not modal: the page beside them stays within reach, and the focus stays where it is unless a control in them has `auto-focus` | Runtime guarantee |
 | `aria-live` regions: automatic for `toast` (`role="status"`, polite) and `error` (`role="alert"`, assertive) — the tiles and the `toast` effect's banner alike, client and server; in the banner the region is its text alone, not the dismiss button beside it | Runtime guarantee |
 
 The checked rows are **off by default and errors when on**: without `--strict-a11y` the compiler filters them out entirely rather than reporting them as warnings, so a build is silent about them; with the flag they fail the build. The runtime guarantees hold either way.
@@ -392,7 +394,7 @@ slot toast : Option(Toast)    transient = None  # discarded on reload
 slot password : Text          volatile  = ""    # not written to the episode log either
 ```
 
-A slot with no modifier does not keep its value when the new code changed the slot's type, since a value of the old type may be no value of the new one, nor when the new code's refinement on the slot refuses the value: the slot starts at the new code's initial value instead. The type is compared with every type name in it expanded, a recursive type by where it recurs rather than by its name. So a change to a type it refers to counts, as does one that only widens it, such as an added variant: types are compared, not values. Renaming a type, reordering a record's fields or a union's variants, or adding or dropping `nominal` or a refinement does not count. A type too big to compare this way is compared as written, so there renaming a type counts too. The new code then mounts as on any mount and runs `app.init` and `app.start` again, so a value they write replaces the kept one.
+A slot with no modifier does not keep its value when the new code changed the slot's type, since a value of the old type may be no value of the new one, nor when the new code's refinement on the slot refuses the value: the slot starts at the new code's initial value instead. The type is compared with every type name in it expanded, a recursive type by where it recurs rather than by its name. So a change to a type it refers to counts, as does one that only widens it, such as an added variant: types are compared, not values. Renaming a type, reordering a record's fields or a union's variants, or adding or dropping `nominal` or a refinement does not count. A type too big to compare this way is compared as written, so there renaming a type counts too. The value kept is the one the old app ends with, its `app.stop` reducers included. The new code then mounts as on any mount and runs `app.init` and `app.start` again, so a value they write replaces the kept one.
 
 ---
 

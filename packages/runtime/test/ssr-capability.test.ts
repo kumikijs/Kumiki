@@ -19,9 +19,9 @@ type Built = {
 };
 
 function makeInvoke(cap: string, ran: string[], value: unknown): EffectSpec["invoke"] {
-  return async (input, caps) => {
+  return async (input, caps, signal) => {
     const provider = caps.provider(cap);
-    if (provider) return await provider(input, caps);
+    if (provider) return await provider(input, caps, signal);
     ran.push(`${String(value)}:${String(input)}`);
     return { kind: "ok", value };
   };
@@ -132,11 +132,11 @@ describe("the SSR pass gates an effect on its capability", () => {
   });
 
   it("leaves a declared sibling in the same init alone", async () => {
-    const { app, ran } = makeApp("storage.write", ["log.write"]);
+    const { app, ran } = makeApp("storage.write", ["storage.read"]);
     app.effects.ping = {
       name: "ping",
-      cap: "log.write",
-      invoke: makeInvoke("log.write", ran, "pinged"),
+      cap: "storage.read",
+      invoke: makeInvoke("storage.read", ran, "pinged"),
     };
     app.init.push({ effect: "ping", args: ["hello"] });
 
@@ -152,6 +152,19 @@ describe("the SSR pass gates an effect on its capability", () => {
       "effect-end",
     ]);
   });
+});
+
+it("the SSR pass hands a provider a signal, which is not aborted", async () => {
+  const { app } = makeApp("telemetry.track", ["telemetry.track"]);
+  const { snapshot } = await renderToString(app, {
+    providers: {
+      "telemetry.track": (_input, _caps, signal) => {
+        signal.throwIfAborted();
+        return { kind: "ok", value: "sent" };
+      },
+    },
+  });
+  expect(snapshot.slots.saved).toBe("sent");
 });
 
 describe("the SSR pass reads a provider result that is not {kind, value}", () => {

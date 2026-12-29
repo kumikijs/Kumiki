@@ -27,11 +27,11 @@ describe.each([
   ["switch", "switch"],
 ] as const)("the %s tile", (kind, role) => {
   it("wraps a checkbox in a label tagged with its kind", () => {
-    const el = render({ kind, checked: true, props: { id: "t" } });
+    const el = render({ kind, checked: true });
     expect(el.tagName).toBe("LABEL");
     expect(el.dataset.kumikiTile).toBe(kind);
-    expect(el.getAttribute("role")).toBe(role);
-    expect(el.id).toBe("t");
+    expect(el.hasAttribute("role")).toBe(false);
+    expect(box(el).getAttribute("role")).toBe(role);
     expect(box(el).type).toBe("checkbox");
     expect(box(el).checked).toBe(true);
   });
@@ -46,8 +46,8 @@ describe.each([
     expect(onChange).toHaveBeenCalledWith({ id: "x", checked: true });
   });
 
-  it("patches checked, bind marker, id and disabled in place", () => {
-    const before: Toggle = { kind, checked: false, bind: "on", props: { id: "a" } };
+  it("patches checked, bind marker and disabled in place", () => {
+    const before: Toggle = { kind, checked: false, bind: "on", props: {} };
     const el = render(before);
     const inp = box(el);
     expect(inp.dataset.kumikiBind).toBe("on");
@@ -55,7 +55,6 @@ describe.each([
     expect(box(el)).toBe(inp);
     expect(inp.checked).toBe(true);
     expect(inp.dataset.kumikiBind).toBeUndefined();
-    expect(el.hasAttribute("id")).toBe(false);
     expect(inp.disabled).toBe(true);
   });
 });

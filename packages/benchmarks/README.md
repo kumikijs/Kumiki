@@ -16,6 +16,7 @@ benchmarks/
 ├── reactivity/             # How costly is a re-render? (runtime baseline)
 │   ├── reactivity-cost.mjs #   nodes created + render time across app sizes
 │   ├── keyed-move-cost.mjs #   children moved per reorder of a keyed list
+│   ├── fill-cost.mjs       #   time one run takes to fill a Map, a Set or a List
 │   └── stats.mjs           #   median / p90 / stddev of the timing sample (+ stats.test.mjs)
 └── learning-cost/          # Can an LLM write Kumiki from the spec, with and without the CLI?
     ├── summary.md          #   cross-vendor results + methodology (read this)
@@ -93,6 +94,16 @@ pnpm --filter @kumikijs/benchmarks measure:keyed-moves   # moves vs the hand-der
 ```
 
 `minimum` is what the transition costs at best; `sweep` is what replaying the entire target sequence costs (one placement per child), which is what the runtime used to do. The run warns on stderr if any row sits above its minimum, and refuses to report at all if the keyed path was declined mid-measurement (it reads `onDiagnostic`, so a silent fallback cannot masquerade as a result). Note the timings are happy-dom's: its `insertBefore` scans the child array for the reference node where `appendChild` pushes, so a transition that moves nearly everything reads slower there than the sweep did while making one fewer move. That is the fake DOM's child storage, not the algorithm — `moves` is the number to read.
+
+## Fill cost (how long filling a collection takes)
+
+Indexing a list by id writes a `Map` one entry at a time, and a `Map` is a value: nothing that holds one may see it change. A run writes into the one copy it made (`docs/spec/runtime.md`), and this harness measures that the time follows the number of entries. It compiles one reducer for each way of filling (a `for` into a `Map`, a `Set`, a `List` and lists by key, a `fold` with `insert`, and `to-map`) and runs each over 1,250 to 20,000 records whose ids are as long as the ones `fresh` makes.
+
+```sh
+pnpm --filter @kumikijs/benchmarks measure:fills   # median / p90 per form and size, with the growth from half the size
+```
+
+`x2` is the median over the one at half the entries: about 2 is a linear cost, about 4 a quadratic one. The run warns on stderr when 10,000 entries take over 100 ms.
 
 ## Learning cost (LLM writes Kumiki from spec)
 

@@ -1,10 +1,10 @@
 import type { BuiltinEffectName } from "@kumikijs/runtime";
 import { assignable, type TypeEnv, unaliasType, unknownType } from "./assignable.ts";
-import type { Pos, TypeExpr } from "./ast.ts";
+import type { AppDef, Pos, TypeExpr } from "./ast.ts";
 import { appType, primType, recordType, refType } from "./stdlib-types.ts";
 
-/** Capabilities that may appear in `app.caps` without any manifest. */
-export const STANDARD_CAPABILITIES: ReadonlySet<string> = new Set([
+/** The standard capabilities the runtime answers itself, unless a host provider does. */
+const HANDLED_CAPABILITIES: ReadonlySet<string> = new Set([
   "http.get",
   "http.post",
   "http.put",
@@ -21,19 +21,34 @@ export const STANDARD_CAPABILITIES: ReadonlySet<string> = new Set([
   "nav.push",
   "nav.replace",
   "nav.back",
-  "clipboard.read",
   "clipboard.write",
   "notification.show",
-  "analytics.send",
   "log.write",
+  "geo.read",
+]);
+
+/** The standard capabilities only a host provider answers. */
+const HOST_CAPABILITIES: ReadonlySet<string> = new Set([
+  "clipboard.read",
+  "analytics.send",
   "crypto.random",
   "crypto.hash",
   "media.camera",
   "media.microphone",
-  "geo.read",
   "socket.connect",
   "socket.send",
 ]);
+
+/** Capabilities that may appear in `app.caps` without any manifest. */
+export const STANDARD_CAPABILITIES: ReadonlySet<string> = new Set([
+  ...HANDLED_CAPABILITIES,
+  ...HOST_CAPABILITIES,
+]);
+
+/** Whether only a host provider answers `cap`: a custom capability, or a standard one of its kind. */
+export function onlyHostAnswers(cap: string): boolean {
+  return !HANDLED_CAPABILITIES.has(cap);
+}
 
 const text = primType("Text");
 const textMap = appType("Map", text, text);
@@ -58,6 +73,21 @@ const TEXT_FAILURE_CAPABILITIES: ReadonlySet<string> = new Set([
 export function failsWithText(cap: string): boolean {
   return TEXT_FAILURE_CAPABILITIES.has(cap);
 }
+
+const MESSAGE_FAILURE_CAPABILITIES: ReadonlySet<string> = new Set([
+  "nav.push",
+  "nav.replace",
+  "clipboard.write",
+  "geo.read",
+]);
+
+/** Whether the built-in handler of `cap` fails with a {@link MESSAGE_FAILURE}. */
+export function failsWithMessage(cap: string): boolean {
+  return MESSAGE_FAILURE_CAPABILITIES.has(cap);
+}
+
+/** What a failure with only a reason to give is: `{message: Text}`. */
+export const MESSAGE_FAILURE: TypeExpr = recordType({ message: text });
 
 const HTTP_REQUEST_CAPABILITIES: ReadonlySet<string> = new Set([
   "http.get",
@@ -149,6 +179,21 @@ export const STORAGE_READ_FIELDS: readonly RequestField[] = [KEY, DECODE];
 
 const STORAGE_WRITE = [field("key"), field("value")];
 
+const DURATION = refType("Duration");
+const BOOL = primType("Bool");
+
+const MOVE = [needed("path", text), PARAMS, QUERY, field("external", BOOL)];
+const TOAST = [
+  needed("kind", text),
+  needed("text", text),
+  field("duration", appType("Option", DURATION)),
+];
+const POSITION = [
+  field("high-accuracy", BOOL),
+  field("timeout", DURATION),
+  field("max-age", DURATION),
+];
+
 /**
  * A request whose fields depend on whether it names `key`: the built-in `indexed.read` handler
  * reads one record by key when it does, and runs a query when it does not.
@@ -156,11 +201,13 @@ const STORAGE_WRITE = [field("key"), field("value")];
 type ByKey = { withKey: readonly RequestField[]; withoutKey: readonly RequestField[] };
 
 /**
- * The fields each capability's built-in handler reads, as http.md publishes them. A field outside
+ * The fields each capability's built-in handler reads, as the spec publishes them. A field outside
  * them is one the built-in handler never reads; a host provider registered for the capability is
  * handed the same request and held to the same fields, and one that reads others belongs on a
  * custom capability. A capability not listed has no request schema: a custom one, a standard one
- * whose effects reach only a host provider, and `http.cancel`, which takes no `map-request` at all.
+ * only a host provider answers, one whose handler takes any request (`log.write`) or reads none
+ * (`nav.back`), one whose request is no record ({@link requestValue}), and `http.cancel`, which
+ * takes no `map-request` at all.
  * A field's rule is its row's, since one name can be held to different values under two capabilities.
  */
 const REQUEST_FIELDS: ReadonlyMap<string, readonly RequestField[] | ByKey> = new Map<
@@ -185,7 +232,16 @@ const REQUEST_FIELDS: ReadonlyMap<string, readonly RequestField[] | ByKey> = new
   ],
   ["indexed.write", [STORE, RECORD_KEY, needed("value")]],
   ["indexed.delete", [STORE, RECORD_KEY]],
+  ["nav.push", MOVE],
+  ["nav.replace", MOVE],
+  ["notification.show", TOAST],
+  ["geo.read", POSITION],
 ]);
+
+/** The type of a request on `cap` that is one value rather than a record of fields. */
+export function requestValue(cap: string): TypeExpr | undefined {
+  return cap === "clipboard.write" ? text : undefined;
+}
 
 /** The request a literal names, as a message calls it, and the fields it may have. */
 export type RequestSchema = { request: string; fields: readonly RequestField[] };
@@ -198,6 +254,13 @@ export function requestSchema(cap: string, names: readonly string[]): RequestSch
   return names.includes("key")
     ? { request: `${cap} request with a key`, fields: row.withKey }
     : { request: `${cap} request with no key`, fields: row.withoutKey };
+}
+
+/** The type of a request that has every field of `schema`. */
+export function requestType({ fields }: RequestSchema): TypeExpr {
+  return recordType(
+    Object.fromEntries(fields.map(({ name, type = unknownType(NO_POS) }) => [name, type])),
+  );
 }
 
 /** An effect declared `in=Unit`, through any alias or nominal over it, is emitted with no argument. */
@@ -221,7 +284,7 @@ export type BuiltinEffect = {
 
 const NAVIGATION_DEFAULTS = { params: "{}", query: "{}", external: "false" };
 const unit = primType("Unit");
-const result = { okType: unit, errType: recordType({ message: text }) };
+const result = { okType: unit, errType: MESSAGE_FAILURE };
 
 // Keyed by the runtime's `BuiltinEffectName`, so a name added to one and not the other is a type
 // error.
@@ -304,6 +367,25 @@ export type ManifestResult =
   | { ok: true; manifest: CapabilityManifest }
   | { ok: false; error: string };
 
+/** The names `registered` lists, wherever they were looked for. */
+export function registeredNames(registered: RegisteredCapabilities): ReadonlySet<string> {
+  return new Set("searched" in registered ? registered.capabilities : registered);
+}
+
+/**
+ * Whether nothing is known to answer an effect on `cap`: a standard capability only a host
+ * provider does, which `registered` does not list as one the host has. `app.analytics` answers
+ * `analytics.send`.
+ */
+export function lacksProvider(
+  cap: string,
+  app: Pick<AppDef, "analytics"> | undefined,
+  registered: RegisteredCapabilities,
+): boolean {
+  if (!HOST_CAPABILITIES.has(cap) || registeredNames(registered).has(cap)) return false;
+  return cap !== "analytics.send" || app?.analytics === undefined;
+}
+
 /** A capability name must look like `group.action` (lowercase, dot-separated). */
 const CAP_NAME = /^[a-z][a-z0-9]*\.[a-z][a-z0-9-]*$/;
 
@@ -331,10 +413,10 @@ export function parseCapabilityManifest(raw: unknown): ManifestResult {
         error: `capability "${name}" must look like "group.action" (lowercase, dot-separated)`,
       };
     }
-    if (STANDARD_CAPABILITIES.has(name)) {
+    if (!onlyHostAnswers(name)) {
       return {
         ok: false,
-        error: `capability "${name}" is already a standard capability — remove it from the manifest`,
+        error: `capability "${name}" is a standard capability the runtime implements — remove it from the manifest`,
       };
     }
     names.push(name);

@@ -75,7 +75,7 @@ export class StatementParser extends ExpressionParser {
           id = this.eat("ident").value;
         }
         this.eat("op", ")");
-        const sel: { tile: string; id?: string; tilePos?: Pos } = { tile, tilePos: tileTok.pos };
+        const sel: { tile: string; id?: string; tilePos: Pos } = { tile, tilePos: tileTok.pos };
         if (id) sel.id = id;
         return { kind: "UiEvent", ev: sub, selector: sel, pos: t.pos };
       }
@@ -275,9 +275,9 @@ export class StatementParser extends ExpressionParser {
     if (cur.kind === "ident" && cur.value === "stop-timer") {
       this.next();
       this.eat("op", "(");
-      const name = this.eat("ident").value;
+      const name = this.eat("ident");
       this.eat("op", ")");
-      return { kind: "StopTimer", name, pos: cur.pos };
+      return { kind: "StopTimer", name: name.value, namePos: name.pos, pos: cur.pos };
     }
     if (cur.kind === "ident" && cur.value === "panic" && this.matchTAt(1, "op", "(")) {
       this.next();
@@ -289,7 +289,7 @@ export class StatementParser extends ExpressionParser {
     const lvalue = this.parseLvalue();
     this.eat("op", ":=");
     const rhs = this.parseExpr();
-    return { kind: "SlotAssign", lvalue, rhs, pos: lvalue.pos };
+    return { kind: "SlotAssign", lvalue, rhs, pos: cur.pos };
   }
 
   protected parseStatementBody(): Statement[] {
@@ -325,7 +325,7 @@ export class StatementParser extends ExpressionParser {
       if (this.matchOp(".")) {
         this.chainStep(chain);
         this.next();
-        const f = this.eat("ident");
+        const f = this.eatFieldName();
         lv = { kind: "LField", base: lv, field: f.value, pos: f.pos };
       } else if (this.matchOp("[")) {
         this.chainStep(chain);

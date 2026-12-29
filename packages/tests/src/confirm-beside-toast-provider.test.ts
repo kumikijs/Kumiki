@@ -82,7 +82,7 @@ describe("a notification.show provider beside a leave guard", () => {
     expect(root.textContent).toContain("Editor");
   });
 
-  it("withdraws a held move on browser Back: the page is not entered again, the edits stay", async () => {
+  it("withdraws a held move on a navigation to the page shown: it is not entered again, the edits stay", async () => {
     const { app, root } = await mountAt(BESIDE_TOAST, "/edit", { router: "history" });
     const opens = app.live?.opens;
     fill(root, "textarea", "draft");
@@ -90,10 +90,9 @@ describe("a notification.show provider beside a leave guard", () => {
     await tick(25);
     const held = dialogs();
     expect(held).toHaveLength(1);
-    expect(location.pathname).toBe("/");
+    expect(location.pathname).toBe("/edit");
 
-    history.back();
-    await tick(25);
+    await navigate(app, "/edit");
     expect(location.pathname).toBe("/edit");
     expect(held[0]?.isConnected, "the held move's dialog closed").toBe(false);
     expect(dialogs(), "nothing was left, so the guard did not ask").toHaveLength(0);

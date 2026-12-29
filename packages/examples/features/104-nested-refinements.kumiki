@@ -17,23 +17,27 @@
 type Contact = {email: Text where email, age: Int where between(0, 120)}
 type Lookup  = Pending | Found(Text where nonempty)
 
+# Values of the base types, which `check` cannot hold to a refinement.
+slot typed : {email: Text, age: Int, name: Text, tag: Text} =
+    {email: "nope", age: 999, name: "", tag: "kumiki"}
+
 slot form   : Contact                     = {email: "ada@example.com", age: 36}
 slot lookup : Lookup                      = Pending
 slot tags   : List(Text where len-lt(6))  = []
 
 reducer editEmail on=ui.click(EmailBtn)
-    do= form.email := if form.email == "ada@example.com" then "grace@example.com" else "nope"
+    do= form.email := if form.email == "ada@example.com" then "grace@example.com" else typed.email
 
 reducer editAge on=ui.click(AgeBtn)
-    do= form := form.copy(age = if form.age == 36 then 37 else 999)
+    do= form := form.copy(age = if form.age == 36 then 37 else typed.age)
 
 reducer find on=ui.click(FindBtn)
     do= lookup := match lookup with
                    | Pending  -> Found("ada")
-                   | Found(_) -> Found("")
+                   | Found(_) -> Found(typed.name)
 
 reducer addTag on=ui.click(TagBtn)
-    do= tags := tags.push(if tags.length == 0 then "kumi" else "kumiki")
+    do= tags := tags.push(if tags.length == 0 then "kumi" else typed.tag)
 
 tile EmailBtn = button(text="email", onClick=editEmail)
 tile AgeBtn   = button(text="age",   onClick=editAge)

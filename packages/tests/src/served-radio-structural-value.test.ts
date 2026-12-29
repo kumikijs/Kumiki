@@ -62,7 +62,7 @@ describe("a served radio whose value is structural", () => {
     );
     expect(checked).toEqual([["Pro"], ["Medium"], ["In progress"], ["2 x 3"]]);
 
-    find<HTMLInputElement>(target, "#statusBacklog input").click();
+    find<HTMLInputElement>(target, "#statusBacklog").click();
     expect(app.live?.status).toEqual({ _tag: "Some", _0: { _tag: "Backlog" } });
   });
 });

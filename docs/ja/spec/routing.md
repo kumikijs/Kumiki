@@ -63,7 +63,7 @@ app M caps=[] routes={"/" -> Home, "/404" ->> "/"} init=[]
 
 どのルートにもマッチしないパスを別のページへ送るには、代わりにワイルドカードをリダイレクトする：`"/*" ->> "/"` は、より具体的なエントリが持たないすべてのパスを持つ（[§3.1.2](#_3-1-2-マッチ順序)、[§3.10](#_3-10-redirects-static)）。
 
-app がマウントされるルートを解決できないときも、app は `/404` で開く。ルータがロケーションを読む、そのリダイレクト（[§3.10](#_3-10-redirects-static)）をたどる、パスをマッチする、のいずれかの最中に何かが throw したとき — たとえば sandbox された iframe の history ルータでのリダイレクトで、その opaque な origin のためにブラウザが `history.replaceState` をすべて `SecurityError` で拒否するとき（§3.3.4）— である。ルートは、どのルートにもマッチしないパスと同じく、ルータが最後に読んだロケーションにおける `/404` になり、クエリとハッシュもそのまま持つ。ロケーションを読むこと自体が throw したときは、パスは読まれていないので `/` における `/404` になる。マウントはそこから続く：`mount` は throw せず、`app.init`・`app.start`・`/404` ページの `route.enter` はほかのルートと同じように実行され、ルータはその後の移動を追う。このページから移るときは、着いた先のパスがこのページのパスと同じでも、このページの `route.leave` と次のルートの `route.enter` が実行される。throw されたものは panic と同じように報告される。報告先は `console.error`（`[kumiki] error in route "/old": …`）と `app.error`（[ライフサイクル §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)）であり、`category: "route"`、`location` は読んだロケーションを名指す（`route "/old"`、何も読まれていなければ `route`）。報告は app が `/404` ページを描画してから行われるので、`app.error` reducer が emit したナビゲーションは、ルータがまだその移動を行えるなら、app をそこから先へ移す。上の sandbox された iframe では行えない：そこでは `history` への書き込みは `replaceState` も `pushState` もすべて throw するので、reducer が emit した `navigate` や `navigate-replace` は `err` を返し、app は `/404` に留まる。そのようなホストは memory ルータでマウントする（§3.3.4）。報告の間はどの dispatch も走っていないので、`app.init` のエントリのキーでの throw と同じく、`panic` step はその時点でホストの episode logger が開いている episode があるときだけそこに記録され、それ以外では `episode-id` は `None` である（[ライフサイクル §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)）。app がページを描画する前に `mount` が throw したとき、たとえば `app.start` reducer がその本体の外で throw したときは、app はそのページに着かない：ルートの解決中に throw されたものは `console.error` にだけ報告される。
+app がマウントされるルートを解決できないときも、app は `/404` で開く。ルータがロケーションを読む、そのリダイレクト（[§3.10](#_3-10-redirects-static)）をたどる、パスをマッチする、のいずれかの最中に何かが throw したとき — たとえば sandbox された iframe の history ルータでのリダイレクトで、その opaque な origin のためにブラウザが `history.replaceState` をすべて `SecurityError` で拒否するとき（§3.3.4）— である。ルートは、どのルートにもマッチしないパスと同じく、ルータが最後に読んだロケーションにおける `/404` になり、クエリとハッシュもそのまま持つ。ロケーションを読むこと自体が throw したときは、パスは読まれていないので `/` における `/404` になる。マウントはそこから続く：`mount` は throw せず、`app.init`・`app.start`・`/404` ページの `route.enter` はほかのルートと同じように実行され、ルータはその後の移動を追う。このページから移るときは、着いた先のパスがこのページのパスと同じでも、このページの `route.leave` と次のルートの `route.enter` が実行される。throw されたものは panic と同じように報告される。報告先は `console.error`（`[kumiki] error in route "/old": …`）と `app.error`（[ライフサイクル §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)）であり、`category: "route"`、`location` は読んだロケーションを名指す（`route "/old"`、何も読まれていなければ `route`）。報告は app が `/404` ページを描画してから行われるので、`app.error` reducer が emit したナビゲーションは、app をそこから先へ移す。上の sandbox された iframe では、`history` への書き込みは `replaceState` も `pushState` もすべて throw するので、app は URL を変えずに移り、reducer が emit した `navigate` や `navigate-replace` は `err` を返す（[§3.4](#_3-4-ルートライフサイクル)）。そのようなホストは memory ルータでマウントする（§3.3.4）。報告の間はどの dispatch も走っていないので、`app.init` のエントリのキーでの throw と同じく、`panic` step はその時点でホストの episode logger が開いている episode があるときだけそこに記録され、それ以外では `episode-id` は `None` である（[ライフサイクル §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)）。app がページを描画する前に `mount` が throw したとき、たとえば `app.start` reducer がその本体の外で throw したときは、app はそのページに着かない：ルートの解決中に throw されたものは `console.error` にだけ報告される。
 
 `/404` は `app.routes` だけのものである。`sub-routes` マップ（[§3.6.2](#_3-6-2-child-route-map)）は自前の `/404` を持たず、`/404` に対してマッチされるサブルートもないので、そこに書いたエントリは tile を指名していてもリダイレクトでも決して使われない。これは E0001（`404-in-sub-routes`）で、エントリの位置で報告される。どのサブルートにもマッチしない子のパスは、親自身のパスにサブルートの tile があればそれを、なければ app の `/404` を描画する（[§3.6.3](#_3-6-3-matching-rules)）。`"/404/*"` の親ではその親自身のパスが `/404` なので、親がマッチしてどのサブルートもマッチしないパスは、やはり app の `/404` に落ちる。
 
@@ -175,6 +175,8 @@ effect navigate-back    cap=nav.back     in=Unit                                
 
 リンクでもたどらない宛先は、`external` の有無によらず拒否される：`http:`・`https:`・`mailto:`・`tel:`・`sms:` 以外のスキーム（`javascript:` や `data:` など。`"javascript:" is a scheme this runtime does not navigate to`）と、オリジンを名指すが URL ではない宛先（`https://exa mple.com/x` など）である。`message` は宛先全体ではなくスキームを示し、URL ではない宛先は 200 文字で切って示す。
 
+標準 effect は `policy` も `retry` も取らない。訪問者の入力に合わせて検索ページのアドレスを書き換えるときのように、それらが要る移動は、`nav.push` か `nav.replace` に対するプログラム自身の effect で書く（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）。動く例：[375-navigation-with-a-policy](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/375-navigation-with-a-policy.kumiki)。
+
 ### 3.3.3 動的パス構築
 
 ```kumiki snippet
@@ -247,7 +249,7 @@ memory ルータでは、`initialPath` もメモリに保持するパスも、`r
 
 **`pattern` は宣言済みのルートを指す。** `app.routes`（[§3.1](#_3-1-ルートの宣言)）か `sub-routes` マップ（[§3.6.2](#_3-6-2-child-route-map)）の中で tile を描画するエントリ（`->>` ではなく `->`）のキーであり、書かれたとおりにそれらのキーと比較される — パスと照合されるのではない。`route.enter("/todos/:id")` は id によらず `"/todos/:id"` として宣言されたルートで発火し、`route.enter("/*")` が発火するのは `"/*"` として宣言されたルートだけで、すべてのルートではない。そうしたキーを指さないパターン — タイポ、glob、あるいはルートが表示される前にルーターが辿る `->>` リダイレクトのキー — は決して発火しないので、`kumiki check` がパターンの位置で報告する（[E0228](./errors.md#e0228-undef-route-pattern)）。ルーターが行き着かない `sub-routes` のキー——`app.routes` のエントリが、そのキーのマッチするすべてのパスを親より先に取るもの（[§3.6.3](#_3-6-3-matching-rules)）——は、宣言されていても表示されることがない：`kumiki check` は代わりにそのキーの位置で警告し（[W0218](./errors.md#w0218-shadowed-sub-route-warning)）、別のエントリが同じキーを宣言していなければ、それを購読する reducer を名指す。
 
-**ルートはパターンの連鎖の下でマッチする**：トップレベルのパターンと、そのルートの tile が `sub-routes` を宣言していれば、その下でマッチしたサブルートのパターン（親のデフォルトの子を含む、[§3.6.3](#_3-6-3-matching-rules)）である。`"/settings/*" -> SettingsLayout` とそのレイアウトの `"/settings/account" -> AccountSettings` があるとき、`/settings/account` での連鎖は `"/settings/*"`、`"/settings/account"` である。親と同じキーのサブルート（`"/docs/*"` のマップの中の `"/docs/*"`）は親自身のパターンであり、連鎖はそれを 1 度だけ持つ。各イベントは連鎖のすべてのパターンについて発火する：`route.enter` は親、続いてそのサブルートの順、`route.leave` はサブルート、続いてその親の順で、1 つのパターンの reducer は定義順に走る。どれも同じ `$route` を受け取り、その `pattern` はトップレベルのものである（[§3.2](#_3-2-current-route-state)）。そのうちの 1 つが emit した `navigate` か `navigate-replace` でアプリが移ると、そのナビゲーションのパスによらず — ルート上のクエリやハッシュの変更も含め — そのイベントの残りの reducer は走らない：そのナビゲーションはそれらが発火した遷移を置き換え、代わりに自分の遷移のイベントがあればそれを発火するので、それらが発火した遷移はスクロールしない（[§3.9](#_3-9-スクロール復元)）。そうでない限り、emit したものの dispatch や、それを記録するホストの episode logger のように、1 つが本体の外で throw しても次の reducer は実行され、遷移はそうでなかったときのとおりに進む：leave ガードの `confirm` が開いたダイアログは遷移を保留したままであり（[§3.5.2](#_3-5-2-leave-ガード)）、そうでなければアプリはそのルートに入り、[§3.9](#_3-9-スクロール復元) のとおりにスクロールして描画する。throw されたものは、遷移が保留されるか完了した後に、1 つの throw のまま、または実行された順に各 throw を持つ 1 つの `AggregateError` として渡る。遷移を始めたのが `navigate` か `navigate-replace` effect、または memory ルータの下の `navigate-back` なら、それはその effect の `err` になり、その `message` が各 throw を挙げる。それ以外は遷移を始めたリスナーの外へ出る：リンクをたどったリスナー、戻る・進むに応えたリスナー（history ルータの下の `navigate-back` には、ブラウザが戻ると同じく応える）、または leave ガードのダイアログの Yes を受けたリスナーである。保留された遷移はその Yes で完了するので、その `route.enter` reducer が throw したものは、遷移がどこから始まったかによらず Yes のリスナーの外へ出る。初期ルートの `route.enter` reducer は、`mount` がそれらの throw したものを投げる前にすべて実行され、`mount` は自身の最初の描画をせずに投げる。マウントの `tile.mount` reducer も同様に、throw したものが `mount` の外へ出る前にすべて実行される（[ライフサイクル §7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount)）。
+**ルートはパターンの連鎖の下でマッチする**：トップレベルのパターンと、そのルートの tile が `sub-routes` を宣言していれば、その下でマッチしたサブルートのパターン（親のデフォルトの子を含む、[§3.6.3](#_3-6-3-matching-rules)）である。`"/settings/*" -> SettingsLayout` とそのレイアウトの `"/settings/account" -> AccountSettings` があるとき、`/settings/account` での連鎖は `"/settings/*"`、`"/settings/account"` である。親と同じキーのサブルート（`"/docs/*"` のマップの中の `"/docs/*"`）は親自身のパターンであり、連鎖はそれを 1 度だけ持つ。各イベントは連鎖のすべてのパターンについて発火する：`route.enter` は親、続いてそのサブルートの順、`route.leave` はサブルート、続いてその親の順で、1 つのパターンの reducer は定義順に走る。どれも同じ `$route` を受け取り、その `pattern` はトップレベルのものである（[§3.2](#_3-2-current-route-state)）。そのうちの 1 つが emit した `navigate` か `navigate-replace` でアプリが移ると、そのナビゲーションのパスによらず — ルート上のクエリやハッシュの変更も含め — そのイベントの残りの reducer は走らない：そのナビゲーションはそれらが発火した遷移を置き換え、代わりに自分の遷移のイベントがあればそれを発火するので、それらが発火した遷移はスクロールしない（[§3.9](#_3-9-スクロール復元)）。そうでない限り、emit したものの dispatch や、それを記録するホストの episode logger のように、1 つが本体の外で throw しても次の reducer は実行され、遷移はそうでなかったときのとおりに進む：leave ガードの `confirm` が開いたダイアログは遷移を保留したままであり（[§3.5.2](#_3-5-2-leave-ガード)）、そうでなければアプリはそのルートに入り、[§3.9](#_3-9-スクロール復元) のとおりにスクロールして描画する。throw されたものは、遷移が保留されるか完了した後に、1 つの throw のまま、または実行された順に各 throw を持つ 1 つの `AggregateError` として渡る。遷移を始めたのが `navigate` か `navigate-replace` effect、または memory ルータの下の `navigate-back` なら、それはその effect の `err` になり、その `message` が各 throw を挙げる。それ以外は遷移を始めたリスナーの外へ出る：リンクをたどったリスナー、戻る・進むに応えたリスナー（history ルータの下の `navigate-back` には、ブラウザが戻ると同じく応える）、または leave ガードのダイアログの Yes を受けたリスナーである。保留された遷移はその Yes で完了するので、その `route.enter` reducer が throw したものは、遷移がどこから始まったかによらず Yes のリスナーの外へ出る。ブラウザが表示中のページに戻るのを待った遷移（[§3.5.2](#_3-5-2-leave-ガード)）は、完了したとき、または別の遷移に置き換えられたときに、その effect に答える。待ったのがリンクなら、throw されたものは未処理の rejection として報告される。sandbox された iframe や、書き込み回数の上限を超えたときのように、ブラウザが遷移を履歴に書くことを拒否しても同じである：その時点でルートはもう離れているので、アプリは URL を変えずに次のルートに入り、拒否はほかの throw とともに渡る。初期ルートの `route.enter` reducer は、`mount` がそれらの throw したものを投げる前にすべて実行され、`mount` は自身の最初の描画をせずに投げる。マウントの `tile.mount` reducer も同様に、throw したものが `mount` の外へ出る前にすべて実行される（[ライフサイクル §7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount)）。
 
 別のパスへのナビゲーションは切替であり、両方のイベントを次の順で発火する：離れるルートの連鎖のすべてのパターンの `route.leave`、続いて入るルートの連鎖のすべてのパターンの `route.enter`。2 つが同じパターンでも同じである。`/todos/1/edit` から `/todos/2/edit` への移動は todo 1 を離れて todo 2 に入り、`sub-routes` の親の下で子を切り替えると、古い子と親を離れてから、親と新しい子に入る。表示中のパスに留まるナビゲーションは切替ではない：ルートに留まるので `route.leave` は走らず、leave ガード（§3.5.2）が確認を求めることもない。宛先がハッシュを持ち、クエリも保つなら（`/docs` 上の `#faq`）、それはページ内ジャンプ（[§3.9](#_3-9-スクロール復元)）であり、`route.hash` を更新して `route.enter` を走らせない。ハッシュだけが違う 2 つのエントリの間の戻る・進むも `route.enter` を走らせない。それ以外（クエリが変わる、link や effect がハッシュを落とす、表示中の URL をハッシュなしでたどる）では、`route` slot は更新され、連鎖の `route.enter` が新しい `$route` で再び走るので、`$route.query` から読み込む reducer は新しいクエリを受け取る。離れるルートの無い初期ルートも、連鎖のすべてのパターンについて `route.enter` だけを発火する。アプリの起動中に `app.init` か `app.start` の reducer が emit した `navigate` は、その `route.enter` が走る前に初期ルートから行うナビゲーションである。それ自身が `route.enter` を走らせるものは初期ルートの `route.enter` に取って代わり、初期ルートのものは後から走らない。ページ内ジャンプや、leave ガードが止めたナビゲーションは、初期ルートの `route.enter` をそのまま走らせる。それを捕える `error-boundary` の無い描画が panic すると、表示中のルートのすべてのパターンについて親から順に `route.error` を発火し、各 reducer の `$event.pattern` はその reducer が指すパターンである（[ライフサイクル §7.5](./lifecycle.md#_7-5-404-と-error-ページ)）。
 
@@ -274,19 +276,22 @@ reducer cleanupOnLeave
 
 ルート遷移を阻止したいケース（未保存変更、未ログインなど）。
 
-### 3.5.1 enter ガード
+### 3.5.1 enter ガード {#_3-5-1-enter-guard}
 
 `route.enter(pattern)` の reducer 中で `emit navigate-replace(...)` を出すと、リダイレクトとして扱われる。
 
 ```kumiki fragment
 reducer requireAuth
     on=route.enter("/admin/*")
-    do= if session.is-none
-        then emit navigate-replace({path: "/login", params: {}})
-        else ()
+    do= if session == SignedOut
+        then emit navigate-replace({path: "/login", params: {}, query: {}})
 ```
 
 ガードがリダイレクトしたあとは、連鎖の残りの `route.enter` の reducer は走らない（[§3.4](#_3-4-ルートライフサイクル)）。したがって `route.enter("/admin/users")` のローダーは `/login` へ向かう途中で走らない。
+
+**最初のルートのガードは、effect の応答をまだ見られない。** アプリは起動と同じターンの中、`app.start` のすぐ後に最初のルートへ入る（[ライフサイクル §7.1.1](./lifecycle.md#_7-1-1-app-start)）。その時点で応答した effect は 1 つもなく、`app.init` の `storage.read` も例外ではない。slot をストレージの値から始めることもできない。したがってガードに見えるのは、初期値と `app.start` の reducer が書いた値だけである。サーバが描画したページを hydrate するときは、サーバの `app.init` が読み込んだものに限って見える（[ランタイム §10.6.2](./runtime.md#_10-6-2-hydration)）。ただし、ブラウザのストレージは `app.init` で読まない。サーバにはストレージがないのでそこでは `.err` になり、hydration は `app.init` をもう一度走らせない。読む場所は、ブラウザだけが走らせる `app.start` の reducer である。
+
+そのため、ストレージから埋める slot には、「無い」とは別に「まだ分からない」を表す値が要る。`session : Option(SessionId) = None` として `session.is-none` を見るガードは、サインイン済みの訪問者をリロードのたびに `/login` へ送る。3 つの状態の持ち方と、応答が届いてからすることは [§3.11](#_3-11-example-routing-with-authentication) にある。
 
 ### 3.5.2 leave ガード
 
@@ -306,11 +311,13 @@ reducer guardEdit
 
 ガードが保留するのは遷移であり、連鎖の残りではない：離れるルートの `route.leave` の reducer は、ガードもそれ以外も、親のものも含めてすべて同じ 1 回の処理で走る。したがって No のあともルートは表示されたままで、それ以外の reducer が書いた値は残る。
 
-ダイアログが開いている間、遷移は**保留**される：離れようとしているルートが画面に残り、`route` slot と `route.enter` は答えを待つ。答えの reducer が先に走り、そのあと Yes なら遷移を完了し、No なら URL を表示中のルートへ戻す。その reducer が本体の外で throw してもそうし、throw したものはそのあと、遷移の `route.enter` reducer が throw したものとともにボタンのリスナーの外へ渡る（[§3.4](#_3-4-ルートライフサイクル)）。遷移を保留して確定するのは、その遷移の leave ガードが emit した `confirm` のダイアログだけである。別の reducer が開いたダイアログは、ガードが走っている間に開いたもの（`app.error` reducer のものや、`route.leave` reducer の描画が発火する `tile.mount` reducer のもの）であっても、ガードのあとで開いたものと同じく何も保留せず、その答えは `onYes` か `onNo` を走らせるだけでアプリを動かさない。ガードのダイアログが 2 つ開いたときは、先に出た答えが遷移を確定し、もう一方のダイアログは答えのないまま閉じる。ホストが `notification.show` の provider を登録していても、ダイアログはランタイム自身のものである（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）。
+ダイアログが開いている間、遷移は**保留**される：離れようとしているルートが画面に残り、`route` slot と `route.enter` は答えを待つ。答えの reducer が先に走り、そのあと Yes なら遷移を完了し、No なら遷移を取りやめて履歴を元のままにする：項目は変わらず、位置は表示中のルートの項目である。その reducer が本体の外で throw してもそうし、throw したものはそのあと、遷移の `route.enter` reducer が throw したものとともにボタンのリスナーの外へ渡る（[§3.4](#_3-4-ルートライフサイクル)）。遷移を保留して確定するのは、その遷移の leave ガードが emit した `confirm` のダイアログだけである。別の reducer が開いたダイアログは、ガードが走っている間に開いたもの（`app.error` reducer のものや、`route.leave` reducer の描画が発火する `tile.mount` reducer のもの）であっても、ガードのあとで開いたものと同じく何も保留せず、その答えは `onYes` か `onNo` を走らせるだけでアプリを動かさない。ガードのダイアログが 2 つ開いたときは、先に出た答えが遷移を確定し、もう一方のダイアログは答えのないまま閉じる。ホストが `notification.show` の provider を登録していても、ダイアログはランタイム自身のものである（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）。
+
+**保留中の遷移は履歴に何も書いていない。** リンク・`navigate`・`navigate-replace` のダイアログが開いている間、URL は表示中のルートのままで、Yes がその遷移の項目を 1 つだけ書く。「戻る」と「進む」は、アプリに伝わった時点でブラウザをもう動かしているので、URL はその移動先である：Yes ならそこにとどまり、No なら動いた項目の数だけ戻る。ブラウザが戻り終えるまでには少し時間がかかり、その間にアプリが emit したナビゲーションはそれを待つ。表示中のページに戻れないことがあるのは、Navigation API のないブラウザで、アプリ以外のスクリプトが項目を追加したか、項目の state を置き換えたときだけである：そのとき No は、ブラウザがいる項目に、表示中のルートの URL を書く。動く例：[344-leave-guard-keeps-history](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/344-leave-guard-keeps-history.kumiki)。
 
 遷移を保留するのは開いたダイアログだけである。ガードの `confirm` がダイアログを開かないことがある：capability check がそれを拒否したとき（[ランタイム §10.4.2](./runtime.md#_10-4-2-capability-check)）、ホストが `confirm` を組み込んでいないとき（[ランタイム §10.4.1](./runtime.md#_10-4-1-acceptance)）、ホストの episode logger がそのリクエストの開始を記録する際に throw したとき（[ランタイム §10.4.5](./runtime.md#_10-4-5-delivery-of-results)）である。そうした `confirm` はそれらの節のとおりに報告され、何も保留しないので、ガードのダイアログが 1 つも開かなければ、遷移はガードが尋ねなかったときのとおりに進み、その `confirm` の `onYes` も `onNo` も走らない。別のガードのダイアログが開けば、それはいつもどおり遷移を保留する。その報告が発火する `app.error` reducer が開いたダイアログは上のとおり何も保留せず、遷移はそれがなかったときのとおりに進む。
 
-遷移が保留されている間に届いたナビゲーションは、その遷移を置き換える：保留中の遷移は破棄され、開いたままのダイアログは答えのないまま閉じる（`onYes` も `onNo` も走らない）。別のパスへのナビゲーションは表示中のルートから離れるので、そのルートの leave ガードがもう一度走る。表示中の位置（パス・クエリ・ハッシュ）へ戻るナビゲーション — ダイアログが開いている間のブラウザの「戻る」がそれにあたる — は保留中の遷移を取り下げるだけである：ルートから離れていないので、ガードは走らず、`route.enter` も再び走らない。答えの reducer 自身が emit したナビゲーションも、その reducer が走ったあとで同じように遷移を置き換え、その答えはもう何も確定しない。ガード自身が emit したナビゲーションも、ルート上のクエリやハッシュの変更を含め、パスによらず遷移を置き換える（[§3.4](#_3-4-ルートライフサイクル)）：それより前に開いたガードのダイアログは答えのないまま閉じ、それよりあとに開いたダイアログはどの遷移も保留しないので、その答えは `onYes` か `onNo` を走らせるだけでアプリを動かさない。したがって保留中の遷移は、そのダイアログに答えが出るかどうかにかかわらず、次のナビゲーションを妨げることはない。アプリをアンマウントしたときも、保留中の遷移のダイアログは答えのないまま閉じる。
+遷移が保留されている間に届いたナビゲーションは、その遷移を置き換える：保留中の遷移は破棄され、開いたままのダイアログは答えのないまま閉じる（`onYes` も `onNo` も走らない）。新しいナビゲーションは表示中のルートから始まる：相対ターゲットはそのルートに対して解決し、そのルートの項目は、`navigate-replace` が置き換えない限り履歴に残る。保留中のリンクや `navigate` を置き換えた `navigate-replace` は、その遷移が追加するはずだった項目を使う。別のパスへのナビゲーションは表示中のルートから離れるので、そのルートの leave ガードがもう一度走る。表示中の位置（パス・クエリ・ハッシュ）へのナビゲーションは保留中の遷移を取り下げるだけである：ルートから離れていないので、ガードは走らず、`route.enter` も再び走らず、項目も増えない。`navigate-back` も、保留中のリンクや `navigate` を同じように取り下げる：その移動先の 1 つ前は表示中のページだからである。ブラウザの「戻る」は、表示中のルートを離れて 1 つ前の項目へ動くので、そのルートのガードがあらためて尋ねる。答えの reducer 自身が emit したナビゲーションも、その reducer が走ったあとで同じように遷移を置き換え、その答えはもう何も確定しない。ガード自身が emit したナビゲーションも、ルート上のクエリやハッシュの変更を含め、パスによらず遷移を置き換える（[§3.4](#_3-4-ルートライフサイクル)）：それより前に開いたガードのダイアログは答えのないまま閉じ、それよりあとに開いたダイアログはどの遷移も保留しないので、その答えは `onYes` か `onNo` を走らせるだけでアプリを動かさない。ガードが emit した `navigate-back` は、遷移の向きによらず、No と同じくその遷移を取りやめる。したがって保留中の遷移は、そのダイアログに答えが出るかどうかにかかわらず、次のナビゲーションを妨げることはない。アプリをアンマウントしたときも、保留中の遷移のダイアログは答えのないまま閉じる。
 
 ---
 
@@ -468,52 +475,141 @@ app App
 
 ---
 
-## 3.11 例: 認証付きルーティング
+## 3.11 例: 認証付きルーティング {#_3-11-example-routing-with-authentication}
 
-```kumiki fragment
+```kumiki
 type SessionId = nominal Text
+type Session   = Unknown | SignedOut | SignedIn(SessionId)
 
-slot session : Option(SessionId) = None
-slot loginRedirect : Option(Text) = None
+slot session  : Session       = Unknown
+slot wanted   : Option(Route) = None
+slot email    : Text          = ""
+slot password : Text volatile = ""
+
+slot signingIn : Bool       = false
+slot inbox     : List(Text) = []
 
 effect loadSession cap=storage.read
                    in=Unit
                    out=Result(Option(SessionId), Text)
-                   policy=once
                    map-request={key: "session", decode: Decoder.Json(SessionId)}
 
-reducer boot
+effect saveSession cap=storage.write
+                   in=SessionId
+                   out=Result(Unit, Text)
+                   map-request={key: "session", value: $1}
+
+effect signIn cap=http.post
+              in={email: Text, password: Text}
+              out=Result(SessionId, HttpError)
+              map-request={url: "/api/session", body: Json($1), decode: Decoder.Json(SessionId)}
+
+effect loadInbox cap=http.get
+                 in=SessionId
+                 out=Result(List(Text), HttpError)
+                 map-request={
+                     url: "/api/inbox",
+                     headers: {"Authorization": "Bearer " + $1.show},
+                     decode: Decoder.Json(List(Text))
+                 }
+
+reducer start
     on=app.start
     do= emit loadSession()
 
 reducer sessionLoaded
-    on=loadSession.ok($s, _)
-    do= session := $s
+    on=loadSession.ok($stored, _)
+    do= session := match $stored with | Some(id) -> SignedIn(id) | None -> SignedOut
+        emit navigate-replace({path: route.path, params: {}, query: route.query})
+
+reducer sessionUnread
+    on=loadSession.err(_, _)
+    do= session := SignedOut
+        emit navigate-replace({path: route.path, params: {}, query: route.query})
 
 reducer requireAuth
     on=route.enter("/app/*")
-    do= if session.is-none
-        then { loginRedirect := Some(route.path)
+    do= if session == SignedOut
+        then { wanted := Some($route)
                emit navigate-replace({path: "/login", params: {}, query: {}}) }
-        else ()
 
-reducer afterLogin
-    on=ui.submit(LoginForm)
-    do= session := Some(SessionId.fresh())
-        let back = loginRedirect.get-or("/app")
-        emit navigate-replace({path: back, params: {}, query: {}})
-        loginRedirect := None
+reducer openInbox
+    on=route.enter("/app/*")
+    do= match session with
+            | SignedIn(id) -> emit loadInbox(id)
+            | _            -> ()
 
-app SecureApp
-    caps   = [storage.read, nav.push, nav.replace]
+reducer inboxLoaded
+    on=loadInbox.ok($messages, _)
+    do= inbox := $messages
+
+reducer inboxUnread
+    on=loadInbox.err(_, _)
+    do= emit toast({kind: "error", text: "Could not load the inbox"})
+
+reducer doSignIn
+    on=ui.submit(SignInForm)
+    do= if not signingIn
+        then { signingIn := true
+               emit signIn({email: email, password: password}) }
+
+reducer signedIn
+    on=signIn.ok($id, _)
+    do= let back = wanted
+        session   := SignedIn($id)
+        wanted    := None
+        password  := ""
+        signingIn := false
+        emit saveSession($id)
+        match back with
+            | Some(to) -> emit navigate-replace({path: to.path, params: {}, query: to.query})
+            | None     -> emit navigate-replace({path: "/app/inbox", params: {}, query: {}})
+
+reducer signInFailed
+    on=signIn.err(_, _)
+    do= signingIn := false
+        emit toast({kind: "error", text: "Could not sign in"})
+
+tile SignInForm = form(
+    column(
+        input(bind=email, type="email", required=true) {id: "email", aria-label: "Email"},
+        input(bind=password, type="password", required=true)
+          {id: "password", aria-label: "Password"},
+        button(text="Sign in", type="submit", loading=signingIn)
+    ) {gap: "sm"}
+)
+
+tile LoginPage = page(heading("Sign in"), SignInForm)
+
+tile AppShell = page(
+    match session with
+        | SignedIn(_) -> column(
+                             heading("Inbox"),
+                             text("at " + route.path + ", tab " + route.query.get-or("tab", "1")),
+                             column(for message in inbox text(message)))
+        | Unknown     -> text("Loading")
+        | SignedOut   -> text(""))
+
+app SignInGuard
+    caps   = [storage.read, storage.write, http.get, http.post, nav.replace, notification.show]
     routes = {
-        "/"        -> Landing,
-        "/login"   -> LoginPage,
-        "/app/*"   -> AppShell,
-        "/404"     -> NotFound
+        "/"      ->> "/app/inbox",
+        "/login" -> LoginPage,
+        "/app/*" -> AppShell
     }
     init   = []
 ```
+
+リロードすると、アプリは `/app/inbox?tab=2` で開く。このときセッションについては何も分かっておらず、`session` は `Unknown` である（[§3.5.1](#_3-5-1-enter-guard)）。ガードはこれを通し、ページは読み込み中と表示する。ストレージの応答で決まる：
+
+- どちらの応答でも、同じパスとクエリでルートに入り直す。`session` が決まった状態で、そのルートの `route.enter` の reducer がすべてもう一度走る。
+- ストレージにセッションがあれば、訪問者はその場に留まり、`/login` が表示されることはない。`openInbox` はそのセッションで読み込む。`session` が `Unknown` の間は何も要求しない。セッションのないリクエストになり、セッションを求める API には拒否されるからである。
+- なければ、ガードはルートを控えて `/login` へ移り、サインインするとそのパスとクエリに戻る。
+- ストレージが読めないときは `.err` になる。それを受ける reducer がないと `session` は `Unknown` のままで、ページは読み込み中のままになる。
+- セッションを `app.init` ではなく `app.start` で読むのは、サーバが描画したページでも読むためである（[§3.5.1](#_3-5-1-enter-guard)）。
+- `signingIn` があるので、サインインは一度に 1 つしか進まない。2 つ目があると、その応答は 1 つ目が消した `wanted` を見て、受信箱へ移ってしまう。
+
+動作する例：[343-sign-in-guard](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/343-sign-in-guard.kumiki)。
 
 ---
 

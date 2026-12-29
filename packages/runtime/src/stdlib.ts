@@ -1,3 +1,5 @@
+import { lent, type Owned, owned, setEntry, writable } from "./core/owned.ts";
+import { writesAccepted } from "./core/slot-write.ts";
 import {
   _setPathHelper,
   entryKey,
@@ -22,6 +24,7 @@ import {
 
 export { initEmit, slotInitial } from "./core/initial.ts";
 export { emitId, entryKey, isEntryOf as setHas, percentEncoded } from "./core.ts";
+export { lent, owned };
 
 /**
  * How a Map's keys or a Set's members read back from the object keys they are stored under.
@@ -164,14 +167,23 @@ function readNumber(
   return holds(n) ? Some(n) : None;
 }
 
-/** `value` as slot `name`'s, noting in `refused` that its refinement does not take it when so. */
+/**
+ * `value` as slot `name`'s, noting in `refused` that its refinement does not take it when so. `own`
+ * is what the run writes into in place.
+ */
 export function slotWrite(
-  metas: Record<string, SlotGate>,
+  metas: Record<string, SlotGate & { volatile?: boolean }>,
   refused: RefusedWrite[],
   name: string,
   value: unknown,
+  own?: Owned,
 ): unknown {
-  if (!slotAccepts(metas[name], value)) refused.push({ slot: name, value });
+  const meta = metas[name];
+  // One refusal discards the batch, so the slot's later writes are kept only to be hidden in the log.
+  const noted = refused.some((write) => write.slot === name)
+    ? meta?.volatile
+    : !(own ? writesAccepted(meta, value, own) : slotAccepts(meta, value));
+  if (noted) refused.push({ slot: name, value: own ? lent(own, value) : value });
   return value;
 }
 
@@ -275,22 +287,41 @@ export function mapGetOr(
   return isEntryOf(m, k) ? (m as Record<string, unknown>)[entryKey(k)] : def;
 }
 
-export function mapInsert(
-  m: Record<string, unknown>,
+/** `m`, a Map or a Set, to update its entry `k` in. A `[]` nothing says is a Set is an empty one. */
+function entriesOf<V>(
+  m: Record<string, V> | undefined | null,
   k: unknown,
-  v: unknown,
-): Record<string, unknown> {
-  return { ...m, [entryKey(k)]: v };
+  own: Owned | undefined,
+): Record<string, V> {
+  return writable(Array.isArray(m) ? { ...m } : (m ?? {}), { at: k, put: true }, own);
 }
 
-// `Map.remove(k)` and `Set.remove(x)`. Copy-and-delete keeps a "__proto__" entry, which
-// assigning into a fresh object would hand to the inherited __proto__ setter.
+export function mapInsert(
+  m: Record<string, unknown> | undefined | null,
+  k: unknown,
+  v: unknown,
+  own?: Owned,
+): Record<string, unknown> {
+  const out = entriesOf(m, k, own);
+  setEntry(out, entryKey(k), v);
+  return out;
+}
+
+/** `Map.remove(k)` and `Set.remove(x)`. */
 export function mapRemove<V>(
   m: Record<string, V> | undefined | null,
   k: unknown,
+  own?: Owned,
 ): Record<string, V> {
-  const out = { ...m };
+  const out = entriesOf(m, k, own);
   delete out[entryKey(k)];
+  return out;
+}
+
+export function listPush(xs: unknown[] | undefined | null, x: unknown, own?: Owned): unknown[] {
+  const list = xs ?? [];
+  const out = writable(list, { at: list.length }, own);
+  out.push(x);
   return out;
 }
 
@@ -400,14 +431,44 @@ export function listSort(xs: unknown[] | undefined | null): unknown[] {
 }
 
 /** List(T).fold(init, expr): left fold with $1=acc, $2=elem. */
-export function listFold<T, A>(xs: T[], init: A, fn: (acc: A, x: T) => A): A {
+export function listFold<T, A>(xs: T[], init: A, fn: (acc: A, x: T, own: Owned) => A): A {
+  const own = owned();
   let acc = init;
-  for (const x of xs ?? []) acc = fn(acc, x);
+  for (const x of xs ?? []) acc = fn(acc, x, own);
   return acc;
 }
 
-export function setToggle(s: Record<string, true> | undefined, x: unknown): Record<string, true> {
-  return isEntryOf(s, x) ? mapRemove(s, x) : setAdd(s, x);
+/** List(T).to-map(expr): each element under the key `expr` gives, the last where two give one. */
+export function listToMap<T>(
+  xs: readonly T[] | undefined | null,
+  keyOf: (x: T, i: number) => unknown,
+): Record<string, T> {
+  const out: Record<string, T> = {};
+  for (const [i, x] of (xs ?? []).entries()) setEntry(out, entryKey(keyOf(x, i)), x);
+  return out;
+}
+
+/** List(T).group-by(expr): the elements of each key `expr` gives, in the order of the list. */
+export function listGroupBy<T>(
+  xs: readonly T[] | undefined | null,
+  keyOf: (x: T, i: number) => unknown,
+): Record<string, T[]> {
+  const out: Record<string, T[]> = {};
+  for (const [i, x] of (xs ?? []).entries()) {
+    const key = entryKey(keyOf(x, i));
+    const group = Object.hasOwn(out, key) ? out[key] : undefined;
+    if (group) group.push(x);
+    else setEntry(out, key, [x]);
+  }
+  return out;
+}
+
+export function setToggle(
+  s: Record<string, true> | undefined,
+  x: unknown,
+  own?: Owned,
+): Record<string, true> {
+  return isEntryOf(s, x) ? mapRemove(s, x, own) : setAdd(s, x, own);
 }
 
 export function add(a: unknown, b: unknown): unknown {
@@ -536,8 +597,13 @@ export function unwrap(opt: unknown): unknown {
   return opt;
 }
 
-export function setPath(obj: unknown, path: readonly PathSegment[], value: unknown): unknown {
-  return _setPathHelper(obj, path, value);
+export function setPath(
+  obj: unknown,
+  path: readonly PathSegment[],
+  value: unknown,
+  own?: Owned,
+): unknown {
+  return _setPathHelper(obj, path, value, undefined, own);
 }
 
 export function index(recv: unknown, key: unknown): unknown {
@@ -629,16 +695,18 @@ export function mapUpdate(
   m: Record<string, unknown> | undefined | null,
   k: unknown,
   fn: (v: unknown) => unknown,
+  own?: Owned,
 ): Record<string, unknown> {
   const obj = m ?? {};
-  const key = entryKey(k);
   if (!isEntryOf(obj, k)) return obj;
-  return { ...obj, [key]: fn(obj[key]) };
+  const held = obj[entryKey(k)];
+  return mapInsert(obj, k, fn(own ? lent(own, held) : held), own);
 }
 
-export function setOf(xs: readonly unknown[]): Record<string, true> {
-  let s: Record<string, true> = {};
-  for (const x of xs) s = setAdd(s, x);
+/** The Set of `xs`: a Set written out, or List(T).to-set. */
+export function setOf(xs: readonly unknown[] | undefined | null): Record<string, true> {
+  const s: Record<string, true> = {};
+  for (const x of xs ?? []) setEntry(s, entryKey(x), true);
   return s;
 }
 
@@ -646,8 +714,9 @@ export function setOf(xs: readonly unknown[]): Record<string, true> {
 export function setAdd(
   s: Record<string, true> | undefined | null,
   x: unknown,
+  own?: Owned,
 ): Record<string, true> {
-  return { ...(s ?? {}), [entryKey(x)]: true };
+  return mapInsert(s, x, true, own) as Record<string, true>;
 }
 
 /** Set(T).union(other). */

@@ -1,25 +1,16 @@
 import {
-  appendStyleNode,
-  findStyleNode,
+  type Band,
+  getRenderingApp,
   mapWeight,
-  pickForViewport,
+  pickBaseValue,
   propStyleDecls,
+  type ResponsivePick,
+  STATES,
   type StyleDecl,
+  stylesOf,
   type TileProps,
 } from "./core.ts";
-import { STATES } from "./tile-states.ts";
-
-const SHEET_ID = "kumiki-state-styles";
-
-/** The style node under the active root that holds the rules of the states. */
-function stateStyleSheet(): HTMLStyleElement {
-  const known = findStyleNode(SHEET_ID);
-  if (known) return known;
-  const sheet = document.createElement("style");
-  sheet.id = SHEET_ID;
-  appendStyleNode(sheet);
-  return sheet;
-}
+import { importantCss, ruleSet } from "./style-rules.ts";
 
 type State = (typeof STATES)[number];
 
@@ -46,9 +37,6 @@ function stateSelector(kind: string, state: State, props: TileProps): string | n
   return own;
 }
 
-/** The names of the rule sets a sheet holds, by what they were made from. */
-const RULE_SETS = new WeakMap<HTMLStyleElement, Map<string, string>>();
-
 /**
  * Styles `el` by the blocks its tile has for each state. The tile's own style is inline, which only
  * an `!important` declaration outranks.
@@ -58,17 +46,38 @@ export function applyStateStyles(
   props: TileProps | undefined,
   kind: string,
 ): void {
-  const blocks: [selector: string, decls: StyleDecl[]][] = [];
+  const app = getRenderingApp();
+  const widths = app?._breakpoints;
+  const blocks: [selector: string, bands: Band[]][] = [];
   for (const state of STATES) {
     const block = props?.[`:${state}`];
     if (props === undefined || !block || typeof block !== "object") continue;
     const selector = stateSelector(kind, state, props);
     const styled = blockProps(block);
-    const decls = [...undoneDecls(styled, kind), ...propStyleDecls(styled, pickForViewport, kind)];
-    if (selector !== null && decls.length > 0) blocks.push([selector, decls]);
+    const declsAt = (pick: ResponsivePick): StyleDecl[] => [
+      ...undoneDecls(styled, pick, kind),
+      ...propStyleDecls(styled, pick, kind),
+    ];
+    const bands = widths?.bands(declsAt) ?? [{ below: [], decls: declsAt(pickBaseValue) }];
+    const styling = bands.filter(({ decls }) => decls.length > 0);
+    if (selector !== null && styling.length > 0) blocks.push([selector, styling]);
   }
-  if (blocks.length > 0) el.dataset.kumikiState = ruleSetOf(blocks);
-  else if (el.dataset.kumikiState !== undefined) delete el.dataset.kumikiState;
+  const styles = stylesOf(app);
+  if (styles && blocks.length > 0) {
+    // One set to all the blocks of a tile, so that the order of the states holds inside it, whichever
+    // other tile is styled by some of the same blocks.
+    el.dataset.kumikiState = ruleSet(styles, "states", JSON.stringify(blocks), (name) =>
+      blocks
+        .flatMap(([selector, bands]) =>
+          bands.map((band) => {
+            const css = importantCss(band.decls);
+            const rule = `[data-kumiki-state="${name}"]:where(${selector}) { ${css} }`;
+            return `${widths?.within(band, rule) ?? rule}\n`;
+          }),
+        )
+        .join(""),
+    );
+  } else if (el.dataset.kumikiState !== undefined) delete el.dataset.kumikiState;
 }
 
 /** A block's entries under the names a tile's props have, a record's field keeping its `-`. */
@@ -78,45 +87,11 @@ const blockProps = (block: object): TileProps =>
   );
 
 /** What a block writes to undo a prop of its tile, where the tile itself would write nothing. */
-function undoneDecls(block: TileProps, kind: string): StyleDecl[] {
+function undoneDecls(block: TileProps, pick: ResponsivePick, kind: string): StyleDecl[] {
   const out: StyleDecl[] = [];
-  if (block.strike === false) out.push(["text-decoration", "none"]);
+  if (pick(block.strike) === false) out.push(["text-decoration", "none"]);
   if (kind !== "text") return out;
-  if (block.bold === false) out.push(["font-weight", mapWeight("normal")]);
-  if (block.italic === false) out.push(["font-style", "normal"]);
+  if (pick(block.bold) === false) out.push(["font-weight", mapWeight("normal")]);
+  if (pick(block.italic) === false) out.push(["font-style", "normal"]);
   return out;
-}
-
-// One node to a set of blocks, so that the order of the states holds inside it, whichever other
-// tile is styled by some of the same blocks.
-function ruleSetOf(blocks: [selector: string, decls: StyleDecl[]][]): string {
-  const sheet = stateStyleSheet();
-  const sets = RULE_SETS.get(sheet) ?? new Map<string, string>();
-  RULE_SETS.set(sheet, sets);
-  const key = JSON.stringify(blocks);
-  const known = sets.get(key);
-  if (known !== undefined) return known;
-  // Counted on the sheet, which another copy of the runtime on the page writes to as well.
-  const name = `s${sheet.childNodes.length + 1}`;
-  const rules = blocks.map(
-    ([selector, decls]) =>
-      `[data-kumiki-state="${name}"]:where(${selector}) { ${importantCss(decls)} }\n`,
-  );
-  sheet.appendChild(document.createTextNode(rules.join("")));
-  sets.set(key, name);
-  return name;
-}
-
-/**
- * `decls` as CSS text. Written by the browser, so that no value reaches past its declaration, and
- * each on its own, since a shorthand that holds a `var()` has no text once a longhand is beside it.
- */
-function importantCss(decls: StyleDecl[]): string {
-  const { style } = document.createElement("i");
-  const texts = decls.map(([property, value]) => {
-    style.cssText = "";
-    style.setProperty(property, value, "important");
-    return style.cssText;
-  });
-  return texts.filter((text) => text !== "").join(" ");
 }

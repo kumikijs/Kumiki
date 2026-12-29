@@ -1,0 +1,37 @@
+# Feature: a theme needs a background and a text color, and the builtins follow both.
+#
+# Neither theme says `surface`, `primary` or `danger`. The controls and the panel of the dialog have
+# the theme's `bg` behind its `fg`, and the link and the error a color that reads on it.
+
+type Contact = {name: Text where nonempty}
+
+slot look    : Text = "Dark"
+slot contact : Contact = {name: "Ada"}
+slot asking  : Bool = false
+
+theme Dark  = {colors: {bg: "#0a0a0a", fg: "#ffffff"}}
+theme Light = {colors: {bg: "#ffffff", fg: "#111111"}}
+
+reducer flip  on=ui.click(Flip)  do= look := if look == "Dark" then "Light" else "Dark"
+reducer ask   on=ui.click(Ask)   do= asking := true
+reducer close on=ui.click(Close) do= asking := false
+
+tile Flip  = button(text="switch the theme", id="flip")
+tile Ask   = button(text="ask", id="ask")
+tile Close = button(text="close", id="close")
+
+tile App = page(
+    heading("theme: " + look),
+    row(Flip, Ask) {gap: "sm"},
+    label("Name", for="name"),
+    input(bind=contact.name, id="name", placeholder="your name"),
+    error(field=contact.name),
+    link(text="read more", to="/"),
+    skeleton(h="24px"),
+    modal(text("The dialog is of the theme too."), Close, open=asking, title="A question", onClose=close))
+
+app TwoColors
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+    theme  = look

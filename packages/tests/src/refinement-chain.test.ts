@@ -36,10 +36,10 @@ const SOURCE = withApp(`${chain()}
 
 slot x : T${DEFINITIONS - 1} = 7
 
-reducer writeFirst  on=ui.click(FirstBtn)  do= x := -1
-reducer writeMiddle on=ui.click(MiddleBtn) do= x := 51
-reducer writeLast   on=ui.click(LastBtn)   do= x := 8
-reducer writeEvery  on=ui.click(EveryBtn)  do= x := 2000
+reducer writeFirst  on=ui.click(FirstBtn)  do= x := x - 8
+reducer writeMiddle on=ui.click(MiddleBtn) do= x := x + 44
+reducer writeLast   on=ui.click(LastBtn)   do= x := x + 1
+reducer writeEvery  on=ui.click(EveryBtn)  do= x := x + 1993
 reducer writeOk     on=ui.click(OkBtn)     do= x := 9
 
 tile FirstBtn  = button(text="first", onClick=writeFirst)

@@ -9,10 +9,10 @@ import { withButtonApp, withRoot } from "./helpers/programs.ts";
 function program(on: string, body: string): string {
   const usesEffect = on.startsWith("ping.");
   const effect = usesEffect
-    ? `effect ping cap=log.write
+    ? `effect ping cap=http.get
             in=Unit
-            out=Result(Text, Text)
-            map-request={level: "info", message: "ping"}
+            out=Result(Text, HttpError)
+            map-request={url: "/ping", decode: Decoder.Text}
 
 `
     : "";
@@ -29,7 +29,7 @@ tile Go   = button(text="go") {id: "a", variant: "b"}
 tile Page = column(Go, text(seen))
 
 app A
-    caps   = [${usesEffect ? "log.write" : ""}]
+    caps   = [${usesEffect ? "http.get" : ""}]
     routes = {"/" -> Page, "/404" -> Page}
     init   = []
 `;
@@ -398,7 +398,7 @@ describe("an E0103 for a name read outside its scope names the scope", () => {
     message: expect.stringContaining(REPAIR[hint]),
   });
   const pingLike = (name: string) =>
-    `effect ${name} cap=log.write in=Unit out=Result(Text, Text) map-request={level: "info", message: "m"}`;
+    `effect ${name} cap=http.get in=Unit out=Result(Text, HttpError) map-request={url: "/ping", decode: Decoder.Text}`;
   /** The program with `tile` as its page's body, beside a reducer that reads nothing. */
   const page = (tile: string) => program("app.start", "()").replace("column(Go, text(seen))", tile);
   /** The program with `fn` declared beside its reducer. */
@@ -412,9 +412,9 @@ describe("an E0103 for a name read outside its scope names the scope", () => {
     program("app.start", "()")
       .replace(
         "reducer subject",
-        'effect say cap=log.write\n    in=Text\n    out=Result(Text, Text)\n    map-request={level: "info", message: $1}\n\nreducer subject',
+        "effect say cap=http.get\n    in=Text\n    out=Result(Text, HttpError)\n    map-request={url: $1, decode: Decoder.Text}\n\nreducer subject",
       )
-      .replace("caps   = []", "caps   = [log.write]")
+      .replace("caps   = []", "caps   = [http.get]")
       .replace("init   = []", `init   = ${init}`);
   /** The program with an `http` block of `fields`. */
   const httpIs = (fields: string) => `${program("app.start", "()")}    http   = {${fields}}\n`;
@@ -422,7 +422,7 @@ describe("an E0103 for a name read outside its scope names the scope", () => {
   const withEffect = (effect: string) =>
     program("app.start", "()")
       .replace("reducer subject", `${effect}\n\nreducer subject`)
-      .replace("caps   = []", "caps   = [log.write]");
+      .replace("caps   = []", "caps   = [http.get]");
   /** The program with `test`, of the effects `ping` and `pong`, declared after it. */
   const withTest = (test: string) =>
     `${withEffect(`${pingLike("ping")}\n${pingLike("pong")}`)}\ntest probe =\n    ${test}\n`;
@@ -975,7 +975,7 @@ describe("an E0103 for a name read outside its scope names the scope", () => {
       expect(undefinedNames(source)).toEqual([ahead(source, name, hint, declaration)]);
     });
 
-    const EFFECT = "cap=log.write out=Result(Text, Text)";
+    const EFFECT = "cap=http.post out=Result(Text, HttpError)";
     const EPISODE = 'episode-test\n        load   = "probe.fixture.jsonl"';
     // Each definition builds the table its check reads from its own expressions.
     it.each<Omit<Ahead, "reads"> & { place: string }>([
@@ -1010,7 +1010,7 @@ describe("an E0103 for a name read outside its scope names the scope", () => {
       {
         place: "the `map-request` of an effect that declares `in=Unit`",
         source: withEffect(
-          `effect probe ${EFFECT} in=Unit map-request={level: n, message: let n = "info" in n}`,
+          `effect probe ${EFFECT} in=Unit map-request={url: n, body: let n = "info" in n}`,
         ),
         name: "n",
         hint: "let-in later around both reads",
@@ -1019,7 +1019,7 @@ describe("an E0103 for a name read outside its scope names the scope", () => {
       {
         place: "the `map-request` of an effect that declares `in=Text`",
         source: withEffect(
-          `effect probe ${EFFECT} in=Text map-request={level: n, message: let n = $1 in n}`,
+          `effect probe ${EFFECT} in=Text map-request={url: n, body: let n = $1 in n}`,
         ),
         name: "n",
         hint: "let-in later around both reads",
@@ -1028,7 +1028,7 @@ describe("an E0103 for a name read outside its scope names the scope", () => {
       {
         place: "an effect's policy key",
         source: withEffect(
-          `effect probe ${EFFECT} in=Text map-request={level: "info", message: $1} policy=latest-per-key(k + (let k = $1 in k))`,
+          `effect probe ${EFFECT} in=Text map-request={url: $1, decode: Decoder.Text} policy=latest-per-key(k + (let k = $1 in k))`,
         ),
         name: "k",
         hint: "let-in later around both reads",
@@ -1199,7 +1199,7 @@ slot t    : Text      = ""
 slot name : Text      = ""
 slot key  : Text      = ""
 slot xs   : List(Int) = []
-effect e cap=log.write in=Unit out=Result(Unit, Text) map-request={level: "info", message: "m"}`;
+effect e cap=log.write in=Unit out=Result(Unit, Text)`;
   const summaries = (defs: string) =>
     summariesOf(withButtonApp(`${SLOTS}\n${defs}`, { caps: "log.write" }));
   const onClick = (body: string) => `reducer r on=ui.click(B) do= ${body}`;
@@ -1207,33 +1207,33 @@ effect e cap=log.write in=Unit out=Result(Unit, Text) map-request={level: "info"
   it.each([
     [
       "a `let … in`",
-      onClick(`n := let name = xs.fold({}, $1) in name
-    t := let name = xs.fold({}, $1) in name`),
+      onClick(`n := let name = [xs, 0].head.get in name
+    t := let name = [xs, 0].head.get in name`),
     ],
     [
       "a `let` statement",
-      onClick(`let name = xs.fold({}, $1)
+      onClick(`let name = [xs, 0].head.get
     n := name
     t := name`),
     ],
     [
       "a `for`",
-      onClick(`for name in xs.fold({}, $1) {
+      onClick(`for name in [xs, 0].head.get {
       n := name
       t := name
     }`),
     ],
     [
       "a match arm",
-      onClick(`n := match xs.fold({}, $1).head with | Some(name) -> name | None -> n
-    t := match xs.fold({}, $1).head with | Some(name) -> name | None -> t`),
+      onClick(`n := match [xs, 0].head.get.head with | Some(name) -> name | None -> n
+    t := match [xs, 0].head.get.head with | Some(name) -> name | None -> t`),
     ],
     [
       "an effect trigger's failure",
       `reducer r on=e.err(key, _) do= n := key
     t := key`,
     ],
-    ["a `for` in a tile", "tile T = column(for name in xs.fold({}, $1) text(name.size.show))"],
+    ["a `for` in a tile", "tile T = column(for name in [xs, 0].head.get text(name.size.show))"],
   ])("reports nothing when %s binds it", (_, defs) => {
     expect(summaries(defs)).toEqual([]);
   });
@@ -1246,13 +1246,13 @@ effect e cap=log.write in=Unit out=Result(Unit, Text) map-request={level: "info"
   it.each([
     [
       "a `let … in`",
-      onClick(`t := let name = xs.fold({}, $1) in name
+      onClick(`t := let name = [xs, 0].head.get in name
     n := name`),
       "E0201 Expected Int but got Text",
     ],
     [
       "a `for`",
-      onClick(`for name in xs.fold({}, $1) {
+      onClick(`for name in [xs, 0].head.get {
       t := name
     }
     n := name`),
@@ -1260,7 +1260,7 @@ effect e cap=log.write in=Unit out=Result(Unit, Text) map-request={level: "info"
     ],
     [
       "a tile's `for`",
-      `tile T = column(for name in xs.fold({}, $1) text("x"), text(name.size.show))`,
+      `tile T = column(for name in [xs, 0].head.get text("x"), text(name.size.show))`,
       'E0108 Type "Text" has no member ".size" — it is a member of Map / Set',
     ],
   ])("reads the slot again once %s ends", (_, defs, expected) => {
@@ -1272,11 +1272,11 @@ describe("a `bind=` root that a local shadows", () => {
   // The lowering writes a bind's root slot whatever shadows it, so the checker refuses a local
   // root whether or not the local has a type; its type is never what the bind is checked by.
   it.each([
-    ["input", "no type", "slot draft : List(Int) = []", "draft", "xs.fold({}, $1)"],
+    ["input", "no type", "slot draft : List(Int) = []", "draft", "[xs, 0].head.get"],
     ["input", "a type", "slot draft : List(Int) = []", "draft", "ys"],
-    ["check", "no type", 'slot flag : Text = ""', "flag", "xs.fold({}, $1)"],
+    ["check", "no type", 'slot flag : Text = ""', "flag", "[xs, 0].head.get"],
     ["check", "a type", 'slot flag : Text = ""', "flag", "bs"],
-    ["editable", "no type", "slot id : EffectId = EffectId.none", "id", "xs.fold({}, $1)"],
+    ["editable", "no type", "slot id : EffectId = EffectId.none", "id", "[xs, 0].head.get"],
     ["editable", "a type", "slot id : EffectId = EffectId.none", "id", "ys"],
   ])("is E0229 on %s, for a `for` variable with %s", (control, _, slot, name, list) => {
     const defs = `${slot}

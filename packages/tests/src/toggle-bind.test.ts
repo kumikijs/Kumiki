@@ -13,8 +13,8 @@ afterEach(() => {
 });
 
 function box(root: ParentNode, id: string): HTMLInputElement {
-  const inp = root.querySelector<HTMLInputElement>(`#${id} input`);
-  if (!inp) throw new Error(`#${id} input not found`);
+  const inp = root.querySelector<HTMLInputElement>(`input#${id}`);
+  if (!inp) throw new Error(`input#${id} not found`);
   return inp;
 }
 

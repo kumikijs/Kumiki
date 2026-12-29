@@ -3,11 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { compile, type KumikiError, type RegisteredCapabilities } from "@kumikijs/compiler";
-import { nodeEpisodeLogReader, nodeRuntimeBundlePath } from "@kumikijs/compiler/node";
+import {
+  nodeEpisodeLogReader,
+  nodeRuntimeBundlePath,
+  resolveBuiltinIcons,
+} from "@kumikijs/compiler/node";
 import type { AppShape, TestResult } from "@kumikijs/runtime";
 import { formatDiagnostic } from "./diagnostic.ts";
 import { installTestDoubles, PAGE_URL } from "./harness.ts";
-import { builtinIconSubset } from "./icons.ts";
 import { loadSource } from "./store.ts";
 import { messageOf } from "./text.ts";
 
@@ -67,7 +70,13 @@ function nextLoad(): number {
   return counts[LOADS];
 }
 
-type LoadOptions = { includeTests?: boolean; sourcePath?: string; moduleDir?: string };
+export type LoadOptions = {
+  includeTests?: boolean;
+  sourcePath?: string;
+  /** Draws the built-in icons from this CLI's own set, so no module of the program's project runs. */
+  toolchainIcons?: boolean;
+  moduleDir?: string;
+};
 
 export async function loadApp(
   source: string,
@@ -86,23 +95,18 @@ export async function compileForLoad(
   // and to read back. The query gives each load in a process a runtime of its own, and is the same
   // from one run to the next, so Node's compile cache reads the runtime back rather than growing.
   const load = `?load=${nextLoad()}`;
-  const baseOpts = {
+  const result = compile(source, {
     runtimeSpecifier: `${pathToFileURL(nodeRuntimeBundlePath()).href}${load}`,
     capabilities,
     includeTests: opts.includeTests === true,
     exportApp: true,
     ...(opts.sourcePath ? { readEpisodeLog: nodeEpisodeLogReader(opts.sourcePath) } : {}),
-  } as const;
-  const first = compile(source, baseOpts);
-  if (first.kind !== "ok") {
-    throw new Error(compileFailure(source, [...first.warnings, ...first.errors], opts.sourcePath));
-  }
-
-  let result = first;
-  const icons = opts.sourcePath ? await builtinIconSubset(opts.sourcePath, first.usedIcons) : null;
-  if (icons) {
-    const second = compile(source, { ...baseOpts, icons });
-    if (second.kind === "ok") result = second;
+    ...(await resolveBuiltinIcons(source, opts.toolchainIcons ? undefined : opts.sourcePath)),
+  });
+  if (result.kind !== "ok") {
+    throw new Error(
+      compileFailure(source, [...result.warnings, ...result.errors], opts.sourcePath),
+    );
   }
 
   const dir = fs.mkdtempSync(join(opts.moduleDir ?? tmpdir(), "kumiki-smoke-"));

@@ -1,4 +1,5 @@
 import { compile, parseCapabilityManifest } from "@kumikijs/compiler";
+import { ALL_ICONS } from "@kumikijs/icons";
 import runtimeBundle from "@kumikijs/runtime/bundle?raw";
 
 const exampleModules = import.meta.glob("../../../packages/examples/features/*.kumiki", {
@@ -27,6 +28,7 @@ export function compileToJs(source: string): ReturnType<typeof compile> {
     bundle: true,
     readRuntimeBundle: () => runtimeBundle,
     capabilities,
+    icons: ALL_ICONS,
   });
 }
 
@@ -69,7 +71,7 @@ export const DEMO_PROVIDERS = `globalThis.__kumikiProviders = {
  */
 export function buildSrcdoc(js: string, seams: string = DEMO_PROVIDERS, served = ""): string {
   return `<!doctype html><html><head><meta charset="utf-8">
-<style>body{font-family:system-ui,sans-serif;margin:0;padding:16px}</style></head>
+<style>body:not(:has([data-kumiki-tile="page"])){padding:16px}</style></head>
 <body><div id="root">${served}</div>
 <script>${SANDBOX_PREAMBLE}
 ${seams}</script>

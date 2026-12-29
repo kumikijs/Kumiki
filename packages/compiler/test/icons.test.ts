@@ -211,3 +211,57 @@ describe("icon registry strict mode", () => {
     expect(messages).toContain("infoo");
   });
 });
+
+describe("an icon set that could not be read", () => {
+  const app = (...icons: string[]): string => `
+theme Light = { icons: { logo: "M3 3h18v18H3z" } }
+tile Root = column(${icons.join(", ")})
+app A caps=[] routes={"/" -> Root, "/404" -> Root} init=[] theme=Light
+`;
+  const warningsOf = (source: string, opts: { strictIcons?: boolean } = {}) => {
+    const { warnings } = compile(source, {
+      runtimeSpecifier: "./runtime.js",
+      iconSetMissing: "no package is there",
+      ...opts,
+    });
+    return warnings.map(({ code, message, pos }) => ({ code, message, pos }));
+  };
+
+  it("is reported once, at the first icon that needs it, with the reason", () => {
+    const source = app('icon(name="logo")', 'icon(name="check")', 'icon(name="info")');
+    expect(warningsOf(source)).toEqual([
+      {
+        code: "W0228",
+        message:
+          "the built-in icons could not be read, so this icon, and every other that no theme.icons names, is drawn as its name in brackets: no package is there",
+        pos: { line: 3, col: 49 },
+      },
+    ]);
+  });
+
+  it("is reported beside the names strictIcons refuses", () => {
+    expect(warningsOf(app('icon(name="check")'), { strictIcons: true })).toHaveLength(1);
+  });
+
+  it.each([
+    { why: "names only icons of its theme", icons: ['icon(name="logo")'] },
+    { why: "names no icon", icons: ['text("hi")'] },
+  ])("says nothing to a program that $why", ({ icons }) => {
+    expect(warningsOf(app(...icons))).toEqual([]);
+  });
+});
+
+describe("the names strictIcons knows", () => {
+  it("are those of the icons a compile is given, where it is given no other", () => {
+    const codes = (source: string) => {
+      const result = compile(source, {
+        runtimeSpecifier: "./runtime.js",
+        strictIcons: true,
+        icons: { check: "M4 12l5 5L20 6" },
+      });
+      return result.kind === "fail" ? result.errors.map((e) => e.code) : [];
+    };
+    expect(codes(FIXTURE.replace('name="info"', 'name="check"'))).toEqual([]);
+    expect(codes(FIXTURE)).toEqual(["E0704"]);
+  });
+});

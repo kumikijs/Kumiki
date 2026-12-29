@@ -108,19 +108,33 @@ describe("kumiki run", () => {
     expect(code).toBe(1);
   });
 
-  it("names the step that is not a step", SPAWN, () => {
-    const bad = write("step-not-object.json", JSON.stringify({ steps: [{}, "click"] }));
+  it("names the scenario file when it is not an object", SPAWN, () => {
+    const bad = write("list.json", "[]");
     const { stderr, code } = runCli(["run", write("run-f.kumiki", CLEAN), bad]);
     expect(stderr).toContain(bad);
-    expect(stderr).toContain("steps[1]");
+    expect(code).toBe(1);
+  });
+
+  it("names everything wrong with a scenario at once", SPAWN, () => {
+    const bad = write(
+      "misspelt.json",
+      JSON.stringify({
+        steps: [{}, "click", { doo: { click: "#a" } }, { expect: { noErrors: false } }],
+        effects: { sav: [{ outcome: "err" }] },
+      }),
+    );
+    const { stdout, code } = runCli(["run", write("run-g.kumiki", CLEAN), bad]);
+    for (const at of ["steps[0]", "steps[1]", '"doo"', '"noErrors"', '"sav"']) {
+      expect(stdout).toContain(at);
+    }
+    expect(stdout).toContain("scenario FAILED");
     expect(code).toBe(1);
   });
 
   it("says what a scenario document must contain", SPAWN, () => {
     const empty = write("empty.json", "{}");
-    const { stderr, code } = runCli(["run", write("run-d.kumiki", CLEAN), empty]);
-    expect(stderr).toContain(empty);
-    expect(stderr).toContain("steps");
+    const { stdout, code } = runCli(["run", write("run-d.kumiki", CLEAN), empty]);
+    expect(stdout).toContain('needs a "steps" array');
     expect(code).toBe(1);
   });
 

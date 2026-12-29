@@ -1,0 +1,83 @@
+{
+  "steps": [
+    {
+      "label": "a password is being typed",
+      "do": {
+        "fill": "#password",
+        "value": "pass"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "secret": "pass"
+        }
+      }
+    },
+    {
+      "label": "the time for it is up, and the note does not take over the typing",
+      "do": {
+        "dispatch": "timeUp"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "asking": false,
+          "secret": "pass",
+          "public": ""
+        }
+      }
+    },
+    {
+      "label": "a row is being edited",
+      "do": {
+        "fill": "[aria-label='Task b']",
+        "value": "egg"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "tasks": {
+            "a": "milk",
+            "b": "egg",
+            "c": "salt"
+          }
+        }
+      }
+    },
+    {
+      "label": "a row before it goes, and its typing goes on",
+      "do": {
+        "dispatch": "dropped",
+        "payload": {
+          "task": "a"
+        }
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "tasks": {
+            "b": "egg",
+            "c": "salt"
+          }
+        }
+      }
+    },
+    {
+      "label": "it goes itself, and the row after it does not take over",
+      "do": {
+        "dispatch": "dropped",
+        "payload": {
+          "task": "b"
+        }
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "tasks": {
+            "c": "salt"
+          }
+        }
+      }
+    }
+  ]
+}

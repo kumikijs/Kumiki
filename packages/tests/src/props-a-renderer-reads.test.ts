@@ -1,4 +1,10 @@
-import { BUILTIN_TILES, COMMON_PROPS, ownBuiltinProps, UI_LIFTS } from "@kumikijs/compiler";
+import {
+  BUILTIN_TILES,
+  COMMON_PROPS,
+  isBuiltinProp,
+  ownBuiltinProps,
+  UI_LIFTS,
+} from "@kumikijs/compiler";
 import {
   type AppShape,
   mount,
@@ -78,7 +84,7 @@ describe("the props a renderer reads off its element's props", () => {
     const taken = new Set([...COMMON_PROPS, ...ownBuiltinProps(kind, "props")]);
     const read = readsOf(kind);
     expect(read.filter((name) => !name.startsWith(":")).sort()).toEqual(
-      [...taken].filter((prop) => !gaps.includes(prop)).sort(),
+      [...taken].filter((prop) => isBuiltinProp(kind, prop) && !gaps.includes(prop)).sort(),
     );
     expect(read.filter((name) => name.startsWith(":")).sort()).toEqual(
       [...STATES, ...BOOL_STATES].map((state) => `:${state}`).sort(),

@@ -51,7 +51,9 @@ slot draft        : Draft                             = {title: "", body: "", pr
 slot commentDraft : Text                              = ""
 slot tagDraft     : Text                              = ""
 slot themeName    : Text                              = "Light"
-slot ready        : Bool                              = false
+# What the app still waits to read, and what it could not, each under its storage key.
+slot waiting      : List(Text)                        = ["issues", "comments"]
+slot unread       : Map(Text, Text)                   = {}
 
 # ====== Effects ======
 
@@ -179,15 +181,25 @@ reducer boot
 reducer issuesLoaded
     on=loadIssues.ok($m, _)
     do= issues := $m.get-or({})
-        ready := true
+        waiting := waiting.filter($1 != "issues")
 
 reducer issuesLoadErr
-    on=loadIssues.err(_, _)
-    do= ready := true
+    on=loadIssues.err($why, _)
+    do= unread["issues"] := $why
 
 reducer commentsLoaded
     on=loadComments.ok($m, _)
     do= comments := $m.get-or({})
+        waiting := waiting.filter($1 != "comments")
+
+reducer commentsLoadErr
+    on=loadComments.err($why, _)
+    do= unread["comments"] := $why
+
+reducer startWithoutUnread
+    on=ui.click(StartWithoutUnreadBtn)
+    do= waiting := waiting.filter(not unread.has($1))
+        unread := {}
 
 # ====== CRUD reducers ======
 
@@ -390,6 +402,22 @@ tile EmptyState
 tile NewIssueLinkBtn
     = link(to="/new") {text: "+ New Issue"}
 
+tile StartWithoutUnreadBtn
+    = button(text="Start without them")
+
+# Shown in place of whatever can save: a save replaces everything stored under its key, what could
+# not be read included.
+tile StoreNotRead
+    = if unread.is-empty
+        then spinner() {size: "lg"}
+        else column(
+               heading("Some of the saved data could not be read"),
+               text("It is still stored. Starting without it replaces it at the next change.", role="alert"),
+               for key in unread.keys
+                 text(key + ": " + unread[key]) {key: key, color: "muted"},
+               StartWithoutUnreadBtn)
+             {gap: "sm"}
+
 tile IssueListPage
     = page(
         AppHeader,
@@ -398,9 +426,9 @@ tile IssueListPage
             heading("Issues"),
             NewIssueLinkBtn) {gap: "md", justify: "between", align: "center"},
           FilterBar,
-          when(not ready, spinner() {size: "lg"}),
-          when(ready && filteredIssues(issues, filter).is-empty, EmptyState),
-          when(ready && not filteredIssues(issues, filter).is-empty, IssueListBody))
+          when(not waiting.is-empty, StoreNotRead),
+          when(waiting.is-empty && filteredIssues(issues, filter).is-empty, EmptyState),
+          when(waiting.is-empty && not filteredIssues(issues, filter).is-empty, IssueListBody))
         {pad: "lg", gap: "md", max-w: 960})
 
 # ====== Tiles: detail page ======
@@ -533,9 +561,11 @@ tile IssueDetailResolved
 tile IssueDetailPage
     = page(
         AppHeader,
-        match routeIssueId(route) with
-          | None      -> NotFoundInline
-          | Some(iid) -> IssueDetailResolved(iid))
+        if not waiting.is-empty
+          then StoreNotRead
+          else match routeIssueId(route) with
+                 | None      -> NotFoundInline
+                 | Some(iid) -> IssueDetailResolved(iid))
       {pad: "lg", gap: "md", max-w: 800}
 
 # ====== Tiles: new issue page ======
@@ -590,7 +620,7 @@ tile NewIssuePage
         AppHeader,
         column(
           heading("New Issue"),
-          NewIssueForm)
+          if waiting.is-empty then NewIssueForm else StoreNotRead)
         {gap: "md", pad: "lg", max-w: 720})
 
 # ====== Tiles: settings page ======

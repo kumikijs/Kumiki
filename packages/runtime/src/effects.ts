@@ -29,7 +29,7 @@ import {
   type UnmatchableCancel,
   valueEqual,
 } from "./core.ts";
-import { STANDARD_EFFECTS } from "./standard-effects.ts";
+import { needsThePage, STANDARD_EFFECTS, standardProvider } from "./standard-effects.ts";
 
 /** The effects of a mounted app: what its reducers and its `init` emit, run, and their results handed back. */
 export function startEffects(host: EffectHost): EffectRuns {
@@ -102,7 +102,7 @@ export function startEffects(host: EffectHost): EffectRuns {
 
   const dispatcher = makeEffectDispatcher(
     app,
-    makeCapabilityRegistry(app.caps, withAnalyticsDefault(app, host.providers)),
+    makeCapabilityRegistry(app, withAnalyticsDefault(app, host.providers)),
     handleEffectResult,
     handleRefusedEmit,
     handleLaunchThrow,
@@ -112,9 +112,9 @@ export function startEffects(host: EffectHost): EffectRuns {
     host.onDiagnostic,
   );
 
-  // No reducer body emits an `app.init` entry, so this reads its key, and reports here what
-  // computing its arguments threw as the app object was built. Either throw is the program's
-  // failure rather than the mount's, so the mount carries on.
+  // No reducer body emits an `app.init` entry, nor what the server left for the page, so this reads
+  // its key, and reports here what computing its arguments threw as the app object was built.
+  // Either throw is the program's failure rather than the mount's, so the mount carries on.
   function dispatchInitEntry(entry: InitEntry): void {
     let keyed: EmitSpec;
     try {
@@ -134,26 +134,30 @@ export function startEffects(host: EffectHost): EffectRuns {
     },
     resume(deferred) {
       for (const emit of deferred) {
-        if (STANDARD_EFFECTS.has(emit.effect)) dispatcher.dispatch(emit);
-        else {
+        const { effect } = emit;
+        const cap = own(app.effects, effect)?.cap ?? "";
+        if (STANDARD_EFFECTS.has(effect) || needsThePage(cap) || cap === "http.cancel") {
+          dispatchInitEntry(emit);
+        } else {
           console.warn(
-            `kumiki: the server left "${emit.effect}" for this page to run, and this runtime has no standard effect of that name, so it was skipped.`,
+            `kumiki: the server left "${effect}" for this page to run, and it is no effect a server leaves, so it was skipped.`,
           );
         }
       }
     },
+    stop: dispatcher.stop,
     dispose: dispatcher.dispose,
   };
 }
 
 function makeCapabilityRegistry(
-  allowed: string[],
+  app: AppShape,
   providers?: Record<string, CapabilityProvider>,
 ): CapabilityRegistry {
-  const ok = new Set(allowed);
+  const ok = new Set(app.caps);
   return {
     has: (c) => ok.has(c),
-    provider: (c) => providers?.[c],
+    provider: (c) => providers?.[c] ?? standardProvider(app.effects, c),
   };
 }
 
@@ -217,6 +221,19 @@ export function isGatedCap(cap: string): boolean {
   return cap !== "" && cap !== "http.cancel";
 }
 
+/**
+ * The standard capabilities that only read, so that aborting a request of one leaves nothing half
+ * done. Any other, one a host registered included, may change something.
+ */
+const READS: ReadonlySet<string> = new Set([
+  "http.get",
+  "storage.read",
+  "session.read",
+  "indexed.read",
+  "clipboard.read",
+  "geo.read",
+]);
+
 /** Why no emit can have yielded `id`, or nothing when one may have, `keysRun` being those that ran. */
 function unmatchable(
   id: string,
@@ -261,8 +278,16 @@ type Dispatcher = {
    */
   announce(emits: readonly EmitSpec[]): void;
   dispatch(emit: EmitSpec): void;
+  stop: EffectRuns["stop"];
   dispose(): void;
 };
+
+/**
+ * Whether `eff` writes to the browser's storage, which is done as it launches, so that it is worth
+ * launching as the page goes away.
+ */
+const isStorageWrite = ({ cap }: EffectSpec): boolean =>
+  cap === "storage.write" || cap === "session.write";
 
 function makeEffectDispatcher(
   app: AppShape,
@@ -283,11 +308,20 @@ function makeEffectDispatcher(
 ): Dispatcher {
   type Timer = ReturnType<typeof setTimeout>;
   type TimerEntry =
-    | { kind: "debounce"; h: Timer; id: string; token: string }
+    | { kind: "debounce"; h: Timer; id: string; token: string; run: () => void }
     | { kind: "throttle"; h: Timer; id: string };
-  type QueueEntry = { id: string; token: string };
+  type QueueEntry = { id: string; token: string; run: () => Promise<void> };
   type Queue = { tail: Promise<void>; pending: QueueEntry[] };
-  type Run = { name: string; token: string; ctl: AbortController };
+  type Run = {
+    name: string;
+    id: string;
+    token: string;
+    ctl: AbortController;
+    outlives: boolean;
+    betweenAttempts: boolean;
+    /** Whether the program cancelled it before a newer request took its place. */
+    outdated?: boolean;
+  };
   // What a launch is handed beside its request: the `effect-start` token a policy recorded at the
   // emit, or, under `once`, what gives the input back should recording it at the launch throw.
   type Start = { token: string; unspend?: never } | { token?: never; unspend: () => void };
@@ -332,6 +366,9 @@ function makeEffectDispatcher(
   // Set by `dispose`, so an emit that reaches the dispatcher afterwards (a reducer's later emits,
   // when an invoke disposed the app during its dispatch) launches nothing.
   let disposed = false;
+  // Set while the app stops: nothing is held back, as no later moment comes to launch it, and what
+  // launches goes on without the app.
+  let stopping = false;
 
   // `dropped` now names the request `into` names, and so does every id that named `dropped`.
   const absorb = (dropped: string, into: string): void => {
@@ -389,11 +426,26 @@ function makeEffectDispatcher(
       token = presetToken ?? claim(eff, input, start?.unspend);
       if (token === undefined) return;
       const ctl = new AbortController();
-      const run: Run = { name: eff.name, token, ctl };
+      const run: Run = {
+        name: eff.name,
+        id,
+        token,
+        ctl,
+        outlives: stopping,
+        betweenAttempts: false,
+      };
       state.inflight.set(id, ctl);
       state.runs.add(run);
       // An invoke that throws, or resolves to no result, is already this request's err here.
-      const { kind: outcome, value } = await runEffect(eff, input, caps, ctl.signal);
+      const result = await runEffect(eff, input, caps, ctl.signal, (waiting) => {
+        run.betweenAttempts = waiting;
+        // An app that stopped let this attempt finish, and makes no further one.
+        if (waiting && disposed) ctl.abort();
+      });
+      const { kind: outcome, value } = result;
+      if (result.kind === "err" && result.noProvider) {
+        onDiagnostic?.({ kind: "capability-without-provider", effect: eff.name, cap: eff.cap });
+      }
       // Released before its result is delivered, so a cancel the `.ok` / `.err` reducers emit
       // finds a request that is over. Under `latest` a newer request may hold the id by now.
       if (state.inflight.get(id) === ctl) {
@@ -402,7 +454,9 @@ function makeEffectDispatcher(
       }
       // Outside runEffect's catch: this is the request's one result, and what its delivery
       // throws is the app's to report, not a second result.
-      if (state.runs.delete(run)) onResult(eff.name, outcome, value, input, token);
+      if (!state.runs.delete(run)) return;
+      if (run.outdated && outcome === "ok") release(token, eff.name);
+      else onResult(eff.name, outcome, value, input, token);
     } catch (e) {
       onThrow(eff.name, e, token);
     }
@@ -421,11 +475,65 @@ function makeEffectDispatcher(
     }
   };
 
+  // Aborts the requests of `name` that run, whose results no reducer gets now, and has their ids
+  // name the request `by` names. One the program cancelled still owes its `.err` reducer an answer,
+  // but an `.ok` of it would be older than the newer request's.
+  const supersede = (name: string, by: string): Run[] => {
+    const older: Run[] = [];
+    for (const run of state.runs) {
+      if (run.name !== name) continue;
+      if (state.inflight.get(run.id) !== run.ctl) {
+        run.outdated = true;
+        continue;
+      }
+      run.ctl.abort();
+      state.runs.delete(run);
+      state.inflight.delete(run.id);
+      absorb(run.id, by);
+      older.push(run);
+    }
+    return older;
+  };
+
   const noteKey = (eff: EffectSpec, id: string): void => {
     if (onDiagnostic && eff.policy?.kind === "latest-per-key") keysRun.add(id);
   };
 
+  const whileStopping = (run: () => void): void => {
+    stopping = true;
+    try {
+      run();
+    } finally {
+      stopping = false;
+    }
+  };
+
+  const flush = (): void =>
+    whileStopping(() => {
+      for (const [name, t] of state.timers) {
+        const eff = own(app.effects, name);
+        if (t.kind !== "debounce" || !eff || !isStorageWrite(eff)) continue;
+        clearTimeout(t.h);
+        t.run();
+      }
+      for (const [name, q] of state.queues) {
+        const eff = own(app.effects, name);
+        if (eff && isStorageWrite(eff)) for (const e of q.pending.splice(0)) void e.run();
+      }
+    });
+
+  // `pagehide` comes after `beforeunload`, where the `app.stop` reducers run, and alone where a phone
+  // puts the page away.
+  const holding = (eff: EffectSpec): void => {
+    if (isStorageWrite(eff)) window.addEventListener("pagehide", flush);
+  };
+
   return {
+    // What waits goes first, so that it does not overwrite what the reducers write to the same key.
+    stop(reducers): void {
+      flush();
+      whileStopping(reducers);
+    },
     announce(emits: readonly EmitSpec[]): void {
       for (const emit of emits) {
         const eff = own(app.effects, emit.effect);
@@ -533,24 +641,38 @@ function makeEffectDispatcher(
         }
         const token = claim(eff, input, () => settle(id));
         if (token === undefined) return;
-        const h = setTimeout(() => {
+        const run = (): void => {
           state.timers.delete(eff.name);
+          const older = READS.has(eff.cap) ? supersede(eff.name, id) : [];
           void launch(eff, input, id, { token });
-        }, policy.ms);
-        state.timers.set(eff.name, { kind: "debounce", h, id, token });
+          // Last, so that a reducer the release's report runs finds the newer request running.
+          for (const run of older) if (run.token) release(run.token, eff.name);
+        };
+        if (stopping) run();
+        else {
+          const h = setTimeout(run, policy.ms);
+          state.timers.set(eff.name, { kind: "debounce", h, id, token, run });
+          holding(eff);
+        }
         return;
       }
       if (policy.kind === "queue") {
         const token = claim(eff, input);
         if (token === undefined) return;
-        const entry: QueueEntry = { id, token };
+        const run = (): Promise<void> => launch(eff, input, id, { token });
+        if (stopping) {
+          void run();
+          return;
+        }
+        const entry: QueueEntry = { id, token, run };
         const q = state.queues.get(eff.name) ?? { tail: Promise.resolve(), pending: [] };
         q.pending.push(entry);
+        holding(eff);
         const runNext = async (): Promise<void> => {
           const idx = q.pending.indexOf(entry);
           if (idx === -1) return;
           q.pending.splice(idx, 1);
-          await launch(eff, input, id, { token });
+          await run();
         };
         q.tail = q.tail.then(runNext, runNext);
         state.queues.set(eff.name, q);
@@ -558,12 +680,14 @@ function makeEffectDispatcher(
       }
       if (policy.kind === "throttle") {
         const open = state.timers.get(eff.name);
-        if (open) {
+        if (open && !stopping) {
           if (state.inflight.has(open.id)) absorb(id, open.id);
           return;
         }
-        const h = setTimeout(() => state.timers.delete(eff.name), policy.ms);
-        state.timers.set(eff.name, { kind: "throttle", h, id });
+        if (!open) {
+          const h = setTimeout(() => state.timers.delete(eff.name), policy.ms);
+          state.timers.set(eff.name, { kind: "throttle", h, id });
+        }
         void launch(eff, input, id);
         return;
       }
@@ -583,6 +707,8 @@ function makeEffectDispatcher(
     // running. A commit that throws does not keep the others from committing, and what each commit
     // threw is thrown after.
     dispose(): void {
+      flush();
+      window.removeEventListener("pagehide", flush);
       disposed = true;
       const cancelled: [token: string, name: string][] = [];
       for (const [name, t] of state.timers) {
@@ -593,9 +719,10 @@ function makeEffectDispatcher(
         for (const e of q.pending.splice(0)) cancelled.push([e.token, name]);
       }
       // A launch is cancelled whether it is running or waiting between retry attempts, and so is
-      // one a cancel already aborted whose result has not come back.
+      // one a cancel already aborted whose result has not come back. One made as the app stopped
+      // finishes the attempt it is in.
       for (const run of state.runs) {
-        run.ctl.abort();
+        if (!run.outlives || run.betweenAttempts) run.ctl.abort();
         cancelled.push([run.token, run.name]);
       }
       for (const m of [state.timers, state.queues, state.runs, state.inflight, state.absorbedBy]) {
@@ -699,13 +826,14 @@ export function standInValue(
  * The result one run of `eff` delivers: its invoke, attempted again as `eff.retry` says, with an
  * attempt that throws or resolves to no result read as its err. It never rejects. The live
  * dispatcher and the server pass both run an effect through here, so the two deliver the same
- * result.
+ * result. `onWait` is told as the wait before a further attempt begins, and as it ends.
  */
 export async function runEffect(
   eff: EffectSpec,
   input: unknown,
   caps: CapabilityRegistry,
-  signal?: AbortSignal,
+  signal: AbortSignal,
+  onWait?: (waiting: boolean) => void,
 ): Promise<EffectResult> {
   try {
     const policy = eff.retry;
@@ -713,7 +841,7 @@ export async function runEffect(
     if (!policy) return last;
     for (let attempt = 1; attempt < policy.n; attempt++) {
       if (last.kind !== "err" || last.final) return last;
-      if (signal?.aborted) return last;
+      if (signal.aborted) return last;
       const status = readStatus(last.value);
       const retriable = status === null || status === 0 || status >= 500;
       if (!retriable) return last;
@@ -721,7 +849,10 @@ export async function runEffect(
         policy.kind === "linear" ? policy.ms : policy.ms * policy.factor ** (attempt - 1);
       // An abort during the wait has no attempt running to answer it, so the aborted err
       // comes from here.
-      if (!(await sleep(delay, signal))) return { kind: "err", value: abortedErr(eff) };
+      onWait?.(true);
+      const goesOn = await sleep(delay, signal);
+      onWait?.(false);
+      if (!goesOn) return { kind: "err", value: abortedErr(eff) };
       last = resultOf(eff, await eff.invoke(input, caps, signal));
     }
     return last;

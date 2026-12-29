@@ -3,6 +3,7 @@ import type { CapabilityRegistry, EffectResult, EffectSpec } from "../src/core.t
 import { runEffect } from "../src/effects.ts";
 
 const caps: CapabilityRegistry = { has: () => true, provider: () => undefined };
+const live = new AbortController().signal;
 
 const unavailable: EffectResult = { kind: "err", value: { status: 503, message: "busy" } };
 const loaded: EffectResult = { kind: "ok", value: "loaded" };
@@ -53,7 +54,7 @@ const failing: ReadonlyArray<[string, () => unknown, unknown]> = [
 describe("runEffect", () => {
   it.each(failing)("is the err of a first attempt that %s", async (_, first, value) => {
     const { eff, attempts } = answering([first]);
-    expect(await runEffect(eff, null, caps)).toEqual({ kind: "err", value });
+    expect(await runEffect(eff, null, caps, live)).toEqual({ kind: "err", value });
     expect(attempts()).toBe(1);
   });
 
@@ -61,7 +62,7 @@ describe("runEffect", () => {
     failing,
   )("is the err of an attempt partway through a retry that %s, and makes no further attempt", async (_, second, value) => {
     const { eff, attempts } = answering([() => unavailable, second, () => loaded], { retry });
-    expect(await runEffect(eff, null, caps)).toEqual({ kind: "err", value });
+    expect(await runEffect(eff, null, caps, live)).toEqual({ kind: "err", value });
     expect(attempts()).toBe(2);
   });
 
@@ -76,7 +77,7 @@ describe("runEffect", () => {
     ["resolves to no result", () => undefined, noResult],
   ])("gives the Text of an effect that fails with Text, when its invoke %s", async (_, first, text) => {
     const { eff } = answering([first], { errText });
-    expect(await runEffect(eff, null, caps)).toEqual({ kind: "err", value: text });
+    expect(await runEffect(eff, null, caps, live)).toEqual({ kind: "err", value: text });
   });
 
   it.each([
@@ -95,13 +96,13 @@ describe("runEffect", () => {
   }) => {
     const err: EffectResult = { kind: "err", value };
     const { eff, attempts } = answering([() => err, () => err, () => err], { cap, retry });
-    expect(await runEffect(eff, null, caps)).toEqual(err);
+    expect(await runEffect(eff, null, caps, live)).toEqual(err);
     expect(attempts()).toBe(made);
   });
 
   it("delivers the attempt that succeeds after a 503", async () => {
     const { eff, attempts } = answering([() => unavailable, () => loaded], { retry });
-    expect(await runEffect(eff, null, caps)).toEqual(loaded);
+    expect(await runEffect(eff, null, caps, live)).toEqual(loaded);
     expect(attempts()).toBe(2);
   });
 });

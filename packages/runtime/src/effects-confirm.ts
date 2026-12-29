@@ -6,7 +6,9 @@ import {
   collectThrows,
   type HoldLeave,
   rethrowCollected,
+  stylesOf,
 } from "./core.ts";
+import { openSurface, startSurface } from "./surfaces.ts";
 
 type ConfirmInput = {
   title?: string;
@@ -36,14 +38,22 @@ export const installConfirm: BuiltinInstaller = (app) => {
   };
 };
 
+const BACKDROP_ID = "kumiki-confirm";
+
+/** The backdrop, in place of the box a browser draws a `<dialog>` as. */
+const OVERLAY_STYLE =
+  "position:fixed;inset:0;width:auto;height:auto;max-width:none;max-height:none;margin:0;border:0;padding:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;";
+
+// The dialog stands beside the app, whose defaults are for its tiles.
+const BUTTON_STYLE = "font:inherit;padding:6px 12px;cursor:pointer;";
+
 function renderConfirmModal(app: AppWithHooks, t: ConfirmInput): Promise<void> {
   return new Promise<void>((resolve) => {
-    const overlay = document.createElement("div");
+    const overlay = document.createElement("dialog");
     overlay.dataset.kumikiConfirm = "1";
     overlay.setAttribute("role", "dialog");
     overlay.setAttribute("aria-modal", "true");
-    overlay.style.cssText =
-      "position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:10000;";
+    overlay.style.cssText = OVERLAY_STYLE;
 
     const dialog = document.createElement("div");
     dialog.style.cssText =
@@ -67,24 +77,32 @@ function renderConfirmModal(app: AppWithHooks, t: ConfirmInput): Promise<void> {
 
     const noBtn = document.createElement("button");
     noBtn.type = "button";
+    noBtn.style.cssText = BUTTON_STYLE;
     noBtn.textContent = "No";
     noBtn.dataset.kumikiConfirmAction = "no";
 
     const yesBtn = document.createElement("button");
     yesBtn.type = "button";
+    yesBtn.style.cssText = BUTTON_STYLE;
     yesBtn.textContent = "Yes";
     yesBtn.dataset.kumikiConfirmAction = "yes";
+    yesBtn.autofocus = true;
 
     actions.appendChild(noBtn);
     actions.appendChild(yesBtn);
     dialog.appendChild(actions);
     overlay.appendChild(dialog);
     document.body.appendChild(overlay);
-
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") finish("no");
-    };
-    document.addEventListener("keydown", onKey);
+    if (!document.getElementById(BACKDROP_ID)) {
+      const style = document.createElement("style");
+      style.id = BACKDROP_ID;
+      const nonce = stylesOf(app)?.nonce;
+      if (nonce) style.nonce = nonce;
+      style.textContent = "[data-kumiki-confirm]::backdrop { background: none }";
+      document.head.appendChild(style);
+    }
+    startSurface(overlay, () => () => finish("no"));
+    openSurface(overlay, true);
 
     let open = true;
     // Answering, the move it held being dropped, and the app being disposed can each close it.
@@ -92,7 +110,7 @@ function renderConfirmModal(app: AppWithHooks, t: ConfirmInput): Promise<void> {
       if (!open) return;
       open = false;
       release?.();
-      document.removeEventListener("keydown", onKey);
+      openSurface(overlay, false);
       overlay.remove();
       resolve();
     };
@@ -113,6 +131,5 @@ function renderConfirmModal(app: AppWithHooks, t: ConfirmInput): Promise<void> {
 
     yesBtn.addEventListener("click", () => finish("yes"));
     noBtn.addEventListener("click", () => finish("no"));
-    yesBtn.focus();
   });
 }

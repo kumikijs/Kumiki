@@ -1,0 +1,22 @@
+{
+  "steps": [
+    {
+      "label": "the button under the badge's layer and the badge each run their own reducer",
+      "do": { "click": "#save" },
+      "expect": { "state": { "saves": 1, "reads": 0 }, "noErrors": true }
+    },
+    {
+      "do": { "click": "#badge" },
+      "expect": { "state": { "saves": 1, "reads": 1 }, "domIncludes": ["1 saved, 1 read"] }
+    },
+    {
+      "label": "the cover comes and goes without a change to what is under it",
+      "do": { "click": "#veil" },
+      "expect": { "state": { "veiled": true }, "domIncludes": ["lift", "1 saved, 1 read"] }
+    },
+    {
+      "do": { "click": "#lift" },
+      "expect": { "state": { "veiled": false }, "domExcludes": ["lift"], "noErrors": true }
+    }
+  ]
+}

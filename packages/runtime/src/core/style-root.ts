@@ -1,34 +1,139 @@
-let currentStyleRoot: Document | ShadowRoot | null = null;
-let currentStyleHost: HTMLElement | null = null;
+import { getRenderingApp, ROOT_ATTR } from "./rendering.ts";
+import type { AppShape, MountedApp, MountOptions } from "./types.ts";
 
-/** Point every style write at `root` (document head, or a shadow root) and theme writes at `host`. */
-export function useStyleRoot(root: Document | ShadowRoot, host: HTMLElement | null): void {
-  currentStyleRoot = root;
-  currentStyleHost = host;
+/** What a sheet reaches the whole of, and nothing outside. */
+export type Tree = Document | ShadowRoot;
+
+type StyleOptions = Pick<MountOptions, "styleRoot" | "styleHost" | "nonce">;
+
+type Sheet = { readonly css: string; readonly first: boolean };
+
+/** Where a mounted app has its styles. */
+export type AppStyles = {
+  /** Tells the app from every other one on the page, those of another copy of the runtime too. */
+  readonly key: string;
+  /** The element that has the background and the font of the app, unless each it is drawn in does. */
+  readonly host: HTMLElement | undefined;
+  /** What the page's Content-Security-Policy lets its style nodes in by. */
+  readonly nonce: string | undefined;
+  /** What it has in each of its style nodes, by their id. */
+  readonly sheets: Map<string, Sheet>;
+  /** The trees that it is drawn in, and the style nodes there that count it among their users. */
+  readonly trees: Map<Tree, Set<HTMLStyleElement>>;
+  /** What its theme styles: `host`, or each element it is drawn in. */
+  hosts?: Map<HTMLElement, { readonly inline: boolean }>;
+  /** The name of the theme it was last styled by. */
+  theme?: string | undefined;
+};
+
+const counter = globalThis as { __kumikiApps__?: number };
+
+/** The keys of the apps that style the page itself, on its body for another copy of the runtime to read. */
+const PAGE_ATTR = "data-kumiki-page";
+const pageKeys = (): string[] =>
+  document.body?.getAttribute(PAGE_ATTR)?.split(" ").filter(Boolean) ?? [];
+
+function setPageKeys(keys: string[]): void {
+  if (keys.length > 0) document.body?.setAttribute(PAGE_ATTR, keys.join(" "));
+  else document.body?.removeAttribute(PAGE_ATTR);
 }
 
-export function findStyleNode(id: string): HTMLStyleElement | null {
-  const root = currentStyleRoot ?? document;
-  return root.getElementById(id) as HTMLStyleElement | null;
+/** Opens the styles of an app that is mounted in `target`, for the page itself if no other app has it. */
+export function openStyles(
+  target: HTMLElement,
+  { styleRoot = treeOf(target), styleHost, nonce }: StyleOptions,
+): AppStyles {
+  counter.__kumikiApps__ = (counter.__kumikiApps__ ?? 0) + 1;
+  const key = `k${counter.__kumikiApps__}`;
+  // The app that the target shows until now is on its way out.
+  const others = pageKeys().filter((other) => other !== target.getAttribute(ROOT_ATTR));
+  const page = styleRoot === document && others.length === 0 ? document.body : undefined;
+  const host = styleHost ?? page ?? undefined;
+  if (host && host === document.body) setPageKeys([...others, key]);
+  const styles: AppStyles = { key, host, nonce, sheets: new Map(), trees: new Map() };
+  enterTree(styles, styleRoot);
+  return styles;
 }
 
-export function appendStyleNode(style: HTMLStyleElement): void {
-  const root = currentStyleRoot ?? document;
-  const head = (root as Document).head;
-  if (head) head.appendChild(style);
-  else (root as ShadowRoot).appendChild(style);
+export function closeStyles(styles: AppStyles): void {
+  for (const tree of [...styles.trees.keys()]) leaveTree(styles, tree);
+  styles.sheets.clear();
+  setPageKeys(pageKeys().filter((key) => key !== styles.key));
 }
 
-/** Adds `css` under the active root as the style node `id`, unless it is there already. */
-export function ensureStyleNode(id: string, css: string): void {
-  if (findStyleNode(id)) return;
-  const style = document.createElement("style");
-  style.id = id;
-  style.appendChild(document.createTextNode(css));
-  appendStyleNode(style);
+export const stylesOf = (app: AppShape | undefined): AppStyles | undefined =>
+  (app as MountedApp | undefined)?._styles;
+
+/** The shadow root or the document that `el` is in. */
+export function treeOf(el: Element): Tree {
+  const root = el.getRootNode();
+  return root instanceof ShadowRoot ? root : el.ownerDocument;
 }
 
-/** The element that carries body-level theme styles (background/fg/font). */
-export function styleHostEl(): HTMLElement {
-  return currentStyleHost ?? document.body;
+/** Matches what the app `key` draws, and nothing of an app that is mounted somewhere inside it. */
+export const drawnBy = (key: string): string => {
+  const root = `[data-kumiki-root="${key}"]`;
+  return `:where(${root} :not(${root} [data-kumiki-root]:not(${root}) *))`;
+};
+
+/** Has the styles of the app in `tree` too, those it has by now and those to come. */
+export function enterTree(styles: AppStyles, tree: Tree): void {
+  if (styles.trees.has(tree)) return;
+  styles.trees.set(tree, new Set());
+  for (const [id, sheet] of styles.sheets) putSheet(tree, id, sheet, styles);
+}
+
+/** Takes the app from the style nodes in `tree`, and away with those no other app uses. */
+export function leaveTree({ key, trees }: AppStyles, tree: Tree): void {
+  for (const node of trees.get(tree) ?? []) {
+    node.classList.remove(key);
+    if (node.classList.length === 0) node.remove();
+  }
+  trees.delete(tree);
+}
+
+/**
+ * The style node `id` in every tree of the app, with `css` in it. Apps may share one: it has what the
+ * first of them wrote.
+ */
+export function ensureStyleNode(
+  id: string,
+  css: string,
+  styles: AppStyles | undefined = stylesOf(getRenderingApp()),
+  first = false,
+): void {
+  if (!styles) putSheet(document, id, { css, first });
+  else if (!styles.sheets.has(id)) writeSheet(id, css, styles, first);
+}
+
+/** Writes `css` as the whole of the style node `id`, which is the app's own, in every tree of it. */
+export function writeSheet(id: string, css: string, styles: AppStyles, first = false): void {
+  const written = styles.sheets.get(id);
+  if (written?.css === css) return;
+  const sheet = { css, first };
+  styles.sheets.set(id, sheet);
+  for (const tree of styles.trees.keys()) {
+    const node = putSheet(tree, id, sheet, styles);
+    if (written) node.textContent = css;
+  }
+}
+
+function putSheet(tree: Tree, id: string, { css, first }: Sheet, styles?: AppStyles): HTMLElement {
+  let node = tree.getElementById(id) as HTMLStyleElement | null;
+  // One without a class is of a runtime that does not count users, so it is not this one's to take.
+  const counted = node === null || node.classList.length > 0;
+  if (!node) {
+    node = document.createElement("style");
+    node.id = id;
+    if (styles?.nonce) node.nonce = styles.nonce;
+    node.textContent = css;
+    const parent = (tree as Document).head ?? tree;
+    if (first) parent.prepend(node);
+    else parent.append(node);
+  }
+  if (styles && counted) {
+    node.classList.add(styles.key);
+    styles.trees.get(tree)?.add(node);
+  }
+  return node;
 }

@@ -1,14 +1,15 @@
 import type { Episode, EpisodeLogger } from "../episode.ts";
+import { pageState } from "./page-state.ts";
 import { type PanicRecord, panicInfo } from "./panic.ts";
 import type { AppShape, MountedApp } from "./types.ts";
 
-const ROOT_ATTR = "data-kumiki-root";
+export const ROOT_ATTR = "data-kumiki-root";
 
-const appByRoot = new WeakMap<Element, MountedApp>();
+const appByRoot = pageState("appByRoot", () => new WeakMap<Element, MountedApp>());
 
 export function registerAppRoot(target: Element, app: AppShape): void {
   appByRoot.set(target, app as MountedApp);
-  target.setAttribute(ROOT_ATTR, "");
+  target.setAttribute(ROOT_ATTR, (app as MountedApp)._styles?.key ?? "");
 }
 
 /** No-op unless `app` is the current registrant, so disposing an older mount
@@ -44,21 +45,21 @@ export function getRenderingApp(): MountedApp | undefined {
   return host[RENDERING] ?? undefined;
 }
 
-/** Non-null only while one view's render pass is running: that view's host. */
-let renderingView: Element | null = null;
+/** `view` is there only while one view's render pass is running: that view's host. */
+const rendering = pageState("rendering", (): { view?: Element | undefined } => ({}));
 
 export function getRenderingView(): Element | undefined {
-  return renderingView ?? undefined;
+  return rendering.view;
 }
 
 /** Bracket one view's render pass; saved/restored like {@link withRenderingApp}. */
 export function withRenderingView<T>(view: Element, fn: () => T): T {
-  const prev = renderingView;
-  renderingView = view;
+  const prev = rendering.view;
+  rendering.view = view;
   try {
     return fn();
   } finally {
-    renderingView = prev;
+    rendering.view = prev;
   }
 }
 

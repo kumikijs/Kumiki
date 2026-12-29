@@ -26,8 +26,8 @@ import {
   fragmentArgument,
   fragmentBinds,
   hasMember,
-  isFixedParam,
   isReceiver,
+  isTypeArgumentParam,
   memberArity,
   type Receiver,
   receiverParams,
@@ -43,6 +43,8 @@ import {
 } from "../stdlib-types.ts";
 import { unwrappedType } from "./against.ts";
 import { bindLocal, type Ctx, innerScope, type KumikiError, type SymbolTable } from "./context.ts";
+import { startsFromEmptyBraces, takesEmptyBraces } from "./fold-place.ts";
+import { initAsUsed } from "./fold-use.ts";
 import {
   commonType,
   container,
@@ -345,12 +347,14 @@ export function receiverHolding(
   if (t?.kind !== "TypeApp" || read?.kind !== "TypeApp" || !t.args.some(isOpen)) return beside;
   const args = [...read.args];
   const written = [writtenVariants(t)];
+  const joined = [...t.args];
   for (const { at, type, of } of placements(t, call, sym, ctx)) {
     if (of !== undefined) written.push(writtenVariants(of));
     const a = t.args[at];
     if (a === undefined || type === null || isWrittenUnion(a) || !assignable(type, a, sym))
       continue;
-    args[at] = commonType([a, type], sym) ?? a;
+    const held = joined[at] ?? a;
+    args[at] = joined[at] = commonType([held, type], sym) ?? held;
   }
   const held = container(t.name, args, t.pos);
   return written.every((w) => w !== undefined)
@@ -402,12 +406,19 @@ function placements(
       place(i, arg);
       continue;
     }
-    const param = params[i] ?? null;
-    if (param === "self") {
+    const param = params[i];
+    // A list literal where a Set is declared is the Set of its items.
+    if (param === "self" && t.name === "Set" && arg.kind === "ListLit") {
+      for (const item of arg.items) place(TYPE_ARGUMENT_OF.T, item);
+    } else if (param === "self") {
       const other = unaliasType(inferType(arg, sym, ctx), sym);
-      if (other?.kind !== "TypeApp" || other.name !== t.name) continue;
+      if (other?.kind !== "TypeApp") continue;
+      if (t.name === "Set" && other.name === "List") {
+        placed.push({ at: TYPE_ARGUMENT_OF.T, type: other.args[0] ?? null });
+      }
+      if (other.name !== t.name) continue;
       for (const [at, type] of other.args.entries()) placed.push({ at, type, of: other });
-    } else if (param !== null && param !== "self-any-T" && !isFixedParam(param)) {
+    } else if (param !== undefined && isTypeArgumentParam(param)) {
       place(TYPE_ARGUMENT_OF[param], arg);
     }
   }
@@ -490,8 +501,11 @@ export function bindFragment(
   const fragment = fragmentArgument(call.method);
   const [first, second] = fragmentBindings(recv, call, sym, ctx);
   // `fold`'s fragment answers the next `$1`, so `$1` and its result share the accumulator's type.
+  const init = call.args[0];
   const acc =
-    fragment?.second === "element" ? accumulatorType(first, second, body, sym, ctx) : null;
+    fragment?.second === "element" && init !== undefined
+      ? foldAccumulator(call, init, { written: first, elem: second, body }, sym, ctx)
+      : null;
   const scope = innerScope(ctx);
   bindLocal(scope, "$1", acc?.type ?? first);
   const shape = fragment?.second === "pair-value" ? fragmentShape(recv, call, sym, ctx) : undefined;
@@ -503,6 +517,32 @@ export function bindFragment(
     bindLocal(scope, "$2", second);
   }
   return { scope, acc };
+}
+
+/**
+ * The accumulator of `fold`, the call `call`. One that starts from a `{}`, which is no more a Map
+ * than a Set or a record, has the type of the place the `fold` lands in, or is what the fragment
+ * uses `$1` as, or what it answers; `null` where none of them says.
+ */
+function foldAccumulator(
+  call: Expr & { kind: "MethodCall" },
+  init: Expr,
+  { written, elem, body }: { written: TypeExpr | null; elem: TypeExpr | null; body: Expr },
+  sym: SymbolTable,
+  ctx: Ctx,
+): Accumulator | null {
+  if (!startsFromEmptyBraces(init)) return accumulatorType(written, elem, body, sym, ctx);
+  const landing = (type: TypeExpr): Accumulator => {
+    const scope = innerScope(ctx);
+    bindLocal(scope, "$1", type);
+    bindLocal(scope, "$2", elem);
+    return { type, result: inferType(body, sym, scope) };
+  };
+  const declared = sym.declaredFolds.get(call);
+  if (declared !== undefined && takesEmptyBraces(declared, init, sym)) return landing(declared);
+  const used = initAsUsed(init, written, { elem, fragment: body }, sym, ctx);
+  const acc = accumulatorType(used, elem, body, sym, ctx);
+  return acc ?? (declared === undefined ? null : { type: declared, result: null });
 }
 
 /** How many times `accumulatorType` reads the fragment, each time with the type it widened to. */

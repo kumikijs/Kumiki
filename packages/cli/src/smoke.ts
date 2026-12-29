@@ -1,10 +1,8 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import type { KumikiError, RegisteredCapabilities } from "@kumikijs/compiler";
-import { isProgramDirectory, readProgram } from "@kumikijs/compiler/node";
+import { readProgram } from "@kumikijs/compiler/node";
 import {
   createEpisodeLogger,
-  describeCaughtPanic,
-  describeDiagnostic,
   type EpisodeLogger,
   isPanic,
   reportText,
@@ -28,9 +26,11 @@ import {
   compileForLoad,
   ensureDom,
   inTurn,
+  type LoadOptions,
   printWarnings,
   type TestRunner,
 } from "./load.ts";
+import { stepLines, verdictOf } from "./scenario-trace.ts";
 import { messageOf } from "./text.ts";
 
 /** What every run on the page takes. */
@@ -190,13 +190,8 @@ function loadScenario(path: string): Scenario {
   } catch (e) {
     throw new Error(`${path} is not valid JSON: ${messageOf(e)}`);
   }
-  const steps = (doc as { steps?: unknown } | null)?.steps;
-  if (!Array.isArray(steps)) {
-    throw new Error(`${path} is not a scenario: it needs a "steps" array`);
-  }
-  const bad = steps.findIndex((s) => typeof s !== "object" || s === null || Array.isArray(s));
-  if (bad !== -1) {
-    throw new Error(`${path} is not a scenario: steps[${bad}] is not a step object`);
+  if (typeof doc !== "object" || doc === null || Array.isArray(doc)) {
+    throw new Error(`${path} is not a scenario: it must be an object with a "steps" array`);
   }
   return doc as Scenario;
 }
@@ -266,24 +261,8 @@ export async function runCmd(
   });
   const logFailure = log?.close() ?? null;
   printWarnings(source, report.warnings);
-  for (let i = 0; i < report.steps.length; i++) {
-    const s = report.steps[i];
-    if (!s) continue;
-    const head = `step ${i}${s.label ? ` (${s.label})` : ""}${s.action ? `: ${s.action}` : ""}`;
-    console.log(`[${s.ok ? "ok" : "FAIL"}] ${head}`);
-    if (s.actionError !== undefined) console.log(`    action failed: ${s.actionError}`);
-    for (const e of s.errors) console.log(`    error: ${e}`);
-    for (const e of s.expectedErrors) console.log(`    expected error: ${e}`);
-    if (s.expectedActionError !== undefined) {
-      console.log(`    expected refusal: ${s.expectedActionError}`);
-    }
-    for (const f of s.failures) console.log(`    assert: ${f}`);
-    for (const p of s.caughtPanics) {
-      console.log(`    caught by an error-boundary: ${describeCaughtPanic(p)}`);
-    }
-    for (const d of s.diagnostics) console.log(`    diagnostic: ${describeDiagnostic(d)}`);
-  }
-  console.log(report.ok ? "\nscenario passed" : "\nscenario FAILED");
+  for (const [i, step] of report.steps.entries()) console.log(stepLines(step, i).join("\n"));
+  console.log(`\n${verdictOf(report)}`);
   if (logFailure) throw logFailure;
   if (!report.ok) process.exitCode = 1;
 }
@@ -301,22 +280,25 @@ export async function runTestsSource(
 /** `runTestsSource` for a caller whose turn on the page it already is. */
 export async function runTestsThisTurn(
   source: string,
-  sourcePath: string,
   capabilities: RegisteredCapabilities,
+  opts: TestsOf,
 ): Promise<TestResult[]> {
-  return (await compileAndRunTests(source, capabilities, { sourcePath })).results;
+  return (await compileAndRunTests(source, capabilities, opts)).results;
 }
+
+/** What a run of tests reads beside their source. */
+type TestsOf = Pick<LoadOptions, "sourcePath" | "toolchainIcons">;
 
 function compileAndRunTests(
   source: string,
   capabilities: RegisteredCapabilities,
-  opts: { sourcePath?: string },
+  opts: TestsOf,
 ): Promise<{ results: TestResult[]; coverage: Coverage | undefined; warnings: KumikiError[] }> {
   // A test runs no effect, so there is no request for a fixture to answer.
   return freshPage(NO_FIXTURE, async () => {
     const { app, warnings } = await compileForLoad(source, capabilities, {
       includeTests: true,
-      ...(opts.sourcePath ? { sourcePath: opts.sourcePath } : {}),
+      ...opts,
     });
     const results = (app._tests ?? []).map((t) => {
       const t0 = performance.now();
@@ -394,11 +376,13 @@ export type TestReport = {
   warnings: KumikiError[];
 };
 
+type TestRunOptions = RunOptions & Pick<LoadOptions, "toolchainIcons"> & { coverage?: boolean };
+
 export async function runTests(
   path: string,
   filter: string | undefined,
   capabilities: RegisteredCapabilities = [],
-  opts: RunOptions & { coverage?: boolean } = {},
+  opts: TestRunOptions = {},
 ): Promise<TestReport> {
   return testReportOf(readProgram(path), path, filter, capabilities, opts);
 }
@@ -408,15 +392,16 @@ async function testReportOf(
   path: string,
   filter: string | undefined,
   capabilities: RegisteredCapabilities,
-  opts: RunOptions & { coverage?: boolean },
+  opts: TestRunOptions,
 ): Promise<TestReport> {
+  const { signal, toolchainIcons = false } = opts;
   const {
     results: all,
     coverage,
     warnings,
   } = await inTurn(
-    () => compileAndRunTests(source, capabilities, { sourcePath: path }),
-    opts.signal,
+    () => compileAndRunTests(source, capabilities, { sourcePath: path, toolchainIcons }),
+    signal,
   );
   const results = all.filter((r) => matchesFilter(r.name, filter));
   const passed = results.filter((r) => r.pass).length;
@@ -484,20 +469,19 @@ export async function testCmd(
         console.error(`test run failed: ${messageOf(e)}`);
       }
     };
-    await runSafe();
-    const { watch } = await import("node:fs");
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const watcher = watch(path, { recursive: isProgramDirectory(path) }, () => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => {
+    const { watchProgram } = await import("./watch-program.ts");
+    let runs = Promise.resolve();
+    const stop = watchProgram(path, () => {
+      runs = runs.then(() => {
         console.log("\n— change detected —");
-        void runSafe();
-      }, 100);
+        return runSafe();
+      });
     });
-    // Only once the watcher is in place: a change saved after this line is seen.
+    runs = runs.then(runSafe);
+    await runs;
     console.log("\nwatching for changes… (Ctrl-C to stop)");
     process.on("SIGINT", () => {
-      watcher.close();
+      stop();
       console.log("\nwatch stopped");
       process.exit(0);
     });

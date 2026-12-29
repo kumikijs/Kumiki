@@ -1,11 +1,14 @@
 import type { EffectDef, FnDef, ReducerDef, SlotDef, TileDef, TypeDef } from "../ast.ts";
 import { CORE_PARTS, isPerTileFamily, TILE_FAMILY, type TileFamily } from "../builtins.ts";
 import type { KeyedByPlace } from "../def-graph.ts";
+import { fnScope } from "../fn-scope.ts";
 import type { HoldsKeys, IsAnimated } from "../loop-places.ts";
 import type { ParseReading } from "../parse-reading.ts";
 import type { Decoders } from "./decoders.ts";
+import type { Encoders } from "./encoders.ts";
 import type { NestedRefinements } from "./nested-refinements.ts";
 import type { ShowShapes } from "./show-shapes.ts";
+import type { WrittenPlaces } from "./written-places.ts";
 
 export type GenCtx = {
   slots: SlotDef[];
@@ -18,18 +21,29 @@ export type GenCtx = {
   usedTiles: Set<string>;
   /** The tile props the generated code writes, by {@link jsProperty} (filled during generation). */
   usedProps: Set<string>;
+  /** Whether a tile the generated code makes may be styled by the width of the window (set during generation). */
+  followsWidth: boolean;
   usedIcons: Set<string>;
   /** Whether the generated code reads the `route` slot (set during generation). */
   readsRoute: boolean;
+  /** Whether one render can draw another tile where the one before drew one (set during generation). */
+  drawsOther: boolean;
+  /** The slots a control binds, whole or in part (filled as the tiles are generated). */
+  boundSlots: Set<string>;
   /** Whether the generated code fills a link's target when it renders (set during generation). */
   buildsLinkTarget: boolean;
   refinements: NestedRefinements;
   decoders: Decoders;
+  encoders: Encoders;
   usedReaders: Set<ParseReading>;
   showShapes: ShowShapes;
+  /** The fns a `fold` takes as its step, each emitted once as one (filled during generation). */
+  foldSteps: Set<FnDef>;
   keyedByPlace: KeyedByPlace;
   holdsKeys: HoldsKeys;
   isAnimated: IsAnimated;
+  /** The number of each thing the program writes that one was asked for (filled during generation). */
+  written: Map<string, number>;
   expectedTree?: boolean;
 };
 
@@ -50,6 +64,20 @@ export type EvalCtx = {
   pendingWrites?: PendingWrites;
   /** Of the names in scope, those that hold something of a `volatile` slot. */
   volatileBinds?: ReadonlySet<string>;
+  owners?: Owners;
+  /** Inside a reducer, the places its assignments give a value of their own. */
+  written?: WrittenPlaces;
+  /** In a tile, the number of what each name in scope stands for. */
+  standsFor?: ReadonlyMap<string, number>;
+};
+
+/**
+ * The variables that know which containers are copies a run has made, for each slot a reducer
+ * writes into in place, by its name, and each accumulator a `fold` does, by the JS it is bound to.
+ */
+export type Owners = {
+  readonly slots: ReadonlyMap<string, string>;
+  readonly binds: ReadonlyMap<string, string>;
 };
 
 export type PendingWrites = ReadonlySet<string> | undefined;
@@ -69,6 +97,11 @@ export function makeEvalCtx(
   };
 }
 
+/** Where `fn`'s body is evaluated. */
+export function fnEvalCtx(fn: FnDef, gen: GenCtx): EvalCtx {
+  return makeEvalCtx(gen, new Map(fnScope(fn).map((b) => [b.name, jsBinding(b.param)])));
+}
+
 export function childCtx(ctx: EvalCtx): EvalCtx {
   const child: EvalCtx = {
     gen: ctx.gen,
@@ -77,6 +110,9 @@ export function childCtx(ctx: EvalCtx): EvalCtx {
     pendingWrites: ctx.pendingWrites,
   };
   if (ctx.volatileBinds) child.volatileBinds = ctx.volatileBinds;
+  if (ctx.owners) child.owners = ctx.owners;
+  if (ctx.written) child.written = ctx.written;
+  if (ctx.standsFor) child.standsFor = ctx.standsFor;
   return child;
 }
 
@@ -184,6 +220,8 @@ export const EMITTED_MODULE_BINDINGS: readonly string[] = [
   "indexedRead",
   "indexedWrite",
   "indexedDelete",
+  "clipboardWrite",
+  "geoRead",
   ...new Set(
     Object.values(TILE_FAMILY).flatMap((f) => [tileFamilyVar(f), tilePatcherFamilyVar(f)]),
   ),
@@ -325,6 +363,11 @@ export function jsBinding(name: string): string {
  */
 export function fnVar(name: string): string {
   return `_fn_${jsBinding(name)}`;
+}
+
+/** The JS function the fn `name` is emitted as for a `fold` to step by: see `foldStepOfFn`. */
+export function foldStepVar(name: string): string {
+  return `_step_${jsBinding(name)}`;
 }
 
 export type EnclosingTiles = readonly string[];

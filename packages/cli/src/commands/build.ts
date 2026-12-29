@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -11,11 +11,14 @@ import {
   parseFailure,
   type RegisteredCapabilities,
 } from "@kumikijs/compiler";
-import { readProgram, resolveCapabilityManifest } from "@kumikijs/compiler/node";
+import {
+  readProgram,
+  resolveBuiltinIcons,
+  resolveCapabilityManifest,
+} from "@kumikijs/compiler/node";
 import type { Command } from "commander";
 import type { Rolldown } from "vite";
 import { formatDiagnostic } from "../diagnostic.ts";
-import { builtinIconSubset } from "../icons.ts";
 import { BASE_OPTION, parseBase } from "./_shared/base.ts";
 import { capsFor } from "./_shared/caps.ts";
 import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
@@ -23,7 +26,8 @@ import { exitWithUsage } from "./_shared/usage.ts";
 
 const require = createRequire(import.meta.url);
 
-const USAGE = "Usage: kumiki build <input.kumiki> <outdir> [--minify] [--bundle] [--base <path>]";
+const USAGE =
+  "Usage: kumiki build <file> <outdir> [--module] [--minify] [--bundle] [--base <path>]";
 
 function readRuntimeModule(name: string): string {
   const modulePath = require.resolve(`@kumikijs/runtime/modules/${name}.js`);
@@ -39,11 +43,6 @@ function buildHtml(base: string): string {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Kumiki App</title>
-  <style>
-    body { font-family: system-ui, sans-serif; margin: 0; padding: 24px; background: #fafafa; color: #1a1a1a; }
-    button { padding: 6px 12px; font-size: 16px; cursor: pointer; }
-    h1 { margin: 0 0 12px; }
-  </style>
 </head>
 <body>
   <base href="${root}">
@@ -54,15 +53,37 @@ function buildHtml(base: string): string {
 `;
 }
 
+/** The types of the `app.js` that a `--module` build writes. */
+const moduleTypes = (): string =>
+  readFileSync(require.resolve("@kumikijs/runtime/modules/app-module.d.ts"), "utf8");
+
 export type BuildOptions = {
+  /** Write a module that exports the app, for another page to mount, in place of a page. */
+  module?: boolean;
   minify?: boolean;
   bundle?: boolean;
   /** The path the app is served under, with a slash at both ends. Default: the root of its origin. */
   base?: string;
 };
 
+/** A file that goes with `app.js`. `yields` leaves one of its name that is there already. */
+type Companion = { name: string; content: string; yields?: boolean };
+
 /** The files a build writes, as content — assembled before anything lands on disk. */
-type Artifacts = { appJs: string; modules: Map<string, string>; html: string };
+type Artifacts = {
+  appJs: string;
+  modules: Map<string, string>;
+  companions: Companion[];
+};
+
+/**
+ * What goes with a module: its types, and what tells Node and a bundler that its files are ES
+ * modules, whatever the project around them says of its own.
+ */
+const moduleCompanions = (): Companion[] => [
+  { name: "app.d.ts", content: moduleTypes() },
+  { name: "package.json", content: '{ "type": "module" }\n', yields: true },
+];
 
 /**
  * The `rolldown` that Vite links with. Vite exposes no `rolldown()`, and its `build` would run its
@@ -127,16 +148,25 @@ async function link(artifacts: Artifacts, bundle: boolean): Promise<Artifacts> {
         `kumiki build: expected ${expected}, got ${[...written.keys()].join(", ") || "nothing"}`,
       );
     }
-    return { appJs, modules, html: artifacts.html };
+    return { ...artifacts, appJs, modules };
   } finally {
     await build.close();
   }
 }
 
-/** What a build wrote: the runtime modules beside `app.js`, or how many it linked into it. */
+/**
+ * What a build wrote: the files that go with `app.js`, and the runtime modules beside it, or how
+ * many it linked into it.
+ */
 export type BuildReport =
   | { kind: "fail"; warnings: KumikiError[]; errors: KumikiError[] }
-  | { kind: "ok"; warnings: KumikiError[]; modules: string[]; linked: number };
+  | {
+      kind: "ok";
+      warnings: KumikiError[];
+      companions: string[];
+      modules: string[];
+      linked: number;
+    };
 
 /**
  * Builds the program at `inputPath` into `outdir`, against `capabilities`: by default those of the
@@ -152,38 +182,39 @@ export async function buildFile(
 ): Promise<BuildReport> {
   const source = readProgram(inputPath);
   const base = options.base ?? "/";
-  const baseOpts = {
-    base,
-    runtimeSpecifier: "./runtime/core.js",
-    runtimeModulesDir: "./runtime",
-    capabilities,
-  };
-  let first: CompileResult;
+  const icons = await resolveBuiltinIcons(source, inputPath);
+  let result: CompileResult;
   try {
-    first = compile(source, baseOpts);
+    result = compile(source, {
+      base,
+      runtimeSpecifier: "./runtime/core.js",
+      runtimeModulesDir: "./runtime",
+      exportApp: options.module === true,
+      capabilities,
+      ...icons,
+    });
   } catch (e) {
     // The lexer and the parser throw where the checker reports.
     if (!(e instanceof LexError || e instanceof ParseError)) throw e;
     return { kind: "fail", warnings: [], errors: [parseFailure(e)] };
   }
-  if (first.kind === "fail") return first;
-  let result = first;
-  const icons = await builtinIconSubset(inputPath, first.usedIcons);
-  if (icons) {
-    const second = compile(source, { ...baseOpts, icons });
-    if (second.kind === "ok") result = second;
-  }
+  if (result.kind === "fail") return result;
   let artifacts: Artifacts = {
     appJs: result.js,
     modules: new Map(result.runtimeModules.map((m) => [m, readRuntimeModule(m)])),
-    html: buildHtml(base),
+    companions: options.module
+      ? moduleCompanions()
+      : [{ name: "index.html", content: buildHtml(base) }],
   };
   if (options.minify || options.bundle) {
     artifacts = await link(artifacts, options.bundle === true);
   }
   mkdirSync(outdir, { recursive: true });
   writeFileSync(resolve(outdir, "app.js"), artifacts.appJs);
-  writeFileSync(resolve(outdir, "index.html"), artifacts.html);
+  const companions = artifacts.companions.filter(
+    ({ name, yields }) => !(yields && existsSync(resolve(outdir, name))),
+  );
+  for (const { name, content } of companions) writeFileSync(resolve(outdir, name), content);
   if (artifacts.modules.size > 0) {
     mkdirSync(resolve(outdir, "runtime"), { recursive: true });
     for (const [name, code] of artifacts.modules) {
@@ -192,7 +223,8 @@ export async function buildFile(
   }
   return {
     kind: "ok",
-    warnings: first.warnings,
+    warnings: result.warnings,
+    companions: companions.map(({ name }) => name),
     modules: [...artifacts.modules.keys()],
     linked: result.runtimeModules.length,
   };
@@ -216,23 +248,26 @@ export async function buildCmd(
     process.exitCode = 1;
     return;
   }
+  const wrote = `Wrote ${outdir}/${[...report.companions, "app.js"].join(", ")}`;
   if (report.modules.length > 0) {
     console.log(
-      `Wrote ${outdir}/index.html, app.js${options.minify ? " (minified)" : ""}, runtime/ (${report.modules.join(", ")})`,
+      `${wrote}${options.minify ? " (minified)" : ""}, runtime/ (${report.modules.join(", ")})`,
     );
     return;
   }
-  console.log(
-    `Wrote ${outdir}/index.html, app.js (bundled, minified — ${report.linked} runtime modules linked in)`,
-  );
+  console.log(`${wrote} (bundled, minified — ${report.linked} runtime modules linked in)`);
 }
 
 export function registerBuild(program: Command): string {
   program
     .command("build")
     .description("Compile a program and write app.js + runtime/ + index.html into <outdir>")
-    .argument("[input]", PROGRAM_ARG)
-    .argument("[outdir]", "output directory")
+    .argument("<file>", PROGRAM_ARG)
+    .argument("<outdir>", "output directory")
+    .option(
+      "--module",
+      "write a module that exports the app, for a page of your own to mount, with app.d.ts in place of index.html",
+    )
     .option(
       "--minify",
       "minify app.js and cut runtime/ down to what the app uses (off by default — the debug loop reads app.js)",
@@ -242,12 +277,13 @@ export function registerBuild(program: Command): string {
     .allowExcessArguments(false)
     .action(
       async (
-        input: string | undefined,
-        outdir: string | undefined,
-        options: { minify?: boolean; bundle?: boolean; base?: string },
+        input: string,
+        outdir: string,
+        options: { module?: boolean; minify?: boolean; bundle?: boolean; base?: string },
       ) => {
         if (!input || !outdir) exitWithUsage(USAGE);
         await buildCmd(input, outdir, {
+          module: options.module === true,
           minify: options.minify === true,
           bundle: options.bundle === true,
           ...(options.base !== undefined ? { base: options.base } : {}),

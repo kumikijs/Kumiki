@@ -23,6 +23,10 @@ A lexical or parse error stops at the first one and prints without a severity or
 diagnostic instead: `error E0000 parse-error at L:C: Parse error at L:C: …`. `kumiki explain E0000`
 describes it.
 
+`kumiki check app.kumiki --json` prints the same diagnostics as one JSON array for a script to read,
+`[]` when there is none. Each has the `file`, `line` and `col` it is at, and as `definition` the
+name `kumiki view` and `kumiki replace` take. A program that does not parse is one `E0000` there.
+
 For every code, run `kumiki explain <code>` (`kumiki explain E0103`). It prints that code's entry
 from the error catalog of the spec this CLI ships with: the rule, why it exists, and the fix.
 Read it before changing anything. `kumiki spec errors` prints the whole catalog.

@@ -230,30 +230,6 @@ describe("a diagnostic the repair introduced is refused, whatever its message na
 });
 
 describe("a repair that leaves the file no cleaner still rolls back", () => {
-  it("when it rewords a diagnostic while another repair resolves one", () => {
-    const file = seedLines([
-      'slot seen : Text = ""',
-      'tile Button = button(text="go")',
-      "reducer Bttn on=ui.click(Bttn) do= seen := $route.path",
-      "tile App = column(Button, text(seen))",
-      "app A",
-      "    caps   = []",
-      '    routes = {"/" -> App, "/404" -> App}',
-      "    init   = []",
-    ]);
-    const before = readFileSync(file, "utf8");
-
-    const result = applyFixPlan(file, undefined);
-
-    expect(result.applied).toBe(0);
-    expect(result.blocked?.reason).toBe("introduced");
-    if (result.blocked?.reason === "introduced") {
-      expect(result.blocked.introduced.map((e) => e.code)).toEqual(["E0211"]);
-      expect(result.blocked.introduced[0]?.message).toContain('Reducer "Button"');
-    }
-    expect(readFileSync(file, "utf8")).toBe(before);
-  });
-
   it("when it swaps one diagnostic for another", () => {
     const file = seedLines([
       "effect logHello cap=lgo",

@@ -2,7 +2,7 @@ export { describeCaughtPanic, HEADLESS_ACTION_KEYS, reportText } from "@kumikijs
 export { type BuildOptions, type BuildReport, buildFile } from "./commands/build.ts";
 export { type CheckScope, filterByScope } from "./commands/check.ts";
 export { type DevCmdOptions, devCmd, startDevServer } from "./dev.ts";
-export { formatDiagnostic } from "./diagnostic.ts";
+export { formatDiagnostic, type ProgramDiagnostic } from "./diagnostic.ts";
 export {
   type AutoPatch,
   applyFixPlan,
@@ -37,9 +37,12 @@ export {
 export { type Coverage, type LoadedApp, loadApp } from "./load.ts";
 export {
   addDef,
+  type BundleReport,
   CASCADE_HELP,
   type DefSpec,
+  describeBundle,
   describeEdit,
+  describeRevert,
   describeSkipped,
   type EditReport,
   editDef,
@@ -47,9 +50,14 @@ export {
   lockDef,
   type OpLogEntry,
   type OpLogOptions,
+  type PlacedError,
+  patchApply,
   patchApplyFile,
   patchRevert,
+  patchRevertAll,
   type RemovedNames,
+  type RevertAllReport,
+  type RevertReport,
   readOpLog,
   removeDef,
   removeDefs,
@@ -61,6 +69,8 @@ export {
   viewHash,
   viewHistory,
 } from "./mutate.ts";
+export { type DeclaredVerb, declaredCli } from "./program.ts";
+export { describeScenario, PAGE_TEXT_LIMIT } from "./scenario-trace.ts";
 export {
   type DocRoots,
   docRoots,

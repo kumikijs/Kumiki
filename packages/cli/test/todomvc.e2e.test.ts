@@ -56,6 +56,12 @@ describe("TodoMVC e2e (built from .kumiki)", () => {
     return d;
   }
 
+  /** Mounts the app and waits for the load, which the form is shown after. */
+  async function open(): Promise<void> {
+    track(mount(await buildAndLoad(TODOMVC, rootId), root));
+    await flush();
+  }
+
   beforeEach(() => {
     localStorage.clear();
     root = document.createElement("div");
@@ -70,16 +76,14 @@ describe("TodoMVC e2e (built from .kumiki)", () => {
   });
 
   it("renders empty state with heading + input", async () => {
-    const app = await buildAndLoad(TODOMVC, rootId);
-    track(mount(app, root));
+    await open();
     expect(root.querySelector("h1")?.textContent).toBe("Todos");
     expect(getInput(root).placeholder).toBe("What needs to be done?");
     expect(getRows(root)).toHaveLength(0);
   });
 
   it("adds a todo on Enter", async () => {
-    const app = await buildAndLoad(TODOMVC, rootId);
-    track(mount(app, root));
+    await open();
     await typeInto(root, "Buy milk");
     submitForm(root);
     await flush();
@@ -88,8 +92,7 @@ describe("TodoMVC e2e (built from .kumiki)", () => {
   });
 
   it("toggles done state via checkbox", async () => {
-    const app = await buildAndLoad(TODOMVC, rootId);
-    track(mount(app, root));
+    await open();
     await typeInto(root, "task");
     submitForm(root);
     await flush();
@@ -106,8 +109,7 @@ describe("TodoMVC e2e (built from .kumiki)", () => {
   });
 
   it("removes a todo via × button", async () => {
-    const app = await buildAndLoad(TODOMVC, rootId);
-    track(mount(app, root));
+    await open();
     await typeInto(root, "ephemeral");
     submitForm(root);
     await flush();
@@ -121,8 +123,7 @@ describe("TodoMVC e2e (built from .kumiki)", () => {
   });
 
   it("filters Active / Done", async () => {
-    const app = await buildAndLoad(TODOMVC, rootId);
-    track(mount(app, root));
+    await open();
     await typeInto(root, "todo1");
     submitForm(root);
     await flush();
@@ -155,8 +156,7 @@ describe("TodoMVC e2e (built from .kumiki)", () => {
   });
 
   it("clears completed todos", async () => {
-    const app = await buildAndLoad(TODOMVC, rootId);
-    track(mount(app, root));
+    await open();
     await typeInto(root, "keep");
     submitForm(root);
     await flush();
@@ -181,8 +181,7 @@ describe("TodoMVC e2e (built from .kumiki)", () => {
   });
 
   it("persists to localStorage", async () => {
-    const app = await buildAndLoad(TODOMVC, rootId);
-    track(mount(app, root));
+    await open();
     await typeInto(root, "persisted");
     submitForm(root);
     // saveTodos has policy=debounce(300ms). Wait long enough for it to fire.

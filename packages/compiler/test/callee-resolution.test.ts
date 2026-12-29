@@ -1045,6 +1045,10 @@ describe("every built-in is held to the count its lowering reads", () => {
     fmt: `"1"`,
     "file-url": "upload.get",
     parse: `"1"`,
+    panic: `"1"`,
+    "Bytes.from-text": `"1"`,
+    "Bytes.from-base64": `"1"`,
+    "Bytes.from-bytes": "[1]",
   };
   const fillerOf = (name: string) => TYPED_FILLER[name] ?? "1";
 

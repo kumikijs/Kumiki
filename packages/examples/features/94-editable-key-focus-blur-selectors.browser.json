@@ -6,7 +6,7 @@
         "noErrors": true,
         "state": { "keys": 0, "focuses": 0, "blurs": 0 },
         "elementState": {
-          "#ed": { "contentEditable": "true", "tabIndex": -1 }
+          "#ed": { "contentEditable": "plaintext-only", "tabIndex": -1 }
         }
       }
     },

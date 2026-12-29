@@ -1,16 +1,13 @@
 import {
   buildDefIndex,
-  check,
   type Def,
   LexError,
   lex,
   type Pos,
   placeOf,
   type Reference,
-  type RegisteredCapabilities,
   readsBuiltin,
   referencesIn,
-  severityOf,
   type Token,
 } from "@kumikijs/compiler";
 import {
@@ -18,7 +15,6 @@ import {
   definitionText,
   homeFile,
   joinLines,
-  lineSpan,
   loadSource,
   posInText,
   referenceSites,
@@ -42,7 +38,7 @@ export function isDefinitionName(name: string): boolean {
 
 const HEADER_START: ReadonlyMap<string, RegExp> = new Map([
   ["tile", /^\s*(?:=|[A-Za-z_][A-Za-z0-9_-]*\s*=)/],
-  ["type", /^\s*[(=]/],
+  ["type", /^\s*(?:[(=]|tag\s*=)/],
 ]);
 
 function statesHeader(layer: string, body: string): boolean {
@@ -216,7 +212,10 @@ export function headerItems(def: Def | undefined): string[] {
         ...(def.subRoutes !== undefined ? ["sub-routes"] : []),
       ];
     case "TypeDef":
-      return def.params.map((p) => `parameter ${p}`);
+      return [
+        ...def.params.map((p) => `parameter ${p}`),
+        ...(def.tag !== undefined ? ["tag"] : []),
+      ];
     default:
       return [];
   }
@@ -294,31 +293,31 @@ function undefinedRead({ ref: { layer, name } }: Read): string | undefined {
   return readsBuiltin(layer, name) ? `${FROM_BUILTIN[layer]} ${name}` : undefined;
 }
 
-const capture = (read: Read, was: string | undefined, would: string): string =>
-  `${read.from} names ${read.ref.name} at ${placeOf(read.pos)}, where it reads ${was ?? "no definition"} and would read ${would} instead`;
+/** Why a write that captures the name is refused. */
+export const captureProblem = ({
+  definition,
+  name,
+  pos,
+  was,
+  would,
+}: Omit<Capture, "was"> & { was: string | undefined }): string =>
+  `${definition} names ${name} at ${placeOf(pos)}, where it reads ${was ?? "no definition"} and would read ${would} instead`;
 
-/** The offsets in the source of the errors `check` reports. */
-function errorOffsets(store: Store, capabilities: RegisteredCapabilities): number[] {
-  return check(store.program, { requireApp: false, capabilities }).flatMap((d) => {
-    const line = severityOf(d) === "error" && d.pos ? lineSpan(store.source, d.pos.line) : null;
-    return line && d.pos ? [line.start + d.pos.col - 1] : [];
-  });
-}
+/** A name that reads something else once a write is done, in a definition whose text it leaves. */
+export type Capture = {
+  /** The definition the name is in. */
+  definition: string;
+  name: string;
+  pos: Pos;
+  was: string;
+  would: string;
+};
 
-/**
- * Why going from `before` to `after` would change what a definition reads whose text is the same in
- * both. `undefined` when every such name reads the same, reads nothing on one side, or is in a
- * definition with an error, which the write repairs: `1 + random()` in an `Int` slot, once a `fn
- * random` returning one is added.
- */
-export function capturedRead(
-  before: Store,
-  after: Store,
-  capabilities: RegisteredCapabilities,
-): string | undefined {
+/** Every name going from `before` to `after` captures; none for one that reads nothing on one side. */
+export function capturesOf(before: Store, after: Store): Capture[] {
+  const captures: Capture[] = [];
   const had = buildDefIndex(before.program);
   const has = buildDefIndex(after.program);
-  let errors: number[] | undefined;
   for (const old of before.defs) {
     const name = `${old.layer}.${old.name}`;
     const now = after.byQName.get(name);
@@ -330,12 +329,16 @@ export function capturedRead(
       const from = was.get(pos)?.reads ?? undefinedRead(read);
       const to = would.get(pos)?.reads ?? undefinedRead(read);
       if (from === undefined || to === undefined || from === to) continue;
-      errors ??= errorOffsets(before, capabilities);
-      if (errors.some((o) => old.range.start <= o && o < old.range.end)) break;
-      return capture(read, from, to);
+      captures.push({
+        definition: name,
+        name: read.ref.name,
+        pos: read.pos,
+        was: from,
+        would: to,
+      });
     }
   }
-  return undefined;
+  return captures;
 }
 
 /**
@@ -384,7 +387,13 @@ export function renameCapture(
     if (read.reads !== renamed || rewritten.has(key)) continue;
     const pos = unshifted(read.pos);
     const was = before.get(at(pos))?.reads ?? undefinedRead(read);
-    return capture({ ...read, pos }, was, renamed);
+    return captureProblem({
+      definition: read.from,
+      name: read.ref.name,
+      pos,
+      was,
+      would: renamed,
+    });
   }
   return undefined;
 }

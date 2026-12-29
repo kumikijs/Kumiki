@@ -1,7 +1,9 @@
-import { attrValue, getRenderingApp, type TileNode, type TileProps } from "./core.ts";
+import { attrValue, getRenderingApp, POINTER_EVENTS, type TileNode } from "./core.ts";
+import { type MarkdownNode, parseMarkdown } from "./markdown.ts";
 import { linkHref } from "./router.ts";
 import {
   bindAttr,
+  box,
   controlAttrs,
   el,
   escapeAttr,
@@ -11,19 +13,36 @@ import {
   tileIdOf,
 } from "./ssr-render/html.ts";
 import { overlayLayerStyle } from "./ssr-render/style.ts";
-import { valueKey } from "./tiles/input/_shared.ts";
-import { boxLabelText } from "./tiles/input/check.ts";
+import { editableMode, valueKey } from "./tiles/input/_shared.ts";
+import { drawnText } from "./tiles/input/editable.ts";
 import { headingTag } from "./tiles/text/heading.ts";
+import { markdownLink } from "./tiles/text/markdown.ts";
 import { containerAttrs, containerTag } from "./tiles-layout.ts";
 
 /** The spinner a loading button carries, as the renderer builds it. */
 const BUTTON_SPINNER =
   '<span data-kumiki-tile="spinner" aria-hidden="true" style="margin-right: 0.4em"></span>';
 
-/** A `check` or `radio` label is a `<span>` after the `<input>`, as the renderers append it. */
-function boxLabel(props: TileProps | undefined): string {
-  const label = boxLabelText(props);
-  return label ? `<span>${escapeText(label)}</span>` : "";
+function linkAttrs(node: Extract<TileNode, { kind: "link" }>): Record<string, string | undefined> {
+  const external = node.props?.external === true;
+  return {
+    href: linkHref(node, getRenderingApp()?._base),
+    "data-kumiki-tile": "link",
+    target: external ? "_blank" : undefined,
+    rel: external ? "noopener noreferrer" : undefined,
+  };
+}
+
+function markdownHtml(node: MarkdownNode): string {
+  if (typeof node === "string") return escapeText(node);
+  const { tag, attrs, children } = node;
+  const own =
+    tag === "a"
+      ? linkAttrs(markdownLink(node, getRenderingApp()?._base))
+      : { style: tag === "pre" ? "overflow-x: auto;" : undefined };
+  const open = `<${tag}${serializeAttrs({ ...own, ...attrs })}>`;
+  if (tag === "br" || tag === "hr") return open;
+  return `${open}${children.map(markdownHtml).join("")}</${tag}>`;
 }
 
 function renderChildren(children: TileNode[]): string {
@@ -73,7 +92,7 @@ export function renderTileToString(node: TileNode): string {
           // The layer index counts the children that survive the filter, as the renderer's does: a `when` that renders nothing must not consume the base-layer slot.
           i === 0
             ? renderTileToString(child)
-            : `<div data-kumiki-tile="overlay-layer" style="${layer}">${renderTileToString(child)}</div>`,
+            : `<div data-kumiki-tile="overlay-layer" style="${layer}"><div style="display: contents; pointer-events: ${POINTER_EVENTS}">${renderTileToString(child)}</div></div>`,
         )
         .join("");
       return el(node, "div", { "data-kumiki-tile": "overlay" }, inner);
@@ -155,38 +174,19 @@ export function renderTileToString(node: TileNode): string {
       );
     }
     case "check":
-    case "switch": {
-      const inner = serializeAttrs({
-        type: "checkbox",
-        checked: node.checked,
-        ...controlAttrs(node.props, { readonly: true, required: true }),
-        "data-kumiki-bind": bindAttr(node),
-      });
-      return el(
-        node,
-        "label",
-        node.kind === "switch"
-          ? { "data-kumiki-tile": "switch", role: "switch" }
-          : { "data-kumiki-tile": "check" },
-        `<input${inner}>${node.kind === "check" ? boxLabel(node.props) : ""}`,
-      );
-    }
+      return box(node, { type: "checkbox", checked: node.checked });
+    case "switch":
+      return box(node, { type: "checkbox", role: "switch", checked: node.checked });
     case "radio": {
-      const inner = serializeAttrs({
+      const bind = bindAttr(node);
+      return box(node, {
         type: "radio",
-        name: node.group,
+        // Until the script runs, only a `name` makes a browser clear the others as one is chosen.
+        name: stringAttr(node.group) ?? (bind === undefined ? undefined : `kumiki:${bind}`),
         // The key the mounted radio writes, as an `<option>` carries its value's key.
         value: node.value === undefined ? undefined : valueKey(node.value),
         checked: node.selected,
-        ...controlAttrs(node.props, { readonly: true, required: true }),
-        "data-kumiki-bind": bindAttr(node),
       });
-      return el(
-        node,
-        "label",
-        { "data-kumiki-tile": "radio" },
-        `<input${inner}>${boxLabel(node.props)}`,
-      );
     }
     case "select": {
       const bind = bindAttr(node);
@@ -246,27 +246,17 @@ export function renderTileToString(node: TileNode): string {
         },
         renderChildren(node.children),
       );
-    case "link": {
-      const external = node.props?.external === true;
+    case "link":
+      return el(node, "a", linkAttrs(node), escapeText(node.text));
+    case "markdown":
       return el(
         node,
-        "a",
-        {
-          href: linkHref(node, getRenderingApp()?._base),
-          "data-kumiki-tile": "link",
-          target: external ? "_blank" : undefined,
-          rel: external ? "noopener noreferrer" : undefined,
-        },
-        escapeText(node.text),
+        "div",
+        { "data-kumiki-tile": "markdown" },
+        parseMarkdown(node.text ?? "")
+          .map(markdownHtml)
+          .join(""),
       );
-    }
-    case "markdown": {
-      const inner = (node.text ?? "")
-        .split(/\n\s*\n/)
-        .map((para) => `<p style="white-space: pre-wrap">${escapeText(para.trim())}</p>`)
-        .join("");
-      return el(node, "div", { "data-kumiki-tile": "markdown" }, inner);
-    }
     case "image":
       // `alt` is read from the props, not hardcoded empty: a served page whose stated purpose is that a screen reader and a crawler see something is the last place to throw the alt text away.
       return el(
@@ -358,15 +348,17 @@ export function renderTileToString(node: TileNode): string {
     case "popover": {
       const title = attrValue(node.title);
       const inner =
-        `<div data-kumiki-tile="${node.kind}-content" style="background: #fff">` +
+        `<div data-kumiki-tile="${node.kind}-content">` +
         `${title === undefined ? "" : `<h2>${escapeText(String(title))}</h2>`}` +
         `${renderChildren(node.children)}</div>`;
+      const isModal = node.kind === "modal";
       return el(
         node,
-        "div",
+        isModal ? "dialog" : "div",
         {
           "data-kumiki-tile": node.kind,
-          role: node.kind === "modal" ? "dialog" : undefined,
+          role: isModal ? "dialog" : undefined,
+          tabindex: isModal ? -1 : undefined,
           "aria-label": title,
           "data-placement": node.kind === "popover" ? stringAttr(node.placement) : undefined,
         },
@@ -441,11 +433,12 @@ export function renderTileToString(node: TileNode): string {
         "div",
         {
           "data-kumiki-tile": "editable",
-          contenteditable:
-            node.props?.disabled === true || node.props?.readonly === true ? "false" : "true",
+          contenteditable: editableMode(node.props),
           "data-kumiki-bind": bind,
+          // What a visitor's edit is told by, as an element keeps no record of the text it came with.
+          "data-kumiki-text": node.text ?? "",
         },
-        escapeText(node.text ?? ""),
+        escapeText(drawnText(node.text ?? "")),
       );
     }
   }

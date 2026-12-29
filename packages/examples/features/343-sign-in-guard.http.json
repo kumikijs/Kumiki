@@ -1,0 +1,8 @@
+{
+  "POST /api/session": {
+    "json": "s-1"
+  },
+  "GET /api/inbox": {
+    "json": ["Welcome aboard"]
+  }
+}

@@ -2,6 +2,7 @@ import { type AppDef, isStateStyleId, type ReducerDef } from "../ast.ts";
 import {
   CORE_PARTS,
   type CorePart,
+  INPUT_ELEMENTS,
   isPerTileFamily,
   TILE_FAMILY,
   type TileFamily,
@@ -20,6 +21,7 @@ import { collectEmits } from "./emit-reducer.ts";
 import { slotGate } from "./emit-slot.ts";
 
 type IndexedHandler = "indexedRead" | "indexedWrite" | "indexedDelete";
+type DeviceHandler = "clipboardWrite" | "geoRead";
 
 export type RuntimeUsage = {
   /** Tile family modules the app renders whole, in stable order. */
@@ -32,6 +34,8 @@ export type RuntimeUsage = {
   storage: StorageHandler[];
   /** The IndexedDB effect handlers referenced by generated invokes. */
   indexed: IndexedHandler[];
+  /** The handlers of the browser's clipboard and position referenced by generated invokes. */
+  device: DeviceHandler[];
   http: boolean;
   toast: boolean;
   confirm: boolean;
@@ -109,10 +113,13 @@ export function usesRouter(app: AppDef, gen: GenCtx): boolean {
   );
 }
 
+/** The tiles a user can be in with the keyboard, before a client takes the page over. */
+const FOCUSED_TILES = [...INPUT_ELEMENTS, "link", "details", "scroll", "audio", "video"];
+
 export function analyzeRuntimeUsage(
   app: AppDef,
   gen: GenCtx,
-  given: { themed: boolean; testkit: boolean; router: boolean },
+  given: { themed: boolean; testkit: boolean; router: boolean; hostMounts: boolean },
 ): RuntimeUsage {
   const { reducers, effects, usedTiles, usedProps } = gen;
   const emits = emittedNames(app, reducers);
@@ -126,15 +133,26 @@ export function analyzeRuntimeUsage(
   if (effects.some((e) => e.cap === "indexed.read")) indexed.push("indexedRead");
   if (effects.some((e) => e.cap === "indexed.write")) indexed.push("indexedWrite");
   if (effects.some((e) => e.cap === "indexed.delete")) indexed.push("indexedDelete");
+  const device: DeviceHandler[] = [];
+  if (effects.some((e) => e.cap === "clipboard.write")) device.push("clipboardWrite");
+  if (effects.some((e) => e.cap === "geo.read")) device.push("geoRead");
   const http = effects.some((e) => e.cap.startsWith("http."));
   const toast = app.caps.includes("notification.show") || emits.has("toast");
   const confirm = emits.has("confirm");
-  const { testkit, router } = given;
+  const { testkit, router, hostMounts } = given;
   const uses: Record<CorePart, boolean> = {
     startEffects: emits.size > 0,
     createNavigation: router,
+    // A host may mount the app over the page its server rendered, all of which is drawn again.
+    keepFocus:
+      (hostMounts && FOCUSED_TILES.some((tile) => usedTiles.has(tile))) ||
+      !showsOneTile(app, gen) ||
+      gen.slots.some((s) => s.name === app.theme?.name) ||
+      gen.drawsOther ||
+      INPUT_ELEMENTS.some((tile) => tile !== "button" && usedTiles.has(tile)),
     startAutoFocus: usedProps.has("auto_focus"),
     motion: usedProps.has("motion") || usedProps.has("transition"),
+    breakpointStyles: gen.followsWidth,
     applyStateStyles: [...usedProps].some(isStateStyleId),
     listenPageEvents: reducers.some((r) => isPageEvent(r.on)),
     trackTileEvents: reducers.some(
@@ -148,6 +166,7 @@ export function analyzeRuntimeUsage(
     titlePages: usedTiles.has("page") && usedProps.has("title"),
     reportRejectedBatch: gen.slots.some((s) => slotGate(s.type, gen) !== "none"),
     reconcileKeyed: usedProps.has("key"),
+    keepEntries: INPUT_ELEMENTS.some((tile) => tile !== "button" && usedTiles.has(tile)),
   };
   const parts = (Object.keys(CORE_PARTS) as CorePart[]).filter((part) => uses[part]);
 
@@ -159,6 +178,7 @@ export function analyzeRuntimeUsage(
     ...(router ? ["router"] : []),
     ...(storage.length > 0 ? ["effects-storage"] : []),
     ...(indexed.length > 0 ? ["effects-indexed"] : []),
+    ...(device.length > 0 ? ["effects-device"] : []),
     ...(http ? ["effects-http"] : []),
     ...(toast ? ["effects-toast"] : []),
     ...(confirm ? ["effects-confirm"] : []),
@@ -173,6 +193,7 @@ export function analyzeRuntimeUsage(
     linkTarget: gen.buildsLinkTarget,
     storage,
     indexed,
+    device,
     http,
     toast,
     confirm,
@@ -217,6 +238,7 @@ function namedImports(usage: RuntimeUsage): NamedImport[] {
     ],
     ["effects-storage", usage.storage],
     ["effects-indexed", usage.indexed],
+    ["effects-device", usage.device],
     ["effects-http", usage.http ? ["httpFetch"] : []],
     ["effects-toast", usage.toast ? ["installToast"] : []],
     ["effects-confirm", usage.confirm ? ["installConfirm"] : []],
@@ -245,6 +267,14 @@ export function mountParts(usage: RuntimeUsage): string[] {
   ];
 }
 
+const moduleIn = (dir: string, module: string): string => `${dir.replace(/\/+$/, "")}/${module}.js`;
+
+/** The runtime module a host page mounts an app with. */
+export const EMBED_MODULE = "embed";
+
+export const emitEmbedExport = (runtimeModulesDir: string): string =>
+  `export { defineKumikiElement, hydrate, mount } from "${moduleIn(runtimeModulesDir, EMBED_MODULE)}";`;
+
 export function emitImportHeader(usage: RuntimeUsage, opts: RuntimeImports): string[] {
   if (!importsUsedParts(opts)) {
     const names = [
@@ -252,6 +282,7 @@ export function emitImportHeader(usage: RuntimeUsage, opts: RuntimeImports): str
       "_stdlib",
       ...usage.storage,
       ...usage.indexed,
+      ...usage.device,
       ...(usage.http ? ["httpFetch"] : []),
       ...(usage.linkTarget ? ["linkTarget"] : []),
     ];
@@ -262,13 +293,13 @@ export function emitImportHeader(usage: RuntimeUsage, opts: RuntimeImports): str
       "",
     ];
   }
-  const dir = opts.runtimeModulesDir?.replace(/\/+$/, "");
+  const dir = opts.runtimeModulesDir || undefined;
   const named = namedImports(usage);
   const imports: NamedImport[] =
     dir === undefined
       ? [[`${opts.runtimeSpecifier}/parts`, named.flatMap(([, names]) => names)]]
-      : named.map(([module, names]) => [`${dir}/${module}.js`, names]);
-  const stdlib = dir === undefined ? `${opts.runtimeSpecifier}/stdlib` : `${dir}/stdlib.js`;
+      : named.map(([module, names]) => [moduleIn(dir, module), names]);
+  const stdlib = dir === undefined ? `${opts.runtimeSpecifier}/stdlib` : moduleIn(dir, "stdlib");
   const tileEntries = [
     ...usage.families.map((f) => `...${tileFamilyVar(f)}`),
     ...usage.tiles.map((t) => `${tileKey(t)}: ${tileVar(t)}`),

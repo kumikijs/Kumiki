@@ -1,0 +1,35 @@
+# Feature: `hidden` takes a tile out of the page at some widths of the window. The
+# side menu is there from `md` on, and below that a button in the top bar opens
+# the same pages in its place. No reducer hears of the window: the breakpoints are
+# `@media` rules, so the layout follows a resize or a rotation with no render, and
+# a page from a server is right before its script runs.
+#
+# `hidden` takes a plain `Bool` too: the hint goes once the menu has been opened.
+# A hidden tile stays in the tree, so what was typed in the search is still there
+# when it shows again.
+
+slot opened : Bool = false
+slot query : Text = ""
+
+reducer toggle on=ui.click(MenuButton) do= opened := not opened
+
+tile MenuButton = button(text="Menu") {aria: {expanded: opened}, hidden: {md: true}, id: "menu-button"}
+tile Pages = column(link(to="/", text="Home"), link(to="/orders", text="Orders")) {gap: "sm"}
+
+tile Home = page(
+    row(heading("Shop"), MenuButton) {justify: "between", align: "center"},
+    text("The menu is behind the button.") {hidden: {base: opened, md: true}, id: "hint"},
+    when(opened, box(Pages) {hidden: {md: true}, id: "sheet"}),
+    row(
+        column(
+            input(bind=query, type="search", aria-label="Search"),
+            Pages) {hidden: {base: true, md: false}, w: 200, id: "side"},
+        grid(card(text("Tea")), card(text("Coffee")), card(text("Cocoa")), card(text("Milk")))
+            {cols: {base: 1, md: 2, lg: 4}, gap: "md", w: "full", id: "goods"})
+        {gap: {base: "sm", md: "lg"}})
+    {title: "Shop"}
+
+app ShownByWidth
+    caps   = []
+    routes = {"/" -> Home, "/orders" -> Home, "/404" -> Home}
+    init   = []

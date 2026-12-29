@@ -32,6 +32,7 @@ import {
   type FragmentArgument,
   fragmentArgument,
   fragmentBinds,
+  isCheckedElsewhere,
   isFixedParam,
   memberArity,
   receiverParams,
@@ -64,6 +65,7 @@ import {
 } from "./capitalised-names.ts";
 import {
   bindLocal,
+  boundNames,
   type Ctx,
   checkArms,
   endScope,
@@ -77,6 +79,15 @@ import {
 } from "./context.ts";
 import { payloadFieldError } from "./event-payload.ts";
 import { currentFnName } from "./fn.ts";
+import {
+  declareFolds,
+  EMPTY_BRACES,
+  emptyBracesIn,
+  isEmptyBraces,
+  typeAt,
+  type Undecided,
+  undecidedBraces,
+} from "./fold-place.ts";
 import { fragmentAnswerType, withAnyT } from "./fragment-answer.ts";
 import {
   arithmeticResult,
@@ -86,6 +97,7 @@ import {
   isKnown,
   isNumeric,
   isPrimNamed,
+  isReported,
   KNOWN_TOKEN_GROUPS,
   opaqueHandleOf,
   payloadCounts,
@@ -110,11 +122,13 @@ import {
 } from "./members.ts";
 import { laterDeclaration } from "./nested-scopes.ts";
 import {
+  armScope,
   checkArmsAfterNestedMatch,
   checkMatchCovers,
   checkMatchedType,
   checkPatternAgainstType,
   checkPatternBinds,
+  matchedType,
 } from "./patterns.ts";
 import { routeInAppInitMessage } from "./route-chain.ts";
 import { checkStepReceiver } from "./step-receiver.ts";
@@ -388,6 +402,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         kind: "undef-ref",
         message: `Reference to undefined name "${e.name}"${arithmeticHint(e.name, sym, ctx)}`,
         pos: e.pos,
+        ...boundNames(ctx),
       });
       return;
     }
@@ -434,12 +449,13 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
     case "UnaryOp": {
       checkExpr(e.rhs, sym, errors, ctx);
       const rt = inferType(e.rhs, sym, ctx);
+      const operand = operandText(e.rhs, rt, sym);
       if (e.op === "!") checkCondition(e.rhs, rt, sym, errors, '"!"');
-      else if (isKnown(rt, sym) && !isNumeric(rt, sym)) {
+      else if (operand !== null && !isNumeric(rt, sym)) {
         errors.push({
           code: "E0201",
           kind: "type-mismatch",
-          message: `Operator "-" expects a number but got ${typeToString(rt as TypeExpr)}`,
+          message: `Operator "-" expects a number but got ${operand}`,
           pos: e.rhs.pos,
         });
       }
@@ -484,6 +500,8 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         checkExpr(member, sym, errors, ctx);
         return;
       }
+      const params = isBuiltinCall(e.callee, sym) ? undefined : sym.fns.get(e.callee)?.params;
+      for (const [i, a] of e.args.entries()) declareFolds(a, params?.[i]?.type ?? null, sym);
       if (e.callee === "Decoder.Json") checkDecodedArgs(e.args, sym, errors, ctx);
       else for (const a of e.args) checkExpr(a, sym, errors, ctx);
       const before = errors.length;
@@ -559,9 +577,15 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         if (shape !== undefined) e.fragmentShape = shape ?? "undecided";
         for (const [i, a] of e.args.entries()) {
           if (fragment?.index !== i) {
+            const param = memberParam(recvType, e, i, sym);
+            const comparable = param === "comparable";
+            const declared =
+              (comparable ? null : param) ??
+              (i === e.args.length - 1 ? defaultType(recvType, e, sym) : null);
+            declareFolds(a, comparable || e.method === "copy" ? recvType : declared, sym);
             checkExpr(a, sym, errors, ctx);
-            const declared = memberArgType(recvType, e.method, i, e.args.length, sym);
-            if (declared !== null) checkAgainst(a, declared, sym, errors, ctx);
+            if (comparable) checkComparable(a, recvType, sym, errors, ctx);
+            else if (declared !== null) checkAgainst(a, declared, sym, errors, ctx);
             continue;
           }
           if (isFragmentFnName(a, sym, ctx)) {
@@ -576,28 +600,36 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
           const { scope: inner, acc } = bindFragment(recvType, e, body, sym, ctx);
           const init = acc && e.args[0];
           const held = init && inferType(init, sym, ctx);
+          const before = errors.length;
           // The accumulator may be the fragment's type, which holds the init's.
-          if (held) fits(held, acc.type, init.pos, sym, errors);
+          const param = memberParam(recvType, e, i, sym);
+          const declared =
+            acc?.type ??
+            (param === "comparable" ? null : param) ??
+            fragmentAnswerType(recvType, e.method, sym);
+          if (init && sym.declaredFolds.get(e) === acc.type) {
+            checkAgainst(init, acc.type, sym, errors, ctx);
+          } else if (init) {
+            // Read off the fragment, that type declares nothing of what the init writes out.
+            for (const { braces, at } of emptyBracesIn(init)) {
+              checkAgainst(braces, typeAt(acc.type, at, sym), sym, errors, ctx);
+            }
+            if (held) fits(held, acc.type, init.pos, sym, errors);
+          }
+          declareFolds(body, declared, sym);
           checkExpr(body, sym, errors, inner);
           if (e.method === "sort-by" && i === 0) {
             checkSortKey(inferType(body, sym, inner), a.pos, recvType, sym, errors);
           }
-          const declared =
-            acc?.type ??
-            memberArgType(recvType, e.method, i, e.args.length, sym) ??
-            fragmentAnswerType(recvType, e.method, sym);
+          if (e.method === "to-map" || e.method === "group-by") {
+            refuseDecoderKey("Map", inferType(body, sym, inner), a.pos, sym, errors);
+          }
           if (declared !== null) checkAgainst(body, declared, sym, errors, inner);
-        }
-        if (e.method === "get-or" && recvType !== null) {
-          // A program's own union checks the default against the Option or Result it reads as, the
-          // reading that types the call's result.
-          const want = getOrResultType(
-            unionAsTagReceiver(recvType, sym) ?? unaliasType(recvType, sym),
-            e.args.length,
-          );
-          const fallback = e.args.at(-1);
-          if (want !== null && fallback !== undefined) {
-            checkAgainst(fallback, want, sym, errors, ctx);
+          const from = fragment.second === "element" ? e.args[0] : undefined;
+          if (from && !hasError(inReceiver) && !hasError(errors, before)) {
+            for (const braces of undecidedBraces(from, acc?.type ?? null, sym)) {
+              errors.push(untypedFoldInit(braces));
+            }
           }
         }
       }
@@ -657,7 +689,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         });
         return;
       }
-      checkEmitTarget(e.effect, e.args, sym, errors, ctx, e.pos);
+      checkEmitTarget(e.effect, e.args, sym, errors, ctx, e.effectPos);
       checkEffectArgs(e.effect, e.args, sym, errors, ctx);
       return;
   }
@@ -857,7 +889,7 @@ function orderingFamily(t: TypeExpr | null, sym: SymbolTable): string | null {
 /**
  * E0201 for a `List` member whose signature takes only some element types, on a list of another:
  * `contains` and `unique` compare elements with `==`, `sort` with `<`, and `join` puts each into the
- * text as it is.
+ * text as it is. E0204 for `to-set`, whose elements become keys.
  * A Set's and a Map's members compare keys, but a key type holding a Decoder is refused where it is
  * written, and a Map literal's at its key.
  */
@@ -871,6 +903,10 @@ function refuseElements(
   const r = unaliasType(receiver, sym);
   const element = r?.kind === "TypeApp" && r.name === "List" ? (r.args[0] ?? null) : null;
   if (element === null) return;
+  if (member === "to-set") {
+    refuseDecoderKey("Set", element, pos, sym, errors);
+    return;
+  }
   const why = elementProblem(element, member, sym);
   if (why === null) return;
   errors.push({
@@ -879,6 +915,18 @@ function refuseElements(
     message: `".${member}" ${why}`,
     pos,
   });
+}
+
+/** Refuse what a member would key a `container` by, where it is or holds a Decoder. */
+function refuseDecoderKey(
+  container: "Map" | "Set",
+  key: TypeExpr | null,
+  pos: Pos,
+  sym: SymbolTable,
+  errors: KumikiError[],
+): void {
+  const held = heldDecoder(key, sym);
+  if (key && held) errors.push(decoderKeyError({ container, key, whole: held.whole }, pos));
 }
 
 /** A fragment for `map` that gives the text of an `element` with nothing left out, or null for none. */
@@ -987,6 +1035,29 @@ export function binOpResult(
   return arithmeticResult(e.op, lt, rt, sym, e.pos);
 }
 
+/** What a diagnostic calls the operand `e` of type `t`, `null` where nothing decides it. */
+function operandText(e: Expr, t: TypeExpr | null, sym: SymbolTable): string | null {
+  if (isEmptyBraces(e)) return EMPTY_BRACES;
+  return t !== null && isKnown(t, sym) ? typeToString(t) : null;
+}
+
+const UNDECIDED: Record<Undecided["of"], string> = {
+  kind: "the empty Map, Set and record alike, and nothing says which this one is",
+  Map: "and nothing says what the keys of this Map are",
+  Set: "and nothing says what the members of this Set are",
+};
+
+function untypedFoldInit({ pos, of }: Undecided): KumikiError {
+  return {
+    code: "E0246",
+    kind: "untyped-fold-init",
+    message:
+      `\`fold\` starts from {}, ${UNDECIDED[of]} — start from a value with a type, such as ` +
+      "`empty()` with `fn empty() -> Map(Text, Int) = {}`",
+    pos,
+  };
+}
+
 function checkBinOpOperands(
   e: Expr & { kind: "BinOp" },
   sym: SymbolTable,
@@ -1002,11 +1073,12 @@ function checkBinOpOperands(
 
   const requireNumeric = (): void => {
     for (const [t, side] of sides) {
-      if (isKnown(t, sym) && !isNumeric(t, sym)) {
+      const operand = operandText(side, t, sym);
+      if (operand !== null && !isNumeric(t, sym)) {
         errors.push({
           code: "E0201",
           kind: "type-mismatch",
-          message: `Operator "${e.op}" expects a number but got ${typeToString(t as TypeExpr)}`,
+          message: `Operator "${e.op}" expects a number but got ${operand}`,
           pos: side.pos,
         });
       }
@@ -1015,7 +1087,7 @@ function checkBinOpOperands(
 
   if (e.op === "+") {
     if (isPrimNamed(lt, sym, "Text") || isPrimNamed(rt, sym, "Text")) return;
-    if (!isKnown(lt, sym) || !isKnown(rt, sym)) return;
+    if (sides.some(([t, side]) => operandText(side, t, sym) === null)) return;
     requireNumeric();
     return;
   }
@@ -1025,11 +1097,12 @@ function checkBinOpOperands(
   }
   if (BOOLEAN_OPS.has(e.op)) {
     for (const [t, side] of sides) {
-      if (isKnown(t, sym) && !isPrimNamed(t, sym, "Bool")) {
+      const operand = operandText(side, t, sym);
+      if (operand !== null && !isPrimNamed(t, sym, "Bool")) {
         errors.push({
           code: "E0201",
           kind: "type-mismatch",
-          message: `Operator "${e.op}" expects Bool but got ${typeToString(t as TypeExpr)}`,
+          message: `Operator "${e.op}" expects Bool but got ${operand}`,
           pos: side.pos,
         });
       }
@@ -1046,6 +1119,16 @@ function checkBinOpOperands(
   };
 
   if (COMPARISON_OPS.has(e.op)) {
+    const braces = [e.lhs, e.rhs].find(isEmptyBraces);
+    if (braces) {
+      errors.push({
+        code: "E0201",
+        kind: "type-mismatch",
+        message: `Operator "${e.op}" has no order for ${EMPTY_BRACES}`,
+        pos: braces.pos,
+      });
+      return;
+    }
     if (!isKnown(lt, sym) || !isKnown(rt, sym)) return;
     const lf = orderingFamily(lt, sym);
     if (lf !== null && lf === orderingFamily(rt, sym) && nominallyComparable(lt, rt, sym)) return;
@@ -1111,11 +1194,12 @@ export function checkCondition(
   errors: KumikiError[],
   site: string,
 ): void {
-  if (!isKnown(t, sym) || isPrimNamed(t, sym, "Bool")) return;
+  const operand = operandText(e, t, sym);
+  if (operand === null || isPrimNamed(t, sym, "Bool")) return;
   errors.push({
     code: "E0201",
     kind: "type-mismatch",
-    message: `Condition of ${site} must be Bool but got ${typeToString(t as TypeExpr)}`,
+    message: `Condition of ${site} must be Bool but got ${operand}`,
     pos: e.pos,
   });
 }
@@ -1195,31 +1279,92 @@ function checkJoined(
 /** The scope a `let … in` body is read in: the enclosing one, with the name bound. */
 export function letInScope(e: Expr & { kind: "LetIn" }, sym: SymbolTable, ctx: Ctx): Ctx {
   const inner = innerScope(ctx);
-  bindLocal(inner, e.name, inferType(e.value, sym, ctx));
+  bindLocal(inner, e.name, inferType(e.value, sym, ctx), undefined, isReported(e.value, sym, ctx));
   return inner;
+}
+
+/**
+ * The type of the default `call`, a `get-or`, is given: a program's own union checks it against the
+ * Option or Result it reads as, the reading that types the call's result.
+ */
+function defaultType(
+  recv: TypeExpr | null,
+  call: Expr & { kind: "MethodCall" },
+  sym: SymbolTable,
+): TypeExpr | null {
+  if (call.method !== "get-or" || recv === null) return null;
+  return getOrResultType(unionAsTagReceiver(recv, sym) ?? unaliasType(recv, sym), call.args.length);
 }
 
 // A call given fewer arguments than its member's least count has none read against it: which
 // argument it meant as which is not decided (`m.get-or(d)` is the Option reading, whose argument is
 // no key). `slice(start)` is that least count, so its start is read.
-function memberArgType(
+function memberParam(
   recv: TypeExpr | null,
-  member: string,
+  { method, args }: Expr & { kind: "MethodCall" },
   index: number,
-  argCount: number,
   sym: SymbolTable,
-): TypeExpr | null {
+): TypeExpr | "comparable" | null {
   // A program's own union that reads as an `Option` or a `Result` has that one's parameters.
   const t = unionAsTagReceiver(recv, sym) ?? unaliasType(recv, sym);
   if (t?.kind !== "TypeApp" && t?.kind !== "TypePrim") return null;
-  const params = receiverParams(t.name, member);
-  if (params === undefined || argCount < (memberArity(member, [t.name])?.min ?? 0)) return null;
-  const param = params[index] ?? null;
-  if (param === null) return null;
+  const params = receiverParams(t.name, method);
+  if (params === undefined || args.length < (memberArity(method, [t.name])?.min ?? 0)) return null;
+  const param = params[index];
+  const arg = args[index];
+  if (param === undefined || arg === undefined || isCheckedElsewhere(param)) return null;
   if (param === "self") return recv;
+  if (param === "comparable") return param;
   if (isFixedParam(param)) return fixedParamType(param, t.pos);
   if (t.kind !== "TypeApp") return null;
   return param === "self-any-T" ? withAnyT(t) : (t.args[TYPE_ARGUMENT_OF[param]] ?? null);
+}
+
+/** Holds each number `e` may be, one branch or another, to what `<` compares with a `recv`. */
+function checkComparable(
+  e: Expr,
+  recv: TypeExpr | null,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  switch (e.kind) {
+    case "IfExpr":
+      sym.judgedJoins.add(e);
+      checkComparable(e.consequent, recv, sym, errors, ctx);
+      checkComparable(e.alternate, recv, sym, errors, ctx);
+      return;
+    case "LetIn":
+      checkComparable(e.body, recv, sym, errors, letInScope(e, sym, ctx));
+      return;
+    case "MatchExpr": {
+      sym.judgedJoins.add(e);
+      const scrutinee = matchedType(inferType(e.scrutinee, sym, ctx), e.arms, sym);
+      for (const arm of e.arms) {
+        checkComparable(arm.body, recv, sym, errors, armScope(arm, scrutinee, sym, ctx));
+      }
+      return;
+    }
+    default: {
+      const declared = comparableNumber(recv, inferType(e, sym, ctx), sym, e.pos);
+      checkAgainst(e, declared, sym, errors, ctx);
+    }
+  }
+}
+
+/**
+ * The type a number `<` compares with one of type `recv` is held to, where `given` is written: a
+ * `Float` beside an `Int` is a `Float`, and a `nominal` beside another is refused as `recv`.
+ */
+function comparableNumber(
+  recv: TypeExpr | null,
+  given: TypeExpr | null,
+  sym: SymbolTable,
+  pos: Pos,
+): TypeExpr | null {
+  if (!nominallyComparable(recv, given, sym)) return recv;
+  const mixed = [recv, given].some((t) => isPrimNamed(t, sym, "Float"));
+  return prim(mixed ? "Float" : "Int", pos);
 }
 
 function fixedParamType(param: FixedParam, pos: Pos): TypeExpr {

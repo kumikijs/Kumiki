@@ -23,6 +23,22 @@ import {
   withClient,
 } from "./helpers/client.ts";
 
+const iconApp = (name: string): string =>
+  [
+    `tile App = column(icon(name="${name}"), text("with an icon"))`,
+    "app Iconic",
+    "    caps   = []",
+    '    routes = {"/" -> App, "/404" -> App}',
+    "    init   = []",
+    "",
+  ].join("\n");
+
+const SHOWS_ICON = `test shows =
+    tile-test App
+        given  = {slots: {}}
+        expect = column(icon(name="check"), text("with an icon"))
+`;
+
 describe("kumiki_check strict options", () => {
   it("hides a11y diagnostics by default but surfaces them under strictA11y", async () => {
     expect((await callOnce("kumiki_check", { path: FIX_A11Y })).body).toBe("ok — no diagnostics");
@@ -37,6 +53,15 @@ describe("kumiki_check strict options", () => {
   ])("accepts %o on a clean file and reports no diagnostics", async (strict) => {
     const res = await callOnce("kumiki_check", { path: FIX_COUNTER_TESTS, ...strict });
     expect(res.body).toBe("ok — no diagnostics");
+  });
+
+  it("knows the built-in icons where it is given no path to find them from", async () => {
+    const check = async (name: string) => {
+      const source = iconApp(name);
+      return (await callOnce("kumiki_check", { source, strictIcons: true })).body;
+    };
+    expect(await check("check")).toBe("ok — no diagnostics");
+    expect(await check("cheque")).toContain("E0704");
   });
 });
 
@@ -97,7 +122,7 @@ describe("kumiki_smoke answers the requests a program sends", () => {
     expect(res.isError).toBe(false);
   });
 
-  it("and runs no module of the program's project to do it", { timeout: 30000 }, async () => {
+  it("and runs no module of the program's project for its icons", { timeout: 30000 }, async () => {
     const icons = join(project.path, "node_modules", "@kumikijs", "icons");
     const ran = join(project.path, "icons-ran");
     mkdirSync(icons, { recursive: true });
@@ -110,19 +135,15 @@ describe("kumiki_smoke answers the requests a program sends", () => {
       `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(ran)}, "");\nexport const ALL_ICONS = {};\n`,
     );
     const file = join(project.path, "app.kumiki");
-    writeFileSync(
-      file,
-      [
-        'tile App = column(icon(name="check"), text("with an icon"))',
-        "app Iconic",
-        "    caps   = []",
-        '    routes = {"/" -> App, "/404" -> App}',
-        "    init   = []",
-        "",
-      ].join("\n"),
-    );
+    writeFileSync(file, `${iconApp("check")}${SHOWS_ICON}`);
     const res = await callOnce("kumiki_smoke", { path: file });
     expect(res.body).toMatch(/^ok — mounted, rendered, /);
+    const tested = await callOnce("kumiki_test", { path: file });
+    expect(JSON.parse(tested.body)).toMatchObject({ passed: 1, failed: 0 });
+    const repaired = await callOnce("kumiki_auto_patch", { path: file, testName: "shows" });
+    expect(JSON.parse(repaired.body)).toMatchObject({ status: "already-pass" });
+    const js = (await callOnce("kumiki_build", { path: file, includeJs: true })).body;
+    expect(js).toMatch(/App\.icons = \{\s*"check": "M/);
     expect(existsSync(ran)).toBe(false);
   });
 });
@@ -219,6 +240,76 @@ describe("kumiki_run_scenario", () => {
     expect(res.isError).toBe(true);
     expect(res.body).toContain("[FAIL] step 0: click #typo");
     expect(res.body).toContain("action failed: no element matching selector #typo");
+  });
+
+  it("names everything wrong with the scenario at once, a misspelt key of the document too", async () => {
+    const res = await callOnce("kumiki_run_scenario", {
+      path: FIX_COUNTER_TESTS,
+      scenario: {
+        steps: [{ expects: { state: { count: 99 } } }, { expect: { noErrors: false } }],
+        efects: {},
+        effects: { sav: [{ outcome: "err" }] },
+      },
+    });
+    expect(res.isError).toBe(true);
+    for (const wrong of ['"efects"', '"expects"', '"noErrors"', '"sav"']) {
+      expect(res.body).toContain(wrong);
+    }
+  });
+
+  const TRACED = `slot password : Text volatile = ""
+slot email : Text = ""
+slot sent : Int = 0
+effect ping cap=http.get in=Unit out=Result(Unit, HttpError) map-request={url: "/ping"}
+effect login cap=http.post in={email: Text, password: Text} out=Result(Unit, HttpError)
+    map-request={url: "/login", body: Json($1)}
+reducer send on=ui.click(Send) do=
+    emit login({email: email, password: password})
+    password := ""
+    sent := sent + 1
+tile Send = button(text="Send")
+tile App = column(
+    input(bind=email, id="email", placeholder="Email"),
+    input(bind=password, id="password", type="password", placeholder="Password"),
+    Send,
+    text(" as " + email + ", typed " + password),
+    text("${" filler".repeat(200)}"))
+app A
+    caps   = [http.get, http.post]
+    routes = {"/" -> App, "/404" -> App}
+    init   = [ping()]
+`;
+
+  it("tells what each step changed and emitted, and what the page says where one failed", async () => {
+    const res = await callOnce("kumiki_run_scenario", {
+      source: TRACED,
+      scenario: {
+        steps: [
+          { do: { fill: "#email", value: "a@b.c" } },
+          { do: { fill: "#password", value: "hunter" }, expect: { domIncludes: ["Welcome"] } },
+          { label: "send", do: { clickText: "Send" }, expect: { state: { sent: 1 } } },
+          { expect: { noErrors: true } },
+        ],
+      },
+    });
+    expect(res.isError).toBe(true);
+    const page = `Send as a@b.c, typed [volatile]${" filler".repeat(200)}`;
+    expect(res.body.split("\n")).toEqual([
+      'mounted: {"email":"","sent":0}',
+      "    emits: ping()",
+      '[ok] step 0: fill #email="a@b.c"',
+      '    changed: {"email":"a@b.c"}',
+      '[FAIL] step 1: fill #password="hunter"',
+      '    assert: DOM should include "Welcome"',
+      `    page: "${page.slice(0, 1000)}" (the first 1000 of ${page.length} characters)`,
+      '[ok] step 2 (send): clickText "Send"',
+      '    changed: {"sent":1}',
+      '    emits: login({"email":"a@b.c","password":"[volatile]"})',
+      "[ok] step 3",
+      "",
+      "scenario FAILED",
+      'final state: {"email":"a@b.c","sent":1}',
+    ]);
   });
 
   it("writes the final state as its assert lines write a value", async () => {
@@ -477,7 +568,7 @@ describe("the diagnostic wire shape", () => {
       });
       expect(passed.isError).toBe(false);
       expect(passed.items).toEqual([
-        '[ok] step 0\n\nscenario passed\nfinal state: {"count":0}',
+        'mounted: {"count":0}\n[ok] step 0\n\nscenario passed\nfinal state: {"count":0}',
         await warningsOf(FIX_WARNING_ONLY),
       ]);
       const failedRun = await callOnce("kumiki_run_scenario", {

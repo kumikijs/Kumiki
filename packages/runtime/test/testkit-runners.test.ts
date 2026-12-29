@@ -74,12 +74,14 @@ describe("runReducerTest", () => {
         }),
         expect: expected({
           todos: {
-            [_stdlib.WILD_KEY]: {
-              id: _stdlib.wild("any-id"),
-              text: "Hello",
-              done: false,
-              createdAt: _stdlib.wild("any-id"),
-            },
+            [_stdlib.WILD_ENTRIES]: [
+              {
+                id: _stdlib.wild("any-id"),
+                text: "Hello",
+                done: false,
+                createdAt: _stdlib.wild("any-id"),
+              },
+            ],
           },
           draft: "",
         }),
@@ -87,6 +89,40 @@ describe("runReducerTest", () => {
     ],
   ])("passes when %s", (_, input) => {
     expect(reducerTest(input).pass).toBe(true);
+  });
+
+  const any = _stdlib.wild("any-id");
+  it.each<[string, unknown[], unknown[], boolean]>([
+    ["two values in the order the entries hold them", ["a", "b"], ["a", "b"], true],
+    ["two values in the other order", ["b", "a"], ["a", "b"], true],
+    ["one value twice, for two entries that hold it", ["a", "a"], ["a", "a"], true],
+    ["one value twice, for two entries of which one holds it", ["a", "a"], ["a", "b"], false],
+    ["a value no entry holds beside one that an entry does", ["zzz", "a"], ["a", "b"], false],
+    ["two values for one entry", ["zzz", "a"], ["a"], false],
+    ["two values for three entries", ["a", "b"], ["a", "b", "c"], false],
+    ["an <any-id> before the value its entry would take", [any, "a"], ["a", "b"], true],
+    ["an <any-id> after that value", ["a", any], ["a", "b"], true],
+    [
+      "wider patterns that have to give way twice",
+      [
+        { x: any, y: any },
+        { x: 1, y: any },
+        { x: 1, y: 1 },
+      ],
+      [
+        { x: 1, y: 1 },
+        { x: 1, y: 2 },
+        { x: 2, y: 2 },
+      ],
+      true,
+    ],
+  ])("pairs %s: %j with %j", (_, wanted, held, pass) => {
+    const entries = Object.fromEntries(held.map((v, i) => [`id${i}`, v]));
+    const input = {
+      result: produced({ items: entries }),
+      expect: expected({ items: { [_stdlib.WILD_ENTRIES]: wanted } }),
+    };
+    expect(reducerTest(input).pass).toBe(pass);
   });
 
   it.each<[string, Partial<ReducerTestInput>, string | RegExp]>([
@@ -120,7 +156,7 @@ describe("runReducerTest", () => {
       "an <any-id> map key matches no entry",
       {
         result: produced({ todos: {} }),
-        expect: expected({ todos: { [_stdlib.WILD_KEY]: { text: "Hello" } } }),
+        expect: expected({ todos: { [_stdlib.WILD_ENTRIES]: [{ text: "Hello" }] } }),
       },
       /^slots\.todos$/,
     ],
@@ -128,7 +164,7 @@ describe("runReducerTest", () => {
       "an <any-id> map key matches more than one entry",
       {
         result: produced({ todos: { a: { text: "Hello" }, b: { text: "Hello" } } }),
-        expect: expected({ todos: { [_stdlib.WILD_KEY]: { text: "Hello" } } }),
+        expect: expected({ todos: { [_stdlib.WILD_ENTRIES]: [{ text: "Hello" }] } }),
       },
       /^slots\.todos$/,
     ],
@@ -147,6 +183,19 @@ describe("runReducerTest", () => {
     expect(r.pass).toBe(false);
     expect(r.diffAt).toBe("slots.msg");
     expect(r.leaf).toEqual({ expected: "Hello", actual: "Helo" });
+  });
+
+  it("writes the whole expectation as it was written, with no marker of its own", () => {
+    const r = reducerTest({
+      result: produced({ items: { x: "a" }, pick: "z" }),
+      expect: expected({
+        items: { [_stdlib.WILD_ENTRIES]: ["zzz", "a"] },
+        pick: _stdlib.wild("any-id"),
+      }),
+    });
+    expect(r.expected).toBe(
+      'slots={"items":{"<any-id> 1":"zzz","<any-id> 2":"a"},"pick":"<any-id>"} effects=[]',
+    );
   });
 
   it.each<[string, unknown[], unknown[]]>([
@@ -180,9 +229,16 @@ describe("runReducerTest", () => {
     [
       "a Map's <any-id> key as <any-id>",
       {},
-      [{ [_stdlib.WILD_KEY]: 1 }],
+      [{ [_stdlib.WILD_ENTRIES]: [1] }],
       [{ x: 2 }],
       [{ "<any-id>": 1 }],
+    ],
+    [
+      "a Map's two <any-id> keys as numbered <any-id>s, each with its value",
+      {},
+      [{ a: 0, [_stdlib.WILD_ENTRIES]: [1, _stdlib.wild("any-id")] }],
+      [{ a: 0 }],
+      [{ a: 0, "<any-id> 1": 1, "<any-id> 2": "<any-id>" }],
     ],
     [
       "a Set's <any-id> member as <any-id>",
@@ -204,6 +260,21 @@ describe("runReducerTest", () => {
       [{ [_stdlib.WILD_SLOT_KEYS]: [[_stdlib.wild("slot", "k"), true]] }],
       [{ c: true }],
       [{ b: true }],
+    ],
+    [
+      "<slots.X> keys that are already one of the others by the names of their slots",
+      { k: "b", l: "b" },
+      [
+        {
+          b: 1,
+          [_stdlib.WILD_SLOT_KEYS]: ["k", "l", "l"].map((name, i) => [
+            _stdlib.wild("slot", name),
+            i,
+          ]),
+        },
+      ],
+      [{ b: 1 }],
+      [{ b: 1, "b (<slots.k>)": 0, "b (<slots.l>)": 1, "b (<slots.l> 2)": 2 }],
     ],
   ])("shows %s in an effect's expected args", (_, slots, args, emitted, shown) => {
     const r = reducerTest({

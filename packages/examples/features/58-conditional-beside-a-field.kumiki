@@ -1,0 +1,28 @@
+# Feature (runtime.md): a child that comes or goes leaves the elements of its siblings.
+#
+# The message above the field goes with the first letter typed into it, and the button
+# shows and hides the details below it. Neither has a `{key: …}`. The compiler tells the
+# children of a container apart by where each is written, so the field stays the element
+# it is, with its caret, its undo history and the word an input method is composing, and
+# the button keeps the focus for the next press of Enter.
+
+slot name  : Text = ""
+slot error : Text = "Your name is required."
+slot open  : Bool = false
+
+reducer typed  on=ui.input(NameField) do= error := if $event.value == "" then "Your name is required." else ""
+reducer toggle on=ui.click(Details)   do= open := not open
+
+tile NameField = input(bind=name, aria-label="Name", id="name")
+tile Details   = button(text=if open then "Hide details" else "Show details", aria-expanded=open, id="details")
+
+tile App = column(
+  when(error != "", text(error)),
+  NameField,
+  Details,
+  when(open, text("It is shown to the people you invite.")))
+
+app ConditionalBesideAField
+  caps   = []
+  routes = {"/" -> App}
+  init   = []

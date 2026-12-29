@@ -24,7 +24,13 @@ describe("buildFile", () => {
   ])("answers the runtime modules it wrote %s", async (_, options, modules, beside) => {
     const file = seed(CLEAN);
     const report = await buildFile(file, outOf(file), options);
-    expect(report).toEqual({ kind: "ok", warnings: [], modules, linked: 4 });
+    expect(report).toEqual({
+      kind: "ok",
+      warnings: [],
+      companions: ["index.html"],
+      modules,
+      linked: 4,
+    });
     expect(readdirSync(outOf(file)).sort()).toEqual(["app.js", "index.html", ...beside]);
   });
 

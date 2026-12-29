@@ -43,14 +43,23 @@ export function applyUiEventHandlers(el: HTMLElement, props?: TileProps): void {
   installUiEventListeners(el);
 }
 
+/**
+ * Whether an input method takes the key: to compose a word, choose among its conversions or confirm
+ * one. The code alone tells: Safari has ended the composition by the key that confirmed it, and an
+ * Android keyboard presses Enter with the word before it still open. Android has the code for each
+ * key it does not name, too, whatever is typed.
+ */
+const isForInputMethod = ({ keyCode, key }: KeyboardEvent): boolean =>
+  keyCode === 229 && key !== "Unidentified";
+
 /** Register the four native listeners, once per element. */
 function installUiEventListeners(el: HTMLElement): void {
   if (UI_HANDLER_LISTENING.has(el)) return;
   UI_HANDLER_LISTENING.add(el);
   el.addEventListener("keydown", (e) => {
     const state = UI_HANDLER_STATE.get(el);
-    if (!state?.onKeyDown) return;
-    const { key, code, target } = e as KeyboardEvent;
+    if (!state?.onKeyDown || isForInputMethod(e)) return;
+    const { key, code, target } = e;
     state.onKeyDown(eventPayload({ ...(state.el ?? {}), key, code }, el, target as Element));
   });
   el.addEventListener("mouseenter", () => {

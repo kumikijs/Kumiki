@@ -117,6 +117,8 @@ export type TypeDef = {
   kind: "TypeDef";
   name: string;
   params: string[];
+  /** `tag="type"`: the key that holds the variant's name where JSON writes a value of the union. */
+  tag?: { key: string; pos: Pos };
   body: TypeExpr;
   pos: Pos;
 };
@@ -171,11 +173,15 @@ export type EffectDef = {
   kind: "EffectDef";
   name: string;
   cap: string;
+  /** Where the capability is written. */
+  capPos: Pos;
   inType: TypeExpr;
   outType: TypeExpr;
   policy?: PolicyExpr;
   retry?: RetryExpr;
   mapRequest?: Expr; // record literal usually
+  /** Set by the checker on an HTTP effect with no `map-request`, whose input is the request. */
+  sentAs?: SentAs;
   /** Clauses written more than once — the later one won silently. */
   duplicateClauses?: DuplicateName[];
   pos: Pos;
@@ -238,6 +244,9 @@ export type AppDef = {
 
 // ----- Types -----
 
+/** `starred: Bool = false`: `default` is what a decoded record without the field holds. */
+export type TypeField = { name: string; type: TypeExpr; default?: Expr; pos: Pos };
+
 export type TypeExpr =
   | {
       kind: "TypePrim";
@@ -246,10 +255,15 @@ export type TypeExpr =
     }
   | { kind: "TypeRef"; name: string; pos: Pos }
   | { kind: "TypeApp"; name: string; args: TypeExpr[]; pos: Pos }
-  | { kind: "TypeRecord"; fields: { name: string; type: TypeExpr; pos: Pos }[]; pos: Pos }
+  | { kind: "TypeRecord"; fields: TypeField[]; pos: Pos }
   | { kind: "TypeUnion"; variants: { name: string; payloads: TypeExpr[]; pos: Pos }[]; pos: Pos }
   | { kind: "TypeNominal"; inner: TypeExpr; refinement?: Refinement; pos: Pos }
   | { kind: "TypeRefinement"; inner: TypeExpr; refinement: Refinement; pos: Pos };
+
+/** Where the text of a string literal starts, for a literal whose text is a name. */
+export function insideQuotes(str: { pos: Pos }): Pos {
+  return { ...str.pos, col: str.pos.col + 1 };
+}
 
 const TILE_EXPR_KINDS: ReadonlySet<string> = new Set([
   "TileCall",
@@ -406,7 +420,7 @@ export type EventPattern =
   | {
       kind: "UiEvent";
       ev: UiEventKind;
-      selector: { tile: string; id?: string; tilePos?: Pos };
+      selector: { tile: string; id?: string; tilePos: Pos };
       pos: Pos;
     }
   | {
@@ -437,8 +451,8 @@ export type { UiEventKind };
 export type Statement =
   | { kind: "SlotAssign"; lvalue: Lvalue; rhs: Expr; pos: Pos }
   | { kind: "LetStmt"; name: string; namePos: Pos; rhs: Expr; pos: Pos }
-  | { kind: "Emit"; effect: string; args: Expr[]; effectPos?: Pos; pos: Pos }
-  | { kind: "StopTimer"; name: string; pos: Pos }
+  | { kind: "Emit"; effect: string; args: Expr[]; effectPos: Pos; pos: Pos }
+  | { kind: "StopTimer"; name: string; namePos: Pos; pos: Pos }
   | { kind: "ForStmt"; bind: string; bindPos: Pos; iter: Expr; body: Statement[]; pos: Pos }
   | { kind: "IfStmt"; cond: Expr; consequent: Statement[]; alternate: Statement[]; pos: Pos }
   | ({
@@ -487,6 +501,18 @@ export type Expr = ExprForm & {
   showShape?: ShowShape;
   /** Set by the checker on a `Time` a date field is limited by: the pattern the field's text has. */
   timePattern?: string;
+  /** Set by the checker on what a `map-request` sends, a request, its body or a part of one. */
+  sentAs?: SentAs;
+};
+
+/**
+ * What an HTTP effect sends an expression as: a request, the body of one, or a value a body holds.
+ * `type` is the body's or the value's, which decides how JSON writes it, or `null` where the checker
+ * does not know it.
+ */
+export type SentAs = {
+  readonly part: "request" | "body" | "value";
+  readonly type: TypeExpr | null;
 };
 
 type ExprForm =
@@ -534,7 +560,7 @@ type ExprForm =
   | ({ kind: "MatchExpr"; scrutinee: Expr; arms: MatchArm[]; pos: Pos } & EndsOuterArm)
   | { kind: "IfExpr"; cond: Expr; consequent: Expr; alternate: Expr; pos: Pos }
   | { kind: "LetIn"; name: string; namePos: Pos; value: Expr; body: Expr; pos: Pos }
-  | { kind: "EmitExpr"; effect: string; args: Expr[]; effectPos?: Pos; pos: Pos }
+  | { kind: "EmitExpr"; effect: string; args: Expr[]; effectPos: Pos; pos: Pos }
   | {
       kind: "Variant";
       name: string;

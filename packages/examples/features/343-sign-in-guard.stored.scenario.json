@@ -1,0 +1,38 @@
+{
+  "effects": {
+    "loadSession": [
+      {
+        "outcome": "ok",
+        "value": {
+          "_tag": "Some",
+          "_0": "s-1"
+        }
+      }
+    ],
+    "loadInbox": [
+      {
+        "outcome": "ok",
+        "value": ["Welcome aboard"]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "label": "a visitor whose session is in storage stays on the first route",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "session": {
+            "_tag": "SignedIn",
+            "_0": "s-1"
+          },
+          "wanted": {
+            "_tag": "None"
+          }
+        },
+        "domIncludes": ["at /app/inbox, tab 1", "Welcome aboard"],
+        "domExcludes": ["Sign in"]
+      }
+    }
+  ]
+}

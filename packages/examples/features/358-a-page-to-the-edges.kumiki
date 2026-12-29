@@ -1,0 +1,26 @@
+# Feature: a `page` has a padding of its own, and `pad: 0` takes it away.
+#
+# `Home` is as high as the window and reaches its edges, so the bar on top is as
+# wide as the window and the page does not scroll. `About` says nothing, and has
+# the 24px every page starts with.
+
+theme Look = {colors: {bg: "#ffffff", fg: "#1a1a1a", primary: "#0b57d0", on-primary: "#ffffff"}}
+
+tile Bar in=Text = row(heading($1) {size: "lg"}) {id: "bar", pad: "md", bg: "primary", color: "on-primary"}
+
+tile Home = page(
+    Bar("To the edges"),
+    column(text("The bar is as wide as the window."), link(to="/about", text="About")) {pad: "lg", gap: "md"}
+) {id: "home", pad: 0, h: "100vh"}
+
+tile About = page(
+    heading("About"),
+    text("This page has the padding a page starts with."),
+    link(to="/", text="Home")
+) {id: "about", gap: "md"}
+
+app PageToTheEdges
+    caps   = [nav.push]
+    routes = {"/" -> Home, "/about" -> About, "/404" -> Home}
+    init   = []
+    theme  = Look

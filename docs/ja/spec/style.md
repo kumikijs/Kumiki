@@ -13,6 +13,15 @@ Kumiki は **CSS を直接書かせない**。CSS のカスケード・特異度
 3. **レイアウトはタイルプリミティブ**（`row` / `column` / `grid`）の props で表現
 4. **どうしても必要なときだけ** `class` / `style` props で素通し
 
+**何が勝つか。** tile の見た目は次の 4 つで決まり、後のものほど優先される。
+
+1. ランタイムの既定値（`card` の余白など）
+2. 有効な theme
+3. アプリが置かれたページの CSS（`class` はこのためにある）
+4. tile の装飾 props（`pad`・`bg`・`style`・状態ブロック）
+
+最初の 2 つはカスケードレイヤー `kumiki` の中の規則で、ランタイムはこのレイヤーをほかのどのレイヤーよりも前に置く。したがってページの規則は、クラス 1 つでも要素セレクタでも、そのシートがどこにあっても、これらに勝つ。Tailwind のユーティリティのように、それ自体がレイヤーの中にある規則も同じである。リセット CSS も例外ではなく、すべての `button` の背景を消すリセットは theme の背景も消す。theme がページそのものに与える背景・文字色・フォント（[§4.3](#_4-3-トークン参照)）は `<body>` に直接書かれ、ページの規則に勝つ。
+
 これで普通の SPA に必要な見た目はカバーできる。再利用可能で任意のアニメーションは [`motion` 定義](#_4-9-1-the-motion-definition) が提供する。
 
 ---
@@ -71,6 +80,22 @@ theme DefaultTheme = {
 
 `typography.weight` トークンはフォントの太さで、`weight` が名前で解決する。ここの数値は長さではなく太さそのものである（`heavy: 900`）。
 
+**theme だけで塗られるもの。** 次のキーは、それを名指しする prop がなくても表示に現れる。
+
+| キー | 使うもの | theme が省いたとき |
+|---|---|---|
+| `colors.bg`、`colors.fg` | ページ。`fg` は各コントロールと `modal`・`drawer`・`popover` の文字にも使う | ページは元のまま。コントロールの文字は、`surface` の上で読める方の濃い色か白 |
+| `colors.surface` | `card`、コントロール（`button`・`input`・`textarea`・`select`）、`modal`・`drawer`・`popover` のパネルの背景 | theme に `fg` もあり、`bg` が不透明な 1 色なら `bg`。それ以外は白。`fg` が白の上で読めないほど明るければ黒に近い色 |
+| `colors.border` | `card` とコントロールの枠線、`divider` | 薄くした `fg` |
+| `colors.primary` | `link`、コントロールのフォーカス枠 | 組み込みの青。`link` では `bg` と `surface` の両方に対してコントラスト比 4.5:1 を持つ濃さを選ぶ |
+| `colors.danger` | `error` | 組み込みの赤。濃さの選び方は同じ |
+| `typography.family`、`typography.size.md`、`typography.line-height` | ページ | ページは元のまま |
+| `typography.size.xl`、`radius.md`、`radius.sm`、`shadow.sm` | 順に `heading`、`button`、その他のコントロール、`card` | 組み込みのトークン |
+
+したがって `{bg: …, fg: …}` だけで 1 つの theme になる。どの組み込み tile も、その 2 色の組と同じだけ読みやすい。濃さは、16 進・`rgb(…)`・`white`・`black` で書かれた色から計算する。`bg` や `surface` がそれ以外の書き方のとき、または読める濃さがないとき、`link` と `error` は `fg` になり、`link` には下線が付く。
+
+`placeholder` はコントロールの文字を薄くしたもので、薄くすると読めないときは斜体になる。`modal`・`drawer`・`popover` のパネルは、どの theme でも不透明になる。`surface` が半透明やグラデーションのときは、白か黒に近い色の上に塗る。日付欄のカレンダーボタンのようにブラウザ自身が描く部分は、暗いページ用か明るいページ用かに合わせる（`color-scheme`）。ページでは `bg`、コントロール・`card`・パネルでは `surface` で決まる。
+
 ### 4.2.1 構文
 
 ```
@@ -113,7 +138,7 @@ tile Card = box(
             }
 ```
 
-`@colors.surface` は theme から解決される。テーマ切り替え時に自動で再描画される。有効な theme が省いたキーは、対応する短縮プロパティ（[§4.3.1](#_4-3-1-shorthand-properties)）と同じ組み込みの既定値を取る：`@radius.md` は `radius: "md"` と、`@shadow.sm` は `shadow: "sm"` と同じに解決され、`@spacing` は `pad`、`@colors` は `bg`、`@typography.size` は `size`、`@typography.weight` は `weight` と同様である。
+`@colors.surface` は theme から解決される。テーマ切り替え時に自動で再描画される。有効な theme が省いたキーは、対応する短縮プロパティ（[§4.3.1](#_4-3-1-shorthand-properties)）と同じ組み込みの既定値を取る：`@radius.md` は `radius: "md"` と、`@shadow.sm` は `shadow: "sm"` と同じに解決され、`@spacing` は `pad`、`@colors` は `bg`、`@typography.size` は `size`、`@typography.weight` は `weight` と同様である。`colors.bg`・`colors.fg`・`typography.family`・`typography.size.md`・`typography.line-height` はページそのものを装飾するもので（[1 ページに複数のアプリがあるときはそのうち 1 つの値](./runtime.md#_10-9-1-web-component-embedding-definekumikielement)）、有効な theme が省いたものは theme がないときのページのままになる。theme の表示が、その前に有効だった theme に左右されることはない。
 
 ### 4.3.1 短縮プロパティ {#_4-3-1-shorthand-properties}
 
@@ -198,7 +223,7 @@ stack(Card1, Card2, Card3) {gap: "md"}
 overlay(Content, when(modalOpen, Modal())) {align: "center"}
 ```
 
-`overlay(...children)` は `position: relative` のコンテナをレンダリングする。**最初の子がベース層**（通常の文書フロー）、**以降の子はオーバーレイ**としてコンテナ上に絶対配置されるため、ベース層のレイアウトをずらさない。モーダル・トースト・ドロップダウン・ツールチップの土台となる。`align` prop が重ねる子を配置する：縦方向（`top` / `bottom`、既定は中央）と横方向（`left` / `right`、既定は中央）を `-` で連結する（例：`top-left`、`bottom`、`center`〔既定〕）。認識できないトークンは `center` にフォールバックする。`when(...)` でオーバーレイの子を切り替えると、ベース層を乱さずに mount/unmount される。
+`overlay(...children)` は `position: relative` のコンテナをレンダリングする。**最初の子がベース層**（通常の文書フロー）、**以降の子はオーバーレイ**としてコンテナ上に絶対配置されるため、ベース層のレイアウトをずらさない。モーダル・トースト・ドロップダウン・ツールチップの土台となる。`align` prop が重ねる子を配置する：縦方向（`top` / `bottom`、既定は中央）と横方向（`left` / `right`、既定は中央）を `-` で連結する（例：`top-left`、`bottom`、`center`〔既定〕）。認識できないトークンは `center` にフォールバックする。重ねた子がポインタを受けるのは描かれている範囲だけである。それ以外の場所のクリックはベース層に届き、コンテナ全体を覆う子（`{w: "full", h: "full"}`）はベース層へのクリックを遮る。`overlay` やそれを囲むタイルの `style` に書いた `pointer-events` は、オーバーレイの子にも及ぶ。`class` で指定したものはベース層だけに及ぶ。`when(...)` でオーバーレイの子を切り替えると、ベース層を乱さずに mount/unmount される。
 
 ### 4.4.4 panel / region / scroll / fieldset
 
@@ -224,7 +249,7 @@ column(A, divider(), B)
 row(A, divider() {orientation: "vertical"}, B)
 ```
 
-`orientation` は `horizontal`（既定）または `vertical` を取る。垂直の線は入っている行の高さいっぱいに伸びる。
+`orientation` は `horizontal`（既定）または `vertical` を取る。水平の線は入れ物の幅いっぱい（`row` の中では隣の tile が残した幅いっぱい）に、垂直の線は入っている行の高さいっぱいに伸び、そこの `align` には左右されない。`w` を持つ線は `align` に従って置かれる。線は 1px で theme の `border` の色を取り、`color` prop で変えられる。
 
 ### 4.4.6 box
 
@@ -247,6 +272,8 @@ box(content) {
 | `h` | height |
 | `min-w`, `min-h`, `max-w`, `max-h` | min/max |
 | `aspect` | `"1/1"` / `"16/9"` 等 |
+
+どれも内容だけでなく、余白（padding）と枠線を含めた tile の大きさである。`{w: 200, pad: "lg"}` は 200px 幅になり、`{w: "full", pad: "lg"}` は入れ物と同じ幅になる。margin は含まない。別の測り方にしたいときは、tile の `class` で `box-sizing: content-box` を指定できる。
 
 `pad` / `gap` / `radius` / `shadow` と違い、これらはトークン名ではない——テーマに幅のスケールは存在せず、ここでの `"sm"` は中身のない名前になる。数値は px、それ以外は CSS としてそのまま渡る（`"auto"`、`"50vh"`、`"32rem"`）。唯一の略記が `"full"` である。
 
@@ -273,7 +300,23 @@ grid(A, B, C, D) {
 
 キーは `base` + theme.breakpoints のキー（`sm`, `md`, `lg`, `xl`）。
 
-ブレイクポイントは**有効な theme のもの**である：その `breakpoints` を、省かれたキーについては [§4.2](#_4-2-design-tokens) の既定値（`sm` 640px、`md` 768px、`lg` 1024px、`xl` 1280px）の上に重ねる。したがって theme は `md` を動かすことも、独自のキー（`wide: "1800px"`）を加えることもできる。マップは、ビューポートが最小幅に達しているブレイクポイントのうち最も広いものの値に解決され、どれにも達しなければ `base` になる。grid の `cols` と `rows` も `gap` / `pad` と同じようにマップを取る。サーバーレンダリングにはビューポートが無いので `base` を配信する（[runtime §10.6.1](./runtime.md#_10-6-1-ssr)）。ブレイクポイントは px での大きさの広い順に試され、`rem` と `em` は 1 つあたり 16px（メディアクエリが解決に使う初期フォントサイズ）として数える。したがって theme は単位を混ぜてよい（`md: "48rem"` は `sm: "640px"` より上になる）。[§4.2](#_4-2-design-tokens) が認めない幅は順序から外される。値はタイルの描画時に選ばれる。ウィンドウをリサイズしても、タイルが次に描画されるまで選び直されない。
+すべての短縮プロパティ（[§4.3.1](#_4-3-1-shorthand-properties)）が、このオブジェクトを取れる。`strike`・`bold`・`italic`、コンテナの props（[§4.4.1](#_4-4-1-row-column)）、`grid` の `cols` と `rows`、サイズの props（[§4.4.7](#_4-4-7-sizing)）、`scroll` の `max-height` も同じで、tile に直接書いても、状態のブロック（[§4.7](#_4-7-状態スタイル-hover-focus-etc)）の中に書いてもよい。それ以外は 1 つの値を取る。CSS である `style` の各項目と、要素のスタイルではなく tile 自身が読む prop、つまり `icon` と `spinner` の `size`、`overlay` の `align` である。そこに書くと [E0201](./errors.md#e0201-type-mismatch) になる。
+
+ブレイクポイントは**有効な theme のもの**である：その `breakpoints` を、省かれたキーについては [§4.2](#_4-2-design-tokens) の既定値（`sm` 640px、`md` 768px、`lg` 1024px、`xl` 1280px）の上に重ねる。したがって theme は `md` を動かすことも、独自のキー（`wide: "1800px"`）を加えることもできる。マップは、ビューポートが最小幅に達しているブレイクポイントのうち最も広いものの値に解決され、どれにも達しなければ `base` になる。grid の `cols` と `rows` も `gap` / `pad` と同じようにマップを取る。ブレイクポイントは px での大きさの広い順に試され、`rem` と `em` は 1 つあたり 16px（メディアクエリが解決に使う初期フォントサイズ）として数える。したがって theme は単位を混ぜてよい（`md: "48rem"` は `sm: "640px"` より上になる）。ブラウザのフォントを大きくしている読み手は `rem` の幅に達するのが遅くなるが、順序は変わらない。[§4.2](#_4-2-design-tokens) が認めない幅は順序から外される。
+
+値は、ウィンドウのリサイズや端末の回転に、描画し直さなくても追従する。マップを持つ tile のスタイルはインラインではなく、変わり目の幅ごとの規則として `@media` の中に書かれるからである。サーバーが送るページもこの規則を持つので、スクリプトが動く前から、開いたウィンドウの幅のレイアウトになる（[runtime §10.6.1](./runtime.md#_10-6-1-ssr)）。どの幅でも同じものはインラインに残る。規則の優先順位はインラインスタイルと同じで、`class` をはじめページのどのセレクターにも勝ち、アニメーションには負ける。状態のスタイル（[§4.7](#_4-7-状態スタイル-hover-focus-etc)）はこれに勝つ。
+
+### 4.5.1 tile を隠す {#_4-5-1-hiding-a-tile}
+
+`hidden` は、`true` の間、tile をレイアウトからも支援技術からも外す。`Bool` か、ブレイクポイントごとに `Bool` を 1 つずつ持つマップを取る。`open` で表示を切り替える `modal`・`drawer`・`popover` を除く、すべての tile が取れる（[W0222](./errors.md#w0222-unread-prop-warning)）。
+
+```kumiki snippet
+row(Logo, Menu {hidden: {base: true, md: false}}, MenuButton {hidden: {md: true}})
+```
+
+tile はツリーに残る。描画はされ続け、要素は入力された内容を保ち、再び表示されると元のレイアウトに戻る。`overlay` の中では、それを載せたレイヤーも一緒に外れるので、ポインターは下にあるものに届く。tile をページに含めないときは `when` か `if` を使う。
+
+動く例：[360-shown-by-width](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/360-shown-by-width.kumiki)。
 
 ---
 
@@ -368,7 +411,9 @@ icon(name="check") {size: "md", color: "success"}
 
 ### 4.8.1 組み込みセット
 
-閉じた名前集合を `@kumikijs/icons` が提供する（Heroicons v2 Solid、24×24、単一パス、fill ベース）。ツールチェイン（`@kumikijs/vite` と `kumiki` CLI）はコンパイル済みタイルから `icon(name=<リテラル>)` 呼び出しを走査し、参照された分のパスデータだけを生成後の `App.icons` に焼き込む。アイコンを使わないアプリのバンドルコストはゼロ。
+閉じた名前集合を `@kumikijs/icons` が提供する（Heroicons v2 Solid、24×24、単一パス、fill ベース）。ツールチェイン（`@kumikijs/vite`、`kumiki` CLI、MCP サーバ）はこのパッケージを伴うので、そのために入れるものはない。ツールチェインはコンパイル済みタイルから `icon(name=<リテラル>)` 呼び出しを走査し、参照された分のパスデータだけを生成後の `App.icons` に焼き込む。アイコンを使わないアプリのバンドルコストはゼロ。
+
+プロジェクトが `@kumikijs/icons` を自分で入れていれば、その版で描画する。そのセットを読むとパッケージのモジュールが実行されるので、ツールチェインが読むのは、`theme.icons` のどのブロックにもないアイコンをプログラムが名指すときだけである。MCP サーバは例外で、プロジェクトのモジュールを実行しないように、自分のセットでプログラムをビルドし、実行し、テストする。プロジェクトのセットを読むのは、名前を検査する `strictIcons` 付きの `kumiki_check` だけである。インストールが不完全なときのようにセットを読めなければ、`check`・`build`・Vite プラグインが理由とともに警告する（[W0228](./errors.md#w0228-icon-set-missing-warning)）。
 
 初期セットの名前を用途別に示す：
 
@@ -403,8 +448,6 @@ theme MyTheme = {
 ```
 
 レンダリング時の解決順は `theme.icons[name]` → コンパイル時に焼き込んだ組み込み（`App.icons[name]`）→ `[name]` プレースホルダへのフォールバック。プレースホルダは未知の名前をレンダリングを壊さずに可視化するので、smoke 実行でタイポが表に出る。
-
-`@kumikijs/icons` を入れないスタンドアロンのアプリでも `icon(name=…)` は使える——必要な名前をすべて `theme.icons` に登録すればよい。
 
 ### 4.8.4 strict モード {#_4-8-4-strict-mode}
 
@@ -480,7 +523,22 @@ tile Loader = box(icon(name="spinner")) {motion: "Spin"}
 
 ## 4.10 グローバル CSS / リセット {#_4-10-global-css-reset}
 
-ランタイムは最小リセット CSS を埋め込む。アプリ側からの追加は **意図的に不可能**。
+ランタイムは最小のリセットを自分で持つ。そのため、アプリの見た目は `kumiki dev` でも、ビルドでも、自前のプロジェクトがマウントしたときも同じになる：
+
+| 対象 | 値 | 変えるもの |
+|---|---|---|
+| すべてのタイル | `box-sizing: border-box` | `class` |
+| `page` | `padding: 24px`。別の `page` の中ではなし | `pad`：`page(…) {pad: 0}` はウィンドウの端まで届き、`h: "100vh"` を足すとスクロールなしでウィンドウを満たす |
+| `heading` | `margin: 0 0 12px`。または[テーマ](#_4-2-design-tokens)が決める値 | `style` prop |
+| `button`・`input`・`textarea`・`select` | 置かれた場所のフォント | `size`・`weight` |
+| `button` | `padding: 6px 12px`、`cursor: pointer` | `pad` |
+| アプリだけを表示するページの `<body>` | `margin: 0`、`font-family: system-ui, sans-serif` | テーマの `typography.family` |
+
+これらはレイヤ `kumiki` の規則なので、`card` の余白や `divider` の線と同じく、テーマ・ページの CSS・props のどれもがこれに優先する（[§4.2](#_4-2-design-tokens)）。最後の行を除き、対象はタイルだけであり、アプリの外の要素には当たらない。
+
+ページがアプリのものになるのは、アプリを `<body>`、またはその直下の要素にマウントし、マウントする時点でその隣にスクリプト・スタイル・空の `<div>` しかないときである。それ以外では、アプリは固有の見た目を持つページの一部である。そのページの余白とフォントは変わらず、アプリはそのフォントで表示される。
+
+リセットへのアプリ側からの追加は **意図的に不可能**。
 
 理由：グローバル CSS は AI が追跡できない暗黙依存になる。すべての装飾はタイル props で完結させる。
 

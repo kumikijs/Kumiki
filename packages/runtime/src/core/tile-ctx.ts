@@ -1,5 +1,5 @@
 import { getRenderingApp } from "./rendering.ts";
-import { applyCommonProps, pickForViewport, propStyleDecls, setDecls } from "./style.ts";
+import { applyCommonProps, ensureTileStyle } from "./style.ts";
 import type { CoreMountOptions, TileCtx, TileNode, TileRenderers } from "./types.ts";
 import { applyUiEventHandlers } from "./ui-events.ts";
 
@@ -25,7 +25,7 @@ export function makeMappingTileCtx(
       motion?.applyMotion(el, node.props);
       applyUiEventHandlers(el, node.props);
       applyCommonProps(el, node.props);
-      setDecls(el, propStyleDecls(node.props, pickForViewport, node.kind));
+      ensureTileStyle(el, node.props, node.kind);
       getRenderingApp()?._applyStateStyles?.(el, node.props, node.kind);
       map.set(node, el);
       return el;

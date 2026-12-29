@@ -1,7 +1,7 @@
 // Ships with the form tiles rather than in the layout family, which any app with a `column`, `row` or `page` downloads, so an app with no fieldset does not download the legend.
 
 import type { StyleDecl, TilePatcher, TileProps, TileRenderer } from "../../core.ts";
-import { applyContainerProps, attrValue } from "../../core.ts";
+import { attrValue, pageState, writeTileStyle } from "../../core.ts";
 
 /** A `<fieldset>`'s user-agent margin, border, padding and min-width, reset so it lays out as the `<div>` containers do; a prop that sets one still wins. The server pass writes the same. */
 export const FIELDSET_RESET: readonly StyleDecl[] = [
@@ -12,7 +12,7 @@ export const FIELDSET_RESET: readonly StyleDecl[] = [
 ];
 
 /** A first child this module did not put there belongs to a child tile, and is never rewritten or removed as the caption. */
-const LEGENDS = new WeakSet<Element>();
+const LEGENDS = /* @__PURE__ */ pageState("legends", () => new WeakSet<Element>());
 
 function syncLegend(el: HTMLElement, props?: TileProps): void {
   const text = attrValue(props?.legend);
@@ -35,7 +35,7 @@ export const fieldsetTile: TileRenderer<"fieldset"> = (node, ctx) => {
   const el = document.createElement("fieldset");
   el.dataset.kumikiTile = "fieldset";
   for (const [name, value] of FIELDSET_RESET) el.style.setProperty(name, value);
-  applyContainerProps(el, node.props);
+  writeTileStyle(el, node.props, node.kind);
   syncLegend(el, node.props);
   for (const child of node.children) {
     if (child != null) el.appendChild(ctx.render(child));
@@ -44,6 +44,6 @@ export const fieldsetTile: TileRenderer<"fieldset"> = (node, ctx) => {
 };
 
 export const fieldsetPatcher: TilePatcher<"fieldset"> = (el, _oldNode, newNode) => {
-  applyContainerProps(el, newNode.props);
+  writeTileStyle(el, newNode.props, newNode.kind);
   syncLegend(el, newNode.props);
 };

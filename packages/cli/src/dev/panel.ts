@@ -57,8 +57,11 @@ export function installDevPanel(opts: Options): {
   onRemount(): void;
   showError(message: string, location?: string): void;
 } {
-  const host = document.getElementById("kumiki-dev-panel");
-  if (!host) throw new Error("kumiki dev: #kumiki-dev-panel container missing");
+  // Beside the body, whose one content the app is to be, as it is on the page of a build.
+  const host = document.createElement("div");
+  host.id = "kumiki-dev-panel";
+  host.dataset.kumikiAbove = "";
+  document.documentElement.append(host);
 
   const styleEl = document.createElement("style");
   styleEl.textContent = STYLE;
@@ -162,7 +165,7 @@ export function installDevPanel(opts: Options): {
       overlay = null;
     }
     if (overlayKeyHandler) {
-      window.removeEventListener("keydown", overlayKeyHandler);
+      window.removeEventListener("keydown", overlayKeyHandler, { capture: true });
       overlayKeyHandler = null;
     }
   }
@@ -191,10 +194,14 @@ export function installDevPanel(opts: Options): {
     overlay.appendChild(card);
     overlay.addEventListener("click", dismissOverlay);
     overlayKeyHandler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") dismissOverlay();
+      if (e.key !== "Escape") return;
+      // The overlay is over the app's own dialogs, which are not to close with it.
+      e.stopPropagation();
+      e.preventDefault();
+      dismissOverlay();
     };
-    window.addEventListener("keydown", overlayKeyHandler);
-    document.body.appendChild(overlay);
+    window.addEventListener("keydown", overlayKeyHandler, { capture: true });
+    host.append(overlay);
   }
 
   // The episode that committed last, not the last one `list()` holds: that one is the episode

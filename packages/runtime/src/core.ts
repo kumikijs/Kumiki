@@ -1,4 +1,6 @@
 export { applyAppMeta } from "./core/app-meta.ts";
+export { catchUp, isAway, letGoOfAway, setAway, whenInPage } from "./core/away.ts";
+export { asDefaults } from "./core/base-sheet.ts";
 export {
   type BindView,
   forgetRefusedBindsWithin,
@@ -13,10 +15,11 @@ export { type EnvScopeOutcome, type EnvScopeReport, newId, readEnv } from "./cor
 export { activeIn, domPath, elementAtPath } from "./core/focus.ts";
 export { initEmitOf } from "./core/initial.ts";
 export { reconcileKeyed } from "./core/keyed-children.ts";
-export { ownName } from "./core/keyed-pairing.ts";
+export { allIdentified, ownName, pairKeyedChildren } from "./core/keyed-pairing.ts";
 export { tileNames } from "./core/lifecycle.ts";
-export { mountCore } from "./core/mount.ts";
+export { configuresApp, mountCore } from "./core/mount.ts";
 export { overridableInvoke } from "./core/overridable-invoke.ts";
+export { pageState } from "./core/page-state.ts";
 export { pageTitle, titlePages } from "./core/page-title.ts";
 export {
   type EmitRefusal,
@@ -59,9 +62,20 @@ export {
 } from "./core/rendering.ts";
 export { routeChain, unmatchedPattern } from "./core/route.ts";
 export {
+  boundTo,
+  childrenOf,
+  idOf,
+  isSameChoice,
+  isSameControl,
+  type Row,
+  rowOf,
+} from "./core/same-tile.ts";
+export {
+  ABOVE,
   type ChildSeats,
   hostIn,
   LEAVING,
+  replaceDrawn,
   seatChildren,
   seatOf,
   seatsIn,
@@ -77,6 +91,7 @@ export {
   type SlotGate,
   type SlotMeta,
   slotAccepts,
+  slotWriteAccepted,
 } from "./core/slot-write.ts";
 export { ensureSpinnerStyles } from "./core/spinner-styles.ts";
 export {
@@ -84,13 +99,23 @@ export {
   applyContainerProps,
   applyTextProps,
   attrValue,
-  gridTracks,
-  pickForViewport,
+  mapOf,
+  POINTER_EVENTS,
+  pickBaseValue,
   propStyleDecls,
   type ResponsivePick,
   type StyleDecl,
+  tileStyleDecls,
+  wrapControl,
+  writeTileStyle,
 } from "./core/style.ts";
-export { appendStyleNode, ensureStyleNode, findStyleNode } from "./core/style-root.ts";
+export {
+  type AppStyles,
+  drawnBy,
+  ensureStyleNode,
+  stylesOf,
+  writeSheet,
+} from "./core/style-root.ts";
 export { currentTheme, mapWeight, tokenRef } from "./core/theme.ts";
 export { theming } from "./core/theming.ts";
 export { isPlainDataBag } from "./core/tile-equality.ts";
@@ -100,7 +125,9 @@ export {
   type AppShape,
   type AutoFocusControl,
   type AutoFocusRuns,
+  type Band,
   type BindReader,
+  type BreakpointsImpl,
   type BuiltinEffectName,
   type BuiltinEffects,
   type BuiltinInstaller,
@@ -110,13 +137,16 @@ export {
   type CloseOnDispose,
   type CoreParts,
   type DiagnosticSite,
+  type Drawn,
   type DrawnTile,
+  type DrawnView,
   type EffectHost,
   type EffectResult,
   type EffectRuns,
   type EffectSpec,
   type EmitSpec,
   type EventHandler,
+  type GiveFocusBack,
   type HoldLeave,
   type HttpError,
   type InitEntry,
@@ -162,3 +192,4 @@ export {
 export { valueEqual } from "./core/value-equal.ts";
 export { eventPayload, typedVolatile } from "./core/volatile-control.ts";
 export type { EnvRead, EnvReadKind, PanicCategory, PanicCauseLink } from "./episode.ts";
+export { STATES } from "./tile-states.ts";

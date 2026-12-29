@@ -1,0 +1,28 @@
+{
+  "steps": [
+    {
+      "label": "each fold from {} builds the Map, Set or record it is, and Int keys read back as Ints",
+      "do": { "click": "#go" },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "latest": { "a": 3, "b": 2 },
+          "groups": { "a": [1, 3], "b": [2] },
+          "idSum": 6,
+          "copied": 6,
+          "price": 1.5,
+          "kept": 0
+        },
+        "domIncludes": [
+          "latest a: 3",
+          "group a: [1, 3]",
+          "cats: 2",
+          "sum of ids: 6",
+          "sum of copied ids: 6",
+          "price of a: 1.5",
+          "kept: 0"
+        ]
+      }
+    }
+  ]
+}

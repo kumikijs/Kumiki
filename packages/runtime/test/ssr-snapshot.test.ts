@@ -314,7 +314,7 @@ describe("a boundary fallback served by renderToString", () => {
     const target = freshRoot();
     onTestFinished(() => target.remove());
     target.innerHTML = rendered.html;
-    const served = target.textContent;
+    const served = target.lastElementChild?.textContent;
     let m = 0;
     const logger = createEpisodeLogger({ idGen: () => `client_${++m}` });
     const handle = hydrate(app, target, rendered, { episodeLogger: logger });

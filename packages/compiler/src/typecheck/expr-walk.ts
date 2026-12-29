@@ -1,63 +1,45 @@
 import { assertNever, type Expr, type Lvalue, type Statement } from "../ast.ts";
 
+/** The expressions `e` is directly made of, in the order they are written. */
+export function childExprs(e: Expr): readonly Expr[] {
+  switch (e.kind) {
+    case "BinOp":
+      return [e.lhs, e.rhs];
+    case "UnaryOp":
+      return [e.rhs];
+    case "FieldAccess":
+      return [e.base];
+    case "Index":
+      return [e.base, e.index];
+    case "Call":
+    case "EmitExpr":
+      return e.args;
+    case "MethodCall":
+      return [e.receiver, ...e.args];
+    case "RecordLit":
+      return e.fields.map((f) => f.value);
+    case "ListLit":
+    case "TupleLit":
+      return e.items;
+    case "MapLit":
+      return e.entries.flatMap((en) => [en.key, en.value]);
+    case "MatchExpr":
+      return [e.scrutinee, ...e.arms.map((arm) => arm.body)];
+    case "IfExpr":
+      return [e.cond, e.consequent, e.alternate];
+    case "LetIn":
+      return [e.value, e.body];
+    case "Variant":
+      return e.payload;
+    default:
+      return [];
+  }
+}
+
 export function walkExpr(e: Expr | undefined, visit: (n: Expr) => void): void {
   if (!e) return;
   visit(e);
-  switch (e.kind) {
-    case "BinOp":
-      walkExpr(e.lhs, visit);
-      walkExpr(e.rhs, visit);
-      return;
-    case "UnaryOp":
-      walkExpr(e.rhs, visit);
-      return;
-    case "FieldAccess":
-      walkExpr(e.base, visit);
-      return;
-    case "Index":
-      walkExpr(e.base, visit);
-      walkExpr(e.index, visit);
-      return;
-    case "Call":
-      for (const a of e.args) walkExpr(a, visit);
-      return;
-    case "MethodCall":
-      walkExpr(e.receiver, visit);
-      for (const a of e.args) walkExpr(a, visit);
-      return;
-    case "RecordLit":
-      for (const f of e.fields) walkExpr(f.value, visit);
-      return;
-    case "ListLit":
-    case "TupleLit":
-      for (const it of e.items) walkExpr(it, visit);
-      return;
-    case "MapLit":
-      for (const en of e.entries) {
-        walkExpr(en.key, visit);
-        walkExpr(en.value, visit);
-      }
-      return;
-    case "MatchExpr":
-      walkExpr(e.scrutinee, visit);
-      for (const arm of e.arms) walkExpr(arm.body, visit);
-      return;
-    case "IfExpr":
-      walkExpr(e.cond, visit);
-      walkExpr(e.consequent, visit);
-      walkExpr(e.alternate, visit);
-      return;
-    case "LetIn":
-      walkExpr(e.value, visit);
-      walkExpr(e.body, visit);
-      return;
-    case "Variant":
-      for (const p of e.payload) walkExpr(p, visit);
-      return;
-    case "EmitExpr":
-      for (const a of e.args) walkExpr(a, visit);
-      return;
-  }
+  for (const child of childExprs(e)) walkExpr(child, visit);
 }
 
 /** Every expression `stmts` evaluate, through the bodies nested in them. */

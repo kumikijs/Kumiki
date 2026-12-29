@@ -10,9 +10,11 @@ import { TAKES_FOCUS } from "./ui-lifts.ts";
 /**
  * `Options` is a `select`'s option list: records with a `Text` `label` and a `value`, and maybe more.
  * `Element` is the name of one of `CONTAINER_ELEMENTS`, and `TextMap` a `Map(Text, Text)`.
+ * `ResponsiveBool` is a `Bool`, or a block that gives one for each breakpoint.
  */
 export type BuiltinPropType =
   | "Bool"
+  | "ResponsiveBool"
   | "Text"
   | "Float"
   | "Options"
@@ -114,7 +116,7 @@ export const BUILTIN_PROP_ROWS = [
   { props: ["accept", "min", "max", "step", "pattern"], tiles: ["input"], readFrom: "call" },
   { props: ["rows"], tiles: ["textarea"], readFrom: "call" },
   { props: ["variant"], tiles: ["button"], readFrom: "props" },
-  { props: ["label"], tiles: ["check", "radio"], readFrom: "props" },
+  { props: ["label"], tiles: ["check", "radio", "switch"], readFrom: "props" },
   { props: ["text"], tiles: ["button", "tooltip", "toast"], readFrom: "call" },
   // A value builtin's content. E0129 reports it where the builtin reads another one.
   {
@@ -134,7 +136,7 @@ export const BUILTIN_PROP_ROWS = [
     readFrom: "call",
   },
   { props: ["lang"], tiles: ["code"], readFrom: "call" },
-  { props: ["bold", "italic"], type: "Bool", tiles: ["text"], readFrom: "props" },
+  { props: ["bold", "italic"], type: "ResponsiveBool", tiles: ["text"], readFrom: "props" },
   { props: ["for"], tiles: ["label"], readFrom: "props" },
   { props: ["legend"], tiles: ["fieldset"], readFrom: "props" },
   { props: ["field"], tiles: ["error"], readFrom: "call" },
@@ -186,10 +188,11 @@ const COMMON_PROP_TYPES: ReadonlyMap<string, BuiltinPropType> = new Map([
   ["test-id", "Text"],
   ["aria-label", "Text"],
   ["style", "Style"],
+  ["hidden", "ResponsiveBool"],
 ]);
 
 /** The props that are CSS declarations: the ones a state's block takes as well (style.md). */
-export const STYLE_PROPS: ReadonlySet<string> = new Set([
+export const STYLE_PROP_NAMES = [
   "style",
   "bg",
   "color",
@@ -214,7 +217,22 @@ export const STYLE_PROPS: ReadonlySet<string> = new Set([
   "max-w",
   "max-h",
   "aspect",
-]);
+] as const;
+
+export const STYLE_PROPS: ReadonlySet<string> = new Set(STYLE_PROP_NAMES);
+
+/** The props of some tiles that are CSS of their element, as {@link STYLE_PROP_NAMES} are of every one. */
+const OWN_STYLE_PROPS = ["bold", "italic", "cols", "rows", "max-height"];
+
+/** Whether a tile's `prop`, spelt with a `-` or a `_`, may have a value for each breakpoint. */
+export function isResponsiveProp(prop: string): boolean {
+  const kebab = prop.replaceAll("_", "-");
+  if (kebab === "style") return false;
+  return STYLE_PROPS.has(kebab) || OWN_STYLE_PROPS.includes(kebab) || kebab === "hidden";
+}
+
+/** The tiles that `open=` shows and hides, and `hidden` does not. */
+const OPENED = new Set(["modal", "drawer", "popover"]);
 
 /**
  * The props every builtin takes, whatever it renders (stdlib.md, style.md), bar an `aria-*` or a
@@ -247,6 +265,7 @@ export function ownBuiltinProps(tile: string, readFrom?: "props" | "call"): stri
 export function isBuiltinProp(tile: string, prop: string): boolean {
   const own = BY_TILE.get(tile);
   if (prop === "bind" || prop.startsWith("aria-") || isDataAttr(prop)) return true;
+  if (prop === "hidden") return !OPENED.has(tile);
   if (COMMON_PROPS.has(prop) || own?.has(prop)) return true;
   const kebab = prop.replaceAll("_", "-");
   // Codegen gathers a name into the `aria` map only where it is spelt `aria-`.
@@ -260,6 +279,17 @@ const DRAWN_SIZE: ReadonlyMap<string, string> = new Map([
   ["spinner", "size"],
   ["skeleton", "h"],
 ]);
+
+/** The style props a builtin reads by itself, as one value: only the CSS of its element follows a breakpoint. */
+const OF_ONE_VALUE: ReadonlyMap<string, string> = new Map([
+  ["icon", "size"],
+  ["spinner", "size"],
+  ["overlay", "align"],
+]);
+
+/** Whether the builtin `tile` has no reading of a breakpoint map for its `prop`. */
+export const takesOneValue = (tile: string, prop: string): boolean =>
+  OF_ONE_VALUE.get(tile) === prop;
 
 /** Whether a state's block on the builtin `tile` reads `prop`, spelt with a `-` or a `_`. */
 export function isStateStyleProp(tile: string, prop: string): boolean {

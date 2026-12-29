@@ -274,6 +274,39 @@ describe("an opaque handle in an out= (E0204)", () => {
   });
 });
 
-it("a capability a host provides is held to no answer", () => {
-  expect(reportsOf({ cap: "analytics.send", out: "Result(EffectId, Text)" })).toEqual([]);
+it("a capability only a host provides is held to no answer", () => {
+  const source = program({ cap: "crypto.hash", out: "Result(EffectId, Text)" });
+  expect(checkSource(source, { capabilities: ["crypto.hash"] })).toEqual([]);
+});
+
+describe("the capabilities of the page", () => {
+  const FAILS = "{message: Text}";
+  const UNIT = "Unit";
+  const POSITION = "{latitude: Float, longitude: Float, accuracy: Float}";
+  const MOVE = "{path: $1}";
+  const TOAST = '{kind: "info", text: $1}';
+
+  it.each([
+    ["clipboard.write", "clipboard.write answers Unit", UNIT, undefined],
+    ["nav.push", "nav.push answers Unit", UNIT, MOVE],
+    ["nav.replace", "nav.replace answers Unit", UNIT, MOVE],
+    ["nav.back", "nav.back answers Unit", UNIT, undefined],
+    ["log.write", "log.write answers Unit", UNIT, undefined],
+    ["notification.show", "notification.show answers Unit", UNIT, TOAST],
+    ["geo.read", "geo.read answers a position", POSITION, "{}"],
+  ])("%s answers what the runtime gives", (cap, answers, takes, request) => {
+    const effect = (ok: string): Effect => ({
+      cap,
+      out: `Result(${ok}, ${FAILS})`,
+      ...(request ? { request } : {}),
+    });
+    expect(reportsOf(effect(takes))).toEqual([]);
+    expect(reportsOf(effect("Text"))).toEqual([wrong("Text", answers, takes, FAILS)]);
+  });
+
+  it("keeps the error a capability whose handler never fails is declared with", () => {
+    expect(reportsOf({ cap: "log.write", out: "Result(Int, Text)" })).toEqual([
+      wrong("Int", "log.write answers Unit", UNIT, "Text"),
+    ]);
+  });
 });

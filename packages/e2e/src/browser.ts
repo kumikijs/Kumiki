@@ -28,6 +28,7 @@ import {
   stateMismatches,
   submitFault,
   textMismatches,
+  textsOf,
   validateScenario as validateScenarioFor,
 } from "@kumikijs/runtime";
 import {
@@ -63,9 +64,7 @@ const escapeScript = (js: string): string => js.replace(/<\/script/gi, "<\\/scri
 const moduleScript = (js: string): string => `<script type="module">${escapeScript(js)}</script>`;
 
 function htmlPage(body: string): string {
-  return `<!doctype html><html><head><meta charset="utf-8">
-<style>body{font-family:system-ui,sans-serif;margin:0;padding:16px}</style></head>
-<body>${body}</body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"></head><body>${body}</body></html>`;
 }
 
 /** Each run loads a fresh page, so every runtime overlay in it is this run's. */
@@ -283,7 +282,7 @@ async function serveScenario(
         .catch(() => "");
       const verdict: RefusalVerdict =
         driverError === undefined
-          ? judgeRefusal(step.expect?.actionErrorIncludes ?? [], fault)
+          ? judgeRefusal(textsOf(step.expect?.actionErrorIncludes), fault)
           : { failures: [] };
       const failures = [...verdict.failures];
       if (!lost) {
@@ -558,9 +557,9 @@ export async function performAction(page: Page, a: Action): Promise<void> {
     await refuse(target, "fill", describeAction(a));
     const found = await target.evaluate(
       (el: Element) => ({
-        tag: el.tagName.toLowerCase(),
+        tag: el.tagName.toLowerCase() + (el instanceof HTMLInputElement ? ` type=${el.type}` : ""),
         fillable:
-          el instanceof HTMLInputElement ||
+          (el instanceof HTMLInputElement && !/^(?:checkbox|radio)$/.test(el.type)) ||
           el instanceof HTMLTextAreaElement ||
           el.getAttribute("contenteditable") !== null,
       }),
@@ -648,7 +647,7 @@ async function evaluateExpect(
       .catch(() => false);
     if (!isFocused) failures.push(`expected focus on ${expect.focused}`);
   }
-  for (const t of expect.visible ?? []) {
+  for (const t of textsOf(expect.visible)) {
     const vis = await page
       .getByText(t, { exact: false })
       .first()
@@ -656,7 +655,7 @@ async function evaluateExpect(
       .catch(() => false);
     if (!vis) failures.push(`"${t}" should be visible`);
   }
-  for (const t of expect.hidden ?? []) {
+  for (const t of textsOf(expect.hidden)) {
     const vis = await page
       .getByText(t, { exact: false })
       .first()
@@ -664,7 +663,7 @@ async function evaluateExpect(
       .catch(() => false);
     if (vis) failures.push(`"${t}" should be hidden`);
   }
-  for (const sel of expect.animating ?? []) {
+  for (const sel of textsOf(expect.animating)) {
     const isAnimating = await page
       .evaluate((s: string) => {
         const el = document.querySelector(s);

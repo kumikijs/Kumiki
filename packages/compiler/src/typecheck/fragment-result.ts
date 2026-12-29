@@ -14,8 +14,8 @@ type Application = Extract<TypeExpr, { kind: "TypeApp" }>;
 /**
  * What `call`, a method whose result an argument decides, answers on `recv`: `fold` its accumulator,
  * `map` and `map-err` the receiver's container with the answer in place of what they replace,
- * `flat-map` the container its fragment answers, and `zip` a list of pairs. `null` for any other
- * method, for a receiver without this one, and for a `fold` whose fragment is not known to answer an
+ * `flat-map` the container its fragment answers, `zip` a list of pairs, and `to-map` and `group-by` a
+ * Map keyed by what the fragment answers. `null` for any other method, for a receiver without this one, and for a `fold` whose fragment is not known to answer an
  * accumulator. Elsewhere an argument whose type is undecided leaves a `?`.
  */
 export function fragmentCallResult(
@@ -36,6 +36,14 @@ export function fragmentCallResult(
         : null;
     case "zip":
       return app.name === "List" && call.args.length === 1 ? zipResult(app, call, sym, ctx) : null;
+    case "to-map":
+    case "group-by": {
+      if (app.name !== "List" || call.args.length !== 1) return null;
+      const element = app.args[0] ?? unknownType(call.pos);
+      const held = call.method === "to-map" ? element : container("List", [element], call.pos);
+      const key = fragmentAnswer(recv, call, sym, ctx) ?? unknownType(call.pos);
+      return container("Map", [key, held], call.pos);
+    }
     case "flat-map": {
       const open = openResult(recv, call, sym);
       if (open === null) return null;
@@ -74,7 +82,7 @@ export function containerRead(t: TypeExpr | null, sym: SymbolTable): Application
 }
 
 /** The type argument of `app` that `call`'s fragment answers anew, or `null` where it is no such call. */
-function mappedPlace(app: Application, call: MethodCall): number | null {
+export function mappedPlace(app: Application, call: MethodCall): number | null {
   if (call.args.length !== 1) return null;
   const param = mappedParam(app.name, call.method);
   return param === undefined ? null : TYPE_ARGUMENT_OF[param];

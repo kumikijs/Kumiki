@@ -1,30 +1,73 @@
 import { LexError, lex, type Token } from "@kumikijs/compiler";
 import { loadSource, requireSourceFile } from "../store.ts";
 import { withWriteLock } from "../write-lock.ts";
+import { Bundle } from "./bundle.ts";
+import { type Committed, type Draft, onDisk } from "./commit.ts";
 import { assemble, bodyOf, nameSites, respell, splitQname } from "./definition-text.ts";
+import type { RevertAllReport, RevertReport } from "./edit-report.ts";
 import {
   type DefSpec,
-  type LogOptions,
+  entriesOf,
   type OpLogEntry,
   type OpLogOptions,
   readOpLog,
 } from "./op-log.ts";
-import { type Place, type RestoredDef, replaceText, restoreDefs } from "./restore.ts";
-import { addDefs, patchedLines, removeDef, removeSet, renameDef, replaceDef } from "./verbs.ts";
+import { type Place, type RestoredDef, replaceTextIn, restoreIn } from "./restore.ts";
+import { addIn, patchedLines, removeIn, removeSetIn, renameIn, replaceIn } from "./verbs.ts";
 
-export function patchRevert(path: string, opId: string, options: OpLogOptions = {}): string {
+/** Undoes the op `opId` as one write of its own. */
+export function patchRevert(path: string, opId: string, options: OpLogOptions = {}): RevertReport {
   requireSourceFile(path);
-  return withWriteLock(path, () => patchRevertLocked(path, opId, options));
+  return withWriteLock(path, () => {
+    const log = readOpLog(path, options);
+    // The commit reads the log again under this lock: a line it skips is the one handed over here.
+    const draft = onDisk(path, { reverts: opId });
+    const { opId: own, remaining } = revertIn(draft, log, opId);
+    return { reverted: opId, opId: own, remaining };
+  });
 }
 
-// The verbs that log the revert, `replaceText` and `restoreDefs` among them, read the log again
-// under the same write lock, without `onSkipped`: a line they skip is the one already handed over here.
-function patchRevertLocked(path: string, opId: string, options: OpLogOptions): string {
-  const log = readOpLog(path, options);
+/**
+ * Undoes the ops `opIds` as one write, the latest first: each sees the program as the reverts before
+ * it leave it, and what they leave together is validated once.
+ */
+export function patchRevertAll(
+  path: string,
+  opIds: readonly string[],
+  options: OpLogOptions = {},
+): RevertAllReport {
+  const [first, ...rest] = new Set(opIds);
+  if (first === undefined) throw new Error("patch revert: no op-id is named");
+  if (rest.length === 0) {
+    const { remaining, ...reverted } = patchRevert(path, first, options);
+    return { reverts: [reverted], remaining };
+  }
+  requireSourceFile(path);
+  return withWriteLock(path, () => {
+    const log = readOpLog(path, options);
+    const placed = [first, ...rest].map((id) => ({ id, at: indexOfOp(log, id) }));
+    const bundle = new Bundle(path, "patch revert");
+    const reverts = placed
+      .sort((a, b) => b.at - a.at)
+      .map(({ id }) => {
+        const run = (draft: Draft): Committed =>
+          revertIn(draft, [...log, ...entriesOf(bundle.records, log.at(-1))], id);
+        return { reverted: id, opId: bundle.run(`revert of ${id}`, run, id).opId };
+      });
+    return { reverts, remaining: bundle.write({}) };
+  });
+}
+
+function indexOfOp(log: readonly OpLogEntry[], opId: string): number {
   const idx = log.findIndex((e) => e["op-id"] === opId);
   if (idx === -1) throw new Error(`patch revert: op-id "${opId}" not found in log`);
+  return idx;
+}
+
+/** Undoes the op `opId` of `log` in `draft`, whose program is the one `log` led to. */
+function revertIn(draft: Draft, log: OpLogEntry[], opId: string): Committed {
+  const idx = indexOfOp(log, opId);
   const target = log[idx]!;
-  const undoing: LogOptions = { reverts: opId };
   const own = `${target.layer}.${target.name}`;
   const namesNow = (did: string, qnames: readonly string[]): string[] => {
     const followed = qnames.map((q) => ({ q, ...nameNow(log, idx, q) }));
@@ -46,19 +89,19 @@ function patchRevertLocked(path: string, opId: string, options: OpLogOptions): s
     case "add": {
       const added = [own, ...(target.with ?? []).map((d) => `${d.layer}.${d.name}`)];
       const [main, ...rest] = namesNow("added", added);
-      if (target.with === undefined) return removeDef(path, main!, false, undoing).opId;
-      return removeSet(path, [main!, ...rest], true, undoing).opId;
+      if (target.with === undefined) return removeIn(draft, [main!], false);
+      return removeSetIn(draft, [main!, ...rest], true);
     }
     case "remove": {
       const placed = placedDefs(log, idx);
-      if (placed !== undefined) return restoreDefs(path, placed, undoing);
-      return addDefs(path, removedDefs(log, idx, opId), undoing);
+      if (placed !== undefined) return restoreIn(draft, placed);
+      return addIn(draft, removedDefs(log, idx, opId));
     }
     case "replace": {
       const prev = recordedPrev(target) ?? priorBody(log, idx, target.layer, target.name);
       if (prev === undefined) throw new Error(`patch revert: no prior body found for ${own}`);
       const now = nameOf("replaced", own);
-      return writeBack(path, prev, now, target, undoing);
+      return writeBack(draft, prev, now, target);
     }
     case "edit": {
       const prev = recordedPrev(target) ?? priorBody(log, idx, target.layer, target.name);
@@ -66,12 +109,12 @@ function patchRevertLocked(path: string, opId: string, options: OpLogOptions): s
         throw new Error(`patch revert: cannot reconstruct prior body for edit of ${own}`);
       }
       const now = nameOf("edited", own);
-      return writeBack(path, prev, now, target, undoing);
+      return writeBack(draft, prev, now, target);
     }
     case "rename": {
       if (!target.newName) throw new Error("patch revert: rename op missing newName");
       const now = nameOf(`renamed ${own} to`, `${target.layer}.${target.newName}`);
-      return renameDef(path, now, target.name, undoing).opId;
+      return renameIn(draft, now, target.name);
     }
     default:
       throw new Error(`patch revert: unsupported op kind "${target.op}"`);
@@ -270,16 +313,15 @@ function recordedPrev(op: OpLogEntry): DefSpec | DefText | undefined {
 
 /** Writes back what the log recorded `op` replaced, for the definition now named `qname`. */
 function writeBack(
-  path: string,
+  draft: Draft,
   prev: DefSpec | DefText,
   qname: string,
   op: OpLogEntry,
-  options: LogOptions,
-): string {
+): Committed {
   if ("text" in prev) {
-    return replaceText(path, qname, textFor(prev, qname), textWritten(op, prev), options);
+    return replaceTextIn(draft, qname, textFor(prev, qname), textWritten(op, prev));
   }
-  return replaceDef(path, qname, bodyFor(prev, qname), options).opId;
+  return replaceIn(draft, qname, bodyFor(prev, qname));
 }
 
 /** The text `op` wrote in place of the definition whose text was `prev`, as far as the log says. */

@@ -1,9 +1,14 @@
 import type { EpisodeLogger, PanicReport } from "../episode.ts";
 import type { StartFailure } from "../navigation.ts";
-import { forgetMovedRefusals, forgetRefusedBindsWithin, submitHeldBy } from "./binding.ts";
+import { ensureBaseSheet } from "./base-sheet.ts";
+import {
+  forgetMovedRefusals,
+  forgetRefusedBindsWithin,
+  overwriteRefused,
+  submitHeldBy,
+} from "./binding.ts";
 import { collectThrows, rethrowCollected } from "./collect-throws.ts";
 import { withEnvRecord } from "./env.ts";
-import { restoreFocus, snapshotFocus } from "./focus.ts";
 import { slotLocation } from "./initial.ts";
 import {
   type PanicRecord,
@@ -33,11 +38,12 @@ import {
   volatileAtPanic,
   volatileValues,
 } from "./slot-write.ts";
-import { useStyleRoot } from "./style-root.ts";
+import { closeStyles, enterTree, leaveTree, openStyles, type Tree, treeOf } from "./style-root.ts";
 import { resolvedThemeName } from "./theme.ts";
 import { makeMappingTileCtx, type TileElementMap } from "./tile-ctx.ts";
 import {
   type AppShape,
+  type AppView,
   type CloseOnDispose,
   type CoreMountOptions,
   type HoldLeave,
@@ -54,6 +60,9 @@ import {
   type TileNode,
 } from "./types.ts";
 
+/** As many times in a row as one render may draw the page: the redirect limit. */
+const MAX_PAINTS_IN_A_ROW = 20;
+
 const mountedShapes = new WeakMap<
   AppShape,
   { attach: (target: HTMLElement, served: boolean) => MountHandle }
@@ -65,6 +74,7 @@ const VIEW_REFUSED = [
   "bootstrapEpisode",
   "styleRoot",
   "styleHost",
+  "nonce",
 ] as const;
 
 const VIEW_IGNORED = [
@@ -89,15 +99,21 @@ function optionGiven(value: unknown): boolean {
   return true;
 }
 
+const given = (options: MountOptions, names: ReadonlyArray<keyof MountOptions>): string[] =>
+  names.filter((name) => optionGiven(options[name]));
+
+/** Whether `options` say how the app itself runs, which only the mount that starts it can. */
+export const configuresApp = (options: MountOptions): boolean =>
+  given(options, [...VIEW_REFUSED, ...VIEW_IGNORED]).length > 0;
+
 function rejectViewOptions(options: MountOptions): void {
-  const record = options as unknown as Record<string, unknown>;
-  const refused = VIEW_REFUSED.filter((k) => optionGiven(record[k]));
+  const refused = given(options, VIEW_REFUSED);
   if (refused.length > 0) {
     throw new Error(
       `mount: this AppShape is already mounted, so a second mount is another view of the same app. ${refused.join(", ")} cannot be given per view — it configures the app itself, which is already running. Mount a \`createApp()\` instance for an independent one.`,
     );
   }
-  const ignored = VIEW_IGNORED.filter((k) => optionGiven(record[k]));
+  const ignored = given(options, VIEW_IGNORED);
   if (ignored.length > 0) {
     console.warn(
       `kumiki: this AppShape is already mounted, so ${ignored.join(", ")} was ignored — the mount that started the app owns it. Mount a \`createApp()\` instance to give this host its own.`,
@@ -177,16 +193,12 @@ export function mountCore(
   if (!("route" in app.live)) {
     app.live.route = emptyRoute();
   }
-  // Which root is written to is the page's, and another app may be mounted under another one.
-  const writeOwnStyles = (): void =>
-    useStyleRoot(options.styleRoot ?? document, options.styleHost ?? null);
-  writeOwnStyles();
   const { routing, motion, theming } = options;
   (app as MountedApp)._motion = motion;
   const base = options.base ?? app.base;
   (app as MountedApp)._base = base;
+  (app as MountedApp)._breakpoints = options.breakpointStyles;
   (app as MountedApp)._applyStateStyles = options.applyStateStyles;
-  motion?.ensureStyles(app);
   const slotValues = app.live;
 
   const tiles = options.tiles ?? {};
@@ -194,10 +206,14 @@ export function mountCore(
 
   options.applyAppMeta?.(app);
   const served = options.hydrate === true || options.served === true;
+  const ownTree = options.styleRoot ?? treeOf(target);
   const titlePage = options.titlePages?.(app, served);
 
-  type MountView = {
-    target: HTMLElement;
+  type MountView = AppView & {
+    /** Being disposed, which its `app.stop` reducers may lead its host to ask for again. */
+    leaving?: boolean;
+    /** Where the styles of what is drawn in the target are. */
+    styledIn: Tree;
     /** The target holds served markup, which the first render replaces. */
     served: boolean;
     root: HTMLElement | null;
@@ -210,16 +226,19 @@ export function mountCore(
     tree: TileNode | null;
     touched: string[];
     focus: PassFocus | undefined;
+    /** What the pass owes the control its user was put out of, to run once the page is drawn. */
+    left: (() => void) | undefined;
   };
-  const newView = (into: HTMLElement, served: boolean): MountView => ({
+  const newView = (into: HTMLElement, served: boolean, styledIn: Tree): MountView => ({
     target: into,
+    styledIn,
     served,
     root: null,
     tree: null,
     map: new WeakMap(),
     theme: null,
   });
-  const ownView = newView(target, served);
+  const ownView = newView(target, served, ownTree);
   const views: MountView[] = [ownView];
   const tellCaught = (e: unknown, site: string): void => {
     try {
@@ -232,21 +251,27 @@ export function mountCore(
     tellCaught(e, site);
     return recordRenderPanic(episode, e, site, true).episodeId;
   };
-  const autoFocus = options.startAutoFocus?.(() => disposed);
+  const autoFocus = options.startAutoFocus?.(() => views.every((view) => view.leaving));
   const oweFocus = (passes: readonly PassResult[]): void =>
     autoFocus?.owe(passes.flatMap(({ focus }) => focus ?? []));
   const asRun = autoFocus?.asRun ?? ((body: () => void): void => body());
   const attach = (into: HTMLElement, served: boolean): MountHandle => {
-    const view = newView(into, served);
+    const view = newView(into, served, treeOf(into));
+    const handEntries = served ? options.keepEntries?.(app, into) : undefined;
     views.push(view);
     registerAppRoot(into, app);
-    withRenderingApp(app, boundaryPanics, () => {
-      oweFocus([withRenderingView(view.target, () => renderPass(view))]);
-    });
+    enterTree(styles, view.styledIn);
+    theming?.enter(app, into);
+    const passes = withRenderingApp(app, boundaryPanics, () => paint([view]));
+    oweFocus(passes);
+    if (repaintOwed) render();
     autoFocus?.settle();
+    for (const { left } of passes) left?.();
+    handEntries?.();
     return { dispose: () => disposeView(view), episodes: () => episode?.list() ?? [] };
   };
   let lastRenderTouched: string[] = [];
+  const behind = new Set<Element>();
   let disposed = false;
   const namedTimers = new Map<string, ReturnType<typeof setInterval>>();
   const anonTimers: ReturnType<typeof setInterval>[] = [];
@@ -257,23 +282,63 @@ export function mountCore(
     applyReducer,
     reportFailure: reducerFailed,
   });
+  let changingPage = false;
+  /**
+   * Runs `change`, in which the app takes elements off its page, moves them or gives one its focus
+   * back. A browser fires `blur`, `focus` and `change` for that at once, inside `change`, as it does
+   * when the user leaves a control, and no reducer is to hear of those.
+   */
+  const asOwnChange = <T>(change: () => T): T => {
+    changingPage = true;
+    try {
+      return change();
+    } finally {
+      changingPage = false;
+    }
+  };
+  let painting = false;
+  /** A render was asked for while one was painting, which had read some of the slots by then. */
+  let repaintOwed = false;
+  const paint = (painted: readonly MountView[]): PassResult[] => {
+    painting = true;
+    repaintOwed = false;
+    try {
+      return asOwnChange(() =>
+        painted.map((view) => withRenderingView(view.target, () => renderPass(view))),
+      );
+    } finally {
+      painting = false;
+    }
+  };
   const render = (panics = boundaryPanics): void => {
     if (disposed || routeEvents?.handlingError()) return;
-    withRenderingApp(app, panics, () => {
-      const passes: PassResult[] = [];
-      for (let i = 0; i < views.length; i++) {
-        const view = views[i]!;
-        passes.push(withRenderingView(view.target, () => renderPass(view)));
+    if (painting) {
+      repaintOwed = true;
+      return;
+    }
+    const lefts: PassResult["left"][] = [];
+    for (let paints = 1; ; paints++) {
+      withRenderingApp(app, panics, () => {
+        const passes = paint(views);
+        const tree = passes[0]?.tree ?? null;
+        lastRenderTouched = passes.flatMap((pass) => pass.touched);
+        lefts.push(...passes.map(({ left }) => left));
+        oweFocus(passes);
+        titlePage?.(tree);
+        syncTileEvents?.(tree);
+      });
+      behind.clear();
+      // Once more without them, so no message still names a value no control shows.
+      if (disposed || (!forgetMovedRefusals(app) && !repaintOwed)) break;
+      if (paints === MAX_PAINTS_IN_A_ROW) {
+        console.error(
+          `[kumiki] a slot is written each time the page is drawn, which asks for another render — stopped after ${paints} in a row`,
+        );
+        break;
       }
-      const tree = passes[0]?.tree ?? null;
-      lastRenderTouched = passes.flatMap((pass) => pass.touched);
-      oweFocus(passes);
-      titlePage?.(tree);
-      syncTileEvents?.(tree);
-    });
-    // Once more without them, so no message still names a value no control shows.
-    if (forgetMovedRefusals(app)) render(panics);
+    }
     autoFocus?.settle();
+    for (const left of lefts) left?.();
   };
   const placeRoot = (view: MountView, dom: HTMLElement): void => {
     if (view.root) view.target.replaceChild(dom, view.root);
@@ -282,9 +347,9 @@ export function mountCore(
   };
   const renderPass = (view: MountView): PassResult => {
     const target = view.target;
-    writeOwnStyles();
     const endPass = autoFocus?.beginPass(view, view.served && !view.root);
-    const focus = snapshotFocus(target);
+    const giveFocusBack = options.keepFocus?.(target);
+    const before = { tree: view.tree, map: view.map };
     theming?.reapply(app);
     const theme = resolvedThemeName(app) ?? null;
     const themeChanged = theme !== view.theme;
@@ -318,6 +383,7 @@ export function mountCore(
             reconcileKeyed: options.reconcileKeyed,
             motion,
             diag,
+            behind,
           });
           dom = rec.el;
           touched = rec.touched;
@@ -355,9 +421,9 @@ export function mountCore(
     view.root = dom;
     view.tree = panicked ? null : renderedTree;
     view.map = newMap;
-    if (focus) restoreFocus(focus, target);
+    const left = giveFocusBack?.(before, view);
     const { path } = slotValues.route as ParsedRoute;
-    return { tree: renderedTree, touched, focus: endPass?.(path) };
+    return { tree: renderedTree, touched, focus: endPass?.(path), left };
   };
 
   function fireLifecycle(name: string, payload: Record<string, unknown> = {}): void {
@@ -526,6 +592,7 @@ export function mountCore(
       return [];
     }
     const { diffs, dirty } = commitSlots(slotValues, result.slots, app.slots);
+    if (result.written) overwriteRefused(app, result.written, behind);
     const failed: unknown[] = [];
     const step = (run: () => void): void => collectThrows(failed, run);
     step(() =>
@@ -557,7 +624,7 @@ export function mountCore(
         namedTimers.delete(name);
       }
     }
-    step(() => render());
+    if (!painting || dirty.length > 0) step(() => render());
     if (dirty.length > 0) {
       step(() => episode?.recordSignalUpdate(dirty, Array.from(new Set(lastRenderTouched))));
     }
@@ -591,11 +658,11 @@ export function mountCore(
   routing?.installNavEffects(app, nav);
   for (const installer of options.builtins ?? []) installer(app, nav);
 
-  theming?.applyInitial(app);
-
   const seams = app as MountedApp & { _holdLeave?: HoldLeave; _closeOnDispose?: CloseOnDispose };
+  seams._views = views;
   seams._rerender = render;
   seams._dispatch = (reducerName, el) => {
+    if (changingPage) return;
     const r = app.reducers.find((x) => x.name === reducerName);
     if (!r) return;
     const wantId = r.selector?.id;
@@ -619,6 +686,7 @@ export function mountCore(
     const meta = app.slots[name];
     const before = slotValues[name];
     slotValues[name] = value;
+    overwriteRefused(app, [{ slot: name, path: at ?? [] }], behind);
     // The write lands and renders even when a hook the journal hands the episode to throws.
     try {
       if (from) {
@@ -626,7 +694,8 @@ export function mountCore(
         episode?.recordBind({ ...from, slot: name, path: at, before, after: value, volatile });
       }
     } finally {
-      render();
+      // The page being drawn may write a slot each time it is, as a listener of the host's does.
+      if (!painting || !Object.is(before, value)) render();
     }
     return true;
   };
@@ -641,11 +710,21 @@ export function mountCore(
   seams._submitHeldBy = submitHeldBy;
 
   let stopPageEvents: Array<() => void> = [];
+  const listenPage = (): void => {
+    stopPageEvents = options.listenPageEvents?.(app, fireLifecycle, effects) ?? [];
+  };
   // What threw resolving the route the app opens on, until it is reported.
   let unresolved: StartFailure | undefined;
+  let handEntries: (() => void) | undefined;
+  const styles = openStyles(target, { ...options, styleRoot: ownTree });
+  (app as MountedApp)._styles = styles;
   try {
     registerAppRoot(target, app);
+    ensureBaseSheet(styles, target, served);
+    motion?.ensureStyles(app);
+    theming?.enter(app, target);
     unresolved = navigation?.start();
+    if (served) handEntries = options.keepEntries?.(app, target);
     let lastPanics: RenderPanicSink | undefined;
     if (bootstrap) {
       episode?.ingestBootstrap(bootstrap);
@@ -661,8 +740,8 @@ export function mountCore(
     } else {
       effects?.init();
     }
+    listenPage();
     fireLifecycle("app.start");
-    stopPageEvents = options.listenPageEvents?.(app, fireLifecycle) ?? [];
     for (const r of app.reducers) {
       if (r.event.kind === "timer") {
         const handle = setInterval(() => applyReducer(r, {}), r.event.intervalMs);
@@ -701,15 +780,25 @@ export function mountCore(
     throw e;
   }
   mountedShapes.set(app, { attach });
+  handEntries?.();
   function disposeView(view: MountView): void {
-    const at = views.indexOf(view);
-    if (at === -1) return;
-    views.splice(at, 1);
+    if (view.leaving) return;
+    view.leaving = true;
     // Each step runs whatever an earlier one threw, so one throw leaves nothing else running.
     const failed: unknown[] = [];
     const step = (run: () => void): void => collectThrows(failed, run);
-    step(() => view.target.replaceChildren());
+    const stopping = views.every((v) => v.leaving);
+    // First, while the app is whole: the reducers of `app.stop` run here.
+    if (stopping) for (const stop of stopPageEvents.splice(0)) step(stop);
+    // What they emit can have the host mount the app again, which then goes on in that view.
+    if (stopping && views.some((v) => !v.leaving)) step(listenPage);
+    views.splice(views.indexOf(view), 1);
+    step(() => asOwnChange(() => view.target.replaceChildren()));
     step(() => unregisterAppRoot(view.target, app));
+    step(() => theming?.leave(app, view.target, views.length === 0));
+    if (!views.some(({ styledIn }) => styledIn === view.styledIn)) {
+      step(() => leaveTree(styles, view.styledIn));
+    }
     if (views.length === 0) {
       disposed = true;
       mountedShapes.delete(app);
@@ -722,10 +811,10 @@ export function mountCore(
       // timer would keep the process alive.
       for (const close of closeOnDispose) step(close);
       step(() => navigation?.dispose());
-      for (const stop of stopPageEvents) step(stop);
       step(() => effects?.dispose());
       step(() => episode?.endBindRun());
       step(() => titlePage?.(null));
+      step(() => closeStyles(styles));
     }
     rethrowCollected("throws disposing the app", failed);
   }

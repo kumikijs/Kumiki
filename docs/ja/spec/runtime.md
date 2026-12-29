@@ -4,11 +4,10 @@
 
 ## 10.1 コンパイルパイプライン
 
-8 つのフェーズがあり、それぞれが自分の担当するエラーを次へ渡さずに弾く:
+7 つのフェーズがあり、それぞれが自分の担当するエラーを次へ渡さずに弾く:
 
 | フェーズ | 生成物 | 弾くもの |
 |---|---|---|
-| project (selector) | kumiki source — CRDT graph store のテキスト断面 | — |
 | parse | AST | — |
 | 名前解決 | resolved AST | `undef-ref`、dangling 参照 |
 | 型検査 | typed AST | `type-mismatch`、refinement 違反 |
@@ -145,7 +144,7 @@ reducer drift on=ui.click(Btn)
 [kumiki] reducer "bump" was rejected: slot "count" cannot hold 4 (between(0, 3)). No slot was written and no effect was emitted.
 ```
 
-を `console.error` に報告する（slot の型の内側に書かれた述語なら、失敗した場所へのパスを添えて `slot "form" cannot hold {"email":"nope"} (email at .email)` と報告する）。未処理の effect エラー（[標準 capability](./stdlib.md#_2-5-standard-capabilities)）と同じ経路・同じ契約であり、検証ティア（`smoke` / `runScenario` / e2e）がすべて拾う。
+を `console.error` に報告する（slot の型の内側に書かれた述語なら、失敗した場所へのパスを添えて `slot "form" cannot hold {"email":"nope"} (email at .email)` と報告する。`volatile` な slot が拒否した値は `"[volatile]"` とし、パスは付けない）。未処理の effect エラー（[標準 capability](./stdlib.md#_2-5-standard-capabilities)）と同じ経路・同じ契約であり、検証ティア（`smoke` / `runScenario` / e2e）がすべて拾う。
 
 このルールがあるのは、もう一方の選択肢 — 拒否された slot だけを飛ばして残りを書く — が reducer を半分だけ適用し、さらに slot が一度も取らなかった値を隣の slot へ逃がしてしまうからである。body の後続文は構築途中のバッチを読むためだ:
 
@@ -170,19 +169,45 @@ reducer bump on=ui.click(Btn)
 
 refinement が門番を**しない**ものが 2 つある:
 
-- **宣言時の初期値**。`slot email : Text where email = ""` は自身の refinement が拒否する値を最初から保持する。これこそが、手つかずのフォームで `error(field=email)` にメッセージを出させている仕組みである（[エラー表示](./forms.md#_5-7-エラー表示)）。
+- **宣言時の初期値**。`slot email : Text where email = ""` は自身の refinement が拒否する値を最初から保持する。これこそが、手つかずのフォームで `error(field=email)` にメッセージを出させている仕組みである（[エラー表示](./forms.md#_5-7-エラー表示)）。書き込みは、全体でも一部でも、この値に戻せる（[後述](#a-write-may-put-the-default-back)）。
 - **双方向 `bind`**。入力の拒否はフィールド単位で、報告も出ない（[refinement の扱い](./forms.md#_5-1-2-refinement-の扱い)）。入力途中の値は欠陥ではなく想定内だからである。slot は以前の値を保ち、フィールドは入力されたものを表示し続け、`error(field=…)` はフィールドが表示しているものについてメッセージを出す。
 
-**この 2 つは組み合わさると罠になる**。宣言時の初期値が自身の refinement に違反している slot は、reducer からその初期値に*リセット*できない。`Text where nonempty` の slot に対する `name := ""` は他と変わらない書き込みなので、バッチを破棄する。slot の型を広げて境界で refine するか、空のケースを `Option` でモデル化すること:
+#### 書き込みは初期値に戻せる {#a-write-may-put-the-default-back}
+
+slot の宣言時の初期値が同じ場所に持っている値を、述語は拒否しない。したがって、入力された値を使うバッチの中で初期値を書けば、フォームをクリアできる:
 
 ```kumiki fragment
-slot name : Text where nonempty = ""    # 不正な値で始まる — 許される
-reducer clear on=ui.click(Btn) do= name := ""    # 拒否される — 許されない
+slot name  : Text where nonempty = ""    # 不正な値で始まる — 許される
+slot names : List(Text) = []
+reducer add on=ui.submit(NameForm)
+    do= names := names.push(name)
+        name  := ""                      # 初期値に戻す — 許される
 ```
+
+「場所」とは拒否の報告が名指す場所である: slot 自身、レコードのフィールド、初期値が同じタグであるときのバリアントのペイロード、タプルの要素、List の同じ添字の要素、Map の同じキーのエントリ。それぞれを別々に比べるので、`slot form : {title: Text where nonempty, who: Text where nonempty} = {title: "", who: ""}` では `form := {title: "", who: ""}`、`form.title := ""`、`form := {title: "", who: "Ada"}` のどれも受け取られる。別の場所に初期値が持っている値は関係しない: 空で始まる `Map` に加える行の中の `""` は拒否される（[フォーム §5.2.3](./forms.md#_5-2-3-clearing-a-form-and-adding-an-empty-row)）。
+
+この規則は、reducer・`bind`・ホストの書き込みについてのものである。戻した値は refinement に**違反したまま**なので、手つかずのフォームと同じく、`error(field=…)` はメッセージを表示し、それを bind するフォームは送信されない。
+
+拒否するしかない場所に直接書いたリテラルは、プログラムを動かす前に報告される（[E0247](./errors.md#e0247-refused-literal)）。
+
+#### ループの中の書き込み {#writes-in-a-loop}
+
+書き込みは、変更する前の値をそのまま残す：`let`、別の slot、emit の引数、episode ログは、渡されたときの値を持ち続ける。reducer が `Map`・`Set`・`List`・record に最初に書き込むときにコピーが作られ、同じ実行の中の後の書き込みは、ほかの何かがそれを丸ごと読むまで、そのコピーに対して行われる。したがって、コレクションを埋めるループの時間は、そのエントリの数に比例する：
+
+```kumiki fragment
+reducer index on=ui.click(Btn)
+    do= for x in items { byId[x.id] := x
+                         ids := ids.add(x.id)
+                         groups[x.kind] := groups.get-or(x.kind, []).push(x) }
+
+fn byId(items: List(Item)) -> Map(Text, Item) = items.fold({}, $1.insert($2.id, $2))
+```
+
+これはパスを通した書き込み、代入先そのものに対する `insert`・`add`・`remove`・`toggle`・`update`・`push`、そして `fold` のアキュムレータに対する同じメソッドに当てはまる。コレクションの 1 か所を読むこと（`m[k]`、`m.get-or(k, 0)`）や、それについて尋ねること（`has`・`size`・`length`・`is-empty`・`contains`）では、コピーへの書き込みは続く。丸ごと読むと（`let before = m`、`emit save(m)`、`m.values`）続かない：`before` は変わってはならないので、次の書き込みはもう一度コピーする。slot の型の内側の refinement は、それぞれの書き込みが置いたものについて検査され、バッチの終わりに値全体について検査される。
 
 #### コミットしたバッチの後に続くもの {#what-follows-a-committed-batch}
 
-バッチがコミットされると、reducer がその episode に記録され、reducer の emit は emit した順に dispatch され、その `stop-timer` が実行され、ページは書き込まれた内容を描画し、バッチが slot を変えたときはその描画が記録される（[§10.5.1](#_10-5-1-structure-of-an-episode) の `reducer` step と `signal-update` step）。これらはそれぞれ、それより前のものが throw したかどうかにかかわらず実行される。emit の dispatch や、reducer またはその描画を記録するホストの episode logger のように、そのどれかが throw しても、後の emit は dispatch され、タイマーは止まり、ページは描画される。コミットしたバッチが中途半端に適用されたまま残ることはない。
+バッチがコミットされると、reducer がその episode に記録され、reducer の emit は emit した順に dispatch され、その `stop-timer` が実行され、ページは書き込まれた内容を描画し、バッチが slot を変えたときはその描画が記録される（[§10.5.1](#_10-5-1-structure-of-an-episode) の `reducer` step と `signal-update` step）。これらはそれぞれ、それより前のものが throw したかどうかにかかわらず実行される。emit の dispatch や、reducer またはその描画を記録するホストの episode logger のように、そのどれかが throw しても、後の emit は dispatch され、タイマーは止まり、ページは描画される。コミットしたバッチが中途半端に適用されたまま残ることはない。描画は 1 度に 1 つである。別の描画がページを書き換えている間に求められた描画は、それが書き換え終えた後に、その時点の slot の値で行われる。書き換えの間の書き込みのうち、slot の値を変えないものは描画を求めない。1 つの描画から続けて行われる描画は 20 回までである。それを超えるときは、ページが描かれるたびに slot が書き込まれていることを `console.error` が知らせ、ページは最後に描かれたままになる。
 
 throw されたものは、残りがすべて実行された後で、reducer の本体の外の throw として引き渡される。reducer が開いた episode を episode logger が閉じるときの throw も同じである。episode logger がその episode を開くときの throw も同じように、ほかの throw より先に引き渡される。reducer はそれでも実行され、logger が throw する前に episode を開いていたなら、その episode は reducer の実行が終わるときに閉じられる。effect の結果では各 throw が [§10.4.5](#_10-4-5-delivery-of-results) のとおりに報告され、`app.error` reducer と `route.error` reducer ではその reducer 自身の失敗として報告される（[lifecycle.md §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)、[§7.5](./lifecycle.md#_7-5-404-と-error-ページ)）。それ以外のトリガーでは、クリックのようにその reducer を実行したものへ渡される。throw した step が 1 つならその throw そのもの、複数ならそれぞれの throw を順に保持する 1 つの `AggregateError` であり、そのメッセージは各 throw のメッセージを挙げる。これらの step の中で走る reducer、たとえば描画が発火する `tile.mount` reducer は、自分の throw をその step へ 1 つずつ引き渡すので、各 throw はやはり個別に報告される。
 
@@ -206,7 +231,7 @@ throw されたものは、残りがすべて実行された後で、reducer の
 
 `app theme = themeName` のように **slot 名で theme を指定**できる。ランタイムは：
 - `app.themeName` が `app.themes` に存在しなければ、`_live[app.themeName]` を読んで theme 名を解決
-- 各 `render()` の冒頭で `applyThemeDefaults` を再実行 → slot 値の変更が body スタイルと注入済みのベーススタイルシートに反映
+- 各 `render()` の冒頭で `applyThemeDefaults` を再実行 → slot 値の変更がページのスタイル（[§10.9.1](#_10-9-1-web-component-embedding-definekumikielement)）と注入済みのベーススタイルシートに反映
 - 解決された theme が、マウント済みツリーを塗ったときの theme と違えば、ページを塗り直す。トークン prop（`bg`, `color`, `pad`, `gap`, `radius`, `shadow`、タイポグラフィ等）は tile の描画時にリテラル値へ解決されるため、自身の prop が変わらない tile は放っておくと旧 theme の値のままになる。その描画パスは差分を取らず、ツリーを作り直す。切替をまたいで要素の同一性は保たれない：フォーカス中のコントロールは他の再構築と同じ方法でフォーカスと選択範囲を取り戻し、どの slot も持たない DOM 状態は初期状態に戻る：スクロール位置、制御されていない `<details>`、bind されていない input の入力中テキスト、file input の選択、再生中のメディア、そして `bind` が拒否したテキスト（作り直されたコントロールは slot が保持している値を表示し、そのフィールドの `error(field=…)` のメッセージも拒否されたテキストとともに消える）。切替は入場アニメーションを再生し直さない：作り直された要素のうち `transition` や `motion` を持つものは、一回きりのアニメーションなら最終フレームをすぐに表示し、繰り返すアニメーションは動き続ける。アプリのどのビューも、hydration の有無にかかわらず同じように振る舞う
 
 ```kumiki snippet
@@ -248,18 +273,30 @@ focus 対象要素そのものを動かす keyed reorder）専用の fallback** 
 pass は動かす必要のある子だけを配置するので（[§10.3.10](#_10-3-10-安定タイル-identity)）、カーソルはその要素を
 離れない。
 
-再レンダリング後も入力中の input/textarea の focus とカーソル位置を維持する:
-- `bind=` がある要素: `data-kumiki-bind` 属性（nested path は full path 文字列）で再特定
-- `id=` がある要素: id で再特定
-- どちらもない（`value=` のみの検索ボックス等）: pass がその要素を view に残していればその要素自体。pass が作り直した要素だけを **DOM child-index path** で位置ベースに再特定する。そのため、タイルでない要素（`fieldset` の `<legend>` など）がコントロールの前に現れたり消えたりしても、focus が兄弟に移らない
-- `<select>` も snapshot 対象に含まれるので、reorder / bailout パスでもピッカーへの focus は復元される（open dropdown の状態は復元不能で、それは [§10.3.11](#_10-3-11-要素同一性を保った-reconciliation-190) の patch パス側の保証）
+focus と、入力欄ではカーソル位置を、それを持っていたコントロールに戻す。ほかのコントロールには決して渡さない。対象は入力欄、`button`、`link` など、ユーザーがいたものすべてである。戻すときに何もスクロールしない。focus を持ち続けているコントロールには触れないので、インプットメソッドの変換はその中で続く。pass の後のそのコントロールは、次の順で特定する:
+- pass がその要素を view に残していれば、focus のあった要素自体
+- そのコントロールがあった場所に pass が作り直したコントロール。ただし、それが**同じコントロール**であるときに限る。場所は、木をルートから、途中の各タイルの `key` または `place`（[§10.3.10](#_10-3-10-安定タイル-identity)）で、どちらもなく長さの変わらない子リストでは位置でたどって特定する。まわりのタイルは別の種類に変わっていてもよいので、`if wide then row(Search) else column(Search)` では入力がそのまま続く
+- pass がほかの場所に作り直した、同じ名前で呼べるコントロール。同じ `id=` を持つもの、なければ同じ `bind=` を持つもの、なければ同じように書かれたものである。複数あるときは、数が pass の前と同じ場合に限り、その中での順番が同じものとする。前からあった行のコントロールは、その `id=` や `bind=` が前の行の番号に変わっていても、その行のものである
+
+どれもなければ、そのコントロールは消えたのであり、focus はページの `<body>` に移る。ブラウザが focus のある要素を失ったときと同じである。コントロールのあった場所に来たものや、取り除かれた行の次の行は focus を得ないので、続けて打たれたキーは別の欄に入らず、どこにも届かない。
+
+ユーザーが値を入れるコントロールは、別のコントロールの場所に来ても別のタイルであり、それ自身の要素として描かれる。`button` と `link` は違い、前の要素に patch されて focus を保つので、`Play` が `Pause` に変わっても続けて押せる。どのコントロールかを問うのは、pass が作り直したときだけである。前後の 2 つのコントロールは、次のどれかが成り立つとき同じものである。
+
+- `id=` が同じ。
+- 同じスロットの同じ要素に束縛されている。
+- **同じように書かれている**。コンパイラは、そのようなコントロールに同じ番号を付ける。木の `written` がそれである（[§10.3.10](#_10-3-10-安定タイル-identity)）。比べるのは `bind=`、なければ `value=`（`radio` では `selected=`、`editable` ではテキスト）と `id=` で、`$1` はタイルに渡されたものとして読む。そのため、タイルが `input(value=$1)` を一度しか書いていなくても、`Field(first)` と `Field(last)` は 2 つのコントロールである。`input(placeholder="Search")` や `button`、`link` のように、プログラムの状態を何も表示しないコントロールは、それ自身と、それをルートに持つタイルの呼び出しに書かれたものすべてで比べる。
+
+同じように書かれていても、2 つの `radio` は `value=` の値が違えば別のコントロールである。ほかのコントロールは、同じように書かれていれば、`id=` の値や、`bind=` の `[…]` が指す要素が変わっても同じ要素のままである。`input(bind=rows[at].title)` は `at` が変わってもそうである。どの要素を指すかを数えるのは、`for` が描き、`{key: …}` の名前がない行の中だけである。リストの別の要素を表示するように patch された行の中にあるのは、別のコントロールである。`{key: …}` のある行は番号が変わっても同じ行であり、`[…]` はその番号かもしれないので数えない。
+
+`<select>` にもほかと同じく focus が戻るので、reorder / bailout パスでもピッカーへの focus は復元される（open dropdown の状態は復元不能で、それは [§10.3.11](#_10-3-11-要素同一性を保った-reconciliation-190) の patch パス側の保証）。
 
 pass が新しく表示した `auto-focus` のコントロールは、実行中の reducer がなくなったところでフォーカスを取り、復元したフォーカスより優先する（[フォーム §5.3.3](./forms.md#_5-3-3-auto-focus)）。pass が作り直したコントロールがそれまで表示されていたかどうかは、その tile、`id`、束縛先、置かれた場所で決める。
 
 ### 10.3.10 安定タイル identity
 
 compiler↔runtime のタイル木コントラクトが keyed reconcile 用のインスタンス
-identity フィールドを持つ（#187 で diff カーネルを、#188 で end-to-end 配線）:
+identity フィールドを持つ（#187 で diff カーネルを、#188 で end-to-end 配線）。
+`written` は、そのコントロールがプログラムの書いたどのコントロールかを表す（[§10.3.9](#_10-3-9-focus-復元)）:
 
 ```ts
 type TileNode = (/* … kind variants … */) & {
@@ -267,6 +304,7 @@ type TileNode = (/* … kind variants … */) & {
   readonly alike?: string;
   readonly place?: string;
   readonly row?: { readonly at: string; readonly shown: string };
+  readonly written?: number;
 };
 ```
 
@@ -286,10 +324,10 @@ type TileNode = (/* … kind variants … */) & {
   項目 2）。
   どちらも欠く子が 1 つでもあれば、
   #187 以前と同じ構造 diff（位置 + `kind` + データプロップ等価、length 変化 →
-  再構築）にフォールバックする。key 付きの子か、出入りするときに transition を
-  再生する子を含む container では、コンパイラが残りのすべての子に `place` を書く
-  （**コンパイラの emit** の項目 5）。したがってコンパイルされたプログラムで
-  構造 diff をたどるのは、そのどちらも含まない container だけである。
+  再構築）にフォールバックする。子が出入りしうる container では、コンパイラが残りの
+  すべての子に `place` を書く（**コンパイラの emit** の項目 5）。したがって
+  コンパイルされたプログラムで構造 diff をたどるのは、子の数がいつも同じ container
+  だけである。
 - **構造 diff も親ごとに all-or-nothing である。** 残る 2 つの離脱条件 —
   子リストの穴と、要素マッピングを持たない旧子 — は、**子を 1 件も適用する前に**
   リスト全体について決着させる。したがって親は「全ての子を reconcile する」か
@@ -503,13 +541,16 @@ type TileNode = (/* … kind variants … */) & {
    key をそのまま保つ。
 4. **`TileWhen` / `TileIf` / `TileMatch`** は透過。タイルを emit する分岐に
    暗黙 key を素通しで伝える。
-5. **key を持つ子の隣にある key の無い子** は `place` を持つ。書かれた container と、
+5. **子が出入りしうる container にある key の無い子** は `place` を持つ。書かれた container と、
    そこに書かれた子のうち何番目か（0 から数える。項目 3 がリストの key の先頭に置く
-   番号と同じ）である。対象は、`for` が描くもの、`{key: …}` を持つタイル、または条件で出入りする
-   子の隣で `transition` を持つタイルを含む container で、それがその場に書かれていても、分岐の中でも、そこで呼ばれるタイルの中でもよい。
+   番号と同じ）である。対象は、`when`、`for` が描くもの、`{key: …}` を持つタイルのどれかを含み、
+   子が 2 つ以上書かれた container と、条件で出入りする子の隣で `transition` を持つタイルを含む
+   container で、それがその場に書かれていても、分岐の中でも、そこで呼ばれるタイルの中でもよい。
    `column(heading("items"), for x in xs text(x.show))` では見出しを place で、行を
    key で見分けるので、`xs` の並べ替えは行を動かし、挿入は行を 1 つ足し、見出しは
-   そのまま残る。place は描かれた子ではなく書かれた子を数えるので、何も描かない
+   そのまま残る。`column(NameField, when(error != "", text(error)))` では、メッセージが
+   出入りしても入力欄は同じ要素のままで、カーソル、変換中の文字、取り消し履歴を保ち、
+   そのための key を書く必要はない。place は描かれた子ではなく書かれた子を数えるので、何も描かない
    `when` が後ろの子の番号をずらすことはない。place は container も名指すので、ある
    分岐の `column` が別の分岐の `column` のあった場所に描かれても、一方の子が他方の子の
    要素を引き継ぐことはなく、あるタブで開いた `details` が次のタブで開いて現れることも
@@ -586,7 +627,7 @@ renderer が `WeakMap<HTMLElement, Handlers>` に現在の handler を格納し�
 一度も持たない tile には何も張らない。
 
 **value 書き込みのガード**  テキスト入力（`input`, `textarea`, `editable`）は
-`.value === newNode.value`（`editable` は `textContent`）のときは代入を skip
+フィールドがすでに `newNode.value`（`editable` は `newNode.text`）を表示しているときは代入を skip
 （typing 中のキャレット reset を回避）。加えて `compositionstart` から
 `compositionend` の間は書き込み自体を skip する — JP/CN/KR IME で候補ウィンドウ
 表示中に上書きすると変換候補が中断され失われるため。slider は
@@ -639,7 +680,7 @@ throw が漏れれば `location: "reconcile"` の panic として記録されツ
 | reason | 証拠 | 失われたもの |
 |---|---|---|
 | `no-patcher` | — | タイルの data prop が変わったが、その kind に patcher が登録されていないため subtree ごと再構築した。その要素の focus / キャレット / `<select>` の open 状態 / `<video>` の再生位置が失われる。 |
-| `child-count-change` | `oldCount`, `newCount` | key を持つ子が 1 つも無い子リストの長さが変わったため親を再構築した。どれかの子に `key` を付けると、残りの兄弟も place で見分けられる（[§10.3.10](#_10-3-10-安定タイル-identity)）のでこの制限は外れ、keyed matcher が insert / remove / reorder を越えて無関係な兄弟に触れずに済む。片側が空になる変化では出ない — その境界は key の有無に関係なく親を保つ（[§10.3.10](#_10-3-10-安定タイル-identity)）。 |
+| `child-count-change` | `oldCount`, `newCount` | `key` も `place` も無い子リストの長さが変わったため親を再構築した。コンパイラは 1 つの container の子が出入りしうるところすべてに `place` を書く（[§10.3.10](#_10-3-10-安定タイル-identity)）ので、コンパイルされたプログラムでこれが起きるのは、`if` の分岐のように container が同じ kind の別の container の場所に来たときであり、ホストが組んだタイルツリーでは、key の無いリストの長さが変わるたびに起きる。片側が空になる変化では出ない — その境界は key の有無に関係なく親を保つ（[§10.3.10](#_10-3-10-安定タイル-identity)）。 |
 | `child-hole` | `index` | children 配列に空スロットがあった。Kumiki の codegen は nil を潰すので、これはホストが組んだタイルツリーからしか到達しない。兄弟を 1 件も適用する前に報告される（[§10.3.10](#_10-3-10-安定タイル-identity)）ので、このレンダがしたことは親の再構築だけである。 |
 | `child-unmapped` | `index`, `childKind` | 旧 child がノード → 要素マップに存在しなかった。つまり親のレンダラが `ctx.render` を通さずに子を組んでいる。見つからないものは再利用できないので、その親は毎レンダ再構築される。`child-hole` と同じく、兄弟を 1 件も適用する前に報告される。 |
 | `wrapped-children` | `index`, `childKind` | 全ての子が `key` か `place` を持っていたが、親のレンダラが子を直下に置かず包んでいる（[§10.3.10](#_10-3-10-安定タイル-identity)）ため、keyed matcher が辞退して構造 diff が走った。ホスト製レンダラだけに起きる。それ自体は何も再構築せず、失われるのは subtree ではなく「並べ替えを越えた要素同一性」である。 |
@@ -820,7 +861,7 @@ reducer が完了すると、emit された effect 集合がディスパッチ�
 
 この emit については、どちらのパスでも `effect-start` を記録せず、したがって `effect-cancel` も記録しない。policy（[§10.4.3](#_10-4-3-policy-処理)）は effect の性質であり、effect が無ければ emit を遅らせるものも無い。emit は dispatcher に届いたその場で報告され、それを所有する episode はその時点で開いているもの — 発火元の episode、または effect の結果が `.ok` / `.err` reducer のために開き直したもの — である。`app.init` からの emit は拒否された capability と同じ扱いになる：live パスでは episode が無く（`episode-id: None`）、サーバ側では bootstrap episode に記録される。
 
-標準 effect（[stdlib.md §2.6](./stdlib.md#_2-6-標準-effect)）は、live パスでは `app.effects` のキーである。mount は何かを dispatch する前に、そのビルドが含むものをそこに登録する。標準 effect はどれもページ（そのコンソール、場所、スクロール位置、オーバーレイ）に働くので、サーバパスは 1 つも登録しない。`app.init` の連鎖での標準 effect の emit はそこに項目を見つけられないが、報告されない — それはそのパスが実行しない effect を名指しているのであって、欠けた effect を名指しているのではない。ブートストラップエピソードはそれを `deferred` に持ち（[§10.6.1](#_10-6-1-ssr)）、snapshot を hydrate するページがそれを実行する（[§10.6.2](#_10-6-2-hydration)）。hydrate せずに配信しただけのページは 1 つも実行しない。
+標準 effect（[stdlib.md §2.6](./stdlib.md#_2-6-標準-effect)）は、live パスでは `app.effects` のキーである。mount は何かを dispatch する前に、そのビルドが含むものをそこに登録する。標準 effect はどれもページ（そのコンソール、場所、スクロール位置、オーバーレイ）に働くので、サーバパスは 1 つも登録しない。`app.init` の連鎖での標準 effect の emit はそこに項目を見つけられないが、報告されない — それはそのパスが実行しない effect を名指しているのであって、欠けた effect を名指しているのではない。このパスは、ページだけが持つもの、つまり `nav.*`・`log.write`・`notification.show`・`clipboard.write`・`geo.read` に対するプログラム自身の effect も、`renderToString` がその capability の provider を渡されていない限り実行しない。ページに任せた emit を取り消す `http.cancel` も、その emit と一緒に任せる。ブートストラップエピソードはこれらをすべて `deferred` に持ち（[§10.6.1](#_10-6-1-ssr)）、snapshot を hydrate するページがそれを実行する（[§10.6.2](#_10-6-2-hydration)）。hydrate せずに配信しただけのページは 1 つも実行しない。
 
 コンパイラはどの effect も名指さない emit を拒否する（[E0104](./errors.md#e0104-undef-effect-init-not-effect-call)）ので、そのような emit が dispatcher に届く経路は 4 つである。標準 effect のインストーラを省いた `mountCore` ホスト — `builtins` に `installToast` や `installConfirm` を含めない、あるいは `navigate`・`navigate-replace`・`navigate-back`・`scroll-to` のための `routing` を渡さないもの — は、正しくコンパイルされたプログラムがここに到達する唯一の経路であり、live パスでだけ起こる。残りの 3 つは、ホストが組み立てた `AppShape`、codegen 後に書き換えられた `effects` マップ、そして effect を落としながらその emit を残してしまう codegen やプラグインのバグである。
 
@@ -846,9 +887,17 @@ step が付く episode は、いま開いている episode ではなく、その
 | `latest` | 同名の走行中 effect を cancel、新規を開始 |
 | `latest-per-key(k)` | (effect-name, key) 単位で同上 |
 | `queue` | FIFO で逐次実行 |
-| `debounce(d)` | 同名の呼び出しを d ms 待って最後だけ実行 |
+| `debounce(d)` | 同名の呼び出しを d ms 待って最後だけ実行。読み取りだけの effect なら、launch するときに同名の走行中 effect を cancel し、その結果はどの reducer にも届かない |
 | `throttle(d)` | 同名で d ms 以内の追加呼び出しを破棄 |
 | `once` | 既に見た in と `==` である呼び出しを破棄 |
+
+**アプリが止まるとき、policy はリクエストを待たせない。** 待たせても、後で launch するアプリがもう無いからである。
+
+- `app.stop` の reducer が emit したものはすぐに launch される。`debounce` はタイマーを置かず、`queue` は前のエントリを待たず、`throttle` は開いている時間枠を理由に捨てない。`once` は、既に見た `in` をこのときも捨てる。
+- `debounce` のタイマーか `queue` がまだ抱えている `storage.write` と `session.write` は、これらの reducer の直前に launch される。同じキーに reducer が書いた値が残るようにするためである。`app.stop` の reducer の有無によらず、ブラウザが `pagehide` を発火したときと、アプリを dispose するときにも launch される。組み込みのハンドラは呼ばれたその場で値を保存するので、ページが無くなるまでに保存が済む。
+- それ以外の capability の待機中のリクエストは launch されない。途中で切れるか、もう無いページから届くことになるからである。ページとともに、またはアプリの dispose で終わる（[§10.4.7](#_10-4-7-dispose)）。それでも送るには、`app.stop` の reducer から emit する。
+
+どの effect が読み取りだけかと、各 policy で実行中のリクエストがどうなるかは [http.md §6.4.2](./http.md#_6-4-2-what-a-policy-does-with-a-running-request) にある。
 
 `once` では、2 つの emit の入力が `==`（[言語 §1.9.4](./language.md#_1-9-4-演算子の型)）であるとき、それらは同じ `in` を運ぶ。レコードのフィールドや Map のエントリを別の順序で書いたものは同じ `in` であり、名前・サイズ・型が同じ 2 つの選択された File は 2 つの `in` であり、`Infinity` を持つ入力と `-Infinity` を持つ入力も 2 つである。`NaN` である入力や、フィールド・要素・ペイロード・`Map` の値に `NaN` を持つ入力は、自身を含むどの入力とも `==` でないので、破棄されることがない。emit のたびに `{k: 0.0 / 0.0}` を書いたもののように別々に作られた 2 つでも、`{k: 0.0 / 0.0}` を持つ slot を 2 回 emit したものでも同じである。`Map` のキーにある `NaN` は格納されているキーとして比較されるので、`0.0 / 0.0` をキーとする `Map` は再び来たときに破棄される。`Decoder` には `==` が無い（[言語 §1.9.4](./language.md#_1-9-4-演算子の型)）ので、`Decoder` を持つ `in` はその `Decoder` であるチェックで比較される。`Decoder.Json(T)` が名指す `T` ごとに 1 つ、型を名指さない `Decoder.Json` すべてで 1 つなので、`{key: "k", decode: Decoder.Json("a")}` と `{key: "k", decode: Decoder.Json("b")}` は 1 つの `in` である。`Set` は `==` と同じく、格納されているキーとして比較される。消費された `in` はアプリが動いている間すべて保持され、emit はそれらと順に比較される。`in` はそれを運ぶ最初の emit で消費される。そのリクエストが実行されても、拒否されても（[§10.4.2](#_10-4-2-capability-check)）、キャンセルされても同じであり、その `in` の以後の emit は破棄される。唯一の例外は、`effect-start` を記録するときに throw したリクエストである（[§10.4.5](#_10-4-5-delivery-of-results)）。その throw はホストの logger の失敗であってリクエストの結果ではないので、何も消費せず、その `in` の次の emit が launch される。
 
@@ -881,18 +930,18 @@ effect 完了時、結果を `<effect-name>.ok($value, $input)` / `<effect-name>
 | `session.*` | `window.sessionStorage` |
 | `indexed.*` | IndexedDB API |
 | `nav.*` | History API |
-| `clipboard.*` | Clipboard API |
+| `clipboard.write` | Clipboard API |
+| `geo.read` | Geolocation API |
 | `notification.show` | 組み込み tile (toast/confirm/modal) |
-| `analytics.*` | hook (アプリ起動時に `app.analytics` で実装注入) |
-| `log.*` | `console.*` + 任意 hook |
-| `crypto.*` | Web Crypto API |
-| `media.*` | MediaDevices API |
-| `geo.*` | Geolocation API |
-| `socket.*` | WebSocket |
+| `log.write` | `console.log` |
+| `analytics.send` | `app.analytics`。`provider: "console"` はイベントを `console.log` に書き、`"noop"` は捨てる。無ければホストの provider が必要 |
+| `clipboard.read`, `crypto.*`, `media.*`, `socket.*` | ホストの provider が必要（[標準 capability](./stdlib.md#_2-5-standard-capabilities)） |
+
+`nav.*`・`log.write`・`notification.show` に対するプログラム自身の effect には、その capability の標準 effect と同じように答える。invoke が受け取る registry は、`caps.provider(cap)` にホストの provider で答え、無ければ、マウントが登録したその標準 effect のハンドラで答える。
 
 ### 10.4.7 dispose
 
-アプリを dispose する（最後のビューを dispose する、[§10.9](#_10-9-ランタイム-api-埋め込み用)）と、dispatcher がまだ抱えている effect はすべて終わる。まだ発火していない `debounce` タイマーと、まだ始まっていない `queue` のエントリは launch されない。すでに launch された effect は、invoke がまだ走っていても、`retry=` の試行間で待機していても（[§10.4.4](#_10-4-4-retry)）、シグナルを通じて abort される。キャンセルによってすでに abort されたがまだ結果が戻っていない effect も同様である。これらはそれぞれ、自分の `effect-start` を確保した episode に `effect-cancel` step（`targetId = <effect-name>`）を残し、その episode は status を変えずに、`effect-end` なしで、`dispose` が返る前に commit する。例外は、effect を launch する dispatch の最中に invoke がアプリを dispose した場合である。その episode はまだ開いているので、その dispatch が終わるときに commit し、それより後に reducer が emit したものは launch されない。これらの commit のどれかでロガーのフック（`onCommit` または `onEpisode`、[§10.5.2](#_10-5-2-episode-store)）が throw しても、残りは commit し、すべての episode は渡される。ダイアログを閉じる、リスナーを外すといった dispose のほかのステップも同じく、前のステップが throw しても実行される。したがってどちらの場合もアプリはアンマウントされ、その shape はもう一度 mount できる。`dispose` はその後、自身が return する前に行った commit がそれぞれ throw したものも含めて、1 つの throw をそのまま、または各 throw を投げられた順に持つ 1 つの `AggregateError` を投げる。throw した `mount` も、throw が出る前に同じようにアプリを dispose する（[lifecycle.md §7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount)）ので、`app.init` と mount が実行した reducer が emit したリクエストもここで終わる。ただしその間の throw は投げ直さず、1 つずつ報告する。
+アプリを dispose する（最後のビューを dispose する、[§10.9](#_10-9-ランタイム-api-埋め込み用)）と、まず待機中のストレージ書き込みが launch され（[§10.4.3](#_10-4-3-policy-処理)）、次にほかのすべてがそろっているうちに `app.stop` の reducer が実行され（[ライフサイクル §7.1.2](./lifecycle.md#_7-1-2-app-stop)）、それから dispatcher がまだ抱えている effect はすべて終わる。それ以外の、まだ発火していない `debounce` タイマーと、まだ始まっていない `queue` のエントリは launch されない。すでに launch された effect は、invoke がまだ走っていても、`retry=` の試行間で待機していても（[§10.4.4](#_10-4-4-retry)）、シグナルを通じて abort される。キャンセルによってすでに abort されたがまだ結果が戻っていない effect も同様である。`app.stop` の reducer が emit したリクエストと、アプリが止まるときに launch されたストレージ書き込みは、試行の途中では abort されない。その試行はアプリが無くなっても続き、`retry=` による次の試行は行われない。これらはそれぞれ、自分の `effect-start` を確保した episode に `effect-cancel` step（`targetId = <effect-name>`）を残し、その episode は status を変えずに、`effect-end` なしで、`dispose` が返る前に commit する。例外は、effect を launch する dispatch の最中に invoke がアプリを dispose した場合である。その episode はまだ開いているので、その dispatch が終わるときに commit し、それより後に reducer が emit したものは launch されない。これらの commit のどれかでロガーのフック（`onCommit` または `onEpisode`、[§10.5.2](#_10-5-2-episode-store)）が throw しても、残りは commit し、すべての episode は渡される。ダイアログを閉じる、リスナーを外すといった dispose のほかのステップも同じく、前のステップが throw しても実行される。したがってどちらの場合もアプリはアンマウントされ、その shape はもう一度 mount できる。`dispose` はその後、自身が return する前に行った commit がそれぞれ throw したものも含めて、1 つの throw をそのまま、または各 throw を投げられた順に持つ 1 つの `AggregateError` を投げる。throw した `mount` も、throw が出る前に同じようにアプリを dispose する（[lifecycle.md §7.1.6](./lifecycle.md#_7-1-6-tile-mount-tile-unmount)）ので、`app.init` と mount が実行した reducer が emit したリクエストもここで終わる。ただしその間の throw は投げ直さず、1 つずつ報告する。
 
 それ以降、アプリが launch したものは結果を届けない。アプリの dispose 後に答えた invoke は、abort を無視したものも含めて、`.ok` / `.err` reducer に届かず、step も残さず、未処理エラーとしても報告されない。したがって `dispose` が返った時点で、アプリが launch したすべての effect の episode は、アプリが止めたところで終わった形で commit 済みである。結果をログから取る replay（[§10.5.3](#_10-5-3-replay)）は、キャンセルされた effect の結果をログに見つけず、アプリが受け取らなかった結果を届けることはない。
 
@@ -996,7 +1045,7 @@ replay は、記録された実行がテキストを持っていたところで 
 **cancel の帰属。** `effect-cancel` step は、何かが解放されたこと、または `http.cancel` が解放するものを見つけなかったことを記録するもので、書かれる場所は 2 つある：
 
 - `http.cancel` の emit（[http.md §6.4](./http.md#_6-4-cancellation)）がその id の指すものを解放した場合、それを emit した episode に `{"kind": "effect-cancel", "targetId": <EffectId>}` を記録する。解放とは次の 3 つのいずれかである：進行中のリクエストを abort した、まだ待機中の `queue` エントリを取り除いた、まだ保留中の `debounce` タイマーをクリアした。最後のものには、置き換えたリクエストを解放している emit がまだ設定していないタイマーも含まれる（[§10.4.5](#_10-4-5-delivery-of-results)）。リクエストは launch から結果が届くまで進行中であり、`retry` の試行間の待ちもこれに含まれる。その結果が走らせる reducer はその後に来るので、それらがその id に emit する cancel は、もう終わったリクエストに当たる。`targetId` は cancel が名指した id であり、その id が吸収によって別のリクエストに届いた場合も変わらない：policy が捨てた emit の id への cancel はそれを吸収したリクエストを abort し、step は捨てられた emit の id を名指す。abort されたリクエスト自身の id は step のどこにも現れない。何も解放しなかった cancel は、同じ step に `"released": false` を付けて記録する：`{"kind": "effect-cancel", "targetId": <EffectId>, "released": false}`。名指しているのは、どのリクエストも走っていない id、既に完了したリクエストの id、`EffectId.none`（`targetId` は `""`）、policy が捨てた emit の id（それを吸収したリクエストが既に終わった後）、そしてウィンドウがまだ開いている完了済みの `throttle` リクエストの id — ウィンドウマーカーは保留中の launch ではなく、cancel はそれを残す — のいずれかである。したがってログは、cancel effect の名前だけを持つ reducer step の `emits` と違って、cancel がどの id を名指したかを語る：`""` は一度も捕まえなかった id であり、それ以外は誤った id か、遅すぎた cancel である。`released` のない step は何かを解放している。このフィールドができる前に書かれたログの step も、すべてそうである。abort されたリクエストの `.err`（`message: "aborted"`）は、そのリクエストを開始した episode に着地する。
-- 確保された後、実行前に捨てられた launch は、その `effect-start` を確保した episode に `{"kind": "effect-cancel", "targetId": <effect-name>}` を記録し、その episode を確定させる：後続の emit に置き換えられた、または cancel でクリアされた `debounce` タイマー、cancel が取り除いた `queue` エントリ、アンマウント時にまだ保留中の launch、capability check が拒否した遅延 launch（[§10.4.2](#_10-4-2-capability-check)）がこれにあたる。したがって、すでに設定されたタイマーをクリアする、または `queue` エントリを取り除く cancel は両方の step を書く：launch を確保した episode に 1 つ、cancel を emit した episode に 1 つである（1 つの reducer が両方を行ったときは同じ episode）。置き換えたリクエストをまだ解放している emit への cancel は後者だけを書く。その emit はまだ `effect-start` を確保していないからである。logger が `effect-end` を記録する前に throw したために `effect-end` が記録されなかったリクエスト（[§10.4.5](#_10-4-5-delivery-of-results)）も、`panic` step の後に同じ step を記録し、同じように episode を確定させる。
+- 確保された後、実行前に捨てられた launch は、その `effect-start` を確保した episode に `{"kind": "effect-cancel", "targetId": <effect-name>}` を記録し、その episode を確定させる：後続の emit に置き換えられた、または cancel でクリアされた `debounce` タイマー、cancel が取り除いた `queue` エントリ、アンマウント時にまだ保留中の launch、capability check が拒否した遅延 launch（[§10.4.2](#_10-4-2-capability-check)）がこれにあたる。`debounce` のもとで、実行中に新しい読み取りに置き換えられた読み取り（[http.md §6.4.2](./http.md#_6-4-2-what-a-policy-does-with-a-running-request)）も同じ step を記録する。したがって、すでに設定されたタイマーをクリアする、または `queue` エントリを取り除く cancel は両方の step を書く：launch を確保した episode に 1 つ、cancel を emit した episode に 1 つである（1 つの reducer が両方を行ったときは同じ episode）。置き換えたリクエストをまだ解放している emit への cancel は後者だけを書く。その emit はまだ `effect-start` を確保していないからである。logger が `effect-end` を記録する前に throw したために `effect-end` が記録されなかったリクエスト（[§10.4.5](#_10-4-5-delivery-of-results)）も、`panic` step の後に同じ step を記録し、同じように episode を確定させる。
 
 #### 10.5.1.1 bootstrap の episode（SSR の hydration） {#_10-5-1-1-bootstrap-episode-ssr-hydration}
 
@@ -1005,9 +1054,9 @@ replay は、記録された実行がテキストを持っていたところで 
 - `trigger.kind = "ssr.hydrate"`、`trigger.target = <最初の route の path>`。
 - `steps` はサーバ側で実際に起きた実行を写す：`app.init` の emit はそれぞれ `effect-start` / `effect-end` の対を生み、対応する `{effect, outcome}` の reducer は `reducer` step（`slot-diffs` から `volatile` な slot を除いたもの）を加え、最後の `signal-update` が、変わった `volatile` でない slot を挙げる。合成された `ssr.bootstrap` step は無い —— 連鎖は通常の episode の文法のままなので、replay のツールはそのまま動く。
 - 対を生まない emit が 2 つある。1 つは capability check が拒否する emit（[§10.4.2](#_10-4-2-capability-check)）である：パスは `effect-start`、拒否を載せた `panic` step、`effect-cancel`（`targetId = <effect-name>`）の順に記録し、何も実行しない。読み手は、この対の無い start を、ログの切り詰めや、まだ実行中の effect と受け取ってはならない（MUST NOT）—— episode は完結しており、emit は実行されなかった。理由は `panic` step が述べ、それが episode を `status: "panic"` にする。ライブの dispatcher も、遅延 policy のもとでの拒否には同じ 3 つの step を同じ順で書く。そこでは dispatcher もトークンを確保しているからである。既定の policy では確保する前に戻るので、`panic` step だけが残る。どちらの側も拒否を報告し、その step があるところではどこでも `status` は `"panic"` である。もう 1 つは `app.effects` のどの effect も名指さない emit（[§10.4.1](#_10-4-1-acceptance)）である：開始する effect が無いので、パスは前に `effect-start` も後に `effect-cancel` も置かず `panic` step だけを記録する —— ライブの dispatcher も同じである：effect が無ければ、それを遅延させる policy も無い。
-- このパスが実行しない標準 effect の emit（[§10.4.1](#_10-4-1-acceptance)）は、step をまったく記録しない。代わりに episode がそれを `deferred` に載せる：`steps` と並ぶ `{"effect": <name>, "args": [<入力>]}` のリストで、`navigate-back()` のように入力なしで emit された effect では `args` は空である。並びは連鎖が emit した順であり、emit したのが `app.init` のエントリでも、その結果で走った reducer でも変わらない。1 つも emit しなかった連鎖は `deferred` を持たず、ほかの episode も持たない。
+- このパスがページに任せる emit、つまり標準 effect の emit、ページだけが持つものに対する effect の emit、そしてそれらを取り消す emit（[§10.4.1](#_10-4-1-acceptance)）は、step をまったく記録しない。代わりに episode がそれを `deferred` に載せる：`steps` と並ぶ `{"effect": <name>, "args": [<入力>]}` のリストで、`navigate-back()` のように入力なしで emit された effect では `args` は空である。並びは連鎖が emit した順であり、emit したのが `app.init` のエントリでも、その結果で走った reducer でも変わらない。reducer が `EffectId` を取っておいた entry（`let id = emit locate()`）はその隣に `"id"` を持ち、ページはその id で effect を走らせるので、取っておいた id による取り消しが届く。`latest` と `latest-per-key` では id が何であるかを policy が決めるので、entry は `"id"` を持たない。1 つも emit しなかった連鎖は `deferred` を持たず、ほかの episode も持たない。
 - ページを配信する描画は連鎖の最後の段である：episode の内側で走り、episode はその後に commit する。何も panic しない描画は何も加えない。描画の中で `error-boundary` が捕捉した panic は、それぞれ連鎖の step の後に `panic` step を加え（`category: "tile-render"`、`location` は fallback に渡されるもの、`handled: true` —— [§10.5.1](#_10-5-1-structure-of-an-episode)）、episode を `status: "panic"` にする。HTML で配信される fallback は、bootstrap の id を `episode-id` として持つ（[lifecycle.md §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)）。どの境界も捕捉しない描画の panic はここには記録されない：throw として `renderToString` から抜ける。
-- **ページに配信されるのは、ページが見せない値を持たない写しである。** effect の答えはサーバーが読んだものであり、reducer がそこから名前だけを残したユーザーの行全体のこともある。入力も認証情報を運びうる。そのため、snapshot の episode と、`renderToString` がそれと並べて返す `bootstrapEpisode` では、`effect-start` は `args` を、`effect-end` は `value` を、`reducer` と `panic` の step は `env-reads` を、`panic` step は `stack` と `cause` を持たず、`steps` と並ぶ `"withheld": true` がそのことを示す。ページが必要とするものは残る：各 step の名前・順序・結果の種類、panic の `message` と `location`、snapshot が運ぶものである各 slot の最後の書き込み、そしてページが実行する `deferred` の effect の `args` である。連鎖が 2 回以上書いた slot は、写しの `slot-diffs` では、最後に書いた step の上に 1 つだけ現れ、その `before` は最初の書き込みが見つけた値である。訪問者に読まれてはならないものを、これらに書いてはならない。
+- **ページに配信されるのは、ページが見せない値を持たない写しである。** effect の答えはサーバーが読んだものであり、reducer がそこから名前だけを残したユーザーの行全体のこともある。入力も認証情報を運びうる。そのため、snapshot の episode と、`renderToString` がそれと並べて返す `bootstrapEpisode` では、`effect-start` は `args` を、`effect-end` は `value` を、`reducer` と `panic` の step は `env-reads` を、`panic` step は `stack` と `cause` を持たず、`steps` と並ぶ `"withheld": true` がそのことを示す。ページが必要とするものは残る：各 step の名前・順序・結果の種類、panic の `message` と `location`、snapshot が運ぶものである各 slot の最後の書き込み、そしてページが実行する `deferred` の effect の `args` である。`args` は入力の全体であり、`map-request` がリクエストに入れなかったものも含む。ページは結果の reducer にその入力を渡すからである。連鎖が 2 回以上書いた slot は、写しの `slot-diffs` では、最後に書いた step の上に 1 つだけ現れ、その `before` は最初の書き込みが見つけた値である。訪問者に読まれてはならないものを、これらに書いてはならない。
 - **ページのログは、サーバーのログが伏せるものを伏せる。** `deferred` の effect の `args` が volatile なテキストを持つとき、写しはその横でそれぞれのテキストを挙げる：`"volatile": ["t-81f3"]`。ページは effect を `args` のまま走らせる。ページのログは、その一覧を除いた bootstrap を残し、そこでも、その後のどの episode でも、挙げられた各テキストの代わりに `"[volatile]"` を置く。
 - episode の全体は、どのログとも同じく volatile なテキストを伏せたうえで（[§10.5.1](#_10-5-1-structure-of-an-episode)）、`onEpisode` オプション `renderToString(app, {onEpisode: (episode) => …})` が、描画のたびに 1 回、サーバーの手元に残すログのために渡す。`kumiki replay` が連鎖をもう一度走らせるのは、こちらの episode である（[§10.5.3](#_10-5-3-replay)）。
 
@@ -1102,13 +1151,14 @@ kumiki replay <input.kumiki> --from-log <log> --until-step 5  # 観測した 5 �
   - ルートを持つアプリには、ルーティングモジュールを渡す：`renderToString(app, { route, routing })` とし、`routing` は `@kumikijs/runtime` から import する。パラメータ・ワイルドカード・`sub-routes` をマッチするのはこのモジュールである。なければマッチするのは書かれたとおりのパスのパターンだけで、`"/posts/:id"` に対する `/posts/42` のようなほかのパスは、not-found のページとして配信される。
 - slot 初期値は `app.init` で emit した effect の結果を含めても良い（hydration 時に再実行しない）
 - ページを配信する描画は、`app.init` の因果連鎖をまとめたブートストラップエピソード（`trigger.kind = "ssr.hydrate"`）の最後の段であり、その episode の内側で走って、episode は描画の後に commit される。何も panic しない描画は何も足さない。描画中に `error-boundary` が捕捉した panic は、そのそれぞれが連鎖の step の後に `panic` step（`category: "tile-render"`、`location` は fallback に渡されるもの、`handled: true` — [§10.5.1](#_10-5-1-structure-of-an-episode)）を足し、episode を `status: "panic"` にする。HTML に配信される fallback は、そのブートストラップエピソードの id を `episode-id` として持つ（[lifecycle.md §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)）。どの境界も捕捉しない描画 panic はここには記録されず、`renderToString` から throw として抜ける。
-- **配信される HTML は、クライアントが塗るのと同じインラインスタイルを持つ**：tile の要素と、その kind 自身のレイアウト（`column` の flex 軸、`card` のボックス寸法、`grid` のトラック）、および prop が対応付けるプロパティ（`gap` / `align` / `justify` / `pad` / `max-w` / `bg` / `radius` / `style`、テキスト tile では `color` / `size` / `weight` / `strike`）。これが無いと初期描画ではすべてのコンテナがブロックとして並び、hydration が終わった瞬間にページがリフローする — SSR が取り除くはずのレイアウトシフトそのものである。
-  - **レスポンシブ**値（`{base, sm, md, …}`）は `base` に畳まれる：ブレークポイントはビューポートについての問いであり、サーバにビューポートは無い。
-  - **配信されない**のは、インライン宣言では運べないもの：`transition` と状態のブロック（`hover: {…}`、[スタイル §4.7](./style.md#_4-7-状態スタイル-hover-focus-etc)）、`motion` 層は注入された CSS に紐づき、hydration 時にクライアントが付ける。`popover` を `placement` の側に置く規則も同じである。イベントハンドラ・フォーカス状態・解決済みの `icon` SVG も同様 — プレースホルダはレンダラが書くのと同じ要素・同じ属性だが、クライアントがパスを解決するまでは空でサイズも無いので、icon の到着は後続を動かす。テーマのスタイルシートが塗るものも同じ理由で配信されない：`card` の面・境界・影、`button` / `input` / `link` のリングはクライアントがマウント時に注入する規則であり、サーバはそれらを欠いた箱を配信する。
+- **配信される HTML は、クライアントが塗るのと同じインラインスタイルを持つ**：tile の要素と、その kind 自身のレイアウト（`column` の flex 軸、`grid` のトラック）、および prop が対応付けるプロパティ（`gap` / `align` / `justify` / `pad` / `max-w` / `bg` / `radius` / `style`、テキスト tile では `color` / `size` / `weight` / `strike`）。これが無いと初期描画ではすべてのコンテナがブロックとして並び、hydration が終わった瞬間にページがリフローする — SSR が取り除くはずのレイアウトシフトそのものである。
+  - ランタイムの既定値のうち `class` で変えられるもの（`card` の余白など、[スタイル §4.1](./style.md#_4-1-方針)）は、インラインではなく規則なので、`html` はそれを持つ `<style>` で始まる。その後ろに、配信する slot が指す theme の規則、つまり tile の見た目（[スタイル §4.2](./style.md#_4-2-design-tokens)）と `body` に塗るものが続く。大きなページの一部分で、mount に `styleHost` を渡すアプリは、その要素のセレクターを渡して `renderToString(app, {styleHost: "#shop"})` とする。そうすると `body` ではなくその要素に塗る。複数のアプリを配信するページでも、1 つを除くそれぞれに、配信先の要素を渡す。ページの見た目を持つのはそのうちの 1 つだからである（[§10.9.1](#_10-9-1-web-component-embedding-definekumikielement)）。クライアントは同じ規則を `<head>` の先頭に置いており、hydration は配信された DOM の残りと一緒にこの `<style>` を取り除く。自分の CSS をカスケードレイヤーに入れているページは、その前に `<style>@layer kumiki;</style>` を書く。そうすれば、配信された規則に対してもそのレイヤーが勝つ。`renderTileToString(node)` で tile を 1 つだけ描画する側が受け取るのは要素だけなので、その前の `<style>` は自分で書く。`renderStylesToString(app, {styleHost, nonce})` がそれを返す。
+  - **レスポンシブ**値（`{base, sm, md, …}`）か `hidden` を持つ tile のスタイルも、変わり目の幅ごとの規則としてこの `<style>` に入る。サーバにはビューポートが無いので、どれを使うかはページを表示するブラウザが選ぶ（[スタイル §4.5](./style.md#_4-5-responsive)）。`renderTileToString` は tile だけを返し、規則の置き場所が無いので、どのブレークポイントにも達しない幅のスタイルになる。
+  - **配信されない**のは、インライン宣言では運べないもの：`transition` と状態のブロック（`hover: {…}`、[スタイル §4.7](./style.md#_4-7-状態スタイル-hover-focus-etc)）、`motion` 層は注入された CSS に紐づき、hydration 時にクライアントが付ける。イベントハンドラ・フォーカス状態・解決済みの `icon` SVG も同様 — プレースホルダはレンダラが書くのと同じ要素・同じ属性だが、クライアントがパスを解決するまでは空でサイズも無いので、icon の到着は後続を動かす。
 - **配信される要素ツリーはクライアントが組み立てるものと同じ**であり、外側の要素だけが一致するのではない：レンダラが自前の要素を入れ子にする tile は、同じ入れ子で配信される。初期描画のレイアウトを決めるのは要素ツリーであり（平坦なツリーは入れ子のツリーと違う並び方をする）、クローラが読むのもそれである。
-  - `markdown` はレンダラが解釈するのと同じ段落（空行ごとに 1 つ、`white-space: pre-wrap`）として配信される。生のソースを 1 つのテキストノードに入れるのではない。
+  - `markdown` はレンダラがそのテキストを描くのと同じ要素（[標準ライブラリ §2.3.2.1](./stdlib.md#_2-3-2-1-markdown)）として配信される。生のソースを 1 つのテキストノードに入れるのではない。
   - `overlay` は 2 つめ以降の子を、レンダラが組むのと同じ絶対配置のレイヤーで包み、`align` で配置する。
-  - **閉じた** `modal` / `drawer` / `popover` は、空文字列ではなく、レンダラがマウントするのと同じ「存在するが隠れた」ホスト（コンテンツ箱を包む `display: none`）として配信される。サーフェスの開閉は両方の経路でスタイルの切り替えであり、閉じたサーフェスの中身はクローラから読める。（理由は hydration ではない：hydration はどちらの形を配信しても、配信された DOM を丸ごと置き換える — [§10.6.2](#_10-6-2-hydration)。）
+  - **閉じた** `modal` / `drawer` / `popover` は、空文字列ではなく、レンダラがマウントするのと同じ「存在するが隠れた」ホスト（コンテンツ箱を包む `display: none`）として配信される。`modal` は `<dialog>` として配信され、クライアントがマウントした後にモーダルとして開く。サーフェスの開閉は両方の経路でスタイルの切り替えであり、閉じたサーフェスの中身はクローラから読める。（理由は hydration ではない：hydration はどちらの形を配信しても、配信された DOM を丸ごと置き換える — [§10.6.2](#_10-6-2-hydration)。）
   - `check` / `switch` / `radio` はコントロールを包む `<label>` として、`error` はメッセージが入る `<span>` として配信される。
 - 配信された属性が持ち、マウント済み要素が持たないものがフォーム状態である。ただしプロパティが属性へ反映されない場合に限る：`value`（`<option>` と radio のものを除く）/ `checked` / `selected` はクライアントで DOM プロパティとして設定されマークアップには現れないため、配信されたページがそれらを運ぶ手段は属性しかない。`disabled` / `readonly` / `<details open>` は反映される（プロパティ代入が属性を書く）ので、両方の経路で属性として現れ、一致しなければならない。`<option>` と radio の `value` も反映される。どちらも両方の経路でその値のキーになるので、両者は一致しなければならない（[§10.3.8](#_10-3-8-value-matching-of-select)）。
 - レスポンス bundle 構成：
@@ -1132,7 +1182,7 @@ snapshot エンベロープはバージョンを持ち、自身の形を自身�
 - `kumiki` は snapshot のスキーマバージョン（現行は `1`）。別のバージョンを期待するランタイムのクライアントは、snapshot を破棄してフル CSR ブートにフォールバックしなければならない（MUST）。サーバーとクライアントのデプロイがずれても安全に保つためである。
 - `slots` は、宣言に `volatile` 修飾子を持つ slot をすべて除く（[§1.4.1](./language.md#_1-4-1-構文) の修飾子表）：ランタイムは SSR の snapshot 化を永続化と同じシリアライズ境界として扱うので、`volatile` な slot が通信路に書かれることはない。
 - `bootstrap` は `app.init` の因果連鎖をまとめたブートストラップエピソード（[§10.5.1](#_10-5-1-structure-of-an-episode)）、`route` は描画したパス、`renderedAt` は描画した時刻である。`bootstrap` の `slot-diffs` にも同じ `volatile` の除外が掛かり、さらに `bootstrap` は `deferred` の effect の `args` のほかに effect の入力も答えも持たない（`"withheld": true`、[§10.5.1.1](#_10-5-1-1-bootstrap-episode-ssr-hydration)）ので、reducer がそこから `volatile` な slot に移した値も通信路に書かれない。
-- 連鎖が emit した標準 effect は、サーバが実行しない（[§10.4.1](#_10-4-1-acceptance)）ので step を記録しない。代わりに `bootstrap` が `steps` と並ぶ `deferred` に持つ：`{"effect": <名前>, "args": [<入力>]}`（`navigate-back()` のように入力なしで emit した effect では `args` は空）を、`app.init` の entry が emit したか、その結果を受けた reducer が emit したかによらず、連鎖が emit した順に並べたリストである。1 つも emit しなかった連鎖は `deferred` を持たず、ほかのエピソードが持つこともない。
+- サーバがページに任せる effect（[§10.4.1](#_10-4-1-acceptance)）は、サーバが実行しないので step を記録しない。代わりに `bootstrap` が `steps` と並ぶ `deferred` に持つ：`{"effect": <名前>, "args": [<入力>]}`（`navigate-back()` のように入力なしで emit した effect では `args` は空）を、`app.init` の entry が emit したか、その結果を受けた reducer が emit したかによらず、連鎖が emit した順に並べたリストである。1 つも emit しなかった連鎖は `deferred` を持たず、ほかのエピソードが持つこともない。
 
 ### 10.6.2 Hydration
 
@@ -1141,12 +1191,21 @@ hydration の手順は、決まった順に同期で進む。クライアント�
 - クライアント JS が起動
 - 初期 slot snapshot を読み込んで signal graph に反映。反映するのはアプリが宣言した slot と同じ名前の entry だけで、ほかの entry は読み飛ばす：このバージョンのアプリが宣言していない名前（別のバージョンを動かすサーバーが送ったものなど）も、`toString`・`constructor`・`__proto__` のようにどのオブジェクトも継承している名前も同じである。アプリがそうした名前で宣言した slot は、ほかの slot と同じく entry を受け取る。`volatile` な slot は宣言した既定値のままである：サーバーはそれを書かず、このバージョンのアプリが `volatile` と宣言した slot と同じ名前の entry（その slot を `volatile` と宣言しないバージョンを動かすサーバーが送ったものなど）も読み飛ばす
   - snapshot の `kumiki` が `1` でなければ、snapshot を捨ててコールドな CSR 起動を行う。その最初の描画は、hydration を締めくくる描画と同じく配信された DOM を置き換えるので、クライアントの木が配信された木と並ぶことはない。`hydrate` はこれを `served: true` を渡した `mount` として行う。snapshot なしで配信したマークアップの上でコールドに起動するホストも同じようにする。
-- event handler を DOM に attach
-- `app.init` は再実行しない。その結果は snapshot がすでに持っているからである。例外は連鎖が emit した標準 effect で、サーバは 1 つも実行していない：マウントが `app.init` を dispatch する位置、つまり `app.start` の直前に、クライアントは `bootstrap.deferred` の各 entry を、サーバが計算した引数のまま順に dispatch する。それ以外の effect を名指す entry は、その名前を挙げたコンソール警告を出して読み飛ばす。したがって `toast` は開き、`log` は出力され、`navigate` は、マウントしたページを開いたルートから動かすのと同じように、ページをサーバが描画したルートから動かす。それぞれの結果は、その effect 自身の `.ok` / `.err` reducer に届く。パスだけで決まるリダイレクトは静的リダイレクト（[ルーティング §3.10](./routing.md#_3-10-redirects-static)）で書くほうがよい。サーバは描画の前にそれをたどる
+- スクリプトが届くまでに、配信されたコントロールに訪問者が入力したものを控える。配信されたマークアップ自体には handler を付けない。hydration を締めくくる描画が置き換えるからである。したがって、それまでに配信されたボタンを押しても何も実行されない
+- `app.init` は再実行しない。その結果は snapshot がすでに持っているからである。例外はサーバがページに任せた effect（[§10.4.1](#_10-4-1-acceptance)）で、サーバは 1 つも実行していない：マウントが `app.init` を dispatch する位置、つまり `app.start` の直前に、クライアントは `bootstrap.deferred` の各 entry を、サーバが計算した引数のまま順に dispatch する。`http.cancel` の entry は、マウント後と同じく、名指した effect を終わらせる。サーバが任せることのない effect を名指す entry は、その名前を挙げたコンソール警告を出して読み飛ばす。したがって `toast` は開き、`log` は出力され、`navigate` は、マウントしたページを開いたルートから動かすのと同じように、ページをサーバが描画したルートから動かす。それぞれの結果は、その effect 自身の `.ok` / `.err` reducer に届く。パスだけで決まるリダイレクトは静的リダイレクト（[ルーティング §3.10](./routing.md#_3-10-redirects-static)）で書くほうがよい。サーバは描画の前にそれをたどる
 - `app.start` reducer を発火（注意：SSR 中は実行しない、hydration 後のみ）
 - 現在のルートがマッチするすべてのパターン（[ルーティング §3.4](./routing.md#_3-4-ルートライフサイクル)）の `route.enter` を、CSR 起動と同じく `app.start` の後に発火する。ただし、deferred の `navigate` か `app.start` の reducer が emit した `navigate` がすでにルートに入っていれば発火しない
 - したがってクライアントで観測される順序は `app.episodes() = [bootstrap, app.start のエピソード, route.enter のエピソード..., ユーザー操作のエピソード...]` である。`route.enter` のエピソードは連鎖が走らせる reducer ごとに 1 つで、親のものが先に来る。deferred の effect が dispatch されるときに走らせる reducer のエピソードは、bootstrap と `app.start` のエピソードの間に開く：`navigate` の `route.leave` と `route.enter` の reducer（このとき初期ルートの `route.enter` のエピソードは後に続かない）と、capability の拒否を知らされた `app.error` の reducer である。hydration の境界でエピソードの連続性は保たれる — `ssr.hydrate` と `app.start` の間に空白は無く、init の effect が重複することもない。deferred の effect の結果で走る reducer は、マウントの後と同じく、結果が届いたときに自分のエピソードを開く
 - hydration を締めくくる描画が配信された DOM を置き換える。この描画を囲んで開いている episode は無い。ブートストラップエピソードが同じ `location` と `message` の step を持つ panic について、それが組み直す `error-boundary` の fallback は、HTML に配信された fallback と同じくブートストラップエピソードの id を `episode-id` として持ち（[§10.6.1](#_10-6-1-ssr)）、step を記録しない：ブートストラップエピソードはすでに commit されており、サーバーが記録した step を持っている。したがって hydration 後のページは、サーバーが配信したのと同じ fallback を表示する。それ以外の panic の fallback（deferred の `navigate` が移った先のルートでのものや、`app.start` の reducer が書き込んだ slot によるものなど）は、マウントを締めくくる描画と同じくエピソードを名指さず、`episode-id` は `None` である。それ以降の描画は、境界が捕捉した panic をマウントと同じように記録する（[§10.5.1](#_10-5-1-structure-of-an-episode)）。
+- スクリプトが動く前に訪問者が入力したものは残る。hydration でも、配信されたマークアップの上でのコールドな起動でも同じである。入力とみなすのは、配信されたときの表示と変わっているコントロールで、訪問者が打ったか選んだか、ブラウザが自動で埋めたかは問わない。アプリが起動し終えると、それに代わったコントロールが同じテキスト・状態・選択・ファイルを受け取り、そのとき入力されたのと同じ `input` と `change` のイベントを受ける：
+  - `bind=` を持つコントロールは、打たれた値と同じくslot の型に照らしたうえで、入力を slot に書く。コントロールの `ui.input` / `ui.change` の reducer も実行される。その episode は上のものの後に続き、入力は `app.start` の reducer が slot に書いた値に優先する。すでに入力と同じものを表示しているコントロールには、何も送らない
+  - フォーカスとキャレットは元の位置に留まる。訪問者がまだ入力中のフィールドには、そこを離れるとき、Enter を押したとき、またはそのフォームを送信するときに `change` が届く
+  - 代わったコントロールとは、種類・`id`・`bind` が同じもので、`radio` では `value` も、`bind` がなければ `group` も同じものである。同じものが複数あれば順番で見分ける。アプリの起動で別のパスに移った、その数が変わった、コントロールが無効か読み取り専用になった、`select` からその選択肢がなくなった、のいずれかなら入力は捨てる
+  - 入力はページでの順に 1 つずつ、前の入力がページを変えた後で渡す。その間に移動した行への入力は、行の移動先に渡す。なくなった行への入力と、配信されたページから別のページに移った後の入力は捨てる
+- スクリプトが動くまでの間のために、サーバは配信するコントロールに、mount が付けない属性を付ける：
+  - `autocomplete="off"`。`name` がなく、`auto-complete` を指定していないコントロールに付ける。ブラウザは、ページに戻ったときや再読み込みしたときに、そのようなコントロールが持っていた値を、同じ種類の中での位置によって復元する。リストがその間に変わっていれば、それは別の行の値である。Safari は `textarea` と `select` をそれでも復元するので、ページにそれらが複数あるとき、訪問者がページに戻ってきた場合の入力は捨てる
+  - `name`。`bind` があって `group` のない `radio` に付ける。1 つを選ぶと、同じ `bind` のほかの `radio` の選択が外れる
+  - `data-kumiki-text`。`editable` に付ける。配信したときのテキストで、これと違うことで入力を見分ける
 - 自動マウントするバンドル（`kumiki build` の `app.js`、または `exportApp` なしの `compile`）は、ルータを読むのと同じシームで hydration する：`globalThis.__kumikiMount`（[ルーティング §3.3.4](./routing.md#_3-3-4-ルータソース-history-と-memory)）をマウントオプションに展開する。したがって `renderToString` の `html` を `#root` の中に配信するページは、バンドルを読み込む前に次を設定すれば hydration できる：
 
   ```js
@@ -1157,7 +1216,7 @@ hydration の手順は、決まった順に同期で進む。クライアント�
   };
   ```
 
-  `snapshot` は `renderToString` が返す snapshot エンベロープ（[§10.6.1](#_10-6-1-ssr)）である。このとき snapshot のバージョン検査はページが行う：`kumiki` フィールドが `1` でない snapshot に対しては 3 つとも設定せず、`#root` を空で配信し、バンドルはコールドブートする。`bootstrapEpisode` のない `hydrate: true` は拒否される：マウントは何かを始める前に例外を投げ、何にもフォールバックしない。モジュールとして import したアプリ（`exportApp`、Vite プラグイン）は `@kumikijs/runtime` の `hydrate(app, target, rendered)` で hydration し、こちらはバージョン検査を自ら行う。
+  `snapshot` は `renderToString` が返す snapshot エンベロープ（[§10.6.1](#_10-6-1-ssr)）である。このとき snapshot のバージョン検査はページが行う：`kumiki` フィールドが `1` でない snapshot に対しては 3 つとも設定せず、`#root` を空で配信し、バンドルはコールドブートする。`bootstrapEpisode` のない `hydrate: true` は拒否される：マウントは何かを始める前に例外を投げ、何にもフォールバックしない。モジュールとして import したアプリ（`exportApp`、Vite プラグイン）は `@kumikijs/runtime` の `hydrate(app, target, rendered)` で hydration し、こちらはバージョン検査を自ら行う。`kumiki build --module` のモジュールは、同じことをする `hydrate` を自ら export する。
 
   snapshot はデータであり、slot はユーザーが書いたものを持つことがある。JSON のブロックとしても、上の代入としても、`<script>` 要素に書き込むページは、JSON の中の `<` をすべて `\u003c` と書く。読み戻せば同じテキストになる。そのまま書くと、slot の中の `</script>` がそこで要素を閉じ、ブラウザは続きを実行する：
 
@@ -1178,11 +1237,11 @@ Cloudflare Workers / Vercel Edge 等での SSR：
 ## 10.7 開発サーバ {#_10-7-development-server}
 
 ```bash
-kumiki dev                          # 開発サーバ起動
-kumiki dev --port 5173
-kumiki dev --episode-log ./eps.log
-kumiki dev --strict-a11y
-kumiki dev --base /my-app/          # オリジンの下のパスでアプリを配信
+kumiki dev app.kumiki                          # 開発サーバ起動
+kumiki dev app.kumiki --port 5173
+kumiki dev app.kumiki --episode-log ./eps.log
+kumiki dev app.kumiki --strict-a11y
+kumiki dev app.kumiki --base /my-app/          # オリジンの下のパスでアプリを配信
 ```
 
 サーバはどのパスのページ読み込みにもアプリを返すので、再読み込みしても表示中のルートに留まる。`--base` を付けると、同じ `--base` でのビルドと同じく、アプリとそのモジュールとパネルを[ベースパス](./routing.md#_3-3-5-base-path)の下で配信する。
@@ -1207,6 +1266,7 @@ kumiki build app.kumiki ./out                  # アプリを ./out に書き出
 kumiki build app.kumiki ./out --minify         # app.js を minify し、runtime/ をアプリが使う分に削る
 kumiki build app.kumiki ./out --bundle         # アプリとランタイムを1ファイルに結合
 kumiki build app.kumiki ./out --base /my-app/  # オリジンの下のパスでアプリを配信
+kumiki build app.kumiki ./out --module         # 別のページがマウントするモジュールを書き出す（§10.8.2）
 ```
 
 1 つ目の引数は `.kumiki` ファイルか[プログラムのディレクトリ](./language.md#_1-1-2-the-files-of-a-program)、2 つ目は書き出し先のディレクトリで、なければ作られる。ビルドが書き出すのは次のとおり：
@@ -1279,11 +1339,11 @@ minify され、`runtime/` の各モジュールは minify されたうえで、
 ルドがそう出力している — かつ丸ごとである。つまり、それを import するどのアプリに
 も同じファイルが入る。
 
-**未実装。** ほかのターゲット向けのビルド（`--target=ssr`・`edge`・`static`）と bundle 分析（`--analyze`）は計画である。`kumiki build` にそのオプションはなく、渡すと拒否される。サーバで描画したアプリは、代わりに API で配信する：Vite プラグイン（後述）でモジュールにコンパイルし、リクエストごとに [`renderToString`](#_10-6-1-ssr) で描画し、ページで [hydration](#_10-6-2-hydration) する。静的サイトは、同じ描画をパスごとに前もって 1 回ずつ行えばよい：
+**未実装。** ほかのターゲット向けのビルド（`--target=ssr`・`edge`・`static`）と bundle 分析（`--analyze`）は計画である。`kumiki build` にそのオプションはなく、渡すと拒否される。サーバで描画したアプリは、代わりに API で配信する：Vite プラグインか `--module`（どちらも後述）でモジュールにコンパイルし、リクエストごとに [`renderToString`](#_10-6-1-ssr) で描画し、ページで [hydration](#_10-6-2-hydration) する。静的サイトは、同じ描画をパスごとに前もって 1 回ずつ行えばよい：
 
 ```js
 import { renderToString, routing } from "@kumikijs/runtime";
-import { createApp } from "./app.kumiki";
+import { createApp } from "./app.kumiki"; // `kumiki build --module` なら "./out/app.js"
 
 const { html, snapshot } = await renderToString(createApp(), { route: "/posts/42", routing });
 ```
@@ -1292,7 +1352,7 @@ const { html, snapshot } = await renderToString(createApp(), { route: "/posts/42
 
 ### 10.8.1 Vite プラグイン（`@kumikijs/vite`） {#_10-8-1-vite-plugin-kumikijs-vite}
 
-**ビルド統合のエコシステム接点**：既存の Vite プロジェクト（したがって Next / Astro / SvelteKit なども）に Kumiki を持ち込み、`.kumiki` ファイルを通常のモジュールと同じように `import` する。各ソースは、コンパイル済み `AppShape` を **default export する ESM モジュール**にコンパイルされる（codegen の `exportApp` 経由。自動 mount はしない — mount の責務は import 側にあり、`mount` または `defineKumikiElement` を使う）。
+**ビルド統合のエコシステム接点**：Vite がビルドするプロジェクト（Astro や SvelteKit のプロジェクトもそうである）に Kumiki を持ち込み、`.kumiki` ファイルを通常のモジュールと同じように `import` する。Next.js のように別のツールがビルドするプロジェクトは、`kumiki build --module` が書き出すモジュールを import する（[§10.8.2](#_10-8-2-a-module-for-another-page-module)）。各ソースは、コンパイル済み `AppShape` を **default export する ESM モジュール**にコンパイルされる（codegen の `exportApp` 経由。自動 mount はしない — mount の責務は import 側にあり、`mount` または `defineKumikiElement` を使う）。
 
 ```ts
 // vite.config.ts
@@ -1310,10 +1370,26 @@ mount(App, document.getElementById("root"));
 
 - **ページに載るのは、アプリが使うランタイムだけ** — コンパイル済みモジュールは、アプリが使うものだけを `@kumikijs/runtime/parts` と `@kumikijs/runtime/stdlib` から import し、`AppShape` はそれを `runtime` として持つ。中身は、コア、アプリにあるタイルのレンダラ、ルーティングするならルータ、emit する effect である。`mount`・`hydrate`・`defineKumikiElement` は、アプリが持つランタイムでアプリを起動するので、上のページのビルドに載る部品は `kumiki build` が載せるものと同じになる。`.kumiki` を複数 import するページには、それぞれが使う部品が載る。
   - **ホストが `mount` に渡すものは、その部品に加わる**：`tiles` と `tilePatchers` は種類ごとにアプリのものへ上書きし、`routing` はアプリのものと置き換わり、`builtins` はアプリのものの後に入る。ホストのレンダラが、アプリ自身にはない組み込みタイルを描画するなら、`@kumikijs/runtime` が export するファミリからそれも渡す：`tiles: { ...collectionTiles, chart }`。渡さなければ、レンダラのないタイルとして報告される。
-  - **ホストのレンダラは、描画するタイルに要るほかの部品も渡す**：`@kumikijs/runtime/parts` から import し、同じ名前のオプションにする：`mount(App, el, { startAutoFocus, tiles })`。アプリが持つのは、自身のソースが使う部品だけだからである。`auto-focus` を付けたコントロールには `startAutoFocus`、`motion` か `transition` を付けたタイルには `motion`、`:hover` などの状態ブロックを付けたタイルには `applyStateStyles`、`link` には `createNavigation` と `routing` が要る。部品のない prop は効果を持たず、そのことと渡すべき部品の名前が、部品ごとに 1 回 `console.error` に出る。ルータのないリンクはブラウザに任され、ブラウザがリンク先のページを読み込む。これは `console.warn` に出る。
+  - **ホストのレンダラは、描画するタイルに要るほかの部品も渡す**：`@kumikijs/runtime/parts` から import し、同じ名前のオプションにする：`mount(App, el, { startAutoFocus, tiles })`。アプリが持つのは、自身のソースが使う部品だけだからである。`auto-focus` を付けたコントロールには `startAutoFocus`、ユーザーがいる間に描画が動かしたり作り直したりするコントロールには `keepFocus`（[§10.3.9](#_10-3-9-focus-復元)）、`motion` か `transition` を付けたタイルには `motion`、`:hover` などの状態ブロックを付けたタイルには `applyStateStyles`、ブレークポイントごとの値か `hidden` を付けたタイルには `breakpointStyles`、`link` には `createNavigation` と `routing`、配信されるページのコントロールには `keepEntries`（[§10.6.2](#_10-6-2-hydration)）が要る。部品のない prop は効果を持たず、そのことと渡すべき部品の名前が、部品ごとに 1 回 `console.error` に出る。描画がコントロールを動かすか作り直してフォーカスが失われたときも同じである。ルータのないリンクはブラウザに任され、ブラウザがリンク先のページを読み込む。これは `console.warn` に出る。
   - **`runtime` を持たない `AppShape`**（手で書いたもの、別の方法でコンパイルしたもの）にはすべての部品が要り、`mount` がそれを渡す。ただし、プラグインを使ってビルドしたページは別である。プラグインは `__KUMIKI_FULL_RUNTIME__` を `false` と定義してその部品をページから外すので、`mount` はこの定義の名前を挙げて例外を投げる。そのようなアプリを mount するプロジェクトは、Vite の設定に `define: { __KUMIKI_FULL_RUNTIME__: true }` と書いて部品を残す。
 - **ランタイムは共有され、複製されない** — `@kumikijs/runtime` の各エントリポイントはモジュールを共有しているので、ページとコンパイル済みモジュールが import するものを、バンドラは 1 つだけ載せる。`bundle: true` は代わりにランタイム全体をモジュールへインライン展開する — 単体で完結させたいモジュール向け。そのアプリは `runtime` を持たず、プラグインも何も定義しない。上の `mount` のように、ほかにランタイムを import するものがあれば、全体の 2 つ目のコピーが載る（`.kumiki` を 1 つ import するごとにさらに 1 コピー）。コピー同士はランタイムのモジュールレベル状態を共有しない。プラグインは、プロジェクト側で解決できるならそちらを、できなければ自身の依存を解決するので、`@kumikijs/vite` だけを入れたプロジェクトでもビルドは通り、いずれの場合もコピーは 1 つ。プロジェクトの `@kumikijs/runtime` が、アプリの import するエントリポイントを持たない古いリリースのものであれば、ページ全体にもサーバ用ビルドにもプラグイン自身のコピーを使い、更新を促す警告を出す。ライブラリのビルドのように `external: ["@kumikijs/runtime"]` でランタイムを外に残すと、コンパイル済みモジュールが import するエントリポイントも一緒に外に残るので、ライブラリを使うページのコピーは 1 つになる。
-- **オプション** — `bundle`（デフォルト `false`、上記）。`types`（デフォルト `false`：型付き provider 記述のために `KumikiSlots` / `KumikiProviders` ヘルパを持つ兄弟ファイル `<name>.kumiki.gen.ts` を出力する。内容が変わったときだけ書き込む — プログラム自身の `Slots` / `Providers` 型と衝突しないよう接頭辞を付けている）。`slotTypeKeys`（デフォルト `false`：コンパイルされた各 slot に、ホットアップデートが比べる型のキー `typeKey` を持たせる — [ホットリロード時の状態](./lifecycle.md#_7-9-ホットリロード時の状態)。`kumiki dev` がこれを有効にし、ほかにこのキーを読むものはない）。
+- **オプション** — `bundle`（デフォルト `false`、上記）。`types`（デフォルト `false`：下に述べる `KumikiSlots` / `KumikiProviders` ヘルパを持つ兄弟ファイル `<name>.kumiki.gen.ts` を出力する。内容が変わったときだけ書き込む — プログラム自身の `Slots` / `Providers` 型と衝突しないよう接頭辞を付けている）。`slotTypeKeys`（デフォルト `false`：コンパイルされた各 slot に、ホットアップデートが比べる型のキー `typeKey` を持たせる — [ホットリロード時の状態](./lifecycle.md#_7-9-ホットリロード時の状態)。`kumiki dev` がこれを有効にし、ほかにこのキーを読むものはない）。
+- **`types` のヘルパ** — `KumikiProviders` は、アプリが登録した各ケイパビリティの [provider](./stdlib.md#_2-5-standard-capabilities) を、それに結び付いた effect から型付けして持つ。provider は、effect の入力か、その `map-request` が作るリクエストと、それを中断する `signal` を受け取る。返すのは `{kind: "ok", value}` か `{kind: "err", value}` で、`value` は effect の `out=Result(T, E)` のそれぞれの側である。`Result` でない `out=` は `ok` の値で、`err` の値の型は決めない。複数の effect が 1 つのケイパビリティを共有するなら、その provider はどの effect のものも受け取り、返す。`mount`・`hydrate`・`renderToString`・`defineKumikiElement` は、この型の値を `providers` として受け取る：
+
+  ```ts
+  import App from "./shop.kumiki";
+  import type { KumikiProviders } from "./shop.kumiki.gen";
+
+  // effect charge cap=payments.charge in={amount: Int} out=Result({id: Text}, {message: Text})
+  const providers: KumikiProviders = {
+    "payments.charge": async ({ amount }, _caps, signal) => {
+      const answer = await fetch("/charge", { method: "POST", body: String(amount), signal });
+      if (!answer.ok) return { kind: "err", value: { message: answer.statusText } };
+      return { kind: "ok", value: { id: await answer.text() } };
+    },
+  };
+  mount(App, document.getElementById("root"), { providers });
+  ```
 - **1 つの設定に複数のプラグインがあっても、アプリのコンパイルは 1 回** — `kumiki()` は 2 つ以上あってよい。すでに使っているプロジェクトにプリセットが加えた場合や、プロジェクトの `vite.config.ts` と並べて `kumiki dev` を動かした場合がそれである。最後のものがすべてのアプリを、全員のオプションでコンパイルする：同じオプションを 2 つが指定していれば後のものを採り（`undefined` は指定に数えない）、ランタイムのインライン展開は全員が `bundle: true` のときだけ行う。dev サーバでの `apply: "build"` のように Vite が適用しないプラグインは数に入らない。古い `@kumikijs/vite` のプラグインは、オプションを共有せず、アプリを他のプラグインに任せることもしない。その場合は最後のものが各アプリをソースからコンパイルし直して古い側の結果を置き換え、古い側がコンパイルできないファイルは失敗することを警告する。古いものが最後にある設定は、更新を促すメッセージを出して拒否する。
 - **ベースパスは Vite のものを使う** — プロジェクトの `base` は、ページでも dev サーバでもサーバ用ビルドでも、そのままアプリの[ベースパス](./routing.md#_3-3-5-base-path)になるので、`mount(App, el)` にそのためのオプションは要らない。ルートはその下のパスとして書く：`base` を `app.routes` に書き込んでいたプロジェクトは、それを取り除く。`/static/` のように `base` がアセットの場所だけを言い、ページは元の場所のままであるプロジェクトは、ページのベースをプラグインに渡す：`kumiki({ base: "/" })`。CDN のような完全な URL の `base` は常にその種のものなので、アプリはルートにある。
 - **複数ファイルのプログラムはディレクトリで import する** — `app.kumiki` が[プログラムのディレクトリ](./language.md#_1-1-2-the-files-of-a-program)なら、`import App from "./app.kumiki"` は、その中のすべての `.kumiki` ファイルからコンパイルした 1 つのモジュールになる。import の書き方はファイルのときと同じで、相対パス、プロジェクトのルートからのパス、エイリアス、パッケージの中のパス（`import App from "pkg/app.kumiki"`）のどれでもよい。パッケージに `exports` があれば、それに従って読む。書いたものは `.kumiki` で終わっていなければならない。同梱のアンビエント型もそれを前提にしている。`exports` がプログラムのディレクトリに別の名前を付けていても、その名前では import できない。dev サーバと `vite build --watch` は、ファイルが変わったとき・増えたとき・消えたときにコンパイルし直す。失敗の位置はそれが起きたファイルを指し、メッセージもそのファイル名を含む。`types` のヘルパはディレクトリの隣に書かれる。
@@ -1328,6 +1404,42 @@ mount(App, document.getElementById("root"));
   ```
 
 検証：`packages/vite/test/plugin.test.ts`（コンパイル）、`runtime-parts.test.ts`（実際の `vite build` に載る部品）、`runtime-dedupe.test.ts`（そこでランタイムが 1 つ）、`several-plugins.test.ts`（1 つの設定に複数のプラグイン）、`diagnostics.test.ts`（位置付き失敗・マニフェスト探索）、`query-imports.test.ts`（各 import 形式を `vite build` と dev サーバで）、`spa-fallback.test.ts`（デコードできないパスのページ読み込みを dev / preview サーバで）、`program-directory.test.ts`（複数ファイルのプログラム）。アプリが持つランタイムの `mount` での扱いと、ホストがそれに加えるものは `packages/runtime/test/app-runtime.test.ts`、dev サーバでもランタイムが 1 つであることは `packages/tests/src/installed-packages.test.ts`、どの例も `kumiki build` と同じページになることは `packages/tests/src/` の `built-examples-<n>.test.ts`。型ヘルパ生成器（`generateDts`）は `packages/compiler/test/dts.test.ts` と `dts-compiles.test.ts`。
+
+### 10.8.2 別のページのためのモジュール（`--module`） {#_10-8-2-a-module-for-another-page-module}
+
+```bash
+kumiki build counter.kumiki ./generated/counter --module
+```
+
+`--module` は、アプリを ES モジュールとして書き出す。別のプロジェクトのページがそれを import し、そのページを何がビルドしていても、何もビルドしていなくてもよい。`index.html` は書き出さず、モジュールを import しても何もマウントされない：
+
+```
+generated/counter/
+├── app.js                 ← モジュール
+├── app.d.ts               ← その型
+├── package.json           ← { "type": "module" }
+└── runtime/               ← アプリが import するランタイムモジュール
+```
+
+```js
+import { createApp, mount } from "./generated/counter/app.js";
+
+const { dispose } = mount(createApp(), document.querySelector("#counter"), { router: "memory" });
+```
+
+| export | 内容 |
+|---|---|
+| `createApp()` | 自分の状態を持つアプリを作る |
+| `default` | 1 つのアプリ。モジュールを import するすべてのコードが共有する |
+| `mount`、`hydrate`、`defineKumikiElement` | `@kumikijs/runtime` の同名の関数。このモジュールのアプリに使う（[§10.6.2](#_10-6-2-hydration)、[§10.9](#_10-9-ランタイム-api-埋め込み用)） |
+
+- **パッケージは要らない。** モジュールは、アプリが使うランタイムの部品を持ち、相対パスで import する。だからブラウザはそのまま読み込み（`<script type="module">`）、バンドラはプラグインもローダーもなしで受け取る。`app.d.ts` も何も import しない。`package.json` は、ファイルが ES モジュールであることを Node とバンドラに伝える。これがないと、`"type": "commonjs"` のプロジェクトの中では CommonJS として読まれる。ディレクトリに `package.json` がすでにあれば書き換えないので、`"type": "module"` はそちらに書く。このアプリには、モジュールの `mount` を使う。`@kumikijs/runtime` の `mount` でもマウントできるが、そちらはランタイムのすべての部品をページに持ち込む。
+- **ほかのオプションの意味は、ページを書き出すときと同じである。** `--bundle` はランタイムを `app.js` にリンクし、`--minify` は `runtime/` を届く分だけに削り、`--base` はアプリを配信するパスになる。マウントに `base` オプションを渡せば、そちらが優先される。
+- **モジュールはそれぞれ自分のランタイムを持つ。** 1 つのページに 2 つ置いても、ランタイムのコードは共有しない。Vite がビルドするページなら、プラグインがすべてのアプリに 1 つのランタイムを出荷する。ホストがモジュールの `mount` に渡すものは、別のコピーである `@kumikijs/runtime` からも取れる。バージョンは揃える。レンダラーや `@kumikijs/runtime/parts` の部品は、描画する相手のアプリを見つける。`createEpisodeLogger` も、`volatile` のフィールドに入力された内容をログに残さない。
+- **サーバでも import できる。** モジュールは何かをマウントするまで DOM に触れないので、ページを先にサーバで描画するフレームワークがそこで import しても問題ない。アプリ自体は、ブラウザがマウントしたときに現れる。サーバでは `@kumikijs/runtime` の [`renderToString`](#_10-6-1-ssr) がアプリを描画し、モジュールの `hydrate` がそれを引き継ぐ。
+- **書き出すのは 1 回だけである。** ソースは監視されない。編集したあとと、モジュールを import するプロジェクトをビルドする前に、もう一度コマンドを実行する。Next.js 用のスクリプトとコンポーネントは[ガイド](../guide/embedding.md)にある。
+
+検証：`packages/cli/test/build-module.test.ts`（各構成を `#root` のないページと、自分のファイルが CommonJS であるサーバで import すること、その関数と型）、`packages/runtime/test/two-runtimes.test.ts`（ランタイムの別のコピーから取ったレンダラーとロガー）、`packages/e2e/tests/built-module.spec.ts`（[§10.9.1](#_10-9-1-web-component-embedding-definekumikielement) の例を、どのツールもビルドしないページで、ブラウザで動かす）。
 
 ---
 
@@ -1368,15 +1480,20 @@ again.env.live;                                 // その一覧では答えら�
 
 ### 10.9.1 Web Component への埋め込み（`defineKumikiElement`） {#_10-9-1-web-component-embedding-definekumikielement}
 
-**外向きのエコシステムの接点**：コンパイル済みのアプリを標準のカスタム要素として包み、Kumiki 専用の統合なしで、任意のホストページやフレームワーク（React / Vue / Svelte / 素の HTML）に置けるようにする。ホストとの橋渡しを双方向に行い、マウントのライフサイクル（接続でマウント、切断で dispose）を持つ。
+**外向きのエコシステムの接点**：コンパイル済みのアプリを標準のカスタム要素として包み、Kumiki 専用の統合なしで、任意のホストページやフレームワーク（React / Vue / Svelte / 素の HTML）に置けるようにする。ホストとの橋渡しを双方向に行い、マウントのライフサイクルも持つ。要素が接続するとアプリをマウントし、要素が移動する間は保ち、要素がページから外れたままになると dispose する。
 
-```ts
-import { defineKumikiElement } from "@kumikijs/runtime";
-import App from "./my-compiled-app.js"; // バンドルがデフォルトエクスポートする AppShape
+```js
+// `kumiki build widget.kumiki ./widget --module` が書き出したもの（§10.8.2）
+import { createApp, defineKumikiElement } from "./widget/app.js";
 
-defineKumikiElement("my-widget", App, {
+defineKumikiElement("my-widget", createApp, {
   // 内向き（ホスト → アプリ）：カスタム capability のホスト側の実装
-  providers: { "payments.charge": async (input) => /* … */ },
+  providers: {
+    "payments.charge": async (input) => {
+      const response = await fetch("/charges", { method: "POST", body: JSON.stringify(input) });
+      return { kind: response.ok ? "ok" : "err", value: await response.json() };
+    },
+  },
   // 外向き（アプリ → ホスト）：カスタム capability の effect を DOM の CustomEvent として出す
   events: ["telemetry.track"],
   // 宣言的な props：監視する属性を slot に対応づける
@@ -1392,14 +1509,21 @@ defineKumikiElement("my-widget", App, {
 </script>
 ```
 
+Vite プラグインを使うプロジェクトでは、`defineKumikiElement` は `@kumikijs/runtime` から、`createApp` は `.kumiki` ファイルから import する（[§10.8.1](#_10-8-1-vite-plugin-kumikijs-vite)）。
+
 - **内向き** — `providers` は `mount` に渡される（[標準 capability](./stdlib.md#_2-5-standard-capabilities) と同じカスタム capability の接点）。`attributeSlots` は監視する属性を slot に対応づけ、接続時と変更時に適用される。命令的な `el.setSlot(name, v)` / `el.setSlots({…})` は live の slot に（refinement を通して）書き、`el.getSlot(name)` / `el.slots` はそれを読む。`setSlot` は書き込みが受け入れられたかどうかを返す。`setSlots` は各書き込みをほかの書き込みの結果によらず行い、すべてが受け入れられたかどうかを返す。ホストが `el.setSlot` / `el.setSlots` / `attributeSlots` で、アプリが slot を宣言していない名前に書き込むと（名前の打ち間違いなど）、その書き込みは拒否される。live の slot 表は元のままで、その名前の slot は生まれず、ランタイムはその名前と、書き込みを受け入れたはずの名前を添えてコンソールに警告する。受け入れる名前は、アプリ自身が宣言した slot と、どのマウントも持つ `route` だけである。`Object.prototype` だけが持つ名前（`toString`、`__proto__`）は slot ではない。slot の refinement が拒否する値は警告なしに拒否される。bind されたコントロールは、入力中に読み取った値を refinement が受け入れないたびに（`between(0, 11)` に対する 12 など）この形で拒否するからである。それでも `setSlot` はその書き込みに `false` を返す。要素が最初に接続される前の `setSlot` / `setSlots` の書き込みは、書き込んだ時点で検査され（`setSlot` はその時点で結果を返す）、受け入れられたものは保留される。要素が接続されるまでは、`setSlot` が `true` を返した後でも、`getSlot` は `undefined` を返し、`slots` は空である。要素が接続されると、アプリのマウントと `attributeSlots` の属性の適用が済んでから、保留した書き込みを書き込んだ順に行う。したがって最初の接続では、同じ slot について保留した書き込みが属性に勝つ。その後の接続では属性だけが適用される（属性が 7 で保留した書き込みが 5 なら、要素は 5 を表示し、取り外して付け直すと 7 を表示する）。要素の接続中にホストが行った書き込み（アプリが開始時に発行する、`events` にある capability のリスナーからの書き込みなど）は、その slot への保留した書き込みより新しいので、保留した書き込みは捨てられる。接続中の throw で保留した書き込みが失われることはない。属性の `parse` が throw しても、ほかの属性の適用と保留した書き込みはそのまま行われ、その後に throw されたものが `connectedCallback` から抜ける。マウント自体が throw した場合、要素はマウントされないままで、書き込みは次の接続まで保留される。slot の初期値が throw したために開始できないアプリは、要素の接続の前も後も書き込みを受け入れない。`createApp` factory を渡した場合、要素は最初の書き込みの時点で、それが受け入れられたかどうかによらずアプリを作り、接続時にそのアプリをマウントする。
 - **外向き** — `events` の各 capability には、`CustomEvent(cap, { detail: input, bubbles, composed })` を発行して ok を返す中継が付く。`providers[cap]` があれば、その capability ではそれが中継を**置き換える**。
-- **スタイルの分離** — 既定では要素の **light DOM** に描画する（ランタイムの document 単位のテーマ / motion のスタイルが、単独のページと同じく適用される）。`shadow: true` を渡すと **open な shadow root** に描画する：アプリの motion / テーマ / 状態の `<style>` ノードは（`mount` の `styleRoot` を通して）shadow root に入り、テーマの背景色 / 前景色 / フォントは shadow の中のコンテナに適用される —— したがってホストページの CSS は中に入らず、Kumiki の CSS は外に漏れない。
+- **スタイルの分離** — 既定では要素の **light DOM** に描画する（ランタイムのテーマ / motion のスタイルは、単独のページのものと同じく document に入る）。`shadow: true` を渡すと **open な shadow root** に描画する：アプリの motion / テーマ / 状態の `<style>` ノードは（`mount` の `styleRoot` を通して）shadow root に入り、テーマの背景色 / 前景色 / フォントは shadow の中のコンテナに適用される —— したがってホストページの CSS は中に入らず、Kumiki の CSS は外に漏れない。`mount` で shadow root の中に置いたアプリの `<style>` ノードは、`styleRoot` を渡さなくてもその root に入る。
+- **1 ページに複数のアプリ** — `mount` でマウントしたアプリも要素にしたアプリも、それぞれ自分のスタイルを持つ。テーマ、motion、状態のスタイルは、それを宣言したアプリの tile にだけ届く。その tile の中にマウントされた別のアプリの tile にも届かない。したがって 2 つのアプリが同じ名前のテーマや motion を持ってよい。`dispose` は、ほかのアプリが使っていない規則を取り除く。ページ自体の背景とフォントは 1 組だけで、それを持つアプリがほかに無いときに document に最初にマウントされたアプリのものになる。`dispose` はページに元の値を戻し、次にマウントされたアプリがそれを持つ。それ以外のアプリのテーマは、そのアプリをマウントした要素を塗る。shadow root の中のテーマもすべてそうする。`mount` の `styleHost` には、代わりに塗る要素を渡せる。アプリのテーマが書いていない色やフォントは、どの要素とも同じく、周りのページから継承する。
+- **Content-Security-Policy** — ランタイムは規則を `<style>` 要素に書く。`'unsafe-inline'` のないポリシーでは、nonce を付けた要素だけが通る。ページの nonce を `nonce` として `mount`・`defineKumikiElement`・`renderToString` に渡す。配信されるマークアップのスタイル prop は `style` 属性なので、`style-src-attr 'unsafe-inline'` がなければ、ページが hydrate されるまで効かない。
 - **ロケーション** — 1 ページだけのアプリは、ホストのページのパスが何であってもそのページを表示する（[ルーティング §3.1.3](./routing.md#_3-1-3-404-is-reserved)）。ページが 2 つ以上あるアプリや、リンクやナビゲーションを持つアプリには `router: "memory"` を渡す（[ルーティング §3.3.4](./routing.md#_3-3-4-ルータソース-history-と-memory)）。デフォルトのルータではホストのページのパスとマッチを取り、リンクはホストのページの URL を変えてしまう。`route` を読む 1 ページだけのアプリも、`router: "memory"` を渡さないかぎり、ホストのページのパス・クエリ・ハッシュを読む。
-- 登録は冪等である。同じコンポーネントの**独立したインスタンスを複数**置くには、モジュールのデフォルトエクスポートの代わりに `createApp` factory を渡す：`defineKumikiElement("my-widget", createApp)`。各要素が自分の状態を作る（`createApp()` は呼ぶたびに固有の状態を持つ `AppShape` を返す）。デフォルトの `AppShape` を渡すと、そのタグのすべての要素が 1 つのインスタンスを共有する。
+- 登録は冪等である。上のようにモジュールの `createApp` ファクトリを渡すと、各要素が自分の状態を持つアプリを作る。デフォルトエクスポート（1 つの `AppShape`）を渡すと、そのタグのすべての要素が 1 つのインスタンスを共有する。
 - **共有するインスタンスの意味。** 1 つの `AppShape` は**アプリ 1 つ**であり、いくつのホストにマウントしても 1 つである（`mount` を 2 回呼んでも、`defineKumikiElement` に factory ではなく `AppShape` を渡して要素を複数置いても同じ）。各ホストは**ビュー**であり、同じ slot を映し、片方のクリックは全部を再描画し、どの要素への `setSlot` も唯一の状態への書き込みになる。まだ接続していない要素への書き込みは、アプリがほかの要素を通してすでに動いていても、**内向き**のとおり保留され、その要素が接続したときに、その時点で slot が持つ値の上から行われる。アプリが**一度だけ**持つもの — `app.init`、`app.start`、タイマー、ルータ、effect dispatcher — は最初のマウントに属する。2 つ目のビューを足しても初期化は再実行されず、タイマーが二重に刻むこともない。差分照合の状態はビューごとに持つので、DOM の同一性保持はホスト単位で働く。
 - **破棄はビュー単位である。** 1 つのビューを dispose するとそのホストは空になり登録も外れるが、他のビューは動き続ける。アプリ自体が畳まれるのは**最後の**ビューが消えたときで、その後に同じ shape を再度マウントすれば `app.init` / `app.start` / タイマー / ルータはやり直しになる。ただし**状態はリセットされない**：`app.live` は shape のものであり、アプリが書き込んだ slot の値は次のマウントに持ち越される。宣言時の既定値から始まる shape が欲しいなら `createApp()` を使う。ビューの追加に `hydrate` は使えない — サーバの snapshot は**まっさらな**状態に重ねるものであり、このアプリの状態は既に生きているからである。一方 `served` はビューごとに渡せる。これはアプリではなく、そのビューのホストが何を持っているかを言うものだからである：`served: true` でマウントしたビューはそのホストが持つマークアップを置き換え、渡さずにマウントしたビューはホストが持つものの後に木を加える。アプリを始めたマウントにどちらが渡されたかには左右されない。
-- **切断した要素は、dispose が何を throw してもマウントを手放す。** 要素はマウントを手放してから dispose するので、`dispose` が throw しても（たとえば、アプリのライフサイクルのリスナーを window から外すのが throw しても）要素はそのマウントをもう手放しており、再び接続すれば、ほかの切断の後と同じくアプリをもう一度マウントする。dispose は、前の手順が何を throw しても各手順を実行するので、古いマウントはほかの切断と同じく止まる。外れなかったリスナーだけが window に残るが、dispose 済みのアプリはそれを無視する。throw は握りつぶされない。`disconnectedCallback` から抜け、カスタム要素のコールバックからの throw として、プラットフォームが報告する。
+- **移動した要素は、それまでの続きから動く。** フレームワークがリストを並べ替えるときのように、ホストは要素をよく移動する。1 つのタスクの中で要素を取り除いて戻すと、アプリはそのまま残る。slot、タイマー、実行中の effect は続き、`app.init` も `app.start` も再び実行されない。取り除いた要素のフォーカスとスクロール位置はプラットフォームが失わせるが、`parent.moveBefore(el, …)` はそれも保つ。タスクが終わったときにまだページの外にある要素は、そこで dispose される。`app.stop` の reducer が 1 回実行され、`createApp` で作った要素は、再び接続すると最初から始まる。同じタスクの中でその場所に入れた別の要素は、そのときにはもう始まっている。したがって、新しいアプリの `app.start` は古いアプリの `app.stop` より先になる。
+- **ページの外にあるアプリには、ページのことは何も伝わらない。** アプリを表示する要素がすべて外れている間、アプリは「戻る」と「進む」、`app.online`、`app.offline`、`app.visible`、`app.hidden` に反応しない。ページはもうホストの別のものに移っているかもしれないからである。戻されると、その間に届くはずだったものを処理する。そのまま dispose されれば処理しない。そのタスクの中でページが閉じるときは、`app.stop` を実行する。
+- **共有のアプリは、どこかに表示されている限り続く。** 同じタスクの中で接続した同じタグの別の要素や、その shape の `mount` は、動いているアプリをそのまま表示する。したがって、新しい要素を先頭に入れてリストを作り直しても、アプリは最初からにならない。アプリ自体の動かし方を決めるのは、アプリを始めるマウントである。アプリを表示する要素がすべて外れている間に、`router`・`providers`・shadow root・サーバの snapshot を与えるマウントがあれば、アプリを dispose して最初から始める。`events` のイベントは、その要素のうちページにある最初のものから送られる。
+- **切断した要素は、dispose が何を throw してもマウントを手放す。** 要素はマウントを手放してから dispose するので、`dispose` が throw しても（たとえば、アプリのライフサイクルのリスナーを window から外すのが throw しても）要素はそのマウントをもう手放しており、再び接続すれば、ほかの切断の後と同じくアプリをもう一度マウントする。dispose は、前の手順が何を throw しても各手順を実行するので、古いマウントはほかの切断と同じく止まる。外れなかったリスナーだけが window に残るが、dispose 済みのアプリはそれを無視する。throw は握りつぶされない。要素を dispose するタスクから抜け、捕捉されなかったほかの throw と同じく、プラットフォームが報告する。
 
 検証は `packages/runtime/test/element.test.ts` が行う。共有するインスタンスの意味は `packages/runtime/test/shared-mount.test.ts` と `packages/runtime/test/multi-mount.test.ts` の T8 が検証する。
 
@@ -1411,7 +1535,7 @@ defineKumikiElement("my-widget", App, {
 
 | 機能 | 保証 |
 |---|---|
-| `Map`, `Set`, `List` | 純粋（in-place mutation なし） |
+| `Map`, `Set`, `List` | 純粋：プログラムが読んだ値は変わらない。1 回の実行の中では、ほかの誰も見ていないコピーに書き込むことがある（[§10.3.3](#writes-in-a-loop)） |
 | `Option`, `Result` | 値としての `match` の網羅検査（[E0227](./errors.md#e0227-non-exhaustive-match)）。どの arm にも一致しない値は panic になる |
 | `now`, `random()` | 式が書ける場所ならどこでも呼べる。**reducer 本体の中で**読んだ値は、その episode の step に `env-reads` として記録される（[§10.5.1](#_10-5-1-structure-of-an-episode)）ため、replay は新しい値を引かずに同じ値を再現する。それ以外の場所（tile の式、描画）での読みは記録されず、それらを replay するものも無い |
 | `*.fresh()` | UUIDv7 を生成。`now` / `random()` と同じ reducer 本体スコープで `env-reads` として記録されるため、replay した episode は実行が実際に刻んだ ID を刻む |

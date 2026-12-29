@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {
+      "label": "every tile is in the page, whatever width shows it (the widths are checked in a browser)",
+      "expect": { "noErrors": true, "domIncludes": ["Shop", "Menu", "Tea", "Orders"] }
+    },
+    {
+      "label": "the button opens the menu that stands in for the one at the side",
+      "do": { "click": "#menu-button" },
+      "expect": { "state": { "opened": true }, "noErrors": true }
+    }
+  ]
+}

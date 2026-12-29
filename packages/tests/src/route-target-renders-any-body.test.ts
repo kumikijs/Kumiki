@@ -8,6 +8,7 @@ import {
   mountSource,
   navigate,
   press,
+  servedTiles,
   texts,
   withRoot,
 } from "./helpers/dom.ts";
@@ -31,13 +32,6 @@ function pageOf(root: HTMLElement): { kind: string | undefined; leaves: string[]
   expect(root.childElementCount).toBe(1);
   const el = root.firstElementChild as HTMLElement;
   return { kind: el.dataset.kumikiTile, leaves: texts(root) };
-}
-
-/** What `renderToString` sent, as elements. */
-function parsed(html: string): HTMLElement {
-  const page = document.createElement("div");
-  page.innerHTML = html;
-  return page;
 }
 
 const LIST = { kind: "box", leaves: ["item a", "item b"] };
@@ -65,7 +59,7 @@ describe("a route target whose body comes to a list, or to nothing", () => {
     const src = withApp(`${DEFS}\ntile App = ${body}`);
     expect(pageOf((await mountSource(src)).root)).toEqual(page);
     const { root, html } = await hydrateSource(src);
-    expect(pageOf(parsed(html))).toEqual(page);
+    expect(pageOf(servedTiles(html))).toEqual(page);
     expect(pageOf(root)).toEqual(page);
   });
 
@@ -161,7 +155,7 @@ app A
     ["a list", "for x in [1] row(text(x.show), route-outlet())", "1"],
   ])("fills the outlet of a parent that is %s, served and hydrated", async (_what, body, frame) => {
     const { root, html } = await hydrateSource(shell(body), "/items");
-    for (const page of [parsed(html), root]) {
+    for (const page of [servedTiles(html), root]) {
       expect(texts(page)).toEqual([frame, "item a", "item b"]);
       expect(pageOf(find(page, '[data-kumiki-tile="route-outlet"]'))).toEqual(LIST);
     }

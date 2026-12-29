@@ -1,0 +1,45 @@
+{
+  "steps": [
+    {
+      "do": {
+        "click": "#open-terms"
+      },
+      "expect": {
+        "state": {
+          "terms": true
+        }
+      }
+    },
+    {
+      "do": {
+        "click": "#close-terms"
+      },
+      "expect": {
+        "state": {
+          "terms": false
+        }
+      }
+    },
+    {
+      "do": {
+        "click": "#open-index"
+      },
+      "expect": {
+        "state": {
+          "index": true
+        }
+      }
+    },
+    {
+      "do": {
+        "click": "#close-index"
+      },
+      "expect": {
+        "state": {
+          "index": false
+        },
+        "noErrors": true
+      }
+    }
+  ]
+}

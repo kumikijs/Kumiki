@@ -6,7 +6,16 @@ import {
   renderToString,
 } from "@kumikijs/runtime";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { button, click, find, freshRoot, mountSource, served, tick } from "./helpers/dom.ts";
+import {
+  button,
+  click,
+  find,
+  freshRoot,
+  mountSource,
+  resizeWindow,
+  served,
+  tick,
+} from "./helpers/dom.ts";
 import { loadSource } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
 
@@ -112,15 +121,42 @@ tile Late = input(auto-focus=true) {id: "late"}`,
     expect(focusedId()).toBe("it");
   });
 
-  it("focuses the control of each step that takes the one before's place", async () => {
+  it("focuses the control of a tile that stops being hidden", async () => {
+    const { root } = await mountSource(
+      page(`box(input(auto-focus=true) {id: "it"}) {hidden: not shown}`),
+    );
+    expect(focusedId()).toBeUndefined();
+    press(root, "show");
+    expect(focusedId()).toBe("it");
+  });
+
+  it("leaves the focus where it is once a wider window has shown the control", async () => {
+    resizeWindow(400);
+    const { root } = await mountSource(
+      page(`box(input(auto-focus=true) {id: "it"}) {hidden: {base: true, md: false}}`),
+    );
+    resizeWindow(800);
+    find(root, "#other").focus();
+    click(root, "bump");
+    expect(focusedId()).toBe("other");
+  });
+
+  it.each([
+    ["with another bind", "input(bind=name, ", "input(bind=email, "],
+    ...["input", "check", "switch", "radio"].map((kind) => [
+      `with another id alone, as a ${kind}`,
+      `${kind}(`,
+      `${kind}(`,
+    ]),
+  ])("focuses the control of each step that takes the one before's place %s", async (_, first, then) => {
     const { root } = await mountSource(
       page(`if step == 1
-         then input(bind=name, auto-focus=true) {id: "name"}
-         else input(bind=email, auto-focus=true) {id: "email"}`),
+         then ${first}auto-focus=true) {id: "first"}
+         else ${then}auto-focus=true) {id: "then"}`),
     );
-    expect(focusedId()).toBe("name");
+    expect(focusedId()).toBe("first");
     press(root, "next");
-    expect(focusedId()).toBe("email");
+    expect(focusedId()).toBe("then");
   });
 
   it("leaves the focus where it is as the rows of a list move", async () => {
@@ -161,30 +197,34 @@ tile Drop = button(text="drop")`,
     expect(focusedId()).toBe("in");
   });
 
-  /** What a pass rebuilds a container for, beside the control and a field the user is typing in. */
-  it.each([
+  /** What a pass changes beside the control and a field the user is typing in, or around both. */
+  it.each<[string, string, "keeps" | "rebuilds"]>([
     [
       "a hint comes after it",
       `column(input(bind=name, auto-focus=true) {id: "it"}, input(bind=email) {id: "email"},
          when(email != "", text("hint")))`,
+      "keeps",
     ],
     [
       "an error comes before it, which has neither a bind nor an id",
       `column(when(email != "", text("error")), input(value=name, auto-focus=true),
          input(bind=email) {id: "email"})`,
+      "keeps",
     ],
     [
       "its container turns into another",
       `if email == ""
        then row(input(bind=name, auto-focus=true) {id: "it"}, input(bind=email) {id: "email"})
        else card(input(bind=name, auto-focus=true) {id: "it"}, input(bind=email) {id: "email"})`,
+      "rebuilds",
     ],
     [
       "the container of a list of fields turns into another",
       `if email == "" then row(Rows, input(bind=email) {id: "email"})
        else card(Rows, input(bind=email) {id: "email"})`,
+      "rebuilds",
     ],
-  ])("leaves the focus in the field typed in when %s", async (_, body) => {
+  ])("leaves the focus in the field typed in when %s", async (_, body, pass) => {
     const { root } = await mountSource(
       page(
         body,
@@ -196,7 +236,7 @@ tile Rows = column(for i in [0, 1] input(bind=rows[i], auto-focus=true))`,
     email.focus();
     email.value = "a";
     email.dispatchEvent(new Event("input", { bubbles: true }));
-    expect(find(root, "#email")).not.toBe(email);
+    expect(find(root, "#email") === email ? "keeps" : "rebuilds").toBe(pass);
     expect(focusedId()).toBe("email");
   });
 
@@ -254,7 +294,8 @@ tile Ask = modal(input(auto-focus=true) {id: "asked"}, open=asking)`,
   it("stays with a control its own ui.focus reducer has rebuilt", async () => {
     const { root } = await mountSource(
       page(
-        `modal(First, when(seen, text("hint")), open=true), input(auto-focus=true) {id: "second"}`,
+        `modal(if seen then row(First, text("hint")) else column(First), open=true),
+           input(auto-focus=true) {id: "second"}`,
         `slot seen : Bool = false
 reducer onFirst on=ui.focus(First) do= seen := true
 tile First = input(auto-focus=true) {id: "first"}`,
@@ -267,10 +308,11 @@ tile First = input(auto-focus=true) {id: "first"}`,
   it("goes to the control a ui.blur reducer rebuilds as the focus leaves for it", async () => {
     const { root } = await mountSource(
       page(
-        `Field, when(left, text("left")), when(shown, input(auto-focus=true) {id: "late"})`,
+        `Field, if left then row(text("left"), Late) else column(Late)`,
         `slot left : Bool = false
 reducer onLeave on=ui.blur(Field) do= left := true
 reducer send on=ui.key(Field) do= shown := true
+tile Late = when(shown, input(auto-focus=true) {id: "late"})
 tile Field = input() {id: "field"}`,
       ),
     );

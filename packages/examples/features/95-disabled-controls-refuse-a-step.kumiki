@@ -56,8 +56,9 @@ tile Busy = button(text="saving", loading=true) {id: "busy"}
 
 tile Shut = select(bind=picked, options=picks(), aria-label="Size") {id: "shut", disabled: true}
 
-# `check` puts the tile's id on a <label> and the disabled state on the <input>
-# inside it, so the rule has to look through the wrapper — a browser does.
+# `check` renders a <label> around the <input> that has its id and its disabled
+# state, so a step on the tile itself has to look through the wrapper — a browser
+# does.
 tile Agree = check(value=false, aria-label="Agree") {id: "agree", disabled: true}
 
 # The control that is not refused, so the rule is shown to turn away the

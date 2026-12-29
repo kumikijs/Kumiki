@@ -1,6 +1,15 @@
-export { describeEdit, type EditReport, type RemovedNames } from "./mutate/edit-report.ts";
+export { type BundleReport, patchApply, patchApplyFile } from "./mutate/bundle.ts";
+export {
+  describeBundle,
+  describeEdit,
+  describeRevert,
+  type EditReport,
+  type RemovedNames,
+  type RevertAllReport,
+  type RevertReport,
+} from "./mutate/edit-report.ts";
 export { viewHash } from "./mutate/hash.ts";
-export { patchRevert, viewHistory } from "./mutate/history.ts";
+export { patchRevert, patchRevertAll, viewHistory } from "./mutate/history.ts";
 export {
   lockDef,
   lockPatternProblem,
@@ -20,12 +29,12 @@ export {
   addDef,
   CASCADE_HELP,
   editDef,
-  patchApplyFile,
   removeDef,
   removeDefs,
   renameDef,
   replaceDef,
 } from "./mutate/verbs.ts";
+export type { PlacedError } from "./mutate/write-errors.ts";
 
 export function episodeLogPathFor(path: string): string {
   return `${path}.kumiki-episodes.jsonl`;

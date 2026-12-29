@@ -71,7 +71,7 @@ A program uses these names without declaring them. `PanicInfo`, `RouteErrorInfo`
 
 ## 2.2 Collection Methods
 
-**An argument has its parameter's type.** In the signatures of §2.2.1–§2.2.5, `K` and `V` are a `Map(K, V)`'s key and value types, `T` is a `Set(T)`'s or a `List(T)`'s element type and the payload of an `Option(T)`'s `Some` or a `Result(T, E)`'s `Ok`, and `E` is the payload of a `Result(T, E)`'s `Err`. A parameter of one of those types takes a value of it, and the `other` of `merge` / `union` / `intersect` / `diff` / `concat` / `or` is another value of the receiver's type. A parameter of a `Text` or a `Time` member, like the `Int` or the `Text` of a `List` member, has the one type its signature names, not one taken from the receiver:
+**An argument has its parameter's type.** In the signatures of §2.2.1–§2.2.5, `K` and `V` are a `Map(K, V)`'s key and value types, `T` is a `Set(T)`'s or a `List(T)`'s element type and the payload of an `Option(T)`'s `Some` or a `Result(T, E)`'s `Ok`, and `E` is the payload of a `Result(T, E)`'s `Err`. A parameter of one of those types takes a value of it, and the `other` of `merge` / `union` / `intersect` / `diff` / `concat` / `or` is another value of the receiver's type. A parameter of a `Text` or a `Time` member, like the `Int` or the `Text` of a `List` member, has the one type its signature names, not one taken from the receiver. A parameter of an `Int` or a `Float` member is a number:
 
 | Receiver | Parameter | Members |
 |---|---|---|
@@ -91,8 +91,12 @@ A program uses these names without declaring them. `PanicInfo`, `RouteErrorInfo`
 | `Time` | a `Duration` | `plus` / `minus` |
 | | a `Time` | `diff` |
 | | a `Text` | `format` |
+| `Int`, `Float` | a number the receiver compares with | `min` / `max` / `clamp`, both of its arguments |
+| | a `Float` | `pow` |
 
-A call passes the arguments its signature lists, no fewer and no more ([E0213](./errors.md#e0213-call-arity-mismatch)); only the `end` of `slice` may be left out. An argument is checked against that type the way a value written to a place of the type is, so a mismatch is [E0201](./errors.md#e0201-type-mismatch) at the argument: `xs.push("3")` on a `List(Int)` is reported at `"3"`, as `xs := ["3"]` is, and `m.insert(1, 0)` on a `Map(Text, Int)` at the `1`. `s.replace("-", 3)` on a `Text` is reported at the `3`, and `t.plus("1")` on a `Time` at the `"1"`. A receiver that leaves one of those types open, as `[]`, `None` and `Err("x")` do, takes a value of any type there, and the call's answer has the type that value makes it: `[].push("a")` is a `List(Text)` and `Err("x").or(Ok(1))` a `Result(Int, Text)`. So `Err("x").or(Ok("a"))` written to a `Result(Int, Text)` is E0201 at the call, and `[].push(1).push("a")` is E0201 at the `"a"`. The same rule admits what a slot admits — an `Int` where a `Float` is the element, `None` where an `Option(T)` is, a `Text` where the key is declared `nominal Text`. The other parameters of a collection are not the receiver's to type: a fragment other than `update`'s, the initial accumulator of `fold`, and the element type of `zip`'s `other`, which is any `List(U)` (one that is no `List` is E0201 at the argument); the `default` of `get-or` is checked against what the call answers. Where the checker cannot decide the receiver's type, no argument is read against a parameter type, though each argument's own expression is still checked. That is the accumulator `$1` of a `fold` from `{}` and that `fold`'s result, and the result of a `fn` with no `->` whose body's type is not decided. So `xs.fold({}, $1.add($2)).add("w")` on a `List(Int)` passes `check`. That is a gap in what the checker resolves, not a rule a program may rely on. A receiver that is itself a call is typed by what it answers ([Language §1.8.6](./language.md#_1-8-6-partial-application-and-higher-order-functions)): `xs.map($1 * 2).push("w")` is E0201 at `"w"`.
+A number the receiver compares with is one `<` takes beside it ([Language §1.9.4](./language.md#_1-9-4-operator-types)): an `Int` or a `Float`, whichever the receiver is, and not one of another `nominal`. With `type Cents = nominal Int` and `type Yen = nominal Int`, `cents.max(0)`, `cents.max(cents)` and `cents.max(0.5)` are accepted, and `cents.max(yen)` is `Expected Cents but got Yen`. The arguments of the built-in functions are held to their types in the same way: a `Duration` constructor takes a `Float` ([§2.2.9](#_2-2-9-duration)), a `Bytes` constructor a `Text` or a `List(Int)` ([§2.2.10](#_2-2-10-bytes)), `fmt`'s template, `T.parse` and `panic` a `Text`, and `file-url` a `File`. The rest of `fmt`'s arguments and `T.show`'s take a value of any type.
+
+A call passes the arguments its signature lists, no fewer and no more ([E0213](./errors.md#e0213-call-arity-mismatch)); only the `end` of `slice` may be left out. An argument is checked against that type the way a value written to a place of the type is, so a mismatch is [E0201](./errors.md#e0201-type-mismatch) at the argument: `xs.push("3")` on a `List(Int)` is reported at `"3"`, as `xs := ["3"]` is, and `m.insert(1, 0)` on a `Map(Text, Int)` at the `1`. `s.replace("-", 3)` on a `Text` is reported at the `3`, and `t.plus("1")` on a `Time` at the `"1"`. A receiver that leaves one of those types open, as `[]`, `None` and `Err("x")` do, takes a value of any type there, and the call's answer has the type that value makes it: `[].push("a")` is a `List(Text)` and `Err("x").or(Ok(1))` a `Result(Int, Text)`. So `Err("x").or(Ok("a"))` written to a `Result(Int, Text)` is E0201 at the call, and `[].push(1).push("a")` is E0201 at the `"a"`. The same rule admits what a slot admits — an `Int` where a `Float` is the element, `None` where an `Option(T)` is, a `Text` where the key is declared `nominal Text`. The other parameters of a collection are not the receiver's to type. The initial accumulator of `fold` and the answer of a `map` or a `map-err` fragment are of any type, and so is the element of `zip`'s `other`, which is any `List(U)` (one that is no `List` is E0201 at the argument). The predicate of `filter` and `find` answers a `Bool`, and a `flat-map` fragment the receiver's own container ([§2.2.3](#_2-2-3-list-t), [§2.2.5](#_2-2-5-result-t-e)); `sort-by`'s key is a number, a `Text` or a `Time`; `fold`'s fragment answers the next accumulator; and the `default` of `get-or` is checked against what the call answers. Where the checker cannot decide the receiver's type, no argument is read against a parameter type, though each argument's own expression is still checked. That is a record read by a computed key, such as `r[k]` with `k` a `Text` slot, and the result of a `fn` with no `->` whose body's type is not decided. So `r[k].push("w")` passes `check` whatever the field `k` names holds. That is a gap in what the checker resolves, not a rule a program may rely on. A receiver that is itself a call is typed by what it answers ([Language §1.8.6](./language.md#_1-8-6-partial-application-and-higher-order-functions)): `xs.map($1 * 2).push("w")` is E0201 at `"w"`.
 
 ### 2.2.1 Map(K, V)
 
@@ -157,13 +161,13 @@ to-list                     : List(T)
 
 **A Set literal is a Set.** A Set is written `{}` when empty, or as a list literal wherever a `Set` is declared: `slot s : Set(Int) = [5, 5]` is the Set of one member `5`. It is the same value `{}.add(5).add(5)` builds, so `s.has(5)` is `true`, `s.size` is `1`, and `s.add(5)` still has one member. "Declared" means any position the checker reads against a type — for example a slot, a record field, a `fn` parameter or return value, a reducer write, a `let … in` body, an element of a `List(Set(T))`, a value of a `Map(K, Set(T))` or the index of a `Map(Set(T), V)`, an argument whose parameter is a `Set` type ([§2.2](#_2-2-collection-methods)) — the element of `List.push` / `contains` on a `List(Set(T))`, a key or value of `Map.insert` on a `Map` of Sets — and a test's slot values, expected effect arguments and mocked results. The argument of `union` / `intersect` / `diff` is another `Set(T)` of the receiver's type, so a `List`, a `Set` of another element type or an `Option(Set(T))` there is [E0201](./errors.md#e0201-type-mismatch). A map literal with entries is a `Map`, though the empty one is a Set too, so `{"a": 5}` where a `Set(Text)` is declared is E0201 `Expected Set(Text) but got Map(Text, Int)` at the literal, whatever its values are: write `["a"]`.
 
-Where the checker cannot decide the receiver's type, neither rule applies: the accumulator `$1` of a `fold` whose init is `{}` — `nums.fold({}, $1.union([2]))`, where `{}` is both the empty Map and the empty Set — has no type, so the argument is neither checked nor built as a Set, and stays an array. That is a gap in what the checker resolves, not a rule a program may rely on. An init of a decided type gives the accumulator a type ([§2.2.3](#_2-2-3-list-t)): from a `Set(Int)` slot `seen`, `nums.fold(seen, $1.union([2]))` builds the argument as a Set. A fragment over a `List(Set(T))` is not such a place: there `$1` is the element, typed `Set(T)` ([§2.2.3](#_2-2-3-list-t)), so `groups.map($1.union([2]).to-list)` builds the argument as a Set and reads its keys back as `T`. A member is keyed the way `add` keys it, so a literal of records or variants holds exactly what the `add` chain of the same members holds, keyed as the paragraphs below say.
+Where the checker cannot decide the receiver's type, neither rule applies: `r[k]`, a record read by a computed key, has no type, so the argument of `r[k].union([2])` is neither checked nor built as a Set, and stays an array. That is a gap in what the checker resolves, not a rule a program may rely on. The accumulator of a `fold` always has a type ([§2.2.3](#_2-2-3-list-t)): from a `Set(Int)` slot `seen`, `nums.fold(seen, $1.union([2]))` builds the argument as a Set, and so does `nums.fold({}, $1.union([2]))`. A fragment over a `List(Set(T))` is not such a place: there `$1` is the element, typed `Set(T)` ([§2.2.3](#_2-2-3-list-t)), so `groups.map($1.union([2]).to-list)` builds the argument as a Set and reads its keys back as `T`. A member is keyed the way `add` keys it, so a literal of records or variants holds exactly what the `add` chain of the same members holds, keyed as the paragraphs below say.
 
 **Keys read back as their declared type.** In the implementation a Set's elements and a Map's keys are stored as JavaScript object keys, which are strings, but the members that hand keys back — `Set(T).to-list`, `Map(K, V).keys`, `Map(K, V).entries`, the `$1` a `Set(T).filter` predicate is given for each element, and the `$1` a `Map(K, V).filter` predicate or `map` expression is given for each entry — answer the values the type says: a number when the key type is `Int` / `Float` / `Time` (or a `nominal` / `where` over one), a boolean for `Bool`, and the string itself for `Text`. So `tags.add(7).to-list` is `[7]`, a later `contains(7)`, `sort` or arithmetic agrees with the list's type, and `m.filter($1 == 3)` on a `Map(Int, V)` keeps the entry at `3`. A record, a variant, a tuple or an `Option` key is stored as its JSON, with each record's fields in sorted order, and reads back as the value it was written from. A key written in a Map literal (`{Some(1): "o"}`) is stored the same way. A `Map`'s `filter` hands its predicate each entry as one `(key, value)` pair, so `$1` is the whole key and `$2` the value whatever shape the key has: on `{(1, 2): 10, (3, 4): 0}`, `filter($2 > 0)` keeps `(1, 2)`. A stored key that is not the JSON a structured key type reads back from — a record key persisted before keys were encoded, a `Map(Color, Int)` whose keys are bare variant names — is refused by [`Decoder.Json`](./http.md#_6-1-4-the-decoder-type) when it decodes the map, and is a panic when a reader reaches one that arrived another way. Two exceptions to reading back exactly: a non-finite `Float` inside a structured key (`NaN`, `Infinity`, `-Infinity`) is JSON `null`, so those share one key and read back as `null`, and a `Bytes` inside one reads back as a plain object; a `Float` key on its own keeps `NaN` and the infinities apart. A `Decoder` would not read back at all: a key keeps none of the check a `Decoder.Json(T)` is, so a key or element type that is or holds a `Decoder` — `Set(Decoder)`, `Map({d: Decoder}, V)`, a `type Bag(T) = Set(T)` applied as `Bag(Decoder)` — is [E0204](./errors.md#e0204-effect-id-misuse) where it is written, and so is a Map literal keyed by one, such as `{Decoder.Text: 1}`, where no declared type judges it.
 
 **One key per value.** Every member that writes, finds or removes an entry — `add` / `remove` / `toggle` / `has`, `get` / `get-or` / `insert` / `remove` / `update`, the index read `m[k]` and the index write `m[k] := v` — stores and looks up a key the same way, so two keys are one entry exactly when they are equal by `==` ([language §1.9.4](./language.md#_1-9-4-operator-types)). `picked.add(Red).has(Blue)` is `false`; `votes[Red] := 1` and `votes.insert(Green, 1)` write two entries; `m.remove(1)` on a `Map(Int, V)` removes the entry at `1`.
 
-What is converted is decided from the receiver's type, wherever the receiver comes from: a slot, a `let`, a record field, a `fn` parameter, a call to a `fn` (the type its `->` declares, or without one its body's — [Language §1.8.2](./language.md#_1-8-2-syntax)), the `$1` / `$2` a fragment is handed (the element of a `List` or an `Option`, the key and value of a `.entries` tuple or of `Map.filter` / `Map.map`, the member of `Set.filter`, the value of `Map.update`, the accumulator of `fold`, typed as the wider of its init and the fragment's result), and the state a property-test invariant reads through `run-reducer` ([Testing §8.3](./testing.md#_8-3-property-tests)). A call a fragment decides is one too: `nums.fold(picked, $1.add($2)).to-list` from a `Set(Int)` slot `picked` is Ints. Where the checker cannot decide the receiver's type the keys stay strings — the accumulator `$1` of a `fold` from `{}` and that `fold`'s result, and a call to a `fn` with no `->` whose body's type is not decided — and `filter`, `map` and `to-list`, which an `Option` (and for `map` a `Result`) has as well, may take a Map or Set holding `"_tag"` for a variant. That is a gap in what the checker resolves, not a rule a program may rely on: it closes as those types become decidable.
+What is converted is decided from the receiver's type, wherever the receiver comes from: a slot, a `let`, a record field, a `fn` parameter, a call to a `fn` (the type its `->` declares, or without one its body's — [Language §1.8.2](./language.md#_1-8-2-syntax)), the `$1` / `$2` a fragment is handed (the element of a `List` or an `Option`, the key and value of a `.entries` tuple or of `Map.filter` / `Map.map`, the member of `Set.filter`, the value of `Map.update`, the accumulator of `fold`, typed as [§2.2.3](#_2-2-3-list-t) says), and the state a property-test invariant reads through `run-reducer` ([Testing §8.3](./testing.md#_8-3-property-tests)). A call a fragment decides is one too: `nums.fold(picked, $1.add($2)).to-list` from a `Set(Int)` slot `picked` is Ints. Where the checker cannot decide the receiver's type the keys stay strings — a record read by a computed key, and a call to a `fn` with no `->` whose body's type is not decided — and `filter`, `map` and `to-list`, which an `Option` (and for `map` a `Result`) has as well, may take a Map or Set holding `"_tag"` for a variant. That is a gap in what the checker resolves, not a rule a program may rely on: it closes as those types become decidable.
 
 **Any `Text` is an ordinary key.** A key spelled like an `Object.prototype` member — for example `constructor`, `toString`, `valueOf`, `hasOwnProperty` or `__proto__` — or like a field a variant is held with — `_tag` or `_0` — is held only once it is written, as any other key is: on an empty `Map(Text, Int)`, `has("constructor")` is `false`, `get("constructor")` is `None` and `get-or("constructor", 0)` is `0`, and `toggle("toString")` on an empty `Set(Text)` adds it. Once written, such an entry reads back through every member, and `remove` of another key, `intersect`, `diff`, `filter` and `map` keep it as they keep any other. A Map or Set holding `"_tag"` whose type the checker decides is still read as a Map or Set by the members an `Option` has as well: a `Set(Text)` holding it lists it in `to-list`, and on the `Map(Text, Text)` `{"_tag": "Some", "_0": "x"}`, `filter($2 == "z")` is `{}` and `map($2 + "!")` is `{"_tag": "Some!", "_0": "x!"}`. Working example: [353-tag-key-in-map-and-set](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/353-tag-key-in-map-and-set.kumiki).
 
@@ -192,7 +196,12 @@ fold(init, expr)            : Acc              ; within expr, $1=acc, $2=elem
 join(sep)                   : Text             ; T is Text, and sep is
 chunk(n)                    : List(List(T))    ; n is Int
 zip(other)                  : List(Tuple(T, U))
+to-map(expr)                : Map(K, T)        ; K is what expr answers
+group-by(expr)              : Map(K, List(T))  ; K is what expr answers
+to-set                      : Set(T)
 ```
+
+`to-map(expr)` indexes a list: each element is the value under the key `expr` answers for it, and where two give the same key the last one stays. `group-by(expr)` keeps every element, those of one key in the order of the list. Both add their keys in the order the list first gives them, but every `Map` lists the whole numbers from 0 to 4294967294 among its keys first, in ascending order, a `Text` such as `"10"` among them: over posts of 2026, 2024 and 2025, `posts.group-by($1.year).keys` is `[2024, 2025, 2026]`. To show the groups in an order of your own, sort their `.entries`. `to-set` keeps one of each value. With `users : List(User)`, `users.to-map($1.id)` is a `Map(UserId, User)`, `users.to-map($1.id).map($2.name)` a `Map(UserId, Text)`, and `users.map($1.team).to-set` a `Set(Text)`. A key or an element that is or holds a `Decoder` is [E0204](./errors.md#e0204-effect-id-misuse), as it is in a type. Working example: [348-index-a-list](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/348-index-a-list.kumiki).
 
 `contains(x)` and `unique` compare elements with `==`, which is by value
 ([language §1.9.4](./language.md#_1-9-4-operator-types)): `[Admin, Editor].contains(Admin)`
@@ -208,7 +217,7 @@ written with both its halves: `m.entries.map($1.show + " " + $2.show).join(", ")
 suggests a `map` only where it leaves nothing out, so none for a list of `Option`s, whose `show` is
 the tag alone.
 
-**Parenthesis-free shortcut**: argument-less methods (`is-empty` / `length` / `reverse` / `sort` / `unique` / `head` / `tail` / `last`) **can omit `()` and be written like a field**:
+**Parenthesis-free shortcut**: argument-less methods (`is-empty` / `length` / `reverse` / `sort` / `unique` / `head` / `tail` / `last` / `to-set`) **can omit `()` and be written like a field**:
 
 ```kumiki fragment
 slot todos : List(Todo) = []
@@ -219,15 +228,24 @@ fn norm() -> List(Todo) = todos.reverse       # same as above
 
 > **Dispatch rule.** `recv.m` is dispatched by the **inferred type** of `recv`, not by name: if `recv` is a record with a field `m`, it reads the field; if `recv` is a stdlib type with method `m`, it uses the shortcut. So a record field literally named like a method (`node.head` on `{head, …}`) is read as the field — not shadowed. When the receiver type is **known** and `m` is neither a field nor a member, it is a compile error ([errors E0108](./errors.md#e0108-undef-member)). A member is a name listed for **that** receiver in §2.2.1–§2.2.10 (and `show`, which every value has — on an `EffectId` it is [E0204](./errors.md#e0204-effect-id-misuse), not E0108, §2.2.7) — a name listed for another receiver is not one: a `List` has `length`, not `size`, and a `Result` has no `filter` even though a `Map` has one. A `Duration` is a `nominal Int`, so it has the `Int` members and `to-ms`. A union has no member table, and the runtime reads a member off the variant object the value holds. Its members are `show`; each of `is-some` / `is-none` (§2.2.4) and `is-ok` / `is-err` (§2.2.5) whose tag it names, a `Bool` that tests the tag alone; and the other members of `Option` or `Result` where every variant is one of that type's tags, carrying a payload where the tag does (`Some(T)` and `None`, `Ok(T)` and `Err(E)`). Those read the union as that type, and their results are typed as on it, but a result of the receiver's own type is the union itself: `type Pick = Some(Int) | None` reads as an `Option(Int)`, so `.get-or(0)` on it is an `Int`, and `.get-or(0, 1)` and `.get(0)` are [E0213](./errors.md#e0213-call-arity-mismatch), as on an `Option(Int)`, while `.filter($1 > 0)` and `.or(None)` are a `Pick`, not an `Option(Int)`, and the `other` of `.or` is a `Pick` too. Any other name is E0108, a `List`'s or a `Map`'s member as much as a field, whatever the variants' payloads declare ([E0108's union paragraph](./errors.md#e0108-undef-member)): `.filter` on `type Box(T) = Full(T) | Empty` is refused, since the runtime would read the variant object as a `Map`, and so is `.get` on `type Health = Ok | Degraded | Down`, which would hand `Degraded` back as the payload. When the receiver type can't be inferred (e.g. an untyped reducer payload), the name-based dispatch is used unchanged.
 
-**The lambda arguments of `map` / `filter` / `find` / `sort-by`** are decided by the receiver's **type**, not by the value at run time:
+**The lambda arguments of `map` / `filter` / `find` / `sort-by` / `to-map` / `group-by`** are decided by the receiver's **type**, not by the value at run time:
 - An element that is a `Tuple(A, B)` — the `[k, v]` pair `.entries` produces — is taken apart: `$1` is its first half, `$2` its second. Example: `m.entries.sort-by($2.createdAt).map($1)` with `$1=key`, `$2=value`. An `Option` / `Result` holding a `Tuple(A, B)` is taken apart the same way.
 - A `Map(K, V).filter` predicate and a `Map(K, V).map` expression are handed each entry: `$1=key`, `$2=value` ([§2.2.1](#_2-2-1-map-k-v)).
 - A `Set(T).filter` predicate is handed each member, read back as its type ([§2.2.2](#_2-2-2-set-t)): `$1` is the member, `T`, **whole** — a `Tuple(A, B)` member included, as a `Map`'s key is — and the fragment binds no `$2`: writing one is [E0103](./errors.md#e0103-undef-ref-undef-slot). A member that does not read back as its type — a `Bytes` one, or one whose type is a type parameter — leaves `$1` with no type.
 - Any other element of a `List`, and the value of an `Option` (`map` / `filter`) or of a `Result` (`map`), is `$1` **whole** — a `List` element with two items included: `[[1, 2], [3, 4, 5]].map($1.length)` is `[2, 3]`, and `Some([1, 2]).filter($1.length > 1)` is `Some([1, 2])`. Such a fragment binds no `$2`: writing one is [E0103](./errors.md#e0103-undef-ref-undef-slot) (`"$2" is not bound here — …`), rather than the index or a second copy of `$1`. That holds anywhere inside the fragment, a `$2` in another method's argument included: `nums.map($1.min($2))` is E0103 too, since only a fragment binds positionals and that argument reads the fragment's.
 - On a program's own union that reads as an `Option` or a `Result` (the dispatch rule above), the fragment is handed what one over that `Option` or `Result` is: `$1` is the payload of its `Some` / `Ok` — of its `Err` for `map-err` — with the type that variant declares. `map` and `filter` hand it whole unless it is a `Tuple(A, B)`, which is taken apart as above; `flat-map` and `map-err` hand it whole, a `Tuple(A, B)` included. With `type Pair = Some(List(Int)) | None` holding `Some([3, 4])`, `pair.map($1.reverse)` is `Some([4, 3])`, and `pair.map($2)` is E0103.
-- Everywhere else the lowering falls back to reading the value: a 2-element array is taken apart into `$1` / `$2`; anything else is `$1`, with `$2` the index (`map` / `find`) or `$1` again (`filter` / `sort-by`). That is where the checker cannot decide the element type (a type parameter, an untyped payload — `nums.fold([], $1.push([$2, $2])).map(…)`). A method the receiver does not have at all — `Map.find` / `sort-by`, `Option.find` / `sort-by`, `Result.filter` / `find` / `sort-by`, any of them on a receiver that is not a collection — is [E0108](./errors.md#e0108-undef-member) instead, by the dispatch rule above. A `fn` named as the fragment there takes a second parameter only over a receiver the checker cannot decide; over a known one it is [E0213](./errors.md#e0213-call-arity-mismatch). These are gaps, not rules a program may rely on, and they close as the types become decidable.
+- Everywhere else the lowering falls back to reading the value: a 2-element array is taken apart into `$1` / `$2`; anything else is `$1`, with `$2` the index (`map` / `find` / `to-map` / `group-by`) or `$1` again (`filter` / `sort-by`). That is where the checker cannot decide the element type (a type parameter, an untyped payload — `nums.fold([], $1.push([$2, $2])).map(…)`). A method the receiver does not have at all — `Map.find` / `sort-by`, `Option.find` / `sort-by`, `Result.filter` / `find` / `sort-by`, any of them on a receiver that is not a collection — is [E0108](./errors.md#e0108-undef-member) instead, by the dispatch rule above. A `fn` named as the fragment there takes a second parameter only over a receiver the checker cannot decide; over a known one it is [E0213](./errors.md#e0213-call-arity-mismatch). These are gaps, not rules a program may rely on, and they close as the types become decidable.
 
-**The lambda arguments of `fold(init, expr)`** are the accumulator, `$1`, and the element, `$2`, which is handed over whole — a `Tuple(A, B)` element is not taken apart. `$1` has the accumulator's type and `$2` the element's ([Language §1.8.6](./language.md#_1-8-6-partial-application-and-higher-order-functions)). The accumulator's type is the wider of the init's type and the fragment's result type — the one the other is assignable to, and the init's when each is assignable to the other, unless the result fills a `?` the init's type leaves (`[]` is a `List(?)`, `None` an `Option(?)`), where it is the result's. In `nums.fold("", $1 + $2.show)` it is a `Text`. `nums.fold(0, f)` checks `f`'s first parameter against `Int` where `f` answers an `Int` and against `Float` where it answers one, so `fn grow(acc: Int, p: Float) -> Float` is [E0201](./errors.md#e0201-type-mismatch) at `grow`. Over a `List(Float)`, `ps.fold(0, $1 + $2)` widens an `Int` init to a `Float` accumulator, and `xs.fold([], step)` with `fn step(acc: List(Text), x: Int) -> List(Int)` has a `List(Int)` one, so `step` is E0201 at its name. A widened type is the next `$1`, so the fragment is read again with it until it answers no wider type, four readings at most: `ps.fold({a: 0, b: 0}, let r = $1 in {a: r.b, b: r.a + $2})` widens to `{a: Int, b: Float}` and then to `{a: Float, b: Float}`. A fragment whose result and the init's type fit neither way is [E0201](./errors.md#e0201-type-mismatch), at the fragment, or at the `fn`'s name when it is named bare: from an `Int` init, `xs.fold(0, $1.show)` is E0201, since it would hand the second step a `Text`. An init whose type the checker cannot decide — `{}`, the empty Map and the empty Set alike — leaves `$1` with no type. A fold into a Set therefore starts from `{}` or a typed Set: `[]` is a `List`, so `xs.fold([], $1.add($2))` is [E0108](./errors.md#e0108-undef-member), and a `fn` there whose accumulator parameter is a `Set(Int)` is [E0201](./errors.md#e0201-type-mismatch). A fragment whose result type the checker cannot decide is checked against nothing: `xs.fold(0, [$1].fold({}, $2.show))` passes, and hands the second step a `Text`.
+**The lambda arguments of `fold(init, expr)`** are the accumulator, `$1`, and the element, `$2`, which is handed over whole — a `Tuple(A, B)` element is not taken apart. `$1` has the accumulator's type and `$2` the element's ([Language §1.8.6](./language.md#_1-8-6-partial-application-and-higher-order-functions)). The accumulator's type is the wider of the init's type and the fragment's result type — the one the other is assignable to, and the init's when each is assignable to the other, unless the result fills a `?` the init's type leaves (`[]` is a `List(?)`, `None` an `Option(?)`), where it is the result's. In `nums.fold("", $1 + $2.show)` it is a `Text`. `nums.fold(0, f)` checks `f`'s first parameter against `Int` where `f` answers an `Int` and against `Float` where it answers one, so `fn grow(acc: Int, p: Float) -> Float` is [E0201](./errors.md#e0201-type-mismatch) at `grow`. Over a `List(Float)`, `ps.fold(0, $1 + $2)` widens an `Int` init to a `Float` accumulator, and `xs.fold([], step)` with `fn step(acc: List(Text), x: Int) -> List(Int)` has a `List(Int)` one, so `step` is E0201 at its name. A widened type is the next `$1`, so the fragment is read again with it until it answers no wider type, four readings at most: `ps.fold({a: 0, b: 0}, let r = $1 in {a: r.b, b: r.a + $2})` widens to `{a: Int, b: Float}` and then to `{a: Float, b: Float}`. A fragment whose result and the init's type fit neither way is [E0201](./errors.md#e0201-type-mismatch), at the fragment, or at the `fn`'s name when it is named bare: from an `Int` init, `xs.fold(0, $1.show)` is E0201, since it would hand the second step a `Text`. An init of `{}` is the empty Map, the empty Set and the empty record alike, so the accumulator's type is, in this order:
+
+- the type of the place the `fold` lands in, where that is a declared one: a `fn`'s `->`, a slot, an argument or a record's field, through an `if`, a `let … in`, a `match` and a literal, as for any value. In `fn index(xs: List(Item)) -> Map(Text, Int) = xs.fold({}, $1.insert($2.cat, "x"))` the `"x"` is E0201.
+- the type of the `fn` parameter the fragment passes `$1` to, as the first one of the `step` in `xs.fold({}, step)` or of the `bump` in `xs.fold({}, if $2.on then bump($1, $2.cat) else $1)`.
+- the one of a Map and a Set that has the members the fragment calls on `$1`, holding all that they put there: `xs.fold({}, $1.insert($2.id, true))` is a `Map(Int, Bool)`, so its `.keys` are a `List(Int)`, and `xs.fold({}, $1.add($2.id))` a `Set(Int)`. A name a `let` or a `match` gives `$1`, an `if` or a `match` that answers it, and what a member such as `remove` or `filter` leaves of it are read as `$1` is: `xs.fold({}, $1.remove($2.cat).insert($2.cat, $2.id))` is a `Map(Text, Int)`.
+- the type of what the fragment answers in place of `$1`, as the slot `m` in `xs.fold({}, if $2.on then m else $1)`.
+
+A `{}` in a field of a record init, `xs.fold({byId: {}, n: 0}, …)`, or in an item of a tuple init is read the same way, off what the fragment does with `$1.byId` or with the name a tuple pattern gives the item, and off the field that a `.copy` or a record literal writes. Where none of these says, the `{}` is [E0246](./errors.md#e0246-untyped-fold-init): start from a value that has a type, a slot or a `fn empty() -> Map(Text, Int) = {}`.
+
+A fold into a Set starts from `{}` or a typed Set: `[]` is a `List`, so `xs.fold([], $1.add($2))` is [E0108](./errors.md#e0108-undef-member), and a `fn` there whose accumulator parameter is a `Set(Int)` is [E0201](./errors.md#e0201-type-mismatch). A fragment whose result type the checker cannot decide is checked against nothing: `xs.fold(0, r[k])` passes, with `k` a `Text` slot, whatever the field it names holds.
 
 **`sort-by(expr)` orders by the key the way `<` orders two values** ([language §1.9.4](./language.md#_1-9-4-operator-types)): a number or a `Time` numerically, a `Text` as `<` compares two `Text`s. Elements whose keys are equal keep the order they had. A key with no order — a record, a variant, a `Bool`, an `Option`, a container — is [E0201](./errors.md#e0201-type-mismatch), as `a < b` on the same two values would be. The key may also be a `fn` passed by name (`xs.sort-by(keyOf)`); what a call to it answers is the key's type — the type its `->` declares, or without one its body's ([Language §1.8.2](./language.md#_1-8-2-syntax)).
 
@@ -239,7 +257,7 @@ fn norm() -> List(Todo) = todos.reverse       # same as above
 
 **`sort` orders the elements themselves the same way when they are all numbers or all `Text`**, judged by each element's runtime type with the absent ones left out: a `List(Int)`, `List(Float)` or `List(Time)` numerically, and a `List(Text)` in UTF-16 code-unit order, so `[3, 1, 2, 10].sort` is `[1, 2, 3, 10]` and `["9", "10"].sort` is `["10", "9"]`. An absent element sorts after every other, keeping its order, as an absent key does in `sort-by`. Non-finite `Float` values — what the functions of [§2.2.7](#_2-2-7-int-float) give outside their domain, and what `/` gives for a zero divisor ([language §1.9.4](./language.md#_1-9-4-operator-types)) — are numbers like any other: `-Infinity` sorts before every finite value and `Infinity` after, so `[10.0, 9.0, 1.5, 1.0 / 0.0].sort` is `[1.5, 9.0, 10.0, Infinity]`. `NaN`, which `<` orders against nothing, sorts after every other element, `Infinity` included, as a `NaN` key does in `sort-by`: `[(-1.0).sqrt, 2.0, 1.0].sort` is `[1.0, 2.0, NaN]`. A list holding both numbers and `Text` — a `List(Float)` some of whose values arrived as `Text`, say — is ordered by each element's text instead, absent elements still last, because `<` between a number and a `Text` is no order: such a list holding `10`, `"9"` and `2` sorts as `10`, `2`, `"9"`, where `sort-by` on the same keys gives `2`, `"9"`, `10`.
 
-**A `filter` predicate answers a `Bool`**, over a `List`, an `Option`, a `Map` and a `Set` alike, and over a program's own union read as an `Option` as above: an element is kept when it holds. A predicate that answers anything else is [E0201](./errors.md#e0201-type-mismatch) at the predicate — over a `List(Int)`, `xs.filter($1 + 1)` is `Expected Bool but got Int`, and so are `xs.filter(f)` for `fn f(n: Int) -> Int` and `score.filter($1 + 1)` over `type Score = Some(Int) | None` — and one whose answer the checker cannot type is checked against nothing.
+**A `filter` or `find` predicate answers a `Bool`**, for `filter` over a `List`, an `Option`, a `Map` and a `Set` alike, and over a program's own union read as an `Option` as above: `filter` keeps each element it holds for, and `find` answers the first. A predicate that answers anything else is [E0201](./errors.md#e0201-type-mismatch) at the predicate — over a `List(Int)`, `xs.filter($1 + 1)` is `Expected Bool but got Int`, and so are `xs.find($1 + 1)`, `xs.filter(f)` for `fn f(n: Int) -> Int` and `score.filter($1 + 1)` over `type Score = Some(Int) | None` — and one whose answer the checker cannot type is checked against nothing.
 
 ### 2.2.4 Option(T)
 
@@ -304,19 +322,19 @@ parse-float                 : Option(Float)
 ### 2.2.7 Int / Float
 
 ```
-abs, neg, min(b), max(b), clamp(lo, hi)
+abs, neg, min(b), max(b), clamp(lo, hi)       ; b, lo and hi are numbers the receiver compares with
 floor, ceil, round                            ; -> Int
-sqrt, log, exp, pow(n)                        ; log is the natural logarithm
+sqrt, log, exp, pow(n)                        ; -> Float; log is the natural logarithm; n is Float
 show, to-float (Int), to-int (Float, truncated)
 ```
 
-`floor` / `ceil` / `round` are *typed* `Int` whatever they are given, and `round`'s ties go up, toward +∞ — `(-2.5).round` is `-2`. `sqrt` / `log` / `exp` are typed `Float`. `abs` and `neg` have the receiver's type, as unary `-` does, so a `nominal` keeps its name: with `type Cents = nominal Int`, `c.neg` is a `Cents`. A receiver with a `where` answers its bare `Int` or `Float`, since `neg` breaks `positive` and `abs` breaks `negative`. `min`, `max` and `clamp` answer one of the numbers they are handed, so each is a `Float` when the receiver or an argument is one and an `Int` when all are: on an `Int` `n`, `n.max(1)` is an `Int` and `n.max(0.5)` a `Float`. When the receiver is an `Int` and no argument is a `Float`, an argument whose type the checker cannot decide leaves the answer with no type: `n.max(n.pow(2))` has none, and `n.clamp(0.5, n.pow(2))` is a `Float`. `pow` has no result type at all: `2.pow(3)` is an `Int` and `2.pow(-1)` is `0.5`, so the receiver does not decide it, and a `pow` expression is not checked against its target.
+`floor` / `ceil` / `round` are *typed* `Int` whatever they are given, and `round`'s ties go up, toward +∞ — `(-2.5).round` is `-2`. `sqrt` / `log` / `exp` are typed `Float`. `abs` and `neg` have the receiver's type, as unary `-` does, so a `nominal` keeps its name: with `type Cents = nominal Int`, `c.neg` is a `Cents`. A receiver with a `where` answers its bare `Int` or `Float`, since `neg` breaks `positive` and `abs` breaks `negative`. `min`, `max` and `clamp` answer one of the numbers they are handed, so each is a `Float` when the receiver or an argument is one and an `Int` when all are: on an `Int` `n`, `n.max(1)` is an `Int` and `n.max(0.5)` a `Float`. When the receiver is an `Int` and no argument is a `Float`, an argument whose type the checker cannot decide leaves the answer with no type. `pow` is a `Float`, always, as `/` is ([Language §1.9.4](./language.md#_1-9-4-operator-types)): `2.pow(-1)` is `0.5`, so an `Int` receiver promises no `Int`. Take `.to-int` or `.round` where a whole number is wanted: `n := n.pow(2).to-int`.
 
 These are the arithmetic Kumiki has. There is no `math` namespace: a qualifier is a capitalised name, so `math.abs(x)` is a reference to a name called `math` and reports [E0103](./errors.md#e0103-undef-ref-undef-slot).
 
 An argument outside a function's domain produces what the platform produces — `(-1.0).sqrt` is `NaN`, `(0.0).log` is `-Infinity` — and `.show` renders those as `"NaN"` and `"-Infinity"`. Non-finite `Float` values — what these functions give outside their domain, and what `/` gives for a zero divisor (`1.0 / 0.0` is `Infinity`; [language §1.9.4](./language.md#_1-9-4-operator-types)) — are numbers like any other: `sort` puts `-Infinity` before every finite value, `Infinity` after, and `NaN` after every other element ([§2.2.3](#_2-2-3-list-t)). Kumiki has no separate not-a-number type, and the `Int` above is the type, not a promise about the value: `(-1.0).sqrt.floor` is typed `Int` and is `NaN`. A refinement (`where between(…)`) is how a slot refuses one.
 
-`x.show` is the **common-to-all-types** stringification method. Int / Float / Bool / variant / nominal all return `.show : Text`. Kumiki has no name called `to-text`. On an `EffectId`, an opaque handle whose text is the runtime's to choose, `.show` is [E0204](./errors.md#e0204-effect-id-misuse) ([§2.1.1.1](#_2-1-1-1-effectid)).
+`x.show` is the **common-to-all-types** stringification method. Every value, a record included, has `.show : Text`; a record that declares a field `show` reads the field. Kumiki has no name called `to-text`. On an `EffectId`, an opaque handle whose text is the runtime's to choose, `.show` is [E0204](./errors.md#e0204-effect-id-misuse) ([§2.1.1.1](#_2-1-1-1-effectid)).
 
 It is also the one text form a value is put into text with: `+` with a `Text` ([§2.4.5](#_2-4-5-string-formatting)), `fmt`, `TypeName.show(v)` ([§2.4.3](#_2-4-3-type-conversion)) and a tile's text all render a value as its `show`. A nullish is the empty string, a variant its tag, a number, a `Bool` and a `Text` their text. A record and a collection are written as the literal a program writes one with:
 
@@ -330,7 +348,7 @@ It is also the one text form a value is put into text with: `+` with a `Text` ([
 
 Each part of one is written by the same rule, with one difference: a `Text` inside a record or a collection is quoted, escaped as JSON escapes a string (`["a", "say \"hi\""]`), where a `Text` on its own is its text. A variant inside one is its tag (`[Some, None]`, `{role: Admin}`), and an empty List or Set is `[]`, an empty Map `{}`. A Map key and a Set member are the values `keys` / `to-list` hand back: `{3: "c"}` for a `Map(Int, Text)`, <code v-pre>{{x: 0, y: 0}: "o"}</code> for a `Map(Pt, Text)`. `Bytes` is its base64 (`aGk=`, [§2.2.10](#_2-2-10-bytes)), and a `Time` or a `Duration` the number of milliseconds it holds ([§2.2.9](#_2-2-9-duration)), on their own and inside a structure alike.
 
-At run time a Map is an object like a record, a Set an object of its members, and a Tuple an array like a List, so it is the **type** that decides which of them a value is written as. The checker hands `show` that type wherever it shows an expression whose type has a Map, a Set or a Tuple in it, through aliases, generics and a type that contains itself. Where the checker cannot decide the type — the accumulator `$1` of a `fold` from `{}` and that `fold`'s result, the result of a `fn` with no `->` whose body's type it cannot decide, and the part of a generic type below its first repeat under an argument no smaller than its own (`type N(T) = {v: T, kids: List(N(List(T)))}`) — a Map is written as a record of its stored keys, a Set as a record of `true`s and a Tuple as a List, and a Map with a `_tag` key reads as a variant, written as that key's value. That is a gap in what the checker resolves, not a rule a program may rely on.
+At run time a Map is an object like a record, a Set an object of its members, and a Tuple an array like a List, so it is the **type** that decides which of them a value is written as. The checker hands `show` that type wherever it shows an expression whose type has a Map, a Set or a Tuple in it, through aliases, generics and a type that contains itself. Where the checker cannot decide the type — a record read by a computed key, the result of a `fn` with no `->` whose body's type it cannot decide, and the part of a generic type below its first repeat under an argument no smaller than its own (`type N(T) = {v: T, kids: List(N(List(T)))}`) — a Map is written as a record of its stored keys, a Set as a record of `true`s and a Tuple as a List, and a Map with a `_tag` key reads as a variant, written as that key's value. That is a gap in what the checker resolves, not a rule a program may rely on.
 
 ### 2.2.8 Time
 
@@ -383,7 +401,7 @@ A date that is not on the calendar names no instant, so `Time.parse("2026-02-30"
 ### 2.2.9 Duration
 
 ```
-Duration.ms(n)              : Duration
+Duration.ms(n)              : Duration   ; n is Float, so an Int too
 Duration.s(n)               : Duration
 Duration.m(n)               : Duration   ; min is also valid
 Duration.h(n)               : Duration
@@ -407,8 +425,8 @@ fn elapsed(start: Time) -> Duration = now.diff(start)
 `Bytes` is a raw byte sequence (`Uint8Array` at runtime). It has no collection-style methods in v0.x; only constructors are provided.
 
 ```
-Bytes.from-text(text)       : Bytes        ; UTF-8 encode
-Bytes.from-base64(text)     : Bytes        ; standard base64 decode
+Bytes.from-text(text)       : Bytes        ; UTF-8 encode; text is Text
+Bytes.from-base64(text)     : Bytes        ; standard base64 decode; text is Text
 Bytes.from-bytes(list)      : Bytes        ; from List(Int) (each value masked to its low 8 bits)
 ```
 
@@ -424,7 +442,7 @@ Kumiki's built-in tiles. They are **semantic tags** and are not literal translat
 
 | Element | Role | Main props |
 |---|---|---|
-| `page` | the app's root screen | `title`, `class` |
+| `page` | the app's root screen, with a padding of 24px until `pad` gives it another ([Style §4.10](./style.md#_4-10-global-css-reset)) | `title`, `class` |
 | `region` | a named section | `aria-label`, `class` |
 | `row` | horizontal layout | `gap`, `align`, `justify` |
 | `column` | vertical layout | `gap`, `align`, `justify` |
@@ -460,7 +478,7 @@ A `scroll` scrolls both ways, or with `direction` only the way it says: `"vertic
 | `heading` | heading | `level` (1-6) |
 | `link` | link | `to`, `external` |
 | `code` | code | `lang` |
-| `markdown` | Markdown rendering | (content is the argument) |
+| `markdown` | Markdown rendering ([below](#_2-3-2-1-markdown)) | (content is the argument) |
 
 Each value builtin reads its content from one place ([Language §1.7.1](./language.md#_1-7-1-syntax)): `text`, `heading`, `code` and `markdown` from their first positional argument; `link`, `label` and `editable` from their first positional argument, or `text=` when none is written; `image` and `icon` from `src=` and `name=`. That `text=`, `src=` and `name=` can also be written in the `{ … }` block (`label() {text: "Name"}`, `icon() {name: "plus"}`), as a prop can, and when a call writes both, the block's value is the content. An argument written as content that the builtin does not read — a second positional, a positional on `image` / `icon`, `text=` on a text builtin with no positional, `text=` beside a positional on `link` / `label` / `editable`, any content on an `editable` that has a `bind=`, the last three in either spelling — is never rendered and is [E0129](./errors.md#e0129-unrendered-arg).
 
@@ -469,6 +487,32 @@ Each value builtin reads its content from one place ([Language §1.7.1](./langua
 `link` `external` opens the link in a new browsing context (`target="_blank"`, with the `rel="noopener noreferrer"` that has to accompany it) and leaves it to the browser rather than the router.
 
 A `to` on another origin is left to the browser with or without it: the router can only serve a same-origin target ([routing §3.3.1](./routing.md#_3-3-1-the-link-element-recommended)). `external` chooses the new browsing context; it is not what makes such a link work.
+
+#### 2.3.2.1 `markdown`
+
+`markdown` draws a Markdown text as elements, in the page and in server rendering alike. It reads the text as [CommonMark](https://spec.commonmark.org/) does, for these forms:
+
+| Form | Written | Drawn as |
+|---|---|---|
+| Paragraph | lines up to a blank one | `<p>`, each line break in it a `<br>` |
+| Heading | `# …` to `###### …`, or a line under it of `===` or `---` | `<h1>` … `<h6>` |
+| Emphasis | `*…*` or `_…_`, `**…**` or `__…__` | `<em>`, `<strong>` |
+| Inline code | `` `…` `` | `<code>` |
+| Code block | lines between two of ```` ``` ```` or `~~~`, or indented by four spaces | `<pre><code>`, the language after the fence as `data-lang` |
+| Quote | `> …` | `<blockquote>` |
+| List | `- …`, `* …`, `+ …`; `1. …`, `1) …` | `<ul>`, `<ol>`, nested by indentation |
+| Rule | `---`, `***` or `___` on a line of its own | `<hr>` |
+| Link | `[text](target "title")`, `<https://…>`, `<name@host>` | a `link` tile |
+| Image | `![alt](target)` | a link to the image, named by its `alt` |
+| Escape | `\` before a punctuation mark | the mark itself |
+
+It differs from CommonMark in two ways: a line break in a paragraph is shown as one, and emphasis next to Chinese, Japanese or Korean text needs no space around it (`これは**「重要」**です`).
+
+Everything else is shown as it is written. That includes raw HTML, character references (`&amp;`), a link by reference (`[text][name]`), tables, strikethrough, task lists, footnotes, and a bare `https://…`. A text may come from a visitor, so nothing in it becomes an element or an attribute other than those above, and drawing it loads nothing: that is why an image is a link. Blocks, and emphasis in a line, nest 100 deep, and the parentheses in a target 32; what a text nests deeper is text.
+
+A link in the text is held to the rules of the `link` tile. A path moves within the app ([routing §3.3.1](./routing.md#_3-3-1-the-link-element-recommended)), a target of a scheme such as `javascript:` leads nowhere, and one on another origin is drawn with `external: true`, which the text has no way to say. In an app of one page a path loads the page it names, whether or not the app reads `route`.
+
+When the text changes, the elements of the blocks before and after the change stay as they are, so a text that grows, as an answer streamed into a chat does, keeps what is selected and focused in it.
 
 ### 2.3.3 Media Elements
 
@@ -491,12 +535,14 @@ A `to` on another origin is left to the browser with or without it: the router c
 | `radio` | radio button | `group`, `value`, `selected`, `onClick`, `onChange`, `label` |
 | `select` | select | `bind`, `options` (List of `{label, value}`), `placeholder`, `onChange` |
 | `slider` | slider | `bind`, `value`, `min`, `max`, `step`, `onChange` |
-| `switch` | toggle | `value`, `onClick`, `onChange` |
-| `editable` | contenteditable text field — `<div contenteditable="true">` with plain-text `textContent` write-back on `input` | `bind`, `text` (positional or named; read only when there is no `bind`), `id` |
+| `switch` | toggle | `value`, `onClick`, `onChange`, `label` |
+| `editable` | a text field the size of its text — `<div contenteditable="plaintext-only">`, written back on `input` | `bind`, `text` (positional or named; read only when there is no `bind`), `id` |
 
-`button` `text` is its label, and one prop in either spelling like the others ([Language §1.7.1](./language.md#_1-7-1-syntax)): `button() {text: "Save"}` shows `Save`. `button` `loading` disables the button, marks it `aria-busy`, and puts a spinner in front of its label ([Forms §5.8](./forms.md#_5-8-ui-during-submission)); `disabled` disables it on its own. `variant` becomes the `data-kumiki-variant` attribute — a hook for a `class` or a theme stylesheet to select on. Kumiki ships no appearance for any variant name: what a "ghost" button looks like is a design decision, and inventing one here would make it a language feature.
+`button` `text` is its label, and one prop in either spelling like the others ([Language §1.7.1](./language.md#_1-7-1-syntax)): `button() {text: "Save"}` shows `Save`. `button` `loading` disables the button, marks it `aria-busy`, and puts a spinner in front of its label ([Forms §5.8](./forms.md#_5-8-ui-during-submission)); `disabled` disables it on its own. `variant` becomes the `data-kumiki-variant` attribute — a hook for the page's CSS to select on: a `[data-kumiki-variant="ghost"]` rule wins over the theme ([Style §4.1](./style.md#_4-1-policy)). Kumiki ships no appearance for any variant name: what a "ghost" button looks like is a design decision, and inventing one here would make it a language feature.
 
-`check` `label` and `radio` `label` are the text beside the box: a `<span>` after the `<input>`, inside the `<label>` that wraps both, on the client and in server rendering alike, and nothing when the label is empty. The label is its value's `show` ([§2.2.7](#_2-2-7-int-float)), as a tile's text is: a `Bytes` is its base64 and a variant its tag. `radio` `group` is the `name` attribute of its `<input>`, which is what makes the radios sharing it one set ([Forms §5.5.2](./forms.md#_5-5-2-radio)). `slider` `value` is the one-way value of [Forms §5.3](./forms.md#_5-3-common-props-for-input-elements): the slider shows it and follows it when a reducer changes it, and a `bind` beside it is read instead ([W0216](./errors.md#w0216-selection-beside-bind-warning)). Both `group` and `value` may be written as an argument or in the props block.
+A `check`, a `radio` and a `switch` are each an `<input>` in a `<label>`, on the client and in server rendering alike. The `<input>` is the control: the tile's `id`, `role`, `test-id`, `aria-*` and `data-*` are on it, so a `label {for: …}` names and toggles it, and a `switch` is a checkbox whose `role` is `switch`. The tile's `class` and style are on the `<label>`. Their `label` is the text beside the box, a `<span>` after the `<input>`, and nothing when it is empty. The label is its value's `show` ([§2.2.7](#_2-2-7-int-float)), as a tile's text is: a `Bytes` is its base64 and a variant its tag. `radio` `group` is the `name` attribute of its `<input>`, which is what makes the radios sharing it one set ([Forms §5.5.2](./forms.md#_5-5-2-radio)). `slider` `value` is the one-way value of [Forms §5.3](./forms.md#_5-3-common-props-for-input-elements): the slider shows it and follows it when a reducer changes it, and a `bind` beside it is read instead ([W0216](./errors.md#w0216-selection-beside-bind-warning)). Both `group` and `value` may be written as an argument or in the props block.
+
+An `editable` holds text and nothing else. Enter starts a line in the slot as it does on the screen, as a `"\n"`, and the text is drawn with its line breaks and spaces (`white-space: pre-wrap`), on the client and in server rendering alike. The browser takes no formatting shortcut in it, and what is pasted or dropped there leaves its markup behind. Working example: [419-editable-lines](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/419-editable-lines.kumiki). A browser that does not have `plaintext-only` (Firefox before 136) is given `contenteditable="true"` instead: formatting shows there until the text is next drawn, and the slot still holds the text alone, each line break included.
 
 ### 2.3.5 Forms
 
@@ -539,6 +585,22 @@ A `popover` with a `placement` stands on that side of the tile it is written in,
 box(button(text="More"), popover(Menu(), open=menuOpen, placement="bottom"))
 ```
 
+An open `modal` is over everything else on the page, and nothing behind it can be reached with the pointer, the keyboard or a screen reader. It takes the focus as it opens: to its control with [`auto-focus`](./forms.md#_5-3-3-auto-focus), or else to its first control, or else to the dialog itself. As it closes, or goes from the page, the control that had the focus gets it back, and so does the one drawn since with the same `id`. One that opens while another is open goes over it and gives the focus back to it. A toast and a [`confirm`](./lifecycle.md#_7-6-confirmation-dialogs) are over any `modal`, whichever the program showed first, and can be answered there.
+
+A key press that moves the focus into a `modal`, or back out of it, does nothing more: the Enter a reducer opens one on does not press its first button, and the Escape it opens one on does not close it.
+
+A `modal` or a `drawer` that is larger than the window scrolls, and opens at its start. The page behind an open `modal` stays where it is scrolled to. A `drawer` is never wider than the window, and its `w` takes in its `pad`.
+
+The program closes a `modal`, a `drawer` and a `popover`, by setting `open` to `false`. What the user does to close one runs its `onClose`, and one whose `onClose` changes nothing stays open:
+
+| The user | `modal` | `drawer`, `popover` |
+|---|---|---|
+| presses Escape | `onClose`, when it is the uppermost | `onClose`, when it is the uppermost |
+| clicks outside | `onClose`, for a click on the backdrop | `onClose` |
+| clicks inside, on an empty place too | nothing | nothing |
+
+The uppermost is the one that opened last, of those with an `onClose`; Escape goes no further than an open `modal`. A click outside does what it is on as well. It asks every open `drawer` and `popover` it is outside of to close, but none that a `modal` is over, and a click on a toast asks none. The click that opens one does not close it, nor does one whose press began before it was open, as where `ui.focus` opens it, and a control that opens and closes one by a reducer of its own runs no `onClose`. A press that begins or ends inside, as when the user selects a text, is no click outside. When one closes with the focus in it, the control that had the focus as it opened gets it back.
+
 A `toast` tile stays for as long as it is rendered. One that leaves by itself after a `duration` is the [`toast` effect](./lifecycle.md#_7-7-toasts).
 
 ### 2.3.8 Feedback
@@ -576,6 +638,7 @@ Every tile accepts the following common props (built-in):
 | `test-id` | `Text` | the `data-kumiki-test` attribute ([Testing §8.8](./testing.md#_8-8-integration-tests-browser-driven)) |
 | `id` | `Text` | the element's `id`, and the `#id` half of a reducer's selector ([§1.6.2](./language.md#_1-6-2-selectors)) |
 | `role` | `Text` | the `role` attribute, replacing whatever the tile kind assumes |
+| `hidden` | a `Bool`, or a block with one for each breakpoint | nothing of the tile on the page while it is `true` ([Style §4.5.1](./style.md#_4-5-1-hiding-a-tile)); not on a `modal`, a `drawer` or a `popover`, which `open` shows and hides |
 | `aria-*` | `Text` for `aria-label`; any type otherwise | that ARIA attribute, its value's `show`, written on its own instead of through the `aria` map |
 | `data-*` | any type | that attribute, its value's `show`; a name that starts with `data-kumiki-` is the runtime's own ([E0244](./errors.md#e0244-reserved-attribute)) |
 
@@ -585,7 +648,7 @@ A `data-*` value is written the same way, so `data-active: pending == op` is `da
 
 `class` / `style` are the escape hatch [Style §4.1](./style.md#_4-1-policy) describes. All of the above apply to **every kind**, and so do the style shorthands ([§4.3.1](./style.md#_4-3-1-shorthand-properties)) and the sizing props ([§4.4.7](./style.md#_4-4-7-sizing)): the runtime writes them outside the per-kind renderers, so a `max-w` on an `image` and a `bg` on a `button` land, and a tile a host registered ([Runtime §10.3.10](./runtime.md#_10-3-10-stable-tile-identity)) gets them too.
 
-`class`, `test-id`, `id`, `role` and `style` each take a value of the type the table gives it, and any other is [E0201](./errors.md#e0201-type-mismatch), reported at the value, in either spelling as [§2.3.11](#_2-3-11-prop-types) checks its props: the runtime writes no class for a `class: 7`, no role for a `role: true` and no style for a `style: 7`. A `style` record or map literal is judged declaration by declaration, so `style: {color: true}`, whose `true` a browser drops, is reported at `true`, and so is an empty `{}` as a declaration's value (`style: {}` itself declares nothing and is accepted). A token reference such as `@colors.surface` ([Style §4.3](./style.md#_4-3-token-references)) is a declaration as written. These five are checked on a user tile's call site too, whatever its root renders, since the runtime writes them on every kind, and so is `aria-label`.
+`class`, `test-id`, `id`, `role`, `hidden` and `style` each take a value of the type the table gives it, and any other is [E0201](./errors.md#e0201-type-mismatch), reported at the value, in either spelling as [§2.3.11](#_2-3-11-prop-types) checks its props: the runtime writes no class for a `class: 7`, no role for a `role: true` and no style for a `style: 7`. A `style` record or map literal is judged declaration by declaration, so `style: {color: true}`, whose `true` a browser drops, is reported at `true`, and so is an empty `{}` as a declaration's value (`style: {}` itself declares nothing and is accepted). A token reference such as `@colors.surface` ([Style §4.3](./style.md#_4-3-token-references)) is a declaration as written. These five are checked on a user tile's call site too, whatever its root renders, since the runtime writes them on every kind, and so is `aria-label`.
 
 A kind that maps a prop itself keeps it: a `spinner`'s and an `icon`'s `size` picks the size of the thing rather than a typography token, and a `skeleton`'s `h` is its placeholder height.
 
@@ -619,6 +682,8 @@ Each prop below takes a value of the type the table gives it, and a value that c
 | `open` | `Bool` | `modal`, `drawer`, `popover`, `details` |
 | `value`, `max` | `Float` | `progress` |
 | `alt`, `loading` | `Text` | `image` |
+
+A `text`'s `bold` and `italic` are a `Bool`, or a block with one for each breakpoint ([Style §4.5](./style.md#_4-5-responsive)).
 
 The first five rows type the common props of [Forms §5.3](./forms.md#_5-3-common-props-for-input-elements) on each element the row lists, and the two `form` rows are [Forms §5.2.1](./forms.md#_5-2-1-form-props). `value` on `check` / `switch` and `selected` on `radio` are the selection of a control written without `bind=` ([Forms §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)). A `Float` prop takes an `Int` too, as every `Float` position does ([E0201](./errors.md#e0201-type-mismatch)). `List({label: Text, value})` is a `List` of records that each carry a `label`, the `Text` the option shows, and a `value`, what choosing it writes; a record may carry other fields as well, which are not read. So `options=["apple", "pear"]` is refused at each entry, and so is an entry with no `label` or no `value`, or one whose `label` is not a `Text` (`{label: 7, value: "a"}`; a number is shown with `.show`). A value written as an `if`, `match` or `let` is judged branch by branch, and a literal entry by entry, so the report lands on the branch or entry that is wrong.
 
@@ -745,7 +810,7 @@ When you concatenate `Text` with another type using `+`, the equivalent of `show
 
 ```
 trace(label, value)        : T            ; records to the episode log with a label, returns the value as is
-panic(message)             : never        ; stops the program (inside a reducer only)
+panic(message)             : never        ; stops the program (inside a reducer only); message is Text
 ```
 
 `trace` is **not implemented yet**: a lowered expression has no route to the mount's episode logger, so recording one needs a runtime seam that does not exist. `check` reports [E0802](./errors.md#e0802-unimplemented-function) for a call to it in a program that declares no `fn trace`, rather than letting the name become an undefined global at evaluation time. `panic` is implemented.
@@ -756,22 +821,25 @@ panic(message)             : never        ; stops the program (inside a reducer 
 
 The standard set of capabilities that can be declared in `app.caps`:
 
-| capability | Use |
-|---|---|
-| `http.get`, `http.post`, `http.put`, `http.patch`, `http.delete` | HTTP requests |
-| `http.cancel` | Cancel an in-flight HTTP request by `EffectId` (see [Cancellation](./http.md#_6-4-cancellation)) |
-| `storage.read`, `storage.write` | localStorage |
-| `session.read`, `session.write` | sessionStorage |
-| `indexed.read`, `indexed.write` | IndexedDB |
-| `nav.push`, `nav.replace`, `nav.back` | route navigation |
-| `clipboard.read`, `clipboard.write` | clipboard |
-| `notification.show` | desktop notifications |
-| `analytics.send` | sending measurement events |
-| `log.write` | log output |
-| `crypto.random`, `crypto.hash` | cryptography |
-| `media.camera`, `media.microphone` | media devices |
-| `geo.read` | location information |
-| `socket.connect`, `socket.send` | WebSocket |
+| capability | Use | Answered by |
+|---|---|---|
+| `http.get`, `http.post`, `http.put`, `http.patch`, `http.delete` | HTTP requests | the runtime |
+| `http.cancel` | Cancel an in-flight HTTP request by `EffectId` (see [Cancellation](./http.md#_6-4-cancellation)) | the runtime |
+| `storage.read`, `storage.write` | localStorage | the runtime |
+| `session.read`, `session.write` | sessionStorage | the runtime |
+| `indexed.read`, `indexed.write`, `indexed.delete` | IndexedDB | the runtime |
+| `nav.push`, `nav.replace`, `nav.back` | route navigation | the runtime |
+| `clipboard.write` | putting a text on the clipboard | the runtime |
+| `geo.read` | where the device is | the runtime |
+| `notification.show` | a toast or a dialog in the page | the runtime |
+| `log.write` | log output | the runtime |
+| `analytics.send` | sending measurement events | `app.analytics`, which logs each event (`provider: "console"`) or drops it (`"noop"`); without it, needs a host provider |
+| `clipboard.read` | reading the clipboard | needs a host provider |
+| `crypto.random`, `crypto.hash` | cryptography | needs a host provider |
+| `media.camera`, `media.microphone` | media devices | needs a host provider |
+| `socket.connect`, `socket.send` | WebSocket | needs a host provider |
+
+A capability that **needs a host provider** has a name and nothing behind it: every call on it fails, with `{message: "Capability <name> has no provider"}`, until the page that mounts the app gives a [provider](#supplying-the-implementation-host-capability-providers) for it. `check` warns of an effect on one ([W0230](./errors.md#w0230-capability-without-provider-warning)), and `smoke` fails at the call, whether or not an `.err` reducer takes it. Both end once the name is listed in `kumiki.caps.json` (below), which says that the host has it.
 
 Writing a capability in `app.caps` that is neither standard nor registered is a compile error ([E0302](./errors.md#e0302-unknown-capability)).
 
@@ -787,15 +855,69 @@ A project can extend the accepted set with a **`kumiki.caps.json`** manifest:
 }
 ```
 
-Each entry is a capability name in `group.action` form (lowercase, dot-separated) — either a bare string or an object with a `description`. A registered name is then accepted in `app.caps`, and an effect bound to it (`effect track cap=telemetry.track …`) becomes emittable and is dispatched at the capability boundary — and is mockable in scenarios exactly like a standard effect. A name already in the standard set must not be re-declared.
+Each entry is a capability name in `group.action` form (lowercase, dot-separated) — either a bare string or an object with a `description`. A registered name is then accepted in `app.caps`, and an effect bound to it (`effect track cap=telemetry.track …`) becomes emittable and is dispatched at the capability boundary — and is mockable in scenarios exactly like a standard effect. A standard capability that needs a host provider is listed the same way, to say that the host gives one. A standard capability the runtime answers must not be listed.
 
 **Where the manifest is looked for.** The manifest registers capabilities for a *project*, so it is searched for from the directory holding the `.kumiki` file, or from a [program directory](./language.md#_1-1-2-the-files-of-a-program) itself, upwards, one directory at a time, up to and including the project root — the nearest directory holding a `package.json`, or the filesystem root when there is none. The bound is the same for every tool: a host's own notion of a project root (Vite's `root`, which for `kumiki dev` is the `.kumiki` file's own directory) does not narrow it, because one file must resolve to one manifest whichever tool reads it. The **nearest** manifest is the one that is read; the rest are not consulted. A manifest on that path that exists but is malformed is an error naming the file, never a silent fall-through to one further up. When a name in `app.caps` is still unregistered, [E0302](./errors.md#e0302-unknown-capability) is reported, and its message names the manifest that was read, or the directories that were searched. When a file in no project takes a capability from a manifest further up, which no `package.json` ties to it, [W0225](./errors.md#w0225-manifest-outside-project-warning) names that manifest although the program passes.
 
 This is a **capability-boundary registration: a declarative manifest, not new syntax or arbitrary code** — consistent with Kumiki's non-goal of macro/DSL extension. Working example: [27-custom-capability](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/27-custom-capability.kumiki) (+ its `kumiki.caps.json`).
 
+#### Clipboard and position
+
+```kumiki fragment
+effect copy   cap=clipboard.write
+              in=Text
+              out=Result(Unit, {message: Text})
+
+effect locate cap=geo.read
+              in=Unit
+              out=Result({latitude: Float, longitude: Float, accuracy: Float}, {message: Text})
+              map-request={high-accuracy: true, timeout: Duration.s(10), max-age: Duration.m(1)}
+```
+
+`clipboard.write` takes the `Text` to copy: the effect's input, or what its `map-request` gives. `geo.read` takes a record whose fields may each be left out, and `in=Unit` with no `map-request` leaves them all out:
+
+| Field | Type | Without it |
+|---|---|---|
+| `high-accuracy` | `Bool` | `false`: the position that is quickest to find |
+| `timeout` | `Duration` | the call waits as long as the device takes |
+| `max-age` | `Duration` | `Duration.ms(0)`: a position the browser remembers is not taken |
+
+It answers the latitude and the longitude in degrees, and in `accuracy` how far off they may be, in metres. An `out=` that declares another answer is [E0310](./errors.md#e0310-wrong-answer-type), and one that declares another error than `{message: Text}` is [E0311](./errors.md#e0311-err-type-not-message). The `message` is one of these, so a program can compare it:
+
+| `message` | When | Retried by `retry=` |
+|---|---|---|
+| `"permission denied"` | the visitor, or the browser on its own, refused | no |
+| `"unavailable"` | the page has no clipboard, or no geolocation; or the device could not tell its position | only for the position |
+| `"timeout"` | `geo.read` found no position within its `timeout` | yes |
+| `"aborted"` | `geo.read` was cancelled, or a newer emit replaced it ([Cancellation](./http.md#_6-4-cancellation)) | no |
+
+Any other failure of the clipboard is the browser's own text. Both work only on a page served over HTTPS or from `localhost`, and a browser may refuse to write the clipboard for an effect that no click, tap or key press led to. The server pass ([SSR](./runtime.md#_10-6-1-ssr)) runs neither, and leaves it to the page. The page is served the whole input for that, also the part a `map-request` leaves out, so an input holds nothing the visitor may not read. Working examples: [362-copy-a-text](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/362-copy-a-text.kumiki), [365-where-the-device-is](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/365-where-the-device-is.kumiki).
+
+#### An effect of the program's own on `nav.*`, `log.write` or `notification.show`
+
+A standard effect ([§2.6](#_2-6-standard-effects)) takes no `policy`, no `retry` and no `map-request`. A program that wants one declares an effect of its own, under a name of its own, on the same capability. The runtime answers it as it answers the standard effect:
+
+```kumiki fragment
+effect showResults cap=nav.replace
+                   in=Text
+                   out=Result(Unit, {message: Text})
+                   policy=debounce(200ms)
+                   map-request={path: "/search", query: {"q": $1}}
+```
+
+| capability | Answers as | Its request |
+|---|---|---|
+| `nav.push` | `navigate` | `{path: Text}`, with `params`, `query` and `external` where it has them |
+| `nav.replace` | `navigate-replace` | the same |
+| `nav.back` | `navigate-back` | none is read |
+| `log.write` | `log` | any value, logged as it is |
+| `notification.show` | `toast` | `{kind: Text, text: Text}`, with a `duration: Option(Duration)` where it has one |
+
+Each answers `Unit`. A `nav.push` or `nav.replace` that is refused fails with `{message: Text}`, as `navigate` does. The request is held to the fields above ([E0215](./errors.md#e0215-unknown-record-field), [E0309](./errors.md#e0309-incomplete-request)), and a `{name}` in its `path` to its `params` ([W0223](./errors.md#w0223-unfilled-path-param-warning)). `confirm` has no such effect, since the reducers it names are its answer. One a server render leaves to the page is served with its whole input, as those of the section above are. Working example: [375-navigation-with-a-policy](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/375-navigation-with-a-policy.kumiki).
+
 #### Supplying the implementation (host capability providers)
 
-A custom capability has **no built-in implementation** — the manifest only makes the name *declarable*. The host that mounts the app supplies the implementation at the capability boundary, via `mount`'s options:
+A custom capability has **no built-in implementation** — the manifest only makes the name *declarable* — and neither has a standard one that needs a host provider. The host that mounts the app supplies the implementation at the capability boundary, via `mount`'s options:
 
 ```ts
 import { mount } from "@kumikijs/runtime";
@@ -804,9 +926,9 @@ import { stripe } from "./stripe.ts"; // any npm library lives here, host-side
 mount(App, root, {
   providers: {
     // keyed by capability name; receives the effect's (map-request-mapped) input
-    "payments.charge": async (input) => {
+    "payments.charge": async (input: ChargeReq) => {
       try {
-        const r = await stripe.charges.create(input as ChargeReq);
+        const r = await stripe.charges.create(input);
         return { kind: "ok", value: { id: r.id } };
       } catch (e) {
         return { kind: "err", value: { message: String(e) } };
@@ -816,13 +938,13 @@ mount(App, root, {
 });
 ```
 
-A provider returns an `EffectResult` (`{kind:"ok"|"err", value}`), sync or async; a thrown error is normalized to `err`, and so is anything else it returns, `undefined` included (the err it becomes, per capability, is below). This is **Kumiki's inbound ecosystem seam**: arbitrary JS / npm libraries are confined to the provider, behind a typed, mockable, episode-tracked boundary, so the language core needs no FFI. If an effect on a custom capability fires with no provider registered, it resolves to `err {message: "Capability <name> has no provider"}`. In a `kumiki run` scenario, the scripted effect outcome overrides the provider (the runner mocks at the same boundary), so tests stay hermetic.
+With `types: true` the Vite plugin [generates the type](./runtime.md#_10-8-1-vite-plugin-kumikijs-vite) of these providers from the program. Beside the input a provider is handed the mount's capabilities and an `AbortSignal`, which aborts when the request is cancelled, replaced or left behind by a dispose; a server render hands over one that never aborts. It returns an `EffectResult` (`{kind:"ok"|"err", value}`), sync or async; a thrown error is normalized to `err`, and so is anything else it returns, `undefined` included (the err it becomes, per capability, is below). This is **Kumiki's inbound ecosystem seam**: arbitrary JS / npm libraries are confined to the provider, behind a typed, mockable, episode-tracked boundary, so the language core needs no FFI. If an effect on a custom capability fires with no provider registered, it resolves to `err {message: "Capability <name> has no provider"}`, which `retry=` does not attempt again. In a `kumiki run` scenario, the scripted effect outcome overrides the provider (the runner mocks at the same boundary), so tests stay hermetic.
 
 The compiled bundle auto-mounts to `#root`; a host embedding the bundle can register providers by assigning `globalThis.__kumikiProviders` before the module loads.
 
 **Overriding a standard capability.** A provider may also be registered for a *standard* capability (`http.*`, `storage.*`, `nav.*`, `notification.show`, `log.write`, …) — every effect bound to a capability, standard or declared, consults `caps.provider(cap)` before its built-in implementation, except `confirm`. This lets a host swap the HTTP transport (axios / ofetch), inject auth headers, plug in a framework router, or replace the toast UI, without changing the Kumiki source. `confirm` always renders the runtime's own dialog ([§2.6.5](#_2-6-5-confirm)): its answer is delivered by dispatching the `onYes` or `onNo` reducer and, under a leave guard, by settling the move the guard holds ([Routing §3.5.2](./routing.md#_3-5-2-leave-guard)), and a provider returns an `EffectResult`, which can do neither. A `notification.show` provider therefore replaces `toast` and nothing else. The provider receives the effect's (already `map-request`-mapped) request; when none is registered the built-in behavior runs unchanged. An `http.*` provider is handed `url`, `params` and `query` as the program wrote them, and `requestUrl(request, base)` from `@kumikijs/runtime` answers the one URL they make under `base`, encoded as the built-in handler encodes them, or throws where that handler refuses the request ([HTTP §6.1.2](./http.md#_6-1-2-standard-effect)). A provider for a storage / session / indexed capability returns the `Text` those effects declare as its err value, as the built-in handlers do. Any other err value it returns, and anything it throws, is delivered as a `Text` read the same way for both: an `Error` is `Name: message`, a record with a `Text` `message` field is that field, and anything else is its JSON text (or its `String` form when JSON has none, as for `undefined`). A result that is not `{kind, value}` is an err whose `Text` is the message an HTTP or custom effect's `{message}` carries for one (below).
 
-**What an `.err` reducer receives.** A storage / session / indexed effect fails with the `Text` its `out=Result(T, Text)` declares — the failure's message ([Storage Effects](./http.md#_6-7-storage-effects)). An HTTP effect fails with the `HttpError` record its `out=` declares ([HTTP Common](./http.md#_6-1-http-common)). A custom capability's err value is the `value` of the err its provider returns; with no provider registered it is `{message: "Capability <name> has no provider"}`. On an HTTP or custom effect, an invoke that throws — its `map-request` panics, or its provider throws — is delivered as `{message: Text}`, the thrown value's text. So is a provider's answer that is not `{kind, value}`, `undefined` included, and `retry=` does not attempt it again. Its `message` is `Error: effect "<name>" (<cap>) resolved to <answer>, not {kind, value}`, naming the effect rather than a provider, because a `kumiki run` scenario's scripted outcome is read the same way. An `Error` answer is written as `Name: message`. Any other is written as its JSON text; as its `String` form when JSON has none (`undefined`, a `Symbol`, a function) or cannot write it (a cycle, a `BigInt`); and as `Object.prototype.toString`'s tag, such as `[object Object]`, when `String` cannot either. A text written this way that runs past 200 characters is cut to its first 200, followed by `…`. A custom effect cancelled while it waits between `retry` attempts is delivered the same shape, `{message: "aborted"}` ([HTTP §6.5](./http.md#_6-5-retry)). Working example: [297-provider-result-checked](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/297-provider-result-checked.kumiki).
+**What an `.err` reducer receives.** A storage / session / indexed effect fails with the `Text` its `out=Result(T, Text)` declares — the failure's message ([Storage Effects](./http.md#_6-7-storage-effects)). An HTTP effect fails with the `HttpError` record its `out=` declares ([HTTP Common](./http.md#_6-1-http-common)). `nav.push`, `nav.replace`, `clipboard.write` and `geo.read` fail with `{message: Text}`, which an effect of the program's own on them declares ([E0311](./errors.md#e0311-err-type-not-message)). A custom capability's err value is the `value` of the err its provider returns; with no provider registered it is `{message: "Capability <name> has no provider"}`, as it is on a standard capability that needs a host provider. On an HTTP or custom effect, an invoke that throws — its `map-request` panics, or its provider throws — is delivered as `{message: Text}`, the thrown value's text. So is a provider's answer that is not `{kind, value}`, `undefined` included, and `retry=` does not attempt it again. Its `message` is `Error: effect "<name>" (<cap>) resolved to <answer>, not {kind, value}`, naming the effect rather than a provider, because a `kumiki run` scenario's scripted outcome is read the same way. An `Error` answer is written as `Name: message`. Any other is written as its JSON text; as its `String` form when JSON has none (`undefined`, a `Symbol`, a function) or cannot write it (a cycle, a `BigInt`); and as `Object.prototype.toString`'s tag, such as `[object Object]`, when `String` cannot either. A text written this way that runs past 200 characters is cut to its first 200, followed by `…`. A custom effect cancelled while it waits between `retry` attempts is delivered the same shape, `{message: "aborted"}` ([HTTP §6.5](./http.md#_6-5-retry)). Working example: [297-provider-result-checked](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/297-provider-result-checked.kumiki).
 
 **Unhandled effect errors are surfaced, never silent.** An effect that resolves to `err` is delivered to every matching `.err` reducer. If **no** reducer takes the error (no `.err` reducer wired for that effect, and, for an effect declared to fail with an `HttpError`, none that `app.http` names for its status: `on-401` / `on-403` / `on-5xx`, [Authentication](./http.md#_6-3-authentication)), the dropped error is reported via `console.error` (`[kumiki] effect "<name>" returned an error with no .err reducer: …`), so the verification tiers (`smoke` / `runScenario`, which capture `console.error`) flag it — consistent with the live-panic model ([Error Handling](./lifecycle.md#_7-2-error-handling)). Each of these reducers takes the error whatever its body does: one that panics is reported as that panic, and one whose batch a refinement refuses as that refusal, never also as a dropped error. An `err` the host's episode logger threw on, as it recorded the request's `effect-end`, reaches no reducer and is not reported as a dropped error either: the logger's throw is reported instead, as an error of the app ([Delivery of Results](./runtime.md#_10-4-5-delivery-of-results)). The server pass ([SSR](./runtime.md#_10-6-1-ssr)) counts these reducers as a mount does. A failed capability must never look like a no-op: the storage-unavailable case (opaque-origin sandbox, private mode) is exactly this — `storage.read` / `storage.write` return `err`, and an app handling only `.ok` would otherwise silently do nothing. The default contract is therefore **`err` plus a surfaced report**; a program opts into handling (or deliberately ignoring) the error by wiring an `.err` reducer — even an empty one. An in-memory storage fallback is **not** the default behavior (it would paper over this contract); a host that wants one supplies it explicitly via a `storage.*` provider.
 
@@ -832,7 +954,7 @@ The compiled bundle auto-mounts to `#root`; a host embedding the bundle can regi
 
 ## 2.6 Standard Effects
 
-The standard effect corresponding to each capability. If the capability is in `app.caps`, it is automatically usable.
+The effects the runtime declares itself, each usable once the capability written with it is in `app.caps`. On any other capability a program declares its own effect.
 
 The converse is checked too: emitting one of these without its capability in `app.caps` is [E0301](./errors.md#e0301-missing-capability). They have no `effect` declaration to read a `cap=` off — the runtime registers them itself — so the requirement comes from the capability each is registered behind, written with each effect below. This section lists all of them, and it is the list the compiler holds.
 

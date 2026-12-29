@@ -1,0 +1,34 @@
+# Feature: an effect of the program's own on `nav.*` moves the app as the
+# standard effect of that capability does (spec/stdlib.md).
+#
+# `navigate-replace` takes no policy. `showResults` is an effect on the same
+# capability, `nav.replace`, that waits until the typing has stopped for 200 ms,
+# so the address follows the search without a move for every letter. Its request
+# is the standard effect's, and a move that is refused reaches its `.err`.
+#
+# The browser file beside this one types a search and reads what the page at the
+# new address shows.
+
+slot draft : Text = ""
+slot why   : Text = ""
+
+effect showResults cap=nav.replace
+                   in=Text
+                   out=Result(Unit, {message: Text})
+                   policy=debounce(200ms)
+                   map-request={path: "/", query: {"q": $1}}
+
+reducer typed   on=ui.input(Search)        do= emit showResults(draft)
+reducer refused on=showResults.err($e, _)  do= why := $e.message
+
+tile Search = input(bind=draft, placeholder="Search", aria-label="Search", onInput=typed)
+tile App    = column(
+    Search,
+    text("Results for: " + route.query.get-or("q", "(nothing)")),
+    text(why)
+)
+
+app NavigationWithAPolicy
+    caps   = [nav.replace]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

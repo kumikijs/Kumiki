@@ -34,7 +34,7 @@ tile App = column(B)
 app A caps=[session.write] routes={"/" -> App, "/404" -> App} init=[]
 `;
 
-function modular(src: string, options: { includeTests?: boolean } = {}) {
+function modular(src: string, options: { includeTests?: boolean; exportApp?: boolean } = {}) {
   const result = compile(src, {
     runtimeSpecifier: "unused",
     runtimeModulesDir: "./runtime",
@@ -115,15 +115,47 @@ describe("modular runtime emission", () => {
     ],
     [
       "the focus to an app with an `auto-focus` control",
-      `${N}tile App = column(input(value="a", auto-focus=true))\napp A caps=[] ${page}`,
+      `${N}tile App = column(button(text="a", auto-focus=true))\napp A caps=[] ${page}`,
       ["startAutoFocus"],
       ["auto-focus"],
     ],
     [
       "the focus to an app whose one `auto_focus` is where it calls a tile",
-      `${N}tile Field = input(value="a")\ntile App = column(Field() {auto_focus: true})\napp A caps=[] ${page}`,
+      `${N}tile Save = button(text="a")\ntile App = column(Save() {auto_focus: true})\napp A caps=[] ${page}`,
       ["startAutoFocus"],
       ["auto-focus"],
+    ],
+    ...["input", "textarea", "check", "switch", "slider", "editable"].map(
+      (tile): [string, string, string[], string[]] => [
+        `what gives the focus back, and keeps an entry in served markup, to an app with ${tile}`,
+        `${N}tile App = column(${tile}(aria-label="A"))\napp A caps=[] ${page}`,
+        ["keepFocus", "keepEntries"],
+        ["keep-focus", "served-controls"],
+      ],
+    ),
+    [
+      "what gives the focus back to an app that draws one tile or another",
+      `slot up : Bool = true\ntile App = if up then row(button(text="b")) else column(button(text="b"))\napp A caps=[] ${page}`,
+      ["keepFocus"],
+      ["keep-focus"],
+    ],
+    [
+      "what gives the focus back to an app that draws a container as another element",
+      `slot up : Bool = true\ntile App = column(button(text="b")) {as: if up then "section" else "main"}\napp A caps=[] ${page}`,
+      ["keepFocus"],
+      ["keep-focus"],
+    ],
+    [
+      "what gives the focus back to an app that draws a list as an ordered one or not",
+      `slot up : Bool = true\ntile App = list(list-item(button(text="b")), ordered=up)\napp A caps=[] ${page}`,
+      ["keepFocus"],
+      ["keep-focus"],
+    ],
+    [
+      "neither to an app that draws the same buttons each time",
+      `${N}tile App = column(button(text="b"))\napp A caps=[] ${page}`,
+      [],
+      [],
     ],
     [
       "the motion to an app with a `motion` prop",
@@ -139,13 +171,60 @@ describe("modular runtime emission", () => {
     ],
     [
       "the styles of the states to an app that styles one",
-      `${N}tile App = column(input(value="a") {disabled: {color: "gray"}})\napp A caps=[] ${page}`,
+      `${N}tile App = column(button(text="a") {disabled: {color: "gray"}})\napp A caps=[] ${page}`,
       ["applyStateStyles"],
-      ["state-styles"],
+      ["state-styles", "style-rules"],
     ],
+    ...[
+      ["a prop with a value for each", `row(text("a")) {gap: {base: "sm", md: "lg"}}`],
+      ["one of a tile's own", `grid(text("a")) {cols: {base: 1, md: 2}}`],
+      ["one where it calls a tile", `Row {gap: {base: "sm", md: "lg"}}`],
+      ["one in a branch", `row(text("a")) {gap: if n == 0 then {md: "lg"} else "sm"}`],
+      ["one a `fn` answers", `row(text("a")) {gap: gapOf(n)}`],
+      ["a prop whose type is not at hand", `row(text("a")) {color: tones.get("a").get-or("red")}`],
+      [
+        "one in a `let` that has a slot's name",
+        `row(text("a")) {color: let tone = {base: "red", md: "blue"} in tone}`,
+      ],
+      [
+        "one that a pattern binds by a slot's name",
+        `row(text("a")) {color: match Some({base: "red", md: "blue"}) with | Some(tone) -> tone | None -> "red"}`,
+      ],
+      ["a tile that may be hidden", `row(text("a")) {hidden: n == 0}`],
+    ].map(([what, tile]): [string, string, string[], string[]] => [
+      `the styles of the breakpoints to an app with ${what}`,
+      `${N}slot tone : Text = "red"
+slot tones : Map(Text, Text) = {}
+fn gapOf(n: Int) = if n == 0 then {base: "sm", md: "lg"} else {base: "lg"}
+tile Row = row(text("a"))
+tile App = ${tile}\napp A caps=[] ${page}`,
+      ["breakpointStyles"],
+      ["breakpoints", "style-rules"],
+    ]),
+    [
+      "those of the breakpoints and of the states to an app whose block of one has the other",
+      `${N}tile App = row(text("a")) {hover: {gap: {base: "sm", md: "lg"}}}\napp A caps=[] ${page}`,
+      ["breakpointStyles", "applyStateStyles"],
+      ["breakpoints", "state-styles", "style-rules"],
+    ],
+    ...[
+      ["one value", `row(text("a")) {gap: "sm", color: @colors.primary, w: 100 + n}`],
+      ["a value for each branch", `row(text("a")) {gap: if n == 0 then "sm" else "lg"}`],
+      ["the text of a slot", `row(text("a")) {color: tone}`],
+      ["the text a `fn` answers", `row(text("a")) {color: toneOf(n)}`],
+      ["a `style` block", `row(text("a")) {style: {color: "red"}}`],
+    ].map(([what, tile]): [string, string, string[], string[]] => [
+      `no styles of the breakpoints to an app whose props have ${what}`,
+      `${N}type Tone = Text
+slot tone : Tone = "red"
+fn toneOf(n: Int) -> Text = if n == 0 then "red" else "blue"
+tile App = ${tile}\napp A caps=[] ${page}`,
+      [],
+      [],
+    ]),
     [
       "no styles of the states to an app that only sets one",
-      `${N}tile App = column(input(value="a") {disabled: true})\napp A caps=[] ${page}`,
+      `${N}tile App = column(button(text="a") {disabled: true})\napp A caps=[] ${page}`,
       [],
       [],
     ],
@@ -186,6 +265,12 @@ describe("modular runtime emission", () => {
       [],
     ],
     [
+      "what gives the focus back to an app that changes its theme, which draws all of it again",
+      `${N}slot look : Text = "Light"\ntheme Light = {colors: {bg: "#fff"}}\n${root}\napp A caps=[] ${page} theme=look`,
+      ["keepFocus", "theming"],
+      ["keep-focus"],
+    ],
+    [
       "the document's metadata to an app with a `meta`",
       `${N}${root}\napp A caps=[] ${page} meta={title: "T"}`,
       ["applyAppMeta"],
@@ -203,12 +288,16 @@ describe("modular runtime emission", () => {
     expect(handed?.split(", ").filter(Boolean)).toEqual(parts);
     const partModules = [
       "effects",
+      "keep-focus",
       "auto-focus",
       "motion",
+      "breakpoints",
       "state-styles",
+      "style-rules",
       "page-events",
       "tile-events",
       "route-events",
+      "served-controls",
     ];
     expect(r.runtimeModules?.filter((m) => partModules.includes(m))).toEqual(modules);
   });
@@ -217,7 +306,7 @@ describe("modular runtime emission", () => {
     const r = modular(ROUTED);
     expect(r.js).toContain('import { createNavigation, routing } from "./runtime/router.js"');
     expect(r.js).toMatch(
-      /mountCore\([\s\S]*\{ tiles: _tiles, tilePatchers: _patchers, createNavigation, routing,/,
+      /mountCore\([\s\S]*\{ tiles: _tiles, tilePatchers: _patchers, createNavigation, keepFocus, routing,/,
     );
     expect(r.runtimeModules).toContain("router");
   });
@@ -329,6 +418,18 @@ app A caps=[] routes={"/" -> Home, "/404" -> ${notFound}} init=[]`).runtimeModul
     expect(r.runtimeModules).toContain("effects-storage");
   });
 
+  it.each([
+    ["clipboard.write", "in=Text out=Unit", "clipboardWrite"],
+    ["geo.read", "in=Unit out={latitude: Float, longitude: Float, accuracy: Float}", "geoRead"],
+  ])("an app on %s ships effects-device, and takes only its handler from it", (cap, decl, handler) => {
+    const r = modular(
+      withApp(`effect ask cap=${cap} ${decl}\ntile App = text("x")`, { caps: cap }),
+    );
+    expect(r.js).toContain(`import { ${handler} } from "./runtime/effects-device.js"`);
+    expect(r.runtimeModules).toContain("effects-device");
+    expect(modular(STORED).runtimeModules).not.toContain("effects-device");
+  });
+
   const clearing = (cap: string, decl: string) => `
 type Nothing = Unit
 effect wipe cap=${cap} ${decl} out=Result(Unit, Text)
@@ -378,6 +479,20 @@ app A caps=[${cap}] routes={"/" -> App, "/404" -> App} init=[]
     const importLines = js.split("\n").filter((l) => l.startsWith("import "));
     expect(importLines).toHaveLength(1);
     expect(importLines[0]).toBe('import { mount, _stdlib, storageWrite } from "./runtime.js";');
+  });
+
+  it("exports what mounts the app beside the app, from a module of the runtime", () => {
+    const LABEL = `slot count : Int = 1
+tile App = text("n={count}")
+app A caps=[] routes={"/" -> App} init=[]
+`;
+    const r = modular(LABEL, { exportApp: true });
+    expect(r.js).not.toContain("document");
+    expect(r.js).toContain("export default App;");
+    expect(r.js).toContain(
+      'export { defineKumikiElement, hydrate, mount } from "./runtime/embed.js";',
+    );
+    expect(r.runtimeModules).toEqual([...modular(LABEL).runtimeModules, "embed"]);
   });
 
   it("rejects bundle: true combined with runtimeModulesDir", () => {

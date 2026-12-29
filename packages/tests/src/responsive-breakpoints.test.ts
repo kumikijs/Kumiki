@@ -1,29 +1,18 @@
 import { feature } from "@kumikijs/examples";
-import { mount, renderToString } from "@kumikijs/runtime";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { freshRoot, stubViewport } from "./helpers/dom.ts";
+import { renderToString } from "@kumikijs/runtime";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { find, freshRoot, mountFeature, mountSource, resizeWindow, styled } from "./helpers/dom.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
+import { withApp } from "./helpers/source.ts";
 
-const EXAMPLE = feature("158-responsive-breakpoints");
+const NARROW = "158-responsive-breakpoints";
 
-const DEFAULT_THEME = `
-tile App = column(
-    grid(text("a"), text("b"), text("c"), text("d")) {cols: {base: 1, md: 2, lg: 4}, id: "tracks"},
-    column(text("x")) {gap: {base: "sm", md: "lg"}, id: "spaced"})
-app Resp
-    caps   = []
-    routes = {"/" -> App, "/404" -> App}
-    init   = []
-`;
-
-/** An app whose theme declares only `breakpoints`, around a `cols` map. */
+/** A grid with a `cols` map, under a theme that declares only `breakpoints`. */
 const themed = (breakpoints: string, cols: string): string => `
 theme T = {
     breakpoints: { ${breakpoints} }
 }
-tile App = column(
-    grid(text("a"), text("b"), text("c"), text("d")) {cols: ${cols}, id: "tracks"},
-    column(text("x")) {gap: {base: "sm", md: "lg"}, id: "spaced"})
+tile App = column(grid(text("a"), text("b"), text("c"), text("d")) {cols: ${cols}, id: "it"})
 app Resp
     caps   = []
     routes = {"/" -> App, "/404" -> App}
@@ -31,110 +20,253 @@ app Resp
     theme  = T
 `;
 
-afterEach(() => {
-  vi.restoreAllMocks();
-});
+/** The property `css` of `selector` under `root`, in a window of each of `widths` in turn. */
+const across = (root: ParentNode, selector: string, css: string, widths: number[]): string[] =>
+  widths.map((width) => {
+    resizeWindow(width);
+    return styled(root, selector, css);
+  });
 
-type Shown = { cols: string; rows: string; gap: string };
+const columns = async (source: string, widths: number[]): Promise<string[]> =>
+  across((await mountSource(source)).root, "#it", "grid-template-columns", widths);
 
-/**
- * The inline styles the two probed elements carry at `width`, read as strings while the app is still mounted.
- */
-async function styleAt(
-  src: string | { file: string },
-  width: number,
-): Promise<{ tracks: Shown; spaced: Shown }> {
-  stubViewport(width);
-  const app = typeof src === "string" ? await loadSource(src) : await loadApp(src.file);
-  const root = freshRoot();
-  const handle = mount(app, root);
-  const pick = (id: string): Shown => {
-    const style = (root.querySelector(`#${id}`) as HTMLElement).style;
-    return { cols: style.gridTemplateColumns, rows: style.gridTemplateRows, gap: style.gap };
-  };
-  const out = { tracks: pick("tracks"), spaced: pick("spaced") };
-  handle.dispose();
-  root.remove();
-  return out;
+const repeat = (...counts: number[]): string[] => counts.map((n) => `repeat(${n}, 1fr)`);
+
+/** What a server sends for an app, in the document, with no script of the app run. */
+async function sent(html: string): Promise<HTMLElement> {
+  const page = freshRoot();
+  onTestFinished(() => page.remove());
+  page.innerHTML = html;
+  return page;
 }
 
-describe("responsive grid tracks", () => {
+describe("a mounted app follows the window, with no render", () => {
+  it("at the default breakpoints", async () => {
+    const source = withApp(
+      `tile App = grid(text("a")) {cols: {base: 1, sm: 2, md: 3, lg: 4, xl: 6}, id: "it"}`,
+    );
+    expect(await columns(source, [639, 640, 768, 1024, 1280, 300])).toEqual(
+      repeat(1, 2, 3, 4, 6, 1),
+    );
+  });
+
+  it("at those of its theme, a key it adds among them", async () => {
+    const { root } = await mountFeature(NARROW);
+    expect(across(root, "#tracks", "grid-template-columns", [499, 500, 900, 1800])).toEqual(
+      repeat(1, 2, 4, 6),
+    );
+    expect(across(root, "#tracks", "grid-template-rows", [899, 900])).toEqual(["auto", "80px"]);
+    expect(across(root, "#spaced", "gap", [499, 500])).toEqual(["8px", "24px"]);
+  });
+
   it.each([
-    [400, "repeat(1, 1fr)"],
-    [800, "repeat(2, 1fr)"],
-    [1100, "repeat(4, 1fr)"],
-  ])("a cols map at %ipx gives %s", async (width, cols) => {
-    const { tracks } = await styleAt(DEFAULT_THEME, width);
-    expect(tracks.cols).toBe(cols);
+    { what: "a key it leaves out", md: '"500px"', at: 1100, cols: 4 },
+    { what: "a bare number, which is px", md: "500", at: 600, cols: 3 },
+    { what: "a width in rem among those in px", md: '"48rem"', at: 800, cols: 3 },
+    { what: "a width in em among those in px", md: '"50em"', at: 799, cols: 2 },
+    {
+      what: "a width in rem that is past a wider one in px, as the reader's font is larger",
+      font: "24px",
+      md: '"48rem"',
+      at: 1100,
+      cols: 4,
+    },
+    { what: "what is no width", md: '{ x: "1px" }', at: 1100, cols: 4 },
+  ])("at $what", async ({ font = "", md, at, cols }) => {
+    document.documentElement.style.fontSize = font;
+    onTestFinished(() => {
+      document.documentElement.style.fontSize = "";
+    });
+    const source = themed(`md: ${md}`, "{base: 1, sm: 2, md: 3, lg: 4}");
+    expect(await columns(source, [at])).toEqual(repeat(cols));
   });
 
-  it("a rows map is picked the same way", async () => {
-    expect((await styleAt({ file: EXAMPLE }, 400)).tracks.rows).toBe("auto");
-    expect((await styleAt({ file: EXAMPLE }, 1000)).tracks.rows).toBe("80px");
+  it("at those of the theme it switches to", async () => {
+    const { root } = await mountSource(`
+theme Early = { breakpoints: { md: "300px" } }
+theme Late = { breakpoints: { md: "900px" } }
+slot look : Text = "Early"
+tile Switch = button(text="switch")
+reducer turn on=ui.click(Switch) do= look := "Late"
+tile App = column(Switch, grid(text("a")) {cols: {base: 1, md: 2}, id: "it"})
+app Resp
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+    theme  = look
+`);
+    const at600 = () => across(root, "#it", "grid-template-columns", [600]);
+    expect(at600()).toEqual(repeat(2));
+    find(root, "button").click();
+    expect(at600()).toEqual(repeat(1));
   });
 
-  it("SSR serves the base tracks", async () => {
-    const out = await renderToString(await loadSource(DEFAULT_THEME));
-    expect(out.html).toContain("grid-template-columns: repeat(1, 1fr)");
+  it("in the block of a state, which wins over what the tile has there", async () => {
+    const { root } = await mountSource(
+      withApp(`slot agreed : Bool = true
+tile App = check(bind=agreed, label="Agree")
+    {pad: {base: "sm", md: "md"}, checked: {pad: {md: "xl"}}, id: "it"}`),
+    );
+    expect(across(root, "[data-kumiki-tile=check]", "padding", [400, 800])).toEqual([
+      "8px",
+      "40px",
+    ]);
   });
 
-  it("SSR serves the base of a rows map", async () => {
-    const out = await renderToString(await loadApp(EXAMPLE));
-    expect(out.html).toContain("grid-template-rows: auto");
-    expect(out.html).not.toContain("80px");
+  it("over a class, as a prop of one value does", async () => {
+    const sheet = document.createElement("style");
+    sheet.textContent = ".wide { gap: 99px }";
+    document.head.append(sheet);
+    onTestFinished(() => sheet.remove());
+    const { root } = await mountSource(
+      withApp(`tile App = row(text("a")) {class: "wide", gap: {base: "sm", md: "lg"}, id: "it"}`),
+    );
+    expect(across(root, "#it", "gap", [400, 800])).toEqual(["8px", "24px"]);
+  });
+
+  it("under a longhand of a prop with one value, and a `style` entry", async () => {
+    const { root } = await mountSource(
+      withApp(`tile App = row(text("a"))
+    {pad: {base: "sm", md: "lg"}, pad-x: "xl", style: {"padding-top": "1px"}, id: "it"}`),
+    );
+    expect(across(root, "#it", "padding", [400, 800])).toEqual(["1px 40px 8px", "1px 40px 24px"]);
   });
 });
 
-describe("the active theme's breakpoints", () => {
-  it("move where a key starts", async () => {
-    // Narrow puts `md` at 500px: 600px is `md` there, and only `base` under the 768px default.
-    const narrow = await styleAt({ file: EXAMPLE }, 600);
-    expect(narrow.spaced.gap).toBe("24px");
-    expect(narrow.tracks.cols).toBe("repeat(2, 1fr)");
-    expect((await styleAt(DEFAULT_THEME, 600)).spaced.gap).toBe("8px");
-  });
-
-  it("include a key the theme adds of its own", async () => {
-    const wide = await styleAt({ file: EXAMPLE }, 1900);
-    expect(wide.tracks.cols).toBe("repeat(6, 1fr)");
-  });
-});
-
-describe("a theme that declares some breakpoints", () => {
-  it("keeps the default for a key it leaves out", async () => {
-    // Only `md` moves; `lg` is still the 1024px default, so 1100px is `lg` and 900px is the theme's `md`.
-    const src = themed('md: "500px"', "{base: 1, md: 2, lg: 4}");
-    expect((await styleAt(src, 1100)).tracks.cols).toBe("repeat(4, 1fr)");
-    expect((await styleAt(src, 900)).tracks.cols).toBe("repeat(2, 1fr)");
-  });
-
-  it("takes a bare number as px", async () => {
-    const src = themed("md: 500", "{base: 1, md: 2}");
-    expect((await styleAt(src, 600)).tracks.cols).toBe("repeat(2, 1fr)");
-    expect((await styleAt(src, 400)).tracks.cols).toBe("repeat(1, 1fr)");
+describe("a tile whose renderer writes a style of its own", () => {
+  it.each([
+    ["a fieldset", 'fieldset(text("a")) {pad: {md: "lg"}, id: "it"}', "padding", ["0px", "24px"]],
+    [
+      "a modal",
+      'modal(text("a"), open=true, title="t") {align: {md: "end"}, id: "it"}',
+      "align-items",
+      ["safe center", "flex-end"],
+    ],
+  ])("has it where a map has no value: %s", async (_, tile, css, expected) => {
+    const source = withApp(`tile App = column(${tile})`);
+    expect(across((await mountSource(source)).root, "#it", css, [400, 800])).toEqual(expected);
+    const { html } = await renderToString(await loadSource(source));
+    expect(across(await sent(html), "#it", css, [400, 800])).toEqual(expected);
   });
 });
 
-describe("breakpoints are ordered by width across units", () => {
-  it("a rem width sorts by its px size, above sm's 640px", async () => {
-    // 48rem is 768px: at 800px both `sm` and `md` match, and `md` is wider.
-    const src = themed('md: "48rem"', "{base: 1, sm: 2, md: 3}");
-    expect((await styleAt(src, 800)).tracks.cols).toBe("repeat(3, 1fr)");
-    expect((await styleAt(src, 700)).tracks.cols).toBe("repeat(2, 1fr)");
+describe("the rules of the page", () => {
+  it("stay as many as they are while the values of a tile change", async () => {
+    const { root } = await mountSource(
+      withApp(`slot n : Int = 1
+tile More = button(text="more")
+reducer more on=ui.click(More) do= n := n + 1
+tile App = column(
+    More,
+    row(text("a")) {w: n, pad: {base: n.show + "px", md: "lg"}, hidden: n > 9, id: "it"})`),
+    );
+    const count = () =>
+      Array.from(document.styleSheets).reduce((sum, { cssRules }) => sum + cssRules.length, 0);
+    const before = count();
+    for (let i = 0; i < 8; i++) find(root, "button").click();
+    expect(across(root, "#it", "padding", [400, 800])).toEqual(["9px", "24px"]);
+    expect(styled(root, "#it", "width")).toBe("9px");
+    expect(count()).toBe(before);
+  });
+});
+
+describe("a tile that changes between a map and one value", () => {
+  it("has the style of what it is given last, and the display it is drawn with", async () => {
+    const { root } = await mountSource(
+      withApp(`slot step : Int = 0
+tile Next = button(text="next")
+reducer next on=ui.click(Next) do= step := step + 1
+fn gapAt(step: Int) = if step == 1 then {base: "md", md: "xl"} else "sm"
+tile App = column(
+    Next,
+    row(text("a")) {gap: gapAt(step), hidden: step == 2, id: "it"})`),
+    );
+    const now = () => [
+      ...across(root, "#it", "gap", [400, 800]),
+      styled(root, "#it", "display"),
+      find(root, "#it").hasAttribute("data-kumiki-style"),
+    ];
+    const next = () => find(root, "button").click();
+    expect(now()).toEqual(["8px", "8px", "flex", false]);
+    next();
+    expect(now()).toEqual(["16px", "40px", "flex", true]);
+    next();
+    expect(now()).toEqual(["8px", "8px", "none", true]);
+    next();
+    expect(now()).toEqual(["8px", "8px", "flex", false]);
+  });
+});
+
+describe("`hidden`", () => {
+  const SHOWN_FROM_MD = withApp(
+    `tile App = column(
+    row(text("menu")) {hidden: {base: true, md: false}, id: "wide"},
+    row(text("bar")) {hidden: {md: true}, id: "narrow"},
+    row(text("never")) {hidden: true, id: "never"},
+    row(text("always")) {hidden: false, id: "always"})`,
+  );
+  const EXPECTED = {
+    wide: ["none", "flex"],
+    narrow: ["flex", "none"],
+    never: ["none", "none"],
+    always: ["flex", "flex"],
+  };
+  const displays = (root: ParentNode) =>
+    Object.fromEntries(
+      Object.keys(EXPECTED).map((id) => [id, across(root, `#${id}`, "display", [400, 800])]),
+    );
+
+  it("shows a tile at some widths and not at others", async () => {
+    expect(displays((await mountSource(SHOWN_FROM_MD)).root)).toEqual(EXPECTED);
   });
 
-  it("an em width sorts the same way", async () => {
-    // 50em is 800px: at 900px both `sm` and `lg` match, and `lg` is wider.
-    const src = themed('lg: "50em"', "{base: 1, sm: 2, lg: 3}");
-    expect((await styleAt(src, 900)).tracks.cols).toBe("repeat(3, 1fr)");
-    expect((await styleAt(src, 700)).tracks.cols).toBe("repeat(2, 1fr)");
+  it("does on a page from the server, before its script runs", async () => {
+    const { html } = await renderToString(await loadSource(SHOWN_FROM_MD));
+    expect(displays(await sent(html))).toEqual(EXPECTED);
   });
 
-  it("a width that is not one is dropped and leaves the others in order", async () => {
-    // A nested theme value has no width. Left in, it compared as NaN and put `sm` ahead of `lg`, so 1100px resolved to `sm`.
-    const src = themed('md: { x: "1px" }', "{base: 1, sm: 2, md: 3, lg: 4}");
-    expect((await styleAt(src, 1100)).tracks.cols).toBe("repeat(4, 1fr)");
-    const asked = vi.mocked(window.matchMedia).mock.calls.map(([q]) => q);
-    expect(asked.some((q) => q.includes("object"))).toBe(false);
+  it("takes away the layer that an overlay lays the tile in, which would cover the first child", async () => {
+    const source = withApp(
+      `tile App = overlay(text("under"), box(text("busy")) {hidden: {base: true, md: false}})`,
+    );
+    const layer = "[data-kumiki-tile=overlay-layer]";
+    const expected = ["none", "flex"];
+    const { root } = await mountSource(source);
+    expect(across(root, layer, "display", [400, 800])).toEqual(expected);
+    const { html } = await renderToString(await loadSource(source));
+    expect(across(await sent(html), layer, "display", [400, 800])).toEqual(expected);
+  });
+
+  it("leaves a modal, which its `open` shows, as it is", async () => {
+    const { root } = await mountSource(
+      withApp(`tile Sheet = modal(text("a"), open=true, title="t")
+tile App = column(Sheet {hidden: true})`),
+    );
+    expect(styled(root, "[data-kumiki-tile=modal]", "display")).toBe("flex");
+  });
+});
+
+describe("a page from the server", () => {
+  it("is laid out for its width before its script runs", async () => {
+    const { html } = await renderToString(await loadApp(feature(NARROW)));
+    const page = await sent(html);
+    expect(across(page, "#tracks", "grid-template-columns", [499, 500, 900, 1800])).toEqual(
+      repeat(1, 2, 4, 6),
+    );
+  });
+
+  it("has nothing in its rules but the values of its style", async () => {
+    const { html } = await renderToString(
+      await loadSource(
+        withApp(`slot tone : Text = "red } * { color: blue"
+tile App = column(
+    text("a") {color: {base: tone, md: "green"}, id: "it"},
+    text("</style><i>") {bg: {base: "</style><i>", md: "green"}})`),
+      ),
+    );
+    const page = await sent(html);
+    expect(page.querySelector("i")).toBeNull();
+    expect(html).not.toContain("color: blue");
+    expect(across(page, "#it", "color", [800])).toEqual(["green"]);
   });
 });

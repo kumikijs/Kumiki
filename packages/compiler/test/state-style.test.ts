@@ -90,6 +90,7 @@ describe("the style of a state", () => {
     ["size", "", 'icon(name="check") {hover: {size: "lg"}}'],
     ["bold", "", 'heading("a") {hover: {bold: true}}'],
     ["h", "", "skeleton() {hover: {h: 4}}"],
+    ["hidden", "", 'box(text("a")) {hover: {hidden: true}}'],
   ])("reports a prop it does not read: %s", (prop, hint, tile) => {
     expect(reported(tile)).toMatchObject([
       {

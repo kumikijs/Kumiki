@@ -456,7 +456,10 @@ function walkType(t: TypeExpr | undefined, f: Finder): void {
   switch (t.kind) {
     case "TypeRecord":
       f.fields(t.fields, "field", "Record type field");
-      for (const fld of t.fields) walkType(fld.type, f);
+      for (const fld of t.fields) {
+        walkType(fld.type, f);
+        walkExpr(fld.default, f);
+      }
       return;
     case "TypeUnion":
       f.declared(

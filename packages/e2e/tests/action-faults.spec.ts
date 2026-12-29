@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 const SOURCE = `slot note : Text = ""
 tile Box   = box(text("not a field")) {id: "box"}
 tile Field = input(bind=note) {id: "field"}
-tile App   = column(Box, Field, text("note: " + note))
+tile App   = column(Box, Field, check(id="tick"), text("note: " + note))
 app Fillable
     caps   = []
     routes = {"/" -> App, "/404" -> App}
@@ -23,6 +23,15 @@ test("fill names the element it found instead of writing an expando", async ({ p
   // The app did nothing wrong, and said nothing.
   expect(report.steps[0]?.errors).toEqual([]);
   expect(report.steps[0]?.state.note).toBe("");
+});
+
+test("fill refuses a box, which is ticked and not typed in", async ({ page }) => {
+  const report = await runOnPage(page, SOURCE, {
+    steps: [{ do: { fill: "#tick", value: "hello" } }],
+  });
+  expect(report.steps[0]?.actionError).toContain(
+    "#tick matched <input type=checkbox>, which holds no text to fill",
+  );
 });
 
 test("fill still drives the control that does hold text", async ({ page }) => {

@@ -66,6 +66,17 @@ ${APP_A}`;
     expect(out).toContain('button(text="label"');
   });
 
+  it("finds a fn in the default of a type's field, and renames it there", () => {
+    const f = seed(`type Todo = {id: Int, tag: Text = untagged()}
+fn untagged() -> Text = "none"
+tile App = text("x")
+
+${APP_A}`);
+    expect(qnamesOf(findReferences(load(f), "fn.untagged"))).toEqual(["type.Todo"]);
+    renameDef(f, "fn.untagged", "no-tag");
+    expect(readFileSync(f, "utf8")).toContain("type Todo = {id: Int, tag: Text = no-tag()}");
+  });
+
   // `badge` is a slot and a tile, `stamp` a fn and a tile: `Shelf` writes them as children, where
   // they are the tiles, and `Notes` reads them where a value belongs.
   const SHARED = feature("290-tile-name-as-child");
@@ -109,8 +120,7 @@ ${APP_A}`;
     expect([...out].sort()).toEqual([...removed].sort());
   });
 
-  // A slot read alone in an arm is E0128, so a rename is refused whatever it rewrites; the
-  // refusal names the check of the rewritten program. `divider` is a builtin's name too.
+  // A slot read alone in an arm is E0128. `divider` is a builtin's name too.
   const READ_IN_ARM = (slot: string): string => `slot ${slot} : Int = 2
 slot c : Bool = true
 tile App = column(text("a"), when(c, ${slot}))
@@ -124,10 +134,11 @@ ${APP_A}`;
   it.each([
     "total",
     "divider",
-  ])("refuses a rename of slot %s an arm reads, with that read's E0128 rather than an E0105", (slot) => {
-    expect(() => renameDef(seed(READ_IN_ARM(slot)), `slot.${slot}`, "sep")).toThrow(
-      "rename rejected: Validation failed: E0128 A value is not a tile: a `when` arm has to be a tile.",
-    );
+  ])("renames slot %s an arm reads, leaving that read's E0128 and adding no E0105", (slot) => {
+    const file = seed(READ_IN_ARM(slot));
+    const { remaining } = renameDef(file, `slot.${slot}`, "sep");
+    expect(remaining.map((e) => [e.error.code, e.definition])).toEqual([["E0128", "tile.App"]]);
+    expect(read(file)).toBe(READ_IN_ARM("sep"));
   });
 
   it.each([

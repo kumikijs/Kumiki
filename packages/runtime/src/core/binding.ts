@@ -1,3 +1,4 @@
+import { pageState } from "./page-state.ts";
 import { KumikiPanic } from "./panic.ts";
 import {
   _setPathHelper,
@@ -6,7 +7,7 @@ import {
   bindPathStartsWith,
   type PathSegment,
 } from "./path.ts";
-import { slotAccepts } from "./slot-write.ts";
+import { slotPasses } from "./slot-write.ts";
 import type { AppShape, BindReader } from "./types.ts";
 
 type RefusedBind = {
@@ -17,7 +18,10 @@ type RefusedBind = {
   unread: BindReader["as"] | undefined;
 };
 
-const refusedBinds = new WeakMap<object, Map<HTMLElement, RefusedBind>>();
+const refusedBinds = pageState(
+  "refusedBinds",
+  () => new WeakMap<object, Map<HTMLElement, RefusedBind>>(),
+);
 
 /** What a bound control shows: a box's tick, its value, or an editable's text. */
 function shownValue(el: HTMLElement): string {
@@ -91,6 +95,39 @@ export function refusedBindShown(
   return laid.size > 0 ? { value, unread } : undefined;
 }
 
+/** A place in a slot, the whole of it where `path` is empty. */
+export type WrittenPlace = { readonly slot: string; readonly path: readonly PathSegment[] };
+
+/**
+ * Forget the refused values that controls show at `places` or inside them, and add the tile of each
+ * such control to `behind`: what the slot holds there may be what the tile was last drawn with.
+ */
+export function overwriteRefused(
+  app: object,
+  places: readonly WrittenPlace[],
+  behind: Set<Element>,
+): void {
+  const byEl = refusedBinds.get(app);
+  for (const [el, r] of byEl ?? []) {
+    if (!places.some((at) => at.slot === r.slot && bindPathStartsWith(r.path, at.path))) continue;
+    byEl?.delete(el);
+    if (shownValue(el) !== r.shown) continue;
+    for (const control of [el, ...radiosBeside(el)]) behind.add(tileOf(control));
+  }
+}
+
+const tileOf = (control: HTMLElement): Element =>
+  "kumikiTile" in control.dataset ? control : (control.closest("[data-kumiki-tile]") ?? control);
+
+/** The other radios bound to the place `el` is, of which choosing `el` cleared one. */
+function radiosBeside(el: HTMLElement): HTMLInputElement[] {
+  if ((el as HTMLInputElement).type !== "radio") return [];
+  const page = el.getRootNode() as ParentNode;
+  return [...page.querySelectorAll<HTMLInputElement>('input[type="radio"]')].filter(
+    (other) => other !== el && other.dataset.kumikiBind === el.dataset.kumikiBind,
+  );
+}
+
 const STALE: unique symbol = Symbol("stale");
 
 /**
@@ -125,10 +162,10 @@ export function judgeShownField(
   const refused = refusedBindShown(app, slot, view, held, at);
   if (refused?.unread) return { valid: false, unread: refused.unread };
   const value = refused ? refused.value : held;
-  return slotAccepts(meta, value, at) ? { valid: true } : { valid: false, value };
+  return slotPasses(meta, value, at) ? { valid: true } : { valid: false, value };
 }
 
-const heldSubmits = new WeakMap<Event, readonly string[]>();
+const heldSubmits = pageState("heldSubmits", () => new WeakMap<Event, readonly string[]>());
 
 /** Record that a form's gate held `e` back, and what the fields that did it bind. */
 export function noteHeldSubmit(e: Event, fields: readonly string[]): void {
@@ -145,15 +182,15 @@ export function refusedBindControls(app: object): HTMLElement[] {
 }
 
 /**
- * Drop the refused values whose control now binds another path, as one bound
- * through an index does once the index moves, and say whether any was dropped.
+ * Drop the refused values whose control is gone or now binds another path, as one
+ * bound through an index does once the index moves, and say whether any was dropped.
  * A tile laid out before the control read the refusal before it was patched.
  */
 export function forgetMovedRefusals(app: object): boolean {
   const byEl = refusedBinds.get(app);
   let moved = false;
   for (const [el, r] of byEl ?? []) {
-    if (el.dataset.kumikiBind === bindLabel(r.slot, r.path)) continue;
+    if (el.isConnected && el.dataset.kumikiBind === bindLabel(r.slot, r.path)) continue;
     byEl?.delete(el);
     moved = true;
   }

@@ -12,6 +12,7 @@ The classic TodoMVC. It adds list operations, input validation and persistence, 
 - Switching filter state (All / Active / Done), with the current tab styled by `bg` / `color`
 - Persistence with `effect` + localStorage (debouncing `saveTodos`)
 - Restoring state in the `app.start` lifecycle
+- Showing nothing that saves until the load has succeeded, so todos that could not be read are not saved over
 
 ## Run
 

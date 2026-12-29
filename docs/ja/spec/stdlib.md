@@ -71,7 +71,7 @@ let id = emit fetchQuote()
 
 ## 2.2 コレクションメソッド
 
-**引数はそのパラメータの型を持つ**。§2.2.1〜§2.2.5 のシグネチャでは、`K` と `V` は `Map(K, V)` のキーと値の型、`T` は `Set(T)` や `List(T)` の要素型、および `Option(T)` の `Some` や `Result(T, E)` の `Ok` のペイロードの型、`E` は `Result(T, E)` の `Err` のペイロードの型である。これらの型のパラメータはその型の値を取り、`merge` / `union` / `intersect` / `diff` / `concat` / `or` の `other` はレシーバと同じ型の別の値である。`Text` と `Time` のメンバーのパラメータの型は、`List` のメンバーの `Int` や `Text` と同じく、レシーバによらず 1 つに決まっている：
+**引数はそのパラメータの型を持つ**。§2.2.1〜§2.2.5 のシグネチャでは、`K` と `V` は `Map(K, V)` のキーと値の型、`T` は `Set(T)` や `List(T)` の要素型、および `Option(T)` の `Some` や `Result(T, E)` の `Ok` のペイロードの型、`E` は `Result(T, E)` の `Err` のペイロードの型である。これらの型のパラメータはその型の値を取り、`merge` / `union` / `intersect` / `diff` / `concat` / `or` の `other` はレシーバと同じ型の別の値である。`Text` と `Time` のメンバーのパラメータの型は、`List` のメンバーの `Int` や `Text` と同じく、レシーバによらず 1 つに決まっている。`Int` と `Float` のメンバーのパラメータは数である：
 
 | レシーバ | パラメータ | メンバー |
 |---|---|---|
@@ -91,8 +91,12 @@ let id = emit fetchQuote()
 | `Time` | `Duration` | `plus` / `minus` |
 | | `Time` | `diff` |
 | | `Text` | `format` |
+| `Int`、`Float` | レシーバと比較できる数 | `min` / `max` / `clamp`（両方の引数） |
+| | `Float` | `pow` |
 
-呼び出しはシグネチャが挙げる引数を過不足なく渡す（[E0213](./errors.md#e0213-call-arity-mismatch)）。省けるのは `slice` の `end` だけである。引数はその型の場所へ書き込まれる値と同じようにその型と照合されるので、合わなければ引数の位置で [E0201](./errors.md#e0201-type-mismatch) になる：`List(Int)` に対する `xs.push("3")` は `xs := ["3"]` と同じく `"3"` で報告され、`Map(Text, Int)` に対する `m.insert(1, 0)` は `1` で報告される。`Text` に対する `s.replace("-", 3)` は `3` で、`Time` に対する `t.plus("1")` は `"1"` で報告される。`[]`・`None`・`Err("x")` のようにこれらの型のどれかを決めないレシーバは、そこにどの型の値も取り、呼び出しが返すものの型はその値が決める：`[].push("a")` は `List(Text)`、`Err("x").or(Ok(1))` は `Result(Int, Text)` である。したがって `Err("x").or(Ok("a"))` を `Result(Int, Text)` に書けば呼び出しの位置で E0201 になり、`[].push(1).push("a")` は `"a"` で E0201 になる。同じ規則は slot が受け入れるものを受け入れる — 要素が `Float` の位置への `Int`、`Option(T)` の位置への `None`、キーが `nominal Text` と宣言された位置への `Text`。コレクションのそれ以外のパラメータはレシーバが型を与えるものではない：`update` 以外のフラグメント、`fold` の初期アキュムレータ、そして `zip` の `other` の要素型で、`other` はどの `List(U)` でもよい（`List` でなければ引数の位置で E0201 になる）。`get-or` の `default` は呼び出しが返す型と照合される。型検査器がレシーバの型を決定できない場所では、どの引数もパラメータの型と照合されない（各引数の式そのものは検査される）。そうした場所は init が `{}` である `fold` のアキュムレータ `$1` とその `fold` の結果、そして `->` を持たず本体の型も決まらない `fn` の結果である。したがって `List(Int)` に対する `xs.fold({}, $1.add($2)).add("w")` は `check` を通る。これはチェッカーが解決できる範囲の欠落であって、プログラムが頼ってよい規則ではない。それ自身が呼び出しであるレシーバの型は、その呼び出しが返すものの型である（[言語 §1.8.6](./language.md#_1-8-6-部分適用と高階関数)）：`xs.map($1 * 2).push("w")` は `"w"` で E0201 になる。
+レシーバと比較できる数とは、`<` がレシーバの隣に取る数である（[言語 §1.9.4](./language.md#_1-9-4-演算子の型)）：レシーバがどちらであっても `Int` か `Float` で、別の `nominal` の数ではないもの。`type Cents = nominal Int` と `type Yen = nominal Int` のもとで、`cents.max(0)`・`cents.max(cents)`・`cents.max(0.5)` は受け入れられ、`cents.max(yen)` は `Expected Cents but got Yen` である。ビルトイン関数の引数も同じようにその型と照合される：`Duration` の構築子は `Float`（[§2.2.9](#_2-2-9-duration)）、`Bytes` の構築子は `Text` か `List(Int)`（[§2.2.10](#_2-2-10-bytes)）、`fmt` のテンプレートと `T.parse` と `panic` は `Text`、`file-url` は `File` を取る。`fmt` の残りの引数と `T.show` の引数はどの型の値も取る。
+
+呼び出しはシグネチャが挙げる引数を過不足なく渡す（[E0213](./errors.md#e0213-call-arity-mismatch)）。省けるのは `slice` の `end` だけである。引数はその型の場所へ書き込まれる値と同じようにその型と照合されるので、合わなければ引数の位置で [E0201](./errors.md#e0201-type-mismatch) になる：`List(Int)` に対する `xs.push("3")` は `xs := ["3"]` と同じく `"3"` で報告され、`Map(Text, Int)` に対する `m.insert(1, 0)` は `1` で報告される。`Text` に対する `s.replace("-", 3)` は `3` で、`Time` に対する `t.plus("1")` は `"1"` で報告される。`[]`・`None`・`Err("x")` のようにこれらの型のどれかを決めないレシーバは、そこにどの型の値も取り、呼び出しが返すものの型はその値が決める：`[].push("a")` は `List(Text)`、`Err("x").or(Ok(1))` は `Result(Int, Text)` である。したがって `Err("x").or(Ok("a"))` を `Result(Int, Text)` に書けば呼び出しの位置で E0201 になり、`[].push(1).push("a")` は `"a"` で E0201 になる。同じ規則は slot が受け入れるものを受け入れる — 要素が `Float` の位置への `Int`、`Option(T)` の位置への `None`、キーが `nominal Text` と宣言された位置への `Text`。コレクションのそれ以外のパラメータはレシーバが型を与えるものではない。`fold` の初期アキュムレータと、`map` / `map-err` のフラグメントが返す値はどの型でもよい。`zip` の `other` の要素もそうで、`other` はどの `List(U)` でもよい（`List` でなければ引数の位置で E0201 になる）。`filter` と `find` の述語は `Bool` を、`flat-map` のフラグメントは受け手自身のコンテナを返す（[§2.2.3](#_2-2-3-list-t)、[§2.2.5](#_2-2-5-result-t-e)）。`sort-by` のキーは数・`Text`・`Time` のいずれかであり、`fold` のフラグメントは次のアキュムレータを返し、`get-or` の `default` は呼び出しが返す型と照合される。型検査器がレシーバの型を決定できない場所では、どの引数もパラメータの型と照合されない（各引数の式そのものは検査される）。そうした場所は、`k` が `Text` の slot である `r[k]` のように計算したキーで読むレコードと、`->` を持たず本体の型も決まらない `fn` の結果である。したがって `r[k].push("w")` は、`k` が名指すフィールドが何を持っていても `check` を通る。これはチェッカーが解決できる範囲の欠落であって、プログラムが頼ってよい規則ではない。それ自身が呼び出しであるレシーバの型は、その呼び出しが返すものの型である（[言語 §1.8.6](./language.md#_1-8-6-部分適用と高階関数)）：`xs.map($1 * 2).push("w")` は `"w"` で E0201 になる。
 
 ### 2.2.1 Map(K, V)
 
@@ -157,13 +161,13 @@ to-list                     : List(T)
 
 **Set リテラルは Set である**。Set は空なら `{}` と書き、`Set` が宣言された位置ならどこでもリストリテラルで書ける：`slot s : Set(Int) = [5, 5]` は要素 `5` 一つの Set である。これは `{}.add(5).add(5)` が作るのと同じ値なので、`s.has(5)` は `true`、`s.size` は `1`、`s.add(5)` の要素も一つのままである。「宣言された位置」とはチェッカーが型に照らして読む位置すべてを指す——たとえば slot、レコードのフィールド、`fn` の引数や戻り値、reducer の書き込み、`let … in` の本体、`List(Set(T))` の要素、`Map(K, Set(T))` の値や `Map(Set(T), V)` のインデックス、パラメータが `Set` 型である引数（[§2.2](#_2-2-コレクションメソッド)。`List(Set(T))` に対する `List.push` / `contains` の要素、Set を持つ `Map` に対する `Map.insert` のキーや値）、テストの slot の値・期待する effect の引数・モックの結果。`union` / `intersect` / `diff` の引数はレシーバと同じ型の `Set(T)` なので、そこに `List`、要素型の違う `Set`、`Option(Set(T))` を渡すと [E0201](./errors.md#e0201-type-mismatch)。空の Map リテラルは Set でもあるが、エントリを持つものは `Map` なので、`Set(Text)` が宣言された位置の `{"a": 5}` は、値が何であれ、リテラルの位置で E0201 `Expected Set(Text) but got Map(Text, Int)` になる。`["a"]` と書く。
 
-チェッカーがレシーバの型を決められない位置では、どちらの規則も適用されない：init が `{}`（空の Map でも空の Set でもある）である `fold` のアキュムレータ `$1`——`nums.fold({}, $1.union([2]))`——には型がないので、引数は検査されず Set としても組み立てられず、配列のままである。これはチェッカーが解決できる範囲の欠落であって、プログラムが頼ってよい規則ではない。型の決まる init はアキュムレータに型を与える（[§2.2.3](#_2-2-3-list-t)）：`Set(Int)` の slot `seen` から始める `nums.fold(seen, $1.union([2]))` は、引数を Set として組み立てる。`List(Set(T))` に対するフラグメントはそうした位置ではない：そこでの `$1` は `Set(T)` 型の要素であり（[§2.2.3](#_2-2-3-list-t)）、`groups.map($1.union([2]).to-list)` は引数を Set として組み立て、キーを `T` として読み戻す。要素は `add` と同じ方法でキー化されるので、レコードやバリアントのリテラルは同じ要素の `add` 連鎖とちょうど同じものを保持する。それらのキー化は以下の段落のとおりである。
+チェッカーがレシーバの型を決められない位置では、どちらの規則も適用されない：計算したキーで読むレコード `r[k]` には型がないので、`r[k].union([2])` の引数は検査されず Set としても組み立てられず、配列のままである。これはチェッカーが解決できる範囲の欠落であって、プログラムが頼ってよい規則ではない。`fold` のアキュムレータには必ず型がある（[§2.2.3](#_2-2-3-list-t)）：`Set(Int)` の slot `seen` から始める `nums.fold(seen, $1.union([2]))` は引数を Set として組み立て、`nums.fold({}, $1.union([2]))` も同じである。`List(Set(T))` に対するフラグメントはそうした位置ではない：そこでの `$1` は `Set(T)` 型の要素であり（[§2.2.3](#_2-2-3-list-t)）、`groups.map($1.union([2]).to-list)` は引数を Set として組み立て、キーを `T` として読み戻す。要素は `add` と同じ方法でキー化されるので、レコードやバリアントのリテラルは同じ要素の `add` 連鎖とちょうど同じものを保持する。それらのキー化は以下の段落のとおりである。
 
 **キーは宣言された型で読み戻される**。実装では Set の要素と Map のキーは JavaScript のオブジェクトキー — 文字列 — として保存されるが、キーを返すメンバー（`Set(T).to-list` / `Map(K, V).keys` / `Map(K, V).entries`、`Set(T).filter` の述語が各要素について受け取る `$1`、および `Map(K, V).filter` の述語と `map` の式が各エントリについて受け取る `$1`）は型が示す値を返す：キーの型が `Int` / `Float` / `Time`（およびそれらの上の `nominal` / `where`）なら数値、`Bool` なら真偽値、`Text` なら文字列そのもの。したがって `tags.add(7).to-list` は `[7]` であり、その後の `contains(7)` / `sort` / 算術はリストの型と一致し、`Map(Int, V)` に対する `m.filter($1 == 3)` は `3` のエントリを残す。レコード・バリアント・タプル・`Option` のキーは JSON（レコードのフィールドは名前順）として保存され、書き込んだ値として読み戻される。Map リテラルに書いたキー（`{Some(1): "o"}`）も同じ形で保存される。`Map` の `filter` は各エントリを 1 つの `(key, value)` の組として述語に渡すので、キーの形によらず `$1` はキー全体、`$2` は値である：`{(1, 2): 10, (3, 4): 0}` に対する `filter($2 > 0)` は `(1, 2)` を残す。構造化キーの型が読み戻す JSON ではない保存済みキー — キーがエンコードされる前に永続化されたレコードキーや、キーが裸のバリアント名である `Map(Color, Int)` — は、[`Decoder.Json`](./http.md#_6-1-4-decoder-型) がその map を decode するときに拒否し、別の経路で届いたものは読み出しがそこに達すると panic になる。そのまま読み戻されない例外が 2 つある：構造化キーの中の有限でない `Float`（`NaN` / `Infinity` / `-Infinity`）は JSON の `null` になるため 1 つのキーを共有し `null` として読み戻され、構造化キーの中の `Bytes` はプレーンなオブジェクトとして読み戻される。`Float` 単独のキーでは `NaN` と無限大は区別される。`Decoder` はそもそも読み戻されない：キーは `Decoder.Json(T)` であるチェックを何も保たないので、`Decoder` である、または `Decoder` を持つキーや要素の型 — `Set(Decoder)`、`Map({d: Decoder}, V)`、`type Bag(T) = Set(T)` を `Bag(Decoder)` と適用したもの — は、それが書かれた位置で [E0204](./errors.md#e0204-effect-id-misuse) になり、宣言された型が判定しない位置の、`{Decoder.Text: 1}` のように `Decoder` をキーとする Map リテラルも同じである。
 
 **値ごとに一つのキー**。エントリを書き込み・探し・取り除くすべてのメンバー — `add` / `remove` / `toggle` / `has`、`get` / `get-or` / `insert` / `remove` / `update`、インデックス読み取り `m[k]`、インデックス書き込み `m[k] := v` — はキーを同じ方法で保存し検索する。したがって二つのキーが一つのエントリになるのは、それらが `==` で等しいときに限る（[language §1.9.4](./language.md#_1-9-4-演算子の型)）。`picked.add(Red).has(Blue)` は `false` であり、`votes[Red] := 1` と `votes.insert(Green, 1)` は二つのエントリを書き、`Map(Int, V)` に対する `m.remove(1)` は `1` のエントリを取り除く。
 
-何を変換するかは、受信側がどこから来たものであっても、その型から決まる：slot、`let`、レコードのフィールド、`fn` の引数、`fn` の呼び出し（その `->` が宣言する型、`->` が無ければ本体の型 — [言語 §1.8.2](./language.md#_1-8-2-構文)）、フラグメントが受け取る `$1` / `$2`（`List` や `Option` の要素、`.entries` のタプルや `Map.filter` / `Map.map` のキーと値、`Set.filter` のメンバー、`Map.update` の値、init の型と式断片の結果のうち広いほうの型をもつ `fold` のアキュムレータ）、そして property テストの invariant が `run-reducer` を通して読む状態（[テスト §8.3](./testing.md#_8-3-property-tests)）。式断片が結果を決める呼び出しもその 1 つである：`Set(Int)` の slot `picked` からの `nums.fold(picked, $1.add($2)).to-list` は `Int` を返す。型検査器が受信側の型を決定できない場合 — `{}` から始める `fold` のアキュムレータ `$1` とその `fold` の結果、`->` を持たず本体の型も決まらない `fn` の呼び出し — キーは文字列のままであり、`Option`（`map` は `Result` も）にもある `filter`・`map`・`to-list` は `"_tag"` を持つ Map や Set をバリアントとみなしうる。これは型検査器が解決できる範囲の欠落であり、プログラムが依存してよい規則ではない：それらの型が決定できるようになるにつれて閉じる。
+何を変換するかは、受信側がどこから来たものであっても、その型から決まる：slot、`let`、レコードのフィールド、`fn` の引数、`fn` の呼び出し（その `->` が宣言する型、`->` が無ければ本体の型 — [言語 §1.8.2](./language.md#_1-8-2-構文)）、フラグメントが受け取る `$1` / `$2`（`List` や `Option` の要素、`.entries` のタプルや `Map.filter` / `Map.map` のキーと値、`Set.filter` のメンバー、`Map.update` の値、[§2.2.3](#_2-2-3-list-t) の型をもつ `fold` のアキュムレータ）、そして property テストの invariant が `run-reducer` を通して読む状態（[テスト §8.3](./testing.md#_8-3-property-tests)）。式断片が結果を決める呼び出しもその 1 つである：`Set(Int)` の slot `picked` からの `nums.fold(picked, $1.add($2)).to-list` は `Int` を返す。型検査器が受信側の型を決定できない場合 — 計算したキーで読むレコード、`->` を持たず本体の型も決まらない `fn` の呼び出し — キーは文字列のままであり、`Option`（`map` は `Result` も）にもある `filter`・`map`・`to-list` は `"_tag"` を持つ Map や Set をバリアントとみなしうる。これは型検査器が解決できる範囲の欠落であり、プログラムが依存してよい規則ではない：それらの型が決定できるようになるにつれて閉じる。
 
 **どんな `Text` も普通のキーである**。`Object.prototype` のメンバーと同じ綴りのキー — `constructor` / `toString` / `valueOf` / `hasOwnProperty` / `__proto__` など — や、バリアントを保持するフィールドと同じ綴りのキー — `_tag` / `_0` — も、ほかのキーと同じく書き込まれてはじめて保持される：空の `Map(Text, Int)` では `has("constructor")` は `false`、`get("constructor")` は `None`、`get-or("constructor", 0)` は `0` であり、空の `Set(Text)` への `toggle("toString")` はそれを加える。書き込まれたそのエントリはどのメンバーからも読み戻せ、別のキーの `remove`、`intersect`、`diff`、`filter`、`map` はほかのエントリと同じくそれを残す。型検査器が型を決定する、`"_tag"` を持つ Map や Set も、`Option` にもあるメンバーからは Map や Set として読まれる：それを持つ `Set(Text)` の `to-list` はそれを並べ、`Map(Text, Text)` の `{"_tag": "Some", "_0": "x"}` に対する `filter($2 == "z")` は `{}`、`map($2 + "!")` は `{"_tag": "Some!", "_0": "x!"}` である。動く例：[353-tag-key-in-map-and-set](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/353-tag-key-in-map-and-set.kumiki)。
 
@@ -192,7 +196,12 @@ fold(init, expr)            : Acc              ; expr の中で $1=acc, $2=elem
 join(sep)                   : Text             ; T も sep も Text
 chunk(n)                    : List(List(T))    ; n は Int
 zip(other)                  : List(Tuple(T, U))
+to-map(expr)                : Map(K, T)        ; K は expr の結果の型
+group-by(expr)              : Map(K, List(T))  ; K は expr の結果の型
+to-set                      : Set(T)
 ```
+
+`to-map(expr)` はリストに索引を付ける：各要素は、その要素について `expr` が返すキーの値になり、同じキーになる要素が複数あれば最後のものが残る。`group-by(expr)` はすべての要素を残し、同じキーの要素はリストの順に並ぶ。どちらのキーも、リストに最初に現れた順に加わる。ただしどの `Map` も、キーのうち 0 から 4294967294 までの整数を、`"10"` のような `Text` も含めて、先に小さい順に並べる：2026・2024・2025 年の投稿に対する `posts.group-by($1.year).keys` は `[2024, 2025, 2026]` である。グループを決まった順に見せるには、その `.entries` を並べ替える。`to-set` は同じ値を 1 つだけ残す。`users : List(User)` なら、`users.to-map($1.id)` は `Map(UserId, User)`、`users.to-map($1.id).map($2.name)` は `Map(UserId, Text)`、`users.map($1.team).to-set` は `Set(Text)` である。`Decoder` であるか `Decoder` を持つキーや要素は、型に書いたときと同じく [E0204](./errors.md#e0204-effect-id-misuse) になる。動く例：[348-index-a-list](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/348-index-a-list.kumiki)。
 
 `contains(x)` と `unique` は要素を `==` で比較し、これは値による比較である
 （[language §1.9.4](./language.md#_1-9-4-演算子の型)）：`[Admin, Editor].contains(Admin)`
@@ -207,7 +216,7 @@ zip(other)                  : List(Tuple(T, U))
 要素を書く：`m.entries.map($1.show + " " + $2.show).join(", ")`。メッセージが `map` の例を示すのは
 それが何も落とさない場合だけであり、`show` がタグだけになる `Option` のリストには示さない。
 
-**括弧なしショートカット**: 引数なしメソッド（`is-empty` / `length` / `reverse` / `sort` / `unique` / `head` / `tail` / `last`）は **`()` を省略して field のように書ける**：
+**括弧なしショートカット**: 引数なしメソッド（`is-empty` / `length` / `reverse` / `sort` / `unique` / `head` / `tail` / `last` / `to-set`）は **`()` を省略して field のように書ける**：
 
 ```kumiki fragment
 slot todos : List(Todo) = []
@@ -218,15 +227,24 @@ fn norm() -> List(Todo) = todos.reverse       # 同上
 
 > **dispatch 規則.** `recv.m` は名前ではなく `recv` の**推論型**で dispatch される：`recv` が `m` という名のフィールドを持つ record ならフィールドを読み、`m` メソッドを持つ stdlib 型ならショートカットを使う。よってメソッドと同名の record フィールド（`{head, …}` への `node.head`）はフィールドとして読まれ、shadow されない。受け手型が**既知**で `m` がフィールドでもメンバーでもないときはコンパイルエラー（[エラー E0108](./errors.md#e0108-undef-member)）。メンバーとは §2.2.1–§2.2.10 で**その**受け手に列挙された名前（と、すべての値が持つ `show`。ただし `EffectId` に対しては E0108 ではなく [E0204](./errors.md#e0204-effect-id-misuse) になる、§2.2.7）であり、別の受け手に列挙された名前はメンバーではない：`List` にあるのは `length` で `size` ではなく、`Map` に `filter` があっても `Result` に `filter` はない。`Duration` は `nominal Int` なので、`Int` のメンバーと `to-ms` を持つ。union にはメンバー表が無く、ランタイムはメンバーを値が持つ variant のオブジェクトから読む。union が持つメンバーは、`show`、`is-some` / `is-none`（§2.2.4）と `is-ok` / `is-err`（§2.2.5）のうち union がそのタグを名付けているもの（タグだけを調べる `Bool`）、そしてすべての variant が `Option` か `Result` のタグであり、タグがペイロードを持つところでペイロードを持つ（`Some(T)` と `None`、`Ok(T)` と `Err(E)`）ときの、その型の他のメンバーである。後者は union をその型として読み、結果もその型の上と同じく型付けされるが、受け手自身の型である結果は union そのものになる：`type Pick = Some(Int) | None` は `Option(Int)` として読まれるので、それに対する `.get-or(0)` は `Int`、`.get-or(0, 1)` と `.get(0)` は `Option(Int)` 上と同じく [E0213](./errors.md#e0213-call-arity-mismatch) であり、`.filter($1 > 0)` と `.or(None)` は `Option(Int)` ではなく `Pick` であり、`.or` の `other` も `Pick` である。それ以外の名前は、フィールドでも `List` や `Map` のメンバーでも、variant のペイロードが何を宣言していても E0108 になる（[E0108 の union の段落](./errors.md#e0108-undef-member)）：`type Box(T) = Full(T) | Empty` に対する `.filter` は、ランタイムが variant のオブジェクトを `Map` として読んでしまうので拒否され、`type Health = Ok | Degraded | Down` に対する `.get` も、`Degraded` をペイロードとして返してしまうので拒否される。受け手型が推論できないとき（例：型のない reducer payload）は従来の名前ベース dispatch を使う。
 
-**`map` / `filter` / `find` / `sort-by` の lambda 引数**は、実行時の値ではなく受信側の**型**で決まる：
+**`map` / `filter` / `find` / `sort-by` / `to-map` / `group-by` の lambda 引数**は、実行時の値ではなく受信側の**型**で決まる：
 - `Tuple(A, B)` である要素 — `.entries` が作る `[k, v]` ペア — は分解される：`$1` が前半、`$2` が後半。例: `m.entries.sort-by($2.createdAt).map($1)` で `$1=key`, `$2=value`。`Tuple(A, B)` を持つ `Option` / `Result` も同じく分解される。
 - `Map(K, V).filter` の述語と `Map(K, V).map` の式は各エントリを受け取る：`$1=key`, `$2=value`（[§2.2.1](#_2-2-1-map-k-v)）。
 - `Set(T).filter` の述語は、型どおりに読み戻した各メンバーを受け取る（[§2.2.2](#_2-2-2-set-t)）：`$1` はメンバー、`T` で、**丸ごと**である——`Map` のキーと同じく、`Tuple(A, B)` であるメンバーも分解されない——そしてこのフラグメントは `$2` を束縛しない：書けば [E0103](./errors.md#e0103-undef-ref-undef-slot) になる。型として読み戻されないメンバー——`Bytes` のメンバーや、型が型パラメータであるメンバー——では、`$1` は型をもたない。
 - それ以外の `List` の要素、`Option`（`map` / `filter`）や `Result`（`map`）の値は、**丸ごと** `$1` になる — 2 要素の `List` である要素も同じ：`[[1, 2], [3, 4, 5]].map($1.length)` は `[2, 3]`、`Some([1, 2]).filter($1.length > 1)` は `Some([1, 2])`。このようなフラグメントは `$2` を束縛しない：書けば添字や `$1` の複製ではなく [E0103](./errors.md#e0103-undef-ref-undef-slot)（`"$2" is not bound here — …`）になる。これはフラグメントの中のどこでも同じで、別のメソッドの引数の中の `$2` も含む：positional を束縛するのはフラグメントだけで、その引数はフラグメントのものを読むので、`nums.map($1.min($2))` も E0103 である。
 - `Option` か `Result` として読まれるプログラム自身の union（上の dispatch 規則）では、フラグメントにはその `Option` か `Result` のときと同じものが渡される：`$1` はその `Some` / `Ok` の payload（`map-err` では `Err` の payload）で、その variant が宣言する型を持つ。`map` / `filter` では、上と同じく分解される `Tuple(A, B)` でない限り丸ごとであり、`flat-map` / `map-err` では `Tuple(A, B)` も丸ごとである。`type Pair = Some(List(Int)) | None` が `Some([3, 4])` を持つとき、`pair.map($1.reverse)` は `Some([4, 3])`、`pair.map($2)` は E0103 である。
-- それ以外の場所では、lowering は値を見て判断する：2 要素の配列は分解して `$1` / `$2` とし、それ以外は `$1` とし、`$2` は添字（`map` / `find`）か再び `$1`（`filter` / `sort-by`）になる。型検査器が要素の型を決定できない場所（型パラメータ、型のない payload — `nums.fold([], $1.push([$2, $2])).map(…)`）がこれにあたる。受信側がそもそも持たないメソッド — `Map.find` / `sort-by`、`Option.find` / `sort-by`、`Result.filter` / `find` / `sort-by`、コレクションでない受信側の上のそれら — は、上の dispatch 規則により代わりに [E0108](./errors.md#e0108-undef-member) になる。そこにフラグメントとして名指した `fn` が 2 つ目のパラメータを取れるのは、型検査器が決定できない受信側の上だけであり、決定できる受信側の上では [E0213](./errors.md#e0213-call-arity-mismatch) になる。これらは欠落であってプログラムが頼ってよい規則ではなく、型が決定できるようになるにつれて閉じる。
+- それ以外の場所では、lowering は値を見て判断する：2 要素の配列は分解して `$1` / `$2` とし、それ以外は `$1` とし、`$2` は添字（`map` / `find` / `to-map` / `group-by`）か再び `$1`（`filter` / `sort-by`）になる。型検査器が要素の型を決定できない場所（型パラメータ、型のない payload — `nums.fold([], $1.push([$2, $2])).map(…)`）がこれにあたる。受信側がそもそも持たないメソッド — `Map.find` / `sort-by`、`Option.find` / `sort-by`、`Result.filter` / `find` / `sort-by`、コレクションでない受信側の上のそれら — は、上の dispatch 規則により代わりに [E0108](./errors.md#e0108-undef-member) になる。そこにフラグメントとして名指した `fn` が 2 つ目のパラメータを取れるのは、型検査器が決定できない受信側の上だけであり、決定できる受信側の上では [E0213](./errors.md#e0213-call-arity-mismatch) になる。これらは欠落であってプログラムが頼ってよい規則ではなく、型が決定できるようになるにつれて閉じる。
 
-**`fold(init, expr)` のラムダ引数**は、アキュムレータ `$1` と要素 `$2` であり、要素は丸ごと渡される——`Tuple(A, B)` である要素も分解されない。`$1` はアキュムレータの型を、`$2` は要素の型をもつ（[言語 §1.8.6](./language.md#_1-8-6-部分適用と高階関数)）。アキュムレータの型は init の型と式断片の結果の型のうち広いほう——もう一方がそこに収まるほう、互いに収まるなら init の型。ただし init の型が残す `?` を結果が埋めるときは結果の型（`[]` は `List(?)`、`None` は `Option(?)`）——である。`nums.fold("", $1 + $2.show)` ではそれは `Text` である。`nums.fold(0, f)` は、`f` が `Int` を返すときは `f` の第 1 パラメータを `Int` と、`Float` を返すときは `Float` と照合するので、`fn grow(acc: Int, p: Float) -> Float` は `grow` の位置で [E0201](./errors.md#e0201-type-mismatch) になる。`List(Float)` の上の `ps.fold(0, $1 + $2)` は `Int` の init を `Float` のアキュムレータに広げ、`fn step(acc: List(Text), x: Int) -> List(Int)` に対する `xs.fold([], step)` のアキュムレータは `List(Int)` なので、`step` はその名前の位置で E0201 になる。広がった型は次の `$1` なので、式断片はそれ以上広い型を返さなくなるまで、最大 4 回、その型で読み直される：`ps.fold({a: 0, b: 0}, let r = $1 in {a: r.b, b: r.a + $2})` は `{a: Int, b: Float}` に、続いて `{a: Float, b: Float}` に広がる。結果と init の型がどちらの向きにも収まらない式断片は [E0201](./errors.md#e0201-type-mismatch) であり、式断片の位置、名前だけで書いた `fn` ならその名前の位置で報告される：`Int` の init からの `xs.fold(0, $1.show)` は、2 回目に `Text` を渡すことになるので E0201 である。型検査器が型を決められない init——空の Map でも空の Set でもある `{}`——からは、`$1` は型をもたない。したがって Set への fold は `{}` か型の決まった Set から始める：`[]` は `List` なので、`xs.fold([], $1.add($2))` は [E0108](./errors.md#e0108-undef-member) であり、アキュムレータのパラメータが `Set(Int)` である `fn` をそこに渡すと [E0201](./errors.md#e0201-type-mismatch) になる。結果の型を型検査器が決められない式断片は何とも照合されない：`xs.fold(0, [$1].fold({}, $2.show))` は通り、2 回目に `Text` を渡す。
+**`fold(init, expr)` のラムダ引数**は、アキュムレータ `$1` と要素 `$2` であり、要素は丸ごと渡される——`Tuple(A, B)` である要素も分解されない。`$1` はアキュムレータの型を、`$2` は要素の型をもつ（[言語 §1.8.6](./language.md#_1-8-6-部分適用と高階関数)）。アキュムレータの型は init の型と式断片の結果の型のうち広いほう——もう一方がそこに収まるほう、互いに収まるなら init の型。ただし init の型が残す `?` を結果が埋めるときは結果の型（`[]` は `List(?)`、`None` は `Option(?)`）——である。`nums.fold("", $1 + $2.show)` ではそれは `Text` である。`nums.fold(0, f)` は、`f` が `Int` を返すときは `f` の第 1 パラメータを `Int` と、`Float` を返すときは `Float` と照合するので、`fn grow(acc: Int, p: Float) -> Float` は `grow` の位置で [E0201](./errors.md#e0201-type-mismatch) になる。`List(Float)` の上の `ps.fold(0, $1 + $2)` は `Int` の init を `Float` のアキュムレータに広げ、`fn step(acc: List(Text), x: Int) -> List(Int)` に対する `xs.fold([], step)` のアキュムレータは `List(Int)` なので、`step` はその名前の位置で E0201 になる。広がった型は次の `$1` なので、式断片はそれ以上広い型を返さなくなるまで、最大 4 回、その型で読み直される：`ps.fold({a: 0, b: 0}, let r = $1 in {a: r.b, b: r.a + $2})` は `{a: Int, b: Float}` に、続いて `{a: Float, b: Float}` に広がる。結果と init の型がどちらの向きにも収まらない式断片は [E0201](./errors.md#e0201-type-mismatch) であり、式断片の位置、名前だけで書いた `fn` ならその名前の位置で報告される：`Int` の init からの `xs.fold(0, $1.show)` は、2 回目に `Text` を渡すことになるので E0201 である。init の `{}` は空の Map でも空の Set でも空のレコードでもあるので、アキュムレータの型は次の順に決まる：
+
+- `fold` が置かれた位置に宣言された型があれば、その型。`fn` の `->`、slot、引数、レコードのフィールドがそれにあたり、どの値とも同じく `if`・`let … in`・`match`・リテラルを通って届く。`fn index(xs: List(Item)) -> Map(Text, Int) = xs.fold({}, $1.insert($2.cat, "x"))` では `"x"` が E0201 になる。
+- 式断片が `$1` を渡す `fn` の引数の型。`xs.fold({}, step)` なら `step` の、`xs.fold({}, if $2.on then bump($1, $2.cat) else $1)` なら `bump` の第 1 パラメータの型である。
+- Map と Set のうち、式断片が `$1` に呼ぶメンバーを持つほうで、それらがそこに入れるすべてを持つ型。`xs.fold({}, $1.insert($2.id, true))` は `Map(Int, Bool)` なのでその `.keys` は `List(Int)` であり、`xs.fold({}, $1.add($2.id))` は `Set(Int)` である。`let` や `match` が `$1` に付けた名前、`$1` を返す `if` や `match`、`remove` や `filter` のようなメンバーが `$1` から残したものは、`$1` と同じに読まれる：`xs.fold({}, $1.remove($2.cat).insert($2.cat, $2.id))` は `Map(Text, Int)` である。
+- 式断片が `$1` の代わりに返すものの型。`xs.fold({}, if $2.on then m else $1)` なら slot `m` の型である。
+
+レコードの init のフィールドにある `{}`（`xs.fold({byId: {}, n: 0}, …)`）や tuple の init の要素にある `{}` も、式断片が `$1.byId` や tuple パターンが要素に付けた名前に対してすることと、`.copy` やレコードリテラルが書くフィールドから、同じように読まれる。どれからも決まらない `{}` は [E0246](./errors.md#e0246-untyped-fold-init) になる：slot や `fn empty() -> Map(Text, Int) = {}` のように、型を持つ値から始める。
+
+Set への fold は `{}` か型の決まった Set から始める：`[]` は `List` なので、`xs.fold([], $1.add($2))` は [E0108](./errors.md#e0108-undef-member) であり、アキュムレータのパラメータが `Set(Int)` である `fn` をそこに渡すと [E0201](./errors.md#e0201-type-mismatch) になる。結果の型を型検査器が決められない式断片は何とも照合されない：`k` が `Text` の slot であれば、`xs.fold(0, r[k])` は `k` が名指すフィールドが何を持っていても通る。
 
 **`sort-by(expr)` はキーを `<` が 2 値を並べる順で並べる**（[言語 §1.9.4](./language.md#_1-9-4-演算子の型)）。数値と `Time` は数値として、`Text` は `<` が 2 つの `Text` を比べる順で並べる。キーが等しい要素は元の順を保つ。順序を持たないキー（record、variant、`Bool`、`Option`、コンテナ）は、同じ 2 値の `a < b` と同じく [E0201](./errors.md#e0201-type-mismatch)。キーは名前で渡した `fn`（`xs.sort-by(keyOf)`）でもよく、その呼び出しが返す型 — `->` が宣言する型、`->` が無ければ本体の型（[言語 §1.8.2](./language.md#_1-8-2-構文)）— がキーの型になる。
 
@@ -238,7 +256,7 @@ fn norm() -> List(Todo) = todos.reverse       # 同上
 
 **`sort` は、要素がすべて数値かすべて `Text` なら、要素そのものを同じ順で並べる**。判断するのは各要素の実行時の型で、欠落した要素は数えない：`List(Int)` / `List(Float)` / `List(Time)` は数値として、`List(Text)` は UTF-16 コード単位の順に並べる。したがって `[3, 1, 2, 10].sort` は `[1, 2, 3, 10]`、`["9", "10"].sort` は `["10", "9"]` である。欠落した要素は、`sort-by` で欠落したキーが並ぶのと同じく、他のすべての要素の後ろに互いの順を保って並ぶ。有限でない `Float` の値——[§2.2.7](#_2-2-7-int-float) の関数が定義域の外で与える値と、`/` が 0 の除数に与える値（[言語 §1.9.4](./language.md#_1-9-4-演算子の型)）——もほかと同じ数値である：`-Infinity` はすべての有限値の前に、`Infinity` は後ろに並ぶので、`[10.0, 9.0, 1.5, 1.0 / 0.0].sort` は `[1.5, 9.0, 10.0, Infinity]` である。`<` がどの値とも順序づけない `NaN` は、`Infinity` も含めて他のすべての要素の後ろに並ぶ。`sort-by` で `NaN` のキーが並ぶのと同じ位置である：`[(-1.0).sqrt, 2.0, 1.0].sort` は `[1.0, 2.0, NaN]`。数値と `Text` の両方を持つリスト（たとえば一部の値が `Text` として届いた `List(Float)`）は、代わりに各要素のテキストの順に並び、欠落した要素はやはり最後になる。数値と `Text` の間の `<` は順序にならないためである：`10`、`"9"`、`2` を持つそのようなリストは `10`、`2`、`"9"` の順になり、同じキーに対する `sort-by` は `2`、`"9"`、`10` の順になる。
 
-**`filter` の述語は `Bool` を返す**。`List`・`Option`・`Map`・`Set` のいずれの上でも、上で述べたように `Option` として読まれるプログラム自身の union の上でも同じで、述語が成り立つ要素が残る。それ以外を返す述語は、述語の位置で [E0201](./errors.md#e0201-type-mismatch) になる——`List(Int)` 上の `xs.filter($1 + 1)` は `Expected Bool but got Int` であり、`fn f(n: Int) -> Int` に対する `xs.filter(f)` も、`type Score = Some(Int) | None` 上の `score.filter($1 + 1)` も同じである。返す値の型を型検査器が決められない述語は、何とも照合されない。
+**`filter` と `find` の述語は `Bool` を返す**。`filter` では `List`・`Option`・`Map`・`Set` のいずれの上でも、上で述べたように `Option` として読まれるプログラム自身の union の上でも同じである。`filter` は述語が成り立つ要素を残し、`find` はその最初の 1 つを答える。それ以外を返す述語は、述語の位置で [E0201](./errors.md#e0201-type-mismatch) になる——`List(Int)` 上の `xs.filter($1 + 1)` は `Expected Bool but got Int` であり、`xs.find($1 + 1)` も、`fn f(n: Int) -> Int` に対する `xs.filter(f)` も、`type Score = Some(Int) | None` 上の `score.filter($1 + 1)` も同じである。返す値の型を型検査器が決められない述語は、何とも照合されない。
 
 ### 2.2.4 Option(T)
 
@@ -303,19 +321,19 @@ parse-float                 : Option(Float)
 ### 2.2.7 Int / Float
 
 ```
-abs, neg, min(b), max(b), clamp(lo, hi)
+abs, neg, min(b), max(b), clamp(lo, hi)       ; b、lo、hi はレシーバと比較できる数
 floor, ceil, round                            ; -> Int
-sqrt, log, exp, pow(n)                        ; log は自然対数
+sqrt, log, exp, pow(n)                        ; -> Float。log は自然対数。n は Float
 show, to-float (Int), to-int (Float, 切り捨て)
 ```
 
-`floor` / `ceil` / `round` は受け手が何であれ `Int` に**型付けされる**。`round` の中間値は上（+∞ 方向）へ丸める——`(-2.5).round` は `-2` である。`sqrt` / `log` / `exp` は `Float` に型付けされる。`abs` と `neg` は単項 `-` と同じく受け手の型を持つので、`nominal` はその名前を保つ：`type Cents = nominal Int` のもとで `c.neg` は `Cents` である。`where` を持つ受け手は、その素の `Int` か `Float` を答える。`neg` は `positive` を、`abs` は `negative` を破るからである。`min`・`max`・`clamp` は渡された数のいずれかを答えるので、受け手か引数のどれかが `Float` なら `Float`、すべてが `Int` なら `Int` である：`Int` の `n` について、`n.max(1)` は `Int`、`n.max(0.5)` は `Float` である。受け手が `Int` で、どの引数も `Float` でなく、型を検査器が決められない引数があるとき、答えは型を持たない：`n.max(n.pow(2))` は型を持たず、`n.clamp(0.5, n.pow(2))` は `Float` である。`pow` には結果型がない：`2.pow(3)` は `Int` だが `2.pow(-1)` は `0.5` であり、受け手が結果を決めるわけでもない。したがって `pow` の式は代入先に対して検査されない。
+`floor` / `ceil` / `round` は受け手が何であれ `Int` に**型付けされる**。`round` の中間値は上（+∞ 方向）へ丸める——`(-2.5).round` は `-2` である。`sqrt` / `log` / `exp` は `Float` に型付けされる。`abs` と `neg` は単項 `-` と同じく受け手の型を持つので、`nominal` はその名前を保つ：`type Cents = nominal Int` のもとで `c.neg` は `Cents` である。`where` を持つ受け手は、その素の `Int` か `Float` を答える。`neg` は `positive` を、`abs` は `negative` を破るからである。`min`・`max`・`clamp` は渡された数のいずれかを答えるので、受け手か引数のどれかが `Float` なら `Float`、すべてが `Int` なら `Int` である：`Int` の `n` について、`n.max(1)` は `Int`、`n.max(0.5)` は `Float` である。受け手が `Int` で、どの引数も `Float` でなく、型を検査器が決められない引数があるとき、答えは型を持たない。`pow` は `/` と同じく常に `Float` である（[言語 §1.9.4](./language.md#_1-9-4-演算子の型)）：`2.pow(-1)` は `0.5` なので、`Int` の受け手は `Int` を約束しない。整数がほしいところでは `.to-int` か `.round` を取る：`n := n.pow(2).to-int`。
 
 Kumiki の算術はこれで全部である。`math` 名前空間は存在しない：修飾子は大文字始まりの名前なので、`math.abs(x)` は `math` という名前への参照になり [E0103](./errors.md#e0103-undef-ref-undef-slot) を報告する。
 
 定義域の外を渡せばプラットフォームの答えがそのまま出る——`(-1.0).sqrt` は `NaN`、`(0.0).log` は `-Infinity`——そして `.show` はそれぞれ `"NaN"` / `"-Infinity"` と描画する。有限でない `Float` の値——これらの関数が定義域の外で与える値と、`/` が 0 の除数に与える値（`1.0 / 0.0` は `Infinity`。[言語 §1.9.4](./language.md#_1-9-4-演算子の型)）——もほかと同じ数値である：`sort` は `-Infinity` をすべての有限値の前に、`Infinity` を後ろに、`NaN` を他のすべての要素の後ろに並べる（[§2.2.3](#_2-2-3-list-t)）。Kumiki に非数を表す別の型はない。上の `Int` は型であって値の保証ではない：`(-1.0).sqrt.floor` は `Int` に型付けされ、値は `NaN` である。slot がそれを拒むための道具は refinement（`where between(…)`）である。
 
-`x.show` は **全型共通**の文字列化メソッド。Int / Float / Bool / variant / nominal すべて `.show : Text` を返す。Kumiki には `to-text` という名前は存在しない。`EffectId` に対する `.show` は [E0204](./errors.md#e0204-effect-id-misuse) になる。不透明なハンドルであり、その文字列表現はランタイムが決めるからである（[§2.1.1.1](#_2-1-1-1-effectid)）。
+`x.show` は **全型共通**の文字列化メソッド。record も含め、すべての値が `.show : Text` を持つ。`show` というフィールドを宣言した record では、そのフィールドを読む。Kumiki には `to-text` という名前は存在しない。`EffectId` に対する `.show` は [E0204](./errors.md#e0204-effect-id-misuse) になる。不透明なハンドルであり、その文字列表現はランタイムが決めるからである（[§2.1.1.1](#_2-1-1-1-effectid)）。
 
 値をテキストに入れる形もこの1つである：`Text` との `+`（[§2.4.5](#_2-4-5-文字列フォーマット)）、`fmt`、`TypeName.show(v)`（[§2.4.3](#_2-4-3-型変換)）、tile のテキストは、どれも値をその `show` で描画する。null 相当は空文字、バリアントはタグ、数値・`Bool`・`Text` はその文字列である。record とコレクションは、プログラムがそれを書くリテラルの形で書かれる：
 
@@ -329,7 +347,7 @@ Kumiki の算術はこれで全部である。`math` 名前空間は存在しな
 
 その各部分も同じ規則で書かれるが、違いが1つある：record やコレクションの中の `Text` は引用符で囲まれ、JSON が文字列をエスケープするとおりにエスケープされる（`["a", "say \"hi\""]`）。単独の `Text` はその文字列のままである。中のバリアントはタグ（`[Some, None]`、`{role: Admin}`）、空の List と Set は `[]`、空の Map は `{}` である。Map のキーと Set のメンバーは `keys` / `to-list` が返す値である：`Map(Int, Text)` なら `{3: "c"}`、`Map(Pt, Text)` なら <code v-pre>{{x: 0, y: 0}: "o"}</code>。`Bytes` はその base64（`aGk=`、[§2.2.10](#_2-2-10-bytes)）、`Time` と `Duration` は保持しているミリ秒の数（[§2.2.9](#_2-2-9-duration)）であり、単独でも構造の中でも同じである。
 
-実行時の Map は record と同じくオブジェクト、Set はメンバーをキーとするオブジェクト、Tuple は List と同じく配列なので、値をそのどれとして書くかを決めるのは**型**である。checker は、Map・Set・Tuple を含む型の式を show するすべての箇所で、その型を `show` に渡す——エイリアス、ジェネリクス、自分自身を含む型を通しても同じである。checker が型を決められない場所——`{}` から始める `fold` のアキュムレータ `$1` とその `fold` の結果、本体の型を checker が決められない、`->` のない `fn` の結果、ジェネリック型がそれより小さくない引数で自分自身を最初に繰り返す箇所より下の部分（`type N(T) = {v: T, kids: List(N(List(T)))}`）——では、Map は格納されたキーの record として、Set は `true` の record として、Tuple は List として書かれ、`_tag` キーを持つ Map はバリアントとして読まれて、そのキーの値として書かれる。これは checker が解決できる範囲の穴であり、プログラムが頼ってよい規則ではない。
+実行時の Map は record と同じくオブジェクト、Set はメンバーをキーとするオブジェクト、Tuple は List と同じく配列なので、値をそのどれとして書くかを決めるのは**型**である。checker は、Map・Set・Tuple を含む型の式を show するすべての箇所で、その型を `show` に渡す——エイリアス、ジェネリクス、自分自身を含む型を通しても同じである。checker が型を決められない場所——計算したキーで読むレコード、本体の型を checker が決められない、`->` のない `fn` の結果、ジェネリック型がそれより小さくない引数で自分自身を最初に繰り返す箇所より下の部分（`type N(T) = {v: T, kids: List(N(List(T)))}`）——では、Map は格納されたキーの record として、Set は `true` の record として、Tuple は List として書かれ、`_tag` キーを持つ Map はバリアントとして読まれて、そのキーの値として書かれる。これは checker が解決できる範囲の穴であり、プログラムが頼ってよい規則ではない。
 
 ### 2.2.8 Time
 
@@ -382,7 +400,7 @@ YYYY-MM-DD ( [Tt ] HH:MM ( :SS ( .fraction )? )? )? ( Z | z | ±HH:MM )?
 ### 2.2.9 Duration
 
 ```
-Duration.ms(n)              : Duration
+Duration.ms(n)              : Duration   ; n は Float なので Int も可
 Duration.s(n)               : Duration
 Duration.m(n)               : Duration   ; min と書いても可
 Duration.h(n)               : Duration
@@ -406,8 +424,8 @@ fn elapsed(start: Time) -> Duration = now.diff(start)
 `Bytes` は生のバイト列で、ランタイム上は `Uint8Array` として表現される。v0.x ではコレクション系メソッドは持たず、構築子のみを提供する。
 
 ```
-Bytes.from-text(text)       : Bytes        ; UTF-8 エンコード
-Bytes.from-base64(text)     : Bytes        ; 標準 base64 デコード
+Bytes.from-text(text)       : Bytes        ; UTF-8 エンコード。text は Text
+Bytes.from-base64(text)     : Bytes        ; 標準 base64 デコード。text は Text
 Bytes.from-bytes(list)      : Bytes        ; List(Int) から（各値は下位 8bit にマスク）
 ```
 
@@ -423,7 +441,7 @@ Kumiki の組み込みタイル。**意味タグ**であり HTML タグの直訳
 
 | 要素 | 役割 | 主な props |
 |---|---|---|
-| `page` | アプリのルート画面 | `title`, `class` |
+| `page` | アプリのルート画面。`pad` で変えるまで 24px の余白を持つ（[スタイル §4.10](./style.md#_4-10-global-css-reset)） | `title`, `class` |
 | `region` | 名前付きセクション | `aria-label`, `class` |
 | `row` | 水平レイアウト | `gap`, `align`, `justify` |
 | `column` | 垂直レイアウト | `gap`, `align`, `justify` |
@@ -459,7 +477,7 @@ page(heading("Inbox"), title="Inbox (" + unread.show + ")")
 | `heading` | 見出し | `level` (1-6) |
 | `link` | リンク | `to`, `external` |
 | `code` | コード | `lang` |
-| `markdown` | Markdown 描画 | （内容は引数） |
+| `markdown` | Markdown 描画（[下記](#_2-3-2-1-markdown)） | （内容は引数） |
 
 値 builtin はそれぞれ内容を 1 か所から読む（[言語 §1.7.1](./language.md#_1-7-1-構文)）：`text`・`heading`・`code`・`markdown` は最初の位置引数から、`link`・`label`・`editable` は最初の位置引数から、それが無ければ `text=` から、`image`・`icon` は `src=`・`name=` から。この `text=`・`src=`・`name=` は prop と同じく `{ … }` ブロックにも書け（`label() {text: "Name"}`、`icon() {name: "plus"}`）、1 つの呼び出しが両方を書いたときに内容になるのはブロックの値である。builtin が読まない引数を内容として書くと —— 2 つ目の位置引数、`image` / `icon` への位置引数、位置引数の無いテキスト系 builtin の `text=`、`link` / `label` / `editable` で位置引数と並べた `text=`、`bind=` を持つ `editable` の内容（後の 3 つはどちらの書き方でも）—— 決して描画されず、[E0129](./errors.md#e0129-unrendered-arg) になる。
 
@@ -468,6 +486,32 @@ page(heading("Inbox"), title="Inbox (" + unread.show + ")")
 `link` の `external` はリンクを新しいブラウジングコンテキストで開き（`target="_blank"` と、それに伴って必要な `rel="noopener noreferrer"`）、ルーターではなくブラウザに委ねる。
 
 別オリジンの `to` は `external` の有無にかかわらずブラウザに委ねられる。ルーターが扱えるのは同一オリジンの宛先だけである（[routing §3.3.1](./routing.md#_3-3-1-link-要素-推奨)）。`external` が選ぶのは新しいブラウジングコンテキストであって、別オリジンのリンクを動かすためのものではない。
+
+#### 2.3.2.1 `markdown`
+
+`markdown` は Markdown のテキストを要素として描く。ページでもサーバーレンダリングでも同じである。次の書き方を [CommonMark](https://spec.commonmark.org/) と同じに読む：
+
+| 書き方 | 記法 | 描かれるもの |
+|---|---|---|
+| 段落 | 空行までの行 | `<p>`、その中の改行は `<br>` |
+| 見出し | `# …` から `###### …`、または次の行に `===` か `---` | `<h1>` … `<h6>` |
+| 強調 | `*…*` か `_…_`、`**…**` か `__…__` | `<em>`、`<strong>` |
+| インラインコード | `` `…` `` | `<code>` |
+| コードブロック | ```` ``` ```` か `~~~` で挟んだ行、または空白 4 つの字下げ | `<pre><code>`、開始行の言語名は `data-lang` |
+| 引用 | `> …` | `<blockquote>` |
+| リスト | `- …`、`* …`、`+ …`；`1. …`、`1) …` | `<ul>`、`<ol>`、字下げで入れ子 |
+| 区切り線 | `---`、`***`、`___` だけの行 | `<hr>` |
+| リンク | `[文字](宛先 "題名")`、`<https://…>`、`<name@host>` | `link` の tile |
+| 画像 | `![代替文字](宛先)` | 代替文字を名前とする、画像へのリンク |
+| エスケープ | 記号の前の `\` | その記号そのもの |
+
+CommonMark と違うのは 2 点である：段落の中の改行は改行として表示し、日本語・中国語・韓国語の文字に接する強調は、まわりに空白を要しない（`これは**「重要」**です`）。
+
+それ以外は書かれたまま表示する。生の HTML、文字参照（`&amp;`）、参照によるリンク（`[文字][名前]`）、表、取り消し線、タスクリスト、脚注、記号で囲まない `https://…` がそれにあたる。テキストは訪問者が書いたものかもしれないので、上に挙げたもの以外は要素にも属性にもならず、描いただけで何かを読み込むこともない：画像がリンクになるのはそのためである。ブロックと、行の中の強調は 100 段まで、宛先の中の括弧は 32 段まで入れ子にでき、それより深いものは文字になる。
+
+テキストの中のリンクは `link` の tile の規則に従う。パスはアプリの中を移動し（[routing §3.3.1](./routing.md#_3-3-1-link-要素-推奨)）、`javascript:` のようなスキームの宛先はどこへも行かず、別オリジンの宛先は、テキストからは書けない `external: true` を付けて描かれる。1 ページだけのアプリでは、`route` を読むかどうかによらず、パスはそのページを読み込む。
+
+テキストが変わったとき、変わったところの前後のブロックの要素はそのまま残る。したがって、チャットに流れてくる答えのように伸びていくテキストでも、その中の選択範囲とフォーカスは失われない。
 
 ### 2.3.3 メディア要素
 
@@ -490,12 +534,14 @@ page(heading("Inbox"), title="Inbox (" + unread.show + ")")
 | `radio` | ラジオボタン | `group`, `value`, `selected`, `onClick`, `onChange`, `label` |
 | `select` | セレクト | `bind`, `options` (List of `{label, value}`), `placeholder`, `onChange` |
 | `slider` | スライダー | `bind`, `value`, `min`, `max`, `step`, `onChange` |
-| `switch` | トグル | `value`, `onClick`, `onChange` |
-| `editable` | contenteditable なテキストフィールド —— `<div contenteditable="true">` で、`input` のたびに `textContent` をプレーンテキストとして書き戻す | `bind`, `text`（位置引数でも名前付きでも。`bind` が無いときだけ読む）, `id` |
+| `switch` | トグル | `value`, `onClick`, `onChange`, `label` |
+| `editable` | テキストの大きさに合わせて広がるテキストフィールド —— `<div contenteditable="plaintext-only">` で、`input` のたびに書き戻す | `bind`, `text`（位置引数でも名前付きでも。`bind` が無いときだけ読む）, `id` |
 
-`button` の `text` はラベルで、ほかと同じくどちらで書いても 1 つの prop である（[言語 §1.7.1](./language.md#_1-7-1-構文)）：`button() {text: "Save"}` は `Save` を表示する。`button` の `loading` はボタンを無効化し、`aria-busy` を付け、ラベルの手前にスピナーを置く（[フォーム §5.8](./forms.md#_5-8-ui-during-submission)）。`disabled` は単独で無効化する。`variant` は `data-kumiki-variant` 属性になる——`class` やテーマのスタイルシートが選択するためのフックである。Kumiki はどの variant 名にも見た目を同梱しない：「ghost」ボタンがどう見えるべきかはデザインの決定であり、ここで発明すればそれは言語機能になってしまう。
+`button` の `text` はラベルで、ほかと同じくどちらで書いても 1 つの prop である（[言語 §1.7.1](./language.md#_1-7-1-構文)）：`button() {text: "Save"}` は `Save` を表示する。`button` の `loading` はボタンを無効化し、`aria-busy` を付け、ラベルの手前にスピナーを置く（[フォーム §5.8](./forms.md#_5-8-ui-during-submission)）。`disabled` は単独で無効化する。`variant` は `data-kumiki-variant` 属性になる——ページの CSS が選択するためのフックで、`[data-kumiki-variant="ghost"]` の規則は theme に勝つ（[スタイル §4.1](./style.md#_4-1-方針)）。Kumiki はどの variant 名にも見た目を同梱しない：「ghost」ボタンがどう見えるべきかはデザインの決定であり、ここで発明すればそれは言語機能になってしまう。
 
-`check` の `label` と `radio` の `label` はボックスの横に出るテキストで、両者を包む `<label>` の中、`<input>` の後ろの `<span>` になる。クライアントでもサーバーレンダリングでも同じで、ラベルが空なら何も出さない。ラベルはタイルのテキストと同じくその値の `show`（[§2.2.7](#_2-2-7-int-float)）であり、`Bytes` はその base64、バリアントはそのタグになる。`radio` の `group` はその `<input>` の `name` 属性であり、それを共有するラジオが 1 つの組になるのはこのためである（[フォーム §5.5.2](./forms.md#_5-5-2-radio)）。`slider` の `value` は[フォーム §5.3](./forms.md#_5-3-入力要素の共通-props) の一方向の値である：スライダーはそれを表示し、reducer が変えればそれに追従する。`bind` が併記されていればそちらが読まれる（[W0216](./errors.md#w0216-selection-beside-bind-warning)）。`group` も `value` も、引数としても props ブロックにも書ける。
+`check`・`radio`・`switch` は、クライアントでもサーバーレンダリングでも、`<label>` の中の `<input>` である。コントロールは `<input>` の方で、タイルの `id`・`role`・`test-id`・`aria-*`・`data-*` はそこに付く。そのため `label {for: …}` で名付けて切り替えることができ、`switch` は `role` が `switch` のチェックボックスになる。タイルの `class` とスタイルは `<label>` に付く。3 つの `label` はボックスの横に出るテキストで、`<input>` の後ろの `<span>` になり、空なら何も出さない。ラベルはタイルのテキストと同じくその値の `show`（[§2.2.7](#_2-2-7-int-float)）であり、`Bytes` はその base64、バリアントはそのタグになる。`radio` の `group` はその `<input>` の `name` 属性であり、それを共有するラジオが 1 つの組になるのはこのためである（[フォーム §5.5.2](./forms.md#_5-5-2-radio)）。`slider` の `value` は[フォーム §5.3](./forms.md#_5-3-入力要素の共通-props) の一方向の値である：スライダーはそれを表示し、reducer が変えればそれに追従する。`bind` が併記されていればそちらが読まれる（[W0216](./errors.md#w0216-selection-beside-bind-warning)）。`group` も `value` も、引数としても props ブロックにも書ける。
+
+`editable` が保持するのはテキストだけである。Enter を押すと、画面と同じように slot でも行が始まり、`"\n"` として入る。テキストは改行と空白をそのまま表示し（`white-space: pre-wrap`）、これはクライアントでもサーバーレンダリングでも同じである。ブラウザは書式のショートカットを受け付けず、貼り付けやドロップではマークアップを除いたテキストだけを入れる。動く例：[419-editable-lines](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/419-editable-lines.kumiki)。`plaintext-only` を持たないブラウザ（136 より前の Firefox）には、代わりに `contenteditable="true"` を渡す。そこでは次に描画されるまで書式が画面に残るが、slot に入るのは改行も含めてテキストだけである。
 
 ### 2.3.5 フォーム
 
@@ -538,6 +584,22 @@ page(heading("Inbox"), title="Inbox (" + unread.show + ")")
 box(button(text="More"), popover(Menu(), open=menuOpen, placement="bottom"))
 ```
 
+開いている `modal` はページのほかのすべての上に表示され、その背後にはポインタでもキーボードでもスクリーンリーダーでも届かない。開くときにフォーカスを取る。取るのは [`auto-focus`](./forms.md#_5-3-3-auto-focus) を持つコントロール、なければ最初のコントロール、それもなければダイアログ自身である。閉じるか、ページからなくなると、フォーカスは直前に持っていたコントロールに戻る。そのコントロールが描き直されていれば、同じ `id` を持つものに戻る。開いている `modal` があるときに開いたものはその上に重なり、フォーカスを下の `modal` に返す。トーストと [`confirm`](./lifecycle.md#_7-6-confirmation-dialogs) は、プログラムがどちらを先に出しても、どの `modal` よりも上に表示され、そこで操作できる。
+
+フォーカスを `modal` の中へ、または外へ移したキー入力は、それ以上何もしない。reducer が Enter で `modal` を開いても、その Enter が最初のボタンを押すことはなく、Escape で開いても、その Escape が `modal` を閉じることはない。
+
+ウィンドウより大きい `modal` と `drawer` はスクロールでき、先頭から表示される。開いている `modal` の背後のページはスクロール位置を保つ。`drawer` はウィンドウより広くならず、その `w` は `pad` を含む。
+
+`modal`・`drawer`・`popover` を閉じるのはプログラムで、`open` を `false` にして閉じる。ユーザーが閉じようとする操作は `onClose` を実行する。`onClose` が何も変えなければ開いたままである。
+
+| ユーザーの操作 | `modal` | `drawer`, `popover` |
+|---|---|---|
+| Escape を押す | いちばん上にあれば `onClose` | いちばん上にあれば `onClose` |
+| 外側をクリックする | 背景のクリックで `onClose` | `onClose` |
+| 内側をクリックする（何もない場所を含む） | 何もしない | 何もしない |
+
+いちばん上とは、`onClose` を持つもののうち最後に開いたものである。Escape は開いている `modal` より下には届かない。外側のクリックは、クリックした場所にあるものの動作も行う。クリックが外側に当たる `drawer` と `popover` はすべて閉じるよう求められるが、`modal` の下にあるものは求められず、トーストのクリックではどれも求められない。開いたクリックがそのまま閉じることはなく、`ui.focus` で開く場合のように、押し始めたあとで開いたものをそのクリックが閉じることもない。自分の reducer で開閉するコントロールは `onClose` を実行しない。テキストを選択するときのように、内側で始まるか終わるプレスは外側のクリックではない。フォーカスを中に持ったまま閉じると、開いたときにフォーカスを持っていたコントロールに戻る。
+
 `toast` tile はレンダーされている間ずっと表示される。`duration` が過ぎると自分で消えるのは [`toast` effect](./lifecycle.md#_7-7-トースト) である。
 
 ### 2.3.8 フィードバック
@@ -575,6 +637,7 @@ box(button(text="More"), popover(Menu(), open=menuOpen, placement="bottom"))
 | `test-id` | `Text` | `data-kumiki-test` 属性（[テスト §8.8](./testing.md#_8-8-integration-tests-browser-driven)） |
 | `id` | `Text` | 要素の `id`。reducer セレクタの `#id` 部分でもある（[§1.6.2](./language.md#_1-6-2-セレクタ)） |
 | `role` | `Text` | `role` 属性。tile の種別が前提とする値を上書きする |
+| `hidden` | `Bool`、またはブレークポイントごとに `Bool` を 1 つずつ持つブロック | `true` の間、ページに tile を何も表示しない（[スタイル §4.5.1](./style.md#_4-5-1-hiding-a-tile)）。`open` で表示を切り替える `modal`・`drawer`・`popover` には使えない |
 | `aria-*` | `aria-label` は `Text`。それ以外は任意の型 | その ARIA 属性で、値はその `show`。`aria` マップを介さず単体で書く形 |
 | `data-*` | 任意の型 | その属性で、値はその `show`。`data-kumiki-` で始まる名前はランタイムのもの（[E0244](./errors.md#e0244-reserved-attribute)） |
 
@@ -618,6 +681,8 @@ ARIA の値はタイルのテキストと同じくその `show`（[§2.2.7](#_2-
 | `open` | `Bool` | `modal`, `drawer`, `popover`, `details` |
 | `value`, `max` | `Float` | `progress` |
 | `alt`, `loading` | `Text` | `image` |
+
+`text` の `bold` と `italic` は `Bool`、またはブレークポイントごとに `Bool` を 1 つずつ持つブロックを取る（[スタイル §4.5](./style.md#_4-5-responsive)）。
 
 最初の 5 行は [フォーム §5.3](./forms.md#_5-3-入力要素の共通-props) の共通 props を、その行が挙げる各要素について型付けするものであり、`form` の 2 行は [フォーム §5.2.1](./forms.md#_5-2-1-form-props) である。`check` / `switch` の `value` と `radio` の `selected` は、`bind=` なしで書かれたコントロールの選択状態である（[フォーム §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)）。`Float` の prop は、あらゆる `Float` の位置と同じく `Int` も取る（[E0201](./errors.md#e0201-type-mismatch)）。`List({label: Text, value})` は、選択肢が表示する `Text` である `label` と、選んだときに書き込まれる `value` をそれぞれ持つレコードの `List` である。レコードはほかのフィールドを持ってもよく、それらは読まれない。したがって `options=["apple", "pear"]` は各要素で拒否され、`label` か `value` の無い要素や、`label` が `Text` でない要素（`{label: 7, value: "a"}`。数値は `.show` で表示する）も同様に拒否される。`if`・`match`・`let` で書いた値は分岐ごとに、リテラルは要素ごとに判定するので、報告は誤っている分岐や要素の位置に出る。
 
@@ -744,7 +809,7 @@ fmt(template, ...args)     : Text         ; "Hello {0}, you have {1}"
 
 ```
 trace(label, value)        : T            ; episode log にラベル付きで記録、値はそのまま返す
-panic(message)             : never        ; プログラムを停止（reducer 内のみ）
+panic(message)             : never        ; プログラムを停止（reducer 内のみ）。message は Text
 ```
 
 `trace` は**未実装**である。lowering された式から mount の episode logger へ到達する経路が無く、記録するには存在しないランタイム接続点が要る。`check` は `fn trace` を宣言していないプログラムでのこの呼び出しに対して [E0802](./errors.md#e0802-unimplemented-function) を報告し、名前が評価時に未定義グローバルへ落ちることを防ぐ。`panic` は実装済み。
@@ -755,22 +820,25 @@ panic(message)             : never        ; プログラムを停止（reducer �
 
 `app.caps` で宣言できる capability の標準セット：
 
-| capability | 用途 |
-|---|---|
-| `http.get`, `http.post`, `http.put`, `http.patch`, `http.delete` | HTTP リクエスト |
-| `http.cancel` | 進行中の HTTP リクエストを `EffectId` でキャンセル（[Cancellation](./http.md#_6-4-cancellation) 参照） |
-| `storage.read`, `storage.write` | localStorage |
-| `session.read`, `session.write` | sessionStorage |
-| `indexed.read`, `indexed.write` | IndexedDB |
-| `nav.push`, `nav.replace`, `nav.back` | ルート遷移 |
-| `clipboard.read`, `clipboard.write` | クリップボード |
-| `notification.show` | デスクトップ通知 |
-| `analytics.send` | 計測イベント送信 |
-| `log.write` | ログ出力 |
-| `crypto.random`, `crypto.hash` | 暗号 |
-| `media.camera`, `media.microphone` | メディアデバイス |
-| `geo.read` | 位置情報 |
-| `socket.connect`, `socket.send` | WebSocket |
+| capability | 用途 | 答えるもの |
+|---|---|---|
+| `http.get`, `http.post`, `http.put`, `http.patch`, `http.delete` | HTTP リクエスト | ランタイム |
+| `http.cancel` | 進行中の HTTP リクエストを `EffectId` でキャンセル（[Cancellation](./http.md#_6-4-cancellation) 参照） | ランタイム |
+| `storage.read`, `storage.write` | localStorage | ランタイム |
+| `session.read`, `session.write` | sessionStorage | ランタイム |
+| `indexed.read`, `indexed.write`, `indexed.delete` | IndexedDB | ランタイム |
+| `nav.push`, `nav.replace`, `nav.back` | ルート遷移 | ランタイム |
+| `clipboard.write` | テキストをクリップボードに置く | ランタイム |
+| `geo.read` | デバイスの位置 | ランタイム |
+| `notification.show` | ページ内のトーストとダイアログ | ランタイム |
+| `log.write` | ログ出力 | ランタイム |
+| `analytics.send` | 計測イベント送信 | `app.analytics`。イベントを記録するか（`provider: "console"`）、捨てる（`"noop"`）。無ければホストの provider が必要 |
+| `clipboard.read` | クリップボードを読む | ホストの provider が必要 |
+| `crypto.random`, `crypto.hash` | 暗号 | ホストの provider が必要 |
+| `media.camera`, `media.microphone` | メディアデバイス | ホストの provider が必要 |
+| `socket.connect`, `socket.send` | WebSocket | ホストの provider が必要 |
+
+**ホストの provider が必要**な capability には、名前だけがあって実装がない。アプリをマウントするページが [provider](#host-capability-providers) を渡すまで、それに対する呼び出しはすべて `{message: "Capability <name> has no provider"}` で失敗する。`check` はそのような capability を使う effect を警告し（[W0230](./errors.md#w0230-capability-without-provider-warning)）、`smoke` は `.err` reducer が受け取るかどうかによらず、その呼び出しで失敗する。どちらも、名前を `kumiki.caps.json`（下記）に載せれば止まる。載せることは、ホストがそれを持つと述べることである。
 
 標準でも登録済みでもない capability を `app.caps` に書くとコンパイルエラー（[E0302](./errors.md#e0302-unknown-capability)）。
 
@@ -786,17 +854,102 @@ panic(message)             : never        ; プログラムを停止（reducer �
 }
 ```
 
-各エントリは `group.action` 形式（小文字・ドット区切り）の capability 名で、裸の文字列でも `description` を持つオブジェクトでもよい。登録された名前は `app.caps` で受理され、それに紐づく effect（`effect track cap=telemetry.track …`）は emit 可能になり、capability 境界で dispatch される — 標準 effect と全く同様に scenario でモックできる。標準集合に既にある名前は再宣言してはならない。
+各エントリは `group.action` 形式（小文字・ドット区切り）の capability 名で、裸の文字列でも `description` を持つオブジェクトでもよい。登録された名前は `app.caps` で受理され、それに紐づく effect（`effect track cap=telemetry.track …`）は emit 可能になり、capability 境界で dispatch される — 標準 effect と全く同様に scenario でモックできる。ホストの provider が必要な標準 capability も、ホストがそれを渡すと述べるために同じように載せる。ランタイムが答える標準 capability は載せてはならない。
 
 **マニフェストを探す場所。** マニフェストは*プロジェクト*に対して capability を登録するものなので、`.kumiki` ファイルのあるディレクトリ、または[プログラムのディレクトリ](./language.md#_1-1-2-the-files-of-a-program)自身から 1 階層ずつ上へ、プロジェクトルート（最も近い `package.json` を持つディレクトリ。無ければファイルシステムのルート）まで含めて探索する。この上限はどのツールでも同じで、ホスト側のプロジェクトルート（Vite の `root`。`kumiki dev` では `.kumiki` ファイル自身のディレクトリ）で狭められることはない — 1 つのファイルは、どのツールが読んでも 1 つのマニフェストに解決されなければならない。読まれるのは**最も近い**マニフェスト 1 つだけで、それより上は参照しない。探索経路上に存在するが壊れているマニフェストは、そのファイル名を挙げたエラーになる — 黙って上のマニフェストへ落ちることはない。それでも `app.caps` の名前が未登録なら [E0302](./errors.md#e0302-unknown-capability) が報告され、そのメッセージが読まれたマニフェスト、または探索したディレクトリを示す。プロジェクトに属さないファイルが、`package.json` で結び付いていない上のマニフェストからケイパビリティを受け取っているときは、プログラムが通っても [W0225](./errors.md#w0225-manifest-outside-project-warning) がそのマニフェストを名指す。
 
 これは **capability 境界の登録、すなわち宣言的マニフェストであって、新しい構文や任意コードではない** — Kumiki の非ゴール「マクロ/DSL 拡張をしない」と整合する。動く例：[27-custom-capability](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/27-custom-capability.kumiki)（+ その `kumiki.caps.json`）。
 
+#### 実装を与える（ホストの provider） {#supplying-the-implementation-host-capability-providers}
+
+カスタム capability に**組み込みの実装はない** — マニフェストは名前を*宣言できる*ようにするだけである。アプリをマウントするホストが、`mount` のオプションで capability 境界に実装を与える：
+
+```ts
+import { mount } from "@kumikijs/runtime";
+import { stripe } from "./stripe.ts"; // npm のライブラリはここ、ホスト側に置く
+
+mount(App, root, {
+  providers: {
+    // capability 名をキーとし、（map-request を経た）effect の入力を受け取る
+    "payments.charge": async (input: ChargeReq) => {
+      try {
+        const r = await stripe.charges.create(input);
+        return { kind: "ok", value: { id: r.id } };
+      } catch (e) {
+        return { kind: "err", value: { message: String(e) } };
+      }
+    },
+  },
+});
+```
+
+`types: true` を与えた Vite プラグインは、これらの provider の[型をプログラムから生成する](./runtime.md#_10-8-1-vite-plugin-kumikijs-vite)。provider は入力のほかに、マウントの capability と、リクエストが取り消されるか、置き換えられるか、dispose で置き去りにされたときに中断する `AbortSignal` を渡される。サーバレンダリングが渡すものは中断しない。返すのは `EffectResult`（`{kind:"ok"|"err", value}`）で、同期でも非同期でもよい。投げられたエラーは `err` に正規化され、`undefined` を含むそれ以外の戻り値も同じである（capability ごとにどの err 値になるかは下に述べる）。これが **Kumiki が外のエコシステムを受け入れる継ぎ目**である：任意の JS と npm ライブラリは provider の中に閉じ込められ、型を持ち、モックでき、episode に記録される境界の向こうに置かれるので、言語のコアに FFI は要らない。provider の登録がないカスタム capability の effect が発火すると、`err {message: "Capability <name> has no provider"}` に解決する。`kumiki run` の scenario では、台本に書いた effect の結果が provider に優先する（ランナーは同じ境界でモックする）ので、テストは外部に依存しない。
+
+コンパイルされたバンドルは `#root` に自動でマウントする。バンドルを埋め込むホストは、モジュールを読み込む前に `globalThis.__kumikiProviders` へ代入することで provider を登録できる。
+
+#### クリップボードと位置
+
+```kumiki fragment
+effect copy   cap=clipboard.write
+              in=Text
+              out=Result(Unit, {message: Text})
+
+effect locate cap=geo.read
+              in=Unit
+              out=Result({latitude: Float, longitude: Float, accuracy: Float}, {message: Text})
+              map-request={high-accuracy: true, timeout: Duration.s(10), max-age: Duration.m(1)}
+```
+
+`clipboard.write` はコピーする `Text` を取る。effect の入力か、`map-request` が作るものである。`geo.read` はレコードを取り、どのフィールドも省略できる。`map-request` のない `in=Unit` は、すべてを省略したものである：
+
+| フィールド | 型 | 省略したとき |
+|---|---|---|
+| `high-accuracy` | `Bool` | `false`：いちばん早く分かる位置 |
+| `timeout` | `Duration` | デバイスが答えるまで待つ |
+| `max-age` | `Duration` | `Duration.ms(0)`：ブラウザが覚えている位置は使わない |
+
+答えは度で表した緯度と経度と、それがどれだけずれうるかをメートルで表した `accuracy` である。別の答えを宣言した `out=` は [E0310](./errors.md#e0310-wrong-answer-type)、`{message: Text}` でないエラーを宣言した `out=` は [E0311](./errors.md#e0311-err-type-not-message) になる。`message` は次のどれかなので、プログラムはそれを比べられる：
+
+| `message` | いつ | `retry=` の再試行 |
+|---|---|---|
+| `"permission denied"` | 訪問者が、またはブラウザ自身が拒んだ | しない |
+| `"unavailable"` | ページにクリップボードや位置情報がない。またはデバイスが位置を特定できなかった | 位置を特定できなかったときだけ |
+| `"timeout"` | `geo.read` が `timeout` のうちに位置を得られなかった | する |
+| `"aborted"` | `geo.read` がキャンセルされたか、新しい emit に置き換えられた（[Cancellation](./http.md#_6-4-cancellation)） | しない |
+
+クリップボードのそれ以外の失敗は、ブラウザ自身のテキストになる。どちらも、HTTPS か `localhost` で配信したページでだけ動く。クリック、タップ、キー入力をきっかけとしない effect がクリップボードに書くことを、ブラウザは拒むことがある。サーバーパス（[SSR](./runtime.md#_10-6-1-ssr)）はどちらも実行せず、ページに任せる。そのためにページには入力の全体が配信され、`map-request` がリクエストに入れなかったものも含まれる。訪問者に読まれてはならないものを入力に書いてはならない。動く例：[362-copy-a-text](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/362-copy-a-text.kumiki)、[365-where-the-device-is](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/365-where-the-device-is.kumiki)。
+
+#### `nav.*`・`log.write`・`notification.show` に対するプログラム自身の effect
+
+標準 effect（[§2.6](#_2-6-標準-effect)）は `policy` も `retry` も `map-request` も取らない。それらが欲しいプログラムは、同じ capability に対する自身の effect を、自身の名前で宣言する。ランタイムは標準 effect と同じようにそれに答える：
+
+```kumiki fragment
+effect showResults cap=nav.replace
+                   in=Text
+                   out=Result(Unit, {message: Text})
+                   policy=debounce(200ms)
+                   map-request={path: "/search", query: {"q": $1}}
+```
+
+| capability | 同じ答え方をするもの | リクエスト |
+|---|---|---|
+| `nav.push` | `navigate` | `{path: Text}`。`params`・`query`・`external` も書ける |
+| `nav.replace` | `navigate-replace` | 同上 |
+| `nav.back` | `navigate-back` | 読まれない |
+| `log.write` | `log` | 任意の値。そのまま出力する |
+| `notification.show` | `toast` | `{kind: Text, text: Text}`。`duration: Option(Duration)` も書ける |
+
+どれも `Unit` を答える。拒まれた `nav.push` と `nav.replace` は、`navigate` と同じく `{message: Text}` で失敗する。リクエストは上のフィールドと照合され（[E0215](./errors.md#e0215-unknown-record-field)、[E0309](./errors.md#e0309-incomplete-request)）、`path` の中の `{name}` は `params` と照合される（[W0223](./errors.md#w0223-unfilled-path-param-warning)）。`confirm` に当たる effect はない。`confirm` が名指す reducer がその答えだからである。サーバーの描画がページに任せたものは、前の節のものと同じく、入力の全体とともに配信される。動く例：[375-navigation-with-a-policy](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/375-navigation-with-a-policy.kumiki)。
+
+#### 実装の供給（ホストの provider） {#host-capability-providers}
+
+カスタム capability と、ホストの provider が必要な標準 capability には、組み込みの実装がない。アプリをマウントするホストが、`mount` の `providers` に capability 名をキーとして実装を渡す。provider は effect のリクエスト（`map-request` 適用済み）を受け取り、`{kind: "ok" | "err", value}` を同期または非同期に返す。
+
 **標準 capability の上書き。** ホストの provider は*標準* capability（`http.*`、`storage.*`、`nav.*`、`notification.show`、`log.write` など）にも登録でき、capability に結び付いた effect は、標準のものも宣言されたものも、`confirm` を除いてすべて組み込み実装より先に `caps.provider(cap)` を参照する。これによりホストは Kumiki のソースを変えずに、HTTP トランスポートの差し替え、認証ヘッダの注入、フレームワークのルーターの接続、トースト UI の置き換えができる。`confirm` は常にランタイム自身のダイアログを描画する（[§2.6.5](#_2-6-5-confirm)）。その答えは `onYes` または `onNo` の reducer を dispatch することで、leave ガードの下ではさらにガードが保留している遷移を確定することで届けられるが（[ルーティング §3.5.2](./routing.md#_3-5-2-leave-ガード)）、`EffectResult`（`{kind:"ok"|"err", value}`）を返す provider にはそのどちらもできない。したがって `notification.show` の provider が置き換えるのは `toast` だけである。provider は effect のリクエスト（`map-request` 適用済み）を受け取り、登録が無ければ組み込みの動作がそのまま走る。`http.*` の provider は `url`・`params`・`query` をプログラムが書いたまま受け取る。`@kumikijs/runtime` の `requestUrl(request, base)` は、それらが `base` の下で作る 1 つの URL を、組み込みのハンドラと同じエンコードで返し、そのハンドラが拒否するリクエストでは throw する（[HTTP §6.1.2](./http.md#_6-1-2-standard-effect)）。
 
 **標準 capability の provider が返す err 値。** storage / session / indexed capability の provider は、組み込みハンドラと同じく、それらの effect が宣言する `Text` を err 値として返す。それ以外の err 値を返した場合も例外を投げた場合も、両者に共通の読み方で `Text` として配送される：`Error` は `Name: message`、`Text` の `message` フィールドを持つレコードはそのフィールド、それ以外はその JSON テキスト（`undefined` のように JSON が無いときは `String` 形）になる。`{kind, value}` でない結果は err になり、その `Text` は、HTTP やカスタムの effect でそうした結果の `{message}` が持つのと同じメッセージ（下記）になる。
 
-**`.err` reducer が受け取る値。** storage / session / indexed の effect は、`out=Result(T, Text)` が宣言する `Text`、つまり失敗のメッセージで失敗する（[ストレージ Effect](./http.md#_6-7-storage-effects)）。HTTP effect は `out=` が宣言する `HttpError` レコードで失敗する（[HTTP 共通](./http.md#_6-1-http-共通)）。カスタム capability の err 値はその provider が返す err の `value` であり、provider が未登録なら `{message: "Capability <name> has no provider"}` になる。HTTP やカスタムの effect で invoke が例外を投げた場合（`map-request` が panic した、provider が throw した）は、投げられた値のテキストを持つ `{message: Text}` として配送される。provider の答えが `{kind, value}` でない場合（`undefined` を含む）も同じで、`retry=` はそれを再試行しない。その `message` は `Error: effect "<name>" (<cap>) resolved to <答え>, not {kind, value}` になる。`kumiki run` の scenario が台本に書いた結果も同じように読まれるので、provider ではなく effect を名指す。答えが `Error` なら `Name: message` と書かれる。それ以外はその JSON テキストで書かれ、JSON が無いとき（`undefined`、`Symbol`、関数）や JSON に書けないとき（循環、`BigInt`）は `String` 形、`String` も書けないときは `[object Object]` のような `Object.prototype.toString` のタグになる。こうして書かれたテキストが 200 文字を超えるときは、先頭の 200 文字に `…` を続けたものになる。`retry` の試行間の待機中にキャンセルされたカスタム effect も、同じ形の `{message: "aborted"}` として配送される（[HTTP §6.5](./http.md#_6-5-リトライ)）。動く例：[297-provider-result-checked](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/297-provider-result-checked.kumiki)。
+**`.err` reducer が受け取る値。** storage / session / indexed の effect は、`out=Result(T, Text)` が宣言する `Text`、つまり失敗のメッセージで失敗する（[ストレージ Effect](./http.md#_6-7-storage-effects)）。HTTP effect は `out=` が宣言する `HttpError` レコードで失敗する（[HTTP 共通](./http.md#_6-1-http-共通)）。`nav.push`・`nav.replace`・`clipboard.write`・`geo.read` は `{message: Text}` で失敗し、それらに対するプログラム自身の effect はそれを宣言する（[E0311](./errors.md#e0311-err-type-not-message)）。カスタム capability の err 値はその provider が返す err の `value` であり、provider が未登録なら `{message: "Capability <name> has no provider"}` になる。ホストの provider が必要な標準 capability でも同じで、`retry=` はそれを再試行しない。HTTP やカスタムの effect で invoke が例外を投げた場合（`map-request` が panic した、provider が throw した）は、投げられた値のテキストを持つ `{message: Text}` として配送される。provider の答えが `{kind, value}` でない場合（`undefined` を含む）も同じで、`retry=` はそれを再試行しない。その `message` は `Error: effect "<name>" (<cap>) resolved to <答え>, not {kind, value}` になる。`kumiki run` の scenario が台本に書いた結果も同じように読まれるので、provider ではなく effect を名指す。答えが `Error` なら `Name: message` と書かれる。それ以外はその JSON テキストで書かれ、JSON が無いとき（`undefined`、`Symbol`、関数）や JSON に書けないとき（循環、`BigInt`）は `String` 形、`String` も書けないときは `[object Object]` のような `Object.prototype.toString` のタグになる。こうして書かれたテキストが 200 文字を超えるときは、先頭の 200 文字に `…` を続けたものになる。`retry` の試行間の待機中にキャンセルされたカスタム effect も、同じ形の `{message: "aborted"}` として配送される（[HTTP §6.5](./http.md#_6-5-リトライ)）。動く例：[297-provider-result-checked](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/297-provider-result-checked.kumiki)。
 
 **未処理の effect エラーは surface され、決して silent にならない。** `err` に解決した effect は、対応するすべての `.err` reducer へ配送される。エラーを受け取る reducer が**一つもない**場合（その effect に配線された `.err` reducer も、`HttpError` で失敗すると宣言した effect なら、エラーの status に対して `app.http` が名指す reducer（`on-401` / `on-403` / `on-5xx`、[認証](./http.md#_6-3-認証)）もない場合）、捨てられたエラーは `console.error`（`[kumiki] effect "<name>" returned an error with no .err reducer: …`）で報告され、検証 tier（`console.error` を捕捉する `smoke` / `runScenario`）が検知する — live panic モデル（[エラー処理](./lifecycle.md#_7-2-error-handling)）と整合する。これらの reducer はどれも、本体が何をしてもそのエラーを受け取る：panic した reducer はその panic として、refinement にバッチを拒否された reducer はその拒否として報告され、捨てられたエラーとしても報告されることはない。ホストの episode logger がリクエストの `effect-end` を記録するときに throw した `err` は、どの reducer にも届かず、捨てられたエラーとしても報告されない：代わりに logger の throw が、アプリのエラーとして報告される（[結果の配送](./runtime.md#_10-4-5-delivery-of-results)）。サーバーパス（[SSR](./runtime.md#_10-6-1-ssr)）もこれらの reducer をマウントと同じく数える。失敗した capability が no-op に見えてはならない：storage 利用不可ケース（opaque-origin サンドボックス、プライベートモード）がまさにこれで、`storage.read` / `storage.write` は `err` を返し、`.ok` だけを扱うアプリは黙って何もしないことになる。よってデフォルト契約は **`err` + surface された報告**であり、プログラムは `.err` reducer（空でもよい）を配線してエラーを処理（または意図的に無視）することを選ぶ。in-memory storage フォールバックはデフォルト挙動では**ない**（契約を覆い隠すため）；欲しいホストは `storage.*` provider で明示的に供給する。
 
@@ -806,7 +959,7 @@ panic(message)             : never        ; プログラムを停止（reducer �
 
 ## 2.6 標準 effect
 
-各 capability に対応する標準 effect。`app.caps` に capability があれば自動で使える。
+ランタイム自身が宣言する effect。併記した capability が `app.caps` にあれば使える。それ以外の capability には、プログラムが自身の effect を宣言する。
 
 逆向きも検査される：これらを capability 無しで emit すると [E0301](./errors.md#e0301-missing-capability) になる。これらには `cap=` を読み取る `effect` 宣言が無い — ランタイム自身が登録するものだからである — ので、要求元は各 effect が登録されているケイパビリティであり、以下の各 effect に併記してある。この節はその全件であり、コンパイラが保持している一覧そのものである。
 

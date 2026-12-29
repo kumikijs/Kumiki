@@ -9,22 +9,24 @@ const SOURCE = withApp(`
 # check — resolution has to follow the name, not stop at the first hop.
 type Handle = Email
 
+slot typed   : {contact: Text, key: Text, post: Text} =
+    {contact: "not-an-email", key: "not-a-uuid", post: "p001"}
 slot contact : Email      = ""
 slot handle  : Handle     = "ada@example.com"
 slot key     : Uuid       = "3f2504e0-4f89-11d3-9a0c-0305e82c3301"
 slot code    : HttpStatus = 200
 slot posts   : Map(Uuid, Text) = {}
 
-reducer breakContact on=ui.click(BreakContactBtn) do= contact := "not-an-email"
+reducer breakContact on=ui.click(BreakContactBtn) do= contact := typed.contact
 reducer fixContact   on=ui.click(FixContactBtn)   do= contact := "grace@example.com"
-reducer breakHandle  on=ui.click(BreakHandleBtn)  do= handle  := "nope"
-reducer breakKey     on=ui.click(BreakKeyBtn)     do= key     := "not-a-uuid"
-reducer breakCode    on=ui.click(BreakCodeBtn)    do= code    := 600
+reducer breakHandle  on=ui.click(BreakHandleBtn)  do= handle  := typed.contact
+reducer breakKey     on=ui.click(BreakKeyBtn)     do= key     := typed.key
+reducer breakCode    on=ui.click(BreakCodeBtn)    do= code    := code + 400
 reducer abortCode    on=ui.click(AbortCodeBtn)    do= code    := 0
 reducer addPost      on=ui.click(AddPostBtn)      do= posts["3f2504e0-4f89-11d3-9a0c-0305e82c3301"] := "ok"
-reducer addBadPost   on=ui.click(AddBadPostBtn)   do= posts["p001"] := "draft"
+reducer addBadPost   on=ui.click(AddBadPostBtn)   do= posts[typed.post] := "draft"
 reducer bothPosts    on=ui.click(BothBtn)         do= code := 201
-                                                     posts["p001"] := "draft"
+                                                     posts[typed.post] := "draft"
 
 tile BreakContactBtn = button(text="break-contact", onClick=breakContact)
 tile FixContactBtn   = button(text="fix-contact", onClick=fixContact)
@@ -86,7 +88,7 @@ describe("a slot typed with a stdlib nominal is checked by that nominal's predic
     click(root, "break-handle");
 
     expect(app.live?.handle).toBe("ada@example.com");
-    expect(errors[0]).toContain('slot "handle" cannot hold "nope" (email)');
+    expect(errors[0]).toContain('slot "handle" cannot hold "not-an-email" (email)');
   });
 
   it("gates HttpStatus by the range the standard library declares", async () => {

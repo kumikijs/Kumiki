@@ -37,7 +37,9 @@ mocked at the capability boundary**, so a run is deterministic and never reaches
 
 5. **Run** it: `kumiki run app.kumiki scenario.json`. It prints each step's status and, for a
    step that fails, the expected-vs-got assert and any error, refusal or diagnostic. The MCP tool
-   `kumiki_run_scenario` returns a trace with every step's state, text and emitted effects as well.
+   `kumiki_run_scenario` also returns, for each step, the slots it changed (`changed:`) and the
+   effects it emitted with their input (`emits:`), and the page's text for a step that failed
+   (`page:`).
    A dotted `state` path is looked up literally, so it needs a key the scenario can predict: a map
    keyed by `T.fresh()` gets a new id every run, so assert on a slot with a fixed key, or on the
    text.
@@ -61,10 +63,14 @@ mocked at the capability boundary**, so a run is deterministic and never reaches
 - **Assertions** (`expect`): `noErrors`, `state` (a partial match; keys may be dotted paths),
   `domIncludes` / `domExcludes`, `errorIncludes` (an error the step means to cause),
   `actionErrorIncludes` (a control the platform refuses, or a form that holds its submit back), and
-  `boundaryFired` (whether an `error-boundary` caught a panic; `noErrors` passes on one).
+  `boundaryFired` (whether an `error-boundary` caught a panic; `noErrors` passes on one). The
+  `…Includes` / `…Excludes` ones take one text or a list of them.
 - **Effects**: per-effect queues of `{ "outcome": "ok" | "err", "value": … }`, answered in order;
   the last one repeats. `value` is what the effect's `.ok` or `.err` reducer receives as `$1`. An
   effect with no queue answers `ok` with no value.
+
+A misspelled key, a value of the wrong shape, and an effect name the app does not have are reported
+before the app is mounted, all at once, as `step 0 (scenario document)`.
 
 A value in `state`, or in an effect's `value`, is written the way the program holds it: a record
 and a `Map` as an object, a `List` as an array, and a variant as an object that names it in `_tag`

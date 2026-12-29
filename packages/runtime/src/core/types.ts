@@ -1,11 +1,14 @@
 import type { Episode, EpisodeLogger } from "../episode.ts";
 import type { createNavigation } from "../navigation.ts";
+import type { WrittenPlace } from "./binding.ts";
 import type { reconcileKeyed } from "./keyed-children.ts";
 import type { PanicRecord } from "./panic.ts";
 import type { BindSegment, PathSegment } from "./path.ts";
 import type { reportRejectedBatch } from "./refinement.ts";
 import type { RenderPanic } from "./rendering.ts";
 import type { RefusedWrite, SlotMeta } from "./slot-write.ts";
+import type { ResponsivePick, StyleDecl } from "./style.ts";
+import type { AppStyles } from "./style-root.ts";
 import type { TileElementMap } from "./tile-ctx.ts";
 
 export type SsrSnapshot = Record<string, unknown>;
@@ -53,14 +56,18 @@ export type TileNode = (
     }
   | {
       kind: "check";
-      checked: boolean;
+      /** Absent where the program gives it no value, so that what it shows is the user's own. */
+      checked?: boolean;
+      /** Whether it goes back to that value where no reducer takes up what the user does to it. */
+      oneWay?: boolean;
       props?: TileProps;
       bind?: string;
       bindPath?: BindSegment[];
     }
   | {
       kind: "switch";
-      checked: boolean;
+      checked?: boolean;
+      oneWay?: boolean;
       props?: TileProps;
       bind?: string;
       bindPath?: BindSegment[];
@@ -162,7 +169,8 @@ export type TileNode = (
     }
   | {
       kind: "editable";
-      text: string;
+      text?: string;
+      oneWay?: boolean;
       props?: TileProps;
       bind?: string;
       bindPath?: BindSegment[];
@@ -176,6 +184,8 @@ export type TileNode = (
   readonly place?: string;
   /** For a node a `for` keys: the row of the loop's list it is, and what the loop shows of it. */
   readonly row?: { readonly at: string; readonly shown: string };
+  /** Which of the controls the program writes it is: one number for all that are written alike. */
+  readonly written?: number;
 };
 
 export type TileProps = Record<string, unknown> & {
@@ -211,6 +221,8 @@ export type ReducerSpec = {
     emits: EmitSpec[];
     stopTimers?: string[];
     rejected?: RefusedWrite[];
+    /** The places in bound slots the run gave a value of its own, where it held that one before too. */
+    written?: WrittenPlace[];
   };
 };
 
@@ -235,7 +247,7 @@ export type EffectSpec = {
   retry?:
     | { kind: "linear"; n: number; ms: number }
     | { kind: "exponential"; n: number; ms: number; factor: number };
-  invoke: (input: unknown, caps: CapabilityRegistry, signal?: AbortSignal) => Promise<EffectResult>;
+  invoke: (input: unknown, caps: CapabilityRegistry, signal: AbortSignal) => Promise<EffectResult>;
   errText?: (value: unknown) => string;
   /** Set on an effect declared to fail with an `HttpError`, the only failures a status handler takes. */
   httpError?: boolean;
@@ -243,13 +255,27 @@ export type EffectSpec = {
 
 export type EffectResult =
   | { kind: "ok"; value: unknown }
-  | { kind: "err"; value: unknown; final?: boolean };
+  | {
+      kind: "err";
+      value: unknown;
+      /** Set where another attempt would fail the same way, so `retry` makes none. */
+      final?: boolean;
+      /** Set where the call failed because the runtime has no such capability and no provider was given. */
+      noProvider?: boolean;
+    };
 
-export type CapabilityProvider = (
-  input: unknown,
-  caps: CapabilityRegistry,
-  signal?: AbortSignal,
-) => Promise<EffectResult> | EffectResult;
+/**
+ * A host's implementation of a capability. The input is what the effects bound to it declare, which
+ * only their program knows, so a provider may name a narrower one: TypeScript takes that of a
+ * method, and refuses it of a function type.
+ */
+export type CapabilityProvider = {
+  provider(
+    input: unknown,
+    caps: CapabilityRegistry,
+    signal: AbortSignal,
+  ): Promise<EffectResult> | EffectResult;
+}["provider"];
 
 export type CapabilityRegistry = {
   has(cap: string): boolean;
@@ -299,6 +325,8 @@ export type UnmatchableCancel =
 
 export type RuntimeDiagnostic =
   | ({ kind: "unmatchable-cancel"; targetId: string } & UnmatchableCancel)
+  /** A call of `effect` failed for want of a provider: neither the runtime nor the host has its `cap`. */
+  | { kind: "capability-without-provider"; effect: string; cap: string }
   | (DiagnosticSite & { kind: "reconcile-fallback" } & ReconcileFallback)
   | (DiagnosticSite & {
       kind: "never-equal-prop";
@@ -340,8 +368,9 @@ export type BuiltinEffects = { [N in BuiltinEffectName]?: EffectSpec & { name: N
 
 /** Mount-internal navigation handles handed to builtin-effect installers. */
 export type NavContext = {
-  navigate: (path: string, replace: boolean) => void;
-  back: () => void;
+  /** Answers what waits for the move, where it has to wait for the browser first. */
+  navigate: (path: string, replace: boolean) => Promise<void> | void;
+  back: () => Promise<void> | void;
 };
 
 export type BuiltinInstaller = (app: AppShape, nav: NavContext) => void;
@@ -449,6 +478,11 @@ export type EffectRuns = {
   init(): void;
   /** Runs what the server that rendered the page left for it. */
   resume(deferred: readonly EmitSpec[]): void;
+  /**
+   * Runs `reducers`, those of the `app.stop` event. What they emit launches at once, and a write to
+   * the browser's storage that a policy holds back launches before them.
+   */
+  stop(reducers: () => void): void;
   dispose(): void;
 };
 
@@ -532,10 +566,47 @@ export type LeavingTiles = {
 };
 
 export type ThemingImpl = {
-  applyInitial(app: AppShape): void;
+  /** Styles the page, or `target` where the app has not got the page, by the theme from here on. */
+  enter(app: AppShape, target: HTMLElement): void;
   /** Applies the theme again when the app has chosen another since. */
   reapply(app: AppShape): void;
+  /** Gives back what `enter` styled, which is the page only with the `last` target of the app. */
+  leave(app: AppShape, target: HTMLElement, last: boolean): void;
 };
+
+/** The widths of the window from `from` up to the first of `below`, with no end where there is none, and a style at them. */
+export type Band = { from?: string; below: string[]; decls: StyleDecl[] };
+
+/** What a prop with a value for each breakpoint does. */
+export type BreakpointsImpl = {
+  /**
+   * Styles `el`, on which the props of its tile wrote `was` before, by rules where they do not come to
+   * one style at every width. Answers what the element is to hold itself.
+   */
+  apply(
+    el: HTMLElement,
+    props: TileProps | undefined,
+    kind: string | undefined,
+    was: readonly StyleDecl[],
+  ): StyleDecl[];
+  /** What `declsAt` answers at each width at which a prop that it picks from has a value of its own. */
+  bands(declsAt: (pick: ResponsivePick) => StyleDecl[]): Band[];
+  /** The text of `rule` for the widths of `band` alone. */
+  within(band: Band, rule: string): string;
+};
+
+/** What a pass drew: the tree, and the element each of its nodes became. */
+export type Drawn = { readonly tree: TileNode | null; readonly map: TileElementMap };
+
+/** What a pass drew in the `target` of a view. */
+export type DrawnView = Drawn & { readonly target: Element };
+
+/**
+ * Gives the focus and the caret back to the control that had them ahead of a pass, where the pass
+ * moved it or drew it again. Answers what is to run once the page is drawn, where the control is on
+ * it and its user is not in it any more.
+ */
+export type GiveFocusBack = (before: Drawn, now: DrawnView) => (() => void) | undefined;
 
 /**
  * The parts of a mount an app can do without, each in a runtime module of its own. The package's
@@ -547,10 +618,17 @@ export type CoreParts = {
   startEffects: (host: EffectHost) => EffectRuns;
   /** Used once the app routes: follows the location through the mount's `routing`. */
   createNavigation: typeof createNavigation;
+  /**
+   * Used once the app has a control a user types or chooses in, or can draw one tile where it drew
+   * another, or a served page. Called ahead of each pass over a view.
+   */
+  keepFocus: (view: HTMLElement) => GiveFocusBack | undefined;
   /** Used once a control has an `auto-focus` prop. */
   startAutoFocus: (isDisposed: () => boolean) => AutoFocusRuns;
   /** Used once a tile has a `motion` or `transition` prop. */
   motion: MotionImpl;
+  /** Used once a prop may have a value for each breakpoint, and once a tile has a `hidden`. */
+  breakpointStyles: BreakpointsImpl;
   /** Used once a tile has a style for one of its states. */
   applyStateStyles: (el: HTMLElement, props: TileProps | undefined, kind: string) => void;
   /** Used once the app declares a theme. */
@@ -564,7 +642,11 @@ export type CoreParts = {
   /** Used once sibling tiles have keys, which a `for` gives them as `{key: …}` does. */
   reconcileKeyed: typeof reconcileKeyed;
   /** Used once a reducer is on an event the page raises, such as `app.visible`. */
-  listenPageEvents: (app: AppShape, fire: (name: string) => void) => Array<() => void>;
+  listenPageEvents: (
+    app: AppShape,
+    fire: (name: string) => void,
+    effects: EffectRuns | undefined,
+  ) => Array<() => void>;
   /**
    * Used once a reducer is on a `tile.mount` or a `tile.unmount`: answers what each render hands
    * its tree, to fire those the render owes. A mount without it runs no reducer on either.
@@ -576,6 +658,11 @@ export type CoreParts = {
    * does.
    */
   routeEvents: (host: RouteEventHost) => RouteEvents;
+  /**
+   * Used once a tile is a control: notes what a visitor entered in those served in `view` before
+   * the script ran, and answers what hands it to the ones the start of the app put in their place.
+   */
+  keepEntries: (app: AppShape, view: HTMLElement) => () => void;
 };
 
 /** The runtime an app is mounted with: the core, and the parts it is given. */
@@ -600,6 +687,8 @@ export type MountOptions = Partial<CoreParts> & {
   providers?: Record<string, CapabilityProvider>;
   styleRoot?: Document | ShadowRoot;
   styleHost?: HTMLElement;
+  /** The nonce the page's Content-Security-Policy has for the `<style>`s the runtime writes. */
+  nonce?: string;
   router?: "history" | "memory";
   /** Initial path for the memory router (default `"/"`). Ignored in history mode. */
   initialPath?: string;
@@ -751,12 +840,36 @@ export type LocationLike = { pathname: string; search: string; hash: string };
 
 export interface Router {
   read(): LocationLike;
+  /**
+   * The location `push` and `replace` would take `path` to. Without it, `path` is resolved against
+   * the one `read` answers, as a browser resolves an `href`.
+   */
+  locate?(path: string): LocationLike;
   push(path: string): void;
   replace(path: string): void;
   back(): void;
+  /** Names the history entry the router is at, or `undefined` where the browser cannot tell it from another. */
+  entry?(): string | undefined;
+  /**
+   * Go back to `entry`, one that `entry()` named, telling no subscriber. `settled` is called once:
+   * with `true` at the entry, or with `false` where the history has no way to it. A move of the
+   * visitor's that comes first replaces the return, and the subscribers hear of that instead.
+   * Without it, the entry the router is at is given the URL of the page still shown.
+   */
+  returnTo?(entry: string | undefined, settled: (there: boolean) => void): void;
   /** Subscribe to out-of-band location changes (browser back/forward). */
   subscribe(cb: () => void): () => void;
 }
+
+/** One place an app is shown at. */
+export type AppView = {
+  target: HTMLElement;
+  /**
+   * Set while the element it is in is out of the page, which its host may yet put back, or put
+   * another in the place of: disposes the view.
+   */
+  away?: (() => void) | undefined;
+};
 
 export type MountedApp = AppShape & {
   _dispatch: (name: string, el: Record<string, unknown>) => void;
@@ -778,10 +891,16 @@ export type MountedApp = AppShape & {
   _rerender: () => void;
   /** The base path the app is mounted or rendered under, for the links and the router. */
   _base?: string | undefined;
+  /** Where the app has its styles, while it is mounted. */
+  _styles?: AppStyles | undefined;
   /** The app's {@link CoreParts.motion}, for the tiles it renders. */
   _motion?: MotionImpl | undefined;
+  /** The app's {@link CoreParts.breakpointStyles}, likewise. */
+  _breakpoints?: BreakpointsImpl | undefined;
   /** The app's {@link CoreParts.applyStateStyles}, likewise. */
   _applyStateStyles?: CoreParts["applyStateStyles"] | undefined;
+  /** The views of the mount that runs the app, those in elements out of the page included. */
+  _views?: AppView[];
   _submitHeldBy: (e: Event) => readonly string[] | undefined;
   /** Prefetch dedupe set, created on the first link prefetch. */
   _prefetched?: Set<string>;

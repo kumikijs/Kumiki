@@ -1,4 +1,5 @@
 import { startAutoFocus } from "./auto-focus.ts";
+import { breakpointStyles } from "./breakpoints.ts";
 import {
   type AppRuntime,
   applyAppMeta,
@@ -12,10 +13,12 @@ import {
 import { startEffects } from "./effects.ts";
 import { installConfirm } from "./effects-confirm.ts";
 import { installToast } from "./effects-toast.ts";
+import { keepFocus } from "./keep-focus.ts";
 import { motion } from "./motion.ts";
 import { listenPageEvents } from "./page-events.ts";
 import { routeEvents } from "./route-events.ts";
 import { createNavigation, routing } from "./router.ts";
+import { keepEntries } from "./served-controls.ts";
 import { applyStateStyles } from "./state-styles.ts";
 import { trackTileEvents } from "./tile-events.ts";
 import { collectionPatchers, collectionTiles } from "./tiles-collection.ts";
@@ -29,8 +32,10 @@ import { textPatchers, textTiles } from "./tiles-text.ts";
 export const coreParts: CoreParts = {
   startEffects,
   createNavigation,
+  keepFocus,
   startAutoFocus,
   motion,
+  breakpointStyles,
   applyStateStyles,
   theming,
   applyAppMeta,
@@ -40,6 +45,7 @@ export const coreParts: CoreParts = {
   listenPageEvents,
   trackTileEvents,
   routeEvents,
+  keepEntries,
 };
 
 /** Every part there is, for an app that does not say which it uses. */

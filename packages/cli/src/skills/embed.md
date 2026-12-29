@@ -1,6 +1,6 @@
 ---
 name: embed
-description: Put a Kumiki app into a page another tool builds: the Vite plugin that makes a .kumiki file an import, `mount` and `createApp`, a React wrapper, and `defineKumikiElement` for a custom element. Read when a .kumiki app has to appear inside an existing Vite, React, Vue or Svelte project, or beside other content on a page.
+description: Put a Kumiki app into a page another tool builds: the Vite plugin that makes a .kumiki file an import, `kumiki build --module` for Next.js and every other host, `mount` and `createApp`, a React wrapper, and `defineKumikiElement` for a custom element. Read when a .kumiki app has to appear inside an existing Vite, Next.js, React, Vue or Svelte project, or beside other content on a page.
 ---
 
 # Embedding a Kumiki app in a host page
@@ -14,7 +14,8 @@ nothing about whether the app works.
 
 ## Make `.kumiki` an import
 
-The plugin is for a project Vite builds.
+The plugin is for a project Vite builds. For Next.js, or a page no tool builds, read "A host Vite
+does not build" first.
 
 ```sh
 npm i @kumikijs/runtime      # `mount` and `defineKumikiElement` come from here
@@ -82,7 +83,8 @@ same two calls.
 ## As a custom element
 
 One registration, and the tag works in any markup: plain HTML, a template of any framework, or
-content a CMS renders. It mounts when the element connects and disposes when it disconnects.
+content a CMS renders. The app mounts when the element connects, goes on while the host moves the
+element, and is disposed once the element stays out of the page.
 
 ```ts
 import { defineKumikiElement } from "@kumikijs/runtime";
@@ -103,10 +105,17 @@ defineKumikiElement("cart-counter", createApp, {
   every element of the tag a view of one app.
 - `attributeSlots` writes an attribute into a slot, on connect and on each change. From script,
   `el.setSlot("count", 5)` writes one and `el.getSlot("count")` reads one. A value the slot's
-  refinement refuses (`where between(0, 99)`) is not written, and `setSlot` answers `false`; a slot
-  of a plain type (`Int`, `Text`) takes any value, so check it in the host, `NaN` from `parse` too.
+  refinement refuses (`where between(0, 99)`), other than its declared default, is not written, and
+  `setSlot` answers `false`; a slot of a plain type (`Int`, `Text`) takes any value, so check it
+  in the host, `NaN` from `parse` too.
 - `shadow: true` renders into a shadow root, so the host page's CSS and the app's do not reach each
   other. Without it the app renders into the element's own children and the page's CSS applies.
+- An app beside other content leaves that content alone: the runtime's reset is for the app's tiles.
+  Only where the app is all a page shows does the `<body>` lose its margin and get a font. A `page`
+  tile has a padding of 24px; `page(…) {pad: 0}` has none.
+- Several apps on a page each keep their own themes and motions. The first one mounted in the
+  document paints the page with its theme's `bg`, `fg` and font, and any other, or one in a shadow
+  root, paints its own element.
 - In TSX the tag needs a declaration in the host's JSX types, as any custom element does.
 
 ## The app and the host talking
@@ -125,14 +134,42 @@ defineKumikiElement("cart-counter", createApp, {
   ```
 
   A provider answers `{ kind: "ok", value }` or `{ kind: "err", value }`, and the effect resolves
-  as that; anything else it returns, or throws, is an err. On an element,
+  as that; anything else it returns, or throws, is an err. `kumiki({ types: true })` in the Vite
+  configuration writes `app.kumiki.gen.ts` beside the program, and its `KumikiProviders` types
+  these providers by the program's effects. On an element,
   `events: ["telemetry.track"]` dispatches a DOM `CustomEvent` of that name instead, with the
   effect's input as its `detail`, and the effect is ok. The capability is registered in
   `kumiki.caps.json` first: `kumiki spec stdlib` under "Registering custom capabilities" and
   "Supplying the implementation", and `kumiki spec runtime` under "Web Component embedding".
+  A standard capability the runtime has nothing behind, such as `clipboard.read` or
+  `crypto.random`, works the same way: `check` reports W0230 until the manifest lists it, and every
+  call fails until the host gives the provider.
 
 ## A host Vite does not build
 
-There is no plugin for it. Build the app as its own page, `kumiki build app.kumiki ./out`, serve
-that directory, and link to it or frame it. `kumiki build --help` lists `--base`, for a page served
-under a path, and `--bundle`, for a single file.
+Next.js, another bundler, or a page no tool builds imports what the CLI writes:
+
+```sh
+kumiki build widgets/counter.kumiki generated/counter --module
+```
+
+`generated/counter/app.js` is a module that mounts nothing by itself, `app.d.ts` beside it has its
+types, and `runtime/` the parts of the runtime the app uses. It exports what the sections above
+import from two places: `createApp` and the default export, and `mount`, `hydrate` and
+`defineKumikiElement`. No package has to be installed for it, and no plugin or loader configured. A
+`package.json` beside them says that they are ES modules; one that is already in the directory is left
+as it is, and then has to say `"type": "module"` itself.
+
+```ts
+import { createApp, mount } from "../generated/counter/app.js";
+```
+
+- **In Next.js**, mount it from a client component: the React component above with `"use client"` as
+  its first line and this import in place of its two. The server can import the module, and the app
+  appears once the browser has mounted it.
+- **Nothing builds it again by itself.** Put the command in a script of the host's `package.json`
+  that `dev` and `build` run first: `"build": "npm run kumiki && next build"`. After an edit of the
+  `.kumiki` file, run it again and reload the page.
+- **In plain HTML**, a `<script type="module">` imports it by its URL. Add `--bundle` for one file.
+- To show the app as a page of its own instead, leave out `--module`, serve the directory, and link
+  to it or frame it. `kumiki build --help` lists `--base`, for a page served under a path.

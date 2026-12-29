@@ -1,9 +1,16 @@
 import { assignable, typeToString, unaliasType, unknownType } from "../assignable.ts";
 import type { EffectDef, Expr, Pos, TypeExpr } from "../ast.ts";
 import { decodedType } from "../builtin-calls.ts";
-import { failsWithText, requestSchema, sendsHttpRequest } from "../capabilities.ts";
+import {
+  failsWithMessage,
+  failsWithText,
+  MESSAGE_FAILURE,
+  onlyHostAnswers,
+  requestSchema,
+  sendsHttpRequest,
+} from "../capabilities.ts";
 import { undecodableErrors } from "../held-decoder.ts";
-import { appType, primType } from "../stdlib-types.ts";
+import { appType, primType, recordType, refType } from "../stdlib-types.ts";
 import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
 import { forEachLiteral, type Named, writtenCalls } from "./request-fields.ts";
 import { resolveType } from "./types.ts";
@@ -21,6 +28,13 @@ const QUERY: Answer = {
   is: "a List of the records it reads",
 };
 const WRITE: Answer = { around: () => primType("Unit"), is: "Unit" };
+const POSITION: Answer = {
+  around: () => {
+    const float = primType("Float");
+    return recordType({ latitude: float, longitude: float, accuracy: float });
+  },
+  is: "a position",
+};
 
 /**
  * What the built-in handler of `cap` answers a request with the fields `names`; `undefined` where a
@@ -28,7 +42,8 @@ const WRITE: Answer = { around: () => primType("Unit"), is: "Unit" };
  */
 function answerOf(cap: string, names: readonly string[]): Answer | undefined {
   if (sendsHttpRequest(cap)) return RESPONSE;
-  if (!failsWithText(cap)) return undefined;
+  if (onlyHostAnswers(cap) || cap === "http.cancel") return undefined;
+  if (cap === "geo.read") return POSITION;
   if (!cap.endsWith(".read")) return WRITE;
   return cap === "indexed.read" && !names.includes("key") ? QUERY : READ;
 }
@@ -74,19 +89,28 @@ function refusedAsWritten(t: TypeExpr, sym: SymbolTable): boolean {
   return errors.length > 0;
 }
 
+/** What an effect on the capability of `eff` fails with, or what `eff` says where any failure is taken. */
+function errOf(eff: EffectDef, sym: SymbolTable): TypeExpr {
+  if (sendsHttpRequest(eff.cap)) return refType("HttpError");
+  if (failsWithText(eff.cap)) return primType("Text");
+  const out = unaliasType(eff.outType, sym);
+  const declared = out?.kind === "TypeApp" && out.name === "Result" ? out.args[1] : undefined;
+  return (failsWithMessage(eff.cap) ? undefined : declared) ?? MESSAGE_FAILURE;
+}
+
 function refuse(
   eff: EffectDef,
   ok: TypeExpr,
   answers: string,
   takes: TypeExpr,
   pos: Pos,
+  sym: SymbolTable,
   errors: KumikiError[],
 ): void {
-  const err = sendsHttpRequest(eff.cap) ? "HttpError" : "Text";
   errors.push({
     code: "E0310",
     kind: "wrong-answer-type",
-    message: `effect "${eff.name}" declares its answer as ${typeToString(ok)}, but ${answers} — declare out=Result(${typeToString(takes)}, ${err})`,
+    message: `effect "${eff.name}" declares its answer as ${typeToString(ok)}, but ${answers} — declare out=${typeToString(appType("Result", takes, errOf(eff, sym)))}`,
     pos,
   });
 }
@@ -131,7 +155,7 @@ export function checkAnswerType(
     const record = ok.kind === "TypeApp" && ok.name === "Option" ? ok.args[0] : undefined;
     const { answer, decoded } = refused;
     const takes = answer.around(decoded ?? ((answer === QUERY && record) || ok));
-    refuse(eff, ok, `${eff.cap} answers ${answer.is}`, takes, eff.outType.pos, errors);
+    refuse(eff, ok, `${eff.cap} answers ${answer.is}`, takes, eff.outType.pos, sym, errors);
   } else if (eff.mapRequest && scope) checkDecodes(eff.mapRequest, eff, ok, sym, errors, scope);
 }
 
@@ -165,7 +189,7 @@ function checkDecodes(
       const takes = answer.around(decoded);
       if (assignable(takes, ok, sym)) continue;
       const answers = `${eff.cap} with ${call.callee} answers ${typeToString(takes)}`;
-      refuse(eff, ok, answers, takes, call.pos, errors);
+      refuse(eff, ok, answers, takes, call.pos, sym, errors);
     }
   });
 }

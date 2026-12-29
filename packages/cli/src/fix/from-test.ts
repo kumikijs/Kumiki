@@ -2,7 +2,7 @@ import type { KumikiError, RegisteredCapabilities } from "@kumikijs/compiler";
 import { check, lex, parse } from "@kumikijs/compiler";
 import { readProgram } from "@kumikijs/compiler/node";
 import type { TestResult } from "@kumikijs/runtime";
-import { inTurn } from "../load.ts";
+import { inTurn, type LoadOptions } from "../load.ts";
 import { touchedLockViolation } from "../mutate/commit.ts";
 import { runTestsThisTurn } from "../smoke.ts";
 import { loadSource } from "../store.ts";
@@ -136,6 +136,10 @@ function noCompilePatch(
   };
 }
 
+type FixFromTestOptions = Pick<LoadOptions, "toolchainIcons"> & {
+  signal?: AbortSignal | undefined;
+};
+
 /**
  * Repairs compile errors first (a file that does not compile cannot run its tests), then the named
  * test, unless a compile repair changed what that test says: then its first real result is reported,
@@ -147,10 +151,9 @@ export function runFixFromTest(
   testName: string,
   apply: boolean,
   capabilities: RegisteredCapabilities = [],
-  opts: { signal?: AbortSignal | undefined } = {},
+  opts: FixFromTestOptions = {},
 ): Promise<FixFromTestOutcome> {
-  const { signal } = opts;
-  return inTurn(() => fixFromTestThisTurn(path, testName, apply, capabilities, signal), signal);
+  return inTurn(() => fixFromTestThisTurn(path, testName, apply, capabilities, opts), opts.signal);
 }
 
 async function fixFromTestThisTurn(
@@ -158,8 +161,10 @@ async function fixFromTestThisTurn(
   testName: string,
   apply: boolean,
   capabilities: RegisteredCapabilities,
-  signal: AbortSignal | undefined,
+  { signal, toolchainIcons = false }: FixFromTestOptions,
 ): Promise<FixFromTestOutcome> {
+  const runTests = (source: string): Promise<TestResult[]> =>
+    runTestsThisTurn(source, capabilities, { sourcePath: path, toolchainIcons });
   let store = loadSource(readProgram(path));
   const firstPass = check(store.program, { capabilities });
   const compileErrors = repairable(firstPass);
@@ -226,7 +231,7 @@ async function fixFromTestThisTurn(
 
   let before: TestResult[];
   try {
-    before = await runTestsThisTurn(store.source, path, capabilities);
+    before = await runTests(store.source);
   } catch (e) {
     return stamp({
       ok: false,
@@ -278,7 +283,7 @@ async function fixFromTestThisTurn(
       ...fixedCount,
     });
   }
-  const gate = await gateTestPatch(patched, testName, before, path, capabilities);
+  const gate = await gateTestPatch(patched, testName, before, runTests, capabilities);
   if (gate.blocked !== undefined) {
     return stamp({
       ok: false,
@@ -324,7 +329,7 @@ async function gateTestPatch(
   patched: string,
   testName: string,
   before: readonly TestResult[],
-  path: string,
+  runTests: (source: string) => Promise<TestResult[]>,
   capabilities: RegisteredCapabilities,
 ): Promise<TestGateVerdict> {
   let parsed: ReturnType<typeof parse>;
@@ -338,7 +343,7 @@ async function gateTestPatch(
   if (introduced.length > 0) return { blocked: { reason: "introduced", introduced } };
   let after: TestResult[];
   try {
-    after = await runTestsThisTurn(patched, path, capabilities);
+    after = await runTests(patched);
   } catch (e) {
     return { blocked: { reason: "test-runner-threw", message: messageOf(e) } };
   }

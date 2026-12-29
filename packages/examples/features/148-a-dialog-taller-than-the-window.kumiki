@@ -1,0 +1,30 @@
+# Feature: a `modal` or a `drawer` that is larger than the window scrolls.
+#
+# It opens at its title, and the rest of it, down to the button at its end, is a scroll or a few
+# presses of Tab away. The page behind a `modal` stays where it is meanwhile.
+
+slot terms : Bool = false
+slot index : Bool = false
+slot lines : List(Int) = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+
+reducer openTerms  on=ui.click(OpenTerms)  do= terms := true
+reducer closeTerms on=ui.click(CloseTerms) do= terms := false
+reducer openIndex  on=ui.click(OpenIndex)  do= index := true
+reducer closeIndex on=ui.click(CloseIndex) do= index := false
+
+tile OpenTerms  = button(text="terms", id="open-terms")
+tile CloseTerms = button(text="accept", id="close-terms")
+tile OpenIndex  = button(text="index", id="open-index")
+tile CloseIndex = button(text="close", id="close-index")
+
+tile Terms = modal(column(for n in lines text("Term " + n.show)), CloseTerms,
+                   open=terms, title="Terms", onClose=closeTerms) {id: "terms"}
+tile Index = drawer(column(for n in lines text("Chapter " + n.show)), CloseIndex,
+                    open=index, title="Index", onClose=closeIndex) {id: "index", w: 480, pad: "lg"}
+
+tile App = column(OpenTerms, OpenIndex, Terms, Index, box(text("the end of the page")) {h: 2000})
+
+app TallDialog
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

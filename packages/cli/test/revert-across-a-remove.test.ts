@@ -26,7 +26,7 @@ function restored() {
   const file = seed(COUNT);
   const { opId: replace } = replaceDef(file, "slot.count", "Int = 1");
   const { opId: remove } = removeDef(file, "slot.count", false);
-  const restore = patchRevert(file, remove);
+  const restore = patchRevert(file, remove).opId;
   return { file, replace, remove, restore };
 }
 
@@ -65,7 +65,7 @@ describe("a definition put back by reverting its remove", () => {
 
   it("is followed through a remove and a restore that were themselves undone", () => {
     const { file, replace, restore } = restored();
-    const removedAgain = patchRevert(file, restore);
+    const removedAgain = patchRevert(file, restore).opId;
     patchRevert(file, removedAgain);
     patchRevert(file, replace);
     expect(view(file, "slot.count")).toBe("slot count : Int = 0");
@@ -76,7 +76,7 @@ describe("a definition put back by reverting its remove", () => {
     function restoredTwice() {
       const { file, replace, remove } = restored();
       renameDef(file, "slot.count", "total");
-      return { file, replace, second: patchRevert(file, remove) };
+      return { file, replace, second: patchRevert(file, remove).opId };
     }
 
     it("is the latest one put back while that one is in the file", () => {
@@ -95,7 +95,7 @@ describe("a definition put back by reverting its remove", () => {
 
     it("is ended by what took the latest one once every one is gone", () => {
       const { file, replace, second } = restoredTwice();
-      const undone = patchRevert(file, second);
+      const undone = patchRevert(file, second).opId;
       removeDef(file, "slot.total", false);
       expect(() => patchRevert(file, replace)).toThrowError(
         `patch revert: ${replace} replaced slot.count, which is no longer in the program: ${undone} removed slot.count; nothing was written`,
@@ -105,7 +105,7 @@ describe("a definition put back by reverting its remove", () => {
     it("is found though the second remove was the one undone twice", () => {
       const { file, replace, remove } = restored();
       const { opId: removeAgain } = removeDef(file, "slot.count", false);
-      const third = patchRevert(file, remove);
+      const third = patchRevert(file, remove).opId;
       patchRevert(file, third);
       patchRevert(file, removeAgain);
       patchRevert(file, replace);
@@ -181,7 +181,7 @@ describe("a definition put back by reverting its remove", () => {
     const add = addDef(file, "slot", "count", "Int = 1").opId;
     const rename = renameDef(file, "slot.count", "total").opId;
     const { opId: remove } = removeDef(file, "slot.total", false);
-    const restore = patchRevert(file, remove);
+    const restore = patchRevert(file, remove).opId;
     expect(viewHistory(file, "slot.total").map((e) => e["op-id"])).toEqual([
       add,
       rename,
@@ -201,7 +201,7 @@ describe("the op a revert logs", () => {
     expect(readOpLog(file).every((e) => e.reverts === undefined)).toBe(true);
 
     for (const op of [removed, renamed, replaced, added]) {
-      expect(undoes(file, patchRevert(file, op))).toBe(op);
+      expect(undoes(file, patchRevert(file, op).opId)).toBe(op);
     }
   });
 
@@ -215,8 +215,8 @@ describe("the op a revert logs", () => {
     rewriteLogEntry(file, remove, (e) => {
       e.bodies = [{ layer: "slot", name: "count", body: "Int = 1" }];
     });
-    expect(undoes(file, patchRevert(file, remove))).toBe(remove);
-    expect(undoes(file, patchRevert(file, replace))).toBe(replace);
+    expect(undoes(file, patchRevert(file, remove).opId)).toBe(remove);
+    expect(undoes(file, patchRevert(file, replace).opId)).toBe(replace);
   });
 
   it("does not name one of another log when it is applied from a patch file", () => {

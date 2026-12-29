@@ -44,20 +44,26 @@ export default defineConfig([
   {
     entry: {
       core: "src/core.ts",
+      embed: "src/embed.ts",
       stdlib: "src/stdlib.ts",
       testkit: "src/testkit.ts",
       router: "src/router.ts",
       "url-template": "src/url-template.ts",
       effects: "src/effects.ts",
+      "keep-focus": "src/keep-focus.ts",
       "auto-focus": "src/auto-focus.ts",
       motion: "src/motion.ts",
+      breakpoints: "src/breakpoints.ts",
       "state-styles": "src/state-styles.ts",
+      "style-rules": "src/style-rules.ts",
       "page-events": "src/page-events.ts",
       "tile-events": "src/tile-events.ts",
       "route-events": "src/route-events.ts",
+      "served-controls": "src/served-controls.ts",
       "effects-decode": "src/effects-decode.ts",
       "effects-storage": "src/effects-storage.ts",
       "effects-indexed": "src/effects-indexed.ts",
+      "effects-device": "src/effects-device.ts",
       "effects-http": "src/effects-http.ts",
       "effects-toast": "src/effects-toast.ts",
       "effects-confirm": "src/effects-confirm.ts",
@@ -82,6 +88,7 @@ export default defineConfig([
       "tiles-input-fieldset": "src/tiles/input/fieldset.ts",
       "tiles-input-editable": "src/tiles/input/editable.ts",
       "tiles-collection": "src/tiles-collection.ts",
+      surfaces: "src/surfaces.ts",
       "tiles-overlay": "src/tiles-overlay.ts",
       "tiles-media": "src/tiles-media.ts",
       "tiles-status": "src/tiles-status.ts",
@@ -96,5 +103,15 @@ export default defineConfig([
     // from it stays in that entry instead of moving to a chunk of its own.
     inputOptions: { preserveEntrySignatures: "allow-extension" },
     outputOptions: publishedOutputOptions,
+  },
+  // One file with every type in it, so that the module is typed where no `@kumikijs/runtime` is
+  // installed.
+  {
+    entry: { "app-module": "src/app-module.ts" },
+    outDir: "dist/modules",
+    format: "esm",
+    dts: { dtsOnly: true },
+    fixedExtension: false,
+    clean: false,
   },
 ]);

@@ -78,8 +78,7 @@ describe("Decoder.Json(T) refuses a value that is not a T", () => {
       value: { _tag: "Some", _0: 1 },
       refused: failure("expected Text", [{ variant: "Some" }]),
     },
-    { t: "Option(Text)", value: null, refused: failure("expected Option(Text)") },
-    { t: "Option(Text)", value: "x", refused: failure("expected Option(Text)") },
+    { t: "Option(Text)", value: 1, refused: failure("expected Option(Text)") },
     {
       t: "Map(Text, Int)",
       value: { a: 1, b: "2" },
@@ -94,11 +93,11 @@ describe("Decoder.Json(T) refuses a value that is not a T", () => {
     },
     {
       t: "Map(Shape, Int)",
-      value: { Dot: 1 },
-      refused: failure("expected Shape", [{ key: "Dot" }]),
+      value: { Circle: 1 },
+      refused: failure("expected Shape", [{ key: "Circle" }]),
     },
     { t: "Shape", value: { _tag: "Hexagon" }, refused: failure("expected Shape") },
-    { t: "Shape", value: "Dot", refused: failure("expected Shape") },
+    { t: "Shape", value: "Circle", refused: failure("expected Shape") },
     {
       t: "Shape",
       value: { _tag: "Circle", _0: "1" },

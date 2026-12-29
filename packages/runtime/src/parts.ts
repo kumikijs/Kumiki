@@ -3,6 +3,7 @@
  * name the compiler imports it by, for a bundler to leave out what the app does not name.
  */
 export { startAutoFocus } from "./auto-focus.ts";
+export { breakpointStyles } from "./breakpoints.ts";
 export {
   applyAppMeta,
   mountCore,
@@ -13,6 +14,7 @@ export {
 } from "./core.ts";
 export { startEffects } from "./effects.ts";
 export { installConfirm } from "./effects-confirm.ts";
+export { clipboardWrite, geoRead } from "./effects-device.ts";
 export { httpFetch } from "./effects-http.ts";
 export { indexedDelete, indexedRead, indexedWrite } from "./effects-indexed.ts";
 export {
@@ -24,10 +26,12 @@ export {
   storageWrite,
 } from "./effects-storage.ts";
 export { installToast } from "./effects-toast.ts";
+export { keepFocus } from "./keep-focus.ts";
 export { motion } from "./motion.ts";
 export { listenPageEvents } from "./page-events.ts";
 export { routeEvents } from "./route-events.ts";
 export { createNavigation, linkTarget, routing } from "./router.ts";
+export { keepEntries } from "./served-controls.ts";
 export { applyStateStyles } from "./state-styles.ts";
 export { _stdlibTest } from "./testkit.ts";
 export { trackTileEvents } from "./tile-events.ts";

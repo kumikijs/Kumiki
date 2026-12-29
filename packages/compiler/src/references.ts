@@ -16,7 +16,7 @@ import type {
   TypeDef,
   TypeExpr,
 } from "./ast.ts";
-import { assertNever, isNameAlone, isTileExpr } from "./ast.ts";
+import { assertNever, insideQuotes, isNameAlone, isTileExpr } from "./ast.ts";
 import {
   callsBuiltin,
   QUALIFIED_CALL_NAMESPACES,
@@ -178,7 +178,7 @@ class Walker {
   }
 
   private addQuoted(layer: RefLayer, str: { value: string; pos: Pos }): void {
-    this.add(layer, str.value, { ...str.pos, col: str.pos.col + 1 });
+    this.add(layer, str.value, insideQuotes(str));
   }
 
   typeExpr(t: TypeExpr | undefined): void {
@@ -192,7 +192,10 @@ class Walker {
         for (const a of t.args) this.typeExpr(a);
         return;
       case "TypeRecord":
-        for (const f of t.fields) this.typeExpr(f.type);
+        for (const f of t.fields) {
+          this.typeExpr(f.type);
+          this.expr(f.default, new Set());
+        }
         return;
       case "TypeUnion":
         for (const v of t.variants) for (const p of v.payloads) this.typeExpr(p);

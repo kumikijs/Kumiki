@@ -5,9 +5,18 @@ import { BUILTIN_TYPE_CONSTRUCTORS } from "./stdlib-types.ts";
 
 export const GENERIC_SELF_NESTING_LIMIT = 32;
 
-/** A key for a type expression, source positions stripped, refinements kept. */
+/** The length past which a generic's key is not followed: one that repeats its argument doubles it each time. */
+export const LONGEST_TYPE_KEY: number = 1 << 16;
+
+/**
+ * A key for a type expression, source positions stripped, refinements kept. A field's default is
+ * told from another by where it is written: the checker annotates it, with what JSON may not hold.
+ */
 export const typeKey = (t: TypeExpr): string =>
-  JSON.stringify(t, (k, v) => (k === "pos" ? undefined : v));
+  JSON.stringify(t, (k, v) => {
+    if (k === "pos") return undefined;
+    return k === "default" ? `${v.pos.file?.path ?? ""}:${v.pos.line}:${v.pos.col}` : v;
+  });
 
 /** The body a named type or applied program generic stands for, if any. */
 export function expandNamed(t: TypeExpr, env: TypeEnv): TypeExpr | undefined {

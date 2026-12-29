@@ -7,6 +7,8 @@ export type TypeEnv = { types: ReadonlyMap<string, TypeDef> };
 
 export const unknownType = (pos: Pos): TypeExpr => ({ kind: "TypeRef", name: "?", pos });
 
+export const isUndecided = (t: TypeExpr): boolean => t.kind === "TypeRef" && t.name === "?";
+
 /**
  * True when nothing can be concluded about `t`: it is absent, a bare name that is no type, or a
  * name that is no type constructor applied to arguments.
@@ -338,6 +340,19 @@ export function asWritten(t: TypeExpr, variants: readonly WrittenVariant[]): Typ
 /** The variants a value of type `t` may have been written as, when it lands in a union. */
 export function writtenVariants(t: TypeExpr | null): readonly WrittenVariant[] | undefined {
   return t === null ? undefined : writtenAs.get(t);
+}
+
+const joinedFrom = new WeakMap<TypeExpr, readonly [TypeExpr, TypeExpr]>();
+
+/** `t`, the type a value of `a` or of `b` is read as, where JSON writes the two in different forms. */
+export function asJoined(t: TypeExpr, types: readonly [a: TypeExpr, b: TypeExpr]): TypeExpr {
+  joinedFrom.set(t, types);
+  return t;
+}
+
+/** Two types a value of type `t` may be of, where JSON writes the one in another form than the other. */
+export function joinedTypes(t: TypeExpr): readonly [TypeExpr, TypeExpr] | undefined {
+  return joinedFrom.get(t);
 }
 
 const widensTo: ReadonlyMap<string, ReadonlySet<string>> = new Map([["Int", new Set(["Float"])]]);

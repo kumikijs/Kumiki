@@ -6,10 +6,13 @@ import {
   type RequestField,
   type RequestSchema,
   requestSchema,
+  requestType,
+  requestValue,
 } from "../capabilities.ts";
 import { checkAgainst } from "./against.ts";
 import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
 import { letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
+import { declareFolds } from "./fold-place.ts";
 import { inferType, isPrimNamed } from "./infer.ts";
 import { checkRequestParams } from "./path-params.ts";
 import { armScope, matchedType } from "./patterns.ts";
@@ -21,7 +24,7 @@ export type Named = { readonly name: string; readonly pos: Pos; readonly value: 
  * Each expression `e` may end in, through the branches of an `if` or `match` and the body of a
  * `let`, with the scope it is read in, so a name a `let` or a `match` arm binds has its type there.
  */
-function forEachEnd(
+export function forEachEnd(
   e: Expr,
   sym: SymbolTable,
   ctx: Ctx,
@@ -52,7 +55,7 @@ type RequestLiteral = { readonly named: readonly Named[]; readonly whole: boolea
  * The fields a record or map literal names, and whether they are all it has: a map's key may be
  * computed. `undefined` for any other expression.
  */
-function namedFields(e: Expr): RequestLiteral | undefined {
+export function namedFields(e: Expr): RequestLiteral | undefined {
   if (e.kind === "RecordLit") return { named: e.fields, whole: true };
   if (e.kind !== "MapLit") return undefined;
   const named = e.entries.flatMap((ent) =>
@@ -172,7 +175,7 @@ function checkRequestType(
   eff: EffectDef,
   sym: SymbolTable,
   errors: KumikiError[],
-  mismatch: (field: FieldType, takes: TypeExpr) => void,
+  mismatch: (got: TypeExpr, takes: TypeExpr, field?: FieldType) => void,
 ): void {
   if (type === null || isOpaque(type, sym)) return;
   const known = unaliasType(type, sym);
@@ -185,10 +188,72 @@ function checkRequestType(
     const why = `${subject} is ${typeToString(type)}, which has no field ${quotedList(missing)}`;
     refuseIncomplete(eff, schema, why, pos, errors);
   }
+  if (missing.length === 0 && known && !STORAGE_WRITES.has(eff.cap) && !runsAsRequest(known)) {
+    mismatch(type, requestType(schema));
+  }
   for (const field of held) {
     const takes = schema.fields.find((f) => f.name === field.name)?.type;
-    if (takes && !assignable(field.type, takes, sym)) mismatch(field, takes);
+    if (takes && !assignable(field.type, takes, sym)) mismatch(field.type, takes, field);
   }
+}
+
+/** To be called before `e`, the `map-request` of `eff`, is checked itself. */
+export function declareRequestFolds(e: Expr, eff: EffectDef, sym: SymbolTable, ctx: Ctx): void {
+  forEachLiteral(e, sym, ctx, (named) => {
+    const schema = requestSchema(
+      eff.cap,
+      named.map((n) => n.name),
+    );
+    for (const { name, value } of named) {
+      const field = schema?.fields.find((f) => f.name === name);
+      declareFolds(value, field?.type ?? null, sym);
+    }
+  });
+}
+
+/**
+ * A type may hold more than the request, for a reducer to read back. But where the handler needs no
+ * field, nothing else tells a misspelt one, so a name close to a field that `type` lacks is E0215.
+ */
+function refuseMisspelt(
+  eff: EffectDef,
+  type: TypeExpr & { kind: "TypeRecord" },
+  at: (field: FieldType) => Pos,
+  errors: KumikiError[],
+): void {
+  const names = type.fields.map((f) => f.name);
+  const schema = requestSchema(eff.cap, names);
+  if (!schema || STORAGE_WRITES.has(eff.cap) || schema.fields.some((f) => f.needed)) return;
+  const accepted = schema.fields.map((f) => f.name);
+  const lacks = accepted.filter((name) => !names.includes(name));
+  for (const field of type.fields) {
+    if (accepted.includes(field.name) || nearestName(field.name, lacks) === null) continue;
+    refuseUnknown(schema, field.name, at(field), errors);
+  }
+}
+
+/** Whether a value of `type` has fields for a handler to read, or says that the request has none. */
+const runsAsRequest = (type: TypeExpr): boolean =>
+  type.kind === "TypeRecord" ||
+  (type.kind === "TypeApp" && type.name === "Map") ||
+  (type.kind === "TypePrim" && type.name === "Unit");
+
+/** E0215, for a field `name` that no request of `schema` has. */
+function refuseUnknown(
+  { request, fields }: RequestSchema,
+  name: string,
+  pos: Pos,
+  errors: KumikiError[],
+): void {
+  const names = fields.map((f) => f.name);
+  const nearest = nearestName(name, names);
+  const hint = nearest === null ? "" : ` — did you mean "${nearest}"?`;
+  errors.push({
+    code: "E0215",
+    kind: "unknown-record-field",
+    message: `The ${request} has no field "${name}"${hint} (accepted: ${names.join(", ")})`,
+    pos,
+  });
 }
 
 /** The request a `map-request` builds, held to the fields its capability has and their rules. */
@@ -199,16 +264,21 @@ export function checkRequestFields(
   errors: KumikiError[],
   ctx: Ctx,
 ): void {
+  const value = requestValue(eff.cap);
   forEachEnd(e, sym, ctx, (end, scope) => {
+    if (value) {
+      checkAgainst(end, value, sym, errors, scope);
+      return;
+    }
     const literal = namedFields(end);
     if (literal) checkRequestLiteral(literal, end.pos, eff, sym, errors, scope);
     else {
       const at = { subject: "its map-request", pos: end.pos };
-      checkRequestType(inferType(end, sym, scope), at, eff, sym, errors, (field, takes) =>
+      checkRequestType(inferType(end, sym, scope), at, eff, sym, errors, (got, takes, field) =>
         pushMismatch(
           errors,
           "E0201",
-          `Expected ${typeToString(takes)} but got ${typeToString(field.type)}: it is the "${field.name}" of the ${eff.cap} request effect "${eff.name}"'s map-request builds`,
+          `Expected ${typeToString(takes)} but got ${typeToString(got)}: it is the ${field ? `"${field.name}" of the ` : ""}${eff.cap} request effect "${eff.name}"'s map-request builds`,
           end.pos,
         ),
       );
@@ -229,25 +299,16 @@ function checkRequestLiteral(
   const schema = requestSchema(eff.cap, written);
   if (!schema) return;
   checkRequestParams(eff.name, eff.cap, named, errors);
-  const { request, fields } = schema;
-  const names = fields.map((f) => f.name);
   let unknown = false;
   for (const { name, pos, value } of named) {
-    const field = fields.find((f) => f.name === name);
+    const field = schema.fields.find((f) => f.name === name);
     if (field) {
       if (field.type) checkAgainst(value, field.type, sym, errors, ctx);
       refuseCalls(field, value, errors, "E0201");
       continue;
     }
     unknown = true;
-    const nearest = nearestName(name, names);
-    const hint = nearest === null ? "" : ` — did you mean "${nearest}"?`;
-    errors.push({
-      code: "E0215",
-      kind: "unknown-record-field",
-      message: `The ${request} has no field "${name}"${hint} (accepted: ${names.join(", ")})`,
-      pos,
-    });
+    refuseUnknown(schema, name, pos, errors);
   }
   // E0215 lists the fields the request has, so one it reported is not reported as missing too.
   const missing = lacking(schema, written, sym);
@@ -291,15 +352,21 @@ export function checkDeclaredRequest(
 ): void {
   if (eff.mapRequest) return;
   const at = { subject: "its input", pos: eff.inType.pos };
-  checkRequestType(eff.inType, at, eff, sym, errors, (field, takes) =>
+  // Through an alias, at the name the effect writes rather than in a definition it shares.
+  const posOf = (field?: FieldType): Pos =>
+    field && eff.inType.kind === "TypeRecord" ? field.type.pos : eff.inType.pos;
+  const mismatch = (type: TypeExpr, takes: TypeExpr, field?: FieldType): void =>
     pushMismatch(
       errors,
       "E0201",
-      `Expected ${typeToString(takes)} but got ${typeToString(field.type)}: with no map-request, effect "${eff.name}"'s input is the ${eff.cap} request`,
-      // Through an alias, at the name the effect writes rather than in a definition it shares.
-      eff.inType.kind === "TypeRecord" ? field.type.pos : eff.inType.pos,
-    ),
-  );
+      `Expected ${typeToString(takes)} but got ${typeToString(type)}: with no map-request, effect "${eff.name}"'s input is the ${eff.cap} request`,
+      posOf(field),
+    );
+  const value = requestValue(eff.cap);
+  if (value && !assignable(eff.inType, value, sym)) mismatch(eff.inType, value);
+  checkRequestType(eff.inType, at, eff, sym, errors, mismatch);
+  const input = unaliasType(eff.inType, sym);
+  if (input?.kind === "TypeRecord") refuseMisspelt(eff, input, posOf, errors);
 }
 
 const STORAGE_WRITES: ReadonlySet<string> = new Set(["storage.write", "session.write"]);

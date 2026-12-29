@@ -1,0 +1,109 @@
+{
+  "steps": [
+    {
+      "label": "a topping is taken",
+      "do": {
+        "click": "#olives"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Small with olives for table 7, spice 1, note []"]
+      }
+    },
+    {
+      "label": "so is a second",
+      "do": {
+        "click": "#basil"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Small with olives and basil for table 7, spice 1, note []"]
+      }
+    },
+    {
+      "label": "a third is not, and its box is empty again",
+      "do": {
+        "click": "#onion"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Small with olives and basil for table 7, spice 1, note []"]
+      }
+    },
+    {
+      "label": "the size that is sold out leaves the one chosen",
+      "do": {
+        "click": "#Large"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Small with olives and basil for table 7, spice 1, note []"]
+      }
+    },
+    {
+      "label": "another is chosen",
+      "do": {
+        "click": "#Medium"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Medium with olives and basil for table 7, spice 1, note []"]
+      }
+    },
+    {
+      "label": "a table number is typed",
+      "do": {
+        "fill": "#table",
+        "value": "12"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Medium with olives and basil for table 12, spice 1, note []"]
+      }
+    },
+    {
+      "label": "one too long is not taken up",
+      "do": {
+        "fill": "#table",
+        "value": "123"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Medium with olives and basil for table 12, spice 1, note []"]
+      }
+    },
+    {
+      "label": "nor is more spice than the kitchen has",
+      "do": {
+        "fill": "#spice",
+        "value": "5"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Medium with olives and basil for table 12, spice 1, note []"]
+      }
+    },
+    {
+      "label": "the scratch pad is written on",
+      "do": {
+        "fill": "#scratch",
+        "value": "nut allergy"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Medium with olives and basil for table 12, spice 1, note []"]
+      }
+    },
+    {
+      "label": "what is on it stays as its placeholder changes",
+      "do": {
+        "fill": "#table",
+        "value": "8"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Medium with olives and basil for table 8, spice 1, note []"]
+      }
+    }
+  ]
+}

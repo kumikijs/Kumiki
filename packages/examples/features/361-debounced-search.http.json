@@ -1,0 +1,4 @@
+{
+  "GET /api/search?q=k": [{ "status": 503, "text": "busy" }, { "text": "k: 4,800 pages" }],
+  "GET /api/search?q=kumiki": { "text": "kumiki: 12 pages" }
+}

@@ -14,12 +14,14 @@
   },
   "dependencies": {
     "@kumikijs/compiler": "workspace:*",
+    "@kumikijs/icons": "workspace:*",
     "@kumikijs/runtime": "workspace:*",
     "@kumikijs/syntax": "workspace:*",
     "shiki": "^4.2.0"
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "catalog:",
+    "@kumikijs/cli": "workspace:*",
     "@kumikijs/mcp": "workspace:*",
     "@modelcontextprotocol/sdk": "catalog:",
     "@types/node": "catalog:",

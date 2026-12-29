@@ -33,17 +33,6 @@ function comparePos(a: Pos, b: Pos): number {
 }
 
 /**
- * Where `s` begins: at its own position, but for a write through a field or an index, which is
- * placed at the last of them, at the slot it writes.
- */
-function statementStart(s: Statement): Pos {
-  if (s.kind !== "SlotAssign") return s.pos;
-  let lv = s.lvalue;
-  while (lv.kind !== "LSlot") lv = lv.base;
-  return lv.pos;
-}
-
-/**
  * Every name the definition made of `roots` declares in a nested scope, and where. Built from the
  * tree before the check rather than as the check goes, because a scope the checker reaches after a
  * read still declares the read's name. The `let` statements of the definition's own body are not in
@@ -86,7 +75,7 @@ export function nestedScopes(
     statements(stmts);
     const first = stmts[0];
     if (first === undefined) return;
-    const from = statementStart(first);
+    const from = first.pos;
     for (const s of stmts) if (s.kind === "LetStmt") declare(s.name, { kind, at: s.namePos, from });
   };
   const statement = (s: Statement): void => {

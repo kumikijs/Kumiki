@@ -1,5 +1,5 @@
 import type { AppShape, MountedApp, TileCtx, TileNode, TileProps } from "@kumikijs/runtime";
-import { inputPatchers, inputTiles, mount, textPatchers, textTiles } from "@kumikijs/runtime";
+import { inputPatchers, inputTiles, mount } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { bareApp, mountApp } from "./helpers/app.ts";
 import { defined } from "./helpers/defined.ts";
@@ -12,27 +12,6 @@ type Of<K extends TileNode["kind"]> = Extract<TileNode, { kind: K }>;
 
 afterEach(() => {
   document.body.replaceChildren();
-});
-
-describe("markdown", () => {
-  const md = (text: string): Of<"markdown"> => ({ kind: "markdown", text });
-  const paragraphs = (el: HTMLElement): string[] =>
-    Array.from(el.querySelectorAll("p"), (p) => p.textContent ?? "");
-
-  it("makes one paragraph per blank-line-separated block and keeps single line breaks", () => {
-    const el = defined(textTiles.markdown, "markdown")(md("one\ntwo\n\n three "), ctx);
-    expect(paragraphs(el)).toEqual(["one\ntwo", "three"]);
-    expect(el.querySelector("p")?.style.whiteSpace).toBe("pre-wrap");
-  });
-
-  it("patches paragraphs in place and drops the ones the new text no longer has", () => {
-    const before = md("a\n\nb\n\nc");
-    const el = defined(textTiles.markdown, "markdown")(before, ctx);
-    const first = el.querySelector("p");
-    defined(textPatchers.markdown, "markdown patcher")(el, before, md("A"), ctx);
-    expect(paragraphs(el)).toEqual(["A"]);
-    expect(el.querySelector("p")).toBe(first);
-  });
 });
 
 describe("form", () => {
@@ -335,10 +314,9 @@ describe("icon", () => {
 
 describe("card padding", () => {
   it.each([
-    ["applies the default padding when the card names none", undefined, "16px"],
-    ["yields to the padding the card asks for", "sm", "8px"],
-  ])("%s", (_, pad, padding) => {
-    const props = pad === undefined ? {} : { pad };
+    ["is left to the page's sheets when the card names none", {}, ""],
+    ["is what the card asks for", { pad: "sm" }, "8px"],
+  ])("%s", (_, props, padding) => {
     const root = freshRoot();
     mount(bareApp({ root: () => ({ kind: "card", children: [], props }) }), root);
     const card = defined(root.querySelector<HTMLElement>("[data-kumiki-tile=card]"), "card");

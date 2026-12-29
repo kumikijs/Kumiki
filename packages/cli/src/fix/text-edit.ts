@@ -1,7 +1,6 @@
 import type { Pos, Program, Token } from "@kumikijs/compiler";
 import { LexError, lex, ParseError, parse, TEXT_ARG_BUILTINS } from "@kumikijs/compiler";
 import { lineSpan, type Store } from "../store.ts";
-import { escapeRegExp } from "../text.ts";
 
 const OPENING = new Set(["(", "[", "{"]);
 const CLOSING = new Set([")", "]", "}"]);
@@ -9,16 +8,26 @@ const COMMA = new Set([","]);
 const EQUALS = new Set(["="]);
 const GROUP = new Set(["("]);
 
+// The lexer ends a name before a `-` that no more of it follows.
+const WORD = /^[A-Za-z_](?:[A-Za-z0-9_]|-(?=[A-Za-z0-9_-]))*/;
+const GOES_ON = /^(?:[A-Za-z0-9_]|-[A-Za-z0-9_-])/;
+
 /** The plain name at `pos`, or null when it is followed by `.`, `(` or `[`. */
 export function identifierAt(store: Store, pos: Pos): string | null {
   const line = store.lines[pos.line - 1];
   if (line === undefined) return null;
   const rest = line.slice(pos.col - 1);
-  const m = /^[A-Za-z_][A-Za-z0-9_-]*/.exec(rest);
+  const m = WORD.exec(rest);
   if (!m) return null;
   const after = rest.slice(m[0].length);
   if (/^[.([]/.test(after)) return null;
   return m[0];
+}
+
+/** Whether the whole word at `pos` is `name`, which a dot may qualify. */
+export function isNameAt(store: Store, pos: Pos, name: string): boolean {
+  const rest = store.lines[pos.line - 1]?.slice(pos.col - 1);
+  return rest?.startsWith(name) === true && !GOES_ON.test(rest.slice(name.length));
 }
 
 export function replaceAt(text: string, pos: Pos, missing: string, replacement: string): string {
@@ -28,24 +37,6 @@ export function replaceAt(text: string, pos: Pos, missing: string, replacement: 
   if (at + missing.length > span.end) return text;
   if (text.slice(at, at + missing.length) !== missing) return text;
   return text.slice(0, at) + replacement + text.slice(at + missing.length);
-}
-
-/** Replaces the first whole-word `missing` on `pos`'s line. */
-export function replaceOnLine(
-  text: string,
-  pos: Pos,
-  missing: string,
-  replacement: string,
-): string {
-  const span = lineSpan(text, pos.line);
-  if (!span) return text;
-  const line = text.slice(span.start, span.end);
-  const re = new RegExp(`\\b${escapeRegExp(missing)}\\b`);
-  const at = line.search(re);
-  if (at === -1) return text;
-  return (
-    text.slice(0, span.start + at) + replacement + text.slice(span.start + at + missing.length)
-  );
 }
 
 /**

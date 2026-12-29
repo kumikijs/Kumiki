@@ -8,7 +8,7 @@
         "elementState": {
           "#editor": {
             "textContent": "hello",
-            "contentEditable": "true"
+            "contentEditable": "plaintext-only"
           }
         }
       }

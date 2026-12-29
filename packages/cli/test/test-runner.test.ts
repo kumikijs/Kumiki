@@ -4,6 +4,7 @@ import { feature } from "@kumikijs/examples";
 import { KumikiPanic, type TestResult } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { failureLines, runOne, runTests, runTestsSource } from "../src/smoke.ts";
+import { atomicWriteFileSync } from "../src/write-lock.ts";
 import { CHILD_TIMEOUT_MS, runCli, SPAWN, spawnCli, spawns, waitFor } from "./helpers/cli.ts";
 import { defined } from "./helpers/defined.ts";
 import { APP_A, seed } from "./helpers/files.ts";
@@ -453,6 +454,27 @@ test inc-increments =
       tiles: { total: ["IncBtn", "App"], used: [] },
       effects: { total: [], used: [] },
     });
+  });
+
+  // Three waits of up to CHILD_TIMEOUT_MS each, and SPAWN's margin over one for the stop.
+  it("runs again under --watch after each save that replaces the file", {
+    timeout: 2 * CHILD_TIMEOUT_MS + SPAWN.timeout,
+  }, async () => {
+    const file = seed(WITH_TEST, "w.kumiki");
+    const cli = spawnCli(["test", file, "--watch"]);
+    const runs = (): number => cli.stdout.split(/no tests found|\d+\/\d+ passed/).length - 1;
+    try {
+      await waitFor(cli, () => cli.stdout.includes("watching for changes"), "the first run");
+      for (const [n, source] of [NO_TEST, WITH_TEST].entries()) {
+        atomicWriteFileSync(file, source);
+        await waitFor(cli, () => runs() === n + 2, `the run after save ${n + 1}`);
+      }
+      expect(cli.stdout.slice(cli.stdout.indexOf("no tests found"))).toContain(
+        "FAIL  inc-increments",
+      );
+    } finally {
+      await cli.stop();
+    }
   });
 
   // Two waits of up to CHILD_TIMEOUT_MS each, and SPAWN's margin over one for the stop.

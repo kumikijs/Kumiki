@@ -15,8 +15,8 @@
           "<input type=text id=code> reports patternMismatch",
           "<input type=date id=start> reports rangeUnderflow",
           "<select id=plan> reports valueMissing",
-          "<input type=radio name=billing> reports valueMissing",
-          "<input type=checkbox> reports valueMissing"
+          "<input type=radio id=monthly> reports valueMissing",
+          "<input type=checkbox id=terms> reports valueMissing"
         ],
         "domIncludes": ["Not booked"]
       }

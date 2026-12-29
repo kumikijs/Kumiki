@@ -1,5 +1,6 @@
 import { show } from "../stdlib.ts";
 import { reportText } from "../testkit/expect.ts";
+import { type Texts, textsOf } from "./vocabulary.ts";
 
 export function readDottedPath(obj: Record<string, unknown>, path: string): unknown {
   let cur: unknown = obj;
@@ -48,15 +49,15 @@ export function stateMismatches(
 
 /** One failure line per substring `text` lacks or carries against the expectation; `what` names the text. */
 export function textMismatches(
-  expect: { domIncludes?: string[]; domExcludes?: string[] },
+  expect: { domIncludes?: Texts; domExcludes?: Texts },
   text: string,
   what: string,
 ): string[] {
   const failures: string[] = [];
-  for (const s of expect.domIncludes ?? []) {
+  for (const s of textsOf(expect.domIncludes)) {
     if (!text.includes(s)) failures.push(`${what} should include "${s}"`);
   }
-  for (const s of expect.domExcludes ?? []) {
+  for (const s of textsOf(expect.domExcludes)) {
     if (text.includes(s)) failures.push(`${what} should NOT include "${s}"`);
   }
   return failures;

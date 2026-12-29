@@ -485,6 +485,25 @@ tile App = text("x")`);
   });
 });
 
+describe("a List made into a Map or a Set keyed by a Decoder", () => {
+  it.each([
+    ["[Decoder.Text].to-set", "[Decoder.Text]", "A Decoder cannot be a Set element"],
+    ["[1].to-map(Decoder.Text)", "Decoder.Text", "A Decoder cannot be a Map key"],
+    [
+      "[1].group-by(Some(Decoder.Text))",
+      "Some(Decoder.Text)",
+      "A Map key of type Option(Decoder) cannot hold a Decoder",
+    ],
+  ])("is E0204 for %s", (made, at, message) => {
+    const src = withApp(`fn f(x: Int) -> Int = ${made}.size
+tile App = text("x")`);
+    const { line, col } = posOf(src, at);
+    expect(locatedSummariesOf(src)).toEqual([
+      `E0204 ${line}:${col} ${message} — it is an opaque handle`,
+    ]);
+  });
+});
+
 describe("an opaque handle in the type Decoder.Json decodes is E0204", () => {
   const DEFS = `type Dec = Decoder
 type Eid = EffectId

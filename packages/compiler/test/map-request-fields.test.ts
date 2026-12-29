@@ -284,10 +284,9 @@ tile App = text("x")`,
     expect(checkSource(source, { capabilities: ["telemetry.track"] })).toEqual([]);
   });
 
-  // A declared effect on `log.write` reaches only a host provider.
-  it("leaves a standard capability with no built-in handler alone", () => {
+  it("leaves the request of a handler that takes any alone", () => {
     const source = withApp(
-      `effect ping cap=log.write in=Unit out=Unit map-request={level: "info", message: "ping"}
+      `effect ping cap=log.write in=Unit out=Unit map-request={event: "ping"}
 tile App = text("x")`,
       { caps: "log.write" },
     );

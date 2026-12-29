@@ -2,10 +2,10 @@
 # (spec/testing.md, Scenario Execution).
 #
 # A `check` renders a <label> around its <input>, and a `details` a <details>
-# around its <summary>. `#agree` and `#faq` match the wrapper, and the runtime
-# attaches `onFocus=` / `onBlur=` written on the tile to it. A browser that
-# focuses `#agree` focuses its <input> instead, and that `focus` does not bubble
-# to the <label>. Focusing `#faq` focuses nothing, and blurring either wrapper
+# around its <summary>. `[data-kumiki-tile='check']` and `#faq` match the
+# wrapper, and the runtime attaches `onFocus=` / `onBlur=` written on the tile to
+# it. A browser that focuses the <label> focuses its <input> instead, which has
+# the tile's `id`, and that `focus` does not bubble to the <label>. Focusing `#faq` focuses nothing, and blurring either wrapper
 # does nothing, since neither holds focus. So the scenario tier dispatches
 # `{focus}` on the <input> a label labels and on a details's <summary>, where
 # nothing listens, and a `{blur}` on a wrapper fires nothing. The handlers on

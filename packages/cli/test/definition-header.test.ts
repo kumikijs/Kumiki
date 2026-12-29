@@ -143,6 +143,22 @@ describe("replace keeps the clauses and parameters its body does not state", () 
     expect(textOf(file, "type.Box")).toBe("type Box(T) = {v: T, n: Int}");
   });
 
+  it("keeps a union's tag=, unless the body states its own", () => {
+    const file = seed('type Shape tag="type" = Circle({r: Float}) | Origin\n');
+
+    replaceDef(file, "type.Shape", "Circle({r: Float}) | Square({side: Float})");
+    expect(textOf(file, "type.Shape")).toBe(
+      'type Shape tag="type" = Circle({r: Float}) | Square({side: Float})',
+    );
+
+    replaceDef(file, "type.Shape", 'tag="kind" = Circle({r: Float}) | Origin');
+    expect(textOf(file, "type.Shape")).toBe('type Shape tag="kind" = Circle({r: Float}) | Origin');
+
+    const result = replaceDef(file, "type.Shape", "= Circle({r: Float}) | Origin");
+    expect(textOf(file, "type.Shape")).toBe("type Shape = Circle({r: Float}) | Origin");
+    expect(result.dropped).toEqual(["tag"]);
+  });
+
   it("replaces the clauses with the ones a body states", () => {
     const file = seed(BOUNDARY);
 

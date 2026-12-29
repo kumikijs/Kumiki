@@ -51,6 +51,7 @@ import { effectBindTypes, effectOutcomeType, isEffect } from "./effect.ts";
 import { everyField, handsOver, type UiEvent, uiPayload } from "./event-payload.ts";
 import { checkEffectArgs, checkExpr } from "./expr.ts";
 import { walkExpr } from "./expr-walk.ts";
+import { declareFolds } from "./fold-place.ts";
 import { commonType, inferType, prim } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import { eventPayloadType } from "./reducer.ts";
@@ -170,7 +171,7 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
             code: "E0104",
             kind: "undef-effect",
             message: `Mock targets undefined effect "${m.name}"`,
-            pos: t.mocks.pos,
+            pos: m.pos,
           });
         }
         const v = m.value;
@@ -250,7 +251,7 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
           code: "E0103",
           kind: "undef-slot",
           message: `Reference to undefined slot "${n.slot}" in <slots.${n.slot}>`,
-          pos: n.pos,
+          pos: n.slotPos,
         });
       }
     });
@@ -267,7 +268,7 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
         code: "E0102",
         kind: "undef-reducer",
         message: `Reference to undefined reducer "${t.target}"`,
-        pos: t.pos,
+        pos: t.targetPos ?? t.pos,
       });
     }
     const mocks = isRecordValue(t.given) ? givenSection<"reducer-test">(t, "mocks") : undefined;
@@ -278,7 +279,7 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
             code: "E0104",
             kind: "undef-effect",
             message: `Mock targets undefined effect "${m.name}"`,
-            pos: mocks.pos,
+            pos: m.pos,
           });
         }
       }
@@ -402,6 +403,7 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
         }
         break;
       case "in":
+        declareFolds(f.value, sym.tiles.get(t.target ?? "")?.in ?? null, sym);
         checkExpr(f.value, sym, errors, owned);
         break;
       default:
@@ -618,8 +620,9 @@ function checkTestSlotMap(
         pos: f.pos,
       });
     }
-    checkExpr(f.value, sym, errors, ctx);
     const slot = sym.slots.get(f.name);
+    declareFolds(f.value, slot?.type ?? null, sym);
+    checkExpr(f.value, sym, errors, ctx);
     if (slot) checkAgainst(f.value, slot.type, sym, errors, ctx);
     else if (known) checkRouteSeed(f.value, sym, errors, ctx, role);
   }

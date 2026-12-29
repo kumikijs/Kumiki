@@ -1,0 +1,30 @@
+{
+  "steps": [
+    {
+      "label": "each switch is one control, with its role and its state",
+      "expect": {
+        "noErrors": true,
+        "visible": ["Weekly digest", "Sounds"],
+        "elementState": {
+          "[aria-label='Dark mode']": { "tagName": "INPUT", "role": "switch", "checked": false },
+          "#sounds": { "tagName": "INPUT", "role": "switch", "checked": false }
+        }
+      }
+    },
+    {
+      "label": "the text of a switch toggles it",
+      "do": { "click": "[data-kumiki-tile='switch'] > span" },
+      "expect": { "noErrors": true, "state": { "news": false } }
+    },
+    {
+      "label": "so does a label that names it",
+      "do": { "click": "label[for='sounds']" },
+      "expect": {
+        "noErrors": true,
+        "state": { "sounds": true },
+        "focused": "#sounds",
+        "elementState": { "#sounds": { "checked": true } }
+      }
+    }
+  ]
+}

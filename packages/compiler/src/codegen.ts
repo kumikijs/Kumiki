@@ -10,9 +10,9 @@ import type {
   TileDef,
   TypeDef,
 } from "./ast.ts";
-import { failsWithText } from "./capabilities.ts";
+import { failsWithText, lacksProvider, type RegisteredCapabilities } from "./capabilities.ts";
 import type { GenCtx } from "./codegen/context.ts";
-import { HANDLER_MEMO_PREAMBLE, jsBinding } from "./codegen/context.ts";
+import { HANDLER_MEMO_PREAMBLE, jsBinding, makeEvalCtx } from "./codegen/context.ts";
 import { decoders } from "./codegen/decoders.ts";
 import {
   appAnalyticsJson,
@@ -27,8 +27,12 @@ import { genReducer } from "./codegen/emit-reducer.ts";
 import { emitSlots } from "./codegen/emit-slot.ts";
 import { coverageJs, genTest } from "./codegen/emit-test.ts";
 import { bindReaderDecls, genRouteTile, genTile } from "./codegen/emit-tile.ts";
+import { encoders } from "./codegen/encoders.ts";
+import { foldStepOfFn, jsOfExpr } from "./codegen/expr.ts";
 import {
   analyzeRuntimeUsage,
+  EMBED_MODULE,
+  emitEmbedExport,
   emitImportHeader,
   importsUsedParts,
   isOnePage,
@@ -49,6 +53,10 @@ export type CodegenOptions = {
    * lists its definitions with none used. Off for production builds.
    */
   includeTests?: boolean;
+  /**
+   * Export the app and its `createApp` instead of mounting it in the page's `#root`. Beside its
+   * runtime (`runtimeModulesDir`), the module exports what mounts it too.
+   */
   exportApp?: boolean;
   runtimeModulesDir?: string;
   /**
@@ -58,6 +66,7 @@ export type CodegenOptions = {
   runtimeParts?: boolean;
   /** Reads an `episode-test`'s `load` file; without it, such a test fails instead of replaying nothing. */
   readEpisodeLog?: (relativePath: string) => string;
+  /** The built-in icon set. The app carries the path data of the icons it names, and no other. */
   icons?: Record<string, string>;
   /**
    * Give each slot a key of its type (`typeKey`), which `kumiki dev` compares on a hot update to
@@ -73,6 +82,8 @@ export type CodegenOptions = {
    * takes it as its own `base`, unless it is given another.
    */
   base?: string;
+  /** Project-registered capabilities (from `kumiki.caps.json`), which the page's host answers. */
+  capabilities?: RegisteredCapabilities;
 };
 
 export type CodegenResult = {
@@ -113,16 +124,22 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     types,
     usedTiles: new Set(),
     usedProps: new Set(),
+    followsWidth: false,
     usedIcons: new Set(),
     readsRoute: false,
+    drawsOther: false,
+    boundSlots: new Set(),
     buildsLinkTarget: false,
     refinements,
-    decoders: decoders({ types }, refinements),
+    decoders: decoders({ types }, refinements, (e) => jsOfExpr(e, makeEvalCtx(ctx, []))),
+    encoders: encoders({ types }),
     usedReaders: new Set(),
     showShapes: showShapes(),
+    foldSteps: new Set(),
     keyedByPlace: keyedByPlace(tileNamed),
     holdsKeys: holdsKeys(tileNamed),
     isAnimated: isAnimated(tileNamed),
+    written: new Map(),
   };
 
   const lines: string[] = [];
@@ -145,7 +162,8 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
   if (effects.some((e) => failsWithText(e.cap))) lines.push(TEXT_FAILURE_HELPER);
   lines.push("const _effects = {");
   for (const eff of effects) {
-    lines.push(`  ${JSON.stringify(eff.name)}: ${genEffect(eff, ctx)},`);
+    const unprovided = lacksProvider(eff.cap, app, opts.capabilities ?? []);
+    lines.push(`  ${JSON.stringify(eff.name)}: ${genEffect(eff, ctx, unprovided)},`);
   }
   lines.push("};");
   lines.push("");
@@ -161,7 +179,8 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
   lines.push("");
 
   lines.push("const _reducers = [");
-  for (const r of reducers) lines.push(genReducer(r, ctx));
+  // The reducers go here once the routes have said which slots their controls bind.
+  const reducersAt = lines.length;
   lines.push("];");
   lines.push("");
 
@@ -207,6 +226,8 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
   }
   lines.push("];");
   lines.push("");
+
+  lines.splice(reducersAt, 0, ...reducers.map((r) => genReducer(r, ctx)));
 
   // Theme registry — the app's chosen theme is selected at mount time.
   lines.push("const _themes = {");
@@ -286,7 +307,18 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     lines.push(`App.routes.push(${builtInNotFoundJs(app.routes, ctx)});`);
   }
 
-  lines.splice(refinementsAt, 0, ...ctx.refinements.decls, ...ctx.decoders.decls);
+  // A step may name another, which the set then hands on as well.
+  const foldSteps: string[] = [];
+  for (const fn of ctx.foldSteps) foldSteps.push(foldStepOfFn(fn, ctx));
+
+  lines.splice(
+    refinementsAt,
+    0,
+    ...foldSteps,
+    ...ctx.refinements.decls,
+    ...ctx.decoders.decls,
+    ...ctx.encoders.decls,
+  );
   lines.push("  return App;");
   lines.push("}"); // end createApp
   lines.push("");
@@ -302,6 +334,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     themed: themes.length > 0 || app.theme !== undefined,
     testkit: !!opts.includeTests && tests.length > 0,
     router,
+    hostMounts: opts.exportApp === true,
   });
 
   const header = emitImportHeader(usage, opts);
@@ -312,6 +345,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     }
     lines.push("export default App;");
     lines.push("export { createApp };");
+    if (opts.runtimeModulesDir) lines.push(emitEmbedExport(opts.runtimeModulesDir));
   } else if (importsUsedParts(opts)) {
     const mountOpts = [
       ...mountParts(usage),
@@ -327,7 +361,10 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
 
   return {
     js: [...header, ...lines].join("\n"),
-    runtimeModules: usage.modules,
+    runtimeModules: [
+      ...usage.modules,
+      ...(opts.exportApp && opts.runtimeModulesDir ? [EMBED_MODULE] : []),
+    ],
     usedIcons: [...ctx.usedIcons].sort(),
   };
 }

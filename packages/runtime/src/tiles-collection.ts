@@ -1,10 +1,10 @@
 import {
-  applyContainerProps,
   PatchRequiresRebuild,
   type TileCtx,
   type TileNode,
   type TilePatchers,
   type TileRenderers,
+  writeTileStyle,
 } from "./core.ts";
 
 type Node<K extends TileNode["kind"]> = TileNode & { kind: K };
@@ -35,7 +35,7 @@ export const collectionTiles: TileRenderers = {
   list(node, ctx) {
     const list = document.createElement(node.ordered ? "ol" : "ul");
     list.dataset.kumikiTile = "list";
-    applyContainerProps(list, node.props);
+    writeTileStyle(list, node.props, node.kind);
     appendChildren(list, node.children, ctx);
     return list;
   },
@@ -66,7 +66,7 @@ export const collectionPatchers: TilePatchers = {
     if (list.tagName !== wantTag) {
       throw new PatchRequiresRebuild(`list "ordered" flipped (${list.tagName} → ${wantTag})`);
     }
-    applyContainerProps(list, newNode.props);
+    writeTileStyle(list, newNode.props, newNode.kind);
   },
   "list-item"() {},
   table() {},

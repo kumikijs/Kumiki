@@ -7,7 +7,7 @@
 | イベント | タイミング |
 |---|---|
 | `app.start` | アプリ起動直後（初期 slot 値が確定し、ランタイムがマウントされた時点） |
-| `app.stop` | アプリ終了直前（ブラウザクローズ・タブ閉じる前） |
+| `app.stop` | アプリ終了直前（ブラウザクローズ・タブ閉じる前、またはアプリの dispose） |
 | `app.error` | 未捕捉エラー発生時 |
 | `app.http-401` | HTTP 401 を受信したとき（`app.http.on-401` 経由で来る） |
 | `app.http-403` | 同 403 |
@@ -37,14 +37,16 @@ reducer boot
 
 `app.start` reducer の中で emit した effect は **synchronous に dispatcher へ渡される**（reducer の戻り値として）。dispatcher は capability を check し、policy に従って実行する。
 
+最初のルートの `route.enter` は同じターンの中で続けて発火する。これらの effect はまだ 1 つも応答しておらず、`storage.read` も同じである。したがって最初のルートのガードは、effect が読み込むものをもとに動けない。ガードが何を知りうるかは [ルーティング §3.5.1](./routing.md#_3-5-1-enter-guard) にある。
+
 ### 7.1.2 app.stop
 
-ブラウザが `beforeunload` を発火したタイミング。短時間で完了する処理のみ実行可能（ブラウザ仕様）。
+ブラウザが `beforeunload` を発火したタイミングと、アプリを dispose する最初の手順（[ランタイム §10.4.7](./runtime.md#_10-4-7-dispose)）。後者は、コンポーネントのアンマウントや、カスタム要素がページから取り除かれたときに起きる。ホストは、ページが閉じるのに合わせてアプリを dispose することが多い。このとき dispose が reducer をもう一度実行するのは、`beforeunload` の後に slot が変わっている場合だけである。ユーザーが閉じるのを取りやめるとページは開いたままになるので、保存する `app.stop` はその後に書かれたものも保存する。dispose されるアプリには、これらの reducer が emit した effect の `.ok` / `.err` は届かず、これらの reducer が表示した `auto-focus` のコントロールがページのフォーカスを奪うこともない。これらの reducer が emit したものは、effect の `policy=` によらずすぐに launch され（[ランタイム §10.4.3](./runtime.md#_10-4-3-policy-処理)）、`debounce` や `queue` がまだ抱えていたストレージ書き込みは、これらの reducer の前に launch される。したがって、保存する effect に、policy の無いものをもう 1 つ用意する必要はなく、これらの reducer が書いたキーや消したキーはそのまま残る。短時間で完了する処理のみ実行可能（ブラウザ仕様）：サーバーへのリクエストは、ページが閉じるときに途中で切れることがある。
 
 ```kumiki fragment
 reducer cleanup
     on=app.stop
-    do= emit persist(todos)         # 同期 storage.write のみ実用的
+    do= emit persist(todos)         # 確実に終わるのはブラウザのストレージへの書き込みのみ
 ```
 
 ### 7.1.3 app.visible / app.hidden
@@ -369,7 +371,7 @@ reducer notifySave
 | `label {for: "x"}` は存在する `id="x"` を指すこと | [E0705](./errors.md#e0705-a11y-label-for)、`--strict-a11y` 時 |
 | `input`・`textarea`・`select`・`slider`・`check`・`radio`・`switch` には必ず名前（`label` か `aria-label`） | [E0706](./errors.md#e0706-a11y-control)、`--strict-a11y` 時 |
 | キーボード操作 (Tab/Enter/Esc) はランタイムが自動 | ランタイム保証 |
-| フォーカス管理: `modal` は trap focus | ランタイム保証 |
+| フォーカス管理: 開いている `modal` はフォーカスを取り、中に留め、閉じるときに返す（[標準ライブラリ §2.3.7](./stdlib.md#_2-3-7-オーバーレイ)）。`confirm` のダイアログも同じ。`drawer` と `popover` はモーダルではない。横にあるページは操作でき、中のコントロールに `auto-focus` がなければフォーカスも動かない | ランタイム保証 |
 | `aria-live` 領域: `toast`（`role="status"`、polite）と `error`（`role="alert"`、assertive）で自動 — tile も `toast` effect のバナーも、クライアント／サーバとも。バナーでは領域はそのテキストだけで、隣の閉じるボタンは含まない | ランタイム保証 |
 
 検査される行は**デフォルト off、on のときはエラー**。`--strict-a11y` を付けなければコンパイラはこれらを警告として報告するのではなく完全に除外するため、ビルドは何も言わない。フラグを付けるとビルドが落ちる。ランタイム保証はどちらでも成立する。
@@ -392,7 +394,7 @@ slot toast : Option(Toast)    transient = None  # reload で破棄
 slot password : Text          volatile  = ""    # episode log にも書かれない
 ```
 
-修飾子なしの slot でも、新しいコードがその slot の型を変えたとき（古い型の値は新しい型の値であるとは限らない）と、新しいコードがその slot に付けた refinement が値を拒むときは、値は保たれず、その slot は新しいコードの初期値から始まる。型は、その中の型名をすべて展開して比べ、再帰する型は名前ではなく再帰する位置で比べる。したがって参照している型の変更は型の変更に数え、バリアントの追加のように型を広げるだけの変更も数える：比べるのは値ではなく型である。型の改名、レコードのフィールドや union のバリアントの並べ替え、`nominal` や refinement の付け外しは数えない。この方法で比べるには大きすぎる型は書かれたとおりに比べるので、そこでは型の改名も変更に数える。そのあと新しいコードは通常の mount と同じく mount されて `app.init` と `app.start` をもう一度実行するので、それらが書いた値が保持値を置き換える。
+修飾子なしの slot でも、新しいコードがその slot の型を変えたとき（古い型の値は新しい型の値であるとは限らない）と、新しいコードがその slot に付けた refinement が値を拒むときは、値は保たれず、その slot は新しいコードの初期値から始まる。型は、その中の型名をすべて展開して比べ、再帰する型は名前ではなく再帰する位置で比べる。したがって参照している型の変更は型の変更に数え、バリアントの追加のように型を広げるだけの変更も数える：比べるのは値ではなく型である。型の改名、レコードのフィールドや union のバリアントの並べ替え、`nominal` や refinement の付け外しは数えない。この方法で比べるには大きすぎる型は書かれたとおりに比べるので、そこでは型の改名も変更に数える。保たれる値は古いアプリが終わったときの値で、`app.stop` の reducer が書いた値も含む。そのあと新しいコードは通常の mount と同じく mount されて `app.init` と `app.start` をもう一度実行するので、それらが書いた値が保持値を置き換える。
 
 ---
 

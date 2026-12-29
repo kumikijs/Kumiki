@@ -11,6 +11,7 @@ import { isDataAttr } from "../data-attrs.ts";
 import { elFields, isWiring } from "../el-payload.ts";
 import { rendersThroughShow } from "../shown-props.ts";
 import { HANDLER_NAMES, handlerReducerName, UI_LIFTS } from "../ui-lifts.ts";
+import { mayFollowWidth } from "./breakpoint-maps.ts";
 import {
   type EnclosingTiles,
   type EvalCtx,
@@ -181,6 +182,7 @@ function writtenProps(
     }
     const id = propId(name, value);
     ctx.gen.usedProps.add(jsProperty(id));
+    ctx.gen.followsWidth ||= mayFollowWidth(name, value, ctx);
     const key = id === name ? propsKey(name) : JSON.stringify(id);
     entries.push(`${key}: ${propJs(t.name, name, value, ctx)}`);
   };

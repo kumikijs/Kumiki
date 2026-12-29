@@ -75,14 +75,16 @@ type HttpBody(T) = Json(T)
 
 | variant | リクエスト本文 |
 |---|---|
-| `Json(v)` | `v` の JSON。`Unit` の `Json` は `null` |
+| `Json(v)` | [`v` の JSON](#the-json-of-a-value)。`Unit` の `Json` は `null` |
 | `Form(m)` | `m` を URL エンコードしたもの（`a=1&b=2`） |
 | `Multipart(m)` | `m` の `FormData`。`FileV` のエントリはファイルとして送る。ファイルを持たない `FileV`（JSON からデコードした `File` で、名前・サイズ・タイプしか持たない）はリクエスト前に `HttpError{status: 0}` で effect を失敗させる |
 | `Text(t)` | `t` そのまま |
 | `Bytes(b)` | `b` のバイト列 |
 | `Empty` | 本文なし |
 
-ハンドラは本文を、どの型が宣言したかに関わらずタグだけで送る：タグが `Json`・`Form`・`Multipart`・`Text`・`Bytes`・`Empty` の値はその variant として送られ、それ以外の値（レコード・リスト・素の `Text`）は `Json` と同じく JSON で送られる。`Text` を入力に取る `body: $1` は `x` ではなく `"x"` を送る。生のテキストを送るには `Text($1)` と書く。その variant 以外でありうるのは、どの `HttpBody(T)` も宣言していない本文だけである：型を検査されない `map-request` の `body`（[6.6.1](#_6-6-1-request-fields)）、または effect が別の型で宣言した `body` フィールド（`body: Note` など）。そうした型の variant でそのタグのどれかを持つものも、その variant として送られる：`type Box = Full(Int) | Empty` のもとでの `body: Box` では `Empty` は本文を送らず、`type Payload = Text(Text) | Json(Int)` のもとでは `Text("a")` は `a` として、`Json(3)` は `3` として送られる。
+ハンドラは本文を、どの型が宣言したかに関わらずタグだけで送る：タグが `Json`・`Form`・`Multipart`・`Text`・`Bytes`・`Empty` の値はその variant として送られ、それ以外の値（レコード・リスト・素の `Text`）は `Json` と同じく JSON で送られる。その JSON は本文自身の型のものである。`Text` を入力に取る `body: $1` は `x` ではなく `"x"` を送る。生のテキストを送るには `Text($1)` と書く。その variant 以外でありうるのは、どの `HttpBody(T)` も宣言していない本文だけである：型を検査されない `map-request` の `body`（[6.6.1](#_6-6-1-request-fields)）、または effect が別の型で宣言した `body` フィールド（`body: Note` など）。そうした型の variant でそのタグのどれかを持つものも、その variant として送られる：`type Box = Full(Int) | Empty` のもとでの `body: Box` では `Empty` は本文を送らず、`type Payload = Text(Text) | Json(Int)` のもとでは `Text("a")` は `a` として、`Json(3)` は `3` として送られる。数えるのは値自身のタグだけである：`Option(Payload)` の `Some(Text("a"))` は JSON で送られる。
+
+`http.*` の capability のホスト provider（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）は、本文をタグごと受け取り、`Json` が持つ値はすでにその JSON になっている：`body: Json($1)` のもとで `{nick: None}` の `$1` は `{_tag: "Json", _0: {nick: null}}` として届くので、provider は `JSON.stringify(body._0)` を送ればよい。
 
 `GET` と `HEAD` は `body` が何であっても本文を送らない。`http.get` のリクエストには `body` フィールドが無いので、それを書く `map-request` は拒否される（[6.6.1](#_6-6-1-request-fields)）。
 
@@ -103,13 +105,39 @@ JSON の本文はデータを持つので、`T` の中のどこにある不透�
 
 レスポンスの decode は型としてはコンパイル時に検査され、実行時には本文が宣言した型に照らして検査される：JSON の構文、形、そしてその型が持つすべての述語である。JSON として壊れている 2xx の本文は、レスポンス自身の `status`、`decode failed:` で始まる `message`、`body` にレスポンス本文（`Some(text)`）を持つ `HttpError` になる。レスポンスは届いているので接続エラー（`status: 0`）ではなく、リトライもされない（[6.5](#_6-5-リトライ)）。本文のない 2xx（204 など）には `Decoder.None` が必要で、そうしないとデフォルトの decoder がその status で `decode failed:` を報告する。
 
-parse した値は、プログラムが `T` を保持する形、つまり `Json(v)` が送り `storage-write` が保存する形（[6.7.2](#_6-7-2-宣言-localstorage)）で、位置ごとに `T` に照らして検査される。レコードは、型が宣言するすべてのフィールドを、それぞれそのフィールドの型で持つ素のオブジェクトである。`List` は要素型の配列、`Tuple` はちょうどその型の並びの配列、`Map` は値が値型で、キーがキー型の保存する形で保存されている素のオブジェクト（[標準ライブラリ §2.2.2](./stdlib.md#_2-2-2-set-t)）なので `"07"` は `Map(Int, V)` のキーではなく、`Set` は各要素の下に `true` を持つ素のオブジェクトである。素のオブジェクトとは、どの realm で作られたものであれ、プロトタイプが `Object.prototype` か `null` のオブジェクトである。したがって storage のタグ付き形式を読み戻した `Bytes` の `Uint8Array` や、IndexedDB の複製が持つ `Date` や JS の `Map` は、レコードでも `Map` でも `Set` でもない。それ自身のテキストを持たないキー型は、構造を持つキーと同じように、`Unit` なら `"null"`、`Bytes` と `File` なら JSON として保存されるので、それを要素やキーとする `Map` や `Set` が受け取るのはそのキーだけである。`Option`・`Result`・union の値は、`_tag` がバリアントの一つを名指し、そのバリアントのペイロードを `_0`・`_1`・… に持つオブジェクトである：`{"_tag": "Some", "_0": 1}` と `{"_tag": "None"}`。したがって JSON の `null` は `None` ではない。`nominal` 型はその基底として検査する。`Int` は整数、`Float` は任意の数値、`Text` は文字列、`Bool` は `true` か `false`、`Unit` は `null`、`Bytes` はバイト列を保持する値（storage のタグ付き形式を読み戻したものなど）だけである。JSON テキストはバイト列を持たない。`Int` は有限でない数値でもよい。`Float` から計算した `Int` はそうなりうる（`(-1.0).sqrt.floor` は `NaN`）し、storage はそれを保つ。構造を持つキーはそのような数値を `null` として保存するので（[標準ライブラリ §2.2.2](./stdlib.md#_2-2-2-set-t)）、その中の `Int`・`Float`・`Time` の位置は `null` も受け取り、`Bytes` は読み戻される素のオブジェクトである。`type Nest(A) = {v: A, next: Option(Nest(List(A)))}` のように自身を育つ引数に適用するジェネリックは段ごとに新しい型になるので、検査は 32 段で止まる：それより深い位置は検査されず、届いたとおりに渡される。そこにある `Time` はテキストから読まず、キーもすべて残る（下記）。slot の型でそのような型に沿う refinement は [E0803](./errors.md#e0803-unimplemented-refinement) になるが、形はどの型にもあるので、ここで診断を出すと、読む値がどれほど浅くてもそのような型の `Decoder.Json` を拒否することになる。続いて `T` が持つすべての述語を、それが書かれたすべての位置で検査する。型 `T` の slot への書き込みが受けるのと同じ検査である（[§10.3.3](./runtime.md#_10-3-3-batching)）。
+#### 値の JSON {#the-json-of-a-value}
 
-`T` が拒否した値も同じ `HttpError` になる。`message` は、型が並べる順で最初に合わない位置と、そこにあるべきものを示す：型の違うフィールドなら `decode failed: expected Int at .id`、ないフィールドなら `decode failed: missing at .name`、レコードでない本文なら `decode failed: expected User`、拒否された述語なら `decode failed: uuid at .id`。形は述語より先に検査する。検査がたどれないほど深く入れ子になった値（数万段の入れ子になった再帰型のテキストなど）も同じように拒否され、`decode failed: ` の後にたどる途中で止まったエラーが続く。
+`Decoder.Json(T)` は、API がその型の値に対して書く JSON を読み、`Json(v)` は同じ形で送る：
+
+| 型 | JSON | ほかに読む形 |
+|---|---|---|
+| レコード | フィールドのオブジェクト | |
+| `Option(T)` | `None` は `null`、`Some(x)` は `x` の JSON | `None` は、オブジェクトにそのフィールドがない形 |
+| 何も持たないバリアント | その名前：`"Admin"` | |
+| [`tag=`](./language.md#the-key-of-a-union-s-tag-in-json) を持つ union のバリアント | 持っているレコードのオブジェクトに、そのキーで名前を加えたもの：`{"type": "Email", "address": "…"}` | 何も持たないバリアントなら、名前だけ |
+| それ以外のバリアントと `Result` | `{"_tag": "Circle", "_0": 1.5}`：名前を `_tag` に、各ペイロードの JSON を `_0`・`_1`・… に持つ | |
+| `List(T)`・`Tuple(T1, …)` | 配列 | |
+| `Map(K, V)`・`Set(T)` | [保存されるキー](./stdlib.md#_2-2-2-set-t)のオブジェクト。`Set` は各要素の下に `true` を持つ。何も持たないバリアントのキーはその名前になる：`{"Admin": 3}` | |
+| `Time` | ミリ秒の数値 | `Time.parse` の文法のテキスト |
+| `Text`・`Int`・`Float`・`Bool`・`Unit` | 文字列、数値、`true` か `false`、`null` | |
+
+`type Role = Admin | Member` のもとで、`Decoder.Json({nick: Option(Text), role: Role})` は `{"nick": null, "role": "Admin"}` も `{"role": "Admin"}` も `{nick: None, role: Admin}` として読み、その値の `Json` は前者を送る。名前は綴りのとおりに読む：`"admin"` は `Role` ではない。
+
+`None` が `null` になるのは、それで `Some` と区別がつくところだけである。それ自身の JSON が `null` か `Option` のバリアントになる `Some` は `{"_tag": "Some", "_0": …}` として送る：`Option(Option(Int))` の `Some(None)` は `{"_tag": "Some", "_0": null}` であり、`Some(())` も、JSON に書けない有限でない数の `Some` も同じである。`type Maybe = Some(Text) | None` のように `Option` の 2 つのバリアントを持つプログラム自身の union は、`Option` として読めるので `Option` と同じように書く。
+
+どの形で書くかは、検査器がその値に与える型で決まる：`$1` は `in=` が宣言した型を持ち、書き下した本文では、フィールド、要素、`if` や `match` の枝がそれぞれ自分の型を持つ。本文に書いたバリアントは、それを宣言する union の値である。JSON がそれを 2 つの形で書くことがある：`None` は `Option` のものでも `type Level = None | Rough` のものでもあり、値が `tag=` だけが違う 2 つの union のどちらでもありうることもある。そのとき本文は [E0250](./errors.md#e0250-undecided-json) であり、意図した型を結果の型に書いた `fn` で決める。`Map` であるリクエストの本文のように検査器が型を知らないところでは、値が持つものから書く：`None` は `Option` のものとして書き、バリアントは、それを宣言するすべての union の `tag=` が同じキーを名指すならそのキーの下に、そうでなければ `_tag` で書く。`Form`・`Multipart`・`Text`・`Bytes` はプログラムの型の値を持たず、`query` と `params` はテキストである。
+
+**プログラムが値を保持する形も読む。** `storage-write` と `indexed-write` は値をプログラムが保持するとおりに保存する（[6.7.2](#_6-7-2-宣言-localstorage)）。そこでは `Some`・`None`・`Admin` を含むどのバリアントも、`_tag` がその名前を、`_0`・`_1`・… がペイロードを持つオブジェクトである。`Decoder.Json(T)` は、どのケイパビリティのために読むときも、`T` がバリアントを持つ位置でそのようなオブジェクトを読む。そのため、以前のビルドが保存したものや API に送ったものもそのまま読める：`{"_tag": "None"}` は `None` である。
+
+#### `Decoder.Json(T)` が検査するもの {#what-decoder-json-t-checks}
+
+parse した値は、位置ごとに `T` に照らして検査される。レコードは、型が宣言するフィールドをすべて、それぞれそのフィールドの型で持つ素のオブジェクトである。オブジェクトにないフィールドは、型が[既定値](./language.md#a-field-s-default)を与えていればそれとして、`Option` なら `None` として読む。`List` は要素型の配列、`Tuple` はちょうどその型の並びの配列、`Map` は値が値型で、キーがキー型の保存する形で保存されている素のオブジェクト（[標準ライブラリ §2.2.2](./stdlib.md#_2-2-2-set-t)）なので `"07"` は `Map(Int, V)` のキーではなく、`Set` は各要素の下に `true` を持つ素のオブジェクトである。素のオブジェクトとは、どの realm で作られたものであれ、プロトタイプが `Object.prototype` か `null` のオブジェクトである。したがって storage のタグ付き形式を読み戻した `Bytes` の `Uint8Array` や、IndexedDB の複製が持つ `Date` や JS の `Map` は、レコードでも `Map` でも `Set` でもない。それ自身のテキストを持たないキー型は、構造を持つキーと同じように、`Unit` なら `"null"`、`Bytes` と `File` なら JSON として保存されるので、それを要素やキーとする `Map` や `Set` が受け取るのはそのキーだけである。`Option`・`Result`・union の値は、[上](#the-json-of-a-value)の形のどれかである。`nominal` 型はその基底として検査する。`Int` は整数、`Float` は任意の数値、`Text` は文字列、`Bool` は `true` か `false`、`Unit` は `null`、`Bytes` はバイト列を保持する値（storage のタグ付き形式を読み戻したものなど）だけである。JSON テキストはバイト列を持たない。`Int` は有限でない数値でもよい。`Float` から計算した `Int` はそうなりうる（`(-1.0).sqrt.floor` は `NaN`）し、storage はそれを保つ。構造を持つキーはそのような数値を `null` として保存するので（[標準ライブラリ §2.2.2](./stdlib.md#_2-2-2-set-t)）、その中の `Int`・`Float`・`Time` の位置は `null` も受け取り、`Bytes` は読み戻される素のオブジェクトである。キーはプログラムがそれを保存するテキストなので、その中のバリアントは `None` も含めて、`_tag` がその名前を持つオブジェクトだけである。`type Nest(A) = {v: A, next: Option(Nest(List(A)))}` のように自身を育つ引数に適用するジェネリックは段ごとに新しい型になるので、検査がそこに入るのは近い位置から順に 32 回までで（自身を 1 か所だけに適用するなら 32 段）、`Json(v)` が書くのも同じところまでである：それより深い位置は検査されず、届いたとおりに渡される。そこにある `Time` はテキストから読まず、キーもすべて残る（下記）。slot の型でそのような型に沿う refinement は [E0803](./errors.md#e0803-unimplemented-refinement) になるが、形はどの型にもあるので、ここで診断を出すと、読む値がどれほど浅くてもそのような型の `Decoder.Json` を拒否することになる。続いて `T` が持つすべての述語を、それが書かれたすべての位置で検査する。型 `T` の slot への書き込みが受けるのと同じ検査である（[§10.3.3](./runtime.md#_10-3-3-batching)）。
+
+`T` が拒否した値も同じ `HttpError` になる。`message` は、型が並べる順で最初に合わない位置と、そこにあるべきものを示す：型の違うフィールドなら `decode failed: expected Int at .id`、ないフィールドなら `decode failed: missing at .name`、レコードでない本文なら `decode failed: expected User`、拒否された述語なら `decode failed: uuid at .id`。`null` でも `T` でもないものは `Option(T)` ではない：`decode failed: expected Option(Text) at .nick`。`tag=` のもとでは、タグのないオブジェクトはそのキーで `missing` になり、どのバリアントも名指さないタグはそのキーで拒否される：`decode failed: expected Contact at .type`。形は述語より先に検査する。検査がたどれないほど深く入れ子になった値（数万段の入れ子になった再帰型のテキストなど）も同じように拒否され、`decode failed: ` の後にたどる途中で止まったエラーが続く。
 
 JSON には時刻がないので、`Time` の位置（`Time`、またはそれに対する `nominal` か `where`）はテキストを `Time.parse` の文法で読む（[標準ライブラリ §2.2.8](./stdlib.md#_2-2-8-time)）：その文法の ISO 8601 テキストはそれが指す時刻であり、JSON の数値はそのミリ秒数（整数、または storage が復元したときの有限でない数値）である。それ以外は、文字列で書いた数値も含めてその位置で拒否される：`"1772877600000"` は `Time.parse` が読むテキストではないので、`{"at": "1772877600000"}` は `decode failed: expected Time at .at` になり、コロンのないオフセット（`"+0000"`）も同じである。検査が渡す値はテキストのあった位置に時刻を持つので、`.ok` は `plus`・`diff`・`to-ms` と比較演算子が読める `Time` を受け取る。`T` 自体が `Time` であるときも同じで、本文 `"2026-03-07T10:00:00Z"` を `Time` として読むとその時刻になる。
 
-検査が受け入れた値は、検査が作る新しい値として、`T` が宣言するものだけを持って渡される。各レコードはその型が宣言するフィールドだけを持ち、それ以外のキーを持たない。各バリアントは `_tag` とそのバリアントのペイロードだけを持つ：`{"_tag": "a", "n": 1, "note": "x"}` を `{n: Int}` として読むと `{n: 1}` になり、`{"_tag": "None", "_0": 1}` を `Option(Int)` として読むと `{"_tag": "None"}` になる。そのため `show` と `==` は `T` の値を見る：このレコードはプログラムが作る `{n=1}` と `==` であり、`.show` は `{n: 1}` である。`File` は 3 つのフィールドに並べて、選ばれたファイルへのランタイムのハンドルである `_file` を保つ（[標準ライブラリ §2.1.3](./stdlib.md#_2-1-3-domain-types-provided-by-the-standard-library)）。`Route` は、ネステッドルートの下でランタイムがマッチさせたサブルートのパターンである `childPattern` を保つ（[ルーティング §3.6](./routing.md#_3-6-nested-routes)）。そのため、プログラムが保存した `route` は保持していたとおりに読み戻せる。`Map` のキーと `Set` の要素はフィールドではなくデータなので、すべて残す。もっとも重要なのは `_tag` キーである。ランタイムはこのフィールドでバリアントを示すので（[E0240](./errors.md#e0240-reserved-field-name)）、これを残したレコードはバリアントとして読まれ、`show` は上のレコードを `a` と描画してしまう。構造を持つ `Map` のキーや `Set` の要素は、そのようなキーを除いては読まない。キーを減らしたものは別のキーになるので、型が宣言しないキーを持つものは、そのキーで `expected <T>` として拒否する。したがって、`T` がいまは無いフィールドを宣言していたときに保存した `Set(T)` や `Map(T, V)` は read 全体を `.err` にする。そのとき保存した `T` そのものは、そのフィールドを除いて読まれる。検査が読む位置はそれぞれ、その位置のためだけに作られるので、2 つの位置にある 1 つのオブジェクトは 2 つとして読まれる：`u` をオブジェクト `{"id": 1, "name": "x"}` とすると、`{a: u, b: u}` を `{a: {id: Int, name: Text}, b: {id: Int}}` として読んだ値は、型がどちらのフィールドを先に宣言していても `{a: {id: 1, name: "x"}, b: {id: 1}}` である。`Bytes`、`File` の `_file`、上の 32 段より深い位置は、届いたとおりに渡される。検査に渡された値は、受け入れたかどうかにかかわらず、テキストも宣言されないキーも含めて元のまま残る。
+検査が受け入れた値は、検査が作る新しい値として、`T` が宣言するものだけを持って渡される。各レコードはその型が宣言するフィールドだけを持ち、それ以外のキーを持たない。各バリアントは `_tag` とそのバリアントのペイロードだけを持つ：`{"_tag": "a", "n": 1, "note": "x"}` を `{n: Int}` として読むと `{n: 1}` になり、`{"_tag": "None", "_0": 1}` を `Option(Int)` として読むと `{"_tag": "None"}` になる。そのため `show` と `==` は `T` の値を見る：このレコードはプログラムが作る `{n=1}` と `==` であり、`.show` は `{n: 1}` である。`File` は 3 つのフィールドに並べて、選ばれたファイルへのランタイムのハンドルである `_file` を保つ（[標準ライブラリ §2.1.3](./stdlib.md#_2-1-3-domain-types-provided-by-the-standard-library)）。`Route` は、ネステッドルートの下でランタイムがマッチさせたサブルートのパターンである `childPattern` を保つ（[ルーティング §3.6](./routing.md#_3-6-nested-routes)）。そのため、プログラムが保存した `route` は保持していたとおりに読み戻せる。`Map` のキーと `Set` の要素はフィールドではなくデータなので、すべて残す。もっとも重要なのは `_tag` キーである。ランタイムはこのフィールドでバリアントを示すので（[E0240](./errors.md#e0240-reserved-field-name)）、これを残したレコードはバリアントとして読まれ、`show` は上のレコードを `a` と描画してしまう。構造を持つ `Map` のキーや `Set` の要素は、そのようなキーを除いては読まず、ないフィールドを既定値で補うこともしない。キーを減らしたものは別のキーになるので、型が宣言しないキーを持つものは、そのキーで `expected <T>` として拒否する。したがって、`T` がいまは無いフィールドを宣言していたときに保存した `Set(T)` や `Map(T, V)` は read 全体を `.err` にする。そのとき保存した `T` そのものは、そのフィールドを除いて読まれる。検査が読む位置はそれぞれ、その位置のためだけに作られるので、2 つの位置にある 1 つのオブジェクトは 2 つとして読まれる：`u` をオブジェクト `{"id": 1, "name": "x"}` とすると、`{a: u, b: u}` を `{a: {id: Int, name: Text}, b: {id: Int}}` として読んだ値は、型がどちらのフィールドを先に宣言していても `{a: {id: 1, name: "x"}, b: {id: 1}}` である。`Bytes`、`File` の `_file`、上の 32 段より深い位置は、届いたとおりに渡される。検査に渡された値は、受け入れたかどうかにかかわらず、テキストも宣言されないキーも含めて元のまま残る。
 
 読み取り capability（`http.*`、`storage.read`、`session.read`、`indexed.read`。[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）に登録したホスト provider は、この検査をリクエストの `decode` として関数で受け取る。parse した値を渡すと、provider と同じ形で答える：値が `T` であれば、読んだ `T` を持つ `{kind: "ok", value}` を、そうでなければ失敗（`{kind, args, path}`。`kind` は拒否された述語、`expected <T>`（`"expected Int"` など）、または `missing`）を持つ `{kind: "err", value}` を返す。この `value` は上で検査が渡す値で、テキストから読んだ時刻を持ち、`T` が宣言しないキーを持たないので、provider はそれを届ける。`http.*` の provider なら自身の `ok` の `value` として、`storage.read`・`session.read`・`indexed.read` の provider ならその read が答える `Some` の中に入れて届ける。provider が `decode` に渡した値は元のまま残るので、代わりにその値を届けると、時刻のあるべき位置にテキストが、`T` が宣言しないキーも残ったまま届き、provider が届けた値を再び検査するものはない。`decode` は凍結された値も他の値と同じように読み、2 つの位置にある 1 つのオブジェクトは 2 つとして読む。たどれないほど深く入れ子になった値には、答えずに例外を投げる。`decode` が文字列 `"json"` になるのは、型を名指さない引数のときだけである。
 
@@ -302,7 +330,7 @@ trigger が何であれ、reducer は、この呼び出しが渡さない値を�
 
 ## 6.4 キャンセル {#_6-4-cancellation}
 
-`policy=latest` または `policy=latest-per-key(...)` で自動キャンセルされる。手動キャンセルは：
+同じ effect の新しい emit は、`policy=latest`、`policy=latest-per-key(...)`、そして読み取りの effect では `policy=debounce(...)` のとき、実行中のリクエストをキャンセルする（[6.4.2](#_6-4-2-what-a-policy-does-with-a-running-request)）。手動キャンセルは：
 
 ```kumiki fragment
 slot searchEffectId : EffectId = EffectId.none
@@ -327,19 +355,63 @@ reducer cancelSearch
 - **`policy=latest` と `policy=latest-per-key(<expr>)`** は key ごとに 1 つのリクエストを実行し、id はその key のもの `<effect-name>:<key>` である。`latest` では `<key>` は `_`。`latest-per-key` ではその式を **`emit` が実行された地点で 1 回だけ評価した値** である。key が読む slot は、reducer 本体がその文までに書き込んだ値を持ち、同じ本体の後続の書き込みは見えない。dispatcher はリクエストをこの同じ key で実行するため、本体がその後 key の読む slot を書き換えても、id は `emit` が開始したリクエストを指す。このキーは policy だけのものである：結果が届く reducer が結果と並べて束縛するのは effect の入力の全体なので、`latest-per-key($1.id)` のもとの `on=save.ok(_, $note)` は id を `$note.id` と読む（[言語 §1.6.5](./language.md#_1-6-5-positional-binding)）。同じ key の後続の emit はそのリクエストを abort し、自分のリクエストを同じ id で実行するので、どちらの id で cancel しても実行中のほうが abort される。`app.init` のエントリは reducer 本体の外で emit されるため、その key は dispatch された時点の slot の値で評価される。その key の panic はマウントではなくプログラムの失敗である：リクエストの起動の中での throw と同じく報告され（[runtime §10.4.5](./runtime.md#_10-4-5-delivery-of-results)）、`console.error` と、`category: "effect"`・`location` `effect "<name>"` で `app.error` に伝えられる。`episode-id` は、マウントの時点でホストの episode logger が episode を開いていない限り `None` である（[ライフサイクル §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)）。そのエントリのリクエストは実行されない。後続のエントリは引き続き dispatch され、アプリはマウントされる。`latest-per-key` の key は Map の key が格納されるのと同じ書き方で書かれる（[標準ライブラリ §2.2.2](./stdlib.md#_2-2-2-set-t)）— プリミティブはそのテキスト、レコード・タプル・`List`・`Map`・バリアントは各レコードのフィールドを整列した JSON — ので、2 つの emit が同じ id を持つのはそれらの key が `==` であるときに限られ（宣言された型が何であれ、有限でない数は例外である）、そうならない key の型は [E0233](./errors.md#e0233-policy-key-type) になる（[言語 §1.5.2](./language.md#_1-5-2-意味)）。
 - **それ以外の policy** — 指定なし、`queue`、`debounce`、`throttle`、`once` — では、`emit` 1 回が 1 つのリクエストであり、他のどの emit も返さない固有の id を持つ。同じ effect の 2 回の emit は、1 つの reducer 本体からでも 2 つからでも 2 つの id を返し、一方が開始したリクエストを cancel しても、他方のリクエストはそのままである。id は `<effect-name>#` に、`<T>.fresh()` と同じ生成器（[stdlib §2.4.1](./stdlib.md#_2-4-1-id-生成)）による新しい ID を続けたもので、専用の `effect-id` の読みとして記録される（[runtime §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)）ため、replay した reducer 本体は記録時と同じ id を返す。
 
-policy が**捨てた** emit はリクエストを開始せず、その id はそれを吸収したリクエストを指す：`throttle` ではウィンドウ内の emit がウィンドウを開いたリクエストを、`once` では既に見た入力に対する emit がその入力で開始したリクエストを、`debounce` ではタイマー発火前に後続の emit に置き換えられた emit が、その後続の emit の指すものを指す。したがって `lastId := emit work(x)` の後の `emit cancel(lastId)` は、`lastId` がどの emit から来たものであれ、policy が残したリクエストに届く。そのリクエストが完了した後は、完了した id と同じく、捨てられた id も何も指さない。
+policy が**捨てた** emit はリクエストを開始せず、その id はそれを吸収したリクエストを指す：`throttle` ではウィンドウ内の emit がウィンドウを開いたリクエストを、`once` では既に見た入力に対する emit がその入力で開始したリクエストを、`debounce` では後続の emit に置き換えられた emit が、タイマーを待っていたか、読み取りとしてすでに実行中だったか（[6.4.2](#_6-4-2-what-a-policy-does-with-a-running-request)）にかかわらず、その後続の emit の指すものを指す。したがって `lastId := emit work(x)` の後の `emit cancel(lastId)` は、`lastId` がどの emit から来たものであれ、policy が残したリクエストに届く。そのリクエストが完了した後は、完了した id と同じく、捨てられた id も何も指さない。
 
 `cap=http.cancel` の effect は `in=EffectId out=Unit` を満たさなければならず、それ以外の形はコンパイル時に拒否される（[E0303](./errors.md#e0303-invalid-cancel-target)）。
 
 ### 6.4.1 挙動
 
 - 未知 / 既完了 `EffectId` への cancel は silent no-op（キャンセルは契約違反ではなく冪等な意図）であり、episode ログには `"released": false` を付けた `effect-cancel` step として記録される（[runtime §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)）。どの emit も返しえない id は遅すぎた cancel ではなく誤りであり、購読しているマウントには知らされる：`kumiki dev` は `console.warn` に書き、`kumiki run` はそのステップの下に出力する（[runtime §10.3.12](./runtime.md#_10-3-12-reconcile-の診断)）。購読していない本番マウントは無音のままである。`EffectId` は `emit` からしか得られないので、プログラムが自分でそのような id を作ることはない。effect の名前や policy を変えたホットリロードをまたいで持ち越した id や、ホストが slot に書いた id がこれに当たる。
-- キャンセルされた effect の `.err` reducer は `{status: 0, message: "aborted", body: None}` で起動する。`HttpError` 形が abort と通信失敗の両方を覆う。`policy=latest` / `policy=latest-per-key` による自動キャンセルにも同じ正規化が適用される。`status: 0` は HTTP レスポンスが届かなかったことを表し（タイムアウトと通信失敗も同じ値を返す）、`HttpStatus` はこの値を許す（[標準ライブラリ §2.1.3](./stdlib.md#_2-1-3-domain-types-provided-by-the-standard-library)）ので、`HttpError` を保持する slot はそれを受け入れる。
+- キャンセルされた effect の `.err` reducer は `{status: 0, message: "aborted", body: None}` で起動する。`HttpError` 形が abort と通信失敗の両方を覆う。`policy=latest` / `policy=latest-per-key` による自動キャンセルにも同じ正規化が適用される。`policy=debounce` のもとで新しい読み取りに置き換えられた読み取りでは、`.err` reducer は起動しない（[6.4.2](#_6-4-2-what-a-policy-does-with-a-running-request)）。`status: 0` は HTTP レスポンスが届かなかったことを表し（タイムアウトと通信失敗も同じ値を返す）、`HttpStatus` はこの値を許す（[標準ライブラリ §2.1.3](./stdlib.md#_2-1-3-domain-types-provided-by-the-standard-library)）ので、`HttpError` を保持する slot はそれを受け入れる。
 - `HttpError` の `body` は `Option(Text)` である。レスポンスが届き、その本文を読めたときは常に本文テキストの `Some` になる。2xx 以外のステータスと、本文を decode できない 2xx（[6.1.4](#_6-1-4-decoder-型)）がこれにあたる。空の本文は `None` ではなく `Some("")` である。`body` が `None` になるのは、レスポンスが届かなかったとき — 中断、キャンセル、タイムアウト、通信失敗、送れないリクエスト本文で、いずれも `status: 0` — と、レスポンスは届いたがその本文を読めなかったときである。後者のエラーは 2xx を含めレスポンス自身の `status` を保つので、2xx はリトライされない（[6.5](#_6-5-リトライ)）。ただし読み取りを止めたのがそのリクエスト自身のキャンセルかタイムアウトなら、ステータスにかかわらず上の `aborted` エラーになる。
 - cancel が作用するのは、その id が指す 1 つのリクエストだけである。同じ effect の他の進行中リクエストは実行を続け、それぞれの `.ok` / `.err` を届ける。
 - `queue` では、cancel はその id が指すエントリにだけ作用する。まだ待機中のエントリはキューから取り除かれ、そのリクエストは発行されず `.err` も起動しない。実行中のエントリは他の進行中リクエストと同じく abort され、キューは次のエントリへ進む。他のエントリはすべて本来どおり実行される。
 - `debounce` タイマーを待っている emit、またはそれが置き換えた emit の id で cancel すると、そのタイマーはクリアされ、まだ発行されていない待機中リクエストは発生せず `.err` も起動しない。これは emit の時点から成り立つ：emit が置き換えたリクエストをまだ解放している間、つまりそのタイマーが設定される前に、その解放の報告が実行する reducer（`app.error` の reducer など）が emit した cancel（[runtime §10.4.5](./runtime.md#_10-4-5-delivery-of-results)）は、そのタイマーが設定されないようにする。タイマーがすでに発火したリクエストはそれ自体が 1 つのリクエストであり、タイマーを待っている後続の emit の id で cancel しても実行を続ける。
 - `throttle` のウィンドウマーカーは **そのまま維持される**。ウィンドウを開いたリクエストはすでに launch 済み（その id、またはウィンドウが捨てた emit の id で cancel すると、その進行中リクエストが abort される）であり、マーカーを消すと直後の emit がウィンドウ終了前にレート制限をすり抜けてしまう。
+
+### 6.4.2 実行中のリクエストを policy がどう扱うか {#_6-4-2-what-a-policy-does-with-a-running-request}
+
+古いリクエストへの遅い応答は、新しいリクエストへの応答より後に届くことがある。同じ effect のリクエストがまだ実行中のときに emit が来ると、そのリクエストがどうなるかは policy が決める：
+
+| policy | 実行中のリクエストがどうなるか |
+|---|---|
+| 指定なし | 続く。両方が、応答の届いた順に結果を届ける。 |
+| `latest` | 読み取りでも書き込みでも abort される。その `.err` reducer が `aborted` で起動する。 |
+| `latest-per-key(k)` | 同じ key のリクエストは同上。別の key のものは続く。 |
+| `queue` | 続く。新しいリクエストは、それが終わってから始まる。 |
+| `debounce(d)` | **読み取り**は、新しいリクエストが launch されるときに abort され、その reducer はどれも起動しない。**書き込み**は続き、両方が結果を届ける。 |
+| `throttle(d)` | 続く。ウィンドウ内の新しい emit は捨てられ、ウィンドウの後なら両方が結果を届ける。 |
+| `once` | 続く。同じ入力の emit は捨てられ、別の入力の emit は自分の結果を届ける。 |
+
+読み取りとは、`http.get`、`storage.read`、`session.read`、`indexed.read`、`clipboard.read`、`geo.read` の effect である。それ以外の capability は、`kumiki.caps.json` で登録したものも含めて、すべて書き込みとして扱う。何かを変更するかもしれず、変更は、別の変更が続くからといって途中でやめてよいものではないからである。新しいリクエストが launch される前にプログラム自身がキャンセルした読み取りは、その時点で終わっている。[6.4.1](#_6-4-1-挙動) のとおり `.err` reducer が起動し、その id は新しいリクエストを指さない。
+
+したがって、入力しながら問い合わせる検索は `debounce` だけで書け、reducer で何も比べなくてよい：
+
+```kumiki
+slot query : Text = ""
+slot found : Text = ""
+
+effect search cap=http.get
+              in=Text
+              out=Result(Text, HttpError)
+              policy=debounce(300ms)
+              map-request={url: "/api/search", query: {"q": $1}, decode: Decoder.Text}
+
+reducer typed on=ui.input(Query)     do= emit search($event.value)
+reducer shown on=search.ok($text, _) do= found := $text
+
+tile Query = input(bind=query, type="search") {aria-label: "Search"}
+tile Home  = column(Query, text(found))
+
+app Search caps=[http.get] routes={"/" -> Home} init=[]
+```
+
+- 古いリクエストは、新しい emit までではなく、新しいリクエストが launch されるまで続く。まだ入力している間に届いた応答は表示され、タイマーが発火する前にキャンセルされた emit は、何も道連れにしない。
+- 置き換えられた読み取りは、タイマーの発火前に置き換えられた emit と同じ終わり方をする：`.ok` も `.err` も起動せず、`retry` の次の試行も行わず、その episode は `effect-cancel` を記録する（[runtime §10.5.1](./runtime.md#_10-5-1-structure-of-an-episode)）。
+- `http.post` で送る検索は書き込みとして扱われる。その reducer は、送ったときの入力で古い応答を見分ける：`reducer shown on=search.ok($text, $q) do= if $q == query then found := $text`。
+- 順序が問題になる書き込みには `queue` を使う。どちらも実行中の 2 つの debounce された書き込みがサーバに届く順序を、Kumiki は約束できない。
+
+動く例：[361-debounced-search](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/361-debounced-search.kumiki)。
 
 ---
 
@@ -412,13 +484,13 @@ effect loadUser cap=http.get
 
 行の必須のフィールドを欠くリクエストは [E0309](./errors.md#e0309-incomplete-request) である。そのまま送れば、ハンドラはキー `undefined` を読んで、一度も書かれていないキーと同じ `Ok(None)` を返すか、ページ自身のアドレスへリクエストしてしまう。`app.http` に `""` と書かれていない `base-url` があれば、`url` の無いリクエストは空の `url` と同じくベースそのものへ送られる（[6.3.1](#_6-3-1-injecting-global-headers)）ので、そこでは `url` を省ける。それ以外のフィールドは省ける。`storage.write` と `session.write` の必須のフィールドには、専用のエラー [E0308](./errors.md#e0308-not-a-storage-write) がある。
 
-フィールドが検査されるのは、リテラルがそれを名指す位置である：`map-request` のレコードそのもの、または `if` の分岐・`match` の腕・`let` の本体がそこに返すレコード（入れ子の深さは問わない）。テキストをキーに持つ map リテラルも同じオブジェクトになるので、その `Text` のキーも検査される。それ以外の方法で計算されるリクエスト — `fn` が返すもの、slot から読むもの、`$1` そのもの — は、`map-request` の無い effect の入力と同じく型に照らされる：必須のフィールドが型に無ければ E0309、別の型で宣言していれば [E0201](./errors.md#e0201-type-mismatch) であり、どちらもリクエストを与える式の位置で報告される。その型はほかの用途にも使われうるので、行に無いフィールドを持っていてもよい。型の分からないリクエストと、必須のフィールドを持ちうる `Map` は、ハンドラに任せる。
+フィールドが検査されるのは、リテラルがそれを名指す位置である：`map-request` のレコードそのもの、または `if` の分岐・`match` の腕・`let` の本体がそこに返すレコード（入れ子の深さは問わない）。テキストをキーに持つ map リテラルも同じオブジェクトになるので、その `Text` のキーも検査される。それ以外の方法で計算されるリクエスト — `fn` が返すもの、slot から読むもの、`$1` そのもの — は、`map-request` の無い effect の入力と同じく型に照らされる：必須のフィールドが型に無ければ E0309、別の型で宣言していれば [E0201](./errors.md#e0201-type-mismatch) であり、どちらもリクエストを与える式の位置で報告される。`Text` のように読むべきフィールドを持たない型は、行に必須のフィールドが無くても E0201 になる。その型はほかの用途にも使われうるので、行に無いフィールドを持っていてもよい。例外は、`geo.read` のように行に必須のフィールドが無く、`map-request` も無い effect である：`in=` のフィールドの綴りが、行にあって型に無いフィールドに近ければ E0215 になる。`{timout: Duration}` が `timeout` でないことを知らせるものが、ほかに無いからである。型の分からないリクエストと、必須のフィールドを持ちうる `Map` は、ハンドラに任せる。
 
 リテラルが `decode` を書く位置では、その値はフィールドの型 [`Decoder`](#_6-1-4-decoder-型) に照らされる：ハンドラはそれによって応答を decode し、どの decoder も組み立てていない値はどの decode も名指さない。別の型の値は [E0201](./errors.md#e0201-type-mismatch) であり、値の位置で報告される — `decode: "TEXT"`、`Text` の slot、`in=Text` での `$1` はいずれも `Expected Decoder but got Text` である。値はそれが書かれたスコープで読まれるので、そこで `let` や `match` の腕が束縛する名前はそこでの型を持つ。フィールドはそれぞれの capability の規則に照らされる：キーで読む `indexed.read` は保存されたレコードを読み、`Decoder.Text` も `Decoder.Bytes` もそれを読めない（[6.7.4](#_6-7-4-sessionstorage-indexeddb)）ので、そのどちらかを `decode` として、またはその分岐として書くと、これも E0201 の `Expected Decoder.Json(T) or Decoder.None but got Decoder.Text` になり、`map-request` の無い effect への `emit` の引数では E0202 になる。名前が保持するものは実行時に委ねられる。`indexed.read` のクエリの `range` は、どの型の `K` についても `Option(IndexRange(K))` に照らされ、メッセージはその `K` を `?` と書く（[6.7.4](#_6-7-4-sessionstorage-indexeddb)）：`in=Text` での `range: Some($1)` は、`$1` の位置で E0201 の `Expected IndexRange(?) but got Text` になる。リクエストの `headers` は、`app.http.headers` と同じく `Map(Text, Text)` に照らされ、報告する位置も同じである（[6.3.1](#_6-3-1-injecting-global-headers)）：map リテラルの `Text` でないキーや値はそれが書かれた位置で、それ以外の `Map(Text, Text)` でない値はその値の位置で E0201 になる。キーを裸で書いたレコードも後者であり、`headers: {Content-Type: "text/csv"}` は `Expected Map(Text, Text) but got {Content-Type: Text}` で、map は `{"Content-Type": "text/csv"}` である。`query` も同じく `Map(Text, Text)` に照らされるので、数値はそのテキストで書き（`{"page": $1.show}`）、組み立て済みのクエリ文字列は `url` に書く：`query: "a=b"` は E0201 になる。`url` は `Text` に照らされ、`Url` など `Text` の上に作った型はこれに当たる。`storage.read` と `session.read` の `key` と、`indexed.*` のリクエストの `store` も `Text` に、クエリの `index` は `Option(Text)` に照らされる。`indexed.*` のリクエストの `key` は型を検査されない：ストアが何をキーにしているかで決まる（[6.7.4](#_6-7-4-sessionstorage-indexeddb)）。`map-request` の無い effect の入力はリクエストそのものなので、その `in=` のレコードが宣言するこれらのフィールドも同じ型に照らされる：`http.get` での `in={url: Text, headers: Map(Text, Int)}` は、その `Map(Text, Int)` の位置で E0201 になる。`storage.write` と `session.write` の `key` は、書かれていて `Text` でなければならず、そうでなければ [E0308](./errors.md#e0308-not-a-storage-write) になる。`body` と `value` は型を検査されない。
 
 `.ok` は decoder が渡すものを `out=` の宣言する型で束縛するので、リテラルが書く decoder は effect の `out=` とも照合される。`decode: Decoder.Bytes` に対する `out=Result(Text, HttpError)` は、decoder の位置で [E0310](./errors.md#e0310-wrong-answer-type) になる。リクエストを生むどの分岐の decoder も、`map-request` を持たない effect への `emit` の引数に書いた decoder も同じである。名前が持つ decoder と、`fn` が組み立てるリクエストは照合しない。
 
-行の無い capability にはリクエストのスキーマが無く、その `map-request` はホスト provider が読むものを何でも組み立ててよい：カスタム capability と、それ以外の標準 capability（`nav.*`・`log.write` など）がこれに当たり、その宣言した effect は provider に届き、組み込みハンドラには届かない。`http.cancel` は `map-request` そのものを取らない（[E0303](./errors.md#e0303-invalid-cancel-target)）。
+`nav.push`・`nav.replace`・`notification.show`・`clipboard.write`・`geo.read` のリクエストも、[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities) が示すフィールドと同じように照合される。それ以外の capability にはリクエストのスキーマが無く、その `map-request` はホスト provider が読むものを何でも組み立ててよい：カスタム capability と、ホストの provider が必要な標準 capability がこれに当たる。`http.cancel` は `map-request` そのものを取らない（[E0303](./errors.md#e0303-invalid-cancel-target)）。
 
 ---
 
@@ -466,7 +538,7 @@ effect storage-clear  cap=storage.write
 
 read の decoder は、[6.1.4](#_6-1-4-decoder-型) がレスポンス本文を読むのと同じように保存されたテキストを読む。`Decoder.Json(T)` と、`decode` を持たない（または `decode` が `null` の）read は次の段落のとおり保存形をデコードする。`Decoder.Text` は保存されたテキストをそのまま渡すので、タグ付き形式で保存された値は先頭の `~` ごと読まれる。`Decoder.Bytes` は保存されたテキストの UTF-8 のバイトを渡す。`Decoder.None` は `Unit` を渡す。つまり `Decoder.None` の read はキーがあるかどうかだけを答える。ただし `Decoder.Bytes` は、タグ付き形式の単独の `Bytes`（`storage-write` が `Bytes` に対して保存する形）だけは、それが保持するバイトとして読む（`~{"$bytes":"aGk="}` は `hi` の2バイト）。したがって書いた `Bytes` は `Decoder.Bytes` でそのまま読み戻せる。それ以外のテキストは、タグ付きかどうかにかかわらず、デコードできないタグ付きテキストも含めてその UTF-8 として読む。キーが無ければ decoder にかかわらず `Ok(None)` である。`Bytes` を除き、`storage-write` が書いたもの（JSON またはタグ付き形式）は `Decoder.Json` で読み戻す。それが書いた `Text` を `Decoder.Text` で読むと、引用符を含むその JSON（`"dark"`）になる。別の書き手がプレーンテキストで保存したもの（`dark`）は `Decoder.Text` で読む。どの decoder でもない `decode` は、それを示す `Text` を値とする `.err` になる。
 
-`Decoder.Json(T)` と `decode` を持たない read は、保存されたテキストをその形式に従ってデコードする。タグ付き形式では、`$` 1つで始まるキーを持つオブジェクトはタグそのものでなければならない。パディング付きの標準 base64 を持つ `{"$bytes": …}` か、`"NaN"`・`"Infinity"`・`"-Infinity"`・`"-0"` のいずれかを持つ `{"$float": …}` で、ほかのキーは持たない。JSON でない保存テキストや、タグの位置にそれ以外のものがあるタグ付きテキストはデコードできず、read はキーとストレージを示す `decode failed:` で始まる `Text` を値とする `.err` になる。read の `Decoder.Json(T)` がデコードした値を拒否した場合（レスポンスと同じく [6.1.4](#_6-1-4-decoder-型) の検査）も、read は `decode failed:` で始まる `Text` を値とする `.err` になる。したがって、古いビルドが書いた、あるいは手で編集された、いまの型が拒否する storage は、`.err` reducer が扱える失敗としてプログラムに届く。reducer の batch が書き込みを拒否する `.ok` にはならない（[§10.3.3](./runtime.md#_10-3-3-batching)）。そうなると、その reducer でロード状態を終えるアプリはロード画面のまま止まる。
+`Decoder.Json(T)` と `decode` を持たない read は、保存されたテキストをその形式に従ってデコードする。タグ付き形式では、`$` 1つで始まるキーを持つオブジェクトはタグそのものでなければならない。パディング付きの標準 base64 を持つ `{"$bytes": …}` か、`"NaN"`・`"Infinity"`・`"-Infinity"`・`"-0"` のいずれかを持つ `{"$float": …}` で、ほかのキーは持たない。JSON でない保存テキストや、タグの位置にそれ以外のものがあるタグ付きテキストはデコードできず、read はキーとストレージを示す `decode failed:` で始まる `Text` を値とする `.err` になる。read の `Decoder.Json(T)` がデコードした値を拒否した場合（レスポンスと同じく [6.1.4](#_6-1-4-decoder-型) の検査）も、read は `decode failed:` で始まる `Text` を値とする `.err` になる。したがって、古いビルドが書いた、あるいは手で編集された、いまの型が拒否する storage は、`.err` reducer が扱える失敗としてプログラムに届く。reducer の batch が書き込みを拒否する `.ok` にはならない（[§10.3.3](./runtime.md#_10-3-3-batching)）。そうなると、その reducer でロード状態を終えるアプリはロード画面のまま止まる。値を保存したあとに型へ足したフィールドも、既定値がなければ値を拒否する原因になる（[6.8.4](#_6-8-4-when-a-stored-type-changes)）。
 
 `Decoder.Json(T)` が受け入れた値は、`T` が宣言するものだけを持ってプログラムに届き（[6.1.4](#_6-1-4-decoder-型)）、保存されたテキストは書き込みが置き換えるまですべてのキーを保つ。したがって、書いたときより狭い `T` で読んだ値を書き戻すと、`T` が宣言しないキーを持たずに保存される。フィールドを落とした `T` を持つ後のビルドが、古いビルドの保存した値を読む場合がそうである。そのキーはストレージから消え、それを知らせるものはない。`decode` を持たない read は、すべてのキーを含めて保存されたとおりの値を渡す。
 
@@ -474,14 +546,15 @@ read の decoder は、[6.1.4](#_6-1-4-decoder-型) がレスポンス本文を�
 
 ### 6.7.3 例
 
-```kumiki snippet
-slot todos : Map(TodoId, Todo) = {}
+保存はキーの下に値全体を書くので、そこにあるものをすべて置き換える。そこにあるのは、ロードが読めなかった値かもしれない：以前のリリースが別の型で保存した値や、手で編集された値である。そのロードのあと空の状態で始めるプログラムは、最初の保存でそれを失う。そのため、ロードが成功するまで保存につながるものをページに出さない。ロードが失敗したあとに最初からやり直すかどうかは、ユーザだけが決める：
 
-effect saveTodos cap=storage.write
-                 in=Map(TodoId, Todo)
-                 out=Result(Unit, Text)
-                 policy=debounce(300ms)
-                 map-request={key: "todos", value: $1}
+```kumiki
+type TodoId = nominal Text where uuid
+type Todo   = {id: TodoId, text: Text, done: Bool}
+type Load   = Loading | Ready | Unreadable(Text)
+
+slot todos : Map(TodoId, Todo) = {}
+slot load  : Load              = Loading
 
 effect loadTodos cap=storage.read
                  in=Unit
@@ -489,19 +562,35 @@ effect loadTodos cap=storage.read
                  policy=once
                  map-request={key: "todos", decode: Decoder.Json(Map(TodoId, Todo))}
 
-reducer boot
-    on=app.start
-    do= emit loadTodos()
+effect saveTodos cap=storage.write
+                 in=Map(TodoId, Todo)
+                 out=Result(Unit, Text)
+                 policy=debounce(300ms)
+                 map-request={key: "todos", value: $1}
 
-reducer todosLoaded
-    on=loadTodos.ok($maybeMap, _)
-    do= todos := $maybeMap.get-or({})
+reducer todosLoaded on=loadTodos.ok($saved, _) do= todos := $saved.get-or({})
+                                                   load  := Ready
+reducer todosUnread on=loadTodos.err($why, _)  do= load := Unreadable($why)
+reducer startOver   on=ui.click(StartOverBtn)  do= load := Ready
+reducer toggle      on=ui.click(TodoCheck)     do= todos[$el.todoId].done := not todos[$el.todoId].done
+                                                   emit saveTodos(todos)
 
-reducer onChange
-    on=ui.click(TodoRow)
-    do= ...
-        emit saveTodos(todos)
+tile TodoCheck in=TodoId = check(value=todos[$1].done, aria-label=todos[$1].text) {todoId: $1}
+tile StartOverBtn = button(text="Start with an empty list")
+
+tile App
+    = match load with
+        | Loading         -> spinner()
+        | Ready           -> column(for id in todos.keys TodoCheck(id) {key: id.show})
+        | Unreadable(why) -> column(text("The saved todos could not be read: " + why), StartOverBtn)
+
+app Todos
+    caps   = [storage.read, storage.write]
+    routes = {"/" -> App}
+    init   = [loadTodos()]
 ```
+
+保存されている値は、`startOver` が走って保存が続くまで元のままである。型で読むのに失敗を受け取る reducer がない read は [W0229](./errors.md#w0229-unhandled-read-failure-warning) になる。
 
 ### 6.7.4 sessionStorage / IndexedDB
 
@@ -553,9 +642,13 @@ app App
 ### 6.8.1 起動時ロード
 
 ```kumiki fragment
-reducer boot on=app.start do= emit loadAll()
-reducer loaded on=loadAll.ok($data, _) do= state := $data
+reducer boot   on=app.start            do= emit loadAll()
+reducer loaded on=loadAll.ok($data, _) do= state := $data.get-or(empty())
+                                           load  := Ready
+reducer unread on=loadAll.err($why, _) do= load := Unreadable($why)
 ```
+
+保存につながるものは、`load` が `Ready` の間だけ表示する（[6.7.3](#_6-7-3-例)）。
 
 ### 6.8.2 変更を debounce で保存
 
@@ -572,26 +665,131 @@ reducer afterChange
         emit save(todos)
 ```
 
-### 6.8.3 楽観的更新 + サーバ同期
+ページを閉じるか再読み込みする直前、またはアプリを dispose する直前の 300 ms 以内の変更も保存される。待機中のストレージ書き込みは、アプリが止まるときに launch される（[ランタイム §10.4.3](./runtime.md#_10-4-3-policy-処理)）。待機中の `http.*` リクエストは、そのとき送られない。
+
+### 6.8.3 楽観的更新 + サーバ同期 {#_6-8-3-楽観的更新-サーバ同期}
 
 ```kumiki fragment
+type TodoId = nominal Text where uuid
+type Saving = Pending | Saved | Failed
+type Todo   = {id: TodoId, text: Text, done: Bool, saving: Saving}
+
+slot todos : Map(TodoId, Todo) = {}
+slot draft : Text              = ""
+
+effect createOnServer cap=http.post
+                      in={text: Text, clientId: TodoId}
+                      out=Result({id: TodoId, text: Text, done: Bool}, HttpError)
+                      map-request={
+                          url: "/api/todos",
+                          body: Json({text: $1.text}),
+                          decode: Decoder.Json({id: TodoId, text: Text, done: Bool})
+                      }
+
 reducer addOptimistic
     on=ui.submit(NewTodoForm)
-    do= let id = TodoId.fresh()
-        todos[id] := {id, text=draft, done=false, pending=true}
+    do= let id   = TodoId.fresh()
+        let text = draft
+        todos[id] := {id: id, text: text, done: false, saving: Pending}
         draft := ""
-        emit createOnServer({text: draft, clientId: id.show})
+        emit createOnServer({text: text, clientId: id})
 
 reducer addOk
-    on=createOnServer.ok($serverTodo, $clientId)
-    do= todos := todos.remove(TodoId.parse($clientId).get-or(""))
-        todos[$serverTodo.id] := $serverTodo
+    on=createOnServer.ok($saved, $sent)
+    do= todos := todos.remove($sent.clientId)
+        todos[$saved.id] := {id: $saved.id, text: $saved.text, done: $saved.done, saving: Saved}
 
 reducer addErr
-    on=createOnServer.err($e, $clientId)
-    do= todos := todos.remove(TodoId.parse($clientId).get-or(""))
-        emit toast({kind: "error", text: "Failed to save"})
+    on=createOnServer.err(_, $sent)
+    do= todos[$sent.clientId].saving := Failed
+
+reducer addAgain
+    on=ui.click(TryAgain)
+    do= todos[$el.todoId].saving := Pending
+        emit createOnServer({text: todos[$el.todoId].text, clientId: $el.todoId})
+
+tile NewTodoForm = form(
+    row(
+        input(bind=draft, required=true) {id: "draft", aria-label: "New todo"},
+        button(text="Add", type="submit")
+    ) {gap: "sm"}
+)
+
+tile TryAgain in=Todo = button(text="Try again") {todoId: $1.id, aria-label: "Try again: " + $1.text}
+
+tile TodoRow in=Todo = row(
+    text($1.text),
+    when($1.saving == Pending, text("saving")),
+    when($1.saving == Failed, row(text("not saved") {color: "danger"}, TryAgain($1)) {gap: "sm"})
+) {gap: "sm"}
 ```
+
+- 結果の 2 つ目の引数 `$sent` は、effect に渡した入力の全体である。`$sent.clientId` で行を見つけるので、保存の応答がどの順に届いても、それぞれ自分の行に当たる。
+- reducer は、自分がすでに書いた値を読む。`draft := ""` の次の行では `draft` は `""` なので、テキストを先に `let` で取っておき、行とリクエストの両方に渡す。
+- 保存に失敗した行は、印と、もう一度送るボタンを付けてリストに残す。いくつ失敗してもテキストは失われず、入力欄は入力中のもののために空けておける。
+
+動作する例：[340-optimistic-update](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/340-optimistic-update.kumiki)。
+
+### 6.8.4 保存した型が変わるとき {#_6-8-4-when-a-stored-type-changes}
+
+あるリリースが保存した値は、それ以降のすべてのリリースの型で読まれる。
+
+| 変更 | 書くこと |
+|---|---|
+| フィールドを足す | フィールドの[既定値](./language.md#a-field-s-default) `starred: Bool = false`、または `Option` |
+| フィールドを消す | なし：型が宣言しないキーは、値を読むときに落とされる |
+| フィールドの名前か型を変える、または述語を狭くする | 新しい型には別のキーを使い、そこに何もなければ古いキーを古い型で読む |
+
+古い型は別の名前でプログラムに残し、`fn` で新しい型に変える：
+
+```kumiki
+type TodoId = nominal Text where uuid
+type State  = Open | Finished
+type Todo   = {id: TodoId, text: Text, state: State}
+type TodoV1 = {id: TodoId, text: Text, done: Bool}
+type Load   = Loading | Ready | Unreadable(Text)
+
+slot todos : Map(TodoId, Todo) = {}
+slot load  : Load              = Loading
+
+effect loadTodos   cap=storage.read
+                   in=Unit
+                   out=Result(Option(Map(TodoId, Todo)), Text)
+                   map-request={key: "todos.v2", decode: Decoder.Json(Map(TodoId, Todo))}
+
+effect loadTodosV1 cap=storage.read
+                   in=Unit
+                   out=Result(Option(Map(TodoId, TodoV1)), Text)
+                   map-request={key: "todos", decode: Decoder.Json(Map(TodoId, TodoV1))}
+
+fn fromV1(t: TodoV1) -> Todo
+   = {id: t.id, text: t.text, state: if t.done then Finished else Open}
+
+reducer todosLoaded   on=loadTodos.ok($saved, _)   do=
+    match $saved with
+      | Some(ts) -> { todos := ts; load := Ready }
+      | None     -> emit loadTodosV1()
+reducer todosLoadedV1 on=loadTodosV1.ok($saved, _) do= todos := $saved.get-or({}).map(fromV1($2))
+                                                       load  := Ready
+reducer todosUnread   on=loadTodos.err($why, _)    do= load := Unreadable($why)
+reducer todosUnreadV1 on=loadTodosV1.err($why, _)  do= load := Unreadable($why)
+
+tile App
+    = match load with
+        | Loading         -> spinner()
+        | Ready           -> column(
+                               text(todos.size.show + " todos"),
+                               for t in todos.values
+                                 text(t.text + ": " + t.state.show) {key: t.id.show})
+        | Unreadable(why) -> text("The saved todos could not be read: " + why)
+
+app Todos
+    caps   = [storage.read]
+    routes = {"/" -> App}
+    init   = [loadTodos()]
+```
+
+古いキーはそのまま残るので、以前のリリースに戻しても値が見つかる。保存は [6.7.3](#_6-7-3-例) のように書き、新しいキーに書く。
 
 ---
 

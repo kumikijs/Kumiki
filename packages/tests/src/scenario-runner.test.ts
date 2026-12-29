@@ -180,14 +180,14 @@ describe("a debounced effect", () => {
       freshRoot(),
       {
         steps: [
-          { expect: { noErrors: true, state: { ready: true } } },
+          { expect: { noErrors: true, state: { load: { _tag: "Ready" } } } },
           {
             do: { fill: "textarea", value: "buy milk" },
             expect: { noErrors: true, state: { text: "buy milk", status: "saved" } },
           },
         ],
         effects: {
-          loadText: [{ outcome: "err", value: "SecurityError" }],
+          loadText: [{ outcome: "ok", value: { _tag: "None" } }],
           saveText: [{ outcome: "ok" }],
         },
       },

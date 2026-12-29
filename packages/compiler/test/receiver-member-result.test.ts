@@ -356,12 +356,41 @@ describe("what stays undecidable", () => {
     expect(codesOf(withSink("Text", "$event.head"))).toEqual([]);
   });
 
-  it("says nothing about a fold from `{}`, the empty Map and the empty Set alike", () => {
-    expect(codesOf(withSink("Text", "xs.fold({}, $2)"))).toEqual([]);
+  // A record meant in place of a name nothing has may have a field of a member's name.
+  it.each([
+    ["ordr.floor", "E0103"],
+    ["ordr.floor()", "E0103"],
+    ["bare.nope.floor", "E0108"],
+    ["Bare.floor", "E0116"],
+    ["let q = ordr in q.floor", "E0103"],
+    ["let q = ordr in let r = q in r.floor", "E0103"],
+  ])("leaves %s to the one report of its receiver, %s", (expr, code) => {
+    const src = withSink("Text", expr);
+    expect(codesOf(`type Bare = {a: Int}\n${src}\nslot bare : Bare = {a: 1}`)).toEqual([code]);
   });
 
-  it("pow stays undecidable", () => {
-    expect(codesOf(withSink("Text", "xs.length.pow(2)"))).toEqual([]);
+  it("leaves a name bound to such a receiver to it as well", () => {
+    const src = (body: string) =>
+      codesOf(withButtonApp(`slot t : Text = ""\nreducer r on=ui.click(B) do= ${body}`));
+    expect(src("let q = ordr\n        t := q.floor")).toEqual(["E0103"]);
+    expect(src("for q in ordrs { t := q.floor }")).toEqual(["E0103"]);
+    expect(src("let q = ordr\n        let q = [].head.get\n        t := q.floor")).toEqual([
+      "E0103",
+      "E0201",
+    ]);
+  });
+
+  // What has these members gives them one type, whichever it is.
+  it.each([
+    ["Int", "$event.show"],
+    ["Int", "$event.show()"],
+    ["Text", "$event.floor"],
+    ["Text", "$event.to-ms"],
+    ["Text", "$event.pow(2)"],
+    ["Text", "{total: [].head.get}.total.pow(2)"],
+    ["Text", "[].head.get.pow(2)"],
+  ])("types a member of an undecided receiver that is of one type: a %s refuses %s", (sink, expr) => {
+    expect(codesOf(withSink(sink, expr))).toEqual(["E0201"]);
   });
 });
 
@@ -446,5 +475,42 @@ describe("what must keep compiling", () => {
 reducer a on=ui.click(B) do= n := m.get("k").get-or(xs.length)`);
     const r = compile(src, { runtimeSpecifier: "./runtime.js" });
     expect(r.kind).toBe("ok");
+  });
+});
+
+describe("show on a record", () => {
+  const written = (type: string, slot: string, expr: string) =>
+    codesOf(`type Bare = {a: Int, name: Text}
+type Own = {show: Int}
+${withButtonApp(`slot bare : Bare = {a: 1, name: "x"}
+slot own : Own = {show: 3}
+slot ${slot} : ${type} = ${type === "Int" ? "0" : '""'}
+fn bump(k: Int) -> Int = k + 1
+reducer r on=ui.click(B) do= ${slot} := ${expr}`)}`);
+
+  it.each([
+    "bare.show",
+    "bare.show()",
+    "Bare.show(bare)",
+    "{a: 1}.show",
+  ])("%s is a Text", (expr) => {
+    expect(written("Text", "t", expr)).toEqual([]);
+    expect(written("Int", "n", expr)).toEqual(["E0201"]);
+    expect(written("Int", "n", `bump(${expr})`)).toEqual(["E0201"]);
+    expect(written("Int", "n", `${expr}.length`)).toEqual([]);
+  });
+
+  it("is the field a record declares by that name", () => {
+    expect(written("Int", "n", "own.show")).toEqual([]);
+    expect(written("Text", "t", "own.show")).toEqual(["E0201"]);
+  });
+
+  it.each([
+    ["bare.nope", "E0108"],
+    ["bare.floor", "E0108"],
+    ["bare.floor()", "E0108"],
+    ["bare.nope()", "E0801"],
+  ])("%s, no field and no member, is one %s", (expr, code) => {
+    expect(written("Text", "t", expr)).toEqual([code]);
   });
 });

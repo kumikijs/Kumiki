@@ -488,6 +488,37 @@ slot draft  : Option(Entry) = None`);
   }
 });
 
+describe("a gate asked about one entry", () => {
+  const ask = (slot: string, v: unknown, focus: PathSegment[]) =>
+    defined(meta(slot).refineFailure, `slot "${slot}"'s failure reader`)(v, focus)?.path;
+
+  it.each<[string, string, unknown, PathSegment, unknown[]]>([
+    ["a List", "tags", ["too long", "too long"], { at: 1 }, [1]],
+    ["a Map", "byId", { "1": "too long", "2": "too long" }, { at: 2 }, [{ entry: 2 }]],
+    [
+      "a Map a reducer adds a key to",
+      "byId",
+      { "-1": "a", "-2": "b" },
+      { at: -2, put: true },
+      [{ key: -2 }],
+    ],
+    ["a Set", "nums", { "-1": true, "-2": true }, { at: -2, put: true }, [{ member: -2 }]],
+  ])("names that entry's failure alone in %s", (_in, slot, v, step, path) => {
+    expect(ask(slot, v, [step])).toEqual(path);
+  });
+
+  it.each<[string, string, unknown, PathSegment]>([
+    ["a List whose other element fails", "tags", ["too long", "ok"], { at: 1 }],
+    ["a Map whose other entry fails", "byId", { "1": "too long", "2": "b" }, { at: 2, put: true }],
+    ["a Map that no longer has it", "byId", { "-1": "too long" }, { at: 2, put: true }],
+    ["a Set that no longer has it", "nums", { "-1": true }, { at: 2, put: true }],
+    // What a control is bound to: its key was there before, and the control cannot change it.
+    ["an entry of a Map under a key that fails", "byId", { "-1": "a" }, { at: -1 }],
+  ])("takes %s", (_what, slot, v, step) => {
+    expect(ask(slot, v, [step])).toBeUndefined();
+  });
+});
+
 describe("a gate asked about a path into a program's own union", () => {
   const UNIONS = program(`type Post     = {title: Text where nonempty, body: Text where nonempty}
 type Draft    = Some(Post) | None
@@ -594,5 +625,87 @@ describe("a gate asked about a path with an index step", () => {
 
   it("checks a Set member whole whatever the index, as no index names one", () => {
     expect(at("nums", [-1], [{ at: 0 }])?.path).toEqual([{ member: -1 }]);
+  });
+});
+
+describe("a gate that lets the declared default back in", () => {
+  const DEFAULTS = program(`type Contact = {email: Text where email, age: Int where between(1, 120)}
+type Lookup  = Pending | Found(Text where nonempty) | Pair(Int, Int where positive)
+type Box(T)  = {v: T}
+type Blank   = Text where nonempty
+type Handle  = nominal Blank where len-gt(2)
+
+slot form   : Contact                         = {email: "", age: 0}
+slot look   : Lookup                          = Found("")
+slot two    : Lookup                          = Pair(0, 0)
+slot tags   : List(Text where nonempty)       = ["", "a"]
+slot uniq   : Set(Text where nonempty)        = [""]
+slot opt    : Option(Contact)                 = Some({email: "", age: 0})
+slot res    : Result(Text where nonempty, Text where email) = Err("")
+slot pair   : Tuple(Text, Int where negative) = ("a", 0)
+slot byId   : Map(Int where positive, Text where nonempty) = {0: "", 1: "", 2: "b"}
+slot box    : Box(Contact)                    = {v: {email: "", age: 0}}
+slot handle : {h: Handle}                     = {h: ""}`);
+
+  let loaded: Record<string, SlotMeta>;
+  beforeAll(async () => {
+    loaded = await load(DEFAULTS);
+  }, 30_000);
+
+  const failure = (slot: string, v: unknown, at?: PathSegment[]) => {
+    const { refineFailure, value } = defined(loaded[slot], `slot "${slot}"`);
+    return defined(refineFailure, `slot "${slot}"'s failure reader`)(v, at, value)?.path;
+  };
+
+  const ERR = (x: unknown) => ({ _tag: "Err", _0: x });
+  const SOME = (x: unknown) => ({ _tag: "Some", _0: x });
+  const ada = { email: "ada@example.com", age: 36 };
+
+  it.each<[string, string, unknown]>([
+    ["a record's fields", "form", { email: "", age: 0 }],
+    ["one field of a record, beside another filled in", "form", { ...ada, age: 0 }],
+    ["a variant's payload", "look", { _tag: "Found", _0: "" }],
+    ["a payload by its position", "two", { _tag: "Pair", _0: 5, _1: 0 }],
+    ["an element at the same index", "tags", ["", "b", "c"]],
+    ["a member", "uniq", { "": true, a: true }],
+    ["a record in an Option", "opt", SOME({ ...ada, email: "" })],
+    ["a Result's Err", "res", ERR("")],
+    ["a tuple's item", "pair", ["b", 0]],
+    ["a key, and the value under it", "byId", { 0: "", 5: "x" }],
+    ["a field under a generic", "box", { v: { ...ada, email: "" } }],
+    ["a value every predicate of its chain refuses", "handle", { h: "" }],
+  ])("passes %s", (_, slot, v) => {
+    expect(failure(slot, v)).toBeUndefined();
+  });
+
+  it.each<[string, string, unknown, unknown[]]>([
+    ["what the default holds in another field", "form", { ...ada, age: 0.5 }, ["age"]],
+    ["the first field that is not the default's", "form", { email: "", age: 200 }, ["age"]],
+    [
+      "a payload of another variant",
+      "look",
+      { _tag: "Pair", _0: 0, _1: 0 },
+      [{ variant: "Pair", payload: 1 }],
+    ],
+    ["an element at another index", "tags", ["a", ""], [1]],
+    ["a value under another key", "byId", { 2: "" }, [{ entry: 2 }]],
+    ["a key the default lacks", "byId", { [-1]: "x" }, [{ key: -1 }]],
+    [
+      "a Result's Ok, where the default is an Err",
+      "res",
+      { _tag: "Ok", _0: "" },
+      [{ variant: "Ok" }],
+    ],
+    ["a field that is missing", "form", { age: 0 }, ["email"]],
+  ])("still refuses %s", (_, slot, v, path) => {
+    expect(failure(slot, v)).toEqual(path);
+  });
+
+  it("judges one bind path the same way", () => {
+    expect(failure("form", { email: "", age: 200 }, ["email"])).toBeUndefined();
+    expect(failure("form", { email: "nope", age: 0 }, ["email"])).toEqual(["email"]);
+    expect(failure("opt", SOME({ email: "", age: 0 }), [{ get: true }, "email"])).toBeUndefined();
+    expect(failure("byId", { 1: "", 2: "" }, [{ at: 1 }])).toBeUndefined();
+    expect(failure("byId", { 1: "", 2: "" }, [{ at: 2 }])).toEqual([{ entry: 2 }]);
   });
 });

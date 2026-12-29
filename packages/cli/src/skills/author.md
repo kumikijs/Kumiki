@@ -32,7 +32,7 @@ another language. `text` and `heading` show their first argument, a container (`
 # A comment runs from `#` to the end of its line. Conditions combine with `&&`, `||` and `not`.
 type TodoId = nominal Text
 type Todo   = {id: TodoId, title: Text, done: Bool}
-type Load   = Loading | Ready | Failed(Text)
+type Load   = Loading | Ready | Unreadable(Text)
 
 slot todos : Map(TodoId, Todo) = {}
 slot draft : Text              = ""
@@ -48,9 +48,11 @@ effect saveTodos cap=storage.write
                  policy=debounce(300ms)
                  map-request={key: "todos", value: $1}
 
+# A save replaces everything stored, so nothing that saves is shown before the load succeeds.
 reducer loaded on=loadTodos.ok($saved, _) do= todos := $saved.get-or({})
                                               load  := Ready
-reducer failed on=loadTodos.err($why, _)  do= load := Failed($why)
+reducer unread on=loadTodos.err($why, _)  do= load := Unreadable($why)
+reducer reset  on=ui.click(ResetBtn)      do= load := Ready
 reducer add    on=ui.submit(AddForm)      do= if not draft.trim.is-empty then {
                                                 let id = TodoId.fresh()
                                                 todos[id] := {id, title=draft.trim, done=false}
@@ -64,13 +66,13 @@ tile AddForm  = form(row(input(bind=draft, placeholder="New todo", aria-label="N
                          button(text="Add", type="submit")))
 tile TodoList = column(for id in todos.keys
                          row(Check(id), text(todos[id].title)) {key: id.show})
+tile ResetBtn = button(text="Start with an empty list")
 tile App      = column(
                   heading("Todos"),
-                  AddForm,
                   match load with
-                    | Loading     -> spinner()
-                    | Ready       -> TodoList
-                    | Failed(why) -> text(why) {color: "danger"})
+                    | Loading         -> spinner()
+                    | Ready           -> column(AddForm, TodoList)
+                    | Unreadable(why) -> column(text(why) {color: "danger"}, ResetBtn))
 
 app Todos
     caps   = [storage.read, storage.write]
@@ -145,8 +147,17 @@ kumiki rename app.kumiki slot.draft title  # the definition and every reference 
 ```
 
 Edit the file directly, or one definition at a time with `kumiki replace` / `add` / `remove`, which
-refuse a change that leaves the program with an error. Those verbs and `rename` record each change
-in an op log beside the source (`app.kumiki.kumiki-ops.jsonl`); `kumiki spec ai-edit` describes them.
+refuse a change that adds an error to the program and list the errors that were already there. When
+two definitions have to change together (a slot's type and the reducer that writes it), put one op
+on each line of a file and apply them as one write, `kumiki patch apply app.kumiki ops.jsonl`:
+
+```jsonl
+{"op": "replace", "layer": "slot", "name": "n", "body": "Bool = false"}
+{"op": "replace", "layer": "reducer", "name": "inc", "body": "on=ui.click(B) do= n := not n"}
+```
+
+Those verbs and `rename` record each change in an op log beside the source
+(`app.kumiki.kumiki-ops.jsonl`); `kumiki spec ai-edit` describes them.
 Then verify as above: the scenario that passed before the change has to pass after it.
 
 ## Idioms that trip people up
@@ -167,9 +178,28 @@ Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` exp
   with a `match`.
 - **A `fn` reads no slot** (`E0305`); pass the value in as an argument.
 - **Records are updated by copy**: `profile.copy(age = profile.age + 1)`.
+- **The policy of an effect decides which answer wins.** A search sent as the user types is an
+  `http.get` effect with `policy=debounce(300ms)`, emitted on `ui.input`: a request that still runs
+  when the next one goes out is aborted and reaches no reducer, so `.ok` compares nothing. `latest`
+  waits for nothing, and runs `.err` with `aborted` for the request it replaces. `debounce` never
+  aborts a write; `queue` keeps writes in order. `kumiki spec http` has the table, under "What a
+  policy does with a running request".
 - **Duration literals** (`300ms`, `5s`, `1m`; there is no `h`) are written in effect policies,
   `retry=` and `timer(…)`; in an expression, use `Duration.h(1)`.
+- **A list by key** is `todos.to-map($1.id)`, in lists by key `todos.group-by($1.status)`, and its
+  distinct values `todos.map($1.tag).to-set`; none of them needs a loop.
 - **Lambdas** use positional binders: `$1`, `$2` (`$2` is the value when iterating a `Map`).
+- **Write a type for the JSON the API has.** `Decoder.Json(T)` reads `null` or a missing field as
+  the `None` of an `Option`, and the string `"Admin"` as a variant that carries nothing. For
+  `{"type": "Email", "address": "…"}`, name the key on the type:
+  `type Contact tag="type" = Email({address: Text}) | Phone({number: Text})`. `body: Json(v)` sends
+  the same forms.
+- **A stored value is read by the types of every later release** (`W0229`). Give a field you add to
+  a stored type a default for the values that lack it, `starred: Bool = false`: `Decoder.Json` reads
+  it, and a record literal still writes every field. A renamed field or a changed type needs a new
+  key; `kumiki spec http` has the recipe under "When a Stored Type Changes". What the type still
+  refuses is the load's `.err`: show it, and save nothing until the user starts over, as the program
+  above does.
 - **A password or a token goes in a `volatile` slot** (`slot password : Text volatile = ""`): the
   episode log hides its text, and a hot reload drops it.
 - **Events**: a `ui.*` reducer reads `$el` / `$event`, one record: the element's data props, and
@@ -180,4 +210,27 @@ Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` exp
 - **Form validation lives in the type.** Put the rule on the slot or record field
   (`Text where nonempty`, `Int where between(13, 120)`), bind the input, and show
   `error(field=…)` beside it; the form's `ui.submit` reducer runs only when every bound field
-  passes.
+  passes. The slot's default may be empty all the same, and a write may always put it back, so the
+  reducer that adds also clears:
+
+  ```kumiki
+  type Member = {name: Text where nonempty, email: Text where email}
+  slot members : List(Member) = []
+  slot draft   : Member       = {name: "", email: ""}
+
+  reducer add on=ui.submit(MemberForm) do= members := members.push(draft)
+                                           draft   := {name: "", email: ""}
+
+  tile MemberForm = form(
+      input(bind=draft.name,  placeholder="Name",  aria-label="Name"),  error(field=draft.name),
+      input(bind=draft.email, placeholder="Email", aria-label="Email"), error(field=draft.email),
+      button(text="Add", type="submit"))
+  tile App = column(MemberForm, for m in members text(m.name)) {pad: "lg", gap: "md"}
+  app Members
+      caps   = []
+      routes = {"/" -> App, "/404" -> App}
+      init   = []
+  ```
+
+  Any other literal the rules refuse is `E0247`. An empty row in `members` is one of those: write
+  it in `draft`, and add it when the form is submitted.

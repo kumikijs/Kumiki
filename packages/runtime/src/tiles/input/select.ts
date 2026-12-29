@@ -4,7 +4,9 @@ import {
   bindDataset,
   clearBindDataset,
   controlPayload,
+  handled,
   INPUT_STATE,
+  type InputHandlers,
   inputHandlers,
   liveApp,
   reconcileId,
@@ -14,13 +16,14 @@ import {
   writeBind,
 } from "./_shared.ts";
 
+type Options = Array<{ label: unknown; value: unknown }>;
+
 function reconcileSelectOptions(
   sel: HTMLSelectElement,
   placeholder: string | undefined,
-  options: Array<{ label: unknown; value: unknown }>,
-  currentValue: unknown,
+  options: Options,
+  currentKey: string,
 ): void {
-  const currentKey = valueKey(currentValue);
   const unmatched = !options.some((o) => valueKey(o?.value) === currentKey);
   const existing: HTMLOptionElement[] = Array.from(sel.options);
   const firstOption = existing[0];
@@ -82,15 +85,28 @@ function reconcileSelectOptions(
   }
 }
 
+function handlersOf(
+  sel: HTMLSelectElement,
+  node: Parameters<TileRenderer<"select">>[0],
+  options: Options,
+): InputHandlers {
+  const { value, placeholder } = node;
+  const showAgain = () => reconcileSelectOptions(sel, placeholder, options, valueKey(value));
+  return {
+    ...inputHandlers(node, "value" in node ? showAgain : undefined),
+    selectOptions: options,
+  };
+}
+
 export const selectTile: TileRenderer<"select"> = (node) => {
   const sel = document.createElement("select");
   sel.dataset.kumikiTile = "select";
   if (node.bind) bindDataset(sel, node.bind, node.bindPath);
   const id = tileId(node);
   if (id) sel.id = id;
-  const options = (node.options ?? []) as Array<{ label: unknown; value: unknown }>;
-  reconcileSelectOptions(sel, node.placeholder, options, node.value);
-  setHandlers(sel, { ...inputHandlers(node), selectOptions: options });
+  const options: Options = node.options ?? [];
+  reconcileSelectOptions(sel, node.placeholder, options, valueKey(node.value));
+  setHandlers(sel, handlersOf(sel, node, options));
   sel.addEventListener("change", () => {
     const state = INPUT_STATE.get(sel);
     const opts = state?.selectOptions ?? [];
@@ -101,19 +117,20 @@ export const selectTile: TileRenderer<"select"> = (node) => {
       const app = liveApp(sel);
       if (app) writeBind(app, sel, state.bind, state.bindPath, matched.value);
     }
-    if (state?.onChange) state.onChange(controlPayload(sel, state, { value: matched.value }));
+    handled(sel, () => state?.onChange?.(controlPayload(sel, state, { value: matched.value })));
   });
   applyControlState(sel, node.props);
   return sel;
 };
 
-export const selectPatcher: TilePatcher<"select"> = (el, _oldNode, newNode) => {
+export const selectPatcher: TilePatcher<"select"> = (el, oldNode, newNode) => {
   const sel = el as HTMLSelectElement;
   reconcileId(sel, newNode);
   if (newNode.bind) bindDataset(sel, newNode.bind, newNode.bindPath);
   else clearBindDataset(sel);
-  const options = (newNode.options ?? []) as Array<{ label: unknown; value: unknown }>;
-  reconcileSelectOptions(sel, newNode.placeholder, options, newNode.value);
-  setHandlers(sel, { ...inputHandlers(newNode), selectOptions: options });
+  const options: Options = newNode.options ?? [];
+  const key = "value" in oldNode || "value" in newNode ? valueKey(newNode.value) : sel.value;
+  reconcileSelectOptions(sel, newNode.placeholder, options, key);
+  setHandlers(sel, handlersOf(sel, newNode, options));
   applyControlState(el, (newNode as { props?: TileProps }).props);
 };

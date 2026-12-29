@@ -54,7 +54,7 @@ reducer editTodo
 |---|---|
 | `input` | `Text` (`type=text/email/password/url/search/tel`、または値が入力されたテキストそのものである他のフィールド：`number/date/datetime-local/time/month/week/color`), `Int`/`Float` (`type=number`), `Time` (`type=date/datetime-local`) |
 | `textarea` | `Text` |
-| `editable` | `Text`（フィールドのプレーンテキストの `textContent` として書き戻す） |
+| `editable` | `Text`（フィールドのテキスト。改行は `"\n"`） |
 | `select` | 任意（`options` の各 `value` を代入できる型） |
 | `slider` | `Int` / `Float`（`Int` では `min` と `step` も整数） |
 | `check` / `switch` | `Bool` |
@@ -72,14 +72,16 @@ reducer editTodo
 
 `slot draft : Text where len-lt(280)` の場合、入力が 280 文字を超えるとその値は**拒否**される：slot は最後に受け取った値を保つ。モードは 1 つで、意図的に静かである — 入力途中の値は欠陥ではなく想定内なので、何も報告しない。**代入**経路（reducer 内の `draft := …`）での refinement 違反は逆のケースで、reducer のバッチを丸ごと破棄したうえで報告される。[batching](./runtime.md#a-batch-commits-all-or-nothing) を参照。
 
-コントロールは入力されたものを表示し続けるので、フィールドが slot の受け取る値に編集されるまで、フィールドと slot は食い違う。`error(field=draft)` は**フィールドが表示しているもの**について語る（[§5.7.1](#_5-7-1-refinement-violation-of-an-individual-field)）：refinement が拒否した値をフィールドが表示している間は、その値のメッセージを出す。slot を書き換える reducer はフィールドも一緒に動かし、メッセージは再び slot に従う。bind した `Int` / `Float` / `Time` がそもそも読めないテキスト（[§5.1.1](#_5-1-1-elements-that-support-bind)）も、refinement の有無にかかわらず同様である：そのメッセージは読み方のものであり、どの refinement のメッセージよりも先に出る。したがって、フィールドが slot の保持していない値を表示するのは、その理由を述べるメッセージと一緒のときだけである。この規則には 2 つの補足がある。対象のフィールドは同じビューのものである — 1 つの app を複数のホストにマウントした場合（[runtime.md §10.9](./runtime.md#_10-9-ランタイム-api-埋め込み用)）、各ビューの `error(field=…)` は自分のビューのフィールドについて語り、他のビューのフィールドは slot の値を表示したままである。また IME の変換中は、変換が経由する途中の値ごとにメッセージを再計算せず、変換が確定したときに一度だけ決める。
+slot の宣言時の初期値は、型が何と言っていても拒否されない（[ランタイム §10.3.3](./runtime.md#a-write-may-put-the-default-back)）：`""` で始まる slot のフィールドを空にすると `""` に戻り、`error(field=…)` は手つかずのフィールドと同じメッセージを出す。
+
+コントロールは入力されたものを表示し続けるので、フィールドが slot の受け取る値に編集されるまで、フィールドと slot は食い違う。`error(field=draft)` は**フィールドが表示しているもの**について語る（[§5.7.1](#_5-7-1-refinement-violation-of-an-individual-field)）：refinement が拒否した値をフィールドが表示している間は、その値のメッセージを出す。フィールドの場所に独自の値を書く reducer は、フィールドも一緒に動かし、メッセージは再び slot に従う。その値が slot のすでに保持していた値と同じでも変わらない：空の `draft.email` の上で `foo` を表示しているフィールドは、`draft := {name: "", email: ""}` で空になる。slot がそこに保持している値を引き継ぐだけの書き込みは、slot のその場所の値が変わらないかぎりフィールドに触れない。`draft.email` にとっての `draft := draft.copy(name = …)` や、`title := title.trim` がそうである。bind した `Int` / `Float` / `Time` がそもそも読めないテキスト（[§5.1.1](#_5-1-1-elements-that-support-bind)）も、refinement の有無にかかわらず同様である：そのメッセージは読み方のものであり、どの refinement のメッセージよりも先に出る。したがって、フィールドが slot の保持していない値を表示するのは、その理由を述べるメッセージと一緒のときだけである。この規則には 2 つの補足がある。対象のフィールドは同じビューのものである — 1 つの app を複数のホストにマウントした場合（[runtime.md §10.9](./runtime.md#_10-9-ランタイム-api-埋め込み用)）、各ビューの `error(field=…)` は自分のビューのフィールドについて語り、他のビューのフィールドは slot の値を表示したままである。また IME の変換中は、変換が経由する途中の値ごとにメッセージを再計算せず、変換が確定したときに一度だけ決める。
 
 ```kumiki snippet
 input(bind=draft)
 error(field=draft)
 ```
 
-本節の以前の版が第 2 のモードとして規定していた `strict` prop（拒否された値を受け取り、フォーム単位の `valid` フラグを false にする）は [E0219](./errors.md#e0219-bind-strict-prop) である。そのフラグを読むものは存在せず、自身の型が拒否する値を slot が保持することは、そこへ至る他のすべての経路が防ぐように作られている状態である。
+本節の以前の版が第 2 のモードとして規定していた `strict` prop（拒否された値を受け取り、フォーム単位の `valid` フラグを false にする）は [E0219](./errors.md#e0219-bind-strict-prop) である。そのフラグを読むものは存在せず、最初に持つ初期値を除いて、自身の型が拒否する値を slot が保持することは、そこへ至る他のすべての経路が防ぐように作られている状態である。
 
 ---
 
@@ -140,7 +142,33 @@ form 自体には `onSubmit` を書かない。submit ハンドラは **その f
 - `button(type="submit")` をクリックするか、`input` で Enter キーで発火
 - そのボタンのクリック reducer（ボタン自身への `ui.click`、ボタンを包む tile から持ち上げられたもの、`onClick=` 引数）は submit とは独立している：ボタンをクリックすると、クリック reducer が走り、**かつ** form が送信される。クリック reducer を束縛してもクリックはキャンセルされないので、ここでクリック reducer が代わりを務められないのは `type` だけである：クリック reducer は form の中のボタンの送信を止めず、止めるのは `type="button"` である。（`disabled` / `loading` のボタンも送信しない：無効化されているので、そもそも活性化されない。）
 - `type` は `submit` / `button` / `reset` のいずれかで、そのまま DOM に書かれ、意味を持つのは form の中だけである。`type` を書かなかったボタンは HTML の既定に従う — すなわち `submit` になるので、form の中にあって送信させたくないボタンには `type="button"` が必要である。3 つ以外のリテラルは [E0201](./errors.md#e0201-type-mismatch) になる：不正な `type` 属性は `submit` に解決されるので、綴り間違いは送信してしまう
-- クリック reducer を持つ `type="reset"` のボタンは、reducer を実行し、**かつ** form をリセットする。リセットはフィールドの DOM 上の値を既定値に戻すが、`bind` された slot はそのまま残る — `reset` を listen しているものはない。form をクリアするには、`type="button"` のボタンの reducer で slot に書き込む
+- クリック reducer を持つ `type="reset"` のボタンは、reducer を実行し、**かつ** form をリセットする。リセットはフィールドの DOM 上の値を既定値に戻すが、`bind` された slot はそのまま残る — `reset` を listen しているものはない。form をクリアするには、`type="button"` のボタンの reducer か、送信で走る reducer で slot に書き込む（[§5.2.3](#_5-2-3-clearing-a-form-and-adding-an-empty-row)）
+
+### 5.2.3 フォームのクリアと、空の行の追加 {#_5-2-3-clearing-a-form-and-adding-an-empty-row}
+
+フィールドは空で始まり、その型の規則は空の値を拒否することがある。slot の宣言時の初期値には規則が適用されず、書き込みはその値に戻せる（[ランタイム §10.3.3](./runtime.md#a-write-may-put-the-default-back)）。したがって、入力された値を使う reducer がフォームもクリアする：
+
+```kumiki fragment
+type Member = {name: Text where nonempty, email: Text where email}
+
+slot members : List(Member) = []
+slot draft   : Member       = {name: "", email: ""}
+
+reducer add on=ui.submit(MemberForm)
+    do= members := members.push(draft)
+        draft   := {name: "", email: ""}
+
+tile MemberForm = form(column(
+    input(bind=draft.name,  id="name"),  error(field=draft.name),
+    input(bind=draft.email, id="email"), error(field=draft.email),
+    button(text="Add", type="submit")))
+```
+
+フィールドはそれぞれ別々に判定されるので、ほかのフィールドが空のままでも、reducer は 1 つだけを埋められる（`draft.name := profile.name`）。
+
+**空の行**。`members` は `{name: "", email: ""}` を受け取らない：初期値は行を持たないので、行が空でもよいと述べているものはなく、`members` から `Member` を読むコードはその規則に頼ってよい。入力中の行は、上の `draft` のように専用の slot に置き、送信されたときに加える。行をその場で編集し、未完成のまま残ることがあるなら、それは別の型である：規則のない型（`type MemberRow = {name: Text, email: Text}`）で行を宣言し、使うところで `Member` にする。行の規則が拒否するリテラルは [E0247](./errors.md#e0247-refused-literal) になる。
+
+動く例：[349-add-and-clear-a-form](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/349-add-and-clear-a-form.kumiki)。
 
 ---
 
@@ -149,7 +177,7 @@ form 自体には `onSubmit` を書かない。submit ハンドラは **その f
 | prop | 型 | 意味 |
 |---|---|---|
 | `bind` | slot、またはその中へのパス（[§5.1](#_5-1-個別入力の双方向束縛)） | 双方向束縛 |
-| `value` | expr | 単方向値（`bind` の代わりに、reducer で更新） |
+| `value` | expr | 単方向値（`bind` の代わりに、reducer で更新。[§5.3.4](#_5-3-4-単方向の-value)） |
 | `onChange` | reducer name | 値変更時に呼ばれる reducer |
 | `onInput` | reducer name | input イベントで呼ばれる（onChange より高頻度） |
 | `placeholder` | `Text` | プレースホルダ（`input` / `textarea` / `select`） |
@@ -201,10 +229,10 @@ input(bind=phone, type="tel", pattern="[0-9\\-]+")
 
 - アプリがそれをマウントしたとき。最初の描画、ルートのパスの変更、`when`・`if`・`match` がそれを表示するようになったときのいずれも含む
 - それを含む `modal`・`drawer`・`popover` が開いたとき。開くたびに取る
-- `auto-focus` が `true` に変わったとき
+- `auto-focus` が `true` に変わったとき、またはそれを含む tile の `hidden` が `false` に変わったとき
 - `id` の異なるコントロールや、別のスロットに束縛されたコントロールと入れ替わったとき。ウィザードの次のステップのフィールドがそうである
 
-フォーカスを取るのはそのたびに 1 回である。コントロールを更新する描画も、隣のものが現れたり消えたりしたために同じ場所へ作り直す描画も、ユーザーが置いたフォーカスを動かさない。テーマの変更も同じである。
+フォーカスを取るのはそのたびに 1 回である。コントロールを更新する描画も、隣のものが現れたり消えたりしたために同じ場所へ作り直す描画も、ユーザーが置いたフォーカスを動かさない。テーマの変更も、ウィンドウが広がって `hidden` だったコントロールが表示されることも同じである。
 
 いくつかが同時に現れたときは、文書順で最初の、フォーカスを取れるものが取る。無効なものや、閉じたオーバーレイの中にあるものは飛ばす。`tile.mount` の reducer が表示したコントロール（その reducer が開いた `modal` の中のものなど）は、その tile がマウントされた描画のコントロールより優先する。アプリを複数の場所にマウントしているときは、フォーカスのある場所のコントロールを優先する。
 
@@ -214,22 +242,60 @@ input(bind=phone, type="tel", pattern="[0-9\\-]+")
 
 ---
 
+### 5.3.4 単方向の `value`
+
+`bind=` ではなく `value=` で値を渡したコントロールは、その値を表示するだけで、何も書き込まない。ユーザーの操作はそのイベントの reducer に渡り、どう扱うかは reducer が決める。
+
+```kumiki fragment
+tile Topping in=Text = check(value=toppings.has($1), label=$1) {name: $1}
+
+reducer pick on=ui.change(Topping)
+    do= if toppings.has($el.name) || toppings.size < 2
+          then toppings := toppings.toggle($el.name)
+```
+
+イベントの処理が終わると、コントロールは、そのタイルが最後に描画された値を表示する。上の例で 3 つ目のトッピングにチェックを入れても受け付けられないので、そのボックスは空に戻る。reducer が何も書かなかったときも、選ばれたものとは別の値を書いたときも、聞いている reducer が 1 つもないときも同じである。`radio` の `selected` と `editable` の `text` も単方向の値で、`radio` の選択が受け付けられなければ、同じ `group` でその前に選ばれていたものが選ばれた状態に戻る。
+
+いつ戻るかはコントロールによる。
+
+| コントロール | 値を表示し直すとき |
+|---|---|
+| `check`・`switch`・`radio`・`select` | 変更のたび |
+| `slider` | 変更のたび。ドラッグ中は、手を離したとき |
+| `ui.input` の reducer（または `onInput`）がある `input`・`textarea`・`editable` | 入力のたび。IME で変換中は、変換が確定したとき |
+| それがない `input`・`textarea`・`editable` | ユーザーがフィールドを離れたとき、`ui.change` の reducer の後 |
+
+入力のたびに聞いているものがなければ、フィールドはユーザーが離れるまで入力された文字を保つので、`ui.change` の reducer は入力された全体を受け取る。別の `placeholder` を与えても値が同じであるレンダーは、入力された文字を残す。文字が戻されても、キャレットと選択範囲は元と同じ文字の間に残る。数値は、`1.05` を入力する途中の `1.0` のように、値と同じ数を表している間は書かれたとおりに残る。入力途中の数値・日付・時刻や、別の数を入力するために空にした数値のフィールドも、ユーザーがフィールドを離れるまでは残る。
+
+`bind` も値も渡されていないコントロールは、ユーザーが入れたものを保ち、プログラムはそれを変えない。再描画でタイルの `placeholder` が変わっても、入力したテキストは残る。選ばれていた選択肢が `options` からなくなった `select` は `placeholder` を表示し、`placeholder` がなければ最初の選択肢を表示する。slot が拒否した値を表示している束縛されたコントロールは、refinement のメッセージとともにその値を保つ（[§5.1.2](#_5-1-2-refinement-の扱い)）。
+
+動く例：[417-one-way-value-follows-the-slot](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/417-one-way-value-follows-the-slot.kumiki)。
+
 ## 5.4 個別入力イベントを reducer に届ける
 
 `bind` で十分足りない（例：入力の都度カスタム処理を走らせたい）場合は、その入力を**専用の小 tile**でラップして `ui.input` / `ui.change` を受ける：
 
 ```kumiki fragment
-slot pw  : Text                   = ""
-slot pw2 : Text                   = ""
-slot pwError : Option(Text)       = None
+slot query : Text       = ""
+slot hits  : List(Text) = []
 
-tile Pw1Input = input(bind=pw,  type="password")
-tile Pw2Input = input(bind=pw2, type="password")
+effect search cap=http.get
+              in=Text
+              out=Result(List(Text), HttpError)
+              policy=debounce(200ms)
+              map-request={url: "/api/search", query: {"q": $1}, decode: Decoder.Json(List(Text))}
 
-reducer validatePw
-    on=ui.input(Pw2Input)
-    do= pwError := if pw == pw2 then None else Some("Passwords don't match")
+tile SearchInput = input(bind=query, type="search", aria-label="Search")
+
+reducer searchTyped on=ui.input(SearchInput)  do= emit search(query)
+reducer found       on=search.ok($hits, $sent) do= if $sent == query then hits := $hits
 ```
+
+reducer が走る時点で、`query` にはこの入力がすでに入っている。`bind` はコントロールのイベントより先に書き込まれる。
+
+`debounce` は入力が続く間リクエストを待たせるだけで、すでに送ったものは止めない。応答は送った順に届くとは限らないので、`found` は、いま入力欄にあるテキストへの応答だけを残す。
+
+ほかの slot から求められる値にイベントは要らない。使う場所でその都度求める。片方のフィールドのイベントで reducer が書いた slot は、もう片方が後から変わっても古いままになる（[§5.6.1](#_5-6-1-フォーム横断の例)）。
 
 `ui.input(TileName)` は TileName tile が描画する**ルート要素**のイベントを受け取る。複合 tile の場合、ルート要素以外を狙うには更に細かい tile に分割する。
 
@@ -259,7 +325,7 @@ tile FilterSelect = select(
 |---|---|---|
 | `bind=<slot>` | `bind=filter` | 単一 slot に直結。change で slot を自動更新 |
 | `bind=<path>` | `bind=draft.priority`、`bind=issues[id].status` | slot の中へのパス（フィールド、`.get`、インデックス）に bind。`_setPath` で immutable update |
-| `value=<expr>` | `value=issues[id].status` | **read-only 表示**。change は `ui.change(SelectTile)` reducer で自分でハンドル |
+| `value=<expr>` | `value=issues[id].status` | **単方向**。値を表示するだけで、何も書き込まない（[§5.3.4](#_5-3-4-単方向の-value)）。change は `ui.change(SelectTile)` reducer で自分でハンドル |
 
 `value=` 形式の場合、change イベントで `ui.change(<SelectTile>)` を購読する reducer が呼ばれ、`$event.value` で選択された variant 値を受け取れる：
 
@@ -328,37 +394,44 @@ refinement 層は [§1.3.3](./language.md#_1-3-3-登録済み-refinement-述語)
 - **代入**（reducer 内の `age := …`）はバッチ全体を破棄し、報告する — slot は書かれず、effect も発行されない（[ランタイム §10.3.3](./runtime.md#_10-3-3-batching)）。
 - **`bind`** はそのフィールドの値だけを受け取らず、何も報告しない。入力途中の値は欠陥ではなく想定内だからである。フィールドはその値を表示し続け、`error(field=…)` がそのメッセージを出す（[§5.1.2](#_5-1-2-refinement-の扱い)）。
 
-どちらも**宣言時の初期値**は通さない： `slot email : Email = ""` は自分自身の refinement が拒否する値から始まり、それが未入力のフォームにメッセージを出す仕組みである（[§5.7.1](#_5-7-1-refinement-violation-of-an-individual-field)）。
+どちらも**宣言時の初期値**は通さない： `slot email : Email = ""` は自分自身の refinement が拒否する値から始まり、それが未入力のフォームにメッセージを出す仕組みである（[§5.7.1](#_5-7-1-refinement-violation-of-an-individual-field)）。そして、どちらもその値に戻せる（[§5.2.3](#_5-2-3-clearing-a-form-and-adding-an-empty-row)）。
 
 slot の一部への `bind`（`input(bind=form.age)`、`input(bind=draft.nick.get)`）は、**書き込むパスで**判定する：そのパスに沿った述語（slot 自身の型のものを含む）と、パスの終点より下のすべての述語である。兄弟フィールドの述語はそのパス上にないので、兄弟が失敗していても書き込みは拒否されない。これにより、デフォルトが複数のフィールドで失敗するレコードでも、どの順番でも入力できる。`error(field=…)` が判定するときは、拒否された値を表示しているフィールドをその時点の slot に重ねて判定する。したがって、後から兄弟フィールドを書いても、そのフィールドにもう当てはまらないメッセージが戻ってくることはない。slot 全体に bind したコントロールは、その中へ bind したフィールドが収まる値を表示しているので、両方が拒否された値を表示しているときは slot 全体の値を先に重ね、その上にフィールドの値を重ねる。
 
 ### 5.6.1 フォーム横断の例
 
-```kumiki snippet
-slot pw  : Text  = ""
-slot pw2 : Text  = ""
-slot pwError : Option(Text) = None
+```kumiki fragment
+slot pw  : Text volatile = ""
+slot pw2 : Text volatile = ""
 
-fn validatePassword(p1: Text, p2: Text) -> Option(Text)
-   = if p1 == p2 then None else Some("Passwords don't match")
+fn matching(first: Text, second: Text) -> Bool = first == second
 
-tile Pw2Input = input(bind=pw2, type="password")
+effect signUp cap=http.post
+              in={password: Text}
+              out=Result(Unit, HttpError)
+              map-request={url: "/api/sign-up", body: Json($1), decode: Decoder.None}
 
-reducer onPw2Change
-    on=ui.input(Pw2Input)
-    do= pwError := validatePassword(pw, pw2)
+reducer doSignup
+    on=ui.submit(SignupForm)
+    do= if matching(pw, pw2) then emit signUp({password: pw})
 
-tile SignupForm
-    = form(
-        column(
-          input(bind=pw, type="password"),
-          Pw2Input,
-          when(pwError.is-some,
-            text(pwError.get) {color: "danger"}),
-          button(text="Sign up", type="submit", disabled=pwError.is-some)))
-
-reducer doSignup on=ui.submit(SignupForm) do= ...
+tile SignupForm = form(
+    column(
+        input(bind=pw, type="password", required=true)
+          {id: "pw", aria-label: "Password", auto-complete: "new-password"},
+        input(bind=pw2, type="password", required=true)
+          {id: "pw2", aria-label: "Password again", auto-complete: "new-password"},
+        when(pw2 != "" && not matching(pw, pw2),
+          text("Passwords don't match") {color: "danger"}),
+        button(text="Sign up", type="submit", disabled=not matching(pw, pw2)) {id: "send"}
+    ) {gap: "sm"}
+)
 ```
+
+- 不一致は、必要な場所で 2 つの slot から求める。そのため、どちらのフィールドを編集してもメッセージとボタンが追従する。2 つ目のフィールドの `ui.input` で書く slot に持たせると、1 つ目のフィールドを後から変えたことに気づかない。
+- 送信のときにもう一度確かめる。無効にしたボタンは訪問者に見せるものであって、フォームの送信はボタンを通るとは限らない。
+
+動作する例：[341-password-confirmation](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/341-password-confirmation.kumiki)。
 
 ---
 

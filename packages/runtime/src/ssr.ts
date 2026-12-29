@@ -1,9 +1,12 @@
+import { asDefaults, BASE_CSS, servedPageCss } from "./core/base-sheet.ts";
 import { withEnvRecord } from "./core/env.ts";
 import { seedInitialValues } from "./core/initial.ts";
 import { recordRenderPanic, withRenderingApp } from "./core/rendering.ts";
 import { pickRootTile, unmatchedPattern } from "./core/route.ts";
 import { commitSlots, refusedWrites, volatileAtPanic, volatileValues } from "./core/slot-write.ts";
-import { seedSlotDefaults } from "./core/types.ts";
+import { currentThemeOf } from "./core/theme.ts";
+import { hostStyles, themeSheet } from "./core/theme-sheet.ts";
+import { own, seedSlotDefaults } from "./core/types.ts";
 import {
   type AppShape,
   type CapabilityProvider,
@@ -32,8 +35,13 @@ import {
 } from "./episode.ts";
 import { basePath, isOnePage, outsideBase, pathBelow, resolveTarget } from "./route-target.ts";
 import { followRedirects, normalizeLocation, splitPath } from "./router.ts";
+import { escapeAttr } from "./ssr-render/html.ts";
+import { collectingRules } from "./ssr-render/style.ts";
 import { renderTileToString } from "./ssr-render.ts";
-import { leftToThePage } from "./standard-effects.ts";
+import { leftToThePage, needsThePage } from "./standard-effects.ts";
+import { textHash } from "./text-hash.ts";
+import { SURFACE_CSS } from "./tiles-overlay.ts";
+import { STATUS_CSS } from "./tiles-status.ts";
 import { volatileTextsOf } from "./volatile-text.ts";
 
 export type RenderToStringOptions = {
@@ -41,6 +49,10 @@ export type RenderToStringOptions = {
   route?: string;
   /** The path the app is served under, as the mount that hydrates the page is given it. */
   base?: string;
+  /** A selector of the element the mount that hydrates the page is given as `styleHost`. Default: `body`. */
+  styleHost?: string;
+  /** The nonce the page's Content-Security-Policy has for the `<style>` in the `html`. */
+  nonce?: string;
   routing?: RoutingImpl;
   /** Host capability providers — same shape as `MountOptions.providers`. */
   providers?: Record<string, CapabilityProvider>;
@@ -66,6 +78,7 @@ export type RenderedSnapshot = {
 };
 
 export type RenderToStringResult = {
+  /** What the mount's target holds until the page hydrates: the tiles, and the rules they look by. */
   html: string;
   /**
    * What the page is called: the `title` of the `page` served, or else of `app.meta`. It is the
@@ -165,15 +178,15 @@ export async function renderToString(
     provider: (cap: string) => options.providers?.[cap],
   };
 
-  const deferred: DeferredEmit[] = [];
+  const left: LeftToThePage = { emits: [], ids: new Set() };
 
   try {
     logger.beginTrigger({ kind: "ssr.hydrate", target: servedPath });
     await Promise.all(
       app.init.map(async (entry) => {
         if ("thrown" in entry) return reportInitThrow(entry.effect, entry.thrown, logger);
-        for (const emit of deferStandard(app, [entry], deferred)) {
-          await dispatchEmit(app, live, emit, caps, logger, deferred);
+        for (const emit of deferToThePage(app, [entry], caps, left)) {
+          await dispatchEmit(app, live, emit, caps, logger, left);
         }
       }),
     );
@@ -185,10 +198,14 @@ export async function renderToString(
       () =>
         underItsBase(app, base, () => {
           const tree = pickRootTile(app, live);
-          return { html: renderTileToString(tree), title: pageTitle(app, tree) };
+          const { result: tiles, rules } = collectingRules(() => renderTileToString(tree));
+          return {
+            html: `${styleToString(app, options, rules)}${tiles}`,
+            title: pageTitle(app, tree),
+          };
         }),
     );
-    if (deferred.length > 0) logger.recordDeferred(deferred);
+    if (left.emits.length > 0) logger.recordDeferred(left.emits);
     logger.endTrigger();
 
     const list = logger.list();
@@ -200,7 +217,7 @@ export async function renderToString(
     // The page runs a deferred effect, so it is served the arguments themselves.
     const bootstrap = withheldEpisode(
       recorded.deferred
-        ? { ...recorded, deferred: deferred.map((d, i) => served(d, recorded.deferred?.[i])) }
+        ? { ...recorded, deferred: left.emits.map((d, i) => served(d, recorded.deferred?.[i])) }
         : recorded,
     );
 
@@ -224,6 +241,41 @@ export async function renderToString(
   }
 }
 
+/**
+ * A `<style>` of the rules a mount of `app` puts in the page, for the page to have until then: the
+ * `html` of {@link renderToString} starts with it, and what `renderTileToString` answers looks as it
+ * does on a page only after it. What the mount writes on the body wins over the page's own rules,
+ * which `!important` does in this layer.
+ */
+export const renderStylesToString = (
+  app: AppShape,
+  options: Pick<RenderToStringOptions, "styleHost" | "nonce"> = {},
+): string => styleToString(app, options, "");
+
+function styleToString(
+  app: AppShape,
+  { styleHost = "body", nonce }: Pick<RenderToStringOptions, "styleHost" | "nonce">,
+  tileRules: string,
+): string {
+  const theme = currentThemeOf(app);
+  // What is served for an element of a larger page leaves the page as it is.
+  const page = styleHost === "body" ? servedPageCss() : "";
+  const defaults = `${BASE_CSS}${page}${SURFACE_CSS}${STATUS_CSS}`;
+  // Named by the theme, as another app may be served in the same page.
+  const name = theme ? ` data-kumiki-served="${textHash(JSON.stringify(theme))}"` : "";
+  const from = `[${name.trim()}]`;
+  const own = hostStyles(theme).map(([property, value]) => `${property}: ${value} !important;`);
+  const themed =
+    theme &&
+    themeSheet(theme, `:where(${from} ~ *, ${from} ~ * *)`) +
+      asDefaults(`${styleHost} { ${own.join(" ")} }`);
+  const css = `${defaults}${themed ?? ""}${tileRules}`.replaceAll("<", "\\3c ");
+  return `<style${nonce ? ` nonce="${escapeAttr(nonce)}"` : ""}${name}>${css}</style>`;
+}
+
+/** What a render leaves to the page that hydrates it, and the ids its reducers kept of these emits. */
+type LeftToThePage = { readonly emits: DeferredEmit[]; readonly ids: Set<string> };
+
 /** `emit` as a page is given it to run, `logged` being the same as the server's log keeps it. */
 function served(emit: DeferredEmit, logged: DeferredEmit | undefined): DeferredEmit {
   const volatile = volatileTextsOf(emit.args, logged?.args ?? emit.args);
@@ -231,22 +283,37 @@ function served(emit: DeferredEmit, logged: DeferredEmit | undefined): DeferredE
 }
 
 /**
- * Move the standard effects of the batch `emits` into `deferred`, and return the rest for this pass
- * to run. It installs no standard effect: each acts on a page, so it waits for the one that hydrates
- * this render. Taking a whole batch's at once keeps them ahead of any its results emit, as a mount
- * dispatches the batch before a result of it arrives.
+ * Move the effects of the batch `emits` that act on a page into `left`, and return the rest for
+ * this pass to run: a standard effect, which this pass does not install, one of the app's own whose
+ * capability only a page can answer, unless the server was given a provider for it, and a cancel of
+ * one of these. Each waits for the page that hydrates this render. Taking a whole batch's at once
+ * keeps them ahead of any its results emit, as a mount dispatches the batch before a result of it
+ * arrives.
  */
-function deferStandard(
+function deferToThePage(
   app: AppShape,
   emits: readonly EmitSpec[],
-  deferred: DeferredEmit[],
+  caps: CapabilityRegistry,
+  left: LeftToThePage,
 ): EmitSpec[] {
+  const waits = ({ effect, args }: EmitSpec): boolean => {
+    if (leftToThePage(app.effects, effect)) return true;
+    const cap = own(app.effects, effect)?.cap;
+    if (cap === undefined) return false;
+    if (cap === "http.cancel") return left.ids.has(args[0] as string);
+    return needsThePage(cap) && !caps.provider(cap);
+  };
   const kept: EmitSpec[] = [];
   for (const emit of emits) {
-    const { effect, args } = emit;
-    if (leftToThePage(app.effects, effect)) {
-      deferred.push({ effect, args });
-    } else kept.push(emit);
+    const { effect, args, id } = emit;
+    if (!waits(emit)) {
+      kept.push(emit);
+      continue;
+    }
+    if (id !== undefined) left.ids.add(id);
+    // Under `latest` and `latest-per-key` the page has the id from the policy.
+    const byPolicy = own(app.effects, effect)?.policy?.kind.startsWith("latest");
+    left.emits.push({ effect, args, ...(id === undefined || byPolicy ? {} : { id }) });
   }
   return kept;
 }
@@ -257,7 +324,7 @@ async function dispatchEmit(
   emit: EmitSpec,
   caps: CapabilityRegistry,
   logger: EpisodeLogger,
-  deferred: DeferredEmit[],
+  left: LeftToThePage,
 ): Promise<void> {
   const effect = Object.hasOwn(app.effects, emit.effect) ? app.effects[emit.effect] : undefined;
   if (!effect) {
@@ -277,7 +344,8 @@ async function dispatchEmit(
     return;
   }
   const token = logger.recordEffectStart(emit.effect, input);
-  const result = await runEffect(effect, input, caps);
+  // Never aborted: a render waits for each of its effects.
+  const result = await runEffect(effect, input, caps, new AbortController().signal);
   const exitScope = logger.recordEffectEnd(token, emit.effect, result.kind, result.value);
   const payload = resultPayload(result.value, input);
   try {
@@ -291,8 +359,8 @@ async function dispatchEmit(
     if (result.kind === "err" && reached.length === 0) {
       reportUnhandledEffectError(emit.effect, result.value);
     }
-    for (const nextEmit of deferStandard(app, followUps, deferred)) {
-      await dispatchEmit(app, live, nextEmit, caps, logger, deferred);
+    for (const nextEmit of deferToThePage(app, followUps, caps, left)) {
+      await dispatchEmit(app, live, nextEmit, caps, logger, left);
     }
     if (dirty.length > 0) logger.recordSignalUpdate(dirty);
   } finally {

@@ -1,95 +1,106 @@
-import { valueAt } from "../theme-tokens.ts";
-import { appendStyleNode, findStyleNode, styleHostEl } from "./style-root.ts";
+import { asDefaults } from "./base-sheet.ts";
+import { pageState } from "./page-state.ts";
+import { type AppStyles, drawnBy, stylesOf, writeSheet } from "./style-root.ts";
 import { currentThemeOf, resolvedThemeName } from "./theme.ts";
-import type { AppShape, ThemingImpl } from "./types.ts";
+import { hostStyles, themeSheet } from "./theme-sheet.ts";
+import type { AppShape, Theme, ThemingImpl } from "./types.ts";
 
-let lastAppliedThemeName: string | null = null;
+type Declaration = readonly [property: string, value: string, priority: string];
 
-function applyInitialTheme(app: AppShape): void {
-  lastAppliedThemeName = null;
-  applyThemeDefaults(app);
-  lastAppliedThemeName = resolvedThemeName(app) ?? null;
+/** What an element shows of a theme, and the apps with a theme that share it. */
+type Shared = {
+  /** The one mounted last, or the last to switch its theme, comes last. */
+  apps: readonly AppShape[];
+  /** Each property a theme has on the element, as it reads there, and what the element had. */
+  readonly written: Map<string, { readonly own: readonly Declaration[]; readonly value: string }>;
+};
+
+const SHARED = pageState("sharedThemes", () => new WeakMap<HTMLElement, Shared>());
+
+/** Styles `host` by `theme`, and by nothing an earlier theme gave it. */
+function styleHost(host: HTMLElement, { written }: Shared, theme: Theme | null): void {
+  for (const [property, { own, value }] of written) {
+    // What the page has given its host since is its own as well.
+    if (host.style.getPropertyValue(property) !== value) continue;
+    host.style.removeProperty(property);
+    for (const declaration of own) host.style.setProperty(...declaration);
+  }
+  written.clear();
+  for (const [property, value] of hostStyles(theme)) {
+    const own = declared(host.style, property);
+    host.style.setProperty(property, value);
+    written.set(property, { own, value: host.style.getPropertyValue(property) });
+  }
 }
 
-function maybeReapplyTheme(app: AppShape): void {
-  const name = resolvedThemeName(app);
-  if (name === lastAppliedThemeName) return;
-  lastAppliedThemeName = name ?? null;
-  applyThemeDefaults(app);
+/** What `style` declares of `property`. A `background` it has only parts of reads as nothing. */
+function declared(style: CSSStyleDeclaration, property: string): Declaration[] {
+  const isPart = (name: string): boolean =>
+    property === "background" && name.startsWith("background-");
+  const names = style.getPropertyValue(property) ? [property] : Array.from(style).filter(isPart);
+  return names.map((name) => [name, style.getPropertyValue(name), style.getPropertyPriority(name)]);
 }
 
-function applyThemeDefaults(app: AppShape): void {
+/** Has `host` show the theme of the last of `apps` that has one. */
+function show(host: HTMLElement, apps: (known: readonly AppShape[]) => readonly AppShape[]): void {
+  const shared = SHARED.get(host) ?? { apps: [], written: new Map() };
+  SHARED.set(host, shared);
+  shared.apps = apps(shared.apps);
+  styleHost(host, shared, shared.apps.map(currentThemeOf).filter(Boolean).at(-1) ?? null);
+}
+
+type Hosts = NonNullable<AppStyles["hosts"]>;
+
+function applyTheme(app: AppShape, styles: AppStyles, hosts: Hosts): void {
   const selected = resolvedThemeName(app);
   if (selected && app.themes && !(selected in app.themes)) {
     console.warn(
       `Theme "${selected}" is not declared; rendering with the built-in defaults. ` +
-        `Declared themes: ${Object.keys(app.themes).join(", ") || "(none)"}`,
+        `Declared themes: ${Object.keys(app.themes).join(", ")}`,
     );
   }
+  styles.theme = selected;
   const theme = currentThemeOf(app);
-  if (!theme) return;
-  const text = (...path: string[]): string | undefined => valueAt(theme, path, false);
-  const color = (name: string, fallback: string): string => text("colors", name) ?? fallback;
-  const host = styleHostEl();
-  const bg = text("colors", "bg");
-  if (bg !== undefined) host.style.background = bg;
-  const fg = text("colors", "fg");
-  if (fg !== undefined) host.style.color = fg;
-  const family = text("typography", "family");
-  if (family !== undefined) host.style.fontFamily = family;
-  const size = text("typography", "size", "md");
-  if (size !== undefined) host.style.fontSize = size;
-  const lineHeight = text("typography", "line-height");
-  if (lineHeight !== undefined) host.style.lineHeight = lineHeight;
-  findStyleNode("kumiki-theme-base")?.remove();
-  const css = document.createElement("style");
-  css.id = "kumiki-theme-base";
-  css.appendChild(
-    document.createTextNode(`
-[data-kumiki-tile="card"] {
-  background: ${color("surface", "#fff")};
-  border: 1px solid ${color("border", "#e0e0e0")};
-  box-shadow: ${text("shadow", "sm") ?? "0 1px 2px rgba(0,0,0,0.08)"};
+  const rules = theme ? themeSheet(theme, drawnBy(styles.key)) + blockRules(styles.key, hosts) : "";
+  writeSheet(`kumiki-theme-${styles.key}`, rules, styles);
+  for (const host of hosts.keys())
+    show(host, (apps) => [...apps.filter((other) => other !== app), app]);
 }
-[data-kumiki-tile="button"] {
-  background: ${color("surface", "#fff")};
-  color: ${color("fg", "#1a1a1a")};
-  border: 1px solid ${color("border", "#ddd")};
-  padding: 6px 12px;
-  cursor: pointer;
-  border-radius: ${text("radius", "md") ?? "8px"};
+
+// A custom element is inline until something says otherwise, and the background of an inline element
+// is not drawn behind the blocks in it. This wins over what its own shadow root says of it.
+function blockRules(key: string, hosts: Hosts): string {
+  const inline = [...hosts].flatMap(([{ localName }, host]) => (host.inline ? [localName] : []));
+  return [...new Set(inline)]
+    .map((name) =>
+      asDefaults(`${name}[data-kumiki-root="${key}"]:not([hidden]) { display: block }`),
+    )
+    .join("");
 }
-[data-kumiki-tile="button"]:hover { filter: brightness(0.97); }
-[data-kumiki-tile="input"], [data-kumiki-tile="textarea"] {
-  font: inherit;
-  padding: 6px 10px;
-  border: 1px solid ${color("border", "#ddd")};
-  border-radius: ${text("radius", "sm") ?? "4px"};
-  background: ${color("surface", "#fff")};
-  color: ${color("fg", "#1a1a1a")};
-}
-[data-kumiki-tile="input"]:focus, [data-kumiki-tile="textarea"]:focus {
-  outline: 2px solid ${color("primary", "#0070f3")};
-  outline-offset: 1px;
-}
-[data-kumiki-tile="link"] {
-  color: ${color("primary", "#0070f3")};
-  text-decoration: none;
-}
-[data-kumiki-tile="link"]:hover { text-decoration: underline; }
-[data-kumiki-tile="heading"] {
-  font-size: ${text("typography", "size", "xl") ?? "28px"};
-  font-weight: 700;
-  margin: 0 0 8px;
-}
-[data-kumiki-tile="markdown"] p { margin: 0 0 12px; }
-`),
-  );
-  appendStyleNode(css);
-}
+
+const isInline = (host: HTMLElement): boolean =>
+  host.localName.includes("-") &&
+  (host.hasAttribute("hidden") || ["inline", ""].includes(getComputedStyle(host).display));
 
 /** What an app that declares a theme paints from it outside its tiles: the page, and each tile's base look. */
 export const theming: ThemingImpl = {
-  applyInitial: applyInitialTheme,
-  reapply: maybeReapplyTheme,
+  enter(app, target) {
+    const styles = stylesOf(app);
+    if (!styles || Object.keys(app.themes ?? {}).length === 0) return;
+    styles.hosts ??= new Map();
+    const host = styles.host ?? target;
+    if (!styles.hosts.has(host)) styles.hosts.set(host, { inline: isInline(host) });
+    applyTheme(app, styles, styles.hosts);
+  },
+  reapply(app) {
+    const styles = stylesOf(app);
+    if (!styles?.hosts || resolvedThemeName(app) === styles.theme) return;
+    applyTheme(app, styles, styles.hosts);
+  },
+  leave(app, target, last) {
+    const styles = stylesOf(app);
+    if (styles?.host && !last) return;
+    const host = styles?.host ?? target;
+    if (styles?.hosts?.delete(host)) show(host, (apps) => apps.filter((other) => other !== app));
+  },
 };

@@ -210,10 +210,16 @@ const importsShared = (tile: string): [string, readonly string[]] => [
 export const RUNTIME_MODULE_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   testkit: ["effects"],
   router: ["url-template"],
+  breakpoints: ["style-rules"],
+  "state-styles": ["style-rules"],
   "effects-storage": ["effects-decode"],
   "effects-indexed": ["effects-decode"],
   "effects-http": ["effects", "effects-decode", "url-template"],
+  "effects-confirm": ["surfaces"],
+  "tiles-overlay": ["surfaces"],
   "tiles-text-link": ["router"],
+  "tiles-text-markdown": ["router", "tiles-text-link"],
+  "served-controls": ["tiles-input-shared"],
   ...Object.fromEntries(
     [
       "button",
@@ -241,12 +247,15 @@ export function withImportedModules(modules: readonly string[]): string[] {
 export const CORE_PARTS = {
   startEffects: "effects",
   createNavigation: "router",
+  keepFocus: "keep-focus",
   startAutoFocus: "auto-focus",
   motion: "motion",
+  breakpointStyles: "breakpoints",
   applyStateStyles: "state-styles",
   listenPageEvents: "page-events",
   trackTileEvents: "tile-events",
   routeEvents: "route-events",
+  keepEntries: "served-controls",
   theming: "core",
   applyAppMeta: "core",
   titlePages: "core",

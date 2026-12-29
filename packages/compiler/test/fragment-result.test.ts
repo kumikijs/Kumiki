@@ -73,6 +73,13 @@ describe("a call whose result its argument decides has a type", () => {
     ],
     ["xs.zip(ts)", "List(Tuple(Int, Text))"],
     ["xs.zip([])", "List(Tuple(Int, ?))"],
+    ["xs.to-map($1.show)", "Map(Text, Int)"],
+    ["xs.to-map(label)", "Map(Text, Int)"],
+    ["m.entries.to-map($2)", "Map(Int, Tuple(Text, Int))"],
+    ['xs.to-map(ids[ts.join("")])', "Map(?, Int)"],
+    ["xs.group-by($1 > 1)", "Map(Bool, List(Int))"],
+    ["ts.to-set", "Set(Text)"],
+    ["xs.map($1.show).to-set()", "Set(Text)"],
   ])("%s is a %s", (rhs, type) => {
     expect(summaries("Bytes", 'Bytes.from-text("")', rhs)).toEqual([
       `E0201 Expected Bytes but got ${type}`,
@@ -95,7 +102,7 @@ describe("a call whose result its argument decides has a type", () => {
 describe("a receiver that leaves a type open reads it from the value placed there", () => {
   it.each([
     ["[].push(1)", "List(Int)"],
-    ["[].prepend(xs.fold({}, $1))", "List(?)"],
+    ['[].prepend(ids[ts.join("")])', "List(?)"],
     ["[].concat(ts)", "List(Text)"],
     ["[].concat([])", "List(?)"],
     ["[None].push(Some(1))", "List(Option(Int))"],
@@ -239,13 +246,13 @@ describe("the result is held to the place it lands in", () => {
     expect(landing(type, start, rhs)).toEqual([{ code: "E0201", message, text: at }]);
   });
 
-  // `[$1].fold({}, …)` is an answer of no type, whatever it is called with.
+  // `[…, 0].head.get` is an answer of no type, whatever it is called with.
   it.each([
-    ["Text", '""', "xs.fold(0, [$1].fold({}, $2.show))"],
-    ["Int", "0", "xs.fold(0, [$1].fold({}, $2.show)).length"],
-    ["List(Int)", "[]", "xs.map([$1].fold({}, $2))"],
-    ["Result(Int, Int)", "Ok(1)", "r.map-err([$1].fold({}, $2.length))"],
-    ["Option(Text)", "None", "o.flat-map([$1].fold({}, Some($2.show)))"],
+    ["Text", '""', "xs.fold(0, [$1.show, 0].head.get)"],
+    ["Int", "0", "xs.fold(0, [$1.show, 0].head.get).length"],
+    ["List(Int)", "[]", "xs.map([$1, true].head.get)"],
+    ["Result(Int, Int)", "Ok(1)", "r.map-err([$1.length, true].head.get)"],
+    ["Option(Text)", "None", "o.flat-map([Some($1.show), 0].head.get)"],
     ["List(Text)", "[]", "xs.zip([]).map(xs.fold($2, 5))"],
     ["List(List(Int))", "[]", "xs.map([])"],
     ["Option(Text)", "None", "o.flat-map(None)"],

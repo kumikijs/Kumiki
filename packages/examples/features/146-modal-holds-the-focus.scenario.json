@@ -1,0 +1,96 @@
+{
+  "steps": [
+    {
+      "do": {
+        "focus": "#open-account"
+      }
+    },
+    {
+      "label": "it opens over the page",
+      "do": {
+        "click": "#open-account"
+      },
+      "expect": {
+        "state": {
+          "account": true
+        }
+      }
+    },
+    {
+      "label": "one opened from inside another",
+      "do": {
+        "click": "#open-sure"
+      },
+      "expect": {
+        "state": {
+          "sure": true
+        }
+      }
+    },
+    {
+      "label": "Escape closes the upper one alone",
+      "do": {
+        "key": "#reason",
+        "value": "Escape"
+      },
+      "expect": {
+        "state": {
+          "sure": false,
+          "account": true
+        }
+      }
+    },
+    {
+      "do": {
+        "key": "#open-sure",
+        "value": "Escape"
+      },
+      "expect": {
+        "state": {
+          "account": false
+        },
+        "noErrors": true
+      }
+    },
+    {
+      "do": {
+        "focus": "#open-locked"
+      }
+    },
+    {
+      "do": {
+        "click": "#open-locked"
+      },
+      "expect": {
+        "state": {
+          "locked": true
+        }
+      }
+    },
+    {
+      "label": "Escape asks, and the program leaves it open",
+      "do": {
+        "key": "#unlock",
+        "value": "Escape"
+      },
+      "expect": {
+        "state": {
+          "locked": true,
+          "asks": 1
+        }
+      }
+    },
+    {
+      "label": "its button closes it",
+      "do": {
+        "click": "#unlock"
+      },
+      "expect": {
+        "state": {
+          "locked": false
+        },
+        "noErrors": true
+      }
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import {
   type MountOptions,
   mountCore as mountParts,
 } from "./core.ts";
+import { clipboardWrite, geoRead } from "./effects-device.ts";
 import { httpFetch } from "./effects-http.ts";
 import { indexedDelete, indexedQuery, indexedRead, indexedWrite } from "./effects-indexed.ts";
 import {
@@ -15,9 +16,9 @@ import {
   storageRead,
   storageWrite,
 } from "./effects-storage.ts";
+import { defineElement, type KumikiElementOptions } from "./element.ts";
 import { coreParts, fullRuntime } from "./full-runtime.ts";
-import { tellMissingParts } from "./missing-parts.ts";
-import type { RenderToStringResult } from "./ssr.ts";
+import { hydratedWith, mountWith, type Rendered } from "./mount-with.ts";
 
 export {
   type Choice,
@@ -116,6 +117,7 @@ export {
 } from "./core.ts";
 export { type DispatchTarget, dispatchFault } from "./dispatch-check.ts";
 export { installConfirm } from "./effects-confirm.ts";
+export { clipboardWrite, geoRead } from "./effects-device.ts";
 export { httpFetch, type RequestTarget, requestUrl } from "./effects-http.ts";
 export {
   type IndexedDbCfg,
@@ -135,11 +137,7 @@ export {
   storageWrite,
 } from "./effects-storage.ts";
 export { installToast } from "./effects-toast.ts";
-export {
-  type AttributeSlotBinding,
-  defineKumikiElement,
-  type KumikiElementOptions,
-} from "./element.ts";
+export type { AttributeSlotBinding, KumikiElementOptions } from "./element.ts";
 export { beginEnvReplay, withEnvReplay } from "./env-replay.ts";
 export {
   type BindWrite,
@@ -169,6 +167,7 @@ export {
   stateMismatches,
   textMismatches,
 } from "./scenario/expect.ts";
+export type { ShownStep } from "./scenario/shown.ts";
 export {
   type Action,
   BROWSER_ACTION_KEYS,
@@ -183,6 +182,8 @@ export {
   type ScenarioStep,
   type ScenarioTier,
   type StepOutcome,
+  type Texts,
+  textsOf,
   validateScenario,
 } from "./scenario/vocabulary.ts";
 export {
@@ -206,6 +207,7 @@ export {
   type RenderedSnapshot,
   type RenderToStringOptions,
   type RenderToStringResult,
+  renderStylesToString,
   renderToString,
 } from "./ssr.ts";
 export { renderTileToString } from "./ssr-render.ts";
@@ -267,36 +269,24 @@ function runtimeOf(app: AppShape): AppRuntime {
 }
 
 export function mount(app: AppShape, target: HTMLElement, options: MountOptions = {}): MountHandle {
-  const { mountCore, tiles, tilePatchers, builtins = [], ...parts } = runtimeOf(app);
-  const given = { ...options, ...parts };
-  return mountCore(app, target, {
-    ...given,
-    ...(options.tiles || options.tilePatchers ? { onTile: tellMissingParts(given) } : {}),
-    hostTileKinds: options.hostTileKinds ?? Object.keys(options.tiles ?? {}),
-    tiles: options.tiles ? { ...tiles, ...options.tiles } : tiles,
-    tilePatchers: options.tilePatchers
-      ? { ...tilePatchers, ...options.tilePatchers }
-      : tilePatchers,
-    ...(options.routing ? { routing: options.routing } : {}),
-    builtins: [...builtins, ...(options.builtins ?? [])],
-  });
+  return mountWith(runtimeOf(app), app, target, options);
 }
 
 export function hydrate(
   app: AppShape,
   target: HTMLElement,
-  rendered: Pick<RenderToStringResult, "snapshot" | "bootstrapEpisode">,
+  rendered: Rendered,
   options: MountOptions = {},
 ): MountHandle {
-  if (rendered?.snapshot?.kumiki !== 1) {
-    return mount(app, target, { ...options, served: true });
-  }
-  return mount(app, target, {
-    ...options,
-    ssrSnapshot: rendered.snapshot.slots,
-    bootstrapEpisode: rendered.bootstrapEpisode,
-    hydrate: true,
-  });
+  return mount(app, target, hydratedWith(rendered, options));
+}
+
+export function defineKumikiElement(
+  tagName: string,
+  app: AppShape | (() => AppShape),
+  options: KumikiElementOptions = {},
+): void {
+  defineElement(mount, tagName, app, options);
 }
 
 export const builtinEffects: {
@@ -311,6 +301,8 @@ export const builtinEffects: {
   indexedWrite: typeof indexedWrite;
   indexedDelete: typeof indexedDelete;
   indexedQuery: typeof indexedQuery;
+  clipboardWrite: typeof clipboardWrite;
+  geoRead: typeof geoRead;
 } = {
   storageRead,
   storageWrite,
@@ -323,4 +315,6 @@ export const builtinEffects: {
   indexedWrite,
   indexedDelete,
   indexedQuery,
+  clipboardWrite,
+  geoRead,
 };

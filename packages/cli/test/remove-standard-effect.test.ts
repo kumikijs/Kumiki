@@ -1,5 +1,13 @@
 import { writeFileSync } from "node:fs";
-import { addDef, load, patchApplyFile, patchRevert, readOpLog, removeDef } from "@kumikijs/cli";
+import {
+  addDef,
+  load,
+  patchApplyFile,
+  patchRevert,
+  readOpLog,
+  removeDef,
+  renameDef,
+} from "@kumikijs/cli";
 import { check } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
 import { read, seed } from "./helpers/files.ts";
@@ -94,17 +102,31 @@ effect navigate cap=nav.push in=Target out=Unit`,
     const file = seed(program(RESTATED, GO, "nav.push"));
     const { opId } = removeDef(file, "effect.navigate", false);
     const removed = read(file);
-    expect(() => patchRevert(file, opId)).toThrowError(/Validation failed: E0234 /);
+    expect(() => patchRevert(file, opId)).toThrowError(
+      /^ {2}new: E0234 at \d+:\d+ in effect\.navigate: /m,
+    );
     expect(read(file)).toBe(removed);
   });
 
-  it("is refused while a second effect is declared under a standard name", () => {
-    const source = program(`${RESTATED}\n${LOGGED}`, GO, "nav.push, log.write");
-    const file = seed(source);
-    expect(() => removeDef(file, "effect.navigate", false)).toThrowError(
-      /^remove rejected: Validation failed: E0234 Effect "log" /,
+  it("leaves a second effect declared under a standard name, and says so", () => {
+    const file = seed(program(`${RESTATED}\n${LOGGED}`, GO, "nav.push, log.write"));
+    const { remaining } = removeDef(file, "effect.navigate", false);
+    expect(remaining).toMatchObject([{ error: { code: "E0234" }, definition: "effect.log" }]);
+  });
+
+  it("can be given another name instead, which leaves the error of an emit meant for the built-in", () => {
+    const file = seed(
+      program(
+        "effect log cap=log.write in=Text out=Unit",
+        'reducer go on=ui.click(B) do= emit log({level: "info", message: "go", data: {}})',
+        "log.write",
+      ),
     );
-    expect(read(file)).toBe(source);
+    const { remaining } = renameDef(file, "effect.log", "fetchLog");
+    expect(new Set(remaining.map((e) => `${e.error.code} ${e.definition}`))).toEqual(
+      new Set(["E0202 reducer.go"]),
+    );
+    expect(read(file)).toContain("emit fetchLog({");
   });
 
   it.each([
@@ -135,7 +157,7 @@ effect navigate cap=nav.push in=Target out=Unit`,
   ])("is refused, writing nothing, when %s", (_what, source, code) => {
     const file = seed(source);
     expect(() => removeDef(file, "effect.navigate", true)).toThrowError(
-      new RegExp(`^remove rejected: Validation failed: ${code} `),
+      new RegExp(`^remove rejected: Validation failed: .*\n {2}new: ${code} at `),
     );
     expect(read(file)).toBe(source);
     expect(readOpLog(file)).toEqual([]);

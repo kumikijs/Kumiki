@@ -35,7 +35,11 @@
           "todos": { "t1": { "title": "write", "done": true } },
           "tags": { "y": true, "z": true },
           "picks": [{ "_tag": "Some", "_0": 2 }, { "_tag": "Some", "_0": 1 }, { "_tag": "None" }],
-          "byNum": { "1": "one", "2": "two" }
+          "byNum": { "1": "one", "2": "two" },
+          "spent": 100,
+          "share": 100,
+          "firstOver": { "_tag": "Some", "_0": 3 },
+          "due": 5400000
         }
       }
     }

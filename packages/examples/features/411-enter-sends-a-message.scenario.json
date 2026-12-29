@@ -1,0 +1,60 @@
+{
+  "steps": [
+    {
+      "label": "Enter sends nothing while nothing is written",
+      "do": {
+        "key": "#message",
+        "value": "Enter"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "sent": []
+        }
+      }
+    },
+    {
+      "label": "a message is written",
+      "do": {
+        "fill": "#message",
+        "value": "hello"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "draft": "hello",
+          "sent": []
+        }
+      }
+    },
+    {
+      "label": "another key leaves it",
+      "do": {
+        "key": "#message",
+        "value": "a"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "draft": "hello",
+          "sent": []
+        }
+      }
+    },
+    {
+      "label": "Enter sends it",
+      "do": {
+        "key": "#message",
+        "value": "Enter"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "draft": "",
+          "sent": ["hello"]
+        },
+        "domIncludes": ["hello"]
+      }
+    }
+  ]
+}

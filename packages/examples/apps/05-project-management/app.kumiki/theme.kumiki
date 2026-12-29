@@ -18,6 +18,9 @@ reducer themeLoaded
     on=loadTheme.ok($m, _)
     do= themeName := $m.get-or("Light")
 
+# A choice that could not be read is made again.
+reducer themeLoadFailed on=loadTheme.err(_, _) do= themeName := "Light"
+
 reducer toggleTheme
     on=ui.click(ThemeToggleBtn)
     do= themeName := if themeName == "Light" then "Dark" else "Light"

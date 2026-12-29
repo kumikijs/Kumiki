@@ -1,10 +1,11 @@
 import {
   type AppShape,
-  appendStyleNode,
+  drawnBy,
   ensureStyleNode,
-  findStyleNode,
   type MotionImpl,
+  stylesOf,
   type TileProps,
+  writeSheet,
 } from "./core.ts";
 import { ANIMATED, leave, SETTLED, swapChildren } from "./leaving.ts";
 
@@ -12,7 +13,7 @@ import { ANIMATED, leave, SETTLED, swapChildren } from "./leaving.ts";
  * Each way in starts from what it names and ends at whatever the tile shows by itself, which its own
  * styles and a motion under it decide.
  */
-const TRANSITION_CSS = `
+const ANIMATION_CSS = `
 @keyframes kumiki-fade { from { opacity: 0 } }
 @keyframes kumiki-slide-up { from { transform: translateY(8px); opacity: 0 } }
 @keyframes kumiki-slide-down { from { transform: translateY(-8px); opacity: 0 } }
@@ -22,8 +23,10 @@ const TRANSITION_CSS = `
 .kumiki-anim-slide-down { --kumiki-transition: kumiki-slide-down; }
 .kumiki-anim-fast { --kumiki-transition-time: 150ms; }
 .kumiki-anim-slow { --kumiki-transition-time: 600ms; }
-.kumiki-anim.kumiki-motion, .kumiki-anim[data-kumiki-tile="spinner"] { animation: var(--kumiki-motion), var(--kumiki-way-in); }
+.kumiki-anim.kumiki-motion { animation: var(--kumiki-motion), var(--kumiki-way-in); }
 :where(.kumiki-anim-slide-up, .kumiki-anim-slide-down):where(a, code, label, span) { display: inline-block; }
+@media (prefers-reduced-motion: reduce) { .kumiki-motion, .kumiki-anim { animation: none !important } }
+[${SETTLED}] { animation-delay: -99999s !important }
 `;
 
 /** On every tile with a motion, whichever it is. */
@@ -50,7 +53,6 @@ function transitionClasses(props?: TileProps): string[] {
 function applyTransition(el: HTMLElement, props?: TileProps): void {
   const classes = transitionClasses(props);
   if (classes.length === 0) return;
-  ensureStyleNode("kumiki-animations", TRANSITION_CSS);
   settle(el);
   el.classList.add(...classes);
 }
@@ -89,7 +91,7 @@ function motionStopCss(stop: unknown): string {
   return decls.join("; ");
 }
 
-function motionCss(name: string, spec: unknown): string {
+function motionCss(name: string, spec: unknown, key: string): string {
   const s = (spec ?? {}) as Record<string, unknown>;
   const kf = (s.keyframes ?? {}) as Record<string, unknown>;
   const from = motionStopCss(kf.from);
@@ -103,26 +105,21 @@ function motionCss(name: string, spec: unknown): string {
         : "1";
   const direction = typeof s.direction === "string" ? s.direction : "normal";
   const cls = `kumiki-motion-${name}`;
+  const frames = `${cls}-${key}`;
   return [
-    `@keyframes ${cls} { from { ${from} } to { ${to} } }`,
-    `.${cls} { --kumiki-motion: ${cls} ${motionDuration(s.duration)} ${easing} ${iteration} ${direction} both; animation: var(--kumiki-motion); }`,
+    `@keyframes ${frames} { from { ${from} } to { ${to} } }`,
+    `.${cls}${drawnBy(key)} { --kumiki-motion: ${frames} ${motionDuration(s.duration)} ${easing} ${iteration} ${direction} both; animation: var(--kumiki-motion); }`,
   ].join("\n");
 }
 
 function ensureMotionStyles(app: AppShape): void {
-  const motions = app.motions ?? {};
-  const rules = Object.entries(motions).map(([name, spec]) => motionCss(name, spec));
-  rules.push(
-    `@media (prefers-reduced-motion: reduce) { .kumiki-motion, .kumiki-anim { animation: none !important } }`,
-    `[${SETTLED}] { animation-delay: -99999s !important }`,
+  const styles = stylesOf(app);
+  ensureStyleNode("kumiki-animations", ANIMATION_CSS, styles);
+  if (!styles || !app.motions) return;
+  const rules = Object.entries(app.motions).map(([name, spec]) =>
+    motionCss(name, spec, styles.key),
   );
-  let style = findStyleNode("kumiki-motions");
-  if (!style) {
-    style = document.createElement("style");
-    style.id = "kumiki-motions";
-    appendStyleNode(style);
-  }
-  style.textContent = rules.join("\n");
+  writeSheet(`kumiki-motions-${styles.key}`, rules.join("\n"), styles);
 }
 
 function applyMotion(el: HTMLElement, props?: TileProps): void {

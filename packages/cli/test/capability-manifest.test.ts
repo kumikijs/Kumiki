@@ -67,7 +67,7 @@ describe("the verbs and the capability manifest", () => {
   };
   const edits = Object.entries(EDIT_ARGS);
 
-  it.each([...verbs, ...edits])(
+  it.each(verbs)(
     "%s names the directories it searched when there is no manifest",
     SPAWN,
     (verb, args) => {
@@ -77,7 +77,18 @@ describe("the verbs and the capability manifest", () => {
     },
   );
 
-  it.each([...verbs, ...edits])(
+  it.each(edits)(
+    "%s is written beside an unknown capability, and names it",
+    SPAWN,
+    (verb, args) => {
+      const { out, code } = runCli([verb, ...args()]);
+      expect(code).toBe(0);
+      expect(out).toMatch(/^ {2}already there: E0302 at \d+:\d+ in app\.A: /m);
+      expect(out).toContain(`(no kumiki.caps.json found; searched: ${join(root, "src")}, ${root})`);
+    },
+  );
+
+  it.each(verbs)(
     "%s names the manifest it read when that manifest lacks the capability",
     SPAWN,
     (verb, args) => {

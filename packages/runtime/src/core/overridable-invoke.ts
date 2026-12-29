@@ -1,12 +1,16 @@
 import type { EffectResult, EffectSpec } from "./types.ts";
 
+/**
+ * The invoke of a standard effect: a host provider for `cap` answers in place of `fn`. The registry
+ * may answer with this very invoke, since it stands in for the provider the host did not give.
+ */
 export function overridableInvoke(
   cap: string,
-  fn: (input: unknown, signal?: AbortSignal) => Promise<EffectResult>,
+  fn: (input: unknown, signal: AbortSignal) => Promise<EffectResult>,
 ): EffectSpec["invoke"] {
-  return async (input, caps, signal) => {
+  const invoke: EffectSpec["invoke"] = async (input, caps, signal) => {
     const p = caps.provider(cap);
-    if (p) return p(input, caps, signal);
-    return fn(input, signal);
+    return p && p !== invoke ? p(input, caps, signal) : fn(input, signal);
   };
+  return invoke;
 }

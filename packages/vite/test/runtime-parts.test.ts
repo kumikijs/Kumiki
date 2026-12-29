@@ -21,7 +21,7 @@ const TMP = scratchRoot(import.meta.url);
 
 /** The tiles, effects and other parts of the runtime that an app can do without. */
 const OPTIONAL =
-  /^(?:tiles[-/]|effects|router$|navigation$|motion$|state-styles$|testkit|scenario|smoke$|episode$)/;
+  /^(?:tiles[-/]|effects|router$|navigation$|motion$|state-styles$|breakpoints$|testkit|scenario|smoke$|episode$)/;
 
 /** What of {@link OPTIONAL} has code in the page Vite builds from `main` beside `sources`. */
 async function partsBuilt(
@@ -89,7 +89,9 @@ mount(Counter, document.body);
 mount(Notes, document.body);`,
       { "notes.kumiki": `tile App = column(markdown("*a note*"))\n${APP_A}` },
     );
-    expect(parts).toEqual([...COUNTER_PARTS, "tiles/text/markdown"]);
+    expect(parts).toEqual(
+      [...COUNTER_PARTS, "router", "tiles/text/link", "tiles/text/markdown"].sort(),
+    );
   });
 
   it("has every part where the project says that it mounts an app that carries none", async () => {

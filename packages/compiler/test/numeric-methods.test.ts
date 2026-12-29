@@ -33,6 +33,8 @@ function codesFor(slotType: string, expr: string): string[] {
   const init: Record<string, string> = { Int: "0", Float: "0.0", Text: '""' };
   const src = `slot i : Int   = 7
 slot f : Float = 2.25
+slot bag : {a: Int} = {a: 1}
+slot key : Text  = "a"
 slot dst : ${slotType} = ${init[slotType]}
 reducer r on=ui.click(B) do= dst := ${expr}
 tile B = button(text="b")
@@ -172,17 +174,21 @@ describe("what the checker knows about the result", () => {
   });
 
   it("leaves an Int's max undecided when its argument's type is", () => {
-    expect(codesFor("Text", "i.max(i.pow(2))")).toEqual([]);
+    expect(codesFor("Text", "i.max(bag[key])")).toEqual([]);
   });
 
-  it("leaves pow undecided rather than guessing", () => {
-    expect(codesFor("Int", "i.pow(2)")).toEqual([]);
-    expect(codesFor("Float", "f.pow(2)")).toEqual([]);
-  });
-
-  it("checks a pow expression against no target at all", () => {
-    expect(codesFor("Text", "f.pow(2)")).toEqual([]);
-    expect(codesFor("Int", "i.pow(0 - 1)")).toEqual([]);
+  // `2.pow(-1)` is 0.5, so an Int's `pow` is no Int, as `4 / 2` is none.
+  it.each([
+    "i.pow(2)",
+    "f.pow(2)",
+    "i.pow(0 - 1)",
+    "bag[key].pow(2)",
+  ])("takes %s as Float", (expr) => {
+    expect(codesFor("Float", expr)).toEqual([]);
+    expect(codesFor("Int", expr)).toEqual(["E0201"]);
+    expect(codesFor("Text", expr)).toEqual(["E0201"]);
+    expect(codesFor("Int", `${expr}.to-int`)).toEqual([]);
+    expect(codesFor("Int", `${expr}.nope`)).toEqual(["E0108"]);
   });
 });
 

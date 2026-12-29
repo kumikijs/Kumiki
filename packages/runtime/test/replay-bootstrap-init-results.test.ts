@@ -1,6 +1,8 @@
 import type {
   AppShape,
   CapabilityProvider,
+  EffectSpec,
+  EmitSpec,
   Episode,
   EpisodeLogEntry,
   EpisodeMockPolicy,
@@ -39,7 +41,7 @@ function onOk(
   effect: string,
   slot: string,
   write: ($1: unknown, $2: unknown, live: Record<string, unknown>) => unknown = ($1) => $1,
-  emits: { effect: string; args: unknown[] }[] = [],
+  emits: EmitSpec[] = [],
 ): ReducerSpec {
   return {
     name,
@@ -480,25 +482,34 @@ describe("an `ssr.hydrate` bootstrap's `app.init` results", () => {
   });
 });
 
-describe("a standard effect an `ssr.hydrate` bootstrap's reducer emits", () => {
+describe("an effect on the page that an `ssr.hydrate` bootstrap's reducer emits", () => {
   const entry = { level: "info", message: "quoted", data: {} };
-  const logging = (caps: string[]): AppShape =>
-    replayableApp({
-      ...initApp(
-        [{ effect: "quote", args: ["a"] }],
-        [
-          onOk("showQuote", "quote", "quote", ($1) => $1, [{ effect: "log", args: [entry] }]),
-          onOk("wasLogged", "log", "seen", (_$1, _$2, live) => `${String(live.seen)}logged;`),
-        ],
-      ),
+  /** The app's own effect on `log.write`, as the compiler writes one. */
+  const note: EffectSpec = {
+    name: "note",
+    cap: "log.write",
+    invoke: async (input, caps, signal) =>
+      caps.provider("log.write")?.(input, caps, signal) ?? { kind: "err", value: "no provider" },
+  };
+  const logging = (caps: string[], effect = "log"): AppShape => {
+    const app = initApp(
+      [{ effect: "quote", args: ["a"] }],
+      [
+        onOk("showQuote", "quote", "quote", ($1) => $1, [{ effect, args: [entry] }]),
+        onOk("wasLogged", effect, "seen", (_$1, _$2, live) => `${String(live.seen)}logged;`),
+      ],
+    );
+    return replayableApp({
+      ...app,
+      effects: { ...app.effects, note },
       caps: ["http.get", ...caps],
     });
+  };
 
   afterEach(() => vi.restoreAllMocks());
 
-  /** The `count` episodes a page hydrating the server's render of `logging(caps)` comes to hold. */
-  async function recordHydrated(caps: string[], count: number): Promise<Episode[]> {
-    const app = logging(caps);
+  /** The `count` episodes a page hydrating the server's render of `app` comes to hold. */
+  async function recordHydrated(app: AppShape, count: number): Promise<Episode[]> {
     const { rendered, recorded } = await recordedRender(app, {
       providers: { "http.get": counting() },
     });
@@ -527,7 +538,7 @@ describe("a standard effect an `ssr.hydrate` bootstrap's reducer emits", () => {
       mocks: { log: { policy: "fixed", outcome: "ok", value: undefined } },
     },
   ])("is left to the episode its result opened, under $given", async ({ mocks }) => {
-    const recorded = await recordHydrated(["log.write"], 2);
+    const recorded = await recordHydrated(logging(["log.write"]), 2);
     expect(recordedLabels(recorded)).toEqual([
       ["effect-start quote", "effect-end quote", "reducer showQuote"],
       ["reducer wasLogged"],
@@ -540,9 +551,56 @@ describe("a standard effect an `ssr.hydrate` bootstrap's reducer emits", () => {
     expect(report.unhandledErrors).toEqual([]);
   });
 
+  it("is left to it where the effect is the app's own", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const recorded = await recordHydrated(logging(["log.write"], "note"), 2);
+    expect(recordedLabels(recorded)).toEqual([
+      ["effect-start quote", "effect-end quote", "reducer showQuote"],
+      ["reducer wasLogged"],
+    ]);
+
+    const app = replayableApp(logging(["log.write"], "note"));
+    const { report, events } = replayRecorded(app, recorded, { note: { policy: "from-log" } });
+
+    expect(replayedLabels(events)).toEqual([["reducer showQuote"], ["reducer wasLogged"]]);
+    expect(app.live).toMatchObject({ quote: "v:a#1", seen: "logged;" });
+    expect(report.unhandledErrors).toEqual([]);
+  });
+
+  it("is left to it with a cancel of it, and a cancel of what the server ran is not", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const stop: EffectSpec = {
+      name: "stop",
+      cap: "http.cancel",
+      invoke: async () => ({ kind: "ok", value: null }),
+    };
+    const base = logging(["log.write"], "note");
+    const quoted = onOk("showQuote", "quote", "quote", ($1) => $1, [
+      { effect: "note", args: [entry], id: "note#1" },
+      { effect: "stop", args: ["note#1"] },
+      { effect: "stop", args: ["quote#1"] },
+    ]);
+    const app = { ...base, effects: { ...base.effects, stop }, reducers: [quoted] };
+    const recorded = await recordHydrated(app, 1);
+    expect(recorded[0]?.deferred).toEqual([
+      { effect: "note", args: [entry], id: "note#1" },
+      { effect: "stop", args: ["note#1"] },
+    ]);
+
+    const { report, events } = replayRecorded(replayableApp(app), recorded, {
+      note: { policy: "from-log" },
+      stop: { policy: "from-log" },
+    });
+
+    expect(events.filter((e) => e.kind === "effect-start")).toMatchObject([
+      { name: "stop", args: ["quote#1"] },
+    ]);
+    expect(report.unhandledErrors).toEqual([]);
+  });
+
   it("is not refused inside the bootstrap when `app.caps` lacks its capability", async () => {
     const errors = captureConsole();
-    const recorded = await recordHydrated([], 1);
+    const recorded = await recordHydrated(logging([]), 1);
     expect(errors).toEqual([expect.stringContaining('capability "log.write" is not declared')]);
     expect(recordedLabels(recorded)).toEqual([
       ["effect-start quote", "effect-end quote", "reducer showQuote"],

@@ -1,4 +1,5 @@
 import { type Expr, literalEntries, type TileExpr, writtenProp } from "../ast.ts";
+import { BUILTIN_EFFECTS } from "../capabilities.ts";
 import type { KumikiError } from "./context.ts";
 
 /** A target a program writes, and the `params` beside it. */
@@ -36,27 +37,24 @@ type Field = { readonly name: string; readonly value: Expr };
 const fieldValue = (fields: readonly Field[], name: string): Expr | undefined =>
   fields.find((f) => f.name === name)?.value;
 
-const NAVIGATIONS: ReadonlySet<string> = new Set(["navigate", "navigate-replace"]);
+const MOVES: ReadonlySet<string> = new Set(["nav.push", "nav.replace"]);
 
-/** The path an `emit` of a navigation goes to. */
-export function checkNavigationParams(effect: string, input: Expr, errors: KumikiError[]): void {
-  if (!NAVIGATIONS.has(effect) || input.kind !== "RecordLit") return;
-  const path = fieldValue(input.fields, "path");
-  const params = fieldValue(input.fields, "params");
-  checkFilled({ goes: `${effect} goes to`, path, params, spec: "routing" }, errors);
-}
-
-/** The url a request on an `http.*` capability is sent to. */
+/** The url a request on an `http.*` capability is sent to, or the path one on `nav.*` goes to. */
 export function checkRequestParams(
   effect: string,
   cap: string,
   request: readonly Field[],
   errors: KumikiError[],
 ): void {
-  if (!cap.startsWith("http.")) return;
-  const path = fieldValue(request, "url");
   const params = fieldValue(request, "params");
-  checkFilled({ goes: `effect "${effect}" requests`, path, params, spec: "http" }, errors);
+  if (cap.startsWith("http.")) {
+    const path = fieldValue(request, "url");
+    checkFilled({ goes: `effect "${effect}" requests`, path, params, spec: "http" }, errors);
+  } else if (MOVES.has(cap)) {
+    const path = fieldValue(request, "path");
+    const goes = `${BUILTIN_EFFECTS.has(effect) ? effect : `effect "${effect}"`} goes to`;
+    checkFilled({ goes, path, params, spec: "routing" }, errors);
+  }
 }
 
 /** The path a `link` leads to. */

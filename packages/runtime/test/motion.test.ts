@@ -1,7 +1,7 @@
 import { mount } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { bareApp } from "./helpers/app.ts";
-import { freshRoot } from "./helpers/dom.ts";
+import { freshRoot, ownSheet } from "./helpers/dom.ts";
 
 const motionApp = bareApp({
   motions: {
@@ -35,23 +35,25 @@ describe("motion layer", () => {
   });
   afterEach(() => {
     root.remove();
-    document.getElementById("kumiki-motions")?.remove();
   });
 
   it("injects scoped @keyframes + classes from App.motions and tags the tiles", () => {
     mount(motionApp, root);
-    const css = document.getElementById("kumiki-motions")?.textContent ?? "";
+    const css = ownSheet(root, "motions")?.textContent;
+    const frames = (name: string): string => `kumiki-motion-${name}-${root.dataset.kumikiRoot}`;
     for (const rule of [
-      "@keyframes kumiki-motion-Spin",
+      `@keyframes ${frames("Spin")}`,
       "rotate(360deg)",
-      "kumiki-motion-Spin 600ms linear infinite",
-      "@keyframes kumiki-motion-Fade",
+      `${frames("Spin")} 600ms linear infinite`,
+      `@keyframes ${frames("Fade")}`,
       "opacity: 0",
       "translateY(16px)",
-      "prefers-reduced-motion: reduce",
     ]) {
       expect(css).toContain(rule);
     }
+    expect(document.getElementById("kumiki-animations")?.textContent).toContain(
+      "prefers-reduced-motion: reduce",
+    );
     expect(root.querySelector(".kumiki-motion-Spin")?.classList.contains("kumiki-motion")).toBe(
       true,
     );

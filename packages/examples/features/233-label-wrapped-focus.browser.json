@@ -8,10 +8,10 @@
           "log": ""
         },
         "elementState": {
-          "#agree": {
+          "[data-kumiki-tile='check']": {
             "tagName": "LABEL"
           },
-          "#agree input": {
+          "#agree": {
             "tagName": "INPUT",
             "type": "checkbox"
           }
@@ -21,7 +21,7 @@
     {
       "label": "a real click ticks it and runs its ui.change reducer",
       "do": {
-        "click": "#agree input"
+        "click": "#agree"
       },
       "expect": {
         "noErrors": true,

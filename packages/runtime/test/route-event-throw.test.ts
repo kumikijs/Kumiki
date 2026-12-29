@@ -299,7 +299,7 @@ describe("runtime: a route.enter or route.leave reducer that throws past its bod
     const { app } = routeApp({ guard: true, throwing });
     const m = mountRouted(app, root, { router: "history", ...options });
     m._navigate("/b");
-    expect(window.location.pathname).toBe("/b");
+    expect(window.location.pathname).toBe("/a");
     expect(root.textContent).toBe("page a");
     const thrown = thrownBy(() => answer(dialogs()[0], outcome));
     expect(thrown).toBeInstanceOf(Error);

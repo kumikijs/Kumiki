@@ -107,11 +107,17 @@ export async function hydrateSource(
   return { app, root, html: rendered.html };
 }
 
+/** The tiles of served `html` under a detached element, without the sheet that comes before them. */
+export function servedTiles(html: string): HTMLElement {
+  const page = document.createElement("div");
+  page.innerHTML = html;
+  page.querySelector(":scope > style")?.remove();
+  return page;
+}
+
 /** The page `renderToString` serves for `app`, parsed under a detached element. */
 export async function served(app: AppShape): Promise<HTMLElement> {
-  const page = document.createElement("div");
-  page.innerHTML = (await renderToString(app)).html;
-  return page;
+  return servedTiles((await renderToString(app)).html);
 }
 
 /** Mount `app`, run `body` against its root, and tear both down whatever happens. */
@@ -141,9 +147,7 @@ export function textAt(app: AppShape, path: string): string {
 
 /** The text `html` renders, as `textContent` reads it. */
 export function textOf(html: string): string {
-  const el = document.createElement("div");
-  el.innerHTML = html;
-  return el.textContent ?? "";
+  return servedTiles(html).textContent ?? "";
 }
 
 /** The text of each element under `root` that has no child elements, in document order. */
@@ -301,15 +305,24 @@ export async function navigate(app: AppShape, path: string): Promise<void> {
   await tick(0);
 }
 
-/**
- * Answer every `window.matchMedia` query as a viewport `width`px wide would, reading a `rem` or `em`
- * `min-width` at 16px, until the test ends.
- */
-export function stubViewport(width: number): void {
-  const spy = vi.spyOn(window, "matchMedia").mockImplementation((q: string) => {
-    const m = /min-width:\s*([\d.]+)(px|rem|em)\)/.exec(q);
-    const px = m ? Number(m[1]) * (m[2] === "px" ? 1 : 16) : Number.NaN;
-    return { matches: width >= px, media: q } as MediaQueryList;
-  });
-  onTestFinished(() => spy.mockRestore());
+/** Make the window `width`px wide, until the test ends. */
+export function resizeWindow(width: number): void {
+  const was = window.innerWidth;
+  setWidth(width);
+  onTestFinished(() => setWidth(was));
 }
+
+function setWidth(width: number): void {
+  const { happyDOM } = window as unknown as {
+    happyDOM: { setViewport(viewport: { width: number }): void };
+  };
+  happyDOM.setViewport({ width });
+  // happy-dom keeps the style it computed for an element until the document changes.
+  const sheet = document.createElement("style");
+  document.head.append(sheet);
+  sheet.remove();
+}
+
+/** The CSS property `css` of the element `selector` finds under `root`, as the window is wide now. */
+export const styled = (root: ParentNode, selector: string, css: string): string =>
+  getComputedStyle(find(root, selector)).getPropertyValue(css);

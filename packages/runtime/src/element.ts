@@ -1,7 +1,13 @@
-import { collectThrows, rethrowCollected } from "./core/collect-throws.ts";
-import { slotWriteAccepted } from "./core/slot-write.ts";
-import type { AppShape, CapabilityProvider, MountOptions } from "./index.ts";
-import { mount } from "./index.ts";
+import {
+  type AppShape,
+  type CapabilityProvider,
+  collectThrows,
+  type MountOptions,
+  rethrowCollected,
+  setAway,
+  slotWriteAccepted,
+} from "./core.ts";
+import type { Mount } from "./mount-with.ts";
 
 /** Maps one observed attribute to a slot, with an optional parser (default: raw string). */
 export type AttributeSlotBinding = {
@@ -21,6 +27,8 @@ export type KumikiElementOptions = {
   initialPath?: string;
   /** The path the app is served under, forwarded to mount. */
   base?: string;
+  /** The nonce of the page's Content-Security-Policy, forwarded to mount. */
+  nonce?: string;
 };
 
 type AppWithSetSlot = AppShape & {
@@ -31,10 +39,12 @@ type AppWithSetSlot = AppShape & {
 const cannotStart = (app: AppShape): boolean =>
   Object.values(app.slots).some((meta) => "thrown" in meta);
 
-export function defineKumikiElement(
+/** Registers `tagName` as an element that starts its app with `mount`. */
+export function defineElement(
+  mount: Mount,
   tagName: string,
   app: AppShape | (() => AppShape),
-  options: KumikiElementOptions = {},
+  options: KumikiElementOptions,
 ): void {
   if (typeof customElements === "undefined") {
     throw new Error(
@@ -43,16 +53,24 @@ export function defineKumikiElement(
   }
   if (customElements.get(tagName)) return;
 
+  const shared = typeof app !== "function";
   const makeApp: () => AppShape = typeof app === "function" ? app : () => app;
 
   const attributeSlots = options.attributeSlots ?? {};
   const observed = Object.keys(attributeSlots);
 
-  const buildProviders = (el: HTMLElement): Record<string, CapabilityProvider> => {
+  // Taken out of the page in the task under way, which may yet put them back.
+  const out = new Set<KumikiAppElement>();
+  // Those that show the one shared app, in the order they connected.
+  const showing = new Set<KumikiAppElement>();
+
+  const buildProviders = (el: KumikiAppElement): Record<string, CapabilityProvider> => {
     const merged: Record<string, CapabilityProvider> = {};
     for (const cap of options.events ?? []) {
       merged[cap] = (input) => {
-        el.dispatchEvent(new CustomEvent(cap, { detail: input, bubbles: true, composed: true }));
+        // A shared app outlives the element that started it, whose events would reach no page then.
+        const from = [...showing].find((other) => !out.has(other)) ?? el;
+        from.dispatchEvent(new CustomEvent(cap, { detail: input, bubbles: true, composed: true }));
         return { kind: "ok", value: null };
       };
     }
@@ -65,37 +83,46 @@ export function defineKumikiElement(
     }
 
     private handle: { dispose: () => void } | null = null;
+    private target: HTMLElement = this;
     // This element's own app instance (independent when a factory was given).
     private app: AppShape | null = null;
     // Until the first connect makes them: the app it will mount, and the writes taken for it.
     private early: { app: AppShape; writes: [string, unknown][] } | null = null;
 
     connectedCallback(): void {
-      if (this.handle) return;
+      out.delete(this);
+      if (this.handle) {
+        if (this.app) setAway(this.app, this.target);
+        return;
+      }
+      const failed: unknown[] = [];
       const app = this.early?.app ?? makeApp();
-      let target: HTMLElement = this;
       const mountOpts: MountOptions = { providers: buildProviders(this) };
       if (options.router) mountOpts.router = options.router;
       if (options.initialPath !== undefined) mountOpts.initialPath = options.initialPath;
       if (options.base !== undefined) mountOpts.base = options.base;
+      if (options.nonce !== undefined) mountOpts.nonce = options.nonce;
       if (options.shadow) {
         const root = this.shadowRoot ?? this.attachShadow({ mode: "open" });
         root.replaceChildren();
         const container = document.createElement("div");
         root.appendChild(container);
-        target = container;
+        this.target = container;
         mountOpts.styleRoot = root;
         mountOpts.styleHost = container;
       }
       this.app = app;
       try {
-        this.handle = mount(app, target, mountOpts);
+        // One more element of a tag shows the app as it runs, by the options it was started with. A
+        // shadow root has rules of its own, so there the app is of one element.
+        const joins = showing.size > 0 && !options.shadow;
+        this.handle = mount(app, this.target, joins ? {} : mountOpts);
+        if (shared) showing.add(this);
       } catch (e) {
         // Not mounted, so a write made before the next connect is held for it.
         this.app = null;
         throw e;
       }
-      const failed: unknown[] = [];
       for (const attr of observed) {
         if (!this.hasAttribute(attr)) continue;
         collectThrows(failed, () => this.applyAttr(attr, this.getAttribute(attr)));
@@ -106,9 +133,25 @@ export function defineKumikiElement(
       rethrowCollected("throws connecting the element", failed);
     }
 
+    // An element that is moved is taken out and put back in one task, so once that is over it is
+    // known whether this one stays out.
     disconnectedCallback(): void {
-      // Let go before disposing: a dispose that throws must not leave a handle that keeps the
-      // next connect from mounting. The throw leaves this callback, and the platform reports it.
+      if (!this.app || !this.handle) return;
+      out.add(this);
+      setAway(this.app, this.target, () => this.letGo());
+      setTimeout(() => {
+        if (out.has(this)) this.letGo();
+      });
+    }
+
+    // `moveBefore` calls this one, where there is one, in place of the two above.
+    connectedMoveCallback(): void {}
+
+    private letGo(): void {
+      out.delete(this);
+      showing.delete(this);
+      // Before disposing: a dispose that throws must not leave a handle that keeps the next connect
+      // from mounting.
       const handle = this.handle;
       this.handle = null;
       handle?.dispose();

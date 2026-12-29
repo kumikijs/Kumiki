@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {
+      "label": "the page that reaches the edges",
+      "expect": { "noErrors": true, "domIncludes": ["To the edges"] }
+    },
+    {
+      "label": "and the one with the padding of its own",
+      "do": { "clickText": "About" },
+      "expect": { "noErrors": true, "domIncludes": ["the padding a page starts with"] }
+    }
+  ]
+}

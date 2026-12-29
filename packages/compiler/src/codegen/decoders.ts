@@ -1,8 +1,17 @@
 import { VARIANT_TAG_FIELD } from "@kumikijs/runtime/variant-tag";
 import { type TypeEnv, typeToString, unaliasType } from "../assignable.ts";
-import { assertNever, type TypeExpr } from "../ast.ts";
+import { assertNever, type Expr, type TypeExpr } from "../ast.ts";
+import {
+  bareKeys,
+  bareVariants,
+  growthCuts,
+  jsonShape,
+  optionPayload,
+  tagKeyOf,
+  type UnionType,
+} from "../json-shape.ts";
 import { keyRepresentation } from "../key-representation.ts";
-import { expandNamed, GENERIC_SELF_NESTING_LIMIT, typeKey } from "../refinement-positions.ts";
+import { expandNamed, typeKey } from "../refinement-positions.ts";
 import { FILE_FIELDS, ROUTE_TYPE } from "../stdlib-types.ts";
 import { propertyKey } from "./context.ts";
 import type { NestedRefinements } from "./nested-refinements.ts";
@@ -18,8 +27,9 @@ export type Decoders = {
    * `value` anew at every position it checks, holding there only what the type declares: a
    * record's fields, a variant's tag and payloads, and the keys the runtime keeps beside a type's
    * fields (a `File`'s `_file`, a `Route`'s `childPattern`). A `Time` given as text is the instant
-   * `Time.parse`'s grammar reads in it. A `Bytes`, and a position past the limit on a growing
-   * generic, which it does not check, are handed on as they came.
+   * `Time.parse`'s grammar reads in it. An `Option` and a union read both the form the program
+   * holds them in and the one `encoders` writes. A `Bytes`, and a position past the limit on a
+   * growing generic, which it does not check, are handed on as they came.
    */
   decoderOf(t: TypeExpr): string | undefined;
 };
@@ -50,15 +60,34 @@ const NUMERIC_IN_KEY: ReadonlySet<string> = new Set(["Int", "Float", "Time"]);
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 
+/** The literal of the variant `name` with the payloads `fields` writes. */
+const variantJs = (name: string, fields = ""): string =>
+  `{ ${VARIANT_TAG_FIELD}: ${JSON.stringify(name)}${fields} }`;
+
+const NONE_JS = variantJs("None");
+
+/** The variant whose name is the text `v`. */
+const VARIANT_OF_V = `{ ${VARIANT_TAG_FIELD}: v }`;
+
+const tagIs = (x: string, name: string): string =>
+  `${x}?.${VARIANT_TAG_FIELD} === ${JSON.stringify(name)}`;
+
+const anyOf = (checks: readonly string[]): string => checks.join(" || ");
+
 /** `name` as an object literal's key, written bare when it is an identifier other than `__proto__`. */
-const literalKey = (name: string): string =>
+export const literalKey = (name: string): string =>
   name !== "__proto__" && IDENTIFIER.test(name) ? name : propertyKey(name);
 
 /** The field `name` of `x`. */
-const member = (x: string, name: string): string =>
+export const member = (x: string, name: string): string =>
   IDENTIFIER.test(name) && name !== "__proto__" ? `${x}.${name}` : `${x}[${JSON.stringify(name)}]`;
 
-export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders {
+/** `defaultJs` lowers the default a type's field declares. */
+export function decoders(
+  env: TypeEnv,
+  refinements: NestedRefinements,
+  defaultJs: (e: Expr) => string,
+): Decoders {
   const decls: string[] = [];
   let next = 0;
   let refusal: string | undefined;
@@ -103,6 +132,12 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
       '(o, k, x) => { if (k === "__proto__") Object.defineProperty(o, k, { value: x, writable: true, enumerable: true, configurable: true }); else o[k] = x; }',
     ));
 
+  /** What a record without `field` is read as holding there, or `undefined` when it has to be there. */
+  const absentJs = (field: { type: TypeExpr; default?: Expr }): string | undefined => {
+    if (field.default) return `(${defaultJs(field.default)})`;
+    return optionPayload(jsonShape(field.type, env)) ? NONE_JS : undefined;
+  };
+
   /** A `Time` read from a number, or from text by `Time.parse`'s grammar, refused as `kind`. */
   const time = (): string =>
     (timeReader ??= declare(
@@ -137,71 +172,124 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
     const helpers = new Map<string, string | undefined>();
 
     /** An expression reading `held` as a `t`, or `undefined` when it needs no check. */
-    const at = (t: TypeExpr, held: string, generics: readonly string[]) => {
+    const at = (t: TypeExpr, held: string, cuts: ReadonlySet<string>) => {
       if (!inKey && isTime(t)) return `${time()}(${held}, ${JSON.stringify(expected(t))})`;
-      const check = valueCheck(t, generics);
+      const check = valueCheck(t, cuts);
       return check && `${check}(${held})`;
     };
 
     /** A helper reading a value of type `t`, or `undefined` when `t` is opaque. */
-    const valueCheck = (t: TypeExpr, generics: readonly string[]): string | undefined => {
+    const valueCheck = (t: TypeExpr, cuts: ReadonlySet<string>): string | undefined => {
       const key = typeKey(t);
       if (helpers.has(key)) return helpers.get(key);
       const body = expandNamed(t, env);
       if (body && (t.kind === "TypeRef" || t.kind === "TypeApp")) {
-        const inner = t.kind === "TypeApp" ? [...generics, t.name] : generics;
-        // A generic that applies itself to a growing argument is a new type at every level, so
-        // past the limit the position goes unchecked.
-        if (inner.filter((n) => n === t.name).length > GENERIC_SELF_NESTING_LIMIT) return undefined;
+        if (cuts.has(key)) return undefined;
         // Named before its body is lowered, so a type that contains itself calls this helper.
         const name = `_dj${next++}`;
         helpers.set(key, name);
-        const steps = shapeOf(body, expected(t), inner) ?? [];
+        const steps = shapeOf(body, expected(t), cuts, tagKeyOf(t, env)) ?? [];
         decls.push(`const ${name} = ${fnOf(steps)};`);
         return name;
       }
-      const steps = shapeOf(t, expected(t), generics);
+      const steps = shapeOf(t, expected(t), cuts);
       const name = steps && declare(fnOf(steps));
       helpers.set(key, name);
       return name;
     };
 
-    /** The statements reading a value `v` of shape `t` into what they return, refused as `label`. */
+    /**
+     * The statements reading a value `v` of shape `t` into what they return, refused as `label`.
+     * `tagKey` is the key the definition `t` is the body of names for its union's tag.
+     */
     const shapeOf = (
       t: TypeExpr,
       label: string,
-      generics: readonly string[],
+      cuts: ReadonlySet<string>,
+      tagKey?: string,
     ): string[] | undefined => {
       switch (t.kind) {
         case "TypePrim":
-          return primOf(t.name, label, generics);
+          return primOf(t.name, label, cuts);
         case "TypeRef":
         case "TypeApp": {
           if (expandNamed(t, env)) {
-            const check = valueCheck(t, generics);
+            const check = valueCheck(t, cuts);
             return check ? [`return ${check}(v);`] : undefined;
           }
-          return t.kind === "TypeApp" ? containerOf(t, label, generics) : undefined;
+          return t.kind === "TypeApp" ? containerOf(t, label, cuts) : undefined;
         }
         case "TypeNominal":
         case "TypeRefinement":
-          return shapeOf(t.inner, label, generics);
+          return shapeOf(t.inner, label, cuts);
         case "TypeRecord":
-          return recordOf(t.fields, label, generics, t === ROUTE_TYPE ? ROUTE_KEPT : []);
-        case "TypeUnion": {
-          const tags = t.variants.map(
-            (variant) => `v?.${VARIANT_TAG_FIELD} === ${JSON.stringify(variant.name)}`,
-          );
-          return variantsOf(
-            t.variants.map((variant) => ({ name: variant.name, payloads: variant.payloads })),
-            unless(tags.join(" || "), label),
-            generics,
-          );
-        }
+          return recordOf(t.fields, label, cuts, t === ROUTE_TYPE ? ROUTE_KEPT : []);
+        case "TypeUnion":
+          return unionOf(t, label, cuts, tagKey);
         default:
           assertNever(t);
           return undefined;
       }
+    };
+
+    const unionOf = (
+      t: UnionType,
+      label: string,
+      cuts: ReadonlySet<string>,
+      tagKey: string | undefined,
+    ): string[] => {
+      const held = anyOf(t.variants.map((variant) => tagIs("v", variant.name)));
+      if (inKey) return variantsOf(t.variants, unless(held, label), cuts);
+      const payload = optionPayload({ shape: t, tagKey });
+      if (payload) return optionOf(payload, label, cuts);
+      const bare = bareVariants(t).map((name) => `v === ${JSON.stringify(name)}`);
+      const named = bare.length > 0 ? [`if (${anyOf(bare)}) return ${VARIANT_OF_V};`] : [];
+      if (tagKey === undefined) {
+        return [...named, ...variantsOf(t.variants, unless(held, label), cuts)];
+      }
+      const key = JSON.stringify(tagKey);
+      const beside = t.variants.map(({ name, payloads: [fields] }) => {
+        // The fields stand beside the tag, so where one is refused has no step for the variant.
+        const read = fields
+          ? `const x0 = ${at(fields, "v", cuts) ?? "v"}; if (x0 instanceof ${no()}) return x0; return ${variantJs(name, ", _0: x0")};`
+          : `return ${variantJs(name)};`;
+        return `if (${member("v", tagKey)} === ${JSON.stringify(name)}) { ${read} }`;
+      });
+      return [
+        ...named,
+        `if (${held}) { ${variantsOf(t.variants, "", cuts).join(" ")} }`,
+        unless(`${plain()}(v)`, label),
+        `if (!Object.hasOwn(v, ${key})) return ${fail("missing", `[${key}]`)};`,
+        ...beside,
+        `return ${fail(label, `[${key}]`)};`,
+      ];
+    };
+
+    /**
+     * The statements reading an `Option`: `null` as `None`, the variants as the program holds them,
+     * and anything else as what its `Some` holds.
+     */
+    const optionOf = (
+      payload: TypeExpr | undefined,
+      label: string,
+      cuts: ReadonlySet<string>,
+    ): string[] => {
+      const some = variantJs("Some", ", _0: x0");
+      const read = (held: string) => (payload ? at(payload, held, cuts) : undefined);
+      const boxed = take(read("v._0"), "v._0", '{ variant: "Some" }', "x0");
+      const bare = read("v");
+      return [
+        `if (v === null || ${tagIs("v", "None")}) return ${NONE_JS};`,
+        `if (${tagIs("v", "Some")}) { ${boxed.join(" ")} return ${some}; }`,
+        ...(bare === undefined
+          ? ["const x0 = v;"]
+          : [
+              `const x0 = ${bare};`,
+              // What is no `T` at its own root is no `Option` of one either.
+              `if (x0 instanceof ${no()}) return x0.path.length > 0 ? x0 : ${fail(label)};`,
+            ]),
+        `return ${some};`,
+      ];
     };
 
     /**
@@ -212,13 +300,13 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
     const variantsOf = (
       variants: readonly { name: string; payloads: readonly TypeExpr[] }[],
       guard: string,
-      generics: readonly string[],
+      cuts: ReadonlySet<string>,
     ): string[] => {
       const read = (variant: (typeof variants)[number]): string[] => {
         const tag = JSON.stringify(variant.name);
         const payloads = variant.payloads.flatMap((p, i) =>
           take(
-            at(p, `v._${i}`, generics),
+            at(p, `v._${i}`, cuts),
             `v._${i}`,
             variant.payloads.length === 1
               ? `{ variant: ${tag} }`
@@ -227,7 +315,7 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
           ),
         );
         const fields = variant.payloads.map((_, i) => `, _${i}: x${i}`).join("");
-        return [...payloads, `return { ${literalKey(VARIANT_TAG_FIELD)}: ${tag}${fields} };`];
+        return [...payloads, `return ${variantJs(variant.name, fields)};`];
       };
       const last = variants.at(-1);
       return [
@@ -244,9 +332,9 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
 
     /** A record's checks, reading each field it declares and each key `also` names that it holds. */
     const recordOf = (
-      fields: readonly { name: string; type: TypeExpr }[],
+      fields: readonly { name: string; type: TypeExpr; default?: Expr }[],
       label: string,
-      generics: readonly string[],
+      cuts: ReadonlySet<string>,
       also: readonly string[] = [],
     ): string[] => {
       const built = `{ ${fields.map((field, i) => `${literalKey(field.name)}: x${i}`).join(", ")} }`;
@@ -259,9 +347,15 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
         ...fields.flatMap((field, i) => {
           const name = JSON.stringify(field.name);
           const held = member("v", field.name);
+          const read = at(field.type, held, cuts);
+          const absent = inKey ? undefined : absentJs(field);
+          if (absent !== undefined) {
+            const orAbsent = `Object.hasOwn(v, ${name}) ? ${read ?? held} : ${absent}`;
+            return take(orAbsent, held, name, `x${i}`);
+          }
           return [
             `if (!Object.hasOwn(v, ${name})) return ${fail("missing", `[${name}]`)};`,
-            ...take(at(field.type, held, generics), held, name, `x${i}`),
+            ...take(read, held, name, `x${i}`),
           ];
         }),
         ...(kept.length > 0 ? [`const o = ${built};`, ...kept, "return o;"] : [`return ${built};`]),
@@ -271,7 +365,7 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
     const primOf = (
       name: Extract<TypeExpr, { kind: "TypePrim" }>["name"],
       label: string,
-      generics: readonly string[],
+      cuts: ReadonlySet<string>,
     ): string[] => {
       const number = (check: string) =>
         accept(
@@ -294,7 +388,7 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
           return [accept(inKey ? `${plain()}(v)` : "v instanceof Uint8Array", label)];
         // `_file` is the runtime's handle on the picked file, held beside the fields.
         case "File":
-          return recordOf(FILE_FIELDS.fields, label, generics, ["_file"]);
+          return recordOf(FILE_FIELDS.fields, label, cuts, ["_file"]);
         // JSON holds no decoder or effect id, and the checker refuses either in the type a
         // `Decoder.Json(T)` reads.
         case "EffectId":
@@ -309,11 +403,10 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
     const containerOf = (
       t: TypeExpr & { kind: "TypeApp" },
       label: string,
-      generics: readonly string[],
+      cuts: ReadonlySet<string>,
     ): string[] | undefined => {
       const [a0, a1] = t.args;
-      const sub = (x: TypeExpr | undefined, held: string) =>
-        x ? at(x, held, generics) : undefined;
+      const sub = (x: TypeExpr | undefined, held: string) => (x ? at(x, held, cuts) : undefined);
       switch (t.name) {
         case "List": {
           const each = sub(a0, "v[i]");
@@ -331,16 +424,14 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
             `return [${t.args.map((_, i) => `x${i}`).join(", ")}];`,
           ];
         case "Option":
+          if (!inKey) return optionOf(a0, label, cuts);
           return variantsOf(
             [
               { name: "Some", payloads: a0 ? [a0] : [] },
               { name: "None", payloads: [] },
             ],
-            unless(
-              `v?.${VARIANT_TAG_FIELD} === "Some" || v?.${VARIANT_TAG_FIELD} === "None"`,
-              label,
-            ),
-            generics,
+            unless(anyOf([tagIs("v", "Some"), tagIs("v", "None")]), label),
+            cuts,
           );
         case "Result":
           return variantsOf(
@@ -348,34 +439,47 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
               { name: "Ok", payloads: a0 ? [a0] : [] },
               { name: "Err", payloads: a1 ? [a1] : [] },
             ],
-            unless(`v?.${VARIANT_TAG_FIELD} === "Ok" || v?.${VARIANT_TAG_FIELD} === "Err"`, label),
-            generics,
+            unless(anyOf([tagIs("v", "Ok"), tagIs("v", "Err")]), label),
+            cuts,
           );
-        case "Map": {
-          const steps = [
-            ...keyOf(a0, "{ key: k }", generics),
-            ...take(sub(a1, "v[k]"), "v[k]", "{ entry: kk }", "x"),
+        case "Map":
+          return keyed(a0, label, (held) => [
+            ...keyOf(a0, "{ key: k }", cuts),
+            ...take(sub(a1, held), held, "{ entry: kk }", "x"),
             `${put()}(o, k, x);`,
-          ];
-          return [
-            unless(`${plain()}(v)`, label),
-            `const o = {}; for (const k of Object.keys(v)) { ${steps.join(" ")} } return o;`,
-          ];
-        }
-        case "Set": {
-          const steps = [
-            `if (v[k] !== true) return ${fail(label)};`,
-            ...keyOf(a0, "{ member: k }", generics),
+          ]);
+        case "Set":
+          return keyed(a0, label, (held) => [
+            `if (${held} !== true) return ${fail(label)};`,
+            ...keyOf(a0, "{ member: k }", cuts),
             `${put()}(o, k, true);`,
-          ];
-          return [
-            unless(`${plain()}(v)`, label),
-            `const o = {}; for (const k of Object.keys(v)) { ${steps.join(" ")} } return o;`,
-          ];
-        }
+          ]);
         default:
           return undefined;
       }
+    };
+
+    /**
+     * The statements reading an object keyed by `key`s into `o`, each entry by the statements
+     * `steps` gives for the expression that holds its value, with its key as it is stored in `k`.
+     */
+    const keyed = (
+      key: TypeExpr | undefined,
+      label: string,
+      steps: (held: string) => string[],
+    ): string[] => {
+      const names = key && !inKey ? bareKeys(key, env) : [];
+      const [written, stored] =
+        names.length === 0
+          ? ["k", ""]
+          : [
+              "w",
+              `const k = ${JSON.stringify(names)}.includes(w) ? _s.entryKey({ ${VARIANT_TAG_FIELD}: w }) : w; `,
+            ];
+      return [
+        unless(`${plain()}(v)`, label),
+        `const o = {}; for (const ${written} of Object.keys(v)) { ${stored}${steps(`v[${written}]`).join(" ")} } return o;`,
+      ];
     };
 
     return valueCheck;
@@ -390,7 +494,7 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
    * structured key is refused when the `t` read from it is stored as other text, as it is when the
    * key holds what `t` does not declare: a key with fewer keys is another key.
    */
-  function keyOf(t: TypeExpr | undefined, step: string, generics: readonly string[]): string[] {
+  function keyOf(t: TypeExpr | undefined, step: string, cuts: ReadonlySet<string>): string[] {
     if (!t) return [KEY_AS_STORED];
     const refused = `return ${fail(expected(t), `[${step}]`)};`;
     const base = unaliasType(t, env);
@@ -405,7 +509,7 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
     }
     if (prim === "Unit") return [`if (k !== "null") ${refused}`, "const kk = null;"];
     if (representation === "value" || prim === "Bytes" || prim === "File") {
-      const check = stored(t, generics);
+      const check = stored(t, cuts);
       return [
         `let kk; try { kk = JSON.parse(k); } catch { ${refused} }`,
         ...take(check && `${check}(kk)`, "kk", step, "kr"),
@@ -434,7 +538,7 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
       // A `Time` that is the whole value is read from text too, as one at any other position is.
       const shape = isTime(t)
         ? declare(`(v) => ${time()}(v, ${JSON.stringify(expected(t))})`)
-        : held(t, []);
+        : held(t, growthCuts(t, env));
       const predicates = refinements.explainerOf(t);
       const name =
         shape || predicates
