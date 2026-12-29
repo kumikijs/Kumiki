@@ -21,7 +21,7 @@ const TILE_NOT_CONTENT: ReadonlySet<string> = new Set([
   "written",
   "bind",
   "bindPath",
-  "own",
+  "oneWay",
   "parse",
   "prefetch",
   "prefetchArgs",

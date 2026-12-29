@@ -53,17 +53,18 @@ export type TileNode = (
     }
   | {
       kind: "check";
-      checked: boolean;
-      /** Whether it is given neither a `bind` nor a value, so that what it shows is the user's own. */
-      own?: boolean;
+      /** Absent where the program gives it no value, so that what it shows is the user's own. */
+      checked?: boolean;
+      /** Whether it goes back to that value where no reducer takes up what the user does to it. */
+      oneWay?: boolean;
       props?: TileProps;
       bind?: string;
       bindPath?: BindSegment[];
     }
   | {
       kind: "switch";
-      checked: boolean;
-      own?: boolean;
+      checked?: boolean;
+      oneWay?: boolean;
       props?: TileProps;
       bind?: string;
       bindPath?: BindSegment[];
@@ -165,8 +166,8 @@ export type TileNode = (
     }
   | {
       kind: "editable";
-      text: string;
-      own?: boolean;
+      text?: string;
+      oneWay?: boolean;
       props?: TileProps;
       bind?: string;
       bindPath?: BindSegment[];

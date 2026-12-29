@@ -46,11 +46,13 @@ function handlersOf(inp: HTMLInputElement, node: InputNode): InputHandlers {
 
 /** Whether `text` is another way to write the value of `node`, as `1.0` is of 1 on the way to 1.05. */
 function readsSame(node: InputNode, text: string): boolean {
+  const { value = "" } = node;
   if (!node.parse) {
-    return node.type === "number" && text !== "" && Number(text) === Number(node.value);
+    const areNumbers = node.type === "number" && text !== "" && value !== "";
+    return areNumbers && Number(text) === Number(value);
   }
   const shown = node.parse.read(text);
-  const held = node.parse.read(node.value ?? "");
+  const held = node.parse.read(value);
   return shown._tag === "Some" && held._tag === "Some" && shown._0 === held._0;
 }
 

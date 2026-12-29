@@ -20,17 +20,27 @@ import {
   writeBind,
 } from "./_shared.ts";
 
+/** Where the caret in `div` is, counted in characters, or nothing where it has none. */
+function caretOf(div: HTMLElement, selection: Selection): number | undefined {
+  const root = div.getRootNode();
+  // Of a shadow tree the selection itself names only the host. Not every DOM can be asked for more.
+  const composed =
+    root instanceof ShadowRoot
+      ? selection.getComposedRanges?.({ shadowRoots: [root] })[0]
+      : undefined;
+  const node = composed?.endContainer ?? selection.focusNode;
+  if (!node || !div.contains(node)) return undefined;
+  const before = document.createRange();
+  before.setStart(div, 0);
+  before.setEnd(node, composed?.endOffset ?? selection.focusOffset);
+  return before.toString().length;
+}
+
 function showEditable(div: HTMLElement, text: string): void {
   const was = div.textContent ?? "";
   if (was === text) return;
   const selection = activeIn(div) === div ? document.getSelection() : null;
-  let caret: number | undefined;
-  if (selection?.focusNode && div.contains(selection.focusNode)) {
-    const before = document.createRange();
-    before.setStart(div, 0);
-    before.setEnd(selection.focusNode, selection.focusOffset);
-    caret = before.toString().length;
-  }
+  const caret = selection ? caretOf(div, selection) : undefined;
   div.textContent = text;
   if (caret !== undefined) selection?.collapse(div.firstChild ?? div, caretIn(text, was, caret));
 }
@@ -39,8 +49,8 @@ function handlersOf(
   div: HTMLElement,
   node: Parameters<TileRenderer<"editable">>[0],
 ): InputHandlers {
-  const { text, own } = node;
-  return own ? inputHandlers(node) : inputHandlers(node, () => showEditable(div, text));
+  const { text = "", oneWay } = node;
+  return oneWay ? inputHandlers(node, () => showEditable(div, text)) : inputHandlers(node);
 }
 
 export const editableTile: TileRenderer<"editable"> = (node) => {
@@ -74,7 +84,7 @@ export const editablePatcher: TilePatcher<"editable"> = (el, oldNode, newNode) =
   reconcileId(div, newNode);
   if (newNode.bind) bindDataset(div, newNode.bind, newNode.bindPath);
   else clearBindDataset(div);
-  const usersOwn = oldNode.own && newNode.own;
+  const usersOwn = oldNode.text === undefined && newNode.text === undefined;
   if (!usersOwn && !IME_COMPOSING.has(div)) showEditable(div, newNode.text ?? "");
   setHandlers(div, handlersOf(div, newNode));
   applyControlState(div, (newNode as { props?: TileProps }).props);

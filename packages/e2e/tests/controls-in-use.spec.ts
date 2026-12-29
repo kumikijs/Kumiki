@@ -162,4 +162,85 @@ tile Day   = input(type="date", value=day, id="day", aria-label="Day")
     await ime.send("Input.insertText", { text: "日" });
     await expect(code).toHaveValue("1234");
   });
+
+  test("does not go out with a render that moves the control it is typed in", async ({ page }) => {
+    await open(
+      page,
+      app(
+        `type Row = {id: Text, name: Text}
+slot rows : List(Row) = [{id: "a", name: "milk"}, {id: "b", name: "eggs"}]
+reducer turned on=ui.key(App) do= if $event.key == "F2" then rows := rows.reverse
+tile Rows = column(
+        for r in rows row(
+            input(value=r.name, id="in-" + r.id, aria-label="In " + r.id),
+            textarea(value=r.name, id="area-" + r.id, aria-label="Area " + r.id),
+            editable(text=r.name, id="edit-" + r.id, aria-label="Edit " + r.id)) {key: r.id})
+`,
+        `Rows`,
+      ),
+    );
+    for (const id of ["in-a", "area-a", "edit-a"]) {
+      const field = page.locator(`#${id}`);
+      await field.focus();
+      await page.keyboard.press("End");
+      await page.keyboard.type("!");
+      // Away from its place and back, so that both of the rows are moved.
+      await page.keyboard.press("F2");
+      await page.keyboard.press("F2");
+      await expect(field).toBeFocused();
+      const shown = (): Promise<string> =>
+        field.evaluate((el) => (el as HTMLInputElement).value ?? el.textContent);
+      expect(await shown(), id).toBe("milk!");
+      await field.blur();
+      expect(await shown(), id).toBe("milk");
+    }
+  });
+
+  test("leaves the caret of a `textarea` whose lines end as Windows ends them", async ({
+    page,
+  }) => {
+    await open(
+      page,
+      app(
+        `slot note : Text = "a"
+reducer typed on=ui.input(Note) do= note := "one\\r\\ntwo\\r\\nthree"
+tile Note = textarea(value=note, id="note", aria-label="Note")
+`,
+        `Note`,
+      ),
+    );
+    const note = page.locator("#note");
+    await note.focus();
+    await page.keyboard.press("End");
+    await page.keyboard.type("b");
+    await expect(note).toHaveValue("one\ntwo\nthree");
+    for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowLeft");
+    await page.keyboard.type("x");
+    await expect(note).toHaveJSProperty("selectionStart", "one\ntwo\n".length);
+  });
+
+  test("leaves the caret of an `editable`, also in a shadow tree", async ({ page }) => {
+    await open(
+      page,
+      app(
+        `slot code : Text = "1234"
+reducer typed on=ui.input(Code) do=
+    if Int.parse($event.value).is-some then code := $event.value
+tile Code = editable(text=code, id="code", aria-label="Code")
+`,
+        `Code`,
+      ),
+    );
+    await page.evaluate(() => {
+      const host = document.createElement("div");
+      document.body.append(host);
+      host.attachShadow({ mode: "open" }).append(...document.querySelectorAll("#root"));
+    });
+    const code = page.locator("#code");
+    await code.focus();
+    await page.keyboard.press("Home");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.type("x5y6");
+    await expect(code).toHaveText("156234");
+  });
 });
