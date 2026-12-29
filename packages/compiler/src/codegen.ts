@@ -128,6 +128,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     usedIcons: new Set(),
     readsRoute: false,
     drawsOther: false,
+    boundSlots: new Set(),
     buildsLinkTarget: false,
     refinements,
     decoders: decoders({ types }, refinements, (e) => jsOfExpr(e, makeEvalCtx(ctx, []))),
@@ -177,7 +178,8 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
   lines.push("");
 
   lines.push("const _reducers = [");
-  for (const r of reducers) lines.push(genReducer(r, ctx));
+  // The reducers go here once the routes have said which slots their controls bind.
+  const reducersAt = lines.length;
   lines.push("];");
   lines.push("");
 
@@ -223,6 +225,8 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
   }
   lines.push("];");
   lines.push("");
+
+  lines.splice(reducersAt, 0, ...reducers.map((r) => genReducer(r, ctx)));
 
   // Theme registry — the app's chosen theme is selected at mount time.
   lines.push("const _themes = {");

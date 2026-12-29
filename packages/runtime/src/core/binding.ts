@@ -91,6 +91,39 @@ export function refusedBindShown(
   return laid.size > 0 ? { value, unread } : undefined;
 }
 
+/** A place in a slot, the whole of it where `path` is empty. */
+export type WrittenPlace = { readonly slot: string; readonly path: readonly PathSegment[] };
+
+/**
+ * Forget the refused values that controls show at `places` or inside them, and add the tile of each
+ * such control to `behind`: what the slot holds there may be what the tile was last drawn with.
+ */
+export function overwriteRefused(
+  app: object,
+  places: readonly WrittenPlace[],
+  behind: Set<Element>,
+): void {
+  const byEl = refusedBinds.get(app);
+  for (const [el, r] of byEl ?? []) {
+    if (!places.some((at) => at.slot === r.slot && bindPathStartsWith(r.path, at.path))) continue;
+    byEl?.delete(el);
+    if (shownValue(el) !== r.shown) continue;
+    for (const control of [el, ...radiosBeside(el)]) behind.add(tileOf(control));
+  }
+}
+
+const tileOf = (control: HTMLElement): Element =>
+  "kumikiTile" in control.dataset ? control : (control.closest("[data-kumiki-tile]") ?? control);
+
+/** The other radios bound to the place `el` is, of which choosing `el` cleared one. */
+function radiosBeside(el: HTMLElement): HTMLInputElement[] {
+  if ((el as HTMLInputElement).type !== "radio") return [];
+  const page = el.getRootNode() as ParentNode;
+  return [...page.querySelectorAll<HTMLInputElement>('input[type="radio"]')].filter(
+    (other) => other !== el && other.dataset.kumikiBind === el.dataset.kumikiBind,
+  );
+}
+
 const STALE: unique symbol = Symbol("stale");
 
 /**

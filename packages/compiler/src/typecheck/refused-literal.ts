@@ -62,7 +62,8 @@ export function refusedLiterals(lv: Lvalue, rhs: Expr, sym: SymbolTable): Kumiki
 
 /** Whether `r` refuses `literal`. One that is itself a mistake, reported where it is written, does not. */
 function refuses(r: Refinement, type: TypeExpr, { value }: Literal, sym: SymbolTable): boolean {
-  if (refinementHolds(r, value) || refinementProblem(r)) return false;
+  // Asked first: one whose pattern does not compile cannot be tried on a value.
+  if (refinementProblem(r) || refinementHolds(r, value)) return false;
   const base = unaliasType(type, sym);
   return base !== null && !refinementBaseProblem(r, base);
 }

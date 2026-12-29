@@ -1,7 +1,12 @@
 import type { EpisodeLogger, PanicReport } from "../episode.ts";
 import type { StartFailure } from "../navigation.ts";
 import { ensureBaseSheet } from "./base-sheet.ts";
-import { forgetMovedRefusals, forgetRefusedBindsWithin, submitHeldBy } from "./binding.ts";
+import {
+  forgetMovedRefusals,
+  forgetRefusedBindsWithin,
+  overwriteRefused,
+  submitHeldBy,
+} from "./binding.ts";
 import { collectThrows, rethrowCollected } from "./collect-throws.ts";
 import { withEnvRecord } from "./env.ts";
 import { slotLocation } from "./initial.ts";
@@ -263,6 +268,7 @@ export function mountCore(
     return { dispose: () => disposeView(view), episodes: () => episode?.list() ?? [] };
   };
   let lastRenderTouched: string[] = [];
+  const behind = new Set<Element>();
   let disposed = false;
   const namedTimers = new Map<string, ReturnType<typeof setInterval>>();
   const anonTimers: ReturnType<typeof setInterval>[] = [];
@@ -301,6 +307,7 @@ export function mountCore(
       titlePage?.(tree);
       syncTileEvents?.(tree);
     });
+    behind.clear();
     // Once more without them, so no message still names a value no control shows.
     if (forgetMovedRefusals(app) || repaintOwed) render(panics);
     autoFocus?.settle();
@@ -348,6 +355,7 @@ export function mountCore(
             reconcileKeyed: options.reconcileKeyed,
             motion,
             diag,
+            behind,
           });
           dom = rec.el;
           touched = rec.touched;
@@ -556,6 +564,7 @@ export function mountCore(
       return [];
     }
     const { diffs, dirty } = commitSlots(slotValues, result.slots, app.slots);
+    if (result.written) overwriteRefused(app, result.written, behind);
     const failed: unknown[] = [];
     const step = (run: () => void): void => collectThrows(failed, run);
     step(() =>
@@ -651,6 +660,7 @@ export function mountCore(
     const meta = app.slots[name];
     const before = slotValues[name];
     slotValues[name] = value;
+    overwriteRefused(app, [{ slot: name, path: at ?? [] }], behind);
     // The write lands and renders even when a hook the journal hands the episode to throws.
     try {
       if (from) {

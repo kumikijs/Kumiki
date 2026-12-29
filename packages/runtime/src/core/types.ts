@@ -1,5 +1,6 @@
 import type { Episode, EpisodeLogger } from "../episode.ts";
 import type { createNavigation } from "../navigation.ts";
+import type { WrittenPlace } from "./binding.ts";
 import type { reconcileKeyed } from "./keyed-children.ts";
 import type { PanicRecord } from "./panic.ts";
 import type { BindSegment, PathSegment } from "./path.ts";
@@ -217,6 +218,8 @@ export type ReducerSpec = {
     emits: EmitSpec[];
     stopTimers?: string[];
     rejected?: RefusedWrite[];
+    /** The places in bound slots the run gave a value of its own, where it held that one before too. */
+    written?: WrittenPlace[];
   };
 };
 

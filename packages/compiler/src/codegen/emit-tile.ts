@@ -295,7 +295,8 @@ function pathJs(path: readonly PathStep[], ctx: EvalCtx): string {
   return `[${path.map((seg) => segmentJs(seg, (key) => jsOfExpr(key, ctx))).join(",")}]`;
 }
 
-function bindFields(bindInfo: Pick<BindInfo, "root" | "path" | "pathJs">): string[] {
+function bindFields(bindInfo: Pick<BindInfo, "root" | "path" | "pathJs">, gen: GenCtx): string[] {
+  gen.boundSlots.add(bindInfo.root);
   const fields = [`bind: ${JSON.stringify(bindInfo.root)}`];
   if (bindInfo.path.length > 0) fields.push(`bindPath: ${bindInfo.pathJs}`);
   return fields;
@@ -310,7 +311,7 @@ function toggleJs(
   const bindInfo = extractBindPath(propValue(t, "bind", ctx), ctx);
   const fields = [`kind: ${JSON.stringify(kind)}`];
   if (bindInfo) {
-    fields.push(...bindFields(bindInfo), `checked: !!(${bindInfo.read})`);
+    fields.push(...bindFields(bindInfo, ctx.gen), `checked: !!(${bindInfo.read})`);
   } else {
     const value = propValue(t, "value", ctx);
     fields.push(value ? `checked: !!(${jsOfExpr(value, ctx)})` : "checked: false, own: true");
@@ -486,7 +487,7 @@ function tileCallJs(
         }
         field(fields, "multiple");
         if (bindInfo && bindExpr) {
-          fields.push(...bindFields(bindInfo));
+          fields.push(...bindFields(bindInfo, gen));
           const reading = boundReading(bindInfo, gen);
           if (reading) {
             gen.usedReaders.add(reading);
@@ -509,7 +510,10 @@ function tileCallJs(
         field(fields, "id");
         field(fields, "rows");
         if (bindInfo) {
-          fields.push(...bindFields(bindInfo), `value: ${showJs(bindInfo.read, undefined, gen)}`);
+          fields.push(
+            ...bindFields(bindInfo, gen),
+            `value: ${showJs(bindInfo.read, undefined, gen)}`,
+          );
         } else {
           field(fields, "value", "value", show);
         }
@@ -523,7 +527,7 @@ function tileCallJs(
         const fields: string[] = [`kind: "select"`];
         const bindInfo = extractBindPath(prop("bind"), ctx);
         if (bindInfo) {
-          fields.push(...bindFields(bindInfo), `value: ${bindInfo.read}`);
+          fields.push(...bindFields(bindInfo, gen), `value: ${bindInfo.read}`);
         } else {
           // No bind; allow a `value` for read-only / dispatch-via-reducer selects.
           field(fields, "value");
@@ -544,7 +548,10 @@ function tileCallJs(
         if (valueJs !== undefined) {
           fields.push(`value: ${valueJs}`);
           if (bindInfo) {
-            fields.push(...bindFields(bindInfo), `selected: _s.eq(${bindInfo.read}, ${valueJs})`);
+            fields.push(
+              ...bindFields(bindInfo, gen),
+              `selected: _s.eq(${bindInfo.read}, ${valueJs})`,
+            );
           }
         }
         fields.push(`props: ${propsObj}`);
@@ -654,7 +661,7 @@ function tileCallJs(
         field(fields, "min");
         field(fields, "max");
         field(fields, "step");
-        if (bindInfo) fields.push(...bindFields(bindInfo), `value: ${bindInfo.read}`);
+        if (bindInfo) fields.push(...bindFields(bindInfo, gen), `value: ${bindInfo.read}`);
         else field(fields, "value");
         fields.push(`props: ${propsObj}`);
         return `({ ${fields.join(", ")} })`;
@@ -687,7 +694,10 @@ function tileCallJs(
         const fields: string[] = [`kind: "editable"`];
         const bindInfo = extractBindPath(prop("bind"), ctx);
         if (bindInfo) {
-          fields.push(...bindFields(bindInfo), `text: ${showJs(bindInfo.read, undefined, gen)}`);
+          fields.push(
+            ...bindFields(bindInfo, gen),
+            `text: ${showJs(bindInfo.read, undefined, gen)}`,
+          );
         } else {
           fields.push(`text: ${contentJs(t, ctx)}`);
           if (!contentArg(t)) fields.push("own: true");
