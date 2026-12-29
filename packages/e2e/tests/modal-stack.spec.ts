@@ -366,6 +366,36 @@ tile Hide = button(text="hide", id="hide")
   });
 });
 
+test("what is typed in a modal that a key closes is told once it is open again and left", async ({
+  page,
+}) => {
+  await open(
+    page,
+    app(
+      `slot name : Text = "x"
+slot up   : Bool = false
+reducer show on=ui.click(Show) do= up := true
+reducer hide on=ui.key(Name) do= if $event.key == "F2" then up := false
+reducer save on=ui.change(Name) do= name := $event.value
+tile Show = button(text="show", id="show")
+tile Name = input(value=name, id="name", aria-label="Name")
+tile Next = button(text="next", id="next")
+`,
+      `Show, modal(Name, Next, open=up), text("saved " + name)`,
+    ),
+  );
+  await page.click("#show");
+  await page.keyboard.press("End");
+  await page.keyboard.type("abc");
+  await page.keyboard.press("F2");
+  expect(await focused(page)).toBe("show");
+  await expect(page.getByText("saved x", { exact: true })).toBeVisible();
+  await page.click("#show");
+  await expect(page.locator("#name")).toHaveValue("xabc");
+  await page.keyboard.press("Tab");
+  await expect(page.getByText("saved xabc")).toBeVisible();
+});
+
 test("a modal is hidden with what it stands in", async ({ page }) => {
   await open(
     page,
