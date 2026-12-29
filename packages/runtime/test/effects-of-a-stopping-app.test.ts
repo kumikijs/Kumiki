@@ -1,6 +1,6 @@
 import type { AppShape, EffectSpec, MountedApp } from "@kumikijs/runtime";
 import { mount } from "@kumikijs/runtime";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { bareApp, lifecycleReducer } from "./helpers/app.ts";
 import { freshRoot } from "./helpers/dom.ts";
 import { recordingLogger } from "./helpers/episode-apps.ts";
@@ -100,17 +100,20 @@ describe.each(["storage.write", "session.write"])("a %s that waits", (cap) => {
     }
   });
 
-  it.each(ENDINGS)("launches after the app.stop reducers have run as %s", async (_, end) => {
-    const app = mounted(cap, DEBOUNCE, "last");
+  // Written to one key, the value an `app.stop` reducer writes is the one that stays.
+  it.each(
+    ENDINGS.flatMap(([when, end]) =>
+      [DEBOUNCE, { kind: "queue" } as const].map((policy) => ({
+        when,
+        end,
+        policy,
+        name: policy.kind,
+      })),
+    ),
+  )("under $name launches before what an app.stop reducer emits as $when", ({ end, policy }) => {
+    const app = mounted(cap, policy, "last");
     app.emit("a");
     end(app.dispose);
-    expect(app.sent).toEqual(["last"]);
-  });
-
-  it("keeps the order of a queue as an app.stop reducer adds to it", () => {
-    const app = mounted(cap, { kind: "queue" }, "last");
-    app.emit("a");
-    app.dispose();
     expect(app.sent).toEqual(["a", "last"]);
   });
 });
@@ -126,6 +129,61 @@ it.each<[string, Policy]>([
   app.dispose();
   await tick(40);
   expect(app.sent).toEqual([]);
+});
+
+describe("a request an app.stop reducer emits that fails and is retried", () => {
+  /** An app whose request always fails, to be made three times, and how many were made. */
+  const failing = () => {
+    const attempts = vi.fn(async () => {
+      await tick(5);
+      return { kind: "err" as const, value: { status: 503, message: "", body: null } };
+    });
+    const app: AppShape = bareApp({
+      caps: ["http.post"],
+      effects: {
+        bye: {
+          name: "bye",
+          cap: "http.post",
+          retry: { kind: "linear", n: 3, ms: 20 },
+          invoke: attempts,
+        },
+      },
+      reducers: [
+        lifecycleReducer("app.stop", () => ({ slots: {}, emits: [{ effect: "bye", args: [] }] })),
+      ],
+    });
+    const root = freshRoot();
+    const { dispose } = mount(app, root, {});
+    onTestFinished(() => {
+      dispose();
+      root.remove();
+    });
+    return { attempts, dispose };
+  };
+
+  it("is made again while the page stays after all", async () => {
+    const { attempts } = failing();
+    window.dispatchEvent(new Event("beforeunload"));
+    await tick(90);
+    expect(attempts).toHaveBeenCalledTimes(3);
+  });
+
+  it.each<[string, (dispose: () => void) => Promise<void> | void]>([
+    ["during an attempt", (dispose) => dispose()],
+    [
+      "between two attempts",
+      async (dispose) => {
+        window.dispatchEvent(new Event("beforeunload"));
+        await tick(12);
+        dispose();
+      },
+    ],
+  ])("is not made again once the app is disposed %s", async (_, end) => {
+    const { attempts, dispose } = failing();
+    await end(dispose);
+    await tick(60);
+    expect(attempts).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("an emit of an app.stop reducer", () => {

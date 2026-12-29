@@ -11,6 +11,7 @@ import {
   type RoutingImpl,
   rethrowCollected,
   unmatchedPattern,
+  whenInPage,
 } from "./core.ts";
 
 /** How a move was made: a `navigate`, a `navigate-replace`, or Back or Forward. */
@@ -306,10 +307,12 @@ export function createNavigation(deps: {
         const location = at ? `route "${at.pathname}${at.search}${at.hash}"` : "route";
         failed = { location, thrown };
       }
-      unsubscribe = router.subscribe(() => {
-        lastNavSource = "pop";
-        syncRouteFromLocation();
-      });
+      unsubscribe = router.subscribe(() =>
+        whenInPage(app, () => {
+          lastNavSource = "pop";
+          syncRouteFromLocation();
+        }),
+      );
       return failed;
     },
     enterInitial() {

@@ -38,6 +38,7 @@ import { resolvedThemeName } from "./theme.ts";
 import { makeMappingTileCtx, type TileElementMap } from "./tile-ctx.ts";
 import {
   type AppShape,
+  type AppView,
   type CloseOnDispose,
   type CoreMountOptions,
   type HoldLeave,
@@ -89,15 +90,21 @@ function optionGiven(value: unknown): boolean {
   return true;
 }
 
+const given = (options: MountOptions, names: ReadonlyArray<keyof MountOptions>): string[] =>
+  names.filter((name) => optionGiven(options[name]));
+
+/** Whether `options` say how the app itself runs, which only the mount that starts it can. */
+export const configuresApp = (options: MountOptions): boolean =>
+  given(options, [...VIEW_REFUSED, ...VIEW_IGNORED]).length > 0;
+
 function rejectViewOptions(options: MountOptions): void {
-  const record = options as unknown as Record<string, unknown>;
-  const refused = VIEW_REFUSED.filter((k) => optionGiven(record[k]));
+  const refused = given(options, VIEW_REFUSED);
   if (refused.length > 0) {
     throw new Error(
       `mount: this AppShape is already mounted, so a second mount is another view of the same app. ${refused.join(", ")} cannot be given per view — it configures the app itself, which is already running. Mount a \`createApp()\` instance for an independent one.`,
     );
   }
-  const ignored = VIEW_IGNORED.filter((k) => optionGiven(record[k]));
+  const ignored = given(options, VIEW_IGNORED);
   if (ignored.length > 0) {
     console.warn(
       `kumiki: this AppShape is already mounted, so ${ignored.join(", ")} was ignored — the mount that started the app owns it. Mount a \`createApp()\` instance to give this host its own.`,
@@ -196,8 +203,9 @@ export function mountCore(
   const served = options.hydrate === true || options.served === true;
   const titlePage = options.titlePages?.(app, served);
 
-  type MountView = {
-    target: HTMLElement;
+  type MountView = AppView & {
+    /** Being disposed, which its `app.stop` reducers may lead its host to ask for again. */
+    leaving?: boolean;
     /** The target holds served markup, which the first render replaces. */
     served: boolean;
     root: HTMLElement | null;
@@ -232,7 +240,7 @@ export function mountCore(
     tellCaught(e, site);
     return recordRenderPanic(episode, e, site, true).episodeId;
   };
-  const autoFocus = options.startAutoFocus?.(() => disposed);
+  const autoFocus = options.startAutoFocus?.(() => views.every((view) => view.leaving));
   const oweFocus = (passes: readonly PassResult[]): void =>
     autoFocus?.owe(passes.flatMap(({ focus }) => focus ?? []));
   const asRun = autoFocus?.asRun ?? ((body: () => void): void => body());
@@ -594,6 +602,7 @@ export function mountCore(
   theming?.applyInitial(app);
 
   const seams = app as MountedApp & { _holdLeave?: HoldLeave; _closeOnDispose?: CloseOnDispose };
+  seams._views = views;
   seams._rerender = render;
   seams._dispatch = (reducerName, el) => {
     const r = app.reducers.find((x) => x.name === reducerName);
@@ -641,6 +650,9 @@ export function mountCore(
   seams._submitHeldBy = submitHeldBy;
 
   let stopPageEvents: Array<() => void> = [];
+  const listenPage = (): void => {
+    stopPageEvents = options.listenPageEvents?.(app, fireLifecycle, effects) ?? [];
+  };
   // What threw resolving the route the app opens on, until it is reported.
   let unresolved: StartFailure | undefined;
   try {
@@ -661,8 +673,8 @@ export function mountCore(
     } else {
       effects?.init();
     }
+    listenPage();
     fireLifecycle("app.start");
-    stopPageEvents = options.listenPageEvents?.(app, fireLifecycle, effects) ?? [];
     for (const r of app.reducers) {
       if (r.event.kind === "timer") {
         const handle = setInterval(() => applyReducer(r, {}), r.event.intervalMs);
@@ -702,14 +714,17 @@ export function mountCore(
   }
   mountedShapes.set(app, { attach });
   function disposeView(view: MountView): void {
+    if (view.leaving) return;
+    view.leaving = true;
     // Each step runs whatever an earlier one threw, so one throw leaves nothing else running.
     const failed: unknown[] = [];
     const step = (run: () => void): void => collectThrows(failed, run);
+    const stopping = views.every((v) => v.leaving);
     // First, while the app is whole: the reducers of `app.stop` run here.
-    if (views[0] === view && !views[1]) for (const stop of stopPageEvents.splice(0)) step(stop);
-    const at = views.indexOf(view);
-    if (at === -1) return;
-    views.splice(at, 1);
+    if (stopping) for (const stop of stopPageEvents.splice(0)) step(stop);
+    // What they emit can have the host mount the app again, which then goes on in that view.
+    if (stopping && views.some((v) => !v.leaving)) step(listenPage);
+    views.splice(views.indexOf(view), 1);
     step(() => view.target.replaceChildren());
     step(() => unregisterAppRoot(view.target, app));
     if (views.length === 0) {

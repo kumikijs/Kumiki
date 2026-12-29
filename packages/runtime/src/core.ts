@@ -1,4 +1,5 @@
 export { applyAppMeta } from "./core/app-meta.ts";
+export { catchUp, isAway, letGoOfAway, setAway, whenInPage } from "./core/away.ts";
 export {
   type BindView,
   forgetRefusedBindsWithin,
@@ -15,7 +16,7 @@ export { initEmitOf } from "./core/initial.ts";
 export { reconcileKeyed } from "./core/keyed-children.ts";
 export { ownName } from "./core/keyed-pairing.ts";
 export { tileNames } from "./core/lifecycle.ts";
-export { mountCore } from "./core/mount.ts";
+export { configuresApp, mountCore } from "./core/mount.ts";
 export { overridableInvoke } from "./core/overridable-invoke.ts";
 export { pageTitle, titlePages } from "./core/page-title.ts";
 export {
