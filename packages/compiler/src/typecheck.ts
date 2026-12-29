@@ -39,6 +39,7 @@ import { checkMotion } from "./typecheck/motion.ts";
 import { reducerCallers } from "./typecheck/payload-binds.ts";
 import { checkReducer, elReads } from "./typecheck/reducer.ts";
 import { routeChainResolver } from "./typecheck/route-chain.ts";
+import { unreadServedInputs } from "./typecheck/served-input.ts";
 import { checkSlot } from "./typecheck/slot.ts";
 import { checkTest } from "./typecheck/test.ts";
 import { checkTheme, shownThemes } from "./typecheck/theme.ts";
@@ -282,6 +283,7 @@ function checkAll(
   }
   for (const def of program.defs) errors.push(...(found.get(def) ?? []));
   errors.push(...unhandledReads(program, sym));
+  errors.push(...unreadServedInputs(sym));
   checkUndeclaredIntLiterals(sym, errors);
   checkCycles(program, sym, index, errors);
   checkWrittenNames(program, errors);

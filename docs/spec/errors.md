@@ -2324,6 +2324,39 @@ Like every warning it fails neither `check` nor the build. `smoke` does fail whe
 
 **Fix**: Give `mount` a provider for the capability ([Supplying the implementation](./stdlib.md#supplying-the-implementation-host-capability-providers)), and list the name in `kumiki.caps.json`. For `analytics.send`, `app.analytics` does as well. Where the page has no such provider, remove the effect.
 
+### W0231 `unread-input-served` (warning)
+
+A server render hands the page an effect to run, and the effect's input holds something that nothing reads.
+
+> `Effect "<name>" runs only in the page, so a server render sends the page its whole input, where a visitor can read it, and nothing reads <parts>. Leave it out of in=, and emit it with only what is read`
+>
+> `Effect "<name>" runs only in the page, so a server render sends the page its whole input, where a visitor can read it, and nothing reads $1. Declare in=Unit, and emit it with none`
+
+```kumiki snippet
+type Account = {name: Text, token: Text}
+
+effect greet cap=notification.show
+             in=Account
+             out=Unit
+             map-request={kind: "info", text: "Welcome back, " + $1.name}
+
+reducer loaded on=loadMe.ok($me, _) do= emit greet($me)
+```
+
+A server render runs the `app.init` chain, and leaves an effect on `nav.*`, `log.write`, `notification.show`, `clipboard.write` or `geo.read` to the page, unless its host gave it a provider for that ([Runtime §10.5.1.1](./runtime.md#_10-5-1-1-bootstrap-episode-ssr-hydration)). It sends the page the input for that, all of it, since the reducers of the result are handed the input as well. What the `map-request` leaves out never shows, but a visitor finds it in the source of the page: here, the token of the account.
+
+It is reported at the `in=`, once for each effect, with the parts nothing reads (`$1.token`, or `$1.owner.token` in a record inside the input), where all of this holds:
+
+- The effect has a `map-request`. Without one, the input is the request.
+- The chain emits the effect: `app.init` names it, or a reducer of a result does whose effect the server itself runs, those `app.http` names for a status included. The input of an effect that only a click emits never leaves the page.
+- Neither the `map-request`, nor the key of a `latest-per-key`, nor a reducer of the effect's own result, by its second bind, reads the part.
+
+Where the input is passed on whole, to a `fn`, under a `let` or as what `.copy` is called on, it counts as read whole, and so does a List, a Map or a value of a union in it. No warning therefore does not mean that an input is fit to be served, and a part that is read is served too.
+
+Like every warning it fails neither `check` nor the build.
+
+**Fix**: Declare in `in=` what the effect reads, and emit it with that: `in={name: Text}` and `emit greet({name: $me.name})`. Where nothing reads the input at all, declare `in=Unit`.
+
 ## E04xx — Motion
 
 Validity of a `motion` definition's closed grammar ([The motion definition](./style.md#_4-9-1-the-motion-definition)).

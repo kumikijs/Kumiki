@@ -2281,6 +2281,39 @@ effect ごとに 1 件、`cap=` の位置で報告する。コンパイラには
 
 **修正**：`mount` にその capability の provider を渡し（[実装の供給](./stdlib.md#host-capability-providers)）、名前を `kumiki.caps.json` に載せる。`analytics.send` には `app.analytics` でもよい。ページにそのような provider がないなら、effect を取り除く。
 
+### W0231 `unread-input-served` (warning)
+
+サーバーの描画がページに実行を任せる effect の入力に、どこからも読まれないものがある。
+
+> `Effect "<name>" runs only in the page, so a server render sends the page its whole input, where a visitor can read it, and nothing reads <parts>. Leave it out of in=, and emit it with only what is read`
+>
+> `Effect "<name>" runs only in the page, so a server render sends the page its whole input, where a visitor can read it, and nothing reads $1. Declare in=Unit, and emit it with none`
+
+```kumiki snippet
+type Account = {name: Text, token: Text}
+
+effect greet cap=notification.show
+             in=Account
+             out=Unit
+             map-request={kind: "info", text: "Welcome back, " + $1.name}
+
+reducer loaded on=loadMe.ok($me, _) do= emit greet($me)
+```
+
+サーバーの描画は `app.init` の連鎖を実行し、`nav.*`・`log.write`・`notification.show`・`clipboard.write`・`geo.read` の effect は、ホストがサーバーにその provider を渡していない限り、ページに任せる（[ランタイム §10.5.1.1](./runtime.md#_10-5-1-1-bootstrap-episode-ssr-hydration)）。そのためにページへ入力を送る。結果の reducer も入力を受け取るので、送るのは入力の全体である。`map-request` が使わないものは画面には出ないが、訪問者はページのソースで読める。上の例では、アカウントの token がそうなる。
+
+effect ごとに 1 件、`in=` の位置で、どこからも読まれない部分（`$1.token`、入力の中のレコードなら `$1.owner.token`）とともに報告する。次のすべてが成り立つときである：
+
+- effect に `map-request` がある。なければ、入力がそのままリクエストになる。
+- 連鎖がその effect を emit する。つまり、`app.init` がそれを挙げているか、サーバー自身が実行する effect の結果の reducer がそれを emit する。`app.http` がステータスに対して名指す reducer も含む。クリックだけが emit する effect の入力は、サーバーから送られることがない。
+- `map-request` も、`latest-per-key` のキーも、その effect 自身の結果の reducer も（2 つ目の引数を通して）、その部分を読まない。
+
+入力をまるごと渡すところ（`fn` の引数、`let` の値、`.copy` を呼ぶ相手）があれば、全体を読んだものとみなす。入力の中の List・Map・union の値も、読まれていれば全体を読んだものとみなす。したがって、警告がないことは、その入力を配信してよいことを意味しない。読まれる部分もまた配信される。
+
+他の警告と同じく、`check` もビルドも失敗させない。
+
+**修正**：effect が読むものだけを `in=` に宣言し、それだけを渡して emit する。`in={name: Text}` と `emit greet({name: $me.name})` のように書く。入力をどこからも読まないなら、`in=Unit` と宣言する。
+
 ## E04xx — モーション
 
 `motion` 定義の閉じた文法の妥当性（[`motion` 定義](./style.md#_4-9-1-the-motion-definition)）。

@@ -23,6 +23,7 @@ import {
   recordValueAt,
   reducersRunBy,
 } from "../test-sections.ts";
+import { emittedEffects } from "../typecheck/expr-walk.ts";
 import {
   bindRef,
   type EvalCtx,
@@ -31,7 +32,6 @@ import {
   makeEvalCtx,
   propertyKey,
 } from "./context.ts";
-import { collectEmits } from "./emit-reducer.ts";
 import { tileExprJs } from "./emit-tile.ts";
 import { effectArgJs, jsOfExpr } from "./expr.ts";
 
@@ -79,7 +79,7 @@ export function coverageJs(tests: TestDef[], gen: GenCtx, http: AppHttpConfig | 
     const r = byName.get(name);
     if (!r) return;
     usedReducers.add(name);
-    for (const eff of collectEmits(r.do)) usedEffects.add(eff);
+    for (const eff of emittedEffects(r.do)) usedEffects.add(eff);
   };
   // A mocked effect result drives its `.ok`/`.err` reducers, so those count too.
   const markEffectReducers = (effect: string, outcome: "ok" | "err"): void => {

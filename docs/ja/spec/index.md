@@ -160,6 +160,7 @@ AI 編集の op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#_9-3-
 | [E0310](./errors.md#e0310-wrong-answer-type) | `wrong-answer-type` | effect | HTTP/Storage |
 | [E0311](./errors.md#e0311-err-type-not-message) | `err-type-not-message` | effect | 標準ライブラリ |
 | [W0230](./errors.md#w0230-capability-without-provider-warning) | `capability-without-provider` | effect | 標準ライブラリ |
+| [W0231](./errors.md#w0231-unread-input-served-warning) | `unread-input-served` | effect | 標準ライブラリ |
 | [E0401](./errors.md#e0401-motion-unknown-property) | `motion-unknown-property` | tile | スタイル |
 | [E0402](./errors.md#e0402-motion-invalid-timing) | `motion-invalid-timing` | tile | スタイル |
 | [E0403](./errors.md#e0403-motion-malformed) | `motion-malformed` | tile | スタイル |
@@ -646,5 +647,6 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `464-sign-in-and-the-episode-log.kumiki` | type, slot, effect, reducer, tile, app, test | HTTP | [§10.5.1](./runtime.md#_10-5-1-structure-of-an-episode) [§1.4.1](./language.md#_1-4-1-構文) [§8.6](./testing.md#_8-6-episode-replay) |
 | `465-a-door-code-in-the-episode-log.kumiki` | type, slot, reducer, tile, test | コア | [§10.5.1](./runtime.md#_10-5-1-structure-of-an-episode) [§10.5.3](./runtime.md#_10-5-3-replay) [§1.3.3](./language.md#_1-3-3-登録済み-refinement-述語) |
 | `466-what-each-trigger-carries.kumiki` | slot, effect, reducer, tile, app, test | コア | [§1.6.5](./language.md#_1-6-5-positional-binding) [§1.5.2](./language.md#_1-5-2-意味) |
+| `467-only-what-the-page-reads.kumiki` | type, slot, effect, reducer, tile, app | 標準ライブラリ | [§2.5](./stdlib.md#_2-5-standard-capabilities) [§10.6.1](./runtime.md#_10-6-1-ssr) |
 <!-- examples:end -->
 :::

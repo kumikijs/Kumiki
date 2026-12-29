@@ -50,6 +50,21 @@ export function onlyHostAnswers(cap: string): boolean {
   return !HANDLED_CAPABILITIES.has(cap);
 }
 
+const PAGE_CAPABILITIES: ReadonlySet<string> = new Set([
+  "nav.push",
+  "nav.replace",
+  "nav.back",
+  "clipboard.write",
+  "notification.show",
+  "log.write",
+  "geo.read",
+]);
+
+/** Whether the runtime answers `cap` with what only a page has, so a server render leaves it. */
+export function onlyPageAnswers(cap: string): boolean {
+  return PAGE_CAPABILITIES.has(cap);
+}
+
 const text = primType("Text");
 const textMap = appType("Map", text, text);
 const navigation: TypeExpr = recordType({
