@@ -81,6 +81,36 @@ describe("a shorthand prop with a value for each breakpoint", () => {
   });
 
   it.each([
+    ["a record a fn answers", "fn each() -> {base: Bool, md: Bool} = {base: true, md: false}"],
+    ["a Map a fn answers", 'fn each() -> Map(Text, Bool) = {"base": true}'],
+  ])("takes a yes or no for each from %s", (_, def) => {
+    expect(pointedDiagnosticsOf(program('text("a") {bold: each()}', def))).toEqual([]);
+  });
+
+  it.each([
+    ["of texts", "fn each() -> {base: Text, md: Text}", '{base: "a", md: "b"}'],
+    ["by number", "fn each() -> Map(Int, Bool)", "{1: true}"],
+  ])("refuses a map %s for a yes or no", (_, head, body) => {
+    expect(checkSource(program('text("a") {bold: each()}', `${head} = ${body}`))).toEqual([
+      expect.objectContaining({ code: "E0201" }),
+    ]);
+  });
+
+  it.each([
+    ["a record a fn answers", 'fn each() -> {base: Text, md: Text} = {base: "sm", md: "xl"}'],
+    ["a Map a fn answers", 'fn each() -> Map(Text, Text) = {"base": "sm"}'],
+  ])("is refused where the tile reads one value, as %s too", (_, def) => {
+    expect(pointedDiagnosticsOf(program('icon(name="check") {size: each()}', def))).toEqual([
+      expect.objectContaining({
+        code: "E0201",
+        message:
+          '"size" of icon takes one value, and not one for each breakpoint (see docs/spec/style.md)',
+        text: expect.stringMatching(/^each\(\)/),
+      }),
+    ]);
+  });
+
+  it.each([
     ["bold", 'text("a") {bold: {base: true, md: "yes"}}'],
     ["hidden", 'row(text("a")) {hidden: {base: true, md: "yes"}}'],
     ["hidden where it calls a tile", 'Card {hidden: "yes"}'],

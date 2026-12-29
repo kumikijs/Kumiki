@@ -1,5 +1,5 @@
 import type { STYLE_PROP_NAMES } from "@kumikijs/compiler";
-import { renderToString } from "@kumikijs/runtime";
+import { type MountedApp, renderToString } from "@kumikijs/runtime";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { freshRoot, mountSource, resizeWindow, styled } from "./helpers/dom.ts";
 import { loadSource } from "./helpers/load.ts";
@@ -81,5 +81,17 @@ describe("a style prop takes a map of breakpoints", () => {
     expect(expected[0]).not.toBe(expected[1]);
     expect(await mounted(map, css, [400, 800])).toEqual(expected);
     expect(await sent(map, css, [400, 800])).toEqual(expected);
+  });
+
+  it.each(rows)("$prop, after its tile is drawn again", async ({ tile, prop, base, md, css }) => {
+    const source = withApp(`slot n : Int = 0
+tile App = ${tile} {${prop}: {base: ${base}, md: ${md}}, id: "it", class: "at-" + n.show}`);
+    const { root, app } = await mountSource(source);
+    (app as MountedApp)._setSlot("n", 1);
+    const redrawn = [400, 800].map((width) => {
+      resizeWindow(width);
+      return styled(root, ".at-1", css);
+    });
+    expect(redrawn).toEqual(await mounted(source, css, [400, 800]));
   });
 });

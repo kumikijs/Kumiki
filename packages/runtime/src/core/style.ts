@@ -187,24 +187,21 @@ function mapLength(v: string | number): string {
   return v === "full" ? "100%" : v;
 }
 
-/** Styles `el` by its tile's props `after`, in place of what those `before` styled it by. */
-export function patchTileStyle(
-  el: HTMLElement,
-  before: TileProps | undefined,
-  after: TileProps | undefined,
-  kind?: string,
-): void {
-  const was = el.dataset.kumikiStyle === undefined && before ? inlineDecls(before, kind) : [];
-  const now = getRenderingApp()?._breakpoints?.apply(el, after, kind) ?? inlineDecls(after, kind);
+/** What the props of an element's tile last wrote in its style. */
+const WRITTEN = new WeakMap<HTMLElement, StyleDecl[]>();
+
+/** Styles `el` by its tile's `props`, and by nothing that they wrote there before. */
+export function writeTileStyle(el: HTMLElement, props: TileProps | undefined, kind?: string): void {
+  const now =
+    getRenderingApp()?._breakpoints?.apply(el, props, kind) ??
+    tileStyleDecls(props, pickBaseValue, kind);
   // CSS ignores a value it cannot read, which would leave the one before it on the element.
-  for (const [prop, value] of was) {
+  for (const [prop, value] of WRITTEN.get(el) ?? []) {
     if (!now.some(([p, v]) => p === prop && v === value)) el.style.removeProperty(prop);
   }
   for (const [prop, value] of now) el.style.setProperty(prop, value);
+  WRITTEN.set(el, now);
 }
-
-const inlineDecls = (props: TileProps | undefined, kind: string | undefined): StyleDecl[] =>
-  tileStyleDecls(props, pickBaseValue, kind);
 
 /** An attribute a tile's props ask for. */
 export type AttrDecl = [name: string, value: string];
@@ -273,7 +270,7 @@ export function patchCommonProps(
 }
 
 export function applyContainerProps(el: HTMLElement, props?: TileProps, kind?: string): void {
-  if (props) patchTileStyle(el, undefined, props, kind);
+  if (props) writeTileStyle(el, props, kind);
 }
 
 export { applyContainerProps as applyTextProps };
