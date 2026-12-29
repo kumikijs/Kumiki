@@ -317,11 +317,14 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
   ],
   [
     "E0119",
-    (err) => ({
-      description: `read the "route" slot instead of "$route" at ${placeOf(err.pos)}`,
-      apply: (text) => replaceAt(text, err.pos, "$route", "route"),
-      anchor: { kind: "span", pos: err.pos },
-    }),
+    (err) =>
+      err.prefetched
+        ? { reason: "e0119-reducer-is-prefetched-too" }
+        : {
+            description: `read the "route" slot instead of "$route" at ${placeOf(err.pos)}`,
+            apply: (text) => replaceAt(text, err.pos, "$route", "route"),
+            anchor: { kind: "span", pos: err.pos },
+          },
   ],
   [
     "E0129",

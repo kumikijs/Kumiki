@@ -126,7 +126,7 @@ tile F = form(button(text="f", type="submit"))`,
     ]);
   });
 
-  it.each<[string, Partial<Parts>]>([
+  const CALLERS: [string, Partial<Parts>][] = [
     ["a tile's handler prop", { tiles: 'button(text="again", onClick=subject)' }],
     [
       "a `confirm` that names it",
@@ -134,7 +134,34 @@ tile F = form(button(text="f", type="submit"))`,
         defs: `reducer ask on=ui.click(B) do= emit confirm({title: "?", onYes: subject, onNo: subject})`,
       },
     ],
-  ])("%s calls a route reducer without a $route, and the slot holds it", (caller, parts) => {
+  ];
+
+  it.each(
+    CALLERS.flatMap(([caller, parts]) =>
+      ['route.enter("/")', "ui.click(B)"].map((on) => ({ caller, parts, on })),
+    ),
+  )("$caller calls a prefetched reducer on $on without a $$route, and it needs another", (row) => {
+    const { caller, parts, on } = row;
+    const ahead = 'link("7", to="/items/7", prefetch=subject, prefetch-args={"id": "7"})';
+    const src = program({
+      on,
+      body: "t := $route.path",
+      ...parts,
+      tiles: [ahead, ...(parts.tiles ? [parts.tiles] : [])].join(", "),
+    });
+    expect(pointedErrorsOf(src)).toEqual([
+      expect.objectContaining({
+        code: "E0119",
+        message: expect.stringMatching(
+          new RegExp(`${caller} calls this reducer without one.*Name a reducer of its own there`),
+        ),
+      }),
+    ]);
+  });
+
+  it.each(
+    CALLERS,
+  )("%s calls a route reducer without a $route, and the slot holds it", (caller, parts) => {
     const src = program({ on: 'route.enter("/")', body: "t := $route.path", ...parts });
     expect(pointedErrorsOf(src)).toEqual([
       {

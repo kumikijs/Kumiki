@@ -7,7 +7,7 @@
 # so their reducers read a slot the event was written to:
 #
 #   reducer saved   on=save.ok(_, _)  do= last := $event.value   # E0245
-#   reducer tick    on=timer.clock    do= last := $el.fruit      # E0245
+#   reducer tick    on=timer(1s)      do= last := $el.fruit      # E0245
 #   reducer removed on=ui.click(Yes)  do= gone := $el.fruit      # E0245 where a
 #                                                 # `confirm` names `removed`
 

@@ -62,7 +62,15 @@ export type KumikiError = {
    * is it or nearest to it, or one of the two is `panic`; `kumiki fix` reads it.
    */
   nearestSection?: string;
+  /**
+   * E0119 only: a link prefetches the reducer too, and the `route` slot is not the route that hands
+   * it; `kumiki fix` reads it to propose no rewrite.
+   */
+  prefetched?: true;
 };
+
+/** What a read of a name no call of the reducer can be relied on to fill is told. */
+export type UnfilledBind = Pick<KumikiError, "message" | "prefetched">;
 
 export function severityOf(d: Pick<KumikiError, "severity">): Severity {
   return d.severity ?? "error";
@@ -228,8 +236,8 @@ export type Ctx = {
   uiEvent?: UiEvent;
   /** Where a tile's own body is checked: each call in it is noted with the scope its props are read in. */
   callScopes?: WeakMap<TileExpr, Ctx>;
-  /** The payload names no call of the reducer can be relied on to fill, each with what a read of it is told. */
-  unfilledBinds?: ReadonlyMap<string, string>;
+  /** The payload names no call of the reducer can be relied on to fill. */
+  unfilledBinds?: ReadonlyMap<string, UnfilledBind>;
   routeReadsSeen?: { name: string; pos: Pos }[];
   fragmentFnCallsSeen?: { name: string; pos: Pos }[];
   undeclaredInputReads?: Pos[];

@@ -718,7 +718,7 @@ issue.copy(status=Done, priority=High)
 |---|---|---|---|
 | `ui.<event>(<Tile>)` | あり | あり | — |
 | `<effect>.ok` / `<effect>.err` | — | — | — |
-| `timer.<name>` | — | — | — |
+| `timer(<duration>)` | — | — | — |
 | `app.error` | — | あり | — |
 | それ以外の `app.*`、`tile.mount`、`tile.unmount` | — | — | — |
 | `route.enter`、`route.leave` | — | — | あり |

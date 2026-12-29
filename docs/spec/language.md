@@ -724,7 +724,7 @@ A reducer's trigger decides which of the last three it binds:
 |---|---|---|---|
 | `ui.<event>(<Tile>)` | yes | yes | — |
 | `<effect>.ok` / `<effect>.err` | — | — | — |
-| `timer.<name>` | — | — | — |
+| `timer(<duration>)` | — | — | — |
 | `app.error` | — | yes | — |
 | any other `app.*`, `tile.mount`, `tile.unmount` | — | — | — |
 | `route.enter`, `route.leave` | — | — | yes |
