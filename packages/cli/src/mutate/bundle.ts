@@ -63,7 +63,9 @@ export function patchApplyFile(
   return patchApply(path, ops, options);
 }
 
-const rejected = (why: string): Error => new Error(`patch apply rejected: ${why}`);
+const PATCH_APPLY = "patch apply";
+
+const rejected = (why: string): Error => new Error(`${PATCH_APPLY} rejected: ${why}`);
 
 /**
  * Applies `ops` as one write: each sees the program as the ones before it leave it, and what they
@@ -76,8 +78,15 @@ export function patchApply(
 ): BundleReport {
   requireSourceFile(path);
   return withWriteLock(path, () => {
-    const bundle = new Bundle(path);
-    const edits = ops.map((op, i) => bundle.apply(op, i));
+    const bundle = new Bundle(path, PATCH_APPLY);
+    const edits = ops.map((op, i) => {
+      const named = nameOf(op);
+      return bundle.run(`op ${i + 1}${named === undefined ? "" : ` (${named})`}`, (draft) => {
+        const problem = opProblem(op);
+        if (problem !== undefined) throw new Error(problem);
+        return applyOne(draft, op as RawOp);
+      });
+    });
     return { edits, remaining: bundle.write(options) };
   });
 }
@@ -85,51 +94,64 @@ export function patchApply(
 /** One op of a bundle, and the program as it leaves it. */
 type Step = { label: string; record: OpRecord; after: Store; renamed: Renamed | undefined };
 
-class Bundle {
+/** Several ops written as one: `run` makes each, and `write` validates what they leave together. */
+export class Bundle {
   private readonly path: string;
+  private readonly verb: string;
   private readonly before: Store;
   private readonly steps: Step[] = [];
 
-  constructor(path: string) {
+  constructor(path: string, verb: string) {
     this.path = path;
+    this.verb = verb;
     try {
       this.before = load(path);
     } catch (e) {
-      throw rejected(messageOf(e));
+      throw this.rejected(messageOf(e));
     }
   }
 
-  apply(op: unknown, index: number): EditReport {
-    const named = nameOf(op);
-    const label = `op ${index + 1}${named === undefined ? "" : ` (${named})`}`;
+  /** The ops made so far, as they will be logged. */
+  get records(): OpRecord[] {
+    return this.steps.map(({ record }) => record);
+  }
+
+  /** Makes one op, which a report calls `label`; `reverts` is the one it undoes. */
+  run<T>(label: string, act: (draft: Draft) => T, reverts?: string): T {
     try {
-      const problem = opProblem(op);
-      if (problem !== undefined) throw new Error(problem);
-      return applyOne(this.draft(label), op as RawOp);
+      return act(this.draft(label, reverts));
     } catch (e) {
+      const why = `${this.verb} rejected: ${messageOf(e)}`;
       // The bundle's own trouble, not that op's.
-      if (e instanceof UnreadableLockFileError) throw rejected(messageOf(e));
-      throw new Error(`patch apply rejected: ${label}: ${messageOf(e)}`, { cause: e });
+      if (e instanceof UnreadableLockFileError) {
+        throw new UnreadableLockFileError(why, { cause: e });
+      }
+      throw new Error(`${this.verb} rejected: ${label}: ${messageOf(e)}`, { cause: e });
     }
+  }
+
+  private rejected(why: string): Error {
+    return new Error(`${this.verb} rejected: ${why}`);
   }
 
   /** The program so far, for one op: what the text holds is checked here, its types at the end. */
-  private draft(label: string): Draft {
+  private draft(label: string, reverts: string | undefined): Draft {
     const step = (record: OpRecord, after: Store, renamed?: Renamed): Committed => {
       this.steps.push({ label, record, after, renamed });
       return { opId: record.id, remaining: [] };
     };
     return {
       path: this.path,
+      settlesEach: false,
       load: () => this.now,
       commit: (next: string, { verb, op, only, renamed }: Change) => {
         const refused = (why: string): Error => new Error(`${verb} rejected: ${why}`);
         const after = parsed(next, refused);
         const why = strayChange(this.now, after, only) ?? touchedLock(this.path, this.now, after);
         if (why !== undefined) throw refused(why);
-        return step(opRecord(op(after), after), after, renamed);
+        return step(opRecord(op(after), after, reverts), after, renamed);
       },
-      log: (op) => step(opRecord(op, this.now), this.now),
+      log: (op) => step(opRecord(op, this.now, reverts), this.now),
     };
   }
 
@@ -141,11 +163,11 @@ class Bundle {
   write(options: OpLogOptions): PlacedError[] {
     const { before, now, steps } = this;
     if (steps.length === 0) return [];
-    const capabilities = capabilitiesFor(this.path, rejected);
+    const capabilities = capabilitiesFor(this.path, (why) => this.rejected(why));
     const renames = this.renamesIn(0);
     const { added, remaining, ended } = programChange(before, now, capabilities, renames);
     const captured = this.captured(new Set(ended.map((e) => e.definition)));
-    if (captured !== undefined) throw rejected(captured);
+    if (captured !== undefined) throw this.rejected(captured);
     if (added.length > 0) {
       const had = errorsOf(before, capabilities);
       // The new errors of the program as each op left it.
@@ -154,10 +176,9 @@ class Bundle {
           compareErrors(had, errorsOf(after, capabilities), this.renamesIn(0, i + 1)).added,
       );
       const blamed = added.map((e) => ({ ...e, ops: this.opsAtFault(e, addedBy) }));
-      throw rejected(validationFailure(blamed, remaining));
+      throw this.rejected(validationFailure(blamed, remaining));
     }
-    const records = steps.map((s) => s.record);
-    writeLogged(this.path, before.source, now.source, records, "patch apply", options);
+    writeLogged(this.path, before.source, now.source, this.records, this.verb, options);
     return remaining;
   }
 

@@ -9,6 +9,7 @@ import {
   appendOps,
   type LogOptions,
   OpLogChanged,
+  type OpLogOptions,
   type OpRecord,
   opRecord,
   type RawOp,
@@ -49,6 +50,8 @@ export type Committed = {
  */
 export type Draft = {
   readonly path: string;
+  /** Whether each op has to leave a program that can be written; a bundle asks that of its last. */
+  readonly settlesEach: boolean;
   load(): Store;
   commit(next: string, change: Change): Committed;
   /** Log an op that changes no text. */
@@ -57,8 +60,10 @@ export type Draft = {
 
 /** The program at `path` itself: a commit validates, writes and logs. The write lock is the caller's. */
 export function onDisk(path: string, options: LogOptions): Draft {
+  const { reverts } = options;
   return {
     path,
+    settlesEach: true,
     load: () => load(path),
     commit(next, { verb, op, only, renamed }) {
       const rejected = (why: string): Error => new Error(`${verb} rejected: ${why}`);
@@ -76,7 +81,7 @@ export function onDisk(path: string, options: LogOptions): Draft {
       if (added.length > 0) throw rejected(validationFailure(added, remaining));
       const locked = touchedLock(path, before, after);
       if (locked !== undefined) throw rejected(locked);
-      const record = opRecord(op(after), after);
+      const record = opRecord(op(after), after, reverts);
       writeLogged(path, before.source, next, [record], verb, options);
       return { opId: record.id, remaining };
     },
@@ -84,7 +89,7 @@ export function onDisk(path: string, options: LogOptions): Draft {
       const capabilities = capabilitiesFor(path, (why) => new Error(`${op.op} rejected: ${why}`));
       const store = load(path);
       const { remaining } = programChange(store, store, capabilities, []);
-      const record = opRecord(op, store);
+      const record = opRecord(op, store, reverts);
       appendOps(path, [record], options);
       return { opId: record.id, remaining };
     },
@@ -214,7 +219,7 @@ export function writeLogged(
   next: string,
   ops: readonly OpRecord[],
   verb: string,
-  options: LogOptions,
+  options: OpLogOptions,
 ): void {
   writeProgram(path, before, next);
   const what = ops.length === 1 ? "the op" : "the ops";

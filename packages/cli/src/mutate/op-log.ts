@@ -296,35 +296,45 @@ function depsFromBody(store: Store, body: string, selfName: string): string[] {
 }
 
 /** An op with what the log says of it that does not depend on the log. */
-export type OpRecord = { id: string; ts: number; op: RawOp; dependsOn: string[] };
+export type OpRecord = {
+  id: string;
+  ts: number;
+  op: RawOp;
+  dependsOn: string[];
+  /** The op this one undoes, when it is what `patch revert` logs. */
+  reverts?: string;
+};
 
 /** `op` as one made now, on the program that holds what it wrote. */
-export function opRecord(op: RawOp, written: Store): OpRecord {
+export function opRecord(op: RawOp, written: Store, reverts?: string): OpRecord {
   return {
     id: newId("op"),
     ts: Date.now(),
     op,
     dependsOn: op.body === undefined ? [] : computeDependsOn(written, op.layer, op.name, op.body),
+    ...(reverts === undefined ? {} : { reverts }),
   };
 }
 
 /** Appends `records` to the op log at once, each the parent of the next. */
-export function appendOps(path: string, records: readonly OpRecord[], options: LogOptions): void {
+export function appendOps(path: string, records: readonly OpRecord[], options: OpLogOptions): void {
   const log = reported(readOpLogFile(path), options);
   if (records.length === 0) return;
-  let parent = log.entries.at(-1)?.["op-id"];
-  const lines = records.map((record) => {
-    const line = JSON.stringify(entryOf(record, parent, options));
-    parent = record.id;
-    return line;
-  });
+  const lines = entriesOf(records, log.entries.at(-1)).map((entry) => JSON.stringify(entry));
   appendLines(opLogPath(path), lines, log);
 }
 
+/** `records` as the log holds them after `last`, its last op so far. */
+export function entriesOf(
+  records: readonly OpRecord[],
+  last: OpLogEntry | undefined,
+): OpLogEntry[] {
+  return records.map((record, i) => entryOf(record, records[i - 1]?.id ?? last?.["op-id"]));
+}
+
 function entryOf(
-  { id, ts, op, dependsOn }: OpRecord,
+  { id, ts, op, dependsOn, reverts }: OpRecord,
   parent: string | undefined,
-  options: LogOptions,
 ): OpLogEntry {
   return {
     op: op.op,
@@ -344,7 +354,7 @@ function entryOf(
     "op-id": id,
     "parent-ops": parent ? [parent] : [],
     "depends-on": dependsOn,
-    ...(options.reverts !== undefined ? { reverts: options.reverts } : {}),
+    ...(reverts !== undefined ? { reverts } : {}),
   };
 }
 
