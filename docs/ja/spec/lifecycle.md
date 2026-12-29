@@ -39,7 +39,7 @@ reducer boot
 
 ### 7.1.2 app.stop
 
-ブラウザが `beforeunload` を発火したタイミングと、アプリを dispose する最初の手順（[ランタイム §10.4.7](./runtime.md#_10-4-7-dispose)）。後者は、コンポーネントのアンマウントや、カスタム要素がページから取り除かれたときに起きる。dispose されるアプリには、これらの reducer が emit した effect の `.ok` / `.err` は届かない。短時間で完了する処理のみ実行可能（ブラウザ仕様）。
+ブラウザが `beforeunload` を発火したタイミングと、アプリを dispose する最初の手順（[ランタイム §10.4.7](./runtime.md#_10-4-7-dispose)）。後者は、コンポーネントのアンマウントや、カスタム要素がページから取り除かれたときに起きる。ホストは、ページが閉じるのに合わせてアプリを dispose することが多い。このとき dispose が reducer をもう一度実行するのは、`beforeunload` の後に slot が変わっている場合だけである。ユーザーが閉じるのを取りやめるとページは開いたままになるので、保存する `app.stop` はその後に書かれたものも保存する。dispose されるアプリには、これらの reducer が emit した effect の `.ok` / `.err` は届かず、これらの reducer が表示した `auto-focus` のコントロールがページのフォーカスを奪うこともない。短時間で完了する処理のみ実行可能（ブラウザ仕様）。
 
 ```kumiki fragment
 reducer cleanup

@@ -1,5 +1,6 @@
 import { collectThrows, rethrowCollected } from "./core/collect-throws.ts";
 import { slotWriteAccepted } from "./core/slot-write.ts";
+import { setAway } from "./core.ts";
 import type { AppShape, CapabilityProvider, MountOptions } from "./index.ts";
 import { mount } from "./index.ts";
 
@@ -49,19 +50,23 @@ export function defineKumikiElement(
   const attributeSlots = options.attributeSlots ?? {};
   const observed = Object.keys(attributeSlots);
 
-  const buildProviders = (el: HTMLElement): Record<string, CapabilityProvider> => {
+  // Taken out of the page in the task under way, which may yet put them back.
+  const out = new Set<KumikiAppElement>();
+  // Those that show the one shared app, in the order they connected.
+  const showing = new Set<KumikiAppElement>();
+
+  const buildProviders = (el: KumikiAppElement): Record<string, CapabilityProvider> => {
     const merged: Record<string, CapabilityProvider> = {};
     for (const cap of options.events ?? []) {
       merged[cap] = (input) => {
-        el.dispatchEvent(new CustomEvent(cap, { detail: input, bubbles: true, composed: true }));
+        // A shared app outlives the element that started it, whose events would reach no page then.
+        const from = [...showing].find((other) => !out.has(other)) ?? el;
+        from.dispatchEvent(new CustomEvent(cap, { detail: input, bubbles: true, composed: true }));
         return { kind: "ok", value: null };
       };
     }
     return Object.assign(merged, options.providers ?? {});
   };
-
-  // Taken out of the page in the task under way, which may yet put them back.
-  const out = new Set<KumikiAppElement>();
 
   class KumikiAppElement extends HTMLElement {
     static get observedAttributes(): string[] {
@@ -69,6 +74,7 @@ export function defineKumikiElement(
     }
 
     private handle: { dispose: () => void } | null = null;
+    private target: HTMLElement = this;
     // This element's own app instance (independent when a factory was given).
     private app: AppShape | null = null;
     // Until the first connect makes them: the app it will mount, and the writes taken for it.
@@ -76,12 +82,12 @@ export function defineKumikiElement(
 
     connectedCallback(): void {
       out.delete(this);
-      if (this.handle) return;
+      if (this.handle) {
+        if (this.app) setAway(this.app, this.target);
+        return;
+      }
       const failed: unknown[] = [];
-      // One shared app starts over in an element that takes the place of its last one.
-      if (shared) for (const el of out) collectThrows(failed, () => el.letGo());
       const app = this.early?.app ?? makeApp();
-      let target: HTMLElement = this;
       const mountOpts: MountOptions = { providers: buildProviders(this) };
       if (options.router) mountOpts.router = options.router;
       if (options.initialPath !== undefined) mountOpts.initialPath = options.initialPath;
@@ -91,13 +97,17 @@ export function defineKumikiElement(
         root.replaceChildren();
         const container = document.createElement("div");
         root.appendChild(container);
-        target = container;
+        this.target = container;
         mountOpts.styleRoot = root;
         mountOpts.styleHost = container;
       }
       this.app = app;
       try {
-        this.handle = mount(app, target, mountOpts);
+        // One more element of a tag shows the app as it runs, by the options it was started with. A
+        // shadow root has rules of its own, so there the app is of one element.
+        const joins = showing.size > 0 && !options.shadow;
+        this.handle = mount(app, this.target, joins ? {} : mountOpts);
+        if (shared) showing.add(this);
       } catch (e) {
         // Not mounted, so a write made before the next connect is held for it.
         this.app = null;
@@ -116,7 +126,9 @@ export function defineKumikiElement(
     // An element that is moved is taken out and put back in one task, so once that is over it is
     // known whether this one stays out.
     disconnectedCallback(): void {
+      if (!this.app || !this.handle) return;
       out.add(this);
+      setAway(this.app, this.target, () => this.letGo());
       setTimeout(() => {
         if (out.has(this)) this.letGo();
       });
@@ -127,6 +139,7 @@ export function defineKumikiElement(
 
     private letGo(): void {
       out.delete(this);
+      showing.delete(this);
       // Before disposing: a dispose that throws must not leave a handle that keeps the next connect
       // from mounting.
       const handle = this.handle;

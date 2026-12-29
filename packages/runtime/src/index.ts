@@ -1,6 +1,10 @@
 import {
   type AppRuntime,
   type AppShape,
+  catchUp,
+  configuresApp,
+  isAway,
+  letGoOfAway,
   type MountHandle,
   type MountOptions,
   mountCore as mountParts,
@@ -269,7 +273,9 @@ function runtimeOf(app: AppShape): AppRuntime {
 export function mount(app: AppShape, target: HTMLElement, options: MountOptions = {}): MountHandle {
   const { mountCore, tiles, tilePatchers, builtins = [], ...parts } = runtimeOf(app);
   const given = { ...options, ...parts };
-  return mountCore(app, target, {
+  // What only the mount that starts an app can say has it started, where nothing in the page shows it.
+  if (isAway(app) && configuresApp(options)) letGoOfAway(app);
+  const handle = mountCore(app, target, {
     ...given,
     ...(options.tiles || options.tilePatchers ? { onTile: tellMissingParts(given) } : {}),
     hostTileKinds: options.hostTileKinds ?? Object.keys(options.tiles ?? {}),
@@ -280,6 +286,8 @@ export function mount(app: AppShape, target: HTMLElement, options: MountOptions 
     ...(options.routing ? { routing: options.routing } : {}),
     builtins: [...builtins, ...(options.builtins ?? [])],
   });
+  catchUp(app);
+  return handle;
 }
 
 export function hydrate(

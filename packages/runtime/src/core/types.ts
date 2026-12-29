@@ -758,6 +758,16 @@ export interface Router {
   subscribe(cb: () => void): () => void;
 }
 
+/** One place an app is shown at. */
+export type AppView = {
+  target: HTMLElement;
+  /**
+   * Set while the element it is in is out of the page, which its host may yet put back, or put
+   * another in the place of: disposes the view.
+   */
+  away?: (() => void) | undefined;
+};
+
 export type MountedApp = AppShape & {
   _dispatch: (name: string, el: Record<string, unknown>) => void;
   /**
@@ -782,6 +792,8 @@ export type MountedApp = AppShape & {
   _motion?: MotionImpl | undefined;
   /** The app's {@link CoreParts.applyStateStyles}, likewise. */
   _applyStateStyles?: CoreParts["applyStateStyles"] | undefined;
+  /** The views of the mount that runs the app, those in elements out of the page included. */
+  _views?: AppView[];
   _submitHeldBy: (e: Event) => readonly string[] | undefined;
   /** Prefetch dedupe set, created on the first link prefetch. */
   _prefetched?: Set<string>;

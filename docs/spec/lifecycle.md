@@ -39,7 +39,7 @@ Effects emitted inside the `app.start` reducer are **passed synchronously to the
 
 ### 7.1.2 app.stop
 
-The timing at which the browser fires `beforeunload`, and the first step of disposing the app ([Runtime §10.4.7](./runtime.md#_10-4-7-dispose)), such as by a component that unmounts or a custom element that is taken out of the page. An app that is being disposed gets no `.ok` or `.err` of what these reducers emit. Only processing that completes in a short time can be executed (browser specification).
+The timing at which the browser fires `beforeunload`, and the first step of disposing the app ([Runtime §10.4.7](./runtime.md#_10-4-7-dispose)), such as by a component that unmounts or a custom element that is taken out of the page. A host often disposes its app because the page is closing: the dispose does not run them again then, unless a slot has changed since `beforeunload`. A close the user calls off leaves the page open, and an `app.stop` that saves then saves what was written after it. An app that is being disposed gets no `.ok` or `.err` of what these reducers emit, and no control they show with `auto-focus` takes the focus from the page. Only processing that completes in a short time can be executed (browser specification).
 
 ```kumiki fragment
 reducer cleanup
