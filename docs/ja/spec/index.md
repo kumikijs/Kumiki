@@ -129,6 +129,7 @@ AI 編集の CRDT op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#
 | [E0242](./errors.md#e0242-parse-skips-refinement) | `parse-skips-refinement` | all | 標準ライブラリ |
 | [E0243](./errors.md#e0243-bind-on-no-control) | `bind-on-no-control` | tile | フォーム |
 | [E0244](./errors.md#e0244-reserved-attribute) | `reserved-attribute` | tile | 標準ライブラリ |
+| [E0245](./errors.md#e0245-event-bind-out-of-scope) | `event-bind-out-of-scope` | reducer | コア |
 | [W0213](./errors.md#w0213-handler-on-inert-tile-warning) | `handler-on-inert-tile` | tile | コア |
 | [W0214](./errors.md#w0214-fmt-placeholder-argument-mismatch-warning) | `fmt-placeholder-argument-mismatch` | all | 標準ライブラリ |
 | [W0216](./errors.md#w0216-selection-beside-bind-warning) | `selection-beside-bind` | tile | フォーム |
@@ -575,6 +576,7 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `431-coverage-counts-the-status-handler.kumiki` | type, slot, effect, reducer, tile, app | テスト | [§8.7](./testing.md#_8-7-ランナー) |
 | `432-status-handler-own-err-once.kumiki` | slot, effect, reducer, tile, app | HTTP/Storage | [§6.3.2](./http.md#_6-3-2-global-handling-of-401) |
 | `433-a-toast-goes-with-its-app.kumiki` | slot, reducer, tile, app | ライフサイクル | [§7.7](./lifecycle.md#_7-7-トースト) |
+| `435-event-payload-types.kumiki` | type, slot, reducer, tile | 標準ライブラリ | [§2.3.12](./stdlib.md#_2-3-12-what-an-event-carries), [§1.6.5](./language.md#_1-6-5-positional-binding) |
 | `437-reserved-word-fields.kumiki` | type, slot, effect, reducer, tile | コア | [§1.9](./language.md#_1-9-式言語) [§6.1.4](./http.md#_6-1-4-decoder-型) |
 | `438-undefined-tag-where-a-type-is-declared.kumiki` | type, slot, reducer, tile | コア | [§E0116](./errors.md#e0116-undef-call-undef-variant-undef-qualifier) |
 | `439-status-handler-takes-only-http-errors.kumiki` | type, slot, effect, reducer, tile, app | HTTP/Storage | [§6.1.2](./http.md#_6-1-2-standard-effect) [§6.3.2](./http.md#_6-3-2-global-handling-of-401) |
@@ -604,5 +606,6 @@ Layers はその example が中心に据える定義で、`app` は example が 
 | `463-values-in-a-url.kumiki` | type, slot, effect, reducer, tile, app | HTTP | [§6.1.2](./http.md#_6-1-2-standard-effect) [§3.3.3](./routing.md#_3-3-3-動的パス構築) [§2.2.6](./stdlib.md#_2-2-6-text) |
 | `464-sign-in-and-the-episode-log.kumiki` | type, slot, effect, reducer, tile, app, test | HTTP | [§10.5.1](./runtime.md#_10-5-1-structure-of-an-episode) [§1.4.1](./language.md#_1-4-1-構文) [§8.6](./testing.md#_8-6-episode-replay) |
 | `465-a-door-code-in-the-episode-log.kumiki` | type, slot, reducer, tile, test | コア | [§10.5.1](./runtime.md#_10-5-1-structure-of-an-episode) [§10.5.3](./runtime.md#_10-5-3-replay) [§1.3.3](./language.md#_1-3-3-登録済み-refinement-述語) |
+| `466-what-each-trigger-carries.kumiki` | slot, effect, reducer, tile, app, test | コア | [§1.6.5](./language.md#_1-6-5-positional-binding) [§1.5.2](./language.md#_1-5-2-意味) |
 <!-- examples:end -->
 :::

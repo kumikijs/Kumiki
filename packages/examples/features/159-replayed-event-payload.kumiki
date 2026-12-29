@@ -31,7 +31,7 @@ reducer loaded  on=fetchQuote.ok($q, _)     do= quote := $q.text
 reducer failed  on=fetchQuote.err($e, _)    do= quote := "failed"
 
 tile Field = input(bind=draft, aria-label="Draft")
-tile Row   = button(text="row")
+tile Row   = button(text="row") {idx: 3}
 
 tile App
     = column(

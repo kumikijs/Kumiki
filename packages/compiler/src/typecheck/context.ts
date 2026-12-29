@@ -18,9 +18,12 @@ import {
 } from "../ast.ts";
 import { callsBuiltin } from "../builtin-calls.ts";
 import type { PlaysWithoutKey } from "../loop-places.ts";
+import type { UiEvent } from "./event-payload.ts";
 import { type NestedScopes, nestedScopes } from "./nested-scopes.ts";
+import type { ReducerCallers } from "./payload-binds.ts";
 import type { ShownTheme } from "./theme.ts";
 import type { TileKinds, WrittenTexts } from "./tile-collect.ts";
+import type { TileElements } from "./tile-elements.ts";
 
 export type Severity = "error" | "warning";
 
@@ -59,7 +62,15 @@ export type KumikiError = {
    * is it or nearest to it, or one of the two is `panic`; `kumiki fix` reads it.
    */
   nearestSection?: string;
+  /**
+   * E0119 only: a link prefetches the reducer too, and the `route` slot is not the route that hands
+   * it; `kumiki fix` reads it to propose no rewrite.
+   */
+  prefetched?: true;
 };
+
+/** What a read of a name no call of the reducer can be relied on to fill is told. */
+export type UnfilledBind = Pick<KumikiError, "message" | "prefetched">;
 
 export function severityOf(d: Pick<KumikiError, "severity">): Severity {
   return d.severity ?? "error";
@@ -130,6 +141,8 @@ export type SymbolTable = {
   /** Names declared by `timer(d, name=N)` triggers — the `stop-timer` namespace. */
   timerNames: Set<string>;
   prefetchTargets: Set<string>;
+  /** What calls each reducer beside its trigger and a link's prefetch. */
+  reducerCallers: ReducerCallers;
   /** Names declared by `motion N = {…}` — the `motion` prop namespace. */
   motions: Set<string>;
   /** Names declared by `theme N = {…}` — the `app.theme` namespace. */
@@ -146,6 +159,10 @@ export type SymbolTable = {
   elReads: ElReads;
   /** The builtin kinds each tile renders, along the edges each check follows. */
   tileKinds: TileKinds;
+  /** The elements an event reaches, and what each is written with. */
+  elements: TileElements;
+  /** The scope each call in a tile's body reads its props in, once that tile is checked. */
+  callScopes: WeakMap<TileExpr, Ctx>;
   playsWithoutKey: PlaysWithoutKey;
   // The program's own tags come first, so a did-you-mean tie goes to one of them.
   constructorTags: ReadonlySet<string>;
@@ -211,8 +228,12 @@ export type Ctx = {
   localBinders: Map<string, LocalBinder>;
   runReducerScope?: boolean;
   wildcardsReportedElsewhere?: boolean;
-  /** `prefetch`: bound only when a link's prefetch fires the reducer, and `{}` on its own trigger. */
-  routeBind: "bound" | "prefetch" | "unbound" | "no-payload";
+  /** What a `ui.*` trigger hands the reducer as `$el` and `$event`, where that is known. */
+  uiEvent?: UiEvent;
+  /** Where a tile's own body is checked: each call in it is noted with the scope its props are read in. */
+  callScopes?: WeakMap<TileExpr, Ctx>;
+  /** The payload names no call of the reducer can be relied on to fill. */
+  unfilledBinds?: ReadonlyMap<string, UnfilledBind>;
   routeReadsSeen?: { name: string; pos: Pos }[];
   fragmentFnCallsSeen?: { name: string; pos: Pos }[];
   undeclaredInputReads?: Pos[];
@@ -324,7 +345,6 @@ export function pureScope(
   const ctx: Ctx = {
     kind: "slot-init",
     localBinds: new Set(),
-    routeBind: "no-payload",
     endedScopes: new Map(),
     nestedScopes: nestedScopes(...exprs),
     localTypes: new Map(),

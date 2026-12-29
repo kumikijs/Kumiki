@@ -9,8 +9,8 @@ slot step  : Int = 1
 slot seen  : Text = ""
 reducer inc on=ui.click(IncBtn) do= count := count + step
 reducer take on=ui.click(TakeBtn) do= seen := $event.label
-tile IncBtn = button(text="+1")
-tile TakeBtn = button(text="take")
+tile IncBtn = button(text="+1") {label: "+"}
+tile TakeBtn = button(text="take") {label: "take"}
 tile App = column(IncBtn, TakeBtn, text(count.show), text(seen))
 app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
 `;

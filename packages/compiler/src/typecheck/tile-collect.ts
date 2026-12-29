@@ -2,7 +2,6 @@ import {
   assertNever,
   type Expr,
   isTileExpr,
-  type ReducerDef,
   type TileDef,
   type TileExpr,
   writtenProp,
@@ -19,8 +18,7 @@ import {
   HANDLER_NAMES,
   handlerForEvent,
   handlerReducerName,
-  UI_EVENT_TILE_KINDS,
-  WRAPS_FOCUSED,
+  KEEPS_SCROLL_UNFOCUSED,
 } from "../ui-lifts.ts";
 import type { SymbolTable } from "./context.ts";
 
@@ -57,9 +55,11 @@ export type TileKinds = {
   /**
    * Whether a subscription on the tile reaches a scroll that may take focus (W0212). Chromium
    * leaves a scroll out of the tab order while it holds an element that takes focus, so a scroll
-   * is left out only where every way its content renders holds one (`WRAPS_FOCUSED`).
+   * is left out only where every way its content renders holds one (`KEEPS_SCROLL_UNFOCUSED`).
    */
   readonly focusableScroll: (tileName: string) => boolean;
+  /** Whether the scroll written as `call` may take focus. */
+  readonly mayTakeFocus: (call: TileExpr & { kind: "TileCall" }) => boolean;
 };
 
 // A node of the walks below is a program tile's name, or a builtin's behind this prefix, which no
@@ -131,6 +131,7 @@ export function tileKinds(tiles: ReadonlyMap<string, TileDef>): TileKinds {
     // A builtin asked by name is a call with no content to read.
     focusableScroll: (tileName) =>
       BUILTIN_TILES.has(tileName) ? tileName === "scroll" : scrolls(tileName).size > 0,
+    mayTakeFocus: (call) => !held(call),
   };
 }
 
@@ -140,7 +141,7 @@ function rendersContent(builtin: string): boolean {
 }
 
 /**
- * Whether every way a tree renders holds an element of `WRAPS_FOCUSED` that takes focus, one not
+ * Whether every way a tree renders holds an element of `KEEPS_SCROLL_UNFOCUSED`, one not
  * written `disabled`. Read so that a scroll is never wrongly taken to hold one: what may render
  * nothing (a `when`, a `for`), a tile placed with an `error-boundary` fallback that holds none,
  * and a tile on a loop of tiles hold none. Each tile is answered once.
@@ -172,7 +173,7 @@ function focusHeld(tiles: ReadonlyMap<string, TileDef>): (tree: TileExpr) => boo
         return t.arms.length > 0 && t.arms.every((arm) => holds(arm.body, tileHolds));
       case "TileCall":
         if (!BUILTIN_TILES.has(t.name)) return placedHolds(tiles.get(t.name));
-        if (WRAPS_FOCUSED.has(t.name)) return writtenProp(t, "disabled") === undefined;
+        if (KEEPS_SCROLL_UNFOCUSED.has(t.name)) return writtenProp(t, "disabled") === undefined;
         if (!rendersContent(t.name)) return false;
         return t.args.some((a) => {
           if (a.name !== undefined) return false;
@@ -195,78 +196,20 @@ function focusHeld(tiles: ReadonlyMap<string, TileDef>): (tree: TileExpr) => boo
   return (tree) => holds(tree, tileHolds);
 }
 
-/** `id` is `null` when there is no literal to read: computed, absent, or unknown at a call site. */
-type RenderedElement = { readonly kind: string; readonly id: string | null };
-
-/**
- * `root` holds the elements a call site of the tile merges its props onto (`_attachProps`);
- * `inner` the rest. Each is keyed by kind and id, so an element reached along many paths is
- * held once.
- */
-type RenderedTree = {
-  readonly root: ReadonlyMap<string, RenderedElement>;
-  readonly inner: ReadonlyMap<string, RenderedElement>;
-};
-
-const NOTHING_RENDERED: RenderedTree = Object.freeze({ root: new Map(), inner: new Map() });
-
-function addElement(into: Map<string, RenderedElement>, el: RenderedElement): void {
-  into.set(JSON.stringify([el.kind, el.id]), el);
-}
-
 // A call of a builtin's name renders the builtin, before a program tile of that name, while a
 // bare child renders only a program tile (`collectChildren`), however it is named.
-function rendersBuiltin(edge: TileEdge): edge is TileEdge & Required<Pick<TileEdge, "call">> {
+export function rendersBuiltin(
+  edge: TileEdge,
+): edge is TileEdge & Required<Pick<TileEdge, "call">> {
   return edge.call !== undefined && BUILTIN_TILES.has(edge.to);
 }
 
 /** The program tile `edge` places, with its boundary: none where it renders a builtin. */
-function placedTile(edge: TileEdge, tiles: ReadonlyMap<string, TileDef>): TileDef | undefined {
+export function placedTile(
+  edge: TileEdge,
+  tiles: ReadonlyMap<string, TileDef>,
+): TileDef | undefined {
   return rendersBuiltin(edge) ? undefined : tiles.get(edge.to);
-}
-
-// The edges codegen lowers a tile by: its body's expansion, plus the error-boundary fallbacks of
-// each tile placed in it, which render in that tile's place. A bare child that names the tile is
-// lowered as its call, so it is placed with its boundary as a call is. The tile's own fallback
-// replaces its tree and renders outside it, so it is not included.
-function renderedTree(tileName: string, sym: SymbolTable): RenderedTree {
-  const callees = (name: string): string[] => {
-    const def = sym.tiles.get(name);
-    if (!def) return [];
-    return expansionTargets(def.body).flatMap((edge) => {
-      const callee = placedTile(edge, sym.tiles);
-      if (!callee) return [];
-      return [callee.name, ...fallbackChain(callee, sym.tiles).map((fb) => fb.to)];
-    });
-  };
-  return bottomUp(tileName, callees, NOTHING_RENDERED, (name, treeOf) => {
-    const def = sym.tiles.get(name);
-    if (!def) return NOTHING_RENDERED;
-    const root = new Map<string, RenderedElement>();
-    const inner = new Map<string, RenderedElement>();
-    for (const edge of expansionTargets(def.body)) {
-      const here = edge.root ? root : inner;
-      if (rendersBuiltin(edge)) {
-        const id = writtenProp(edge.call, "id")?.value;
-        addElement(here, { kind: edge.to, id: id?.kind === "Str" ? id.value : null });
-        continue;
-      }
-      const callee = sym.tiles.get(edge.to);
-      if (!callee) continue;
-      const sub = treeOf(callee.name);
-      const decided = edge.call ? callSiteId(edge.call) : undefined;
-      for (const el of sub.root.values()) {
-        addElement(here, decided === undefined ? el : { kind: el.kind, id: decided });
-      }
-      for (const el of sub.inner.values()) addElement(inner, el);
-      for (const fb of fallbackChain(callee, sym.tiles)) {
-        const fallback = treeOf(fb.to);
-        for (const el of fallback.root.values()) addElement(here, el);
-        for (const el of fallback.inner.values()) addElement(inner, el);
-      }
-    }
-    return { root, inner };
-  });
 }
 
 /**
@@ -313,7 +256,7 @@ function bottomUp<T>(
  * tile, E0105. It is followed in a loop, since it runs before E0237 refuses a chain of fallbacks
  * too deep to inline.
  */
-function fallbackChain(def: TileDef, tiles: ReadonlyMap<string, TileDef>): GraphEdge[] {
+export function fallbackChain(def: TileDef, tiles: ReadonlyMap<string, TileDef>): GraphEdge[] {
   const chain: GraphEdge[] = [];
   const seen = new Set([def.name]);
   let boundary = boundaryTarget(def);
@@ -329,135 +272,11 @@ function fallbackChain(def: TileDef, tiles: ReadonlyMap<string, TileDef>): Graph
 }
 
 /**
- * What one use of a tile leaves the elements it renders at its root with: a literal `id`, `null`
- * where the id is unknown, or `undefined` where the use writes none, so they keep their own.
- */
-type Imposed = string | null | undefined;
-
-// A call site's props are merged onto its tile's root elements one prop at a time, so a literal
-// id written there replaces theirs, and a call site that writes no id leaves theirs.
-function callSiteId(call: TileExpr & { kind: "TileCall" }): Imposed {
-  const id = writtenProp(call, "id")?.value;
-  if (id === undefined) return undefined;
-  return id.kind === "Str" ? id.value : null;
-}
-
-/** A place the tile renders from: the tile whose body renders it, at its root or not, and what that call site imposes. */
-type Use = { readonly by: string; readonly root: boolean; readonly id: Imposed };
-
-function usesByTile(sym: SymbolTable): Map<string, Use[]> {
-  const uses = new Map<string, Use[]>();
-  const add = (tile: string, use: Use): void => {
-    const known = uses.get(tile);
-    if (known) known.push(use);
-    else uses.set(tile, [use]);
-  };
-  for (const def of sym.tiles.values()) {
-    for (const edge of expansionTargets(def.body)) {
-      const callee = placedTile(edge, sym.tiles);
-      if (!callee) continue;
-      const id = edge.call ? callSiteId(edge.call) : undefined;
-      add(callee.name, { by: def.name, root: edge.root, id });
-      // A call's fallbacks, and a bare child's, render in its place, outside the props a call writes.
-      for (const fb of fallbackChain(callee, sym.tiles)) {
-        add(fb.to, { by: def.name, root: edge.root, id: undefined });
-      }
-    }
-  }
-  return uses;
-}
-
-/**
- * Whether a route shows a tile in the outlets the tile renders: it, or a tile that renders it,
- * declares `sub-routes`, so that tile's outlet is the route target's. A tile that renders one
- * declaring `sub-routes` does not fill its outlet, which that tile fills only as the route target.
- */
-export function outletFilled(tile: string, sym: SymbolTable): boolean {
-  const uses = usesByTile(sym);
-  const seen = new Set<string>();
-  const open = [tile];
-  for (let name = open.pop(); name !== undefined; name = open.pop()) {
-    if (seen.has(name)) continue;
-    seen.add(name);
-    if (sym.tiles.get(name)?.subRoutes !== undefined) return true;
-    for (const use of uses.get(name) ?? []) open.push(use.by);
-  }
-  return false;
-}
-
-// A route renders its tile, or one of that tile's fallbacks, with no call site at all.
-function routeTargets(sym: SymbolTable): Set<string> {
-  const targets = [
-    ...(sym.app?.routes ?? []),
-    ...[...sym.tiles.values()].flatMap((t) => t.subRoutes ?? []),
-  ].flatMap((r) => (r.tile.startsWith(">>") ? [] : [r.tile]));
-  const fallbacks = targets.flatMap((name) => {
-    const def = sym.tiles.get(name);
-    return def ? fallbackChain(def, sym.tiles).map((fb) => fb.to) : [];
-  });
-  return new Set([...targets, ...fallbacks]);
-}
-
-// Each call site up a chain of tiles that render the tile at their root merges its props onto
-// the same elements, the outermost last (`_attachProps`), so a use is followed up that chain.
-function imposedIds(
-  tile: string,
-  uses: ReadonlyMap<string, readonly Use[]>,
-  routes: ReadonlySet<string>,
-): ReadonlySet<Imposed> {
-  const callers = (name: string): string[] =>
-    (uses.get(name) ?? []).flatMap((use) => (use.root ? [use.by] : []));
-  return bottomUp<ReadonlySet<Imposed>>(tile, callers, new Set([undefined]), (name, idsOf) => {
-    const out = new Set<Imposed>();
-    if (routes.has(name)) out.add(undefined);
-    for (const use of uses.get(name) ?? []) {
-      if (!use.root) {
-        out.add(use.id);
-        continue;
-      }
-      for (const above of idsOf(use.by)) out.add(above === undefined ? use.id : above);
-    }
-    // A tile nothing renders keeps its own ids, as it would wherever it rendered.
-    if (out.size === 0) out.add(undefined);
-    return out;
-  });
-}
-
-type TileIdCollection =
-  | { readonly known: true; readonly ids: ReadonlySet<string> }
-  | { readonly known: false };
-
-// The subscription reaches the tile wherever it renders, so each element at its root has
-// the id each use leaves it with.
-export function subscriptionIds(tile: TileDef, ev: string, sym: SymbolTable): TileIdCollection {
-  const tree = renderedTree(tile.name, sym);
-  const imposed = imposedIds(tile.name, usesByTile(sym), routeTargets(sym));
-  const fires = UI_EVENT_TILE_KINDS[ev];
-  const ids = new Set<string>();
-  let known = true;
-  const read = (id: string | null): void => {
-    if (id === null) known = false;
-    else ids.add(id);
-  };
-  for (const el of tree.root.values()) {
-    if (fires && !fires.has(el.kind)) continue;
-    for (const id of imposed) read(id === undefined ? el.id : id);
-  }
-  for (const el of tree.inner.values()) {
-    if (fires && !fires.has(el.kind)) continue;
-    read(el.id);
-  }
-  return known ? { known: true, ids } : { known: false };
-}
-
-/**
  * Whether a handler anywhere names the reducer. `onClick=r` is filtered by `r`'s `#id` too, on
  * whatever element carries it, so E0212 cannot tell which ids reach it.
  */
 export function namedByHandler(reducer: string, sym: SymbolTable): boolean {
-  const named = new Set<string>();
-  for (const def of sym.tiles.values()) collectHandlerReducers(def.body, named);
-  return named.has(reducer);
+  return sym.reducerCallers.handler.has(reducer);
 }
 
 /** Whether the tile renders a handler for `ev` that names the reducer, as `onClick=r` does for a click. */
@@ -470,7 +289,7 @@ export function wiresReducer(tile: string, ev: string, reducer: string, sym: Sym
   return named.has(reducer);
 }
 
-function collectHandlerReducers(
+export function collectHandlerReducers(
   expr: TileExpr,
   out: Set<string>,
   handlers: ReadonlySet<string> = HANDLER_NAMES,
@@ -501,11 +320,6 @@ function collectHandlerReducers(
     default:
       assertNever(expr);
   }
-}
-
-export function bindsRoute(r: ReducerDef, sym: SymbolTable): boolean {
-  if (r.on.kind === "LifecycleEvent" && r.on.name.startsWith("route.")) return true;
-  return sym.prefetchTargets.has(r.name);
 }
 
 type Call = TileExpr & { kind: "TileCall" };

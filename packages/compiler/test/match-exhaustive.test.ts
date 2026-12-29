@@ -229,7 +229,6 @@ describe("the forms the rule leaves to another diagnostic or another construct",
       "a tuple item",
       `n := match (cs.fold({}, $2), o) with | (Red, _) -> 1 | (Green, Some(v)) -> v`,
     ],
-    ["the props of the tile that fired", `n := match $el.choice with | Red -> 1`],
   ])("leaves %s whose type is undecidable to the run", (_, body) => {
     expect(inReducer(body)).toEqual([]);
   });

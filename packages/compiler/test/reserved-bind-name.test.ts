@@ -80,22 +80,19 @@ describe("an effect bind named after a positional binding", () => {
 });
 
 describe("the emitted module for ordinary binds", () => {
-  it("declares each reserved binding its body names exactly once and still loads", {
+  it("declares no reserved binding and still loads", {
     timeout: 30_000,
   }, async () => {
     expect(compile(program("$el, _", 'seen := "x"'), LOADABLE).kind).toBe("fail");
 
-    const result = compile(
-      program("payload, _", 'seen := payload + $el.a.get-or("") + $event.b.get-or("")'),
-      LOADABLE,
-    );
+    const result = compile(program("payload, _", "seen := payload"), LOADABLE);
     if (result.kind !== "ok") expect.fail(result.errors.map((e) => e.code).join("\n"));
 
     const declared = (name: string): number =>
       result.js.split(`const ${jsBinding(name)} =`).length - 1;
     expect([...RESERVED_BIND_NAMES.keys()].map((name) => [name, declared(name)])).toEqual([
-      ["$el", 1],
-      ["$event", 1],
+      ["$el", 0],
+      ["$event", 0],
       ["$route", 0],
     ]);
 
