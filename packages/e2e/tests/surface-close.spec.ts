@@ -33,7 +33,7 @@ tile Field = input(bind=word, id="field", aria-label="Field")
 tile Hide  = button(text="hide")
 tile Page  = text("page") {id: "page"}
 `,
-      `Field, Page, popover(text("in it"), open=up, onClose=hide), when(false, Hide)`,
+      `Page, Field, popover(text("in it"), open=up, onClose=hide), when(false, Hide)`,
     );
   const isUp = (page: Page) => page.getByText("in it");
 

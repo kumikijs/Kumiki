@@ -90,7 +90,7 @@ ${scripts.join("\n")}</body>`,
 
 const mount = (page: Page, name: string) => page.evaluate((app) => apps[app]?.mount(), name);
 const dispose = (page: Page, name: string) => page.evaluate((app) => apps[app]?.dispose(), name);
-const goDark = (page: Page, name: string) => page.locator(`#${name} button`).click();
+const goDark = (page: Page, name: string) => page.locator(`#${name} button`).press("Enter");
 
 /** How each element of the app is styled, and the animations that run in it, each since when. */
 const lookOf = (page: Page, name: string) =>
