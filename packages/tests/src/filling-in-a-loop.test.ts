@@ -1,3 +1,4 @@
+import { compile } from "@kumikijs/compiler";
 import { type AppShape, createEpisodeLogger, type EpisodeLogEntry } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { click, mountSourceWithErrors } from "./helpers/dom.ts";
@@ -24,6 +25,8 @@ slot shelves : List(Shelf)          = []
 slot small  : Map(Short, Int)       = {"z": 0}
 slot few    : Set(Short)            = ["z"]
 slot sums   : List(Int where between(0, 3)) = [0]
+slot brief  : Map(Text, List(Short)) = {}
+slot bad    : List(Text)            = ["too long"]
 effect store
     cap         = storage.write
     in          = Map(Text, Int)
@@ -52,6 +55,19 @@ describe("filling a collection of 10,000 entries in one run", () => {
   it.each([
     ["an indexed write to a Map", "for x in items { byId[x.id] := x }", "byId", SIZE],
     ["insert", "for x in items { byId := byId.insert(x.id, x) }", "byId", SIZE],
+    [
+      "insert in a branch",
+      'for x in items { byId := if x.kind == "" then byId else byId.insert(x.id, x) }',
+      "byId",
+      SIZE,
+    ],
+    [
+      "insert under a let",
+      "for x in items { byId := let id = x.id in byId.insert(id, x) }",
+      "byId",
+      SIZE,
+    ],
+    ["add and remove", 'for x in items { ids := ids.add(x.id).remove("z") }', "ids", SIZE],
     ["a fold with insert", "byId := items.fold({}, $1.insert($2.id, $2))", "byId", SIZE],
     ["a fold with a fn that inserts", "byId := items.fold({}, put)", "byId", SIZE],
     ["to-map", "byId := items.to-map($1.id)", "byId", SIZE],
@@ -80,6 +96,19 @@ describe("filling a collection of 10,000 entries in one run", () => {
     expect(errors).toEqual([]);
     expect(Object.keys(app.live?.[slot] as object)).toHaveLength(size);
   });
+});
+
+it("a loop whose first write is refused ends as soon as one that commits", async () => {
+  const { app, root, errors } = await mountSourceWithErrors(
+    program("for x in items { byId[x.id] := x }"),
+  );
+  const items = Array.from({ length: 10_000 }, (_, i) => ({ id: i ? `item-${i}` : "", kind: "" }));
+  Object.assign(app.live ?? {}, { items });
+  const start = performance.now();
+  click(root, "go");
+  expect(performance.now() - start).toBeLessThan(1_000);
+  expect(errors).toHaveLength(1);
+  expect(app.live?.byId).toEqual({});
 });
 
 /** What `go` answers over the initial slots: the slots it writes, and the arguments it emits. */
@@ -211,6 +240,18 @@ describe("a write in a loop that its slot refuses", () => {
       "sums",
       "[6,0,0]",
     ],
+    [
+      "an element of a List that comes in as a default",
+      'for x in ["a", "b"] { brief[x] := brief.get-or(x, if x == "b" then bad else []).push("c")\n }\n brief := {}',
+      "brief",
+      '{"a":["c"],"b":["too long","c"]}',
+    ],
+    [
+      "a member of a Set that starts from a []",
+      'for x in ["a", "bb"] { few := (if x == "a" then [] else few).add(x) }',
+      "few",
+      '{"a":true,"bb":true}',
+    ],
   ])("leaves every slot as it was and names the value refused, for %s", async (_what, body, slot, value) => {
     const { app, root, errors } = await mountSourceWithErrors(program(`${body}\n m["w"] := 1`));
     const before = JSON.stringify(app.live);
@@ -219,4 +260,27 @@ describe("a write in a loop that its slot refuses", () => {
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain(`slot "${slot}" cannot hold ${value} (`);
   });
+});
+
+it("a fn that a fold steps by is written out once, however many folds name it", () => {
+  const LEVELS = 12;
+  const steps = Array.from({ length: LEVELS }, (_, i) => {
+    const deeper = `acc.insert("${i}", [x].fold({}, step${i + 1}).size)`;
+    return `fn step${i}(acc: Map(Text, Int), x: Int) -> Map(Text, Int) =
+    if x > 0 then ${deeper} else ${deeper}`;
+  });
+  const sizeFrom = (first: number): number => {
+    const source = withApp(
+      `${steps.join("\n")}
+fn step${LEVELS}(acc: Map(Text, Int), x: Int) -> Map(Text, Int) = acc.insert("end", x)
+slot m : Map(Text, Int) = {}
+reducer go on=ui.click(Go) do= m := [1].fold({}, step${first})
+tile Go = button(text="go")`,
+      "Go",
+    );
+    const built = compile(source, { runtimeSpecifier: "@kumikijs/runtime" });
+    if (built.kind !== "ok") throw new Error(JSON.stringify(built.errors));
+    return built.js.length;
+  };
+  expect(sizeFrom(0)).toBeLessThan(sizeFrom(LEVELS) + LEVELS * 1_000);
 });

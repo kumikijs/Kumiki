@@ -6,21 +6,29 @@ import type { PathSegment } from "./path.ts";
  * is held is held up to its slot, so nothing inside a container that is not held is.
  */
 export type Owned = {
-  /** Each container, and whether all that is in it has passed its slot's refinements. */
-  readonly held: Map<unknown, boolean>;
-  /** The entry the last update was of. */
-  entry?: PathSegment;
+  /**
+   * Each container, with the entries written into it since all that is in it passed its slot's
+   * refinements, or `null` while it has yet to pass them.
+   */
+  readonly held: Map<unknown, PathSegment[] | null>;
 };
 
 export function owned(): Owned {
   return { held: new Map() };
 }
 
-/** `container`, to write into: itself where `own` holds it, and otherwise a copy, held from now on. */
-export function writable<T extends object>(container: T, own?: Owned): T {
-  if (own?.held.has(container)) return container;
+/**
+ * `container`, to write its entry `at` into: itself where `own` holds it, and otherwise a copy,
+ * held from now on.
+ */
+export function writable<T extends object>(container: T, at: PathSegment, own?: Owned): T {
+  const written = own?.held.get(container);
+  if (written !== undefined) {
+    written?.push(at);
+    return container;
+  }
   const copy = (Array.isArray(container) ? [...container] : { ...container }) as T;
-  own?.held.set(copy, false);
+  own?.held.set(copy, null);
   return copy;
 }
 

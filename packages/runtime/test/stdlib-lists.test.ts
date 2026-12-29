@@ -171,6 +171,12 @@ describe("listToMap and listGroupBy", () => {
     expect(Object.values(_stdlibCore.listGroupBy([1, 1, 2], at))).toEqual([[1, 1], [2]]);
   });
 
+  it("hand the key's expression the place of the element too", () => {
+    const place = (_: string, i: number) => i;
+    expect(_stdlibCore.listToMap(["a", "b"], place)).toEqual({ 0: "a", 1: "b" });
+    expect(_stdlibCore.listGroupBy(["a", "b"], place)).toEqual({ 0: ["a"], 1: ["b"] });
+  });
+
   it("keep an element whose key is a name the prototype has", () => {
     for (const key of ["__proto__", "constructor"]) {
       expect(Object.entries(_stdlibCore.listToMap([1, 2], () => key))).toEqual([[key, 2]]);

@@ -1,4 +1,5 @@
 import { lent, type Owned, owned, setEntry, writable } from "./core/owned.ts";
+import { writesAccepted } from "./core/slot-write.ts";
 import {
   _setPathHelper,
   entryKey,
@@ -167,25 +168,22 @@ function readNumber(
 }
 
 /**
- * `value` as slot `name`'s, noting in `refused` that its refinement does not take it when so.
- *
- * `own` is what the run writes into in place. Where it holds `value` and all in it has passed, what
- * was written `at` a path is all there is to check, and with `entry` that is the entry there that
- * the update made.
+ * `value` as slot `name`'s, noting in `refused` that its refinement does not take it when so. `own`
+ * is what the run writes into in place.
  */
 export function slotWrite(
-  metas: Record<string, SlotGate>,
+  metas: Record<string, SlotGate & { volatile?: boolean }>,
   refused: RefusedWrite[],
   name: string,
   value: unknown,
   own?: Owned,
-  at?: readonly PathSegment[],
-  entry?: true,
 ): unknown {
-  const wrote = entry && at && own?.entry ? [...at, own.entry] : at;
-  if (!slotAccepts(metas[name], value, own?.held.get(value) ? wrote : undefined)) {
-    refused.push({ slot: name, value: own ? lent(own, value) : value });
-  } else if (own?.held.has(value)) own.held.set(value, true);
+  const meta = metas[name];
+  // One refusal discards the batch, so the slot's later writes are kept only to be hidden in the log.
+  const noted = refused.some((write) => write.slot === name)
+    ? meta?.volatile
+    : !(own ? writesAccepted(meta, value, own) : slotAccepts(meta, value));
+  if (noted) refused.push({ slot: name, value: own ? lent(own, value) : value });
   return value;
 }
 
@@ -289,14 +287,13 @@ export function mapGetOr(
   return isEntryOf(m, k) ? (m as Record<string, unknown>)[entryKey(k)] : def;
 }
 
-function noteEntry(own: Owned | undefined, k: unknown): void {
-  if (own) own.entry = { at: k, put: true };
-}
-
-/** `container` for an update of its entry `k` to write into: see {@link Owned}. */
-function toUpdate<T extends object>(container: T, k: unknown, own: Owned | undefined): T {
-  noteEntry(own, k);
-  return writable(container, own);
+/** `m`, a Map or a Set, to update its entry `k` in. A `[]` nothing says is a Set is an empty one. */
+function entriesOf<V>(
+  m: Record<string, V> | undefined | null,
+  k: unknown,
+  own: Owned | undefined,
+): Record<string, V> {
+  return writable(Array.isArray(m) ? { ...m } : (m ?? {}), { at: k, put: true }, own);
 }
 
 export function mapInsert(
@@ -305,7 +302,7 @@ export function mapInsert(
   v: unknown,
   own?: Owned,
 ): Record<string, unknown> {
-  const out = toUpdate(m ?? {}, k, own);
+  const out = entriesOf(m, k, own);
   setEntry(out, entryKey(k), v);
   return out;
 }
@@ -316,14 +313,14 @@ export function mapRemove<V>(
   k: unknown,
   own?: Owned,
 ): Record<string, V> {
-  const out = toUpdate(m ?? {}, k, own);
+  const out = entriesOf(m, k, own);
   delete out[entryKey(k)];
   return out;
 }
 
 export function listPush(xs: unknown[] | undefined | null, x: unknown, own?: Owned): unknown[] {
   const list = xs ?? [];
-  const out = toUpdate(list, list.length, own);
+  const out = writable(list, { at: list.length }, own);
   out.push(x);
   return out;
 }
@@ -444,21 +441,21 @@ export function listFold<T, A>(xs: T[], init: A, fn: (acc: A, x: T, own: Owned) 
 /** List(T).to-map(expr): each element under the key `expr` gives, the last where two give one. */
 export function listToMap<T>(
   xs: readonly T[] | undefined | null,
-  keyOf: (x: T) => unknown,
+  keyOf: (x: T, i: number) => unknown,
 ): Record<string, T> {
   const out: Record<string, T> = {};
-  for (const x of xs ?? []) setEntry(out, entryKey(keyOf(x)), x);
+  for (const [i, x] of (xs ?? []).entries()) setEntry(out, entryKey(keyOf(x, i)), x);
   return out;
 }
 
 /** List(T).group-by(expr): the elements of each key `expr` gives, in the order of the list. */
 export function listGroupBy<T>(
   xs: readonly T[] | undefined | null,
-  keyOf: (x: T) => unknown,
+  keyOf: (x: T, i: number) => unknown,
 ): Record<string, T[]> {
   const out: Record<string, T[]> = {};
-  for (const x of xs ?? []) {
-    const key = entryKey(keyOf(x));
+  for (const [i, x] of (xs ?? []).entries()) {
+    const key = entryKey(keyOf(x, i));
     const group = Object.hasOwn(out, key) ? out[key] : undefined;
     if (group) group.push(x);
     else setEntry(out, key, [x]);
@@ -701,7 +698,6 @@ export function mapUpdate(
   own?: Owned,
 ): Record<string, unknown> {
   const obj = m ?? {};
-  noteEntry(own, k);
   if (!isEntryOf(obj, k)) return obj;
   const held = obj[entryKey(k)];
   return mapInsert(obj, k, fn(own ? lent(own, held) : held), own);

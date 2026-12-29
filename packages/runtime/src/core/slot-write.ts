@@ -1,5 +1,6 @@
 import type { SlotDiff, VolatileValues } from "../episode.ts";
-import type { PathSegment } from "./path.ts";
+import type { Owned } from "./owned.ts";
+import { entryAt, type PathSegment } from "./path.ts";
 import type { ReducerSpec, RefinementCheck } from "./types.ts";
 
 export type RefinementPart = {
@@ -65,6 +66,39 @@ export function slotAccepts(
 ): boolean {
   if (meta?.refineFailure) return meta.refineFailure(value, at) === undefined;
   return meta?.refine ? meta.refine(value) : true;
+}
+
+/**
+ * {@link slotAccepts}, for a `value` a run writes into in place: what is in it and has passed since
+ * the run copied it is not asked about again.
+ */
+export function writesAccepted(meta: SlotGate | undefined, value: unknown, own: Owned): boolean {
+  const places = unpassed(value, own);
+  const accepted =
+    places === null
+      ? slotAccepts(meta, value)
+      : places.every((place) => slotAccepts(meta, value, place));
+  if (accepted) notePassed(value, own);
+  return accepted;
+}
+
+/** Where in `value` something has yet to pass, or `null` where that is all of it. */
+function unpassed(value: unknown, own: Owned): PathSegment[][] | null {
+  const written = own.held.get(value);
+  if (!written) return null;
+  return written.flatMap((step) => {
+    const inside = unpassed(entryAt(value as object, step), own);
+    return inside ? inside.map((place) => [step, ...place]) : [[step]];
+  });
+}
+
+function notePassed(value: unknown, own: Owned): void {
+  const written = own.held.get(value);
+  if (written === undefined) return;
+  own.held.set(value, []);
+  const container = value as object;
+  const inside = written?.map((step) => entryAt(container, step)) ?? Object.values(container);
+  for (const inner of inside) notePassed(inner, own);
 }
 
 /**
