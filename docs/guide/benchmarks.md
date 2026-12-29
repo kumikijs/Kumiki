@@ -7,15 +7,15 @@ Kumiki's claims — "fewer tokens than React" and "an LLM can learn it from the 
 
 ## Size comparison (Kumiki vs React)
 
-Baselines: the same TodoMVC written twice — [`02-todomvc/app.kumiki`](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/apps/02-todomvc/app.kumiki) and a plain React [`App.tsx`](https://github.com/kumikijs/Kumiki/blob/main/packages/benchmarks/size-comparison/todomvc-react/src/App.tsx), both with an Add button, a 280-character limit and its message, and blank drafts ignored. Tokenized with `gpt-tokenizer`.
+Baselines: the same TodoMVC written twice — [`02-todomvc/app.kumiki`](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/apps/02-todomvc/app.kumiki) and a plain React [`App.tsx`](https://github.com/kumikijs/Kumiki/blob/main/packages/benchmarks/size-comparison/todomvc-react/src/App.tsx), both with an Add button, a 280-character limit and its message, blank drafts ignored, and stored todos that cannot be read left as they are. Tokenized with `gpt-tokenizer`.
 
 ### Whole file
 
 | | chars | LOC (code) | cl100k tokens | o200k tokens |
 |---|---:|---:|---:|---:|
-| Kumiki | 5,025 | 123 | 1,442 | 1,445 |
-| React | 7,862 | 252 | 1,977 | 2,018 |
-| **React ÷ Kumiki** | **1.56×** | **2.05×** | **1.37×** | **1.40×** |
+| Kumiki | 5,640 | 133 | 1,604 | 1,606 |
+| React | 8,868 | 262 | 2,198 | 2,246 |
+| **React ÷ Kumiki** | **1.57×** | **1.97×** | **1.37×** | **1.40×** |
 
 The same app costs an LLM ~1.4× fewer tokens and ~2× fewer lines in Kumiki.
 
@@ -28,19 +28,19 @@ Whole-file size matters once; edit size matters every iteration. Four realistic 
 | 01 add priority field | Kumiki | 4 | 4 | 582 | 177 |
 | | React | 8 | 3 | 469 | 146 |
 | 02 tighten the length limit to 100 | Kumiki | 1 | 1 | 100 | 30 |
-| | React | 3 | 3 | 384 | 106 |
+| | React | 3 | 3 | 400 | 106 |
 | 03 add archived state | Kumiki | 19 | 11 | 1,554 | 444 |
 | | React | 27 | 9 | 1,461 | 413 |
-| 04 dark theme | Kumiki | 25 | 6 | 1,315 | 401 |
+| 04 dark theme | Kumiki | 25 | 6 | 1,319 | 401 |
 | | React | 48 | 12 | 2,153 | 638 |
-| **Total** | **Kumiki** | **49** | **22** | **3,551** | **1,052** |
-| | **React** | **86** | **27** | **4,467** | **1,303** |
+| **Total** | **Kumiki** | **49** | **22** | **3,555** | **1,052** |
+| | **React** | **86** | **27** | **4,483** | **1,303** |
 
 Totals favor Kumiki — 1.76× fewer added lines, 1.24× fewer tokens — but not uniformly. A small, localized React edit (01) is cheaper because JSX changes one attribute in place, while Kumiki replaces whole definitions. A change to a rule that lives in the type (02) is one line in Kumiki — the message and the refused input follow it — where React edits the guard and the message in step. Where a change crosses state + UI + logic, Kumiki adds fewer lines (03, 04), but only the theme change (04) is also smaller in characters and tokens; adding the archived state (03) is a slightly smaller patch in React.
 
 ### Edit representation (full file vs patch vs op stream)
 
-Kumiki's AI-editing verbs (`add` / `replace` / `remove`) send whole definitions. Measured across the same four scenarios, the op stream costs **23% of the tokens of rewriting the full file** (1,456 vs 6,202 cl100k) — but a plain unified text patch is smaller still (1,052). The op stream's value is not minimal bytes; it's that each op is independently checkable and never produces a syntactically broken file.
+Kumiki's AI-editing verbs (`add` / `replace` / `remove`) send whole definitions. Measured across the same four scenarios, the op stream costs **21% of the tokens of rewriting the full file** (1,456 vs 6,850 cl100k) — but a plain unified text patch is smaller still (1,052). The op stream's value is not minimal bytes; it's that each op is independently checkable and never produces a syntactically broken file.
 
 ## Learning cost (writing Kumiki from the spec)
 
