@@ -42,13 +42,12 @@ describe("o.get() / r.get() unwrap, the same member as the paren-free .get", () 
   });
 
   it("reads .get() on an undecided receiver as the unwrap, not the lookup", async () => {
-    const src = app('slot v : Text = ""', "$el.x.get()").replace(
-      'tile Go = button(text="go")',
-      'tile Go = button(text="go") {id: "go", x: "picked"}',
+    // A record read by a computed key has no type.
+    const shape = await loadSource(
+      app('slot v : Text = ""', '{a: Some("picked")}["" + "a"].get()'),
     );
-    const shape = await loadSource(src);
     const report = await runScenario(shape, freshRoot(), {
-      steps: [{ do: { click: "#go" }, expect: { noErrors: true, state: { v: "picked" } } }],
+      steps: [{ do: { dispatch: "bump" }, expect: { noErrors: true, state: { v: "picked" } } }],
     });
     expect(report.ok, failureDetail(report)).toBe(true);
   });

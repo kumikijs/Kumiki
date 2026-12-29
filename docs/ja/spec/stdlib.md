@@ -633,6 +633,25 @@ builtin が取らない prop は何も描画しない。reducer が `$el` から
 
 この表もほかの節も型を与えない prop は、型に照らして検査しない：`title`・`text`・`summary`、`check` や `radio` の `label`、`fieldset` の `legend` はどの値も `show` と同じく表示し、`rows` や `colspan` のような属性はその値のテキストを取る。
 
+### 2.3.12 イベントが運ぶもの {#_2-3-12-what-an-event-carries}
+
+`ui.*` の reducer は 1 つのレコードを渡され、`$el` も `$event` もそれを読む（[言語 §1.6.5](./language.md#_1-6-5-positional-binding)）。レコードは、イベントが発火した tile のデータ prop（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）を、それぞれ書かれた値の型で持ち、さらにイベントが加えるフィールドを持つ：
+
+| イベント | 要素 | 加わるフィールド |
+|---|---|---|
+| `ui.input` | `input`, `textarea`, `editable` | `value: Text`。いま入っているテキスト |
+| `ui.change` | `input`, `textarea` | `value: Text`。input の `type` によらない：`type="number"` も入力されたテキストを渡す |
+| `ui.change` | `input(type="file")` | `files: List(File)`。`value` はない |
+| `ui.change` | `select` | `value`。選ばれた option 自身の `value` で、型は options が与える |
+| `ui.change` | `slider` | `min` と `step` が `Int` か書かれていないとき `value: Int`、それ以外は `value: Float` |
+| `ui.change` | `check`, `switch`, `radio` | `checked: Bool` |
+| `ui.key` | キーを受け取るすべての要素 | `key: Text`（`"Enter"` のようなキーの名前）と `code: Text`（`"KeyA"` のような物理キー） |
+| `ui.click`, `ui.submit`, `ui.hover`, `ui.focus`, `ui.blur` | それを発火するすべての要素 | なし |
+
+イベントが加えるフィールドは、同じ名前のデータ prop を置き換える。prop は描画された要素のものである：tile 自身の body が書いたものに、各呼び出し側が書いたものを重ねる。`tile Row = button(text="x") {todo: "none"}` を `Row {todo: t.id}` として使うとき、`ui.click(Row)` の reducer は `$el.todo` を `t.id` の型として読む。`bind=`・ハンドラ prop・`key`・`style` など、ランタイムが要素に適用する prop はデータではなく、レコードには入らない。
+
+レコードが持たないフィールドの読み取りは [E0108](./errors.md#e0108-undef-member) なので、`$event.vaule` やテキスト入力の `$event.files` は報告される。フィールドを別の型として使うのは [E0201](./errors.md#e0201-type-mismatch) なので、テキスト入力の `n := $event.value` を `Int` の slot に書くと報告される。トリガは、イベントを発火する要素を複数持つ tile を名指すことがあり、tile のハンドラ prop も同じ reducer を名指せる。そのときのフィールドは、それらの要素のすべてが渡すものである。セレクタの `#id` は、その id を持つ要素だけを残す。要素ごとに型の異なるフィールドと、チェッカーが型を推論できない値は、型に照らして検査しない。`type` を計算で決める `input` は `value` と `files` のどちらも渡しうるので、どちらも検査しない。
+
 ---
 
 ## 2.4 ビルトイン関数 {#_2-4-builtin-functions}
