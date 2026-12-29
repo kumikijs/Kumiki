@@ -20,7 +20,7 @@
       "expect": {
         "domIncludes": ["codes taken: 1"],
         "state": { "code": "4711" },
-        "errorIncludes": ["slot \"code\" cannot hold \"4711471\" (len-lt(7))"]
+        "errorIncludes": ["slot \"code\" cannot hold \"[volatile]\" (len-lt(7))"]
       }
     },
     {

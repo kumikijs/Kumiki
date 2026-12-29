@@ -1,6 +1,6 @@
 import type { PathSegment } from "./path.ts";
-import { showReportedValue } from "./shown-value.ts";
-import type { RefinementNaming, RefinementStep, RefusedWrite } from "./slot-write.ts";
+import { showReportedValue, VOLATILE_TEXT } from "./shown-value.ts";
+import type { RefinementNaming, RefinementStep, RefusedWrite, SlotMeta } from "./slot-write.ts";
 
 export function showRefinementPath(path: readonly RefinementStep[]): string {
   return path
@@ -78,13 +78,22 @@ export function namedRejections(
   }));
 }
 
-/** Says on the console that `reducer`'s batch did not commit, and which writes kept it from that. */
+/**
+ * Says on the console that `reducer`'s batch did not commit, and which writes kept it from that. The
+ * console may be kept as the episode log is, so what a `volatile` slot refused is not in it, nor
+ * where in that value, which may quote a key or a member of it.
+ */
 export function reportRejectedBatch(
   reducer: string,
   refused: readonly RefusedWrite[],
-  slotMetas: Record<string, RefinementNaming>,
+  slotMetas: Record<string, RefinementNaming & Pick<SlotMeta, "volatile">>,
 ): void {
-  const why = rejectedBatchText(reducer, namedRejections(refused, slotMetas));
+  const rejections = namedRejections(refused, slotMetas).map(({ path, ...rejection }) =>
+    slotMetas[rejection.slot]?.volatile
+      ? { ...rejection, value: VOLATILE_TEXT }
+      : { ...rejection, ...(path && { path }) },
+  );
+  const why = rejectedBatchText(reducer, rejections);
   console.error(`[kumiki] ${why}. No slot was written and no effect was emitted.`);
 }
 

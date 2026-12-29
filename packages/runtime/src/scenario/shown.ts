@@ -1,4 +1,4 @@
-import { volatileValues } from "../core/slot-write.ts";
+import { type ReducerBatch, volatileValues } from "../core/slot-write.ts";
 import type { AppShape } from "../index.ts";
 import { reportText } from "../testkit/expect.ts";
 import { hide, hideWithin, textsIn } from "../volatile-text.ts";
@@ -15,23 +15,26 @@ export type ShownStep = {
   domText: string;
 };
 
+/** Each surface of the page, the root and what is over it, by the text of each of its text nodes. */
+export type PageText = readonly (readonly string[])[];
+
 export type Shower = {
-  /** Remembers the texts the `volatile` slots hold now. */
-  note: () => void;
+  /** Remembers the texts the `volatile` slots hold now, and what `batch` writes to them. */
+  note: (batch?: ReducerBatch) => void;
   /** What to show of the next step. */
-  step: (step: Omit<ShownStep, "changed">) => ShownStep;
+  step: (step: Pick<ShownStep, "state" | "emits"> & { page: PageText }) => ShownStep;
 };
 
 export function createShower(app: AppShape): Shower {
   const texts = new Set<string>();
   let before: Record<string, unknown> = {};
-  const note = (): void => {
-    const { held } = volatileValues(app.live ?? {}, null, app.slots);
-    for (const text of textsIn(held)) texts.add(text);
+  const note = (batch?: ReducerBatch): void => {
+    const { held, written } = volatileValues(app.live ?? {}, batch, app.slots);
+    for (const text of textsIn([...held, ...written])) texts.add(text);
   };
   return {
     note,
-    step({ state, emits, domText }) {
+    step({ state, emits, page }) {
       note();
       const shown = Object.entries(state).filter(([name]) => !app.slots[name]?.volatile);
       const changed = shown.filter(
@@ -43,7 +46,10 @@ export function createShower(app: AppShape): Shower {
         state: before,
         changed: Object.fromEntries(changed),
         emits: emits.map(({ effect, args }) => ({ effect, args: args.map((a) => hide(a, texts)) })),
-        domText: hideWithin(domText, texts),
+        domText: page
+          .map((nodes) => hideWithin(nodes, texts))
+          .filter(Boolean)
+          .join(" "),
       };
     },
   };

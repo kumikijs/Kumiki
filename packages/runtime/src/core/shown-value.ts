@@ -1,3 +1,6 @@
+/** What stands in a log or a report for a text a `volatile` slot holds. */
+export const VOLATILE_TEXT = "[volatile]";
+
 /**
  * A value as a `[kumiki]` report shows it: as JSON, a non-finite number as itself, cut to 120
  * characters. A `Date` and a `bigint` name their kind, as JSON would show a `Date` as text that

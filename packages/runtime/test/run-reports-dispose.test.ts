@@ -294,18 +294,25 @@ describe("a run whose mount throws once the app has started", () => {
 });
 
 describe("a run that throws before its report is built", () => {
-  it.each<[string, (app: AppShape, root: HTMLElement) => Promise<unknown>]>([
-    ["runScenario", (app, root) => runScenario(app, root, SHOWN, { settleMs: 0 })],
-    ["smoke", (app, root) => smoke(app, root, { settleMs: 0 })],
-  ])("under %s still disposes its mount, throws its own throw, and logs what disposing logged and threw", async (_, run) => {
+  const breaks = (): never => {
+    throw new Error("run broke");
+  };
+
+  it.each<[string, (app: AppShape, root: HTMLElement) => Promise<unknown>, () => void]>([
+    [
+      "runScenario",
+      (app, root) => runScenario(app, root, SHOWN, { settleMs: 0 }),
+      () => vi.spyOn(document, "createTreeWalker").mockImplementation(breaks),
+    ],
+    [
+      "smoke",
+      (app, root) => smoke(app, root, { settleMs: 0 }),
+      () => Object.defineProperty(root, "textContent", { configurable: true, get: breaks }),
+    ],
+  ])("under %s still disposes its mount, throws its own throw, and logs what disposing logged and threw", async (_, run, breakIt) => {
     const removed = faultOnRemoval("logs an error, then throws");
     const errors = captureConsole("error");
-    Object.defineProperty(root, "textContent", {
-      configurable: true,
-      get: () => {
-        throw new Error("run broke");
-      },
-    });
+    breakIt();
 
     await expect(run(listeningApp(), root)).rejects.toThrow("run broke");
     expect(removed).toContain("visibilitychange");

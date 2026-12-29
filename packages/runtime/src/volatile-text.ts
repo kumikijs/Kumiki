@@ -1,9 +1,9 @@
+import { VOLATILE_TEXT } from "./core/shown-value.ts";
 import { isPlainDataBag } from "./core/tile-equality.ts";
 import { typedVolatile } from "./core/volatile-control.ts";
 import type { Episode, EpisodeStep, VolatileValues } from "./episode.ts";
 
-/** What the log writes in place of a text a `volatile` slot holds, or one typed into a password field. */
-export const VOLATILE_TEXT = "[volatile]";
+export { VOLATILE_TEXT };
 
 /**
  * Every text in `values` but the empty one, and not a variant's name, which is no text of the
@@ -69,18 +69,51 @@ export function hide(value: unknown, texts: ReadonlySet<string>): unknown {
     : replaceTexts(value, (text) => (texts.has(text) ? VOLATILE_TEXT : text));
 }
 
-/** `shown` with {@link VOLATILE_TEXT} where one of `texts` stands in it, not as part of a word. */
-export function hideWithin(shown: string, texts: ReadonlySet<string>): string {
-  // The page's white space is collapsed, so theirs is too. The longest goes first: it may hold another.
-  const spelled = [...texts].map((text) => text.replace(/\s+/g, " ").trim()).filter(Boolean);
-  if (spelled.length === 0) return shown;
-  const any = spelled
-    .sort((a, b) => b.length - a.length)
-    .map((text) => text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"))
-    .join("|");
-  const inWord = "[\\p{L}\\p{N}]";
-  return shown.replace(new RegExp(`(?<!${inWord})(?:${any})(?!${inWord})`, "gu"), VOLATILE_TEXT);
+/** How long a text may be and still be hidden only where it stands apart, as a typed `a` does. */
+const SHORT = 3;
+
+/** What the letter of a word is next to; a script written without spaces says nothing by it. */
+const IN_WORD =
+  /(?![\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Myanmar}])[\p{L}\p{N}]/u;
+
+const collapsed = (text: string): string => text.replace(/\s+/g, " ");
+
+/**
+ * The text `nodes` make one after the other, its white space collapsed, with {@link VOLATILE_TEXT}
+ * where one of `texts` stands in it: anywhere, but for a short one inside a word. A node ends a
+ * word, though nothing stands between it and the next.
+ */
+export function hideWithin(nodes: readonly string[], texts: ReadonlySet<string>): string {
+  // The longest goes first: it may hold another.
+  const spelled = [...new Set([...texts].map((text) => collapsed(text).trim()))]
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+  const around = (shown: string): string[] =>
+    spelled.reduce((parts, text) => parts.flatMap((part) => splitAt(part, text)), [shown]);
+  let parts = [""];
+  for (const node of nodes) {
+    const [first = "", ...rest] = around(collapsed(node));
+    parts = [...parts.slice(0, -1), `${parts.at(-1)}${first}`, ...rest];
+  }
+  return collapsed(parts.flatMap(around).join(VOLATILE_TEXT)).trim();
 }
+
+/** What of `part` is around each place `text` stands in it. */
+function splitAt(part: string, text: string): string[] {
+  const around: string[] = [];
+  let from = 0;
+  for (let at = part.indexOf(text); at !== -1; at = part.indexOf(text, at + 1)) {
+    const end = at + text.length;
+    if (at < from) continue;
+    if (text.length <= SHORT && inWord(part, at, end)) continue;
+    around.push(part.slice(from, at));
+    from = end;
+  }
+  return [...around, part.slice(from)];
+}
+
+const inWord = (part: string, at: number, end: number): boolean =>
+  IN_WORD.test(part.slice(0, at).at(-1) ?? "") || IN_WORD.test(part.slice(end).at(0) ?? "");
 
 /** The key a browser names for one whose character it does not say: an IME's, or an accent's. */
 const UNSAID_KEYS = new Set(["Dead", "Process", "Unidentified"]);

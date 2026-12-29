@@ -145,7 +145,7 @@ This is **not** a panic — the app stays interactive, slots are untouched, and 
 [kumiki] reducer "bump" was rejected: slot "count" cannot hold 4 (between(0, 3)). No slot was written and no effect was emitted.
 ```
 
-— or, for a predicate written inside the slot's type, with the path to where it failed, `slot "form" cannot hold {"email":"nope"} (email at .email)` — via `console.error`, the same channel and contract as an unhandled effect error ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)), so the verification tiers (`smoke` / `runScenario` / e2e) all flag it.
+— or, for a predicate written inside the slot's type, with the path to where it failed, `slot "form" cannot hold {"email":"nope"} (email at .email)`; what a `volatile` slot refused is `"[volatile]"`, with no path — via `console.error`, the same channel and contract as an unhandled effect error ([Standard Capabilities](./stdlib.md#_2-5-standard-capabilities)), so the verification tiers (`smoke` / `runScenario` / e2e) all flag it.
 
 The rule exists because the alternative — skipping only the rejected slot and writing the rest — half-applies the reducer, and lets a value the slot never took escape into a sibling slot, since statements later in the body read the batch under construction:
 
