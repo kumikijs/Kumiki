@@ -156,6 +156,24 @@ ${APP_A}`);
     ]);
   });
 
+  it("leaves the $route of a reducer a link prefetches too, which the slot does not hold (E0119)", () => {
+    const store = load(
+      seed(`slot seen : Text = ""
+reducer loadItem on=route.enter("/items/:id") do= seen := $route.params.get-or("id", "")
+tile Again = button(text="again", onClick=loadItem)
+tile Ahead = link("7", to="/items/7", prefetch=loadItem, prefetch-args={"id": "7"})
+tile App = column(Again, Ahead, text(seen))
+app A
+    caps = []
+    routes = {"/" -> App, "/items/:id" -> App}
+    init = []
+`),
+    );
+    const { patches, skipped } = planFixesExplained(store, check(store.program));
+    expect(patches).toEqual([]);
+    expect(skipped.map((sk) => sk.reason)).toEqual(["e0119-reducer-is-prefetched-too"]);
+  });
+
   it("makes a text builtin's text= its positional content (E0129)", () => {
     const file = seed(`slot title : Text = "Hi"
 tile App = column(heading(level=2, text=title), text("A", "B"))

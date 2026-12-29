@@ -32,6 +32,7 @@ import {
   type SymbolTable,
 } from "./context.ts";
 import { effectBindTypes, isEffect } from "./effect.ts";
+import { uiPayload } from "./event-payload.ts";
 import {
   checkCondition,
   checkEffectArgs,
@@ -49,7 +50,8 @@ import {
   checkPatternAgainstType,
   checkPatternBinds,
 } from "./patterns.ts";
-import { bindsRoute, namedByHandler, outletFilled, subscriptionIds } from "./tile-collect.ts";
+import { triggerBinds, unfilledBinds } from "./payload-binds.ts";
+import { namedByHandler } from "./tile-collect.ts";
 
 /** The scope a reducer's statements are checked in. */
 type ReducerCtx = Ctx & {
@@ -64,7 +66,7 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
     localTypes: new Map(),
     localBinders: new Map(),
     capsAvailable: new Set(sym.app?.caps ?? []),
-    routeBind: routeBindOf(r, sym),
+    unfilledBinds: unfilledBinds(r, sym),
     endedScopes: new Map(),
     nestedScopes: nestedScopes(r.do),
     endedInBody: new Set(),
@@ -145,7 +147,7 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
   if (r.on.kind === "UiEvent" && r.on.selector.tile !== "_" && r.on.selector.id !== undefined) {
     const def = sym.tiles.get(r.on.selector.tile);
     if (def !== undefined && !namedByHandler(r.name, sym)) {
-      const wired = subscriptionIds(def, r.on.ev, sym);
+      const wired = sym.elements.ids(def.name, r.on.ev);
       if (wired.known && wired.ids.size > 0 && !wired.ids.has(r.on.selector.id)) {
         const actual = [...wired.ids]
           .sort()
@@ -177,7 +179,7 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
         (k) => allowed.has(k) && !(k === "scroll" && unfocusedScroll),
       );
       if (descendants.size > 0 && !hasMatch) {
-        const outlet = descendants.has(OUTLET) && outletFilled(selector.tile, sym);
+        const outlet = descendants.has(OUTLET) && sym.elements.outletFilled(selector.tile);
         const reason = uiEventMismatchReason(ev, selector.tile, descendants, {
           outlet,
           unfocusedScroll,
@@ -195,8 +197,18 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
       }
     }
   }
-  ctx.localBinds.add("$el");
-  bindLocal(ctx, "$event", eventPayloadType(r.on));
+  // A prefetch target fired by its own trigger is handed no route, so its `$route` is typed only
+  // when that trigger is a route one too.
+  const payload = uiPayload(r, sym);
+  if (payload !== null) ctx.uiEvent = { on: r.on, payload };
+  const types = {
+    $el: payload?.type ?? null,
+    $event: payload?.type ?? eventPayloadType(r.on),
+    $route: triggerBinds(r.on).has("$route") ? refType("Route") : null,
+  };
+  for (const [name, type] of Object.entries(types)) {
+    if (!ctx.unfilledBinds?.has(name)) bindLocal(ctx, name, type);
+  }
 
   const writtenRoots = new Set<string>();
   for (const stmt of r.do) checkStmt(stmt, sym, errors, ctx, writtenRoots);
@@ -274,14 +286,7 @@ function checkRoutePattern(r: ReducerDef, sym: SymbolTable, errors: KumikiError[
   });
 }
 
-// A route trigger hands `$route` the route on every firing; a prefetch target on another trigger
-// is handed one only when the prefetch fires it.
-function routeBindOf(r: ReducerDef, sym: SymbolTable): Ctx["routeBind"] {
-  if (r.on.kind === "LifecycleEvent" && r.on.name.startsWith("route.")) return "bound";
-  return bindsRoute(r, sym) ? "prefetch" : "unbound";
-}
-
-/** The type a reducer's trigger hands `$event`, or `null` where the trigger declares none. */
+/** The type a panic's trigger hands `$event`, or `null` for any other trigger. */
 export function eventPayloadType(on: ReducerDef["on"]): TypeExpr | null {
   if (on.kind !== "LifecycleEvent") return null;
   if (on.name === "app.error") return refType("PanicInfo");
@@ -291,15 +296,16 @@ export function eventPayloadType(on: ReducerDef["on"]): TypeExpr | null {
 
 /**
  * The props the reducers of `program` read off the element that fired their event, as `$el.name` or
- * `$el["name"]`. The runtime hands that element over as `$event` too, where the trigger types none.
+ * `$el["name"]`. The runtime hands that element over as `$event` too.
  */
 export function elReads(program: Program): ElReads {
   const names = new Set<string>();
   let whole = false;
   for (const def of program.defs) {
     if (def.kind !== "ReducerDef") continue;
-    const handed = new Set(eventPayloadType(def.on) === null ? ["$el", "$event"] : ["$el"]);
-    const isEl = (e: Expr): boolean => e.kind === "Ref" && handed.has(e.name);
+    if (def.on.kind !== "UiEvent") continue;
+    const isEl = (e: Expr): boolean =>
+      e.kind === "Ref" && (e.name === "$el" || e.name === "$event");
     const readByName = new Set<Expr>();
     walkStatements(def.do, (e) => {
       // Neither name is typed, so a member that takes no argument is read of the element itself.
