@@ -1,5 +1,5 @@
 import type { AppShape, MountedApp, Theme } from "@kumikijs/runtime";
-import { defineKumikiElement, mount } from "@kumikijs/runtime";
+import { mount } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { bareApp } from "./helpers/app.ts";
 import { freshRoot, freshTag, ownSheet } from "./helpers/dom.ts";
@@ -174,17 +174,20 @@ it("styles each place an app is drawn in, until that is disposed", () => {
   expect([a.style.background, b.style.background]).toEqual(["", "#000000"]);
 });
 
-it("styles an element it is in as a block, which shows a background behind the tiles in it", () => {
-  const tag = freshTag();
-  defineKumikiElement(tag, () => look(BLUE));
-  const [first, second] = [document.createElement(tag), document.createElement(tag)];
-  document.body.append(first, second);
-  expect(second.style.background).toBe(BLUE.bg);
-  expect(ownSheet(second, "theme")?.textContent).toContain(
-    `${tag}[data-kumiki-root="${second.dataset.kumikiRoot}"] { display: block }`,
+it("styles the custom element it is in as a block, unless that has a display of its own", () => {
+  open(look(RED), freshRoot());
+  const drawnIn = (display: string): HTMLElement => {
+    const el = document.body.appendChild(document.createElement(freshTag()));
+    el.style.display = display;
+    open(look(BLUE), el);
+    expect(el.style.background).toBe(BLUE.bg);
+    return el;
+  };
+  const el = drawnIn("");
+  expect(ownSheet(el, "theme")?.textContent).toContain(
+    `${el.localName}[data-kumiki-root="${el.dataset.kumikiRoot}"]:not([hidden]) { display: block }`,
   );
-  second.remove();
-  first.remove();
+  expect(ownSheet(drawnIn("none"), "theme")?.textContent).not.toContain("display: block");
 });
 
 it("has the page through any number of mounts in one place, none of them disposed", () => {
