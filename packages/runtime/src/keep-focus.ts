@@ -74,13 +74,14 @@ function restoreFocus(
   const same = namedAlike(snap, view) ?? (kept ? snap.el : undefined);
   const el = same ?? elementAtPath(snap.path, view);
   if (!el || !holdsFocusState(el)) return undefined;
-  // What a pass hides is as gone as what it takes away.
-  if (!isShown(el)) {
-    if (activeIn(el) === el) el.blur();
-    return undefined;
-  }
   const typing = el === same && isTyped(el) ? stillTyped(snap, el, before, now) : undefined;
   if (typing && isTyped(el) && el.value !== typing.text) el.value = typing.text;
+  // What a pass hides is as gone as what it takes away, until it is shown again.
+  if (!isShown(el)) {
+    if (activeIn(el) === el) el.blur();
+    if (typing) tellWhenLeft(el as TypedIn, typing);
+    return undefined;
+  }
   const stayed = activeIn(el) === el;
   if (isDisabled(el)) el.blur();
   else el.focus();
