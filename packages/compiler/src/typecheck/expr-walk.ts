@@ -42,9 +42,17 @@ export function walkExpr(e: Expr | undefined, visit: (n: Expr) => void): void {
   for (const child of childExprs(e)) walkExpr(child, visit);
 }
 
-/** Every expression `stmts` evaluate, through the bodies nested in them. */
-export function walkStatements(stmts: readonly Statement[], visit: (n: Expr) => void): void {
+/**
+ * Every expression `stmts` evaluate, through the bodies nested in them, and each statement itself,
+ * before what is in it, to `enter`.
+ */
+export function walkStatements(
+  stmts: readonly Statement[],
+  visit: (n: Expr) => void,
+  enter?: (s: Statement) => void,
+): void {
   for (const s of stmts) {
+    enter?.(s);
     switch (s.kind) {
       case "SlotAssign":
         walkLvalue(s.lvalue, visit);
@@ -64,21 +72,36 @@ export function walkStatements(stmts: readonly Statement[], visit: (n: Expr) => 
         break;
       case "ForStmt":
         walkExpr(s.iter, visit);
-        walkStatements(s.body, visit);
+        walkStatements(s.body, visit, enter);
         break;
       case "IfStmt":
         walkExpr(s.cond, visit);
-        walkStatements(s.consequent, visit);
-        walkStatements(s.alternate, visit);
+        walkStatements(s.consequent, visit, enter);
+        walkStatements(s.alternate, visit, enter);
         break;
       case "MatchStmt":
         walkExpr(s.scrutinee, visit);
-        for (const arm of s.arms) walkStatements(arm.body, visit);
+        for (const arm of s.arms) walkStatements(arm.body, visit, enter);
         break;
       default:
         assertNever(s);
     }
   }
+}
+
+/** The effects `stmts` emit, as a statement or for the id of the emit. */
+export function emittedEffects(stmts: readonly Statement[]): ReadonlySet<string> {
+  const emitted = new Set<string>();
+  walkStatements(
+    stmts,
+    (e) => {
+      if (e.kind === "EmitExpr") emitted.add(e.effect);
+    },
+    (s) => {
+      if (s.kind === "Emit") emitted.add(s.effect);
+    },
+  );
+  return emitted;
 }
 
 function walkLvalue(lv: Lvalue, visit: (n: Expr) => void): void {

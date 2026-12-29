@@ -9,6 +9,7 @@ import {
   tileModule,
   withImportedModules,
 } from "../builtins.ts";
+import { emittedEffects } from "../typecheck/expr-walk.ts";
 import {
   type GenCtx,
   tileFamilyVar,
@@ -17,7 +18,6 @@ import {
   tileVar,
 } from "./context.ts";
 import { type StorageHandler, storageHandlerOf } from "./emit-effect.ts";
-import { collectEmits } from "./emit-reducer.ts";
 import { slotGate } from "./emit-slot.ts";
 
 type IndexedHandler = "indexedRead" | "indexedWrite" | "indexedDelete";
@@ -72,7 +72,7 @@ function isPageEvent(on: ReducerDef["on"]): boolean {
 
 function emittedNames(app: AppDef, reducers: ReducerDef[]): Set<string> {
   const emits = new Set<string>();
-  for (const r of reducers) for (const e of collectEmits(r.do)) emits.add(e);
+  for (const r of reducers) for (const e of emittedEffects(r.do)) emits.add(e);
   for (const e of app.init) if (e.kind === "Call") emits.add(e.callee);
   return emits;
 }
