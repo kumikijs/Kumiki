@@ -41,6 +41,7 @@ const TILE_SKIP_TOP: ReadonlySet<string> = new Set([
   "alike",
   "place",
   "row",
+  "written",
 ]);
 
 export function tileFieldsEqual(a: TileNode, b: TileNode): boolean {
@@ -53,7 +54,7 @@ export function tileFieldsEqual(a: TileNode, b: TileNode): boolean {
   return true;
 }
 
-function tileValueEqual(a: unknown, b: unknown): boolean {
+export function tileValueEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (a === null || b === null) return false;
   if (typeof a !== "object" || typeof b !== "object") return false;

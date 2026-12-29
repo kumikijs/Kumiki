@@ -13,6 +13,7 @@ import {
   inputHandlers,
   installCompositionGuard,
   liveApp,
+  nextText,
   reconcileId,
   setHandlers,
   showDrawnValue,
@@ -20,27 +21,52 @@ import {
   writeBind,
 } from "./_shared.ts";
 
+type Place = { startContainer: Node; startOffset: number; endContainer: Node; endOffset: number };
+
+/** What is selected on the page around `div`. */
+function selectedAround(div: HTMLElement, selection: Selection): Place | undefined {
+  const root = div.getRootNode();
+  // Of a shadow tree the selection itself names only the host. Not every DOM can be asked for more.
+  if (root instanceof ShadowRoot && selection.getComposedRanges) {
+    return selection.getComposedRanges({ shadowRoots: [root] })[0];
+  }
+  return selection.rangeCount > 0 ? selection.getRangeAt(0) : undefined;
+}
+
+/** How many characters of `div` come before a place in it. */
+function charactersBefore(div: HTMLElement, node: Node, offset: number): number {
+  const before = document.createRange();
+  before.setStart(div, 0);
+  before.setEnd(node, offset);
+  return before.toString().length;
+}
+
+/** Shows `text` in `div`, and leaves the selection between the characters it was between. */
 function showEditable(div: HTMLElement, text: string): void {
   const was = div.textContent ?? "";
   if (was === text) return;
   const selection = activeIn(div) === div ? document.getSelection() : null;
-  let caret: number | undefined;
-  if (selection?.focusNode && div.contains(selection.focusNode)) {
-    const before = document.createRange();
-    before.setStart(div, 0);
-    before.setEnd(selection.focusNode, selection.focusOffset);
-    caret = before.toString().length;
-  }
+  const at = selection && selectedAround(div, selection);
+  const ends =
+    at && div.contains(at.startContainer) && div.contains(at.endContainer)
+      ? [
+          charactersBefore(div, at.startContainer, at.startOffset),
+          charactersBefore(div, at.endContainer, at.endOffset),
+        ]
+      : undefined;
   div.textContent = text;
-  if (caret !== undefined) selection?.collapse(div.firstChild ?? div, caretIn(text, was, caret));
+  if (!ends) return;
+  const [start = 0, end = 0] = ends.map((place) => caretIn(text, was, place));
+  const shown = div.firstChild ?? div;
+  selection?.setBaseAndExtent(shown, start, shown, end);
 }
 
 function handlersOf(
   div: HTMLElement,
   node: Parameters<TileRenderer<"editable">>[0],
 ): InputHandlers {
-  const { text, own } = node;
-  return own ? inputHandlers(node) : inputHandlers(node, () => showEditable(div, text));
+  const { text = "", oneWay } = node;
+  return oneWay ? inputHandlers(node, () => showEditable(div, text)) : inputHandlers(node);
 }
 
 export const editableTile: TileRenderer<"editable"> = (node) => {
@@ -74,8 +100,8 @@ export const editablePatcher: TilePatcher<"editable"> = (el, oldNode, newNode) =
   reconcileId(div, newNode);
   if (newNode.bind) bindDataset(div, newNode.bind, newNode.bindPath);
   else clearBindDataset(div);
-  const usersOwn = oldNode.own && newNode.own;
-  if (!usersOwn && !IME_COMPOSING.has(div)) showEditable(div, newNode.text ?? "");
+  const text = nextText(oldNode.text, newNode.text);
+  if (text !== undefined && !IME_COMPOSING.has(div)) showEditable(div, text);
   setHandlers(div, handlersOf(div, newNode));
   applyControlState(div, (newNode as { props?: TileProps }).props);
 };

@@ -1,7 +1,7 @@
 import { allIdentified, ownName } from "./keyed-pairing.ts";
 import type { ReconcileDiag } from "./reconcile-diag.ts";
 import { getRenderingApp } from "./rendering.ts";
-import { childrenOf, isInRow, isSameTile } from "./same-tile.ts";
+import { childrenOf, isSameTile, type Row, rowOf } from "./same-tile.ts";
 import { patchCommonProps, patchPropStyle } from "./style.ts";
 import type { TileElementMap } from "./tile-ctx.ts";
 import { tileFieldsEqual, tileTouchedId } from "./tile-equality.ts";
@@ -47,7 +47,7 @@ export function reconcileTree(
 ): { el: HTMLElement; touched: string[] } {
   const { oldNode, oldEl, newNode, ...given } = args;
   const pass: Pass = { ...given, touched: [] };
-  return { el: reconcileNode(oldNode, oldEl, newNode, pass, false), touched: pass.touched };
+  return { el: reconcileNode(oldNode, oldEl, newNode, pass, undefined), touched: pass.touched };
 }
 
 function reconcileNode(
@@ -55,11 +55,11 @@ function reconcileNode(
   oldEl: HTMLElement,
   newNode: TileNode,
   pass: Pass,
-  around: boolean,
+  around: Row,
 ): HTMLElement {
   const { oldMap, newMap, ctx, patchers, motion, touched, diag } = pass;
-  const inRow = isInRow(newNode, around);
-  if (!isSameTile(oldNode, newNode, inRow)) {
+  const row = rowOf(newNode, around);
+  if (!isSameTile(oldNode, newNode, row)) {
     return replaceByAnother(oldNode, oldEl, newNode, pass);
   }
   if (!tileFieldsEqual(oldNode, newNode)) {
@@ -131,7 +131,7 @@ function reconcileNode(
       touched,
       ctx,
       motion,
-      reconcile: (from, el, to) => reconcileNode(from, el, to, pass, inRow),
+      reconcile: (from, el, to) => reconcileNode(from, el, to, pass, row),
     });
     if (outcome.matched) {
       newMap.set(newNode, oldEl);
@@ -156,7 +156,7 @@ function reconcileNode(
     return replaceWithFreshTile(oldEl, newNode, ctx, touched);
   }
   for (const pair of resolved.pairs) {
-    reconcileNode(pair.oldNode, pair.oldEl, pair.newNode, pass, inRow);
+    reconcileNode(pair.oldNode, pair.oldEl, pair.newNode, pass, row);
   }
   newMap.set(newNode, oldEl);
   return oldEl;

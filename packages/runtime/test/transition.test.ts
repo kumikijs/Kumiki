@@ -340,21 +340,32 @@ describe("a parent whose last child leaves", () => {
 });
 
 describe("the focus beside a tile that is leaving", () => {
-  const field = (id: string): TileNode => ({
+  const field = (written: number, id: string): TileNode => ({
     kind: "input",
     value: "",
+    written,
     props: { id },
   });
 
   it.each([
-    ["goes to the control of its name that is drawn in its place", "title", "title", true],
-    ["goes to no other control that is drawn in its place", "title", "note", false],
+    [
+      "goes to the control of its name that is drawn in its place",
+      field(1, "title"),
+      field(1, "title"),
+      true,
+    ],
+    [
+      "goes to no other control that is drawn in its place",
+      field(1, "title"),
+      field(2, "note"),
+      false,
+    ],
   ])("%s", (_, before, after, focused) => {
     let old = true;
     const { app, el } = column(() => [
       old
-        ? { kind: "card", key: "a", props: FADE, children: [field(before)] }
-        : { kind: "box", key: "a", children: [field(after)] },
+        ? { kind: "card", key: "a", props: FADE, children: [before] }
+        : { kind: "box", key: "a", children: [after] },
     ]);
     el.querySelector("input")?.focus();
     old = false;

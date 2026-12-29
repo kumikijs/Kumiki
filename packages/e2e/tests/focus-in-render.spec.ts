@@ -148,3 +148,202 @@ app Rebuilt
     });
   }
 });
+
+test.describe("a field that is drawn again with something typed in it", () => {
+  const app = (defs: string, root: string, caps = "") => `${defs}
+tile App = ${root}
+app Redrawn
+    caps   = [${caps}]
+    theme  = look
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+`;
+  const LOOKS = `slot look  : Text = "Day"
+slot log   : Text = ""
+theme Day   = {colors: {primary: "#123456"}}
+theme Night = {colors: {primary: "#abcdef"}}
+tile Log   = text("log " + log) {id: "log"}
+tile Other = button(text="Other", id="other")`;
+
+  test("keeps what no slot holds, and tells of it when the user leaves", async ({ page }) => {
+    const errors = await open(
+      page,
+      app(
+        `${LOOKS}
+slot title : Text = "milk"
+reducer key  on=ui.key(Title) do= if $event.key == "F2" then look := "Night"
+reducer kept on=ui.change(Title) do=
+    title := $event.value
+    log   := log + "[" + $event.value + "]"
+tile Title = input(value=title, id="title", aria-label="Title")`,
+        `column(Title, Other, text(title) {id: "shown"}, Log)`,
+      ),
+    );
+    await page.locator("#title").click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" and eggs");
+    await page.keyboard.press("F2");
+    await expect(page.locator("#title")).toHaveValue("milk and eggs");
+    await expect(page.locator("#title")).toBeFocused();
+    await expect(page.locator("#log")).toHaveText("log");
+    await page.locator("#other").click();
+    await expect(page.locator("#shown")).toHaveText("milk and eggs");
+    await expect(page.locator("#log")).toHaveText("log [milk and eggs]");
+    expect(errors).toEqual([]);
+  });
+
+  test("tells of nothing the program put in it", async ({ page }) => {
+    const errors = await open(
+      page,
+      app(
+        `${LOOKS}
+slot draft : Text = ""
+slot count : Int  = 0
+reducer key  on=ui.key(Draft) do= if $event.key == "F2" then { count := count + 1; draft := "" }
+reducer kept on=ui.change(Draft) do= log := log + "[" + $event.value + "]"
+tile Draft = input(bind=draft, id="draft", aria-label="Draft")`,
+        `column(fieldset(Draft, when(count > 0, text("added")), legend="New"), Other, Log)`,
+      ),
+    );
+    await page.locator("#draft").click();
+    await page.keyboard.type("milk");
+    await page.keyboard.press("F2");
+    await expect(page.locator("#draft")).toHaveValue("");
+    await page.locator("#other").click();
+    await expect(page.locator("#other")).toBeFocused();
+    await expect(page.locator("#log")).toHaveText("log");
+    expect(errors).toEqual([]);
+  });
+
+  test("runs its reducers when the same render disables it", async ({ page }) => {
+    const errors = await open(
+      page,
+      app(
+        `${LOOKS}
+slot name   : Text = ""
+slot saving : Bool = false
+reducer key  on=ui.key(Name) do= if $event.key == "F2" then saving := true
+reducer kept on=ui.change(Name) do= log := log + "[" + $event.value + "]"
+reducer left on=ui.blur(Name) do= log := log + "-"
+tile Name = input(bind=name, id="name", aria-label="Name", disabled=saving)`,
+        `column(fieldset(Name, when(saving, text("Saving")), legend="Name"), Log)`,
+      ),
+    );
+    await page.locator("#name").click();
+    await page.keyboard.type("milk");
+    await page.keyboard.press("F2");
+    await expect(page.locator("#name")).toBeDisabled();
+    await expect(page.locator("#log")).toHaveText("log [milk]-");
+    expect(errors).toEqual([]);
+  });
+
+  test("tells of it once, though what held it is still playing out", async ({ page }) => {
+    const errors = await open(
+      page,
+      app(
+        `${LOOKS}
+slot name : Text = ""
+reducer kept on=ui.change(Name) do= log := log + "[" + $event.value + "]"
+tile Name  = input(bind=name, id="name", aria-label="Name")
+tile Short = card(Name) {transition: "fade", transition-duration: "slow"}`,
+        `column(if name.length > 2 then box(Name) else Short, Other, Log)`,
+      ),
+    );
+    await page.locator("#name").click();
+    await page.keyboard.type("ann");
+    await page.locator("#other").click();
+    await expect(page.locator("#log")).toHaveText("log [ann]");
+    expect(errors).toEqual([]);
+  });
+
+  test("tells of it on Enter, before the form is submitted", async ({ page }) => {
+    const errors = await open(
+      page,
+      app(
+        `${LOOKS}
+slot name : Text = ""
+reducer kept on=ui.change(Name) do=
+    name := $event.value.trim
+    log  := log + "[" + $event.value + "]"
+reducer sent on=ui.submit(Send) do= log := log + "<" + name + ">"
+tile Name = input(bind=name, id="name", aria-label="Name")
+tile Send = form(fieldset(Name, when(name.length < 3, text("Too short")), legend="Name"))`,
+        "column(Send, Log)",
+      ),
+    );
+    await page.locator("#name").click();
+    await page.keyboard.type("ann ");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#log")).toHaveText("log [ann ]<ann>");
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe("an edit a render hides", () => {
+  for (const [tile, shown] of [
+    ["modal", 'modal(Edit, open=editing, title="Edit")'],
+    ["drawer", 'drawer(Edit, open=editing, title="Edit")'],
+    ["popover", "popover(Edit, open=editing)"],
+    ["details", 'details(Edit, open=editing, summary="Edit")'],
+  ] as const) {
+    test(`in a ${tile} is not saved by Escape`, async ({ page }) => {
+      const errors = await open(
+        page,
+        `slot title   : Text = "milk"
+slot draft   : Text = "milk"
+slot editing : Bool = true
+slot commits : Int  = 0
+reducer commit on=ui.blur(Edit) do=
+    title   := draft
+    commits := commits + 1
+reducer key on=ui.key(Edit) do= if $event.key == "Escape" then editing := false
+tile Edit = input(bind=draft, id="edit", aria-label="Title")
+tile App = column(${shown}, text(title) {id: "title"}, text("commits " + commits.show) {id: "commits"})
+app Hidden
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+`,
+      );
+      await page.locator("#edit").click();
+      await page.keyboard.press("End");
+      await page.keyboard.type(" and eggs");
+      await page.keyboard.press("Escape");
+      await expect(page.locator("#edit")).toBeHidden();
+      // Two frames, in which a browser takes the focus off what is not shown any more.
+      await page.evaluate(
+        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+      );
+      await expect(page.locator("#title")).toHaveText("milk");
+      await expect(page.locator("#commits")).toHaveText("commits 0");
+      expect(errors).toEqual([]);
+    });
+  }
+});
+
+test("a toast that is dismissed runs `ui.focus` on the field it gives the focus back to", async ({
+  page,
+}) => {
+  const errors = await open(
+    page,
+    `slot log : Text = ""
+reducer came on=ui.focus(Field) do= log := log + "+"
+reducer left on=ui.blur(Field)  do= log := log + "-"
+reducer key  on=ui.key(Field) do=
+    if $event.key == "F2" then emit toast({kind: "error", text: "Saved", duration: None})
+tile Field = input(id="field", aria-label="Field")
+tile App = column(Field, text("log " + log) {id: "log"})
+app Toasted
+    caps   = [notification.show]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+`,
+  );
+  await page.locator("#field").click();
+  await page.keyboard.press("F2");
+  await page.locator("[data-kumiki-toast-dismiss]").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#field")).toBeFocused();
+  await expect(page.locator("#log")).toHaveText("log +-+");
+  expect(errors).toEqual([]);
+});
