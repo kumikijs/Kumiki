@@ -74,7 +74,7 @@ export function containerRead(t: TypeExpr | null, sym: SymbolTable): Application
 }
 
 /** The type argument of `app` that `call`'s fragment answers anew, or `null` where it is no such call. */
-function mappedPlace(app: Application, call: MethodCall): number | null {
+export function mappedPlace(app: Application, call: MethodCall): number | null {
   if (call.args.length !== 1) return null;
   const param = mappedParam(app.name, call.method);
   return param === undefined ? null : TYPE_ARGUMENT_OF[param];

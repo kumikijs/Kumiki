@@ -7,14 +7,15 @@ import {
   STANDARD_CAPABILITIES,
 } from "../capabilities.ts";
 import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
-import { refType } from "../stdlib-types.ts";
+import { refType, TEXT_MAP } from "../stdlib-types.ts";
 import { MAX_TIMER_MS } from "../timer-limit.ts";
 import { checkAgainst, checkEmitTarget, type LiteralDomain } from "./against.ts";
 import { type Ctx, type KumikiError, pureScope, type SymbolTable } from "./context.ts";
 import { effectBindTypes } from "./effect.ts";
 import { checkEffectArgs, checkExpr, fits, pushMismatch } from "./expr.ts";
 import { walkStatements } from "./expr-walk.ts";
-import { container, prim } from "./infer.ts";
+import { declareFolds } from "./fold-place.ts";
+import { prim } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import { eventPayloadType } from "./reducer.ts";
 import {
@@ -156,16 +157,13 @@ function checkAppHttp(app: AppDef, sym: SymbolTable, errors: KumikiError[]): voi
   }
   const fields = [http.baseUrl, http.headers, http.timeout, http.credentials];
   const fieldCtx: Ctx = { ...pureScope([], ...fields), rootsShareNoExpression: true };
+  if (http.headers !== undefined) declareFolds(http.headers, TEXT_MAP, sym);
   for (const e of fields) {
     if (e !== undefined) checkExpr(e, sym, errors, fieldCtx);
   }
   if (http.baseUrl !== undefined)
     checkAgainst(http.baseUrl, prim("Text", http.baseUrl.pos), sym, errors, fieldCtx);
-  if (http.headers !== undefined) {
-    const pos = http.headers.pos;
-    const text = prim("Text", pos);
-    checkAgainst(http.headers, container("Map", [text, text], pos), sym, errors, fieldCtx);
-  }
+  if (http.headers !== undefined) checkAgainst(http.headers, TEXT_MAP, sym, errors, fieldCtx);
   if (http.timeout !== undefined) {
     const int = prim("Int", http.timeout.pos);
     checkAgainst(http.timeout, int, sym, errors, fieldCtx, { domain: timerMs });

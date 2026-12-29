@@ -15,7 +15,7 @@ import { checkEmittedDecodes } from "./answer-type.ts";
 import { readsCapitalisedName } from "./capitalised-names.ts";
 import { type Ctx, hasError, type KumikiError, type SymbolTable } from "./context.ts";
 import { fits, letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
-import { declareFolds, EMPTY_BRACES } from "./fold-place.ts";
+import { declareFolds, EMPTY_BRACES, refusesEmptyBraces } from "./fold-place.ts";
 import { containerRead, openResult } from "./fragment-result.ts";
 import {
   container,
@@ -863,18 +863,3 @@ export function effectInput(
     omittable: (f) => Object.hasOwn(builtin.defaults, f.name),
   };
 }
-
-// A name that resolves to nothing is not read here: E0117 reports the name, not the value.
-function refusesEmptyBraces(d: TypeExpr): boolean {
-  switch (d.kind) {
-    case "TypePrim":
-    case "TypeUnion":
-      return true;
-    case "TypeApp":
-      return REFUSES_EMPTY_BRACES.has(d.name);
-    default:
-      return false;
-  }
-}
-
-const REFUSES_EMPTY_BRACES: ReadonlySet<string> = new Set(["List", "Option", "Result", "Tuple"]);

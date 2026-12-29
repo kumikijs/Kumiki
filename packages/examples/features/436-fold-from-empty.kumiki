@@ -8,6 +8,10 @@
 #                                 # nothing declares it: `.insert` is a Map's, from
 #                                 # Int to Bool, so `.keys` are Ints and sum to 6
 #
+#   xs.fold({ids: {}, n: 0}, $1.copy({ids: $1.ids.add($2.id)})).ids
+#                                 # a `{}` in a field is read off what is done with
+#                                 # `$1.ids`: a Set(Int)
+#
 # Where neither says, `check` reports E0246 at the `{}`. A `fn` that declares the
 # empty value gives it a type:
 #
@@ -22,6 +26,8 @@ slot latest : Map(Text, Int)       = {}
 slot groups : Map(Text, List(Int)) = {}
 slot stats  : Stats                = {byId: {}, cats: {}, count: 0}
 slot idSum  : Int                  = 0
+slot copied : Int                  = 0
+slot price  : Float                = 0.0
 slot kept   : Int                  = 0
 
 fn index(xs: List(Item)) -> Map(Text, Int) = xs.fold({}, $1.insert($2.cat, $2.id))
@@ -36,6 +42,8 @@ reducer go on=ui.click(Go)
           count: $1.count + 1
         })
         idSum := items.fold({}, $1.insert($2.id, true)).keys.fold(0, $1 + $2)
+        copied := items.fold({ids: {}, n: 0}, $1.copy({ids: $1.ids.add($2.id)})).ids.to-list.fold(0, $1 + $2)
+        price := items.fold({}, if $1.has($2.cat) then $1.update($2.cat, $1 + 0.5) else $1.insert($2.cat, 1)).get-or("a", 0)
         kept := items.fold(noIds(), if $2.id > 9 then $1.remove($2.id) else $1).size
 
 tile Go = button(text="go") {id: "go"}
@@ -46,6 +54,8 @@ tile App = column(
   text("group a: " + groups.get-or("a", []).show),
   text("cats: " + stats.cats.size.show),
   text("sum of ids: " + idSum.show),
+  text("sum of copied ids: " + copied.show),
+  text("price of a: " + price.show),
   text("kept: " + kept.show))
 
 app FoldFromEmpty

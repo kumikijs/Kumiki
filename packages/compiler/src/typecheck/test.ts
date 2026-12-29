@@ -403,6 +403,7 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
         }
         break;
       case "in":
+        declareFolds(f.value, sym.tiles.get(t.target ?? "")?.in ?? null, sym);
         checkExpr(f.value, sym, errors, owned);
         break;
       default:

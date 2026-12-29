@@ -41,16 +41,10 @@ import {
   STDLIB_TYPES,
   unionTagReading,
 } from "../stdlib-types.ts";
-import { checkAgainst, unwrappedType } from "./against.ts";
-import {
-  bindLocal,
-  type Ctx,
-  hasError,
-  innerScope,
-  type KumikiError,
-  type SymbolTable,
-} from "./context.ts";
-import { initAsUsed, startsFromEmptyBraces } from "./fold-place.ts";
+import { unwrappedType } from "./against.ts";
+import { bindLocal, type Ctx, innerScope, type KumikiError, type SymbolTable } from "./context.ts";
+import { startsFromEmptyBraces, takesEmptyBraces } from "./fold-place.ts";
+import { initAsUsed } from "./fold-use.ts";
 import {
   commonType,
   container,
@@ -353,12 +347,14 @@ export function receiverHolding(
   if (t?.kind !== "TypeApp" || read?.kind !== "TypeApp" || !t.args.some(isOpen)) return beside;
   const args = [...read.args];
   const written = [writtenVariants(t)];
+  const joined = [...t.args];
   for (const { at, type, of } of placements(t, call, sym, ctx)) {
     if (of !== undefined) written.push(writtenVariants(of));
     const a = t.args[at];
     if (a === undefined || type === null || isWrittenUnion(a) || !assignable(type, a, sym))
       continue;
-    args[at] = commonType([a, type], sym) ?? a;
+    const held = joined[at] ?? a;
+    args[at] = joined[at] = commonType([held, type], sym) ?? held;
   }
   const held = container(t.name, args, t.pos);
   return written.every((w) => w !== undefined)
@@ -411,12 +407,16 @@ function placements(
       continue;
     }
     const param = params[i] ?? null;
+    // A list literal where a Set is declared is the Set of its items.
     if (param === "self" && t.name === "Set" && arg.kind === "ListLit") {
-      // A list literal where a Set is declared is the Set of its items.
       for (const item of arg.items) place(TYPE_ARGUMENT_OF.T, item);
     } else if (param === "self") {
       const other = unaliasType(inferType(arg, sym, ctx), sym);
-      if (other?.kind !== "TypeApp" || other.name !== t.name) continue;
+      if (other?.kind !== "TypeApp") continue;
+      if (t.name === "Set" && other.name === "List") {
+        placed.push({ at: TYPE_ARGUMENT_OF.T, type: other.args[0] ?? null });
+      }
+      if (other.name !== t.name) continue;
       for (const [at, type] of other.args.entries()) placed.push({ at, type, of: other });
     } else if (param !== null && param !== "self-any-T" && !isFixedParam(param)) {
       place(TYPE_ARGUMENT_OF[param], arg);
@@ -532,27 +532,17 @@ function foldAccumulator(
   ctx: Ctx,
 ): Accumulator | null {
   if (!startsFromEmptyBraces(init)) return accumulatorType(written, elem, body, sym, ctx);
-  const answer = (acc: TypeExpr | null): TypeExpr | null => {
+  const landing = (type: TypeExpr): Accumulator => {
     const scope = innerScope(ctx);
-    bindLocal(scope, "$1", acc);
+    bindLocal(scope, "$1", type);
     bindLocal(scope, "$2", elem);
-    return inferType(body, sym, scope);
+    return { type, result: inferType(body, sym, scope) };
   };
   const declared = sym.declaredFolds.get(call);
-  if (declared !== undefined && takes(declared, init, sym, ctx)) {
-    return { type: declared, result: answer(declared) };
-  }
-  const used = accumulatorType(initAsUsed(init, written, body), elem, body, sym, ctx);
-  if (used !== null) return used;
-  const result = answer(null);
-  if (result !== null && isKnown(result, sym)) return { type: result, result };
-  return declared === undefined ? null : { type: declared, result: null };
-}
-
-function takes(declared: TypeExpr, value: Expr, sym: SymbolTable, ctx: Ctx): boolean {
-  const refused: KumikiError[] = [];
-  checkAgainst(value, declared, sym, refused, ctx);
-  return !hasError(refused);
+  if (declared !== undefined && takesEmptyBraces(declared, init, sym)) return landing(declared);
+  const used = initAsUsed(init, written, { elem, fragment: body }, sym, ctx);
+  const acc = accumulatorType(used, elem, body, sym, ctx);
+  return acc ?? (declared === undefined ? null : { type: declared, result: null });
 }
 
 /** How many times `accumulatorType` reads the fragment, each time with the type it widened to. */

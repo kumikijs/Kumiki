@@ -1,10 +1,9 @@
 import { recordFieldType, unaliasType } from "../assignable.ts";
-import type { Expr, TypeExpr } from "../ast.ts";
-import { fragmentArgument, hasMember, UNIVERSAL_MEMBERS } from "../stdlib-members.ts";
+import type { Expr, Pos, TypeExpr } from "../ast.ts";
 import { declaredPayloads } from "./against.ts";
 import type { SymbolTable } from "./context.ts";
-import { walkExpr } from "./expr-walk.ts";
-import { container, receiverMemberResult } from "./infer.ts";
+import { containerRead, mappedPlace } from "./fragment-result.ts";
+import { isUndecided, receiverMemberResult } from "./infer.ts";
 
 /** What a diagnostic calls a `{}` that nothing has given a type. */
 export const EMPTY_BRACES = "{}, an empty Map, Set or record";
@@ -60,13 +59,18 @@ export function declareFolds(e: Expr, declared: TypeExpr | null, sym: SymbolTabl
     case "MethodCall": {
       const [init, fragment] = e.args;
       if (e.method === "fold" && init && fragment) {
-        if (emptyBracesIn(init).length > 0) sym.declaredFolds.set(e, declared);
+        if (startsFromEmptyBraces(init)) sym.declaredFolds.set(e, declared);
+        else declareFolds(init, declared, sym);
         return;
       }
+      const there = containerRead(d, sym);
+      const at = there && mappedPlace(there, e);
+      if (there && at !== null) declareFolds(e.args[0] as Expr, there.args[at] ?? null, sym);
+      else if (there && e.method === "flat-map" && e.args[0])
+        declareFolds(e.args[0], declared, sym);
       // A member that answers its receiver's type lands the receiver in the same place.
-      if (receiverMemberResult(d, e.method, e.args.length, sym, e.pos) === d) {
-        declareFolds(e.receiver, declared, sym);
-      }
+      const answered = receiverMemberResult(d, e.method, e.args.length, sym, e.pos);
+      if (e.method === "copy" || answered === d) declareFolds(e.receiver, declared, sym);
       return;
     }
     default:
@@ -74,12 +78,30 @@ export function declareFolds(e: Expr, declared: TypeExpr | null, sym: SymbolTabl
   }
 }
 
-/** Where a `{}` stands in a value: the record fields and the tuple items on the way to it. */
-type Step = string | number;
-type Placed = { readonly braces: EmptyBraces; readonly at: readonly Step[] };
+/**
+ * Whether a `d` is never what `{}` is, the empty Map, Set or record. A name that resolves to nothing
+ * is not read here: E0117 reports the name, not the value.
+ */
+export function refusesEmptyBraces(d: TypeExpr): boolean {
+  switch (d.kind) {
+    case "TypePrim":
+    case "TypeUnion":
+      return true;
+    case "TypeApp":
+      return REFUSES_EMPTY_BRACES.has(d.name);
+    default:
+      return false;
+  }
+}
+
+const REFUSES_EMPTY_BRACES: ReadonlySet<string> = new Set(["List", "Option", "Result", "Tuple"]);
+
+/** The record fields and the tuple items on the way to a part of a value. */
+export type Path = readonly (string | number)[];
+export type Placed = { readonly braces: EmptyBraces; readonly at: Path };
 
 /** Each `{}` that `init` is, or holds in a record's field or a tuple's item. */
-function emptyBracesIn(init: Expr, at: readonly Step[] = []): readonly Placed[] {
+export function emptyBracesIn(init: Expr, at: Path = []): readonly Placed[] {
   if (isEmptyBraces(init)) return [{ braces: init, at }];
   if (init.kind === "RecordLit") {
     return init.fields.flatMap((f) => emptyBracesIn(f.value, [...at, f.name]));
@@ -94,83 +116,55 @@ export function startsFromEmptyBraces(init: Expr): boolean {
   return emptyBracesIn(init).length > 0;
 }
 
+/** The type of the part of a `type` that is `at`, or `null` where it has none. */
+export function typeAt(type: TypeExpr | null, at: Path, sym: SymbolTable): TypeExpr | null {
+  return at.reduce<TypeExpr | null>((within, step) => {
+    const t = unaliasType(within, sym);
+    if (typeof step === "string") {
+      return t?.kind === "TypeRecord" ? recordFieldType(t, step) : null;
+    }
+    return t?.kind === "TypeApp" && t.name === "Tuple" ? (t.args[step] ?? null) : null;
+  }, type);
+}
+
+/**
+ * Whether `init` may be a value of `declared` as far as its `{}`s tell: each stands where that type
+ * has a place that takes one. A field the type lacks is left to the check of `init` against it.
+ */
+export function takesEmptyBraces(declared: TypeExpr, init: Expr, sym: SymbolTable): boolean {
+  const takes = (type: TypeExpr | null, [step, ...rest]: Path): boolean => {
+    const t = unaliasType(type, sym);
+    if (step === undefined) {
+      if (t?.kind === "TypeRecord") return t.fields.length === 0;
+      return t === null || !refusesEmptyBraces(t);
+    }
+    const holdsParts =
+      typeof step === "string"
+        ? t?.kind === "TypeRecord"
+        : t?.kind === "TypeApp" && t.name === "Tuple";
+    if (!holdsParts) return false;
+    const part = typeAt(t, [step], sym);
+    return part === null || takes(part, rest);
+  };
+  return emptyBracesIn(init).every(({ at }) => takes(declared, at));
+}
+
+/** What nothing decides of a `{}`: which of the three it is, or what the keys of a Map or a Set are. */
+export type Undecided = {
+  readonly pos: Pos;
+  readonly of: "kind" | "Map" | "Set";
+};
+
 /** Each `{}` of `init` that `type`, the accumulator's, leaves undecided. */
 export function undecidedBraces(
   init: Expr,
   type: TypeExpr | null,
   sym: SymbolTable,
-): readonly Expr[] {
-  return emptyBracesIn(init)
-    .filter(({ at }) => {
-      let t = unaliasType(type, sym);
-      for (const step of at) {
-        const part =
-          typeof step === "string"
-            ? t?.kind === "TypeRecord" && recordFieldType(t, step)
-            : t?.kind === "TypeApp" && t.args[step];
-        t = unaliasType(part || null, sym);
-      }
-      return t === null || (t.kind === "TypeRef" && t.name === "?");
-    })
-    .map(({ braces }) => braces);
-}
-
-/**
- * `init`'s type with each `{}` in it read as what `fragment` uses that part of `$1` as: a Map where
- * it calls a member only a Map has, as `$1.insert(k, v)` or `$1.byId.insert(k, v)` do, and a Set
- * where it calls one only a Set has. `written` is the type `init` has on its own.
- */
-export function initAsUsed(init: Expr, written: TypeExpr | null, fragment: Expr): TypeExpr | null {
-  return readAt(init, written, []);
-
-  function readAt(e: Expr, own: TypeExpr | null, path: readonly string[]): TypeExpr | null {
-    if (isEmptyBraces(e)) return usedAs(path, fragment, e) ?? own;
-    if (e.kind !== "RecordLit" || own?.kind !== "TypeRecord") return own;
-    const fields = own.fields.map((f) => {
-      const value = e.fields.find((given) => given.name === f.name)?.value;
-      const type = value && readAt(value, f.type, [...path, f.name]);
-      return type ? { ...f, type } : f;
-    });
-    return { ...own, fields };
-  }
-}
-
-function usedAs(path: readonly string[], fragment: Expr, { pos }: EmptyBraces): TypeExpr | null {
-  const members = membersCalledOn(path, fragment);
-  const [only, ...others] = (["Map", "Set"] as const).filter((receiver) =>
-    members.every((m) => hasMember(receiver, m)),
-  );
-  if (members.length === 0 || only === undefined || others.length > 0) return null;
-  const open: TypeExpr = { kind: "TypeRef", name: "?", pos };
-  return container(only, only === "Map" ? [open, open] : [open], pos);
-}
-
-/** The members `fragment` reads off the part of its accumulator that `$1.<path>` is. */
-function membersCalledOn(path: readonly string[], fragment: Expr): readonly string[] {
-  const isPart = (e: Expr): boolean => {
-    let at = e;
-    for (const step of [...path].reverse()) {
-      if (at.kind !== "FieldAccess" || at.field !== step) return false;
-      at = at.base;
-    }
-    return at.kind === "Ref" && at.name === "$1";
-  };
-  // Another method's fragment inside this one binds a `$1` of its own.
-  const rebound = new Set<Expr>();
-  walkExpr(fragment, (e) => {
-    const inner = e.kind === "MethodCall" && fragmentArgument(e.method);
-    if (inner) walkExpr(e.args[inner.index], (within) => rebound.add(within));
+): readonly Undecided[] {
+  return emptyBracesIn(init).flatMap(({ braces: { pos }, at }): Undecided[] => {
+    const t = unaliasType(typeAt(type, at, sym), sym);
+    if (t === null || isUndecided(t)) return [{ pos, of: "kind" }];
+    if (t.kind !== "TypeApp" || (t.name !== "Map" && t.name !== "Set")) return [];
+    return t.args[0] && isUndecided(t.args[0]) ? [{ pos, of: t.name }] : [];
   });
-  const members: string[] = [];
-  walkExpr(fragment, (e) => {
-    if (rebound.has(e)) return;
-    const on =
-      e.kind === "MethodCall"
-        ? { base: e.receiver, member: e.method }
-        : e.kind === "FieldAccess"
-          ? { base: e.base, member: e.field }
-          : null;
-    if (on && !UNIVERSAL_MEMBERS.has(on.member) && isPart(on.base)) members.push(on.member);
-  });
-  return members;
 }
