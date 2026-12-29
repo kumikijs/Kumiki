@@ -8,8 +8,18 @@ import { freshRoot } from "./helpers/dom.ts";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** `slot contact : Text where email`, an input bound to it, and its error tile. */
-function makeApp(): AppShape {
+type Live = AppShape["live"];
+
+const field = (live: Live): TileNode => ({
+  kind: "input",
+  bind: "contact",
+  value: String(live?.contact ?? ""),
+});
+
+/** `slot contact : Text where email`, and by default an input bound to it and its error tile. */
+function makeApp(
+  body: (live: Live) => TileNode[] = (live) => [field(live), { kind: "error", field: "contact" }],
+): AppShape {
   const app: AppShape = bareApp({
     slots: {
       contact: {
@@ -32,20 +42,18 @@ function makeApp(): AppShape {
         apply: () => ({ slots: { contact: "reset@example.com" }, emits: [] }),
       },
     ],
-    root: () => ({
-      kind: "column",
-      children: [
-        { kind: "input", bind: "contact", value: String(app.live?.contact ?? "") },
-        { kind: "error", field: "contact" },
-      ],
-    }),
+    root: () => ({ kind: "column", children: body(app.live) }),
   });
   return app;
 }
 
-function mountApp(): { app: MountedApp; input: HTMLInputElement; error: () => string } {
+function mountApp(body?: Parameters<typeof makeApp>[0]): {
+  app: MountedApp;
+  input: HTMLInputElement;
+  error: () => string;
+} {
   const root = freshRoot();
-  const app = makeApp();
+  const app = makeApp(body);
   mount(app, root);
   const input = root.querySelector("input") as HTMLInputElement;
   const error = () => (root.querySelector('[data-kumiki-tile="error"]')?.textContent ?? "").trim();
@@ -86,6 +94,18 @@ describe("a bind its refinement refuses", () => {
     // then about what the field shows now.
     app._dispatch("reset", {});
     expect(input.value).toBe("reset@example.com");
+    expect(error()).toBe("");
+  });
+
+  it("says so no longer once a render has drawn the page without the field", () => {
+    const { app, input, error } = mountApp((live) => [
+      { kind: "error", field: "contact" },
+      live?.saved ? { kind: "text", content: "Saved" } : field(live),
+    ]);
+    type(input, "ada@examplecom");
+    expect(error()).toBe("Invalid email format");
+    app._dispatch("save", {});
+    expect(input.isConnected).toBe(false);
     expect(error()).toBe("");
   });
 });
