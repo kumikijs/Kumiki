@@ -144,7 +144,7 @@ reducer drift on=ui.click(Btn)
 [kumiki] reducer "bump" was rejected: slot "count" cannot hold 4 (between(0, 3)). No slot was written and no effect was emitted.
 ```
 
-を `console.error` に報告する（slot の型の内側に書かれた述語なら、失敗した場所へのパスを添えて `slot "form" cannot hold {"email":"nope"} (email at .email)` と報告する）。未処理の effect エラー（[標準 capability](./stdlib.md#_2-5-standard-capabilities)）と同じ経路・同じ契約であり、検証ティア（`smoke` / `runScenario` / e2e）がすべて拾う。
+を `console.error` に報告する（slot の型の内側に書かれた述語なら、失敗した場所へのパスを添えて `slot "form" cannot hold {"email":"nope"} (email at .email)` と報告する。`volatile` な slot が拒否した値は `"[volatile]"` とし、パスは付けない）。未処理の effect エラー（[標準 capability](./stdlib.md#_2-5-standard-capabilities)）と同じ経路・同じ契約であり、検証ティア（`smoke` / `runScenario` / e2e）がすべて拾う。
 
 このルールがあるのは、もう一方の選択肢 — 拒否された slot だけを飛ばして残りを書く — が reducer を半分だけ適用し、さらに slot が一度も取らなかった値を隣の slot へ逃がしてしまうからである。body の後続文は構築途中のバッチを読むためだ:
 

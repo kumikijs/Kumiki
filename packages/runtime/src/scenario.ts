@@ -12,12 +12,18 @@ import { reportPanic } from "./core.ts";
 import { dispatchFault } from "./dispatch-check.ts";
 import { standInValue } from "./effects.ts";
 import type { EpisodeLogger } from "./episode.ts";
-import type { AppShape, CaughtPanic, EffectResult, RuntimeDiagnostic } from "./index.ts";
+import type {
+  AppShape,
+  CaughtPanic,
+  EffectResult,
+  EffectSpec,
+  RuntimeDiagnostic,
+} from "./index.ts";
 import { mount } from "./index.ts";
 import { navigateFault } from "./navigate-check.ts";
 import { RUNTIME_OVERLAY_SELECTORS, TOAST_SELECTOR, TOAST_STACK_SELECTOR } from "./overlays.ts";
 import { stateMismatches, textMismatches } from "./scenario/expect.ts";
-import { createShower, type Shower, type ShownStep } from "./scenario/shown.ts";
+import { createShower, type PageText, type Shower, type ShownStep } from "./scenario/shown.ts";
 import {
   type Action,
   describeAction,
@@ -88,8 +94,7 @@ export async function runScenario(
   const preexisting = new Set(Array.from(document.querySelectorAll(OVERLAYS)));
   const opened = (): Element[] =>
     Array.from(document.querySelectorAll(OVERLAYS)).filter((el) => !preexisting.has(el));
-  // Apart, so a substring cannot match across the boundary between the root and an overlay.
-  const rendered = (): string => [root, ...opened()].map((el) => el.textContent ?? "").join("\n");
+  const rendered = (): PageText => [root, ...opened()].map(textNodesOf);
 
   let errorBuf: string[] = [];
   const onError = (ev: ErrorEvent): void => {
@@ -113,14 +118,19 @@ export async function runScenario(
   const scripts = scenario.effects ?? {};
   const cursors: Record<string, number> = {};
   const def = scenario.defaultEffect ?? { outcome: "ok" as const, value: null };
+  const recorded = (eff: EffectSpec): EffectSpec => ({
+    ...eff,
+    invoke: (input, ...rest) => {
+      emitBuf.push({ effect: eff.name, args: [input] });
+      return eff.invoke(input, ...rest);
+    },
+  });
   for (const [name, eff] of Object.entries(app.effects)) {
     const result = (s: EffectScript): EffectResult => ({
       kind: s.outcome,
       value: standInValue(eff, s.outcome, s.value),
     });
     eff.invoke = async (input) => {
-      // A reducer may clear a `volatile` slot in the step that sends what it held.
-      shower.note();
       emitBuf.push({ effect: name, args: [input] });
       const queue = scripts[name];
       if (queue && queue.length > 0) {
@@ -132,6 +142,23 @@ export async function runScenario(
       return result(def);
     };
   }
+
+  const { effects, reducers } = app;
+  // The mount installs the standard effects over what stands under their names, and runs `app.init`
+  // before it returns, so each is recorded as it is put there.
+  app.effects = new Proxy(effects, {
+    set: (target, name, eff: EffectSpec) => Reflect.set(target, name, recorded(eff)),
+  });
+  // Noted as a reducer runs: a `volatile` slot may be written and cleared within one step.
+  app.reducers = reducers.map((r) => ({
+    ...r,
+    apply: (live, payload) => {
+      shower.note();
+      const batch = r.apply(live, payload);
+      shower.note(batch);
+      return batch;
+    },
+  }));
 
   const dispatchable = app as Dispatchable;
 
@@ -186,19 +213,20 @@ export async function runScenario(
     mounted = shower.step(observe(app, [...emitBuf], rendered()));
 
     if (errorBuf.length > 0) {
-      steps.push(
-        mkStep(
-          shower,
-          "mount",
-          undefined,
-          [...errorBuf],
-          [...emitBuf],
-          app,
-          rendered(),
-          [],
-          [...diagBuf],
-        ),
+      const reported = mkStep(
+        shower,
+        "mount",
+        undefined,
+        [...errorBuf],
+        [...emitBuf],
+        app,
+        rendered(),
+        [],
+        [...diagBuf],
       );
+      // `mounted` shows them.
+      reported.shown = { ...reported.shown, emits: [] };
+      steps.push(reported);
     }
 
     for (const step of scenario.steps) {
@@ -227,7 +255,8 @@ export async function runScenario(
       const unexpected = all.filter((e) => !claimed(e)).map((e) => e.line);
       const verdict = judgeRefusal(textsOf(step.expect?.actionErrorIncludes), fault);
       // Read once: the assertions match this text, and the trace's `domText` shows it with whitespace collapsed.
-      const text = rendered();
+      const page = rendered();
+      const text = textOf(page);
       const result = mkStep(
         shower,
         step.label,
@@ -235,7 +264,7 @@ export async function runScenario(
         unexpected,
         [...emitBuf],
         app,
-        text,
+        page,
         [
           ...verdict.failures,
           ...evaluateExpect(step.expect, { all, unexpected, caught }, app, text),
@@ -255,6 +284,8 @@ export async function runScenario(
     // Unhooked first: nothing after this can leave them hooked, and what disposing reports reaches
     // the console.
     console.error = origConsoleError;
+    app.effects = effects;
+    app.reducers = reducers;
     w.removeEventListener?.("error", onError);
     w.removeEventListener?.("unhandledrejection", onRejection);
     // `finish` has disposed the mount already, unless the run threw before it got there. That
@@ -299,11 +330,22 @@ export async function runScenario(
   }
 }
 
-const observe = (app: AppShape, emits: StepResult["emits"], text: string) => ({
+const observe = (app: AppShape, emits: StepResult["emits"], page: PageText) => ({
   state: snapshotState(app),
   emits,
-  domText: text.replace(/\s+/g, " ").trim(),
+  page,
 });
+
+/** The text of each text node in `el`, in order: together, its `textContent`. */
+function textNodesOf(el: Element): string[] {
+  const texts: string[] = [];
+  const nodes = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  while (nodes.nextNode()) texts.push(nodes.currentNode.nodeValue ?? "");
+  return texts;
+}
+
+/** Each surface apart, so a substring cannot match across the boundary between two of them. */
+const textOf = (page: PageText): string => page.map((nodes) => nodes.join("")).join("\n");
 
 export const describeCaughtPanic = (p: CaughtPanic): string => `${p.message} at ${p.tile}`;
 
@@ -314,19 +356,21 @@ function mkStep(
   errors: string[],
   emits: StepResult["emits"],
   app: AppShape,
-  text: string,
+  page: PageText,
   failures: string[],
   diagnostics: RuntimeDiagnostic[] = [],
   expectedErrors: string[] = [],
   actionError?: string,
   expectedActionError?: string,
 ): StepResult {
-  const observed = observe(app, emits, text);
+  const observed = observe(app, emits, page);
   const step: StepResult = {
     ok: errors.length === 0 && failures.length === 0 && actionError === undefined,
     errors,
     expectedErrors,
-    ...observed,
+    state: observed.state,
+    emits,
+    domText: textOf(page).replace(/\s+/g, " ").trim(),
     failures,
     diagnostics,
     caughtPanics: [],
