@@ -110,7 +110,7 @@ const NAMED: readonly ((old: PlacedTile, tile: PlacedTile) => boolean)[] = [
 function isWrittenAs(old: PlacedTile, { node, row, keys }: PlacedTile): boolean {
   if (old.node.written === undefined || old.node.written !== node.written) return false;
   if (old.keys !== keys || old.row === "unnamed" || row === "unnamed") return false;
-  return isSameChoice(old.node, node) && (row === "named" || idOf(old.node) === idOf(node));
+  return isSameChoice(old.node, node);
 }
 
 /**
