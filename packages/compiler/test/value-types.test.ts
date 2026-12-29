@@ -6,6 +6,9 @@ import { withButtonApp, withReducer } from "./helpers/programs.ts";
 const appCodes = (defs: string, opts?: { caps: string }) => codesOf(withButtonApp(defs, opts));
 const SAFE_RANGE = "-9007199254740991 through 9007199254740991";
 const reducerCodes = (defs: string, body: string) => codesOf(withReducer(defs, body));
+/** As {@link reducerCodes}, in a reducer whose `$event` no tile types. */
+const untypedEvent = (defs: string, body: string) =>
+  codesOf(withButtonApp(`${defs}\nreducer r on=ui.click(_) do= ${body}`));
 
 describe("the code ⇆ kind pairing of every diagnostic this adds", () => {
   const PAIRS: [string, string, string][] = [
@@ -366,7 +369,7 @@ describe("division yields Float", () => {
 
 describe("undecidable types stay silent", () => {
   it("says nothing about a value whose type cannot be inferred", () => {
-    expect(reducerCodes(`slot n : Int = 0`, `n := $event.head`)).toEqual([]);
+    expect(untypedEvent(`slot n : Int = 0`, `n := $event.head`)).toEqual([]);
   });
 
   it("says nothing about a fold whose init has no type", () => {
@@ -463,7 +466,7 @@ tile Sum in=Text = text(rows.fold(0, pick($1, $2)).show)`,
   });
 
   it("says nothing about an operator with one unresolved side", () => {
-    expect(reducerCodes(`slot t : Text = ""`, `t := $event.head + "x"`)).toEqual([]);
+    expect(untypedEvent(`slot t : Text = ""`, `t := $event.head + "x"`)).toEqual([]);
   });
 
   it("does not yet report an Option operand of +", () => {
