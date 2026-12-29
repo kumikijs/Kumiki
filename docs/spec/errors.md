@@ -2359,7 +2359,7 @@ The program names a built-in icon, and the toolchain cannot read `@kumikijs/icon
 
 > `the built-in icons could not be read, so this icon, and every other that no theme.icons names, is drawn as its name in brackets: <reason>`
 
-The set is the one the project installs itself, or the one the toolchain brings ([Style §4.8.1](./style.md#_4-8-1-built-in-set)). `<reason>` is the error of reading it: the package is not found, or the one the project has does not load, which is then given by its path.
+The set is the one the project installs itself, or the one the toolchain brings ([Style §4.8.1](./style.md#_4-8-1-built-in-set)). `<reason>` is the error of reading it: the package is not found, or the one the project has does not load or lacks the file it names, which is then given by its path.
 
 It is reported once, at the first `icon` whose literal name is in no `theme.icons` block. A program that names only icons of its themes is not reported.
 

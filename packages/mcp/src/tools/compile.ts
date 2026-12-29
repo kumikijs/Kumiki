@@ -115,15 +115,16 @@ export function registerCompileTools(tool: RegisterTool): void {
       },
     },
     async (input) => {
+      const source = readSource(input);
       // Only `strictIcons` judges a name by the set of the program's project, a module of which runs.
       const iconsOf = input.strictIcons && input.path ? absPath(input.path) : undefined;
       const strictOpts: StrictCheckOpts = {
-        ...(await resolveBuiltinIcons(iconsOf)),
+        ...(await resolveBuiltinIcons(source, iconsOf)),
         ...(input.strictA11y ? { strictA11y: true } : {}),
         ...(input.strictIcons ? { strictIcons: true } : {}),
         ...(input.strictSelectorId ? { strictSelectorId: true } : {}),
       };
-      const result = validate(readSource(input), capsForInput(input), strictOpts);
+      const result = validate(source, capsForInput(input), strictOpts);
       if (result.ok) return text("ok — no diagnostics");
       const body = json(result.diagnostics);
       return result.failing ? failed(body) : text(body);
@@ -147,12 +148,13 @@ export function registerCompileTools(tool: RegisterTool): void {
         failed(`build failed:\n${json(toDiagnostics(diagnostics))}`);
       let result: CompileResult;
       try {
-        result = compile(readSource(input), {
+        const source = readSource(input);
+        result = compile(source, {
           runtimeSpecifier: "./runtime.js",
           bundle: true,
           readRuntimeBundle: nodeRuntimeBundleReader,
           capabilities: capsForInput(input),
-          ...(await resolveBuiltinIcons()),
+          ...(await resolveBuiltinIcons(source)),
         });
       } catch (e) {
         // `compile()` throws on source it cannot parse; that is a diagnostic like any other here.

@@ -70,7 +70,13 @@ function nextLoad(): number {
   return counts[LOADS];
 }
 
-type LoadOptions = { includeTests?: boolean; sourcePath?: string; moduleDir?: string };
+export type LoadOptions = {
+  includeTests?: boolean;
+  sourcePath?: string;
+  /** Draws the built-in icons from this CLI's own set, so no module of the program's project runs. */
+  toolchainIcons?: boolean;
+  moduleDir?: string;
+};
 
 export async function loadApp(
   source: string,
@@ -95,7 +101,7 @@ export async function compileForLoad(
     includeTests: opts.includeTests === true,
     exportApp: true,
     ...(opts.sourcePath ? { readEpisodeLog: nodeEpisodeLogReader(opts.sourcePath) } : {}),
-    ...(await resolveBuiltinIcons(opts.sourcePath)),
+    ...(await resolveBuiltinIcons(source, opts.toolchainIcons ? undefined : opts.sourcePath)),
   });
   if (result.kind !== "ok") {
     throw new Error(

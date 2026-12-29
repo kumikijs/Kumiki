@@ -26,6 +26,7 @@ import {
   compileForLoad,
   ensureDom,
   inTurn,
+  type LoadOptions,
   printWarnings,
   type TestRunner,
 } from "./load.ts";
@@ -279,22 +280,25 @@ export async function runTestsSource(
 /** `runTestsSource` for a caller whose turn on the page it already is. */
 export async function runTestsThisTurn(
   source: string,
-  sourcePath: string,
   capabilities: RegisteredCapabilities,
+  opts: TestsOf,
 ): Promise<TestResult[]> {
-  return (await compileAndRunTests(source, capabilities, { sourcePath })).results;
+  return (await compileAndRunTests(source, capabilities, opts)).results;
 }
+
+/** What a run of tests reads beside their source. */
+type TestsOf = Pick<LoadOptions, "sourcePath" | "toolchainIcons">;
 
 function compileAndRunTests(
   source: string,
   capabilities: RegisteredCapabilities,
-  opts: { sourcePath?: string },
+  opts: TestsOf,
 ): Promise<{ results: TestResult[]; coverage: Coverage | undefined; warnings: KumikiError[] }> {
   // A test runs no effect, so there is no request for a fixture to answer.
   return freshPage(NO_FIXTURE, async () => {
     const { app, warnings } = await compileForLoad(source, capabilities, {
       includeTests: true,
-      ...(opts.sourcePath ? { sourcePath: opts.sourcePath } : {}),
+      ...opts,
     });
     const results = (app._tests ?? []).map((t) => {
       const t0 = performance.now();
@@ -372,11 +376,13 @@ export type TestReport = {
   warnings: KumikiError[];
 };
 
+type TestRunOptions = RunOptions & Pick<LoadOptions, "toolchainIcons"> & { coverage?: boolean };
+
 export async function runTests(
   path: string,
   filter: string | undefined,
   capabilities: RegisteredCapabilities = [],
-  opts: RunOptions & { coverage?: boolean } = {},
+  opts: TestRunOptions = {},
 ): Promise<TestReport> {
   return testReportOf(readProgram(path), path, filter, capabilities, opts);
 }
@@ -386,15 +392,16 @@ async function testReportOf(
   path: string,
   filter: string | undefined,
   capabilities: RegisteredCapabilities,
-  opts: RunOptions & { coverage?: boolean },
+  opts: TestRunOptions,
 ): Promise<TestReport> {
+  const { signal, toolchainIcons = false } = opts;
   const {
     results: all,
     coverage,
     warnings,
   } = await inTurn(
-    () => compileAndRunTests(source, capabilities, { sourcePath: path }),
-    opts.signal,
+    () => compileAndRunTests(source, capabilities, { sourcePath: path, toolchainIcons }),
+    signal,
   );
   const results = all.filter((r) => matchesFilter(r.name, filter));
   const passed = results.filter((r) => r.pass).length;

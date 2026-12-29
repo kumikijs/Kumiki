@@ -452,7 +452,7 @@ export function kumiki(given: KumikiPluginOptions = {}): Plugin {
         ...(options.strictIcons ? { strictIcons: true as const } : {}),
         ...(options.strictSelectorId ? { strictSelectorId: true as const } : {}),
         ...(options.slotTypeKeys ? { slotTypeKeys: true as const } : {}),
-        ...(await resolveBuiltinIcons(file)),
+        ...(await resolveBuiltinIcons(source, file)),
       };
 
       // A lex or parse error leaves `compile` as an exception rather than a result.

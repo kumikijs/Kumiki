@@ -62,7 +62,7 @@ async function checkCmd(inputArg: string, options: CheckOptions): Promise<void> 
     strictA11y,
     strictIcons,
     strictSelectorId,
-    ...(await resolveBuiltinIcons(inputPath)),
+    ...(await resolveBuiltinIcons(store.source, inputPath)),
     capabilities: capsFor(inputPath),
     followOns: true,
   });

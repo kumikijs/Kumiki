@@ -167,7 +167,7 @@ export async function buildFile(
 ): Promise<BuildReport> {
   const source = readProgram(inputPath);
   const base = options.base ?? "/";
-  const icons = await resolveBuiltinIcons(inputPath);
+  const icons = await resolveBuiltinIcons(source, inputPath);
   let result: CompileResult;
   try {
     result = compile(source, {

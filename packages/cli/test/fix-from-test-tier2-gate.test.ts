@@ -21,10 +21,12 @@ vi.mock("../src/smoke.ts", async (importOriginal) => {
   return {
     ...actual,
     // The gate's run is the one of a source that is not what the file holds.
-    runTestsThisTurn: (source: string, path: string, capabilities: string[]) =>
-      gateRunner.override && source !== readFileSync(path, "utf8")
+    runTestsThisTurn: (...run: Parameters<typeof actual.runTestsThisTurn>) => {
+      const [source, , { sourcePath = "" }] = run;
+      return gateRunner.override && source !== readFileSync(sourcePath, "utf8")
         ? gateRunner.override()
-        : actual.runTestsThisTurn(source, path, capabilities),
+        : actual.runTestsThisTurn(...run);
+    },
   };
 });
 
