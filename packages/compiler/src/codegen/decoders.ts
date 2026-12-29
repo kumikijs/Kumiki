@@ -4,13 +4,14 @@ import { assertNever, type TypeExpr } from "../ast.ts";
 import {
   bareKeys,
   bareVariants,
+  growthCuts,
   jsonShape,
   optionPayload,
   tagKeyOf,
   type UnionType,
 } from "../json-shape.ts";
 import { keyRepresentation } from "../key-representation.ts";
-import { expandNamed, GENERIC_SELF_NESTING_LIMIT, typeKey } from "../refinement-positions.ts";
+import { expandNamed, typeKey } from "../refinement-positions.ts";
 import { FILE_FIELDS, ROUTE_TYPE } from "../stdlib-types.ts";
 import { propertyKey } from "./context.ts";
 import type { NestedRefinements } from "./nested-refinements.ts";
@@ -160,30 +161,27 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
     const helpers = new Map<string, string | undefined>();
 
     /** An expression reading `held` as a `t`, or `undefined` when it needs no check. */
-    const at = (t: TypeExpr, held: string, generics: readonly string[]) => {
+    const at = (t: TypeExpr, held: string, cuts: ReadonlySet<string>) => {
       if (!inKey && isTime(t)) return `${time()}(${held}, ${JSON.stringify(expected(t))})`;
-      const check = valueCheck(t, generics);
+      const check = valueCheck(t, cuts);
       return check && `${check}(${held})`;
     };
 
     /** A helper reading a value of type `t`, or `undefined` when `t` is opaque. */
-    const valueCheck = (t: TypeExpr, generics: readonly string[]): string | undefined => {
+    const valueCheck = (t: TypeExpr, cuts: ReadonlySet<string>): string | undefined => {
       const key = typeKey(t);
       if (helpers.has(key)) return helpers.get(key);
       const body = expandNamed(t, env);
       if (body && (t.kind === "TypeRef" || t.kind === "TypeApp")) {
-        const inner = t.kind === "TypeApp" ? [...generics, t.name] : generics;
-        // A generic that applies itself to a growing argument is a new type at every level, so
-        // past the limit the position goes unchecked.
-        if (inner.filter((n) => n === t.name).length > GENERIC_SELF_NESTING_LIMIT) return undefined;
+        if (cuts.has(key)) return undefined;
         // Named before its body is lowered, so a type that contains itself calls this helper.
         const name = `_dj${next++}`;
         helpers.set(key, name);
-        const steps = shapeOf(body, expected(t), inner, tagKeyOf(t, env)) ?? [];
+        const steps = shapeOf(body, expected(t), cuts, tagKeyOf(t, env)) ?? [];
         decls.push(`const ${name} = ${fnOf(steps)};`);
         return name;
       }
-      const steps = shapeOf(t, expected(t), generics);
+      const steps = shapeOf(t, expected(t), cuts);
       const name = steps && declare(fnOf(steps));
       helpers.set(key, name);
       return name;
@@ -196,27 +194,27 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
     const shapeOf = (
       t: TypeExpr,
       label: string,
-      generics: readonly string[],
+      cuts: ReadonlySet<string>,
       tagKey?: string,
     ): string[] | undefined => {
       switch (t.kind) {
         case "TypePrim":
-          return primOf(t.name, label, generics);
+          return primOf(t.name, label, cuts);
         case "TypeRef":
         case "TypeApp": {
           if (expandNamed(t, env)) {
-            const check = valueCheck(t, generics);
+            const check = valueCheck(t, cuts);
             return check ? [`return ${check}(v);`] : undefined;
           }
-          return t.kind === "TypeApp" ? containerOf(t, label, generics) : undefined;
+          return t.kind === "TypeApp" ? containerOf(t, label, cuts) : undefined;
         }
         case "TypeNominal":
         case "TypeRefinement":
-          return shapeOf(t.inner, label, generics);
+          return shapeOf(t.inner, label, cuts);
         case "TypeRecord":
-          return recordOf(t.fields, label, generics, t === ROUTE_TYPE ? ROUTE_KEPT : []);
+          return recordOf(t.fields, label, cuts, t === ROUTE_TYPE ? ROUTE_KEPT : []);
         case "TypeUnion":
-          return unionOf(t, label, generics, tagKey);
+          return unionOf(t, label, cuts, tagKey);
         default:
           assertNever(t);
           return undefined;
@@ -226,29 +224,29 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
     const unionOf = (
       t: UnionType,
       label: string,
-      generics: readonly string[],
+      cuts: ReadonlySet<string>,
       tagKey: string | undefined,
     ): string[] => {
       const held = anyOf(t.variants.map((variant) => tagIs("v", variant.name)));
-      if (inKey) return variantsOf(t.variants, unless(held, label), generics);
+      if (inKey) return variantsOf(t.variants, unless(held, label), cuts);
       const payload = optionPayload({ shape: t, tagKey });
-      if (payload) return optionOf(payload, label, generics);
+      if (payload) return optionOf(payload, label, cuts);
       const bare = bareVariants(t).map((name) => `v === ${JSON.stringify(name)}`);
       const named = bare.length > 0 ? [`if (${anyOf(bare)}) return ${VARIANT_OF_V};`] : [];
       if (tagKey === undefined) {
-        return [...named, ...variantsOf(t.variants, unless(held, label), generics)];
+        return [...named, ...variantsOf(t.variants, unless(held, label), cuts)];
       }
       const key = JSON.stringify(tagKey);
       const beside = t.variants.map(({ name, payloads: [fields] }) => {
         // The fields stand beside the tag, so where one is refused has no step for the variant.
         const read = fields
-          ? `const x0 = ${at(fields, "v", generics) ?? "v"}; if (x0 instanceof ${no()}) return x0; return ${variantJs(name, ", _0: x0")};`
+          ? `const x0 = ${at(fields, "v", cuts) ?? "v"}; if (x0 instanceof ${no()}) return x0; return ${variantJs(name, ", _0: x0")};`
           : `return ${variantJs(name)};`;
         return `if (${member("v", tagKey)} === ${JSON.stringify(name)}) { ${read} }`;
       });
       return [
         ...named,
-        `if (${held}) { ${variantsOf(t.variants, "", generics).join(" ")} }`,
+        `if (${held}) { ${variantsOf(t.variants, "", cuts).join(" ")} }`,
         unless(`${plain()}(v)`, label),
         `if (!Object.hasOwn(v, ${key})) return ${fail("missing", `[${key}]`)};`,
         ...beside,
@@ -263,10 +261,10 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
     const optionOf = (
       payload: TypeExpr | undefined,
       label: string,
-      generics: readonly string[],
+      cuts: ReadonlySet<string>,
     ): string[] => {
       const some = variantJs("Some", ", _0: x0");
-      const read = (held: string) => (payload ? at(payload, held, generics) : undefined);
+      const read = (held: string) => (payload ? at(payload, held, cuts) : undefined);
       const boxed = take(read("v._0"), "v._0", '{ variant: "Some" }', "x0");
       const bare = read("v");
       return [
@@ -291,13 +289,13 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
     const variantsOf = (
       variants: readonly { name: string; payloads: readonly TypeExpr[] }[],
       guard: string,
-      generics: readonly string[],
+      cuts: ReadonlySet<string>,
     ): string[] => {
       const read = (variant: (typeof variants)[number]): string[] => {
         const tag = JSON.stringify(variant.name);
         const payloads = variant.payloads.flatMap((p, i) =>
           take(
-            at(p, `v._${i}`, generics),
+            at(p, `v._${i}`, cuts),
             `v._${i}`,
             variant.payloads.length === 1
               ? `{ variant: ${tag} }`
@@ -325,7 +323,7 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
     const recordOf = (
       fields: readonly { name: string; type: TypeExpr }[],
       label: string,
-      generics: readonly string[],
+      cuts: ReadonlySet<string>,
       also: readonly string[] = [],
     ): string[] => {
       const built = `{ ${fields.map((field, i) => `${literalKey(field.name)}: x${i}`).join(", ")} }`;
@@ -338,7 +336,7 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
         ...fields.flatMap((field, i) => {
           const name = JSON.stringify(field.name);
           const held = member("v", field.name);
-          const read = at(field.type, held, generics);
+          const read = at(field.type, held, cuts);
           if (!inKey && optionPayload(jsonShape(field.type, env))) {
             const orNone = `Object.hasOwn(v, ${name}) ? ${read ?? held} : ${NONE_JS}`;
             return take(orNone, held, name, `x${i}`);
@@ -355,7 +353,7 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
     const primOf = (
       name: Extract<TypeExpr, { kind: "TypePrim" }>["name"],
       label: string,
-      generics: readonly string[],
+      cuts: ReadonlySet<string>,
     ): string[] => {
       const number = (check: string) =>
         accept(
@@ -378,7 +376,7 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
           return [accept(inKey ? `${plain()}(v)` : "v instanceof Uint8Array", label)];
         // `_file` is the runtime's handle on the picked file, held beside the fields.
         case "File":
-          return recordOf(FILE_FIELDS.fields, label, generics, ["_file"]);
+          return recordOf(FILE_FIELDS.fields, label, cuts, ["_file"]);
         // JSON holds no decoder or effect id, and the checker refuses either in the type a
         // `Decoder.Json(T)` reads.
         case "EffectId":
@@ -393,11 +391,10 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
     const containerOf = (
       t: TypeExpr & { kind: "TypeApp" },
       label: string,
-      generics: readonly string[],
+      cuts: ReadonlySet<string>,
     ): string[] | undefined => {
       const [a0, a1] = t.args;
-      const sub = (x: TypeExpr | undefined, held: string) =>
-        x ? at(x, held, generics) : undefined;
+      const sub = (x: TypeExpr | undefined, held: string) => (x ? at(x, held, cuts) : undefined);
       switch (t.name) {
         case "List": {
           const each = sub(a0, "v[i]");
@@ -415,14 +412,14 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
             `return [${t.args.map((_, i) => `x${i}`).join(", ")}];`,
           ];
         case "Option":
-          if (!inKey) return optionOf(a0, label, generics);
+          if (!inKey) return optionOf(a0, label, cuts);
           return variantsOf(
             [
               { name: "Some", payloads: a0 ? [a0] : [] },
               { name: "None", payloads: [] },
             ],
             unless(anyOf([tagIs("v", "Some"), tagIs("v", "None")]), label),
-            generics,
+            cuts,
           );
         case "Result":
           return variantsOf(
@@ -431,18 +428,18 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
               { name: "Err", payloads: a1 ? [a1] : [] },
             ],
             unless(anyOf([tagIs("v", "Ok"), tagIs("v", "Err")]), label),
-            generics,
+            cuts,
           );
         case "Map":
           return keyed(a0, label, (held) => [
-            ...keyOf(a0, "{ key: k }", generics),
+            ...keyOf(a0, "{ key: k }", cuts),
             ...take(sub(a1, held), held, "{ entry: kk }", "x"),
             `${put()}(o, k, x);`,
           ]);
         case "Set":
           return keyed(a0, label, (held) => [
             `if (${held} !== true) return ${fail(label)};`,
-            ...keyOf(a0, "{ member: k }", generics),
+            ...keyOf(a0, "{ member: k }", cuts),
             `${put()}(o, k, true);`,
           ]);
         default:
@@ -485,7 +482,7 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
    * structured key is refused when the `t` read from it is stored as other text, as it is when the
    * key holds what `t` does not declare: a key with fewer keys is another key.
    */
-  function keyOf(t: TypeExpr | undefined, step: string, generics: readonly string[]): string[] {
+  function keyOf(t: TypeExpr | undefined, step: string, cuts: ReadonlySet<string>): string[] {
     if (!t) return [KEY_AS_STORED];
     const refused = `return ${fail(expected(t), `[${step}]`)};`;
     const base = unaliasType(t, env);
@@ -500,7 +497,7 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
     }
     if (prim === "Unit") return [`if (k !== "null") ${refused}`, "const kk = null;"];
     if (representation === "value" || prim === "Bytes" || prim === "File") {
-      const check = stored(t, generics);
+      const check = stored(t, cuts);
       return [
         `let kk; try { kk = JSON.parse(k); } catch { ${refused} }`,
         ...take(check && `${check}(kk)`, "kk", step, "kr"),
@@ -529,7 +526,7 @@ export function decoders(env: TypeEnv, refinements: NestedRefinements): Decoders
       // A `Time` that is the whole value is read from text too, as one at any other position is.
       const shape = isTime(t)
         ? declare(`(v) => ${time()}(v, ${JSON.stringify(expected(t))})`)
-        : held(t, []);
+        : held(t, growthCuts(t, env));
       const predicates = refinements.explainerOf(t);
       const name =
         shape || predicates

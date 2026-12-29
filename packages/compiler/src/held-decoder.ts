@@ -1,6 +1,11 @@
 import { perTable, type TypeEnv, typeToString } from "./assignable.ts";
 import { assertNever, type Pos, type TypeExpr } from "./ast.ts";
-import { expandNamed, GENERIC_SELF_NESTING_LIMIT, typeKey } from "./refinement-positions.ts";
+import {
+  expandNamed,
+  GENERIC_SELF_NESTING_LIMIT,
+  LONGEST_TYPE_KEY,
+  typeKey,
+} from "./refinement-positions.ts";
 import { BUILTIN_TYPE_CONSTRUCTORS, OPAQUE_HANDLES, type PrimName } from "./stdlib-types.ts";
 import type { KumikiError } from "./typecheck/context.ts";
 
@@ -47,6 +52,7 @@ function search<R>(
         const at = typeKey(t);
         const times = entries.get(t.name) ?? 0;
         if (entered.has(at) || times >= GENERIC_SELF_NESTING_LIMIT) continue;
+        if (at.length > LONGEST_TYPE_KEY) continue;
         entered.add(at);
         entries.set(t.name, times + 1);
         todo.push({ t: body, whole });

@@ -79,6 +79,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 | `E0243` | なし | bind を tile の中のコントロールに移すのか、builtin の代わりにコントロールを呼ぶのか、値を内容として渡すのかは作者の意図。 |
 | `E0244` | なし | その属性の名前はページのスタイルシートやテストが選択に使うものなので、別の名前を選べるのは作者だけである。 |
 | `E0248` | なし | JSON がタグをどのキーに持つか、ペイロードを包むレコードがそれを何と呼ぶかは、API が決めることである。 |
+| `E0250` | なし | 値がどちらの型のつもりだったのかは作者の意図である。 |
 | `E0220` | なし | フォールバックの `in=` は決まっているが、その body が `PanicInfo` の与える形で panic を読むかは作者の意図である。 |
 | `E0301` | あり | 必要なケイパビリティをアプリの `caps = [...]` 配列の最後の要素の直後へ追記する。その要素の後ろのコメントはコメントのまま残る。 |
 | `E0003` | なし | エントリポイントの合成は root tile・ルートテーブル・ケイパビリティ集合の選択を伴う。静的修復ではなくユーザの意図である。 |
@@ -1966,6 +1967,22 @@ builtin の呼び出しでも user tile の呼び出しでも、どちらの書�
 キー、またはバリアントの位置で報告する。型パラメータは、レコードでない型にも適用できるのでレコードではない：`Added({item: T})` のようにレコードに入れて持つ。
 
 **修正**：ペイロードにフィールドを与え（`Circle(Float)` は `Circle({r: Float})`）、`tag=` は右辺にバリアントを並べた `type` に書く。どの API も読まない union なら `tag=` を外す。
+
+### E0250 `undecided-json`
+
+HTTP effect が送る値が 2 つの型のものであり、JSON がそれを一方では別の形で書く（[値の JSON](./http.md#the-json-of-a-value)）：`Json({level: None})` の `None` は、`Option` なら `null`、プログラム自身の `type Level = None | Rough` なら `"None"` である。2 つの union が宣言するバリアントを本文に書いたときと、`let both = [a, b] in both` の要素のように、`tag=` だけが違う 2 つの union のどちらでもありうる値で報告する。
+
+> `JSON writes "None" one way for Option and another for Level, and nothing here says which it is: build it in a fn whose result type is the one meant (see docs/spec/http.md)`
+
+```kumiki fragment
+type Level = None | Rough
+fn noLevel() -> Level = None
+
+effect save cap=http.post in=Unit out=Result(Unit, HttpError)
+    map-request={url: "/levels", body: Json({level: noLevel()})}    # {"level": "None"} を送る
+```
+
+**修正**：どちらであるかを言う型から値を取る：その型を結果に持つ `fn`、または effect の `in=` のフィールドである。2 つの union の値を並べるリストは、`Json([a, b])` のように本文に書き下せば、要素がそれぞれ自分の型で書かれる。
 
 ## E03xx — ケイパビリティと純粋性
 

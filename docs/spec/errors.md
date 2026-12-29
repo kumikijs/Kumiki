@@ -98,6 +98,7 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0243` | no | Whether to move the bind onto a control inside the tile, to call a control instead of the builtin, or to pass the value as content is user intent. |
 | `E0244` | no | The attribute's name is one the page's stylesheet or tests select by, so only the author can choose another. |
 | `E0248` | no | Which key the JSON holds the tag under, and what the record around a payload calls it, is what the API decides. |
+| `E0250` | no | Which of the types the value was meant to be is user intent. |
 | `E0220` | no | The fallback's `in=` is fixed, but whether its body reads the panic the way `PanicInfo` gives it is user intent. |
 | `E0210` | no | Adding type arguments requires synthesizing user-intent — outside static repair. |
 | `E0003` | no | Synthesizing an entry point means choosing a root tile, a route table and a capability set — user intent, not static repair. |
@@ -2008,6 +2009,22 @@ A type's `tag=` names the key that holds a variant's name in JSON, beside the fi
 It is reported at the key, or at the variant. A type parameter is no record, since it can be applied to a type that is none: carry it in one, `Added({item: T})`.
 
 **Fix**: Give the payload a field, `Circle({r: Float})` for `Circle(Float)`, and write `tag=` on the `type` whose right-hand side lists the variants. For a union no API reads, leave `tag=` out.
+
+### E0250 `undecided-json`
+
+An HTTP effect sends a value that is of two types, and JSON writes it in one form for the first and in another for the second ([The JSON of a value](./http.md#the-json-of-a-value)): `None` in `Json({level: None})` is `null` for an `Option` and `"None"` for the program's own `type Level = None | Rough`. It is reported for a variant written in a body that two unions declare, and for a value that may be of either of two unions alike but for their `tag=`, such as an item of `let both = [a, b] in both`.
+
+> `JSON writes "None" one way for Option and another for Level, and nothing here says which it is: build it in a fn whose result type is the one meant (see docs/spec/http.md)`
+
+```kumiki fragment
+type Level = None | Rough
+fn noLevel() -> Level = None
+
+effect save cap=http.post in=Unit out=Result(Unit, HttpError)
+    map-request={url: "/levels", body: Json({level: noLevel()})}    # sends {"level": "None"}
+```
+
+**Fix**: Take the value from a type that says which it is: a `fn` with that result type, or a field of the effect's `in=`. Write a list of two unions' values out in the body, `Json([a, b])`, where each item goes by its own type.
 
 ## E03xx — Capabilities and Purity
 

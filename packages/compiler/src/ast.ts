@@ -491,15 +491,19 @@ export type Expr = ExprForm & {
   showShape?: ShowShape;
   /** Set by the checker on a `Time` a date field is limited by: the pattern the field's text has. */
   timePattern?: string;
-  /** Set by the checker where a `map-request` ends in an HTTP request, or a literal one's body. */
+  /** Set by the checker on what a `map-request` sends, a request, its body or a part of one. */
   sentAs?: SentAs;
 };
 
 /**
- * What an HTTP effect sends an expression as: a request, or the body of one. `type` is the body's,
- * which decides how JSON writes it, or `null` where the checker does not know it.
+ * What an HTTP effect sends an expression as: a request, the body of one, or a value a body holds.
+ * `type` is the body's or the value's, which decides how JSON writes it, or `null` where the checker
+ * does not know it.
  */
-export type SentAs = { readonly part: "request" | "body"; readonly type: TypeExpr | null };
+export type SentAs = {
+  readonly part: "request" | "body" | "value";
+  readonly type: TypeExpr | null;
+};
 
 type ExprForm =
   | { kind: "Num"; value: number; raw: string; pos: Pos }

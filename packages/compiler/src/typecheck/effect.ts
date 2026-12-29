@@ -151,7 +151,7 @@ export function checkEffect(eff: EffectDef, sym: SymbolTable, errors: KumikiErro
     checkExpr(eff.mapRequest, sym, errors, scope);
     checkRequestFields(eff.mapRequest, eff, sym, errors, scope);
     checkStorageRequest(eff.mapRequest, eff, sym, errors, scope);
-    noteSentRequest(eff.mapRequest, eff, sym, scope);
+    noteSentRequest(eff.mapRequest, eff, sym, scope, errors);
   } else {
     checkStorageInput(eff, sym, errors);
     noteSentInput(eff, sym);
