@@ -140,7 +140,7 @@ describe("a tile whose renderer writes a style of its own", () => {
       "a modal",
       'modal(text("a"), open=true, title="t") {align: {md: "end"}, id: "it"}',
       "align-items",
-      ["center", "flex-end"],
+      ["safe center", "flex-end"],
     ],
   ])("has it where a map has no value: %s", async (_, tile, css, expected) => {
     const source = withApp(`tile App = column(${tile})`);

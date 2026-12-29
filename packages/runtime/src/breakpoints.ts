@@ -146,7 +146,7 @@ export function bandRules(bands: readonly Band[], name: string): string {
       const css = band.decls.map(([property, value]) => `${property}: ${value}`).join("; ");
       // The layer that an `overlay` lays over its first child would still take what is meant for that.
       const layer = band.decls.includes(HIDDEN)
-        ? ` [data-kumiki-tile="overlay-layer"]:has(> ${marked}) { display: none !important }`
+        ? ` [data-kumiki-tile="overlay-layer"]:has(> * > ${marked}) { display: none !important }`
         : "";
       return `${within(band, `:is(${marked}, #_#_#_) { ${css} }${layer}`)}\n`;
     })

@@ -17,8 +17,10 @@ import {
   reconcileId,
   setHandlers,
   showDrawnValue,
+  textIn,
   tileId,
   writeBind,
+  writtenIn,
 } from "./_shared.ts";
 
 /**
@@ -28,29 +30,6 @@ import {
 export function drawnText(text: string): string {
   return text.endsWith("\n") ? `${text}\n` : text;
 }
-
-/**
- * What an `editable`, or a part of one, has written in it. A browser writes a line break as a
- * newline or a `<br>`, or gives the line a block where it edits rich text only.
- */
-function writtenIn(content: Node): string {
-  let text = "";
-  const read = (node: Node): void => {
-    for (const child of node.childNodes) {
-      if (child.nodeType === Node.TEXT_NODE) text += child.nodeValue;
-      else if (child.nodeName === "BR") text += "\n";
-      else {
-        if (/^(DIV|P)$/.test(child.nodeName) && text && !text.endsWith("\n")) text += "\n";
-        read(child);
-      }
-    }
-  };
-  read(content);
-  return text;
-}
-
-/** The text an `editable` shows, without the line break that `drawnText` adds. */
-export const textIn = (div: HTMLElement): string => writtenIn(div).replace(/\n$/, "");
 
 type Place = { startContainer: Node; startOffset: number; endContainer: Node; endOffset: number };
 

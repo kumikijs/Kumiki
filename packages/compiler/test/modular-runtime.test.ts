@@ -482,13 +482,17 @@ app A caps=[${cap}] routes={"/" -> App, "/404" -> App} init=[]
   });
 
   it("exports what mounts the app beside the app, from a module of the runtime", () => {
-    const r = modular(COUNTER, { exportApp: true });
+    const LABEL = `slot count : Int = 1
+tile App = text("n={count}")
+app A caps=[] routes={"/" -> App} init=[]
+`;
+    const r = modular(LABEL, { exportApp: true });
     expect(r.js).not.toContain("document");
     expect(r.js).toContain("export default App;");
     expect(r.js).toContain(
       'export { defineKumikiElement, hydrate, mount } from "./runtime/embed.js";',
     );
-    expect(r.runtimeModules).toEqual([...modular(COUNTER).runtimeModules, "embed"]);
+    expect(r.runtimeModules).toEqual([...modular(LABEL).runtimeModules, "embed"]);
   });
 
   it("rejects bundle: true combined with runtimeModulesDir", () => {

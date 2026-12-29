@@ -1,6 +1,5 @@
 import { type AppShape, activeIn, type ParsedRoute, valueEqual } from "./core.ts";
-import { INPUT_STATE } from "./tiles/input/_shared.ts";
-import { textIn } from "./tiles/input/editable.ts";
+import { INPUT_STATE, textIn } from "./tiles/input/_shared.ts";
 
 const EDITABLE = "[data-kumiki-tile='editable']";
 const CONTROLS = `input, textarea, select, ${EDITABLE}`;
