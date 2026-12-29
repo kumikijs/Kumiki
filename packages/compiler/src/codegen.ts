@@ -28,7 +28,7 @@ import { emitSlots } from "./codegen/emit-slot.ts";
 import { coverageJs, genTest } from "./codegen/emit-test.ts";
 import { bindReaderDecls, genRouteTile, genTile } from "./codegen/emit-tile.ts";
 import { encoders } from "./codegen/encoders.ts";
-import { jsOfExpr } from "./codegen/expr.ts";
+import { foldStepOfFn, jsOfExpr } from "./codegen/expr.ts";
 import {
   analyzeRuntimeUsage,
   EMBED_MODULE,
@@ -134,6 +134,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     encoders: encoders({ types }),
     usedReaders: new Set(),
     showShapes: showShapes(),
+    foldSteps: new Set(),
     keyedByPlace: keyedByPlace(tileNamed),
     holdsKeys: holdsKeys(tileNamed),
     isAnimated: isAnimated(tileNamed),
@@ -301,9 +302,13 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     lines.push(`App.routes.push(${builtInNotFoundJs(app.routes, ctx)});`);
   }
 
+  // A step may name another, which the set then hands on as well.
+  const foldSteps: string[] = [];
+  for (const fn of ctx.foldSteps) foldSteps.push(foldStepOfFn(fn, ctx));
+
   lines.splice(
     refinementsAt,
-    0,
+    0, ...foldSteps,
     ...ctx.refinements.decls,
     ...ctx.decoders.decls,
     ...ctx.encoders.decls,

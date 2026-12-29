@@ -34,6 +34,8 @@ export type GenCtx = {
   encoders: Encoders;
   usedReaders: Set<ParseReading>;
   showShapes: ShowShapes;
+  /** The fns a `fold` takes as its step, each emitted once as one (filled during generation). */
+  foldSteps: Set<FnDef>;
   keyedByPlace: KeyedByPlace;
   holdsKeys: HoldsKeys;
   isAnimated: IsAnimated;
@@ -350,6 +352,11 @@ export function jsBinding(name: string): string {
  */
 export function fnVar(name: string): string {
   return `_fn_${jsBinding(name)}`;
+}
+
+/** The JS function the fn `name` is emitted as for a `fold` to step by: see `foldStepOfFn`. */
+export function foldStepVar(name: string): string {
+  return `_step_${jsBinding(name)}`;
 }
 
 export type EnclosingTiles = readonly string[];

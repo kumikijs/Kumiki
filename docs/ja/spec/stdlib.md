@@ -201,7 +201,7 @@ group-by(expr)              : Map(K, List(T))  ; K は expr の結果の型
 to-set                      : Set(T)
 ```
 
-`to-map(expr)` はリストに索引を付ける：各要素は、その要素について `expr` が返すキーの値になり、同じキーになる要素が複数あれば最後のものが残る。`group-by(expr)` はすべての要素を残し、同じキーの要素はリストの順に並ぶ。どちらのキーも、リストに最初に現れた順に加わる。`to-set` は同じ値を 1 つだけ残す。`users : List(User)` なら、`users.to-map($1.id)` は `Map(UserId, User)`、`users.to-map($1.id).map($2.name)` は `Map(UserId, Text)`、`users.map($1.team).to-set` は `Set(Text)` である。`Decoder` であるか `Decoder` を持つキーや要素は、型に書いたときと同じく [E0204](./errors.md#e0204-effect-id-misuse) になる。動く例：[348-index-a-list](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/348-index-a-list.kumiki)。
+`to-map(expr)` はリストに索引を付ける：各要素は、その要素について `expr` が返すキーの値になり、同じキーになる要素が複数あれば最後のものが残る。`group-by(expr)` はすべての要素を残し、同じキーの要素はリストの順に並ぶ。どちらのキーも、リストに最初に現れた順に加わる。ただしどの `Map` も、キーのうち 0 から 4294967294 までの整数を、`"10"` のような `Text` も含めて、先に小さい順に並べる：2026・2024・2025 年の投稿に対する `posts.group-by($1.year).keys` は `[2024, 2025, 2026]` である。グループを決まった順に見せるには、その `.entries` を並べ替える。`to-set` は同じ値を 1 つだけ残す。`users : List(User)` なら、`users.to-map($1.id)` は `Map(UserId, User)`、`users.to-map($1.id).map($2.name)` は `Map(UserId, Text)`、`users.map($1.team).to-set` は `Set(Text)` である。`Decoder` であるか `Decoder` を持つキーや要素は、型に書いたときと同じく [E0204](./errors.md#e0204-effect-id-misuse) になる。動く例：[348-index-a-list](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/348-index-a-list.kumiki)。
 
 `contains(x)` と `unique` は要素を `==` で比較し、これは値による比較である
 （[language §1.9.4](./language.md#_1-9-4-演算子の型)）：`[Admin, Editor].contains(Admin)`

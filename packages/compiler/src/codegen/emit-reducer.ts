@@ -14,7 +14,7 @@ import {
 } from "./context.ts";
 import { slotGate } from "./emit-slot.ts";
 import { backToPlaceJs, jsOfExpr, matchStmtJs, reducerEmitJs, slotReadJs } from "./expr.ts";
-import { placeOfLvalue, slotsFilledInLoops, updatesPlace } from "./in-place.ts";
+import { placeOfLvalue, slotsFilledInLoops } from "./in-place.ts";
 import { lvalueRootName } from "./lvalue.ts";
 import { isUnwrapStep, type PathStep, segmentJs, UNWRAP_SEGMENT } from "./path-segment.ts";
 import { takesVolatile } from "./volatile-tiles.ts";
@@ -22,14 +22,10 @@ import { takesVolatile } from "./volatile-tiles.ts";
 /** The variable that knows which containers in the slots it fills are copies a reducer's run made. */
 const OWN = "_own";
 
-function gateOf(slot: string, gen: GenCtx): ReturnType<typeof slotGate> {
+function slotWriteJs(slot: string, valueJs: string, gen: GenCtx, own?: string): string {
   const def = gen.slots.find((s) => s.name === slot);
-  return def ? slotGate(def.type, gen) : "none";
-}
-
-function slotWriteJs(slot: string, valueJs: string, gen: GenCtx, inPlace: string[] = []): string {
-  if (gateOf(slot, gen) === "none") return valueJs;
-  const args = [JSON.stringify(slot), valueJs, ...inPlace];
+  if (!def || slotGate(def.type, gen) === "none") return valueJs;
+  const args = [JSON.stringify(slot), valueJs, ...(own ? [own] : [])];
   return `_s.slotWrite(_slots, _rejected, ${args.join(", ")})`;
 }
 
@@ -322,21 +318,12 @@ export function genSlotAssign(lv: Lvalue, rhs: Expr, ctx: EvalCtx): string {
 /** A write to a slot the reducer fills in a loop, made in the copy an earlier one made. */
 function genInPlaceAssign(lv: Lvalue, rhs: Expr, ctx: EvalCtx): string {
   const root = lvalueRootName(lv);
-  const place = placeOfLvalue(lv, ctx, OWN);
-  const rhsJs = backToPlaceJs(rhs, ctx, place);
-  const writtenAt = (at: string): string =>
-    lv.kind === "LSlot" ? rhsJs : `_s.setPath(${pathBaseJs(root, ctx)}, ${at}, ${rhsJs}, ${OWN})`;
-  if (gateOf(root, ctx.gen) !== "walk") {
-    return nextWriteJs(root, slotWriteJs(root, writtenAt(pathJs(lv, ctx)), ctx.gen, [OWN]));
-  }
-  // With the path, only what this write put there is checked again.
-  const updates = updatesPlace(rhs, ctx, place);
-  if (lv.kind === "LSlot" && !updates) {
-    return nextWriteJs(root, slotWriteJs(root, rhsJs, ctx.gen, [OWN]));
-  }
-  const how = [OWN, "_at", ...(updates ? ["true"] : [])];
-  const write = nextWriteJs(root, slotWriteJs(root, writtenAt("_at"), ctx.gen, how));
-  return `{ const _at = ${pathJs(lv, ctx, true)}; ${write} }`;
+  const rhsJs = backToPlaceJs(rhs, ctx, placeOfLvalue(lv, ctx, OWN));
+  const updated =
+    lv.kind === "LSlot"
+      ? rhsJs
+      : `_s.setPath(${pathBaseJs(root, ctx)}, ${pathJs(lv, ctx, true)}, ${rhsJs}, ${OWN})`;
+  return nextWriteJs(root, slotWriteJs(root, updated, ctx.gen, OWN));
 }
 
 function pathBaseJs(root: string, ctx: EvalCtx): string {

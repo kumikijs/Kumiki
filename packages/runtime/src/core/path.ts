@@ -81,7 +81,7 @@ export function _setPathHelper(
       }
       if (o._tag === "Some" || o._tag === "Ok") {
         const inner = _setPathHelper(o._0, rest, value, atGap, own);
-        const out = writable(o, own);
+        const out = writable(o, step, own);
         out._0 = inner;
         return out;
       }
@@ -95,7 +95,7 @@ export function _setPathHelper(
       throw new KumikiPanic(`Index ${at} of a List holds no value to write through`);
     }
     const inner = _setPathHelper(element, rest, value, atGap, own);
-    const out = writable(obj, own);
+    const out = writable(obj, step, own);
     out[at] = inner;
     return out;
   }
@@ -109,9 +109,15 @@ export function _setPathHelper(
   const cur = (obj && typeof obj === "object" ? obj : {}) as Record<string, unknown>;
   const key = entryKey(head);
   const inner = _setPathHelper(cur[key], rest, value, atGap, own);
-  const out = writable(cur, own);
+  const out = writable(cur, step, own);
   setEntry(out, key, inner);
   return out;
+}
+
+/** What `container`, which has it, holds at `step`. */
+export function entryAt(container: object, step: PathSegment): unknown {
+  const key = isIndexSegment(step) ? entryKey(step.at) : isUnwrapSegment(step) ? "_0" : step;
+  return (container as Record<string, unknown>)[key];
 }
 
 export function isEntryOf(m: unknown, key: unknown): boolean {
