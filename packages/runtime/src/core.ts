@@ -85,6 +85,7 @@ export {
   applyTextProps,
   attrValue,
   gridTracks,
+  POINTER_EVENTS,
   pickForViewport,
   propStyleDecls,
   type ResponsivePick,

@@ -114,10 +114,20 @@ function styleBlockDecls(raw: unknown): StyleDecl[] {
   const out: StyleDecl[] = [];
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     if (value === undefined || value === null) continue;
-    out.push([key, typeof value === "number" ? `${value}px` : String(value)]);
+    const css = typeof value === "number" ? `${value}px` : String(value);
+    out.push([key, css]);
+    if (key === "pointer-events") out.push([WRITTEN_POINTER_EVENTS, css]);
   }
   return out;
 }
+
+const WRITTEN_POINTER_EVENTS = "--kumiki-pointer-events";
+
+/**
+ * The `pointer-events` of an element whose parent has them off for itself alone: what the tiles
+ * around it are written with, which a custom property hands down past that parent.
+ */
+export const POINTER_EVENTS: string = `var(${WRITTEN_POINTER_EVENTS}, auto)`;
 
 export function propStyleDecls(
   props: TileProps | undefined,

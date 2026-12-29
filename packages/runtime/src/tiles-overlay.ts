@@ -3,6 +3,7 @@ import {
   type ChildSeats,
   type EventHandler,
   ensureStyleNode,
+  POINTER_EVENTS,
   seatChildren,
   type TileCtx,
   type TileNode,
@@ -56,18 +57,18 @@ function wrapLayer(child: HTMLElement, overlay: { props?: TileProps }): HTMLElem
   coverParent(layer);
   layer.style.display = "flex";
   applyOverlayAlign(layer, overlayAlign(overlay));
-  // The layer covers the base and only the child in it is there for the pointer. The child takes
+  // The layer covers the base and only the child in it is there for the pointer. The child inherits
   // that from an element without a box, so whichever tile stands in for it later does too.
   layer.style.pointerEvents = "none";
   const seat = document.createElement("div");
   seat.style.display = "contents";
-  seat.style.pointerEvents = "auto";
+  seat.style.pointerEvents = POINTER_EVENTS;
   seat.appendChild(child);
   layer.appendChild(seat);
   return layer;
 }
 
-const OVERLAY_SEATS: ChildSeats = { wrapsFrom: 1, wrap: wrapLayer };
+const OVERLAY_SEATS: ChildSeats = { wrapsFrom: 1, wrap: wrapLayer, wrapDepth: 2 };
 
 const SURFACE_SEATS: ChildSeats = { host: (el) => el.firstElementChild };
 
