@@ -204,7 +204,7 @@ describe("a control that a pass draws again has the focus and the caret again", 
       "a box with an id",
       "on",
       column({ kind: "check", checked: false, props: { id: "wide" } }),
-      (el) => (el.parentElement?.id === "wide" ? "on" : ""),
+      (el) => (el.id === "wide" ? "on" : ""),
     ],
   ])("where another container holds %s", (_, held, before, holds) => {
     const { was } = redraw(before, held, { ...before, kind: "row" } as TileNode);

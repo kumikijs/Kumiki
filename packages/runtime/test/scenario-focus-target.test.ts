@@ -84,3 +84,18 @@ describe("a scenario's focus and blur on a tile that wraps the element taking fo
     expect(reached).toEqual(["focus input", "blur input"]);
   });
 });
+
+describe("a scenario's hover on a box, whose id is on its <input>", () => {
+  it.each<TileNode>([
+    { kind: "check", checked: false },
+    { kind: "switch", checked: false },
+    { kind: "radio", group: "g" },
+  ])("enters its tile, which has the handler: $kind", async (node) => {
+    const onMouseEnter = vi.fn();
+    const app = appOf(() => ({ ...node, props: { id: "w", onMouseEnter } }));
+    const steps = [{ do: { hover: "#w" } }];
+    const report = await runScenario(app, root, { steps }, { settleMs: 0 });
+    expect(report.ok, JSON.stringify(report.steps)).toBe(true);
+    expect(onMouseEnter).toHaveBeenCalledTimes(1);
+  });
+});

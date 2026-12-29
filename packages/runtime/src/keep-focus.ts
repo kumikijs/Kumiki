@@ -127,7 +127,6 @@ function drawnAgain(snap: FocusSnapshot, before: Drawn, now: DrawnView): HTMLEle
 /** The element the first render drew over the one of a served page, which came with no tree. */
 function servedAgain({ el, path }: FocusSnapshot, now: DrawnView): HTMLElement | undefined {
   const bind = el.dataset.kumikiBind;
-  const id = el.id || el.closest("label")?.id || undefined;
   const inPlace = elementAtPath(path, now.target) as HTMLElement | null;
   if (
     inPlace?.tagName === el.tagName &&
@@ -136,7 +135,7 @@ function servedAgain({ el, path }: FocusSnapshot, now: DrawnView): HTMLElement |
   ) {
     return inPlace;
   }
-  const named = tileNamed(now.tree, id, bind);
+  const named = tileNamed(now.tree, el.id || undefined, bind);
   const tile = named && now.map.get(named);
   return tile && controlIn(tile, el);
 }
