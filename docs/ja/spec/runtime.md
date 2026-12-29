@@ -182,7 +182,7 @@ reducer clear on=ui.click(Btn) do= name := ""    # 拒否される — 許され
 
 #### コミットしたバッチの後に続くもの {#what-follows-a-committed-batch}
 
-バッチがコミットされると、reducer がその episode に記録され、reducer の emit は emit した順に dispatch され、その `stop-timer` が実行され、ページは書き込まれた内容を描画し、バッチが slot を変えたときはその描画が記録される（[§10.5.1](#_10-5-1-structure-of-an-episode) の `reducer` step と `signal-update` step）。これらはそれぞれ、それより前のものが throw したかどうかにかかわらず実行される。emit の dispatch や、reducer またはその描画を記録するホストの episode logger のように、そのどれかが throw しても、後の emit は dispatch され、タイマーは止まり、ページは描画される。コミットしたバッチが中途半端に適用されたまま残ることはない。描画は 1 度に 1 つである。別の描画がページを書き換えている間に求められた描画は、それが書き換え終えた後に、その時点の slot の値で行われる。
+バッチがコミットされると、reducer がその episode に記録され、reducer の emit は emit した順に dispatch され、その `stop-timer` が実行され、ページは書き込まれた内容を描画し、バッチが slot を変えたときはその描画が記録される（[§10.5.1](#_10-5-1-structure-of-an-episode) の `reducer` step と `signal-update` step）。これらはそれぞれ、それより前のものが throw したかどうかにかかわらず実行される。emit の dispatch や、reducer またはその描画を記録するホストの episode logger のように、そのどれかが throw しても、後の emit は dispatch され、タイマーは止まり、ページは描画される。コミットしたバッチが中途半端に適用されたまま残ることはない。描画は 1 度に 1 つである。別の描画がページを書き換えている間に求められた描画は、それが書き換え終えた後に、その時点の slot の値で行われる。書き換えの間の書き込みのうち、slot の値を変えないものは描画を求めない。1 つの描画から続けて行われる描画は 20 回までである。それを超えるときは、ページが描かれるたびに slot が書き込まれていることを `console.error` が知らせ、ページは最後に描かれたままになる。
 
 throw されたものは、残りがすべて実行された後で、reducer の本体の外の throw として引き渡される。reducer が開いた episode を episode logger が閉じるときの throw も同じである。episode logger がその episode を開くときの throw も同じように、ほかの throw より先に引き渡される。reducer はそれでも実行され、logger が throw する前に episode を開いていたなら、その episode は reducer の実行が終わるときに閉じられる。effect の結果では各 throw が [§10.4.5](#_10-4-5-delivery-of-results) のとおりに報告され、`app.error` reducer と `route.error` reducer ではその reducer 自身の失敗として報告される（[lifecycle.md §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer)、[§7.5](./lifecycle.md#_7-5-404-と-error-ページ)）。それ以外のトリガーでは、クリックのようにその reducer を実行したものへ渡される。throw した step が 1 つならその throw そのもの、複数ならそれぞれの throw を順に保持する 1 つの `AggregateError` であり、そのメッセージは各 throw のメッセージを挙げる。これらの step の中で走る reducer、たとえば描画が発火する `tile.mount` reducer は、自分の throw をその step へ 1 つずつ引き渡すので、各 throw はやはり個別に報告される。
 
@@ -250,12 +250,18 @@ pass は動かす必要のある子だけを配置するので（[§10.3.10](#_1
 
 focus と、入力欄ではカーソル位置を、それを持っていたコントロールに戻す。ほかのコントロールには決して渡さない。対象は入力欄、`button`、`link` など、ユーザーがいたものすべてである。戻すときに何もスクロールしない。focus を持ち続けているコントロールには触れないので、インプットメソッドの変換はその中で続く。pass の後のそのコントロールは、次の順で特定する:
 - pass がその要素を view に残していれば、focus のあった要素自体
-- pass が**同じタイル**のために作り直した要素の中のコントロール。タイルは、木をルートから、途中の各タイルの `key` または `place`（[§10.3.10](#_10-3-10-安定タイル-identity)）、どちらもない子リストでは位置をたどって特定する
-- pass が作り直したコントロールのうち、同じ `bind=`（`data-kumiki-bind` 属性が持つ full path で比べる）を持つただ 1 つのもの、なければ同じ `id=` を持つもの。そのため `if wide then row(Search) else column(Search)` では入力がそのまま続く
+- そのコントロールがあった場所に pass が作り直したコントロール。ただし、それが**同じコントロール**であるときに限る。場所は、木をルートから、途中の各タイルの `key` または `place`（[§10.3.10](#_10-3-10-安定タイル-identity)）で、どちらもなく長さの変わらない子リストでは位置でたどって特定する。まわりのタイルは別の種類に変わっていてもよいので、`if wide then row(Search) else column(Search)` では入力がそのまま続く
+- pass がほかの場所に作り直した、同じ名前で呼べるコントロール。同じ `id=` を持つもの、なければ同じ `bind=` を持つもの、なければ同じように書かれたものである。複数あるときは、数が pass の前と同じ場合に限り、その中での順番が同じものとする。前からあった行のコントロールは、その `id=` や `bind=` が前の行の番号に変わっていても、その行のものである
 
 どれもなければ、そのコントロールは消えたのであり、focus はページの `<body>` に移る。ブラウザが focus のある要素を失ったときと同じである。コントロールのあった場所に来たものや、取り除かれた行の次の行は focus を得ないので、続けて打たれたキーは別の欄に入らず、どこにも届かない。
 
-別のコントロールの場所に来たコントロールは別のタイルであり、それ自身の要素として描かれる。ただし、両者の `id=` が同じか、束縛先が同じか、どちらにも `bind=` と `id=` がないときは同じタイルである。一度だけ書かれたコントロールの束縛先は、`bind` の `[…]` がどの要素を指していても同じとみなすので、`input(bind=rows[at].title)` は `at` が動いても同じ要素のままである。`for` が描き、`{key: …}` の名前がない行の中では、どの要素を指すかも比べる。リストの別の要素を表示するように patch された行の中にあるのは、別のコントロールである。
+ユーザーが値を入れるコントロールは、別のコントロールの場所に来ても別のタイルであり、それ自身の要素として描かれる。`button` と `link` は違い、前の要素に patch されて focus を保つので、`Play` が `Pause` に変わっても続けて押せる。どのコントロールかを問うのは、pass が作り直したときだけである。前後の 2 つのコントロールは、次のどれかが成り立つとき同じものである。
+
+- `id=` が同じ。
+- 同じスロットの同じ要素に束縛されている。
+- **同じように書かれている**。コンパイラは、そのようなコントロールに同じ番号を付ける。木の `written` がそれである（[§10.3.10](#_10-3-10-安定タイル-identity)）。比べるのは `bind=`、なければ `value=`（`radio` では `selected=`、`editable` ではテキスト）と `id=` で、`$1` はタイルに渡されたものとして読む。そのため、タイルが `input(value=$1)` を一度しか書いていなくても、`Field(first)` と `Field(last)` は 2 つのコントロールである。`input(placeholder="Search")` や `button`、`link` のように、プログラムの状態を何も表示しないコントロールは、それ自身と、それをルートに持つタイルの呼び出しに書かれたものすべてで比べる。
+
+同じように書かれていても、2 つの `radio` は `value=` の値が違えば別のコントロールである。ほかのコントロールは、同じように書かれていれば、`id=` の値や、`bind=` の `[…]` が指す要素が変わっても同じ要素のままである。`input(bind=rows[at].title)` は `at` が変わってもそうである。どの要素を指すかを数えるのは、`for` が描き、`{key: …}` の名前がない行の中だけである。リストの別の要素を表示するように patch された行の中にあるのは、別のコントロールである。`{key: …}` のある行は番号が変わっても同じ行であり、`[…]` はその番号かもしれないので数えない。
 
 `<select>` にもほかと同じく focus が戻るので、reorder / bailout パスでもピッカーへの focus は復元される（open dropdown の状態は復元不能で、それは [§10.3.11](#_10-3-11-要素同一性を保った-reconciliation-190) の patch パス側の保証）。
 
@@ -264,7 +270,8 @@ pass が新しく表示した `auto-focus` のコントロールは、実行中�
 ### 10.3.10 安定タイル identity
 
 compiler↔runtime のタイル木コントラクトが keyed reconcile 用のインスタンス
-identity フィールドを持つ（#187 で diff カーネルを、#188 で end-to-end 配線）:
+identity フィールドを持つ（#187 で diff カーネルを、#188 で end-to-end 配線）。
+`written` は、そのコントロールがプログラムの書いたどのコントロールかを表す（[§10.3.9](#_10-3-9-focus-復元)）:
 
 ```ts
 type TileNode = (/* … kind variants … */) & {
@@ -272,6 +279,7 @@ type TileNode = (/* … kind variants … */) & {
   readonly alike?: string;
   readonly place?: string;
   readonly row?: { readonly at: string; readonly shown: string };
+  readonly written?: number;
 };
 ```
 
