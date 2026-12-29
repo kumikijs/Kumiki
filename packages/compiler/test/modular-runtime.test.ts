@@ -138,6 +138,18 @@ describe("modular runtime emission", () => {
       ["keep-focus"],
     ],
     [
+      "what gives the focus back to an app that draws a container as another element",
+      `slot up : Bool = true\ntile App = column(button(text="b")) {as: if up then "section" else "main"}\napp A caps=[] ${page}`,
+      ["keepFocus"],
+      ["keep-focus"],
+    ],
+    [
+      "what gives the focus back to an app that draws a list as an ordered one or not",
+      `slot up : Bool = true\ntile App = list(list-item(button(text="b")), ordered=up)\napp A caps=[] ${page}`,
+      ["keepFocus"],
+      ["keep-focus"],
+    ],
+    [
       "none of it to an app that draws the same buttons each time",
       `${N}tile App = column(button(text="b"))\napp A caps=[] ${page}`,
       [],

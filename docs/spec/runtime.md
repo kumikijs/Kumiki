@@ -182,7 +182,7 @@ reducer clear on=ui.click(Btn) do= name := ""    # rejected — not allowed
 
 #### What follows a committed batch
 
-Once a batch commits, the reducer is recorded on its episode, its emits are dispatched in the order it emitted them, its `stop-timer`s run, the page renders what it wrote, and that render is recorded when the batch changed a slot (the `reducer` and `signal-update` steps of [§10.5.1](#_10-5-1-structure-of-an-episode)). Each of these runs whatever the ones before it threw. When one of them throws, such as the dispatch of an emit or a host's episode logger recording the reducer or its render, the later emits are still dispatched, the timers still stop, and the page still renders. A committed batch is never left half-applied. One render paints at a time: a render asked for while another is painting is done once that one has painted, with what the slots hold by then.
+Once a batch commits, the reducer is recorded on its episode, its emits are dispatched in the order it emitted them, its `stop-timer`s run, the page renders what it wrote, and that render is recorded when the batch changed a slot (the `reducer` and `signal-update` steps of [§10.5.1](#_10-5-1-structure-of-an-episode)). Each of these runs whatever the ones before it threw. When one of them throws, such as the dispatch of an emit or a host's episode logger recording the reducer or its render, the later emits are still dispatched, the timers still stop, and the page still renders. A committed batch is never left half-applied. One render paints at a time: a render asked for while another is painting is done once that one has painted, with what the slots hold by then. A write made while painting that leaves its slot as it is asks for none, and 20 renders in a row are the most one leads to: `console.error` says that a slot is written each time the page is drawn, and the page stays as last painted.
 
 What threw is then handed on, once the rest has run, as a throw past the reducer's body, and so is a throw from the episode logger closing the episode the reducer opened. A throw from the logger opening that episode is handed on the same way, ahead of the others: the reducer still runs, and an episode the logger opened before it threw still closes when the reducer's run ends. On an effect's result each throw is reported as [§10.4.5](#_10-4-5-delivery-of-results) says, and on an `app.error` or `route.error` reducer as its own failure ([lifecycle.md §7.2.3](./lifecycle.md#_7-2-3-the-app-error-reducer), [§7.5](./lifecycle.md#_7-5-404-and-error-pages)). On any other trigger it goes on to whatever ran the reducer, such as the click: the one throw itself, or, when several steps threw, one `AggregateError` holding each throw in order, whose message names each. A reducer that runs inside one of these steps, such as a `tile.mount` reducer the render fires, hands its throws on to that step one by one, so each is still reported on its own.
 
@@ -252,12 +252,18 @@ leaves.
 
 It puts the focus, and the caret of a field, back on the control that had them, and on no other: a field, a `button`, a `link` or whatever else the user was in. It scrolls nothing into view, and it leaves a control that still has the focus alone, so an input method goes on composing in it. After the pass the control is, in this order:
 - the focused element itself, where the pass kept it in the view
-- the control in the element the pass drew anew for the **same tile**: the one found by going down the tree to where the tile was, by the `key` or `place` of each tile on the way ([§10.3.10](#_10-3-10-stable-tile-identity)), or by its position in a child list that has neither
-- the one control the pass drew anew with the same `bind=`, compared as the full path its `data-kumiki-bind` attribute holds, or else with the same `id=`. So `if wide then row(Search) else column(Search)` keeps the typing going
+- the control the pass drew anew where it stood, if that is the **same control**. The place is found by going down the tree, by the `key` or `place` of each tile on the way ([§10.3.10](#_10-3-10-stable-tile-identity)), or by its position in a child list that has neither and is as long as it was. The tiles around the control may be of another kind by now, so `if wide then row(Search) else column(Search)` keeps the typing going
+- the control the pass drew anew elsewhere that goes by its name: the one with the same `id=`, or else with the same `bind=`, or else written as it is. Where several do, it is the one that comes as far down among them, if they are as many as before. A row that was there before keeps its controls to itself, though its `id=` or its `bind=` may now have the number an earlier row had
 
 Where none of these is there, the control is gone and the focus goes to the page's `<body>`, as it does when a browser loses a focused element. What takes the control's place, or the row after a removed one, does not get the focus, so the keys still to come go nowhere rather than into another field.
 
-A control in the place of another is another tile, drawn as an element of its own, unless the two have the same `id=`, are bound alike, or have neither. A control written once is bound alike whichever entry a `[…]` in its `bind` names, so `input(bind=rows[at].title)` stays the element it is as `at` moves. In a row that a `for` draws and no `{key: …}` names, the entry counts too: a row patched to show another element of the list has another control in it.
+A control a user gives a value to is another tile than the one whose place it takes, drawn as an element of its own. A `button` or a `link` is patched into the other instead and keeps its focus, so a `Play` that becomes a `Pause` can be pressed again; which one it is counts only where the pass drew it anew. Two controls, before and after, are the same one when any of these holds:
+
+- They have the same `id=`.
+- They are bound to the same entry of the same slot.
+- They are **written alike**, which the compiler says by giving them one number, `written` in the tree ([§10.3.10](#_10-3-10-stable-tile-identity)). It compares the `bind=`, or, where there is none, the `value=` (a `radio`'s `selected=`, an `editable`'s text) and the `id=`, with each `$1` read as what the tile was given: `Field(first)` and `Field(last)` are two controls, though the tile writes `input(value=$1)` once. A control that shows nothing of the program's state, such as `input(placeholder="Search")`, a `button` or a `link`, is compared by all that is written in it, and in the calls of the tiles whose root it is.
+
+Written alike, two controls with no `bind=` are still not the same one when the value of their `id=` differs, and two radios when their `value=` does. A bound one stays the element it is as the entry a `[…]` in its `bind=` names moves, so `input(bind=rows[at].title)` does as `at` changes. In a row that a `for` draws, both depend on the `{key: …}`. A row that has one stays the row it is as its number moves, and neither the `id=` nor the entry counts, since either may be that number. In a row without one both count: a row patched to show another element of the list has another control in it.
 
 A `<select>` gets the focus back like the others, so the reorder / bailout paths leave it on the picker (its native open-dropdown state is unrecoverable here — that guarantee comes from the patch path in [§10.3.11](#_10-3-11-identity-preserving-reconciliation-190)).
 
@@ -268,8 +274,9 @@ A control with `auto-focus` that a pass brings on screen takes the focus over th
 The compiler↔runtime tile-tree contract carries an optional per-tile identity
 field for keyed reconcile (introduced in #187 as the diff kernel, wired end to
 end in #188), and beside it the mark of the siblings a `for` cannot tell apart,
-the place of a child that has no key, and the row of the list a node is drawn
-for:
+the place of a child that has no key, the row of the list a node is drawn
+for, and which of the controls the program writes a control is
+([§10.3.9](#_10-3-9-focus-restoration)):
 
 ```ts
 type TileNode = (/* … kind variants … */) & {
@@ -277,6 +284,7 @@ type TileNode = (/* … kind variants … */) & {
   readonly alike?: string;
   readonly place?: string;
   readonly row?: { readonly at: string; readonly shown: string };
+  readonly written?: number;
 };
 ```
 
