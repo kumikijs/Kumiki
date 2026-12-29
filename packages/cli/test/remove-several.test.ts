@@ -98,7 +98,7 @@ describe("removing several definitions as one op", () => {
     const { opId } = removeDefs(file, PAIR, false);
     const removed = read(file);
 
-    const restore = patchRevert(file, opId);
+    const restore = patchRevert(file, opId).opId;
     expect(read(file)).toBe(APART);
 
     patchRevert(file, restore);

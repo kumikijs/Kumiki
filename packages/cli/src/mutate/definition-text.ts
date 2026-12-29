@@ -23,7 +23,6 @@ import {
   spliceLines,
 } from "../store.ts";
 import { escapeRegExp } from "../text.ts";
-import type { PlacedError } from "./write-errors.ts";
 
 export function isDefinitionName(name: string): boolean {
   let tokens: Token[];
@@ -291,28 +290,35 @@ function undefinedRead({ ref: { layer, name } }: Read): string | undefined {
   return readsBuiltin(layer, name) ? `${FROM_BUILTIN[layer]} ${name}` : undefined;
 }
 
-const capture = (read: Read, was: string | undefined, would: string): string =>
-  `${read.from} names ${read.ref.name} at ${placeOf(read.pos)}, where it reads ${was ?? "no definition"} and would read ${would} instead`;
+/** Why a write that captures the name is refused. */
+export const captureProblem = ({
+  definition,
+  name,
+  pos,
+  was,
+  would,
+}: Omit<Capture, "was"> & { was: string | undefined }): string =>
+  `${definition} names ${name} at ${placeOf(pos)}, where it reads ${was ?? "no definition"} and would read ${would} instead`;
 
-/**
- * Why going from `before` to `after` would change what a definition reads whose text is the same in
- * both. `undefined` when every such name reads the same, reads nothing on one side, or is in a
- * definition with one of the errors `before` has, which the write repairs: `1 + random()` in an `Int` slot, once a `fn
- * random` returning one is added.
- */
-export function capturedRead(
-  before: Store,
-  after: Store,
-  errors: readonly PlacedError[],
-): string | undefined {
-  const broken = new Set(errors.map((e) => e.definition));
+/** A name that reads something else once a write is done, in a definition whose text it leaves. */
+export type Capture = {
+  /** The definition the name is in. */
+  definition: string;
+  name: string;
+  pos: Pos;
+  was: string;
+  would: string;
+};
+
+/** Every name going from `before` to `after` captures; none for one that reads nothing on one side. */
+export function capturesOf(before: Store, after: Store): Capture[] {
+  const captures: Capture[] = [];
   const had = buildDefIndex(before.program);
   const has = buildDefIndex(after.program);
   for (const old of before.defs) {
     const name = `${old.layer}.${old.name}`;
     const now = after.byQName.get(name);
-    if (!now || broken.has(name)) continue;
-    if (definitionText(before, old) !== definitionText(after, now)) continue;
+    if (!now || definitionText(before, old) !== definitionText(after, now)) continue;
     // One tree under both indexes, so a name is at the same position on both sides.
     const was = readsIn(name, referencesIn(old.def, had));
     const would = readsIn(name, referencesIn(old.def, has));
@@ -320,10 +326,16 @@ export function capturedRead(
       const from = was.get(pos)?.reads ?? undefinedRead(read);
       const to = would.get(pos)?.reads ?? undefinedRead(read);
       if (from === undefined || to === undefined || from === to) continue;
-      return capture(read, from, to);
+      captures.push({
+        definition: name,
+        name: read.ref.name,
+        pos: read.pos,
+        was: from,
+        would: to,
+      });
     }
   }
-  return undefined;
+  return captures;
 }
 
 /**
@@ -372,7 +384,13 @@ export function renameCapture(
     if (read.reads !== renamed || rewritten.has(key)) continue;
     const pos = unshifted(read.pos);
     const was = before.get(at(pos))?.reads ?? undefinedRead(read);
-    return capture({ ...read, pos }, was, renamed);
+    return captureProblem({
+      definition: read.from,
+      name: read.ref.name,
+      pos,
+      was,
+      would: renamed,
+    });
   }
   return undefined;
 }

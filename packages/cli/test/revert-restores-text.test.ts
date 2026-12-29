@@ -78,7 +78,7 @@ describe("patch revert of an op on definitions written by hand", () => {
     const opId = run(file);
     const written = read(file);
 
-    const revertId = patchRevert(file, opId);
+    const revertId = patchRevert(file, opId).opId;
     expect(read(file)).toBe(ORIGINAL);
 
     patchRevert(file, revertId);
@@ -92,7 +92,7 @@ describe("patch revert of an op on definitions written by hand", () => {
 
     for (const expected of [ORIGINAL, replaced, ORIGINAL, replaced]) {
       const replay = seed(read(file), "replay.kumiki");
-      opId = patchRevert(file, opId);
+      opId = patchRevert(file, opId).opId;
       expect(read(file)).toBe(expected);
 
       const ops = seed(`${JSON.stringify(lastOp(file))}\n`, "ops.jsonl");

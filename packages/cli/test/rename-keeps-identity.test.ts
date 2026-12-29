@@ -111,7 +111,7 @@ describe("history across a rename", () => {
     const file = seed("slot a : Int = 0\nslot b : Int = 1\ntile Show = text(b.show)\n");
     const { opId: cascade, removed } = removeDef(file, "slot.b", true);
     expect(removed).toEqual(["slot.b", "tile.Show"]);
-    const restore = patchRevert(file, cascade);
+    const restore = patchRevert(file, cascade).opId;
     const rename = renameDef(file, "tile.Show", "View").opId;
 
     expect(historyOf(file, "tile.View")).toEqual([cascade, restore, rename]);

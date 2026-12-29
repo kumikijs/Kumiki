@@ -1,7 +1,9 @@
 import { LexError, lex, type Token } from "@kumikijs/compiler";
 import { loadSource, requireSourceFile } from "../store.ts";
 import { withWriteLock } from "../write-lock.ts";
+import type { Committed } from "./commit.ts";
 import { assemble, bodyOf, nameSites, respell, splitQname } from "./definition-text.ts";
+import type { RevertReport } from "./edit-report.ts";
 import {
   type DefSpec,
   type LogOptions,
@@ -12,14 +14,17 @@ import {
 import { type Place, type RestoredDef, replaceText, restoreDefs } from "./restore.ts";
 import { addDefs, patchedLines, removeDef, removeSet, renameDef, replaceDef } from "./verbs.ts";
 
-export function patchRevert(path: string, opId: string, options: OpLogOptions = {}): string {
+export function patchRevert(path: string, opId: string, options: OpLogOptions = {}): RevertReport {
   requireSourceFile(path);
-  return withWriteLock(path, () => patchRevertLocked(path, opId, options));
+  return withWriteLock(path, () => {
+    const { opId: own, remaining } = patchRevertLocked(path, opId, options);
+    return { reverted: opId, opId: own, remaining };
+  });
 }
 
 // The verbs that log the revert, `replaceText` and `restoreDefs` among them, read the log again
 // under the same write lock, without `onSkipped`: a line they skip is the one already handed over here.
-function patchRevertLocked(path: string, opId: string, options: OpLogOptions): string {
+function patchRevertLocked(path: string, opId: string, options: OpLogOptions): Committed {
   const log = readOpLog(path, options);
   const idx = log.findIndex((e) => e["op-id"] === opId);
   if (idx === -1) throw new Error(`patch revert: op-id "${opId}" not found in log`);
@@ -46,13 +51,13 @@ function patchRevertLocked(path: string, opId: string, options: OpLogOptions): s
     case "add": {
       const added = [own, ...(target.with ?? []).map((d) => `${d.layer}.${d.name}`)];
       const [main, ...rest] = namesNow("added", added);
-      if (target.with === undefined) return removeDef(path, main!, false, undoing).opId;
-      return removeSet(path, [main!, ...rest], true, undoing).opId;
+      if (target.with === undefined) return removeDef(path, main!, false, undoing);
+      return removeSet(path, [main!, ...rest], true, undoing);
     }
     case "remove": {
       const placed = placedDefs(log, idx);
       if (placed !== undefined) return restoreDefs(path, placed, undoing);
-      return addDefs(path, removedDefs(log, idx, opId), undoing).opId;
+      return addDefs(path, removedDefs(log, idx, opId), undoing);
     }
     case "replace": {
       const prev = recordedPrev(target) ?? priorBody(log, idx, target.layer, target.name);
@@ -71,7 +76,7 @@ function patchRevertLocked(path: string, opId: string, options: OpLogOptions): s
     case "rename": {
       if (!target.newName) throw new Error("patch revert: rename op missing newName");
       const now = nameOf(`renamed ${own} to`, `${target.layer}.${target.newName}`);
-      return renameDef(path, now, target.name, undoing).opId;
+      return renameDef(path, now, target.name, undoing);
     }
     default:
       throw new Error(`patch revert: unsupported op kind "${target.op}"`);
@@ -275,11 +280,11 @@ function writeBack(
   qname: string,
   op: OpLogEntry,
   options: LogOptions,
-): string {
+): Committed {
   if ("text" in prev) {
     return replaceText(path, qname, textFor(prev, qname), textWritten(op, prev), options);
   }
-  return replaceDef(path, qname, bodyFor(prev, qname), options).opId;
+  return replaceDef(path, qname, bodyFor(prev, qname), options);
 }
 
 /** The text `op` wrote in place of the definition whose text was `prev`, as far as the log says. */

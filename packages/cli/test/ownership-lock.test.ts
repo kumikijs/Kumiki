@@ -179,7 +179,7 @@ describe("patch revert", () => {
   it("cannot revert a restoring add when a member of its set is locked by another agent", () => {
     asAgent("agent:b");
     const { opId } = removeDef(file, "slot.count", true);
-    const restoreId = patchRevert(file, opId);
+    const restoreId = patchRevert(file, opId).opId;
     lockDef(file, "agent:a", "reducer.inc");
     refusedUnchanged(
       () => patchRevert(file, restoreId),
