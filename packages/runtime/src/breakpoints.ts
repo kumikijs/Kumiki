@@ -2,10 +2,12 @@ import {
   type Band,
   type BreakpointsImpl,
   currentTheme,
+  getRenderingApp,
   mapOf,
   pickBaseValue,
   type ResponsivePick,
   type StyleDecl,
+  stylesOf,
   type Theme,
   type TileProps,
   tileStyleDecls,
@@ -103,8 +105,9 @@ export function bandRules(
 export const breakpointStyles: BreakpointsImpl = {
   apply(el, props, kind) {
     const { own, bands } = tileStyle(props, kind);
-    if (bands.length > 0) {
-      el.dataset.kumikiStyle = ruleSet("widths", JSON.stringify(bands), (name) =>
+    const styles = stylesOf(getRenderingApp());
+    if (styles && bands.length > 0) {
+      el.dataset.kumikiStyle = ruleSet(styles, "widths", JSON.stringify(bands), (name) =>
         bandRules(bands, name, importantCss),
       );
     } else if (el.dataset.kumikiStyle !== undefined) delete el.dataset.kumikiStyle;

@@ -620,6 +620,8 @@ export type MountOptions = Partial<CoreParts> & {
   providers?: Record<string, CapabilityProvider>;
   styleRoot?: Document | ShadowRoot;
   styleHost?: HTMLElement;
+  /** The nonce the page's Content-Security-Policy has for the `<style>`s the runtime writes. */
+  nonce?: string;
   router?: "history" | "memory";
   /** Initial path for the memory router (default `"/"`). Ignored in history mode. */
   initialPath?: string;

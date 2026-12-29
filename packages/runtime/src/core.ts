@@ -92,7 +92,13 @@ export {
   type StyleDecl,
   tileStyleDecls,
 } from "./core/style.ts";
-export { type AppStyles, drawnBy, ensureStyleNode, stylesOf } from "./core/style-root.ts";
+export {
+  type AppStyles,
+  drawnBy,
+  ensureStyleNode,
+  stylesOf,
+  writeSheet,
+} from "./core/style-root.ts";
 export { currentTheme, mapWeight, tokenRef } from "./core/theme.ts";
 export { theming } from "./core/theming.ts";
 export { isPlainDataBag } from "./core/tile-equality.ts";

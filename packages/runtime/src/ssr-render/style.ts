@@ -2,6 +2,7 @@ import { bandRules, tileStyle } from "../breakpoints.ts";
 import type { StyleDecl, TileNode, TileProps } from "../core.ts";
 import { ruleName } from "../style-rules.ts";
 import { FIELDSET_RESET } from "../tiles/input/fieldset.ts";
+import { VERTICAL_DIVIDER } from "../tiles-layout.ts";
 
 const COVER_PARENT: StyleDecl[] = [
   ["top", "0"],
@@ -44,11 +45,8 @@ function baseDecls(node: TileNode): StyleDecl[] {
     case "drawer":
     case "popover":
       return surfaceDecls(node.kind, node.open, node.side);
-    case "toast":
-      return [
-        ["padding", "8px 12px"],
-        ["border-radius", "6px"],
-      ];
+    case "divider":
+      return node.props?.orientation === "vertical" ? VERTICAL_DIVIDER : [];
     default:
       // A kind whose renderer paints nothing of its own. New kinds land here
       // by default, so a renderer that starts painting a base style diverges

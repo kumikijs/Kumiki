@@ -126,6 +126,59 @@ ${app(`tile App = page(
   expect(r.x).toBeCloseTo(l.right + 16 + 1 + 16, 0);
 });
 
+test("a divider with a width is placed by the column, and one in a row takes the room that is left", async ({
+  page,
+}) => {
+  await open(
+    page,
+    app(`tile App = column(
+    column(text("above"), divider() {w: 80, id: "short"}, text("below")) {id: "centred", align: "center"},
+    row(text("sign in with a password"), divider() {id: "between"}, text("or")) {id: "row"})`),
+  );
+  const [column, short] = [await boxOf(page, "#centred"), await boxOf(page, "#short")];
+  expect(short.width).toBe(80);
+  expect(short.x - column.x).toBeCloseTo(column.right - short.right, 0);
+  const [row, between] = [await boxOf(page, "#row"), await boxOf(page, "#between")];
+  const words = await page
+    .locator("#row span")
+    .evaluateAll((all) => all.map((el) => [el.getBoundingClientRect().width, el.scrollWidth]));
+  expect(words.map(([width = 0, needed = 0]) => Math.ceil(width) >= needed)).toEqual([true, true]);
+  const text = words.reduce((sum, [width = 0]) => sum + width, 0);
+  expect(between.width).toBeCloseTo(row.width - text, 0);
+});
+
+for (const [name, reset] of [
+  ["Tailwind's", "* { border: 0 solid } hr { height: 0; color: inherit; border-top-width: 1px }"],
+  ["normalize.css's", "hr { box-sizing: content-box; height: 0; overflow: visible }"],
+  ["Bootstrap's", "hr { margin: 1rem 0; color: inherit; border: 0; border-top: 1px solid }"],
+] as const) {
+  test(`a vertical divider is a line as high as its row under ${name} reset`, async ({ page }) => {
+    await open(
+      page,
+      app(
+        `tile App = row(text("L"), divider() {orientation: "vertical", id: "line", color: "danger"}, text("R")) {h: 50}`,
+      ),
+    );
+    await page.addStyleTag({ content: reset });
+    const line = await page.locator("#line").evaluate((el) => {
+      const { borderLeftWidth, borderLeftStyle, borderTopWidth, marginTop } = getComputedStyle(el);
+      const { height } = el.getBoundingClientRect();
+      return {
+        height: height + 2 * Number.parseFloat(marginTop),
+        borderLeftWidth,
+        borderLeftStyle,
+        borderTopWidth,
+      };
+    });
+    expect(line).toEqual({
+      height: 50,
+      borderLeftWidth: "1px",
+      borderLeftStyle: "solid",
+      borderTopWidth: "0px",
+    });
+  });
+}
+
 for (const side of ["top", "bottom", "left", "right"] as const) {
   test(`a popover stands at the ${side} of the tile it is written in, and moves nothing`, async ({
     page,

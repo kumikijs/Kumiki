@@ -6,6 +6,7 @@ import {
   propStyleDecls,
   type ResponsivePick,
   type StyleDecl,
+  stylesOf,
   type TileProps,
 } from "./core.ts";
 import { importantCss, ruleSet } from "./style-rules.ts";
@@ -45,7 +46,8 @@ export function applyStateStyles(
   props: TileProps | undefined,
   kind: string,
 ): void {
-  const widths = getRenderingApp()?._breakpoints;
+  const app = getRenderingApp();
+  const widths = app?._breakpoints;
   const blocks: [selector: string, bands: Band[]][] = [];
   for (const state of STATES) {
     const block = props?.[`:${state}`];
@@ -60,10 +62,11 @@ export function applyStateStyles(
     const styling = bands.filter(({ decls }) => decls.length > 0);
     if (selector !== null && styling.length > 0) blocks.push([selector, styling]);
   }
-  if (blocks.length > 0) {
+  const styles = stylesOf(app);
+  if (styles && blocks.length > 0) {
     // One set to all the blocks of a tile, so that the order of the states holds inside it, whichever
     // other tile is styled by some of the same blocks.
-    el.dataset.kumikiState = ruleSet("states", JSON.stringify(blocks), (name) =>
+    el.dataset.kumikiState = ruleSet(styles, "states", JSON.stringify(blocks), (name) =>
       blocks
         .flatMap(([selector, bands]) =>
           bands.map((band) => {
