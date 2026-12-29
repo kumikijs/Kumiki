@@ -1,5 +1,12 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { describeBundle, patchApply, patchRevert, readOpLog } from "@kumikijs/cli";
+import {
+  describeBundle,
+  patchApply,
+  patchApplyFile,
+  patchRevert,
+  readOpLog,
+  replaceDef,
+} from "@kumikijs/cli";
 import { describe, expect, it } from "vitest";
 import { runCli, SPAWN } from "./helpers/cli.ts";
 import { APP_A, read, seed } from "./helpers/files.ts";
@@ -159,6 +166,27 @@ describe("a bundle on a program that has errors", () => {
       expect.stringMatching(/^ {2}already there: E0201 at 2:\d+ in slot\.b: /),
     ]);
   });
+});
+
+it("reads a bundle that starts with a byte order mark", () => {
+  const file = seed(COUNTER);
+  const ops = `${file}.ops`;
+  writeFileSync(ops, `\uFEFF${JSON.stringify(toBool)}\n${JSON.stringify(toggle)}\n`);
+  expect(patchApplyFile(file, ops).edits).toHaveLength(2);
+});
+
+it("kumiki patch revert lists the errors that are there still", SPAWN, () => {
+  const file = seed(TWO_WRONG);
+  const { opId } = replaceDef(file, "slot.a", "Int = 1");
+  const { stdout, code } = runCli(["patch", "revert", file, opId]);
+  expect(code).toBe(1);
+  expect(stdout).toBe("");
+  const other = replaceDef(file, "slot.b", 'Int = "z"').opId;
+  expect(runCli(["patch", "revert", file, other]).stdout.split("\n")).toEqual([
+    expect.stringMatching(new RegExp(`^reverted ${other} {2}\\(op_\\w+\\)$`)),
+    expect.stringMatching(/^ {2}already there: E0201 at 2:16 in slot\.b: /),
+    "",
+  ]);
 });
 
 it("kumiki patch apply reads the bundle from a file, and says which line is no JSON", SPAWN, () => {

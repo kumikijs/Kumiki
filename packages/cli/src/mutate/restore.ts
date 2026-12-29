@@ -3,7 +3,7 @@ import { readProgram } from "@kumikijs/compiler/node";
 import { homeFile, joinLines, loadSource, type Store, spliceLines } from "../store.ts";
 import { withWriteLock } from "../write-lock.ts";
 import { programFile } from "../write-program.ts";
-import { onDisk } from "./commit.ts";
+import { type Committed, onDisk } from "./commit.ts";
 import { appended, bodyOf, withText } from "./definition-text.ts";
 import { enforceLock } from "./locks.ts";
 import type { DefSpec, LogOptions } from "./op-log.ts";
@@ -34,7 +34,7 @@ export function replaceText(
   text: string,
   wrote: string | undefined,
   options: LogOptions,
-): string {
+): Committed {
   enforceLock(path, qname);
   return withWriteLock(path, () => {
     enforceLock(path, qname);
@@ -51,7 +51,7 @@ export function replaceText(
         : end;
     const prev = store.source.slice(start, to).split(/\r?\n/).join("\n");
     const next = withText(store, { ...entry, range: { ...entry.range, end: to } }, text);
-    const { opId } = draft.commit(next, {
+    return draft.commit(next, {
       verb: "replace",
       op: (written) => {
         const now = written.byQName.get(qname);
@@ -63,7 +63,6 @@ export function replaceText(
       },
       only: qname,
     });
-    return opId;
   });
 }
 
@@ -77,7 +76,7 @@ export function restoreDefs(
   path: string,
   defs: readonly [RestoredDef, ...RestoredDef[]],
   options: LogOptions,
-): string {
+): Committed {
   const [main, ...rest] = defs;
   const qname = `${main.layer}.${main.name}`;
   enforceLock(path, qname);
@@ -95,7 +94,7 @@ export function restoreDefs(
       const file = files.get(d);
       return { layer, name, body, ...(file === undefined ? {} : { file }) };
     };
-    const { opId } = onDisk(path, options).commit(next, {
+    return onDisk(path, options).commit(next, {
       verb: "add",
       op: () => ({
         op: "add",
@@ -103,7 +102,6 @@ export function restoreDefs(
         ...(rest.length > 0 ? { with: rest.map(spec) } : {}),
       }),
     });
-    return opId;
   });
 }
 

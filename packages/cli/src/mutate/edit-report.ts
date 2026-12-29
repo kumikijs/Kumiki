@@ -38,6 +38,13 @@ export function describeEdit(report: EditReport): string {
   return [describeOp(report), ...errorLines("already there", report.remaining)].join("\n");
 }
 
+/** What reverting an op did: the op it is itself, and the errors it leaves. */
+export type RevertReport = Committed & { reverted: string };
+
+/** The report of a revert as `kumiki` prints it. */
+export const describeRevert = ({ reverted, opId, remaining }: RevertReport): string =>
+  [`reverted ${reverted}  (${opId})`, ...errorLines("already there", remaining)].join("\n");
+
 /** What a bundle did, as `kumiki` and the MCP tools print it. */
 export function describeBundle({ edits, remaining }: BundleReport): string {
   return [

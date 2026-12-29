@@ -3,7 +3,7 @@ import { CapabilityManifestError, resolveCapabilityManifest } from "@kumikijs/co
 import { definitionText, load, loadSource, type Store } from "../store.ts";
 import { messageOf } from "../text.ts";
 import { writeProgram } from "../write-program.ts";
-import { capturedRead } from "./definition-text.ts";
+import { captureProblem, capturesOf } from "./definition-text.ts";
 import { lockViolation } from "./locks.ts";
 import {
   appendOps,
@@ -16,6 +16,7 @@ import {
 import {
   type BlamedError,
   compareErrors,
+  type ErrorChange,
   errorLines,
   errorsOf,
   type PlacedError,
@@ -68,8 +69,10 @@ export function onDisk(path: string, options: LogOptions): Draft {
       const strays = strayChange(before, after, only);
       if (strays !== undefined) throw rejected(strays);
       const renames = renamed === undefined ? [] : [renamed];
-      const { captured, added, remaining } = programChange(before, after, capabilities, renames);
-      if (captured !== undefined) throw rejected(captured);
+      const { added, remaining, ended } = programChange(before, after, capabilities, renames);
+      const mended = new Set(ended.map((e) => e.definition));
+      const captured = capturesOf(before, after).find((c) => !mended.has(c.definition));
+      if (captured !== undefined) throw rejected(captureProblem(captured));
       if (added.length > 0) throw rejected(validationFailure(added, remaining));
       const locked = touchedLock(path, before, after);
       if (locked !== undefined) throw rejected(locked);
@@ -78,9 +81,12 @@ export function onDisk(path: string, options: LogOptions): Draft {
       return { opId: record.id, remaining };
     },
     log(op) {
-      const record = opRecord(op, load(path));
+      const capabilities = capabilitiesFor(path, (why) => new Error(`${op.op} rejected: ${why}`));
+      const store = load(path);
+      const { remaining } = programChange(store, store, capabilities, []);
+      const record = opRecord(op, store);
       appendOps(path, [record], options);
-      return { opId: record.id, remaining: [] };
+      return { opId: record.id, remaining };
     },
   };
 }
@@ -116,16 +122,16 @@ export function strayChange(
   return others.length > 0 ? `writing ${only} would change ${others.join(", ")} too` : undefined;
 }
 
-/** What going from `before` to `after` does to the program as a whole. */
+/** What going from `before` to `after` does to the errors of the program. */
 export function programChange(
   before: Store,
   after: Store,
   capabilities: RegisteredCapabilities,
   renamed: readonly Renamed[],
-): { captured: string | undefined; added: PlacedError[]; remaining: PlacedError[] } {
+): ErrorChange {
   const had = errorsOf(before, capabilities);
-  const has = errorsOf(after, capabilities);
-  return { captured: capturedRead(before, after, had), ...compareErrors(had, has, renamed) };
+  const has = after === before ? had : errorsOf(after, capabilities);
+  return compareErrors(had, has, renamed);
 }
 
 const ofErrors = (n: number): string => `${n} error${n === 1 ? "" : "s"}`;

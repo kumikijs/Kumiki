@@ -3,6 +3,7 @@ import {
   addDef,
   editDef,
   load,
+  patchApply,
   patchApplyFile,
   patchRevert,
   readOpLog,
@@ -23,6 +24,9 @@ tile App = column(Go, text(roll.show))
 ${APP_A}`;
 
 const DICE = "fn dice() -> Float = 0.5\n";
+
+const CAPTURE =
+  "reducer.go names random at 2:40, where it reads the builtin random and would read fn.random instead";
 
 const captured = (verb: string, at: string): string =>
   `${verb} rejected: reducer.go names random at ${at}, where it reads the builtin random and would read fn.random instead`;
@@ -113,7 +117,72 @@ ${APP_A}`,
       ops,
       `${add("slot", "x", "Int = 0")}\n${add("fn", "random", "() -> Float = 0.5")}\n`,
     );
-    expect(() => patchApplyFile(file, ops)).toThrowError(captured("patch apply", "2:40"));
+    expect(() => patchApplyFile(file, ops)).toThrowError(
+      `patch apply rejected: op 2 (add fn.random): ${CAPTURE}`,
+    );
+    expect(read(file)).toBe(source);
+  });
+
+  const addRandom = { op: "add", layer: "fn", name: "random", body: "() -> Float = 0.5" };
+  const inGo = { layer: "reducer", name: "go" };
+  const respellRoll = { op: "edit", ...inGo, patch: { find: "roll :=", replace: "roll  :=" } };
+
+  it.each<[string, readonly unknown[], string]>([
+    [
+      "a rename has respelled the definition",
+      [{ op: "rename", layer: "slot", name: "roll", newName: "cast" }, addRandom],
+      "op 2 (add fn.random): reducer.go names random at 2:40",
+    ],
+    [
+      "a rename has renamed the definition",
+      [{ op: "rename", ...inGo, newName: "throw" }, addRandom],
+      "op 2 (add fn.random): reducer.throw names random at 2:43",
+    ],
+    [
+      "an edit has changed the definition elsewhere",
+      [respellRoll, addRandom],
+      "op 2 (add fn.random): reducer.go names random at 2:41",
+    ],
+    [
+      "a later rename spells the call as another fn's",
+      [addRandom, { op: "rename", layer: "fn", name: "random", newName: "dice" }],
+      "op 1 (add fn.random): reducer.go names random at 2:40",
+    ],
+  ])("patch apply is refused when %s", (_, ops, message) => {
+    const file = seed(rolls());
+    expect(() => patchApply(file, ops)).toThrowError(`patch apply rejected: ${message}, where it`);
+    expect(read(file)).toBe(rolls());
+  });
+
+  it.each<[string, readonly unknown[], string]>([
+    [
+      "a later op writes the definition",
+      [addRandom, { op: "replace", ...inGo, body: "on=ui.click(Go) do= roll := random() + 1.0" }],
+      "random()",
+    ],
+    [
+      "an op writes the call before the fn it is for",
+      [{ op: "edit", ...inGo, patch: { find: "1.0", replace: "random()" } }, addRandom],
+      "1.0",
+    ],
+    [
+      "an op adds the definition before the fn it calls",
+      [{ op: "add", layer: "slot", name: "first", body: "Float = random()" }, addRandom],
+      "1.0",
+    ],
+  ])("patch apply writes it when %s", (_, ops, call) => {
+    const file = seed(rolls("", call));
+    patchApply(file, ops);
+    expect(errorsIn(file)).toEqual([]);
+  });
+
+  it("is refused in a definition with an error the edit does not end", () => {
+    const source = rolls("slot n : Int = 0\n", 'random()\n  n := "oops"');
+    const file = seed(source);
+    expect(errorsIn(file)).toEqual(["E0201"]);
+    expect(() => addDef(file, "fn", "random", "() -> Float = 0.5")).toThrowError(
+      captured("add", "3:40"),
+    );
     expect(read(file)).toBe(source);
   });
 

@@ -2,8 +2,10 @@ export { type BundleReport, patchApply, patchApplyFile } from "./mutate/bundle.t
 export {
   describeBundle,
   describeEdit,
+  describeRevert,
   type EditReport,
   type RemovedNames,
+  type RevertReport,
 } from "./mutate/edit-report.ts";
 export { viewHash } from "./mutate/hash.ts";
 export { patchRevert, viewHistory } from "./mutate/history.ts";

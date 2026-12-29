@@ -37,7 +37,7 @@ const cascadeFixture = (): { file: string; removeId: string } => {
 /** The cascade fixture after its restore: all four definitions back, one `add` with `with`. */
 const restoredFixture = (): { file: string; removeId: string; restoreId: string } => {
   const { file, removeId } = cascadeFixture();
-  const restoreId = patchRevert(file, removeId);
+  const restoreId = patchRevert(file, removeId).opId;
   return { file, removeId, restoreId };
 };
 
@@ -55,7 +55,7 @@ describe("patch revert of a cascade", () => {
     const { file, removeId } = cascadeFixture();
     const before = readOpLog(file).length;
 
-    const revertId = patchRevert(file, removeId);
+    const revertId = patchRevert(file, removeId).opId;
 
     const log = readOpLog(file);
     expect(log).toHaveLength(before + 1);
@@ -146,7 +146,7 @@ describe("patch revert of a cascade", () => {
     const { file, restoreId } = restoredFixture();
     replaceDef(file, "tile.Show", 'text("x")');
 
-    const revertId = patchRevert(file, restoreId);
+    const revertId = patchRevert(file, restoreId).opId;
 
     expect(qnames(file)).toEqual(["slot.a"]);
     const op = readOpLog(file).find((e) => e["op-id"] === revertId)!;
@@ -179,7 +179,7 @@ describe("patch revert of a cascade", () => {
     const { file, restoreId } = restoredFixture();
     renameDef(file, "tile.Page", "Home");
 
-    const revertId = patchRevert(file, restoreId);
+    const revertId = patchRevert(file, restoreId).opId;
 
     expect(qnames(file)).toEqual(["slot.a"]);
     const op = readOpLog(file).find((e) => e["op-id"] === revertId)!;
@@ -253,7 +253,7 @@ describe("patch apply of cascade ops", () => {
   it("replays the restore op on the state it was made from", () => {
     const { file, removeId } = cascadeFixture();
     const afterCascade = snapshot(file);
-    const restoreId = patchRevert(file, removeId);
+    const restoreId = patchRevert(file, removeId).opId;
     const restore = readOpLog(file).find((e) => e["op-id"] === restoreId)!;
     // Put the file back as it was after the cascade, without reverting anything.
     writeFileSync(file, afterCascade.source);
@@ -270,7 +270,7 @@ describe("patch apply of cascade ops", () => {
     const { file, restoreId } = restoredFixture();
     replaceDef(file, "tile.Show", 'text("x")');
     const beforeRevert = snapshot(file);
-    const revertId = patchRevert(file, restoreId);
+    const revertId = patchRevert(file, restoreId).opId;
     const removal = readOpLog(file).find((e) => e["op-id"] === revertId)!;
     writeFileSync(file, beforeRevert.source);
     writeFileSync(logPath(file), beforeRevert.log);
