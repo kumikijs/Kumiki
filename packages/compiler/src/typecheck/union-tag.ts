@@ -1,5 +1,12 @@
 import { VARIANT_TAG_FIELD } from "@kumikijs/runtime/variant-tag";
-import { recordFieldType, typeToString, unaliasType } from "../assignable.ts";
+import {
+  isUndecided,
+  recordFieldType,
+  substituteType,
+  typeToString,
+  unaliasType,
+  unknownType,
+} from "../assignable.ts";
 import type { Pos, TypeDef } from "../ast.ts";
 import type { KumikiError, SymbolTable } from "./context.ts";
 
@@ -25,12 +32,14 @@ export function checkUnionTag(def: TypeDef, sym: SymbolTable, errors: KumikiErro
     refuse(`tag=${JSON.stringify(key)} on "${def.name}" ${why}`, pos);
     return;
   }
+  // A parameter is no type of its name the program has.
+  const params = new Map(def.params.map((p) => [p, unknownType(def.pos)]));
   for (const variant of def.body.variants) {
     const [carried, ...more] = variant.payloads;
     if (carried === undefined) continue;
-    const record = more.length === 0 ? unaliasType(carried, sym) : null;
+    const record = more.length === 0 ? unaliasType(substituteType(carried, params), sym) : null;
     // A name that is no type is reported where it is written.
-    if (record?.kind === "TypeRef" && !def.params.includes(record.name)) continue;
+    if (record?.kind === "TypeRef" && !isUndecided(record)) continue;
     if (record?.kind === "TypeRecord") {
       if (recordFieldType(record, key) === null) continue;
       refuse(

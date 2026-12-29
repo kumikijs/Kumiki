@@ -16,6 +16,8 @@ type Mixed     = Pair(Role, Int) | Lone
 type Maybe     = Some(Role) | None
 type Health    = Some(Int) | Other
 type Sent      = Json(Role) | Later | Empty
+type Fan(A)    = {v: A, kids: List(Fan(List(A))), more: List(Fan(Set(A))), role: Role}
+type Twice(A)  = {v: Option(A), next: Option(Twice(Tuple(A, A)))}
 type Person    = {id: Int, nick: Option(Text), role: Role}
 type Node      = {v: Int, next: Option(Node), role: Role}
 type Nest(A)   = {v: A, next: Option(Nest(List(A)))}
@@ -271,10 +273,61 @@ describe("the body an HTTP effect sends", () => {
     ]);
   });
 
+  // `JSON.stringify` writes each as `null`, which is how a `None` is sent.
+  it.each([
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+  ])("keeps the tag of a Some that holds %d", async (n) => {
+    const kept = { _tag: "Some", _0: n };
+    expect(await written("Option(Float)", some(n))).toStrictEqual(kept);
+    expect(await sent("in=Map(Text, Text) map-request=$1", { body: some(n) })).toStrictEqual(kept);
+  });
+
+  it("names a variant by its tag alone, whatever else its record holds", async () => {
+    const circle = { _tag: "Circle", _0: { r: 1, type: "round" } };
+    const json = await written("Shape", circle);
+    expect(json).toStrictEqual({ type: "Circle", r: 1 });
+    expect(Object.keys(json as object)).toEqual(["type", "r"]);
+  });
+
+  it("is the Json of what a Some holds, whose tag a body may have too", async () => {
+    const clauses = 'in=Option(Sent) map-request={url: "/", body: $1}';
+    expect(await sent(clauses, some({ _tag: "Json", _0: admin }))).toStrictEqual({
+      _tag: "Json",
+      _0: { _tag: "Json", _0: "Admin" },
+    });
+    expect(await sent(clauses, some({ _tag: "Later" }))).toBe("Later");
+    expect(await sent(clauses, none)).toBeNull();
+  });
+
   it("is left out where the request has none", async () => {
     expect(await sent('in=Unit map-request={url: "/"}', null)).toBeUndefined();
     expect(await sent("in={url: Text}", { url: "/" })).toBeUndefined();
     expect(await sent("in=Map(Text, Text)", { url: "/" })).toBeUndefined();
+  });
+});
+
+describe("a generic that applies itself to a growing argument", () => {
+  it("is written and read along two branches, the nearest levels of each", async () => {
+    const leaf = { v: [], kids: [], more: [], role: admin };
+    const value = { v: 1, kids: [leaf], more: [{ ...leaf, v: {}, kids: [leaf] }], role: admin };
+    const json = await written("Fan(Int)", value);
+    const sentLeaf = { ...leaf, role: "Admin" };
+    expect(json).toStrictEqual({
+      v: 1,
+      kids: [sentLeaf],
+      more: [{ ...sentLeaf, v: {}, kids: [sentLeaf] }],
+      role: "Admin",
+    });
+    expect(await read("Fan(Int)", json)).toStrictEqual(ok(value));
+  });
+
+  it("is written and read where its argument doubles at each level", async () => {
+    const value = { v: some(1), next: some({ v: some([1, 2]), next: none }) };
+    const json = { v: 1, next: { v: [1, 2], next: null } };
+    expect(await written("Twice(Int)", value)).toStrictEqual(json);
+    expect(await read("Twice(Int)", json)).toStrictEqual(ok(value));
   });
 });
 

@@ -99,6 +99,7 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0244` | no | The attribute's name is one the page's stylesheet or tests select by, so only the author can choose another. |
 | `E0248` | no | Which key the JSON holds the tag under, and what the record around a payload calls it, is what the API decides. |
 | `E0249` | no | Which value stands for an absent one is user intent. |
+| `E0250` | no | Which of the types the value was meant to be is user intent. |
 | `E0220` | no | The fallback's `in=` is fixed, but whether its body reads the panic the way `PanicInfo` gives it is user intent. |
 | `E0210` | no | Adding type arguments requires synthesizing user-intent — outside static repair. |
 | `E0003` | no | Synthesizing an entry point means choosing a root tile, a route table and a capability set — user intent, not static repair. |
@@ -2023,6 +2024,22 @@ type Todo = {id: Text, title: Text where nonempty = ""}
 It is reported at the default. One that is computed, such as a `fn` call, is held to the predicate as it is read.
 
 **Fix**: Write a value the predicate takes, `title: Text where nonempty = "untitled"`. When no value stands for an absent one, declare the field an `Option`, which is read as `None` without a default.
+
+### E0250 `undecided-json`
+
+An HTTP effect sends a value that is of two types, and JSON writes it in one form for the first and in another for the second ([The JSON of a value](./http.md#the-json-of-a-value)): `None` in `Json({level: None})` is `null` for an `Option` and `"None"` for the program's own `type Level = None | Rough`. It is reported for a variant written in a body that two unions declare, and for a value that may be of either of two unions alike but for their `tag=`, such as an item of `let both = [a, b] in both`.
+
+> `JSON writes "None" one way for Option and another for Level, and nothing here says which it is: build it in a fn whose result type is the one meant (see docs/spec/http.md)`
+
+```kumiki fragment
+type Level = None | Rough
+fn noLevel() -> Level = None
+
+effect save cap=http.post in=Unit out=Result(Unit, HttpError)
+    map-request={url: "/levels", body: Json({level: noLevel()})}    # sends {"level": "None"}
+```
+
+**Fix**: Take the value from a type that says which it is: a `fn` with that result type, or a field of the effect's `in=`. Write a list of two unions' values out in the body, `Json([a, b])`, where each item goes by its own type.
 
 ## E03xx — Capabilities and Purity
 
