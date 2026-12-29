@@ -29,6 +29,7 @@ import {
   propValue,
 } from "./selector.ts";
 import { holdVolatile, readsVolatile } from "./volatile-tiles.ts";
+import { controlWrittenAs, letStandFor, writtenAs } from "./written.ts";
 
 export function genTile(tile: TileDef, gen: GenCtx): string {
   const ctx = makeEvalCtx(gen, new Set(tile.in ? ["$1"] : []));
@@ -226,6 +227,7 @@ export function tileExprJs(
       const inner = childCtx(ctx);
       const bind = declareBind(inner, t.bind);
       if (readsVolatile(t.iter, ctx)) holdVolatile(inner, [t.bind]);
+      letStandFor(inner, t.bind, writtenAs(["each", writtenAs(t.iter, ctx)], ctx));
       const { name, id } = nameOf(namesIn(gen).loops, t);
       const key: ImplicitKey = { js: `__fk${id}`, read: false };
       const body = tileExprJs(t.body, gen, inner, enclosingTiles, key, root);
@@ -242,16 +244,16 @@ export function tileExprJs(
     case "TileMatch": {
       gen.usedTiles.add("text");
       const ofVolatile = readsVolatile(t.scrutinee, ctx);
+      const matched = writtenAs(t.scrutinee, ctx);
       return matchValueJs(
         jsOfExpr(t.scrutinee, ctx),
         t.arms,
         ctx,
         (arm, inner) => {
-          if (ofVolatile) {
-            holdVolatile(
-              inner,
-              patternBinds(arm.pattern).map((b) => b.name),
-            );
+          const binds = patternBinds(arm.pattern).map((b) => b.name);
+          if (ofVolatile) holdVolatile(inner, binds);
+          for (const bind of binds) {
+            letStandFor(inner, bind, writtenAs([matched, arm.pattern, bind], ctx));
           }
           return tileExprJs(arm.body, gen, inner, enclosingTiles, implicitKey, root);
         },
@@ -300,14 +302,14 @@ function bindFields(bindInfo: Pick<BindInfo, "root" | "path" | "pathJs">): strin
   return fields;
 }
 
-function toggleJs(
-  kind: "check" | "switch",
-  t: TileExpr & { kind: "TileCall" },
-  ctx: EvalCtx,
-  propsObj: string,
-): string {
+const controlFields = (t: TileExpr & { kind: "TileCall" }, ctx: EvalCtx): string[] => [
+  `kind: ${JSON.stringify(t.name)}`,
+  `written: ${controlWrittenAs(t, ctx)}`,
+];
+
+function toggleJs(t: TileExpr & { kind: "TileCall" }, ctx: EvalCtx, propsObj: string): string {
   const bindInfo = extractBindPath(propValue(t, "bind", ctx), ctx);
-  const fields = [`kind: ${JSON.stringify(kind)}`];
+  const fields = controlFields(t, ctx);
   if (bindInfo) {
     fields.push(...bindFields(bindInfo), `checked: !!(${bindInfo.read})`);
   } else {
@@ -469,7 +471,7 @@ function tileCallJs(
         return `({ ${fields.join(", ")} })`;
       }
       case "input": {
-        const fields: string[] = [`kind: "input"`];
+        const fields = controlFields(t, ctx);
         const bindExpr = prop("bind");
         const bindInfo = extractBindPath(bindExpr, ctx);
         field(fields, "placeholder");
@@ -502,7 +504,7 @@ function tileCallJs(
         return `({ ${fields.join(", ")} })`;
       }
       case "textarea": {
-        const fields: string[] = [`kind: "textarea"`];
+        const fields = controlFields(t, ctx);
         const bindInfo = extractBindPath(prop("bind"), ctx);
         field(fields, "placeholder");
         field(fields, "id");
@@ -517,9 +519,9 @@ function tileCallJs(
       }
       case "check":
       case "switch":
-        return toggleJs(name, t, ctx, propsObj);
+        return toggleJs(t, ctx, propsObj);
       case "select": {
-        const fields: string[] = [`kind: "select"`];
+        const fields = controlFields(t, ctx);
         const bindInfo = extractBindPath(prop("bind"), ctx);
         if (bindInfo) {
           fields.push(...bindFields(bindInfo), `value: ${bindInfo.read}`);
@@ -533,7 +535,7 @@ function tileCallJs(
         return `({ ${fields.join(", ")} })`;
       }
       case "radio": {
-        const fields: string[] = [`kind: "radio"`];
+        const fields = controlFields(t, ctx);
         const bindInfo = extractBindPath(prop("bind"), ctx);
         // The group is the `<input>`'s `name`, so `name` spells it too; `group` wins when both are written (W0217).
         const group = propJs("group") ?? propJs("name");
@@ -648,7 +650,7 @@ function tileCallJs(
         return `({ ${fields.join(", ")} })`;
       }
       case "slider": {
-        const fields: string[] = [`kind: "slider"`];
+        const fields = controlFields(t, ctx);
         const bindInfo = extractBindPath(prop("bind"), ctx);
         field(fields, "min");
         field(fields, "max");
@@ -683,7 +685,7 @@ function tileCallJs(
         return `({ ${fields.join(", ")} })`;
       }
       case "editable": {
-        const fields: string[] = [`kind: "editable"`];
+        const fields = controlFields(t, ctx);
         const bindInfo = extractBindPath(prop("bind"), ctx);
         if (bindInfo) {
           fields.push(...bindFields(bindInfo), `text: ${showJs(bindInfo.read, undefined, gen)}`);
@@ -728,6 +730,7 @@ function userTileCallJs(
     const written = callSiteProps(t, ctx, turnOf(t, gen));
     const bodyCtx = addBind(inner, "$1");
     if (readsVolatile(v as Expr, ctx)) holdVolatile(bodyCtx, ["$1"]);
+    letStandFor(bodyCtx, "$1", writtenAs(v, ctx));
     const bodyJs = lowerBody(bodyCtx);
     const propsJs = written(root.wired);
     const bind = `const ${bindRef(bodyCtx, "$1")} = _arg;`;

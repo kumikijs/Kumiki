@@ -123,6 +123,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     keyedByPlace: keyedByPlace(tileNamed),
     holdsKeys: holdsKeys(tileNamed),
     isAnimated: isAnimated(tileNamed),
+    written: new Map(),
   };
 
   const lines: string[] = [];

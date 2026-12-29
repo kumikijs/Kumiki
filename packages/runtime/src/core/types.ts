@@ -176,6 +176,8 @@ export type TileNode = (
   readonly place?: string;
   /** For a node a `for` keys: the row of the loop's list it is, and what the loop shows of it. */
   readonly row?: { readonly at: string; readonly shown: string };
+  /** Which of the controls the program writes it is: one number for all that are written alike. */
+  readonly written?: number;
 };
 
 export type TileProps = Record<string, unknown> & {

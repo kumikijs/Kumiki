@@ -30,6 +30,8 @@ export type GenCtx = {
   keyedByPlace: KeyedByPlace;
   holdsKeys: HoldsKeys;
   isAnimated: IsAnimated;
+  /** The number of each thing the program writes that one was asked for (filled during generation). */
+  written: Map<string, number>;
   expectedTree?: boolean;
 };
 
@@ -45,6 +47,8 @@ export type EvalCtx = {
   pendingWrites?: PendingWrites;
   /** Of the names in scope, those that hold something of a `volatile` slot. */
   volatileBinds?: ReadonlySet<string>;
+  /** In a tile, the number of what each name in scope stands for. */
+  standsFor?: ReadonlyMap<string, number>;
 };
 
 export type PendingWrites = ReadonlySet<string> | undefined;
@@ -62,6 +66,7 @@ export function makeEvalCtx(
 export function childCtx(ctx: EvalCtx): EvalCtx {
   const child = makeEvalCtx(ctx.gen, ctx.localBinds, ctx.pendingWrites);
   if (ctx.volatileBinds) child.volatileBinds = ctx.volatileBinds;
+  if (ctx.standsFor) child.standsFor = ctx.standsFor;
   return child;
 }
 

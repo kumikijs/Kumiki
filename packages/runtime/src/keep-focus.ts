@@ -6,8 +6,9 @@ import {
   elementAtPath,
   type GiveFocusBack,
   LEAVING,
+  type TileNode,
 } from "./core.ts";
-import { nodesOf, sameTileIn } from "./tile-lookup.ts";
+import { controlNamed, controlsOf, nodesOf, sameControlIn } from "./tile-lookup.ts";
 import {
   followTyping,
   isTyped,
@@ -29,11 +30,6 @@ export function keepFocus(view: HTMLElement): GiveFocusBack | undefined {
 /** Where focus and the caret were inside a view before a pass that may rebuild its controls. */
 type FocusSnapshot = {
   el: HTMLElement;
-  /** What the control is bound to, as its marker says it. */
-  bind: string | undefined;
-  id: string | undefined;
-  /** The controls there were before the pass, this one included. */
-  controls: ReadonlySet<Element>;
   /** The elements around the control and itself, from under the view down, and where each stood. */
   around: readonly Element[];
   path: readonly number[];
@@ -43,24 +39,15 @@ type FocusSnapshot = {
   untold: Typing | undefined;
 };
 
-const holdsFocusState = (el: Element): el is HTMLElement =>
-  el.tagName === "INPUT" ||
-  el.tagName === "TEXTAREA" ||
-  el.tagName === "SELECT" ||
-  (el as HTMLElement).isContentEditable === true;
+const CONTROL = "input, textarea, select, [contenteditable]";
 
 function snapshotFocus(view: HTMLElement): FocusSnapshot | null {
   const active = activeIn(view);
-  if (!active || !holdsFocusState(active) || !view.contains(active)) return null;
+  if (!active?.matches(CONTROL) || !view.contains(active)) return null;
   const el = active as HTMLInputElement;
-  const bind = el.dataset.kumikiBind;
-  const id = el.id || undefined;
   const hasSelection = isTyped(el);
   return {
     el,
-    bind,
-    id,
-    controls: new Set(controlsIn(view)),
     around: elementsAround(el, view),
     path: domPath(el, view),
     selStart: hasSelection ? el.selectionStart : null,
@@ -69,10 +56,6 @@ function snapshotFocus(view: HTMLElement): FocusSnapshot | null {
     untold: untoldIn(el),
   };
 }
-
-const controlsIn = (view: Element): HTMLElement[] => [
-  ...view.querySelectorAll<HTMLElement>("input, textarea, select, [contenteditable]"),
-];
 
 function elementsAround(el: Element, view: Element): Element[] {
   const around: Element[] = [];
@@ -90,8 +73,8 @@ function restoreFocus(
   now: DrawnView,
 ): (() => void) | undefined {
   const kept = now.target.contains(snap.el) && !snap.el.closest(`[${LEAVING}]`);
-  const el = kept ? snap.el : (drawnAgain(snap, before, now) ?? namedAlike(snap, now.target));
-  if (!el || !holdsFocusState(el)) {
+  const el = kept ? snap.el : drawnAgain(snap, before, now);
+  if (!el) {
     // One that is on its way out stands in the page still.
     snap.el.blur();
     return undefined;
@@ -120,34 +103,37 @@ function restoreFocus(
   return undefined;
 }
 
-/** The control in the element the pass drew for the tile that held it. */
-function drawnAgain(
-  { el, bind, id, around, path }: FocusSnapshot,
-  before: Drawn,
-  now: DrawnView,
-): HTMLElement | undefined {
-  let found: Element | null | undefined;
-  if (before.tree) {
-    const nodes = nodesOf(before, new Set(around));
-    const holder = nodes[nodes.length - 1];
-    if (!holder) return undefined;
-    const under = path.slice(around.indexOf(before.map.get(holder) as Element) + 1);
-    const node = sameTileIn(now.tree, nodes);
-    const tile = node && now.map.get(node);
-    found = tile && elementAtPath(under, tile);
-  } else if (bind === undefined && id === undefined) {
-    // Served markup, which came with no tree and which the first render draws again as it is.
-    found = elementAtPath(path, now.target);
-  }
-  return found?.tagName === el.tagName ? (found as HTMLElement) : undefined;
+/** The control the pass drew for the one that is gone. */
+function drawnAgain(snap: FocusSnapshot, before: Drawn, now: DrawnView): HTMLElement | undefined {
+  if (!before.tree) return servedAgain(snap, now);
+  const elsBefore = new Set(controlsOf(before.tree).map((node) => before.map.get(node)));
+  const found = sameControlIn(
+    now.tree,
+    nodesOf(before, new Set(snap.around)),
+    (node) => !elsBefore.has(now.map.get(node)),
+  );
+  return found && controlOf(found, now);
 }
 
-/** The one control of the same `bind`, or else of the same `id`, that the pass drew. */
-function namedAlike({ bind, id, controls }: FocusSnapshot, view: Element): HTMLElement | undefined {
-  const drawn = controlsIn(view).filter((el) => !controls.has(el));
-  const bound = bind === undefined ? [] : drawn.filter((el) => el.dataset.kumikiBind === bind);
-  if (bound.length === 1) return bound[0];
-  return id === undefined ? undefined : drawn.find((el) => el.id === id);
+/** The control the first render drew over the one of a served page, which came with no tree. */
+function servedAgain({ el, path }: FocusSnapshot, now: DrawnView): HTMLElement | undefined {
+  const bind = el.dataset.kumikiBind;
+  const id = el.id || el.closest("label")?.id || undefined;
+  const inPlace = elementAtPath(path, now.target) as HTMLElement | null;
+  if (
+    inPlace?.tagName === el.tagName &&
+    inPlace.dataset.kumikiBind === bind &&
+    inPlace.id === el.id
+  ) {
+    return inPlace;
+  }
+  const named = controlNamed(now.tree, id, bind);
+  return named && controlOf(named, now);
+}
+
+function controlOf(node: TileNode, { map }: Drawn): HTMLElement | undefined {
+  const tile = map.get(node);
+  return (tile?.matches(CONTROL) ? tile : tile?.querySelector<HTMLElement>(CONTROL)) ?? undefined;
 }
 
 const isShown = (el: HTMLElement): boolean => el.checkVisibility?.() ?? true;

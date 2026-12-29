@@ -252,12 +252,18 @@ leaves.
 
 It puts the focus and the caret of the control being edited back on that control, and on no other. After the pass the control is, in this order:
 - the focused element itself, where the pass kept it in the view
-- the control in the element the pass drew anew for the **same tile**: the one found by going down the tree to where the tile was, by the `key` or `place` of each tile on the way ([§10.3.10](#_10-3-10-stable-tile-identity)), or by its position in a child list that has neither
-- the one control the pass drew anew with the same `bind=`, compared as the full path its `data-kumiki-bind` attribute holds, or else with the same `id=`. So `if wide then row(Search) else column(Search)` keeps the typing going
+- the control the pass drew anew where it stood, if that is the **same control**. The place is found by going down the tree, by the `key` or `place` of each tile on the way ([§10.3.10](#_10-3-10-stable-tile-identity)), or by its position in a child list that has neither and is as long as it was. The tiles around the control may be of another kind by now, so `if wide then row(Search) else column(Search)` keeps the typing going
+- the control the pass drew anew elsewhere that goes by its name: the one with the same `id=`, or else with the same `bind=`, or else written as it is. Where several do, it is the one that comes as far down among them, if they are as many as before. A row that was there before keeps its controls to itself, though its `id=` or its `bind=` may now have the number an earlier row had
 
 Where none of these is there, the control is gone and the focus goes to the page's `<body>`, as it does when a browser loses a focused element. What takes the control's place, or the row after a removed one, does not get the focus, so the keys still to come go nowhere rather than into another field.
 
-A control in the place of another is another tile, drawn as an element of its own, unless the two have the same `id=`, are bound alike, or have neither. A control written once is bound alike whichever entry a `[…]` in its `bind` names, so `input(bind=rows[at].title)` stays the element it is as `at` moves. In a row that a `for` draws and no `{key: …}` names, the entry counts too: a row patched to show another element of the list has another control in it.
+A control in the place of another is another tile, drawn as an element of its own. Two controls, before and after, are the same one when any of these holds:
+
+- They have the same `id=`.
+- They are bound to the same entry of the same slot.
+- They are **written alike**, which the compiler says by giving them one number, `written` in the tree ([§10.3.10](#_10-3-10-stable-tile-identity)). It compares the `bind=`, or, where there is none, the `value=` (a `radio`'s `selected=`, an `editable`'s text) and the `id=`, with each `$1` read as what the tile was given: `Field(first)` and `Field(last)` are two controls, though the tile writes `input(value=$1)` once. A control that shows nothing of the program's state, such as `input(placeholder="Search")`, is compared by all that is written in it.
+
+Written alike, two controls with no `bind=` are still not the same one when the value of their `id=` differs, and two radios when their `value=` does. A bound one stays the element it is as the entry a `[…]` in its `bind=` names moves, so `input(bind=rows[at].title)` does as `at` changes. In a row that a `for` draws, both depend on the `{key: …}`. A row that has one stays the row it is as its number moves, and neither the `id=` nor the entry counts, since either may be that number. In a row without one both count: a row patched to show another element of the list has another control in it.
 
 `<select>` is included in the snapshot set so the reorder / bailout paths can restore focus on the picker (its native open-dropdown state is unrecoverable here — that guarantee comes from the patch path in [§10.3.11](#_10-3-11-identity-preserving-reconciliation-190)).
 
@@ -268,8 +274,9 @@ A control with `auto-focus` that a pass brings on screen takes the focus over th
 The compiler↔runtime tile-tree contract carries an optional per-tile identity
 field for keyed reconcile (introduced in #187 as the diff kernel, wired end to
 end in #188), and beside it the mark of the siblings a `for` cannot tell apart,
-the place of a child that has no key, and the row of the list a node is drawn
-for:
+the place of a child that has no key, the row of the list a node is drawn
+for, and which of the controls the program writes a control is
+([§10.3.9](#_10-3-9-focus-restoration)):
 
 ```ts
 type TileNode = (/* … kind variants … */) & {
@@ -277,6 +284,7 @@ type TileNode = (/* … kind variants … */) & {
   readonly alike?: string;
   readonly place?: string;
   readonly row?: { readonly at: string; readonly shown: string };
+  readonly written?: number;
 };
 ```
 

@@ -17,7 +17,7 @@ afterEach(() => {
 type Input = Extract<TileNode, { kind: "input" }>;
 
 const input = (
-  fields: Omit<Input, "kind"> & Pick<TileNode, "key" | "place" | "row">,
+  fields: Omit<Input, "kind"> & Pick<TileNode, "key" | "place" | "row" | "written">,
 ): TileNode => ({
   kind: "input",
   ...fields,
@@ -42,7 +42,7 @@ function redraw(before: TileNode, held: string, after: TileNode): { was: HTMLInp
   mount(app, root);
   const was = defined(inputHolding(held), `the input that holds "${held}"`);
   was.focus();
-  was.setSelectionRange(1, 1);
+  if (was.selectionStart !== null) was.setSelectionRange(1, 1);
   tree = after;
   app._rerender?.();
   return { was };
@@ -68,6 +68,10 @@ const keyedRow = (key: string, child: TileNode): TileNode => ({
 
 const secret = input({ bind: "secret", id: "sec", type: "password", value: "pass" });
 const open = input({ bind: "open", id: "pub", value: "word" });
+
+const choice = (value: string): TileNode => ({ kind: "radio", bind: "size", value });
+/** What a choice's `<input>` has for a value. */
+const chosen = (value: string): string => JSON.stringify(value);
 
 describe("a pass leaves the focus on the control that had it", () => {
   it.each([
@@ -99,6 +103,30 @@ describe("a pass leaves the focus on the control that had it", () => {
       "text",
       column(input({ bind: "draft", id: "draft-2", value: "text" })),
     ],
+    [
+      "its row moves up, and with it an id that counts the rows",
+      column(
+        ...["a", "b", "c"].map((id, i) => keyedRow(id, input({ id: `at-${i}`, value: id + id }))),
+      ),
+      "bb",
+      column(...["b", "c"].map((id, i) => keyedRow(id, input({ id: `at-${i}`, value: id + id })))),
+    ],
+    [
+      "its row moves up in a list that one with no keys holds",
+      loopRow(
+        0,
+        column(
+          ...["a", "b", "c"].map((id, i) => keyedRow(id, input({ ...at(i), value: `${id}${id}` }))),
+        ),
+      ),
+      "cc",
+      loopRow(
+        0,
+        column(
+          ...["a", "c"].map((id, i) => keyedRow(id, input({ ...at(i), value: `${id}${id}` }))),
+        ),
+      ),
+    ],
   ])("when %s", (_, before, held, after) => {
     const { was } = redraw(before, held, after);
     expect(document.activeElement).toBe(was);
@@ -106,6 +134,7 @@ describe("a pass leaves the focus on the control that had it", () => {
 });
 
 describe("a control that a pass draws again has the focus and the caret again", () => {
+  const find = input({ value: "find", written: 1 });
   const rowOf = (id: string, i: number): TileNode =>
     loopRow(i, input({ ...at(id), value: `${id}${id}` }));
 
@@ -129,10 +158,19 @@ describe("a control that a pass draws again has the focus and the caret again", 
       column(...["b", "c"].map(rowOf)),
     ],
     [
-      "found by its place, having neither, where a sibling after it goes",
-      column(input({ value: "find" }), { kind: "text", text: "clear" }),
+      "found by how it is written, having neither, where a sibling ahead of it goes",
+      column({ kind: "text", text: "clear" }, input({ value: "note" }), find),
       "find",
-      column(input({ value: "find" })),
+      column(input({ value: "note" }), find),
+    ],
+    [
+      "found by its place, having neither, in a row whose key shows what is typed",
+      column(loopRow(0, find), { ...loopRow(1, input({ value: "" })), key: "App_0||" }),
+      "find",
+      column(
+        { kind: "card", key: "App_0|now|", row: { at: "0", shown: "now" }, children: [find] },
+        { ...loopRow(1, input({ value: "" })), key: "App_0||" },
+      ),
     ],
     [
       "found by its place where another control has its bind",
@@ -146,6 +184,32 @@ describe("a control that a pass draws again has the focus and the caret again", 
     expect(now).not.toBe(was);
     expect([now.value, now.selectionStart, now.selectionEnd]).toEqual([held, 1, 1]);
     expect(was.isConnected).toBe(false);
+  });
+
+  it.each<[string, string, TileNode, (el: HTMLInputElement) => string]>([
+    ["a choice of a group", chosen("m"), column(choice("s"), choice("m")), ({ value }) => value],
+    [
+      "a box with an id",
+      "on",
+      column({ kind: "check", checked: false, props: { id: "wide" } }),
+      (el) => (el.parentElement?.id === "wide" ? "on" : ""),
+    ],
+  ])("where another container holds %s", (_, held, before, holds) => {
+    const { was } = redraw(before, held, { ...before, kind: "row" } as TileNode);
+    expect(document.activeElement).not.toBe(was);
+    expect(holds(document.activeElement as HTMLInputElement)).toBe(held);
+  });
+
+  it("where the first render takes over a served group of choices", () => {
+    const served = '<label><input type="radio" data-kumiki-bind="size"></label>';
+    root.innerHTML = `<div>${served}${served}</div>`;
+    root.querySelectorAll("input")[1]?.focus();
+    mount(
+      appOf(() => column(choice("s"), choice("m"))),
+      root,
+      { served: true },
+    );
+    expect(focused()).toBe(chosen("m"));
   });
 
   it("where the first render takes over served markup", () => {
@@ -164,6 +228,14 @@ describe("a control that a pass draws again has the focus and the caret again", 
 
 describe("a control that is gone leaves the focus to no other", () => {
   const rowOf = (id: string): TileNode => keyedRow(id, input({ value: `${id}${id}` }));
+  /** A row a `for` keyed by what it shows, which another may show too. */
+  const sameRow = (shown: string, i: number): TileNode => ({
+    kind: "row",
+    key: `App_0|${shown}|${i === 0 ? 0 : 1}`,
+    alike: shown,
+    row: { at: String(i), shown },
+    children: [input({ value: shown })],
+  });
   const boundRowOf = (id: string, i: number): TileNode =>
     keyedRow(id, input({ ...at(i), value: `${id}${id}` }));
 
@@ -175,6 +247,42 @@ describe("a control that is gone leaves the focus to no other", () => {
       column(input({ id: "a", value: "one" })),
       "one",
       column(input({ id: "b", value: "two" })),
+    ],
+    [
+      "to the one written after it that is drawn where it was, neither having a bind or an id",
+      column(input({ value: "one", written: 1 })),
+      "one",
+      column(input({ value: "two", written: 2 })),
+    ],
+    [
+      "to the one that another entry of its slot is written for",
+      column(input({ ...at("secret"), value: "pass", written: 1 })),
+      "pass",
+      column(input({ ...at("note"), value: "word", written: 2 })),
+    ],
+    [
+      "to the next choice of its group",
+      column(choice("s"), choice("m")),
+      chosen("s"),
+      column(choice("m")),
+    ],
+    [
+      "to the next choice of its group, drawn where it was",
+      column(choice("s")),
+      chosen("s"),
+      column(choice("m")),
+    ],
+    [
+      "to a row of its list that shows the same",
+      column(...["x", "y", "x"].map((shown, i) => sameRow(shown, i))),
+      "x",
+      column(...["y", "x"].map((shown, i) => sameRow(shown, i))),
+    ],
+    [
+      "to the row that is called by what it was, where another container holds them",
+      column(...["a", "b"].map((id, i) => keyedRow(id, input({ id: `at-${i}`, value: id + id })))),
+      "aa",
+      { kind: "card", children: [keyedRow("b", input({ id: "at-0", value: "bb" }))] },
     ],
     [
       "to the row after its own",
