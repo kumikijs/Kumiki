@@ -47,13 +47,15 @@ const WRAPPED_KIND = {
 type WrappedKind = keyof typeof WRAPPED_KIND;
 
 /**
- * The kinds whose element wraps another that takes focus. A scroll holding one is out of the tab
- * order, and nothing in the app focuses its `<div>`. A focusable root (an `input`) keeps it out
- * too, but takes a `focus` or `blur` subscription itself, so W0212 need not ask the scroll.
+ * The kinds that take focus, or put an element that does inside theirs, unless `disabled`. A scroll
+ * holding one is out of the tab order, and nothing in the app focuses its `<div>`.
  */
-export const WRAPS_FOCUSED: ReadonlySet<string> = new Set(
-  Object.entries(WRAPPED_KIND).flatMap(([kind, at]) => (at.wrapper === at.focused ? [] : [kind])),
-);
+export const KEEPS_SCROLL_UNFOCUSED: ReadonlySet<string> = new Set([
+  ...FOCUSABLE_ROOT,
+  ...Object.entries(WRAPPED_KIND).flatMap(([kind, at]) =>
+    at.wrapper === at.focused ? [] : [kind],
+  ),
+]);
 
 function isWrapped(kind: string): kind is WrappedKind {
   return Object.hasOwn(WRAPPED_KIND, kind);
