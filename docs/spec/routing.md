@@ -289,7 +289,7 @@ reducer requireAuth
 
 Once the guard has redirected, the rest of the chain's `route.enter` reducers do not run ([§3.4](#_3-4-route-lifecycle)), so a loader on `route.enter("/admin/users")` does not run on the way to `/login`.
 
-**A guard on the first route sees no answer.** The app enters it in the same turn as it starts, right after `app.start` ([Lifecycle §7.1.1](./lifecycle.md#_7-1-1-app-start)). No effect has answered by then, not even a `storage.read` in `app.init`, and a slot cannot start from storage. So the guard sees the initial values and what an `app.start` reducer wrote. A page hydrated from a server is the exception for what the server's `app.init` loaded ([Runtime §10.6.2](./runtime.md#_10-6-2-hydration)).
+**A guard on the first route sees no answer.** The app enters it in the same turn as it starts, right after `app.start` ([Lifecycle §7.1.1](./lifecycle.md#_7-1-1-app-start)). No effect has answered by then, not even a `storage.read` in `app.init`, and a slot cannot start from storage. So the guard sees the initial values and what an `app.start` reducer wrote. A page hydrated from a server is the exception for what the server's `app.init` loaded ([Runtime §10.6.2](./runtime.md#_10-6-2-hydration)). Reading the browser's storage does not belong there: the server has none, so the read answers `.err` on it, and hydration does not run `app.init` again. An `app.start` reducer, which only the browser runs, is the place for it.
 
 A slot that is filled from storage therefore needs a value for "not known yet", apart from the one for "there is none". With `session : Option(SessionId) = None`, a guard on `session.is-none` sends every signed-in visitor to `/login` on every reload. [§3.11](#_3-11-example-routing-with-authentication) shows the three states, and what to do once the answer is there.
 
@@ -486,6 +486,9 @@ slot wanted   : Option(Route) = None
 slot email    : Text          = ""
 slot password : Text volatile = ""
 
+slot signingIn : Bool       = false
+slot inbox     : List(Text) = []
+
 effect loadSession cap=storage.read
                    in=Unit
                    out=Result(Option(SessionId), Text)
@@ -501,12 +504,23 @@ effect signIn cap=http.post
               out=Result(SessionId, HttpError)
               map-request={url: "/api/session", body: Json($1), decode: Decoder.Json(SessionId)}
 
+effect loadInbox cap=http.get
+                 in=SessionId
+                 out=Result(List(Text), HttpError)
+                 map-request={
+                     url: "/api/inbox",
+                     headers: {"Authorization": "Bearer " + $1.show},
+                     decode: Decoder.Json(List(Text))
+                 }
+
+reducer start
+    on=app.start
+    do= emit loadSession()
+
 reducer sessionLoaded
     on=loadSession.ok($stored, _)
-    do= match $stored with
-            | Some(id) -> session := SignedIn(id)
-            | None     -> { session := SignedOut
-                            emit navigate-replace({path: route.path, params: {}, query: route.query}) }
+    do= session := match $stored with | Some(id) -> SignedIn(id) | None -> SignedOut
+        emit navigate-replace({path: route.path, params: {}, query: route.query})
 
 reducer sessionUnread
     on=loadSession.err(_, _)
@@ -519,31 +533,49 @@ reducer requireAuth
         then { wanted := Some($route)
                emit navigate-replace({path: "/login", params: {}, query: {}}) }
 
+reducer openInbox
+    on=route.enter("/app/*")
+    do= match session with
+            | SignedIn(id) -> emit loadInbox(id)
+            | _            -> ()
+
+reducer inboxLoaded
+    on=loadInbox.ok($messages, _)
+    do= inbox := $messages
+
+reducer inboxUnread
+    on=loadInbox.err(_, _)
+    do= emit toast({kind: "error", text: "Could not load the inbox"})
+
 reducer doSignIn
     on=ui.submit(SignInForm)
-    do= emit signIn({email: email, password: password})
+    do= if not signingIn
+        then { signingIn := true
+               emit signIn({email: email, password: password}) }
 
 reducer signedIn
     on=signIn.ok($id, _)
     do= let back = wanted
-        session  := SignedIn($id)
-        wanted   := None
-        password := ""
+        session   := SignedIn($id)
+        wanted    := None
+        password  := ""
+        signingIn := false
         emit saveSession($id)
         match back with
             | Some(to) -> emit navigate-replace({path: to.path, params: {}, query: to.query})
             | None     -> emit navigate-replace({path: "/app/inbox", params: {}, query: {}})
 
 reducer signInFailed
-    on=signIn.err($error, _)
-    do= emit toast({kind: "error", text: "Could not sign in: " + $error.message})
+    on=signIn.err(_, _)
+    do= signingIn := false
+        emit toast({kind: "error", text: "Could not sign in"})
 
 tile SignInForm = form(
     column(
         input(bind=email, type="email", required=true) {id: "email", aria-label: "Email"},
         input(bind=password, type="password", required=true)
           {id: "password", aria-label: "Password"},
-        button(text="Sign in", type="submit")
+        button(text="Sign in", type="submit", loading=signingIn)
     ) {gap: "sm"}
 )
 
@@ -551,25 +583,31 @@ tile LoginPage = page(heading("Sign in"), SignInForm)
 
 tile AppShell = page(
     match session with
-        | SignedIn(_) -> column(heading("Inbox"), text("at " + route.path + ", tab " + route.query.get-or("tab", "1")))
+        | SignedIn(_) -> column(
+                             heading("Inbox"),
+                             text("at " + route.path + ", tab " + route.query.get-or("tab", "1")),
+                             column(for message in inbox text(message)))
         | Unknown     -> text("Loading")
         | SignedOut   -> text(""))
 
 app SignInGuard
-    caps   = [storage.read, storage.write, http.post, nav.replace, notification.show]
+    caps   = [storage.read, storage.write, http.get, http.post, nav.replace, notification.show]
     routes = {
         "/"      ->> "/app/inbox",
         "/login" -> LoginPage,
         "/app/*" -> AppShell
     }
-    init   = [loadSession()]
+    init   = []
 ```
 
 A reload opens the app on `/app/inbox?tab=2` with nothing known about the session, which is `Unknown` ([§3.5.1](#_3-5-1-enter-guard)). The guard lets that through and the page says it is loading. What storage answers settles it:
 
-- With a session in storage, the visitor stays where they are, and `/login` is never shown.
-- Without one, entering the route again runs its guards on `SignedOut`. This one keeps the route and goes to `/login`, and signing in goes back to its path and its query. Entering it again runs every `route.enter` reducer of the route, a loader included.
+- Either answer enters the route again, with its path and its query. That runs every `route.enter` reducer of the route, now that `session` is known.
+- With a session in storage, the visitor stays where they are, and `/login` is never shown. `openInbox` loads with the session. It asks for nothing while `session` is `Unknown`: the request would go out without it, and an API that wants one would refuse it.
+- Without one, the guard keeps the route and goes to `/login`, and signing in goes back to its path and its query.
 - A storage that cannot be read is an `.err`. Without a reducer on it, the session would stay `Unknown` and the page would load forever.
+- The session is read from `app.start`, not `app.init`, so that a page a server rendered reads it too ([§3.5.1](#_3-5-1-enter-guard)).
+- `signingIn` lets one sign-in through at a time. The answer to a second would find `wanted` cleared by the first, and go to the inbox.
 
 Working example: [343-sign-in-guard](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/343-sign-in-guard.kumiki).
 

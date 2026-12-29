@@ -1,6 +1,20 @@
 {
   "effects": {
-    "loadSession": [{ "outcome": "ok", "value": { "_tag": "Some", "_0": "s-1" } }]
+    "loadSession": [
+      {
+        "outcome": "ok",
+        "value": {
+          "_tag": "Some",
+          "_0": "s-1"
+        }
+      }
+    ],
+    "loadInbox": [
+      {
+        "outcome": "ok",
+        "value": ["Welcome aboard"]
+      }
+    ]
   },
   "steps": [
     {
@@ -8,10 +22,15 @@
       "expect": {
         "noErrors": true,
         "state": {
-          "session": { "_tag": "SignedIn", "_0": "s-1" },
-          "wanted": { "_tag": "None" }
+          "session": {
+            "_tag": "SignedIn",
+            "_0": "s-1"
+          },
+          "wanted": {
+            "_tag": "None"
+          }
         },
-        "domIncludes": ["at /app/inbox, tab 1"],
+        "domIncludes": ["at /app/inbox, tab 1", "Welcome aboard"],
         "domExcludes": ["Sign in"]
       }
     }
