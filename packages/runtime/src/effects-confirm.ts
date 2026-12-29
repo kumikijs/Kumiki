@@ -1,7 +1,5 @@
 import {
   type AppShape,
-  activeIn,
-  asOwnChange,
   type BuiltinEffects,
   type BuiltinInstaller,
   type CloseOnDispose,
@@ -9,6 +7,7 @@ import {
   type HoldLeave,
   rethrowCollected,
 } from "./core.ts";
+import { openSurface, startSurface } from "./surfaces.ts";
 
 type ConfirmInput = {
   title?: string;
@@ -81,12 +80,12 @@ function renderConfirmModal(app: AppWithHooks, t: ConfirmInput): Promise<void> {
     yesBtn.type = "button";
     yesBtn.textContent = "Yes";
     yesBtn.dataset.kumikiConfirmAction = "yes";
+    yesBtn.autofocus = true;
 
     actions.appendChild(noBtn);
     actions.appendChild(yesBtn);
     dialog.appendChild(actions);
     overlay.appendChild(dialog);
-    const from = activeIn(document);
     document.body.appendChild(overlay);
     if (!document.getElementById(BACKDROP_ID)) {
       const style = document.createElement("style");
@@ -94,19 +93,8 @@ function renderConfirmModal(app: AppWithHooks, t: ConfirmInput): Promise<void> {
       style.textContent = "[data-kumiki-confirm]::backdrop { background: none }";
       document.head.appendChild(style);
     }
-    overlay.showModal?.();
-
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== "Escape") return;
-      e.preventDefault();
-      finish("no");
-    };
-    document.addEventListener("keydown", onKey);
-    // Asked by the browser otherwise than by a key, as for the back gesture of a phone.
-    overlay.addEventListener("cancel", (e) => {
-      e.preventDefault();
-      finish("no");
-    });
+    startSurface(overlay, () => finish("no"));
+    openSurface(overlay, true);
 
     let open = true;
     // Answering, the move it held being dropped, and the app being disposed can each close it.
@@ -114,13 +102,8 @@ function renderConfirmModal(app: AppWithHooks, t: ConfirmInput): Promise<void> {
       if (!open) return;
       open = false;
       release?.();
-      document.removeEventListener("keydown", onKey);
-      const answered = overlay.contains(activeIn(document));
-      asOwnChange(() => {
-        overlay.close?.();
-        overlay.remove();
-        if (answered && from instanceof HTMLElement) from.focus({ preventScroll: true });
-      });
+      openSurface(overlay, false);
+      overlay.remove();
       resolve();
     };
     const release = app._closeOnDispose?.(close);
@@ -140,6 +123,5 @@ function renderConfirmModal(app: AppWithHooks, t: ConfirmInput): Promise<void> {
 
     yesBtn.addEventListener("click", () => finish("yes"));
     noBtn.addEventListener("click", () => finish("no"));
-    yesBtn.focus();
   });
 }

@@ -2,6 +2,7 @@ import { allIdentified, ownName } from "./keyed-pairing.ts";
 import type { ReconcileDiag } from "./reconcile-diag.ts";
 import { getRenderingApp } from "./rendering.ts";
 import { childrenOf, isSameTile, type Row, rowOf } from "./same-tile.ts";
+import { replaceDrawn } from "./seats.ts";
 import { patchCommonProps, patchPropStyle } from "./style.ts";
 import type { TileElementMap } from "./tile-ctx.ts";
 import { tileFieldsEqual, tileTouchedId } from "./tile-equality.ts";
@@ -197,7 +198,7 @@ function adoptFreshChildren(
       { el: fresh, children: newChildren, map: newMap },
     );
   } else {
-    oldEl.replaceChildren(...fresh.childNodes);
+    replaceDrawn(oldEl, fresh.childNodes);
   }
   newMap.set(newNode, oldEl);
   if (newChildren.length === 0) {

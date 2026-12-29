@@ -68,9 +68,11 @@ export {
   rowOf,
 } from "./core/same-tile.ts";
 export {
+  ABOVE,
   type ChildSeats,
   hostIn,
   LEAVING,
+  replaceDrawn,
   seatChildren,
   seatOf,
   seatsIn,
