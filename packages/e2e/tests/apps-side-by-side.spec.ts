@@ -149,6 +149,36 @@ for (const [where, place] of Object.entries(PLACES)) {
   });
 }
 
+test("a custom element shows the background of the app in it, and no more than it would by itself", async ({
+  page,
+}) => {
+  await serve(
+    page,
+    `<div id="a"></div><my-widget id="b" hidden></my-widget><tab-panel id="c"></tab-panel>`,
+    { a: themed(RED), b: themed(BLUE), c: themed(BLUE) },
+  );
+  await page.evaluate(() => {
+    customElements.define(
+      "tab-panel",
+      class extends HTMLElement {
+        constructor() {
+          super();
+          this.attachShadow({ mode: "open" }).innerHTML =
+            "<style>:host { display: none } :host([active]) { display: flex }</style><slot></slot>";
+        }
+      },
+    );
+  });
+  for (const name of ["a", "b", "c"]) await mount(page, name);
+  const [widget, panel] = [page.locator("#b"), page.locator("#c")];
+  await expect(widget).toBeHidden();
+  await expect(panel).toBeHidden();
+  await widget.evaluate((el) => el.removeAttribute("hidden"));
+  await expect(widget).toHaveCSS("display", "block");
+  await panel.evaluate((el) => el.setAttribute("active", ""));
+  await expect(panel).toHaveCSS("display", "flex");
+});
+
 test("an app without a theme has the browser's look inside one with a theme", async ({ page }) => {
   await serve(page, PLACES["the document"](["plain", "a", "inner"]), {
     plain: PLAIN,

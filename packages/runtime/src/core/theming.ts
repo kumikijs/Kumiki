@@ -48,7 +48,9 @@ function show(host: HTMLElement, apps: (known: readonly AppShape[]) => readonly 
   styleHost(host, shared, shared.apps.map(currentThemeOf).filter(Boolean).at(-1) ?? null);
 }
 
-function applyTheme(app: AppShape, styles: AppStyles, hosts: Set<HTMLElement>): void {
+type Hosts = NonNullable<AppStyles["hosts"]>;
+
+function applyTheme(app: AppShape, styles: AppStyles, hosts: Hosts): void {
   const selected = resolvedThemeName(app);
   if (selected && app.themes && !(selected in app.themes)) {
     console.warn(
@@ -60,26 +62,33 @@ function applyTheme(app: AppShape, styles: AppStyles, hosts: Set<HTMLElement>): 
   const theme = currentThemeOf(app);
   const rules = theme ? themeSheet(theme, drawnBy(styles.key)) + blockRules(styles.key, hosts) : "";
   writeSheet(`kumiki-theme-${styles.key}`, rules, styles);
-  for (const host of hosts) show(host, (apps) => [...apps.filter((other) => other !== app), app]);
+  for (const host of hosts.keys())
+    show(host, (apps) => [...apps.filter((other) => other !== app), app]);
 }
 
-// A custom element is inline until the page says otherwise, and the background of an inline element
-// is not drawn behind the blocks in it.
-function blockRules(key: string, hosts: Set<HTMLElement>): string {
-  const names = new Set([...hosts].map(({ localName }) => localName));
-  return [...names]
-    .filter((name) => name.includes("-"))
-    .map((name) => asDefaults(`${name}[data-kumiki-root="${key}"] { display: block }`))
+// A custom element is inline until something says otherwise, and the background of an inline element
+// is not drawn behind the blocks in it. This wins over what its own shadow root says of it.
+function blockRules(key: string, hosts: Hosts): string {
+  const inline = [...hosts].flatMap(([{ localName }, host]) => (host.inline ? [localName] : []));
+  return [...new Set(inline)]
+    .map((name) =>
+      asDefaults(`${name}[data-kumiki-root="${key}"]:not([hidden]) { display: block }`),
+    )
     .join("");
 }
+
+const isInline = (host: HTMLElement): boolean =>
+  host.localName.includes("-") &&
+  (host.hasAttribute("hidden") || ["inline", ""].includes(getComputedStyle(host).display));
 
 /** What an app that declares a theme paints from it outside its tiles: the page, and each tile's base look. */
 export const theming: ThemingImpl = {
   enter(app, target) {
     const styles = stylesOf(app);
     if (!styles || Object.keys(app.themes ?? {}).length === 0) return;
-    styles.hosts ??= new Set();
-    styles.hosts.add(styles.host ?? target);
+    styles.hosts ??= new Map();
+    const host = styles.host ?? target;
+    if (!styles.hosts.has(host)) styles.hosts.set(host, { inline: isInline(host) });
     applyTheme(app, styles, styles.hosts);
   },
   reapply(app) {
