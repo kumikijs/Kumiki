@@ -11,7 +11,7 @@ export function stringAttr(v: unknown): string | undefined {
 
 export function controlAttrs(
   props: TileProps | undefined,
-  takes: { readonly?: boolean; required?: boolean } = {},
+  takes: { name?: string | undefined; readonly?: boolean; required?: boolean } = {},
 ): Record<string, string | boolean | undefined> {
   return {
     disabled: props?.disabled === true ? true : undefined,
@@ -19,7 +19,10 @@ export function controlAttrs(
     // Serialising it anyway would put an attribute on the served page that hydration then takes away.
     readonly: takes.readonly && props?.readonly === true ? true : undefined,
     required: takes.required && props?.required === true ? true : undefined,
-    autocomplete: stringAttr(props?.auto_complete),
+    // A browser puts back what a control with no `name` held by its place among those like it, so in
+    // a list that has changed since, another row would get it.
+    autocomplete:
+      stringAttr(props?.auto_complete) ?? (takes.name === undefined ? "off" : undefined),
   };
 }
 

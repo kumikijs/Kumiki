@@ -1222,10 +1222,16 @@ The render that ends hydration replaces the served DOM, and no episode is open a
 
 What the visitor entered before the script ran is kept, in a hydration and in a cold boot over served markup alike. An entry is a served control that no longer shows what it was served with, whether the visitor typed or chose it or the browser filled it in. Once the app has started, the control that took its place is given the same text, state, choice or files, and the `input` and `change` events of an entry made then:
 
-- A control with `bind=` writes the entry to its slot, held to the slot's type as any typed value is, and a reducer on the control's `ui.input` or `ui.change` runs. Their episodes follow those above, and the entry stands over what an `app.start` reducer wrote to the slot.
-- The focus and the caret stay where they were. A field the visitor is still typing in is sent its `change` as they leave it.
-- The control that took its place is the one with the same type, `id`, `name` and `bind`, and for a `radio` the same `value`. Several alike are told apart by their order. The entry is dropped when the start of the app changed how many of them there are, disabled the control or made it read-only, or left a `select` without the option.
-- A page keeps no record of the text an `editable` was served with. Its text is an entry when it differs from what the app draws there, and only in a hydration whose start left the slot it is bound to as the snapshot has it, or every slot for one with no `bind`.
+- A control with `bind=` writes the entry to its slot, held to the slot's type as any typed value is, and a reducer on the control's `ui.input` or `ui.change` runs. Their episodes follow those above, and the entry stands over what an `app.start` reducer wrote to the slot. A control that shows the entry already is sent nothing.
+- The focus and the caret stay where they were. A field the visitor is still typing in is sent its `change` as they leave it, press Enter in it or submit its form.
+- The control that took its place is the one with the same type, `id` and `bind`, and for a `radio` the same `value`, and the same `group` where it has no `bind`. Several alike are told apart by their order. The entry is dropped when the start of the app moved to another path, changed how many of them there are, disabled the control or made it read-only, or left a `select` without the option.
+- Entries are handed over one at a time, in the order of the page, each after what the one before it made of the page. One for a row that has moved since goes to the row where it is now, and one for a row that is gone, or on a page that is no longer the one served, is dropped.
+
+For the time before the script runs, the server gives the controls it serves some attributes that a mount does not:
+
+- `autocomplete="off"`, on a control that has no `name` and sets no `auto-complete`. A browser that comes back to a page, or reloads it, puts back what such a control held by its place among those of its type, which in a list that has changed since is another row's. A `textarea` and a `select` are put back that way by Safari all the same, so where a page has several, an entry in one is dropped when the visitor came back to the page.
+- A `name`, on a `radio` with a `bind` and no `group`, so that choosing one clears the others with that `bind`.
+- `data-kumiki-text`, on an `editable`: the text it is served with, which is what an entry in it is told by.
 
 The auto-mounting bundle (the `app.js` of `kumiki build`, or `compile` without `exportApp`) hydrates through the seam it reads its router from: it spreads `globalThis.__kumikiMount` ([Routing §3.3.4](./routing.md#_3-3-4-router-source-history-vs-memory)) into its mount options. A page that serves `renderToString`'s `html` inside `#root` therefore hydrates it by setting, before the bundle loads:
 

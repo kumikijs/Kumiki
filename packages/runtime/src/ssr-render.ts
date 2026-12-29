@@ -172,14 +172,17 @@ export function renderTileToString(node: TileNode): string {
       );
     }
     case "radio": {
+      const bind = bindAttr(node);
+      // Until the script runs, only a `name` makes a browser clear the others as one is chosen.
+      const name = stringAttr(node.group) ?? (bind === undefined ? undefined : `kumiki:${bind}`);
       const inner = serializeAttrs({
         type: "radio",
-        name: node.group,
+        name,
         // The key the mounted radio writes, as an `<option>` carries its value's key.
         value: node.value === undefined ? undefined : valueKey(node.value),
         checked: node.selected,
-        ...controlAttrs(node.props, { readonly: true, required: true }),
-        "data-kumiki-bind": bindAttr(node),
+        ...controlAttrs(node.props, { name, readonly: true, required: true }),
+        "data-kumiki-bind": bind,
       });
       return el(
         node,
@@ -444,6 +447,8 @@ export function renderTileToString(node: TileNode): string {
           contenteditable:
             node.props?.disabled === true || node.props?.readonly === true ? "false" : "true",
           "data-kumiki-bind": bind,
+          // What a visitor's edit is told by, as an element keeps no record of the text it came with.
+          "data-kumiki-text": node.text ?? "",
         },
         escapeText(node.text ?? ""),
       );

@@ -57,11 +57,16 @@ function propertyOnTheClient(el: Element, name: string): boolean {
 const isRadio = (el: Element): boolean =>
   el.tagName === "INPUT" && el.getAttribute("type") === "radio";
 
+/** Whether a control is served `attr` only for the time before the script runs. */
+const isForTheWait = (el: Element, attr: Attr): boolean =>
+  attr.name === "data-kumiki-text" ||
+  (attr.name === "autocomplete" && attr.value === "off" && el.tagName !== "FORM");
+
 /** Every attribute except `style`, which is compared through the CSSOM. */
 function attrsOf(el: Element): Record<string, string> {
   const out: Record<string, string> = {};
   for (const a of Array.from(el.attributes)) {
-    if (a.name === "style" || propertyOnTheClient(el, a.name)) continue;
+    if (a.name === "style" || propertyOnTheClient(el, a.name) || isForTheWait(el, a)) continue;
     out[a.name] = a.value;
   }
   return out;

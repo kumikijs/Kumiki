@@ -214,6 +214,7 @@ export const RUNTIME_MODULE_IMPORTS: Readonly<Record<string, readonly string[]>>
   "effects-indexed": ["effects-decode"],
   "effects-http": ["effects", "effects-decode", "url-template"],
   "tiles-text-link": ["router"],
+  "served-controls": ["tiles-input-shared"],
   ...Object.fromEntries(
     [
       "button",

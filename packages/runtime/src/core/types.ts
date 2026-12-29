@@ -580,11 +580,7 @@ export type CoreParts = {
    * Used once a tile is a control: notes what a visitor entered in those served in `view` before
    * the script ran, and answers what hands it to the ones the start of the app put in their place.
    */
-  keepEntries: (
-    app: AppShape,
-    view: HTMLElement,
-    served: Record<string, unknown> | undefined,
-  ) => () => void;
+  keepEntries: (app: AppShape, view: HTMLElement) => () => void;
 };
 
 /** The runtime an app is mounted with: the core, and the parts it is given. */
