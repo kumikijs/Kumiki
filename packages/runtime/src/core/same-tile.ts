@@ -47,8 +47,8 @@ export function rowOf({ key, row }: TileNode, around: Row): Row {
 
 /**
  * Whether two nodes in one place are one control, before and after. A row with a name stays the row
- * it is as it moves, and what its controls are bound to and are called by may count the rows before
- * it. One without may be of two elements of its list.
+ * it is as it moves, and what its controls are bound to may count the rows before it. One without
+ * may be of two elements of its list.
  */
 export function isSameControl(a: TileNode, b: TileNode, row: Row): boolean {
   const id = idOf(a);
@@ -57,7 +57,8 @@ export function isSameControl(a: TileNode, b: TileNode, row: Row): boolean {
   const isOneWritten = a.written === b.written;
   const bound = boundTo(a, isOneWritten && row !== "unnamed");
   if (bound !== boundTo(b, isOneWritten && row !== "unnamed")) return false;
-  return bound !== undefined || (isOneWritten && (row === "named" || id === idOf(b)));
+  // One the compiler has not numbered is told by its `id` alone.
+  return bound !== undefined || (a.written === undefined ? id === idOf(b) : isOneWritten);
 }
 
 /** Whether two nodes in one place are one tile, before and after, in the `row` they are in. */

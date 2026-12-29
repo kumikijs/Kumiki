@@ -76,6 +76,17 @@ tile App = column(for n in names fieldset(Name(n), when(n == "", text("Required"
     holds: { bo: "Bo", new: "Ann" },
   },
   {
+    what: "keeps the typing in a field whose id shows what is typed",
+    program: `slot tags : List(Text) = ["red", "sea"]
+reducer rename on=ui.input(Tag) do= tags := tags.map(if $1 == $el.was then $event.value else $1)
+tile Tag in=Text = input(value=$1, id="tag-" + $1, aria-label=if $1.starts-with("r") then "tag" else "other") {was: $1}
+tile App = column(for t in tags Tag(t))`,
+    at: "tag",
+    press: ["End", "d", "i", "s", "h"],
+    focused: "tag",
+    holds: { tag: "reddish", other: "sea" },
+  },
+  {
     what: "goes on through a group of choices that another container comes to hold",
     program: `${SIZES}tile App = column(if size == Small then row(Sizes) else card(Sizes))`,
     at: "small",

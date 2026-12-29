@@ -104,12 +104,24 @@ describe("a pass leaves the focus on the control that had it", () => {
       column(input({ bind: "draft", id: "draft-2", value: "text" })),
     ],
     [
+      "its id shows what is typed in it",
+      column(input({ id: "tag-red", value: "red", written: 1 })),
+      "red",
+      column(input({ id: "tag-redd", value: "redd", written: 1 })),
+    ],
+    [
       "its row moves up, and with it an id that counts the rows",
       column(
-        ...["a", "b", "c"].map((id, i) => keyedRow(id, input({ id: `at-${i}`, value: id + id }))),
+        ...["a", "b", "c"].map((id, i) =>
+          keyedRow(id, input({ id: `at-${i}`, value: id + id, written: 1 })),
+        ),
       ),
       "bb",
-      column(...["b", "c"].map((id, i) => keyedRow(id, input({ id: `at-${i}`, value: id + id })))),
+      column(
+        ...["b", "c"].map((id, i) =>
+          keyedRow(id, input({ id: `at-${i}`, value: id + id, written: 1 })),
+        ),
+      ),
     ],
     [
       "its row moves up in a list that one with no keys holds",
@@ -280,9 +292,13 @@ describe("a control that is gone leaves the focus to no other", () => {
     ],
     [
       "to the row that is called by what it was, where another container holds them",
-      column(...["a", "b"].map((id, i) => keyedRow(id, input({ id: `at-${i}`, value: id + id })))),
+      column(
+        ...["a", "b"].map((id, i) =>
+          keyedRow(id, input({ id: `at-${i}`, value: id + id, written: 1 })),
+        ),
+      ),
       "aa",
-      { kind: "card", children: [keyedRow("b", input({ id: "at-0", value: "bb" }))] },
+      { kind: "card", children: [keyedRow("b", input({ id: "at-0", value: "bb", written: 1 }))] },
     ],
     [
       "to the row after its own",

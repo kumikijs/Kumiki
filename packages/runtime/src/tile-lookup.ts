@@ -111,7 +111,7 @@ const NAMED: readonly ((old: PlacedControl, control: PlacedControl) => boolean)[
 function isWrittenAs(old: PlacedControl, { node, row, keys }: PlacedControl): boolean {
   if (old.node.written === undefined || old.node.written !== node.written) return false;
   if (old.keys !== keys || old.row === "unnamed" || row === "unnamed") return false;
-  return isSameChoice(old.node, node) && (row === "named" || idOf(old.node) === idOf(node));
+  return isSameChoice(old.node, node);
 }
 
 /**
