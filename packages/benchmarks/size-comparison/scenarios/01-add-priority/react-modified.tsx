@@ -17,6 +17,8 @@ type Todo = {
 
 type Filter = "All" | "Active" | "Done";
 
+type Load = { state: "loading" } | { state: "ready" } | { state: "unreadable"; why: string };
+
 // ====== Pure helpers ======
 
 function matchFilter(t: Todo, f: Filter): boolean {
@@ -51,13 +53,8 @@ function freshId(): TodoId {
 const STORAGE_KEY = "todos";
 
 function loadTodos(): Record<TodoId, Todo> {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {};
-    return JSON.parse(raw) as Record<TodoId, Todo>;
-  } catch {
-    return {};
-  }
+  const raw = localStorage.getItem(STORAGE_KEY);
+  return raw ? (JSON.parse(raw) as Record<TodoId, Todo>) : {};
 }
 
 function saveTodos(ts: Record<TodoId, Todo>): void {
@@ -152,24 +149,29 @@ export function App() {
   const [todos, setTodos] = useState<Record<TodoId, Todo>>({});
   const [filter, setFilter] = useState<Filter>("All");
   const [draft, setDraft] = useState<string>("");
-  const [ready, setReady] = useState<boolean>(false);
+  const [load, setLoad] = useState<Load>({ state: "loading" });
 
   // Load once on mount.
   useEffect(() => {
-    setTodos(loadTodos());
-    setReady(true);
+    try {
+      setTodos(loadTodos());
+      setLoad({ state: "ready" });
+    } catch (e) {
+      setLoad({ state: "unreadable", why: String(e) });
+    }
   }, []);
 
-  // Debounced persist on todos change.
+  // Debounced persist on todos change. A save replaces everything stored, so none runs over todos
+  // that could not be read until the user gives them up.
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    if (!ready) return;
+    if (load.state !== "ready") return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => saveTodos(todos), 300);
     return () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
-  }, [todos, ready]);
+  }, [todos, load]);
 
   const addTodo = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -222,45 +224,57 @@ export function App() {
       }}
     >
       <h1 style={{ margin: 0, fontSize: "32px" }}>Todos</h1>
-      <form onSubmit={addTodo}>
-        <div style={{ display: "flex", flexDirection: "row", gap: theme.spacing.sm }}>
-          <input
-            type="text"
-            value={draft}
-            onChange={(e) => setDraft(e.currentTarget.value)}
-            placeholder="What needs to be done?"
-            autoFocus
-            style={{
-              width: "100%",
-              padding: "6px 10px",
-              border: `1px solid ${theme.colors.border}`,
-              borderRadius: theme.radius.sm,
-              background: theme.colors.surface,
-              color: theme.colors.fg,
-              fontSize: "16px",
-              boxSizing: "border-box",
-            }}
-          />
-          <button
-            type="submit"
-            style={{
-              background: theme.colors.primary,
-              color: theme.colors.surface,
-              border: "none",
-              borderRadius: theme.radius.sm,
-              padding: "6px 12px",
-              cursor: "pointer",
-            }}
-          >
-            Add
+      {load.state === "loading" && <span>…</span>}
+      {load.state === "unreadable" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: theme.spacing.sm }}>
+          <span role="alert" style={{ color: theme.colors.danger }}>
+            The saved todos could not be read. They are still stored.
+          </span>
+          <span style={{ color: theme.colors.muted, fontSize: "14px" }}>{load.why}</span>
+          <button type="button" onClick={() => setLoad({ state: "ready" })}>
+            Start with an empty list
           </button>
         </div>
-        {draft.length >= 280 && (
-          <p style={{ margin: 0, color: theme.colors.danger }}>Must be less than 280 characters</p>
-        )}
-      </form>
-      {ready ? (
+      )}
+      {load.state === "ready" && (
         <div style={{ display: "flex", flexDirection: "column", gap: theme.spacing.md }}>
+          <form onSubmit={addTodo}>
+            <div style={{ display: "flex", flexDirection: "row", gap: theme.spacing.sm }}>
+              <input
+                type="text"
+                value={draft}
+                onChange={(e) => setDraft(e.currentTarget.value)}
+                placeholder="What needs to be done?"
+                autoFocus
+                style={{
+                  width: "100%",
+                  padding: "6px 10px",
+                  border: `1px solid ${theme.colors.border}`,
+                  borderRadius: theme.radius.sm,
+                  background: theme.colors.surface,
+                  color: theme.colors.fg,
+                  fontSize: "16px",
+                  boxSizing: "border-box",
+                }}
+              />
+              <button
+                type="submit"
+                style={{
+                  background: theme.colors.primary,
+                  color: theme.colors.surface,
+                  border: "none",
+                  borderRadius: theme.radius.sm,
+                  padding: "6px 12px",
+                  cursor: "pointer",
+                }}
+              >
+                Add
+              </button>
+            </div>
+            {draft.length >= 280 && (
+              <p style={{ margin: 0, color: theme.colors.danger }}>Must be less than 280 characters</p>
+            )}
+          </form>
           <div style={{ display: "flex", flexDirection: "column", gap: theme.spacing.xs }}>
             {visibleIds
               .filter((id) => matchFilter(todos[id]!, filter))
@@ -289,8 +303,6 @@ export function App() {
             </button>
           </div>
         </div>
-      ) : (
-        <span>…</span>
       )}
     </div>
   );

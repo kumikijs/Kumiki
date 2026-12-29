@@ -7,15 +7,15 @@
 
 ## サイズ比較（Kumiki vs React）
 
-ベースラインは同じ TodoMVC の 2 実装です。[`02-todomvc/app.kumiki`](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/apps/02-todomvc/app.kumiki) と素の React の [`App.tsx`](https://github.com/kumikijs/Kumiki/blob/main/packages/benchmarks/size-comparison/todomvc-react/src/App.tsx) で、どちらも Add ボタン、280 文字の上限とそのメッセージ、空白だけの入力の無視を備えています。トークン化には `gpt-tokenizer` を使っています。
+ベースラインは同じ TodoMVC の 2 実装です。[`02-todomvc/app.kumiki`](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/apps/02-todomvc/app.kumiki) と素の React の [`App.tsx`](https://github.com/kumikijs/Kumiki/blob/main/packages/benchmarks/size-comparison/todomvc-react/src/App.tsx) で、どちらも Add ボタン、280 文字の上限とそのメッセージ、空白だけの入力の無視を備え、読み取れない保存済みの todo は上書きせずに残します。トークン化には `gpt-tokenizer` を使っています。
 
 ### ファイル全体
 
 | | chars | LOC (code) | cl100k tokens | o200k tokens |
 |---|---:|---:|---:|---:|
-| Kumiki | 5,025 | 123 | 1,442 | 1,445 |
-| React | 7,862 | 252 | 1,977 | 2,018 |
-| **React ÷ Kumiki** | **1.56×** | **2.05×** | **1.37×** | **1.40×** |
+| Kumiki | 5,640 | 133 | 1,604 | 1,606 |
+| React | 8,868 | 262 | 2,198 | 2,246 |
+| **React ÷ Kumiki** | **1.57×** | **1.97×** | **1.37×** | **1.40×** |
 
 同じアプリを、Kumiki なら LLM は約 1.4 倍少ないトークン、約 2 倍少ない行数で書けます。
 
@@ -28,13 +28,13 @@
 | 01 priority フィールド追加 | Kumiki | 4 | 4 | 582 | 177 |
 | | React | 8 | 3 | 469 | 146 |
 | 02 文字数上限を 100 に | Kumiki | 1 | 1 | 100 | 30 |
-| | React | 3 | 3 | 384 | 106 |
+| | React | 3 | 3 | 400 | 106 |
 | 03 archived 状態の追加 | Kumiki | 19 | 11 | 1,554 | 444 |
 | | React | 27 | 9 | 1,461 | 413 |
-| 04 ダークテーマ | Kumiki | 25 | 6 | 1,315 | 401 |
+| 04 ダークテーマ | Kumiki | 25 | 6 | 1,319 | 401 |
 | | React | 48 | 12 | 2,153 | 638 |
-| **合計** | **Kumiki** | **49** | **22** | **3,551** | **1,052** |
-| | **React** | **86** | **27** | **4,467** | **1,303** |
+| **合計** | **Kumiki** | **49** | **22** | **3,555** | **1,052** |
+| | **React** | **86** | **27** | **4,483** | **1,303** |
 
 合計では Kumiki が優位（追加行は 1.76 倍少なく、トークンは 1.24 倍少ない）ですが、一様ではありません。
 
@@ -44,7 +44,7 @@
 
 ### 編集の表現形式（ファイル全体 vs パッチ vs op ストリーム）
 
-Kumiki の AI 編集動詞（`add` / `replace` / `remove`）は定義を丸ごと送ります。同じ 4 シナリオで計測すると、op ストリームのコストは**ファイル全体を書き直す場合の 23%**（cl100k で 1,456 vs 6,202）でした。ただし素の unified テキストパッチのほうがさらに小さく（1,052）なります。op ストリームの価値は最小バイト数ではなく、各 op を独立に検査でき、構文的に壊れたファイルを決して生まないことにあります。
+Kumiki の AI 編集動詞（`add` / `replace` / `remove`）は定義を丸ごと送ります。同じ 4 シナリオで計測すると、op ストリームのコストは**ファイル全体を書き直す場合の 21%**（cl100k で 1,456 vs 6,850）でした。ただし素の unified テキストパッチのほうがさらに小さく（1,052）なります。op ストリームの価値は最小バイト数ではなく、各 op を独立に検査でき、構文的に壊れたファイルを決して生まないことにあります。
 
 ## 学習コスト（仕様書から Kumiki を書く）
 
