@@ -796,7 +796,7 @@ mount(App, root, {
 });
 ```
 
-`types: true` を与えた Vite プラグインは、これらの provider の[型をプログラムから生成する](./runtime.md#_10-8-1-vite-plugin-kumikijs-vite)。provider は入力のほかに、マウントの capability と、リクエストが取り消されるか、置き換えられるか、dispose で置き去りにされたときに中断する `AbortSignal` を渡される。返すのは `EffectResult`（`{kind:"ok"|"err", value}`）で、同期でも非同期でもよい。投げられたエラーは `err` に正規化され、`undefined` を含むそれ以外の戻り値も同じである（capability ごとにどの err 値になるかは下に述べる）。これが **Kumiki が外のエコシステムを受け入れる継ぎ目**である：任意の JS と npm ライブラリは provider の中に閉じ込められ、型を持ち、モックでき、episode に記録される境界の向こうに置かれるので、言語のコアに FFI は要らない。provider の登録がないカスタム capability の effect が発火すると、`err {message: "Capability <name> has no provider"}` に解決する。`kumiki run` の scenario では、台本に書いた effect の結果が provider に優先する（ランナーは同じ境界でモックする）ので、テストは外部に依存しない。
+`types: true` を与えた Vite プラグインは、これらの provider の[型をプログラムから生成する](./runtime.md#_10-8-1-vite-plugin-kumikijs-vite)。provider は入力のほかに、マウントの capability と、リクエストが取り消されるか、置き換えられるか、dispose で置き去りにされたときに中断する `AbortSignal` を渡される。サーバレンダリングが渡すものは中断しない。返すのは `EffectResult`（`{kind:"ok"|"err", value}`）で、同期でも非同期でもよい。投げられたエラーは `err` に正規化され、`undefined` を含むそれ以外の戻り値も同じである（capability ごとにどの err 値になるかは下に述べる）。これが **Kumiki が外のエコシステムを受け入れる継ぎ目**である：任意の JS と npm ライブラリは provider の中に閉じ込められ、型を持ち、モックでき、episode に記録される境界の向こうに置かれるので、言語のコアに FFI は要らない。provider の登録がないカスタム capability の effect が発火すると、`err {message: "Capability <name> has no provider"}` に解決する。`kumiki run` の scenario では、台本に書いた effect の結果が provider に優先する（ランナーは同じ境界でモックする）ので、テストは外部に依存しない。
 
 コンパイルされたバンドルは `#root` に自動でマウントする。バンドルを埋め込むホストは、モジュールを読み込む前に `globalThis.__kumikiProviders` へ代入することで provider を登録できる。
 

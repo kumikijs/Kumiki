@@ -314,6 +314,7 @@ describe("builtin effect modules", () => {
     const res = await app.effects.toast?.invoke(
       { text: "hi" },
       { has: () => true, provider: () => undefined },
+      new AbortController().signal,
     );
     expect(res?.kind).toBe("ok");
     handle.dispose();

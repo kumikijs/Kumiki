@@ -29,7 +29,11 @@ describe("the toast effect", () => {
     const caps: CapabilityRegistry = { has: () => false, provider: () => undefined };
     const app = bareApp();
     installToast(app, { navigate: () => {}, back: () => {} });
-    await defined(app.effects.toast, "the installed toast effect").invoke(input, caps);
+    await defined(app.effects.toast, "the installed toast effect").invoke(
+      input,
+      caps,
+      new AbortController().signal,
+    );
   };
   const banner = (): HTMLElement | null =>
     document.querySelector<HTMLElement>("[data-kumiki-toast]");

@@ -277,7 +277,8 @@ async function dispatchEmit(
     return;
   }
   const token = logger.recordEffectStart(emit.effect, input);
-  const result = await runEffect(effect, input, caps);
+  // Never aborted: a render waits for each of its effects.
+  const result = await runEffect(effect, input, caps, new AbortController().signal);
   const exitScope = logger.recordEffectEnd(token, emit.effect, result.kind, result.value);
   const payload = resultPayload(result.value, input);
   try {

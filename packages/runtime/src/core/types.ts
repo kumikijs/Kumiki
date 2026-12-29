@@ -235,7 +235,7 @@ export type EffectSpec = {
   retry?:
     | { kind: "linear"; n: number; ms: number }
     | { kind: "exponential"; n: number; ms: number; factor: number };
-  invoke: (input: unknown, caps: CapabilityRegistry, signal?: AbortSignal) => Promise<EffectResult>;
+  invoke: (input: unknown, caps: CapabilityRegistry, signal: AbortSignal) => Promise<EffectResult>;
   errText?: (value: unknown) => string;
   /** Set on an effect declared to fail with an `HttpError`, the only failures a status handler takes. */
   httpError?: boolean;
@@ -254,7 +254,7 @@ export type CapabilityProvider = {
   provider(
     input: unknown,
     caps: CapabilityRegistry,
-    signal?: AbortSignal,
+    signal: AbortSignal,
   ): Promise<EffectResult> | EffectResult;
 }["provider"];
 
