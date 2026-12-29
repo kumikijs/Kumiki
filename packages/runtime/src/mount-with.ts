@@ -1,4 +1,13 @@
-import type { AppRuntime, AppShape, MountHandle, MountOptions } from "./core.ts";
+import {
+  type AppRuntime,
+  type AppShape,
+  catchUp,
+  configuresApp,
+  isAway,
+  letGoOfAway,
+  type MountHandle,
+  type MountOptions,
+} from "./core.ts";
 import { tellMissingParts } from "./missing-parts.ts";
 import type { RenderToStringResult } from "./ssr.ts";
 
@@ -17,7 +26,9 @@ export function mountWith(
 ): MountHandle {
   const { mountCore, tiles, tilePatchers, builtins = [], ...parts } = runtime;
   const given = { ...options, ...parts };
-  return mountCore(app, target, {
+  // What only the mount that starts an app can say has it started, where nothing in the page shows it.
+  if (isAway(app) && configuresApp(options)) letGoOfAway(app);
+  const handle = mountCore(app, target, {
     ...given,
     ...(options.tiles || options.tilePatchers ? { onTile: tellMissingParts(given) } : {}),
     hostTileKinds: options.hostTileKinds ?? Object.keys(options.tiles ?? {}),
@@ -28,6 +39,8 @@ export function mountWith(
     ...(options.routing ? { routing: options.routing } : {}),
     builtins: [...builtins, ...(options.builtins ?? [])],
   });
+  catchUp(app);
+  return handle;
 }
 
 /** `options` for a mount that takes over the markup `rendered` was served with. */

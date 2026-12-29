@@ -69,7 +69,8 @@ async function show(drawn: () => TileNode[]): Promise<() => Promise<void>> {
 
 let effects: AppShape["effects"];
 const emit = (name: string, input: unknown): void => {
-  void effects[name]?.invoke(input, { has: () => false, provider: () => undefined });
+  const caps = { has: () => false, provider: () => undefined };
+  void effects[name]?.invoke(input, caps, new AbortController().signal);
 };
 
 const dialog = (id: string): HTMLDialogElement => control<HTMLDialogElement>(root, `#${id}`);

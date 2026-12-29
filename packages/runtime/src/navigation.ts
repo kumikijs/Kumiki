@@ -11,6 +11,7 @@ import {
   type RoutingImpl,
   rethrowCollected,
   unmatchedPattern,
+  whenInPage,
 } from "./core.ts";
 
 /** How a move was made: a `navigate`, a `navigate-replace`, or Back or Forward. */
@@ -383,11 +384,13 @@ export function createNavigation(deps: {
         failed = { location, thrown };
       }
       shownEntry = router.entry();
-      unsubscribe = router.subscribe(() => {
-        // One that comes before the browser is back at the page shown has the last word.
-        returning = null;
-        setOut("pop");
-      });
+      unsubscribe = router.subscribe(() =>
+        whenInPage(app, () => {
+          // One that comes before the browser is back at the page shown has the last word.
+          returning = null;
+          setOut("pop");
+        }),
+      );
       return failed;
     },
     enterInitial() {

@@ -407,13 +407,19 @@ describe("an element taken out of the page", () => {
       expect([el.getSlot("count"), told]).toEqual([0, ["app.start", "app.stop", "app.start"]]);
     });
 
-    it("starts the one shared app over in the element that takes its place", async () => {
+    it("shows the one shared app in the element that takes its place", async () => {
       const make = counter(makeCounter(), options);
-      host.appendChild(make()).remove();
-      host.appendChild(make());
-      expect(told).toEqual(["app.start", "app.stop", "app.start"]);
+      const first = host.appendChild(make());
+      first.setSlot("count", 5);
+      first.remove();
+      const second = host.appendChild(make());
+      const field = (second.shadowRoot ?? second).querySelector("input");
+      expect(field?.value).toBe("5");
+      const started = [...told];
       await tick(0);
-      expect(told).toHaveLength(3);
+      expect(told).toEqual(started);
+      second.setSlot("count", 6);
+      expect((second.shadowRoot ?? second).querySelector("input")?.value).toBe("6");
       host.replaceChildren();
       await tick(0);
       expect(told.at(-1)).toBe("app.stop");
