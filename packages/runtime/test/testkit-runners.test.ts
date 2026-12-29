@@ -261,6 +261,21 @@ describe("runReducerTest", () => {
       [{ c: true }],
       [{ b: true }],
     ],
+    [
+      "<slots.X> keys that are already one of the others by the names of their slots",
+      { k: "b", l: "b" },
+      [
+        {
+          b: 1,
+          [_stdlib.WILD_SLOT_KEYS]: ["k", "l", "l"].map((name, i) => [
+            _stdlib.wild("slot", name),
+            i,
+          ]),
+        },
+      ],
+      [{ b: 1 }],
+      [{ b: 1, "b (<slots.k>)": 0, "b (<slots.l>)": 1, "b (<slots.l> 2)": 2 }],
+    ],
   ])("shows %s in an effect's expected args", (_, slots, args, emitted, shown) => {
     const r = reducerTest({
       result: produced(slots, [{ effect: "persist", args: emitted }]),
