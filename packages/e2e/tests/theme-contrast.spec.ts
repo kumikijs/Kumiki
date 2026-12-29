@@ -123,6 +123,7 @@ for (const [name, colors] of [
   ["a light theme of a background and a text color", LIGHT],
   ["a light theme with a surface", '{bg: "#ffffff", fg: "#111111", surface: "#e8e8e8"}'],
   ["a theme of middling colors", '{bg: "#767676", fg: "#ffffff"}'],
+  ["a light theme of a grey text", '{bg: "#ffffff", fg: "#475569"}'],
   ["a theme whose colors are functions", '{bg: "oklch(0.2 0 0)", fg: "oklch(1 0 0)"}'],
 ] as const) {
   test(`every builtin's text reads on what is behind it, under ${name}`, async ({ page }) => {
@@ -132,6 +133,46 @@ for (const [name, colors] of [
     expect(all.filter(({ contrast }) => contrast < 4.5)).toEqual([]);
   });
 }
+
+const IN_A_BOX = /^(button|input|textarea|select|modal|drawer|popover)(-content)?:/;
+
+for (const [name, colors] of [
+  ["only a dark background", '{bg: "#0a0a0a"}'],
+  ["only a light text", '{fg: "#ffffff"}'],
+  ["only a dark surface", '{surface: "#0a0a0a"}'],
+  ["a gradient and a light text", '{bg: "linear-gradient(#000, #222)", fg: "#ffffff"}'],
+] as const) {
+  test(`what has a background of its own is legible under a theme of ${name}`, async ({ page }) => {
+    await open(page, colors, LIGHT);
+    const boxed = (await contrasts(page)).filter(({ of }) => IN_A_BOX.test(of));
+    expect(boxed.length).toBeGreaterThan(12);
+    expect(boxed.filter(({ contrast }) => contrast < 4.5)).toEqual([]);
+  });
+}
+
+for (const [name, colors] of [
+  ["the page's background is transparent", '{bg: "transparent", fg: "#111111"}'],
+  ["the page's background is a gradient", '{bg: "linear-gradient(#fff, #eee)", fg: "#111111"}'],
+  ["the surface is glass", '{bg: "#0a0a0a", fg: "#ffffff", surface: "rgb(255 255 255 / 0.1)"}'],
+  ["the surface is a gradient", '{bg: "#fff", fg: "#111", surface: "linear-gradient(#fff, #eee)"}'],
+] as const) {
+  test(`nothing shows through the panel of a surface where ${name}`, async ({ page }) => {
+    await open(page, colors, LIGHT);
+    for (const selector of ["#modal > *", "#drawer > *", "#popover > *"]) {
+      expect(await background(page, selector), selector).toMatch(/^rgb\(/);
+    }
+  });
+}
+
+test("the browser draws its own part of a control for the theme it is under", async ({ page }) => {
+  await open(page, LIGHT, DARK);
+  const drawn = (selector: string): Promise<string> =>
+    page.locator(selector).evaluate((el) => getComputedStyle(el).colorScheme);
+  expect(await drawn("#hinted")).toBe("light");
+  await page.locator("#change").dispatchEvent("click");
+  await expect.poll(() => drawn("#hinted")).toBe("dark");
+  expect(await drawn("body")).toBe("dark");
+});
 
 test("the panel of each surface, a select and a skeleton follow a switch of the theme", async ({
   page,

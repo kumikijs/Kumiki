@@ -21,6 +21,8 @@ export type KumikiElementOptions = {
   initialPath?: string;
   /** The path the app is served under, forwarded to mount. */
   base?: string;
+  /** The nonce of the page's Content-Security-Policy, forwarded to mount. */
+  nonce?: string;
 };
 
 type AppWithSetSlot = AppShape & {
@@ -78,6 +80,7 @@ export function defineKumikiElement(
       if (options.router) mountOpts.router = options.router;
       if (options.initialPath !== undefined) mountOpts.initialPath = options.initialPath;
       if (options.base !== undefined) mountOpts.base = options.base;
+      if (options.nonce !== undefined) mountOpts.nonce = options.nonce;
       if (options.shadow) {
         const root = this.shadowRoot ?? this.attachShadow({ mode: "open" });
         root.replaceChildren();

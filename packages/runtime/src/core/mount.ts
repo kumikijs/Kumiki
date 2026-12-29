@@ -34,7 +34,7 @@ import {
   volatileAtPanic,
   volatileValues,
 } from "./slot-write.ts";
-import { useStyleRoot } from "./style-root.ts";
+import { treeOf, useStyleRoot } from "./style-root.ts";
 import { resolvedThemeName } from "./theme.ts";
 import { makeMappingTileCtx, type TileElementMap } from "./tile-ctx.ts";
 import {
@@ -66,6 +66,7 @@ const VIEW_REFUSED = [
   "bootstrapEpisode",
   "styleRoot",
   "styleHost",
+  "nonce",
 ] as const;
 
 const VIEW_IGNORED = [
@@ -179,8 +180,9 @@ export function mountCore(
     app.live.route = emptyRoute();
   }
   // Which root is written to is the page's, and another app may be mounted under another one.
-  const writeOwnStyles = (): void =>
-    useStyleRoot(options.styleRoot ?? document, options.styleHost ?? null);
+  const ownRoot = options.styleRoot ?? treeOf(target);
+  const writeOwnStyles = (root = ownRoot): void =>
+    useStyleRoot(root, options.styleHost ?? null, options.nonce);
   writeOwnStyles();
   ensureBaseSheet();
   const { routing, motion, theming } = options;
@@ -242,6 +244,9 @@ export function mountCore(
     const view = newView(into, served);
     views.push(view);
     registerAppRoot(into, app);
+    writeOwnStyles(treeOf(into));
+    ensureBaseSheet();
+    writeOwnStyles();
     withRenderingApp(app, boundaryPanics, () => {
       oweFocus([withRenderingView(view.target, () => renderPass(view))]);
     });
@@ -728,6 +733,10 @@ export function mountCore(
       step(() => effects?.dispose());
       step(() => episode?.endBindRun());
       step(() => titlePage?.(null));
+      step(() => {
+        writeOwnStyles();
+        theming?.leave(app);
+      });
     }
     rethrowCollected("throws disposing the app", failed);
   }

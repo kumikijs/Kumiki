@@ -1,4 +1,4 @@
-import { findStyleNode, styleRoot } from "./style-root.ts";
+import { findStyleNode, styleNode, styleRoot } from "./style-root.ts";
 
 /**
  * In the cascade layer that comes before every other one, so that any rule of the page wins over
@@ -13,15 +13,12 @@ export const asDefaults = (css: string): string => `@layer kumiki {${css}}`;
 export const BASE_CSS: string = asDefaults(`
 [data-kumiki-tile] { box-sizing: border-box }
 [data-kumiki-tile="card"] { margin-bottom: 12px; padding: 16px; border-radius: 8px }
-[data-kumiki-tile="divider"] { align-self: stretch; margin: 8px 0; border: 0 solid; border-top-width: 1px; color: #ddd }
-[data-kumiki-tile="divider"][aria-orientation="vertical"] { margin: 0; border-width: 0 0 0 1px }
+[data-kumiki-tile="divider"] { flex-shrink: 9999; width: 100%; margin: 8px 0; border: 0 solid; border-top-width: 1px; color: #ddd }
+[data-kumiki-tile="row"] > [data-kumiki-tile="divider"] { align-self: center }
+[data-kumiki-tile="divider"][aria-orientation="vertical"] { flex-shrink: 0; align-self: stretch; width: 1px; margin: 0 }
 `);
 
 /** Puts the defaults in, ahead of the page's own sheets: a layer ranks by where it is first named. */
 export function ensureBaseSheet(): void {
-  if (findStyleNode("kumiki-base")) return;
-  const sheet = document.createElement("style");
-  sheet.id = "kumiki-base";
-  sheet.textContent = BASE_CSS;
-  styleRoot().prepend(sheet);
+  if (!findStyleNode("kumiki-base")) styleRoot().prepend(styleNode("kumiki-base", BASE_CSS));
 }

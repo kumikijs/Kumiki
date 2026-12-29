@@ -535,6 +535,8 @@ export type ThemingImpl = {
   applyInitial(app: AppShape): void;
   /** Applies the theme again when the app has chosen another since. */
   reapply(app: AppShape): void;
+  /** Leaves the page to the other apps on it, and to itself where there is none. */
+  leave(app: AppShape): void;
 };
 
 /**
@@ -600,6 +602,8 @@ export type MountOptions = Partial<CoreParts> & {
   providers?: Record<string, CapabilityProvider>;
   styleRoot?: Document | ShadowRoot;
   styleHost?: HTMLElement;
+  /** The nonce the page's Content-Security-Policy has for the `<style>`s the runtime writes. */
+  nonce?: string;
   router?: "history" | "memory";
   /** Initial path for the memory router (default `"/"`). Ignored in history mode. */
   initialPath?: string;

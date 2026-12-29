@@ -3,6 +3,7 @@ import {
   gridTracks,
   PatchRequiresRebuild,
   pickForViewport,
+  type StyleDecl,
   type TileCtx,
   type TileNode,
   type TilePatchers,
@@ -69,9 +70,21 @@ function applyGridTracks(div: HTMLElement, props?: TileProps): void {
   else div.style.removeProperty("grid-template-rows");
 }
 
+/** Inline, as what a prop asks for: a reset of `hr` takes the height and the side borders of each. */
+export const VERTICAL_DIVIDER: StyleDecl[] = [
+  ["height", "auto"],
+  ["border-style", "solid"],
+  ["border-width", "0px 0px 0px 1px"],
+];
+
 function applyDividerOrientation(hr: HTMLElement, props?: TileProps): void {
-  if (props?.orientation === "vertical") hr.setAttribute("aria-orientation", "vertical");
-  else hr.removeAttribute("aria-orientation");
+  if (props?.orientation === "vertical") {
+    hr.setAttribute("aria-orientation", "vertical");
+    for (const [property, value] of VERTICAL_DIVIDER) hr.style.setProperty(property, value);
+  } else {
+    hr.removeAttribute("aria-orientation");
+    for (const [property] of VERTICAL_DIVIDER) hr.style.removeProperty(property);
+  }
 }
 
 function renderFlexColumn(node: Node<"page" | "column">, ctx: TileCtx): HTMLElement {
