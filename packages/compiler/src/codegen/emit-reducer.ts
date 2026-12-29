@@ -15,9 +15,10 @@ import {
 import { slotGate } from "./emit-slot.ts";
 import { backToPlaceJs, jsOfExpr, matchStmtJs, reducerEmitJs, slotReadJs } from "./expr.ts";
 import { placeOfLvalue, slotsFilledInLoops } from "./in-place.ts";
-import { lvalueRootName } from "./lvalue.ts";
-import { isUnwrapStep, type PathStep, segmentJs, UNWRAP_SEGMENT } from "./path-segment.ts";
+import { lvalueRootName, lvalueSteps } from "./lvalue.ts";
+import { type PathStep, segmentJs } from "./path-segment.ts";
 import { takesVolatile } from "./volatile-tiles.ts";
+import { writtenPlaces } from "./written-places.ts";
 
 /** The variable that knows which containers in the slots it fills are copies a reducer's run made. */
 const OWN = "_own";
@@ -147,6 +148,7 @@ export function genReducer(r: ReducerDef, gen: GenCtx): string {
   if (filled.size > 0) {
     ctx.owners = { slots: new Map([...filled].map((name) => [name, OWN])), binds: new Map() };
   }
+  ctx.written = writtenPlaces(r.do, gen.boundSlots);
 
   let eventJs: string;
   let selectorJs = "undefined";
@@ -167,6 +169,7 @@ export function genReducer(r: ReducerDef, gen: GenCtx): string {
   stmtLines.push(`const _emits = [];`);
   stmtLines.push(`const _stops = [];`);
   stmtLines.push(`const _rejected = [];`);
+  if (ctx.written.size > 0) stmtLines.push(`const _written = [];`);
   if (ctx.owners) stmtLines.push(`const ${OWN} = _s.owned();`);
   // bind payload positional args. For effect events, $1, $2, etc. are payload props.
   if (r.on.kind === "EffectEvent") {
@@ -185,8 +188,9 @@ export function genReducer(r: ReducerDef, gen: GenCtx): string {
 
   for (const st of r.do) stmtLines.push(genStatement(st, ctx));
 
+  const written = ctx.written.size > 0 ? ", written: _written" : "";
   stmtLines.push(
-    `return { slots: _next, emits: _emits, stopTimers: _stops, rejected: _rejected };`,
+    `return { slots: _next, emits: _emits, stopTimers: _stops, rejected: _rejected${written} };`,
   );
 
   return `  {
@@ -291,7 +295,17 @@ export function genStatement(s: Statement, ctx: EvalCtx, matchDepth = 0): string
   if (s.kind === "PanicStmt") {
     return `_s.panic(${jsOfExpr(s.message, ctx)});`;
   }
-  return genSlotAssign(s.lvalue, s.rhs, ctx);
+  // Ahead of the write, so that a key in it reads what the write's own does.
+  return `${notePlacesJs(s.lvalue, ctx)}${genSlotAssign(s.lvalue, s.rhs, ctx)}`;
+}
+
+/** The statement that tells which places the write of `lv` gives a value of its own, or `""`. */
+function notePlacesJs(lv: Lvalue, ctx: EvalCtx): string {
+  const places = ctx.written?.get(lv);
+  if (!places) return "";
+  const slot = JSON.stringify(lvalueRootName(lv));
+  const notes = places.map((steps) => `{ slot: ${slot}, path: ${stepsJs(steps, ctx)} }`);
+  return `_written.push(${notes.join(", ")});\n      `;
 }
 
 /**
@@ -332,13 +346,9 @@ function pathBaseJs(root: string, ctx: EvalCtx): string {
 
 /** The steps from its slot to what `lv` writes, as the runtime's setter takes them. */
 function pathJs(lv: Lvalue, ctx: EvalCtx, put = false): string {
-  const path: PathStep[] = [];
-  let cur: Lvalue = lv;
-  while (cur.kind !== "LSlot") {
-    if (cur.kind === "LField") {
-      path.unshift(isUnwrapStep(cur.field, cur.accessKind) ? UNWRAP_SEGMENT : cur.field);
-    } else path.unshift({ at: cur.index });
-    cur = cur.base;
-  }
-  return `[${path.map((step) => segmentJs(step, (key) => jsOfExpr(key, ctx), put)).join(", ")}]`;
+  return stepsJs(lvalueSteps(lv), ctx, put);
+}
+
+function stepsJs(steps: readonly PathStep[], ctx: EvalCtx, put = false): string {
+  return `[${steps.map((step) => segmentJs(step, (key) => jsOfExpr(key, ctx), put)).join(", ")}]`;
 }

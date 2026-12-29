@@ -33,6 +33,8 @@ type Pass = {
   readonly reconcileKeyed: CoreParts["reconcileKeyed"] | undefined;
   readonly motion: MotionImpl | undefined;
   readonly diag: ReconcileDiag | undefined;
+  /** The tiles whose element no longer shows what they were last drawn with. */
+  readonly behind: ReadonlySet<Element>;
   /** The tiles whose elements the pass built or patched. */
   readonly touched: string[];
 };
@@ -59,8 +61,9 @@ function reconcileNode(
   if (!isSameTile(oldNode, newNode)) {
     return replaceByAnother(oldNode, oldEl, newNode, pass);
   }
-  if (!tileFieldsEqual(oldNode, newNode)) {
-    diag?.neverEqual(oldNode, newNode);
+  const changed = !tileFieldsEqual(oldNode, newNode);
+  if (changed) diag?.neverEqual(oldNode, newNode);
+  if (changed || pass.behind.has(oldEl)) {
     const patcher = (patchers as Record<string, TilePatcher | undefined>)[newNode.kind];
     if (patcher) {
       try {

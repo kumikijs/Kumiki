@@ -102,8 +102,11 @@ describe("a literal a slot's refinement refuses", () => {
     expect(refused(body)).toEqual([]);
   });
 
-  it("is not reported again where the refinement is the mistake", () => {
-    expect(codesOf(withReducer('slot n : Text where positive = "a"', 'n := "b"'))).toEqual([
+  it.each([
+    ["tests another type", `positive`],
+    ["has a pattern that does not compile", `regex("(")`],
+  ])("is not reported again where the refinement %s", (_, refinement) => {
+    expect(codesOf(withReducer(`slot n : Text where ${refinement} = "a"`, 'n := "b"'))).toEqual([
       "E0804",
     ]);
   });

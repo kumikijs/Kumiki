@@ -7,6 +7,7 @@ import type { ParseReading } from "../parse-reading.ts";
 import type { Decoders } from "./decoders.ts";
 import type { NestedRefinements } from "./nested-refinements.ts";
 import type { ShowShapes } from "./show-shapes.ts";
+import type { WrittenPlaces } from "./written-places.ts";
 
 export type GenCtx = {
   slots: SlotDef[];
@@ -22,6 +23,8 @@ export type GenCtx = {
   usedIcons: Set<string>;
   /** Whether the generated code reads the `route` slot (set during generation). */
   readsRoute: boolean;
+  /** The slots a control binds, whole or in part (filled as the tiles are generated). */
+  boundSlots: Set<string>;
   /** Whether the generated code fills a link's target when it renders (set during generation). */
   buildsLinkTarget: boolean;
   refinements: NestedRefinements;
@@ -49,6 +52,8 @@ export type EvalCtx = {
   /** Of the names in scope, those that hold something of a `volatile` slot. */
   volatileBinds?: ReadonlySet<string>;
   owners?: Owners;
+  /** Inside a reducer, the places its assignments give a value of their own. */
+  written?: WrittenPlaces;
 };
 
 /**
@@ -81,6 +86,7 @@ export function childCtx(ctx: EvalCtx): EvalCtx {
   const child = makeEvalCtx(ctx.gen, ctx.localBinds, ctx.pendingWrites);
   if (ctx.volatileBinds) child.volatileBinds = ctx.volatileBinds;
   if (ctx.owners) child.owners = ctx.owners;
+  if (ctx.written) child.written = ctx.written;
   return child;
 }
 
