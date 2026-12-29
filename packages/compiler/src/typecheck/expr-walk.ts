@@ -42,6 +42,46 @@ export function walkExpr(e: Expr | undefined, visit: (n: Expr) => void): void {
   for (const child of childExprs(e)) walkExpr(child, visit);
 }
 
+/** The expressions `s` evaluates, but for those of {@link nestedBodies}. */
+export function ownExprs(s: Statement): readonly Expr[] {
+  switch (s.kind) {
+    case "SlotAssign":
+      return [...indexExprs(s.lvalue), s.rhs];
+    case "LetStmt":
+      return [s.rhs];
+    case "Emit":
+      return s.args;
+    case "PanicStmt":
+      return [s.message];
+    case "ForStmt":
+      return [s.iter];
+    case "IfStmt":
+      return [s.cond];
+    case "MatchStmt":
+      return [s.scrutinee];
+    case "StopTimer":
+    case "NoopStmt":
+      return [];
+    default:
+      assertNever(s);
+      return [];
+  }
+}
+
+/** The bodies written in `s`, in order. */
+export function nestedBodies(s: Statement): readonly (readonly Statement[])[] {
+  switch (s.kind) {
+    case "ForStmt":
+      return [s.body];
+    case "IfStmt":
+      return [s.consequent, s.alternate];
+    case "MatchStmt":
+      return s.arms.map((arm) => arm.body);
+    default:
+      return [];
+  }
+}
+
 /**
  * Every expression `stmts` evaluate, through the bodies nested in them, and each statement itself,
  * before what is in it, to `enter`.
@@ -53,39 +93,8 @@ export function walkStatements(
 ): void {
   for (const s of stmts) {
     enter?.(s);
-    switch (s.kind) {
-      case "SlotAssign":
-        walkLvalue(s.lvalue, visit);
-        walkExpr(s.rhs, visit);
-        break;
-      case "LetStmt":
-        walkExpr(s.rhs, visit);
-        break;
-      case "Emit":
-        for (const a of s.args) walkExpr(a, visit);
-        break;
-      case "PanicStmt":
-        walkExpr(s.message, visit);
-        break;
-      case "StopTimer":
-      case "NoopStmt":
-        break;
-      case "ForStmt":
-        walkExpr(s.iter, visit);
-        walkStatements(s.body, visit, enter);
-        break;
-      case "IfStmt":
-        walkExpr(s.cond, visit);
-        walkStatements(s.consequent, visit, enter);
-        walkStatements(s.alternate, visit, enter);
-        break;
-      case "MatchStmt":
-        walkExpr(s.scrutinee, visit);
-        for (const arm of s.arms) walkStatements(arm.body, visit, enter);
-        break;
-      default:
-        assertNever(s);
-    }
+    for (const e of ownExprs(s)) walkExpr(e, visit);
+    for (const body of nestedBodies(s)) walkStatements(body, visit, enter);
   }
 }
 
@@ -104,8 +113,7 @@ export function emittedEffects(stmts: readonly Statement[]): ReadonlySet<string>
   return emitted;
 }
 
-function walkLvalue(lv: Lvalue, visit: (n: Expr) => void): void {
-  if (lv.kind === "LSlot") return;
-  walkLvalue(lv.base, visit);
-  if (lv.kind === "LIndex") walkExpr(lv.index, visit);
+function indexExprs(lv: Lvalue): readonly Expr[] {
+  if (lv.kind === "LSlot") return [];
+  return lv.kind === "LIndex" ? [...indexExprs(lv.base), lv.index] : indexExprs(lv.base);
 }

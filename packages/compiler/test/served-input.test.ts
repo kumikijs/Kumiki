@@ -146,6 +146,40 @@ describe("the parts of an input that are read", () => {
     const defs = `reducer told on=hello.ok(_, $input) do= ${body}`;
     expect(unreadOf({ defs })).toEqual(unread);
   });
+
+  it.each<[string, string, string, string[][]]>([
+    ["a for", "user", "for user in all { said := user.token }", [["$1.token"]]],
+    ["the list of that for", "user", "for user in [user] { said := user.token }", []],
+    ["a let", "user", "seen := user.name; let user = other; said := user.token", [["$1.token"]]],
+    ["the value of that let", "user", "let user = user; said := user.name", []],
+    [
+      "a let in one branch",
+      "user",
+      'if said == "" then { let user = other; said := user.token } else { said := user.token }',
+      [],
+    ],
+    ["a let expression", "user", "said := let user = other in user.token", [["$1.token"]]],
+    [
+      "an arm of a match",
+      "user",
+      'match all.head with | Some(user) -> said := user.token | None -> said := ""',
+      [["$1.token"]],
+    ],
+    [
+      "an arm of a match expression",
+      "user",
+      'said := match all.head with | Some(user) -> user.token | None -> ""',
+      [["$1.token"]],
+    ],
+    ["a fold's fragment", "$2", 'said := all.fold("", $1 + $2.token)', [["$1.token"]]],
+    ["the start of that fold", "$2", "said := all.fold($2.token, $1 + $2.name)", []],
+  ])("are not those of another value that takes the name of the input: %s", (_, input, body, unread) => {
+    const defs = `slot seen  : Text = ""
+slot all   : List(User) = []
+slot other : User = {name: "", token: ""}
+reducer told on=hello.ok(_, ${input}) do= ${body}`;
+    expect(unreadOf({ defs })).toEqual(unread);
+  });
 });
 
 describe("the emits a server render makes", () => {

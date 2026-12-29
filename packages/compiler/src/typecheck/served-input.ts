@@ -1,14 +1,18 @@
 import { unaliasType } from "../assignable.ts";
-import type { EffectDef, Expr, ReducerDef, TypeExpr } from "../ast.ts";
+import type { EffectDef, Expr, Pattern, ReducerDef, Statement, TypeExpr } from "../ast.ts";
 import { declaresNoInput, failsWithHttpError, onlyPageAnswers } from "../capabilities.ts";
 import { fragmentArgument } from "../stdlib-members.ts";
 import type { KumikiError, SymbolTable } from "./context.ts";
-import { emittedEffects, walkExpr, walkStatements } from "./expr-walk.ts";
+import { childExprs, emittedEffects, nestedBodies, ownExprs } from "./expr-walk.ts";
+import { patternBinds } from "./nested-scopes.ts";
 
 /** The fields that lead from a value to a part of it: none to the value itself. */
 type Path = readonly string[];
 
 const INPUT = "$1";
+
+/** What a fragment calls the values it is handed. */
+const POSITIONALS: ReadonlySet<string> = new Set(["$1", "$2"]);
 
 /** W0231 for each effect a server render leaves to the page with a part of its input nothing reads. */
 export function unreadServedInputs(sym: SymbolTable): KumikiError[] {
@@ -68,35 +72,53 @@ function reducersOfResult(eff: EffectDef, sym: SymbolTable): ReducerDef[] {
 /** Every part of the input of `eff` that its own clauses and the reducers of its result read. */
 function inputReads(eff: EffectDef, sym: SymbolTable): Path[] {
   const key = eff.policy?.kind === "PolLatestKey" ? eff.policy.key : undefined;
-  const own = [eff.mapRequest, key].flatMap((e) => readsOf(INPUT, (visit) => walkExpr(e, visit)));
+  const own = [eff.mapRequest, key].flatMap((e) => (e ? readsIn(e, INPUT) : []));
   const later = reducersOfResult(eff, sym).flatMap((r) => {
     const input = r.on.kind === "EffectEvent" ? r.on.binds[1]?.name : undefined;
-    return input === undefined ? [] : readsOf(input, (visit) => walkStatements(r.do, visit));
+    return input === undefined ? [] : readsInBody(r.do, input);
   });
   return [...own, ...later];
 }
 
-/** The parts of `name` that the expressions `walk` visits read, each expression before its own. */
-function readsOf(name: string, walk: (visit: (e: Expr) => void) => void): Path[] {
-  const reads: Path[] = [];
-  const passed = new Set<Expr>();
-  walk((e) => {
-    if (passed.has(e)) {
-      if (e.kind === "FieldAccess") passed.add(e.base);
-      return;
-    }
-    if (e.kind === "MethodCall" && name === INPUT) {
-      // A fragment's `$1` is what the member hands it.
-      const fragment = e.args[fragmentArgument(e.method)?.index ?? -1];
-      walkExpr(fragment, (inner) => passed.add(inner));
-    }
-    const path = pathFrom(e, name);
-    if (path === null) return;
-    reads.push(path);
-    if (e.kind === "FieldAccess") passed.add(e.base);
-  });
-  return reads;
+/** The parts of what `name` stands for around `e` that `e` reads. */
+function readsIn(e: Expr, name: string): Path[] {
+  const path = pathFrom(e, name);
+  if (path !== null) return [path];
+  return childExprs(e).flatMap((child) => (rebinds(e, child, name) ? [] : readsIn(child, name)));
 }
+
+/** Whether `name` is another value in `child`, a part of `e`, than it is around `e`. */
+function rebinds(e: Expr, child: Expr, name: string): boolean {
+  switch (e.kind) {
+    case "LetIn":
+      return child === e.body && e.name === name;
+    case "MatchExpr":
+      return e.arms.some((arm) => arm.body === child && binds(arm.pattern, name));
+    case "MethodCall":
+      // A fragment hides the `$2` around it also where it is handed one value alone.
+      return POSITIONALS.has(name) && child === e.args[fragmentArgument(e.method)?.index ?? -1];
+    default:
+      return false;
+  }
+}
+
+/** The parts of what `name` stands for where `stmts` begin that they read. */
+function readsInBody(stmts: readonly Statement[], name: string): Path[] {
+  const [s, ...rest] = stmts;
+  if (s === undefined) return [];
+  const own = ownExprs(s).flatMap((e) => readsIn(e, name));
+  const nested = nestedBodies(s).filter((body) => !rebindsBody(s, body, name));
+  const after = s.kind === "LetStmt" && s.name === name ? [] : rest;
+  return [...own, ...[...nested, after].flatMap((body) => readsInBody(body, name))];
+}
+
+function rebindsBody(s: Statement, body: readonly Statement[], name: string): boolean {
+  if (s.kind === "ForStmt") return s.bind === name;
+  return s.kind === "MatchStmt" && s.arms.some((a) => a.body === body && binds(a.pattern, name));
+}
+
+const binds = (pattern: Pattern, name: string): boolean =>
+  patternBinds(pattern).some((bind) => bind.name === name);
 
 /** The way from `name` to the part of it `e` is, or `null` where `e` is none. */
 function pathFrom(e: Expr, name: string): Path | null {
