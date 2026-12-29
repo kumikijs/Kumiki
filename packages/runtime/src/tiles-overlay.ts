@@ -13,15 +13,33 @@ import {
 } from "./core.ts";
 import { openSurface, startSurface } from "./surfaces.ts";
 
+// A `modal` and a `drawer` scroll by themselves, and the page behind them stays where it is at the end
+// of that.
+const SCROLLS = "overflow: auto; overscroll-behavior: contain";
+
+// The box a browser draws a `<dialog>` as is undone, and the surface paints its own backdrop. In a
+// drawer, a popover is placed in the window, by the tile it stands in, for the drawer to cut nothing
+// of it off as it scrolls.
 export const SURFACE_CSS: string = asDefaults(`
 :where([data-kumiki-tile="modal"], [data-kumiki-tile="drawer"], [data-kumiki-tile="popover"]) { color: #1a1a1a }
 :where([data-kumiki-tile="modal-content"], [data-kumiki-tile="drawer-content"], [data-kumiki-tile="popover-content"]) { background: #fff }
+:where([data-kumiki-tile="modal"]) { ${SCROLLS}; width: auto; height: auto; max-width: none; max-height: none; margin: 0; border: 0; padding: 0 }
+:where([data-kumiki-tile="modal"])::backdrop { background: none }
+:where([data-kumiki-tile="drawer"]) { ${SCROLLS}; box-sizing: border-box; max-width: 100% }
 :where([data-kumiki-tile]:has(> [data-kumiki-tile="popover"][data-placement])) { position: relative }
 :where([data-kumiki-tile="popover"][data-placement]) { position: absolute; z-index: 1; width: max-content }
 :where([data-kumiki-tile="popover"][data-placement="top"]) { bottom: 100%; left: 0 }
 :where([data-kumiki-tile="popover"][data-placement="bottom"]) { top: 100%; left: 0 }
 :where([data-kumiki-tile="popover"][data-placement="left"]) { right: 100%; top: 0 }
 :where([data-kumiki-tile="popover"][data-placement="right"]) { left: 100%; top: 0 }
+@supports (anchor-scope: --kumiki-popover) {
+  :where([data-kumiki-tile="drawer"] [data-kumiki-tile]:has(> [data-kumiki-tile="popover"][data-placement])) { anchor-name: --kumiki-popover; anchor-scope: --kumiki-popover }
+  :where([data-kumiki-tile="drawer"] [data-kumiki-tile="popover"][data-placement]) { position: fixed; position-anchor: --kumiki-popover }
+  :where([data-kumiki-tile="drawer"] [data-kumiki-tile="popover"][data-placement="top"]) { bottom: anchor(top); left: anchor(left) }
+  :where([data-kumiki-tile="drawer"] [data-kumiki-tile="popover"][data-placement="bottom"]) { top: anchor(bottom); left: anchor(left) }
+  :where([data-kumiki-tile="drawer"] [data-kumiki-tile="popover"][data-placement="left"]) { right: anchor(left); top: anchor(top) }
+  :where([data-kumiki-tile="drawer"] [data-kumiki-tile="popover"][data-placement="right"]) { left: anchor(right); top: anchor(top) }
+}
 `);
 
 function applyPlacement(el: HTMLElement, placement: string | undefined): void {
@@ -41,23 +59,6 @@ function coverParent(el: HTMLElement): void {
   el.style.bottom = "0";
   el.style.left = "0";
 }
-
-/** Lets `el` scroll by itself, and the page behind it stay where it is at the end of that. */
-function letScroll(el: HTMLElement): void {
-  el.style.overflow = "auto";
-  el.style.overscrollBehavior = "contain";
-}
-
-/** Undoes the box a browser draws a `<dialog>` as. */
-const NO_DIALOG_BOX = {
-  width: "auto",
-  height: "auto",
-  maxWidth: "none",
-  maxHeight: "none",
-  margin: "0",
-  border: "0",
-  padding: "0",
-};
 
 function applyOverlayAlign(layer: HTMLElement, align: string): void {
   const parts = align.split("-");
@@ -165,17 +166,12 @@ function renderSurface(
     // What is larger than the window starts at its edge, where scrolling reaches all of it.
     wrap.style.alignItems = "safe center";
     wrap.style.justifyContent = "safe center";
-    letScroll(wrap);
     wrap.style.background = "rgba(0,0,0,0.4)";
-    Object.assign(wrap.style, NO_DIALOG_BOX);
   } else if (node.kind === "drawer") {
     wrap.style.position = "fixed";
     wrap.style.top = "0";
     wrap.style.bottom = "0";
     wrap.style[node.side === "right" ? "right" : "left"] = "0";
-    wrap.style.boxSizing = "border-box";
-    wrap.style.maxWidth = "100%";
-    letScroll(wrap);
   } else {
     applyPlacement(wrap, node.placement);
   }

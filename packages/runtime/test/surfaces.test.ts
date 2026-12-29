@@ -139,6 +139,21 @@ describe("a modal", () => {
     expect(focused()).toBe("opener");
   });
 
+  it("gives the focus to nothing when nothing had it, though something had the time before", async () => {
+    let open = false;
+    const redraw = await show(() => [button("opener"), modal("m", [button("in")], { open })]);
+    focus("opener");
+    for (const back of ["opener", ""]) {
+      open = true;
+      await redraw();
+      open = false;
+      await redraw();
+      expect(focused()).toBe(back);
+      control(root, "#opener").blur();
+      await settled();
+    }
+  });
+
   it("leaves the focus with the control that took it as the modal closed", async () => {
     let step: "before" | "open" | "after" = "before";
     const redraw = await show(() => [
@@ -266,7 +281,9 @@ describe("Escape in a modal", () => {
     const asked = vi.fn();
     await show(() => [modal("m", [button("a")], { onClose: asked })]);
     emit("confirm", { title: "Sure?" });
+    await settled();
     press("Escape");
+    await settled();
     expect(document.querySelector("[data-kumiki-confirm]")).toBeNull();
     expect(focused()).toBe("a");
     emit("toast", { kind: "error", text: "Not saved" });
@@ -332,6 +349,37 @@ describe("a toast beside a modal", () => {
     panel.remove();
   });
 
+  it("stays in the modal as a render changes what else is in it", async () => {
+    let inside = ["a"];
+    const redraw = await show(() => [
+      modal(
+        "m",
+        inside.map((id) => button(id)),
+        {},
+      ),
+    ]);
+    emit("toast", { kind: "error", text: "Not saved" });
+    await settled();
+    for (inside of [["a", "b"], []]) {
+      await redraw();
+      expect([...dialog("m").querySelectorAll("button[id]")].map((el) => el.id)).toEqual(inside);
+      expect(home()).toBe(dialog("m"));
+    }
+  });
+
+  it("is in one stack with the next, in a modal of a shadow root as well", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    host.attachShadow({ mode: "open" }).append(root);
+    await show(() => [modal("m", [button("a")], {})]);
+    for (const text of ["Not saved", "Not sent"]) {
+      emit("toast", { kind: "error", text });
+      await settled();
+    }
+    const stacks = dialog("m").querySelectorAll("[data-kumiki-toast-stack]");
+    expect([...stacks].map((el) => el.querySelectorAll("[data-kumiki-toast]").length)).toEqual([2]);
+  });
+
   it("stays when the modal it is shown in goes with the app", async () => {
     await show(() => [modal("m", [button("a")], {})]);
     const other = freshRoot();
@@ -354,8 +402,10 @@ describe("a confirm", () => {
     await show(() => [button("asks")]);
     focus("asks");
     emit("confirm", { title: "Sure?" });
+    await settled();
     expect(document.querySelector<HTMLDialogElement>("[data-kumiki-confirm]")?.open).toBe(true);
     answer(dialogs()[0], say);
+    await settled();
     expect(focused()).toBe("asks");
   });
 });

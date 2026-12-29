@@ -4,9 +4,9 @@ import {
   collectThrows,
   type MountOptions,
   rethrowCollected,
+  setAway,
   slotWriteAccepted,
 } from "./core.ts";
-import { setAway } from "./core.ts";
 import type { Mount } from "./mount-with.ts";
 
 /** Maps one observed attribute to a slot, with an optional parser (default: raw string). */

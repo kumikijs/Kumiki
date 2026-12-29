@@ -86,3 +86,95 @@ test("a drawer wider than the window ends at its edge", async ({ page }) => {
   await page.click("#open-index");
   expect((await page.locator("#index").boundingBox())?.width).toBe(360);
 });
+
+for (const [name, opener, closer] of [
+  ["#terms", "#open-terms", "#close-terms"],
+  ["#index", "#open-index", "#close-index"],
+] as const) {
+  test(`${name} shows its title again when it is opened again`, async ({ page }) => {
+    await page.click(opener);
+    await page.locator(closer).scrollIntoViewIfNeeded();
+    expect(await inWindow(page.locator(`${name} h2`))).toBe(false);
+    await page.click(closer);
+    await expect(page.locator(name)).toBeHidden();
+    await page.click(opener);
+    expect(await inWindow(page.locator(`${name} h2`))).toBe(true);
+  });
+}
+
+test("a modal leaves the page the overflow it had", async ({ page }) => {
+  const overflow = (): Promise<string[]> =>
+    page.evaluate(() => {
+      const { overflowX, overflowY } = document.body.style;
+      return [overflowX, overflowY];
+    });
+  await page.evaluate(() => {
+    document.body.style.overflowX = "clip";
+  });
+  await page.click("#open-terms");
+  expect(await overflow()).toEqual(["hidden", "hidden"]);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#terms")).toBeHidden();
+  expect(await overflow()).toEqual(["clip", ""]);
+});
+
+test.describe("a popover in a drawer", () => {
+  for (const [placement, side] of [
+    ["left", "right"],
+    ["right", "left"],
+    ["bottom", "right"],
+    ["top", "right"],
+  ] as const) {
+    test(`is whole where it goes past the edge: ${placement}`, async ({ page }) => {
+      const report = await runOnPage(
+        page,
+        `slot picked : Int = 0
+reducer pick on=ui.click(Pick) do= picked := picked + 1
+tile Pick = button(text="pick this one of all there are", id="pick") {style: {white-space: "nowrap"}}
+tile App = column(
+  text("picked " + picked),
+  drawer(
+    box(text("before")) {h: "40px"},
+    box(text("menu"), popover(Pick, open=true, placement="${placement}")) {id: "anchor", w: "80px"},
+    box(text("after")) {h: "900px"},
+    open=true, side="${side}") {w: "100px"})
+app Menu
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+`,
+        { steps: [{ expect: { noErrors: true } }] },
+      );
+      expect(report.ok, JSON.stringify(report.steps)).toBe(true);
+      const boxes = async () => {
+        const [anchor, menu] = await Promise.all(
+          ["#anchor", "[data-kumiki-tile=popover]"].map((at) => page.locator(at).boundingBox()),
+        );
+        if (!anchor || !menu) throw new Error("not shown");
+        return { anchor, menu };
+      };
+      const stands = async (): Promise<void> => {
+        const { anchor, menu } = await boxes();
+        const [across, down] = [menu.x - anchor.x, menu.y - anchor.y];
+        const at = {
+          left: [-menu.width, 0],
+          right: [anchor.width, 0],
+          bottom: [0, anchor.height],
+          top: [0, -menu.height],
+        }[placement];
+        expect(across).toBeCloseTo(at[0] as number, 0);
+        expect(down).toBeCloseTo(at[1] as number, 0);
+      };
+      await stands();
+      const { menu } = await boxes();
+      expect(menu.width).toBeGreaterThan(100);
+      await page.mouse.click(placement === "left" ? menu.x + 4 : menu.x + 20, menu.y + 8);
+      await expect(page.getByText("picked 1")).toBeVisible();
+      await page.locator("[data-kumiki-tile=drawer]").evaluate((el) => {
+        el.scrollTop = 30;
+      });
+      await page.waitForTimeout(50);
+      await stands();
+    });
+  }
+});
