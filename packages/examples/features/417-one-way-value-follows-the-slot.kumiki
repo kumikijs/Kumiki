@@ -5,6 +5,9 @@
 # characters, no more spice than 3. What it does not take up is gone from the control
 # once the reducer has run, so the page shows the order as it is. A `ui.change` reducer
 # hears a field as the user leaves it, so the note stays as it is typed until then.
+#
+# The scratch pad has no value and no bind: what is in it is the user's, and stays there
+# as the table its placeholder names changes.
 
 type Size = Small | Medium | Large
 
@@ -26,6 +29,7 @@ tile SizeRadio in=Size = radio(group="size", selected=size == $1, label=$1.show)
 tile Table = input(value=table, id="table", aria-label="Table")
 tile Spice = slider(value=spice, min=0, max=5, id="spice", aria-label="Spice")
 tile Note  = input(value=note, id="note", aria-label="Note")
+tile Scratch = textarea(placeholder="For table " + table, id="scratch", aria-label="Scratch pad")
 
 tile App = column(
   row(for t in ["olives", "basil", "onion"] Topping(t)),
@@ -33,6 +37,7 @@ tile App = column(
   Table,
   Spice,
   Note,
+  Scratch,
   text(size.show + " with " + toppings.to-list.join(" and ") + " for table " + table + ", spice " + spice.show + ", note [" + note + "]"))
 
 app OneWayValue

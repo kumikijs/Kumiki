@@ -131,6 +131,39 @@
           }
         }
       }
+    },
+    {
+      "label": "the scratch pad is written on",
+      "do": {
+        "fill": "#scratch",
+        "value": "nut allergy"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Medium with olives and basil for table 12, spice 1, note []"],
+        "elementState": {
+          "#scratch": {
+            "value": "nut allergy"
+          }
+        }
+      }
+    },
+    {
+      "label": "what is on it stays as its placeholder changes",
+      "do": {
+        "fill": "#table",
+        "value": "8"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Medium with olives and basil for table 8, spice 1, note []"],
+        "elementState": {
+          "#scratch": {
+            "value": "nut allergy",
+            "placeholder": "For table 8"
+          }
+        }
+      }
     }
   ]
 }

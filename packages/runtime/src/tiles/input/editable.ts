@@ -69,13 +69,13 @@ export const editableTile: TileRenderer<"editable"> = (node) => {
   return div;
 };
 
-export const editablePatcher: TilePatcher<"editable"> = (el, _oldNode, newNode) => {
+export const editablePatcher: TilePatcher<"editable"> = (el, oldNode, newNode) => {
   const div = el as HTMLDivElement;
   reconcileId(div, newNode);
   if (newNode.bind) bindDataset(div, newNode.bind, newNode.bindPath);
   else clearBindDataset(div);
-  const nextText = newNode.text ?? "";
-  if (!IME_COMPOSING.has(div)) showEditable(div, nextText);
+  const usersOwn = oldNode.own && newNode.own;
+  if (!usersOwn && !IME_COMPOSING.has(div)) showEditable(div, newNode.text ?? "");
   setHandlers(div, handlersOf(div, newNode));
   applyControlState(div, (newNode as { props?: TileProps }).props);
 };
