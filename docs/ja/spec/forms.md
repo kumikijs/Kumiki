@@ -267,7 +267,7 @@ reducer pick on=ui.change(Topping)
 
 入力のたびに聞いているものがなければ、フィールドはユーザーが離れるまで入力された文字を保つので、`ui.change` の reducer は入力された全体を受け取る。文字が戻されても、キャレットは元と同じ文字の間に残る。数値は、`1.05` を入力する途中の `1.0` のように、値と同じ数を表している間は書かれたとおりに残る。入力途中の数値・日付・時刻も、ユーザーがフィールドを離れるまでは残る。
 
-`bind` も値も渡されていないコントロールは、ユーザーが入れたものを保ち、プログラムはそれを変えない。slot が拒否した値を表示している束縛されたコントロールは、refinement のメッセージとともにその値を保つ（[§5.1.2](#_5-1-2-refinement-の扱い)）。
+`bind` も値も渡されていないコントロールは、ユーザーが入れたものを保ち、プログラムはそれを変えない。再描画でタイルの `placeholder` が変わっても、入力したテキストは残る。選ばれていた選択肢が `options` からなくなった `select` は `placeholder` を表示し、`placeholder` がなければ最初の選択肢を表示する。slot が拒否した値を表示している束縛されたコントロールは、refinement のメッセージとともにその値を保つ（[§5.1.2](#_5-1-2-refinement-の扱い)）。
 
 動く例：[417-one-way-value-follows-the-slot](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/417-one-way-value-follows-the-slot.kumiki)。
 
