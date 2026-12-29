@@ -290,7 +290,9 @@ describe("which argument a user tile takes as its input", () => {
 
   it("still delivers that handler to the tile's root", () => {
     const js = emit("column(Btn(onClick=bump), text(n.show))", HOST);
-    expect(js).toContain('({ kind: "button", text: "go", props: { onClick: _h("bump")');
+    expect(js).toMatch(
+      /\(\{ kind: "button", written: \d+, text: "go", props: \{ onClick: _h\("bump"\)/,
+    );
   });
 
   it("takes the positional argument even when a named one is written first", () => {

@@ -110,10 +110,13 @@ export function usesRouter(app: AppDef, gen: GenCtx): boolean {
   );
 }
 
+/** The tiles a user can be in with the keyboard, before a client takes the page over. */
+const FOCUSED_TILES = [...INPUT_ELEMENTS, "link", "details", "scroll", "audio", "video"];
+
 export function analyzeRuntimeUsage(
   app: AppDef,
   gen: GenCtx,
-  given: { themed: boolean; testkit: boolean; router: boolean },
+  given: { themed: boolean; testkit: boolean; router: boolean; hostMounts: boolean },
 ): RuntimeUsage {
   const { reducers, effects, usedTiles, usedProps } = gen;
   const emits = emittedNames(app, reducers);
@@ -130,11 +133,13 @@ export function analyzeRuntimeUsage(
   const http = effects.some((e) => e.cap.startsWith("http."));
   const toast = app.caps.includes("notification.show") || emits.has("toast");
   const confirm = emits.has("confirm");
-  const { testkit, router } = given;
+  const { testkit, router, hostMounts } = given;
   const uses: Record<CorePart, boolean> = {
     startEffects: emits.size > 0,
     createNavigation: router,
+    // A host may mount the app over the page its server rendered, all of which is drawn again.
     keepFocus:
+      (hostMounts && FOCUSED_TILES.some((tile) => usedTiles.has(tile))) ||
       !showsOneTile(app, gen) ||
       gen.slots.some((s) => s.name === app.theme?.name) ||
       gen.drawsOther ||
