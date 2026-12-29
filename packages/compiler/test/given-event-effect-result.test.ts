@@ -28,7 +28,7 @@ reducer saved   on=persist.ok(_, _)      do= status := "saved"
 reducer loaded  on=load.ok($n, _)        do= count := $n.get-or(0)
 reducer fetched on=fetch.err($e, _)      do= status := "fetch failed"
 reducer oops    on=app.error             do= status := $event.message
-reducer typed   on=ui.input(Box)         do= status := $event.value
+reducer typed   on=ui.input(_)           do= status := $event.value
 tile Save = button(text="Save", onClick=save)
 tile Box  = input(bind=draft)
 tile App  = column(Save, Box, text(status), text(count.show))

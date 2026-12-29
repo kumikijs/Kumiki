@@ -371,6 +371,16 @@ union にはメンバー表が無く、フィールドも無い：variant はペ
 
 その名前が他の受け手のメンバーであるとき、メッセージの末尾はそれらを挙げる `— it is a member of <receivers>` になる（`Type "Result" has no member ".filter" — it is a member of Map / Set / List / Option`）。レコードや `File` のどのフィールドも指さない `Text` のリテラルのキーも、キーの位置で報告される同じメッセージの同じエラーである：`cfg["nope"]` は `cfg.nope` と同じく報告される（[言語 §1.6.3](./language.md#_1-6-3-lvalue-の意味論)）。キーが読むのはフィールドだけなので、`cfg["show"]` や `file["show"]` のメッセージは `<Record type | Type "<T>"> has no field "show" — it is a member, written ".show", and a key reads a field` になる。`<T>` はメンバー表が読む受け手で、別名・`where`・`nominal` を通した先の型。`Duration` は、その下の `Int` ではなく `Duration` と書かれる（`Type "Duration" has no member ".ms"`）。union に対しては、名前の後に `— a union has no fields; read a variant's payload with a match` が続き、`— it is a member of <receivers>` はその後に置かれる（`Type "Foo(Int)" has no member ".keys" — a union has no fields; read a variant's payload with a match — it is a member of Map`）。`<T>` はプログラムが書いたとおりの union である：`U` と宣言した slot なら `"U"`、union をその場に書いて宣言した slot なら `"A(Int) | Z"`。
 
+`ui.*` の reducer は `$el` と `$event` を、イベントが発火する要素に [標準ライブラリ §2.3.12](./stdlib.md#_2-3-12-what-an-event-carries) が与えるレコードとして読み、それ以外の名前は、body でもテストの `given.event` でもこのエラーになる。メッセージはイベントが渡すものを挙げる。これがなければ、`t := $event.vaule` は `Text` の slot に `undefined` を書いていた。
+
+> ``"$event" has no field "vaule" — did you mean "value"? `ui.input(Field)` hands over "id" and "value" (see docs/spec/stdlib.md)``
+>
+> `"$el" has no field "act" where the event comes from the switch at 9:42, which writes none: write "act" on it as well, or subscribe to a tile whose every element does`
+>
+> ``Reducer "sent" is handed no field "keyy" — did you mean "key"? `ui.key(Field)` hands over "id", "key" and "code" (see docs/spec/stdlib.md)``
+
+2 つ目の形は、イベントの発火元になりうる要素のうち一部だけが渡すフィールドである。
+
 テストの `given.event.type` を effect の結果として書いたものは、トリガ `on=<effect>.ok(…)` / `.err(…)` と同じくそのメンバーを結果として読み、effect の結果は `ok` と `err` の 2 つである。それ以外（`type: persist.done`）は effect の名前の位置でこのエラーになる（[テスト §8.1.1](./testing.md#_8-1-1-the-names-a-test-body-writes)）。
 
 > `Effect "<name>" has no outcome "<member>": its result is <name>.ok or <name>.err`

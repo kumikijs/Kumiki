@@ -1,6 +1,7 @@
 import { VARIANT_TAG_FIELD } from "@kumikijs/runtime/variant-tag";
 import {
   type AppDef,
+  type Def,
   type FnDef,
   isTileExpr,
   type Program,
@@ -46,6 +47,7 @@ import {
   tileKinds,
   writtenTexts,
 } from "./typecheck/tile-collect.ts";
+import { tileElements } from "./typecheck/tile-elements.ts";
 import { checkTypeDef, reservedTypeName } from "./typecheck/types.ts";
 import { describeDuplicate, findDuplicateDefinitions, findWrittenNames } from "./uniqueness.ts";
 
@@ -124,6 +126,7 @@ function checkAll(
     program.defs.flatMap((d) => (d.kind === "TileDef" ? [[d.name, d] as const] : [])),
   );
   const index = buildDefIndex(program);
+  const kinds = tileKinds(tiles);
   const sym: SymbolTable = {
     types: new Map(STDLIB_TYPES.map((t) => [t.name, t])),
     slots: new Map(),
@@ -157,7 +160,13 @@ function checkAll(
     fnLoops: new Set(),
     unionsByTag: unionsByTag([...program.defs, ...STDLIB_TYPES]),
     numberLiterals: { met: new Set(), judged: new Set() },
-    tileKinds: tileKinds(tiles),
+    tileKinds: kinds,
+    elements: tileElements(
+      tiles,
+      kinds,
+      program.defs.filter((d): d is AppDef => d.kind === "AppDef").at(-1),
+    ),
+    callScopes: new WeakMap(),
     playsWithoutKey: playsWithoutKey((name) => tiles.get(name)),
     judgedMapLiterals: new WeakSet(),
     decoderKeyedLiterals: new Map(),
@@ -212,7 +221,7 @@ function checkAll(
 
   sym.fnLoops = nodesOnCycles(sym.fns.keys(), fnEdges(sym, index));
   const routeChain = routeChainResolver(sym);
-  for (const def of program.defs) {
+  const checkDef = (def: Def, errors: KumikiError[]): void => {
     if (def.kind === "TypeDef") {
       const reserved = reservedTypeName(def);
       if (reserved) errors.push(reserved);
@@ -227,7 +236,19 @@ function checkAll(
     if (def.kind === "MotionDef") checkMotion(def, errors);
     if (def.kind === "ThemeDef") checkTheme(def, errors);
     if (def.kind === "TestDef") checkTest(def, sym, errors);
+  };
+  // The tiles first, whose scopes type what an event on them hands a reducer, but reported in the
+  // order the program is written.
+  const found = new Map<Def, KumikiError[]>();
+  const tilesFirst = [...program.defs].sort(
+    (a, b) => Number(b.kind === "TileDef") - Number(a.kind === "TileDef"),
+  );
+  for (const def of tilesFirst) {
+    const own: KumikiError[] = [];
+    checkDef(def, own);
+    found.set(def, own);
   }
+  for (const def of program.defs) errors.push(...(found.get(def) ?? []));
   checkUndeclaredIntLiterals(sym, errors);
   checkCycles(program, sym, index, errors);
   checkWrittenNames(program, errors);
