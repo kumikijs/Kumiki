@@ -91,6 +91,7 @@ export {
   type ResponsivePick,
   type StyleDecl,
   tileStyleDecls,
+  writeTileStyle,
 } from "./core/style.ts";
 export {
   type AppStyles,

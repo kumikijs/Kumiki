@@ -58,7 +58,7 @@ export function applyStateStyles(
       ...undoneDecls(styled, pick, kind),
       ...propStyleDecls(styled, pick, kind),
     ];
-    const bands = widths?.bands(declsAt) ?? [{ decls: declsAt(pickBaseValue) }];
+    const bands = widths?.bands(declsAt) ?? [{ below: [], decls: declsAt(pickBaseValue) }];
     const styling = bands.filter(({ decls }) => decls.length > 0);
     if (selector !== null && styling.length > 0) blocks.push([selector, styling]);
   }

@@ -1,7 +1,8 @@
 import { unaliasType } from "../assignable.ts";
 import { type Expr, isStateStyle, literalEntries, type TypeExpr } from "../ast.ts";
 import { isResponsiveProp } from "../builtin-props.ts";
-import type { EvalCtx } from "./context.ts";
+import { patternBinds } from "../typecheck/nested-scopes.ts";
+import { addBind, type EvalCtx } from "./context.ts";
 
 /**
  * Whether the prop `name` written with `value` may style a tile by the width of the window: with a
@@ -11,27 +12,32 @@ import type { EvalCtx } from "./context.ts";
 export function mayFollowWidth(name: string, value: Expr, ctx: EvalCtx): boolean {
   if (name === "hidden") return true;
   if (isStateStyle(name, value)) {
-    return outcomes(value).some((block) => {
+    return outcomes(value, ctx).some(([block, inner]) => {
       const entries = literalEntries(block);
       return entries === null
-        ? mayBeMap(block, ctx)
-        : entries.some((entry) => mayFollowWidth(entry.name, entry.value, ctx));
+        ? mayBeMap(block, inner)
+        : entries.some((entry) => mayFollowWidth(entry.name, entry.value, inner));
     });
   }
-  return isResponsiveProp(name) && outcomes(value).some((each) => mayBeMap(each, ctx));
+  return isResponsiveProp(name) && outcomes(value, ctx).some((each) => mayBeMap(...each));
 }
 
-/** What `e` may come to: the end of each branch it has. */
-function outcomes(e: Expr): Expr[] {
+/** What `e` may come to: the end of each branch it has, among the names that are bound there. */
+function outcomes(e: Expr, ctx: EvalCtx): [outcome: Expr, ctx: EvalCtx][] {
   switch (e.kind) {
     case "IfExpr":
-      return [...outcomes(e.consequent), ...outcomes(e.alternate)];
+      return [...outcomes(e.consequent, ctx), ...outcomes(e.alternate, ctx)];
     case "LetIn":
-      return outcomes(e.body);
+      return outcomes(e.body, addBind(ctx, e.name));
     case "MatchExpr":
-      return e.arms.flatMap((arm) => outcomes(arm.body));
+      return e.arms.flatMap((arm) =>
+        outcomes(
+          arm.body,
+          patternBinds(arm.pattern).reduce((inner, { name }) => addBind(inner, name), ctx),
+        ),
+      );
     default:
-      return [e];
+      return [[e, ctx]];
   }
 }
 

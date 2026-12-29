@@ -64,8 +64,19 @@ describe("a mounted app follows the window, with no render", () => {
     { what: "a bare number, which is px", md: "500", at: 600, cols: 3 },
     { what: "a width in rem among those in px", md: '"48rem"', at: 800, cols: 3 },
     { what: "a width in em among those in px", md: '"50em"', at: 799, cols: 2 },
+    {
+      what: "a width in rem that is past a wider one in px, as the reader's font is larger",
+      font: "24px",
+      md: '"48rem"',
+      at: 1100,
+      cols: 4,
+    },
     { what: "what is no width", md: '{ x: "1px" }', at: 1100, cols: 4 },
-  ])("at $what", async ({ md, at, cols }) => {
+  ])("at $what", async ({ font = "", md, at, cols }) => {
+    document.documentElement.style.fontSize = font;
+    onTestFinished(() => {
+      document.documentElement.style.fontSize = "";
+    });
     const source = themed(`md: ${md}`, "{base: 1, sm: 2, md: 3, lg: 4}");
     expect(await columns(source, [at])).toEqual(repeat(cols));
   });
@@ -116,6 +127,43 @@ tile App = check(bind=agreed, label="Agree")
     {pad: {base: "sm", md: "lg"}, pad-x: "xl", style: {"padding-top": "1px"}, id: "it"}`),
     );
     expect(across(root, "#it", "padding", [400, 800])).toEqual(["1px 40px 8px", "1px 40px 24px"]);
+  });
+});
+
+describe("a tile whose renderer writes a style of its own", () => {
+  it.each([
+    ["a fieldset", 'fieldset(text("a")) {pad: {md: "lg"}, id: "it"}', "padding", ["0px", "24px"]],
+    [
+      "a modal",
+      'modal(text("a"), open=true, title="t") {align: {md: "end"}, id: "it"}',
+      "align-items",
+      ["center", "flex-end"],
+    ],
+  ])("has it where a map has no value: %s", async (_, tile, css, expected) => {
+    const source = withApp(`tile App = column(${tile})`);
+    expect(across((await mountSource(source)).root, "#it", css, [400, 800])).toEqual(expected);
+    const { html } = await renderToString(await loadSource(source));
+    expect(across(await sent(html), "#it", css, [400, 800])).toEqual(expected);
+  });
+});
+
+describe("the rules of the page", () => {
+  it("stay as many as they are while the values of a tile change", async () => {
+    const { root } = await mountSource(
+      withApp(`slot n : Int = 1
+tile More = button(text="more")
+reducer more on=ui.click(More) do= n := n + 1
+tile App = column(
+    More,
+    row(text("a")) {w: n, pad: {base: n.show + "px", md: "lg"}, hidden: n > 9, id: "it"})`),
+    );
+    const count = () =>
+      Array.from(document.styleSheets).reduce((sum, { cssRules }) => sum + cssRules.length, 0);
+    const before = count();
+    for (let i = 0; i < 8; i++) find(root, "button").click();
+    expect(across(root, "#it", "padding", [400, 800])).toEqual(["9px", "24px"]);
+    expect(styled(root, "#it", "width")).toBe("9px");
+    expect(count()).toBe(before);
   });
 });
 
@@ -172,6 +220,18 @@ describe("`hidden`", () => {
   it("does on a page from the server, before its script runs", async () => {
     const { html } = await renderToString(await loadSource(SHOWN_FROM_MD));
     expect(displays(await sent(html))).toEqual(EXPECTED);
+  });
+
+  it("takes away the layer that an overlay lays the tile in, which would cover the first child", async () => {
+    const source = withApp(
+      `tile App = overlay(text("under"), box(text("busy")) {hidden: {base: true, md: false}})`,
+    );
+    const layer = "[data-kumiki-tile=overlay-layer]";
+    const expected = ["none", "flex"];
+    const { root } = await mountSource(source);
+    expect(across(root, layer, "display", [400, 800])).toEqual(expected);
+    const { html } = await renderToString(await loadSource(source));
+    expect(across(await sent(html), layer, "display", [400, 800])).toEqual(expected);
   });
 
   it("leaves a modal, which its `open` shows, as it is", async () => {

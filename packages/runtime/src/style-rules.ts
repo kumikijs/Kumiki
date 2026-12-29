@@ -34,6 +34,13 @@ export function ruleSet(
   return name;
 }
 
+/** Whether the browser takes `value` for `property`. It drops one it cannot read. */
+export function isReadable(property: string, value: string): boolean {
+  const { style } = document.createElement("i");
+  style.setProperty(property, value);
+  return style.length > 0;
+}
+
 /**
  * `decls` as CSS text. Written by the browser, so that no value reaches past its declaration, and
  * each on its own, since a shorthand that holds a `var()` has no text once a longhand is beside it.

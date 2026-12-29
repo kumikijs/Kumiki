@@ -6,6 +6,7 @@ import {
   type TilePatchers,
   type TileProps,
   type TileRenderers,
+  writeTileStyle,
 } from "./core.ts";
 
 type Node<K extends TileNode["kind"]> = TileNode & { kind: K };
@@ -81,6 +82,7 @@ function renderFlexColumn(node: Node<"page" | "column">, ctx: TileCtx): HTMLElem
   const div = containerElement(node);
   div.style.display = "flex";
   div.style.flexDirection = "column";
+  writeTileStyle(div, node.props, node.kind);
   appendChildren(div, node.children, ctx);
   return div;
 }
@@ -97,6 +99,7 @@ function renderBox(
     div.style.display = "flex";
     div.style.flexDirection = "column";
   }
+  writeTileStyle(div, node.props, node.kind);
   appendChildren(div, node.children, ctx);
   return div;
 }
@@ -108,6 +111,7 @@ export const layoutTiles: TileRenderers = {
     const div = containerElement(node);
     div.style.display = "flex";
     div.style.flexDirection = "row";
+    writeTileStyle(div, node.props, node.kind);
     appendChildren(div, node.children, ctx);
     return div;
   },
@@ -120,6 +124,7 @@ export const layoutTiles: TileRenderers = {
   grid(node, ctx) {
     const div = containerElement(node);
     div.style.display = "grid";
+    writeTileStyle(div, node.props, node.kind);
     appendChildren(div, node.children, ctx);
     return div;
   },
@@ -138,15 +143,16 @@ export const layoutTiles: TileRenderers = {
 };
 
 function patchContainer(
-  _el: HTMLElement,
+  el: HTMLElement,
   oldNode: Node<ContainerKind>,
   newNode: Node<ContainerKind>,
 ): void {
   // Another `as` is a different element, which cannot be retagged in place. The nodes say so and
-  // the element does not: a host's renderer may draw the container as an element of its own choice.
+  // `el` does not: a host's renderer may draw the container as an element of its own choice.
   const was = containerTag(oldNode.props);
   const want = containerTag(newNode.props);
   if (was !== want) throw new PatchRequiresRebuild(`"as" changed (${was} → ${want})`);
+  writeTileStyle(el, newNode.props, newNode.kind);
 }
 
 export const layoutPatchers: TilePatchers = {

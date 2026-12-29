@@ -542,13 +542,21 @@ export type ThemingImpl = {
   leave(app: AppShape, target: HTMLElement, last: boolean): void;
 };
 
-/** The widths of the window from `from` up to `below`, with no end where one is left out, and a style at them. */
-export type Band = { from?: string; below?: string; decls: StyleDecl[] };
+/** The widths of the window from `from` up to the first of `below`, with no end where there is none, and a style at them. */
+export type Band = { from?: string; below: string[]; decls: StyleDecl[] };
 
 /** What a prop with a value for each breakpoint does. */
 export type BreakpointsImpl = {
-  /** Styles `el` by rules where the style of its tile is not one at every width, and answers what is left for the element to hold itself. */
-  apply(el: HTMLElement, props: TileProps | undefined, kind: string | undefined): StyleDecl[];
+  /**
+   * Styles `el`, on which the props of its tile wrote `was` before, by rules where they do not come to
+   * one style at every width. Answers what the element is to hold itself.
+   */
+  apply(
+    el: HTMLElement,
+    props: TileProps | undefined,
+    kind: string | undefined,
+    was: readonly StyleDecl[],
+  ): StyleDecl[];
   /** What `declsAt` answers at each width at which a prop that it picks from has a value of its own. */
   bands(declsAt: (pick: ResponsivePick) => StyleDecl[]): Band[];
   /** The text of `rule` for the widths of `band` alone. */

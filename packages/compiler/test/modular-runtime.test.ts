@@ -150,10 +150,19 @@ describe("modular runtime emission", () => {
       ["one in a branch", `row(text("a")) {gap: if n == 0 then {md: "lg"} else "sm"}`],
       ["one a `fn` answers", `row(text("a")) {gap: gapOf(n)}`],
       ["a prop whose type is not at hand", `row(text("a")) {color: tones.get("a").get-or("red")}`],
+      [
+        "one in a `let` that has a slot's name",
+        `row(text("a")) {color: let tone = {base: "red", md: "blue"} in tone}`,
+      ],
+      [
+        "one that a pattern binds by a slot's name",
+        `row(text("a")) {color: match Some({base: "red", md: "blue"}) with | Some(tone) -> tone | None -> "red"}`,
+      ],
       ["a tile that may be hidden", `row(text("a")) {hidden: n == 0}`],
     ].map(([what, tile]): [string, string, string[], string[]] => [
       `the styles of the breakpoints to an app with ${what}`,
-      `${N}slot tones : Map(Text, Text) = {}
+      `${N}slot tone : Text = "red"
+slot tones : Map(Text, Text) = {}
 fn gapOf(n: Int) = if n == 0 then {base: "sm", md: "lg"} else {base: "lg"}
 tile Row = row(text("a"))
 tile App = ${tile}\napp A caps=[] ${page}`,

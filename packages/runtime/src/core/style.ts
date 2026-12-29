@@ -187,20 +187,30 @@ function mapLength(v: string | number): string {
   return v === "full" ? "100%" : v;
 }
 
-/** What the props of an element's tile last wrote in its style. */
-const WRITTEN = new WeakMap<HTMLElement, StyleDecl[]>();
+/** The props that an element was last styled by, and what they wrote in its style. */
+const WRITTEN = new WeakMap<
+  HTMLElement,
+  { readonly props: TileProps | undefined; readonly decls: readonly StyleDecl[] }
+>();
 
 /** Styles `el` by its tile's `props`, and by nothing that they wrote there before. */
 export function writeTileStyle(el: HTMLElement, props: TileProps | undefined, kind?: string): void {
-  const now =
-    getRenderingApp()?._breakpoints?.apply(el, props, kind) ??
+  const was = WRITTEN.get(el)?.decls ?? [];
+  const decls =
+    getRenderingApp()?._breakpoints?.apply(el, props, kind, was) ??
     tileStyleDecls(props, pickBaseValue, kind);
   // CSS ignores a value it cannot read, which would leave the one before it on the element.
-  for (const [prop, value] of WRITTEN.get(el) ?? []) {
-    if (!now.some(([p, v]) => p === prop && v === value)) el.style.removeProperty(prop);
+  for (const [prop, value] of was) {
+    if (!decls.some(([p, v]) => p === prop && v === value)) el.style.removeProperty(prop);
   }
-  for (const [prop, value] of now) el.style.setProperty(prop, value);
-  WRITTEN.set(el, now);
+  for (const [prop, value] of decls) el.style.setProperty(prop, value);
+  WRITTEN.set(el, { props, decls });
+}
+
+/** Styles `el` by its tile's `props`, unless its renderer has done it. */
+export function ensureTileStyle(el: HTMLElement, props: TileProps | undefined, kind: string): void {
+  const written = WRITTEN.get(el);
+  if (!written || written.props !== props) writeTileStyle(el, props, kind);
 }
 
 /** An attribute a tile's props ask for. */
