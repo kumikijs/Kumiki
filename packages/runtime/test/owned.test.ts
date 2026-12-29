@@ -65,14 +65,23 @@ describe("a write into what a run has copied", () => {
     expect(Object.keys(s.mapRemove(m, "__proto__", own))).toEqual(["a"]);
   });
 
+  it("makes a Set or a Map of an empty List that stands for one", () => {
+    expect(s.setAdd([] as never, "x")).toEqual({ x: true });
+    expect(s.setToggle([] as never, 3, owned())).toEqual({ 3: true });
+    expect(s.mapInsert([] as never, 1, "a", owned())).toEqual({ 1: "a" });
+    expect(s.mapRemove([] as never, "x")).toEqual({});
+  });
+
   it("copies at every write where there is no run", () => {
     const xs = [1];
-    expect(writable(xs)).toEqual(xs);
-    expect(writable(xs)).not.toBe(xs);
+    expect(writable(xs, 0)).toEqual(xs);
+    expect(writable(xs, 0)).not.toBe(xs);
   });
 });
 
 describe("the refinements of a slot a run writes in place", () => {
+  const put = (at: unknown) => ({ at, put: true as const });
+
   /** A gate that keeps what it is asked, and refuses a value holding `bad`. */
   const gate = () => {
     const asked: unknown[] = [];
@@ -88,19 +97,68 @@ describe("the refinements of a slot a run writes in place", () => {
     const own = owned();
     const refused: { slot: string; value: unknown }[] = [];
     const write = (m: Record<string, unknown>, k: string) =>
-      s.slotWrite(metas, refused, "m", s.mapInsert(m, k, 1, own), own, [], true) as typeof m;
+      s.slotWrite(metas, refused, "m", s.mapInsert(m, k, 1, own), own) as typeof m;
     write(write({ z: 0 }, "a"), "b");
-    expect(asked).toEqual([undefined, [{ at: "b", put: true }]]);
+    expect(asked).toEqual([undefined, [put("b")]]);
     expect(refused).toEqual([]);
+  });
+
+  it("are asked of each entry of a write that makes more than one, and of none of one that makes none", () => {
+    const { asked, metas } = gate();
+    const own = owned();
+    const m = s.slotWrite(metas, [], "m", s.setAdd({}, "a", own), own) as Record<string, true>;
+    asked.length = 0;
+    s.slotWrite(metas, [], "m", s.mapRemove(s.setAdd(m, "b", own), "a", own), own);
+    s.slotWrite(metas, [], "m", m, own);
+    expect(asked).toEqual([[put("b")], [put("a")]]);
+  });
+
+  it("are asked of the whole of an entry that comes in from elsewhere, and then of what is written in it", () => {
+    const { asked, metas } = gate();
+    const own = owned();
+    const elsewhere = ["x"];
+    const push = (m: Record<string, string[]>, x: string): typeof m => {
+      const list = s.listPush(s.mapGetOr(m, "k", elsewhere) as string[], x, own);
+      const next = s.setPath(m, [put("k")], list, own);
+      return s.slotWrite(metas, [], "m", next, own) as typeof m;
+    };
+    const m = push(s.slotWrite(metas, [], "m", s.mapInsert({}, "a", [], own), own) as never, "y");
+    push(m, "z");
+    expect(m).toEqual({ a: [], k: ["x", "y", "z"] });
+    expect(asked).toEqual([undefined, [put("k")], [put("k"), { at: 2 }]]);
+    expect(elsewhere).toEqual(["x"]);
   });
 
   it("are asked of the whole value again once it was lent", () => {
     const { asked, metas } = gate();
     const own = owned();
-    const at = [{ at: "x", put: true as const }];
-    const write = (m: unknown) => s.slotWrite(metas, [], "m", s.setPath(m, at, 1, own), own, at);
+    const at = [put("x")];
+    const write = (m: unknown) => s.slotWrite(metas, [], "m", s.setPath(m, at, 1, own), own);
     write(lent(own, write({})));
     expect(asked).toEqual([undefined, undefined]);
+  });
+
+  it("are asked of nothing more once one write is refused, and only a volatile slot's later values are kept", () => {
+    for (const volatile of [false, true]) {
+      const { asked, metas } = gate();
+      const own = owned();
+      const refused: { slot: string; value: unknown }[] = [];
+      const write = (m: Record<string, unknown>, k: string) =>
+        s.slotWrite(
+          { m: { ...metas.m, volatile } },
+          refused,
+          "m",
+          s.mapInsert(m, k, 1, own),
+          own,
+        ) as typeof m;
+      const second = write(write({}, "bad"), "b");
+      const third = write(second, "c");
+      expect(asked).toHaveLength(1);
+      expect(third).toEqual({ bad: 1, b: 1, c: 1 });
+      expect(third === second).toBe(!volatile);
+      const kept = [{ bad: 1 }, { bad: 1, b: 1 }, { bad: 1, b: 1, c: 1 }];
+      expect(refused.map(({ value }) => value)).toEqual(volatile ? kept : kept.slice(0, 1));
+    }
   });
 
   it("report the value as it was refused", () => {

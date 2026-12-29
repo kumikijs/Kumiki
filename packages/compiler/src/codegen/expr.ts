@@ -14,6 +14,7 @@ import {
   fieldKey,
   fnEvalCtx,
   fnVar,
+  foldStepVar,
   type GenCtx,
   jsBinding,
   jsProperty,
@@ -703,22 +704,43 @@ function lentJs(e: Expr, ctx: EvalCtx, js: string): string {
  * `written`, which `body` is the call of where it names a fn.
  */
 function foldStepJs(written: Expr, body: Expr, ctx: EvalCtx, acc: string, elem: string): string {
-  // A call would hand the accumulator to the fn, whose update could then not be made in place.
   const fn = fragmentFn(written, ctx);
-  if (fn?.params.length === 2) {
-    const inFn = fnEvalCtx(fn, ctx.gen);
-    const [of, x] = fn.params.map((p) => bindRef(inFn, p.name)) as [string, string];
-    const step = updateStepJs(fn.body, inFn, of, x);
-    if (step !== undefined) return step;
+  if (fn && updatesItsAccumulator(fn, ctx.gen)) {
+    ctx.gen.foldSteps.add(fn);
+    return foldStepVar(fn.name);
   }
-  return updateStepJs(body, ctx, acc, elem) ?? fragmentArrowJs([acc, elem], jsOfExpr(body, ctx));
+  return updatesAccumulator(body, ctx, acc)
+    ? updateStepJs(body, ctx, acc, elem)
+    : fragmentArrowJs([acc, elem], jsOfExpr(body, ctx));
 }
 
-/** The step to `body` where it updates the accumulator, made in the copy an earlier step made. */
-function updateStepJs(body: Expr, ctx: EvalCtx, acc: string, elem: string): string | undefined {
-  const own = `_own${acc}`;
+function updatesItsAccumulator(fn: FnDef, gen: GenCtx): boolean {
+  const [acc, elem, ...more] = fn.params;
+  if (!acc || !elem || more.length > 0) return false;
+  const inFn = fnEvalCtx(fn, gen);
+  return updatesAccumulator(fn.body, inFn, bindRef(inFn, acc.name));
+}
+
+/**
+ * `fn` as the step of a `fold`, for its accumulator to be updated in the copy an earlier step made,
+ * which a call of the fn could not do: it has no way to say who holds what it is handed.
+ */
+export function foldStepOfFn(fn: FnDef, gen: GenCtx): string {
+  const inFn = fnEvalCtx(fn, gen);
+  const [acc = "", elem = ""] = fn.params.map((p) => bindRef(inFn, p.name));
+  return `const ${foldStepVar(fn.name)} = ${updateStepJs(fn.body, inFn, acc, elem)};`;
+}
+
+const ownerOfAccumulator = (acc: string): string => `_own${acc}`;
+
+function updatesAccumulator(body: Expr, ctx: EvalCtx, acc: string): boolean {
+  return endsInUpdate(body, placeOfAccumulator(acc, ctx, ownerOfAccumulator(acc)).isIn);
+}
+
+/** The step to `body`, which updates the accumulator, made in the copy an earlier step made. */
+function updateStepJs(body: Expr, ctx: EvalCtx, acc: string, elem: string): string {
+  const own = ownerOfAccumulator(acc);
   const place = placeOfAccumulator(acc, ctx, own);
-  if (!endsInUpdate(body, place.isIn)) return undefined;
   const inner = childCtx(ctx);
   inner.owners = {
     slots: ctx.owners?.slots ?? new Map(),
