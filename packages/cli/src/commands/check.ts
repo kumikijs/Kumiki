@@ -55,7 +55,7 @@ export async function checkCmd(
     strictA11y,
     strictIcons,
     strictSelectorId,
-    ...(await resolveBuiltinIcons(inputPath)),
+    ...(await resolveBuiltinIcons(store.source, inputPath)),
     capabilities: capsFor(inputPath),
     followOns: true,
   });

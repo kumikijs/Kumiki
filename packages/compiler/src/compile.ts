@@ -1,8 +1,8 @@
 import type { Pos, Program } from "./ast.ts";
 import type { RegisteredCapabilities } from "./capabilities.ts";
 import { type CodegenOptions, codegen, RUNTIME_HELPERS } from "./codegen.ts";
-import { lex } from "./lexer.ts";
-import { parse } from "./parser.ts";
+import { LexError, lex } from "./lexer.ts";
+import { ParseError, parse } from "./parser.ts";
 import { check, type KumikiError, severityOf } from "./typecheck.ts";
 
 export type CompileOk = {
@@ -58,6 +58,18 @@ export function inlineRuntime(generatedJs: string, runtimeBundleJs: string): str
   // Drop the generated code's `import { mount, ... } from "..."` line.
   const withoutImport = generatedJs.replace(/^import \{[^}]*\} from "[^"]*";\s*$/m, "");
   return `${sanitized}\n${withoutImport}`;
+}
+
+/** Whether an `icon` of `source` names one of the built-in set: as a literal no `theme.icons` has. */
+export function namesBuiltinIcon(source: string): boolean {
+  // Most programs have no icon, and need no check to say so.
+  if (!source.includes("icon")) return false;
+  try {
+    return check(parse(lex(source)), { strictIcons: true }).some((d) => d.code === "E0704");
+  } catch (e) {
+    if (e instanceof LexError || e instanceof ParseError) return false;
+    throw e;
+  }
 }
 
 export function compile(source: string, opts: ExtendedCodegenOptions): CompileResult {

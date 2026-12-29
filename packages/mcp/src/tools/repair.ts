@@ -105,7 +105,7 @@ export function registerRepairTools(tool: RegisterTool): void {
         input.testName,
         apply,
         capsForInput(input),
-        { signal },
+        { signal, toolchainIcons: true },
       );
       const body = json(serialiseFixFromTest(outcome));
       const repaired = outcome.status === "already-pass" || (apply && outcome.ok);
@@ -132,7 +132,7 @@ export function registerRepairTools(tool: RegisterTool): void {
         requireSourceFile(input.path),
         input.filter,
         capsForInput(input),
-        { signal },
+        { signal, toolchainIcons: true },
       );
       const body = json({
         total: report.total,

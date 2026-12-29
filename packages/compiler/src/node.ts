@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { type CapabilityLookup, parseCapabilityManifest } from "./capabilities.ts";
+import { namesBuiltinIcon } from "./compile.ts";
 import { FILE_MARK, joinFiles } from "./program-files.ts";
 
 export { parseEpisodeLogText } from "./episode-log.ts";
@@ -154,32 +155,53 @@ export type BuiltinIcons =
   | { icons: Record<string, string>; iconNames: string[] }
   | { iconSetMissing: string };
 
+const ICON_SET = "@kumikijs/icons";
+
 /**
- * The icon set a program is drawn with: the one its project has, and otherwise the one this
- * toolchain came with. Without a program, no module of any project is run to find it.
+ * The icon set `source` is drawn with: the one the project of the program at `kumikiFilePath` has,
+ * and otherwise the one this toolchain came with. No set is read for a program that names no icon of
+ * one, and without a path no module of any project is run to find it.
  */
-export async function resolveBuiltinIcons(kumikiFilePath?: string): Promise<BuiltinIcons> {
+export async function resolveBuiltinIcons(
+  source: string,
+  kumikiFilePath?: string,
+): Promise<BuiltinIcons> {
+  if (!namesBuiltinIcon(source)) return { icons: {}, iconNames: [] };
   let own: string | null = null;
   try {
     if (kumikiFilePath !== undefined) own = projectIconSet(directoryOf(kumikiFilePath));
-    const { ALL_ICONS } = own === null ? await import("@kumikijs/icons") : await import(own);
+    const { ALL_ICONS } =
+      own === null ? await import("@kumikijs/icons") : await import(pathToFileURL(own).href);
     if (!ALL_ICONS || typeof ALL_ICONS !== "object") throw new Error("it exports no ALL_ICONS");
     const icons = Object.fromEntries(
       Object.entries(ALL_ICONS).filter((e): e is [string, string] => typeof e[1] === "string"),
     );
     return { icons, iconNames: Object.keys(icons) };
   } catch (e) {
-    const reason = e instanceof Error ? e.message : String(e);
+    const reason = reasonOf(e);
     return { iconSetMissing: own === null ? reason : `${own}: ${reason}` };
   }
 }
 
-/** The URL of the `@kumikijs/icons` that `dir` resolves, or null where the project has none. */
+/** The file of the icon set that `dir` resolves, or null where the project has none. */
 function projectIconSet(dir: string): string | null {
+  const require = createRequire(resolve(dir, "_"));
   try {
-    return pathToFileURL(createRequire(resolve(dir, "_")).resolve("@kumikijs/icons")).href;
+    return require.resolve(ICON_SET);
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "MODULE_NOT_FOUND") return null;
-    throw e;
+    const installed = (require.resolve.paths(ICON_SET) ?? [])
+      .map((path) => join(path, ICON_SET))
+      .find((path) => existsSync(join(path, "package.json")));
+    // The same code says that there is no such package, and that the one there has no such file.
+    if (installed === undefined && (e as NodeJS.ErrnoException).code === "MODULE_NOT_FOUND") {
+      return null;
+    }
+    throw new Error(`${installed ?? ICON_SET}: ${reasonOf(e)}`, { cause: e });
   }
+}
+
+/** What `e` says, without the stack of modules Node lists below it. */
+function reasonOf(e: unknown): string {
+  const message = e instanceof Error ? e.message : String(e);
+  return message.split("\n", 1)[0] ?? message;
 }

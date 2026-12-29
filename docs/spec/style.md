@@ -370,7 +370,7 @@ icon(name="check") {size: "md", color: "success"}
 
 A closed set of names ships in `@kumikijs/icons` (Heroicons v2 Solid, 24×24 single-path, fill-based). The toolchain — `@kumikijs/vite`, the `kumiki` CLI and the MCP server — brings the package with it, so there is nothing to install for it: it scans compiled tiles for `icon(name=<literal>)` calls and bakes only the referenced path data into the generated `App.icons`, so apps that don't use icons pay zero bundle cost.
 
-A project that installs `@kumikijs/icons` itself is drawn with the version it has. The MCP server is the exception: it builds and runs a program with its own set, so that it runs no module of the project. Where the set cannot be read, as after an incomplete install, `check`, `build` and the Vite plugin warn with the reason ([W0228](./errors.md#w0228-icon-set-missing-warning)).
+A project that installs `@kumikijs/icons` itself is drawn with the version it has. Reading that set runs the package's module, which the toolchain does only for a program that names an icon no `theme.icons` block has. The MCP server is the exception: it builds, runs and tests a program with its own set, so that it runs no module of the project; only `kumiki_check` with `strictIcons`, which judges the names, reads the project's. Where the set cannot be read, as after an incomplete install, `check`, `build` and the Vite plugin warn with the reason ([W0228](./errors.md#w0228-icon-set-missing-warning)).
 
 Names in the initial set, grouped by intent:
 

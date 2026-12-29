@@ -33,6 +33,12 @@ const iconApp = (name: string): string =>
     "",
   ].join("\n");
 
+const SHOWS_ICON = `test shows =
+    tile-test App
+        given  = {slots: {}}
+        expect = column(icon(name="check"), text("with an icon"))
+`;
+
 describe("kumiki_check strict options", () => {
   it("hides a11y diagnostics by default but surfaces them under strictA11y", async () => {
     expect((await callOnce("kumiki_check", { path: FIX_A11Y })).body).toBe("ok — no diagnostics");
@@ -129,9 +135,13 @@ describe("kumiki_smoke answers the requests a program sends", () => {
       `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(ran)}, "");\nexport const ALL_ICONS = {};\n`,
     );
     const file = join(project.path, "app.kumiki");
-    writeFileSync(file, iconApp("check"));
+    writeFileSync(file, `${iconApp("check")}${SHOWS_ICON}`);
     const res = await callOnce("kumiki_smoke", { path: file });
     expect(res.body).toMatch(/^ok — mounted, rendered, /);
+    const tested = await callOnce("kumiki_test", { path: file });
+    expect(JSON.parse(tested.body)).toMatchObject({ passed: 1, failed: 0 });
+    const repaired = await callOnce("kumiki_auto_patch", { path: file, testName: "shows" });
+    expect(JSON.parse(repaired.body)).toMatchObject({ status: "already-pass" });
     const js = (await callOnce("kumiki_build", { path: file, includeJs: true })).body;
     expect(js).toMatch(/App\.icons = \{\s*"check": "M/);
     expect(existsSync(ran)).toBe(false);
