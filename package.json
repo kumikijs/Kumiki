@@ -21,7 +21,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",
-    "@changesets/cli": "^3.0.3",
+    "@changesets/cli": "^3.2.0",
     "tsdown": "^0.23.7",
     "turbo": "^2.9.16",
     "unrun": "^0.3.0"
