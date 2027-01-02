@@ -104,7 +104,12 @@ reducer preferred on=loadPrefs.ok(_, _) do= emit navigate({path: "/last"})`,
     ],
   ])("for %s", async (_, init, defs, expected) => {
     const src = withInit(init, defs);
-    const shown = (): string => document.body.textContent ?? "";
+    const shown = (): string => {
+      const page = document.body.cloneNode(true) as HTMLElement;
+      // A toast is there for a screen reader too, for a moment that a timer starts.
+      for (const heard of page.querySelectorAll('[role="status"], [role="alert"]')) heard.remove();
+      return page.textContent ?? "";
+    };
 
     const { html } = await hydrateSource(src);
     await tick(0);
