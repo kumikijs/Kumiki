@@ -26,12 +26,15 @@
 | `op` | すべて | `"add"`、`"replace"`、`"edit"`、`"rename"`、`"remove"` のいずれか |
 | `layer`、`name` | すべて | 対象の定義 |
 | `body` | `add` `replace` `edit` | 新しい本体 |
+| `text` | `add` `replace` `edit` | 書き込んだテキスト。上にコメントがあるなど、名前の後に本体を続けただけのテキストでないときに記録する |
+| `breaks` | `add` | 定義の前と後ろに書いた改行の数 |
+| `created` | [複数のファイルからなるプログラム](../language/program.md#files)での `add` | ファイルを新しく作ったとき `true` |
 | `patch` | `edit` | [変更](./editing.md#edit) |
 | `newName` | `rename` | 新しい名前 |
 | `cascade` | `remove` | `--cascade` を付けたか |
 | `removed` | 複数の定義の `remove` | 削除した定義の修飾名 |
 | `bodies` | `remove` | 削除した定義のテキストと位置 |
-| `prev` | `replace` `edit` | 編集前のテキスト |
+| `prev` | `replace` `edit` | 新しいテキストで置き換えた、元のテキスト |
 | `with` | [`patch revert`](#revert) による、複数の定義の `add` | 2 つ目以降の定義 |
 | `file` | [複数のファイルからなるプログラム](../language/program.md#files)での `add` | 追加先のファイル |
 | `reverts` | [`patch revert`](#revert) による編集 | 取り消した編集の `op-id` |
@@ -51,6 +54,7 @@
 kumiki patch revert app.kumiki op_01MBA1SZKGRZYZN00B57WC41G0
 ```
 
+- その後に何も編集していなければ、ファイルは、コメントや空行も含めて編集前と同じになります。
 - 編集の後で名前を変えた定義も、見つけて取り消します。
 - 複数の ID を指定すると、1 つの編集としてまとめて取り消します。1 つでも拒否されると、どれも取り消しません。
 - 取り消しも、ほかの編集と同じように[検査](./editing.md#validation)し、ログに記録します。取り消しをもう一度取り消すと、編集した状態に戻ります。

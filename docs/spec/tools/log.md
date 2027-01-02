@@ -26,12 +26,15 @@ Each edit is appended to a file next to the program, as one line of JSON. Its na
 | `op` | all | `"add"`, `"replace"`, `"edit"`, `"rename"` or `"remove"` |
 | `layer`, `name` | all | The definition |
 | `body` | `add` `replace` `edit` | The new body |
+| `text` | `add` `replace` `edit` | The text written, when it is not the body after the name, such as one with a comment above it |
+| `breaks` | `add` | How many line breaks were written before and after the definition |
+| `created` | `add` in a [program of several files](../language/program.md#files) | `true` when the edit created the file |
 | `patch` | `edit` | The [change](./editing.md#edit) |
 | `newName` | `rename` | The new name |
 | `cascade` | `remove` | Whether `--cascade` was given |
 | `removed` | `remove` of several definitions | Their qualified names |
 | `bodies` | `remove` | The text and the place of each definition removed |
-| `prev` | `replace` `edit` | The text before the edit |
+| `prev` | `replace` `edit` | The text that the new one took the place of |
 | `with` | `add` of several definitions, made by [`patch revert`](#revert) | The definitions after the first |
 | `file` | `add` in a [program of several files](../language/program.md#files) | The file it was added to |
 | `reverts` | an edit made by [`patch revert`](#revert) | The `op-id` of the edit undone |
@@ -51,6 +54,7 @@ An edit for [`patch apply`](./editing.md#patch) is written in the same form. The
 kumiki patch revert app.kumiki op_01MBA1SZKGRZYZN00B57WC41G0
 ```
 
+- When nothing was edited since, the file is as it was before the edit, with its comments and empty lines.
 - It finds the definition even when it was renamed later.
 - Several ids are undone as one. When one of them is refused, none is undone.
 - It is [checked](./editing.md#validation) as any other edit, and recorded in the log. Undoing it again brings the edit back.

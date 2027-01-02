@@ -34,15 +34,18 @@ reducer  add  (5-8)  does not parse (E0000 at 7:11): A slot is assigned with `:=
 
 ## 9.2.2 `add` {#add}
 
-`add` は、ファイルの末尾に定義を追加します。本体には、定義の名前より後ろの部分を書きます。
+`add` は、ファイルの末尾に定義を追加します。最後の引数には、定義の名前より後ろにあたる本体を書きます。`view` が表示するような定義の全体を書いてもかまいません。
 
 ```sh
 kumiki add app.kumiki slot count 'Int = 0'
+kumiki add app.kumiki slot count 'slot count : Int = 0'
 kumiki add app.kumiki tile Greeting 'in=Text = heading($1)'
 kumiki add app.kumiki reducer add --body-file add.txt
 ```
 
-1 行目は `slot count : Int = 0` を、2 行目は `tile Greeting in=Text = heading($1)` を追加します。
+1 行目と 2 行目は、どちらも `slot count : Int = 0` を追加します。3 行目は `tile Greeting in=Text = heading($1)` を追加します。
+
+レイヤーや名前の違う定義を書くと、拒否します。
 
 | オプション | 意味 |
 |---|---|
@@ -51,13 +54,15 @@ kumiki add app.kumiki reducer add --body-file add.txt
 
 ## 9.2.3 `replace` {#replace}
 
-`replace` は、定義の本体を書き直します。`add` と同じように `--body-file` を使えます。
+`replace` は、定義を書き直します。`add` と同じように、本体か定義の全体を渡します。`--body-file` も使えます。
 
 ```sh
 kumiki replace app.kumiki slot.count 'Int = 1'
 ```
 
-`tile` の `in=` などの節や、`type` のパラメータを本体の先頭に書かなければ、元の定義のものが残ります。消すときは、本体を `=` から書き始めます。
+`tile` の `in=` などの節や、`type` のパラメータを本体の先頭に書かなければ、元の定義のものが残ります。消すときは、本体を `=` から書き始めます。定義の全体を渡すと、そこに書いたものだけになります。
+
+定義の最後の行の後ろにあるコメントは残ります。ただし、新しいテキストがコメントで終わるときは、そのコメントに置き換わります。同じように、コメントの行から始まるテキストは、定義のすぐ上にあるコメントの行を置き換えます。テキストの先頭と末尾の空行は無視します。
 
 構文エラーのある定義も書き直せます。節やパラメータがあるかもしれないときは、それらを本体の先頭に書きます。無ければ `=` から書き始めます。
 
