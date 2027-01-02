@@ -221,7 +221,8 @@ export function mountCore(
     tree: TileNode | null;
     map: TileElementMap;
     theme: string | null;
-    fields: Fields | undefined;
+    /** Followed from the first pass on. */
+    fields?: Fields | undefined;
   };
   /** What one pass produced: the tree it painted, and what it freshly built. */
   type PassResult = {
@@ -239,10 +240,10 @@ export function mountCore(
     tree: null,
     map: new WeakMap(),
     theme: null,
-    fields: options.startFields?.({ view: into }),
   });
   const treeFor = (view: MountView): TileNode => {
     const tree = pickRootTile(app, slotValues);
+    view.fields ??= options.startFields?.({ view: view.target });
     view.fields?.relate(tree);
     return tree;
   };

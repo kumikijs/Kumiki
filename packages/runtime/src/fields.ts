@@ -6,6 +6,7 @@ import {
   pageState,
   type TileNode,
 } from "./core.ts";
+import { showWhatIsDrawn } from "./tiles/input/_shared.ts";
 
 const EDITABLE = "[data-kumiki-tile='editable']";
 
@@ -78,6 +79,18 @@ export function startFields({ view }: FieldsHost): Fields {
   while (NUMBERS.has(number)) number++;
   NUMBERS.add(number);
   const listening = new AbortController();
+  const { signal } = listening;
+  /** The controls their user has entered something in. */
+  const entered = new WeakSet<EventTarget>();
+  view.addEventListener("input", ({ target }) => target && entered.add(target), { signal });
+  // As its user comes back to a page, a browser puts in its controls what those in their places
+  // held as it was left. It has by now, and tells nobody.
+  const pageShown = (): void => {
+    for (const el of view.querySelectorAll<HTMLElement>("input, textarea, select")) {
+      if (!entered.has(el)) showWhatIsDrawn(el);
+    }
+  };
+  window.addEventListener("pageshow", pageShown, { once: true });
   view.addEventListener(
     "click",
     (e) => {
@@ -87,12 +100,13 @@ export function startFields({ view }: FieldsHost): Fields {
       // A browser moves the focus to a form control alone.
       [...fields].find((field) => field.id === label.htmlFor)?.focus();
     },
-    { signal: listening.signal },
+    { signal },
   );
   return {
     relate: (tree) => relateFields(tree, `kumiki${number || ""}`),
     stop: () => {
       listening.abort();
+      window.removeEventListener("pageshow", pageShown);
       NUMBERS.delete(number);
     },
   };

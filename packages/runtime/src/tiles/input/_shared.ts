@@ -149,6 +149,13 @@ export function showDrawnValue(el: HTMLElement): void {
   if (state?.bind === undefined) state?.showAgain?.();
 }
 
+/** Shows in `el` what its tile was last drawn with, in place of anything but what its user entered. */
+export function showWhatIsDrawn(el: HTMLElement): void {
+  const app = resolveApp(el);
+  if (!app || IME_COMPOSING.has(el) || isRefused(app, el)) return;
+  INPUT_STATE.get(el)?.showAgain?.();
+}
+
 /**
  * Shows in `el`, once its word is composed, what the renders meanwhile drew it with. A word its slot
  * refused stays, and so does a one-way one in a field no reducer hears each key of, until the user
@@ -156,13 +163,8 @@ export function showDrawnValue(el: HTMLElement): void {
  */
 function showComposed(el: HTMLElement): void {
   const state = INPUT_STATE.get(el);
-  if (state?.bind === undefined) {
-    if (state?.onInput) showDrawnValue(el);
-    return;
-  }
-  const app = resolveApp(el);
-  if (!app || IME_COMPOSING.has(el) || isRefused(app, el)) return;
-  state.showAgain?.();
+  if (state?.bind !== undefined) showWhatIsDrawn(el);
+  else if (state?.onInput) showDrawnValue(el);
 }
 
 /** The text a field drawn with `was` is to show for `now`, or nothing where that is no other. */
@@ -333,8 +335,9 @@ function toggleHandlers(
   inp: HTMLInputElement,
   node: Parameters<TileRenderer<ToggleKind>>[0],
 ): InputHandlers {
-  const { checked = false, oneWay } = node;
-  return oneWay
+  const { bind, checked = false, oneWay } = node;
+  const isDrawn = oneWay || bind !== undefined;
+  return isDrawn
     ? inputHandlers(node, () => {
         inp.checked = checked;
       })

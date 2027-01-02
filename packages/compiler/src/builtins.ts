@@ -220,6 +220,7 @@ export const RUNTIME_MODULE_IMPORTS: Readonly<Record<string, readonly string[]>>
   "tiles-text-link": ["router"],
   "tiles-text-markdown": ["router", "tiles-text-link"],
   "served-controls": ["tiles-input-shared"],
+  fields: ["tiles-input-shared"],
   ...Object.fromEntries(
     [
       "button",

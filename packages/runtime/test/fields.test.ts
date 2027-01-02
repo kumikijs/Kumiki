@@ -2,7 +2,7 @@ import type { TileNode } from "@kumikijs/runtime";
 import { mount, renderToString } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { appOf, bareApp, mountApp } from "./helpers/app.ts";
-import { control, freshRoot } from "./helpers/dom.ts";
+import { control, freshRoot, typeInto } from "./helpers/dom.ts";
 
 let root: HTMLElement;
 
@@ -128,5 +128,58 @@ describe("an editable and its label", () => {
     );
     control(root, "label").click();
     expect((document.activeElement as HTMLElement).id).toBe("bio");
+  });
+});
+
+/** What a browser does once a page its user comes back to has loaded. */
+function restore(...held: [el: HTMLInputElement, value: string][]): void {
+  for (const [el, value] of held) el.value = value;
+  window.dispatchEvent(new Event("pageshow"));
+}
+
+describe("a page its user comes back to", () => {
+  const input = (id: string, props = {}): TileNode =>
+    ({ kind: "input", props: { id }, ...props }) as TileNode;
+
+  it("shows what its slots hold in the controls the browser filled in", () => {
+    mount(
+      bareApp({
+        slots: { draft: { value: "" } },
+        root: () => column(input("bound", { bind: "draft", value: "" }), input("free")),
+      }),
+      root,
+    );
+    const [bound, free] = [control(root, "#bound"), control(root, "#free")] as HTMLInputElement[];
+    restore([bound as HTMLInputElement, "old"], [free as HTMLInputElement, "old"]);
+    expect([bound?.value, free?.value]).toEqual(["", "old"]);
+  });
+
+  it("keeps what the user has entered by then", () => {
+    mount(
+      bareApp({
+        slots: { code: { value: "", refine: () => false } },
+        root: () =>
+          column(
+            input("bound", { bind: "code", value: "" }),
+            input("one-way", { value: "", oneWay: true }),
+          ),
+      }),
+      root,
+    );
+    for (const id of ["#bound", "#one-way"]) typeInto(control(root, id), "typed");
+    window.dispatchEvent(new Event("pageshow"));
+    expect([...root.querySelectorAll("input")].map((el) => el.value)).toEqual(["typed", "typed"]);
+  });
+
+  it("is left alone once the app is disposed", () => {
+    const handle = mount(
+      appOf(() => input("one-way", { value: "", oneWay: true })),
+      root,
+    );
+    const field = control<HTMLInputElement>(root, "#one-way");
+    handle.dispose();
+    root.append(field);
+    restore([field, "old"]);
+    expect(field.value).toBe("old");
   });
 });
