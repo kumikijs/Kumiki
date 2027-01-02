@@ -2,11 +2,18 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import type { IncomingHttpHeaders, IncomingMessage } from "node:http";
 import { dirname, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseSource } from "@kumikijs/compiler";
-import { readProgram } from "@kumikijs/compiler/node";
+import { type Program, parseSource } from "@kumikijs/compiler";
+import {
+  type CapabilityLookup,
+  readProgram,
+  resolveCapabilityManifest,
+  resolveProvidersFile,
+} from "@kumikijs/compiler/node";
 import type { PageMeta } from "@kumikijs/runtime/head-html";
 import type { Connect, Plugin, ViteDevServer } from "vite";
+import { formatDiagnostic } from "./diagnostic.ts";
 import { headLines, htmlTag, metaOf } from "./page-html.ts";
+import { providerProblems, providersSource } from "./providers.ts";
 import { fileLeftOut, publicDirOf } from "./public-files.ts";
 import { messageOf } from "./text.ts";
 
@@ -30,6 +37,7 @@ const VIRTUAL_CLIENT_ID = "/@kumiki-dev/client.ts";
 const VIRTUAL_PANEL_ID = "/@kumiki-dev/panel.ts";
 const VIRTUAL_POST_ID = "/@kumiki-dev/episode-post.ts";
 const VIRTUAL_SWAP_ID = "/@kumiki-dev/hot-swap.ts";
+const VIRTUAL_PROVIDERS_ID = "/@kumiki-dev/providers.ts";
 const EPISODE_ENDPOINT = "__kumiki/episode";
 
 export async function startDevServer(
@@ -38,6 +46,7 @@ export async function startDevServer(
 ): Promise<{ server: ViteDevServer; url: string }> {
   const targetAbs = resolvePath(process.cwd(), kumikiPath);
   const root = dirname(targetAbs);
+  const providersFile = resolveProvidersFile(targetAbs);
   const port = opts.port ?? 5173;
   const base = opts.base ?? "/";
 
@@ -55,7 +64,11 @@ export async function startDevServer(
       port,
       strictPort: port !== 0,
       fs: {
-        allow: [root, findMonorepoRoot(root)],
+        allow: [
+          root,
+          findMonorepoRoot(root),
+          ...(providersFile === null ? [] : [dirname(providersFile)]),
+        ],
       },
     },
     plugins: [
@@ -143,6 +156,9 @@ function kumikiDevPlugin(opts: InternalOptions): Plugin {
         req.headers.accept?.includes("text/html") ?? false;
       const sendPage: Connect.NextHandleFunction = async (req, res, next) => {
         try {
+          for (const line of await providerWarnings(opts.targetAbs)) {
+            server.config.logger.warnOnce(line);
+          }
           const page = await server.transformIndexHtml(
             "/index.html",
             INDEX_HTML,
@@ -161,6 +177,20 @@ function kumikiDevPlugin(opts: InternalOptions): Plugin {
           next(e as Error);
         }
       };
+
+      // The page is made with the providers or without them, so it is loaded again when one of the
+      // files that may hold them comes or goes. Vite follows the text of the one there is.
+      let providersFile = resolveProvidersFile(opts.targetAbs);
+      const reloadForProviders = () => {
+        const file = resolveProvidersFile(opts.targetAbs);
+        if (file === providersFile) return;
+        providersFile = file;
+        const { client } = server.environments;
+        const module = client.moduleGraph.getModuleById(VIRTUAL_PROVIDERS_ID);
+        if (module) client.moduleGraph.invalidateModule(module);
+        client.hot.send({ type: "full-reload" });
+      };
+      server.watcher.on("add", reloadForProviders).on("unlink", reloadForProviders);
 
       // Ahead of Vite, which serves every file under its root.
       server.middlewares.use((req, res, next) => {
@@ -237,7 +267,13 @@ function kumikiDevPlugin(opts: InternalOptions): Plugin {
     // resolves it from the root — the `.kumiki` file's directory — for any
     // importer, and the plugin answers the client's import as it answers the app's.
     resolveId(id) {
-      const served = [VIRTUAL_CLIENT_ID, VIRTUAL_PANEL_ID, VIRTUAL_POST_ID, VIRTUAL_SWAP_ID];
+      const served = [
+        VIRTUAL_CLIENT_ID,
+        VIRTUAL_PANEL_ID,
+        VIRTUAL_POST_ID,
+        VIRTUAL_SWAP_ID,
+        VIRTUAL_PROVIDERS_ID,
+      ];
       return served.includes(id) ? id : null;
     },
 
@@ -246,6 +282,7 @@ function kumikiDevPlugin(opts: InternalOptions): Plugin {
       if (id === VIRTUAL_PANEL_ID) return panelSource;
       if (id === VIRTUAL_POST_ID) return postSource;
       if (id === VIRTUAL_SWAP_ID) return swapSource;
+      if (id === VIRTUAL_PROVIDERS_ID) return providersSource(resolveProvidersFile(opts.targetAbs));
       return null;
     },
 
@@ -261,6 +298,20 @@ function kumikiDevPlugin(opts: InternalOptions): Plugin {
       ];
     },
   };
+}
+
+/** What is to be said of the providers of the program at `path`, once it and its manifest are read. */
+async function providerWarnings(path: string): Promise<string[]> {
+  let program: Program;
+  let registered: CapabilityLookup;
+  try {
+    ({ program } = parseSource(readProgram(path)));
+    registered = resolveCapabilityManifest(path);
+  } catch {
+    return [];
+  }
+  const problems = await providerProblems(program, path, registered, { isPage: true });
+  return problems.map(formatDiagnostic);
 }
 
 /** What the program at `path` says of its page as it is now, which is nothing while it does not parse. */

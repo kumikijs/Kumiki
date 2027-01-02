@@ -139,8 +139,9 @@ does not prove two things:
 request is built: it proves what the app does with a result of the type in `out=`, and nothing about
 the request.
 
-An effect on a capability of your own has no answer in `smoke`, which names it as `left waiting for
-the host` and passes. To see what the app does with one, write the results in `app.effects.json`, in
+An effect on a capability of your own gets in `smoke` what its provider in `kumiki.providers.ts`
+answers. Without one it has no answer, and `smoke` names it as `left waiting for the host` and
+passes. To see what the app does with a result of your choice, write it in `app.effects.json`, in
 the form of a scenario's `effects`: `{ "drops": [{ "outcome": "ok", "value": "a.txt" }] }`.
 
 ## Stopping rules

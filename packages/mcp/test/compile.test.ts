@@ -200,6 +200,17 @@ describe("the capabilities argument", () => {
     expect((await callOnce(tool, { path: registered, capabilities: [] })).body).toContain("E0302");
   });
 
+  it("is what kumiki_check holds the names of kumiki.providers.ts to", async () => {
+    const path = project(["telemetry.track"]);
+    writeFileSync(
+      join(dir.path, "kumiki.providers.ts"),
+      'export default { "telemetry.track": send };',
+    );
+    expect((await callOnce("kumiki_check", { path })).body).not.toContain("W0245");
+    const { body } = await callOnce("kumiki_check", { path, capabilities: ["telemetry.send"] });
+    expect(body).toContain("W0245");
+  });
+
   it("is what a source is held to, which no manifest covers", async () => {
     expect((await callOnce("kumiki_check", { source: SOURCE })).body).toContain("E0302");
     expect(await flag("kumiki_check", { source: SOURCE, capabilities: ["telemetry.track"] })).toBe(

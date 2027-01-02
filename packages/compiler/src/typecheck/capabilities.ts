@@ -61,7 +61,7 @@ export function checkEffectCapability(
     kind: "capability-without-provider",
     severity: "warning",
     message:
-      `effect "${eff.name}" fails on every call: the runtime has no ${eff.cap} of its own — give mount() a provider for it ` +
+      `effect "${eff.name}" fails on every call: the runtime has no ${eff.cap} of its own — give it a provider, in kumiki.providers.ts or to mount(), ` +
       `and list "${eff.cap}" in kumiki.caps.json${orConfigure}`,
     pos: eff.capPos,
   });

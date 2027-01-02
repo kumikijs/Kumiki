@@ -162,6 +162,15 @@ describe("codegen", () => {
     expect(js).toContain("providers: globalThis.__kumikiProviders");
   });
 
+  it("mounts a page with the providers of a module, under what the page has of its own", () => {
+    const js = compileOrFail('tile App = text("a")\napp A caps=[] routes={"/" -> App} init=[]', {
+      runtimeSpecifier: "./runtime.js",
+      providersModule: "./providers.js",
+    });
+    expect(js).toContain('import _providers from "./providers.js";');
+    expect(js).toContain("providers: { ..._providers, ...globalThis.__kumikiProviders }");
+  });
+
   it("maps the request before handing it to a custom-capability provider", () => {
     // With `map=...`, the mapped record (not the raw input) reaches the provider.
     const src = `

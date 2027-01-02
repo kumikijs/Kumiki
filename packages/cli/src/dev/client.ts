@@ -10,6 +10,7 @@ import {
 import { afterQuiet, postInOrder } from "/@kumiki-dev/episode-post.ts";
 import { hotSwap, type Running, type SwapHost } from "/@kumiki-dev/hot-swap.ts";
 import { installDevPanel } from "/@kumiki-dev/panel.ts";
+import { problem, providers } from "/@kumiki-dev/providers.ts";
 
 const root = document.getElementById("app");
 if (!root) throw new Error("kumiki dev: #app container missing from index.html");
@@ -56,6 +57,7 @@ const panel = installDevPanel({
 });
 
 const mountOptions = {
+  providers,
   episodeLogger: logger,
   onDiagnostic: (d: RuntimeDiagnostic) => {
     switch (d.kind) {
@@ -75,6 +77,7 @@ const mountOptions = {
 };
 
 running.handle = mount(running.app, root, mountOptions);
+if (problem !== null) panel.showError(problem);
 
 if (import.meta.hot) {
   const host: SwapHost = {

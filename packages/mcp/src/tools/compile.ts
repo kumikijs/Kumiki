@@ -6,13 +6,21 @@ import {
   describeScenario,
   HEADLESS_ACTION_KEYS,
   PAGE_TEXT_LIMIT,
+  providerProblems,
   requireSourceFile,
   runScenarioSource,
   servedUnder,
   smokeLines,
   smokeSource,
 } from "@kumikijs/cli";
-import { check, compile, parseSource, type RegisteredCapabilities } from "@kumikijs/compiler";
+import {
+  check,
+  compile,
+  type KumikiError,
+  type Program,
+  parseSource,
+  type RegisteredCapabilities,
+} from "@kumikijs/compiler";
 import {
   type BuiltinIcons,
   nodeRuntimeBundleReader,
@@ -66,12 +74,12 @@ type StrictCheckOpts = {
 } & BuiltinIcons;
 
 function validate(
-  source: string,
+  program: Program,
   capabilities: RegisteredCapabilities,
   opts: StrictCheckOpts,
+  ofProviders: readonly KumikiError[],
 ): { ok: boolean; failing: boolean; diagnostics: Diagnostic[] } {
-  const { program } = parseSource(source);
-  const diagnostics = toDiagnostics(check(program, { capabilities, ...opts }));
+  const diagnostics = toDiagnostics([...check(program, { capabilities, ...opts }), ...ofProviders]);
   return {
     ok: diagnostics.length === 0,
     // `kumiki check` exits 0 on warnings alone; this mirrors it, read off the
@@ -155,7 +163,12 @@ export function registerCompileTools(tool: RegisterTool): void {
         ...(input.strictIcons ? { strictIcons: true } : {}),
         ...(input.strictSelectorId ? { strictSelectorId: true } : {}),
       };
-      const result = validate(source, capsForInput(input), strictOpts);
+      const capabilities = capsForInput(input);
+      const { program } = parseSource(source);
+      const ofProviders = input.path
+        ? await providerProblems(program, absPath(input.path), capabilities)
+        : [];
+      const result = validate(program, capabilities, strictOpts, ofProviders);
       if (result.ok) return text("ok — no diagnostics");
       const items = diagnosticList(result.diagnostics);
       return result.failing ? failed(...items) : text(...items);

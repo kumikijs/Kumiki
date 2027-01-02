@@ -15,7 +15,7 @@ import { dirname, join, resolve } from "node:path";
 import { app } from "@kumikijs/examples";
 import type { AppShape } from "@kumikijs/runtime";
 import { normalizePath, type ViteDevServer } from "vite";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { startDevServer } from "../src/dev.ts";
 import { runCli, SPAWN, spawnCli, waitFor } from "./helpers/cli.ts";
 import { seed, seedFiles, tempDir } from "./helpers/files.ts";
@@ -127,6 +127,24 @@ describe("kumiki dev", () => {
 
     writeFileSync(file, "app");
     expect((await page()).documentElement.lang).toBe("en");
+  });
+
+  it("says in the terminal, once, which effect of the page has no provider", async () => {
+    const file = seed(`effect track cap=telemetry.track in=Unit out=Unit
+tile App = text("a")
+app A caps=[telemetry.track] routes={"/" -> App} init=[]
+`);
+    writeFileSync(join(dirname(file), "kumiki.caps.json"), '{"capabilities": ["telemetry.track"]}');
+    const { server, url } = await startBound(file);
+    close = () => server.close();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    onTestFinished(() => warn.mockRestore());
+    for (const _ of [1, 2]) await (await fetch(url)).text();
+    expect(warn.mock.calls.map(([line]) => line)).toEqual([
+      expect.stringMatching(
+        /W0230.* at 1:18: .*no kumiki\.providers\.ts gives the page a provider/,
+      ),
+    ]);
   });
 
   it("gives the page the files of public/, as a build does, and none beside the program", async () => {

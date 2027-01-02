@@ -1,6 +1,6 @@
 import { type ChainGuard, guardChains } from "./chain-limit.ts";
 import { type ControlVerb, readControl, refusesControl } from "./control-check.ts";
-import { own, type ParsedRoute } from "./core/types.ts";
+import { type CapabilityProvider, own, type ParsedRoute } from "./core/types.ts";
 import { reportPanic } from "./core.ts";
 import type {
   AppShape,
@@ -56,6 +56,8 @@ export type SmokeOptions = {
   diagnosticsAsIssues?: boolean;
   /** What answers an effect in place of what would, as a scenario's `effects` do. */
   effects?: EffectScripts;
+  /** What the host answers with, as `mount` takes them. A script goes before one. */
+  providers?: Readonly<Record<string, CapabilityProvider>>;
   /** The capabilities the host is known to answer: an effect on one waits, with no script for it. */
   hostCapabilities?: ReadonlySet<string>;
   /** Ends the run at its current wait: the app is disposed, and the signal's reason is thrown. */
@@ -81,6 +83,7 @@ export async function smoke(
     diagnosticsAsIssues = false,
     effects: scripts = {},
     hostCapabilities = new Set<string>(),
+    providers,
     signal,
   } = opts;
   const issues: SmokeIssue[] = [];
@@ -142,7 +145,7 @@ export async function smoke(
   try {
     phase = "mount";
     try {
-      dispose = mount(app, root, { onDiagnostic }).dispose;
+      dispose = mount(app, root, { onDiagnostic, ...(providers && { providers }) }).dispose;
       mounted = true;
     } catch (e) {
       report(errStr(e));

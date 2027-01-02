@@ -104,28 +104,55 @@ function isInProject(dir: string): boolean {
   return isProjectRoot(dir) || (parent !== dir && isInProject(parent));
 }
 
-export function resolveCapabilityManifest(kumikiFilePath: string): CapabilityLookup {
+/** Where a file that goes with a program was found. */
+type Found = {
+  /** Undefined where there is none. */
+  path: string | undefined;
+  /** It is above the program, and no `package.json` is beside it or above it. */
+  outsideProject: boolean;
+  /** The directories looked in, nearest first. */
+  searched: string[];
+};
+
+/**
+ * Finds the first of `names` that is beside the program at `kumikiFilePath`, or else in a directory
+ * above it, up to the one that has the `package.json` of its project.
+ */
+function findFor(kumikiFilePath: string, names: readonly string[]): Found {
   const searched: string[] = [];
   const programPath = resolve(kumikiFilePath);
   const programDirs = [directoryOf(programPath), dirname(programPath)];
   let dir = directoryOf(programPath);
   for (;;) {
     searched.push(dir);
-    const manifestPath = join(dir, "kumiki.caps.json");
-    if (existsSync(manifestPath)) {
-      return {
-        capabilities: readManifest(manifestPath),
-        manifestPath,
-        outsideProject: !programDirs.includes(dir) && !isInProject(dir),
-        searched,
-      };
-    }
+    const path = names.map((name) => join(dir, name)).find((file) => existsSync(file));
     const parent = dirname(dir);
-    if (isProjectRoot(dir) || parent === dir) {
-      return { capabilities: [], manifestPath: null, searched };
+    if (path !== undefined || isProjectRoot(dir) || parent === dir) {
+      const outsideProject = path !== undefined && !programDirs.includes(dir) && !isInProject(dir);
+      return { path, outsideProject, searched };
     }
     dir = parent;
   }
+}
+
+export function resolveCapabilityManifest(kumikiFilePath: string): CapabilityLookup {
+  const { path, outsideProject, searched } = findFor(kumikiFilePath, ["kumiki.caps.json"]);
+  return path === undefined
+    ? { capabilities: [], manifestPath: null, searched }
+    : { capabilities: readManifest(path), manifestPath: path, outsideProject, searched };
+}
+
+/** What a file of providers is called, which may be one of JavaScript too. */
+export const PROVIDERS_FILE = "kumiki.providers.ts";
+
+/**
+ * The file of the providers that the pages of the program at `kumikiFilePath` are given, or `null`
+ * without one. It is run, so one above the program is taken only within the program's project.
+ */
+export function resolveProvidersFile(kumikiFilePath: string): string | null {
+  const names = [PROVIDERS_FILE, PROVIDERS_FILE.replace(/ts$/, "js")];
+  const { path, outsideProject } = findFor(kumikiFilePath, names);
+  return path === undefined || outsideProject ? null : path;
 }
 
 function readManifest(manifestPath: string): string[] {

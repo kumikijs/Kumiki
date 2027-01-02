@@ -1,19 +1,21 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, posix, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { compile, type KumikiError, type RegisteredCapabilities } from "@kumikijs/compiler";
 import {
   readProgram,
   resolveBuiltinIcons,
   resolveCapabilityManifest,
+  resolveProvidersFile,
 } from "@kumikijs/compiler/node";
 import type { PageMeta } from "@kumikijs/runtime/head-html";
 import type { Command } from "commander";
 import type { Rolldown } from "vite";
 import { explainHint, formatDiagnostic } from "../diagnostic.ts";
 import { headLines, htmlTag, metaOf } from "../page-html.ts";
+import { bundleProviders, providerProblems } from "../providers.ts";
 import { copyPublicFiles, missingFiles, publicDirOf, refuseNamesakes } from "../public-files.ts";
+import { vitesRolldown } from "../vites-rolldown.ts";
 import { BASE_OPTION, parseBase } from "./_shared/base.ts";
 import { capsFor } from "./_shared/caps.ts";
 import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
@@ -87,11 +89,19 @@ type Artifact = { path: string; content: string; yields?: boolean };
 /** What the app's own script is called among the scripts of a build. */
 const APP = "app";
 
+/** What the script of the page's providers is called. */
+const PROVIDERS = "providers";
+
 /** What the names of the runtime's start with. */
 const RUNTIME = "runtime/";
 
-/** The scripts of a build by name: the app's, and `runtime/<name>` for each of the runtime. */
+/** The scripts of a build by name: the app's, its providers', and `runtime/<name>` for the runtime. */
 type Scripts = ReadonlyMap<string, Artifact>;
+
+const scriptsNamed = (contents: Readonly<Record<string, string>>): Scripts =>
+  new Map(
+    Object.entries(contents).map(([name, content]) => [name, { path: `${name}.js`, content }]),
+  );
 
 /**
  * What goes with a module: its types, and what tells Node and a bundler that its files are ES
@@ -101,16 +111,6 @@ const moduleCompanions = (): Artifact[] => [
   { path: "app.d.ts", content: moduleTypes() },
   { path: "package.json", content: '{ "type": "module" }\n', yields: true },
 ];
-
-/**
- * The `rolldown` that Vite links with. Vite exposes no `rolldown()`, and its `build` would run its
- * own plugins, which rewrite text of the app that spells one of their placeholders. A `rolldown`
- * dependency of the CLI would be a second native copy wherever the two ranges part.
- */
-async function vitesRolldown(): Promise<typeof Rolldown> {
-  const fromVite = createRequire(require.resolve("vite/package.json"));
-  return import(pathToFileURL(fromVite.resolve("rolldown")).href);
-}
 
 /**
  * Where the linker finds a build's files. It names each file it writes from its module's path and
@@ -207,24 +207,29 @@ export async function buildFile(
   const source = readProgram(inputPath);
   const base = options.base ?? "/";
   const icons = await resolveBuiltinIcons(source, inputPath);
+  const providersFile = options.module ? null : resolveProvidersFile(inputPath);
   const result = compile(source, {
     base,
     runtimeSpecifier: "./runtime/core.js",
     runtimeModulesDir: "./runtime",
     exportApp: options.module === true,
+    ...(providersFile === null ? {} : { providersModule: `./${PROVIDERS}.js` }),
     capabilities,
     ...icons,
   });
   if (result.kind === "fail") return result;
   const { module = false, minify = false, bundle = false, fallback } = options;
   const hash = options.hash ?? (!module && (minify || bundle));
-  const compiled: Scripts = new Map([
-    [APP, { path: `${APP}.js`, content: result.js }],
-    ...result.runtimeModules.map((name): [string, Artifact] => {
-      const path = `${RUNTIME}${name}.js`;
-      return [`${RUNTIME}${name}`, { path, content: readRuntimeModule(name) }];
+  const root = dirname(resolve(inputPath));
+  const compiled = scriptsNamed({
+    [APP]: result.js,
+    ...(providersFile && {
+      [PROVIDERS]: await bundleProviders(providersFile, root, "production"),
     }),
-  ]);
+    ...Object.fromEntries(
+      result.runtimeModules.map((name) => [RUNTIME + name, readRuntimeModule(name)]),
+    ),
+  });
   const scripts =
     minify || bundle || hash
       ? await link(compiled, { bundle, minify: minify || bundle, hash })
@@ -256,12 +261,19 @@ export async function buildFile(
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, content);
   }
-  const missing = module ? [] : missingFiles(result.program, resolve(outdir), base);
+  const ofPage = module
+    ? []
+    : [
+        ...(await providerProblems(result.program, inputPath, capabilities, { isPage: true })),
+        ...missingFiles(result.program, resolve(outdir), base),
+      ];
   return {
     kind: "ok",
-    warnings: [...result.warnings, ...missing],
+    warnings: [...result.warnings, ...ofPage],
     script,
-    companions: written.filter((file) => companions.includes(file)).map(({ path }) => path),
+    companions: written
+      .filter((file) => companions.includes(file) || file === scripts.get(PROVIDERS))
+      .map(({ path }) => path),
     modules: result.runtimeModules.filter((name) => scripts.has(RUNTIME + name)),
     linked: result.runtimeModules.length,
     copied,
