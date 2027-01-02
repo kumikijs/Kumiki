@@ -23,7 +23,7 @@ tile-clause  ::= 'in' '=' type-expr
                | 'sub-routes' '=' route-map
                | 'scroll-restoration' '=' ('true' | 'false')
 
-tile-expr    ::= tile-call | when-expr | if-expr | for-expr | match-expr
+tile-expr    ::= tile-call | when-expr | if-expr | for-expr | match-expr | '()'
 tile-call    ::= identifier ('(' (arg (',' arg)*)? ')')? ('{' prop (',' prop)* '}')?
 arg          ::= tile-expr | expr | identifier '=' expr
 prop         ::= name ':' expr
@@ -141,7 +141,8 @@ These expressions can stand wherever a tile can.
 | `when(condition, tile)` | the tile, only while the condition is `true` |
 | `if condition then tile else tile` | one of the two. `else` cannot be left out |
 | `for x in xs tile` | the tile for each element of a `List` ([E0218](../errors/expressions.md#e0218) for anything else) |
-| `match value with \| pattern -> tile` | the tile of the branch whose [pattern](./expressions.md#patterns) matches, or nothing when none does |
+| `match value with \| pattern -> tile` | the tile of the branch whose [pattern](./expressions.md#patterns) matches, or nothing when none does ([W0232](../errors/expressions.md#w0232)) |
+| `()` | nothing |
 
 ```kumiki fragment
 type State = Loading | Loaded(List(Text)) | Failed(Text)

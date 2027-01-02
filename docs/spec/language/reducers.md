@@ -124,7 +124,7 @@ Statements run from top to bottom. A newline or a `;` separates them.
 | `emit save(todo)` | Emits an `effect` ([`emit`](#emit)) |
 | `let id = TodoId.fresh()` | Names a value for the statements after it |
 | `if c then … else …` | Branches on a condition. `else` may be left out |
-| `match v with \| A(x) -> … \| B -> …` | Branches on a variant. Does nothing when no branch matches |
+| `match v with \| A(x) -> … \| B -> …` | Branches on a variant. Does nothing when no branch matches ([W0232](../errors/expressions.md#w0232)) |
 | `for id in ids { … }` | Repeats for each element of a `List` ([E0218](../errors/expressions.md#e0218) for anything else) |
 | `stop-timer(tick)` | Stops a named [timer](../lifecycle/events.md#timer) |
 | `panic("…")` | Raises a [panic](../lifecycle/errors.md#panic) |

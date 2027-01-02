@@ -51,7 +51,7 @@ kumiki smoke counter.kumiki
 
 `test` は、プログラムの中に書く定義です。ビルドしたアプリには含まれません。
 
-```kumiki fragment
+```kumiki part ./your-first-app.md
 test incAddsOne =
     reducer-test inc
         given  = {slots: {count: 1}, event: {type: ui.click, target: IncBtn}}

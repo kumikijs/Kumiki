@@ -91,6 +91,8 @@ fn minutes-left(due: Time) -> Int = (due.diff(now).to-ms / 60000).floor
 | `mm` | the minute, in 2 digits | `05` |
 | `ss` | the second, in 2 digits | `09` |
 
+Any other letter is shown as it is ([W0237](../errors/expressions.md#w0237)). Join words with `+`: `"Due " + due.format("MM/dd")`.
+
 ### Text That Spells a Time {#time-parse}
 
 `Time.parse` reads these forms of ISO 8601 and no others.

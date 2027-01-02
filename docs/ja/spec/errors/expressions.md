@@ -264,3 +264,29 @@ fn price(c: Color, s: Size) -> Int =
 ```
 
 **直し方**: 内側の `match` を `( )` で囲みます。その後ろの分岐は、外側の `match` のものになります。
+
+## W0232 `partial-match` {#w0232}
+
+[文](../language/reducers.md#statements)か [`tile`](../language/tiles.md#control) の `match` に、一部の値のための分岐がありません。その値のときは、何もしないか、何も表示しません。足りない値はメッセージに示されます。
+
+```kumiki invalid W0232
+type Status = Idle | Busy | Failed(Text)
+
+slot status : Status = Idle
+
+tile Label = match status with | Idle -> text("待機中") | Busy -> text("処理中")
+```
+
+**直し方**: 分岐を追加します。何もしない、何も表示しない値には、`| Failed(_) -> ()` のように `()` を書きます。残りの値をまとめるときは `| _ -> ()` です。[`kumiki fix app.kumiki W0232`](../tools/fix.md#codes) は、足りない分岐を `()` で追加します。中身はその後で書きます。
+
+## W0237 `unknown-time-token` {#w0237}
+
+[`format`](../stdlib/values.md#time-format) の書式に、時刻のどの部分も表さない文字があります。その文字はそのまま表示されます。
+
+```kumiki invalid W0237
+slot due : Time = now
+
+tile Due = text(due.format("YYYY-MM-DD"))
+```
+
+**直し方**: `"yyyy-MM-dd"` のように、[決まった書き方](../stdlib/values.md#time-format)を使います。ほかの文は `"Due " + due.format("MM/dd")` のように `+` でつなぎます。月や曜日の名前と、12 時間制の時刻を表す書き方はありません。

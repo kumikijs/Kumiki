@@ -91,6 +91,8 @@ fn minutes-left(due: Time) -> Int = (due.diff(now).to-ms / 60000).floor
 | `mm` | 分（2 桁） | `05` |
 | `ss` | 秒（2 桁） | `09` |
 
+ほかの文字はそのまま表示されます（[W0237](../errors/expressions.md#w0237)）。文は `"締め切り " + due.format("MM/dd")` のように `+` でつなぎます。
+
 ### 時刻として読める文字列 {#time-parse}
 
 `Time.parse` は、ISO 8601 の次の形だけを読みます。

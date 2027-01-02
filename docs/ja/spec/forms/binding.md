@@ -59,7 +59,7 @@ tile Todos = column(
 
 - 合わない型は [E0226](../errors/forms.md#e0226) です。`check`、`switch`、`radio`、`select` では [E0201](../errors/types.md#e0201) です。
 - `bind` を受け取らない要素や、`tile` の呼び出しに書くと [E0243](../errors/forms.md#e0243) です。`tile` で包むときは、本体の中の要素に書きます。
-- `Option` は、そのままでは結び付けられません。中身がある間だけ要素を表示し、`.get` で結び付けます。
+- `Option` は、そのままでは結び付けられません。`when(nick.is-some, input(bind=nick.get))` のように、中身がある間だけ要素を表示し、`.get` で結び付けます。
 
 ## 5.1.3 受け付けない値 {#refused}
 

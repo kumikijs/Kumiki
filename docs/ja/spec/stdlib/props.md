@@ -41,3 +41,24 @@ tile MenuBtn = button(text="メニュー") {id: "menu", aria-expanded: open, dat
 ## 2.7.3 型の検査 {#types}
 
 props の値は、各表の型に代入できる値でなければなりません（[E0201](../errors/types.md#e0201)）。文字列は、ほかの型として読まれません。`disabled="true"` や `level="2"` はエラーです。`disabled=true`、`level=2` と書きます。
+
+## 2.7.4 決まった語を受け取る props {#words}
+
+次の props は、決まった語のどれかの `Text` を受け取ります。ほかの語には効果がありません（[W0234](../errors/tiles.md#w0234)）。
+
+<!-- words:start -->
+
+| props | 要素 | 語 |
+|---|---|---|
+| `align` | オーバーレイ以外のすべての要素 | `start`、`center`、`end`、`stretch`、`baseline` |
+| `align` | `overlay` | `center`、`top`、`bottom`、`left`、`right`、`top-left`、`top-right`、`bottom-left`、`bottom-right` |
+| `justify` | すべての要素 | `start`、`center`、`end`、`between`、`around`、`evenly` |
+| `direction` | `scroll` | `vertical`、`horizontal` |
+| `orientation` | `divider` | `horizontal`、`vertical` |
+| `side` | `drawer` | `left`、`right` |
+| `placement` | `tooltip`、`popover` | `top`、`bottom`、`left`、`right` |
+| `kind` | `toast` | `info`、`success`、`warn`、`error` |
+| `kind` | `skeleton` | `box`、`text`、`circle` |
+| `loading` | `image` | `lazy`、`eager` |
+
+<!-- words:end -->

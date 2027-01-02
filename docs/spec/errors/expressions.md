@@ -264,3 +264,29 @@ fn price(c: Color, s: Size) -> Int =
 ```
 
 **Fix**: Put the inner `match` in `( )`. The branch after it then belongs to the outer one.
+
+## W0232 `partial-match` {#w0232}
+
+A `match` of a [statement](../language/reducers.md#statements) or of a [`tile`](../language/tiles.md#control) has no branch for some values. It does nothing, or shows nothing, for them. The message lists them.
+
+```kumiki invalid W0232
+type Status = Idle | Busy | Failed(Text)
+
+slot status : Status = Idle
+
+tile Label = match status with | Idle -> text("idle") | Busy -> text("busy")
+```
+
+**Fix**: Add the branches. Where nothing is to be done or shown, say so with `()`: `| Failed(_) -> ()`, or `| _ -> ()` for all the rest. [`kumiki fix app.kumiki W0232`](../tools/fix.md#codes) adds the missing branches with `()`, to be filled in.
+
+## W0237 `unknown-time-token` {#w0237}
+
+The pattern of a [`format`](../stdlib/values.md#time-format) has letters that stand for no part of a time, so they are shown as they are.
+
+```kumiki invalid W0237
+slot due : Time = now
+
+tile Due = text(due.format("YYYY-MM-DD"))
+```
+
+**Fix**: Use the [parts](../stdlib/values.md#time-format): `"yyyy-MM-dd"`. Join words with `+`: `"Due " + due.format("MM/dd")`. There is no part for the name of a month or a day, or for a 12-hour clock.

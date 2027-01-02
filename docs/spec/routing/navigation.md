@@ -78,7 +78,7 @@ The `to` of a `link` and the `path` of `navigate` are read by the same rules.
 
 | Form | Example | Meaning |
 |---|---|---|
-| starts with `/` | `"/todos"` | a path of this app |
+| starts with `/` | `"/todos"` | a path of this app ([W0233](../errors/routes.md#w0233) when no route matches it) |
 | neither `/` nor a URL | `"edit"`, `"../list"` | relative to the current path: at `/docs/intro`, `"edit"` is `/docs/edit` |
 | starts with `?` | `"?page=2"` | the current path with another query |
 | starts with `#` | `"#faq"` | the element of this page whose `id` is `faq` |

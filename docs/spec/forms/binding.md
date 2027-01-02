@@ -59,7 +59,7 @@ tile Todos = column(
 
 - Another type is [E0226](../errors/forms.md#e0226), or [E0201](../errors/types.md#e0201) on a `check`, `switch`, `radio` or `select`.
 - On an element that takes no `bind`, or on the call of a `tile`, it is [E0243](../errors/forms.md#e0243). When a `tile` wraps the element, write `bind` on the element in its body.
-- An `Option` cannot be tied as a whole. Show the element only while there is a value, and tie it with `.get`.
+- An `Option` cannot be tied as a whole. Show the element only while there is a value, and tie it with `.get`: `when(nick.is-some, input(bind=nick.get))`.
 
 ## 5.1.3 Refused Values {#refused}
 

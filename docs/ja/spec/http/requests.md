@@ -95,7 +95,7 @@ app Todos
 | `Decoder.None` | `Unit`。本文を読まない |
 
 - 読んだ値の型は、`out` の `Result(T, HttpError)` の `T` と同じでなければなりません（[E0310](../errors/effects.md#e0310)）。
-- `decode` を省略すると、JSON として読み、型を確かめずに渡します。
+- `decode` を省略すると、JSON として読み、型を確かめずに渡します（[W0236](../errors/effects.md#w0236)）。
 - 本文の無い応答（204 など）には、`Decoder.None` を使います。
 
 ## 6.1.4 `HttpError` {#http-error}

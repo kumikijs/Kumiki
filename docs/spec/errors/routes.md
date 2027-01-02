@@ -200,3 +200,18 @@ tile ItemLink = link("Item 1", to="/items/{id}", params={"item": "1"})
 ```
 
 **Fix**: Write the name in [`params`](../routing/navigation.md#paths): `params={"id": "1"}`.
+
+## W0233 `unmatched-path` {#w0233}
+
+No route matches the target of a [`link`](../routing/navigation.md), a `navigate` or a redirect, so [`/404`](../routing/routes.md#not-found) shows there.
+
+```kumiki invalid W0233
+tile Home = page(link("Post", to="/psots/1"))
+tile Post = page(text("post"))
+
+app Blog caps=[] routes={"/" -> Home, "/posts/:id" -> Post} init=[]
+```
+
+A target that is computed is checked as far as it is written. `"/psots/" + id` is reported, `base + id` is not.
+
+**Fix**: Correct the path, or add the route. Write `external=true` for a path that the server answers, such as `/manual.pdf`.

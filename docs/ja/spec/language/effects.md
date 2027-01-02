@@ -110,7 +110,7 @@ effect load-avatar
     map-request = {url: "/avatars/" + $1.user.show, decode: Decoder.Bytes}
 ```
 
-式の型に `Float`、`File`、`Set`、`Decoder` を含めることはできません（[E0233](../errors/effects.md#e0233)）。
+式の型に `Float`、`File`、`Decoder` を含めることはできません（[E0233](../errors/effects.md#e0233)）。
 
 アプリが終了するときは、次のように扱います。
 

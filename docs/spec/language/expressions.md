@@ -79,10 +79,12 @@ The operators, from the one that binds tightest. Operators of the same precedenc
 
 Any other type is [E0201](../errors/types.md#e0201).
 
+- **Signs**: the `-` of a number is part of it, so `-5.abs` is `(-5).abs`. Before anything else it is an operator: `-x.abs` is `-(x.abs)`.
 - **Division**: `5 / 2` is `2.5`. For a whole number, [round it](../stdlib/values.md#numbers), as in `(5 / 2).to-int`. Dividing by 0 gives `Infinity` or `NaN` and does not panic.
 - **Remainder**: `a % b` has the sign of `a`. `-5 % 3` is `-2`.
 - **Joining text**: in `"Left: " + count`, the side that is not a `Text` becomes the same text as its [`.show`](../stdlib/values.md#show).
 - **Equality**: values are compared by what they hold. Lists, records and variants are equal when everything in them is. `NaN` equals nothing, itself included.
+- **Comparing a `Set`**: two sets are equal when they have the same elements. A list literal beside a `Set` is read as a `Set`, as in `picked == []`. Turn any other `List` into one with [`to-set`](../stdlib/collections.md#list) ([E0201](../errors/types.md#e0201)).
 - **Comparing `nominal` types**: two [`nominal`](./types.md#nominal) types of different names cannot be compared ([E0201](../errors/types.md#e0201)).
 - **Logic**: `a && b` does not compute `b` when `a` is `false`, and `a || b` does not when `a` is `true`.
 
@@ -96,7 +98,7 @@ To add to a `Time` or subtract from it, use [`plus` and `diff`](../stdlib/values
 fn sign(n: Int) -> Text = if n > 0 then "positive" else if n < 0 then "negative" else "zero"
 ```
 
-The value of every branch must be [assignable](./types.md#assignability) to the type of the place the expression is written in.
+The value of every branch must be [assignable](./types.md#assignability) to the type of the place the expression is written in. Where the place has no declared type, such as a `let`, the branches must share a type ([E0201](../errors/types.md#e0201)). An `Int` beside a `Float` is a `Float`.
 
 ## 1.9.5 `match` {#match}
 
@@ -140,7 +142,7 @@ fn label(value: Option(Option(Int))) -> Text
        | None        -> "none"
 ```
 
-The `match` of a [statement](./reducers.md#statements) and of a [`tile`](./tiles.md#control) may have no branch that fits.
+The `match` of a [statement](./reducers.md#statements) and of a [`tile`](./tiles.md#control) may have no branch that fits, and [W0232](../errors/expressions.md#w0232) then warns of the values left out. End it with `| _ -> ()` to leave them out on purpose.
 
 ## 1.9.6 `let` {#let}
 

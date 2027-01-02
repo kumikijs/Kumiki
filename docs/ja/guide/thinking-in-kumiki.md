@@ -72,7 +72,7 @@ kumiki refs app.kumiki slot.opened   # opened を読み書きする定義
 
 1 つの `reducer` の中で、同じ場所に書き込めるのは 1 回だけです。2 回書くと [E0601](../spec/errors/reducers.md#e0601) になります。
 
-```kumiki snippet
+```kumiki uncompiled statements of a reducer, not definitions
 # エラー：tasks に 2 回書き込んでいる
 tasks := tasks.remove(id)
 tasks := tasks.filter(pred)

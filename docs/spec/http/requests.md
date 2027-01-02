@@ -95,7 +95,7 @@ A [`map-request`](../language/effects.md#map-request) builds a record of these f
 | `Decoder.None` | `Unit`. The body is not read |
 
 - The type of the value has to be the `T` in `Result(T, HttpError)` of `out` ([E0310](../errors/effects.md#e0310)).
-- Without a `decode`, the body is read as JSON and handed on without a check of its type.
+- Without a `decode`, the body is read as JSON and handed on without a check of its type ([W0236](../errors/effects.md#w0236)).
 - Use `Decoder.None` for a response without a body, such as a 204.
 
 ## 6.1.4 `HttpError` {#http-error}

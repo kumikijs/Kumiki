@@ -204,6 +204,13 @@ warning W0222 unread-prop at tiles/home.kumiki:2:53: "foo" is no prop of button(
 | [W0229](./effects.md#w0229) | `unhandled-read-failure` | `effect` とケイパビリティ |
 | [W0230](./effects.md#w0230) | `capability-without-provider` | `effect` とケイパビリティ |
 | [W0231](./effects.md#w0231) | `unread-input-served` | `effect` とケイパビリティ |
+| [W0232](./expressions.md#w0232) | `partial-match` | 名前と式 |
+| [W0233](./routes.md#w0233) | `unmatched-path` | ルート |
+| [W0234](./tiles.md#w0234) | `unknown-prop-value` | `tile` |
+| [W0235](./style.md#w0235) | `unknown-breakpoint` | テーマとアニメーション |
+| [W0236](./effects.md#w0236) | `unchecked-answer` | `effect` とケイパビリティ |
+| [W0237](./expressions.md#w0237) | `unknown-time-token` | 名前と式 |
+| [W0238](./tiles.md#w0238) | `unguarded-get` | `tile` |
 
 <!-- codes:end -->
 

@@ -200,3 +200,18 @@ tile ItemLink = link("Item 1", to="/items/{id}", params={"item": "1"})
 ```
 
 **直し方**: `params={"id": "1"}` のように、[`params`](../routing/navigation.md#paths) に同じ名前を書きます。
+
+## W0233 `unmatched-path` {#w0233}
+
+[`link`](../routing/navigation.md)、`navigate`、転送の行き先に合うルートがありません。移動すると [`/404`](../routing/routes.md#not-found) が表示されます。
+
+```kumiki invalid W0233
+tile Home = page(link("記事", to="/psots/1"))
+tile Post = page(text("記事"))
+
+app Blog caps=[] routes={"/" -> Home, "/posts/:id" -> Post} init=[]
+```
+
+計算する行き先は、書いてある部分だけを調べます。`"/psots/" + id` は報告され、`base + id` は報告されません。
+
+**直し方**: パスを直すか、ルートを追加します。`/manual.pdf` のようにサーバーが応答するパスには、`external=true` を書きます。

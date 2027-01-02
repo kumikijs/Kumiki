@@ -112,11 +112,12 @@ fn cheap-first(prices: Map(Text, Int)) -> List(Text) = prices.entries.sort-by($2
 
 `Set` は、重複のない値の集まりです。要素は値の中身で比べます。
 
-`Set` は、`["a", "b"].to-set` で作ります。`Set` 型が求められる場所では、`slot picked : Set(Text) = ["a", "b"]` のように `[ ]` だけでも書けます。空の集合は `{}` です。
+`Set` は、`["a", "b"].to-set` で作ります。`Set` 型が求められる場所では、`slot picked : Set(Text) = ["a", "b"]` のように `[ ]` だけでも書けます。比較、リスト、`if` の分岐で `Set` と並べるときも同じです。空の集合は `{}` です。
 
 | メソッド | 結果の型 | 結果 |
 |---|---|---|
 | `size` | `Int` | 要素の数 |
+| `is-empty` | `Bool` | 要素が無ければ `true` |
 | `has(x)` | `Bool` | `x` があれば `true` |
 | `add(x)` | `Set(T)` | `x` を足したもの |
 | `remove(x)` | `Set(T)` | `x` を除いたもの |
@@ -159,6 +160,8 @@ fn cheap-first(prices: Map(Text, Int)) -> List(Text) = prices.entries.sort-by($2
 | `flat-map(式)` | `Result(R, E)` | 式の値。式は `Result` を返す | `Err(e)` |
 | `or(other)` | `Result(T, E)` | `Ok(x)` | `other` |
 | `to-option` | `Option(T)` | `Some(x)` | `None` |
+
+`tile` の中の `.get` と `.get-err` は、値があることを確かめていないと警告されます（[W0238](../errors/tiles.md#w0238)）。
 
 `Some` と `None`、`Ok` と `Err` だけをバリアントに持つ自分のユニオン型でも、同じメソッドを使えます。
 

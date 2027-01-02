@@ -41,3 +41,24 @@ tile MenuBtn = button(text="Menu") {id: "menu", aria-expanded: open, data-sectio
 ## 2.7.3 Types {#types}
 
 The value of a prop must be assignable to the type in its table ([E0201](../errors/types.md#e0201)). A text is not read as a value of another type: `disabled="true"` and `level="2"` are errors. Write `disabled=true` and `level=2`.
+
+## 2.7.4 Props That Take a Word {#words}
+
+These props take a `Text` that is one of a few words. Any other does nothing ([W0234](../errors/tiles.md#w0234)).
+
+<!-- words:start -->
+
+| Prop | Element | Words |
+|---|---|---|
+| `align` | every element but an overlay | `start`, `center`, `end`, `stretch`, `baseline` |
+| `align` | `overlay` | `center`, `top`, `bottom`, `left`, `right`, `top-left`, `top-right`, `bottom-left`, `bottom-right` |
+| `justify` | every element | `start`, `center`, `end`, `between`, `around`, `evenly` |
+| `direction` | `scroll` | `vertical`, `horizontal` |
+| `orientation` | `divider` | `horizontal`, `vertical` |
+| `side` | `drawer` | `left`, `right` |
+| `placement` | `tooltip`, `popover` | `top`, `bottom`, `left`, `right` |
+| `kind` | `toast` | `info`, `success`, `warn`, `error` |
+| `kind` | `skeleton` | `box`, `text`, `circle` |
+| `loading` | `image` | `lazy`, `eager` |
+
+<!-- words:end -->

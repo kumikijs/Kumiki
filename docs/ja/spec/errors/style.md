@@ -107,6 +107,16 @@ tile Save = button(text="Save") {bg: "primry"}
 
 **直し方**: 綴りを直すか、[`theme`](../style/theme.md#syntax) にトークンを追加します。
 
+## W0235 `unknown-breakpoint` {#w0235}
+
+[画面の幅ごとの値](../style/layout.md#responsive)に、どの `theme` も定義していないキーがあります。その値は使われません。
+
+```kumiki invalid W0235
+tile Photos = grid(text("a"), text("b")) {cols: {base: 1, mdd: 2}}
+```
+
+**直し方**: キーの綴りを直すか、`theme` の [`breakpoints`](../style/theme.md#syntax) にキーを追加します。
+
 ## W0227 `transition-without-key` {#w0227}
 
 `for` の行に [`transition`](../style/motion.md#transition) があり、`key` がありません。削除した行とは別の行でアニメーションが起きることがあります。

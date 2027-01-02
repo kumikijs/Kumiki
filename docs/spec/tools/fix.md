@@ -1,6 +1,6 @@
 # 9.3 `kumiki fix` {#fix}
 
-`kumiki fix` repairs the errors whose repair can be decided from the program alone.
+`kumiki fix` repairs the errors and the warnings whose repair can be decided from the program alone.
 
 ```
 $ kumiki fix app.kumiki
@@ -18,9 +18,9 @@ error E0103 undef-ref at 3:29: Reference to undefined name "tods"
 
 The exit code is 0 when the program has no error, or the named test passes, as the command ends. Otherwise it is 1. Without `--apply` nothing is written.
 
-A repair that would add an error is not written.
+A repair that would add an error is not written. A warning is repaired only when its code is given, as in `kumiki fix app.kumiki W0232 --apply`.
 
-## 9.3.1 Errors That Can Be Repaired {#codes}
+## 9.3.1 Codes That Can Be Repaired {#codes}
 
 | Code | Repair |
 |---|---|
@@ -30,6 +30,8 @@ A repair that would add an error is not written.
 | E0218 | Adds `.keys` to a `Map`, and `.to-list` to a `Set` |
 | E0301 | Adds the capability to the `caps` of the `app` |
 | E0714 | Changes the name of the section to the closest one |
+| W0232 | Adds a branch `-> ()` for each value left out, unless they are more than 8 |
+| W0236 | Adds `decode: Decoder.Json(T)` to the request |
 
 Each code is defined in [Error Codes](../errors/diagnostics.md#codes).
 

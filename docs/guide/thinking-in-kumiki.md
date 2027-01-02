@@ -72,7 +72,7 @@ Reducers are what write to slots (and an input writes what the user enters to th
 
 One reducer can write to the same place only once. Writing twice is [E0601](../spec/errors/reducers.md#e0601).
 
-```kumiki snippet
+```kumiki uncompiled statements of a reducer, not definitions
 # Error: writes to tasks twice
 tasks := tasks.remove(id)
 tasks := tasks.filter(pred)

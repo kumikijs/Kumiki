@@ -1,6 +1,6 @@
 # 9.3 `kumiki fix` {#fix}
 
-`kumiki fix` は、直し方がプログラムだけから決まるエラーを直すコマンドです。
+`kumiki fix` は、直し方がプログラムだけから決まるエラーと警告を直すコマンドです。
 
 ```
 $ kumiki fix app.kumiki
@@ -18,9 +18,9 @@ error E0103 undef-ref at 3:29: Reference to undefined name "tods"
 
 終了時にプログラムのエラーが無いか、指定したテストが成功していれば、終了コードは 0 です。そうでなければ 1 です。`--apply` を付けなければ、何も書き込みません。
 
-エラーを増やす修正は書き込みません。
+エラーを増やす修正は書き込みません。警告を直すのは、`kumiki fix app.kumiki W0232 --apply` のようにコードを指定したときだけです。
 
-## 9.3.1 直せるエラー {#codes}
+## 9.3.1 直せるコード {#codes}
 
 | コード | 修正 |
 |---|---|
@@ -30,6 +30,8 @@ error E0103 undef-ref at 3:29: Reference to undefined name "tods"
 | E0218 | `Map` には `.keys`、`Set` には `.to-list` を付ける |
 | E0301 | `app` の `caps` にケイパビリティを追加する |
 | E0714 | 項目の名前を、最も近いものに変える |
+| W0232 | 足りない値ごとに、分岐 `-> ()` を追加する。9 つ以上あるときは直さない |
+| W0236 | リクエストに `decode: Decoder.Json(T)` を追加する |
 
 コードの意味は、[エラーコード](../errors/diagnostics.md#codes)で定義しています。
 

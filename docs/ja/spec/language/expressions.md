@@ -79,10 +79,12 @@ fn birthday(user: User) -> User = user.copy(age=user.age + 1)
 
 型が合わないと [E0201](../errors/types.md#e0201) です。
 
+- **負号**: 数値の直前の `-` は、数値の一部です。`-5.abs` は `(-5).abs` です。数値でないものの前では演算子になり、`-x.abs` は `-(x.abs)` です。
 - **割り算**: `5 / 2` は `2.5` です。整数にするには、`(5 / 2).to-int` のように[丸めるメソッド](../stdlib/values.md#numbers)を使います。0 で割ると `Infinity` か `NaN` になり、パニックにはなりません。
 - **剰余**: `a % b` の符号は `a` と同じです。`-5 % 3` は `-2` です。
 - **文字列の連結**: `"残り " + count` のように、`Text` でないほうは [`.show`](../stdlib/values.md#show) と同じ文字列になります。
 - **等しさ**: 値の中身で比べます。リスト、レコード、バリアントも、中身がすべて等しければ等しくなります。`NaN` は何とも等しくなく、`NaN` 自身とも等しくありません。
+- **`Set` の比較**: 同じ要素を持つ `Set` は等しくなります。`picked == []` のように、`Set` と比べるリストのリテラルは `Set` として読みます。ほかの `List` は、[`to-set`](../stdlib/collections.md#list) で `Set` にして比べます（[E0201](../errors/types.md#e0201)）。
 - **`nominal` の比較**: 名前が違う [`nominal`](./types.md#nominal) どうしは比べられません（[E0201](../errors/types.md#e0201)）。
 - **論理演算**: `a && b` は `a` が `false` のとき、`a || b` は `a` が `true` のとき、`b` を計算しません。
 
@@ -96,11 +98,11 @@ fn birthday(user: User) -> User = user.copy(age=user.age + 1)
 fn sign(n: Int) -> Text = if n > 0 then "正" else if n < 0 then "負" else "ゼロ"
 ```
 
-どの枝の値も、式を書いた場所の型に[代入できる型](./types.md#assignability)でなければなりません。
+どの分岐の値も、式を書いた場所の型に[代入できる型](./types.md#assignability)でなければなりません。`let` のように型の宣言が無い場所では、分岐の型をそろえます（[E0201](../errors/types.md#e0201)）。`Int` と `Float` が混ざると `Float` です。
 
 ## 1.9.5 `match` {#match}
 
-`match` は、値に合う最初の枝を選びます。
+`match` は、値に合う最初の分岐を選びます。
 
 ```kumiki fragment
 type Shape = Circle(Float) | Rect(Float, Float) | Empty
@@ -112,11 +114,11 @@ fn area(shape: Shape) -> Float
        | Empty      -> 0.0
 ```
 
-すべての値に合う枝が必要です。足りないと [E0227](../errors/expressions.md#e0227) です。
+すべての値に合う分岐が必要です。足りないと [E0227](../errors/expressions.md#e0227) です。
 
 ### パターン {#patterns}
 
-枝の `|` と `->` の間に、次のどれかを書きます。
+分岐の `|` と `->` の間に、次のどれかを書きます。
 
 | パターン | 合う値 | 例 |
 |---|---|---|
@@ -129,7 +131,7 @@ fn area(shape: Shape) -> Float
 - バリアントの括弧の中に書けるのは、名前と `_` だけです。中の値をさらに分けるときは、`match` を重ねます。
 - 文字列・数値・真偽値は、パターンに書けません。`if` で分けます。
 
-枝の中の `match` は、後に続く枝をすべて自分の枝として読みます。外側の `match` に枝が続くときは、内側の `match` を括弧で囲みます。
+分岐の中の `match` は、後に続く分岐をすべて自分の分岐として読みます。外側の `match` に分岐が続くときは、内側の `match` を括弧で囲みます。
 
 ```kumiki fragment
 fn label(value: Option(Option(Int))) -> Text
@@ -140,7 +142,7 @@ fn label(value: Option(Option(Int))) -> Text
        | None        -> "なし"
 ```
 
-`reducer` の[文](./reducers.md#statements)と [`tile`](./tiles.md#control) の `match` では、合う枝が無くてもかまいません。
+`reducer` の[文](./reducers.md#statements)と [`tile`](./tiles.md#control) の `match` は、合う分岐が無い値があっても動きます。無い値は [W0232](../errors/expressions.md#w0232) で警告されます。意図して省くときは、最後に `| _ -> ()` を書きます。
 
 ## 1.9.6 `let` {#let}
 

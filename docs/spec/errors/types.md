@@ -33,6 +33,8 @@ A value does not have the type that its place takes. These are the common cases.
 | `+` `-` `*` `/` `%` `<` `>` and the like | numbers, or what [Operators](../language/expressions.md#operators) lists |
 | `&&`, `\|\|`, `!`, the condition of `if` and `when`, `invariant` | `Bool` |
 | a prop | the type in [Props](../stdlib/props.md) |
+| the two sides of `==` and `!=` | the same type where one is a `Set`, or both are `nominal` |
+| a branch of `if` or `match`, or an element of a list, where no type is declared | the type of the ones before it |
 
 ```kumiki invalid E0201
 slot count : Int = "0"
@@ -227,7 +229,7 @@ type Todo = {title: Text where nonempty = ""}
 
 ## E0803 `unimplemented-refinement` {#e0803}
 
-A condition cannot be checked where it is written, because the type applies itself with a larger argument at every level.
+A condition in the type of a `slot` or of a `Decoder.Json` cannot be checked where it is written, because the type applies itself with a larger argument at every level.
 
 ```kumiki invalid E0803
 type Nest(A) = {value: A, next: Option(Nest(List(A)))}

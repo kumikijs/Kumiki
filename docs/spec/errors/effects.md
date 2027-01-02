@@ -19,7 +19,7 @@ reducer save on=ui.click(SaveBtn) do= emit persist()
 
 ## E0233 `policy-key-type` {#e0233}
 
-The key of [`latest-per-key`](../language/effects.md#policy) has a type that cannot tell requests apart: a `Float`, a `File`, a `Set`, a `Decoder`, or a type that contains a `Float` or a `File`.
+The key of [`latest-per-key`](../language/effects.md#policy) has a type that cannot tell requests apart: a `Float`, a `File`, a `Decoder`, or a type that contains one of them. A `Set` and the keys of a `Map` may be of any type.
 
 ```kumiki invalid E0233
 effect quote cap=http.get in=Float out=Result(Text, HttpError)
@@ -192,6 +192,19 @@ reducer loaded on=load.ok($saved, _) do= todos := $saved.get-or([])
 ```
 
 **Fix**: Add a `reducer` on `load.err($why, _)` that [keeps the app from writing](../http/storage.md#unreadable).
+
+## W0236 `unchecked-answer` {#w0236}
+
+An HTTP request has no [`decode`](../http/requests.md#decode). Whatever the server sends is then handed to `.ok` as the type of `out=`, without a check.
+
+```kumiki invalid W0236
+type User = {id: Int, name: Text}
+
+effect load cap=http.get in=Unit out=Result(User, HttpError)
+            map-request={url: "/api/user"}
+```
+
+**Fix**: Add `decode: Decoder.Json(User)` to the request, as `kumiki fix app.kumiki W0236` does. An effect without a `map-request` takes the request from `emit`: put `decode: Decoder` in its `in=`, and the decoder in the value that is emitted.
 
 ## W0230 `capability-without-provider` {#w0230}
 

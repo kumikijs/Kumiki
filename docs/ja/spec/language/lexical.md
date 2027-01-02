@@ -90,7 +90,7 @@ identifier ::= [a-zA-Z_] [a-zA-Z0-9_-]*
 | `\|\|` | どちらかが真。`\|` も同じ意味です | `a \|\| b` |
 | `!`（前置） | 真偽の反転。`not` も同じ意味です | `!done`、`not done` |
 
-`match` の枝の中では、`|` は次の枝の始まりと区別しにくくなります。「どちらかが真」には `||` を使ってください。
+`match` の分岐の中では、`|` は次の分岐の始まりと区別しにくくなります。「どちらかが真」には `||` を使ってください。
 
 計算以外に使う記号は次のとおりです。
 
@@ -99,9 +99,9 @@ identifier ::= [a-zA-Z_] [a-zA-Z0-9_-]*
 | `=` | 定義の中身、名前付き引数、レコードのフィールド | 各定義 |
 | `:=` | `slot` への代入 | [代入](./reducers.md#assignment) |
 | `:` | 型の指定、レコードとマップの項目、props | [型](./types.md)、[props](./tiles.md#props) |
-| `->` | `fn` の戻り値の型、`match` の枝、ルート | [`fn`](./functions.md)、[`match`](./expressions.md#match)、[`app`](./app.md) |
+| `->` | `fn` の戻り値の型、`match` の分岐、ルート | [`fn`](./functions.md)、[`match`](./expressions.md#match)、[`app`](./app.md) |
 | `->>` | リダイレクト | [リダイレクト](../routing/routes.md#redirects) |
-| `\|` | ユニオン型のバリアントと、`match` の枝の区切り | [ユニオン型](./types.md#union)、[`match`](./expressions.md#match) |
+| `\|` | ユニオン型のバリアントと、`match` の分岐の区切り | [ユニオン型](./types.md#union)、[`match`](./expressions.md#match) |
 | `.` | フィールドの参照、メソッドの呼び出し、イベント名とケイパビリティの区切り | [式](./expressions.md#access) |
 | `( )` | 引数、式のまとまり、タプル | [式](./expressions.md) |
 | `{ }` | レコード、マップ、props、文のまとまり | [式](./expressions.md#collections)、[文](./reducers.md#statements) |

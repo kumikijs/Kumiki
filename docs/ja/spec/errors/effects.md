@@ -19,7 +19,7 @@ reducer save on=ui.click(SaveBtn) do= emit persist()
 
 ## E0233 `policy-key-type` {#e0233}
 
-[`latest-per-key`](../language/effects.md#policy) のキーが、リクエストを区別できない型です。`Float`、`File`、`Set`、`Decoder` と、`Float` や `File` を含む型は使えません。
+[`latest-per-key`](../language/effects.md#policy) のキーが、リクエストを区別できない型です。`Float`、`File`、`Decoder` と、それらを含む型は使えません。`Set` の要素と `Map` のキーは、どの型でもかまいません。
 
 ```kumiki invalid E0233
 effect quote cap=http.get in=Float out=Result(Text, HttpError)
@@ -192,6 +192,19 @@ reducer loaded on=load.ok($saved, _) do= todos := $saved.get-or([])
 ```
 
 **直し方**: `load.err($why, _)` の `reducer` を追加し、[書き込みを止めます](../http/storage.md#unreadable)。
+
+## W0236 `unchecked-answer` {#w0236}
+
+HTTP のリクエストに [`decode`](../http/requests.md#decode) がありません。サーバーの応答を確かめずに、`out=` の型の値として `.ok` に渡します。
+
+```kumiki invalid W0236
+type User = {id: Int, name: Text}
+
+effect load cap=http.get in=Unit out=Result(User, HttpError)
+            map-request={url: "/api/user"}
+```
+
+**直し方**: リクエストに `decode: Decoder.Json(User)` を追加します。`kumiki fix app.kumiki W0236` でも追加できます。`map-request` の無い `effect` は `emit` の値がリクエストなので、`in=` に `decode: Decoder` を加え、`emit` する値に `Decoder` を書きます。
 
 ## W0230 `capability-without-provider` {#w0230}
 

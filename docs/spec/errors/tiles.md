@@ -111,6 +111,39 @@ tile Save = button(text="Save", disable=true)
 
 **Fix**: Correct the spelling: `disabled`. [Props](../stdlib/props.md) lists those of every element, and [Style props](../style/props.md) those for the appearance.
 
+## W0234 `unknown-prop-value` {#w0234}
+
+A prop that takes [one of a few words](../stdlib/props.md#words) has another text, which does nothing.
+
+```kumiki invalid W0234
+tile Names = column(text("Ann"), text("Bob")) {align: "centre"}
+```
+
+**Fix**: Use one of the words in the message: `align: "center"`.
+
+## W0238 `unguarded-get` {#w0238}
+
+A `tile` reads the `.get` of an [`Option`](../stdlib/collections.md#option) or a [`Result`](../stdlib/collections.md#result), and nothing around it makes sure that there is a value. Without one the page [panics](../lifecycle/errors.md#panic).
+
+```kumiki invalid W0238
+slot note : Option(Text) = None
+
+tile Note = text(note.get)
+```
+
+These make sure of it.
+
+| Around the `.get` | Example |
+|---|---|
+| the branch of a `match` | `match note with \| Some(_) -> text(note.get) \| None -> ()` |
+| a condition of `when`, `if`, `&&` or `\|\|` | `when(note.is-some, text(note.get))` |
+| an `fn` whose body is such a condition | `when(has-note(note), text(note.get))` |
+| a `filter` | `for t in todos.filter($1.due.is-some) text(t.due.get.show)` |
+
+For `m.get(k)` the condition is `m.has(k)`, and for `xs.head` and `xs.last` it is `!xs.is-empty` or `xs.length > 0`.
+
+**Fix**: Put one of them around it, or write `note.get-or("")`.
+
 ## E0701 `a11y-button` {#e0701}
 
 A `button` has neither `text` nor `aria-label`. E0701, E0702, E0703, E0705 and E0706 are reported with [`--strict-a11y`](../tools/cli.md#check).

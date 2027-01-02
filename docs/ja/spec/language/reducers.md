@@ -124,7 +124,7 @@ reducer delete
 | `emit save(todo)` | `effect` を発行する（[`emit`](#emit)） |
 | `let id = TodoId.fresh()` | 値に名前を付ける。以降の文で読める |
 | `if c then … else …` | 条件で分ける。`else` は省略できる |
-| `match v with \| A(x) -> … \| B -> …` | バリアントで分ける。合う枝が無いときは何もしない |
+| `match v with \| A(x) -> … \| B -> …` | バリアントで分ける。合う分岐が無いときは何もしない（[W0232](../errors/expressions.md#w0232)） |
 | `for id in ids { … }` | `List` の要素ごとに繰り返す（`List` でないと [E0218](../errors/expressions.md#e0218)） |
 | `stop-timer(tick)` | 名前を付けた[タイマー](../lifecycle/events.md#timer)を止める |
 | `panic("…")` | [パニック](../lifecycle/errors.md#panic)を起こす |
@@ -152,7 +152,7 @@ reducer add
         }
 ```
 
-`{ }` を省略すると、`else`、次の `|`、外側の `}` か、`reducer` の終わりまでのすべての文が、その枝の文になります。
+`{ }` を省略すると、`else`、次の `|`、外側の `}` か、`reducer` の終わりまでのすべての文が、その分岐の文になります。
 
 ## 1.6.5 代入 {#assignment}
 
@@ -236,7 +236,7 @@ reducer up
 
 ## 1.6.9 名前の範囲 {#scope}
 
-`let`、`for`、`match` で付けた名前は、それを書いた `do` や `{ }`、枝の中だけで読めます。
+`let`、`for`、`match` で付けた名前は、それを書いた `do` や `{ }`、分岐の中だけで読めます。
 
 - 外側と同じ名前を付けると、内側では内側の値になります。内側を出ると、外側の値に戻ります。
 - `let n = n + 1` の右辺の `n` は、外側の `n` です。

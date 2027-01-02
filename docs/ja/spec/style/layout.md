@@ -25,6 +25,8 @@ tile Toolbar = row(
 | `justify` | `"start"` `"center"` `"end"` `"between"` `"around"` `"evenly"` | 並べる向きの、余った幅の配り方 |
 | `wrap` | `Bool` | `true` にすると、入りきらない子要素を折り返す |
 
+`align` と `justify` には、`"space-between"` のような CSS の `align-items` と `justify-content` の値も書けます。
+
 ## 4.3.2 `grid` {#grid}
 
 `grid` は、`cols` と `rows` で列と行を決めて、子要素を順に入れます。
@@ -104,6 +106,8 @@ tile Layout = column(Menu, text("本文")) {
 |---|---|
 | `base` | どの境目より狭い幅 |
 | `sm` `md` `lg` `xl` と、`theme` の [`breakpoints`](./theme.md#syntax) で足した名前 | その境目以上の幅。複数当てはまるときは、最も広い境目の値 |
+
+ほかのキーは [W0235](../errors/style.md#w0235) です。
 
 この書き方を使えるのは、次の props です。ほかの props に書くと [E0201](../errors/types.md#e0201) です。
 

@@ -110,7 +110,7 @@ effect load-avatar
     map-request = {url: "/avatars/" + $1.user.show, decode: Decoder.Bytes}
 ```
 
-The type of the expression may not contain a `Float`, a `File`, a `Set` or a `Decoder` ([E0233](../errors/effects.md#e0233)).
+The type of the expression may not contain a `Float`, a `File` or a `Decoder` ([E0233](../errors/effects.md#e0233)).
 
 As the app stops:
 

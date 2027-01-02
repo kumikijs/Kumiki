@@ -33,6 +33,8 @@ slot user : Optoin(Text) = None
 | `+` `-` `*` `/` `%` `<` `>` など | 数値か、[演算子](../language/expressions.md#operators)の表にある型 |
 | `&&`、`\|\|`、`!`、`if` と `when` の条件、`invariant` | `Bool` |
 | props | [props](../stdlib/props.md) の表にある型 |
+| `==` と `!=` の両辺 | 片方が `Set` のとき、または両方が `nominal` のときは、同じ型 |
+| 型の宣言が無い場所の、`if` と `match` の分岐、リストの要素 | それより前にあるものと同じ型 |
 
 ```kumiki invalid E0201
 slot count : Int = "0"
@@ -227,7 +229,7 @@ type Todo = {title: Text where nonempty = ""}
 
 ## E0803 `unimplemented-refinement` {#e0803}
 
-書かれた場所の条件を検査できません。型が、段を重ねるたびに大きくなる引数で自分自身を使っているためです。
+`slot` か `Decoder.Json` の型の、書かれた場所の条件を検査できません。型が、段を重ねるたびに大きくなる引数で自分自身を使っているためです。
 
 ```kumiki invalid E0803
 type Nest(A) = {value: A, next: Option(Nest(List(A)))}

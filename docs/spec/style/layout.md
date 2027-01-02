@@ -25,6 +25,8 @@ tile Toolbar = row(
 | `justify` | `"start"` `"center"` `"end"` `"between"` `"around"` `"evenly"` | How the room left along that direction is shared out |
 | `wrap` | `Bool` | `true` lets children that do not fit go to the next line |
 
+`align` and `justify` also take a value of the CSS `align-items` and `justify-content`, such as `"space-between"`.
+
 ## 4.3.2 `grid` {#grid}
 
 A `grid` decides its columns and rows by `cols` and `rows`, and puts the children into them in order.
@@ -104,6 +106,8 @@ tile Layout = column(Menu, text("Content")) {
 |---|---|
 | `base` | widths below every other key |
 | `sm` `md` `lg` `xl`, and names added in [`breakpoints`](./theme.md#syntax) of the `theme` | that width and above. When several apply, the widest one is used |
+
+Any other key is [W0235](../errors/style.md#w0235).
 
 These props take such a value. Any other prop gives [E0201](../errors/types.md#e0201).
 

@@ -23,7 +23,7 @@ tile-clause  ::= 'in' '=' type-expr
                | 'sub-routes' '=' route-map
                | 'scroll-restoration' '=' ('true' | 'false')
 
-tile-expr    ::= tile-call | when-expr | if-expr | for-expr | match-expr
+tile-expr    ::= tile-call | when-expr | if-expr | for-expr | match-expr | '()'
 tile-call    ::= identifier ('(' (arg (',' arg)*)? ')')? ('{' prop (',' prop)* '}')?
 arg          ::= tile-expr | expr | identifier '=' expr
 prop         ::= name ':' expr
@@ -141,7 +141,8 @@ tile TodoList = column(for id in todos.keys TodoRow(id) {key: id})
 | `when(条件, tile)` | 条件が `true` のときだけ `tile` |
 | `if 条件 then tile else tile` | 条件に合うほう。`else` は省略できない |
 | `for x in xs tile` | `List` の要素ごとに `tile`（`List` でないと [E0218](../errors/expressions.md#e0218)） |
-| `match 値 with \| パターン -> tile` | [パターン](./expressions.md#patterns)に合う枝の `tile`。合う枝が無いときは何も表示しない |
+| `match 値 with \| パターン -> tile` | [パターン](./expressions.md#patterns)に合う分岐の `tile`。合う分岐が無いときは何も表示しない（[W0232](../errors/expressions.md#w0232)） |
+| `()` | 何も表示しない |
 
 ```kumiki fragment
 type State = Loading | Loaded(List(Text)) | Failed(Text)

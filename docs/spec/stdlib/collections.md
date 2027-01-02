@@ -112,11 +112,12 @@ fn cheap-first(prices: Map(Text, Int)) -> List(Text) = prices.entries.sort-by($2
 
 A `Set` holds values without duplicates. Elements are compared by what they hold.
 
-A `Set` is made with `["a", "b"].to-set`. Where a `Set` is expected, `[ ]` alone is enough, as in `slot picked : Set(Text) = ["a", "b"]`. The empty set is `{}`.
+A `Set` is made with `["a", "b"].to-set`. Where a `Set` is expected, or beside one in a comparison, a list or the branches of an `if`, `[ ]` alone is enough, as in `slot picked : Set(Text) = ["a", "b"]`. The empty set is `{}`.
 
 | Method | Type | Result |
 |---|---|---|
 | `size` | `Int` | The number of elements |
+| `is-empty` | `Bool` | `true` when it has none |
 | `has(x)` | `Bool` | `true` when it has `x` |
 | `add(x)` | `Set(T)` | With `x` |
 | `remove(x)` | `Set(T)` | Without `x` |
@@ -159,6 +160,8 @@ A `Result` is `Ok(x)`, a success, or `Err(e)`, a failure.
 | `flat-map(expr)` | `Result(R, E)` | the expression, which is a `Result` | `Err(e)` |
 | `or(other)` | `Result(T, E)` | `Ok(x)` | `other` |
 | `to-option` | `Option(T)` | `Some(x)` | `None` |
+
+A `.get` or a `.get-err` in a `tile` is warned of unless something around it makes sure that there is a value ([W0238](../errors/tiles.md#w0238)).
 
 A union of your own whose variants are only `Some` and `None`, or only `Ok` and `Err`, has the same methods.
 

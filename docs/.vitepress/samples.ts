@@ -1,3 +1,4 @@
+import { posix } from "node:path";
 import {
   compile,
   type KumikiError,
@@ -14,6 +15,8 @@ import type { MarkdownRenderer } from "vitepress";
  *
  * - nothing: a whole program
  * - `fragment`: definitions of a program, which an `app` is added to where there is none
+ * - `part`: definitions of the one program that the `part` blocks of its page make together, where
+ *   a later block may write a definition again; `part ./other.md` goes on with that page's program
  * - `invalid E0201 W0222`: a program or a fragment that has exactly these diagnostics
  * - `uncompiled <reason>`: no definitions, so not compiled
  */
@@ -61,7 +64,7 @@ function withApp(text: string): string {
   const caps = [...new Set([...handled, ...own])].join(", ");
   return `${text}
 tile SampleHome = page()
-app SampleApp caps=[${caps}] routes={"/" -> SampleHome} init=[]
+app SampleApp caps=[${caps}] routes={"/" -> SampleHome, "/*" -> SampleHome} init=[]
 `;
 }
 
@@ -83,9 +86,59 @@ function diagnose(text: string, options: object): KumikiError[] {
   }
 }
 
+type Definition = { id: string; text: string };
+
+/** The definitions written in `text`, or none where it does not parse. */
+function definitionsOf(text: string): Definition[] {
+  let defs: ReturnType<typeof parse>["defs"];
+  try {
+    ({ defs } = parse(lex(text)));
+  } catch {
+    return [];
+  }
+  const lines = text.split("\n");
+  return defs.map((def, i) => ({
+    id: `${def.kind} ${def.name}`,
+    text: lines.slice(def.pos.line - 1, (defs[i + 1]?.pos.line ?? Infinity) - 1).join("\n"),
+  }));
+}
+
+/** The diagnostics of `part` in the program it makes with the definitions `before` and `after` it. */
+function diagnosePart(part: string, before: Definition[], after: Definition[]): KumikiError[] {
+  const program = new Map<string, string>();
+  for (const { id, text } of before) program.set(id, text);
+  for (const { id, text } of after) {
+    // The `app` is the finished one, since a page may give it what a definition needs afterwards.
+    if (!program.has(id) || id.startsWith("AppDef ")) program.set(id, text);
+  }
+  for (const { id } of definitionsOf(part)) program.delete(id);
+  const length = part.split("\n").length;
+  return diagnose(withApp([part, ...program.values()].join("\n")), {}).filter(
+    (d) => d.pos.line <= length,
+  );
+}
+
+const shown = (found: readonly KumikiError[]) =>
+  found.map((d) => `${d.code} at ${d.pos.line}:${d.pos.col}: ${d.message}`);
+
+const isPart = ({ info }: Sample) => info.split(/\s+/)[0] === "part";
+
 /** What keeps a sample from being what its info string says it is, if anything. */
-function problemOf({ info, text }: Sample): string | undefined {
+function problemOf(sample: Sample, partsOf: (page: string) => Sample[]): string | undefined {
+  const { info, text, page, line } = sample;
   const [kind = "", ...rest] = info.split(/\s+/);
+  if (kind === "part") {
+    const earlier = rest.flatMap((other) => partsOf(posix.join(posix.dirname(page), other)));
+    const own = partsOf(page);
+    const before = [...earlier, ...own.filter((part) => part.line < line)];
+    const after = own.filter((part) => part.line > line);
+    const found = diagnosePart(
+      text,
+      before.flatMap((part) => definitionsOf(part.text)),
+      after.flatMap((part) => definitionsOf(part.text)),
+    );
+    return found.length > 0 ? shown(found).join("\n  ") : undefined;
+  }
   if (kind === "uncompiled") {
     return rest.length > 0 ? undefined : "says no reason why it is not compiled";
   }
@@ -100,10 +153,7 @@ function problemOf({ info, text }: Sample): string | undefined {
   const missing = expected.filter((code) => !codes.has(code));
   const others = found.filter((d) => !expected.includes(d.code));
   if (missing.length === 0 && others.length === 0) return undefined;
-  return [
-    ...missing.map((code) => `has no ${code}`),
-    ...others.map((d) => `${d.code} at ${d.pos.line}:${d.pos.col}: ${d.message}`),
-  ].join("\n  ");
+  return [...missing.map((code) => `has no ${code}`), ...shown(others)].join("\n  ");
 }
 
 /** Every `kumiki` block of the pages that is not what it is marked as. */
@@ -112,9 +162,10 @@ export function sampleProblems(
   pages: readonly string[],
   read: (page: string) => string,
 ): string[] {
+  const partsOf = (page: string) => samplesOf(md, page, read(page)).filter(isPart);
   return pages.flatMap((page) =>
     samplesOf(md, page, read(page)).flatMap((sample) => {
-      const problem = problemOf(sample);
+      const problem = problemOf(sample, partsOf);
       return problem === undefined ? [] : [`${page}:${sample.line}: ${problem}`];
     }),
   );

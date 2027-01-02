@@ -107,6 +107,16 @@ tile Save = button(text="Save") {bg: "primry"}
 
 **Fix**: Correct the spelling, or add the token to the [`theme`](../style/theme.md#syntax).
 
+## W0235 `unknown-breakpoint` {#w0235}
+
+A value [for each width of the screen](../style/layout.md#responsive) has a key that no `theme` of the program defines, so the value is never used.
+
+```kumiki invalid W0235
+tile Photos = grid(text("a"), text("b")) {cols: {base: 1, mdd: 2}}
+```
+
+**Fix**: Correct the key, or add it to the [`breakpoints`](../style/theme.md#syntax) of a `theme`.
+
 ## W0227 `transition-without-key` {#w0227}
 
 The rows of a `for` have a [`transition`](../style/motion.md#transition) and no `key`, so the animation can play on another row than the one that is removed.

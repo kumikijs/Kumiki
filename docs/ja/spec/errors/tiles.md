@@ -111,6 +111,39 @@ tile Save = button(text="Save", disable=true)
 
 **直し方**: `disabled` のように綴りを直します。要素の props は [props](../stdlib/props.md)、見た目の props は[スタイルの props](../style/props.md) にあります。
 
+## W0234 `unknown-prop-value` {#w0234}
+
+[決まった語](../stdlib/props.md#words)を受け取る props に、ほかの文字列が書かれています。この指定は効きません。
+
+```kumiki invalid W0234
+tile Names = column(text("Ann"), text("Bob")) {align: "centre"}
+```
+
+**直し方**: `align: "center"` のように、メッセージに示された語を使います。
+
+## W0238 `unguarded-get` {#w0238}
+
+`tile` が [`Option`](../stdlib/collections.md#option) か [`Result`](../stdlib/collections.md#result) の `.get` を読んでいて、値があることを確かめていません。値が無いと、ページは[パニック](../lifecycle/errors.md#panic)になります。
+
+```kumiki invalid W0238
+slot note : Option(Text) = None
+
+tile Note = text(note.get)
+```
+
+次のどれかで囲むと、値があることを確かめたことになります。
+
+| `.get` を囲むもの | 例 |
+|---|---|
+| `match` の分岐 | `match note with \| Some(_) -> text(note.get) \| None -> ()` |
+| `when`、`if`、`&&`、`\|\|` の条件 | `when(note.is-some, text(note.get))` |
+| 本体がそうした条件の `fn` | `when(has-note(note), text(note.get))` |
+| `filter` | `for t in todos.filter($1.due.is-some) text(t.due.get.show)` |
+
+`m.get(k)` の条件は `m.has(k)`、`xs.head` と `xs.last` の条件は `!xs.is-empty` か `xs.length > 0` です。
+
+**直し方**: 上のどれかで囲むか、`note.get-or("")` と書きます。
+
 ## E0701 `a11y-button` {#e0701}
 
 `button` に `text` も `aria-label` もありません。E0701、E0702、E0703、E0705、E0706 は、[`--strict-a11y`](../tools/cli.md#check) を付けたときに報告されます。
