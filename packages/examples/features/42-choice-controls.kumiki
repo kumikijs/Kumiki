@@ -31,7 +31,7 @@ reducer reset
         prefs := {news: false, size: Large}
         plan := Team
 
-tile NewsCheck = check(bind=prefs.news, onClick=noteNews, aria-label="News") {id: "news"}
+tile NewsCheck = check(bind=prefs.news, onClick=noteNews, label="News") {id: "news"}
 
 reducer noteNews on=ui.click(NewsCheck) do= seen := prefs.news
 
@@ -43,7 +43,7 @@ fn plans() -> List({label: Text, value: Plan})
 tile App = column(
     check(bind=agreed, label="I agree to the terms") {id: "agree"},
     button(text="Continue") {disabled: not agreed},
-    switch(bind=lit, aria-label="Light") {id: "sw"},
+    switch(bind=lit, label="Light") {id: "sw"},
     radio(group="filter", bind=filter, value=All)    {label: "All", id: "rAll"},
     radio(group="filter", bind=filter, value=Active) {label: "Active", id: "rActive"},
     radio(group="filter", bind=filter, value=Done)   {label: "Done", id: "rDone"},

@@ -12,8 +12,9 @@ reducer hide on=ui.click(CloseBtn) do= open := false
 tile OpenBtn  = button(text="Cover it", onClick=show)
 tile CloseBtn = button(text="Uncover it", onClick=hide)
 
-tile Box   = card(text("box")) {pad: "md"}
-tile Cover = card(text("On top of the page."), CloseBtn) {pad: "lg", gap: "md"}
+tile Box   = box(text("box")) {pad: "md", bg: "#dbe7ff", radius: "md"}
+tile Cover = column(text("On top of the page."), CloseBtn)
+             {pad: "lg", gap: "md", bg: "#fff4cc", radius: "md", shadow: "md"}
 tile Page  = column(
                heading("Layouts"),
                row(Box, Box, Box) {gap: "sm", align: "center"},
