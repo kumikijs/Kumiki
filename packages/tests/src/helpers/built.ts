@@ -13,6 +13,7 @@ import { exampleLabel } from "@kumikijs/examples";
 import { kumiki } from "@kumikijs/vite";
 import { normalizePath, build as viteBuild } from "vite";
 import { describe, expect, it, vi } from "vitest";
+import { asOnlyView } from "./dom.ts";
 import { TMP_ROOT } from "./load.ts";
 
 /** A way to build the page of a program, whose `app.js` mounts it. */
@@ -114,7 +115,7 @@ async function pageOf(file: string, layout: Layout): Promise<string> {
   try {
     const root = await openBuilt(outDir);
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
-    return root.innerHTML;
+    return asOnlyView(root.innerHTML);
   } finally {
     vi.useRealTimers();
   }

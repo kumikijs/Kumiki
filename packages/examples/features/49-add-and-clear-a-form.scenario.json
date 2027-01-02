@@ -1,10 +1,11 @@
 {
   "steps": [
     {
-      "label": "every field starts out empty, and says what it wants",
+      "label": "every field starts out empty, and waits for its user",
       "expect": {
         "noErrors": true,
-        "domIncludes": ["Members: 0", "Required", "Invalid email format"]
+        "domIncludes": ["Members: 0"],
+        "domExcludes": ["Required", "Invalid email format"]
       }
     },
     {
@@ -21,14 +22,22 @@
       "expect": {
         "noErrors": true,
         "state": { "draft": { "name": "", "email": "", "seats": 0 } },
-        "domIncludes": ["Required"]
+        "domExcludes": ["Required"]
+      }
+    },
+    {
+      "label": "a submit of the empty form adds nobody, and has every field say what it wants",
+      "do": { "submit": "form" },
+      "expect": {
+        "actionErrorIncludes": ["draft.name, draft.email, draft.seats fail their validation"],
+        "domIncludes": ["Members: 0", "Required", "Invalid email format", "Must be between 1 and 9"]
       }
     },
     { "do": { "fill": "#name", "value": "Grace" } },
     { "do": { "fill": "#email", "value": "grace@example.com" } },
     { "do": { "fill": "#seats", "value": "3" } },
     {
-      "label": "one submit adds the member and clears the form",
+      "label": "one submit adds the member and clears the form, which is as new",
       "do": { "clickText": "Add" },
       "expect": {
         "noErrors": true,
@@ -36,11 +45,12 @@
           "members": [{ "name": "Grace", "email": "grace@example.com", "seats": 3 }],
           "draft": { "name": "", "email": "", "seats": 0 }
         },
-        "domIncludes": ["Members: 1", "Grace <grace@example.com> x3", "Required"]
+        "domIncludes": ["Members: 1", "Grace <grace@example.com> x3"],
+        "domExcludes": ["Required", "Invalid email format", "Must be between 1 and 9"]
       }
     },
     {
-      "label": "the cleared form is held like the pristine one, so nothing empty is added",
+      "label": "and is held like the new one, so nothing empty is added",
       "do": { "submit": "form" },
       "expect": {
         "actionErrorIncludes": ["draft.name, draft.email, draft.seats fail their validation"],

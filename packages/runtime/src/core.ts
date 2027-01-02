@@ -8,8 +8,10 @@ export {
   judgeShownField,
   noteBindWrite,
   noteHeldSubmit,
+  refusedBindShown,
   type ShownField,
   settleComposed,
+  type WrittenPlace,
 } from "./core/binding.ts";
 export { collectThrows, rethrowCollected } from "./core/collect-throws.ts";
 export { emitId } from "./core/emit-id.ts";
@@ -39,6 +41,7 @@ export {
   type BindSegment,
   bindLabel,
   bindPathStartsWith,
+  entryAt,
   entryKey,
   isEntryOf,
   listPosition,

@@ -1,24 +1,37 @@
 {
   "steps": [
     {
-      "label": "a pristine form already says what each failing field needs",
+      "label": "a pristine form says nothing of the fields nobody has been in",
       "expect": {
         "noErrors": true,
         "state": { "welcome": { "_tag": "None" } },
-        "domIncludes": ["Required", "Invalid email format", "Fill in the form."],
-        "domExcludes": ["Must be between 13 and 120"]
+        "domIncludes": ["Fill in the form."],
+        "domExcludes": ["Required", "Invalid email format", "Must be between 13 and 120"]
       }
     },
     {
-      "label": "and will not submit while they fail, naming each one that does",
+      "label": "a field its user has left says what it needs, and the others still wait",
+      "do": { "fill": "#email", "value": "ada@" },
+      "expect": {
+        "noErrors": true,
+        "state": { "form": { "name": "", "email": "" } },
+        "domIncludes": ["Invalid email format"],
+        "domExcludes": ["Required"]
+      }
+    },
+    {
+      "label": "a submit is held while they fail, and has each one say why",
       "do": { "submit": "form" },
       "expect": {
         "noErrors": true,
         "actionErrorIncludes": ["the fields bound to form.name, form.email fail their validation"],
-        "state": { "welcome": { "_tag": "None" } }
+        "state": { "welcome": { "_tag": "None" } },
+        "domIncludes": ["Required", "Invalid email format"],
+        "domExcludes": ["Must be between 13 and 120"]
       }
     },
     {
+      "label": "a message goes as soon as its field passes",
       "do": { "fill": "#name", "value": "Ada" },
       "expect": {
         "noErrors": true,

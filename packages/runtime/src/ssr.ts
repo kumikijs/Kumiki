@@ -33,7 +33,7 @@ import {
   type EpisodeLogger,
   withheldEpisode,
 } from "./episode.ts";
-import { relateFields } from "./fields.ts";
+import { relateFields } from "./relate-fields.ts";
 import { basePath, isOnePage, outsideBase, pathBelow, resolveTarget } from "./route-target.ts";
 import { followRedirects, normalizeLocation, splitPath } from "./router.ts";
 import { escapeAttr } from "./ssr-render/html.ts";

@@ -1,10 +1,12 @@
-import type { AppShape, MountedApp, MountHandle, TileNode } from "@kumikijs/runtime";
+import type { AppShape, MountedApp, TileNode } from "@kumikijs/runtime";
 import * as runtime from "@kumikijs/runtime";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appOf, bareApp } from "./helpers/app.ts";
-import { control, freshRoot, typeInto } from "./helpers/dom.ts";
+import { control, fire, freshRoot, typeInto } from "./helpers/dom.ts";
 
 let root: HTMLElement;
+type MountHandle = ReturnType<typeof runtime.mount>;
+
 const mounted: MountHandle[] = [];
 
 beforeEach(() => {
@@ -222,7 +224,7 @@ function toldOf(within: ParentNode) {
 }
 
 describe("a control bound to a slot with conditions", () => {
-  const message: TileNode = { kind: "error", field: "email" };
+  const message: TileNode = { kind: "error", field: "email", when: "always" };
   const why = "Invalid email format";
 
   it("says that the value it shows is refused, and where the reason is", () => {
@@ -255,6 +257,7 @@ describe("a control bound to a slot with conditions", () => {
       addressed((field) => [field, ...(errors as TileNode[])], { aria }, "nobody"),
       root,
     );
+    fire(control(root, "input"), "change");
     expect(toldOf(root)).toEqual({ invalid: "true", by });
   });
 
@@ -301,7 +304,7 @@ describe("a control bound to a slot with conditions", () => {
             ...rows.map((at) =>
               column(
                 { kind: "input", bind: "names", bindPath: [{ at }], value: "" },
-                { kind: "error", field: "names", path: [{ at }] },
+                { kind: "error", field: "names", path: [{ at }], when: "always" },
               ),
             ),
           ),
@@ -322,12 +325,260 @@ describe("a control bound to a slot with conditions", () => {
         root: () =>
           column(
             { kind: "check", bind: "agreed", checked: false, props: { label: "Agreed" } },
-            { kind: "error", field: "agreed" },
+            { kind: "error", field: "agreed", when: "always" },
           ),
       }),
       root,
     );
     expect(control(root, "[data-kumiki-bind]").tagName).toBe("INPUT");
     expect(toldOf(root)).toEqual({ invalid: "true", by: ["Invalid value"] });
+  });
+});
+
+describe("the reason a field is refused", () => {
+  type Draft = { name: string; email: string };
+  const CONDITIONS = { name: /./, email: EMAIL };
+  const KINDS = { name: "nonempty", email: "email" };
+
+  const field = (name: keyof Draft, draft: Draft): TileNode => ({
+    kind: "input",
+    bind: "draft",
+    bindPath: [name],
+    value: draft[name],
+    props: { id: name },
+  });
+  const why = (...path: string[]): TileNode => ({ kind: "error", field: "draft", path });
+  const form = (...children: TileNode[]): TileNode => ({
+    kind: "form",
+    children,
+    props: { onSubmit: () => {} },
+  });
+
+  /** An app whose slot `draft` takes a name that is not empty and an address. */
+  function drafting(
+    tiles: (draft: Draft) => TileNode,
+    value: Draft = { name: "", email: "" },
+  ): MountedApp {
+    const writes = (name: string, draft: (now: Draft) => Draft, ...paths: string[][]) => ({
+      name,
+      event: { kind: "ui", ev: "click" } as const,
+      apply: (slots: Record<string, unknown>) => ({
+        slots: { draft: draft(slots.draft as Draft) },
+        emits: [],
+        written: paths.map((path) => ({ slot: "draft", path })),
+      }),
+    });
+    const app = bareApp({
+      slots: {
+        draft: {
+          value,
+          refineFailure: (v, at = [], initial) => {
+            const draft = v as Draft;
+            const failing = (["name", "email"] as const).find(
+              (name) =>
+                (at.length === 0 || at[0] === name) &&
+                !CONDITIONS[name].test(draft[name]) &&
+                draft[name] !== (initial as Draft | undefined)?.[name],
+            );
+            return failing && { kind: KINDS[failing], args: [], path: [failing] };
+          },
+        },
+      },
+      reducers: [
+        writes("clear", () => ({ name: "", email: "" }), []),
+        writes("clearName", (now) => ({ ...now, name: "" }), ["name"]),
+        writes("clearNameInAll", (now) => ({ ...now, name: "" }), []),
+        writes("rename", (now) => ({ ...now, name: "Ada" }), ["name"]),
+      ],
+      root: () => tiles((app.live?.draft as Draft | undefined) ?? value),
+    });
+    mount(app, root);
+    return app as MountedApp;
+  }
+
+  const both = (draft: Draft) =>
+    form(field("name", draft), why("name"), field("email", draft), why("email"));
+
+  const reasons = () =>
+    [...root.querySelectorAll("[data-kumiki-tile='error']")].map((el) => el.textContent);
+  const input = (id: string) => control<HTMLInputElement>(root, `#${id}`);
+  /** What a browser sends as its user leaves a field they have typed in. */
+  const leave = (id: string) => {
+    fire(input(id), "change");
+    fire(input(id), "focusout");
+  };
+
+  it("waits until its user has typed in the field and left it", () => {
+    drafting(both);
+    expect(reasons()).toEqual(["", ""]);
+    fire(input("name"), "focusout");
+    expect(reasons()).toEqual(["", ""]);
+    typeInto(input("email"), "ada@");
+    expect(reasons()).toEqual(["", ""]);
+    expect(input("email").hasAttribute("aria-invalid")).toBe(false);
+    leave("email");
+    expect(reasons()).toEqual(["", "Invalid email format"]);
+    expect(input("email").getAttribute("aria-invalid")).toBe("true");
+    expect(input("name").hasAttribute("aria-invalid")).toBe(false);
+  });
+
+  it("is told of a field that sends no `change`, and waits for nothing the second time", () => {
+    drafting(both);
+    typeInto(input("email"), "ada@");
+    fire(input("email"), "focusout");
+    expect(reasons()).toEqual(["", "Invalid email format"]);
+    typeInto(input("email"), "ada@example.com");
+    expect(reasons()).toEqual(["", ""]);
+    typeInto(input("email"), "ada@example");
+    expect(reasons()).toEqual(["", "Invalid email format"]);
+  });
+
+  it("is told of a field emptied to what it started with", () => {
+    drafting(both);
+    typeInto(input("name"), "A");
+    typeInto(input("name"), "");
+    leave("name");
+    expect(reasons()).toEqual(["Required", ""]);
+  });
+
+  it("is not told as the window the page is in is left", () => {
+    drafting(both);
+    const email = input("email");
+    email.focus();
+    typeInto(email, "ada@");
+    fire(email, "focusout");
+    expect(reasons()).toEqual(["", ""]);
+  });
+
+  it("is told of every field of a form that is held back, whose first one has the focus", () => {
+    drafting(both, { name: "Ada", email: "" });
+    input("name").focus();
+    fire(control(root, "form"), "submit");
+    expect(reasons()).toEqual(["", "Invalid email format"]);
+    expect(document.activeElement).toBe(input("email"));
+  });
+
+  it("is told of every field of a form the browser holds back, and of no other", () => {
+    drafting((draft) =>
+      column(form(field("name", draft), why("name")), field("email", draft), why("email")),
+    );
+    input("name").dispatchEvent(new Event("invalid", { cancelable: true }));
+    expect(reasons()).toEqual(["Required", ""]);
+  });
+
+  it.each([
+    "clear",
+    "clearName",
+    "clearNameInAll",
+  ])("waits again once a reducer has put back what the field started with: %s", (reducer) => {
+    const app = drafting(both);
+    typeInto(input("name"), "Ada");
+    leave("name");
+    app._dispatch(reducer, {});
+    expect(reasons()).toEqual(["", ""]);
+    fire(control(root, "form"), "submit");
+    expect(reasons()).toEqual(["Required", "Invalid email format"]);
+  });
+
+  it("waits again once a reducer has cleared a form nobody filled in", () => {
+    const app = drafting(both);
+    fire(control(root, "form"), "submit");
+    app._dispatch("clear", {});
+    expect(reasons()).toEqual(["", ""]);
+  });
+
+  it("waits again once a reducer has cleared what the slot refused", () => {
+    const app = drafting(both);
+    typeInto(input("email"), "ada@");
+    leave("email");
+    app._dispatch("clearNameInAll", {});
+    expect([input("email").value, ...reasons()]).toEqual(["", "", ""]);
+  });
+
+  it("stays as a reducer writes another field", () => {
+    const app = drafting(both);
+    fire(control(root, "form"), "submit");
+    app._dispatch("rename", {});
+    expect(reasons()).toEqual(["", "Invalid email format"]);
+  });
+
+  it("waits for a user that a reducer took the text from as they typed it", () => {
+    const app = drafting(both);
+    typeInto(input("name"), "Ada");
+    app._dispatch("clear", {});
+    fire(input("name"), "focusout");
+    expect(reasons()).toEqual(["", ""]);
+  });
+
+  it("waits again where the field has been off the page", () => {
+    const app = drafting((draft) =>
+      draft.name === "Ada" ? { kind: "text", text: "Hello" } : both(draft),
+    );
+    fire(control(root, "form"), "submit");
+    expect(reasons()).toEqual(["Required", "Invalid email format"]);
+    app._dispatch("rename", {});
+    app._dispatch("clearName", {});
+    expect(reasons()).toEqual(["", ""]);
+  });
+
+  it("does not move a button as the pointer is on it", async () => {
+    drafting(both);
+    typeInto(input("email"), "ada@");
+    fire(control(root, "form"), "pointerdown");
+    leave("email");
+    expect(reasons()).toEqual(["", ""]);
+    window.dispatchEvent(new Event("pointerup"));
+    expect(reasons()).toEqual(["", ""]);
+    await vi.waitFor(() => expect(reasons()).toEqual(["", "Invalid email format"]));
+  });
+
+  it("is told of a choice from a list that the pointer came up in", () => {
+    drafting(both);
+    input("email").focus();
+    typeInto(input("email"), "ada@");
+    fire(input("email"), "pointerdown");
+    fire(input("email"), "change");
+    expect(reasons()).toEqual(["", "Invalid email format"]);
+  });
+
+  it.each<[string, (draft: Draft) => TileNode, string[]]>([
+    ["what no control is bound to", () => why("name"), ["Required"]],
+    [
+      "what the program says to always tell",
+      (draft) => form(field("name", draft), { ...why("name"), when: "always" } as TileNode),
+      ["Required"],
+    ],
+    ["what the submit of its form tells", () => form(why("name")), [""]],
+    ["a control that is bound around it", () => column(whole(), why("name")), [""]],
+  ])("is told at once of what nobody is waited for, and is served with that: %s", async (_, tiles, told) => {
+    const app = drafting(tiles);
+    expect(reasons()).toEqual(told);
+    const served = document.createElement("div");
+    served.innerHTML = (await runtime.renderToString({ ...app })).html;
+    const errors = [...served.querySelectorAll("[data-kumiki-tile='error']")];
+    expect(errors.map((el) => el.textContent)).toEqual(told);
+  });
+
+  const whole = (): TileNode => ({
+    kind: "select",
+    bind: "draft",
+    value: undefined,
+    options: [],
+    props: { id: "whole" },
+  });
+
+  it("is told in an `error` of the whole by the parts its user is through with", () => {
+    drafting((draft) => form(field("name", draft), field("email", draft), why()));
+    typeInto(input("email"), "ada@");
+    leave("email");
+    expect(reasons()).toEqual(["Invalid email format"]);
+    fire(control(root, "form"), "submit");
+    expect(reasons()).toEqual(["Required"]);
+  });
+
+  it("is that of the first field on the page in an `error` of the whole", () => {
+    drafting((draft) => form(field("email", draft), field("name", draft), why()));
+    fire(control(root, "form"), "submit");
+    expect(reasons()).toEqual(["Invalid email format"]);
   });
 });

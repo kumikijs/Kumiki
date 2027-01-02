@@ -220,8 +220,10 @@ Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` exp
   over what its trigger names, `on=load.ok($value, $input)`, and the rest read a slot.
 - **Form validation lives in the type.** Put the rule on the slot or record field
   (`Text where nonempty`, `Int where between(13, 120)`), bind the input, and show
-  `error(field=…)` beside it; the form's `ui.submit` reducer runs only when every bound field
-  passes. The slot's default may be empty all the same, and a write may always put it back, so the
+  `error(field=…)` beside it. It gives the reason once the user has left the field or submitted
+  the form (`when="always"`: at once). The form's `ui.submit` reducer runs only when every bound
+  field passes; a submit that is held has every `error` in the form give its reason, and puts the
+  focus in the first refused field. The slot's default may be empty all the same, and a write may always put it back, so the
   reducer that adds also clears:
 
   ```kumiki

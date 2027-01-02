@@ -28,17 +28,17 @@ slot tags  : Tags                     = Some(["ada@example.com", "bob"])
 tile App = column(
     text("[reply]"),
     input(bind=reply.get, type="email", id="reply", aria-label="Reply to"),
-    error(field=reply.get),
+    error(field=reply.get, when="always"),
     text("[cc]"),
     input(bind=cc.get, type="email", id="cc", aria-label="Copy to"),
-    error(field=cc.get),
+    error(field=cc.get, when="always"),
     text("[title]"),
     input(bind=draft.get.title, id="title", aria-label="Title"),
-    error(field=draft.get.title),
+    error(field=draft.get.title, when="always"),
     text("[job]"),
-    error(field=job.get),
+    error(field=job.get, when="always"),
     text("[tag]"),
-    error(field=tags.get[0]),
+    error(field=tags.get[0], when="always"),
     text("[end]"))
 
 app ErrorFieldUnionGet

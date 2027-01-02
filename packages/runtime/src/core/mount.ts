@@ -6,6 +6,7 @@ import {
   forgetRefusedBindsWithin,
   overwriteRefused,
   submitHeldBy,
+  type WrittenPlace,
 } from "./binding.ts";
 import { collectThrows, rethrowCollected } from "./collect-throws.ts";
 import { withEnvRecord } from "./env.ts";
@@ -243,7 +244,11 @@ export function mountCore(
   });
   const treeFor = (view: MountView): TileNode => {
     const tree = pickRootTile(app, slotValues);
-    view.fields ??= options.startFields?.({ view: view.target });
+    view.fields ??= options.startFields?.({
+      app: app as MountedApp,
+      view: view.target,
+      elementOf: (node) => view.map.get(node),
+    });
     view.fields?.relate(tree);
     return tree;
   };
@@ -281,6 +286,10 @@ export function mountCore(
   };
   let lastRenderTouched: string[] = [];
   const behind = new Set<Element>();
+  const writtenByApp = (places: readonly WrittenPlace[]): void => {
+    for (const { fields } of views) fields?.written(places);
+    overwriteRefused(app, places, behind);
+  };
   let disposed = false;
   const namedTimers = new Map<string, ReturnType<typeof setInterval>>();
   const anonTimers: ReturnType<typeof setInterval>[] = [];
@@ -601,7 +610,7 @@ export function mountCore(
       return [];
     }
     const { diffs, dirty } = commitSlots(slotValues, result.slots, app.slots);
-    if (result.written) overwriteRefused(app, result.written, behind);
+    if (result.written) writtenByApp(result.written);
     const failed: unknown[] = [];
     const step = (run: () => void): void => collectThrows(failed, run);
     step(() =>
@@ -695,7 +704,9 @@ export function mountCore(
     const meta = app.slots[name];
     const before = slotValues[name];
     slotValues[name] = value;
-    overwriteRefused(app, [{ slot: name, path: at ?? [] }], behind);
+    const places = [{ slot: name, path: at ?? [] }];
+    if (from) overwriteRefused(app, places, behind);
+    else writtenByApp(places);
     // The write lands and renders even when a hook the journal hands the episode to throws.
     try {
       if (from) {

@@ -1,4 +1,4 @@
-import type { BindReader, PathSegment, TilePatchers, TileRenderers } from "./core.ts";
+import type { BindReader, PathSegment, TileNode, TilePatchers, TileRenderers } from "./core.ts";
 import {
   asDefaults,
   currentTheme,
@@ -10,11 +10,13 @@ import {
   judgeShownField,
 } from "./core.ts";
 
+type ErrorNode = Extract<TileNode, { kind: "error" }>;
+
 /**
  * With a `path`, only a failure at or below it is the tile's, so a sibling that
  * fails first does not take its message.
  */
-function resolveFieldError(field: string, path: readonly PathSegment[] = []): string {
+function resolveFieldError(field: string, path: readonly PathSegment[]): string {
   const app = getRenderingApp();
   if (!app) return "";
   const meta = app.slots?.[field];
@@ -32,6 +34,15 @@ function resolveFieldError(field: string, path: readonly PathSegment[] = []): st
   const pred = failed.kind ?? "";
   const args = failed.args ?? [];
   return overrides?.[pred] ?? defaultFieldError(pred, args);
+}
+
+/** The reason an `error` gives for the first of the places it speaks of that is refused. */
+export function errorText({ field, path = [], due = [path] }: ErrorNode): string {
+  for (const at of due) {
+    const reason = resolveFieldError(field, at);
+    if (reason) return reason;
+  }
+  return "";
 }
 
 const UNREAD_KEY: Readonly<Record<BindReader["as"], string>> = {
@@ -133,7 +144,7 @@ export const statusTiles: TileRenderers = {
     span.setAttribute("role", "alert");
     span.setAttribute("aria-live", "assertive");
     span.dataset.field = node.field;
-    span.textContent = resolveFieldError(node.field, node.path);
+    span.textContent = errorText(node);
     return span;
   },
 };
@@ -176,7 +187,7 @@ export const statusPatchers: TilePatchers = {
   error(el, _oldNode, newNode) {
     const span = el as HTMLSpanElement;
     if (span.dataset.field !== newNode.field) span.dataset.field = newNode.field;
-    const nextText = resolveFieldError(newNode.field, newNode.path);
+    const nextText = errorText(newNode);
     if (span.textContent !== nextText) span.textContent = nextText;
   },
 };

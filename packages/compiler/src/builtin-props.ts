@@ -156,6 +156,13 @@ export const BUILTIN_PROP_ROWS = [
   { props: ["for"], tiles: ["label"], readFrom: "props" },
   { props: ["legend"], tiles: ["fieldset"], readFrom: "props" },
   { props: ["field"], tiles: ["error"], readFrom: "call" },
+  {
+    props: ["when"],
+    type: "Text",
+    words: ["visited", "always"],
+    tiles: ["error"],
+    readFrom: "call",
+  },
   { props: ["colspan", "rowspan"], tiles: ["table-cell"], readFrom: "call" },
   { props: ["title"], tiles: ["page"], readFrom: "props" },
   { props: ["title"], tiles: ["modal", "drawer", "popover"], readFrom: "call" },

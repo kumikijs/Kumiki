@@ -3,7 +3,7 @@ import type { createNavigation } from "../navigation.ts";
 import type { WrittenPlace } from "./binding.ts";
 import type { reconcileKeyed } from "./keyed-children.ts";
 import type { PanicRecord } from "./panic.ts";
-import type { BindSegment, PathSegment } from "./path.ts";
+import type { BindSegment } from "./path.ts";
 import type { reportRejectedBatch } from "./refinement.ts";
 import type { RenderPanic } from "./rendering.ts";
 import type { RefusedWrite, SlotMeta } from "./slot-write.ts";
@@ -157,6 +157,10 @@ export type TileNode = (
       field: string;
       /** Empty, or absent, for the whole slot. */
       path?: BindSegment[];
+      /** `"always"` for a reason that waits for nothing its user does. */
+      when?: string;
+      /** The places whose reason it has to give by now, the first first. Absent, it is its own. */
+      due?: readonly (readonly BindSegment[])[];
       props?: TileProps;
     }
   | { kind: "route-outlet"; children: TileNode[]; props?: TileProps }
@@ -610,14 +614,19 @@ export type GiveFocusBack = (before: Drawn, now: DrawnView) => (() => void) | un
 
 /** What the fields of a view are followed with. */
 export type FieldsHost = {
+  readonly app: MountedApp;
   /** The element the app is drawn in. */
   readonly view: HTMLElement;
+  /** The element the last pass drew `node` as. */
+  readonly elementOf: (node: TileNode) => Element | undefined;
 };
 
 /** Ties the tiles of each field of a view to each other: a control, its labels and its `error`s. */
 export type Fields = {
   /** Writes what ties them in the tiles of `tree`, ahead of the pass that draws it. */
   relate(tree: TileNode): void;
+  /** Takes note of the `places` the app, and not their user, has written. */
+  written(places: readonly WrittenPlace[]): void;
   stop(): void;
 };
 

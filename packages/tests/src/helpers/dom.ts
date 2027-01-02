@@ -298,6 +298,17 @@ export function fill(root: ParentNode, selector: string, value: string): void {
   typeInto(find<HTMLInputElement>(root, selector), value);
 }
 
+/** Leave the field matching `selector`, as the focus moves on from what its user typed in it. */
+export function leave(root: ParentNode, selector: string): void {
+  const field = find(root, selector);
+  field.dispatchEvent(new Event("change", { bubbles: true }));
+  field.dispatchEvent(new Event("focusout", { bubbles: true }));
+}
+
+/** `html` with the names and ids the runtime gives as they are where the page has one view. */
+export const asOnlyView = (html: string): string =>
+  html.replace(/\bkumiki(:?)\d+(?=[:-])/g, "kumiki$1");
+
 /** Move the mounted app to `path` the way a link does, and let the render settle. */
 export async function navigate(app: AppShape, path: string): Promise<void> {
   (app as AppShape & { _navigate: (p: string, replace?: boolean) => void })._navigate(path, false);

@@ -8,6 +8,7 @@ import type {
   TileRenderer,
 } from "../../core.ts";
 import {
+  activeIn,
   attrValue,
   bindLabel,
   bindPathStartsWith,
@@ -61,20 +62,26 @@ function failsUnbound(app: AppShape, slot: string, paths: readonly BindSegment[]
   return walk(held, [], paths);
 }
 
-/**
- * What the fields that hold `form`'s submit back bind, in the order the form binds them. A slot is
- * judged whole, so one that fails where no control of the form binds is named by itself, after its
- * fields.
- */
-function failingFields(form: HTMLFormElement): string[] {
+/** What holds the submit of a form back. */
+type Failing = {
+  /**
+   * What its fields that do it bind, in the order the form binds them. A slot is judged whole, so one
+   * that fails where no control of the form binds is named by itself, after its fields.
+   */
+  names: string[];
+  /** The controls that show what is refused, in that order. */
+  controls: HTMLElement[];
+};
+
+function failingIn(form: HTMLFormElement): Failing {
   const app = resolveApp(form);
-  if (!app) return [];
-  const fields = new Map<Node, BoundField>();
+  if (!app) return { names: [], controls: [] };
+  const fields = new Map<HTMLElement, BoundField>();
   for (const el of form.querySelectorAll<HTMLElement>("[data-kumiki-bind]")) {
     const state = INPUT_STATE.get(el);
     if (state?.bind) fields.set(el, { slot: state.bind, path: state.bindPath ?? [] });
   }
-  const inForm = { contains: (el: Node | null) => el !== null && fields.has(el) };
+  const inForm = { contains: (el: Node | null) => fields.has(el as HTMLElement) };
   const fails = (slot: string, path?: BindSegment[]) =>
     !judgeShownField(app, slot, inForm, path).valid;
 
@@ -94,7 +101,16 @@ function failingFields(form: HTMLFormElement): string[] {
     ...(failing.has(f) ? [bindLabel(f.slot, f.path)] : []),
     ...(slotAfter.has(f) ? [f.slot] : []),
   ]);
-  return [...new Set(named)];
+  const controls = [...fields].flatMap(([el, field]) => (failing.has(field) ? [el] : []));
+  return { names: [...new Set(named)], controls };
+}
+
+/** Puts the user in the first of `controls` that can have the focus. */
+function focusFirst(controls: readonly HTMLElement[]): void {
+  for (const el of controls) {
+    el.focus();
+    if (activeIn(el) === el) return;
+  }
 }
 
 function formHandlers(node: {
@@ -124,9 +140,13 @@ export const formTile: TileRenderer<"form"> = (node, ctx: TileCtx) => {
     e.preventDefault();
     const state = INPUT_STATE.get(form);
     if (!state?.onSubmit) return;
-    const failing = failingFields(form);
-    if (failing.length > 0) noteHeldSubmit(e, failing);
-    else state.onSubmit(state.el ?? {});
+    const { names, controls } = failingIn(form);
+    if (names.length === 0) {
+      state.onSubmit(state.el ?? {});
+      return;
+    }
+    noteHeldSubmit(e, names);
+    focusFirst(controls);
   });
   for (const child of node.children as TileNode[]) {
     if (child != null) form.appendChild(ctx.render(child));

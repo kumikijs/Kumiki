@@ -1,15 +1,15 @@
 {
   "steps": [
     {
-      "label": "a pristine slot may hold a value its own refinement rejects, and error() says so",
+      "label": "a slot may start on a value its own refinement refuses, and error() leaves the user to type",
       "expect": {
         "noErrors": true,
         "state": { "contact": "" },
-        "domIncludes": ["Invalid email format"]
+        "domExcludes": ["Invalid email format"]
       }
     },
     {
-      "label": "bind is quiet about a half-typed address: the slot keeps what it had",
+      "label": "bind is quiet about a half-typed address: the slot keeps what it had, and error() says why",
       "do": { "fill": "#contact", "value": "ada@" },
       "expect": {
         "noErrors": true,

@@ -1,9 +1,10 @@
 # Feature: a form validated by its type.
 #
 # The rules live on the record's fields. Each `input` binds a field, keeps a
-# value its refinement refuses out of the slot, and `error(field=…)` shows why;
-# the form runs `submit` only when every bound field passes, so the reducer
-# reads a `Signup` that is valid.
+# value its refinement refuses out of the slot, and `error(field=…)` shows why
+# once the user has left it. The form runs `submit` only when every bound field
+# passes, so the reducer reads a `Signup` that is valid. Until then a submit has
+# each `error` show its reason, and puts the focus in the first refused field.
 
 type Signup = {
   name:  Text where nonempty,

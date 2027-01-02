@@ -18,13 +18,14 @@ const optionsOf = (...values: string[]) => values.map((value) => ({ label: value
 function mountSelect(more: Partial<Select> = {}) {
   const app = bareApp({
     slots: { plan: { value: "" }, offered: { value: optionsOf("free", "pro") } },
-    root: () => ({
-      kind: "select",
-      bind: "plan",
-      value: app.live?.plan,
-      options: app.live?.offered as Select["options"],
-      ...more,
-    }),
+    root: () =>
+      ({
+        kind: "select",
+        bind: "plan",
+        value: app.live?.plan,
+        options: app.live?.offered as Select["options"],
+        ...more,
+      }) as Select,
   }) as MountedApp;
   const root = freshRoot();
   mount(app, root);

@@ -690,14 +690,17 @@ function tileCallJs(
       }
       case "error": {
         const fieldExpr = prop("field");
-        const field = fieldExpr ? bindTarget(fieldExpr) : null;
+        const target = fieldExpr ? bindTarget(fieldExpr) : null;
         // Only a program lowered without `check` gets here with no path, since E0230 refuses it;
         // a field that names no slot renders nothing.
         const [slot, path] =
-          field?.root.kind === "Ref" && field.path
-            ? [field.root.name, pathJs(field.path, ctx)]
+          target?.root.kind === "Ref" && target.path
+            ? [target.root.name, pathJs(target.path, ctx)]
             : ["", "[]"];
-        return `({ kind: "error", field: ${JSON.stringify(slot)}, path: ${path}, props: ${propsObj} })`;
+        const fields = [`kind: "error"`, `field: ${JSON.stringify(slot)}`, `path: ${path}`];
+        field(fields, "when", "when", show);
+        fields.push(`props: ${propsObj}`);
+        return `({ ${fields.join(", ")} })`;
       }
       case "route-outlet":
         return `({ kind: "route-outlet", children: [], props: ${propsObj} })`;

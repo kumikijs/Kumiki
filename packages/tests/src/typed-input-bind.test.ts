@@ -74,7 +74,7 @@ describe("text that reads as no value of the bound type says why", () => {
     const app = await loadSource(
       withApp(`
 slot age : Int = 0
-tile App = column(input(bind=age, type="number", id="age"), error(field=age))`),
+tile App = column(input(bind=age, type="number", id="age"), error(field=age, when="always"))`),
     );
     const root = mountInto(app);
     fill(root, "#age", "5");
@@ -95,7 +95,7 @@ tile App = column(input(bind=age, type="number", id="age"), error(field=age))`),
     const app = await loadSource(
       withApp(`
 slot n : Int where between(0, 120) = 0
-tile App = column(input(bind=n, type="number", id="n"), error(field=n))`),
+tile App = column(input(bind=n, type="number", id="n"), error(field=n, when="always"))`),
     );
     const root = mountInto(app);
     fill(root, "#n", "1.5");
@@ -115,8 +115,8 @@ tile App = column(input(bind=n, type="number", id="n"), error(field=n))`),
 slot price : Float = 1.0
 slot day   : Time  = Time.parse("2026-01-01").get-or(now)
 tile App = column(
-    input(bind=price, type="number", id="price"), error(field=price),
-    input(bind=day, type="date", id="day"), error(field=day))`),
+    input(bind=price, type="number", id="price"), error(field=price, when="always"),
+    input(bind=day, type="date", id="day"), error(field=day, when="always"))`),
     );
     const root = mountInto(app);
     fill(root, "#price", "");
@@ -129,7 +129,7 @@ tile App = column(
 
   it("takes the message from theme.errors when the theme overrides it", async () => {
     const app = await loadSource(`slot age : Int = 0
-tile App = column(input(bind=age, type="number", id="age"), error(field=age))
+tile App = column(input(bind=age, type="number", id="age"), error(field=age, when="always"))
 theme Plain = { errors: { int: "Whole numbers only" } }
 app A
     caps   = []
@@ -148,8 +148,8 @@ app A
 slot price : Float = 1.0
 slot n     : Int   = 0
 tile App = column(
-    input(bind=price, type="number", id="price"), error(field=price),
-    input(bind=n, type="number", id="n"), error(field=n))`),
+    input(bind=price, type="number", id="price"), error(field=price, when="always"),
+    input(bind=n, type="number", id="n"), error(field=n, when="always"))`),
     );
     const root = mountInto(app);
     fill(root, "#price", ".5");
@@ -171,7 +171,7 @@ tile App = column(
     const app = await loadSource(
       withApp(`
 slot n : Int = 0
-tile App = column(input(bind=n, type="number", id="n"), error(field=n))`),
+tile App = column(input(bind=n, type="number", id="n"), error(field=n, when="always"))`),
     );
     const root = mountInto(app);
     fill(root, "#n", "7");
@@ -185,7 +185,7 @@ tile App = column(input(bind=n, type="number", id="n"), error(field=n))`),
       withApp(`
 type Order = {qty: Int, note: Text}
 slot order : Order = {qty: 1, note: ""}
-tile App = column(input(bind=order.qty, type="number", id="qty"), error(field=order))`),
+tile App = column(input(bind=order.qty, type="number", id="qty"), error(field=order, when="always"))`),
     );
     const root = mountInto(app);
     fill(root, "#qty", "x1");
@@ -233,7 +233,7 @@ type Cents = nominal Int
 slot qty   : Qty   = 1
 slot cents : Cents = 0
 tile App = column(
-    input(bind=qty, type="number", id="qty"), error(field=qty),
+    input(bind=qty, type="number", id="qty"), error(field=qty, when="always"),
     input(bind=cents, type="number", id="cents"))`),
     );
     const root = mountInto(app);

@@ -19,6 +19,7 @@ import { setNameOf } from "./tiles/input/radio-set-name.ts";
 import { headingTag } from "./tiles/text/heading.ts";
 import { markdownLink } from "./tiles/text/markdown.ts";
 import { containerAttrs, containerTag } from "./tiles-layout.ts";
+import { errorText } from "./tiles-status.ts";
 
 /** The spinner a loading button carries, as the renderer builds it. */
 const BUTTON_SPINNER =
@@ -420,7 +421,7 @@ export function renderTileToString(node: TileNode): string {
           role: "alert",
           "aria-live": "assertive",
         },
-        "",
+        escapeText(errorText(node)),
       );
     case "route-outlet":
       return el(node, "div", { "data-kumiki-tile": "route-outlet" }, renderChildren(node.children));
