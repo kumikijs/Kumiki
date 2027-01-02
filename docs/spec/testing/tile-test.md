@@ -16,6 +16,8 @@ test counter-shows-the-count =
 
 ## 8.4.1 Syntax {#syntax}
 
+A `tile-test` is written in this form ([notation](../language/program.md#notation)).
+
 ```ebnf
 tile-test  ::= 'tile-test' identifier
                'given'  '=' '{' (given-part (',' given-part)*)? '}'

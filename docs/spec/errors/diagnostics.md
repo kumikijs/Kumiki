@@ -19,18 +19,18 @@ warning W0222 unread-prop at tiles/home.kumiki:2:53: "foo" is no prop of button(
 ```
 
 ```ebnf
-<diagnostic> ::= <severity> " " <code> " " <kind> " at " <position> ": " <message>
-<severity>   ::= "error" | "warning"
-<position>   ::= [<file> ":"] <line> ":" <column>
+diagnostic ::= severity ' ' code ' ' kind ' at ' position ': ' message
+severity   ::= 'error' | 'warning'
+position   ::= (file ':')? line ':' column
 ```
 
 | Part | Meaning |
 |---|---|
-| `<code>` | The code. `kumiki explain E0201` shows its section in this chapter |
-| `<kind>` | The name of the code, or of one of its causes when it has several |
-| `<file>` | The file in a program that is a [directory](../language/program.md#files), as a path from that directory. It is left out for a program of one file |
-| `<line>` `<column>` | The position, counted from 1 |
-| `<message>` | What is wrong there, with the names and the types in question |
+| `code` | The code. `kumiki explain E0201` shows its section in this chapter |
+| `kind` | The name of the code, or of one of its causes when it has several |
+| `file` | The file in a program that is a [directory](../language/program.md#files), as a path from that directory. It is left out for a program of one file |
+| `line` `column` | The position, counted from 1 |
+| `message` | What is wrong there, with the names and the types in question |
 
 A program that cannot be read at all has one diagnostic, [E0000](./program.md#e0000).
 

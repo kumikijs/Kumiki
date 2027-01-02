@@ -31,6 +31,8 @@ app NotesApp
 
 ## 1.10.1 Syntax {#syntax}
 
+An `app` is written in this form ([notation](./program.md#notation)).
+
 ```ebnf
 app-def    ::= 'app' identifier app-clause+
 app-clause ::= 'caps' '=' '[' (capability (',' capability)*)? ']'

@@ -18,6 +18,7 @@ arg      ::= expr | name '=' expr
 record   ::= '{' (field (',' field)*)? '}'
 field    ::= name (':' | '=') expr | name
 map      ::= '{' (key ':' expr (',' key ':' expr)*)? '}'
+key      ::= text-literal | number-literal | bool-literal | '(' expr ')'
 list     ::= '[' (expr (',' expr)*)? ']'
 tuple    ::= '(' expr (',' expr)+ ')'
 ```

@@ -11,6 +11,8 @@
 
 ## 4.3.1 縦と横 {#row-column}
 
+`row` と `column` の並べ方は、スタイル `props` で決めます。
+
 ```kumiki fragment
 tile Toolbar = row(
     heading("受信箱"),

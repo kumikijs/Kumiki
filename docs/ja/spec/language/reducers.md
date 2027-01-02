@@ -16,6 +16,8 @@ reducer add
 
 ## 1.6.1 構文 {#syntax}
 
+`reducer` の書式は次のとおりです（[記法](./program.md#notation)）。
+
 ```ebnf
 reducer-def ::= 'reducer' identifier 'on' '=' trigger 'do' '=' statements
 

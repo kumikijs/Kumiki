@@ -100,11 +100,29 @@ This specification gives syntax in EBNF, with these symbols.
 |---|---|
 | `name ::= …` | `name` is defined as the form on the right |
 | `'…'` | The characters between the quotes, as written |
+| `[…]` | One of the characters between the brackets. `a-z` is every letter from `a` to `z` |
 | `a \| b` | Either `a` or `b` |
 | `a?` | `a` may be left out |
 | `a*` | `a`, zero or more times |
 | `a+` | `a`, one or more times |
 | `( … )` | Groups its contents into one |
+| `; …` | A comment, to the end of the line |
+
+These names stand for the same thing in every section.
+
+| Name | Stands for | Defined in |
+|---|---|---|
+| `identifier` | A name of a definition, a parameter or a variable | [Identifiers](./lexical.md#identifiers) |
+| `name` | An `identifier`, or a reserved word other than `true`, `false`, `now` and `null` | [Reserved words](./lexical.md#reserved-words) |
+| `type-name` | The `identifier` of a type | [The `type` Layer](./types.md) |
+| `text-literal`, `int-literal`, `number-literal`, `bool-literal` | A `Text`, an `Int`, an `Int` or a `Float`, a `Bool` | [Literals](./lexical.md#literals) |
+| `literal` | Any of these four | [Literals](./lexical.md#literals) |
+| `operator` | A symbol that joins two expressions | [Operators](./expressions.md#operators) |
+| `pattern` | What a branch of `match` takes | [Patterns](./expressions.md#patterns) |
+| `type-expr` | A type | [The `type` Layer](./types.md#syntax) |
+| `expr`, `record` | An expression, a record | [Expressions](./expressions.md) |
+| `tile-expr` | A part of the screen | [The `tile` Layer](./tiles.md#syntax) |
+| `duration` | A length of time such as `300ms` | [Lengths of time](./effects.md#duration) |
 
 The syntax of a whole program is:
 

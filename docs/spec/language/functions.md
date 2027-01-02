@@ -22,6 +22,8 @@ tile TodoList = column(for todo in visible(todos, filter) text(todo.text))
 
 ## 1.8.1 Syntax {#syntax}
 
+A `fn` is written in this form ([notation](./program.md#notation)).
+
 ```ebnf
 fn-def ::= 'fn' identifier '(' (param (',' param)*)? ')' ('->' type-expr)? '=' expr
 param  ::= identifier ':' type-expr

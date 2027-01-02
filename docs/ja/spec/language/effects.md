@@ -24,6 +24,8 @@ reducer failed on=load-user.err($e, _) do= user := None
 
 ## 1.5.1 構文 {#syntax}
 
+`effect` の書式は次のとおりです（[記法](./program.md#notation)）。
+
 ```ebnf
 effect-def ::= 'effect' identifier clause+
 clause     ::= 'cap' '=' capability
@@ -36,9 +38,9 @@ clause     ::= 'cap' '=' capability
 capability ::= identifier ('.' name)*
 policy     ::= 'latest' | 'latest-per-key' '(' expr ')' | 'queue' | 'once'
              | 'debounce' '(' duration ')' | 'throttle' '(' duration ')'
-retry      ::= 'none' | 'linear' '(' int ',' duration ')'
-             | 'exponential' '(' int ',' duration ',' number ')'
-duration   ::= int ('ms' | 's' | 'm')
+retry      ::= 'none' | 'linear' '(' int-literal ',' duration ')'
+             | 'exponential' '(' int-literal ',' duration ',' number-literal ')'
+duration   ::= int-literal ('ms' | 's' | 'm')
 ```
 
 | 項目 | 必須 | 意味 |

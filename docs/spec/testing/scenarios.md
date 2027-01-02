@@ -130,6 +130,8 @@ In a scenario, an `effect` of the program does not reach the outside of the app.
 
 ## 8.8.5 `kumiki run` {#run}
 
+`kumiki run` takes a program and a scenario file, and prints the result of each step.
+
 ```sh
 kumiki run app.kumiki app.scenario.json
 ```

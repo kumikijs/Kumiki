@@ -22,12 +22,14 @@ test toggle-twice-changes-nothing =
 
 ## 8.3.1 構文 {#syntax}
 
+`property-test` の書式は次のとおりです（[記法](../language/program.md#notation)）。
+
 ```ebnf
 property-test ::= 'property-test'
                   'for-all'   '=' '{' identifier ':' type-expr (',' identifier ':' type-expr)* '}'
                   'given'     '=' '{' (given-part (',' given-part)*)? '}'
                   'invariant' '=' expr
-                  (('count' '=' int) | ('shrink' '=' bool))*
+                  (('count' '=' int-literal) | ('shrink' '=' bool-literal))*
 
 given-part    ::= 'slots' ':' record | 'event' ':' event
 ```

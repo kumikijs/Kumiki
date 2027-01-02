@@ -19,9 +19,9 @@ app Counter
 
 | 部分 | 1 行目での値 | 役割 |
 |---|---|---|
-| キーワード | `slot` | 定義の種類を決めます |
-| 名前 | `count` | ほかの定義から参照するときに使います |
-| 中身 | `: Int = 0` | 書式は定義の種類ごとに決まっています |
+| キーワード | `slot` | 定義の種類を決める |
+| 名前 | `count` | ほかの定義から参照するときに使う |
+| 中身 | `: Int = 0` | 書式は定義の種類ごとに決まっている |
 
 定義を書く順序は自由です。後ろに書いた定義も参照できます。
 
@@ -100,11 +100,29 @@ CLI のコマンド、MCP のツール、Vite プラグインは、どちらの�
 |---|---|
 | `名前 ::= …` | `名前` を右辺の形と定義する |
 | `'…'` | 引用符の中の文字をそのまま書く |
+| `[…]` | 括弧の中のどれか 1 文字。`a-z` は `a` から `z` までの文字 |
 | `a \| b` | `a` か `b` のどちらか |
 | `a?` | `a` を省略できる |
 | `a*` | `a` を 0 回以上くり返す |
 | `a+` | `a` を 1 回以上くり返す |
 | `( … )` | まとめて 1 つとして扱う |
+| `; …` | 行末までのコメント |
+
+次の名前は、どの節でも同じものを表します。
+
+| 名前 | 表すもの | 定義 |
+|---|---|---|
+| `identifier` | 定義・引数・変数の名前 | [識別子](./lexical.md#identifiers) |
+| `name` | `identifier` か、`true`・`false`・`now`・`null` 以外の予約語 | [予約語](./lexical.md#reserved-words) |
+| `type-name` | 型の `identifier` | [`type` レイヤ](./types.md) |
+| `text-literal`、`int-literal`、`number-literal`、`bool-literal` | `Text`、`Int`、`Int` か `Float`、`Bool` | [リテラル](./lexical.md#literals) |
+| `literal` | 上の 4 つのどれか | [リテラル](./lexical.md#literals) |
+| `operator` | 2 つの式をつなぐ記号 | [演算子](./expressions.md#operators) |
+| `pattern` | `match` の分岐が受け取る値の形 | [パターン](./expressions.md#patterns) |
+| `type-expr` | 型 | [`type` レイヤ](./types.md#syntax) |
+| `expr`、`record` | 式、レコード | [式](./expressions.md) |
+| `tile-expr` | 画面の部品 | [`tile` レイヤ](./tiles.md#syntax) |
+| `duration` | `300ms` のような時間の長さ | [時間の長さ](./effects.md#duration) |
 
 プログラム全体の構文は次のとおりです。
 

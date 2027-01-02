@@ -34,6 +34,8 @@ test add-saves =
 
 ## 8.2.1 Syntax {#syntax}
 
+A `reducer-test` is written in this form ([notation](../language/program.md#notation)).
+
 ```ebnf
 reducer-test ::= 'reducer-test' identifier
                  'given'  '=' '{' (given-part (',' given-part)*)? '}'

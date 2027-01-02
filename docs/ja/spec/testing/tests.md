@@ -19,6 +19,8 @@ test add-adds-one =
 
 ## 8.1.1 構文 {#syntax}
 
+`test` の書式は次のとおりです（[記法](../language/program.md#notation)）。
+
 ```ebnf
 test-def  ::= 'test' identifier '=' test-expr
 test-expr ::= reducer-test | property-test | tile-test | episode-test

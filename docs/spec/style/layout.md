@@ -11,6 +11,8 @@ How elements are arranged is decided by which [structural element](../stdlib/ele
 
 ## 4.3.1 Rows and Columns {#row-column}
 
+Style props decide how a `row` and a `column` lay out their children.
+
 ```kumiki fragment
 tile Toolbar = row(
     heading("Inbox"),

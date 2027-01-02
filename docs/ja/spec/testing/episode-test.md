@@ -29,6 +29,8 @@ test report-of-may-21 =
 
 ## 8.5.1 構文 {#syntax}
 
+`episode-test` の書式は次のとおりです（[記法](../language/program.md#notation)）。
+
 ```ebnf
 episode-test ::= 'episode-test'
                  'load'   '=' text-literal

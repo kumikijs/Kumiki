@@ -19,6 +19,8 @@ This one runs the `reducer` `add` with `count` at 1, and expects `count` to beco
 
 ## 8.1.1 Syntax {#syntax}
 
+A `test` is written in this form ([notation](../language/program.md#notation)).
+
 ```ebnf
 test-def  ::= 'test' identifier '=' test-expr
 test-expr ::= reducer-test | property-test | tile-test | episode-test

@@ -21,6 +21,8 @@ app Planner
 
 ## 4.1.1 構文 {#syntax}
 
+`theme` の書式は次のとおりです（[記法](../language/program.md#notation)）。
+
 ```ebnf
 theme-def     ::= 'theme' identifier '=' '{' theme-section (',' theme-section)* '}'
 theme-section ::= identifier ':' '{' theme-entry (',' theme-entry)* '}'

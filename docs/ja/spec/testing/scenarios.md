@@ -130,6 +130,8 @@
 
 ## 8.8.5 `kumiki run` {#run}
 
+`kumiki run` は、プログラムとシナリオのファイルを受け取り、ステップごとの結果を出力します。
+
 ```sh
 kumiki run app.kumiki app.scenario.json
 ```

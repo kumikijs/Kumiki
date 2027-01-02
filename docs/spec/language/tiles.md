@@ -16,6 +16,8 @@ A tile reads slots to decide what it shows. When the value of a slot it read cha
 
 ## 1.7.1 Syntax {#syntax}
 
+A `tile` is written in this form ([notation](./program.md#notation)).
+
 ```ebnf
 tile-def     ::= 'tile' identifier tile-clause* '=' tile-expr
 tile-clause  ::= 'in' '=' type-expr

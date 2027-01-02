@@ -13,6 +13,8 @@ slot password : Text     volatile = ""
 
 ## 1.4.1 Syntax {#syntax}
 
+A `slot` is written in this form ([notation](./program.md#notation)).
+
 ```ebnf
 slot-def ::= 'slot' identifier ':' type-expr modifier? '=' expr
 modifier ::= 'transient' | 'volatile'

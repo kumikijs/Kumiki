@@ -16,6 +16,8 @@ tile Counter = column(Title, text(count.show), AddBtn) {gap: "sm"}
 
 ## 1.7.1 構文 {#syntax}
 
+`tile` の書式は次のとおりです（[記法](./program.md#notation)）。
+
 ```ebnf
 tile-def     ::= 'tile' identifier tile-clause* '=' tile-expr
 tile-clause  ::= 'in' '=' type-expr

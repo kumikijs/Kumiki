@@ -31,6 +31,8 @@ app NotesApp
 
 ## 1.10.1 構文 {#syntax}
 
+`app` の書式は次のとおりです（[記法](./program.md#notation)）。
+
 ```ebnf
 app-def    ::= 'app' identifier app-clause+
 app-clause ::= 'caps' '=' '[' (capability (',' capability)*)? ']'

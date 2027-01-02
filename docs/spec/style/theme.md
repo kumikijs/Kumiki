@@ -21,6 +21,8 @@ app Planner
 
 ## 4.1.1 Syntax {#syntax}
 
+A `theme` is written in this form ([notation](../language/program.md#notation)).
+
 ```ebnf
 theme-def     ::= 'theme' identifier '=' '{' theme-section (',' theme-section)* '}'
 theme-section ::= identifier ':' '{' theme-entry (',' theme-entry)* '}'

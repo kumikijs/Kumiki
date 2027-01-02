@@ -29,6 +29,8 @@ Each episode of the log runs whole, in the order of the log, from the initial va
 
 ## 8.5.1 Syntax {#syntax}
 
+An `episode-test` is written in this form ([notation](../language/program.md#notation)).
+
 ```ebnf
 episode-test ::= 'episode-test'
                  'load'   '=' text-literal

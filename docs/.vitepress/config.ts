@@ -10,6 +10,7 @@ import { capabilityTableProblems } from "./capability-table";
 import { escapedBacktickProblems } from "./code-spans";
 import { codeTableProblems } from "./code-table";
 import { commandLineProblems } from "./command-lines";
+import { ebnfGrammar } from "./ebnf-grammar";
 import { runTogetherProblems } from "./line-breaks";
 import { llmsFiles } from "./llms";
 import { redirectProblems } from "./redirects";
@@ -139,9 +140,7 @@ export default defineConfig({
   },
   markdown: {
     // Real Shiki grammar for Kumiki, shipped by @kumikijs/syntax.
-    languages: [kumikiGrammar],
-    // Shiki has no grammar for it.
-    languageAlias: { ebnf: "txt" },
+    languages: [kumikiGrammar, ebnfGrammar],
   },
   vite: {
     plugins: [

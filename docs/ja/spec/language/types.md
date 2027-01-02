@@ -13,6 +13,8 @@ type Todo   = {id: TodoId, title: Title, status: Status}
 
 ## 1.3.1 構文 {#syntax}
 
+`type` の書式は次のとおりです（[記法](./program.md#notation)）。
+
 ```ebnf
 type-def   ::= 'type' identifier type-params? type-tag? '=' type-expr
 type-params ::= '(' identifier (',' identifier)* ')'
@@ -24,7 +26,7 @@ base-type  ::= 'nominal'? atom
 atom       ::= type-name
              | type-name '(' type-expr (',' type-expr)* ')'
              | '{' field (',' field)* '}'
-field      ::= field-name ':' type-expr ('=' expr)?
+field      ::= name ':' type-expr ('=' expr)?
 variant    ::= identifier ('(' type-expr (',' type-expr)* ')')?
 predicate  ::= identifier ('(' literal (',' literal)* ')')?
 ```

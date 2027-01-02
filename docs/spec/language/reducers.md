@@ -16,6 +16,8 @@ This one adds 1 to `count` each time `AddBtn` is clicked.
 
 ## 1.6.1 Syntax {#syntax}
 
+A `reducer` is written in this form ([notation](./program.md#notation)).
+
 ```ebnf
 reducer-def ::= 'reducer' identifier 'on' '=' trigger 'do' '=' statements
 

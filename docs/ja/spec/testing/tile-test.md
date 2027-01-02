@@ -16,6 +16,8 @@ test counter-shows-the-count =
 
 ## 8.4.1 構文 {#syntax}
 
+`tile-test` の書式は次のとおりです（[記法](../language/program.md#notation)）。
+
 ```ebnf
 tile-test  ::= 'tile-test' identifier
                'given'  '=' '{' (given-part (',' given-part)*)? '}'

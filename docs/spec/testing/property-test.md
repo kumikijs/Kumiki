@@ -22,12 +22,14 @@ This one runs `toggle` twice for 100 pairs of a set and a tag, and checks that `
 
 ## 8.3.1 Syntax {#syntax}
 
+A `property-test` is written in this form ([notation](../language/program.md#notation)).
+
 ```ebnf
 property-test ::= 'property-test'
                   'for-all'   '=' '{' identifier ':' type-expr (',' identifier ':' type-expr)* '}'
                   'given'     '=' '{' (given-part (',' given-part)*)? '}'
                   'invariant' '=' expr
-                  (('count' '=' int) | ('shrink' '=' bool))*
+                  (('count' '=' int-literal) | ('shrink' '=' bool-literal))*
 
 given-part    ::= 'slots' ':' record | 'event' ':' event
 ```
