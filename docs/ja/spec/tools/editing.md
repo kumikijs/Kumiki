@@ -47,10 +47,18 @@ kumiki add app.kumiki reducer add --body-file add.txt
 
 レイヤーや名前の違う定義を書くと、拒否します。
 
+`<file>` が無いときは、新しいプログラムを作り、そのパスを表示します。作る場所のフォルダは必要です。
+
+```
+$ kumiki add app.kumiki slot count 'Int = 0'
+added slot.count  (op_01MBA1SZKGRZYZN00B57WC41G0)
+  began the program /work/app.kumiki
+```
+
 | オプション | 意味 |
 |---|---|
 | `--body-file <path>` | 本体をファイルから読む。`-` と書くと標準入力から読む。複数行の本体で使う |
-| `--file <path>` | 追加先のファイル。[複数のファイルからなるプログラム](../language/program.md#files)では必須。存在しないファイルは作る |
+| `--file <path>` | 追加先のファイル。[複数のファイルからなるプログラム](../language/program.md#files)では必須。存在しないファイルは作る。新しいプログラムでは、そのフォルダも作る |
 
 ## 9.2.3 `replace` {#replace}
 
@@ -108,7 +116,7 @@ Error: Cannot remove slot.todos: 2 references (reducer.add:11, tile.Home:14). Na
 
 ## 9.2.7 `patch apply` {#patch}
 
-`patch apply` は、複数の編集を 1 つの編集として行います。`slot` の型と、それに書き込む `reducer` のように、同時に変える必要があるときに使います。1 つでも拒否されると、どれも行いません。
+`patch apply` は、複数の編集を 1 つの編集として行います。`slot` の型と、それに書き込む `reducer` のように、同時に変える必要があるときに使います。1 つでも拒否されると、どれも行いません。最初の編集が `add` なら、[`add` と同じように](#add)新しいプログラムを作れます。
 
 ```sh
 kumiki patch apply app.kumiki ops.jsonl

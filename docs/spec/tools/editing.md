@@ -47,10 +47,18 @@ The first and the second line both add `slot count : Int = 0`. The third adds `t
 
 The definition of another layer or name is refused.
 
+When `<file>` does not exist, `add` begins a new program there, and prints its path. The directory that it is in has to exist.
+
+```
+$ kumiki add app.kumiki slot count 'Int = 0'
+added slot.count  (op_01MBA1SZKGRZYZN00B57WC41G0)
+  began the program /work/app.kumiki
+```
+
 | Option | Meaning |
 |---|---|
 | `--body-file <path>` | Read the body from a file, or from the standard input for `-`. Use it for a body of several lines |
-| `--file <path>` | The file to add to, in a [program of several files](../language/program.md#files), where it is required. A file that does not exist is created |
+| `--file <path>` | The file to add to, in a [program of several files](../language/program.md#files), where it is required. A file that does not exist is created, and so is the directory of a new program |
 
 ## 9.2.3 `replace` {#replace}
 
@@ -108,7 +116,7 @@ Error: Cannot remove slot.todos: 2 references (reducer.add:11, tile.Home:14). Na
 
 ## 9.2.7 `patch apply` {#patch}
 
-`patch apply` makes several edits as one. Use it for changes that have to be made together, such as the type of a `slot` and the `reducer` that writes it. When one of them is refused, none is made.
+`patch apply` makes several edits as one. Use it for changes that have to be made together, such as the type of a `slot` and the `reducer` that writes it. When one of them is refused, none is made. When the first one is an `add`, it begins a new program [as `add` does](#add).
 
 ```sh
 kumiki patch apply app.kumiki ops.jsonl

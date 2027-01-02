@@ -68,7 +68,7 @@ Agents that edit one program at the same time each give a name of their own. Wit
 kumiki patch revert app.kumiki op_01MBA1SZKGRZYZN00B57WC41G0
 ```
 
-- When nothing was edited since, the file is as it was before the edit, with its comments and empty lines.
+- When nothing was edited since, the file is as it was before the edit, with its comments and empty lines. Undoing the edit that began a program leaves an empty file.
 - It finds the definition even when it was renamed later.
 - Several ids are undone as one. When one of them is refused, none is undone.
 - It is [checked](./editing.md#validation) as any other edit, and recorded in the log. Undoing it again brings the edit back.

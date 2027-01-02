@@ -15,7 +15,7 @@ An argument with `?` may be left out.
 | Tool | Arguments | Result |
 |---|---|---|
 | `kumiki_check` | `source?: string, path?: string, capabilities?: string[], strictA11y?: bool, strictIcons?: bool, strictSelectorId?: bool` | The [diagnostics as JSON](../errors/diagnostics.md#json), or `ok` when there is none |
-| `kumiki_build` | `source?: string, path?: string, includeJs?: bool, capabilities?: string[]` | The size of the app, or its JavaScript with `includeJs` |
+| `kumiki_build` | `source?: string, path?: string, includeJs?: bool, capabilities?: string[], outDir?: string, module?: bool, minify?: bool, bundle?: bool, base?: string` | The size of the app, or its JavaScript with `includeJs`. With `outDir`, writes the files of the app there, as [`kumiki build`](../runtime/build.md) does |
 | `kumiki_smoke` | `source?: string, path?: string, paths?: string[], capabilities?: string[]` | The result of [`kumiki smoke`](../testing/smoke.md) |
 | `kumiki_run_scenario` | `scenario: object, source?: string, path?: string, capabilities?: string[]` | The result of each step of a [scenario](../testing/scenarios.md), with the `slot` definitions that changed and the effects that were emitted |
 | `kumiki_test` | `path: string, filter?: string, capabilities?: string[]` | The result of each [`test`](../testing/runner.md), as JSON |
@@ -30,7 +30,10 @@ An argument with `?` may be left out.
 | `kumiki_rename` | `path: string, name: string, newName: string, author?: string` | The id of the edit |
 | `kumiki_remove` | `path: string, name: string \| string[], cascade?: bool, author?: string` | The id of the edit, and the definitions removed |
 | `kumiki_patch_apply` | `path: string, ops: object[], author?: string` | The ids of the [edits](./editing.md#patch) |
+| `kumiki_revert` | `path: string, opId: string \| string[], author?: string` | The ids of the edits that [undo](./log.md#revert) the given ones |
 | `kumiki_history` | `path: string, name: string` | The [edits](./log.md) made to a definition |
+| `kumiki_lock` | `path: string, agent: string, pattern: string` | [Reserves definitions](./log.md#lock) for an agent |
+| `kumiki_unlock` | `path: string, agent: string` | Releases them |
 | `kumiki_episode` | `path: string, episodeId: string` | An [episode](../runtime/episodes.md), as JSON |
 | `kumiki_episode_list` | `path: string, limit?: number` | A summary of the latest episodes. 20 without `limit` |
 | `kumiki_episode_tail` | `path: string, n?: number` | The latest episodes. 5 without `n` |
@@ -54,6 +57,9 @@ An argument with `?` may be left out.
 | `ops` | Edits in the form of the [edit log](./log.md#format) |
 | `author` | The name of [the agent](./log.md#agent) that makes the edit. Without it, the environment variable `KUMIKI_AUTHOR` of the server, or `agent:local` |
 | `from` | The number of the first item to list, counted from 1 |
+| `outDir` | The directory to write a build to. It is created when it does not exist. `module`, `minify`, `bundle` and `base` are the options of [`kumiki build`](../runtime/build.md) |
+| `opId` | The id of an edit, or a list of them, which are undone as one |
+| `agent` | The name of the [agent](./log.md#agent) that holds the reservation |
 | `includeSource` | Whether `before` and `after` with the whole text of the program are added to the result |
 | `capabilities` | The names of the [capabilities](../stdlib/capabilities.md#custom) that the host adds. Without it, [`kumiki.caps.json`](./cli.md#manifest) is used |
 
