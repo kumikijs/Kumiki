@@ -129,8 +129,8 @@ describe("modular runtime emission", () => {
       (tile): [string, string, string[], string[]] => [
         `what gives the focus back, and keeps an entry in served markup, to an app with ${tile}`,
         `${N}tile App = column(${tile}(aria-label="A"))\napp A caps=[] ${page}`,
-        ["keepFocus", "keepEntries"],
-        ["keep-focus", "served-controls"],
+        ["keepFocus", "keepEntries", "startFields"],
+        ["keep-focus", "served-controls", "fields"],
       ],
     ),
     [
@@ -298,6 +298,7 @@ tile App = ${tile}\napp A caps=[] ${page}`,
       "tile-events",
       "route-events",
       "served-controls",
+      "fields",
     ];
     expect(r.runtimeModules?.filter((m) => partModules.includes(m))).toEqual(modules);
   });

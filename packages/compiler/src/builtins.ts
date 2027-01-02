@@ -256,6 +256,7 @@ export const CORE_PARTS = {
   trackTileEvents: "tile-events",
   routeEvents: "route-events",
   keepEntries: "served-controls",
+  startFields: "fields",
   theming: "core",
   applyAppMeta: "core",
   titlePages: "core",

@@ -17,7 +17,7 @@ reducer keyed   on=ui.key(Ed)   do= keys    := keys + 1
 reducer entered on=ui.focus(Ed) do= focuses := focuses + 1
 reducer left    on=ui.blur(Ed)  do= blurs   := blurs + 1
 
-tile Ed   = editable(bind=note) {id: "ed"}
+tile Ed   = editable(bind=note, aria-label="Note") {id: "ed"}
 tile Away = button(text="elsewhere") {id: "away"}
 
 tile App

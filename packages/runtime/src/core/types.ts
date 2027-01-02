@@ -608,6 +608,19 @@ export type DrawnView = Drawn & { readonly target: Element };
  */
 export type GiveFocusBack = (before: Drawn, now: DrawnView) => (() => void) | undefined;
 
+/** What the fields of a view are followed with. */
+export type FieldsHost = {
+  /** The element the app is drawn in. */
+  readonly view: HTMLElement;
+};
+
+/** Ties the tiles of each field of a view to each other: a control, and the labels that name it. */
+export type Fields = {
+  /** Writes what ties them in the tiles of `tree`, ahead of the pass that draws it. */
+  relate(tree: TileNode): void;
+  stop(): void;
+};
+
 /**
  * The parts of a mount an app can do without, each in a runtime module of its own. The package's
  * `mount` and `mountCore` bring them all; a build made of the runtime's modules hands the core only
@@ -663,6 +676,8 @@ export type CoreParts = {
    * the script ran, and answers what hands it to the ones the start of the app put in their place.
    */
   keepEntries: (app: AppShape, view: HTMLElement) => () => void;
+  /** Used once a tile is a control. */
+  startFields: (host: FieldsHost) => Fields;
 };
 
 /** The runtime an app is mounted with: the core, and the parts it is given. */

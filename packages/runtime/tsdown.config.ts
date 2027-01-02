@@ -61,6 +61,7 @@ export default defineConfig([
       "tile-events": "src/tile-events.ts",
       "route-events": "src/route-events.ts",
       "served-controls": "src/served-controls.ts",
+      fields: "src/fields.ts",
       "effects-decode": "src/effects-decode.ts",
       "effects-storage": "src/effects-storage.ts",
       "effects-indexed": "src/effects-indexed.ts",

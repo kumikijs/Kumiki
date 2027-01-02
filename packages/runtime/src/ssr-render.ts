@@ -13,7 +13,7 @@ import {
   tileIdOf,
 } from "./ssr-render/html.ts";
 import { overlayLayerStyle } from "./ssr-render/style.ts";
-import { editableMode, valueKey } from "./tiles/input/_shared.ts";
+import { editableAttrs, editableMode, valueKey } from "./tiles/input/_shared.ts";
 import { drawnText } from "./tiles/input/editable.ts";
 import { setNameOf } from "./tiles/input/radio-set-name.ts";
 import { headingTag } from "./tiles/text/heading.ts";
@@ -436,6 +436,7 @@ export function renderTileToString(node: TileNode): string {
         {
           "data-kumiki-tile": "editable",
           contenteditable: editableMode(node.props),
+          ...editableAttrs(node.props),
           "data-kumiki-bind": bind,
           // What a visitor's edit is told by, as an element keeps no record of the text it came with.
           "data-kumiki-text": node.text ?? "",

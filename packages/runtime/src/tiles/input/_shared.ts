@@ -284,10 +284,25 @@ export function editableMode(props: TileProps | undefined): "false" | "plaintext
   return props?.disabled === true || props?.readonly === true ? "false" : "plaintext-only";
 }
 
+/** What tells that an `editable` is a field of several lines, and the state a form control has of its own. */
+export const editableAttrs = (
+  props: TileProps | undefined,
+): Record<string, string | undefined> => ({
+  role: "textbox",
+  "aria-multiline": "true",
+  "aria-disabled": props?.disabled === true ? "true" : undefined,
+  "aria-readonly": props?.readonly === true ? "true" : undefined,
+  // A field that is for reading only can still have the focus.
+  tabindex: props?.readonly === true && props.disabled !== true ? "0" : undefined,
+});
+
 export function applyControlState(el: HTMLElement, props?: TileProps): void {
   el.toggleAttribute("autofocus", props?.auto_focus === true);
   // Not `isContentEditable`, which an element inherits from the page around the app.
   if (el.dataset.kumikiTile === "editable") {
+    for (const [name, value] of Object.entries(editableAttrs(props))) {
+      setStringAttr(el, name, value);
+    }
     const mode = editableMode(props);
     const isIn = (now: string): boolean => now === mode || (now === "true" && mode !== "false");
     // Set anew, the attribute has a browser forget what the user can undo.

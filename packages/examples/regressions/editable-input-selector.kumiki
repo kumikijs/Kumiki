@@ -9,7 +9,7 @@ slot edits : Int  = 0
 
 reducer edited on=ui.input(Ed) do= edits := edits + 1
 
-tile Ed = editable(bind=note) {id: "ed"}
+tile Ed = editable(bind=note, aria-label="Note") {id: "ed"}
 
 tile App
     = column(

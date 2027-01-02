@@ -148,6 +148,8 @@ export {
   type EffectSpec,
   type EmitSpec,
   type EventHandler,
+  type Fields,
+  type FieldsHost,
   type GiveFocusBack,
   type HoldLeave,
   type HttpError,

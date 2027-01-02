@@ -46,6 +46,7 @@ import {
   type AppView,
   type CloseOnDispose,
   type CoreMountOptions,
+  type Fields,
   type HoldLeave,
   type MountedApp,
   type MountHandle,
@@ -220,6 +221,7 @@ export function mountCore(
     tree: TileNode | null;
     map: TileElementMap;
     theme: string | null;
+    fields: Fields | undefined;
   };
   /** What one pass produced: the tree it painted, and what it freshly built. */
   type PassResult = {
@@ -237,7 +239,13 @@ export function mountCore(
     tree: null,
     map: new WeakMap(),
     theme: null,
+    fields: options.startFields?.({ view: into }),
   });
+  const treeFor = (view: MountView): TileNode => {
+    const tree = pickRootTile(app, slotValues);
+    view.fields?.relate(tree);
+    return tree;
+  };
   const ownView = newView(target, served, ownTree);
   const views: MountView[] = [ownView];
   const tellCaught = (e: unknown, site: string): void => {
@@ -369,7 +377,7 @@ export function mountCore(
       return tileCtx.render(tree);
     };
     try {
-      renderedTree = pickRootTile(app, slotValues);
+      renderedTree = treeFor(view);
       if (view.tree && view.root && !themeChanged) {
         try {
           const rec = reconcileTree({
@@ -405,7 +413,7 @@ export function mountCore(
         panicked = true;
       } else {
         try {
-          renderedTree = pickRootTile(app, slotValues);
+          renderedTree = treeFor(view);
           dom = fullRender(renderedTree);
         } catch (e2) {
           reportPanic("render", e2);
@@ -793,6 +801,7 @@ export function mountCore(
     // What they emit can have the host mount the app again, which then goes on in that view.
     if (stopping && views.some((v) => !v.leaving)) step(listenPage);
     views.splice(views.indexOf(view), 1);
+    step(() => view.fields?.stop());
     step(() => asOwnChange(() => view.target.replaceChildren()));
     step(() => unregisterAppRoot(view.target, app));
     step(() => theming?.leave(app, view.target, views.length === 0));

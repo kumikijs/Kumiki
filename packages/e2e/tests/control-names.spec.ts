@@ -7,6 +7,7 @@ type Role = Parameters<Page["getByRole"]>[0];
 const FIELDS: [kind: string, role: Role, call: string][] = [
   ["input", "textbox", "input(bind=s"],
   ["textarea", "textbox", "textarea(bind=s"],
+  ["editable", "textbox", "editable(bind=s"],
   ["select", "combobox", "select(bind=s, options=opts()"],
   ["slider", "slider", "slider(bind=n"],
 ];
@@ -42,6 +43,14 @@ test.describe("the accessible name of a control", () => {
     test(`is the label that names its id: ${kind}`, async ({ page }) => {
       await render(page, `label(text="Named") {for: "c"}, ${call}, id="c")`);
       await expect(page.getByRole(role, { name: "Named", exact: true })).toHaveCount(1);
+    });
+  }
+
+  for (const [kind, role, call] of FIELDS) {
+    test(`is given the focus by a click on that label: ${kind}`, async ({ page }) => {
+      await render(page, `label(text="Named") {for: "c"}, ${call}, id="c")`);
+      await page.getByText("Named").click();
+      await expect(page.getByRole(role, { name: "Named", exact: true })).toBeFocused();
     });
   }
 

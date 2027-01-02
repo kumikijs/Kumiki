@@ -1,0 +1,27 @@
+{
+  "steps": [
+    {
+      "label": "a click on the label puts the user in the field",
+      "do": {
+        "click": "label"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Visited 1"]
+      }
+    },
+    {
+      "label": "which takes what is written",
+      "do": {
+        "fill": "#bio",
+        "value": "I grow tomatoes."
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "bio": "I grow tomatoes."
+        }
+      }
+    }
+  ]
+}

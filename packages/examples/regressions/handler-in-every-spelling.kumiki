@@ -20,7 +20,7 @@ tile App = column(
              Labeled(onClick=Bump, "bare"),
              Labeled(onClick=Bump(), "call"),
              Labeled(onClick=Bump {}, "braces"),
-             editable(bind=note, onInput=Bump {}) {id: "ed"},
+             editable(bind=note, onInput=Bump {}, aria-label="Note") {id: "ed"},
              Other,
              text("count: " + count.show))
            {pad: "lg", gap: "md"}
