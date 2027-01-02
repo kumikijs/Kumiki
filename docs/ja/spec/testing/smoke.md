@@ -24,7 +24,7 @@ ok — mounted, rendered, 4 interaction(s), no runtime errors
 | `select` | 最後の選択肢を選ぶ |
 | `form` | 送信する |
 
-`disabled=true` のようにユーザが操作できないコントロールと、ファイルの選択は飛ばします。
+`disabled=true` のようにユーザーが操作できないコントロールと、ファイルの選択は飛ばします。
 
 ## 8.7.2 失敗する条件 {#failures}
 
@@ -72,7 +72,7 @@ ok — mounted, rendered, 4 interaction(s), no runtime errors
 | `status` | 200 から 599 までの整数 | ステータス | 200 |
 | `json` | 任意 | 本文。JSON にして返す | 本文なし |
 | `text` | 文字列 | 本文。そのまま返す。`json` があるときは使わない | 本文なし |
-| `headers` | 値が文字列のレコード | ヘッダ | `json` があるときは `content-type: application/json` |
+| `headers` | 値が文字列のレコード | ヘッダー | `json` があるときは `content-type: application/json` |
 
 - 合うキーが無いリクエストがあると、`.err` を受け取る `reducer` があっても失敗します。
 - ファイルの形式が違うときは、間違いをすべて表示し、アプリを起動しません。

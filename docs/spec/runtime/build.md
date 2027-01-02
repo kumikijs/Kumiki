@@ -1,0 +1,100 @@
+# 10.4 `kumiki build` {#build}
+
+`kumiki build` writes the files that a browser runs. The result is a page that shows only the app, or with [`--module`](#module) a module that another page shows the app with.
+
+```sh
+kumiki build app.kumiki dist
+```
+
+```
+dist/
+├── index.html
+├── app.js
+└── runtime/
+    ├── core.js
+    ├── stdlib.js
+    └── …
+```
+
+| File | Contents |
+|---|---|
+| `index.html` | The page. It has an element with the id `root`, and loads `app.js` |
+| `app.js` | The app. It shows itself in `#root` |
+| `runtime/` | The parts of the runtime that the app uses |
+
+- The first argument is a file or a [folder](../language/program.md#files). The second is the folder to write to, which is made when it does not exist.
+- A program with an error writes nothing. The exit code is 1.
+- A file in the folder that the build does not write stays there.
+
+## 10.4.1 Options {#options}
+
+| Option | Meaning |
+|---|---|
+| `--minify` | Make `app.js` and the files of `runtime/` as small as possible |
+| `--bundle` | The same as `--minify`, with all of it in `app.js`. There is no `runtime/` |
+| `--base <path>` | The [base path](#base) |
+| `--module` | Write a [module](#module) in place of a page |
+
+`--bundle` makes the first visit the smallest. With `--minify`, a visitor who comes back after a change of the app usually loads only `app.js` again.
+
+## 10.4.2 Publishing {#publish}
+
+Any server of static files can publish the folder.
+
+- For an app with more than one path, have the server answer a path that has no file with `index.html`. Without that, a page cannot be opened directly or loaded again.
+- The names of the files stay the same from build to build. Have the browser check for a newer file each time (`Cache-Control: no-cache`).
+- Opening `index.html` from the disk shows nothing, because a browser does not load modules from a `file:` URL.
+
+## 10.4.3 Base Path {#base}
+
+The **base path** is the path of the server below which the app is published. It is `/` unless it is set. An app at `https://example.com/my-app/` has the base path `/my-app/`.
+
+```sh
+kumiki build app.kumiki dist --base /my-app/
+```
+
+The program does not contain the base path. Its `routes`, `link` and `navigate` are paths below it, so the same program can be published anywhere.
+
+| With the base path `/my-app/` | |
+|---|---|
+| The page at `/my-app/todos/7` | shows the route `/todos/:id`. `route.path` is `/todos/7` |
+| `link(to="/about")` | leads to `/my-app/about` |
+| `image(src="/logo.png")` | loads `/logo.png` of the server. The base path applies only to routes |
+| `image(src="logo.png")` | loads `/my-app/logo.png` |
+
+| Where the app is built or shown | How to set it |
+|---|---|
+| `kumiki build`, `kumiki dev` | `--base` |
+| [Vite plugin](./vite.md) | `base` of Vite. `base` of the plugin when the pages are at another path |
+| [`mount`](./embedding.md#mount), `hydrate`, `defineKumikiElement`, [`renderToString`](./ssr.md#render) | `base` of the options. It comes before the one the app was built with |
+
+An app that opens outside its base path shows `/404`, and an [`app.error`](../lifecycle/errors.md#app-error) event happens. An app whose `routes` have only `/` shows that page instead.
+
+## 10.4.4 `--module` {#module}
+
+`--module` writes a module in place of a page. Importing it shows nothing until the page calls `mount`.
+
+```sh
+kumiki build counter.kumiki generated/counter --module
+```
+
+```js
+import { createApp, mount } from "./generated/counter/app.js";
+
+const { dispose } = mount(createApp(), document.querySelector("#counter"), { router: "memory" });
+```
+
+| File | Contents |
+|---|---|
+| `app.js` | The module |
+| `app.d.ts` | Its types, for TypeScript |
+| `package.json` | Tells the tools that the files are ES modules. One that exists is kept |
+| `runtime/` | The parts of the runtime that the app uses. Not written with `--bundle` |
+
+| Export of `app.js` | Value |
+|---|---|
+| `createApp` | A function that makes an app with a state of its own |
+| `default` | One app, which everything that imports the module shares |
+| [`mount`](./embedding.md#mount), [`hydrate`](./ssr.md#hydrate), [`defineKumikiElement`](./embedding.md#element) | The functions that show an app of this module |
+
+The module needs no package and no plugin. A browser can load it as it is, and any bundler can include it. Run the command again after a change of the program.

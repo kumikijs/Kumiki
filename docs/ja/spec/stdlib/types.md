@@ -20,7 +20,7 @@
 
 ### `File` {#file}
 
-`File` は、次のフィールドを読める値です。中身のバイト列は読めません。サーバへ送るには [`Multipart`](../http/requests.md#body)、画像として表示するには [`file-url`](./functions.md#file-url) を使います。
+`File` は、次のフィールドを読める値です。中身のバイト列は読めません。サーバーへ送るには [`Multipart`](../http/requests.md#body)、画像として表示するには [`file-url`](./functions.md#file-url) を使います。
 
 | フィールド | 型 | 値 |
 |---|---|---|

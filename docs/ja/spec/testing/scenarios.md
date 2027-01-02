@@ -154,4 +154,4 @@ scenario FAILED
 |---|---|
 | `--episode-log <file>` | 実行した内容を、[エピソードログ](../runtime/episodes.md)としてファイルの末尾に追加する |
 
-[MCP サーバ](../tools/mcp.md)の `kumiki_run_scenario` は、ステップごとに、値が変わった `slot` と発行した `effect` も返します。[`volatile`](../language/slots.md#modifiers) の `slot` は含みません。
+[MCP サーバー](../tools/mcp.md)の `kumiki_run_scenario` は、ステップごとに、値が変わった `slot` と発行した `effect` も返します。[`volatile`](../language/slots.md#modifiers) の `slot` は含みません。

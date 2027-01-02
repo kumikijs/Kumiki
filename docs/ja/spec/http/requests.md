@@ -57,7 +57,7 @@ app Todos
 | `url` | `Text` | 必須。[`base-url`](./configuration.md#base-url) があるときは省略できる | 要求を送る URL |
 | `params` | `Map(Text, Text)` | 任意 | `url` の `{名前}` に入れる値 |
 | `query` | `Map(Text, Text)` | 任意 | URL に付けるクエリ |
-| `headers` | `Map(Text, Text)` | 任意 | 要求のヘッダ |
+| `headers` | `Map(Text, Text)` | 任意 | 要求のヘッダー |
 | `body` | 何でもよい | 任意。`http.get` には書けない | [送る内容](#body) |
 | `decode` | `Decoder` | 任意 | [応答の読み方](#decode) |
 
@@ -121,11 +121,11 @@ app Todos
 - 送り直すかどうかは、[`retry`](../language/effects.md#retry) で決めます。
 - 状態コードごとの共通の処理は、[`on-401` など](./configuration.md#status-handlers)で決めます。
 
-## 6.1.5 自動で付くヘッダ {#headers}
+## 6.1.5 自動で付くヘッダー {#headers}
 
-| ヘッダ | 付くとき |
+| ヘッダー | 付くとき |
 |---|---|
 | `Accept: application/json` | `decode` が `Decoder.Json`、または省略されている |
 | `Content-Type` | [送る内容](#body)の表のとおり |
 
-同じヘッダを複数の場所で決めているときは、要求の `headers`、[アプリ全体の `headers`](./configuration.md#headers)、上の表の順に優先します。ヘッダの名前は大文字と小文字を区別しません。`Multipart` の `Content-Type` は変えられません。
+同じヘッダーを複数の場所で決めているときは、要求の `headers`、[アプリ全体の `headers`](./configuration.md#headers)、上の表の順に優先します。ヘッダーの名前は大文字と小文字を区別しません。`Multipart` の `Content-Type` は変えられません。

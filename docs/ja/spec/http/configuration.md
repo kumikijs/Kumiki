@@ -45,7 +45,7 @@ app Todos
 | フィールド | 型 | 省略したとき | 意味 |
 |---|---|---|---|
 | `base-url` | `Text` | ページと同じサーバー | [要求の `url` の前に付ける URL](#base-url) |
-| `headers` | `Map(Text, Text)` | なし | [すべての要求に付けるヘッダ](#headers) |
+| `headers` | `Map(Text, Text)` | なし | [すべての要求に付けるヘッダー](#headers) |
 | `timeout` | `Duration` か `Int`（ミリ秒） | 30 秒 | 応答を待つ時間。過ぎると `status` が 0 の `.err` になる |
 | `credentials` | `"omit"` `"same-origin"` `"include"` | `"same-origin"` | Cookie を送る相手。意味は fetch の `credentials` と同じ |
 | `on-401`、`on-403`、`on-5xx` | `reducer` の名前 | なし | [状態コードごとの処理](#status-handlers) |
@@ -70,9 +70,9 @@ app Todos
 
 ## 6.3.2 `headers` {#headers}
 
-`headers` は、`base-url` と同じオリジン（スキーム、ホスト、ポート）への要求にだけ付きます。`base-url` が無いときは、ページと同じオリジンへの要求に付きます。ほかのサーバーに、認証のヘッダが送られることはありません。
+`headers` は、`base-url` と同じオリジン（スキーム、ホスト、ポート）への要求にだけ付きます。`base-url` が無いときは、ページと同じオリジンへの要求に付きます。ほかのサーバーに、認証のヘッダーが送られることはありません。
 
-同じヘッダが要求の [`headers`](./requests.md#request) にもあるときは、要求のものを使います。
+同じヘッダーが要求の [`headers`](./requests.md#request) にもあるときは、要求のものを使います。
 
 ## 6.3.3 状態コードごとの処理 {#status-handlers}
 

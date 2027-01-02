@@ -28,7 +28,7 @@ modifier ::= 'transient' | 'volatile'
 
 修飾子は、値をどこに残すかを決めます。書けるのは 1 つまでです。
 
-| 修飾子 | 開発サーバの[ホットリロード](../runtime/dev.md#hot-reload)で | [エピソードログ](../runtime/episodes.md)に | [サーバが描画したページ](../runtime/ssr.md)に |
+| 修飾子 | 開発サーバーの[ホットリロード](../runtime/dev.md#hot-reload)で | [エピソードログ](../runtime/episodes.md)に | [サーバーが描画したページ](../runtime/ssr.md)に |
 |---|---|---|---|
 | なし | 値を引き継ぐ | 記録する | 含める |
 | `transient` | 初期値に戻す | 記録する | 含める |

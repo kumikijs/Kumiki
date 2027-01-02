@@ -1,6 +1,6 @@
-# 9.5 MCP サーバ {#mcp}
+# 9.5 MCP サーバー {#mcp}
 
-`@kumikijs/mcp` は、`kumiki` のコマンドを AI エージェントのツールとして提供する [Model Context Protocol](https://modelcontextprotocol.io/) のサーバです。標準入出力で通信します。
+`@kumikijs/mcp` は、`kumiki` のコマンドを AI エージェントのツールとして提供する [Model Context Protocol](https://modelcontextprotocol.io/) のサーバーです。標準入出力で通信します。
 
 ```sh
 npx @kumikijs/mcp
