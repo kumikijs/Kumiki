@@ -13,8 +13,8 @@ describe("the request an effect on a capability of the page makes", () => {
     ["clipboard.write", "in=Int map-request=$1.show"],
     ["clipboard.write", 'in=Int map-request=if $1 > 0 then "some" else "none"'],
     ["nav.push", "in={path: Text}"],
-    ["nav.push", 'in=Text map-request={path: "/todos/{id}", params: {"id": $1}, external: false}'],
-    ["nav.replace", 'in=Text map-request={path: "/find", query: {"q": $1}}'],
+    ["nav.push", 'in=Text map-request={path: "/?id={id}", params: {"id": $1}, external: false}'],
+    ["nav.replace", 'in=Text map-request={path: "/", query: {"q": $1}}'],
     ["nav.back", "in=Unit"],
     ["log.write", "in=Text"],
     ["notification.show", 'in=Text map-request={kind: "info", text: $1}'],
@@ -63,8 +63,8 @@ describe("the request an effect on a capability of the page makes", () => {
     ],
     [
       "nav.push",
-      'in=Text map-request={path: "/todos/{id}"}',
-      'W0223 effect "e" goes to "/todos/{id}" with "{id}" left in it: params has no "id" (see docs/spec/routing.md)',
+      'in=Text map-request={path: "/?id={id}"}',
+      'W0223 effect "e" goes to "/?id={id}" with "{id}" left in it: params has no "id" (see docs/spec/routing.md)',
     ],
     [
       "notification.show",

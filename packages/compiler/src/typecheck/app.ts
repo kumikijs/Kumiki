@@ -48,7 +48,7 @@ export function checkApp(
     }
     checkRouteTargetArity(r, `Route "${r.path}"`, sym, errors);
   }
-  checkRedirects(app.routes, errors);
+  checkRedirects(app.routes, sym, errors);
   for (const r of app.routes) {
     if (r.path === "/404" || r.path.split("/").filter(Boolean).join("/") !== "404") continue;
     errors.push({

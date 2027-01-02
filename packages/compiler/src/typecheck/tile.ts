@@ -84,7 +84,7 @@ import {
 import { declareFolds } from "./fold-place.ts";
 import { inferType, isReported } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
-import { checkLinkParams } from "./path-params.ts";
+import { checkLinkTarget } from "./path-params.ts";
 import {
   armScope,
   checkArmsAfterNestedMatch,
@@ -94,6 +94,7 @@ import {
   matchedType,
   warnOfMissingArms,
 } from "./patterns.ts";
+import { checkRedirectTargets } from "./route-targets.ts";
 import { checkShorthandTokens } from "./style-token.ts";
 import {
   checkA11y,
@@ -193,6 +194,7 @@ export function checkRouteTargetArity(
 /** A loop through a parameter or a wildcard is not visible in the table, and is the runtime's to stop. */
 export function checkRedirects(
   entries: readonly RouteMapEntry[],
+  sym: SymbolTable,
   errors: KumikiError[],
   ownedElsewhere: ReadonlySet<string> = new Set(),
 ): void {
@@ -215,6 +217,7 @@ export function checkRedirects(
       pos: entry.pathPos,
     });
   }
+  checkRedirectTargets(entries, sym, errors);
   for (const { first, loop } of redirectCycles(entries, ownedElsewhere)) {
     errors.push({
       code: "E0010",
@@ -272,6 +275,7 @@ function checkSubRoutes(tile: TileDef, sym: SymbolTable, errors: KumikiError[]):
   // takes every path of a key, so the map never sees those paths.
   checkRedirects(
     subRoutes,
+    sym,
     errors,
     new Set([...staticPaths(routes), ...staticPaths([...shadowed.keys()])]),
   );
@@ -815,7 +819,7 @@ function checkTileCall(
   checkIconName(t, sym, errors);
   checkButtonType(t, errors, ctx);
   checkRuntimeAttrs(t, errors);
-  checkLinkParams(t, errors);
+  checkLinkTarget(t, sym, errors);
   checkBindStrictProp(t, errors);
   checkBindTargetSteps(t, sym, errors, ctx);
   checkBindTargetRoot(t, sym, errors, ctx);

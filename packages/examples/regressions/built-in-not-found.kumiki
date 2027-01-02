@@ -3,6 +3,9 @@
 # the same, so `route.enter("/404")` fires for it, and `route.path` is the path
 # that was asked for.
 
+type Item = {title: Text, at: Text}
+
+slot shelf  : List(Item) = [{title: "A book", at: "/books/42"}, {title: "A film", at: "/films/7"}]
 slot missed : List(Text) = []
 
 reducer note on=route.enter("/404") do= missed := missed.push(route.path)
@@ -12,8 +15,7 @@ tile Missed = if missed.is-empty then text("every link led somewhere")
 
 tile Home  = page(
                  heading("Shelf"),
-                 link(to="/books/42", text="A book"),
-                 link(to="/films/7", text="A film"),
+                 for item in shelf link(to=item.at, text=item.title) {key: item.at},
                  Missed)
 tile Book  = page(heading("Book " + route.params["id"]), link(to="/", text="Back"))
 

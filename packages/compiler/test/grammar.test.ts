@@ -529,10 +529,10 @@ app T caps=[] routes={"/" -> Width, "/404" -> Width} init=[]`;
   });
 
   it("takes only key: value pairs in a props block, never a tile", () => {
-    const props = `tile App = link(to="/x") {text("Home")}
+    const props = `tile App = link(to="/") {text("Home")}
 app T caps=[] routes={"/" -> App, "/404" -> App} init=[]`;
     expect(outcome(props)[0]).toContain("THROW");
-    clean(`tile App = link(to="/x", text="Home")
+    clean(`tile App = link(to="/", text="Home")
 app T caps=[] routes={"/" -> App, "/404" -> App} init=[]`);
   });
 

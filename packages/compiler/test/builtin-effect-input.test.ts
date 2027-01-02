@@ -7,8 +7,8 @@ import { STDLIB_TYPES } from "../src/stdlib-types.ts";
 import { checkSource, reservedEffectNameMessage } from "./helpers/diagnostics.ts";
 
 const program = (body: string) => `slot n : Int = 0
-slot cfg : {path: Text} = {path: "/x"}
-slot wide : {path: Text, hash: Text} = {path: "/x", hash: "h"}
+slot cfg : {path: Text} = {path: "/"}
+slot wide : {path: Text, hash: Text} = {path: "/", hash: "h"}
 reducer yes on=ui.click(B) do= n := 1
 reducer no  on=ui.click(B) do= n := 2
 reducer go  on=ui.click(B) do= ${body}
@@ -181,7 +181,7 @@ describe("a field a built-in does not default is required", () => {
 
   it("holds each branch of an if to the fields it leaves out itself", () => {
     expect(
-      diagnostics(`emit navigate(if n > 0 then {path: "/a"} else {params: {}, query: {}})`),
+      diagnostics(`emit navigate(if n > 0 then {path: "/"} else {params: {}, query: {}})`),
     ).toEqual([`E0214 Record literal is missing field "path" of type Text`]);
   });
 });
@@ -191,14 +191,14 @@ describe("the shapes the built-ins take are still accepted", () => {
     `navigate({path: "/", params: {}, query: {}})`,
     `navigate({path: "/", params: {}})`,
     // `params` and `query` default to `{}` when unspecified.
-    `navigate({path: "/x"})`,
-    `navigate-replace({path: "/x", query: {"q": "1"}})`,
-    `navigate-replace({path: "/x"})`,
+    `navigate({path: "/"})`,
+    `navigate-replace({path: "/", query: {"q": "1"}})`,
+    `navigate-replace({path: "/"})`,
     `navigate({path: "https://example.com", external: true})`,
     `navigate-replace({path: "https://example.com", query: {"q": "1"}, external: n > 0})`,
     `navigate(cfg)`,
-    `navigate(if n > 0 then {path: "/a"} else {path: "/b", query: {}})`,
-    `navigate(let p = {path: "/a"} in p)`,
+    `navigate(if n > 0 then {path: "/"} else {path: "/", query: {}})`,
+    `navigate(let p = {path: "/"} in p)`,
     `navigate-back()`,
     `scroll-to({x: 0, y: 0})`,
     // An `Option` field may be left out: it reads as `None`.

@@ -59,7 +59,7 @@ tile App
 
 app TileTestContentFields
     caps   = []
-    routes = {"/" -> App}
+    routes = {"/" -> App, "/home" -> App}
     init   = []
 
 test pic-src =

@@ -577,7 +577,7 @@ describe("app.init entries are validated like an emit", () => {
   it("holds a built-in effect's argument to its in= too", () => {
     expect(codesOf(app('navigate("/x")', "nav.push"))).toEqual(["E0202"]);
     expect(codesOf(app("toast()", "notification.show"))).toEqual(["E0213"]);
-    expect(codesOf(app('navigate({path: "/x"})', "nav.push"))).toEqual([]);
+    expect(codesOf(app('navigate({path: "/"})', "nav.push"))).toEqual([]);
   });
 
   it("reports a capability the app does not declare", () => {

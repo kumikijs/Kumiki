@@ -1,6 +1,7 @@
 import { type Expr, literalEntries, type TileExpr, writtenProp } from "../ast.ts";
 import { BUILTIN_EFFECTS } from "../capabilities.ts";
-import type { KumikiError } from "./context.ts";
+import type { KumikiError, SymbolTable } from "./context.ts";
+import { checkRouteTarget } from "./route-targets.ts";
 
 /** A target a program writes, and the `params` beside it. */
 type Target = {
@@ -40,10 +41,11 @@ const fieldValue = (fields: readonly Field[], name: string): Expr | undefined =>
 const MOVES: ReadonlySet<string> = new Set(["nav.push", "nav.replace"]);
 
 /** The url a request on an `http.*` capability is sent to, or the path one on `nav.*` goes to. */
-export function checkRequestParams(
+export function checkRequestTarget(
   effect: string,
   cap: string,
   request: readonly Field[],
+  sym: SymbolTable,
   errors: KumikiError[],
 ): void {
   const params = fieldValue(request, "params");
@@ -54,16 +56,19 @@ export function checkRequestParams(
     const path = fieldValue(request, "path");
     const goes = `${BUILTIN_EFFECTS.has(effect) ? effect : `effect "${effect}"`} goes to`;
     checkFilled({ goes, path, params, spec: "routing" }, errors);
+    checkRouteTarget(path, fieldValue(request, "external"), sym, errors);
   }
 }
 
 /** The path a `link` leads to. */
-export function checkLinkParams(
+export function checkLinkTarget(
   link: TileExpr & { kind: "TileCall" },
+  sym: SymbolTable,
   errors: KumikiError[],
 ): void {
   if (link.name !== "link") return;
   const path = writtenProp(link, "to")?.value;
   const params = writtenProp(link, "params")?.value;
   checkFilled({ goes: "link leads to", path, params, spec: "routing" }, errors);
+  checkRouteTarget(path, writtenProp(link, "external")?.value, sym, errors);
 }
