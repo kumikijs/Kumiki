@@ -1,11 +1,18 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openWorkspace } from "./session.mjs";
 
-// The sandbox needs namespaces, so only root on Linux can open one.
-describe.runIf(process.getuid?.() === 0 && process.platform === "linux")("a workspace", () => {
+// Root in a container often may not mount either. Asking sandbox.sh itself would skip the suite
+// when it is the script that is broken.
+const mayMount =
+  spawnSync("unshare", ["--net", "--pid", "--fork", "--mount", "mount", "-t", "tmpfs", "x", "/tmp"])
+    .status === 0;
+const PYTHON = "/usr/bin/python3";
+
+describe.runIf(mayMount)("a workspace", () => {
   let host;
   let secret;
   let workspace;
@@ -58,8 +65,8 @@ describe.runIf(process.getuid?.() === 0 && process.platform === "linux")("a work
     expect(() => workspace.run("/no/such/directory", 2, "true")).toThrow("the sandbox failed");
   });
 
-  it("has no way back to the host's files from a second chroot", () => {
-    const out = workspace.execute(`python3 - <<'PY'
+  it.runIf(existsSync(PYTHON))("has no way back to the host's files from a second chroot", () => {
+    const out = workspace.execute(`${PYTHON} - <<'PY'
 import os
 os.makedirs("/tmp/inner", exist_ok=True)
 try:
