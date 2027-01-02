@@ -86,6 +86,14 @@ describe("the definitions around a syntax error are read", () => {
     ]);
   });
 
+  it("where the one that is wrong at its first word is indented below it", () => {
+    const { program } = parseSource(
+      "slot a : Int = 0\n  effect load in=Unit out=Unit\nslot b : Int = 1",
+    );
+    expect(program.defs.map((d) => d.kind === "SlotDef" && d.name)).toEqual(["a", "b"]);
+    expect(program.unread?.defs).toMatchObject([{ layer: "effect", name: "load" }]);
+  });
+
   it("where they are in several files, each error at its place in its file", () => {
     const source = joinFiles([
       { path: "a.kumiki", text: "slot a : Int = = 1\n" },
