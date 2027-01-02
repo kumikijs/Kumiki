@@ -21,7 +21,7 @@ type-params ::= '(' identifier (',' identifier)* ')'
 type-tag   ::= 'tag' '=' text-literal
 
 type-expr  ::= base-type ('where' predicate)*
-             | variant ('|' variant)+
+             | '|'? variant ('|' variant)*
 base-type  ::= 'nominal'? atom
 atom       ::= type-name
              | type-name '(' type-expr (',' type-expr)* ')'
@@ -79,6 +79,7 @@ fn label(s: LoadState) -> Text
 - 値は、バリアントの名前（`Idle`）か、名前と値（`Loaded("本文")`）で作ります。
 - どのバリアントかを調べ、中の値を取り出すには [`match`](./expressions.md#match) を使います。
 - バリアントの名前は大文字で始めます。
+- 最初のバリアントの前にも `|` を書けるので、バリアントを 1 行ずつ並べられます。バリアントが 1 つのユニオン型には、この `|` が必要です（`type Id = | Only(Int)`）。
 - `Int | Text` と書くと、`Int` と `Text` という名前のバリアントになります。「整数か文字列」を表すには `Number(Int) | Word(Text)` のように名前を付けます。
 - 1 つのユニオン型に、同じ名前のバリアントは 2 回書けません（[E0008](../errors/program.md#e0008)）。別のユニオン型となら、名前が重なってもかまいません。どちらの値になるかは、値を書いた場所の型で決まります。
 

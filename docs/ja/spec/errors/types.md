@@ -21,7 +21,7 @@ type B = A
 slot user : Optoin(Text) = None
 ```
 
-**直し方**: 綴りを直すか、[`type`](../language/types.md) を定義します。定義しなくても使える型は、[型の一覧](../stdlib/types.md)にあります。
+**直し方**: 綴りを直すか、[`type`](../language/types.md) を定義します。`String` は、Kumiki では [`Text`](../tools/fix.md#other-names) です。定義しなくても使える型は、[型の一覧](../stdlib/types.md)にあります。
 
 ## E0201 `type-mismatch` {#e0201}
 

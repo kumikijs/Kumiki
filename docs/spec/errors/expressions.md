@@ -207,7 +207,7 @@ fn taxed(price: Float) -> Float = price * rate
 
 **Fix**: Pass the value as an argument: `fn taxed(price: Float, rate: Float)`. Move an `emit` into a [`reducer`](../language/reducers.md).
 
-## E0801 `unimplemented-method` {#e0801}
+## E0801 `undef-method` {#e0801}
 
 A method is called that no type has. A method that only another type has is [E0108](#e0108).
 
@@ -217,7 +217,7 @@ slot names : List(Text) = []
 fn pick(names: List(Text)) -> List(Text) = names.fitler($1 != "")
 ```
 
-**Fix**: Use a method from [Collections](../stdlib/collections.md) or [Values](../stdlib/values.md).
+**Fix**: Write the method that the message names, or one from [Collections](../stdlib/collections.md) or [Values](../stdlib/values.md). [Some methods of other languages](../tools/fix.md#other-names) have another name: `.toUpperCase()` is `.upper`.
 
 ## E0802 `unimplemented-function` {#e0802}
 

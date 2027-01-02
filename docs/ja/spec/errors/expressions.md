@@ -207,7 +207,7 @@ fn taxed(price: Float) -> Float = price * rate
 
 **直し方**: `fn taxed(price: Float, rate: Float)` のように、値を引数で渡します。`emit` は [`reducer`](../language/reducers.md) に移します。
 
-## E0801 `unimplemented-method` {#e0801}
+## E0801 `undef-method` {#e0801}
 
 どの型にも無いメソッドを呼んでいます。ほかの型にだけあるメソッドは [E0108](#e0108) になります。
 
@@ -217,7 +217,7 @@ slot names : List(Text) = []
 fn pick(names: List(Text)) -> List(Text) = names.fitler($1 != "")
 ```
 
-**直し方**: [コレクション](../stdlib/collections.md)か[値](../stdlib/values.md)にあるメソッドを使います。
+**直し方**: メッセージが示すメソッドか、[コレクション](../stdlib/collections.md)や[値](../stdlib/values.md)にあるメソッドを書きます。`.toUpperCase()` が `.upper` であるように、[ほかの言語と名前の違うメソッド](../tools/fix.md#other-names)があります。
 
 ## E0802 `unimplemented-function` {#e0802}
 

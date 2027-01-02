@@ -108,6 +108,8 @@ This specification gives syntax in EBNF, with these symbols.
 | `( … )` | Groups its contents into one |
 | `; …` | A comment, to the end of the line |
 
+Where items are separated by `,`, a `,` may follow the last one too. The syntax leaves it out. A `,` with no item before it, as in `[1,,2]`, is [E0000](../errors/program.md#e0000).
+
 These names stand for the same thing in every section.
 
 | Name | Stands for | Defined in |

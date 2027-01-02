@@ -62,7 +62,7 @@ position   ::= (file ':')? line ':' column
 | `line` `col` | 行と列。1 から数える |
 | `definition` | その場所を含む定義。[`<層>.<名前>`](../tools/editing.md) で表す。定義の外では、このフィールドは無い |
 
-コードによっては、メッセージにある名前や位置を持つフィールドも付きます。
+コードによっては、メッセージにある名前や位置を持つフィールドも付きます。`didYouMean` は、綴りの違う名前が指していると考えられる名前です。
 
 ## 11.1.3 コードの一覧 {#codes}
 
@@ -183,7 +183,7 @@ position   ::= (file ':')? line ':' column
 | [E0716](./tests.md#e0716) | `test-event-mismatch` | `test` |
 | [E0717](./tests.md#e0717) | `test-expect-conflict` | `test` |
 | [E0718](./tests.md#e0718) | `test-expects-nothing` | `test` |
-| [E0801](./expressions.md#e0801) | `unimplemented-method` | 名前と式 |
+| [E0801](./expressions.md#e0801) | `undef-method` | 名前と式 |
 | [E0802](./expressions.md#e0802) | `unimplemented-function` | 名前と式 |
 | [E0803](./types.md#e0803) | `unimplemented-refinement` | 型と値 |
 | [E0804](./types.md#e0804) | `refinement-args-invalid` | 型と値 |

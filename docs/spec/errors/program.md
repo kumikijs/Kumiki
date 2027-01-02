@@ -10,7 +10,7 @@ The program does not follow the syntax. The message says what was expected at th
 slot count Int = 0
 ```
 
-**Fix**: Correct the text at the position. The `EBNF` of each definition is in its page of the specification, and the notation in [Notation](../language/program.md#notation).
+**Fix**: Correct the text at the position. When the message asks whether a string lacks its closing quote, look at that string first: a missing `"` moves the error far down. The `EBNF` of each definition is in its page of the specification, and the notation in [Notation](../language/program.md#notation).
 
 ## E0002 `duplicate-timer-name` {#e0002}
 

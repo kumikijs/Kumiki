@@ -62,7 +62,7 @@ A program that cannot be read at all has one diagnostic, [E0000](./program.md#e0
 | `line` `col` | The position, counted from 1 |
 | `definition` | The definition that contains the position, as [`<layer>.<name>`](../tools/editing.md). Absent outside of any definition |
 
-Some codes have further fields with the names or the positions in the message.
+Some codes have further fields with the names or the positions in the message. `didYouMean` has the names that a misspelled one may stand for.
 
 ## 11.1.3 Codes {#codes}
 
@@ -183,7 +183,7 @@ Some codes have further fields with the names or the positions in the message.
 | [E0716](./tests.md#e0716) | `test-event-mismatch` | `test` |
 | [E0717](./tests.md#e0717) | `test-expect-conflict` | `test` |
 | [E0718](./tests.md#e0718) | `test-expects-nothing` | `test` |
-| [E0801](./expressions.md#e0801) | `unimplemented-method` | Names and Expressions |
+| [E0801](./expressions.md#e0801) | `undef-method` | Names and Expressions |
 | [E0802](./expressions.md#e0802) | `unimplemented-function` | Names and Expressions |
 | [E0803](./types.md#e0803) | `unimplemented-refinement` | Types and Values |
 | [E0804](./types.md#e0804) | `refinement-args-invalid` | Types and Values |

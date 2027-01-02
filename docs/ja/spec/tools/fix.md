@@ -24,7 +24,8 @@ error E0103 undef-ref at 3:29: Reference to undefined name "tods"
 
 | コード | 修正 |
 |---|---|
-| E0102 E0103 E0104 E0105 E0106 E0107 E0116 E0117 E0118 E0209 E0211 E0216 | 定義にある[最も近い名前](#close-name)に変える |
+| E0102 E0103 E0104 E0105 E0106 E0107 E0108 E0116 E0117 E0118 E0209 E0211 E0216 E0801 | 定義にある[最も近い名前](#close-name)に変える |
+| E0103 E0105 E0108 E0117 E0801 | [ほかの言語での名前](#other-names)を、Kumiki での名前に変える |
 | E0119 | `$route` を `route` に変える |
 | E0129 | `button` などの要素の `text=` を、表示される位置に移す。または、表示されないものを取り除く |
 | E0218 | `Map` には `.keys`、`Set` には `.to-list` を付ける |
@@ -38,6 +39,95 @@ error E0103 undef-ref at 3:29: Reference to undefined name "tods"
 ### 最も近い名前 {#close-name}
 
 追加、削除、変更した文字が 2 文字以内か、名前の長さの 4 分の 1 以内のとき、近い名前とみなします。同じ近さの名前が 2 つあるときは直さず、両方を表示します。
+
+`tile`、型、フィールド、メソッドの名前では、違う文字が 3 分の 1 以内のときか、文字の順番だけが違うときに、近い名前とみなします。大文字と小文字、`-`、`_` だけの違いは数えません。たとえば、`startsWith` は `starts-with` とみなします。
+
+### ほかの言語での名前 {#other-names}
+
+次の名前を書くと、Kumiki での名前がメッセージに示され、修正もその名前に変えます。ここでも、大文字と小文字、`-`、`_` の違いは数えません。
+
+<!-- names:start -->
+
+| 書いた名前 | Kumiki での名前 |
+|---|---|
+| `.toLowerCase` `.toLower` `.lowercase` `.downcase` | `.lower` |
+| `.toUpperCase` `.toUpper` `.uppercase` `.upcase` | `.upper` |
+| `.hasPrefix` | `.starts-with` |
+| `.hasSuffix` | `.ends-with` |
+| `.strip` | `.trim` |
+| `.substring` `.substr` | `.slice` |
+| `.toString` `.toText` `.str` | `.show` |
+| `.toNumber` | `.parse-int` `.parse-float` |
+| `.toInt` | `.to-int` `.parse-int` |
+| `.toFloat` | `.to-float` `.parse-float` |
+| `.encodeURIComponent` | `.url-encode` |
+| `.append` `.pushBack` | `.push` |
+| `.unshift` `.pushFront` | `.prepend` |
+| `.extend` `.concatenate` | `.concat` |
+| `.reduce` `.foldl` `.foldLeft` `.inject` | `.fold` |
+| `.includes` `.include` `.contains` `.has` `.member` | `.contains` `.has` |
+| `.first` | `.head` |
+| `.rest` | `.tail` |
+| `.distinct` `.uniq` `.dedupe` | `.unique` |
+| `.count` `.len` `.length` `.size` | `.length` `.size` |
+| `.toArray` `.collect` | `.to-list` |
+| `.andThen` `.chain` `.bind` | `.flat-map` |
+| `.set` `.put` | `.insert` |
+| `.delete` `.del` | `.remove` |
+| `.intersection` | `.intersect` |
+| `.difference` | `.diff` |
+| `.unwrap` `.unwrapOr` `.getOrElse` `.orElse` `.valueOr` `.withDefault` | `.get-or` |
+| `.unwrapErr` | `.get-err` |
+| `.isPresent` `.isJust` | `.is-some` |
+| `.isAbsent` `.isNothing` | `.is-none` |
+| `.any` `.some` `.exists` | `.find(…).is-some` |
+| `.every` `.all` | `.find(!(…)).is-none` |
+| `.take` | `.slice(0, n)` |
+| `.drop` `.skip` | `.slice(n)` |
+| `String` `Str` | `Text` |
+| `Boolean` | `Bool` |
+| `Integer` `Long` | `Int` |
+| `Double` `Decimal` | `Float` |
+| `Number` | `Int` `Float` |
+| `Void` | `Unit` |
+| `Array` `Vec` `Vector` `Seq` | `List` |
+| `Dict` `Dictionary` `HashMap` | `Map` |
+| `HashSet` | `Set` |
+| `Maybe` `Optional` | `Option` |
+| `Either` | `Result` |
+| `Date` `DateTime` `Timestamp` `Instant` | `Time` |
+| `checkbox` | `check` |
+| `div` `container` `view` `wrapper` | `box` |
+| `col` `vstack` | `column` |
+| `hstack` | `row` |
+| `section` `header` `footer` `main` `nav` `aside` `article` | `region` |
+| `hr` `separator` | `divider` |
+| `p` `span` `paragraph` | `text` |
+| `h1` `h2` `h3` `h4` `h5` `h6` `title` | `heading` |
+| `a` `anchor` | `link` |
+| `img` `picture` | `image` |
+| `btn` | `button` |
+| `textfield` `textinput` `textbox` | `input` |
+| `dropdown` `combobox` | `select` |
+| `toggle` | `switch` |
+| `range` | `slider` |
+| `ul` `ol` | `list` |
+| `li` | `list-item` |
+| `thead` | `table-head` |
+| `tbody` | `table-body` |
+| `tr` | `table-row` |
+| `td` `th` | `table-cell` |
+| `dialog` | `modal` |
+| `sheet` `sidebar` | `drawer` |
+| `snackbar` | `toast` |
+| `accordion` `disclosure` | `details` |
+| `loader` `loading` | `spinner` |
+| `outlet` `routerOutlet` | `route-outlet` |
+| `none` `nothing` `nil` | `None` |
+
+<!-- names:end -->
+
+右の列に名前が 2 つあるときは、値の型が持つものを使います。式は示すだけで、書き換えません。`.unwrap()` に対する `.get-or` のように、書いたものと違う引数を取るメソッドも同じです。
 
 ## 9.3.2 失敗したテストからの修正 {#auto-patch}
 

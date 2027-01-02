@@ -42,6 +42,7 @@ statement   ::= path ':=' expr
               | 'for' identifier 'in' expr body
               | 'stop-timer' '(' identifier ')'
               | 'panic' '(' expr ')'
+              | '{' statements? '}'
               | '(' ')'
 body        ::= '{' statements? '}' | statements
 path        ::= identifier ('.' name | '[' expr ']')*
@@ -130,6 +131,7 @@ reducer delete
 | `for id in ids { … }` | `List` の要素ごとに繰り返す（`List` でないと [E0218](../errors/expressions.md#e0218)） |
 | `stop-timer(tick)` | 名前を付けた[タイマー](../lifecycle/events.md#timer)を止める |
 | `panic("…")` | [パニック](../lifecycle/errors.md#panic)を起こす |
+| `{ … }` | 中の文を実行する。`let` の名前は `}` まで使える |
 | `()` | 何もしない |
 
 `then`、`else`、`->`、`for` の後に文を 2 つ以上書くときは、`{ }` で囲みます。

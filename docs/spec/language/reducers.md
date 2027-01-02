@@ -42,6 +42,7 @@ statement   ::= path ':=' expr
               | 'for' identifier 'in' expr body
               | 'stop-timer' '(' identifier ')'
               | 'panic' '(' expr ')'
+              | '{' statements? '}'
               | '(' ')'
 body        ::= '{' statements? '}' | statements
 path        ::= identifier ('.' name | '[' expr ']')*
@@ -130,6 +131,7 @@ Statements run from top to bottom. A newline or a `;` separates them.
 | `for id in ids { … }` | Repeats for each element of a `List` ([E0218](../errors/expressions.md#e0218) for anything else) |
 | `stop-timer(tick)` | Stops a named [timer](../lifecycle/events.md#timer) |
 | `panic("…")` | Raises a [panic](../lifecycle/errors.md#panic) |
+| `{ … }` | Runs the statements inside. A name from a `let` ends at the `}` |
 | `()` | Does nothing |
 
 Put `{ }` around two or more statements after `then`, `else`, `->` or `for`.

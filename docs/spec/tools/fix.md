@@ -24,7 +24,8 @@ A repair that would add an error is not written. A warning is repaired only when
 
 | Code | Repair |
 |---|---|
-| E0102 E0103 E0104 E0105 E0106 E0107 E0116 E0117 E0118 E0209 E0211 E0216 | Changes the name to [the closest one](#close-name) that is defined |
+| E0102 E0103 E0104 E0105 E0106 E0107 E0108 E0116 E0117 E0118 E0209 E0211 E0216 E0801 | Changes the name to [the closest one](#close-name) that is defined |
+| E0103 E0105 E0108 E0117 E0801 | Changes [a name of another language](#other-names) to the one it has in Kumiki |
 | E0119 | Changes `$route` to `route` |
 | E0129 | Moves the `text=` of an element such as `button` to the place where it is shown, or removes what is not shown |
 | E0218 | Adds `.keys` to a `Map`, and `.to-list` to a `Set` |
@@ -38,6 +39,95 @@ Each code is defined in [Error Codes](../errors/diagnostics.md#codes).
 ### The Closest Name {#close-name}
 
 A name is close when at most 2 letters, or at most a quarter of its letters, are added, removed or changed. When two names are equally close, nothing is repaired, and both are printed.
+
+For a `tile`, a type, a field and a method, a name is closer: at most a third of its letters differ, or its letters are in another order. A difference in case, `-` or `_` alone does not count, so `startsWith` is `starts-with`.
+
+### Names of Other Languages {#other-names}
+
+These names are answered by what they are called in Kumiki, in the message and by the repair. Case, `-` and `_` do not count here either.
+
+<!-- names:start -->
+
+| Written | In Kumiki |
+|---|---|
+| `.toLowerCase` `.toLower` `.lowercase` `.downcase` | `.lower` |
+| `.toUpperCase` `.toUpper` `.uppercase` `.upcase` | `.upper` |
+| `.hasPrefix` | `.starts-with` |
+| `.hasSuffix` | `.ends-with` |
+| `.strip` | `.trim` |
+| `.substring` `.substr` | `.slice` |
+| `.toString` `.toText` `.str` | `.show` |
+| `.toNumber` | `.parse-int` `.parse-float` |
+| `.toInt` | `.to-int` `.parse-int` |
+| `.toFloat` | `.to-float` `.parse-float` |
+| `.encodeURIComponent` | `.url-encode` |
+| `.append` `.pushBack` | `.push` |
+| `.unshift` `.pushFront` | `.prepend` |
+| `.extend` `.concatenate` | `.concat` |
+| `.reduce` `.foldl` `.foldLeft` `.inject` | `.fold` |
+| `.includes` `.include` `.contains` `.has` `.member` | `.contains` `.has` |
+| `.first` | `.head` |
+| `.rest` | `.tail` |
+| `.distinct` `.uniq` `.dedupe` | `.unique` |
+| `.count` `.len` `.length` `.size` | `.length` `.size` |
+| `.toArray` `.collect` | `.to-list` |
+| `.andThen` `.chain` `.bind` | `.flat-map` |
+| `.set` `.put` | `.insert` |
+| `.delete` `.del` | `.remove` |
+| `.intersection` | `.intersect` |
+| `.difference` | `.diff` |
+| `.unwrap` `.unwrapOr` `.getOrElse` `.orElse` `.valueOr` `.withDefault` | `.get-or` |
+| `.unwrapErr` | `.get-err` |
+| `.isPresent` `.isJust` | `.is-some` |
+| `.isAbsent` `.isNothing` | `.is-none` |
+| `.any` `.some` `.exists` | `.find(…).is-some` |
+| `.every` `.all` | `.find(!(…)).is-none` |
+| `.take` | `.slice(0, n)` |
+| `.drop` `.skip` | `.slice(n)` |
+| `String` `Str` | `Text` |
+| `Boolean` | `Bool` |
+| `Integer` `Long` | `Int` |
+| `Double` `Decimal` | `Float` |
+| `Number` | `Int` `Float` |
+| `Void` | `Unit` |
+| `Array` `Vec` `Vector` `Seq` | `List` |
+| `Dict` `Dictionary` `HashMap` | `Map` |
+| `HashSet` | `Set` |
+| `Maybe` `Optional` | `Option` |
+| `Either` | `Result` |
+| `Date` `DateTime` `Timestamp` `Instant` | `Time` |
+| `checkbox` | `check` |
+| `div` `container` `view` `wrapper` | `box` |
+| `col` `vstack` | `column` |
+| `hstack` | `row` |
+| `section` `header` `footer` `main` `nav` `aside` `article` | `region` |
+| `hr` `separator` | `divider` |
+| `p` `span` `paragraph` | `text` |
+| `h1` `h2` `h3` `h4` `h5` `h6` `title` | `heading` |
+| `a` `anchor` | `link` |
+| `img` `picture` | `image` |
+| `btn` | `button` |
+| `textfield` `textinput` `textbox` | `input` |
+| `dropdown` `combobox` | `select` |
+| `toggle` | `switch` |
+| `range` | `slider` |
+| `ul` `ol` | `list` |
+| `li` | `list-item` |
+| `thead` | `table-head` |
+| `tbody` | `table-body` |
+| `tr` | `table-row` |
+| `td` `th` | `table-cell` |
+| `dialog` | `modal` |
+| `sheet` `sidebar` | `drawer` |
+| `snackbar` | `toast` |
+| `accordion` `disclosure` | `details` |
+| `loader` `loading` | `spinner` |
+| `outlet` `routerOutlet` | `route-outlet` |
+| `none` `nothing` `nil` | `None` |
+
+<!-- names:end -->
+
+Where the right side has two names, the one that the type of the value has is taken. An expression is shown and not written, and so is a method that takes other arguments than the ones given, as `.get-or` does for `.unwrap()`.
 
 ## 9.3.2 Repair from a Failed Test {#auto-patch}
 
