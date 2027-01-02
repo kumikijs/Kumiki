@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
-import type { RegisteredCapabilities } from "@kumikijs/compiler";
+import { BUILTIN_EFFECTS, type RegisteredCapabilities } from "@kumikijs/compiler";
 import { parseEpisodeLogText, readProgram } from "@kumikijs/compiler/node";
 import {
   type EnvDrift,
   type EpisodeLogEntry,
   type EpisodeMockPolicy,
+  noEffectNamed,
   type ReplayEvent,
   replayEpisodes,
 } from "@kumikijs/runtime";
@@ -191,6 +192,16 @@ export async function replayCmd(
   const { app, warnings } = await compileForLoad(source, capabilities, { sourcePath: kumikiPath });
   printWarnings(source, warnings);
 
+  const mocked = Object.keys(opts.mocks);
+  const effects = new Set([...Object.keys(app.effects), ...BUILTIN_EFFECTS.keys()]);
+  const unknown = mocked.filter((name) => !effects.has(name));
+  if (unknown.length > 0) {
+    for (const name of unknown) {
+      console.error(`invalid --mock '${name}': the program has ${noEffectNamed(name, effects)}`);
+    }
+    process.exit(2);
+  }
+
   const raw = readFileSync(opts.fromLog, "utf8");
   let parsed: EpisodeLogEntry[];
   try {
@@ -209,6 +220,7 @@ export async function replayCmd(
     }
   }
 
+  const started = new Set<string>();
   const report = replayEpisodes({
     app: {
       live: app.live,
@@ -222,6 +234,7 @@ export async function replayCmd(
     mocks: opts.mocks,
     ...(opts.untilStep !== undefined ? { untilStep: opts.untilStep } : {}),
     observer: (ev) => {
+      if (ev.kind === "effect-start" || ev.kind === "effect-skip") started.add(ev.name);
       const formatted = formatEvent(ev);
       if (formatted !== null) console.log(formatted);
       return "continue";
@@ -262,6 +275,10 @@ export async function replayCmd(
       .map((m) => `${m.episodeId}: ${m.effect}`)
       .join(", ");
     console.log(`from-log results missing: ${formatted}`);
+  }
+  const unused = mocked.filter((name) => !started.has(name));
+  if (unused.length > 0) {
+    console.log(`--mock of an effect that no replayed step started: ${unused.join(", ")}`);
   }
   if (report.takenAsRecorded.length > 0) {
     console.log(`taken as recorded: ${report.takenAsRecorded.join(", ")}`);

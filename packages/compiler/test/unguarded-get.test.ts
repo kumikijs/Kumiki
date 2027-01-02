@@ -282,7 +282,7 @@ tile Shell sub-routes={"/a/name" -> Name} = ${body}`,
     it.each([
       "when(user.is-some, route-outlet())",
       'if user.is-some then column(Frame) else text("log in")',
-      'match user | Some(_) -> route-outlet() | None -> text("log in")',
+      'match user with | Some(_) -> route-outlet() | None -> text("log in")',
       "column(Gate)",
       "column(Gated(user.is-some))",
     ])("is answered by a check around the outlet, as in %s", (body) => {

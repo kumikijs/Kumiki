@@ -118,7 +118,7 @@ export {
   type UnmatchableCancel,
   userPanicInfo,
 } from "./core.ts";
-export { type DispatchTarget, dispatchFault } from "./dispatch-check.ts";
+export { type DispatchTarget, dispatchFault, noEffectNamed } from "./dispatch-check.ts";
 export { installConfirm } from "./effects-confirm.ts";
 export { readJson } from "./effects-decode.ts";
 export { clipboardWrite, geoRead } from "./effects-device.ts";
