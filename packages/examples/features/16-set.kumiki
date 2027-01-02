@@ -1,0 +1,22 @@
+# Feature: a Set, whose members are in it or not. `.toggle` puts one in or takes it out, and `.has`
+# asks.
+
+type Tag = nominal Text where nonempty
+
+slot selected : Set(Tag) = {}
+
+reducer toggleA on=ui.click(TagA) do= selected := selected.toggle("urgent")
+reducer toggleB on=ui.click(TagB) do= selected := selected.toggle("bug")
+
+tile TagA = button(text="urgent", onClick=toggleA) {
+              variant: if selected.has("urgent") then "primary" else "ghost"}
+tile TagB = button(text="bug", onClick=toggleB) {
+              variant: if selected.has("bug") then "primary" else "ghost"}
+tile App = column(
+             text("selected: " + selected.size.show),
+             row(TagA, TagB) {gap: "sm"})
+
+app SetFeature
+    caps   = []
+    routes = {"/" -> App}
+    init   = []

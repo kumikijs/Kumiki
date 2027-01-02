@@ -418,7 +418,7 @@ app Search caps=[http.get] routes={"/" -> Home} init=[]
 - A search sent with `http.post` counts as a write. Its reducer tells an older answer by the input it was sent with: `reducer shown on=search.ok($text, $q) do= if $q == query then found := $text`.
 - Writes whose order matters take `queue`. Two debounced writes that are both under way reach the server in no order Kumiki can promise.
 
-Working example: [361-debounced-search](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/361-debounced-search.kumiki).
+Working example: [82-debounced-search](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/82-debounced-search.kumiki).
 
 ---
 
@@ -735,7 +735,7 @@ tile TodoRow in=Todo = row(
 - A reducer reads what it has already written. On the line after `draft := ""`, `draft` is `""`, so the text is taken into a `let` first, and the row and the request both hold it.
 - A save that fails leaves its row in the list, marked, with a button that sends it again. However many fail at once, no text is lost, and the field is left to what is being typed in it.
 
-Working example: [340-optimistic-update](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/340-optimistic-update.kumiki).
+Working example: [85-optimistic-update](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/85-optimistic-update.kumiki).
 
 ### 6.8.4 When a Stored Type Changes
 

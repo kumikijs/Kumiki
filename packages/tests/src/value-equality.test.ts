@@ -6,7 +6,7 @@ import { freshRoot } from "./helpers/dom.ts";
 import { loadSource } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
 
-const EXAMPLE = feature("122-value-equality");
+const EXAMPLE = feature("12-value-equality");
 
 const DEFS = `type Pt   = {x: Int, y: Int}
 type Role = Admin | Editor | Viewer

@@ -1,0 +1,50 @@
+# Feature: `fmt(template, …)` puts its arguments in the places the template names, `{0}` the first.
+#
+# An index may come twice and in any order, and an argument is written as `+` writes it. An index
+# past the last argument stays as it is written, an argument no index names is left out, and a brace
+# around anything else is text. There is no escape.
+#
+# A literal template that disagrees with its arguments is a warning of `check`, W0214. A template held
+# in a slot is known only as it runs, so nothing warns of that one.
+
+slot who      : Text = "Ada"
+slot unread   : Int  = 3
+
+slot template : Text = "{0} {1}"
+
+slot greeting : Text = ""
+slot reordered: Text = ""
+slot rendered : Text = ""
+slot missing  : Text = ""
+slot extra    : Text = ""
+slot literal  : Text = ""
+
+reducer render on=ui.click(RenderBtn)
+    do= greeting  := fmt("Hello {0}, you have {1}", who, unread)
+        reordered := fmt("{1} {0} {1}", "a", "b")
+        rendered  := fmt("{0} and {1}", unread, true)
+        # No argument for `{1}`, which stays as it is.
+        missing   := fmt(template, "a")
+        # No place for "c", which is left out.
+        extra     := fmt(template, "a", "b", "c")
+        # In `{{0}}` the inner `{0}` is a place and the braces around it are text.
+        literal   := fmt("{} {a} {{0}}", "x")
+
+tile RenderBtn = button(text="render", onClick=render)
+
+tile App
+    = column(
+        heading("string formatting"),
+        RenderBtn,
+        text("greeting=" + greeting),
+        text("reordered=" + reordered),
+        text("rendered=" + rendered),
+        text("missing=" + missing),
+        text("extra=" + extra),
+        text("literal=" + literal))
+      {pad: "lg", gap: "md"}
+
+app StringFormatting
+    caps   = []
+    routes = {"/" -> App}
+    init   = []

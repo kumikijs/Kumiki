@@ -5,7 +5,7 @@ import { click, followLink, freshRoot, mountApp, mountExample } from "./helpers/
 import { loadApp, loadSource } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
 
-const EXAMPLE = feature("460-page-titles");
+const EXAMPLE = feature("72-page-titles");
 
 describe("the title of a page", () => {
   it("names the document over app.meta, and follows the route and the state", async () => {

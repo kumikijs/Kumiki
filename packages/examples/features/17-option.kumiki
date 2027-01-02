@@ -1,0 +1,47 @@
+# Feature: an Option, a value that may not be there.
+#
+# `match` answers for both cases, and `.map(…)` with `.get-or(default)` does where one of them is
+# only a default. Writing through `.get`, in a reducer or a `bind=`, changes what a `Some` holds and
+# does nothing to a `None`. Reading `.get` of a `None` panics, so `like` is reachable only from the
+# editor, which is drawn while there is a draft.
+
+slot draft   : Option({title: Text, likes: Int}) = None
+slot touches : Int = 0
+
+reducer start on=ui.click(StartBtn) do= draft := Some({title: "untitled", likes: 0})
+reducer clear on=ui.click(ClearBtn) do= draft := None
+
+# The write to `draft` is skipped while it is `None`. The batch goes on, so `touches` is written.
+reducer touch on=ui.click(TouchBtn)
+    do= draft.get.title := "touched"
+        touches := touches + 1
+
+reducer like on=ui.click(LikeBtn) do= draft.get.likes := draft.get.likes + 1
+
+tile StartBtn   = button(text="start")
+tile ClearBtn   = button(text="clear")
+tile TouchBtn   = button(text="touch")
+tile LikeBtn    = button(text="like")
+tile TitleInput = input(bind=draft.get.title, id="title", aria-label="Title")
+
+tile Editor
+    = column(
+        TitleInput,
+        LikeBtn,
+        text("title: " + draft.get.title),
+        text("likes: " + draft.get.likes.show))
+
+tile App
+    = column(
+        heading(draft.map($1.title).get-or("Nothing started")),
+        row(StartBtn, ClearBtn, TouchBtn) {gap: "sm"},
+        text("touches: " + touches.show),
+        match draft with
+          | None    -> text("no draft")
+          | Some(_) -> Editor)
+      {pad: "lg", gap: "md"}
+
+app OptionFeature
+    caps   = []
+    routes = {"/" -> App}
+    init   = []

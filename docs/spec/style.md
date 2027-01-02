@@ -316,7 +316,7 @@ row(Logo, Menu {hidden: {base: true, md: false}}, MenuButton {hidden: {md: true}
 
 The tile stays in the tree: it is still rendered, its element keeps what the reader typed in it, and it is laid out as it was once it is shown again. In an `overlay` the layer that holds it goes too, so the pointer reaches what is under it. To leave a tile out of the page, use `when` or `if`.
 
-Working example: [360-shown-by-width](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/360-shown-by-width.kumiki).
+Working example: [59-shown-by-width](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/59-shown-by-width.kumiki).
 
 ---
 
@@ -397,7 +397,7 @@ button(text="Save", disabled=saving) {
 
 The other four are the state's style whatever expression gives the block, such as a call of a `fn` that returns a record. A value that is no block styles nothing. On a builtin it is [E0201](./errors.md#e0201-type-mismatch), unless a reducer reads the prop as `$el.<prop>`: `row(…) {active: t.id == current}` is then data. `checked` on a `check`, `switch` or `radio` is E0201 either way, since a reducer reads there whether the box is ticked, not the prop. At a user tile's call site such a value is data too, and the style its root has for the state stays.
 
-Working example: [457-state-styles](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/457-state-styles.kumiki).
+Working example: [57-state-styles](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/57-state-styles.kumiki).
 
 ---
 

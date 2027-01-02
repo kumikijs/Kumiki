@@ -1,0 +1,66 @@
+# Feature: the controls that choose, each bound to a slot.
+#
+# `check` and `switch` bind a `Bool`. `radio(group=…, bind=…, value=V)` binds one value of a union,
+# and `select(bind=…, options=…)` all of them: what is chosen writes its `value` to the slot
+# unchanged, so a `value` has the slot's type. `{label: "Team", value: "team"}` on `plan : Plan` is
+# E0201 (`Expected Plan but got Text`).
+#
+# A `bind` takes a path into a record too: `bind=prefs.news` writes that field and leaves the others
+# alone. The control writes its slot before its own `onClick` or `onChange` runs, so `noteNews` reads
+# the new value, and a handler that inverted the slot would undo the click.
+
+type Filter = All | Active | Done
+type Size   = Small | Large
+type Plan   = Free | Team | Company
+type Prefs  = {news: Bool, size: Size}
+
+slot agreed : Bool   = true
+slot lit    : Bool   = false
+slot filter : Filter = Done
+slot prefs  : Prefs  = {news: false, size: Large}
+slot plan   : Plan   = Team
+slot seen   : Bool   = false
+
+tile ResetBtn = button(text="reset") {id: "reset"}
+
+reducer reset
+    on=ui.click(ResetBtn)
+    do= agreed := true
+        lit := false
+        filter := Done
+        prefs := {news: false, size: Large}
+        plan := Team
+
+tile NewsCheck = check(bind=prefs.news, onClick=noteNews, label="News") {id: "news"}
+
+reducer noteNews on=ui.click(NewsCheck) do= seen := prefs.news
+
+fn plans() -> List({label: Text, value: Plan})
+   = [{label: "Free",    value: Free},
+      {label: "Team",    value: Team},
+      {label: "Company", value: Company}]
+
+tile App = column(
+    check(bind=agreed, label="I agree to the terms") {id: "agree"},
+    button(text="Continue") {disabled: not agreed},
+    switch(bind=lit, label="Light") {id: "sw"},
+    radio(group="filter", bind=filter, value=All)    {label: "All", id: "rAll"},
+    radio(group="filter", bind=filter, value=Active) {label: "Active", id: "rActive"},
+    radio(group="filter", bind=filter, value=Done)   {label: "Done", id: "rDone"},
+    NewsCheck,
+    radio(group="size", bind=prefs.size, value=Small) {label: "Small", id: "sSmall"},
+    radio(group="size", bind=prefs.size, value=Large) {label: "Large", id: "sLarge"},
+    select(bind=plan, options=plans(), id="plan", aria-label="Plan"),
+    ResetBtn,
+    text("agreed=" + agreed.show),
+    text("lit=" + lit.show),
+    text("filter=" + filter.show),
+    text("prefs=" + prefs.news.show + "/" + prefs.size.show),
+    text("seen=" + seen.show),
+    text("plan=" + plan.show))
+  {pad: "lg", gap: "sm"}
+
+app ChoiceControls
+    caps   = []
+    routes = {"/" -> App}
+    init   = []

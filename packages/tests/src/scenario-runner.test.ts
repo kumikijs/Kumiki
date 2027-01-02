@@ -41,7 +41,7 @@ describe("scenario runner", () => {
   });
 
   it("answers a manifest-registered custom effect from the scenario's script", async () => {
-    const app = await loadApp(feature("27-custom-capability"));
+    const app = await loadApp(feature("91-custom-capability"));
     const report = await runScenario(app, freshRoot(), {
       steps: [
         { do: { clickText: "Track" }, expect: { noErrors: true, state: { sent: 1 } } },
@@ -75,7 +75,7 @@ tile App = column(B, text(first.show), text(last.show))
 });
 
 describe("errorIncludes", () => {
-  const atomicity = feature("63-reducer-batch-atomicity");
+  const atomicity = feature("03-reducer-batch-atomicity");
 
   const toCeiling = [
     { do: { clickText: "bump" } },
@@ -173,7 +173,7 @@ describe("a step cannot drive a control the platform refuses", () => {
 
 describe("a debounced effect", () => {
   it("runs the textarea's ui.input reducer and rides the episode that started it", async () => {
-    const app = await loadApp(feature("20-effect-storage"));
+    const app = await loadApp(feature("86-browser-storage"));
     const logger = createEpisodeLogger({ memoryMax: 20 });
     const report = await runScenario(
       app,

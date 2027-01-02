@@ -12,7 +12,7 @@
 
 1 ファイル 1 機能です（複数ファイルのプログラムを示す例だけは 1 ディレクトリ）。言語の各要素を、それだけに集中した最小のアプリで示します。「この構文はどう書くのか」にすぐ答えるためのカタログです。
 
-ファイル名の先頭には、ファイルごとに異なる番号が付きます。[playground](../../docs/ja/guide/playground.md) はこの番号の順に並べます。[`features/README.ja.md`](./features/README.ja.md) はトピック別に選んだ案内です。
+ファイル名の先頭には、ファイルごとに異なる番号が付きます。[playground](../../docs/ja/guide/playground.md) はこの番号の順に並べます。[`features/README.ja.md`](./features/README.ja.md) は、それぞれが何を説明するかを話題別にまとめた一覧です。
 
 ### `regressions/` — バグの再現例
 

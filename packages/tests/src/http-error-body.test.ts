@@ -7,7 +7,7 @@ import { click, mountApp, waitUntil } from "./helpers/dom.ts";
 import { type FetchCall, type FetchDouble, holdEach, stubFetch } from "./helpers/http-double.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
-const EXAMPLE = feature("229-http-error-body");
+const EXAMPLE = feature("78-http-error-body");
 
 /** A `.err` reducer that reads `$e.body` through `.is-some` and `.get-or`. */
 const PROGRAM = `slot failures : Int      = 0

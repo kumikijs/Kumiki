@@ -1,0 +1,40 @@
+# Feature: the props every tile takes, whatever it draws.
+#
+# `class`, `id`, `role`, `aria` and `test-id` are written to the element. `w`, `h`, `max-w`, `pad`,
+# `pad-x`, `gap`, `bg`, `radius` and `shadow` are its style, by the names of the theme's scale or as
+# CSS. Some tiles add their own: a `link` has `external`, a `divider` has `orientation`, and a
+# `button` has `variant` and `loading`, which shows a spinner and refuses clicks while it is true.
+
+slot name  : Text = ""
+slot busy  : Bool = false
+slot saves : Int  = 0
+
+reducer begin on=ui.click(StartBtn) do= busy  := true
+reducer save  on=ui.click(SaveBtn)  do= saves := saves + 1
+
+tile NameInput = input(id="name", bind=name, placeholder="Name")
+
+# `for` names the `id` of a control. One that names none is E0705 under `--strict-a11y`.
+tile NameField = column(
+                   label(text="Name") {for: "name"},
+                   NameInput) {gap: "xs"}
+
+tile StartBtn = button(text="start") {test-id: "start", variant: "ghost"}
+
+tile SaveBtn = button(text="save") {loading: busy, test-id: "save"}
+
+tile App = region(
+             column(
+               NameField,
+               row(StartBtn, SaveBtn) {gap: "sm", wrap: true},
+               divider() {orientation: "vertical"},
+               link(to="https://example.com", text="the docs") {external: true},
+               text("saves=" + saves.show) {class: "tally", test-id: "tally"})
+             {gap: "md", pad: "md", pad-x: "lg", w: "full", max-w: 640,
+              shadow: "sm", radius: "md"})
+           {role: "main", aria-label: "Common props"}
+
+app CommonTileProps
+    caps   = []
+    routes = {"/" -> App}
+    init   = []

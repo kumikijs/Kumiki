@@ -1,0 +1,35 @@
+# Feature: the events of a control beyond a click: a key pressed in it, the focus coming and going,
+# and the pointer moving over a tile.
+#
+# A reducer reads what the event carries from `$event`, as `$event.key` here. `ui.hover` runs once
+# each time the pointer comes in.
+
+slot lastKey      : Text = ""
+slot focusedField : Text = ""
+slot blurCount    : Int  = 0
+slot hoverHits    : Int  = 0
+slot draft        : Text = ""
+
+reducer onSearchKey on=ui.key(SearchInput)   do= lastKey := $event.key
+reducer onFocus     on=ui.focus(SearchInput) do= focusedField := "search"
+reducer onBlur      on=ui.blur(SearchInput)  do= focusedField := ""
+                                                 blurCount    := blurCount + 1
+reducer onCardHover on=ui.hover(HoverCard)   do= hoverHits := hoverHits + 1
+
+tile SearchInput = input(bind=draft, placeholder="type to log keys", aria-label="Search")
+                   {id: "search-input"}
+tile HoverCard   = box(text("hover me")) {pad: "md", bg: "surface", id: "hover-card"}
+
+tile App = column(
+             SearchInput,
+             text("last key: " + lastKey),
+             text("focus: " + (if focusedField == "" then "elsewhere" else focusedField)),
+             text("left " + blurCount.show + " time(s)"),
+             HoverCard,
+             text("hovered " + hoverHits.show + " time(s)"))
+           {pad: "lg", gap: "md"}
+
+app UiEvents
+    caps   = []
+    routes = {"/" -> App}
+    init   = []

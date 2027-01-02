@@ -1,0 +1,41 @@
+# Feature: a `property-test` holds a statement against many states instead of one.
+#
+# `for-all` draws a value for each name from its type, a `where` narrowing what is drawn, and `given`
+# puts them in the slots. `run-reducer` runs a reducer on that state, and a chain of them each on
+# what the last one left. `count` is how many cases are drawn: a whole number, 1 or more, and 100
+# where it is left out. `count = 0` would hold having checked nothing, so it is a parse error, as
+# `count = 0.5` is.
+
+slot clicks : Int = 0
+
+reducer inc on=ui.click(IncBtn) do= clicks := clicks + 1
+reducer dec on=ui.click(DecBtn) do= clicks := clicks - 1
+
+tile IncBtn = button(text="+1")
+tile DecBtn = button(text="-1")
+
+tile App = column(row(DecBtn, IncBtn) {gap: "sm"}, text("clicks=" + clicks.show)) {pad: "lg", gap: "md"}
+
+app PropertyTest
+    caps   = []
+    routes = {"/" -> App}
+    init   = []
+
+test once =
+    property-test
+        for-all   = {n: Int}
+        given     = {slots: {clicks: n}, event: {type: ui.click, target: IncBtn}}
+        invariant = run-reducer(inc).slots.clicks == n + 1
+        count     = 1
+
+test hundred =
+    property-test
+        for-all   = {n: Int}
+        given     = {slots: {clicks: n}, event: {type: ui.click, target: IncBtn}}
+        invariant = run-reducer(inc).slots.clicks == n + 1
+
+test inc-dec-roundtrips =
+    property-test
+        for-all   = {clicks: Int where between(0, 50)}
+        given     = {slots: {clicks: clicks}, event: {type: ui.click, target: IncBtn}}
+        invariant = run-reducer(inc).run-reducer(dec).slots.clicks == clicks

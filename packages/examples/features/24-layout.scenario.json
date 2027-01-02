@@ -1,0 +1,21 @@
+{
+  "steps": [
+    {
+      "label": "the layer above is there only once it is opened",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Layouts", "box"],
+        "domExcludes": ["On top of the page."]
+      }
+    },
+    {
+      "label": "and the one below stays on the page under it",
+      "do": { "clickText": "Cover it" },
+      "expect": { "noErrors": true, "domIncludes": ["Layouts", "box", "On top of the page."] }
+    },
+    {
+      "do": { "clickText": "Uncover it" },
+      "expect": { "noErrors": true, "domExcludes": ["On top of the page."] }
+    }
+  ]
+}

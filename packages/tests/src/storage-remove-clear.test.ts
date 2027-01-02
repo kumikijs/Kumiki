@@ -1,10 +1,10 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { AppShape } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { clickThrough } from "./helpers/dom.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
-const EXAMPLE = feature("130-storage-remove-clear");
+const EXAMPLE = regression("storage-remove-clear");
 
 function snapshot(storage: Storage): Record<string, string> {
   const out: Record<string, string> = {};

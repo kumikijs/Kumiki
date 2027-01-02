@@ -6,7 +6,7 @@ import { freshRoot } from "./helpers/dom.ts";
 import { loadApp } from "./helpers/load.ts";
 import { failureDetail } from "./helpers/scenario.ts";
 
-const EXAMPLE = feature("93-panic-info");
+const EXAMPLE = feature("92-panic-boundary");
 
 function rootAtHome(): HTMLElement {
   window.history.replaceState(null, "", "/");

@@ -3,7 +3,7 @@ import { runOnPage } from "@kumikijs/e2e";
 import { feature } from "@kumikijs/examples";
 import { expect, type Page, test } from "@playwright/test";
 
-const example = readFileSync(feature("458-transition-in-and-out"), "utf8");
+const example = readFileSync(feature("62-transition-in-and-out"), "utf8");
 
 async function open(page: Page, source: string): Promise<void> {
   const report = await runOnPage(page, source, {

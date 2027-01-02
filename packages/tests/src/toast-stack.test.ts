@@ -9,7 +9,7 @@ import { defined } from "./helpers/defined.ts";
 import { click, mountApp, tick, waitUntil } from "./helpers/dom.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
-const EXAMPLE = feature("285-toast-stack");
+const EXAMPLE = feature("31-toast-stack");
 
 const BESIDE_CONFIRM = `slot n : Int = 0
 reducer failed   on=ui.click(FailBtn) do= emit toast({kind: "error", text: "Save failed"})

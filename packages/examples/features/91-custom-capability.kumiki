@@ -1,0 +1,24 @@
+# Feature: a capability of the program's own, for what the standard ones do not reach.
+#
+# `kumiki.caps.json` beside this file declares `telemetry.track`. After that an effect names it as it
+# names a standard one, and a test or a scenario mocks it the same way. What it does is given by the
+# page that mounts the app, `mount(app, root, {providers: {"telemetry.track": …}})`. With no
+# provider the effect answers `.err`, which this app shows.
+
+slot sent   : Int  = 0
+slot status : Text = "idle"
+
+effect track cap=telemetry.track in={name: Text} out=Result(Unit, Text)
+
+reducer fire   on=ui.click(TrackBtn) do= emit track({name: "click"})
+reducer onSent on=track.ok(_, _)     do= sent   := sent + 1
+                                        status := "tracked"
+reducer onFail on=track.err(_, _)    do= status := "no telemetry provider"
+
+tile TrackBtn = button(text="Track", onClick=fire)
+tile App = column(heading("sent: " + sent.show), text(status), TrackBtn) {pad: "lg", gap: "md"}
+
+app CustomCapFeature
+    caps   = [telemetry.track]
+    routes = {"/" -> App}
+    init   = []

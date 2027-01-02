@@ -30,7 +30,7 @@ async function opened(
   return { app, root, shown };
 }
 
-const GUARD = feature("343-sign-in-guard");
+const GUARD = feature("71-sign-in-guard");
 const answers: Record<string, CapabilityProvider> = {
   "http.post": async () => ({ kind: "ok", value: "s-1" }),
   "http.get": async () => ({ kind: "ok", value: ["Welcome aboard"] }),

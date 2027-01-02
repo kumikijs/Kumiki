@@ -1,0 +1,23 @@
+{
+  "steps": [
+    {
+      "label": "a click on New runs both reducers that match, in the order they are written",
+      "do": { "clickText": "New" },
+      "expect": {
+        "noErrors": true,
+        "state": { "log": "hit;plain;" },
+        "domIncludes": ["hit;plain;"]
+      }
+    },
+    {
+      "label": "and the next one reads what the last one wrote",
+      "do": { "clickText": "New" },
+      "expect": { "noErrors": true, "state": { "log": "hit;plain;hit;plain;" } }
+    },
+    {
+      "label": "no reducer names the other tile",
+      "do": { "clickText": "Edit" },
+      "expect": { "noErrors": true, "state": { "log": "hit;plain;hit;plain;" } }
+    }
+  ]
+}

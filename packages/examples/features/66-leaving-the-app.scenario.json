@@ -1,0 +1,76 @@
+{
+  "steps": [
+    {
+      "label": "starts on the home page",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Home page", "left: 0", "refusal: -", "the docs", "next page"]
+      }
+    },
+    {
+      "label": "a javascript: target is refused even with external, and the refusal reaches navigate.err",
+      "do": {
+        "clickText": "Script"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": [
+          "Home page",
+          "left: 0",
+          "refusal: Error: \"javascript:\" is a scheme this runtime does not navigate to"
+        ]
+      }
+    },
+    {
+      "label": "a target on another origin without external is refused, naming its origin",
+      "do": {
+        "clickText": "Away"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": [
+          "Home page",
+          "left: 0",
+          "refusal: Error: \"https://example.com\" is outside this app; add external: true to follow it"
+        ]
+      }
+    },
+    {
+      "label": "a link to a path of the app is routed, and leaves the page",
+      "do": {
+        "clickText": "next page"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "left": 1
+        },
+        "domIncludes": ["Next page", "left home: 1"]
+      }
+    },
+    {
+      "label": "and back again",
+      "do": {
+        "clickText": "home"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Home page", "left: 1"]
+      }
+    },
+    {
+      "label": "with external, the document is handed to the browser: the router stays where it was, and nothing fails",
+      "do": {
+        "clickText": "Leave"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": [
+          "Home page",
+          "left: 1",
+          "refusal: Error: \"https://example.com\" is outside this app; add external: true to follow it"
+        ]
+      }
+    }
+  ]
+}

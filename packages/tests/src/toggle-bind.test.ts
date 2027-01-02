@@ -6,7 +6,7 @@ import { click, mountApp } from "./helpers/dom.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
 
-const example = feature("132-toggle-bind");
+const example = feature("42-choice-controls");
 
 afterEach(() => {
   document.body.replaceChildren();

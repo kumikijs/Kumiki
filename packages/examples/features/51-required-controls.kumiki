@@ -1,0 +1,58 @@
+# Feature: `required` on each control that can be empty, the limits of an `input`, and
+# `auto-focus`, on a page and in a `modal` that opens over it.
+#
+# A form with no `novalidate=true` is validated by the browser first: while a control of it is empty
+# or past a limit, the submit stops at that control and `book` does not run.
+
+type Plan = Team | Company
+
+slot name    : Text         = ""
+slot seats   : Text         = "0"
+slot code    : Text         = "abc"
+slot fee     : Float        = 5.0
+slot opens   : Time         = Time.parse("2026-04-01").get-or(now)
+slot start   : Time         = Time.parse("2026-03-31").get-or(now)
+slot plan    : Option(Plan) = None
+slot billing : Text         = ""
+slot terms   : Bool         = false
+slot alerts  : Bool         = false
+slot note    : Text         = ""
+slot booked  : Bool         = false
+slot noting  : Bool         = false
+slot focused : Text         = "nothing"
+
+reducer book     on=ui.submit(Booking) do= booked := true
+reducer openNote on=ui.click(NoteBtn)  do= noting := true
+reducer onName   on=ui.focus(NameBox)  do= focused := "the name"
+reducer onNote   on=ui.focus(NoteBox)  do= focused := "the note"
+
+tile NameBox = textarea(bind=name, required=true, auto-focus=true, id="name", aria-label="Name")
+tile NoteBox = input(bind=note, auto-focus=true, id="note", aria-label="Note")
+tile NoteBtn = button(text="Add a note", type="button")
+
+tile Booking = form(column(
+    NameBox,
+    input(bind=seats, type="number", min=1, max=20, id="seats", aria-label="Seats"),
+    input(bind=code, pattern="[0-9]+", id="code", aria-label="Code"),
+    input(bind=fee, type="number", min=0.01, id="fee", aria-label="Fee"),
+    input(bind=start, type="date", min=opens, id="start", aria-label="Start"),
+    select(bind=plan,
+           options=[{label: "Team", value: Some(Team)}, {label: "Company", value: Some(Company)}],
+           placeholder="Pick a plan", required=true, id="plan", aria-label="Plan"),
+    radio(group="billing", bind=billing, value="monthly", required=true) {label: "Monthly", id: "monthly"},
+    radio(group="billing", bind=billing, value="yearly") {label: "Yearly", id: "yearly"},
+    check(bind=terms, label="I agree", required=true, id="terms"),
+    switch(bind=alerts, required=true, aria-label="Alerts", id="alerts"),
+    button(text="Book", type="submit")) {gap: "sm"})
+
+tile App = column(
+    Booking,
+    NoteBtn,
+    modal(NoteBox, open=noting, title="Note"),
+    text("focus went to " + focused),
+    text(if booked then "Booked" else "Not booked")) {pad: "lg", gap: "md"}
+
+app RequiredControls
+    caps   = []
+    routes = {"/" -> App}
+    init   = []

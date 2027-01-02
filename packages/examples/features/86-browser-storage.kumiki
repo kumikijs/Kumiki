@@ -1,0 +1,102 @@
+# Feature: keeping a value in the browser: `storage.*` in localStorage, which stays, and `session.*`
+# in sessionStorage, which goes with the tab. Both take the same requests.
+#
+#   read   {key, decode}              the stored value, `None` where there is none
+#   write  {key, value}               puts the value under the key
+#   write  {key}                      removes the key
+#   write  in=Unit, no map-request    clears everything the app's origin has stored
+#
+# The note is read once as the app starts and saved as it is edited, with one save for a run of
+# edits. Forgetting the note or clearing the store first cancels a save still waiting for that
+# pause, which would put the note back. A store can be unavailable, as in a private window, and what
+# is stored can be something the type refuses. A save would replace that, so the note can be edited
+# only once it has been read, or once the visitor gives up the one that could not be.
+
+type Load = Loading | Ready | Unreadable(Text)
+
+slot text   : Text        = ""
+slot load   : Load        = Loading
+slot status : Text        = "ready"
+slot visits : Option(Int) = None
+slot saving : EffectId    = EffectId.none
+
+effect loadText cap=storage.read
+                in=Unit
+                out=Result(Option(Text), Text)
+                policy=once
+                map-request={key: "note", decode: Decoder.Json(Text)}
+
+effect saveText cap=storage.write
+                in=Text
+                out=Result(Unit, Text)
+                policy=debounce(300ms)
+                map-request={key: "note", value: $1}
+
+effect dropSave cap=http.cancel in=EffectId out=Unit
+
+effect forgetText cap=storage.write
+                  in={key: Text}
+                  out=Result(Unit, Text)
+
+effect clearAll cap=storage.write
+                in=Unit
+                out=Result(Unit, Text)
+
+effect loadVisits cap=session.read
+                  in=Unit
+                  out=Result(Option(Int), Text)
+                  map-request={key: "visits", decode: Decoder.Json(Int)}
+
+effect saveVisits cap=session.write
+                  in=Int
+                  out=Result(Unit, Text)
+                  map-request={key: "visits", value: $1}
+
+reducer boot      on=app.start              do= emit loadText()
+                                                emit loadVisits()
+reducer loaded    on=loadText.ok($o, _)     do= text := $o.get-or("")
+                                               load := Ready
+reducer loadFail  on=loadText.err($why, _)  do= load := Unreadable($why)
+reducer startOver on=ui.click(StartOverBtn) do= load := Ready
+reducer edit      on=ui.input(NoteInput)
+    do= text := $el.value
+        let id = emit saveText(text)
+        saving := id
+reducer saved     on=saveText.ok(_, _)      do= status := "saved"
+reducer saveFail  on=saveText.err(_, _)     do= status := "storage unavailable"
+
+reducer forget    on=ui.click(ForgetBtn)    do= emit dropSave(saving)
+                                                emit forgetText({key: "note"})
+reducer forgotten on=forgetText.ok(_, _)    do= text   := ""
+                                                status := "forgotten"
+reducer forgetFail on=forgetText.err(_, _)  do= status := "storage unavailable"
+reducer clear     on=ui.click(ClearBtn)     do= emit dropSave(saving)
+                                                emit clearAll()
+reducer cleared   on=clearAll.ok(_, _)      do= text   := ""
+                                                status := "cleared"
+reducer clearFail on=clearAll.err(_, _)     do= status := "storage unavailable"
+
+reducer counted   on=loadVisits.ok($o, _)   do= visits := Some($o.get-or(0) + 1)
+                                                emit saveVisits($o.get-or(0) + 1)
+reducer uncounted on=loadVisits.err(_, _)   do= visits := None
+reducer unsaved   on=saveVisits.err(_, _)  do= visits := None
+
+tile NoteInput    = textarea(bind=text, placeholder="Auto-saved note...", aria-label="Note")
+tile StatusLine   = text(status)
+tile ForgetBtn    = button(text="Forget the note")
+tile ClearBtn     = button(text="Clear everything stored")
+tile StartOverBtn = button(text="Start an empty note")
+tile Visits       = text(match visits with
+                           | Some(n) -> "opened " + n.show + " time(s) in this tab"
+                           | None    -> "this tab keeps no count")
+tile Editor       = column(NoteInput, StatusLine, row(ForgetBtn, ClearBtn) {gap: "sm"}, Visits)
+                    {pad: "lg", gap: "md"}
+tile App = match load with
+    | Loading         -> column(text("loading…")) {pad: "lg"}
+    | Ready           -> Editor
+    | Unreadable(why) -> column(text("The note could not be read: " + why), StartOverBtn) {pad: "lg", gap: "md"}
+
+app BrowserStorage
+    caps   = [storage.read, storage.write, session.read, session.write, http.cancel]
+    routes = {"/" -> App}
+    init   = []

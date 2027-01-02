@@ -1,0 +1,27 @@
+# Feature: calling a tile of the program with a handler.
+#
+# `Btn(onClick=tap)` puts the handler on what `Btn` draws. An argument with a name is a prop and one
+# without is the tile's input, in either order: `Row(onClick=tap, label)` hands `label` to `$1`.
+#
+# `tap` runs on `Other`, so what it counts here comes from the two calls.
+
+slot taps  : Int  = 0
+slot label : Text = "row"
+
+reducer tap on=ui.click(Other) do= taps := taps + 1
+
+tile Other       = button(text="other")
+tile Btn         = button(text="tap me")
+tile Row in=Text = button(text=$1)
+
+tile App = column(
+             Btn(onClick=tap),
+             Row(onClick=tap, label),
+             Other,
+             text("taps: " + taps.show))
+           {pad: "lg", gap: "md"}
+
+app HandlerOnUserTile
+    caps   = []
+    routes = {"/" -> App}
+    init   = []

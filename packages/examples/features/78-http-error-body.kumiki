@@ -1,0 +1,39 @@
+# Feature: what a failed request says: `status`, `message`, and the `body` of the response.
+#
+# `body` is an `Option(Text)`. It is `Some` of the response's text when one arrived, `Some("")` of an
+# empty one, and `None` when none did: a network failure, a timeout, or a request cancelled here.
+#
+# Load asks for a report the server no longer has, and the 404 carries the server's reason. Cancel
+# stops a request still on its way, which answers `.err` with no body.
+
+slot report  : Text     = "none"
+slot problem : Text     = ""
+slot loadId  : EffectId = EffectId.none
+
+effect loadReport cap=http.get
+                  in=Text
+                  out=Result(Text, HttpError)
+                  map-request={url: "/reports/{id}", params: {"id": $1}, decode: Decoder.Text}
+
+effect cancelLoad cap=http.cancel in=EffectId out=Unit
+
+reducer load   on=ui.click(LoadBtn)    do= loadId := emit loadReport("7")
+reducer cancel on=ui.click(CancelBtn)  do= emit cancelLoad(loadId)
+reducer loaded on=loadReport.ok($t, _) do= report := $t
+reducer failed on=loadReport.err($e, _)
+    do= problem := match $e.body with
+          | Some(reason) -> "the server answered " + $e.status.show + ": " + reason
+          | None         -> "no response (" + $e.message + ")"
+
+tile LoadBtn   = button(text="Load", onClick=load)     {id: "load"}
+tile CancelBtn = button(text="Cancel", onClick=cancel) {id: "cancel"}
+tile App = column(
+             row(LoadBtn, CancelBtn) {gap: "sm"},
+             text("report: " + report),
+             text("problem: " + problem))
+           {pad: "lg", gap: "md"}
+
+app HttpErrorBody
+    caps   = [http.get, http.cancel]
+    routes = {"/" -> App}
+    init   = []

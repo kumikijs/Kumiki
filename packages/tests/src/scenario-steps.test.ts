@@ -64,11 +64,7 @@ describe("waiting is one step, not dozens", () => {
       },
     ],
   ])("%s", async (_what, scenario) => {
-    const report = await runScenario(
-      await loadApp(feature("25-stop-timer")),
-      freshRoot(),
-      scenario,
-    );
+    const report = await runScenario(await loadApp(feature("38-timer")), freshRoot(), scenario);
     expect(report.steps.flatMap((s) => [...s.errors, ...s.failures]).join("\n")).toBe("");
   });
 });

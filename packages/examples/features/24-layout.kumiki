@@ -1,0 +1,30 @@
+# Feature: the tiles that place others: `row`, `column` and `grid` beside each other, `overlay` on
+# top of each other.
+#
+# `gap`, `pad` and `align` take a name of the theme's scale. The first child of an `overlay` is the
+# layer below, and each one after it lies over that layer without moving it.
+
+slot open : Bool = false
+
+reducer show on=ui.click(OpenBtn)  do= open := true
+reducer hide on=ui.click(CloseBtn) do= open := false
+
+tile OpenBtn  = button(text="Cover it", onClick=show)
+tile CloseBtn = button(text="Uncover it", onClick=hide)
+
+tile Box   = box(text("box")) {pad: "md", bg: "#dbe7ff", radius: "md"}
+tile Cover = column(text("On top of the page."), CloseBtn)
+             {pad: "lg", gap: "md", bg: "#fff4cc", radius: "md", shadow: "md"}
+tile Page  = column(
+               heading("Layouts"),
+               row(Box, Box, Box) {gap: "sm", align: "center"},
+               grid(Box, Box, Box, Box) {cols: 2, gap: "md"},
+               OpenBtn)
+             {pad: "lg", gap: "lg"}
+
+tile App = overlay(Page, when(open, Cover)) {align: "center"}
+
+app LayoutFeature
+    caps   = []
+    routes = {"/" -> App}
+    init   = []

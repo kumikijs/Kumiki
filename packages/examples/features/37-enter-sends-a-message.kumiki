@@ -1,0 +1,25 @@
+# Feature: Enter sends what is written, and an input method keeps its own.
+#
+# Japanese, Chinese and Korean are typed through an input method, which takes the Enter
+# that confirms a word. That key is no `ui.key`, so the message goes with the next Enter,
+# whole.
+
+slot draft : Text       = ""
+slot sent  : List(Text) = []
+
+reducer send on=ui.key(Message) do=
+    if $event.key == "Enter" && not draft.trim.is-empty then {
+        sent  := sent.push(draft.trim)
+        draft := ""
+    }
+
+tile Message = input(bind=draft, placeholder="Message", id="message", aria-label="Message")
+
+tile App = column(
+  for m in sent text(m),
+  Message)
+
+app EnterToSend
+  caps   = []
+  routes = {"/" -> App}
+  init   = []

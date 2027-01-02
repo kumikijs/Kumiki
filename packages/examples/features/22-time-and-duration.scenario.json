@@ -1,0 +1,38 @@
+{
+  "steps": [
+    {
+      "label": "the pattern decides the output, not the formatter",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": [
+          "ymd: 2026-08-14",
+          "wordy: 14/08/2026",
+          "year: 2026",
+          "literal: [on] 14",
+          "junk: none",
+          "literal: su05er 14"
+        ]
+      }
+    },
+    {
+      "label": "\"HH:mm\" writes the time of day, in the zone the text was read in",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["stamp: 2026-08-14 21:05"]
+      }
+    },
+    {
+      "label": "an hour is added to the instant, and the distance to it grows by one",
+      "do": {
+        "clickText": "+1 hour"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "added": 1
+        },
+        "domIncludes": ["extended by 1h, so 2h from now"]
+      }
+    }
+  ]
+}

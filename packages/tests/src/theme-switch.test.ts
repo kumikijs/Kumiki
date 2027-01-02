@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { click, find, freshRoot, tick, typeInto } from "./helpers/dom.ts";
 import { loadSource } from "./helpers/load.ts";
 
-const SRC = readFileSync(feature("157-theme-switch"), "utf8");
+const SRC = readFileSync(feature("53-theme-switch"), "utf8");
 
 /** The example with each `[from, to]` applied; a `from` the example no longer has is an error, not a silent no-op. */
 function variant(...edits: [from: string, to: string][]): string {
@@ -17,11 +17,13 @@ function variant(...edits: [from: string, to: string][]): string {
 }
 
 const SLOT = 'slot themeName : Text = "Light"';
+const FOLLOW =
+  'reducer follow on=app.start           do= themeName := if prefers-dark() then "Dark" else "Light"';
 const APP = 'tile App    = page(text("theme: " + themeName), ToggleBtn, Swatch)';
 const SWATCH =
   'tile Swatch = box(text("swatch"), Inner) {bg: "surface", color: "fg", pad: "md", gap: "sm", id: "sw"}';
 
-const STARTS_DARK = variant([SLOT, 'slot themeName : Text = "Dark"']);
+const STARTS_DARK = variant([SLOT, 'slot themeName : Text = "Dark"'], [FOLLOW, ""]);
 
 // Each variant below adds one thing to the example, so a failure points at what that thing does across a switch.
 const WITH_INPUT = variant(

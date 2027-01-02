@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { find, mountApp, pickFile } from "./helpers/dom.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
-const examplePath = feature("43-file-upload-preview");
+const examplePath = feature("46-file-upload-preview");
 
 const originalCreateObjectURL = URL.createObjectURL;
 const stubbed = typeof originalCreateObjectURL !== "function";

@@ -1,0 +1,40 @@
+# Feature: an instant (`Time`), a length of time (`Duration`), and the text of each.
+#
+# `now` is the present instant, and `Time.parse` reads one from text, `None` where the text names
+# none. `.plus` and `.minus` move an instant by a `Duration`, and `.diff` is the `Duration` between
+# two. `.format(pattern)` writes the fields `yyyy MM dd HH mm ss` in the reader's own time zone and
+# copies the rest. The pattern has no escape, so the `mm` in "summer" is the minutes.
+
+slot iso      : Text = "2026-08-14T21:05:09"
+slot junk     : Text = "not a date"
+slot deadline : Time = now.plus(Duration.h(1))
+slot added    : Int  = 0
+
+reducer extend on=ui.click(ExtendBtn)
+    do= deadline := deadline.plus(Duration.h(1))
+        added    := added + 1
+
+fn written(text: Text, pattern: Text) -> Text
+   = match Time.parse(text) with
+       | Some(t) -> t.format(pattern)
+       | None    -> "none"
+fn hoursTo(from: Time, until: Time) -> Int = (until.diff(from).to-ms / 3600000).round
+
+tile ExtendBtn = button(text="+1 hour", onClick=extend)
+tile App = column(
+             text("ymd: " + written(iso, "yyyy-MM-dd")),
+             text("stamp: " + written(iso, "yyyy-MM-dd HH:mm")),
+             text("wordy: " + written(iso, "dd/MM/yyyy")),
+             text("year: " + written(iso, "yyyy")),
+             text("literal: " + written(iso, "[on] dd")),
+             text("literal: " + written(iso, "summer dd")),
+             text("junk: " + written(junk, "yyyy-MM-dd")),
+             text("deadline: " + deadline.format("HH:mm")),
+             text("extended by " + added.show + "h, so " + hoursTo(now, deadline).show + "h from now"),
+             ExtendBtn)
+           {pad: "lg", gap: "sm"}
+
+app TimeAndDuration
+    caps   = []
+    routes = {"/" -> App}
+    init   = []

@@ -144,7 +144,7 @@ export function App() {
 </div>
 </div>
 
-<KumikiDemo example="308-signup-form.kumiki" height="460px" />
+<KumikiDemo example="48-signup-form.kumiki" height="460px" />
 
 Want to change it? Try it in the [Playground](/guide/playground).
 

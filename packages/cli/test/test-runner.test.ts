@@ -9,31 +9,28 @@ import { CHILD_TIMEOUT_MS, runCli, SPAWN, spawnCli, spawns, waitFor } from "./he
 import { defined } from "./helpers/defined.ts";
 import { APP_A, seed } from "./helpers/files.ts";
 
-const TESTS = feature("28-tests");
+const TESTS = feature("93-tests");
 
 describe("kumiki test", () => {
-  it(
-    "runs reducer-test + tile-test definitions with per-test timings and case counts",
-    SPAWN,
-    () => {
-      const { stdout, code } = runCli(["test", TESTS]);
-      expect(code).toBe(0);
-      for (const name of [
-        "app-renders-count",
-        "greeting-renders-input",
-        "add-creates-item",
-        "add-surfaces-persist-error",
-      ]) {
-        expect(stdout).toContain(`PASS  ${name}`);
-      }
-      expect(stdout).toMatch(/PASS {2}inc-increments \(\d+ms\)/);
-      expect(stdout).toMatch(/PASS {2}inc-dec-roundtrips \(100 cases, \d+ms\)/);
-      expect(stdout).toContain("7/7 passed");
-    },
-  );
+  it("runs reducer-test + tile-test definitions with per-test timings", SPAWN, () => {
+    const { stdout, code } = runCli(["test", TESTS]);
+    expect(code).toBe(0);
+    for (const name of [
+      "counter-renders-count",
+      "greeting-renders-input",
+      "add-creates-item",
+      "add-surfaces-persist-error",
+      "greet-past-the-end-panics",
+      "crash-says-what-panicked",
+    ]) {
+      expect(stdout).toContain(`PASS  ${name}`);
+    }
+    expect(stdout).toMatch(/PASS {2}inc-increments \(\d+ms\)/);
+    expect(stdout).toContain("8/8 passed");
+  });
 
   it("refuses a batch the app's refinement rejects", SPAWN, () => {
-    const { stdout, stderr } = runCli(["test", feature("63-reducer-batch-atomicity")]);
+    const { stdout, stderr } = runCli(["test", feature("03-reducer-batch-atomicity")]);
     expect(stdout).toContain("PASS  bump-commits-whole");
     expect(stdout).toContain("PASS  bump-at-ceiling-changes-nothing");
     expect(stdout).toContain("2/2 passed");
@@ -43,7 +40,7 @@ describe("kumiki test", () => {
   });
 
   it("runs a reducer that reads the route slot", SPAWN, () => {
-    const { stdout, code } = runCli(["test", feature("80-route-in-tests")]);
+    const { stdout, code } = runCli(["test", feature("96-route-in-tests")]);
     expect(code).toBe(0);
     for (const name of [
       "route-defaults-to-empty",
@@ -79,8 +76,8 @@ describe("kumiki test", () => {
   it("--coverage reports reducer / effect / tile coverage", SPAWN, () => {
     const { stdout } = runCli(["test", TESTS, "--coverage"]);
     expect(stdout).toContain("coverage");
-    expect(stdout).toMatch(/reducers {2}4\/4/);
-    expect(stdout).toMatch(/tiles {5}2\/5/);
+    expect(stdout).toMatch(/reducers {2}6\/6/);
+    expect(stdout).toMatch(/tiles {5}2\/7/);
     expect(stdout).toContain("uncovered:");
   });
 

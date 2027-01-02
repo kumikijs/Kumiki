@@ -1,0 +1,32 @@
+# Feature: `clipboard.write` puts a text on the clipboard with no provider from
+# the host.
+#
+# An effect on it takes the Text to copy, or a `map-request` that builds one,
+# and answers `Unit`. It fails with `{message: Text}`: "permission denied" when
+# the browser refuses, and "unavailable" on a page with no clipboard, such as
+# one served over plain HTTP.
+#
+# The first scenario step copies, and the second gets the refusal that its
+# scripted result gives.
+
+slot link : Text = "https://kumiki.example/r/7f3a"
+slot said : Text = "Not copied yet"
+
+effect copy cap=clipboard.write
+            in=Text
+            out=Result(Unit, {message: Text})
+
+reducer copyLink on=ui.click(CopyBtn) do= emit copy(link)
+reducer copied   on=copy.ok(_, $text) do= said := "Copied " + $text
+reducer refused  on=copy.err($e, _)
+    do= said := if $e.message == "permission denied"
+                then "Allow this page to use the clipboard, then try again"
+                else "Select the link and copy it by hand"
+
+tile CopyBtn = button(text="Copy link", onClick=copyLink)
+tile App     = column(text(link), CopyBtn, text(said))
+
+app CopyAText
+    caps   = [clipboard.write]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

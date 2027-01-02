@@ -1,0 +1,40 @@
+# Feature: `policy=queue` runs an effect one call at a time, in the order they were emitted.
+#
+# One click emits three. Each starts once the one before it has finished, so the results arrive as
+# a, b, c, and `log` ends as "abc". With no provider for `log.write` each answers `.err`, which
+# counts down all the same.
+
+slot log     : Text = ""
+slot pending : Int  = 0
+
+effect record cap=log.write
+              in=Text
+              out=Unit
+              policy=queue
+
+reducer send on=ui.click(SendBtn) do=
+    pending := 3
+    emit record("a")
+    emit record("b")
+    emit record("c")
+
+reducer done on=record.ok(_, $sent) do=
+    log := log + $sent
+    pending := pending - 1
+
+# Without a host provider for `log.write` the effect errs — visible here rather
+# than dropped, and it keeps `pending` honest either way.
+reducer failed on=record.err(_, $sent) do=
+    log := log + "!"
+    pending := pending - 1
+
+tile SendBtn = button(text="send", onClick=send)
+tile App = column(
+             SendBtn,
+             text("log=" + log),
+             text("pending=" + pending.show))
+
+app QueuePolicy
+    caps   = [log.write]
+    routes = {"/" -> App}
+    init   = []

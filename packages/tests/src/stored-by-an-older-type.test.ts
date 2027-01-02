@@ -7,7 +7,7 @@ beforeEach(() => localStorage.clear());
 afterEach(() => localStorage.clear());
 
 it("loads what a type with one field fewer stored, and a save keeps all of it", async () => {
-  const { root, handle } = mountApp(await loadApp(feature("356-stored-by-an-older-type")));
+  const { root, handle } = mountApp(await loadApp(feature("87-stored-by-an-older-type")));
   const shows = (text: string) => waitUntil(() => (root.textContent ?? "").includes(text));
   try {
     await shows("2 todos");

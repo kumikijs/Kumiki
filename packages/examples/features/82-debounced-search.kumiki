@@ -1,0 +1,36 @@
+# Feature: a debounced search shows the answer to what was typed last, however
+# slow the answer to an earlier query is.
+#
+# `search` waits until nothing has been typed for 100ms, and then asks. Its
+# capability is `http.get`, which only reads, so a request that is still running
+# when the next one goes out is aborted: no answer of it reaches a reducer, and
+# its `.err` does not run. Nothing here compares the answer's query with the one
+# in the field.
+#
+# In the scenario the first query is the slow one. The server is busy when it
+# comes, so the request waits 400ms to ask again, and "kumiki" is typed and
+# answered inside that wait.
+
+slot query  : Text = ""
+slot found  : Text = "nothing yet"
+slot failed : Int  = 0
+
+effect search cap=http.get
+              in=Text
+              out=Result(Text, HttpError)
+              policy=debounce(100ms)
+              retry=linear(2, 400ms)
+              map-request={url: "/api/search", query: {"q": $1}, decode: Decoder.Text}
+
+reducer typed   on=ui.input(Query)     do= emit search($event.value)
+reducer show    on=search.ok($text, _) do= found := $text
+reducer missed  on=search.err(_, _)    do= failed := failed + 1
+
+tile Query = input(bind=query, type="search", placeholder="Search") {id: "query", aria-label: "Search"}
+tile App = column(Query, text("Found: " + found), text("Failed: " + failed.show))
+           {pad: "lg", gap: "md"}
+
+app DebouncedSearch
+    caps   = [http.get]
+    routes = {"/" -> App}
+    init   = []

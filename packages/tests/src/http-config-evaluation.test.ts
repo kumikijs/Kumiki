@@ -11,7 +11,7 @@ import {
 } from "./helpers/http-double.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const EXAMPLE = feature("81-http-config-from-slots");
+const EXAMPLE = feature("80-http-config-from-slots");
 const DURATION_EXAMPLE = regression("http-config-value-types");
 
 describe("app.http fields that read a slot", () => {

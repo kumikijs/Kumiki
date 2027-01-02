@@ -190,7 +190,7 @@ tile App = column(Btn, text("todos: " + todos))`);
 });
 
 describe("a dispatch to an id-scoped reducer", () => {
-  const selectorId = (): Promise<AppShape> => loadApp(feature("51-selector-id"));
+  const selectorId = (): Promise<AppShape> => loadApp(feature("02-which-reducers-run"));
 
   it("fails when the id scope would drop it, naming the payload that would reach it", async () => {
     const report = await run(await selectorId(), {

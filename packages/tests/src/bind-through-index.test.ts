@@ -6,7 +6,7 @@ import { loadApp } from "./helpers/load.ts";
 import { MAP_KEYS } from "./helpers/map-keys.ts";
 import { withApp } from "./helpers/source.ts";
 
-const example = feature("238-bind-through-index");
+const example = feature("43-bind-through-index");
 
 /** Mount the example and run `body` against it, torn down whatever happens. */
 async function withExample(body: (app: AppShape, root: HTMLElement) => void): Promise<void> {

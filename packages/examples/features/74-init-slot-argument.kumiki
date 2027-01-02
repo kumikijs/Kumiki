@@ -1,0 +1,45 @@
+# Feature: `app.init` names the effects that run as the app starts, and their arguments are
+# expressions: `loadNote(noteKey)` reads the slot.
+#
+# They are evaluated once, as the app is built, so a later write to the slot runs nothing again. The
+# result carries the argument as its second bind, `$k` here.
+#
+# The key of a `latest-per-key` policy is an expression as well. Two loads with the same key replace
+# each other, and two with different keys run side by side: `loadTheme` is keyed by its argument, and
+# `loadNote` by a slot, so all of its loads share one key.
+
+slot noteKey  : Text = "kumiki:note"
+slot themeKey : Text = "kumiki:theme"
+slot note     : Text = "(loading)"
+slot scope    : Text = ""
+slot themeAt  : Text = ""
+
+effect loadNote  cap=storage.read
+                 in=Text
+                 out=Result(Option(Text), Text)
+                 policy=latest-per-key(noteKey)
+                 map-request={key: $1, decode: Decoder.Json(Text)}
+
+effect loadTheme cap=storage.read
+                 in=Text
+                 out=Result(Option(Text), Text)
+                 policy=latest-per-key($1)
+                 map-request={key: $1, decode: Decoder.Json(Text)}
+
+reducer noteOk    on=loadNote.ok($o, $k)  do= note  := $o.get-or("(empty)")
+                                              scope := $k
+reducer noteFail  on=loadNote.err(_, $k)  do= note  := "(empty)"
+                                              scope := $k
+reducer themeOk   on=loadTheme.ok(_, $k)  do= themeAt := $k
+reducer themeFail on=loadTheme.err(_, $k) do= themeAt := $k
+
+tile App = column(
+             text("note=" + note),
+             text("scope=" + scope),
+             text("themeAt=" + themeAt))
+           {pad: "lg", gap: "sm"}
+
+app InitSlotArgument
+    caps   = [storage.read]
+    routes = {"/" -> App}
+    init   = [loadNote(noteKey), loadTheme(themeKey)]

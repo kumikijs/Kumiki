@@ -60,7 +60,7 @@ const cases: Case[] = [
     ],
   },
   {
-    file: feature("64-init-slot-argument"),
+    file: feature("74-init-slot-argument"),
     given: "a stored note",
     providers: () => ({ "storage.read": stored }),
     shown: ["note=stored", "scope=kumiki:note", "themeAt=kumiki:theme"],

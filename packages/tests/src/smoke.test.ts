@@ -34,7 +34,7 @@ tile App = column(Toggle, if open then Long else Short, Tags)`),
 
   it.each(
     [
-      feature("53-keyed-list-identity"),
+      feature("28-keyed-list-identity"),
       regression("conditional-beside-a-field"),
       regression("empty-state-keyed-list"),
       regression("overlay-keyed-layers"),

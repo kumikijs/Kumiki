@@ -10,7 +10,7 @@ const fontOf = (root: ParentNode, id: string) => {
 
 describe("weight, bold and italic", () => {
   it("read the active theme, fall back to the built-in weights, and follow a switch", async () => {
-    const { root, errors } = await mountExample(feature("459-font-weights"));
+    const { root, errors } = await mountExample(feature("55-font-weights"));
     const fonts = () =>
       ["quiet", "medium", "heavy", "figures", "due", "fine"].map((id) => fontOf(root, id));
     expect(fonts()).toEqual(["400", "500", "900", "650", "italic", "11px"]);

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { mountApp, tick } from "./helpers/dom.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const EXAMPLE = feature("64-init-slot-argument");
+const EXAMPLE = feature("74-init-slot-argument");
 
 /** Mount the example with a `storage.read` provider that records each request, and let init settle. */
 async function bootRecording(): Promise<{ app: AppShape; seen: { key: unknown }[] }> {

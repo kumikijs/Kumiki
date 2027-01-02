@@ -1,0 +1,47 @@
+{
+  "effects": {
+    "loadText": [
+      {
+        "outcome": "err",
+        "value": "SecurityError"
+      }
+    ],
+    "loadVisits": [
+      {
+        "outcome": "err",
+        "value": "SecurityError"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "label": "a store that cannot be read says so, and the note is not there to be edited over it",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "load": {
+            "_tag": "Unreadable"
+          }
+        },
+        "domIncludes": ["The note could not be read: SecurityError"],
+        "domExcludes": ["ready"]
+      }
+    },
+    {
+      "label": "until the visitor starts over",
+      "do": {
+        "clickText": "Start an empty note"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "load": {
+            "_tag": "Ready"
+          },
+          "text": ""
+        },
+        "domIncludes": ["this tab keeps no count"]
+      }
+    }
+  ]
+}

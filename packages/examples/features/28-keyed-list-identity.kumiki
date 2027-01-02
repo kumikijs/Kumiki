@@ -1,0 +1,36 @@
+# Feature: `key`, which says which row of a list is which.
+#
+# `for id in ids Row(id) {key: id.show}` names each `Row` by its id, so a row keeps its elements, and
+# what was typed in its field, when one before it goes or the order changes. Without a key a row is
+# known by its place, and the text would stay at the place while the rows moved on.
+#
+# A tile beside the rows that has no key, as the heading, is known by its place among such tiles.
+
+slot ids : List(Int) = [1, 2, 3, 4]
+
+reducer dropHead on=ui.click(DropBtn)
+    do= ids := ids.tail
+
+reducer rotate on=ui.click(RotateBtn)
+    do= match ids.head with
+            | Some(h) -> ids := ids.tail.concat([h])
+            | None    -> ()
+
+tile Row in=Int
+    = row(text($1.show), input(placeholder="type here", id="row-" + $1.show))
+      {gap: "sm"}
+
+tile DropBtn    = button(text="drop first")
+tile RotateBtn  = button(text="rotate")
+
+tile App
+    = column(
+        heading("keyed list identity"),
+        row(DropBtn, RotateBtn) {gap: "sm"},
+        for id in ids Row(id) {key: id.show}
+      ) {gap: "md", pad: "md"}
+
+app KeyedListIdentity
+    caps   = []
+    routes = {"/" -> App}
+    init   = []

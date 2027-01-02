@@ -34,8 +34,9 @@ pnpm kumiki spec language        # a spec document
 
 1. Acceptance criteria first, then tests, then code (t_wada-style TDD).
 2. Update `docs/spec/` in both languages (`docs/spec/` and `docs/ja/spec/`).
-3. Add a working example, `packages/examples/features/<n>-<name>.kumiki`, under the next free
-   number.
+3. Show it in a working example. Extend the one in `packages/examples/features/` that explains the
+   feature it belongs to, or add `<n>-<name>.kumiki` under the next free number, with a row in
+   `features/README.md` and `README.ja.md`.
 4. If the change alters something a skill states — a diagnostic's fix, a CLI verb, a scenario
    field — update `packages/cli/src/skills/`. Diagnostic entries need no copy: `kumiki explain`
    reads them from `docs/spec/errors.md`.

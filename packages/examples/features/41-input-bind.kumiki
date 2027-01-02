@@ -1,0 +1,45 @@
+# Feature: `bind` ties an `input` to a slot. The field shows the slot, and typing writes it.
+#
+# What is typed is text, and the slot takes it as its own type reads text: an `Int` or a `Float` slot
+# as a number, and a `Time` slot behind `type="date"` as an instant. Text that spells no such value,
+# `""` or `"1.5"` for an `Int`, leaves the slot as it was. The field keeps what was typed, and
+# `error(field=age)` says why.
+#
+# A date is local midnight, so the scenario's stored number is the one of America/Los_Angeles, the
+# zone the repository's tests run in.
+
+type Order = {qty: Int, note: Text}
+
+slot name  : Text  = ""
+slot age   : Int   = 0
+slot price : Float = 1.5
+slot order : Order = {qty: 1, note: ""}
+slot day   : Time  = Time.parse("2026-01-01").get-or(now)
+
+tile NextDayBtn = button(text="next day") {id: "nextDay"}
+
+reducer nextDay on=ui.click(NextDayBtn) do= day := day.plus(Duration.h(24))
+
+tile App = column(
+    input(bind=name, placeholder="Your name", auto-focus=true, aria-label="Name"),
+    heading(if name == "" then "Hello, stranger" else "Hello, " + name),
+    label(text="Age") {for: "age"},
+    input(bind=age, type="number", id="age"),
+    error(field=age),
+    label(text="Price") {for: "price"},
+    input(bind=price, type="number", id="price"),
+    label(text="Quantity") {for: "qty"},
+    input(bind=order.qty, type="number", id="qty"),
+    label(text="Day") {for: "day"},
+    input(bind=day, type="date", id="day"),
+    NextDayBtn,
+    text("next=" + (age + 1).show),
+    text("double=" + (price * 2.0).show),
+    text("qty+1=" + (order.qty + 1).show),
+    text("day=" + day.format("yyyy-MM-dd")))
+  {pad: "lg", gap: "sm"}
+
+app InputBind
+    caps   = []
+    routes = {"/" -> App}
+    init   = []

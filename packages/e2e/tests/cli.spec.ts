@@ -10,8 +10,8 @@ const PACKAGE = join(import.meta.dirname, "..");
 const CLI = join(PACKAGE, "src", "cli.ts");
 
 /** A fixture whose clicks read each control in the page before they act on it. */
-const FIXTURE = browserScenarioCases().find((c) => c.label === "132-toggle-bind");
-if (!FIXTURE) throw new Error("the 132-toggle-bind browser fixture is missing");
+const FIXTURE = browserScenarioCases().find((c) => c.label === "42-choice-controls");
+if (!FIXTURE) throw new Error("the 42-choice-controls browser fixture is missing");
 const { kumiki: APP, scenario: SCENARIO } = FIXTURE;
 
 /**
