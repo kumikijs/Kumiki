@@ -1,0 +1,15 @@
+{
+  "steps": [
+    { "label": "nothing is saved at first", "expect": { "domExcludes": ["Saved"] } },
+    {
+      "label": "the table goes to the browser as a file",
+      "do": { "clickText": "Export" },
+      "expect": {
+        "noErrors": true,
+        "emits": ["save-csv"],
+        "state": { "saved": true },
+        "domIncludes": ["Saved as expenses.csv"]
+      }
+    }
+  ]
+}

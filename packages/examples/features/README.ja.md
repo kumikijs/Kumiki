@@ -162,6 +162,7 @@
 | [88-effect-indexed-db](./88-effect-indexed-db.kumiki) | `indexed.*` |
 | [89-copy-a-text](./89-copy-a-text.kumiki) | `clipboard.write` |
 | [90-where-the-device-is](./90-where-the-device-is.kumiki) | `geo.read` |
+| [121-save-a-file](./121-save-a-file.kumiki) | `file.save`。アプリが作ったテキストをファイルとして保存する。例は CSV |
 | [91-custom-capability](./91-custom-capability.kumiki) | 独自の capability |
 
 ## 失敗とテスト

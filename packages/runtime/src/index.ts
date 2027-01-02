@@ -5,7 +5,7 @@ import {
   type MountOptions,
   mountCore as mountParts,
 } from "./core.ts";
-import { clipboardWrite, geoRead } from "./effects-device.ts";
+import { clipboardWrite, fileSave, geoRead } from "./effects-device.ts";
 import { httpFetch } from "./effects-http.ts";
 import { indexedDelete, indexedQuery, indexedRead, indexedWrite } from "./effects-indexed.ts";
 import {
@@ -122,7 +122,7 @@ export {
 export { type DispatchTarget, dispatchFault, noEffectNamed } from "./dispatch-check.ts";
 export { installConfirm } from "./effects-confirm.ts";
 export { readJson } from "./effects-decode.ts";
-export { clipboardWrite, geoRead } from "./effects-device.ts";
+export { clipboardWrite, fileSave, geoRead } from "./effects-device.ts";
 export { type HttpCfg, httpFetch } from "./effects-http.ts";
 export {
   type IndexedDbCfg,
@@ -320,6 +320,7 @@ export const builtinEffects: {
   indexedDelete: typeof indexedDelete;
   indexedQuery: typeof indexedQuery;
   clipboardWrite: typeof clipboardWrite;
+  fileSave: typeof fileSave;
   geoRead: typeof geoRead;
 } = {
   storageRead,
@@ -335,5 +336,6 @@ export const builtinEffects: {
   indexedDelete,
   indexedQuery,
   clipboardWrite,
+  fileSave,
   geoRead,
 };

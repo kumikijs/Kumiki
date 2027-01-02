@@ -162,6 +162,7 @@ The numbers run by topic, and the [playground](../../../docs/guide/playground.md
 | [88-effect-indexed-db](./88-effect-indexed-db.kumiki) | `indexed.*` |
 | [89-copy-a-text](./89-copy-a-text.kumiki) | `clipboard.write` |
 | [90-where-the-device-is](./90-where-the-device-is.kumiki) | `geo.read` |
+| [121-save-a-file](./121-save-a-file.kumiki) | `file.save`, which saves a text the app made as a file: here a CSV |
 | [91-custom-capability](./91-custom-capability.kumiki) | a capability of the program's own |
 
 ## Failures and tests

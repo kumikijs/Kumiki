@@ -1,0 +1,51 @@
+# Feature: `file.save` has the browser save a text as a file, with no provider
+# from the host.
+#
+# The request is the `name` of the file, its `type` and the `text` in it. Here
+# the text is a CSV: a field with a comma, a quote or a line break in it goes
+# in quotes, and a quote of its own is doubled. A spreadsheet reads the file as
+# UTF-8 by the mark that it starts with.
+
+type Expense = {id: Text, what: Text, yen: Int}
+
+slot expenses : List(Expense) = [
+    {id: "a", what: "Tea, two cups", yen: 1200},
+    {id: "b", what: "The \"good\" bowl", yen: 8800},
+    {id: "c", what: "Rice", yen: 540}
+]
+slot saved : Bool = false
+
+fn field(s: Text) -> Text =
+    if s.contains(",") || s.contains("\"") || s.contains("\n")
+    then "\"" + s.replace("\"", "\"\"") + "\""
+    else s
+
+fn csv(rows: List(Expense)) -> Text =
+    "\u{FEFF}" + "What,Yen\r\n" + rows.map(field($1.what) + "," + $1.yen.show + "\r\n").join("")
+
+effect save-csv cap=file.save
+                in=List(Expense)
+                out=Unit
+                map-request={name: "expenses.csv", type: "text/csv", text: csv($1)}
+
+reducer export on=ui.click(ExportBtn)  do= emit save-csv(expenses)
+reducer done   on=save-csv.ok(_, _)    do= saved := true
+
+tile ExportBtn = button(text="Export")
+tile Row in=Expense = row(text($1.what), text($1.yen.show))
+tile App = column(
+    for e in expenses Row(e) {key: e.id},
+    ExportBtn,
+    text(if saved then "Saved as expenses.csv" else "")
+)
+
+app SaveAFile
+    caps   = [file.save]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+
+test a-field-closes-its-quotes =
+    property-test
+        for-all   = {s: Text}
+        given     = {}
+        invariant = field(s).split("\"").length % 2 == 1

@@ -281,6 +281,7 @@ describe("the input a server render sends the page", () => {
     "nav.replace": [REFUSED, "{path: $1.name}"],
     "notification.show": ["Unit", '{kind: "info", text: $1.name}'],
     "clipboard.write": [REFUSED, "$1.name"],
+    "file.save": ["Unit", '{name: "a.txt", text: $1.name}'],
     "socket.connect": ["Stream(Text, SocketError)", '{url: "/a", query: {"q": $1.name}}'],
     "socket.send": ["Result(Unit, SocketError)", '{url: "/a", body: Text($1.name)}'],
     "geo.read": [

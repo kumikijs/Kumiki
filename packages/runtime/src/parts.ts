@@ -18,7 +18,7 @@ export {
 export { startEffects } from "./effects.ts";
 export { installConfirm } from "./effects-confirm.ts";
 export { readJson } from "./effects-decode.ts";
-export { clipboardWrite, geoRead } from "./effects-device.ts";
+export { clipboardWrite, fileSave, geoRead } from "./effects-device.ts";
 export { httpFetch } from "./effects-http.ts";
 export { indexedDelete, indexedRead, indexedWrite } from "./effects-indexed.ts";
 export {

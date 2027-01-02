@@ -446,6 +446,7 @@ app A caps=[] routes={"/" -> Home, "/404" -> ${notFound}} init=[]`).runtimeModul
 
   it.each([
     ["clipboard.write", "in=Text out=Unit", "clipboardWrite"],
+    ["file.save", "in={name: Text, text: Text} out=Unit", "fileSave"],
     ["geo.read", "in=Unit out={latitude: Float, longitude: Float, accuracy: Float}", "geoRead"],
   ])("an app on %s ships effects-device, and takes only its handler from it", (cap, decl, handler) => {
     const r = modular(
