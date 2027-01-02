@@ -12,6 +12,7 @@ import { runTogetherProblems } from "./line-breaks";
 import { registeredTools } from "./registered-tools";
 import { sectionParityProblems } from "./section-parity";
 import { toolListProblems, toolTableProblems } from "./tool-table";
+import { unlinkedPages } from "./unlinked-pages";
 import { verbTableProblems } from "./verb-table";
 
 // Node's ESM loader evaluates this config and cannot import the .ts entry of @kumikijs/syntax,
@@ -98,6 +99,8 @@ export default defineConfig({
   head: [["link", { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }]],
   cleanUrls: true,
   ignoreDeadLinks: false,
+  // How to work on the site is for its repository, not for its readers.
+  srcExclude: ["README.md", "README.ja.md"],
   // A dead link fails the build, and so does each check below.
   async buildEnd(site) {
     const md = await createMarkdownRenderer(
@@ -165,6 +168,12 @@ export default defineConfig({
       throw new Error(
         "A command line shown in a page runs as it is written; the CLI would refuse these:\n" +
           commandProblems.join("\n"),
+      );
+    }
+    const unlinked = unlinkedPages(site.site.locales, site.pages);
+    if (unlinked.length > 0) {
+      throw new Error(
+        `A reader finds these pages by search alone; link each from the nav or a sidebar:\n${unlinked.join("\n")}`,
       );
     }
     const parity = sectionParityProblems(md, site.site.locales, site.pages, read);
