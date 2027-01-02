@@ -1,5 +1,5 @@
-import { check, type KumikiError, parseFailure, severityOf } from "@kumikijs/compiler";
-import { readProgram, resolveBuiltinIcons } from "@kumikijs/compiler/node";
+import { check, type KumikiError, severityOf } from "@kumikijs/compiler";
+import { resolveBuiltinIcons } from "@kumikijs/compiler/node";
 import type { Command } from "commander";
 import {
   diagnosticInProgram,
@@ -7,7 +7,7 @@ import {
   formatDiagnostic,
   type ProgramDiagnostic,
 } from "../diagnostic.ts";
-import { loadSource, type Store } from "../store.ts";
+import { load } from "../store.ts";
 import { plural } from "../text.ts";
 import { capsFor } from "./_shared/caps.ts";
 import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
@@ -58,17 +58,7 @@ const printJson = (diagnostics: readonly ProgramDiagnostic[]): void =>
 
 async function checkCmd(inputArg: string, options: CheckOptions): Promise<void> {
   const inputPath = sourceFileArg(inputArg);
-  const source = readProgram(inputPath);
-  let store: Store;
-  try {
-    store = loadSource(source);
-  } catch (e) {
-    const failure = parseFailure(e);
-    if (options.json) printJson([diagnosticInProgram(inputPath, undefined, failure)]);
-    else printDiagnostics([failure]);
-    process.exitCode = 1;
-    return;
-  }
+  const store = load(inputPath);
   const { strictA11y = false, strictIcons = false, strictSelectorId = false } = options;
   const all = check(store.program, {
     strictA11y,

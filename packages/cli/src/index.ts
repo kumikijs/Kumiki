@@ -105,15 +105,25 @@ export {
   unexplained,
 } from "./spec.ts";
 export {
+  type DefEntry,
+  describeFault,
   directDeps,
+  type Entry,
+  findEntry,
   findReferences,
   LAYERS,
+  labelOf,
   linesInFile,
   listDefs,
   load,
+  MAY_REFER,
+  type Mention,
+  mentionsOf,
   requireSourceFile,
   type Store,
+  type UnreadEntry,
   viewDef,
+  viewedErrors,
   viewWithDeps,
 } from "./store.ts";
 export { plural } from "./text.ts";

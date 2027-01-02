@@ -1,8 +1,8 @@
 import type { Program } from "./ast.ts";
 import { type CodegenOptions, codegen, RUNTIME_HELPERS } from "./codegen.ts";
-import { LexError, lex } from "./lexer.ts";
-import { ParseError, parse } from "./parser.ts";
+import { parseSource } from "./parse-source.ts";
 import { SourceError } from "./source-error.ts";
+import { syntaxError } from "./typecheck/unread.ts";
 import { check, type KumikiError, severityOf } from "./typecheck.ts";
 
 export type CompileOk = {
@@ -25,9 +25,9 @@ export type CompileResult = CompileOk | CompileFail;
  * reports the checker's. A thrown value with no position lands at 0:0.
  */
 export function parseFailure(e: unknown): KumikiError {
-  const head = { code: "E0000", kind: "parse-error" };
-  if (e instanceof SourceError) return { ...head, message: e.reason, pos: e.pos };
-  return { ...head, message: e instanceof Error ? e.message : String(e), pos: { line: 0, col: 0 } };
+  if (e instanceof SourceError) return syntaxError(e);
+  const reason = e instanceof Error ? e.message : String(e);
+  return syntaxError({ reason, pos: { line: 0, col: 0 } });
 }
 
 export type ExtendedCodegenOptions = CodegenOptions & {
@@ -58,14 +58,11 @@ export function inlineRuntime(generatedJs: string, runtimeBundleJs: string): str
 export function namesBuiltinIcon(source: string): boolean {
   // Most programs have no icon, and need no check to say so.
   if (!source.includes("icon")) return false;
-  try {
-    return check(parse(lex(source)), { strictIcons: true }).some((d) => d.code === "E0704");
-  } catch (e) {
-    if (e instanceof LexError || e instanceof ParseError) return false;
-    throw e;
-  }
+  const { program } = parseSource(source);
+  return check(program, { strictIcons: true }).some((d) => d.code === "E0704");
 }
 
+/** The module of the program `source` is, or what is wrong with it, its syntax included. */
 export function compile(source: string, opts: ExtendedCodegenOptions): CompileResult {
   const from = [
     ...(opts.bundle ? ["`bundle: true`"] : []),
@@ -75,8 +72,7 @@ export function compile(source: string, opts: ExtendedCodegenOptions): CompileRe
   if (from.length > 1) {
     throw new Error(`compile(): ${from.join(" and ")} are mutually exclusive.`);
   }
-  const tokens = lex(source);
-  const program = parse(tokens);
+  const { program } = parseSource(source);
   const diags = check(program, {
     capabilities: opts.capabilities ?? [],
     ...(opts.strictA11y ? { strictA11y: true } : {}),

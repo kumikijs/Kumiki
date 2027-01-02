@@ -10,14 +10,12 @@ tile App = column(text("hi"))
 app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
 `;
 
-/** Diagnostics, or the parse/lex error as a single `THROW <message>` entry. */
-function outcome(src: string, capabilities: string[] = []): string[] {
-  try {
-    return checkSource(src, { capabilities }).map((e) => `${e.code} ${e.pos.line}:${e.pos.col}`);
-  } catch (e) {
-    return [`THROW ${(e as Error).message}`];
-  }
-}
+/** Each diagnostic as its code and its position, with the message of a syntax error after them. */
+const outcome = (src: string, capabilities: string[] = []): string[] =>
+  checkSource(src, { capabilities }).map(
+    ({ code, message, pos }) =>
+      `${code} ${pos.line}:${pos.col}${code === "E0000" ? `: ${message}` : ""}`,
+  );
 
 const clean = (src: string, capabilities: string[] = []) =>
   expect(outcome(src, capabilities)).toEqual([]);
@@ -117,9 +115,9 @@ describe("string escapes", () => {
     expect(slot.init.value).toBe("\u{1F600}");
   });
 
-  it("rejects a malformed escape as a lex error, with a position", () => {
+  it("rejects a malformed escape, where it goes wrong", () => {
     for (const bad of ["\\u{}", "\\u{2713", "\\u{zz}", "\\u2713", "\\u{110000}", "\\u{D800}"]) {
-      expect(outcome(`slot s : Text = "${bad}"${APP}`)[0], bad).toContain("Lex error at");
+      expect(outcome(`slot s : Text = "${bad}"${APP}`)[0], bad).toMatch(/^E0000 1:19: /);
     }
   });
 });
@@ -193,7 +191,7 @@ ${APP}`,
   it("still refuses a `-` in a theme value that is not a number's sign", () => {
     for (const value of [`-`, `-"4px"`, `-{a: 1}`, `- -4`]) {
       expect(outcome(`theme T = {spacing: {nudge: ${value}}}${APP}`), value).toEqual([
-        "THROW Parse error at 1:29: Theme values must be string, number, or nested record",
+        "E0000 1:29: Theme values must be string, number, or nested record",
       ]);
     }
   });
@@ -202,14 +200,14 @@ ${APP}`,
   it("refuses a `-` in a refinement argument that is not a number's sign, at the `-`", () => {
     const line = `type Pick = nominal Text where one-of(-"a")`;
     expect(outcome(`${line}${APP}`)).toEqual([
-      `THROW Parse error at 1:${line.indexOf(`-"`) + 1}: Refinement argument must be a literal`,
+      `E0000 1:${line.indexOf(`-"`) + 1}: Refinement argument must be a literal`,
     ]);
   });
 
   it("refuses a `-` in a retry count that is not a number's sign, at the `-`", () => {
     const line = `effect e cap=http.get in=Unit out=Result(Text, Text) retry=linear(-x, 100ms)`;
     expect(outcome(`${line}${APP}`)).toEqual([
-      `THROW Parse error at 1:${line.indexOf("-x") + 1}: Expected a number, got \`-\``,
+      `E0000 1:${line.indexOf("-x") + 1}: Expected a number, got \`-\``,
     ]);
   });
 
@@ -446,7 +444,7 @@ describe("where only a literal stands, a negative number's `-` touches its digit
   )("refuses a `-` set apart from the digits of %s, at the `-`", (_, src, written) => {
     const at = posOf(src, defined(/-\s+\d/.exec(src)?.[0], "a spaced sign"));
     expect(outcome(src)).toEqual([
-      `THROW Parse error at ${at.line}:${at.col}: A negative literal's "-" must touch its digits: write ${written}`,
+      `E0000 ${at.line}:${at.col}: A negative literal's "-" must touch its digits: write ${written}`,
     ]);
   });
 
@@ -490,12 +488,12 @@ describe("input the lexer has to survive", () => {
 
 describe("what the spec gives up instead", () => {
   it("requires an initial value for a slot", () => {
-    expect(outcome(`slot s : Int${APP}`)[0]).toContain("THROW");
+    expect(outcome(`slot s : Int${APP}`)[0]).toContain("E0000");
   });
 
   it("takes at most one slot modifier", () => {
     clean(`slot s : Int volatile = 0${APP}`);
-    expect(outcome(`slot s : Int transient volatile = 0${APP}`)[0]).toContain("THROW");
+    expect(outcome(`slot s : Int transient volatile = 0${APP}`)[0]).toContain("E0000");
   });
 
   it("has no self selector", () => {
@@ -508,7 +506,7 @@ reducer r on=ui.click(self) do= s := 1
 app A caps=[] routes={"/" -> App2, "/404" -> App2} init=[]
 `,
       )[0],
-    ).toContain("THROW");
+    ).toContain("E0000");
   });
 
   it("has no literal match pattern", () => {
@@ -518,7 +516,7 @@ fn label(s: Text) -> Text = match s with
   | "closed" -> "Closed"
 tile App = text(label(status))
 app T caps=[] routes={"/" -> App, "/404" -> App} init=[]`;
-    expect(outcome(src)[0]).toContain("THROW");
+    expect(outcome(src)[0]).toContain("E0000");
   });
 
   it("has no match with no arms", () => {
@@ -526,14 +524,14 @@ app T caps=[] routes={"/" -> App, "/404" -> App} init=[]`;
 tile Width = match size with
 app T caps=[] routes={"/" -> Width, "/404" -> Width} init=[]`;
     expect(outcome(src)).toEqual([
-      "THROW Parse error at 2:14: A `match` has an arm for each pattern, each after a `|`: `match … with | Some(x) -> … | None -> …`",
+      "E0000 2:14: A `match` has an arm for each pattern, each after a `|`: `match … with | Some(x) -> … | None -> …`",
     ]);
   });
 
   it("takes only key: value pairs in a props block, never a tile", () => {
     const props = `tile App = link(to="/") {text("Home")}
 app T caps=[] routes={"/" -> App, "/404" -> App} init=[]`;
-    expect(outcome(props)[0]).toContain("THROW");
+    expect(outcome(props)[0]).toContain("E0000");
     clean(`tile App = link(to="/", text="Home")
 app T caps=[] routes={"/" -> App, "/404" -> App} init=[]`);
   });

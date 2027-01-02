@@ -2,8 +2,14 @@ import { BUILTIN_EFFECTS, rewriteFile, splitFiles } from "@kumikijs/compiler";
 import { isProgramDirectory } from "@kumikijs/compiler/node";
 import {
   compareSites,
+  type DefEntry,
+  describeFault,
   describeSite,
+  findEntry,
   findReferences,
+  type Mention,
+  mentionsOf,
+  type NamedUnread,
   type RefSite,
   requireSourceFile,
   type Store,
@@ -71,7 +77,15 @@ export function addIn(draft: Draft, defs: readonly [DefSpec, ...DefSpec[]]): Edi
   }
   const qname = `${defs[0].layer}.${defs[0].name}`;
   enforceLock(path, qname);
-  const { source: src } = draft.load();
+  const store = draft.load();
+  for (const d of defs) {
+    const there = findEntry(store, `${d.layer}.${d.name}`);
+    if (there === undefined || there.def !== undefined) continue;
+    throw new Error(
+      `add rejected: ${d.layer}.${d.name} is in the program and ${describeFault(there.error)}. Write it again with replace; nothing was written`,
+    );
+  }
+  const { source: src } = store;
   const files = splitFiles(src);
   const stated = ({ layer, name, body, file }: DefSpec): DefSpec => ({
     layer,
@@ -93,6 +107,7 @@ export function addIn(draft: Draft, defs: readonly [DefSpec, ...DefSpec[]]): Edi
   }
   const committed = draft.commit(next, {
     verb: "add",
+    only: defs.map((d) => `${d.layer}.${d.name}`),
     op: () => ({ op: "add", ...main, ...(rest.length > 0 ? { with: rest } : {}) }),
   });
   return { op: "add", qname, ...committed };
@@ -125,19 +140,25 @@ export function replaceDef(
 export function replaceIn(draft: Draft, qname: string, body: string): EditReport<"replace"> {
   enforceLock(draft.path, qname);
   const store = draft.load();
-  const entry = store.byQName.get(qname);
-  if (!entry) throw new Error(`Definition "${qname}" not found`);
+  const entry = entryOf(store, qname);
   const prev = definitionText(store, entry);
   const whole = withHeader(entry.layer, body, () => headerOf(store, entry, "replace"));
   const next = withText(store, entry, assemble(entry.layer, entry.name, whole));
   const committed = draft.commit(next, {
     verb: "replace",
     op: () => ({ op: "replace", layer: entry.layer, name: entry.name, body: whole, prev }),
-    only: qname,
+    only: [qname],
   });
   const now = headerItems(draft.load().byQName.get(qname)?.def);
   const dropped = headerItems(entry.def).filter((item) => !now.includes(item));
   return { op: "replace", qname, ...committed, dropped };
+}
+
+/** The definition an op is for, which may be one that does not parse. */
+function entryOf(store: Store, qname: string): DefEntry | NamedUnread {
+  const entry = findEntry(store, qname);
+  if (entry === undefined) throw new Error(`Definition "${qname}" not found`);
+  return entry;
 }
 
 export const CASCADE_HELP =
@@ -148,9 +169,19 @@ export const CASCADE_HELP =
  * declaration, so the uses of a declaration under its name are the built-in's without it.
  */
 function dependents(store: Store, qname: string): RefSite[] {
-  const entry = store.byQName.get(qname);
-  if (entry?.layer === "effect" && BUILTIN_EFFECTS.has(entry.name)) return [];
-  return findReferences(store, qname);
+  return becomesBuiltin(store, qname) ? [] : findReferences(store, qname);
+}
+
+function becomesBuiltin(store: Store, qname: string): boolean {
+  const entry = findEntry(store, qname);
+  return entry?.layer === "effect" && BUILTIN_EFFECTS.has(entry.name);
+}
+
+/** Why `what` cannot be done while the definitions of `mentions` do not parse; none for no mention. */
+function undecided(what: string, mentions: readonly Mention[]): string | undefined {
+  if (mentions.length === 0) return undefined;
+  const sites = mentions.map((m) => `${m.label}:${describeSite(m)}`).join(", ");
+  return `${what}: it may be referred to in what does not parse (${sites}). Write that again with replace first`;
 }
 
 /** Removes `qname`, plus everything that references it when `cascade`. */
@@ -188,8 +219,7 @@ export function removeIn(
 ): EditReport<"remove"> {
   for (const q of requested) enforceLock(draft.path, q);
   const store = draft.load();
-  const unknown = requested.find((q) => !store.byQName.has(q));
-  if (unknown !== undefined) throw new Error(`Definition "${unknown}" not found`);
+  for (const q of requested) entryOf(store, q);
   const taken = new Set<string>(requested);
   if (!cascade && draft.settlesEach) {
     const refs = requested
@@ -222,13 +252,19 @@ export function removeSetIn(
 ): EditReport<"remove"> {
   enforceLock(draft.path, set[0]);
   const store = draft.load();
-  const missing = set.filter((q) => !store.byQName.has(q));
+  const missing = set.filter((q) => findEntry(store, q) === undefined);
   if (missing.length > 0) {
     throw new Error(
       `remove rejected: ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} no longer in the program; nothing was written`,
     );
   }
   const members = new Set<string>(set);
+  const mentions = set
+    .filter((q) => !becomesBuiltin(store, q))
+    .flatMap((q) => mentionsOf(store, q))
+    .filter((m) => m.qname === undefined || !members.has(m.qname));
+  const mentioned = undecided(`Cannot remove ${set.join(", ")}`, mentions);
+  if (mentioned !== undefined) throw new Error(`${mentioned}, or remove it too`);
   const dangling = new Set<string>();
   // What a later op of a bundle does not mend, the validation of what they all leave refuses.
   for (const q of draft.settlesEach ? set : []) {
@@ -278,14 +314,20 @@ export function renameDef(
 export function renameIn(draft: Draft, qname: string, newName: string): EditReport<"rename"> {
   enforceLock(draft.path, qname);
   const store = draft.load();
-  const entry = store.byQName.get(qname);
-  if (!entry) throw new Error(`Definition "${qname}" not found`);
+  const entry = entryOf(store, qname);
+  if (entry.def === undefined) {
+    throw new Error(
+      `Cannot rename ${qname}: it ${describeFault(entry.error)}. Write it again with replace first`,
+    );
+  }
   const { layer, name: old } = entry;
   const op: RawOp = { op: "rename", layer, name: old, newName };
   if (old === newName) return { op: "rename", qname, newName, ...draft.log(op) };
-  if (store.byQName.has(`${entry.layer}.${newName}`)) {
+  if (findEntry(store, `${entry.layer}.${newName}`) !== undefined) {
     throw new Error(`Cannot rename ${qname}: ${entry.layer}.${newName} already exists`);
   }
+  const mentioned = undecided(`Cannot rename ${qname}`, mentionsOf(store, qname));
+  if (mentioned !== undefined) throw new Error(mentioned);
 
   const { own, refs, unpositioned } = nameSites(store, entry);
   if (unpositioned.length > 0) {
@@ -325,8 +367,7 @@ export function editDef(
 export function editIn(draft: Draft, qname: string, patch: unknown): EditReport<"edit"> {
   enforceLock(draft.path, qname);
   const store = draft.load();
-  const entry = store.byQName.get(qname);
-  if (!entry) throw new Error(`Definition "${qname}" not found`);
+  const entry = entryOf(store, qname);
   const prev = definitionText(store, entry);
   const next = withText(store, entry, patchedLines(prev.split("\n"), qname, patch).join("\n"));
   const committed = draft.commit(next, {
@@ -342,7 +383,7 @@ export function editIn(draft: Draft, qname: string, patch: unknown): EditReport<
         prev,
       };
     },
-    only: qname,
+    only: [qname],
   });
   return { op: "edit", qname, ...committed };
 }

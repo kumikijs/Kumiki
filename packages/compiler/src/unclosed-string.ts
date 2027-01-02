@@ -59,6 +59,19 @@ export function noteUnclosedStrings(
   }
 }
 
+/** Where each string that lacks its closing quote starts in `source`, as far as its text tells. */
+export function unclosedIn(source: string): Start[] {
+  const lines = source.split("\n");
+  const marks = lines.flatMap((text, n) => (text.startsWith(FILE_MARK) ? [n] : []));
+  const files = source.startsWith(FILE_MARK) ? marks : [-1];
+  return files.flatMap((mark, k) =>
+    unclosedStrings(lines.slice(mark + 1, files[k + 1])).map(({ line, col }) => ({
+      line: mark + 1 + line,
+      col,
+    })),
+  );
+}
+
 /** What a message about an error at `pos` adds when a string before it lacks its closing quote. */
 export function unclosedStringHint(tokens: readonly Token[], pos: Pos): string {
   const open = tokens.find(

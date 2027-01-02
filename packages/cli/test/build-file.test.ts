@@ -50,6 +50,7 @@ describe("buildFile", () => {
         message: "Unterminated string",
         pos: { line: 1, col: 17 },
       },
+      { code: "E0003" },
     ],
     [
       "does not parse",
@@ -60,15 +61,16 @@ describe("buildFile", () => {
         message: UNPARSABLE_MESSAGE,
         pos: { line: 2, col: 1 },
       },
+      { code: "E0003" },
     ],
     ["does not check", FIXABLE, { code: "E0103", kind: "undef-ref" }],
-  ])("answers the diagnostic of a program that %s, and writes nothing", async (_, source, error) => {
+  ])("answers the diagnostics of a program that %s, and writes nothing", async (_, source, ...errors) => {
     const file = seed(source);
     const report = await buildFile(file, outOf(file));
     expect(report).toEqual({
       kind: "fail",
       warnings: [],
-      errors: [expect.objectContaining(error)],
+      errors: errors.map((e) => expect.objectContaining(e)),
     });
     expect(existsSync(outOf(file))).toBe(false);
   });

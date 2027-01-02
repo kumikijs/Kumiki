@@ -1,5 +1,5 @@
 import { Argument, type Command } from "commander";
-import { describeLines, LAYERS, listDefs, load } from "../store.ts";
+import { describeFault, describeLines, LAYERS, listDefs, load } from "../store.ts";
 import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage } from "./_shared/usage.ts";
 
@@ -9,7 +9,9 @@ export function listCmd(inputArg: string, layer?: string): void {
   const store = load(sourceFileArg(inputArg));
   const entries = listDefs(store, layer);
   for (const e of entries) {
-    console.log(`${e.layer.padEnd(8)} ${e.name}  (${describeLines(e)})`);
+    const { layer = "?", name = "?", error } = e;
+    const fault = error === undefined ? "" : `  ${describeFault(error)}`;
+    console.log(`${layer.padEnd(8)} ${name}  (${describeLines(e)})${fault}`);
   }
 }
 

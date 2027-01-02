@@ -46,24 +46,33 @@ const REQUEST_FIELDS = new Set([
 type ThemeRecordReading = { duplicates: DuplicateName[]; leaves: ThemeLeaf[] };
 
 export class Parser extends AppParser {
+  /** Where the definition being read starts, by the index of its first token. */
+  start = 0;
+
   parseProgram(): Program {
     const defs: Def[] = [];
-    while (!this.atEnd()) {
-      if (this.matchT("eof")) {
-        this.next();
-        continue;
-      }
-      if (this.matchT("ident", "theme")) {
-        defs.push(this.parseThemeDef());
-        continue;
-      }
-      if (this.matchT("ident", "motion")) {
-        defs.push(this.parseMotionDef());
-        continue;
-      }
-      defs.push(this.parseDef());
-    }
+    for (let def = this.nextDef(); def !== undefined; def = this.nextDef()) defs.push(def);
     return { kind: "Program", defs };
+  }
+
+  /** The next definition, none at the end of the program. */
+  nextDef(): Def | undefined {
+    while (this.matchT("eof")) {
+      if (this.atEnd()) return undefined;
+      this.next();
+    }
+    this.start = this.i;
+    if (this.matchT("ident", "theme")) return this.parseThemeDef();
+    if (this.matchT("ident", "motion")) return this.parseMotionDef();
+    return this.parseDef();
+  }
+
+  /** Reads on from the token at `index`, wherever the definition before it stopped. */
+  resumeAt(index: number): void {
+    this.i = index;
+    this.depth = 0;
+    this.level = 0;
+    this.reached = 0;
   }
 
   private parseThemeDef(): Def {

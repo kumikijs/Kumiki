@@ -84,11 +84,17 @@ const LAYER_OF_DEF: Record<Def["kind"], RefLayer | null> = {
   TestDef: null,
 };
 
+const REF_LAYERS: ReadonlySet<string | null> = new Set(Object.values(LAYER_OF_DEF));
+
+const isRefLayer = (layer: string | undefined): layer is RefLayer =>
+  layer !== undefined && REF_LAYERS.has(layer);
+
 /** The layer a definition occupies, or null for `app` / `test` (never referenced). */
 export function layerOfDef(def: Def): RefLayer | null {
   return LAYER_OF_DEF[def.kind];
 }
 
+/** The names `program` defines, those of a definition that does not parse among them. */
 export function buildDefIndex(program: Program): DefIndex {
   const index: DefIndex = {
     type: new Set(),
@@ -103,6 +109,9 @@ export function buildDefIndex(program: Program): DefIndex {
   for (const d of program.defs) {
     const layer = layerOfDef(d);
     if (layer && "name" in d) index[layer].add(d.name);
+  }
+  for (const { layer, name } of program.unread?.defs ?? []) {
+    if (name !== undefined && isRefLayer(layer)) index[layer].add(name);
   }
   return index;
 }

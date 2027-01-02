@@ -1,5 +1,5 @@
-import { compile, ParseError } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
+import { codesOf } from "./helpers/diagnostics.ts";
 import { compileOrFail, parseErrorOn, writeTmpFile } from "./helpers/module.ts";
 import { withRoot } from "./helpers/programs.ts";
 import { scratchRoot } from "./helpers/scratch.ts";
@@ -43,9 +43,7 @@ function nested({ wrap }: Nest, depth: number): string {
 
 describe.each(NESTS)("$name", (nest) => {
   it("is refused by the parser one level deeper", () => {
-    expect(() => compile(nested(nest, nest.deepest + 1), { runtimeSpecifier: "x" })).toThrow(
-      ParseError,
-    );
+    expect(codesOf(nested(nest, nest.deepest + 1))).toEqual(["E0000"]);
   });
 
   it(

@@ -1,4 +1,3 @@
-import { lex, parse, parseFailure } from "@kumikijs/compiler";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createPlayground, type Diagnostic, type PlaygroundView } from "./playground";
 import { buildSrcdoc, compileToJs, examples } from "./preview";
@@ -77,24 +76,21 @@ function compiledJs(source: string): string {
 }
 const previewOf = (source: string): string => buildSrcdoc(compiledJs(source));
 
-const PARSE_ERROR = "tile = = =";
-const LEX_ERROR = 'slot x : Int = "unterminated';
+const E0000 = (source: string): Diagnostic => ({
+  code: "E0000",
+  kind: "parse-error",
+  line: CLEAN.split("\n").length,
+  severity: "error",
+  ...relayed(source, "E0000"),
+});
+
+const PARSE_ERROR = `${CLEAN}tile = = =`;
+const LEX_ERROR = `${CLEAN}slot x : Int = "unterminated`;
 
 const UNPARSABLE = [
-  { given: "a parse error", source: PARSE_ERROR, line: 1, col: 6 },
-  { given: "a lex error", source: LEX_ERROR, line: 1, col: 16 },
+  { given: "a parse error", source: PARSE_ERROR, col: 6 },
+  { given: "a lex error", source: LEX_ERROR, col: 16 },
 ];
-
-// The E0000 the compiler's own `parseFailure` makes of the throw, on the wire.
-function compilerE0000(source: string): Diagnostic {
-  try {
-    parse(lex(source));
-  } catch (e) {
-    const { pos, ...rest } = parseFailure(e);
-    return { ...rest, line: pos.line, col: pos.col, severity: "error" };
-  }
-  throw new Error(`expected ${JSON.stringify(source)} not to parse`);
-}
 
 function mounted() {
   const shown: PlaygroundView[] = [];
@@ -147,10 +143,9 @@ describe("playground preview", () => {
     playground.preview(c.source);
     expect(last()).toEqual({
       source: c.source,
-      diagnostics: [compilerE0000(c.source)],
+      diagnostics: [{ ...E0000(c.source), col: c.col }],
       srcdoc: "",
     });
-    expect(last()?.diagnostics[0]).toMatchObject({ code: "E0000", line: c.line, col: c.col });
   });
 
   it("loads a named example into the editor and previews it", () => {
@@ -195,7 +190,7 @@ describe("kumiki_compile", () => {
   it.each(UNPARSABLE)("fails $given with the compiler's E0000", ({ source }) => {
     expect(mounted().playground.compileSource(source)).toEqual({
       ok: false,
-      diagnostics: [compilerE0000(source)],
+      diagnostics: [E0000(source)],
     });
   });
 
@@ -231,7 +226,7 @@ describe("kumiki_set_source", () => {
       given: "a parse error",
       source: PARSE_ERROR,
       headline: null,
-      diagnostics: [compilerE0000(PARSE_ERROR)],
+      diagnostics: [E0000(PARSE_ERROR)],
     },
   ])("answers a program with $given", ({ source, headline, diagnostics }) => {
     const { playground, last } = mounted();
@@ -240,7 +235,7 @@ describe("kumiki_set_source", () => {
   });
 });
 
-describe("a throw from the compiler that is no lex or parse error", () => {
+describe("a throw from the compiler", () => {
   const thrown = new TypeError("boom");
   const INTERNAL: Diagnostic = {
     code: "internal-error",

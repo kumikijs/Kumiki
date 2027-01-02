@@ -214,7 +214,7 @@ describe("a bundle that is refused names the ops at fault", () => {
     [
       "text that does not parse",
       [{ ...toBool, body: "Bool = = false" }],
-      "op 1 (replace slot.n): replace rejected: Parse/lex failed: ",
+      "op 1 (replace slot.n): replace rejected: Validation failed: it would add 1 error; nothing was written (each at its place in the text it would have written)",
     ],
     [
       "text that swallows another definition",

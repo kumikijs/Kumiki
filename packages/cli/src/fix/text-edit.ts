@@ -1,6 +1,5 @@
-import type { Pos, Program, Token } from "@kumikijs/compiler";
-import { LexError, lex, ParseError, parse, TEXT_ARG_BUILTINS } from "@kumikijs/compiler";
-import { lineBreakOf, lineSpan, type Store, tokenLength } from "../store.ts";
+import { type Pos, parseSource, TEXT_ARG_BUILTINS, type Token } from "@kumikijs/compiler";
+import { lineBreakOf, lineSpan, loadSource, type Store, tokenLength } from "../store.ts";
 
 const OPENING = new Set(["(", "[", "{"]);
 const CLOSING = new Set([")", "]", "}"]);
@@ -46,7 +45,7 @@ export function replaceAt(text: string, pos: Pos, missing: string, replacement: 
  */
 export function removeContentArg(text: string, pos: Pos, written: "text=" | "positional"): string {
   const offset = (t: Token): number => offsetOf(text, t);
-  const tokens = lexed(text);
+  const { tokens } = parseSource(text);
   const isOp = (t: Token | undefined, among: ReadonlySet<string>): boolean =>
     t?.kind === "op" && among.has(t.value);
   const at = indexAt(tokens, pos);
@@ -102,7 +101,7 @@ export function removeContentArg(text: string, pos: Pos, written: "text=" | "pos
  * it can take. Each has a line of its own where the first arm has one.
  */
 export function addFirstArms(text: string, pos: Pos, arms: readonly string[]): string {
-  const tokens = lexed(text);
+  const { tokens } = parseSource(text);
   const isKw = (t: Token, value: string): boolean => t.kind === "kw" && t.value === value;
   let at = indexAt(tokens, pos);
   if (at === -1 || !isKw(tokens[at]!, "match")) return text;
@@ -131,7 +130,7 @@ export function closeOffMatch(
   { pos, form }: { readonly pos: Pos; readonly form: keyof typeof BRACKETS },
   arm: Pos,
 ): string {
-  const tokens = lexed(text);
+  const { tokens } = parseSource(text);
   const first = tokens[indexAt(tokens, pos)];
   // The last token of the arm before, which the `|` of this one follows.
   const last = tokens[indexAt(tokens, arm) - 2];
@@ -144,7 +143,7 @@ export function closeOffMatch(
  * `bodyTokens` tokens before. A body on lines of its own keeps them, with the `}` on one below.
  */
 export function endBodyBefore(text: string, pos: Pos, bodyTokens: number): string {
-  const tokens = lexed(text);
+  const { tokens } = parseSource(text);
   const next = indexAt(tokens, pos);
   const first = tokens[next - bodyTokens];
   const opener = tokens[next - bodyTokens - 1];
@@ -160,15 +159,6 @@ export function endBodyBefore(text: string, pos: Pos, bodyTokens: number): strin
   const open = endOf(text, opener);
   const close = `${lineBreakOf(text)}${indent}}`;
   return `${text.slice(0, open)} {${text.slice(open, below.end)}${close}${text.slice(below.end)}`;
-}
-
-/** The tokens of `text`, none where it does not lex. */
-function lexed(text: string): Token[] {
-  try {
-    return lex(text);
-  } catch {
-    return [];
-  }
 }
 
 function indexAt(tokens: readonly Token[], at: Pos): number {
@@ -201,7 +191,7 @@ function bracketed(
  * last one has one.
  */
 export function addLastField(text: string, pos: Pos, field: string): string {
-  const tokens = lexed(text);
+  const { tokens } = parseSource(text);
   const isOp = (t: Token, among: ReadonlySet<string>) => t.kind === "op" && among.has(t.value);
   const open = indexAt(tokens, pos);
   let last = open;
@@ -227,26 +217,12 @@ export function addLastField(text: string, pos: Pos, field: string): string {
 
 /** Appends `cap` to the app's `caps` list; null when it cannot or need not. */
 export function appendAppCap(text: string, cap: string): string | null {
-  let tokens: Token[];
-  let program: Program;
-  try {
-    tokens = lex(text);
-    program = parse(tokens);
-  } catch (e) {
-    if (e instanceof LexError || e instanceof ParseError) return null;
-    throw e;
-  }
-  const index = program.defs.findIndex((d) => d.kind === "AppDef");
-  const app = program.defs[index];
-  if (app?.kind !== "AppDef" || app.caps.includes(cap)) return null;
-  const next = program.defs[index + 1];
-  const from = indexAt(tokens, app.pos);
-  const to = next ? indexAt(tokens, next.pos) : tokens.length - 1;
-  if (from === -1 || to === -1) return null;
+  const app = loadSource(text).defs.find((e) => e.def.kind === "AppDef");
+  if (app?.def.kind !== "AppDef" || app.def.caps.includes(cap)) return null;
+  const { tokens } = app;
   let open = -1;
   let depth = 0;
-  for (let i = from; i < to; i++) {
-    const t = tokens[i]!;
+  for (const [i, t] of tokens.entries()) {
     if (t.kind === "op" && OPENING.has(t.value)) depth += 1;
     else if (t.kind === "op" && CLOSING.has(t.value)) depth -= 1;
     else if (depth === 0 && t.kind === "ident" && t.value === "caps") {
@@ -255,7 +231,7 @@ export function appendAppCap(text: string, cap: string): string | null {
     }
   }
   if (open === -1) return null;
-  // The bracket that closes it. The text parsed, so there is one.
+  // The bracket that closes it. The app parsed, so there is one.
   let close = open + 1;
   for (depth = 0; close < tokens.length; close++) {
     const t = tokens[close]!;
@@ -267,7 +243,6 @@ export function appendAppCap(text: string, cap: string): string | null {
     }
   }
   const last = tokens[close - 1]!;
-  if (last.kind === "eof") return null;
   const empty = close - 1 === open;
   const at = endOf(text, last);
   const added = last.kind === "op" && COMMA.has(last.value) ? ` ${cap},` : `, ${cap}`;

@@ -18,13 +18,15 @@ error E0103 undef-ref at 4:30: Reference to undefined name "total"
 warning W0212 … at 2:17: …
 ```
 
-A program that does not parse has one diagnostic, `error E0000 parse-error at L:C: …`, for the first
-place that cannot be read. A verb other than `check` and `build` prints it as
-`Error: Parse error at L:C: …`.
+A definition that does not parse has one diagnostic, `error E0000 parse-error at L:C: …`, for the
+first place that cannot be read. The others are checked in the same run, but what may only be wrong
+because of it, such as a reference to its name, is held back: repair each `E0000`, then check again.
+`kumiki list` marks these definitions, and `kumiki replace` and `kumiki edit` take them like any
+other.
 
 `kumiki check app.kumiki --json` prints the same diagnostics as one JSON array for a script to read,
 `[]` when there is none. Each has the `file`, `line` and `col` it is at, and as `definition` the
-name `kumiki view` and `kumiki replace` take. A program that does not parse is one `E0000` there.
+name `kumiki view` and `kumiki replace` take.
 
 For every code, run `kumiki explain <code>` (`kumiki explain E0103`). It prints that code's entry
 in the spec: the rule, an example that breaks it, and the fix. Read it before changing anything.

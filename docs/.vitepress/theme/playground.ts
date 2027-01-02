@@ -2,9 +2,6 @@ import {
   type CompileResult,
   type JsonDiagnostic,
   type KumikiError,
-  LexError,
-  ParseError,
-  parseFailure,
   toJsonDiagnostic,
 } from "@kumikijs/compiler";
 import { buildSrcdoc, compileToJs, examples } from "./preview";
@@ -19,7 +16,7 @@ function toDiagnostics(errors: readonly KumikiError[]): Diagnostic[] {
 
 export type PlaygroundBuild = { diagnostics: Diagnostic[]; js: string | null };
 
-// Any throw but a lex or parse error is a fault in the compiler, not a diagnostic of the source.
+// A throw is a fault in the compiler, not a diagnostic of the source.
 // It is still answered in the diagnostics' shape, so the editor shows the source it was given and
 // an agent gets the shape the tools document.
 function internalError(e: unknown): Diagnostic {
@@ -39,11 +36,7 @@ function buildPlayground(source: string): PlaygroundBuild {
   try {
     result = compileToJs(source);
   } catch (e) {
-    const diagnostics =
-      e instanceof LexError || e instanceof ParseError
-        ? toDiagnostics([parseFailure(e)])
-        : [internalError(e)];
-    return { diagnostics, js: null };
+    return { diagnostics: [internalError(e)], js: null };
   }
   // Warnings first, as `kumiki_build` lists a failed build's diagnostics.
   return result.kind === "ok"

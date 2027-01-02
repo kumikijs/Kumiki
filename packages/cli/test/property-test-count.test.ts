@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { ParseError } from "@kumikijs/compiler";
 import { feature } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { testFile } from "../src/smoke.ts";
@@ -43,9 +42,10 @@ describe("a property-test runs the number of cases its count asks for", () => {
       (results) => results.map((r) => `${r.name}: ${r.pass ? "PASS" : "FAIL"}`),
       (e: unknown) => e,
     );
-    expect(refusal).toBeInstanceOf(ParseError);
-    expect((refusal as ParseError).message).toBe(
-      `Parse error at ${line}:${col}: property-test "once" count must be a whole number, 1 or more (got ${count})`,
-    );
+    expect(refusal).toMatchObject({
+      message: expect.stringContaining(
+        `error E0000 parse-error at ${line}:${col}: property-test "once" count must be a whole number, 1 or more (got ${count}) (in test "once")\n`,
+      ),
+    });
   });
 });

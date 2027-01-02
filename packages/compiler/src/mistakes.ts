@@ -18,13 +18,73 @@ export const DEFINITION_WORDS = [
 
 type DefinitionWord = (typeof DEFINITION_WORDS)[number];
 
-const wordOf = (t: Token | undefined): string | undefined =>
+export const wordOf = (t: Token | undefined): string | undefined =>
   t?.kind === "ident" || t?.kind === "kw" ? t.value : undefined;
+
+/** `t`, where it is a word a definition starts with. */
+export function definitionWordOf(t: Token | undefined): DefinitionWord | undefined {
+  const word = wordOf(t);
+  return word !== undefined && isOneOf(DEFINITION_WORDS, word) ? word : undefined;
+}
 
 /** Whether a definition starts at `at`: a name follows its word, as none does a field's. */
 export function opensDefinition(tokens: readonly Token[], at: number): boolean {
+  return definitionWordOf(tokens[at]) !== undefined && tokens[at + 1]?.kind === "ident";
+}
+
+/** Whether the word at `at` is the first of its line and starts a definition in another language. */
+function opensOtherDefinition(tokens: readonly Token[], at: number): boolean {
   const word = wordOf(tokens[at]);
-  return word !== undefined && isOneOf(DEFINITION_WORDS, word) && tokens[at + 1]?.kind === "ident";
+  const starts = word !== undefined && OTHER_DEFINITIONS.some(([words]) => words.includes(word));
+  return starts && wordOf(tokens[at + 1]) !== undefined;
+}
+
+const startsLine = (tokens: readonly Token[], at: number): boolean =>
+  tokens[at - 1]?.pos.line !== tokens[at]?.pos.line;
+
+/** Whether what follows the name of the definition that opens at `at` is what its layer has there. */
+function goesOnAsDefined(tokens: readonly Token[], at: number): boolean {
+  const isOp = (t: Token | undefined, ...values: string[]) =>
+    t?.kind === "op" && values.includes(t.value);
+  const after = tokens[at + 2];
+  return (
+    isOp(after, ":", "=", "(") || (wordOf(after) !== undefined && isOp(tokens[at + 3], "=", "."))
+  );
+}
+
+/** Whether the line that `at` starts reads as a definition whose word is misspelt: `slto n : Int`. */
+function opensMisspelt(tokens: readonly Token[], at: number): boolean {
+  const isOnLine = (t: Token | undefined) => t?.pos.line === tokens[at]?.pos.line;
+  const named = tokens[at]?.kind === "ident" && wordOf(tokens[at + 1]) !== undefined;
+  return named && isOnLine(tokens[at + 2]) && goesOnAsDefined(tokens, at);
+}
+
+/**
+ * The index of the first token from `from` on that another definition than the one at `start` starts
+ * at, or the `eof` of its file. The words of a text that lacks its quotes may look like one, so
+ * amid a line it has to go on as one too.
+ */
+export function nextDefinition(tokens: readonly Token[], start: number, from: number): number {
+  const column = tokens[start]?.pos.col ?? 1;
+  for (let at = from; at < tokens.length; at++) {
+    const t = tokens[at]!;
+    if (t.kind === "eof") return at;
+    const first = startsLine(tokens, at);
+    const named = t.pos.line === tokens[at + 1]?.pos.line && opensDefinition(tokens, at);
+    if (named && (first || goesOnAsDefined(tokens, at))) return at;
+    if (!first || t.pos.col > column) continue;
+    if (opensOtherDefinition(tokens, at) || opensMisspelt(tokens, at)) return at;
+  }
+  return tokens.length - 1;
+}
+
+/** Whether the text at `at`, which starts no definition, is part of the one at `start` before it. */
+export function continuesDefinition(tokens: readonly Token[], start: number, at: number): boolean {
+  const [t, before] = [tokens[at], tokens[start]];
+  if (t === undefined || before === undefined || t.pos.file?.path !== before.pos.file?.path) {
+    return false;
+  }
+  return wordOf(t) === undefined || !startsLine(tokens, at) || t.pos.col > before.pos.col;
 }
 
 /** `t` as a message shows it. */
@@ -226,24 +286,30 @@ const INITIAL_VALUES: Readonly<Record<string, string>> = {
 };
 
 /** How the definition a word of another language starts is written here. */
-const OTHER_DEFINITIONS: readonly (readonly [words: string, said: (name: string) => string])[] = [
+const OTHER_DEFINITIONS: readonly (readonly [
+  words: readonly string[],
+  said: (name: string) => string,
+])[] = [
   [
-    "let const var val state signal",
+    ["let", "const", "var", "val", "state", "signal"],
     (name) =>
       `\`slot ${name} : Int = 0\` holds a value that changes, and \`fn ${name}() -> Int = …\` computes one`,
   ],
-  ["function func def", (name) => `a function is \`fn ${name}(x: Int) -> Int = …\``],
-  ["component view widget", (name) => `a part of the screen is \`tile ${name} = …\``],
-  ["enum union", (name) => `a choice is \`type ${name} = A | B\``],
-  ["interface struct class record", (name) => `a record is \`type ${name} = {…}\``],
-  ["action handler event", (name) => `what an event does is \`reducer ${name} on=… do= …\``],
-  ["store data", (name) => `state is a \`slot ${name} : … = …\``],
+  [["function", "func", "def"], (name) => `a function is \`fn ${name}(x: Int) -> Int = …\``],
+  [["component", "view", "widget"], (name) => `a part of the screen is \`tile ${name} = …\``],
+  [["enum", "union"], (name) => `a choice is \`type ${name} = A | B\``],
+  [["interface", "struct", "class", "record"], (name) => `a record is \`type ${name} = {…}\``],
   [
-    "import export module package use",
+    ["action", "handler", "event"],
+    (name) => `what an event does is \`reducer ${name} on=… do= …\``,
+  ],
+  [["store", "data"], (name) => `state is a \`slot ${name} : … = …\``],
+  [
+    ["import", "export", "module", "package", "use"],
     () => "every file of a program sees every definition, with no `import` or `export`",
   ],
   [
-    "style styles css",
+    ["style", "styles", "css"],
     () => 'how a tile looks is written on it, as in `{pad: "md"}`, and shared tokens in a `theme`',
   ],
 ];
@@ -479,9 +545,7 @@ export function noDefinition(tokens: readonly Token[], t: Token): string {
   const next = tokens[tokens.indexOf(t) + 1];
   const word = wordOf(t);
   const name = wordOf(next) ?? "name";
-  const other = OTHER_DEFINITIONS.find(
-    ([words]) => word !== undefined && words.split(" ").includes(word),
-  );
+  const other = OTHER_DEFINITIONS.find(([words]) => word !== undefined && words.includes(word));
   if (other !== undefined) return `\`${word}\` starts no definition: ${other[1](name)}`;
   const words = DEFINITION_WORDS.map((w) => `\`${w}\``);
   return `Expected a definition, which starts with ${listing(words, "or")}, but got ${shownToken(t)}`;

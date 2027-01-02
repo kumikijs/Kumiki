@@ -9,6 +9,7 @@ import {
   lockedByA,
   UNPARSABLE,
   UNPARSABLE_MESSAGE,
+  UNPARSABLE_REPORT,
   WARN_ONLY,
   write,
 } from "./helpers/sources.ts";
@@ -28,10 +29,7 @@ describe("kumiki check", () => {
 
   it("prints what does not parse as a diagnostic, and exits 1", SPAWN, () => {
     const { stdout, stderr, code } = runCli(["check", write("broken.kumiki", UNPARSABLE)]);
-    expect(stderr).toBe(
-      `error E0000 parse-error at 2:1: ${UNPARSABLE_MESSAGE}\n` +
-        "What a code means, and how to fix it: kumiki explain E0000\n",
-    );
+    expect(stderr).toBe(UNPARSABLE_REPORT);
     expect(stdout).toBe("");
     expect(code).toBe(1);
   });
@@ -130,19 +128,21 @@ describe("kumiki list", () => {
   it.each([
     { filter: "no filter", rest: [] },
     { filter: "a filter", rest: ["slot"] },
-  ])("fails for a file that does not parse, with $filter", SPAWN, ({ rest }) => {
+  ])("marks a definition that does not parse, with $filter", SPAWN, ({ rest }) => {
     const { stdout, stderr, code } = runCli([
       "list",
       write("list-broken.kumiki", UNPARSABLE),
       ...rest,
     ]);
-    expect(stderr).toContain("Parse error at 2:1");
-    expect(stdout).toBe("");
-    expect(code).toBe(1);
+    expect(stdout).toBe(
+      `slot     count  (1-2)  does not parse (E0000 at 2:1): ${UNPARSABLE_MESSAGE}\n`,
+    );
+    expect(stderr).toBe("");
+    expect(code).toBe(0);
   });
 });
 
-describe("a file that does not parse", () => {
+describe("a file with a definition that does not parse", () => {
   const count = "slot.count";
   const setCount = JSON.stringify({
     op: "replace",
@@ -154,46 +154,57 @@ describe("a file that does not parse", () => {
   });
 
   it.each([
-    { verb: "view", rest: [count] },
-    { verb: "view", rest: [count, "--with-deps"] },
-    { verb: "refs", rest: [count] },
+    { verb: "view", rest: [count], printed: UNPARSABLE },
+    { verb: "view", rest: [count, "--with-deps"], printed: UNPARSABLE },
+    { verb: "view", rest: [count, "--hash"], printed: expect.stringMatching(/^[0-9a-f]{16}\n$/) },
+  ])("has it printed by $verb $rest, and why it does not parse beside it", SPAWN, (run) => {
+    const { stdout, stderr, code } = runCli([run.verb, seed(UNPARSABLE), ...run.rest]);
+    expect(stdout).toEqual(run.printed);
+    expect(stderr).toBe(`error E0000 parse-error at 2:1: ${UNPARSABLE_MESSAGE}\n`);
+    expect(code).toBe(0);
+  });
+
+  it.each([
     { verb: "add", rest: ["slot", "x", ": Int = 1"] },
-    { verb: "replace", rest: [count, "Int = 2"] },
-    { verb: "remove", rest: [count] },
+    { verb: "add", rest: ["slot", "count", "Int = 1"] },
+    { verb: "replace", rest: [count, "Int = (2"] },
     { verb: "rename", rest: [count, "total"] },
-    { verb: "edit", rest: [count, '{"find":"0","replace":"1"}'] },
   ])("exits 1 from $verb $rest, and writes nothing", SPAWN, ({ verb, rest }) => {
     const file = seed(UNPARSABLE);
     const { stdout, stderr, code } = runCli([verb, file, ...rest]);
-    expect(stderr).toContain("Parse error at 2:1");
+    expect(stderr).toMatch(/E0000 at \d:\d/);
     expect(stdout).toBe("");
     expect(code).toBe(1);
     expect(readFileSync(file, "utf8")).toBe(UNPARSABLE);
     expect(readdirSync(dirname(file))).toEqual(["app.kumiki"]);
   });
 
-  it("exits 1 from patch apply and patch revert, and logs neither", spawns(2), () => {
+  it("has it written again by replace", SPAWN, () => {
     const file = seed(UNPARSABLE);
-    const log = `${file}.kumiki-ops.jsonl`;
-    writeFileSync(log, `${setCount}\n`);
-    for (const rest of [
-      ["apply", file, log],
-      ["revert", file, "op_1"],
-    ]) {
-      const { stdout, stderr, code } = runCli(["patch", ...rest]);
-      expect(stderr, rest[0]).toContain("Parse error at 2:1");
-      expect(stdout, rest[0]).toBe("");
-      expect(code, rest[0]).toBe(1);
-    }
-    expect(readFileSync(file, "utf8")).toBe(UNPARSABLE);
-    expect(readFileSync(log, "utf8")).toBe(`${setCount}\n`);
+    const { stdout, stderr, code } = runCli(["replace", file, count, "Int = 2"]);
+    expect(stdout).toMatch(/^replaced slot\.count {2}\(op_\w+\)\n$/);
+    expect(stderr).toBe("");
+    expect(code).toBe(0);
+    expect(readFileSync(file, "utf8")).toBe("slot count : Int = 2\n");
   });
 
-  it("is refused by add even when the new definition would close what it left open", SPAWN, () => {
+  it("has it written again by patch apply and patch revert", spawns(2), () => {
+    const ops = seed(`${setCount}\n`, "ops.jsonl");
+    const file = seed(UNPARSABLE);
+    expect(runCli(["patch", "apply", file, ops])).toMatchObject({ stderr: "", code: 0 });
+    expect(readFileSync(file, "utf8")).toBe("slot count : Int = 2\n");
+
+    writeFileSync(file, UNPARSABLE);
+    writeFileSync(`${file}.kumiki-ops.jsonl`, `${setCount}\n`);
+    expect(runCli(["patch", "revert", file, "op_1"])).toMatchObject({ stderr: "", code: 0 });
+    expect(readFileSync(file, "utf8")).toBe("slot count : Int = 1\n");
+  });
+
+  it("is left as it is by an add that would close what it leaves open", SPAWN, () => {
     const open = 'slot s : Text = "a';
     const file = seed(open);
     const { stderr, code } = runCli(["add", file, "slot", "x", 'Int = 1 # "']);
-    expect(stderr).toContain("Lex error at 1:17: Unterminated string");
+    expect(stderr).toContain("add rejected: writing slot.x would change slot.s too");
     expect(code).toBe(1);
     expect(readFileSync(file, "utf8")).toBe(open);
     expect(readdirSync(dirname(file))).toEqual(["app.kumiki"]);

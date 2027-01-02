@@ -163,7 +163,9 @@ describe("patch revert of an op on definitions written by hand", () => {
     });
     const before = snapshot(file);
 
-    expect(() => patchRevert(file, opId)).toThrowError(/^replace rejected: Parse\/lex failed/);
+    expect(() => patchRevert(file, opId)).toThrowError(
+      /^replace rejected: Validation failed: .*\n {2}new: E0000 at 1:14 in slot\.count: Unterminated string$/,
+    );
 
     expect(snapshot(file)).toEqual(before);
   });

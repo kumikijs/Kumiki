@@ -1,4 +1,4 @@
-import { ParseError } from "@kumikijs/compiler";
+import type { KumikiError } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
 import { checkSource } from "./helpers/diagnostics.ts";
 
@@ -23,18 +23,8 @@ const stepCol = (prefix: string, stride: number, n: number): number =>
 const PLUS_CHAIN = `slot s : Int = ${Array.from({ length: 300 }, () => "1").join(" + ")}\n${TAIL}`;
 
 /** A `RangeError` from the checker propagates and fails the test by itself. */
-function parseErrorOf(source: string): ParseError | undefined {
-  try {
-    checkSource(source);
-  } catch (e) {
-    if (e instanceof ParseError) return e;
-    throw e;
-  }
-  return undefined;
-}
-
-const reason = (e: ParseError | undefined): string | undefined =>
-  e?.message.replace(/^Parse error at \d+:\d+: /, "");
+const syntaxErrorOf = (source: string): KumikiError | undefined =>
+  checkSource(source).find((d) => d.code === "E0000");
 
 describe("a chain past the 256-level budget is a positioned parse error", () => {
   it.each([
@@ -63,11 +53,11 @@ describe("a chain past the 256-level budget is a positioned parse error", () => 
       col: stepCol(ASSIGN, 2, 255),
     },
   ])("$name is refused as a + chain is, at the step that went over", ({ source, line, col }) => {
-    const reference = parseErrorOf(PLUS_CHAIN);
-    expect(reference, "the + chain no longer reports the bound").toBeInstanceOf(ParseError);
-    const e = parseErrorOf(source);
-    expect(e, "the chain reached the checker").toBeInstanceOf(ParseError);
-    expect(reason(e)).toBe(reason(reference));
+    const reference = syntaxErrorOf(PLUS_CHAIN);
+    expect(reference, "the + chain no longer reports the bound").toBeDefined();
+    const e = syntaxErrorOf(source);
+    expect(e, "the chain reached the checker").toBeDefined();
+    expect(e?.message).toBe(reference?.message);
     expect(e?.pos).toMatchObject({ line, col });
   });
 });

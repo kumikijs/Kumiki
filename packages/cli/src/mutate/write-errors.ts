@@ -1,12 +1,20 @@
 import {
   check,
   type KumikiError,
+  parseFailure,
   placeOf,
   type RegisteredCapabilities,
   severityOf,
 } from "@kumikijs/compiler";
 import { diagnosticKey } from "../diagnostic.ts";
-import { type DefEntry, definitionAt, definitionText, type Store } from "../store.ts";
+import {
+  definitionOf,
+  definitionText,
+  type Entry,
+  findEntry,
+  qnameOf,
+  type Store,
+} from "../store.ts";
 
 /** An error of the program, and the definition it is in. */
 export type PlacedError = {
@@ -28,8 +36,6 @@ type Within = {
 /** A definition's name, and the one a write gives it. */
 export type Renamed = { layer: string; from: string; to: string };
 
-const qnameOf = ({ layer, name }: DefEntry): string => `${layer}.${name}`;
-
 /**
  * The errors of a program that need not be whole: one is built a definition at a time, so it has no
  * `app` until that lands. What the checker says only once another error is repaired is among them.
@@ -37,16 +43,24 @@ const qnameOf = ({ layer, name }: DefEntry): string => `${layer}.${name}`;
 export function errorsOf(store: Store, capabilities: RegisteredCapabilities): PlacedError[] {
   return check(store.program, { requireApp: false, capabilities, followOns: true })
     .filter((d) => severityOf(d) === "error")
-    .map((error) => {
-      const entry = definitionAt(store, error.pos);
-      if (entry === undefined) return { error, definition: undefined };
-      return { error, definition: qnameOf(entry), within: withinOf(store, entry, error) };
-    });
+    .map((error) => placed(store, error));
 }
 
-function withinOf(store: Store, entry: DefEntry, { pos }: KumikiError): Within {
+/** What of the program does not parse. */
+export const syntaxErrorsOf = (store: Store): PlacedError[] =>
+  (store.program.unread?.errors ?? []).map((e) => placed(store, parseFailure(e)));
+
+const isSyntaxError = ({ error }: PlacedError): boolean => error.code === "E0000";
+
+function placed(store: Store, error: KumikiError): PlacedError {
+  const entry = definitionOf(store, error);
+  if (entry === undefined) return { error, definition: undefined };
+  return { error, definition: qnameOf(entry), within: withinOf(store, entry, error) };
+}
+
+function withinOf(store: Store, entry: Entry, { pos }: KumikiError): Within {
   const line = pos.line - entry.range.startLine;
-  const from = line === 0 ? entry.def.pos.col - 1 : 0;
+  const from = line === 0 ? entry.pos.col - 1 : 0;
   return {
     lines: definitionText(store, entry).split("\n"),
     line,
@@ -111,6 +125,36 @@ export function compareErrors(
     remaining: after.filter((e) => !right.has(e) && isNews(e)),
     ended: before.filter((e) => left.has(e)),
   };
+}
+
+/**
+ * `change`, whose errors after the write are `has`, without the ones that a definition which parses
+ * only since it reveals: the checker holds back what such a one may be the cause of, so an error it
+ * now reports in a definition the write left as it was had been there.
+ */
+export function withoutRevealed(
+  change: ErrorChange,
+  has: readonly PlacedError[],
+  before: Store,
+  after: Store,
+  renamed: readonly Renamed[],
+): ErrorChange {
+  const textsOf = (store: Store): Set<string> =>
+    new Set(store.entries.flatMap((e) => (e.def ? [] : definitionText(store, e))));
+  const still = textsOf(after);
+  if ([...textsOf(before)].every((text) => still.has(text))) return change;
+  const respelled = respelling(renamed);
+  const textIn = (store: Store, qname: string): string | undefined => {
+    const entry = findEntry(store, qname);
+    return entry && respelled(definitionText(store, entry));
+  };
+  const isWritten = ({ definition }: PlacedError): boolean =>
+    definition !== undefined &&
+    textIn(before, nameBefore(definition, renamed)) !== textIn(after, definition);
+  const added = new Set(change.added.filter((e) => isSyntaxError(e) || isWritten(e)));
+  const revealed = change.added.filter((e) => !added.has(e));
+  const remaining = new Set([...change.remaining, ...revealed]);
+  return { ...change, added: [...added], remaining: has.filter((e) => remaining.has(e)) };
 }
 
 /** What makes an error the same one before and after a write. */

@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { loadApp } from "../src/load.ts";
 import { type ChildEnv, runCli, SPAWN, spawns } from "./helpers/cli.ts";
 import { seed, tempDir } from "./helpers/files.ts";
-import { UNPARSABLE, UNPARSABLE_MESSAGE } from "./helpers/sources.ts";
+import { UNPARSABLE, UNPARSABLE_REPORT } from "./helpers/sources.ts";
 
 const COUNTER = app("01-counter");
 
@@ -172,10 +172,7 @@ describe("kumiki build of a program that does not parse", () => {
   it("prints the parse error as a diagnostic, exits 1 and writes nothing", SPAWN, () => {
     const outDir = join(tempDir(), "out");
     const { stdout, stderr, code } = runCli(["build", seed(UNPARSABLE), outDir]);
-    expect(stderr).toBe(
-      `error E0000 parse-error at 2:1: ${UNPARSABLE_MESSAGE}\n` +
-        "What a code means, and how to fix it: kumiki explain E0000\n",
-    );
+    expect(stderr).toBe(UNPARSABLE_REPORT);
     expect(stdout).toBe("");
     expect(code).toBe(1);
     expect(existsSync(outDir)).toBe(false);

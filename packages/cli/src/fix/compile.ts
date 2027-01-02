@@ -5,19 +5,17 @@ import {
   check,
   collectTimerNames,
   constructorTags,
-  lex,
   nearestNames,
-  parse,
-  parseFailure,
+  parseSource,
   placeOf,
   qualifierCandidates,
   severityOf,
   variantTagsOf,
 } from "@kumikijs/compiler";
 import { readProgram } from "@kumikijs/compiler/node";
-import { diagnosticKey } from "../diagnostic.ts";
+import { diagnosticKey, formatDiagnostic } from "../diagnostic.ts";
 import { touchedLockViolation } from "../mutate/commit.ts";
-import { listDefs, load, type Store } from "../store.ts";
+import { isNamed, load, type Store } from "../store.ts";
 import { messageOf } from "../text.ts";
 import { withWriteLock } from "../write-lock.ts";
 import { writeProgram } from "../write-program.ts";
@@ -58,7 +56,8 @@ function atPositional(store: Store, pos: Pos): boolean {
 }
 
 function namesIn(store: Store, ...layers: string[]): string[] {
-  return listDefs(store)
+  return store.entries
+    .filter(isNamed)
     .filter((e) => layers.length === 0 || layers.includes(e.layer))
     .map((e) => e.name);
 }
@@ -754,18 +753,16 @@ export function gateComposed(
   followOns: KumikiError[] = [],
   targets: KumikiError[] = errors,
 ): GateVerdict {
-  let parsed: ReturnType<typeof parse>;
-  try {
-    parsed = parse(lex(after));
-  } catch (e) {
-    return {
-      blocked: { reason: "parse-error", message: messageOf(e) },
-      remaining: [...errors, parseFailure(e)],
-    };
-  }
-  const diagnostics = check(parsed, { capabilities });
+  const diagnostics = check(parseSource(after).program, { capabilities });
   const remaining = repairable(diagnostics);
   const introduced = surplus(remaining, [...errors, ...followOns]);
+  const unparsed = introduced.find((d) => d.code === "E0000");
+  if (unparsed !== undefined) {
+    return {
+      blocked: { reason: "parse-error", message: formatDiagnostic(unparsed) },
+      remaining: [...errors, unparsed],
+    };
+  }
   if (introduced.length > 0)
     return { blocked: { reason: "introduced", introduced }, remaining: errors };
   if (surplus(targets, diagnostics).length === 0) {

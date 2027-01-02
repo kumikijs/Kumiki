@@ -1,7 +1,8 @@
 import type { KumikiError, RegisteredCapabilities } from "@kumikijs/compiler";
-import { check, lex, parse } from "@kumikijs/compiler";
+import { check, parseSource } from "@kumikijs/compiler";
 import { readProgram } from "@kumikijs/compiler/node";
 import type { TestResult } from "@kumikijs/runtime";
+import { formatDiagnostic } from "../diagnostic.ts";
 import { inTurn, type LoadOptions } from "../load.ts";
 import { touchedLockViolation } from "../mutate/commit.ts";
 import { runTestsThisTurn } from "../smoke.ts";
@@ -332,14 +333,12 @@ async function gateTestPatch(
   runTests: (source: string) => Promise<TestResult[]>,
   capabilities: RegisteredCapabilities,
 ): Promise<TestGateVerdict> {
-  let parsed: ReturnType<typeof parse>;
-  try {
-    parsed = parse(lex(patched));
-  } catch (e) {
-    return { blocked: { reason: "parse-error", message: messageOf(e) } };
-  }
-  const diagnostics = check(parsed, { capabilities });
+  const diagnostics = check(parseSource(patched).program, { capabilities });
   const introduced = repairable(diagnostics);
+  const unparsed = introduced.find((d) => d.code === "E0000");
+  if (unparsed !== undefined) {
+    return { blocked: { reason: "parse-error", message: formatDiagnostic(unparsed) } };
+  }
   if (introduced.length > 0) return { blocked: { reason: "introduced", introduced } };
   let after: TestResult[];
   try {

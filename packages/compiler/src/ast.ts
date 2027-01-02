@@ -1,5 +1,6 @@
 import type { IndexedDbStore, KeyKind, ShowShape } from "@kumikijs/runtime";
 import type { UiEventKind } from "./event-names.ts";
+import type { SourceError } from "./source-error.ts";
 import type { PrimName } from "./stdlib-types.ts";
 
 export type Pos = {
@@ -29,11 +30,32 @@ export type Token =
       unclosed?: true;
     }
   | { kind: "op"; value: string; pos: Pos }
+  /** Text that is no token, which only a reading that goes on past it has. */
+  | { kind: "bad"; value: string; error: SourceError; pos: Pos }
   | { kind: "eof"; pos: Pos };
 
 export type Program = {
   kind: "Program";
   defs: Def[];
+  /** What `parseSource` could not read, which `check` reports. Absent where the program parses. */
+  unread?: {
+    /** Each syntax error, in the order of the source. */
+    errors: SourceError[];
+    defs: UnreadDef[];
+  };
+};
+
+/** A definition that does not parse, or text where one should start. It is none of `defs`. */
+export type UnreadDef = {
+  /** The word a definition starts with, and the name after it, where they are there. */
+  layer?: string;
+  name?: string;
+  /** The names it may declare, which others may use. */
+  declares: readonly string[];
+  /** Why it does not parse. */
+  error: SourceError;
+  /** Its tokens, one or more. */
+  tokens: readonly Token[];
 };
 
 export type Def =

@@ -55,6 +55,7 @@ import { checkTypeDef, reservedTypeName } from "./typecheck/types.ts";
 import { unguardedReads } from "./typecheck/unguarded-get.ts";
 import { unhandledReads } from "./typecheck/unhandled-read.ts";
 import { checkUnionTag } from "./typecheck/union-tag.ts";
+import { syntaxError, withoutUnread } from "./typecheck/unread.ts";
 import { describeDuplicate, findDuplicateDefinitions, findWrittenNames } from "./uniqueness.ts";
 
 export {
@@ -72,22 +73,28 @@ const STRICT_ICONS_CODES = new Set(["E0704"]);
 
 const STRICT_SELECTOR_ID_CODES = new Set(["E0212"]);
 
-export function check(
-  program: Program,
-  opts?: {
-    strictA11y?: boolean;
-    strictIcons?: boolean;
-    strictSelectorId?: boolean;
-    iconNames?: Iterable<string>;
-    /** Why the built-in icon set could not be read: a program that names one is warned with it. */
-    iconSetMissing?: string;
-    capabilities?: RegisteredCapabilities;
-    requireApp?: boolean;
-    /** Also reports what only follows from another diagnostic, with `followsFrom` set. */
-    followOns?: boolean;
-  },
-): KumikiError[] {
-  const iconDomain = new Set<string>(opts?.iconNames ?? []);
+export type CheckOptions = {
+  strictA11y?: boolean;
+  strictIcons?: boolean;
+  strictSelectorId?: boolean;
+  iconNames?: Iterable<string>;
+  /** Why the built-in icon set could not be read: a program that names one is warned with it. */
+  iconSetMissing?: string;
+  capabilities?: RegisteredCapabilities;
+  requireApp?: boolean;
+  /** Also reports what only follows from another diagnostic, with `followsFrom` set. */
+  followOns?: boolean;
+};
+
+/** What is wrong with `program`, its syntax errors first. */
+export function check(program: Program, opts: CheckOptions = {}): KumikiError[] {
+  const syntax = (program.unread?.errors ?? []).map(syntaxError);
+  return [...syntax, ...withoutUnread(checkRead(program, opts), program)];
+}
+
+/** What is wrong in the definitions of `program` that parse. */
+function checkRead(program: Program, opts: CheckOptions): KumikiError[] {
+  const iconDomain = new Set<string>(opts.iconNames ?? []);
   for (const def of program.defs) {
     if (def.kind !== "ThemeDef") continue;
     const icons = def.body.icons;
@@ -95,9 +102,9 @@ export function check(
       for (const key of Object.keys(icons)) iconDomain.add(key);
     }
   }
-  const errors = checkAll(program, opts?.capabilities ?? [], iconDomain);
+  const errors = checkAll(program, opts.capabilities ?? [], iconDomain);
   const undrawn = errors.find((e) => e.code === "E0704");
-  if (opts?.iconSetMissing !== undefined && undrawn !== undefined) {
+  if (opts.iconSetMissing !== undefined && undrawn !== undefined) {
     errors.push({
       code: "W0228",
       severity: "warning",
@@ -107,7 +114,7 @@ export function check(
     });
   }
   const [first, ...extras] = program.defs.filter((d): d is AppDef => d.kind === "AppDef");
-  if (first === undefined && opts?.requireApp !== false) {
+  if (first === undefined && opts.requireApp !== false) {
     errors.push({
       code: "E0003",
       kind: "missing-app",
@@ -125,10 +132,10 @@ export function check(
     });
   }
   return errors.filter((e) => {
-    if (A11Y_CODES.has(e.code) && !opts?.strictA11y) return false;
-    if (STRICT_ICONS_CODES.has(e.code) && !opts?.strictIcons) return false;
-    if (STRICT_SELECTOR_ID_CODES.has(e.code) && !opts?.strictSelectorId) return false;
-    if (e.followsFrom !== undefined && !opts?.followOns) return false;
+    if (A11Y_CODES.has(e.code) && !opts.strictA11y) return false;
+    if (STRICT_ICONS_CODES.has(e.code) && !opts.strictIcons) return false;
+    if (STRICT_SELECTOR_ID_CODES.has(e.code) && !opts.strictSelectorId) return false;
+    if (e.followsFrom !== undefined && !opts.followOns) return false;
     return true;
   });
 }

@@ -7,7 +7,7 @@ import {
   toJsonDiagnostic,
 } from "@kumikijs/compiler";
 import { isProgramDirectory } from "@kumikijs/compiler/node";
-import { definitionAt, type Store } from "./store.ts";
+import { definitionOf, qnameOf, type Store } from "./store.ts";
 
 /** A `line:col` a message names, such as where E0103's name is declared later. */
 const POSITION_IN_MESSAGE = /\b\d+:\d+\b/g;
@@ -37,16 +37,12 @@ export type ProgramDiagnostic = JsonDiagnostic & {
    * where the place is in none of a program's several.
    */
   file?: string;
-  /** Its qualified name; absent where the place is in none, or the program did not parse. */
+  /** The qualified name of the one it is in, if any. */
   definition?: string;
 };
 
-/** `d` of the program at `path`; `store` is what it parsed to, and absent when it did not. */
-export function diagnosticInProgram(
-  path: string,
-  store: Store | undefined,
-  d: KumikiError,
-): ProgramDiagnostic {
+/** `d` of the program at `path`, which `store` holds. */
+export function diagnosticInProgram(path: string, store: Store, d: KumikiError): ProgramDiagnostic {
   const {
     file = isProgramDirectory(path) ? undefined : basename(path),
     line,
@@ -58,7 +54,8 @@ export function diagnosticInProgram(
     ...repair
   } = toJsonDiagnostic(d);
   // A program without an `app` is reported at its start, where some other definition may be.
-  const at = store && d.code !== "E0003" ? definitionAt(store, d.pos) : undefined;
+  const at = d.code === "E0003" ? undefined : definitionOf(store, d);
+  const definition = at && qnameOf(at);
   return {
     code,
     kind,
@@ -66,7 +63,7 @@ export function diagnosticInProgram(
     ...(file === undefined ? {} : { file }),
     line,
     col,
-    ...(at ? { definition: `${at.layer}.${at.name}` } : {}),
+    ...(definition === undefined ? {} : { definition }),
     ...repair,
     severity,
   };

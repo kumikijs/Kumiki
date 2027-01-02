@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { definitionText, load, requireSourceFile, type Store } from "../store.ts";
+import { definitionText, load, loadSource, requireSourceFile, type Store } from "../store.ts";
 import { messageOf } from "../text.ts";
 import { withWriteLock } from "../write-lock.ts";
 import {
@@ -7,9 +7,9 @@ import {
   type Committed,
   capabilitiesFor,
   type Draft,
-  parsed,
   programChange,
   strayChange,
+  syntaxProblem,
   touched,
   touchedLock,
   validationFailure,
@@ -146,8 +146,11 @@ export class Bundle {
       load: () => this.now,
       commit: (next: string, { verb, op, only, renamed }: Change) => {
         const refused = (why: string): Error => new Error(`${verb} rejected: ${why}`);
-        const after = parsed(next, refused);
-        const why = strayChange(this.now, after, only) ?? touchedLock(this.path, this.now, after);
+        const after = loadSource(next);
+        const why =
+          syntaxProblem(this.now, after, renamed) ??
+          strayChange(this.now, after, only) ??
+          touchedLock(this.path, this.now, after);
         if (why !== undefined) throw refused(why);
         return step(opRecord(op(after), after, reverts), after, renamed);
       },

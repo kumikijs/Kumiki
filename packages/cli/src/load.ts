@@ -11,7 +11,7 @@ import {
 import type { AppShape, TestResult } from "@kumikijs/runtime";
 import { explainHint, formatDiagnostic } from "./diagnostic.ts";
 import { installTestDoubles, PAGE_URL } from "./harness.ts";
-import { loadSource } from "./store.ts";
+import { definitionOf, loadSource } from "./store.ts";
 import { messageOf } from "./text.ts";
 
 let domReady: Promise<void> | null = null;
@@ -138,13 +138,10 @@ function compileFailure(source: string, diagnostics: KumikiError[], sourcePath?:
 /** Each diagnostic of a `compile` of `source`, with the `test` it sits in when there is one. */
 function diagnosticLines(source: string, diagnostics: KumikiError[]): string[] {
   if (diagnostics.length === 0) return [];
-  // `compile` returned diagnostics rather than throwing, so the source parsed.
-  const tests = loadSource(source).defs.filter((e) => e.layer === "test");
+  const store = loadSource(source);
   return diagnostics.map((d) => {
-    const test = tests.find(
-      ({ range }) => d.pos.line >= range.startLine && d.pos.line <= range.endLine,
-    );
-    return `${formatDiagnostic(d)}${test ? ` (in test "${test.name}")` : ""}`;
+    const { layer, name } = definitionOf(store, d) ?? {};
+    return `${formatDiagnostic(d)}${layer === "test" && name ? ` (in test "${name}")` : ""}`;
   });
 }
 

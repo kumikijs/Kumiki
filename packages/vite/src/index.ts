@@ -1,16 +1,7 @@
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  type CompileResult,
-  compile,
-  generateDts,
-  type KumikiError,
-  LexError,
-  ParseError,
-  type Pos,
-  placeOf,
-} from "@kumikijs/compiler";
+import { compile, generateDts, type KumikiError, type Pos, placeOf } from "@kumikijs/compiler";
 import {
   type CapabilityLookup,
   CapabilityManifestError,
@@ -244,22 +235,6 @@ function worded(d: KumikiError): string {
 const explained = ({ code }: KumikiError): string =>
   `What a code means, and how to fix it: npx kumiki explain ${code}, or https://kumikijs.dev/spec/errors/diagnostics#codes`;
 
-/**
- * Render a failure about the author's source that reached us as an exception — a lex or parse error, which carry a position, or a malformed capability manifest, which names a file — as a diagnostic Vite can place.
- * A stack of compiler frames in the overlay tells the author nothing about their source.
- * Anything else is a defect in the toolchain rather than in the source, and is rethrown untouched: its stack and `cause` are the whole of what a bug report would carry, and flattening it to one line would throw that away.
- */
-function reportThrown(ctx: Rollup.PluginContext, e: unknown, file: string): never {
-  const located = e instanceof ParseError || e instanceof LexError;
-  if (!located && !(e instanceof CapabilityManifestError)) throw e;
-  const message = `Kumiki compile failed (${file}):\n  ${(e as Error).message}`;
-  if (located) {
-    const pos = (e as ParseError | LexError).pos;
-    ctx.error({ message, id: file, loc: locOf(file, pos) });
-  }
-  ctx.error({ message, id: file });
-}
-
 const PLUGIN_NAME = "vite-plugin-kumiki";
 
 /** What a plugin tells the others of its configuration, which another copy of this package may have made. */
@@ -440,7 +415,9 @@ export function kumiki(given: KumikiPluginOptions = {}): Plugin {
       try {
         caps = resolveCapabilityManifest(file);
       } catch (e) {
-        reportThrown(this, e, file);
+        if (!(e instanceof CapabilityManifestError)) throw e;
+        // The overlay shows an error's stack, and one of compiler frames tells the author nothing.
+        this.error({ message: `Kumiki compile failed (${file}):\n  ${e.message}`, id: file });
       }
 
       const base = options.base ?? config?.base;
@@ -459,13 +436,7 @@ export function kumiki(given: KumikiPluginOptions = {}): Plugin {
         ...(await resolveBuiltinIcons(source, file)),
       };
 
-      // A lex or parse error leaves `compile` as an exception rather than a result.
-      let result: CompileResult;
-      try {
-        result = compile(source, compileOpts);
-      } catch (e) {
-        reportThrown(this, e, file);
-      }
+      const result = compile(source, compileOpts);
       // Emitted before the error bail-out: `this.error` throws, and warnings found alongside a fatal error would be lost.
       for (const w of result.warnings) {
         this.warn({

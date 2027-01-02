@@ -3,13 +3,19 @@ import {
   CASCADE_HELP,
   describeBundle,
   describeEdit,
+  describeFault,
   describeSkipped,
   editDef,
+  findEntry,
   findReferences,
+  formatDiagnostic,
   LAYERS,
+  labelOf,
   linesInFile,
   listDefs,
   load,
+  MAY_REFER,
+  mentionsOf,
   type OpLogOptions,
   patchApply,
   removeDefs,
@@ -18,6 +24,7 @@ import {
   requireSourceFile,
   type SkippedOpLogLine,
   viewDef,
+  viewedErrors,
   viewHistory,
   viewWithDeps,
 } from "@kumikijs/cli";
@@ -81,7 +88,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     {
       title: "List definitions",
       description:
-        "List the definitions in a program, optionally filtered by layer, each with its lines, and its file when the program has several.",
+        "List the definitions in a program, optionally filtered by layer, each with its lines, and its file when the program has several. One that does not parse is listed with its syntax error, and with `?` for a layer or a name it does not say.",
       inputSchema: {
         path: programPath,
         layer: z.enum(LAYERS).optional(),
@@ -90,7 +97,8 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     async ({ path, layer }) => {
       const entries = listDefs(load(requireSourceFile(path)), layer).map((e) => {
         const { file, startLine, endLine } = linesInFile(e);
-        return `${e.layer}.${e.name}  (${inFile(file)}lines ${startLine}-${endLine})`;
+        const fault = e.error === undefined ? "" : `  ${describeFault(e.error)}`;
+        return `${labelOf(e)}  (${inFile(file)}lines ${startLine}-${endLine})${fault}`;
       });
       return text(entries.join("\n") || "(no definitions)");
     },
@@ -101,7 +109,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     {
       title: "View a definition",
       description:
-        "Show the source of one definition (`<layer>.<name>`), optionally with its dependencies.",
+        "Show the source of one definition (`<layer>.<name>`), optionally with its dependencies. When what is shown does not parse, a second text item holds each syntax error.",
       inputSchema: {
         path: programPath,
         name: z.string().describe("Qualified name, e.g. tile.App or reducer.addTodo"),
@@ -112,7 +120,8 @@ export function registerDefinitionTools(tool: RegisterTool): void {
       const store = load(requireSourceFile(path));
       const out = withDeps ? viewWithDeps(store, name) : viewDef(store, name);
       if (out === null) throw notFound(name);
-      return text(out);
+      const errors = viewedErrors(store, name, withDeps ?? false).map(formatDiagnostic);
+      return errors.length === 0 ? text(out) : text(out, errors.join("\n"));
     },
   );
 
@@ -120,16 +129,19 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     "kumiki_refs",
     {
       title: "Find references",
-      description: "Find all sites that reference a definition.",
+      description: `Find all sites that reference a definition. A definition that does not parse is listed when one of its words is the name, as \`${MAY_REFER}\`.`,
       inputSchema: { path: programPath, name: z.string() },
     },
     async ({ path, name }) => {
       const store = load(requireSourceFile(path));
-      if (!store.byQName.has(name)) throw notFound(name);
+      if (findEntry(store, name) === undefined) throw notFound(name);
       const refs = findReferences(store, name).map(
         (r) => `${r.qname} @ ${inFile(r.file)}line ${r.line}`,
       );
-      return text(refs.join("\n") || "(no references)");
+      const mentions = mentionsOf(store, name).map(
+        (m) => `${m.label} @ ${inFile(m.file)}line ${m.line}  ${MAY_REFER}`,
+      );
+      return text([...refs, ...mentions].join("\n") || "(no references)");
     },
   );
 
@@ -171,7 +183,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     {
       title: "Replace a definition",
       description:
-        "Replace the body of an existing definition. A body that does not start with a tile's clauses or a type's parameters keeps the ones the definition has; one that starts with `=` drops them. Returns the new op-id, and a `dropped` line for each clause or parameter the definition no longer has." +
+        "Replace the body of an existing definition, also of one that does not parse. A body that does not start with a tile's clauses or a type's parameters keeps the ones the definition has; one that starts with `=` drops them. Returns the new op-id, and a `dropped` line for each clause or parameter the definition no longer has." +
         SKIPPED_LINE_NOTE,
       inputSchema: { path: programPath, name: z.string(), body: z.string() },
     },

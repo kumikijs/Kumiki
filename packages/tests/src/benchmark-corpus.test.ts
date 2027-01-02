@@ -22,6 +22,8 @@ const KNOWN_BAD: Record<string, "parse" | readonly string[]> = {
   "learning-cost/v1-pomodoro/results/Gemini/output.kumiki": ["W0224"],
   // Writes what a lookup found and nothing for a `None`, as the two above with a `W0232` do.
   "learning-cost/v2-kanban/results/Gemini/output.kumiki": ["W0232"],
+  // Saves the projects on the line after an `if … then` without braces, so only when the `if` holds.
+  "learning-cost/v6-change-request/results/Gemini-toolchain/output.kumiki": ["W0239"],
 };
 
 // The workspace links under benchmarks/node_modules lead into other packages' fixtures.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codesOf, pointedDiagnosticsOf } from "./helpers/diagnostics.ts";
+import { codesOf, pointedDiagnosticsOf, summariesOf } from "./helpers/diagnostics.ts";
 import { type DecodeCheck, decodeHandedBy } from "./helpers/module.ts";
 import { withApp } from "./helpers/programs.ts";
 
@@ -116,7 +116,9 @@ slot row : Row = {id: 1}`);
     "slot row : {n: Int = 0} = {n: 1}",
     "fn f(r: {n: Int = 0}) -> Int = r.n",
   ])("is written in a type definition alone: %s", (src) => {
-    expect(() => codesOf(declaring(src))).toThrow(/write this record as a `type` definition/);
+    expect(summariesOf(declaring(src))).toEqual([
+      expect.stringMatching(/^E0000 .*write this record as a `type` definition/),
+    ]);
   });
 });
 

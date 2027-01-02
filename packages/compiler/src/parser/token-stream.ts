@@ -20,6 +20,7 @@ const TOKEN_KINDS: Readonly<Record<Token["kind"], string>> = {
   num: "a number",
   str: 'a text in `"`',
   op: "a symbol",
+  bad: "a token",
   eof: "the end of the file",
 };
 

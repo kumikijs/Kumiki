@@ -1,6 +1,6 @@
 import type { RegisteredCapabilities } from "@kumikijs/compiler";
 import { CapabilityManifestError, resolveCapabilityManifest } from "@kumikijs/compiler/node";
-import { definitionText, load, loadSource, type Store } from "../store.ts";
+import { definitionText, labelOf, load, loadSource, type Store } from "../store.ts";
 import { messageOf } from "../text.ts";
 import { writeProgram } from "../write-program.ts";
 import { captureProblem, capturesOf } from "./definition-text.ts";
@@ -22,6 +22,8 @@ import {
   errorsOf,
   type PlacedError,
   type Renamed,
+  syntaxErrorsOf,
+  withoutRevealed,
 } from "./write-errors.ts";
 
 /** The one order qualified names are listed in, in reports and in checks. */
@@ -32,8 +34,8 @@ export type Change = {
   verb: string;
   /** The op to log, given the program with the text written. */
   op: (written: Store) => RawOp;
-  /** The one definition the text may change; without it, the text may change any. */
-  only?: string;
+  /** The definitions the text may change; without it, the text may change any. */
+  only?: readonly string[];
   renamed?: Renamed;
 };
 
@@ -69,7 +71,9 @@ export function onDisk(path: string, options: LogOptions): Draft {
       const rejected = (why: string): Error => new Error(`${verb} rejected: ${why}`);
       const capabilities = capabilitiesFor(path, rejected);
       const before = load(path);
-      const after = parsed(next, rejected);
+      const after = loadSource(next);
+      const unparsed = syntaxProblem(before, after, renamed);
+      if (unparsed !== undefined) throw rejected(unparsed);
       // Reported first: a definition the write changed by mistake is why the checker may now object.
       const strays = strayChange(before, after, only);
       if (strays !== undefined) throw rejected(strays);
@@ -108,23 +112,28 @@ export function capabilitiesFor(
   }
 }
 
-export function parsed(source: string, rejected: (why: string) => Error): Store {
-  try {
-    return loadSource(source);
-  } catch (e) {
-    throw rejected(`Parse/lex failed: ${String(e)}`);
-  }
+/** Why a write that takes `before` to `after` is refused for what it leaves that does not parse. */
+export function syntaxProblem(
+  before: Store,
+  after: Store,
+  renamed: Renamed | undefined,
+): string | undefined {
+  const renames = renamed === undefined ? [] : [renamed];
+  const { added } = compareErrors(syntaxErrorsOf(before), syntaxErrorsOf(after), renames);
+  return added.length === 0 ? undefined : validationFailure(added, []);
 }
 
-/** Why a text meant to change the definition `only` changes others: it swallowed them. */
+/** Why a text meant to change no definition but `only` changes others: one swallowed the other. */
 export function strayChange(
   before: Store,
   after: Store,
-  only: string | undefined,
+  only: readonly string[] | undefined,
 ): string | undefined {
   if (only === undefined) return undefined;
-  const others = definitionChanges(before, after).changed.filter((q) => q !== only);
-  return others.length > 0 ? `writing ${only} would change ${others.join(", ")} too` : undefined;
+  const others = definitionChanges(before, after).changed.filter((q) => !only.includes(q));
+  return others.length > 0
+    ? `writing ${only.join(", ")} would change ${others.join(", ")} too`
+    : undefined;
 }
 
 /** What going from `before` to `after` does to the errors of the program. */
@@ -136,7 +145,7 @@ export function programChange(
 ): ErrorChange {
   const had = errorsOf(before, capabilities);
   const has = after === before ? had : errorsOf(after, capabilities);
-  return compareErrors(had, has, renamed);
+  return withoutRevealed(compareErrors(had, has, renamed), has, before, after, renamed);
 }
 
 const ofErrors = (n: number): string => `${n} error${n === 1 ? "" : "s"}`;
@@ -161,28 +170,21 @@ export function touchedLockViolation(
   before: string,
   after: string,
 ): string | undefined {
-  return touchedLock(path, storeOf(before), storeOf(after));
+  return touchedLock(path, loadSource(before), loadSource(after));
 }
 
-export function touchedLock(
-  path: string,
-  before: Store | undefined,
-  after: Store | undefined,
-): string | undefined {
+export function touchedLock(path: string, before: Store, after: Store): string | undefined {
   return lockViolation(path, touched(before, after));
 }
 
 /** The definitions going from `before` to `after` changes, removes or adds, in one order. */
-export function touched(before: Store | undefined, after: Store | undefined): string[] {
+export function touched(before: Store, after: Store): string[] {
   const { changed, added } = definitionChanges(before, after);
   return [...changed, ...added].sort(compareQNames);
 }
 
 /** The definitions of `before` that `after` holds otherwise or not at all, and those it adds. */
-function definitionChanges(
-  before: Store | undefined,
-  after: Store | undefined,
-): { changed: string[]; added: string[] } {
+function definitionChanges(before: Store, after: Store): { changed: string[]; added: string[] } {
   const a = definitionTexts(before);
   const b = definitionTexts(after);
   return {
@@ -191,19 +193,10 @@ function definitionChanges(
   };
 }
 
-function storeOf(source: string): Store | undefined {
-  try {
-    return loadSource(source);
-  } catch {
-    return undefined;
-  }
-}
-
-function definitionTexts(store: Store | undefined): Map<string, string> {
+function definitionTexts(store: Store): Map<string, string> {
   const out = new Map<string, string>();
-  if (store === undefined) return out;
-  for (const e of store.defs) {
-    const q = `${e.layer}.${e.name}`;
+  for (const e of store.entries) {
+    const q = labelOf(e);
     const text = definitionText(store, e);
     // A name defined twice keeps both texts, so touching either one shows.
     const prior = out.get(q);

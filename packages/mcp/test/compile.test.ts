@@ -472,6 +472,7 @@ describe("the diagnostic wire shape", () => {
         col: 19,
         severity: "error",
       },
+      expect.objectContaining({ code: "E0003" }),
     ]);
   });
 

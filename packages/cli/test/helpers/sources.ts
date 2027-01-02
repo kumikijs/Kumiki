@@ -39,7 +39,7 @@ app Demo
 /** The warning above plus a repairable typo — the two must not interfere. */
 export const WARN_AND_FIXABLE: string = WARN_ONLY.replace("count.show", "cnt.show");
 
-/** A line that starts no definition: a parse error, so no diagnostic at all. */
+/** A line that starts no definition, so that the one before it does not parse; and no `app`. */
 export const UNPARSABLE = `slot count : Int = 0
 = = =
 `;
@@ -48,6 +48,14 @@ export const UNPARSABLE = `slot count : Int = 0
 export const UNPARSABLE_MESSAGE: string =
   "Expected a definition, which starts with `type`, `slot`, `effect`, `reducer`, `tile`, `fn`, " +
   "`app`, `theme`, `motion` or `test`, but got `=`";
+
+/** What `check` and `build` print of {@link UNPARSABLE}. */
+export const UNPARSABLE_REPORT: string = [
+  `error E0000 parse-error at 2:1: ${UNPARSABLE_MESSAGE}`,
+  "error E0003 missing-app at 1:1: Program has no app definition",
+  "What a code means, and how to fix it: kumiki explain E0000",
+  "",
+].join("\n");
 
 /** `telemetry.track` is no standard capability: a `kumiki.caps.json` has to register it. */
 export const CUSTOM_CAP_SRC = `slot sent : Int = 0

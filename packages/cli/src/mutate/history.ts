@@ -1,4 +1,4 @@
-import { LexError, lex, type Token } from "@kumikijs/compiler";
+import { parseSource } from "@kumikijs/compiler";
 import { loadSource, requireSourceFile } from "../store.ts";
 import { withWriteLock } from "../write-lock.ts";
 import { Bundle } from "./bundle.ts";
@@ -242,14 +242,7 @@ function removedDefs(
  * names, the other layers as keywords.
  */
 function isWholeDefinition(layer: string, name: string, text: string): boolean {
-  let tokens: Token[];
-  try {
-    tokens = lex(text);
-  } catch (e) {
-    if (e instanceof LexError) return false;
-    throw e;
-  }
-  const [opening, named] = tokens;
+  const [opening, named] = parseSource(text).tokens;
   return (
     (opening?.kind === "kw" || opening?.kind === "ident") &&
     opening.value === layer &&

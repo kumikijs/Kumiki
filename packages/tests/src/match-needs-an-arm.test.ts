@@ -12,12 +12,12 @@ slot c : C = Blue
 tile Go = button(text="go")
 ${defs}`);
 
-function noArmsAt(src: string): string {
+function matchAt(src: string): string {
   const at = src.indexOf("match");
   const before = src.slice(0, at);
   const line = before.split("\n").length;
   const col = at - before.lastIndexOf("\n");
-  return `Parse error at ${line}:${col}: ${NO_ARMS}`;
+  return `${line}:${col}: ${NO_ARMS}`;
 }
 
 describe("a match with no arms is a parse error at the match", () => {
@@ -32,7 +32,7 @@ describe("a match with no arms is a parse error at the match", () => {
     ["a fn body", `fn f(x: C) -> Int = match x with\ntile App = column(Go, text("after"))`],
   ])("in %s", async (_where, defs) => {
     const src = program(defs);
-    expect(() => parse(lex(src))).toThrow(noArmsAt(src));
-    await expect(loadSource(src)).rejects.toThrow(noArmsAt(src));
+    expect(() => parse(lex(src))).toThrow(`Parse error at ${matchAt(src)}`);
+    await expect(loadSource(src)).rejects.toThrow(`error E0000 parse-error at ${matchAt(src)}`);
   });
 });

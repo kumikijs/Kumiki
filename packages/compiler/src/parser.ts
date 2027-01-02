@@ -20,7 +20,7 @@ export function parse(tokens: Token[]): Program {
  * `e` with the mistake behind it named. A string that lacks its quote makes words of other strings,
  * so where one may, nothing is read into the tokens.
  */
-function described(e: ParseError, tokens: readonly Token[]): ParseError {
+export function described(e: ParseError, tokens: readonly Token[]): ParseError {
   const hint = unclosedStringHint(tokens, e.pos);
   if (hint !== "") return new ParseError(e.reason + hint, e.pos);
   const mistake = mistakeAt(tokens, e.pos, e.expected);

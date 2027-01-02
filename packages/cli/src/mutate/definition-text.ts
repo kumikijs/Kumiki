@@ -4,6 +4,7 @@ import {
   LexError,
   lex,
   type Pos,
+  parseSource,
   placeOf,
   type Reference,
   readsBuiltin,
@@ -13,16 +14,22 @@ import {
 import {
   type DefEntry,
   definitionText,
+  type Entry,
+  findEntry,
   homeFile,
+  isNamed,
   joinLines,
   loadSource,
+  type NamedUnread,
   posInText,
+  qnameOf,
   referenceSites,
   rewriteHome,
   type Store,
   spliceLines,
 } from "../store.ts";
 import { escapeRegExp } from "../text.ts";
+import { syntaxErrorsOf } from "./write-errors.ts";
 
 export function isDefinitionName(name: string): boolean {
   let tokens: Token[];
@@ -61,7 +68,7 @@ function headerSpan(
   // Positions relative to the definition's text: its first line is line 1.
   const offset = (line: number, col: number): number =>
     lines.slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0) + col - 1;
-  const tokens = lex(text);
+  const { tokens } = parseSource(text);
   const [keyword, name, first] = tokens;
   const inText = rhs === undefined ? undefined : posInText(entry, rhs);
   const at = tokens.findIndex((t) => t.pos.line === inText?.line && t.pos.col === inText.col);
@@ -98,15 +105,26 @@ function rightHandSide(def: Def): Pos | undefined {
 }
 
 /** A tile's or a type's header and the `=` after it: `error-boundary=Oops = `, `(T) = `, `= `. */
-export function headerOf(store: Store, entry: DefEntry, verb: string): string {
+export function headerOf(store: Store, entry: DefEntry | NamedUnread, verb: string): string {
+  if (entry.def === undefined) return emptyHeader(entry, verb);
   const { text, from, to } = headerSpan(store, entry, verb);
   return text.slice(from, to);
+}
+
+/** The header of one that does not parse, which can be told only where there is nothing in it. */
+function emptyHeader(entry: NamedUnread, verb: string): string {
+  const after = entry.tokens[2];
+  if (after?.kind === "op" && after.value === "=") return "= ";
+  const held = entry.layer === "tile" ? "clauses" : "parameters";
+  throw new Error(
+    `${verb} rejected: ${qnameOf(entry)} does not parse, so its ${held} cannot be kept; start the body with them and their "=", or with "=" for none`,
+  );
 }
 
 export { definitionText };
 
 /** `store.source` with `text` in place of the definition's, from its first token to its last. */
-export function withText(store: Store, entry: DefEntry, text: string): string {
+export function withText(store: Store, entry: Entry, text: string): string {
   const { start, end } = entry.range;
   return rewriteHome(
     store,
@@ -117,15 +135,15 @@ export function withText(store: Store, entry: DefEntry, text: string): string {
 }
 
 /** The definition that ends on `entry`'s first line, or starts on its last, if any. */
-function lineMate(store: Store, entry: DefEntry): "before" | "after" | undefined {
-  const at = store.defs.indexOf(entry);
-  if (store.defs[at - 1]?.range.endLine === entry.range.startLine) return "before";
-  if (store.defs[at + 1]?.range.startLine === entry.range.endLine) return "after";
+function lineMate({ entries }: Store, entry: Entry): "before" | "after" | undefined {
+  const at = entries.indexOf(entry);
+  if (entries[at - 1]?.range.endLine === entry.range.startLine) return "before";
+  if (entries[at + 1]?.range.startLine === entry.range.endLine) return "after";
   return undefined;
 }
 
 /** A definition `withoutDefinitions` cut, as `store` held it, and the text the cut took. */
-export type Cut = { entry: DefEntry; text: string };
+export type Cut = { entry: DefEntry | NamedUnread; text: string };
 
 /**
  * `store.source` without the definitions `qnames` name, each cut where it stands once those
@@ -138,9 +156,9 @@ export function withoutDefinitions(
   let next = store.source;
   const cuts: Cut[] = [];
   for (const q of qnames) {
-    const entry = store.byQName.get(q);
+    const entry = findEntry(store, q);
     const now = loadSource(next);
-    const here = now.byQName.get(q);
+    const here = findEntry(now, q);
     if (entry === undefined || here === undefined) throw new Error(`Definition "${q}" not found`);
     const cut = withoutDefinition(now, here);
     next = cut.source;
@@ -154,16 +172,16 @@ export function withoutDefinitions(
  * them included, when no other definition shares them; else its text, and with it the spaces
  * between it and the definition it shares a line with, the one before it when both sides do.
  */
-function withoutDefinition(store: Store, entry: DefEntry): { source: string; text: string } {
-  const { source, defs } = store;
-  const at = defs.indexOf(entry);
+function withoutDefinition(store: Store, entry: Entry): { source: string; text: string } {
+  const { source, entries } = store;
+  const at = entries.indexOf(entry);
   const { start, end, startLine, endLine } = entry.range;
   const text = definitionText(store, entry);
   switch (lineMate(store, entry)) {
     case "before":
-      return { source: source.slice(0, defs[at - 1]!.range.end) + source.slice(end), text };
+      return { source: source.slice(0, entries[at - 1]!.range.end) + source.slice(end), text };
     case "after":
-      return { source: source.slice(0, start) + source.slice(defs[at + 1]!.range.start), text };
+      return { source: source.slice(0, start) + source.slice(entries[at + 1]!.range.start), text };
     default:
       return {
         source: rewriteHome(store, entry, ({ text: file, linesBefore }) =>
@@ -177,16 +195,16 @@ function withoutDefinition(store: Store, entry: DefEntry): { source: string; tex
 /** Where a `remove` records a definition stood, so that its revert can put it back there. */
 export function removedPlace(
   store: Store,
-  entry: DefEntry,
+  entry: Entry,
 ): { file?: string; after?: string; gap: number; last?: true } {
-  const { file } = entry.def.pos;
+  const { file } = entry.pos;
   const { text, linesBefore } = homeFile(store, entry);
-  const prior = store.defs[store.defs.indexOf(entry) - 1];
-  const before = prior?.def.pos.file?.path === file?.path ? prior : undefined;
+  const prior = store.entries.slice(0, store.entries.indexOf(entry)).filter(isNamed).at(-1);
+  const before = prior?.pos.file?.path === file?.path ? prior : undefined;
   const { startLine, endLine } = entry.range;
   return {
     ...(file === undefined ? {} : { file: file.path }),
-    ...(before === undefined ? {} : { after: `${before.layer}.${before.name}` }),
+    ...(before === undefined ? {} : { after: qnameOf(before) }),
     // None when it starts on the line the one before it ends on: it goes back on the next line.
     gap: Math.max(0, startLine - (before?.range.endLine ?? linesBefore) - 1),
     // A file that ends in a line break splits into one more line, an empty one.
@@ -194,12 +212,23 @@ export function removedPlace(
   };
 }
 
-export function bodyOf(store: Store, entry: DefEntry, verb: string): string {
+export function bodyOf(store: Store, entry: DefEntry | NamedUnread, verb: string): string {
+  if (entry.def === undefined) return unreadBody(store, entry);
   if (HEADER_START.has(entry.layer)) {
     const { text, from } = headerSpan(store, entry, verb);
     return text.slice(from).trimEnd();
   }
   return extractBody(entry.layer, entry.name, definitionText(store, entry));
+}
+
+/** What follows the name of one that does not parse. */
+function unreadBody(store: Store, entry: NamedUnread): string {
+  const text = definitionText(store, entry);
+  const first = entry.tokens[2];
+  if (first === undefined) return "";
+  const { line, col } = posInText(entry, first.pos);
+  const lines = text.split("\n").slice(line - 1);
+  return [lines[0]!.slice(col - 1), ...lines.slice(1)].join("\n");
 }
 
 export function headerItems(def: Def | undefined): string[] {
@@ -355,13 +384,9 @@ export function renameCapture(
   next: string,
   to: string,
 ): string | undefined {
-  let after: Store;
-  try {
-    after = loadSource(next);
-  } catch {
-    // The commit's validation reports a source that no longer loads.
-    return undefined;
-  }
+  const after = loadSource(next);
+  // The commit refuses a name that leaves something unparsed.
+  if (syntaxErrorsOf(after).length > syntaxErrorsOf(store).length) return undefined;
   const delta = to.length - entry.name.length;
   const earlier = (p: Pos, col: (s: Pos) => number): number =>
     sites.filter((s) => s.line === p.line && col(s) < p.col).length;

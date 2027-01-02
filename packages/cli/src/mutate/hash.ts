@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
-import { lex, type Pos } from "@kumikijs/compiler";
+import { type Pos, parseSource, type Token } from "@kumikijs/compiler";
 import {
   type DefEntry,
   definitionText,
   directDeps,
+  findEntry,
   posInFile,
   referenceSites,
   type Store,
@@ -22,7 +23,9 @@ export function computeHash(store: Store, qname: string, memo: Map<string, strin
   if (cached !== undefined) return cached;
   const entry = store.byQName.get(qname);
   if (!entry) {
-    const h = hashBody(qname);
+    // What one that does not parse refers to cannot be told, so only its own text counts.
+    const unread = findEntry(store, qname)?.tokens.map(canonicalToken);
+    const h = hashBody(unread === undefined ? qname : JSON.stringify(unread));
     memo.set(qname, h);
     return h;
   }
@@ -118,6 +121,11 @@ function cycles(store: Store): Map<string, readonly string[]> {
   return out;
 }
 
+/** What `t` says, wherever it is. */
+function canonicalToken(t: Token): unknown {
+  return t.kind === "eof" ? t.kind : [t.kind, t.kind === "num" ? t.raw : t.value];
+}
+
 function canonicalForm(
   store: Store,
   entry: DefEntry,
@@ -134,12 +142,12 @@ function canonicalForm(
   }
   const out: unknown[] = [];
   // Lexed on its own, so a token's position is counted from the definition's first token.
-  for (const t of lex(definitionText(store, entry))) {
+  for (const t of parseSource(definitionText(store, entry)).tokens) {
     if (t.kind === "eof") continue;
     const { line, col } = posInFile(entry, t.pos);
     // A reference is where its name's text starts, which in a string literal is past the quote.
     const at = labels.get(key({ line, col: t.kind === "str" ? col + 1 : col }));
-    out.push(at ?? [t.kind, t.kind === "num" ? t.raw : t.value]);
+    out.push(at ?? canonicalToken(t));
   }
   return JSON.stringify(out);
 }
