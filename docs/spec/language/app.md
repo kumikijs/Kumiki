@@ -97,6 +97,6 @@ The clauses may be in any order. Writing one twice is [E0008](../errors/e00.md#e
 | Field | Required | Value |
 |---|---|---|
 | `provider` | yes | `"console"` writes them to the console of the browser, `"noop"` does nothing |
-| `app-id` | no | A text that tells the app apart at the receiver |
+| `app-id` | no | A text added to each event as `appId` |
 
 To send them to a real service, leave `analytics` out and supply [an implementation of the capability](../stdlib/capabilities.md#providers).

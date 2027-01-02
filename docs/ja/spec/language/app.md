@@ -97,6 +97,6 @@ call       ::= identifier '(' expr? ')'
 | フィールド | 必須 | 値 |
 |---|---|---|
 | `provider` | 必須 | `"console"`（ブラウザのコンソールに出す）か `"noop"`（何もしない） |
-| `app-id` | 任意 | 送り先でアプリを区別する文字列 |
+| `app-id` | 任意 | 出力するイベントに `appId` として付ける文字列 |
 
 実際の計測サービスに送るには、`analytics` を書かずに、[capability の実装](../stdlib/capabilities.md#providers)を渡します。
