@@ -42,7 +42,7 @@ kumiki check app.kumiki      # 型検査して診断を出す
 kumiki build app.kumiki ./out
 ```
 
-最初の 1 ファイルを書くところは [はじめに](./docs/guide/getting-started.md)、1 レイヤずつ組み立てるのは [最初のアプリ](./docs/guide/your-first-app.md) にある。
+最初の 1 ファイルを書くところは [はじめに](./docs/ja/guide/getting-started.md)、1 レイヤずつ組み立てるのは [最初のアプリ](./docs/ja/guide/your-first-app.md) にある。
 
 ### AI エージェントと使う
 

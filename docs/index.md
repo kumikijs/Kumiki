@@ -14,33 +14,39 @@ hero:
       text: Get started
       link: /guide/getting-started
     - theme: alt
+      text: What is Kumiki?
+      link: /guide/what-is-kumiki
+    - theme: alt
       text: Playground
       link: /guide/playground
-    - theme: alt
-      text: Spec
-      link: /spec/
 
 features:
   - title: 7 layers
     details: type / slot / effect / reducer / tile / fn / app. State, side effects, and UI are split by role, with no implicit rules.
+    link: /guide/thinking-in-kumiki#layers
+    linkText: Learn the 7 layers
   - title: Easy for AI to edit in parts
     details: Each definition is independent and references are explicit. The CLI and MCP server provide per-definition list / view / add / replace / fix.
+    link: /spec/ai-edit
+    linkText: See how an AI edits
   - title: Measured ease of learning
-    details: Measured on Claude, Codex and Gemini — from the spec alone, apps up to ~1,000 lines do what their task asks, and agents that run their own scenarios with the CLI pass every task.
+    details: Measured on several AIs. From the spec alone, apps of 1,000 lines do what their task asks, and agents that run scenarios with the CLI pass every task.
     link: /guide/benchmarks
     linkText: See the benchmarks
-  - title: Answers everything with working examples
-    details: Per-feature minimal examples and apps ordered by size. Questions and bugs are answered by adding an example and a test.
+  - title: Examples that answer your questions
+    details: There is an example for each feature, and a set of sample apps. Use them to work through a question or a bug.
+    link: /guide/playground
+    linkText: Run the examples
 ---
 
 ## The same app, twice
 
-One signup form with validation, written both ways: the [signup example](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/48-signup-form.kumiki) on the left, an idiomatic React equivalent on the right.
+One signup form with validation, written in both Kumiki and React: Kumiki on the left, and the React equivalent on the right.
 
 <div class="home-compare">
 <div class="home-compare-col">
 
-**Kumiki** — 34 lines · 294 tokens
+**Kumiki** — 34 lines · 288 tokens
 
 ```kumiki
 type Signup = {
@@ -140,12 +146,17 @@ export function App() {
 
 <KumikiDemo example="48-signup-form.kumiki" height="460px" />
 
-Want to change it? It's loaded in the [Playground](/guide/playground).
+Want to change it? Try it in the [Playground](/guide/playground).
 
-Three differences survive into every app you write:
+## Three differences that hold in every app
 
-- **The rules live in the type.** `Text where nonempty`, `Email` and `Int where between(13, 120)` are the whole validation: the messages, the refused input and the held-back submit all follow from them. React restates each rule as a check and a message in `validate`, and renders each message by hand in the JSX — places an AI edit has to keep in step.
-- **The reducer only sees valid data.** `submit` runs only when every bound field passes, so `form` is a `Signup` whose `age` is an `Int` between 13 and 120. In React `age` is still a string, and only the guard in `submit` keeps an invalid form from being accepted.
-- **Every definition is flat and independent.** An AI can tighten `type Signup` or replace `tile SignupForm` alone — nothing else needs to move.
+<HomeDifferences />
 
-On the full TodoMVC in the [Benchmarks](/guide/benchmarks), Kumiki is **~1.4× fewer tokens and ~2× fewer lines** than the React equivalent.
+## The whole of TodoMVC, compared
+
+<CompareBars :rows="[
+  { label: 'Tokens (cl100k)', kumiki: 1604, react: 2198 },
+  { label: 'Lines of code', kumiki: 133, react: 262 },
+]" />
+
+[Benchmarks](/guide/benchmarks) has the method, and the comparison for edits.
