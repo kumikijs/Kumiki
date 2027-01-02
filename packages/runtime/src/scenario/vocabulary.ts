@@ -3,6 +3,7 @@ import { shownResult } from "../core/shown-result.ts";
 import { own } from "../core/types.ts";
 import { didYouMean, noEffectNamed } from "../dispatch-check.ts";
 import { isKeyChord, readKeyChord } from "../key-chord.ts";
+import { readScripted, type ScriptedFor } from "./scripts.ts";
 
 /** One thing a scenario step does to the app, at either tier. Exactly one field names the action. */
 export type Action =
@@ -286,7 +287,7 @@ const unknownKey = (what: string, key: string, known: readonly string[]): string
 export function validateScenario(
   scenario: object,
   tier: ScenarioTier = "headless",
-  appEffects?: ScriptedFor,
+  appEffects?: AppEffects,
 ): string[] {
   const rules = TIERS[tier];
   const other = TIERS[OTHER_TIER[tier]];
@@ -344,10 +345,9 @@ export function validateScenario(
   return problems;
 }
 
-/** What a script for an effect is held to of the effect. */
-type ScriptedFor = Readonly<Record<string, { readonly stream?: true }>>;
+type AppEffects = Readonly<Record<string, ScriptedFor>>;
 
-function validateEffectScripts(effects: unknown, appEffects: ScriptedFor | undefined): string[] {
+function validateEffectScripts(effects: unknown, appEffects: AppEffects | undefined): string[] {
   if (!isRecord(effects)) {
     return [
       `"effects" must map each effect's name to its scripted results, not ${shownResult(effects)}`,
@@ -370,10 +370,31 @@ function validateEffectScripts(effects: unknown, appEffects: ScriptedFor | undef
         problems.push(
           `${where}[${i}].items: "${name}" answers once, and only an effect with out=Stream(T, E) has items`,
         );
+      } else if (scripted) {
+        problems.push(...misfits(name, scripted, script, `${where}[${i}]`));
       }
     }
   }
   return problems;
+}
+
+/** Each value of `script` that is none of those the `out=` of the effect declares. */
+function misfits(name: string, eff: ScriptedFor, script: unknown, where: string): string[] {
+  if (!isRecord(script)) return [];
+  const { outcome, value, items } = script as Partial<ScriptedResult> & { items?: unknown };
+  const judge = (kind: "ok" | "err", given: unknown, at: string): string[] => {
+    const read = readScripted(eff, kind, given);
+    return read.ok ? [] : [`${at} does not fit the out= of "${name}": ${read.why}`];
+  };
+  const given = Array.isArray(items) ? items.filter(isRecord) : [];
+  return [
+    ...given.flatMap((item, i) =>
+      judge("ok", (item as Scripted).value, `${where}.items[${i}].value`),
+    ),
+    ...(outcome === "err" || (outcome === "ok" && !eff.stream)
+      ? judge(outcome, value, `${where}.value`)
+      : []),
+  ];
 }
 
 /**
@@ -486,7 +507,7 @@ function validateExpect(
   where: string,
   rules: TierRules,
   other: TierRules,
-  appEffects: ScriptedFor | undefined,
+  appEffects: AppEffects | undefined,
 ): string[] {
   const isForeign = foreignTo(rules, other, "expects");
   const problems: string[] = [];

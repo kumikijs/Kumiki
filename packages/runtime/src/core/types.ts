@@ -1,3 +1,4 @@
+import type { DecodeCheck } from "../effects-decode.ts";
 import type { Episode, EpisodeLogger } from "../episode.ts";
 import type { KeyChord, KeyPress } from "../key-chord.ts";
 import type { createNavigation } from "../navigation.ts";
@@ -310,6 +311,11 @@ export type EffectSpec = {
   errOf?: (value: unknown) => unknown;
   /** Set on an effect declared to fail with an `HttpError`, the only failures a status handler takes. */
   httpError?: boolean;
+  /**
+   * What reads the value a scenario scripts for it as its `out=` declares it: `gives` an ok or an
+   * item, `fails` an err. Set where the app was compiled for a scenario.
+   */
+  scripted?: { readonly gives?: DecodeCheck; readonly fails?: DecodeCheck };
 };
 
 export type EffectResult =

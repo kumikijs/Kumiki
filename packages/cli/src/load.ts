@@ -72,6 +72,8 @@ function nextLoad(): number {
 
 export type LoadOptions = {
   includeTests?: boolean;
+  /** Has each effect read what a scenario scripts for it by the types of its `out=`. */
+  scriptedResults?: boolean;
   sourcePath?: string;
   /** Draws the built-in icons from this CLI's own set, so no module of the program's project runs. */
   toolchainIcons?: boolean;
@@ -99,6 +101,7 @@ export async function compileForLoad(
     runtimeSpecifier: `${pathToFileURL(nodeRuntimeBundlePath()).href}${load}`,
     capabilities,
     includeTests: opts.includeTests === true,
+    scriptedResults: opts.scriptedResults === true,
     exportApp: true,
     ...(opts.sourcePath ? { readEpisodeLog: nodeEpisodeLogReader(opts.sourcePath) } : {}),
     ...(await resolveBuiltinIcons(source, opts.toolchainIcons ? undefined : opts.sourcePath)),

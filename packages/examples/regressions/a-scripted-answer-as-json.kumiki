@@ -1,0 +1,53 @@
+# A scenario may give an effect the JSON that its server sends. It is read by the type in `out=`, as
+# the response is: a missing key is `None`, a name is a variant, and an ISO 8601 text is a `Time`.
+# The form of `state`, with `_tag`, is read as well, and a `Bytes` is written in Base64.
+
+type Priority = Low | High | Due(Int)
+type Task = { id: Int, title: Text, note: Option(Text), priority: Priority, at: Time }
+
+slot tasks : List(Task) = []
+slot cover : Option(Bytes) = None
+slot error : Option(Text) = None
+
+effect load
+    cap=http.get
+    in=Unit
+    out=Result(List(Task), HttpError)
+    map-request={ url: "/api/tasks", decode: Decoder.Json(List(Task)) }
+
+effect load-cover
+    cap=http.get
+    in=Unit
+    out=Result(Bytes, HttpError)
+    map-request={ url: "/api/cover", decode: Decoder.Bytes }
+
+reducer open on=ui.click(LoadBtn) do= { emit load(); emit load-cover() }
+
+reducer loaded on=load.ok($tasks, _) do= tasks := $tasks
+
+reducer covered on=load-cover.ok($bytes, _) do= cover := Some($bytes)
+
+reducer failed on=load.err($e, _) do= error := Some($e.status.show + " " + $e.message)
+
+reducer uncovered on=load-cover.err($e, _) do= error := Some($e.message)
+
+fn priority-name(p: Priority) -> Text =
+    match p with | Low -> "low" | High -> "high" | Due(days) -> "due in " + days.show
+
+fn line(t: Task) -> Text =
+    t.title + " (" + priority-name(t.priority) + ", " + t.at.format("yyyy-MM-dd") + ") " + t.note.get-or("-")
+
+tile LoadBtn = button(text="Load", id="load")
+
+tile Home = page(
+    heading("Tasks"),
+    LoadBtn,
+    for t in tasks text(line(t)),
+    match cover with | Some(bytes) -> text("cover " + bytes.show) | None -> box(),
+    match error with | Some(e) -> text(e) | None -> box()
+)
+
+app AScriptedAnswerAsJson
+    caps   = [http.get]
+    routes = {"/" -> Home, "/404" -> Home}
+    init   = []

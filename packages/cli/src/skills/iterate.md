@@ -68,7 +68,8 @@ mocked at the capability boundary**, so a run is deterministic and never reaches
   `boundaryFired` (whether an `error-boundary` caught a panic; `noErrors` passes on one). The
   `…Includes` / `…Excludes` ones take one text or a list of them.
 - **Effects**: per-effect queues of `{ "outcome": "ok" | "err", "value": … }`, answered in order;
-  the last one repeats. `value` is what the effect's `.ok` or `.err` reducer receives as `$1`. With
+  the last one repeats. `value` is what the effect's `.ok` or `.err` reducer receives as `$1`: the
+  JSON a server would send, or the form of `state`, and of the type in `out=` either way. With
   `"after": 200` the answer takes that many milliseconds, which shows a page that waits, or a second
   click before the first answer. An effect with `out=Stream(T, E)` is given its parts first,
   `{ "items": [{ "value": … }, …], "outcome": "ok" }`; without an `outcome` it stays open. An effect with no queue answers `ok` with no value.

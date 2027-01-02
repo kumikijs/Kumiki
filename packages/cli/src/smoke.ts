@@ -170,6 +170,7 @@ export async function runScenarioSource(
   const { episodeLogger = null, sourcePath, signal } = opts;
   return onFreshPage(fixtureBeside(sourcePath), signal, async (root) => {
     const { app, warnings } = await compileForLoad(source, capabilities, {
+      scriptedResults: true,
       ...(sourcePath ? { sourcePath } : {}),
     });
     const report = await runScenario(app, root, scenario, { settleMs: 20, episodeLogger, signal });

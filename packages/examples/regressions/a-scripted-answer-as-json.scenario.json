@@ -1,0 +1,54 @@
+{
+  "effects": {
+    "load": [
+      {
+        "outcome": "ok",
+        "value": [
+          { "id": 1, "title": "Milk", "priority": "High", "at": "2026-03-07T12:00:00Z" },
+          {
+            "id": 2,
+            "title": "Rent",
+            "note": "by transfer",
+            "priority": { "_tag": "Due", "_0": 3 },
+            "at": 1772884800000
+          },
+          {
+            "id": 3,
+            "title": "Call",
+            "note": { "_tag": "Some", "_0": "mother" },
+            "priority": { "_tag": "Low" },
+            "at": 1772884800000
+          }
+        ]
+      },
+      { "outcome": "err", "value": { "status": 503, "message": "busy" } }
+    ],
+    "load-cover": [{ "outcome": "ok", "value": "AQI=" }]
+  },
+  "steps": [
+    {
+      "label": "each value is what the type in out= says",
+      "do": { "click": "#load" },
+      "expect": {
+        "domIncludes": [
+          "Milk (high, 2026-03-07) -",
+          "Rent (due in 3, 2026-03-07) by transfer",
+          "Call (low, 2026-03-07) mother",
+          "cover AQI="
+        ],
+        "state": {
+          "tasks": [
+            { "note": { "_tag": "None" }, "priority": { "_tag": "High" }, "at": 1772884800000 },
+            { "note": { "_tag": "Some", "_0": "by transfer" } },
+            { "note": { "_tag": "Some", "_0": "mother" } }
+          ]
+        }
+      }
+    },
+    {
+      "label": "what an HttpError leaves out is there",
+      "do": { "click": "#load" },
+      "expect": { "domIncludes": "503 busy" }
+    }
+  ]
+}

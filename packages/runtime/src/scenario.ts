@@ -26,6 +26,7 @@ import { navigateFault } from "./navigate-check.ts";
 import { RUNTIME_OVERLAY_SELECTORS } from "./overlays.ts";
 import { pressKey } from "./press-key.ts";
 import { emitMismatches, stateMismatches, textMismatches } from "./scenario/expect.ts";
+import { readScripted } from "./scenario/scripts.ts";
 import { createShower, type PageText, type Shower, type ShownStep } from "./scenario/shown.ts";
 import {
   type Action,
@@ -126,15 +127,23 @@ export async function runScenario(
   const scriptedInvoke =
     (name: string, eff: EffectSpec): EffectSpec["invoke"] =>
     async (input, _caps, signal, item) => {
+      // Only `defaultEffect`, one value for effects of several types, can be none of this one's.
+      const given = (outcome: ScriptedResult["outcome"], value: unknown): unknown => {
+        const read = readScripted(eff, outcome, value);
+        return read.ok ? read.value : standInValue(eff, outcome, value);
+      };
       const answer = async (s: EffectScript): Promise<EffectResult> => {
         const { outcome, value } = s;
         for (const scripted of "items" in s ? s.items : []) {
           if (scripted.after) await sleep(scripted.after, signal);
-          if (!signal.aborted) item(scripted.value ?? null);
+          if (!signal.aborted) item(given("ok", scripted.value));
         }
         if (outcome === undefined) return new Promise(() => {});
         if (s.after) await sleep(s.after, signal);
-        return { kind: outcome, value: standInValue(eff, outcome, value) };
+        return {
+          kind: outcome,
+          value: eff.stream && outcome === "ok" ? (value ?? null) : given(outcome, value),
+        };
       };
       emitBuf.push({ effect: name, args: [input] });
       const queue = scripts[name];

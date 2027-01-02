@@ -113,7 +113,7 @@ export function decodeChecked(
   return read.ok ? read : { ok: false, message: `decode failed: ${read.why}` };
 }
 
-function check(
+export function check(
   decode: Decode,
   value: unknown,
 ): { ok: true; value: unknown } | { ok: false; why: string } {
