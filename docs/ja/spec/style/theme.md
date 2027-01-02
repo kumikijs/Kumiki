@@ -81,7 +81,7 @@ theme-section-body ::= '{' theme-entry (',' theme-entry)* '}'
 
 ## 4.1.4 `theme` の指定と切り替え {#switching}
 
-`app` の `theme` には、`theme` の名前か、`theme` の名前を持つ `slot` を書きます。`slot` を書くと、値が変わったときに見た目も切り替わります。
+`app` の `theme` には、`theme` の名前か、`theme` の名前を持つ `slot` を書きます。`slot` を書くと、値が変わったときに見た目も切り替わります。ダークモードはこの方法で作ります。
 
 ```kumiki
 theme Light = {colors: {bg: "#ffffff", fg: "#111827"}}

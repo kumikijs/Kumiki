@@ -6,13 +6,12 @@ import {
   missingSpec,
   readSkill,
   readSpec,
-  specDocs,
+  searchSpec,
+  specPages,
   unexplained,
   unknownSkill,
-  unknownSpecDoc,
 } from "@kumikijs/cli";
 import { z } from "zod";
-import { searchSpec } from "../spec.ts";
 import { text } from "../wire.ts";
 import type { RegisterTool } from "./registrar.ts";
 
@@ -64,7 +63,7 @@ export function registerSpecTools(tool: RegisterTool): void {
     {
       title: "Explain a diagnostic",
       description:
-        "What `kumiki explain <code>` prints: a diagnostic's entry in the error catalog (such as 'E0201'), with the rule, why it exists, and the fix.",
+        "What `kumiki explain <code>` prints: the entry of a diagnostic in the spec (such as 'E0201'): the rule, an example that breaks it, and the fix.",
       inputSchema: { code: z.string() },
     },
     async ({ code }) => {
@@ -78,29 +77,29 @@ export function registerSpecTools(tool: RegisterTool): void {
   tool(
     "kumiki_spec_list",
     {
-      title: "List spec documents",
-      description: "The documents `kumiki spec` lists, one name per line.",
+      title: "List the pages of the spec",
+      description: "The pages `kumiki spec` lists, one per line as `name  size  title`.",
       inputSchema: {},
     },
     async () => {
       failIfMissing(missingSpec());
-      return text(specDocs().join("\n"));
+      return text(specPages());
     },
   );
 
   tool(
     "kumiki_spec_get",
     {
-      title: "Get a spec document",
+      title: "Read the spec",
       description:
-        "What `kumiki spec <doc>` prints: the full text of one spec document (e.g. 'language' or 'errors.md').",
-      inputSchema: { doc: z.string() },
+        "What `kumiki spec <doc> [section]` prints: a page such as 'language/types', or one section of it, named by its number, its heading or its id. `doc` also takes the two joined by a '#', as a link in the spec, a search result and the `see` of a diagnostic write them.",
+      inputSchema: { doc: z.string(), section: z.string().optional() },
     },
-    async ({ doc }) => {
+    async ({ doc, section }) => {
       failIfMissing(missingSpec());
-      const body = readSpec(doc);
-      if (body === null) throw new Error(unknownSpecDoc(doc));
-      return text(body);
+      const answer = readSpec(doc, { section });
+      if ("unknown" in answer) throw new Error(answer.unknown);
+      return text(answer.text);
     },
   );
 
@@ -109,13 +108,12 @@ export function registerSpecTools(tool: RegisterTool): void {
     {
       title: "Search the spec",
       description:
-        "The lines of the spec documents that contain the query, in either case, as `doc:line  text`.",
+        "What `kumiki spec --search <words>` prints: the sections that have all of the words, in any order and either case, the best match first. Each is `doc#id  heading` with a line of its text; read one with kumiki_spec_get.",
       inputSchema: { query: z.string() },
     },
     async ({ query }) => {
       failIfMissing(missingSpec());
-      const hits = searchSpec(query).map((h) => `${h.doc}:${h.line}  ${h.text}`);
-      return text(hits.join("\n") || `(no matches for "${query}")`);
+      return text(searchSpec(query));
     },
   );
 }

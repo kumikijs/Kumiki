@@ -81,7 +81,7 @@ With a `theme` that has only `colors.bg` and `colors.fg`, the other colors are o
 
 ## 4.1.4 Choosing and Switching the `theme` {#switching}
 
-`theme` of the `app` is the name of a `theme`, or a `slot` that holds the name of one. With a `slot`, the look changes when its value changes.
+`theme` of the `app` is the name of a `theme`, or a `slot` that holds the name of one. With a `slot`, the look changes when its value changes. This is how an app offers a dark mode.
 
 ```kumiki
 theme Light = {colors: {bg: "#ffffff", fg: "#111827"}}

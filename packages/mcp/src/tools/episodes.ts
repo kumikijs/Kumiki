@@ -57,7 +57,7 @@ export function registerEpisodeTools(tool: RegisterTool): void {
     {
       title: "Fetch a runtime episode",
       description:
-        "Read one episode (from `<file>.kumiki-episodes.jsonl`) by id. Episodes are written by `kumiki run --episode-log` and `kumiki dev --episode-log` and capture the per-trigger trace described in docs/spec/runtime.md. Prefer `kumiki_episode_list` / `kumiki_episode_tail` to discover ids first.",
+        "Read one episode (from `<file>.kumiki-episodes.jsonl`) by id. Episodes are written by `kumiki run --episode-log` and `kumiki dev --episode-log` and hold what each trigger did (`kumiki_spec_get` 'runtime/episodes'). Prefer `kumiki_episode_list` / `kumiki_episode_tail` to discover ids first.",
       inputSchema: { path: programPath, episodeId: z.string() },
     },
     async ({ path, episodeId }) => {

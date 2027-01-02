@@ -35,7 +35,7 @@ An argument in `<…>` is required, and one in `[…]` may be left out. `...` ta
 | `lock` | `<file> <agent-id> <pattern>` | — | [Reserves definitions](./log.md#lock) |
 | `unlock` | `<file> <agent-id>` | — | [Releases them](./log.md#lock) |
 | `explain` | `<code>` | — | [Explains an error code](#docs) |
-| `spec` | `[doc] [section]` | `--outline` `--search <words>` | [Shows this specification](#docs) |
+| `spec` | `[doc] [section]` | `--outline` `--search <words...>` | [Shows this specification](#docs) |
 | `skills list` | — | — | [Lists the guides for AI agents](#docs) |
 | `skills get` | `<name>` | — | [Shows one of them](#docs) |
 
@@ -87,6 +87,7 @@ These commands show the documents that come with the installed version.
 |---|---|
 | `kumiki explain E0201` | the [entry of an error code](../errors/diagnostics.md) |
 | `kumiki spec` | the pages of this specification |
+| `kumiki spec language` | the pages of a chapter |
 | `kumiki spec language/types` | a page |
 | `kumiki spec language/types --outline` | the headings of a page |
 | `kumiki spec language/types refinement` | a section, named by its number, by its heading or by the part after `#` in a link |

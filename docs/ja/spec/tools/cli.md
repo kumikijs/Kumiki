@@ -35,7 +35,7 @@ kumiki check app.kumiki
 | `lock` | `<file> <agent-id> <pattern>` | — | [定義を予約する](./log.md#lock) |
 | `unlock` | `<file> <agent-id>` | — | [予約を解除する](./log.md#lock) |
 | `explain` | `<code>` | — | [エラーコードの説明を表示する](#docs) |
-| `spec` | `[doc] [section]` | `--outline` `--search <words>` | [この仕様書を表示する](#docs) |
+| `spec` | `[doc] [section]` | `--outline` `--search <words...>` | [この仕様書を表示する](#docs) |
 | `skills list` | — | — | [AI エージェント向けのガイドの一覧を表示する](#docs) |
 | `skills get` | `<name>` | — | [ガイドを表示する](#docs) |
 
@@ -87,6 +87,7 @@ kumiki check app.kumiki
 |---|---|
 | `kumiki explain E0201` | [エラーコードの説明](../errors/diagnostics.md) |
 | `kumiki spec` | この仕様書のページの一覧 |
+| `kumiki spec language` | 章にあるページの一覧 |
 | `kumiki spec language/types` | ページ |
 | `kumiki spec language/types --outline` | ページの見出し |
 | `kumiki spec language/types refinement` | 節。番号、見出し、またはリンクの `#` より後ろの部分で指定する |
