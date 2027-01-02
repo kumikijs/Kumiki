@@ -54,7 +54,7 @@ theme-section-body ::= '{' theme-entry (',' theme-entry)* '}'
 
 | 分類 | トークンと値 |
 |---|---|
-| `colors` | `primary` `#0070f3`、`fg` `#1a1a1a`、`muted` `#888`、`surface` `#f7f7f7`、`danger` `#c4222a` |
+| `colors` | `primary` `#0063dc`、`fg` `#1a1a1a`、`muted` `#6b6b6b`、`surface` `#f7f7f7`、`danger` `#c4222a` |
 | `spacing` | `xs` 4px、`sm` 8px、`md` 16px、`lg` 24px、`xl` 40px、`xxl` 64px |
 | `radius` | `none` 0、`sm` 4px、`md` 8px、`lg` 16px、`pill` 999px |
 | `shadow` | `none`、`sm`、`md`、`lg` |
@@ -71,8 +71,8 @@ theme-section-body ::= '{' theme-entry (',' theme-entry)* '}'
 | `colors.bg` | ページの背景 |
 | `colors.fg` | ページの文字、入力要素の文字 |
 | `colors.surface` | `card`、`button`、入力要素、`modal`、`drawer`、`popover` の背景 |
-| `colors.border` | `card` と入力要素の枠、`divider` |
-| `colors.primary` | `link` の文字、フォーカスの枠 |
+| `colors.border` | `card`、`panel`、`button`、入力要素の枠、`divider`、オフの `switch` |
+| `colors.primary` | `link` の文字、フォーカスの枠、オンの `switch` |
 | `colors.danger` | `error` の文字 |
 | `typography.family`、`typography.size.md`、`typography.line-height` | ページの文字 |
 | `typography.size.xl`、`typography.size.lg` | レベル 1、レベル 2 の `heading` の文字の大きさ |
@@ -80,6 +80,12 @@ theme-section-body ::= '{' theme-entry (',' theme-entry)* '}'
 | `shadow.sm` | `card` の影 |
 
 `colors.bg` と `colors.fg` だけを書いた `theme` では、残りの色を、その 2 色の上で読める色にします。`theme` に無い文字の大きさは、[既定の見た目](#defaults)のままです。
+
+### コントラスト {#contrast}
+
+`theme` に書いていない色は、[WCAG](https://www.w3.org/TR/WCAG22/#contrast-minimum) が求めるコントラストを満たします。文字は 4.5 対 1、`button` と入力要素の枠は 3 対 1 です。`theme` に書いた色はそのまま使うので、同じコントラストになる色を選びます。
+
+`bg` があって `color` の無い `button` の文字は、黒と白のうち、その `bg` の上で読みやすいほうになります。`"transparent"` のように後ろが透ける `bg`、グラデーション、`var(…)` では、`bg` が無いときの文字の色のままです。
 
 ## 4.1.4 `theme` の指定と切り替え {#switching}
 
@@ -125,6 +131,12 @@ app Themed
 | `heading` | 文字の大きさは、レベル 1 から 6 の順に、周りの文字の 2、1.5、1.17、1、0.83、0.67 倍 | `size` |
 | `button` と入力要素 | 周りと同じ書体 | `size`、`weight` |
 | `button` | 余白は上下 6px、左右 12px | `pad` |
+| `bg` のある `button` | [黒か白の文字](#contrast) | `color` |
+| 無効にした `button`、`input`、`textarea`、`select` | ポインターを重ねても変わらない。`theme` があれば薄くなる | [`disabled: {…}`](./props.md#states) |
+| `link` | 下線 | `style` |
+| `panel` | 枠、8px の角、16px の余白 | `style`、`radius`、`pad` |
+| `card` | `panel` と同じ見た目に、影と、下の余白 12px | `style`、`radius`、`pad`、`shadow` |
+| `switch` | 溝とつまみ。オンのとき、つまみは溝の終わりの側にある | `class` |
 | `<body>` | 余白 0、書体 `system-ui, sans-serif`。アプリだけを表示するページに限る | `typography.family` |
 
 アプリから、ページ全体に効く CSS を足すことはできません。
