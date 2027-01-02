@@ -226,7 +226,7 @@ function writtenProps(
     if (!emittedHandlers.has(handlerName)) wire(handlerName, inDefinitionOrder(names, ctx));
   }
   for (const a of t.args) {
-    if (a.name === undefined || isTileExpr(a.value) || a.name === "style") continue;
+    if (a.name === undefined || isTileExpr(a.value)) continue;
     if (isWiring(t.name, a.name)) continue;
     // Not when the block writes the same prop: it wins.
     if (writtenProp(t, propId(a.name, a.value), block)?.value !== a.value) continue;

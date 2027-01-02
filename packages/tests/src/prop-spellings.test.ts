@@ -73,6 +73,12 @@ const onEachPath = (rs: Row[], group = "") =>
 
 const rows: Row[] = [
   {
+    name: "style",
+    arg: 'box(text("b"), style={color: "red"})',
+    block: 'box(text("b")) {style: {color: "red"}}',
+    claim: (root) => expect(find(root, tile("box")).style.color).toBe("red"),
+  },
+  {
     name: "modal open",
     arg: 'modal(text("m"), open=false)',
     block: 'modal(text("m")) {open: false}',
