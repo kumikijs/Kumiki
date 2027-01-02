@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { runOnPage } from "@kumikijs/e2e";
-import { feature } from "@kumikijs/examples";
+import { feature, regression } from "@kumikijs/examples";
 import { expect, type Page, test } from "@playwright/test";
 
 const source = readFileSync(feature("57-state-styles"), "utf8");
@@ -111,4 +111,24 @@ app A caps=[] routes={"/" -> App, "/404" -> App}`,
   await expect(own).toHaveCSS("padding", "20px 4px");
   await expect(own).toHaveCSS("background-color", PRIMARY);
   await expect(own).toHaveCSS("background-size", "cover");
+});
+
+test("a value that changes is shown, and adds no rule to the page", async ({ page }) => {
+  await open(page, readFileSync(regression("a-hover-of-a-changing-value"), "utf8"));
+  const rules = (): Promise<number> =>
+    page.evaluate(() => {
+      const count = (of: CSSRuleList): number =>
+        [...of].reduce((n, rule) => n + 1 + count((rule as CSSGroupingRule).cssRules ?? []), 0);
+      return [...document.styleSheets].reduce((n, { cssRules }) => n + count(cssRules), 0);
+    });
+  const atFirst = await rules();
+  const more = page.locator("#more");
+  for (let n = 0; n < 50; n += 1) await more.dispatchEvent("click");
+  expect(await rules()).toBe(atFirst);
+  await more.hover();
+  await expect(more).toHaveCSS("background-color", "rgb(0, 0, 50)");
+  const box = page.locator("#box");
+  await expect(box).toHaveCSS("padding-left", "4px");
+  await box.hover();
+  await expect(box).toHaveCSS("padding-left", "50px");
 });

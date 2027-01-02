@@ -10,7 +10,7 @@ import {
   stylesOf,
   type TileProps,
 } from "./core.ts";
-import { importantCss, ruleSet } from "./style-rules.ts";
+import { cssOf, readOffElement, ruleSet } from "./style-rules.ts";
 
 type State = (typeof STATES)[number];
 
@@ -40,6 +40,17 @@ function stateSelector(kind: string, state: State, props: TileProps): string | n
 /** A theme dims a control that is disabled, unless its tile says itself how that looks. */
 const NOT_DIMMED: StyleDecl = ["--kumiki-dimmed", "1"];
 
+/** What the state rules of an element read their values from, in its own style. */
+const HELD = new WeakMap<HTMLElement, readonly StyleDecl[]>();
+
+function hold(el: HTMLElement, held: readonly StyleDecl[]): void {
+  for (const [name] of HELD.get(el) ?? []) {
+    if (!held.some(([kept]) => kept === name)) el.style.removeProperty(name);
+  }
+  for (const [name, value] of held) el.style.setProperty(name, value);
+  HELD.set(el, held);
+}
+
 /**
  * Styles `el` by the blocks its tile has for each state. The tile's own style is inline, which only
  * an `!important` declaration outranks.
@@ -52,10 +63,12 @@ export function applyStateStyles(
   const app = getRenderingApp();
   const widths = app?._breakpoints;
   const blocks: [selector: string, bands: Band[]][] = [];
+  const held: StyleDecl[] = [];
   for (const state of STATES) {
     const block = props?.[`:${state}`];
     if (props === undefined || !block || typeof block !== "object") continue;
     const selector = stateSelector(kind, state, props);
+    if (selector === null) continue;
     const styled = blockProps(block);
     const declsAt = (pick: ResponsivePick): StyleDecl[] => [
       ...(selector === ":disabled" ? [NOT_DIMMED] : []),
@@ -63,10 +76,18 @@ export function applyStateStyles(
       ...propStyleDecls(styled, pick, kind),
     ];
     const bands = widths?.bands(declsAt) ?? [{ below: [], decls: declsAt(pickBaseValue) }];
-    const styling = bands.filter(({ decls }) => decls.length > 0);
-    if (selector !== null && styling.length > 0) blocks.push([selector, styling]);
+    const styling = bands
+      .map((band, i) => ({
+        ...band,
+        decls: band.decls.flatMap((decl, j) =>
+          readOffElement(decl, `--kumiki-${state}-${i}-${j}`, held),
+        ),
+      }))
+      .filter(({ decls }) => decls.length > 0);
+    if (styling.length > 0) blocks.push([selector, styling]);
   }
   const styles = stylesOf(app);
+  if (held.length > 0 || HELD.has(el)) hold(el, styles ? held : []);
   if (styles && blocks.length > 0) {
     // One set to all the blocks of a tile, so that the order of the states holds inside it, whichever
     // other tile is styled by some of the same blocks.
@@ -74,8 +95,7 @@ export function applyStateStyles(
       blocks
         .flatMap(([selector, bands]) =>
           bands.map((band) => {
-            const css = importantCss(band.decls);
-            const rule = `[data-kumiki-state="${name}"]:where(${selector}) { ${css} }`;
+            const rule = `[data-kumiki-state="${name}"]:where(${selector}) { ${cssOf(band.decls)} }`;
             return `${widths?.within(band, rule) ?? rule}\n`;
           }),
         )

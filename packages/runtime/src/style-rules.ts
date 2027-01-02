@@ -41,16 +41,29 @@ export function isReadable(property: string, value: string): boolean {
   return style.length > 0;
 }
 
+/** What the name of a property in a rule may be: one that a program makes up may hold anything. */
+export const isPropertyName = (name: string): boolean =>
+  /^(--[\w\u0080-\u{10ffff}-]+|-?[a-z][a-z-]*)$/iu.test(name);
+
+/** What a custom property takes as its own value, and does not hand on. */
+const CSS_WIDE = /^(?:inherit|initial|unset|revert|revert-layer)$/i;
+
 /**
- * `decls` as CSS text. Written by the browser, so that no value reaches past its declaration, and
- * each on its own, since a shorthand that holds a `var()` has no text once a longhand is beside it.
+ * What a rule says of `decl`, whose value it reads off the element, from the custom property `name`
+ * that `held` is given for it: a value that changes leaves the rules as they are. Nothing for one
+ * the browser cannot read, in place of which the element keeps what it has.
  */
-export function importantCss(decls: StyleDecl[]): string {
-  const { style } = document.createElement("i");
-  const texts = decls.map(([property, value]) => {
-    style.cssText = "";
-    style.setProperty(property, value, "important");
-    return style.cssText;
-  });
-  return texts.filter((text) => text !== "").join(" ");
+export function readOffElement(
+  [property, value]: StyleDecl,
+  name: string,
+  held: StyleDecl[],
+  priority: "" | " !important" = " !important",
+): StyleDecl[] {
+  if (!isPropertyName(property) || !isReadable(property, value)) return [];
+  if (CSS_WIDE.test(value.trim())) return [[property, `${value}${priority}`]];
+  held.push([name, value]);
+  return [[property, `var(${name})${priority}`]];
 }
+
+export const cssOf = (decls: readonly StyleDecl[]): string =>
+  decls.map(([property, value]) => `${property}: ${value};`).join(" ");

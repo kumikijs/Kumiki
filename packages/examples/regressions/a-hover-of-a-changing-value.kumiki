@@ -1,0 +1,14 @@
+# The look that a tile has in a state may be computed. Each new value of it is shown, and the page
+# keeps one rule for it, however many values there have been.
+
+slot n : Int = 0
+
+reducer more on=ui.click(More) do= n := n + 1
+
+tile More = button(text="more", id="more") {hover: {bg: "rgb(0, 0, " + n.show + ")"}}
+tile Home = page(More, box(text(n.show)) {id: "box", pad: 4, hover: {pad: n}})
+
+app A
+    caps   = []
+    routes = {"/" -> Home, "/404" -> Home}
+    init   = []

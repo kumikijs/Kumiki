@@ -74,12 +74,14 @@ describe.each(Object.entries(place))("two apps in %s", (_, at) => {
       for (const [kind, text] of [
         ["theme", (l: Look) => l.surface],
         ["motions", (l: Look) => `opacity: ${l.opacity} `],
-        ["states", (l: Look) => l.hover],
       ] as const) {
         const css = ownSheet(target, kind)?.textContent;
         expect(css).toContain(text(mine));
         expect(css).not.toContain(text(theirs));
       }
+      const held = target.querySelector("button")?.style.cssText;
+      expect(held).toContain(mine.hover);
+      expect(held).not.toContain(theirs.hover);
     }
   });
 
