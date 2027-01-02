@@ -6,7 +6,7 @@
 |---|---|
 | 属性 `data-kumiki-test` | 要素を探す。値は、prop の `test-id` に書いたもの |
 | 属性 `data-kumiki-tile` | `button` など、要素の種類で探す |
-| `window.__kumikiApp.live` | `slot` の値を読む。書き込みには使えない |
+| `window.__kumikiApp.live` | `slot` と [`route`](../routing/routes.md#route) の値を読む。書き込みには使えない |
 
 ```kumiki fragment
 slot count : Int = 0

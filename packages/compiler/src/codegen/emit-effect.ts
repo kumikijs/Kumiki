@@ -1,4 +1,4 @@
-import { isStream } from "../answers.ts";
+import { declaredAnswer, isStream } from "../answers.ts";
 import type { TypeEnv } from "../assignable.ts";
 import type { EffectDef, PolicyExpr, RetryExpr } from "../ast.ts";
 import type { Handler } from "../builtins.ts";
@@ -11,6 +11,7 @@ import {
   sendsHttpRequest,
 } from "../capabilities.ts";
 import { bindRef, type EvalCtx, type GenCtx, makeEvalCtx } from "./context.ts";
+import type { Decoders } from "./decoders.ts";
 import { jsOfExpr, policyKeyOfJs } from "./expr.ts";
 
 /** The handler that answers `eff` unless a provider does; `null` where none does. */
@@ -104,8 +105,25 @@ function noProviderErr(cap: string, reported: boolean): string {
   return `{ kind: "err", value: { message: ${message} }, ${flags} }`;
 }
 
-/** `unprovided` says that nothing is known to answer the effect's capability. */
-export function genEffect(eff: EffectDef, gen: GenCtx, unprovided: boolean): string {
+/** The readers of what a scenario scripts for `eff`, by what its `out=` declares. */
+function scriptedJs(eff: EffectDef, gen: GenCtx, decoders: Decoders): string {
+  const answer = declaredAnswer(eff.outType, gen);
+  const gives = answer && decoders.decoderOf(answer.gives);
+  const fails = answer?.fails && decoders.decoderOf(answer.fails);
+  const readers = [...(gives ? [`gives: ${gives}`] : []), ...(fails ? [`fails: ${fails}`] : [])];
+  return readers.length === 0 ? "" : `\n    scripted: { ${readers.join(", ")} },`;
+}
+
+/**
+ * `unprovided` says that nothing is known to answer the effect's capability, and `scripted` reads
+ * what a scenario scripts for it.
+ */
+export function genEffect(
+  eff: EffectDef,
+  gen: GenCtx,
+  unprovided: boolean,
+  scripted?: Decoders,
+): string {
   const capJs = JSON.stringify(eff.cap);
   const mapped: EvalCtx | null = eff.mapRequest
     ? { ...makeEvalCtx(gen, ["$1"]), ofRequest: true }
@@ -132,13 +150,14 @@ export function genEffect(eff: EffectDef, gen: GenCtx, unprovided: boolean): str
   const readsErr = errOf ? `\n    errOf: ${errOf},` : "";
   const streams = isStream(eff, gen) ? "\n    stream: true," : "";
   const httpError = failsWithHttpError(eff.outType, gen) ? "\n    httpError: true," : "";
+  const readsScripts = scripted ? scriptedJs(eff, gen, scripted) : "";
 
   return `{
     name: ${JSON.stringify(eff.name)},
     cap: ${JSON.stringify(eff.cap)},
     policy: ${policyJs(gen, eff.policy)},
     retry: ${retryJs(eff.retry)},
-    invoke: ${invokeBody},${readsErr}${streams}${httpError}
+    invoke: ${invokeBody},${readsErr}${streams}${httpError}${readsScripts}
   }`;
 }
 

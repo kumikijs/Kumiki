@@ -1,0 +1,60 @@
+# What a test says of the time, and of what `random()` and `fresh()` answer.
+#
+# A test gives them in `given`, as `time`, `random` and `fresh`, and the scenario beside this file
+# at its top. The time then stands still, so a task that is due in three days reads "in 3 days" on
+# every run. A `wait` of the scenario moves it on without waiting: the `timer(60s)` here runs three
+# times at once, and the toast goes after its four seconds.
+
+type TaskId = nominal Text
+type Task   = {id: TaskId, title: Text, due: Time}
+
+slot tasks  : List(Task)   = []
+slot opened : Time         = now
+slot seen   : Time         = now
+slot pick   : Option(Text) = None
+
+fn left(due: Time, at: Time) -> Text =
+    if due < at then "overdue"
+    else "in " + (due.diff(at).to-ms / 86400000).floor.show + " days"
+
+reducer add on=ui.click(AddBtn) do=
+    tasks := tasks.push({id: TaskId.fresh(), title: "Task " + (tasks.length + 1).show, due: now.plus(Duration.d(3))})
+    emit toast({kind: "success", text: "Added", duration: Some(Duration.s(4))})
+
+reducer look on=timer(60s) do= seen := now
+
+reducer choose on=ui.click(PickBtn) do=
+    pick := Some(tasks[(random() * tasks.length).floor].title)
+
+tile AddBtn  = button(text="Add")
+tile PickBtn = button(text="Pick one", disabled=tasks.is-empty)
+
+tile Line in=Task = text($1.title + ": " + left($1.due, seen))
+
+tile Home = page(
+    heading("Tasks", level=1),
+    row(AddBtn, PickBtn) {gap: "sm"},
+    list(for t in tasks Line(t) {key: t.id}),
+    text("Picked: " + pick.get-or("-")),
+    text("Open for " + (seen.diff(opened).to-ms / 60000).show + " min")
+  ) {as: "main"}
+
+app TimeInATest
+    caps   = [notification.show]
+    routes = {"/" -> Home}
+    init   = []
+
+test due-in-three-days = tile-test Line
+    given  = {time: Time.parse("2026-03-07T09:00:00Z").get,
+              in: {id: "t1", title: "Milk", due: now.plus(Duration.d(3))}}
+    expect = text("Milk: in 3 days")
+
+test adds-a-task = reducer-test add
+    given  = {time: Time.parse("2026-03-07T09:00:00Z").get, fresh: ["t1"]}
+    expect = {slots:   {tasks: [{id: "t1", title: "Task 1", due: Time.parse("2026-03-10T09:00:00Z").get}]},
+              effects: [toast]}
+
+test picks-the-second = reducer-test choose
+    given  = {slots:  {tasks: [{id: "a", title: "A", due: now}, {id: "b", title: "B", due: now}]},
+              random: [0.5]}
+    expect = {slots: {pick: Some("B")}}

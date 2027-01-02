@@ -134,12 +134,16 @@ ${app(PARENT_ROUTES)}
     expect(errors).toEqual([]);
   });
 
-  it("reports the discarded child when that branch does not render", async () => {
+  it("tells of the child that is not shown when that branch does not render, as no error", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { root, outlet, errors } = await at(branch(false), "/settings/account");
     expect(outlet).toBeNull();
     expect(root.textContent).not.toContain("Account settings");
-    expect(errors.map((args) => String(args[0]))).toEqual([
-      `[kumiki] route "/settings/*" matched sub-route "/settings/account" but tile "SettingsLayout" rendered no route-outlet — the child was discarded`,
+    expect(errors).toEqual([]);
+    expect(warn.mock.calls).toEqual([
+      [
+        '[kumiki] sub-route "/settings/account" of "/settings/*" is not shown while tile "SettingsLayout" renders no route-outlet',
+      ],
     ]);
   });
 

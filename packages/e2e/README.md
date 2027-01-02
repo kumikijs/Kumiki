@@ -12,6 +12,7 @@ A fixture is a `.browser.json`, a [scenario](../../docs/spec/testing/scenarios.m
 |---|---|
 | `effects`, `defaultEffect` | Refused. Requests leave the page as they do in production |
 | `expect.errorIncludes`, `expect.boundaryFired` | Refused. Anything thrown or logged as an error fails the step |
+| `expect.emits` | Refused. Assert what the page shows, or `state` |
 | `submit` | Runs the browser's validation first. A submit it stops fails the step |
 | `key`, `hover` | A real key press and a real pointer move. The key goes to the element with the focus |
 | The address of the app | `http://kumiki.local/` |

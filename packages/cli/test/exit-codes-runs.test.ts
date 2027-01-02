@@ -277,7 +277,7 @@ app Demo
     {
       verb: "smoke",
       args: (): string[] => [],
-      stdout: "ok — mounted, rendered, 0 interaction(s), no runtime errors\n",
+      stdout: "ok — mounted, rendered, 0 interaction(s) on 2 of 2 route(s), no runtime errors\n",
     },
     {
       verb: "run",

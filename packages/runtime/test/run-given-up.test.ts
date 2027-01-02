@@ -1,4 +1,4 @@
-import type { AppShape } from "@kumikijs/runtime";
+import type { AppShape, EffectSpec } from "@kumikijs/runtime";
 import { runScenario, smoke } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareApp, lifecycleReducer } from "./helpers/app.ts";
@@ -47,6 +47,8 @@ describe("a run whose signal is aborted", () => {
     await vi.advanceTimersByTimeAsync(elapsed);
     document.dispatchEvent(new Event("visibilitychange"));
     expect(shown).toHaveBeenCalledTimes(1);
+    // What waits for the turn to end is done, and the wait of the run is left.
+    await vi.advanceTimersByTimeAsync(0);
     expect(vi.getTimerCount()).toBe(1);
     abort.abort(reason);
     await outcome;
@@ -55,6 +57,37 @@ describe("a run whose signal is aborted", () => {
     document.dispatchEvent(new Event("visibilitychange"));
     expect(shown).toHaveBeenCalledTimes(1);
     expect(console.error).toBe(consoleError);
+  });
+
+  const ANSWERS = { save: [{ outcome: "ok" as const, value: null }] };
+  it.each<[string, Run]>([
+    [
+      "scenario",
+      (app, signal) =>
+        runScenario(app, root, { steps: [{ do: { wait: MINUTE } }], effects: ANSWERS }, { signal }),
+    ],
+    ["smoke", (app, signal) => smoke(app, root, { effects: ANSWERS, signal })],
+  ])("answers what an `app.stop` reducer emits from its script: %s", async (_, run) => {
+    const invoke = vi.fn(async () => ({ kind: "ok" as const, value: null }));
+    const save: EffectSpec = {
+      name: "save",
+      cap: "storage.write",
+      invoke,
+    };
+    const stop = lifecycleReducer("app.stop", () => ({
+      slots: {},
+      emits: [{ effect: "save", args: [1] }],
+    }));
+    const app = bareApp({ caps: ["storage.write"], effects: { save }, reducers: [stop] });
+    const abort = new AbortController();
+    const reason = new Error("given up");
+
+    const outcome = expect(run(app, abort.signal)).rejects.toBe(reason);
+    abort.abort(reason);
+    await outcome;
+
+    expect(invoke).not.toHaveBeenCalled();
+    expect(app.effects.save).toBe(save);
   });
 
   it.each([

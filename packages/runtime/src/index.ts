@@ -22,6 +22,7 @@ import { httpStream } from "./http-stream.ts";
 import { hydratedWith, mountWith, type Rendered } from "./mount-with.ts";
 
 export { installAnnouncer } from "./announcer.ts";
+export { type AppPage, appPages } from "./app-pages.ts";
 export {
   type Choice,
   type ChosenOption,
@@ -118,7 +119,7 @@ export {
   type UnmatchableCancel,
   userPanicInfo,
 } from "./core.ts";
-export { type DispatchTarget, dispatchFault } from "./dispatch-check.ts";
+export { type DispatchTarget, dispatchFault, noEffectNamed } from "./dispatch-check.ts";
 export { installConfirm } from "./effects-confirm.ts";
 export { readJson } from "./effects-decode.ts";
 export { clipboardWrite, geoRead } from "./effects-device.ts";
@@ -168,14 +169,16 @@ export type { KeyChord, KeyPress } from "./key-chord.ts";
 export { navigateFault } from "./navigate-check.ts";
 export { RUNTIME_OVERLAY_SELECTORS, TOAST_STACK_SELECTOR } from "./overlays.ts";
 export { type RequestTarget, requestUrl } from "./request-url.ts";
-export { linkTarget, routing } from "./router.ts";
+export { linkTarget, patternAt, routing } from "./router.ts";
 export {
+  describeEmit,
   partialMatch,
   readDottedPath,
   showValue,
   stateMismatches,
   textMismatches,
 } from "./scenario/expect.ts";
+export type { EffectScripts } from "./scenario/scripts.ts";
 export type { ShownStep } from "./scenario/shown.ts";
 export {
   type Action,
@@ -186,6 +189,8 @@ export {
   describeAction,
   type EffectScript,
   type Expect,
+  type ExpectedEmit,
+  effectScriptProblems,
   HEADLESS_ACTION_KEYS,
   HEADLESS_EXPECT_KEYS,
   type ScenarioStep,

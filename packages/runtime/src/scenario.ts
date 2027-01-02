@@ -1,3 +1,4 @@
+import { guardChains } from "./chain-limit.ts";
 import { chooseOption, refuseChoice } from "./choose-check.ts";
 import {
   ActionNotRun,
@@ -8,32 +9,31 @@ import {
   readControl,
   type StepFault,
 } from "./control-check.ts";
+import { own } from "./core/types.ts";
 import { reportPanic } from "./core.ts";
 import { dispatchFault } from "./dispatch-check.ts";
-import { sleep, standInValue } from "./effects.ts";
 import type { EpisodeLogger } from "./episode.ts";
-import type {
-  AppShape,
-  CaughtPanic,
-  EffectResult,
-  EffectSpec,
-  RuntimeDiagnostic,
-} from "./index.ts";
+import { giveEnv, startAnew } from "./given-env.ts";
+import type { AppShape, CaughtPanic, EffectSpec, RuntimeDiagnostic } from "./index.ts";
 import { mount } from "./index.ts";
 import { isKeyChord, readKeyChord } from "./key-chord.ts";
 import { navigateFault } from "./navigate-check.ts";
 import { RUNTIME_OVERLAY_SELECTORS } from "./overlays.ts";
 import { pressKey } from "./press-key.ts";
-import { stateMismatches, textMismatches } from "./scenario/expect.ts";
+import { type StandingClock, standStill } from "./scenario/clock.ts";
+import { emitMismatches, stateMismatches, textMismatches } from "./scenario/expect.ts";
+import { replaceInvokes, scriptedInvokes } from "./scenario/scripts.ts";
 import { createShower, type PageText, type Shower, type ShownStep } from "./scenario/shown.ts";
 import {
   type Action,
   describeAction,
   type EffectScript,
   type Expect,
+  readTime,
   type ScenarioStep,
   type ScriptedResult,
   type StepOutcome,
+  scriptable,
   textsOf,
   unhandledAction,
   validateScenario,
@@ -48,6 +48,12 @@ export type Scenario = {
   effects?: Record<string, EffectScript[]>;
   /** Default result for effects with no script. Default: { outcome: "ok", value: null }. */
   defaultEffect?: ScriptedResult;
+  /** The time the app opens at. It stands still from then on, and only a `wait` moves it. */
+  time?: string;
+  /** What `random()` answers, one after another. */
+  random?: readonly number[];
+  /** The ids `fresh()` mints, one after another. */
+  fresh?: readonly string[];
 };
 
 export type StepResult = StepOutcome & {
@@ -119,9 +125,13 @@ export async function runScenario(
 
   const emitBuf: { effect: string; args: unknown[] }[] = [];
   const scripts = scenario.effects ?? {};
-  const cursors: Record<string, number> = {};
-  const def = scenario.defaultEffect ?? { outcome: "ok" as const, value: null };
-  const recorded = (eff: EffectSpec): EffectSpec => {
+  const scripted = scriptedInvokes(
+    scripts,
+    scenario.defaultEffect ?? { outcome: "ok", value: null },
+  );
+  const { reducers } = app;
+  const restoreEffects = replaceInvokes(app, (eff, declared) => {
+    const run = declared || own(scripts, eff.name) ? scripted(eff) : eff.invoke;
     const invoke: EffectSpec["invoke"] = (input, caps, signal, item) => {
       emitBuf.push({ effect: eff.name, args: [input] });
       // A standard effect stands in for the provider of its capability, and knows itself by its invoke.
@@ -129,42 +139,13 @@ export async function runScenario(
         const found = caps.provider(cap);
         return found === invoke ? eff.invoke : found;
       };
-      return eff.invoke(input, { ...caps, provider }, signal, item);
+      return run(input, { ...caps, provider }, signal, item);
     };
-    return { ...eff, invoke };
-  };
-  for (const [name, eff] of Object.entries(app.effects)) {
-    eff.invoke = async (input, _caps, signal, item) => {
-      const answer = async (s: EffectScript): Promise<EffectResult> => {
-        const { outcome, value } = s;
-        for (const scripted of "items" in s ? s.items : []) {
-          if (scripted.after) await sleep(scripted.after, signal);
-          if (!signal.aborted) item(scripted.value ?? null);
-        }
-        if (outcome === undefined) return new Promise(() => {});
-        if (s.after) await sleep(s.after, signal);
-        return { kind: outcome, value: standInValue(eff, outcome, value) };
-      };
-      emitBuf.push({ effect: name, args: [input] });
-      const queue = scripts[name];
-      if (queue && queue.length > 0) {
-        const idx = cursors[name] ?? 0;
-        const scripted = queue[Math.min(idx, queue.length - 1)] ?? def;
-        cursors[name] = idx + 1;
-        return answer(scripted);
-      }
-      return answer(def);
-    };
-  }
-
-  const { effects, reducers } = app;
-  // The mount installs the standard effects over what stands under their names, and runs `app.init`
-  // before it returns, so each is recorded as it is put there.
-  app.effects = new Proxy(effects, {
-    set: (target, name, eff: EffectSpec) => Reflect.set(target, name, recorded(eff)),
+    return invoke;
   });
   // Noted as a reducer runs: a `volatile` slot may be written and cleared within one step.
-  app.reducers = reducers.map((r) => ({
+  const chains = guardChains(reducers);
+  app.reducers = chains.reducers.map((r) => ({
     ...r,
     apply: (live, payload) => {
       shower.note();
@@ -180,6 +161,17 @@ export async function runScenario(
   let caught: CaughtPanic[] = [];
 
   let dispose: (() => void) | undefined;
+
+  /** What puts back the page's own clock and environment, the last one set first. */
+  const given: (() => void)[] = [];
+  let clock: StandingClock | undefined;
+  const settled = async (waited = 0): Promise<void> => {
+    if (!clock) return settle(settleMs + waited, opts.signal);
+    await settle(settleMs, opts.signal, clock.real);
+    if (waited === 0) return;
+    await clock.advance(waited, opts.signal);
+    await settle(settleMs, opts.signal, clock.real);
+  };
 
   const mountOpts: {
     router?: "history" | "memory";
@@ -199,11 +191,18 @@ export async function runScenario(
   if (opts.episodeLogger) mountOpts.episodeLogger = opts.episodeLogger;
 
   try {
-    const problems = validateScenario(scenario, "headless", app.effects);
+    const problems = validateScenario(scenario, "headless", scriptable(app));
     if (problems.length > 0) {
       steps.push(mkStep(shower, "scenario document", undefined, [], [], app, rendered(), problems));
       return finish();
     }
+    const { time, random, fresh } = scenario;
+    if (time !== undefined) {
+      clock = standStill(readTime(time) as number);
+      given.unshift(clock.release);
+    }
+    if (random || fresh) given.unshift(giveEnv({ random, fresh }));
+    if (given.length > 0) given.unshift(startAnew(app));
     try {
       dispose = mount(app, root, mountOpts).dispose;
     } catch (e) {
@@ -223,7 +222,9 @@ export async function runScenario(
       );
       return finish();
     }
-    await settle(settleMs, opts.signal);
+    await settled();
+    const cutAtMount = chains.cut();
+    if (cutAtMount) errorBuf.push(cutAtMount.message);
     mounted = shower.step(observe(app, [...emitBuf], rendered()));
 
     if (errorBuf.length > 0) {
@@ -242,10 +243,12 @@ export async function runScenario(
       reported.shown = { ...reported.shown, emits: [] };
       steps.push(reported);
     }
+    if (cutAtMount) return finish();
 
     for (const step of scenario.steps) {
       errorBuf = [];
-      emitBuf.length = 0;
+      // A step that only checks is of what the last action did, or the mount.
+      if (step.do) emitBuf.length = 0;
       diagBuf.length = 0;
       const actionDesc = step.do ? describeAction(step.do) : undefined;
       let fault: StepFault | undefined;
@@ -260,13 +263,17 @@ export async function runScenario(
             errorBuf.push(threw.line);
           }
         }
-        await settle(settleMs + ("wait" in step.do ? step.do.wait : 0), opts.signal);
+        await settled("wait" in step.do ? step.do.wait : 0);
       }
       const all = errorBuf.map((line) => (line === threw?.line ? threw : { said: line, line }));
       const claimed = (e: ReportedError): boolean =>
         textsOf(step.expect?.errorIncludes).some((s) => e.said.includes(s));
       const expected = all.filter(claimed).map((e) => e.line);
-      const unexpected = all.filter((e) => !claimed(e)).map((e) => e.line);
+      const cut = chains.cut();
+      const unexpected = [
+        ...all.filter((e) => !claimed(e)).map((e) => e.line),
+        ...(cut ? [cut.message] : []),
+      ];
       const verdict = judgeRefusal(textsOf(step.expect?.actionErrorIncludes), fault);
       // Read once: the assertions match this text, and the trace's `domText` shows it with whitespace collapsed.
       const page = rendered();
@@ -276,12 +283,13 @@ export async function runScenario(
         step.label,
         actionDesc,
         unexpected,
-        [...emitBuf],
+        step.do ? [...emitBuf] : [],
         app,
         page,
         [
           ...verdict.failures,
           ...evaluateExpect(step.expect, { all, unexpected, caught }, app, text),
+          ...emitMismatches(step.expect?.emits, emitBuf, shower.emits(emitBuf)),
         ],
         [...diagBuf],
         expected,
@@ -292,13 +300,15 @@ export async function runScenario(
       // Emptied here rather than as a step starts, so the first step has what the mount caught.
       caught = [];
       steps.push(result);
+      // The app is not what it would be, so no step after this one can be judged.
+      if (cut) break;
     }
     return finish();
   } finally {
     // Unhooked first: nothing after this can leave them hooked, and what disposing reports reaches
     // the console.
     console.error = origConsoleError;
-    app.effects = effects;
+    chains.release();
     app.reducers = reducers;
     w.removeEventListener?.("error", onError);
     w.removeEventListener?.("unhandledrejection", onRejection);
@@ -310,6 +320,9 @@ export async function runScenario(
     } catch (e) {
       reportPanic("disposing the mount of a run that threw", e);
     }
+    // After the dispose, whose `app.stop` reducers emit to the scripts too.
+    restoreEffects();
+    for (const restore of given) restore();
   }
 
   function finish(): ScenarioReport {
@@ -636,7 +649,10 @@ function evaluateExpect(
       `expected no error-boundary to catch a panic, but got: ${reported.caught.map(describeCaughtPanic).join("; ")}`,
     );
   }
-  if (expect.state) failures.push(...stateMismatches(expect.state, snapshotState(app)));
+  if (expect.state) {
+    const route = sanitize(app.live?.route);
+    failures.push(...stateMismatches(expect.state, { ...snapshotState(app), route }));
+  }
   failures.push(...textMismatches(expect, text, "DOM"));
   return failures;
 }

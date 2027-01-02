@@ -111,6 +111,7 @@ final slots: {"count":1}
 | `ignore` | No result. The same as not giving the effect |
 | `ok(<json>)`, `err(<json>)` | This result, every time. The value is JSON, such as `ok({"id": "u1"})` |
 
+- The `<effect>` of a `--mock` is an effect of the program or a [standard effect](../stdlib/effects.md). With any other name nothing is replayed: the command names the nearest effect and exits with code 2. An effect that no step of the replay started is accepted, and the command says so after the values of the `slot` definitions.
 - `now`, `random()` and the other values that a `reducer` read from outside are those of the log.
 - Each episode runs to its end, including the results of its effects, before the next one starts. When a result came after a later event in the recorded run, the order differs from that run.
 - The exit code is 1 when something panics, when an effect fails without a `reducer` that takes its `.err`, or when an episode names a `reducer` or a `slot` that the program does not have.

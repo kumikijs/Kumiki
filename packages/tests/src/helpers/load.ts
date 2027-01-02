@@ -11,8 +11,12 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const TMP_ROOT = join(here, "..", "..", ".smoke-tmp");
 mkdirSync(TMP_ROOT, { recursive: true });
 
-export async function loadApp(kumikiPath: string): Promise<AppShape> {
+export async function loadApp(
+  kumikiPath: string,
+  opts: { scriptedResults?: boolean } = {},
+): Promise<AppShape> {
   return cliLoadApp(readProgram(kumikiPath), resolveCapabilities(kumikiPath), {
+    ...opts,
     sourcePath: kumikiPath,
     moduleDir: TMP_ROOT,
   });

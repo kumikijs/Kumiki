@@ -1,0 +1,4 @@
+{
+  "GET /api/notes": { "json": [{ "id": "n1", "title": "Milk" }] },
+  "POST /api/notes": { "json": { "id": "n2", "title": "Bread" } }
+}

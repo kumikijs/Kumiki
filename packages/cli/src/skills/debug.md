@@ -92,9 +92,10 @@ right-hand side (`for idx in [idx]`). Apply it only when the name really is miss
 
 `check` and `build` prove syntax, types and codegen. They do not prove the app runs:
 
-1. **`kumiki smoke app.kumiki`** — does it run? It mounts the app headless, drives every button,
-   input and select, and reports the phase and interaction that threw
-   (`[interaction] … is not a function (on input input[0])`) or an empty render.
+1. **`kumiki smoke app.kumiki`** — does it run? It mounts the app headless at each route, drives every
+   button, input and select, and reports the phase, page and interaction that threw
+   (`[interaction] /notes: … is not a function (on input input[0])`) or an empty render. A route
+   with a parameter is listed as `not visited` until you give it a path: `--path /notes/1`.
 2. **`kumiki run app.kumiki scenario.json`** — is the result correct? Only a scenario catches
    behavior that is wrong without throwing, such as a select that always picks the last option.
    See `kumiki skills get iterate`.

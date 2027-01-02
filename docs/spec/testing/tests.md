@@ -39,9 +39,9 @@ There are four kinds of test.
 
 | Kind | Sections of `given` | Sections of `expect` |
 |---|---|---|
-| `reducer-test` | `slots` `running` `event` `mocks` | `slots` `effects` `panic` |
-| `property-test` | `slots` `running` `event` | no `expect`. The condition is written in `invariant` |
-| `tile-test` | `slots` `running` `in` | no sections. A `tile` expression is written |
+| `reducer-test` | `slots` `running` `event` `mocks` `time` `random` `fresh` | `slots` `effects` `panic` |
+| `property-test` | `slots` `running` `event` `time` `random` `fresh` | no `expect`. The condition is written in `invariant` |
+| `tile-test` | `slots` `running` `in` `time` `random` `fresh` | no sections. A `tile` expression is written |
 | `episode-test` | no `given`. The log is named with `load` | `slots-equal` `no-panics` `no-errors` |
 
 - A name that is not in the table is [E0714](../errors/tests.md#e0714).
@@ -151,6 +151,32 @@ test the-button-waits =
 
 An `effect` that does not exist is [E0104](../errors/effects.md#e0104). An element that names no effect, such as `5`, is [E0713](../errors/tests.md#e0713).
 
-## 8.1.5 Comparing Values {#compare}
+## 8.1.5 Time, Random Numbers and IDs {#environment}
+
+[`now`, `random()` and `T.fresh()`](../stdlib/functions.md) give something else on each run. To have them give the same each time, write what they give.
+
+| Section | Type | What it holds |
+|---|---|---|
+| `time` | `Time` | The value of `now`. It does not move on during the test |
+| `random` | `List(Float)` | What `random()` gives, in order. Each is a number from 0 up to, but not including, 1 |
+| `fresh` | `List(Text)` | The IDs that `fresh()` makes, in order |
+
+```kumiki fragment
+slot due : Time = now
+
+tile Due = text("in " + (due.diff(now).to-ms / 86400000).floor.show + " days")
+
+test shows-the-days-left =
+    tile-test Due
+        given  = {time: Time.parse("2026-03-07T09:00:00Z").get, slots: {due: now.plus(Duration.d(3))}}
+        expect = text("in 3 days")
+```
+
+- They are used everywhere in the test: in the initial values of the `slot` definitions, in the other sections of `given`, and in `expect`.
+- One that is left out gives what it gives in an app.
+- The test fails when `random()` or `fresh()` is called more times than the list has values.
+- Each time that a `property-test` tries its condition, the lists are used from the start.
+
+## 8.1.6 Comparing Values {#compare}
 
 An expected value and an actual value are compared as [`==`](../language/expressions.md#operators) does, except that `NaN` equals `NaN`. A record matches only when every field matches.

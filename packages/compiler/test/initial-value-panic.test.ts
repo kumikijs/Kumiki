@@ -14,14 +14,14 @@ describe("a slot's initial value in the compiled module", () => {
   it("is the slot's value once the app object is built", async () => {
     const app = await loadApp<AppShape>(program("Int = [1, 2][1]"));
 
-    expect(app.slots.n).toEqual({ value: 2 });
+    expect(app.slots.n).toMatchObject({ value: 2 });
   });
 
   it("that panics leaves the app object built, and the slot holding the panic in its value's place", async () => {
     const app = await loadApp<AppShape>(program("Int = [1, 2][5]"));
 
-    expect(app.slots.n).toEqual({ value: undefined, thrown: expect.any(Error) });
     expect(app.slots.n).toMatchObject({
+      value: undefined,
       thrown: {
         message: "Index 5 is out of range for a List of length 2",
         location: 'slot "n"',
@@ -57,13 +57,13 @@ describe("an app.init entry's arguments in the compiled module", () => {
   it("are the entry's once the app object is built", async () => {
     const app = await loadApp<AppShape>(program("Int = 0", 'load(["a", "b"][1])'));
 
-    expect(app.init).toEqual([{ effect: "load", args: ["b"] }]);
+    expect(app.init).toMatchObject([{ effect: "load", args: ["b"] }]);
   });
 
   it("that panic leave the app object built, and the entry holding the panic in their place", async () => {
     const app = await loadApp<AppShape>(program("Int = 0", 'load(["a"][3])'));
 
-    expect(app.init).toEqual([
+    expect(app.init).toMatchObject([
       {
         effect: "load",
         thrown: expect.objectContaining({

@@ -4,13 +4,18 @@ type EnvFrame =
   | { mode: "record"; reads: EnvRead[] }
   | { mode: "replay"; remaining: EnvRead[]; live: number; malformed: number };
 
-type EnvJournalHost = { __kumikiEnvJournal__?: EnvFrame[] };
+type EnvJournal = EnvFrame[] & {
+  /** What a test answers a read with in place of the live source. */
+  given?: Partial<Record<EnvReadKind, (() => unknown) | undefined>> | undefined;
+};
 
-export const envStack: EnvFrame[] = ((): EnvFrame[] => {
+type EnvJournalHost = { __kumikiEnvJournal__?: EnvJournal };
+
+export const envStack: EnvJournal = ((): EnvJournal => {
   const host = globalThis as EnvJournalHost;
   const existing = host.__kumikiEnvJournal__;
   if (existing) return existing;
-  const created: EnvFrame[] = [];
+  const created: EnvJournal = [];
   host.__kumikiEnvJournal__ = created;
   return created;
 })();
@@ -64,7 +69,8 @@ export function withEnvRecord<T>(body: () => T): EnvScopeOutcome<T> {
   return withEnvScope(body);
 }
 
-export function readEnv<T>(kind: EnvReadKind, live: () => T): T {
+export function readEnv<T>(kind: EnvReadKind, source: () => T): T {
+  const live = (envStack.given?.[kind] as (() => T) | undefined) ?? source;
   const frame = envStack[envStack.length - 1];
   if (!frame) return live();
   if (frame.mode === "record") {

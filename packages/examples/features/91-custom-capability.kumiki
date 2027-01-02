@@ -3,7 +3,8 @@
 # `kumiki.caps.json` beside this file declares `telemetry.track`. After that an effect names it as it
 # names a standard one, and a test or a scenario mocks it the same way. What it does is given by the
 # page that mounts the app, `mount(app, root, {providers: {"telemetry.track": …}})`. With no
-# provider the effect answers `.err`, which this app shows.
+# provider the effect answers `.err`, which this app shows. `kumiki smoke` has no such page, and takes
+# the results from the `.effects.json` beside this file.
 
 slot sent   : Int  = 0
 slot status : Text = "idle"

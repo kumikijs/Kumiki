@@ -69,6 +69,20 @@ describe("kumiki_smoke answers the requests a program sends", () => {
   const QUOTES = app("07-http");
   const project = useWorkdir();
 
+  it("and says which effects wait for the host", { timeout: 30000 }, async () => {
+    const source = `effect drops cap=page.drops in=Unit out=Result(Text, Text)
+reducer go on=app.start do= emit drops()
+tile Home = page(text("home"))
+app A
+    caps   = [page.drops]
+    routes = {"/" -> Home}
+    init   = []
+`;
+    const res = await callOnce("kumiki_smoke", { source, capabilities: ["page.drops"] });
+    expect(res.isError).toBe(false);
+    expect(res.body).toContain("left waiting for the host: drops (page.drops)");
+  });
+
   it("from the fixture beside its path, as `kumiki smoke` does", { timeout: 30000 }, async () => {
     const res = await callOnce("kumiki_smoke", { path: QUOTES });
     expect(res.body).toMatch(/^ok — mounted, rendered, /);
@@ -593,7 +607,9 @@ describe("the diagnostic wire shape", () => {
       const passed = await callOnce("kumiki_smoke", { path: FIX_WARNING_ONLY });
       expect(passed.isError).toBe(false);
       expect(passed.items).toEqual([
-        expect.stringMatching(/^ok — mounted, rendered, \d+ interaction\(s\), no runtime errors$/),
+        expect.stringMatching(
+          /^ok — mounted, rendered, \d+ interaction\(s\) on 2 of 2 route\(s\), no runtime errors$/,
+        ),
         await warningsOf(FIX_WARNING_ONLY),
       ]);
       const failedRun = await callOnce("kumiki_smoke", { path: panics });

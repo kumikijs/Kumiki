@@ -105,13 +105,15 @@ afterEach(() => {
 
 describe("a slot's initial value, as the app object is built", () => {
   it("is the slot's value when it computes", () => {
-    expect(_stdlibCore.slotInitial("n", () => _stdlibCore.index([1, 2], 1))).toEqual({ value: 2 });
+    expect(_stdlibCore.slotInitial("n", () => _stdlibCore.index([1, 2], 1))).toMatchObject({
+      value: 2,
+    });
   });
 
   it("leaves the slot with no value when it panics, and keeps the panic, located at the slot", () => {
     const meta = _stdlibCore.slotInitial("n", outOfRange);
 
-    expect(meta).toEqual({ value: undefined, thrown: expect.any(KumikiPanic) });
+    expect(meta).toMatchObject({ value: undefined, thrown: expect.any(KumikiPanic) });
     expect(meta.thrown).toMatchObject({ message: SLOT_PANIC, location: 'slot "n"' });
   });
 });
@@ -326,14 +328,14 @@ describe("hydrating a page rendered where a slot's initial value computed", () =
 
 describe("an app.init entry's arguments, as the app object is built", () => {
   it("are the entry's when they compute", () => {
-    expect(_stdlibCore.initEmit("load", () => [_stdlibCore.index(["a"], 0)])).toEqual({
+    expect(_stdlibCore.initEmit("load", () => [_stdlibCore.index(["a"], 0)])).toMatchObject({
       effect: "load",
       args: ["a"],
     });
   });
 
   it("leave the entry with what they threw in their place", () => {
-    expect(_stdlibCore.initEmit("load", argOutOfRange)).toEqual({
+    expect(_stdlibCore.initEmit("load", argOutOfRange)).toMatchObject({
       effect: "load",
       thrown: expect.objectContaining({ message: ARG_PANIC }),
     });

@@ -16,6 +16,8 @@ export type SlotMeta = {
    * slot has no value to start from, so the app does not start.
    */
   thrown?: unknown;
+  /** Computes the initial value again, for a test that gives the environment it is read from. */
+  compute?: () => unknown;
   refine?: RefinementCheck;
   /** Declared `transient`: a hot update starts it at its initial value. */
   transient?: boolean;

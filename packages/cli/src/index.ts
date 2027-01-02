@@ -82,6 +82,7 @@ export {
   unknownSkill,
 } from "./skills.ts";
 export {
+  NoPageError,
   runCmd,
   runScenarioSource,
   runTests,
@@ -92,6 +93,7 @@ export {
   testCmd,
   testFile,
 } from "./smoke.ts";
+export { type SmokeRun, type SmokeSurface, smokeLines } from "./smoke-report.ts";
 export {
   explain,
   missingCatalog,

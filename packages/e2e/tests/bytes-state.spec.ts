@@ -16,6 +16,25 @@ for (const [form, want] of [
   });
 }
 
+test("a state line reads the route, and a slot that holds a part of it", async ({ page }) => {
+  const source = `slot kept : Map(Text, Text) = {}
+reducer keep on=route.enter("/items/:id") do= kept := route.query
+tile Home = page(text("home"))
+tile Item = page(text("item"))
+app A
+    caps   = []
+    routes = {"/" -> Home, "/items/:id" -> Item}
+    init   = []
+`;
+  const report = await runOnPage(page, source, {
+    steps: [
+      { do: { navigate: "/items/1?tab=a" } },
+      { expect: { state: { kept: { tab: "a" }, "route.query": { tab: "a" } } } },
+    ],
+  });
+  expect(report.steps.flatMap((s) => [...s.failures, ...s.errors])).toEqual([]);
+});
+
 test("a state line writes a Bytes slot as its base64 text", async ({ page }) => {
   const report = await runOnPage(page, SOURCE, { steps: [{ expect: { state: { hi: "qA==" } } }] });
   expect(report.steps[0]?.failures).toEqual(['state hi: expected "qA==", got "aGk="']);

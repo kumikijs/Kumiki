@@ -15,6 +15,8 @@
 | [`file-url(file)`](#file-url) | `Text` | 選んだファイルを表示できる URL |
 | `prefers-dark()` | `Bool` | OS の設定がダークモードなら `true`（[テーマの切り替え](../style/theme.md#switching)） |
 
+テストで `now`、`random()`、`T.fresh()` を毎回同じ値にするには、[その値を書きます](../testing/tests.md#environment)。
+
 ## 2.4.1 `now` {#now}
 
 `now` は、計算したときの時刻です。予約語なので、括弧は付けません。

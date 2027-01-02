@@ -33,6 +33,7 @@ export {
   onlyHostAnswers,
   parseCapabilityManifest,
   type RegisteredCapabilities,
+  registeredNames,
   STANDARD_CAPABILITIES,
 } from "./capabilities.ts";
 export {

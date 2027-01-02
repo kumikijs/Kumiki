@@ -9,8 +9,8 @@
 # `episode-id` names the episode of the log the panic was recorded in, which `kumiki replay` reads;
 # it is `None` with no log attached. `cause` is the message of the error's own `cause`, if it has one.
 #
-# A reducer's panic is also written to `console.error`, which `kumiki smoke` fails on, and smoke
-# presses every button. So the one here waits at `/boom`, and the scenario goes there.
+# A reducer's panic is also written to `console.error`, which `kumiki smoke` fails on. The one here
+# waits at `/boom`, so smoke reports that page alone, and the scenario goes there.
 
 slot secret      : Option(Text) = None
 slot breakRender : Bool         = false

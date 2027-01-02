@@ -9,7 +9,7 @@ import { failureDetail } from "./scenario.ts";
 
 async function expectPassesScenario(s: ScenarioCase): Promise<void> {
   atPageRoot();
-  const app = await loadApp(s.kumiki);
+  const app = await loadApp(s.kumiki, { scriptedResults: true });
   const scenario = JSON.parse(readFileSync(s.scenario, "utf8")) as Scenario;
   const report = await withRoot((root) => runScenario(app, root, scenario));
   expect(report.ok, failureDetail(report)).toBe(true);

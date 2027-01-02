@@ -332,25 +332,27 @@ async function serveScenario(
   return { ok: steps.every((s) => s.ok), steps };
 }
 
-// Evaluated in the page: copies an app's slots without functions, cycles or the route. A `Bytes`
+// Evaluated in the page: copies an app's slots and its route without functions or cycles. A `Bytes`
 // is handed back whole, which Playwright carries as a Uint8Array, so a `state` line reads it as
 // the scenario tier does.
 const sanitizeLiveSrc = `
-  const seen = new WeakSet();
+  const around = new Set();
   const san = (v) => {
     if (v === null || typeof v !== "object") return typeof v === "function" ? "[fn]" : v;
     if (v instanceof Uint8Array) return v;
-    if (seen.has(v)) return "[circular]";
-    seen.add(v);
-    if (Array.isArray(v)) return v.map(san);
-    const o = {};
-    for (const k of Object.keys(v)) { if (typeof v[k] !== "function") o[k] = san(v[k]); }
+    if (around.has(v)) return "[circular]";
+    around.add(v);
+    const o = Array.isArray(v) ? v.map(san) : {};
+    if (!Array.isArray(v)) {
+      for (const k of Object.keys(v)) { if (typeof v[k] !== "function") o[k] = san(v[k]); }
+    }
+    around.delete(v);
     return o;
   };
   const slotsOf = (app) => {
     const live = (app && app.live) || {};
     const o = {};
-    for (const k of Object.keys(live)) { if (k !== "route") o[k] = san(live[k]); }
+    for (const k of Object.keys(live)) o[k] = san(live[k]);
     return o;
   };`;
 

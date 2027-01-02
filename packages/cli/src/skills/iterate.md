@@ -17,7 +17,8 @@ mocked at the capability boundary**, so a run is deterministic and never reaches
 
 1. **Write** the app (`kumiki skills get author`).
 2. **Check and build**: `kumiki check`, `kumiki build`. On a diagnostic, `kumiki skills get debug`.
-3. **Smoke**: `kumiki smoke`. It mounts the app and exercises the UI. An app that sends HTTP
+3. **Smoke**: `kumiki smoke`. It mounts the app at each route and exercises the UI. Give a route with
+   a parameter a path, `--path /notes/1`, or it is listed as `not visited`. An app that sends HTTP
    requests needs their responses in a file first: "HTTP without a network", below.
 4. **Write the scenario** — the acceptance criteria, made runnable. Translate the user's
    requirements, not your implementation, into steps with assertions on **state**:
@@ -60,16 +61,25 @@ mocked at the capability boundary**, so a run is deterministic and never reaches
   `submit`, `focus`, `blur`, `key` + `value` (written as in `ui.key`: `"shift+Enter"`), `hover`,
   `navigate`, `wait` (ms), and `dispatch` (fire a reducer by name). Prefer the DOM actions to
   `dispatch`, which skips the wiring you want to prove.
-- **Assertions** (`expect`): `noErrors`, `state` (a partial match; keys may be dotted paths),
+- **Assertions** (`expect`): `noErrors`, `state` (a partial match; keys may be dotted paths, and
+  `route.path` says where the app is), `emits` (every effect that ran in the step, in order:
+  `["save"]`, `[{ "effect": "save", "input": { "id": 1 } }]`, or `[]` for none),
   `domIncludes` / `domExcludes`, `errorIncludes` (an error the step means to cause),
   `actionErrorIncludes` (a control the platform refuses, or a form that holds its submit back), and
   `boundaryFired` (whether an `error-boundary` caught a panic; `noErrors` passes on one). The
   `…Includes` / `…Excludes` ones take one text or a list of them.
 - **Effects**: per-effect queues of `{ "outcome": "ok" | "err", "value": … }`, answered in order;
-  the last one repeats. `value` is what the effect's `.ok` or `.err` reducer receives as `$1`. With
+  the last one repeats. `value` is what the effect's `.ok` or `.err` reducer receives as `$1`: the
+  JSON a server would send, or the form of `state`, and of the type in `out=` either way. With
   `"after": 200` the answer takes that many milliseconds, which shows a page that waits, or a second
   click before the first answer. An effect with `out=Stream(T, E)` is given its parts first,
   `{ "items": [{ "value": … }, …], "outcome": "ok" }`; without an `outcome` it stays open. An effect with no queue answers `ok` with no value.
+
+- **Time and chance**: `"time": "2026-03-07T09:00:00Z"` beside `steps` opens the app at that time,
+  and the time then moves only by `wait`, which takes no time: `{"wait": 60000}` runs a
+  `timer(60s)`, `{"wait": 259200000}` is three days later. `"random": [0.5]` and
+  `"fresh": ["id-1"]` are what `random()` and `T.fresh()` give, in order. In a `test`, `given` takes
+  the same three: `given={time: Time.parse("2026-03-07T09:00:00Z").get, random: [0.5]}`.
 
 A misspelled key, a value of the wrong shape, and an effect name the app does not have are reported
 before the app is mounted, all at once, as `step 0 (scenario document)`.
@@ -115,19 +125,23 @@ does not answer fails the run and names the key to add.
 A green `smoke` proves that each request the app sent during the run is one the file answers. It
 does not prove two things:
 
-- **What happens after the run.** `smoke` waits 20 ms after the mount and after each interaction,
+- **What happens after the run.** `smoke` waits 20 ms after each mount and after each interaction,
   then stops the app. A request behind a retry's backoff or a `debounce` longer than that is never
   sent: the rest of a list is not read, and a response the file lacks is not reported. Show a retry
-  in the scenario instead: script the effect's results in order, and add a `{"wait": …}` step
-  longer than the backoffs.
+  in the scenario instead: script the effect's results in order, give the scenario a `time`, and
+  add a `{"wait": …}` step longer than the backoffs.
 - **That a body decodes.** A body the decoder refuses resolves the effect as an err, the `.err`
   reducer takes it, and the run stays green. `smoke` reports it, as `decode failed: missing at
   .title`, only for an effect that has no `.err` reducer: run `smoke` on a new fixture before the
   effect has one, or compare the fixture's bodies with the effect's `out` type yourself.
 
 **A scenario** does not read that file. It answers each effect by its name, from `effects`, so no
-request is built and no body is decoded: it proves what the app does with a result, and nothing
-about the request or the shape of the response.
+request is built: it proves what the app does with a result of the type in `out=`, and nothing about
+the request.
+
+An effect on a capability of your own has no answer in `smoke`, which names it as `left waiting for
+the host` and passes. To see what the app does with one, write the results in `app.effects.json`, in
+the form of a scenario's `effects`: `{ "drops": [{ "outcome": "ok", "value": "a.txt" }] }`.
 
 ## Stopping rules
 

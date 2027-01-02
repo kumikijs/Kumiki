@@ -1,23 +1,34 @@
 import { appendFileSync, readFileSync } from "node:fs";
-import type { KumikiError, RegisteredCapabilities } from "@kumikijs/compiler";
+import {
+  type KumikiError,
+  onlyHostAnswers,
+  type Program,
+  type RegisteredCapabilities,
+  registeredNames,
+} from "@kumikijs/compiler";
 import { readProgram } from "@kumikijs/compiler/node";
 import {
+  appPages,
   createEpisodeLogger,
+  type EffectScripts,
   type EpisodeLogger,
+  effectScriptProblems,
   isPanic,
+  patternAt,
   reportText,
   runScenario,
   type Scenario,
   type ScenarioReport,
-  type SmokeReport,
   smoke,
   type TestResult,
 } from "@kumikijs/runtime";
 import {
-  atPageRoot,
   clearStorage,
+  effectScriptsPath,
   type HttpFixture,
   httpFixturePath,
+  openPage,
+  readEffectScripts,
   readHttpFixture,
   useHttpFixture,
 } from "./harness.ts";
@@ -26,11 +37,13 @@ import {
   compileForLoad,
   ensureDom,
   inTurn,
+  type LoadedApp,
   type LoadOptions,
   printWarnings,
   type TestRunner,
 } from "./load.ts";
 import { stepLines, verdictOf } from "./scenario-trace.ts";
+import { type SmokeRun, smokeLines } from "./smoke-report.ts";
 import { messageOf } from "./text.ts";
 
 /** What every run on the page takes. */
@@ -42,37 +55,132 @@ type RunOptions = {
   signal?: AbortSignal | undefined;
 };
 
-/** Compile + mount + exercise a Kumiki source string; return the smoke report. */
+/** The results a smoke run answers effects with, and the file they are read from. */
+type ScriptsFile = { doc: unknown; file: string };
+
+function scriptsBeside(sourcePath: string | undefined): ScriptsFile | null {
+  const read = sourcePath ? readEffectScripts(sourcePath) : null;
+  return sourcePath && read ? { ...read, file: effectScriptsPath(sourcePath) } : null;
+}
+
+/** The results of `scripts`, once they are found to be ones `app` can be given. */
+function scriptsFor(app: LoadedApp, scripts: ScriptsFile | null): EffectScripts {
+  if (scripts === null) return {};
+  const problems = effectScriptProblems(scripts.doc, app);
+  if (problems.length > 0) {
+    throw new Error(
+      [`${scripts.file} does not answer the effects of the program:`, ...problems].join("\n  "),
+    );
+  }
+  return scripts.doc as EffectScripts;
+}
+
+/** A path given to a run at which the app has no page of its own. */
+export class NoPageError extends Error {}
+
+/**
+ * Where to open an app to see the pages `program` writes: each at its own path, and then the `given`
+ * ones, which a page whose pattern has a parameter needs.
+ */
+function visitsOf({ routes }: LoadedApp, program: Program, given: readonly string[]) {
+  const writes = (pattern: string): boolean =>
+    program.defs.some((d) => d.kind === "AppDef" && d.routes.some((r) => r.path === pattern));
+  const patterns = appPages(routes).filter((p) => p.pattern !== "/404" || writes("/404"));
+  const own = patterns.flatMap(({ pattern, path }) =>
+    path === undefined ? [] : [{ pattern, path }],
+  );
+  const asked = given.map((path) => {
+    const pattern = patternAt(routes, path);
+    if (path.startsWith("/") && patterns.some((p) => p.pattern === pattern && p.path !== "/404")) {
+      return { pattern, path };
+    }
+    const known = patterns.map((p) => p.pattern).join(", ");
+    throw new NoPageError(`no route of the app is at ${JSON.stringify(path)} (${known})`);
+  });
+  const visits = [...own, ...asked.filter(({ path }) => !own.some((o) => o.path === path))];
+  const visited = new Set(visits.map(({ pattern }) => pattern));
+  const paths = visits.map(({ path }) => path);
+  return {
+    // An app whose every route takes a parameter still has to start.
+    paths: paths.length > 0 ? paths : ["/"],
+    routes: {
+      visited: [...visited],
+      notVisited: patterns.flatMap(({ pattern }) => (visited.has(pattern) ? [] : [pattern])),
+    },
+  };
+}
+
+/** Compile + mount + exercise each page of a Kumiki source string; return the smoke report. */
 export async function smokeSource(
   source: string,
   capabilities: RegisteredCapabilities = [],
   opts: RunOptions & {
     sourcePath?: string;
     diagnosticsAsIssues?: boolean;
+    /** Paths to open beside those of the routes that take no parameter. */
+    paths?: readonly string[];
     /** Overrides the fixture read from `sourcePath`; for a source with no file. */
     httpFixture?: HttpFixture | null;
     /**
-     * The program whose fixture file answers the run, for a caller that gives no `sourcePath`
-     * because the fixture is all it wants read from beside the program.
+     * The program whose files of responses and of results answer the run, for a caller that gives
+     * no `sourcePath` because those are all it wants read from beside the program.
      */
-    httpFixtureOf?: string;
+    fixturesOf?: string;
     /** Milliseconds to settle after each step. Default 20, as the CLI drives it. */
     settleMs?: number;
   } = {},
-): Promise<SmokeReport & { warnings: KumikiError[] }> {
+): Promise<SmokeRun> {
+  const program = opts.fixturesOf ?? opts.sourcePath;
   const fixture =
-    opts.httpFixture !== undefined
-      ? { responses: opts.httpFixture }
-      : fixtureBeside(opts.httpFixtureOf ?? opts.sourcePath);
-  return onFreshPage(fixture, opts.signal, async (root) => {
-    const { app, warnings } = await compileForLoad(source, capabilities, opts);
-    const report = await smoke(app, root, {
-      settleMs: opts.settleMs ?? 20,
-      diagnosticsAsIssues: opts.diagnosticsAsIssues ?? false,
-      signal: opts.signal,
+    opts.httpFixture !== undefined ? { responses: opts.httpFixture } : fixtureBeside(program);
+  const scripts = scriptsBeside(program);
+  return inTurn(async () => {
+    await ensureDom();
+    const {
+      app,
+      createApp,
+      program: written,
+      warnings,
+    } = await compileForLoad(source, capabilities, {
+      ...opts,
+      scriptedResults: scripts !== null,
     });
-    return { ...report, warnings };
-  });
+    const effects = scriptsFor(app, scripts);
+    const hostCapabilities = new Set([...registeredNames(capabilities)].filter(onlyHostAnswers));
+    const { paths, routes } = visitsOf(app, written, opts.paths ?? []);
+    const run: SmokeRun = {
+      ok: true,
+      mounted: true,
+      rendered: true,
+      interactions: 0,
+      issues: [],
+      diagnostics: [],
+      waiting: [],
+      routes,
+      warnings,
+    };
+    for (const [i, path] of paths.entries()) {
+      const report = await freshPage(fixture, path, (root) =>
+        smoke(i === 0 ? app : createApp(), root, {
+          settleMs: opts.settleMs ?? 20,
+          diagnosticsAsIssues: opts.diagnosticsAsIssues ?? false,
+          effects,
+          hostCapabilities,
+          signal: opts.signal,
+        }),
+      );
+      run.ok &&= report.ok;
+      run.mounted &&= report.mounted;
+      run.rendered &&= report.rendered;
+      run.interactions += report.interactions;
+      run.issues.push(...report.issues.map((issue) => ({ ...issue, opened: path })));
+      run.diagnostics.push(...report.diagnostics);
+      for (const left of report.waiting) {
+        if (!run.waiting.some(({ effect }) => effect === left.effect)) run.waiting.push(left);
+      }
+    }
+    return run;
+  }, opts.signal);
 }
 
 /** The responses a run answers requests from, and the file they are read from when there is one. */
@@ -90,20 +198,21 @@ function onFreshPage<T>(
   signal: AbortSignal | undefined,
   run: (root: HTMLElement) => Promise<T>,
 ): Promise<T> {
-  return inTurn(() => freshPage(fixture, run), signal);
+  return inTurn(() => freshPage(fixture, "/", run), signal);
 }
 
 /**
- * Runs `run` on the page put back as a first visit finds it, with an empty root to mount into. For
+ * Runs `run` on the page as a first visit to `path` finds it, with an empty root to mount into. For
  * a caller whose turn on the page it already is.
  */
 async function freshPage<T>(
   fixture: PageFixture,
+  path: string,
   run: (root: HTMLElement) => Promise<T>,
 ): Promise<T> {
   await ensureDom();
   clearStorage();
-  atPageRoot();
+  openPage(path);
   useHttpFixture(fixture.responses, fixture.file);
   const root = document.createElement("div");
   document.body.appendChild(root);
@@ -114,11 +223,13 @@ async function freshPage<T>(
   }
 }
 
+type SmokeFileOptions = { diagnosticsAsIssues?: boolean; paths?: readonly string[] };
+
 export async function smokeFile(
   path: string,
   capabilities: RegisteredCapabilities = [],
-  opts: { diagnosticsAsIssues?: boolean } = {},
-): Promise<SmokeReport & { warnings: KumikiError[] }> {
+  opts: SmokeFileOptions = {},
+): Promise<SmokeRun> {
   return smokeSource(readProgram(path), capabilities, { ...opts, sourcePath: path });
 }
 
@@ -126,27 +237,26 @@ export async function smokeFile(
 export async function smokeCmd(
   path: string,
   capabilities: RegisteredCapabilities = [],
-  opts: { diagnosticsAsIssues?: boolean } = {},
+  opts: SmokeFileOptions = {},
 ): Promise<void> {
   const source = readProgram(path);
-  const report = await smokeSource(source, capabilities, { ...opts, sourcePath: path });
-  printWarnings(source, report.warnings);
-  if (report.ok) {
-    console.log(`ok — mounted, rendered, ${report.interactions} interaction(s), no runtime errors`);
-    printDiagnostics(report, console.log);
+  let run: SmokeRun;
+  try {
+    run = await smokeSource(source, capabilities, { ...opts, sourcePath: path });
+  } catch (e) {
+    if (!(e instanceof NoPageError)) throw e;
+    console.error(`invalid --path: ${e.message}`);
+    process.exitCode = 2;
     return;
   }
-  console.error(
-    `runtime smoke failed (mounted=${report.mounted}, rendered=${report.rendered}, interactions=${report.interactions}):`,
-  );
-  for (const i of report.issues) {
-    console.error(`  [${i.phase}] ${i.message}${i.trigger ? ` (on ${i.trigger})` : ""}`);
-  }
-  printDiagnostics(report, console.error);
-  process.exitCode = 1;
+  printWarnings(source, run.warnings);
+  const write = run.ok ? console.log : console.error;
+  for (const line of smokeLines(run, { program: path, pathOption: "--path" })) write(line);
+  printDiagnostics(run, write);
+  if (!run.ok) process.exitCode = 1;
 }
 
-function printDiagnostics(report: SmokeReport, write: (line: string) => void): void {
+function printDiagnostics(report: SmokeRun, write: (line: string) => void): void {
   if (report.diagnostics.length === 0) return;
   const byReason = new Map<string, number>();
   for (const { diagnostic } of report.diagnostics) {
@@ -170,6 +280,7 @@ export async function runScenarioSource(
   const { episodeLogger = null, sourcePath, signal } = opts;
   return onFreshPage(fixtureBeside(sourcePath), signal, async (root) => {
     const { app, warnings } = await compileForLoad(source, capabilities, {
+      scriptedResults: true,
       ...(sourcePath ? { sourcePath } : {}),
     });
     const report = await runScenario(app, root, scenario, { settleMs: 20, episodeLogger, signal });
@@ -295,7 +406,7 @@ function compileAndRunTests(
   opts: TestsOf,
 ): Promise<{ results: TestResult[]; coverage: Coverage | undefined; warnings: KumikiError[] }> {
   // A test runs no effect, so there is no request for a fixture to answer.
-  return freshPage(NO_FIXTURE, async () => {
+  return freshPage(NO_FIXTURE, "/", async () => {
     const { app, warnings } = await compileForLoad(source, capabilities, {
       includeTests: true,
       ...opts,

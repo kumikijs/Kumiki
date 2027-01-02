@@ -130,7 +130,7 @@ from the directory; the other edits find the definition by its name.
    ```sh
    kumiki check app.kumiki        # parse + typecheck
    kumiki build app.kumiki ./out  # codegen
-   kumiki smoke app.kumiki        # mount it in a headless DOM and click through it
+   kumiki smoke app.kumiki        # mount each route in a headless DOM and click through it
    ```
 
    `check` and `build` do not prove the app runs. A program can typecheck and build, then throw

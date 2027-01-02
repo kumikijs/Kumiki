@@ -45,6 +45,7 @@ At `/settings/account`, the heading and the links of `Settings` show, with `Acco
 ## 3.4.2 Rules {#rules}
 
 - `route-outlet()` may be in another `tile` that the parent calls. Having none anywhere is [E0113](../errors/routes.md#e0113).
+- `route-outlet()` may be in a branch, as in `if session.is-some then route-outlet() else Login`. While the branch does not show, neither does the child, whose body does not run.
 - Write one `route-outlet()`. When there are several, the child shows in the first.
 - A `tile` with `sub-routes` that no route leads to is [E0111](../errors/routes.md#e0111).
 - A child `tile` meets the conditions for the [`tile` of a route](./routes.md#target).

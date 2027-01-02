@@ -309,7 +309,11 @@ describe("kumiki replay", () => {
     },
     { mock: ["persist:from-log"], status: "disk full", shows: [] },
     { mock: ["persist:ignore"], status: "", shows: [] },
-    { mock: ["persist:ignore", "noop:from-log"], status: "", shows: [] },
+    {
+      mock: ["persist:ignore", "navigate:from-log"],
+      status: "",
+      shows: ["--mock of an effect that no replayed step started: navigate\n"],
+    },
   ])("--mock $mock leaves status $status", SPAWN, ({ mock, status, shows }) => {
     const { out, code } = runCli([
       "replay",
@@ -328,6 +332,8 @@ describe("kumiki replay", () => {
     [["ep_nope"], 1, /episode ep_nope not found/],
     [["--mock", "garbage"], 2, /invalid --mock/],
     [["--mock", "inc: err()"], 2, /an outcome takes exactly one JSON value/],
+    [["--mock", "inc: ok(1)"], 2, /^invalid --mock 'inc': the program has no effect named "inc"$/m],
+    [["--mock", "navigat: ok(1)"], 2, /no effect named "navigat" — did you mean "navigate"\?/],
     [["ep_0001", "ep_0002"], 2, /unexpected positional/],
     [["--until-step", "0"], 2, /--until-step.*positive integer/s],
   ])("%o exits %i, and replays nothing", SPAWN, (args, exit, message) => {

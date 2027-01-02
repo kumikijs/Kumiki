@@ -1,15 +1,15 @@
 # Feature: `Time.format` reports a value that names no instant.
 #
-# `Decoder.Json` refuses text outside `Time.parse`'s grammar, but a `Time` can still reach
-# `format` as such text, as a host provider's or a scripted result can deliver it. `format`
-# renders each field of it as `NaN` and reports the value and the pattern on
-# `console.error`, the channel the verification tiers read. The first load brings real
-# instants and nothing is reported; "reload" brings "next tuesday", and the step that
-# expects the report finds it.
+# `Decoder.Json` refuses text outside `Time.parse`'s grammar, but a `Time` can still be moved
+# past the last day a date can name, 100,000,000 days from 1970. `format` renders each field of
+# it as `NaN` and reports the value and the pattern on `console.error`, the channel the
+# verification tiers read. The load brings real instants and nothing is reported; "postpone"
+# by too many days moves one too far, and the step that expects the report finds it.
 
 type Event = {title: Text, at: Time}
 
 slot events : List(Event) = []
+slot days   : Int         = 1
 
 effect fetchEvents cap=http.get
                    in=Unit
@@ -17,15 +17,17 @@ effect fetchEvents cap=http.get
                    policy=latest
                    map-request={url: "/api/events", decode: Decoder.Json(List(Event))}
 
-reducer boot   on=app.start              do= emit fetchEvents()
-reducer reload on=ui.click(Reload)       do= emit fetchEvents()
-reducer loaded on=fetchEvents.ok($es, _) do= events := $es
+reducer boot     on=app.start              do= emit fetchEvents()
+reducer loaded   on=fetchEvents.ok($es, _) do= events := $es
+reducer postpone on=ui.click(Postpone)     do= events[1].at := events[1].at.plus(Duration.d(days))
 
-tile Reload = button(text="reload") {id: "reload"}
+tile Postpone = button(text="postpone") {id: "postpone"}
 
 tile App = column(
     heading("Time.format"),
-    Reload,
+    label(text="Days") {for: "days"},
+    input(type="number", bind=days) {id: "days"},
+    Postpone,
     column(for e in events text(e.title + ": " + e.at.format("yyyy-MM-dd")) {key: e.title}))
   {pad: "lg", gap: "md"}
 

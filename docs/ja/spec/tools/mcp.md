@@ -16,7 +16,7 @@ npx @kumikijs/mcp
 |---|---|---|
 | `kumiki_check` | `source?: string, path?: string, capabilities?: string[], strictA11y?: bool, strictIcons?: bool, strictSelectorId?: bool` | [診断の JSON](../errors/diagnostics.md#json)。無ければ `ok` |
 | `kumiki_build` | `source?: string, path?: string, includeJs?: bool, capabilities?: string[]` | アプリのサイズ。`includeJs` を付けると JavaScript |
-| `kumiki_smoke` | `source?: string, path?: string, capabilities?: string[]` | [`kumiki smoke`](../testing/smoke.md) の結果 |
+| `kumiki_smoke` | `source?: string, path?: string, paths?: string[], capabilities?: string[]` | [`kumiki smoke`](../testing/smoke.md) の結果 |
 | `kumiki_run_scenario` | `scenario: object, source?: string, path?: string, capabilities?: string[]` | [シナリオ](../testing/scenarios.md)のステップごとの結果と、変わった `slot`、発行した `effect` |
 | `kumiki_test` | `path: string, filter?: string, capabilities?: string[]` | [`test`](../testing/runner.md) ごとの結果の JSON |
 | `kumiki_fix` | `path: string, apply?: bool, only?: string, capabilities?: string[]` | 診断と[直し方](./fix.md)。`only` にはエラーコードを指定する |

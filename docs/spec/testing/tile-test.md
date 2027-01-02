@@ -25,6 +25,7 @@ tile-test  ::= 'tile-test' identifier
 
 given-part ::= 'slots' ':' record | 'in' ':' expr
              | 'running' ':' '[' (running (',' running)*)? ']'
+             | 'time' ':' expr | 'random' ':' expr | 'fresh' ':' expr
 running    ::= identifier ('(' expr? ')')?
 ```
 
@@ -33,6 +34,7 @@ running    ::= identifier ('(' expr? ')')?
 | `given.slots` | [Values of `slot`](./tests.md#slots) |
 | `given.running` | [Requests that are running](./tests.md#running) |
 | `given.in` | The value passed to a `tile` that declares `in=` |
+| `given.time`, `given.random`, `given.fresh` | [The values of `now`, `random()` and `fresh()`](./tests.md#environment) |
 | `expect` | The expected elements. A `tile` of the program can be written too |
 
 - The `tile` to test is one that the program defines. A built-in element is [E0105](../errors/tiles.md#e0105).

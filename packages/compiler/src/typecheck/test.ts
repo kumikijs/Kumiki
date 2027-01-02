@@ -19,6 +19,7 @@ import { FILE_FIELDS } from "../stdlib-types.ts";
 import {
   bareNameAt,
   type EffectList,
+  type EnvSection,
   type EventTile,
   eventParts,
   fitsRecordPosition,
@@ -354,6 +355,12 @@ function checkTileTestInput(t: TestDef, sym: SymbolTable, errors: KumikiError[])
   });
 }
 
+/** What a section of `given` holds that gives the environment of a test. */
+function envType(section: EnvSection, pos: Pos): TypeExpr {
+  if (section === "time") return prim("Time", pos);
+  return container("List", [prim(section === "random" ? "Float" : "Text", pos)], pos);
+}
+
 function hasUnreadGiven(t: TestDef): boolean {
   if (!isRecordValue(t.given)) return true;
   return recordFieldsOf(t.given).some((f) => !isSectionName("tile-test", "given", f.name));
@@ -417,6 +424,12 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
         break;
       case "running":
         checkTestEffects("given.running", f.value, sym, errors, owned);
+        break;
+      case "time":
+      case "random":
+      case "fresh":
+        checkExpr(f.value, sym, errors, owned);
+        checkAgainst(f.value, envType(f.section, f.value.pos), sym, errors, owned);
         break;
       default:
         assertNever(f.section);
@@ -613,10 +626,16 @@ function requireRecord(
   errors.push({
     code: "E0713",
     kind: "test-shape-invalid",
-    message: notARecordMessage(position),
+    message: notARecordMessage(position) + (givesNow(value) ? "; the time is given as `time`" : ""),
     pos: value.pos,
   });
   return false;
+}
+
+/** Whether `value` is the map that a record with the field `now` reads as, since `now` is a value. */
+function givesNow(value: Expr | TileExpr): boolean {
+  if (value.kind !== "MapLit") return false;
+  return value.entries.some(({ key }) => key.kind === "Call" && key.callee === "now");
 }
 
 function checkTestSlotMap(

@@ -1,0 +1,35 @@
+{
+  "effects": {
+    "load": [{ "outcome": "ok", "value": [{ "id": "n1", "title": "Milk" }] }],
+    "save": [{ "outcome": "ok", "value": { "id": "n2", "title": "Bread" } }]
+  },
+  "steps": [
+    {
+      "label": "the notes are asked for once as the app opens",
+      "expect": { "emits": ["load"], "domIncludes": "Milk", "state": { "route.path": "/" } }
+    },
+    {
+      "label": "with no title, nothing is sent",
+      "do": { "click": "#save" },
+      "expect": { "emits": [], "domIncludes": "Write a title first." }
+    },
+    { "do": { "fill": "#title", "value": " Bread " } },
+    {
+      "label": "one request with the title, and then to the page of the note",
+      "do": { "click": "#save" },
+      "expect": {
+        "emits": [
+          { "effect": "save", "input": { "title": "Bread" } },
+          { "effect": "navigate", "input": { "params": { "id": "n2" } } }
+        ],
+        "state": { "route.pattern": "/notes/:id", "route.params.id": "n2" },
+        "domIncludes": "Bread"
+      }
+    },
+    {
+      "label": "a link moves the app and sends nothing",
+      "do": { "clickText": "All notes" },
+      "expect": { "emits": [], "state": { "route.path": "/" } }
+    }
+  ]
+}

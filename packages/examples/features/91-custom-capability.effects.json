@@ -1,0 +1,3 @@
+{
+  "track": [{ "outcome": "ok" }, { "outcome": "err", "value": "offline" }]
+}

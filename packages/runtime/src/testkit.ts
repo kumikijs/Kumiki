@@ -1,8 +1,9 @@
+import { CHAIN_LIMIT, chainCut } from "./chain-limit.ts";
 import { seedInitialValues } from "./core/initial.ts";
 import { namedRejections, rejectedBatchText } from "./core/refinement.ts";
 import { anyRunning, type Unanswered } from "./core/running.ts";
 import { refusedWrites } from "./core/slot-write.ts";
-import type { EffectOutcome } from "./core/types.ts";
+import type { AppShape, EffectOutcome } from "./core/types.ts";
 import {
   type EmitSpec,
   emitId,
@@ -17,6 +18,7 @@ import {
   userPanicInfo,
 } from "./core.ts";
 import { reducersReached, resultPayload, STATUS_EVENT, standInValue } from "./effects.ts";
+import { type GivenEnv, giveEnv, slotsAsGiven } from "./given-env.ts";
 import { isPositiveInt } from "./positive-int.ts";
 import type { EpisodeLogEntry, EpisodeMockPolicy } from "./testkit/episode-log.ts";
 import {
@@ -37,8 +39,6 @@ import {
   shrinkCounterexample,
 } from "./testkit/generate.ts";
 import {
-  CHAIN_LIMIT,
-  chainCut,
   isAppErrorReducer,
   type ReplayApp,
   replayEpisodes,
@@ -316,7 +316,7 @@ export const _stdlibTest = {
     seed: Record<string, unknown> | (() => Record<string, unknown>),
   ): void {
     for (const k of Object.keys(live)) delete live[k];
-    seedInitialValues(live, slots);
+    seedInitialValues(live, slotsAsGiven(slots as AppShape["slots"]));
     seedRoute(live);
     const base = live.route;
     const given = typeof seed === "function" ? seed() : seed;
@@ -324,6 +324,23 @@ export const _stdlibTest = {
     const seeded = given.route;
     if (seeded && typeof seeded === "object" && !Array.isArray(seeded)) {
       live.route = { ...(base as ParsedRoute), ...withBothQueries(seeded as Partial<ParsedRoute>) };
+    }
+  },
+  /**
+   * Runs `test` in the environment of `env`, which reads the live one and the declared values of
+   * the slots.
+   */
+  underGiven<T>(
+    { live, slots }: Pick<ReplayApp, "live" | "slots">,
+    env: () => GivenEnv,
+    test: () => T,
+  ): T {
+    this.resetLive(live, slots, {});
+    const restore = giveEnv(env());
+    try {
+      return test();
+    } finally {
+      restore();
     }
   },
   /** Has `emits` running as a test starts, one with no argument given for an input of its own. */

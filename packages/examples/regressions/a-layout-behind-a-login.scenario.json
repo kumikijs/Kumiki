@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {
+      "label": "the layout asks to log in",
+      "expect": { "domIncludes": "Log in", "domExcludes": "Welcome", "noErrors": true }
+    },
+    {
+      "label": "and then shows the page",
+      "do": { "clickText": "Log in" },
+      "expect": { "domIncludes": "Welcome, Ada", "domExcludes": "Log in" }
+    }
+  ]
+}

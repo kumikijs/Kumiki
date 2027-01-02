@@ -56,6 +56,11 @@ export type CodegenOptions = {
    */
   includeTests?: boolean;
   /**
+   * Give each effect what reads the results a scenario scripts for it, by the types of its `out=`
+   * (`EffectSpec.scripted`). Off for production builds.
+   */
+  scriptedResults?: boolean;
+  /**
    * Export the app and its `createApp` instead of mounting it in the page's `#root`. Beside its
    * runtime (`runtimeModulesDir`), the module exports what mounts it too.
    */
@@ -146,6 +151,10 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     written: new Map(),
   };
 
+  const scripted = opts.scriptedResults
+    ? decoders({ types }, refinements, (e) => jsOfExpr(e, makeEvalCtx(ctx, [])), true)
+    : undefined;
+
   const lines: string[] = [];
 
   lines.push("function createApp() {");
@@ -166,7 +175,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
   lines.push("const _effects = {");
   for (const eff of effects) {
     const unprovided = lacksProvider(eff.cap, app, opts.capabilities ?? []);
-    lines.push(`  ${JSON.stringify(eff.name)}: ${genEffect(eff, ctx, unprovided)},`);
+    lines.push(`  ${JSON.stringify(eff.name)}: ${genEffect(eff, ctx, unprovided, scripted)},`);
   }
   lines.push("};");
   lines.push("");
@@ -323,6 +332,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     ...foldSteps,
     ...ctx.refinements.decls,
     ...ctx.decoders.decls,
+    ...(scripted?.decls ?? []),
     ...ctx.encoders.decls,
   );
   lines.push("  return App;");

@@ -992,18 +992,19 @@ export async function runEffect(
   ]);
   // A provider need not look at the signal: it may answer a cancelled request late, or never.
   if (result === undefined || signal.aborted) return { kind: "err", value: abortedErr(eff) };
-  return eff.httpError && result.kind === "err" ? wholeHttpError(result) : result;
+  return eff.httpError && result.kind === "err"
+    ? { ...result, value: wholeHttpError(result.value) }
+    : result;
 }
 
 // A provider or a script may answer an `HttpError` without its `headers`, and one that throws
 // leaves only a `message`.
-function wholeHttpError(failed: EffectResult & { kind: "err" }): EffectResult {
-  const { value } = failed;
-  if (value === null || typeof value !== "object") return failed;
+export function wholeHttpError(value: unknown): unknown {
+  if (value === null || typeof value !== "object") return value;
   const { headers } = value as { headers?: unknown };
   const given = headers !== null && typeof headers === "object" ? headers : {};
   const named = headersUnderSmallNames(Object.entries(given));
-  return { ...failed, value: { ...NO_RESPONSE, ...value, headers: named } };
+  return { ...NO_RESPONSE, ...value, headers: named };
 }
 
 /** A name of a header is the same in any case, so a program reads each under one. */

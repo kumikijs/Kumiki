@@ -1,0 +1,65 @@
+# A scenario can check what the app sends and where it goes, in place of what the page says of it.
+# `emits` lists every effect that ran in a step, in order, with the inputs that matter; `[]` is for
+# a step that must send nothing. `state` reads `route` beside the slots.
+
+type Note = { id: Text, title: Text }
+
+slot draft : Text = ""
+slot saved : List(Note) = []
+slot error : Option(Text) = None
+
+effect load
+    cap=http.get
+    in=Unit
+    out=Result(List(Note), HttpError)
+    map-request={ url: "/api/notes", decode: Decoder.Json(List(Note)) }
+
+effect save
+    cap=http.post
+    in={ title: Text }
+    out=Result(Note, HttpError)
+    policy=skip-while-running
+    map-request={ url: "/api/notes", body: $1, decode: Decoder.Json(Note) }
+
+reducer loaded on=load.ok($notes, _) do= saved := $notes
+
+reducer submit
+    on=ui.click(SaveBtn)
+    do= if draft.trim.is-empty
+        then { error := Some("Write a title first.") }
+        else {
+            error := None
+            emit save({title: draft.trim})
+        }
+
+reducer stored
+    on=save.ok($note, _)
+    do= saved := saved.push($note)
+        draft := ""
+        emit navigate({path: "/notes/:id", params: {"id": $note.id}})
+
+reducer refused on=save.err($e, _) do= error := Some($e.message)
+
+reducer unreadable on=load.err($e, _) do= error := Some($e.message)
+
+tile SaveBtn = button(text="Save", id="save")
+tile Back    = link("All notes", to="/")
+
+tile Home = page(
+    heading("Notes"),
+    label("Title", for="title"),
+    input(id="title", bind=draft),
+    SaveBtn,
+    match error with | Some(e) -> text(e, role="alert") | None -> box(),
+    for n in saved text(n.title)
+) {as: "main"}
+
+tile Detail = page(
+    heading(saved.find($1.id == route.params.get-or("id", "")).map($1.title).get-or("No such note")),
+    Back
+) {as: "main"}
+
+app WhatAScenarioSends
+    caps   = [http.get, http.post, nav.push]
+    routes = {"/" -> Home, "/notes/:id" -> Detail, "/404" -> Home}
+    init   = [load()]

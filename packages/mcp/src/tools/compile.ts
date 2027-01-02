@@ -3,6 +3,7 @@ import {
   HEADLESS_ACTION_KEYS,
   PAGE_TEXT_LIMIT,
   runScenarioSource,
+  smokeLines,
   smokeSource,
 } from "@kumikijs/cli";
 import { check, compile, parseSource, type RegisteredCapabilities } from "@kumikijs/compiler";
@@ -151,40 +152,33 @@ export function registerCompileTools(tool: RegisterTool): void {
     "kumiki_smoke",
     {
       title: "Runtime smoke test",
-      description: `Mount a Kumiki program in a headless DOM, exercise its UI, and report runtime failures that check/build cannot catch (throws, empty render, unhandled rejections). Pass \`source\` or \`path\`. Run this after check/build — a program can compile yet error or render nothing when actually used. When the compile succeeds, the first content item is the verdict. ${RUN_WARNINGS} ${DIAGNOSTIC_SHAPE}`,
+      description: `Mount a Kumiki program in a headless DOM at each of its routes, exercise its UI, and report runtime failures that check/build cannot catch (throws, empty render, unhandled rejections). Pass \`source\` or \`path\`. Run this after check/build — a program can compile yet error or render nothing when actually used. With \`path\`, requests are answered from the \`.http.json\` beside the program and other effects from its \`.effects.json\`, in the form of a scenario's \`effects\`; an effect on a capability of the program's own with no answer there is named as left waiting, and fails nothing. A route with a parameter (\`/todos/:id\`) is visited at the \`paths\` given for it, and is named as not visited otherwise. When the compile succeeds, the first content item is the verdict. ${RUN_WARNINGS} ${DIAGNOSTIC_SHAPE}`,
       inputSchema: {
         source: z.string().optional(),
         path: programPath.optional(),
+        paths: z
+          .array(z.string())
+          .optional()
+          .describe(
+            'Paths to open beside those of the routes that take no parameter, such as ["/todos/1"]',
+          ),
         capabilities: runCapabilities,
       },
     },
     async (input, { signal }) => {
-      // Only the fixture is read from beside the path. `sourcePath` would also have the run import
+      // Only the fixtures are read from beside the path. `sourcePath` would also have the run import
       // the icon set the program's project has, which is a module of that project. A file
       // under another name is still run: a fixture is named after the `.kumiki` it sits beside.
       const program = input.path ? absPath(input.path) : undefined;
-      const fixtureOf = program?.endsWith(".kumiki") ? program : undefined;
+      const fixturesOf = program?.endsWith(".kumiki") ? program : undefined;
       const report = await smokeSource(readSource(input), capsForInput(input), {
         signal,
-        ...(fixtureOf ? { httpFixtureOf: fixtureOf } : {}),
+        ...(fixturesOf ? { fixturesOf } : {}),
+        ...(input.paths ? { paths: input.paths } : {}),
       });
-      if (report.ok) {
-        return text(
-          ...withWarnings(
-            `ok — mounted, rendered, ${report.interactions} interaction(s), no runtime errors`,
-            report.warnings,
-          ),
-        );
-      }
-      const lines = report.issues.map(
-        (i) => `[${i.phase}] ${i.message}${i.trigger ? ` (on ${i.trigger})` : ""}`,
-      );
-      return failed(
-        ...withWarnings(
-          `runtime smoke failed (mounted=${report.mounted}, rendered=${report.rendered}):\n${lines.join("\n")}`,
-          report.warnings,
-        ),
-      );
+      const lines = smokeLines(report, { program: fixturesOf, pathOption: "paths" });
+      const parts = withWarnings(lines.join("\n"), report.warnings);
+      return report.ok ? text(...parts) : failed(...parts);
     },
   );
 
@@ -192,7 +186,7 @@ export function registerCompileTools(tool: RegisterTool): void {
     "kumiki_run_scenario",
     {
       title: "Run a scenario",
-      description: `Drive a Kumiki app through a scenario and return a trace: the slots the app mounted with, then for each step its verdict, its errors and failed assertions, the slots it changed (\`changed: {"count":1}\`), the effects it emitted with their input (\`emits: save({"id":"a"})\`) and, for a step that failed, the text of the page (\`page: "…"\`, its first ${PAGE_TEXT_LIMIT} characters); last, the final state. A \`volatile\` slot is left out, and \`[volatile]\` stands for a text one held. A step whose action could not run — a selector matching nothing, a \`fill\` aimed at an element that holds no text, a control the platform refuses to drive (\`disabled\` refuses any verb that drives a control; \`readonly\` and an editable's \`contenteditable="false"\` refuse the typing alone, so \`fill\` only; \`hover\` is never refused), or a {submit} the form holds back because a bound field fails its validation — reports \`action failed:\` instead of an error, and fails: the action never ran, so that step's state is not a state the app reached through it, and \`errorIncludes\` cannot claim it. Its fault is the step's, not the app's; what the app throws while an action runs is an \`error:\`. This is the substrate for an autonomous generate→run→observe→**fix** loop: write the user's requirements as scenario steps with \`expect\` assertions on state, run, read the trace, then close the loop without a human operating the app — on a failing test, call \`kumiki_auto_patch { apply: true, testName }\` (test-driven, deterministic literal repair); on a compile diagnostic, call \`kumiki_fix { apply: true }\` (rule-based). When the compile succeeds, the trace is the first content item. ${RUN_WARNINGS} ${DIAGNOSTIC_SHAPE}\n\nScenario shape: { steps: [{ label?, do?, expect? }], effects?: { <name>: [{outcome, value, after?: ms} or, for an effect with out=Stream(T, E), {items: [{value, after?: ms}], outcome?, value?, after?: ms}] } }. An action \`do\` is one of: ${SCENARIO_ACTIONS}. {focus} / {blur} / {key} / {hover} dispatch the real DOM event, so a scenario alone verifies the listener wiring a \`ui.<event>\` reducer depends on. An \`expect\` is { noErrors?: true, errorIncludes?: text | [..], actionErrorIncludes?: text | [..], boundaryFired?: bool, state?: {slot: value}, domIncludes?: text | [..], domExcludes?: text | [..] } (state uses partial match; keys may be dotted paths; an unknown key, a value of another shape and an effect name the app does not have are all reported before the app is mounted; \`errorIncludes\` asserts an error WAS reported, for contracts whose point is that the runtime surfaces something; \`actionErrorIncludes\` asserts the step was REFUSED, for a control the platform will not drive or a {submit} the form held back because a bound field fails its validation; it matches the refusal alone, so a step that ran, or that failed for another reason such as a selector matching nothing, fails rather than claiming one; \`boundaryFired\` asserts whether an \`error-boundary\` caught a panic since the previous step, which \`noErrors\` passes on).`,
+      description: `Drive a Kumiki app through a scenario and return a trace: the slots the app mounted with, then for each step its verdict, its errors and failed assertions, the slots it changed (\`changed: {"count":1}\`), the effects it emitted with their input (\`emits: save({"id":"a"})\`) and, for a step that failed, the text of the page (\`page: "…"\`, its first ${PAGE_TEXT_LIMIT} characters); last, the final state. A \`volatile\` slot is left out, and \`[volatile]\` stands for a text one held. A step whose action could not run — a selector matching nothing, a \`fill\` aimed at an element that holds no text, a control the platform refuses to drive (\`disabled\` refuses any verb that drives a control; \`readonly\` and an editable's \`contenteditable="false"\` refuse the typing alone, so \`fill\` only; \`hover\` is never refused), or a {submit} the form holds back because a bound field fails its validation — reports \`action failed:\` instead of an error, and fails: the action never ran, so that step's state is not a state the app reached through it, and \`errorIncludes\` cannot claim it. Its fault is the step's, not the app's; what the app throws while an action runs is an \`error:\`. This is the substrate for an autonomous generate→run→observe→**fix** loop: write the user's requirements as scenario steps with \`expect\` assertions on state, run, read the trace, then close the loop without a human operating the app — on a failing test, call \`kumiki_auto_patch { apply: true, testName }\` (test-driven, deterministic literal repair); on a compile diagnostic, call \`kumiki_fix { apply: true }\` (rule-based). When the compile succeeds, the trace is the first content item. ${RUN_WARNINGS} ${DIAGNOSTIC_SHAPE}\n\nScenario shape: { steps: [{ label?, do?, expect? }], effects?: { <name>: [{outcome, value, after?: ms} or, for an effect with out=Stream(T, E), {items: [{value, after?: ms}], outcome?, value?, after?: ms}] }, time?: "2026-03-07T09:00:00Z", random?: [0.5], fresh?: ["id-1"] }. With \`time\`, the app opens at that time, which stands still but for {wait}: that moves it on by its milliseconds without waiting, and runs what falls due. \`random\` and \`fresh\` are what \`random()\` and \`T.fresh()\` give, in order. An action \`do\` is one of: ${SCENARIO_ACTIONS}. {focus} / {blur} / {key} / {hover} dispatch the real DOM event, so a scenario alone verifies the listener wiring a \`ui.<event>\` reducer depends on. An \`expect\` is { noErrors?: true, errorIncludes?: text | [..], actionErrorIncludes?: text | [..], boundaryFired?: bool, state?: {slot: value}, emits?: [name | {effect, input?}], domIncludes?: text | [..], domExcludes?: text | [..] } (state uses partial match; keys may be dotted paths, \`route.path\` among them; \`emits\` lists every effect that ran in the step, in order, \`[]\` for none; an unknown key, a value of another shape and an effect name the app does not have are all reported before the app is mounted; \`errorIncludes\` asserts an error WAS reported, for contracts whose point is that the runtime surfaces something; \`actionErrorIncludes\` asserts the step was REFUSED, for a control the platform will not drive or a {submit} the form held back because a bound field fails its validation; it matches the refusal alone, so a step that ran, or that failed for another reason such as a selector matching nothing, fails rather than claiming one; \`boundaryFired\` asserts whether an \`error-boundary\` caught a panic since the previous step, which \`noErrors\` passes on).`,
       inputSchema: {
         source: z.string().optional(),
         path: programPath.optional(),
@@ -202,6 +196,9 @@ export function registerCompileTools(tool: RegisterTool): void {
             steps: z.array(z.record(z.string(), z.unknown())),
             effects: z.record(z.string(), z.array(z.record(z.string(), z.unknown()))).optional(),
             defaultEffect: z.record(z.string(), z.unknown()).optional(),
+            time: z.string().optional(),
+            random: z.array(z.number()).optional(),
+            fresh: z.array(z.string()).optional(),
           })
           .describe("The scenario to run"),
         capabilities: runCapabilities,

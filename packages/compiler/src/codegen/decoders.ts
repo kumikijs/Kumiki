@@ -84,12 +84,17 @@ export const literalKey = (name: string): string =>
 export const member = (x: string, name: string): string =>
   IDENTIFIER.test(name) && name !== "__proto__" ? `${x}.${name}` : `${x}[${JSON.stringify(name)}]`;
 
-/** `defaultJs` lowers the default a type's field declares. */
+/**
+ * `defaultJs` lowers the default a type's field declares. Those `ofScripts` also read a `Bytes` from
+ * the Base64 text a scenario writes it as, under names of their own, so the app's stay as they are.
+ */
 export function decoders(
   env: TypeEnv,
   refinements: NestedRefinements,
   defaultJs: (e: Expr) => string,
+  ofScripts = false,
 ): Decoders {
+  const names = ofScripts ? "_ds" : "_dj";
   const decls: string[] = [];
   let next = 0;
   let refusal: string | undefined;
@@ -99,7 +104,7 @@ export function decoders(
   let answer: string | undefined;
 
   const declare = (fn: string): string => {
-    const name = `_dj${next++}`;
+    const name = `${names}${next++}`;
     decls.push(`const ${name} = ${fn};`);
     return name;
   };
@@ -192,7 +197,7 @@ export function decoders(
       if (body && (t.kind === "TypeRef" || t.kind === "TypeApp")) {
         if (cuts.has(key)) return undefined;
         // Named before its body is lowered, so a type that contains itself calls this helper.
-        const name = `_dj${next++}`;
+        const name = `${names}${next++}`;
         helpers.set(key, name);
         const steps = shapeOf(body, expected(t), cuts, tagKeyOf(t, env)) ?? [];
         decls.push(`const ${name} = ${fnOf(steps)};`);
@@ -403,8 +408,14 @@ export function decoders(
           return [accept('typeof v === "boolean"', label)];
         case "Unit":
           return [accept("v === null", label)];
-        case "Bytes":
-          return [accept(inKey ? `${plain()}(v)` : "v instanceof Uint8Array", label)];
+        case "Bytes": {
+          const text =
+            'if (typeof v === "string") { const b = _s.bytesFromBase64(v); if (_s.show(b) === v) return b; }';
+          return [
+            ...(ofScripts && !inKey ? [text] : []),
+            accept(inKey ? `${plain()}(v)` : "v instanceof Uint8Array", label),
+          ];
+        }
         // `_file` is the runtime's handle on the picked file, held beside the fields.
         case "File":
           return recordOf(FILE_FIELDS.fields, label, cuts, ["_file"]);

@@ -43,6 +43,7 @@ reducer-test ::= 'reducer-test' identifier
 
 given-part   ::= 'slots' ':' record | 'running' ':' '[' (running (',' running)*)? ']'
                | 'event' ':' event | 'mocks' ':' mocks
+               | 'time' ':' expr | 'random' ':' expr | 'fresh' ':' expr
 expect-part  ::= 'slots' ':' record | 'effects' ':' '[' (emitted (',' emitted)*)? ']' | 'panic' ':' expr
 
 running      ::= identifier ('(' expr? ')')?
@@ -59,6 +60,7 @@ emitted      ::= identifier ('.' 'refetch')? ('(' expr? ')')?
 | `given.running` | 実行前から[実行中のリクエスト](./tests.md#running) |
 | `given.event` | `reducer` が受け取る[イベント](./tests.md#event) |
 | `given.mocks` | [`effect` の結果](#mocks) |
+| `given.time`、`given.random`、`given.fresh` | [`now`、`random()`、`fresh()` の値](./tests.md#environment) |
 | `expect.slots` | 実行後の `slot` の値 |
 | `expect.effects` | [発行した `effect`](#effects)。発行した順に書く。省略すると、1 つも発行しないことを期待する |
 | `expect.panic` | パニックの[メッセージの一部](#panic) |

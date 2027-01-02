@@ -13,6 +13,39 @@ async function stateStep(value: unknown, want: unknown) {
   return report.steps[0];
 }
 
+describe("a scenario's state line of the route", () => {
+  const routed = async (state: Record<string, unknown>) => {
+    const pages = [{ pattern: "/" }, { pattern: "/todos/:id" }].map((r) => ({
+      ...r,
+      tile: () => userTile("A"),
+    }));
+    const app = bareApp({ routes: pages });
+    const report = await runScenario(app, freshRoot(), {
+      steps: [{ do: { navigate: "/todos/42?tab=a#top" }, expect: { state } }],
+    });
+    return report.steps[0];
+  };
+
+  it("matches what the app is at", async () => {
+    const step = await routed({
+      "route.path": "/todos/42",
+      "route.pattern": "/todos/:id",
+      "route.params.id": "42",
+      "route.query": { tab: "a" },
+      "route.query-all.tab": ["a"],
+      route: { hash: { _tag: "Some", _0: "top" } },
+    });
+    expect(step?.failures).toEqual([]);
+    expect(step?.state).not.toHaveProperty("route");
+  });
+
+  it("says where the app is when it is elsewhere", async () => {
+    expect((await routed({ "route.path": "/" }))?.failures).toEqual([
+      'state route.path: expected "/", got "/todos/42"',
+    ]);
+  });
+});
+
 describe("a scenario's state line", () => {
   it.each<[string, unknown, unknown, string]>([
     [

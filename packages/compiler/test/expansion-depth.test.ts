@@ -296,6 +296,21 @@ describe("a check that follows tiles into the tiles they inline reaches the repo
     expect(diagnosed(routed("route-outlet()")).errors).toEqual(["E0237"]);
   });
 
+  it("reads each tile on the way to an outlet once, however many paths reach it", () => {
+    // A walk per path takes 2^100 steps.
+    const src = [
+      ...Array.from({ length: 100 }, (_, i) => `tile T${i} = column(T${i + 1}, T${i + 1})`),
+      "tile T100 = route-outlet()",
+      "slot user : Option(Text) = None",
+      'reducer named on=app.started do= user := Some("a")',
+      "tile Child = text(user.get)",
+      'tile Shell sub-routes = { "/x/a" -> Child } = column(T0)',
+      'app M caps=[] routes={"/x/*" -> Shell, "/404" -> Child} init=[]',
+      "",
+    ].join("\n");
+    expect(diagnosed(src).warnings.map((w) => w.code)).toContain("W0238");
+  });
+
   it("answers E0113 for a sub-routes tile whose chain renders no route-outlet", () => {
     expect(diagnosed(routed('text("leaf")')).errors).toEqual(["E0113", "E0237"]);
   });

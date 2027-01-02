@@ -5,17 +5,20 @@ import { refetchOf } from "./effect-member.ts";
 import { HEAD_EVENTS } from "./event-names.ts";
 import { walkExpr } from "./typecheck/expr-walk.ts";
 
+/** What the sections of `given` that every kind but `episode-test` takes give of the environment. */
+const ENV_SECTIONS = ["time", "random", "fresh"] as const;
+
 export const TEST_SECTIONS = {
   "reducer-test": {
-    given: ["slots", "event", "mocks", "running"],
+    given: ["slots", "event", "mocks", "running", ...ENV_SECTIONS],
     expect: ["slots", "effects", "panic"],
   },
   "tile-test": {
-    given: ["slots", "in", "running"],
+    given: ["slots", "in", "running", ...ENV_SECTIONS],
     expect: [],
   },
   "property-test": {
-    given: ["slots", "event", "running"],
+    given: ["slots", "event", "running", ...ENV_SECTIONS],
     expect: [],
   },
   "episode-test": {
@@ -28,6 +31,8 @@ export const TEST_SECTIONS = {
 export type TestPart = "given" | "expect";
 
 export type TestKind = keyof typeof TEST_SECTIONS;
+
+export type EnvSection = (typeof ENV_SECTIONS)[number];
 
 export type SectionName<K extends TestKind, P extends TestPart> = {
   [KK in K]: (typeof TEST_SECTIONS)[KK][P][number];
@@ -304,6 +309,15 @@ export function givenSection<K extends TestKind>(
   name: GivenSection<K>,
 ): Expr | undefined {
   return recordFieldsAt(t.given, "given").find((f) => f.name === name)?.value;
+}
+
+/** The sections `t` writes that give the environment it runs in, in the order of the table. */
+export function envSections(t: TestDef): { name: EnvSection; value: Expr }[] {
+  const written = new Map(recordFieldsAt(t.given, "given").map((f) => [f.name, f.value]));
+  return ENV_SECTIONS.flatMap((name) => {
+    const value = written.get(name);
+    return value === undefined ? [] : [{ name, value }];
+  });
 }
 
 export function expectSection<K extends TestKind>(

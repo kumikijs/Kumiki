@@ -1,4 +1,6 @@
+import { type ChainGuard, guardChains } from "./chain-limit.ts";
 import { type ControlVerb, readControl, refusesControl } from "./control-check.ts";
+import { own, type ParsedRoute } from "./core/types.ts";
 import { reportPanic } from "./core.ts";
 import type {
   AppShape,
@@ -10,6 +12,7 @@ import type {
 import { mount } from "./index.ts";
 import type { KeyChord } from "./key-chord.ts";
 import { pressKey } from "./press-key.ts";
+import { type EffectScripts, replaceInvokes, scriptedInvokes } from "./scenario/scripts.ts";
 import { settle } from "./settle.ts";
 
 export type SmokePhase = "mount" | "initial-render" | "interaction" | "async" | "dispose";
@@ -18,6 +21,8 @@ export type SmokeIssue = {
   phase: SmokePhase;
   message: string;
   trigger?: string | undefined;
+  /** The path the app was at. */
+  route?: string | undefined;
 };
 
 export type SmokeDiagnostic = {
@@ -33,6 +38,8 @@ export type SmokeReport = {
   interactions: number;
   issues: SmokeIssue[];
   diagnostics: SmokeDiagnostic[];
+  /** The effects that ran and got no answer, as only the host of the app has one for them. */
+  waiting: { effect: string; cap: string }[];
 };
 
 export type SmokeOptions = {
@@ -47,6 +54,10 @@ export type SmokeOptions = {
    * call that fails for want of a provider is one either way.
    */
   diagnosticsAsIssues?: boolean;
+  /** What answers an effect in place of what would, as a scenario's `effects` do. */
+  effects?: EffectScripts;
+  /** The capabilities the host is known to answer: an effect on one waits, with no script for it. */
+  hostCapabilities?: ReadonlySet<string>;
   /** Ends the run at its current wait: the app is disposed, and the signal's reason is thrown. */
   signal?: AbortSignal | undefined;
 };
@@ -68,6 +79,8 @@ export async function smoke(
     maxInteractions = 40,
     settleMs = 30,
     diagnosticsAsIssues = false,
+    effects: scripts = {},
+    hostCapabilities = new Set<string>(),
     signal,
   } = opts;
   const issues: SmokeIssue[] = [];
@@ -75,32 +88,51 @@ export async function smoke(
   let currentTrigger: string | undefined;
   let phase: SmokePhase = "mount";
 
+  const report = (message: string, during: SmokePhase = phase): void => {
+    const route = (app.live?.route as ParsedRoute | undefined)?.path;
+    issues.push({ phase: during, message, trigger: currentTrigger, route });
+  };
+
   const onDiagnostic = (d: RuntimeDiagnostic): void => {
     diagnostics.push({ phase, trigger: currentTrigger, diagnostic: d });
     if (!diagnosticsAsIssues && d.kind !== "capability-without-provider") return;
-    issues.push({ phase, message: describeDiagnostic(d), trigger: currentTrigger });
+    report(describeDiagnostic(d));
   };
 
-  const onError = (ev: ErrorEvent): void => {
-    issues.push({ phase, message: ev.message || String(ev.error), trigger: currentTrigger });
-  };
+  const onError = (ev: ErrorEvent): void => report(ev.message || String(ev.error));
   const onRejection = (ev: PromiseRejectionEvent): void => {
-    issues.push({
-      phase: "async",
-      message: `unhandled rejection: ${String(ev.reason)}`,
-      trigger: currentTrigger,
-    });
+    report(`unhandled rejection: ${String(ev.reason)}`, "async");
   };
   const origConsoleError = console.error;
-  console.error = (...args: unknown[]): void => {
-    issues.push({ phase, message: args.map(String).join(" "), trigger: currentTrigger });
-  };
+  console.error = (...args: unknown[]): void => report(args.map(String).join(" "));
   const w = globalThis as unknown as {
     addEventListener?: (t: string, h: unknown) => void;
     removeEventListener?: (t: string, h: unknown) => void;
   };
   w.addEventListener?.("error", onError);
   w.addEventListener?.("unhandledrejection", onRejection);
+
+  const waiting = new Map<string, string>();
+  const scripted = scriptedInvokes(scripts, { outcome: "ok" });
+  const restoreEffects = replaceInvokes(app, (eff) => {
+    if (own(scripts, eff.name)) return scripted(eff);
+    if (!hostCapabilities.has(eff.cap)) return eff.invoke;
+    return (input, caps, signal, item) => {
+      if (caps.provider(eff.cap)) return eff.invoke(input, caps, signal, item);
+      waiting.set(eff.name, eff.cap);
+      return new Promise(() => {});
+    };
+  });
+
+  const { reducers } = app;
+  const chains: ChainGuard = guardChains(reducers);
+  app.reducers = chains.reducers;
+  /** Reports a chain that was cut, after which the app is not what it would be. */
+  const wasCut = (): boolean => {
+    const cut = chains.cut();
+    if (cut) report(cut.message, "async");
+    return cut !== undefined;
+  };
 
   let mounted = false;
   let rendered = false;
@@ -113,17 +145,18 @@ export async function smoke(
       dispose = mount(app, root, { onDiagnostic }).dispose;
       mounted = true;
     } catch (e) {
-      issues.push({ phase: "mount", message: errStr(e) });
+      report(errStr(e));
       return finish();
     }
 
     phase = "async";
     await settle(settleMs, signal);
+    if (wasCut()) return finish();
 
     phase = "initial-render";
     rendered = hasContent(root);
     if (!rendered) {
-      issues.push({ phase: "initial-render", message: "root is empty after mount" });
+      report("root is empty after mount");
     }
 
     if (interact && mounted) {
@@ -138,16 +171,13 @@ export async function smoke(
         try {
           next.fire();
         } catch (e) {
-          issues.push({ phase: "interaction", message: errStr(e), trigger: currentTrigger });
+          report(errStr(e));
         }
         interactions++;
         await settle(settleMs, signal);
+        if (wasCut()) break;
         if (!hasContent(root)) {
-          issues.push({
-            phase: "interaction",
-            message: "root became empty after interaction",
-            trigger: currentTrigger,
-          });
+          report("root became empty after interaction");
           break;
         }
       }
@@ -159,6 +189,8 @@ export async function smoke(
     // Unhooked first: nothing after this can leave them hooked, and what disposing reports reaches
     // the console.
     console.error = origConsoleError;
+    chains.release();
+    app.reducers = reducers;
     w.removeEventListener?.("error", onError);
     w.removeEventListener?.("unhandledrejection", onRejection);
     // `finish` has disposed the mount already, unless the run threw before it got there. That
@@ -169,6 +201,8 @@ export async function smoke(
     } catch (e) {
       reportPanic("disposing the mount of a run that threw", e);
     }
+    // After the dispose, whose `app.stop` reducers emit to the scripts too.
+    restoreEffects();
   }
 
   function finish(): SmokeReport {
@@ -180,6 +214,7 @@ export async function smoke(
       interactions,
       issues,
       diagnostics,
+      waiting: Array.from(waiting, ([effect, cap]) => ({ effect, cap })),
     };
   }
 
@@ -192,7 +227,7 @@ export async function smoke(
     try {
       disposeNow();
     } catch (e) {
-      issues.push({ phase, message: errStr(e) });
+      report(errStr(e));
     }
   }
 }

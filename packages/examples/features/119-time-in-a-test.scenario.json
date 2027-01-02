@@ -1,0 +1,36 @@
+{
+  "time": "2026-03-07T09:00:00Z",
+  "random": [0.5],
+  "fresh": ["t1", "t2"],
+  "steps": [
+    {
+      "label": "a task is due three days after the time given",
+      "do": { "clickText": "Add" },
+      "expect": {
+        "state": { "tasks": [{ "id": "t1" }] },
+        "domIncludes": ["Task 1: in 3 days", "Added", "Open for 0 min"]
+      }
+    },
+    {
+      "label": "the toast goes after its four seconds",
+      "do": { "wait": 4000 },
+      "expect": { "domExcludes": "Added" }
+    },
+    {
+      "label": "the timer has run three times",
+      "do": { "wait": 176000 },
+      "expect": { "domIncludes": "Open for 3 min", "noErrors": true }
+    },
+    { "label": "another one", "do": { "clickText": "Add" } },
+    {
+      "label": "half of two is the second",
+      "do": { "clickText": "Pick one" },
+      "expect": { "domIncludes": "Picked: Task 2" }
+    },
+    {
+      "label": "a day later",
+      "do": { "wait": 86400000 },
+      "expect": { "domIncludes": ["Task 1: in 1 days", "Task 2: in 2 days"] }
+    }
+  ]
+}

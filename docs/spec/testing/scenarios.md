@@ -24,6 +24,7 @@ This one types `Milk` in the element whose `id` is `draft`, presses the button `
 | `steps` | yes | A list of [steps](#action), one or more |
 | `effects` | no | [Results of effects](#effects) |
 | `defaultEffect` | no | The result of an effect that is not in `effects`. `{"outcome": "ok"}` without it |
+| `time` `random` `fresh` | no | [The time, and the values of `random()` and `fresh()`](#environment) |
 
 A step is an object of these keys. It has `do`, `expect` or both.
 
@@ -50,7 +51,7 @@ An action is an object of one of these keys. `selector` is a CSS selector.
 | `{"focus": selector}`, `{"blur": selector}` | Give the focus to the element, take it away |
 | `{"hover": selector}` | Put the pointer on the element |
 | `{"navigate": path}` | Move to the path |
-| `{"wait": milliseconds}` | Wait, up to 60000 |
+| `{"wait": milliseconds}` | Wait, up to 60000. With a [`time`](#environment), the time moves on without waiting |
 | `{"dispatch": name, "payload": record}` | Run a `reducer` directly. `payload` holds the [values of the event](../language/reducers.md#payload) and may be left out |
 
 After an action, it waits 20 milliseconds. To see the result of a `debounce`, a `retry` or a timer, use `wait`.
@@ -82,7 +83,8 @@ To expect one, write a part of the message in `actionErrorIncludes`. A step that
 
 | Key | Value | Passes when |
 |---|---|---|
-| `state` | record | the [`slot` definitions have the values](#state) |
+| `state` | record | the [`slot` definitions and `route` have the values](#state) |
+| `emits` | list of effects | exactly [these effects ran](#emits), in this order |
 | `domIncludes` | text or list of texts | the page shows every text |
 | `domExcludes` | text or list of texts | the page shows none of the texts |
 | `noErrors` | `true` | no error happened in the step |
@@ -91,11 +93,12 @@ To expect one, write a part of the message in `actionErrorIncludes`. A step that
 | `boundaryFired` | `true` or `false` | an [`error-boundary`](../lifecycle/errors.md#error-boundary) received a panic in the step (`true`), or did not (`false`) |
 
 - An error that happens in a step without `errorIncludes` fails the step, whether or not it has `noErrors`.
+- A step fails when more than 10000 `reducer` runs follow one another, or 100000 run in all, without waiting for anything, and the run ends there. The message names the `reducer` that would run next. A timer, and a scripted result with an [`after`](#effects), start the count again.
 - The text of the page includes that of a [`toast`](../stdlib/effects.md#toast) and of a [`confirm`](../stdlib/effects.md#confirm).
 
 ### `state` {#state}
 
-A key of `state` is the name of a `slot`, or a path such as `"draft.title"`. Write values in this form.
+A key of `state` is the name of a `slot`, or a path such as `"draft.title"`. [`route`](../routing/routes.md#route) is read in the same way: `"route.path"`, `"route.params.id"`. Write values in this form.
 
 | Type | JSON |
 |---|---|
@@ -106,6 +109,24 @@ A key of `state` is the name of a `slot`, or a path such as `"draft.title"`. Wri
 | `Set` | an object whose keys are the elements, each with `true` |
 | union, `Option`, `Result` | an object with the name of the variant in `_tag`, and its values in `_0`, `_1`, …: `{"_tag": "Some", "_0": 3}` |
 | `Bytes` | Base64 text |
+
+### `emits` {#emits}
+
+An item of `emits` is the name of an effect, or an object of the name and the input. The input is compared as in `state`, so the fields that are left out may have any value. An empty list passes when no effect ran.
+
+```json
+{
+  "do": { "click": "#save" },
+  "expect": {
+    "emits": [{ "effect": "save", "input": { "title": "Milk" } }, "toast"],
+    "state": { "route.path": "/" }
+  }
+}
+```
+
+- The list has the effects of the program and the [standard effects](../stdlib/effects.md).
+- It has what ran, not what was emitted: nothing for an `emit` that a [`policy`](../language/effects.md#policy) left out, and one item for each time that a [`retry`](../language/effects.md#retry) sent the request.
+- In a step without `do`, it has what ran in the last step with one. Before the first such step, it has what ran as the app opened.
 
 ## 8.8.4 `effects` {#effects}
 
@@ -126,9 +147,26 @@ In a scenario, an `effect` of the program does not reach the outside of the app.
 | Key | Value |
 |---|---|
 | `outcome` | `"ok"` or `"err"` |
-| `value` | The result or the error, written as in [`state`](#state) |
-| `after` | How many milliseconds the result takes, at most 60,000. Without it, the result is there at once |
+| `value` | The [result or the error](#value) |
+| `after` | How many milliseconds the result takes, with the same limit as `wait`. Without it, the result is there at once |
 | `items` | The items of an `effect` whose `out` is a [`Stream`](../http/streams.md), ahead of the result |
+
+### `value` {#value}
+
+`value` is read by the type in the `out` of the effect, so it can be the [JSON](../http/json.md#types) that a server sends. The form of [`state`](#state) is read too. These types differ.
+
+| Type | As a server sends it | As in `state` |
+|---|---|---|
+| `Option` | `null` or no key, and the value itself | `{"_tag": "None"}`, `{"_tag": "Some", "_0": 3}` |
+| a union | as its [definition](../http/json.md#union) says: `"Low"`, `{"kind": "Due", "days": 3}` | `{"_tag": "Low"}`, `{"_tag": "Due", "_0": 3}` |
+| `Time` | milliseconds, or text in ISO 8601 | milliseconds |
+| `Bytes` | — | Base64 text |
+
+- An object with `_tag` is read as the form of `state`.
+- The run does not start when a `value` does not fit the type. The message names the effect and the position: `effects.load[0].value does not fit the out= of "load": expected Int at [0].id`.
+- An `HttpError` may leave out every field but `message`.
+- An effect whose result is `Unit` needs no `value`.
+- The `value` of `defaultEffect` stands for effects of several types, and one that does not fit is handed over as it is.
 
 ### `items` {#items}
 
@@ -152,7 +190,35 @@ Each item is an object of a `value` and an `after`, which counts from the item b
 }
 ```
 
-## 8.8.5 `kumiki run` {#run}
+## 8.8.5 Time, Random Numbers and IDs {#environment}
+
+A scenario can state what [`now`, `random()` and `T.fresh()`](../stdlib/functions.md) give.
+
+| Key | Value |
+|---|---|
+| `time` | The time at which the app opens, as text in ISO 8601. The time stands still, and only `wait` moves it on |
+| `random` | A list of what `random()` gives, in order. Each is a number from 0 up to, but not including, 1 |
+| `fresh` | A list of the IDs that `fresh()` makes, in order |
+
+With a `time`, `wait` takes no time. The timers, and the waits of `debounce`, `throttle`, `retry`, the `duration` of a `toast` and `after`, fall due in order.
+
+```json
+{
+  "time": "2026-03-07T09:00:00Z",
+  "steps": [
+    { "expect": { "domIncludes": "due in 3 days" } },
+    { "do": { "wait": 60000 }, "expect": { "state": { "times-polled": 1 } } },
+    { "do": { "wait": 259200000 }, "expect": { "domIncludes": "overdue" } }
+  ]
+}
+```
+
+In an app with a `reducer` of `on=timer(60s)` and a deadline of 2026-03-10, the second step sees what the timer does after a minute, and the third what the page shows three days later.
+
+- A `wait` can be up to 2147483647 milliseconds, about 24 days. Use several for a longer time.
+- A step fails when `random()` or `fresh()` is called more times than the list has values.
+
+## 8.8.6 `kumiki run` {#run}
 
 `kumiki run` takes a program and a scenario file, and prints the result of each step.
 

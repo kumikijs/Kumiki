@@ -27,13 +27,16 @@ const RESPONSE_KEYS = ["status", "json", "text", "headers"] as const satisfies R
 export const PAGE_URL = "http://localhost/";
 
 /**
- * Put the page back at `PAGE_URL`. A run before may have moved the history router's path, or sent
- * the document to another origin, which the headless DOM records without loading anything.
+ * Opens the page at `path`. A run before may have moved the history router's path, or sent the
+ * document to another origin, which the headless DOM records without loading anything.
  */
-export function atPageRoot(): void {
+export function openPage(path: string): void {
   if (location.href !== PAGE_URL) location.href = PAGE_URL;
-  history.replaceState(null, "", "/");
+  history.replaceState(null, "", path);
 }
+
+/** Put the page back at `PAGE_URL`. */
+export const atPageRoot = (): void => openPage("/");
 
 let currentFixture: HttpFixture | null = null;
 let currentFile: string | undefined;
@@ -55,16 +58,22 @@ export function httpRequests(): string[] {
   return [...requestLog];
 }
 
-/** Where the fixture of the program at `kumikiPath` is: beside it, under the program's name. */
-export function httpFixturePath(kumikiPath: string): string {
+/** Where a file of the program at `kumikiPath` is: beside it, under the program's name. */
+function beside(kumikiPath: string, extension: string): string {
   if (!kumikiPath.endsWith(".kumiki")) {
     throw new Error(`not a Kumiki source, so nothing sits beside it: ${kumikiPath}`);
   }
-  return `${kumikiPath.slice(0, -".kumiki".length)}.http.json`;
+  return `${kumikiPath.slice(0, -".kumiki".length)}${extension}`;
 }
 
-export function readHttpFixture(kumikiPath: string): HttpFixture | null {
-  const path = httpFixturePath(kumikiPath);
+export const httpFixturePath = (kumikiPath: string): string => beside(kumikiPath, ".http.json");
+
+/** Where the results are that a smoke run answers the effects of the program at `kumikiPath` with. */
+export const effectScriptsPath = (kumikiPath: string): string =>
+  beside(kumikiPath, ".effects.json");
+
+/** What the JSON file at `path` holds, or `null` where there is none. */
+function readJsonFile(path: string): { doc: unknown } | null {
   let raw: string;
   try {
     raw = readFileSync(path, "utf8");
@@ -72,12 +81,22 @@ export function readHttpFixture(kumikiPath: string): HttpFixture | null {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw e;
   }
-  let doc: unknown;
   try {
-    doc = JSON.parse(raw);
+    return { doc: JSON.parse(raw) };
   } catch (e) {
     throw new Error(`${path} is not valid JSON: ${messageOf(e)}`);
   }
+}
+
+/** What the file of scripted results holds: only a run of the program can judge it. */
+export const readEffectScripts = (kumikiPath: string): { doc: unknown } | null =>
+  readJsonFile(effectScriptsPath(kumikiPath));
+
+export function readHttpFixture(kumikiPath: string): HttpFixture | null {
+  const path = httpFixturePath(kumikiPath);
+  const read = readJsonFile(path);
+  if (read === null) return null;
+  const { doc } = read;
   const problems = fixtureProblems(doc);
   if (problems.length > 0) {
     throw new Error([`${path} is not an HTTP fixture:`, ...problems].join("\n  "));

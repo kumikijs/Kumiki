@@ -1,6 +1,7 @@
 import { show } from "../stdlib.ts";
 import { reportText } from "../testkit/expect.ts";
-import { type Texts, textsOf } from "./vocabulary.ts";
+import type { ShownStep } from "./shown.ts";
+import { type ExpectedEmit, effectOf, type Texts, textsOf } from "./vocabulary.ts";
 
 export function readDottedPath(obj: Record<string, unknown>, path: string): unknown {
   let cur: unknown = obj;
@@ -31,6 +32,38 @@ export function partialMatch(want: unknown, got: unknown): boolean {
 
 /** A value in a scenario's failure line, written as a test report writes it. */
 export const showValue: (v: unknown) => string = reportText;
+
+type Emit = ShownStep["emits"][number];
+
+/** An emit as a trace writes it. An effect declared `in=Unit` is emitted with nothing. */
+export const describeEmit = ({ effect, args }: Emit): string =>
+  `${effect}(${args.map((input) => (input === undefined || input === null ? "" : showValue(input))).join(", ")})`;
+
+/** A failure line when `got` is not what `want` lists, effect by effect; `shown` is `got` as it may be printed. */
+export function emitMismatches(
+  want: readonly ExpectedEmit[] | undefined,
+  got: readonly Emit[],
+  shown: readonly Emit[],
+): string[] {
+  if (want === undefined) return [];
+  const met =
+    want.length === got.length &&
+    want.every((w, i) => {
+      const emit = got[i];
+      return (
+        emit?.effect === effectOf(w) &&
+        (typeof w === "string" || !("input" in w) || partialMatch(w.input, emit.args[0] ?? null))
+      );
+    });
+  if (met) return [];
+  const wanted = want.map((w) =>
+    typeof w === "string" || !("input" in w)
+      ? effectOf(w)
+      : describeEmit({ effect: w.effect, args: [w.input] }),
+  );
+  const list = (emits: readonly string[]): string => `[${emits.join(", ")}]`;
+  return [`emits: expected ${list(wanted)}, got ${list(shown.map(describeEmit))}`];
+}
 
 /** One failure line per `expected` entry (slot name or dotted path) that `state` does not match. */
 export function stateMismatches(

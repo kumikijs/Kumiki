@@ -68,7 +68,7 @@ kumiki check app.kumiki
 
 ```sh
 kumiki smoke app.kumiki
-# → ok — mounted, rendered, 1 interaction(s), no runtime errors
+# → ok — mounted, rendered, 1 interaction(s) on 1 of 1 route(s), no runtime errors
 ```
 
 `kumiki test` and `kumiki run` confirm that the app does what you expect. [Verifying an App](./verifying.md) explains when to use which.

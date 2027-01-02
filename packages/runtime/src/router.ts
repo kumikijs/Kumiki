@@ -310,6 +310,14 @@ function parseLocation(routes: AppShape["routes"], loc: LocationLike): ParsedRou
   return unmatched(routes, loc);
 }
 
+/** The pattern of the page that shows at `path`, where a redirect may lead on; the child's of a nested route. */
+export function patternAt(routes: AppShape["routes"], path: string): string {
+  const at = splitPath(normalizeLocation(path));
+  const landed = findRedirect(routes, at);
+  const route = parseLocation(routes, landed === null ? at : splitPath(normalizeLocation(landed)));
+  return route.childPattern ?? route.pattern;
+}
+
 /** Strip the trailing `/*` from a wildcard pattern; returns null if absent. */
 function parentBare(pattern: string): string | null {
   return pattern.endsWith("/*") ? pattern.slice(0, -2) || "/" : null;

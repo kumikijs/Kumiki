@@ -1,5 +1,5 @@
 import { defineConfig } from "vitest/config";
-import { sharedTestOptions } from "../../vitest.shared.ts";
+import { loadedProgram, sharedTestOptions } from "../../vitest.shared.ts";
 
 export default defineConfig({
   server: {
@@ -13,7 +13,7 @@ export default defineConfig({
     unstubEnvs: true,
     server: {
       deps: {
-        external: [/\/test-tmp\/[^/]+\/app\.mjs(?:\?|$)/, /\/kumiki-smoke-[^/]+\/app\.mjs(?:\?|$)/],
+        external: [/\/test-tmp\/[^/]+\/app\.mjs(?:\?|$)/, loadedProgram],
       },
     },
   },
