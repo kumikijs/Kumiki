@@ -157,14 +157,14 @@ describe("the spec index's code table", () => {
     expect(codeTableProblems(md(), { root: {} }, read)).toEqual(problems);
   });
 
-  it("reads its own table on a page that holds the examples table after it", () => {
-    const examples = markedTable(
-      "examples",
-      ["| Example | Layers | Feature | Spec |", "|---|---|---|---|"],
-      ["| `01-slot.kumiki` | slot | core | [§1.4](./language.md) |"],
+  it("reads its own table on a page that holds another marked table after it", () => {
+    const matrix = markedTable(
+      "matrix",
+      ["| Feature | type | slot |", "|---|---|---|"],
+      ["| [Forms](./forms.md) | — | [§5.1](./forms.md) |"],
     );
     const read = site({
-      "spec/index.md": specIndex(markedTable("codes", tableHead, [E0001, W0002]), examples),
+      "spec/index.md": specIndex(markedTable("codes", tableHead, [E0001, W0002]), matrix),
       "spec/errors.md": errors,
     });
     expect(codeTableProblems(md(), { root: {} }, read)).toEqual([]);

@@ -1,5 +1,6 @@
+import { feature } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
-import { click, mountFeature, mountSource, served, tick } from "./helpers/dom.ts";
+import { click, mountExample, mountSource, served, tick } from "./helpers/dom.ts";
 import { loadSource } from "./helpers/load.ts";
 
 const fontOf = (root: ParentNode, id: string) => {
@@ -9,7 +10,7 @@ const fontOf = (root: ParentNode, id: string) => {
 
 describe("weight, bold and italic", () => {
   it("read the active theme, fall back to the built-in weights, and follow a switch", async () => {
-    const { root, errors } = await mountFeature("459-font-weights");
+    const { root, errors } = await mountExample(feature("459-font-weights"));
     const fonts = () =>
       ["quiet", "medium", "heavy", "figures", "due", "fine"].map((id) => fontOf(root, id));
     expect(fonts()).toEqual(["400", "500", "900", "650", "italic", "11px"]);

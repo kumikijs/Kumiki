@@ -1,4 +1,4 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { mount } from "@kumikijs/runtime";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { freshRoot, mountApp, tick, waitUntil } from "./helpers/dom.ts";
@@ -8,7 +8,7 @@ import { thrownBy } from "./helpers/thrown.ts";
 
 describe("a mount the host's logger threw on once the app had started", () => {
   it("leaves the app's timer stopped and its target empty, and mounting it again starts it over", async () => {
-    const app = await loadApp(feature("314-mount-throw-stops-the-app"));
+    const app = await loadApp(regression("mount-throw-stops-the-app"));
     const root = freshRoot();
     onTestFinished(() => root.remove());
     const logger = throwingLogger("recordReducer", (name) => name === "seeBoard");

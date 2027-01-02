@@ -1,5 +1,6 @@
+import { feature } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
-import { click, mountFeature, mountSource, served, tick } from "./helpers/dom.ts";
+import { click, mountExample, mountSource, served, tick } from "./helpers/dom.ts";
 import { loadSource } from "./helpers/load.ts";
 
 const PROPERTIES = ["padding", "border-radius", "box-shadow", "background", "font-size"] as const;
@@ -15,7 +16,7 @@ function cards(root: HTMLElement): Record<"short" | "refs", string[]> {
 
 describe("a style block's @token under the headless loader", () => {
   it("reads the active theme as the shorthands do, falling back to the same default", async () => {
-    const { root, errors } = await mountFeature("300-token-refs-read-the-theme");
+    const { root, errors } = await mountExample(feature("300-token-refs-read-the-theme"));
     const light = ["12px", "8px", "0 1px 2px rgba(0,0,0,0.1)", "#fafafa", "22px"];
     expect(cards(root)).toEqual({ short: light, refs: light });
 

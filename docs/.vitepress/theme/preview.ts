@@ -10,7 +10,7 @@ const exampleModules = import.meta.glob("../../../packages/examples/features/*.k
 
 export const examples: { name: string; source: string }[] = Object.entries(exampleModules)
   .map(([path, source]) => ({ name: path.split("/").pop() ?? path, source }))
-  .sort((a, b) => a.name.localeCompare(b.name));
+  .sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
 
 const capsModules = import.meta.glob("../../../packages/examples/features/kumiki.caps.json", {
   query: "?raw",

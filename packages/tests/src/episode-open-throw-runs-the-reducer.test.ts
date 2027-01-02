@@ -1,6 +1,7 @@
+import { regression } from "@kumikijs/examples";
 import type { MountedApp } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { find, mountFeature } from "./helpers/dom.ts";
+import { find, mountExample } from "./helpers/dom.ts";
 import { firstTime, SINK_DOWN, throwingLogger } from "./helpers/episodes.ts";
 import { thrownBy } from "./helpers/thrown.ts";
 
@@ -10,7 +11,7 @@ describe("a click the host's logger threw on as it opened the click's episode", 
       "beginTrigger",
       firstTime((t) => t.kind === "ui.click"),
     );
-    const { app, root } = await mountFeature("318-episode-open-throw-runs-the-reducer", {
+    const { app, root } = await mountExample(regression("episode-open-throw-runs-the-reducer"), {
       episodeLogger: logger,
     });
     // Straight to the seam a click reaches, so the throw comes back here.

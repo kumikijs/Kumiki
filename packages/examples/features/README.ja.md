@@ -4,7 +4,7 @@
 
 1 ファイル 1 機能の最小例です。各ファイルはそれだけで完結した動く Kumiki アプリで、CI でパース・型検査・ビルドを検証しています。
 
-以下の表はトピック別に選んだ案内で、ディレクトリの一覧ではありません。ここにある example 全体の一覧は [spec インデックス](../../../docs/ja/spec/index.md)の examples 表にあります。その表が `packages/examples/features/` の `.kumiki` ファイルとプログラムのディレクトリをちょうど並べていないと、CI が実行するドキュメントのビルドが失敗します。
+以下の表はトピック別に選んだ案内で、ディレクトリの一覧ではありません。バグの再現例はここではなく [`../regressions/`](../regressions/) にあります。
 
 ## 言語コア
 
@@ -78,4 +78,4 @@
 | [87-replayed-environment-read](./87-replayed-environment-read.kumiki) | `random()` / `now` が返した値を episode が記録し、replay が同じ実行を再現する |
 | [88-string-formatting](./88-string-formatting.kumiki) | `fmt("{0}", …)` の埋め込み——番号の再利用、引数が届かない番号、プレースホルダを開かない `{` |
 
-新しい質問やバグには、まずここへ最小再現例を足すことで答えます。
+このカタログで答えられない質問には、ここへ最小例を足して答えます。バグには、[`../regressions/`](../regressions/) へ最小再現例を足して答えます。
