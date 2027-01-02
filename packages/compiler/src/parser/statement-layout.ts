@@ -88,18 +88,15 @@ export class StatementLayout {
   }
 
   /**
-   * A body on the line of its `then`, `else` or `->` ends at the column of its statement. One below
-   * that line ends where the line starts, so it may be indented from the line and not the statement.
+   * A body ends at the column of its statement. One on lines of its own may be indented from the
+   * line the statement is on and not from the statement, so it ends left of where it starts too. One
+   * beside a `then`, `else` or `->` on another line than the statement ends where that line starts.
    */
   private endColumn(statement: number, start: number): number {
+    const { col, line } = this.posOf(statement);
+    if (this.onNewLine(start)) return Math.min(col, this.posOf(start).col - 1);
     const opener = start - 1;
-    const columns = [this.posOf(statement).col];
-    const below = this.onNewLine(start);
-    if (below) columns.push(this.columnOf(statement));
-    if (below || this.posOf(opener).line !== this.posOf(statement).line) {
-      columns.push(this.columnOf(opener));
-    }
-    return Math.min(...columns);
+    return this.posOf(opener).line === line ? col : Math.min(col, this.columnOf(opener));
   }
 
   private onNewLine(index: number): boolean {
