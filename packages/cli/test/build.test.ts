@@ -159,7 +159,7 @@ describe("kumiki build ships only the runtime modules an app uses", () => {
   });
 
   it("a storage app ships effects-storage.js and no http module", SPAWN, () => {
-    const { outDir } = build(feature("86-browser-storage"));
+    const { outDir } = build(regression("storage-remove-clear"));
     expect(existsSync(join(outDir, "runtime", "effects-storage.js"))).toBe(true);
     expect(existsSync(join(outDir, "runtime", "effects-http.js"))).toBe(false);
     expect(readFileSync(join(outDir, "app.js"), "utf8")).toContain(

@@ -7,9 +7,10 @@
 #   write  in=Unit, no map-request    clears everything the app's origin has stored
 #
 # The note is read once as the app starts and saved as it is edited, with one save for a run of
-# edits. A store can be unavailable, as in a private window, and what is stored can be something the
-# type refuses. A save would replace that, so the note can be edited only once it has been read, or
-# once the visitor gives up the one that could not be.
+# edits. Forgetting the note or clearing the store first cancels a save still waiting for that
+# pause, which would put the note back. A store can be unavailable, as in a private window, and what
+# is stored can be something the type refuses. A save would replace that, so the note can be edited
+# only once it has been read, or once the visitor gives up the one that could not be.
 
 type Load = Loading | Ready | Unreadable(Text)
 
@@ -17,6 +18,7 @@ slot text   : Text        = ""
 slot load   : Load        = Loading
 slot status : Text        = "ready"
 slot visits : Option(Int) = None
+slot saving : EffectId    = EffectId.none
 
 effect loadText cap=storage.read
                 in=Unit
@@ -29,6 +31,8 @@ effect saveText cap=storage.write
                 out=Result(Unit, Text)
                 policy=debounce(300ms)
                 map-request={key: "note", value: $1}
+
+effect dropSave cap=http.cancel in=EffectId out=Unit
 
 effect forgetText cap=storage.write
                   in={key: Text}
@@ -56,15 +60,18 @@ reducer loadFail  on=loadText.err($why, _)  do= load := Unreadable($why)
 reducer startOver on=ui.click(StartOverBtn) do= load := Ready
 reducer edit      on=ui.input(NoteInput)
     do= text := $el.value
-        emit saveText(text)
+        let id = emit saveText(text)
+        saving := id
 reducer saved     on=saveText.ok(_, _)      do= status := "saved"
 reducer saveFail  on=saveText.err(_, _)     do= status := "storage unavailable"
 
-reducer forget    on=ui.click(ForgetBtn)    do= emit forgetText({key: "note"})
+reducer forget    on=ui.click(ForgetBtn)    do= emit dropSave(saving)
+                                                emit forgetText({key: "note"})
 reducer forgotten on=forgetText.ok(_, _)    do= text   := ""
                                                 status := "forgotten"
 reducer forgetFail on=forgetText.err(_, _)  do= status := "storage unavailable"
-reducer clear     on=ui.click(ClearBtn)     do= emit clearAll()
+reducer clear     on=ui.click(ClearBtn)     do= emit dropSave(saving)
+                                                emit clearAll()
 reducer cleared   on=clearAll.ok(_, _)      do= text   := ""
                                                 status := "cleared"
 reducer clearFail on=clearAll.err(_, _)     do= status := "storage unavailable"
@@ -90,6 +97,6 @@ tile App = match load with
     | Unreadable(why) -> column(text("The note could not be read: " + why), StartOverBtn) {pad: "lg", gap: "md"}
 
 app BrowserStorage
-    caps   = [storage.read, storage.write, session.read, session.write]
+    caps   = [storage.read, storage.write, session.read, session.write, http.cancel]
     routes = {"/" -> App}
     init   = []

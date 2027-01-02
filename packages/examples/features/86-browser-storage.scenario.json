@@ -103,6 +103,54 @@
           "status": "cleared"
         }
       }
+    },
+    {
+      "label": "a note forgotten while its save still waits is not saved after all",
+      "do": {
+        "fill": "textarea",
+        "value": "bread"
+      }
+    },
+    {
+      "do": {
+        "clickText": "Forget the note"
+      }
+    },
+    {
+      "do": {
+        "wait": 400
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "text": "",
+          "status": "forgotten"
+        }
+      }
+    },
+    {
+      "label": "nor is one cleared while its save waits",
+      "do": {
+        "fill": "textarea",
+        "value": "bread"
+      }
+    },
+    {
+      "do": {
+        "clickText": "Clear everything stored"
+      }
+    },
+    {
+      "do": {
+        "wait": 400
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "text": "",
+          "status": "cleared"
+        }
+      }
     }
   ]
 }
