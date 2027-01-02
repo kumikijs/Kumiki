@@ -60,7 +60,7 @@ test("a modal that fits stands in the middle, and holds the page where it is", a
   const { x } = (await page.locator("#open-terms").boundingBox()) ?? { x: Number.NaN };
 
   await page.evaluate(() => document.querySelector<HTMLElement>("#open-terms")?.click());
-  const box = await page.locator("[data-kumiki-tile=modal-content]").boundingBox();
+  const box = await page.locator("#terms").boundingBox();
   if (!box) throw new Error("the modal has no box");
   const free = await page.evaluate(() => [
     document.documentElement.clientWidth,
@@ -134,7 +134,7 @@ tile Pick = button(text="pick this one of all there are", id="pick") {style: {wh
 tile App = column(
   text("picked " + picked),
   drawer(
-    box(text("before")) {h: "40px"},
+    box(text("before")) {h: "100px"},
     box(text("menu"), popover(Pick, open=true, placement="${placement}")) {id: "anchor", w: "80px"},
     box(text("after")) {h: "900px"},
     open=true, side="${side}") {w: "100px"})
@@ -156,11 +156,12 @@ app Menu
       const stands = async (): Promise<void> => {
         const { anchor, menu } = await boxes();
         const [across, down] = [menu.x - anchor.x, menu.y - anchor.y];
+        // At the right edge of the window, its right edge lines up instead.
         const at = {
           left: [-menu.width, 0],
           right: [anchor.width, 0],
-          bottom: [0, anchor.height],
-          top: [0, -menu.height],
+          bottom: [anchor.width - menu.width, anchor.height],
+          top: [anchor.width - menu.width, -menu.height],
         }[placement];
         expect(across).toBeCloseTo(at[0] as number, 0);
         expect(down).toBeCloseTo(at[1] as number, 0);
@@ -168,7 +169,7 @@ app Menu
       await stands();
       const { menu } = await boxes();
       expect(menu.width).toBeGreaterThan(100);
-      await page.mouse.click(placement === "left" ? menu.x + 4 : menu.x + 20, menu.y + 8);
+      await page.mouse.click(menu.x + 20, menu.y + 20);
       await expect(page.getByText("picked 1")).toBeVisible();
       await page.locator("[data-kumiki-tile=drawer]").evaluate((el) => {
         el.scrollTop = 30;

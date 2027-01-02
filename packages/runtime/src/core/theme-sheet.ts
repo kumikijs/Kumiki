@@ -26,7 +26,7 @@ const INK = "#1a1a1a";
 const LEGIBLE = 4.5;
 const FADED = 0.75;
 
-const PANELS = ["modal-content", "drawer-content", "popover-content"];
+const PANELS = ["modal", "drawer", "popover"];
 const CONTROLS = ["button", "input", "textarea", "select"];
 
 /** The rules by which the tiles that `within` matches follow `theme`. */
@@ -60,7 +60,7 @@ ${tiles("card", ...PANELS, ...CONTROLS)} { background: ${surface};${native ? ` c
 ${panel}
 ${tiles("card", ...CONTROLS)} { border: 1px solid ${border} }
 ${tiles("card")} { box-shadow: ${text("shadow", "sm") ?? "0 1px 2px rgba(0,0,0,0.08)"} }
-${tiles("modal", "drawer", "popover", ...CONTROLS)} { color: ${fg} }
+${tiles(...PANELS, ...CONTROLS)} { color: ${fg} }
 ${tiles("button")} { border-radius: ${text("radius", "md") ?? "8px"} }
 ${tiles("button")}:hover { filter: brightness(0.97) }
 ${tiles("input", "textarea", "select")} {

@@ -49,8 +49,8 @@ function baseDecls(node: TileNode): StyleDecl[] {
       return [["position", "relative"]];
     case "modal":
     case "drawer":
-    case "popover":
-      return surfaceDecls(node.kind, node.open, node.side);
+      // A browser shows a dialog only once it is open, which a script does.
+      return [["display", "block"]];
     case "divider":
       return node.props?.orientation === "vertical" ? VERTICAL_DIVIDER : [];
     case "editable":
@@ -62,36 +62,6 @@ function baseDecls(node: TileNode): StyleDecl[] {
       // cover.
       return [];
   }
-}
-
-function surfaceDecls(
-  kind: "modal" | "drawer" | "popover",
-  open: boolean | undefined,
-  side: string | undefined,
-): StyleDecl[] {
-  const closed = open === false;
-  if (kind === "modal") {
-    return [
-      ["display", closed ? "none" : "flex"],
-      ["position", "fixed"],
-      ...COVER_PARENT,
-      ["align-items", "safe center"],
-      ["justify-content", "safe center"],
-      ["background", "rgba(0,0,0,0.4)"],
-    ];
-  }
-  // A drawer / popover has no `display` of its own when it is open: the renderer clears the property rather than naming a value, so the element falls back to what the stylesheet computes for it.
-  const hidden: StyleDecl[] = closed ? [["display", "none"]] : [];
-  if (kind === "drawer") {
-    return [
-      ...hidden,
-      ["position", "fixed"],
-      ["top", "0"],
-      ["bottom", "0"],
-      [side === "right" ? "right" : "left", "0"],
-    ];
-  }
-  return hidden;
 }
 
 /** The absolutely-positioned layer an `overlay` wraps each child after the first in. */
@@ -163,16 +133,25 @@ export function collectingRules<T>(render: () => T): { result: T; rules: string 
   }
 }
 
+/** What a closed surface is hidden by, whichever `display` the program gives it. */
+const CLOSED: StyleDecl[] = [["display", "none"]];
+
+const isClosed = (node: TileNode): boolean =>
+  (node.kind === "modal" || node.kind === "drawer" || node.kind === "popover") &&
+  node.open === false;
+
 export function styleAttrs(node: TileNode): Record<string, string | undefined> {
   const { kind, props } = node as { kind: TileNode["kind"]; props?: TileProps };
   const drawn = baseDecls(node);
+  const last = isClosed(node) ? CLOSED : [];
   if (held === undefined) {
     return {
-      style: written([...drawn, ...tileStyleDecls(props, pickBaseValue, kind)]) || undefined,
+      style:
+        written([...drawn, ...tileStyleDecls(props, pickBaseValue, kind), ...last]) || undefined,
     };
   }
   const { own, bands } = tileStyle(props, kind);
-  const style = written([...drawn, ...own]) || undefined;
+  const style = written([...drawn, ...own, ...last]) || undefined;
   if (bands.length === 0) return { style };
   const ready = mapDecls(bands, (decl) => {
     const [property, value] = decl;

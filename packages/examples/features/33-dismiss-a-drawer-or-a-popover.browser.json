@@ -116,28 +116,6 @@
         "state": {
           "filter": false,
           "asked": 3
-        }
-      }
-    },
-    {
-      "do": {
-        "click": "#filter"
-      },
-      "expect": {
-        "state": {
-          "filter": true
-        }
-      }
-    },
-    {
-      "label": "a click outside closes the drawer",
-      "do": {
-        "click": "#log"
-      },
-      "expect": {
-        "state": {
-          "filter": false,
-          "asked": 4
         },
         "noErrors": true
       }

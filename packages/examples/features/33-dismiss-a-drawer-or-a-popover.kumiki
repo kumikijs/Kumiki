@@ -27,7 +27,7 @@ tile Never  = button(text="never pressed")
 
 tile Menu = popover(Sort, open=menu, title="Menu", placement="bottom", onClose=closeMenu) {id: "menu"}
 
-tile Panel = drawer(box(More, Menu), text("Only the new ones", id="hint"),
+tile Panel = drawer(text("Only the new ones", id="hint"), box(More, Menu),
                     open=filter, side="right", title="Filter", onClose=closeFilter) {id: "panel"}
 
 tile App = column(

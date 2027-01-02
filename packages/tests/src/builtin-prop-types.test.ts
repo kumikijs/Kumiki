@@ -59,7 +59,7 @@ describe("written with values of their types, the props render what they say", (
       expect(root.querySelector<HTMLButtonElement>("#save")?.disabled).toBe(true);
 
       root.querySelector<HTMLButtonElement>("#open")?.click();
-      expect(modal()?.style.display).toBe("flex");
+      expect(modal()?.style.display).toBe("block");
     });
   });
 });

@@ -173,7 +173,7 @@ export const BUILTIN_PROP_ROWS = [
   {
     props: ["placement"],
     type: "Text",
-    words: ["top", "bottom", "left", "right"],
+    words: ["top", "bottom", "left", "right"].flatMap((side) => [side, `${side}-end`]),
     tiles: ["tooltip", "popover"],
     readFrom: "call",
   },

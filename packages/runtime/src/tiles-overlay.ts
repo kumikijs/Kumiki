@@ -15,34 +15,52 @@ import {
 } from "./core.ts";
 import { openSurface, startSurface } from "./surfaces.ts";
 
-// A `modal` and a `drawer` scroll by themselves, and the page behind them stays where it is at the end
-// of that.
-const SCROLLS = "overflow: auto; overscroll-behavior: contain";
+const MODAL = '[data-kumiki-tile="modal"]';
+const DRAWER = '[data-kumiki-tile="drawer"]';
+const POPOVER = '[data-kumiki-tile="popover"]';
+const PLACED = `${POPOVER}[data-placement]`;
+/** What a surface draws its title and its children in, which has no box of its own. */
+const CONTENT = '[data-kumiki-tile$="-content"]';
+/** What a popover stands beside: the tile it is written in, or the surface. */
+const ANCHOR = `:where([data-kumiki-tile]:not(${CONTENT}):has(> ${PLACED}), [data-kumiki-tile]:has(> ${CONTENT} > ${PLACED}))`;
 
-// The box a browser draws a `<dialog>` as is undone, and the surface paints its own backdrop. In a
-// drawer, a popover is placed in the window, by the tile it stands in, for the drawer to cut nothing
-// of it off as it scrolls.
-export const SURFACE_CSS: string = asDefaults(`
-:where([data-kumiki-tile="modal"], [data-kumiki-tile="drawer"], [data-kumiki-tile="popover"]) { color: #1a1a1a }
-:where([data-kumiki-tile="modal-content"], [data-kumiki-tile="drawer-content"], [data-kumiki-tile="popover-content"]) { background: #fff }
-:where([data-kumiki-tile="modal"]) { ${SCROLLS}; width: auto; height: auto; max-width: none; max-height: none; margin: 0; border: 0; padding: 0 }
-:where([data-kumiki-tile="modal"])::backdrop { background: none }
-:where([data-kumiki-tile="drawer"]) { ${SCROLLS}; box-sizing: border-box; max-width: 100% }
-:where([data-kumiki-tile]:has(> [data-kumiki-tile="popover"][data-placement])) { position: relative }
-:where([data-kumiki-tile="popover"][data-placement]) { position: absolute; z-index: 1; width: max-content }
-:where([data-kumiki-tile="popover"][data-placement="top"]) { bottom: 100%; left: 0 }
-:where([data-kumiki-tile="popover"][data-placement="bottom"]) { top: 100%; left: 0 }
-:where([data-kumiki-tile="popover"][data-placement="left"]) { right: 100%; top: 0 }
-:where([data-kumiki-tile="popover"][data-placement="right"]) { left: 100%; top: 0 }
+// The middle of the window is no look, which a page would take away with the margin of everything.
+// A dialog that is not over the page, as one that is served or leaves, dims it with a shadow. Where a
+// browser cannot place a popover in the window, it is beside its tile even where it is cut off.
+export const SURFACE_CSS: string = `
+${MODAL} { margin: auto }
+${asDefaults(`
+:where(${MODAL}, ${DRAWER}, ${POPOVER}) { border: 0; background: #fff; color: #1a1a1a; box-shadow: 0 8px 30px rgb(0 0 0 / 0.2) }
+:where(${CONTENT}) { display: contents }
+:where(${CONTENT} > h2) { margin: 0 0 12px }
+${ANCHOR} { position: relative }
+:where(${MODAL}, ${DRAWER}) { position: fixed; inset: 0; z-index: 1; overflow: auto; overscroll-behavior: contain; padding: 24px }
+:where(${MODAL}, ${DRAWER})::backdrop { background: rgb(0 0 0 / 0.4) }
+:where(${MODAL}, ${DRAWER}):not(:modal) { box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.4) }
+:where(${MODAL}) { width: min(32rem, 100% - 32px); height: fit-content; max-width: calc(100% - 32px); max-height: calc(100% - 32px); border-radius: 12px }
+:where(${DRAWER}) { right: auto; width: min(20rem, 85%); height: auto; max-width: 100%; max-height: none; margin: 0 }
+:where(${DRAWER}[data-side="right"]) { right: 0; left: auto }
+:where(${POPOVER}) { padding: 12px; border-radius: 8px }
+:where(${PLACED}) { position: absolute; z-index: 1; width: max-content }
+:where(${POPOVER}[data-placement|="top"]) { bottom: 100%; left: 0 }
+:where(${POPOVER}[data-placement|="bottom"]) { top: 100%; left: 0 }
+:where(${POPOVER}[data-placement|="left"]) { right: 100%; top: 0 }
+:where(${POPOVER}[data-placement|="right"]) { left: 100%; top: 0 }
+:where(${POPOVER}:is([data-placement="top-end"], [data-placement="bottom-end"])) { left: auto; right: 0 }
+:where(${POPOVER}:is([data-placement="left-end"], [data-placement="right-end"])) { top: auto; bottom: 0 }
 @supports (anchor-scope: --kumiki-popover) {
-  :where([data-kumiki-tile="drawer"] [data-kumiki-tile]:has(> [data-kumiki-tile="popover"][data-placement])) { anchor-name: --kumiki-popover; anchor-scope: --kumiki-popover }
-  :where([data-kumiki-tile="drawer"] [data-kumiki-tile="popover"][data-placement]) { position: fixed; position-anchor: --kumiki-popover }
-  :where([data-kumiki-tile="drawer"] [data-kumiki-tile="popover"][data-placement="top"]) { bottom: anchor(top); left: anchor(left) }
-  :where([data-kumiki-tile="drawer"] [data-kumiki-tile="popover"][data-placement="bottom"]) { top: anchor(bottom); left: anchor(left) }
-  :where([data-kumiki-tile="drawer"] [data-kumiki-tile="popover"][data-placement="left"]) { right: anchor(left); top: anchor(top) }
-  :where([data-kumiki-tile="drawer"] [data-kumiki-tile="popover"][data-placement="right"]) { left: anchor(right); top: anchor(top) }
+  ${ANCHOR} { anchor-name: --kumiki-popover; anchor-scope: --kumiki-popover }
+  :where(${PLACED}) { position: fixed; position-anchor: --kumiki-popover; inset: auto; height: auto; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; overscroll-behavior: contain; margin: 0 }
+  :where(${POPOVER}[data-placement|="top"]) { position-area: top span-right; position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline, top span-all, bottom span-all }
+  :where(${POPOVER}[data-placement|="bottom"]) { position-area: bottom span-right; position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline, bottom span-all, top span-all }
+  :where(${POPOVER}[data-placement|="left"]) { position-area: left span-bottom; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline, bottom span-all, top span-all }
+  :where(${POPOVER}[data-placement|="right"]) { position-area: right span-bottom; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline, bottom span-all, top span-all }
+  :where(${POPOVER}[data-placement="top-end"]) { position-area: top span-left }
+  :where(${POPOVER}[data-placement="bottom-end"]) { position-area: bottom span-left }
+  :where(${POPOVER}[data-placement="left-end"]) { position-area: left span-top }
+  :where(${POPOVER}[data-placement="right-end"]) { position-area: right span-top }
 }
-`);
+`)}`;
 
 function applyPlacement(el: HTMLElement, placement: string | undefined): void {
   if (placement) el.dataset.placement = placement;
@@ -151,104 +169,67 @@ export const overlayTiles: TileRenderers = {
   },
 };
 
-function renderSurface(
-  node: TileNode & { kind: "modal" | "drawer" | "popover" },
-  ctx: TileCtx,
-): HTMLElement {
+type SurfaceNode = TileNode & { kind: "modal" | "drawer" | "popover" };
+
+function renderSurface(node: SurfaceNode, ctx: TileCtx): HTMLElement {
   ensureStyleNode("kumiki-surfaces", SURFACE_CSS);
-  const wrap = document.createElement(node.kind === "modal" ? "dialog" : "div");
-  wrap.dataset.kumikiTile = node.kind;
-  if (node.kind === "modal") {
-    wrap.setAttribute("role", "dialog");
+  const el = document.createElement(node.kind === "popover" ? "div" : "dialog");
+  el.dataset.kumikiTile = node.kind;
+  if (node.kind !== "popover") {
+    el.setAttribute("role", "dialog");
     // For the focus where nothing in it takes any.
-    wrap.tabIndex = -1;
+    el.tabIndex = -1;
   }
-  startSurface(wrap, () => closingOf(wrap));
-  applySurfaceLabel(wrap, node.title);
-  applySurfaceOpen(wrap, node.kind, node.open);
-  if (node.kind === "modal") {
-    wrap.style.position = "fixed";
-    coverParent(wrap);
-    // What is larger than the window starts at its edge, where scrolling reaches all of it.
-    wrap.style.alignItems = "safe center";
-    wrap.style.justifyContent = "safe center";
-    wrap.style.background = "rgba(0,0,0,0.4)";
-  } else if (node.kind === "drawer") {
-    wrap.style.position = "fixed";
-    wrap.style.top = "0";
-    wrap.style.bottom = "0";
-    wrap.style[node.side === "right" ? "right" : "left"] = "0";
-  } else {
-    applyPlacement(wrap, node.placement);
-  }
-  SURFACE_STATE.set(wrap, surfaceHandlers(node));
-  seatChildren(wrap, SURFACE_SEATS);
-  const inner = document.createElement("div");
-  inner.dataset.kumikiTile = `${node.kind}-content`;
-  if (node.title) {
-    const h = document.createElement("h2");
-    h.textContent = node.title;
-    inner.appendChild(h);
-  }
-  appendChildren(inner, node.children, ctx);
-  wrap.appendChild(inner);
-  return wrap;
+  seatChildren(el, SURFACE_SEATS);
+  const content = document.createElement("div");
+  content.dataset.kumikiTile = `${node.kind}-content`;
+  appendChildren(content, node.children, ctx);
+  el.appendChild(content);
+  startSurface(el, () => closingOf(el));
+  drawSurface(el, content, node);
+  return el;
 }
 
-function applySurfaceLabel(wrap: HTMLElement, title: string | undefined): void {
-  if (title) wrap.setAttribute("aria-label", title);
-  else wrap.removeAttribute("aria-label");
+/** Has the surface show what `node` says of it, apart from its children. */
+function drawSurface(el: HTMLElement, content: Element, node: SurfaceNode): void {
+  const { title, placement } = node;
+  if (title) el.setAttribute("aria-label", title);
+  else el.removeAttribute("aria-label");
+  if (node.side === "right") el.dataset.side = "right";
+  else delete el.dataset.side;
+  applyPlacement(el, placement);
+  if (!placement) el.removeAttribute("popover");
+  drawTitle(content, title);
+  SURFACE_STATE.set(el, surfaceHandlers(node));
+  drawDisplay(el, node);
+  openSurface(el, node.open !== false);
 }
 
-/** Apply the open/closed `display` flip. Split out so both create and patch use one source of truth. */
-function applySurfaceOpen(
-  wrap: HTMLElement,
-  kind: "modal" | "drawer" | "popover",
-  open: boolean | undefined,
-): void {
-  if (kind === "modal") {
-    wrap.style.display = open === false ? "none" : "flex";
-  } else if (open === false) {
-    wrap.style.display = "none";
-  } else {
-    wrap.style.display = "";
-  }
-  openSurface(wrap, open !== false);
+/** Hides the surface while it is closed, whichever `display` the program gives it. */
+function drawDisplay(el: HTMLElement, { kind, props, open }: SurfaceNode): void {
+  const { style } = el;
+  style.display = "";
+  writeTileStyle(el, props, kind);
+  if (open === false) style.display = "none";
+  // A browser shows a dialog only once it is open, which one that leaves the page is not.
+  else if (kind !== "popover" && !style.display) style.display = "block";
 }
 
-function reconcileSurfaceTitle(inner: HTMLElement, title: string | undefined): void {
-  const firstChild = inner.firstElementChild;
-  const currentH = firstChild && firstChild.tagName === "H2" ? (firstChild as HTMLElement) : null;
-  if (title != null) {
-    if (currentH) {
-      if (currentH.textContent !== title) currentH.textContent = title;
-    } else {
-      const h = document.createElement("h2");
-      h.textContent = title;
-      inner.insertBefore(h, inner.firstChild);
-    }
-  } else if (currentH) {
-    inner.removeChild(currentH);
+function drawTitle(content: Element, title: string | undefined): void {
+  const first = content.firstElementChild;
+  const drawn = first?.matches("h2:not([data-kumiki-tile])") ? first : undefined;
+  if (!title) {
+    drawn?.remove();
+    return;
   }
+  const heading = drawn ?? document.createElement("h2");
+  if (heading.textContent !== title) heading.textContent = title;
+  if (!drawn) content.prepend(heading);
 }
 
-function patchSurface(
-  el: HTMLElement,
-  oldNode: TileNode & { kind: "modal" | "drawer" | "popover" },
-  newNode: TileNode & { kind: "modal" | "drawer" | "popover" },
-): void {
-  const wrap = el;
-  if (oldNode.open !== newNode.open) applySurfaceOpen(wrap, newNode.kind, newNode.open);
-  if (newNode.kind === "drawer" && oldNode.side !== newNode.side) {
-    wrap.style.left = "";
-    wrap.style.right = "";
-    wrap.style[newNode.side === "right" ? "right" : "left"] = "0";
-  }
-  if (newNode.kind === "popover") applyPlacement(wrap, newNode.placement);
-  applySurfaceLabel(wrap, newNode.title);
-  const inner = wrap.firstElementChild as HTMLElement | null;
-  if (inner) reconcileSurfaceTitle(inner, newNode.title);
-  SURFACE_STATE.set(wrap, surfaceHandlers(newNode));
+function patchSurface(el: HTMLElement, _before: SurfaceNode, node: SurfaceNode): void {
+  const content = el.firstElementChild;
+  if (content) drawSurface(el, content, node);
 }
 
 export const overlayPatchers: TilePatchers = {

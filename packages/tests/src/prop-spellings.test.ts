@@ -119,7 +119,7 @@ const rows: Row[] = [
     name: "drawer side",
     arg: 'drawer(text("m"), side="right")',
     block: 'drawer(text("m")) {side: "right"}',
-    claim: (root) => expect(find(root, tile("drawer")).style.right).toMatch(/^0(px)?$/),
+    claim: (root) => expect(find(root, tile("drawer")).dataset.side).toBe("right"),
   },
   {
     name: "tooltip text and placement",
@@ -553,7 +553,7 @@ describe("the props-in-the-block example", () => {
       expect(find(root, "#steps").tagName).toBe("OL");
       find(root, "#show").click();
       await tick(0);
-      expect(find(root, "#note").style.display).toBe("flex");
+      expect(find(root, "#note").style.display).toBe("block");
       find(root, "#hide").click();
       await tick(0);
       expect(find(root, "#note").style.display).toBe("none");

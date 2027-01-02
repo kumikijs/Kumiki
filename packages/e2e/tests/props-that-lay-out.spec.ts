@@ -271,7 +271,7 @@ test("a class of the author's own wins over what a placed popover is laid out wi
   await expect(page.locator(".bar")).toHaveCSS("position", "sticky");
   await expect(page.locator(".menu")).toHaveCSS("width", "300px");
   await expect(page.locator(".menu")).toHaveCSS("z-index", "50");
-  await expect(page.locator(".menu")).toHaveCSS("position", "absolute");
+  await expect(page.locator(".menu")).toHaveCSS("position", "fixed");
 });
 
 test("the tab is called what the page shown is, through Back too", async ({ page }) => {

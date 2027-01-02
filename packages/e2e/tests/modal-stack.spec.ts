@@ -418,7 +418,7 @@ tile Back = button(text="back", id="back")
   expect(await focused(page)).toBe("hide");
 });
 
-test("a modal takes the box a class gives it, and has none of its own", async ({ page }) => {
+test("a modal takes the box a class gives it over its own", async ({ page }) => {
   await open(
     page,
     app(
@@ -432,10 +432,10 @@ tile Flip = button(text="flip", id="flip")
   const modal = page.locator("#m");
   await expect(modal).toHaveCSS("width", "300px");
   await page.click("#flip");
-  await expect(modal).toHaveCSS("width", `${page.viewportSize()?.width}px`);
-  await expect(modal).toHaveCSS("padding-left", "0px");
-  await page.addStyleTag({ content: ".sheet { padding: 24px; border: 2px solid red }" });
+  await expect(modal).toHaveCSS("width", "512px");
   await expect(modal).toHaveCSS("padding-left", "24px");
+  await page.addStyleTag({ content: ".sheet { padding: 30px; border: 2px solid red }" });
+  await expect(modal).toHaveCSS("padding-left", "30px");
   await expect(modal).toHaveCSS("border-top-width", "2px");
 });
 

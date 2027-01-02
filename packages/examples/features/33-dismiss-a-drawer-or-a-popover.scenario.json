@@ -130,9 +130,9 @@
       }
     },
     {
-      "label": "a click outside closes the drawer",
+      "label": "a click on its backdrop closes the drawer",
       "do": {
-        "click": "#log"
+        "click": "#panel"
       },
       "expect": {
         "state": {

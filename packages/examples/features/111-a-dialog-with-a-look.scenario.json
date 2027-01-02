@@ -1,0 +1,23 @@
+{
+  "steps": [
+    {
+      "label": "the dialog opens",
+      "do": { "click": "#ask" },
+      "expect": { "noErrors": true, "state": { "asking": true } }
+    },
+    {
+      "label": "cancel leaves the file",
+      "do": { "click": "#cancel" },
+      "expect": { "state": { "asking": false, "deleted": false } }
+    },
+    { "label": "it opens again", "do": { "click": "#ask" } },
+    {
+      "label": "delete takes the file and closes the dialog",
+      "do": { "click": "#delete" },
+      "expect": {
+        "state": { "asking": false, "deleted": true },
+        "domIncludes": "The file is gone."
+      }
+    }
+  ]
+}

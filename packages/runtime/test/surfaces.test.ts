@@ -83,10 +83,13 @@ function press(key: string, init: KeyboardEventInit = {}): KeyboardEvent {
   return event;
 }
 
-describe("a modal", () => {
+describe.each(["modal", "drawer"] as const)("a %s", (kind) => {
+  const dialogOf = (id: string, children: TileNode[], props: Surface): TileNode =>
+    surface(kind, id, children, props);
+
   it("is a dialog that is modal while it is open", async () => {
     let open = false;
-    const redraw = await show(() => [modal("m", [button("in")], { open })]);
+    const redraw = await show(() => [dialogOf("m", [button("in")], { open })]);
     expect(dialog("m").tagName).toBe("DIALOG");
     expect(dialog("m").open).toBe(false);
     open = true;
@@ -101,13 +104,13 @@ describe("a modal", () => {
     ["its first control", [button("off", { disabled: true }), button("in")], "in"],
     ["itself, where nothing in it takes the focus", [button("off", { disabled: true })], "m"],
   ])("gives the focus to %s", async (_, children, id) => {
-    await show(() => [modal("m", children, { open: true })]);
+    await show(() => [dialogOf("m", children, { open: true })]);
     expect(focused()).toBe(id);
   });
 
   it.each([
-    ["it is closed", (open: boolean) => [modal("m", [button("in")], { open })]],
-    ["it is gone", (open: boolean) => (open ? [modal("m", [button("in")], {})] : [])],
+    ["it is closed", (open: boolean) => [dialogOf("m", [button("in")], { open })]],
+    ["it is gone", (open: boolean) => (open ? [dialogOf("m", [button("in")], {})] : [])],
   ])("gives the focus back when %s", async (_, drawn) => {
     let open = false;
     const redraw = await show(() => [
@@ -129,7 +132,7 @@ describe("a modal", () => {
     let open = false;
     const redraw = await show(() => [
       { kind: open ? "row" : "column", children: [button("opener")] } as TileNode,
-      modal("m", [button("in")], { open }),
+      dialogOf("m", [button("in")], { open }),
     ]);
     focus("opener");
     open = true;
@@ -141,7 +144,7 @@ describe("a modal", () => {
 
   it("gives the focus to nothing when nothing had it, though something had the time before", async () => {
     let open = false;
-    const redraw = await show(() => [button("opener"), modal("m", [button("in")], { open })]);
+    const redraw = await show(() => [button("opener"), dialogOf("m", [button("in")], { open })]);
     focus("opener");
     for (const back of ["opener", ""]) {
       open = true;
@@ -158,7 +161,7 @@ describe("a modal", () => {
     let step: "before" | "open" | "after" = "before";
     const redraw = await show(() => [
       button("opener"),
-      modal("m", [button("in")], { open: step === "open" }),
+      dialogOf("m", [button("in")], { open: step === "open" }),
       { kind: "input", id: "next", props: { auto_focus: step === "after" } },
     ]);
     focus("opener");
@@ -173,7 +176,7 @@ describe("a modal", () => {
     let shown: string | undefined;
     const redraw = await show(() => [
       button("opener"),
-      ...(shown ? [modal(shown, [button("in")], { key: shown })] : []),
+      ...(shown ? [dialogOf(shown, [button("in")], { key: shown })] : []),
     ]);
     focus("opener");
     for (const id of ["one", "two", undefined]) {
@@ -186,7 +189,7 @@ describe("a modal", () => {
   it("is up only while what it stands in is shown", async () => {
     let open = false;
     const redraw = await show(() => [
-      modal("outer", [button("a"), modal("inner", [button("b")], { open: true })], { open }),
+      dialogOf("outer", [button("a"), dialogOf("inner", [button("b")], { open: true })], { open }),
     ]);
     expect(dialog("inner").open).toBe(false);
     open = true;
@@ -199,7 +202,7 @@ describe("a modal", () => {
   });
 });
 
-describe("the page behind a modal", () => {
+describe.each(["modal", "drawer"] as const)("the page behind a %s", (kind) => {
   afterEach(() => {
     document.documentElement.removeAttribute("style");
     document.body.removeAttribute("style");
@@ -213,7 +216,7 @@ describe("the page behind a modal", () => {
     const scroller = control(document, held);
     let shown: string[] = [];
     const redraw = await show(() =>
-      ["one", "two"].map((id) => modal(id, [button(id)], { open: shown.includes(id) })),
+      ["one", "two"].map((id) => surface(kind, id, [button(id)], { open: shown.includes(id) })),
     );
     for (const [ids, now] of [
       [["one"], "hidden"],
@@ -227,13 +230,13 @@ describe("the page behind a modal", () => {
     }
   });
 
-  it("scrolls again when the modal goes with the app, and scrolls beside a drawer", async () => {
-    await show(() => [modal("m", [button("a")], {})]);
+  it("scrolls again when that goes with the app, and scrolls beside a popover", async () => {
+    await show(() => [surface(kind, "m", [button("a")], {})]);
     expect(document.body.style.overflow).toBe("hidden");
     dispose();
     await settled();
     expect(document.body.style.overflow).toBe("");
-    await show(() => [surface("drawer", "d", [button("b")], {})]);
+    await show(() => [surface("popover", "p", [button("b")], {})]);
     expect(document.body.style.overflow).toBe("");
   });
 });
@@ -410,15 +413,20 @@ describe("a confirm", () => {
   });
 });
 
-describe.each(["drawer", "popover"] as const)("a %s", (kind) => {
+describe("a popover", () => {
   const page = (open: boolean, onClose: (() => void) | undefined, opener = {}): TileNode[] => [
     button("opener", opener),
     { kind: "text", text: "beside", props: { id: "beside" } },
-    surface(kind, "s", [{ kind: "text", text: "in it", props: { id: "text" } }, button("in")], {
-      open,
-      title: "Title",
-      ...(onClose ? { onClose } : {}),
-    }),
+    surface(
+      "popover",
+      "s",
+      [{ kind: "text", text: "in it", props: { id: "text" } }, button("in")],
+      {
+        open,
+        title: "Title",
+        ...(onClose ? { onClose } : {}),
+      },
+    ),
   ];
 
   it.each<[what: string, times: number, act: () => void]>([
@@ -505,7 +513,7 @@ describe("surfaces open together", () => {
 
   it("ask only the one that opened last on Escape", async () => {
     const asked: string[] = [];
-    await show(() => drawn(asked, ["drawer", "a"], ["popover", "b"]));
+    await show(() => drawn(asked, ["popover", "a"], ["popover", "b"]));
     press("Escape");
     expect(asked).toEqual(["b"]);
   });
@@ -519,7 +527,7 @@ describe("surfaces open together", () => {
 
   it("ask each that the click is outside of", async () => {
     const asked: string[] = [];
-    await show(() => drawn(asked, ["drawer", "a", drawn(asked, ["popover", "b"])]));
+    await show(() => drawn(asked, ["popover", "a", drawn(asked, ["popover", "b"])]));
     control(root, "#in-b").click();
     expect(asked).toEqual([]);
     control(root, "#in-a").click();
@@ -530,7 +538,9 @@ describe("surfaces open together", () => {
 
   it("ask nothing of what a modal is over", async () => {
     const asked: string[] = [];
-    await show(() => drawn(asked, ["drawer", "a"], ["modal", "m", drawn(asked, ["popover", "p"])]));
+    await show(() =>
+      drawn(asked, ["popover", "a"], ["modal", "m", drawn(asked, ["popover", "p"])]),
+    );
     control(root, "#in-m").click();
     expect(asked).toEqual(["p"]);
     // The backdrop, which asks for the popover on it alone.
@@ -540,10 +550,27 @@ describe("surfaces open together", () => {
 
   it("ask a modal on a click on its backdrop, unless the press began in it", async () => {
     const asked: string[] = [];
-    await show(() => drawn(asked, ["drawer", "a"], ["modal", "m"]));
+    await show(() => drawn(asked, ["popover", "a"], ["modal", "m"]));
     control(root, "#m").click();
     expect(asked).toEqual(["m"]);
     drag("#in-m", "#m");
     expect(asked).toEqual(["m"]);
+  });
+
+  it.each([
+    ["modal", "on the space around what it holds", { clientX: 110, clientY: 110 }, []],
+    ["modal", "beside it", { clientX: 90, clientY: 110 }, ["d"]],
+    ["drawer", "on the space around what it holds", { clientX: 299, clientY: 199 }, []],
+    ["drawer", "under it", { clientX: 110, clientY: 210 }, ["d"]],
+  ] as const)("ask a %s on a press %s, as its backdrop alone is outside: %j", async (kind, _, at, due) => {
+    const asked: string[] = [];
+    await show(() => drawn(asked, [kind, "d"]));
+    const el = dialog("d");
+    el.getBoundingClientRect = () => new DOMRect(100, 100, 200, 100);
+    for (const type of ["pointerdown", "pointerup"]) {
+      el.dispatchEvent(new PointerEvent(type, { bubbles: true, ...at }));
+    }
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1, ...at }));
+    expect(asked).toEqual(due);
   });
 });

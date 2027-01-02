@@ -57,6 +57,7 @@ The numbers run by topic, and the [playground](../../../docs/guide/playground.md
 | [29-markdown](./29-markdown.kumiki) | `markdown` |
 | [30-loading-list-and-menu](./30-loading-list-and-menu.kumiki) | `skeleton`, `scroll` and a placed `popover` |
 | [31-toast-stack](./31-toast-stack.kumiki) | toasts: how long they stay, and dismissing them |
+| [111-a-dialog-with-a-look](./111-a-dialog-with-a-look.kumiki) | a `modal` with a size, a color and a padding of its own |
 | [32-modal-holds-the-focus](./32-modal-holds-the-focus.kumiki) | a `modal` and the focus in it |
 | [33-dismiss-a-drawer-or-a-popover](./33-dismiss-a-drawer-or-a-popover.kumiki) | closing a `drawer` or a `popover` with Escape or a click outside |
 | [34-existing-dom-contract](./34-existing-dom-contract.kumiki) | elements and `data-*` attributes another stylesheet expects |

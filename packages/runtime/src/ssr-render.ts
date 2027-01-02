@@ -351,16 +351,17 @@ export function renderTileToString(node: TileNode): string {
         `<div data-kumiki-tile="${node.kind}-content">` +
         `${title === undefined ? "" : `<h2>${escapeText(String(title))}</h2>`}` +
         `${renderChildren(node.children)}</div>`;
-      const isModal = node.kind === "modal";
+      const isDialog = node.kind !== "popover";
       return el(
         node,
-        isModal ? "dialog" : "div",
+        isDialog ? "dialog" : "div",
         {
           "data-kumiki-tile": node.kind,
-          role: isModal ? "dialog" : undefined,
-          tabindex: isModal ? -1 : undefined,
+          role: isDialog ? "dialog" : undefined,
+          tabindex: isDialog ? -1 : undefined,
           "aria-label": title,
-          "data-placement": node.kind === "popover" ? stringAttr(node.placement) : undefined,
+          "data-side": node.side === "right" ? "right" : undefined,
+          "data-placement": stringAttr(node.placement),
         },
         inner,
       );
