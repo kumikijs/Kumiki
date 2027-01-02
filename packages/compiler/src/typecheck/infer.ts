@@ -460,7 +460,7 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
         e.items.map((it) => inferType(it, sym, ctx)),
         sym,
       );
-      return container("List", [elem ?? unknownType(e.pos)], e.pos);
+      return container(e.asSet ? "Set" : "List", [elem ?? unknownType(e.pos)], e.pos);
     }
     case "TupleLit":
       return container(
@@ -803,14 +803,11 @@ export function commonType(types: (TypeExpr | null)[], sym: SymbolTable): TypeEx
   return common === null || common === "none" ? null : noteJoin(common, types, sym);
 }
 
-/**
- * The first of `types` that shares no type with the ones before it, and what those share; null
- * where they all share one, or where that is not decided.
- */
-export function firstApart(
-  types: readonly (TypeExpr | null)[],
-  sym: SymbolTable,
-): { at: number; before: TypeExpr } | null {
+/** Where a type shares none with the ones before it, and what those share. */
+export type Apart = { readonly at: number; readonly before: TypeExpr };
+
+/** The first of `types` apart from the others, or null where they all share one or it is undecided. */
+export function firstApart(types: readonly (TypeExpr | null)[], sym: SymbolTable): Apart | null {
   if (sharedType(types, sym) !== "none") return null;
   let [shares, apart] = [1, types.length];
   while (apart - shares > 1) {

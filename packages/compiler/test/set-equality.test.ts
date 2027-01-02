@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { summariesOf } from "./helpers/diagnostics.ts";
+import { apartMessage, summariesOf } from "./helpers/diagnostics.ts";
 import { loadApp, type ReducerShape } from "./helpers/module.ts";
 import { withReducer } from "./helpers/programs.ts";
 
@@ -72,6 +72,24 @@ describe("a Set compared with a value that is a List", () => {
 
   it("takes the List as a Set", () => {
     expect(compared("one == xs.to-set")).toEqual([]);
+  });
+});
+
+describe("a list literal beside a Set in one value", () => {
+  it.each([
+    ["a branch", "(if b then [3, 3] else one).size"],
+    ["an arm", "(match some with | Some(_) -> [3, 3] | None -> one).size"],
+    ["a List's item", "[[3, 3], one, [4, 4]][2].size"],
+    ["a Map's value", '{("a"): one, ("b"): [3, 3]}["b"].size'],
+    ["a field", "(if b then {s: [3, 3]} else {s: one}).s.size"],
+  ])("is a Set as %s", async (_what, size) => {
+    expect(await answers(`${size} == 1`)).toEqual([true]);
+  });
+
+  it("does not make a List beside them one", () => {
+    expect(summariesOf(withReducer(DEFS, "let v = [[3], one, xs]; b := false"))).toEqual([
+      `E0201 ${apartMessage("Set(Int)", "List(Int)", "item", 2)}`,
+    ]);
   });
 });
 

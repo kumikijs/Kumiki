@@ -176,10 +176,9 @@ describe("a tile that changes between a map and one value", () => {
       withApp(`slot step : Int = 0
 tile Next = button(text="next")
 reducer next on=ui.click(Next) do= step := step + 1
-fn gapAt(step: Int) = if step == 1 then {base: "md", md: "xl"} else "sm"
 tile App = column(
     Next,
-    row(text("a")) {gap: gapAt(step), hidden: step == 2, id: "it"})`),
+    row(text("a")) {gap: if step == 1 then {base: "md", md: "xl"} else "sm", hidden: step == 2, id: "it"})`),
     );
     const now = () => [
       ...across(root, "#it", "gap", [400, 800]),

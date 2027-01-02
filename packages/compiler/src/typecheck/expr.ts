@@ -90,6 +90,7 @@ import {
 } from "./fold-place.ts";
 import { fragmentAnswerType, withAnyT } from "./fragment-answer.ts";
 import {
+  type Apart,
   arithmeticResult,
   commonType,
   firstApart,
@@ -1061,14 +1062,30 @@ function untypedFoldInit({ pos, of }: Undecided): KumikiError {
   };
 }
 
+/**
+ * The types of the operands of `e`. In a comparison a list literal is read by the other operand's
+ * type, and an operand whose parts that leaves apart keeps the type it had without it.
+ */
+function operandTypes(
+  e: Expr & { kind: "BinOp" },
+  sym: SymbolTable,
+  ctx: Ctx,
+): [TypeExpr | null, TypeExpr | null] {
+  const lt = inferType(e.lhs, sym, ctx);
+  const rt = inferType(e.rhs, sym, ctx);
+  if (!EQUALITY_OPS.has(e.op)) return [lt, rt];
+  const beside = (side: Expr, own: TypeExpr | null, other: TypeExpr | null) =>
+    readSetLiterals(side, other, sym) ? (inferType(side, sym, ctx) ?? own) : own;
+  return [beside(e.lhs, lt, rt), beside(e.rhs, rt, lt)];
+}
+
 function checkBinOpOperands(
   e: Expr & { kind: "BinOp" },
   sym: SymbolTable,
   errors: KumikiError[],
   ctx: Ctx,
 ): void {
-  const lt = inferType(e.lhs, sym, ctx);
-  const rt = inferType(e.rhs, sym, ctx);
+  const [lt, rt] = operandTypes(e, sym, ctx);
   const sides = [
     [lt, e.lhs],
     [rt, e.rhs],
@@ -1147,9 +1164,7 @@ function checkBinOpOperands(
       incomparable(`: ${noEquality(holder, held)}`);
       return;
     }
-    readSetLiterals(e.lhs, rt, sym);
-    readSetLiterals(e.rhs, lt, sym);
-    if (isSetBesideList([e.lhs, lt], [e.rhs, rt], sym)) {
+    if (isSetBesideList(lt, rt, sym)) {
       incomparable(": a Set is equal to no List — compare it with the List's .to-set");
       return;
     }
@@ -1288,10 +1303,31 @@ function writtenParts(e: Expr): readonly Expr[] | null {
   }
 }
 
-type Part = { type: TypeExpr | null; pos: Pos };
+/** One of the values an expression may have or holds, in the scope it is read in. */
+type Part = { value: Expr; ctx: Ctx; type: TypeExpr | null };
 
-const partsOf = (exprs: readonly Expr[], sym: SymbolTable, ctx: Ctx): Part[] =>
-  exprs.map((e) => ({ type: inferType(e, sym, ctx), pos: e.pos }));
+const partsOf = (values: readonly Expr[], sym: SymbolTable, ctx: Ctx): Part[] =>
+  values.map((value) => ({ value, ctx, type: inferType(value, sym, ctx) }));
+
+/**
+ * The first of `parts` that shares no type with the ones before it, once a list literal written
+ * where another part has a Set is read as a Set.
+ */
+function partApart(parts: readonly Part[], sym: SymbolTable): Apart | null {
+  const types = parts.map((p) => p.type);
+  const apart = firstApart(types, sym);
+  if (apart === null) return null;
+  const beside = [apart.before, types[apart.at] ?? null];
+  let changed = false;
+  for (const part of parts) {
+    for (const type of beside) {
+      if (!readSetLiterals(part.value, type, sym)) continue;
+      part.type = inferType(part.value, sym, part.ctx);
+      changed = true;
+    }
+  }
+  return changed ? partApart(parts, sym) : apart;
+}
 
 const PARTS_NAMED = {
   arm: ["arm", "arms"],
@@ -1313,9 +1349,8 @@ function checkJoined(
   sym: SymbolTable,
   errors: KumikiError[],
 ): void {
-  const types = parts.map((p) => p.type);
-  const apart = sym.readApart.has(whole) ? null : firstApart(types, sym);
-  const part = apart === null ? undefined : parts[apart.at];
+  const apart = partApart(parts, sym);
+  const part = apart === null || sym.readApart.has(whole) ? undefined : parts[apart.at];
   if (apart !== null && part?.type) {
     const [one, several] = PARTS_NAMED[named];
     const report: KumikiError = {
@@ -1324,7 +1359,7 @@ function checkJoined(
       message:
         `Expected ${typeToString(apart.before)}, the type of the ${apart.at === 1 ? one : several} ` +
         `before it, but got ${typeToString(part.type)}: where no type is declared, ${several} share one`,
-      pos: part.pos,
+      pos: part.value.pos,
     };
     errors.push(report);
     sym.joinReports.set(report, whole);
@@ -1332,11 +1367,12 @@ function checkJoined(
     return;
   }
   const [first, ...others] = parts;
+  const types = parts.map((p) => p.type);
   if (!first?.type || commonType(types, sym) === null) return;
-  for (const { type, pos } of others) {
+  for (const { type, value } of others) {
     if (type === null) continue;
     const from = errors.length;
-    fits(type, first.type, pos, sym, errors);
+    fits(type, first.type, value.pos, sym, errors);
     for (const report of errors.slice(from)) sym.joinReports.set(report, whole);
   }
 }
