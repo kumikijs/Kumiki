@@ -177,6 +177,10 @@ Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` exp
 - **One write per path shape per reducer** (`E0601`). Chain instead of writing a slot twice:
   `tasks := tasks.remove(id).filter(pred)`. `tasks[id].status` and `tasks[id].updatedAt` are
   different shapes and may both be written.
+- **Indentation ends nothing** (`W0239`). In a reducer, the body of an `if`, an `else`, a `for` or an
+  arm takes every statement after it, the ones on lines of their own too, up to the next `|`, `else`
+  or `}`. Put it in braces when more follows:
+  `if n > 9 then { n := 0 }`, then `saved := true` on the next line.
 - **A member belongs to the receivers the stdlib lists it for** (`E0108`): a `List` has
   `.length`, a `Map` / `Set` has `.size`; `.toggle` is on `Set` only. Convert first
   (`st.to-list.map(…)`). A union of your own has `.show`, `.is-some` / `.is-none` / `.is-ok` /

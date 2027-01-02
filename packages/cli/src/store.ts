@@ -114,7 +114,7 @@ export function lineSpan(text: string, line: number): { start: number; end: numb
   return { start, end: text[nl - 1] === "\r" ? nl - 1 : nl };
 }
 
-function lineBreakOf(text: string): string {
+export function lineBreakOf(text: string): string {
   return LINE_BREAK.exec(text)?.[0] ?? "\n";
 }
 
@@ -198,7 +198,7 @@ function samePos(a: Pos, b: Pos): boolean {
 }
 
 /** How many characters of `source`, from `at`, the token `t` there takes. */
-function tokenLength(source: string, at: number, t: Token): number {
+export function tokenLength(source: string, at: number, t: Token): number {
   switch (t.kind) {
     case "num":
       return t.raw.length;

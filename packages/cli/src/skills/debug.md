@@ -69,6 +69,8 @@ repair. Read what it writes: it is a start for you to fill in, not an answer.
   arm to fill in at every `match` on that union.
 - `kumiki fix app.kumiki W0219 --apply`: the brackets that close off an inner `match`, which
   otherwise takes the arm written for the outer one.
+- `kumiki fix app.kumiki W0239 --apply`: the braces that end an `if`, a `for` or a `match` before a
+  statement laid out after it. Without them the statement runs only as a part of it.
 - `kumiki fix app.kumiki W0236 --apply`: the `decode: Decoder.Json(T)` an HTTP request has none of,
   `T` being what `out=` declares. Without it the answer is taken for a `T` whatever the server sent.
 

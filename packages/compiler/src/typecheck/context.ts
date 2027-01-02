@@ -46,6 +46,8 @@ export type KumikiError = {
    * off before the arm, in braces or in parentheses, unless it is one of tiles, which nothing does.
    */
   openMatch?: { readonly pos: Pos; readonly form: "statement" | "value" | "tile" };
+  /** W0239 only: how many tokens the body that takes the statement has before it. */
+  bodyTokens?: number;
   unrendered?: "positional" | "text-prop" | "text-shadowed" | "positional-bound" | "text-bound";
   /**
    * E0103 only: the kind of nested scope that declared the name and ended before this read;
@@ -123,7 +125,7 @@ type JsonFields<T extends { [K in keyof T]: string | number | boolean | readonly
  * from the field `kumiki fix` reads rather than from the message's wording.
  */
 export type JsonDiagnostic = JsonFields<
-  Omit<KumikiError, "pos" | "namePos" | "openMatch" | "severity">
+  Omit<KumikiError, "pos" | "namePos" | "openMatch" | "bodyTokens" | "severity">
 > & {
   /** The file, from the program's directory, when the program is several; `line` is then its line. */
   file?: string;
@@ -133,7 +135,7 @@ export type JsonDiagnostic = JsonFields<
 };
 
 export function toJsonDiagnostic(e: KumikiError): JsonDiagnostic {
-  const { pos, namePos: _, openMatch: __, severity = "error", ...fields } = e;
+  const { pos, namePos: _, openMatch: __, bodyTokens: ___, severity = "error", ...fields } = e;
   const { file, line } = pos;
   return {
     ...fields,

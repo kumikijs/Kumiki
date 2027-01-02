@@ -49,6 +49,7 @@ import { nestedScopes } from "./nested-scopes.ts";
 import { armPatterns, checkMatchedType } from "./patterns.ts";
 import { triggerBinds, unfilledBinds } from "./payload-binds.ts";
 import { refusedLiterals } from "./refused-literal.ts";
+import { misleadingLayout } from "./statement-layout.ts";
 import { namedByHandler } from "./tile-collect.ts";
 import { undefinedSelector } from "./undefined-name.ts";
 
@@ -202,6 +203,7 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
 
   const writtenRoots = new Set<string>();
   for (const stmt of r.do) checkStmt(stmt, sym, errors, ctx, writtenRoots);
+  for (const past of r.laidOutPast ?? []) errors.push(misleadingLayout(past));
 }
 
 // The routed tile is lowered as its own route target, outside the tile that holds the outlet,

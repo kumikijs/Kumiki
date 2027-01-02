@@ -1,7 +1,17 @@
-import type { EventPattern, Expr, Lvalue, NamedRef, Pos, Statement, Token } from "../ast.ts";
+import type {
+  EventPattern,
+  Expr,
+  Lvalue,
+  NamedRef,
+  Pos,
+  Statement,
+  StatementPart,
+  Token,
+} from "../ast.ts";
 import { HEAD_EVENTS, isOneOf, ROUTE_EVENTS, TILE_EVENTS, UI_EVENTS } from "../event-names.ts";
 import { opensDefinition } from "../mistakes.ts";
 import { ExpressionParser } from "./expressions.ts";
+import { StatementLayout } from "./statement-layout.ts";
 import { ParseError } from "./token-stream.ts";
 
 type NameToken = Extract<Token, { kind: "ident" | "kw" }>;
@@ -18,6 +28,8 @@ const EVENT_TYPE_FORMS =
   'or `route.<event>("<pattern>")`';
 
 export class StatementParser extends ExpressionParser {
+  protected readonly layout = new StatementLayout(this.tokens);
+
   protected statementLookahead(): boolean {
     if (
       this.matchOp("{") ||
@@ -210,8 +222,10 @@ export class StatementParser extends ExpressionParser {
   protected parseStatements(): Statement[] {
     const out: Statement[] = [this.parseStatement()];
     while (this.matchOp(";") || this.statementLookahead()) {
+      const after = this.i;
       if (this.matchOp(";")) this.next();
       if (this.endsBody()) break;
+      this.layout.statementAt(this.i, after);
       out.push(this.parseStatement());
     }
     return out;
@@ -228,6 +242,7 @@ export class StatementParser extends ExpressionParser {
   }
 
   protected parseStatementNested(): Statement {
+    const at = this.i;
     if (this.matchOp("{")) {
       const { pos } = this.peek();
       return { kind: "BlockStmt", body: this.parseBlock(), pos };
@@ -237,7 +252,7 @@ export class StatementParser extends ExpressionParser {
       const bindTok = this.eat("ident");
       this.eat("kw", "in");
       const iter = this.parseExpr();
-      const body = this.parseStatementBody();
+      const body = this.parseStatementBody("for", at);
       return {
         kind: "ForStmt",
         bind: bindTok.value,
@@ -251,16 +266,17 @@ export class StatementParser extends ExpressionParser {
       const start = this.next();
       const cond = this.parseExpr();
       this.eat("kw", "then");
-      const thenBody = this.parseStatementBody();
+      const thenBody = this.parseStatementBody("consequent", at);
       let elseBody: Statement[] = [];
       if (this.matchKw("else")) {
+        this.layout.elseAt(this.i, at);
         this.next();
-        elseBody = this.parseStatementBody();
+        elseBody = this.parseStatementBody("alternate", at);
       }
       return { kind: "IfStmt", cond, consequent: thenBody, alternate: elseBody, pos: start.pos };
     }
     if (this.matchKw("match")) {
-      return this.parseMatch("MatchStmt", () => this.parseStatementBody());
+      return this.parseMatch("MatchStmt", () => this.parseStatementBody("match", at));
     }
     if (this.matchOp("(") && this.matchTAt(1, "op", ")")) {
       const tok = this.next();
@@ -307,13 +323,15 @@ export class StatementParser extends ExpressionParser {
 
   private parseBlock(): Statement[] {
     this.eat("op", "{");
-    const out = this.matchOp("}") ? [] : this.parseStatements();
+    const out = this.matchOp("}") ? [] : this.layout.inBraces(() => this.parseStatements());
     this.eat("op", "}");
     return out;
   }
 
-  protected parseStatementBody(): Statement[] {
-    return this.matchOp("{") ? this.parseBlock() : this.parseStatements();
+  /** The body `part` names of the statement whose first token is at the index `of`. */
+  private parseStatementBody(part: StatementPart["name"], of: number): Statement[] {
+    if (this.matchOp("{")) return this.parseBlock();
+    return this.layout.inBody(part, of, this.i, () => this.parseStatements());
   }
 
   protected parseLvalue(): Lvalue {

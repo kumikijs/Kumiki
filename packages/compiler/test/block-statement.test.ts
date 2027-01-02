@@ -31,7 +31,11 @@ describe("a block where a statement stands", () => {
       "if flag then { n := 1 } else { n := 2 }\n{ m := 2 }",
       { n: 1, m: 2 },
     ],
-    ["in a branch without braces", "if flag then n := 1\n{ m := 2 }\nelse n := 3", { n: 1, m: 2 }],
+    [
+      "in a branch without braces",
+      "\n  if flag then n := 1\n    { m := 2 }\n  else n := 3",
+      { n: 1, m: 2 },
+    ],
     [
       "in an arm",
       "match Some(1) with\n| Some(v) -> n := v; { m := 2 }\n| None -> n := 3",

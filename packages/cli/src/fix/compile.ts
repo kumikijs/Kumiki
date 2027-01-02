@@ -33,6 +33,7 @@ import {
   addLastField,
   appendAppCap,
   closeOffMatch,
+  endBodyBefore,
   identifierAt,
   isNameAt,
   removeContentArg,
@@ -424,6 +425,17 @@ export const PLANNED_CODES: readonly string[] = [...PLANNERS.keys()];
  */
 const ADVISORY_PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
   ["W0219", closedOff],
+  [
+    "W0239",
+    ({ bodyTokens, pos }) =>
+      bodyTokens === undefined
+        ? { reason: "w0239-no-body-to-end" }
+        : {
+            description: `end the body that takes what is at ${placeOf(pos)} before it, in braces`,
+            apply: (text) => endBodyBefore(text, pos, bodyTokens),
+            anchor: { kind: "span", pos },
+          },
+  ],
   [
     "W0232",
     ({ missingArms, pos }) =>

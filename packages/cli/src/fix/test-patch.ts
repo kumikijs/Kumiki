@@ -1,10 +1,9 @@
 import type { TestDef } from "@kumikijs/compiler";
 import { LexError, lex } from "@kumikijs/compiler";
 import type { TestResult } from "@kumikijs/runtime";
-import { directDeps, type Store } from "../store.ts";
+import { directDeps, type Store, tokenLength } from "../store.ts";
 import { escapeRegExp } from "../text.ts";
 import { type AutoPatch, debugSkip, type PatchOrReason } from "./patch.ts";
-import { tokenLength } from "./text-edit.ts";
 
 type LineRange = [number, number];
 
@@ -254,7 +253,7 @@ function tokenBounds(source: string): { starts: Set<number>; ends: Set<number> }
     if (t.kind === "eof") continue;
     const start = (lineStarts[t.pos.line - 1] ?? 0) + t.pos.col - 1;
     starts.add(start);
-    ends.add(start + tokenLength(source, t, start));
+    ends.add(start + tokenLength(source, start, t));
   }
   return { starts, ends };
 }

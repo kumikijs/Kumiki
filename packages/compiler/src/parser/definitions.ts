@@ -228,7 +228,10 @@ export class Parser extends AppParser {
         does.pos,
       );
     }
-    return { kind: "ReducerDef", name, on, do: this.parseStatements(), pos: start.pos };
+    const { read, past } = this.layout.reading(() => this.parseStatements());
+    const def: ReducerDef = { kind: "ReducerDef", name, on, do: read, pos: start.pos };
+    if (past.length > 0) def.laidOutPast = past;
+    return def;
   }
 
   private parseTile(): TileDef {

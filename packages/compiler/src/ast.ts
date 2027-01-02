@@ -138,11 +138,26 @@ export type SlotDef = {
   pos: Pos;
 };
 
+/** A body that holds statements in another, and where that other starts. */
+export type StatementPart = { name: "consequent" | "alternate" | "for" | "match"; pos: Pos };
+
+/** A statement or an `else` on a line laid out after a body without braces, which takes it. */
+export type LaidOutPast = {
+  pos: Pos;
+  /** The outermost such body. */
+  part: StatementPart;
+  /** How many tokens of that body come before it. */
+  bodyTokens: number;
+  /** For an `else`: the `if` that takes it, where `part` is of the one it is laid out for. */
+  taker?: Pos;
+};
+
 export type ReducerDef = {
   kind: "ReducerDef";
   name: string;
   on: EventPattern;
   do: Statement[];
+  laidOutPast?: LaidOutPast[];
   pos: Pos;
 };
 

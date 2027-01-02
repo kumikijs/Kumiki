@@ -62,7 +62,7 @@ describe("$el and $event in a reducer whose trigger carries none", () => {
   });
 
   it("reports each read, in a nested body and in an index too", () => {
-    const body = `if $event.ok then t := $el.name else ()
+    const body = `if $event.ok then t := $el.name else { () }
         for x in [1] { n := x + $el.count }`;
     expect(codesOf(program({ on: "app.start", body }))).toEqual(["E0245", "E0245", "E0245"]);
   });
