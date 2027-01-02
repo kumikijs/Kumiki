@@ -61,6 +61,10 @@
       "types": "./dist/variant-tag.d.ts",
       "default": "./src/variant-tag.ts"
     },
+    "./key-chord": {
+      "types": "./dist/key-chord.d.ts",
+      "default": "./src/key-chord.ts"
+    },
     "./bundle": "./dist/bundle.js",
     "./bundle.min": "./dist/bundle.min.js",
     "./modules/*": "./dist/modules/*"
@@ -107,6 +111,10 @@
       "./variant-tag": {
         "types": "./dist/variant-tag.d.ts",
         "import": "./dist/variant-tag.js"
+      },
+      "./key-chord": {
+        "types": "./dist/key-chord.d.ts",
+        "import": "./dist/key-chord.js"
       },
       "./bundle": "./dist/bundle.js",
       "./bundle.min": "./dist/bundle.min.js",

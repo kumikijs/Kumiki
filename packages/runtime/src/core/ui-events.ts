@@ -1,3 +1,4 @@
+import type { KeyPress } from "../key-chord.ts";
 import type { EventHandler, TileProps } from "./types.ts";
 import { eventPayload, noteVolatileTile } from "./volatile-control.ts";
 
@@ -52,6 +53,20 @@ export function applyUiEventHandlers(el: HTMLElement, props?: TileProps): void {
 const isForInputMethod = ({ keyCode, key }: KeyboardEvent): boolean =>
   keyCode === 229 && key !== "Unidentified";
 
+/** What `ui.key` tells of a press. */
+function pressed(e: KeyboardEvent): KeyPress {
+  // AltGr types a character, and Windows has it as both of the keys it stands for.
+  const isAltGr = e.getModifierState("AltGraph");
+  return {
+    key: e.key,
+    code: e.code,
+    shift: e.shiftKey,
+    ctrl: e.ctrlKey && !isAltGr,
+    alt: e.altKey && !isAltGr,
+    meta: e.metaKey,
+  };
+}
+
 /** Register the four native listeners, once per element. */
 function installUiEventListeners(el: HTMLElement): void {
   if (UI_HANDLER_LISTENING.has(el)) return;
@@ -59,8 +74,9 @@ function installUiEventListeners(el: HTMLElement): void {
   el.addEventListener("keydown", (e) => {
     const state = UI_HANDLER_STATE.get(el);
     if (!state?.onKeyDown || isForInputMethod(e)) return;
-    const { key, code, target } = e;
-    state.onKeyDown(eventPayload({ ...(state.el ?? {}), key, code }, el, target as Element));
+    const payload = { ...(state.el ?? {}), ...pressed(e) };
+    const isTaken = state.onKeyDown(eventPayload(payload, el, e.target as Element));
+    if (isTaken === true) e.preventDefault();
   });
   el.addEventListener("mouseenter", () => {
     const state = UI_HANDLER_STATE.get(el);

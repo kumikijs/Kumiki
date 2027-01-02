@@ -15,6 +15,7 @@ import { installConfirm } from "./effects-confirm.ts";
 import { installToast } from "./effects-toast.ts";
 import { startFields } from "./fields.ts";
 import { keepFocus } from "./keep-focus.ts";
+import { takesKey } from "./keys.ts";
 import { motion } from "./motion.ts";
 import { listenPageEvents } from "./page-events.ts";
 import { routeEvents } from "./route-events.ts";
@@ -48,6 +49,7 @@ export const coreParts: CoreParts = {
   routeEvents,
   keepEntries,
   startFields,
+  takesKey,
 };
 
 /** Every part there is, for an app that does not say which it uses. */

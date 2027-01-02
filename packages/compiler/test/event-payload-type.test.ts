@@ -91,7 +91,11 @@ describe("a field the event does not hand over", () => {
     ],
     ["$event.files", "ui.input(Field)", '. `ui.input(Field)` hands over "id" and "value"'],
     // The bind is what the control writes, and no data of the tile.
-    ["$el.value", "ui.key(Field)", '. `ui.key(Field)` hands over "id", "key" and "code"'],
+    [
+      "$el.value",
+      "ui.key(Field)",
+      '. `ui.key(Field)` hands over "id", "key", "code", "shift", "ctrl", "alt" and "meta"',
+    ],
     [
       '$event["vaule"]',
       "ui.change(Field#q)",
@@ -274,7 +278,7 @@ test enter =
   it("is E0108 at a name the event does not hand over", () => {
     const message =
       'Reducer "r" is handed no field "keyy" — did you mean "key"? `ui.key(Field)` hands over ' +
-      '"id", "key" and "code"';
+      '"id", "key", "code", "shift", "ctrl", "alt" and "meta"';
     for (const event of ['{type: ui.key, target: Field, keyy: "Enter"}', '{el: {keyy: "Enter"}}']) {
       expect(pointedErrorsOf(tested(event))).toEqual([
         { code: "E0108", message, text: expect.stringMatching(/^keyy: "Enter"/) },

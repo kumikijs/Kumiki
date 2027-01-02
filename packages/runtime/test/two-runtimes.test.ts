@@ -288,9 +288,10 @@ describe("an episode logger of another copy of the runtime than the app's own", 
     const episodeLogger = host.createEpisodeLogger();
     mounted(app, { episodeLogger });
     control(root, "input").dispatchEvent(
-      new KeyboardEvent("keydown", { key: "4", code: "Digit4", bubbles: true }),
+      new KeyboardEvent("keydown", { key: "$", code: "Digit4", shiftKey: true, bubbles: true }),
     );
-    const hidden = { key: "[volatile]", code: "[volatile]" };
+    const text = "[volatile]";
+    const hidden = { key: text, code: text, shift: text, alt: text, ctrl: false, meta: false };
     expect(episodeLogger.list().map((ep) => ep.trigger.payload)).toEqual([
       { $el: hidden, $event: hidden },
     ]);

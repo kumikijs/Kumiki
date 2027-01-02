@@ -64,7 +64,9 @@ describe("policy=queue runs one at a time", () => {
     host.remove();
   });
 
-  const dispatch = (app: AppShape, name: string): void => (app as MountedApp)._dispatch(name, {});
+  const dispatch = (app: AppShape, name: string): void => {
+    (app as MountedApp)._dispatch(name, {});
+  };
 
   it("never has two invocations in flight, and keeps the order they were emitted", async () => {
     const { app, log, peak } = makeQueueApp();

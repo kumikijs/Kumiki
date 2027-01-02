@@ -29,8 +29,16 @@ describe("a ui handler receives the tile's el payload", () => {
       "onKeyDown",
       input,
       "input",
-      new KeyboardEvent("keydown", { key: "Enter", code: "Enter" }),
-      { kind: "Field", key: "Enter", code: "Enter" },
+      new KeyboardEvent("keydown", { key: "Enter", code: "Enter", shiftKey: true }),
+      {
+        kind: "Field",
+        key: "Enter",
+        code: "Enter",
+        shift: true,
+        ctrl: false,
+        alt: false,
+        meta: false,
+      },
     ],
     [
       "onMouseEnter",

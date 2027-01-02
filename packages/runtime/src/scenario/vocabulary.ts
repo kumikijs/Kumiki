@@ -1,6 +1,7 @@
 import type { ControlVerb } from "../control-check.ts";
 import { shownResult } from "../core/shown-result.ts";
 import { didYouMean, noEffectNamed } from "../dispatch-check.ts";
+import { isKeyChord, readKeyChord } from "../key-chord.ts";
 
 /** One thing a scenario step does to the app, at either tier. Exactly one field names the action. */
 export type Action =
@@ -9,7 +10,7 @@ export type Action =
   | { click: string }
   | { focus: string }
   | { blur: string }
-  /** Press a key on the element the selector matches — what a `ui.key` reducer listens for. */
+  /** Press a key, written as a `ui.key` trigger writes it, on the element the selector matches. */
   | { key: string; value: string }
   /** Enter the element the selector matches — what a `ui.hover` reducer listens for. */
   | { hover: string }
@@ -387,8 +388,11 @@ function validateAction(
   if ((kind === "fill" || kind === "choose") && typeof a.value !== "string") {
     return [`${where}: "${kind}" needs a string "value"`];
   }
-  if (kind === "key" && (typeof a.value !== "string" || a.value.length === 0)) {
-    return [`${where}: "key" needs a non-empty string "value" (the key to press)`];
+  if (kind === "key") {
+    if (typeof a.value !== "string")
+      return [`${where}: "key" needs a string "value" (the key to press)`];
+    const chord = readKeyChord(a.value);
+    return isKeyChord(chord) ? [] : [`${where}: ${chord.problem}`];
   }
   if (kind === "setProperty" && typeof a.property !== "string") {
     return [`${where}: "setProperty" needs a "property" name`];

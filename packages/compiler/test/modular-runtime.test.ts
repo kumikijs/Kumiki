@@ -241,6 +241,18 @@ tile App = ${tile}\napp A caps=[] ${page}`,
       [],
     ],
     [
+      "what tells the keys to an app with a reducer that names one",
+      `${bump('ui.key(App, "mod+k")')}${root}\napp A caps=[] ${page}`,
+      ["takesKey"],
+      ["keys"],
+    ],
+    [
+      "nothing that tells them to an app with a reducer on any key",
+      `${bump("ui.key(App)")}${root}\napp A caps=[] ${page}`,
+      [],
+      [],
+    ],
+    [
       "the tile events to an app with a reducer on a tile's mount",
       `${bump("tile.mount(App)")}${root}\napp A caps=[] ${page}`,
       ["trackTileEvents"],
@@ -299,6 +311,7 @@ tile App = ${tile}\napp A caps=[] ${page}`,
       "route-events",
       "served-controls",
       "fields",
+      "keys",
     ];
     expect(r.runtimeModules?.filter((m) => partModules.includes(m))).toEqual(modules);
   });

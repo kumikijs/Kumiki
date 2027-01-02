@@ -20,8 +20,10 @@ import type {
   RuntimeDiagnostic,
 } from "./index.ts";
 import { mount } from "./index.ts";
+import { isKeyChord, readKeyChord } from "./key-chord.ts";
 import { navigateFault } from "./navigate-check.ts";
 import { RUNTIME_OVERLAY_SELECTORS, TOAST_SELECTOR, TOAST_STACK_SELECTOR } from "./overlays.ts";
+import { pressKey } from "./press-key.ts";
 import { stateMismatches, textMismatches } from "./scenario/expect.ts";
 import { createShower, type PageText, type Shower, type ShownStep } from "./scenario/shown.ts";
 import {
@@ -531,7 +533,9 @@ function performAction(
     const el = find(root, a.key);
     if (!el) throw new ActionNotRun(`no element matching selector ${a.key}`);
     refuse("key", el);
-    el.dispatchEvent(new KeyboardEvent("keydown", { key: a.value, bubbles: true }));
+    const chord = readKeyChord(a.value);
+    if (!isKeyChord(chord)) throw new ActionNotRun(chord.problem);
+    pressKey(el, chord);
     return;
   }
   if ("hover" in a) {

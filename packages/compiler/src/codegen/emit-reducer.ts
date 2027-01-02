@@ -1,3 +1,4 @@
+import { isKeyChord, readKeyChord } from "@kumikijs/runtime/key-chord";
 import type { Expr, Lvalue, ReducerDef, Statement } from "../ast.ts";
 import { BUILTIN_EFFECTS } from "../capabilities.ts";
 import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
@@ -43,7 +44,9 @@ export function genReducer(r: ReducerDef, gen: GenCtx): string {
   let eventJs: string;
   let selectorJs = "undefined";
   if (r.on.kind === "UiEvent") {
-    eventJs = `{ kind: "ui", ev: ${JSON.stringify(r.on.ev)} }`;
+    const keys = r.on.keys?.map(({ text }) => readKeyChord(text)).filter(isKeyChord);
+    const keysJs = keys === undefined ? "" : `, keys: ${JSON.stringify(keys)}`;
+    eventJs = `{ kind: "ui", ev: ${JSON.stringify(r.on.ev)}${keysJs} }`;
     selectorJs = `{ tile: ${JSON.stringify(r.on.selector.tile)}${r.on.selector.id ? `, id: ${JSON.stringify(r.on.selector.id)}` : ""} }`;
   } else if (r.on.kind === "EffectEvent") {
     eventJs = `{ kind: "effect", effect: ${JSON.stringify(r.on.effect)}, outcome: ${JSON.stringify(r.on.outcome)} }`;

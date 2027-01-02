@@ -40,7 +40,7 @@
       "label": "a key on it runs its ui.key reducer",
       "do": {
         "key": "#clip",
-        "value": " "
+        "value": "Space"
       },
       "expect": {
         "noErrors": true,

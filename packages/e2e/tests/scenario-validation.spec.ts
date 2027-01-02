@@ -35,7 +35,7 @@ test("accepts key and hover, and refuses a key that names none to press", () => 
     }),
   ).toEqual([]);
   expect(validateScenario({ steps: [{ do: { key: "input" } as never }] })).toEqual([
-    'steps[0]: "key" needs a non-empty string "value" (the key to press)',
+    'steps[0]: "key" needs a string "value" (the key to press)',
   ]);
 });
 

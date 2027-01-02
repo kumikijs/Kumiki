@@ -57,9 +57,9 @@ mocked at the capability boundary**, so a run is deterministic and never reaches
 `kumiki spec testing/scenarios` is the full reference. The parts used most:
 
 - **Actions** (`do`): `fill` + `value`, `clickText`, `click` (a CSS selector), `choose` + `value`,
-  `submit`, `focus`, `blur`, `key` + `value`, `hover`, `navigate`, `wait` (ms), and `dispatch`
-  (fire a reducer by name). Prefer the DOM actions to `dispatch`, which skips the wiring you want
-  to prove.
+  `submit`, `focus`, `blur`, `key` + `value` (written as in `ui.key`: `"shift+Enter"`), `hover`,
+  `navigate`, `wait` (ms), and `dispatch` (fire a reducer by name). Prefer the DOM actions to
+  `dispatch`, which skips the wiring you want to prove.
 - **Assertions** (`expect`): `noErrors`, `state` (a partial match; keys may be dotted paths),
   `domIncludes` / `domExcludes`, `errorIncludes` (an error the step means to cause),
   `actionErrorIncludes` (a control the platform refuses, or a form that holds its submit back), and

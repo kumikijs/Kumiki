@@ -169,6 +169,7 @@ export function analyzeRuntimeUsage(
     reconcileKeyed: usedProps.has("key"),
     keepEntries: hasControl,
     startFields: hasControl,
+    takesKey: reducers.some((r) => r.on.kind === "UiEvent" && r.on.keys !== undefined),
   };
   const parts = (Object.keys(CORE_PARTS) as CorePart[]).filter((part) => uses[part]);
 

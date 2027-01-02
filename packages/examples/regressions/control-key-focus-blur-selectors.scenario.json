@@ -101,7 +101,7 @@
       "label": "a key on the checkbox inside check's label bubbles to the label, where the listener is",
       "do": {
         "key": "#done",
-        "value": " "
+        "value": "Space"
       },
       "expect": {
         "noErrors": true,
@@ -115,7 +115,7 @@
       "label": "a key on the input inside switch's label bubbles to the label too",
       "do": {
         "key": "#toggle",
-        "value": " "
+        "value": "Space"
       },
       "expect": {
         "noErrors": true,

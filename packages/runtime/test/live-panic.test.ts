@@ -66,7 +66,9 @@ describe("live panic handling", () => {
     root.remove();
   });
 
-  const dispatch = (app: AppShape, name: string): void => (app as MountedApp)._dispatch(name, {});
+  const dispatch = (app: AppShape, name: string): void => {
+    (app as MountedApp)._dispatch(name, {});
+  };
 
   it("keeps a reducer panic inside the dispatch, writes nothing, and reports it", () => {
     const { app } = makePanicApp();

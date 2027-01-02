@@ -157,6 +157,7 @@ export {
   type VolatileValues,
 } from "./episode.ts";
 export type { JoinedWrite } from "./joined-writes.ts";
+export type { KeyChord, KeyPress } from "./key-chord.ts";
 export { navigateFault } from "./navigate-check.ts";
 export { RUNTIME_OVERLAY_SELECTORS, TOAST_STACK_SELECTOR } from "./overlays.ts";
 export { linkTarget, routing } from "./router.ts";

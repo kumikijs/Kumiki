@@ -15,7 +15,9 @@ describe("a click the host's logger threw on as it opened the click's episode", 
       episodeLogger: logger,
     });
     // Straight to the seam a click reaches, so the throw comes back here.
-    const bump = (): void => (app as MountedApp)._dispatch("bump", {});
+    const bump = (): void => {
+      (app as MountedApp)._dispatch("bump", {});
+    };
     const thrown = thrownBy(bump);
     expect(thrown).toBeInstanceOf(Error);
     expect((thrown as Error).message).toBe(SINK_DOWN);

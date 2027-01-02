@@ -1,0 +1,35 @@
+# Feature: a trigger names the keys it takes, and they do nothing else in the page.
+#
+# Enter sends the message and leaves the field empty. Shift+Enter, which no trigger names, breaks
+# the line, as it does in any text area. A trigger on the whole page hears the shortcut from
+# whichever control has the focus.
+
+slot draft : Text       = ""
+slot sent  : List(Text) = []
+
+reducer send on=ui.key(Message, "Enter") do=
+    if not draft.trim.is-empty then {
+        sent  := sent.push(draft.trim)
+        draft := ""
+    }
+
+reducer clear on=ui.key(App, "mod+k") do= sent := []
+
+tile Message = textarea(bind=draft, rows=3, id="message", aria-label="Message")
+tile Help    = button(text="Help", id="help")
+
+tile App = column(
+  for m in sent text(m) {style: {white-space: "pre-wrap"}},
+  Message,
+  Help)
+  {gap: "md"}
+
+app Chat
+  caps   = []
+  routes = {"/" -> App}
+  init   = []
+
+test enter-sends =
+    reducer-test send
+        given  = {slots: {draft: "hi"}, event: {type: ui.key, target: Message, key: "Enter"}}
+        expect = {slots: {draft: "", sent: ["hi"]}, effects: []}

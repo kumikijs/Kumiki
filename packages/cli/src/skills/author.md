@@ -215,9 +215,13 @@ Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` exp
   episode log hides its text, and a hot reload drops it.
 - **Events**: a `ui.*` reducer reads `$el` / `$event`, one record: the element's data props, and
   `value` on `ui.input` and on a `ui.change` (`files` for a file input, `checked` for a check, switch
-  or radio), `key` and `code` on `ui.key`; any other name is `E0108`. `app.error` reads `$event`,
-  and a route reducer `$route`. No other trigger carries one (`E0245`, `E0119`): an effect hands
-  over what its trigger names, `on=load.ok($value, $input)`, and the rest read a slot.
+  or radio), `key`, `code` and the modifiers held, `shift` `ctrl` `alt` `meta`, on `ui.key`; any
+  other name is `E0108`. `app.error` reads `$event`, and a route reducer `$route`. No other trigger
+  carries one (`E0245`, `E0119`): an effect hands over what its trigger names,
+  `on=load.ok($value, $input)`, and the rest read a slot.
+- **A key is named in the trigger**: `on=ui.key(Message, "Enter")`, `"shift+Enter"`, `"mod+s"` (Cmd
+  on a Mac, Ctrl elsewhere), several with commas. Those run the reducer and nothing else, so Enter
+  sends without breaking the line, and every other key keeps what the browser does.
 - **Form validation lives in the type.** Put the rule on the slot or record field
   (`Text where nonempty`, `Int where between(13, 120)`), bind the input, and show
   `error(field=…)` beside it. It gives the reason once the user has left the field or submitted

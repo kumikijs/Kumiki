@@ -258,6 +258,7 @@ export const CORE_PARTS = {
   routeEvents: "route-events",
   keepEntries: "served-controls",
   startFields: "fields",
+  takesKey: "keys",
   theming: "core",
   applyAppMeta: "core",
   titlePages: "core",

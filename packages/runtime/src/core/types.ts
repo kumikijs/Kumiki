@@ -1,4 +1,5 @@
 import type { Episode, EpisodeLogger } from "../episode.ts";
+import type { KeyChord, KeyPress } from "../key-chord.ts";
 import type { createNavigation } from "../navigation.ts";
 import type { WrittenPlace } from "./binding.ts";
 import type { reconcileKeyed } from "./keyed-children.ts";
@@ -15,7 +16,11 @@ export type SsrSnapshot = Record<string, unknown>;
 
 export type RefinementCheck = (v: unknown) => boolean;
 
-export type EventHandler = (el: Record<string, unknown>) => void;
+/**
+ * Runs the reducers of an event with what it hands them. `true` of a key that one of them takes,
+ * which then does not do what the browser does with it.
+ */
+export type EventHandler = (el: Record<string, unknown>) => unknown;
 
 export type TileNode = (
   | { kind: "page" | "column" | "row" | "card" | "box"; children: TileNode[]; props?: TileProps }
@@ -211,7 +216,12 @@ export type ReducerSpec = {
   name: string;
   selector?: { tile: string; id?: string };
   event:
-    | { kind: "ui"; ev: "click" | "submit" | "change" | "input" }
+    | {
+        kind: "ui";
+        ev: "click" | "submit" | "change" | "input" | "key" | "focus" | "blur" | "hover";
+        /** The keys a `ui.key` reducer takes, which is run on any key where it names none. */
+        keys?: readonly KeyChord[];
+      }
     | { kind: "effect"; effect: string; outcome: "ok" | "err" }
     | { kind: "timer"; intervalMs: number; name?: string }
     | { kind: "lifecycle"; name: string };
@@ -687,6 +697,11 @@ export type CoreParts = {
   keepEntries: (app: AppShape, view: HTMLElement) => () => void;
   /** Used once a tile is a control. */
   startFields: (host: FieldsHost) => Fields;
+  /**
+   * Used once a reducer names the keys it takes: whether a press is one of them. A mount without it
+   * runs such a reducer on no key.
+   */
+  takesKey: (keys: readonly KeyChord[], press: KeyPress) => boolean;
 };
 
 /** The runtime an app is mounted with: the core, and the parts it is given. */
@@ -896,7 +911,8 @@ export type AppView = {
 };
 
 export type MountedApp = AppShape & {
-  _dispatch: (name: string, el: Record<string, unknown>) => void;
+  /** Answers whether the reducer took the key that `el` has, as one of those it names. */
+  _dispatch: (name: string, el: Record<string, unknown>) => boolean;
   /**
    * Write `value`, the whole slot, to slot `name` when its refinement takes it, and say whether it
    * did. A bound control passes `from`: itself, and what it wrote at `at`, which journals the write

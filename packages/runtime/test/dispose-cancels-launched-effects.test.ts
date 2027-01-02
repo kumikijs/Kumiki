@@ -114,8 +114,9 @@ function launchedApp(opts: Opts = {}) {
   const { logger, handedOver } = recordingLogger(opts.onHandOver, opts.onCommit);
   const root = freshRoot();
   const handle = mount(app, root, { episodeLogger: logger });
-  const dispatch = (name: string, el: Record<string, unknown> = {}): void =>
+  const dispatch = (name: string, el: Record<string, unknown> = {}): void => {
     (app as MountedApp)._dispatch(name, el);
+  };
   return {
     app,
     dispatch,
