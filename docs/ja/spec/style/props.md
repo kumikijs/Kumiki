@@ -42,7 +42,7 @@ tile Notice = box(
 props には、[`theme`](./theme.md) のトークンの名前を文字列で書きます。トークンは、`theme`、[組み込みのトークン](./theme.md#built-in)の順に探します。
 
 - トークンの名前でない文字列は、CSS の値として使います。`bg: "#fff"`、`pad: "1rem"` などです。
-- 長さの props に書いた数値は px です。
+- 長さの props に書いた数値は px です。`pad: 16` のように書きます。`weight` と `aspect` の数値には、単位がありません。
 - どちらとしても読めない文字列には [W0224](../errors/style.md#w0224) が出ます。ブラウザはその値を無視します。
 - `@分類.名前` は、トークンの値になる式です。`@colors.primary`、`@spacing.md`、`@typography.size.lg` のように書きます。無いトークンには [W0224](../errors/style.md#w0224) が出ます。
 - 画面の幅ごとに変えるには、[幅ごとの値](./layout.md#responsive)を書きます。
@@ -80,7 +80,7 @@ tile Badge = text("新着") {
 }
 ```
 
-- 値は文字列か数値です。数値は px です。`opacity: "0.5"` のように、単位の無い値は文字列で書きます。
+- 値は文字列か数値です。`margin-top: -4` のように書いた数値は px です。`opacity`、`z-index`、`font-weight`、`line-height`、`flex` のように CSS が単位の無い数値を受け取るプロパティと、自分で決めたプロパティ（`--名前`）では、単位が付きません。
 - トークンの値は、`@colors.primary` のように書きます。
 - `class` には、ページの CSS で定義したクラスの名前を書きます。
 

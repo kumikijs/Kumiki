@@ -99,13 +99,13 @@ tile Search = icon(name="serach")
 
 ## W0224 `unknown-style-token` {#w0224}
 
-スタイルの props に、[トークン](../style/props.md#tokens)でも CSS の値でもない語が書かれています。この指定は効きません。
+スタイルの props に、[トークン](../style/props.md#tokens)でも CSS の値でもない文字列が書かれています。この指定は効きません。`pad: "16"` のような、単位の無い長さもこれに当たります。
 
 ```kumiki invalid W0224
 tile Save = button(text="Save") {bg: "primry"}
 ```
 
-**直し方**: 綴りを直すか、[`theme`](../style/theme.md#syntax) にトークンを追加します。
+**直し方**: 綴りを直すか、[`theme`](../style/theme.md#syntax) にトークンを追加します。px の長さは、`pad: 16` のように引用符を付けずに書きます。
 
 ## W0235 `unknown-breakpoint` {#w0235}
 

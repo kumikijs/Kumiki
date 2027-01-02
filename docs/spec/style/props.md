@@ -42,7 +42,7 @@ The `size` of an `icon` or a `spinner` is the size of the element itself, not of
 A prop is written with the name of a token as a text. The name is looked up in the [`theme`](./theme.md) and then in the [built-in tokens](./theme.md#built-in).
 
 - A text that names no token is a CSS value, such as `bg: "#fff"` or `pad: "1rem"`.
-- A number in a prop that takes a length is in px.
+- A number in a prop that takes a length is in px, such as `pad: 16`. In `weight` and `aspect` it has no unit.
 - A text that is neither gets [W0224](../errors/style.md#w0224), and the browser ignores it.
 - `@section.name` is an expression for the value of a token, such as `@colors.primary`, `@spacing.md` or `@typography.size.lg`. A token that does not exist gets [W0224](../errors/style.md#w0224).
 - To change a value by the width of the window, write a [value by width](./layout.md#responsive).
@@ -80,7 +80,7 @@ tile Badge = text("New") {
 }
 ```
 
-- A value is a text or a number. A number is in px, so write a value without a unit as a text, such as `opacity: "0.5"`.
+- A value is a text or a number. A number is in px, such as `margin-top: -4`. It has no unit in a property of your own (`--name`) or where CSS takes a number without one, such as `opacity`, `z-index`, `font-weight`, `line-height` and `flex`.
 - The value of a token is written `@colors.primary`.
 - `class` takes the names of classes that the CSS of the page defines.
 
