@@ -180,7 +180,7 @@ describe("what a shorthand prop resolves or passes on as CSS", () => {
     ["a custom property", 'text("a") {color: "var(--ink)"}'],
     ["a computed value", 'text("a") {color: picked}'],
     ["a number", 'box(text("a")) {pad: 4}'],
-    ["a prop that names no token", 'box(text("a")) {w: "auto", align: "middle"}'],
+    ["a prop that names no token", 'box(text("a")) {w: "auto", transition-duration: "middle"}'],
     ["an icon's own size", 'column(icon(name="check") {size: "huge"}, Mark {size: "huge"})'],
     ["a style block, which is CSS", 'text("a") {style: {color: "primry"}}'],
   ])("is not reported: %s", (_, tile) => {

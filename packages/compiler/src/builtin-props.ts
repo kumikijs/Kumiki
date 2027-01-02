@@ -10,12 +10,14 @@ import { TAKES_FOCUS } from "./ui-lifts.ts";
 /**
  * `Options` is a `select`'s option list: records with a `Text` `label` and a `value`, and maybe more.
  * `Element` is the name of one of `CONTAINER_ELEMENTS`, and `TextMap` a `Map(Text, Text)`.
- * `ResponsiveBool` is a `Bool`, or a block that gives one for each breakpoint.
+ * `ResponsiveBool` is a `Bool`, or a block that gives one for each breakpoint, and `ResponsiveText`
+ * the same of a `Text`.
  */
 export type BuiltinPropType =
   | "Bool"
   | "ResponsiveBool"
   | "Text"
+  | "ResponsiveText"
   | "Float"
   | "Options"
   | "Style"
@@ -52,7 +54,14 @@ const DIV_CONTAINERS = [
 /** The controls that hold a value the browser can find missing. */
 const REQUIRABLE = ["input", "textarea", "select", "check", "radio", "switch"];
 
-type BuiltinPropRow = {
+/** The words that a prop has a meaning for, where any other does nothing. */
+export type Words = {
+  readonly words: readonly string[];
+  /** The CSS property it becomes, and the words of that one, which it passes on. */
+  readonly css?: { readonly property: string; readonly words: readonly string[] };
+};
+
+type BuiltinPropRow = Partial<Words> & {
   readonly props: readonly string[];
   /** None for a prop that takes a value of any type. */
   readonly type?: BuiltinPropType;
@@ -106,7 +115,14 @@ export const BUILTIN_PROP_ROWS = [
     readFrom: "call",
   },
   { props: ["value", "max"], type: "Float", tiles: ["progress"], readFrom: "call" },
-  { props: ["alt", "loading"], type: "Text", tiles: ["image"], readFrom: "props" },
+  { props: ["alt"], type: "Text", tiles: ["image"], readFrom: "props" },
+  {
+    props: ["loading"],
+    type: "Text",
+    words: ["lazy", "eager"],
+    tiles: ["image"],
+    readFrom: "props",
+  },
   { props: ["width", "height"], tiles: ["image"], readFrom: "props" },
   { props: ["src"], tiles: ["image", "video"], readFrom: "call" },
   { props: ["name"], tiles: ["icon", "radio"], readFrom: "call" },
@@ -143,14 +159,63 @@ export const BUILTIN_PROP_ROWS = [
   { props: ["colspan", "rowspan"], tiles: ["table-cell"], readFrom: "call" },
   { props: ["title"], tiles: ["page"], readFrom: "props" },
   { props: ["title"], tiles: ["modal", "drawer", "popover"], readFrom: "call" },
-  { props: ["side"], tiles: ["drawer"], readFrom: "call" },
-  { props: ["placement"], tiles: ["tooltip", "popover"], readFrom: "call" },
-  { props: ["kind"], tiles: ["toast"], readFrom: "call" },
+  { props: ["side"], type: "Text", words: ["left", "right"], tiles: ["drawer"], readFrom: "call" },
+  {
+    props: ["placement"],
+    type: "Text",
+    words: ["top", "bottom", "left", "right"],
+    tiles: ["tooltip", "popover"],
+    readFrom: "call",
+  },
+  {
+    props: ["kind"],
+    type: "Text",
+    words: ["info", "success", "warn", "error"],
+    tiles: ["toast"],
+    readFrom: "call",
+  },
   { props: ["summary"], tiles: ["details"], readFrom: "call" },
-  { props: ["kind"], tiles: ["skeleton"], readFrom: "props" },
+  {
+    props: ["kind"],
+    type: "Text",
+    words: ["box", "text", "circle"],
+    tiles: ["skeleton"],
+    readFrom: "props",
+  },
   { props: ["cols", "rows"], tiles: ["grid"], readFrom: "props" },
-  { props: ["orientation"], tiles: ["divider"], readFrom: "props" },
-  { props: ["direction", "max-height"], tiles: ["scroll"], readFrom: "props" },
+  {
+    props: ["orientation"],
+    type: "Text",
+    words: ["horizontal", "vertical"],
+    tiles: ["divider"],
+    readFrom: "props",
+  },
+  {
+    props: ["direction"],
+    type: "Text",
+    words: ["vertical", "horizontal"],
+    tiles: ["scroll"],
+    readFrom: "props",
+  },
+  { props: ["max-height"], tiles: ["scroll"], readFrom: "props" },
+  // Where its layers stand, and not how the children of a flex container line up.
+  {
+    props: ["align"],
+    type: "Text",
+    words: [
+      "center",
+      "top",
+      "bottom",
+      "left",
+      "right",
+      "top-left",
+      "top-right",
+      "bottom-left",
+      "bottom-right",
+    ],
+    tiles: ["overlay"],
+    readFrom: "props",
+  },
   // The states not every tile can be in. A control's `disabled` and a radio's `selected` are above.
   { props: ["focus"], tiles: [...TAKES_FOCUS], readFrom: "props" },
   { props: ["checked"], tiles: ["check", "radio", "switch"], readFrom: "props" },
@@ -162,7 +227,7 @@ export type CallProp =
   | "bind"
   | "id";
 
-type KnownProp = Pick<BuiltinPropRow, "type" | "readFrom">;
+type KnownProp = Omit<BuiltinPropRow, "props" | "tiles">;
 
 const BY_TILE: ReadonlyMap<string, ReadonlyMap<string, KnownProp>> = (() => {
   const out = new Map<string, Map<string, KnownProp>>();
@@ -181,15 +246,60 @@ const BY_TILE: ReadonlyMap<string, ReadonlyMap<string, KnownProp>> = (() => {
 // nothing included. A `class` that is no Text writes no class at all, and an `aria-label` that is
 // none is announced as its show. `Style` is a block of CSS declarations: a record or a `Map` keyed
 // by `Text`, each value a `Text` or a number.
-const COMMON_PROP_TYPES: ReadonlyMap<string, BuiltinPropType> = new Map([
-  ["class", "Text"],
-  ["id", "Text"],
-  ["role", "Text"],
-  ["test-id", "Text"],
-  ["aria-label", "Text"],
-  ["style", "Style"],
-  ["hidden", "ResponsiveBool"],
-]);
+const TYPED_COMMON_PROPS: ReadonlyMap<string, { readonly type: BuiltinPropType } & Partial<Words>> =
+  new Map<string, { readonly type: BuiltinPropType } & Partial<Words>>([
+    ["class", { type: "Text" }],
+    ["id", { type: "Text" }],
+    ["role", { type: "Text" }],
+    ["test-id", { type: "Text" }],
+    ["aria-label", { type: "Text" }],
+    ["style", { type: "Style" }],
+    ["hidden", { type: "ResponsiveBool" }],
+    ["wrap", { type: "ResponsiveBool" }],
+    [
+      "align",
+      {
+        type: "ResponsiveText",
+        words: ["start", "center", "end", "stretch", "baseline"],
+        css: {
+          property: "align-items",
+          words: ["normal", "flex-start", "flex-end", "self-start", "self-end", "anchor-center"],
+        },
+      },
+    ],
+    [
+      "justify",
+      {
+        type: "ResponsiveText",
+        words: ["start", "center", "end", "between", "around", "evenly"],
+        css: {
+          property: "justify-content",
+          words: [
+            "normal",
+            "flex-start",
+            "flex-end",
+            "left",
+            "right",
+            "stretch",
+            "space-between",
+            "space-around",
+            "space-evenly",
+          ],
+        },
+      },
+    ],
+  ]);
+
+/** A prop of `tiles`, or of every tile that has no row of its own for it, that takes one of `words`. */
+export type WordProp = Words & { readonly prop: string; readonly tiles?: readonly string[] };
+
+/** Every prop that takes a word of a list. The table is published in stdlib.md. */
+export const WORD_PROPS: readonly WordProp[] = [
+  ...[...TYPED_COMMON_PROPS].map(([prop, row]) => ({ ...row, props: [prop] })),
+  ...(BUILTIN_PROP_ROWS as readonly BuiltinPropRow[]),
+].flatMap(({ props, words, ...row }) =>
+  words === undefined ? [] : props.map((prop) => ({ ...row, prop, words })),
+);
 
 /** The props that are CSS declarations: the ones a state's block takes as well (style.md). */
 export const STYLE_PROP_NAMES = [
@@ -224,7 +334,7 @@ export const STYLE_PROPS: ReadonlySet<string> = new Set(STYLE_PROP_NAMES);
 /** The props of some tiles that are CSS of their element, as {@link STYLE_PROP_NAMES} are of every one. */
 const OWN_STYLE_PROPS = ["bold", "italic", "cols", "rows", "max-height"];
 
-/** Whether a tile's `prop`, spelt with a `-` or a `_`, may have a value for each breakpoint. */
+/** Whether some tile's `prop`, spelt with a `-` or a `_`, may have a value for each breakpoint. */
 export function isResponsiveProp(prop: string): boolean {
   const kebab = prop.replaceAll("_", "-");
   if (kebab === "style") return false;
@@ -239,7 +349,7 @@ const OPENED = new Set(["modal", "drawer", "popover"]);
  * `data-*`, which are one each.
  */
 export const COMMON_PROPS: ReadonlySet<string> = new Set([
-  ...COMMON_PROP_TYPES.keys(),
+  ...TYPED_COMMON_PROPS.keys(),
   ...STYLE_PROPS,
   "aria",
   "key",
@@ -304,21 +414,25 @@ export function builtinsTaking(prop: string): string[] {
 }
 
 /**
- * The types `prop` has where it is written on a builtin's own call, `kinds` holding that builtin,
- * or at the call site of a user tile that is merged onto each of `kinds`. None for a prop left
- * untyped on them all.
+ * What is known of `prop` where it is written on a builtin's own call, `kinds` holding that builtin,
+ * or at the call site of a user tile that is merged onto each of `kinds`: the type and the words it
+ * has on each, with the kinds that share them. None for a prop that is free on them all.
  */
-export function builtinPropTypes(
+export function knownProps(
   prop: string,
   kinds: ReadonlySet<string>,
   on: "builtin" | "user-tile",
-): ReadonlySet<BuiltinPropType> {
-  const common = COMMON_PROP_TYPES.get(prop);
-  if (common !== undefined) return new Set([common]);
-  const typed = [...kinds].flatMap((kind) => BY_TILE.get(kind)?.get(prop) ?? []);
-  return new Set(
-    typed.flatMap((p) =>
-      p.type !== undefined && (on === "builtin" || p.readFrom === "props") ? [p.type] : [],
-    ),
-  );
+): (Omit<KnownProp, "readFrom"> & { readonly kinds: readonly string[] })[] {
+  const common = TYPED_COMMON_PROPS.get(prop);
+  const known = new Map<Omit<KnownProp, "readFrom">, string[]>();
+  const note = (row: Omit<KnownProp, "readFrom">, kind?: string) =>
+    known.set(row, [...(known.get(row) ?? []), ...(kind === undefined ? [] : [kind])]);
+  for (const kind of kinds) {
+    const own = BY_TILE.get(kind)?.get(prop);
+    if (own !== undefined) {
+      if (on === "builtin" || own.readFrom === "props") note(own, kind);
+    } else if (common !== undefined) note(common, kind);
+  }
+  if (kinds.size === 0 && common !== undefined) note(common);
+  return [...known].map(([row, sharing]) => ({ ...row, kinds: sharing }));
 }

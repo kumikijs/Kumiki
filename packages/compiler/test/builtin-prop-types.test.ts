@@ -43,7 +43,7 @@ function from(home: string, needle: string): string {
   return home.slice(at);
 }
 
-type PropType = "Bool" | "Text" | "Float" | "Options" | "Element" | "TextMap";
+type PropType = "Bool" | "Text" | "Word" | "Float" | "Options" | "Element" | "TextMap";
 
 const INPUTS = [
   "button",
@@ -86,7 +86,14 @@ const SPEC: [props: string[], type: PropType, tiles: string[], atCallSite: AtCal
     "held",
   ],
   [["loading"], "Bool", ["button"], "held"],
-  [["loading"], "Text", ["image"], "held"],
+  [["loading"], "Word", ["image"], "held"],
+  [["direction"], "Word", ["scroll"], "held"],
+  [["orientation"], "Word", ["divider"], "held"],
+  [["align"], "Word", ["overlay"], "held"],
+  [["kind"], "Word", ["skeleton"], "held"],
+  [["kind"], "Word", ["toast"], "data"],
+  [["side"], "Word", ["drawer"], "data"],
+  [["placement"], "Word", ["tooltip", "popover"], "data"],
   [["multiple"], "Bool", ["input"], "data"],
   [["value"], "Bool", ["check", "switch"], "data"],
   [["selected"], "Bool", ["radio"], "data"],
@@ -118,6 +125,7 @@ const block = (tile: string, prop: string, value: string) =>
 const WRONG: Record<PropType, [value: string, message: string]> = {
   Bool: [`"true"`, "E0201 Expected Bool but got Text"],
   Text: ["true", "E0201 Expected Text but got Bool"],
+  Word: ["true", "E0201 Expected Text but got Bool"],
   Float: [`"2"`, "E0201 Expected Float but got Text"],
   Options: [`"a"`, "E0201 Expected List({label: Text, value}) but got Text"],
   Element: ["true", "E0201 Expected Text but got Bool"],
@@ -128,6 +136,7 @@ const WRONG: Record<PropType, [value: string, message: string]> = {
 const RIGHT: Record<PropType, string[]> = {
   Bool: ["true", "n > 3"],
   Text: [`"x"`, "fruit"],
+  Word: ["fruit"],
   Float: ["2", "2.5", "n"],
   Options: [`[{label: "A", value: "a"}]`, "opts"],
   Element: [`"nav"`, "fruit"],

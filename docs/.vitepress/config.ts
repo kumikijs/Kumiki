@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { declaredCli } from "@kumikijs/cli";
+import { WORD_PROPS } from "@kumikijs/compiler";
 import { createMarkdownRenderer, defineConfig } from "vitepress";
 import { appTableProblems } from "./app-table";
 import { escapedBacktickProblems } from "./code-spans";
@@ -12,6 +13,7 @@ import { registeredTools } from "./registered-tools";
 import { sectionParityProblems } from "./section-parity";
 import { toolListProblems, toolTableProblems } from "./tool-table";
 import { verbTableProblems } from "./verb-table";
+import { wordTableProblems } from "./word-table";
 
 // Node's ESM loader evaluates this config and cannot import the .ts entry of @kumikijs/syntax,
 // so the grammar JSON is required directly.
@@ -36,6 +38,12 @@ export default defineConfig({
     if (problems.length > 0) {
       throw new Error(
         `The spec index's code table disagrees with Error Codes:\n${problems.join("\n")}`,
+      );
+    }
+    const wordProblems = wordTableProblems(md, site.site.locales, read, WORD_PROPS);
+    if (wordProblems.length > 0) {
+      throw new Error(
+        `The spec's table of the words a prop takes disagrees with the checker:\n${wordProblems.join("\n")}`,
       );
     }
     const examplesRoot = join(site.root, "../packages/examples");

@@ -28,7 +28,7 @@ tile Layer in=Text = card(text($1)) {pad: "sm"}
 tile Stack = overlay(for l in layers Layer(l)) {align: "center"}
 
 # One keyed layer, which grows to two.
-tile Solo = overlay(for s in solo Layer(s)) {align: "end"}
+tile Solo = overlay(for s in solo Layer(s)) {align: "bottom-right"}
 
 tile App = column(
              heading("keyed layers, reordered"),

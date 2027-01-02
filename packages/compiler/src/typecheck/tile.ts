@@ -94,6 +94,7 @@ import {
   matchedType,
   warnOfMissingArms,
 } from "./patterns.ts";
+import { checkPropWords } from "./prop-words.ts";
 import { checkRedirectTargets } from "./route-targets.ts";
 import { checkShorthandTokens } from "./style-token.ts";
 import {
@@ -917,6 +918,7 @@ function checkTileCall(
       checkBuiltinProp(t.name, arg.name, v, sym, errors, ctx);
       checkPropIsRead(t.name, arg.name, v, arg.namePos, sym, errors);
       checkShorthandTokens(t.name, arg.name, v, sym, errors, ctx);
+      checkPropWords(t.name, arg.name, v, sym, errors, ctx);
     }
   }
   for (const prop of t.props) {
@@ -935,6 +937,7 @@ function checkTileCall(
       checkBuiltinProp(t.name, prop.name, prop.value, sym, errors, ctx);
       checkPropIsRead(t.name, prop.name, prop.value, prop.pos, sym, errors);
       checkShorthandTokens(t.name, prop.name, prop.value, sym, errors, ctx);
+      checkPropWords(t.name, prop.name, prop.value, sym, errors, ctx);
     }
   }
   checkErrorField(t, sym, errors, ctx);
