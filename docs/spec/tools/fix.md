@@ -26,6 +26,7 @@ A repair that would add an error is not written. A warning is repaired only when
 |---|---|
 | E0102 E0103 E0104 E0105 E0106 E0107 E0108 E0116 E0117 E0118 E0209 E0211 E0216 E0801 | Changes the name to [the closest one](#close-name) that is defined |
 | E0103 E0105 E0108 E0117 E0801 | Changes [a name of another language](#other-names) to the one it has in Kumiki |
+| E0302 | Changes the capability to the closest one that exists |
 | E0104 | Adds the `()` of a call to an `effect` in the `init` of the `app` |
 | E0211 | Changes the `id` of an element to [`Tile#id`](../language/reducers.md#selectors) |
 | E0119 | Changes `$route` to `route` |
@@ -40,7 +41,7 @@ Each code is defined in [Error Codes](../errors/diagnostics.md#codes).
 
 ### The Closest Name {#close-name}
 
-A name is close when at most 2 letters, or at most a quarter of its letters, are added, removed or changed. When two names are equally close, nothing is repaired, and both are printed.
+A name is close when at most 2 letters, or at most a quarter of its letters, are added, removed or changed. When two names are equally close, nothing is repaired, and both are printed, unless one has the same letters in another order.
 
 For a `tile`, a type, a field and a method, a name is closer: at most a third of its letters differ, or its letters are in another order. A difference in case, `-` or `_` alone does not count, so `startsWith` is `starts-with`.
 
@@ -133,6 +134,20 @@ These names are answered by what they are called in Kumiki, in the message and b
 | `min` `max` `range` | `between` |
 | `pattern` `matches` `match` `regexp` | `regex` |
 | `enum` `in` | `one-of` |
+| `http.fetch` `http.request` | `http.get` |
+| `http.update` | `http.put` `http.patch` |
+| `storage.get` `localStorage.get` `localStorage.read` | `storage.read` |
+| `storage.set` `storage.save` `localStorage.set` `localStorage.write` | `storage.write` |
+| `sessionStorage.get` `sessionStorage.read` | `session.read` |
+| `sessionStorage.set` `sessionStorage.write` | `session.write` |
+| `indexedDb.read` `idb.read` | `indexed.read` |
+| `indexedDb.write` `idb.write` | `indexed.write` |
+| `indexedDb.delete` `idb.delete` | `indexed.delete` |
+| `nav.navigate` `nav.go` `router.push` | `nav.push` |
+| `clipboard.copy` | `clipboard.write` |
+| `toast.show` `notification.send` `notification.push` | `notification.show` |
+| `console.log` `log.info` | `log.write` |
+| `geolocation.read` `geo.get` | `geo.read` |
 
 <!-- names:end -->
 

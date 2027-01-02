@@ -26,6 +26,7 @@ error E0103 undef-ref at 3:29: Reference to undefined name "tods"
 |---|---|
 | E0102 E0103 E0104 E0105 E0106 E0107 E0108 E0116 E0117 E0118 E0209 E0211 E0216 E0801 | 定義にある[最も近い名前](#close-name)に変える |
 | E0103 E0105 E0108 E0117 E0801 | [ほかの言語での名前](#other-names)を、Kumiki での名前に変える |
+| E0302 | ケイパビリティの名前を、最も近いものに変える |
 | E0104 | `app` の `init` に書いた `effect` の名前に `()` を付ける |
 | E0211 | 要素の `id` を [`Tile#id`](../language/reducers.md#selectors) に変える |
 | E0119 | `$route` を `route` に変える |
@@ -40,7 +41,7 @@ error E0103 undef-ref at 3:29: Reference to undefined name "tods"
 
 ### 最も近い名前 {#close-name}
 
-追加、削除、変更した文字が 2 文字以内か、名前の長さの 4 分の 1 以内のとき、近い名前とみなします。同じ近さの名前が 2 つあるときは直さず、両方を表示します。
+追加、削除、変更した文字が 2 文字以内か、名前の長さの 4 分の 1 以内のとき、近い名前とみなします。同じ近さの名前が 2 つあるときは直さず、両方を表示します。ただし、文字の順番だけが違う名前があれば、それに直します。
 
 `tile`、型、フィールド、メソッドの名前では、違う文字が 3 分の 1 以内のときか、文字の順番だけが違うときに、近い名前とみなします。大文字と小文字、`-`、`_` だけの違いは数えません。たとえば、`startsWith` は `starts-with` とみなします。
 
@@ -133,6 +134,20 @@ error E0103 undef-ref at 3:29: Reference to undefined name "tods"
 | `min` `max` `range` | `between` |
 | `pattern` `matches` `match` `regexp` | `regex` |
 | `enum` `in` | `one-of` |
+| `http.fetch` `http.request` | `http.get` |
+| `http.update` | `http.put` `http.patch` |
+| `storage.get` `localStorage.get` `localStorage.read` | `storage.read` |
+| `storage.set` `storage.save` `localStorage.set` `localStorage.write` | `storage.write` |
+| `sessionStorage.get` `sessionStorage.read` | `session.read` |
+| `sessionStorage.set` `sessionStorage.write` | `session.write` |
+| `indexedDb.read` `idb.read` | `indexed.read` |
+| `indexedDb.write` `idb.write` | `indexed.write` |
+| `indexedDb.delete` `idb.delete` | `indexed.delete` |
+| `nav.navigate` `nav.go` `router.push` | `nav.push` |
+| `clipboard.copy` | `clipboard.write` |
+| `toast.show` `notification.send` `notification.push` | `notification.show` |
+| `console.log` `log.info` | `log.write` |
+| `geolocation.read` `geo.get` | `geo.read` |
 
 <!-- names:end -->
 

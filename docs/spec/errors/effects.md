@@ -73,18 +73,14 @@ app Greeter
 
 ## E0302 `unknown-capability` {#e0302}
 
-A name in `caps` is neither a [standard capability](../stdlib/capabilities.md#standard) nor one that is registered in `kumiki.caps.json`.
+A name in `caps`, or the `cap` of an `effect`, is neither a [standard capability](../stdlib/capabilities.md#standard) nor one that is registered in `kumiki.caps.json`.
 
 ```kumiki invalid E0302
-tile Home = page(text("Shop"))
-
-app Shop
-    caps   = [payments.charge]
-    routes = {"/" -> Home}
-    init   = []
+effect save cap=storage.wite in=Text out=Result(Unit, Text)
+            map-request={key: "note", value: $1}
 ```
 
-**Fix**: Correct the spelling, or [register the capability](../stdlib/capabilities.md#custom).
+**Fix**: Correct the spelling to the name that the message suggests, or [register the capability](../stdlib/capabilities.md#custom).
 
 ## W0225 `manifest-outside-project` {#w0225}
 
