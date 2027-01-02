@@ -59,8 +59,8 @@ mount(App, document.getElementById("root"), { providers, ...__kumikiMount });`,
 
 /** The layouts that link the runtime: one file a runtime module, all of it one file, and Vite's. */
 export const LINKED_LAYOUTS: readonly Layout[] = [
-  kumikiBuild("kumiki build --minify", { minify: true }),
-  kumikiBuild("kumiki build --bundle", { bundle: true }),
+  kumikiBuild("kumiki build --minify", { minify: true, hash: false }),
+  kumikiBuild("kumiki build --bundle", { bundle: true, hash: false }),
   VITE_LAYOUT,
 ];
 

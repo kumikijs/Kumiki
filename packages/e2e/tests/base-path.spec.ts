@@ -18,22 +18,29 @@ const BASE = "/my-app/";
 type Served = { url: string; close: () => Promise<unknown> };
 
 /**
- * A build of `APP` as a static host serves a project site: its files below `BASE`, the page at every
- * other path below it, and nothing of the app's anywhere else.
+ * A build of `APP` with the `flags`, as a static host serves a project site: its files below `BASE`,
+ * the `fallback` with the `status` at every other path below it, and nothing of the app's anywhere
+ * else.
  */
-async function serveBuild(): Promise<Served> {
+async function serveBuild(
+  flags: readonly string[],
+  fallback: string,
+  status: number,
+): Promise<Served> {
   const dir = mkdtempSync(join(tmpdir(), "kumiki-base-"));
-  await run(process.execPath, [KUMIKI, "build", APP, dir, "--base", BASE]);
+  await run(process.execPath, [KUMIKI, "build", APP, dir, "--base", BASE, ...flags]);
   const server = createServer((req, res) => {
     const { pathname } = new URL(req.url ?? "/", "http://localhost");
     if (!pathname.startsWith(BASE)) {
       res.writeHead(404, { "content-type": "text/html" }).end("<h1>Another site</h1>");
       return;
     }
-    const asked = join(dir, pathname.slice(BASE.length));
-    const file = existsSync(asked) && statSync(asked).isFile() ? asked : join(dir, "index.html");
-    const type = extname(file) === ".js" ? "text/javascript" : "text/html";
-    res.writeHead(200, { "content-type": type }).end(readFileSync(file));
+    const asked = join(dir, pathname.slice(BASE.length) || "index.html");
+    const isThere = existsSync(asked) && statSync(asked).isFile();
+    const type = extname(asked) === ".js" ? "text/javascript" : "text/html";
+    res
+      .writeHead(isThere ? 200 : status, { "content-type": type })
+      .end(readFileSync(isThere ? asked : join(dir, fallback)));
   });
   await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
   return {
@@ -56,7 +63,11 @@ async function serveDev(): Promise<Served> {
 const pathOf = (page: Page): string => new URL(page.url()).pathname;
 
 for (const [how, serve] of [
-  ["a build", serveBuild],
+  ["a build", () => serveBuild([], "index.html", 200)],
+  [
+    "a build on a host that answers a path of no file with 404.html",
+    () => serveBuild(["--minify", "--fallback", "404.html"], "404.html", 404),
+  ],
   ["kumiki dev", serveDev],
 ] as const) {
   test(`${how} runs under a path prefix, across a reload of a page inside it`, async ({ page }) => {

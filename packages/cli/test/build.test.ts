@@ -305,6 +305,9 @@ describe("a self-mounting app hydrates the page renderToString served", () => {
 });
 
 describe("kumiki build --minify / --bundle", () => {
+  /** A build whose files keep their names. */
+  const named = (input: string, ...flags: string[]) => build(input, ...flags, "--no-hash");
+
   const files = (d: string): string[] =>
     readdirSync(d, { recursive: true, withFileTypes: true })
       .filter((e) => e.isFile())
@@ -331,7 +334,7 @@ describe("kumiki build --minify / --bundle", () => {
 
   it("--minify writes the default build's files, with a smaller app.js and runtime/", SPAWN, () => {
     const plain = build(COUNTER).outDir;
-    const min = build(COUNTER, "--minify");
+    const min = named(COUNTER, "--minify");
     expect(min.stdout).toContain("(minified)");
     expect(files(min.outDir)).toEqual(files(plain));
     expect(read(min.outDir, "index.html")).toBe(read(plain, "index.html"));
@@ -345,8 +348,8 @@ describe("kumiki build --minify / --bundle", () => {
   });
 
   it("--minify gives two apps that use the same of the runtime the same runtime/", SPAWN, () => {
-    const counter = build(COUNTER, "--minify").outDir;
-    const relabelled = build(
+    const counter = named(COUNTER, "--minify").outDir;
+    const relabelled = named(
       counterWith((source) => source.replace('"Count: "', '"So far: "')),
       "--minify",
     ).outDir;
@@ -359,8 +362,8 @@ describe("kumiki build --minify / --bundle", () => {
     "--minify changes the runtime/ file an app's new use reaches into, not the others",
     SPAWN,
     async () => {
-      const counter = build(COUNTER, "--minify").outDir;
-      const searching = build(
+      const counter = named(COUNTER, "--minify").outDir;
+      const searching = named(
         counterWith((source) =>
           source.replace("+ count)", '+ count + " " + [count, 1].contains(1))'),
         ),
@@ -378,7 +381,7 @@ describe("kumiki build --minify / --bundle", () => {
 
   it("--bundle writes one app.js, smaller raw and compressed than the modular build", SPAWN, () => {
     const modular = build(COUNTER).outDir;
-    const bundled = build(COUNTER, "--bundle");
+    const bundled = named(COUNTER, "--bundle");
     expect(bundled.stdout).toContain("bundled");
     expect(files(bundled.outDir)).toEqual(["app.js", "index.html"]);
     const bundledJs = join(bundled.outDir, "app.js");
@@ -396,8 +399,8 @@ describe("kumiki build --minify / --bundle", () => {
   });
 
   it("--minify --bundle is --bundle — the flags do not fight", SPAWN, () => {
-    const bundled = build(COUNTER, "--bundle").outDir;
-    const both = build(COUNTER, "--minify", "--bundle").outDir;
+    const bundled = named(COUNTER, "--bundle").outDir;
+    const both = named(COUNTER, "--minify", "--bundle").outDir;
     expect(existsSync(join(both, "runtime"))).toBe(false);
     expect(readFileSync(join(both, "app.js"), "utf8")).toBe(
       readFileSync(join(bundled, "app.js"), "utf8"),
@@ -411,8 +414,13 @@ describe("kumiki build --minify / --bundle", () => {
       const temp = join(tempDir(), "ha#sh");
       mkdirSync(temp);
       // Which of them names the temp directory depends on the platform.
-      const there = buildIn({ TEMP: temp, TMP: temp, TMPDIR: temp }, COUNTER, flag).outDir;
-      const usual = build(COUNTER, flag).outDir;
+      const there = buildIn(
+        { TEMP: temp, TMP: temp, TMPDIR: temp },
+        COUNTER,
+        flag,
+        "--no-hash",
+      ).outDir;
+      const usual = named(COUNTER, flag).outDir;
       expect(files(there)).toEqual(files(usual));
       for (const f of files(usual)) expect(read(there, f), f).toBe(read(usual, f));
     },
@@ -422,7 +430,7 @@ describe("kumiki build --minify / --bundle", () => {
     "the %s counter still mounts and survives a click",
     SPAWN,
     async (flag) => {
-      const root = await mountBuilt(build(COUNTER, flag).outDir);
+      const root = await mountBuilt(named(COUNTER, flag).outDir);
       expect(root.textContent).toContain("Count: 0");
       clickPlus(root);
       expect(root.textContent).toContain("Count: 1");
@@ -450,8 +458,96 @@ app Placeholders
   init   = []
 `,
       );
-      const root = await mountBuilt(build(input, flag).outDir);
+      const root = await mountBuilt(named(input, flag).outDir);
       expect([...root.querySelectorAll("span")].map((el) => el.textContent)).toEqual(texts);
     },
   );
+});
+
+describe("kumiki build --hash", () => {
+  const scripts = (dir: string): string[] =>
+    readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((e) => e.isFile() && e.name.endsWith(".js"))
+      .map((e) =>
+        join(e.parentPath, e.name)
+          .slice(dir.length + 1)
+          .replaceAll("\\", "/"),
+      )
+      .sort();
+  const contents = (dir: string): Map<string, string> =>
+    new Map(scripts(dir).map((file) => [file, readFileSync(join(dir, file), "utf8")]));
+  const pageOf = (dir: string, name = "index.html"): string =>
+    readFileSync(join(dir, name), "utf8");
+
+  const relabelled = (): string => {
+    const input = join(tempDir(), "app.kumiki");
+    writeFileSync(input, readFileSync(COUNTER, "utf8").replace('"Count: "', '"So far: "'));
+    return input;
+  };
+
+  it.each([["--hash"], ["--minify"], ["--bundle"]])(
+    "%s gives no two contents one name, and the page names the script there is",
+    spawns(2),
+    async (flag) => {
+      const outDirs = [COUNTER, relabelled()].map((input) => build(input, flag).outDir);
+      const [before, after] = outDirs.map(contents) as [Map<string, string>, Map<string, string>];
+      for (const [file, content] of after) {
+        expect(file).toMatch(/^assets[/](?:app|runtime[/][\w-]+)-[\w-]{8}[.]js$/);
+        if (before.has(file)) expect(before.get(file), file).toBe(content);
+      }
+      const app = (files: Map<string, string>) =>
+        [...files.keys()].find((file) => file.startsWith("assets/app-"));
+      expect(app(after)).not.toBe(app(before));
+      expect(outDirs.map((dir) => pageOf(dir).match(/src="[/]([^"]+)"/)?.[1])).toEqual([
+        app(before),
+        app(after),
+      ]);
+    },
+  );
+
+  it("--minify leaves the runtime's names to an app that uses the same of it", spawns(2), () => {
+    const [before, after] = [COUNTER, relabelled()].map((input) =>
+      scripts(build(input, "--minify").outDir).filter((file) => file.includes("/runtime/")),
+    );
+    expect(after).toEqual(before);
+  });
+
+  it("mounts under the base it was built for", SPAWN, async () => {
+    const { outDir } = build(COUNTER, "--hash", "--base", "/my-app/");
+    const [app = ""] = scripts(outDir);
+    expect(pageOf(outDir)).toContain(`src="/my-app/${app}"`);
+    const root = document.createElement("div");
+    root.id = "root";
+    document.body.replaceChildren(root);
+    await import(pathToFileURL(join(outDir, app)).href);
+    expect(root.textContent).toContain("Count: 0");
+  });
+
+  it("keeps app.js for a module, which the page imports by its name", SPAWN, () => {
+    expect(scripts(build(COUNTER, "--module", "--bundle").outDir)).toEqual(["app.js"]);
+  });
+});
+
+describe("kumiki build --fallback", () => {
+  it("writes the page under a second name", SPAWN, () => {
+    const { outDir, stdout } = build(COUNTER, "--bundle", "--fallback", "404.html");
+    expect(stdout).toContain("index.html, 404.html");
+    const [page, fallback] = ["index.html", "404.html"].map((name) =>
+      readFileSync(join(outDir, name), "utf8"),
+    );
+    expect(fallback).toBe(page);
+  });
+
+  it.each([
+    ["the name of the page itself", ["--fallback", "index.html"], "a page beside index.html"],
+    ["a path", ["--fallback", "../404.html"], "a page beside index.html"],
+    ["no page", ["--fallback", "404"], "a page beside index.html"],
+    ["a module", ["--fallback", "404.html", "--module"], "a module has no page"],
+    ["a module, which a hash would rename", ["--hash", "--module"], "imported by its name"],
+  ])("is refused for %s", SPAWN, (_, flags, why) => {
+    const outDir = join(tempDir(), "out");
+    const { code, stderr } = runCli(["build", COUNTER, outDir, ...flags]);
+    expect({ code, stderr }).toEqual({ code: 2, stderr: expect.stringContaining(why) });
+    expect(existsSync(outDir)).toBe(false);
+  });
 });

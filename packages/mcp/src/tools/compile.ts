@@ -91,8 +91,8 @@ function buildFailure({
 
 /** `kumiki build`. */
 async function writeBuild(
-  input: { [K in "path" | "source" | "base"]?: string | undefined } & {
-    [K in "includeJs" | "module" | "minify" | "bundle"]?: boolean | undefined;
+  input: { [K in "path" | "source" | "base" | "fallback"]?: string | undefined } & {
+    [K in "includeJs" | "module" | "minify" | "bundle" | "hash"]?: boolean | undefined;
   } & { outDir: string; capabilities?: string[] | undefined },
 ): Promise<ToolText> {
   if (input.path === undefined || input.source !== undefined) {
@@ -108,6 +108,8 @@ async function writeBuild(
     module: input.module === true,
     minify: input.minify === true,
     bundle: input.bundle === true,
+    ...(input.hash === undefined ? {} : { hash: input.hash }),
+    ...(input.fallback === undefined ? {} : { fallback: input.fallback }),
     ...(base === undefined ? {} : { base }),
   };
   const path = requireSourceFile(input.path);
@@ -186,6 +188,18 @@ export function registerCompileTools(tool: RegisterTool): void {
           .boolean()
           .optional()
           .describe("With `outDir`: link the runtime into app.js, minified"),
+        hash: z
+          .boolean()
+          .optional()
+          .describe(
+            "With `outDir`: whether the name of a script has a hash of what is in it, under assets/ (default: with `minify` and `bundle`, but for a `module`)",
+          ),
+        fallback: z
+          .string()
+          .optional()
+          .describe(
+            "With `outDir`: a second name to write the page under, such as 404.html, for a host that serves one where it has no file",
+          ),
         base: z
           .string()
           .optional()
@@ -197,7 +211,7 @@ export function registerCompileTools(tool: RegisterTool): void {
     },
     async (input) => {
       if (input.outDir !== undefined) return writeBuild({ ...input, outDir: input.outDir });
-      const needless = (["module", "minify", "bundle", "base"] as const).filter(
+      const needless = (["module", "minify", "bundle", "hash", "fallback", "base"] as const).filter(
         (option) => input[option] !== undefined,
       );
       if (needless.length > 0) {

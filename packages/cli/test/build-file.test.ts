@@ -26,13 +26,14 @@ function underBrokenManifest(source: string): { file: string; manifest: string }
 describe("buildFile", () => {
   it.each([
     ["beside app.js", {}, ["core", "stdlib", "tiles-layout", "tiles-text-heading"], ["runtime"]],
-    ["linked into app.js", { bundle: true }, [], []],
+    ["linked into app.js", { bundle: true, hash: false }, [], []],
   ])("answers the runtime modules it wrote %s", async (_, options, modules, beside) => {
     const file = seed(CLEAN);
     const report = await buildFile(file, outOf(file), options);
     expect(report).toEqual({
       kind: "ok",
       warnings: [],
+      script: "app.js",
       companions: ["index.html"],
       modules,
       linked: 4,
