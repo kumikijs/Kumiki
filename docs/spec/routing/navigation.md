@@ -110,6 +110,8 @@ tile Chat
     = page(scroll(text("Messages")))
 ```
 
+The next Tab, and a screen reader, go on from where the move leads ([Accessibility](../lifecycle/accessibility.md#automatic)).
+
 To scroll to a position of your choice, use the standard effect [`scroll-to`](../stdlib/effects.md#scroll-to).
 
 ## 3.2.5 Prefetch {#prefetch}

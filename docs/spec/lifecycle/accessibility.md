@@ -30,6 +30,8 @@ tile Contact  = column(
 | What | Behavior |
 |---|---|
 | The keyboard | `button`, `link` and the input elements are reached with Tab and used with Enter or Space |
+| [A move](../routing/navigation.md) to another page | The `title` of the page is read aloud, or its first `heading` where the title stays the same. The next Tab starts at the top of the page, or of the [child page](../routing/nested.md) where its parent stays. An input element or a button that is on both pages keeps the focus. One with [`auto-focus`](../forms/controls.md#auto-focus) gets it. A change of the query alone does none of this |
+| [A move](../routing/navigation.md#paths) to a hash of the page (`#faq`) | The next Tab starts at the element with that `id`. It gets the focus where it takes one |
 | [`modal`, `drawer`](../stdlib/overlays.md) and [`confirm`](../stdlib/effects.md#confirm) | The focus moves inside as they open, and Tab keeps it there. It goes back as they close. Escape closes them |
 | [`confirm`](../stdlib/effects.md#confirm) | It is an `alertdialog`, which `title` names and `message` describes. The button for no has the focus first |
 | [`toast`](../stdlib/effects.md#toast), the effect and the [`tile`](../stdlib/overlays.md#toast) | It is read aloud as it appears: one of the kind `"error"` at once, any other after what is being read. The page has two regions for this from the start, a `status` and an `alert`, and the text is written into one of them for a moment |

@@ -110,6 +110,8 @@ tile Chat
     = page(scroll(text("メッセージ")))
 ```
 
+次の Tab と画面の読み上げも、移動した先から続きます（[アクセシビリティ](../lifecycle/accessibility.md#automatic)）。
+
 任意の位置へ動かすには、標準の `effect` の [`scroll-to`](../stdlib/effects.md#scroll-to) を使います。
 
 ## 3.2.5 先読み {#prefetch}
