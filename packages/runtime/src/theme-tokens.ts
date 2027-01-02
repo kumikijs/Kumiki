@@ -14,9 +14,9 @@ export type TokenSection =
 
 const DEFAULT_TOKENS = {
   colors: {
-    muted: "#888",
+    muted: "#6b6b6b",
     danger: "#c4222a",
-    primary: "#0070f3",
+    primary: "#0063dc",
     fg: "#1a1a1a",
     surface: "#f7f7f7",
   },

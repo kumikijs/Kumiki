@@ -1,5 +1,6 @@
 import { valueAt } from "../theme-tokens.ts";
 import { asDefaults } from "./base-sheet.ts";
+import { isSolid } from "./theme.ts";
 import type { Theme } from "./types.ts";
 
 const themeText = (theme: Theme | null, ...path: string[]): string | undefined =>
@@ -21,8 +22,9 @@ export function hostStyles(theme: Theme | null): [property: string, value: strin
 
 const PAPER = "#fff";
 const INK = "#1a1a1a";
-/** The contrast that WCAG asks of a text. */
+/** The contrast that WCAG asks of a text, and of the edge that tells a control from what is around it. */
 const LEGIBLE = 4.5;
+const DISCERNIBLE = 3;
 const FADED = 0.75;
 
 const PANELS = ["modal", "drawer", "popover", "tooltip-text", "confirm"];
@@ -40,11 +42,13 @@ export function themeSheet(theme: Theme, within: string): string {
   // The text on a `card` is the page's, so its background is only where a theme says both.
   const surface = text("colors", "surface") ?? (own && bg && isSolid(bg) ? bg : base);
   const fg = own ?? (contrast(INK, surface) < LEGIBLE ? PAPER : INK);
-  const border = text("colors", "border") ?? `color-mix(in srgb, ${fg} 15%, transparent)`;
+  const mixed = (share: number): string => `color-mix(in srgb, ${fg} ${share}%, transparent)`;
+  const border = text("colors", "border");
   const read = (name: string, ...builtIn: string[]): string | undefined =>
     text("colors", name) ??
     builtIn.find((color) => [page, surface].every((on) => contrast(color, on) >= LEGIBLE));
-  const link = read("primary", "#0070f3", "#0058c0", "#7ab8ff");
+  const accent = read("primary", "#0063dc", "#7ab8ff") ?? fg;
+  const isSeen = border !== undefined && contrast(border, page) >= DISCERNIBLE;
   const native = scheme(surface);
   const hint =
     contrast(faded(fg, surface), surface) < LEGIBLE
@@ -61,9 +65,10 @@ export function themeSheet(theme: Theme, within: string): string {
   return asDefaults(`
 ${tiles("card", ...PANELS, ...CONTROLS)} { background: ${surface};${native ? ` color-scheme: ${native}` : ""} }
 ${panel}
-${tiles("card", "panel", ...CONTROLS)} { border: 1px solid ${border} }
+${tiles("card", "panel")} { border-color: ${border ?? mixed(15)} }
+${tiles(...CONTROLS)} { border: 1px solid ${border ?? mixed(60)} }
 ${tiles("card")} { box-shadow: ${text("shadow", "sm") ?? "0 1px 2px rgba(0,0,0,0.08)"} }
-${tiles(...PANELS, ...CONTROLS)} { color: ${fg} }
+${tiles(...PANELS, ...CONTROLS)} { color: var(--kumiki-on-bg, ${fg}) }
 ${tiles("button")} { border-radius: ${text("radius", "md") ?? "8px"} }
 ${tiles("button")}:enabled:hover { filter: brightness(0.97) }
 ${tiles(...CONTROLS)}:disabled { opacity: var(--kumiki-dimmed, 0.6) }
@@ -72,31 +77,23 @@ ${tiles("input", "textarea", "select")} {
   border-radius: ${text("radius", "sm") ?? "4px"};
 }
 ${tiles("input", "textarea", "select")}:focus {
-  outline: 2px solid ${text("colors", "primary") ?? "#0070f3"};
+  outline: 2px solid ${accent};
   outline-offset: 1px;
 }
 [data-kumiki-tile]${within}::placeholder { color: inherit; ${hint} }
-${tiles("link")} { color: ${link ?? fg}; text-decoration: ${link ? "none" : "underline"} }
-${tiles("link")}:hover { text-decoration: underline }
+${tiles("link")} { color: ${accent} }
 ${tiles("switch")} {
-  --kumiki-track: ${border};
-  --kumiki-track-on: ${text("colors", "primary") ?? "#0070f3"};
+  --kumiki-track: ${isSeen ? border : mixed(60)};
+  --kumiki-track-on: ${accent};
   --kumiki-thumb: ${isSolid(page) ? page : base};
 }
 ${tiles("error")} { color: ${read("danger", "#c00", "#ff8a80") ?? fg} }
-${tiles("divider")} { color: ${border} }
-${tiles("skeleton")} { background: color-mix(in srgb, ${fg} 12%, transparent) }
+${tiles("divider")} { color: ${border ?? mixed(15)} }
+${tiles("skeleton")} { background: ${mixed(12)} }
 ${headings}
 ${tiles("markdown")} p { margin: 0 0 12px }
 `);
 }
-
-/**
- * Whether nothing shows through `color`, as far as its text tells: one written with an alpha counts
- * as see-through, and a gradient or an image is no color at all.
- */
-const isSolid = (color: string): boolean =>
-  !/^#(?:.{4}|.{8})$|^(?:rgb|hsl)a|\/|transparent|gradient|image|url/i.test(color.trim());
 
 /** Whether the browser is to draw its own controls on `background` for a dark page or a light one. */
 function scheme(background: string): string | undefined {

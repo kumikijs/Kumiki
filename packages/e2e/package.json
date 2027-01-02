@@ -31,6 +31,7 @@
     "playwright": "catalog:"
   },
   "devDependencies": {
+    "@axe-core/playwright": "catalog:",
     "@kumikijs/cli": "workspace:*",
     "@kumikijs/examples": "workspace:*",
     "@kumikijs/vite": "workspace:*",

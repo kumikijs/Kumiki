@@ -660,7 +660,7 @@ theme Light = {
         bg:      "#fafafa",
         fg:      "#1a1a1a",
         muted:   "#6b7280",
-        primary: "#0070f3",
+        primary: "#0063dc",
         success: "#0a7c2f",
         warning: "#b07c00",
         danger:  "#c4222a",

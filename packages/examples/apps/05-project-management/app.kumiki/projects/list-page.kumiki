@@ -6,7 +6,7 @@ type DraftProject = {
     color: Text
 }
 
-slot draftProject : DraftProject = {name: "", description: "", color: "#0070f3"}
+slot draftProject : DraftProject = {name: "", description: "", color: "#0063dc"}
 
 reducer createProject
     on=ui.submit(NewProjectForm)
@@ -19,7 +19,7 @@ reducer createProject
             archived: false,
             createdAt: now
         }
-        draftProject := {name: "", description: "", color: "#0070f3"}
+        draftProject := {name: "", description: "", color: "#0063dc"}
         emit saveProjects(projects)
         emit navigate({path: "/projects/{id}", params: {"id": pid.show}, query: {}})
 
@@ -28,7 +28,7 @@ tile UnarchiveProjectBtn = button(text="Unarchive") {variant: "ghost"}
 tile DeleteProjectBtn    = button(text="Delete") {variant: "ghost", color: "danger"}
 tile ProjectNameInput        = input(bind=draftProject.name, placeholder="Project name", id="proj-name", required=true)
 tile ProjectDescriptionInput = textarea(bind=draftProject.description, placeholder="Description", rows=2, id="proj-desc")
-tile ProjectColorInput       = input(bind=draftProject.color, type="text", placeholder="#0070f3", id="proj-color")
+tile ProjectColorInput       = input(bind=draftProject.color, type="text", placeholder="#0063dc", id="proj-color")
 
 tile NewProjectForm
     = form(

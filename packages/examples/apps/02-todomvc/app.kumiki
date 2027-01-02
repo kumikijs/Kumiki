@@ -162,7 +162,7 @@ tile NotFound = page(
 # ====== Theme ======
 
 theme DefaultTheme = {
-    colors:  {bg: "#fafafa", fg: "#1a1a1a", muted: "#888", primary: "#0070f3",
+    colors:  {bg: "#fafafa", fg: "#1a1a1a", muted: "#6b6b6b", primary: "#0063dc",
               surface: "#fff", border: "#e0e0e0", danger: "#c4222a"},
     spacing: {xs: "4px", sm: "8px", md: "16px", lg: "24px", xl: "40px", xxl: "64px"},
     radius:  {sm: "4px", md: "8px"},

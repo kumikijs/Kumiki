@@ -31,7 +31,7 @@ tile App       = page(heading("Icons"),
 
 theme Light = {
     colors: {bg: "#ffffff", fg: "#1a1a1a",
-             primary: "#0070f3", success: "#16a34a",
+             primary: "#0063dc", success: "#16a34a",
              warning: "#d97706", danger: "#dc2626"},
     icons:  {logo:  "M3 12 L12 3 L21 12 L12 21 Z",
              check: "M4 12 L10 18 L20 6"}

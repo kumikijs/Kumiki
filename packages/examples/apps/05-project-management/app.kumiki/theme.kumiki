@@ -56,7 +56,7 @@ theme Light = {
         bg: "#ffffff",
         fg: "#1a1a1a",
         muted: "#666666",
-        primary: "#0070f3",
+        primary: "#0063dc",
         success: "#0a7c2f",
         warning: "#b07c00",
         danger: "#c4222a",

@@ -1,6 +1,7 @@
 import { pageState } from "./page-state.ts";
 import { getRenderingApp } from "./rendering.ts";
 import {
+  isSolid,
   mapAlign,
   mapColor,
   mapJustify,
@@ -161,7 +162,11 @@ export function propStyleDecls(props: TileProps, pick: ResponsivePick, kind?: st
   const wrap = pick(props.wrap);
   if (typeof wrap === "boolean") out.push(["flex-wrap", wrap ? "wrap" : "nowrap"]);
   const bg = text(props.bg);
-  if (bg !== undefined) out.push(["background", mapColor(bg)]);
+  if (bg !== undefined) {
+    const css = mapColor(bg);
+    out.push(["background", css]);
+    if (kind === "button") out.push(["--kumiki-on-bg", textOn(css)]);
+  }
   const shadow = text(props.shadow);
   if (shadow !== undefined) out.push(["box-shadow", mapShadow(shadow)]);
   if (pick(props.strike)) out.push(["text-decoration", "line-through"]);
@@ -174,6 +179,12 @@ export function propStyleDecls(props: TileProps, pick: ResponsivePick, kind?: st
   out.push(...styleBlockDecls(props.style));
   return out;
 }
+
+/** Black or white, whichever reads better on `background`, unless something shows through that. */
+const textOn = (background: string): string =>
+  isSolid(background) && !background.includes("var(")
+    ? `lch(from ${background} calc((49.4 - l) * 1e6) 0 0)`
+    : "initial";
 
 const KIND_OWNED_PROPS: Record<string, readonly string[] | undefined> = {
   spinner: ["size"],

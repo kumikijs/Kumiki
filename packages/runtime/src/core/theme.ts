@@ -66,6 +66,13 @@ export function mapJustify(a: string): string {
   return own(FLEX_JUSTIFY, a) ?? a;
 }
 
+/**
+ * Whether nothing shows through `color`, as far as its text tells: one written with an alpha counts
+ * as see-through, and a gradient or an image is no color at all.
+ */
+export const isSolid = (color: string): boolean =>
+  !/^#(?:.{4}|.{8})$|^(?:rgb|hsl)a|\/|transparent|gradient|image|url|none/i.test(color.trim());
+
 export function tokenRef(group: string, path: string[]): string {
   return tokenRefValue(currentTheme(), group, path) ?? path[path.length - 1] ?? "";
 }

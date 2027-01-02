@@ -240,7 +240,7 @@ const BOTH_PATHS: Row[] = [
   {
     name: "a button takes the style shorthands",
     tile: 'button(text="go") {bg: "primary", max-w: 200}',
-    claim: { style: { background: "#0070f3", "max-width": "200px" } },
+    claim: { style: { background: "#0063dc", "max-width": "200px" } },
   },
   {
     name: "id is an attribute on a kind that does not lift it",
@@ -280,7 +280,7 @@ const BOTH_PATHS: Row[] = [
   {
     name: "a kind that owns a prop is not given the general answer for it",
     tile: 'icon(name="check") {size: "lg", color: "muted"}',
-    claim: { style: { "font-size": "", color: "#888" } },
+    claim: { style: { "font-size": "", color: "#6b6b6b" } },
   },
   {
     name: "an empty token leaves the kind's own base alone",
