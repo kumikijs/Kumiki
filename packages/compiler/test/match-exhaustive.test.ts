@@ -133,7 +133,7 @@ describe("a value match whose arms leave a value out", () => {
 
   it("names the values it can decide beside an arm that hinges on an undecidable item", () => {
     expect(
-      inReducer(`n := match (c, [c, 0].head.get) with | (Red, Green) -> 1 | (Green, _) -> 2`),
+      inReducer(`n := match (c, {v: c}["v" + ""]) with | (Red, Green) -> 1 | (Green, _) -> 2`),
     ).toEqual([missing("Tuple(Color, ?)", "(Blue, _)")]);
   });
 
@@ -214,10 +214,10 @@ describe("the forms the rule leaves to another diagnostic or another construct",
   });
 
   it.each([
-    ["a scrutinee", `n := match [c, 0].head.get with | Red -> 1 | Green -> 2`],
+    ["a scrutinee", `n := match {v: c}["v" + ""] with | Red -> 1 | Green -> 2`],
     [
       "a tuple item",
-      `n := match ([c, 0].head.get, o) with | (Red, _) -> 1 | (Green, Some(v)) -> v`,
+      `n := match ({v: c}["v" + ""], o) with | (Red, _) -> 1 | (Green, Some(v)) -> v`,
     ],
   ])("leaves %s whose type is undecidable to the run", (_, body) => {
     expect(inReducer(body)).toEqual([]);
@@ -226,20 +226,20 @@ describe("the forms the rule leaves to another diagnostic or another construct",
   it("still reads the other columns of a tuple with an undecidable item", () => {
     expect(
       inReducer(
-        `n := match ([c, 0].head.get, o) with | (Red, _) -> 1 | (_, Some(v)) -> v | (_, None) -> 0`,
+        `n := match ({v: c}["v" + ""], o) with | (Red, _) -> 1 | (_, Some(v)) -> v | (_, None) -> 0`,
       ),
     ).toEqual([]);
     expect(
-      inReducer(`n := match ([c, 0].head.get, c) with | (_, Red) -> 1 | (_, Green) -> 2`),
+      inReducer(`n := match ({v: c}["v" + ""], c) with | (_, Red) -> 1 | (_, Green) -> 2`),
     ).toEqual([missing("Tuple(?, Color)", "(_, Blue)")]);
   });
 });
 
 describe("a value match that no arm matches at run time", () => {
   it("panics, naming where the match is", async () => {
-    const src = withReducer(DEFS, `n := match [c, 0].head.get with | Red -> 1`);
+    const src = withReducer(DEFS, `n := match {v: c}["v" + ""] with | Red -> 1`);
     const reducer = await loadReducer(src, "r");
-    const { line, col } = posOf(src, "match [c");
+    const { line, col } = posOf(src, "match {v: c");
     const live = { c: { _tag: "Blue" }, cs: [], n: 0 };
     expect(() => reducer.apply(live, {})).toThrow(
       `No arm of the match at ${line}:${col} matches its value`,

@@ -229,7 +229,7 @@ slot bt : Box(Text) = ["a"]`;
         `${MONEY}\nslot t : Text = ""\nslot s : Text = ""\nslot flag : Bool = true`,
         `t := (if flag then c else s).noSuchMember`,
       ),
-    ).toEqual([]);
+    ).toEqual(["E0201"]);
   });
 
   it("reports a nominal in each assignment, call, emit and tile-argument position", () => {

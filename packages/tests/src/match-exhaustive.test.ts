@@ -98,7 +98,7 @@ slot cs     : List(Color) = [Red]
 slot failed : Text        = "-"
 reducer add on=ui.click(Add) do= cs := cs.push(Blue)
 reducer on-panic on=app.error do= failed := $event.message
-fn name(xs: List(Color)) -> Text = match [xs[xs.length - 1], 0].head.get with | Red -> "r" | Green -> "g"
+fn name(xs: List(Color)) -> Text = match {v: xs[xs.length - 1]}["v" + ""] with | Red -> "r" | Green -> "g"
 tile Add = button(text="add")
 tile Fallback in=PanicInfo = column(text("caught: " + $1.message))
 tile Last${boundary ? " error-boundary=Fallback" : ""} = column(text("last: " + ${shown}))
@@ -107,10 +107,10 @@ tile App = column(Add, text("failed: " + failed), Last)`);
 const SHOWN = [
   [
     "a tile expression",
-    `(match [cs[cs.length - 1], 0].head.get with | Red -> "r" | Green -> "g")`,
-    "match [cs",
+    `(match {v: cs[cs.length - 1]}["v" + ""] with | Red -> "r" | Green -> "g")`,
+    "match {v: cs",
   ],
-  ["a fn called from a tile", "name(cs)", "match [xs"],
+  ["a fn called from a tile", "name(cs)", "match {v: xs"],
 ] as const;
 
 type Live = AppShape & { live?: Record<string, unknown> };

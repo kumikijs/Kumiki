@@ -74,7 +74,7 @@ describe("a tile or statement match whose arms leave a value out", () => {
   });
 
   it("says nothing where the type of what is matched cannot be decided", () => {
-    const src = inReducer("match [o.get, s].head.get with | Idle -> n := 1");
+    const src = inReducer('match {v: o.get}["v" + ""] with | Idle -> n := 1');
     expect(codesOf(src)).toEqual([]);
   });
 });

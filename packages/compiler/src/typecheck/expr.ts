@@ -92,6 +92,7 @@ import { fragmentAnswerType, withAnyT } from "./fragment-answer.ts";
 import {
   arithmeticResult,
   commonType,
+  firstApart,
   inferType,
   isEffectId,
   isKnown,
@@ -515,6 +516,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       // The chained spelling of the same thing: `run-reducer(inc).run-reducer(dec)`.
       if (ctx.kind === "test" && e.method === RUN_REDUCER && isBuiltinCall(e.method, sym)) {
         const before = errors.length;
+        readApart(e.receiver, sym);
         checkExpr(e.receiver, sym, errors, ctx);
         reportRunReducerPosition(ctx, e.pos, errors);
         if (ctx.runReducerScope) {
@@ -649,7 +651,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
     case "ListLit":
     case "TupleLit":
       for (const it of e.items) checkExpr(it, sym, errors, ctx);
-      if (e.kind === "ListLit") checkJoined(e, partsOf(e.items, sym, ctx), sym, errors);
+      if (e.kind === "ListLit") checkJoined(e, "item", partsOf(e.items, sym, ctx), sym, errors);
       return;
     case "MapLit":
       for (const ent of e.entries) {
@@ -657,8 +659,9 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         checkExpr(ent.value, sym, errors, ctx);
       }
       refuseDecoderKeyedLiteral(e, sym, errors, ctx);
-      for (const parts of [e.entries.map((ent) => ent.key), e.entries.map((ent) => ent.value)]) {
-        checkJoined(e, partsOf(parts, sym, ctx), sym, errors);
+      for (const half of ["key", "value"] as const) {
+        const halves = e.entries.map((ent) => ent[half]);
+        checkJoined(e, half, partsOf(halves, sym, ctx), sym, errors);
       }
       return;
     case "MatchExpr":
@@ -716,7 +719,7 @@ function checkBranches(
         checkBranch(arm.body, inner);
         answers.push(...partsOf([arm.body], sym, inner));
       });
-      checkJoined(e, answers, sym, errors);
+      checkJoined(e, "arm", answers, sym, errors);
       if (patternsFit) {
         checkMatchCovers(e, scrutType, sym, errors);
         checkArmsAfterNestedMatch(e, "value", scrutType, sym, errors);
@@ -728,7 +731,7 @@ function checkBranches(
       checkCondition(e.cond, inferType(e.cond, sym, ctx), sym, errors, '"if"');
       checkBranch(e.consequent, ctx);
       checkBranch(e.alternate, ctx);
-      checkJoined(e, partsOf([e.consequent, e.alternate], sym, ctx), sym, errors);
+      checkJoined(e, "branch", partsOf([e.consequent, e.alternate], sym, ctx), sym, errors);
       return;
     case "LetIn": {
       checkValueName(e.name, "`let`", e.namePos, errors);
@@ -1243,30 +1246,86 @@ export function fits(
   return relation !== "fails";
 }
 
+/**
+ * Lets the parts of `e`, and of each value written in it, have types of their own: a request's
+ * JSON, a prop a builtin reads and a tile's content are each read one value at a time. To be called
+ * before `e` is checked.
+ */
+export function readApart(e: Expr, sym: SymbolTable): void {
+  const parts = writtenParts(e);
+  if (parts === null) return;
+  sym.readApart.add(e);
+  for (const part of parts) readApart(part, sym);
+}
+
+/** The values `e` is written as one or more of, or null where it is read as a whole. */
+function writtenParts(e: Expr): readonly Expr[] | null {
+  switch (e.kind) {
+    case "IfExpr":
+      return [e.consequent, e.alternate];
+    case "MatchExpr":
+      return e.arms.map((arm) => arm.body);
+    case "LetIn":
+      return [e.value, e.body];
+    case "ListLit":
+    case "TupleLit":
+      return e.items;
+    case "MapLit":
+      return e.entries.map((entry) => entry.value);
+    case "RecordLit":
+      return e.fields.map((field) => field.value);
+    case "Variant":
+      return e.payload;
+    default:
+      return null;
+  }
+}
+
 type Part = { type: TypeExpr | null; pos: Pos };
 
 const partsOf = (exprs: readonly Expr[], sym: SymbolTable, ctx: Ctx): Part[] =>
   exprs.map((e) => ({ type: inferType(e, sym, ctx), pos: e.pos }));
 
+const PARTS_NAMED = {
+  arm: ["arm", "arms"],
+  branch: ["branch", "branches"],
+  item: ["item", "items"],
+  key: ["key", "keys"],
+  value: ["value", "values"],
+} as const;
+
 /**
- * W0220 at each of `parts` whose type is joined with the first one's by a comparison that stopped
- * before its end. `whole` is the value they are the items or branches of.
+ * The first of `parts` that shares no type with the ones before it, or W0220 at each whose type is
+ * joined with the first one's by a comparison that stopped before its end. `whole` is the value
+ * they are each a `named` of.
  */
 function checkJoined(
   whole: Expr,
+  named: keyof typeof PARTS_NAMED,
   parts: readonly Part[],
   sym: SymbolTable,
   errors: KumikiError[],
 ): void {
-  const [first, ...others] = parts;
-  if (
-    !first?.type ||
-    commonType(
-      parts.map((p) => p.type),
-      sym,
-    ) === null
-  )
+  const types = parts.map((p) => p.type);
+  const apart = sym.readApart.has(whole) ? null : firstApart(types, sym);
+  const part = apart === null ? undefined : parts[apart.at];
+  if (apart !== null && part?.type) {
+    const [one, several] = PARTS_NAMED[named];
+    const report: KumikiError = {
+      code: "E0201",
+      kind: "type-mismatch",
+      message:
+        `Expected ${typeToString(apart.before)}, the type of the ${apart.at === 1 ? one : several} ` +
+        `before it, but got ${typeToString(part.type)}: where no type is declared, ${several} share one`,
+      pos: part.pos,
+    };
+    errors.push(report);
+    sym.joinReports.set(report, whole);
+    sym.apart.add(whole);
     return;
+  }
+  const [first, ...others] = parts;
+  if (!first?.type || commonType(types, sym) === null) return;
   for (const { type, pos } of others) {
     if (type === null) continue;
     const from = errors.length;

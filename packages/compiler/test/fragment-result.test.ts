@@ -246,13 +246,13 @@ describe("the result is held to the place it lands in", () => {
     expect(landing(type, start, rhs)).toEqual([{ code: "E0201", message, text: at }]);
   });
 
-  // `[…, 0].head.get` is an answer of no type, whatever it is called with.
+  // `{v: …}["v" + ""]` is an answer of no type, whatever it is called with.
   it.each([
-    ["Text", '""', "xs.fold(0, [$1.show, 0].head.get)"],
-    ["Int", "0", "xs.fold(0, [$1.show, 0].head.get).length"],
-    ["List(Int)", "[]", "xs.map([$1, true].head.get)"],
-    ["Result(Int, Int)", "Ok(1)", "r.map-err([$1.length, true].head.get)"],
-    ["Option(Text)", "None", "o.flat-map([Some($1.show), 0].head.get)"],
+    ["Text", '""', 'xs.fold(0, {v: $1.show}["v" + ""])'],
+    ["Int", "0", 'xs.fold(0, {v: $1.show}["v" + ""]).length'],
+    ["List(Int)", "[]", 'xs.map({v: $1}["v" + ""])'],
+    ["Result(Int, Int)", "Ok(1)", 'r.map-err({v: $1.length}["v" + ""])'],
+    ["Option(Text)", "None", 'o.flat-map({v: Some($1.show)}["v" + ""])'],
     ["List(Text)", "[]", "xs.zip([]).map(xs.fold($2, 5))"],
     ["List(List(Int))", "[]", "xs.map([])"],
     ["Option(Text)", "None", "o.flat-map(None)"],

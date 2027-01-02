@@ -14,7 +14,7 @@ import { primType } from "../stdlib-types.ts";
 import { type UnkeyedPart, unkeyedPart } from "../unkeyed-part.ts";
 import { checkAnswerType } from "./answer-type.ts";
 import { type Ctx, type KumikiError, pureScope, type SymbolTable } from "./context.ts";
-import { checkExpr } from "./expr.ts";
+import { checkExpr, readApart } from "./expr.ts";
 import { inferType } from "./infer.ts";
 import {
   checkDeclaredRequest,
@@ -164,6 +164,7 @@ export function checkEffect(eff: EffectDef, sym: SymbolTable, errors: KumikiErro
   if (eff.mapRequest) {
     const scope = effectScope(eff, sym, eff.mapRequest);
     declareRequestFolds(eff.mapRequest, eff, sym, scope);
+    readApart(eff.mapRequest, sym);
     checkExpr(eff.mapRequest, sym, errors, scope);
     checkRequestFields(eff.mapRequest, eff, sym, errors, scope);
     checkStorageRequest(eff.mapRequest, eff, sym, errors, scope);

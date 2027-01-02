@@ -694,7 +694,7 @@ export function isReported(e: Expr, sym: SymbolTable, ctx: Ctx): boolean {
       );
     }
     default:
-      return false;
+      return sym.apart.has(e);
   }
 }
 
@@ -799,7 +799,26 @@ export function runReducerState(sym: SymbolTable, pos: Pos): TypeExpr {
  */
 export function commonType(types: (TypeExpr | null)[], sym: SymbolTable): TypeExpr | null {
   const common = sharedType(types, sym);
-  return common === null ? null : noteJoin(common, types, sym);
+  return common === null || common === "none" ? null : noteJoin(common, types, sym);
+}
+
+/**
+ * The first of `types` that shares no type with the ones before it, and what those share; null
+ * where they all share one, or where that is not decided.
+ */
+export function firstApart(
+  types: readonly (TypeExpr | null)[],
+  sym: SymbolTable,
+): { at: number; before: TypeExpr } | null {
+  if (sharedType(types, sym) !== "none") return null;
+  let [shares, apart] = [1, types.length];
+  while (apart - shares > 1) {
+    const mid = (shares + apart) >> 1;
+    if (sharedType(types.slice(0, mid), sym) === "none") apart = mid;
+    else shares = mid;
+  }
+  const before = commonType(types.slice(0, shares), sym);
+  return before === null ? null : { at: shares, before };
 }
 
 /**
@@ -822,23 +841,31 @@ function noteJoin(
   return asJoined(own, [a, other]);
 }
 
-function sharedType(types: (TypeExpr | null)[], sym: SymbolTable): TypeExpr | null {
-  const first = types[0];
-  if (types.length === 0 || !first) return null;
-  for (const t of types.slice(1)) {
-    if (!t) return null;
-    if (!assignable(t, first, sym) || !assignable(first, t, sym)) {
-      const common =
-        holdingType(types, sym) ??
-        sharedBase(types, first, sym) ??
-        numericJoin(types, sym, first.pos);
-      return common === null ? null : keepWritten(common, types);
-    }
+/** The type every value of `types` is read as: `"none"` where there is none, null where undecided. */
+function sharedType(
+  types: readonly (TypeExpr | null)[],
+  sym: SymbolTable,
+): TypeExpr | "none" | null {
+  const [first, ...others] = types;
+  if (!first || others.some((t) => t === null)) return null;
+  // An undecided `?` relates to anything, so a hole the first leaves open is filled from the one
+  // that decides it, whichever comes first, and the others meet what that makes of it.
+  const filled = others.reduce<TypeExpr>((acc, t) => (t ? fillHoles(acc, t) : acc), first);
+  if (types.every((t) => t && assignable(t, filled, sym) && assignable(filled, t, sym))) {
+    return keepWritten(filled, types);
   }
-  // An undecided `?` relates to anything, so the readings all meet the first; a hole the first
-  // leaves open is filled from the one that decides it, whichever comes first.
-  const filled = types.slice(1).reduce<TypeExpr>((acc, t) => (t ? fillHoles(acc, t) : acc), first);
-  return keepWritten(filled, types);
+  if (!types.every((t) => isKnown(t, sym))) return null;
+  const held = holdingType(types, sym);
+  if (held === "open") return null;
+  const common = held ?? sharedBase(types, filled, sym) ?? numericJoin(types, sym, first.pos);
+  if (common !== null) return keepWritten(common, types);
+  return oneHoldsAll(types, sym) ? null : "none";
+}
+
+/** Whether a value of each of `types` goes where one of them is declared. */
+function oneHoldsAll(types: readonly (TypeExpr | null)[], sym: SymbolTable): boolean {
+  const widest = types.reduce((held, t) => (t && held && assignable(held, t, sym) ? t : held));
+  return types.every((t) => t && widest && assignable(t, widest, sym));
 }
 
 /** `a` with each `?` that `b` decides at the same place taken from `b`. */
@@ -860,7 +887,11 @@ function fillHoles(a: TypeExpr, b: TypeExpr): TypeExpr {
 }
 
 // An `Int` widens to a `Float`, so an `Int` beside a `Float` is a `Float`, as `1 + 1.5` is.
-function numericJoin(types: (TypeExpr | null)[], sym: SymbolTable, pos: Pos): TypeExpr | null {
+function numericJoin(
+  types: readonly (TypeExpr | null)[],
+  sym: SymbolTable,
+  pos: Pos,
+): TypeExpr | null {
   const numeric = types.every((t) => isNumeric(t, sym));
   return numeric && types.some((t) => isPrimNamed(t, sym, "Float")) ? prim("Float", pos) : null;
 }
@@ -913,7 +944,10 @@ function keepWrittenWithin(
 // such union it is that union's: `if b then v else None`, with `v` a `Pick`, is a `Pick`. A generic
 // union's parameter the held values leave open is what the written payloads make it, and the
 // expression has no type when they leave it open too.
-function holdingType(types: (TypeExpr | null)[], sym: SymbolTable): TypeExpr | null {
+function holdingType(
+  types: readonly (TypeExpr | null)[],
+  sym: SymbolTable,
+): TypeExpr | "open" | null {
   const held = types.find((t) => t !== null && writtenVariants(t) === undefined);
   if (held === undefined || held === null || unaliasType(held, sym)?.kind !== "TypeUnion") {
     return null;
@@ -930,7 +964,7 @@ function holdingType(types: (TypeExpr | null)[], sym: SymbolTable): TypeExpr | n
   const written = types.flatMap((t) => writtenVariants(t) ?? []);
   const applied = decided.kind === "TypeApp" ? appliedTo(decided, written, sym, decided.pos) : null;
   const common = applied === null ? decided : fillHoles(decided, applied);
-  return leavesOpen(common) ? null : common;
+  return leavesOpen(common) ? "open" : common;
 }
 
 /** Whether `t` has a `?` anywhere in it. */
@@ -953,7 +987,7 @@ function leavesOpen(t: TypeExpr): boolean {
 }
 
 function sharedBase(
-  types: (TypeExpr | null)[],
+  types: readonly (TypeExpr | null)[],
   first: TypeExpr,
   sym: SymbolTable,
 ): TypeExpr | null {

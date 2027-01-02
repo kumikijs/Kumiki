@@ -78,6 +78,7 @@ import {
   elementTypeOf,
   letInScope,
   noteShown,
+  readApart,
   refuseRenderedHandle,
 } from "./expr.ts";
 import { declareFolds } from "./fold-place.ts";
@@ -905,6 +906,7 @@ function checkTileCall(
     }
     if (arg.name !== undefined && checkNamingProp(t.name, arg.name, v, sym, errors)) continue;
     if (arg.name !== undefined) declareBuiltinProp(t.name, arg.name, v, sym);
+    else if (!userTile) readApart(v, sym);
     checkPropValue(arg.name, v, sym, errors, ctx);
     if (shownWhereWritten(t.name, arg.name)) noteShown(v, sym, ctx);
     if (arg.name !== undefined) {

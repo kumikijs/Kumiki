@@ -223,9 +223,13 @@ export type SymbolTable = {
   judgedMapLiterals: WeakSet<Expr>;
   decoderKeyedLiterals: Map<KumikiError, Expr>;
   // The same for a value of several parts whose types are joined: a declared type that judged each
-  // part leaves nothing to join, so the W0220 of a part against the others is dropped.
+  // part leaves nothing to join, so what a part is told of the others is dropped.
   judgedJoins: WeakSet<Expr>;
   joinReports: Map<KumikiError, Expr>;
+  /** Each value of several parts that is told its parts share no type, and so has none itself. */
+  apart: WeakSet<Expr>;
+  /** Each value of several parts that `readApart` in expr.ts was called on, before it is checked. */
+  readApart: WeakSet<Expr>;
 };
 
 export type LocalBinder = "input" | "for";

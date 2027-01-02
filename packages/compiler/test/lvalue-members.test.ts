@@ -756,7 +756,7 @@ describe("a membership read and the other index reads stay legal", () => {
   });
 
   it("says nothing about an index into a value of undecided type", () => {
-    expect(checkSource(shown(`slot xs : List(Int) = [1]`, `[xs, ""].head.get[0]`))).toEqual([]);
+    expect(checkSource(shown(`slot xs : List(Int) = [1]`, `{v: xs}["v" + ""][0]`))).toEqual([]);
   });
 });
 

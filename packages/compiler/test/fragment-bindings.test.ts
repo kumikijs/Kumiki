@@ -602,7 +602,7 @@ describe("a fn named as the fragment is checked as the call it stands for", () =
         const lead = ["", method === "fold" ? '"", ' : '"k", '][fragment.index];
         const errors = (f: string) =>
           summariesOf(
-            withApp(`fn probe(${params}) = [true, 0].head.get
+            withApp(`fn probe(${params}) = {v: true}["v" + ""]
 fn run(c: ${receivers[receiver]}) = c.${method}(${lead}${f})
 tile App = text("x")`),
           );
@@ -618,7 +618,7 @@ tile App = text("x")`),
 
 describe("where the lowering's reading is not certain, nothing is bound", () => {
   it("a receiver whose type is not decided", () => {
-    const defs = `${LOUD}\nfn anything(n: Int) = [[n], 0].head.get`;
+    const defs = `${LOUD}\nfn anything(n: Int) = {v: [n]}["v" + ""]`;
     expect(diagnostics(defs, "anything(1).map(loud($1))", "List(Text)")).not.toContain(
       "E0201 Expected Text but got Int",
     );

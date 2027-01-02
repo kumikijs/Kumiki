@@ -190,6 +190,8 @@ export function symbolsOf(
     judgedMapLiterals: new WeakSet(),
     decoderKeyedLiterals: new Map(),
     judgedJoins: new WeakSet(),
+    apart: new WeakSet(),
+    readApart: new WeakSet(),
     joinReports: new Map(),
   };
 

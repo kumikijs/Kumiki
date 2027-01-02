@@ -162,6 +162,20 @@ export const nonExhaustiveMessage = (type: string, values: string): string =>
   `This match on "${type}" has no arm for ${values}, and a match used as a value has to evaluate ` +
   "to one of its arms. Add the missing arms, or end with `_ -> …`";
 
+/** E0201's message, on a branch, item or entry that shares no type with the `before` before it. */
+export function apartMessage(
+  expected: string,
+  actual: string,
+  part: "arm" | "branch" | "item" | "key" | "value",
+  before = 1,
+): string {
+  const parts = part === "branch" ? "branches" : `${part}s`;
+  return (
+    `Expected ${expected}, the type of the ${before === 1 ? part : parts} before it, ` +
+    `but got ${actual}: where no type is declared, ${parts} share one`
+  );
+}
+
 /** W0232's message, for a statement or tile match on `type` that has no arm for `values`. */
 export const partialMatchMessage = (
   form: "statement" | "tile",

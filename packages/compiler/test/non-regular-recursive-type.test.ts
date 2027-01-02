@@ -1,7 +1,7 @@
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { REENTRY_LIMIT } from "../src/assignable.ts";
-import { summariesOf } from "./helpers/diagnostics.ts";
+import { apartMessage, summariesOf } from "./helpers/diagnostics.ts";
 import { withRoot } from "./helpers/programs.ts";
 
 const G = "type G(T) = Leaf(T) | Node(G(List(T)))";
@@ -396,7 +396,7 @@ fn f(r: T8) -> U8 = r`,
       `${XY}
 fn need(r: R2(Int)) -> Int = 0
 fn h(c: Bool, x: X, y: Y) -> Int = need((if c then y else x).z)`,
-      [],
+      [`E0201 ${apartMessage("Y", "X", "branch")}`],
     ],
   ]);
 });
@@ -623,7 +623,7 @@ type R2 = {m: Map(Int, Int), g: H(Int)}`;
     [
       "does not warn of parts that have no common type anyway",
       `${PAIR}\nfn f(g: G(Int), h: H(Int)) -> Int = [g, h, 1].length`,
-      [],
+      [`E0201 ${apartMessage("G(Int)", "Int", "item", 2)}`],
     ],
     [
       "warns at each part a declared type is compared with, and of no join",
@@ -659,12 +659,9 @@ type R2 = {m: Map(Int, Int), g: H(Int)}`;
       ],
     ],
     [
-      "refuses the argument count of a call on a receiver that is warned of and has no type",
+      "refuses branches of two types beside the warning one of them draws",
       `${PAIR}\nfn k(h: H(Int)) -> Int = 1\nfn f(c: Bool, g: G(Int)) -> Int = (if c then k(g) else "s").get-or(1, 2, 3)`,
-      [
-        'E0213 Method ".get-or" expects 1 argument(s) (default) or 2 (key, default) but got 3 — no receiver has a reading that takes more',
-        ...stopped,
-      ],
+      [...stopped, `E0201 ${apartMessage("Int", "Text", "branch")}`],
     ],
   ]);
 
