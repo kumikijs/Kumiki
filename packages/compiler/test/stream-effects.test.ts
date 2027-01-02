@@ -187,6 +187,13 @@ describe("Stream", () => {
     expect(codesOf(program({ more }), { capabilities: ["x.y"] })).toContain("E0252");
   });
 
+  it("is all that is reported where a program goes on to use it as one", () => {
+    const more = `slot feed : Stream(Text, Text) = []
+reducer clear on=ui.click(Clear) do={ feed := [] }
+tile Clear = button(text="Clear")`;
+    expect(codesOf(program({ more }))).toEqual(["E0252"]);
+  });
+
   it("is given the two types it needs", () => {
     expect(
       codesOf(program({ out: "Stream(Chunk)", trigger: "ui.click(Ask)", body: "()" })),

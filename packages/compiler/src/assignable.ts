@@ -1,6 +1,11 @@
 import type { Pos, Refinement, TypeDef, TypeExpr } from "./ast.ts";
 import { forwardedParams, type NominalReading } from "./def-graph.ts";
-import { BUILTIN_TYPE_CONSTRUCTORS, isTypeConstructor, ONE_OR_MANY } from "./stdlib-types.ts";
+import {
+  BUILTIN_TYPE_CONSTRUCTORS,
+  isTypeConstructor,
+  ONE_OR_MANY,
+  STREAM,
+} from "./stdlib-types.ts";
 
 /** The slice of the checker's symbol table the type relation needs. */
 export type TypeEnv = { types: ReadonlyMap<string, TypeDef> };
@@ -168,10 +173,11 @@ function followChain(
     }
     if (cur.kind !== "TypeRef" && cur.kind !== "TypeApp") return settle(cur);
     const def = walk.env.types.get(cur.name);
-    // Arguments to a name that is no type constructor describe nothing to compare against.
+    // Arguments to a name that is no type constructor describe nothing to compare against, and no
+    // value has the type `Stream`, which is reported where it is written for one.
     if (!def) {
       return settle(
-        cur.kind === "TypeApp" && !isKnownTypeName(cur.name, walk.env)
+        cur.kind === "TypeApp" && (cur.name === STREAM || !isKnownTypeName(cur.name, walk.env))
           ? { kind: "TypeRef", name: cur.name, pos: cur.pos }
           : cur,
       );

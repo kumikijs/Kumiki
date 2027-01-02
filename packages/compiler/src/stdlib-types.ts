@@ -230,6 +230,9 @@ export const FILE_FIELDS: RecordType = record({
   type: prim("Text"),
 });
 
+/** How often an `effect` answers, in its `out` alone: no value has this type. */
+export const STREAM = "Stream";
+
 export const BUILTIN_TYPE_CONSTRUCTORS: ReadonlyMap<string, number | null> = new Map([
   ["List", 1],
   ["Set", 1],
@@ -237,7 +240,7 @@ export const BUILTIN_TYPE_CONSTRUCTORS: ReadonlyMap<string, number | null> = new
   ["Option", 1],
   ["Result", 2],
   ["Tuple", null],
-  ["Stream", 2],
+  [STREAM, 2],
 ]);
 
 /** Whether an application of `name` is a value made of its arguments' parts. */
