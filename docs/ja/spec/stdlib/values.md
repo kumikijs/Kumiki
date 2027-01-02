@@ -36,7 +36,7 @@
 | `parse-float` | `Option(Float)` | 小数として読んだ値（[文字列から値へ](./functions.md#conversion)） |
 | `url-encode` | `Text` | URL の一部に使えるように `%XX` の形にしたもの |
 
-`navigate`、`link`、HTTP の要求の `params` と `query` は、値を自動でエンコードします。`url-encode` は、`image(src="/avatars/" + name.url-encode + ".png")` のように、URL を文字列の連結で作るときに使います。
+`navigate`、`link`、HTTP リクエストの `params` と `query` は、値を自動でエンコードします。`url-encode` は、`image(src="/avatars/" + name.url-encode + ".png")` のように、URL を文字列の連結で作るときに使います。
 
 ## 2.3.3 `Int` と `Float` {#numbers}
 

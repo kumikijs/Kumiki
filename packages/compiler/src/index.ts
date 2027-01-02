@@ -28,6 +28,7 @@ export {
   type CapabilityLookup,
   type CapabilityManifest,
   type ManifestResult,
+  onlyHostAnswers,
   parseCapabilityManifest,
   type RegisteredCapabilities,
   STANDARD_CAPABILITIES,

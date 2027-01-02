@@ -33,7 +33,7 @@ tile MenuBtn = button(text="メニュー") {id: "menu", aria-expanded: open, dat
 |---|---|---|
 | `key` | 何でもよい | 一覧の中で行を区別する値（[`key`](../runtime/rendering.md#key)） |
 | `hidden` | `Bool` | `true` の間、画面に出さず、読み上げもしない。入力中の文字は保たれる。画面の幅ごとに変えられる（[画面の幅](../style/layout.md#responsive)） |
-| `bind` | `slot` のパス | 入力と `slot` を結び付ける（[`bind`](../forms/binding.md)）。入力の要素だけで使える（[E0243](../errors/forms.md#e0243)） |
+| `bind` | `slot` のパス | 入力と `slot` を結び付ける（[`bind`](../forms/binding.md)）。入力要素だけで使える（[E0243](../errors/forms.md#e0243)） |
 | `onClick` など | `reducer` の名前 | イベントのときに実行する（[イベントハンドラ](../language/tiles.md#handlers)） |
 
 `hidden` は、`modal`、`drawer`、`popover` では使えません。これらは [`open`](./overlays.md#opening) で表示を切り替えます。

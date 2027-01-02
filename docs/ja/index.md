@@ -27,7 +27,7 @@ features:
     linkText: 7 レイヤを学ぶ
   - title: AI が部分編集しやすい
     details: 各定義が独立し、参照は明示的です。CLI と MCP サーバーが定義単位の list / view / add / replace / fix を提供します。
-    link: /ja/spec/ai-edit
+    link: /ja/spec/tools/editing
     linkText: AI の編集方法を知る
   - title: 実測された学習しやすさ
     details: 複数の AI で実測しており、仕様書だけで 1,000 行規模のアプリがタスクどおりに動き、シナリオを CLI で実行するとすべてのタスクに合格します。

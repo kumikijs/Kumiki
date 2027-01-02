@@ -122,7 +122,9 @@ function commandProblem(args: string[], cli: DeclaredCli, mentions: boolean): st
     const option = optionNamed(verb.options, word);
     if (option === undefined) return `${verb.name} takes no option ${word}`;
     if (HELP.includes(option)) return undefined;
-    if (option.includes("<") && !word.includes("=")) i++;
+    if (option.includes("...>"))
+      while (rest[i + 1] !== undefined && !rest[i + 1]?.startsWith("-")) i++;
+    else if (option.includes("<") && !word.includes("=")) i++;
   }
   if (mentions && given === 0) return undefined;
   const needed = verb.args.filter((arg) => arg.startsWith("<")).length;

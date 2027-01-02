@@ -65,7 +65,7 @@ kumiki test counter.kumiki
 #   1/1 passed
 ```
 
-There is also a `tile-test`, which compares what a tile shows, and a `property-test`, which checks a condition over many inputs ([Testing](../spec/testing.md)).
+There is also a `tile-test`, which compares what a tile shows, and a `property-test`, which checks a condition over many inputs ([Testing](../spec/testing/tests.md)).
 
 ## `run`: check what the app does {#run}
 

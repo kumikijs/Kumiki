@@ -1,12 +1,12 @@
 # 6.4 ブラウザへの保存 {#storage}
 
-値をブラウザに保存するには、次の capability を持つ [`effect`](../language/effects.md) を使います。
+値をブラウザに保存するには、次のケイパビリティを持つ [`effect`](../language/effects.md) を使います。
 
-| capability | 保存先 | 残る期間 | 保存できるもの |
+| ケイパビリティ | 保存先 | 残る期間 | 保存できるもの |
 |---|---|---|---|
-| `storage.read` `storage.write` | `localStorage` | 利用者が消すまで | キーごとに 1 つの値 |
+| `storage.read` `storage.write` | `localStorage` | ユーザーが消すまで | キーごとに 1 つの値 |
 | `session.read` `session.write` | `sessionStorage` | タブを閉じるまで | キーごとに 1 つの値 |
-| `indexed.read` `indexed.write` `indexed.delete` | [IndexedDB](#indexed-db) | 利用者が消すまで | 多くのレコードやファイル |
+| `indexed.read` `indexed.write` `indexed.delete` | [IndexedDB](#indexed-db) | ユーザーが消すまで | 多くのレコードやファイル |
 
 ```kumiki
 type Todo = {id: Int, title: Text, done: Bool}
@@ -55,11 +55,11 @@ app Todos
     init   = [load-todos()]
 ```
 
-## 6.4.1 要求 {#requests}
+## 6.4.1 リクエスト {#requests}
 
 [`map-request`](../language/effects.md#map-request) は、次のフィールドを持つレコードを作ります。`session.*` は `storage.*` と同じです。
 
-| 操作 | capability | 要求 | 結果の型 |
+| 操作 | ケイパビリティ | リクエスト | 結果の型 |
 |---|---|---|---|
 | 読む | `storage.read` | `{key: Text, decode: Decoder}` | `Result(Option(T), Text)`。無いキーは `None` |
 | 書く | `storage.write` | `{key: Text, value: 値}` | `Result(Unit, Text)` |
@@ -153,9 +153,9 @@ app Photos
 | `stores` の `key` | `Text` | 必須 | キーを入れるフィールドの名前 |
 | `stores` の `indexes` | `List(Text)` | 任意 | 検索に使うフィールドの名前 |
 
-### 要求 {#indexed-requests}
+### リクエスト {#indexed-requests}
 
-| 操作 | capability | 要求 | 結果の型 |
+| 操作 | ケイパビリティ | リクエスト | 結果の型 |
 |---|---|---|---|
 | 1 件読む | `indexed.read` | `{store: Text, key: K, decode: Decoder}` | `Result(Option(T), Text)` |
 | 範囲を読む | `indexed.read` | `{store: Text, index: Option(Text), range: Option(IndexRange(K))}` | `Result(List(T), Text)` |
@@ -177,4 +177,4 @@ app Photos
 | `lowerOpen` | `Bool` | `true` なら、下限の値を含まない |
 | `upperOpen` | `Bool` | `true` なら、上限の値を含まない |
 
-別のタブが新しい `version` で開くと、古いタブの要求は、ページを読み直すまで `.err` になります。
+別のタブが新しい `version` で開くと、古いタブのリクエストは、ページを読み直すまで `.err` になります。

@@ -65,7 +65,7 @@ kumiki test counter.kumiki
 #   1/1 passed
 ```
 
-`tile` の表示を比べる `tile-test` と、多数の入力で条件を確かめる `property-test` もあります（[テスト](../spec/testing.md)）。
+`tile` の表示を比べる `tile-test` と、多数の入力で条件を確かめる `property-test` もあります（[テスト](../spec/testing/tests.md)）。
 
 ## `run`：アプリの動作を確かめる {#run}
 

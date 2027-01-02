@@ -1,6 +1,6 @@
 # 1.10 `app` {#app}
 
-`app` は、アプリの入口です。表示するページ、使う capability、起動時の処理、アプリ全体の設定を宣言します。プログラムに 1 つだけ書きます。
+`app` は、アプリの入口です。表示するページ、使うケイパビリティ、起動時の処理、アプリ全体の設定を宣言します。プログラムに 1 つだけ書きます。
 
 ```kumiki
 type Note = {id: Int, text: Text}
@@ -50,7 +50,7 @@ call       ::= identifier '(' expr? ')'
 
 | 項目 | 必須 | 意味 |
 |---|---|---|
-| `caps` | `effect` を使うときは必須 | 使う capability の一覧（[`caps`](#caps)） |
+| `caps` | `effect` を使うときは必須 | 使うケイパビリティの一覧（[`caps`](#caps)） |
 | `routes` | 必須 | URL のパスと、表示する `tile` の対応（[ルート](../routing/routes.md)） |
 | `init` | 任意 | 起動時に発行する `effect`（[`init`](#init)） |
 | `theme` | 任意 | 使う[テーマ](../style/theme.md)の名前 |
@@ -63,10 +63,10 @@ call       ::= identifier '(' expr? ')'
 
 ## 1.10.2 `caps` {#caps}
 
-`caps` は、アプリが使ってよい [capability](../stdlib/capabilities.md) の一覧です。ここに無い capability を使う `effect` は発行できません（[E0301](../errors/effects.md#e0301)）。
+`caps` は、アプリが使ってよい[ケイパビリティ](../stdlib/capabilities.md)の一覧です。ここに無いケイパビリティを使う `effect` は発行できません（[E0301](../errors/effects.md#e0301)）。
 
-- `toast` や `navigate` などの[標準 effect](../stdlib/effects.md)も、対応する capability を必要とします。上の例では、`toast` のために `notification.show` を書いています。
-- 知られていない名前は [E0302](../errors/effects.md#e0302) です。独自の capability は[登録](../stdlib/capabilities.md#custom)します。
+- `toast` や `navigate` などの[標準の `effect`](../stdlib/effects.md)も、対応するケイパビリティを必要とします。上の例では、`toast` のために `notification.show` を書いています。
+- 知られていない名前は [E0302](../errors/effects.md#e0302) です。独自のケイパビリティは[登録](../stdlib/capabilities.md#custom)します。
 
 ## 1.10.3 `init` {#init}
 
@@ -92,11 +92,11 @@ call       ::= identifier '(' expr? ')'
 
 ## 1.10.5 `analytics` {#analytics}
 
-`analytics` は、capability `analytics.send` の `effect` が送るイベントの扱いを決めます。
+`analytics` は、ケイパビリティ `analytics.send` の `effect` が送るイベントの扱いを決めます。
 
 | フィールド | 必須 | 値 |
 |---|---|---|
 | `provider` | 必須 | `"console"`（ブラウザのコンソールに出す）か `"noop"`（何もしない） |
 | `app-id` | 任意 | 出力するイベントに `appId` として付ける文字列 |
 
-実際の計測サービスに送るには、`analytics` を書かずに、[capability の実装](../stdlib/capabilities.md#providers)を渡します。
+実際の計測サービスに送るには、`analytics` を書かずに、[ケイパビリティの実装](../stdlib/capabilities.md#providers)を渡します。

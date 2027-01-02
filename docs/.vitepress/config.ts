@@ -1,15 +1,21 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { globSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { declaredCli } from "@kumikijs/cli";
+import { STANDARD_CAPABILITIES } from "@kumikijs/compiler";
 import { createMarkdownRenderer, defineConfig } from "vitepress";
+import { anchorProblems } from "./anchors";
 import { appTableProblems } from "./app-table";
+import { capabilityTableProblems } from "./capability-table";
 import { escapedBacktickProblems } from "./code-spans";
 import { codeTableProblems } from "./code-table";
 import { commandLineProblems } from "./command-lines";
 import { runTogetherProblems } from "./line-breaks";
+import { llmsFiles } from "./llms";
 import { registeredTools } from "./registered-tools";
+import { sampleProblems } from "./samples";
 import { sectionParityProblems } from "./section-parity";
+import { specSidebar } from "./spec-sidebar";
 import { toolListProblems, toolTableProblems } from "./tool-table";
 import { unlinkedPages } from "./unlinked-pages";
 import { verbTableProblems } from "./verb-table";
@@ -19,10 +25,25 @@ import { verbTableProblems } from "./verb-table";
 const nodeRequire = createRequire(import.meta.url);
 const kumikiGrammar = nodeRequire("@kumikijs/syntax/grammar.json");
 
+const SITE = "https://kumikijs.dev";
+
+const docs = join(import.meta.dirname, "..");
+const repository = join(docs, "..");
+
+/** The Markdown outside the site whose samples a reader copies, by path from the repository. */
+const offSite = [
+  "README.md",
+  "README.ja.md",
+  ...["packages/*/README*.md", "packages/cli/src/skills/*.md", "skills/**/*.md"].flatMap((of) =>
+    globSync(of, { cwd: repository }),
+  ),
+];
+
 export default defineConfig({
   title: "Kumiki",
   head: [["link", { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }]],
   cleanUrls: true,
+  sitemap: { hostname: SITE },
   ignoreDeadLinks: false,
   // How to work on the site is for its repository, not for its readers.
   srcExclude: ["README.md", "README.ja.md"],
@@ -35,11 +56,35 @@ export default defineConfig({
       site.logger,
     );
     const read = (page: string) => readFileSync(join(site.srcDir, page), "utf8");
-    const problems = codeTableProblems(md, site.site.locales, read);
+    const problems = codeTableProblems(md, site.site.locales, site.pages, read);
     if (problems.length > 0) {
+      throw new Error(`The spec's errors chapter is not as it should be:\n${problems.join("\n")}`);
+    }
+    const capabilities = capabilityTableProblems(
+      md,
+      site.site.locales,
+      read,
+      STANDARD_CAPABILITIES,
+    );
+    if (capabilities.length > 0) {
       throw new Error(
-        `The spec index's code table disagrees with Error Codes:\n${problems.join("\n")}`,
+        `The spec's table of capabilities disagrees with the compiler:\n${capabilities.join("\n")}`,
       );
+    }
+    const readOffSite = (page: string) => readFileSync(join(repository, page), "utf8");
+    const samples = [
+      ...sampleProblems(md, site.pages, read),
+      ...sampleProblems(md, offSite, readOffSite),
+    ];
+    if (samples.length > 0) {
+      throw new Error(
+        "A `kumiki` block is a whole program, or is marked `fragment`, `invalid <codes>` or " +
+          `\`uncompiled <reason>\`; these are not what they are marked as:\n${samples.join("\n")}`,
+      );
+    }
+    const anchors = anchorProblems(md, site.pages, read);
+    if (anchors.length > 0) {
+      throw new Error(`These links lead to no section of their page:\n${anchors.join("\n")}`);
     }
     const examplesRoot = join(site.root, "../packages/examples");
     const apps = readdirSync(join(examplesRoot, "apps"), { withFileTypes: true })
@@ -105,6 +150,11 @@ export default defineConfig({
           `text between them:\n${runTogether.join("\n")}`,
       );
     }
+    for (const { path, text } of llmsFiles("Kumiki", SITE, site.site.locales, site.pages, read)) {
+      const file = join(site.outDir, path);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, text);
+    }
   },
   markdown: {
     // Real Shiki grammar for Kumiki, shipped by @kumikijs/syntax.
@@ -139,7 +189,7 @@ export default defineConfig({
             link: "/guide/what-is-kumiki",
             activeMatch: "^/guide(?!/playground)/",
           },
-          { text: "Spec", link: "/spec/language", activeMatch: "^/spec/" },
+          { text: "Spec", link: "/spec/language/program", activeMatch: "^/spec/" },
           { text: "Showcase", link: "/showcase" },
           { text: "Playground", link: "/guide/playground" },
         ],
@@ -171,25 +221,19 @@ export default defineConfig({
               ],
             },
           ],
-          "/spec/": [
-            {
-              text: "Spec",
-              items: [
-                { text: "Overview", link: "/spec/" },
-                { text: "Language Core", link: "/spec/language" },
-                { text: "Standard Library", link: "/spec/stdlib" },
-                { text: "Routing", link: "/spec/routing" },
-                { text: "Style", link: "/spec/style" },
-                { text: "Forms", link: "/spec/forms" },
-                { text: "HTTP / Storage", link: "/spec/http" },
-                { text: "Lifecycle", link: "/spec/lifecycle" },
-                { text: "Runtime", link: "/spec/runtime" },
-                { text: "AI Editing", link: "/spec/ai-edit" },
-                { text: "Testing", link: "/spec/testing" },
-                { text: "Error Codes", link: "/spec/errors" },
-              ],
-            },
-          ],
+          "/spec/": specSidebar(join(docs, "spec"), "/spec/", {
+            language: "Language",
+            stdlib: "Standard Library",
+            routing: "Routing",
+            style: "Style",
+            forms: "Forms",
+            http: "HTTP and Storage",
+            lifecycle: "Lifecycle",
+            testing: "Testing",
+            tools: "Commands and Editing",
+            runtime: "Building and Running",
+            errors: "Errors",
+          }),
         },
       },
     },
@@ -204,7 +248,7 @@ export default defineConfig({
             link: "/ja/guide/what-is-kumiki",
             activeMatch: "^/ja/guide(?!/playground)/",
           },
-          { text: "仕様", link: "/ja/spec/language", activeMatch: "^/ja/spec/" },
+          { text: "仕様", link: "/ja/spec/language/program", activeMatch: "^/ja/spec/" },
           { text: "ショーケース", link: "/ja/showcase" },
           { text: "Playground", link: "/ja/guide/playground" },
         ],
@@ -236,25 +280,19 @@ export default defineConfig({
               ],
             },
           ],
-          "/ja/spec/": [
-            {
-              text: "仕様",
-              items: [
-                { text: "概要", link: "/ja/spec/" },
-                { text: "言語コア", link: "/ja/spec/language" },
-                { text: "標準ライブラリ", link: "/ja/spec/stdlib" },
-                { text: "ルーティング", link: "/ja/spec/routing" },
-                { text: "スタイル", link: "/ja/spec/style" },
-                { text: "フォーム", link: "/ja/spec/forms" },
-                { text: "HTTP / Storage", link: "/ja/spec/http" },
-                { text: "ライフサイクル", link: "/ja/spec/lifecycle" },
-                { text: "ランタイム", link: "/ja/spec/runtime" },
-                { text: "AI 編集", link: "/ja/spec/ai-edit" },
-                { text: "テスト", link: "/ja/spec/testing" },
-                { text: "エラーコード", link: "/ja/spec/errors" },
-              ],
-            },
-          ],
+          "/ja/spec/": specSidebar(join(docs, "ja/spec"), "/ja/spec/", {
+            language: "言語",
+            stdlib: "標準ライブラリ",
+            routing: "ルーティング",
+            style: "スタイル",
+            forms: "フォーム",
+            http: "HTTP と保存",
+            lifecycle: "ライフサイクル",
+            testing: "テスト",
+            tools: "コマンドと編集",
+            runtime: "ビルドと実行",
+            errors: "エラー",
+          }),
         },
       },
     },

@@ -1,6 +1,6 @@
 # 1.5 `effect` レイヤ {#effect}
 
-`effect` は、HTTP 通信や保存など、アプリの外への要求を定義します。定義しただけでは何も起きません。`reducer` が [`emit`](./reducers.md#emit) すると実行され、結果はイベントとして `reducer` に届きます。
+`effect` は、HTTP 通信や保存など、アプリの外へのリクエストを定義します。定義しただけでは何も起きません。`reducer` が [`emit`](./reducers.md#emit) すると実行され、結果はイベントとして `reducer` に届きます。
 
 ```kumiki fragment
 type User = {id: Int, name: Text}
@@ -43,20 +43,20 @@ duration   ::= int ('ms' | 's' | 'm')
 
 | 項目 | 必須 | 意味 |
 |---|---|---|
-| `cap` | 必須 | 使う [capability](../stdlib/capabilities.md)。`app` の [`caps`](./app.md#caps) にも書きます（無いと [E0301](../errors/effects.md#e0301)） |
+| `cap` | 必須 | 使う[ケイパビリティ](../stdlib/capabilities.md)。`app` の [`caps`](./app.md#caps) にも書きます（無いと [E0301](../errors/effects.md#e0301)） |
 | `in` | 必須 | `emit` で渡す値の型。渡す値が無いときは `Unit` |
-| `out` | 必須 | 結果の型。capability ごとに書ける型が決まっています（[結果](#result)） |
-| `map-request` | 任意 | 渡された値から、実際の要求を組み立てる式（[`map-request`](#map-request)） |
+| `out` | 必須 | 結果の型。ケイパビリティごとに書ける型が決まっています（[結果](#result)） |
+| `map-request` | 任意 | 渡された値から、実際のリクエストを組み立てる式（[`map-request`](#map-request)） |
 | `policy` | 任意 | 続けて `emit` されたときの扱い（[`policy`](#policy)） |
 | `retry` | 任意 | 失敗したときの再試行（[`retry`](#retry)） |
 
 項目の順序は自由です。同じ項目を 2 回書くと [E0008](../errors/program.md#e0008) です。
 
-[標準 effect](../stdlib/effects.md)（`navigate` `navigate-replace` `navigate-back` `scroll-to` `toast` `confirm` `log`）と同じ名前は使えません（[E0234](../errors/effects.md#e0234)）。
+[標準の `effect`](../stdlib/effects.md)（`navigate` `navigate-replace` `navigate-back` `scroll-to` `toast` `confirm` `log`）と同じ名前は使えません（[E0234](../errors/effects.md#e0234)）。
 
 ## 1.5.2 結果 {#result}
 
-`emit` した要求ごとに、次のどちらか 1 つのイベントが起きます。
+`emit` したリクエストごとに、次のどちらか 1 つのイベントが起きます。
 
 | イベント | 起きるとき | 1 つ目の値 | 2 つ目の値 |
 |---|---|---|---|
@@ -70,36 +70,36 @@ duration   ::= int ('ms' | 's' | 'm')
 | `http.get` `http.post` `http.put` `http.patch` `http.delete` | `Result(T, HttpError)`（違うと [E0307](../errors/effects.md#e0307)） | `T` | [`HttpError`](../http/requests.md#http-error) |
 | `storage.*` `session.*` `indexed.*` | `Result(T, Text)`（違うと [E0306](../errors/effects.md#e0306)） | `T` | `Text` |
 | `http.cancel` | `Unit`（違うと [E0303](../errors/effects.md#e0303)） | — | — |
-| [そのほかの capability](../stdlib/capabilities.md) | `Result(T, E)` | `T` | ホストの実装が返した値 |
+| [そのほかのケイパビリティ](../stdlib/capabilities.md) | `Result(T, E)` | `T` | ホストの実装が返した値 |
 
 `.err` を受け取る `reducer` が 1 つも無いとき、失敗はコンソールにエラーとして出力されます。`kumiki smoke` などの検証では失敗になります。無視してよい失敗には、何もしない `reducer` を書きます。
 
 ## 1.5.3 `map-request` {#map-request}
 
-`map-request` は、`in` の値から capability が受け取る要求を作る式です。式の中では、`emit` で渡された値を `$1` と書きます。
+`map-request` は、`in` の値からケイパビリティが受け取るリクエストを作る式です。式の中では、`emit` で渡された値を `$1` と書きます。
 
-- 要求に書けるフィールドは capability ごとに決まっています。[HTTP の要求](../http/requests.md#request)、[保存の要求](../http/storage.md#requests)、[そのほかの要求](../stdlib/capabilities.md#requests)で定義します。無いフィールドを書くと [E0215](../errors/types.md#e0215)、必要なフィールドが足りないと [E0309](../errors/effects.md#e0309) です。
+- リクエストに書けるフィールドはケイパビリティごとに決まっています。[HTTP リクエスト](../http/requests.md#request)、[保存のリクエスト](../http/storage.md#requests)、[そのほかのリクエスト](../stdlib/capabilities.md#requests)で定義します。無いフィールドを書くと [E0215](../errors/types.md#e0215)、必要なフィールドが足りないと [E0309](../errors/effects.md#e0309) です。
 - `slot` を読むことと、`fn` を呼ぶことができます。
 - `in=Unit` のとき、`$1` は使えません（[E0103](../errors/expressions.md#e0103)）。
-- `map-request` を省略すると、`in` の値がそのまま要求になります。
+- `map-request` を省略すると、`in` の値がそのままリクエストになります。
 
 ## 1.5.4 `policy` {#policy}
 
-`policy` は、前の要求が終わる前に、同じ `effect` がもう一度 `emit` されたときの扱いを決めます。
+`policy` は、前のリクエストが終わる前に、同じ `effect` がもう一度 `emit` されたときの扱いを決めます。
 
-| `policy` | 新しい要求 | 実行中の要求 |
+| `policy` | 新しいリクエスト | 実行中のリクエスト |
 |---|---|---|
 | 省略 | すぐに始める | 続ける。両方の結果が届く |
 | `latest` | すぐに始める | 中断する。`.err` が起きる |
 | `latest-per-key(式)` | すぐに始める | 式の値が同じものだけを中断する。`.err` が起きる |
-| `queue` | 前の要求が終わってから始める | 続ける |
+| `queue` | 前のリクエストが終わってから始める | 続ける |
 | `debounce(時間)` | 最後の `emit` から指定の時間がたったら始める。その間に次の `emit` があると、前の `emit` は捨てる | 読み取りは中断し、`.ok` も `.err` も起きない。書き込みは続ける |
 | `throttle(時間)` | すぐに始める。始めてから指定の時間がたつまで、次の `emit` を捨てる | 続ける |
 | `once` | すぐに始める。同じ値での 2 回目以降の `emit` は捨てる | 続ける |
 
 読み取りとは、`http.get`、`storage.read`、`session.read`、`indexed.read`、`clipboard.read`、`geo.read` の `effect` です。ほかはすべて書き込みとして扱います。
 
-`latest-per-key` の式では、`map-request` と同じように `$1` と `slot` を使えます。次の例は、ユーザーごとに最新の要求だけを残します。
+`latest-per-key` の式では、`map-request` と同じように `$1` と `slot` を使えます。次の例は、ユーザーごとに最新のリクエストだけを残します。
 
 ```kumiki fragment
 effect load-avatar
@@ -114,13 +114,13 @@ effect load-avatar
 
 アプリが終了するときは、次のように扱います。
 
-- `debounce` や `queue` で待っている `storage.write` と `session.write` は、すぐに実行します。待っているほかの要求は捨てます。
-- 実行中の要求は中断します。結果は届きません。
-- [`app.stop`](../lifecycle/events.md#app-stop) の `reducer` が `emit` した要求は、`policy` に関係なくすぐに始めます。
+- `debounce` や `queue` で待っている `storage.write` と `session.write` は、すぐに実行します。待っているほかのリクエストは捨てます。
+- 実行中のリクエストは中断します。結果は届きません。
+- [`app.stop`](../lifecycle/events.md#app-stop) の `reducer` が `emit` したリクエストは、`policy` に関係なくすぐに始めます。
 
 ## 1.5.5 `retry` {#retry}
 
-`retry` は、失敗した要求を送り直す回数と間隔を決めます。回数には最初の 1 回を含みます。
+`retry` は、失敗したリクエストを送り直す回数と間隔を決めます。回数には最初の 1 回を含みます。
 
 | `retry` | 送る回数 | 間隔 |
 |---|---|---|
@@ -139,11 +139,11 @@ effect load-avatar
 | `status` がそのほかの値 | 送り直さない |
 | `status` が無い（`storage.*` など） | 送り直す |
 
-取り消した要求と、送る前に失敗した要求（組み立てた URL が正しくない場合など）は送り直しません。
+取り消したリクエストと、送る前に失敗したリクエスト（組み立てた URL が正しくない場合など）は送り直しません。
 
-## 1.5.6 要求の取り消し {#cancel}
+## 1.5.6 リクエストの取り消し {#cancel}
 
-`emit` を式として書くと、始めた要求を表す [`EffectId`](../stdlib/types.md#effect-id) になります。capability `http.cancel` の `effect` にこの値を渡すと、その要求を取り消します。
+`emit` を式として書くと、始めたリクエストを表す [`EffectId`](../stdlib/types.md#effect-id) になります。ケイパビリティ `http.cancel` の `effect` にこの値を渡すと、そのリクエストを取り消します。
 
 ```kumiki fragment
 slot running : EffectId = EffectId.none
@@ -161,10 +161,10 @@ reducer done  on=export-all.ok(_, _) do= running := EffectId.none
 reducer fail  on=export-all.err($e, _) do= running := EffectId.none
 ```
 
-- 実行中の要求を取り消すと、`.err` が起きます。エラーは `status` が 0、`message` が `"aborted"` の `HttpError` です。`storage.*` などでは `Text` の `"aborted"` です。
-- `queue` や `debounce` で待っている要求を取り消すと、要求は始まりません。`.ok` も `.err` も起きません。
-- 終わった要求や `EffectId.none` を取り消しても、何も起きません。
-- `policy` が捨てた `emit` の `EffectId` は、代わりに残った要求を指します。
+- 実行中のリクエストを取り消すと、`.err` が起きます。エラーは `status` が 0、`message` が `"aborted"` の `HttpError` です。`storage.*` などでは `Text` の `"aborted"` です。
+- `queue` や `debounce` で待っているリクエストを取り消すと、リクエストは始まりません。`.ok` も `.err` も起きません。
+- 終わったリクエストや `EffectId.none` を取り消しても、何も起きません。
+- `policy` が捨てた `emit` の `EffectId` は、代わりに残ったリクエストを指します。
 
 ## 1.5.7 時間の長さ {#duration}
 

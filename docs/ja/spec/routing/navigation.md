@@ -1,6 +1,6 @@
 # 3.2 ページの移動 {#navigation}
 
-ページを移動する方法は 2 つあります。利用者がクリックして移動するときは [`link`](#link)、`reducer` から移動するときは標準 effect の [`navigate`](#navigate) を使います。
+ページを移動する方法は 2 つあります。ユーザーがクリックして移動するときは [`link`](#link)、`reducer` から移動するときは標準の `effect` の [`navigate`](#navigate) を使います。
 
 ## 3.2.1 `link` {#link}
 
@@ -31,9 +31,9 @@ tile TodoLinks = column(
 
 ## 3.2.2 `navigate` {#navigate}
 
-`reducer` から移動するには、次の[標準 effect](../stdlib/effects.md) を発行します。
+`reducer` から移動するには、次の[標準の `effect`](../stdlib/effects.md) を発行します。
 
-| effect | capability | 動作 |
+| effect | ケイパビリティ | 動作 |
 |---|---|---|
 | `navigate` | `nav.push` | 移動し、履歴に新しい項目を加える |
 | `navigate-replace` | `nav.replace` | 移動し、履歴の今の項目を置き換える |
@@ -69,7 +69,7 @@ app Search
 別のサイトへの移動は、`external: true` のときだけ行います。指定が無いときは移動せず、`.err` になります。
 
 ::: warning
-利用者が送った値を `path` に使い、`external: true` を付けると、任意のサイトへ移動させられるアプリになります。`external: true` は、行き先がプログラムに書いてあるときだけ使ってください。
+ユーザーが送った値を `path` に使い、`external: true` を付けると、任意のサイトへ移動させられるアプリになります。`external: true` は、行き先がプログラムに書いてあるときだけ使ってください。
 :::
 
 ## 3.2.3 行き先の書き方 {#paths}
@@ -106,7 +106,7 @@ tile Chat
     = page(scroll(text("メッセージ")))
 ```
 
-任意の位置へ動かすには、標準 effect の [`scroll-to`](../stdlib/effects.md#scroll-to) を使います。
+任意の位置へ動かすには、標準の `effect` の [`scroll-to`](../stdlib/effects.md#scroll-to) を使います。
 
 ## 3.2.5 先読み {#prefetch}
 

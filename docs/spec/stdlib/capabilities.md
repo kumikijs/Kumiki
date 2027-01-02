@@ -4,6 +4,8 @@ A capability is a kind of thing an app can do to the outside. Its name is writte
 
 ## 2.9.1 Standard Capabilities {#standard}
 
+<!-- capabilities:start -->
+
 | Capability | What it does | Defined in |
 |---|---|---|
 | `http.get` `http.post` `http.put` `http.patch` `http.delete` | Sends an HTTP request | [HTTP requests](../http/requests.md) |
@@ -21,6 +23,8 @@ A capability is a kind of thing an app can do to the outside. Its name is writte
 | `crypto.random` `crypto.hash` | Random numbers, hashes | [needs an implementation](#providers) |
 | `media.camera` `media.microphone` | The camera, the microphone | [needs an implementation](#providers) |
 | `socket.connect` `socket.send` | WebSocket | [needs an implementation](#providers) |
+
+<!-- capabilities:end -->
 
 A capability that needs an implementation always fails until the page that shows the app [supplies one](#providers). An `effect` on it is the warning [W0230](../errors/effects.md#w0230).
 

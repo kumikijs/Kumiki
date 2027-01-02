@@ -1,8 +1,8 @@
-# 6.1 HTTP の要求 {#http}
+# 6.1 HTTP リクエスト {#http}
 
-HTTP の要求は、次の capability を持つ [`effect`](../language/effects.md) で送ります。HTTP のメソッドは capability で決まります。
+HTTP リクエストは、次のケイパビリティを持つ [`effect`](../language/effects.md) で送ります。HTTP のメソッドはケイパビリティで決まります。
 
-| capability | メソッド |
+| ケイパビリティ | メソッド |
 |---|---|
 | `http.get` | GET |
 | `http.post` | POST |
@@ -48,16 +48,16 @@ app Todos
     init   = [load-todos({done: false})]
 ```
 
-## 6.1.1 要求のフィールド {#request}
+## 6.1.1 リクエストのフィールド {#request}
 
 [`map-request`](../language/effects.md#map-request) は、次のフィールドを持つレコードを作ります。
 
 | フィールド | 型 | 必須 | 意味 |
 |---|---|---|---|
-| `url` | `Text` | 必須。[`base-url`](./configuration.md#base-url) があるときは省略できる | 要求を送る URL |
+| `url` | `Text` | 必須。[`base-url`](./configuration.md#base-url) があるときは省略できる | リクエストを送る URL |
 | `params` | `Map(Text, Text)` | 任意 | `url` の `{名前}` に入れる値 |
 | `query` | `Map(Text, Text)` | 任意 | URL に付けるクエリ |
-| `headers` | `Map(Text, Text)` | 任意 | 要求のヘッダー |
+| `headers` | `Map(Text, Text)` | 任意 | リクエストのヘッダー |
 | `body` | 何でもよい | 任意。`http.get` には書けない | [送る内容](#body) |
 | `decode` | `Decoder` | 任意 | [応答の読み方](#decode) |
 
@@ -100,7 +100,7 @@ app Todos
 
 ## 6.1.4 `HttpError` {#http-error}
 
-失敗した要求の `.err` には、`HttpError` が届きます。次のフィールドを持つレコードです。
+失敗したリクエストの `.err` には、`HttpError` が届きます。次のフィールドを持つレコードです。
 
 | フィールド | 型 | 意味 |
 |---|---|---|
@@ -116,7 +116,7 @@ app Todos
 | 本文を読めない、または型に合わない | 応答の状態コード | `"decode failed: "` で始まる理由 | 応答の本文 |
 | 接続できない | 0 | ブラウザのエラーの文 | `None` |
 | 時間切れ、[取り消し](../language/effects.md#cancel) | 0 | `"aborted"` | `None` |
-| 送れない要求（URL や内容が正しくない） | 0 | 理由 | `None` |
+| 送れないリクエスト（URL や内容が正しくない） | 0 | 理由 | `None` |
 
 - 送り直すかどうかは、[`retry`](../language/effects.md#retry) で決めます。
 - 状態コードごとの共通の処理は、[`on-401` など](./configuration.md#status-handlers)で決めます。
@@ -128,4 +128,4 @@ app Todos
 | `Accept: application/json` | `decode` が `Decoder.Json`、または省略されている |
 | `Content-Type` | [送る内容](#body)の表のとおり |
 
-同じヘッダーを複数の場所で決めているときは、要求の `headers`、[アプリ全体の `headers`](./configuration.md#headers)、上の表の順に優先します。ヘッダーの名前は大文字と小文字を区別しません。`Multipart` の `Content-Type` は変えられません。
+同じヘッダーを複数の場所で決めているときは、リクエストの `headers`、[アプリ全体の `headers`](./configuration.md#headers)、上の表の順に優先します。ヘッダーの名前は大文字と小文字を区別しません。`Multipart` の `Content-Type` は変えられません。

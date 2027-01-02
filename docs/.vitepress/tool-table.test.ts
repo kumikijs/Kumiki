@@ -76,15 +76,18 @@ describe("the spec's MCP tool table", () => {
       problems: ["kumiki_spec_list's row gives (query), and the tool takes no arguments"],
     },
   ])("$table", ({ rows, problems }) => {
-    expect(toolTableProblems(md(), {}, site({ "spec/ai-edit.md": page(...rows) }), tools)).toEqual(
-      problems.map((p) => `spec/ai-edit.md: ${p}`),
-    );
+    expect(
+      toolTableProblems(md(), {}, site({ "spec/tools/mcp.md": page(...rows) }), tools),
+    ).toEqual(problems.map((p) => `spec/tools/mcp.md: ${p}`));
   });
 
   it("is checked in every locale, and has to be there", () => {
-    const read = site({ "spec/ai-edit.md": page(VIEW, SPEC_LIST), "ja/spec/ai-edit.md": "# None" });
+    const read = site({
+      "spec/tools/mcp.md": page(VIEW, SPEC_LIST),
+      "ja/spec/tools/mcp.md": "# None",
+    });
     expect(toolTableProblems(md(), { root: {}, ja: {} }, read, tools)).toEqual([
-      "ja/spec/ai-edit.md: no tool table between <!-- tools:start --> and <!-- tools:end -->",
+      "ja/spec/tools/mcp.md: no tool table between <!-- tools:start --> and <!-- tools:end -->",
     ]);
   });
 });

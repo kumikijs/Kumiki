@@ -1,6 +1,6 @@
 # 7.1 アプリのイベント {#lifecycle-events}
 
-この節は、利用者の操作でも `effect` の結果でもないイベントを定義します。どれも [`reducer`](../language/reducers.md) の `on=` に書きます。
+この節は、ユーザーの操作でも `effect` の結果でもないイベントを定義します。どれも [`reducer`](../language/reducers.md) の `on=` に書きます。
 
 ```kumiki
 slot seconds : Int  = 0
@@ -46,7 +46,7 @@ app Clock
 `app.stop` は、ページを閉じる直前か、アプリの表示を[終了](../runtime/embedding.md#dispose)する直前に起きます。まだ保存していない値を書き込むために使います。
 
 - `reducer` が発行した `effect` は、`policy` に関係なくすぐに始めます。結果は届きません。
-- 確実に終わるのは、`storage.write` と `session.write` だけです。HTTP の要求は、ページが閉じると中断されることがあります。
+- 確実に終わるのは、`storage.write` と `session.write` だけです。HTTP リクエストは、ページが閉じると中断されることがあります。
 - スマートフォンなどでは、アプリが終了するときに起きないことがあります。保存には [`app.hidden`](#visibility) も使ってください。
 
 ## 7.1.3 `app.visible` と `app.hidden` {#visibility}

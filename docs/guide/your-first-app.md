@@ -144,7 +144,7 @@ app Counter
     init   = [load()]
 ```
 
-Using a permission that `caps` does not list is [E0301](../spec/errors.md#e0301-missing-capability). Count up, reload the page, and the number is still there.
+Using a permission that `caps` does not list is [E0301](../spec/errors/effects.md#e0301). Count up, reload the page, and the number is still there.
 
 ## The finished code
 

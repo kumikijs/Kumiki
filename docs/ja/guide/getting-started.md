@@ -53,7 +53,7 @@ kumiki build app.kumiki ./out
 # → Wrote out/index.html, app.js, runtime/
 ```
 
-`out/` は静的なファイルの集まりで、どの Web サーバでもドメインの直下で配信できます。`https://name.example/my-app/` のようなパスの下で配信するときは、`--base /my-app/` を付けて build します（[ベースパス](../spec/routing.md#_3-3-5-base-path)）。`runtime/` にはカウンターが使う button と heading だけが含まれていて、他の tile は入りません。ルーティングもテーブルも effect も使わないアプリには、そのためのコードは含まれません。
+`out/` は静的なファイルの集まりで、どの Web サーバでもドメインの直下で配信できます。`https://name.example/my-app/` のようなパスの下で配信するときは、`--base /my-app/` を付けて build します（[ベースパス](../spec/runtime/build.md#base)）。`runtime/` にはカウンターが使う button と heading だけが含まれていて、他の tile は入りません。ルーティングもテーブルも effect も使わないアプリには、そのためのコードは含まれません。
 
 ## 正しく実装できているか検査する
 
@@ -81,7 +81,7 @@ kumiki smoke app.kumiki
 error E0103 undef-ref at 3:54: Reference to undefined name "total"
 ```
 
-`kumiki explain E0103` か[エラーカタログ](../spec/errors.md)で、エラーの意味と直し方を詳しく見ることができます。自動修正できるエラーなら、`kumiki fix app.kumiki` がパッチを提案します。
+`kumiki explain E0103` か[コードの一覧](../spec/errors/diagnostics.md#codes)で、エラーの意味と直し方を詳しく見ることができます。自動修正できるエラーなら、`kumiki fix app.kumiki` がパッチを提案します。
 
 ## 次へ
 

@@ -1,6 +1,6 @@
-# 5.2 入力の要素 {#controls}
+# 5.2 入力要素 {#controls}
 
-この節は、利用者の操作を受け取る要素と、その props を定義します。値の受け渡しは [`bind`](./binding.md)、操作のイベントは [UI イベント](../stdlib/events.md) を参照してください。
+この節は、ユーザーの操作を受け取る要素と、その props を定義します。値の受け渡しは [`bind`](./binding.md)、操作のイベントは [UI イベント](../stdlib/events.md) を参照してください。
 
 ```kumiki fragment
 type Size = Small | Medium | Large
@@ -123,7 +123,7 @@ tile Order = column(
 
 ## 5.2.9 `label` と `fieldset` {#label}
 
-入力の要素には、読み上げに使う名前を付けます。
+入力要素には、読み上げに使う名前を付けます。
 
 | 付け方 | 使う場面 |
 |---|---|

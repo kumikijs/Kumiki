@@ -1,6 +1,6 @@
 # 6.3 HTTP の設定 {#configuration}
 
-`app` の `http` は、すべての [HTTP の要求](./requests.md)に共通の設定です。
+`app` の `http` は、すべての [HTTP リクエスト](./requests.md)に共通の設定です。
 
 ```kumiki
 type Session = {token: Text}
@@ -44,13 +44,13 @@ app Todos
 
 | フィールド | 型 | 省略したとき | 意味 |
 |---|---|---|---|
-| `base-url` | `Text` | ページと同じサーバー | [要求の `url` の前に付ける URL](#base-url) |
-| `headers` | `Map(Text, Text)` | なし | [すべての要求に付けるヘッダー](#headers) |
+| `base-url` | `Text` | ページと同じサーバー | [リクエストの `url` の前に付ける URL](#base-url) |
+| `headers` | `Map(Text, Text)` | なし | [すべてのリクエストに付けるヘッダー](#headers) |
 | `timeout` | `Duration` か `Int`（ミリ秒） | 30 秒 | 応答を待つ時間。過ぎると `status` が 0 の `.err` になる |
 | `credentials` | `"omit"` `"same-origin"` `"include"` | `"same-origin"` | Cookie を送る相手。意味は fetch の `credentials` と同じ |
 | `on-401`、`on-403`、`on-5xx` | `reducer` の名前 | なし | [状態コードごとの処理](#status-handlers) |
 
-`base-url`、`headers`、`timeout`、`credentials` には式を書けます。要求を送るたびに計算するので、`slot` の値が変わると、次の要求から変わります。
+`base-url`、`headers`、`timeout`、`credentials` には式を書けます。リクエストを送るたびに計算するので、`slot` の値が変わると、次のリクエストから変わります。
 
 ::: tip
 ログインの状態は、トークンを `slot` や `localStorage` に置くより、サーバーが設定する HttpOnly の Cookie で扱うほうが安全です。別のサーバーの API に Cookie を送るには、`credentials: "include"` と書きます。
@@ -58,7 +58,7 @@ app Todos
 
 ## 6.3.1 `base-url` {#base-url}
 
-要求の `url` は、`base-url` と次のようにつなぎます。
+リクエストの `url` は、`base-url` と次のようにつなぎます。
 
 | `url` | 送り先（`base-url` が `https://api.example.com/v1` のとき） |
 |---|---|
@@ -70,9 +70,9 @@ app Todos
 
 ## 6.3.2 `headers` {#headers}
 
-`headers` は、`base-url` と同じオリジン（スキーム、ホスト、ポート）への要求にだけ付きます。`base-url` が無いときは、ページと同じオリジンへの要求に付きます。ほかのサーバーに、認証のヘッダーが送られることはありません。
+`headers` は、`base-url` と同じオリジン（スキーム、ホスト、ポート）へのリクエストにだけ付きます。`base-url` が無いときは、ページと同じオリジンへのリクエストに付きます。ほかのサーバーに、認証のヘッダーが送られることはありません。
 
-同じヘッダーが要求の [`headers`](./requests.md#request) にもあるときは、要求のものを使います。
+同じヘッダーがリクエストの [`headers`](./requests.md#request) にもあるときは、リクエストのものを使います。
 
 ## 6.3.3 状態コードごとの処理 {#status-handlers}
 

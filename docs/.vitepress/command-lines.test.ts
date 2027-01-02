@@ -15,6 +15,7 @@ const cli: DeclaredCli = {
     { name: "patch apply", args: ["<file>", "<ops-file>"], options: [] },
     { name: "skills list", args: [], options: [] },
     { name: "skills get", args: ["<name>"], options: [] },
+    { name: "spec", args: ["[doc]"], options: ["--outline", "--search <words...>"] },
   ],
 };
 
@@ -39,6 +40,7 @@ describe("a command line in a shell block", () => {
     "KUMIKI_AUTHOR=agent:1 kumiki patch apply app.kumiki ops.jsonl",
     "kumiki skills\nkumiki skills get author\nkumiki --version\nkumiki check --help\nkumiki",
     "npm install -g kumiki verify",
+    "kumiki spec --search form input validation --outline\nkumiki spec language --outline",
   ])("%j is one the CLI takes", (script) => {
     expect(problemsOf(block(script))).toEqual([]);
   });
@@ -47,6 +49,10 @@ describe("a command line in a shell block", () => {
     ["kumiki sync", "kumiki sync: the CLI has no verb sync"],
     ["kumiki patch undo app.kumiki", "kumiki patch undo app.kumiki: patch has no undo"],
     ["kumiki check", "kumiki check: check takes <file>"],
+    [
+      "kumiki spec --search form --outline language types",
+      "kumiki spec --search form --outline language types: spec takes [doc]",
+    ],
     ["kumiki add slot.n", "kumiki add slot.n: add takes <file> <layer> <name> [body...]"],
     [
       "kumiki add slot n 'Int = 0'",

@@ -102,7 +102,7 @@ identifier ::= [a-zA-Z_] [a-zA-Z0-9_-]*
 | `->` | `fn` の戻り値の型、`match` の枝、ルート | [`fn`](./functions.md)、[`match`](./expressions.md#match)、[`app`](./app.md) |
 | `->>` | リダイレクト | [リダイレクト](../routing/routes.md#redirects) |
 | `\|` | ユニオン型のバリアントと、`match` の枝の区切り | [ユニオン型](./types.md#union)、[`match`](./expressions.md#match) |
-| `.` | フィールドの参照、メソッドの呼び出し、イベント名と capability の区切り | [式](./expressions.md#access) |
+| `.` | フィールドの参照、メソッドの呼び出し、イベント名とケイパビリティの区切り | [式](./expressions.md#access) |
 | `( )` | 引数、式のまとまり、タプル | [式](./expressions.md) |
 | `{ }` | レコード、マップ、props、文のまとまり | [式](./expressions.md#collections)、[文](./reducers.md#statements) |
 | `[ ]` | リスト、位置やキーによる参照 | [式](./expressions.md#collections) |

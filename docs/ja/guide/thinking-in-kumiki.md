@@ -25,7 +25,7 @@ Kumiki のアプリは、7 種類の定義の集合です。この種類をレ�
 | `fn` | 計算。状態は読めない | 純粋な関数 |
 | `app` | 権限、ルート、起動時の処理、テーマ | ルートコンポーネント + ルーター |
 
-定義は、どの順番で、どのファイルに書いても、名前で参照し合えます。`import` も `export` も書きません。同じイベントを受ける `reducer` が複数あるときは、[定義した順](../spec/language.md#_1-6-4-不変条件)に実行されます。
+定義は、どの順番で、どのファイルに書いても、名前で参照し合えます。`import` も `export` も書きません。同じイベントを受ける `reducer` が複数あるときは、[定義した順](../spec/language/reducers.md#order)に実行されます。
 
 小さいアプリは 1 つの `.kumiki` ファイルに書きます。大きくなったら、名前が `.kumiki` で終わるディレクトリに分けられます。中にあるすべての `.kumiki` ファイルが、1 つのプログラムになります。
 
@@ -70,7 +70,7 @@ kumiki refs app.kumiki slot.opened   # opened を読み書きする定義
 
 `slot` に書き込めるのは `reducer` です（入力欄は、`bind` した `slot` に入力された値を書き込みます）。`reducer` の途中でエラーが起きたとき、または型の条件に合わない値を書き込もうとしたときは、その `reducer` の書き込みがすべて取り消され、副作用も始まりません。半分だけ更新された状態は残りません。
 
-1 つの `reducer` の中で、同じ場所に書き込めるのは 1 回だけです。2 回書くと [E0601](../spec/errors.md#e0601-duplicate-write) になります。
+1 つの `reducer` の中で、同じ場所に書き込めるのは 1 回だけです。2 回書くと [E0601](../spec/errors/reducers.md#e0601) になります。
 
 ```kumiki snippet
 # エラー：tasks に 2 回書き込んでいる
@@ -151,9 +151,9 @@ export function Search() {
 
 :::
 
-`policy` には、ほかに `latest`（新しい要求が古い要求を打ち切る）、`queue`（順番に送る）、`throttle`、`once` があります。再試行は `retry` に書きます（[HTTP / Storage](../spec/http.md)）。
+`policy` には、ほかに `latest`（新しい要求が古い要求を打ち切る）、`queue`（順番に送る）、`throttle`、`once` があります。再試行は `retry` に書きます（[`policy`](../spec/language/effects.md#policy)）。
 
-使う権限（capability）は `app` の `caps` に並べます。書いていない権限を使うと [E0301](../spec/errors.md#e0301-missing-capability) になるので、アプリが外部に何をするかは `caps` を見れば分かります。
+使う権限（capability）は `app` の `caps` に並べます。書いていない権限を使うと [E0301](../spec/errors/effects.md#e0301) になるので、アプリが外部に何をするかは `caps` を見れば分かります。
 
 ## ルールは型に書く {#type}
 
@@ -174,7 +174,7 @@ type Signup = {
 | `reducer` | 条件に合わない値は `slot` に書き込めない |
 | 通信と保存 | 読み込んだデータが型に合わなければ、失敗として届く |
 
-`null` はありません。値がないかもしれないことは `Option`、失敗するかもしれないことは `Result` で表します。値を返す `match` は、すべての場合を書かないと [E0227](../spec/errors.md#e0227-non-exhaustive-match) になります。`nominal` で作った型は、中身が同じ `Text` でも区別されるので、`UserId` を渡すところに `PostId` を渡すと [E0201](../spec/errors.md#e0201-type-mismatch) になります。
+`null` はありません。値がないかもしれないことは `Option`、失敗するかもしれないことは `Result` で表します。値を返す `match` は、すべての場合を書かないと [E0227](../spec/errors/expressions.md#e0227) になります。`nominal` で作った型は、中身が同じ `Text` でも区別されるので、`UserId` を渡すところに `PostId` を渡すと [E0201](../spec/errors/types.md#e0201) になります。
 
 ## 言語に穴を開けない {#boundary}
 
@@ -188,7 +188,7 @@ warning W0222 unread-prop at 1:31: "colour" is no prop of text(), … did you me
 
 | つなぐ場所 | 方法 |
 |---|---|
-| ページからアプリへ | アプリが使う capability の実装を、`mount` の `providers` で渡す（[標準 capability](../spec/stdlib.md#_2-5-standard-capabilities)） |
+| ページからアプリへ | アプリが使う capability の実装を、`mount` の `providers` で渡す（[実装を渡す](../spec/stdlib/capabilities.md#providers)） |
 | アプリからページへ | 関数またはカスタム要素で、任意のページにマウントする（[アプリを組み込む](./embedding.md)） |
 | ビルド | Vite のプロジェクトで `.kumiki` ファイルをインポートする。Vite を使わないプロジェクトでは、`kumiki build --module` が書き出すモジュールをインポートする |
 
@@ -207,7 +207,7 @@ kumiki replace app.kumiki reducer.inc 'on=ui.click(IncBtn) do= totl := total + 1
 #     new: E0103 at 16:37 in reducer.inc: Assignment to undefined slot "totl"
 ```
 
-エラーを増やす編集は書き込まれません。別々の定義を直す複数のエージェントは、同じファイルを同時に編集できます。詳しくは [AI 編集](../spec/ai-edit.md)を参照してください。
+エラーを増やす編集は書き込まれません。別々の定義を直す複数のエージェントは、同じファイルを同時に編集できます。詳しくは [定義の編集](../spec/tools/editing.md)を参照してください。
 
 ## 実行を記録し、再生する {#episode}
 
@@ -227,7 +227,7 @@ kumiki replay app.kumiki --from-log log.jsonl
 |---|---|
 | 同じ UI を、React より少ないトークンで書き、直せる | [7 レイヤ](#layers)、[型](#type)、[定義単位の編集](#edit) |
 | どの副作用がどこから始まるかが、コードだけで分かる | [`effect` と `caps`](#effect) |
-| 不具合の範囲が狭く、エラーを機械が読める | [`slot`](#state)、[取り消される更新](#reducer)、[エラーコード](../spec/errors.md) |
+| 不具合の範囲が狭く、エラーを機械が読める | [`slot`](#state)、[取り消される更新](#reducer)、[エラーコード](../spec/errors/diagnostics.md#codes) |
 | 多数のエージェントが同時に編集しても壊れない | [定義単位の編集](#edit) |
 | 人にとっての読みやすさより、AI が正確に書き、直せることを優先する | 上のすべて |
 

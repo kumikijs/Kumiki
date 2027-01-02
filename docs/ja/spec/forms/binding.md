@@ -1,6 +1,6 @@
 # 5.1 `bind` {#bind}
 
-`bind` は、入力の要素と `slot` を結び付けます。要素は `slot` の値を表示し、利用者が入力すると `slot` の値が変わります。
+`bind` は、入力要素と `slot` を結び付けます。要素は `slot` の値を表示し、ユーザーが入力すると `slot` の値が変わります。
 
 ```kumiki fragment
 slot draft : Text where len-lt(280) = ""

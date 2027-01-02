@@ -58,7 +58,7 @@ app ErrorDemo
 | `"reducer"` | `reducer` の実行中 |
 | `"tile-render"` | 画面の表示中。`error-boundary` と `route.error` にだけ届く |
 | `"effect"` | `effect` の発行中、または結果を渡している間 |
-| `"capability"` | `caps` に無い capability を使った |
+| `"capability"` | `caps` に無いケイパビリティを使った |
 | `"route"` | ルートを決めている間 |
 | `"hydrate"` | サーバーが作ったページを引き継いでいる間 |
 | `"unknown"` | そのほか |

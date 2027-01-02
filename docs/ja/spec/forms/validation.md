@@ -5,7 +5,7 @@
 | 条件 | 書く場所 | 例 |
 |---|---|---|
 | 1 つの値が満たす条件 | `slot` の[条件付きの型](../language/types.md#refinement) | `slot age : Int where between(0, 120) = 0` |
-| 送信するときだけ必要な条件 | [入力の要素の props](./form.md#submit) | `input(bind=name, required=true)` |
+| 送信するときだけ必要な条件 | [入力要素の props](./form.md#submit) | `input(bind=name, required=true)` |
 | 複数の値にまたがる条件 | `fn` と、それを使う `tile` と `reducer` | [パスワードの確認](#cross-field) |
 
 ## 5.4.1 `error` {#error}
