@@ -1,0 +1,24 @@
+{
+  "effects": {
+    "load-row": [
+      {
+        "outcome": "err",
+        "value": {
+          "status": 200,
+          "message": "decode failed: 1234567890123456800 is past the integers an Int holds at .id",
+          "body": { "_tag": "Some", "_0": "{\"id\": 1234567890123456789}" }
+        }
+      }
+    ],
+    "load-tag": [{ "outcome": "ok", "value": { "id": "1234567890123456789" } }]
+  },
+  "steps": [
+    {
+      "label": "an id no Int holds is refused, and the same id as a Text is read whole",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["is past the integers an Int holds at .id", "tag: 1234567890123456789"]
+      }
+    }
+  ]
+}

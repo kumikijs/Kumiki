@@ -86,6 +86,18 @@ describe("Decoder.Json(T) through the built-in http handler", () => {
     expect(settled).toEqual({ got: { _tag: "None" }, err: refused(message, body), calls: 1 });
   });
 
+  it("refuses an id that a number rounds to another's, which the body carries whole", async () => {
+    const text = '{"id": 1234567890123456789, "name": "Ann"}';
+    const settled = await answer(USER, undefined, text);
+    const message = "decode failed: 1234567890123456800 is past the integers an Int holds at .id";
+    const body = { _tag: "Some", _0: text };
+    expect(settled).toEqual({
+      got: { _tag: "None" },
+      err: { _tag: "Some", _0: { status: 200, message, body } },
+      calls: 1,
+    });
+  });
+
   it("still delivers a body that is a User to .ok as it came", async () => {
     const settled = await answer(USER, { id: 7, name: "Ann" });
     expect(settled.got).toEqual({ _tag: "Some", _0: { id: 7, name: "Ann" } });

@@ -37,11 +37,12 @@ export type Decoders = {
 const expected = (t: TypeExpr): string => `expected ${typeToString(t)}`;
 
 /**
- * A number an `Int` or a `Time` holds: a whole one, or one that is not finite, which an `Int`
- * computed from a `Float` can be (`(-1.0).sqrt.floor` is `NaN`) and storage keeps.
+ * A number an `Int` or a `Time` holds: a whole one that no other is read as, or one that is not
+ * finite, which an `Int` computed from a `Float` can be (`(-1.0).sqrt.floor` is `NaN`) and storage
+ * keeps.
  */
 const whole = (x: string): string =>
-  `typeof ${x} === "number" && (Number.isInteger(${x}) || !Number.isFinite(${x}))`;
+  `typeof ${x} === "number" && (Number.isSafeInteger(${x}) || !Number.isFinite(${x}))`;
 
 /**
  * A key taken as the text it is stored as: a `Text` key needs no check, and a key with no
@@ -116,6 +117,10 @@ export function decoders(
 
   const fail = (kind: string, path?: string): string =>
     `new ${no()}(${JSON.stringify(kind)}${path ? `, ${path}` : ""})`;
+
+  /** A statement refusing a whole number `x` that stands for its neighbours too, shown as `text`. */
+  const unlessPast = (x: string, text: string, path = "[]"): string =>
+    `if (Number.isInteger(${x}) && !Number.isSafeInteger(${x})) return new ${no()}(${text} + " is past the integers an Int holds", ${path});`;
 
   // A record, a Map and a Set are objects JSON or a structured clone makes, never a `Uint8Array`,
   // a `Date` or a JS `Map` that a storage tag or an IndexedDB clone holds. Read off the prototype
@@ -374,6 +379,7 @@ export function decoders(
         );
       switch (name) {
         case "Int":
+          return [unlessPast("v", "v"), number(whole("v"))];
         case "Time":
           return [number(whole("v"))];
         case "Float":
@@ -502,7 +508,8 @@ export function decoders(
     const representation = keyRepresentation(t, env);
     if (representation === "number") {
       const holds = prim === "Float" ? "String(kk) === k" : `(${whole("kk")}) && String(kk) === k`;
-      return ["const kk = Number(k);", `if (!(${holds})) ${refused}`];
+      const past = prim === "Int" ? [unlessPast("kk", "k", `[${step}]`)] : [];
+      return ["const kk = Number(k);", ...past, `if (!(${holds})) ${refused}`];
     }
     if (representation === "bool") {
       return [`if (k !== "true" && k !== "false") ${refused}`, 'const kk = k === "true";'];

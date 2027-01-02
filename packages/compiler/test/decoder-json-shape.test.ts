@@ -437,6 +437,53 @@ describe("Decoder.Json(T) takes only a plain object as a record, a Map or a Set"
 });
 
 // `(-1.0).sqrt.floor` is an `Int` that is `NaN`, and storage keeps it.
+describe("Decoder.Json(T) refuses a whole number too far from zero to tell from its neighbours", () => {
+  const PAST = "1234567890123456800 is past the integers an Int holds";
+
+  it.each([
+    { t: "Int", value: Number("1234567890123456789"), refused: failure(PAST) },
+    {
+      t: "User",
+      value: { id: Number("1234567890123456789"), name: "A" },
+      refused: failure(PAST, ["id"]),
+    },
+    {
+      t: "Cents",
+      value: -(2 ** 53),
+      refused: failure(`-${2 ** 53} is past the integers an Int holds`),
+    },
+    {
+      t: "Map(Int, Text)",
+      value: { "1234567890123456789": "x" },
+      refused: failure("1234567890123456789 is past the integers an Int holds", [
+        { key: "1234567890123456789" },
+      ]),
+    },
+    {
+      t: "Set(Int)",
+      value: { [String(2 ** 53)]: true },
+      refused: failure(`${2 ** 53} is past the integers an Int holds`, [
+        { member: String(2 ** 53) },
+      ]),
+    },
+    {
+      t: "Map(Tuple(Int, Int), Text)",
+      value: { "[1234567890123456800,1]": "x" },
+      refused: failure(PAST, [{ key: "[1234567890123456800,1]" }, 0]),
+    },
+  ])("$value as $t", async ({ t, value, refused }) => {
+    expect(await answerOf(t, value)).toStrictEqual({ kind: "err", value: refused });
+  });
+
+  it.each([
+    { t: "Int", value: Number.MAX_SAFE_INTEGER },
+    { t: "Float", value: 1e300 },
+    { t: "Map(Int, Text)", value: { [String(Number.MIN_SAFE_INTEGER)]: "x" } },
+  ])("and takes $value as $t", async ({ t, value }) => {
+    expect(await answerOf(t, value)).toStrictEqual(readAs(value));
+  });
+});
+
 describe("Decoder.Json(T) takes a number that is not finite where the program can hold one", () => {
   it.each([
     { t: "Int", value: Number.NaN },
