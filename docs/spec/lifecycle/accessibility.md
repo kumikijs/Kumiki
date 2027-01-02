@@ -30,7 +30,7 @@ tile Contact  = column(
 | What | Behavior |
 |---|---|
 | The keyboard | `button`, `link`, `details` and the input elements are reached with Tab and used with Enter or Space. What is put together from them, such as tabs, is [written in the program](#keyboard) |
-| [A move](../routing/navigation.md) to another page | The `title` of the page is read aloud, or its first `heading` where the title stays the same. The next Tab starts at the top of the page, or of the [child page](../routing/nested.md) where its parent stays. An input element or a button that is on both pages keeps the focus. One with [`auto-focus`](../forms/controls.md#auto-focus) gets it. A change of the query alone does none of this |
+| [A move](../routing/navigation.md) to another page | The `title` of the page is read aloud, or its first `heading` where the title stays the same. The next Tab starts at the top of the page, or of the [child page](../routing/nested.md) where its parent stays with the same `params`. An input element or a button that is on both pages keeps the focus, and a `navigate-replace` from there is not read aloud, so a field can move the app as the user types. One with [`auto-focus`](../forms/controls.md#auto-focus) gets the focus, and so does a `modal` that the page opens. A change of the query alone does none of this |
 | [A move](../routing/navigation.md#paths) to a hash of the page (`#faq`) | The next Tab starts at the element with that `id`. It gets the focus where it takes one |
 | [`modal`, `drawer`](../stdlib/overlays.md) and [`confirm`](../stdlib/effects.md#confirm) | The focus moves inside as they open, and Tab keeps it there. It goes back as they close. Escape closes them |
 | [`confirm`](../stdlib/effects.md#confirm) | It is an `alertdialog`, which `title` names and `message` describes. The button for no has the focus first |
@@ -79,5 +79,5 @@ reducer turn  on=ui.key(TabBtn, "ArrowLeft", "ArrowRight") do= { open := 1 - ope
 
 - `by-key` is `true` once a key has chosen a tab, so that the page does not take the focus as it opens.
 - An element with a `tab-stop` raises `ui.key`, `ui.focus` and `ui.blur`, and has the [state](../style/props.md#states) `focus`.
-- A key pressed in an element inside it raises `ui.key` for the inner one alone. An `onKeyDown` takes the keys of both.
+- A key pressed in an input element inside it, or in another element with a `tab-stop`, raises `ui.key` for the inner one alone. An `onKeyDown` takes the keys of both.
 - Give an element with `tab-stop: true` a `role` and a name, since a screen reader stops at it too.
