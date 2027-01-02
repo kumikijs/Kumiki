@@ -33,13 +33,14 @@ property-test ::= 'property-test'
 
 given-part    ::= 'slots' ':' record | 'event' ':' event
                 | 'running' ':' '[' (running (',' running)*)? ']'
+                | 'time' ':' expr | 'random' ':' expr | 'fresh' ':' expr
 running       ::= identifier ('(' expr? ')')?
 ```
 
 | Clause | Required | Meaning |
 |---|---|---|
 | `for-all` | yes | The names of the values to make, and their [types](#generate). `given` and `invariant` can use the names |
-| `given` | yes | [Values of `slot`](./tests.md#slots), [running requests](./tests.md#running) and [the event](./tests.md#event) at the start |
+| `given` | yes | [Values of `slot`](./tests.md#slots), [running requests](./tests.md#running) and [the event](./tests.md#event) at the start, and [the values of `now`, `random()` and `fresh()`](./tests.md#environment) |
 | `invariant` | yes | The condition, an expression of `Bool` ([E0201](../errors/types.md#e0201)) |
 | `count` | no | How many times to try, a whole number of 1 or more. 100 by default |
 | `shrink` | no | Whether to look for [a smaller value](#failure) when the condition is not met. `true` by default |

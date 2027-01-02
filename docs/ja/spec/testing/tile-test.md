@@ -25,6 +25,7 @@ tile-test  ::= 'tile-test' identifier
 
 given-part ::= 'slots' ':' record | 'in' ':' expr
              | 'running' ':' '[' (running (',' running)*)? ']'
+             | 'time' ':' expr | 'random' ':' expr | 'fresh' ':' expr
 running    ::= identifier ('(' expr? ')')?
 ```
 
@@ -33,6 +34,7 @@ running    ::= identifier ('(' expr? ')')?
 | `given.slots` | [`slot` の値](./tests.md#slots) |
 | `given.running` | [実行中のリクエスト](./tests.md#running) |
 | `given.in` | `in=` を宣言した `tile` に渡す値 |
+| `given.time`、`given.random`、`given.fresh` | [`now`、`random()`、`fresh()` の値](./tests.md#environment) |
 | `expect` | 期待する要素。プログラムの `tile` も書ける |
 
 - テストできるのは、プログラムで定義した `tile` です。組み込みの要素は [E0105](../errors/tiles.md#e0105) です。

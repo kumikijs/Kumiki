@@ -24,6 +24,7 @@ This one types `Milk` in the element whose `id` is `draft`, presses the button `
 | `steps` | yes | A list of [steps](#action), one or more |
 | `effects` | no | [Results of effects](#effects) |
 | `defaultEffect` | no | The result of an effect that is not in `effects`. `{"outcome": "ok"}` without it |
+| `time` `random` `fresh` | no | [The time, and the values of `random()` and `fresh()`](#environment) |
 
 A step is an object of these keys. It has `do`, `expect` or both.
 
@@ -50,7 +51,7 @@ An action is an object of one of these keys. `selector` is a CSS selector.
 | `{"focus": selector}`, `{"blur": selector}` | Give the focus to the element, take it away |
 | `{"hover": selector}` | Put the pointer on the element |
 | `{"navigate": path}` | Move to the path |
-| `{"wait": milliseconds}` | Wait, up to 60000 |
+| `{"wait": milliseconds}` | Wait, up to 60000. With a [`time`](#environment), the time moves on without waiting |
 | `{"dispatch": name, "payload": record}` | Run a `reducer` directly. `payload` holds the [values of the event](../language/reducers.md#payload) and may be left out |
 
 After an action, it waits 20 milliseconds. To see the result of a `debounce`, a `retry` or a timer, use `wait`.
@@ -147,7 +148,7 @@ In a scenario, an `effect` of the program does not reach the outside of the app.
 |---|---|
 | `outcome` | `"ok"` or `"err"` |
 | `value` | The [result or the error](#value) |
-| `after` | How many milliseconds the result takes, at most 60,000. Without it, the result is there at once |
+| `after` | How many milliseconds the result takes, with the same limit as `wait`. Without it, the result is there at once |
 | `items` | The items of an `effect` whose `out` is a [`Stream`](../http/streams.md), ahead of the result |
 
 ### `value` {#value}
@@ -189,7 +190,35 @@ Each item is an object of a `value` and an `after`, which counts from the item b
 }
 ```
 
-## 8.8.5 `kumiki run` {#run}
+## 8.8.5 Time, Random Numbers and IDs {#environment}
+
+A scenario can state what [`now`, `random()` and `T.fresh()`](../stdlib/functions.md) give.
+
+| Key | Value |
+|---|---|
+| `time` | The time at which the app opens, as text in ISO 8601. The time stands still, and only `wait` moves it on |
+| `random` | A list of what `random()` gives, in order. Each is a number from 0 up to, but not including, 1 |
+| `fresh` | A list of the IDs that `fresh()` makes, in order |
+
+With a `time`, `wait` takes no time. The timers, and the waits of `debounce`, `throttle`, `retry`, the `duration` of a `toast` and `after`, fall due in order.
+
+```json
+{
+  "time": "2026-03-07T09:00:00Z",
+  "steps": [
+    { "expect": { "domIncludes": "due in 3 days" } },
+    { "do": { "wait": 60000 }, "expect": { "state": { "times-polled": 1 } } },
+    { "do": { "wait": 259200000 }, "expect": { "domIncludes": "overdue" } }
+  ]
+}
+```
+
+In an app with a `reducer` of `on=timer(60s)` and a deadline of 2026-03-10, the second step sees what the timer does after a minute, and the third what the page shows three days later.
+
+- A `wait` can be up to 2147483647 milliseconds, about 24 days. Use several for a longer time.
+- A step fails when `random()` or `fresh()` is called more times than the list has values.
+
+## 8.8.6 `kumiki run` {#run}
 
 `kumiki run` takes a program and a scenario file, and prints the result of each step.
 

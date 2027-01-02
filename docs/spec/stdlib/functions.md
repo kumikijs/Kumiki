@@ -15,6 +15,8 @@ A built-in function can be called without defining it. When a program defines an
 | [`file-url(file)`](#file-url) | `Text` | A URL that shows the file |
 | `prefers-dark()` | `Bool` | `true` when the system is set to dark mode ([Switching themes](../style/theme.md#switching)) |
 
+To have `now`, `random()` and `T.fresh()` give the same on each run of a test, [state what they give](../testing/tests.md#environment).
+
 ## 2.4.1 `now` {#now}
 
 `now` is the time at which it is computed. It is a reserved word and takes no parentheses.

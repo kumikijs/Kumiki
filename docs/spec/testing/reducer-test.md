@@ -43,6 +43,7 @@ reducer-test ::= 'reducer-test' identifier
 
 given-part   ::= 'slots' ':' record | 'running' ':' '[' (running (',' running)*)? ']'
                | 'event' ':' event | 'mocks' ':' mocks
+               | 'time' ':' expr | 'random' ':' expr | 'fresh' ':' expr
 expect-part  ::= 'slots' ':' record | 'effects' ':' '[' (emitted (',' emitted)*)? ']' | 'panic' ':' expr
 
 running      ::= identifier ('(' expr? ')')?
@@ -59,6 +60,7 @@ emitted      ::= identifier ('.' 'refetch')? ('(' expr? ')')?
 | `given.running` | [Requests that are running](./tests.md#running) before the `reducer` runs |
 | `given.event` | [The event](./tests.md#event) that the `reducer` takes |
 | `given.mocks` | [Results of effects](#mocks) |
+| `given.time`, `given.random`, `given.fresh` | [The values of `now`, `random()` and `fresh()`](./tests.md#environment) |
 | `expect.slots` | Values of `slot` after the `reducer` ran |
 | `expect.effects` | [The effects emitted](#effects), in order. When it is left out, no effect may be emitted |
 | `expect.panic` | [A part of the message](#panic) of the panic |

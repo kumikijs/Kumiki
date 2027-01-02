@@ -24,6 +24,7 @@
 | `steps` | 必須 | [ステップ](#action)のリスト。1 つ以上 |
 | `effects` | 任意 | [`effect` の結果](#effects) |
 | `defaultEffect` | 任意 | `effects` に無い `effect` の結果。省略すると `{"outcome": "ok"}` |
+| `time` `random` `fresh` | 任意 | [時刻と、`random()`、`fresh()` の値](#environment) |
 
 ステップは、次のキーを持つオブジェクトです。`do` と `expect` の少なくとも一方を書きます。
 
@@ -50,7 +51,7 @@
 | `{"focus": selector}`、`{"blur": selector}` | 要素にフォーカスを移す、外す |
 | `{"hover": selector}` | 要素にポインタを重ねる |
 | `{"navigate": path}` | そのパスへ移動する |
-| `{"wait": ミリ秒}` | 待つ。60000 まで |
+| `{"wait": ミリ秒}` | 待つ。60000 まで。[`time`](#environment) があるときは、待たずに時刻を進める |
 | `{"dispatch": name, "payload": record}` | `reducer` を直接実行する。`payload` は[イベントの値](../language/reducers.md#payload)で、省略できる |
 
 操作の後は、20 ミリ秒待ちます。`debounce`、`retry`、タイマーの結果を確かめるには、`wait` を使います。
@@ -147,7 +148,7 @@
 |---|---|
 | `outcome` | `"ok"` か `"err"` |
 | `value` | [結果かエラー](#value) |
-| `after` | 結果が届くまでのミリ秒数。60,000 まで。書かなければすぐに届く |
+| `after` | 結果が届くまでのミリ秒数。上限は `wait` と同じ。書かなければすぐに届く |
 | `items` | `out` が [`Stream`](../http/streams.md) の `effect` が、結果の前に渡すアイテム |
 
 ### `value` {#value}
@@ -189,7 +190,35 @@
 }
 ```
 
-## 8.8.5 `kumiki run` {#run}
+## 8.8.5 時刻・乱数・ID {#environment}
+
+シナリオでは、[`now`、`random()`、`T.fresh()`](../stdlib/functions.md) の値を決められます。
+
+| キー | 値 |
+|---|---|
+| `time` | アプリを開く時刻。ISO 8601 の文字列で書く。時刻は止まっていて、`wait` だけが進める |
+| `random` | `random()` の値を、使う順に並べたリスト。0 以上 1 未満の数 |
+| `fresh` | `fresh()` が作る ID を、使う順に並べたリスト |
+
+`time` があると、`wait` は実際には待ちません。タイマー、`debounce`、`throttle`、`retry` の待ち時間、`toast` の `duration`、`after` は、時刻の順に期限が来ます。
+
+```json
+{
+  "time": "2026-03-07T09:00:00Z",
+  "steps": [
+    { "expect": { "domIncludes": "あと 3 日" } },
+    { "do": { "wait": 60000 }, "expect": { "state": { "times-polled": 1 } } },
+    { "do": { "wait": 259200000 }, "expect": { "domIncludes": "期限切れ" } }
+  ]
+}
+```
+
+`on=timer(60s)` の `reducer` と、2026-03-10 の期限を持つアプリの例です。2 番目のステップは 1 分後にタイマーがしたことを、3 番目のステップは 3 日後の表示を確かめます。
+
+- 1 回の `wait` は 2147483647 ミリ秒（約 24 日）までです。それより長く進めるには、何回かに分けます。
+- `random()` や `fresh()` の呼び出しがリストの値より多いと、そのステップは失敗します。
+
+## 8.8.6 `kumiki run` {#run}
 
 `kumiki run` は、プログラムとシナリオのファイルを受け取り、ステップごとの結果を出力します。
 

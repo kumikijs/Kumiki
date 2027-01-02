@@ -39,9 +39,9 @@ test-expr ::= reducer-test | property-test | tile-test | episode-test
 
 | 種類 | `given` の項目 | `expect` の項目 |
 |---|---|---|
-| `reducer-test` | `slots` `running` `event` `mocks` | `slots` `effects` `panic` |
-| `property-test` | `slots` `running` `event` | `expect` はなし。条件を `invariant` に書く |
-| `tile-test` | `slots` `running` `in` | 項目はなし。`tile` の式を書く |
+| `reducer-test` | `slots` `running` `event` `mocks` `time` `random` `fresh` | `slots` `effects` `panic` |
+| `property-test` | `slots` `running` `event` `time` `random` `fresh` | `expect` はなし。条件を `invariant` に書く |
+| `tile-test` | `slots` `running` `in` `time` `random` `fresh` | 項目はなし。`tile` の式を書く |
 | `episode-test` | `given` はなし。ログを `load` で指定する | `slots-equal` `no-panics` `no-errors` |
 
 - 表に無い項目は [E0714](../errors/tests.md#e0714) です。
@@ -151,6 +151,32 @@ test the-button-waits =
 
 存在しない `effect` は [E0104](../errors/effects.md#e0104) です。`5` のように `effect` の名前でないものは [E0713](../errors/tests.md#e0713) です。
 
-## 8.1.5 値の比較 {#compare}
+## 8.1.5 時刻・乱数・ID {#environment}
+
+[`now`、`random()`、`T.fresh()`](../stdlib/functions.md) の値は、実行するたびに変わります。毎回同じ値にするには、その値を書きます。
+
+| 項目 | 型 | 内容 |
+|---|---|---|
+| `time` | `Time` | `now` の値。テストの間は進まない |
+| `random` | `List(Float)` | `random()` の値を、使う順に並べたもの。0 以上 1 未満の数 |
+| `fresh` | `List(Text)` | `fresh()` が作る ID を、使う順に並べたもの |
+
+```kumiki fragment
+slot due : Time = now
+
+tile Due = text("あと " + (due.diff(now).to-ms / 86400000).floor.show + " 日")
+
+test shows-the-days-left =
+    tile-test Due
+        given  = {time: Time.parse("2026-03-07T09:00:00Z").get, slots: {due: now.plus(Duration.d(3))}}
+        expect = text("あと 3 日")
+```
+
+- テストのどこでも、この値を使います。`slot` の初期値、`given` のほかの項目、`expect` でも同じです。
+- 書かなかったものは、アプリと同じ値になります。
+- `random()` や `fresh()` の呼び出しがリストの値より多いと、テストは失敗します。
+- `property-test` では、条件を試すたびに、リストを先頭から使います。
+
+## 8.1.6 値の比較 {#compare}
 
 期待する値と実際の値は、[`==`](../language/expressions.md#operators) と同じ方法で比べます。ただし、`NaN` どうしは等しいとみなします。レコードは、すべてのフィールドが等しいときに一致します。
