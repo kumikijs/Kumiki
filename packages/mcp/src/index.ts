@@ -1,4 +1,6 @@
+import { packageVersion } from "@kumikijs/cli";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { INSTRUCTIONS } from "./instructions.ts";
 import { registerCompileTools } from "./tools/compile.ts";
 import { registerDefinitionTools } from "./tools/definitions.ts";
 import { registerEpisodeTools } from "./tools/episodes.ts";
@@ -9,7 +11,10 @@ import { registerSpecTools } from "./tools/spec-docs.ts";
 export { serialiseFixFromTest } from "./wire.ts";
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "kumiki", version: "0.1.0" });
+  const server = new McpServer(
+    { name: "kumiki", version: packageVersion(import.meta.url) },
+    { instructions: INSTRUCTIONS },
+  );
   const tool = toolRegistrar(server);
   registerCompileTools(tool);
   registerDefinitionTools(tool);

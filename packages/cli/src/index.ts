@@ -142,3 +142,4 @@ export {
   viewWithDeps,
 } from "./store.ts";
 export { plural } from "./text.ts";
+export { packageVersion } from "./version.ts";

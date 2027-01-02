@@ -123,6 +123,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     "kumiki_list",
     {
       title: "List definitions",
+      access: "reads",
       description:
         "List the definitions in a program, optionally filtered by layer, each with its lines, and its file when the program has several. One that does not parse is listed with its syntax error, and with `?` for a layer or a name it does not say. A second text item says how many a long list leaves out, and the `from` that goes on with them.",
       inputSchema: {
@@ -150,6 +151,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     "kumiki_view",
     {
       title: "View a definition",
+      access: "reads",
       description:
         "Show the source of one definition (`<layer>.<name>`), optionally with its dependencies, which come before it. When what is shown does not parse, a second text item holds each syntax error. When the dependencies are too long for one answer, the last item names those that are left out, the ones furthest from the definition.",
       inputSchema: {
@@ -192,6 +194,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     "kumiki_refs",
     {
       title: "Find references",
+      access: "reads",
       description: `Find all sites that reference a definition. A definition that does not parse is listed when one of its words is the name, as \`${MAY_REFER}\`. A second text item says how many a long list leaves out, and the \`from\` that goes on with them.`,
       inputSchema: { path: programPath, name: z.string(), from: fromRow },
     },
@@ -214,6 +217,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     "kumiki_add",
     {
       title: "Add a definition",
+      access: "adds",
       description: `Append a new definition to a program. Where there is no file at \`path\`, in a directory that exists, it begins a new program there, and the answer says so. Returns the new op-id.${SKIPPED_LINE_NOTE}`,
       inputSchema: {
         path: programPath,
@@ -249,6 +253,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     "kumiki_replace",
     {
       title: "Replace a definition",
+      access: "changes",
       description:
         "Write an existing definition anew, also one that does not parse. The body is as `kumiki_add` takes it. One that does not start with a tile's clauses or a type's parameters keeps the ones the definition has; one that starts with `=` drops them, and a whole definition has the ones it states. A comment the text starts or ends in takes the place of the one there. Returns the new op-id, and a `dropped` line for each clause or parameter the definition no longer has." +
         SKIPPED_LINE_NOTE,
@@ -265,6 +270,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     "kumiki_remove",
     {
       title: "Remove definitions",
+      access: "changes",
       description:
         `Remove a definition, or several as one op. Set cascade=true to ${CASCADE_HELP}. ` +
         "Without it, a reference from a definition that is not named is refused; " +
@@ -296,6 +302,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     "kumiki_rename",
     {
       title: "Rename a definition",
+      access: "changes",
       description: `Rename a definition and update all references. Returns the new op-id.${SKIPPED_LINE_NOTE}`,
       inputSchema: { path: programPath, name: z.string(), newName: z.string(), author: editAuthor },
     },
@@ -311,6 +318,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     "kumiki_edit",
     {
       title: "Edit part of a definition",
+      access: "changes",
       description:
         "Apply a partial patch to a definition body (e.g. inside a reducer's do=). Patch shape: {find,replace} for a single textual swap, or {body:<line>: \"replace 'a' -> 'b'\"} for per-line edits. Returns the new op-id." +
         SKIPPED_LINE_NOTE,
@@ -337,6 +345,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     "kumiki_patch_apply",
     {
       title: "Apply several edits as one",
+      access: "changes",
       description:
         "Apply several edits in order as one write, for a change no single edit can make because the definitions it touches have to agree: a slot's type and the reducer that writes it. What they leave together is validated once, after the last; when that fails nothing is written, and each error names the ops at fault. Where there is no file at `path`, a first op that is an `add` begins a new program there. Returns `applied <n> ops: <op-id>, …`." +
         SKIPPED_LINE_NOTE,
@@ -353,6 +362,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     "kumiki_revert",
     {
       title: "Undo an edit",
+      access: "changes",
       description:
         "Undo one edit, or several as one write, by the ids that the editing tools return and `kumiki_history` lists. Every definition goes back to its text before the edit, wherever it stands by now. Refused, with nothing written, when a later edit changed what the edit wrote, or when the program would have new errors. Returns the id of the edit that undoes it, which can be undone too." +
         SKIPPED_LINE_NOTE,
@@ -376,6 +386,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     "kumiki_lock",
     {
       title: "Reserve definitions for an agent",
+      access: "adds",
       description:
         "Reserve definitions for one agent: an edit of them is then refused unless its `author` is that agent. Refused when the pattern overlaps one that another agent holds. `kumiki_unlock` releases them.",
       inputSchema: {
@@ -401,6 +412,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     "kumiki_unlock",
     {
       title: "Release an agent's locks",
+      access: "changes",
       description:
         "Release every definition of a program that is reserved for an agent. Release your own when your edits are done.",
       inputSchema: {
@@ -418,6 +430,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     "kumiki_history",
     {
       title: "Show edit history",
+      access: "reads",
       description:
         "Return the op-log entries that touched this definition, in chronological order. Each entry has op-id, op kind, ts, author, parent-ops, depends-on, (for add/replace) the body or patch, and (for a revert) the op it undoes as `reverts`." +
         SKIPPED_LINE_NOTE,
