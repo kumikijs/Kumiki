@@ -1,0 +1,17 @@
+# The bar of a `progress` stands at the new value when `value` and `max` change together, also where
+# the browser had cut the old value down to the old maximum.
+
+slot done  : Float = 150.0
+slot total : Float = 100.0
+
+reducer extend on=ui.click(Extend) do= done := 100.0
+                                       total := 200.0
+
+tile Extend = button(text="extend", id="extend")
+tile App = page(Extend, progress(value=done, max=total) {id: "bar", aria-label: "Done"},
+                text(done.show + " of " + total.show))
+
+app Progress
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

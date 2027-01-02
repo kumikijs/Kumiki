@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {
+      "label": "a value past the maximum fills the bar",
+      "expect": { "elementState": { "#bar": { "value": 100, "max": 100, "position": 1 } } }
+    },
+    {
+      "label": "the bar stands in the middle of the new maximum",
+      "do": { "click": "#extend" },
+      "expect": { "elementState": { "#bar": { "value": 100, "max": 200, "position": 0.5 } } }
+    }
+  ]
+}

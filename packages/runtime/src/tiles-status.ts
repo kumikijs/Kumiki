@@ -126,8 +126,7 @@ export const statusTiles: TileRenderers = {
   progress(node) {
     const p = document.createElement("progress");
     p.dataset.kumikiTile = "progress";
-    if (typeof node.value === "number") p.value = node.value;
-    if (typeof node.max === "number") p.max = node.max;
+    drawProgress(p, node);
     return p;
   },
   toast(node) {
@@ -151,6 +150,15 @@ export const statusTiles: TileRenderers = {
   },
 };
 
+/** Written as attributes, because the `value` that a bar answers is cut down to its `max`. */
+function drawProgress(el: HTMLElement, node: Extract<TileNode, { kind: "progress" }>): void {
+  for (const name of ["max", "value"] as const) {
+    const value = node[name];
+    if (typeof value !== "number") el.removeAttribute(name);
+    else if (el.getAttribute(name) !== String(value)) el.setAttribute(name, String(value));
+  }
+}
+
 export const statusPatchers: TilePatchers = {
   spinner(el, _oldNode, newNode) {
     const span = el as HTMLSpanElement;
@@ -166,15 +174,7 @@ export const statusPatchers: TilePatchers = {
   },
   skeleton() {},
   progress(el, _oldNode, newNode) {
-    const p = el as HTMLProgressElement;
-    if (typeof newNode.value === "number") {
-      if (p.value !== newNode.value) p.value = newNode.value;
-    } else if (p.hasAttribute("value")) {
-      p.removeAttribute("value");
-    }
-    if (typeof newNode.max === "number") {
-      if (p.max !== newNode.max) p.max = newNode.max;
-    } else p.removeAttribute("max");
+    drawProgress(el, newNode);
   },
   toast(el, oldNode, newNode) {
     const div = el as HTMLDivElement;
