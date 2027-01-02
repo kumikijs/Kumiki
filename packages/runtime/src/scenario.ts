@@ -523,14 +523,24 @@ function performAction(
     const el = find(root, a.focus);
     if (!el) throw new ActionNotRun(`no element matching selector ${a.focus}`);
     refuse("focus", el);
-    focusTarget(el).dispatchEvent(new FocusEvent("focus"));
+    const entered = focusTarget(el);
+    entered.dispatchEvent(new FocusEvent("focus"));
+    entered.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
     return;
   }
   if ("blur" in a) {
     const el = find(root, a.blur);
     if (!el) throw new ActionNotRun(`no element matching selector ${a.blur}`);
     refuse("blur", el);
-    blurTarget(el)?.dispatchEvent(new FocusEvent("blur"));
+    const left = blurTarget(el);
+    if (!left) return;
+    // The focus has gone from a control as its events tell of it.
+    if (left.ownerDocument.activeElement === left) {
+      left.blur();
+      return;
+    }
+    left.dispatchEvent(new FocusEvent("blur"));
+    left.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
     return;
   }
   if ("key" in a) {
