@@ -17,13 +17,11 @@ import {
 import {
   type BlamedError,
   compareErrors,
-  type ErrorChange,
   errorLines,
-  errorsOf,
   type PlacedError,
+  programChange,
   type Renamed,
   syntaxErrorsOf,
-  withoutRevealed,
 } from "./write-errors.ts";
 
 /** The one order qualified names are listed in, in reports and in checks. */
@@ -134,18 +132,6 @@ export function strayChange(
   return others.length > 0
     ? `writing ${only.join(", ")} would change ${others.join(", ")} too`
     : undefined;
-}
-
-/** What going from `before` to `after` does to the errors of the program. */
-export function programChange(
-  before: Store,
-  after: Store,
-  capabilities: RegisteredCapabilities,
-  renamed: readonly Renamed[],
-): ErrorChange {
-  const had = errorsOf(before, capabilities);
-  const has = after === before ? had : errorsOf(after, capabilities);
-  return withoutRevealed(compareErrors(had, has, renamed), has, before, after, renamed);
 }
 
 const ofErrors = (n: number): string => `${n} error${n === 1 ? "" : "s"}`;

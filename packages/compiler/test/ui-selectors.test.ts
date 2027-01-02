@@ -17,6 +17,21 @@ describe("undefined tile in ui.* selector (E0211)", () => {
     expect(errors.some((e) => e.code === "E0211" && e.message.includes("NonExistent"))).toBe(true);
   });
 
+  it.each([
+    ["Ap", ' — did you mean "App"?'],
+    ["agree-box", ""],
+    ["button", " — an event names a tile the program defines"],
+  ])("names no element for a lifecycle event, which is a tile's own: %s", (tile, hint) => {
+    const src = withApp(
+      `slot done : Bool = false
+reducer seen on=tile.mount(${tile}) do= done := true
+tile App = column(check(bind=done, id="agree-box", aria-label="a"))`,
+    );
+    expect(checkSource(src).map((d) => d.message)).toEqual([
+      `Reducer "seen" subscribes to tile.mount(${tile}) but tile "${tile}" is not declared${hint}`,
+    ]);
+  });
+
   it("accepts a reducer that targets a declared tile (with or without #id)", () => {
     const src = `
       slot x : Int = 0

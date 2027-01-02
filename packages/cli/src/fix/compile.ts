@@ -459,7 +459,7 @@ const ADVISORY_PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>
         ? { reason: "w0236-no-request-to-write-it-in" }
         : {
             description: `add \`decode: ${decoder}\` to the request at ${placeOf(pos)}`,
-            apply: (text) => addLastField(text, pos, `decode: ${decoder}`),
+            apply: (text) => addLastField(text, pos, "decode", decoder),
             anchor: { kind: "span", pos },
           },
   ],

@@ -12,9 +12,12 @@ import {
   definitionText,
   type Entry,
   findEntry,
+  lineSpan,
+  loadSource,
   qnameOf,
   type Store,
 } from "../store.ts";
+import { IDENTIFIER } from "../text.ts";
 
 /** An error of the program, and the definition it is in. */
 export type PlacedError = {
@@ -27,10 +30,11 @@ export type PlacedError = {
 type Within = {
   /** The definition's lines. */
   lines: readonly string[];
-  /** Which of them the error is on, from 0. */
-  line: number;
-  /** What the definition holds on that line before the error. */
-  lead: string;
+  /**
+   * Which of them the error is on, from 0, and what the definition holds there before it. Absent for
+   * what the definition lacks at its end, which is reported where the next one starts.
+   */
+  at?: { line: number; lead: string };
 };
 
 /** A definition's name, and the one a write gives it. */
@@ -59,13 +63,12 @@ function placed(store: Store, error: KumikiError): PlacedError {
 }
 
 function withinOf(store: Store, entry: Entry, { pos }: KumikiError): Within {
+  const lines = definitionText(store, entry).split("\n");
+  const start = lineSpan(store.source, pos.line)?.start;
+  if (start === undefined || start + pos.col - 1 >= entry.range.end) return { lines };
   const line = pos.line - entry.range.startLine;
   const from = line === 0 ? entry.pos.col - 1 : 0;
-  return {
-    lines: definitionText(store, entry).split("\n"),
-    line,
-    lead: (store.lines[pos.line - 1] ?? "").slice(from, pos.col - 1),
-  };
+  return { lines, at: { line, lead: store.lines[pos.line - 1]!.slice(from, pos.col - 1) } };
 }
 
 /** What a write did to the errors of a program. */
@@ -81,7 +84,8 @@ export type ErrorChange = {
  * Which errors of `after` a write added to the ones of `before`, and which it left. One is the same
  * where its code and its definition are, the renames of the write followed, and it is at the same
  * place of a line the write kept or says the same. The place comes first: another definition can
- * change what a message quotes of it, and an error like it can be added above.
+ * change what a message quotes of it, and an error like it can be added above. What a definition
+ * lacks at its end is the same only while its text is, and the message quotes what follows it.
  */
 export function compareErrors(
   before: readonly PlacedError[],
@@ -100,21 +104,25 @@ export function compareErrors(
     { error, within }: PlacedError,
     definition: string | undefined,
     line: number | undefined,
-  ): Identity => ({
-    what: [definition ?? "", error.code, error.kind].join("\n"),
-    words: respelled(diagnosticKey(error)),
-    ...(within === undefined || line === undefined
-      ? {}
-      : { place: `${line}:${respelled(within.lead)}`, opening: line === 0 && within.lead === "" }),
-  });
+    isTextKept: boolean,
+  ): Identity => {
+    const what = [definition ?? "", error.code, error.kind].join("\n");
+    if (within !== undefined && within.at === undefined)
+      return isTextKept ? { what, place: "end" } : { what };
+    const words = respelled(diagnosticKey(error));
+    if (within?.at === undefined || line === undefined) return { what, words };
+    const { lead } = within.at;
+    return { what, words, place: `${line}:${respelled(lead)}`, opening: line === 0 && lead === "" };
+  };
   const had = before.map((e): [PlacedError, Identity] => {
     const now = e.definition === undefined ? undefined : followedName(e.definition, renamed);
-    const line = e.within && kept.get(now ?? "")?.get(e.within.line);
-    return [e, identity(e, now, line)];
+    const lines = kept.get(now ?? "");
+    const line = e.within?.at && lines?.get(e.within.at.line);
+    return [e, identity(e, now, line, lines?.size === e.within?.lines.length)];
   });
   const has = after.map((e): [PlacedError, Identity] => [
     e,
-    identity(e, e.definition, e.within?.line),
+    identity(e, e.definition, e.within?.at?.line, true),
   ]);
   const { left, right } = paired(had, has);
   const saidAlready = new Set(after.map((e) => e.error.code));
@@ -128,21 +136,60 @@ export function compareErrors(
 }
 
 /**
- * `change`, whose errors after the write are `has`, without the ones that a definition which parses
- * only since it reveals: the checker holds back what such a one may be the cause of, so an error it
- * now reports in a definition the write left as it was had been there.
+ * `before` where a write does nothing but repair: each definition that does not parse there is as
+ * `after` has it, in the names it had. None where the write repairs none.
  */
-export function withoutRevealed(
+function repairedAlone(
+  before: Store,
+  after: Store,
+  renamed: readonly Renamed[],
+): Store | undefined {
+  const unrenamed = (text: string): string =>
+    text.replace(IDENTIFIER, (word) =>
+      renamed.reduceRight((name, r) => (name === r.to ? r.from : name), word),
+    );
+  let { source } = before;
+  for (const entry of [...before.entries].reverse()) {
+    const qname = qnameOf(entry);
+    if (entry.def !== undefined || qname === undefined || before.byQName.has(qname)) continue;
+    const now = after.byQName.get(followedName(qname, renamed));
+    if (now === undefined) continue;
+    const { start, end } = entry.range;
+    source = source.slice(0, start) + unrenamed(definitionText(after, now)) + source.slice(end);
+  }
+  return source === before.source ? undefined : loadSource(source);
+}
+
+/** What going from `before` to `after` does to the errors of the program. */
+export function programChange(
+  before: Store,
+  after: Store,
+  capabilities: RegisteredCapabilities,
+  renamed: readonly Renamed[],
+): ErrorChange {
+  const had = errorsOf(before, capabilities);
+  const has = after === before ? had : errorsOf(after, capabilities);
+  const change = compareErrors(had, has, renamed);
+  const repaired = change.added.length > 0 && repairedAlone(before, after, renamed);
+  if (!repaired) return change;
+  const { added } = compareErrors(errorsOf(repaired, capabilities), has, renamed);
+  return withoutRevealed(change, has, added, before, after, renamed);
+}
+
+/**
+ * `change`, whose errors after the write are `has`, without the ones that a repaired definition
+ * reveals: the checker holds back what one that does not parse may be the cause of. So an error in a
+ * definition the write left as it was had been there, unless it is one of `caused`, which the repair
+ * alone does not show.
+ */
+function withoutRevealed(
   change: ErrorChange,
   has: readonly PlacedError[],
+  caused: readonly PlacedError[],
   before: Store,
   after: Store,
   renamed: readonly Renamed[],
 ): ErrorChange {
-  const textsOf = (store: Store): Set<string> =>
-    new Set(store.entries.flatMap((e) => (e.def ? [] : definitionText(store, e))));
-  const still = textsOf(after);
-  if ([...textsOf(before)].every((text) => still.has(text))) return change;
   const respelled = respelling(renamed);
   const textIn = (store: Store, qname: string): string | undefined => {
     const entry = findEntry(store, qname);
@@ -151,7 +198,9 @@ export function withoutRevealed(
   const isWritten = ({ definition }: PlacedError): boolean =>
     definition !== undefined &&
     textIn(before, nameBefore(definition, renamed)) !== textIn(after, definition);
-  const added = new Set(change.added.filter((e) => isSyntaxError(e) || isWritten(e)));
+  const added = new Set(
+    change.added.filter((e) => isSyntaxError(e) || isWritten(e) || caused.includes(e)),
+  );
   const revealed = change.added.filter((e) => !added.has(e));
   const remaining = new Set([...change.remaining, ...revealed]);
   return { ...change, added: [...added], remaining: has.filter((e) => remaining.has(e)) };
@@ -161,7 +210,7 @@ export function withoutRevealed(
 type Identity = {
   /** Its definition, its code and its kind. */
   what: string;
-  words: string;
+  words?: string;
   /** Its line in the text after the write, and what stands before it there. */
   place?: string;
   /** Whether it is at its definition's first word, where an error of the whole of it is reported. */
@@ -170,9 +219,9 @@ type Identity = {
 
 // The surest first: each takes the errors the ones before it left.
 const SAMENESS: readonly ((id: Identity) => string | undefined)[] = [
-  ({ what, place, words }) => place && [what, place, words].join("\n"),
+  ({ what, place, words }) => place && words && [what, place, words].join("\n"),
   ({ what, place, opening }) => (opening ? undefined : place && [what, place].join("\n")),
-  ({ what, words }) => [what, words].join("\n"),
+  ({ what, words }) => words && [what, words].join("\n"),
 ];
 
 /** The errors on either side that have none like them on the other. */
@@ -189,7 +238,8 @@ function paired(
       if (key !== undefined) waiting.set(key, [...(waiting.get(key) ?? []), e]);
     }
     for (const [e, id] of right) {
-      const partner = waiting.get(keyOf(id) ?? "")?.shift();
+      const key = keyOf(id);
+      const partner = key === undefined ? undefined : waiting.get(key)?.shift();
       if (partner === undefined) continue;
       left.delete(partner);
       right.delete(e);
@@ -227,9 +277,6 @@ export const followedName = (qname: string, renamed: readonly Renamed[]): string
 export const nameBefore = (qname: string, renamed: readonly Renamed[]): string =>
   renamed.reduceRight((q, r) => (q === `${r.layer}.${r.to}` ? `${r.layer}.${r.from}` : q), qname);
 
-// A name ends before a `-` that no more of it follows.
-const IDENTIFIER = /[A-Za-z_](?:-*[A-Za-z0-9_])*/g;
-
 /**
  * Spells the names `renamed` link as one, so that a text says the same before and after them. A word
  * may be the old name and something else, such as a field, so neither spelling is told from the other.
@@ -246,9 +293,6 @@ export function respelling(renamed: readonly Renamed[]): (text: string) => strin
   }
   return (text) => (spelled.size === 0 ? text : text.replace(IDENTIFIER, oneOf));
 }
-
-/** Every word of `text` that is spelled as a name. */
-export const namesIn = (text: string): readonly string[] => text.match(IDENTIFIER) ?? [];
 
 /** An error with the ops of a bundle that are at fault, as a report names them. */
 export type BlamedError = PlacedError & { ops?: readonly string[] };

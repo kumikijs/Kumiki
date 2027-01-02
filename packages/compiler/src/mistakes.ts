@@ -78,9 +78,10 @@ export function nextDefinition(tokens: readonly Token[], start: number, from: nu
   return tokens.length - 1;
 }
 
-/** Whether the text at `at`, which starts no definition, is part of the one at `start` before it. */
+/** Whether the text at `at` starts no definition, and is part of the one at `start` before it. */
 export function continuesDefinition(tokens: readonly Token[], start: number, at: number): boolean {
   const [t, before] = [tokens[at], tokens[start]];
+  if (opensDefinition(tokens, at)) return false;
   if (t === undefined || before === undefined || t.pos.file?.path !== before.pos.file?.path) {
     return false;
   }

@@ -38,6 +38,18 @@ describe("a statement laid out after a body that takes it", () => {
       "an `if` whose body is on lines of its own",
       "\n  if a then\n    n := 0\n    m := 1\n  ▸k := 2",
     ],
+    [
+      "an `if` on the line of `do=` whose body is below it",
+      " if a then\n      n := 0\n  ▸m := 1\n                         k := 2",
+    ],
+    [
+      "an `if` on the line of `do=`, aligned with it",
+      " if a then\n                               n := 0\n                            ▸m := 1",
+    ],
+    [
+      "a `for` on the line of `do=`, aligned with it",
+      " for e in events\n                               n := 0\n                            ▸m := 1",
+    ],
     ["an `else`", "\n  if a then n := 0\n  else n := 1\n  ▸m := 1"],
     ["an `else if`", "\n  if a then n := 0\n  else if b then n := 1\n  ▸m := 1"],
     ["a `for`", "\n  for e in events n := n + 1\n  ▸m := 1"],
@@ -105,6 +117,10 @@ describe("a statement laid out after a body that takes it", () => {
     [
       "the one of an `if` two levels out",
       "\n  if a then for e in events if b then n := 0\n  ▸else n := 1",
+    ],
+    [
+      "the one of the outer `if`, on the line of `do=`",
+      " if a then\n                               if b then n := 0\n                            ▸else n := 1",
     ],
   ])("is warned of for an `else` laid out as %s", (_, body) => {
     expectWarnedAtMarks(body);

@@ -846,6 +846,7 @@ function sharedType(
 ): TypeExpr | "none" | null {
   const [first, ...others] = types;
   if (!first || others.some((t) => t === null)) return null;
+  if (others.length === 0) return first;
   // An undecided `?` relates to anything, so a hole the first leaves open is filled from the one
   // that decides it, whichever comes first, and the others meet what that makes of it.
   const filled = others.reduce<TypeExpr>((acc, t) => (t ? fillHoles(acc, t) : acc), first);
@@ -855,9 +856,48 @@ function sharedType(
   if (!types.every((t) => isKnown(t, sym))) return null;
   const held = holdingType(types, sym);
   if (held === "open") return null;
-  const common = held ?? sharedBase(types, filled, sym) ?? numericJoin(types, sym, first.pos);
+  const common =
+    held ??
+    sharedBase(types, filled, sym) ??
+    numericJoin(types, sym, first.pos) ??
+    writtenJoin(types, sym, first.pos);
   if (common !== null) return keepWritten(common, types);
-  return oneHoldsAll(types, sym) ? null : "none";
+  const joined = partsJoin(types, sym);
+  return joined === "none" && oneHoldsAll(types, sym) ? null : joined;
+}
+
+/** The type of records of the same fields, or of containers of one kind, whose parts share types. */
+function partsJoin(
+  types: readonly (TypeExpr | null)[],
+  sym: SymbolTable,
+): TypeExpr | "none" | null {
+  const [first] = types;
+  const parts = types.map(writtenParts);
+  const names = [...(parts[0]?.keys() ?? [])];
+  const alike = parts.every((p) => p?.size === names.length && names.every((name) => p.has(name)));
+  if (!first || names.length === 0 || !alike) return "none";
+  const shared = new Map<string, TypeExpr>();
+  for (const name of names) {
+    const type = sharedType(
+      parts.map((p) => p?.get(name) ?? null),
+      sym,
+    );
+    if (type === null || type === "none") return type;
+    shared.set(name, type);
+  }
+  const at = (name: string, was: TypeExpr): TypeExpr => shared.get(name) ?? was;
+  if (first.kind === "TypeRecord") {
+    return { ...first, fields: first.fields.map((f) => ({ ...f, type: at(f.name, f.type) })) };
+  }
+  if (first.kind !== "TypeApp") return "none";
+  return { ...first, args: first.args.map((a, i) => at(`${first.name} ${i}`, a)) };
+}
+
+/** What a record or an applied type is made of, each part by where it stands. */
+function writtenParts(t: TypeExpr | null): ReadonlyMap<string, TypeExpr> | undefined {
+  if (t?.kind === "TypeRecord") return new Map(t.fields.map((f) => [f.name, f.type]));
+  if (t?.kind === "TypeApp") return new Map(t.args.map((a, i) => [`${t.name} ${i}`, a]));
+  return undefined;
 }
 
 /** Whether a value of each of `types` goes where one of them is declared. */
@@ -892,6 +932,45 @@ function numericJoin(
 ): TypeExpr | null {
   const numeric = types.every((t) => isNumeric(t, sym));
   return numeric && types.some((t) => isPrimNamed(t, sym, "Float")) ? prim("Float", pos) : null;
+}
+
+/** The program's unions that have a variant for each of `written`, each applied to their payloads. */
+export function unionsDeclaring(
+  written: readonly WrittenVariant[],
+  sym: SymbolTable,
+): readonly TypeExpr[] {
+  const [first] = written;
+  return ((first && sym.unionsByTag.get(first.tag)) ?? []).flatMap((union) => {
+    const type = union.kind === "TypeApp" ? appliedTo(union, written, sym, union.pos) : union;
+    const shape = unaliasType(type, sym);
+    if (type === null || shape?.kind !== "TypeUnion") return [];
+    const declares = ({ tag, payloads }: WrittenVariant): boolean =>
+      shape.variants.some((v) => v.name === tag && v.payloads.length === payloads.length);
+    return written.every(declares) ? [type] : [];
+  });
+}
+
+/** Tags that several unions declare are, together, a value of each union that holds them all. */
+function writtenJoin(
+  types: readonly (TypeExpr | null)[],
+  sym: SymbolTable,
+  pos: Pos,
+): TypeExpr | null {
+  const each = types.map(writtenVariants);
+  if (!each.every((w) => w !== undefined)) return null;
+  const written = each.flat();
+  const holds = (union: TypeExpr): boolean => types.every((t) => assignable(t, union, sym));
+  if (!unionsDeclaring(written, sym).some(holds)) return null;
+  const payloads = new Map<string, TypeExpr[]>();
+  for (const w of written) {
+    const before = payloads.get(w.tag);
+    payloads.set(
+      w.tag,
+      w.payloads.map((p, i) => commonType([before?.[i] ?? p, p], sym) ?? unknownType(pos)),
+    );
+  }
+  const variants = [...payloads].map(([name, held]) => ({ name, payloads: held, pos }));
+  return { kind: "TypeUnion", variants, pos };
 }
 
 /**

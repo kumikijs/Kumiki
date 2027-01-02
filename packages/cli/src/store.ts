@@ -19,6 +19,7 @@ import {
   type UnreadDef,
 } from "@kumikijs/compiler";
 import { isProgramDirectory, readProgram } from "@kumikijs/compiler/node";
+import { namesIn } from "./text.ts";
 
 /** Where a definition's text is: from its first token to its last, whatever the line layout. */
 export type DefRange = {
@@ -423,8 +424,9 @@ export function directDeps(store: Store, qname: string): string[] {
   if (!refs) {
     const entry = findEntry(store, qname);
     if (entry === undefined) return [];
-    const said = new Set(entry.tokens.map(wordIn));
-    const named = store.entries.filter(isNamed).filter((e) => e !== entry && said.has(e.name));
+    const named = store.entries
+      .filter(isNamed)
+      .filter((e) => e !== entry && entry.tokens.some((t) => mayName(t, e)));
     return [...new Set(named.map((e) => qnameOf(e)))].sort();
   }
   const out = new Set<string>();
@@ -435,8 +437,23 @@ export function directDeps(store: Store, qname: string): string[] {
   return Array.from(out).sort();
 }
 
-const wordIn = (t: Token): string | undefined =>
-  t.kind === "ident" || t.kind === "kw" ? t.value : undefined;
+/** The layers whose definitions a prop may name in quotes. */
+const QUOTED_LAYERS: ReadonlySet<string> = new Set(["motion", "reducer"]);
+
+/** Whether `t`, in a definition that does not parse, may name the one of `layer` called `name`. */
+function mayName(t: Token, { layer, name }: Pick<RefSite, "layer" | "name">): boolean {
+  switch (t.kind) {
+    case "ident":
+    case "kw":
+      return t.value === name;
+    case "str":
+      return t.value === name && QUOTED_LAYERS.has(layer);
+    case "bad":
+      return namesIn(t.value).includes(name);
+    default:
+      return false;
+  }
+}
 
 const lineInFile = ({ line, file }: Pos): Pick<RefSite, "file" | "line"> =>
   file === undefined ? { line } : { file: file.path, line: file.line };
@@ -462,10 +479,11 @@ export const MAY_REFER = "has the name, and does not parse";
 
 /** Each definition that does not parse and may refer to `qname`, at the first word that may. */
 export function mentionsOf(store: Store, qname: string): Mention[] {
-  const name = qname.slice(qname.indexOf(".") + 1);
+  const dot = qname.indexOf(".");
+  const named = { layer: qname.slice(0, dot), name: qname.slice(dot + 1) };
   return store.entries.flatMap((e) => {
     if (e.def !== undefined || qnameOf(e) === qname) return [];
-    const word = e.tokens.find((t) => wordIn(t) === name);
+    const word = e.tokens.find((t) => mayName(t, named));
     return word === undefined
       ? []
       : { label: labelOf(e), qname: qnameOf(e), ...lineInFile(word.pos) };

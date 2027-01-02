@@ -9,7 +9,7 @@ import {
   requestSchema,
   sendsHttpRequest,
 } from "../capabilities.ts";
-import { undecodableErrors } from "../held-decoder.ts";
+import { holdsBytes, undecodableErrors } from "../held-decoder.ts";
 import { appType, primType, recordType, refType } from "../stdlib-types.ts";
 import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
 import { inferType } from "./infer.ts";
@@ -182,8 +182,7 @@ function checkAnswerIsRead(
 ): void {
   const answer = unaliasType(ok, sym);
   if (!sendsHttpRequest(eff.cap) || (answer?.kind === "TypePrim" && answer.name === "Unit")) return;
-  const spelled = spelledInDecoder(ok);
-  const decoder = `Decoder.Json(${spelled ? typeToString(ok) : "T"})`;
+  const { decoder, named = true } = decoderOf(ok, sym);
   const warn = (wayOut: string, pos: Pos, isWritten = false) =>
     errors.push({
       code: "W0236",
@@ -191,10 +190,10 @@ function checkAnswerIsRead(
       severity: "warning",
       message:
         `Effect "${eff.name}" sends a request with no decode, so .ok is handed whatever the ` +
-        `server sends as ${typeToString(ok)}: ${wayOut}` +
-        `${spelled ? "" : ", T being a type declared for that"}`,
+        `server sends as ${typeToString(ok)}: ${decoder === undefined ? NO_DECODER : wayOut}` +
+        `${named ? "" : ", T being a type declared for that"}`,
       pos,
-      ...(spelled && isWritten ? { decoder } : {}),
+      ...(decoder !== undefined && named && isWritten ? { decoder } : {}),
     });
   if (!eff.mapRequest || !scope) {
     if (!lacksDecode(eff.inType, sym)) return;
@@ -214,6 +213,22 @@ function checkAnswerIsRead(
 function lacksDecode(t: TypeExpr | null, sym: SymbolTable): boolean {
   const request = t && unaliasType(t, sym);
   return request?.kind === "TypeRecord" && request.fields.every((f) => f.name !== "decode");
+}
+
+const NO_DECODER =
+  "no decoder reads a Bytes inside an answer's JSON, so declare in out= what that JSON holds";
+
+/**
+ * The decoder that reads an answer as `ok`, or none where no JSON holds one; `named` is false where
+ * its `T` stands for a type the program has yet to declare.
+ */
+function decoderOf(ok: TypeExpr, sym: SymbolTable): { decoder?: string; named?: boolean } {
+  const bytes = DELIVERED.get("Decoder.Bytes");
+  if (bytes && assignable(bytes, ok, sym)) return { decoder: "Decoder.Bytes" };
+  if (holdsBytes(ok, sym)) return {};
+  return spelledInDecoder(ok)
+    ? { decoder: `Decoder.Json(${typeToString(ok)})` }
+    : { decoder: "Decoder.Json(T)", named: false };
 }
 
 /** Whether `Decoder.Json` takes `t` as it is written in a declaration: a union has to have a name. */

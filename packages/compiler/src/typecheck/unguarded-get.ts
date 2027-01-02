@@ -6,6 +6,7 @@ import {
   type Program,
   type TileDef,
   type TileExpr,
+  writtenProp,
 } from "../ast.ts";
 import { bindTarget, targetAsWritten } from "../bind-target.ts";
 import { BUILTIN_TILES, tileNamedAt } from "../builtins.ts";
@@ -19,6 +20,7 @@ import { isBuiltinCall } from "./context.ts";
 import { childExprs, walkStatements } from "./expr-walk.ts";
 import { patternBinds } from "./nested-scopes.ts";
 import { expressionKey, freeNames, POSITIONALS, substitute } from "./substitute.ts";
+import { visitCalls } from "./tile-collect.ts";
 
 /** What a value is for its `.get` (`full`: a `Some` or an `Ok`) or its `.get-err` to have an answer. */
 type Side = "full" | "err";
@@ -579,7 +581,6 @@ function patternFacts(pattern: Pattern, value: Expr, taken: ReadonlySet<string>)
 
 class TileReads extends Reads {
   private readonly tile: TileDef;
-  private outlets = 0;
 
   constructor(presence: Presence, tile: TileDef) {
     super(presence, tile.name);
@@ -587,14 +588,11 @@ class TileReads extends Reads {
   }
 
   all(): readonly Need[] {
-    const own = this.drawn(this.tile.body, NOTHING_KNOWN);
-    // A tile further in holds the outlet, and its checks are not read from here.
-    return this.outlets > 0 ? own : [...own, ...this.routed(NOTHING_KNOWN)];
-  }
-
-  /** The tiles its `sub-routes` show in its outlet. */
-  private routed(scope: Scope): readonly Need[] {
-    return (this.tile.subRoutes ?? []).flatMap((r) => this.placed(r.tile, undefined, scope));
+    // The router draws the tile a sub-route shows whether or not the outlet it goes in is drawn.
+    const routed = (this.tile.subRoutes ?? []).flatMap((r) =>
+      this.placed(r.tile, undefined, NOTHING_KNOWN),
+    );
+    return [...this.drawn(this.tile.body, NOTHING_KNOWN), ...routed];
   }
 
   private drawn(t: TileExpr, scope: Scope): readonly Need[] {
@@ -642,6 +640,10 @@ class TileReads extends Reads {
   }
 
   private call(t: TileExpr & { kind: "TileCall" }, scope: Scope): readonly Need[] {
+    // What the call hands over is read where the boundary takes its panic too.
+    if (!BUILTIN_TILES.has(t.name) && this.presence.tile(t.name)?.errorBoundary !== undefined) {
+      return this.placed(t.name, undefined, scope);
+    }
     const needs: Need[] = [];
     for (const arg of t.args) {
       const named = tileNamedAt(t.name, arg, (name) => this.presence.tile(name));
@@ -650,10 +652,6 @@ class TileReads extends Reads {
       else needs.push(...this.prop(t.name, arg.name, arg.value, scope));
     }
     for (const p of t.props) needs.push(...this.prop(t.name, p.name, p.value, scope));
-    if (t.name === "route-outlet" && this.tile.subRoutes !== undefined) {
-      this.outlets++;
-      needs.push(...this.routed(scope));
-    }
     if (!BUILTIN_TILES.has(t.name)) {
       const input = t.args.find((a) => a.name === undefined)?.value;
       needs.push(...this.placed(t.name, input && !isTileExpr(input) ? input : undefined, scope));
@@ -811,15 +809,28 @@ function staysOn(side: Side, value: Expr, program: Program): boolean {
   const slot = root.name;
   let written = false;
   let stays = true;
-  const write = (path: readonly (string | null)[], rhs: Expr): void => {
+  // `rhs` is undefined for a value known only as the program runs.
+  const write = (path: readonly (string | null)[], rhs?: Expr): void => {
     written = true;
     // A write further in leaves the value what it is, and one beside it is of another value.
     if (path.length > steps.length) return;
     if (path.some((step, i) => step !== null && step !== steps[i])) return;
-    stays &&= !path.includes(null) && isOnSideAt(rhs, steps.slice(path.length), TAGS[side]);
+    stays &&=
+      rhs !== undefined &&
+      !path.includes(null) &&
+      isOnSideAt(rhs, steps.slice(path.length), TAGS[side]);
   };
   for (const def of program.defs) {
     if (def.kind === "SlotDef" && def.name === slot) write([], def.init);
+    if (def.kind === "TileDef") {
+      visitCalls(def.body, (call) => {
+        const bind = writtenProp(call, "bind")?.value;
+        if (bind === undefined || isTileExpr(bind)) return;
+        const place = bindTarget(bind);
+        if (place.root.kind !== "Ref" || place.root.name !== slot) return;
+        write(place.steps.map((step) => (step.kind === "FieldAccess" ? step.field : null)));
+      });
+    }
     if (def.kind !== "ReducerDef") continue;
     walkStatements(
       def.do,

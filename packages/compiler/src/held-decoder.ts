@@ -249,6 +249,14 @@ export function showsWhole(t: TypeExpr, env: TypeEnv): boolean {
   return lost === undefined;
 }
 
+/** Whether a value of type `t` is or holds a `Bytes`, which JSON has no form of. */
+export function holdsBytes(t: TypeExpr, env: TypeEnv): boolean {
+  const held = search(t, env, new Set(), (x) =>
+    x.kind === "TypePrim" && x.name === "Bytes" ? true : undefined,
+  );
+  return held !== undefined;
+}
+
 const article = (name: string): string => (/^[AEIOU]/.test(name) ? "an" : "a");
 
 /** E0204 at `t`, which is or holds a handle no JSON body decodes into. */

@@ -60,6 +60,16 @@ describe("the decoder `kumiki fix` adds to a request that has none", () => {
       `map-request=if fast then {url: "/a"} else if $1 == "" then {url: "/b", ${JSON_USER}} else {url: "/c"}`,
       `map-request=if fast then {url: "/a", ${JSON_USER}} else if $1 == "" then {url: "/b", ${JSON_USER}} else {url: "/c", ${JSON_USER}}`,
     ],
+    [
+      "under a quoted key in a map",
+      'map-request={"url": $1, "query": {"q": "a"}}',
+      `map-request={"url": $1, "query": {"q": "a"}, "decode": Decoder.Json(User)}`,
+    ],
+    [
+      "under a quoted key in a map whose first key is in parentheses",
+      'map-request={("url"): $1}',
+      `map-request={("url"): $1, "decode": Decoder.Json(User)}`,
+    ],
   ])("goes %s", (_, clauses, repaired) => {
     const file = seed(program(clauses));
     expect(applyFixPlan(file, "W0236").blocked).toBeUndefined();
@@ -76,6 +86,14 @@ describe("the decoder `kumiki fix` adds to a request that has none", () => {
     );
   });
 
+  it("hands on the bytes of a Bytes", () => {
+    const file = seed(program('map-request={url: "/a"}', "Bytes"));
+    expect(applyFixPlan(file, "W0236").blocked).toBeUndefined();
+    const repaired = program('map-request={url: "/a", decode: Decoder.Bytes}', "Bytes");
+    expect(readFileSync(file, "utf8")).toBe(repaired);
+    expect(check(parse(lex(repaired)))).toEqual([]);
+  });
+
   it("keeps the line breaks the file has", () => {
     const file = seed(program('map-request={\n  url: "/a"\n}').replaceAll("\n", "\r\n"));
     applyFixPlan(file, "W0236");
@@ -85,6 +103,7 @@ describe("the decoder `kumiki fix` adds to a request that has none", () => {
   it.each([
     ["a request that is computed", program("map-request=let r = {url: $1} in r")],
     ["a type no decoder is written with", program('map-request={url: "/a"}', "On | Off")],
+    ["a type no decoder reads", program('map-request={url: "/a"}', "{photo: Bytes}")],
   ])("is not planned for %s", (_, source) => {
     const { patches, skipped } = planFix(seed(source), "W0236");
     expect(patches).toEqual([]);

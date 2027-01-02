@@ -187,10 +187,10 @@ function bracketed(
 }
 
 /**
- * Writes `field` after the last one of the record literal at `pos`, on a line of its own where the
- * last one has one.
+ * Writes the field `name` after the last one of the record or map literal at `pos`, on a line of its
+ * own where the last one has one. A map's key is an expression, so there the name is quoted.
  */
-export function addLastField(text: string, pos: Pos, field: string): string {
+export function addLastField(text: string, pos: Pos, name: string, value: string): string {
   const { tokens } = parseSource(text);
   const isOp = (t: Token, among: ReadonlySet<string>) => t.kind === "op" && among.has(t.value);
   const open = indexAt(tokens, pos);
@@ -211,6 +211,9 @@ export function addLastField(text: string, pos: Pos, field: string): string {
   const indent = text.slice(line.start, line.start + first.pos.col - 1);
   const between = indent.trim() === "" ? `${lineBreakOf(text)}${indent}` : " ";
   const at = endOf(text, end);
+  const key = tokens[open + 1];
+  const isMap = key?.kind === "str" || (key?.kind === "op" && key.value === "(");
+  const field = `${isMap ? JSON.stringify(name) : name}: ${value}`;
   const added = isOp(end, COMMA) ? `${between}${field},` : `,${between}${field}`;
   return text.slice(0, at) + added + text.slice(at);
 }

@@ -99,7 +99,28 @@ fn birthday(user: User) -> User = user.copy(age=user.age + 1)
 fn sign(n: Int) -> Text = if n > 0 then "正" else if n < 0 then "負" else "ゼロ"
 ```
 
-どの分岐の値も、式を書いた場所の型に[代入できる型](./types.md#assignability)でなければなりません。`let` のように型の宣言が無い場所では、分岐の型をそろえます（[E0201](../errors/types.md#e0201)）。`Int` と `Float` が混ざると `Float` です。
+どの分岐の値も、式を書いた場所の型に[代入できる型](./types.md#assignability)でなければなりません。
+
+### 型の統合 {#joined}
+
+`let` のように型の宣言が無い場所では、分岐の型を 1 つにまとめます。`match` の分岐、リストの要素、マップのキーと値も、同じようにまとめます。
+
+| 型 | まとめた型 |
+|---|---|
+| `Int` と `Float` | `Float` |
+| 元の型が同じ [`nominal`](./types.md#nominal) の型 | 元の型 |
+| `None` と `Some(1)` | `Option(Int)` |
+| [ユニオン型](./types.md#union)とそのバリアント、または同じユニオン型のバリアント | そのユニオン型 |
+| [`Set`](../stdlib/collections.md#set) と、`["a"]` のようなリスト | その `Set` |
+| フィールドが同じレコード、または同じ種類のコレクション | 中の型をそれぞれまとめたレコードかコレクション |
+
+まとめられない型は [E0201](../errors/types.md#e0201) です。[`map-request`](./effects.md#map-request) のリクエストと、[組み込みの要素](../stdlib/elements.md)の props と中身の 3 か所では、分岐や要素の型が違ってもかまいません。
+
+```kumiki fragment
+slot count : Int = 0
+
+tile Count = text(if count > 0 then count else "なし")
+```
 
 ## 1.9.5 `match` {#match}
 
