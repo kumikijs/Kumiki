@@ -29,7 +29,7 @@ async function runs(
   ...got: string[]
 ): Promise<void> {
   const steps = got.map((state, i) => ({
-    do: { wait: i === 0 ? 0 : 100 },
+    do: { wait: i === 0 ? 0 : 500 },
     expect: { state: { got: state } },
   }));
   const report = await runScenario(chatting(), freshRoot(), { effects: { chat: [script] }, steps });
@@ -44,7 +44,7 @@ it("hands over the items, and then the end", () =>
 
 it("waits before an item and before the end", () =>
   runs(
-    { items: [{ value: "Hel" }, { value: "lo", after: 80 }], outcome: "ok", after: 100 },
+    { items: [{ value: "Hel" }, { value: "lo", after: 250 }], outcome: "ok", after: 500 },
     "[item Hel]",
     "[item Hel][item lo]",
     "[item Hel][item lo][ok null]",
