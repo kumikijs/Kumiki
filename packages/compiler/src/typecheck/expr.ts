@@ -16,7 +16,7 @@ import {
   type Pos,
   type TypeExpr,
 } from "../ast.ts";
-import { isQualifierName, RUN_REDUCER, visitDecodedParts } from "../builtin-calls.ts";
+import { qualifiedMember, RUN_REDUCER, visitDecodedParts } from "../builtin-calls.ts";
 import { fieldNamesReducer } from "../capabilities.ts";
 import { KNOWN_METHODS } from "../codegen.ts";
 import {
@@ -102,7 +102,6 @@ import {
   opaqueHandleOf,
   payloadCounts,
   prim,
-  qualifiedMember,
 } from "./infer.ts";
 import {
   bindFragment,
@@ -1016,11 +1015,7 @@ export function noteShown(e: Expr, sym: SymbolTable, ctx: Ctx): void {
 }
 
 function shownArgs(e: Expr & { kind: "Call" }): Expr[] {
-  if (e.callee === "fmt") return e.args;
-  const dot = e.callee.indexOf(".");
-  return dot > 0 && isQualifierName(e.callee.slice(0, dot)) && e.callee.slice(dot + 1) === "show"
-    ? e.args
-    : [];
+  return e.callee === "fmt" || qualifiedMember(e.callee) === "show" ? e.args : [];
 }
 
 export function binOpResult(

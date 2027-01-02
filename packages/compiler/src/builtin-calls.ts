@@ -110,13 +110,12 @@ export function readsBareMemberAsCall(qualifier: string, member: string): boolea
 export const UNIMPLEMENTED_CALLS: ReadonlySet<string> = new Set(["trace"]);
 
 /**
- * The spelling builtinCall and codegen lower a qualifier under: a capitalised identifier with no
- * hyphen. The parser only checks the leading capital, so `My-Type.fresh()` still parses as a
- * qualified call.
+ * The spelling of a qualifier: a capitalised identifier, which is what the parser reads
+ * `My-Type.fresh()` as a qualified call by.
  */
-const QUALIFIER_RE = /^[A-Z][A-Za-z0-9_]*$/;
+const QUALIFIER_RE = /^[A-Z][A-Za-z0-9_-]*$/;
 
-export function isQualifierName(name: string): boolean {
+function isQualifierName(name: string): boolean {
   return QUALIFIER_RE.test(name);
 }
 
@@ -133,11 +132,15 @@ export function isMissingNamespaceMember(callee: string, argCount: number): bool
   );
 }
 
+/** The member a qualified call names (`show` in `Int.show(v)`), or `null` for any other callee. */
+export function qualifiedMember(callee: string): string | null {
+  const dot = callee.indexOf(".");
+  return dot > 0 && isQualifierName(callee.slice(0, dot)) ? callee.slice(dot + 1) : null;
+}
+
 // One rule for checkCallee, which resolves the name against the type table, and the reference
 // walker, which reads it as an edge to that type, so refs and rename see exactly the qualifiers
-// checkCallee resolves. The spelling is builtinCall's and codegen's: a looser one would make
-// `My-Type.fresh()`, which nothing lowers, an undefined type instead of E0116, and a stricter one
-// would let a call codegen lowers skip this check.
+// checkCallee resolves.
 export function typeMemberQualifier(callee: string, argCount: number): string | undefined {
   const dot = callee.indexOf(".");
   if (dot <= 0 || !TYPE_MEMBER_CALLS.has(callee.slice(dot + 1))) return undefined;

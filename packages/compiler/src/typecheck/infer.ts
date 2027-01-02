@@ -15,7 +15,7 @@ import {
   writtenVariants,
 } from "../assignable.ts";
 import { type Expr, isIntLiteral, type Pos, type TypeExpr } from "../ast.ts";
-import { isQualifierName, QUALIFIED_BUILTIN_CALLS, RUN_REDUCER } from "../builtin-calls.ts";
+import { QUALIFIED_BUILTIN_CALLS, qualifiedMember, RUN_REDUCER } from "../builtin-calls.ts";
 import { hasTagKeys, sameJson } from "../json-shape.ts";
 import { qualifierType } from "../parse-reading.ts";
 import { hasMember, isOwnMember } from "../stdlib-members.ts";
@@ -108,12 +108,6 @@ export function isEffectId(t: TypeExpr | null, sym: SymbolTable): boolean {
 export function opaqueHandleOf(t: TypeExpr | null, sym: SymbolTable): PrimName | undefined {
   const u = unaliasType(t, sym);
   return u?.kind === "TypePrim" && OPAQUE_HANDLES.has(u.name) ? u.name : undefined;
-}
-
-/** The member a qualified call names (`show` in `Int.show(v)`), by the spelling rule codegen and `builtinCall` apply. */
-export function qualifiedMember(callee: string): string | null {
-  const dot = callee.indexOf(".");
-  return dot > 0 && isQualifierName(callee.slice(0, dot)) ? callee.slice(dot + 1) : null;
 }
 
 const METHOD_RESULT: ReadonlyMap<string, PrimName> = new Map<string, PrimName>([
