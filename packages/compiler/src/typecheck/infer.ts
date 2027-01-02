@@ -846,6 +846,7 @@ function sharedType(
 ): TypeExpr | "none" | null {
   const [first, ...others] = types;
   if (!first || others.some((t) => t === null)) return null;
+  if (others.length === 0) return first;
   // An undecided `?` relates to anything, so a hole the first leaves open is filled from the one
   // that decides it, whichever comes first, and the others meet what that makes of it.
   const filled = others.reduce<TypeExpr>((acc, t) => (t ? fillHoles(acc, t) : acc), first);
@@ -861,7 +862,8 @@ function sharedType(
     numericJoin(types, sym, first.pos) ??
     writtenJoin(types, sym, first.pos);
   if (common !== null) return keepWritten(common, types);
-  return oneHoldsAll(types, sym) ? null : partsJoin(types, sym);
+  const joined = partsJoin(types, sym);
+  return joined === "none" && oneHoldsAll(types, sym) ? null : joined;
 }
 
 /** The type of records of the same fields, or of containers of one kind, whose parts share types. */
