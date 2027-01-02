@@ -73,6 +73,7 @@ describe("the runtime's dist/modules", () => {
       "effects-indexed",
       "effects-device",
       "effects-http",
+      "held-answers",
       "http-stream",
       "http-renewal",
       "sockets",
