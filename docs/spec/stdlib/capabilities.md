@@ -176,8 +176,8 @@ mount(App, document.getElementById("root")!, { providers });
 | `kumiki check` | Compares its names with `kumiki.caps.json`, without running it |
 
 - An implementation under a name that is not registered is a warning ([W0245](../errors/effects.md#w0245)). So is an effect on a registered capability that has no implementation ([W0230](../errors/effects.md#w0230)).
-- Only names written out in the exported object are compared. When some of it is made in another way, such as with `...others`, nothing is said of a missing implementation.
-- The name may be `kumiki.providers.js`. The directories above the program are searched as for [`kumiki.caps.json`](#custom), but a file outside any project is not used.
+- Only names written out in the exported object are compared. When some of it is made in another way, such as with `...others` or by a later assignment, nothing is said of a missing implementation.
+- The name may be `kumiki.providers.js`. The directories above the program are searched as for [`kumiki.caps.json`](#custom), but a file outside any project is not used. Nor is one in a directory above the program where each user of the machine keeps files, such as `/tmp`.
 - It may import packages and other files of TypeScript and JavaScript. One that brings a file of another kind into the page, such as a stylesheet, stops the build.
 - The [`vite.config.ts` and the `.env`](https://vite.dev/guide/env-and-mode) next to the program hold for it: `import.meta.env.VITE_API_URL`.
 - It runs in the browser, so a visitor can read all of it. Keep a secret, such as the key of an API, on a server.
