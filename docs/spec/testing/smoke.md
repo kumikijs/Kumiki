@@ -45,7 +45,7 @@ Errors written to the console include these.
 - a write that does not meet a [refinement](../language/types.md#refinement)
 - an effect that failed without a `reducer` that takes its [`.err`](../language/effects.md#result)
 - a request without [a response in the fixture](#http)
-- a use of a [capability](../stdlib/capabilities.md) that needs an implementation of the host
+- a use of a standard [capability](../stdlib/capabilities.md) that needs an implementation of the host and is not in `kumiki.caps.json`
 
 The run ends, and fails with `[async]`, when more than 10000 `reducer` runs follow one another without waiting for anything. The message names the `reducer` that would run next. A timer, and the response to a request, start the count again.
 
@@ -83,3 +83,26 @@ A value is a response, or a list of responses. A list is used from its start, an
 - When the file is not of this form, every mistake in it is reported and the app does not start.
 - To an `effect` whose `out` is a [`Stream`](../http/streams.md#response), the whole `json` or `text` arrives at once. Write the lines or the events in `text`, and the kind in the `content-type` of `headers`.
 - A [WebSocket](../http/streams.md#socket) opens, and no message arrives on it.
+
+## 8.7.4 Results of Other Effects {#effects}
+
+The result of an effect on a [capability of your own](../stdlib/capabilities.md#custom) comes from the page that shows the app, which `kumiki smoke` does not have. The effect gets no result, which fails nothing, and the output names it.
+
+```
+ok — mounted, rendered, 4 interaction(s), no runtime errors
+  left waiting for the host: drops (page.drops) — app.effects.json can answer
+```
+
+To give it results, write them in a file next to the program, whose name is that of the program with `.effects.json`. The file has the form of the [`effects` of a scenario](./scenarios.md#effects).
+
+```json
+{
+  "drops": [
+    { "outcome": "ok", "value": "notes.txt" },
+    { "outcome": "err", "value": "too large" }
+  ]
+}
+```
+
+- Any effect can be written in it. One that is there does not run: a request is not looked for in `.http.json`.
+- When the file has the name of an effect that the program does not have, or a `value` that does not fit the `out` of the effect, every mistake in it is reported and the app does not start.

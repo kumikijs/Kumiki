@@ -45,7 +45,7 @@ ok — mounted, rendered, 4 interaction(s), no runtime errors
 - [条件](../language/types.md#refinement)を満たさない値の書き込み
 - [`.err`](../language/effects.md#result) を受け取る `reducer` が無い `effect` の失敗
 - [応答のファイル](#http)に無いリクエスト
-- ホストの実装が必要な[ケイパビリティ](../stdlib/capabilities.md)の使用
+- ホストの実装が必要な標準の[ケイパビリティ](../stdlib/capabilities.md)のうち、`kumiki.caps.json` に無いものの使用
 
 `reducer` の実行が、何も待たずに 10000 回を超えて続くと、そこで終わり、`[async]` の失敗になります。メッセージには、次に実行するはずだった `reducer` が出ます。回数は、タイマーやリクエストの応答を待つと 0 に戻ります。
 
@@ -83,3 +83,26 @@ ok — mounted, rendered, 4 interaction(s), no runtime errors
 - ファイルの形式が違うときは、間違いをすべて表示し、アプリを起動しません。
 - `out` が [`Stream`](../http/streams.md#response) の `effect` には、`json` や `text` の全体が一度に届きます。行やイベントは `text` に書き、その種類を `headers` の `content-type` に書きます。
 - [WebSocket](../http/streams.md#socket) は開きますが、メッセージは届きません。
+
+## 8.7.4 ほかの `effect` の結果 {#effects}
+
+[独自のケイパビリティ](../stdlib/capabilities.md#custom)を使う `effect` の結果は、アプリを表示するページが渡します。`kumiki smoke` にはそのページが無いので、`effect` に結果は届きません。これは失敗にはならず、出力に `effect` の名前が出ます。
+
+```
+ok — mounted, rendered, 4 interaction(s), no runtime errors
+  left waiting for the host: drops (page.drops) — app.effects.json can answer
+```
+
+結果を渡すには、プログラムの隣のファイルに書きます。ファイル名は、プログラムの名前に `.effects.json` を付けたものです。形式は、[シナリオの `effects`](./scenarios.md#effects) と同じです。
+
+```json
+{
+  "drops": [
+    { "outcome": "ok", "value": "notes.txt" },
+    { "outcome": "err", "value": "too large" }
+  ]
+}
+```
+
+- どの `effect` も書けます。書いた `effect` は実行しません。リクエストの応答も、`.http.json` からは探しません。
+- プログラムに無い `effect` の名前や、`effect` の `out` に合わない `value` があるときは、間違いをすべて表示し、アプリを起動しません。
