@@ -232,7 +232,7 @@ slot n : Int = 0`;
       `E0201 ${apartMessage("{at: Idle}", "{at: Red}", "branch")}`,
     ]);
     expect(errorsIn("let v = [Idle, Busy, Red]")).toEqual([
-      `E0201 ${apartMessage("Idle | Busy", "Red", "item", "items")}`,
+      `E0201 ${apartMessage("Idle | Busy", "Red", "item", 2)}`,
     ]);
   });
 });
