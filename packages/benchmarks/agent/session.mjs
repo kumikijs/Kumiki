@@ -16,9 +16,9 @@ const MAX_OUTPUT_CHARS = 30_000;
 /**
  * An empty workspace whose commands find the packages installed in `toolchain`, a directory with a
  * `node_modules`. `run` runs a command there with any directory as /tools, and `execute` runs one
- * the agent asked for and gives what the agent gets to see.
+ * the agent asked for, for at most `seconds`, and gives what the agent gets to see.
  */
-export function openWorkspace(name, toolchain) {
+export function openWorkspace(name, toolchain, seconds = COMMAND_SECONDS) {
   const dir = mkdtempSync(join(tmpdir(), `${name}-`));
   const scratch = mkdtempSync(join(tmpdir(), `${name}-tmp-`));
   // A directory of links, not one link: Vite writes its own files beside the packages.
@@ -35,16 +35,12 @@ export function openWorkspace(name, toolchain) {
     });
   const execute = (command) => {
     if (command === null) return "error: the call has no `command`";
-    const { status, signal, stdout, stderr } = run(
-      toolchain,
-      COMMAND_SECONDS,
-      `exec 2>&1\n${command}`,
-    );
+    const { status, signal, stdout, stderr } = run(toolchain, seconds, `exec 2>&1\n${command}`);
     const shown = clipped(stdout + stderr);
-    if (status === 124 || signal) return `${shown}\n[stopped after ${COMMAND_SECONDS} seconds]`;
+    if (status === 124 || signal) return `${shown}\n[stopped after ${seconds} seconds]`;
     return status === 0 ? shown || "(no output)" : `${shown}\n[exit code ${status}]`;
   };
-  return { dir, run, execute };
+  return { dir, scratch, run, execute };
 }
 
 const clipped = (text) =>

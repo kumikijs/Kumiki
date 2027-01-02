@@ -98,7 +98,7 @@ pnpm --filter @kumikijs/benchmarks edit-cost:report ~/bench-transcripts   # rewr
 pnpm --filter @kumikijs/benchmarks edit-cost:report                       # prints the recorded tables
 ```
 
-The agents' commands run in `agent/sandbox.sh`, which needs Linux (WSL will do) and root. The models are reached with `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `GEMINI_API_KEY`, or through a Cloudflare AI Gateway that holds the keys (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_GATEWAY_ID`, `CLOUDFLARE_AI_GATEWAY_TOKEN`). A run spends real money: a session of the recorded matrix cost $0.06 to $0.77.
+The agents' commands run in `agent/sandbox.sh`, which needs Linux (WSL will do) and root to set up; the commands themselves run as a user without privileges, with nothing of the host in reach but its programs. The models are reached with `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `GEMINI_API_KEY`, or through a Cloudflare AI Gateway that holds the keys (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_GATEWAY_ID`, `CLOUDFLARE_AI_GATEWAY_TOKEN`). A run spends real money: a session of the recorded matrix cost $0.06 to $0.77.
 
 What to know before reading the numbers:
 
