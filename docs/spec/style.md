@@ -191,8 +191,8 @@ column(A, B, C) {gap: "sm", align: "stretch"}
 | prop | Value |
 |---|---|
 | `gap` | spacing token name |
-| `align` | `start` / `center` / `end` / `stretch` / `baseline` |
-| `justify` | `start` / `center` / `end` / `between` / `around` / `evenly` |
+| `align` | where the children stand across the line: [a word](./stdlib.md#_2-3-11-prop-types) such as `center`, or a value of CSS `align-items` |
+| `justify` | how they share the line: [a word](./stdlib.md#_2-3-11-prop-types) such as `between`, or a value of CSS `justify-content` |
 | `wrap` | `true` / `false` |
 
 ### 4.4.2 grid

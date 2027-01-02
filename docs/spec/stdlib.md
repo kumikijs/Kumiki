@@ -523,7 +523,7 @@ When the text changes, the elements of the blocks before and after the change st
 | `icon` | icon | `name`, `size` |
 | `video` | video | `src`, `controls`, `autoplay` |
 
-`image` `width` / `height` are written as attributes, which is what reserves the box before the image arrives; `loading` takes `lazy` or `eager`.
+`image` `width` / `height` are written as attributes, which is what reserves the box before the image arrives.
 
 ### 2.3.4 Input Elements
 
@@ -576,8 +576,8 @@ An `editable` holds text and nothing else. Enter starts a line in the slot as it
 | `modal` | modal | `open`, `onClose`, `title` |
 | `drawer` | drawer | `open`, `onClose`, `side` |
 | `tooltip` | tooltip | `text`, `placement` |
-| `popover` | popover | `open`, `onClose`, `title`, `placement` (top/bottom/left/right) |
-| `toast` | toast notification | `kind` (info/success/warn/error — carried as `data-level`, with no built-in appearance), `text` |
+| `popover` | popover | `open`, `onClose`, `title`, `placement` |
+| `toast` | toast notification | `kind` (carried as `data-level`, with no built-in appearance), `text` |
 | `details` | native `<details>` disclosure (#190) — `summary` labels the header; children make up the collapsible panel | `summary`, `open` |
 
 A `popover` with a `placement` stands on that side of the tile it is written in, over what is there and taking no room. It lines up with the tile's left edge above or below it, and with its top edge beside it. Without a `placement` it is laid out among its siblings. A `class` or a `style` of your own wins over this layout.
@@ -610,7 +610,7 @@ A `toast` tile stays for as long as it is rendered. One that leaves by itself af
 |---|---|---|
 | `spinner` | spinner | `size` |
 | `progress` | progress bar | `value`, `max` |
-| `skeleton` | skeleton | `kind` (text/box/circle), `h` |
+| `skeleton` | skeleton | `kind`, `h` |
 
 `spinner` renders an animated loading indicator (an accessible element with `role="status"`; the animation is disabled under `prefers-reduced-motion`). `size` takes one of the tokens `sm` / `md` / `lg` / `xl`; without it the spinner scales with the surrounding text.
 
@@ -682,15 +682,34 @@ Each prop below takes a value of the type the table gives it, and a value that c
 | `ordered` | `Bool` | `list` |
 | `open` | `Bool` | `modal`, `drawer`, `popover`, `details` |
 | `value`, `max` | `Float` | `progress` |
-| `alt`, `loading` | `Text` | `image` |
+| `alt` | `Text` | `image` |
 
-A `text`'s `bold` and `italic` are a `Bool`, or a block with one for each breakpoint ([Style §4.5](./style.md#_4-5-responsive)).
+A `text`'s `bold` and `italic` are a `Bool`, or a block with one for each breakpoint ([Style §4.5](./style.md#_4-5-responsive)), and so is the `wrap` of every tile.
+
+These props take a `Text` that is one of a few words:
+
+<!-- words:start -->
+| prop | Elements | Words |
+|---|---|---|
+| `align` | every tile but an overlay | `start`, `center`, `end`, `stretch`, `baseline` |
+| `align` | `overlay` | `center`, `top`, `bottom`, `left`, `right`, `top-left`, `top-right`, `bottom-left`, `bottom-right` |
+| `justify` | every tile | `start`, `center`, `end`, `between`, `around`, `evenly` |
+| `direction` | `scroll` | `vertical`, `horizontal` |
+| `orientation` | `divider` | `horizontal`, `vertical` |
+| `side` | `drawer` | `left`, `right` |
+| `placement` | `tooltip`, `popover` | `top`, `bottom`, `left`, `right` |
+| `kind` | `toast` | `info`, `success`, `warn`, `error` |
+| `kind` | `skeleton` | `box`, `text`, `circle` |
+| `loading` | `image` | `lazy`, `eager` |
+<!-- words:end -->
+
+`align` and `justify` may have one for each breakpoint, but not the `align` of an `overlay`. Both pass a value of CSS `align-items` or `justify-content` on as it is written, such as `space-between` or `safe center`. Any other text written there does nothing, and is [W0234](./errors.md#w0234-unknown-prop-value-warning). One that is computed is held to the type alone.
 
 The first five rows type the common props of [Forms §5.3](./forms.md#_5-3-common-props-for-input-elements) on each element the row lists, and the two `form` rows are [Forms §5.2.1](./forms.md#_5-2-1-form-props). `value` on `check` / `switch` and `selected` on `radio` are the selection of a control written without `bind=` ([Forms §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)). A `Float` prop takes an `Int` too, as every `Float` position does ([E0201](./errors.md#e0201-type-mismatch)). `List({label: Text, value})` is a `List` of records that each carry a `label`, the `Text` the option shows, and a `value`, what choosing it writes; a record may carry other fields as well, which are not read. So `options=["apple", "pear"]` is refused at each entry, and so is an entry with no `label` or no `value`, or one whose `label` is not a `Text` (`{label: 7, value: "a"}`; a number is shown with `.show`). A value written as an `if`, `match` or `let` is judged branch by branch, and a literal entry by entry, so the report lands on the branch or entry that is wrong.
 
 `aria-label` is a `Text` too, on every tile and in either spelling, a user tile's call site included: it is the name of whatever element it lands on, the one a screen reader announces, and `--strict-a11y` reads it on a `button` and a `link` ([E0701](./errors.md#e0701-a11y-button), [E0703](./errors.md#e0703-a11y-link)). `alt` is that name for an `image` ([E0702](./errors.md#e0702-a11y-image)), and no other tile renders it. A number or a variant written there names the element by nothing anyone wrote as a name, and an `image` drops an `alt` that is no `Text`. So `button(aria-label=42)`, and `image(src=u) {alt: size}` with `size` a slot of a union, are each this error at the value. The `aria` map's `label` is shown like every other ARIA value ([§2.3.10](#_2-3-10-common-specification-of-props)) and is not checked here.
 
-A prop written at a user tile's call site is merged onto the element the tile renders at its root, where it replaces the one the root gives ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)): with `tile SaveBtn = button(text="Save")`, `SaveBtn(disabled="true")` would leave the button enabled, and with `tile Pic = image(src=u, alt="Logo")`, `Pic {alt: size}` would leave the image with no name, while E0702 is satisfied by the root's `alt`. So `disabled`, `readonly`, `auto-focus`, `required`, `auto-complete`, `novalidate`, `loading`, `level`, `as`, `external` and `alt` are held at the call site to the type the table gives them on the root, and are this error at the value otherwise, in either spelling. The root is whatever the tile may render there: through a `when`, a `for`, a branch of an `if` or a `match`, a tile it calls, or that tile's `error-boundary` fallback, which renders in its place. The tile's own fallback takes none of its call site's props. One branch that renders a `button` is enough for `disabled`. A root may render two kinds that type one prop apart, as `loading` is a `Bool` on a `button` and a `Text` on an `image`: a value of either type is accepted, and the kind of the other type ignores it. On a user tile whose root renders none of the elements the table lists the prop for, the prop is not checked.
+A prop written at a user tile's call site is merged onto the element the tile renders at its root, where it replaces the one the root gives ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)): with `tile SaveBtn = button(text="Save")`, `SaveBtn(disabled="true")` would leave the button enabled, and with `tile Pic = image(src=u, alt="Logo")`, `Pic {alt: size}` would leave the image with no name, while E0702 is satisfied by the root's `alt`. So `disabled`, `readonly`, `auto-focus`, `required`, `auto-complete`, `novalidate`, `loading`, `level`, `as`, `external`, `alt` and the props above that take a word, but for a `side`, a `placement` and a `toast`'s `kind`, are held at the call site to the type they have on the root, and are this error at the value otherwise, in either spelling. The root is whatever the tile may render there: through a `when`, a `for`, a branch of an `if` or a `match`, a tile it calls, or that tile's `error-boundary` fallback, which renders in its place. The tile's own fallback takes none of its call site's props. One branch that renders a `button` is enough for `disabled`. A root may render two kinds that type one prop apart, as `loading` is a `Bool` on a `button` and a `Text` on an `image`: a value of either type is accepted, and the kind of the other type ignores it. On a user tile whose root renders none of the elements the table lists the prop for, the prop is not checked.
 
 The table's other props are not read off the element's props: a builtin reads them from its own call, or nothing reads them. Written on a user tile they reach `$el` and nothing that renders ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)), as `Row {value: t.id}` does over a `check`, so there they are data of any type and are not checked.
 

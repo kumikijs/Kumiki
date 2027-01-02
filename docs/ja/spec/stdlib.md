@@ -522,7 +522,7 @@ CommonMark と違うのは 2 点である：段落の中の改行は改行とし
 | `icon` | アイコン | `name`, `size` |
 | `video` | 動画 | `src`, `controls`, `autoplay` |
 
-`image` の `width` / `height` は属性として書かれる——画像が到着する前に領域を確保するのはこれである。`loading` は `lazy` または `eager` を取る。
+`image` の `width` / `height` は属性として書かれる——画像が到着する前に領域を確保するのはこれである。
 
 ### 2.3.4 入力要素
 
@@ -575,8 +575,8 @@ CommonMark と違うのは 2 点である：段落の中の改行は改行とし
 | `modal` | モーダル | `open`, `onClose`, `title` |
 | `drawer` | ドロワー | `open`, `onClose`, `side` |
 | `tooltip` | ツールチップ | `text`, `placement` |
-| `popover` | ポップオーバー | `open`, `onClose`, `title`, `placement` (top/bottom/left/right) |
-| `toast` | トースト通知 | `kind`（info/success/warn/error — `data-level` として載るだけで、組み込みの見た目は持たない）、`text` |
+| `popover` | ポップオーバー | `open`, `onClose`, `title`, `placement` |
+| `toast` | トースト通知 | `kind`（`data-level` として載るだけで、組み込みの見た目は持たない）、`text` |
 | `details` | ネイティブの `<details>` 開閉（#190） — `summary` がヘッダのラベル、子要素が折りたたまれるパネルになる | `summary`, `open` |
 
 `placement` を書いた `popover` は、それが書かれた tile のその側に、場所を取らずそこにあるものの上に重なって表示される。上下では tile の左端に、左右では tile の上端に揃う。`placement` がなければ兄弟の間に配置される。自分の `class` や `style` はこの配置より優先される。
@@ -609,7 +609,7 @@ box(button(text="More"), popover(Menu(), open=menuOpen, placement="bottom"))
 |---|---|---|
 | `spinner` | スピナー | `size` |
 | `progress` | プログレスバー | `value`, `max` |
-| `skeleton` | スケルトン | `kind` (text/box/circle), `h` |
+| `skeleton` | スケルトン | `kind`, `h` |
 
 `spinner` はアニメーションするローディングインジケータをレンダーする（`role="status"` を持つアクセシブルな要素。アニメーションは `prefers-reduced-motion` 下で無効化される）。`size` はトークン `sm` / `md` / `lg` / `xl` のいずれかを取り、指定がなければ周囲のテキストサイズに追従する。
 
@@ -681,15 +681,34 @@ ARIA の値はタイルのテキストと同じくその `show`（[§2.2.7](#_2-
 | `ordered` | `Bool` | `list` |
 | `open` | `Bool` | `modal`, `drawer`, `popover`, `details` |
 | `value`, `max` | `Float` | `progress` |
-| `alt`, `loading` | `Text` | `image` |
+| `alt` | `Text` | `image` |
 
-`text` の `bold` と `italic` は `Bool`、またはブレークポイントごとに `Bool` を 1 つずつ持つブロックを取る（[スタイル §4.5](./style.md#_4-5-responsive)）。
+`text` の `bold` と `italic` は `Bool`、またはブレークポイントごとに `Bool` を 1 つずつ持つブロックを取る（[スタイル §4.5](./style.md#_4-5-responsive)）。どの tile の `wrap` も同じである。
+
+次の prop は、決まった語のどれかである `Text` を取る：
+
+<!-- words:start -->
+| prop | 要素 | 語 |
+|---|---|---|
+| `align` | overlay 以外のすべての tile | `start`, `center`, `end`, `stretch`, `baseline` |
+| `align` | `overlay` | `center`, `top`, `bottom`, `left`, `right`, `top-left`, `top-right`, `bottom-left`, `bottom-right` |
+| `justify` | すべての tile | `start`, `center`, `end`, `between`, `around`, `evenly` |
+| `direction` | `scroll` | `vertical`, `horizontal` |
+| `orientation` | `divider` | `horizontal`, `vertical` |
+| `side` | `drawer` | `left`, `right` |
+| `placement` | `tooltip`, `popover` | `top`, `bottom`, `left`, `right` |
+| `kind` | `toast` | `info`, `success`, `warn`, `error` |
+| `kind` | `skeleton` | `box`, `text`, `circle` |
+| `loading` | `image` | `lazy`, `eager` |
+<!-- words:end -->
+
+`align` と `justify` は、ブレークポイントごとに 1 つずつ書ける。ただし `overlay` の `align` には書けない。どちらも CSS の `align-items` と `justify-content` の値（`space-between` や `safe center` など）を、書かれたまま渡す。それ以外のテキストは何も起こさず、[W0234](./errors.md#w0234-unknown-prop-value-warning) になる。計算された値は型だけを検査する。
 
 最初の 5 行は [フォーム §5.3](./forms.md#_5-3-入力要素の共通-props) の共通 props を、その行が挙げる各要素について型付けするものであり、`form` の 2 行は [フォーム §5.2.1](./forms.md#_5-2-1-form-props) である。`check` / `switch` の `value` と `radio` の `selected` は、`bind=` なしで書かれたコントロールの選択状態である（[フォーム §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)）。`Float` の prop は、あらゆる `Float` の位置と同じく `Int` も取る（[E0201](./errors.md#e0201-type-mismatch)）。`List({label: Text, value})` は、選択肢が表示する `Text` である `label` と、選んだときに書き込まれる `value` をそれぞれ持つレコードの `List` である。レコードはほかのフィールドを持ってもよく、それらは読まれない。したがって `options=["apple", "pear"]` は各要素で拒否され、`label` か `value` の無い要素や、`label` が `Text` でない要素（`{label: 7, value: "a"}`。数値は `.show` で表示する）も同様に拒否される。`if`・`match`・`let` で書いた値は分岐ごとに、リテラルは要素ごとに判定するので、報告は誤っている分岐や要素の位置に出る。
 
 `aria-label` も `Text` であり、どの tile でも、どちらの書き方でも、user tile の呼び出し側で書いたものも含めてそうである：それが付く要素の名前、つまりスクリーンリーダーが読み上げる名前であり、`--strict-a11y` は `button` と `link` でそれを読む（[E0701](./errors.md#e0701-a11y-button)、[E0703](./errors.md#e0703-a11y-link)）。`alt` は `image` にとってのその名前であり（[E0702](./errors.md#e0702-a11y-image)）、ほかの tile はこれを描画しない。そこに書いた数値やバリアントは、誰も名前として書いていないもので要素を名付けることになり、`image` は `Text` でない `alt` を捨てる。したがって `button(aria-label=42)` も、`size` が union のスロットである `image(src=u) {alt: size}` も、それぞれ値の位置でこのエラーになる。`aria` マップの `label` はほかの ARIA の値と同じく表示され（[§2.3.10](#_2-3-10-props-の共通仕様)）、ここでは検査しない。
 
-user tile の呼び出し側に書いた prop は、その tile がルートで描画する要素にマージされ、ルートが与えるものを置き換える（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。`tile SaveBtn = button(text="Save")` のとき `SaveBtn(disabled="true")` はボタンを有効のままにし、`tile Pic = image(src=u, alt="Logo")` のとき `Pic {alt: size}` は画像の名前を無くすが、それでも E0702 はルートの `alt` で満たされる。そこで `disabled`・`readonly`・`auto-focus`・`required`・`auto-complete`・`novalidate`・`loading`・`level`・`as`・`external`・`alt` は、呼び出し側でも、表がルートの要素に与える型に照らし、そうでなければどちらの書き方でも値の位置でこのエラーになる。ルートとは、`when`・`for`・`if` や `match` の分岐・そこで呼ぶ tile・その代わりに描画される、呼んだ tile の `error-boundary` のフォールバックを通して、その tile がそこに描画しうるもののことである。その tile 自身のフォールバックは、呼び出し側の prop を受け取らない。`disabled` には `button` を描画する分岐が 1 つあれば足りる。ルートは、`button` では `Bool`、`image` では `Text` である `loading` のように、同じ prop に別の型を与える 2 つの種別を描画しうる。そこではどちらの型の値も受け付け、もう一方の型の種別はそれを無視する。ルートが、表がその prop を載せている要素を 1 つも描画しない user tile では、その prop は検査しない。
+user tile の呼び出し側に書いた prop は、その tile がルートで描画する要素にマージされ、ルートが与えるものを置き換える（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。`tile SaveBtn = button(text="Save")` のとき `SaveBtn(disabled="true")` はボタンを有効のままにし、`tile Pic = image(src=u, alt="Logo")` のとき `Pic {alt: size}` は画像の名前を無くすが、それでも E0702 はルートの `alt` で満たされる。そこで `disabled`・`readonly`・`auto-focus`・`required`・`auto-complete`・`novalidate`・`loading`・`level`・`as`・`external`・`alt` と、上の決まった語を取る prop（`side`・`placement` と `toast` の `kind` を除く）は、呼び出し側でも、ルートの要素で持つ型に照らし、そうでなければどちらの書き方でも値の位置でこのエラーになる。ルートとは、`when`・`for`・`if` や `match` の分岐・そこで呼ぶ tile・その代わりに描画される、呼んだ tile の `error-boundary` のフォールバックを通して、その tile がそこに描画しうるもののことである。その tile 自身のフォールバックは、呼び出し側の prop を受け取らない。`disabled` には `button` を描画する分岐が 1 つあれば足りる。ルートは、`button` では `Bool`、`image` では `Text` である `loading` のように、同じ prop に別の型を与える 2 つの種別を描画しうる。そこではどちらの型の値も受け付け、もう一方の型の種別はそれを無視する。ルートが、表がその prop を載せている要素を 1 つも描画しない user tile では、その prop は検査しない。
 
 表のそれ以外の prop は、要素の prop からは読まれない：builtin が自身の呼び出しから読むか、何も読まない。user tile に書いたときは `$el` に届くだけで、描画するものには届かない（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。`check` をルートに持つ `Row {value: t.id}` がそうで、そこでは任意の型のデータであり、検査しない。
 

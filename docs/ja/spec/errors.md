@@ -1867,6 +1867,20 @@ app A caps=[] routes={"/" -> Home, "/posts/:id" -> Post} init=[]
 
 **修正**：宣言したルートのパスを書くか、ルートを宣言する。`/manual.pdf` のようにサーバーが応えるパスには `external=true` を書く。
 
+### W0234 `unknown-prop-value` (warning)
+
+決まった語のどれかを取る prop に、ほかのテキストが書かれている。その値は何も起こさない。
+
+> `"<prop>" of <tile> takes no "<text>", but <word> / …[, or a value of CSS <property>][; did you mean "<word>"?] (see docs/spec/stdlib.md)`
+
+```kumiki invalid
+tile Home = column(text("a")) {align: "centre"}
+```
+
+対象の prop とその語は[標準ライブラリ §2.3.11](./stdlib.md#_2-3-11-prop-types) の表にある。prop に直接書いたテキストのほか、`if` や `match` の分岐、ブレークポイントごとの値、状態のブロック、そして描画するものへ prop を渡す user tile の呼び出しに書いたテキストも報告する。その tile が描画しうる 2 つの要素で語が違うときは、どちらの語も取れる。空のテキストは「なし」を表す。計算されたテキスト（`align: where`）は報告しない。`Text` でない値は [E0201](#e0201-type-mismatch) になる。
+
+**修正**：メッセージが挙げる語のどれかを書く。
+
 ### W0224 `unknown-style-token` (warning)
 
 スタイルの prop が存在しないトークンを名指し、CSS にもそこでその綴りの値がない。ブラウザはその宣言を捨て、タイルはそれなしで描画される。

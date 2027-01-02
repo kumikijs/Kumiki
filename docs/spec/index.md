@@ -147,6 +147,7 @@ AI-editing ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-3-1-o
 | [W0222](./errors.md#w0222-unread-prop-warning) | `unread-prop` | tile | stdlib |
 | [W0223](./errors.md#w0223-unfilled-path-param-warning) | `unfilled-path-param` | reducer / tile / effect | routing |
 | [W0233](./errors.md#w0233-unmatched-path-warning) | `unmatched-path` | reducer / tile / effect / app | routing |
+| [W0234](./errors.md#w0234-unknown-prop-value-warning) | `unknown-prop-value` | tile | stdlib |
 | [W0224](./errors.md#w0224-unknown-style-token-warning) | `unknown-style-token` | tile | style |
 | [W0226](./errors.md#w0226-required-radio-without-group-warning) | `required-radio-without-group` | tile | forms |
 | [E0301](./errors.md#e0301-missing-capability) | `missing-capability` | effect | stdlib |

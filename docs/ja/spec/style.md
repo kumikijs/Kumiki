@@ -191,8 +191,8 @@ column(A, B, C) {gap: "sm", align: "stretch"}
 | prop | 値 |
 |---|---|
 | `gap` | spacing token name |
-| `align` | `start` / `center` / `end` / `stretch` / `baseline` |
-| `justify` | `start` / `center` / `end` / `between` / `around` / `evenly` |
+| `align` | 並びと直交する向きの位置。`center` などの[決まった語](./stdlib.md#_2-3-11-prop-types)か、CSS の `align-items` の値 |
+| `justify` | 並びの向きの配分。`between` などの[決まった語](./stdlib.md#_2-3-11-prop-types)か、CSS の `justify-content` の値 |
 | `wrap` | `true` / `false` |
 
 ### 4.4.2 grid

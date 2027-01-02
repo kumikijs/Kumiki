@@ -1910,6 +1910,20 @@ Not reported either: a path a `/*` route matches, whatever its `sub-routes`; `/4
 
 **Fix**: Write the path of a declared route, or declare one. For a path the server answers, such as `/manual.pdf`, write `external=true`.
 
+### W0234 `unknown-prop-value` (warning)
+
+A prop that takes one of a few words is written with another text, which does nothing.
+
+> `"<prop>" of <tile> takes no "<text>", but <word> / …[, or a value of CSS <property>][; did you mean "<word>"?] (see docs/spec/stdlib.md)`
+
+```kumiki invalid
+tile Home = column(text("a")) {align: "centre"}
+```
+
+The props and their words are listed in [Standard Library §2.3.11](./stdlib.md#_2-3-11-prop-types). A text is reported where it is written as the prop, in a branch of an `if` or a `match`, at a breakpoint, in the block of a state, and at the call of a user tile that hands the prop to what it renders. Where that tile may render two that take different words, those of either are taken. An empty text stands for none. A text that is computed (`align: where`) is not reported, and a value that is no `Text` is [E0201](#e0201-type-mismatch).
+
+**Fix**: Write one of the words the message lists.
+
 ### W0224 `unknown-style-token` (warning)
 
 A style prop names a token that does not exist, and CSS has no value of that spelling there either, so the browser drops the declaration and the tile is rendered without it.
