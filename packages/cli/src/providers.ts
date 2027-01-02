@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -15,6 +15,7 @@ import {
 import { PROVIDERS_FILE, resolveProvidersFile } from "@kumikijs/compiler/node";
 import type { CapabilityProvider } from "@kumikijs/runtime";
 import type { Rolldown } from "vite";
+import { removeModuleDir } from "./module-dir.ts";
 import { messageOf } from "./text.ts";
 import { type SyntaxNode, statementsOf } from "./vites-rolldown.ts";
 
@@ -79,7 +80,7 @@ export async function loadProviders(path: string): Promise<Providers | undefined
   } catch (e) {
     throw new Error(`${file} threw as it loaded: ${messageOf(e)}`, { cause: e });
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    removeModuleDir(dir);
   }
 }
 
@@ -100,8 +101,26 @@ const TYPED = new Set([
   "ParenthesizedExpression",
 ]);
 
-/** The object that the default export of `statements` is, where they write it out. */
-function defaultObject(statements: readonly SyntaxNode[]): SyntaxNode | undefined {
+/** How many times `nodes` name `name`. */
+const timesNamed = (nodes: readonly SyntaxNode[], name: unknown): number =>
+  nodes.reduce(
+    (times, node) =>
+      times +
+      (node.type === "Identifier" && node.name === name ? 1 : 0) +
+      Object.values(node).reduce<number>(
+        (within, part) => within + timesNamed(isNode(part) ? [part] : nodesOf(part), name),
+        0,
+      ),
+    0,
+  );
+
+/**
+ * The object that the default export of `statements` is, where they write it out, and whether it is
+ * `filled` in elsewhere too: a constant that they name again may be given more.
+ */
+function defaultObject(
+  statements: readonly SyntaxNode[],
+): { object: SyntaxNode; filled: boolean } | undefined {
   const declared = new Map<unknown, unknown>(
     statements
       .map((s) => (isNode(s.declaration) ? s.declaration : s))
@@ -109,21 +128,27 @@ function defaultObject(statements: readonly SyntaxNode[]): SyntaxNode | undefine
       .flatMap((s) => nodesOf(s.declarations))
       .map((d) => [isNode(d.id) ? d.id.name : undefined, d.init]),
   );
-  const written = (value: unknown, seen: number): SyntaxNode | undefined => {
-    if (!isNode(value) || seen > declared.size) return undefined;
-    if (TYPED.has(value.type)) return written(value.expression, seen);
-    if (value.type === "Identifier") return written(declared.get(value.name), seen + 1);
-    return value.type === "ObjectExpression" ? value : undefined;
+  const constants: unknown[] = [];
+  const written = (value: unknown): SyntaxNode | undefined => {
+    if (!isNode(value) || constants.length > declared.size) return undefined;
+    if (TYPED.has(value.type)) return written(value.expression);
+    if (value.type !== "Identifier") return value.type === "ObjectExpression" ? value : undefined;
+    constants.push(value.name);
+    return written(declared.get(value.name));
   };
-  return written(statements.find((s) => s.type === "ExportDefaultDeclaration")?.declaration, 0);
+  const exported = statements.find((s) => s.type === "ExportDefaultDeclaration");
+  const object = written(exported?.declaration);
+  // Where it is declared, and where it is exported.
+  const filled = constants.some((name) => timesNamed(statements, name) > 2);
+  return object && { object, filled };
 }
 
 /** The names of the providers in `source`, read without running it. */
 async function writtenProviders(file: string, source: string): Promise<Written> {
-  const object = defaultObject(await statementsOf(file, source));
+  const exported = defaultObject(await statementsOf(file, source));
   const names: { name: string; at: number }[] = [];
-  let isAll = object !== undefined;
-  for (const { type, key, computed } of nodesOf(object?.properties)) {
+  let isAll = exported?.filled === false;
+  for (const { type, key, computed } of nodesOf(exported?.object.properties)) {
     const name =
       type === "Property" && isNode(key) && (!computed || key.type === "Literal")
         ? key.type === "Identifier"

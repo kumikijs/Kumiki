@@ -1,9 +1,10 @@
 import * as fs from "node:fs";
-import { existsSync, readFileSync, rmSync } from "node:fs";
-import { dirname } from "node:path";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { app } from "@kumikijs/examples";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadApp } from "../src/load.ts";
+import { loadProviders } from "../src/providers.ts";
 import { tempDir } from "./helpers/files.ts";
 
 const COUNTER = readFileSync(app("01-counter"), "utf8");
@@ -37,6 +38,17 @@ describe("loadApp, when something past the compile fails", () => {
     const loaded = await loadApp(COUNTER, [], { moduleDir: tempDir() });
     expect(removal).toHaveBeenCalled();
     expect(loaded.slots).toHaveProperty("count");
+  });
+
+  it("hands back the providers it loaded when their module cannot be removed", async () => {
+    const dir = tempDir();
+    writeFileSync(join(dir, "kumiki.providers.js"), 'export default { "a.b": () => null };');
+    const removal = vi.spyOn(fs, "rmSync").mockImplementation(() => {
+      throw new Error("EBUSY: resource busy or locked, rmdir");
+    });
+    const providers = await loadProviders(join(dir, "app.kumiki"));
+    expect(removal).toHaveBeenCalled();
+    expect(providers).toHaveProperty(["a.b"]);
   });
 
   it("keeps a module that throws as it loads, and names it in the error", async () => {
