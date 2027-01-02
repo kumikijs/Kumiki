@@ -149,11 +149,19 @@ export function showDrawnValue(el: HTMLElement): void {
   if (state?.bind === undefined) state?.showAgain?.();
 }
 
+/** Whether `el` shows a value its slot refused. */
+export function showsRefused(el: HTMLElement): boolean {
+  const app = resolveApp(el);
+  return app !== undefined && isRefused(app, el);
+}
+
+/** Whether a render that draws `now` where it drew `was` leaves `el` for its user to put right. */
+export const isLeftRefused = (el: HTMLElement, was: unknown, now: unknown): boolean =>
+  was === now && showsRefused(el);
+
 /** Shows in `el` what its tile was last drawn with, in place of anything but what its user entered. */
 export function showWhatIsDrawn(el: HTMLElement): void {
-  const app = resolveApp(el);
-  if (!app || IME_COMPOSING.has(el) || isRefused(app, el)) return;
-  INPUT_STATE.get(el)?.showAgain?.();
+  if (!IME_COMPOSING.has(el) && !showsRefused(el)) INPUT_STATE.get(el)?.showAgain?.();
 }
 
 /**
@@ -400,7 +408,8 @@ export function toggleTile<K extends ToggleKind>(kind: K, role?: string): TileRe
 export const patchToggle: TilePatcher<ToggleKind> = (el, oldNode, newNode) => {
   const inp = el.firstElementChild as HTMLInputElement | null;
   if (inp) {
-    if (oldNode.checked !== undefined || newNode.checked !== undefined) {
+    const isDrawn = oldNode.checked !== undefined || newNode.checked !== undefined;
+    if (isDrawn && !isLeftRefused(inp, oldNode.checked, newNode.checked)) {
       inp.checked = newNode.checked === true;
     }
     if (newNode.bind) bindDataset(inp, newNode.bind, newNode.bindPath);

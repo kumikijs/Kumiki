@@ -156,7 +156,7 @@ export type TileNode = (
       kind: "error";
       field: string;
       /** Empty, or absent, for the whole slot. */
-      path?: PathSegment[];
+      path?: BindSegment[];
       props?: TileProps;
     }
   | { kind: "route-outlet"; children: TileNode[]; props?: TileProps }
@@ -614,7 +614,7 @@ export type FieldsHost = {
   readonly view: HTMLElement;
 };
 
-/** Ties the tiles of each field of a view to each other: a control, and the labels that name it. */
+/** Ties the tiles of each field of a view to each other: a control, its labels and its `error`s. */
 export type Fields = {
   /** Writes what ties them in the tiles of `tree`, ahead of the pass that draws it. */
   relate(tree: TileNode): void;

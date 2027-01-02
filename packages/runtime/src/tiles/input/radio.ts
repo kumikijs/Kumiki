@@ -8,6 +8,7 @@ import {
   INPUT_STATE,
   type InputHandlers,
   inputHandlers,
+  isLeftRefused,
   liveApp,
   setHandlers,
   setStringAttr,
@@ -132,9 +133,11 @@ export const radioPatcher: TilePatcher<"radio"> = (el, oldNode, newNode) => {
   const inp = wrap.firstElementChild as HTMLInputElement | null;
   if (inp) {
     setStringAttr(inp, "name", setName(newNode));
-    if (oldNode.selected !== undefined || newNode.selected !== undefined) {
-      inp.checked = !!newNode.selected;
-    }
+    const [was, now] = [oldNode.selected, newNode.selected];
+    const isDrawn = was !== undefined || now !== undefined;
+    const isLeft = (radio: HTMLInputElement) => isLeftRefused(radio, was, now);
+    // Choosing one the slot refused has cleared the one the slot holds.
+    if (isDrawn && inp.checked !== !!now && !radiosBeside(inp).some(isLeft)) inp.checked = !!now;
     if (newNode.bind) bindDataset(inp, newNode.bind, newNode.bindPath);
     else clearBindDataset(inp);
     setHandlers(inp, handlersOf(inp, newNode));

@@ -8,6 +8,7 @@ import {
   INPUT_STATE,
   type InputHandlers,
   inputHandlers,
+  isLeftRefused,
   liveApp,
   reconcileId,
   setHandlers,
@@ -131,7 +132,11 @@ export const selectPatcher: TilePatcher<"select"> = (el, oldNode, newNode) => {
   reconcileId(sel, newNode);
   if (newNode.bind) bindDataset(sel, newNode.bind, newNode.bindPath);
   else clearBindDataset(sel);
-  const key = hasValue(oldNode) || hasValue(newNode) ? valueKey(newNode.value) : sel.value;
+  const isDrawn = hasValue(oldNode) || hasValue(newNode);
+  const isChoice = (key: string) => newNode.options?.some(({ value }) => valueKey(value) === key);
+  const [was, now] = [valueKey(oldNode.value), valueKey(newNode.value)];
+  const stays = !isDrawn || (isLeftRefused(sel, was, now) && isChoice(sel.value));
+  const key = stays ? sel.value : now;
   reconcileSelectOptions(sel, newNode, key);
   setHandlers(sel, handlersOf(sel, newNode));
   applyControlState(el, (newNode as { props?: TileProps }).props);

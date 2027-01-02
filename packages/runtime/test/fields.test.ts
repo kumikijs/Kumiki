@@ -1,17 +1,25 @@
-import type { TileNode } from "@kumikijs/runtime";
-import { mount, renderToString } from "@kumikijs/runtime";
+import type { AppShape, MountedApp, MountHandle, TileNode } from "@kumikijs/runtime";
+import * as runtime from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { appOf, bareApp, mountApp } from "./helpers/app.ts";
+import { appOf, bareApp } from "./helpers/app.ts";
 import { control, freshRoot, typeInto } from "./helpers/dom.ts";
 
 let root: HTMLElement;
+const mounted: MountHandle[] = [];
 
 beforeEach(() => {
   root = freshRoot();
 });
 afterEach(() => {
+  for (const handle of mounted.splice(0)) handle.dispose();
   root.remove();
 });
+
+function mount(app: AppShape, target: HTMLElement): MountHandle {
+  const handle = runtime.mount(app, target);
+  mounted.push(handle);
+  return handle;
+}
 
 const label = (text: string, names: string, props = {}): TileNode => ({
   kind: "label",
@@ -72,28 +80,25 @@ describe("an editable and its label", () => {
     mount(app(), root);
     expect(namesOf(root)).toEqual(names);
     const served = document.createElement("div");
-    served.innerHTML = (await renderToString(app())).html;
+    served.innerHTML = (await runtime.renderToString(app())).html;
     expect(namesOf(served)).toEqual(names);
   });
 
   it("is named by a label whose text and field change", () => {
-    const app = mountApp(
-      bareApp({
-        slots: { text: { value: "Bio" }, names: { value: "bio" } },
-        root: () =>
-          column(
-            label(String(app.live.text), String(app.live.names)),
-            editable({ id: "bio", aria: { description: "Yours" } }),
-          ),
-      }),
-    );
-    const view = document.body.lastElementChild as HTMLElement;
+    const app = bareApp({
+      slots: { text: { value: "Bio" }, names: { value: "bio" } },
+      root: () =>
+        column(
+          label(String(app.live?.text), String(app.live?.names)),
+          editable({ id: "bio", aria: { description: "Yours" } }),
+        ),
+    }) as MountedApp;
+    mount(app, root);
     app._setSlot("text", "About you");
-    expect(namesOf(view)).toEqual(["About you"]);
+    expect(namesOf(root)).toEqual(["About you"]);
     app._setSlot("names", "other");
-    expect(namesOf(view)).toEqual([]);
-    expect(control(view, EDITABLE).getAttribute("aria-description")).toBe("Yours");
-    view.remove();
+    expect(namesOf(root)).toEqual([]);
+    expect(control(root, EDITABLE).getAttribute("aria-description")).toBe("Yours");
   });
 
   it.each([
@@ -181,5 +186,148 @@ describe("a page its user comes back to", () => {
     root.append(field);
     restore([field, "old"]);
     expect(field.value).toBe("old");
+  });
+});
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** An app whose `email` slot takes an address alone, drawing `tiles` around its control. */
+const addressed = (
+  tiles: (field: TileNode) => TileNode[],
+  props: Record<string, unknown> = {},
+  value = "ada@example.com",
+) =>
+  bareApp({
+    slots: {
+      email: {
+        value,
+        refine: (v) => typeof v === "string" && EMAIL.test(v),
+        refineKind: "email",
+      },
+    },
+    root() {
+      const shown = String(this.live?.email ?? value);
+      return column(...tiles({ kind: "input", bind: "email", value: shown, props }));
+    },
+  });
+
+/** What the attributes of the control in `within` say of its value: that it is refused, and why. */
+function toldOf(within: ParentNode) {
+  const field = control(within, "[data-kumiki-bind]");
+  const ids = field.getAttribute("aria-describedby")?.split(" ") ?? [];
+  return {
+    invalid: field.getAttribute("aria-invalid"),
+    by: ids.map((id) => within.querySelector(`[id="${id}"]`)?.textContent ?? `(${id})`),
+  };
+}
+
+describe("a control bound to a slot with conditions", () => {
+  const message: TileNode = { kind: "error", field: "email" };
+  const why = "Invalid email format";
+
+  it("says that the value it shows is refused, and where the reason is", () => {
+    mount(
+      addressed((field) => [field, { ...message }]),
+      root,
+    );
+    const field = control<HTMLInputElement>(root, "input");
+    expect(toldOf(root)).toEqual({ invalid: null, by: [""] });
+    typeInto(field, "ada@");
+    expect(toldOf(root)).toEqual({ invalid: "true", by: [why] });
+    typeInto(field, "ada@example.org");
+    expect(toldOf(root)).toEqual({ invalid: null, by: [""] });
+  });
+
+  it.each([
+    ["no `error`", [], {}, []],
+    ["the `error` of another field", [{ kind: "error", field: "name" }], {}, []],
+    ["an `error` with an id", [{ ...message, props: { id: "why" } }], {}, [why]],
+    ["two", [{ ...message }, { ...message }], {}, [why, why]],
+    ["a description of its own", [{ ...message }], { describedby: "hint" }, ["(hint)", why]],
+    [
+      "the `error` written by hand",
+      [{ ...message, props: { id: "why" } }],
+      { "aria-describedby": "why" },
+      [why],
+    ],
+  ])("is described by %s", (_what, errors, aria, by) => {
+    mount(
+      addressed((field) => [field, ...(errors as TileNode[])], { aria }, "nobody"),
+      root,
+    );
+    expect(toldOf(root)).toEqual({ invalid: "true", by });
+  });
+
+  it("keeps what the program says of it", () => {
+    mount(
+      addressed((field) => [field], { aria: { invalid: "false" } }, "nobody"),
+      root,
+    );
+    expect(toldOf(root).invalid).toBe("false");
+  });
+
+  it.each(["nobody", "ada@example.com"])("is served with what it says: %s", async (value) => {
+    const app = () => addressed((field) => [field, { ...message }], {}, value);
+    mount(app(), root);
+    const served = document.createElement("div");
+    served.innerHTML = (await runtime.renderToString(app())).html;
+    // Each view of a page has ids of its own.
+    const attrs = (within: ParentNode) =>
+      ["invalid", "describedby"].map((name) =>
+        control(within, "input")
+          .getAttribute(`aria-${name}`)
+          ?.replace(/^kumiki\d+/, "kumiki"),
+      );
+    expect(attrs(served)).toEqual(attrs(root));
+  });
+
+  it("is told apart from the same field of other rows", () => {
+    const rows = ["a b", "c"];
+    mount(
+      bareApp({
+        slots: {
+          names: {
+            value: { "a b": "", c: "x" },
+            refineFailure: (v, at = []) => {
+              const [step] = at;
+              const key = typeof step === "object" && "at" in step ? String(step.at) : "";
+              const empty = (v as Record<string, string>)[key] === "";
+              return empty ? { kind: "nonempty", args: [], path: [...at] as never } : undefined;
+            },
+          },
+        },
+        root: () =>
+          column(
+            ...rows.map((at) =>
+              column(
+                { kind: "input", bind: "names", bindPath: [{ at }], value: "" },
+                { kind: "error", field: "names", path: [{ at }] },
+              ),
+            ),
+          ),
+      }),
+      root,
+    );
+    const told = [...root.querySelectorAll("[data-kumiki-tile='column'] > div")].map(toldOf);
+    expect(told).toEqual([
+      { invalid: "true", by: ["Required"] },
+      { invalid: null, by: [""] },
+    ]);
+  });
+
+  it("is a box that says it on its `<input>`", () => {
+    mount(
+      bareApp({
+        slots: { agreed: { value: false, refine: (v) => v === true } },
+        root: () =>
+          column(
+            { kind: "check", bind: "agreed", checked: false, props: { label: "Agreed" } },
+            { kind: "error", field: "agreed" },
+          ),
+      }),
+      root,
+    );
+    expect(control(root, "[data-kumiki-bind]").tagName).toBe("INPUT");
+    expect(toldOf(root)).toEqual({ invalid: "true", by: ["Invalid value"] });
   });
 });
