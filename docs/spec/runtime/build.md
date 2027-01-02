@@ -23,6 +23,7 @@ dist/
 | `index.html` | The page. It has an element with the id `root`, loads `app.js`, and says what the [`meta`](../language/app.md#meta) of the app says |
 | `app.js` | The app. It shows itself in `#root` |
 | `runtime/` | The parts of the runtime that the app uses |
+| `providers.js` | The implementations in [`kumiki.providers.ts`](../stdlib/capabilities.md#providers), when there is that file |
 
 - The first argument is a file or a [folder](../language/program.md#files). The second is the folder to write to, which is made when it does not exist.
 - A program with an error writes nothing. The exit code is 1.

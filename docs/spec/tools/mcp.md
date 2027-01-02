@@ -67,6 +67,8 @@ An argument with `?` may be left out.
 
 An argument that a tool does not have is refused, with the name of the closest one that it has.
 
+`kumiki_smoke` does not run [`kumiki.providers.ts`](../stdlib/capabilities.md#providers). An effect on a capability of your own gets the results that are in [`app.effects.json`](../testing/smoke.md#effects).
+
 ## 9.5.3 Failures {#errors}
 
 When the command would exit with 1, the result has `isError: true`. When there is nothing to show, such as for a file that does not exist, the content is a record of this form.

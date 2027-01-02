@@ -67,6 +67,8 @@ npx @kumikijs/mcp
 
 ツールに無い引数を渡すと、名前の近い引数を示して拒否します。
 
+`kumiki_smoke` は [`kumiki.providers.ts`](../stdlib/capabilities.md#providers) を実行しません。独自のケイパビリティの `effect` には、[`app.effects.json`](../testing/smoke.md#effects) に書いた結果が届きます。
+
 ## 9.5.3 失敗 {#errors}
 
 コマンドの終了コードが 1 になる失敗では、結果に `isError: true` が付きます。ファイルが無いなど、表示できる結果が無いときの内容は、次の形のレコードです。

@@ -23,6 +23,7 @@ dist/
 | `index.html` | ページ。id が `root` の要素があり、`app.js` を読み込む。アプリの [`meta`](../language/app.md#meta) も書き込まれている |
 | `app.js` | アプリ。`#root` に自分を表示する |
 | `runtime/` | ランタイムのうち、アプリが使う部分 |
+| `providers.js` | [`kumiki.providers.ts`](../stdlib/capabilities.md#providers) に書いた実装。このファイルがあるときだけ |
 
 - 1 つ目の引数は、ファイルか[フォルダ](../language/program.md#files)です。2 つ目の引数は、書き出す先のフォルダです。無ければ作ります。
 - プログラムにエラーがあると、何も書き出しません。終了コードは 1 です。

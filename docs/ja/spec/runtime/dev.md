@@ -22,7 +22,7 @@ kumiki dev — http://localhost:5173/
 
 - プログラムのエラーは、行番号と一緒に画面に重ねて表示します。
 - プログラムの隣に `vite.config.ts` があれば使います。ただし、`root`、`base`、`publicDir`、`server.port` は使いません。
-- 画像などのファイルは、ビルドしたときと同じように [`public/`](./build.md#public) から読み込みます。
+- ビルドしたときと同じように、画像などのファイルは [`public/`](./build.md#public) から、ケイパビリティの実装は [`kumiki.providers.ts`](../stdlib/capabilities.md#providers) から読み込みます。
 
 ## 10.5.1 ホットリロード {#hot-reload}
 

@@ -130,21 +130,26 @@ reducer save on=ui.click(ExportBtn) do= emit export(notes)
 
 ## 2.9.4 実装を渡す {#providers}
 
-独自のケイパビリティと、「実装が必要」なケイパビリティの処理は、アプリを表示するページの TypeScript で書きます。[`mount`](../runtime/embedding.md#mount) の `providers` に、ケイパビリティの名前をキーにして渡します。
+独自のケイパビリティと、「実装が必要」なケイパビリティの処理は、TypeScript で書きます。プログラムの隣に `kumiki.providers.ts` を置き、ケイパビリティの名前をキーにしたオブジェクトをデフォルトエクスポートします。
 
 ```ts
-import { mount } from "@kumikijs/runtime";
-import App from "./app.kumiki";
+import type { CapabilityProvider } from "@kumikijs/runtime";
 
-mount(App, document.getElementById("root")!, {
-  providers: {
-    "payments.charge": async (request) => {
-      const response = await fetch("/charge", { method: "POST", body: JSON.stringify(request) });
-      if (!response.ok) return { kind: "err", value: { message: "支払いに失敗しました" } };
-      return { kind: "ok", value: await response.json() };
-    },
+const providers: Record<string, CapabilityProvider> = {
+  "payments.charge": async (request) => {
+    const response = await fetch("/charge", { method: "POST", body: JSON.stringify(request) });
+    if (!response.ok) return { kind: "err", value: { message: "支払いに失敗しました" } };
+    return { kind: "ok", value: await response.json() };
   },
-});
+};
+
+export default providers;
+```
+
+[`kumiki build`](../runtime/build.md)、[`kumiki dev`](../runtime/dev.md)、[`kumiki smoke`](../testing/smoke.md#effects) が[このファイルを読み込みます](#providers-file)。自分で作ったページにアプリを表示するときは、[`mount`](../runtime/embedding.md#mount) の `providers` に実装を渡します。
+
+```ts
+mount(App, document.getElementById("root")!, { providers });
 ```
 
 | 引数・戻り値 | 意味 |
@@ -160,6 +165,22 @@ mount(App, document.getElementById("root")!, {
 - 例外を投げると、`{message: エラーの文}` の `.err` になります。`storage.*`、`session.*`、`indexed.*` では `Text` に、`socket.*` ではコードが `0` の [`SocketError`](../http/streams.md#socket-error) に、`http.*` では状態コードが `0` の [`HttpError`](../http/requests.md#http-error) になります。
 - 何度も結果を渡す実装は、`Promise` を決めないままでもかまいません。リクエストが取り消されるか、アプリが終了するまで続きます。
 - `providers` に標準のケイパビリティを渡すと、組み込みの処理の代わりに使われます。`notification.show` を渡すと、`toast` の表示を置き換えられます。`confirm` は置き換えられません。
+
+### `kumiki.providers.ts` {#providers-file}
+
+| コマンド | ファイルの使い方 |
+|---|---|
+| `kumiki build` | インポートしているものと一緒に、ページに入れる。[`--module`](../runtime/build.md#module) では、ページが `mount` を呼ぶので入れない |
+| `kumiki dev` | ページの中で実行する。保存すると、ページを読み込み直す |
+| `kumiki smoke` | 実行する。[`app.effects.json`](../testing/smoke.md#effects) に書いた結果があれば、そちらを使う |
+| `kumiki check` | 実行せずに、名前を `kumiki.caps.json` と比べる |
+
+- 登録していない名前の実装には、警告が出ます（[W0245](../errors/effects.md#w0245)）。登録したケイパビリティの `effect` に実装が無いときも、警告が出ます（[W0230](../errors/effects.md#w0230)）。
+- 比べるのは、エクスポートするオブジェクトに直接書いた名前だけです。`...others` のように、ほかの方法で作った部分があると、実装が無いという警告は出ません。
+- 名前は `kumiki.providers.js` でもかまいません。[`kumiki.caps.json`](#custom) と同じように、親のフォルダも探します。ただし、プロジェクトの外にあるファイルは使いません。
+- パッケージや、TypeScript と JavaScript のほかのファイルをインポートできます。スタイルシートのように、別の種類のファイルをページに加えるものがあると、ビルドは失敗します。
+- プログラムの隣にある [`vite.config.ts` と `.env`](https://ja.vite.dev/guide/env-and-mode) を使います。`import.meta.env.VITE_API_URL` のように読めます。
+- ブラウザで実行するので、訪問者はファイルの中身をすべて読めます。API のキーのような秘密の値は、サーバーに置きます。
 
 ### 何度も結果を渡す {#provider-items}
 
