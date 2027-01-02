@@ -87,6 +87,8 @@ comment     ::= '#' until-eol                    ; single-line comment only
 
 **A number literal is an `Int` or a `Float` by how it is written.** An `int` is an `Int` and a `float` is a `Float`, whatever number JavaScript reads it as: `1.0` is a `Float`, and so is `0.99999999999999999`, which is read as `1`. That holds outside expressions too, where a definition takes a whole number: an effect's `retry=` count, the number of a `duration` such as `300ms` (a `retry=` delay, a `debounce` or `throttle` window, a `timer` interval), a `property-test`'s `count`, a `motion`'s `duration` and `iteration`, and the length a refinement such as `len-lt` takes are each an `int`, so `1.0` is refused in each with the error `0.5` gets there.
 
+**A comma may follow the last item of every comma-separated list**, whatever its brackets: arguments, binds, record and Map literals, types, a props block, a theme, `caps`, `routes` and `init`. The grammar writes such a list as `item (',' item)*` and leaves that comma out. A comma with no item before it, as in `[1,,2]` and `[,]`, is a parse error, and so is `(1,)`, since a tuple has two values or more.
+
 **`-` is both an identifier character and subtraction, and longest munch decides.** `page-size`, `base-url`, `on-401` and `count-1` are one name each, which is why subtraction between a name and a literal is written `count - 1`.
 
 ::: details Every spacing of `count-1`, and what an unresolved one reports
@@ -198,13 +200,15 @@ primitive   ::= 'Text' | 'Int' | 'Float' | 'Bool' | 'Unit' | 'Bytes' | 'Time' | 
 nominal-type ::= 'nominal' type-expr
 record-type ::= '{' field (',' field)* '}'
 field       ::= field-name ':' type-expr ('=' expr)?   ; §1.9
-union-type  ::= variant ('|' variant)+
+union-type  ::= '|'? variant ('|' variant)+ | '|' variant
 variant     ::= identifier ( '(' type-expr (',' type-expr)* ')' )?
 generic-type ::= identifier '(' type-expr (',' type-expr)* ')'
 type-app    ::= identifier '(' type-expr (',' type-expr)* ')'
 refinement-type ::= type-expr 'where' pred-expr
 pred-expr   ::= identifier ('(' literal (',' literal)* ')')?
 ```
+
+The first variant may have a `|` in front of it like the others, so each can stand on a line of its own. A union of one variant is written with it: `type Id = | Only(Int)`.
 
 A `variant` is an identifier, and a primitive's name is one: in `type SortBy = Name | Time | Size`, `Time` is a variant of `SortBy` with no payload, written as a value, a pattern and an operand of `==` the way `Name` is. Read as a type on its own, a primitive's name means the primitive, in that program too: `type Stamp = Time` is an alias of the primitive, and `Time` as a slot's type, a payload (`At(Time)`), a record field's type or a type argument (`Option(Time)`) is the primitive itself. `Time.parse(t)` is the conversion of [stdlib §2.4.3](./stdlib.md#_2-4-3-type-conversion) beside a variant named `Time`. An alternative is a variant wherever the union is written, so `Int | Text` is two variants without a payload, not "an Int or a Text"; to carry a value, give each one a payload: `I(Int) | T(Text)`. A value of the type a payload-less variant is spelt like (`slot t : Time | Unset = now`) is [E0201](./errors.md#e0201-type-mismatch), or [E0216](./errors.md#e0216-unknown-variant) where the value is a variant of that type, and the message says the name is a variant there.
 

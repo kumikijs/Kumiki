@@ -87,6 +87,8 @@ comment     ::= '#' until-eol                    ; 1 行コメントのみ
 
 **数値リテラルが `Int` か `Float` かは、書き方で決まる。** `int` は `Int`、`float` は `Float` であり、JavaScript がそれをどの数として読むかには依らない。`1.0` は `Float` であり、`1` と読まれる `0.99999999999999999` も `Float` である。定義が式の外で整数をとる場所でも同じである: effect の `retry=` の回数、`300ms` のような `duration` の数（`retry=` の待ち時間、`debounce` / `throttle` の間隔、`timer` の間隔）、`property-test` の `count`、`motion` の `duration` と `iteration`、`len-lt` などの refinement がとる長さはいずれも `int` であり、そこに `1.0` を書くと `0.5` と同じエラーになる。
 
+**カンマ区切りのリストは、どの括弧のものでも最後の要素の後ろにカンマを置ける**：引数・束縛・レコードと Map のリテラル・型・props ブロック・テーマ・`caps`・`routes`・`init`。文法ではこれらを `item (',' item)*` と書き、そのカンマは省いている。`[1,,2]` や `[,]` のように前に要素がないカンマはパースエラーであり、`(1,)` も、タプルは 2 つ以上の値を持つためパースエラーである。
+
 **`-` は識別子の文字でも引き算でもあり、最長一致で決める。** `page-size` / `base-url` / `on-401` / `count-1` はそれぞれ 1 つの名前であり、名前とリテラルの引き算を `count - 1` と書くのはそのためである。
 
 ::: details `count-1` の書き分けと、解決しなかった場合
@@ -198,13 +200,15 @@ primitive   ::= 'Text' | 'Int' | 'Float' | 'Bool' | 'Unit' | 'Bytes' | 'Time' | 
 nominal-type ::= 'nominal' type-expr
 record-type ::= '{' field (',' field)* '}'
 field       ::= field-name ':' type-expr ('=' expr)?   ; §1.9
-union-type  ::= variant ('|' variant)+
+union-type  ::= '|'? variant ('|' variant)+ | '|' variant
 variant     ::= identifier ( '(' type-expr (',' type-expr)* ')' )?
 generic-type ::= identifier '(' type-expr (',' type-expr)* ')'
 type-app    ::= identifier '(' type-expr (',' type-expr)* ')'
 refinement-type ::= type-expr 'where' pred-expr
 pred-expr   ::= identifier ('(' literal (',' literal)* ')')?
 ```
+
+先頭のバリアントにも、ほかと同じように `|` を前置でき、どれも 1 行に 1 つずつ書ける。バリアントが 1 つだけのユニオンは `|` を付けて書く：`type Id = | Only(Int)`。
 
 `variant` は識別子であり、プリミティブ型の名前もその 1 つである：`type SortBy = Name | Time | Size` の `Time` はペイロードを持たない `SortBy` のバリアントであり、`Name` と同じく値・パターン・`==` のオペランドとして書ける。単独で型として読まれるプリミティブの名前は、そのプログラムでもプリミティブを指す：`type Stamp = Time` はプリミティブの別名であり、スロットの型・ペイロード（`At(Time)`）・レコードのフィールドの型・型引数（`Option(Time)`）としての `Time` はプリミティブそのものである。`Time` という名前のバリアントがあっても、`Time.parse(t)` は [stdlib §2.4.3](./stdlib.md#_2-4-3-型変換) の変換である。ユニオンをどこに書いても選択肢はバリアントなので、`Int | Text` はペイロードを持たない 2 つのバリアントであり、「Int または Text」ではない。値を持たせるには、それぞれにペイロードを与える：`I(Int) | T(Text)`。ペイロードを持たないバリアントと同じ綴りの型の値（`slot t : Time | Unset = now`）は [E0201](./errors.md#e0201-type-mismatch)、値がその型のバリアントなら [E0216](./errors.md#e0216-unknown-variant) であり、その名前がそこではバリアントであることをメッセージが述べる。
 
