@@ -58,13 +58,13 @@ function scrollDecls(props: TileProps, pick: ResponsivePick): StyleDecl[] {
   const maxHeight = asScalar(pick(props.max_height));
   return [
     ["overflow", overflow],
-    ...(maxHeight === undefined ? [] : [["max-height", mapLength(maxHeight)] as StyleDecl]),
+    ...(maxHeight === undefined ? [] : [["max-height", lengthOf(maxHeight, mapFull)] as StyleDecl]),
   ];
 }
 
 function skeletonDecls(props: TileProps, pick: ResponsivePick): StyleDecl[] {
   const h = asScalar(pick(props.h));
-  const height = h === undefined ? undefined : mapLength(h);
+  const height = h === undefined ? undefined : lengthOf(h, mapFull);
   if (props.kind === "text") {
     return [
       ["border-radius", "4px"],
@@ -86,12 +86,25 @@ function skeletonDecls(props: TileProps, pick: ResponsivePick): StyleDecl[] {
   ];
 }
 
+/** The properties that take a number as it is. To any other a number is a length, in px. */
+const WITHOUT_UNIT: ReadonlySet<string> = new Set(
+  `animation-iteration-count aspect-ratio border-image-outset border-image-slice border-image-width
+  column-count columns fill-opacity flex flex-grow flex-shrink flood-opacity font-size-adjust
+  font-weight grid-area grid-column grid-column-end grid-column-start grid-row grid-row-end
+  grid-row-start initial-letter line-clamp line-height opacity order orphans scale
+  shape-image-threshold stop-opacity stroke-miterlimit stroke-opacity tab-size widows z-index zoom
+  -webkit-line-clamp`.split(/\s+/),
+);
+
+const isBare = (property: string): boolean =>
+  property.startsWith("--") || WITHOUT_UNIT.has(property);
+
 function styleBlockDecls(raw: unknown): StyleDecl[] {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
   const out: StyleDecl[] = [];
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     if (value === undefined || value === null) continue;
-    const css = typeof value === "number" ? `${value}px` : String(value);
+    const css = typeof value === "number" && !isBare(key) ? `${value}px` : String(value);
     out.push([key, css]);
     if (key === "pointer-events") out.push([WRITTEN_POINTER_EVENTS, css]);
   }
@@ -133,30 +146,14 @@ export function propStyleDecls(props: TileProps, pick: ResponsivePick, kind?: st
   const scalar = (raw: unknown) => asScalar(pick(raw));
   const text = (raw: unknown) => token(pick(raw));
   const out: StyleDecl[] = [];
-  const gap = scalar(props.gap);
-  if (gap !== undefined) out.push(["gap", mapToken(String(gap))]);
-  const gapX = scalar(props.gap_x);
-  if (gapX !== undefined) out.push(["column-gap", mapToken(String(gapX))]);
-  const gapY = scalar(props.gap_y);
-  if (gapY !== undefined) out.push(["row-gap", mapToken(String(gapY))]);
+  for (const [prop, named, ...css] of LENGTH_PROPS) {
+    const v = scalar(props[prop]);
+    if (v !== undefined) for (const name of css) out.push([name, lengthOf(v, named)]);
+  }
   const align = scalar(props.align);
   if (align !== undefined) out.push(["align-items", mapAlign(String(align))]);
   const justify = scalar(props.justify);
   if (justify !== undefined) out.push(["justify-content", mapJustify(String(justify))]);
-  const pad = scalar(props.pad);
-  if (pad !== undefined) out.push(["padding", mapToken(String(pad))]);
-  const padX = scalar(props.pad_x);
-  if (padX !== undefined) {
-    out.push(["padding-left", mapToken(String(padX))], ["padding-right", mapToken(String(padX))]);
-  }
-  const padY = scalar(props.pad_y);
-  if (padY !== undefined) {
-    out.push(["padding-top", mapToken(String(padY))], ["padding-bottom", mapToken(String(padY))]);
-  }
-  for (const [prop, css] of SIZING_PROPS) {
-    const v = scalar(props[prop]);
-    if (v !== undefined) out.push([css, mapLength(v)]);
-  }
   if (kind === "scroll") out.push(...scrollDecls(props, pick));
   // `aspect` is a ratio, not a length: `1` means 1/1, and `1px` means nothing.
   const aspect = scalar(props.aspect);
@@ -165,15 +162,11 @@ export function propStyleDecls(props: TileProps, pick: ResponsivePick, kind?: st
   if (typeof wrap === "boolean") out.push(["flex-wrap", wrap ? "wrap" : "nowrap"]);
   const bg = text(props.bg);
   if (bg !== undefined) out.push(["background", mapColor(bg)]);
-  const radius = text(props.radius);
-  if (radius !== undefined) out.push(["border-radius", mapRadius(radius)]);
   const shadow = text(props.shadow);
   if (shadow !== undefined) out.push(["box-shadow", mapShadow(shadow)]);
   if (pick(props.strike)) out.push(["text-decoration", "line-through"]);
   const color = text(props.color);
   if (color !== undefined) out.push(["color", mapColor(color)]);
-  const size = text(props.size);
-  if (size !== undefined) out.push(["font-size", mapSize(size)]);
   const emphasis = kind === "text" ? props : undefined;
   const weight = scalar(props.weight) ?? (pick(emphasis?.bold) === true ? "bold" : undefined);
   if (weight !== undefined) out.push(["font-weight", mapWeight(String(weight))]);
@@ -191,19 +184,30 @@ const KIND_OWNED_PROPS: Record<string, readonly string[] | undefined> = {
 export const token = (v: unknown): string | undefined =>
   typeof v === "string" && v !== "" ? v : undefined;
 
-const SIZING_PROPS: ReadonlyArray<readonly [prop: string, css: string]> = [
-  ["w", "width"],
-  ["h", "height"],
-  ["min_w", "min-width"],
-  ["min_h", "min-height"],
-  ["max_w", "max-width"],
-  ["max_h", "max-height"],
+/** A prop that is a length: what its words name, and the CSS it is written as. */
+type LengthProp = readonly [prop: string, named: (word: string) => string, ...css: string[]];
+
+const mapFull = (word: string): string => (word === "full" ? "100%" : word);
+
+const LENGTH_PROPS: readonly LengthProp[] = [
+  ["gap", mapToken, "gap"],
+  ["gap_x", mapToken, "column-gap"],
+  ["gap_y", mapToken, "row-gap"],
+  ["pad", mapToken, "padding"],
+  ["pad_x", mapToken, "padding-left", "padding-right"],
+  ["pad_y", mapToken, "padding-top", "padding-bottom"],
+  ["w", mapFull, "width"],
+  ["h", mapFull, "height"],
+  ["min_w", mapFull, "min-width"],
+  ["min_h", mapFull, "min-height"],
+  ["max_w", mapFull, "max-width"],
+  ["max_h", mapFull, "max-height"],
+  ["radius", mapRadius, "border-radius"],
+  ["size", mapSize, "font-size"],
 ];
 
-function mapLength(v: string | number): string {
-  if (typeof v === "number") return `${v}px`;
-  return v === "full" ? "100%" : v;
-}
+const lengthOf = (v: string | number, named: (word: string) => string): string =>
+  typeof v === "number" ? `${v}px` : named(v);
 
 /** The props that an element was last styled by, and what they wrote in its style. */
 const WRITTEN = new WeakMap<

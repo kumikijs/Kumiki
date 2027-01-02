@@ -15,6 +15,8 @@ type Shorthand = {
   readonly tokens?: { readonly section: TokenSection; readonly token: string };
   /** The words CSS itself reads there, besides the ones it reads everywhere. */
   readonly keywords: ReadonlySet<string>;
+  /** What a number means there, where a text of digits alone means nothing. */
+  readonly number?: string;
 };
 
 const words = (list: string): ReadonlySet<string> => new Set(list.split(/\s+/));
@@ -52,8 +54,16 @@ const FONT_SIZES = words(
 const FONT_WEIGHTS = words("normal bold bolder lighter");
 
 const color = { tokens: { section: "colors", token: "color" } } as const;
-const spacing = { tokens: { section: "spacing", token: "spacing" } } as const;
-const TRACKS = { keywords: words("auto min-content max-content none subgrid masonry") };
+const px = { number: "px" } as const;
+const spacing = { ...px, tokens: { section: "spacing", token: "spacing" } } as const;
+const SIZE = {
+  ...px,
+  keywords: words("full auto min-content max-content fit-content stretch none"),
+};
+const TRACKS = {
+  number: "a share or a count",
+  keywords: words("auto min-content max-content none subgrid masonry"),
+};
 
 /** The props that name a token or pass on as CSS what they are written with. */
 const SHORTHANDS: ReadonlyMap<string, Shorthand> = new Map<string, Shorthand>([
@@ -66,13 +76,17 @@ const SHORTHANDS: ReadonlyMap<string, Shorthand> = new Map<string, Shorthand>([
   ["gap", { ...spacing, keywords: words("normal") }],
   ["gap-x", { ...spacing, keywords: words("normal") }],
   ["gap-y", { ...spacing, keywords: words("normal") }],
-  ["radius", { tokens: { section: "radius", token: "radius" }, keywords: new Set() }],
+  ["radius", { ...px, tokens: { section: "radius", token: "radius" }, keywords: new Set() }],
   ["shadow", { tokens: { section: "shadow", token: "shadow" }, keywords: words("none") }],
-  ["size", { tokens: { section: "typography.size", token: "font size" }, keywords: FONT_SIZES }],
+  [
+    "size",
+    { ...px, tokens: { section: "typography.size", token: "font size" }, keywords: FONT_SIZES },
+  ],
   [
     "weight",
     { tokens: { section: "typography.weight", token: "font weight" }, keywords: FONT_WEIGHTS },
   ],
+  ...["w", "h", "min-w", "min-h", "max-w", "max-h"].map((prop) => [prop, SIZE] as const),
   ["cols", TRACKS],
   ["rows", TRACKS],
 ]);
@@ -83,6 +97,8 @@ const OWN_SIZE = ["icon", "spinner"];
 // Only a word can be a misspelt token: a theme's keys are identifiers, and `#fff`, `12px` and
 // `var(--x)` are CSS on sight.
 const WORD = /^[a-z_][\w-]*$/i;
+
+const NUMBER = /^(\d+(\.\d+)?|\.\d+)$/;
 
 /**
  * Warns (W0224) on a text a shorthand prop of the tile `tile` is written with, on its own or in a
@@ -113,19 +129,24 @@ export function checkShorthandTokens(
 
 function checkWord(
   prop: string,
-  { tokens, keywords }: Shorthand,
+  { tokens, keywords, number }: Shorthand,
   word: string,
   pos: Pos,
   sym: SymbolTable,
   errors: KumikiError[],
 ): void {
+  const unread = "CSS reads no such value there, so the browser drops it";
+  if (number !== undefined && NUMBER.test(word) && Number(word) !== 0) {
+    const fix = `write ${word} without quotes for ${number}`;
+    errors.push(unknownToken(`${prop}: "${word}" has no unit: ${unread}; ${fix}`, null, pos));
+    return;
+  }
   if (!WORD.test(word)) return;
   const names = (theme: ShownTheme): boolean =>
     tokens !== undefined && tokenValue(theme, tokens.section, word) !== undefined;
   if (sym.shownThemes.some(names)) return;
   const lower = word.toLowerCase();
   if (CSS_WIDE.has(lower) || keywords.has(lower)) return;
-  const unread = "CSS reads no such value there, so the browser drops it";
   errors.push(
     tokens
       ? unknownToken(

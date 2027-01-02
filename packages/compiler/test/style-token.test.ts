@@ -50,6 +50,47 @@ describe("a shorthand prop with a value for each breakpoint", () => {
     ]);
   });
 
+  const withoutUnit = (prop: string, n: string, meant = "px") => ({
+    code: "W0224",
+    message: `${prop}: "${n}" has no unit: CSS reads no such value there, so the browser drops it; write ${n} without quotes for ${meant}`,
+    at: `"${n}"`,
+  });
+
+  it.each([
+    ["pad", '"16"', withoutUnit("pad", "16")],
+    ["radius", '"1.5"', withoutUnit("radius", "1.5")],
+    ["size", '{base: 14, md: "20"}', withoutUnit("size", "20")],
+    ["w", '"200"', withoutUnit("w", "200")],
+    ["max-h", 'if lit then "90" else 80', withoutUnit("max-h", "90")],
+    ["hover", '{gap: "4"}', withoutUnit("gap", "4")],
+  ])("is no number in a text: %s: %s", (prop, value, report) => {
+    expect(reported(`box(text("a")) {${prop}: ${value}}`)).toEqual([report]);
+  });
+
+  it("is no number in a text among the tracks of a grid", () => {
+    expect(reported('grid(text("a")) {cols: "3", rows: ["1", 2]}')).toEqual([
+      withoutUnit("cols", "3", "a share or a count"),
+      withoutUnit("rows", "1", "a share or a count"),
+    ]);
+  });
+
+  it("is no name of a token where the prop takes none", () => {
+    expect(reported('box(text("a")) {w: "md", max-w: "ful"}')).toEqual([
+      expect.objectContaining({ message: expect.stringMatching(/^w: "md" is no size: /) }),
+      expect.objectContaining({ message: expect.stringMatching(/did you mean "full"\?$/) }),
+    ]);
+  });
+
+  it.each([
+    'pad: "0"',
+    'weight: "600"',
+    'aspect: "1"',
+    'w: "fit-content"',
+    'max-w: "none"',
+  ])("may be a text that CSS reads: %s", (prop) => {
+    expect(pointedDiagnosticsOf(program(`box(text("a")) {${prop}}`))).toEqual([]);
+  });
+
   it.each([
     ['{cols: [1, "wide"]}', 'cols: "wide" is no size'],
     ['{rows: {base: 1, md: ["max-contents"]}}', 'rows: "max-contents" is no size'],

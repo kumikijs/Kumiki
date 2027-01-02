@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "label": "a number of px pads and spaces, and a line height is a multiple",
+      "expect": {
+        "elementState": {
+          "#padded": { "offsetHeight": 42 },
+          "#spaced": { "offsetHeight": 32 },
+          "#tall": { "offsetHeight": 40 }
+        }
+      }
+    }
+  ]
+}
