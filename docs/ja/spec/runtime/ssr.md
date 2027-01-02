@@ -59,7 +59,7 @@ hydrate(createApp(), document.getElementById("root"), { snapshot, bootstrapEpiso
 | `origin` | `string` | URL にサーバー名のない HTTP リクエストを送るサーバー。`"https://example.com"` のように書く |
 | `providers` | オブジェクト | [ケイパビリティの実装](../stdlib/capabilities.md#providers) |
 | `slots` | `{[slot]: 値}` | [最初の値](./embedding.md#slots)。スナップショットに入ってブラウザに届く |
-| `nonce` | `string` | Content-Security-Policy の nonce。`<style>` に付く |
+| `nonce` | `string` | [Content-Security-Policy](./build.md#csp) の nonce。`<style>` に付く。HTML に `style` 属性は付かなくなる |
 | `styleHost` | `string` | `theme` の背景とフォントを付ける要素のセレクタ。省略すると `"body"`。[`document: false`](./embedding.md#document) で表示するアプリでは、`target` のセレクタを渡す |
 | `onEpisode` | 関数 | 描画の[エピソード](./episodes.md)を 1 つずつ、値を省かずに受け取る。サーバーのログに使う |
 

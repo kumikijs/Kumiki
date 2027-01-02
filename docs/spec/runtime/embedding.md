@@ -27,9 +27,10 @@ const { dispose } = mount(createApp(), document.querySelector("#counter"), { rou
 | `episodeLogger` | object | [Records the episodes](#episode-logger) |
 | `onDiagnostic` | function | Receives the [diagnostics](#diagnostics) of the runtime |
 | `onCaughtPanic` | function | Receives `{message, tile}` each time an [`error-boundary`](../lifecycle/errors.md#error-boundary) receives a panic |
-| `nonce` | `string` | The nonce of the Content-Security-Policy, for the `<style>` elements the app adds |
+| `nonce` | `string` | The nonce of the [Content-Security-Policy](./build.md#csp), for the `<style>` elements the app adds |
+| `adoptStyles` | `boolean` | `true` adds the styles without a `<style>`, so that no [Content-Security-Policy](./build.md#csp) refuses them |
 | `styleHost` | `HTMLElement` | The element that gets the background and the font of the theme |
-| `styleRoot` | `Document` or `ShadowRoot` | Where the `<style>` elements go. The one that `target` is in when left out |
+| `styleRoot` | `Document` or `ShadowRoot` | Where the styles go. The one that `target` is in when left out |
 | `tiles`, `tilePatchers` | object | Functions that draw and update an element in place of the runtime, by the name of the element. Their types are `TileRenderers` and `TilePatchers` |
 | `served` | `boolean` | `true` when `target` already holds HTML that the app replaces. The app is added after it otherwise |
 
@@ -140,7 +141,7 @@ The element is written in HTML like any other.
 | `slotEvents` | `{[slot]: event}` | [Raises an event](#events) each time the app has changed the `slot`. `detail` is the value |
 | `events` | `{[capability]: event}`, or an array of capabilities | [Raises an event](#events) for each effect on one of these capabilities. `detail` is the request |
 | `shadow` | `boolean` | `true` shows the app in a shadow root, so that the CSS of the page and that of the app do not affect each other |
-| `providers`, `router`, `initialPath`, `base`, `document`, `nonce` | | The same as for [`mount`](#mount) |
+| `providers`, `router`, `initialPath`, `base`, `document`, `nonce`, `adoptStyles` | | The same as for [`mount`](#mount) |
 
 The element has these members, for the JavaScript of the page.
 

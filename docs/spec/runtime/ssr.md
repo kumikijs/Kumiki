@@ -59,7 +59,7 @@ Escape what goes into the page. `html` and `head` are HTML already, `title` is p
 | `origin` | `string` | The server that gets an HTTP request whose URL names none, such as `"https://example.com"` |
 | `providers` | object | [Implementations of capabilities](../stdlib/capabilities.md#providers) |
 | `slots` | `{[slot]: value}` | [The values to start with](./embedding.md#slots). The snapshot takes them to the browser |
-| `nonce` | `string` | The nonce of the Content-Security-Policy, for the `<style>` |
+| `nonce` | `string` | The nonce of the [Content-Security-Policy](./build.md#csp), for the `<style>`. The HTML then has no `style` attribute |
 | `styleHost` | `string` | The selector of the element that gets the background and the font of the theme. `"body"` when left out. For an app shown with [`document: false`](./embedding.md#document), it is the selector of `target` |
 | `onEpisode` | function | Receives each complete [episode](./episodes.md) of the rendering, for a log on the server |
 

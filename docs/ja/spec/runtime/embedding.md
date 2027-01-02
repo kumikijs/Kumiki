@@ -27,9 +27,10 @@ const { dispose } = mount(createApp(), document.querySelector("#counter"), { rou
 | `episodeLogger` | オブジェクト | [エピソードを記録する](#episode-logger) |
 | `onDiagnostic` | 関数 | ランタイムの[診断](#diagnostics)を受け取る |
 | `onCaughtPanic` | 関数 | [`error-boundary`](../lifecycle/errors.md#error-boundary) がパニックを受け取るたびに、`{message, tile}` を受け取る |
-| `nonce` | `string` | Content-Security-Policy の nonce。アプリが追加する `<style>` に付く |
+| `nonce` | `string` | [Content-Security-Policy](./build.md#csp) の nonce。アプリが追加する `<style>` に付く |
+| `adoptStyles` | `boolean` | `true` にすると、`<style>` を使わずにスタイルを追加する。[Content-Security-Policy](./build.md#csp) に拒否されない |
 | `styleHost` | `HTMLElement` | `theme` の背景とフォントを付ける要素 |
-| `styleRoot` | `Document` か `ShadowRoot` | `<style>` を追加する場所。省略すると `target` がある場所 |
+| `styleRoot` | `Document` か `ShadowRoot` | スタイルを追加する場所。省略すると `target` がある場所 |
 | `tiles`、`tilePatchers` | オブジェクト | ランタイムの代わりに要素を描画・更新する関数。要素の名前をキーにする。型は `TileRenderers` と `TilePatchers` |
 | `served` | `boolean` | `target` にすでにある HTML をアプリで置き換えるときに `true`。`false` では、HTML の後ろにアプリを追加する |
 
@@ -140,7 +141,7 @@ defineKumikiElement("my-widget", createApp, {
 | `slotEvents` | `{[slot]: イベント}` | アプリが `slot` を変更するたびに、[イベントを起こす](#events)。`detail` が値 |
 | `events` | `{[ケイパビリティ]: イベント}` か、ケイパビリティの配列 | ここに書いたケイパビリティの `effect` ごとに、[イベントを起こす](#events)。`detail` がリクエスト |
 | `shadow` | `boolean` | `true` にすると、シャドウルートの中に表示する。ページの CSS とアプリの CSS が互いに影響しない |
-| `providers`、`router`、`initialPath`、`base`、`document`、`nonce` | | [`mount`](#mount) と同じ |
+| `providers`、`router`、`initialPath`、`base`、`document`、`nonce`、`adoptStyles` | | [`mount`](#mount) と同じ |
 
 要素には、ページの JavaScript から使う次のメンバーがあります。
 

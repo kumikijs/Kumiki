@@ -140,3 +140,31 @@ const { dispose } = mount(createApp(), document.querySelector("#counter"), { rou
 | [`mount`](./embedding.md#mount)、[`hydrate`](./ssr.md#hydrate)、[`defineKumikiElement`](./embedding.md#element) | このモジュールのアプリを表示する関数 |
 
 モジュールには、ほかのパッケージもプラグインも必要ありません。ブラウザがそのまま読み込むことも、バンドラに含めることもできます。プログラムを変更したら、もう一度コマンドを実行してください。
+
+## 10.4.6 Content Security Policy {#csp}
+
+アプリは、インラインのスクリプト、インラインのスタイル、`eval` を許可しない `Content-Security-Policy` の下で動きます。`kumiki build` が書き出すページは、次の最も厳しいポリシーで動きます。
+
+```text
+Content-Security-Policy: default-src 'none'; script-src 'self'; base-uri 'self'; require-trusted-types-for 'script'; trusted-types 'none'
+```
+
+アプリが読み込む先のサーバーを追加してください。ページと同じサーバーなら `'self'` です。
+
+| アプリ | ディレクティブ |
+|---|---|
+| [HTTP リクエスト](../http/requests.md)を送る、または [`Stream` や WebSocket](../http/streams.md) を使う | `connect-src` |
+| [`image`](../stdlib/elements.md)、`favicon`、背景画像を表示する | `img-src`。[`file-url`](../stdlib/functions.md#file-url) には `blob:` も要る |
+| [`video`](../stdlib/elements.md) を表示する | `media-src` |
+
+それ以外の表示方法では、スタイルに必要なものが次のように決まります。
+
+| 表示の方法 | スタイルに必要なもの |
+|---|---|
+| [`shadow: true`](./embedding.md#element) の `defineKumikiElement` | なし |
+| [`mount`](./embedding.md#mount)、[`hydrate`](./ssr.md#hydrate)、`shadow` の無い `defineKumikiElement` | オプションの `adoptStyles: true`。ポリシーには何も要らない。または、オプションとポリシーの両方に `nonce` |
+| [`renderToString`](./ssr.md#render) の HTML | オプションの `nonce` と、レスポンスの `style-src` の nonce |
+
+- `nonce` はランダムな文字列で、レスポンスごとに新しく作ります。ポリシーには `style-src 'nonce-…'` と書きます。
+- `style` 属性は、nonce があってもポリシーに拒否されます。`nonce` を渡すと、`renderToString` の HTML に `style` 属性は付きません。
+- `adoptStyles: true` では、アプリのスタイルがページのどのスタイルシートよりも後になります。それでもページの CSS は[アプリのスタイルより優先します](../style/props.md#precedence)。ただし、ページが `@layer` の中に書いた CSS は別です。その場合は、ページの側でアプリのレイヤーを最初に宣言します: `@layer kumiki, base, components;`。`kumiki build` が書き出すページのスタイルも、この方法で入ります。
