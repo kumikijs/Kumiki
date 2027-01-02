@@ -39,7 +39,7 @@ tile Load = button(text="load", onClick=ask)
 tile App = column(Load, text(word))
 app A
     caps   = [http.get]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 `;
 
@@ -59,7 +59,7 @@ tile Load = button(text="load", onClick=ask)
 tile App = column(Save, Load, text(word))
 app A
     caps   = [storage.read, storage.write]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 `;
 

@@ -47,7 +47,7 @@ tile App = column(
                | Failed(msg) -> text(msg))
 app Quotes
     caps   = [http.get]
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = []
 `;
 
@@ -69,7 +69,7 @@ tile App = text("answer: " + answer)
 app Settings
     caps   = [http.get]
     http   = {timeout: limit, credentials: mode}
-    routes = {"/" -> App, "/404" -> App}
+    routes = {"/" -> App}
     init   = [ask()]
 `;
   const issuesOf = async (limit: number, mode: string): Promise<string[]> => {

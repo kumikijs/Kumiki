@@ -4,11 +4,10 @@ import { runScenarioSource, smokeSource } from "../src/smoke.ts";
 
 /** Shows the path the history router reads from the page it is mounted on. */
 const WHERE = `
-tile Home     = page(heading("home at " + route.path))
-tile NotFound = page(heading("lost at " + route.path))
+tile Home = page(heading("home at " + route.path))
 app Where
     caps   = []
-    routes = {"/" -> Home, "/404" -> NotFound}
+    routes = {"/" -> Home}
     init   = []
 `;
 
