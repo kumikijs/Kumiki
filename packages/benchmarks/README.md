@@ -94,11 +94,11 @@ pnpm build
 pnpm --filter @kumikijs/benchmarks install-tools ~/bench-tools
 export BENCHMARK_TOOLS=~/bench-tools EDIT_COST_TRANSCRIPTS=~/bench-transcripts
 pnpm --filter @kumikijs/benchmarks edit-cost project-board kumiki-cli claude-sonnet-5-6 1
-pnpm --filter @kumikijs/benchmarks edit-cost:report ~/bench-transcripts   # rewrites results.json
+pnpm --filter @kumikijs/benchmarks edit-cost:report ~/bench-transcripts   # rewrites results.json (then `pnpm format`)
 pnpm --filter @kumikijs/benchmarks edit-cost:report                       # prints the recorded tables
 ```
 
-The agents' commands run in `agent/sandbox.sh`, which needs Linux (WSL will do) and root. The models are reached with `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `GEMINI_API_KEY`, or through a Cloudflare AI Gateway that holds the keys (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_GATEWAY_ID`, `CLOUDFLARE_AI_GATEWAY_TOKEN`). A run spends real money: a session of the recorded matrix cost $0.06 to $0.60.
+The agents' commands run in `agent/sandbox.sh`, which needs Linux (WSL will do) and root. The models are reached with `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `GEMINI_API_KEY`, or through a Cloudflare AI Gateway that holds the keys (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_GATEWAY_ID`, `CLOUDFLARE_AI_GATEWAY_TOKEN`). A run spends real money: a session of the recorded matrix cost $0.06 to $0.77.
 
 What to know before reading the numbers:
 

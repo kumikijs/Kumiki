@@ -59,9 +59,7 @@
         },
         "passed": 27,
         "total": 28,
-        "failed": [
-          "06-delete-project"
-        ]
+        "failed": ["06-delete-project"]
       },
       {
         "name": "3-hide-archived",
@@ -89,9 +87,7 @@
         },
         "passed": 29,
         "total": 30,
-        "failed": [
-          "06-delete-project"
-        ]
+        "failed": ["06-delete-project"]
       }
     ]
   },
