@@ -211,10 +211,11 @@ export function renderTileToString(node: TileNode): string {
           id: tileIdOf(node),
           ...controlAttrs(node.props, { required: true }),
         },
-        // The placeholder is selected by the client's rule too: when no option is.
+        // The placeholder is selected by the client's rule too: when no option is. Without one, an
+        // option that no list shows keeps the browser from choosing the first.
         node.placeholder !== undefined
           ? `<option value="" disabled${matched ? "" : " selected"}>${escapeText(node.placeholder)}</option>${opts}`
-          : opts,
+          : `${"value" in node && !matched ? '<option value="" disabled selected hidden></option>' : ""}${opts}`,
       );
     }
     case "slider": {

@@ -15,6 +15,7 @@ slot agreed : Bool = false
 slot loud   : Bool = true
 slot size   : Size = Small
 slot pick   : Text = "a"
+slot plan   : Text = ""
 slot level  : Int  = 5
 slot memo   : Text = "memo"
 slot code   : Text where len-lt(4) = "ab"
@@ -37,6 +38,8 @@ tile App = column(
     radio(bind=size, value=Small, label="Small"),
     radio(bind=size, value=Large, label="Large"),
     select(bind=pick, options=[{label: "A", value: "a"}, {label: "B", value: "b"}], id="pick", aria-label="Pick"),
+    select(bind=plan, options=[{label: "Free", value: "free"}, {label: "Pro", value: "pro"}], id="plan", aria-label="Plan"),
+    text("plan " + plan) {id: "planned"},
     slider(bind=level, min=0, max=10, id="level", aria-label="Level"),
     editable(bind=memo, id="memo", aria-label="Memo"),
     input(bind=code, id="code", aria-label="Code"),
@@ -116,6 +119,29 @@ test("text typed before the script arrives is kept, and typing goes on where it 
   await page.keyboard.type("--");
   await expect(page.locator("#draft")).toHaveValue("hello wo--r");
   await expect(held(page)).toHaveText(`hello wo--r${UNTOUCHED}`);
+});
+
+test("a select whose value is none of its options is blank before the script arrives and after", async ({
+  page,
+}) => {
+  const plan = page.locator("#plan");
+  const shown = () =>
+    plan.evaluate((el) => (el as HTMLSelectElement).selectedOptions[0]?.label ?? "");
+  const arrive = await openServed(page);
+  expect(await shown()).toBe("");
+  await arrive();
+  expect(await shown()).toBe("");
+  await plan.selectOption({ label: "Free" });
+  await expect(page.locator("#planned")).toHaveText("plan free");
+});
+
+test("the first option of a blank select, chosen before the script arrives, is kept", async ({
+  page,
+}) => {
+  const arrive = await openServed(page);
+  await page.locator("#plan").selectOption({ label: "Free" });
+  await arrive();
+  await expect(page.locator("#planned")).toHaveText("plan free");
 });
 
 test("text typed in an editable is kept with its caret", async ({ page }) => {

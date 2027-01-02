@@ -90,6 +90,7 @@ import { checkLinkTarget } from "./path-params.ts";
 import { armPatterns, armScope, checkMatchedType, matchedType } from "./patterns.ts";
 import { checkPropWords } from "./prop-words.ts";
 import { checkRedirectTargets } from "./route-targets.ts";
+import { checkSelectInitialValue } from "./select-initial-value.ts";
 import { checkShorthandTokens } from "./style-token.ts";
 import {
   checkA11y,
@@ -804,6 +805,7 @@ function checkTileCall(
   const dropsBind = checkDroppedBind(t, sym, errors, ctx);
   checkToggleBind(t, sym, errors, ctx);
   checkSelectBind(t, sym, errors, ctx);
+  checkSelectInitialValue(t, sym, errors, ctx);
   checkSecondSpelling(t, errors, ctx);
   checkRequiredRadio(t, errors, ctx);
   checkFieldBindType(t, sym, errors, ctx);

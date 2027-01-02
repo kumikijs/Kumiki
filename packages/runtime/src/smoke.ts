@@ -328,7 +328,7 @@ function fire(el: HTMLElement): void {
   }
   if (tag === "select") {
     const sel = el as HTMLSelectElement;
-    if (sel.options.length > 1) sel.selectedIndex = sel.options.length - 1;
+    sel.selectedIndex = sel.options.length - 1;
     sel.dispatchEvent(new Event("change", { bubbles: true }));
     return;
   }
