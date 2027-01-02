@@ -183,6 +183,7 @@ export function installTestDoubles(): void {
   installFetchDouble();
   installWebSocketDouble();
   installIntersectionObserverDouble();
+  installDownloadDouble();
 }
 
 function installFetchDouble(): void {
@@ -327,6 +328,14 @@ function installIntersectionObserverDouble(): void {
   }
   (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver =
     IntersectingObserver as unknown as typeof IntersectionObserver;
+}
+
+/** Has a press of a link that downloads leave the page where it is, as a browser does. */
+function installDownloadDouble(): void {
+  const { click } = HTMLElement.prototype;
+  HTMLAnchorElement.prototype.click = function (): void {
+    if (!this.hasAttribute("download")) click.call(this);
+  };
 }
 
 export function clearStorage(): void {
