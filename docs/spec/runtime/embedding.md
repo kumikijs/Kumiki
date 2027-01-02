@@ -18,6 +18,8 @@ const { dispose } = mount(createApp(), document.querySelector("#counter"), { rou
 | Option | Type | Meaning |
 |---|---|---|
 | `providers` | object | [Implementations of capabilities](../stdlib/capabilities.md#providers) |
+| `slots` | `{[slot]: value}` | [The values to start with](#slots), in place of the initial ones |
+| `onSlots` | `{[slot]: function}` | [Receives the value](#slots) each time the app has changed the `slot` |
 | `router` | `"history"` or `"memory"` | [Where the current path is kept](#router). `"history"` when left out |
 | `initialPath` | `string` | The first path with `"memory"`. `"/"` when left out |
 | `base` | `string` | The [base path](./build.md#base) |
@@ -35,8 +37,40 @@ const { dispose } = mount(createApp(), document.querySelector("#counter"), { rou
 |---|---|
 | `dispose()` | [Ends the app](#dispose) |
 | `episodes()` | The array of episodes that `episodeLogger` holds |
+| `getSlot(name)` | The value of a `slot` |
+| `slots` | The values of all `slot` definitions |
+| `setSlot(name, value)`, `setSlots(values)` | [Writes](#slots) one or several. `false` when one of them was not written |
 
-A page that `kumiki build` writes without `--module` takes the same options from `globalThis.__kumikiMount`, which has to be set before `app.js` loads.
+A page that `kumiki build` writes without `--module` takes the same options, except for `slots` and `onSlots`, from `globalThis.__kumikiMount`, which has to be set before `app.js` loads.
+
+### Data Between the Page and the App {#slots}
+
+The page gives the app data through its `slot` definitions, and hears of a change there.
+
+```js
+const widget = mount(createApp(), target, {
+  slots: { count: 3 },
+  onSlots: {
+    count: (value) => {
+      total.textContent = value;
+    },
+  },
+});
+
+widget.setSlots({ count: 10 });
+```
+
+| | When it happens |
+|---|---|
+| `slots` | Before `init` and `app.start`, which see the values |
+| `onSlots` | After the app has changed the `slot` and the page shows it. Not for what the page has written itself. The first time is after `mount` has returned |
+| `setSlots` | At once. The app is drawn once for all of them |
+
+- A value is read [by the type](../stdlib/capabilities.md#provider-types) of the `slot`, as an answer of a provider is. An `Option` takes `null`, and a union the name of a variant.
+- A value of another type, one that does not meet the [condition](../language/types.md#refinement) of the type, and one for a `slot` that does not exist are not written. The console says so, except that `setSlot` and `setSlots` only return `false` for the condition.
+- Writing the value that a `slot` already holds does nothing. What the user is typing stays when the page writes back what `onSlots` received.
+- `onSlots` with the name `route` receives the [`route`](../routing/routes.md#route) after each move.
+- With [`hydrate`](./ssr.md#hydrate), the values come from the server. Give them to [`renderToString`](./ssr.md#render).
 
 ### Where the Path Is Kept {#router}
 
@@ -69,7 +103,7 @@ Use `"memory"` when the address bar belongs to the page around the app. It is al
 
 ### One App in Several Places {#shared}
 
-`mount` with the same app twice shows one app in two places. They share the `slot` definitions, and `init` and `app.start` run only the first time. Use `createApp()` to show two separate apps.
+`mount` with the same app twice shows one app in two places. They share the `slot` definitions, and `init` and `app.start` run only the first time. The `slots` of the second `mount` are written as by `setSlots`. Use `createApp()` to show two separate apps.
 
 ## 10.7.2 `dispose` {#dispose}
 
@@ -88,21 +122,23 @@ When one app is shown in several places, it ends as the last one is disposed.
 
 ```js
 defineKumikiElement("my-widget", createApp, {
-  attributeSlots: { "data-count": { slot: "count", parse: Number } },
-  events: ["telemetry.track"],
+  attributeSlots: { value: { slot: "value" } },
+  slotEvents: { value: "value-change" },
+  events: { "telemetry.track": "track" },
 });
 ```
 
 The element is written in HTML like any other.
 
 ```html
-<my-widget data-count="3"></my-widget>
+<my-widget value="tea"></my-widget>
 ```
 
 | Option | Type | Meaning |
 |---|---|---|
-| `attributeSlots` | `{[attribute]: {slot, parse?}}` | Writes the value of an attribute to a `slot`, at the start and on each change. `parse` converts the text |
-| `events` | array of capabilities | An effect on one of these capabilities raises a `CustomEvent` of that name on the element. `detail` is the request |
+| `attributeSlots` | `{[attribute]: {slot, parse?}}` | [Writes the value of an attribute](#attributes) to a `slot`, at the start and on each change |
+| `slotEvents` | `{[slot]: event}` | [Raises an event](#events) each time the app has changed the `slot`. `detail` is the value |
+| `events` | `{[capability]: event}`, or an array of capabilities | [Raises an event](#events) for each effect on one of these capabilities. `detail` is the request |
 | `shadow` | `boolean` | `true` shows the app in a shadow root, so that the CSS of the page and that of the app do not affect each other |
 | `providers`, `router`, `initialPath`, `base`, `document`, `nonce` | | The same as for [`mount`](#mount) |
 
@@ -110,14 +146,67 @@ The element has these members, for the JavaScript of the page.
 
 | Member | Meaning |
 |---|---|
-| `getSlot(name)` | The value of a `slot`. `undefined` while the element is not on the page |
-| `slots` | The values of all `slot` definitions |
-| `setSlot(name, value)` | Writes a `slot`. `false` when the `slot` does not exist, or when the value does not meet the [condition](../language/types.md#refinement) of its type |
-| `setSlots(values)` | Writes several. `false` when one of them was not written |
+| `getSlot(name)`, `slots` | The same as what [`mount`](#mount) returns. Without a value while the element is not on the page |
+| `setSlot(name, value)`, `setSlots(values)` | The same as what [`mount`](#mount) returns |
 
 - The app starts as the element is added to the page, and ends as it is removed. Moving the element in the page does not end it.
-- A value written with `setSlot` before the element is added to the page is used once it is. It comes before that of an attribute.
+- A value written with `setSlot` while the element is not on the page is used once it is. It comes before that of an attribute.
 - With `createApp`, each element has an app of its own. With the `default` of the module, they all show one app.
+
+### Attributes {#attributes}
+
+The text of an attribute becomes a value of the type of the `slot`.
+
+| The attribute | The value of the `slot` |
+|---|---|
+| has a `parse` | What `parse` returns for the text |
+| has a text that the type takes, such as a `Text`, the name of a variant, or a `Time` in ISO 8601 | The text |
+| has another text | What the text is in JSON, such as `7`, `false` or `[1, 2]` |
+| is empty, for a `Bool` | `true` |
+| is removed | The initial value of the `slot` |
+
+A value that the `slot` does not take, and a `NaN`, are not written. The `slot` keeps its value, and the console names the attribute and the `slot`.
+
+### Events {#events}
+
+An event of the element is a `CustomEvent` that bubbles. The page listens to it as to any other.
+
+::: code-group
+
+```html [HTML]
+<my-widget value="tea"></my-widget>
+<script type="module">
+  const widget = document.querySelector("my-widget");
+  widget.addEventListener("value-change", (event) => console.log(event.detail));
+  widget.addEventListener("track", (event) => console.log(event.detail));
+</script>
+```
+
+```vue [Vue]
+<my-widget :value="value" @value-change="value = $event.detail" @track="onTrack($event.detail)" />
+```
+
+```jsx [React 19]
+<my-widget
+  value={value}
+  onvalue-change={(event) => setValue(event.detail)}
+  ontrack={(event) => onTrack(event.detail)}
+/>
+```
+
+```svelte [Svelte 5]
+<my-widget
+  {value}
+  onvalue-change={(event) => (value = event.detail)}
+  ontrack={(event) => onTrack(event.detail)}
+></my-widget>
+```
+
+:::
+
+- An array of capabilities gives each event the name of its capability. Vue, React and Svelte cannot listen in this way to a name with a `.` in it, so give the event another name.
+- The events of the HTML elements in the app, such as `change` and `input`, reach the element too. Choose a name that none of them has.
+- A capability or a `slot` that the app does not have, and a name that two events have, are reported on the console when the element is defined.
 
 ## 10.7.4 Several Apps on a Page {#several}
 
