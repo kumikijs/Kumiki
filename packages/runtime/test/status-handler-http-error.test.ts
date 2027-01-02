@@ -83,7 +83,9 @@ describe("a failure carrying a 401 reaches the reducer `app.http` names only fro
   });
 
   it.each(CASES)("in the SSR pass, $effect's runs $log", async ({ effect, log }) => {
-    const rendered = await renderToString(replayableApp(statusApp(effect, true)));
+    const rendered = await renderToString(replayableApp(statusApp(effect, true)), {
+      providers: { "telemetry.track": async () => ({ kind: "err", value: LOCKED }) },
+    });
     expect(rendered.snapshot.slots.log).toEqual(log);
   });
 

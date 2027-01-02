@@ -1,5 +1,5 @@
 import { asDefaults, BASE_CSS, servedPageCss } from "./core/base-sheet.ts";
-import { withEnvRecord } from "./core/env.ts";
+import { type EnvScopeOutcome, withEnvRecord } from "./core/env.ts";
 import { seedInitialValues } from "./core/initial.ts";
 import { recordRenderPanic, withRenderingApp } from "./core/rendering.ts";
 import { emptyRoute, pickRootTile, unmatchedPattern } from "./core/route.ts";
@@ -7,6 +7,7 @@ import { commitSlots, refusedWrites, volatileAtPanic, volatileValues } from "./c
 import { currentThemeOf } from "./core/theme.ts";
 import { hostStyles, themeSheet } from "./core/theme-sheet.ts";
 import { own, seedSlotDefaults } from "./core/types.ts";
+import { valueEqual } from "./core/value-equal.ts";
 import {
   type AppShape,
   type CapabilityProvider,
@@ -17,6 +18,7 @@ import {
   pageTitle,
   panicInfo,
   type RedirectEntry,
+  type ReducerSpec,
   type RoutingImpl,
   reportPanic,
   reportRefusedEmit,
@@ -25,6 +27,7 @@ import {
   type SsrSnapshot,
 } from "./core.ts";
 import { isGatedCap, reducersReached, resultPayload, runEffect } from "./effects.ts";
+import { httpFetch } from "./effects-http.ts";
 import {
   createEpisodeLogger,
   type DeferredEmit,
@@ -33,6 +36,7 @@ import {
   withheldEpisode,
 } from "./episode.ts";
 import { relateFields } from "./relate-fields.ts";
+import { reducersOnRoute } from "./route-events.ts";
 import { basePath, isOnePage, outsideBase, pathBelow, resolveTarget } from "./route-target.ts";
 import { followRedirects, normalizeLocation, splitPath } from "./router.ts";
 import { escapeAttr } from "./ssr-render/html.ts";
@@ -54,12 +58,17 @@ export type RenderToStringOptions = {
   /** The nonce the page's Content-Security-Policy has for the `<style>` in the `html`. */
   nonce?: string;
   routing?: RoutingImpl;
+  /**
+   * The server a request goes to whose URL names none, such as `"https://example.com"`: a page is
+   * at one, and a server render at none.
+   */
+  origin?: string;
   /** Host capability providers — same shape as `MountOptions.providers`. */
   providers?: Record<string, CapabilityProvider>;
   /**
-   * Handed the bootstrap episode whole, with what each effect was given and answered, for a log the
-   * server keeps: `kumiki replay` runs it again. It is not for the page, whose `snapshot` leaves
-   * those values out.
+   * Handed each episode of the render whole, with what each effect was given and answered, for a
+   * log the server keeps: `kumiki replay` runs it again. It is not for the page, whose `snapshot`
+   * leaves those values out.
    */
   onEpisode?: (episode: Episode) => void;
   /** Test seam — wall-clock by default. */
@@ -69,11 +78,16 @@ export type RenderToStringOptions = {
 };
 
 export type RenderedSnapshot = {
-  kumiki: 1;
+  kumiki: 2;
   route: string;
   slots: SsrSnapshot;
   /** The `app.init` chain, its effects' values {@link Episode.withheld}. */
   bootstrap: Episode;
+  /**
+   * One for each reducer on the `route.enter` of `route` that ran here, and so not in a page at that
+   * URL, {@link Episode.withheld} as `bootstrap` is.
+   */
+  entered: Episode[];
   renderedAt: number;
 };
 
@@ -171,23 +185,40 @@ export async function renderToString(
   if (options.idGen) loggerOpts.idGen = options.idGen;
   const logger = createEpisodeLogger(loggerOpts);
 
+  const request = requestsFrom(app, options.origin);
   const caps: CapabilityRegistry = {
     has: (cap: string) => app.caps.includes(cap),
-    provider: (cap: string) => options.providers?.[cap],
+    provider: (cap: string) => options.providers?.[cap] ?? request(cap),
   };
-
-  const left: LeftToThePage = { emits: [], ids: new Set() };
+  const pass: ServerPass = { app, live, caps, logger, leftIds: new Set(), once: new Set() };
+  const left: DeferredEmit[] = [];
+  const enteredLeft: DeferredEmit[][] = [];
 
   try {
     logger.beginTrigger({ kind: "ssr.hydrate", target: servedPath });
-    await Promise.all(
-      app.init.map(async (entry) => {
-        if ("thrown" in entry) return reportInitThrow(entry.effect, entry.thrown, logger);
-        for (const emit of deferToThePage(app, [entry], caps, left)) {
-          await dispatchEmit(app, live, emit, caps, logger, left);
-        }
-      }),
-    );
+    const running: Promise<void>[] = [];
+    for (const entry of app.init) {
+      if ("thrown" in entry) reportInitThrow(entry.effect, entry.thrown, logger);
+      else running.push(...launch(pass, [entry], left));
+    }
+    // As on a page, where the results of `app.init` come after the route is entered, and a move it
+    // makes before.
+    const moves = app.init.some(({ effect }) => leavesTheRoute(app, effect));
+    for (const { reducer, name } of moves ? [] : reducersOnRoute(app, "enter", parsedRoute)) {
+      const payload = { $route: parsedRoute };
+      const run = withEnvRecord(() => reducer.apply(live, payload));
+      if (run.ok && keptFromThePage(run.value, live, app.slots)) break;
+      const emits: DeferredEmit[] = [];
+      enteredLeft.push(emits);
+      logger.beginTrigger({ kind: "lifecycle", target: name, payload });
+      const dirty: string[] = [];
+      const followUps = takeRun(reducer, run, payload, pass, dirty);
+      running.push(...launch(pass, followUps, emits));
+      if (dirty.length > 0) logger.recordSignalUpdate(dirty);
+      logger.endTrigger();
+      if (followUps.some(({ effect }) => leavesTheRoute(app, effect))) break;
+    }
+    await Promise.all(running);
     // Before `endTrigger`: the render is the bootstrap chain's last step, so a
     // panic an `error-boundary` catches in it lands on that episode.
     const { html, title } = withRenderingApp(
@@ -204,21 +235,16 @@ export async function renderToString(
           };
         }),
     );
-    if (left.emits.length > 0) logger.recordDeferred(left.emits);
     logger.endTrigger();
 
-    const list = logger.list();
-    const recorded = list[list.length - 1];
-    if (!recorded) {
+    const episodes = logger.list();
+    const [bootstrap, ...entered] = episodes.map((recorded, i) =>
+      servedEpisode(recorded, (i === 0 ? left : enteredLeft[i - 1]) ?? []),
+    );
+    if (!bootstrap) {
       throw new Error("renderToString: bootstrap episode was not committed (in-flight effects?)");
     }
-    options.onEpisode?.(recorded);
-    // The page runs a deferred effect, so it is served the arguments themselves.
-    const bootstrap = withheldEpisode(
-      recorded.deferred
-        ? { ...recorded, deferred: left.emits.map((d, i) => served(d, recorded.deferred?.[i])) }
-        : recorded,
-    );
+    for (const episode of episodes) options.onEpisode?.(episode);
 
     // An assigning loop would drop a slot named "__proto__".
     const slots: SsrSnapshot = Object.fromEntries(
@@ -228,10 +254,11 @@ export async function renderToString(
     );
 
     const snapshot: RenderedSnapshot = {
-      kumiki: 1,
+      kumiki: 2,
       route: servedPath,
       slots,
       bootstrap,
+      entered,
       renderedAt: now(),
     };
     return { html, title, snapshot, bootstrapEpisode: bootstrap };
@@ -272,8 +299,51 @@ function styleToString(
   return `<style${nonce ? ` nonce="${escapeAttr(nonce)}"` : ""}${name}>${css}</style>`;
 }
 
-/** What a render leaves to the page that hydrates it, and the ids its reducers kept of these emits. */
-type LeftToThePage = { readonly emits: DeferredEmit[]; readonly ids: Set<string> };
+/** What answers an HTTP request here when no provider does: the runtime's own, at `origin`. */
+function requestsFrom(
+  app: AppShape,
+  origin: string | undefined,
+): (cap: string) => CapabilityProvider | undefined {
+  if (origin !== undefined && !isWebOrigin(origin)) {
+    throw new TypeError(
+      `renderToString: origin is ${JSON.stringify(origin)}, not an address such as "https://example.com"`,
+    );
+  }
+  return (cap) => {
+    if (!cap.startsWith("http.") || cap === "http.cancel") return undefined;
+    const method = cap.slice("http.".length).toUpperCase();
+    return (input, _caps, signal) => httpFetch(method, input, app.http, signal, origin);
+  };
+}
+
+function isWebOrigin(origin: string): boolean {
+  try {
+    return /^https?:$/.test(new URL(origin).protocol);
+  } catch {
+    return false;
+  }
+}
+
+/** What one render runs the app's effects with. */
+type ServerPass = {
+  readonly app: AppShape;
+  readonly live: Record<string, unknown>;
+  readonly caps: CapabilityRegistry;
+  readonly logger: EpisodeLogger;
+  /** The ids its reducers kept of the emits left to the page. */
+  readonly leftIds: Set<string>;
+  /** The effects of `policy=once` it has run. */
+  readonly once: Set<string>;
+};
+
+/** `recorded` as the page is served it. The page runs what was `left`, so it has the arguments. */
+function servedEpisode(recorded: Episode, left: readonly DeferredEmit[]): Episode {
+  return withheldEpisode(
+    recorded.deferred
+      ? { ...recorded, deferred: left.map((emit, i) => served(emit, recorded.deferred?.[i])) }
+      : recorded,
+  );
+}
 
 /** `emit` as a page is given it to run, `logged` being the same as the server's log keeps it. */
 function served(emit: DeferredEmit, logged: DeferredEmit | undefined): DeferredEmit {
@@ -281,56 +351,78 @@ function served(emit: DeferredEmit, logged: DeferredEmit | undefined): DeferredE
   return volatile.length > 0 ? { ...emit, volatile } : emit;
 }
 
+/** What one run of a reducer writes and emits. */
+type Batch = ReturnType<ReducerSpec["apply"]>;
+
+/** Whether `run` gives a `volatile` slot a value the page does not start with, and is not sent. */
+function keptFromThePage(
+  run: Batch,
+  live: Record<string, unknown>,
+  slots: AppShape["slots"],
+): boolean {
+  return Object.entries(run.slots).some(
+    ([name, value]) => slots[name]?.volatile && !valueEqual(value, live[name]),
+  );
+}
+
+/** Whether `effect` takes the app to another route, which ends the entry of this one. */
+const leavesTheRoute = (app: AppShape, effect: string): boolean =>
+  (effect === "navigate" || effect === "navigate-replace") && leftToThePage(app.effects, effect);
+
 /**
- * Move the effects of the batch `emits` that act on a page into `left`, and return the rest for
- * this pass to run: a standard effect, which this pass does not install, one of the app's own whose
- * capability only a page can answer, unless the server was given a provider for it, and a cancel of
- * one of these. Each waits for the page that hydrates this render. Taking a whole batch's at once
- * keeps them ahead of any its results emit, as a mount dispatches the batch before a result of it
- * arrives.
+ * Starts the effects of the batch `emits` but those that only a page can answer, which go into
+ * `left` for the page that hydrates this render: a standard effect, which this pass does not
+ * install, one of the app's own whose capability nothing answers here, and a cancel of one of
+ * these. Taking a whole batch's at once keeps them ahead of any its results emit, as a mount
+ * dispatches the batch before a result of it arrives.
  */
-function deferToThePage(
-  app: AppShape,
+function launch(
+  pass: ServerPass,
   emits: readonly EmitSpec[],
-  caps: CapabilityRegistry,
-  left: LeftToThePage,
-): EmitSpec[] {
+  left: DeferredEmit[],
+): Promise<void>[] {
+  const { app, caps, leftIds } = pass;
   const waits = ({ effect, args }: EmitSpec): boolean => {
     if (leftToThePage(app.effects, effect)) return true;
     const cap = own(app.effects, effect)?.cap;
     if (cap === undefined) return false;
-    if (cap === "http.cancel") return left.ids.has(args[0] as string);
-    return needsThePage(cap) && !caps.provider(cap);
+    if (cap === "http.cancel") return leftIds.has(args[0] as string);
+    return needsThePage(cap) && caps.has(cap) && !caps.provider(cap);
   };
   const kept: EmitSpec[] = [];
   for (const emit of emits) {
-    if (waits(emit)) leaveToThePage(app, emit, left);
+    if (waits(emit)) leaveToThePage(pass, emit, left);
     else kept.push(emit);
   }
-  return kept;
+  return kept.map((emit) => dispatchEmit(pass, emit, left));
 }
 
-function leaveToThePage(app: AppShape, { effect, args, id }: EmitSpec, left: LeftToThePage): void {
-  if (id !== undefined) left.ids.add(id);
+/** `token` names the effect that is left where it had already started. */
+function leaveToThePage(
+  { app, logger, leftIds }: ServerPass,
+  { effect, args, id }: EmitSpec,
+  left: DeferredEmit[],
+  token?: string,
+): void {
+  if (id !== undefined) leftIds.add(id);
   // Under `latest` and `latest-per-key` the page has the id from the policy.
   const byPolicy = own(app.effects, effect)?.policy?.kind.startsWith("latest");
-  left.emits.push({ effect, args, ...(id === undefined || byPolicy ? {} : { id }) });
+  if (left.length === 0) logger.recordDeferred(left, token);
+  left.push({ effect, args, ...(id === undefined || byPolicy ? {} : { id }) });
 }
 
-async function dispatchEmit(
-  app: AppShape,
-  live: Record<string, unknown>,
-  emit: EmitSpec,
-  caps: CapabilityRegistry,
-  logger: EpisodeLogger,
-  left: LeftToThePage,
-): Promise<void> {
-  const effect = Object.hasOwn(app.effects, emit.effect) ? app.effects[emit.effect] : undefined;
+async function dispatchEmit(pass: ServerPass, emit: EmitSpec, left: DeferredEmit[]): Promise<void> {
+  const { app, live, caps, logger } = pass;
+  const effect = own(app.effects, emit.effect);
   if (!effect) {
     // No effect-start / effect-cancel pair, unlike a refused capability: with no effect there is
     // nothing to start, and the live dispatcher records the panic step alone too.
     logger.recordPanic(reportRefusedEmit(emit.effect, { category: "effect" }));
     return;
+  }
+  if (effect.policy?.kind === "once") {
+    if (pass.once.has(emit.effect)) return;
+    pass.once.add(emit.effect);
   }
   const input = emit.args[0];
   if (isGatedCap(effect.cap) && !caps.has(effect.cap)) {
@@ -347,42 +439,42 @@ async function dispatchEmit(
   const result = await runEffect(effect, input, caps, new AbortController().signal);
   if (result.kind === "err" && app.http?.renewal?.needed(effect, result.value)) {
     // What renews a sign-in is the page's: the server's answer to it would not reach the browser.
-    leaveToThePage(app, emit, left);
+    leaveToThePage(pass, emit, left, token);
     logger.cancelPendingEffect(token, emit.effect);
     return;
   }
   const exitScope = logger.recordEffectEnd(token, emit.effect, result.kind, result.value);
+  let started: Promise<void>[] = [];
   try {
     const dirty: string[] = [];
     const followUps: EmitSpec[] = [];
     const reached = reducersReached(app, emit.effect, result.kind, result.value);
     for (const r of reached) {
       const payload = resultPayload(r, { effect: emit.effect, value: result.value, input });
-      followUps.push(...applyReducerOnSsr(r, live, app.slots, payload, logger, dirty));
+      const run = withEnvRecord(() => r.apply(live, payload));
+      followUps.push(...takeRun(r, run, payload, pass, dirty));
     }
     // A reducer that panics or is refused still took the result, as a mount counts it.
     if (result.kind === "err" && reached.length === 0) {
       reportUnhandledEffectError(emit.effect, result.value);
     }
-    for (const nextEmit of deferToThePage(app, followUps, caps, left)) {
-      await dispatchEmit(app, live, nextEmit, caps, logger, left);
-    }
+    started = launch(pass, followUps, left);
     if (dirty.length > 0) logger.recordSignalUpdate(dirty);
   } finally {
+    // Closed before the follow-ups are waited for, as another episode's results come meanwhile.
     exitScope();
   }
+  await Promise.all(started);
 }
 
-/** Records `r`'s step and returns what it emitted: nothing when it panicked or its batch was refused. */
-function applyReducerOnSsr(
+/** Records the `outcome` of `r`'s step and returns what it emitted: nothing when it panicked or its batch was refused. */
+function takeRun(
   r: AppShape["reducers"][number],
-  live: Record<string, unknown>,
-  slotMetas: AppShape["slots"],
+  outcome: EnvScopeOutcome<Batch>,
   payload: Record<string, unknown>,
-  logger: EpisodeLogger,
+  { app: { slots: slotMetas }, live, logger }: ServerPass,
   dirtyAcc: string[],
 ): EmitSpec[] {
-  const outcome = withEnvRecord(() => r.apply(live, payload));
   const envReads = outcome.env.reads;
   if (!outcome.ok) {
     // Route SSR panics through the same panicInfo pipeline as the live path so stack + Error.cause survive into the bootstrap episode.

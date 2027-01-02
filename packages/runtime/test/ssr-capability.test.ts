@@ -18,9 +18,10 @@ type Built = {
   ran: string[];
 };
 
+/** The effect's own answer, or the provider's for a capability only a provider answers on a server. */
 function makeInvoke(cap: string, ran: string[], value: unknown): EffectSpec["invoke"] {
   return async (input, caps, signal) => {
-    const provider = caps.provider(cap);
+    const provider = cap.startsWith("http.") ? undefined : caps.provider(cap);
     if (provider) return await provider(input, caps, signal);
     ran.push(`${String(value)}:${String(input)}`);
     return { kind: "ok", value };
@@ -73,7 +74,7 @@ describe("the SSR pass gates an effect on its capability", () => {
   });
 
   it.each([
-    ["declared", "storage.write", ["storage.write"]],
+    ["declared", "http.post", ["http.post"]],
     ["a standard presentation effect's empty", "", []],
   ])("invokes one whose capability is %s", async (_what, cap, declared) => {
     const { app, ran } = makeApp(cap, declared);
@@ -110,11 +111,11 @@ describe("the SSR pass gates an effect on its capability", () => {
   });
 
   it("gates a follow-up emit a reducer produces, not only an init one", async () => {
-    const { app, ran } = makeApp("storage.write", ["storage.write"]);
+    const { app, ran } = makeApp("http.post", ["http.post"]);
     app.effects.audit = {
       name: "audit",
-      cap: "http.post",
-      invoke: makeInvoke("http.post", ran, "audited"),
+      cap: "http.put",
+      invoke: makeInvoke("http.put", ran, "audited"),
     };
     const onSaved = app.reducers[0];
     if (!onSaved) throw new Error("fixture lost its reducer");
@@ -127,16 +128,16 @@ describe("the SSR pass gates an effect on its capability", () => {
 
     expect(ran).toEqual(["stored:draft"]);
     expect(errors).toEqual([
-      `[kumiki] panic in effect "audit": capability "http.post" is not declared in app.caps`,
+      `[kumiki] panic in effect "audit": capability "http.put" is not declared in app.caps`,
     ]);
   });
 
   it("leaves a declared sibling in the same init alone", async () => {
-    const { app, ran } = makeApp("storage.write", ["storage.read"]);
+    const { app, ran } = makeApp("http.post", ["http.get"]);
     app.effects.ping = {
       name: "ping",
-      cap: "storage.read",
-      invoke: makeInvoke("storage.read", ran, "pinged"),
+      cap: "http.get",
+      invoke: makeInvoke("http.get", ran, "pinged"),
     };
     app.init.push({ effect: "ping", args: ["hello"] });
 
@@ -204,7 +205,7 @@ describe("the bootstrap episode records the skip", () => {
   });
 
   it("leaves a declared effect's chain intact", async () => {
-    const { app } = makeApp("storage.write", ["storage.write"]);
+    const { app } = makeApp("http.post", ["http.post"]);
 
     const { bootstrapEpisode } = await renderToString(app);
 

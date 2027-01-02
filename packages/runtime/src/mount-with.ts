@@ -46,11 +46,12 @@ export function mountWith(
 
 /** `options` for a mount that takes over the markup `rendered` was served with. */
 export function hydratedWith(rendered: Rendered, options: MountOptions): MountOptions {
-  if (rendered?.snapshot?.kumiki !== 1) return { ...options, served: true };
+  if (rendered?.snapshot?.kumiki !== 2) return { ...options, served: true };
   return {
     ...options,
     ssrSnapshot: rendered.snapshot.slots,
     bootstrapEpisode: rendered.bootstrapEpisode,
+    enteredEpisodes: rendered.snapshot.entered,
     hydrate: true,
   };
 }

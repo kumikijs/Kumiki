@@ -133,12 +133,12 @@ export type Episode = {
   steps: EpisodeStep[];
   status: EpisodeStatus;
   /**
-   * On an `ssr.hydrate` bootstrap only: the effects its chain emitted that act on a page, in order.
-   * The server pass runs none of them, so the page that hydrates it does.
+   * On an episode of a server render only: the effects its chain emitted that only a page answers,
+   * in order. The server pass runs none of them, so the page that hydrates it does.
    */
   deferred?: DeferredEmit[];
   /**
-   * On the copy of an `ssr.hydrate` bootstrap a page is served only: what each effect was given and
+   * On the copy of such an episode that a page is served only: what each effect was given and
    * answered, what a reducer read from its environment, and where a panic was thrown are left out.
    */
   withheld?: true;
@@ -341,8 +341,11 @@ export type EpisodeLogger = {
    * token is ignored. What committing the episode throws goes on to the caller.
    */
   cancelPendingEffect(token: string, name: string): void;
-  /** Put on the open episode the emits the server pass leaves to the page ({@link Episode.deferred}). */
-  recordDeferred(emits: DeferredEmit[]): void;
+  /**
+   * Put on the episode that claimed the request `token` names, or on the open one, the emits the
+   * server pass leaves to the page ({@link Episode.deferred}): those in `emits` as it commits.
+   */
+  recordDeferred(emits: DeferredEmit[], token?: string): void;
   /** Append a `{kind: "signal-update", ...}` step to the open episode. */
   recordSignalUpdate(dirtySlots: string[], bindsUpdated?: string[]): void;
   recordPanic(info: PanicReport, token?: string): string | undefined;
@@ -722,8 +725,8 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
         settle(ep);
       }
     },
-    recordDeferred(emits) {
-      const ep = topEpisode();
+    recordDeferred(emits, token) {
+      const ep = (token !== undefined ? inflight.get(token) : undefined) ?? topEpisode();
       if (ep) ep.deferred = emits;
     },
     recordSignalUpdate(dirtySlots, bindsUpdated) {

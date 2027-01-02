@@ -77,6 +77,8 @@ export async function httpFetch(
   input: unknown,
   httpCfg?: HttpCfg,
   externalSignal?: AbortSignal,
+  /** What a URL that names no server is at, where there is no page to say. */
+  origin?: string,
 ): Promise<EffectResult> {
   const x = input as RequestTarget & {
     headers?: Record<string, string>;
@@ -88,13 +90,13 @@ export async function httpFetch(
   // way.
   let url: string;
   try {
-    url = requestUrl(x, base);
+    url = reachable(requestUrl(x, base), origin);
   } catch (e) {
     return { kind: "err", value: httpError(0, errorText(e)), final: true };
   }
   // The program's own headers stay on the base's origin, or the page's where there is no base.
   // `credentials` without a base go everywhere: a cookie is only ever sent to its own origin.
-  const own = sameOrigin(url, base);
+  const own = sameOrigin(url, base, origin);
   if (!own && base === "" && httpCfg?.headers) warnWithheld(httpCfg, url);
   // A `Decoder.Response` holds the decoder of the body.
   const whole = (x.decode as { response?: unknown } | null | undefined)?.response;
@@ -332,6 +334,18 @@ function joinBase(base: string, url: string): string {
   return url.startsWith("/") ? trimmed + url : `${trimmed}/${url}`;
 }
 
+const NO_PAGE = "http://page.invalid/";
+
+/** `url` as `fetch` takes it: whole where `origin` is what it is at, and as it is in a page. */
+function reachable(url: string, origin: string | undefined): string {
+  if (origin !== undefined) return new URL(url, origin).href;
+  if (globalThis.location !== undefined || URL.canParse(url)) return url;
+  throw new Error(
+    `${shownResult(url)} names no server, and there is no page to be at one — give renderToString ` +
+      'an origin, such as "https://example.com", or set app.http.base-url',
+  );
+}
+
 /** `href` where it is a page's a url can be relative to, which `about:srcdoc` is not. */
 const webPage = (href?: string): string | undefined =>
   href !== undefined && /^https?:/i.test(href) ? href : undefined;
@@ -339,14 +353,15 @@ const webPage = (href?: string): string | undefined =>
 /**
  * Whether `url` is on the origin `base` names, or on the page's where it names none. `fetch` reads
  * a relative url against the document's base URL, which `<base href>` can put on another origin
- * than the page's. With no page, as on a server, both are read against an origin no url can name.
+ * than the page's. With no page, as on a server, both are read against `server`, or an origin no url
+ * can name.
  */
-function sameOrigin(url: string, base: string): boolean {
+function sameOrigin(url: string, base: string, server?: string): boolean {
   const { document, location, origin }: Partial<Pick<Window, "document" | "location" | "origin">> =
     globalThis;
-  const readAgainst = webPage(document?.baseURI ?? location?.href) ?? "http://page.invalid/";
+  const readAgainst = server ?? webPage(document?.baseURI ?? location?.href) ?? NO_PAGE;
   // A sandboxed frame has no origin, and its `about:srcdoc` has its parent's base URL.
-  const page = webPage(location?.href) ?? webPage(origin) ?? readAgainst;
+  const page = server ?? webPage(location?.href) ?? webPage(origin) ?? readAgainst;
   try {
     const own = new URL(leavesOrigin(base) ? base : page, readAgainst);
     return new URL(url, readAgainst).origin === own.origin;

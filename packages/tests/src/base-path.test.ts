@@ -312,7 +312,7 @@ app Widget
   ])("is rendered for that page on the server, %s", async (_, options) => {
     const app = await loadSource(WIDGET);
     const { html } = await renderToString(app, { route: "/pricing", base: BASE, ...options });
-    expect(html).toContain("at /, entered 0, failed nothing");
+    expect(html).toContain("at /, entered 1, failed nothing");
   });
 });
 

@@ -1,5 +1,5 @@
 import { type EffectResult, httpFetch, requestUrl } from "@kumikijs/runtime";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type FetchCall = { url: string; init: RequestInit };
 
@@ -607,13 +607,49 @@ describe("httpFetch global headers and credentials", () => {
     });
   });
 
-  it("sends the headers only with a relative url where there is no page, as on a server", async () => {
-    vi.stubGlobal("location", undefined);
-    vi.stubGlobal("document", undefined);
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const kept = { headers: { Authorization: "Bearer t" }, credentials: "include" };
-    expect(await carried("/items")).toEqual(kept);
-    expect(await carried("http://localhost/items")).toEqual({ ...kept, headers: {} });
+  describe("where there is no page, as on a server", () => {
+    beforeEach(() => {
+      vi.stubGlobal("location", undefined);
+      vi.stubGlobal("document", undefined);
+    });
+
+    it("sends a relative url to the origin it is given, and the headers with it", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const sent = vi.fn<typeof fetch>(async () => Response.json(null));
+      vi.stubGlobal("fetch", sent);
+      const cfg = { headers: () => ({ "X-App": "a" }) };
+      const to = (url: string) =>
+        httpFetch("GET", { url, decode: "json" }, cfg, undefined, "https://kumiki.example/x");
+      for (const url of ["/items?a=1", "items", "https://kumiki.example/b", "https://api.test/"]) {
+        await to(url);
+      }
+      const sentTo = sent.mock.calls.map(([url, init]) => [
+        url,
+        (init?.headers as Record<string, string>)["X-App"],
+      ]);
+      expect(sentTo).toEqual([
+        ["https://kumiki.example/items?a=1", "a"],
+        ["https://kumiki.example/items", "a"],
+        ["https://kumiki.example/b", "a"],
+        ["https://api.test/", undefined],
+      ]);
+    });
+
+    it("sends none without one, and names the option", async () => {
+      const sent = vi.fn<typeof fetch>();
+      vi.stubGlobal("fetch", sent);
+      expect(await httpFetch("GET", { url: "/items" })).toMatchObject({
+        kind: "err",
+        final: true,
+        value: {
+          status: 0,
+          message: expect.stringMatching(
+            /"\/items" names no server.*give renderToString an origin/,
+          ),
+        },
+      });
+      expect(sent).not.toHaveBeenCalled();
+    });
   });
 });
 

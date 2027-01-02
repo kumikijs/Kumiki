@@ -1,4 +1,4 @@
-import type { EpisodeLogger, PanicReport } from "../episode.ts";
+import type { Episode, EpisodeLogger, PanicReport } from "../episode.ts";
 import type { StartFailure } from "../navigation.ts";
 import { ensureBaseSheet } from "./base-sheet.ts";
 import {
@@ -73,6 +73,7 @@ const VIEW_REFUSED = [
   "hydrate",
   "ssrSnapshot",
   "bootstrapEpisode",
+  "enteredEpisodes",
   "styleRoot",
   "styleHost",
   "nonce",
@@ -152,6 +153,10 @@ function mountUnstartable(
     episodes: () => logger?.list() ?? [],
   };
 }
+
+/** The reducer a server's `route.enter` episode ran: the one its first step names, as it ran or panicked. */
+const enteredBy = ({ steps: [step] }: Episode): string | undefined =>
+  step?.kind === "reducer" || step?.kind === "panic" ? step.name : undefined;
 
 export function mountCore(
   app: AppShape,
@@ -743,8 +748,9 @@ export function mountCore(
     unresolved = navigation?.start();
     if (served) handEntries = options.keepEntries?.(app, target);
     let lastPanics: RenderPanicSink | undefined;
+    const entered = (bootstrap && options.enteredEpisodes) ?? [];
     if (bootstrap) {
-      episode?.ingestBootstrap(bootstrap);
+      for (const ep of [bootstrap, ...entered]) episode?.ingestBootstrap(ep);
       // No episode is open around the render that ends the mount. A fallback it rebuilds over the
       // served one names the bootstrap, which already holds that panic's step, so it records none.
       // One for another panic, as on a route the app has moved to since, does not name it.
@@ -766,9 +772,16 @@ export function mountCore(
         else anonTimers.push(handle);
       }
     }
-    if (navigation) navigation.enterInitial();
+    // The server entered the route of the URL it was asked for, which is not this page's where a
+    // `#` follows it, as no browser sends one.
+    const route = slotValues.route as ParsedRoute;
+    const isEntered = !routing || routing.href(route) === bootstrap?.trigger.target;
+    const done = isEntered ? entered : [];
+    effects?.resume(done.flatMap((ep) => ep.deferred ?? []));
+    const ran = new Set(done.flatMap((ep) => enteredBy(ep) ?? []));
+    if (navigation) navigation.enterInitial(ran);
     else if (app.routes && app.routes.length > 0) {
-      routeEvents?.fire("enter", slotValues.route as ParsedRoute, () => true);
+      routeEvents?.fire("enter", route, () => true, { done: ran });
     }
     autoFocus?.endMount();
     render(lastPanics);

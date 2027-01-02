@@ -39,7 +39,7 @@ type Rendered = Awaited<ReturnType<typeof serverRendered>>;
 
 /** `rendered` with its snapshot stamped `kumiki`, as a server on another version would send it. */
 function versioned(rendered: Rendered, kumiki: unknown): Rendered {
-  return { ...rendered, snapshot: { ...rendered.snapshot, kumiki: kumiki as 1 } };
+  return { ...rendered, snapshot: { ...rendered.snapshot, kumiki: kumiki as 2 } };
 }
 
 /** Starts `app` in `target`, which holds the markup `rendered` was served with. */
@@ -52,7 +52,7 @@ const starts: [string, Start][] = [
   ["hydrate with a snapshot of this version", (app, target, r) => hydrate(app, target, r)],
   [
     "hydrate with a snapshot of another version",
-    (app, target, r) => hydrate(app, target, versioned(r, 2)),
+    (app, target, r) => hydrate(app, target, versioned(r, 1)),
   ],
   [
     "a mount told the target is served markup",
@@ -303,8 +303,8 @@ describe("hydrate", () => {
   });
 
   it.each<[string, unknown]>([
-    ["a newer version", 2],
-    ["an older version", 0],
+    ["a newer version", 3],
+    ["an older version", 1],
     ["no version", undefined],
   ])("boots cold over the served markup of a snapshot with %s, leaving the client's tree alone in the target", async (_, kumiki) => {
     const app = makeApp();
@@ -340,7 +340,7 @@ describe("hydrate", () => {
     const rendered = await serverRendered(app);
     target.innerHTML = rendered.html;
 
-    const handle = hydrate(app, target, versioned(rendered, 2));
+    const handle = hydrate(app, target, versioned(rendered, 1));
     onTestFinished(() => handle.dispose());
 
     expect(counted).toEqual([1]);
@@ -356,7 +356,7 @@ describe("hydrate", () => {
     target.innerHTML = rendered.html;
     const served = target.firstElementChild;
 
-    const view = hydrate(app, target, versioned(rendered, 2));
+    const view = hydrate(app, target, versioned(rendered, 1));
     onTestFinished(() => view.dispose());
 
     expect(target.children.length).toBe(1);
@@ -376,7 +376,7 @@ describe("hydrate", () => {
       },
     ];
 
-    expect(thrownBy(() => hydrate(app, target, versioned(rendered, 2), { builtins }))).toBe(
+    expect(thrownBy(() => hydrate(app, target, versioned(rendered, 1), { builtins }))).toBe(
       NO_TOAST,
     );
     expect(target.innerHTML).toBe(served);

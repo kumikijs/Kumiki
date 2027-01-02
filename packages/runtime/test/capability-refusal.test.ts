@@ -37,12 +37,15 @@ import {
 type PanicInfo = ReturnType<typeof userPanicInfo>;
 
 /** The refused effect, and the `app.error` reducer that records the report. */
-function makeApp(declared: string[]): { app: AppShape; seen: PanicInfo[]; ran: string[] } {
+function makeApp(
+  declared: string[],
+  cap = "storage.write",
+): { app: AppShape; seen: PanicInfo[]; ran: string[] } {
   const ran: string[] = [];
   const seen: PanicInfo[] = [];
   const save: EffectSpec = {
     name: "save",
-    cap: "storage.write",
+    cap,
     invoke: async (input) => {
       ran.push(String(input));
       return { kind: "ok", value: "stored" };
@@ -559,7 +562,7 @@ describe("an emit naming no effect is reported to the log (SSR)", () => {
   });
 
   it("leaves the init emits beside it to run", async () => {
-    const { app, ran } = makeApp(["storage.write"]);
+    const { app, ran } = makeApp(["http.post"], "http.post");
     app.init = [TYPO, { effect: "save", args: ["draft"] }];
 
     const { snapshot } = await renderToString(app);
@@ -586,7 +589,7 @@ describe("an emit naming no effect is reported to the log (SSR)", () => {
   it("reports one a follow-up emits, and the bootstrap episode still commits", async () => {
     // The `.ok` reducer runs inside the effect's own scope, so the report lands there, before the
     // scope closes; with no start claimed for it, nothing is left pending.
-    const { app } = makeApp(["storage.write"]);
+    const { app } = makeApp(["http.post"], "http.post");
     app.reducers.push({
       name: "onSaved",
       event: { kind: "effect", effect: "save", outcome: "ok" },

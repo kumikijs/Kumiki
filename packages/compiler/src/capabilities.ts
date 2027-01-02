@@ -50,6 +50,7 @@ export function onlyHostAnswers(cap: string): boolean {
   return !HANDLED_CAPABILITIES.has(cap);
 }
 
+/** What the runtime answers with what only a page has, as no provider of a server's would. */
 const PAGE_CAPABILITIES: ReadonlySet<string> = new Set([
   "nav.push",
   "nav.replace",
@@ -60,9 +61,14 @@ const PAGE_CAPABILITIES: ReadonlySet<string> = new Set([
   "geo.read",
 ]);
 
-/** Whether the runtime answers `cap` with what only a page has, so a server render leaves it. */
+/** Whether an effect on `cap` has its results in a page alone, and none during a server render. */
 export function onlyPageAnswers(cap: string): boolean {
   return PAGE_CAPABILITIES.has(cap);
+}
+
+/** Whether a server render leaves `cap` to the page unless it has a provider: a request is all it makes. */
+export function leftToThePage(cap: string): boolean {
+  return !cap.startsWith("http.");
 }
 
 const text = primType("Text");

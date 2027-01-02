@@ -452,9 +452,15 @@ export type RouteEventHost = {
 export type RouteEvents = {
   /**
    * Runs the event's reducers for `route`'s chain while `current()` holds, dispatching what they
-   * emit for `move`, the move leaving `route`, so a dialog one of them opens can hold it.
+   * emit for `move`, the move leaving `route`, so a dialog one of them opens can hold it. Those
+   * named in `done` have run, on the server that rendered the page.
    */
-  fire(kind: "enter" | "leave", route: ParsedRoute, current: () => boolean, move?: object): void;
+  fire(
+    kind: "enter" | "leave",
+    route: ParsedRoute,
+    current: () => boolean,
+    options?: { move?: object; done?: ReadonlySet<string> | undefined },
+  ): void;
   /** Hands a render's panic to the `route.error` reducers of where the app is; false when it has none. */
   fireError(panic: RenderPanic): boolean;
   /** Whether `route.error` reducers are running: a render waits until they have. */
@@ -751,6 +757,8 @@ export type MountOptions = Partial<CoreParts> & {
   hostTileKinds?: readonly string[];
   ssrSnapshot?: SsrSnapshot;
   bootstrapEpisode?: Episode;
+  /** The `entered` of the server's snapshot. Without it, the page enters its route itself. */
+  enteredEpisodes?: readonly Episode[];
   hydrate?: boolean;
   /**
    * The target holds markup served for this app, such as `renderToString`'s `html`: the first

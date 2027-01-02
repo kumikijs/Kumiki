@@ -154,7 +154,7 @@ reducer preferred on=loadPrefs.ok(_, _) do= emit ${logged("third")}`,
 
   it("enter once the route that a result's reducer navigates to", async () => {
     const steps = {
-      hydrated: "began, left /, entered /dash, started.",
+      hydrated: "began, entered /, started, left /, entered /dash.",
       mounted: "began, started, entered /, left /, entered /dash.",
     };
     const src = withInit(

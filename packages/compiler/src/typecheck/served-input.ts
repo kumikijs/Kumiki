@@ -1,6 +1,11 @@
 import { unaliasType } from "../assignable.ts";
 import type { EffectDef, Expr, Pattern, ReducerDef, Statement, TypeExpr } from "../ast.ts";
-import { declaresNoInput, failsWithHttpError, onlyPageAnswers } from "../capabilities.ts";
+import {
+  declaresNoInput,
+  failsWithHttpError,
+  leftToThePage,
+  onlyPageAnswers,
+} from "../capabilities.ts";
 import { statusHandlersOf } from "../status-handlers.ts";
 import { fragmentArgument } from "../stdlib-members.ts";
 import type { KumikiError, SymbolTable } from "./context.ts";
@@ -17,7 +22,7 @@ const POSITIONALS: ReadonlySet<string> = new Set(["$1", "$2"]);
 
 /** W0231 for each effect a server render leaves to the page with a part of its input nothing reads. */
 export function unreadServedInputs(sym: SymbolTable): KumikiError[] {
-  return leftToThePage(sym).flatMap((eff) => {
+  return effectsServed(sym).flatMap((eff) => {
     // With no `map-request` the input is the request, and all of it is what the effect is asked.
     if (eff.mapRequest === undefined || declaresNoInput(eff.inType, sym)) return [];
     const unread = partsUnread(eff.inType, INPUT, inputReads(eff, sym), sym);
@@ -34,24 +39,26 @@ function unreadInput(eff: EffectDef, unread: readonly string[]): KumikiError {
     kind: "unread-input-served",
     severity: "warning",
     message:
-      `Effect "${eff.name}" runs only in the page, so a server render sends the page its whole ` +
+      `A server render leaves effect "${eff.name}" to the page, and sends it there with its whole ` +
       `input, where a visitor can read it, and nothing reads ${unread.join(", ")}. ${wayOut}`,
     pos: eff.inType.pos,
   };
 }
 
-/** The effects a server render emits, from `app.init` on, and does not run. */
-function leftToThePage(sym: SymbolTable): EffectDef[] {
+/** The effects a server render emits, from `app.init` and `route.enter` on, and may not run. */
+function effectsServed(sym: SymbolTable): EffectDef[] {
   const left: EffectDef[] = [];
   const emitted = new Set(sym.app?.init.flatMap((e) => (e.kind === "Call" ? [e.callee] : [])));
+  for (const { on, do: body } of sym.reducers.values()) {
+    if (on.kind !== "LifecycleEvent" || on.routePattern?.event !== "route.enter") continue;
+    for (const name of emittedEffects(body)) emitted.add(name);
+  }
   // The loop goes on to the names added to the set while it runs.
   for (const name of emitted) {
     const eff = sym.effects.get(name);
     if (eff === undefined) continue;
-    if (onlyPageAnswers(eff.cap)) {
-      left.push(eff);
-      continue;
-    }
+    if (leftToThePage(eff.cap)) left.push(eff);
+    if (onlyPageAnswers(eff.cap)) continue;
     for (const r of reducersOfResult(eff, sym)) {
       for (const next of emittedEffects(r.do)) emitted.add(next);
     }
