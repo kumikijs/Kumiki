@@ -788,6 +788,8 @@ union がそのタグを持つとき、ほかに報告するものは無い：`t
 >
 > `Expected <declared> but got a tuple of <n> item(s)`
 >
+> `Expected <type>, the type of the <branch | arm | item | key | value> before it, but got <type>: where no type is declared, <branches | arms | items | keys | values> share one`
+>
 > `Operator "<op>" expects a number but got <type>`
 >
 > `Operator "<op>" expects Bool but got <type>`
