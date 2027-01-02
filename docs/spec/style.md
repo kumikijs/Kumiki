@@ -298,7 +298,7 @@ grid(A, B, C, D) {
 }
 ```
 
-The keys are `base` plus the keys of theme.breakpoints (`sm`, `md`, `lg`, `xl`).
+The keys are `base` plus the keys of theme.breakpoints (`sm`, `md`, `lg`, `xl`). The value of any other is never used, and a key that no theme of the program has is [W0235](./errors.md#w0235-unknown-breakpoint-warning).
 
 Every shorthand ([§4.3.1](#_4-3-1-shorthand-properties)) takes one, as do `strike`, `bold` and `italic`, the props of a container ([§4.4.1](#_4-4-1-row-column)), a `grid`'s `cols` and `rows`, the sizing props ([§4.4.7](#_4-4-7-sizing)) and a `scroll`'s `max-height`, on a tile and in the block of a state ([§4.7](#_4-7-state-styles-hover-focus-etc)). The other props take one value: a `style` entry, which is CSS, and what a tile reads by itself and not as the style of its element, the `size` of an `icon` or a `spinner` and the `align` of an `overlay`. A map there is [E0201](./errors.md#e0201-type-mismatch).
 

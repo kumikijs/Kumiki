@@ -1924,6 +1924,20 @@ The props and their words are listed in [Standard Library §2.3.11](./stdlib.md#
 
 **Fix**: Write one of the words the message lists.
 
+### W0235 `unknown-breakpoint` (warning)
+
+A prop's value for each breakpoint has a key that is no breakpoint, so the value beside it is never used.
+
+> `"<key>" is no breakpoint, so "<prop>" never has its value: the keys are base / sm / md / lg / xl / …[; did you mean "<key>"?] (see docs/spec/style.md)`
+
+```kumiki invalid
+tile Home = grid(text("a"), text("b")) {cols: {base: 1, mdd: 2}}
+```
+
+The keys are `base`, the built-in breakpoints, and the `breakpoints` of every theme of the program, whichever it renders with ([Style §4.5](./style.md#_4-5-responsive)). A map that is computed is not reported.
+
+**Fix**: Write one of the keys the message lists, or declare the breakpoint in a theme: `theme Wide = {breakpoints: {wide: "1800px"}}`.
+
 ### W0224 `unknown-style-token` (warning)
 
 A style prop names a token that does not exist, and CSS has no value of that spelling there either, so the browser drops the declaration and the tile is rendered without it.

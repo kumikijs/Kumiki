@@ -298,7 +298,7 @@ grid(A, B, C, D) {
 }
 ```
 
-キーは `base` + theme.breakpoints のキー（`sm`, `md`, `lg`, `xl`）。
+キーは `base` + theme.breakpoints のキー（`sm`, `md`, `lg`, `xl`）。それ以外のキーの値は使われない。プログラムのどの theme にもないキーは [W0235](./errors.md#w0235-unknown-breakpoint-warning) になる。
 
 すべての短縮プロパティ（[§4.3.1](#_4-3-1-shorthand-properties)）が、このオブジェクトを取れる。`strike`・`bold`・`italic`、コンテナの props（[§4.4.1](#_4-4-1-row-column)）、`grid` の `cols` と `rows`、サイズの props（[§4.4.7](#_4-4-7-sizing)）、`scroll` の `max-height` も同じで、tile に直接書いても、状態のブロック（[§4.7](#_4-7-状態スタイル-hover-focus-etc)）の中に書いてもよい。それ以外は 1 つの値を取る。CSS である `style` の各項目と、要素のスタイルではなく tile 自身が読む prop、つまり `icon` と `spinner` の `size`、`overlay` の `align` である。そこに書くと [E0201](./errors.md#e0201-type-mismatch) になる。
 

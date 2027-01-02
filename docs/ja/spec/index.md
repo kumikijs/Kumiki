@@ -148,6 +148,7 @@ AI 編集の op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#_9-3-
 | [W0223](./errors.md#w0223-unfilled-path-param-warning) | `unfilled-path-param` | reducer / tile / effect | ルーティング |
 | [W0233](./errors.md#w0233-unmatched-path-warning) | `unmatched-path` | reducer / tile / effect / app | ルーティング |
 | [W0234](./errors.md#w0234-unknown-prop-value-warning) | `unknown-prop-value` | tile | 標準ライブラリ |
+| [W0235](./errors.md#w0235-unknown-breakpoint-warning) | `unknown-breakpoint` | tile | スタイル |
 | [W0224](./errors.md#w0224-unknown-style-token-warning) | `unknown-style-token` | tile | スタイル |
 | [W0226](./errors.md#w0226-required-radio-without-group-warning) | `required-radio-without-group` | tile | フォーム |
 | [E0301](./errors.md#e0301-missing-capability) | `missing-capability` | effect | 標準ライブラリ |

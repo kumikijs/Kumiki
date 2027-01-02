@@ -1881,6 +1881,20 @@ tile Home = column(text("a")) {align: "centre"}
 
 **修正**：メッセージが挙げる語のどれかを書く。
 
+### W0235 `unknown-breakpoint` (warning)
+
+ブレークポイントごとの値に、ブレークポイントでないキーがある。その値は使われない。
+
+> `"<key>" is no breakpoint, so "<prop>" never has its value: the keys are base / sm / md / lg / xl / …[; did you mean "<key>"?] (see docs/spec/style.md)`
+
+```kumiki invalid
+tile Home = grid(text("a"), text("b")) {cols: {base: 1, mdd: 2}}
+```
+
+キーは、`base`、組み込みのブレークポイント、そしてプログラムのすべての theme の `breakpoints` である。どの theme で描画するかにはよらない（[スタイル §4.5](./style.md#_4-5-responsive)）。計算されたマップは報告しない。
+
+**修正**：メッセージが挙げるキーのどれかを書くか、theme でブレークポイントを宣言する：`theme Wide = {breakpoints: {wide: "1800px"}}`。
+
 ### W0224 `unknown-style-token` (warning)
 
 スタイルの prop が存在しないトークンを名指し、CSS にもそこでその綴りの値がない。ブラウザはその宣言を捨て、タイルはそれなしで描画される。
