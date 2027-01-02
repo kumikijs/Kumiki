@@ -16,6 +16,7 @@ import {
 import * as vite from "vite";
 import {
   type Environment,
+  type EnvironmentModuleNode,
   normalizePath,
   type Plugin,
   type ResolvedConfig,
@@ -159,6 +160,10 @@ function importRules(
     preserveSymlinks: config.resolve.preserveSymlinks,
   };
 }
+
+/** Whether a page asked for the program `module` is of, and no compile of it has succeeded yet. */
+const hasNeverCompiled = ({ id, isSelfAccepting }: EnvironmentModuleNode): boolean =>
+  id !== null && kumikiFile(id) !== null && isSelfAccepting === undefined;
 
 /** Every module graph `server` keeps: one an environment, and one in all before Vite had environments. */
 function moduleGraphsOf(
@@ -398,10 +403,17 @@ export function kumiki(given: KumikiPluginOptions = {}): Plugin {
       }
     },
     hotUpdate({ file, modules }) {
+      const { moduleGraph, hot, config } = this.environment;
       const programs = programsOf(file).flatMap((dir) => [
-        ...(this.environment.moduleGraph.getModulesByFile(dir) ?? []),
+        ...(moduleGraph.getModulesByFile(dir) ?? []),
       ]);
-      return programs.length === 0 ? undefined : [...new Set([...modules, ...programs])];
+      const changed = [...new Set([...modules, ...programs])];
+      // Vite tells no page of a change to a module it has never had the code of. A page opened while
+      // the program did not compile stands on that error, and reloads at any update.
+      if (config.consumer === "client" && changed.some(hasNeverCompiled)) {
+        hot.send({ type: "update", updates: [] });
+      }
+      return programs.length === 0 ? undefined : changed;
     },
     async transform(code, id) {
       const { compiles, recompiles, config, options } = roleIn(this.environment);
