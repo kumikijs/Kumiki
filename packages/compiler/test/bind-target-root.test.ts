@@ -34,25 +34,24 @@ tile App = column(
   text("title=" + title))`);
     const reported = checkSource(source).map((d) => [d.code, d.kind, d.pos, d.message]);
     const tail = "a bind writes back to a slot or a path into one";
-    const see = "(see docs/spec/forms.md)";
     expect(reported).toEqual([
       [
         "E0229",
         "bind-target-not-slot",
         { line: 4, col: 31 },
-        `input(bind=…) cannot write to "$1": it is this tile's input, not a slot — ${tail}. Bind the slot by its name, or show $1 with value= and write the slot from a reducer ${see}`,
+        `input(bind=…) cannot write to "$1": it is this tile's input, not a slot — ${tail}. Bind the slot by its name, or show $1 with value= and write the slot from a reducer`,
       ],
       [
         "E0229",
         "bind-target-not-slot",
         { line: 6, col: 29 },
-        `input(bind=…) cannot write to "t": it is the variable of a for, not a slot — ${tail}. To edit a row, bind it through the slot by a Map key or an index the page holds (bind=rows[i].title), or show it with value= and update the list from a reducer ${see}`,
+        `input(bind=…) cannot write to "t": it is the variable of a for, not a slot — ${tail}. To edit a row, bind it through the slot by a Map key or an index the page holds (bind=rows[i].title), or show it with value= and update the list from a reducer`,
       ],
       [
         "E0229",
         "bind-target-not-slot",
         { line: 8, col: 14 },
-        `input(bind=…) cannot write to the text literal "title": a literal is a value, not a slot — ${tail}. Write the slot's name without quotes: bind=title ${see}`,
+        `input(bind=…) cannot write to the text literal "title": a literal is a value, not a slot — ${tail}. Write the slot's name without quotes: bind=title`,
       ],
     ]);
   });
@@ -127,7 +126,7 @@ tile App error-boundary = Fb = column(text("x"))`,
 
   it("sends a route bind to navigation", () => {
     expect(e0229("tile App = column(input(bind=route.path))").map((d) => d.message)).toEqual([
-      `input(bind=…) cannot write to "route": it is the route slot, which only navigation writes. Move it with link(to=…) or emit navigate(…) (see docs/spec/routing.md)`,
+      `input(bind=…) cannot write to "route": it is the route slot, which only navigation writes. Move it with link(to=…) or emit navigate(…)`,
     ]);
   });
 });

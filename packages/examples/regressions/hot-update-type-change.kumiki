@@ -1,5 +1,5 @@
 # Feature: a hot update in `kumiki dev` starts a slot whose type changed at its
-# initial value (spec/lifecycle.md, State on Hot Reload).
+# initial value.
 #
 # Active sets `filter` to `Active`, and the page names the filter. A value of
 # the old `Filter` may be no value of the new one: kept through a save that

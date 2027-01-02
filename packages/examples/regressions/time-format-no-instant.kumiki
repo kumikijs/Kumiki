@@ -1,4 +1,4 @@
-# Feature: `Time.format` reports a value that names no instant (spec/stdlib.md, Time).
+# Feature: `Time.format` reports a value that names no instant.
 #
 # `Decoder.Json` refuses text outside `Time.parse`'s grammar, but a `Time` can still reach
 # `format` as such text, as a host provider's or a scripted result can deliver it. `format`

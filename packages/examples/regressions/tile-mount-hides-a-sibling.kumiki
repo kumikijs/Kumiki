@@ -1,5 +1,5 @@
 # Feature: a `tile.mount` reducer that hides another tile the same render
-# showed (spec/lifecycle.md).
+# showed.
 #
 # The first render shows `Banner` and `Tip`, so it owes both their
 # `tile.mount` events, `Banner`'s first. `seeBanner` hides `Tip`, and its write

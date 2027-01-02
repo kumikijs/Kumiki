@@ -1,6 +1,5 @@
 // `HttpBody(T)` is the type of a request body, `Json` carrying the program's `T`, and
-// `IndexRange(K)` the range an `indexed-query` reads, over keys of the program's `K`. http.md
-// declares the standard effects' requests with both.
+// `IndexRange(K)` the range an `indexed-query` reads, over keys of the program's `K`.
 
 import { describe, expect, it } from "vitest";
 import { codesOf, locatedSummariesOf, posOf } from "./helpers/diagnostics.ts";
@@ -18,7 +17,7 @@ const HTTP_SEND = `{
 
 const QUERY = "{store: Text, index: Option(Text), range: Option(IndexRange(Int))}";
 
-/** The request records http.md declares with a body or a range, as written there. */
+/** The request records of docs/spec/http with a body or a range. */
 const DECLARED: [effect: string, cap: string, inType: string, out: string][] = [
   ["http-post", "http.post", HTTP_SEND, "Result(Text, HttpError)"],
   ["http-put", "http.put", HTTP_SEND, "Result(Text, HttpError)"],
@@ -27,7 +26,7 @@ const DECLARED: [effect: string, cap: string, inType: string, out: string][] = [
   ["indexed-query", "indexed.read", QUERY, "Result(List(Note), Text)"],
 ];
 
-/** An `http-post` declared as http.md declares it, emitted with `body`. */
+/** An effect on `http.post` whose input is its request, emitted with `body`. */
 const posted = (body: string): string =>
   withReducer(
     `${NOTE}
@@ -36,7 +35,7 @@ effect http-post cap=http.post in=${HTTP_SEND} out=Result(Text, HttpError)`,
     { caps: "http.post" },
   );
 
-/** An `indexed-query` declared as http.md declares it, emitted with `range`. */
+/** An effect on `indexed.query` whose input is its request, emitted with `range`. */
 const queried = (range: string): string =>
   withReducer(
     `${NOTE}
@@ -57,7 +56,7 @@ const VARIANTS = [
   "Empty",
 ];
 
-describe("the declarations http.md writes", () => {
+describe("the declarations of docs/spec/http", () => {
   it.each(DECLARED)("checks %s as written", (effect, cap, inType, out) => {
     const defs = `${NOTE}\neffect ${effect} cap=${cap} in=${inType} out=${out}\ntile App = text("x")`;
     expect(locatedSummariesOf(withApp(defs, { caps: cap }))).toEqual([]);

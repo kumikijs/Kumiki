@@ -16,7 +16,7 @@ Create a file named `counter.kumiki` and add to it step by step. Definitions can
 
 ## 1. Declare the state: `slot` {#slot}
 
-```kumiki fragment
+```kumiki part
 slot count : Int = 0
 ```
 
@@ -24,7 +24,7 @@ This declares a state named `count`, an integer that starts at `0`. All of an ap
 
 ## 2. Write the updates: `reducer` {#reducer}
 
-```kumiki fragment
+```kumiki part
 reducer inc   on=ui.click(IncBtn)   do= count := count + 1
 reducer reset on=ui.click(ResetBtn) do= count := 0
 ```
@@ -33,7 +33,7 @@ reducer reset on=ui.click(ResetBtn) do= count := 0
 
 ## 3. Assemble the screen: `tile` {#tile}
 
-```kumiki fragment
+```kumiki part
 tile IncBtn   = button(text="+1")
 tile ResetBtn = button(text="Reset")
 tile App      = column(
@@ -45,7 +45,7 @@ A `tile` is a part of the screen. `column` stacks its children and `row` puts th
 
 ## 4. Put it together: `app` {#app-layer}
 
-```kumiki fragment
+```kumiki part
 app Counter
     caps   = []
     routes = {"/" -> App}
@@ -71,7 +71,7 @@ Leave `kumiki dev` running, and each change below appears on the screen when you
 
 So far `count` can grow without end. Make a type for the integers from 0 to 5, and give the slot that type:
 
-```kumiki fragment
+```kumiki part
 type Count = Int where between(0, 5)
 
 slot count : Count = 0
@@ -79,7 +79,7 @@ slot count : Count = 0
 
 A value outside the range can no longer be written. Pressing `+1` at 5 cancels the whole update of `inc` and logs the reason to the console. To show that the button does nothing there, disable it:
 
-```kumiki fragment
+```kumiki part
 tile IncBtn = button(text="+1", disabled=count == 5)
 ```
 
@@ -87,14 +87,14 @@ tile IncBtn = button(text="+1", disabled=count == 5)
 
 Write the text for how many are left as a function:
 
-```kumiki fragment
+```kumiki part
 fn message(n: Int) -> Text =
     if n == 5 then "Full!" else (5 - n).show + " to go"
 ```
 
 The result of a `fn` depends only on its arguments. It cannot read a slot, so `App` passes `count` to it:
 
-```kumiki fragment
+```kumiki part
 tile App = column(
              heading("Count: " + count.show),
              text(message(count)),
@@ -105,7 +105,7 @@ tile App = column(
 
 Anything that reaches outside the app, such as the browser's storage, is declared as an `effect`. Make one to load and one to save:
 
-```kumiki fragment
+```kumiki part
 effect load cap=storage.read
             in=Unit
             out=Result(Option(Count), Text)
@@ -124,7 +124,7 @@ effect save cap=storage.write
 
 A reducer does not run an effect itself. It asks for one with `emit`, and the result arrives as an event for another reducer: `load.ok` on success, `load.err` on failure.
 
-```kumiki fragment
+```kumiki part
 reducer loaded on=load.ok($saved, _) do= count := $saved.get-or(0)
 reducer unread on=load.err($why, _)  do= count := 0
 reducer inc    on=ui.click(IncBtn)   do= count := count + 1
@@ -137,14 +137,14 @@ reducer reset  on=ui.click(ResetBtn) do= count := 0
 
 Last, give the app the permissions and the startup effect:
 
-```kumiki fragment
+```kumiki part
 app Counter
     caps   = [storage.read, storage.write]
     routes = {"/" -> App}
     init   = [load()]
 ```
 
-Using a permission that `caps` does not list is [E0301](../spec/errors.md#e0301-missing-capability). Count up, reload the page, and the number is still there.
+Using a permission that `caps` does not list is [E0301](../spec/errors/effects.md#e0301). Count up, reload the page, and the number is still there.
 
 ## The finished code
 

@@ -1,4 +1,4 @@
-# Feature (forms.md): `error(field=…)` steps through `.get` on a program's own
+# Feature: `error(field=…)` steps through `.get` on a program's own
 # union that reads as an `Option` or a `Result`, as it does through that type.
 # `reply` is a `ReplyTo`, whose `Some` holds an email address, and `cc` the
 # `Option` it reads as: each field's tile shows the failure at its own `.get`.

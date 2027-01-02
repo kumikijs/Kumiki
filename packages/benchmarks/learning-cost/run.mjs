@@ -20,10 +20,10 @@
 import {
   appendFileSync,
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -73,10 +73,7 @@ function toolsFor(track) {
 
 const tools = toolsFor(track);
 const { dir: ws, execute, read } = openWorkspace(`learning-cost-${basename(task)}-${label}`, tools);
-mkdirSync(join(ws, "spec"));
-for (const f of readdirSync(specDir).filter((f) => f.endsWith(".md"))) {
-  copyFileSync(join(specDir, f), join(ws, "spec", f));
-}
+cpSync(specDir, join(ws, "spec"), { recursive: true });
 copyFileSync(join(task, "task-spec.md"), join(ws, "task-spec.md"));
 if (changes) copyFileSync(base, join(ws, "app.kumiki"));
 
@@ -87,7 +84,7 @@ const prompt = [
   "",
   "/work holds:",
   "- task-spec.md: the task. Read it first.",
-  "- spec/: the Kumiki specification. language.md and stdlib.md are the core; read the others the task needs.",
+  "- spec/: the Kumiki specification. its chapters language/ and stdlib/ are the core, and language/program.md is the place to start; read the others the task needs.",
   ...(changes ? ["- app.kumiki: the program the task asks you to change."] : []),
   "",
   "Rules:",

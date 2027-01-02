@@ -1,5 +1,5 @@
 # Feature: a slot a host writes on a custom element before putting it in the
-# page holds, and the element shows it once it mounts (spec/runtime.md).
+# page holds, and the element shows it once it mounts.
 #
 # `volume` is a `Volume`, an `Int` from 0 to 11, and `label` is plain text.
 # louder and quieter step the volume.

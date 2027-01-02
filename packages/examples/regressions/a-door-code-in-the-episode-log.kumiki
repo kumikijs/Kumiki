@@ -1,4 +1,4 @@
-# Feature (runtime.md): what is typed into a field of a `volatile` slot stays out
+# Feature: what is typed into a field of a `volatile` slot stays out
 # of the episode log, whatever the field's `type` and whichever reducer hears it.
 #
 # The code is typed into an ordinary text field, so that nothing but the slot it

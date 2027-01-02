@@ -17,7 +17,7 @@ Run the skills from source, so they match the branch you are on:
 pnpm kumiki skills               # the skills, each with when to read it
 pnpm kumiki skills get author    # one of them
 pnpm kumiki explain E0201        # a diagnostic's entry
-pnpm kumiki spec language        # a spec document
+pnpm kumiki spec language/types  # a page of the spec
 ```
 
 ## A bug
@@ -39,7 +39,7 @@ pnpm kumiki spec language        # a spec document
    `features/README.md` and `README.ja.md`.
 4. If the change alters something a skill states — a diagnostic's fix, a CLI verb, a scenario
    field — update `packages/cli/src/skills/`. Diagnostic entries need no copy: `kumiki explain`
-   reads them from `docs/spec/errors.md`.
+   reads them from `docs/spec/errors/`.
 
 ## The skills users install
 

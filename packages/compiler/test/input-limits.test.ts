@@ -26,7 +26,7 @@ describe("a Time an input is limited by", () => {
     expect(pointedErrorsOf(page(input))).toEqual([
       {
         code: "E0201",
-        message: `input(${prop}=…) is a Time, which limits a field with type="date" / type="datetime-local" (see docs/spec/forms.md)`,
+        message: `input(${prop}=…) is a Time, which limits a field with type="date" / type="datetime-local"`,
         text,
       },
     ]);

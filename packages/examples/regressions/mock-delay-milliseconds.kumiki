@@ -1,4 +1,4 @@
-# Feature (testing.md): a test's `delay(ms, outcome)` mock stands for an
+# Feature: a test's `delay(ms, outcome)` mock stands for an
 # outcome that arrives `ms` milliseconds later, so `ms` is an `Int`: a literal
 # such as `250`, any `Int` expression, or a `Duration` such as `Duration.s(2)`
 # below, which is a count of milliseconds too. Time is virtual in a test, so the

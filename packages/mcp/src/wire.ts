@@ -16,7 +16,7 @@ import { CapabilityManifestError } from "@kumikijs/compiler/node";
 export type Diagnostic = JsonDiagnostic;
 
 export const DIAGNOSTIC_SHAPE =
-  'Each diagnostic is `{code, kind, message, line, col, severity}`, and in a program of several files also `file`, whose line `line` is; `severity` is `"error"` (the file fails `check`, and `build` too unless only a `strict*` toggle surfaced it) or `"warning"` (advisory: reported, but fails neither; docs/spec/errors.md). Some also carry one of the fields naming which repair applies (the one `kumiki_fix` decides by), set only where it applies: `unrendered` on E0129, `accessor` on E0218, `endedScope` or `laterScope` on E0103, `untaggedType` on E0116, `nearestSection` on E0714, `missingArms` on W0232, and `decoder` on W0236; branch on it rather than on the wording of the message. An E0103 may carry `namesInScope` too, the names bound where the undefined one is written.';
+  'Each diagnostic is `{code, kind, message, line, col, severity}`, and in a program of several files also `file`, whose line `line` is; `severity` is `"error"` (the file fails `check`, and `build` too unless only a `strict*` toggle surfaced it) or `"warning"` (advisory: reported, but fails neither). Some also carry one of the fields naming which repair applies (the one `kumiki_fix` decides by), set only where it applies: `unrendered` on E0129, `accessor` on E0218, `endedScope` or `laterScope` on E0103, `untaggedType` on E0116, `nearestSection` on E0714, `missingArms` on W0232, and `decoder` on W0236; branch on it rather than on the wording of the message. An E0103 may carry `namesInScope` too, the names bound where the undefined one is written.';
 
 export type ToolText = { content: { type: "text"; text: string }[] };
 

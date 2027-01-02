@@ -404,7 +404,7 @@ fn h(c: Bool, x: X, y: Y) -> Int = need((if c then y else x).z)`,
 describe("regular generics are compared as unfolding compares them", () => {
   run([
     [
-      "the recursive types of language.md",
+      "recursive types that apply themselves to their own parameter",
       `type Node  = {value: Int, next: Node}
 type Tree  = {children: List(Tree)}
 type Shape = Leaf | Branch(Shape, Shape)

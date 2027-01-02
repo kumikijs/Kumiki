@@ -37,7 +37,7 @@ const { dispose } = mount(createApp(), document.querySelector<HTMLElement>("#cou
 - `router: "memory"` runs the app without touching the address bar.
 - `dispose()` stops the app. Call it when the page takes the element away.
 
-[Runtime §10.8.1](../spec/runtime.md#_10-8-1-vite-plugin-kumikijs-vite) lists the plugin's options, and how to give a `.kumiki` import its types.
+[The Vite plugin](../spec/runtime/vite.md) lists the plugin's options, and how to give a `.kumiki` import its types.
 
 ## In Next.js
 
@@ -109,4 +109,4 @@ kumiki build widgets/counter.kumiki public/counter --module --bundle
 
 ## As a custom element
 
-`defineKumikiElement` registers the app as a tag. It mounts the app where the tag is, turns attributes into slots, and disposes the app with the element. See [Runtime §10.9.1](../spec/runtime.md#_10-9-1-web-component-embedding-definekumikielement).
+`defineKumikiElement` registers the app as a tag. It mounts the app where the tag is, turns attributes into slots, and disposes the app with the element. See [Custom elements](../spec/runtime/embedding.md#element).

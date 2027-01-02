@@ -1,7 +1,7 @@
 // Keyed reorder cost.
 //
 // Measures how many mounted children the runtime MOVES to produce a new order.
-// Matching children by key (docs/spec/runtime.md) says which old
+// Matching children by key says which old
 // element belongs to which new child; it does not by itself say how many of
 // them have to be touched. The reorder phase leaves the survivors whose old
 // positions already ascend where they are and inserts only the rest, so the

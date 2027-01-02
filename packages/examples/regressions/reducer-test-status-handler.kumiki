@@ -1,4 +1,4 @@
-# Feature (testing.md, http.md): a reducer-test delivers a mocked failure whose
+# Feature: a reducer-test delivers a mocked failure whose
 # status `app.http` routes to the reducer it names, as a mount does.
 #
 # `load` emits `fetchMe()`, and the test mocks it to fail with a 401. No

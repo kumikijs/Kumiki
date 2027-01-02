@@ -1,4 +1,4 @@
-# Feature (language.md): a `for` iterates a List, so an
+# Feature: a `for` iterates a List, so an
 # `Option(List(T))` is unwrapped before it is iterated — in a tile and in a
 # reducer alike.
 #

@@ -1,4 +1,4 @@
-# Feature (lifecycle.md): the `toast` effect's banner in a real browser. An
+# Feature: the `toast` effect's banner in a real browser. An
 # `info` toast goes after its kind's default of 3000ms, and an `error` toast
 # stays until it is dismissed. The page is twice the viewport's height, so a
 # banner that is not fixed to the viewport lands below the fold.

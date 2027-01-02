@@ -1,4 +1,4 @@
-# Feature (language.md): an event handler written as a named argument binds
+# Feature: an event handler written as a named argument binds
 # the reducer it names in each of its three spellings — `onClick=Bump`,
 # `onClick=Bump()` and `onClick=Bump {}` — whatever tile it is on. All three
 # are written on a user tile below, and the brace form on a builtin and on a

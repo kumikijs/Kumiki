@@ -1,5 +1,4 @@
-# Feature: a scenario's `{focus}` and `{blur}` land where a browser's would
-# (spec/testing.md, Scenario Execution).
+# Feature: a scenario's `{focus}` and `{blur}` land where a browser's would.
 #
 # A `check` renders a <label> around its <input>, and a `details` a <details>
 # around its <summary>. `[data-kumiki-tile='check']` and `#faq` match the

@@ -29,7 +29,7 @@ const errors = (select: string) =>
   pointedErrorsOf(source(select)).map((e) => [`${e.code} ${e.message}`, e.text]);
 
 const writes = (value: string, bound: string): string =>
-  `E0201 select(bind=…) writes the chosen option's value, which is ${value}, but the bound value is ${bound} (see docs/spec/forms.md)`;
+  `E0201 select(bind=…) writes the chosen option's value, which is ${value}, but the bound value is ${bound}`;
 
 const options = (...values: string[]): string =>
   `[${values.map((v) => `{label: "x", value: ${v}}`).join(", ")}]`;

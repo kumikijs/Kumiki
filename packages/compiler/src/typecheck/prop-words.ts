@@ -39,7 +39,7 @@ export function checkPropWords(
         code: "W0234",
         kind: "unknown-prop-value",
         severity: "warning",
-        message: `"${name}"${whose} takes no "${v.value}", but ${words.join(" / ")}${passed}${hint} (see docs/spec/stdlib.md)`,
+        message: `"${name}"${whose} takes no "${v.value}", but ${words.join(" / ")}${passed}${hint}`,
         pos: v.pos,
       });
     });

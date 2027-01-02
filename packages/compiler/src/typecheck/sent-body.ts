@@ -153,7 +153,7 @@ function undecidedJson(value: string, a: TypeExpr, b: TypeExpr, pos: Pos): Kumik
   return {
     code: "E0250",
     kind: "undecided-json",
-    message: `JSON writes ${value} one way for ${name(a)} and another for ${name(b)}, and nothing here says which it is: build it in a fn whose result type is the one meant (see docs/spec/http.md)`,
+    message: `JSON writes ${value} one way for ${name(a)} and another for ${name(b)}, and nothing here says which it is: build it in a fn whose result type is the one meant`,
     pos,
   };
 }

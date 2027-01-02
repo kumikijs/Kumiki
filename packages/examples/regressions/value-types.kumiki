@@ -2,7 +2,7 @@
 #
 # Everything below is the *accepted* form of a mistake that used to compile and
 # then misbehave at runtime. Each comment names the diagnostic the wrong form
-# produces (spec/errors.md E0201 / E0213 / E0214 / E0215 / E0216 / E0217).
+# produces (E0201 / E0213 / E0214 / E0215 / E0216 / E0217).
 
 type Status  = Idle | Loading | Done(Int)
 

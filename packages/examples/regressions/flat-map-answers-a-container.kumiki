@@ -1,5 +1,4 @@
-# Feature: a `flat-map` fragment answers the next Option or Result
-# (spec/stdlib.md).
+# Feature: a `flat-map` fragment answers the next Option or Result.
 #
 # On a `Some` / `Ok`, `flat-map` hands back what its fragment answers as it
 # is, so the fragment answers the receiver's own container: an `Option` over

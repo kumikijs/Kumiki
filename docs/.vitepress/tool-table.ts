@@ -40,7 +40,7 @@ function tableProblems(md: MarkdownRenderer, page: string, tools: RegisteredTool
 }
 
 /**
- * Each locale's `ai-edit.md` lists, in its tool table, one row per registered tool, naming every
+ * Each locale's `tools/mcp.md` lists, in its tool table, one row per registered tool, naming every
  * argument the tool takes and marking with `?` the ones a call may leave out.
  */
 export function toolTableProblems(
@@ -50,8 +50,8 @@ export function toolTableProblems(
   tools: RegisteredTool[],
 ): string[] {
   return specDirs(locales).flatMap((dir) =>
-    tableProblems(md, read(`${dir}/ai-edit.md`), tools).map(
-      (problem) => `${dir}/ai-edit.md: ${problem}`,
+    tableProblems(md, read(`${dir}/tools/mcp.md`), tools).map(
+      (problem) => `${dir}/tools/mcp.md: ${problem}`,
     ),
   );
 }

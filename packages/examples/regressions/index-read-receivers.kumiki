@@ -1,4 +1,4 @@
-# Feature (language.md): an index reads a List or a Map, and a value with no
+# Feature: an index reads a List or a Map, and a value with no
 # places is read by its own member.
 #
 #   word.slice(0, 1)         not word[0]

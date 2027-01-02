@@ -324,8 +324,7 @@ export function elementType(t: TypeExpr | null, env: TypeEnv): TypeExpr | null {
 /**
  * A tag a value was written as, with the types of its payloads: `Ok`, `Some([1, 2])`. Kept on the
  * `Option` / `Result` the checker reads such a value as when a union of the program's own
- * declares the same tag, since then the value is that union's too (language.md, Built-in Generic
- * Types).
+ * declares the same tag, since then the value is that union's too.
  */
 export type WrittenVariant = { readonly tag: string; readonly payloads: readonly TypeExpr[] };
 

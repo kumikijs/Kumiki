@@ -1,0 +1,117 @@
+# 4.3 Layout {#layout}
+
+How elements are arranged is decided by which [structural element](../stdlib/elements.md) holds them. This section defines the props for their spacing, alignment and size.
+
+| Arrangement | Elements |
+|---|---|
+| top to bottom | `column`, `stack`, `page`, `form` |
+| side by side | `row` |
+| in a grid | [`grid`](#grid) |
+| one over another | [`overlay`](#overlay) |
+
+## 4.3.1 Rows and Columns {#row-column}
+
+Style props decide how a `row` and a `column` lay out their children.
+
+```kumiki fragment
+tile Toolbar = row(
+    heading("Inbox"),
+    row(button(text="Refresh"), button(text="Delete")) {gap: "sm"}
+) {justify: "between", align: "center", gap: "md", wrap: true}
+```
+
+| Props | Value | Meaning |
+|---|---|---|
+| `gap` | a token of `spacing` or a length | The space between the children |
+| `align` | `"start"` `"center"` `"end"` `"stretch"` `"baseline"` | The alignment across the direction of the children |
+| `justify` | `"start"` `"center"` `"end"` `"between"` `"around"` `"evenly"` | How the room left along that direction is shared out |
+| `wrap` | `Bool` | `true` lets children that do not fit go to the next line |
+
+`align` and `justify` also take a value of the CSS `align-items` and `justify-content`, such as `"space-between"`.
+
+## 4.3.2 `grid` {#grid}
+
+A `grid` decides its columns and rows by `cols` and `rows`, and puts the children into them in order.
+
+```kumiki fragment
+tile Cards = grid(
+    card(text("Sales")), card(text("Visitors")), card(text("Stock"))
+) {cols: {base: 1, md: 3}, gap: "md"}
+
+tile Shell = grid(
+    box(text("Menu")), box(text("Content"))
+) {cols: ["240px", "1fr"], gap-x: "lg"}
+```
+
+| Value of `cols` and `rows` | Meaning |
+|---|---|
+| `Int` | The number of columns (rows) of the same size |
+| `List` | The size of each column (row). A text is a CSS size, and a number is a share of the room left |
+| `Text` | A value of the CSS `grid-template-columns` (`grid-template-rows`) |
+
+`gap`, `gap-x` and `gap-y` set the space between them.
+
+## 4.3.3 `overlay` {#overlay}
+
+An `overlay` shows its first child as usual and puts the others over it. The children on top do not change the size or the place of the first.
+
+```kumiki fragment
+slot saving : Bool = true
+
+tile Editor = overlay(
+    column(heading("Draft"), text("Body")),
+    when(saving, box(spinner()) {bg: "surface", pad: "sm"})
+) {align: "top-right"}
+```
+
+| `align` | Where the children on top go |
+|---|---|
+| `"center"` | the center (the default) |
+| `"top"`, `"bottom"`, `"left"`, `"right"` | the middle of that side |
+| `"top-left"`, `"top-right"`, `"bottom-left"`, `"bottom-right"` | that corner |
+
+- Where no child on top is drawn, the element below can be clicked. To keep clicks from it, put a `box` with `{w: "full", h: "full"}` on top.
+- For a dialog over the whole window, use a [`modal`](../stdlib/overlays.md).
+
+## 4.3.4 Size {#sizing}
+
+| Props | Meaning |
+|---|---|
+| `w`, `h` | The width and the height |
+| `min-w`, `min-h` | The least width and height |
+| `max-w`, `max-h` | The greatest width and height |
+| `aspect` | The ratio of width to height, such as `"16/9"` |
+
+| Value | Meaning |
+|---|---|
+| a number | px |
+| `"full"` | all of the container |
+| any other text | a CSS length, such as `"50vh"`, `"32rem"` or `"auto"` |
+
+- A size includes the padding and the border.
+- The tokens of `spacing` and the like do not work here.
+
+## 4.3.5 Values by Width {#responsive}
+
+A value written as `{base: …, md: …}` changes with the width of the window.
+
+```kumiki fragment
+tile Menu = row(link(to="/", text="Home")) {hidden: {base: true, md: false}}
+
+tile Layout = column(Menu, text("Content")) {
+    pad: {base: "sm", lg: "xl"},
+    gap: {base: "sm", md: "md"}
+}
+```
+
+| Key | Used at |
+|---|---|
+| `base` | widths below every other key |
+| `sm` `md` `lg` `xl`, and names added in [`breakpoints`](./theme.md#syntax) of the `theme` | that width and above. When several apply, the widest one is used |
+
+Any other key is [W0235](../errors/style.md#w0235).
+
+These props take such a value. Any other prop gives [E0201](../errors/types.md#e0201).
+
+- The [style props](./props.md#list), except `style`, the animation props, the `size` of an `icon` or a `spinner`, and the `align` of an `overlay`.
+- `cols` and `rows` of a `grid`, `max-height` of a `scroll`, and [`hidden`](../stdlib/props.md#behavior).

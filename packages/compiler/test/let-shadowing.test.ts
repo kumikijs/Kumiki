@@ -371,9 +371,9 @@ describe("an E0103 for a name read outside its scope names the scope", () => {
     "let-in": `${LET_IN}, or bind it with a "let" statement where both reads see it`,
     "let-in around both reads": `${LET_IN}, or bind it with one "let … in" around both reads`,
     "let-in in a tile": `${LET_IN}, or move both reads into a tile that declares "in=" and pass it the value`,
-    "let-in alone": `${LET_IN} (see`,
+    "let-in alone": `${LET_IN}`,
     "for-expr":
-      "in a tile's \"for\", and a name carries no value out of a loop: move the read into the loop's body (see",
+      "in a tile's \"for\", and a name carries no value out of a loop: move the read into the loop's body",
     "match-expr":
       'in an arm of a "match" expression, which ended before this read: move the read into that arm',
     "match-expr sibling":
@@ -387,9 +387,9 @@ describe("an E0103 for a name read outside its scope names the scope", () => {
       'by a "let … in": move the read into its body, or bind it with one "let … in" around both reads',
     "let-in later in a tile":
       'by a "let … in": move the read into its body, or move both reads into a tile that declares "in=" and pass it the value',
-    "let-in later alone": 'by a "let … in": move the read into its body (see',
-    "for-expr later": "in a tile's \"for\": move the read into the loop's body (see",
-    "match-expr later": 'in an arm of a "match" expression: move the read into that arm (see',
+    "let-in later alone": 'by a "let … in": move the read into its body',
+    "for-expr later": "in a tile's \"for\": move the read into the loop's body",
+    "match-expr later": 'in an arm of a "match" expression: move the read into that arm',
   } as const;
   type Hint = keyof typeof REPAIR;
   const hinted = (name: string, hint: Hint) => ({

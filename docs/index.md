@@ -27,7 +27,7 @@ features:
     linkText: Learn the 7 layers
   - title: Easy for AI to edit in parts
     details: Each definition is independent and references are explicit. The CLI and MCP server provide per-definition list / view / add / replace / fix.
-    link: /spec/ai-edit
+    link: /spec/tools/editing
     linkText: See how an AI edits
   - title: Measured ease of learning
     details: Measured on several AIs. From the spec alone, apps of 1,000 lines do what their task asks, and agents that run scenarios with the CLI pass every task.

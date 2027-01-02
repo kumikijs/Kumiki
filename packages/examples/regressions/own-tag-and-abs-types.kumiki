@@ -1,6 +1,6 @@
-# Feature (language.md, stdlib.md): where no type is declared, a variant is a
+# Feature: where no type is declared, a variant is a
 # value of the one union that declares its tag, and `abs`, `neg`, `min`, `max`
-# and `clamp` answer a number of the type stdlib.md gives them. A Map literal
+# and `clamp` answer a number of the type of their receiver. A Map literal
 # written in a tile declares no type, so its key type is what the checker
 # decides of its keys, and `.keys` reads each key back as a value of that type:
 # `{n.abs: "three"}.keys` is `[3]` and `{(Small): "s"}.keys` is `[Small]` (the

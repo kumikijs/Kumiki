@@ -1,5 +1,5 @@
 # Feature: `policy=once` discards an emit exactly when its input is `==` to
-# one already seen (spec/runtime.md).
+# one already seen.
 #
 # `sendPair` emits `record` twice in one body, with the same record written
 # with its fields in another order. `sendEdges` emits `mark` with an

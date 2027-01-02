@@ -1,0 +1,161 @@
+# 8.8 Scenarios {#scenario}
+
+A scenario is a JSON file that lists operations on an app and the results that are expected. `kumiki run` shows the app in an HTML document without a browser, and runs the list from the top.
+
+```json
+{
+  "steps": [
+    { "do": { "fill": "#draft", "value": "Milk" } },
+    {
+      "label": "add",
+      "do": { "click": "#add" },
+      "expect": { "state": { "draft": "" }, "domIncludes": "Milk", "noErrors": true }
+    }
+  ]
+}
+```
+
+This one types `Milk` in the element whose `id` is `draft`, presses the button `add`, and checks that the `slot` `draft` is empty and the page shows `Milk`.
+
+## 8.8.1 Format {#format}
+
+| Key | Required | Value |
+|---|---|---|
+| `steps` | yes | A list of [steps](#action), one or more |
+| `effects` | no | [Results of effects](#effects) |
+| `defaultEffect` | no | The result of an effect that is not in `effects`. `{"outcome": "ok"}` without it |
+
+A step is an object of these keys. It has `do`, `expect` or both.
+
+| Key | Value |
+|---|---|
+| `label` | A name that the output shows |
+| `do` | One [action](#action) |
+| `expect` | [What to check](#expect) after the action |
+
+The run does not start when the file has a key or a value that is not defined here.
+
+## 8.8.2 `do` {#action}
+
+An action is an object of one of these keys. `selector` is a CSS selector.
+
+| Action | What it does |
+|---|---|
+| `{"click": selector}` | Click the element |
+| `{"clickText": text}` | Click the button or link that shows the text |
+| `{"fill": selector, "value": text}` | Type in an `input`, a `textarea` or an `editable` |
+| `{"choose": selector, "value": text}` | Choose the option of a `select` whose label is the text |
+| `{"submit": selector}` | Submit the form that is, or contains, the element |
+| `{"key": selector, "value": key}` | Press a key in the element. The key is written as in [`$event.key`](../stdlib/events.md#payload), such as `"Enter"` |
+| `{"focus": selector}`, `{"blur": selector}` | Give the focus to the element, take it away |
+| `{"hover": selector}` | Put the pointer on the element |
+| `{"navigate": path}` | Move to the path |
+| `{"wait": milliseconds}` | Wait, up to 60000 |
+| `{"dispatch": name, "payload": record}` | Run a `reducer` directly. `payload` holds the [values of the event](../language/reducers.md#payload) and may be left out |
+
+After an action, it waits 20 milliseconds. To see the result of a `debounce`, a `retry` or a timer, use `wait`.
+
+### Actions That Cannot Run {#refusal}
+
+An action that cannot run fails its step.
+
+| Cause | Example of the message | Can be expected |
+|---|---|---|
+| The control is `disabled` | `click #save: <button> is disabled, so no user gesture reaches it` | yes |
+| The field is `readonly` | `fill #name="x": <input> is readonly, so it takes no typing` | yes |
+| The [validation](../forms/validation.md) of the form does not pass | `submit #form: the form held the submit back — the field bound to email fails its validation` | yes |
+| No element matches | `no element matching selector #ad` | no |
+| A `select` has no such option | `no option "Zed" in select #pick` | no |
+| The element is of another kind | `#box matched <div>, which holds no options to choose` | no |
+| The program has no such `reducer` | `no reducer named "ad" — did you mean "add"?` | no |
+
+To expect one, write a part of the message in `actionErrorIncludes`. A step that expects one fails when the action runs.
+
+```json
+{
+  "do": { "click": "#save" },
+  "expect": { "actionErrorIncludes": "is disabled" }
+}
+```
+
+## 8.8.3 `expect` {#expect}
+
+| Key | Value | Passes when |
+|---|---|---|
+| `state` | record | the [`slot` definitions have the values](#state) |
+| `domIncludes` | text or list of texts | the page shows every text |
+| `domExcludes` | text or list of texts | the page shows none of the texts |
+| `noErrors` | `true` | no error happened in the step |
+| `errorIncludes` | text or list of texts | each text is in an error that happened in the step |
+| `actionErrorIncludes` | text or list of texts | the action was [refused](#refusal), and the message contains each text |
+| `boundaryFired` | `true` or `false` | an [`error-boundary`](../lifecycle/errors.md#error-boundary) received a panic in the step (`true`), or did not (`false`) |
+
+- An error that happens in a step without `errorIncludes` fails the step, whether or not it has `noErrors`.
+- The text of the page includes that of a [`toast`](../stdlib/effects.md#toast) and of a [`confirm`](../stdlib/effects.md#confirm).
+
+### `state` {#state}
+
+A key of `state` is the name of a `slot`, or a path such as `"draft.title"`. Write values in this form.
+
+| Type | JSON |
+|---|---|
+| `Int` `Float` `Text` `Bool` | the same as in JSON |
+| record | an object. Only the fields that are written are compared |
+| `List` | an array |
+| `Map` | an object |
+| `Set` | an object whose keys are the elements, each with `true` |
+| union, `Option`, `Result` | an object with the name of the variant in `_tag`, and its values in `_0`, `_1`, …: `{"_tag": "Some", "_0": 3}` |
+| `Bytes` | Base64 text |
+
+## 8.8.4 `effects` {#effects}
+
+In a scenario, an `effect` of the program does not reach the outside of the app. `effects` gives each one a list of results, used from the start. The last one repeats. The [standard effects](../stdlib/effects.md), such as `toast`, run as in a browser when they are not in `effects`.
+
+```json
+{
+  "effects": {
+    "load-user": [
+      { "outcome": "err", "value": { "status": 503, "message": "busy", "body": { "_tag": "None" } } },
+      { "outcome": "ok", "value": { "id": 1, "name": "Alice" } }
+    ]
+  },
+  "steps": [{ "do": { "click": "#load" }, "expect": { "domIncludes": "Alice" } }]
+}
+```
+
+| Key | Value |
+|---|---|
+| `outcome` | `"ok"` or `"err"` |
+| `value` | The result or the error, written as in [`state`](#state) |
+
+## 8.8.5 `kumiki run` {#run}
+
+`kumiki run` takes a program and a scenario file, and prints the result of each step.
+
+```sh
+kumiki run app.kumiki app.scenario.json
+```
+
+The output is:
+
+```
+[ok] step 0: fill #draft="Milk"
+[FAIL] step 1 (add): click #add
+    assert: DOM should include "Milk"
+
+scenario FAILED
+```
+
+| Line | Meaning |
+|---|---|
+| `action failed` | The action [could not run](#refusal) |
+| `error` | An error happened in the app |
+| `assert` | An `expect` was not met |
+
+The exit code is 1 when a step fails. An error as the app ends is reported in a last step named `dispose`.
+
+| Option | Meaning |
+|---|---|
+| `--episode-log <file>` | Append what happened to a file as an [episode log](../runtime/episodes.md) |
+
+`kumiki_run_scenario` of the [MCP server](../tools/mcp.md) also returns, for each step, the `slot` definitions that changed and the effects that were emitted. It leaves out a [`volatile`](../language/slots.md#modifiers) `slot`.

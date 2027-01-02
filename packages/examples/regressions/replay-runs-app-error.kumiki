@@ -1,4 +1,4 @@
-# Feature (runtime.md, testing.md): replay tells the program's `app.error`
+# Feature: replay tells the program's `app.error`
 # reducers about a panic, as the run told them.
 #
 # Live, a reducer's panic rolls its writes back, and the runtime then runs each

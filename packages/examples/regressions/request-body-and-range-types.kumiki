@@ -1,6 +1,6 @@
-# Feature (http.md): `HttpBody(T)` and `IndexRange(K)` are standard-library
+# Feature: `HttpBody(T)` and `IndexRange(K)` are standard-library
 # types, so an effect's input can carry a request body and a query range,
-# declared as http.md declares `http-post` and `indexed-query`:
+# declared as the requests on `http.post` and `indexed.query` are:
 #
 #   body:  HttpBody(Note)            Json(Note) | Form(…) | Multipart(…)
 #                                    | Text(Text) | Bytes(Bytes) | Empty

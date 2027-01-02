@@ -1,4 +1,4 @@
-# Feature (stdlib.md): `Time` and `Duration` count milliseconds.
+# Feature: `Time` and `Duration` count milliseconds.
 #
 #   Time     : milliseconds since the Unix epoch
 #   Duration : nominal Int (milliseconds)

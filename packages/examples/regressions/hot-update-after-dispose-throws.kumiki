@@ -1,6 +1,6 @@
 # Feature: a hot update in `kumiki dev` mounts the new code even when
 # disposing the running app throws, and the dev panel's error overlay shows
-# what disposing threw (spec/runtime.md, Development Server).
+# what disposing threw.
 #
 # A click on Write sets `note` and emits `save`, which its `debounce(300ms)`
 # holds back, so the click's episode stays open until the save answers.

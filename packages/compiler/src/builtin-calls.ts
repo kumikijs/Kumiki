@@ -246,7 +246,7 @@ export function builtinParam(builtin: BuiltinCall, index: number): BuiltinParam 
 
 /**
  * Whether `callee` names a builtin codegen has a lowering for. A program's `fn` of the same name
- * takes its calls instead (Language §1.8.5), so this alone does not say which one a call reaches.
+ * takes its calls instead, so this alone does not say which one a call reaches.
  */
 export function isBuiltinCallee(callee: string): boolean {
   return builtinCall(callee) !== undefined;

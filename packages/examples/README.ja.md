@@ -55,4 +55,4 @@ pnpm kumiki smoke packages/examples/apps/01-counter/app.kumiki
 pnpm kumiki run packages/examples/apps/01-counter/app.kumiki packages/examples/apps/01-counter/scenario.json
 ```
 
-`check` と `build` が保証するのは構文・型・codegen までです。mount して操作に耐えるかを保証するのは `smoke` と `run` の役目です。詳しくは[検証階層](../../docs/ja/spec/testing.md)を参照してください。
+`check` と `build` が保証するのは構文・型・codegen までです。mount して操作に耐えるかを保証するのは `smoke` と `run` の役目です。詳しくは[テスト](../../docs/ja/spec/testing/tests.md)を参照してください。

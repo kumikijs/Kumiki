@@ -679,7 +679,7 @@ describe("the diagnostic wire shape", () => {
         error: {
           kind: "error",
           message: expect.stringMatching(
-            /^compile failed[^\n]*:\n[^\n]*\bW0212 [^\n]+\n[^\n]*\bE0103 [^\n]+$/,
+            /^compile failed[^\n]*:\n[^\n]*\bW0212 [^\n]+\n[^\n]*\bE0103 [^\n]+\n[^\n]*kumiki explain E0103$/,
           ),
         },
       });

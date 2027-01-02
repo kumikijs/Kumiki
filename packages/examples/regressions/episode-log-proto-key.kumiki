@@ -1,4 +1,4 @@
-# Feature (testing.md, language.md): a key named `__proto__` in a value the
+# Feature: a key named `__proto__` in a value the
 # episode log recorded is a key like any other when an episode-test replays
 # the log.
 #

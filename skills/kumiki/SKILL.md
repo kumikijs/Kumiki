@@ -15,7 +15,7 @@ kumiki skills get author    # before writing or changing a program
 kumiki skills get debug     # when `kumiki check` reports a diagnostic, or the app misbehaves
 kumiki skills get iterate   # to prove an app meets its requirements, with a scenario
 kumiki explain E0201        # one diagnostic's rule and fix
-kumiki spec                 # the spec documents; `kumiki spec language` prints one
+kumiki spec                 # the spec, by chapter
 ```
 
 Start from `kumiki skills`: a newer CLI lists skills this page does not name, and the list is what

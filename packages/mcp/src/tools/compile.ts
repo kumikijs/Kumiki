@@ -93,7 +93,7 @@ export function registerCompileTools(tool: RegisterTool): void {
     "kumiki_check",
     {
       title: "Check Kumiki source",
-      description: `Parse and typecheck a Kumiki program. Pass \`source\` (text) or \`path\` (file). Returns ok, or a JSON list of diagnostics (codes: docs/spec/errors.md) that is flagged \`isError\` only when one of them has \`severity\` \`"error"\`. ${DIAGNOSTIC_SHAPE} The \`strict*\` toggles surface diagnostics that are hidden by default: \`strictA11y\` (E0701..E0703, E0705, E0706), \`strictIcons\` (E0704), \`strictSelectorId\` (E0212). \`strictIcons\` knows the names of theme.icons and of the built-in icons: with \`path\`, those of the @kumikijs/icons the program's project has, and otherwise those Kumiki came with.`,
+      description: `Parse and typecheck a Kumiki program. Pass \`source\` (text) or \`path\` (file). Returns ok, or a JSON list of diagnostics (\`kumiki_explain\` explains a code) that is flagged \`isError\` only when one of them has \`severity\` \`"error"\`. ${DIAGNOSTIC_SHAPE} The \`strict*\` toggles surface diagnostics that are hidden by default: \`strictA11y\` (E0701..E0703, E0705, E0706), \`strictIcons\` (E0704), \`strictSelectorId\` (E0212). \`strictIcons\` knows the names of theme.icons and of the built-in icons: with \`path\`, those of the @kumikijs/icons the program's project has, and otherwise those Kumiki came with.`,
       inputSchema: {
         source: z.string().optional().describe("Full Kumiki source text"),
         path: programPath.optional(),

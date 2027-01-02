@@ -1,4 +1,4 @@
-# Feature (testing.md, http.md): `kumiki test --coverage` counts the reducer
+# Feature: `kumiki test --coverage` counts the reducer
 # `app.http` names for a status as covered when a test's mocked failure
 # reaches it, and the effects it emits as used.
 #

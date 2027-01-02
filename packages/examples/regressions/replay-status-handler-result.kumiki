@@ -1,4 +1,4 @@
-# Feature (runtime.md, http.md): replay hands a reducer that `app.http` names
+# Feature: replay hands a reducer that `app.http` names
 # for a status the failed result the status routed to it, whatever effect and
 # outcome the reducer is declared on.
 #

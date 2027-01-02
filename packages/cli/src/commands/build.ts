@@ -18,7 +18,7 @@ import {
 } from "@kumikijs/compiler/node";
 import type { Command } from "commander";
 import type { Rolldown } from "vite";
-import { formatDiagnostic } from "../diagnostic.ts";
+import { explainHint, formatDiagnostic } from "../diagnostic.ts";
 import { BASE_OPTION, parseBase } from "./_shared/base.ts";
 import { capsFor } from "./_shared/caps.ts";
 import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
@@ -238,13 +238,12 @@ export async function buildCmd(
   const inputPath = sourceFileArg(inputArg);
   const outdir = resolve(process.cwd(), outdirArg);
   const report = await buildFile(inputPath, outdir, options, capsFor(inputPath));
-  for (const w of report.warnings) {
-    console.error(formatDiagnostic(w));
+  const reported =
+    report.kind === "fail" ? [...report.warnings, ...report.errors] : report.warnings;
+  for (const line of [...reported.map(formatDiagnostic), ...explainHint(reported)]) {
+    console.error(line);
   }
   if (report.kind === "fail") {
-    for (const err of report.errors) {
-      console.error(formatDiagnostic(err));
-    }
     process.exitCode = 1;
     return;
   }

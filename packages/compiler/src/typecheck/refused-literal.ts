@@ -87,7 +87,7 @@ function refusal(
     kind: "refused-literal",
     message:
       `Slot "${slot.name}" cannot hold ${shown} here (${refinement}), so this write discards all ` +
-      `the reducer writes and emits. Write a value the refinement takes${besides || ""} (see docs/spec/forms.md)`,
+      `the reducer writes and emits. Write a value the refinement takes${besides || ""}`,
     pos,
   };
 }

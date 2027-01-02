@@ -1,5 +1,5 @@
 # Feature: an in-page jump still scrolls to the element its hash names when
-# the render that shows it throws (spec/routing.md).
+# the render that shows it throws.
 #
 # The Guide page shows one section at a time, chosen by the URL's hash: the
 # Overview with no hash, and Details at `#details`. Following the Details link

@@ -1,5 +1,4 @@
-# Feature: a hot update in `kumiki dev` keeps the app's slots (spec/runtime.md,
-# Development Server).
+# Feature: a hot update in `kumiki dev` keeps the app's slots.
 #
 # A click on More adds one to `count`. When a save brings new code, each slot
 # with no modifier that the new code still declares keeps the value it had,

@@ -1,4 +1,4 @@
-# Feature (testing.md): an episode-test whose log holds no episodes fails,
+# Feature: an episode-test whose log holds no episodes fails,
 # whatever its `expect` names.
 #
 # The fixture next to this file was recorded from this program with

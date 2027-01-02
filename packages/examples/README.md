@@ -55,4 +55,4 @@ pnpm kumiki smoke packages/examples/apps/01-counter/app.kumiki
 pnpm kumiki run packages/examples/apps/01-counter/app.kumiki packages/examples/apps/01-counter/scenario.json
 ```
 
-`check` and `build` answer for syntax, types, and codegen only. Whether an app mounts and survives interaction is what `smoke` and `run` answer for — see [the verification tiers](../../docs/spec/testing.md).
+`check` and `build` answer for syntax, types, and codegen only. Whether an app mounts and survives interaction is what `smoke` and `run` answer for — see [Testing](../../docs/spec/testing/tests.md).

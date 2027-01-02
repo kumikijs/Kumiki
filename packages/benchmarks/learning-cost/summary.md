@@ -17,7 +17,7 @@ score](#what-the-criteria-do-not-score) lists the gaps.
 
 Each task is run on two tracks:
 
-- **spec**: the workspace holds the task spec and `docs/spec/*.md`, nothing
+- **spec**: the workspace holds the task spec and `docs/spec/`, nothing
   else. There is no compiler, so the program is written in one pass.
 - **toolchain**: the same, plus the Kumiki CLI installed from tarballs. The
   agent may read the CLI's skills and run `check | build | smoke | run | test`

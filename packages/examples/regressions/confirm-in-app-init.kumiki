@@ -1,4 +1,4 @@
-# Feature (stdlib.md): an `app.init` entry may be `confirm`, and `onYes` /
+# Feature: an `app.init` entry may be `confirm`, and `onYes` /
 # `onNo` name reducers there as they do in an `emit`.
 #
 # The page opens with the dialog. Yes dispatches `resume` and No dispatches

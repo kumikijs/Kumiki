@@ -1,4 +1,4 @@
-# Feature (language.md): a union's payload is read with a match, and the
+# Feature: a union's payload is read with a match, and the
 # union is written whole, as the variant it now holds.
 #
 #   c := match c with | Counting(n) -> Counting(n + 1) | Idle -> Counting(1)

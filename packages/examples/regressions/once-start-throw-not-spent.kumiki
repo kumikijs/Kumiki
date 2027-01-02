@@ -1,5 +1,5 @@
 # Feature: under `policy=once`, an input is not spent when the host's episode
-# logger throws as it records the request's `effect-start` (spec/runtime.md).
+# logger throws as it records the request's `effect-start`.
 #
 # `send` emits `record("a")` under `policy=once`. `done` appends what each
 # `.ok` hands it to `log`, and `onCrash` counts what `app.error` is told and

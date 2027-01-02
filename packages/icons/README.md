@@ -10,12 +10,12 @@ import { check, ALL_ICONS, ICON_NAMES } from "@kumikijs/icons";
 
 You usually don't install or import this package by hand. `@kumikijs/vite` and the `kumiki` CLI bring it with them, scan compiled `.kumiki` sources for `icon(name="…")` literals, and bake only the referenced paths into the generated `AppShape.icons`. Apps that don't use icons pay zero bundle cost.
 
-Custom icons go through `theme.icons` — see [spec/style.md](../../docs/spec/style.md) (Icons) for the closed name set, props, and resolution order. A `theme.icons[name]` entry overrides any built-in of the same name.
+Custom icons go through `theme.icons` — see [Icons](https://kumikijs.dev/spec/style/icons) for the names, the props, and the order in which a name is looked up. A `theme.icons[name]` entry overrides any built-in of the same name.
 
-```kumiki
+```kumiki fragment
 theme MyTheme = {
     icons: {
-        logo: "M3 3h18v18H3z..."  ; user override or a name not in the built-in set
+        logo: "M3 3h18v18H3z"  # a name of your own, or a built-in one to replace
     }
 }
 ```

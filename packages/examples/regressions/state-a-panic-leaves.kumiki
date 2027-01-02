@@ -1,4 +1,4 @@
-# Feature (testing.md): under `given.mocks` a reducer-test may expect a panic
+# Feature: under `given.mocks` a reducer-test may expect a panic
 # and the state the app ends at.
 #
 # `start` marks the save as pending and emits it; `lost` panics on the failure.

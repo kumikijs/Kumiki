@@ -1,4 +1,4 @@
-# Feature (http.md): only a failure of an effect declared to fail with an
+# Feature: only a failure of an effect declared to fail with an
 # `HttpError` reaches the reducer `app.http` names for its status.
 #
 # `track` fails with a `Refusal`, a record that carries a `status` as well,

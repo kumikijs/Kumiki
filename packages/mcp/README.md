@@ -26,7 +26,7 @@ Exposes the Kumiki compiler and the AI editing toolchain as an **MCP (Model Cont
 | `kumiki_episode_list` / `kumiki_episode_tail` / `kumiki_episode` | The runtime episodes logged beside the file: summaries, the latest in full, or one by id |
 | `kumiki_skills_list` / `kumiki_skills_get` | The skills for writing Kumiki (`author` / `debug` / `embed` / `iterate`): one per line, or one in full as `kumiki skills get` prints it |
 | `kumiki_explain` | What `kumiki explain` prints: a diagnostic's entry in the error catalog (`E0201`) |
-| `kumiki_spec_list` / `kumiki_spec_get` / `kumiki_spec_search` | The spec documents: one name per line, or one in full as `kumiki spec` prints it; and a search across them |
+| `kumiki_spec_list` / `kumiki_spec_get` / `kumiki_spec_search` | The spec: its pages, one per line; a page, or one section of it, as `kumiki spec` prints it; and a search over the sections |
 
 <!-- tools:end -->
 

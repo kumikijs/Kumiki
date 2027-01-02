@@ -208,7 +208,7 @@ function checkPolicyKeyType(key: Expr, sym: SymbolTable, scope: Ctx, errors: Kum
   errors.push({
     code: "E0233",
     kind: "policy-key-type",
-    message: `A latest-per-key key of type ${typeToString(type)} is not keyed by its value: ${unkeyedReason(unkeyed)} (see docs/spec/language.md)`,
+    message: `A latest-per-key key of type ${typeToString(type)} is not keyed by its value: ${unkeyedReason(unkeyed)}`,
     pos: key.pos,
   });
 }

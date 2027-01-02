@@ -1,4 +1,4 @@
-# Feature (language.md, stdlib.md): a call whose result its fragment decides has
+# Feature: a call whose result its fragment decides has
 # a type, built from the receiver's and the fragment's:
 #
 #   nums.map($1 * 2)            # a List(Int)

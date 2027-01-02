@@ -26,4 +26,4 @@ pnpm kumiki run packages/examples/apps/07-http/app.kumiki packages/examples/apps
 
 `scenario.json` はこのアプリの要件を実行可能な受け入れ基準（AC）に落としたもので、CI では [`packages/tests/`](../../../tests/) が再生します。`app.http.json` はショーケースが応答に使う fixture です。503 を 2 回返してから名言を返すので、最初の読み込みで再試行の様子が見えます。
 
-関連仕様: [http](../../../../docs/ja/spec/http.md)
+関連仕様: [HTTP の設定](../../../../docs/ja/spec/http/configuration.md) / [HTTP リクエスト](../../../../docs/ja/spec/http/requests.md) / [`effect` レイヤ](../../../../docs/ja/spec/language/effects.md)

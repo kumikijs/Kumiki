@@ -104,7 +104,7 @@ describe.each(tiles)("%s as a named argument", (_, value) => {
         "field: draft",
         "E0230",
         "error() {field: …} is not read in a tile-test's expect, which compares named arguments " +
-          "only — write error(field=…) (see docs/spec/forms.md)",
+          "only — write error(field=…)",
         test,
       ),
     ]);

@@ -510,7 +510,7 @@ function expectUnkeyed(source: string, key: string, shown: string, why: string):
   const at = only(source);
   expect(at.code).toBe("E0233");
   expect(at.message).toBe(
-    `A latest-per-key key of type ${shown} is not keyed by its value: ${why} (see docs/spec/language.md)`,
+    `A latest-per-key key of type ${shown} is not keyed by its value: ${why}`,
   );
   expect(textAt(source, at).startsWith(`${key})`)).toBe(true);
 }

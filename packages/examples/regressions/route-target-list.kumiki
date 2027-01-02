@@ -1,4 +1,4 @@
-# Feature (routing.md): a route target renders whatever its body comes to: a
+# Feature: a route target renders whatever its body comes to: a
 # list when the body is a `for`, or nothing when it is a `when` that does not
 # hold. The page, and a `route-outlet`, take one node from the route, so such a
 # target is placed there in a `box`, as `box(Shopping)` would place it.

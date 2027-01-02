@@ -51,7 +51,7 @@ For an app that sends requests, put the responses in a file beside the source: `
 
 A `test` is a definition in the program. It is left out of the built app.
 
-```kumiki fragment
+```kumiki part ./your-first-app.md
 test incAddsOne =
     reducer-test inc
         given  = {slots: {count: 1}, event: {type: ui.click, target: IncBtn}}
@@ -65,7 +65,7 @@ kumiki test counter.kumiki
 #   1/1 passed
 ```
 
-There is also a `tile-test`, which compares what a tile shows, and a `property-test`, which checks a condition over many inputs ([Testing](../spec/testing.md)).
+There is also a `tile-test`, which compares what a tile shows, and a `property-test`, which checks a condition over many inputs ([Testing](../spec/testing/tests.md)).
 
 ## `run`: check what the app does {#run}
 

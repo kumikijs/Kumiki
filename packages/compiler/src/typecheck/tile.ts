@@ -840,7 +840,7 @@ function checkTileCall(
       errors.push({
         code: "E0205",
         kind: "bind-on-file-input",
-        message: `input(type="file") does not support bind=${targetAsWritten(bindVal)}; receive files via a ui.change reducer with $event.files.head (see docs/spec/forms.md)`,
+        message: `input(type="file") does not support bind=${targetAsWritten(bindVal)}; receive files via a ui.change reducer with $event.files.head`,
         pos: bindVal.pos,
       });
     }
@@ -857,7 +857,7 @@ function checkTileCall(
         errors.push({
           code: "E0206",
           kind: "file-only-prop",
-          message: `input prop "${name}" requires type="file" (got ${observedType}); accept/multiple are only valid on file inputs (see docs/spec/forms.md)`,
+          message: `input prop "${name}" requires type="file" (got ${observedType}); accept/multiple are only valid on file inputs`,
           pos: written.value.pos,
         });
       }

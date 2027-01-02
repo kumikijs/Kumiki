@@ -240,6 +240,10 @@ function worded(d: KumikiError): string {
   return `${d.code} ${d.kind} at ${placeOf(d.pos)}: ${d.message}`;
 }
 
+/** Where the codes of a failed build are explained: a command that needs no install, and a page. */
+const explained = ({ code }: KumikiError): string =>
+  `What a code means, and how to fix it: npx kumiki explain ${code}, or https://kumikijs.dev/spec/errors/diagnostics#codes`;
+
 /**
  * Render a failure about the author's source that reached us as an exception — a lex or parse error, which carry a position, or a malformed capability manifest, which names a file — as a diagnostic Vite can place.
  * A stack of compiler frames in the overlay tells the author nothing about their source.
@@ -471,8 +475,8 @@ export function kumiki(given: KumikiPluginOptions = {}): Plugin {
       }
       if (result.kind !== "ok") {
         const detail = result.errors.map((e) => `  ${worded(e)}`).join("\n");
-        const message = `Kumiki compile failed (${file}):\n${detail}`;
         const head = result.errors[0];
+        const message = `Kumiki compile failed (${file}):\n${detail}${head ? `\n\n${explained(head)}` : ""}`;
         this.error({ message, id: file, ...(head ? { loc: locOf(file, head.pos) } : {}) });
       }
 

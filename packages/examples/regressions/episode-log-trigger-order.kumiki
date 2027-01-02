@@ -1,4 +1,4 @@
-# Feature (runtime.md, testing.md): the episode log lists episodes in the
+# Feature: the episode log lists episodes in the
 # order their triggers began, so a replay applies them in the order the run
 # did.
 #

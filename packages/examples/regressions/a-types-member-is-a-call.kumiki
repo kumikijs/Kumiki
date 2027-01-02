@@ -1,4 +1,4 @@
-# Feature (errors.md, E0116): a member written on a type's name is a call,
+# Feature (E0116): a member written on a type's name is a call,
 # with or without its parentheses.
 #
 #   NoteId.fresh    is  NoteId.fresh()

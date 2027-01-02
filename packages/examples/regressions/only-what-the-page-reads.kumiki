@@ -1,5 +1,5 @@
 # Feature: an effect that only a page can run is given no more than the page may
-# show (spec/stdlib.md).
+# show.
 #
 # `loadMe` answers the whole account, its token too. A server that renders this
 # app runs `loadMe`, and leaves `greet` to the page, since a toast needs one. It

@@ -78,7 +78,7 @@ pnpm kumiki check packages/examples/apps/01-counter/app.kumiki
 | [`kumiki`](./packages/kumiki/) | `kumiki` コマンド。インストールするのはこれ |
 | [`@kumikijs/cli`](./packages/cli/) | その中身のコマンド群: build / dev / check / smoke / test / run / replay / skills / explain / spec と AI 編集用の verb（list / view / refs / add / replace / remove / rename / edit / patch / lock / unlock / fix） |
 | [`@kumikijs/compiler`](./packages/compiler/) | lexer, parser, typechecker, codegen |
-| [`@kumikijs/runtime`](./packages/runtime/) | DOM ランタイム（signal graph, mount, effect dispatch, SSR, smoke と scenario の実行） |
+| [`@kumikijs/runtime`](./packages/runtime/) | DOM ランタイム（描画、`effect` の実行、SSR、smoke とシナリオの実行） |
 | [`@kumikijs/vite`](./packages/vite/) | Vite プラグイン。任意の Vite プロジェクトで `import App from "./app.kumiki"` |
 | [`@kumikijs/mcp`](./packages/mcp/) | コンパイラ・AI 編集・仕様検索をツールとして公開する MCP サーバー |
 | [`@kumikijs/syntax`](./packages/syntax/) | Shiki / VitePress / VS Code 向け TextMate 文法 |

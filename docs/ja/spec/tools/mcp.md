@@ -1,0 +1,65 @@
+# 9.5 MCP サーバー {#mcp}
+
+`@kumikijs/mcp` は、`kumiki` のコマンドを AI エージェントのツールとして提供する [Model Context Protocol](https://modelcontextprotocol.io/) のサーバーです。標準入出力で通信します。
+
+```sh
+npx @kumikijs/mcp
+```
+
+## 9.5.1 ツール {#tools}
+
+`?` の付いた引数は省略できます。
+
+<!-- tools:start -->
+
+| ツール | 引数 | 結果 |
+|---|---|---|
+| `kumiki_check` | `source?: string, path?: string, capabilities?: string[], strictA11y?: bool, strictIcons?: bool, strictSelectorId?: bool` | [診断の JSON](../errors/diagnostics.md#json)。無ければ `ok` |
+| `kumiki_build` | `source?: string, path?: string, includeJs?: bool, capabilities?: string[]` | アプリのサイズ。`includeJs` を付けると JavaScript |
+| `kumiki_smoke` | `source?: string, path?: string, capabilities?: string[]` | [`kumiki smoke`](../testing/smoke.md) の結果 |
+| `kumiki_run_scenario` | `scenario: object, source?: string, path?: string, capabilities?: string[]` | [シナリオ](../testing/scenarios.md)のステップごとの結果と、変わった `slot`、発行した `effect` |
+| `kumiki_test` | `path: string, filter?: string, capabilities?: string[]` | [`test`](../testing/runner.md) ごとの結果の JSON |
+| `kumiki_fix` | `path: string, apply?: bool, only?: string, capabilities?: string[]` | 診断と[直し方](./fix.md)。`only` にはエラーコードを指定する |
+| `kumiki_auto_patch` | `path: string, testName: string, apply?: bool, capabilities?: string[]` | [失敗したテストからの修正](./fix.md#auto-patch)の JSON |
+| `kumiki_list` | `path: string, layer?: string` | [定義](./editing.md#read)の一覧 |
+| `kumiki_view` | `path: string, name: string, withDeps?: bool` | 定義のテキスト |
+| `kumiki_refs` | `path: string, name: string` | 定義を参照している場所 |
+| `kumiki_add` | `path: string, layer: string, name: string, body: string, file?: string` | [編集](./editing.md#add)の ID |
+| `kumiki_replace` | `path: string, name: string, body: string` | 編集の ID と、無くなった節 |
+| `kumiki_edit` | `path: string, name: string, patch: object` | 編集の ID |
+| `kumiki_rename` | `path: string, name: string, newName: string` | 編集の ID |
+| `kumiki_remove` | `path: string, name: string \| string[], cascade?: bool` | 編集の ID と、削除した定義 |
+| `kumiki_patch_apply` | `path: string, ops: object[]` | [編集](./editing.md#patch)の ID |
+| `kumiki_history` | `path: string, name: string` | 定義への[編集](./log.md)の一覧 |
+| `kumiki_episode` | `path: string, episodeId: string` | [エピソード](../runtime/episodes.md)の JSON |
+| `kumiki_episode_list` | `path: string, limit?: number` | 新しいエピソードの要約。`limit` を省略すると 20 件 |
+| `kumiki_episode_tail` | `path: string, n?: number` | 新しいエピソード。`n` を省略すると 5 件 |
+| `kumiki_skills_list` | — | AI エージェント向けのガイドの一覧 |
+| `kumiki_skills_get` | `name: string` | ガイド |
+| `kumiki_explain` | `code: string` | エラーコードの説明 |
+| `kumiki_spec_list` | — | この仕様書のページの一覧 |
+| `kumiki_spec_get` | `doc: string, section?: string` | ページ、またはその節 |
+| `kumiki_spec_search` | `query: string` | すべての語を含む節 |
+
+<!-- tools:end -->
+
+## 9.5.2 引数 {#arguments}
+
+| 引数 | 値 |
+|---|---|
+| `path` | [プログラム](../language/program.md#files)のパス。`source` を省略できるツールでは、どちらか一方を指定する |
+| `source` | プログラムのテキスト |
+| `name` | `slot.count` など、定義の[修飾名](./editing.md)。`kumiki_add` では定義の名前だけ |
+| `newName` | 新しい名前だけ |
+| `ops` | [編集ログ](./log.md#format)の形式の編集 |
+| `capabilities` | ホストが追加する[ケイパビリティ](../stdlib/capabilities.md#custom)の名前。省略すると [`kumiki.caps.json`](./cli.md#manifest) を使う |
+
+## 9.5.3 失敗 {#errors}
+
+コマンドの終了コードが 1 になる失敗では、結果に `isError: true` が付きます。ファイルが無いなど、表示できる結果が無いときの内容は、次の形のレコードです。
+
+```json
+{ "error": { "kind": "error", "message": "File \"/work/app.kumiki\" not found" } }
+```
+
+プログラムへの警告は、結果の後ろに付きます。

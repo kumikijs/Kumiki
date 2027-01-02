@@ -70,7 +70,7 @@ describe("kumiki skills and spec from the built CLI", () => {
     vi.stubEnv("KUMIKI_SPEC_DIR", "");
     try {
       expect(built.docRoots().spec).toBe(join(cliDir, "dist", "spec"));
-      expect(built.explain("E0201")).toMatch(/^### E0201 /);
+      expect(built.explain("E0201")).toMatch(/^## E0201 /);
     } finally {
       vi.unstubAllEnvs();
     }

@@ -24,7 +24,7 @@ const reported = (...of: Parameters<typeof program>) =>
 
 const unreached = (what: string, state: string, takers: string) => ({
   code: "W0222",
-  message: `${what} is never in the state "${state}", so its style is never used; it is a state of ${takers} (see docs/spec/style.md)`,
+  message: `${what} is never in the state "${state}", so its style is never used; it is a state of ${takers}`,
   at: state,
 });
 const CONTROLS = "button / input / textarea / check / radio / select / slider / switch / editable";
@@ -95,7 +95,7 @@ describe("the style of a state", () => {
     expect(reported(tile)).toMatchObject([
       {
         code: "W0222",
-        message: `a "hover" style takes no "${prop}"${hint} (see docs/spec/style.md)`,
+        message: `a "hover" style takes no "${prop}"${hint}`,
       },
     ]);
   });

@@ -12,7 +12,18 @@ describe("kumiki check", () => {
     expect(stderr.trimEnd().split("\n")).toEqual([
       expect.stringMatching(/^warning W0212 ui-event-tile-mismatch at 2:17: /),
       'error E0103 undef-ref at 4:30: Reference to undefined name "totl"',
+      "What a code means, and how to fix it: kumiki explain E0103",
     ]);
+    expect(stdout).toBe("");
+    expect(code).toBe(1);
+  });
+
+  it("prints what does not parse as a diagnostic, and exits 1", SPAWN, () => {
+    const { stdout, stderr, code } = runCli(["check", write("broken.kumiki", UNPARSABLE)]);
+    expect(stderr).toBe(
+      "error E0000 parse-error at 2:1: Parse error at 2:1: Expected a definition keyword\n" +
+        "What a code means, and how to fix it: kumiki explain E0000\n",
+    );
     expect(stdout).toBe("");
     expect(code).toBe(1);
   });

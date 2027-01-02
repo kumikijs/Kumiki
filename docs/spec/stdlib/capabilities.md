@@ -1,0 +1,131 @@
+# 2.9 Capabilities {#capabilities}
+
+A capability is a kind of thing an app can do to the outside. Its name is written in the `cap=` of an [`effect`](../language/effects.md) and in [`caps`](../language/app.md#caps) of the `app`.
+
+## 2.9.1 Standard Capabilities {#standard}
+
+<!-- capabilities:start -->
+
+| Capability | What it does | Defined in |
+|---|---|---|
+| `http.get` `http.post` `http.put` `http.patch` `http.delete` | Sends an HTTP request | [HTTP requests](../http/requests.md) |
+| `http.cancel` | Cancels a request | [Cancelling a request](../language/effects.md#cancel) |
+| `storage.read` `storage.write` | Reads and writes `localStorage` | [Storage](../http/storage.md) |
+| `session.read` `session.write` | Reads and writes `sessionStorage` | [Storage](../http/storage.md) |
+| `indexed.read` `indexed.write` `indexed.delete` | Reads and writes IndexedDB | [IndexedDB](../http/storage.md#indexed-db) |
+| `nav.push` `nav.replace` `nav.back` | Moves to another page | [Other requests](#requests) |
+| `notification.show` | Shows a notice | [Other requests](#requests) |
+| `log.write` | Writes to the console | [Other requests](#requests) |
+| `clipboard.write` | Writes to the clipboard | [Other requests](#requests) |
+| `geo.read` | Reads where the device is | [Other requests](#requests) |
+| `analytics.send` | Sends a measurement event | [`analytics`](../language/app.md#analytics) of the `app`. Without it, an implementation is needed |
+| `clipboard.read` | Reads the clipboard | [needs an implementation](#providers) |
+| `crypto.random` `crypto.hash` | Random numbers, hashes | [needs an implementation](#providers) |
+| `media.camera` `media.microphone` | The camera, the microphone | [needs an implementation](#providers) |
+| `socket.connect` `socket.send` | WebSocket | [needs an implementation](#providers) |
+
+<!-- capabilities:end -->
+
+A capability that needs an implementation always fails until the page that shows the app [supplies one](#providers). An `effect` on it is the warning [W0230](../errors/effects.md#w0230).
+
+## 2.9.2 Other Requests {#requests}
+
+`nav.*`, `notification.show` and `log.write` are used by the [standard effects](./effects.md) too. Define an `effect` of your own on them to give it a `policy` or a `map-request`.
+
+| Capability | Type of the [request](../language/effects.md#map-request) | Type of the result |
+|---|---|---|
+| `nav.push`, `nav.replace` | `{path: Text}`, and `params`, `query` and `external` too (as for [`navigate`](../routing/navigation.md#navigate)) | `Result(Unit, {message: Text})` |
+| `nav.back` | `Unit` | `Unit` |
+| `notification.show` | `{kind: Text, text: Text}`, and `duration: Option(Duration)` too (as for [`toast`](./effects.md#toast)) | `Unit` |
+| `log.write` | anything | `Unit` |
+| `clipboard.write` | `Text`, the text to copy | `Result(Unit, {message: Text})` |
+| `geo.read` | a record of the fields below, all of which may be left out | `Result({latitude: Float, longitude: Float, accuracy: Float}, {message: Text})` |
+
+| Field of `geo.read` | Type | Meaning | When left out |
+|---|---|---|---|
+| `high-accuracy` | `Bool` | Find the exact position even if it takes longer | `false` |
+| `timeout` | `Duration` | How long to wait before giving up | waits |
+| `max-age` | `Duration` | How old a position that the browser remembers may be | no remembered position is used |
+
+`accuracy` is how far off the position may be, in metres.
+
+```kumiki fragment
+slot place : Option({latitude: Float, longitude: Float, accuracy: Float}) = None
+slot error : Text = ""
+
+effect locate cap=geo.read
+              in=Unit
+              out=Result({latitude: Float, longitude: Float, accuracy: Float}, {message: Text})
+              map-request={timeout: Duration.s(10)}
+
+tile WhereBtn = button(text="Where am I?")
+
+reducer ask    on=ui.click(WhereBtn)   do= emit locate()
+reducer found  on=locate.ok($p, _)     do= place := Some($p)
+reducer failed on=locate.err($e, _)    do= error := $e.message
+```
+
+When `clipboard.write` or `geo.read` fails, the `message` of the error is one of these.
+
+| `message` | Meaning |
+|---|---|
+| `"permission denied"` | The user or the browser refused |
+| `"unavailable"` | It cannot be used here, or the position is not known |
+| `"timeout"` | The `timeout` of `geo.read` has passed |
+| `"aborted"` | The request of `geo.read` was cancelled |
+| anything else | The text of the error the browser gave |
+
+Both work only on a page served over HTTPS or from `localhost`. A browser may refuse `clipboard.write` when nothing the user pressed led to it.
+
+## 2.9.3 Capabilities of Your Own {#custom}
+
+An operation that is not standard is registered as a capability of your own, in a `kumiki.caps.json` next to the file or the directory of the program.
+
+```json
+{
+  "capabilities": [
+    "telemetry.track",
+    { "name": "payments.charge", "description": "Pays by card" }
+  ]
+}
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `capabilities` | yes | The capabilities to register, each a name or an object with a `name` and a `description` |
+| `name` | yes | A name of the form `group.action`, in small letters |
+| `description` | no | What it is |
+
+- A registered name can be written in `caps` and in the `cap` of an `effect`. One that is not registered is [E0302](../errors/effects.md#e0302).
+- When there is none next to the program, the directories above it are searched in turn, up to the one that holds a `package.json`. Only the first that is found is used.
+- List a standard capability that needs an implementation here too, once it has one. W0230 then goes away.
+
+## 2.9.4 Supplying an Implementation {#providers}
+
+What a capability of your own does, and one that needs an implementation, is written in the TypeScript of the page that shows the app. Pass it to the `providers` of [`mount`](../runtime/embedding.md#mount) under the name of the capability.
+
+```ts
+import { mount } from "@kumikijs/runtime";
+import App from "./app.kumiki";
+
+mount(App, document.getElementById("root")!, {
+  providers: {
+    "payments.charge": async (request) => {
+      const response = await fetch("/charge", { method: "POST", body: JSON.stringify(request) });
+      if (!response.ok) return { kind: "err", value: { message: "The payment failed" } };
+      return { kind: "ok", value: await response.json() };
+    },
+  },
+});
+```
+
+| Argument or result | Meaning |
+|---|---|
+| first argument | The request: the value of `map-request`, or of `in` |
+| second argument | The capabilities of the app that was mounted |
+| third argument | An `AbortSignal`, which aborts when the request is cancelled |
+| result | `{kind: "ok", value}` or `{kind: "err", value}`, or a `Promise` of one |
+
+- The `.ok` and `.err` events carry the `value` as it is.
+- An exception becomes an `.err` of `{message: the text of the error}`, or of a `Text` for `storage.*`, `session.*` and `indexed.*`.
+- A standard capability in `providers` is used in place of the built-in one. One for `notification.show` replaces how a `toast` is shown, but not a `confirm`.

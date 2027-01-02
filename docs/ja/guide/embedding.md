@@ -37,7 +37,7 @@ const { dispose } = mount(createApp(), document.querySelector<HTMLElement>("#cou
 - `router: "memory"` を渡すと、アプリはアドレスバーに触れずに実行します。
 - `dispose()` はアプリを止めます。ページが要素を取り除くときに呼びます。
 
-プラグインのオプションと、`.kumiki` の import に型を付ける方法は、[ランタイム §10.8.1](../spec/runtime.md#_10-8-1-vite-plugin-kumikijs-vite) にあります。
+プラグインのオプションと、`.kumiki` の import に型を付ける方法は、[Vite プラグイン](../spec/runtime/vite.md) にあります。
 
 ## Next.js で使う {#in-next-js}
 
@@ -109,4 +109,4 @@ kumiki build widgets/counter.kumiki public/counter --module --bundle
 
 ## カスタム要素として使う {#as-a-custom-element}
 
-`defineKumikiElement` は、アプリをタグとして登録します。タグの場所にアプリをマウントし、属性を slot に変え、要素とともにアプリを dispose します。詳しくは[ランタイム §10.9.1](../spec/runtime.md#_10-9-1-web-component-embedding-definekumikielement) を参照してください。
+`defineKumikiElement` は、アプリをタグとして登録します。タグの場所にアプリをマウントし、属性を slot に変え、要素とともにアプリを dispose します。詳しくは[カスタム要素](../spec/runtime/embedding.md#element) を参照してください。

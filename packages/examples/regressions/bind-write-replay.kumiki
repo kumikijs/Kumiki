@@ -1,4 +1,4 @@
-# Feature (runtime.md, testing.md): a write a `bind=` control makes is
+# Feature: a write a `bind=` control makes is
 # journalled, so the log of a form someone filled in and submitted replays to
 # where the run ended.
 #

@@ -1,4 +1,4 @@
-# Feature (language.md, stdlib.md): a Set's `filter` hands its predicate each
+# Feature: a Set's `filter` hands its predicate each
 # member, and `$1` is that member, of the Set's element type.
 #
 #   ids.filter(isEven)          # isEven($1)   $1 : Int, the member

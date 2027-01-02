@@ -14,10 +14,10 @@ tile App = ${home}`);
 const CONTROLS = ["input", "textarea", "select", "slider", "check", "switch", "radio", "editable"];
 
 const onBuiltin = (tile: string): string =>
-  `E0243 "bind" on ${tile}() is dropped: only input, textarea, select, slider, check, switch, radio and editable write to a slot. Remove it, or bind one of those (see docs/spec/forms.md)`;
+  `E0243 "bind" on ${tile}() is dropped: only input, textarea, select, slider, check, switch, radio and editable write to a slot. Remove it, or bind one of those`;
 
 const onUserTile = (tile: string): string =>
-  `E0243 "bind" on ${tile}() is dropped: a call does not pass it on to the control the tile renders. Write it on the control in the body of ${tile} (see docs/spec/forms.md)`;
+  `E0243 "bind" on ${tile}() is dropped: a call does not pass it on to the control the tile renders. Write it on the control in the body of ${tile}`;
 
 describe("a bind= on a call that lowers none", () => {
   it.each(

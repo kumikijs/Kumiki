@@ -1,4 +1,4 @@
-# Feature (runtime.md): the focus stays with the control that has it, and goes to no
+# Feature: the focus stays with the control that has it, and goes to no
 # other when that control leaves the page.
 #
 # The password field goes when the time to type it is up. The field after it takes its

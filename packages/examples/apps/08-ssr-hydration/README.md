@@ -23,4 +23,4 @@ pnpm kumiki run packages/examples/apps/08-ssr-hydration/app.kumiki packages/exam
 
 `scenario.json` distills this app's requirements into executable acceptance criteria; [`packages/tests/`](../../../tests/) replays it in CI. `app.http.json` is the fixture those runs answer from — the headless tiers never reach the network.
 
-Related specs: [runtime](../../../../docs/spec/runtime.md) / [http](../../../../docs/spec/http.md)
+Related specs: [Rendering on a Server](../../../../docs/spec/runtime/ssr.md) / [The `slot` Layer](../../../../docs/spec/language/slots.md) / [`bind`](../../../../docs/spec/forms/binding.md)

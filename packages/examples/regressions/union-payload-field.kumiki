@@ -1,4 +1,4 @@
-# Feature (language.md): a field a variant's payload declares is read in the
+# Feature: a field a variant's payload declares is read in the
 # arm of a match that binds the payload, and written by building the variant
 # again.
 #

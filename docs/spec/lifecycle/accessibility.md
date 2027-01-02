@@ -1,0 +1,37 @@
+# 7.3 Accessibility {#accessibility}
+
+This section defines the rules a program keeps for users of screen readers and keyboards, and what the runtime does by itself.
+
+## 7.3.1 Rules for Names {#rules}
+
+`kumiki check --strict-a11y` checks these rules and reports an error where one is broken. Without the option they are not checked.
+
+| What | Rule | Code |
+|---|---|---|
+| `button` | Give it a text or an `aria-label` | [E0701](../errors/tiles.md#e0701) |
+| `image` | Give it an `alt`. For a decoration, `alt=""` | [E0702](../errors/tiles.md#e0702) |
+| `link` | Give it a text or an `aria-label` | [E0703](../errors/tiles.md#e0703) |
+| `label` | In `for`, write an `id` that exists in a `tile` | [E0705](../errors/tiles.md#e0705) |
+| [input elements](../forms/controls.md#label) | Name them with a `label` or an `aria-label` | [E0706](../errors/tiles.md#e0706) |
+
+```kumiki fragment
+slot email : Text = ""
+
+tile CloseBtn = button(text="×") {aria-label: "Close"}
+tile Contact  = column(
+    label(text="Email", for="email"),
+    input(bind=email, type="email") {id: "email"},
+    image(src="/line.png", alt=""),
+    CloseBtn)
+```
+
+## 7.3.2 Done for You {#automatic}
+
+| What | Behavior |
+|---|---|
+| The keyboard | `button`, `link` and the input elements are reached with Tab and used with Enter or Space |
+| [`modal`](../stdlib/overlays.md) and [`confirm`](../stdlib/effects.md#confirm) | The focus moves inside as they open, and Tab keeps it there. It goes back as they close. Escape closes them |
+| [`toast`](../stdlib/effects.md#toast) | It is read aloud as it appears |
+| [`error`](../forms/validation.md#error) | It is read aloud as it appears, before anything else |
+| [`icon`](../style/icons.md) | It is not read aloud |
+| [Animation](../style/motion.md) | Nothing moves when the operating system is set to reduce motion |

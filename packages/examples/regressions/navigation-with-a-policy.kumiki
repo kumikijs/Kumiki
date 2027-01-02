@@ -1,5 +1,5 @@
 # Feature: an effect of the program's own on `nav.*` moves the app as the
-# standard effect of that capability does (spec/stdlib.md).
+# standard effect of that capability does.
 #
 # `navigate-replace` takes no policy. `showResults` is an effect on the same
 # capability, `nav.replace`, that waits until the typing has stopped for 200 ms,

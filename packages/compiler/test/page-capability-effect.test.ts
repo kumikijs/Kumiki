@@ -64,7 +64,7 @@ describe("the request an effect on a capability of the page makes", () => {
     [
       "nav.push",
       'in=Text map-request={path: "/?id={id}"}',
-      'W0223 effect "e" goes to "/?id={id}" with "{id}" left in it: params has no "id" (see docs/spec/routing.md)',
+      'W0223 effect "e" goes to "/?id={id}" with "{id}" left in it: params has no "id"',
     ],
     [
       "notification.show",

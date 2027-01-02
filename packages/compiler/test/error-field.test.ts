@@ -33,9 +33,8 @@ fn shout(t: Text) -> Text = t
 const program = (tile: string) => withApp(`${DEFS}\n${tile}`);
 const diagnosticsOf = (tile: string): string[][] =>
   checkSource(program(tile)).map((e) => [e.code, e.kind, e.message]);
-const SEE = "(see docs/spec/forms.md)";
 const ROOT_TAIL = "field= names a slot, or a path into one";
-const STEPS = `A path's steps are fields, ".get", and indices ${SEE}`;
+const STEPS = `A path's steps are fields, ".get", and indices`;
 const E0230 = (message: string): string[] => ["E0230", "error-field-not-path", message];
 
 describe("a field= that is not a slot or a path into one is E0230", () => {
@@ -43,57 +42,57 @@ describe("a field= that is not a slot or a path into one is E0230", () => {
     [
       "a text literal that spells a slot's name",
       `tile App = error(field="form")`,
-      `error(field=…) cannot show the failure of the text literal "form": a literal is a value, not a slot. ${ROOT_TAIL} — write the slot's name without quotes: error(field=form) ${SEE}`,
+      `error(field=…) cannot show the failure of the text literal "form": a literal is a value, not a slot. ${ROOT_TAIL} — write the slot's name without quotes: error(field=form)`,
     ],
     [
       "a text literal that spells a local's name, which hides the slot",
       `tile App = column(for form in rows error(field="form"))`,
-      `error(field=…) cannot show the failure of the text literal "form": a literal is a value, not a slot. ${ROOT_TAIL} ${SEE}`,
+      `error(field=…) cannot show the failure of the text literal "form": a literal is a value, not a slot. ${ROOT_TAIL}`,
     ],
     [
       "a text literal",
       `tile App = error(field="nope")`,
-      `error(field=…) cannot show the failure of the text literal "nope": a literal is a value, not a slot. ${ROOT_TAIL} ${SEE}`,
+      `error(field=…) cannot show the failure of the text literal "nope": a literal is a value, not a slot. ${ROOT_TAIL}`,
     ],
     [
       "a number literal",
       `tile App = error(field=3)`,
-      `error(field=…) cannot show the failure of the literal 3: a literal is a value, not a slot. ${ROOT_TAIL} ${SEE}`,
+      `error(field=…) cannot show the failure of the literal 3: a literal is a value, not a slot. ${ROOT_TAIL}`,
     ],
     [
       "a negative number literal",
       `tile App = error(field=-3)`,
-      `error(field=…) cannot show the failure of the literal -3: a literal is a value, not a slot. ${ROOT_TAIL} ${SEE}`,
+      `error(field=…) cannot show the failure of the literal -3: a literal is a value, not a slot. ${ROOT_TAIL}`,
     ],
     [
       "an expression",
       `tile App = error(field=i + 1)`,
-      `error(field=…) cannot show the failure of this expression: it computes a value, not a slot. ${ROOT_TAIL} ${SEE}`,
+      `error(field=…) cannot show the failure of this expression: it computes a value, not a slot. ${ROOT_TAIL}`,
     ],
     [
       "the variable of a for",
       `tile App = column(for x in xs error(field=x))`,
-      `error(field=…) cannot show the failure of "x": it is a local name, not a slot. ${ROOT_TAIL} ${SEE}`,
+      `error(field=…) cannot show the failure of "x": it is a local name, not a slot. ${ROOT_TAIL}`,
     ],
     [
       "a local that hides a slot of its name",
       `tile App = column(for form in rows error(field=form.email))`,
-      `error(field=…) cannot show the failure of "form": it is a local name, not a slot. ${ROOT_TAIL} ${SEE}`,
+      `error(field=…) cannot show the failure of "form": it is a local name, not a slot. ${ROOT_TAIL}`,
     ],
     [
       "a tile's input",
       `tile Row in=Contact = error(field=$1.email)\ntile App = Row(form)`,
-      `error(field=…) cannot show the failure of "$1": it is a local name, not a slot. ${ROOT_TAIL} ${SEE}`,
+      `error(field=…) cannot show the failure of "$1": it is a local name, not a slot. ${ROOT_TAIL}`,
     ],
     [
       "the route slot",
       `tile App = error(field=route)`,
-      `error(field=…) cannot show the failure of "route": it is the route slot, whose type carries no refinement to fail. ${ROOT_TAIL} ${SEE}`,
+      `error(field=…) cannot show the failure of "route": it is the route slot, whose type carries no refinement to fail. ${ROOT_TAIL}`,
     ],
     [
       "a for, which a named argument holds as a tile",
       `tile App = error(field=for x in xs text(x))`,
-      `error(field=…) cannot show the failure of a "for": it is a tile, not a slot. ${ROOT_TAIL} ${SEE}`,
+      `error(field=…) cannot show the failure of a "for": it is a tile, not a slot. ${ROOT_TAIL}`,
     ],
     [
       "a member, which derives a value",
@@ -118,17 +117,17 @@ describe("a field= that is not a slot or a path into one is E0230", () => {
     [
       "an index into a record",
       `tile App = error(field=form["email"])`,
-      `error(field=…) cannot step through an index into "Contact": a path's index names a List element or a Map entry ${SEE}`,
+      `error(field=…) cannot step through an index into "Contact": a path's index names a List element or a Map entry`,
     ],
     [
       "no field at all",
       `tile App = error()`,
-      `error() names no field, so it has no failure to show: ${ROOT_TAIL} ${SEE}`,
+      `error() names no field, so it has no failure to show: ${ROOT_TAIL}`,
     ],
     [
       "a text literal in the props block, which is read as field= is",
       `tile App = error() {field: "nope"}`,
-      `error(field=…) cannot show the failure of the text literal "nope": a literal is a value, not a slot. ${ROOT_TAIL} ${SEE}`,
+      `error(field=…) cannot show the failure of the text literal "nope": a literal is a value, not a slot. ${ROOT_TAIL}`,
     ],
   ])("reports %s, and nothing else", (_label, tile, message) => {
     expect(diagnosticsOf(tile)).toEqual([E0230(message)]);
@@ -142,7 +141,7 @@ describe("a field= that is not a slot or a path into one is E0230", () => {
         "fmt template and arguments disagree: {1} has no argument",
       ],
       E0230(
-        `error(field=…) cannot show the failure of this expression: it computes a value, not a slot. ${ROOT_TAIL} ${SEE}`,
+        `error(field=…) cannot show the failure of this expression: it computes a value, not a slot. ${ROOT_TAIL}`,
       ),
     ]);
   });
@@ -189,7 +188,7 @@ test err-field =
         expect = error() {field: form.email}`;
     expect(diagnosticsOf(tile)).toEqual([
       E0230(
-        `error() {field: …} is not read in a tile-test's expect, which compares named arguments only — write error(field=…) ${SEE}`,
+        `error() {field: …} is not read in a tile-test's expect, which compares named arguments only — write error(field=…)`,
       ),
     ]);
   });

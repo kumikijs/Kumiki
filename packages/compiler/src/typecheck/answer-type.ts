@@ -191,7 +191,7 @@ function checkAnswerIsRead(
       message:
         `Effect "${eff.name}" sends a request with no decode, so .ok is handed whatever the ` +
         `server sends as ${typeToString(ok)}: ${decoder === undefined ? NO_DECODER : wayOut}` +
-        `${named ? "" : ", T being a type declared for that"} (see docs/spec/http.md)`,
+        `${named ? "" : ", T being a type declared for that"}`,
       pos,
       ...(decoder !== undefined && named && isWritten ? { decoder } : {}),
     });

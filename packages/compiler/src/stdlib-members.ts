@@ -209,7 +209,7 @@ const NUMBER_PARAMS = {
 >;
 
 /**
- * The parameters of each member of each receiver, as many as its signature in stdlib.md has. A
+ * The parameters of each member of each receiver, as many as docs/spec/stdlib gives it. A
  * member without a line here is a `tsc` error.
  */
 export const RECEIVER_PARAMS = {
@@ -336,8 +336,8 @@ export const RECEIVER_PARAMS = {
   Time: ParamRow<"Time", FixedParam>;
 } & { [R in Receiver]: ParamRow<R, ReceiverParam> };
 
-// The type parameters of each receiver a fragment's positional can be, named as stdlib.md names
-// them in its signatures.
+// The type parameters of each receiver a fragment's positional can be, named as docs/spec/stdlib
+// names them.
 type FragmentParams = { List: "T"; Option: "T"; Result: "T" | "E"; Map: "K" | "V"; Set: "T" };
 
 export type FragmentReceiver = keyof FragmentParams;
@@ -359,7 +359,7 @@ type HavingMethod<M extends string> = {
 }[FragmentReceiver];
 
 /**
- * What a fragment has to answer, where the method's signature in stdlib.md fixes it. `Bool` is a
+ * What a fragment has to answer, where docs/spec/stdlib fixes it. `Bool` is a
  * predicate's answer. `self-any-T` is the receiver's own type with its `T` left to the fragment:
  * what `flat-map` hands back on a `Some` / `Ok` is the answer itself, so it has to be the next
  * `Option`, or the next `Result` with the receiver's error type, and over a program's own union

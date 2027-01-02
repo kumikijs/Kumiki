@@ -1,4 +1,4 @@
-# Feature: a host provider's answer that is not a result (spec/stdlib.md).
+# Feature: a host provider's answer that is not a result.
 #
 # `track` runs on `telemetry.track`, a custom capability registered in this
 # directory's kumiki.caps.json, so a host provider supplies it. A provider

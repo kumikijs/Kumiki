@@ -25,7 +25,7 @@ A Kumiki app is a set of definitions of 7 kinds. Each kind is called a layer.
 | `fn` | A calculation. It cannot read state | A pure function |
 | `app` | Permissions, routes, startup and theme | The root component + a router |
 
-Definitions refer to each other by name, whatever order they are in and whichever file they are in. There is no `import` and no `export`. Where several `reducer`s receive the same event, they run [in definition order](../spec/language.md#_1-6-4-invariants).
+Definitions refer to each other by name, whatever order they are in and whichever file they are in. There is no `import` and no `export`. Where several `reducer`s receive the same event, they run [in definition order](../spec/language/reducers.md#order).
 
 A small app is one `.kumiki` file. A larger one can be split into a directory whose name ends in `.kumiki`, and every `.kumiki` file in it is part of the one program.
 
@@ -70,9 +70,9 @@ When a `slot` changes, the runtime updates only the parts of the page that diffe
 
 Reducers are what write to slots (and an input writes what the user enters to the slot it is bound to with `bind`). When an error occurs partway through a reducer, or it tries to write a value that breaks a condition of the type, everything that reducer wrote is undone and none of its side effects start. A half-updated state is never left behind.
 
-One reducer can write to the same place only once. Writing twice is [E0601](../spec/errors.md#e0601-duplicate-write).
+One reducer can write to the same place only once. Writing twice is [E0601](../spec/errors/reducers.md#e0601).
 
-```kumiki snippet
+```kumiki uncompiled statements of a reducer, not definitions
 # Error: writes to tasks twice
 tasks := tasks.remove(id)
 tasks := tasks.filter(pred)
@@ -151,9 +151,9 @@ export function Search() {
 
 :::
 
-The other values of `policy` are `latest` (a new request aborts the old one), `queue` (requests go one after another), `throttle` and `once`. Retries go in `retry` ([HTTP / Storage](../spec/http.md)).
+The other values of `policy` are `latest` (a new request aborts the old one), `queue` (requests go one after another), `throttle` and `once`. Retries go in `retry` ([`policy`](../spec/language/effects.md#policy)).
 
-The permissions (capabilities) in use are listed in the app's `caps`. Using one that is not listed is [E0301](../spec/errors.md#e0301-missing-capability), so `caps` shows everything the app does to the outside world.
+The permissions (capabilities) in use are listed in the app's `caps`. Using one that is not listed is [E0301](../spec/errors/effects.md#e0301), so `caps` shows everything the app does to the outside world.
 
 ## Rules go in the type {#type}
 
@@ -174,7 +174,7 @@ These conditions apply in all of these places:
 | A reducer | A value that breaks the condition cannot be written to a slot |
 | Requests and storage | Loaded data that does not fit the type arrives as a failure |
 
-There is no `null`. `Option` stands for a value that may be missing, and `Result` for something that may fail. A `match` that gives a value has to cover every case, or it is [E0227](../spec/errors.md#e0227-non-exhaustive-match). Types made with `nominal` are distinct even when both hold a `Text`, so passing a `PostId` where a `UserId` belongs is [E0201](../spec/errors.md#e0201-type-mismatch).
+There is no `null`. `Option` stands for a value that may be missing, and `Result` for something that may fail. A `match` that gives a value has to cover every case, or it is [E0227](../spec/errors/expressions.md#e0227). Types made with `nominal` are distinct even when both hold a `Text`, so passing a `PostId` where a `UserId` belongs is [E0201](../spec/errors/types.md#e0201).
 
 ## No holes in the language {#boundary}
 
@@ -188,7 +188,7 @@ Existing JavaScript connects from outside the language:
 
 | Where it connects | How |
 |---|---|
-| From the page to the app | Pass the implementation of a capability the app uses in the `providers` of `mount` ([Standard Capabilities](../spec/stdlib.md#_2-5-standard-capabilities)) |
+| From the page to the app | Pass the implementation of a capability the app uses in the `providers` of `mount` ([Supplying an implementation](../spec/stdlib/capabilities.md#providers)) |
 | From the app to the page | Mount it on any page, with a function or as a custom element ([Embedding an App](./embedding.md)) |
 | The build | Import the `.kumiki` file in a Vite project. In any other project, import the module that `kumiki build --module` writes |
 
@@ -207,7 +207,7 @@ kumiki replace app.kumiki reducer.inc 'on=ui.click(IncBtn) do= totl := total + 1
 #     new: E0103 at 16:37 in reducer.inc: Assignment to undefined slot "totl"
 ```
 
-An edit that adds an error is not written. Agents that change different definitions can edit the same file at the same time. See [AI Editing](../spec/ai-edit.md) for details.
+An edit that adds an error is not written. Agents that change different definitions can edit the same file at the same time. See [Editing definitions](../spec/tools/editing.md) for details.
 
 ## Record a run and replay it {#episode}
 
@@ -227,7 +227,7 @@ kumiki replay app.kumiki --from-log log.jsonl
 |---|---|
 | The same UI can be written and changed in fewer tokens than React | [7 layers](#layers), [types](#type), [editing by definition](#edit) |
 | The code alone shows which side effect starts where | [`effect` and `caps`](#effect) |
-| A bug stays within a small area, and a machine can read the errors | [`slot`](#state), [updates that are undone](#reducer), [error codes](../spec/errors.md) |
+| A bug stays within a small area, and a machine can read the errors | [`slot`](#state), [updates that are undone](#reducer), [error codes](../spec/errors/diagnostics.md#codes) |
 | Many agents editing at the same time do not break the program | [Editing by definition](#edit) |
 | That an AI writes and fixes it correctly matters more than how well a person can read it | All of the above |
 

@@ -1,4 +1,4 @@
-# Feature (stdlib.md, forms.md): the props the
+# Feature: the props the
 # input elements list reach the page.
 #
 # - `check`'s `label` is the text beside its box, as `radio`'s is.

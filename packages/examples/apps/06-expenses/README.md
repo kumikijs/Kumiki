@@ -29,4 +29,4 @@ pnpm kumiki run packages/examples/apps/06-expenses/app.kumiki packages/examples/
 
 `scenario.json` distills this app's requirements into executable acceptance criteria; [`packages/tests/`](../../../tests/) replays it in CI.
 
-Related specs: [stdlib](../../../../docs/spec/stdlib.md) / [testing](../../../../docs/spec/testing.md)
+Related specs: [Collections](../../../../docs/spec/stdlib/collections.md) / [Methods of Values](../../../../docs/spec/stdlib/values.md) / [Scenarios](../../../../docs/spec/testing/scenarios.md)

@@ -16,7 +16,7 @@
 
 ## 1. 状態を宣言する：`slot` {#slot}
 
-```kumiki fragment
+```kumiki part
 slot count : Int = 0
 ```
 
@@ -24,7 +24,7 @@ slot count : Int = 0
 
 ## 2. 状態の更新を書く：`reducer` {#reducer}
 
-```kumiki fragment
+```kumiki part
 reducer inc   on=ui.click(IncBtn)   do= count := count + 1
 reducer reset on=ui.click(ResetBtn) do= count := 0
 ```
@@ -33,7 +33,7 @@ reducer reset on=ui.click(ResetBtn) do= count := 0
 
 ## 3. 画面を組む：`tile` {#tile}
 
-```kumiki fragment
+```kumiki part
 tile IncBtn   = button(text="+1")
 tile ResetBtn = button(text="Reset")
 tile App      = column(
@@ -45,7 +45,7 @@ tile App      = column(
 
 ## 4. アプリにまとめる：`app` {#app-layer}
 
-```kumiki fragment
+```kumiki part
 app Counter
     caps   = []
     routes = {"/" -> App}
@@ -71,7 +71,7 @@ kumiki dev counter.kumiki
 
 `count` は今のところ、いくらでも増えます。0 から 5 の整数だけを表す型を作り、`slot` の型をそれに変えます。
 
-```kumiki fragment
+```kumiki part
 type Count = Int where between(0, 5)
 
 slot count : Count = 0
@@ -79,7 +79,7 @@ slot count : Count = 0
 
 範囲の外の値は書き込めなくなります。5 のときに `+1` を押すと、`inc` の更新は丸ごと取り消され、コンソールに理由が出ます。押せないことが画面で分かるように、ボタンも無効にします。
 
-```kumiki fragment
+```kumiki part
 tile IncBtn = button(text="+1", disabled=count == 5)
 ```
 
@@ -87,14 +87,14 @@ tile IncBtn = button(text="+1", disabled=count == 5)
 
 残りの数を表示する文を、関数で作ります。
 
-```kumiki fragment
+```kumiki part
 fn message(n: Int) -> Text =
     if n == 5 then "Full!" else (5 - n).show + " to go"
 ```
 
 `fn` は引数だけから結果を決めます。中で `slot` を読むことはできないので、`App` から `count` を渡します。
 
-```kumiki fragment
+```kumiki part
 tile App = column(
              heading("Count: " + count.show),
              text(message(count)),
@@ -105,7 +105,7 @@ tile App = column(
 
 ブラウザの保存領域のような、アプリの外とのやり取りは `effect` として宣言します。読み込みと保存の 2 つを作ります。
 
-```kumiki fragment
+```kumiki part
 effect load cap=storage.read
             in=Unit
             out=Result(Option(Count), Text)
@@ -124,7 +124,7 @@ effect save cap=storage.write
 
 `reducer` は `effect` を直接実行せず、`emit` で依頼します。結果は、成功なら `load.ok`、失敗なら `load.err` というきっかけで、別の `reducer` に届きます。
 
-```kumiki fragment
+```kumiki part
 reducer loaded on=load.ok($saved, _) do= count := $saved.get-or(0)
 reducer unread on=load.err($why, _)  do= count := 0
 reducer inc    on=ui.click(IncBtn)   do= count := count + 1
@@ -137,14 +137,14 @@ reducer reset  on=ui.click(ResetBtn) do= count := 0
 
 最後に、`app` に権限と起動時の処理を書きます。
 
-```kumiki fragment
+```kumiki part
 app Counter
     caps   = [storage.read, storage.write]
     routes = {"/" -> App}
     init   = [load()]
 ```
 
-`caps` に書いていない権限を使うと、[E0301](../spec/errors.md#e0301-missing-capability) になります。数を増やしてページを再読み込みし、数が残っていることを確かめてください。
+`caps` に書いていない権限を使うと、[E0301](../spec/errors/effects.md#e0301) になります。数を増やしてページを再読み込みし、数が残っていることを確かめてください。
 
 ## 完成したコード
 

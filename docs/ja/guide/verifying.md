@@ -51,7 +51,7 @@ kumiki smoke counter.kumiki
 
 `test` は、プログラムの中に書く定義です。ビルドしたアプリには含まれません。
 
-```kumiki fragment
+```kumiki part ./your-first-app.md
 test incAddsOne =
     reducer-test inc
         given  = {slots: {count: 1}, event: {type: ui.click, target: IncBtn}}
@@ -65,7 +65,7 @@ kumiki test counter.kumiki
 #   1/1 passed
 ```
 
-`tile` の表示を比べる `tile-test` と、多数の入力で条件を確かめる `property-test` もあります（[テスト](../spec/testing.md)）。
+`tile` の表示を比べる `tile-test` と、多数の入力で条件を確かめる `property-test` もあります（[テスト](../spec/testing/tests.md)）。
 
 ## `run`：アプリの動作を確かめる {#run}
 

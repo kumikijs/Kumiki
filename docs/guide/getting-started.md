@@ -53,7 +53,7 @@ kumiki build app.kumiki ./out
 # → Wrote out/index.html, app.js, runtime/
 ```
 
-`out/` is a set of static files that any web server can serve, at the root of a host. To serve it under a path, such as `https://name.example/my-app/`, build it with `--base /my-app/` ([Base path](../spec/routing.md#_3-3-5-base-path)). `runtime/` holds only the button and the heading that the counter uses, and no other tiles. An app that uses no routing, table or effect ships no code for them.
+`out/` is a set of static files that any web server can serve, at the root of a host. To serve it under a path, such as `https://name.example/my-app/`, build it with `--base /my-app/` ([Base path](../spec/runtime/build.md#base)). `runtime/` holds only the button and the heading that the counter uses, and no other tiles. An app that uses no routing, table or effect ships no code for them.
 
 ## Check that it is right
 
@@ -81,7 +81,7 @@ A diagnostic has a severity, a code and a position. Writing `count + total` for 
 error E0103 undef-ref at 3:54: Reference to undefined name "total"
 ```
 
-`kumiki explain E0103` and the [error catalog](../spec/errors.md) say what an error means and how to fix it. For an error that can be fixed automatically, `kumiki fix app.kumiki` proposes a patch.
+`kumiki explain E0103` and the [list of codes](../spec/errors/diagnostics.md#codes) say what an error means and how to fix it. For an error that can be fixed automatically, `kumiki fix app.kumiki` proposes a patch.
 
 ## Next
 

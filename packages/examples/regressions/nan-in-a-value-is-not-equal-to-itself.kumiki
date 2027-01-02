@@ -1,5 +1,4 @@
-# Feature: a value that holds `NaN` is `==` to nothing, itself included
-# (spec/language.md).
+# Feature: a value that holds `NaN` is `==` to nothing, itself included.
 #
 # `arm` puts `NaN` in a record slot, a List slot and a Float slot. `probe`
 # compares each slot with itself, and the record with one built anew. `NaN`

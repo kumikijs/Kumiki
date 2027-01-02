@@ -3,7 +3,7 @@
 #
 # The grammar puts no count on a type's `where`s or on an assignment target's
 # `.field` / `[index]` steps, but each one adds a level to the tree, so both
-# are chains in the sense of language.md: past the budget, the parser refuses
+# are chains: past the budget, the parser refuses
 # the program with "Nesting is deeper than 256 levels" at the step that went
 # over.
 #

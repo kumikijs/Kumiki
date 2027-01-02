@@ -1,5 +1,5 @@
 # Feature: a panic in the key of an `app.init` entry is told to `app.error`,
-# and the app still mounts (spec/http.md, spec/lifecycle.md).
+# and the app still mounts.
 #
 # `load` runs one request per account under `policy=latest-per-key`, keyed by
 # the `account` slot. No reducer body emits the `app.init` entry, so its key is

@@ -1,4 +1,4 @@
-# Feature (runtime.md): replay hands each `app.init` result an `ssr.hydrate`
+# Feature: replay hands each `app.init` result an `ssr.hydrate`
 # bootstrap recorded to every reducer declared on it, with the emit's input as
 # `$2`.
 #

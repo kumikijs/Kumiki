@@ -1,4 +1,4 @@
-# Feature (language.md, runtime.md): what a `volatile` slot holds stays out of
+# Feature: what a `volatile` slot holds stays out of
 # the episode log, in what effects are given and answer too.
 #
 # The fixture next to this file was recorded from this program with
