@@ -1,0 +1,28 @@
+# The props of a `modal` are those of the dialog, and the page behind it stays dimmed.
+
+slot asking  : Bool = false
+slot deleted : Bool = false
+
+reducer ask    on=ui.click(Ask)    do= asking := true
+reducer cancel on=ui.click(Cancel) do= asking := false
+reducer delete on=ui.click(Delete) do= { deleted := true  asking := false }
+
+tile Ask    = button(text="Delete the file", id="ask")
+tile Cancel = button(text="Cancel", id="cancel")
+tile Delete = button(text="Delete", id="delete")
+
+tile Sure = modal(
+    text("This cannot be undone."),
+    row(Cancel, Delete) {gap: "sm", justify: "end", pad-y: "md"})
+    {id: "sure", title: "Delete the file?", open: asking, onClose: cancel,
+     w: 300, pad: "32px", bg: "#ffeeee", radius: "12px"}
+
+tile Home = page(
+    Ask,
+    when(deleted, text("The file is gone.")),
+    Sure)
+
+app Files
+    caps   = []
+    routes = {"/" -> Home}
+    init   = []

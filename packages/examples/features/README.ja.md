@@ -57,8 +57,11 @@
 | [29-markdown](./29-markdown.kumiki) | `markdown` |
 | [30-loading-list-and-menu](./30-loading-list-and-menu.kumiki) | `skeleton`、`scroll` と位置を指定した `popover` |
 | [31-toast-stack](./31-toast-stack.kumiki) | toast の表示時間と消し方 |
+| [111-a-dialog-with-a-look](./111-a-dialog-with-a-look.kumiki) | 大きさ、色、余白を変えた `modal` |
 | [32-modal-holds-the-focus](./32-modal-holds-the-focus.kumiki) | `modal` と、その中のフォーカス |
 | [33-dismiss-a-drawer-or-a-popover](./33-dismiss-a-drawer-or-a-popover.kumiki) | Escape キーや外側のクリックで閉じる `drawer` と `popover` |
+| [112-what-a-button-is-for](./112-what-a-button-is-for.kumiki) | ボタンやアイコンを説明する `tooltip` |
+| [113-ask-before-deleting](./113-ask-before-deleting.kumiki) | `confirm` と、答えの reducer に渡す値 |
 | [34-existing-dom-contract](./34-existing-dom-contract.kumiki) | 既存のスタイルシートに合わせた要素と `data-*` 属性 |
 
 ## イベント

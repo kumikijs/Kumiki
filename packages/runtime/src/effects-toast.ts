@@ -1,3 +1,4 @@
+import { BANNER, installAnnouncer, leaveStack, stackFor } from "./announcer.ts";
 import {
   type AppShape,
   activeIn,
@@ -5,6 +6,7 @@ import {
   type BuiltinInstaller,
   type CloseOnDispose,
   MAX_TIMER_MS,
+  type MountedApp,
   overridableInvoke,
 } from "./core.ts";
 
@@ -23,46 +25,10 @@ function durationMs(raw: unknown, kind: string | undefined): number {
   return DEFAULT_MS[kind ?? ""] ?? FALLBACK_MS;
 }
 
-// The stack is what is fixed to the corner, and its flow places the banners, so two never land on
-// one spot and one that leaves frees its place. Only the banners take the pointer: the gaps
-// between them belong to the page underneath.
-const STACK_STYLE =
-  "position:fixed;bottom:24px;right:24px;z-index:9999;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none;";
 const BANNER_STYLE =
   "display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;background:#1a1a1a;color:#fff;border-radius:8px;pointer-events:auto;";
 const DISMISS_STYLE =
-  "display:flex;padding:4px;border:0;border-radius:4px;background:none;color:inherit;cursor:pointer;";
-
-/**
- * The stack, holding where focus was before it last came in from the page. Kept on the element, so
- * every runtime copy on the page that shares the stack reads the same one.
- */
-type Stack = HTMLElement & { kumikiFocusCameFrom?: HTMLElement | null };
-
-type Page = Document & { kumikiToasts?: Stack };
-
-/**
- * The document's one stack, opened by the first toast that needs it. The page may have taken it away
- * since, and it stands in a dialog that is over the page, whichever shadow root that is in.
- */
-function stack(): Stack {
-  const page: Page = document;
-  const open = page.kumikiToasts;
-  if (open?.parentElement) return open;
-  const el: Stack = document.createElement("div");
-  page.kumikiToasts = el;
-  el.dataset.kumikiToastStack = "";
-  el.dataset.kumikiAbove = "";
-  el.style.cssText = STACK_STYLE;
-  el.addEventListener("focusin", (e) => {
-    const from = e.relatedTarget;
-    if (!(from instanceof Node && el.contains(from))) {
-      el.kumikiFocusCameFrom = from instanceof HTMLElement ? from : null;
-    }
-  });
-  document.body.appendChild(el);
-  return el;
-}
+  "display:flex;align-items:center;justify-content:center;min-width:24px;min-height:24px;padding:4px;border:0;border-radius:4px;background:none;color:inherit;cursor:pointer;";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -91,29 +57,33 @@ function cross(): SVGElement {
   return svg;
 }
 
-type ToastInput = { kind?: string; text?: string; duration?: unknown };
+type ToastInput = {
+  kind?: string;
+  text?: string;
+  duration?: unknown;
+  /** The name of the button that takes it away. */
+  dismiss?: string;
+};
 
-type AppWithHooks = AppShape & { _closeOnDispose?: CloseOnDispose };
+type AppWithHooks = AppShape &
+  Partial<Pick<MountedApp, "_announce">> & { _closeOnDispose?: CloseOnDispose };
 
 function show(app: AppWithHooks, t: ToastInput): void {
   const banner = document.createElement("div");
   banner.style.cssText = BANNER_STYLE;
   banner.dataset.kumikiToast = "";
   if (t.kind) banner.dataset.level = t.kind;
-  // The live region holds the text alone: `status` is atomic, and would read the button's name out
-  // with it.
-  const said = document.createElement("span");
-  said.setAttribute("role", "status");
-  said.setAttribute("aria-live", "polite");
-  said.textContent = t.text ?? "";
+  const text = document.createElement("span");
+  text.textContent = t.text ?? "";
+  app._announce?.({ text: t.text ?? "", level: t.kind });
   const dismiss = document.createElement("button");
   dismiss.type = "button";
   dismiss.dataset.kumikiToastDismiss = "";
-  dismiss.setAttribute("aria-label", "Dismiss");
+  dismiss.setAttribute("aria-label", t.dismiss ?? "Dismiss");
   dismiss.style.cssText = DISMISS_STYLE;
   dismiss.appendChild(cross());
-  banner.append(said, dismiss);
-  const home = stack();
+  banner.append(text, dismiss);
+  const home = stackFor(app);
   home.appendChild(banner);
 
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -124,13 +94,15 @@ function show(app: AppWithHooks, t: ToastInput): void {
     // Focus that would fall to <body> goes to the toast taking this one's place, or back where it
     // came from when none does. It moves before the banner goes, so it never passes through <body>.
     if (banner.contains(activeIn(banner))) {
-      const heir = banner.nextElementSibling ?? banner.previousElementSibling;
+      const others = [...home.querySelectorAll<HTMLElement>(BANNER)];
+      const at = others.indexOf(banner);
+      const heir = others[at + 1] ?? others[at - 1];
       const back = home.kumikiFocusCameFrom;
       const next = heir ? heir.querySelector<HTMLElement>("[data-kumiki-toast-dismiss]") : back;
       if (next?.isConnected) next.focus();
     }
     banner.remove();
-    if (!home.firstElementChild) home.remove();
+    leaveStack(undefined);
   };
   dismiss.addEventListener("click", leave);
   // On the banner, not the document: Escape pressed anywhere else stays the page's, and the press
@@ -148,7 +120,8 @@ function show(app: AppWithHooks, t: ToastInput): void {
   release = app._closeOnDispose?.(leave);
 }
 
-export const installToast: BuiltinInstaller = (app) => {
+export const installToast: BuiltinInstaller = (app, nav) => {
+  installAnnouncer(app, nav);
   const effects: BuiltinEffects = app.effects;
   effects.toast = {
     name: "toast",

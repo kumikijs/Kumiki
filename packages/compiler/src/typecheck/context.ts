@@ -18,6 +18,7 @@ import {
 } from "../ast.ts";
 import { callsBuiltin } from "../builtin-calls.ts";
 import type { PlaysWithoutKey } from "../loop-places.ts";
+import type { Asked } from "./confirm-answers.ts";
 import type { UiEvent } from "./event-payload.ts";
 import { type NestedScopes, nestedScopes } from "./nested-scopes.ts";
 import type { OpenMatch } from "./patterns.ts";
@@ -177,6 +178,8 @@ export type SymbolTable = {
   prefetchTargets: Set<string>;
   /** What calls each reducer beside its trigger and a link's prefetch. */
   reducerCallers: ReducerCallers;
+  /** What each `confirm` the program emits hands the reducers it names, by the reducer. */
+  asked: Map<string, Asked[]>;
   /** The effects that read what is stored by a type, a `Decoder.Json(T)`. */
   typedReads: Set<string>;
   /** Each `.get` and `.get-err` that reads what an `Option` or a `Result` holds, and which it is of. */

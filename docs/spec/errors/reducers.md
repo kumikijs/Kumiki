@@ -115,7 +115,7 @@ reducer open on=ui.click(Card) do= opened := true
 
 ## E0245 `event-bind-out-of-scope` {#e0245}
 
-A `reducer` reads `$el` or `$event`, and something that runs it does not provide them. `$el` and `$event` exist for UI events, and `$event` also for [`app.error`](../lifecycle/errors.md#app-error) and [`route.error`](../lifecycle/errors.md#route-error).
+A `reducer` reads `$el`, `$event` or a name in the parentheses of its `on=`, and something that runs it does not provide it. `$el` and `$event` exist for UI events, and `$event` also for [`app.error`](../lifecycle/errors.md#app-error) and [`route.error`](../lifecycle/errors.md#route-error). The value of a name like `$label` in `on=load.ok($label)` is missing where an event handler or a `confirm` runs the `reducer`.
 
 ```kumiki invalid E0245
 slot label : Text = ""
@@ -126,7 +126,19 @@ effect load cap=http.get in=Unit out=Result(Text, HttpError)
 reducer loaded on=load.ok(_, _) do= label := $event.value
 ```
 
-**Fix**: Name the value of the event in `on=`: `on=load.ok($label, _)`, `on=app.http-401($error, $effect)`. A reducer that several things run needs to read a `slot` instead.
+**Fix**: Name the value of the event in `on=`: `on=load.ok($label, _)`, `on=app.http-401($error, $effect)`. A reducer that several things run needs to read a `slot` instead, or to be one for each of them.
+
+## W0242 `answer-never-asked` {#w0242}
+
+A `reducer` on [`confirm.answer`](../stdlib/effects.md#confirm) is named in the `onYes` or `onNo` of no `confirm`, so it never runs.
+
+```kumiki invalid W0242
+slot files : List(Text) = ["a.txt"]
+
+reducer delete on=confirm.answer do= files := []
+```
+
+**Fix**: Name the `reducer` in a `confirm`: `emit confirm({title: "Delete?", onYes: delete, onNo: keep})`. Remove it if nothing needs it.
 
 ## E0251 `unknown-key` {#e0251}
 

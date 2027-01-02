@@ -30,8 +30,9 @@ tile Contact  = column(
 | What | Behavior |
 |---|---|
 | The keyboard | `button`, `link` and the input elements are reached with Tab and used with Enter or Space |
-| [`modal`](../stdlib/overlays.md) and [`confirm`](../stdlib/effects.md#confirm) | The focus moves inside as they open, and Tab keeps it there. It goes back as they close. Escape closes them |
-| [`toast`](../stdlib/effects.md#toast) | It is read aloud as it appears |
+| [`modal`, `drawer`](../stdlib/overlays.md) and [`confirm`](../stdlib/effects.md#confirm) | The focus moves inside as they open, and Tab keeps it there. It goes back as they close. Escape closes them |
+| [`confirm`](../stdlib/effects.md#confirm) | It is an `alertdialog`, which `title` names and `message` describes. The button for no has the focus first |
+| [`toast`](../stdlib/effects.md#toast), the effect and the [`tile`](../stdlib/overlays.md#toast) | It is read aloud as it appears: one of the kind `"error"` at once, any other after what is being read. The page has two regions for this from the start, a `status` and an `alert`, and the text is written into one of them for a moment |
 | [`error`](../forms/validation.md#error) | It is read aloud as it appears, before anything else |
 | A field with a [`bind`](../forms/binding.md) | [Once the user has finished with it](../forms/validation.md#error), it is read aloud as invalid while its value breaks a condition of the type. Its description is the `error` with the same place in `field` |
 | [`icon`](../style/icons.md) | It is not read aloud |

@@ -163,9 +163,9 @@ These are defined in [Overlays](./overlays.md). Their content is tiles, except f
 | Element | Use |
 |---|---|
 | `modal` | Comes up in the middle of the screen and keeps the rest out of reach |
-| `drawer` | Comes up at a side of the screen |
+| `drawer` | Comes up at a side of the screen and keeps the rest out of reach |
 | `popover` | Comes up next to another element |
-| `tooltip` | Explains what the pointer is on |
+| `tooltip` | Explains the control in it, to the pointer and to the keyboard |
 | `details` | Opens when its heading is pressed |
 | `toast` | A short notice |
 

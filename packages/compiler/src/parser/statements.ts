@@ -17,7 +17,7 @@ import {
   TILE_EVENTS,
   UI_EVENTS,
 } from "../event-names.ts";
-import { isStatusEvent } from "../handed-over.ts";
+import { ANSWER_EVENT, isStatusEvent } from "../handed-over.ts";
 import { opensDefinition } from "../mistakes.ts";
 import { ExpressionParser } from "./expressions.ts";
 import { StatementLayout } from "./statement-layout.ts";
@@ -150,6 +150,19 @@ export class StatementParser extends ExpressionParser {
           routePattern: { event: `route.${sub}`, pattern: patternTok.value, pos: patternTok.pos },
           pos: t.pos,
         };
+      }
+      if (`${name}.${sub}` === ANSWER_EVENT) {
+        const on: EventPattern = { kind: "LifecycleEvent", name: ANSWER_EVENT, pos: t.pos };
+        if (this.matchOp("(")) on.binds = this.readBinds();
+        const [, second] = on.binds ?? [];
+        if (second) {
+          throw new ParseError(
+            `"${ANSWER_EVENT}" hands over one value, so it takes no second name "${second.name}". ` +
+              `Give the \`value\` of the confirm a record to hand over more`,
+            second.pos,
+          );
+        }
+        return on;
       }
       if (isOneOf(EFFECT_OUTCOMES, sub)) {
         return {

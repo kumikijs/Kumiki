@@ -64,7 +64,7 @@ tile Page  = text("page") {id: "page"}
   });
 });
 
-test("a click on a label outside a drawer asks it to close once", async ({ page }) => {
+test("a click on a label outside a popover asks it to close once", async ({ page }) => {
   await open(
     page,
     app(
@@ -74,7 +74,7 @@ reducer hide on=ui.click(Hide) do= asks := asks + 1
 tile Hide = button(text="hide")
 `,
       `check(bind=done, label="tick me"), text("asks " + asks), when(false, Hide),
-  drawer(text("in it"), onClose=hide, side="right")`,
+  popover(text("in it"), onClose=hide)`,
     ),
   );
   await page.getByText("tick me").click();
@@ -140,7 +140,9 @@ tile Done = button(text="done", id="done")
   expect(await focused(page)).toBe("more");
 });
 
-test("Escape asks the uppermost drawer alone of two apps with a runtime each", async ({ page }) => {
+test("Escape asks the uppermost popover alone of two apps with a runtime each", async ({
+  page,
+}) => {
   const source = app(
     `slot up : Bool = false
 reducer show on=ui.focus(Show) do= up := true
@@ -148,7 +150,7 @@ reducer hide on=ui.click(Hide) do= up := false
 tile Show = button(text="show")
 tile Hide = button(text="hide")
 `,
-    `Show, drawer(Hide, open=up, onClose=hide)`,
+    `Show, popover(Hide, open=up, onClose=hide)`,
   );
   await runMultiOnPage(page, [source, source], { steps: [{ expect: { noErrors: true } }] });
   const at = (i: number, name: string) =>

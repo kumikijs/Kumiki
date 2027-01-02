@@ -134,7 +134,7 @@ for (const [name, colors] of [
   });
 }
 
-const IN_A_BOX = /^(button|input|textarea|select|modal|drawer|popover)(-content)?:/;
+const IN_A_BOX = /^(button|input|textarea|select|modal|drawer|popover):/;
 
 for (const [name, colors] of [
   ["only a dark background", '{bg: "#0a0a0a"}'],
@@ -158,7 +158,7 @@ for (const [name, colors] of [
 ] as const) {
   test(`nothing shows through the panel of a surface where ${name}`, async ({ page }) => {
     await open(page, colors, LIGHT);
-    for (const selector of ["#modal > *", "#drawer > *", "#popover > *"]) {
+    for (const selector of ["#modal", "#drawer", "#popover"]) {
       expect(await background(page, selector), selector).toMatch(/^rgb\(/);
     }
   });
@@ -178,7 +178,7 @@ test("the panel of each surface, a select and a skeleton follow a switch of the 
   page,
 }) => {
   await open(page, LIGHT, DARK);
-  const painted = ["#modal > *", "#drawer > *", "#popover > *", "select"];
+  const painted = ["#modal", "#drawer", "#popover", "select"];
   const skeleton = await background(page, "#skeleton");
   for (const selector of painted) {
     expect(await background(page, selector), selector).toBe("rgb(255, 255, 255)");

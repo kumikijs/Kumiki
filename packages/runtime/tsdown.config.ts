@@ -74,6 +74,7 @@ export default defineConfig([
       "request-url": "src/request-url.ts",
       sockets: "src/sockets.ts",
       "storage-watch": "src/storage-watch.ts",
+      announcer: "src/announcer.ts",
       "effects-toast": "src/effects-toast.ts",
       "effects-confirm": "src/effects-confirm.ts",
       "tiles-layout": "src/tiles-layout.ts",

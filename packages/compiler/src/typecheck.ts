@@ -30,6 +30,7 @@ import { isReservedTypeName, STDLIB_TYPES } from "./stdlib-types.ts";
 import { constructorTags, qualifierCandidates, unionsByTag } from "./symbols.ts";
 import { checkApp } from "./typecheck/app.ts";
 import { checkEffectCapability, knownCapabilities } from "./typecheck/capabilities.ts";
+import { checkAnswers, inCheckOrder } from "./typecheck/confirm-answers.ts";
 import type { KumikiError, SymbolTable } from "./typecheck/context.ts";
 import { checkEffect } from "./typecheck/effect.ts";
 import { checkFieldDefaults } from "./typecheck/field-default.ts";
@@ -164,6 +165,7 @@ export function symbolsOf(
     timerNames: new Set(),
     prefetchTargets: new Set(),
     reducerCallers: reducerCallers(program, index),
+    asked: new Map(),
     typedReads: new Set(),
     unwraps: new Map(),
     motions: new Set(),
@@ -286,17 +288,14 @@ function checkAll(
     if (def.kind === "ThemeDef") checkTheme(def, errors);
     if (def.kind === "TestDef") checkTest(def, sym, errors);
   };
-  // The tiles first, whose scopes type what an event on them hands a reducer, but reported in the
-  // order the program is written.
+  // Each is reported in the order the program is written, whatever order they are checked in.
   const found = new Map<Def, KumikiError[]>();
-  const tilesFirst = [...program.defs].sort(
-    (a, b) => Number(b.kind === "TileDef") - Number(a.kind === "TileDef"),
-  );
-  for (const def of tilesFirst) {
+  for (const def of inCheckOrder(program.defs, index, sym)) {
     const own: KumikiError[] = [];
     checkDef(def, own);
     found.set(def, own);
   }
+  checkAnswers(program, sym, found);
   for (const def of program.defs) errors.push(...(found.get(def) ?? []));
   errors.push(...unhandledReads(program, sym));
   errors.push(...unguardedReads(program, sym, index));

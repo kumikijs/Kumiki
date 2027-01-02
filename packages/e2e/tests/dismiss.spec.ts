@@ -59,7 +59,8 @@ for (const [name, opener, inside] of [
     page,
   }) => {
     for (const dismiss of [
-      () => page.click("#line"),
+      // A panel covers the line, for the press that it takes there.
+      () => page.locator("#line").click({ force: true }),
       () => page.mouse.click(5, 395),
       () => page.keyboard.press("Escape"),
     ]) {

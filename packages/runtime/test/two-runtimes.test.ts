@@ -197,8 +197,8 @@ describe("an app given the renderers of another copy of the runtime than its own
     const inside = shadow.appendChild(document.createElement("div"));
     const { app } = redrawn(true, (open) => ({ kind: "modal", open, children: [] }));
     const { dispose } = mount(app, inside, { router: "memory", tiles: host.overlayTiles });
-    const styles = () => shadow.querySelectorAll("style#kumiki-surfaces").length;
-    expect([styles(), document.querySelectorAll("style#kumiki-surfaces").length]).toEqual([1, 0]);
+    const styles = () => shadow.querySelectorAll("style#kumiki-surface").length;
+    expect([styles(), document.querySelectorAll("style#kumiki-surface").length]).toEqual([1, 0]);
     dispose();
     expect(styles()).toBe(0);
   });

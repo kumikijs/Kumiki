@@ -94,7 +94,7 @@ export function checkApp(
       continue;
     }
     checkEmitTarget({ effect: e.callee, args: e.args, effectPos: e.pos }, sym, errors, initCtx);
-    checkEffectArgs(e.callee, e.args, sym, errors, initCtx);
+    checkEffectArgs(e.callee, e.args, sym, errors, initCtx, { emitted: true });
     for (const a of e.args) {
       for (const hop of routeReachedThroughCalls(a, sym, routeChain)) {
         errors.push({

@@ -146,7 +146,17 @@ export type TileNode = (
       placement?: string;
       props?: TileProps;
     }
-  | { kind: "tooltip"; children: TileNode[]; text?: string; placement?: string; props?: TileProps }
+  | {
+      kind: "tooltip";
+      children: TileNode[];
+      text?: string;
+      placement?: string;
+      /** The `id` of its text, which describes the controls in it. */
+      tip?: string;
+      /** Whether it takes the focus itself, as nothing in it does. */
+      focusable?: boolean;
+      props?: TileProps;
+    }
   | { kind: "toast"; level?: string; text?: string; props?: TileProps }
   | { kind: "progress"; value?: number; max?: number; props?: TileProps }
   | {
@@ -993,8 +1003,16 @@ export type AppView = {
 };
 
 export type MountedApp = AppShape & {
-  /** Answers whether the reducer took the key of `press`, as one of those it names. */
-  _dispatch: (name: string, el: Record<string, unknown>, press?: KeyPress) => boolean;
+  /**
+   * Runs the reducer on `el`, and on what `more` has of its payload. Answers whether it took the key
+   * of `press`, as one of those it names.
+   */
+  _dispatch: (
+    name: string,
+    el: Record<string, unknown>,
+    press?: KeyPress,
+    more?: Record<string, unknown>,
+  ) => boolean;
   /**
    * Write `value`, the whole slot, to slot `name` when its refinement takes it, and say whether it
    * did. A bound control passes `from`: itself, and what it wrote at `at`, which journals the write
@@ -1023,6 +1041,10 @@ export type MountedApp = AppShape & {
   _applyStateStyles?: CoreParts["applyStateStyles"] | undefined;
   /** Answers `<effect>.running`, with the input asked about in `about` if one is. Unset, none runs. */
   _running?: ((effect: string, about: readonly unknown[]) => boolean) | undefined;
+  /** Has the text of a toast read aloud, by a screen reader there is. */
+  _announce?: (said: { readonly text: string; readonly level?: string | undefined }) => void;
+  /** Has that of each `toast` tile announced that the render under way brings in, or changes. */
+  _noteToasts?: () => void;
   /** The views of the mount that runs the app, those in elements out of the page included. */
   _views?: AppView[];
   _submitHeldBy: (e: Event) => readonly string[] | undefined;

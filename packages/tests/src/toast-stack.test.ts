@@ -66,7 +66,7 @@ describe("the toasts `toast-stack` raises", () => {
 
     const stacks = document.querySelectorAll(`body > ${TOAST_STACK_SELECTOR}`);
     expect(stacks).toHaveLength(1);
-    expect(Array.from(stacks[0]?.children ?? [])).toEqual(banners());
+    expect(banners().map((b) => b.parentElement)).toEqual([stacks[0], stacks[0]]);
     expect(banners()[0]).toBe(first);
     expect(banners().map((b) => b.style.position)).toEqual(["", ""]);
   });
@@ -93,7 +93,6 @@ describe("the toasts `toast-stack` raises", () => {
 
     expect(shown.map((b) => b.textContent)).toEqual(["Save failed", "Saved"]);
     expect(banners()).toEqual([shown[0]]);
-    expect(shown[0]?.parentElement?.children).toHaveLength(1);
   });
 });
 

@@ -1,22 +1,22 @@
 {
   "steps": [
     {
-      "label": "nothing is announced before a click",
-      "expect": { "domExcludes": ["Saved", "Failed"] }
+      "label": "a region to read toasts aloud from is there before a click, with nothing in it",
+      "expect": {
+        "domExcludes": ["Saved", "Failed"],
+        "elementState": {
+          "[data-kumiki-toast-stack] [role='status']": { "textContent": "", "ariaLive": "polite" }
+        }
+      }
     },
     {
-      "label": "an info toast appears with its text, marked with its kind and announced",
+      "label": "an info toast appears with its text, marked with its kind",
       "do": { "clickText": "Show info" },
       "expect": {
         "domIncludes": ["Saved"],
         "visible": ["Saved"],
         "elementState": {
-          "[data-kumiki-toast][data-level='info']": { "textContent": "Saved" },
-          "[data-kumiki-toast][data-level='info'] [role='status']": {
-            "textContent": "Saved",
-            "role": "status",
-            "ariaLive": "polite"
-          }
+          "[data-kumiki-toast][data-level='info']": { "textContent": "Saved" }
         }
       }
     },

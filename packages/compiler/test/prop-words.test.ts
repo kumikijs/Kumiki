@@ -35,6 +35,7 @@ const ALIGN = "start / center / end / stretch / baseline, or a value of CSS alig
 const JUSTIFY =
   "start / center / end / between / around / evenly, or a value of CSS justify-content";
 const SIDES = "top / bottom / left / right";
+const PLACES = "top / top-end / bottom / bottom-end / left / left-end / right / right-end";
 const CORNERS = `center / ${SIDES} / top-left / top-right / bottom-left / bottom-right`;
 
 describe("a prop that takes a word of a list", () => {
@@ -62,7 +63,7 @@ describe("a prop that takes a word of a list", () => {
     ],
     [
       'popover(text("a"), open=lit, placement="botom")',
-      refused('"placement" of popover', "botom", SIDES, "bottom"),
+      refused('"placement" of popover', "botom", PLACES, "bottom"),
     ],
     ['drawer(text("a"), side="top", open=lit)', refused('"side" of drawer', "top", "left / right")],
     [

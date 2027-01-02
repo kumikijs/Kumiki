@@ -51,7 +51,7 @@ import { collectingRules } from "./ssr-render/style.ts";
 import { renderTileToString } from "./ssr-render.ts";
 import { leftToThePage, needsThePage, requestMethod } from "./standard-effects.ts";
 import { textHash } from "./text-hash.ts";
-import { SURFACE_CSS } from "./tiles-overlay.ts";
+import { SURFACE_CSS, TOOLTIP_CSS } from "./tiles-overlay.ts";
 import { STATUS_CSS } from "./tiles-status.ts";
 import { volatileTextsOf } from "./volatile-text.ts";
 
@@ -132,6 +132,12 @@ function requestedPath(app: AppShape, base: string, route: string | undefined): 
     throw outsideBase(base, pathname);
   }
   return path + search + hash;
+}
+
+/** What the ids in a served page start with: another app may be served in the same one. */
+function servedIds(app: AppShape, { styleHost, base }: RenderToStringOptions): string {
+  const routes = app.routes?.map(({ pattern }) => pattern);
+  return `kumiki-${textHash(JSON.stringify([styleHost, base, Object.keys(app.slots), routes]))}`;
 }
 
 /** Runs `render` with the links of `app` under `base`, whatever a mount of the same app is under. */
@@ -247,7 +253,7 @@ export async function renderToString(
       () =>
         underItsBase(app, base, () => {
           const tree = pickRootTile(app, live);
-          relateFields(tree);
+          relateFields(tree, servedIds(app, options));
           const { result: tiles, rules } = collectingRules(() => renderTileToString(tree));
           return {
             html: `${styleToString(app, options, rules)}${tiles}`,
@@ -307,7 +313,7 @@ function styleToString(
   const theme = currentThemeOf(app);
   // What is served for an element of a larger page leaves the page as it is.
   const page = styleHost === "body" ? servedPageCss() : "";
-  const defaults = `${BASE_CSS}${page}${SURFACE_CSS}${STATUS_CSS}`;
+  const defaults = `${BASE_CSS}${page}${SURFACE_CSS}${TOOLTIP_CSS}${STATUS_CSS}`;
   // Named by the theme, as another app may be served in the same page.
   const name = theme ? ` data-kumiki-served="${textHash(JSON.stringify(theme))}"` : "";
   const from = `[${name.trim()}]`;

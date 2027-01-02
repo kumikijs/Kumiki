@@ -24,6 +24,7 @@ reducer-def ::= 'reducer' identifier 'on' '=' trigger 'do' '=' statements
 trigger     ::= 'ui' '.' ui-event '(' selector ')'
               | 'ui' '.' 'key' '(' selector (',' text-literal)+ ')'
               | identifier '.' ('item' | 'ok' | 'err') '(' (bind (',' bind)*)? ')'
+              | 'confirm' '.' 'answer' ('(' bind? ')')?
               | 'timer' '(' duration (',' 'name' '=' identifier)? ')'
               | 'app' '.' app-event
               | 'app' '.' http-event ('(' bind (',' bind)* ')')?
@@ -65,6 +66,7 @@ path        ::= identifier ('.' name | '[' expr ']')*
 | `ui.key(Tile, "Enter")` | the user presses that key in a `tile` | [Keys](../stdlib/events.md#keys) |
 | `name.ok(…)`, `name.err(…)` | an `effect` succeeds, fails | [Results of an `effect`](./effects.md#result) |
 | `name.item(…)` | a part of the answer of an `effect` arrives | [Answers in parts](../http/streams.md) |
+| `confirm.answer(…)` | the user answers a dialog that names this `reducer` | [`confirm`](../stdlib/effects.md#confirm) |
 | `timer(5s)` | each time the given time has passed | [Timers](../lifecycle/events.md#timer) |
 | `app.start` and others | the app starts, stops, fails, or its connection changes | [Events of the app](../lifecycle/events.md#app) |
 | `tile.mount(Tile)`, `tile.unmount(Tile)` | a `tile` appears on the screen, leaves it | [Events of a tile](../lifecycle/events.md#tile) |
@@ -80,7 +82,7 @@ A `ui.*` event names the `tile` it is about.
 |---|---|
 | `ui.click(SaveBtn)` | a click inside `SaveBtn` |
 | `ui.click(Toolbar#save)` | a click on the element inside `Toolbar` whose `id` is `save` |
-| `ui.click(_)` | nothing. For a reducer that only an [event handler](./tiles.md#handlers) or a [`confirm`](../stdlib/effects.md#confirm) runs |
+| `ui.click(_)` | nothing. For a reducer that only an [event handler](./tiles.md#handlers) runs |
 
 - Only the name of a `tile` the program defines can be written. For a [built-in element](../stdlib/elements.md) such as `button` or `form`, define a tile: `tile SaveBtn = button(text="Save")`.
 - A name that is not defined is [E0211](../errors/reducers.md#e0211).
@@ -95,6 +97,7 @@ An event carries values. `do` reads them by these names.
 |---|---|---|
 | `ui.*` | `$event`, `$el` | One record of the values of the event and of the element ([Values of UI events](../stdlib/events.md#payload)). Both names are the same record |
 | `name.item(…)`, `name.ok(…)`, `name.err(…)` | the names in the parentheses | The first is the item, the result or the error, the second the value passed to `emit` |
+| `confirm.answer(…)` | the name in the parentheses | The `value` passed to `confirm` |
 | `app.error` | `$event` | A [`PanicInfo`](../lifecycle/errors.md#app-error) |
 | `route.enter`, `route.leave` | `$route` | A [`Route`](../routing/routes.md#route) |
 | `route.error` | `$event`, `$route` | A [`RouteErrorInfo`](../lifecycle/errors.md#route-error) and a `Route` |
@@ -114,7 +117,7 @@ reducer delete
 
 Reading a name the event does not carry is [E0245](../errors/reducers.md#e0245) for `$event` and `$el`, and [E0119](../errors/routes.md#e0119) for `$route`.
 
-The names in the parentheses of `name.ok(…)` follow these rules.
+The names in the parentheses of `name.ok(…)` and `confirm.answer(…)` follow these rules.
 
 - A name starts with a lowercase letter or a `$`. A capital letter is [E0130](../errors/expressions.md#e0130).
 - `_` stands for a value that is not read. The names at the end may be left out.

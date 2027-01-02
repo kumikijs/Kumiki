@@ -30,8 +30,9 @@ tile Contact  = column(
 | 対象 | 動作 |
 |---|---|
 | キーボード | `button`、`link`、入力要素は、Tab で移動し、Enter やスペースで操作できる |
-| [`modal`](../stdlib/overlays.md) と [`confirm`](../stdlib/effects.md#confirm) | 開くとフォーカスが中に移る。Tab で外に出ない。閉じると元の要素に戻る。Escape で閉じる |
-| [`toast`](../stdlib/effects.md#toast) | 表示すると読み上げる |
+| [`modal`、`drawer`](../stdlib/overlays.md) と [`confirm`](../stdlib/effects.md#confirm) | 開くとフォーカスが中に移る。Tab で外に出ない。閉じると元の要素に戻る。Escape で閉じる |
+| [`confirm`](../stdlib/effects.md#confirm) | `alertdialog` になる。名前は `title`、説明は `message`。最初のフォーカスは「いいえ」のボタンにある |
+| [`toast`](../stdlib/effects.md#toast)。effect と [`tile`](../stdlib/overlays.md#toast) の両方 | 表示すると読み上げる。種類が `"error"` ならすぐに、ほかは読み上げ中の内容が終わってから読む。そのための領域 `status` と `alert` が最初からページにあり、そのどちらかに文を少しの間だけ書き込む |
 | [`error`](../forms/validation.md#error) | 表示すると、ほかの読み上げを止めて読み上げる |
 | [`bind`](../forms/binding.md) を書いた入力要素 | [入力が終わった](../forms/validation.md#error)後、値が型の条件に合わない間は、無効な入力と読み上げる。`field` に同じ場所を書いた `error` が、その説明になる |
 | [`icon`](../style/icons.md) | 読み上げない |

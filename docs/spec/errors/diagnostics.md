@@ -218,6 +218,7 @@ Some codes have further fields with the names or the positions in the message. `
 | [W0239](./reducers.md#w0239) | `misleading-layout` | `slot` and `reducer` |
 | [W0240](./forms.md#w0240) | `select-starts-blank` | Forms |
 | [W0241](./effects.md#w0241) | `capital-in-header-name` | `effect` and Capabilities |
+| [W0242](./reducers.md#w0242) | `answer-never-asked` | `slot` and `reducer` |
 
 <!-- codes:end -->
 

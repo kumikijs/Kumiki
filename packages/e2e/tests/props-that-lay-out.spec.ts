@@ -189,7 +189,7 @@ for (const side of ["top", "bottom", "left", "right"] as const) {
 reducer toggle on=ui.click(Toggle) do= shown := not shown
 tile Toggle = button(text="Toggle")
 tile Anchor = box(Toggle, popover(text("a menu of some width"), open=shown, placement="${side}") {id: "pop"}) {w: 90, id: "anchor"}
-tile App = column(Anchor, text("after") {id: "after"}) {style: {padding: 200}}`),
+tile App = column(Anchor, text("after") {id: "after"}) {style: {padding: "200px 400px"}}`),
     );
     const after = await boxOf(page, "#after");
     await page.getByText("Toggle").click();
@@ -271,7 +271,7 @@ test("a class of the author's own wins over what a placed popover is laid out wi
   await expect(page.locator(".bar")).toHaveCSS("position", "sticky");
   await expect(page.locator(".menu")).toHaveCSS("width", "300px");
   await expect(page.locator(".menu")).toHaveCSS("z-index", "50");
-  await expect(page.locator(".menu")).toHaveCSS("position", "absolute");
+  await expect(page.locator(".menu")).toHaveCSS("position", "fixed");
 });
 
 test("the tab is called what the page shown is, through Back too", async ({ page }) => {

@@ -38,6 +38,8 @@ export type RuntimeUsage = {
   socketError: boolean;
   httpRenewal: boolean;
   readsJson: boolean;
+  /** A `toast` tile is used, and no `toast` effect, whose part reads the texts of both aloud. */
+  announcer: boolean;
   toast: boolean;
   confirm: boolean;
   testkit: boolean;
@@ -125,6 +127,7 @@ export function analyzeRuntimeUsage(
   const socketError = effects.some((e) => failsWithSocketError(e.cap));
   const httpRenewal = renewingHandlers(app.http, gen).length > 0;
   const toast = app.caps.includes("notification.show") || emits.has("toast");
+  const announcer = !toast && usedTiles.has("toast");
   const confirm = emits.has("confirm");
   const { testkit, router, hostMounts } = given;
   const hasControl = INPUT_ELEMENTS.some((tile) => tile !== "button" && usedTiles.has(tile));
@@ -155,7 +158,8 @@ export function analyzeRuntimeUsage(
     reportRejectedBatch: gen.slots.some((s) => slotGate(s.type, gen) !== "none"),
     reconcileKeyed: usedProps.has("key"),
     keepEntries: hasControl,
-    startFields: hasControl || (usedTiles.has("form") && usedTiles.has("error")),
+    startFields:
+      hasControl || usedTiles.has("tooltip") || (usedTiles.has("form") && usedTiles.has("error")),
     takesKey: reducers.some((r) => r.on.kind === "UiEvent" && r.on.keys !== undefined),
   };
   const parts = (Object.keys(CORE_PARTS) as CorePart[]).filter((part) => uses[part]);
@@ -169,6 +173,7 @@ export function analyzeRuntimeUsage(
     ...handlers.map((h) => HANDLER_MODULES[h]),
     ...(httpRenewal ? ["http-renewal"] : []),
     ...(gen.readsJson ? ["effects-decode"] : []),
+    ...(announcer ? ["announcer"] : []),
     ...(toast ? ["effects-toast"] : []),
     ...(confirm ? ["effects-confirm"] : []),
     ...families.map((f) => `tiles-${f}`),
@@ -184,6 +189,7 @@ export function analyzeRuntimeUsage(
     socketError,
     httpRenewal,
     readsJson: gen.readsJson,
+    announcer,
     toast,
     confirm,
     testkit,
@@ -236,6 +242,7 @@ function namedImports(usage: RuntimeUsage): NamedImport[] {
     ),
     ["http-renewal", usage.httpRenewal ? ["httpRenewal"] : []],
     ["effects-decode", usage.readsJson ? ["readJson"] : []],
+    ["announcer", usage.announcer ? ["installAnnouncer"] : []],
     ["effects-toast", usage.toast ? ["installToast"] : []],
     ["effects-confirm", usage.confirm ? ["installConfirm"] : []],
     ...usage.families.map(
@@ -251,6 +258,7 @@ function namedImports(usage: RuntimeUsage): NamedImport[] {
 /** What `mountCore` is given of the runtime, as the properties of an object literal. */
 export function mountParts(usage: RuntimeUsage): string[] {
   const builtins = [
+    ...(usage.announcer ? ["installAnnouncer"] : []),
     ...(usage.toast ? ["installToast"] : []),
     ...(usage.confirm ? ["installConfirm"] : []),
   ];

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { testFile } from "@kumikijs/cli";
 import { regression } from "@kumikijs/examples";
+import { TOAST_STACK_SELECTOR } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import {
   asOnlyView,
@@ -42,6 +43,13 @@ async function rendered(tile: string, path: Path): Promise<HTMLElement> {
   const root = host.firstElementChild as HTMLElement | null;
   if (!root) throw new Error(`${path}: nothing rendered for ${tile}`);
   return root;
+}
+
+/** The HTML of `root` without the toasts of the page, which an open dialog takes in. */
+function ofTheApp(root: HTMLElement): string {
+  const copy = root.cloneNode(true) as HTMLElement;
+  copy.querySelector(TOAST_STACK_SELECTOR)?.remove();
+  return asOnlyView(copy.outerHTML);
 }
 
 const tile = (kind: string) => `[data-kumiki-tile="${kind}"]`;
@@ -119,7 +127,7 @@ const rows: Row[] = [
     name: "drawer side",
     arg: 'drawer(text("m"), side="right")',
     block: 'drawer(text("m")) {side: "right"}',
-    claim: (root) => expect(find(root, tile("drawer")).style.right).toMatch(/^0(px)?$/),
+    claim: (root) => expect(find(root, tile("drawer")).dataset.side).toBe("right"),
   },
   {
     name: "tooltip text and placement",
@@ -127,7 +135,7 @@ const rows: Row[] = [
     block: 'tooltip(text("m")) {text: "tip", placement: "top"}',
     claim: (root) => {
       const tip = find(root, tile("tooltip"));
-      expect(tip.getAttribute("title")).toBe("tip");
+      expect(find(tip, "[role=tooltip]").textContent).toBe("tip");
       expect(tip.dataset.placement).toBe("top");
     },
   },
@@ -448,7 +456,7 @@ const shown: Row[] = [
     name: "tooltip text",
     arg: 'tooltip(text("m"), text=m)',
     block: 'tooltip(text("m")) {text: m}',
-    claim: (root) => expect(find(root, tile("tooltip")).getAttribute("title")).toBe(MAP),
+    claim: (root) => expect(find(root, "[role=tooltip]").textContent).toBe(MAP),
   },
   {
     name: "modal title",
@@ -486,7 +494,7 @@ describe("a prop a builtin lifts reads either spelling", () => {
     const viaBlock = await rendered(block, path);
     claim(viaArg);
     claim(viaBlock);
-    expect(asOnlyView(viaBlock.outerHTML)).toBe(asOnlyView(viaArg.outerHTML));
+    expect(ofTheApp(viaBlock)).toBe(ofTheApp(viaArg));
   });
 
   it("writes the slot the block binds when both spellings bind one", async () => {
@@ -553,7 +561,7 @@ describe("the props-in-the-block example", () => {
       expect(find(root, "#steps").tagName).toBe("OL");
       find(root, "#show").click();
       await tick(0);
-      expect(find(root, "#note").style.display).toBe("flex");
+      expect(find(root, "#note").style.display).toBe("block");
       find(root, "#hide").click();
       await tick(0);
       expect(find(root, "#note").style.display).toBe("none");

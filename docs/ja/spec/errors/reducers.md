@@ -115,7 +115,7 @@ reducer open on=ui.click(Card) do= opened := true
 
 ## E0245 `event-bind-out-of-scope` {#e0245}
 
-`reducer` が `$el` や `$event` を読んでいますが、それを渡さないものから実行されます。`$el` と `$event` があるのは UI イベントです。[`app.error`](../lifecycle/errors.md#app-error) と [`route.error`](../lifecycle/errors.md#route-error) には `$event` だけがあります。
+`reducer` が `$el`、`$event`、または `on=` の括弧の中の名前を読んでいますが、それを渡さないものから実行されます。`$el` と `$event` があるのは UI イベントです。[`app.error`](../lifecycle/errors.md#app-error) と [`route.error`](../lifecycle/errors.md#route-error) には `$event` だけがあります。`on=load.ok($label)` の `$label` のような名前の値は、イベントハンドラや `confirm` から実行されると渡されません。
 
 ```kumiki invalid E0245
 slot label : Text = ""
@@ -126,7 +126,19 @@ effect load cap=http.get in=Unit out=Result(Text, HttpError)
 reducer loaded on=load.ok(_, _) do= label := $event.value
 ```
 
-**直し方**: `on=load.ok($label, _)`、`on=app.http-401($error, $effect)` のように、イベントの値に `on=` で名前を付けます。複数のものから実行される `reducer` では、代わりに `slot` を読みます。
+**直し方**: `on=load.ok($label, _)`、`on=app.http-401($error, $effect)` のように、イベントの値に `on=` で名前を付けます。複数のものから実行される `reducer` では、代わりに `slot` を読むか、`reducer` を分けます。
+
+## W0242 `answer-never-asked` {#w0242}
+
+[`confirm.answer`](../stdlib/effects.md#confirm) の `reducer` を、どの `confirm` も `onYes` や `onNo` に指定していません。この `reducer` は決して実行されません。
+
+```kumiki invalid W0242
+slot files : List(Text) = ["a.txt"]
+
+reducer delete on=confirm.answer do= files := []
+```
+
+**直し方**: `emit confirm({title: "削除しますか", onYes: delete, onNo: keep})` のように、`confirm` に指定します。使わない `reducer` なら消します。
 
 ## E0251 `unknown-key` {#e0251}
 

@@ -42,7 +42,8 @@ function readsOf(kind: string): string[] {
       text: "x",
       to: "/",
       summary: "x",
-      children: [],
+      // A tooltip with no control in it is described itself, which copies its props out of the proxy.
+      children: [{ kind: "button", text: "x" }],
       options: [],
       props,
     } as unknown as TileNode;

@@ -98,14 +98,22 @@ export function openSurface(el: HTMLElement, open: boolean): void {
 let tellsModal = false;
 
 function show(el: HTMLDialogElement): void {
-  // The browser would focus its first control, and scroll to it past the start of what does not fit
-  // the window.
+  withoutFocus(el, () => {
+    if (el.showModal) el.showModal();
+    else el.open = true;
+  });
+  tellsModal = el.matches(":modal");
+}
+
+/**
+ * Runs `show`, as which the browser would focus the first control in `el`, and scroll to it past the
+ * start of what does not fit the window.
+ */
+function withoutFocus(el: HTMLElement, show: () => void): void {
   const inside = [...el.children].filter((child) => !child.hasAttribute("inert"));
   for (const child of inside) child.setAttribute("inert", "");
-  if (el.showModal) el.showModal();
-  else el.open = true;
+  show();
   for (const child of inside) child.removeAttribute("inert");
-  tellsModal = el.matches(":modal");
 }
 
 function hide(el: HTMLDialogElement): void {
@@ -150,7 +158,14 @@ const isGone = (el: HTMLElement): boolean => !el.isConnected || !!el.closest(`[$
 
 const isSeen = ({ el, open }: Surface): boolean =>
   // A modal dialog is seen whatever `visibility` it stands in.
-  open && !isGone(el) && isDisplayed(el) && isDisplayed(el.parentElement ?? el, true);
+  open && !isGone(el) && isDisplayed(el) && isDisplayed(boxAround(el), true);
+
+/** The nearest element around `el` that has a box, which what the title and content are in has not. */
+function boxAround(el: HTMLElement): HTMLElement {
+  const around = el.parentElement;
+  if (!around) return el;
+  return getComputedStyle(around).display === "contents" ? boxAround(around) : around;
+}
 
 function isDisplayed(el: HTMLElement, visibilityProperty = false): boolean {
   if (el.checkVisibility) return el.checkVisibility({ visibilityProperty });
@@ -257,8 +272,11 @@ function lastFrom(closed: readonly Surface[]): Opener | undefined {
 }
 
 /** Closes the dialog of the surface, and leaves it to {@link giveBack} who gets the focus. */
-function putDown({ dialog }: Surface): void {
-  if (!dialog) return;
+function putDown({ el, dialog }: Surface): void {
+  if (!dialog) {
+    lower(el);
+    return;
+  }
   const user = focused();
   quietly([dialog], () => {
     hide(dialog);
@@ -278,7 +296,11 @@ function raise(): void {
   const stack = dialogs().filter((el) => el.isConnected);
   const lowest = stack.findIndex((el) => !isModal(el));
   const top = stack.at(-1);
-  if (lowest === -1 || !top) return;
+  if (lowest !== -1 && top) raiseDialogs(stack, lowest, top);
+  raisePopovers(top, lowest !== -1);
+}
+
+function raiseDialogs(stack: readonly HTMLDialogElement[], lowest: number, top: HTMLElement): void {
   const user = focused();
   const held = user && top.contains(user) ? user : undefined;
   // The user leaves it here, before any of the dialogs takes the focus on its way up.
@@ -292,6 +314,35 @@ function raise(): void {
     else focused()?.blur();
   });
   if (!held) takeFocus(top);
+}
+
+const isRaised = (el: HTMLElement): boolean => el.matches(":popover-open");
+
+/**
+ * Puts the popovers that are placed beside a tile over the page too, for nothing there to cut them off
+ * or to cover them. One outside the uppermost dialog stays in the page, which that covers.
+ */
+function raisePopovers(top: HTMLElement | undefined, isOver: boolean): void {
+  // A browser that cannot place one in the window leaves it beside its tile, which needs no script.
+  if (!("showPopover" in HTMLElement.prototype && CSS.supports("anchor-scope", "--a"))) return;
+  // Another copy of the runtime brings up its own, an earlier version not at all.
+  const placed = up().flatMap((surface) => {
+    const { el, dialog } = surface;
+    return dialog || !el.dataset.placement || !isOwn(surface) ? [] : el;
+  });
+  const over = placed.filter((el) => el.isConnected && (!top || top.contains(el)));
+  const lowest = isOver ? 0 : over.findIndex((el) => !isRaised(el));
+  for (const el of placed) if (!over.includes(el)) lower(el);
+  if (lowest === -1) return;
+  for (const el of over.slice(lowest)) {
+    lower(el);
+    el.popover = "manual";
+    withoutFocus(el, () => el.showPopover());
+  }
+}
+
+function lower(el: HTMLElement): void {
+  el.removeAttribute("popover");
 }
 
 /** Gives the focus back to what had it before `closed`, unless something has it by now. */
@@ -461,15 +512,36 @@ function noteLeft(e: Event): void {
   });
 }
 
-type Path = readonly EventTarget[];
+/** Whether the pointer was outside of a surface. */
+type Outside = (surface: Surface) => boolean;
 
 /** Where the pointer went down, over which surfaces, and where it came up. */
-let pressed: { readonly paths: readonly Path[]; readonly surfaces: readonly Surface[] } | undefined;
+let pressed:
+  | { readonly points: readonly Outside[]; readonly surfaces: readonly Surface[] }
+  | undefined;
 
 function notePress(press: PointerEvent): void {
-  const path = press.composedPath();
-  if (press.type === "pointerdown") pressed = { paths: [path], surfaces: [...up()] };
-  else if (pressed) pressed = { ...pressed, paths: [...pressed.paths, path] };
+  const point = outsideAt(press);
+  if (press.type === "pointerdown") pressed = { points: [point], surfaces: [...up()] };
+  else if (pressed) pressed = { ...pressed, points: [...pressed.points, point] };
+}
+
+/** Of a dialog, only its own backdrop is outside, which an event is told of as on the dialog itself. */
+function outsideAt(e: MouseEvent): Outside {
+  const path = e.composedPath();
+  const [target] = path;
+  // That of a click that no pointer made is nowhere.
+  const box =
+    target instanceof HTMLDialogElement && (e.type !== "click" || e.detail > 0)
+      ? target.getBoundingClientRect()
+      : undefined;
+  const isInBox =
+    !!box &&
+    e.clientX >= box.left &&
+    e.clientX <= box.right &&
+    e.clientY >= box.top &&
+    e.clientY <= box.bottom;
+  return ({ el, dialog }) => (dialog ? target === el && !isInBox : !path.includes(el));
 }
 
 /** An event, and the surfaces it could reach before a reducer on it ran, the uppermost first. */
@@ -525,15 +597,14 @@ function noteLabel(click: MouseEvent): void {
  */
 function closeOnOutside(click: MouseEvent): void {
   const press = click.detail > 0 ? pressed : undefined;
-  const paths = [click.composedPath(), ...(press?.paths ?? [])];
+  const points = [outsideAt(click), ...(press?.points ?? [])];
   let closed = false;
   for (const surface of reachedBy(click)) {
-    const { el, dialog, closing, open } = surface;
+    const { dialog, closing, open } = surface;
     if (!open || !isOwn(surface) || isAsking(surface)) continue;
     if (press && !press.surfaces.includes(surface)) continue;
-    const isOutside = (path: Path): boolean =>
-      dialog ? !closed && path[0] === el : !path.includes(el);
-    const close = paths.every(isOutside) && closing();
+    if (dialog && closed) continue;
+    const close = points.every((isOutside) => isOutside(surface)) && closing();
     if (!close) continue;
     closed = true;
     close();

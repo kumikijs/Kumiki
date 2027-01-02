@@ -170,8 +170,8 @@ describe("a run reads only the overlays that appear during it, and cleans up aft
       expect(theirs).toHaveLength(1);
       const report = await run({ steps: [{ do: { clickText: "Notify" } }] });
       expect(report.ok).toBe(true);
-      const stack = document.querySelector(TOAST_STACK_SELECTOR);
-      expect(stack ? Array.from(stack.children) : null).toEqual(theirs);
+      expect(overlays()).toEqual(theirs);
+      expect(theirs[0]?.closest(TOAST_STACK_SELECTOR)).not.toBeNull();
     } finally {
       handle.dispose();
       root.remove();

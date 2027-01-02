@@ -51,7 +51,7 @@ import { inferType, isReported, prim } from "./infer.ts";
 import { classifyMember, undefMemberError, unplacedMemberMessage } from "./members.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import { armPatterns, checkMatchedType } from "./patterns.ts";
-import { triggerBinds, unfilledBinds } from "./payload-binds.ts";
+import { triggerBinds, unfilledBinds, unfilledValues } from "./payload-binds.ts";
 import { refusedLiterals } from "./refused-literal.ts";
 import { misleadingLayout } from "./statement-layout.ts";
 import { namedByHandler } from "./tile-collect.ts";
@@ -64,13 +64,14 @@ type ReducerCtx = Ctx & {
 };
 
 export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiError[]): void {
+  const emptyValues = unfilledValues(r, sym);
   const ctx: ReducerCtx = {
     kind: "reducer",
     localBinds: new Set(),
     localTypes: new Map(),
     localBinders: new Map(),
     capsAvailable: new Set(sym.app?.caps ?? []),
-    unfilledBinds: unfilledBinds(r, sym),
+    unfilledBinds: new Map([...unfilledBinds(r, sym), ...emptyValues]),
     endedScopes: new Map(),
     nestedScopes: nestedScopes(r.do),
     endedInBody: new Set(),
@@ -79,7 +80,7 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
   if (handed) {
     ctx.namingTrigger = namingTrigger(handed);
     const boundAt = new Map<string, number>();
-    const types = handedOverTypes(r.on, sym);
+    const types = handedOverTypes(r, sym);
     handed.binds.forEach((b, i) => {
       if (b.name === "_") return;
       // A bind refused here is untyped, so a read of it is not a second report.
@@ -119,7 +120,7 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
           });
         }
       }
-      bindLocal(ctx, b.name, type);
+      if (!emptyValues.has(b.name)) bindLocal(ctx, b.name, type);
     });
   }
   if (r.on.kind === "EffectEvent") {
@@ -378,7 +379,7 @@ function checkStmt(
   }
   if (s.kind === "Emit") {
     checkEmitTarget(s, sym, errors, ctx);
-    checkEffectArgs(s.effect, s.args, sym, errors, ctx);
+    checkEffectArgs(s.effect, s.args, sym, errors, ctx, { emitted: true });
     return;
   }
   if (s.kind === "StopTimer") {

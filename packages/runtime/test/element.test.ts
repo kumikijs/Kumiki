@@ -136,8 +136,8 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     };
     const [first, last] = [opened(), opened()];
     first.app._setSlot("open", true);
-    expect(first.root?.getElementById("kumiki-surfaces")).toBeTruthy();
-    expect(last.root?.getElementById("kumiki-surfaces")).toBeNull();
+    expect(first.root?.getElementById("kumiki-surface")).toBeTruthy();
+    expect(last.root?.getElementById("kumiki-surface")).toBeNull();
   });
 
   it("disposes the mount on disconnect — timers stop", () => {

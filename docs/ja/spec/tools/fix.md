@@ -106,7 +106,7 @@ error E0103 undef-ref at 3:29: Reference to undefined name "tods"
 | `div` `container` `view` `wrapper` | `box` |
 | `col` `vstack` | `column` |
 | `hstack` | `row` |
-| `section` `header` `footer` `main` `nav` `aside` `article` | `region` |
+| `section` `header` `footer` `main` `nav` `aside` `sidebar` `article` | `region` |
 | `hr` `separator` | `divider` |
 | `p` `span` `paragraph` | `text` |
 | `h1` `h2` `h3` `h4` `h5` `h6` `title` | `heading` |
@@ -124,7 +124,7 @@ error E0103 undef-ref at 3:29: Reference to undefined name "tods"
 | `tr` | `table-row` |
 | `td` `th` | `table-cell` |
 | `dialog` | `modal` |
-| `sheet` `sidebar` | `drawer` |
+| `sheet` | `drawer` |
 | `snackbar` | `toast` |
 | `accordion` `disclosure` | `details` |
 | `loader` `loading` | `spinner` |

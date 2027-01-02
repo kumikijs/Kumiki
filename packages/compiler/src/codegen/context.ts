@@ -226,6 +226,7 @@ export const EMITTED_MODULE_BINDINGS: readonly string[] = [
   "httpRenewal",
   "linkTarget",
   "readJson",
+  "installAnnouncer",
   "installToast",
   "installConfirm",
   ...Object.keys(HANDLER_MODULES),
