@@ -21,8 +21,6 @@ Kumiki のプログラムはテキストである。1 つの `.kumiki` ファイ
 
 つまり AI が読むのはプログラムの断面であり、返すのは op であって、テキスト diff ではない。
 
-以前の設計では、プログラムを content-addressable CRDT graph に格納し、テキストはその projection だった。それは何も実装されておらず、[graph store](../design/graph-store.md) に設計ノートとして残してある。
-
 ---
 
 ## 9.2 kumiki CLI

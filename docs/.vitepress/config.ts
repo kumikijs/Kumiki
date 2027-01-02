@@ -19,80 +19,6 @@ import { verbTableProblems } from "./verb-table";
 const nodeRequire = createRequire(import.meta.url);
 const kumikiGrammar = nodeRequire("@kumikijs/syntax/grammar.json");
 
-/** The guide's sidebar, which the design notes share. */
-const guideSidebar = {
-  en: [
-    {
-      text: "Introduction",
-      items: [
-        { text: "What is Kumiki?", link: "/guide/what-is-kumiki" },
-        { text: "Getting Started", link: "/guide/getting-started" },
-        { text: "Your First App", link: "/guide/your-first-app" },
-        { text: "Thinking in Kumiki", link: "/guide/thinking-in-kumiki" },
-      ],
-    },
-    {
-      text: "Building Apps",
-      items: [
-        { text: "Verifying an App", link: "/guide/verifying" },
-        { text: "Embedding an App", link: "/guide/embedding" },
-        { text: "Using an AI Agent", link: "/guide/ai-agents" },
-      ],
-    },
-    {
-      text: "Resources",
-      items: [
-        { text: "Showcase", link: "/showcase" },
-        { text: "Playground", link: "/guide/playground" },
-        { text: "Benchmarks", link: "/guide/benchmarks" },
-      ],
-    },
-    {
-      text: "Design Notes",
-      collapsed: true,
-      items: [
-        { text: "Reactivity", link: "/design/reactivity-v2" },
-        { text: "The Graph Store", link: "/design/graph-store" },
-      ],
-    },
-  ],
-  ja: [
-    {
-      text: "導入",
-      items: [
-        { text: "Kumiki とは？", link: "/ja/guide/what-is-kumiki" },
-        { text: "はじめに", link: "/ja/guide/getting-started" },
-        { text: "最初のアプリ", link: "/ja/guide/your-first-app" },
-        { text: "Kumiki の考え方", link: "/ja/guide/thinking-in-kumiki" },
-      ],
-    },
-    {
-      text: "開発する",
-      items: [
-        { text: "検証する", link: "/ja/guide/verifying" },
-        { text: "アプリを組み込む", link: "/ja/guide/embedding" },
-        { text: "AI エージェントと使う", link: "/ja/guide/ai-agents" },
-      ],
-    },
-    {
-      text: "資料",
-      items: [
-        { text: "ショーケース", link: "/ja/showcase" },
-        { text: "Playground", link: "/ja/guide/playground" },
-        { text: "ベンチマーク", link: "/ja/guide/benchmarks" },
-      ],
-    },
-    {
-      text: "設計ノート",
-      collapsed: true,
-      items: [
-        { text: "リアクティビティ", link: "/ja/design/reactivity-v2" },
-        { text: "graph store", link: "/ja/design/graph-store" },
-      ],
-    },
-  ],
-};
-
 export default defineConfig({
   title: "Kumiki",
   head: [["link", { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }]],
@@ -145,9 +71,7 @@ export default defineConfig({
         `The spec's table of CLI verbs disagrees with what @kumikijs/cli declares:\n${verbProblems.join("\n")}`,
       );
     }
-    // A design note may show a command the CLI does not have.
-    const documenting = site.pages.filter((page) => !/(^|\/)design\//.test(page));
-    const commandProblems = commandLineProblems(md, documenting, read, cli);
+    const commandProblems = commandLineProblems(md, site.pages, read, cli);
     if (commandProblems.length > 0) {
       throw new Error(
         "A command line shown in a page runs as it is written; the CLI would refuse these:\n" +
@@ -213,15 +137,40 @@ export default defineConfig({
           {
             text: "Guide",
             link: "/guide/what-is-kumiki",
-            activeMatch: "^/(guide(?!/playground)|design)/",
+            activeMatch: "^/guide(?!/playground)/",
           },
           { text: "Spec", link: "/spec/language", activeMatch: "^/spec/" },
           { text: "Showcase", link: "/showcase" },
           { text: "Playground", link: "/guide/playground" },
         ],
         sidebar: {
-          "/guide/": guideSidebar.en,
-          "/design/": guideSidebar.en,
+          "/guide/": [
+            {
+              text: "Introduction",
+              items: [
+                { text: "What is Kumiki?", link: "/guide/what-is-kumiki" },
+                { text: "Getting Started", link: "/guide/getting-started" },
+                { text: "Your First App", link: "/guide/your-first-app" },
+                { text: "Thinking in Kumiki", link: "/guide/thinking-in-kumiki" },
+              ],
+            },
+            {
+              text: "Building Apps",
+              items: [
+                { text: "Verifying an App", link: "/guide/verifying" },
+                { text: "Embedding an App", link: "/guide/embedding" },
+                { text: "Using an AI Agent", link: "/guide/ai-agents" },
+              ],
+            },
+            {
+              text: "Resources",
+              items: [
+                { text: "Showcase", link: "/showcase" },
+                { text: "Playground", link: "/guide/playground" },
+                { text: "Benchmarks", link: "/guide/benchmarks" },
+              ],
+            },
+          ],
           "/spec/": [
             {
               text: "Spec",
@@ -253,15 +202,40 @@ export default defineConfig({
           {
             text: "ガイド",
             link: "/ja/guide/what-is-kumiki",
-            activeMatch: "^/ja/(guide(?!/playground)|design)/",
+            activeMatch: "^/ja/guide(?!/playground)/",
           },
           { text: "仕様", link: "/ja/spec/language", activeMatch: "^/ja/spec/" },
           { text: "ショーケース", link: "/ja/showcase" },
           { text: "Playground", link: "/ja/guide/playground" },
         ],
         sidebar: {
-          "/ja/guide/": guideSidebar.ja,
-          "/ja/design/": guideSidebar.ja,
+          "/ja/guide/": [
+            {
+              text: "導入",
+              items: [
+                { text: "Kumiki とは？", link: "/ja/guide/what-is-kumiki" },
+                { text: "はじめに", link: "/ja/guide/getting-started" },
+                { text: "最初のアプリ", link: "/ja/guide/your-first-app" },
+                { text: "Kumiki の考え方", link: "/ja/guide/thinking-in-kumiki" },
+              ],
+            },
+            {
+              text: "開発する",
+              items: [
+                { text: "検証する", link: "/ja/guide/verifying" },
+                { text: "アプリを組み込む", link: "/ja/guide/embedding" },
+                { text: "AI エージェントと使う", link: "/ja/guide/ai-agents" },
+              ],
+            },
+            {
+              text: "資料",
+              items: [
+                { text: "ショーケース", link: "/ja/showcase" },
+                { text: "Playground", link: "/ja/guide/playground" },
+                { text: "ベンチマーク", link: "/ja/guide/benchmarks" },
+              ],
+            },
+          ],
           "/ja/spec/": [
             {
               text: "仕様",

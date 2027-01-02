@@ -64,6 +64,8 @@ kumiki list app.kumiki slot          # every state
 kumiki refs app.kumiki slot.opened   # the definitions that read or write opened
 ```
 
+When a `slot` changes, the runtime updates only the parts of the page that differ. The caret in a field, an open `select` and the position of a playing video survive the update.
+
 ## An update applies whole, or not at all {#reducer}
 
 Reducers are what write to slots (and an input writes what the user enters to the slot it is bound to with `bind`). When an error occurs partway through a reducer, or it tries to write a value that breaks a condition of the type, everything that reducer wrote is undone and none of its side effects start. A half-updated state is never left behind.
