@@ -259,8 +259,9 @@ const clickPick = (): void => (document.getElementById("pick") as HTMLElement).c
 const devLoad = (file: string): Promise<AppShape> =>
   buildAndLoad(file, "app", { slotTypeKeys: true });
 
-/** The slots the dev panel's inspector shows. */
+/** The slots the dev panel's inspector shows, once the panel is opened from its badge. */
 function inspectedSlots(): Record<string, unknown> {
+  (document.querySelector(".kdp-badge") as HTMLElement).click();
   (document.querySelector('[data-tab="inspector"]') as HTMLElement).click();
   const pre = document.querySelector('[data-pane="inspector"] .kdp-json') as HTMLElement;
   return JSON.parse(pre.textContent ?? "") as Record<string, unknown>;
