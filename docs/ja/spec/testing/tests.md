@@ -93,6 +93,7 @@ test reads-the-id =
 | イベント | 書ける値 |
 |---|---|
 | `ui.*` | `key: "Enter"` などの[イベントの値](../stdlib/events.md#payload)と、要素のデータ用の prop。`shift`、`ctrl`、`alt`、`meta` を省くと `false` |
+| `name.item` | アイテムの `value` と、`emit` に渡した値の `key` |
 | `name.ok` | 結果の `value` と、`emit` に渡した値の `key` |
 | `name.err` | エラーの `error` と、`key` |
 | `app.http-401` など | エラーの `error` と、失敗した `effect` の名前の `effect` |
@@ -118,7 +119,7 @@ test save-failed =
 
 - `type`、`target`、`key` が、`reducer` の `on=` と合わないときは [E0716](../errors/tests.md#e0716) です。
 - イベントが運ばない値は [E0108](../errors/expressions.md#e0108)、型の違う値は [E0201](../errors/types.md#e0201) です。
-- `name.ok`、`name.err`、`app.http-401` などでは、`reducer` の `on=` が名前を付けた値を省略できません（[E0214](../errors/types.md#e0214)）。
+- `name.item`、`name.ok`、`name.err`、`app.http-401` などでは、`reducer` の `on=` が名前を付けた値を省略できません（[E0214](../errors/types.md#e0214)）。
 
 ## 8.1.4 実行中のリクエスト {#running}
 

@@ -128,6 +128,29 @@ In a scenario, an `effect` of the program does not reach the outside of the app.
 | `outcome` | `"ok"` or `"err"` |
 | `value` | The result or the error, written as in [`state`](#state) |
 | `after` | How many milliseconds the result takes, at most 60,000. Without it, the result is there at once |
+| `items` | The items of an `effect` whose `out` is a [`Stream`](../http/streams.md), ahead of the result |
+
+### `items` {#items}
+
+Each item is an object of a `value` and an `after`, which counts from the item before it. `outcome` beside `items` ends the stream. Without it, the stream goes on.
+
+```json
+{
+  "effects": {
+    "ask": [
+      {
+        "items": [{ "value": { "text": "Ada " } }, { "value": { "text": "Lovelace" }, "after": 200 }],
+        "outcome": "ok",
+        "after": 200
+      }
+    ]
+  },
+  "steps": [
+    { "do": { "click": "#ask" }, "expect": { "domIncludes": "Ada" } },
+    { "do": { "wait": 500 }, "expect": { "domIncludes": "Ada Lovelace" } }
+  ]
+}
+```
 
 ## 8.8.5 `kumiki run` {#run}
 

@@ -79,3 +79,5 @@ A value is a response, or a list of responses. A list is used from its start, an
 
 - A request that no key answers fails the run, even when a `reducer` takes its `.err`.
 - When the file is not of this form, every mistake in it is reported and the app does not start.
+- To an `effect` whose `out` is a [`Stream`](../http/streams.md#response), the whole `json` or `text` arrives at once. Write the lines or the events in `text`, and the kind in the `content-type` of `headers`.
+- A [WebSocket](../http/streams.md#socket) opens, and no message arrives on it.

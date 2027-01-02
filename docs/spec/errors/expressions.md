@@ -22,7 +22,7 @@ tile Total = text((cuont + 1).show)
 
 ## E0108 `undef-member` {#e0108}
 
-The type of a value does not have this field or method.
+The type of a value does not have this field or method. An `effect` has no `.item` when its `out` is no [`Stream`](../http/streams.md).
 
 ```kumiki invalid E0108
 slot names : List(Text) = []

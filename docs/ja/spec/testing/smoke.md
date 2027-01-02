@@ -79,3 +79,5 @@ ok — mounted, rendered, 4 interaction(s), no runtime errors
 
 - 合うキーが無いリクエストがあると、`.err` を受け取る `reducer` があっても失敗します。
 - ファイルの形式が違うときは、間違いをすべて表示し、アプリを起動しません。
+- `out` が [`Stream`](../http/streams.md#response) の `effect` には、`json` や `text` の全体が一度に届きます。行やイベントは `text` に書き、その種類を `headers` の `content-type` に書きます。
+- [WebSocket](../http/streams.md#socket) は開きますが、メッセージは届きません。

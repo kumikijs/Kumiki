@@ -227,6 +227,18 @@ type Todo = {title: Text where nonempty = ""}
 
 **Fix**: Write a default that meets the condition, or make the field an `Option`, which needs none.
 
+## E0252 `misplaced-stream` {#e0252}
+
+A `Stream` is written in another place than the `out` of an `effect`, or inside another type there. It says how often an [`effect` answers](../http/streams.md#stream), and no value has that type.
+
+```kumiki invalid E0252
+type Message = {from: Text, text: Text}
+
+slot messages : Stream(Message, SocketError) = []
+```
+
+**Fix**: Keep what the items add up to: `slot messages : List(Message) = []`, to which a `reducer` on `.item` adds each. In an `out`, write the `Stream` outermost: `Stream(Option(T), E)`.
+
 ## E0803 `unimplemented-refinement` {#e0803}
 
 A condition in the type of a `slot` or of a `Decoder.Json` cannot be checked where it is written, because the type applies itself with a larger argument at every level.

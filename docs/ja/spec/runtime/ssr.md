@@ -71,6 +71,7 @@ hydrate(createApp(), document.getElementById("root"), { snapshot, bootstrapEpiso
 | [`init`](../language/app.md#init) の `effect` と、その結果を受け取る `reducer` | 実行する。すべての結果が届いてからページを作る |
 | ページの [`route.enter`](../routing/events.md) の `reducer` と、そこから `emit` した `effect` の結果を受け取る `reducer` | `init` の `effect` を始めたあとに実行する。すべての結果が届いてからページを作る |
 | `http.*` 以外のケイパビリティで、`providers` に実装のない `effect` と、[標準の `effect`](../stdlib/effects.md) | 実行せずにブラウザに渡す。ブラウザがハイドレーションのときに実行する |
+| `out` が [`Stream`](../http/streams.md) の `effect` | ブラウザに渡す |
 | [`volatile`](../language/slots.md#modifiers) の `slot` を変える `route.enter` の `reducer` と、その後に続く `reducer` | ブラウザに渡す |
 | [ログインを更新する `effect`](../http/configuration.md#renew) のある状態コードで失敗した HTTP リクエスト | ブラウザに渡す。ブラウザがもう一度送る |
 | [`app.start`](../lifecycle/events.md#app)、[`timer`](../lifecycle/events.md#timer)、[`tile.mount`](../lifecycle/events.md#tile) | ブラウザだけで実行する |

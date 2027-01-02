@@ -23,7 +23,7 @@ reducer-def ::= 'reducer' identifier 'on' '=' trigger 'do' '=' statements
 
 trigger     ::= 'ui' '.' ui-event '(' selector ')'
               | 'ui' '.' 'key' '(' selector (',' text-literal)+ ')'
-              | identifier '.' ('ok' | 'err') '(' (bind (',' bind)*)? ')'
+              | identifier '.' ('item' | 'ok' | 'err') '(' (bind (',' bind)*)? ')'
               | 'timer' '(' duration (',' 'name' '=' identifier)? ')'
               | 'app' '.' app-event
               | 'app' '.' http-event ('(' bind (',' bind)* ')')?
@@ -64,6 +64,7 @@ path        ::= identifier ('.' name | '[' expr ']')*
 | `ui.click(Tile)` and others | the user acts on a `tile` | [UI events](../stdlib/events.md) |
 | `ui.key(Tile, "Enter")` | the user presses that key in a `tile` | [Keys](../stdlib/events.md#keys) |
 | `name.ok(…)`, `name.err(…)` | an `effect` succeeds, fails | [Results of an `effect`](./effects.md#result) |
+| `name.item(…)` | a part of the answer of an `effect` arrives | [Answers in parts](../http/streams.md) |
 | `timer(5s)` | each time the given time has passed | [Timers](../lifecycle/events.md#timer) |
 | `app.start` and others | the app starts, stops, fails, or its connection changes | [Events of the app](../lifecycle/events.md#app) |
 | `tile.mount(Tile)`, `tile.unmount(Tile)` | a `tile` appears on the screen, leaves it | [Events of a tile](../lifecycle/events.md#tile) |
@@ -93,7 +94,7 @@ An event carries values. `do` reads them by these names.
 | Event | Name | Value |
 |---|---|---|
 | `ui.*` | `$event`, `$el` | One record of the values of the event and of the element ([Values of UI events](../stdlib/events.md#payload)). Both names are the same record |
-| `name.ok(…)`, `name.err(…)` | the names in the parentheses | The first is the result or the error, the second the value passed to `emit` |
+| `name.item(…)`, `name.ok(…)`, `name.err(…)` | the names in the parentheses | The first is the item, the result or the error, the second the value passed to `emit` |
 | `app.error` | `$event` | A [`PanicInfo`](../lifecycle/errors.md#app-error) |
 | `route.enter`, `route.leave` | `$route` | A [`Route`](../routing/routes.md#route) |
 | `route.error` | `$event`, `$route` | A [`RouteErrorInfo`](../lifecycle/errors.md#route-error) and a `Route` |

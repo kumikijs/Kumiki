@@ -23,7 +23,7 @@ reducer-def ::= 'reducer' identifier 'on' '=' trigger 'do' '=' statements
 
 trigger     ::= 'ui' '.' ui-event '(' selector ')'
               | 'ui' '.' 'key' '(' selector (',' text-literal)+ ')'
-              | identifier '.' ('ok' | 'err') '(' (bind (',' bind)*)? ')'
+              | identifier '.' ('item' | 'ok' | 'err') '(' (bind (',' bind)*)? ')'
               | 'timer' '(' duration (',' 'name' '=' identifier)? ')'
               | 'app' '.' app-event
               | 'app' '.' http-event ('(' bind (',' bind)* ')')?
@@ -64,6 +64,7 @@ path        ::= identifier ('.' name | '[' expr ']')*
 | `ui.click(Tile)` など | ユーザーが `tile` を操作した | [UI イベント](../stdlib/events.md) |
 | `ui.key(Tile, "Enter")` | ユーザーが `tile` の中でそのキーを押した | [キーの指定](../stdlib/events.md#keys) |
 | `名前.ok(…)`、`名前.err(…)` | `effect` が成功した、失敗した | [`effect` の結果](./effects.md#result) |
+| `名前.item(…)` | `effect` の結果の一部が届いた | [分割して届く結果](../http/streams.md) |
 | `timer(5s)` | 指定の時間がたつたび | [タイマー](../lifecycle/events.md#timer) |
 | `app.start` など | アプリの起動、終了、エラー、接続の変化 | [アプリのイベント](../lifecycle/events.md#app) |
 | `tile.mount(Tile)`、`tile.unmount(Tile)` | `tile` が画面に現れた、画面から消えた | [表示のイベント](../lifecycle/events.md#tile) |
@@ -93,7 +94,7 @@ path        ::= identifier ('.' name | '[' expr ']')*
 | イベント | 読める名前 | 値 |
 |---|---|---|
 | `ui.*` | `$event`、`$el` | イベントと要素の値を合わせたレコード（[UI イベントの値](../stdlib/events.md#payload)）。2 つの名前は同じ値を指す |
-| `名前.ok(…)`、`名前.err(…)` | 括弧の中に書いた名前 | 1 つ目は結果かエラー、2 つ目は `emit` で渡した値 |
+| `名前.item(…)`、`名前.ok(…)`、`名前.err(…)` | 括弧の中に書いた名前 | 1 つ目はアイテムか、結果か、エラー、2 つ目は `emit` で渡した値 |
 | `app.error` | `$event` | [`PanicInfo`](../lifecycle/errors.md#app-error) |
 | `route.enter`、`route.leave` | `$route` | [`Route`](../routing/routes.md#route) |
 | `route.error` | `$event`、`$route` | [`RouteErrorInfo`](../lifecycle/errors.md#route-error) と `Route` |

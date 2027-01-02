@@ -46,7 +46,7 @@ app Todos
 |---|---|---|---|
 | `base-url` | `Text` | the server of the page | [The URL to put before the `url` of a request](#base-url) |
 | `headers` | `Map(Text, Text)` | none | [The headers for every request](#headers) |
-| `timeout` | `Duration`, or an `Int` of milliseconds | 30 seconds | How long to wait for the response. After that, the result is an `.err` whose `status` is 0 and whose `message` is `"timeout"` |
+| `timeout` | `Duration`, or an `Int` of milliseconds | 30 seconds | How long to wait for the response. After that, the result is an `.err` whose `status` is 0 and whose `message` is `"timeout"`. For a [`Stream`](./streams.md#response), the time until the response begins |
 | `credentials` | `"omit"` `"same-origin"` `"include"` | `"same-origin"` | Where cookies are sent, as in `credentials` of fetch |
 | `on-401`, `on-403`, `on-5xx` | the name of a `reducer` or an `effect` | none | [What to do on a status](#status-handlers) |
 

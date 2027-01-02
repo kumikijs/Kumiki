@@ -95,10 +95,12 @@ app Todos
 | `Decoder.Bytes` | `Bytes` |
 | `Decoder.None` | `Unit`。本文を読まない |
 | `Decoder.Response(…)` | [`HttpResponse(T)`](#response)。本文、状態コード、ヘッダー |
+| `Decoder.Event(…)` | `ServerEvent(T)`。[届いた分から受け取る応答](./streams.md#server-event)のイベント |
 
 - 読んだ値の型は、`out` の `Result(T, HttpError)` の `T` と同じでなければなりません（[E0310](../errors/effects.md#e0310)）。
 - `decode` を省略すると、JSON として読み、型を確かめずに渡します（[W0236](../errors/effects.md#w0236)）。
 - 本文の無い応答（204 など）には、`Decoder.None` を使います。
+- 応答の残りを待たずに、届いた分から表示するには、`out=Stream(T, HttpError)` と書きます（[応答を届いた分から受け取る](./streams.md#response)）。`Decoder.Event` は、そのときだけ使えます（[E0201](../errors/types.md#e0201)）。
 
 ### 状態コードとヘッダー {#response}
 

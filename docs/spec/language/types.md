@@ -197,7 +197,7 @@ A program cannot define a type with one of these names ([E0231](../errors/types.
 | Kind | Names |
 |---|---|
 | [Primitive types](../stdlib/types.md#primitives) | `Text` `Int` `Float` `Bool` `Unit` `Bytes` `Time` `File` `EffectId` |
-| [Generic types](../stdlib/types.md#generics) | `List` `Map` `Set` `Option` `Result` `Tuple` |
-| [Types whose values the runtime makes](../stdlib/types.md#domain) | `Route` `PanicInfo` `RouteErrorInfo` `HttpError` `HttpResponse` `HttpStatus` `HttpBody` `Decoder` `IndexRange` `Duration` `FormValue` |
+| [Generic types](../stdlib/types.md#generics) | `List` `Map` `Set` `Option` `Result` `Tuple` `Stream` |
+| [Types whose values the runtime makes](../stdlib/types.md#domain) | `Route` `PanicInfo` `RouteErrorInfo` `HttpError` `HttpResponse` `HttpStatus` `HttpBody` `ServerEvent` `SocketError` `Decoder` `IndexRange` `Duration` `FormValue` |
 
 The [other types of the standard library](../stdlib/types.md#domain) (`Email` `Url` `Uuid` `FormData`) may be defined by a program, whose definition then wins.

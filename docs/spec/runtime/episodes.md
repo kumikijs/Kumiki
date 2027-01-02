@@ -48,7 +48,8 @@ A `ts` is a time, in milliseconds since 1970-01-01 UTC.
 |---|---|---|
 | `ui.click`, `ui.submit` and the other [UI events](../stdlib/events.md) | What the user did, taken by a `reducer` | The name of the `tile` |
 | `ui.input`, `ui.change` with a `bind` step | A change of a control with a [`bind`](../forms/binding.md) | The target of the `bind`, such as `draft.title` |
-| `effect.ok`, `effect.err` | The result of an effect that no episode started | The name of the `effect` |
+| `effect.ok`, `effect.err` | The result of an effect that no episode started, and the end of a [`Stream`](../http/streams.md) | The name of the `effect` |
+| `effect.item` | An item of a [`Stream`](../http/streams.md) | The name of the `effect` |
 | `timer` | A [`timer`](../lifecycle/events.md#timer) | The `name` of the timer |
 | `lifecycle` | The other events of [the app](../lifecycle/events.md) and [the route](../routing/events.md) | The event, such as `app.start` |
 | `ssr.hydrate` | The [rendering on a server](./ssr.md) | The path |
@@ -62,7 +63,7 @@ A `ts` is a time, in milliseconds since 1970-01-01 UTC.
 | `reducer` | A `reducer` ran | `name`, the changes `slot-diffs`, the emitted effects `emits`. `refused: true` when a [condition](../language/types.md#refinement) discarded the changes. `env-reads`, the values of `now`, `random()` and the like that it read, and the answers about [running requests](../language/effects.md#running) |
 | `bind` | The user changed a control with a `bind` | `slot`, the place in it `path`, `value`, `slot-diffs`. Typing into one field is one step |
 | `effect-start` | An effect started | `name`, the value it was given `args` |
-| `effect-end` | The effect ended | `name`, `result` (`"ok"` or `"err"`), `value` |
+| `effect-end` | The effect ended. That of a [`Stream`](../http/streams.md) is an episode of its own instead | `name`, `result` (`"ok"` or `"err"`), `value` |
 | `effect-cancel` | The effect was [cancelled](../language/effects.md#cancel) | `targetId`. `released: false` when there was nothing to cancel |
 | `effect-skip` | The [`policy`](../language/effects.md#policy) of an effect sent nothing for an `emit` | `name`, the value it was given `args`, and the `reason`: `"running"` (`skip-while-running`, `share`), `"fresh"` (`share`), `"once"` or `"throttle"` |
 | `signal-update` | The page was [updated](./rendering.md) | The changed slots `dirty-slots`, the elements built anew `binds-updated` |

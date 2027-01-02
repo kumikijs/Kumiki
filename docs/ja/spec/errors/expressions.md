@@ -22,7 +22,7 @@ tile Total = text((cuont + 1).show)
 
 ## E0108 `undef-member` {#e0108}
 
-値の型に、このフィールドやメソッドがありません。
+値の型に、このフィールドやメソッドがありません。`out` が [`Stream`](../http/streams.md) でない `effect` の `.item` も、このエラーです。
 
 ```kumiki invalid E0108
 slot names : List(Text) = []

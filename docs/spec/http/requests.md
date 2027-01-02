@@ -95,10 +95,12 @@ A [`map-request`](../language/effects.md#map-request) builds a record of these f
 | `Decoder.Bytes` | `Bytes` |
 | `Decoder.None` | `Unit`. The body is not read |
 | `Decoder.Response(…)` | [`HttpResponse(T)`](#response): the body, the status and the headers |
+| `Decoder.Event(…)` | `ServerEvent(T)`: an event of a [response read as it arrives](./streams.md#server-event) |
 
 - The type of the value has to be the `T` in `Result(T, HttpError)` of `out` ([E0310](../errors/effects.md#e0310)).
 - Without a `decode`, the body is read as JSON and handed on without a check of its type ([W0236](../errors/effects.md#w0236)).
 - Use `Decoder.None` for a response without a body, such as a 204.
+- To show a response while the rest is on the way, write `out=Stream(T, HttpError)` ([A response as it arrives](./streams.md#response)). `Decoder.Event` is for that alone ([E0201](../errors/types.md#e0201)).
 
 ### The Status and the Headers {#response}
 
@@ -187,7 +189,7 @@ reducer rejected
 
 | Header | Added when |
 |---|---|
-| `Accept: application/json` | `decode` is a `Decoder.Json`, or left out |
+| `Accept: application/json` | `decode` is a `Decoder.Json`, or left out. Another is sent for a [`Stream`](./streams.md#response) |
 | `Content-Type` | as in the table of [what to send](#body) |
 
 When several places set the same header, the `headers` of the request win over the [`headers` of the app](./configuration.md#headers), and those win over this table. Names of headers are compared without regard to case. The `Content-Type` of a `Multipart` cannot be changed.

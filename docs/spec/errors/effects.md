@@ -107,7 +107,7 @@ effect save cap=storage.write in=Int out=Result(Unit, HttpError)
             map-request={key: "count", value: $1}
 ```
 
-**Fix**: Write `out=Result(Unit, Text)`. The error is a message.
+**Fix**: Write `out=Result(Unit, Text)`, or `out=Stream(T, Text)` on `storage.watch`. The error is a message.
 
 ## E0307 `err-type-not-http-error` {#e0307}
 
@@ -118,7 +118,7 @@ effect load cap=http.get in=Unit out=Result(Text, Text)
             map-request={url: "/api/note", decode: Decoder.Text}
 ```
 
-**Fix**: Write `out=Result(Text, HttpError)`. [`HttpError`](../http/requests.md#http-error) has `status`, `message`, `body` and `headers`.
+**Fix**: Write `out=Result(Text, HttpError)`, or `out=Stream(Text, HttpError)` for [parts as they arrive](../http/streams.md#response). [`HttpError`](../http/requests.md#http-error) has `status`, `message`, `body` and `headers`.
 
 ## E0308 `not-a-storage-write` {#e0308}
 
@@ -148,10 +148,13 @@ effect load cap=storage.read in=Text out=Result(Option(Text), Text)
 
 The `out` of an effect is not the type that its capability gives.
 
+- A [`Stream`](../http/streams.md#stream) is written on a capability that answers once, or a `Result` on `socket.connect` or `storage.watch`, which answer many times.
+- The type of the value is another than this.
+
 | Capability | Type of the value |
 |---|---|
-| `http.*` | that of the `decode` |
-| `storage.read`, `session.read`, `indexed.read` with a `key` | an `Option` of that of the `decode` |
+| `http.*`, `socket.connect` | that of the `decode` |
+| `storage.read`, `storage.watch`, `session.read`, `indexed.read` with a `key` | an `Option` of that of the `decode` |
 | `indexed.read` without a `key` | a `List` |
 | those that write, send or show something | `Unit` |
 
@@ -164,7 +167,12 @@ effect load cap=http.get in=Unit out=Result(Int, HttpError)
 
 ## E0311 `err-type-not-message` {#e0311}
 
-An effect on `nav.push`, `nav.replace`, `clipboard.write` or `geo.read` has an error type other than `{message: Text}`.
+An effect has an error type other than the one of its capability.
+
+| Capability | Error type |
+|---|---|
+| `nav.push`, `nav.replace`, `clipboard.write`, `geo.read` | `{message: Text}` |
+| `socket.connect`, `socket.send` | [`SocketError`](../http/streams.md#socket-error) |
 
 ```kumiki invalid E0311
 effect copy cap=clipboard.write in=Text out=Result(Unit, Text)
@@ -191,7 +199,7 @@ reducer loaded on=load.ok($saved, _) do= todos := $saved.get-or([])
 
 ## W0236 `unchecked-answer` {#w0236}
 
-An HTTP request has no [`decode`](../http/requests.md#decode). Whatever the server sends is then handed to `.ok` as the type of `out=`, without a check.
+A request of `http.*` or `socket.connect` has no [`decode`](../http/requests.md#decode). Whatever the server sends is then handed to `.ok`, or to `.item` of a `Stream`, as the type of `out=`, without a check.
 
 ```kumiki invalid W0236
 type User = {id: Int, name: Text}

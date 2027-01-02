@@ -48,7 +48,7 @@ expect-part  ::= 'slots' ':' record | 'effects' ':' '[' (emitted (',' emitted)*)
 running      ::= identifier ('(' expr? ')')?
 event        ::= '{' (field (',' field)*)? '}'
 mocks        ::= '{' (identifier ':' mock (',' identifier ':' mock)*)? '}'
-mock         ::= outcome | 'delay' '(' expr ',' outcome ')'
+mock         ::= outcome | 'delay' '(' expr ',' outcome ')' | 'stream' '(' list (',' outcome)? ')'
 outcome      ::= 'ok' '(' expr ')' | 'err' '(' expr ')'
 emitted      ::= identifier ('.' 'refetch')? ('(' expr? ')')?
 ```
@@ -144,9 +144,12 @@ test load-fills-users =
 | `ok(値)` | 成功する。`Unit` のときは `ok(())` |
 | `err(エラー)` | 失敗する |
 | `delay(300, ok(値))` | `ok(値)` と同じ。テストは待たない |
+| `stream([アイテム, …], ok(()))` | アイテムを順に渡して終わる。`ok(())` の代わりに `err(エラー)` と書くと、渡した後に失敗する |
+| `stream([アイテム, …])` | アイテムを順に渡し、終わらない。テストの終わりでも、`effect` は[実行中](../language/effects.md#running) |
 
 - 名前には、プログラムの `effect` か[標準の `effect`](../stdlib/effects.md) を書きます（[E0104](../errors/effects.md#e0104)）。
 - 値の型は、`effect` の `out=` に合わせます（[E0201](../errors/types.md#e0201)）。
+- `stream(…)` は、`out` が [`Stream`](../http/streams.md) の `effect` にだけ書けます（[E0713](../errors/tests.md#e0713)）。このような `effect` に `ok(())` と書くと、アイテムを渡さずに終わります。
 - `mocks` に書いた `effect` は、`expect.effects` に含めません。そこで比べるのは、`mocks` に無い `effect` だけです。
 - `err` を受け取る `reducer` が無いと、テストは失敗します。[`app.http`](../http/configuration.md) でそのステータスに指定した `reducer` も、結果を受け取ります。
 - `reducer` の実行が 10000 回を超えて続くと、テストは失敗します。

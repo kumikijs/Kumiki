@@ -48,7 +48,7 @@ expect-part  ::= 'slots' ':' record | 'effects' ':' '[' (emitted (',' emitted)*)
 running      ::= identifier ('(' expr? ')')?
 event        ::= '{' (field (',' field)*)? '}'
 mocks        ::= '{' (identifier ':' mock (',' identifier ':' mock)*)? '}'
-mock         ::= outcome | 'delay' '(' expr ',' outcome ')'
+mock         ::= outcome | 'delay' '(' expr ',' outcome ')' | 'stream' '(' list (',' outcome)? ')'
 outcome      ::= 'ok' '(' expr ')' | 'err' '(' expr ')'
 emitted      ::= identifier ('.' 'refetch')? ('(' expr? ')')?
 ```
@@ -144,9 +144,12 @@ test load-fills-users =
 | `ok(value)` | succeeds. `ok(())` for `Unit` |
 | `err(error)` | fails |
 | `delay(300, ok(value))` | the same as `ok(value)`. The test does not wait |
+| `stream([item, …], ok(()))` | gives each item, then ends. `err(error)` in place of `ok(())` fails after the items |
+| `stream([item, …])` | gives each item, and goes on. The effect is [running](../language/effects.md#running) as the test ends |
 
 - The name is that of an `effect` of the program or of a [standard effect](../stdlib/effects.md) ([E0104](../errors/effects.md#e0104)).
 - The value is of the type of the `out=` of the `effect` ([E0201](../errors/types.md#e0201)).
+- `stream(…)` is for an `effect` whose `out` is a [`Stream`](../http/streams.md) ([E0713](../errors/tests.md#e0713)). `ok(())` for one is the end without an item.
 - An effect with a mock is not part of `expect.effects`. Only effects without one are compared there.
 - An `err` that no `reducer` takes fails the test. A `reducer` named in [`app.http`](../http/configuration.md) for the status takes it as well.
 - The test fails when more than 10000 `reducer` runs follow one another.

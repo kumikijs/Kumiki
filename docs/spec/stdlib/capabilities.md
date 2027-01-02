@@ -11,8 +11,10 @@ A capability is a kind of thing an app can do to the outside. Its name is writte
 | `http.get` `http.post` `http.put` `http.patch` `http.delete` | Sends an HTTP request | [HTTP requests](../http/requests.md) |
 | `http.cancel` | Cancels a request | [Cancelling a request](../language/effects.md#cancel) |
 | `storage.read` `storage.write` | Reads and writes `localStorage` | [Storage](../http/storage.md) |
+| `storage.watch` | Follows what other tabs write in `localStorage` | [Changes in another tab](../http/storage.md#watch) |
 | `session.read` `session.write` | Reads and writes `sessionStorage` | [Storage](../http/storage.md) |
 | `indexed.read` `indexed.write` `indexed.delete` | Reads and writes IndexedDB | [IndexedDB](../http/storage.md#indexed-db) |
+| `socket.connect` `socket.send` | Opens a WebSocket, sends on it | [WebSocket](../http/streams.md#socket) |
 | `nav.push` `nav.replace` `nav.back` | Moves to another page | [Other requests](#requests) |
 | `notification.show` | Shows a notice | [Other requests](#requests) |
 | `log.write` | Writes to the console | [Other requests](#requests) |
@@ -22,7 +24,6 @@ A capability is a kind of thing an app can do to the outside. Its name is writte
 | `clipboard.read` | Reads the clipboard | [needs an implementation](#providers) |
 | `crypto.random` `crypto.hash` | Random numbers, hashes | [needs an implementation](#providers) |
 | `media.camera` `media.microphone` | The camera, the microphone | [needs an implementation](#providers) |
-| `socket.connect` `socket.send` | WebSocket | [needs an implementation](#providers) |
 
 <!-- capabilities:end -->
 
@@ -124,8 +125,36 @@ mount(App, document.getElementById("root")!, {
 | first argument | The request: the value of `map-request`, or of `in` |
 | second argument | The capabilities of the app that was mounted |
 | third argument | An `AbortSignal`, which aborts when the request is cancelled or replaced. An answer given after that is not used |
+| fourth argument | A function that hands over one [item](../http/streams.md), for an effect whose `out` is a `Stream`. The result ends the stream |
 | result | `{kind: "ok", value}` or `{kind: "err", value}`, or a `Promise` of one |
 
-- The `.ok` and `.err` events carry the `value` as it is.
-- An exception becomes an `.err` of `{message: the text of the error}`, of a `Text` for `storage.*`, `session.*` and `indexed.*`, or of an [`HttpError`](../http/requests.md#http-error) with the status `0` for `http.*`.
+- The `.item`, `.ok` and `.err` events carry the value as it is.
+- The fourth argument may be called any number of times until the `Promise` of the result settles. An effect whose `out` is a `Result` fails when it is called.
+- An exception becomes an `.err` of `{message: the text of the error}`, of a `Text` for `storage.*`, `session.*` and `indexed.*`, of a [`SocketError`](../http/streams.md#socket-error) with the code `0` for `socket.*`, or of an [`HttpError`](../http/requests.md#http-error) with the status `0` for `http.*`.
+- A provider that answers many times may leave its `Promise` unsettled. The stream then goes on until its request is cancelled or the app stops.
 - A standard capability in `providers` is used in place of the built-in one. One for `notification.show` replaces how a `toast` is shown, but not a `confirm`.
+
+### Answering Many Times {#provider-items}
+
+An implementation passes on what the page hears of from elsewhere, such as its own store, by calling its fourth argument each time.
+
+```kumiki fragment
+type Cart = {items: Int, total: Int}
+
+slot cart : Cart = {items: 0, total: 0}
+
+effect follow-cart cap=shop.cart in=Unit out=Stream(Cart, {message: Text})
+
+reducer changed on=follow-cart.item($cart, _) do= cart := $cart
+```
+
+```ts
+const providers = {
+  "shop.cart": (_request, _caps, signal, item) =>
+    new Promise(() => {
+      item(store.cart);
+      const stop = store.subscribe(() => item(store.cart));
+      signal.addEventListener("abort", stop);
+    }),
+};
+```

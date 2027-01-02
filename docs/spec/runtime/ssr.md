@@ -71,6 +71,7 @@ Escape what goes into the page. `title` is plain text, and the values in the sna
 | The effects in [`init`](../language/app.md#init), and the reducers on their results | run. The page is made when all results are there |
 | The reducers on the [`route.enter`](../routing/events.md) of the page, after the effects in `init` have started, and the reducers on their results | run. The page is made when all results are there |
 | An effect with a capability other than `http.*`, without an implementation in `providers`, and the [standard effects](../stdlib/effects.md) | left to the browser, which runs it as it hydrates |
+| An effect whose `out` is a [`Stream`](../http/streams.md) | left to the browser |
 | A `reducer` on `route.enter` that changes a [`volatile`](../language/slots.md#modifiers) `slot`, and those after it | left to the browser |
 | An HTTP request that fails with a status whose [`effect` renews the sign-in](../http/configuration.md#renew) | left to the browser, which sends it again |
 | [`app.start`](../lifecycle/events.md#app), [`timer`](../lifecycle/events.md#timer), [`tile.mount`](../lifecycle/events.md#tile) | run only in the browser |

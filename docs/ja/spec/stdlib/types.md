@@ -49,6 +49,8 @@
 
 使えるメソッドは[コレクション](./collections.md)で定義します。
 
+`Stream(T, E)` は、値の型ではありません。[結果が分割して届く](../http/streams.md) `effect` の `out` にだけ書きます（[E0252](../errors/types.md#e0252)）。
+
 `Map` のキーと `Set` の要素には、`Decoder` を含む型を使えません（[E0204](../errors/types.md#e0204)）。
 
 ## 2.1.3 用途が決まった型 {#domain}
@@ -65,10 +67,12 @@
 | `HttpStatus` | `nominal Int where between(0, 599)` | [HTTP のエラー](../http/requests.md#http-error) |
 | `HttpError` | `{status: HttpStatus, message: Text, body: Option(Text), headers: Map(Text, Text)}` | [HTTP のエラー](../http/requests.md#http-error) |
 | `HttpResponse(T)` | `{status: HttpStatus, headers: Map(Text, Text), body: T}` | [状態コードとヘッダー](../http/requests.md#response) |
+| `ServerEvent(T)` | `{event: Text, id: Text, data: T}` | [サーバーからのイベント](../http/streams.md#server-event) |
+| `SocketError` | `{code: Int, message: Text}` | [WebSocket のエラー](../http/streams.md#socket-error) |
 | `HttpBody(T)` | `Json(T) \| Form(Map(Text, Text)) \| Multipart(Map(Text, FormValue)) \| Text(Text) \| Bytes(Bytes) \| Empty` | [リクエストの本文](../http/requests.md#body) |
 | `FormValue` | `TextV(Text) \| NumberV(Float) \| BoolV(Bool) \| FileV(File)` | [リクエストの本文](../http/requests.md#body) |
 | `FormData` | `Map(Text, FormValue)` | [リクエストの本文](../http/requests.md#body) |
-| `Decoder` | `Decoder.Json(T)`、`Decoder.Text`、`Decoder.Bytes`、`Decoder.None`、`Decoder.Response(…)` のどれか | [応答の読み方](../http/requests.md#decode) |
+| `Decoder` | `Decoder.Json(T)`、`Decoder.Text`、`Decoder.Bytes`、`Decoder.None`、`Decoder.Response(…)`、`Decoder.Event(…)` のどれか | [応答の読み方](../http/requests.md#decode) |
 | `IndexRange(K)` | `{lower: Option(K), upper: Option(K), lowerOpen: Bool, upperOpen: Bool}` | [IndexedDB の検索](../http/storage.md#indexed-db) |
 | `PanicInfo` | `{message: Text, location: Text, category: Text, cause: Option(Text), episode-id: Option(Text)}` | [エラーの情報](../lifecycle/errors.md#app-error) |
 | `RouteErrorInfo` | `PanicInfo` のフィールドと `pattern: Text` | [ページのエラー](../lifecycle/errors.md#route-error) |

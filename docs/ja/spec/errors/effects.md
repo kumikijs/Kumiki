@@ -107,7 +107,7 @@ effect save cap=storage.write in=Int out=Result(Unit, HttpError)
             map-request={key: "count", value: $1}
 ```
 
-**直し方**: `out=Result(Unit, Text)` と書きます。エラーは、理由を表す文字列です。
+**直し方**: `out=Result(Unit, Text)` と書きます。`storage.watch` では `out=Stream(T, Text)` です。エラーは、理由を表す文字列です。
 
 ## E0307 `err-type-not-http-error` {#e0307}
 
@@ -118,7 +118,7 @@ effect load cap=http.get in=Unit out=Result(Text, Text)
             map-request={url: "/api/note", decode: Decoder.Text}
 ```
 
-**直し方**: `out=Result(Text, HttpError)` と書きます。[`HttpError`](../http/requests.md#http-error) には `status`、`message`、`body`、`headers` があります。
+**直し方**: `out=Result(Text, HttpError)` と書きます。[届いた分から受け取る](../http/streams.md#response)なら `out=Stream(Text, HttpError)` です。[`HttpError`](../http/requests.md#http-error) には `status`、`message`、`body`、`headers` があります。
 
 ## E0308 `not-a-storage-write` {#e0308}
 
@@ -148,10 +148,13 @@ effect load cap=storage.read in=Text out=Result(Option(Text), Text)
 
 `effect` の `out` が、ケイパビリティの返す型と違います。
 
+- 結果が 1 回だけのケイパビリティに [`Stream`](../http/streams.md#stream) を書いている。または、結果が何度も届く `socket.connect` か `storage.watch` に `Result` を書いている。
+- 値の型が、次の表と違う。
+
 | ケイパビリティ | 値の型 |
 |---|---|
-| `http.*` | `decode` の型 |
-| `storage.read`、`session.read`、`key` のある `indexed.read` | `decode` の型の `Option` |
+| `http.*`、`socket.connect` | `decode` の型 |
+| `storage.read`、`storage.watch`、`session.read`、`key` のある `indexed.read` | `decode` の型の `Option` |
 | `key` の無い `indexed.read` | `List` |
 | 書き込みや送信、表示をするもの | `Unit` |
 
@@ -164,7 +167,12 @@ effect load cap=http.get in=Unit out=Result(Int, HttpError)
 
 ## E0311 `err-type-not-message` {#e0311}
 
-`nav.push`、`nav.replace`、`clipboard.write`、`geo.read` の `effect` で、エラーの型が `{message: Text}` ではありません。
+`effect` のエラーの型が、ケイパビリティで決まっている型ではありません。
+
+| ケイパビリティ | エラーの型 |
+|---|---|
+| `nav.push`、`nav.replace`、`clipboard.write`、`geo.read` | `{message: Text}` |
+| `socket.connect`、`socket.send` | [`SocketError`](../http/streams.md#socket-error) |
 
 ```kumiki invalid E0311
 effect copy cap=clipboard.write in=Text out=Result(Unit, Text)
@@ -191,7 +199,7 @@ reducer loaded on=load.ok($saved, _) do= todos := $saved.get-or([])
 
 ## W0236 `unchecked-answer` {#w0236}
 
-HTTP のリクエストに [`decode`](../http/requests.md#decode) がありません。サーバーの応答を確かめずに、`out=` の型の値として `.ok` に渡します。
+`http.*` か `socket.connect` のリクエストに、[`decode`](../http/requests.md#decode) がありません。サーバーの応答を確かめずに、`out=` の型の値として、`.ok` か `Stream` の `.item` に渡します。
 
 ```kumiki invalid W0236
 type User = {id: Int, name: Text}

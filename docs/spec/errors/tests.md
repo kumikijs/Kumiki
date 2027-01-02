@@ -40,7 +40,7 @@ test replay =
 
 ## E0713 `test-shape-invalid` {#e0713}
 
-A part of a test has another form than that [kind of test](../testing/tests.md) reads, such as `effects` that is not a list, or a mock that is not `ok(value)`, `err(value)` or `delay(ms, …)`.
+A part of a test has another form than that [kind of test](../testing/tests.md) reads, such as `effects` that is not a list, or a mock that is not one of its [forms](../testing/reducer-test.md#mocks). `stream(…)` is only for an effect whose `out` is a `Stream`.
 
 ```kumiki invalid E0713
 slot count : Int = 0
