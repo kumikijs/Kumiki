@@ -51,7 +51,7 @@ An argument in `<…>` is required, and one in `[…]` may be left out. `...` ta
 | 1 | It ran and failed: the program has an error, a test failed, or an edit was refused |
 | 2 | The command line is wrong, such as an unknown option |
 
-Warnings do not change the exit code.
+Warnings do not change the exit code. Neither does a reader that stops reading the output early, such as `head`.
 
 ## 9.1.3 `kumiki check` {#check}
 
