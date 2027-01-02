@@ -6,6 +6,8 @@
 npx @kumikijs/mcp
 ```
 
+接続したクライアントには、ツールを使う順序（`instructions`）を伝えます。各ツールは、読み取るだけか（`readOnlyHint`）、既にあるものを変えるか（`destructiveHint`）を示します。クライアントは、読み取るだけのツールを確認なしで実行できます。
+
 ## 9.5.1 ツール {#tools}
 
 `?` の付いた引数は省略できます。
@@ -62,6 +64,8 @@ npx @kumikijs/mcp
 | `agent` | 予約を持つ[エージェント](./log.md#agent)の名前 |
 | `includeSource` | プログラム全体のテキストを、`before` と `after` として結果に加えるかどうか |
 | `capabilities` | ホストが追加する[ケイパビリティ](../stdlib/capabilities.md#custom)の名前。省略すると [`kumiki.caps.json`](./cli.md#manifest) を使う |
+
+ツールに無い引数を渡すと、名前の近い引数を示して拒否します。
 
 ## 9.5.3 失敗 {#errors}
 

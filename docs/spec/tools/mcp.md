@@ -6,6 +6,8 @@
 npx @kumikijs/mcp
 ```
 
+When a client connects, the server tells it in which order to use the tools (`instructions`). Each tool states whether it only reads (`readOnlyHint`) and whether it changes what is already there (`destructiveHint`), so that a client can run the tools that only read without asking.
+
 ## 9.5.1 Tools {#tools}
 
 An argument with `?` may be left out.
@@ -62,6 +64,8 @@ An argument with `?` may be left out.
 | `agent` | The name of the [agent](./log.md#agent) that holds the reservation |
 | `includeSource` | Whether `before` and `after` with the whole text of the program are added to the result |
 | `capabilities` | The names of the [capabilities](../stdlib/capabilities.md#custom) that the host adds. Without it, [`kumiki.caps.json`](./cli.md#manifest) is used |
+
+An argument that a tool does not have is refused, with the name of the closest one that it has.
 
 ## 9.5.3 Failures {#errors}
 
