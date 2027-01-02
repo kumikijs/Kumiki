@@ -122,7 +122,7 @@ describe("a tile that reads a path", () => {
       withApp(`type Form = {email: Text where email}
 slot form : Form = {email: ""}
 slot file : Option(File) = None
-tile App = column(${tile})`),
+tile App = when(file.is-some, ${tile})`),
     );
 
   it.each([

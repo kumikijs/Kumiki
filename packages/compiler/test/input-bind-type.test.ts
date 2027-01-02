@@ -12,7 +12,7 @@ slot f : Float = 0.0
 slot t : Time = now
 slot s : Text = ""
 slot b : Bool = false
-slot oi : Option(Int) = None
+slot oi : Option(Int) = Some(1)
 slot ot : Option(Time) = None
 slot r : Result(Int, Text) = Ok(1)
 slot q : Qty = 1
@@ -228,7 +228,7 @@ type Title = Text where len-lt(10)
 type Slug = nominal Text
 slot title : Title = ""
 slot slug : Slug = ""
-slot ot-note : Option(Text) = None
+slot ot-note : Option(Text) = Some("")
 tile App = ${tile}
 ${TAIL}`;
     expect(checkSource(src).map((d) => d.code)).toEqual([]);

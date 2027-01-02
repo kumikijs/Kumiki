@@ -52,6 +52,7 @@ import {
 } from "./typecheck/tile-collect.ts";
 import { tileElements } from "./typecheck/tile-elements.ts";
 import { checkTypeDef, reservedTypeName } from "./typecheck/types.ts";
+import { unguardedReads } from "./typecheck/unguarded-get.ts";
 import { unhandledReads } from "./typecheck/unhandled-read.ts";
 import { checkUnionTag } from "./typecheck/union-tag.ts";
 import { describeDuplicate, findDuplicateDefinitions, findWrittenNames } from "./uniqueness.ts";
@@ -156,6 +157,7 @@ export function symbolsOf(
     prefetchTargets: new Set(),
     reducerCallers: reducerCallers(program, index),
     typedReads: new Set(),
+    unwraps: new Map(),
     motions: new Set(),
     themes: new Set(),
     shownThemes: shownThemes(
@@ -287,6 +289,7 @@ function checkAll(
   }
   for (const def of program.defs) errors.push(...(found.get(def) ?? []));
   errors.push(...unhandledReads(program, sym));
+  errors.push(...unguardedReads(program, sym, index));
   errors.push(...unreadServedInputs(sym));
   checkUndeclaredIntLiterals(sym, errors);
   checkCycles(program, sym, index, errors);

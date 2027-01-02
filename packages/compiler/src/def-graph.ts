@@ -317,6 +317,36 @@ export function nodesOnCycles(
   return on;
 }
 
+/**
+ * `nodes` and all they reach, each after the nodes it has an edge to, but for an edge that closes a
+ * loop. Kept off the call stack, which a long chain of definitions would fill.
+ */
+export function dependenciesFirst(
+  nodes: Iterable<string>,
+  edgesOf: (node: string) => Iterable<string>,
+): readonly string[] {
+  const order: string[] = [];
+  const met = new Set<string>();
+  const open: { readonly node: string; readonly rest: Iterator<string> }[] = [];
+  const enter = (node: string): void => {
+    if (met.has(node)) return;
+    met.add(node);
+    open.push({ node, rest: edgesOf(node)[Symbol.iterator]() });
+  };
+  for (const node of nodes) {
+    enter(node);
+    for (let top = open.at(-1); top !== undefined; top = open.at(-1)) {
+      const next = top.rest.next();
+      if (!next.done) enter(next.value);
+      else {
+        open.pop();
+        order.push(top.node);
+      }
+    }
+  }
+  return order;
+}
+
 export function findCycles(
   nodes: Iterable<string>,
   edgesOf: (node: string) => readonly GraphEdge[],

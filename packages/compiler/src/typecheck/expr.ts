@@ -479,6 +479,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       if (e.accessKind === "shortcut") {
         refuseElements(inferType(e.base, sym, ctx), e.field, e.pos, sym, errors);
         if (e.field === "get") checkBareGetArity(e, sym, errors, ctx);
+        noteUnwrap(e, e.base, e.field, sym, ctx);
       }
       // The member, not a record's own field that happens to be named `show`.
       if (e.field === "show" && e.accessKind !== "field") noteShown(e.base, sym, ctx);
@@ -569,6 +570,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       if (e.method === "copy") checkRecordUpdate(e, sym, errors, ctx);
       if (e.method === "show") noteShown(e.receiver, sym, ctx);
       if (e.method === "format" && !lacksMember) checkTimePattern(e.args[0], sym, errors, ctx);
+      if (e.args.length === 0 && !lacksMember) noteUnwrap(e, e.receiver, e.method, sym, ctx);
       {
         const recvType =
           e.args.length > 0 || KEY_READER_NAMES.has(e.method)
@@ -702,6 +704,14 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
 }
 
 /** Checks a value that takes one of its branches, reading each branch with `checkBranch`. */
+function noteUnwrap(e: Expr, receiver: Expr, member: string, sym: SymbolTable, ctx: Ctx): void {
+  if (member !== "get" && member !== "get-err") return;
+  const raw = unaliasType(inferType(receiver, sym, ctx), sym);
+  const read = raw && (unionAsTagReceiver(raw, sym) ?? raw);
+  if (read?.kind !== "TypeApp") return;
+  if (read.name === "Option" || read.name === "Result") sym.unwraps.set(e, read.name);
+}
+
 function checkBranches(
   e: Expr & { kind: "MatchExpr" | "IfExpr" | "LetIn" },
   sym: SymbolTable,

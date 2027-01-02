@@ -161,6 +161,8 @@ export type SymbolTable = {
   reducerCallers: ReducerCallers;
   /** The effects that read what is stored by a type, a `Decoder.Json(T)`. */
   typedReads: Set<string>;
+  /** Each `.get` and `.get-err` that reads what an `Option` or a `Result` holds, and which it is of. */
+  unwraps: Map<Expr, "Option" | "Result">;
   /** Names declared by `motion N = {…}` — the `motion` prop namespace. */
   motions: Set<string>;
   /** Names declared by `theme N = {…}` — the `app.theme` namespace. */
