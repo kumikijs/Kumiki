@@ -19,11 +19,11 @@ npx @kumikijs/mcp
 | `kumiki_smoke` | `source?: string, path?: string, paths?: string[], capabilities?: string[]` | [`kumiki smoke`](../testing/smoke.md) の結果 |
 | `kumiki_run_scenario` | `scenario: object, source?: string, path?: string, capabilities?: string[]` | [シナリオ](../testing/scenarios.md)のステップごとの結果と、変わった `slot`、発行した `effect` |
 | `kumiki_test` | `path: string, filter?: string, capabilities?: string[]` | [`test`](../testing/runner.md) ごとの結果の JSON |
-| `kumiki_fix` | `path: string, apply?: bool, only?: string, capabilities?: string[], author?: string` | 診断と[直し方](./fix.md)。`only` にはエラーコードを指定する |
-| `kumiki_auto_patch` | `path: string, testName: string, apply?: bool, capabilities?: string[], author?: string` | [失敗したテストからの修正](./fix.md#auto-patch)の JSON |
-| `kumiki_list` | `path: string, layer?: string` | [定義](./editing.md#read)の一覧 |
+| `kumiki_fix` | `path: string, apply?: bool, only?: string, capabilities?: string[], author?: string, includeSource?: bool` | 診断と[直し方](./fix.md)。`apply` を付けると、書き込んだ行も示す。`only` にはエラーコードを指定する |
+| `kumiki_auto_patch` | `path: string, testName: string, apply?: bool, capabilities?: string[], author?: string, includeSource?: bool` | [失敗したテストからの修正](./fix.md#auto-patch)の JSON |
+| `kumiki_list` | `path: string, layer?: string, from?: number` | [定義](./editing.md#read)の一覧 |
 | `kumiki_view` | `path: string, name: string, withDeps?: bool` | 定義のテキスト |
-| `kumiki_refs` | `path: string, name: string` | 定義を参照している場所 |
+| `kumiki_refs` | `path: string, name: string, from?: number` | 定義を参照している場所 |
 | `kumiki_add` | `path: string, layer: string, name: string, body: string, file?: string, author?: string` | [編集](./editing.md#add)の ID |
 | `kumiki_replace` | `path: string, name: string, body: string, author?: string` | 編集の ID と、無くなった節 |
 | `kumiki_edit` | `path: string, name: string, patch: object, author?: string` | 編集の ID |
@@ -38,7 +38,7 @@ npx @kumikijs/mcp
 | `kumiki_skills_get` | `name: string` | ガイド |
 | `kumiki_explain` | `code: string` | エラーコードの説明 |
 | `kumiki_spec_list` | — | この仕様書のページの一覧 |
-| `kumiki_spec_get` | `doc: string, section?: string` | ページ、またはその節 |
+| `kumiki_spec_get` | `doc: string, section?: string, outline?: bool` | ページ、またはその節。`outline` を付けると、ページの見出し |
 | `kumiki_spec_search` | `query: string` | すべての語を含む節 |
 
 <!-- tools:end -->
@@ -53,6 +53,8 @@ npx @kumikijs/mcp
 | `newName` | 新しい名前だけ |
 | `ops` | [編集ログ](./log.md#format)の形式の編集 |
 | `author` | 編集する[エージェント](./log.md#agent)の名前。省くと、サーバーの環境変数 `KUMIKI_AUTHOR` の値か `agent:local` |
+| `from` | 一覧の何番目から表示するか。1 から数える |
+| `includeSource` | プログラム全体のテキストを、`before` と `after` として結果に加えるかどうか |
 | `capabilities` | ホストが追加する[ケイパビリティ](../stdlib/capabilities.md#custom)の名前。省略すると [`kumiki.caps.json`](./cli.md#manifest) を使う |
 
 ## 9.5.3 失敗 {#errors}
@@ -64,3 +66,18 @@ npx @kumikijs/mcp
 ```
 
 プログラムへの警告は、結果の後ろに付きます。
+
+## 9.5.4 結果の大きさ {#size}
+
+プログラムについての結果と、この仕様書のページは、最大 32000 文字です。入りきらない分は次のように省き、省いた量を結果に示します。
+
+| ツール | 省くもの |
+|---|---|
+| `kumiki_list` `kumiki_refs` | 入りきらなかった項目。続きを表示する `from` の値を結果に示す |
+| `withDeps` を付けた `kumiki_view` | 指定した定義から遠い定義。その名前を結果に示す |
+| `kumiki_check` `kumiki_build` と、すべてのツールの警告 | 後ろの診断。エラーより先に警告を省く |
+| `kumiki_fix` `kumiki_auto_patch` `kumiki_test` | 長いリストの後ろの項目。`{"remaining": 120}` のように、リストの名前ごとの件数を `leftOut` に示す |
+| `kumiki_history` | 古い編集 |
+| `kumiki_spec_get` | 本文。結果はページの見出しになる |
+
+次のものには上限がありません。単独で表示した定義、`includeJs` の JavaScript、`includeSource` のテキスト、`kumiki_smoke` とシナリオの結果、エピソードです。

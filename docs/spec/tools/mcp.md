@@ -19,11 +19,11 @@ An argument with `?` may be left out.
 | `kumiki_smoke` | `source?: string, path?: string, paths?: string[], capabilities?: string[]` | The result of [`kumiki smoke`](../testing/smoke.md) |
 | `kumiki_run_scenario` | `scenario: object, source?: string, path?: string, capabilities?: string[]` | The result of each step of a [scenario](../testing/scenarios.md), with the `slot` definitions that changed and the effects that were emitted |
 | `kumiki_test` | `path: string, filter?: string, capabilities?: string[]` | The result of each [`test`](../testing/runner.md), as JSON |
-| `kumiki_fix` | `path: string, apply?: bool, only?: string, capabilities?: string[], author?: string` | The diagnostics and their [repairs](./fix.md). `only` is an error code |
-| `kumiki_auto_patch` | `path: string, testName: string, apply?: bool, capabilities?: string[], author?: string` | The [repair from a failed test](./fix.md#auto-patch), as JSON |
-| `kumiki_list` | `path: string, layer?: string` | The [definitions](./editing.md#read) |
+| `kumiki_fix` | `path: string, apply?: bool, only?: string, capabilities?: string[], author?: string, includeSource?: bool` | The diagnostics and their [repairs](./fix.md), and with `apply` the lines that were written. `only` is an error code |
+| `kumiki_auto_patch` | `path: string, testName: string, apply?: bool, capabilities?: string[], author?: string, includeSource?: bool` | The [repair from a failed test](./fix.md#auto-patch), as JSON |
+| `kumiki_list` | `path: string, layer?: string, from?: number` | The [definitions](./editing.md#read) |
 | `kumiki_view` | `path: string, name: string, withDeps?: bool` | The text of a definition |
-| `kumiki_refs` | `path: string, name: string` | The places that refer to a definition |
+| `kumiki_refs` | `path: string, name: string, from?: number` | The places that refer to a definition |
 | `kumiki_add` | `path: string, layer: string, name: string, body: string, file?: string, author?: string` | The id of the [edit](./editing.md#add) |
 | `kumiki_replace` | `path: string, name: string, body: string, author?: string` | The id of the edit, and the clauses that were removed |
 | `kumiki_edit` | `path: string, name: string, patch: object, author?: string` | The id of the edit |
@@ -38,7 +38,7 @@ An argument with `?` may be left out.
 | `kumiki_skills_get` | `name: string` | A guide |
 | `kumiki_explain` | `code: string` | The entry of an error code |
 | `kumiki_spec_list` | — | The pages of this specification |
-| `kumiki_spec_get` | `doc: string, section?: string` | A page, or a section of it |
+| `kumiki_spec_get` | `doc: string, section?: string, outline?: bool` | A page, or a section of it. With `outline`, the headings of the page |
 | `kumiki_spec_search` | `query: string` | The sections that contain all of the words |
 
 <!-- tools:end -->
@@ -53,6 +53,8 @@ An argument with `?` may be left out.
 | `newName` | The new name alone |
 | `ops` | Edits in the form of the [edit log](./log.md#format) |
 | `author` | The name of [the agent](./log.md#agent) that makes the edit. Without it, the environment variable `KUMIKI_AUTHOR` of the server, or `agent:local` |
+| `from` | The number of the first item to list, counted from 1 |
+| `includeSource` | Whether `before` and `after` with the whole text of the program are added to the result |
 | `capabilities` | The names of the [capabilities](../stdlib/capabilities.md#custom) that the host adds. Without it, [`kumiki.caps.json`](./cli.md#manifest) is used |
 
 ## 9.5.3 Failures {#errors}
@@ -64,3 +66,18 @@ When the command would exit with 1, the result has `isError: true`. When there i
 ```
 
 Warnings of the program follow the result.
+
+## 9.5.4 The Size of a Result {#size}
+
+A result about a program, and a page of this specification, have at most 32000 characters. What does not fit is left out as follows, and the result says how much that is.
+
+| Tool | What is left out |
+|---|---|
+| `kumiki_list` `kumiki_refs` | The items after the last one that fits. The result names the `from` that lists them |
+| `kumiki_view` with `withDeps` | The definitions furthest from the one that is asked for. The result gives their names |
+| `kumiki_check` `kumiki_build`, and the warnings of every tool | The last diagnostics, warnings before errors |
+| `kumiki_fix` `kumiki_auto_patch` `kumiki_test` | The last items of the longest lists. `leftOut` holds their number by the name of the list, such as `{"remaining": 120}` |
+| `kumiki_history` | The oldest edits |
+| `kumiki_spec_get` | The text. The result is the headings of the page |
+
+These have no limit: a definition that is viewed alone, the JavaScript of `includeJs`, the text of `includeSource`, the result of `kumiki_smoke` and of a scenario, and an episode.
