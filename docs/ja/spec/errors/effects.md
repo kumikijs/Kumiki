@@ -6,7 +6,7 @@
 
 | 種類 | 原因 |
 |---|---|
-| `undef-effect` | この名前の `effect` がない。名前は、`emit`、`on=名前.ok`、テストの `mocks` に書かれている |
+| `undef-effect` | この名前の `effect` がない。名前は、`emit`、`on=名前.ok`、テストの `mocks` に書かれている。[`policy=share`](../language/effects.md#share) でない `effect` の `名前.refetch` も、このエラーになる |
 | `init-not-effect-call` | [`init`](../language/app.md#init) に、`effect` の呼び出しではないものが書かれている |
 
 ```kumiki invalid E0104
@@ -19,7 +19,7 @@ reducer save on=ui.click(SaveBtn) do= emit persist()
 
 ## E0233 `policy-key-type` {#e0233}
 
-[`latest-per-key`](../language/effects.md#policy) のキーが、リクエストを区別できない型です。`Float`、`File`、`Decoder` と、それらを含む型は使えません。`Set` の要素と `Map` のキーは、どの型でもかまいません。
+[`latest-per-key`](../language/effects.md#policy) か [`share`](../language/effects.md#share) のキーが、リクエストを区別できない型です。`Float`、`File`、`Decoder` と、それらを含む型は使えません。`Set` の要素と `Map` のキーは、どの型でもかまいません。
 
 ```kumiki invalid E0233
 effect quote cap=http.get in=Float out=Result(Text, HttpError)
@@ -27,7 +27,7 @@ effect quote cap=http.get in=Float out=Result(Text, HttpError)
              map-request={url: "/api/quote", query: {"price": $1.show}, decode: Decoder.Text}
 ```
 
-**直し方**: `latest-per-key($1.show)` のように、リクエストを表す `Text` か `Int` を使います。
+**直し方**: `latest-per-key($1.show)` のように、リクエストを表す `Text` か `Int` を使います。式のない `share` は `in` の値をキーにするので、式を書きます。
 
 ## E0234 `reserved-effect-name` {#e0234}
 
@@ -107,7 +107,7 @@ effect save cap=storage.write in=Int out=Result(Unit, HttpError)
             map-request={key: "count", value: $1}
 ```
 
-**直し方**: `out=Result(Unit, Text)` と書きます。エラーは、理由を表す文字列です。
+**直し方**: `out=Result(Unit, Text)` と書きます。`storage.watch` では `out=Stream(T, Text)` です。エラーは、理由を表す文字列です。
 
 ## E0307 `err-type-not-http-error` {#e0307}
 
@@ -118,7 +118,7 @@ effect load cap=http.get in=Unit out=Result(Text, Text)
             map-request={url: "/api/note", decode: Decoder.Text}
 ```
 
-**直し方**: `out=Result(Text, HttpError)` と書きます。[`HttpError`](../http/requests.md#http-error) には `status`、`message`、`body` があります。
+**直し方**: `out=Result(Text, HttpError)` と書きます。[届いた分から受け取る](../http/streams.md#response)なら `out=Stream(Text, HttpError)` です。[`HttpError`](../http/requests.md#http-error) には `status`、`message`、`body`、`headers` があります。
 
 ## E0308 `not-a-storage-write` {#e0308}
 
@@ -148,10 +148,13 @@ effect load cap=storage.read in=Text out=Result(Option(Text), Text)
 
 `effect` の `out` が、ケイパビリティの返す型と違います。
 
+- 結果が 1 回だけのケイパビリティに [`Stream`](../http/streams.md#stream) を書いている。または、結果が何度も届く `socket.connect` か `storage.watch` に `Result` を書いている。
+- 値の型が、次の表と違う。
+
 | ケイパビリティ | 値の型 |
 |---|---|
-| `http.*` | `decode` の型 |
-| `storage.read`、`session.read`、`key` のある `indexed.read` | `decode` の型の `Option` |
+| `http.*`、`socket.connect` | `decode` の型 |
+| `storage.read`、`storage.watch`、`session.read`、`key` のある `indexed.read` | `decode` の型の `Option` |
 | `key` の無い `indexed.read` | `List` |
 | 書き込みや送信、表示をするもの | `Unit` |
 
@@ -164,7 +167,12 @@ effect load cap=http.get in=Unit out=Result(Int, HttpError)
 
 ## E0311 `err-type-not-message` {#e0311}
 
-`nav.push`、`nav.replace`、`clipboard.write`、`geo.read` の `effect` で、エラーの型が `{message: Text}` ではありません。
+`effect` のエラーの型が、ケイパビリティで決まっている型ではありません。
+
+| ケイパビリティ | エラーの型 |
+|---|---|
+| `nav.push`、`nav.replace`、`clipboard.write`、`geo.read` | `{message: Text}` |
+| `socket.connect`、`socket.send` | [`SocketError`](../http/streams.md#socket-error) |
 
 ```kumiki invalid E0311
 effect copy cap=clipboard.write in=Text out=Result(Unit, Text)
@@ -191,7 +199,7 @@ reducer loaded on=load.ok($saved, _) do= todos := $saved.get-or([])
 
 ## W0236 `unchecked-answer` {#w0236}
 
-HTTP のリクエストに [`decode`](../http/requests.md#decode) がありません。サーバーの応答を確かめずに、`out=` の型の値として `.ok` に渡します。
+`http.*` か `socket.connect` のリクエストに、[`decode`](../http/requests.md#decode) がありません。サーバーの応答を確かめずに、`out=` の型の値として、`.ok` か `Stream` の `.item` に渡します。
 
 ```kumiki invalid W0236
 type User = {id: Int, name: Text}
@@ -203,6 +211,21 @@ effect load cap=http.get in=Unit out=Result(User, HttpError)
 **直し方**: リクエストに `decode: Decoder.Json(User)` を追加します。`kumiki fix app.kumiki W0236` でも追加できます。`map-request` の無い `effect` は `emit` の値がリクエストなので、`in=` に `decode: Decoder` を加え、`emit` する値に `Decoder` を書きます。
 
 応答の型が `Bytes` なら、`Decoder.Bytes` を使います。`{photo: Bytes}` のように `Bytes` を含む型は、JSON に `Bytes` が無いので、どの `Decoder` でも読めません。`Text` など、JSON にある型を `out=` に書きます。
+
+## W0241 `capital-in-header-name` {#w0241}
+
+[応答のヘッダー](../http/requests.md#response)を、大文字を含む名前で探しています。名前はすべて小文字なので、何も見つかりません。
+
+```kumiki invalid W0241
+slot wait : Text = ""
+
+effect load cap=http.get in=Unit out=Result(Text, HttpError)
+            map-request={url: "/api/note", decode: Decoder.Text}
+
+reducer refused on=load.err($e, _) do= wait := $e.headers.get-or("Retry-After", "")
+```
+
+**直し方**: `"retry-after"` のように、名前を小文字で書きます。`kumiki fix app.kumiki W0241` でも直せます。
 
 ## W0230 `capability-without-provider` {#w0230}
 

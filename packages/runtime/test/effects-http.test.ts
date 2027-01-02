@@ -1,19 +1,6 @@
 import { type EffectResult, httpFetch, requestUrl } from "@kumikijs/runtime";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
-type FetchCall = { url: string; init: RequestInit };
-
-function stubFetch(responder: (call: FetchCall) => Response | Promise<Response>): {
-  calls: FetchCall[];
-} {
-  const calls: FetchCall[] = [];
-  globalThis.fetch = vi.fn(async (url: unknown, init?: RequestInit) => {
-    const call: FetchCall = { url: String(url), init: init ?? {} };
-    calls.push(call);
-    return responder(call);
-  }) as unknown as typeof fetch;
-  return { calls };
-}
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubFetch } from "./helpers/fetch.ts";
 
 describe("httpFetch", () => {
   const originalFetch = globalThis.fetch;
@@ -103,7 +90,7 @@ describe("httpFetch", () => {
     expect(v.status).toBe(401);
   });
 
-  it("aborts after timeout", async () => {
+  it("says that the time ran out, which a cancel does not", async () => {
     globalThis.fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
       return new Promise<Response>((_, reject) => {
         init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
@@ -112,7 +99,7 @@ describe("httpFetch", () => {
     const res = await httpFetch("GET", { url: "/slow" }, { baseUrl: "https://x", timeout: 5 });
     expect(res).toEqual({
       kind: "err",
-      value: { status: 0, message: "aborted", body: { _tag: "None" } },
+      value: { status: 0, message: "timeout", body: { _tag: "None" }, headers: {} },
     });
   });
 
@@ -196,7 +183,7 @@ describe("httpFetch", () => {
         })),
       ),
     ),
-  )("reports $by during a $status's body read under $decode as aborted, not what the response said", async ({
+  )("reports $by during a $status's body read under $decode as such, not what the response said", async ({
     by,
     status,
     decode,
@@ -222,9 +209,10 @@ describe("httpFetch", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(calls).toHaveLength(1);
     if (by === "a cancel") ctl.abort();
+    const message = by === "a cancel" ? "aborted" : "timeout";
     expect(await pending).toEqual({
       kind: "err",
-      value: { status: 0, message: "aborted", body: { _tag: "None" } },
+      value: { status: 0, message, body: { _tag: "None" }, headers: {} },
     });
   });
 
@@ -606,13 +594,49 @@ describe("httpFetch global headers and credentials", () => {
     });
   });
 
-  it("sends the headers only with a relative url where there is no page, as on a server", async () => {
-    vi.stubGlobal("location", undefined);
-    vi.stubGlobal("document", undefined);
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const kept = { headers: { Authorization: "Bearer t" }, credentials: "include" };
-    expect(await carried("/items")).toEqual(kept);
-    expect(await carried("http://localhost/items")).toEqual({ ...kept, headers: {} });
+  describe("where there is no page, as on a server", () => {
+    beforeEach(() => {
+      vi.stubGlobal("location", undefined);
+      vi.stubGlobal("document", undefined);
+    });
+
+    it("sends a relative url to the origin it is given, and the headers with it", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const sent = vi.fn<typeof fetch>(async () => Response.json(null));
+      vi.stubGlobal("fetch", sent);
+      const cfg = { headers: () => ({ "X-App": "a" }) };
+      const to = (url: string) =>
+        httpFetch("GET", { url, decode: "json" }, cfg, undefined, "https://kumiki.example/x");
+      for (const url of ["/items?a=1", "items", "https://kumiki.example/b", "https://api.test/"]) {
+        await to(url);
+      }
+      const sentTo = sent.mock.calls.map(([url, init]) => [
+        url,
+        (init?.headers as Record<string, string>)["X-App"],
+      ]);
+      expect(sentTo).toEqual([
+        ["https://kumiki.example/items?a=1", "a"],
+        ["https://kumiki.example/items", "a"],
+        ["https://kumiki.example/b", "a"],
+        ["https://api.test/", undefined],
+      ]);
+    });
+
+    it("sends none without one, and names the option", async () => {
+      const sent = vi.fn<typeof fetch>();
+      vi.stubGlobal("fetch", sent);
+      expect(await httpFetch("GET", { url: "/items" })).toMatchObject({
+        kind: "err",
+        final: true,
+        value: {
+          status: 0,
+          message: expect.stringMatching(
+            /"\/items" names no server.*give renderToString an origin/,
+          ),
+        },
+      });
+      expect(sent).not.toHaveBeenCalled();
+    });
   });
 });
 
@@ -660,7 +684,12 @@ describe("httpFetch: what each decoder delivers", () => {
     const res = await httpFetch("GET", { url: "/r", decode: "bytes" });
     expect(res).toEqual({
       kind: "err",
-      value: { status: 404, message: "Not Found", body: { _tag: "Some", _0: NIHONGO } },
+      value: {
+        status: 404,
+        message: "Not Found",
+        body: { _tag: "Some", _0: NIHONGO },
+        headers: { "content-type": "text/plain;charset=UTF-8" },
+      },
     });
   });
 

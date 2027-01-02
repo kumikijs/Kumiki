@@ -1,7 +1,9 @@
 import { VARIANT_TAG_FIELD } from "@kumikijs/runtime/variant-tag";
+import { isStream } from "../answers.ts";
 import { typeToString, unaliasType } from "../assignable.ts";
 import {
   assertNever,
+  type EventPattern,
   type Expr,
   type Pos,
   type ReducerDef,
@@ -11,20 +13,22 @@ import {
 } from "../ast.ts";
 import { BUILTIN_TILES } from "../builtins.ts";
 import { forAllGenerator, noGeneratorMessage } from "../for-all-generator.ts";
+import { type HandedOver, handedOver, isStatusEvent } from "../handed-over.ts";
 import { listing } from "../listing.ts";
 import { FILE_FIELDS } from "../stdlib-types.ts";
 import {
   bareNameAt,
+  type EffectList,
   type EventTile,
   eventParts,
-  expectedEffect,
   fitsRecordPosition,
   type GivenSection,
   givenSection,
   isRecordValue,
   isSectionName,
+  listedEffect,
   misspells,
-  NAMES_NO_EFFECT_MESSAGE,
+  namesNoEffectMessage,
   nearestSection,
   notARecordMessage,
   type RecordField,
@@ -38,7 +42,13 @@ import {
   testSections,
   type WrittenSection,
 } from "../test-sections.ts";
-import { checkAgainst, effectInput, emitArityError, type Omittable } from "./against.ts";
+import {
+  checkAgainst,
+  effectInput,
+  emitArityError,
+  type Omittable,
+  refetchErrors,
+} from "./against.ts";
 import { checkValueName } from "./capitalised-names.ts";
 import {
   bindLocal,
@@ -48,16 +58,16 @@ import {
   type SymbolTable,
   wildcardText,
 } from "./context.ts";
-import { effectBindTypes, effectOutcomeType, isEffect } from "./effect.ts";
+import { effectOutcomeError, effectOutcomeType, handedOverTypes, isEffect } from "./effect.ts";
 import { everyField, handsOver, type UiEvent, uiPayload } from "./event-payload.ts";
 import { checkEffectArgs, checkExpr } from "./expr.ts";
 import { walkExpr } from "./expr-walk.ts";
 import { declareFolds } from "./fold-place.ts";
-import { commonType, inferType, prim } from "./infer.ts";
+import { commonType, container, inferType, prim } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import { eventPayloadType } from "./reducer.ts";
 import { checkRouteSeed, isTestSlot } from "./slot.ts";
-import { checkEventTrigger, eventEffectError } from "./test-event-trigger.ts";
+import { checkEventTrigger } from "./test-event-trigger.ts";
 import { checkTileExpr } from "./tile.ts";
 import { reachesBrokenDefinition, resolveType } from "./types.ts";
 import { undefinedTile } from "./undefined-name.ts";
@@ -123,7 +133,7 @@ function misplacedWildcards(t: TestDef): Map<Wildcard, WildcardMisplace> {
       case "effects":
         if (value.kind !== "ListLit") break;
         for (const it of value.items) {
-          const named = expectedEffect(it);
+          const named = listedEffect(it);
           if (it.kind === "Wildcard") place(it, "effect");
           else if (named) for (const a of named.args ?? []) compared(a);
           else within(it, "in-expression");
@@ -405,6 +415,9 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
         declareFolds(f.value, sym.tiles.get(t.target ?? "")?.in ?? null, sym);
         checkExpr(f.value, sym, errors, owned);
         break;
+      case "running":
+        checkTestEffects("given.running", f.value, sym, errors, owned);
+        break;
       default:
         assertNever(f.section);
     }
@@ -433,7 +446,7 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
           }
           break;
         case "effects":
-          checkTestEffects(f.value, sym, errors, expected);
+          checkTestEffects("expect.effects", f.value, sym, errors, expected);
           break;
         case "panic":
           checkExpr(f.value, sym, errors, expected);
@@ -634,7 +647,7 @@ function checkTestSlotMap(
 function checkTestEvent(event: Expr, sym: SymbolTable, errors: KumikiError[], ctx: Ctx): void {
   const { tile, effect, payload } = eventParts(event);
   if (tile && !sym.tiles.has(tile.name)) checkEventTile(tile, sym, errors);
-  const unresolved = effect && eventEffectError(effect, sym);
+  const unresolved = effect && effectOutcomeError(effect, sym);
   if (unresolved) errors.push(unresolved);
   for (const f of payload) checkExpr(f.value, sym, errors, ctx);
   // `type` and `target` are a trigger and a tile's name, not expressions, but a `null` there is
@@ -705,41 +718,46 @@ function reducersRunOn(t: TestDef, sym: SymbolTable): ReducerDef[] {
 }
 
 /**
- * A reducer an effect's outcome triggers. It is handed the result as `<effect>.ok($value, $input)`
- * / `.err($error, $input)` delivers it, which a test writes as the fields `value` or `error`, and
- * `key`. `types` holds the type of each of the trigger's binds, `null` for one with no declared
- * type.
+ * A reducer whose trigger is handed values by position: an effect's result, as
+ * `<effect>.ok($value, $input)`, or a failure, as `app.http-401($error, $effect)`. A test writes
+ * them as the fields {@link HandedOver} names. `types` holds the type of each, `null` for one with
+ * no declared type.
  */
-type OutcomeReader = {
+type OutcomeReader = HandedOver & {
   reducer: string;
-  on: ReducerDef["on"] & { kind: "EffectEvent" };
   types: readonly (TypeExpr | null)[];
+  /** The effect whose input the second one is. */
+  inputOf?: string;
 };
 
 function outcomeReadersOf(t: TestDef, sym: SymbolTable): OutcomeReader[] {
-  return reducersRunOn(t, sym).flatMap((r): OutcomeReader[] =>
-    r.on.kind === "EffectEvent"
-      ? [{ reducer: r.name, on: r.on, types: effectBindTypes(r.on, sym) }]
-      : [],
-  );
+  return reducersRunOn(t, sym).flatMap((r): OutcomeReader[] => {
+    const handed = readByPosition(r.on);
+    if (!handed) return [];
+    const inputOf = r.on.kind === "EffectEvent" ? { inputOf: r.on.effect } : {};
+    return [{ ...handed, reducer: r.name, types: handedOverTypes(r.on, sym), ...inputOf }];
+  });
+}
+
+/** What `on` hands over by position, but for a status event that names none of it. */
+function readByPosition(on: EventPattern): HandedOver | undefined {
+  const handed = handedOver(on);
+  return isStatusEvent(on) && handed?.binds.length === 0 ? undefined : handed;
 }
 
 /** Whether a test runs a reducer whose trigger is no effect's outcome and types no `$event`. */
 function runsUntypedReader(t: TestDef, sym: SymbolTable): boolean {
   return reducersRunOn(t, sym).some(
     (r) =>
-      r.on.kind !== "EffectEvent" && eventPayloadType(r.on) === null && uiPayload(r, sym) === null,
+      readByPosition(r.on) === undefined &&
+      eventPayloadType(r.on) === null &&
+      uiPayload(r, sym) === null,
   );
-}
-
-/** The `given.event` fields an outcome's positions are written as, in the order it binds them. */
-function resultFields(o: OutcomeReader): [string, string] {
-  return [o.on.outcome === "ok" ? "value" : "error", "key"];
 }
 
 /** Whether the trigger names the position. `_`, or no bind at all, leaves nothing to read. */
 function readsPosition(o: OutcomeReader, position: number): boolean {
-  const bind = o.on.binds[position];
+  const bind = o.binds[position];
   return bind !== undefined && bind.name !== "_";
 }
 
@@ -751,12 +769,12 @@ function reportUnwrittenResults(
   errors: KumikiError[],
 ): void {
   for (const o of outcomes) {
-    resultFields(o).forEach((field, i) => {
+    o.fields.forEach((field, i) => {
       if (!readsPosition(o, i) || written.includes(field)) return;
       errors.push({
         code: "E0214",
         kind: "missing-record-field",
-        message: `given.event is missing field "${field}", which reducer "${o.reducer}" binds as ${o.on.binds[i]?.name} on ${o.on.effect}.${o.on.outcome}`,
+        message: `given.event is missing field "${field}", which reducer "${o.reducer}" binds as ${o.binds[i]?.name} on ${o.head}`,
         pos,
       });
     });
@@ -811,12 +829,13 @@ function checkEventPayload(
     for (const type of declared) types.set(typeToString(type), { type });
     let named = records.some(({ fields }) => fields.some((d) => d.name === f.name));
     for (const o of outcomes) {
-      const position = resultFields(o).indexOf(f.name);
+      const position = o.fields.indexOf(f.name);
       if (position === -1) continue;
       named = true;
       const type = o.types[position];
       if (!type || !readsPosition(o, position)) continue;
-      const omittable = position === 1 ? effectInput(o.on.effect, sym)?.omittable : undefined;
+      const input = position === 1 && o.inputOf ? effectInput(o.inputOf, sym) : undefined;
+      const omittable = input?.omittable;
       const shown = typeToString(type);
       const other = types.get(shown);
       types.set(shown, {
@@ -974,17 +993,18 @@ function noResultFieldMessage(
 ): string {
   const [only] = outcomes;
   if (records.length === 0 && outcomes.length === 1 && only) {
-    const [result, key] = resultFields(only);
+    const [result, second] = only.fields;
+    const meaning =
+      second === "key" ? "the input the effect was emitted with" : "the name of the effect";
     return (
-      `Reducer "${only.reducer}" runs on ${only.on.effect}.${only.on.outcome}, which hands it no ` +
-      `field "${name}": a test's given.event writes the result as "${result}" and the input the ` +
-      `effect was emitted with as "${key}"`
+      `Reducer "${only.reducer}" runs on ${only.head}, which hands it no field "${name}": a test's ` +
+      `given.event writes the result as "${result}" and ${meaning} as "${second}"`
     );
   }
   const fields = [
     ...new Set([
       ...records.flatMap((r) => r.fields.map((d) => d.name)),
-      ...outcomes.flatMap(resultFields),
+      ...outcomes.flatMap((o) => o.fields),
     ]),
   ].map((f) => `"${f}"`);
   const reducers = [...records.map((r) => r.read.reducer), ...outcomes.map((o) => o.reducer)];
@@ -995,20 +1015,26 @@ function noResultFieldMessage(
   )} read given.event, and ${none} has a field "${name}" (${fields.join(" / ")})`;
 }
 
-/** `[persist(x), other]` — the effects a reducer-test expects to have been emitted. */
-function checkTestEffects(list: Expr, sym: SymbolTable, errors: KumikiError[], ctx: Ctx): void {
+/** `[persist(x), other]` — the effects `section` lists. */
+function checkTestEffects(
+  section: EffectList,
+  list: Expr,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
   if (list.kind !== "ListLit") {
     errors.push({
       code: "E0713",
       kind: "test-shape-invalid",
-      message: "`expect.effects` must be a list of effects",
+      message: `\`${section}\` must be a list of effects`,
       pos: list.pos,
     });
     return;
   }
   for (const item of list.items) {
-    const named = expectedEffect(item);
-    if (named === undefined) {
+    const named = listedEffect(item);
+    if (named === undefined || (named.refetch && section === "given.running")) {
       // `null` is E0235 wherever it is written, and a whole-entry wildcard is E0109 from the
       // placement walk, so neither is also this.
       if (item.kind === "Null") checkExpr(item, sym, errors, ctx);
@@ -1016,22 +1042,22 @@ function checkTestEffects(list: Expr, sym: SymbolTable, errors: KumikiError[], c
         errors.push({
           code: "E0713",
           kind: "test-shape-invalid",
-          message: NAMES_NO_EFFECT_MESSAGE,
+          message: namesNoEffectMessage(section),
           pos: item.pos,
         });
       }
       continue;
     }
-    const { name, args } = named;
+    const { name, args, refetch, pos } = named;
     const input = effectInput(name, sym);
     if (!input) {
       errors.push({
         code: "E0104",
         kind: "undef-effect",
         message: `Reference to undefined effect "${name}"`,
-        pos: item.pos,
+        pos,
       });
-    }
+    } else if (refetch) errors.push(...refetchErrors(name, sym, pos));
     if (args === undefined) continue;
     checkEffectArgs(name, args, sym, errors, ctx);
     if (!input) continue;
@@ -1047,17 +1073,21 @@ function checkTestEffects(list: Expr, sym: SymbolTable, errors: KumikiError[], c
 
 type MockCall = Expr & { kind: "Call" };
 
-/** `ok(...)` and `err(...)` carry one payload, `()` on a `Unit` half; `delay` its ms and one outcome. */
-const MOCK_ARITY = { ok: 1, err: 1, delay: 2 } as const;
+/**
+ * `ok(...)` and `err(...)` carry one payload, `()` on a `Unit` half; `delay` its ms and one outcome,
+ * and `stream` its items, with the outcome that ends them where one does.
+ */
+const MOCK_ARITY = { ok: [1, 1], err: [1, 1], delay: [2, 2], stream: [1, 2] } as const;
 
 function mockArityError(
   form: keyof typeof MOCK_ARITY,
   effect: string,
   call: MockCall,
 ): KumikiError | undefined {
-  const wants = MOCK_ARITY[form];
+  const [least, most] = MOCK_ARITY[form];
   const got = call.args.length;
-  if (got === wants) return undefined;
+  if (got >= least && got <= most) return undefined;
+  const wants = least === most ? least : `${least} or ${most}`;
   return {
     code: "E0213",
     kind: "call-arity-mismatch",
@@ -1090,8 +1120,29 @@ function checkTestMockValues(
       checkAgainst(payload, effectOutcomeType(effect, call.callee, sym), sym, errors, ctx);
     }
   };
+  const checkStream = (effect: string, call: MockCall): void => {
+    const [items, end, ...rest] = call.args;
+    for (const a of [items, ...rest]) if (a) checkExpr(a, sym, errors, ctx);
+    const arity = mockArityError("stream", effect, call);
+    if (arity) errors.push(arity);
+    const item = effectOutcomeType(effect, "item", sym);
+    if (items && item) checkAgainst(items, container("List", [item], items.pos), sym, errors, ctx);
+    if (isMockOutcome(end)) checkOutcome(effect, end);
+    else if (end) {
+      checkExpr(end, sym, errors, ctx);
+      if (!arity) errors.push(notAMock(effect, true, end.pos));
+    }
+  };
+  const streams = (effect: string): boolean => {
+    const eff = sym.effects.get(effect);
+    return eff !== undefined && isStream(eff, sym);
+  };
   for (const f of recordFieldsOf(rec)) {
     const v = f.value;
+    if (v.kind === "Call" && v.callee === "stream" && !episode && streams(f.name)) {
+      checkStream(f.name, v);
+      continue;
+    }
     if (episode && v.kind === "Ref" && (v.name === "from-log" || v.name === "ignore")) continue;
     if (isMockOutcome(v)) {
       checkOutcome(f.name, v);
@@ -1113,11 +1164,14 @@ function checkTestMockValues(
     }
     // An `episode-test`'s mocks have their own diagnostic, one section up.
     if (episode) continue;
-    errors.push({
-      code: "E0713",
-      kind: "test-shape-invalid",
-      message: `Mock for "${f.name}" must be \`ok(...)\`, \`err(...)\`, or \`delay(ms, ok(...)|err(...))\``,
-      pos: v.pos,
-    });
+    errors.push(notAMock(f.name, streams(f.name), v.pos));
   }
+}
+
+function notAMock(effect: string, streams: boolean, pos: Pos): KumikiError {
+  const forms = streams
+    ? "`stream([...])`, `stream([...], ok(())|err(...))`, `ok(())`, `err(...)`, or `delay(ms, ok(())|err(...))`"
+    : "`ok(...)`, `err(...)`, or `delay(ms, ok(...)|err(...))`";
+  const message = `Mock for "${effect}" must be ${forms}`;
+  return { code: "E0713", kind: "test-shape-invalid", message, pos };
 }

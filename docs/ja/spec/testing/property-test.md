@@ -32,12 +32,14 @@ property-test ::= 'property-test'
                   (('count' '=' int-literal) | ('shrink' '=' bool-literal))*
 
 given-part    ::= 'slots' ':' record | 'event' ':' event
+                | 'running' ':' '[' (running (',' running)*)? ']'
+running       ::= identifier ('(' expr? ')')?
 ```
 
 | 節 | 必須 | 意味 |
 |---|---|---|
 | `for-all` | 必須 | 作る値の名前と[型](#generate)。この名前は `given` と `invariant` で使える |
-| `given` | 必須 | 実行前の [`slot` の値](./tests.md#slots)と、[イベント](./tests.md#event) |
+| `given` | 必須 | 実行前の [`slot` の値](./tests.md#slots)、[実行中のリクエスト](./tests.md#running)、[イベント](./tests.md#event) |
 | `invariant` | 必須 | 確かめる条件。`Bool` の式を書く（[E0201](../errors/types.md#e0201)） |
 | `count` | 任意 | 試す回数。1 以上の整数で、省略すると 100 |
 | `shrink` | 任意 | 条件を満たさないとき、[より小さい値](#failure)を探すか。省略すると `true` |

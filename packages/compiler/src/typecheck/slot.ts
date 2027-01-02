@@ -1,8 +1,8 @@
 import { typeToString } from "../assignable.ts";
 import type { Expr, SlotDef } from "../ast.ts";
 import { type DefIndex, referencesIn } from "../references.ts";
-import { ROUTE_TYPE } from "../stdlib-types.ts";
-import { checkAgainst } from "./against.ts";
+import { fieldLeftOut, ROUTE_TYPE } from "../stdlib-types.ts";
+import { checkAgainst, leavesOut } from "./against.ts";
 import { checkValueName } from "./capitalised-names.ts";
 import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
 import { checkExpr } from "./expr.ts";
@@ -26,10 +26,14 @@ export function isTestSlot(name: string, sym: SymbolTable): boolean {
 
 export const ROUTE_SLOT_FIELDS: ReadonlySet<string> = new Set(ROUTE_TYPE.fields.map((f) => f.name));
 
+const NEEDED_ROUTE_FIELDS = [...ROUTE_SLOT_FIELDS].filter((f) => f !== fieldLeftOut(ROUTE_TYPE));
+
+const quotedFields = (names: readonly string[]): string => names.map((f) => `"${f}"`).join(" / ");
+
 /**
  * Fields are checked against `ROUTE_TYPE`, the record the runtime keeps in the slot. A `"seed"` may
  * leave fields out, since the harness completes it from the empty route; an `"expected"` value is
- * compared on every field, so it has to write them all.
+ * compared on every field, so it has to write all that no other says.
  */
 export function checkRouteSeed(
   value: Expr,
@@ -43,9 +47,9 @@ export function checkRouteSeed(
       code: "E0201",
       kind: "type-mismatch",
       message:
-        `The "route" slot takes a record of ` +
-        `${[...ROUTE_SLOT_FIELDS].map((f) => `"${f}"`).join(" / ")}, ` +
-        (role === "seed" ? "naming as many of them as the test needs" : "naming every one of them"),
+        role === "seed"
+          ? `The "route" slot takes a record of ${quotedFields([...ROUTE_SLOT_FIELDS])}, naming as many of them as the test needs`
+          : `The "route" slot takes a record of ${quotedFields(NEEDED_ROUTE_FIELDS)}, naming every one of them`,
       pos: value.pos,
     });
     return;
@@ -53,7 +57,7 @@ export function checkRouteSeed(
   if (role === "expected") {
     const written = new Set(value.fields.map((f) => f.name));
     for (const field of ROUTE_TYPE.fields) {
-      if (written.has(field.name)) continue;
+      if (written.has(field.name) || leavesOut(value, ROUTE_TYPE, field.name)) continue;
       errors.push({
         code: "E0214",
         kind: "missing-record-field",
@@ -74,8 +78,7 @@ export function checkRouteSeed(
       code: "E0108",
       kind: "undef-member",
       message:
-        `The "route" slot has no field "${f.name}" ` +
-        `(${[...ROUTE_SLOT_FIELDS].map((x) => `"${x}"`).join(" / ")})`,
+        `The "route" slot has no field "${f.name}" ` + `(${quotedFields([...ROUTE_SLOT_FIELDS])})`,
       pos: f.pos,
     });
   }

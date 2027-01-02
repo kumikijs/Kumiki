@@ -1,0 +1,60 @@
+{
+  "effects": {
+    "sign-up": [
+      {
+        "outcome": "err",
+        "value": {
+          "status": 422,
+          "message": "Unprocessable Content",
+          "body": {
+            "_tag": "Some",
+            "_0": "{\"message\": \"Check the form\", \"errors\": {\"name\": [\"is taken\"], \"email\": [\"has no @\", \"is too short\"]}}"
+          }
+        }
+      },
+      {
+        "outcome": "err",
+        "value": {
+          "status": 502,
+          "message": "Bad Gateway",
+          "body": { "_tag": "Some", "_0": "<h1>Bad Gateway</h1>" }
+        }
+      },
+      { "outcome": "ok" }
+    ]
+  },
+  "steps": [
+    {
+      "label": "each reason the server gives stands beside its field",
+      "do": { "click": "#send" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["is taken", "has no @, is too short", "Check the form"]
+      }
+    },
+    {
+      "label": "a refused field says so itself",
+      "do": { "click": "#name[aria-invalid=true][aria-describedby=name-problems]" },
+      "expect": { "noErrors": true }
+    },
+    {
+      "label": "a body that is no refusal leaves the fields alone",
+      "do": { "click": "#send" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": "Could not sign up (502)",
+        "domExcludes": ["Bad Gateway", "is taken"]
+      }
+    },
+    {
+      "label": "no field is marked then",
+      "do": { "click": "#name:not([aria-invalid=true])" },
+      "expect": { "noErrors": true }
+    },
+    {
+      "label": "the form is accepted",
+      "do": { "click": "#send" },
+      "expect": { "state": { "refused": {} }, "domIncludes": "Welcome, " }
+    }
+  ]
+}

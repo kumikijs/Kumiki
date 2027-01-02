@@ -141,6 +141,8 @@ export function formatEvent(ev: ReplayEvent): string | null {
     }
     case "effect-cancel":
       return `  [effect-cancel] ${ev.name}`;
+    case "effect-skip":
+      return `  [effect-skip] ${ev.name}(${jsonOrNull(ev.args)})  (${ev.reason})`;
     case "signal-update":
       return `  [signal-update] dirty=[${ev.dirty.join(",")}]`;
     case "panic": {

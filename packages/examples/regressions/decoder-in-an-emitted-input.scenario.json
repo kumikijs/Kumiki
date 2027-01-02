@@ -1,0 +1,16 @@
+{
+  "effects": {
+    "read": [
+      {
+        "outcome": "ok",
+        "value": { "_tag": "Some", "_0": { "title": "milk", "count": 2 } }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "label": "a mount shows the stored note",
+      "expect": { "noErrors": true, "domIncludes": ["milk 2"] }
+    }
+  ]
+}

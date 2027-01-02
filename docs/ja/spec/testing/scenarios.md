@@ -116,7 +116,7 @@
   "effects": {
     "load-user": [
       { "outcome": "err", "value": { "status": 503, "message": "busy", "body": { "_tag": "None" } } },
-      { "outcome": "ok", "value": { "id": 1, "name": "Alice" } }
+      { "outcome": "ok", "value": { "id": 1, "name": "Alice" }, "after": 200 }
     ]
   },
   "steps": [{ "do": { "click": "#load" }, "expect": { "domIncludes": "Alice" } }]
@@ -127,6 +127,30 @@
 |---|---|
 | `outcome` | `"ok"` か `"err"` |
 | `value` | 結果かエラー。[`state`](#state) と同じ形で書く |
+| `after` | 結果が届くまでのミリ秒数。60,000 まで。書かなければすぐに届く |
+| `items` | `out` が [`Stream`](../http/streams.md) の `effect` が、結果の前に渡すアイテム |
+
+### `items` {#items}
+
+それぞれのアイテムは、`value` と `after` を持つオブジェクトです。`after` は、前のアイテムから数えます。`items` と一緒に `outcome` を書くと、ストリームはそこで終わります。書かなければ、終わりません。
+
+```json
+{
+  "effects": {
+    "ask": [
+      {
+        "items": [{ "value": { "text": "Ada " } }, { "value": { "text": "Lovelace" }, "after": 200 }],
+        "outcome": "ok",
+        "after": 200
+      }
+    ]
+  },
+  "steps": [
+    { "do": { "click": "#ask" }, "expect": { "domIncludes": "Ada" } },
+    { "do": { "wait": 500 }, "expect": { "domIncludes": "Ada Lovelace" } }
+  ]
+}
+```
 
 ## 8.8.5 `kumiki run` {#run}
 

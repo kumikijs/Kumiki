@@ -300,6 +300,8 @@ function formatStep(step: EpisodeStep): string {
       return `[effect-end] ${step.name} ${step.result} = ${safeStringify(step.value, 0)}`;
     case "effect-cancel":
       return `[effect-cancel] ${step.targetId || "EffectId.none"}${step.released === false ? "  (released nothing)" : ""}`;
+    case "effect-skip":
+      return `[effect-skip] ${step.name}(${safeStringify(step.args, 0)})  (${step.reason})`;
     case "signal-update":
       return `[signal-update] dirty=[${step["dirty-slots"].join(",")}]`;
     case "panic": {

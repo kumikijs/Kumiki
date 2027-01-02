@@ -1,0 +1,8 @@
+{
+  "GET /photos": { "json": ["beach", "harbour", "roofs"] },
+  "GET /photos?tag=sea": { "json": ["beach", "harbour"] },
+  "GET /photos?tag=sky": { "json": ["roofs"] },
+  "GET /photos?tag=town": { "json": ["harbour", "roofs"] },
+  "GET /photos?tag=sea&tag=sky": { "json": ["beach"] },
+  "POST /photos": { "status": 204 }
+}

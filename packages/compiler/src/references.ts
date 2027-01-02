@@ -16,7 +16,7 @@ import type {
   TypeDef,
   TypeExpr,
 } from "./ast.ts";
-import { assertNever, insideQuotes, isNameAlone, isTileExpr } from "./ast.ts";
+import { assertNever, insideQuotes, isNameAlone, isTileExpr, policyKey } from "./ast.ts";
 import {
   callsBuiltin,
   QUALIFIED_CALL_NAMESPACES,
@@ -26,11 +26,14 @@ import {
   visitDecodedParts,
 } from "./builtin-calls.ts";
 import { BUILTIN_TILES, positionalIsTile, tileNamedAt } from "./builtins.ts";
-import { fieldNamesReducer } from "./capabilities.ts";
+import { BUILTIN_EFFECTS, fieldNamesReducer } from "./capabilities.ts";
+import { runningRead } from "./effect-member.ts";
+import { handedOver } from "./handed-over.ts";
+import { renews, statusHandlersOf } from "./status-handlers.ts";
 import { isReservedTypeName, STDLIB_TYPES } from "./stdlib-types.ts";
 import {
   eventParts,
-  expectedEffect,
+  listedEffect,
   type RecordField,
   recordFieldsOf,
   testSections,
@@ -133,7 +136,7 @@ export function referencesIn(def: Def, index: DefIndex): Reference[] {
       const e = def as EffectDef;
       w.typeExpr(e.inType);
       w.typeExpr(e.outType);
-      if (e.policy?.kind === "PolLatestKey") w.expr(e.policy.key, new Set());
+      w.expr(policyKey(e.policy), new Set());
       if (e.mapRequest) w.expr(e.mapRequest, new Set());
       break;
     }
@@ -230,8 +233,18 @@ class Walker {
     if (layer) this.add(layer, name, pos);
   }
 
+  /** Adds the effect `e` asks about, and says whether it does ask. */
+  private asksRunning(e: Expr, locals: ReadonlySet<string>): boolean {
+    const read = runningRead(e);
+    if (read === null || locals.has(read.name) || this.index.slot.has(read.name)) return false;
+    if (!this.index.effect.has(read.name) && !BUILTIN_EFFECTS.has(read.name)) return false;
+    this.add("effect", read.name, read.pos);
+    this.effectArgs(read.name, read.args, locals);
+    return true;
+  }
+
   expr(e: Expr | undefined, locals: ReadonlySet<string>): void {
-    if (!e) return;
+    if (!e || this.asksRunning(e, locals)) return;
     switch (e.kind) {
       case "Ref":
         this.bareName(e.name, e.pos, locals);
@@ -441,10 +454,10 @@ class Walker {
       this.add("tile", r.on.selector.tile, r.on.selector.tilePos);
     } else if (r.on.kind === "EffectEvent") {
       this.add("effect", r.on.effect, r.on.effectPos);
-      for (const b of r.on.binds) if (b.name !== "_") locals.add(b.name);
     } else if (r.on.kind === "LifecycleEvent" && r.on.tileTarget) {
       this.add("tile", r.on.tileTarget.name, r.on.tileTarget.pos);
     }
+    for (const b of handedOver(r.on)?.binds ?? []) if (b.name !== "_") locals.add(b.name);
     this.statements(r.do, locals);
   }
 
@@ -567,6 +580,9 @@ class Walker {
         case "in":
           this.expr(value, generated);
           break;
+        case "running":
+          this.listedEffects(value, generated);
+          break;
         default:
           assertNever(section);
       }
@@ -580,7 +596,7 @@ class Walker {
           this.slotValues(value, generated);
           break;
         case "effects":
-          this.expectedEffects(value, generated);
+          this.listedEffects(value, generated);
           break;
         case "panic":
         case "no-panics":
@@ -601,12 +617,12 @@ class Walker {
     }
   }
 
-  private expectedEffects(list: Expr, locals: ReadonlySet<string>): void {
+  private listedEffects(list: Expr, locals: ReadonlySet<string>): void {
     if (list.kind !== "ListLit") return;
     for (const entry of list.items) {
-      const named = expectedEffect(entry);
+      const named = listedEffect(entry);
       if (!named) continue;
-      this.add("effect", named.name, entry.pos);
+      this.add("effect", named.name, named.pos);
       this.effectArgs(named.name, named.args ?? [], locals);
     }
   }
@@ -617,15 +633,15 @@ class Walker {
     }
   }
 
-  // `ok` / `err` / `delay` are the mock's own vocabulary, never a fn of the same name.
+  // `ok`, `err`, `delay` and `stream` are the mock's own vocabulary, never a fn of the same name.
   private mockScript(v: Expr, locals: ReadonlySet<string>): void {
     if (v.kind !== "Call") return;
     if (v.callee === "ok" || v.callee === "err") {
       for (const a of v.args) this.expr(a, locals);
-    } else if (v.callee === "delay") {
-      const [ms, outcome] = v.args;
-      this.expr(ms, locals);
-      if (outcome) this.mockScript(outcome, locals);
+    } else if (v.callee === "delay" || v.callee === "stream") {
+      const [before, end] = v.args;
+      this.expr(before, locals);
+      if (end) this.mockScript(end, locals);
     }
   }
 
@@ -663,8 +679,9 @@ class Walker {
       this.expr(a.http.headers, new Set());
       this.expr(a.http.timeout, new Set());
       this.expr(a.http.credentials, new Set());
-      for (const h of [a.http.on401, a.http.on403, a.http.on5xx]) {
-        if (h) this.add("reducer", h.name, h.pos);
+      for (const handler of statusHandlersOf(a.http)) {
+        const layer = renews(handler, this.index.reducer, this.index.effect) ? "effect" : "reducer";
+        this.add(layer, handler.named.name, handler.named.pos);
       }
     }
   }

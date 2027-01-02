@@ -1,7 +1,16 @@
+import { isStream } from "../answers.ts";
 import { unaliasType } from "../assignable.ts";
 import type { EffectDef, Expr, Pattern, ReducerDef, Statement, TypeExpr } from "../ast.ts";
-import { declaresNoInput, failsWithHttpError, onlyPageAnswers } from "../capabilities.ts";
+import { policyKey } from "../ast.ts";
+import {
+  declaresNoInput,
+  failsWithHttpError,
+  leftToThePage,
+  onlyPageAnswers,
+} from "../capabilities.ts";
+import { statusHandlersOf } from "../status-handlers.ts";
 import { fragmentArgument } from "../stdlib-members.ts";
+import { takesVolatile } from "../takes-volatile.ts";
 import type { KumikiError, SymbolTable } from "./context.ts";
 import { childExprs, emittedEffects, nestedBodies, ownExprs } from "./expr-walk.ts";
 import { patternBinds } from "./nested-scopes.ts";
@@ -16,7 +25,7 @@ const POSITIONALS: ReadonlySet<string> = new Set(["$1", "$2"]);
 
 /** W0231 for each effect a server render leaves to the page with a part of its input nothing reads. */
 export function unreadServedInputs(sym: SymbolTable): KumikiError[] {
-  return leftToThePage(sym).flatMap((eff) => {
+  return effectsServed(sym).flatMap((eff) => {
     // With no `map-request` the input is the request, and all of it is what the effect is asked.
     if (eff.mapRequest === undefined || declaresNoInput(eff.inType, sym)) return [];
     const unread = partsUnread(eff.inType, INPUT, inputReads(eff, sym), sym);
@@ -33,24 +42,29 @@ function unreadInput(eff: EffectDef, unread: readonly string[]): KumikiError {
     kind: "unread-input-served",
     severity: "warning",
     message:
-      `Effect "${eff.name}" runs only in the page, so a server render sends the page its whole ` +
+      `A server render leaves effect "${eff.name}" to the page, and sends it there with its whole ` +
       `input, where a visitor can read it, and nothing reads ${unread.join(", ")}. ${wayOut}`,
     pos: eff.inType.pos,
   };
 }
 
-/** The effects a server render emits, from `app.init` on, and does not run. */
-function leftToThePage(sym: SymbolTable): EffectDef[] {
+/** The effects a server render emits, from `app.init` and `route.enter` on, and may not run. */
+function effectsServed(sym: SymbolTable): EffectDef[] {
   const left: EffectDef[] = [];
   const emitted = new Set(sym.app?.init.flatMap((e) => (e.kind === "Call" ? [e.callee] : [])));
+  for (const { on, do: body } of sym.reducers.values()) {
+    if (on.kind !== "LifecycleEvent" || on.routePattern?.event !== "route.enter") continue;
+    for (const name of emittedEffects(body)) emitted.add(name);
+  }
   // The loop goes on to the names added to the set while it runs.
   for (const name of emitted) {
     const eff = sym.effects.get(name);
     if (eff === undefined) continue;
-    if (onlyPageAnswers(eff.cap)) {
-      left.push(eff);
-      continue;
-    }
+    // A render does not wait for the end of a stream.
+    const streams = isStream(eff, sym);
+    const answersAway = streams || answersToVolatile(eff, sym);
+    if (answersAway || leftToThePage(eff.cap)) left.push(eff);
+    if (answersAway || onlyPageAnswers(eff.cap)) continue;
     for (const r of reducersOfResult(eff, sym)) {
       for (const next of emittedEffects(r.do)) emitted.add(next);
     }
@@ -58,20 +72,29 @@ function leftToThePage(sym: SymbolTable): EffectDef[] {
   return left;
 }
 
+/** Whether a reducer puts what `eff` answers in a `volatile` slot, which the page is not sent. */
+const answersToVolatile = (eff: EffectDef, sym: SymbolTable): boolean =>
+  [...sym.reducers.values()].some(
+    (r) =>
+      r.on.kind === "EffectEvent" &&
+      r.on.effect === eff.name &&
+      r.on.outcome === "ok" &&
+      takesVolatile(r, (slot) => sym.slots.get(slot)?.modifier === "volatile"),
+  );
+
 /** The reducers a result of `eff` can run: its own, and those `app.http` names for a status. */
 function reducersOfResult(eff: EffectDef, sym: SymbolTable): ReducerDef[] {
-  const { on401, on403, on5xx } = sym.app?.http ?? {};
-  const forStatus = failsWithHttpError(eff.outType, sym) ? [on401, on403, on5xx] : [];
+  const forStatus = failsWithHttpError(eff.outType, sym) ? statusHandlersOf(sym.app?.http) : [];
   return [...sym.reducers.values()].filter(
     (r) =>
       (r.on.kind === "EffectEvent" && r.on.effect === eff.name) ||
-      forStatus.some((named) => named?.name === r.name),
+      forStatus.some(({ named }) => named.name === r.name),
   );
 }
 
 /** Every part of the input of `eff` that its own clauses and the reducers of its result read. */
 function inputReads(eff: EffectDef, sym: SymbolTable): Path[] {
-  const key = eff.policy?.kind === "PolLatestKey" ? eff.policy.key : undefined;
+  const key = policyKey(eff.policy);
   const own = [eff.mapRequest, key].flatMap((e) => (e ? readsIn(e, INPUT) : []));
   const later = reducersOfResult(eff, sym).flatMap((r) => {
     const input = r.on.kind === "EffectEvent" ? r.on.binds[1]?.name : undefined;

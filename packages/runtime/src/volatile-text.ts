@@ -165,17 +165,25 @@ export function withoutVolatileText(ep: Episode, volatile: readonly VolatileValu
   const recorded = recordedTexts(ep.steps);
   const ranOn = new Set([...written].filter((text) => !recorded.has(text)));
   const steps = ep.steps.map((step): EpisodeStep => {
-    if (step.kind === "effect-start") return { ...step, args: hide(step.args, given) };
+    if (step.kind === "effect-start" || step.kind === "effect-skip") {
+      return { ...step, args: hide(step.args, given) };
+    }
     if (step.kind === "effect-end") return { ...step, value: hide(step.value, ranOn) };
     return step;
   });
+  const unrecorded = new Set([...given].filter((text) => !recorded.has(text)));
+  const loggedPayload = ({ kind, payload }: Episode["trigger"]): unknown => {
+    const logged = hide(withoutShift(payload), ranOn);
+    // The `$2` of an effect's result is what the effect was given.
+    return /^effect\./.test(kind) && isBag(logged) && "$2" in logged
+      ? { ...logged, $2: hide(logged.$2, unrecorded) }
+      : logged;
+  };
   const { trigger, deferred } = ep;
   return {
     ...ep,
     steps,
-    ...("payload" in trigger
-      ? { trigger: { ...trigger, payload: hide(withoutShift(trigger.payload), ranOn) } }
-      : {}),
+    ...("payload" in trigger ? { trigger: { ...trigger, payload: loggedPayload(trigger) } } : {}),
     ...(deferred
       ? { deferred: deferred.map((d) => ({ ...d, args: hide(d.args, given) as unknown[] })) }
       : {}),

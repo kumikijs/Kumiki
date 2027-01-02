@@ -1,3 +1,4 @@
+import type { EffectOutcome } from "@kumikijs/runtime";
 import {
   type AppHttpConfig,
   assertNever,
@@ -10,15 +11,17 @@ import {
 import { failsWithHttpError } from "../capabilities.ts";
 import type { CodegenOptions } from "../codegen.ts";
 import { parseEpisodeLogText } from "../episode-log.ts";
+import { EFFECT_OUTCOMES } from "../event-names.ts";
 import { forAllGenerator, noGeneratorMessage } from "../for-all-generator.ts";
 import {
   bareNameAt,
+  type EffectList,
   eventParts,
-  expectedEffect,
   expectSection,
   givenSection,
   isSectionName,
-  NAMES_NO_EFFECT_MESSAGE,
+  listedEffect,
+  namesNoEffectMessage,
   recordFieldsAt,
   recordValueAt,
   reducersRunBy,
@@ -35,15 +38,19 @@ import {
 import { tileExprJs } from "./emit-tile.ts";
 import { effectArgJs, jsOfExpr } from "./expr.ts";
 
-type MockResult = { outcome: "ok" | "err"; value: Expr | undefined };
+type MockResult = { outcome: EffectOutcome; value: Expr | undefined };
 
-/** The result a mock value `ok(v)` / `err(e)` / `delay(ms, ok(v)|err(e))` answers with. */
-function mockResult(v: Expr): MockResult | undefined {
-  const call = v.kind === "Call" && v.callee === "delay" ? v.args[1] : v;
-  if (call?.kind === "Call" && (call.callee === "ok" || call.callee === "err")) {
-    return { outcome: call.callee, value: call.args[0] };
-  }
-  return undefined;
+/**
+ * The results a mock hands over: the one `ok(v)`, `err(e)` or `delay(ms, ok(v)|err(e))` is, and the
+ * items and the end of a `stream(items, end)`.
+ */
+function mockResults(v: Expr | undefined): MockResult[] {
+  if (v?.kind !== "Call") return [];
+  const [first, second] = v.args;
+  if (v.callee === "ok" || v.callee === "err") return [{ outcome: v.callee, value: first }];
+  if (v.callee === "delay") return mockResults(second);
+  if (v.callee === "stream") return [{ outcome: "item", value: first }, ...mockResults(second)];
+  return [];
 }
 
 /** The status an `err` payload's record literal spells in `status`. */
@@ -81,8 +88,8 @@ export function coverageJs(tests: TestDef[], gen: GenCtx, http: AppHttpConfig | 
     usedReducers.add(name);
     for (const eff of emittedEffects(r.do)) usedEffects.add(eff);
   };
-  // A mocked effect result drives its `.ok`/`.err` reducers, so those count too.
-  const markEffectReducers = (effect: string, outcome: "ok" | "err"): void => {
+  // A mocked effect result drives the reducers of its outcome, so those count too.
+  const markEffectReducers = (effect: string, outcome: EffectOutcome): void => {
     for (const r of reducers) {
       if (r.on.kind === "EffectEvent" && r.on.effect === effect && r.on.outcome === outcome) {
         markReducer(r.name);
@@ -96,10 +103,10 @@ export function coverageJs(tests: TestDef[], gen: GenCtx, http: AppHttpConfig | 
     for (const name of statusHandlerNames(http, status)) markReducer(name);
   };
   const markMocked = (effect: string, mock: Expr): void => {
-    const result = mockResult(mock);
-    if (!result) return;
-    markEffectReducers(effect, result.outcome);
-    if (result.outcome === "err") markStatusHandlers(effect, mockedStatus(result.value));
+    for (const { outcome, value } of mockResults(mock)) {
+      markEffectReducers(effect, outcome);
+      if (outcome === "err") markStatusHandlers(effect, mockedStatus(value));
+    }
   };
   for (const t of tests) {
     if (t.testKind === "reducer-test") {
@@ -123,8 +130,7 @@ export function coverageJs(tests: TestDef[], gen: GenCtx, http: AppHttpConfig | 
         for (const f of t.mocks.fields) {
           usedEffects.add(f.name);
           if (f.value.kind === "Ref" && f.value.name === "from-log") {
-            markEffectReducers(f.name, "ok");
-            markEffectReducers(f.name, "err");
+            for (const outcome of EFFECT_OUTCOMES) markEffectReducers(f.name, outcome);
             markStatusHandlers(f.name, undefined);
           } else {
             markMocked(f.name, f.value);
@@ -222,7 +228,7 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
       vars: { ${varsJs} },
       trial: (_b) => {
         ${binds}
-        ${resetLiveJs(initSlotsJs)}
+        ${startJs(t, initSlotsJs, pctx)}
         const _init = { slots: { ...App.live } };
         const _event = ${eventJs};
         return ${invariantJs};
@@ -239,7 +245,7 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
     const xs = expectSection<"reducer-test">(t, "slots");
     const xe = expectSection<"reducer-test">(t, "effects");
     const xsJs = xs ? jsOfExpr(recordValueAt(xs, "expect.slots"), ctx) : "({})";
-    const effectsJs = xe ? effectListJs(xe, ctx) : "[]";
+    const effectsJs = xe ? effectListJs("expect.effects", xe, ctx) : "[]";
     const stateJs = `{ kind: "state", slots: ${xsJs}, effects: ${effectsJs} }`;
     const leftJs = xs || xe ? `, left: ${stateJs}` : "";
     const builtJs = panic
@@ -254,7 +260,7 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
     name: ${nameJs},
     kind: "reducer-test",
     run: () => {
-      ${resetLiveJs(slotsJs)}
+      ${startJs(t, slotsJs, ctx)}
       const _el = ${elJs};
       return _s.runReducerTestFlow({ name: ${nameJs}, app: App, target: ${JSON.stringify(t.target)}, el: _el, mocks: ${mocksJs(mocks, ctx)}, expect: ${expectJs} });
     },
@@ -264,7 +270,7 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
     name: ${nameJs},
     kind: "reducer-test",
     run: () => {
-      ${resetLiveJs(slotsJs)}
+      ${startJs(t, slotsJs, ctx)}
       const _el = ${elJs};
       const _r = App.reducers.find((r) => r.name === ${JSON.stringify(t.target)});
       if (!_r) throw new Error("reducer ${t.target} not found");
@@ -294,13 +300,20 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
     name: ${nameJs},
     kind: "tile-test",
     run: () => {
-      ${resetLiveJs(slotsJs)}
+      ${startJs(t, slotsJs, ctx)}
       const _in = ${inJs};
       ${underTestJs("_actual", `App._tilesById[${JSON.stringify(t.target)}](_in)`)}
       const _expected = ${expectedJs};
       return _s.runTileTest({ name: ${nameJs}, actual: _actual, panic: _panic, expected: _expected });
     },
   },`;
+}
+
+/** Starts a test from its `given`: the slots of `slotsJs`, and the effects of its `running`. */
+function startJs(t: TestDef, slotsJs: string, ctx: EvalCtx): string {
+  const running = recordFieldsAt(t.given, "given").find((f) => f.name === "running")?.value;
+  const emits = running ? effectListJs("given.running", running, ctx) : "[]";
+  return `${resetLiveJs(slotsJs)} _s.startRunning(App, ${emits});`;
 }
 
 /**
@@ -324,17 +337,18 @@ function underTestJs(result: string, call: string): string {
       catch (e) { if (!_s.isPanic(e)) throw e; _panic = e.message || "KumikiPanic"; }`;
 }
 
-function effectListJs(e: Expr, ctx: EvalCtx): string {
-  if (e.kind !== "ListLit") {
-    throw new Error("expect.effects must be a list of effects");
-  }
+function effectListJs(list: EffectList, e: Expr, ctx: EvalCtx): string {
+  if (e.kind !== "ListLit") throw new Error(`${list} must be a list of effects`);
   const items = e.items.map((it) => {
-    const named = expectedEffect(it);
-    if (named === undefined) throw new Error(`E0713 ${NAMES_NO_EFFECT_MESSAGE}`);
+    const named = listedEffect(it);
+    if (named === undefined) throw new Error(`E0713 ${namesNoEffectMessage(list)}`);
     const effect = JSON.stringify(named.name);
-    if (named.args === undefined) return `{ effect: ${effect}, args: [], argsSpecified: false }`;
+    const how = named.refetch ? ", refetch: true" : "";
+    if (named.args === undefined) {
+      return `{ effect: ${effect}, args: [], argsSpecified: false${how} }`;
+    }
     const args = named.args.map((a) => effectArgJs(named.name, a, ctx)).join(", ");
-    return `{ effect: ${effect}, args: [${args}], argsSpecified: true }`;
+    return `{ effect: ${effect}, args: [${args}], argsSpecified: true${how} }`;
   });
   return `[${items.join(", ")}]`;
 }
@@ -397,6 +411,12 @@ function mockScriptJs(v: Expr, ctx: EvalCtx): string {
     const value = v.args[0] ? jsOfExpr(v.args[0], ctx) : "null";
     return `{ outcome: ${JSON.stringify(v.callee)}, value: ${value} }`;
   }
+  if (v.kind === "Call" && v.callee === "stream") {
+    const [items, end] = v.args;
+    const parts = [`items: ${items ? jsOfExpr(items, ctx) : "[]"}`];
+    if (end) parts.push(`end: ${mockScriptJs(end, ctx)}`);
+    return `{ ${parts.join(", ")} }`;
+  }
   if (v.kind === "Call" && v.callee === "delay") {
     const ms = v.args[0] ? jsOfExpr(v.args[0], ctx) : "0";
     const inner = v.args[1];
@@ -406,7 +426,7 @@ function mockScriptJs(v: Expr, ctx: EvalCtx): string {
     }
   }
   throw new Error(
-    "a reducer-test mock must be `ok(...)`, `err(...)`, or `delay(ms, ok(...)|err(...))`",
+    "a reducer-test mock must be `ok(...)`, `err(...)`, `delay(ms, ok(...)|err(...))` or `stream([...], ok(())|err(...))`",
   );
 }
 

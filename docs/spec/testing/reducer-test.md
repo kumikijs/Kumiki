@@ -41,19 +41,22 @@ reducer-test ::= 'reducer-test' identifier
                  'given'  '=' '{' (given-part (',' given-part)*)? '}'
                  'expect' '=' '{' (expect-part (',' expect-part)*)? '}'
 
-given-part   ::= 'slots' ':' record | 'event' ':' event | 'mocks' ':' mocks
+given-part   ::= 'slots' ':' record | 'running' ':' '[' (running (',' running)*)? ']'
+               | 'event' ':' event | 'mocks' ':' mocks
 expect-part  ::= 'slots' ':' record | 'effects' ':' '[' (emitted (',' emitted)*)? ']' | 'panic' ':' expr
 
+running      ::= identifier ('(' expr? ')')?
 event        ::= '{' (field (',' field)*)? '}'
 mocks        ::= '{' (identifier ':' mock (',' identifier ':' mock)*)? '}'
-mock         ::= outcome | 'delay' '(' expr ',' outcome ')'
+mock         ::= outcome | 'delay' '(' expr ',' outcome ')' | 'stream' '(' list (',' outcome)? ')'
 outcome      ::= 'ok' '(' expr ')' | 'err' '(' expr ')'
-emitted      ::= identifier ('(' expr? ')')?
+emitted      ::= identifier ('.' 'refetch')? ('(' expr? ')')?
 ```
 
 | Section | Meaning |
 |---|---|
 | `given.slots` | [Values of `slot`](./tests.md#slots) before the `reducer` runs |
+| `given.running` | [Requests that are running](./tests.md#running) before the `reducer` runs |
 | `given.event` | [The event](./tests.md#event) that the `reducer` takes |
 | `given.mocks` | [Results of effects](#mocks) |
 | `expect.slots` | Values of `slot` after the `reducer` ran |
@@ -69,6 +72,7 @@ Each element of `effects` names one effect that is emitted.
 | `save` | an `emit` of `save` with any value |
 | `save(todos)` | an `emit` of `save` with that value |
 | `reload()` | an `emit` of an effect of `in=Unit` |
+| `load-user.refetch(1)`, `load-user.refetch` | a [`refetch`](../language/effects.md#share), which no other form matches |
 
 - An `effect` that does not exist is [E0104](../errors/effects.md#e0104).
 - An element that names no effect, such as `5`, is [E0713](../errors/tests.md#e0713).
@@ -140,9 +144,12 @@ test load-fills-users =
 | `ok(value)` | succeeds. `ok(())` for `Unit` |
 | `err(error)` | fails |
 | `delay(300, ok(value))` | the same as `ok(value)`. The test does not wait |
+| `stream([item, …], ok(()))` | gives each item, then ends. `err(error)` in place of `ok(())` fails after the items |
+| `stream([item, …])` | gives each item, and goes on. The effect is [running](../language/effects.md#running) as the test ends |
 
 - The name is that of an `effect` of the program or of a [standard effect](../stdlib/effects.md) ([E0104](../errors/effects.md#e0104)).
 - The value is of the type of the `out=` of the `effect` ([E0201](../errors/types.md#e0201)).
+- `stream(…)` is for an `effect` whose `out` is a [`Stream`](../http/streams.md) ([E0713](../errors/tests.md#e0713)). `ok(())` for one is the end without an item.
 - An effect with a mock is not part of `expect.effects`. Only effects without one are compared there.
 - An `err` that no `reducer` takes fails the test. A `reducer` named in [`app.http`](../http/configuration.md) for the status takes it as well.
 - The test fails when more than 10000 `reducer` runs follow one another.

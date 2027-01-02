@@ -46,6 +46,7 @@ An initial value is computed once, as the app starts.
 
 - It is an expression: a literal, a call to a `fn`, `now`, `TodoId.fresh()` and so on.
 - It cannot read another `slot` ([E0304](../errors/reducers.md#e0304)). A value that follows from other slots is not kept in a slot. Compute it with a `fn` where it is used.
+- It cannot ask [whether an `effect` is running](./effects.md#running) ([E0304](../errors/reducers.md#e0304)).
 - It cannot emit an `effect` ([E0305](../errors/expressions.md#e0305)). To load a value as the app starts, emit from [`init` of `app`](./app.md#init) and write the result in a `reducer`.
 - It is not checked against the [conditions](./types.md#refinement) of the type.
 - If computing it [panics](../lifecycle/errors.md#panic), the app does not start.

@@ -110,8 +110,8 @@ describe("<Type>.parse(t) is an Option(<Type>)", () => {
 });
 
 describe("a parse whose qualifier has no reading of a text", () => {
-  const E = (qualifier: string) =>
-    `E0802 "${qualifier}" has no reading of a text — parse into Int, Float, Time, Bool, Text or Bytes and build it in a fn`;
+  const E = (qualifier: string, readsJson = true) =>
+    `E0802 "${qualifier}" has no reading of a text — parse into Int, Float, Time, Bool, Text or Bytes and build it in a fn${readsJson ? `, or read the JSON of one by "${qualifier}.from-json"` : ""}`;
 
   it("reports a record, a union and the primitives no text spells", () => {
     expect(diagnostics(`type Point = {x: Int}\nslot o : Option(Point) = Point.parse("a")`)).toEqual(
@@ -120,9 +120,11 @@ describe("a parse whose qualifier has no reading of a text", () => {
     expect(diagnostics(`type Tone = Hi | Lo\nslot o : Option(Tone) = Tone.parse("Hi")`)).toEqual([
       E("Tone"),
     ]);
-    expect(diagnostics(`slot o : Option(File) = File.parse("a")`)).toEqual([E("File")]);
-    expect(diagnostics(`slot o : Option(EffectId) = EffectId.parse("a")`)).toEqual([E("EffectId")]);
-    expect(diagnostics(`slot o : Option(Unit) = Unit.parse("a")`)).toEqual([E("Unit")]);
+    expect(diagnostics(`slot o : Option(File) = File.parse("a")`)).toEqual([E("File", false)]);
+    expect(diagnostics(`slot o : Option(EffectId) = EffectId.parse("a")`)).toEqual([
+      E("EffectId", false),
+    ]);
+    expect(diagnostics(`slot o : Option(Unit) = Unit.parse("a")`)).toEqual([E("Unit", false)]);
   });
 
   it("reports a nominal over one of them, because the base is what decides", () => {

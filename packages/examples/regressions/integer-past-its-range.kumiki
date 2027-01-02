@@ -1,0 +1,31 @@
+# Feature: an `Int` holds whole numbers up to 9007199254740991. JSON can carry a larger one, which
+# a number would round to the id of another record, so `Decoder.Json` refuses it and the effect ends
+# in `.err` with the position. An id that can be that large is a `Text` on both sides.
+
+type Row = {id: Int}
+type Tag = {id: Text}
+
+slot row : Text = "loading"
+slot tag : Text = "loading"
+
+effect load-row cap=http.get
+                in=Unit
+                out=Result(Row, HttpError)
+                map-request={url: "/api/row", decode: Decoder.Json(Row)}
+
+effect load-tag cap=http.get
+                in=Unit
+                out=Result(Tag, HttpError)
+                map-request={url: "/api/tag", decode: Decoder.Json(Tag)}
+
+reducer got-row on=load-row.ok($r, _)  do= row := $r.id.show
+reducer no-row  on=load-row.err($e, _) do= row := $e.message
+reducer got-tag on=load-tag.ok($t, _)  do= tag := $t.id
+reducer no-tag  on=load-tag.err($e, _) do= tag := $e.message
+
+tile App = column(text("row: " + row), text("tag: " + tag)) {pad: "lg", gap: "md"}
+
+app IntegerPastItsRange
+    caps   = [http.get]
+    routes = {"/" -> App}
+    init   = [load-row(), load-tag()]

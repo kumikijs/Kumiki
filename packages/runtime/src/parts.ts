@@ -14,6 +14,7 @@ export {
 } from "./core.ts";
 export { startEffects } from "./effects.ts";
 export { installConfirm } from "./effects-confirm.ts";
+export { readJson } from "./effects-decode.ts";
 export { clipboardWrite, geoRead } from "./effects-device.ts";
 export { httpFetch } from "./effects-http.ts";
 export { indexedDelete, indexedRead, indexedWrite } from "./effects-indexed.ts";
@@ -27,6 +28,8 @@ export {
 } from "./effects-storage.ts";
 export { installToast } from "./effects-toast.ts";
 export { startFields } from "./fields.ts";
+export { httpRenewal } from "./http-renewal.ts";
+export { httpStream } from "./http-stream.ts";
 export { keepFocus } from "./keep-focus.ts";
 export { takesKey } from "./keys.ts";
 export { motion } from "./motion.ts";
@@ -34,7 +37,9 @@ export { listenPageEvents } from "./page-events.ts";
 export { routeEvents } from "./route-events.ts";
 export { createNavigation, linkTarget, routing } from "./router.ts";
 export { keepEntries } from "./served-controls.ts";
+export { socketConnect, socketError, socketSend } from "./sockets.ts";
 export { applyStateStyles } from "./state-styles.ts";
+export { storageWatch } from "./storage-watch.ts";
 export { _stdlibTest } from "./testkit.ts";
 export { trackTileEvents } from "./tile-events.ts";
 export { buttonPatcher, buttonTile } from "./tiles/input/button.ts";

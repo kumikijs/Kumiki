@@ -19,10 +19,10 @@ function makeApp(): AppShape {
       track: {
         name: "track",
         cap: CAP,
-        invoke: async (input, caps, signal) => {
+        invoke: async (input, caps, signal, item) => {
           const p = caps.provider(CAP);
           if (!p) return { kind: "err", value: { message: `Capability ${CAP} has no provider` } };
-          return p(input, caps, signal);
+          return p(input, caps, signal, item);
         },
       },
     },

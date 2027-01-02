@@ -1,6 +1,11 @@
 import type { Pos, Refinement, TypeDef, TypeExpr } from "./ast.ts";
 import { forwardedParams, type NominalReading } from "./def-graph.ts";
-import { BUILTIN_TYPE_CONSTRUCTORS } from "./stdlib-types.ts";
+import {
+  BUILTIN_TYPE_CONSTRUCTORS,
+  isTypeConstructor,
+  ONE_OR_MANY,
+  STREAM,
+} from "./stdlib-types.ts";
 
 /** The slice of the checker's symbol table the type relation needs. */
 export type TypeEnv = { types: ReadonlyMap<string, TypeDef> };
@@ -168,10 +173,11 @@ function followChain(
     }
     if (cur.kind !== "TypeRef" && cur.kind !== "TypeApp") return settle(cur);
     const def = walk.env.types.get(cur.name);
-    // Arguments to a name that is no type constructor describe nothing to compare against.
+    // Arguments to a name that is no type constructor describe nothing to compare against, and no
+    // value has the type `Stream`, which is reported where it is written for one.
     if (!def) {
       return settle(
-        cur.kind === "TypeApp" && !isKnownTypeName(cur.name, walk.env)
+        cur.kind === "TypeApp" && (cur.name === STREAM || !isKnownTypeName(cur.name, walk.env))
           ? { kind: "TypeRef", name: cur.name, pos: cur.pos }
           : cur,
       );
@@ -448,6 +454,8 @@ function relate(
   const d = unaliasType(declared, env);
   if (a === null || d === null) return true;
   if (a.kind === "TypeRef" || d.kind === "TypeRef") return true;
+  const held = heldBeside(a, d);
+  if (held) return relate(actual, held, env, path);
 
   switch (d.kind) {
     case "TypePrim":
@@ -490,6 +498,17 @@ function relate(
     default:
       return true;
   }
+}
+
+/**
+ * Of a place of type `d` that takes one value or a list of them, the type a value of type `a` is
+ * held to there; `undefined` where `d` is any other type, and where `a` is such a place's own type.
+ */
+export function heldBeside(a: TypeExpr | null, d: TypeExpr): TypeExpr | undefined {
+  if (d.kind !== "TypeApp" || d.name !== ONE_OR_MANY) return undefined;
+  const of = a?.kind === "TypeApp" ? a.name : undefined;
+  if (of === ONE_OR_MANY) return undefined;
+  return of === "List" ? { ...d, name: "List" } : d.args[0];
 }
 
 // A variant holds a value written as its tag when it has as many payloads and each one written fits.
@@ -776,6 +795,8 @@ export function typeToString(t: TypeExpr): string {
     case "TypeRef":
       return t.name;
     case "TypeApp":
+      if (t.name === ONE_OR_MANY)
+        return t.args.map((a) => `${typeToString(a)} or List(${typeToString(a)})`).join();
       return t.args.length === 0 ? t.name : `${t.name}(${t.args.map(typeToString).join(", ")})`;
     case "TypeRecord":
       return `{${t.fields.map((f) => `${f.name}: ${typeToString(f.type)}`).join(", ")}}`;
@@ -796,11 +817,12 @@ export function typeToString(t: TypeExpr): string {
 
 /** Does `name` name a type at all — a definition, or a built-in constructor? */
 export function isKnownTypeName(name: string, env: TypeEnv): boolean {
-  return env.types.has(name) || BUILTIN_TYPE_CONSTRUCTORS.has(name);
+  return env.types.has(name) || isTypeConstructor(name);
 }
 
 export function constructorArity(name: string, env: TypeEnv): number | null {
   const def = env.types.get(name);
   if (def) return def.params.length;
+  if (name === ONE_OR_MANY) return 1;
   return BUILTIN_TYPE_CONSTRUCTORS.get(name) ?? null;
 }

@@ -40,7 +40,7 @@ describe("a built-in effect's argument count", () => {
 describe("a built-in effect's argument type", () => {
   it('emit navigate("/about") is E0202 against the record navigate takes', () => {
     expect(diagnostics(`emit navigate("/about")`)).toEqual([
-      "E0202 Expected {path: Text, params: Map(Text, Text), query: Map(Text, Text), external: Bool} but got Text",
+      "E0202 Expected {path: Text, params: Map(Text, Text), query: Map(Text, Text or List(Text)), external: Bool} but got Text",
     ]);
   });
 
@@ -65,7 +65,7 @@ describe("a built-in effect's argument type", () => {
 
   it("names the whole in= when a value of another record type is passed", () => {
     expect(diagnostics(`emit navigate(wide)`)).toEqual([
-      "E0202 Expected {path: Text, params: Map(Text, Text), query: Map(Text, Text), external: Bool} but got {path: Text, hash: Text}",
+      "E0202 Expected {path: Text, params: Map(Text, Text), query: Map(Text, Text or List(Text)), external: Bool} but got {path: Text, hash: Text}",
     ]);
   });
 

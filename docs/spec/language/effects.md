@@ -36,8 +36,9 @@ clause     ::= 'cap' '=' capability
              | 'retry' '=' retry
 
 capability ::= identifier ('.' name)*
-policy     ::= 'latest' | 'latest-per-key' '(' expr ')' | 'queue' | 'once'
+policy     ::= 'latest' | 'latest-per-key' '(' expr ')' | 'skip-while-running' | 'queue' | 'once'
              | 'debounce' '(' duration ')' | 'throttle' '(' duration ')'
+             | 'share' ('(' (expr (',' 'fresh' '=' duration)? | 'fresh' '=' duration) ')')?
 retry      ::= 'none' | 'linear' '(' int-literal ',' duration ')'
              | 'exponential' '(' int-literal ',' duration ',' number-literal ')'
 duration   ::= int-literal ('ms' | 's' | 'm')
@@ -65,14 +66,21 @@ Each emitted request raises exactly one of these events.
 | `name.ok($value, $input)` | it succeeded | the result | the value passed to `emit` |
 | `name.err($error, $input)` | it failed | the error | the value passed to `emit` |
 
+An effect whose `out` is a [`Stream(T, E)`](../http/streams.md) also raises `name.item($value, $input)` before that, once for each part of the answer.
+
 `cap` and `out` decide the types of the values.
 
 | `cap` | Type to write in `out` | Type of `$value` | Type of `$error` |
 |---|---|---|---|
-| `http.get` `http.post` `http.put` `http.patch` `http.delete` | `Result(T, HttpError)` ([E0307](../errors/effects.md#e0307) otherwise) | `T` | [`HttpError`](../http/requests.md#http-error) |
-| `storage.*` `session.*` `indexed.*` | `Result(T, Text)` ([E0306](../errors/effects.md#e0306) otherwise) | `T` | `Text` |
+| `http.get` `http.post` `http.put` `http.patch` `http.delete` | `Result(T, HttpError)` or `Stream(T, HttpError)` ([E0307](../errors/effects.md#e0307) otherwise) | `T` | [`HttpError`](../http/requests.md#http-error) |
+| `storage.read` `storage.write` `session.*` `indexed.*` | `Result(T, Text)` ([E0306](../errors/effects.md#e0306) otherwise) | `T` | `Text` |
+| `storage.watch` | `Stream(T, Text)` ([E0306](../errors/effects.md#e0306) otherwise) | `T` | `Text` |
+| `socket.connect` | `Stream(T, SocketError)` ([E0311](../errors/effects.md#e0311) otherwise) | `T` | [`SocketError`](../http/streams.md#socket-error) |
+| `socket.send` | `Result(Unit, SocketError)` ([E0311](../errors/effects.md#e0311) otherwise) | `()` | `SocketError` |
 | `http.cancel` | `Unit` ([E0303](../errors/effects.md#e0303) otherwise) | — | — |
-| [Any other capability](../stdlib/capabilities.md) | `Result(T, E)` | `T` | what the host's implementation answers |
+| [Any other capability](../stdlib/capabilities.md) | `Result(T, E)`, or `Stream(T, E)` when the host implements it | `T` | what the host's implementation answers |
+
+With a `Stream`, the `T` is the `$value` of `.item`. That of `.ok` is `()`.
 
 When no `reducer` takes the `.err` of an effect, its failure is written to the console as an error, and fails a check such as `kumiki smoke`. For a failure that can be ignored, write a `reducer` that does nothing.
 
@@ -92,14 +100,18 @@ When no `reducer` takes the `.err` of an effect, its failure is written to the c
 | `policy` | The new request | The request that is running |
 |---|---|---|
 | none written | starts at once | goes on; both results arrive |
-| `latest` | starts at once | is aborted, and raises `.err` |
-| `latest-per-key(expr)` | starts at once | is aborted, and raises `.err`, when its value of the expression is the same |
+| `latest` | starts at once | is aborted |
+| `latest-per-key(expr)` | starts at once | is aborted when its value of the expression is the same |
+| `skip-while-running` | starts at once when none is running; otherwise the `emit` is dropped | goes on |
+| [`share`](#share) | starts at once when none of the same key is running; otherwise the `emit` is dropped | goes on |
 | `queue` | starts when the one before it is over | goes on |
-| `debounce(time)` | starts once the time has passed since the last `emit`; an earlier `emit` still waiting is dropped | a read is aborted and raises neither `.ok` nor `.err`; a write goes on |
+| `debounce(time)` | starts once the time has passed since the last `emit`; an earlier `emit` still waiting is dropped | a read is aborted; a write goes on |
 | `throttle(time)` | starts at once; until the time has passed since then, any other `emit` is dropped | goes on |
 | `once` | starts at once; a later `emit` of the same value is dropped | goes on |
 
-A read is an effect on `http.get`, `storage.read`, `session.read`, `indexed.read`, `clipboard.read` or `geo.read`. Every other effect is a write.
+The result of a request that the `policy` aborted does not arrive: neither its `.ok` nor its `.err` is raised. So the `.err` of an effect runs for a request that failed, and not for one that a newer one replaced.
+
+A read is an effect on `http.get`, `storage.read`, `storage.watch`, `session.read`, `indexed.read`, `clipboard.read`, `geo.read` or `socket.connect`. Every other effect is a write.
 
 The expression of `latest-per-key` may use `$1` and slots, as `map-request` does. This effect keeps the newest request for each user.
 
@@ -113,6 +125,51 @@ effect load-avatar
 ```
 
 The type of the expression may not contain a `Float`, a `File` or a `Decoder` ([E0233](../errors/effects.md#e0233)).
+
+### `share`: One Request for Several Readers {#share}
+
+`share` lets each part of a page load what it shows, without a second request for the same data.
+
+```kumiki fragment
+type User = {id: Int, name: Text}
+
+slot users : Map(Int, User) = {}
+
+effect load-user
+    cap         = http.get
+    in          = Int
+    out         = Result(User, HttpError)
+    policy      = share(fresh=30s)
+    map-request = {url: "/api/users/" + $1.show, decode: Decoder.Json(User)}
+
+effect rename-user
+    cap         = http.put
+    in          = User
+    out         = Result(Unit, HttpError)
+    map-request = {url: "/api/users/" + $1.id.show, body: Json($1), decode: Decoder.None}
+
+tile Header  = text("Header")
+tile Profile = text("Profile")
+
+reducer header-needs  on=tile.mount(Header)        do= emit load-user(1)
+reducer profile-needs on=tile.mount(Profile)       do= emit load-user(1)
+reducer loaded        on=load-user.ok($user, $id)  do= users[$id] := $user
+reducer renamed       on=rename-user.ok(_, $user)  do= emit load-user.refetch($user.id)
+```
+
+One request is sent although both tiles ask, and `loaded` runs once.
+
+| Written as | Key | How long a result stays fresh |
+|---|---|---|
+| `share` | the value passed to `emit` | not at all |
+| `share(fresh=time)` | the value passed to `emit` | the time |
+| `share(expr)` | the value of the expression | not at all |
+| `share(expr, fresh=time)` | the value of the expression | the time |
+
+- An `emit` whose key has a running request sends nothing. The result of that request serves it.
+- An `emit` whose key has a fresh result sends nothing, and raises neither `.ok` nor `.err`: the `slot` already holds the result. The time counts from the last `.ok`. An `.err` is never fresh.
+- `emit name.refetch(value)` sends a request all the same. It aborts a running request of the key, whose result does not arrive. Use it when the data is known to have changed. An effect with another `policy` has no `.refetch` ([E0104](../errors/effects.md#e0104)).
+- The expression may use `$1` and slots, as that of `latest-per-key` does. Write one when the request depends on a `slot` too.
 
 As the app stops:
 
@@ -141,6 +198,8 @@ The `status` of the error decides whether the request is sent again.
 | any other `status` | no |
 | no `status` (`storage.*` and others) | yes |
 
+What is tried again once an answer has begun is defined for each kind of [`Stream`](../http/streams.md). Each `.item` starts the count anew.
+
 A request that was cancelled, or that failed before it was sent (because its URL is malformed, for example), is not sent again.
 
 ## 1.5.6 Cancelling a Request {#cancel}
@@ -163,12 +222,50 @@ reducer done  on=export-all.ok(_, _) do= running := EffectId.none
 reducer fail  on=export-all.err($e, _) do= running := EffectId.none
 ```
 
-- Cancelling a running request raises its `.err`. The error is an `HttpError` with the `status` 0 and the `message` `"aborted"`, or the `Text` `"aborted"` for `storage.*` and the like.
+- Cancelling a running request raises its `.err` at once, and its answer does not arrive any more. The error is an `HttpError` with the `status` 0 and the `message` `"aborted"`, a [`SocketError`](../http/streams.md#socket-error) with the `code` 0 and the same `message`, or the `Text` `"aborted"` for `storage.*` and the like.
 - Cancelling a request that `queue` or `debounce` holds keeps it from starting. It raises neither `.ok` nor `.err`.
 - Cancelling a request that is over, or `EffectId.none`, does nothing.
 - The `EffectId` of an `emit` that the `policy` dropped stands for the request that remained in its place.
 
-## 1.5.7 Lengths of Time {#duration}
+## 1.5.7 Asking Whether a Request Is Running {#running}
+
+`name.running` is a `Bool` that is `true` while a request of the `effect` is running. `name.running(input)` asks about the requests that were given that value. No `slot` is needed for a button that waits or a mark that turns.
+
+```kumiki fragment
+type Note = {id: Int, title: Text}
+
+slot notes : List(Note) = []
+
+effect remove-note
+    cap         = http.delete
+    in          = Int
+    out         = Result(Unit, HttpError)
+    map-request = {url: "/api/notes/" + $1.show, decode: Decoder.None}
+
+tile RemoveBtn in=Note =
+    button(text="Remove " + $1.title, disabled=remove-note.running($1.id), data-id=$1.id)
+
+tile Notes = column(for n in notes RemoveBtn(n))
+
+reducer remove  on=ui.click(RemoveBtn)    do= emit remove-note($el.data-id)
+reducer removed on=remove-note.ok(_, $id) do= notes := notes.filter($1.id != $id)
+reducer failed  on=remove-note.err(_, _)  do= ()
+```
+
+`disabled` is `true` only for the note that is being removed.
+
+- A request is running from its `emit` until its `.ok` or `.err` is raised. The time it waits for its turn in `queue` or `debounce`, or for the next try of [`retry`](#retry), counts as well.
+- A request that was [cancelled](#cancel), or aborted by the `policy`, is not running any more.
+- A request starts after the `reducer` that emits it, and is over before the `reducer` that takes its result. Neither of them finds it running. A `reducer` on an `.item` does.
+- With `latest-per-key` and `share`, two values that give the same key count as one.
+- The page is updated when the answer changes.
+- The value after `.running` must be of the type of `in` ([E0201](../errors/types.md#e0201)). An effect with `in=Unit` takes none ([E0213](../errors/expressions.md#e0213)).
+- A `fn` ([E0305](../errors/expressions.md#e0305)) and the initial value of a `slot` ([E0304](../errors/reducers.md#e0304)) cannot ask. Pass the answer to the `fn` as an argument.
+- Where a `slot` or a name such as that of a `for` is the same as that of the effect, `name` is that value.
+
+A test writes the requests that are running in [`given.running`](../testing/tests.md#running).
+
+## 1.5.8 Lengths of Time {#duration}
 
 A length of time is a whole number followed by a unit. `policy`, `retry` and [`timer`](../lifecycle/events.md#timer) take one.
 

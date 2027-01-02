@@ -157,7 +157,7 @@
       "patterns": [
         {
           "name": "support.type.builtin.kumiki",
-          "match": "\\b(Int|Float|Text|Bool|Time|Unit|Bytes|Decimal|Map|List|Option|Result|Set|Json|Decoder)\\b"
+          "match": "\\b(Int|Float|Text|Bool|Time|Unit|Bytes|Decimal|Map|List|Option|Result|Stream|Set|Json|Decoder)\\b"
         }
       ]
     },

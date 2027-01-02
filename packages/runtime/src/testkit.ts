@@ -1,9 +1,14 @@
 import { seedInitialValues } from "./core/initial.ts";
 import { namedRejections, rejectedBatchText } from "./core/refinement.ts";
+import { anyRunning, type Unanswered } from "./core/running.ts";
 import { refusedWrites } from "./core/slot-write.ts";
+import type { EffectOutcome } from "./core/types.ts";
 import {
   type EmitSpec,
+  emitId,
   isPanic,
+  own,
+  type ParsedRoute,
   panicInfo,
   type ReducerSpec,
   type RefinementRejection,
@@ -11,7 +16,7 @@ import {
   reportRejectedBatch,
   userPanicInfo,
 } from "./core.ts";
-import { reducersReached, resultPayload, standInValue } from "./effects.ts";
+import { reducersReached, resultPayload, STATUS_EVENT, standInValue } from "./effects.ts";
 import { isPositiveInt } from "./positive-int.ts";
 import type { EpisodeLogEntry, EpisodeMockPolicy } from "./testkit/episode-log.ts";
 import {
@@ -41,6 +46,7 @@ import {
   seedRoute,
 } from "./testkit/replay.ts";
 import { sameValue } from "./testkit/same-value.ts";
+import { withBothQueries } from "./testkit/seeded-route.ts";
 import { serializeTileNode, tileStructEqual } from "./testkit/tile-match.ts";
 import { WILD, WILD_ENTRIES, WILD_MEMBERS, WILD_SLOT_KEYS } from "./testkit/wildcard.ts";
 
@@ -88,10 +94,27 @@ function failureWay(e: unknown): string {
   return isPanic(e) ? "panicked" : "threw";
 }
 
+/** Equal to no input that a program asks about. */
+const NO_INPUT = Symbol("no input");
+
+/** A test's emit of an effect of `app`, as what has had no result yet. */
+const unansweredOf =
+  ({ effects }: Pick<ReplayApp, "effects">) =>
+  (emit: { effect: string; args: unknown[] }): Unanswered =>
+    emit.args.length > 0
+      ? { name: emit.effect, id: emitId(own(effects, emit.effect), emit), input: emit.args[0] }
+      : { name: emit.effect, id: "", input: NO_INPUT };
+
 const ROUTE_ERROR = /^route\.error\((.*)\)$/;
 
+/** The one result a test's mock answers an effect with. */
+type MockedResult = { outcome: "ok" | "err"; value?: unknown; delayMs?: number };
+
+/** What a test's mock of a stream hands over, and how it ends; with no `end` it stays open. */
+type MockedStream = { items: readonly unknown[]; end?: MockedResult };
+
 /** The `given.event` fields an effect's outcome is written as. */
-const RESULT_FIELDS = new Set(["value", "error", "key"]);
+const RESULT_FIELDS = new Set(["value", "error", "key", "effect"]);
 
 // The `$event` a test hands `r`. A panic reducer's trigger types it, so each field the test leaves
 // out holds a blank value of its type, a `route.error` reducer's `pattern` is the one it names, and
@@ -134,7 +157,7 @@ const ROUTE_EVENT = /^route\.(enter|leave|error)\(/;
 
 // What a test hands `r` when its `given.event` writes `written`, with `live` already seeded. An
 // effect's outcome reaches its reducer by position, as a delivered result does:
-// `<effect>.ok($value, $input)` / `.err($error, $input)`, which the test writes as the field
+// `<effect>.ok($value, $input)`, `.item($value, $input)` and `.err($error, $input)`, which the test writes as the field
 // `value` or `error`, and `key`. Any other reducer is handed the written fields as `$el` and
 // `$event`, and a route reducer also reads the current route as `$route`, as a live app hands it the
 // route it enters, leaves or failed to render. A live app hands no other reducer a `$route`, nor
@@ -145,7 +168,7 @@ function testPayload(
   live: Record<string, unknown>,
 ): Record<string, unknown> {
   if (r.event.kind === "effect") {
-    const result = r.event.outcome === "ok" ? "value" : "error";
+    const result = r.event.outcome === "err" ? "error" : "value";
     if (!isPlainRecord(written)) {
       throw new Error(
         `given.event hands reducer "${r.name}" ${reportText(written)}, which is not a record of "${result}" and "key"`,
@@ -156,6 +179,9 @@ function testPayload(
   const el =
     r.event.kind === "ui" && r.event.ev === "key" ? { ...NOTHING_HELD, ...written } : written;
   const payload: Record<string, unknown> = { $el: el, $event: testEvent(r, el) };
+  if (r.event.kind === "lifecycle" && STATUS_EVENT.test(r.event.name)) {
+    Object.assign(payload, { $1: written.error, $2: written.effect });
+  }
   if (r.event.kind === "lifecycle" && ROUTE_EVENT.test(r.event.name)) payload.$route = live.route;
   return payload;
 }
@@ -296,8 +322,16 @@ export const _stdlibTest = {
     Object.assign(live, given);
     const seeded = given.route;
     if (seeded && typeof seeded === "object" && !Array.isArray(seeded)) {
-      live.route = { ...(base as Record<string, unknown>), ...(seeded as Record<string, unknown>) };
+      live.route = { ...(base as ParsedRoute), ...withBothQueries(seeded as Partial<ParsedRoute>) };
     }
+  },
+  /** Has `emits` running as a test starts, one with no argument given for an input of its own. */
+  startRunning(
+    app: Pick<ReplayApp, "effects" | "_running">,
+    emits: readonly { effect: string; args: unknown[] }[],
+  ): void {
+    const given = emits.map(unansweredOf(app));
+    app._running = (effect, about) => anyRunning(app, given, effect, about);
   },
   runReducerTest(input: {
     name: string;
@@ -327,14 +361,15 @@ export const _stdlibTest = {
     app: ReplayApp;
     target: string;
     el: Record<string, unknown>;
-    mocks: Record<string, { outcome: "ok" | "err"; value?: unknown; delayMs?: number }>;
+    mocks: Record<string, MockedResult | MockedStream>;
     expect: EvaluatedExpect;
   }): TestResult {
     const { name, app, target, el, mocks, expect } = input;
     const { live, slots } = app;
     const residual: { effect: string; args: unknown[] }[] = [];
-    // `input` is what a mount binds as an `.ok` / `.err` reducer's `$2`: the emit's argument.
-    const queue: { effect: string; outcome: "ok" | "err"; value: unknown; input: unknown }[] = [];
+    // `input` is what a mount binds as a result reducer's `$2`: the emit's argument.
+    const queue: { effect: string; outcome: EffectOutcome; value: unknown; input: unknown }[] = [];
+    const leftOpen: { effect: string; args: unknown[] }[] = [];
     const ended: { panic: string | null; unhandledErr: string | null; cut: string | null } = {
       panic: null,
       unhandledErr: null,
@@ -355,14 +390,31 @@ export const _stdlibTest = {
     };
     const enqueue = (emits: { effect: string; args: unknown[] }[] | undefined): void => {
       for (const emit of emits ?? []) {
-        const m = mocks[emit.effect];
-        if (m) {
-          const value = standInValue(app.effects[emit.effect], m.outcome, m.value);
-          queue.push({ effect: emit.effect, outcome: m.outcome, value, input: emit.args[0] });
-        } else residual.push(emit);
+        const { effect, args } = emit;
+        const m = mocks[effect];
+        if (m === undefined) {
+          residual.push(emit);
+          continue;
+        }
+        const [input] = args;
+        const items = "items" in m ? m.items : [];
+        for (const value of items) queue.push({ effect, outcome: "item", value, input });
+        const end = "items" in m ? m.end : m;
+        if (end === undefined) {
+          leftOpen.push(emit);
+          continue;
+        }
+        const value = standInValue(app.effects[effect], end.outcome, end.value);
+        queue.push({ effect, outcome: end.outcome, value, input });
       }
     };
 
+    const started = app._running;
+    app._running = (effect, about) => {
+      const mocked = queue.map((job) => ({ effect: job.effect, args: [job.input] }));
+      const unanswered = [...mocked, ...leftOpen, ...residual].map(unansweredOf(app));
+      return started?.(effect, about) === true || anyRunning(app, unanswered, effect, about);
+    };
     let ran = 0;
     // As a mounted app does, a panic takes back its own reducer's batch and nothing else: the
     // `app.error` reducers are told there and then, and the rest of the chain still runs.
@@ -396,7 +448,7 @@ export const _stdlibTest = {
       const { effect, outcome, value, input } = job;
       const handlers = reducersReached(app, effect, outcome, value);
       if (outcome === "err" && handlers.length === 0) ended.unhandledErr ??= effect;
-      for (const r of handlers) run(r, resultPayload(value, input));
+      for (const r of handlers) run(r, resultPayload(r, { effect, value, input }));
     }
     const { panic, unhandledErr, cut } = ended;
     // After the chain, as a test without mocks runs its reducer before its `expect`: a throw that is

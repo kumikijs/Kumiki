@@ -187,7 +187,7 @@ A name that starts with `$` is a value the place it is written in was given.
 | Place | Name | Value |
 |---|---|---|
 | a [`tile`](./tiles.md#input) with `in=` | `$1` | the value passed to it |
-| the [`map-request`](./effects.md#map-request) and the `latest-per-key` of an `effect` | `$1` | the value passed to `emit` |
+| the [`map-request`](./effects.md#map-request), the `latest-per-key` and the `share` of an `effect` | `$1` | the value passed to `emit` |
 | an `fn` | `$1`, `$2`, … | its first, second, … argument |
 | a `reducer` | `$event` and others | the [values of the event](./reducers.md#payload) |
 | an element expression | `$1`, `$2` | what the method gives it |

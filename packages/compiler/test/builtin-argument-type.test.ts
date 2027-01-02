@@ -113,7 +113,7 @@ describe("every parameter of the built-in functions", () => {
     callee,
     args,
   }) => {
-    expect(errors(`"" + ${callee}(${args})`)).toEqual([
+    expect(errors(`let made = ${callee}(${args}) in ""`)).toEqual([
       expect.objectContaining({ code: "E0201", text: expect.stringMatching(/^\{wrong: true\}/) }),
     ]);
   });

@@ -9,7 +9,7 @@ import { compileOrFail } from "./helpers/module.ts";
 const appWith = (defs: string, init: string) => `slot n : Int = 0
 slot key : Text = "k"
 effect load  cap=storage.read in=Text     out=Result(Option(Text), Text) map-request={key: $1}
-effect probe cap=storage.read in=Route    out=Result(Option(Text), Text) map-request={key: $1.path}
+effect probe cap=storage.read in=Route    out=Result(Option(Text), Text) map-request={key: $1.show}
 effect note  cap=log.write    in=EffectId out=Unit
 reducer got on=load.ok(_, _) do= n := 1
 ${defs}

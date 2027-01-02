@@ -54,7 +54,7 @@ describe("renderToString", () => {
 
     expect(result.html).toContain("Hi Yui");
     expect(result.html).toContain("count: 0");
-    expect(result.snapshot.kumiki).toBe(1);
+    expect(result.snapshot.kumiki).toBe(2);
     expect(result.snapshot.route).toBe("/");
     expect(typeof result.snapshot.renderedAt).toBe("number");
     expect(result.snapshot.bootstrap).toBe(result.bootstrapEpisode);

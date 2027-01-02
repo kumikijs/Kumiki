@@ -148,8 +148,8 @@ describe("an app taken out and shown elsewhere in one task", () => {
         track: {
           name: "track",
           cap: CAP,
-          invoke: async (input, caps, signal) =>
-            (await caps.provider(CAP)?.(input, caps, signal)) ?? { kind: "ok", value: null },
+          invoke: async (input, caps, signal, item) =>
+            (await caps.provider(CAP)?.(input, caps, signal, item)) ?? { kind: "ok", value: null },
         },
       },
       reducers: [

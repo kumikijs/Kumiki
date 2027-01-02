@@ -24,11 +24,14 @@ tile-test  ::= 'tile-test' identifier
                'expect' '=' tile-expr
 
 given-part ::= 'slots' ':' record | 'in' ':' expr
+             | 'running' ':' '[' (running (',' running)*)? ']'
+running    ::= identifier ('(' expr? ')')?
 ```
 
 | 項目 | 意味 |
 |---|---|
 | `given.slots` | [`slot` の値](./tests.md#slots) |
+| `given.running` | [実行中のリクエスト](./tests.md#running) |
 | `given.in` | `in=` を宣言した `tile` に渡す値 |
 | `expect` | 期待する要素。プログラムの `tile` も書ける |
 

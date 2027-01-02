@@ -193,7 +193,7 @@ type BackoffOptions = {
   policy?: EffectSpec["policy"];
   retry: NonNullable<EffectSpec["retry"]>;
   fail?: unknown;
-  errText?: EffectSpec["errText"];
+  errOf?: EffectSpec["errOf"];
   withErrReducer?: boolean;
   episodeLogger?: EpisodeLogger;
 };
@@ -248,7 +248,7 @@ function backoffApp(opts: BackoffOptions) {
         cap,
         retry: opts.retry,
         ...(opts.policy ? { policy: opts.policy } : {}),
-        ...(opts.errText ? { errText: opts.errText } : {}),
+        ...(opts.errOf ? { errOf: opts.errOf } : {}),
         invoke: async (input) => {
           attempts.push({ at: Date.now(), input });
           return { kind: "err", value: opts.fail ?? httpError(503, "busy") };
@@ -370,13 +370,13 @@ describe("a request waiting between retry attempts", () => {
     expect(a.errs).toEqual([]);
 
     a.dispatch("go", { input: "a" });
-    await vi.advanceTimersByTimeAsync(0);
-    expect(a.errs).toEqual([ABORTED_HTTP]);
-
-    await vi.advanceTimersByTimeAsync(400);
-    const bAt = a.attempts.filter((x) => x.input === "b").map((x) => x.at);
-    expect(bAt).toHaveLength(2);
-    expect((bAt[1] ?? 0) - (bAt[0] ?? 0)).toBe(500);
+    await vi.advanceTimersByTimeAsync(600);
+    const started = a.attempts[0]?.at ?? 0;
+    const sentAt = (input: string) =>
+      a.attempts.filter((x) => x.input === input).map((x) => x.at - started);
+    expect(sentAt("a")).toEqual([0, 100, 600]);
+    expect(sentAt("b")).toEqual([0, 500]);
+    expect(a.errs).toHaveLength(2);
   });
 
   it.each<[string, Partial<BackoffOptions>, unknown]>([
@@ -386,7 +386,7 @@ describe("a request waiting between retry attempts", () => {
       {
         cap: "storage.read",
         fail: "blocked",
-        errText: (v) => (typeof v === "string" ? v : (v as { message: string }).message),
+        errOf: (v) => (typeof v === "string" ? v : (v as { message: string }).message),
       },
       "aborted",
     ],
@@ -396,14 +396,10 @@ describe("a request waiting between retry attempts", () => {
       { message: "aborted" },
     ],
   ])("delivers, on %s, the aborted err that capability's .err reads", async (_, extra, want) => {
-    const a = open({
-      policy: { kind: "latest" },
-      retry: { kind: "linear", n: 2, ms: 500 },
-      ...extra,
-    });
-    a.dispatch("go");
+    const a = open({ retry: { kind: "linear", n: 2, ms: 500 }, ...extra });
+    a.dispatch("go", { id: "load#a" });
     await vi.advanceTimersByTimeAsync(100);
-    a.dispatch("go");
+    a.dispatch("stop", { id: "load#a" });
     await vi.advanceTimersByTimeAsync(0);
     expect(a.errs).toEqual([want]);
   });

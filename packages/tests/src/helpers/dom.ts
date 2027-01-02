@@ -280,15 +280,15 @@ export function typeInto(field: HTMLInputElement | HTMLTextAreaElement, value: s
   field.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-/** Pick `file` in `input` as the browser's file chooser would. */
-export function pickFile(input: HTMLInputElement, file: File): void {
+/** Pick `files` in `input` as the browser's file chooser would. */
+export function pickFiles(input: HTMLInputElement, files: File[]): void {
   try {
     Object.defineProperty(input, "files", {
       configurable: true,
-      value: [file] as unknown as FileList,
+      value: files as unknown as FileList,
     });
   } catch {
-    (input as unknown as { files: File[] }).files = [file];
+    (input as unknown as { files: File[] }).files = files;
   }
   input.dispatchEvent(new Event("change", { bubbles: true }));
 }

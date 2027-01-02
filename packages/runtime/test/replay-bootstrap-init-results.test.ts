@@ -9,7 +9,7 @@ import type {
   ReducerSpec,
   ReplayEvent,
 } from "@kumikijs/runtime";
-import { createEpisodeLogger, hydrate } from "@kumikijs/runtime";
+import { createEpisodeLogger, httpRenewal, hydrate } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { bootstrapOf, httpEffect, httpError, recordedRender } from "./helpers/bootstrap.ts";
 import { captureConsole } from "./helpers/console.ts";
@@ -488,8 +488,11 @@ describe("an effect on the page that an `ssr.hydrate` bootstrap's reducer emits"
   const note: EffectSpec = {
     name: "note",
     cap: "log.write",
-    invoke: async (input, caps, signal) =>
-      caps.provider("log.write")?.(input, caps, signal) ?? { kind: "err", value: "no provider" },
+    invoke: async (input, caps, signal, item) =>
+      caps.provider("log.write")?.(input, caps, signal, item) ?? {
+        kind: "err",
+        value: "no provider",
+      },
   };
   const logging = (caps: string[], effect = "log"): AppShape => {
     const app = initApp(
@@ -596,6 +599,37 @@ describe("an effect on the page that an `ssr.hydrate` bootstrap's reducer emits"
       { name: "stop", args: ["quote#1"] },
     ]);
     expect(report.unhandledErrors).toEqual([]);
+  });
+
+  it("is told from one of the same effect that the server answered, by what it was given", async () => {
+    const app = (): AppShape =>
+      replayableApp({
+        ...initApp(
+          [{ effect: "quote", args: ["a"] }],
+          [
+            onOk("showQuote", "quote", "quote", ($1) => $1, [
+              { effect: "user", args: ["private"] },
+              { effect: "user", args: ["open"] },
+            ]),
+            onOk("showUser", "user", "user"),
+          ],
+        ),
+        http: { renewal: httpRenewal({ 401: "renew" }) },
+      });
+    const { recorded, rendered } = await recordedRender(app(), {
+      providers: {
+        "http.get": async (input) =>
+          input === "private"
+            ? { kind: "err", value: httpError(401) }
+            : { kind: "ok", value: `v:${input}` },
+      },
+    });
+    expect(recorded.deferred).toEqual([{ effect: "user", args: ["private"] }]);
+    expect(rendered.snapshot.slots.user).toBe("v:open");
+
+    const replayed = replayableApp(app());
+    replayRecorded(replayed, [recorded], { user: { policy: "from-log" } });
+    expect(replayed.live.user).toBe("v:open");
   });
 
   it("is not refused inside the bootstrap when `app.caps` lacks its capability", async () => {

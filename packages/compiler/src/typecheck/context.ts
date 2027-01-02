@@ -267,7 +267,7 @@ export type SymbolTable = {
 export type LocalBinder = "input" | "for";
 
 export type Ctx = {
-  kind: "slot-init" | "tile" | "reducer" | "fn" | "app-init" | "test";
+  kind: "slot-init" | "tile" | "reducer" | "fn" | "app-init" | "request" | "test";
   localBinds: Set<string>;
   capsAvailable?: Set<string>; // for reducer context
   localTypes: Map<string, TypeExpr>;
@@ -302,6 +302,8 @@ export type Ctx = {
    * `let … in` can be written around reads in two of them.
    */
   rootsShareNoExpression?: true;
+  /** The trigger of the reducer this is the body of, with a name for each value it hands over. */
+  namingTrigger?: string;
   /** The effect whose own expressions are checked, when it declares `in=Unit` and so binds no `$1`. */
   noInputEffect?: string;
   /** The fragment this scope is the body of, when it is handed one value and binds no `$2`. */
@@ -401,11 +403,12 @@ export function checkArms<A>(
 
 /** `exprs` are the expressions checked in this scope, whose nested scopes it knows. */
 export function pureScope(
+  kind: "slot-init" | "request",
   binds: readonly { name: string; type: TypeExpr }[],
   ...exprs: (Expr | undefined)[]
 ): Ctx {
   const ctx: Ctx = {
-    kind: "slot-init",
+    kind,
     localBinds: new Set(),
     endedScopes: new Map(),
     nestedScopes: nestedScopes(...exprs),

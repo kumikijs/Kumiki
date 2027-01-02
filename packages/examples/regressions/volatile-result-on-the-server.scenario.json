@@ -1,0 +1,15 @@
+{
+  "effects": {
+    "load-orders": [{ "outcome": "ok", "value": ["tea", "milk"] }],
+    "load-title": [{ "outcome": "ok", "value": "Your orders" }]
+  },
+  "steps": [
+    {
+      "label": "a mount loads both",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Your orders", "entered 1", "orders tea, milk", "problem none"]
+      }
+    }
+  ]
+}

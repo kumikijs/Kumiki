@@ -1477,8 +1477,16 @@ describe("a `from-log` mock answers each emit with the result recorded for its i
     expect(replayedInputs(events)).toEqual(inputs);
     expect(report.fromLogResultsMissing).toEqual([]);
     const ex = { slotsEqual: "from-log" as const, noPanics: true, noErrors: true };
-    // As a log file keeps the episodes, and as the logger holds them.
-    for (const log of [JSON.parse(JSON.stringify(recorded)) as EpisodeLogEntry[], recorded]) {
+    const unsaid = recorded.map((ep) => ({
+      ...ep,
+      steps: ep.steps.filter((s) => s.kind !== "effect-skip"),
+    }));
+    // As a log file keeps the episodes, as the logger holds them, and as an older one wrote them.
+    for (const log of [
+      JSON.parse(JSON.stringify(recorded)) as EpisodeLogEntry[],
+      recorded,
+      unsaid,
+    ]) {
       expect(episodeTest(app(), log, ex, fromLog)).toEqual({ name: TEST, pass: true });
     }
   });

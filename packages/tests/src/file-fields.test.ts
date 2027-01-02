@@ -2,7 +2,7 @@ import { generateDts, lex, parse } from "@kumikijs/compiler";
 import { regression } from "@kumikijs/examples";
 import { afterEach, describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
-import { click, find, mountApp, pickFile, waitUntil } from "./helpers/dom.ts";
+import { click, find, mountApp, pickFiles, waitUntil } from "./helpers/dom.ts";
 import { type FetchDouble, stubFetch } from "./helpers/http-double.ts";
 import { loadApp } from "./helpers/load.ts";
 
@@ -11,7 +11,7 @@ const hiTxt = (): File => new File([new Uint8Array([104, 105])], "hi.txt", { typ
 async function pick(file: File) {
   const app = await loadApp(regression("file-fields"));
   const { root, handle } = mountApp(app);
-  pickFile(find<HTMLInputElement>(root, 'input[type="file"]'), file);
+  pickFiles(find<HTMLInputElement>(root, 'input[type="file"]'), [file]);
   return { root, handle, live: defined(app.live, "the app's live map") };
 }
 

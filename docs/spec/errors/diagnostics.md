@@ -155,6 +155,7 @@ Some codes have further fields with the names or the positions in the message. `
 | [E0249](./types.md#e0249) | `refused-default` | Types and Values |
 | [E0250](./effects.md#e0250) | `undecided-json` | `effect` and Capabilities |
 | [E0251](./reducers.md#e0251) | `unknown-key` | `slot` and `reducer` |
+| [E0252](./types.md#e0252) | `misplaced-stream` | Types and Values |
 | [E0301](./effects.md#e0301) | `missing-capability` | `effect` and Capabilities |
 | [E0302](./effects.md#e0302) | `unknown-capability` | `effect` and Capabilities |
 | [E0303](./effects.md#e0303) | `invalid-cancel-target` | `effect` and Capabilities |
@@ -216,6 +217,7 @@ Some codes have further fields with the names or the positions in the message. `
 | [W0238](./tiles.md#w0238) | `unguarded-get` | `tile` |
 | [W0239](./reducers.md#w0239) | `misleading-layout` | `slot` and `reducer` |
 | [W0240](./forms.md#w0240) | `select-starts-blank` | Forms |
+| [W0241](./effects.md#w0241) | `capital-in-header-name` | `effect` and Capabilities |
 
 <!-- codes:end -->
 

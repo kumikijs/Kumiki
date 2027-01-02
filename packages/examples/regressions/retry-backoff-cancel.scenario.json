@@ -31,36 +31,36 @@
       "expect": { "noErrors": true, "state": { "quote": "none", "log": "" } }
     },
     {
-      "label": "Load inside the wait ends it: the first request's .err fires with aborted, before the second request's .ok",
+      "label": "Load inside the wait ends it: of the first request neither .ok nor .err fires, and the second request's .ok does",
       "do": { "click": "#load" },
       "expect": {
         "noErrors": true,
-        "state": { "quote": "Fresh quote", "log": "aborted;ok;" },
-        "domIncludes": ["quote: Fresh quote", "log: aborted;ok;"]
+        "state": { "quote": "Fresh quote", "log": "ok;" },
+        "domIncludes": ["quote: Fresh quote", "log: ok;"]
       }
     },
     {
-      "label": "past the end of the wait, the cancelled request has made no second attempt",
+      "label": "past the end of the wait, the request it replaced has made no second attempt",
       "do": { "wait": 700 },
-      "expect": { "noErrors": true, "state": { "quote": "Fresh quote", "log": "aborted;ok;" } }
+      "expect": { "noErrors": true, "state": { "quote": "Fresh quote", "log": "ok;" } }
     },
     {
       "label": "a third request answers 503 and waits",
       "do": { "click": "#load" },
-      "expect": { "noErrors": true, "state": { "log": "aborted;ok;" } }
+      "expect": { "noErrors": true, "state": { "log": "ok;" } }
     },
     {
-      "label": "Stop inside the wait ends it the same way, through http.cancel",
+      "label": "Stop inside the wait ends it through http.cancel, and its .err fires with aborted",
       "do": { "click": "#stop" },
-      "expect": { "noErrors": true, "state": { "log": "aborted;ok;aborted;" } }
+      "expect": { "noErrors": true, "state": { "log": "ok;aborted;" } }
     },
     {
       "label": "and that request makes no second attempt either",
       "do": { "wait": 700 },
       "expect": {
         "noErrors": true,
-        "state": { "quote": "Fresh quote", "log": "aborted;ok;aborted;" },
-        "domIncludes": ["log: aborted;ok;aborted;"]
+        "state": { "quote": "Fresh quote", "log": "ok;aborted;" },
+        "domIncludes": ["log: ok;aborted;"]
       }
     }
   ]

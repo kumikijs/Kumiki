@@ -90,8 +90,13 @@ type Shape tag="kind" = Circle({r: Float}) | Square({side: Float}) | Nothing
 | `decode failed: expected Int at .id` | `id` が整数でない |
 | `decode failed: missing at .name` | `name` が無い |
 | `decode failed: email at .contact.address` | `address` が条件 `email` を満たさない |
+| `decode failed: 1234567890123456800 is past the integers an Int holds at .id` | `id` が [`Int` の範囲](../stdlib/types.md#primitives)の外にある |
+
+64 ビットの ID のように範囲の外になり得る値は、サーバーから文字列で送り、`Text` で受け取ります。
 
 `T` に無いキーは読み捨てます。
+
+プログラムの中にある文字列は、[`型.from-json(text)`](../stdlib/functions.md#from-json) で同じように確かめて読みます。
 
 ## 6.2.4 無いキーの扱い {#defaults}
 

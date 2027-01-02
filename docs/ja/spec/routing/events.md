@@ -50,6 +50,7 @@ app Todos
 | それ以外の、同じパスへ移動する。今と同じ URL でもよい | `route.enter` |
 | アプリを開く | `app.start`、`route.enter` |
 
+- [サーバーで描画する](../runtime/ssr.md#server)とき、ページの `route.enter` は、`app.start` より前にサーバーで起きます。
 - [入れ子のルート](./nested.md)では、`route.enter` は親、子の順に、`route.leave` は子、親の順に起きます。
 - 同じイベントを受け取る `reducer` は、書いた順に実行します。
 - `reducer` が `navigate` か `navigate-replace` を発行すると、その移動が始まり、残りの `reducer` は実行されません。

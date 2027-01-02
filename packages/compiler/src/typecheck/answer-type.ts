@@ -1,10 +1,12 @@
+import { declaredAnswer, isStream } from "../answers.ts";
 import { assignable, typeToString, unaliasType, unknownType } from "../assignable.ts";
 import type { EffectDef, Expr, Pos, TypeExpr } from "../ast.ts";
 import { decodedType } from "../builtin-calls.ts";
 import {
-  failsWithMessage,
+  answersIn,
   failsWithText,
   MESSAGE_FAILURE,
+  messageFailure,
   onlyHostAnswers,
   requestSchema,
   sendsHttpRequest,
@@ -35,6 +37,7 @@ const QUERY: Answer = {
   is: "a List of the records it reads",
 };
 const WRITE: Answer = { around: () => primType("Unit"), is: "Unit" };
+const MESSAGE: Answer = { around: (decoded) => decoded, is: "the message it decodes" };
 const POSITION: Answer = {
   around: () => {
     const float = primType("Float");
@@ -51,6 +54,8 @@ function answerOf(cap: string, names: readonly string[]): Answer | undefined {
   if (sendsHttpRequest(cap)) return RESPONSE;
   if (onlyHostAnswers(cap) || cap === "http.cancel") return undefined;
   if (cap === "geo.read") return POSITION;
+  if (cap === "socket.connect") return MESSAGE;
+  if (cap === "storage.watch") return READ;
   if (!cap.endsWith(".read")) return WRITE;
   return cap === "indexed.read" && !names.includes("key") ? QUERY : READ;
 }
@@ -72,7 +77,7 @@ function requestShapes(eff: EffectDef, sym: SymbolTable, scope: Ctx | undefined)
     forEachLiteral(eff.mapRequest, sym, scope, (named, _ctx, whole) => {
       const names = namesOf(named);
       if (byKey && !whole && !names.includes("key")) return;
-      shapes.push({ names, decoded: deliveries(eff.cap, named, sym)[0]?.decoded });
+      shapes.push({ names, decoded: deliveries(eff, named, sym)[0]?.decoded });
     });
   } else {
     const input = unaliasType(eff.inType, sym);
@@ -81,12 +86,9 @@ function requestShapes(eff: EffectDef, sym: SymbolTable, scope: Ctx | undefined)
   return byKey || shapes.length > 0 ? shapes : [{ names: [] }];
 }
 
-/** What `out=` gives `.ok`; `undefined` for a `Result` that does not say. */
-function declaredOk(eff: EffectDef, sym: SymbolTable): TypeExpr | undefined {
-  const out = unaliasType(eff.outType, sym);
-  if (out?.kind !== "TypeApp" || out.name !== "Result") return eff.outType;
-  return out.args.length === 2 ? out.args[0] : undefined;
-}
+/** What `out=` gives `.ok`, or `.item` of a stream; `undefined` where it does not say. */
+const declaredGift = (eff: EffectDef, sym: SymbolTable): TypeExpr | undefined =>
+  declaredAnswer(eff.outType, sym)?.gives;
 
 /** Whether `t` is reported for what it is, so that no other type is held to it. */
 function refusedAsWritten(t: TypeExpr, sym: SymbolTable): boolean {
@@ -100,9 +102,36 @@ function refusedAsWritten(t: TypeExpr, sym: SymbolTable): boolean {
 function errOf(eff: EffectDef, sym: SymbolTable): TypeExpr {
   if (sendsHttpRequest(eff.cap)) return refType("HttpError");
   if (failsWithText(eff.cap)) return primType("Text");
-  const out = unaliasType(eff.outType, sym);
-  const declared = out?.kind === "TypeApp" && out.name === "Result" ? out.args[1] : undefined;
-  return (failsWithMessage(eff.cap) ? undefined : declared) ?? MESSAGE_FAILURE;
+  const declared = declaredAnswer(eff.outType, sym)?.fails;
+  return messageFailure(eff.cap) ?? declared ?? MESSAGE_FAILURE;
+}
+
+/** The `out=` of an effect as `eff`, for one that gives `gives`. */
+function outGiving(gives: TypeExpr, streams: boolean, eff: EffectDef, sym: SymbolTable): string {
+  const out = appType(streams ? "Stream" : "Result", gives, errOf(eff, sym));
+  return `out=${typeToString(out)}`;
+}
+
+/** E0310 where `out=` is a stream and the capability of `eff` answers once, or the other way round. */
+export function refusesAnswerForm(
+  eff: EffectDef,
+  sym: SymbolTable,
+  errors: KumikiError[],
+): boolean {
+  const answer = declaredAnswer(eff.outType, sym);
+  const answers = answersIn(eff.cap);
+  const streams = answers === "items";
+  if (!answer || answers === undefined || answer.streams === streams) return false;
+  errors.push({
+    code: "E0310",
+    kind: "wrong-answer-type",
+    message:
+      `effect "${eff.name}" declares out=${typeToString(eff.outType)}, but ${eff.cap} answers ` +
+      `${streams ? "many times, and ends with one result" : "once"} — declare ` +
+      outGiving(answer.gives, streams, eff, sym),
+    pos: eff.outType.pos,
+  });
+  return true;
 }
 
 function refuse(
@@ -117,7 +146,7 @@ function refuse(
   errors.push({
     code: "E0310",
     kind: "wrong-answer-type",
-    message: `effect "${eff.name}" declares its answer as ${typeToString(ok)}, but ${answers} — declare out=${typeToString(appType("Result", takes, errOf(eff, sym)))}`,
+    message: `effect "${eff.name}" declares its answer as ${typeToString(ok)}, but ${answers} — declare ${outGiving(takes, isStream(eff, sym), eff, sym)}`,
     pos,
   });
 }
@@ -152,7 +181,7 @@ export function checkAnswerType(
   errors: KumikiError[],
   scope: Ctx | undefined,
 ): void {
-  const ok = declaredOk(eff, sym);
+  const ok = declaredGift(eff, sym);
   if (!ok || !answerOf(eff.cap, [])) return;
   errors.push(...undecodableErrors(ok, sym));
   if (refusedAsWritten(ok, sym)) return;
@@ -170,7 +199,7 @@ export function checkAnswerType(
 }
 
 /**
- * Warns (W0236) of each request an effect over HTTP makes with no `decode`, since its answer is then
+ * Warns (W0236) of each request an effect makes to a server with no `decode`, since its answer is then
  * taken for what `out=` declares, whatever the server sent.
  */
 function checkAnswerIsRead(
@@ -181,7 +210,8 @@ function checkAnswerIsRead(
   scope: Ctx | undefined,
 ): void {
   const answer = unaliasType(ok, sym);
-  if (!sendsHttpRequest(eff.cap) || (answer?.kind === "TypePrim" && answer.name === "Unit")) return;
+  const asksServer = sendsHttpRequest(eff.cap) || eff.cap === "socket.connect";
+  if (!asksServer || (answer?.kind === "TypePrim" && answer.name === "Unit")) return;
   const { decoder, named = true } = decoderOf(ok, sym);
   const warn = (wayOut: string, pos: Pos, isWritten = false) =>
     errors.push({
@@ -189,7 +219,8 @@ function checkAnswerIsRead(
       kind: "unchecked-answer",
       severity: "warning",
       message:
-        `Effect "${eff.name}" sends a request with no decode, so .ok is handed whatever the ` +
+        `Effect "${eff.name}" sends a request with no decode, so ` +
+        `.${isStream(eff, sym) ? "item" : "ok"} is handed whatever the ` +
         `server sends as ${typeToString(ok)}: ${decoder === undefined ? NO_DECODER : wayOut}` +
         `${named ? "" : ", T being a type declared for that"}`,
       pos,
@@ -223,6 +254,12 @@ const NO_DECODER =
  * its `T` stands for a type the program has yet to declare.
  */
 function decoderOf(ok: TypeExpr, sym: SymbolTable): { decoder?: string; named?: boolean } {
+  const around =
+    ok.kind === "TypeApp" ? AROUND_A_BODY.find(([, type]) => type === ok.name) : undefined;
+  if (around && ok.kind === "TypeApp" && ok.args[0]) {
+    const { decoder, ...rest } = decoderOf(ok.args[0], sym);
+    return decoder === undefined ? rest : { ...rest, decoder: `${around[0]}(${decoder})` };
+  }
   const bytes = DELIVERED.get("Decoder.Bytes");
   if (bytes && assignable(bytes, ok, sym)) return { decoder: "Decoder.Bytes" };
   if (holdsBytes(ok, sym)) return {};
@@ -254,7 +291,7 @@ export function checkEmittedDecodes(
   errors: KumikiError[],
   ctx: Ctx,
 ): void {
-  const ok = declaredOk(eff, sym);
+  const ok = declaredGift(eff, sym);
   // What the declaration is refused for is not reported again at each emit.
   if (!ok || refusedAsWritten(ok, sym) || refusedAnswer(eff, ok, sym, undefined)) return;
   checkDecodes(arg, eff, ok, sym, errors, ctx);
@@ -272,7 +309,7 @@ function checkDecodes(
   forEachLiteral(request, sym, ctx, (named) => {
     const answer = answerOf(eff.cap, namesOf(named));
     if (!answer) return;
-    for (const { call, decoded } of deliveries(eff.cap, named, sym)) {
+    for (const { call, decoded } of deliveries(eff, named, sym)) {
       const takes = answer.around(decoded);
       if (assignable(takes, ok, sym)) continue;
       const answers = `${eff.cap} with ${call.callee} answers ${typeToString(takes)}`;
@@ -283,14 +320,17 @@ function checkDecodes(
 
 type Delivery = { readonly call: Expr & { kind: "Call" }; readonly decoded: TypeExpr };
 
-/** Each decoder a literal request on `cap` writes, with the type it delivers where it says one. */
-function deliveries(cap: string, named: readonly Named[], sym: SymbolTable): Delivery[] {
+/** Each decoder a literal request of `eff` writes, with the type it delivers where it says one. */
+function deliveries(eff: EffectDef, named: readonly Named[], sym: SymbolTable): Delivery[] {
   const decode = named.find((n) => n.name === "decode");
-  const field = requestSchema(cap, namesOf(named))?.fields.find((f) => f.name === "decode");
+  const schema = requestSchema(eff.cap, namesOf(named), isStream(eff, sym));
+  const field = schema?.fields.find((f) => f.name === "decode");
   if (!decode || !field) return [];
   return writtenCalls(decode.value).flatMap((call) => {
-    const decoded = field.refused?.calls.includes(call.callee) ? undefined : deliveredBy(call);
-    return decoded && !refusedAsWritten(decoded, sym) ? [{ call, decoded }] : [];
+    if (field.refused?.calls.includes(call.callee)) return [];
+    return deliveredBy(call)
+      .filter((decoded) => !refusedAsWritten(decoded, sym))
+      .map((decoded) => ({ call, decoded }));
   });
 }
 
@@ -300,7 +340,22 @@ const DELIVERED: ReadonlyMap<string, TypeExpr> = new Map([
   ["Decoder.None", primType("Unit")],
 ]);
 
-/** The type a call of a `Decoder` delivers. */
-function deliveredBy(call: Expr & { kind: "Call" }): TypeExpr | undefined {
-  return call.callee === "Decoder.Json" ? decodedType(call.args[0]) : DELIVERED.get(call.callee);
+/** Each decoder that reads what comes around a body, and the type that holds both. */
+const AROUND_A_BODY: readonly (readonly [decoder: string, type: string])[] = [
+  ["Decoder.Response", "HttpResponse"],
+  ["Decoder.Event", "ServerEvent"],
+];
+
+/** The types a call of a `Decoder` may deliver: one, but for a call whose argument branches. */
+function deliveredBy(call: Expr & { kind: "Call" }): TypeExpr[] {
+  const [arg] = call.args;
+  const around = AROUND_A_BODY.find(([decoder]) => decoder === call.callee);
+  if (around) {
+    const read = arg
+      ? writtenCalls(arg).filter((c) => !AROUND_A_BODY.some(([d]) => d === c.callee))
+      : [];
+    return read.flatMap(deliveredBy).map((body) => appType(around[1], body));
+  }
+  const delivered = call.callee === "Decoder.Json" ? decodedType(arg) : DELIVERED.get(call.callee);
+  return delivered ? [delivered] : [];
 }

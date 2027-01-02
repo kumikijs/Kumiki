@@ -18,7 +18,7 @@ describe("SSR hydration", () => {
     });
 
     expect(httpProvider).toHaveBeenCalledTimes(1);
-    expect(rendered.snapshot.kumiki).toBe(1);
+    expect(rendered.snapshot.kumiki).toBe(2);
     expect(rendered.snapshot.route).toBe("/");
     expect(rendered.snapshot.slots.user).toEqual({ id: "u_1", name: "Yui" });
     expect(rendered.snapshot.slots).not.toHaveProperty("draft");

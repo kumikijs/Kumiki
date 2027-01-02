@@ -90,8 +90,13 @@ Only a type that meets these conditions takes a `tag=` ([E0248](../errors/types.
 | `decode failed: expected Int at .id` | `id` is not a whole number |
 | `decode failed: missing at .name` | there is no `name` |
 | `decode failed: email at .contact.address` | `address` breaks the condition `email` |
+| `decode failed: 1234567890123456800 is past the integers an Int holds at .id` | `id` is outside the [range of `Int`](../stdlib/types.md#primitives) |
+
+An id that can be outside that range, such as a 64-bit one, has to be sent as a string. Read it as a `Text`.
 
 Keys that `T` does not have are dropped.
+
+[`T.from-json(text)`](../stdlib/functions.md#from-json) makes the same checks on a text the program has.
 
 ## 6.2.4 Missing Keys {#defaults}
 

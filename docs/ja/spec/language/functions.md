@@ -43,7 +43,7 @@ param  ::= identifier ':' type-expr
 
 | 書けるもの | 書けないもの |
 |---|---|
-| 引数、リテラル、ほかの `fn` の呼び出し | `slot` を読む式（[E0305](../errors/expressions.md#e0305)）。値は引数で受け取る |
+| 引数、リテラル、ほかの `fn` の呼び出し | `slot` を読む式と、[`effect` が実行中かどうか](./effects.md#running)を調べる式（[E0305](../errors/expressions.md#e0305)）。値は引数で受け取る |
 | [組み込み関数](../stdlib/functions.md)（`now`、`random` など）と `route` | `emit`（[E0305](../errors/expressions.md#e0305)） |
 | `if`、`match`、`let … in` | 自分自身の呼び出し。ほかの `fn` を通して自分に戻る場合も含む（[E0006](../errors/program.md#e0006)） |
 

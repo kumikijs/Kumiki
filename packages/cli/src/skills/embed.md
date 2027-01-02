@@ -140,6 +140,10 @@ defineKumikiElement("cart-counter", createApp, {
   `events: ["telemetry.track"]` dispatches a DOM `CustomEvent` of that name instead, with the
   effect's input as its `detail`, and the effect is ok. The capability is registered in
   `kumiki.caps.json` first: `kumiki spec stdlib/capabilities` and `kumiki spec runtime/embedding`.
+  What the host hears of by itself reaches the app through a provider that answers many times: the
+  effect declares `out=Stream(T, E)`, the provider calls its fourth argument with each value, as in
+  `(input, caps, signal, item) => new Promise(() => signal.addEventListener("abort", store.subscribe(item)))`,
+  and a reducer on `follow.item($value, _)` takes it.
   A standard capability the runtime has nothing behind, such as `clipboard.read` or
   `crypto.random`, works the same way: `check` reports W0230 until the manifest lists it, and every
   call fails until the host gives the provider.

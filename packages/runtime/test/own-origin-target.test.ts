@@ -58,13 +58,14 @@ function follow(m: MountedApp, how: How): void {
 /** The route the app shows at `path`: matched by `pattern`, with no params. */
 function routeAt(
   path: string,
-  { pattern = path, query = {}, hash }: { pattern?: string; query?: object; hash?: string } = {},
+  { pattern = path, tab, hash }: { pattern?: string; tab?: string; hash?: string } = {},
 ) {
   return {
     path,
     pattern,
     params: {},
-    query,
+    query: tab === undefined ? {} : { tab },
+    "query-all": tab === undefined ? {} : { tab: [tab] },
     hash: hash === undefined ? { _tag: "None" } : { _tag: "Some", _0: hash },
   };
 }
@@ -80,7 +81,7 @@ describe("runtime: a target naming the page's own origin goes to the router", ()
       [
         "an absolute URL with a query and a hash",
         (o: string) => `${o}/b?tab=2#top`,
-        routeAt("/b", { query: { tab: "2" }, hash: "top" }),
+        routeAt("/b", { tab: "2", hash: "top" }),
       ],
       ["a URL naming the page's host", (o: string) => `//${new URL(o).host}/b`, routeAt("/b")],
       ["an absolute URL whose path resolves", (o: string) => `${o}/x/../b`, routeAt("/b")],

@@ -15,7 +15,13 @@ export type SlotDiff = { name: string; before: unknown; after: unknown };
 /** What a reducer's run found in the app's `volatile` slots, and what it wrote to them, refused or not. */
 export type VolatileValues = { held: readonly unknown[]; written: readonly unknown[] };
 
-export type EnvReadKind = "now" | "random" | "fresh-id" | "effect-id" | "prefers-dark";
+export type EnvReadKind =
+  | "now"
+  | "random"
+  | "fresh-id"
+  | "effect-id"
+  | "effect-running"
+  | "prefers-dark";
 
 /** One environment read and what it answered. */
 export type EnvRead = { kind: EnvReadKind; value: unknown };
@@ -91,6 +97,14 @@ export type EpisodeStep =
       ts: number;
     }
   | {
+      kind: "effect-skip";
+      name: string;
+      /** Absent on an episode whose values are {@link Episode.withheld}. */
+      args?: unknown;
+      reason: SkipReason;
+      ts: number;
+    }
+  | {
       kind: "signal-update";
       "dirty-slots": string[];
       "binds-updated": string[];
@@ -115,6 +129,17 @@ export type EpisodeStep =
       ts: number;
     };
 
+/** Why an effect's policy sent nothing for an emit. */
+export type SkipReason =
+  /** A request it stands for was running. */
+  | "running"
+  /** The last `ok` of its key was still fresh. */
+  | "fresh"
+  /** Its input had been emitted before, under `once`. */
+  | "once"
+  /** The window of `throttle` was open. */
+  | "throttle";
+
 export type PanicStep = Extract<EpisodeStep, { kind: "panic" }>;
 
 /**
@@ -133,12 +158,12 @@ export type Episode = {
   steps: EpisodeStep[];
   status: EpisodeStatus;
   /**
-   * On an `ssr.hydrate` bootstrap only: the effects its chain emitted that act on a page, in order.
-   * The server pass runs none of them, so the page that hydrates it does.
+   * On an episode of a server render only: the effects its chain emitted that only a page answers,
+   * in order. The server pass runs none of them, so the page that hydrates it does.
    */
   deferred?: DeferredEmit[];
   /**
-   * On the copy of an `ssr.hydrate` bootstrap a page is served only: what each effect was given and
+   * On the copy of such an episode that a page is served only: what each effect was given and
    * answered, what a reducer read from its environment, and where a panic was thrown are left out.
    */
   withheld?: true;
@@ -178,7 +203,8 @@ function withLastWrites(steps: readonly EpisodeStep[]): EpisodeStep[] {
 
 function withheldStep(step: EpisodeStep): EpisodeStep {
   switch (step.kind) {
-    case "effect-start": {
+    case "effect-start":
+    case "effect-skip": {
       const { args: _, ...kept } = step;
       return kept;
     }
@@ -209,7 +235,12 @@ export type DeferredEmit = {
    * which the page's own log is not to hold either.
    */
   volatile?: string[];
+  /** On the copy a page is served only: what `args` holds and JSON does not. */
+  checks?: HeldCheck[];
 };
+
+/** A place in the arguments of an emit that holds the check `name` of {@link AppShape.decoders}. */
+export type HeldCheck = { at: readonly string[]; name: string };
 
 export type EpisodeLocalStorage = {
   getItem(key: string): string | null;
@@ -321,7 +352,12 @@ export type EpisodeLogger = {
    * another episode does the same; an app's dispose calls this, since nothing follows it.
    */
   endBindRun(): void;
-  recordEffectStart(name: string, args: unknown): string;
+  /**
+   * Record an emit's `effect-start` on the open episode, and hand back the token its result names it
+   * by. `apart` is set for one whose results are in episodes of their own, as a stream's are: the
+   * open one waits for none of them, and the token is empty.
+   */
+  recordEffectStart(name: string, args: unknown, apart?: boolean): string;
   /**
    * Record a request's `effect-end` on the episode that claimed its `effect-start`, or on the open
    * one when no request in flight has `token`, and open the scope its result runs in, where that
@@ -333,6 +369,8 @@ export type EpisodeLogger = {
    * `released`, by default something was.
    */
   recordEffectCancel(targetId: string, released?: boolean): void;
+  /** Record, on the open episode, an emit for which the effect's policy sent nothing. */
+  recordEffectSkip(name: string, args: unknown, reason: SkipReason): void;
   /**
    * Release the request `token` names without a result: record `effect-cancel` (`targetId = name`)
    * on the episode that claimed its `effect-start`, and settle that episode. Called for a claimed
@@ -341,8 +379,11 @@ export type EpisodeLogger = {
    * token is ignored. What committing the episode throws goes on to the caller.
    */
   cancelPendingEffect(token: string, name: string): void;
-  /** Put on the open episode the emits the server pass leaves to the page ({@link Episode.deferred}). */
-  recordDeferred(emits: DeferredEmit[]): void;
+  /**
+   * Put on the episode that claimed the request `token` names, or on the open one, the emits the
+   * server pass leaves to the page ({@link Episode.deferred}): those in `emits` as it commits.
+   */
+  recordDeferred(emits: DeferredEmit[], token?: string): void;
   /** Append a `{kind: "signal-update", ...}` step to the open episode. */
   recordSignalUpdate(dirtySlots: string[], bindsUpdated?: string[]): void;
   recordPanic(info: PanicReport, token?: string): string | undefined;
@@ -655,11 +696,12 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
       letBindRunGo();
       rethrowFirst(owed.splice(0));
     },
-    recordEffectStart(name, args) {
+    recordEffectStart(name, args, apart = false) {
       const ep = topEpisode();
       if (!ep) return "";
-      const token = idGen();
+      const token = apart ? "" : idGen();
       ep.steps.push({ kind: "effect-start", name, args, ts: now() });
+      if (apart) return token;
       const byName = starts.get(ep) ?? new Map<string, { count: number; waiting: string[] }>();
       starts.set(ep, byName);
       const started = byName.get(name) ?? { count: 0, waiting: [] };
@@ -703,6 +745,9 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
         ts: now(),
       });
     },
+    recordEffectSkip(name, args, reason) {
+      topEpisode()?.steps.push({ kind: "effect-skip", name, args, reason, ts: now() });
+    },
     cancelPendingEffect(token, name) {
       const ep = inflight.get(token);
       if (!ep) {
@@ -722,8 +767,8 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
         settle(ep);
       }
     },
-    recordDeferred(emits) {
-      const ep = topEpisode();
+    recordDeferred(emits, token) {
+      const ep = (token !== undefined ? inflight.get(token) : undefined) ?? topEpisode();
       if (ep) ep.deferred = emits;
     },
     recordSignalUpdate(dirtySlots, bindsUpdated) {

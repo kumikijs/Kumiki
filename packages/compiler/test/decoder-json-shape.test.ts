@@ -215,6 +215,7 @@ describe("Decoder.Json(T) reads a value without the keys a position's type does 
     pattern: "/settings",
     params: {},
     query: {},
+    "query-all": {},
     hash: { _tag: "None" },
     childPattern: "/settings/profile",
   };
@@ -224,6 +225,7 @@ describe("Decoder.Json(T) reads a value without the keys a position's type does 
     pattern: "/settings",
     params: {},
     query: {},
+    "query-all": {},
     hash: { _tag: "None" },
   };
 
@@ -288,6 +290,18 @@ describe("Decoder.Json(T) reads a value without the keys a position's type does 
     },
     { t: "Route", value: { ...route, x: 1 }, read: route },
     { t: "Route", value: { ...topRoute, x: 1 }, read: topRoute },
+    // One stored before a route had `query-all`.
+    {
+      t: "Route",
+      value: {
+        path: "/settings",
+        pattern: "/settings",
+        params: {},
+        query: { tag: "a" },
+        hash: { _tag: "None" },
+      },
+      read: { ...topRoute, query: { tag: "a" }, "query-all": { tag: ["a"] } },
+    },
     // A Map's value is a position like any other; its key is stored, so the next table refuses it.
     { t: "Map(User, User)", value: { [annKey]: { x: 1, ...ann } }, read: { [annKey]: ann } },
   ])("reads $value as $t into $read, leaving it as it was", async ({ t, value, read }) => {
@@ -324,7 +338,7 @@ describe("Decoder.Json(T) reads a value without the keys a position's type does 
   // The route a program stores in a Set is read back as the key it was stored under.
   it("keeps a Route's childPattern, so a Set(Route) the program stored reads back", async () => {
     const member =
-      '{"childPattern":"/settings/profile","hash":{"_tag":"None"},"params":{},"path":"/settings/profile","pattern":"/settings","query":{}}';
+      '{"childPattern":"/settings/profile","hash":{"_tag":"None"},"params":{},"path":"/settings/profile","pattern":"/settings","query":{},"query-all":{}}';
     expect(await answerOf("Set(Route)", { [member]: true })).toStrictEqual(
       readAs({ [member]: true }),
     );
@@ -437,6 +451,53 @@ describe("Decoder.Json(T) takes only a plain object as a record, a Map or a Set"
 });
 
 // `(-1.0).sqrt.floor` is an `Int` that is `NaN`, and storage keeps it.
+describe("Decoder.Json(T) refuses a whole number too far from zero to tell from its neighbours", () => {
+  const PAST = "1234567890123456800 is past the integers an Int holds";
+
+  it.each([
+    { t: "Int", value: Number("1234567890123456789"), refused: failure(PAST) },
+    {
+      t: "User",
+      value: { id: Number("1234567890123456789"), name: "A" },
+      refused: failure(PAST, ["id"]),
+    },
+    {
+      t: "Cents",
+      value: -(2 ** 53),
+      refused: failure(`-${2 ** 53} is past the integers an Int holds`),
+    },
+    {
+      t: "Map(Int, Text)",
+      value: { "1234567890123456789": "x" },
+      refused: failure("1234567890123456789 is past the integers an Int holds", [
+        { key: "1234567890123456789" },
+      ]),
+    },
+    {
+      t: "Set(Int)",
+      value: { [String(2 ** 53)]: true },
+      refused: failure(`${2 ** 53} is past the integers an Int holds`, [
+        { member: String(2 ** 53) },
+      ]),
+    },
+    {
+      t: "Map(Tuple(Int, Int), Text)",
+      value: { "[1234567890123456800,1]": "x" },
+      refused: failure(PAST, [{ key: "[1234567890123456800,1]" }, 0]),
+    },
+  ])("$value as $t", async ({ t, value, refused }) => {
+    expect(await answerOf(t, value)).toStrictEqual({ kind: "err", value: refused });
+  });
+
+  it.each([
+    { t: "Int", value: Number.MAX_SAFE_INTEGER },
+    { t: "Float", value: 1e300 },
+    { t: "Map(Int, Text)", value: { [String(Number.MIN_SAFE_INTEGER)]: "x" } },
+  ])("and takes $value as $t", async ({ t, value }) => {
+    expect(await answerOf(t, value)).toStrictEqual(readAs(value));
+  });
+});
+
 describe("Decoder.Json(T) takes a number that is not finite where the program can hold one", () => {
   it.each([
     { t: "Int", value: Number.NaN },

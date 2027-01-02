@@ -1,20 +1,21 @@
 import { levenshtein } from "@kumikijs/runtime/text-distance";
 import { type Expr, isTileExpr, type Pos, type TestDef, type TileExpr } from "./ast.ts";
 import { callsBuiltin, RUN_REDUCER } from "./builtin-calls.ts";
+import { refetchOf } from "./effect-member.ts";
 import { HEAD_EVENTS } from "./event-names.ts";
 import { walkExpr } from "./typecheck/expr-walk.ts";
 
 export const TEST_SECTIONS = {
   "reducer-test": {
-    given: ["slots", "event", "mocks"],
+    given: ["slots", "event", "mocks", "running"],
     expect: ["slots", "effects", "panic"],
   },
   "tile-test": {
-    given: ["slots", "in"],
+    given: ["slots", "in", "running"],
     expect: [],
   },
   "property-test": {
-    given: ["slots", "event"],
+    given: ["slots", "event", "running"],
     expect: [],
   },
   "episode-test": {
@@ -184,26 +185,40 @@ export function eventParts(event: Expr): {
   };
 }
 
-/** What E0713 says about an `expect.effects` entry that names no effect. */
-export const NAMES_NO_EFFECT_MESSAGE =
-  "An `expect.effects` entry must name an effect, `<effect>` or `<effect>(…)`";
+/** The two sections that list effects: those a reducer emitted, and those running as a test starts. */
+export type EffectList = "expect.effects" | "given.running";
+
+/** What E0713 says about an entry of `list` that names no effect, or one in a form `list` has not. */
+export const namesNoEffectMessage = (list: EffectList): string =>
+  `${list === "expect.effects" ? "An" : "A"} \`${list}\` entry must name an effect, \`<effect>\` or \`<effect>(…)\``;
+
+export type ListedEffect = {
+  readonly name: string;
+  readonly pos: Pos;
+  /** It is written `<effect>.refetch`. */
+  readonly refetch: boolean;
+  readonly args: readonly Expr[] | undefined;
+};
 
 /**
- * The effect an `expect.effects` entry names and, when it is called, the arguments it pins;
+ * The effect an entry of an {@link EffectList} names and, when it is called, the arguments it pins;
  * `undefined` for an entry that names none. A capitalised name parses as a `Variant` with or
  * without its parentheses; `Audit()` is a call with no arguments, as `persist()` is.
  */
-export function expectedEffect(
-  entry: Expr,
-): { name: string; args: readonly Expr[] | undefined } | undefined {
+export function listedEffect(entry: Expr): ListedEffect | undefined {
+  const again = refetchOf(entry);
+  if (again) return { ...again, args: again.args ?? undefined, refetch: true };
+  const { pos } = entry;
   switch (entry.kind) {
     case "Ref":
-      return { name: entry.name, args: undefined };
+      return { name: entry.name, pos, refetch: false, args: undefined };
     case "Call":
-      return { name: entry.callee, args: entry.args };
+      return { name: entry.callee, pos, refetch: false, args: entry.args };
     case "Variant":
       return {
         name: entry.name,
+        pos,
+        refetch: false,
         args: entry.payload.length > 0 || entry.emptyParens ? entry.payload : undefined,
       };
     default:

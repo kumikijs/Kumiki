@@ -133,13 +133,22 @@ The numbers run by topic, and the [playground](../../../docs/guide/playground.md
 | [78-http-error-body](./78-http-error-body.kumiki) | what a failed request says |
 | [79-json-an-api-writes](./79-json-an-api-writes.kumiki) | the JSON an API reads and writes |
 | [80-http-config-from-slots](./80-http-config-from-slots.kumiki) | `app.http`: what every request has in common |
+| [102-what-to-do-on-a-status](./102-what-to-do-on-a-status.kumiki) | a token renewed when a request is refused, and one reducer for every server error |
+| [103-several-values-under-one-key](./103-several-values-under-one-key.kumiki) | repeated keys in a URL, and several files sent under one field name |
+| [104-field-errors-from-a-server](./104-field-errors-from-a-server.kumiki) | the errors a server gives in JSON, each beside its field |
+| [105-headers-of-a-response](./105-headers-of-a-response.kumiki) | the headers of a response: a count of pages, and when to try again |
+| [106-running-effect](./106-running-effect.kumiki) | asking an effect whether it is running, and `policy=skip-while-running` |
+| [107-shared-request](./107-shared-request.kumiki) | `policy=share`: one request for two parts of a page, and a refetch |
 | [81-effect-cancel](./81-effect-cancel.kumiki) | cancelling a request |
+| [108-streamed-answer](./108-streamed-answer.kumiki) | `out=Stream(T, E)`: an answer shown while the server writes it, and a button that stops it |
+| [110-live-room](./110-live-room.kumiki) | `socket.connect` and `socket.send`: a chat room that opens a lost connection again |
 | [82-debounced-search](./82-debounced-search.kumiki) | a search that waits for the typing to pause |
 | [83-effect-policy-queue](./83-effect-policy-queue.kumiki) | `policy=queue` |
 | [84-a-result-carries-its-input](./84-a-result-carries-its-input.kumiki) | the input an effect's result comes back with |
 | [85-optimistic-update](./85-optimistic-update.kumiki) | a change shown before the server has answered |
 | [86-browser-storage](./86-browser-storage.kumiki) | `storage.*` and `session.*` |
 | [87-stored-by-an-older-type](./87-stored-by-an-older-type.kumiki) | reading what an earlier release stored |
+| [109-two-tabs-in-step](./109-two-tabs-in-step.kumiki) | `storage.watch`: a list kept in step between two tabs |
 | [88-effect-indexed-db](./88-effect-indexed-db.kumiki) | `indexed.*` |
 | [89-copy-a-text](./89-copy-a-text.kumiki) | `clipboard.write` |
 | [90-where-the-device-is](./90-where-the-device-is.kumiki) | `geo.read` |

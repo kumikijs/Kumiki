@@ -39,9 +39,9 @@ test-expr ::= reducer-test | property-test | tile-test | episode-test
 
 | 種類 | `given` の項目 | `expect` の項目 |
 |---|---|---|
-| `reducer-test` | `slots` `event` `mocks` | `slots` `effects` `panic` |
-| `property-test` | `slots` `event` | `expect` はなし。条件を `invariant` に書く |
-| `tile-test` | `slots` `in` | 項目はなし。`tile` の式を書く |
+| `reducer-test` | `slots` `running` `event` `mocks` | `slots` `effects` `panic` |
+| `property-test` | `slots` `running` `event` | `expect` はなし。条件を `invariant` に書く |
+| `tile-test` | `slots` `running` `in` | 項目はなし。`tile` の式を書く |
 | `episode-test` | `given` はなし。ログを `load` で指定する | `slots-equal` `no-panics` `no-errors` |
 
 - 表に無い項目は [E0714](../errors/tests.md#e0714) です。
@@ -60,8 +60,9 @@ test-expr ::= reducer-test | property-test | tile-test | episode-test
 
 `slots` には、[現在のルート](../routing/routes.md#route) `route` も書けます。
 
-- `given` には、必要なフィールドだけを書きます。書かなかったフィールドは `{path: "/", pattern: "/", params: {}, query: {}, hash: None}` の値になります。
-- `expect` には、すべてのフィールドを書きます（[E0214](../errors/types.md#e0214)）。
+- `given` には、必要なフィールドだけを書きます。書かなかったフィールドは `{path: "/", pattern: "/", params: {}, query: {}, query-all: {}, hash: None}` の値になります。
+- `query` と `query-all` は、片方だけ書くと、もう片方もその値に合わせて決まります。
+- `expect` には、`query-all` のほかのすべてのフィールドを書きます（[E0214](../errors/types.md#e0214)）。
 - [ルートのイベント](../routing/events.md)で使う `$route` も、同じ値です。
 
 ```kumiki fragment
@@ -92,8 +93,10 @@ test reads-the-id =
 | イベント | 書ける値 |
 |---|---|
 | `ui.*` | `key: "Enter"` などの[イベントの値](../stdlib/events.md#payload)と、要素のデータ用の prop。`shift`、`ctrl`、`alt`、`meta` を省くと `false` |
+| `name.item` | アイテムの `value` と、`emit` に渡した値の `key` |
 | `name.ok` | 結果の `value` と、`emit` に渡した値の `key` |
 | `name.err` | エラーの `error` と、`key` |
+| `app.http-401` など | エラーの `error` と、失敗した `effect` の名前の `effect` |
 | `app.error` | [`PanicInfo`](../lifecycle/errors.md#app-error) のフィールド。省いたものは `""`、`None`、`"unknown"` のいずれか |
 | `route.error` | [`RouteErrorInfo`](../lifecycle/errors.md#route-error) のフィールド。省いたものは `app.error` と同じ |
 
@@ -116,8 +119,37 @@ test save-failed =
 
 - `type`、`target`、`key` が、`reducer` の `on=` と合わないときは [E0716](../errors/tests.md#e0716) です。
 - イベントが運ばない値は [E0108](../errors/expressions.md#e0108)、型の違う値は [E0201](../errors/types.md#e0201) です。
-- `name.ok` と `name.err` では、`reducer` の `on=` が名前を付けた値を省略できません（[E0214](../errors/types.md#e0214)）。
+- `name.item`、`name.ok`、`name.err`、`app.http-401` などでは、`reducer` の `on=` が名前を付けた値を省略できません（[E0214](../errors/types.md#e0214)）。
 
-## 8.1.4 値の比較 {#compare}
+## 8.1.4 実行中のリクエスト {#running}
+
+`running` には、テストを始めるときに[実行中](../language/effects.md#running)のリクエストを並べます。省略すると、実行中のリクエストはありません。
+
+```kumiki fragment
+type Note = {id: Int, title: Text}
+
+effect remove-note
+    cap         = http.delete
+    in          = Int
+    out         = Result(Unit, HttpError)
+    map-request = {url: "/api/notes/" + $1.show, decode: Decoder.None}
+
+tile RemoveBtn in=Note =
+    button(text="削除", disabled=remove-note.running($1.id))
+
+test the-button-waits =
+    tile-test RemoveBtn
+        given  = {in: {id: 1, title: "牛乳を買う"}, running: [remove-note(1)]}
+        expect = button(text="削除", disabled=true)
+```
+
+| 書き方 | 実行中のリクエスト |
+|---|---|
+| `remove-note` | リクエストが 1 つ。`remove-note.running` だけが `true` になる。渡した値は決まらない |
+| `remove-note(1)` | この値を渡したリクエスト |
+
+存在しない `effect` は [E0104](../errors/effects.md#e0104) です。`5` のように `effect` の名前でないものは [E0713](../errors/tests.md#e0713) です。
+
+## 8.1.5 値の比較 {#compare}
 
 期待する値と実際の値は、[`==`](../language/expressions.md#operators) と同じ方法で比べます。ただし、`NaN` どうしは等しいとみなします。レコードは、すべてのフィールドが等しいときに一致します。

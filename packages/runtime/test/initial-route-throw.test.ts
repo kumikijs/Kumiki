@@ -1,5 +1,5 @@
 import type { AppShape, MountedApp, ParsedRoute, RoutingImpl } from "@kumikijs/runtime";
-import { createEpisodeLogger, routing } from "@kumikijs/runtime";
+import { createEpisodeLogger, emptyRoute, routing } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { bareApp, keylessEffect, lifecycleReducer } from "./helpers/app.ts";
 import { captureConsole, firstLine } from "./helpers/console.ts";
@@ -188,7 +188,7 @@ describe("runtime: a throw while resolving the route the app mounts at", () => {
       routing: failing(stage, new Error(`${stage} broke`)),
     });
     expect(root.textContent).toBe("not found, saw route");
-    expect(shown(app)).toEqual({ path, pattern: "/404", params: {}, query: {}, hash: NONE });
+    expect(shown(app)).toEqual({ ...emptyRoute(), path, pattern: "/404" });
     expect(reported).toEqual([
       {
         message: `${stage} broke`,
@@ -207,7 +207,7 @@ describe("runtime: a throw while resolving the route the app mounts at", () => {
       initialPath: "/home",
       routing: failing("read", new Error("broke"), 1),
     });
-    expect(shown(app)).toEqual({ path: "/", pattern: "/404", params: {}, query: {}, hash: NONE });
+    expect(shown(app)).toEqual({ ...emptyRoute(), pattern: "/404" });
     expect(reported).toEqual([expect.objectContaining({ location: "route", category: "route" })]);
     expect(errors.map(firstLine)).toEqual(["[kumiki] error in route: broke"]);
   });
@@ -224,6 +224,7 @@ describe("runtime: a throw while resolving the route the app mounts at", () => {
       pattern: "/404",
       params: {},
       query: { tab: "1" },
+      "query-all": { tab: ["1"] },
       hash: { _tag: "Some", _0: "x" },
     });
     expect(routing.href(shown(app))).toBe("/old?tab=1#x");

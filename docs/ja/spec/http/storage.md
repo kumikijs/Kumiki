@@ -5,6 +5,7 @@
 | ケイパビリティ | 保存先 | 残る期間 | 保存できるもの |
 |---|---|---|---|
 | `storage.read` `storage.write` | `localStorage` | ユーザーが消すまで | キーごとに 1 つの値 |
+| `storage.watch` | [`localStorage` の変更](#watch) | — | — |
 | `session.read` `session.write` | `sessionStorage` | タブを閉じるまで | キーごとに 1 つの値 |
 | `indexed.read` `indexed.write` `indexed.delete` | [IndexedDB](#indexed-db) | ユーザーが消すまで | 多くのレコードやファイル |
 
@@ -57,7 +58,7 @@ app Todos
 
 ## 6.4.1 リクエスト {#requests}
 
-[`map-request`](../language/effects.md#map-request) は、次のフィールドを持つレコードを作ります。`session.*` は `storage.*` と同じです。
+[`map-request`](../language/effects.md#map-request) は、次のフィールドを持つレコードを作ります。`session.read` と `session.write` は、`storage.read` と `storage.write` と同じです。
 
 | 操作 | ケイパビリティ | リクエスト | 結果の型 |
 |---|---|---|---|
@@ -65,8 +66,9 @@ app Todos
 | 書く | `storage.write` | `{key: Text, value: 値}` | `Result(Unit, Text)` |
 | 消す | `storage.write` | `{key: Text}` | `Result(Unit, Text)` |
 | すべて消す | `storage.write` | `in=Unit` とし、`map-request` を書かない | `Result(Unit, Text)` |
+| [変更を受け取る](#watch) | `storage.watch` | `{key: Text, decode: Decoder}` | `Stream(Option(T), Text)`。キーが消されると `None` |
 
-- `decode` は、[応答の読み方](./requests.md#decode)と同じです。書いた値をそのまま読むには、`Decoder.Json(T)` を使います。
+- `decode` は、[応答の読み方](./requests.md#decode)と同じです。書いた値をそのまま読むには、`Decoder.Json(T)` を使います。`Decoder.Response` と `Decoder.Event` は使えません（[E0201](../errors/types.md#e0201)）。
 - `.err` の値は、理由を表す `Text` です。
 - 「すべて消す」は、同じサイトのほかのアプリが保存した値も消します。
 - `key` の無い `storage.write` は [E0308](../errors/effects.md#e0308) です。
@@ -178,3 +180,37 @@ app Photos
 | `upperOpen` | `Bool` | `true` なら、上限の値を含まない |
 
 別のタブが新しい `version` で開くと、古いタブのリクエストは、ページを読み直すまで `.err` になります。
+
+## 6.4.4 ほかのタブでの変更 {#watch}
+
+`storage.watch` は、同じサイトのほかのタブが `localStorage` のキーの値を変えるたびに、`.item` を起こします（[`Stream`](./streams.md#stream)）。
+
+```kumiki fragment
+slot theme : Text = "light"
+
+effect read-theme
+    cap         = storage.read
+    in          = Unit
+    out         = Result(Option(Text), Text)
+    map-request = {key: "theme", decode: Decoder.Json(Text)}
+
+effect watch-theme
+    cap         = storage.watch
+    in          = Unit
+    out         = Stream(Option(Text), Text)
+    map-request = {key: "theme", decode: Decoder.Json(Text)}
+
+tile Home = page(text(theme))
+
+reducer start      on=app.start                   do= emit read-theme()
+                                                      emit watch-theme()
+reducer read       on=read-theme.ok($theme, _)    do= theme := $theme.get-or("light")
+reducer changed    on=watch-theme.item($theme, _) do= theme := $theme.get-or("light")
+reducer unreadable on=watch-theme.err(_, _)       do= theme := "light"
+reducer not-read   on=read-theme.err(_, _)        do= theme := "light"
+```
+
+- 始めたときにある値は届きません。`storage.read` で読みます。
+- 自分のタブで変えた値は届きません。`.item` の `reducer` では保存せず、ユーザーの操作を受けた `reducer` だけで保存すれば、2 つのタブは互いに知らせ合い続けることなく同じ値になります。
+- ほかのタブがキーか、すべての値を消すと、アイテムは `None` です。
+- [取り消す](../language/effects.md#cancel)か、アプリが終了するまで続きます。値が `T` に合わないと、`.err` が起きて終わります。

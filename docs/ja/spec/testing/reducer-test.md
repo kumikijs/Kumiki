@@ -41,19 +41,22 @@ reducer-test ::= 'reducer-test' identifier
                  'given'  '=' '{' (given-part (',' given-part)*)? '}'
                  'expect' '=' '{' (expect-part (',' expect-part)*)? '}'
 
-given-part   ::= 'slots' ':' record | 'event' ':' event | 'mocks' ':' mocks
+given-part   ::= 'slots' ':' record | 'running' ':' '[' (running (',' running)*)? ']'
+               | 'event' ':' event | 'mocks' ':' mocks
 expect-part  ::= 'slots' ':' record | 'effects' ':' '[' (emitted (',' emitted)*)? ']' | 'panic' ':' expr
 
+running      ::= identifier ('(' expr? ')')?
 event        ::= '{' (field (',' field)*)? '}'
 mocks        ::= '{' (identifier ':' mock (',' identifier ':' mock)*)? '}'
-mock         ::= outcome | 'delay' '(' expr ',' outcome ')'
+mock         ::= outcome | 'delay' '(' expr ',' outcome ')' | 'stream' '(' list (',' outcome)? ')'
 outcome      ::= 'ok' '(' expr ')' | 'err' '(' expr ')'
-emitted      ::= identifier ('(' expr? ')')?
+emitted      ::= identifier ('.' 'refetch')? ('(' expr? ')')?
 ```
 
 | 項目 | 意味 |
 |---|---|
 | `given.slots` | 実行前の [`slot` の値](./tests.md#slots) |
+| `given.running` | 実行前から[実行中のリクエスト](./tests.md#running) |
 | `given.event` | `reducer` が受け取る[イベント](./tests.md#event) |
 | `given.mocks` | [`effect` の結果](#mocks) |
 | `expect.slots` | 実行後の `slot` の値 |
@@ -69,6 +72,7 @@ emitted      ::= identifier ('(' expr? ')')?
 | `save` | `save` の発行。渡した値は問わない |
 | `save(todos)` | その値を渡した `save` の発行 |
 | `reload()` | `in=Unit` の `effect` の発行 |
+| `load-user.refetch(1)`、`load-user.refetch` | [`refetch`](../language/effects.md#share) による発行。ほかの書き方とは一致しない |
 
 - 存在しない `effect` は [E0104](../errors/effects.md#e0104) です。
 - `5` のように `effect` の名前でないものは [E0713](../errors/tests.md#e0713) です。
@@ -140,9 +144,12 @@ test load-fills-users =
 | `ok(値)` | 成功する。`Unit` のときは `ok(())` |
 | `err(エラー)` | 失敗する |
 | `delay(300, ok(値))` | `ok(値)` と同じ。テストは待たない |
+| `stream([アイテム, …], ok(()))` | アイテムを順に渡して終わる。`ok(())` の代わりに `err(エラー)` と書くと、渡した後に失敗する |
+| `stream([アイテム, …])` | アイテムを順に渡し、終わらない。テストの終わりでも、`effect` は[実行中](../language/effects.md#running) |
 
 - 名前には、プログラムの `effect` か[標準の `effect`](../stdlib/effects.md) を書きます（[E0104](../errors/effects.md#e0104)）。
 - 値の型は、`effect` の `out=` に合わせます（[E0201](../errors/types.md#e0201)）。
+- `stream(…)` は、`out` が [`Stream`](../http/streams.md) の `effect` にだけ書けます（[E0713](../errors/tests.md#e0713)）。このような `effect` に `ok(())` と書くと、アイテムを渡さずに終わります。
 - `mocks` に書いた `effect` は、`expect.effects` に含めません。そこで比べるのは、`mocks` に無い `effect` だけです。
 - `err` を受け取る `reducer` が無いと、テストは失敗します。[`app.http`](../http/configuration.md) でそのステータスに指定した `reducer` も、結果を受け取ります。
 - `reducer` の実行が 10000 回を超えて続くと、テストは失敗します。

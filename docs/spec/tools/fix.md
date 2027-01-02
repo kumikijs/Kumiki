@@ -38,6 +38,7 @@ A repair that would add an error is not written. A warning is repaired only when
 | W0232 | Adds a branch `-> ()` for each value left out, unless they are more than 8 |
 | W0236 | Adds `decode: Decoder.Json(T)` to the request, or `decode: Decoder.Bytes` when the response is a `Bytes` |
 | W0239 | Puts a body in `{ }`, so that the statement laid out after it is not part of it |
+| W0241 | Writes the name of the header in small letters |
 
 Each code is defined in [Error Codes](../errors/diagnostics.md#codes).
 

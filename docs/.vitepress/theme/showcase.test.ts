@@ -150,6 +150,7 @@ describe("the showcase preview", () => {
       hydrate: true,
       ssrSnapshot: page.snapshot.slots,
       bootstrapEpisode: page.snapshot.bootstrap,
+      enteredEpisodes: page.snapshot.entered,
     });
   });
 
@@ -184,6 +185,7 @@ describe("the showcase preview", () => {
       hydrate: true,
       ssrSnapshot: snapshot.slots,
       bootstrapEpisode: snapshot.bootstrap,
+      enteredEpisodes: snapshot.entered,
     });
   });
 });

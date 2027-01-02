@@ -40,7 +40,7 @@ test replay =
 
 ## E0713 `test-shape-invalid` {#e0713}
 
-テストの一部が、その[種類のテスト](../testing/tests.md)で使える形ではありません。リストではない `effects` や、`ok(値)`、`err(値)`、`delay(ミリ秒, …)` のどれでもないモックなどです。
+テストの一部が、その[種類のテスト](../testing/tests.md)で使える形ではありません。リストではない `effects` や、[決まった形](../testing/reducer-test.md#mocks)でないモックなどです。`stream(…)` は、`out` が `Stream` の `effect` にだけ書けます。
 
 ```kumiki invalid E0713
 slot count : Int = 0

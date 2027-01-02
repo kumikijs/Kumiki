@@ -1,109 +1,25 @@
-import type { AppShape, EffectResult, EffectSpec, EpisodeLogger } from "@kumikijs/runtime";
-import { createEpisodeLogger } from "@kumikijs/runtime";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { bareApp } from "./helpers/app.ts";
-import { mountLogged, SINK_DOWN, throwingLogger } from "./helpers/episode-apps.ts";
+import type { EffectSpec, EpisodeLogger } from "@kumikijs/runtime";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type Answered, mountAnswered, ok, type Request, told } from "./helpers/answered-app.ts";
+import { SINK_DOWN, throwingLogger } from "./helpers/episode-apps.ts";
 
 const WAIT = 100;
 
-type Request = { input: unknown; signal: AbortSignal; answer: (result: EffectResult) => void };
-
-type Mounted = {
-  /** Emits `work` with `input`. */
-  work: (input: string) => void;
-  /** Emits a cancel of the request that the emit of `input` names. */
-  cancel: (input: string) => void;
-  /** Lets `ms` pass. */
-  pass: (ms: number) => Promise<unknown>;
-  /** The requests launched, in order. */
-  requests: Request[];
-  /** What the result reducers of `work` were handed, in order. */
-  results: string[];
-  logger: EpisodeLogger;
-};
-
-/** What a test handed the reducer it dispatched. */
-const inputOf = ({ $el }: Record<string, unknown>): string => ($el as { input: string }).input;
-
-/** An app whose `work`, of `cap`, is debounced, and answers when the test says so. */
-function mountDebounced(
+/** An app whose `work`, of `cap`, is debounced. */
+const mountDebounced = (
   cap: string,
   effect: Partial<EffectSpec> = {},
-  logger = createEpisodeLogger(),
-): Mounted {
-  const requests: Request[] = [];
-  const results: string[] = [];
-  const invoke: EffectSpec["invoke"] = (input, _caps, signal) =>
-    new Promise((answer) => requests.push({ input, signal: signal as AbortSignal, answer }));
-  const app: AppShape = bareApp({
-    caps: [cap, "http.cancel"],
-    effects: {
-      work: { name: "work", cap, policy: { kind: "debounce", ms: WAIT }, invoke, ...effect },
-      cancel: {
-        name: "cancel",
-        cap: "http.cancel",
-        invoke: async () => ({ kind: "ok", value: null }),
-      },
-    },
-    reducers: [
-      {
-        name: "go",
-        event: { kind: "ui", ev: "click" },
-        apply: (_live, payload) => ({
-          slots: {},
-          emits: [{ effect: "work", args: [inputOf(payload)], id: `work#${inputOf(payload)}` }],
-        }),
-      },
-      {
-        name: "stop",
-        event: { kind: "ui", ev: "click" },
-        apply: (_live, payload) => ({
-          slots: {},
-          emits: [{ effect: "cancel", args: [`work#${inputOf(payload)}`] }],
-        }),
-      },
-      ...(["ok", "err"] as const).map((outcome) => ({
-        name: `on-${outcome}`,
-        event: { kind: "effect" as const, effect: "work", outcome },
-        apply: (_live: unknown, { $1, $2 }: Record<string, unknown>) => {
-          results.push(`${String($2)} ${outcome} ${String($1)}`);
-          return { slots: {}, emits: [] };
-        },
-      })),
-    ],
-    root: () => ({ kind: "column", children: [] }),
-  });
-  const { dispatch, dispose } = mountLogged(app, logger);
-  onTestFinished(dispose);
-  return {
-    work: (input) => dispatch("go", { input }),
-    cancel: (input) => dispatch("stop", { input }),
-    pass: (ms) => vi.advanceTimersByTimeAsync(ms),
-    requests,
-    results,
-    logger,
-  };
-}
-
-const ok = (value: string): EffectResult => ({ kind: "ok", value });
+  logger?: EpisodeLogger,
+): Answered => mountAnswered(cap, { policy: { kind: "debounce", ms: WAIT }, ...effect }, logger);
 
 /** The app with a request for "a" that runs, and "b" launched after it. */
-async function overtaken(...args: Parameters<typeof mountDebounced>): Promise<Mounted> {
+async function overtaken(...args: Parameters<typeof mountDebounced>): Promise<Answered> {
   const mounted = mountDebounced(...args);
   mounted.work("a");
   await mounted.pass(WAIT);
   mounted.work("b");
   await mounted.pass(WAIT);
   return mounted;
-}
-
-/** The kinds of the steps the episode that emitted `input` holds past its reducer, and its status. */
-function told(logger: EpisodeLogger, input: string): unknown {
-  const episode = logger
-    .list()
-    .find((ep) => ep.steps.some((s) => s.kind === "effect-start" && s.args === input));
-  const steps = episode?.steps.map((s) => s.kind).filter((kind) => kind.startsWith("effect-"));
-  return { steps, status: episode?.status };
 }
 
 beforeEach(() => {
@@ -121,6 +37,8 @@ describe.each([
   "indexed.read",
   "clipboard.read",
   "geo.read",
+  "storage.watch",
+  "socket.connect",
 ])("a debounced %s that launches while an older one runs", (cap) => {
   it("aborts the older one, whose result reaches no reducer", async () => {
     const { requests, results, pass } = await overtaken(cap);
@@ -216,7 +134,7 @@ describe("a debounced read that a newer emit overtakes", () => {
   });
 
   describe("after the program cancelled it, before it answered", () => {
-    async function cancelledThenOvertaken(): Promise<Mounted> {
+    async function cancelledThenOvertaken(): Promise<Answered> {
       const mounted = mountDebounced("geo.read");
       mounted.work("a");
       await mounted.pass(WAIT);
@@ -226,27 +144,15 @@ describe("a debounced read that a newer emit overtakes", () => {
       return mounted;
     }
 
-    it("tells its .err reducer what it answers, as any cancelled request does", async () => {
-      const { requests, results, logger, pass } = await cancelledThenOvertaken();
-      requests[0]?.answer({ kind: "err", value: "aborted" });
-      requests[1]?.answer(ok("new"));
-      await pass(0);
-      expect(results).toEqual(["a err aborted", "b ok new"]);
-      expect(told(logger, "a")).toEqual({
-        steps: ["effect-start", "effect-end"],
-        status: "completed",
-      });
-    });
-
-    it("tells no reducer an answer that is not the newer one's", async () => {
+    it("has told its .err reducer so, and nothing it answers later", async () => {
       const { requests, results, logger, pass } = await cancelledThenOvertaken();
       requests[1]?.answer(ok("new"));
       await pass(0);
       requests[0]?.answer(ok("old"));
       await pass(0);
-      expect(results).toEqual(["b ok new"]);
+      expect(results).toEqual(["a err aborted", "b ok new"]);
       expect(told(logger, "a")).toEqual({
-        steps: ["effect-start", "effect-cancel"],
+        steps: ["effect-start", "effect-end"],
         status: "completed",
       });
     });

@@ -50,6 +50,7 @@ app Todos
 | Any other move to the same path, even to the same URL | `route.enter` |
 | The app opens | `app.start`, then `route.enter` |
 
+- With [rendering on a server](../runtime/ssr.md#server), the `route.enter` of the page happens on the server, before `app.start`.
 - With [nested routes](./nested.md), `route.enter` happens for the parent and then the child, and `route.leave` for the child and then the parent.
 - Reducers on the same event run in the order they are written.
 - When one of them emits `navigate` or `navigate-replace`, that move begins and the reducers after it do not run.

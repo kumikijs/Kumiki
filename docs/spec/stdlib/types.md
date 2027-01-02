@@ -34,7 +34,7 @@ An `EffectId` stands for one request that was emitted. It is used for [cancellin
 
 - `EffectId.none` stands for no request. It serves as the initial value of a `slot`.
 - It can only be compared with `==` and `!=`, kept in a `slot` and passed to an `effect`. Showing it as text or computing with it is [E0204](../errors/types.md#e0204).
-- An effect with `policy=latest` gives the same `EffectId` however often it is emitted, which stands for the request running now. One with `latest-per-key` gives the same one for the same key.
+- An effect with `policy=latest` or `skip-while-running` gives the same `EffectId` however often it is emitted, which stands for the request running now. One with `latest-per-key` or `share` gives the same one for the same key.
 
 ## 2.1.2 Types That Take Types {#generics}
 
@@ -49,6 +49,8 @@ An `EffectId` stands for one request that was emitted. It is used for [cancellin
 
 Their methods are defined in [Collections](./collections.md).
 
+`Stream(T, E)` is the type of no value. It is written in the `out` of an `effect` that [answers in parts](../http/streams.md), and nowhere else ([E0252](../errors/types.md#e0252)).
+
 The key of a `Map` and the element of a `Set` cannot contain a `Decoder` ([E0204](../errors/types.md#e0204)).
 
 ## 2.1.3 Types for a Purpose {#domain}
@@ -61,13 +63,16 @@ The standard library defines these types.
 | `Url` | `nominal Text where url` | — |
 | `Email` | `nominal Text where email` | — |
 | `Uuid` | `nominal Text where uuid` | [IDs](./functions.md#fresh) |
-| `Route` | `{path: Text, pattern: Text, params: Map(Text, Text), query: Map(Text, Text), hash: Option(Text)}` | [The current route](../routing/routes.md#route) |
+| `Route` | `{path: Text, pattern: Text, params: Map(Text, Text), query: Map(Text, Text), query-all: Map(Text, List(Text)), hash: Option(Text)}` | [The current route](../routing/routes.md#route) |
 | `HttpStatus` | `nominal Int where between(0, 599)` | [HTTP errors](../http/requests.md#http-error) |
-| `HttpError` | `{status: HttpStatus, message: Text, body: Option(Text)}` | [HTTP errors](../http/requests.md#http-error) |
+| `HttpError` | `{status: HttpStatus, message: Text, body: Option(Text), headers: Map(Text, Text)}` | [HTTP errors](../http/requests.md#http-error) |
+| `HttpResponse(T)` | `{status: HttpStatus, headers: Map(Text, Text), body: T}` | [The status and the headers](../http/requests.md#response) |
+| `ServerEvent(T)` | `{event: Text, id: Text, data: T}` | [An event from a server](../http/streams.md#server-event) |
+| `SocketError` | `{code: Int, message: Text}` | [Errors of a WebSocket](../http/streams.md#socket-error) |
 | `HttpBody(T)` | `Json(T) \| Form(Map(Text, Text)) \| Multipart(Map(Text, FormValue)) \| Text(Text) \| Bytes(Bytes) \| Empty` | [The body of a request](../http/requests.md#body) |
 | `FormValue` | `TextV(Text) \| NumberV(Float) \| BoolV(Bool) \| FileV(File)` | [The body of a request](../http/requests.md#body) |
 | `FormData` | `Map(Text, FormValue)` | [The body of a request](../http/requests.md#body) |
-| `Decoder` | One of `Decoder.Json(T)`, `Decoder.Text`, `Decoder.Bytes` and `Decoder.None` | [Reading a response](../http/requests.md#decode) |
+| `Decoder` | One of `Decoder.Json(T)`, `Decoder.Text`, `Decoder.Bytes`, `Decoder.None`, `Decoder.Response(…)` and `Decoder.Event(…)` | [Reading a response](../http/requests.md#decode) |
 | `IndexRange(K)` | `{lower: Option(K), upper: Option(K), lowerOpen: Bool, upperOpen: Bool}` | [Queries of IndexedDB](../http/storage.md#indexed-db) |
 | `PanicInfo` | `{message: Text, location: Text, category: Text, cause: Option(Text), episode-id: Option(Text)}` | [Information on an error](../lifecycle/errors.md#app-error) |
 | `RouteErrorInfo` | The fields of `PanicInfo` and `pattern: Text` | [Errors of a page](../lifecycle/errors.md#route-error) |

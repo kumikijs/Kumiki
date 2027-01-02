@@ -8,6 +8,7 @@ import {
   type MountHandle,
   type MountOptions,
 } from "./core.ts";
+import type { Episode } from "./episode.ts";
 import { tellLostFocus, tellMissingParts } from "./missing-parts.ts";
 import type { RenderToStringResult } from "./ssr.ts";
 
@@ -45,12 +46,37 @@ export function mountWith(
 }
 
 /** `options` for a mount that takes over the markup `rendered` was served with. */
-export function hydratedWith(rendered: Rendered, options: MountOptions): MountOptions {
-  if (rendered?.snapshot?.kumiki !== 1) return { ...options, served: true };
+export function hydratedWith(
+  app: AppShape,
+  rendered: Rendered,
+  options: MountOptions,
+): MountOptions {
+  if (rendered?.snapshot?.kumiki !== 2) return { ...options, served: true };
   return {
     ...options,
     ssrSnapshot: rendered.snapshot.slots,
-    bootstrapEpisode: rendered.bootstrapEpisode,
+    bootstrapEpisode: withChecks(app, rendered.bootstrapEpisode),
+    enteredEpisodes: rendered.snapshot.entered?.map((ep) => withChecks(app, ep)),
     hydrate: true,
   };
+}
+
+/** `ep` with the checks of `app` back where the server took them out of what it left to the page. */
+function withChecks(app: AppShape, ep: Episode): Episode {
+  if (!ep.deferred?.some((emit) => emit.checks)) return ep;
+  const deferred = ep.deferred.map(({ checks = [], ...emit }) => ({
+    ...emit,
+    args: checks.reduce<unknown[]>(
+      // A name stands in for a check the app does not have, and is refused as no decoder.
+      (args, { at, name }) => put(args, at, app.decoders?.[name] ?? name) as unknown[],
+      emit.args,
+    ),
+  }));
+  return { ...ep, deferred };
+}
+
+function put(held: unknown, [key, ...rest]: readonly string[], value: unknown): unknown {
+  if (key === undefined) return value;
+  const copy = Array.isArray(held) ? [...held] : { ...(held as object) };
+  return Object.assign(copy, { [key]: put((copy as Record<string, unknown>)[key], rest, value) });
 }

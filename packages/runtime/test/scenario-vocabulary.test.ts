@@ -191,6 +191,17 @@ describe("validating a scenario's scripted effect results", () => {
     ["an effect with no scripts", { effects: { load: [] } }],
     ["no effects at all", { effects: {} }],
     ["a default result", { defaultEffect: { outcome: "err", value: "down" } }],
+    [
+      "the items of a stream, which then ends or stays open",
+      {
+        effects: {
+          chat: [
+            { items: [{ value: "Hel" }, { value: "lo", after: 50 }], outcome: "ok" },
+            { items: [] },
+          ],
+        },
+      },
+    ],
   ])("accepts %s", (_, doc) => {
     expect(scripted(doc)).toEqual([]);
   });
@@ -223,7 +234,40 @@ describe("validating a scenario's scripted effect results", () => {
     [
       "a key a script does not have",
       { effects: { load: [{ outcome: "ok", vaule: 1 }] } },
-      ['effects.load[0]: unknown key "vaule" (outcome, value) — did you mean "value"?'],
+      [
+        'effects.load[0]: unknown key "vaule" (outcome, value, after, items) — did you mean "value"?',
+      ],
+    ],
+    [
+      "items that are not a list",
+      { effects: { chat: [{ items: "Hel" }] } },
+      ['effects.chat[0].items must be a list of {value}, not "Hel"'],
+    ],
+    [
+      "items with no value, another key, or a wait that is none",
+      {
+        effects: {
+          chat: [
+            { items: ["Hel", { valeu: 1 }, { value: 1, outcome: "ok" }, { value: 1, after: -1 }] },
+          ],
+        },
+      },
+      [
+        'effects.chat[0].items[0] must be an item {value}, not "Hel"',
+        'effects.chat[0].items[1] must be an item {value}, not {"valeu":1}',
+        'effects.chat[0].items[2]: unknown key "outcome" (value, after)',
+        "effects.chat[0].items[3].after needs a duration in milliseconds, 0 to 60000, not -1",
+      ],
+    ],
+    [
+      "the value of an end that does not say which it is",
+      { effects: { chat: [{ items: [], value: "down" }] } },
+      ['effects.chat[0].outcome must be "ok" or "err"; it is missing'],
+    ],
+    [
+      "items of the default, which answers every effect",
+      { defaultEffect: { outcome: "ok", items: [] } },
+      ['defaultEffect: unknown key "items" (outcome, value, after)'],
     ],
     [
       "a script that is text",
@@ -271,7 +315,17 @@ describe("validating a scenario's scripted effect results", () => {
     [
       "a default with a key a script does not have",
       { defaultEffect: { outcome: "ok", delay: 50 } },
-      ['defaultEffect: unknown key "delay" (outcome, value)'],
+      ['defaultEffect: unknown key "delay" (outcome, value, after)'],
+    ],
+    [
+      "a script that takes longer than a step may wait",
+      { effects: { load: [{ outcome: "ok", after: 60_001 }] } },
+      ["effects.load[0].after needs a duration in milliseconds, 0 to 60000, not 60001"],
+    ],
+    [
+      "a script that takes a time that is no number",
+      { effects: { load: [{ outcome: "ok", after: "1s" }] } },
+      ['effects.load[0].after needs a duration in milliseconds, 0 to 60000, not "1s"'],
     ],
     [
       "a default that is not a script",
@@ -325,7 +379,7 @@ describe("validating a scenario's scripted effect results", () => {
     });
     expect(problems).toEqual([
       'unknown scenario key "stpes" (steps, effects, defaultEffect) — did you mean "steps"?',
-      'effects.a[0]: unknown key "extra" (outcome, value)',
+      'effects.a[0]: unknown key "extra" (outcome, value, after, items)',
       'effects.a[0].outcome must be "ok" or "err", not "no"',
       'effects.b[0].outcome must be "ok" or "err"; it is missing',
       'defaultEffect.outcome must be "ok" or "err", not "maybe"',
@@ -340,12 +394,21 @@ describe("validating a scenario's scripted effect results", () => {
         effects: { sav: [{ outcome: "fail" }], save: [{ outcome: "ok" }], purge: [] },
       },
       "headless",
-      ["load", "save"],
+      { load: {}, save: {} },
     );
     expect(problems).toEqual([
       'effects.sav: the app has no effect named "sav" — did you mean "save"?',
       'effects.sav[0].outcome must be "ok" or "err", not "fail"',
       'effects.purge: the app has no effect named "purge"',
+    ]);
+  });
+
+  it("reports the items of an effect that answers once", () => {
+    const script = { effects: { load: [{ items: [] }], chat: [{ items: [] }] } };
+    const effects = { load: {}, chat: { stream: true as const } };
+    const steps = [{ expect: { noErrors: true } }];
+    expect(validateScenario({ steps, ...script }, "headless", effects)).toEqual([
+      'effects.load[0].items: "load" answers once, and only an effect with out=Stream(T, E) has items',
     ]);
   });
 

@@ -11,8 +11,10 @@
 | `http.get` `http.post` `http.put` `http.patch` `http.delete` | HTTP リクエストを送る | [HTTP リクエスト](../http/requests.md) |
 | `http.cancel` | リクエストを取り消す | [リクエストの取り消し](../language/effects.md#cancel) |
 | `storage.read` `storage.write` | `localStorage` を読み書きする | [保存](../http/storage.md) |
+| `storage.watch` | ほかのタブが `localStorage` に書いた値を受け取る | [ほかのタブでの変更](../http/storage.md#watch) |
 | `session.read` `session.write` | `sessionStorage` を読み書きする | [保存](../http/storage.md) |
 | `indexed.read` `indexed.write` `indexed.delete` | IndexedDB を読み書きする | [IndexedDB](../http/storage.md#indexed-db) |
+| `socket.connect` `socket.send` | WebSocket を開く、そこに送る | [WebSocket](../http/streams.md#socket) |
 | `nav.push` `nav.replace` `nav.back` | ページを移動する | [そのほかのリクエスト](#requests) |
 | `notification.show` | 通知を表示する | [そのほかのリクエスト](#requests) |
 | `log.write` | コンソールに出力する | [そのほかのリクエスト](#requests) |
@@ -22,7 +24,6 @@
 | `clipboard.read` | クリップボードを読む | [実装が必要](#providers) |
 | `crypto.random` `crypto.hash` | 乱数、ハッシュ | [実装が必要](#providers) |
 | `media.camera` `media.microphone` | カメラ、マイク | [実装が必要](#providers) |
-| `socket.connect` `socket.send` | WebSocket | [実装が必要](#providers) |
 
 <!-- capabilities:end -->
 
@@ -123,9 +124,37 @@ mount(App, document.getElementById("root")!, {
 |---|---|
 | 1 つ目の引数 | リクエスト。`map-request` の値か、`in` の値 |
 | 2 つ目の引数 | `mount` したアプリのケイパビリティ |
-| 3 つ目の引数 | `AbortSignal`。リクエストが取り消されると中断の通知が届く |
+| 3 つ目の引数 | `AbortSignal`。リクエストが取り消されるか、新しいリクエストに置き換わると、中断の通知が届く。その後に返した結果は使わない |
+| 4 つ目の引数 | [アイテム](../http/streams.md)を 1 つ渡す関数。`out` が `Stream` の `effect` で使う。結果を返すと、ストリームは終わる |
 | 戻り値 | `{kind: "ok", value}` か `{kind: "err", value}`。`Promise` でもよい |
 
-- `.ok` と `.err` のイベントには、`value` がそのまま届きます。
-- 例外を投げると、`{message: エラーの文}` の `.err` になります。`storage.*`、`session.*`、`indexed.*` では `Text` になります。
+- `.item`、`.ok`、`.err` のイベントには、値がそのまま届きます。
+- 4 つ目の引数は、結果の `Promise` が決まるまで何度でも呼べます。`out` が `Result` の `effect` で呼ぶと、失敗になります。
+- 例外を投げると、`{message: エラーの文}` の `.err` になります。`storage.*`、`session.*`、`indexed.*` では `Text` に、`socket.*` ではコードが `0` の [`SocketError`](../http/streams.md#socket-error) に、`http.*` では状態コードが `0` の [`HttpError`](../http/requests.md#http-error) になります。
+- 何度も結果を渡す実装は、`Promise` を決めないままでもかまいません。リクエストが取り消されるか、アプリが終了するまで続きます。
 - `providers` に標準のケイパビリティを渡すと、組み込みの処理の代わりに使われます。`notification.show` を渡すと、`toast` の表示を置き換えられます。`confirm` は置き換えられません。
+
+### 何度も結果を渡す {#provider-items}
+
+ページの側で起きた変化をアプリに伝えるには、変化のたびに 4 つ目の引数を呼びます。
+
+```kumiki fragment
+type Cart = {items: Int, total: Int}
+
+slot cart : Cart = {items: 0, total: 0}
+
+effect follow-cart cap=shop.cart in=Unit out=Stream(Cart, {message: Text})
+
+reducer changed on=follow-cart.item($cart, _) do= cart := $cart
+```
+
+```ts
+const providers = {
+  "shop.cart": (_request, _caps, signal, item) =>
+    new Promise(() => {
+      item(store.cart);
+      const stop = store.subscribe(() => item(store.cart));
+      signal.addEventListener("abort", stop);
+    }),
+};
+```

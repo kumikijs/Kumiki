@@ -38,7 +38,7 @@ describe("generateDts output compiles", () => {
       slot s : Provider = {a: 1}
       ${APP_TAIL}
     `);
-    expect(gen).toContain("export type KumikiProvider<In, Ok, Err> = (");
+    expect(gen).toContain("export type KumikiProvider<In, Ok, Err, Item = never> = (");
     expect(gen).toContain("export interface KumikiSlots {");
     expect(gen).toContain("export type KumikiProviders = {");
     expect(gen).toContain("export type Provider = { a: number };");
@@ -203,6 +203,32 @@ describe("the standard library's Route", () => {
     expect(gen).toContain("pattern: string");
     expect(gen).toContain('hash: { _tag: "Some"; _0: string } | { _tag: "None" }');
     expect(tscDiagnostics(gen)).toEqual([]);
+  });
+});
+
+describe("the provider of a stream", () => {
+  const gen = dtsOf(`
+    effect watch cap=presence.watch in={room: Text} out=Stream({id: Text}, {message: Text})
+    tile App = column(text("x"))
+    app A caps=[presence.watch] routes={"/" -> App, "/404" -> App} init=[]
+  `);
+  const handing = (item: string): string => `${gen}
+export const providers: KumikiProviders = {
+  "presence.watch": async ({ room }, _caps, signal, item) => {
+    item(${item});
+    return signal.aborted ? { kind: "err", value: { message: room } } : { kind: "ok", value: null };
+  },
+};
+`;
+
+  it("is given what hands over an item", () => {
+    expect(tscDiagnostics(handing("{ id: room }"))).toEqual([]);
+  });
+
+  it("is refused an item of another type", () => {
+    expect(tscDiagnostics(handing("room"))).toEqual([
+      expect.stringContaining("is not assignable to parameter of type '{ id: string; }'"),
+    ]);
   });
 });
 

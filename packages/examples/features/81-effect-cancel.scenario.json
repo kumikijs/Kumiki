@@ -1,0 +1,69 @@
+{
+  "effects": {
+    "search": [
+      {
+        "outcome": "ok",
+        "value": "kumiki, kumiki-cli",
+        "after": 5000
+      },
+      {
+        "outcome": "ok",
+        "value": "kumiki-runtime"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "label": "Cancel with nothing to cancel does nothing",
+      "do": {
+        "clickText": "Cancel"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "result": "idle"
+        }
+      }
+    },
+    {
+      "label": "typing sends a request, which a slow server holds",
+      "do": {
+        "fill": "[aria-label=Search]",
+        "value": "kumiki"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "query": "kumiki",
+          "result": "searching"
+        }
+      }
+    },
+    {
+      "label": "Cancel ends it at once: its .err fires with aborted",
+      "do": {
+        "clickText": "Cancel"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "result": "cancelled",
+          "searchEffectId": ""
+        }
+      }
+    },
+    {
+      "label": "the next request is answered",
+      "do": {
+        "fill": "[aria-label=Search]",
+        "value": "kumiki-r"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "result": "kumiki-runtime"
+        }
+      }
+    }
+  ]
+}

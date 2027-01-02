@@ -1,4 +1,5 @@
 import { nearestName } from "@kumikijs/runtime/text-distance";
+import { isStream } from "../answers.ts";
 import { assignable, isOpaque, recordFieldType, typeToString, unaliasType } from "../assignable.ts";
 import type { EffectDef, Expr, Pos, TypeExpr } from "../ast.ts";
 import {
@@ -16,6 +17,13 @@ import { declareFolds } from "./fold-place.ts";
 import { inferType, isPrimNamed } from "./infer.ts";
 import { checkRequestTarget } from "./path-params.ts";
 import { armScope, matchedType } from "./patterns.ts";
+
+/** The schema of a request of `eff` whose literal names `names`. */
+const schemaOf = (
+  eff: EffectDef,
+  names: readonly string[],
+  sym: SymbolTable,
+): RequestSchema | undefined => requestSchema(eff.cap, names, isStream(eff, sym));
 
 type FieldType = (TypeExpr & { kind: "TypeRecord" })["fields"][number];
 export type Named = { readonly name: string; readonly pos: Pos; readonly value: Expr };
@@ -181,7 +189,7 @@ function checkRequestType(
   const known = unaliasType(type, sym);
   const held = known?.kind === "TypeRecord" ? known.fields : [];
   const names = held.map((f) => f.name);
-  const schema = requestSchema(eff.cap, names);
+  const schema = schemaOf(eff, names, sym);
   if (!schema) return;
   const missing = lacking(schema, names, sym);
   if (missing.length > 0 && !mayHoldFields(known, schema.fields, sym)) {
@@ -200,9 +208,10 @@ function checkRequestType(
 /** To be called before `e`, the `map-request` of `eff`, is checked itself. */
 export function declareRequestFolds(e: Expr, eff: EffectDef, sym: SymbolTable, ctx: Ctx): void {
   forEachLiteral(e, sym, ctx, (named) => {
-    const schema = requestSchema(
-      eff.cap,
+    const schema = schemaOf(
+      eff,
       named.map((n) => n.name),
+      sym,
     );
     for (const { name, value } of named) {
       const field = schema?.fields.find((f) => f.name === name);
@@ -296,7 +305,7 @@ function checkRequestLiteral(
   ctx: Ctx,
 ): void {
   const written = named.map((n) => n.name);
-  const schema = requestSchema(eff.cap, written);
+  const schema = schemaOf(eff, written, sym);
   if (!schema) return;
   checkRequestTarget(eff.name, eff.cap, named, sym, errors);
   let unknown = false;
@@ -333,10 +342,9 @@ export function checkEmittedRequest(
   if (requestSchema(cap, []) === undefined) return;
   forEachLiteral(arg, sym, ctx, (named) => {
     checkRequestTarget(effect, cap, named, sym, errors);
-    const schema = requestSchema(
-      cap,
-      named.map((n) => n.name),
-    );
+    const names = named.map((n) => n.name);
+    const eff = sym.effects.get(effect);
+    const schema = eff ? schemaOf(eff, names, sym) : requestSchema(cap, names);
     for (const { name, value } of named) {
       const field = schema?.fields.find((f) => f.name === name);
       if (field) refuseCalls(field, value, errors, "E0202");

@@ -25,6 +25,11 @@
           "note": "https://example.com/ Error: \"https://example.com\" is outside this app; add external: true to follow it"
         }
       }
+    },
+    {
+      "label": "and the query it was going with, as a route has it",
+      "do": { "click": "#search" },
+      "expect": { "noErrors": true, "state": { "note": "tea b of a,b" } }
     }
   ]
 }

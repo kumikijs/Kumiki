@@ -1,7 +1,9 @@
 import { isKeyChord, readKeyChord } from "@kumikijs/runtime/key-chord";
 import type { Expr, Lvalue, ReducerDef, Statement } from "../ast.ts";
 import { BUILTIN_EFFECTS } from "../capabilities.ts";
+import { handedOver } from "../handed-over.ts";
 import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
+import { takesVolatile } from "../takes-volatile.ts";
 import { eachStatement, walkStatements } from "../typecheck/expr-walk.ts";
 import {
   bindRef,
@@ -17,7 +19,7 @@ import { backToPlaceJs, jsOfExpr, matchStmtJs, reducerEmitJs, slotReadJs } from 
 import { placeOfLvalue, slotsFilledInLoops } from "./in-place.ts";
 import { lvalueRootName, lvalueSteps } from "./lvalue.ts";
 import { type PathStep, segmentJs } from "./path-segment.ts";
-import { takesVolatile } from "./volatile-tiles.ts";
+import { isVolatileSlot } from "./volatile-tiles.ts";
 import { writtenPlaces } from "./written-places.ts";
 
 /** The variable that knows which containers in the slots it fills are copies a reducer's run made. */
@@ -32,8 +34,8 @@ function slotWriteJs(slot: string, valueJs: string, gen: GenCtx, own?: string): 
 
 export function genReducer(r: ReducerDef, gen: GenCtx): string {
   const locals = new Set<string>(RESERVED_BIND_NAMES.keys());
-  if (r.on.kind === "EffectEvent")
-    for (const b of r.on.binds) if (b.name !== "_") locals.add(b.name);
+  const binds = handedOver(r.on)?.binds ?? [];
+  for (const b of binds) if (b.name !== "_") locals.add(b.name);
   const ctx = makeEvalCtx(gen, locals, writtenSlots(r.do));
   const filled = slotsFilledInLoops(r.do);
   if (filled.size > 0) {
@@ -64,15 +66,11 @@ export function genReducer(r: ReducerDef, gen: GenCtx): string {
   stmtLines.push(`const _rejected = [];`);
   if (ctx.written.size > 0) stmtLines.push(`const _written = [];`);
   if (ctx.owners) stmtLines.push(`const ${OWN} = _s.owned();`);
-  // bind payload positional args. For effect events, $1, $2, etc. are payload props.
-  if (r.on.kind === "EffectEvent") {
-    for (let i = 0; i < r.on.binds.length; i++) {
-      const name = r.on.binds[i]!.name;
-      if (name === "_") continue;
-      const read = `_payload[${JSON.stringify(`$${i + 1}`)}]`;
-      const value = i === 1 ? wholeInputJs(r.on.effect, read) : read;
-      stmtLines.push(`const ${bindRef(ctx, name)} = ${value};`);
-    }
+  for (const [i, { name }] of binds.entries()) {
+    if (name === "_") continue;
+    const read = `_payload[${JSON.stringify(`$${i + 1}`)}]`;
+    const value = r.on.kind === "EffectEvent" && i === 1 ? wholeInputJs(r.on.effect, read) : read;
+    stmtLines.push(`const ${bindRef(ctx, name)} = ${value};`);
   }
   const read = reservedReads(r.do);
   for (const [name, seed] of RESERVED_BIND_NAMES) {
@@ -90,7 +88,7 @@ export function genReducer(r: ReducerDef, gen: GenCtx): string {
     name: ${JSON.stringify(r.name)},
     selector: ${selectorJs},
     event: ${eventJs},
-${takesVolatile(r, gen) ? "    takesVolatile: true,\n" : ""}    apply: (_slotsLive, _payload) => {
+${takesVolatile(r, (slot) => isVolatileSlot(slot, gen)) ? "    takesVolatile: true,\n" : ""}    apply: (_slotsLive, _payload) => {
       ${stmtLines.join("\n      ")}
     },
   },`;
@@ -119,9 +117,17 @@ function wholeInputJs(effect: string, input: string): string {
   const defaults = Object.entries(BUILTIN_EFFECTS.get(effect)?.defaults ?? {});
   if (defaults.length === 0) return input;
   const fields = defaults.map(([name, js]) => `${name}: ${js}`).join(", ");
+  const whole = `((_in) => _in && { ${fields}, ..._in })`;
+  const read = BUILTIN_EFFECTS.get(effect)?.defaults.query ? AS_QUERY_READ : "";
   // A reducer called by its name has no input, and a read of one it lacks is still its error.
-  return `((_in) => _in && { ${fields}, ..._in })(${input})`;
+  return `${read}(${whole}(${input}))`;
 }
+
+/** Gives a target the two fields that a `Route` has for its query, where a key may hold a list. */
+const AS_QUERY_READ =
+  "((_to) => { if (!_to) return _to; " +
+  "const _all = Object.entries(_to.query).map(([k, v]) => [k, [v].flat()]).filter(([, v]) => v.length > 0); " +
+  'return { ..._to, query: Object.fromEntries(_all.map(([k, v]) => [k, v.at(-1)])), "query-all": Object.fromEntries(_all) }; })';
 
 export function genStatement(s: Statement, ctx: EvalCtx, matchDepth = 0): string {
   if (s.kind === "ForStmt") {
@@ -162,7 +168,7 @@ export function genStatement(s: Statement, ctx: EvalCtx, matchDepth = 0): string
     return `const ${declareBind(ctx, s.name)} = ${rhs};`;
   }
   if (s.kind === "Emit") {
-    const { binds, record } = reducerEmitJs(s.effect, s.args, ctx);
+    const { binds, record } = reducerEmitJs(s, ctx);
     return `{ ${binds}_emits.push(${record}); }`;
   }
   if (s.kind === "StopTimer") {

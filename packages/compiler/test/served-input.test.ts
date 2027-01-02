@@ -21,7 +21,8 @@ const program = ({
   init = 'hello({name: "Ann", token: "s3cret"})',
   http = "",
 }: Parts = {}): string => {
-  const caps = new Set(["http.get", "http.post", "log.write", effect.match(/cap=(\S+)/)?.[1]]);
+  const used = `${effect}\n${defs}`.matchAll(/cap=(\S+)/g);
+  const caps = new Set(["http.get", "http.post", "log.write", ...[...used].map(([, cap]) => cap)]);
   return `${TYPES}
 slot said : Text = ""
 effect load cap=http.get in=Unit out=Result(User, HttpError)
@@ -59,7 +60,7 @@ describe("an input a server render serves with what no one reads", () => {
     const [warning, ...more] = warningsOf();
     expect(more).toEqual([]);
     expect(warning).toMatchObject({ kind: "unread-input-served", severity: "warning" });
-    expect(warning?.message).toContain('Effect "hello"');
+    expect(warning?.message).toContain('effect "hello"');
     expect(warning?.message).toContain("nothing reads $1.token.");
     expect(warning?.message).toContain("Leave it out of in=");
     expect(warning && textAt(program(), warning.pos)).toMatch(/^User out=/);
@@ -70,7 +71,9 @@ describe("an input a server render serves with what no one reads", () => {
     ["nav.replace", "Unit", "{path: $1.name}"],
     ["log.write", "Unit", "{who: $1.name}"],
     ["clipboard.write", "Result(Unit, {message: Text})", "$1.name"],
-  ])("is one on %s, which only a page answers", (cap, out, request) => {
+    ["session.write", "Result(Unit, Text)", '{key: "k", value: $1.name}'],
+    ["analytics.send", "Unit", "{who: $1.name}"],
+  ])("is one on %s, which a server render leaves to the page", (cap, out, request) => {
     const effect = `cap=${cap} in=User out=${out} map-request=${request}`;
     expect(unreadOf({ effect })).toEqual([["$1.token"]]);
   });
@@ -80,6 +83,19 @@ describe("an input a server render serves with what no one reads", () => {
       "cap=http.post in=User out=Result(Unit, HttpError) " +
       'map-request={url: "/hello", body: Json({name: $1.name})}';
     expect(unreadOf({ effect })).toEqual([]);
+  });
+
+  it.each([
+    ["answer", "$user.name", [["$1.token"]]],
+    ["input", "$sent.name", [["$1.token"]]],
+  ])("is one on a request whose reducer puts the %s in a volatile slot", (_, value, unread) => {
+    const effect =
+      "cap=http.post in=User out=Result(User, HttpError) " +
+      'map-request={url: "/hello", body: Json({name: $1.name}), decode: Decoder.Json(User)}';
+    const defs = (modifier: string) => `slot kept : Text ${modifier}= ""
+reducer greeted on=hello.ok($user, $sent) do= kept := ${value}`;
+    expect(unreadOf({ effect, defs: defs("volatile ") })).toEqual(unread);
+    expect(unreadOf({ effect, defs: defs("") })).toEqual([]);
   });
 
   it("is none without a map-request, where the input is the request", () => {
@@ -218,6 +234,31 @@ reducer missed on=more.err(_, _) do= ${emits}`,
         http: "{on-401: refused}",
         defs: `effect other cap=http.get in=Unit out=Result(User, HttpError) map-request={url: "/o", decode: Decoder.Json(User)}
 reducer refused on=other.err(_, _) do= ${emits}`,
+      },
+    ],
+    [
+      "a reducer on a route it enters",
+      "a warning",
+      { init: "", defs: `reducer entered on=route.enter("/") do= ${emits}` },
+    ],
+    [
+      "a reducer of a request such a reducer sent",
+      "a warning",
+      {
+        init: "",
+        defs: `reducer entered on=route.enter("/") do= emit load()
+reducer loaded on=load.ok($user, _) do= emit hello($user)`,
+      },
+    ],
+    ["a route left", "none", { init: "", defs: `reducer gone on=route.leave("/") do= ${emits}` }],
+    ["the app's start", "none", { init: "", defs: `reducer up on=app.start do= ${emits}` }],
+    [
+      "a reducer of what a provider can read on a server",
+      "a warning",
+      {
+        init: "saved()",
+        defs: `effect saved cap=session.read in=Unit out=Result(Option(User), Text) map-request={key: "u", decode: Decoder.Json(User)}
+reducer found on=saved.ok(_, _) do= ${emits}`,
       },
     ],
     ["a click", "none", { init: "load()", defs: `reducer again on=ui.click(Go) do= ${emits}` }],

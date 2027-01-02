@@ -1,0 +1,55 @@
+{
+  "effects": {
+    "find": [
+      { "outcome": "ok", "value": ["beach", "harbour", "roofs"] },
+      { "outcome": "ok", "value": ["beach", "harbour"] },
+      { "outcome": "ok", "value": ["beach"] },
+      { "outcome": "ok", "value": ["roofs"] }
+    ]
+  },
+  "steps": [
+    {
+      "label": "with no tag in the URL, every photo is listed",
+      "expect": { "noErrors": true, "domIncludes": ["last: -", "photos: beach, harbour, roofs"] }
+    },
+    {
+      "label": "one tag",
+      "do": { "clickText": "+ sea" },
+      "expect": { "domIncludes": ["tags: sea", "last: sea", "photos: beach, harbour"] }
+    },
+    {
+      "label": "a second tag stands beside the first, and query holds the last of them",
+      "do": { "clickText": "+ sky" },
+      "expect": {
+        "domIncludes": ["tags: sea, sky", "last: sky", "- sea", "- sky", "photos: beach"]
+      }
+    },
+    {
+      "label": "a tag taken out leaves the other",
+      "do": { "clickText": "- sea" },
+      "expect": { "domIncludes": ["tags: sky", "+ sea", "photos: roofs"] }
+    },
+    {
+      "label": "two files are picked at once",
+      "do": {
+        "dispatch": "pick",
+        "payload": {
+          "files": [
+            { "name": "b.png", "size": 2, "type": "image/png" },
+            { "name": "a.png", "size": 1, "type": "image/png" }
+          ]
+        }
+      },
+      "expect": { "domIncludes": "picked: b.png, a.png" }
+    },
+    {
+      "label": "both are sent in one request",
+      "do": { "click": "#send" },
+      "expect": {
+        "noErrors": true,
+        "state": { "picked": [] },
+        "domIncludes": "sent 2 photos"
+      }
+    }
+  ]
+}

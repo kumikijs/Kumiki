@@ -4,13 +4,8 @@
 # The key is written the way a Map key is stored, so
 # `{user: "ada", page: 1}` and `{user: "ada", page: 2}` are two keys: the two
 # requests `both` starts in one reducer body are in flight at once, and both
-# complete.
-#
-# `smoke` makes the requests through the real HTTP path against
-# `latest-per-key-record-key.http.json`. `loadPage` has no `.err` reducer,
-# so a request the other one aborted would be an error no reducer takes, and
-# the run fails on it. The abort two `==` keys do cause is pinned beside this
-# in `packages/tests`.
+# complete. The scenario answers both a moment later, so each is running when
+# the other starts.
 #
 # A key whose type holds a `Float`, a `File` or a `Set` is not keyed by its
 # value, and is E0233 at the key.

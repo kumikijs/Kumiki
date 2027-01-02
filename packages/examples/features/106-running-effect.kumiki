@@ -1,0 +1,80 @@
+# A page asks an effect whether a request of it is under way, so no reducer sets or clears a flag
+
+type Note = {id: Int, title: Text}
+
+slot draft   : Text = ""
+slot notes   : List(Note) = [{id: 1, title: "Buy milk"}, {id: 2, title: "Call Ada"}]
+slot problem : Option(Text) = None
+
+# A second click while the first save is running sends nothing
+effect save-note cap=http.post in={title: Text} out=Result(Note, HttpError)
+                 policy=skip-while-running
+                 map-request={url: "/api/notes", body: Json($1), decode: Decoder.Json(Note)}
+
+effect remove-note cap=http.delete in=Int out=Result(Unit, HttpError)
+                   map-request={url: "/api/notes/" + $1.show, decode: Decoder.None}
+
+reducer save on=ui.submit(NoteForm)
+    do= problem := None
+        emit save-note({title: draft})
+
+reducer saved on=save-note.ok($note, _)
+    do= notes := notes.push($note)
+        draft := ""
+
+# Asked about one input, an effect answers for that one: another row can be removed meanwhile
+reducer remove on=ui.click(RemoveBtn)
+    do= let id = $el.data-id
+        if remove-note.running(id) then () else emit remove-note(id)
+
+reducer removed on=remove-note.ok(_, $id) do= notes := notes.filter($1.id != $id)
+
+# The .err reducers say what went wrong, and have nothing to switch off
+reducer save-failed   on=save-note.err($e, _)   do= problem := Some($e.message)
+reducer remove-failed on=remove-note.err($e, _) do= problem := Some($e.message)
+
+tile NoteForm =
+    form(
+        input(bind=draft, aria-label="Title") {id: "title"},
+        button(text=if save-note.running then "Saving…" else "Save", type="submit")
+    )
+
+tile RemoveBtn in=Note =
+    button(
+        text=if remove-note.running($1.id) then "Removing…" else "Remove",
+        aria-label="Remove " + $1.title,
+        data-id=$1.id
+    )
+
+tile Row in=Note = row(text($1.title), RemoveBtn($1))
+
+tile Home =
+    page(
+        heading("Notes", level=1),
+        NoteForm,
+        text(problem.get-or("")) {color: "danger"},
+        column(for n in notes Row(n))
+    )
+
+app RunningEffect
+    caps   = [http.post, http.delete]
+    routes = {"/" -> Home}
+    init   = []
+
+test a-second-save-waits-its-turn =
+    tile-test NoteForm
+        given  = {slots: {draft: "Tea"}, running: [save-note]}
+        expect = form(
+                     input(bind=draft, aria-label="Title") {id: "title"},
+                     button(text="Saving…", type="submit")
+                 )
+
+test removes-a-note-once =
+    reducer-test remove
+        given  = {event: {type: ui.click, target: RemoveBtn, data-id: 1}, running: [remove-note(1)]}
+        expect = {effects: []}
+
+test removes-another-meanwhile =
+    reducer-test remove
+        given  = {event: {type: ui.click, target: RemoveBtn, data-id: 2}, running: [remove-note(1)]}
+        expect = {effects: [remove-note(2)]}

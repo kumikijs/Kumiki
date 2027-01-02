@@ -1,0 +1,24 @@
+{
+  "effects": {
+    "load-viewer": [{ "outcome": "ok", "value": "Ann" }],
+    "load-post": [{ "outcome": "ok", "value": { "id": "1", "title": "Hello, server" } }],
+    "read-draft": [{ "outcome": "ok", "value": { "_tag": "None" } }]
+  },
+  "steps": [
+    {
+      "label": "opening a post loads what its URL names",
+      "do": { "click": "a" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": [
+          "read by Ann",
+          "entered 1",
+          "Hello, server",
+          "draft empty",
+          "seen 1",
+          "problem none"
+        ]
+      }
+    }
+  ]
+}

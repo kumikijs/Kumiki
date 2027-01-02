@@ -2,7 +2,8 @@
 #
 # `emit` starts the effect, and its result comes to the reducer of `.ok` or of `.err`. `decode` reads
 # the response as a `Quote`, and a response that is none is an `.err` too. With `policy=latest` a new
-# request replaces the one still on its way.
+# request replaces the one still on its way, of which no reducer hears, so a second click on the
+# button shows the spinner until the second answer is there.
 #
 # The playground has no network, so it answers `/api/quote` itself.
 

@@ -1,0 +1,109 @@
+{
+  "effects": {
+    "fetchQuote": [
+      {
+        "outcome": "ok",
+        "value": {
+          "text": "An answer nobody waits for.",
+          "author": "Hal Abelson"
+        },
+        "after": 100
+      },
+      {
+        "outcome": "ok",
+        "value": {
+          "text": "Programs must be written for people to read.",
+          "author": "Hal Abelson"
+        },
+        "after": 1000
+      },
+      {
+        "outcome": "err",
+        "value": {
+          "status": 503,
+          "message": "busy",
+          "body": {
+            "_tag": "None"
+          }
+        }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "label": "nothing is loaded yet",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "state": {
+            "_tag": "Idle"
+          }
+        },
+        "domIncludes": ["Click to load."]
+      }
+    },
+    {
+      "label": "the first click sends a request",
+      "do": {
+        "clickText": "Load quote"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "state": {
+            "_tag": "Loading"
+          }
+        }
+      }
+    },
+    {
+      "label": "the second click, before it is answered, sends another in its place",
+      "do": {
+        "clickText": "Load quote"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "state": {
+            "_tag": "Loading"
+          }
+        }
+      }
+    },
+    {
+      "label": "the first request brings neither its answer nor a failure",
+      "do": {
+        "wait": 300
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "state": {
+            "_tag": "Loading"
+          }
+        },
+        "domExcludes": ["An answer nobody waits for.", "request failed"]
+      }
+    },
+    {
+      "label": "the second one brings the quote",
+      "do": {
+        "wait": 1000
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Programs must be written for people to read.", "— Hal Abelson"]
+      }
+    },
+    {
+      "label": "a response outside the 200s comes to .err",
+      "do": {
+        "clickText": "Load quote"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["request failed"]
+      }
+    }
+  ]
+}

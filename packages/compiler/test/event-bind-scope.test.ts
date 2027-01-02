@@ -57,7 +57,7 @@ describe("$el and $event in a reducer whose trigger carries none", () => {
     ["ping.err(_, _)", "ping.err", "on=ping.err($error, $input)"],
   ])("names the binds that hold what %s hands over", (on, trigger, binds) => {
     expect(pointedErrorsOf(program({ on, body: READS.$event }))).toEqual(
-      noneFrom("$event", trigger, `Name what the effect hands over in the trigger: ${binds}`),
+      noneFrom("$event", trigger, `Name what it hands over in the trigger: ${binds}`),
     );
   });
 

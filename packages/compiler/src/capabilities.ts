@@ -1,7 +1,8 @@
 import type { BuiltinEffectName } from "@kumikijs/runtime";
+import { declaredAnswer } from "./answers.ts";
 import { assignable, type TypeEnv, unaliasType, unknownType } from "./assignable.ts";
 import type { AppDef, Pos, TypeExpr } from "./ast.ts";
-import { appType, primType, recordType, refType } from "./stdlib-types.ts";
+import { appType, KEYED_TEXTS, primType, recordType, refType, unionType } from "./stdlib-types.ts";
 
 /** The standard capabilities the runtime answers itself, unless a host provider does. */
 const HANDLED_CAPABILITIES: ReadonlySet<string> = new Set([
@@ -13,6 +14,7 @@ const HANDLED_CAPABILITIES: ReadonlySet<string> = new Set([
   "http.cancel",
   "storage.read",
   "storage.write",
+  "storage.watch",
   "session.read",
   "session.write",
   "indexed.read",
@@ -25,6 +27,8 @@ const HANDLED_CAPABILITIES: ReadonlySet<string> = new Set([
   "notification.show",
   "log.write",
   "geo.read",
+  "socket.connect",
+  "socket.send",
 ]);
 
 /** The standard capabilities only a host provider answers. */
@@ -35,8 +39,6 @@ const HOST_CAPABILITIES: ReadonlySet<string> = new Set([
   "crypto.hash",
   "media.camera",
   "media.microphone",
-  "socket.connect",
-  "socket.send",
 ]);
 
 /** Capabilities that may appear in `app.caps` without any manifest. */
@@ -50,6 +52,7 @@ export function onlyHostAnswers(cap: string): boolean {
   return !HANDLED_CAPABILITIES.has(cap);
 }
 
+/** What the runtime answers with what only a page has, as no provider of a server's would. */
 const PAGE_CAPABILITIES: ReadonlySet<string> = new Set([
   "nav.push",
   "nav.replace",
@@ -58,11 +61,29 @@ const PAGE_CAPABILITIES: ReadonlySet<string> = new Set([
   "notification.show",
   "log.write",
   "geo.read",
+  "socket.send",
 ]);
 
-/** Whether the runtime answers `cap` with what only a page has, so a server render leaves it. */
+/** Whether an effect on `cap` has its results in a page alone, and none during a server render. */
 export function onlyPageAnswers(cap: string): boolean {
   return PAGE_CAPABILITIES.has(cap);
+}
+
+/** Whether a server render leaves `cap` to the page unless it has a provider: a request is all it makes. */
+export function leftToThePage(cap: string): boolean {
+  return !sendsHttpRequest(cap) && cap !== "http.cancel";
+}
+
+const STREAMED_CAPABILITIES: ReadonlySet<string> = new Set(["socket.connect", "storage.watch"]);
+
+/**
+ * How often `cap` answers an emit: with `"items"` until one result ends them, or `"once"`; and
+ * `undefined` where the effect's `out=` says which, as a response is read whole or as it arrives,
+ * and a host's provider does either.
+ */
+export function answersIn(cap: string): "items" | "once" | undefined {
+  if (STREAMED_CAPABILITIES.has(cap)) return "items";
+  return sendsHttpRequest(cap) || onlyHostAnswers(cap) ? undefined : "once";
 }
 
 const text = primType("Text");
@@ -70,13 +91,14 @@ const textMap = appType("Map", text, text);
 const navigation: TypeExpr = recordType({
   path: text,
   params: textMap,
-  query: textMap,
+  query: KEYED_TEXTS,
   external: primType("Bool"),
 });
 
 const TEXT_FAILURE_CAPABILITIES: ReadonlySet<string> = new Set([
   "storage.read",
   "storage.write",
+  "storage.watch",
   "session.read",
   "session.write",
   "indexed.read",
@@ -89,20 +111,27 @@ export function failsWithText(cap: string): boolean {
   return TEXT_FAILURE_CAPABILITIES.has(cap);
 }
 
-const MESSAGE_FAILURE_CAPABILITIES: ReadonlySet<string> = new Set([
-  "nav.push",
-  "nav.replace",
-  "clipboard.write",
-  "geo.read",
-]);
-
-/** Whether the built-in handler of `cap` fails with a {@link MESSAGE_FAILURE}. */
-export function failsWithMessage(cap: string): boolean {
-  return MESSAGE_FAILURE_CAPABILITIES.has(cap);
-}
-
 /** What a failure with only a reason to give is: `{message: Text}`. */
 export const MESSAGE_FAILURE: TypeExpr = recordType({ message: text });
+
+const SOCKET_ERROR = refType("SocketError");
+
+const MESSAGE_FAILURES: ReadonlyMap<string, TypeExpr> = new Map([
+  ["nav.push", MESSAGE_FAILURE],
+  ["nav.replace", MESSAGE_FAILURE],
+  ["clipboard.write", MESSAGE_FAILURE],
+  ["geo.read", MESSAGE_FAILURE],
+  ["socket.connect", SOCKET_ERROR],
+  ["socket.send", SOCKET_ERROR],
+]);
+
+/** What the built-in handler of `cap` fails with where that is a record with a `message`, but for HTTP's. */
+export function messageFailure(cap: string): TypeExpr | undefined {
+  return MESSAGE_FAILURES.get(cap);
+}
+
+/** Whether an effect on `cap` fails with a `SocketError`, whoever answers it. */
+export const failsWithSocketError = (cap: string): boolean => messageFailure(cap) === SOCKET_ERROR;
 
 const HTTP_REQUEST_CAPABILITIES: ReadonlySet<string> = new Set([
   "http.get",
@@ -119,17 +148,24 @@ export function sendsHttpRequest(cap: string): boolean {
 
 const HTTP_ERROR = refType("HttpError");
 
+// A program may declare the error's type itself, and say of the error only what it reads.
+const HTTP_ERROR_WITHOUT_HEADERS = recordType({
+  status: refType("HttpStatus"),
+  message: text,
+  body: appType("Option", text),
+});
+
 /**
  * Whether an effect whose `out=` is `out` fails with an `HttpError`, the only failures the reducer
- * `app.http` names for a status takes: through any alias, `out` is a `Result` whose error type is
- * assignable to `HttpError`.
+ * `app.http` names for a status takes: through any alias, `out` declares an error type assignable to
+ * `HttpError`, or to one that says nothing of its `headers`.
  */
 export function failsWithHttpError(out: TypeExpr | null, env: TypeEnv): boolean {
-  const result = unaliasType(out, env);
-  if (result?.kind !== "TypeApp" || result.name !== "Result" || result.args.length !== 2) {
-    return false;
-  }
-  return assignable(result.args[1] ?? null, HTTP_ERROR, env);
+  const failure = declaredAnswer(out, env)?.fails;
+  return (
+    failure !== undefined &&
+    (assignable(failure, HTTP_ERROR, env) || assignable(failure, HTTP_ERROR_WITHOUT_HEADERS, env))
+  );
 }
 
 /** A field of a request, and what the checker holds the value a literal writes for it to. */
@@ -156,11 +192,50 @@ const needed = (name: string, type?: TypeExpr): RequestField => ({
 // The handler decodes the answer by `decode`, so a value no decoder built names no decoding.
 const DECODE: RequestField = { name: "decode", type: refType("Decoder") };
 
+const WITH_RESPONSE = "Decoder.Response";
+const AS_EVENT = "Decoder.Event";
+
+const STORED_DECODE: RequestField = {
+  ...DECODE,
+  refused: {
+    calls: [WITH_RESPONSE, AS_EVENT],
+    takes: "Decoder.Json(T), Decoder.Text, Decoder.Bytes or Decoder.None",
+    why: "what is stored has no status and no headers, and is no event",
+  },
+};
+
+const RESPONSE_DECODE: RequestField = {
+  ...DECODE,
+  refused: {
+    calls: [AS_EVENT],
+    takes: "Decoder.Json(T), Decoder.Text, Decoder.Bytes, Decoder.None or Decoder.Response(…)",
+    why: "events are read one by one, by an effect that declares out=Stream(ServerEvent(T), HttpError)",
+  },
+};
+
+const STREAM_DECODE: RequestField = {
+  ...DECODE,
+  refused: {
+    calls: [WITH_RESPONSE, "Decoder.None"],
+    takes: "Decoder.Json(T), Decoder.Text, Decoder.Bytes or Decoder.Event(…)",
+    why: "it reads one item of the stream, which is a part of the body",
+  },
+};
+
+const MESSAGE_DECODE: RequestField = {
+  ...DECODE,
+  refused: {
+    calls: [WITH_RESPONSE, AS_EVENT, "Decoder.None"],
+    takes: "Decoder.Json(T), Decoder.Text or Decoder.Bytes",
+    why: "it reads one message, which has no status, no headers and no name",
+  },
+};
+
 // IndexedDB holds structured values, not text, so a read by key has nothing these two read.
 const RECORD_DECODE: RequestField = {
   ...DECODE,
   refused: {
-    calls: ["Decoder.Text", "Decoder.Bytes"],
+    calls: ["Decoder.Text", "Decoder.Bytes", WITH_RESPONSE, AS_EVENT],
     takes: "Decoder.Json(T) or Decoder.None",
     why: "an indexed.read by key reads a stored record, which has no text to read",
   },
@@ -180,9 +255,19 @@ const HEADERS = field("headers", textMap);
 
 const HTTP_URL = needed("url", text);
 const PARAMS = field("params", textMap);
-const QUERY = field("query", textMap);
-const HTTP_READ = [HTTP_URL, PARAMS, HEADERS, QUERY, DECODE];
-const HTTP_SEND = [HTTP_URL, PARAMS, HEADERS, QUERY, field("body"), DECODE];
+const QUERY = field("query", KEYED_TEXTS);
+const HTTP_READ = [HTTP_URL, PARAMS, HEADERS, QUERY, RESPONSE_DECODE];
+const HTTP_SEND = [HTTP_URL, PARAMS, HEADERS, QUERY, field("body"), RESPONSE_DECODE];
+
+// A message has no form and no parts, and an empty one says nothing.
+const SOCKET_MESSAGE = unionType({
+  Json: [unknownType(NO_POS)],
+  Text: [text],
+  Bytes: [primType("Bytes")],
+});
+const PROTOCOLS = field("protocols", appType("List", text));
+const SOCKET_OPEN = [HTTP_URL, PARAMS, QUERY, PROTOCOLS, MESSAGE_DECODE];
+const SOCKET_SEND = [HTTP_URL, PARAMS, QUERY, needed("body", SOCKET_MESSAGE)];
 
 const KEY = needed("key", text);
 const STORE = needed("store", text);
@@ -190,7 +275,7 @@ const STORE = needed("store", text);
 const RECORD_KEY = needed("key");
 
 /** What the built-in `storage.read` / `session.read` handler reads, which codegen hands it. */
-export const STORAGE_READ_FIELDS: readonly RequestField[] = [KEY, DECODE];
+export const STORAGE_READ_FIELDS: readonly RequestField[] = [KEY, STORED_DECODE];
 
 const STORAGE_WRITE = [field("key"), field("value")];
 
@@ -236,6 +321,7 @@ const REQUEST_FIELDS: ReadonlyMap<string, readonly RequestField[] | ByKey> = new
   ["http.delete", HTTP_SEND],
   ["storage.read", STORAGE_READ_FIELDS],
   ["storage.write", STORAGE_WRITE],
+  ["storage.watch", STORAGE_READ_FIELDS],
   ["session.read", STORAGE_READ_FIELDS],
   ["session.write", STORAGE_WRITE],
   [
@@ -251,6 +337,8 @@ const REQUEST_FIELDS: ReadonlyMap<string, readonly RequestField[] | ByKey> = new
   ["nav.replace", MOVE],
   ["notification.show", TOAST],
   ["geo.read", POSITION],
+  ["socket.connect", SOCKET_OPEN],
+  ["socket.send", SOCKET_SEND],
 ]);
 
 /** The type of a request on `cap` that is one value rather than a record of fields. */
@@ -261,11 +349,21 @@ export function requestValue(cap: string): TypeExpr | undefined {
 /** The request a literal names, as a message calls it, and the fields it may have. */
 export type RequestSchema = { request: string; fields: readonly RequestField[] };
 
-/** The schema of a request on `cap` whose literal names `names`; `undefined` when `cap` has none. */
-export function requestSchema(cap: string, names: readonly string[]): RequestSchema | undefined {
+/**
+ * The schema of a request on `cap` whose literal names `names`, by an effect that answers with
+ * items where `streams`; `undefined` when `cap` has none.
+ */
+export function requestSchema(
+  cap: string,
+  names: readonly string[],
+  streams = false,
+): RequestSchema | undefined {
   const row = REQUEST_FIELDS.get(cap);
   if (row === undefined) return undefined;
-  if (!("withKey" in row)) return { request: `${cap} request`, fields: row };
+  if (!("withKey" in row)) {
+    const ofStream = (f: RequestField) => (f === RESPONSE_DECODE ? STREAM_DECODE : f);
+    return { request: `${cap} request`, fields: streams ? row.map(ofStream) : row };
+  }
   return names.includes("key")
     ? { request: `${cap} request with a key`, fields: row.withKey }
     : { request: `${cap} request with no key`, fields: row.withoutKey };

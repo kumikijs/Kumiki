@@ -214,7 +214,12 @@ export const RUNTIME_MODULE_IMPORTS: Readonly<Record<string, readonly string[]>>
   "state-styles": ["style-rules"],
   "effects-storage": ["effects-decode"],
   "effects-indexed": ["effects-decode"],
-  "effects-http": ["effects", "effects-decode", "url-template"],
+  "storage-watch": ["effects-storage"],
+  "effects-http": ["effects", "effects-decode", "request-url"],
+  "http-stream": ["effects-http", "effects-decode"],
+  sockets: ["effects-decode", "request-url"],
+  "request-url": ["url-template"],
+  "http-renewal": ["effects"],
   "effects-confirm": ["surfaces"],
   "tiles-overlay": ["surfaces"],
   "tiles-text-link": ["router"],
@@ -267,6 +272,28 @@ export const CORE_PARTS = {
 } as const;
 
 export type CorePart = keyof typeof CORE_PARTS;
+
+/** Each built-in handler a generated invoke calls, in the order they are imported, and its module. */
+export const HANDLER_MODULES = {
+  storageRead: "effects-storage",
+  storageWrite: "effects-storage",
+  storageClear: "effects-storage",
+  sessionRead: "effects-storage",
+  sessionWrite: "effects-storage",
+  sessionClear: "effects-storage",
+  storageWatch: "storage-watch",
+  indexedRead: "effects-indexed",
+  indexedWrite: "effects-indexed",
+  indexedDelete: "effects-indexed",
+  clipboardWrite: "effects-device",
+  geoRead: "effects-device",
+  httpFetch: "effects-http",
+  httpStream: "http-stream",
+  socketConnect: "sockets",
+  socketSend: "sockets",
+} as const;
+
+export type Handler = keyof typeof HANDLER_MODULES;
 
 export function tileModule(kind: string): string | undefined {
   const family = TILE_FAMILY[kind];

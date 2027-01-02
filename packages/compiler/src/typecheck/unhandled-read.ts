@@ -18,7 +18,7 @@ export function noteTypedRead(e: Expr, eff: EffectDef, sym: SymbolTable, ctx: Ct
 
 /** W0229 for each read by a type whose answer a reducer takes and whose failure none does. */
 export function unhandledReads(program: Program, sym: SymbolTable): KumikiError[] {
-  const taken = { ok: new Set<string>(), err: new Set<string>() };
+  const taken = { item: new Set<string>(), ok: new Set<string>(), err: new Set<string>() };
   for (const def of program.defs) {
     if (def.kind !== "ReducerDef" || def.on.kind !== "EffectEvent") continue;
     taken[def.on.outcome].add(def.on.effect);

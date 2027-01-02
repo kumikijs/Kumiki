@@ -66,8 +66,10 @@ mocked at the capability boundary**, so a run is deterministic and never reaches
   `boundaryFired` (whether an `error-boundary` caught a panic; `noErrors` passes on one). The
   `…Includes` / `…Excludes` ones take one text or a list of them.
 - **Effects**: per-effect queues of `{ "outcome": "ok" | "err", "value": … }`, answered in order;
-  the last one repeats. `value` is what the effect's `.ok` or `.err` reducer receives as `$1`. An
-  effect with no queue answers `ok` with no value.
+  the last one repeats. `value` is what the effect's `.ok` or `.err` reducer receives as `$1`. With
+  `"after": 200` the answer takes that many milliseconds, which shows a page that waits, or a second
+  click before the first answer. An effect with `out=Stream(T, E)` is given its parts first,
+  `{ "items": [{ "value": … }, …], "outcome": "ok" }`; without an `outcome` it stays open. An effect with no queue answers `ok` with no value.
 
 A misspelled key, a value of the wrong shape, and an effect name the app does not have are reported
 before the app is mounted, all at once, as `step 0 (scenario document)`.

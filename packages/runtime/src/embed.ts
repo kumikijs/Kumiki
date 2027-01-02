@@ -21,7 +21,7 @@ export function hydrate(
   rendered: Rendered,
   options: MountOptions = {},
 ): MountHandle {
-  return mount(app, target, hydratedWith(rendered, options));
+  return mount(app, target, hydratedWith(app, rendered, options));
 }
 
 /** Registers `tagName` as an element that mounts an app where it is, and disposes it with itself. */

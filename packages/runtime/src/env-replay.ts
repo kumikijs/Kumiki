@@ -7,6 +7,7 @@ const ENV_VALUE_TYPE: Record<EnvReadKind, "number" | "string" | "boolean"> = {
   random: "number",
   "fresh-id": "string",
   "effect-id": "string",
+  "effect-running": "boolean",
   "prefers-dark": "boolean",
 };
 

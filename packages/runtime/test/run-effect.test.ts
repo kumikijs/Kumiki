@@ -76,7 +76,7 @@ describe("runEffect", () => {
     ],
     ["resolves to no result", () => undefined, noResult],
   ])("gives the Text of an effect that fails with Text, when its invoke %s", async (_, first, text) => {
-    const { eff } = answering([first], { errText });
+    const { eff } = answering([first], { errOf: errText });
     expect(await runEffect(eff, null, caps, live)).toEqual({ kind: "err", value: text });
   });
 

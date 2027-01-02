@@ -144,12 +144,13 @@ describe("an HTTP request body is sent as its HttpBody variant names", () => {
     double = stubFetch(() => new Response("{}"));
     const noProvider: CapabilityRegistry = { has: () => true, provider: () => undefined };
     const signal = new AbortController().signal;
+    const noItem = () => {};
     const login = blog.effects.login;
     const savePost = blog.effects.savePost;
     if (!login || !savePost) throw new Error("03-blog no longer declares login / savePost");
-    await login.invoke({ email: "a@b.c", password: "pw" }, noProvider, signal);
+    await login.invoke({ email: "a@b.c", password: "pw" }, noProvider, signal, noItem);
     const post = { id: "p1", title: "T", body: "B", tags: ["k"] };
-    await savePost.invoke(post, noProvider, signal);
+    await savePost.invoke(post, noProvider, signal, noItem);
     expect(double.calls.map((c) => JSON.parse(String(c.init.body)))).toEqual([
       { email: "a@b.c", password: "pw" },
       post,

@@ -1,12 +1,12 @@
 # Feature: a request cancelled while it waits out a retry backoff stops at
 # once.
 #
-# `loadQuote` retries a 5xx once, 500ms later, and `policy=latest` cancels the
+# `loadQuote` retries a 5xx once, 500ms later, and `policy=latest` aborts the
 # running request when another is emitted. When the first answer is a 503 and
-# Load is clicked again inside those 500ms, the waiting request ends there: its
-# `.err` fires with `aborted` before the new request answers, and it makes no
-# second attempt. Stop does the same through `http.cancel`. `log` is written by
-# both result reducers, so it reads in the order they fired.
+# Load is clicked again inside those 500ms, the waiting request ends there: it
+# makes no second attempt, and neither of its result reducers runs. Stop ends it
+# through `http.cancel`, and then its `.err` fires with `aborted`. `log` is
+# written by both result reducers, so it reads in the order they fired.
 
 type Quote = {text: Text, author: Text}
 

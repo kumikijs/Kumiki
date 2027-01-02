@@ -9,7 +9,15 @@ import type {
   Token,
   WrittenKey,
 } from "../ast.ts";
-import { HEAD_EVENTS, isOneOf, ROUTE_EVENTS, TILE_EVENTS, UI_EVENTS } from "../event-names.ts";
+import {
+  EFFECT_OUTCOMES,
+  HEAD_EVENTS,
+  isOneOf,
+  ROUTE_EVENTS,
+  TILE_EVENTS,
+  UI_EVENTS,
+} from "../event-names.ts";
+import { isStatusEvent } from "../handed-over.ts";
 import { opensDefinition } from "../mistakes.ts";
 import { ExpressionParser } from "./expressions.ts";
 import { StatementLayout } from "./statement-layout.ts";
@@ -25,8 +33,8 @@ function isEventHead(t: Token): t is NameToken {
 /** What a test's event `type` that names no event is refused with. */
 const EVENT_TYPE_FORMS =
   "`type` names an event as a trigger does: `ui.<kind>` with the tile as `target`, `timer` with " +
-  "the timer as `target`, `<effect>.ok` or `<effect>.err`, `app.<event>`, `tile.<event>(<tile>)` " +
-  'or `route.<event>("<pattern>")`';
+  "the timer as `target`, `<effect>.ok`, `<effect>.err` or `<effect>.item`, `app.<event>`, " +
+  '`tile.<event>(<tile>)` or `route.<event>("<pattern>")`';
 
 export class StatementParser extends ExpressionParser {
   protected readonly layout = new StatementLayout(this.tokens);
@@ -117,7 +125,9 @@ export class StatementParser extends ExpressionParser {
         return keys.length > 0 ? { ...on, keys } : on;
       }
       if (name === "app") {
-        return { kind: "LifecycleEvent", name: `app.${sub}`, pos: t.pos };
+        const on: EventPattern = { kind: "LifecycleEvent", name: `app.${sub}`, pos: t.pos };
+        if (isStatusEvent(on) && this.matchOp("(")) on.binds = this.readBinds();
+        return on;
       }
       if (name === "tile" && isOneOf(TILE_EVENTS, sub)) {
         this.eat("op", "(");
@@ -141,15 +151,12 @@ export class StatementParser extends ExpressionParser {
           pos: t.pos,
         };
       }
-      if (sub === "ok" || sub === "err") {
-        this.eat("op", "(");
-        const binds: NamedRef[] = [];
-        this.eatItems(")", () => binds.push(this.readBind()));
+      if (isOneOf(EFFECT_OUTCOMES, sub)) {
         return {
           kind: "EffectEvent",
           effect: name,
           outcome: sub,
-          binds,
+          binds: this.readBinds(),
           // `t` is the effect name itself — the pattern starts with it.
           effectPos: t.pos,
           pos: t.pos,
@@ -159,6 +166,13 @@ export class StatementParser extends ExpressionParser {
       throw new ParseError(`There is no event "${name}.${sub}"${form}`, t.pos);
     }
     this.refuse("an event, as in `ui.click(Btn)`");
+  }
+
+  private readBinds(): NamedRef[] {
+    this.eat("op", "(");
+    const binds: NamedRef[] = [];
+    this.eatItems(")", () => binds.push(this.readBind()));
+    return binds;
   }
 
   /**
@@ -314,13 +328,7 @@ export class StatementParser extends ExpressionParser {
       return { kind: "LetStmt", name: nameTok.value, namePos: nameTok.pos, rhs, pos: start.pos };
     }
     if (this.matchKw("emit")) {
-      const start = this.next();
-      const effectTok = this.eat("ident");
-      const effect = effectTok.value;
-      this.eat("op", "(");
-      const args: Expr[] = [];
-      this.eatItems(")", () => args.push(this.parseExpr()));
-      return { kind: "Emit", effect, args, effectPos: effectTok.pos, pos: start.pos };
+      return { kind: "Emit", ...this.parseEmitted() };
     }
     // `stop-timer(N)` — clear a named timer. `stop-timer` lexes as one ident.
     const cur = this.peek();

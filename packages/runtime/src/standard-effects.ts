@@ -50,16 +50,16 @@ export function standardProvider(
   return name && effects[name]?.invoke;
 }
 
-const PAGE_CAPABILITIES: ReadonlySet<string> = new Set([
-  ...ANSWERED_BY.keys(),
-  "clipboard.write",
-  "geo.read",
-]);
+/** The method of the request an effect on `cap` sends, or `undefined` for one that sends none. */
+export const requestMethod = (cap: string): string | undefined =>
+  /^http\.(get|post|put|patch|delete)$/.exec(cap)?.[1]?.toUpperCase();
 
-/** Whether the runtime answers `cap` with what only a page has: its location, its clipboard, its visitor. */
-export function needsThePage(cap: string): boolean {
-  return PAGE_CAPABILITIES.has(cap);
-}
+/**
+ * Whether nothing but a page answers `cap` without a provider: with its location, its storage, its
+ * visitor, or the provider it is mounted with. An HTTP request is the one thing that a server makes.
+ */
+export const needsThePage = (cap: string): boolean =>
+  cap !== "" && cap !== "http.cancel" && requestMethod(cap) === undefined;
 
 /** The capability `mount` installs the standard effect `name` under, or `undefined` for any other. */
 export function standardEffectCap(name: string): string | undefined {

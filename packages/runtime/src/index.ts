@@ -18,6 +18,7 @@ import {
 } from "./effects-storage.ts";
 import { defineElement, type KumikiElementOptions } from "./element.ts";
 import { coreParts, fullRuntime } from "./full-runtime.ts";
+import { httpStream } from "./http-stream.ts";
 import { hydratedWith, mountWith, type Rendered } from "./mount-with.ts";
 
 export {
@@ -63,6 +64,7 @@ export {
   type CaughtPanic,
   currentTheme,
   type DiagnosticSite,
+  type EffectOutcome,
   type EffectResult,
   type EffectSpec,
   type EmitSpec,
@@ -117,8 +119,9 @@ export {
 } from "./core.ts";
 export { type DispatchTarget, dispatchFault } from "./dispatch-check.ts";
 export { installConfirm } from "./effects-confirm.ts";
+export { readJson } from "./effects-decode.ts";
 export { clipboardWrite, geoRead } from "./effects-device.ts";
-export { httpFetch, type RequestTarget, requestUrl } from "./effects-http.ts";
+export { type HttpCfg, httpFetch } from "./effects-http.ts";
 export {
   type IndexedDbCfg,
   type IndexedDbStore,
@@ -153,13 +156,17 @@ export {
   isUnhandledPanic,
   type PanicReport,
   type PanicStep,
+  type SkipReason,
   type SlotDiff,
   type VolatileValues,
 } from "./episode.ts";
+export { httpRenewal } from "./http-renewal.ts";
+export { httpStream } from "./http-stream.ts";
 export type { JoinedWrite } from "./joined-writes.ts";
 export type { KeyChord, KeyPress } from "./key-chord.ts";
 export { navigateFault } from "./navigate-check.ts";
 export { RUNTIME_OVERLAY_SELECTORS, TOAST_STACK_SELECTOR } from "./overlays.ts";
+export { type RequestTarget, requestUrl } from "./request-url.ts";
 export { linkTarget, routing } from "./router.ts";
 export {
   partialMatch,
@@ -204,6 +211,7 @@ export {
   type SmokeReport,
   smoke,
 } from "./smoke.ts";
+export { socketConnect, socketError, socketSend } from "./sockets.ts";
 export {
   type RenderedSnapshot,
   type RenderToStringOptions,
@@ -214,6 +222,7 @@ export {
 export { renderTileToString } from "./ssr-render.ts";
 export type { KeyKind, ShowShape } from "./stdlib.ts";
 export { _stdlib } from "./stdlib-full.ts";
+export { storageWatch } from "./storage-watch.ts";
 export {
   ConstraintRefusal,
   constraintFault,
@@ -279,7 +288,7 @@ export function hydrate(
   rendered: Rendered,
   options: MountOptions = {},
 ): MountHandle {
-  return mount(app, target, hydratedWith(rendered, options));
+  return mount(app, target, hydratedWith(app, rendered, options));
 }
 
 export function defineKumikiElement(
@@ -298,6 +307,7 @@ export const builtinEffects: {
   sessionWrite: typeof sessionWrite;
   sessionClear: typeof sessionClear;
   httpFetch: typeof httpFetch;
+  httpStream: typeof httpStream;
   indexedRead: typeof indexedRead;
   indexedWrite: typeof indexedWrite;
   indexedDelete: typeof indexedDelete;
@@ -312,6 +322,7 @@ export const builtinEffects: {
   sessionWrite,
   sessionClear,
   httpFetch,
+  httpStream,
   indexedRead,
   indexedWrite,
   indexedDelete,

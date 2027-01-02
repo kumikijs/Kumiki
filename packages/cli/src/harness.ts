@@ -162,6 +162,7 @@ function responseProblems(response: Record<string, unknown>, where: string): str
 
 export function installTestDoubles(): void {
   installFetchDouble();
+  installWebSocketDouble();
   installIntersectionObserverDouble();
 }
 
@@ -254,6 +255,34 @@ function toResponse(fixture: HttpResponseFixture): Response {
   const status = fixture.status ?? 200;
   // 204/205 carry no body per fetch, and constructing one with a body throws.
   return new Response(status === 204 || status === 205 ? null : body, { status, headers });
+}
+
+/** Puts in place a socket that opens, whatever its URL, and on which no message ever comes. */
+function installWebSocketDouble(): void {
+  class QuietSocket extends EventTarget {
+    static readonly CONNECTING = 0;
+    static readonly OPEN = 1;
+    static readonly CLOSING = 2;
+    static readonly CLOSED = 3;
+    binaryType = "blob";
+    readyState: number = QuietSocket.CONNECTING;
+
+    constructor() {
+      super();
+      queueMicrotask(() => {
+        if (this.readyState !== QuietSocket.CONNECTING) return;
+        this.readyState = QuietSocket.OPEN;
+        this.dispatchEvent(new Event("open"));
+      });
+    }
+
+    send(): void {}
+
+    close(): void {
+      this.readyState = QuietSocket.CLOSED;
+    }
+  }
+  (globalThis as { WebSocket?: unknown }).WebSocket = QuietSocket;
 }
 
 function installIntersectionObserverDouble(): void {

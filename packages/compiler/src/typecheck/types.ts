@@ -47,6 +47,10 @@ export function resolveType(
         errors.push(undefinedIn(t, sym, scope));
         return;
       }
+      if (t.name === "Stream" && scope !== ANSWER_SCOPE) {
+        errors.push(misplacedStream(t));
+        return;
+      }
       checkTypeArity(t.name, 0, t.pos, sym, errors);
       return;
     }
@@ -61,12 +65,15 @@ export function resolveType(
         });
       } else if (!isKnownTypeName(t.name, sym)) {
         errors.push(undefinedIn(t, sym, scope));
+      } else if (t.name === "Stream" && scope !== ANSWER_SCOPE) {
+        errors.push(misplacedStream(t));
       } else {
         checkTypeArity(t.name, t.args.length, t.pos, sym, errors);
         checkApplication(t, sym, typeParams, errors);
         refuseDecoderKey(t, sym, typeParams, errors);
       }
-      for (const a of t.args) resolveType(a, sym, errors, scope);
+      const inside = scope === ANSWER_SCOPE ? EMPTY_SCOPE : scope;
+      for (const a of t.args) resolveType(a, sym, errors, inside);
       return;
     }
     case "TypeRecord":
@@ -81,6 +88,23 @@ export function resolveType(
       resolveType(t.inner, sym, errors, scope);
       return;
   }
+}
+
+/** {@link resolveType} for an effect's `out=`, the one place a `Stream` is written. */
+export function resolveAnswerType(t: TypeExpr, sym: SymbolTable, errors: KumikiError[]): void {
+  const isStream = (t.kind === "TypeRef" || t.kind === "TypeApp") && t.name === "Stream";
+  resolveType(t, sym, errors, isStream ? ANSWER_SCOPE : EMPTY_SCOPE);
+}
+
+function misplacedStream(t: TypeExpr): KumikiError {
+  return {
+    code: "E0252",
+    kind: "misplaced-stream",
+    message:
+      `${typeToString(t)} is no type of a value: an effect's out= is written as one, alone, where ` +
+      "the effect answers many times. Keep what its items add up to, such as a List(T) each .item adds to",
+    pos: t.pos,
+  };
 }
 
 // A key is stored as `entryKey` writes it, which keeps no `Decoder.Json(T)` check: a Decoder read
@@ -471,6 +495,7 @@ function undefinedIn(
 }
 
 const EMPTY_SCOPE: TypeScope = { owner: "", params: new Set() };
+const ANSWER_SCOPE: TypeScope = { owner: "", params: new Set() };
 
 const RESERVED_TYPE_MEANING: Readonly<Record<ReservedTypeReason, string>> = {
   primitive: "the primitive type",

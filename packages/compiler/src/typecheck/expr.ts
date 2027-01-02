@@ -19,6 +19,7 @@ import {
 import { qualifiedMember, RUN_REDUCER, visitDecodedParts } from "../builtin-calls.ts";
 import { fieldNamesReducer } from "../capabilities.ts";
 import { KNOWN_METHODS } from "../codegen.ts";
+import { runningRead } from "../effect-member.ts";
 import {
   decoderKeyError,
   heldDecoder,
@@ -57,6 +58,7 @@ import {
   checkCallee,
   endedScopeHint,
   laterScopeHint,
+  positionHint,
   reportRunReducerPosition,
 } from "./callee.ts";
 import {
@@ -90,6 +92,7 @@ import {
   undecidedBraces,
 } from "./fold-place.ts";
 import { fragmentAnswerType, withAnyT } from "./fragment-answer.ts";
+import { checkHeaderName } from "./header-names.ts";
 import {
   type Apart,
   arithmeticResult,
@@ -127,6 +130,13 @@ import {
 import { laterDeclaration } from "./nested-scopes.ts";
 import { armPatterns, armScope, checkMatchedType, matchedType } from "./patterns.ts";
 import { routeInAppInitMessage } from "./route-chain.ts";
+import {
+  asksRunning,
+  checkRunning,
+  effectNotValue,
+  misspeltRunning,
+  noteHiddenEffect,
+} from "./running.ts";
 import { isSetBesideList, readSetLiterals } from "./set-beside-list.ts";
 import { checkStepReceiver } from "./step-receiver.ts";
 import { checkTokenRef } from "./style-token.ts";
@@ -401,7 +411,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       errors.push({
         code: "E0103",
         kind: "undef-ref",
-        message: `Reference to undefined name "${e.name}"${arithmeticHint(e.name, sym, ctx)}${didYouMean(meant)}`,
+        message: `Reference to undefined name "${e.name}"${arithmeticHint(e.name, sym, ctx)}${positionHint(e.name, ctx)}${effectNotValue(e.name, sym)}${didYouMean(meant)}`,
         pos: e.pos,
         ...(meant.names.length > 0 ? { didYouMean: meant.names } : {}),
         ...boundNames(ctx),
@@ -464,6 +474,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       return;
     }
     case "FieldAccess":
+      if (checkAsksRunning(e, sym, errors, ctx)) return;
       if (
         isNameAlone(e.base) &&
         !readsCapitalisedName(e.base, sym, ctx) &&
@@ -474,7 +485,11 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       }
       checkExpr(e.base, sym, errors, ctx);
       if (refusePayloadField(e.base, e.field, e.pos, e.namePos, sym, errors, ctx)) return;
-      classifyFieldAccess(e, sym, errors, ctx);
+      {
+        const before = errors.length;
+        classifyFieldAccess(e, sym, errors, ctx);
+        noteHiddenEffect(e, sym, ctx, errors, before);
+      }
       if (e.accessKind === "shortcut") {
         refuseElements(inferType(e.base, sym, ctx), e.field, e.pos, sym, errors);
         if (e.field === "get") checkBareGetArity(e, sym, errors, ctx);
@@ -498,6 +513,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         reportRunReducerPosition(ctx, e.pos, errors);
         return;
       }
+      if (checkAsksRunning(e, sym, errors, ctx)) return;
       const member = memberOfCapitalisedName(e, sym, ctx);
       if (member) {
         checkExpr(member, sym, errors, ctx);
@@ -527,6 +543,8 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         }
         return;
       }
+      if (checkAsksRunning(e, sym, errors, ctx)) return;
+      const ownStart = errors.length;
       const inReceiver: KumikiError[] = [];
       checkExpr(e.receiver, sym, inReceiver, ctx);
       const raw = inferType(e.receiver, sym, ctx);
@@ -569,9 +587,11 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
           if (miscounted !== null) errors.push(miscounted);
         }
       }
+      noteHiddenEffect(e, sym, ctx, errors, ownStart);
       errors.push(...inReceiver);
       if (e.method === "copy") checkRecordUpdate(e, sym, errors, ctx);
       if (e.method === "show") noteShown(e.receiver, sym, ctx);
+      checkHeaderName(e, sym, errors, ctx);
       if (e.method === "format" && !lacksMember) checkTimePattern(e.args[0], sym, errors, ctx);
       if (e.args.length === 0 && !lacksMember) noteUnwrap(e, e.receiver, e.method, sym, ctx);
       {
@@ -700,7 +720,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         });
         return;
       }
-      checkEmitTarget(e.effect, e.args, sym, errors, ctx, e.effectPos);
+      checkEmitTarget(e, sym, errors, ctx);
       checkEffectArgs(e.effect, e.args, sym, errors, ctx);
       return;
   }
@@ -753,6 +773,21 @@ function checkBranches(
       return;
     }
   }
+}
+
+/** Checks `e` where it asks whether an effect is running, and says whether it does. */
+function checkAsksRunning(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx: Ctx): boolean {
+  const read = asksRunning(e, sym, ctx);
+  if (read !== null) {
+    checkRunning(read, sym, errors, ctx);
+    checkEffectArgs(read.name, read.args, sym, errors, ctx);
+    return true;
+  }
+  const misspelt = misspeltRunning(e, sym, ctx);
+  if (misspelt === null) return false;
+  errors.push(misspelt);
+  for (const a of runningRead(e)?.args ?? []) checkExpr(a, sym, errors, ctx);
+  return true;
 }
 
 /** Resolves what the arguments of a call to `effect` name, wherever the call is written. */
@@ -1537,7 +1572,9 @@ function variantError(
 
 // A definition's name is spelled right, so no tag is suggested for it.
 function undefinedVariant(e: Expr & { kind: "Variant" }, sym: SymbolTable): KumikiError {
-  const suggestion = sym.definedNames.has(e.name) ? "" : nearestHint(e.name, sym.constructorTags);
+  const suggestion = sym.definedNames.has(e.name)
+    ? effectNotValue(e.name, sym)
+    : nearestHint(e.name, sym.constructorTags);
   return {
     code: "E0116",
     kind: "undef-variant",

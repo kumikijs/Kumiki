@@ -119,7 +119,7 @@ export function fixturePreamble(
  * inlines.
  */
 export function hydratePreamble(page: ServedPage): string {
-  return `globalThis.__kumikiMount = { ...globalThis.__kumikiMount, hydrate: true, ssrSnapshot: ${scriptJson(page.snapshot.slots)}, bootstrapEpisode: ${scriptJson(page.snapshot.bootstrap)} };`;
+  return `globalThis.__kumikiMount = { ...globalThis.__kumikiMount, hydrate: true, ssrSnapshot: ${scriptJson(page.snapshot.slots)}, bootstrapEpisode: ${scriptJson(page.snapshot.bootstrap)}, enteredEpisodes: ${scriptJson(page.snapshot.entered)} };`;
 }
 
 export function previewSource(

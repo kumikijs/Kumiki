@@ -1,0 +1,67 @@
+# A page that loads what its URL names is served with it loaded.
+#
+# `renderToString` runs the `route.enter` of the route and of the one it is nested in, and waits for
+# their requests. What only the browser has, the stored draft, is left to the page, and so is the
+# reducer that writes `seen`, which the page does not get from the server. Nothing the server ran
+# runs again in the page that hydrates it.
+#
+# The scenario drives a mount. An integration test in `packages/tests` pins the same of a page that
+# a server rendered.
+
+type Post = {id: Text, title: Text}
+
+slot viewer         : Text         = "nobody"
+slot entries        : Int          = 0
+slot post           : Option(Post) = None
+slot problem        : Text         = "none"
+slot draft          : Text         = "unread"
+slot seen           : Int          volatile = 0
+
+effect load-viewer cap=http.get
+                   in=Unit
+                   out=Result(Text, HttpError)
+                   map-request={url: "/api/viewer", decode: Decoder.Json(Text)}
+
+effect load-post   cap=http.get
+                   in=Text
+                   out=Result(Post, HttpError)
+                   map-request={url: "/api/posts/{id}", params: {"id": $1}, decode: Decoder.Json(Post)}
+
+effect read-draft  cap=storage.read
+                   in=Text
+                   out=Result(Option(Text), Text)
+                   map-request={key: "draft-" + $1, decode: Decoder.Text}
+
+reducer enter-posts on=route.enter("/posts/*")
+    do= entries := entries + 1
+        emit load-viewer()
+reducer enter-post  on=route.enter("/posts/:id")
+    do= let id = $route.params.get-or("id", "")
+        emit load-post(id)
+        emit read-draft(id)
+reducer mark-seen   on=route.enter("/posts/:id") do= seen := seen + 1
+
+reducer viewer-loaded on=load-viewer.ok($name, _) do= viewer := $name
+reducer viewer-failed on=load-viewer.err($e, _)   do= problem := $e.message
+reducer post-loaded   on=load-post.ok($post, _)   do= post := Some($post)
+reducer post-failed   on=load-post.err($e, _)     do= problem := $e.message
+reducer draft-read    on=read-draft.ok($text, _)  do= draft := $text.get-or("empty")
+reducer draft-lost    on=read-draft.err($e, _)    do= problem := $e
+
+tile Posts
+    sub-routes = {"/posts/:id" -> PostPage}
+    = column(text("read by " + viewer), text("entered " + entries.show), route-outlet())
+
+tile PostPage
+    = page(
+        heading(match post with | Some(p) -> p.title | None -> "Loading"),
+        text("draft " + draft),
+        text("seen " + seen.show),
+        text("problem " + problem))
+
+tile Home = page(link(to="/posts/1") {text: "The first post"})
+
+app RouteEnterOnTheServer
+    caps   = [http.get, nav.push, storage.read]
+    routes = {"/" -> Home, "/posts/*" -> Posts, "/404" -> Home}
+    init   = []

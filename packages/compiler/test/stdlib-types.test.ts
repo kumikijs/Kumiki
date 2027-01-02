@@ -92,8 +92,11 @@ describe("the built-in type constructors", () => {
     if (arity === null) continue;
     it(`accepts "${name}" with ${arity} argument(s) and reports any other count`, () => {
       const args = Array.from({ length: arity }, () => "Int").join(", ");
-      expect(codesOf(`slot v : ${name}(${args}) = 1\n${TAIL}`)).not.toContain("E0210");
-      expect(codesOf(`slot v : ${name}(${args}, Int) = 1\n${TAIL}`)).toContain("E0210");
+      // An `out=` is the one place every constructor is written in.
+      const out = (type: string) =>
+        codesOf(`effect e cap=http.get in=Text out=${type} map-request={url: $1}\n${TAIL}`);
+      expect(out(`${name}(${args})`)).not.toContain("E0210");
+      expect(out(`${name}(${args}, Int)`)).toContain("E0210");
     });
   }
 

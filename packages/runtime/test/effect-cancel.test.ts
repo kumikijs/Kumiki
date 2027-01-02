@@ -121,7 +121,12 @@ describe("dispatcher http.cancel", () => {
       dispatch("kill", {});
       await tick(20);
       expect(log.aborted).toBe(true);
-      expect(lastErr?.value).toEqual({ status: 0, message: "aborted", body: { _tag: "None" } });
+      expect(lastErr?.value).toEqual({
+        status: 0,
+        message: "aborted",
+        body: { _tag: "None" },
+        headers: {},
+      });
       dispose();
     } finally {
       root.remove();
@@ -238,7 +243,7 @@ describe("the effect-cancel step an http.cancel records", () => {
   // as an `emit` expression stamps it; `kill` cancels the id the test names; `startAndKill` does
   // both in one body. `own`'s `.ok` and `.err` reducers cancel the id its result carries.
   type Held = { resolve: (r: EffectResult) => void; signal?: AbortSignal | undefined };
-  const ABORTED = { status: 0, message: "aborted", body: { _tag: "None" } };
+  const ABORTED = { status: 0, message: "aborted", body: { _tag: "None" }, headers: {} };
   function makeApp(): { app: AppShape; held: Record<string, Held[]> } {
     const held: Record<string, Held[]> = {
       req: [],

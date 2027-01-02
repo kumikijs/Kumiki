@@ -8,6 +8,7 @@ import {
   isPlainDataBag,
   KumikiPanic,
   listPosition,
+  type MountedApp,
   newId,
   type PathSegment,
   type RefusedWrite,
@@ -849,6 +850,14 @@ export function fileUrl(file: unknown): string {
   _fileUrlCache.set(handle, url);
   revokeWith(handle, url);
   return url;
+}
+
+/** `<effect>.running`, and `<effect>.running(<input>)` where `about` holds the input. */
+export function running(app: object, effect: string, ...about: unknown[]): boolean {
+  return readEnv(
+    "effect-running",
+    () => (app as Partial<MountedApp>)._running?.(effect, about) ?? false,
+  );
 }
 
 export function prefersDark(): boolean {

@@ -23,20 +23,21 @@ reducer-def ::= 'reducer' identifier 'on' '=' trigger 'do' '=' statements
 
 trigger     ::= 'ui' '.' ui-event '(' selector ')'
               | 'ui' '.' 'key' '(' selector (',' text-literal)+ ')'
-              | identifier '.' ('ok' | 'err') '(' (bind (',' bind)*)? ')'
+              | identifier '.' ('item' | 'ok' | 'err') '(' (bind (',' bind)*)? ')'
               | 'timer' '(' duration (',' 'name' '=' identifier)? ')'
               | 'app' '.' app-event
+              | 'app' '.' http-event ('(' bind (',' bind)* ')')?
               | 'tile' '.' ('mount' | 'unmount') '(' identifier ')'
               | 'route' '.' ('enter' | 'leave' | 'error') '(' text-literal ')'
 ui-event    ::= 'click' | 'submit' | 'change' | 'input' | 'focus' | 'blur' | 'key' | 'hover'
 app-event   ::= 'start' | 'stop' | 'error' | 'visible' | 'hidden' | 'online' | 'offline'
-              | 'http-401' | 'http-403' | 'http-5xx'
+http-event  ::= 'http-401' | 'http-403' | 'http-5xx'
 selector    ::= identifier ('#' identifier)? | '_'
 bind        ::= '$'? identifier | '_'
 
 statements  ::= statement (';'? statement)* ';'?
 statement   ::= path ':=' expr
-              | 'emit' identifier '(' expr? ')'
+              | 'emit' identifier ('.' 'refetch')? '(' expr? ')'
               | 'let' identifier '=' expr
               | 'if' expr 'then' body ('else' body)?
               | 'match' expr 'with' ('|' pattern '->' body)+
@@ -63,6 +64,7 @@ path        ::= identifier ('.' name | '[' expr ']')*
 | `ui.click(Tile)` など | ユーザーが `tile` を操作した | [UI イベント](../stdlib/events.md) |
 | `ui.key(Tile, "Enter")` | ユーザーが `tile` の中でそのキーを押した | [キーの指定](../stdlib/events.md#keys) |
 | `名前.ok(…)`、`名前.err(…)` | `effect` が成功した、失敗した | [`effect` の結果](./effects.md#result) |
+| `名前.item(…)` | `effect` の結果の一部が届いた | [分割して届く結果](../http/streams.md) |
 | `timer(5s)` | 指定の時間がたつたび | [タイマー](../lifecycle/events.md#timer) |
 | `app.start` など | アプリの起動、終了、エラー、接続の変化 | [アプリのイベント](../lifecycle/events.md#app) |
 | `tile.mount(Tile)`、`tile.unmount(Tile)` | `tile` が画面に現れた、画面から消えた | [表示のイベント](../lifecycle/events.md#tile) |
@@ -92,7 +94,7 @@ path        ::= identifier ('.' name | '[' expr ']')*
 | イベント | 読める名前 | 値 |
 |---|---|---|
 | `ui.*` | `$event`、`$el` | イベントと要素の値を合わせたレコード（[UI イベントの値](../stdlib/events.md#payload)）。2 つの名前は同じ値を指す |
-| `名前.ok(…)`、`名前.err(…)` | 括弧の中に書いた名前 | 1 つ目は結果かエラー、2 つ目は `emit` で渡した値 |
+| `名前.item(…)`、`名前.ok(…)`、`名前.err(…)` | 括弧の中に書いた名前 | 1 つ目はアイテムか、結果か、エラー、2 つ目は `emit` で渡した値 |
 | `app.error` | `$event` | [`PanicInfo`](../lifecycle/errors.md#app-error) |
 | `route.enter`、`route.leave` | `$route` | [`Route`](../routing/routes.md#route) |
 | `route.error` | `$event`、`$route` | [`RouteErrorInfo`](../lifecycle/errors.md#route-error) と `Route` |
@@ -211,6 +213,7 @@ reducer add
 
 - `in=Unit` の `effect` は、`emit logout()` のように引数なしで発行します。引数の数が合わないと [E0213](../errors/expressions.md#e0213)、型が合わないと [E0202](../errors/types.md#e0202) です。
 - 発行した `effect` は、`reducer` の実行が終わり、変更が確定してから始まります。結果は、別のイベントとして届きます。
+- `emit load-user.refetch(1)` は、[`policy=share`](./effects.md#share) が省くリクエストも送ります。
 - `emit` は式としても書けます。値は、始めたリクエストを表す [`EffectId`](./effects.md#cancel) です。
 
 ## 1.6.7 変更の確定 {#commit}

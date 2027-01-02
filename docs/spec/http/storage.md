@@ -5,6 +5,7 @@ An [`effect`](../language/effects.md) on one of these capabilities stores values
 | Capability | Where | How long | What it holds |
 |---|---|---|---|
 | `storage.read` `storage.write` | `localStorage` | until the user clears it | one value for each key |
+| `storage.watch` | [changes of `localStorage`](#watch) | — | — |
 | `session.read` `session.write` | `sessionStorage` | until the tab is closed | one value for each key |
 | `indexed.read` `indexed.write` `indexed.delete` | [IndexedDB](#indexed-db) | until the user clears it | many records, and files |
 
@@ -57,7 +58,7 @@ app Todos
 
 ## 6.4.1 Requests {#requests}
 
-A [`map-request`](../language/effects.md#map-request) builds a record of these fields. `session.*` is the same as `storage.*`.
+A [`map-request`](../language/effects.md#map-request) builds a record of these fields. `session.read` and `session.write` are the same as `storage.read` and `storage.write`.
 
 | Operation | Capability | Request | Type of the result |
 |---|---|---|---|
@@ -65,8 +66,9 @@ A [`map-request`](../language/effects.md#map-request) builds a record of these f
 | Write | `storage.write` | `{key: Text, value: value}` | `Result(Unit, Text)` |
 | Remove | `storage.write` | `{key: Text}` | `Result(Unit, Text)` |
 | Remove everything | `storage.write` | `in=Unit` and no `map-request` | `Result(Unit, Text)` |
+| [Follow the changes](#watch) | `storage.watch` | `{key: Text, decode: Decoder}` | `Stream(Option(T), Text)`. `None` when the key is removed |
 
-- `decode` is as for [reading a response](./requests.md#decode). `Decoder.Json(T)` reads back what was written.
+- `decode` is as for [reading a response](./requests.md#decode). `Decoder.Json(T)` reads back what was written. `Decoder.Response` and `Decoder.Event` cannot be used ([E0201](../errors/types.md#e0201)).
 - The value of an `.err` is a `Text` that gives the reason.
 - Removing everything also removes what other apps on the same site have stored.
 - A `storage.write` without a `key` is [E0308](../errors/effects.md#e0308).
@@ -178,3 +180,37 @@ An `IndexRange(K)` is a record of these fields.
 | `upperOpen` | `Bool` | `true` leaves out the upper bound itself |
 
 When another tab opens a newer `version`, the requests of the old tab give an `.err` until its page is loaded again.
+
+## 6.4.4 Changes in Another Tab {#watch}
+
+`storage.watch` raises an `.item` each time another tab of the same site changes the value under a key of `localStorage` ([`Stream`](./streams.md#stream)).
+
+```kumiki fragment
+slot theme : Text = "light"
+
+effect read-theme
+    cap         = storage.read
+    in          = Unit
+    out         = Result(Option(Text), Text)
+    map-request = {key: "theme", decode: Decoder.Json(Text)}
+
+effect watch-theme
+    cap         = storage.watch
+    in          = Unit
+    out         = Stream(Option(Text), Text)
+    map-request = {key: "theme", decode: Decoder.Json(Text)}
+
+tile Home = page(text(theme))
+
+reducer start      on=app.start                   do= emit read-theme()
+                                                      emit watch-theme()
+reducer read       on=read-theme.ok($theme, _)    do= theme := $theme.get-or("light")
+reducer changed    on=watch-theme.item($theme, _) do= theme := $theme.get-or("light")
+reducer unreadable on=watch-theme.err(_, _)       do= theme := "light"
+reducer not-read   on=read-theme.err(_, _)        do= theme := "light"
+```
+
+- The value that is there at the start is no item. Read it with `storage.read`.
+- A change by the tab itself raises nothing in that tab. So a `reducer` on `.item` that stores nothing and a `reducer` that stores after an operation of the user keep two tabs in step without an endless exchange.
+- The item is `None` when the other tab removes the key, or everything.
+- It goes on until it is [cancelled](../language/effects.md#cancel), or the app stops. A value that does not fit `T` ends it with an `.err`.

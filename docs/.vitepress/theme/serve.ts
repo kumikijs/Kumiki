@@ -77,11 +77,11 @@ export async function serveApp(
   const { app, runtime } = await load(join(appsDir, name, "app.kumiki"));
   const cursors: FixtureCursors = {};
   const { html, snapshot } = await withFetch(fixtureFetch(fixture, 0, cursors), () =>
-    runtime.renderToString(app),
+    runtime.renderToString(app, { origin: "http://localhost" }),
   );
   // A request the fixture cannot answer is a broken fixture, not a server's reply, and hydration
   // never asks again: the build fails instead of shipping the page the failure rendered.
-  const step = snapshot.bootstrap.steps.find(failed);
+  const step = [snapshot.bootstrap, ...snapshot.entered].flatMap((ep) => ep.steps).find(failed);
   if (step) throw new Error(`${name}: the server render recorded ${JSON.stringify(step)}`);
   return { html, snapshot, cursors };
 }

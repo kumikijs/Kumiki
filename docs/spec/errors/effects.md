@@ -6,7 +6,7 @@ Errors about [`effect`](../language/effects.md) definitions and [capabilities](.
 
 | Kind | Cause |
 |---|---|
-| `undef-effect` | An `effect` of this name does not exist. The name is written in `emit`, in `on=name.ok`, or in the `mocks` of a test |
+| `undef-effect` | An `effect` of this name does not exist. The name is written in `emit`, in `on=name.ok`, or in the `mocks` of a test. Also: `name.refetch` of an `effect` without [`policy=share`](../language/effects.md#share) |
 | `init-not-effect-call` | An entry of [`init`](../language/app.md#init) is not a call to an `effect` |
 
 ```kumiki invalid E0104
@@ -19,7 +19,7 @@ reducer save on=ui.click(SaveBtn) do= emit persist()
 
 ## E0233 `policy-key-type` {#e0233}
 
-The key of [`latest-per-key`](../language/effects.md#policy) has a type that cannot tell requests apart: a `Float`, a `File`, a `Decoder`, or a type that contains one of them. A `Set` and the keys of a `Map` may be of any type.
+The key of [`latest-per-key`](../language/effects.md#policy) or [`share`](../language/effects.md#share) has a type that cannot tell requests apart: a `Float`, a `File`, a `Decoder`, or a type that contains one of them. A `Set` and the keys of a `Map` may be of any type.
 
 ```kumiki invalid E0233
 effect quote cap=http.get in=Float out=Result(Text, HttpError)
@@ -27,7 +27,7 @@ effect quote cap=http.get in=Float out=Result(Text, HttpError)
              map-request={url: "/api/quote", query: {"price": $1.show}, decode: Decoder.Text}
 ```
 
-**Fix**: Use a `Text` or an `Int` that stands for the request, such as `latest-per-key($1.show)`.
+**Fix**: Use a `Text` or an `Int` that stands for the request, such as `latest-per-key($1.show)`. A `share` without an expression has the value of `in` as its key: write one.
 
 ## E0234 `reserved-effect-name` {#e0234}
 
@@ -107,7 +107,7 @@ effect save cap=storage.write in=Int out=Result(Unit, HttpError)
             map-request={key: "count", value: $1}
 ```
 
-**Fix**: Write `out=Result(Unit, Text)`. The error is a message.
+**Fix**: Write `out=Result(Unit, Text)`, or `out=Stream(T, Text)` on `storage.watch`. The error is a message.
 
 ## E0307 `err-type-not-http-error` {#e0307}
 
@@ -118,7 +118,7 @@ effect load cap=http.get in=Unit out=Result(Text, Text)
             map-request={url: "/api/note", decode: Decoder.Text}
 ```
 
-**Fix**: Write `out=Result(Text, HttpError)`. [`HttpError`](../http/requests.md#http-error) has `status`, `message` and `body`.
+**Fix**: Write `out=Result(Text, HttpError)`, or `out=Stream(Text, HttpError)` for [parts as they arrive](../http/streams.md#response). [`HttpError`](../http/requests.md#http-error) has `status`, `message`, `body` and `headers`.
 
 ## E0308 `not-a-storage-write` {#e0308}
 
@@ -148,10 +148,13 @@ effect load cap=storage.read in=Text out=Result(Option(Text), Text)
 
 The `out` of an effect is not the type that its capability gives.
 
+- A [`Stream`](../http/streams.md#stream) is written on a capability that answers once, or a `Result` on `socket.connect` or `storage.watch`, which answer many times.
+- The type of the value is another than this.
+
 | Capability | Type of the value |
 |---|---|
-| `http.*` | that of the `decode` |
-| `storage.read`, `session.read`, `indexed.read` with a `key` | an `Option` of that of the `decode` |
+| `http.*`, `socket.connect` | that of the `decode` |
+| `storage.read`, `storage.watch`, `session.read`, `indexed.read` with a `key` | an `Option` of that of the `decode` |
 | `indexed.read` without a `key` | a `List` |
 | those that write, send or show something | `Unit` |
 
@@ -164,7 +167,12 @@ effect load cap=http.get in=Unit out=Result(Int, HttpError)
 
 ## E0311 `err-type-not-message` {#e0311}
 
-An effect on `nav.push`, `nav.replace`, `clipboard.write` or `geo.read` has an error type other than `{message: Text}`.
+An effect has an error type other than the one of its capability.
+
+| Capability | Error type |
+|---|---|
+| `nav.push`, `nav.replace`, `clipboard.write`, `geo.read` | `{message: Text}` |
+| `socket.connect`, `socket.send` | [`SocketError`](../http/streams.md#socket-error) |
 
 ```kumiki invalid E0311
 effect copy cap=clipboard.write in=Text out=Result(Unit, Text)
@@ -191,7 +199,7 @@ reducer loaded on=load.ok($saved, _) do= todos := $saved.get-or([])
 
 ## W0236 `unchecked-answer` {#w0236}
 
-An HTTP request has no [`decode`](../http/requests.md#decode). Whatever the server sends is then handed to `.ok` as the type of `out=`, without a check.
+A request of `http.*` or `socket.connect` has no [`decode`](../http/requests.md#decode). Whatever the server sends is then handed to `.ok`, or to `.item` of a `Stream`, as the type of `out=`, without a check.
 
 ```kumiki invalid W0236
 type User = {id: Int, name: Text}
@@ -203,6 +211,21 @@ effect load cap=http.get in=Unit out=Result(User, HttpError)
 **Fix**: Add `decode: Decoder.Json(User)` to the request, as `kumiki fix app.kumiki W0236` does. An effect without a `map-request` takes the request from `emit`: put `decode: Decoder` in its `in=`, and the decoder in the value that is emitted.
 
 The decoder of a `Bytes` is `Decoder.Bytes`. None reads a type that holds a `Bytes`, such as `{photo: Bytes}`, because JSON cannot hold one: declare in `out=` what the JSON has, such as a `Text`.
+
+## W0241 `capital-in-header-name` {#w0241}
+
+A [header of a response](../http/requests.md#response) is looked up under a name with a capital letter. The names are in small letters, so nothing is found.
+
+```kumiki invalid W0241
+slot wait : Text = ""
+
+effect load cap=http.get in=Unit out=Result(Text, HttpError)
+            map-request={url: "/api/note", decode: Decoder.Text}
+
+reducer refused on=load.err($e, _) do= wait := $e.headers.get-or("Retry-After", "")
+```
+
+**Fix**: Write the name in small letters, `"retry-after"`, as `kumiki fix app.kumiki W0241` does.
 
 ## W0230 `capability-without-provider` {#w0230}
 

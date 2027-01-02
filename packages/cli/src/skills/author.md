@@ -114,6 +114,7 @@ from the directory; the other edits find the definition by its name.
    | a method of a collection, a number, a text or a time | `stdlib/collections`, `stdlib/values` |
    | a capability, a standard effect such as `navigate` | `stdlib/capabilities`, `stdlib/effects` |
    | an HTTP or storage effect | `http/requests`, `http/json`, `http/storage` |
+   | a streamed response, a WebSocket, a value another tab stores | `http/streams`, `http/storage` |
    | an input, `bind=`, validation, a form's submit | `forms/binding`, `controls`, `validation`, `form` |
    | more than one page, links, `route` | `routing/routes`, `routing/navigation` |
    | layout, looks, a theme, a motion | `style/layout`, `props`, `theme`, `motion` |
@@ -194,8 +195,23 @@ Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` exp
 - **The policy of an effect decides which answer wins.** A search sent as the user types is an
   `http.get` effect with `policy=debounce(300ms)`, emitted on `ui.input`: a request that still runs
   when the next one goes out is aborted and reaches no reducer, so `.ok` compares nothing. `latest`
-  waits for nothing, and runs `.err` with `aborted` for the request it replaces. `debounce` never
-  aborts a write; `queue` keeps writes in order. `kumiki spec language/effects policy` has the table.
+  does the same without the wait, writes included. `debounce` never aborts a write; `queue` keeps
+  writes in order. `kumiki spec language/effects policy` has the table.
+- **Ask an effect whether it is running** instead of keeping a slot for it:
+  `button(text="Save", disabled=save.running)`, and `remove.running(id)` for the one row that waits.
+  `policy=skip-while-running` drops a second `emit` meanwhile.
+- **Data that several parts of a page show** is loaded by each of them through one effect with
+  `policy=share(fresh=30s)`: one request is sent for a value, and its answer serves them all. After
+  a change, `emit loadUser.refetch(1)` loads it again.
+- **An answer that arrives in parts** is an effect with `out=Stream(T, E)` in place of a `Result`: a
+  reducer on `ask.item($piece, _)` takes each part, and one `.ok` or `.err` ends them. An
+  `http.*` effect reads server-sent events or lines of JSON that way, by
+  `decode: Decoder.Json(Piece)`; an `http.cancel` effect breaks it off, and `ask.running` lasts to
+  its end. `socket.connect` (messages; `socket.send` sends on the same URL) and `storage.watch`
+  (what another tab stores) are always a `Stream`. `kumiki spec http/streams`.
+- **A token that runs out is renewed by an effect `on-401` names** in `app.http`: the request that
+  was refused waits for it and is sent again, so its `.err` needs no case for 401. `on-5xx` names
+  one reducer for the failures of every request. `kumiki spec http/configuration renew`.
 - **Duration literals** (`300ms`, `5s`, `1m`; there is no `h`) are written in effect policies,
   `retry=` and `timer(…)`; in an expression, use `Duration.h(1)`.
 - **A list by key** is `todos.to-map($1.id)`, in lists by key `todos.group-by($1.status)`, and its
@@ -205,7 +221,11 @@ Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` exp
   the `None` of an `Option`, and the string `"Admin"` as a variant that carries nothing. For
   `{"type": "Email", "address": "…"}`, name the key on the type:
   `type Contact tag="type" = Email({address: Text}) | Phone({number: Text})`. `body: Json(v)` sends
-  the same forms.
+  the same forms. `T.from-json(text)` reads a text the same way, as a `Result(T, Text)`.
+- **What a server says of a failure** is in `$e.body`, an `Option(Text)`: give its JSON a type, and
+  `match Refusal.from-json($e.body.get-or("")) with | Ok(r) -> … | Err(_) -> …`. `$e.headers` holds
+  the headers by their names in small letters; for those of a 200, read the answer by
+  `decode: Decoder.Response(Decoder.Json(T))` into an `out=Result(HttpResponse(T), HttpError)`.
 - **A stored value is read by the types of every later release** (`W0229`). Give a field you add to
   a stored type a default for the values that lack it, `starred: Bool = false`: `Decoder.Json` reads
   it, and a record literal still writes every field. A renamed field or a changed type needs a new

@@ -68,9 +68,11 @@ describe("Decoder.Json(T) through the built-in http handler", () => {
     });
   }
 
+  const headers = { "content-type": "text/plain;charset=UTF-8" };
+
   const refused = (message: string, body: unknown) => ({
     _tag: "Some",
-    _0: { status: 200, message, body: { _tag: "Some", _0: JSON.stringify(body) } },
+    _0: { status: 200, message, body: { _tag: "Some", _0: JSON.stringify(body) }, headers },
   });
 
   it.each([
@@ -84,6 +86,18 @@ describe("Decoder.Json(T) through the built-in http handler", () => {
   ])("refuses $what as .err, sent once, and .ok never sees it", async ({ body, message }) => {
     const settled = await answer(USER, body);
     expect(settled).toEqual({ got: { _tag: "None" }, err: refused(message, body), calls: 1 });
+  });
+
+  it("refuses an id that a number rounds to another's, which the body carries whole", async () => {
+    const text = '{"id": 1234567890123456789, "name": "Ann"}';
+    const settled = await answer(USER, undefined, text);
+    const message = "decode failed: 1234567890123456800 is past the integers an Int holds at .id";
+    const body = { _tag: "Some", _0: text };
+    expect(settled).toEqual({
+      got: { _tag: "None" },
+      err: { _tag: "Some", _0: { status: 200, message, body, headers } },
+      calls: 1,
+    });
   });
 
   it("still delivers a body that is a User to .ok as it came", async () => {
@@ -133,6 +147,7 @@ describe("Decoder.Json(T) through the built-in http handler", () => {
         status: 200,
         message: expect.stringMatching(/^decode failed: RangeError/),
         body: { _tag: "Some", _0: text },
+        headers,
       },
     });
     expect(settled.calls).toBe(1);

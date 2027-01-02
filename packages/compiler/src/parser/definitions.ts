@@ -441,6 +441,7 @@ export class Parser extends AppParser {
     if (t.value === "latest") return { kind: "PolLatest" };
     if (t.value === "queue") return { kind: "PolQueue" };
     if (t.value === "once") return { kind: "PolOnce" };
+    if (t.value === "skip-while-running") return { kind: "PolSkipWhileRunning" };
     if (t.value === "latest-per-key") {
       this.eat("op", "(");
       const key = this.parseExpr();
@@ -459,7 +460,33 @@ export class Parser extends AppParser {
       this.eat("op", ")");
       return { kind: "PolThrottle", ms };
     }
+    if (t.value === "share") return this.parseShare(t.pos);
     throw new ParseError(`Unknown policy "${t.value}"`, t.pos);
+  }
+
+  private parseShare(pos: Pos): PolicyExpr {
+    if (!this.matchOp("(")) return { kind: "PolShare", freshMs: 0, pos };
+    this.next();
+    const key = this.isFreshTime() ? undefined : this.parseExpr();
+    let freshMs = 0;
+    if (key === undefined || this.matchOp(",")) {
+      if (key) this.next();
+      if (!this.isFreshTime()) {
+        throw new ParseError(
+          "After its key, `share` takes how long a result stays fresh: `share(…, fresh=30s)`",
+          this.peek().pos,
+        );
+      }
+      this.next();
+      this.eat("op", "=");
+      freshMs = this.parseDuration();
+    }
+    this.eatClose(")");
+    return { kind: "PolShare", ...(key ? { key } : {}), freshMs, pos };
+  }
+
+  private isFreshTime(): boolean {
+    return this.matchKw("fresh") && this.matchTAt(1, "op", "=");
   }
 
   private parseRetry(): RetryExpr {

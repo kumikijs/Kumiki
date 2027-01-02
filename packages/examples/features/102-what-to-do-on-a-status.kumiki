@@ -1,0 +1,52 @@
+# Feature: what every request does on a status, said once for the whole app.
+#
+# `on-401` names an effect. A request the server refuses for its sign-in waits while `renew` gets a
+# new token, and is sent again with it, so its own reducers hear nothing of the refusal. Requests
+# refused together wait for one run of `renew`. Where that fails too, each of them ends in its `.err`.
+#
+# `on-5xx` names a reducer, which is handed the error and the name of the effect that failed.
+
+type Profile = {name: Text}
+
+slot token   : Option(Text) volatile = None
+slot profile : Text       = "-"
+slot orders  : List(Text) = []
+slot notice  : Text       = ""
+
+fn sign(token: Option(Text)) -> Map(Text, Text)
+    = match token with
+        | Some(t) -> {"Authorization": "Bearer " + t}
+        | None    -> {}
+
+effect load-profile cap=http.get in=Unit out=Result(Profile, HttpError)
+                    map-request={url: "/profile", decode: Decoder.Json(Profile)}
+effect load-orders  cap=http.get in=Unit out=Result(List(Text), HttpError)
+                    map-request={url: "/orders", decode: Decoder.Json(List(Text))}
+effect renew        cap=http.post in=Unit out=Result(Text, HttpError)
+                    map-request={url: "/session", decode: Decoder.Text}
+
+reducer open         on=ui.click(OpenBtn)        do= notice := ""
+                                                     emit load-profile()
+                                                     emit load-orders()
+reducer got-profile  on=load-profile.ok($p, _)   do= profile := $p.name
+reducer got-orders   on=load-orders.ok($list, _) do= orders := $list
+reducer no-profile   on=load-profile.err($e, _)  do= profile := "no profile (" + $e.status.show + ")"
+reducer no-orders    on=load-orders.err(_, _)    do= orders := []
+reducer renewed      on=renew.ok($t, _)          do= token := Some($t)
+reducer signed-out   on=renew.err(_, _)          do= token := None
+                                                     notice := "Please sign in again."
+reducer trouble      on=app.http-5xx($e, $name)  do= notice := $name + " failed: " + $e.message
+
+tile OpenBtn = button(text="Open my page") {id: "open"}
+tile App = column(
+             OpenBtn,
+             text("Name: " + profile),
+             text("Orders: " + orders.join(", ")),
+             text(notice) {color: "danger"})
+           {pad: "lg", gap: "md"}
+
+app Statuses
+    caps   = [http.get, http.post]
+    routes = {"/" -> App}
+    init   = []
+    http   = {base-url: "/api", headers: sign(token), on-401: renew, on-5xx: trouble}

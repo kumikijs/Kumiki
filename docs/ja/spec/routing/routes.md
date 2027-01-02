@@ -74,10 +74,14 @@ app TodoApp
 | `path` | `Text` | URL のパス。エンコードされたまま | `"/todos/42"` |
 | `pattern` | `Text` | `routes` に書いたパターン | `"/todos/:id"` |
 | `params` | `Map(Text, Text)` | `:名前` に合った値 | `{"id": "42"}` |
-| `query` | `Map(Text, Text)` | クエリの値 | `{"tab": "a"}` |
+| `query` | `Map(Text, Text)` | クエリの値。繰り返されたキーは、最後の値 | `{"tab": "a"}` |
+| `query-all` | `Map(Text, List(Text))` | クエリの各キーのすべての値。URL に書かれた順 | `{"tab": ["a"]}` |
 | `hash` | `Option(Text)` | ハッシュ。`#` は含まない | `Some("top")` |
 
-`route` という名前の `slot` は宣言できません（[E0115](../errors/reducers.md#e0115)）。
+`/search?tag=a&tag=b` では、`route.query` は `{"tag": "b"}`、`route.query-all` は `{"tag": ["a", "b"]}` です。
+
+- `route` という名前の `slot` は宣言できません（[E0115](../errors/reducers.md#e0115)）。
+- プログラムに書く `Route` では、`query-all` を省略できます。省略すると、`query` の各値を持ちます。ほかのフィールドは省略できません（[E0214](../errors/types.md#e0214)）。
 
 ## 3.1.6 転送 {#redirects}
 

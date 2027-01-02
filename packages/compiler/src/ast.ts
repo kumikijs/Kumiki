@@ -1,4 +1,4 @@
-import type { IndexedDbStore, KeyKind, ShowShape } from "@kumikijs/runtime";
+import type { EffectOutcome, IndexedDbStore, KeyKind, ShowShape } from "@kumikijs/runtime";
 import type { UiEventKind } from "./event-names.ts";
 import type { SourceError } from "./source-error.ts";
 import type { PrimName } from "./stdlib-types.ts";
@@ -404,6 +404,9 @@ export function literalEntries(e: Expr): readonly LiteralEntry[] | null {
   return entries.length === e.entries.length ? entries : null;
 }
 
+/** A field that a literal of a standard-library record may leave out. */
+export type LeftOutField = "query-all" | "headers";
+
 export function assertNever(node: never): void {
   void node;
 }
@@ -477,7 +480,7 @@ export type EventPattern =
   | {
       kind: "EffectEvent";
       effect: string;
-      outcome: "ok" | "err";
+      outcome: EffectOutcome;
       binds: NamedRef[];
       effectPos: Pos;
       pos: Pos;
@@ -492,6 +495,8 @@ export type EventPattern =
         readonly pattern: string;
         readonly pos: Pos;
       };
+      /** The names a status event, such as `app.http-401`, gives the error and the effect. */
+      binds?: NamedRef[];
       pos: Pos;
     };
 
@@ -502,7 +507,7 @@ export type { UiEventKind };
 export type Statement =
   | { kind: "SlotAssign"; lvalue: Lvalue; rhs: Expr; pos: Pos }
   | { kind: "LetStmt"; name: string; namePos: Pos; rhs: Expr; pos: Pos }
-  | { kind: "Emit"; effect: string; args: Expr[]; effectPos: Pos; pos: Pos }
+  | ({ kind: "Emit" } & Emitted)
   | { kind: "StopTimer"; name: string; namePos: Pos; pos: Pos }
   | { kind: "ForStmt"; bind: string; bindPos: Pos; iter: Expr; body: Statement[]; pos: Pos }
   | { kind: "IfStmt"; cond: Expr; consequent: Statement[]; alternate: Statement[]; pos: Pos }
@@ -603,7 +608,13 @@ type ExprForm =
       keyKind?: KeyKind;
       fragmentShape?: FragmentShape;
     }
-  | { kind: "RecordLit"; fields: { name: string; value: Expr; pos: Pos }[]; pos: Pos }
+  | {
+      kind: "RecordLit";
+      fields: { name: string; value: Expr; pos: Pos }[];
+      pos: Pos;
+      /** The field of a standard-library record it leaves out. Filled in by the type checker. */
+      leftOut?: LeftOutField;
+    }
   | {
       kind: "ListLit";
       items: Expr[];
@@ -616,7 +627,7 @@ type ExprForm =
   | ({ kind: "MatchExpr"; scrutinee: Expr; arms: MatchArm[]; pos: Pos } & EndsOuterArm)
   | { kind: "IfExpr"; cond: Expr; consequent: Expr; alternate: Expr; pos: Pos }
   | { kind: "LetIn"; name: string; namePos: Pos; value: Expr; body: Expr; pos: Pos }
-  | { kind: "EmitExpr"; effect: string; args: Expr[]; effectPos: Pos; pos: Pos }
+  | ({ kind: "EmitExpr" } & Emitted)
   | {
       kind: "Variant";
       name: string;
@@ -648,7 +659,23 @@ export type PolicyExpr =
   | { kind: "PolQueue" }
   | { kind: "PolDebounce"; ms: number }
   | { kind: "PolThrottle"; ms: number }
+  | { kind: "PolSkipWhileRunning" }
+  /** Without a `key`, two inputs are of one request where they are equal. */
+  | { kind: "PolShare"; key?: Expr; freshMs: number; pos: Pos }
   | { kind: "PolOnce" };
+
+/** `emit <effect>(…)`, or `emit <effect>.refetch(…)`. */
+export type Emitted = {
+  effect: string;
+  refetch: boolean;
+  args: Expr[];
+  effectPos: Pos;
+  pos: Pos;
+};
+
+/** What `policy` reads off an emit's input to tell its requests apart by, where it has one. */
+export const policyKey = (policy: PolicyExpr | undefined): Expr | undefined =>
+  policy && "key" in policy ? policy.key : undefined;
 
 export type RetryExpr =
   | { kind: "RetryNone" }

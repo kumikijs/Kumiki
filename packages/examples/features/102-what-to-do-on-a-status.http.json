@@ -1,0 +1,13 @@
+{
+  "GET /api/profile": {
+    "json": {
+      "name": "Ada"
+    }
+  },
+  "GET /api/orders": {
+    "json": ["tea", "cups"]
+  },
+  "POST /api/session": {
+    "text": "t-2"
+  }
+}

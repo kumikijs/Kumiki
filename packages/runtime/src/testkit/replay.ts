@@ -11,6 +11,7 @@ import {
   type EnvRead,
   entryKey,
   KumikiPanic,
+  type MountedApp,
   type PanicCategory,
   type PanicCauseLink,
   type PanicRecord,
@@ -27,6 +28,7 @@ import {
 import { noReducerNamed, noSlotNamed } from "../dispatch-check.ts";
 import {
   CLAIMS_START_AT_EMIT,
+  DROPS_EMITS,
   handlerForStatus,
   isGatedCap,
   reducersReached,
@@ -36,6 +38,7 @@ import {
   statusHandler,
 } from "../effects.ts";
 import { withEnvReplay } from "../env-replay.ts";
+import type { SkipReason } from "../episode.ts";
 import { writtenValues } from "../joined-writes.ts";
 import { leftToThePage, standardEffectCap } from "../standard-effects.ts";
 import { hiddenAsIn, holdsVolatileText } from "../volatile-text.ts";
@@ -58,7 +61,7 @@ export type ReplayApp = {
   live: Record<string, unknown>;
   slots: Record<string, SlotMetaLike>;
   reducers: ReducerSpec[];
-  effects: Record<string, Pick<EffectSpec, "errText" | "cap" | "policy" | "httpError">>;
+  effects: Record<string, Pick<EffectSpec, "errOf" | "cap" | "policy" | "httpError" | "stream">>;
   /**
    * What `app.caps` declares. Replay refuses an emit of an effect gated on a capability not
    * listed here, a standard effect by the capability `mount` installs it under. An empty cap and
@@ -72,6 +75,8 @@ export type ReplayApp = {
    * building a `ReplayApp` passes it on.
    */
   http: StatusHandlers | undefined;
+  /** As a mounted app's; a reducer-test sets it for the reducers it runs. */
+  _running?: MountedApp["_running"];
 };
 
 /**
@@ -184,6 +189,15 @@ export type ReplayEvent =
    * mock answers with that cancel.
    */
   | { kind: "effect-cancel"; episodeId: string; stepIndex: number; name: string }
+  /** An emit for which the run's policy sent nothing, as the log recorded it. */
+  | {
+      kind: "effect-skip";
+      episodeId: string;
+      stepIndex: number;
+      name: string;
+      args: unknown;
+      reason: SkipReason;
+    }
   | { kind: "signal-update"; episodeId: string; stepIndex: number; dirty: string[] }
   | {
       kind: "panic";
@@ -381,7 +395,10 @@ function pastResults(emits: readonly RecordedEmit[], used: number): number {
  * The first of `emits` not spent yet whose recorded input is `input`, as the log keeps it, now
  * spent. One the log kept no input for matches any, and so does a text the log hides.
  */
-function takeRecorded(emits: RecordedEmit[] | undefined, input: unknown): RecordedEmit | undefined {
+function takeRecorded<E extends Pick<RecordedEmit, "input" | "spent">>(
+  emits: readonly E[] | undefined,
+  input: unknown,
+): E | undefined {
   const logged = asLogged(input);
   const match = emits?.find(
     (e) =>
@@ -393,26 +410,62 @@ function takeRecorded(emits: RecordedEmit[] | undefined, input: unknown): Record
 }
 
 /**
- * How many more emits of each effect `ep`'s `reducer` steps name than it recorded `effect-start`
- * steps for, for an effect whose policy drops an emit without recording its `effect-start`:
- * `throttle` inside its window, and `once` for an input it has had. The program's policy decides,
- * as a log trimmed of an `effect-start` reads the same.
+ * Tells the emits that the server left to the page, one at a time, `logged` being those it ran: by
+ * what they gave the effect, or any emit of an effect that it ran for none.
  */
-function droppedEmits(app: ReplayApp, ep: EpisodeLogEntry): Map<string, number> {
-  const unstarted = new Map<string, number>();
+function emitsLeft(
+  ep: EpisodeLogEntry,
+  logged: ReadonlyMap<string, unknown>,
+): (effect: string, input: unknown) => boolean {
+  const left = new Map<string, Pick<RecordedEmit, "input" | "spent">[]>();
+  for (const { effect, args } of ep.deferred ?? []) {
+    const ofEffect = left.get(effect) ?? [];
+    left.set(effect, ofEffect);
+    ofEffect.push({ ...(args ? { input: { value: asLogged(args[0]) } } : {}), spent: false });
+  }
+  return (effect, input) =>
+    takeRecorded(left.get(effect), input) !== undefined ||
+    (left.has(effect) && !logged.has(effect));
+}
+
+/** An emit the log has an `effect-skip` for. */
+type RecordedSkip = Pick<RecordedEmit, "input" | "spent"> & { reason: SkipReason };
+
+/**
+ * Takes the emits for which the run's policy sent nothing, one at a time: with the reason the log
+ * gives, with none where the log only lacks the `effect-start`, or null for an emit that ran.
+ *
+ * Without an `effect-skip`, those of an effect are as many as its emits in `ep`'s `reducer` steps
+ * exceed its `effect-start` steps. The program's policy decides, as a log trimmed of an
+ * `effect-start` reads the same.
+ */
+function droppedEmits(
+  app: ReplayApp,
+  ep: EpisodeLogEntry,
+): (effect: string, input: unknown) => { reason?: SkipReason } | null {
+  const skips = new Map<string, RecordedSkip[]>();
+  const unrecorded = new Map<string, number>();
   const count = (name: string, by: number): void => {
-    unstarted.set(name, (unstarted.get(name) ?? 0) + by);
+    unrecorded.set(name, (unrecorded.get(name) ?? 0) + by);
   };
   for (const s of ep.steps) {
     if (s.kind === "reducer") for (const name of s.emits ?? []) count(name, 1);
-    if (s.kind === "effect-start") count(s.name, -1);
+    if (s.kind === "effect-start" || s.kind === "effect-skip") count(s.name, -1);
+    if (s.kind !== "effect-skip") continue;
+    const ofName = skips.get(s.name) ?? [];
+    skips.set(s.name, ofName);
+    const input = Object.hasOwn(s, "args") ? { input: { value: asLogged(s.args) } } : {};
+    ofName.push({ ...input, reason: s.reason, spent: false });
   }
-  const dropped = new Map<string, number>();
-  for (const [name, n] of unstarted) {
-    const policy = Object.hasOwn(app.effects, name) ? app.effects[name]?.policy : undefined;
-    if (n > 0 && (policy?.kind === "throttle" || policy?.kind === "once")) dropped.set(name, n);
-  }
-  return dropped;
+  return (effect, input) => {
+    const skip = takeRecorded(skips.get(effect), input);
+    if (skip) return { reason: skip.reason };
+    const policy = own(app.effects, effect)?.policy;
+    const left = unrecorded.get(effect) ?? 0;
+    if (left <= 0 || !policy || !DROPS_EMITS[policy.kind]) return null;
+    count(effect, -1);
+    return {};
+  };
 }
 
 /**
@@ -467,8 +520,14 @@ function entryPayload(
       : { payload: {} };
   }
   const { step, at, nth } = taken;
+  const value = standInValue(app.effects[step.name], step.result, step.value);
+  const start = ep.steps.find(
+    (s): s is EffectStartStep => s.kind === "effect-start" && s.name === step.name,
+  );
+  const handed = resultPayload(entry, { effect: step.name, value, input: start?.args });
   return {
-    payload: { $1: standInValue(app.effects[step.name], step.result, step.value) },
+    // A log trimmed of the start does not say what the effect was emitted with.
+    payload: start || event.kind !== "effect" ? handed : { $1: value },
     result: { effect: step.name, at, nth },
     ...(unrouted ? { unrouted: step.name } : {}),
   };
@@ -508,12 +567,15 @@ function appInitEmits(
         continue;
       }
       const value = standInValue(app.effects[effect], outcome.result, outcome.value);
-      const payload = resultPayload(value, input?.value);
+      const result = { effect, value, input: input?.value };
       const reached = reducersReached(app, effect, outcome.result, value);
       inits.push({
         effect,
         recorded: emit,
-        reached: reached.map((reducer) => ({ reducer, payload })),
+        reached: reached.map((reducer) => ({
+          reducer,
+          payload: resultPayload(reducer, result),
+        })),
       });
     }
   }
@@ -526,6 +588,7 @@ function isStatusHandler(http: StatusHandlers | undefined, reducer: string): boo
   return http !== undefined && [http.on401, http.on403, http.on5xx].includes(reducer);
 }
 
+type EffectStartStep = Extract<EpisodeStepLite, { kind: "effect-start" }>;
 type EffectEndStep = Extract<EpisodeStepLite, { kind: "effect-end" }>;
 
 /**
@@ -756,9 +819,10 @@ export function executeEpisode(
     const list = logged.get(entryIn.result.effect) ?? [];
     for (const e of list.slice(0, pastResults(list, entryIn.result.nth + 1))) e.spent = true;
   }
+  const isLeft = emitsLeft(ep, logged);
   // Emits a `from-log` mock answers with nothing, as the run's policy did, when the log recorded
   // no emit of their input left.
-  const dropped = droppedEmits(app, ep);
+  const takeDropped = droppedEmits(app, ep);
   // An emit's `effect-start`, then, when `recorded` is the cancel the log has in place of its
   // result, that cancel. Says whether replay stopped there.
   const replayStart = (
@@ -922,11 +986,10 @@ export function executeEpisode(
     for (const eEmit of res.emits ?? []) {
       // The page dispatched it once it hydrated, so its result opens an episode of its own.
       const { effect } = eEmit;
-      const cancels = own(app.effects, effect)?.cap === "http.cancel";
-      const deferred = ep.deferred?.some(
-        (d) => d.effect === effect && (!cancels || d.args?.[0] === eEmit.args?.[0]),
-      );
-      if (deferred || (ep.trigger.kind === "ssr.hydrate" && leftToThePage(app.effects, effect))) {
+      if (
+        isLeft(effect, eEmit.args?.[0]) ||
+        (ep.trigger.kind === "ssr.hydrate" && leftToThePage(app.effects, effect))
+      ) {
         continue;
       }
       const refusal = refusalOf(app, eEmit.effect);
@@ -940,10 +1003,12 @@ export function executeEpisode(
         const match = takeRecorded(logged.get(eEmit.effect), eEmit.args?.[0]);
         if (match) taken.add(match);
         recorded = match?.outcome;
-        const drops = dropped.get(eEmit.effect) ?? 0;
-        if (!match && drops > 0) {
-          // The run dropped it before recording an `effect-start`, so replay records nothing.
-          dropped.set(eEmit.effect, drops - 1);
+        const dropped = match ? null : takeDropped(eEmit.effect, eEmit.args?.[0]);
+        if (dropped) {
+          const { reason } = dropped;
+          const at = { episodeId: ep.id, stepIndex: 0, name: eEmit.effect };
+          const args = eEmit.args ?? [];
+          if (reason && emit({ kind: "effect-skip", ...at, args, reason })) return true;
           continue;
         }
       }
@@ -960,6 +1025,8 @@ export function executeEpisode(
       }
       // The run released this emit before it had a result, so nothing follows its cancel.
       if (recorded?.kind === "cancelled") continue;
+      // What a stream handed over is in episodes of its own, which replay runs in their turn.
+      if (mock?.policy === "from-log" && own(app.effects, effect)?.stream) continue;
       if (!mock || mock.policy === "ignore") {
         if (
           emit({
@@ -1019,7 +1086,8 @@ export function executeEpisode(
       }
       const reached = reducersReached(app, eEmit.effect, outcome, value);
       for (const reducer of reached) {
-        queue.push({ reducer, payload: resultPayload(value, eEmit.args?.[0]) });
+        const result = { effect: eEmit.effect, value, input: eEmit.args?.[0] };
+        queue.push({ reducer, payload: resultPayload(reducer, result) });
       }
       const former =
         source === "from-log" && outcome === "err" ? handlerForStatus(app.http, value) : undefined;

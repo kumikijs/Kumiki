@@ -77,6 +77,7 @@ async function openServed(page: Page): Promise<() => Promise<void>> {
     hydrate: true,
     ssrSnapshot: snapshot.slots,
     bootstrapEpisode: snapshot.bootstrap,
+    enteredEpisodes: snapshot.entered,
   }).replaceAll("<", "\\u003c");
   let arrive = (): void => {};
   let arrived: Promise<void> | undefined;

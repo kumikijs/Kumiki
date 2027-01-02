@@ -1,0 +1,17 @@
+{
+  "POST /api/notes": {
+    "json": {
+      "id": 3,
+      "title": "Tea"
+    }
+  },
+  "DELETE /api/notes/1": {
+    "status": 204
+  },
+  "DELETE /api/notes/2": {
+    "status": 204
+  },
+  "DELETE /api/notes/3": {
+    "status": 204
+  }
+}

@@ -1,3 +1,5 @@
+import type { EffectOutcome } from "@kumikijs/runtime";
+
 export const UI_EVENTS = [
   "click",
   "submit",
@@ -27,6 +29,9 @@ export const APP_EVENTS = [
 export const TILE_EVENTS = ["mount", "unmount"] as const;
 
 export const ROUTE_EVENTS = ["enter", "leave", "error"] as const;
+
+/** What an effect hands a reducer: each item of a stream, and the result that ends any effect. */
+export const EFFECT_OUTCOMES: readonly EffectOutcome[] = ["item", "ok", "err"];
 
 export function isOneOf<T extends string>(names: readonly T[], name: string): name is T {
   return (names as readonly string[]).includes(name);

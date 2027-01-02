@@ -424,6 +424,10 @@ const MISTAKES: readonly ((s: Stop) => Mistake)[] = [
     s.expected === "(" && s.is(-2, "emit")
       ? `An effect is emitted by a call: \`emit ${s.word(-1)}()\``
       : undefined,
+  (s) =>
+    s.expected === "(" && s.is(-4, "emit") && s.is(-2, ".")
+      ? `An effect is emitted by a call: \`emit ${s.word(-3)}.${s.word(-1)}()\``
+      : undefined,
   // A name or a comparison with the other language's `=`.
   (s) =>
     s.is(0, "=") && (s.expected === "then" || s.expected === "," || s.expected === "with")

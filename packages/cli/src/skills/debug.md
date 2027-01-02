@@ -75,6 +75,8 @@ repair. Read what it writes: it is a start for you to fill in, not an answer.
   statement laid out after it. Without them the statement runs only as a part of it.
 - `kumiki fix app.kumiki W0236 --apply`: the `decode: Decoder.Json(T)` an HTTP request has none of,
   `T` being what `out=` declares. Without it the answer is taken for a `T` whatever the server sent.
+- `kumiki fix app.kumiki W0241 --apply`: a header looked up as `"Retry-After"` becomes
+  `"retry-after"`, the name it is kept under.
 
 It proposes nothing when two names are equally close (`close-names-tied`), for an `E0103` on a `$`
 positional, and for an `E0103` whose message says where the name is declared: `it was declared …`

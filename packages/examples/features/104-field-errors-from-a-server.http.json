@@ -1,0 +1,13 @@
+{
+  "POST /users": [
+    {
+      "status": 422,
+      "json": {
+        "message": "Check the form",
+        "errors": { "name": ["is taken"], "email": ["has no @", "is too short"] }
+      }
+    },
+    { "status": 502, "text": "<h1>Bad Gateway</h1>" },
+    { "status": 204 }
+  ]
+}

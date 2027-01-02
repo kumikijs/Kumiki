@@ -163,7 +163,7 @@ describe("a slot value is a value of the slot's type", () => {
   const mismatch = (message: string, text: string) => ({ code: "E0201", message, text });
   const noField = (name: string, text: string) => ({
     code: "E0108",
-    message: `The "route" slot has no field "${name}" ("path" / "pattern" / "params" / "query" / "hash")`,
+    message: `The "route" slot has no field "${name}" ("path" / "pattern" / "params" / "query" / "query-all" / "hash")`,
     text,
   });
 
@@ -428,7 +428,7 @@ describe("an expected route names every field, where a seed names only the ones 
       missing("path", "Text", `{pathh: "/x", ${REST_OF_ROUTE}}}, effects: []}`),
       {
         code: "E0108",
-        message: `The "route" slot has no field "pathh" ("path" / "pattern" / "params" / "query" / "hash")`,
+        message: `The "route" slot has no field "pathh" ("path" / "pattern" / "params" / "query" / "query-all" / "hash")`,
         text: `pathh: "/x", ${REST_OF_ROUTE}}}, effects: []}`,
       },
     ]);
@@ -454,11 +454,13 @@ describe("an expected route names every field, where a seed names only the ones 
     expect(pointedErrorsOf(src)).toEqual([]);
   });
 
-  const notARecord = (naming: string, text: string) => ({
+  const notARecord = (fields: string, text: string) => ({
     code: "E0201",
-    message: `The "route" slot takes a record of "path" / "pattern" / "params" / "query" / "hash", ${naming}`,
+    message: `The "route" slot takes a record of "path" / "pattern" / "params" / "query" / ${fields}`,
     text,
   });
+  const EXPECTED = '"hash", naming every one of them';
+  const SEED = '"query-all" / "hash", naming as many of them as the test needs';
   const episodeExpecting = (route: string) =>
     withTest(`    episode-test
         load   = "nope.jsonl"
@@ -478,7 +480,7 @@ describe("an expected route names every field, where a seed names only the ones 
     ],
     ["`{}` in a `slots-equal`", episodeExpecting("{}"), "{}}, no-panics: true}"],
   ])("reports %s as one E0201 that asks for every field", (_where, src, text) => {
-    expect(pointedErrorsOf(src)).toEqual([notARecord("naming every one of them", text)]);
+    expect(pointedErrorsOf(src)).toEqual([notARecord(EXPECTED, text)]);
   });
 
   it("reports a wildcard in a `slots-equal` as outside a reducer-test, and as not a record", () => {
@@ -489,13 +491,13 @@ describe("an expected route names every field, where a seed names only the ones 
         message: 'Test wildcard "<any-id>" is only valid inside a reducer-test `expect`',
         text,
       },
-      notARecord("naming every one of them", text),
+      notARecord(EXPECTED, text),
     ]);
   });
 
   it("reports `{}` in a seed as one E0201 that asks only for the fields the test needs", () => {
     expect(pointedErrorsOf(reducerTest("{slots: {route: {}}}", EXPECT))).toEqual([
-      notARecord("naming as many of them as the test needs", "{}}}"),
+      notARecord(SEED, "{}}}"),
     ]);
   });
 });
@@ -747,7 +749,7 @@ describe("a test's event `type` is read as the trigger grammar reads it", () => 
   /** What a `type` that names no event is refused with, at its first token. */
   const NAMES_NO_EVENT =
     "`type` names an event as a trigger does: `ui.<kind>` with the tile as `target`, `timer` " +
-    "with the timer as `target`, `<effect>.ok` or `<effect>.err`, `app.<event>`, " +
+    "with the timer as `target`, `<effect>.ok`, `<effect>.err` or `<effect>.item`, `app.<event>`, " +
     '`tile.<event>(<tile>)` or `route.<event>("<pattern>")`';
 
   it.each([
@@ -936,7 +938,7 @@ describe("a section name is one the test kind accepts", () => {
     const src = reducerTest(`{slot: {count: 41}, event: {type: ui.click, target: B}}`, EXPECT);
     expect(message(src)).toBe(
       'Unknown section "slot" in a reducer-test `given` — did you mean "slots"? ' +
-        "(accepted: slots, event, mocks)",
+        "(accepted: slots, event, mocks, running)",
     );
   });
 
@@ -951,7 +953,7 @@ describe("a section name is one the test kind accepts", () => {
   it("offers no suggestion for a name that is close to none of them", () => {
     const src = reducerTest(`{initial: {count: 41}, event: {type: ui.click, target: B}}`, EXPECT);
     expect(message(src)).toBe(
-      'Unknown section "initial" in a reducer-test `given` (accepted: slots, event, mocks)',
+      'Unknown section "initial" in a reducer-test `given` (accepted: slots, event, mocks, running)',
     );
   });
 
@@ -960,7 +962,7 @@ describe("a section name is one the test kind accepts", () => {
         given  = {initial: {}, in: "Ada"}
         expect = heading("Hi, Ada")`);
     expect(message(src)).toBe(
-      'Unknown section "initial" in a tile-test `given` (accepted: slots, in)',
+      'Unknown section "initial" in a tile-test `given` (accepted: slots, in, running)',
     );
   });
 
@@ -979,7 +981,7 @@ describe("a section name is one the test kind accepts", () => {
     const given = `{slots: {count: 0}, event: {type: ui.click, target: B}, effects: []}`;
     expect(message(reducerTest(given, EXPECT))).toBe(
       'Unknown section "effects" in a reducer-test `given` — "effects" is an `expect` section ' +
-        "(accepted: slots, event, mocks)",
+        "(accepted: slots, event, mocks, running)",
     );
   });
 

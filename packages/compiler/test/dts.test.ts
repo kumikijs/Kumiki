@@ -225,6 +225,11 @@ app A caps=[pay.charge] routes={"/" -> App, "/404" -> App} init=[]`),
       ],
       args: "{ amount: number } | { id: string }, number, string | { code: number }",
     },
+    {
+      what: "hands over the items of a stream, and ends it with nothing",
+      defs: ["effect watch cap=pay.charge in=Int out=Stream({id: Text}, Text)"],
+      args: "number, null, string, { id: string }",
+    },
   ])("$what", ({ defs, args }) => {
     expect(provider(...defs)).toBe(args);
   });

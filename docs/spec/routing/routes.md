@@ -74,10 +74,14 @@ The `tile` at `"/404"` shows at every path that no pattern matches. The URL does
 | `path` | `Text` | The path of the URL, still encoded | `"/todos/42"` |
 | `pattern` | `Text` | The pattern as written in `routes` | `"/todos/:id"` |
 | `params` | `Map(Text, Text)` | The values that `:name` matched | `{"id": "42"}` |
-| `query` | `Map(Text, Text)` | The values of the query | `{"tab": "a"}` |
+| `query` | `Map(Text, Text)` | The values of the query. The last one of a key that is repeated | `{"tab": "a"}` |
+| `query-all` | `Map(Text, List(Text))` | Every value of each key of the query, in the order of the URL | `{"tab": ["a"]}` |
 | `hash` | `Option(Text)` | The hash, without `#` | `Some("top")` |
 
-A `slot` named `route` cannot be declared ([E0115](../errors/reducers.md#e0115)).
+At `/search?tag=a&tag=b`, `route.query` is `{"tag": "b"}` and `route.query-all` is `{"tag": ["a", "b"]}`.
+
+- A `slot` named `route` cannot be declared ([E0115](../errors/reducers.md#e0115)).
+- A `Route` written in the program may leave out `query-all`, which then holds each value of `query`. It needs every other field ([E0214](../errors/types.md#e0214)).
 
 ## 3.1.6 Redirects {#redirects}
 

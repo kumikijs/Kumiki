@@ -453,6 +453,17 @@ const ADVISORY_PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>
           },
   ],
   [
+    "W0241",
+    ({ didYouMean: [kept = ""] = [], message, pos }) => {
+      const written = `"${quotedNames(message)[0]}"`;
+      return {
+        description: `replace ${written} with "${kept}" at ${placeOf(pos)}`,
+        apply: (text) => replaceAt(text, pos, written, `"${kept}"`),
+        anchor: { kind: "span", pos },
+      };
+    },
+  ],
+  [
     "W0236",
     ({ decoder, pos }) =>
       decoder === undefined

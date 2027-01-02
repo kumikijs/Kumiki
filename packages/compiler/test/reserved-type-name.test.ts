@@ -30,7 +30,10 @@ const RUNTIME_SUPPLIED = [
   "RouteErrorInfo",
   "Route",
   "HttpError",
+  "HttpResponse",
   "HttpStatus",
+  "SocketError",
+  "ServerEvent",
   "Duration",
   "FormValue",
   "Decoder",
@@ -50,7 +53,7 @@ const SPELLED_OUT: [name: string, meaning: string][] = [
   ...["Text", "Int", "Float", "Bool", "Unit", "Bytes", "Time", "File", "EffectId"].map(
     (n): [string, string] => [n, PRIMITIVE],
   ),
-  ...["Map", "Set", "List", "Option", "Result", "Tuple"].map((n): [string, string] => [
+  ...["Map", "Set", "List", "Option", "Result", "Tuple", "Stream"].map((n): [string, string] => [
     n,
     CONSTRUCTOR,
   ]),
@@ -420,7 +423,9 @@ describe("the primitive and constructor names everywhere else", () => {
         : []),
     ];
   };
-  const cases = [...PRIM_TYPE_NAMES, ...BUILTIN_TYPE_CONSTRUCTORS.keys()].flatMap((name) =>
+  // A `Stream` is written in no place a value has a type.
+  const constructors = [...BUILTIN_TYPE_CONSTRUCTORS.keys()].filter((name) => name !== "Stream");
+  const cases = [...PRIM_TYPE_NAMES, ...constructors].flatMap((name) =>
     positions(name).map(([where, decls]) => ({ name, where, decls })),
   );
   it.each(cases)("leaves $name in $where alone", ({ decls }) => {

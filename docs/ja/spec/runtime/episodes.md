@@ -48,7 +48,8 @@
 |---|---|---|
 | `ui.click`、`ui.submit` などの [UI イベント](../stdlib/events.md) | `reducer` が受け取ったユーザーの操作 | `tile` の名前 |
 | `bind` のステップを持つ `ui.input`、`ui.change` | [`bind`](../forms/binding.md) のあるコントロールの変更 | `draft.title` のような `bind` の対象 |
-| `effect.ok`、`effect.err` | どのエピソードにも属さない `effect` の結果 | `effect` の名前 |
+| `effect.ok`、`effect.err` | どのエピソードにも属さない `effect` の結果と、[`Stream`](../http/streams.md) の終わり | `effect` の名前 |
+| `effect.item` | [`Stream`](../http/streams.md) のアイテム | `effect` の名前 |
 | `timer` | [`timer`](../lifecycle/events.md#timer) | タイマーの `name` |
 | `lifecycle` | そのほかの[アプリ](../lifecycle/events.md)と[ルート](../routing/events.md)のイベント | `app.start` のようなイベント名 |
 | `ssr.hydrate` | [サーバーでの描画](./ssr.md) | パス |
@@ -59,11 +60,12 @@
 
 | `kind` | 起きたこと | フィールド |
 |---|---|---|
-| `reducer` | `reducer` を実行した | `name`、変更を表す `slot-diffs`、発行した `effect` を並べた `emits`。[条件](../language/types.md#refinement)を満たさず変更を取り消したときは `refused: true`。`now` や `random()` などで読んだ値は `env-reads` |
+| `reducer` | `reducer` を実行した | `name`、変更を表す `slot-diffs`、発行した `effect` を並べた `emits`。[条件](../language/types.md#refinement)を満たさず変更を取り消したときは `refused: true`。`now` や `random()` などで読んだ値と、[リクエストが実行中かどうか](../language/effects.md#running)の答えは `env-reads` |
 | `bind` | `bind` のあるコントロールをユーザーが変更した | `slot`、その中の場所を表す `path`、`value`、`slot-diffs`。1 つの欄への続けての入力は、1 つのステップになる |
 | `effect-start` | `effect` が始まった | `name`、渡した値を表す `args` |
-| `effect-end` | `effect` が終わった | `name`、`result`（`"ok"` か `"err"`）、`value` |
+| `effect-end` | `effect` が終わった。[`Stream`](../http/streams.md) の終わりは、別のエピソードになる | `name`、`result`（`"ok"` か `"err"`）、`value` |
 | `effect-cancel` | `effect` を[取り消した](../language/effects.md#cancel) | `targetId`。取り消すものが無かったときは `released: false` |
+| `effect-skip` | `effect` の [`policy`](../language/effects.md#policy) が `emit` を捨て、何も送らなかった | `name`、渡した値を表す `args`、理由を表す `reason`。`"running"`（`skip-while-running` と `share`）、`"fresh"`（`share`）、`"once"`、`"throttle"` のどれか |
 | `signal-update` | 画面を[更新した](./rendering.md) | 変わった `slot` を並べた `dirty-slots`、作り直した要素を並べた `binds-updated` |
 | `panic` | [パニック](../lifecycle/errors.md#panic)が起きた | `message`、`location`、`category`、`stack`。[`error-boundary`](../lifecycle/errors.md#error-boundary) が受け取ったときは `handled: true` |
 

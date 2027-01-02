@@ -1,0 +1,4 @@
+{
+  "GET /api/viewer": { "json": "Ann" },
+  "GET /api/posts/1": { "json": { "id": "1", "title": "Hello, server" } }
+}

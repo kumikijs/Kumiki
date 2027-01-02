@@ -43,7 +43,7 @@ The arguments alone decide the result.
 
 | Allowed | Not allowed |
 |---|---|
-| parameters, literals, calls to other `fn`s | reading a `slot` ([E0305](../errors/expressions.md#e0305)); take its value as a parameter |
+| parameters, literals, calls to other `fn`s | reading a `slot`, or [whether an `effect` is running](./effects.md#running) ([E0305](../errors/expressions.md#e0305)); take its value as a parameter |
 | [built-in functions](../stdlib/functions.md) (`now`, `random` and others) and `route` | `emit` ([E0305](../errors/expressions.md#e0305)) |
 | `if`, `match`, `let … in` | calling itself, directly or through other `fn`s ([E0006](../errors/program.md#e0006)) |
 

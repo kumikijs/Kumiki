@@ -227,6 +227,18 @@ type Todo = {title: Text where nonempty = ""}
 
 **直し方**: 条件を満たす既定値を書くか、フィールドを `Option` にします。`Option` には既定値が要りません。
 
+## E0252 `misplaced-stream` {#e0252}
+
+`Stream` を、`effect` の `out` 以外の場所か、`out` のほかの型の中に書いています。`Stream` は [`effect` が何度も結果を返す](../http/streams.md#stream)ことを表すもので、値の型ではありません。
+
+```kumiki invalid E0252
+type Message = {from: Text, text: Text}
+
+slot messages : Stream(Message, SocketError) = []
+```
+
+**直し方**: `slot messages : List(Message) = []` のように、届いたアイテムをまとめた型にして、`.item` の `reducer` で 1 つずつ加えます。`out` では、`Stream(Option(T), E)` のように、`Stream` をいちばん外側に書きます。
+
 ## E0803 `unimplemented-refinement` {#e0803}
 
 `slot` か `Decoder.Json` の型の、書かれた場所の条件を検査できません。型が、段を重ねるたびに大きくなる引数で自分自身を使っているためです。

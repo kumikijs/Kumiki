@@ -13,7 +13,7 @@ export const initCalling = (
   init: string,
   { name = "load", input = "Text", caps = "storage.read" } = {},
 ): string => `slot got : Text = ""
-effect ${name} cap=storage.read in=${input} out=Result(Option(Text), Text) map-request={key: "k"}
+effect ${name} cap=storage.read in=${input} out=Result(Option(Text), Text) map-request={key: ${input === "Unit" ? '"k"' : "$1.show"}}
 reducer stored on=${name}.ok($v, _) do= got := $v.get-or("")
 tile App = column(text(got))
 app A caps=[${caps}] routes={"/" -> App, "/404" -> App} init=[${init}]

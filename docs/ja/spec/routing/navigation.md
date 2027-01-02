@@ -22,7 +22,7 @@ tile TodoLinks = column(
 |---|---|---|
 | `to` | `Text` | [行き先](#paths) |
 | `params` | `Map(Text, Text)` | `to` の `{名前}` に入れる値 |
-| `query` | `Map(Text, Text)` | 行き先に付けるクエリ |
+| `query` | `Map(Text, Text)` | 行き先に付けるクエリ。1 つのキーに[複数の値](../http/requests.md#repeated)も書ける |
 | `external` | `Bool` | `true` にすると、新しいタブで開く |
 | `text` | `Text` | 表示する文字。子要素でもよい |
 | `prefetch`、`prefetch-args` | — | [先読み](#prefetch) |
@@ -63,8 +63,12 @@ app Search
 |---|---|---|---|
 | `path` | `Text` | 必須 | [行き先](#paths) |
 | `params` | `Map(Text, Text)` | 任意 | `path` の `{名前}` に入れる値 |
-| `query` | `Map(Text, Text)` | 任意 | 行き先に付けるクエリ |
+| `query` | `Map(Text, Text)` | 任意 | 行き先に付けるクエリ。1 つのキーに[複数の値](../http/requests.md#repeated)も書ける |
 | `external` | `Bool` | 任意 | `true` にすると、別のサイトへも移動できる |
+
+今のページのクエリを引き継ぐには、`query: route.query-all` と書きます。
+
+結果を受け取る `reducer` は、行き先のクエリを [`route`](./routes.md#route) と同じ形で読みます。`on=navigate.err(_, $target)` では、`$target.query` がキーごとに 1 つの `Text`、`$target.query-all` がすべての値です。
 
 別のサイトへの移動は、`external: true` のときだけ行います。指定が無いときは移動せず、`.err` になります。
 

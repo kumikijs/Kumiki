@@ -219,7 +219,12 @@ describe("kumiki run --episode-log", () => {
     ]);
     expect(replayed.code, replayed.out).toBe(0);
     expect(replayed.stdout).toContain(
-      '  [reducer] openBoth\n  [effect-start] loadUser(["b"])\n  [effect-end] loadUser ok = {"name":"Bob"}\n',
+      [
+        "  [reducer] openBoth",
+        '  [effect-skip] loadUser(["a"])  (once)',
+        '  [effect-start] loadUser(["b"])',
+        '  [effect-end] loadUser ok = {"name":"Bob"}',
+      ].join("\n"),
     );
     expect(replayed.stdout).not.toContain("from-log results missing");
     expect(replayed.stdout).toContain('final slots: {"names":"a=Ann;b=Bob;"}');

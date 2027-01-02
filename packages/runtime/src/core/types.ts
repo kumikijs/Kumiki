@@ -224,7 +224,7 @@ export type ReducerSpec = {
         /** The keys a `ui.key` reducer takes, which is run on any key where it names none. */
         keys?: readonly KeyChord[];
       }
-    | { kind: "effect"; effect: string; outcome: "ok" | "err" }
+    | { kind: "effect"; effect: string; outcome: EffectOutcome }
     | { kind: "timer"; intervalMs: number; name?: string }
     | { kind: "lifecycle"; name: string };
   /** It writes something of what it runs on to a `volatile` slot. */
@@ -242,13 +242,26 @@ export type ReducerSpec = {
   };
 };
 
-export type EmitSpec = { effect: string; args: unknown[]; key?: string; id?: string };
+export type EmitSpec = {
+  effect: string;
+  args: unknown[];
+  key?: string;
+  id?: string;
+  /** Send the request whatever `policy=share` knows of its key. */
+  refetch?: true;
+};
 
 /**
  * An `app.init` entry: the emit it makes, or what computing its arguments threw as the app object
  * was built. The mount reports that throw where it would dispatch the entry.
  */
 export type InitEntry = EmitSpec | { effect: string; thrown: unknown };
+
+/** What a result of an effect is: an item of a stream, or the one `ok` or `err` it ends in. */
+export type EffectOutcome = "item" | "ok" | "err";
+
+/** Hands over an item of a stream, before its end. */
+export type GiveItem = (value: unknown) => void;
 
 export type EffectSpec = {
   name: string;
@@ -259,12 +272,27 @@ export type EffectSpec = {
     | { kind: "queue" }
     | { kind: "debounce"; ms: number }
     | { kind: "throttle"; ms: number }
+    | { kind: "skip-while-running" }
+    | {
+        kind: "share";
+        keyOf: (input: unknown) => string;
+        /** How long after an `ok` an emit of its key sends nothing. */
+        freshMs: number;
+      }
     | { kind: "once" };
   retry?:
     | { kind: "linear"; n: number; ms: number }
     | { kind: "exponential"; n: number; ms: number; factor: number };
-  invoke: (input: unknown, caps: CapabilityRegistry, signal: AbortSignal) => Promise<EffectResult>;
-  errText?: (value: unknown) => string;
+  /** Set on an effect declared to answer with a `Stream`: any number of items, and then its end. */
+  stream?: true;
+  invoke: (
+    input: unknown,
+    caps: CapabilityRegistry,
+    signal: AbortSignal,
+    item: GiveItem,
+  ) => Promise<EffectResult>;
+  /** Reads what stands for a failure, which may be a `{message}`, as the error the effect fails with. */
+  errOf?: (value: unknown) => unknown;
   /** Set on an effect declared to fail with an `HttpError`, the only failures a status handler takes. */
   httpError?: boolean;
 };
@@ -274,14 +302,18 @@ export type EffectResult =
   | {
       kind: "err";
       value: unknown;
-      /** Set where another attempt would fail the same way, so `retry` makes none. */
+      /**
+       * Whether another attempt would fail the same way, so that `retry` makes none. Left out, the
+       * status that the value carries decides.
+       */
       final?: boolean;
       /** Set where the call failed because the runtime has no such capability and no provider was given. */
       noProvider?: boolean;
     };
 
 /**
- * A host's implementation of a capability. The input is what the effects bound to it declare, which
+ * A host's implementation of a capability. What it answers ends the effect, and ahead of that it may
+ * give `item` to an effect that answers with a `Stream`, until `signal` aborts. The input is what the effects bound to it declare, which
  * only their program knows, so a provider may name a narrower one: TypeScript takes that of a
  * method, and refuses it of a function type.
  */
@@ -290,6 +322,7 @@ export type CapabilityProvider = {
     input: unknown,
     caps: CapabilityRegistry,
     signal: AbortSignal,
+    item: GiveItem,
   ): Promise<EffectResult> | EffectResult;
 }["provider"];
 
@@ -424,6 +457,8 @@ export type RoutingImpl = {
   findRedirect(routes: AppShape["routes"], loc: LocationLike): string | null;
   /** The URL a parsed route was read from: its path, query and hash. */
   href(route: ParsedRoute): string;
+  /** Whether `path` leads to `route`, whichever way its query is written. Left out, as `href` writes it. */
+  isAt?(routes: AppShape["routes"], route: ParsedRoute, path: string): boolean;
   /** For an in-page jump, what brings the hash's element into view once the page has rendered; `undefined` for any other move. */
   jump(from: ParsedRoute, to: ParsedRoute, root: Node): (() => void) | undefined;
   /** Register navigate / navigate-replace / navigate-back / scroll-to on `app.effects`. */
@@ -452,9 +487,15 @@ export type RouteEventHost = {
 export type RouteEvents = {
   /**
    * Runs the event's reducers for `route`'s chain while `current()` holds, dispatching what they
-   * emit for `move`, the move leaving `route`, so a dialog one of them opens can hold it.
+   * emit for `move`, the move leaving `route`, so a dialog one of them opens can hold it. Those
+   * named in `done` have run, on the server that rendered the page.
    */
-  fire(kind: "enter" | "leave", route: ParsedRoute, current: () => boolean, move?: object): void;
+  fire(
+    kind: "enter" | "leave",
+    route: ParsedRoute,
+    current: () => boolean,
+    options?: { move?: object; done?: ReadonlySet<string> | undefined },
+  ): void;
   /** Hands a render's panic to the `route.error` reducers of where the app is; false when it has none. */
   fireError(panic: RenderPanic): boolean;
   /** Whether `route.error` reducers are running: a render waits until they have. */
@@ -475,6 +516,7 @@ export type EffectHost = {
   ) => void;
   /** Runs `body` as one run of the app: what waits for a run to end waits for all of it. */
   asRun: (body: () => void) => void;
+  render: () => void;
   fireAppError: (
     rec: PanicRecord,
     location: string,
@@ -499,6 +541,7 @@ export type EffectRuns = {
    * the browser's storage that a policy holds back launches before them.
    */
   stop(reducers: () => void): void;
+  isRunning: NonNullable<MountedApp["_running"]>;
   dispose(): void;
 };
 
@@ -751,6 +794,8 @@ export type MountOptions = Partial<CoreParts> & {
   hostTileKinds?: readonly string[];
   ssrSnapshot?: SsrSnapshot;
   bootstrapEpisode?: Episode;
+  /** The `entered` of the server's snapshot. Without it, the page enters its route itself. */
+  enteredEpisodes?: readonly Episode[];
   hydrate?: boolean;
   /**
    * The target holds markup served for this app, such as `renderToString`'s `html`: the first
@@ -777,6 +822,29 @@ export type ThemeValue = string | number | { [k: string]: ThemeValue };
 
 export type Theme = { [k: string]: ThemeValue };
 
+/** The statuses that may name an effect which gets the app let in again. */
+export type RenewableStatus = 401 | 403;
+
+/** How `app.http` has the requests a server refused sent again. */
+export type HttpRenewal = {
+  /** Whether a failure of `eff` with `value` is one that is sent again. */
+  needed(eff: Pick<EffectSpec, "name" | "httpError">, value: unknown): boolean;
+  /** For one mounted app, where `run` launches the effect a status names. */
+  start(run: (effect: string, status: RenewableStatus) => void): Renewals;
+};
+
+export type Renewals = {
+  /** Told of each run of any effect: `outcome` is `undefined` for one that delivers no result. */
+  follow(effect: string, outcome: Promise<EffectResult["kind"] | undefined>): void;
+  /** What `send` answers, after it was called again where its failure was made good. */
+  through(
+    eff: EffectSpec,
+    send: () => Promise<EffectResult>,
+    signal: AbortSignal,
+    onWait: (waiting: boolean) => void,
+  ): Promise<EffectResult>;
+};
+
 export type AppShape = {
   slots: Record<string, SlotMeta>;
   caps: string[];
@@ -785,6 +853,8 @@ export type AppShape = {
   reducers: ReducerSpec[];
   effects: Record<string, EffectSpec>;
   init: InitEntry[];
+  /** The checks that a program hands an effect in its input, by name. */
+  decoders?: Readonly<Record<string, unknown>>;
   routes?: Array<RouteEntry | RedirectEntry>;
   http?: {
     baseUrl?: string;
@@ -792,6 +862,8 @@ export type AppShape = {
     on401?: string;
     on403?: string;
     on5xx?: string;
+    /** Set where a status names an effect to run before the request is sent again. */
+    renewal?: HttpRenewal;
     timeout?: number;
     credentials?: RequestCredentials;
   };
@@ -863,13 +935,21 @@ export function seedSlotDefaults(
 }
 
 /** `HttpError` as `.err` receives it. */
-export type HttpError = { status: number; message: string; body: OptionOf<string> };
+export type HttpError = {
+  status: number;
+  message: string;
+  body: OptionOf<string>;
+  /** Those of the response, each under its name in small letters. `{}` where a provider gives none. */
+  headers?: Record<string, string>;
+};
 
 export type ParsedRoute = {
   path: string;
   pattern: string;
   params: Record<string, string>;
+  /** The last value of each key. */
   query: Record<string, string>;
+  "query-all": Record<string, readonly string[]>;
   /** `Option(Text)`: what a `match route.hash` expects. */
   hash: OptionOf<string>;
   /** Matched sub-route pattern when the parent route delegates to `route-outlet`. */
@@ -941,6 +1021,8 @@ export type MountedApp = AppShape & {
   _breakpoints?: BreakpointsImpl | undefined;
   /** The app's {@link CoreParts.applyStateStyles}, likewise. */
   _applyStateStyles?: CoreParts["applyStateStyles"] | undefined;
+  /** Answers `<effect>.running`, with the input asked about in `about` if one is. Unset, none runs. */
+  _running?: ((effect: string, about: readonly unknown[]) => boolean) | undefined;
   /** The views of the mount that runs the app, those in elements out of the page included. */
   _views?: AppView[];
   _submitHeldBy: (e: Event) => readonly string[] | undefined;

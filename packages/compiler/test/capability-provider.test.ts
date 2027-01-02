@@ -9,8 +9,6 @@ const HOST_ONLY = [
   "crypto.hash",
   "media.camera",
   "media.microphone",
-  "socket.connect",
-  "socket.send",
 ];
 const HANDLED = [...STANDARD_CAPABILITIES].filter((cap) => !HOST_ONLY.includes(cap));
 

@@ -17,11 +17,12 @@ tile Total = text((cuont + 1).show)
 - 綴りが違う。
 - 引き算を空白なしで書いている。`count-1` は 1 つの名前です。`count - 1` と書きます。
 - その名前が、`for` の中のような[狭い範囲](../language/reducers.md#scope)だけで使えるものである。
+- その名前が `effect` のものである。式で調べられるのは、[実行中かどうか](../language/effects.md#running)だけです。`名前.running` と書きます。
 - [`in=`](../language/tiles.md#input) の無い `tile` で `$1` を使っている。または、[`$1` しか無い場所](../stdlib/collections.md#element-expressions)で `$2` を使っている。
 
 ## E0108 `undef-member` {#e0108}
 
-値の型に、このフィールドやメソッドがありません。
+値の型に、このフィールドやメソッドがありません。`out` が [`Stream`](../http/streams.md) でない `effect` の `.item` も、このエラーです。
 
 ```kumiki invalid E0108
 slot names : List(Text) = []
@@ -197,7 +198,7 @@ tile Count = text(numbers.fold({}, if $2 > 9 then $1.remove($2) else $1).size.sh
 
 ## E0305 `fn-impurity` {#e0305}
 
-`fn` が `slot` を読んでいます。または、`reducer` の外に `emit` が書かれています。
+`fn` が `slot` を読んでいるか、[`effect` が実行中かどうか](../language/effects.md#running)を調べています。または、`reducer` の外に `emit` が書かれています。
 
 ```kumiki invalid E0305
 slot rate : Float = 1.1
@@ -233,7 +234,7 @@ type Point = {x: Int, y: Int}
 fn read(t: Text) -> Option(Point) = Point.parse(t)
 ```
 
-**直し方**: `Int.parse` などで部分ごとに読み取り、`fn` で値を組み立てます。id は `nominal Text` として定義します。
+**直し方**: `Int.parse` などで部分ごとに読み取り、`fn` で値を組み立てます。JSON は [`Point.from-json(t)`](../stdlib/functions.md#from-json) で読みます。id は `nominal Text` として定義します。
 
 ## W0214 `fmt-placeholder-argument-mismatch` {#w0214}
 

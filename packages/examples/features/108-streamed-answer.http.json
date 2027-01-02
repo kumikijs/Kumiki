@@ -1,0 +1,6 @@
+{
+  "POST /api/answers": {
+    "headers": { "content-type": "text/event-stream" },
+    "text": "data: {\"text\": \"Ada \"}\n\n: still writing\n\ndata: {\"text\": \"Lovelace\"}\n\ndata: [DONE]\n\n"
+  }
+}

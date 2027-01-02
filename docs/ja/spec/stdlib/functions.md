@@ -8,6 +8,7 @@
 | [`random()`](#random) | `Float` | 0 以上 1 未満の乱数 |
 | [`型.fresh()`](#fresh) | その型 | 新しい ID |
 | [`型.parse(text)`](#conversion) | `Option(型)` | 文字列から読んだ値 |
+| [`型.from-json(text)`](#from-json) | `Result(型, Text)` | 文字列の中の JSON から読んだ値 |
 | `型.show(x)` | `Text` | [`x.show`](./values.md#show) と同じ |
 | [`fmt(template, …)`](#fmt) | `Text` | 値を埋め込んだ文字列 |
 | [`panic(message)`](#panic) | — | パニックを起こす |
@@ -77,6 +78,21 @@ fn to-price(text: Text) -> Option(Price) = Price.parse(text.trim)
 - 前後の空白は読みません。空白がありうるときは、先に `trim` を呼びます。
 - `text.parse-int` は `Int.parse(text)`、`text.parse-float` は `Float.parse(text)` と同じです。条件の付いた型へは、その型の `parse` を使います（使わないと [E0242](../errors/types.md#e0242)）。
 - レコードなど、ほかの型では [E0802](../errors/expressions.md#e0802) です。
+
+### `from-json` {#from-json}
+
+`型.from-json(text)` は、文字列をその型の [JSON](../http/json.md) として読みます。`Decoder.Json` と[同じ確認](../http/json.md#check)をします。読めないときは `Err` で、`"expected Int at .id"` のような理由が入ります。
+
+```kumiki fragment
+type Draft = {title: Text, tags: List(Text) = []}
+
+fn pasted(text: Text) -> Option(Draft)
+    = match Draft.from-json(text) with
+        | Ok(draft) -> Some(draft)
+        | Err(_)    -> None
+```
+
+型は、型引数の無い名前で書きます。`List(Draft)` を読むには、`type Drafts = List(Draft)` と定義して `Drafts.from-json(text)` と書きます。
 
 ## 2.4.5 `fmt` {#fmt}
 

@@ -1,4 +1,4 @@
-import type { Pos, RefinementPred, TypeDef, TypeExpr } from "./ast.ts";
+import type { LeftOutField, Pos, RefinementPred, TypeDef, TypeExpr } from "./ast.ts";
 
 const NO_POS: Pos = { line: 0, col: 0 };
 
@@ -50,6 +50,19 @@ export { app as appType, prim as primType, record as recordType, ref as refType 
 /** `Map(Text, Text)`, as a tile's `data=` and a request's `headers` are. */
 export const TEXT_MAP: TypeExpr = app("Map", prim("Text"), prim("Text"));
 
+/**
+ * The name of the type of a place that takes a `T` or a `List(T)`, such as a key's values in a
+ * request's `query`. A name has no space, so no program can write it.
+ */
+export const ONE_OR_MANY = "one or many";
+
+/** `Map(Text, T)`, where a key may hold a `List(T)` in place of one `T`. */
+export const keyedValues = (value: TypeExpr): TypeExpr =>
+  app("Map", prim("Text"), app(ONE_OR_MANY, value));
+
+/** What a query string or a form body is written from. */
+export const KEYED_TEXTS: TypeExpr = keyedValues(prim("Text"));
+
 const nominal = (
   inner: TypeExpr,
   pred?: RefinementPred,
@@ -65,6 +78,9 @@ const union = (variants: Record<string, TypeExpr[]>): TypeExpr => ({
   variants: Object.entries(variants).map(([name, payloads]) => ({ name, payloads, pos: NO_POS })),
   pos: NO_POS,
 });
+
+export { union as unionType };
+
 const def = (name: string, body: TypeExpr, params: string[] = []): TypeDef => ({
   kind: "TypeDef",
   name,
@@ -84,8 +100,24 @@ export const ROUTE_TYPE: RecordType = record({
   pattern: prim("Text"),
   params: app("Map", prim("Text"), prim("Text")),
   query: app("Map", prim("Text"), prim("Text")),
+  "query-all": app("Map", prim("Text"), app("List", prim("Text"))),
   hash: app("Option", prim("Text")),
 });
+
+const HTTP_ERROR_TYPE: RecordType = record({
+  status: ref("HttpStatus"),
+  message: prim("Text"),
+  body: app("Option", prim("Text")),
+  headers: TEXT_MAP,
+});
+
+const MAY_LEAVE_OUT: ReadonlyMap<TypeExpr, LeftOutField> = new Map<TypeExpr, LeftOutField>([
+  [ROUTE_TYPE, "query-all"],
+  [HTTP_ERROR_TYPE, "headers"],
+]);
+
+/** The field that a literal of `type` may leave out. */
+export const fieldLeftOut = (type: TypeExpr): LeftOutField | undefined => MAY_LEAVE_OUT.get(type);
 
 const PANIC_INFO_FIELDS = {
   message: prim("Text"),
@@ -107,14 +139,10 @@ export const ROUTE_ERROR_INFO_TYPE: RecordType = record({
 // `route`, `$route` and a panic reducer's `$event` are typed from the exports above.
 export const STDLIB_TYPES: readonly TypeDef[] = [
   def("HttpStatus", nominal(prim("Int"), "between", [0, 599])),
-  def(
-    "HttpError",
-    record({
-      status: ref("HttpStatus"),
-      message: prim("Text"),
-      body: app("Option", prim("Text")),
-    }),
-  ),
+  def("HttpError", HTTP_ERROR_TYPE),
+  def("HttpResponse", record({ status: ref("HttpStatus"), headers: TEXT_MAP, body: ref("T") }), [
+    "T",
+  ]),
   def("Url", nominal(prim("Text"), "url")),
   def("Email", nominal(prim("Text"), "email")),
   def("Uuid", nominal(prim("Text"), "uuid")),
@@ -136,13 +164,15 @@ export const STDLIB_TYPES: readonly TypeDef[] = [
       FileV: [prim("File")],
     }),
   ),
+  def("SocketError", record({ code: prim("Int"), message: prim("Text") })),
+  def("ServerEvent", record({ event: prim("Text"), id: prim("Text"), data: ref("T") }), ["T"]),
   // The HTTP handler sends a body by its tag, and a body that has none of these tags as JSON.
   def(
     "HttpBody",
     union({
       Json: [ref("T")],
-      Form: [app("Map", prim("Text"), prim("Text"))],
-      Multipart: [app("Map", prim("Text"), ref("FormValue"))],
+      Form: [KEYED_TEXTS],
+      Multipart: [keyedValues(ref("FormValue"))],
       Text: [prim("Text")],
       Bytes: [prim("Bytes")],
       Empty: [],
@@ -178,7 +208,10 @@ export const RUNTIME_SUPPLIED_TYPE_NAMES: ReadonlySet<string> = new Set([
   "RouteErrorInfo",
   "Route",
   "HttpError",
+  "HttpResponse",
   "HttpStatus",
+  "SocketError",
+  "ServerEvent",
   "Duration",
   "FormValue",
   "Decoder",
@@ -197,6 +230,9 @@ export const FILE_FIELDS: RecordType = record({
   type: prim("Text"),
 });
 
+/** How often an `effect` answers, in its `out` alone: no value has this type. */
+export const STREAM = "Stream";
+
 export const BUILTIN_TYPE_CONSTRUCTORS: ReadonlyMap<string, number | null> = new Map([
   ["List", 1],
   ["Set", 1],
@@ -204,7 +240,12 @@ export const BUILTIN_TYPE_CONSTRUCTORS: ReadonlyMap<string, number | null> = new
   ["Option", 1],
   ["Result", 2],
   ["Tuple", null],
+  [STREAM, 2],
 ]);
+
+/** Whether an application of `name` is a value made of its arguments' parts. */
+export const isTypeConstructor = (name: string): boolean =>
+  BUILTIN_TYPE_CONSTRUCTORS.has(name) || name === ONE_OR_MANY;
 
 // `Option` and `Result` have no body to read tags from, so each of their tags is listed with the
 // type argument its one payload holds, or null for a tag with none: `Option(T) ; Some(T) | None`

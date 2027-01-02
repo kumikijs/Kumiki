@@ -88,9 +88,9 @@ describe("the second of two emits aborts the first exactly when their keys are `
     ["the same List twice", "List(Text)", `["a", "b"]`, `["a", "b"]`, [true, false]],
   ])("%s", { timeout: 30_000 }, async (_label, input, first, second, aborted) => {
     const app = await loadSource(twoEmits(input, first, second));
-    const run = await clickAndSettle(app, "Go", ",");
+    const settled = aborted[0] ? "done: ok." : "done: ok,ok.";
+    const run = await clickAndSettle(app, "Go", settled);
     expect(run.urls).toHaveLength(2);
     expect(run.aborted).toEqual(aborted);
-    expect(run.text).toContain(aborted[0] ? "done: aborted,ok." : "done: ok,ok.");
   });
 });

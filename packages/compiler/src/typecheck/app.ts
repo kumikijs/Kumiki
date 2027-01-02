@@ -7,6 +7,7 @@ import {
 } from "../capabilities.ts";
 import { didYouMean } from "../other-names.ts";
 import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
+import { renews, type StatusHandler, statusHandlersOf } from "../status-handlers.ts";
 import { refType, TEXT_MAP } from "../stdlib-types.ts";
 import { MAX_TIMER_MS } from "../timer-limit.ts";
 import { checkAgainst, checkEmitTarget, effectInput, type LiteralDomain } from "./against.ts";
@@ -92,7 +93,7 @@ export function checkApp(
       errors.push(notAnEffectCall(e, sym));
       continue;
     }
-    checkEmitTarget(e.callee, e.args, sym, errors, initCtx, e.pos);
+    checkEmitTarget({ effect: e.callee, args: e.args, effectPos: e.pos }, sym, errors, initCtx);
     checkEffectArgs(e.callee, e.args, sym, errors, initCtx);
     for (const a of e.args) {
       for (const hop of routeReachedThroughCalls(a, sym, routeChain)) {
@@ -133,19 +134,22 @@ function notAnEffectCall(entry: Expr, sym: SymbolTable): KumikiError {
 function checkAppHttp(app: AppDef, sym: SymbolTable, errors: KumikiError[]): void {
   const http = app.http;
   if (!http) return;
-  const statuses = [
-    [http.on401, "401"],
-    [http.on403, "403"],
-    [http.on5xx, "5xx"],
-  ] as const;
-  for (const [handler, status] of statuses) {
-    if (handler === undefined) continue;
+  for (const handled of statusHandlersOf(http)) {
+    const { status, named: handler } = handled;
+    if (renews(handled, sym.reducers, sym.effects)) {
+      checkRenewal(app, handled, sym, errors);
+      continue;
+    }
     const reducer = sym.reducers.get(handler.name);
     if (reducer === undefined) {
+      const isEffect = sym.effects.has(handler.name)
+        ? `: "${handler.name}" is an effect, and on-${status} takes a reducer. To send a request ` +
+          "again, write retry= in its effect"
+        : "";
       errors.push({
         code: "E0102",
         kind: "undef-reducer",
-        message: `Reference to undefined reducer "${handler.name}"`,
+        message: `Reference to undefined reducer "${handler.name}"${isEffect}`,
         pos: handler.pos,
       });
       continue;
@@ -170,7 +174,7 @@ function checkAppHttp(app: AppDef, sym: SymbolTable, errors: KumikiError[]): voi
     );
   }
   const fields = [http.baseUrl, http.headers, http.timeout, http.credentials];
-  const fieldCtx: Ctx = { ...pureScope([], ...fields), rootsShareNoExpression: true };
+  const fieldCtx: Ctx = { ...pureScope("request", [], ...fields), rootsShareNoExpression: true };
   if (http.headers !== undefined) declareFolds(http.headers, TEXT_MAP, sym);
   for (const e of fields) {
     if (e !== undefined) checkExpr(e, sym, errors, fieldCtx);
@@ -186,6 +190,28 @@ function checkAppHttp(app: AppDef, sym: SymbolTable, errors: KumikiError[]): voi
     const text = prim("Text", http.credentials.pos);
     checkAgainst(http.credentials, text, sym, errors, fieldCtx, { domain: fetchMode });
   }
+}
+
+/** The effect a status runs before the request is sent again is emitted by nobody, so with no input. */
+function checkRenewal(
+  app: AppDef,
+  { status, named }: StatusHandler,
+  sym: SymbolTable,
+  errors: KumikiError[],
+): void {
+  const inType = sym.effects.get(named.name)?.inType ?? null;
+  if (inType && !declaresNoInput(inType, sym)) {
+    pushMismatch(
+      errors,
+      "E0201",
+      `Expected Unit but got ${typeToString(inType)}: on-${status} runs effect "${named.name}" ` +
+        "with no input — declare in=Unit, and read what it needs from a slot",
+      named.pos,
+    );
+    return;
+  }
+  const ctx: Ctx = { ...pureScope("request", []), capsAvailable: new Set(app.caps) };
+  checkEmitTarget({ effect: named.name, args: [], effectPos: named.pos }, sym, errors, ctx);
 }
 
 type UnhandedRead = {

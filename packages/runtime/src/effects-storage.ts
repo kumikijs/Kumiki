@@ -94,31 +94,42 @@ function decodedOrUndefined(raw: string): unknown {
   }
 }
 
+/** What a read of `backend` asks for. */
+export type StoredRead = { key: string; decode?: unknown };
+
 async function readFrom(backend: Backend, input: unknown): Promise<EffectResult> {
   try {
-    const req = input as { key: string; decode?: unknown };
-    const decode = decodeOf(req.decode);
-    if (typeof decode === "object") return failed(decode.refused);
-    const raw = globalThis[backend].getItem(req.key);
-    if (raw === null) return { kind: "ok", value: None };
-    // The tagged form is JSON's, so a JSON decoding reads it, and `Decoder.Text` delivers the
-    // stored text as it is.
-    const decoded = await decodeRead(decode, {
-      text: async () => raw,
-      bytes: async () => bytesOf(raw),
-      parse: decodeStored,
-      unparsed: (e) =>
-        `the text under ${JSON.stringify(req.key)} in ${backend} is not a stored value (${String(e)})`,
-    });
-    if (!decoded.ok) return failed(decoded.message);
-    return { kind: "ok", value: Some(decoded.value) };
+    const { key, decode } = input as StoredRead;
+    return await readStored(backend, { key, decode }, () => globalThis[backend].getItem(key));
   } catch (e) {
-    return { kind: "err", value: String(e) };
+    return failed(String(e));
   }
 }
 
+/** What `held` answers of the text under `key`, as the `Option` its `decode` reads in it. */
+export async function readStored(
+  backend: Backend,
+  { key, decode: given }: StoredRead,
+  held: () => string | null,
+): Promise<EffectResult> {
+  const decode = decodeOf(given);
+  if (typeof decode === "object") return failed(decode.refused);
+  const raw = held();
+  if (raw === null) return { kind: "ok", value: None };
+  // The tagged form is JSON's, so a JSON decoding reads it, and `Decoder.Text` delivers the
+  // stored text as it is.
+  const decoded = await decodeRead(decode, {
+    text: async () => raw,
+    bytes: async () => bytesOf(raw),
+    parse: decodeStored,
+    unparsed: (e) =>
+      `the text under ${JSON.stringify(key)} in ${backend} is not a stored value (${String(e)})`,
+  });
+  return decoded.ok ? { kind: "ok", value: Some(decoded.value) } : failed(decoded.message);
+}
+
 /** An `err` whose value is the message itself, the declared `Text`. */
-function failed(message: string): EffectResult {
+export function failed(message: string): EffectResult {
   return { kind: "err", value: message };
 }
 

@@ -28,7 +28,13 @@ import {
   resolveTarget,
   underBase,
 } from "./route-target.ts";
-import { filledTemplate, filledWithDots, withQuery } from "./url-template.ts";
+import {
+  filledTemplate,
+  filledWithDots,
+  formEncoded,
+  type Keyed,
+  withQuery,
+} from "./url-template.ts";
 
 export { createNavigation } from "./navigation.ts";
 
@@ -245,20 +251,22 @@ function memorySource(initialPath = "/"): LocationSource {
   };
 }
 
-/** What a route holds of `loc` whichever entry it matches: its path, query and hash. */
-function located(loc: LocationLike): Pick<ParsedRoute, "path" | "query" | "hash"> {
-  const path = loc.pathname || "/";
-  const query: Record<string, string> = {};
-  const params = new URLSearchParams(loc.search);
-  for (const [k, v] of params.entries()) query[k] = v;
-  const hash = loc.hash ? someOf(loc.hash.slice(1)) : NONE;
-  return { path, query, hash };
+/** The route at `loc`, where an entry of `pattern` reads `params` off its path. */
+function routeAt(loc: LocationLike, pattern: string, params: Record<string, string>): ParsedRoute {
+  const given = new URLSearchParams(loc.search);
+  return {
+    path: loc.pathname || "/",
+    pattern,
+    params,
+    query: Object.fromEntries(given),
+    "query-all": Object.fromEntries([...given.keys()].map((k) => [k, given.getAll(k)])),
+    hash: loc.hash ? someOf(loc.hash.slice(1)) : NONE,
+  };
 }
 
 /** The `/404` route at a location. */
 function notFound(loc: LocationLike): ParsedRoute {
-  const { path, query, hash } = located(loc);
-  return { path, pattern: "/404", params: {}, query, hash };
+  return routeAt(loc, "/404", {});
 }
 
 /** The route of a location no entry matches, at that location. */
@@ -267,8 +275,8 @@ function unmatched(routes: AppShape["routes"], loc: LocationLike): ParsedRoute {
 }
 
 function parseLocation(routes: AppShape["routes"], loc: LocationLike): ParsedRoute {
-  const { path, query, hash } = located(loc);
-  if (!routes) return { path, pattern: path, params: {}, query, hash };
+  const path = loc.pathname || "/";
+  if (!routes) return routeAt(loc, path, {});
   for (const r of ranked(routes)) {
     if ("redirectTo" in r) continue;
     const m = matchPattern(r.pattern, path);
@@ -277,15 +285,10 @@ function parseLocation(routes: AppShape["routes"], loc: LocationLike): ParsedRou
         for (const sr of ranked(r.subRoutes)) {
           if ("redirectTo" in sr) continue;
           const cm = matchPattern(sr.pattern, path);
-          if (cm)
-            return {
-              path,
-              pattern: r.pattern,
-              params: { ...m, ...cm },
-              query,
-              hash,
-              childPattern: sr.pattern,
-            };
+          if (cm) {
+            const params = { ...m, ...cm };
+            return { ...routeAt(loc, r.pattern, params), childPattern: sr.pattern };
+          }
         }
         const bare = parentBare(r.pattern);
         // `matchPattern` matches nothing against `/404`, and neither does this default: under a
@@ -294,20 +297,13 @@ function parseLocation(routes: AppShape["routes"], loc: LocationLike): ParsedRou
           for (const sr of r.subRoutes) {
             if ("redirectTo" in sr) continue;
             if (sr.pattern === bare) {
-              return {
-                path,
-                pattern: r.pattern,
-                params: m,
-                query,
-                hash,
-                childPattern: sr.pattern,
-              };
+              return { ...routeAt(loc, r.pattern, m), childPattern: sr.pattern };
             }
           }
         }
         return unmatched(routes, loc);
       }
-      return { path, pattern: r.pattern, params: m, query, hash };
+      return routeAt(loc, r.pattern, m);
     }
   }
   return unmatched(routes, loc);
@@ -477,7 +473,7 @@ function decodeParam(s: string): string {
 type TargetInput = {
   path: string;
   params?: Record<string, string>;
-  query?: Record<string, string>;
+  query?: Keyed<string>;
 };
 
 /** What `navigate` and `navigate-replace` are handed. */
@@ -499,7 +495,7 @@ function builtTarget({ path, params = {}, query }: TargetInput): LinkTarget {
 export function linkTarget(
   to: string,
   params: Record<string, string>,
-  query: Record<string, string>,
+  query: Keyed<string>,
 ): LinkTarget {
   return builtTarget({ path: to, params, query });
 }
@@ -578,8 +574,8 @@ function installNavEffects(app: AppShape, nav: NavContext): void {
 }
 
 /** The route's URL as the router takes it back: to this route, under either router. */
-function href({ path, query, hash }: ParsedRoute): string {
-  const search = new URLSearchParams(query).toString();
+function href({ path, "query-all": query, hash }: ParsedRoute): string {
+  const search = formEncoded(query);
   return writtenPath(path) + (search && `?${search}`) + (hash._tag === "Some" ? `#${hash._0}` : "");
 }
 
@@ -638,6 +634,7 @@ export const routing: RoutingImpl = {
   matchPattern,
   findRedirect,
   href,
+  isAt: (routes, route, path) => href(route) === href(parseLocation(routes, splitPath(path))),
   jump,
   installNavEffects,
 };

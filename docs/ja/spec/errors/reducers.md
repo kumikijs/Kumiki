@@ -14,7 +14,7 @@ tile AddBtn = button(text="+", onClick=ad)
 reducer add on=ui.click(AddBtn) do= count := count + 1
 ```
 
-**直し方**: 綴りを直すか、`reducer` を定義します。
+**直し方**: 綴りを直すか、`reducer` を定義します。`on-5xx` に書けるのは `reducer` だけです。その応答の後にリクエストを送り直すには、`effect` に [`retry`](../language/effects.md#retry) を書きます。
 
 ## E0106 `undef-timer` {#e0106}
 
@@ -126,7 +126,7 @@ effect load cap=http.get in=Unit out=Result(Text, HttpError)
 reducer loaded on=load.ok(_, _) do= label := $event.value
 ```
 
-**直し方**: `on=load.ok($label, _)` のように、イベントの値に `on=` で名前を付けます。複数のものから実行される `reducer` では、代わりに `slot` を読みます。
+**直し方**: `on=load.ok($label, _)`、`on=app.http-401($error, $effect)` のように、イベントの値に `on=` で名前を付けます。複数のものから実行される `reducer` では、代わりに `slot` を読みます。
 
 ## E0251 `unknown-key` {#e0251}
 
@@ -144,7 +144,7 @@ reducer save on=ui.key(Editor, "Ctrl+S") do= saved := true
 
 ## E0304 `derived-slot` {#e0304}
 
-`slot` の初期値が、ほかの `slot` や `route` を読んでいます。
+`slot` の初期値が、ほかの `slot` や `route` を読んでいます。または、[`effect` が実行中かどうか](../language/effects.md#running)を調べています。
 
 ```kumiki invalid E0304
 slot price : Float = 100.0

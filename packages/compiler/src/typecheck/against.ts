@@ -1,17 +1,18 @@
 import {
   assignable,
   carriesNominal,
+  heldBeside,
   isKnownTypeName,
   recordFieldType,
   typeToString,
   unaliasType,
   unknownType,
 } from "../assignable.ts";
-import type { Expr, Lvalue, NumberLiteral, Pos, TypeExpr } from "../ast.ts";
+import type { Emitted, Expr, Lvalue, NumberLiteral, Pos, TypeExpr } from "../ast.ts";
 import { numberLiteral } from "../ast.ts";
 import { BUILTIN_EFFECTS, declaresNoInput, REDUCER_REF } from "../capabilities.ts";
 import { meantBy } from "../other-names.ts";
-import { isPrimTypeName, STDLIB_TYPES } from "../stdlib-types.ts";
+import { fieldLeftOut, isPrimTypeName, STDLIB_TYPES } from "../stdlib-types.ts";
 import { checkEmittedDecodes } from "./answer-type.ts";
 import { readsCapitalisedName } from "./capitalised-names.ts";
 import { type Ctx, hasError, type KumikiError, type SymbolTable } from "./context.ts";
@@ -69,6 +70,14 @@ export function checkAgainst(
     // that report is the literal's too. `?` is a type nothing decided, which declares none.
     if (d?.name !== "?") judgedLiteral(e, sym);
     return;
+  }
+
+  if (e.kind !== "IfExpr" && e.kind !== "LetIn" && e.kind !== "MatchExpr") {
+    const held = heldBeside(unaliasType(inferType(e, sym, ctx), sym), d);
+    if (held) {
+      checkAgainst(e, held, sym, errors, ctx, options);
+      return;
+    }
   }
 
   const mismatch = (at: Expr, actual: TypeExpr): void => {
@@ -379,6 +388,14 @@ export function checkRecordUpdate(
   }
 }
 
+/** Whether `e`, a literal of `type`, may leave `field` out, which codegen then fills. */
+export function leavesOut(e: Expr & { kind: "RecordLit" }, type: TypeExpr, field: string): boolean {
+  const may = fieldLeftOut(type);
+  if (may !== field) return false;
+  e.leftOut = may;
+  return true;
+}
+
 function checkRecordLit(
   e: Expr & { kind: "RecordLit" },
   d: TypeExpr & { kind: "TypeRecord" },
@@ -391,6 +408,7 @@ function checkRecordLit(
   const given = new Set(e.fields.map((f) => f.name));
   for (const declaredField of d.fields) {
     if (given.has(declaredField.name) || omittable?.(declaredField)) continue;
+    if (leavesOut(e, d, declaredField.name)) continue;
     errors.push({
       code: "E0214",
       kind: "missing-record-field",
@@ -774,13 +792,29 @@ function namesNothing(t: TypeExpr, sym: SymbolTable): boolean {
   return (t.kind === "TypeApp" || t.kind === "TypeRef") && !isKnownTypeName(t.name, sym);
 }
 
+/** E0104 for a refetch of an effect whose policy keeps nothing that one would pass over. */
+export function refetchErrors(effect: string, sym: SymbolTable, pos: Pos): KumikiError[] {
+  if (sym.effects.get(effect)?.policy?.kind === "PolShare") return [];
+  return [
+    {
+      code: "E0104",
+      kind: "undef-effect",
+      message: `"${effect}.refetch" exists only where effect "${effect}" has policy=share: write "${effect}"`,
+      pos,
+    },
+  ];
+}
+
 export function checkEmitTarget(
-  effect: string,
-  args: Expr[],
+  {
+    effect,
+    args,
+    refetch = false,
+    effectPos: pos,
+  }: Pick<Emitted, "effect" | "args" | "effectPos"> & Partial<Pick<Emitted, "refetch">>,
   sym: SymbolTable,
   errors: KumikiError[],
   ctx: Ctx,
-  pos: Pos,
 ): void {
   const input = effectInput(effect, sym);
   if (!input) {
@@ -792,6 +826,7 @@ export function checkEmitTarget(
     });
     return;
   }
+  if (refetch) errors.push(...refetchErrors(effect, sym, pos));
   const { cap, inType, omittable } = input;
   if (args[0]) declareFolds(args[0], inType, sym);
   const required = cap === null ? undefined : requiredCapability(cap, sym);

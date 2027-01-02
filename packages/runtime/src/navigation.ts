@@ -59,9 +59,10 @@ export type Navigation = {
   start(): StartFailure | undefined;
   /**
    * Run `route.enter` for the route the app opened on. A move made since `start` that entered a
-   * route has left that one and run its own `route.enter`, so nothing more is owed.
+   * route has left that one and run its own `route.enter`, so nothing more is owed. The reducers
+   * named in `done` have run on the server.
    */
-  enterInitial(): void;
+  enterInitial(done: ReadonlySet<string>): void;
   dispose(): void;
 };
 
@@ -270,7 +271,7 @@ export function createNavigation(deps: {
       const move: HeldMove = { gen, oldRoute, newRoute, source, commit, closes: [] };
       leaving = move;
       collectThrows(failed, () =>
-        fireRouteEvent?.("leave", oldRoute, () => gen === generation, move),
+        fireRouteEvent?.("leave", oldRoute, () => gen === generation, { move }),
       );
       leaving = null;
       // A guard's own navigation set out inside the call above, and that one has the last word.
@@ -441,10 +442,10 @@ export function createNavigation(deps: {
       );
       return failed;
     },
-    enterInitial() {
+    enterInitial(done) {
       if (entered || !app.routes || app.routes.length === 0) return;
       const initial = slots.route as ParsedRoute;
-      fireRouteEvent?.("enter", initial, () => shown(initial));
+      fireRouteEvent?.("enter", initial, () => shown(initial), { done });
     },
     dispose() {
       disposed = true;

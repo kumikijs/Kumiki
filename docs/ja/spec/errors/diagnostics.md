@@ -155,6 +155,7 @@ position   ::= (file ':')? line ':' column
 | [E0249](./types.md#e0249) | `refused-default` | 型と値 |
 | [E0250](./effects.md#e0250) | `undecided-json` | `effect` とケイパビリティ |
 | [E0251](./reducers.md#e0251) | `unknown-key` | `slot` と `reducer` |
+| [E0252](./types.md#e0252) | `misplaced-stream` | 型と値 |
 | [E0301](./effects.md#e0301) | `missing-capability` | `effect` とケイパビリティ |
 | [E0302](./effects.md#e0302) | `unknown-capability` | `effect` とケイパビリティ |
 | [E0303](./effects.md#e0303) | `invalid-cancel-target` | `effect` とケイパビリティ |
@@ -216,6 +217,7 @@ position   ::= (file ':')? line ':' column
 | [W0238](./tiles.md#w0238) | `unguarded-get` | `tile` |
 | [W0239](./reducers.md#w0239) | `misleading-layout` | `slot` と `reducer` |
 | [W0240](./forms.md#w0240) | `select-starts-blank` | フォーム |
+| [W0241](./effects.md#w0241) | `capital-in-header-name` | `effect` とケイパビリティ |
 
 <!-- codes:end -->
 
