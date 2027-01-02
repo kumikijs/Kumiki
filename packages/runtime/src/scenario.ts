@@ -22,7 +22,7 @@ import type {
 import { mount } from "./index.ts";
 import { isKeyChord, readKeyChord } from "./key-chord.ts";
 import { navigateFault } from "./navigate-check.ts";
-import { RUNTIME_OVERLAY_SELECTORS, TOAST_SELECTOR, TOAST_STACK_SELECTOR } from "./overlays.ts";
+import { RUNTIME_OVERLAY_SELECTORS } from "./overlays.ts";
 import { pressKey } from "./press-key.ts";
 import { stateMismatches, textMismatches } from "./scenario/expect.ts";
 import { createShower, type PageText, type Shower, type ShownStep } from "./scenario/shown.ts";
@@ -309,11 +309,6 @@ export async function runScenario(
       dispose?.();
     } catch (e) {
       reportPanic("disposing the mount of a run that threw", e);
-    }
-    // Disposing closed every confirm the app left open. A toast leaves when it is dismissed or its timer fires, which may be seconds away or, for an `error` toast, never, and it may not outlive the report in a shared document. Nor may the stack it leaves empty; one still holding another app's toast stays.
-    for (const el of opened()) if (el.matches(TOAST_SELECTOR)) el.remove();
-    for (const el of document.querySelectorAll(TOAST_STACK_SELECTOR)) {
-      if (!el.firstElementChild) el.remove();
     }
   }
 

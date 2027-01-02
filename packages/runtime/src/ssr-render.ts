@@ -387,8 +387,6 @@ export function renderTileToString(node: TileNode): string {
         {
           "data-kumiki-tile": "toast",
           "data-level": stringAttr(node.level),
-          role: "status",
-          "aria-live": "polite",
         },
         escapeText(node.text ?? ""),
       );

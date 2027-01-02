@@ -21,6 +21,7 @@ import { coreParts, fullRuntime } from "./full-runtime.ts";
 import { httpStream } from "./http-stream.ts";
 import { hydratedWith, mountWith, type Rendered } from "./mount-with.ts";
 
+export { installAnnouncer } from "./announcer.ts";
 export {
   type Choice,
   type ChosenOption,

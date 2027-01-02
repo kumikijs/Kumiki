@@ -2,6 +2,8 @@
  * What a compiled app takes from the runtime besides the functions of `stdlib.ts`, each under the
  * name the compiler imports it by, for a bundler to leave out what the app does not name.
  */
+
+export { installAnnouncer } from "./announcer.ts";
 export { startAutoFocus } from "./auto-focus.ts";
 export { breakpointStyles } from "./breakpoints.ts";
 export {

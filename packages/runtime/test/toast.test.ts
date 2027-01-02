@@ -5,13 +5,7 @@ import type {
   TileCtx,
   TileNode,
 } from "@kumikijs/runtime";
-import {
-  installToast,
-  mount,
-  renderToString,
-  statusTiles,
-  TOAST_STACK_SELECTOR,
-} from "@kumikijs/runtime";
+import { installToast, mount, statusTiles, TOAST_STACK_SELECTOR } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareApp } from "./helpers/app.ts";
 import { defined } from "./helpers/defined.ts";
@@ -51,16 +45,6 @@ describe("the toast effect", () => {
     await fire({ kind: "success", text: "Saved" });
     expect(banner()?.dataset.level).toBe("success");
     expect(banner()?.textContent).toBe("Saved");
-  });
-
-  // `status` is atomic, so a region holding the button would read "Failed, Dismiss".
-  it("is a polite live region that holds the text and not the dismiss button", async () => {
-    await fire({ kind: "error", text: "Failed" });
-    const region = defined(banner()?.querySelector("[role='status']"), "the live region");
-    expect(region.getAttribute("aria-live")).toBe("polite");
-    expect(region.textContent).toBe("Failed");
-    expect(region.querySelector("button")).toBeNull();
-    expect(banner()?.querySelectorAll("[aria-live]")).toHaveLength(1);
   });
 
   const some = (ms: number) => ({ _tag: "Some", _0: ms });
@@ -136,6 +120,11 @@ describe("the toast effect", () => {
   };
 
   // The button's mark is drawn, not written, so the banner's text is still the toast's alone.
+  it("names the dismiss button as the program asks", async () => {
+    await fire({ kind: "info", text: "保存しました", dismiss: "閉じる" });
+    expect(dismissButton(banner()).getAttribute("aria-label")).toBe("閉じる");
+  });
+
   it("gives every toast a dismiss button named for what it does, which adds no text", async () => {
     await fire({ kind: "info", text: "Saved" });
     const button = dismissButton(banner());
@@ -170,7 +159,6 @@ describe("the toast effect", () => {
     expect(texts()).toEqual(["second"]);
     vi.advanceTimersByTime(1_000);
     expect(texts()).toEqual([]);
-    expect(document.querySelector("[data-kumiki-toast-stack]")).toBeNull();
   });
 
   // The page's own Escape handlers, and a dialog's, keep the key unless focus is in a toast.
@@ -210,16 +198,13 @@ describe("the toast effect", () => {
     expect(banners().map((b) => b.style.position)).toEqual(["", ""]);
   });
 
-  it("closes the gap a toast leaves, and takes the stack away with the last one", async () => {
+  it("closes the gap a toast leaves", async () => {
     await fire({ kind: "error", text: "Failed" });
     await fire({ kind: "info", text: "Saved" });
     await fire({ kind: "warn", text: "Offline" });
     vi.advanceTimersByTime(3_001);
     expect(texts()).toEqual(["Failed", "Offline"]);
     expect(banners()[1]?.previousElementSibling).toBe(banners()[0]);
-    vi.advanceTimersByTime(2_000);
-    dismissButton(banner()).click();
-    expect(document.querySelector("[data-kumiki-toast-stack]")).toBeNull();
   });
 
   it("opens a new stack when the page took the old one away", async () => {
@@ -364,28 +349,12 @@ describe("a toast of an app that is disposed", () => {
   });
 });
 
-describe("the tiles that announce themselves", () => {
-  const toastNode: Extract<TileNode, { kind: "toast" }> = { kind: "toast", text: "hi" };
+describe("the tile that announces itself", () => {
   const errorNode: Extract<TileNode, { kind: "error" }> = { kind: "error", field: "email" };
-
-  it("announces the toast tile politely", () => {
-    const el = defined(statusTiles.toast, "the toast renderer")(toastNode, ctx);
-    expect(el.getAttribute("role")).toBe("status");
-    expect(el.getAttribute("aria-live")).toBe("polite");
-  });
 
   it("announces the error tile assertively — it is why the user stopped", () => {
     const el = defined(statusTiles.error, "the error renderer")(errorNode, ctx);
     expect(el.getAttribute("role")).toBe("alert");
     expect(el.getAttribute("aria-live")).toBe("assertive");
-  });
-
-  it("serves the same attributes rather than adding them on hydration", async () => {
-    const app = bareApp({
-      routes: [{ pattern: "/", tile: () => ({ kind: "page", children: [toastNode] }) }],
-    });
-    const { html } = await renderToString(app, { route: "/" });
-    expect(html).toContain('role="status"');
-    expect(html).toContain('aria-live="polite"');
   });
 });

@@ -221,6 +221,7 @@ export const RUNTIME_MODULE_IMPORTS: Readonly<Record<string, readonly string[]>>
   "request-url": ["url-template"],
   "http-renewal": ["effects"],
   "effects-confirm": ["surfaces"],
+  "effects-toast": ["announcer"],
   "tiles-overlay": ["surfaces"],
   "tiles-text-link": ["router"],
   "tiles-text-markdown": ["router", "tiles-text-link"],

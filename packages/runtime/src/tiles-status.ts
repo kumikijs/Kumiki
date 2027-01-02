@@ -94,6 +94,9 @@ export const STATUS_CSS: string = asDefaults(`
 :where([data-kumiki-tile="error"]) { color: #c00 }
 `);
 
+/** A region that comes with its text is not read by every screen reader, so the text goes to another. */
+const noteToasts = (): void => getRenderingApp()?._noteToasts?.();
+
 const ensureStatusStyles = (): void => ensureStyleNode("kumiki-status", STATUS_CSS);
 
 export const statusTiles: TileRenderers = {
@@ -131,8 +134,7 @@ export const statusTiles: TileRenderers = {
     ensureStatusStyles();
     const div = document.createElement("div");
     div.dataset.kumikiTile = "toast";
-    div.setAttribute("role", "status");
-    div.setAttribute("aria-live", "polite");
+    noteToasts();
     if (node.level) div.dataset.level = node.level;
     div.textContent = node.text ?? "";
     return div;
@@ -174,8 +176,9 @@ export const statusPatchers: TilePatchers = {
       if (p.max !== newNode.max) p.max = newNode.max;
     } else p.removeAttribute("max");
   },
-  toast(el, _oldNode, newNode) {
+  toast(el, oldNode, newNode) {
     const div = el as HTMLDivElement;
+    if (oldNode.level !== newNode.level || oldNode.text !== newNode.text) noteToasts();
     if (newNode.level != null) {
       if (div.dataset.level !== newNode.level) div.dataset.level = newNode.level;
     } else if (div.dataset.level !== undefined) {

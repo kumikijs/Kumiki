@@ -679,13 +679,12 @@ export function mountCore(
     back: () => navigation?.back(),
   };
   routing?.installNavEffects(app, nav);
-  for (const installer of options.builtins ?? []) installer(app, nav);
 
   const seams = app as MountedApp & { _holdLeave?: HoldLeave; _closeOnDispose?: CloseOnDispose };
   seams._views = views;
   seams._rerender = render;
   seams._running = effects?.isRunning;
-  seams._dispatch = (reducerName, el, press) => {
+  seams._dispatch = (reducerName, el, press, more) => {
     if (changingPage) return false;
     const r = app.reducers.find((x) => x.name === reducerName);
     if (!r) return false;
@@ -694,7 +693,7 @@ export function mountCore(
     // A tile may run it on another event as well, which has no key.
     const keys = press && r.event.kind === "ui" ? r.event.keys : undefined;
     if (press && keys && !options.takesKey?.(keys, press)) return false;
-    applyReducer(r, { $el: el, $event: el });
+    applyReducer(r, { $el: el, $event: el, ...more });
     return keys !== undefined;
   };
   seams._prefetch = (reducerName, args, to) => {
@@ -732,6 +731,7 @@ export function mountCore(
     return () => closeOnDispose.delete(close);
   };
   seams._submitHeldBy = submitHeldBy;
+  for (const installer of options.builtins ?? []) installer(app, nav);
 
   let stopPageEvents: Array<() => void> = [];
   const listenPage = (): void => {

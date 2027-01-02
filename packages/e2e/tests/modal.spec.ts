@@ -144,7 +144,7 @@ tile App  = column(modal(Fail, Ask, Hide, open=up, onClose=hide), when(false, Dr
   // One shown while the modal is open stays as it closes.
   await page.click("#fail");
   await page.click("#hide");
-  await expect(page.locator("body > [data-kumiki-toast-stack]")).toHaveText("Not saved");
+  await expect(page.locator("body > * > [data-kumiki-toast]")).toHaveText("Not saved");
   await page.getByRole("button", { name: "Dismiss" }).click();
   await expect(page.getByText("Not saved")).toHaveCount(0);
 });
