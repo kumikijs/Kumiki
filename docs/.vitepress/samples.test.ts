@@ -114,6 +114,15 @@ describe("the parts of one program", () => {
     ]);
   });
 
+  it.each([
+    { open: "a missing value", line: "slot total : Int =" },
+    { open: "a bracket", line: "tile Total = column(text(count)" },
+    { open: "a text", line: 'tile Total = text("total)' },
+  ])("reports a part that leaves $open open", ({ line }) => {
+    const pages = { "page.md": [block("kumiki part", line), ...counter].join("\n") };
+    expect(problemsOf(pages)).toEqual([expect.stringMatching(/^page\.md:1: E0000 at /)]);
+  });
+
   it("may define a name again, which the parts after it read", () => {
     const again = [
       block("kumiki part", 'slot count : Text = "0"'),

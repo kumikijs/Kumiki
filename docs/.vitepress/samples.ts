@@ -86,6 +86,15 @@ function diagnose(text: string, options: object): KumikiError[] {
   }
 }
 
+function parseProblem(text: string): KumikiError | undefined {
+  try {
+    parse(lex(text));
+    return undefined;
+  } catch (e) {
+    return parseFailure(e);
+  }
+}
+
 type Definition = { id: string; text: string };
 
 /** The definitions written in `text`, or none where it does not parse. */
@@ -105,6 +114,9 @@ function definitionsOf(text: string): Definition[] {
 
 /** The diagnostics of `part` in the program it makes with the definitions `before` and `after` it. */
 function diagnosePart(part: string, before: Definition[], after: Definition[]): KumikiError[] {
+  // What a part leaves open is reported at the token after it, which in the program is another's.
+  const unfinished = parseProblem(part);
+  if (unfinished) return [unfinished];
   const program = new Map<string, string>();
   for (const { id, text } of before) program.set(id, text);
   for (const { id, text } of after) {
