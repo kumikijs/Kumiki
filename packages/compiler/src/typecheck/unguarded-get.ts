@@ -14,6 +14,7 @@ import { dependenciesFirst } from "../def-graph.ts";
 import { fnScope } from "../fn-scope.ts";
 import { type DefIndex, referencesIn } from "../references.ts";
 import { fragmentArgument } from "../stdlib-members.ts";
+import { MAX_NESTING_DEPTH } from "../parser.ts";
 import { HANDLER_NAMES } from "../ui-lifts.ts";
 import type { KumikiError, SymbolTable } from "./context.ts";
 import { isBuiltinCall } from "./context.ts";
@@ -687,16 +688,20 @@ class TileReads extends Reads {
  */
 class OutletReads extends TileReads {
   private readonly routed: (scope: Scope) => readonly Need[];
+  /** The draws already read: one that comes again asks the same. */
+  private readonly read: Set<string>;
   private readonly within: ReadonlySet<string>;
 
   constructor(
     presence: Presence,
     tile: TileDef,
     routed: (scope: Scope) => readonly Need[],
+    read: Set<string> = new Set(),
     within: ReadonlySet<string> = new Set(),
   ) {
     super(presence, tile);
     this.routed = routed;
+    this.read = read;
     this.within = new Set([...within, tile.name]);
   }
 
@@ -711,8 +716,16 @@ class OutletReads extends TileReads {
   protected override placed(name: string, input: Expr | undefined, scope: Scope): readonly Need[] {
     const def = this.presence.tile(name);
     if (def === undefined || this.within.has(name)) return [];
+    // E0237 refuses a chain of tiles this long, which is read before it does.
+    if (this.within.size >= MAX_NESTING_DEPTH) return [];
     const said = input === undefined ? null : substitute(input, scope.names);
-    const inside = new OutletReads(this.presence, def, this.routed, this.within);
+    const handed = said === null ? "" : expressionKey(said);
+    if (handed !== null) {
+      const draw = [name, handed, ...[...scope.facts.keys()].sort()].join("\n");
+      if (this.read.has(draw)) return [];
+      this.read.add(draw);
+    }
+    const inside = new OutletReads(this.presence, def, this.routed, this.read, this.within);
     return inside.drawn(def.body, { facts: scope.facts, names: new Map([["$1", said]]) });
   }
 }
