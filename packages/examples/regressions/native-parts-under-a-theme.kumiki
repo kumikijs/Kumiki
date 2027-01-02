@@ -1,0 +1,48 @@
+# The parts that the browser draws by itself, such as the list of a `select`, the box of a `check`
+# and the scrollbars, are dark under a theme with a dark `bg`. A theme says it with `color-scheme`
+# where its colors do not tell.
+
+theme Night = {
+    colors: {bg: "#0f172a", fg: "#e2e8f0", surface: "#1e293b", danger: "#fca5a5"}}
+theme Day = {
+    colors: {bg: "#ffffff", fg: "#0f172a", surface: "#f8fafc", danger: "#b91c1c"}}
+# No color can be read from a glass over an image: the theme says that it is dark.
+theme Glass = {
+    color-scheme: "dark",
+    colors: {bg: "linear-gradient(#0f172a, #1e1b4b)", fg: "#e2e8f0", surface: "rgb(255 255 255 / 0.1)"}}
+
+type Draft = {name: Text where nonempty}
+
+slot look  : Text = "Night"
+slot draft : Draft = {name: ""}
+slot plan  : Text = "a"
+slot day   : Text = ""
+slot agree : Bool = true
+slot level : Int = 3
+
+reducer flip on=ui.click(Flip) do= look := if look == "Night" then "Day" else "Night"
+reducer glaze on=ui.click(Glaze) do= look := "Glass"
+reducer send on=ui.submit(Send) do= plan := "b"
+
+tile Flip  = button(text="Other colors", id="flip")
+tile Glaze = button(text="Glass", id="glass")
+tile Send = form(
+    input(bind=draft.name, aria-label="name", id="name"),
+    error(field=draft.name),
+    button(text="Send", type="submit"))
+
+tile App = page(
+    row(Flip, Glaze) {gap: "sm"},
+    Send,
+    select(bind=plan, options=[{label: "A", value: "a"}, {label: "B", value: "b"}], aria-label="plan"),
+    input(type="date", bind=day, aria-label="day", id="day"),
+    check(bind=agree, label="Agree", id="agree"),
+    slider(bind=level, min=0, max=10, aria-label="level", id="level"),
+    progress(value=level, max=10, aria-label="done"),
+    skeleton(id="loading"))
+
+app Parts
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+    theme  = look

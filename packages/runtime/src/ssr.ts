@@ -8,7 +8,7 @@ import { emptyRoute, pickRootTile, unmatchedPattern } from "./core/route.ts";
 import { anyRunning, isUnanswered, type Unanswered } from "./core/running.ts";
 import { commitSlots, refusedWrites, volatileAtPanic, volatileValues } from "./core/slot-write.ts";
 import { currentThemeOf } from "./core/theme.ts";
-import { hostStyles, themeSheet } from "./core/theme-sheet.ts";
+import { COLOR_SCHEME, hostStyles, themeSheet } from "./core/theme-sheet.ts";
 import { own, seedSlotDefaults } from "./core/types.ts";
 import { valueEqual } from "./core/value-equal.ts";
 import {
@@ -30,6 +30,7 @@ import {
   reportRejectedBatch,
   reportUnhandledEffectError,
   type SsrSnapshot,
+  type StyleDecl,
 } from "./core.ts";
 import { isGatedCap, reducersReached, resultPayload, runEffect } from "./effects.ts";
 import { httpFetch } from "./effects-http.ts";
@@ -313,11 +314,20 @@ function styleToString(
   // Named by the theme, as another app may be served in the same page.
   const name = theme ? ` data-kumiki-served="${textHash(JSON.stringify(theme))}"` : "";
   const from = `[${name.trim()}]`;
-  const own = hostStyles(theme).map(([property, value]) => `${property}: ${value} !important;`);
+  const own = hostStyles(theme);
+  const isOfRoot = ([property]: StyleDecl): boolean =>
+    styleHost === "body" && property === COLOR_SCHEME;
+  const rule = (selector: string, styles: StyleDecl[]): string =>
+    `${selector} { ${styles.map(([property, value]) => `${property}: ${value} !important;`).join(" ")} }`;
   const themed =
     theme &&
     themeSheet(theme, `:where(${from} ~ *, ${from} ~ * *)`) +
-      asDefaults(`${styleHost} { ${own.join(" ")} }`);
+      asDefaults(
+        rule(
+          styleHost,
+          own.filter((style) => !isOfRoot(style)),
+        ) + rule(":root", own.filter(isOfRoot)),
+      );
   const css = `${defaults}${themed ?? ""}${tileRules}`.replaceAll("<", "\\3c ");
   return `<style${nonce ? ` nonce="${escapeAttr(nonce)}"` : ""}${name}>${css}</style>`;
 }

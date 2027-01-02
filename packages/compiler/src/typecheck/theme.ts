@@ -39,9 +39,27 @@ function nonNegativeSectionOf(path: readonly string[]): NonNegativeSection | und
   );
 }
 
-/** A negative number written as a spacing token, a radius, a font size or a breakpoint width (E0239). */
+const COLOR_SCHEME = "color-scheme";
+const SCHEMES: ReadonlySet<string> = new Set(["light", "dark", "only", "normal"]);
+
+const isScheme = (value: ThemeValue): boolean =>
+  typeof value === "string" && value.split(/\s+/).every((word) => SCHEMES.has(word));
+
+/**
+ * A negative number written as a spacing token, a radius, a font size or a breakpoint width (E0239),
+ * and a `color-scheme` that CSS does not read (W0224).
+ */
 export function checkTheme(def: ThemeDef, errors: KumikiError[]): void {
   for (const { path, value, pos } of def.leaves) {
+    if (path[0] === COLOR_SCHEME && (path.length > 1 || !isScheme(value))) {
+      errors.push({
+        code: "W0224",
+        kind: "unknown-style-token",
+        severity: "warning",
+        message: `theme "${def.name}": color-scheme is ${path.length > 1 ? "a record" : JSON.stringify(value)}, so the browser draws its own parts as if it were not there — write "dark" or "light"`,
+        pos,
+      });
+    }
     if (typeof value !== "number" || value >= 0) continue;
     const rule = nonNegativeSectionOf(path);
     const key = path.at(-1);

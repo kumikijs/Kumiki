@@ -325,3 +325,24 @@ describe("an @ reference", () => {
     expect(reported(styled("@colour.brand"), LIGHT).map((d) => d.code)).toEqual(["E0110"]);
   });
 });
+
+describe("the color-scheme of a theme", () => {
+  const themed = (entry: string): string => `theme Only = {${entry}, colors: {bg: "#000"}}`;
+  const refused = (is: string) => ({
+    code: "W0224",
+    message: `theme "Only": color-scheme is ${is}, so the browser draws its own parts as if it were not there — write "dark" or "light"`,
+  });
+
+  it.each(["dark", "light", "light dark", "only light", "normal"])("may be %j", (scheme) => {
+    expect(reported('text("a")', themed(`color-scheme: "${scheme}"`))).toEqual([]);
+  });
+
+  it.each([
+    ['color-scheme: "drak"', '"drak"'],
+    ['color-scheme: ""', '""'],
+    ["color-scheme: 1", "1"],
+    ['color-scheme: {page: "dark"}', "a record"],
+  ])("is reported where CSS reads nothing in it: %s", (entry, is) => {
+    expect(reported('text("a")', themed(entry))).toMatchObject([refused(is)]);
+  });
+});

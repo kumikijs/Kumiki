@@ -6,13 +6,16 @@ import type { Theme } from "./types.ts";
 const themeText = (theme: Theme | null, ...path: string[]): string | undefined =>
   valueAt(theme, path);
 
+/** What the browser draws its own parts by, such as the box of a checkbox and the scrollbars. */
+export const COLOR_SCHEME = "color-scheme";
+
 /** What `theme` styles the page itself with. */
 export function hostStyles(theme: Theme | null): [property: string, value: string][] {
   const bg = themeText(theme, "colors", "bg");
   const styles: [property: string, value: string | undefined][] = [
     ["background", bg],
     ["color", themeText(theme, "colors", "fg")],
-    ["color-scheme", bg && scheme(bg)],
+    [COLOR_SCHEME, themeText(theme, COLOR_SCHEME) ?? (bg && scheme(bg))],
     ["font-family", themeText(theme, "typography", "family")],
     ["font-size", themeText(theme, "typography", "size", "md")],
     ["line-height", themeText(theme, "typography", "line-height")],
@@ -49,7 +52,7 @@ export function themeSheet(theme: Theme, within: string): string {
     builtIn.find((color) => [page, surface].every((on) => contrast(color, on) >= LEGIBLE));
   const accent = read("primary", "#0063dc", "#7ab8ff") ?? fg;
   const isSeen = border !== undefined && contrast(border, page) >= DISCERNIBLE;
-  const native = scheme(surface);
+  const native = text(COLOR_SCHEME) ?? scheme(surface);
   const hint =
     contrast(faded(fg, surface), surface) < LEGIBLE
       ? "opacity: 1; font-style: italic"
