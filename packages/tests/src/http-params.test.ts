@@ -1,10 +1,10 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { afterEach, describe, expect, it } from "vitest";
 import { click, mountApp, waitUntil } from "./helpers/dom.ts";
 import { type FetchDouble, sentRequest, stubFetch } from "./helpers/http-double.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
-const EXAMPLE = feature("463-values-in-a-url");
+const EXAMPLE = regression("values-in-a-url");
 
 const note = (): Response => new Response(JSON.stringify({ name: "n", body: "the note" }));
 

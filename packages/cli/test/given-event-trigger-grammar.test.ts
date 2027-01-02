@@ -1,10 +1,10 @@
 import { findReferences, load, testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { errorsOf } from "./helpers/diagnostics.ts";
 import { renamed, seedCopy } from "./helpers/files.ts";
 
-const EXAMPLE = feature("427-given-event-names-the-trigger");
+const EXAMPLE = regression("given-event-names-the-trigger");
 const TESTS = ["panel-counts-its-mount", "crash-says-what-panicked"];
 
 /** The example's test definitions; the header comment mentions the tile too. */

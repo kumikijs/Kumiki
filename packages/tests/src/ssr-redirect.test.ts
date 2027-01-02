@@ -1,10 +1,10 @@
-import { app, feature } from "@kumikijs/examples";
+import { app, regression } from "@kumikijs/examples";
 import { renderToString, routing } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { textAt, textOf } from "./helpers/dom.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
-const EXAMPLE = feature("154-ssr-redirect");
+const EXAMPLE = regression("ssr-redirect");
 
 describe("renderToString resolves static redirects", () => {
   it.each([

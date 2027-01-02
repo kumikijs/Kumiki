@@ -1,4 +1,4 @@
-import { app, feature } from "@kumikijs/examples";
+import { app, regression } from "@kumikijs/examples";
 import type { AppShape } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
@@ -6,8 +6,8 @@ import { clickContaining, mountApp, tick, waitUntil } from "./helpers/dom.ts";
 import { type FetchDouble, stubFetch } from "./helpers/http-double.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
-const EXAMPLE = feature("164-decode-refused-value");
-const TUPLE = feature("301-decoder-json-tuple-type");
+const EXAMPLE = regression("decode-refused-value");
+const TUPLE = regression("decoder-json-tuple-type");
 const TODOMVC = app("02-todomvc");
 
 type Mounted = { root: HTMLElement; live: Record<string, unknown>; dispose: () => void };
@@ -40,7 +40,7 @@ const UUID = "0b8f2c1e-3d4a-4f5b-8c6d-7e8f9a0b1c2d";
 const todo = (id: string, text: string) => ({ id, text, done: false, createdAt: 1 });
 
 describe("a Decoder.Json(T) whose T refuses the stored value", () => {
-  it("answers .err, so example 164 starts empty and usable", async () => {
+  it("answers .err, so `decode-refused-value` starts empty and usable", async () => {
     const m = await mountUntil(await loadApp(EXAMPLE), ({ live }) => live.status !== "loading");
     try {
       expect(m.live.status).toBe("started empty");
@@ -142,7 +142,7 @@ app D
 describe("a Decoder.Json(Tuple(A, B)), which holds each member to its own type", () => {
   const settled = ({ live }: Omit<Mounted, "dispose">): boolean => live.status !== "loading";
 
-  it("refuses the pair example 301 stores, whose note's id is no uuid", async () => {
+  it("refuses the pair `decoder-json-tuple-type` stores, whose note's id is no uuid", async () => {
     const m = await mountUntil(await loadApp(TUPLE), settled);
     try {
       expect(m.live.status).toBe("refused");
@@ -152,7 +152,7 @@ describe("a Decoder.Json(Tuple(A, B)), which holds each member to its own type",
     }
   });
 
-  it("restores the pair example 301 stores on a pin, whose note's id is a uuid", async () => {
+  it("restores the pair `decoder-json-tuple-type` stores on a pin, whose note's id is a uuid", async () => {
     const m = await mountUntil(await loadApp(TUPLE), settled);
     try {
       clickContaining(m.root, "Pin a note");

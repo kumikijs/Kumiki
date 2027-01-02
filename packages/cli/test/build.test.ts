@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 import { compile } from "@kumikijs/compiler";
 import { nodeRuntimeBundleReader, resolveCapabilities } from "@kumikijs/compiler/node";
-import { app, feature } from "@kumikijs/examples";
+import { app, feature, regression } from "@kumikijs/examples";
 import { renderToString } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { loadApp } from "../src/load.ts";
@@ -120,7 +120,7 @@ describe("kumiki build ships only the runtime modules an app uses", () => {
   );
 
   it("the built input keeps its element across a bound-value change", SPAWN, async () => {
-    const root = await mountBuilt(build(feature("13-text-input-bind")).outDir);
+    const root = await mountBuilt(build(feature("41-input-bind")).outDir);
     const input = root.querySelector("input") as HTMLInputElement;
     input.dataset.probe = "seeded";
     input.value = "ada";
@@ -131,7 +131,7 @@ describe("kumiki build ships only the runtime modules an app uses", () => {
   });
 
   it("a routing app ships router.js and the built artifact navigates", SPAWN, async () => {
-    const { outDir } = build(feature("18-routing"));
+    const { outDir } = build(feature("63-routing"));
     expect(existsSync(join(outDir, "runtime", "router.js"))).toBe(true);
     vi.stubGlobal("__kumikiMount", { router: "memory" });
     const root = await mountBuilt(outDir);
@@ -141,7 +141,7 @@ describe("kumiki build ships only the runtime modules an app uses", () => {
   });
 
   it("an app with a reducer on tile.mount ships tile-events.js and fires it", SPAWN, async () => {
-    const { outDir } = build(feature("255-whole-body-tile-mount"));
+    const { outDir } = build(regression("whole-body-tile-mount"));
     expect(existsSync(join(outDir, "runtime", "tile-events.js"))).toBe(true);
     const root = await mountBuilt(outDir);
     [...root.querySelectorAll("button")].find((b) => b.textContent === "open")?.click();
@@ -149,7 +149,7 @@ describe("kumiki build ships only the runtime modules an app uses", () => {
   });
 
   it("an app with a reducer on route.enter ships route-events.js and fires it", SPAWN, async () => {
-    const { outDir } = build(feature("153-route-specificity"));
+    const { outDir } = build(regression("route-specificity"));
     expect(existsSync(join(outDir, "runtime", "route-events.js"))).toBe(true);
     vi.stubGlobal("__kumikiMount", { router: "memory", initialPath: "/todos/new" });
     const root = await mountBuilt(outDir);
@@ -159,7 +159,7 @@ describe("kumiki build ships only the runtime modules an app uses", () => {
   });
 
   it("a storage app ships effects-storage.js and no http module", SPAWN, () => {
-    const { outDir } = build(feature("20-effect-storage"));
+    const { outDir } = build(regression("storage-remove-clear"));
     expect(existsSync(join(outDir, "runtime", "effects-storage.js"))).toBe(true);
     expect(existsSync(join(outDir, "runtime", "effects-http.js"))).toBe(false);
     expect(readFileSync(join(outDir, "app.js"), "utf8")).toContain(
@@ -202,7 +202,7 @@ describe("kumiki build --base", () => {
   });
 
   it("builds an app whose routes and links are below it", SPAWN, async () => {
-    const { outDir } = build(feature("18-routing"), "--base", "/my-app/");
+    const { outDir } = build(feature("63-routing"), "--base", "/my-app/");
     window.history.replaceState(null, "", "/my-app/");
     onTestFinished(() => window.history.replaceState(null, "", "/"));
     const root = await mountBuilt(outDir);

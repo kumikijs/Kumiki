@@ -1,12 +1,12 @@
 import { copyFileSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { writeSource } from "./helpers/load.ts";
 import { editedIn } from "./helpers/source.ts";
 
-const EXAMPLE = feature("286-episode-test-volatile-slot");
+const EXAMPLE = regression("episode-test-volatile-slot");
 const FIXTURE = EXAMPLE.replace(/\.kumiki$/, ".fixture.jsonl");
 const SOURCE = readFileSync(EXAMPLE, "utf8");
 

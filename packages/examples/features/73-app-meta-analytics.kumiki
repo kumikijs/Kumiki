@@ -1,0 +1,33 @@
+# Feature: what an app says to the page around it.
+#
+# `meta` writes the document's head: its title, description, preview image and icon. `analytics` says
+# where the events of `analytics.send` go, so `track` needs no provider from the page.
+
+slot clicks : Int = 0
+
+effect track cap=analytics.send
+              in={event: Text, count: Int}
+              out=Unit
+
+reducer add on=ui.click(Bump) do= clicks := clicks + 1
+                                  emit track({event: "bump", count: clicks + 1})
+
+tile Bump = button(text="Bump")
+tile App  = column(
+              heading("Clicks: " + clicks),
+              Bump) {pad: "lg", gap: "md"}
+
+app MetaAnalyticsDemo
+    caps   = [analytics.send]
+    routes = {"/" -> App}
+    init   = []
+    meta   = {
+        title: "Kumiki meta demo",
+        description: "Demonstrates app.meta and app.analytics",
+        og-image: "/og.png",
+        favicon: "/favicon.ico"
+    }
+    analytics = {
+        provider: "console",
+        app-id: "meta-analytics-demo"
+    }

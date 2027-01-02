@@ -1,0 +1,36 @@
+{
+  "steps": [
+    {
+      "label": "app.start has run by the first step",
+      "expect": {
+        "noErrors": true,
+        "state": { "started": true, "visits": 0 },
+        "domIncludes": ["started: true", "panel: on 0, off 0"]
+      }
+    },
+    {
+      "label": "a tile of the program runs its reducer as it comes onto the page",
+      "do": { "clickText": "Toggle" },
+      "expect": { "noErrors": true, "domIncludes": ["Panel mounted", "panel: on 1, off 0"] }
+    },
+    {
+      "label": "and as it goes off it",
+      "do": { "clickText": "Toggle" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["panel: on 1, off 1"],
+        "domExcludes": ["Panel mounted"]
+      }
+    },
+    {
+      "label": "route.enter runs each time the route is entered",
+      "do": { "clickText": "Visit page" },
+      "expect": { "noErrors": true, "domIncludes": ["entered 1 time(s)"] }
+    },
+    { "do": { "clickText": "Home" }, "expect": { "noErrors": true, "state": { "visits": 1 } } },
+    {
+      "do": { "clickText": "Visit page" },
+      "expect": { "noErrors": true, "domIncludes": ["entered 2 time(s)"] }
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "steps": [
+    {
+      "label": "`when` draws nothing while its condition is false",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["No messages", "Show"],
+        "domExcludes": ["The inbox is empty.", "You have mail."]
+      }
+    },
+    {
+      "label": "and its tile once it is true, with the `if` in the prop following the slot",
+      "do": { "clickText": "Show" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Hide", "The inbox is empty."],
+        "domExcludes": ["You have mail."]
+      }
+    },
+    {
+      "label": "an `if` between tiles draws the other one, and the heading takes its second branch",
+      "do": { "clickText": "Receive a message" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["1 message", "You have mail."],
+        "domExcludes": ["No messages", "The inbox is empty."]
+      }
+    },
+    {
+      "label": "a third branch takes the rest",
+      "do": { "clickText": "Receive a message" },
+      "expect": { "noErrors": true, "domIncludes": ["2 messages"] }
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+# Feature: leaving the app, by a link and by `navigate`.
+#
+# The router serves this app's own paths. A link to another origin is left to the browser, which
+# follows it, and `{external: true}` opens it in a tab of its own.
+#
+# A `navigate` may have computed its path from what a visitor sent, so it goes to another origin
+# (`https://…`, `//host`, `mailto:`) only with `external: true`. Without that it is refused, and the
+# refusal is the effect's `err`. A scheme no link is followed to either, such as `javascript:`, is
+# refused with or without it.
+#
+# A page that leaves runs no `route.leave`: `left` counts the moves inside the app.
+
+slot left    : Int  = 0
+slot refusal : Text = "-"
+
+reducer script  on=ui.click(ScriptBtn) do= emit navigate({path: "javascript:alert(1)", external: true})
+reducer away    on=ui.click(AwayBtn)   do= emit navigate({path: "https://example.com/away"})
+reducer leave   on=ui.click(LeaveBtn)  do= emit navigate({path: "https://example.com/away", external: true})
+reducer refused on=navigate.err($e, _) do= refusal := $e.message
+reducer leaving on=route.leave("/")    do= left := left + 1
+
+tile ScriptBtn = button(text="Script", onClick=script)
+tile AwayBtn   = button(text="Away", onClick=away)
+tile LeaveBtn  = button(text="Leave", onClick=leave)
+
+tile Home     = page(heading("Home page"),
+                     link(to="/next", text="next page"),
+                     link(to="https://example.com/docs", text="the docs"),
+                     link(to="https://example.com/docs",
+                          text="the docs, in a new tab") {external: true},
+                     row(ScriptBtn, AwayBtn, LeaveBtn) {gap: "sm"},
+                     text("left: " + left.show),
+                     text("refusal: " + refusal))
+tile Next     = page(heading("Next page"),
+                     text("left home: " + left.show),
+                     link(to="/", text="home"))
+tile NotFound = page(heading("404 — not found"),
+                     link(to="/", text="home"))
+
+app LeavingTheApp
+    caps   = [nav.push]
+    routes = {
+        "/"     -> Home,
+        "/next" -> Next,
+        "/404"  -> NotFound
+    }
+    init   = []

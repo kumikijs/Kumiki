@@ -1,12 +1,12 @@
 import { readHttpFixture, useHttpFixture } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { mount } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
 import { click, freshRoot, tick } from "./helpers/dom.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const EXAMPLE = feature("75-paren-less-stdlib-constants");
+const EXAMPLE = regression("paren-less-stdlib-constants");
 
 describe("a stdlib constant written without parentheses", () => {
   afterEach(() => {

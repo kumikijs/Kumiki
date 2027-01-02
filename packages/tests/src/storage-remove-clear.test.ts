@@ -1,10 +1,10 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { AppShape } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { clickThrough } from "./helpers/dom.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
-const EXAMPLE = feature("130-storage-remove-clear");
+const EXAMPLE = regression("storage-remove-clear");
 
 function snapshot(storage: Storage): Record<string, string> {
   const out: Record<string, string> = {};
@@ -78,7 +78,7 @@ describe("storage.write / session.write: write, remove and clear", () => {
     sessionStorage.clear();
   });
 
-  it("removes only its key, so the next read answers None (example 130)", async () => {
+  it("removes only its key, so the next read answers None (`storage-remove-clear`)", async () => {
     const app = await loadApp(EXAMPLE);
     localStorage.setItem("other", "1");
     const [afterSave, afterForget] = await run(app, localStorage, [
@@ -90,7 +90,7 @@ describe("storage.write / session.write: write, remove and clear", () => {
     expect(afterForget).toEqual({ other: "1" });
   });
 
-  it("clears every key and reports ok (example 130)", async () => {
+  it("clears every key and reports ok (`storage-remove-clear`)", async () => {
     const app = await loadApp(EXAMPLE);
     localStorage.setItem("other", "1");
     const [, afterWipe] = await run(app, localStorage, [

@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { intBoundWithPointMessage, pointedDiagnosticsOf } from "./helpers/diagnostics.ts";
 import { respelled } from "./helpers/programs.ts";
 
-const EXAMPLE = readFileSync(feature("303-int-bounds-are-ints"), "utf8");
+const EXAMPLE = readFileSync(regression("int-bounds-are-ints"), "utf8");
 
 describe("the example's bounds over an Int", () => {
   it("are clean as written, the Float bound written with a point included", () => {

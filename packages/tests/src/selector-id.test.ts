@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { check, lex, parse } from "@kumikijs/compiler";
-import { feature } from "@kumikijs/examples";
+import { feature, regression } from "@kumikijs/examples";
 import { mount, runScenario, type Scenario } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { freshRoot, withRoot } from "./helpers/dom.ts";
@@ -8,9 +8,9 @@ import { loadApp, loadSource } from "./helpers/load.ts";
 import { failureDetail } from "./helpers/scenario.ts";
 import { withApp } from "./helpers/source.ts";
 
-const blockStyleApp = feature("51-selector-id");
-const argStyleApp = feature("52-selector-id-arg");
-const descendantsApp = feature("216-selector-id-descendants");
+const blockStyleApp = feature("02-which-reducers-run");
+const argStyleApp = regression("selector-id-arg");
+const descendantsApp = regression("selector-id-descendants");
 
 describe("static TileName#id selector matching", () => {
   it("fires id-scoped + unscoped reducers in source order, skips id-mismatched ones", async () => {

@@ -1,0 +1,70 @@
+# Feature: what a panic leaves standing, and what it says of itself.
+#
+# `.get` of a `None` panics. While a tile draws, the nearest `error-boundary` above it shows its
+# fallback in place of that tile, and the rest of the page stays. The boundary belongs to the tile
+# that names it, so `Guarded` is as safe as the page of `/guarded` as it is inside `App`. In a
+# reducer, a panic discards the batch and runs `app.error`.
+#
+# The fallback takes a `PanicInfo` as `$1`, and `app.error` the same fields as `$event`.
+# `episode-id` names the episode of the log the panic was recorded in, which `kumiki replay` reads;
+# it is `None` with no log attached. `cause` is the message of the error's own `cause`, if it has one.
+#
+# A reducer's panic is also written to `console.error`, which `kumiki smoke` fails on, and smoke
+# presses every button. So the one here waits at `/boom`, and the scenario goes there.
+
+slot secret      : Option(Text) = None
+slot breakRender : Bool         = false
+
+slot caught      : Text         = "-"
+slot caughtAt    : Text         = "-"
+slot caughtCat   : Text         = "-"
+slot caughtEp    : Option(Text) = None
+slot caughtCause : Option(Text) = None
+
+reducer breakRenderNow on=ui.click(BreakRenderBtn) do= breakRender := true
+reducer breakOnEnter   on=route.enter("/boom")     do= caught := secret.get
+
+reducer onPanic
+    on=app.error
+    do= caught      := $event.message
+        caughtAt    := $event.location
+        caughtCat   := $event.category
+        caughtEp    := $event.episode-id
+        caughtCause := $event.cause
+
+tile Body = column(when(breakRender, text("secret: " + secret.get)))
+
+tile Guarded
+    error-boundary = Fallback
+    = column(
+        text("guarded: ready"),
+        Body)
+
+tile Fallback
+    in=PanicInfo
+    = column(
+        text("fallback message: " + $1.message),
+        text("fallback location: " + $1.location),
+        text("fallback category: " + $1.category),
+        text("fallback episode: " + $1.episode-id.get-or("(none)")),
+        text("fallback cause: " + $1.cause.get-or("(none)")))
+      {color: "danger"}
+
+tile BreakRenderBtn = button(text="break render", onClick=breakRenderNow) {id: "break-render"}
+
+tile App
+    = column(
+        heading("Panics"),
+        Guarded,
+        BreakRenderBtn,
+        text("error message: " + caught),
+        text("error location: " + caughtAt),
+        text("error category: " + caughtCat),
+        text("error episode: " + caughtEp.get-or("(none)")),
+        text("error cause: " + caughtCause.get-or("(none)")))
+      {pad: "lg", gap: "md"}
+
+app PanicBoundary
+    caps   = []
+    routes = {"/" -> App, "/boom" -> App, "/guarded" -> Guarded}
+    init   = []

@@ -1,11 +1,11 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { AppShape } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { clickThrough } from "./helpers/dom.ts";
 import { answerAfter, type FetchDouble, stubFetch } from "./helpers/http-double.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
-const EXAMPLE = feature("241-latest-per-key-record-key");
+const EXAMPLE = regression("latest-per-key-record-key");
 
 let double: FetchDouble | undefined;
 

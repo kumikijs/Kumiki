@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { sentRequest } from "./helpers/http-double.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
-const EXAMPLE = feature("127-http-query-string");
+const EXAMPLE = feature("76-http-query-string");
 
 /** A one-button program whose effect (on `cap`) has `map-request` = `request`. */
 function program(request: string, cap = "http.get"): string {
@@ -42,7 +42,7 @@ describe("an HTTP effect's query reaches fetch", () => {
     return { url: new URL(call.url, "http://localhost/"), method: call.init.method };
   }
 
-  it("encodes each entry and appends it to example 127's own query string", async () => {
+  it("encodes each entry and appends it to `http-query-string`'s own query string", async () => {
     const { url } = await requested(await loadApp(EXAMPLE), "Search");
     expect(url.pathname).toBe("/search");
     // The `&` inside the value is escaped, so it stays one parameter.

@@ -1,8 +1,8 @@
 import { testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { expect, it } from "vitest";
 
-const EXAMPLE = feature("345-test-seed-reads-declared-values");
+const EXAMPLE = regression("test-seed-reads-declared-values");
 
 it("passes every test of a file whose seeds read slots and the route, in the order written", {
   timeout: 30_000,

@@ -1,8 +1,8 @@
 import { testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 
-const EXAMPLE = feature("426-given-event-effect-result");
+const EXAMPLE = regression("given-event-effect-result");
 
 describe("a test's `given.event` that writes an effect's result", () => {
   it("hands the result to the reducer, so the example's tests pass as written", async () => {

@@ -1,13 +1,13 @@
 import { testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { replayEpisodes } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
 import { type LiveApp, recordScenario, withFixture } from "./helpers/episodes.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const EXAMPLE = feature("287-bind-write-replay");
-const TYPING = feature("446-typing-is-one-episode");
+const EXAMPLE = regression("bind-write-replay");
+const TYPING = regression("typing-is-one-episode");
 
 describe("a form filled in through `bind=` and submitted", () => {
   it("logs the typing as an episode of its own, ahead of the submit", async () => {

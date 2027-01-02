@@ -1,4 +1,4 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { click, find, mountExample, mountSourceWithErrors, texts } from "./helpers/dom.ts";
 
@@ -7,7 +7,7 @@ const childrenOf = (root: ParentNode, id: string): Element[] => [...find(root, `
 
 describe("a for-bodied tile in two places under one parent", () => {
   it("keeps every element of both lists across an unrelated render", async () => {
-    const { root, errors } = await mountExample(feature("151-list-tile-in-two-places"));
+    const { root, errors } = await mountExample(regression("list-tile-in-two-places"));
     const before = childrenOf(root, "twice");
     expect(before.map((e) => e.textContent)).toEqual([
       "tag a",
@@ -26,7 +26,7 @@ describe("a for-bodied tile in two places under one parent", () => {
   });
 
   it("moves each list's own elements when the list is reordered", async () => {
-    const { root, errors } = await mountExample(feature("151-list-tile-in-two-places"));
+    const { root, errors } = await mountExample(regression("list-tile-in-two-places"));
     const [a1, b1, c1, a2, b2, c2] = childrenOf(root, "twice");
     click(root, "flip");
     const after = childrenOf(root, "twice");
@@ -35,7 +35,7 @@ describe("a for-bodied tile in two places under one parent", () => {
   });
 
   it("keeps the elements two arms of one if have in common", async () => {
-    const { root, errors } = await mountExample(feature("151-list-tile-in-two-places"));
+    const { root, errors } = await mountExample(regression("list-tile-in-two-places"));
     const [a, , c, z] = childrenOf(root, "arms");
     click(root, "trim");
     const after = childrenOf(root, "arms");

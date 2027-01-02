@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { feature } from "@kumikijs/examples";
+import { feature, regression } from "@kumikijs/examples";
 import { KumikiPanic, type TestResult } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { failureLines, runOne, runTests, runTestsSource } from "../src/smoke.ts";
@@ -9,31 +9,28 @@ import { CHILD_TIMEOUT_MS, runCli, SPAWN, spawnCli, spawns, waitFor } from "./he
 import { defined } from "./helpers/defined.ts";
 import { APP_A, seed } from "./helpers/files.ts";
 
-const TESTS = feature("28-tests");
+const TESTS = feature("93-tests");
 
 describe("kumiki test", () => {
-  it(
-    "runs reducer-test + tile-test definitions with per-test timings and case counts",
-    SPAWN,
-    () => {
-      const { stdout, code } = runCli(["test", TESTS]);
-      expect(code).toBe(0);
-      for (const name of [
-        "app-renders-count",
-        "greeting-renders-input",
-        "add-creates-item",
-        "add-surfaces-persist-error",
-      ]) {
-        expect(stdout).toContain(`PASS  ${name}`);
-      }
-      expect(stdout).toMatch(/PASS {2}inc-increments \(\d+ms\)/);
-      expect(stdout).toMatch(/PASS {2}inc-dec-roundtrips \(100 cases, \d+ms\)/);
-      expect(stdout).toContain("7/7 passed");
-    },
-  );
+  it("runs reducer-test + tile-test definitions with per-test timings", SPAWN, () => {
+    const { stdout, code } = runCli(["test", TESTS]);
+    expect(code).toBe(0);
+    for (const name of [
+      "counter-renders-count",
+      "greeting-renders-input",
+      "add-creates-item",
+      "add-surfaces-persist-error",
+      "greet-past-the-end-panics",
+      "crash-says-what-panicked",
+    ]) {
+      expect(stdout).toContain(`PASS  ${name}`);
+    }
+    expect(stdout).toMatch(/PASS {2}inc-increments \(\d+ms\)/);
+    expect(stdout).toContain("8/8 passed");
+  });
 
   it("refuses a batch the app's refinement rejects", SPAWN, () => {
-    const { stdout, stderr } = runCli(["test", feature("63-reducer-batch-atomicity")]);
+    const { stdout, stderr } = runCli(["test", feature("03-reducer-batch-atomicity")]);
     expect(stdout).toContain("PASS  bump-commits-whole");
     expect(stdout).toContain("PASS  bump-at-ceiling-changes-nothing");
     expect(stdout).toContain("2/2 passed");
@@ -43,7 +40,7 @@ describe("kumiki test", () => {
   });
 
   it("runs a reducer that reads the route slot", SPAWN, () => {
-    const { stdout, code } = runCli(["test", feature("80-route-in-tests")]);
+    const { stdout, code } = runCli(["test", feature("96-route-in-tests")]);
     expect(code).toBe(0);
     for (const name of [
       "route-defaults-to-empty",
@@ -62,7 +59,7 @@ describe("kumiki test", () => {
   });
 
   it("runs a reducer-test whose given and expect name a variant called Time", SPAWN, () => {
-    const { stdout, code } = runCli(["test", feature("228-primitive-named-variants")]);
+    const { stdout, code } = runCli(["test", regression("primitive-named-variants")]);
     expect(code).toBe(0);
     expect(stdout).toContain("PASS  by-time-sets-the-time-variant");
     expect(stdout).toContain("PASS  by-size-leaves-the-time-variant");
@@ -79,8 +76,8 @@ describe("kumiki test", () => {
   it("--coverage reports reducer / effect / tile coverage", SPAWN, () => {
     const { stdout } = runCli(["test", TESTS, "--coverage"]);
     expect(stdout).toContain("coverage");
-    expect(stdout).toMatch(/reducers {2}4\/4/);
-    expect(stdout).toMatch(/tiles {5}2\/5/);
+    expect(stdout).toMatch(/reducers {2}6\/6/);
+    expect(stdout).toMatch(/tiles {5}2\/7/);
     expect(stdout).toContain("uncovered:");
   });
 
@@ -88,7 +85,7 @@ describe("kumiki test", () => {
     "--coverage counts the reducer app.http names for a mocked failure, and what it emits",
     SPAWN,
     () => {
-      const file = feature("431-coverage-counts-the-status-handler");
+      const file = regression("coverage-counts-the-status-handler");
       const { stdout, code } = runCli(["test", file, "--coverage"]);
       expect(code).toBe(0);
       expect(stdout).toMatch(/^ {2}reducers {2}3\/3$/m);
@@ -97,7 +94,7 @@ describe("kumiki test", () => {
   );
 
   it("runs a status handler on a mocked failure of an HttpError effect alone", async () => {
-    const file = feature("439-status-handler-takes-only-http-errors");
+    const file = regression("status-handler-takes-only-http-errors");
     const { results, failed } = await runTests(file, undefined, ["telemetry.track"]);
     expect(results.map((r) => [r.name, r.pass])).toEqual([
       ["a-refusal-leaves-the-session", true],

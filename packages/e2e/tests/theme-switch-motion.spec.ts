@@ -3,7 +3,7 @@ import { runOnPage } from "@kumikijs/e2e";
 import { feature } from "@kumikijs/examples";
 import { expect, type Page, test } from "@playwright/test";
 
-const example = readFileSync(feature("157-theme-switch"), "utf8");
+const example = readFileSync(feature("53-theme-switch"), "utf8");
 
 const source = example
   .replace(

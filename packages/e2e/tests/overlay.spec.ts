@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { runOnPage } from "@kumikijs/e2e";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { expect, type Page, test } from "@playwright/test";
 
 /** The id of what a click in the middle of `selector` would land on. */
@@ -19,7 +19,7 @@ async function open(page: Page, source: string): Promise<void> {
 }
 
 const openExample = (page: Page): Promise<void> =>
-  open(page, readFileSync(feature("126-overlay-lets-the-pointer-through"), "utf8"));
+  open(page, readFileSync(regression("overlay-lets-the-pointer-through"), "utf8"));
 
 const BASE = ["#save", "#veil", "#name"];
 

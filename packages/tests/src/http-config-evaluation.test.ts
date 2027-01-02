@@ -1,4 +1,4 @@
-import { feature } from "@kumikijs/examples";
+import { feature, regression } from "@kumikijs/examples";
 import { afterEach, describe, expect, it } from "vitest";
 import { clickContaining, mountApp, tick } from "./helpers/dom.ts";
 import {
@@ -11,8 +11,8 @@ import {
 } from "./helpers/http-double.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const EXAMPLE = feature("81-http-config-from-slots");
-const DURATION_EXAMPLE = feature("120-http-config-value-types");
+const EXAMPLE = feature("80-http-config-from-slots");
+const DURATION_EXAMPLE = regression("http-config-value-types");
 
 describe("app.http fields that read a slot", () => {
   let double: FetchDouble | undefined;

@@ -1,0 +1,56 @@
+# Feature: the writes of a reducer land together or not at all.
+#
+# Each statement reads what the ones before it wrote, so `mirror := count` takes the new count. At
+# the ceiling `count + 1` is a value `Small` refuses. `mirror` and `log` may have been written from
+# it, so the whole batch is discarded and the refusal goes to `console.error`. A reducer that can
+# reach a bound guards itself, as `guarded` does.
+#
+# `kumiki smoke` presses each button once and fails on an error, so the ceiling is out of its reach.
+# The scenario beside this file presses on to it and expects the refusal.
+
+type Small = nominal Int where between(0, 3)
+
+slot count  : Small = 0
+slot mirror : Int   = 0
+slot log    : Text  = ""
+
+reducer bump on=ui.click(BumpBtn)
+    do= count  := count + 1
+        mirror := count
+        log    := log + "!"
+
+reducer guarded on=ui.click(GuardedBtn)
+    do= if count < 3 then count := count + 1
+
+reducer reset on=ui.click(ResetBtn)
+    do= count  := 0
+        mirror := 0
+        log    := ""
+
+tile BumpBtn    = button(text="bump", onClick=bump)
+tile GuardedBtn = button(text="guarded", onClick=guarded)
+tile ResetBtn   = button(text="reset", onClick=reset)
+
+tile App = column(
+             row(BumpBtn, GuardedBtn, ResetBtn) {gap: "sm"},
+             text("count=" + count.show + " mirror=" + mirror.show + " log=[" + log + "]"))
+           {pad: "lg", gap: "sm"}
+
+app ReducerBatchAtomicity
+    caps   = []
+    routes = {"/" -> App}
+    init   = []
+
+# A test sees a refused batch as the slots it was given.
+
+test bump-commits-whole =
+    reducer-test bump
+        given  = {slots: {count: 1, mirror: 0, log: ""},
+                  event: {type: ui.click, target: BumpBtn}}
+        expect = {slots: {count: 2, mirror: 2, log: "!"}, effects: []}
+
+test bump-at-ceiling-changes-nothing =
+    reducer-test bump
+        given  = {slots: {count: 3, mirror: 3, log: "!!!"},
+                  event: {type: ui.click, target: BumpBtn}}
+        expect = {slots: {count: 3, mirror: 3, log: "!!!"}, effects: []}

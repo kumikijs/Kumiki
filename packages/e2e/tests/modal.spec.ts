@@ -40,7 +40,7 @@ app A
 
 test.describe("a modal", () => {
   test.beforeEach(({ page }) =>
-    open(page, readFileSync(feature("146-modal-holds-the-focus"), "utf8")),
+    open(page, readFileSync(feature("32-modal-holds-the-focus"), "utf8")),
   );
 
   test("keeps Tab and Shift+Tab inside", async ({ page }) => {

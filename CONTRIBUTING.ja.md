@@ -8,7 +8,7 @@
 
 - **質問が来たら** → 該当する最小例を `packages/examples/features/` に足す（無ければ）。
 - **バグ報告が来たら** → 挙動を固定する scenario 付きの最小再現例を `packages/examples/regressions/` に足し、バグを持つパッケージ（`packages/<pkg>/test/`。複数パッケージを組み合わせる必要があるときだけ `packages/tests/`）に回帰テストを足してから直す。
-- **新機能を入れたら** → `docs/spec/` を更新し、`packages/examples/features/` に動く例を足す。
+- **新機能を入れたら** → `docs/spec/` を更新し、`packages/examples/features/` の関係する例に加える。なければ新しい例を足す。
 
 仕様（`docs/spec/`）が正、実装（`packages/`）がそれに従う。食い違いを見つけたら、どちらを直すかを設計判断として PR の説明に残す。
 

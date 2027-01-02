@@ -9,7 +9,7 @@ import { defined } from "./helpers/defined.ts";
 import { click, mountApp, tick, waitUntil } from "./helpers/dom.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
-const EXAMPLE = feature("285-toast-stack");
+const EXAMPLE = feature("31-toast-stack");
 
 const BESIDE_CONFIRM = `slot n : Int = 0
 reducer failed   on=ui.click(FailBtn) do= emit toast({kind: "error", text: "Save failed"})
@@ -54,7 +54,7 @@ afterEach(() => {
   removeOverlays();
 });
 
-describe("the toasts example 285 raises", () => {
+describe("the toasts `toast-stack` raises", () => {
   // Two error toasts, which have no timer, so neither can leave before the assertions read them.
   it("go into one stack in <body>, oldest first, with no position of their own", async () => {
     const root = mounted(await loadApp(EXAMPLE));

@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {
+      "label": "stopping the countdown leaves the other timer going",
+      "do": { "clickText": "Stop" },
+      "expect": { "noErrors": true, "state": { "seconds": 0 } }
+    },
+    { "do": { "wait": 1100 }, "expect": { "noErrors": true, "domIncludes": ["1s", "Pause"] } },
+    {
+      "label": "a paused timer still ticks, and its reducer writes nothing",
+      "do": { "clickText": "Pause" },
+      "expect": { "noErrors": true, "state": { "running": false }, "domIncludes": ["Resume"] }
+    },
+    { "do": { "wait": 1100 }, "expect": { "noErrors": true, "state": { "seconds": 1 } } }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "steps": [
+    {
+      "do": { "clickText": "add" },
+      "expect": { "noErrors": true, "domIncludes": ["count: 1", "item 1"] }
+    },
+    {
+      "do": { "clickText": "add" },
+      "expect": { "noErrors": true, "domIncludes": ["count: 2", "item 2"] }
+    },
+    {
+      "label": "the entries keep the order they were put in, so the first is the oldest",
+      "do": { "clickText": "drop the first" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["count: 1", "item 2"],
+        "domExcludes": ["item 1"]
+      }
+    },
+    {
+      "do": { "clickText": "clear" },
+      "expect": { "noErrors": true, "state": { "items": {} }, "domIncludes": ["count: 0"] }
+    },
+    {
+      "label": "an empty Map has no first entry to drop",
+      "do": { "clickText": "drop the first" },
+      "expect": { "noErrors": true, "state": { "items": {} } }
+    }
+  ]
+}

@@ -1,10 +1,10 @@
 import { findReferences, load, testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { beforeEach, describe, expect, it } from "vitest";
 import { errorsOf } from "./helpers/diagnostics.ts";
 import { renamed, seed, seedCopy } from "./helpers/files.ts";
 
-const EXAMPLE = feature("395-capitalised-effect-references");
+const EXAMPLE = regression("capitalised-effect-references");
 
 /** The example's definitions from its first test on; the header comment spells the renames. */
 function tests(source: string): string {

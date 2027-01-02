@@ -1,0 +1,26 @@
+# Feature: a Result, a value or the reason there is none.
+#
+# `Int.parse` answers an `Option`, which says only that it failed. The `match` puts a reason in its
+# place, and the page shows one or the other.
+
+slot raw    : Text              = "42"
+slot parsed : Result(Int, Text) = Ok(42)
+
+reducer edit on=ui.input(RawInput)
+    do= raw    := $el.value
+        parsed := match Int.parse($el.value) with
+                    | Some(n) -> Ok(n)
+                    | None    -> Err("not a number")
+
+tile RawInput = input(bind=raw, placeholder="Type a number", aria-label="Number")
+tile App = column(
+             RawInput,
+             match parsed with
+               | Ok(n)    -> text("parsed: " + n.show) {color: "primary"}
+               | Err(msg) -> text(msg) {color: "danger"})
+           {pad: "lg", gap: "md"}
+
+app ResultFeature
+    caps   = []
+    routes = {"/" -> App}
+    init   = []

@@ -1,13 +1,13 @@
-import { feature } from "@kumikijs/examples";
+import { feature, regression } from "@kumikijs/examples";
 import type { CapabilityProvider, EffectResult } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { clickContaining, mountApp, tick } from "./helpers/dom.ts";
 import { loadApp } from "./helpers/load.ts";
 
 // `track` (cap=telemetry.track) is emitted on click; its ok result bumps `sent`.
-const CUSTOM_CAP_EXAMPLE = feature("27-custom-capability");
+const CUSTOM_CAP_EXAMPLE = feature("91-custom-capability");
 // `failed` writes the err's `message` to `problem`; `sentOk` counts `.ok` results.
-const CHECKED_RESULT_EXAMPLE = feature("297-provider-result-checked");
+const CHECKED_RESULT_EXAMPLE = regression("provider-result-checked");
 
 describe("custom capability — host provider injection (inbound seam)", () => {
   it("routes an emitted custom-cap effect to the host provider and flows ok back", async () => {

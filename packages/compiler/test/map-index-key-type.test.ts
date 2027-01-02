@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { compile } from "@kumikijs/compiler";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
 import { checkSource, codesOf, locatedOf, textAt } from "./helpers/diagnostics.ts";
 import { respelled } from "./helpers/programs.ts";
 
-const SRC = readFileSync(feature("212-map-index-key-type"), "utf8");
+const SRC = readFileSync(regression("map-index-key-type"), "utf8");
 
 describe("the index of a Map(K, V) is a K", () => {
   it("leaves the example's own keys alone", () => {

@@ -1,0 +1,35 @@
+# Feature: a theme, and the app changing between two.
+#
+# A theme gives names to colors, spacing and radii, and a prop such as `bg` or `pad` takes the name.
+# `app.theme = themeName` reads the theme's own name from a slot, so writing the slot repaints every
+# tile, the ones whose props did not change included: nothing in `Swatch` mentions the toggle.
+#
+# `prefers-dark()` is what the visitor's system asks for. It is read where it is called, here once as
+# the app starts, and after that the button decides.
+
+slot themeName : Text = "Light"
+
+reducer follow on=app.start           do= themeName := if prefers-dark() then "Dark" else "Light"
+reducer toggle on=ui.click(ToggleBtn) do= themeName := if themeName == "Light" then "Dark" else "Light"
+
+tile ToggleBtn = button(text="Toggle theme", onClick=toggle)
+tile Inner  = box(text("inner")) {bg: "primary", pad: "sm", radius: "md", id: "inner"}
+tile Swatch = box(text("swatch"), Inner) {bg: "surface", color: "fg", pad: "md", gap: "sm", id: "sw"}
+tile App    = page(text("theme: " + themeName), ToggleBtn, Swatch)
+
+theme Light = {
+    colors:  {bg: "#ffffff", fg: "#1a1a1a", primary: "#0070f3", surface: "#ffffff"},
+    spacing: {sm: "4px", md: "16px"},
+    radius:  {md: "4px"}
+}
+theme Dark = {
+    colors:  {bg: "#111111", fg: "#eeeeee", primary: "#3291ff", surface: "#1c1c1c"},
+    spacing: {sm: "8px", md: "32px"},
+    radius:  {md: "12px"}
+}
+
+app ThemeSwitch
+    caps   = []
+    routes = {"/" -> App}
+    init   = []
+    theme  = themeName

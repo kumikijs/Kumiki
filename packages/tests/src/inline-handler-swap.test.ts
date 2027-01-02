@@ -1,9 +1,9 @@
-import { feature } from "@kumikijs/examples";
+import { feature, regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { button, click, mountApp } from "./helpers/dom.ts";
 import { loadApp, loadFactory } from "./helpers/load.ts";
 
-const example = feature("62-conditional-inline-tile-handlers");
+const example = regression("conditional-inline-tile-handlers");
 const counter = feature("01-slot-and-reducer");
 
 describe("conditional inline tiles that differ only in their handler", () => {

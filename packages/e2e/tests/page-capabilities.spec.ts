@@ -20,7 +20,7 @@ const press = (page: Page, name: string) => page.getByRole("button", { name }).c
 test.describe("clipboard.write", () => {
   test("puts the text on the clipboard", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-    await opened(page, "362-copy-a-text");
+    await opened(page, "89-copy-a-text");
 
     await press(page, "Copy link");
 
@@ -35,7 +35,7 @@ test.describe("geo.read", () => {
   const asked = async (page: Page, context: BrowserContext, permissions: string[]) => {
     await context.grantPermissions(permissions);
     await context.setGeolocation({ latitude: 35.68, longitude: 139.77, accuracy: 20 });
-    await opened(page, "365-where-the-device-is");
+    await opened(page, "90-where-the-device-is");
     await press(page, "Find me");
   };
 

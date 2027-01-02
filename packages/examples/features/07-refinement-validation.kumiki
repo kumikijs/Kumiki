@@ -1,0 +1,96 @@
+# Feature: a refinement is checked on every write to the slot.
+#
+# A reducer that writes a value the predicate refuses is discarded whole, and the refusal is written
+# to `console.error`. A `bind` refuses the same value quietly, since a half-typed address is no
+# defect: the slot keeps the last value it took, the field keeps what was typed, and
+# `error(field=contact)` gives the predicate's message for it.
+#
+# Each button writes a value its predicate accepts the first time and one it refuses after that:
+# `kumiki smoke` presses each once and fails on an error, and the scenario beside this file presses
+# twice and expects the refusal.
+
+# The refined types of the standard library. A slot may start on a value its refinement refuses, as
+# an empty form does.
+slot contact : Email = ""
+slot site    : Url   = "https://kumiki.dev"
+slot token   : Uuid  = "3f2504e0-4f89-11d3-9a0c-0305e82c3301"
+
+# Predicates written in place.
+slot qty   : Int where positive                    = 1
+slot owed  : Int where negative                    = -1
+slot slug  : Text where regex("[a-z]+(-[a-z]+)*")  = "first-post"
+slot size  : Text where one-of("sm", "md", "lg")   = "md"
+
+# Text no predicate has seen yet. A literal one refuses, written straight into the slot, is an error
+# of `check`.
+slot typed : {contact: Text, site: Text, token: Text, slug: Text, size: Text} =
+    {contact: "not-an-email", site: "kumiki.dev", token: "not-a-uuid", slug: "Not A Slug", size: "xl"}
+
+reducer setContact on=ui.click(ContactBtn)
+    do= contact := if contact == "" then "ada@example.com" else typed.contact
+
+reducer setSite on=ui.click(SiteBtn)
+    do= site := if site == "https://kumiki.dev" then "https://kumiki.dev/docs" else typed.site
+
+reducer setToken on=ui.click(TokenBtn)
+    do= token := if token == "3f2504e0-4f89-11d3-9a0c-0305e82c3301"
+                 then "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
+                 else typed.token
+
+reducer setQty on=ui.click(QtyBtn)
+    do= qty := if qty == 1 then 2 else qty - 2
+
+reducer setOwed on=ui.click(OwedBtn)
+    do= owed := if owed == -1 then -2 else owed + 2
+
+reducer setSlug on=ui.click(SlugBtn)
+    do= slug := if slug == "first-post" then "second-post" else typed.slug
+
+reducer setSize on=ui.click(SizeBtn)
+    do= size := if size == "md" then "lg" else typed.size
+
+tile ContactBtn = button(text="contact", onClick=setContact)
+tile SiteBtn    = button(text="site",    onClick=setSite)
+tile TokenBtn   = button(text="token",   onClick=setToken)
+tile QtyBtn     = button(text="qty",     onClick=setQty)
+tile OwedBtn    = button(text="owed",    onClick=setOwed)
+tile SlugBtn    = button(text="slug",    onClick=setSlug)
+tile SizeBtn    = button(text="size",    onClick=setSize)
+
+tile ContactField = column(
+                      label(text="Contact") {for: "contact"},
+                      input(bind=contact, id="contact", placeholder="you@example.com"),
+                      error(field=contact))
+
+tile State = column(
+               text("contact=" + contact),
+               text("site=" + site),
+               text("token=" + token),
+               text("qty=" + qty.show + " owed=" + owed.show),
+               text("slug=" + slug + " size=" + size))
+
+tile App = column(
+             heading("Refinement validation"),
+             ContactField,
+             row(ContactBtn, SiteBtn, TokenBtn) {gap: "sm"},
+             row(QtyBtn, OwedBtn, SlugBtn, SizeBtn) {gap: "sm"},
+             State)
+           {pad: "lg", gap: "md"}
+
+app RefinementValidation
+    caps   = []
+    routes = {"/" -> App}
+    init   = []
+
+# A refused write leaves every slot of a test at its `given` value.
+
+test contact-accepts-an-address =
+    reducer-test setContact
+        given  = {slots: {contact: ""}, event: {type: ui.click, target: ContactBtn}}
+        expect = {slots: {contact: "ada@example.com"}, effects: []}
+
+test contact-refuses-a-non-address =
+    reducer-test setContact
+        given  = {slots: {contact: "ada@example.com"},
+                  event: {type: ui.click, target: ContactBtn}}
+        expect = {slots: {contact: "ada@example.com"}, effects: []}

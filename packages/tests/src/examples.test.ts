@@ -6,8 +6,8 @@ import { expect, it } from "vitest";
 
 // Floors at the current corpus size: an empty describe.each registers nothing and passes.
 it("finds the feature, regression and app examples", () => {
-  expect(featureFiles().length).toBeGreaterThanOrEqual(100);
-  expect(regressionFiles().length).toBeGreaterThanOrEqual(16);
+  expect(featureFiles().length).toBeGreaterThanOrEqual(90);
+  expect(regressionFiles().length).toBeGreaterThanOrEqual(330);
   expect(appFiles().length).toBeGreaterThanOrEqual(8);
 });
 

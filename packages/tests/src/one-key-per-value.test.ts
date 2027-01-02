@@ -1,12 +1,12 @@
 import { testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { runScenario } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { freshRoot } from "./helpers/dom.ts";
 import { loadSource } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
 
-const EXAMPLE = feature("123-one-key-per-value");
+const EXAMPLE = regression("one-key-per-value");
 
 const TYPES = `type Color  = Red | Green | Blue
 type ItemId = nominal Int

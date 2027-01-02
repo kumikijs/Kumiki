@@ -1,0 +1,36 @@
+# Feature: where a page is scrolled to as it is entered.
+#
+# A page starts at its top. One that declares `scroll-restoration = false`, as `Chat` does, leaves the
+# scroll where it is. `scroll-to` is an effect any reducer can emit, to go to a place of its own.
+
+slot pulses : Int = 0
+
+reducer top
+    on=route.enter("/")
+    do= pulses := pulses + 1
+        emit scroll-to({x: 0, y: 0})
+
+tile Home = page(
+    heading("Home"),
+    text("top pulses: " + pulses.show),
+    link(to="/chat") {text: "Go to chat"}
+)
+
+tile Chat
+    scroll-restoration = false
+    = page(
+        heading("Chat"),
+        text("scroll-restoration is disabled on this tile"),
+        link(to="/") {text: "Home"}
+    )
+
+tile NotFound = page(heading("404"), link(to="/") {text: "Home"})
+
+app ScrollRestoration
+    caps   = []
+    routes = {
+        "/"      -> Home,
+        "/chat"  -> Chat,
+        "/404"   -> NotFound
+    }
+    init   = []

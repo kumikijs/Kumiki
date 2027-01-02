@@ -1,0 +1,28 @@
+# Feature: which reducers a click runs.
+#
+# A reducer on `ui.click(NewBtn#new)` runs only when the element is drawn by `NewBtn` and its `id`
+# is "new". One on `ui.click(NewBtn)` names no id, so it runs for every `NewBtn`. All that match run,
+# in the order they are written, and each reads what the ones before it wrote: clicking New appends
+# "hit;" and then "plain;".
+
+slot log : Text = ""
+
+reducer scopedHit  on=ui.click(NewBtn#new)  do= log := log + "hit;"
+reducer scopedMiss on=ui.click(NewBtn#edit) do= log := log + "miss;"
+reducer plain      on=ui.click(NewBtn)      do= log := log + "plain;"
+
+tile NewBtn  = button(text="New")  {id: "new"}
+tile EditBtn = button(text="Edit") {id: "edit"}
+
+tile App
+    = column(
+        heading("Selector#id demo"),
+        NewBtn,
+        EditBtn,
+        text(log)
+      )
+
+app SelectorId
+    caps   = []
+    routes = {"/" -> App}
+    init   = []

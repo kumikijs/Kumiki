@@ -5,7 +5,7 @@ import { click, fill, find, mountApp } from "./helpers/dom.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
 
-const example = feature("133-typed-input-bind");
+const example = feature("41-input-bind");
 
 const field = (root: HTMLElement, selector: string): HTMLInputElement =>
   find<HTMLInputElement>(root, selector);

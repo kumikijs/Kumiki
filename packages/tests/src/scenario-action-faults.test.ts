@@ -1,4 +1,4 @@
-import { feature } from "@kumikijs/examples";
+import { feature, regression } from "@kumikijs/examples";
 import {
   type Action,
   type AppShape,
@@ -48,7 +48,7 @@ tile App = column(Box, Field, check(id="tick"), radio(id="pick"), text("note: " 
 // What the example's scenario cannot hold: a step that fails without a refusal fails the
 // fixture. `packages/e2e/tests/action-faults.spec.ts` asserts the same two at the browser tier.
 describe("a choose that cannot run fails the step, naming what it found", () => {
-  const CHOOSES = feature("264-choose-option");
+  const CHOOSES = regression("choose-option");
 
   it("reports a choose whose selector matches no select, naming the element", async () => {
     const report = await run(await loadApp(CHOOSES), {
@@ -190,7 +190,7 @@ tile App = column(Btn, text("todos: " + todos))`);
 });
 
 describe("a dispatch to an id-scoped reducer", () => {
-  const selectorId = (): Promise<AppShape> => loadApp(feature("51-selector-id"));
+  const selectorId = (): Promise<AppShape> => loadApp(feature("02-which-reducers-run"));
 
   it("fails when the id scope would drop it, naming the payload that would reach it", async () => {
     const report = await run(await selectorId(), {

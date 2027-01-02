@@ -1,0 +1,61 @@
+# Feature: a type with more than one `where`. All of them have to hold.
+#
+# A `Handle` is longer than 3 and shorter than 7. A write that either refuses is discarded, and the
+# report names the predicate that refused it: the first one the value fails, in the order they are
+# written. `draft` and `tag` start on a value each refuses for another reason, and `error` says
+# which.
+
+type Handle = nominal Text where len-gt(3) where len-lt(7)
+
+slot handle : Handle = "kumik"
+
+# `""` fails `nonempty`, the first of its predicates, and "kumiki" fails `len-lt(5)`, the second.
+slot draft : Text where nonempty where len-lt(7) = ""
+slot tag   : Text where nonempty where len-lt(5) = "kumiki"
+
+reducer grow   on=ui.click(GrowBtn)   do= handle := handle + "!"
+reducer shrink on=ui.click(ShrinkBtn) do= handle := handle.slice(0, handle.length - 1)
+
+tile GrowBtn   = button(text="longer",  onClick=grow)
+tile ShrinkBtn = button(text="shorter", onClick=shrink)
+
+tile DraftField = column(
+                    label(text="Draft") {for: "draft"},
+                    input(bind=draft, id="draft", placeholder="4-6 characters"),
+                    error(field=draft))
+                  {gap: "xs"}
+
+tile TagField = column(
+                  label(text="Tag") {for: "tag"},
+                  input(bind=tag, id="tag", placeholder="1-4 characters"),
+                  error(field=tag))
+                {gap: "xs"}
+
+tile App = column(
+             heading("handle: " + handle),
+             row(ShrinkBtn, GrowBtn) {gap: "sm"},
+             DraftField,
+             TagField)
+           {pad: "lg", gap: "md"}
+
+app ConjoinedRefinements
+    caps   = []
+    routes = {"/" -> App}
+    init   = []
+
+# A refused write leaves every slot of a test at its `given` value.
+
+test grow-fits-under-the-bound =
+    reducer-test grow
+        given  = {slots: {handle: "kumi"}, event: {type: ui.click, target: GrowBtn}}
+        expect = {slots: {handle: "kumi!"}, effects: []}
+
+test grow-at-the-bound-does-nothing =
+    reducer-test grow
+        given  = {slots: {handle: "kumi!!"}, event: {type: ui.click, target: GrowBtn}}
+        expect = {slots: {handle: "kumi!!"}, effects: []}
+
+test shrink-at-the-bound-does-nothing =
+    reducer-test shrink
+        given  = {slots: {handle: "kumi"}, event: {type: ui.click, target: ShrinkBtn}}
+        expect = {slots: {handle: "kumi"}, effects: []}

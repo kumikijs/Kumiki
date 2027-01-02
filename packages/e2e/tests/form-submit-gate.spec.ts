@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { runMultiOnPage, runOnPage } from "@kumikijs/e2e";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { ConstraintRefusal, SubmitRefusal } from "@kumikijs/runtime";
 import { expect, type Page, test } from "@playwright/test";
 import { performAction } from "../src/browser.ts";
 
-const source = readFileSync(feature("135-form-submit-gate"), "utf8");
+const source = readFileSync(regression("form-submit-gate"), "utf8");
 
 const sent = (page: Page): Promise<string> =>
   page.evaluate(() =>

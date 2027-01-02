@@ -1,0 +1,38 @@
+# Feature: `ui.blur`, `ui.focus` and `ui.change` are the user's. A render that takes the focused
+# control off the page runs none of them, though a browser fires `blur` on it as it goes.
+#
+# So a title edited in place is kept by Enter and by leaving the field, and Escape,
+# which only hides the field, keeps the title as it was: the field's removal does
+# not reach `commit`.
+
+slot title   : Text = "milk"
+slot draft   : Text = ""
+slot editing : Bool = false
+slot commits : Int  = 0
+
+reducer start on=ui.click(View) do=
+    editing := true
+    draft   := title
+
+reducer commit on=ui.blur(Edit) do=
+    title   := draft
+    editing := false
+    commits := commits + 1
+
+reducer key on=ui.key(Edit) do=
+    if $event.key == "Enter" then { title := draft; editing := false }
+    else if $event.key == "Escape" then editing := false
+
+tile View  = button(text=title) {id: "view"}
+tile Edit  = input(bind=draft, aria-label="Title", auto-focus=true) {id: "edit"}
+tile Other = button(text="Elsewhere") {id: "other"}
+
+tile App = column(
+  if editing then Edit else View,
+  Other,
+  text("left the field " + commits.show + " times"))
+
+app InlineEdit
+  caps   = []
+  routes = {"/" -> App}
+  init   = []

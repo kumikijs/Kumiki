@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import {
   createEpisodeLogger,
   type Episode,
@@ -19,7 +19,7 @@ import {
 import { loadApp } from "./helpers/load.ts";
 import { failureDetail } from "./helpers/scenario.ts";
 
-const EXAMPLE = feature("260-dispose-cancels-launched-effects");
+const EXAMPLE = regression("dispose-cancels-launched-effects");
 const SCENARIO = EXAMPLE.replace(/\.kumiki$/, ".scenario.json");
 
 const busy = (): Response =>

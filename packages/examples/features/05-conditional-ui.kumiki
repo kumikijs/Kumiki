@@ -1,0 +1,28 @@
+# Feature: showing one thing or another.
+#
+# `if … then … else …` is an expression: it answers a `Text`, a prop's value or a tile, so it always
+# has its `else`. `when(cond, tile)` draws the tile, or nothing.
+
+slot open   : Bool = false
+slot unread : Int  = 0
+
+reducer toggle  on=ui.click(ToggleBtn)  do= open := not open
+reducer receive on=ui.click(ReceiveBtn) do= unread := unread + 1
+
+tile ToggleBtn  = button(text=if open then "Hide" else "Show", onClick=toggle)
+tile ReceiveBtn = button(text="Receive a message", onClick=receive)
+tile Empty      = text("The inbox is empty.") {color: "muted"}
+tile Inbox      = card(text("You have mail.")) {pad: "md"}
+
+tile App = column(
+             heading(if unread == 0 then "No messages"
+                     else if unread == 1 then "1 message"
+                     else unread.show + " messages"),
+             row(ReceiveBtn, ToggleBtn) {gap: "sm"},
+             when(open, if unread == 0 then Empty else Inbox))
+           {pad: "lg", gap: "md"}
+
+app ConditionalUi
+    caps   = []
+    routes = {"/" -> App}
+    init   = []

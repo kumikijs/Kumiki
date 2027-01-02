@@ -1,16 +1,16 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { Episode } from "@kumikijs/runtime";
 import { beforeEach, describe, expect, it } from "vitest";
 import { click, mountExample, tick, waitUntil } from "./helpers/dom.ts";
 import { SINK_DOWN, throwingLogger } from "./helpers/episodes.ts";
 
 /**
- * Mount example 261 under a logger that throws while the render after `loaded` is recorded,
+ * Mount `effect-result-delivered-once` under a logger that throws while the render after `loaded` is recorded,
  * click Load, and hand back the page text, the logger's episodes and what reached the console.
  */
 async function loadOnce(): Promise<{ text: string; episodes: Episode[]; errors: string[] }> {
   const logger = throwingLogger("recordSignalUpdate", (dirty) => dirty.includes("oks"));
-  const { root, errors } = await mountExample(feature("261-effect-result-delivered-once"), {
+  const { root, errors } = await mountExample(regression("effect-result-delivered-once"), {
     episodeLogger: logger,
   });
   click(root, "Load");
@@ -20,7 +20,7 @@ async function loadOnce(): Promise<{ text: string; episodes: Episode[]; errors: 
   return { text: root.textContent ?? "", episodes: logger.list(), errors };
 }
 
-describe("a throw while a storage read's .ok is delivered (example 261)", () => {
+describe("a throw while a storage read's .ok is delivered (`effect-result-delivered-once`)", () => {
   beforeEach(() => {
     localStorage.setItem("note", JSON.stringify("hello"));
   });

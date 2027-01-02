@@ -1,8 +1,8 @@
 import { testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 
-const EXAMPLE = feature("424-a-test-takes-nan-as-the-same-as-nan");
+const EXAMPLE = regression("a-test-takes-nan-as-the-same-as-nan");
 
 describe("a test takes NaN as the same as NaN", () => {
   it("runs the example's tests as written", async () => {

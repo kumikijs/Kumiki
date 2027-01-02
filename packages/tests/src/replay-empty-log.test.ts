@@ -1,13 +1,13 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { TestResult } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
 import { writeSource } from "./helpers/load.ts";
 
-const EXAMPLE = feature("398-replay-empty-log");
+const EXAMPLE = regression("replay-empty-log");
 const FIXTURE = EXAMPLE.replace(/\.kumiki$/, ".fixture.jsonl");
 
 async function replayEmptyLog(path: string): Promise<Omit<TestResult, "ms">> {
@@ -29,7 +29,7 @@ describe("an episode-test over a log that holds no episodes", () => {
     ["an empty JSON array", "[]\n"],
   ])("fails once the fixture is %s, saying the log held nothing", async (label, log) => {
     const path = writeSource(
-      `replay-empty-log/${label.replaceAll(" ", "-")}/398-replay-empty-log`,
+      `replay-empty-log/${label.replaceAll(" ", "-")}/replay-empty-log`,
       readFileSync(EXAMPLE, "utf8"),
     );
     writeFileSync(join(dirname(path), basename(FIXTURE)), log);

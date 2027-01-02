@@ -1,0 +1,29 @@
+{
+  "steps": [
+    {
+      "label": "the reducers the tests run are the ones the buttons run",
+      "do": {
+        "clickText": "+1"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "clicks": 1
+        },
+        "domIncludes": ["clicks=1"]
+      }
+    },
+    {
+      "do": {
+        "clickText": "-1"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "clicks": 0
+        },
+        "domIncludes": ["clicks=0"]
+      }
+    }
+  ]
+}

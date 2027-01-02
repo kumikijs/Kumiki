@@ -1,10 +1,10 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { hydrate, renderToString } from "@kumikijs/runtime";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { find, freshRoot, served, withMounted } from "./helpers/dom.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const EXAMPLE = feature("258-served-radio-structural-value");
+const EXAMPLE = regression("served-radio-structural-value");
 
 // Each group's radios in order, by the key their `value` carries: one key per radio.
 const KEYS: Record<string, string[]> = {

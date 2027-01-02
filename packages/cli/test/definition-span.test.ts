@@ -11,13 +11,13 @@ import {
   viewDef,
   viewHash,
 } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { runCli } from "./helpers/cli.ts";
 import { APP_A, read, seed, seedCopy, storeOf } from "./helpers/files.ts";
 import { lastOp } from "./helpers/op-log.ts";
 
-const EXAMPLE = feature("282-definition-token-span");
+const EXAMPLE = regression("definition-token-span");
 const ORIGINAL = readFileSync(EXAMPLE, "utf8");
 
 const DOUBLE = "fn double(x: Int) -> Int = x * 2";

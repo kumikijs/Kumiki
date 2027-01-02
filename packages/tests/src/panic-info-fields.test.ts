@@ -1,4 +1,4 @@
-import { feature } from "@kumikijs/examples";
+import { feature, regression } from "@kumikijs/examples";
 import type { AppShape, EpisodeLogger, ScenarioReport } from "@kumikijs/runtime";
 import { createEpisodeLogger, panicInfo, runScenario, userPanicInfo } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
@@ -6,7 +6,7 @@ import { freshRoot } from "./helpers/dom.ts";
 import { loadApp } from "./helpers/load.ts";
 import { failureDetail } from "./helpers/scenario.ts";
 
-const EXAMPLE = feature("93-panic-info");
+const EXAMPLE = feature("92-panic-boundary");
 
 function rootAtHome(): HTMLElement {
   window.history.replaceState(null, "", "/");
@@ -106,7 +106,7 @@ describe("episode-id names the episode the panic happened in", () => {
 describe("a boundary's panic step names the location its fallback names", () => {
   it("is the route target a shell's boundary caught the panic in", async () => {
     const logger = createEpisodeLogger({ memoryMax: 10 });
-    const app: AppShape = await loadApp(feature("92-outlet-error-boundary"));
+    const app: AppShape = await loadApp(regression("outlet-error-boundary"));
     const report = await runScenario(
       app,
       rootAtHome(),

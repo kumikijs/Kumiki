@@ -1,10 +1,10 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { afterEach, describe, expect, it } from "vitest";
 import { click, mountApp, waitUntil } from "./helpers/dom.ts";
 import { type FetchDouble, stubFetch } from "./helpers/http-double.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const EXAMPLE = feature("213-effect-input-typed");
+const EXAMPLE = regression("effect-input-typed");
 
 describe("an effect's map-request builds its request from the in= record's fields", () => {
   let double: FetchDouble | undefined;

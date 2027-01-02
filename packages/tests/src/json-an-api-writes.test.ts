@@ -5,7 +5,7 @@ import { clickContaining, waitUntil, withMounted } from "./helpers/dom.ts";
 import { type FetchDouble, stubFetch } from "./helpers/http-double.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const EXAMPLE = feature("355-json-an-api-writes");
+const EXAMPLE = feature("79-json-an-api-writes");
 
 let double: FetchDouble | undefined;
 

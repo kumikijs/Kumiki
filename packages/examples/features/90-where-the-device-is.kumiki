@@ -1,0 +1,39 @@
+# Feature: `geo.read` asks the device where it is, with no provider from the
+# host.
+#
+# An effect on it answers `{latitude, longitude, accuracy}`, the accuracy in
+# metres. Its request may ask for a `high-accuracy` position, give up after a
+# `timeout` and take one no older than a `max-age`; with `in=Unit` and no
+# `map-request` it asks for none of them. It fails with `{message: Text}`:
+# "permission denied", "timeout" or "unavailable".
+#
+# The scenario's first answer is a position, and the second a timeout.
+
+type Position = {latitude: Float, longitude: Float, accuracy: Float}
+
+slot here : Option(Position) = None
+slot why  : Text             = ""
+
+effect locate cap=geo.read
+              in=Unit
+              out=Result(Position, {message: Text})
+              map-request={timeout: Duration.s(10), max-age: Duration.m(1)}
+
+reducer ask    on=ui.click(FindBtn)  do= why := ""; emit locate()
+reducer found  on=locate.ok($p, _)   do= here := Some($p)
+reducer failed on=locate.err($e, _)  do= why := $e.message
+
+fn shown(p: Position) -> Text =
+    p.latitude.show + ", " + p.longitude.show + " within " + p.accuracy.show + " m"
+
+tile FindBtn = button(text="Find me", onClick=ask)
+tile App     = column(
+    FindBtn,
+    text(match here with | Some(p) -> shown(p) | None -> "Nowhere yet"),
+    text(if why == "" then "" else "Could not tell: " + why)
+)
+
+app WhereTheDeviceIs
+    caps   = [geo.read]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

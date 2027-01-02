@@ -22,7 +22,7 @@ import { scratchRoot } from "./helpers/scratch.ts";
 import { tscErrors } from "./helpers/tsc.ts";
 
 const COUNTER = app("01-counter");
-const CUSTOM_CAP = feature("27-custom-capability");
+const CUSTOM_CAP = feature("91-custom-capability");
 const COUNTER_SRC = readFileSync(COUNTER, "utf8");
 const TMP = scratchRoot(import.meta.url);
 

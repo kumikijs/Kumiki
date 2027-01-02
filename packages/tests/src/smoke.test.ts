@@ -1,4 +1,4 @@
-import { feature } from "@kumikijs/examples";
+import { exampleLabel, feature, regression } from "@kumikijs/examples";
 import { type AppShape, type SmokeReport, smoke } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { withRoot } from "./helpers/dom.ts";
@@ -10,8 +10,6 @@ async function smokeApp(app: AppShape): Promise<SmokeReport> {
   expect(report.ok).toBe(true);
   return report;
 }
-
-const smokeExample = async (name: string) => smokeApp(await loadApp(feature(name)));
 
 const fallbacks = (report: SmokeReport) =>
   report.diagnostics.map((d) => d.diagnostic).filter((d) => d.kind === "reconcile-fallback");
@@ -34,12 +32,14 @@ tile App = column(Toggle, if open then Long else Short, Tags)`),
     expect(found.map((d) => [d.reason, d.tile])).toEqual([["child-count-change", "Long"]]);
   });
 
-  it.each([
-    "60-empty-state-keyed-list",
-    "53-keyed-list-identity",
-    "58-conditional-beside-a-field",
-    "59-overlay-keyed-layers",
-  ])("reports nothing for %s", async (name) => {
-    expect(fallbacks(await smokeExample(name)).map((d) => d.reason)).toEqual([]);
+  it.each(
+    [
+      feature("28-keyed-list-identity"),
+      regression("conditional-beside-a-field"),
+      regression("empty-state-keyed-list"),
+      regression("overlay-keyed-layers"),
+    ].map((file) => ({ file, name: exampleLabel(file) })),
+  )("reports nothing for $name", async ({ file }) => {
+    expect(fallbacks(await smokeApp(await loadApp(file))).map((d) => d.reason)).toEqual([]);
   });
 });

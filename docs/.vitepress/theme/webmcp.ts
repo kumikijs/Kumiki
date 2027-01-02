@@ -62,7 +62,7 @@ export function createPlaygroundToolHost(): PlaygroundToolHost {
       inputSchema: {
         type: "object",
         properties: {
-          name: { type: "string", description: "Example file name, e.g. 07-list.kumiki" },
+          name: { type: "string", description: "Example file name, e.g. 13-list.kumiki" },
         },
         required: ["name"],
       },

@@ -1,0 +1,26 @@
+# Feature: a timer runs its reducer at a fixed interval.
+#
+# `on=timer(1s)` ticks for as long as the app runs, so a pause is a slot its reducer reads. A timer
+# given a `name` can be stopped for good: `stop-timer(countdown)` ends that one and no other.
+
+slot seconds   : Int  = 0
+slot running   : Bool = true
+slot remaining : Int  = 5
+
+reducer tick   on=timer(1s)           do= if running then seconds := seconds + 1
+reducer toggle on=ui.click(ToggleBtn) do= running := not running
+
+reducer countDown on=timer(100ms, name=countdown) do= if remaining > 0 then remaining := remaining - 1
+reducer stop      on=ui.click(StopBtn)            do= stop-timer(countdown)
+
+tile ToggleBtn = button(text=if running then "Pause" else "Resume", onClick=toggle)
+tile StopBtn   = button(text="Stop", onClick=stop)
+tile App = column(
+             row(heading(seconds.show + "s"), ToggleBtn) {gap: "md", align: "center"},
+             row(heading(remaining.show + " left"), StopBtn) {gap: "md", align: "center"})
+           {pad: "lg", gap: "md"}
+
+app TimerFeature
+    caps   = []
+    routes = {"/" -> App}
+    init   = []

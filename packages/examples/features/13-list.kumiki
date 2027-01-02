@@ -1,0 +1,39 @@
+# Feature: a List and the methods that read one.
+#
+# A list is a value, so each method answers a new one and `nums` changes only where `:=` writes it.
+# In `map`, `filter` and `sort-by`, `$1` is the element; in `fold(init, …)`, `$1` is what the
+# elements before it came to and `$2` the element. An index that may not be there is an `Option`, and
+# `zip` pairs two lists, one `Tuple` for each pair, which a `match` takes apart.
+
+slot nums  : List(Int)  = [3, 1, 2]
+slot names : List(Text) = ["alpha", "beta", "gamma"]
+
+reducer push on=ui.click(PushBtn) do= nums := nums.push(nums.length + 1)
+
+fn sum(xs: List(Int))     -> Int = xs.fold(0, $1 + $2)
+fn largest(xs: List(Int)) -> Int = xs.fold(0, if $2 > $1 then $2 else $1)
+fn listed(xs: List(Int))  -> Text = xs.map($1.show).join(", ")
+fn at(xs: List(Int), i: Int) -> Text = match xs.get(i) with
+                                         | Some(n) -> n.show
+                                         | None    -> "nothing"
+fn label(pair: Tuple(Text, Int)) -> Text = match pair with
+                                             | (name, n) -> name + "=" + n.show
+
+tile PushBtn = button(text="append", onClick=push)
+tile App = column(
+             text("all: " + listed(nums)),
+             text("doubled: " + listed(nums.map($1 * 2))),
+             text("odd: " + listed(nums.filter($1 % 2 == 1))),
+             text("sorted: " + listed(nums.sort)),
+             text("largest first: " + listed(nums.sort-by(0 - $1))),
+             text("first two: " + listed(nums.slice(0, 2))),
+             text("at 3: " + at(nums, 3)),
+             text("sum: " + sum(nums).show + ", largest: " + largest(nums).show),
+             column(for pair in names.zip(nums) text("• " + label(pair)) {key: label(pair)}),
+             PushBtn)
+           {pad: "lg", gap: "sm"}
+
+app ListFeature
+    caps   = []
+    routes = {"/" -> App}
+    init   = []

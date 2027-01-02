@@ -4,7 +4,7 @@ import { feature } from "@kumikijs/examples";
 import { expect, type Page, test } from "@playwright/test";
 import { renderedBy } from "./helpers/server.ts";
 
-const source = readFileSync(feature("158-responsive-breakpoints"), "utf8");
+const source = readFileSync(feature("58-responsive-breakpoints"), "utf8");
 
 /** The same grid and column with no theme, so the default breakpoints apply. */
 const NO_THEME = `

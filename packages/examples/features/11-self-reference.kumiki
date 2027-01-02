@@ -1,0 +1,64 @@
+# Feature: what to write in place of a definition that uses itself.
+#
+# A tile that draws itself is E0005, a `fn` that calls itself is E0006, a `type` that is only another
+# name for itself is E0009, and a slot whose first value reads a slot is E0304. None of them has an
+# end: no last tile, no last call, no body and no first value. Each part below is what such a
+# definition becomes.
+
+type Node = {label: Text, depth: Int}
+
+# E0009 is `type Thread = Thread`, or two names that are each only the other. A type that names itself
+# inside a record is no such thing: the record is its body, so this one is legal as it stands.
+type Thread = {label: Text, replies: List(Thread)}
+
+# E0304 is `slot total : Int = nodes.length`. What follows from slots is a `fn`, as `deepest` is.
+slot nodes : List(Node) = [
+    {label: "root",   depth: 0},
+    {label: "child",  depth: 1},
+    {label: "leaf",   depth: 2}
+]
+slot picked : Int = 0
+
+slot thread : Thread = {
+    label:   "why a recursive type is fine",
+    replies: [
+        {label: "the record is where the chain stops", replies: []},
+        {label: "so comparing two terminates",        replies: []}
+    ]
+}
+
+# E0006 is `fn depthOf(n: Int) -> Int = if n <= 0 then 0 else depthOf(n - 1) + 1`. A `fold` goes over
+# what there is and ends with it.
+fn deepest(xs: List(Node)) -> Int = xs.fold(0, if $2.depth > $1 then $2.depth else $1)
+fn labelAt(xs: List(Node), i: Int) -> Text =
+    xs.filter($1.depth == i).map($1.label).join(", ")
+
+# E0005 is `tile Row = row(text("x"), Row)`, or two tiles that draw each other. `for` draws one child
+# for each element.
+tile NodeRow in=Node = row(
+                         text($1.label),
+                         text("depth " + $1.depth.show) {color: "muted"})
+                       {gap: "sm"}
+
+tile NextBtn = button(text="next", onClick=advance)
+
+reducer advance on=ui.click(NextBtn)
+    do= picked := (picked + 1) % nodes.length
+
+# So a `Thread` is drawn to a depth the program writes out, here one level of replies.
+tile ReplyRow in=Thread = text("- " + $1.label)
+
+tile App = column(
+             heading("nodes"),
+             column(for n in nodes NodeRow(n) {key: n.label}) {gap: "xs"},
+             text("deepest: " + deepest(nodes).show),
+             text("picked: " + labelAt(nodes, picked)),
+             NextBtn,
+             heading(thread.label),
+             column(for r in thread.replies ReplyRow(r) {key: r.label}) {gap: "xs"})
+           {pad: "lg", gap: "md"}
+
+app SelfReference
+    caps   = []
+    routes = {"/" -> App}
+    init   = []

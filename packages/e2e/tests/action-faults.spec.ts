@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { type Action, runOnPage } from "@kumikijs/e2e";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { expect, test } from "@playwright/test";
 
 const SOURCE = `slot note : Text = ""
@@ -167,7 +167,7 @@ test("a hover on an element another one covers fails the step", async ({ page })
 // What the example's browser fixture cannot hold: a step that fails without a refusal fails the
 // fixture. `packages/tests/src/scenario-action-faults.test.ts` asserts the same two at the
 // scenario tier.
-const CHOOSE_SOURCE = readFileSync(feature("264-choose-option"), "utf8");
+const CHOOSE_SOURCE = readFileSync(regression("choose-option"), "utf8");
 
 test("choose on anything that is no select fails the step, naming the element", async ({
   page,

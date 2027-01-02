@@ -1,0 +1,34 @@
+# Feature: a Map, from a key to a value.
+#
+# `items[id] := …` puts an entry in, or writes over the one there; `remove` answers a Map without it.
+# A key may have no entry, so a read takes a default, as `get-or` does, or answers an `Option`, as
+# `get` does.
+
+type ItemId = nominal Text where uuid
+
+slot items : Map(ItemId, Text) = {}
+
+reducer addItem on=ui.click(AddBtn)
+    do= let id = ItemId.fresh()
+        items[id] := "item " + (items.size + 1).show
+
+reducer dropFirst on=ui.click(DropBtn)
+    do= match items.keys.head with
+          | Some(id) -> items := items.remove(id)
+          | None     -> ()
+
+reducer clear on=ui.click(ClearBtn) do= items := {}
+
+tile AddBtn   = button(text="add", onClick=addItem)
+tile DropBtn  = button(text="drop the first", onClick=dropFirst)
+tile ClearBtn = button(text="clear", onClick=clear)
+tile App = column(
+             text("count: " + items.size.show),
+             column(for id in items.keys text(items.get-or(id, "?")) {key: id.show}),
+             row(AddBtn, DropBtn, ClearBtn) {gap: "sm"})
+           {pad: "lg", gap: "md"}
+
+app MapFeature
+    caps   = []
+    routes = {"/" -> App}
+    init   = []

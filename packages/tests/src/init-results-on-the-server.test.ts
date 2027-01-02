@@ -1,4 +1,4 @@
-import { feature } from "@kumikijs/examples";
+import { feature, regression } from "@kumikijs/examples";
 import { type AppShape, type CapabilityProvider, hydrate, renderToString } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { freshRoot, servedTiles, texts, waitUntil, withMounted } from "./helpers/dom.ts";
@@ -43,13 +43,13 @@ type Case = {
 
 const cases: Case[] = [
   {
-    file: feature("281-init-results-on-the-server"),
+    file: regression("init-results-on-the-server"),
     given: "a quote that answers 503 once and an http.post that throws",
     providers: () => ({ "http.get": flakyQuote(), "http.post": transportDown }),
     shown: ["themeAt=dark", "quote=hello", "pinged=err [Error: transport down]"],
   },
   {
-    file: feature("281-init-results-on-the-server"),
+    file: regression("init-results-on-the-server"),
     given: "providers that resolve to no result",
     providers: () => ({ "http.get": noResult, "http.post": noResult }),
     // The `{message}` record has no `status`, so the quote's err shows none.
@@ -60,7 +60,7 @@ const cases: Case[] = [
     ],
   },
   {
-    file: feature("64-init-slot-argument"),
+    file: feature("74-init-slot-argument"),
     given: "a stored note",
     providers: () => ({ "storage.read": stored }),
     shown: ["note=stored", "scope=kumiki:note", "themeAt=kumiki:theme"],

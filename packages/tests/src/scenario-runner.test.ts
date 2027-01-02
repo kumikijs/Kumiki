@@ -1,4 +1,4 @@
-import { feature } from "@kumikijs/examples";
+import { feature, regression } from "@kumikijs/examples";
 import { createEpisodeLogger, runScenario } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { freshRoot } from "./helpers/dom.ts";
@@ -41,7 +41,7 @@ describe("scenario runner", () => {
   });
 
   it("answers a manifest-registered custom effect from the scenario's script", async () => {
-    const app = await loadApp(feature("27-custom-capability"));
+    const app = await loadApp(feature("91-custom-capability"));
     const report = await runScenario(app, freshRoot(), {
       steps: [
         { do: { clickText: "Track" }, expect: { noErrors: true, state: { sent: 1 } } },
@@ -75,7 +75,7 @@ tile App = column(B, text(first.show), text(last.show))
 });
 
 describe("errorIncludes", () => {
-  const atomicity = feature("63-reducer-batch-atomicity");
+  const atomicity = feature("03-reducer-batch-atomicity");
 
   const toCeiling = [
     { do: { clickText: "bump" } },
@@ -124,7 +124,7 @@ describe("errorIncludes", () => {
 });
 
 describe("a step cannot drive a control the platform refuses", () => {
-  const disabled = feature("95-disabled-controls-refuse-a-step");
+  const disabled = regression("disabled-controls-refuse-a-step");
   const typeIntoLocked = { fill: "#locked", value: "typed" };
 
   it("fails the step and leaves the slot where it was", async () => {
@@ -173,7 +173,7 @@ describe("a step cannot drive a control the platform refuses", () => {
 
 describe("a debounced effect", () => {
   it("runs the textarea's ui.input reducer and rides the episode that started it", async () => {
-    const app = await loadApp(feature("20-effect-storage"));
+    const app = await loadApp(feature("86-browser-storage"));
     const logger = createEpisodeLogger({ memoryMax: 20 });
     const report = await runScenario(
       app,

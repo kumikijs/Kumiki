@@ -13,7 +13,7 @@ const CUSTOM_CAP_TEST = `${CUSTOM_CAP_SRC}test starts =
 `;
 
 it("kumiki smoke runs a file whose capability is declared in kumiki.caps.json", SPAWN, () => {
-  const { stdout, code } = runCli(["smoke", feature("27-custom-capability")]);
+  const { stdout, code } = runCli(["smoke", feature("91-custom-capability")]);
   expect(code).toBe(0);
   expect(stdout).toContain("ok");
 });

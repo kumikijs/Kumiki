@@ -1,0 +1,24 @@
+# Feature: a file the visitor picks, shown before anything is uploaded.
+#
+# The change of a file input carries `$event.files`, a `List(File)`, so `.head` is an `Option(File)`.
+# `file-url(file)` answers a URL the page can show the file by. It takes a `File`: a slot that holds
+# an `Option(File)` is E0201 there, and a URL held in a `Text` goes to `image(src=…)` as it is.
+
+slot avatar : Option(File) = None
+
+tile AvatarPicker = input(type="file", accept="image/*", aria-label="Avatar")
+
+reducer pickFile
+    on=ui.change(AvatarPicker)
+    do= avatar := $event.files.head
+
+tile Preview
+    = when(avatar.is-some,
+        image(src=file-url(avatar.get), alt="Selected avatar") {w: 100, h: 100})
+
+tile App = column(AvatarPicker, Preview) {pad: "lg", gap: "md"}
+
+app FileUploadPreview
+    caps   = []
+    routes = {"/" -> App}
+    init   = []

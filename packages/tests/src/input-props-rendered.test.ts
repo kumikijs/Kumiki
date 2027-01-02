@@ -1,11 +1,11 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { AppShape } from "@kumikijs/runtime";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { button, find, mountApp, served, tick } from "./helpers/dom.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
 
-const example = feature("204-input-props-rendered");
+const example = regression("input-props-rendered");
 
 /** The example, or the program `src` when one is given. */
 const appFrom = (src?: string): Promise<AppShape> =>

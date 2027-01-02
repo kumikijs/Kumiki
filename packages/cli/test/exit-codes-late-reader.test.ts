@@ -1,6 +1,6 @@
 import { createServer } from "node:net";
 import { join } from "node:path";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import {
   CHILD_TIMEOUT_MS,
@@ -205,7 +205,7 @@ app Demo
   );
 
   it("kumiki run, passing, with a toast up for ten minutes, exits 0", SPAWN, () => {
-    const file = feature("433-a-toast-goes-with-its-app");
+    const file = regression("a-toast-goes-with-its-app");
     expect(runCli(["run", file, file.replace(/\.kumiki$/, ".scenario.json")]).code).toBe(0);
   });
 });

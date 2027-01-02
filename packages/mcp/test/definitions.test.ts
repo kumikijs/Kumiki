@@ -1,7 +1,7 @@
 import { appendFileSync, copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CASCADE_HELP, lockDef, readOpLog } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -416,7 +416,7 @@ describe("a tile's name written as a child, beside a slot of the same name", () 
   let file: string;
   beforeEach(() => {
     file = join(workdir.path, "app.kumiki");
-    copyFileSync(feature("290-tile-name-as-child"), file);
+    copyFileSync(regression("tile-name-as-child"), file);
   });
   const lineOf = (start: string): number =>
     readFileSync(file, "utf8")
