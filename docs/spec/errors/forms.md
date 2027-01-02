@@ -60,7 +60,7 @@ slot age : Int = 0
 tile AgeField = input(type="text", bind=age)
 ```
 
-**Fix**: Use a `type` from the [table of types](../forms/binding.md#types): `type="number"` for an `Int`. For an `Option`, bind its value: `bind=age.get`.
+**Fix**: Use a `type` from the [table of types](../forms/binding.md#types): `type="number"` for an `Int`. For an `Option` of a `Text` or of another type, bind its value while it has one: `when(nick.is-some, input(bind=nick.get))`.
 
 ## E0229 `bind-target-not-slot` {#e0229}
 

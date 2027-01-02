@@ -60,7 +60,7 @@ slot age : Int = 0
 tile AgeField = input(type="text", bind=age)
 ```
 
-**直し方**: [型の表](../forms/binding.md#types)にある `type` を使います。`Int` なら `type="number"` です。`Option` は、`bind=age.get` のように中の値を指定します。
+**直し方**: [型の表](../forms/binding.md#types)にある `type` を使います。`Int` なら `type="number"` です。`Text` などの `Option` では、`when(nick.is-some, input(bind=nick.get))` のように、中身がある間だけ中の値を指定します。
 
 ## E0229 `bind-target-not-slot` {#e0229}
 
