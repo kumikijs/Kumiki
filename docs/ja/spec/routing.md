@@ -175,7 +175,7 @@ effect navigate-back    cap=nav.back     in=Unit                                
 
 リンクでもたどらない宛先は、`external` の有無によらず拒否される：`http:`・`https:`・`mailto:`・`tel:`・`sms:` 以外のスキーム（`javascript:` や `data:` など。`"javascript:" is a scheme this runtime does not navigate to`）と、オリジンを名指すが URL ではない宛先（`https://exa mple.com/x` など）である。`message` は宛先全体ではなくスキームを示し、URL ではない宛先は 200 文字で切って示す。
 
-標準 effect は `policy` も `retry` も取らない。訪問者の入力に合わせて検索ページのアドレスを書き換えるときのように、それらが要る移動は、`nav.push` か `nav.replace` に対するプログラム自身の effect で書く（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）。動く例：[375-navigation-with-a-policy](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/375-navigation-with-a-policy.kumiki)。
+標準 effect は `policy` も `retry` も取らない。訪問者の入力に合わせて検索ページのアドレスを書き換えるときのように、それらが要る移動は、`nav.push` か `nav.replace` に対するプログラム自身の effect で書く（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）。動く例：[navigation-with-a-policy](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/regressions/navigation-with-a-policy.kumiki)。
 
 ### 3.3.3 動的パス構築
 
@@ -313,7 +313,7 @@ reducer guardEdit
 
 ダイアログが開いている間、遷移は**保留**される：離れようとしているルートが画面に残り、`route` slot と `route.enter` は答えを待つ。答えの reducer が先に走り、そのあと Yes なら遷移を完了し、No なら遷移を取りやめて履歴を元のままにする：項目は変わらず、位置は表示中のルートの項目である。その reducer が本体の外で throw してもそうし、throw したものはそのあと、遷移の `route.enter` reducer が throw したものとともにボタンのリスナーの外へ渡る（[§3.4](#_3-4-ルートライフサイクル)）。遷移を保留して確定するのは、その遷移の leave ガードが emit した `confirm` のダイアログだけである。別の reducer が開いたダイアログは、ガードが走っている間に開いたもの（`app.error` reducer のものや、`route.leave` reducer の描画が発火する `tile.mount` reducer のもの）であっても、ガードのあとで開いたものと同じく何も保留せず、その答えは `onYes` か `onNo` を走らせるだけでアプリを動かさない。ガードのダイアログが 2 つ開いたときは、先に出た答えが遷移を確定し、もう一方のダイアログは答えのないまま閉じる。ホストが `notification.show` の provider を登録していても、ダイアログはランタイム自身のものである（[標準ライブラリ §2.5](./stdlib.md#_2-5-standard-capabilities)）。
 
-**保留中の遷移は履歴に何も書いていない。** リンク・`navigate`・`navigate-replace` のダイアログが開いている間、URL は表示中のルートのままで、Yes がその遷移の項目を 1 つだけ書く。「戻る」と「進む」は、アプリに伝わった時点でブラウザをもう動かしているので、URL はその移動先である：Yes ならそこにとどまり、No なら動いた項目の数だけ戻る。ブラウザが戻り終えるまでには少し時間がかかり、その間にアプリが emit したナビゲーションはそれを待つ。表示中のページに戻れないことがあるのは、Navigation API のないブラウザで、アプリ以外のスクリプトが項目を追加したか、項目の state を置き換えたときだけである：そのとき No は、ブラウザがいる項目に、表示中のルートの URL を書く。動く例：[344-leave-guard-keeps-history](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/344-leave-guard-keeps-history.kumiki)。
+**保留中の遷移は履歴に何も書いていない。** リンク・`navigate`・`navigate-replace` のダイアログが開いている間、URL は表示中のルートのままで、Yes がその遷移の項目を 1 つだけ書く。「戻る」と「進む」は、アプリに伝わった時点でブラウザをもう動かしているので、URL はその移動先である：Yes ならそこにとどまり、No なら動いた項目の数だけ戻る。ブラウザが戻り終えるまでには少し時間がかかり、その間にアプリが emit したナビゲーションはそれを待つ。表示中のページに戻れないことがあるのは、Navigation API のないブラウザで、アプリ以外のスクリプトが項目を追加したか、項目の state を置き換えたときだけである：そのとき No は、ブラウザがいる項目に、表示中のルートの URL を書く。動く例：[leave-guard-keeps-history](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/regressions/leave-guard-keeps-history.kumiki)。
 
 遷移を保留するのは開いたダイアログだけである。ガードの `confirm` がダイアログを開かないことがある：capability check がそれを拒否したとき（[ランタイム §10.4.2](./runtime.md#_10-4-2-capability-check)）、ホストが `confirm` を組み込んでいないとき（[ランタイム §10.4.1](./runtime.md#_10-4-1-acceptance)）、ホストの episode logger がそのリクエストの開始を記録する際に throw したとき（[ランタイム §10.4.5](./runtime.md#_10-4-5-delivery-of-results)）である。そうした `confirm` はそれらの節のとおりに報告され、何も保留しないので、ガードのダイアログが 1 つも開かなければ、遷移はガードが尋ねなかったときのとおりに進み、その `confirm` の `onYes` も `onNo` も走らない。別のガードのダイアログが開けば、それはいつもどおり遷移を保留する。その報告が発火する `app.error` reducer が開いたダイアログは上のとおり何も保留せず、遷移はそれがなかったときのとおりに進む。
 

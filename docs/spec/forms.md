@@ -269,7 +269,7 @@ A field keeps what is typed until the user leaves it when nothing listens for ea
 
 A control given neither a `bind` nor a value holds what the user gives it, and the program does not change it: a render that gives its tile another `placeholder` leaves the text there. A `select` whose chosen option is no longer among its `options` shows its `placeholder`, or its first option without one. A bound control that shows a value its slot refused keeps it, with the message of the refinement ([§5.1.2](#_5-1-2-handling-of-refinement)).
 
-Working example: [417-one-way-value-follows-the-slot](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/417-one-way-value-follows-the-slot.kumiki).
+Working example: [one-way-value-follows-the-slot](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/regressions/one-way-value-follows-the-slot.kumiki).
 
 ## 5.4 Delivering Individual Input Events to a reducer
 
