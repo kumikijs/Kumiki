@@ -17,6 +17,8 @@ export type DevCmdOptions = {
   episodeLog?: string;
   /** Promote a11y warnings (E07xx) to compile errors via @kumikijs/vite. */
   strictA11y?: boolean;
+  /** Whether the page has the panel. Default: it has. The overlay of errors is there either way. */
+  panel?: boolean;
 };
 
 const VIRTUAL_CLIENT_ID = "/@kumiki-dev/client.ts";
@@ -59,6 +61,7 @@ export async function startDevServer(
       }),
       kumikiDevPlugin({
         targetAbs,
+        panel: opts.panel ?? true,
         ...(opts.episodeLog !== undefined ? { episodeLog: opts.episodeLog } : {}),
       }),
     ],
@@ -95,6 +98,7 @@ export async function devCmd(kumikiPath: string, opts: DevCmdOptions = {}): Prom
 
 type InternalOptions = {
   targetAbs: string;
+  panel: boolean;
   episodeLog?: string;
 };
 
@@ -120,7 +124,9 @@ function kumikiDevPlugin(opts: InternalOptions): Plugin {
 
   const targetUrl = opts.targetAbs.replace(/\\/g, "/");
   // A replacer, so a `$$` or `$&` in the path is inserted as written rather than read as a pattern.
-  const clientSource = clientTemplate.replaceAll("__KUMIKI_TARGET__", () => targetUrl);
+  const clientSource = clientTemplate
+    .replaceAll("__KUMIKI_PANEL__", opts.panel ? "on" : "off")
+    .replaceAll("__KUMIKI_TARGET__", () => targetUrl);
 
   return {
     name: "kumiki-dev-internal",

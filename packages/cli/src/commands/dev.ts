@@ -6,7 +6,7 @@ import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage, requireValue } from "./_shared/usage.ts";
 
 const USAGE =
-  "Usage: kumiki dev <file> [--port <n>] [--base <path>] [--episode-log <file>] [--strict-a11y]";
+  "Usage: kumiki dev <file> [--port <n>] [--base <path>] [--episode-log <file>] [--strict-a11y] [--no-panel]";
 
 function parsePort(raw: string): number {
   const n = Number(raw);
@@ -26,6 +26,7 @@ type DevOptions = OptionValues & {
   base?: string;
   episodeLog?: string;
   strictA11y?: boolean;
+  panel: boolean;
 };
 
 export function registerDev(program: Command): string {
@@ -37,6 +38,7 @@ export function registerDev(program: Command): string {
     .option(...BASE_OPTION, parseBase)
     .option("--episode-log <path>", "append committed episodes here", parseEpisodeLog)
     .option("--strict-a11y", "promote a11y warnings to errors")
+    .option("--no-panel", "leave the panel off the page; errors are still shown over it")
     .allowExcessArguments(false)
     .action(async (input: string, options: DevOptions) => {
       if (!input) exitWithUsage(USAGE);
@@ -46,6 +48,7 @@ export function registerDev(program: Command): string {
         ...(options.base !== undefined ? { base: options.base } : {}),
         ...(options.episodeLog !== undefined ? { episodeLog: options.episodeLog } : {}),
         ...(options.strictA11y ? { strictA11y: true } : {}),
+        panel: options.panel,
       };
       const { devCmd } = await import("../dev.ts");
       await devCmd(inputPath, devOpts);

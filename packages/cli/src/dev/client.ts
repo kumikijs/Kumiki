@@ -48,7 +48,12 @@ const logger = createEpisodeLogger({
   onEpisode: log.post,
 });
 
-const panel = installDevPanel({ logger, getApp: () => running.app });
+// "off" takes the panel off the page, and not the overlay of errors.
+const panel = installDevPanel({
+  logger,
+  getApp: () => running.app,
+  panel: "__KUMIKI_PANEL__" !== "off",
+});
 
 const mountOptions = {
   episodeLogger: logger,

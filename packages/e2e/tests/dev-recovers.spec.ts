@@ -1,10 +1,8 @@
 // What a page that Vite's client keeps does on a save: no headless DOM runs that client.
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { startDevServer } from "@kumikijs/cli";
+import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { type DevProgram, devProgram } from "./helpers/dev.ts";
 
 const APP = `slot n : Int = 0
 reducer inc on=ui.click(Plus) do= n := n + 1
@@ -18,27 +16,13 @@ app Demo
 const HALF_WRITTEN = APP.replace('button(text="Plus")', "button(text=");
 const MISTYPED = APP.replace("slot n : Int = 0", 'slot n : Int = "none"');
 
-let stop: () => Promise<void> = async () => {};
-test.afterEach(() => stop());
+let program: DevProgram | undefined;
+test.afterEach(() => program?.close());
 
-/** `kumiki dev` on a program of one file with `text`, and a way to save another text there. */
-async function dev(
-  text: string,
-  file = "app.kumiki",
-): Promise<{ url: string; save: (text: string) => void }> {
-  const dir = mkdtempSync(join(tmpdir(), "kumiki-e2e-dev-"));
-  const program = join(dir, "app.kumiki");
-  const path = join(dir, file);
-  const save = (next: string) => writeFileSync(path, next);
-  mkdirSync(dirname(path), { recursive: true });
-  save(text);
-  const { server, url } = await startDevServer(program, { port: 0 });
-  stop = async () => {
-    await server.close();
-    rmSync(dir, { recursive: true, force: true });
-  };
-  return { url, save };
-}
+const dev = async (text: string, file?: string): Promise<DevProgram> => {
+  program = await devProgram(text, { ...(file === undefined ? {} : { file }) });
+  return program;
+};
 
 const count = (page: Page, n: number) => expect(page.getByText(`Count ${n}`)).toBeVisible();
 const overlay = (page: Page) => page.locator("vite-error-overlay");
