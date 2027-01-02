@@ -1,11 +1,15 @@
-# Feature: `app.theme = themeName` names a slot, and changing
-# the slot re-themes the whole page, including every tile whose own props did
-# not change. `Swatch` below is never touched by the toggle, yet its
-# background, colour and padding follow the active theme, and so does the
-# nested `Inner` card.
+# Feature: a theme, and the app changing between two.
+#
+# A theme gives names to colors, spacing and radii, and a prop such as `bg` or `pad` takes the name.
+# `app.theme = themeName` reads the theme's own name from a slot, so writing the slot repaints every
+# tile, the ones whose props did not change included: nothing in `Swatch` mentions the toggle.
+#
+# `prefers-dark()` is what the visitor's system asks for. It is read where it is called, here once as
+# the app starts, and after that the button decides.
 
 slot themeName : Text = "Light"
 
+reducer follow on=app.start           do= themeName := if prefers-dark() then "Dark" else "Light"
 reducer toggle on=ui.click(ToggleBtn) do= themeName := if themeName == "Light" then "Dark" else "Light"
 
 tile ToggleBtn = button(text="Toggle theme", onClick=toggle)

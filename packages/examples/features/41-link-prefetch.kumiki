@@ -1,13 +1,8 @@
-# Feature: link prefetch — IntersectionObserver-driven preload of route data.
+# Feature: a link that loads its page's data before it is followed.
 #
-# `prefetch` names a reducer; `prefetch-args` becomes the `$route.params` of
-# that reducer (the same binding shape `route.enter` uses). The
-# runtime fires it exactly once per link `to`, on viewport entry — and on
-# headless DOMs that lack IntersectionObserver, on the next microtask, so
-# smoke and scenario runs observe the dispatch deterministically.
-#
-# Because the binding matches `route.enter`, the same reducer can drive both
-# the preload AND the actual navigation arrival — no duplicated logic.
+# `prefetch` names a reducer, which runs once for each target as the link comes into view.
+# `prefetch-args` is what that reducer reads as `$route.params`, the same as on `route.enter`, so one
+# reducer serves both the preload and the arrival.
 
 slot prefetched : Int       = 0
 slot lastId     : Text      = ""

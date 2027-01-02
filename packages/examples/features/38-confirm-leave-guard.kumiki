@@ -1,9 +1,7 @@
-# Feature: confirm effect + route.leave guard.
+# Feature: asking before a page is left.
 #
-# `confirm` is a built-in effect that renders a modal dialog with Yes / No,
-# dispatching the named reducer for the chosen answer. A `route.leave` reducer
-# can emit `confirm` to gate the transition — Yes commits, No stays on the old
-# route.
+# A reducer on `route.leave` runs as the visitor goes, and `confirm`, emitted there, holds the move
+# until the dialog is answered: Yes goes on and No stays. Each answer runs the reducer it names.
 
 slot dirty   : Bool = false
 slot saved   : Int  = 0

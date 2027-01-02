@@ -1,15 +1,8 @@
-# Feature: `policy=queue` runs one invocation at a time, in the order emitted.
+# Feature: `policy=queue` runs an effect one call at a time, in the order they were emitted.
 #
-# Three emits from a single reducer never overlap: each starts only after the
-# previous one has finished.
-#
-# `log` below is written by the `.ok` reducer, so the order it ends up in is
-# the order the invocations finished. The scenario shows the result — one
-# click, three effects, `log=abc` — but it cannot tell FIFO from parallel:
-# scenario-tier effects resolve from scripted results in order either way.
-# What overlap is impossible is measured in
-# packages/runtime/test/effect-queue-policy.test.ts, which counts invocations in
-# flight against a provider that takes real time.
+# One click emits three. Each starts once the one before it has finished, so the results arrive as
+# a, b, c, and `log` ends as "abc". With no provider for `log.write` each answers `.err`, which
+# counts down all the same.
 
 slot log     : Text = ""
 slot pending : Int  = 0

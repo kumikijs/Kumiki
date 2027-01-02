@@ -1,8 +1,6 @@
-# Feature: the remaining documented built-in tiles that codegen once
-# accepted at `check` but crashed on at `build`: code / video / list / table /
-# modal / drawer / tooltip / popover / toast / progress / slider / switch /
-# error. This example pins all of them as check + build + smoke covered so the
-# registry can't silently re-drift.
+# Feature: a tour of the built-in tiles that have no example of their own: `code`, `video`, `list`,
+# `table`, `progress`, `slider`, `switch`, `error`, `tooltip`, `toast`, and the ones drawn over the
+# page while `open` is true, `modal`, `drawer` and `popover`.
 
 slot name   : Text where nonempty = ""
 slot vol    : Int  = 50

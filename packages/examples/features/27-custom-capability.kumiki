@@ -1,10 +1,9 @@
-# Feature: a custom capability registered via kumiki.caps.json (this directory).
-# `track` (cap=telemetry.track) is emitted on click; its ok result bumps a
-# counter — proving a manifest-registered capability compiles, is emittable, and
-# is dispatched (and mockable in scenarios, exactly like a standard effect).
-# At runtime its implementation is supplied host-side via mount(..., {providers})
-# — see packages/tests/src/provider.test.ts. The `.err` branch models a
-# missing/failing provider so the error is visible, not silently dropped.
+# Feature: a capability of the program's own, for what the standard ones do not reach.
+#
+# `kumiki.caps.json` beside this file declares `telemetry.track`. After that an effect names it as it
+# names a standard one, and a test or a scenario mocks it the same way. What it does is given by the
+# page that mounts the app, `mount(app, root, {providers: {"telemetry.track": …}})`. With no
+# provider the effect answers `.err`, which this app shows.
 
 slot sent   : Int  = 0
 slot status : Text = "idle"

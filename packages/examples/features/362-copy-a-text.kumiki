@@ -1,5 +1,5 @@
 # Feature: `clipboard.write` puts a text on the clipboard with no provider from
-# the host (spec/stdlib.md).
+# the host.
 #
 # An effect on it takes the Text to copy, or a `map-request` that builds one,
 # and answers `Unit`. It fails with `{message: Text}`: "permission denied" when

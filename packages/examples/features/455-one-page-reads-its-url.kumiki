@@ -1,4 +1,4 @@
-# Feature (routing.md): an app of one page reads the URL it is opened at.
+# Feature: an app of one page reads the URL it is opened at.
 #
 # This app has one page and nothing that moves off it, so it is that page at
 # every path: `/search?q=tea` and `/?q=tea` both show it, as the route at `/`.

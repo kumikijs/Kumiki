@@ -15,10 +15,23 @@
       }
     },
     {
-      "label": "\"HH:mm\" keeps the time the ISO-date-only formatter used to drop",
+      "label": "\"HH:mm\" writes the time of day, in the zone the text was read in",
       "expect": {
         "noErrors": true,
         "domIncludes": ["stamp: 2026-08-14 21:05"]
+      }
+    },
+    {
+      "label": "an hour is added to the instant, and the distance to it grows by one",
+      "do": {
+        "clickText": "+1 hour"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "added": 1
+        },
+        "domIncludes": ["extended by 1h, so 2h from now"]
       }
     }
   ]

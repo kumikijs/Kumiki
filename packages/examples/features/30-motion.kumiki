@@ -1,14 +1,14 @@
-# Feature: the `motion` layer. Reusable, scoped animations are declared
-# with `motion N = {...}` (closed grammar: a from/to keyframe over a closed
-# property set + timing) and referenced from any tile's `motion` prop. Motion
-# composes with `when(...)` and `overlay`, and honors prefers-reduced-motion.
+# Feature: `motion`, an animation declared once and played on any tile by name.
+#
+# It goes from one set of properties to another, in a `duration` and with an `easing`, once or
+# `iteration` times. A tile under a `when` plays it each time it comes onto the page. With
+# `prefers-reduced-motion` nothing plays.
 
 slot open : Bool = false
 
 reducer show on=ui.click(OpenBtn)  do= open := true
 reducer hide on=ui.click(CloseBtn) do= open := false
 
-# A continuous spinner: rotate 0 -> 360, forever, linear.
 motion Spin = {
     keyframes: {from: {rotate: 0}, to: {rotate: 360}},
     duration:  "slow",
@@ -16,7 +16,6 @@ motion Spin = {
     iteration: "infinite"
 }
 
-# A one-shot enter animation for the modal: rise + fade in.
 motion SlideIn = {
     keyframes: {from: {translate-y: 16, opacity: 0}, to: {translate-y: 0, opacity: 1}},
     duration:  "normal",

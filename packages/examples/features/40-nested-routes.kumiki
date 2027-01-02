@@ -1,5 +1,7 @@
-# Feature: nested routes — `sub-routes` declared on a parent tile, with
-# `route-outlet()` selecting the child render.
+# Feature: routes inside a page.
+#
+# `sub-routes` belongs to the tile of the outer route, `/settings/*`, which draws around them, and
+# `route-outlet()` is the place the chosen one is drawn in.
 
 tile NotFound        = page(heading("404 — not found"))
 tile AccountSettings = page(heading("Account settings"))

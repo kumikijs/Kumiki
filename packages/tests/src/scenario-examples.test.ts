@@ -93,8 +93,8 @@ describe("examples driven by a scenario under a memory router", () => {
     expect(report.ok, failureDetail(report)).toBe(true);
   });
 
-  it("fires a route.enter(pattern) reducer on each navigation (23-lifecycle-route-enter)", async () => {
-    const app = await loadApp(feature("23-lifecycle-route-enter"));
+  it("fires a route.enter(pattern) reducer on each navigation (37-lifecycle-events)", async () => {
+    const app = await loadApp(feature("37-lifecycle-events"));
     const report = await runScenario(
       app,
       freshRoot(),

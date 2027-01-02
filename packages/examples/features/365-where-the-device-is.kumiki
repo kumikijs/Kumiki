@@ -1,5 +1,5 @@
 # Feature: `geo.read` asks the device where it is, with no provider from the
-# host (spec/stdlib.md).
+# host.
 #
 # An effect on it answers `{latitude, longitude, accuracy}`, the accuracy in
 # metres. Its request may ask for a `high-accuracy` position, give up after a

@@ -1,16 +1,13 @@
-# Feature: each `HttpBody` variant is sent as what it names, with the
-# Content-Type that goes with it unless the program set one.
+# Feature: the body of a request. Each `HttpBody` variant is sent as what it names, with its own
+# Content-Type unless the program sets one.
 #
 #   Form(m)   user=ann&pass=pw     application/x-www-form-urlencoded
 #   Json(v)   {"name":"x"}         application/json
-#   Text(t)   raw                  (fetch's own text/plain)
+#   Text(t)   raw                  text/plain
 #   Empty     no body
-#   a record  {"sku":"book"}       application/json, as before
+#   a record  {"sku":"book"}       application/json, as `Json` of it is
 #
-# The runtime used to JSON-encode the variant itself, so every one of these
-# went out as `{"_tag":"Form","_0":{…}}` under `application/json`.
-# `packages/tests/src/http-body.test.ts` reads what reached `fetch`; `smoke` makes
-# each request through the real handler against `128-http-body-variants.http.json`.
+# The `.http.json` beside this file holds the answers `kumiki smoke` gives the requests.
 
 slot status : Text = "idle"
 

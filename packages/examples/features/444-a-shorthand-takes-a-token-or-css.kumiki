@@ -1,10 +1,11 @@
-# Feature (style.md): a shorthand prop resolves a token's name, and passes any
-# other value on as CSS.
+# Feature: the theme's values, by name.
 #
-# `brand` is a color of the theme, `primary` a built-in one the theme leaves
-# out, `teal` a color CSS names and `#0a7c2f` one it spells. A word that is none
-# of these, such as `bg: "primry"`, is dropped by the browser, and `check` warns
-# of it with W0224, in a branch of an `if` as well.
+# A shorthand prop takes the name of a token and passes any other value on as CSS: `brand` is a color
+# of this theme, `primary` a built-in one the theme leaves out, `teal` a color CSS names and
+# `#0a7c2f` one it spells. A word that is none of these, such as `bg: "primry"`, is dropped by the
+# browser, and `check` warns of it with W0224, in a branch of an `if` as well.
+#
+# `style: {}` writes any CSS property, where a word is always CSS. There `@colors.brand` is the token.
 
 slot lit : Bool = false
 
@@ -12,21 +13,37 @@ reducer flip on=ui.click(Flip) do= lit := !lit
 
 tile Flip = button(text="flip") {id: "flip"}
 
+tile Card = box(text("styled")) {
+    id: "styled",
+    style: {
+        background:    @colors.brand,
+        color:         "white",
+        padding:       @spacing.tight,
+        border-radius: @radius.soft,
+        box-shadow:    @shadow.sm,
+        font-size:     @typography.size.lg
+    }
+}
+
 tile App = column(
     text("theme") {id: "theme", color: "brand"},
     text("built-in") {id: "built-in", color: "primary"},
     text("named") {id: "named", color: "teal"},
     text("spelled") {id: "spelled", color: "#0a7c2f"},
     text("branch") {id: "branch", color: if lit then "brand" else "gray"},
-    Flip
+    Flip,
+    Card
 ) {pad: "tight", gap: "normal"}
 
 theme Light = {
-    colors:  {brand: "#6633cc"},
-    spacing: {tight: 6}
+    colors:     {brand: "#6633cc"},
+    spacing:    {tight: 6},
+    radius:     {soft: "8px"},
+    shadow:     {sm: "0 1px 2px rgba(0,0,0,0.08)"},
+    typography: {size: {lg: "20px"}}
 }
 
-app TokenOrCss
+app ThemeTokens
     caps   = []
     routes = {"/" -> App}
     init   = []

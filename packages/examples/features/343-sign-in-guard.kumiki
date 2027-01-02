@@ -1,5 +1,4 @@
-# Feature (routing.md, authentication): a page that wants a sign-in, over a
-# session kept in storage.
+# Feature: a page that wants a sign-in, over a session kept in storage.
 #
 # The first route is entered as the app starts, before any effect has answered,
 # so the guard on it cannot know yet whether there is a session. `Unknown` is

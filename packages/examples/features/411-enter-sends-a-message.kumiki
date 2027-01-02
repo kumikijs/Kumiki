@@ -1,4 +1,4 @@
-# Feature (language.md): Enter sends what is written, and an input method keeps its own.
+# Feature: Enter sends what is written, and an input method keeps its own.
 #
 # Japanese, Chinese and Korean are typed through an input method, which takes the Enter
 # that confirms a word. That key is no `ui.key`, so the message goes with the next Enter,

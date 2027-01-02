@@ -1,5 +1,5 @@
-# Feature (routing.md): a `{name}` in the path of a `navigate` is filled from the
-# `params` entry of that name, percent-encoded, whatever the entry holds.
+# Feature: a `{name}` in the path of a `navigate` is filled from the `params` entry of that name,
+# percent-encoded, whatever the entry holds.
 #
 # `openNext` fills both names of its path. With `"tab"` left out of `params` the
 # app would go to `/todos/2/{tab}`, which no route here matches, and `check`

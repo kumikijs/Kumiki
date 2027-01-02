@@ -1,5 +1,5 @@
-# Feature (http.md, optimistic update): a new todo shows at once, under an id
-# made here, and gives way to the server's when the save comes back.
+# Feature: a new todo shows at once, under an id made here, and gives way to the server's when the
+# save comes back.
 #
 # `$sent` is the whole input the effect was emitted with, so the result finds
 # the row it is about by `$sent.clientId`, whichever save answers first.

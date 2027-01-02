@@ -5,14 +5,18 @@
       "expect": {
         "noErrors": true,
         "domIncludes": ["guarded: ready", "error message: -"],
-        "domExcludes": ["fallback message:"]
+        "domExcludes": ["fallback message:"],
+        "boundaryFired": false
       }
     },
     {
       "label": "a render panic reaches the boundary with every field readable",
-      "do": { "click": "#break-render" },
+      "do": {
+        "click": "#break-render"
+      },
       "expect": {
         "domIncludes": [
+          "Panics",
           "fallback message: get called on None",
           "fallback location: Guarded",
           "fallback category: tile-render",
@@ -20,12 +24,28 @@
           "fallback cause: (none)",
           "error message: -"
         ],
-        "domExcludes": ["undefined"]
+        "domExcludes": ["undefined", "guarded: ready"],
+        "noErrors": true,
+        "boundaryFired": true
+      }
+    },
+    {
+      "label": "the same tile as the page of a route is protected by the same boundary",
+      "do": {
+        "navigate": "/guarded"
+      },
+      "expect": {
+        "noErrors": true,
+        "boundaryFired": true,
+        "domIncludes": ["fallback message: get called on None"],
+        "domExcludes": ["Panics"]
       }
     },
     {
       "label": "a reducer panic reaches app.error with the same five",
-      "do": { "navigate": "/boom" },
+      "do": {
+        "navigate": "/boom"
+      },
       "expect": {
         "domIncludes": [
           "error message: get called on None",

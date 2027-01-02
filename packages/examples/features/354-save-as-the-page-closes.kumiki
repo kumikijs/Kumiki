@@ -1,5 +1,4 @@
-# Feature: a save that waits out a `debounce` is made as the page closes
-# (spec/runtime.md).
+# Feature: a save that waits out a `debounce` is made as the page closes.
 #
 # Each letter typed asks for a save, and `debounce` makes only the last of them,
 # once the typing has paused for two seconds. A page that is reloaded or closed
@@ -8,8 +7,7 @@
 #
 # `seen` is saved by the `app.stop` reducer alone. What such a reducer emits is
 # not held back either, though `count` has a `debounce` as well.
-#
-# `packages/e2e` types and reloads the page at once.
+
 
 slot draft : Text = ""
 slot seen  : Int  = 0

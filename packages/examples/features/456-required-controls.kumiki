@@ -1,4 +1,4 @@
-# Feature (forms.md): `required` on each control that can be empty, the limits of an `input`, and
+# Feature: `required` on each control that can be empty, the limits of an `input`, and
 # `auto-focus`, on a page and in a `modal` that opens over it.
 #
 # A form with no `novalidate=true` is validated by the browser first: while a control of it is empty

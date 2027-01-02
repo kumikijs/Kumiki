@@ -1,10 +1,7 @@
-# Feature: two app-level blocks: head metadata, and a default sink for
-# `analytics.send` (spec/style.md, spec/runtime.md).
+# Feature: what an app says to the page around it.
 #
-# `app.meta` puts the page's head metadata (title / description / og-image /
-# favicon) under the app's control, applied at mount. `app.analytics` gives the
-# `analytics.send` capability a default sink, so `track` has somewhere to go
-# without a host SDK wired in.
+# `meta` writes the document's head: its title, description, preview image and icon. `analytics` says
+# where the events of `analytics.send` go, so `track` needs no provider from the page.
 
 slot clicks : Int = 0
 

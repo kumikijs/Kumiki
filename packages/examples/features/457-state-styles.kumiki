@@ -1,4 +1,4 @@
-# Feature (style.md): a block of style props under the name of a state styles the tile while it is in
+# Feature: a block of style props under the name of a state styles the tile while it is in
 # that state, over the style it has otherwise, `style` included, and follows the theme.
 #
 # `disabled` is both a state and a control's own `Bool`, so a call writes them apart: the `Bool` as a

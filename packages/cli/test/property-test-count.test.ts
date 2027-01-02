@@ -27,6 +27,7 @@ describe("a property-test runs the number of cases its count asks for", () => {
     expect(results.map((r) => [r.name, r.pass, r.cases])).toEqual([
       ["once", true, 1],
       ["hundred", true, 100],
+      ["inc-dec-roundtrips", true, 100],
     ]);
   });
 

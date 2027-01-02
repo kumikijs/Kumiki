@@ -1,14 +1,41 @@
 {
   "steps": [
     {
+      "label": "ui.focus: the field the focus comes to",
+      "do": { "focus": "#search-input" },
+      "expect": {
+        "noErrors": true,
+        "state": { "focusedField": "search" },
+        "domIncludes": ["focus: search"]
+      }
+    },
+    {
       "label": "ui.key: a real keydown on the input reaches onSearchKey with the key it carried",
       "do": { "key": "#search-input", "value": "Enter" },
-      "expect": { "noErrors": true, "state": { "lastKey": "Enter" }, "domIncludes": ["Enter"] }
+      "expect": {
+        "noErrors": true,
+        "state": { "lastKey": "Enter" },
+        "domIncludes": ["last key: Enter"]
+      }
     },
     {
       "label": "ui.key: the next keydown replaces it, so the listener is live and not a one-shot",
       "do": { "key": "#search-input", "value": "a" },
       "expect": { "noErrors": true, "state": { "lastKey": "a" } }
+    },
+    {
+      "label": "ui.blur: the focus leaves, which is counted",
+      "do": { "blur": "#search-input" },
+      "expect": {
+        "noErrors": true,
+        "state": { "focusedField": "", "blurCount": 1 },
+        "domIncludes": ["focus: elsewhere", "left 1 time(s)"]
+      }
+    },
+    {
+      "label": "ui.blur: and counted again the next time",
+      "do": { "blur": "#search-input" },
+      "expect": { "noErrors": true, "state": { "blurCount": 2 } }
     },
     {
       "label": "ui.hover: a real mouseenter on the card increments to 1",
@@ -18,19 +45,16 @@
     {
       "label": "ui.hover: second mouseenter increments to 2",
       "do": { "hover": "#hover-card" },
-      "expect": { "noErrors": true, "state": { "hoverHits": 2 } }
-    },
-    {
-      "label": "the same reducer called directly, which is the one place the corpus shows a payload",
-      "do": { "dispatch": "onSearchKey", "payload": { "key": "Escape" } },
-      "expect": { "noErrors": true, "state": { "lastKey": "Escape" } }
-    },
-    {
-      "label": "tuple pattern: zipped rows render the name half of each Tuple(Text, Int)",
       "expect": {
         "noErrors": true,
-        "domIncludes": ["alpha", "beta", "gamma"]
+        "state": { "hoverHits": 2 },
+        "domIncludes": ["hovered 2 time(s)"]
       }
+    },
+    {
+      "label": "the same reducer called directly, with a payload in place of the event",
+      "do": { "dispatch": "onSearchKey", "payload": { "key": "Escape" } },
+      "expect": { "noErrors": true, "state": { "lastKey": "Escape" } }
     }
   ]
 }

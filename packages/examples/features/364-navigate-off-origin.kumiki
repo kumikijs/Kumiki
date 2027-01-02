@@ -1,23 +1,14 @@
-# Feature: a `navigate` leaves the app for another origin only when it says so.
+# Feature: leaving the app, by a link and by `navigate`.
 #
-# The router serves this app's own paths. A target on another origin
-# (`https://…`, `//host`, `mailto:`) is one it cannot serve. With
-# `external: true`, the effect hands it to the browser, as a link to it is
-# handed: the router does not move. A target that loads another document
-# unloads the app, `navigate` adding a history entry and `navigate-replace`
-# replacing the current one, and no `route.leave` reducer runs, as none runs
-# for a link the browser follows. A `mailto:`, `tel:` or `sms:` target loads
-# no document: the browser hands it to another application, and the app stays.
+# The router serves this app's own paths. A link to another origin is left to the browser, which
+# follows it, and `{external: true}` opens it in a tab of its own.
 #
-# Without `external`, such a target is refused, since a reducer may have
-# computed it from what a visitor sent: nothing navigates, and the refusal is
-# the effect's `err`, which `refused` below shows. A scheme no link is
-# followed to either, such as `javascript:` or `data:`, is refused with or
-# without `external`.
+# A `navigate` may have computed its path from what a visitor sent, so it goes to another origin
+# (`https://…`, `//host`, `mailto:`) only with `external: true`. Without that it is refused, and the
+# refusal is the effect's `err`. A scheme no link is followed to either, such as `javascript:`, is
+# refused with or without it.
 #
-# The scenario tier's DOM never loads another document, so the scenario beside
-# this file shows the two refusals, then the page left where it was with no
-# error once the document has been sent away.
+# A page that leaves runs no `route.leave`: `left` counts the moves inside the app.
 
 slot left    : Int  = 0
 slot refusal : Text = "-"
@@ -32,12 +23,25 @@ tile ScriptBtn = button(text="Script", onClick=script)
 tile AwayBtn   = button(text="Away", onClick=away)
 tile LeaveBtn  = button(text="Leave", onClick=leave)
 
-tile Home = page(heading("Home page"),
-                 text("left: " + left.show),
-                 text("refusal: " + refusal),
-                 ScriptBtn, AwayBtn, LeaveBtn)
+tile Home     = page(heading("Home page"),
+                     link(to="/next", text="next page"),
+                     link(to="https://example.com/docs", text="the docs"),
+                     link(to="https://example.com/docs",
+                          text="the docs, in a new tab") {external: true},
+                     row(ScriptBtn, AwayBtn, LeaveBtn) {gap: "sm"},
+                     text("left: " + left.show),
+                     text("refusal: " + refusal))
+tile Next     = page(heading("Next page"),
+                     text("left home: " + left.show),
+                     link(to="/", text="home"))
+tile NotFound = page(heading("404 — not found"),
+                     link(to="/", text="home"))
 
-app NavigateOffOrigin
+app LeavingTheApp
     caps   = [nav.push]
-    routes = {"/" -> Home}
+    routes = {
+        "/"     -> Home,
+        "/next" -> Next,
+        "/404"  -> NotFound
+    }
     init   = []

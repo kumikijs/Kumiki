@@ -1,9 +1,10 @@
-# Feature: an HTTP effect with a `latest` policy, wired through ok/err reducers.
-# The request is a relative `/api/quote`, so a host serving the bundle next to a
-# real endpoint hits it directly. In the docs playground (a sandboxed srcdoc with
-# no network) a deterministic `http.get` provider serves the quote, so the
-# showcase demonstrates the SUCCESS path offline; the `.err` path stays
-# reachable against an unreachable endpoint.
+# Feature: an HTTP request, and a page for each state it can be in.
+#
+# `emit` starts the effect, and its result comes to the reducer of `.ok` or of `.err`. `decode` reads
+# the response as a `Quote`, and a response that is none is an `.err` too. With `policy=latest` a new
+# request replaces the one still on its way.
+#
+# The playground has no network, so it answers `/api/quote` itself.
 
 type Quote = {text: Text, author: Text}
 type Load  = Idle | Loading | Loaded(Quote) | Failed(Text)

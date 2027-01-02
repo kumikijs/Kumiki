@@ -120,7 +120,7 @@ describe("kumiki build ships only the runtime modules an app uses", () => {
   );
 
   it("the built input keeps its element across a bound-value change", SPAWN, async () => {
-    const root = await mountBuilt(build(feature("13-text-input-bind")).outDir);
+    const root = await mountBuilt(build(feature("133-typed-input-bind")).outDir);
     const input = root.querySelector("input") as HTMLInputElement;
     input.dataset.probe = "seeded";
     input.value = "ada";

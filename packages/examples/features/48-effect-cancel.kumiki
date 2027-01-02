@@ -1,9 +1,8 @@
-# Feature: `http.cancel` capability + `EffectId` captured at emit time.
-# `searchEffectId` records the id returned by `emit search(...)`. A click on
-# Cancel emits `cancel(searchEffectId)`, which the runtime maps to abort of the
-# in-flight fetch — surfacing `{status:0, message:"aborted"}` to the .err
-# reducer. Storing `EffectId.none` after cancel keeps a subsequent Cancel click
-# a safe no-op.
+# Feature: cancelling a request that is on its way.
+#
+# `emit` answers an `EffectId`, and an effect of `http.cancel` takes one and stops that request. The
+# request then ends in its `.err`, with the message "aborted". `EffectId.none` is the id of nothing,
+# so a Cancel with nothing to cancel does nothing.
 
 slot query           : Text     = ""
 slot result          : Text     = "idle"

@@ -1,36 +1,28 @@
-# Feature: a refinement predicate is a check the value must pass on its way
-# into the slot.
+# Feature: a refinement is checked on every write to the slot.
 #
-# Seven of the twelve predicates used to reach the runtime as `(_v) => true`,
-# and the standard library's refined nominals (`Email`, `Url`, `Uuid`) carried
-# no check at all — so `email := "not-an-email"` landed and `error(field=email)`
-# rendered nothing. This example drives each of those families from the reducer
-# side; `between`, `nonempty` and the `len-*` family were the three families
-# already enforced, and 63-reducer-batch-atomicity and 34-builtin-tiles cover
-# them.
+# A reducer that writes a value the predicate refuses is discarded whole, and the refusal is written
+# to `console.error`. A `bind` refuses the same value quietly, since a half-typed address is no
+# defect: the slot keeps the last value it took, the field keeps what was typed, and
+# `error(field=contact)` gives the predicate's message for it.
 #
-# Every button writes a value its predicate ACCEPTS the first time it is
-# clicked and one it REFUSES from then on. That shape is what lets both
-# verification tiers drive the same app: `smoke` clicks each button once and
-# treats any console.error as fatal, while the scenario beside this file clicks
-# twice and asserts the refusal (`errorIncludes`) — a rejection is reported,
-# not silent, and the batch is discarded whole.
+# Each button writes a value its predicate accepts the first time and one it refuses after that:
+# `kumiki smoke` presses each once and fails on an error, and the scenario beside this file presses
+# twice and expects the refusal.
 
-# The standard library's refined nominals. `contact` starts on a value its own
-# refinement rejects, which is legal and deliberate: it is what makes
-# `error(field=contact)` show a message on a pristine form.
+# The refined types of the standard library. A slot may start on a value its refinement refuses, as
+# an empty form does.
 slot contact : Email = ""
 slot site    : Url   = "https://kumiki.dev"
 slot token   : Uuid  = "3f2504e0-4f89-11d3-9a0c-0305e82c3301"
 
-# The predicates written inline, one per remaining family.
+# Predicates written in place.
 slot qty   : Int where positive                    = 1
 slot owed  : Int where negative                    = -1
 slot slug  : Text where regex("[a-z]+(-[a-z]+)*")  = "first-post"
 slot size  : Text where one-of("sm", "md", "lg")   = "md"
 
-# What was typed or pasted: text no predicate has seen. A literal a predicate refuses is not
-# written straight into a slot, since `check` reports it.
+# Text no predicate has seen yet. A literal one refuses, written straight into the slot, is an error
+# of `check`.
 slot typed : {contact: Text, site: Text, token: Text, slug: Text, size: Text} =
     {contact: "not-an-email", site: "kumiki.dev", token: "not-a-uuid", slug: "Not A Slug", size: "xl"}
 
@@ -65,10 +57,6 @@ tile OwedBtn    = button(text="owed",    onClick=setOwed)
 tile SlugBtn    = button(text="slug",    onClick=setSlug)
 tile SizeBtn    = button(text="size",    onClick=setSize)
 
-# The form path, which is the other half of the guarantee: `bind` checks the
-# same predicate and is deliberately quiet about a value it refuses (a
-# half-typed address is expected, not a defect), while `error` reads the
-# predicate off the slot and renders the message for it.
 tile ContactField = column(
                       label(text="Contact") {for: "contact"},
                       input(bind=contact, id="contact", placeholder="you@example.com"),
@@ -94,8 +82,7 @@ app RefinementValidation
     routes = {"/" -> App}
     init   = []
 
-# The reducer-test tier applies the same rule with no DOM in sight: a refused
-# write leaves every slot at its `given` value.
+# A refused write leaves every slot of a test at its `given` value.
 
 test contact-accepts-an-address =
     reducer-test setContact

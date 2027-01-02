@@ -1,18 +1,13 @@
-# Feature: an HTTP effect's `query` is sent as the URL's query
-# string.
+# Feature: the `query` of a request, sent as the query string of its URL.
 #
-# Each entry is URL-encoded and appended to `url`, after any query string the
-# url already carries. The value below has a space and an `&` in it, so the
-# request only reaches the fixture key when both are escaped:
+# Each entry is encoded and added to `url`, after any query the URL has already:
 #
 #   GET /search?x=1&q=a+b%26c&page=2
 #
-# `query` is a `Map(Text, Text)`, so the page number is written as its text. A
-# number there (`"page": page`) is E0201, and a request with no `url` is E0309.
+# `query` is a `Map(Text, Text)`, so the page number is written as its text. A number there
+# (`"page": page`) is E0201, and a request with no `url` is E0309.
 #
-# `smoke` makes that request through the real HTTP path against
-# `127-http-query-string.http.json`, which answers nothing else — a request
-# whose `query` was dropped (`GET /search?x=1`) has no fixture and fails the run.
+# The `.http.json` beside this file answers that URL alone, so `kumiki smoke` fails on any other.
 
 type Item = {name: Text}
 

@@ -4,7 +4,7 @@
       "label": "starts on the home page",
       "expect": {
         "noErrors": true,
-        "domIncludes": ["Home page", "left: 0", "refusal: -"]
+        "domIncludes": ["Home page", "left: 0", "refusal: -", "the docs", "next page"]
       }
     },
     {
@@ -36,6 +36,29 @@
       }
     },
     {
+      "label": "a link to a path of the app is routed, and leaves the page",
+      "do": {
+        "clickText": "next page"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "left": 1
+        },
+        "domIncludes": ["Next page", "left home: 1"]
+      }
+    },
+    {
+      "label": "and back again",
+      "do": {
+        "clickText": "home"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Home page", "left: 1"]
+      }
+    },
+    {
       "label": "with external, the document is handed to the browser: the router stays where it was, and nothing fails",
       "do": {
         "clickText": "Leave"
@@ -44,7 +67,7 @@
         "noErrors": true,
         "domIncludes": [
           "Home page",
-          "left: 0",
+          "left: 1",
           "refusal: Error: \"https://example.com\" is outside this app; add external: true to follow it"
         ]
       }

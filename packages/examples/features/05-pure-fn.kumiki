@@ -1,9 +1,7 @@
-# Feature: pure `fn` helpers.
-# A fn depends only on its arguments — it must not read slots (see errors E0305).
+# Feature: a `fn`, a named expression that the rest of the program calls.
 #
-# The return type is `Float` because `/` is: `c * 9 / 5` is 37.8 at 21°C, and
-# declaring `-> Int` used to compile and then render `69.8` from a function
-# that promised whole numbers.
+# It answers from its arguments alone: a `fn` that reads a slot is E0305, so the slot is handed in.
+# Its return type is held to what it answers. `/` is a `Float`, 37.8 at 21°C, so this one is too.
 
 slot celsius : Int = 20
 

@@ -1,5 +1,5 @@
-# Feature (language.md): the second bind of an effect's result is the input
-# the effect was emitted with, and has the type its `in=` declares.
+# Feature: the second bind of an effect's result is the input the effect was emitted with, and has
+# the type its `in=` declares.
 #
 #   on=saveNote.ok(_, $note)    $note is the whole Note
 #   $note.id                    the id latest-per-key($1.id) keys it by

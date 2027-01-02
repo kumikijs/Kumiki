@@ -1,7 +1,8 @@
-# Feature: IndexedDB persistence — store-scoped key/value, with clean failure
-# when the backend is unavailable (sandbox / unsupported environment). Mirrors
-# the storage feature's two-branch shape so the unavailable case stays visible
-# rather than silent.
+# Feature: IndexedDB, for more than `storage.*` holds: a database of named stores, each with its key
+# and its indexes, declared on the app.
+#
+# `indexed.read`, `indexed.write` and `indexed.delete` name the `store` and the `key`. A browser can
+# have no database to give, as in a private window, and each `.err` shows that.
 
 type Note = {id: Text, body: Text, createdAt: Time}
 

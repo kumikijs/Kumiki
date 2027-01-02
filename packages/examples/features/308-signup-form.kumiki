@@ -1,4 +1,4 @@
-# Feature: a form validated by its type (spec/forms.md).
+# Feature: a form validated by its type.
 #
 # The rules live on the record's fields. Each `input` binds a field, keeps a
 # value its refinement refuses out of the slot, and `error(field=…)` shows why;

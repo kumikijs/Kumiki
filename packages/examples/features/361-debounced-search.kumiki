@@ -1,5 +1,5 @@
 # Feature: a debounced search shows the answer to what was typed last, however
-# slow the answer to an earlier query is (http.md).
+# slow the answer to an earlier query is.
 #
 # `search` waits until nothing has been typed for 100ms, and then asks. Its
 # capability is `http.get`, which only reads, so a request that is still running

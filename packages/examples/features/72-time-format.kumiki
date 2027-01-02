@@ -1,42 +1,40 @@
-# Feature: `Time.format(pattern)` renders an instant the way the caller asked.
+# Feature: an instant (`Time`), a length of time (`Duration`), and the text of each.
 #
-# A `Time` is a millisecond number, and `format` is the only way to show one.
-# The pattern was ignored: whatever was written, the ISO date came back — so
-# "yyyy-MM-dd HH:mm" lost its time, and the date was the UTC one rather than
-# the reader's. `yyyy MM dd HH mm ss` are the fields; everything else in the
-# pattern is copied through, and the fields are the reader's local ones.
-#
-# The instant is parsed from a fixed string rather than taken from `Time.now`,
-# so what renders depends only on the formatter.
-#
-# Two things the pattern does NOT do: it has no escape, so a token inside a
-# word is still a token (`"summer dd"` renders `su05er 14`); and text that
-# names no instant is `None` rather than a date — the arm below renders it.
+# `now` is the present instant, and `Time.parse` reads one from text, `None` where the text names
+# none. `.plus` and `.minus` move an instant by a `Duration`, and `.diff` is the `Duration` between
+# two. `.format(pattern)` writes the fields `yyyy MM dd HH mm ss` in the reader's own time zone and
+# copies the rest. The pattern has no escape, so the `mm` in "summer" is the minutes.
 
-slot iso  : Text = "2026-08-14T21:05:09"
-slot junk : Text = "not a date"
+slot iso      : Text = "2026-08-14T21:05:09"
+slot junk     : Text = "not a date"
+slot deadline : Time = now.plus(Duration.h(1))
+slot added    : Int  = 0
 
-fn at(text: Text) -> Option(Time) = Time.parse(text)
-fn ymd(t: Time)  -> Text = t.format("yyyy-MM-dd")
-fn stamp(t: Time) -> Text = t.format("yyyy-MM-dd HH:mm")
-fn wordy(t: Time) -> Text = t.format("dd/MM/yyyy")
-fn junkDay(s: Text) -> Text = match at(s) with | Some(t) -> ymd(t) | None -> "none"
-# `mm` is a token wherever it appears, including inside `summer`.
-fn shown(s: Text) -> Text = match at(s) with | Some(t) -> t.format("summer dd") | None -> "?"
+reducer extend on=ui.click(ExtendBtn)
+    do= deadline := deadline.plus(Duration.h(1))
+        added    := added + 1
 
+fn written(text: Text, pattern: Text) -> Text
+   = match Time.parse(text) with
+       | Some(t) -> t.format(pattern)
+       | None    -> "none"
+fn hoursTo(from: Time, until: Time) -> Int = (until.diff(from).to-ms / 3600000).round
+
+tile ExtendBtn = button(text="+1 hour", onClick=extend)
 tile App = column(
-             match at(iso) with
-             | Some(t) -> column(
-                            text("ymd: " + ymd(t)),
-                            text("stamp: " + stamp(t)),
-                            text("wordy: " + wordy(t)),
-                            text("year: " + t.format("yyyy")),
-                            text("literal: " + t.format("[on] dd")))
-             | None -> text("unparsed"),
-             text("junk: " + junkDay(junk)),
-             text("literal: " + shown(iso)))
+             text("ymd: " + written(iso, "yyyy-MM-dd")),
+             text("stamp: " + written(iso, "yyyy-MM-dd HH:mm")),
+             text("wordy: " + written(iso, "dd/MM/yyyy")),
+             text("year: " + written(iso, "yyyy")),
+             text("literal: " + written(iso, "[on] dd")),
+             text("literal: " + written(iso, "summer dd")),
+             text("junk: " + written(junk, "yyyy-MM-dd")),
+             text("deadline: " + deadline.format("HH:mm")),
+             text("extended by " + added.show + "h, so " + hoursTo(now, deadline).show + "h from now"),
+             ExtendBtn)
+           {pad: "lg", gap: "sm"}
 
-app TimeFormat
+app TimeAndDuration
     caps   = []
     routes = {"/" -> App}
     init   = []

@@ -1,13 +1,20 @@
-# Feature: in-language `test` definitions (run with `kumiki test`).
-# A reducer-test checks a reducer's pure output; a tile-test checks rendered
-# structure. Tests are excluded from the production build.
+# Feature: tests written in the program. `kumiki test` runs them, and a build leaves them out.
+#
+# A `reducer-test` runs one reducer on the slots and the event of `given`, and compares the slots
+# `expect` names, the effects it emitted, or the panic it ended in. A `tile-test` draws one tile and
+# compares what it drew. `event` is the event the reducer runs on, and `check` holds it to that:
+# `type: app.error` in a test of `inc` is E0716, as a `target` other than `IncBtn` is. Either may be
+# left out.
 
 type ItemId = nominal Text where uuid
 type Item   = {id: ItemId, label: Text}
 
-slot count : Int = 0
-slot items : Map(ItemId, Item) = {}
-slot draft : Text = ""
+slot count  : Int = 0
+slot items  : Map(ItemId, Item) = {}
+slot draft  : Text = ""
+slot names  : List(Text) = ["Ada", "Grace"]
+slot at     : Int = 0
+slot shown  : Text = ""
 slot status : Text = ""
 
 effect persist cap=storage.write
@@ -18,22 +25,26 @@ effect persist cap=storage.write
 reducer inc on=ui.click(IncBtn) do= count := count + 1
 reducer dec on=ui.click(DecBtn) do= count := count - 1
 
-# Generates a fresh id, so its slot result + emitted effect arg cannot be
-# predicted literally — `<any-id>` / `<slots.X>` wildcards match them.
 reducer addItem on=ui.submit(AddForm) do=
     let id = ItemId.fresh()
     items[id] := {id, label=draft}
     emit persist(items)
     draft := ""
 
-# Effect-result reducer: drives off persist's `.err` outcome (mockable in a test).
 reducer persistFailed on=persist.err($e, _) do= status := $e
 
-tile IncBtn = button(text="+1", onClick=inc)
-tile DecBtn = button(text="-1", onClick=dec)
-tile AddForm = form(input(bind=draft, aria-label="New todo"))
+reducer greet   on=ui.click(GreetBtn) do= shown := names[at]
+reducer crashed on=app.error          do= status := "crashed: " + $event.message
+
+tile IncBtn   = button(text="+1", onClick=inc)
+tile DecBtn   = button(text="-1", onClick=dec)
+tile GreetBtn = button(text="Greet", onClick=greet)
+tile AddForm  = form(input(bind=draft, aria-label="New todo"))
 tile Greeting in=Text = heading("Hi, " + $1)
-tile App = column(heading("Count: " + count.show), row(DecBtn, IncBtn), AddForm) {pad: "lg", gap: "md"}
+
+tile Counter = column(heading("Count: " + count.show), row(DecBtn, IncBtn), AddForm)
+tile App     = column(Counter, GreetBtn, when(shown != "", Greeting(shown)), text(status))
+               {pad: "lg", gap: "md"}
 
 app TestsFeature
     caps   = [storage.write]
@@ -50,30 +61,20 @@ test dec-decrements =
         given  = {slots: {count: 5}, event: {type: ui.click, target: DecBtn}}
         expect = {slots: {count: 4}, effects: []}
 
-# The `expect` tile is lowered through the same pipeline as production tiles,
-# so naming the handlers here keeps `kumiki test` covering the handler-emission
-# path — a `tile-test` whose expect is handler-free exercises none of it.
-test app-renders-count =
-    tile-test App
-        given  = {slots: {count: 5}}
-        expect = column(heading("Count: 5"),
-                        row(button(text="-1", onClick=dec), button(text="+1", onClick=inc)),
-                        form(input()))
+# A reducer that reads its event gets what `event` holds beside the two.
+test crash-says-what-panicked =
+    reducer-test crashed
+        given  = {slots: {status: ""}, event: {type: app.error, message: "boom"}}
+        expect = {slots: {status: "crashed: boom"}, effects: []}
 
-# `given.in` is the tile's argument, so it has to agree with what the
-# target declares: `Greeting` declares `in=Text` and its test gives one, while
-# `App` declares no `in=` and the test above gives none. A wrong count is E0213
-# — the same code a tile call written with the wrong count gets — and a value
-# the declared type does not accept is E0201, as at any other call site.
-# Omitting it used to apply the tile to `undefined` and kill the runner with a
-# bare TypeError, taking the other tests in this file down with it.
-test greeting-renders-input =
-    tile-test Greeting
-        given  = {slots: {}, in: "Ada"}
-        expect = heading("Hi, Ada")
+# `panic` is a part of the message the reducer's panic has.
+test greet-past-the-end-panics =
+    reducer-test greet
+        given  = {slots: {names: ["Ada"], at: 1}, event: {type: ui.click, target: GreetBtn}}
+        expect = {panic: "out of range"}
 
-# Wildcards: `<any-id>` matches the generated key + id, `<slots.items>`
-# matches the slot value the effect was emitted with.
+# What a test cannot know beforehand it names: `<any-id>` is any id, and `<slots.items>` the slot as
+# the reducer left it.
 test add-creates-item =
     reducer-test addItem
         given  = {slots: {items: {}, draft: "Buy milk"}, event: {type: ui.submit, target: AddForm}}
@@ -82,8 +83,8 @@ test add-creates-item =
             effects: [persist(<slots.items>)]
         }
 
-# Effect mock: mock persist's result to err, drive the `.err` reducer, and
-# assert the status it set. The mocked effect is consumed (not in expect.effects).
+# A mock answers the effect, so the reducer of its result runs too, and the effect is no longer
+# among those emitted.
 test add-surfaces-persist-error =
     reducer-test addItem
         given  = {
@@ -93,10 +94,16 @@ test add-surfaces-persist-error =
         }
         expect = {slots: {status: "disk full"}, effects: []}
 
-# Property test: for any starting count (custom generator `between`),
-# inc-then-dec round-trips. `run-reducer` chains apply reducers to the state.
-test inc-dec-roundtrips =
-    property-test
-        for-all   = {count: Int where between(0, 50)}
-        given     = {slots: {count: count}, event: {type: ui.click, target: IncBtn}}
-        invariant = run-reducer(inc).run-reducer(dec).slots.count == count
+# The tile expected is drawn as the program's own are, handlers included.
+test counter-renders-count =
+    tile-test Counter
+        given  = {slots: {count: 5}}
+        expect = column(heading("Count: 5"),
+                        row(button(text="-1", onClick=dec), button(text="+1", onClick=inc)),
+                        form(input()))
+
+# `in` is the argument of a tile that declares one. Leaving it out is E0213, as a call without it is.
+test greeting-renders-input =
+    tile-test Greeting
+        given  = {slots: {}, in: "Ada"}
+        expect = heading("Hi, Ada")

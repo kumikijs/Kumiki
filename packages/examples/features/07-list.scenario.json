@@ -1,0 +1,34 @@
+{
+  "steps": [
+    {
+      "label": "each method answers a new list",
+      "expect": {
+        "noErrors": true,
+        "state": { "nums": [3, 1, 2] },
+        "domIncludes": [
+          "all: 3, 1, 2",
+          "doubled: 6, 2, 4",
+          "odd: 3, 1",
+          "sorted: 1, 2, 3",
+          "largest first: 3, 2, 1",
+          "first two: 3, 1",
+          "at 3: nothing",
+          "sum: 6, largest: 3"
+        ]
+      }
+    },
+    {
+      "label": "zip pairs the lists in order, and the pattern names both halves",
+      "expect": { "noErrors": true, "domIncludes": ["alpha=3", "beta=1", "gamma=2"] }
+    },
+    {
+      "label": "push writes a longer list, and every line follows it",
+      "do": { "clickText": "append" },
+      "expect": {
+        "noErrors": true,
+        "state": { "nums": [3, 1, 2, 4] },
+        "domIncludes": ["at 3: 4", "sum: 10, largest: 4"]
+      }
+    }
+  ]
+}

@@ -1,4 +1,5 @@
-# Feature: Set — toggle membership and test with .has.
+# Feature: a Set, whose members are in it or not. `.toggle` puts one in or takes it out, and `.has`
+# asks.
 
 type Tag = nominal Text where nonempty
 

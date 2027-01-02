@@ -1,5 +1,4 @@
-# Feature (lifecycle.md): under `--strict-a11y`, a control passes E0706 by each
-# of the ways it can be named.
+# Feature: under `--strict-a11y`, a control passes E0706 by each of the ways it can be named.
 #
 #   label(text="Email") {for: "email"}    a label that names its `id`
 #   input(bind=note, aria-label="Note")   its own `aria-label`

@@ -1,29 +1,17 @@
-# Feature: what a definition written in terms of itself looks like instead.
+# Feature: what to write in place of a definition that uses itself.
 #
-# A tile that expands into itself is E0005, a `fn` that calls itself is E0006,
-# a `type` that resolves to itself is E0009, and a slot whose initial value
-# reads a slot is E0304 (spec/errors.md). Each shape below is the accepted form
-# of one of those mistakes — the rejected forms used to crash the compiler, run
-# against the invariant, break the mounted app, or, for the type, be accepted
-# outright: it built and it ran, with the slot declared by it never checked
-# against anything.
+# A tile that draws itself is E0005, a `fn` that calls itself is E0006, a `type` that is only another
+# name for itself is E0009, and a slot whose first value reads a slot is E0304. None of them has an
+# end: no last tile, no last call, no body and no first value. Each part below is what such a
+# definition becomes.
 
 type Node = {label: Text, depth: Int}
 
-# E0009: `type Thread = Thread` — and the pair `type A = B` / `type B = A`, and
-# `type Alias(T) = T` with `type Thread = Alias(Thread)` — comes back to a name
-# already on the alias chain with no body ever reached, so it denotes nothing.
-# A type that names itself *through a record* is the accepted form and stays
-# legal: the record is where the chain stops. Comparing two of them terminates
-# because the relation is read over the types as written, not because their
-# values are finite — `type Node = {value: Int, next: Node}` has none at all
-# and is legal too. This is the one of the four shapes where the self-reference
-# is kept rather than replaced.
+# E0009 is `type Thread = Thread`, or two names that are each only the other. A type that names itself
+# inside a record is no such thing: the record is its body, so this one is legal as it stands.
 type Thread = {label: Text, replies: List(Thread)}
 
-# E0304: `slot total : Int = nodes.length` reads a slot. Derived values belong
-# in the fn layer — a slot read in an initial value is emitted as a lookup in
-# the live-value table, which does not exist yet while the slot table is built.
+# E0304 is `slot total : Int = nodes.length`. What follows from slots is a `fn`, as `deepest` is.
 slot nodes : List(Node) = [
     {label: "root",   depth: 0},
     {label: "child",  depth: 1},
@@ -39,16 +27,14 @@ slot thread : Thread = {
     ]
 }
 
-# E0006: `fn depthOf(n: Int) -> Int = if n <= 0 then 0 else depthOf(n - 1) + 1`
-# is direct recursion. Folding over the data terminates by construction, which
-# is what the invariant is protecting.
+# E0006 is `fn depthOf(n: Int) -> Int = if n <= 0 then 0 else depthOf(n - 1) + 1`. A `fold` goes over
+# what there is and ends with it.
 fn deepest(xs: List(Node)) -> Int = xs.fold(0, if $2.depth > $1 then $2.depth else $1)
 fn labelAt(xs: List(Node), i: Int) -> Text =
     xs.filter($1.depth == i).map($1.label).join(", ")
 
-# E0005: `tile Row = row(text("x"), Row)` expands into itself, and so does a
-# pair of tiles that name each other. Repetition over a collection is `for`,
-# which draws one child per element and stops.
+# E0005 is `tile Row = row(text("x"), Row)`, or two tiles that draw each other. `for` draws one child
+# for each element.
 tile NodeRow in=Node = row(
                          text($1.label),
                          text("depth " + $1.depth.show) {color: "muted"})
@@ -59,8 +45,7 @@ tile NextBtn = button(text="next", onClick=advance)
 reducer advance on=ui.click(NextBtn)
     do= picked := (picked + 1) % nodes.length
 
-# A `Thread` is drawn one level at a time, because the tile that drew it at
-# every depth would be E0005 and the `fn` that flattened it would be E0006.
+# So a `Thread` is drawn to a depth the program writes out, here one level of replies.
 tile ReplyRow in=Thread = text("- " + $1.label)
 
 tile App = column(

@@ -1,32 +1,21 @@
-# Feature: stable tile identity via `TileNode.key`.
-# `for id in ids Row(id) {key: id.show}` gives each Row a stable identity, so
-# the reconciler pairs children across renders by key and survives removal and
-# reorder without rebuilding the subtree — each Row's `<input>` keeps the text
-# the user typed into it, and keeps the same DOM element.
+# Feature: `key`, which says which row of a list is which.
 #
-# The rows share their column with a heading and the button row, which have no
-# key. Beside keyed siblings each of those is known by its place among the
-# children written there, so they too keep their elements when a row leaves.
+# `for id in ids Row(id) {key: id.show}` names each `Row` by its id, so a row keeps its elements, and
+# what was typed in its field, when one before it goes or the order changes. Without a key a row is
+# known by its place, and the text would stay at the place while the rows moved on.
+#
+# A tile beside the rows that has no key, as the heading, is known by its place among such tiles.
 
 slot ids : List(Int) = [1, 2, 3, 4]
 
-# Drop the head: `ids := [2,3,4]`. The keyed reconciler recognises that 2, 3
-# and 4 are the same instances as before and reuses their DOM elements —
-# including the `<input>` inside each Row, and whatever is typed in it.
 reducer dropHead on=ui.click(DropBtn)
     do= ids := ids.tail
 
-# Rotate: move the head to the end. The same rows remain, only their sibling
-# order changes — which is the other half of what keys buy. Under keyed
-# matching the inputs follow their rows instead of being reset by position, and
-# only the moved row is touched — a keyed reorder moves the minimum.
 reducer rotate on=ui.click(RotateBtn)
     do= match ids.head with
             | Some(h) -> ids := ids.tail.concat([h])
             | None    -> ()
 
-# Each input is addressable by its row id, so a test can type into one row and
-# then look for that same text after the list has changed shape.
 tile Row in=Int
     = row(text($1.show), input(placeholder="type here", id="row-" + $1.show))
       {gap: "sm"}

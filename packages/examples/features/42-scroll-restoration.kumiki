@@ -1,9 +1,7 @@
-# Feature: scroll restoration — tile-level opt-out + scroll-to effect.
+# Feature: where a page is scrolled to as it is entered.
 #
-# The Chat tile opts out of automatic scrollTo on entry by declaring
-# `scroll-restoration = false`; the runtime keeps the current scroll position
-# instead of jumping to the top. The Top tile demonstrates the standard
-# `scroll-to` effect which any reducer can emit.
+# A page starts at its top. One that declares `scroll-restoration = false`, as `Chat` does, leaves the
+# scroll where it is. `scroll-to` is an effect any reducer can emit, to go to a place of its own.
 
 slot pulses : Int = 0
 

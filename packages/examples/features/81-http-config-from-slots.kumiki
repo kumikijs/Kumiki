@@ -1,8 +1,8 @@
-# Feature: every value field of app.http reads a live slot, and every one of
-# them is evaluated per request. "Use backup" changes where the next request
-# goes; "Tighten" changes what it carries and how long it waits. Neither needs
-# a remount. `headers` is a Map(Text, Text) slot with one more entry added
-# per request, so both the slot and the value read into it follow the writes.
+# Feature: `app.http`, what every request of the app has in common.
+#
+# `base-url`, `headers`, `timeout` and `credentials` are expressions, evaluated for each request, so
+# a write to a slot they read holds from the next request on. "Use backup" changes where that one
+# goes, and "Tighten" what it carries and how long it waits.
 
 slot endpoint    : Text = "https://api.example.com"
 slot timeoutMs   : Int  = 5000

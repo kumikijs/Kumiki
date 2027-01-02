@@ -1,6 +1,5 @@
-# Feature (language.md): `ui.blur`, `ui.focus` and `ui.change` are the user's. A
-# render that takes the focused control off the page runs none of them, though a
-# browser fires `blur` on it as it goes.
+# Feature: `ui.blur`, `ui.focus` and `ui.change` are the user's. A render that takes the focused
+# control off the page runs none of them, though a browser fires `blur` on it as it goes.
 #
 # So a title edited in place is kept by Enter and by leaving the field, and Escape,
 # which only hides the field, keeps the title as it was: the field's removal does

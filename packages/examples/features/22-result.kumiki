@@ -1,5 +1,7 @@
-# Feature: Result — Ok / Err, constructed from a parse and matched in the view.
-# `Int.parse` returns Option(Int); we lift it into a Result with `match`.
+# Feature: a Result, a value or the reason there is none.
+#
+# `Int.parse` answers an `Option`, which says only that it failed. The `match` puts a reason in its
+# place, and the page shows one or the other.
 
 slot raw    : Text              = "42"
 slot parsed : Result(Int, Text) = Ok(42)

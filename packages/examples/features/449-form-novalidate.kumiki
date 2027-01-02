@@ -1,26 +1,36 @@
-# Feature (forms.md): `novalidate=true` on a form turns the browser's own
-# validation off, so the submit reaches the app and the page gives the answer.
+# Feature: what submits a form, and who checks it first.
 #
-# The input says `type="email"`. Under the browser's validation a submit of
-# "nobody" stops at a bubble and `send` never runs; without it `send` runs and
-# says what is wrong. The prop reads a slot, and the mounted form follows it.
+# A `<button>` in a form submits it unless it says otherwise, as HTML has it. So the button that
+# sends says `type="submit"`, and one that does anything else says `type="button"`.
+#
+# The input says `type="email"`, which the browser checks before it submits: "nobody" stops at a
+# bubble, and `send` never runs. `novalidate=true` turns that off, so the submit reaches the app and
+# the page gives the answer. The prop reads a slot, and the mounted form follows it.
 
 slot contact : Text = "nobody"
 slot strict  : Bool = false
 slot said    : Text = "(nothing)"
+slot submits : Int  = 0
 
-reducer send   on=ui.submit(Contact)  do= said := if contact.contains("@") then "sent to " + contact else contact + " is no address"
+reducer send   on=ui.submit(Contact)  do= submits := submits + 1
+                                          said := if contact.contains("@") then "sent to " + contact else contact + " is no address"
+reducer clear  on=ui.click(ClearBtn)  do= contact := ""
 reducer toggle on=ui.click(StrictBtn) do= strict := !strict
 
 tile StrictBtn = button(text=(if strict then "Let the app check" else "Let the browser check"), onClick=toggle)
+tile ClearBtn  = button(text="Clear", type="button", onClick=clear)
 tile Contact   = form(
     input(bind=contact, type="email", id="contact", aria-label="Email"),
-    button(text="Send", type="submit"),
+    row(button(text="Send", type="submit"), ClearBtn) {gap: "sm"},
     novalidate=!strict, auto-complete="off")
 
-tile App = column(Contact, StrictBtn, text("said: " + said)) {pad: "lg", gap: "md"}
+tile App = column(
+    Contact,
+    StrictBtn,
+    text("said: " + said),
+    text("submits: " + submits.show)) {pad: "lg", gap: "md"}
 
-app FormNovalidate
+app FormSubmit
     caps   = []
     routes = {"/" -> App}
     init   = []

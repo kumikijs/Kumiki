@@ -1,9 +1,8 @@
-# Feature (forms.md): a `bind=` target steps through an index the way
-# the left of `:=` does (language.md). `input(bind=rows[i].title)`
-# shows what the read `rows[i].title` shows and writes what
-# `rows[i].title := v` writes: the element at `i`, in a new List of the same
-# length. The index is read again on every render, as a read of it is, so
-# moving `i` moves each control bound through it to the row it now names.
+# Feature: a `bind=` target steps through an index the way the left of `:=` does.
+# `input(bind=rows[i].title)` shows what the read `rows[i].title` shows and writes what
+# `rows[i].title := v` writes: the element at `i`, in a new List of the same length. The index is
+# read again on every render, as a read of it is, so moving `i` moves each control bound through it
+# to the row it now names.
 #
 # A Map is bound by key. The `for` over `notes.keys` binds each entry where
 # it is shown, so every note is edited in place with no reducer.

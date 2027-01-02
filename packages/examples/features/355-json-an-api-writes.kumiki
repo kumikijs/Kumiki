@@ -1,5 +1,4 @@
-# Feature (http.md): `Decoder.Json(T)` reads the JSON an API writes, and
-# `Json(v)` sends it back the same way.
+# Feature: `Decoder.Json(T)` reads the JSON an API writes, and `Json(v)` sends it back the same way.
 #
 #   Option(Text)         null, or no field at all    ->  None
 #                        "Ann"                       ->  Some("Ann")
@@ -13,8 +12,7 @@
 # that carries a payload under `_tag`, which is how `storage.write` stores it, so
 # what an app has stored still reads.
 #
-# The fixture beside this file answers `GET /account` in those forms;
-# packages/tests/src/json-an-api-writes.test.ts reads what `PUT /account` sends.
+# The `.http.json` beside this file answers `GET /account` in those forms.
 
 type Role    = Admin | Member
 type Contact tag="type" = Email({address: Text})

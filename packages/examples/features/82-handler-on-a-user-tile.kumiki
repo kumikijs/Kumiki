@@ -1,9 +1,9 @@
-# Feature: a named argument on a user-tile call is a prop, not the tile's
-# input. `Btn(onClick=tap)` binds the handler to what `Btn` renders, and
-# `Row(onClick=tap, label)` still passes `label` as the tile's `$1`.
+# Feature: calling a tile of the program with a handler.
 #
-# `tap` is declared against `Other`, which the scenario never clicks — so the
-# taps it counts are the ones the two explicit wirings delivered.
+# `Btn(onClick=tap)` puts the handler on what `Btn` draws. An argument with a name is a prop and one
+# without is the tile's input, in either order: `Row(onClick=tap, label)` hands `label` to `$1`.
+#
+# `tap` runs on `Other`, so what it counts here comes from the two calls.
 
 slot taps  : Int  = 0
 slot label : Text = "row"

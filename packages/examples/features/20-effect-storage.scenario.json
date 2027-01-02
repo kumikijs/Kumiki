@@ -1,0 +1,108 @@
+{
+  "effects": {
+    "loadText": [
+      {
+        "outcome": "ok",
+        "value": {
+          "_tag": "Some",
+          "_0": "milk"
+        }
+      }
+    ],
+    "loadVisits": [
+      {
+        "outcome": "ok",
+        "value": {
+          "_tag": "Some",
+          "_0": 2
+        }
+      }
+    ],
+    "saveVisits": [
+      {
+        "outcome": "ok"
+      }
+    ],
+    "saveText": [
+      {
+        "outcome": "ok"
+      }
+    ],
+    "forgetText": [
+      {
+        "outcome": "ok"
+      }
+    ],
+    "clearAll": [
+      {
+        "outcome": "ok"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "label": "what was stored is read as the app starts, the count of this tab beside it",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "text": "milk",
+          "load": {
+            "_tag": "Ready"
+          }
+        },
+        "domIncludes": ["ready", "opened 3 time(s) in this tab"]
+      }
+    },
+    {
+      "label": "an edit is saved once the typing pauses",
+      "do": {
+        "fill": "textarea",
+        "value": "milk and eggs"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "text": "milk and eggs"
+        }
+      }
+    },
+    {
+      "do": {
+        "wait": 400
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "status": "saved"
+        },
+        "domIncludes": ["saved"]
+      }
+    },
+    {
+      "label": "a request with no value removes the key",
+      "do": {
+        "clickText": "Forget the note"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "text": "",
+          "status": "forgotten"
+        }
+      }
+    },
+    {
+      "label": "and an effect with no request clears the store",
+      "do": {
+        "clickText": "Clear everything stored"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "text": "",
+          "status": "cleared"
+        }
+      }
+    }
+  ]
+}

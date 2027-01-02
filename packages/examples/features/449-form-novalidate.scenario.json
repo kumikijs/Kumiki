@@ -1,18 +1,82 @@
 {
   "steps": [
     {
+      "label": "nothing has been sent yet",
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "submits": 0
+        },
+        "domIncludes": ["said: (nothing)", "submits: 0"]
+      }
+    },
+    {
       "label": "the app answers a submit of a value that is no address",
-      "do": { "submit": "#contact" },
-      "expect": { "noErrors": true, "domIncludes": ["said: nobody is no address"] }
+      "do": {
+        "submit": "#contact"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["said: nobody is no address"]
+      }
     },
     {
       "label": "and takes one that is",
-      "do": { "fill": "#contact", "value": "ada@example.com" },
-      "expect": { "noErrors": true, "state": { "contact": "ada@example.com" } }
+      "do": {
+        "fill": "#contact",
+        "value": "ada@example.com"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "contact": "ada@example.com"
+        }
+      }
     },
     {
-      "do": { "submit": "#contact" },
-      "expect": { "noErrors": true, "domIncludes": ["said: sent to ada@example.com"] }
+      "do": {
+        "submit": "#contact"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["said: sent to ada@example.com"]
+      }
+    },
+    {
+      "label": "a button of type \"button\" runs its own reducer and does not submit",
+      "do": {
+        "clickText": "Clear"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "contact": "",
+          "submits": 2
+        },
+        "domIncludes": ["submits: 2"]
+      }
+    },
+    {
+      "do": {
+        "fill": "#contact",
+        "value": "grace@example.com"
+      },
+      "expect": {
+        "noErrors": true
+      }
+    },
+    {
+      "label": "a button of type \"submit\" submits the form it sits in",
+      "do": {
+        "clickText": "Send"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "submits": 3
+        },
+        "domIncludes": ["said: sent to grace@example.com", "submits: 3"]
+      }
     }
   ]
 }

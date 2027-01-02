@@ -1,5 +1,4 @@
-# Feature (testing.md): a test's `mocks` names a standard effect as it names a
-# declared one.
+# Feature: a test's `mocks` names a standard effect as it names a declared one.
 #
 # `share` emits `toast` and `log`, which no program declares, and three reducers
 # run on what they answer. A test reaches those reducers by mocking the effects

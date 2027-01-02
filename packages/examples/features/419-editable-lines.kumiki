@@ -1,4 +1,4 @@
-# Feature (stdlib.md): an `editable` holds text, and a line break is part of it.
+# Feature: an `editable` holds text, and a line break is part of it.
 #
 # Enter in the note starts a line on the screen and in the slot, so the note reads the same
 # wherever it is shown next. What is pasted leaves its formatting behind.

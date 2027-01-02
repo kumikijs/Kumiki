@@ -1,0 +1,31 @@
+{
+  "steps": [
+    {
+      "label": "the app starts at / with its links rendered",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Home page", "the docs", "next page"]
+      }
+    },
+    {
+      "label": "a click on a link to another origin is left to the browser, not routed",
+      "do": {
+        "clickText": "the docs"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Home page"]
+      }
+    },
+    {
+      "label": "a link to a path of the app still routes",
+      "do": {
+        "clickText": "next page"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Next page"]
+      }
+    }
+  ]
+}

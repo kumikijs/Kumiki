@@ -1,16 +1,16 @@
-# Feature: an `input` bound to an `Int` / `Float` slot reads its text as a
-# number, and one bound to a `Time` slot with `type="date"` reads it as an
-# instant — the way `Int.parse` / `Float.parse` / `Time.parse` read text. Text
-# that spells no value of the type (`""`, `"1.5"` for an Int) is refused like a
-# refinement violation: the slot keeps its last value, the field keeps what was
-# typed, and `error(field=age)` says why — on a slot with no refinement too.
-# Before this, the field's string was written as-is, so `age + 1` rendered `51`.
+# Feature: `bind` ties an `input` to a slot. The field shows the slot, and typing writes it.
 #
-# The scenario's stored date is local midnight on America/Los_Angeles, the
-# zone packages/tests pins; `kumiki run` from another zone reports that step.
+# What is typed is text, and the slot takes it as its own type reads text: an `Int` or a `Float` slot
+# as a number, and a `Time` slot behind `type="date"` as an instant. Text that spells no such value,
+# `""` or `"1.5"` for an `Int`, leaves the slot as it was. The field keeps what was typed, and
+# `error(field=age)` says why.
+#
+# A date is local midnight, so the scenario's stored number is the one of America/Los_Angeles, the
+# zone the repository's tests run in.
 
 type Order = {qty: Int, note: Text}
 
+slot name  : Text  = ""
 slot age   : Int   = 0
 slot price : Float = 1.5
 slot order : Order = {qty: 1, note: ""}
@@ -21,6 +21,8 @@ tile NextDayBtn = button(text="next day") {id: "nextDay"}
 reducer nextDay on=ui.click(NextDayBtn) do= day := day.plus(Duration.h(24))
 
 tile App = column(
+    input(bind=name, placeholder="Your name", auto-focus=true, aria-label="Name"),
+    heading(if name == "" then "Hello, stranger" else "Hello, " + name),
     input(bind=age, type="number", id="age", aria-label="Age"),
     error(field=age),
     input(bind=price, type="number", id="price", aria-label="Price"),
@@ -31,8 +33,9 @@ tile App = column(
     text("double=" + (price * 2.0).show),
     text("qty+1=" + (order.qty + 1).show),
     text("day=" + day.format("yyyy-MM-dd")))
+  {pad: "lg", gap: "md"}
 
-app TypedInputBind
+app InputBind
     caps   = []
     routes = {"/" -> App}
     init   = []
