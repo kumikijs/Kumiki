@@ -42,8 +42,8 @@ test-expr ::= reducer-test | property-test | tile-test | episode-test
 | `tile-test` | `slots` `in` | 項目はなし。`tile` の式を書く |
 | `episode-test` | `given` はなし。ログを `load` で指定する | `slots-equal` `no-panics` `no-errors` |
 
-- 表に無い項目は [E0714](../errors/e07.md#e0714) です。
-- 項目の値の形が違うとき（`slots` がレコードでないなど）は [E0713](../errors/e07.md#e0713) です。
+- 表に無い項目は [E0714](../errors/tests.md#e0714) です。
+- 項目の値の形が違うとき（`slots` がレコードでないなど）は [E0713](../errors/tests.md#e0713) です。
 
 ## 8.1.2 `slot` の値 {#slots}
 
@@ -51,7 +51,7 @@ test-expr ::= reducer-test | property-test | tile-test | episode-test
 
 - `given` に書かなかった `slot` は、初期値です。ほかのテストの結果は引き継ぎません。
 - `expect` に書かなかった `slot` は、比較しません。
-- 値には式を書けます。`slot` の型と違う値は [E0201](../errors/e02.md#e0201)、存在しない `slot` は [E0103](../errors/e01.md#e0103) です。
+- 値には式を書けます。`slot` の型と違う値は [E0201](../errors/types.md#e0201)、存在しない `slot` は [E0103](../errors/expressions.md#e0103) です。
 - テストに書いた値が `slot` の[条件](../language/types.md#refinement)を満たすかは検査しません。
 
 ### 現在のルート {#route}
@@ -59,7 +59,7 @@ test-expr ::= reducer-test | property-test | tile-test | episode-test
 `slots` には、[現在のルート](../routing/routes.md#route) `route` も書けます。
 
 - `given` には、必要なフィールドだけを書きます。書かなかったフィールドは `{path: "/", pattern: "/", params: {}, query: {}, hash: None}` の値になります。
-- `expect` には、すべてのフィールドを書きます（[E0214](../errors/e02.md#e0214)）。
+- `expect` には、すべてのフィールドを書きます（[E0214](../errors/types.md#e0214)）。
 - [ルートのイベント](../routing/events.md)で使う `$route` も、同じ値です。
 
 ```kumiki fragment
@@ -112,9 +112,9 @@ test save-failed =
         expect = {slots: {status: "保存できません: disk full"}}
 ```
 
-- `type` や `target` が、`reducer` の `on=` と合わないときは [E0716](../errors/e07.md#e0716) です。
-- イベントが運ばない値は [E0108](../errors/e01.md#e0108)、型の違う値は [E0201](../errors/e02.md#e0201) です。
-- `name.ok` と `name.err` では、`reducer` の `on=` が名前を付けた値を省略できません（[E0214](../errors/e02.md#e0214)）。
+- `type` や `target` が、`reducer` の `on=` と合わないときは [E0716](../errors/tests.md#e0716) です。
+- イベントが運ばない値は [E0108](../errors/expressions.md#e0108)、型の違う値は [E0201](../errors/types.md#e0201) です。
+- `name.ok` と `name.err` では、`reducer` の `on=` が名前を付けた値を省略できません（[E0214](../errors/types.md#e0214)）。
 
 ## 8.1.4 値の比較 {#compare}
 

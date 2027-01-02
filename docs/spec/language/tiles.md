@@ -41,7 +41,7 @@ match-expr   ::= 'match' expr 'with' ('|' pattern '->' tile-expr)+
 | `sub-routes` | no | Routes that switch a part of the page ([Nested routes](../routing/nested.md)) |
 | `scroll-restoration` | no | `false` leaves the scroll position alone when this page is entered ([Scroll position](../routing/navigation.md#scroll)) |
 
-The clauses may be in any order. Writing one twice is [E0008](../errors/e00.md#e0008).
+The clauses may be in any order. Writing one twice is [E0008](../errors/program.md#e0008).
 
 ## 1.7.2 Calling Elements and Tiles {#call}
 
@@ -57,17 +57,17 @@ What is called decides which content it takes.
 
 | Called | Content | Anything else |
 |---|---|---|
-| a container (`column`, `row`, `card` and others) | any number of tiles | a value is [E0128](../errors/e01.md#e0128) |
-| an element that shows its content (`text`, `heading`, `link` and others) | one value | a tile is [E0236](../errors/e02.md#e0236), a second value [E0129](../errors/e01.md#e0129) |
-| any other element (`button`, `input`, `image` and others) | none | [E0129](../errors/e01.md#e0129) |
-| a tile with `in` | one value of the type of `in` | [E0201](../errors/e02.md#e0201), or [E0213](../errors/e02.md#e0213) for a wrong number of them |
-| a tile without `in` | none | [E0213](../errors/e02.md#e0213) |
+| a container (`column`, `row`, `card` and others) | any number of tiles | a value is [E0128](../errors/tiles.md#e0128) |
+| an element that shows its content (`text`, `heading`, `link` and others) | one value | a tile is [E0236](../errors/tiles.md#e0236), a second value [E0129](../errors/tiles.md#e0129) |
+| any other element (`button`, `input`, `image` and others) | none | [E0129](../errors/tiles.md#e0129) |
+| a tile with `in` | one value of the type of `in` | [E0201](../errors/types.md#e0201), or [E0213](../errors/expressions.md#e0213) for a wrong number of them |
+| a tile without `in` | none | [E0213](../errors/expressions.md#e0213) |
 
 The tables of [built-in elements](../stdlib/elements.md) say which of these an element is.
 
 Parentheses with nothing in them may be left out: `AddBtn` and `AddBtn()` are the same.
 
-A tile cannot show itself, directly or through other tiles ([E0005](../errors/e00.md#e0005)).
+A tile cannot show itself, directly or through other tiles ([E0005](../errors/tiles.md#e0005)).
 
 ## 1.7.3 Props {#props}
 
@@ -82,7 +82,7 @@ Props are named values that set the looks, the behavior and the data of an eleme
 | data | `todoId` | passed to a [`reducer`](./reducers.md#payload) as a value of the event |
 | telling the rows of a list apart | `key` | [`key`](../runtime/rendering.md#key) |
 
-A prop that the element does not use and no reducer reads is the warning [W0222](../errors/e02.md#w0222).
+A prop that the element does not use and no reducer reads is the warning [W0222](../errors/tiles.md#w0222).
 
 Props written where a tile of the program is called go to the outermost element the tile shows. They replace a prop of the same name there.
 
@@ -109,9 +109,9 @@ tile Picker   = column(
 reducer pick on=ui.click(PickBtn) do= picked := $event.value
 ```
 
-- Only the name of a reducer can be written, not a function or a statement. A name that is not a reducer is [E0102](../errors/e01.md#e0102).
+- Only the name of a reducer can be written, not a function or a statement. A name that is not a reducer is [E0102](../errors/reducers.md#e0102).
 - When several reducers take the same event, each runs once, [in the order they are written](./reducers.md#order).
-- A handler for an event the element never raises is the warning [W0213](../errors/e02.md#w0213).
+- A handler for an event the element never raises is the warning [W0213](../errors/tiles.md#w0213).
 
 ## 1.7.5 Taking a Value {#input}
 
@@ -130,7 +130,7 @@ tile TodoList = column(for id in todos.keys TodoRow(id) {key: id})
 ```
 
 - To pass several values, take a record: `tile Cell in={row: Int, col: Int} = text($1.row.show)` is called as `Cell({row: 1, col: 2})`.
-- `$1` in a tile without `in` is [E0103](../errors/e01.md#e0103).
+- `$1` in a tile without `in` is [E0103](../errors/expressions.md#e0103).
 
 ## 1.7.6 Conditions and Repetition {#control}
 
@@ -140,7 +140,7 @@ These expressions can stand wherever a tile can.
 |---|---|
 | `when(condition, tile)` | the tile, only while the condition is `true` |
 | `if condition then tile else tile` | one of the two. `else` cannot be left out |
-| `for x in xs tile` | the tile for each element of a `List` ([E0218](../errors/e02.md#e0218) for anything else) |
+| `for x in xs tile` | the tile for each element of a `List` ([E0218](../errors/expressions.md#e0218) for anything else) |
 | `match value with \| pattern -> tile` | the tile of the branch whose [pattern](./expressions.md#patterns) matches, or nothing when none does |
 
 ```kumiki fragment

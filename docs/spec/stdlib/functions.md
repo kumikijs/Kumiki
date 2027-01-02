@@ -50,7 +50,7 @@ tile AddBtn = button(text="Add")
 reducer add on=ui.click(AddBtn) do= todos[TodoId.fresh()] := "new item"
 ```
 
-`T` is `Text` or a type over it. Any other type is [E0802](../errors/e08.md#e0802).
+`T` is `Text` or a type over it. Any other type is [E0802](../errors/expressions.md#e0802).
 
 ## 2.4.4 Reading Text {#conversion}
 
@@ -75,8 +75,8 @@ What `T` is made of decides how the text is read.
 
 - A value that does not meet a [condition](../language/types.md#refinement) of the type is `None` too, as `Price.parse("-5")` is.
 - Blanks at the ends are not skipped. Call `trim` first where there may be some.
-- `text.parse-int` is `Int.parse(text)`, and `text.parse-float` is `Float.parse(text)`. For a type with a condition, use the `parse` of that type ([E0242](../errors/e02.md#e0242) otherwise).
-- Any other type, such as a record, is [E0802](../errors/e08.md#e0802).
+- `text.parse-int` is `Int.parse(text)`, and `text.parse-float` is `Float.parse(text)`. For a type with a condition, use the `parse` of that type ([E0242](../errors/types.md#e0242) otherwise).
+- Any other type, such as a record, is [E0802](../errors/expressions.md#e0802).
 
 ## 2.4.5 `fmt` {#fmt}
 
@@ -86,7 +86,7 @@ What `T` is made of decides how the text is read.
 fn summary(done: Int, all: Int) -> Text = fmt("{0} of {1} done", done, all)
 ```
 
-When the numbers of the template and the values do not match, the warning is [W0214](../errors/e02.md#w0214). A number without a value stays as it is written, such as `{2}`.
+When the numbers of the template and the values do not match, the warning is [W0214](../errors/expressions.md#w0214). A number without a value stays as it is written, such as `{2}`.
 
 ## 2.4.6 `panic` {#panic}
 

@@ -22,7 +22,7 @@ A capability is a kind of thing an app can do to the outside. Its name is writte
 | `media.camera` `media.microphone` | The camera, the microphone | [needs an implementation](#providers) |
 | `socket.connect` `socket.send` | WebSocket | [needs an implementation](#providers) |
 
-A capability that needs an implementation always fails until the page that shows the app [supplies one](#providers). An `effect` on it is the warning [W0230](../errors/e02.md#w0230).
+A capability that needs an implementation always fails until the page that shows the app [supplies one](#providers). An `effect` on it is the warning [W0230](../errors/effects.md#w0230).
 
 ## 2.9.2 Other Requests {#requests}
 
@@ -92,7 +92,7 @@ An operation that is not standard is registered as a capability of your own, in 
 | `name` | yes | A name of the form `group.action`, in small letters |
 | `description` | no | What it is |
 
-- A registered name can be written in `caps` and in the `cap` of an `effect`. One that is not registered is [E0302](../errors/e03.md#e0302).
+- A registered name can be written in `caps` and in the `cap` of an `effect`. One that is not registered is [E0302](../errors/effects.md#e0302).
 - When there is none next to the program, the directories above it are searched in turn, up to the one that holds a `package.json`. Only the first that is found is used.
 - List a standard capability that needs an implementation here too, once it has one. W0230 then goes away.
 

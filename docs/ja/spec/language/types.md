@@ -52,10 +52,10 @@ type Point = {x: Float, y: Float}
 slot origin : Point = {x: 0.0, y: 0.0}
 ```
 
-- 値を作るときは、すべてのフィールドを書きます。足りないと [E0214](../errors/e02.md#e0214)、余分なフィールドがあると [E0215](../errors/e02.md#e0215) です。
+- 値を作るときは、すべてのフィールドを書きます。足りないと [E0214](../errors/types.md#e0214)、余分なフィールドがあると [E0215](../errors/types.md#e0215) です。
 - 省略できるフィールドはありません。値が無い場合があるときは、型を [`Option(T)`](../stdlib/collections.md#option) にします。
-- 同じ名前のフィールドは 2 回書けません（[E0008](../errors/e00.md#e0008)）。
-- `_tag` という名前は使えません（[E0240](../errors/e02.md#e0240)）。
+- 同じ名前のフィールドは 2 回書けません（[E0008](../errors/program.md#e0008)）。
+- `_tag` という名前は使えません（[E0240](../errors/types.md#e0240)）。
 
 ## 1.3.3 ユニオン型 {#union}
 
@@ -78,7 +78,7 @@ fn label(s: LoadState) -> Text
 - どのバリアントかを調べ、中の値を取り出すには [`match`](./expressions.md#match) を使います。
 - バリアントの名前は大文字で始めます。
 - `Int | Text` と書くと、`Int` と `Text` という名前のバリアントになります。「整数か文字列」を表すには `Number(Int) | Word(Text)` のように名前を付けます。
-- 1 つのユニオン型に、同じ名前のバリアントは 2 回書けません（[E0008](../errors/e00.md#e0008)）。別のユニオン型となら、名前が重なってもかまいません。どちらの値になるかは、値を書いた場所の型で決まります。
+- 1 つのユニオン型に、同じ名前のバリアントは 2 回書けません（[E0008](../errors/program.md#e0008)）。別のユニオン型となら、名前が重なってもかまいません。どちらの値になるかは、値を書いた場所の型で決まります。
 
 ## 1.3.4 型引数 {#parameters}
 
@@ -90,7 +90,7 @@ type Page(T) = {items: List(T), total: Int}
 slot users : Page(Text) = {items: [], total: 0}
 ```
 
-- 渡す型の数は、宣言した引数の数と同じにします（[E0210](../errors/e02.md#e0210)）。
+- 渡す型の数は、宣言した引数の数と同じにします（[E0210](../errors/types.md#e0210)）。
 - 引数の名前は、定義の中で、同じ名前のほかの型より優先します。
 
 ## 1.3.5 `nominal` {#nominal}
@@ -111,9 +111,9 @@ fn author(id: PostId) -> UserId = id
 | 代入 | 可否 |
 |---|---|
 | `Text` を `UserId` へ、`UserId` を `Text` へ | できる |
-| `UserId` を `PostId` へ | できない（[E0201](../errors/e02.md#e0201)） |
+| `UserId` を `PostId` へ | できない（[E0201](../errors/types.md#e0201)） |
 | `type Admin = nominal UserId` のとき、`Admin` を `UserId` へ | できる |
-| `type Admin = nominal UserId` のとき、`UserId` を `Admin` へ | できない（[E0201](../errors/e02.md#e0201)） |
+| `type Admin = nominal UserId` のとき、`UserId` を `Admin` へ | できない（[E0201](../errors/types.md#e0201)） |
 
 `nominal Int` どうしの計算の結果は `Int` です。中身の型になった値は、別の `nominal` へ代入できます。
 
@@ -151,18 +151,18 @@ type Signup   = {name: Username, email: Text where email}
 
 - `where` を続けて書くと、すべての条件を満たす値だけを受け付けます。
 - 条件は、レコードのフィールドや、リスト・`Option`・バリアントの中の型にも付けられます。
-- 型に合わない条件、満たす値が無い条件（`len-lt(0)`）、正しくない正規表現は [E0804](../errors/e08.md#e0804) です。
+- 型に合わない条件、満たす値が無い条件（`len-lt(0)`）、正しくない正規表現は [E0804](../errors/types.md#e0804) です。
 
 条件は、`reducer` が `slot` に書き込むときに、実行時に検査します。満たさない値を書こうとすると、その `reducer` の変更はすべて取り消されます（[書き込みの確定](./reducers.md#commit)）。入力欄の値については、[入力の検証](../forms/validation.md)を参照してください。
 
 条件は代入の可否には影響しません。`Int` の値は `Percent` の `slot` に書く式として型検査を通り、範囲は実行時に検査されます。次の 2 つは例外です。
 
-- 条件を満たさないリテラルを `slot` に書く文は、コンパイル時に [E0247](../errors/e02.md#e0247) になります。
+- 条件を満たさないリテラルを `slot` に書く文は、コンパイル時に [E0247](../errors/types.md#e0247) になります。
 - `slot` の初期値は検査しません。`slot name : Text where nonempty = ""` のように、未入力の状態から始められます。
 
 ## 1.3.7 代入できる型 {#assignability}
 
-値は、書いた場所が求める型と同じか、次の規則で代入できる型でなければなりません。合わないと [E0201](../errors/e02.md#e0201) です。
+値は、書いた場所が求める型と同じか、次の規則で代入できる型でなければなりません。合わないと [E0201](../errors/types.md#e0201) です。
 
 | 値の型 | 代入できる型 |
 |---|---|
@@ -185,11 +185,11 @@ type Signup   = {name: Username, email: Text where email}
 type Tree = {label: Text, children: List(Tree)}
 ```
 
-`type A = A` のように、中身が決まらない定義は [E0009](../errors/e00.md#e0009) です。
+`type A = A` のように、中身が決まらない定義は [E0009](../errors/types.md#e0009) です。
 
 ## 1.3.9 定義できない名前 {#reserved-names}
 
-次の名前の型は、プログラムでは定義できません（[E0231](../errors/e02.md#e0231)）。
+次の名前の型は、プログラムでは定義できません（[E0231](../errors/types.md#e0231)）。
 
 | 種類 | 名前 |
 |---|---|

@@ -38,7 +38,7 @@ app Todos
 | `route.leave("パターン")` | そのルートから離れる直前 |
 | `route.error("パターン")` | そのルートの表示中にパニックが起きたとき（[ルートのエラー](../lifecycle/errors.md#route-error)） |
 
-- 引数には、`routes` か [`sub-routes`](./nested.md) に `->` で書いたパターンを、同じ文字列で書きます。無いパターンは [E0228](../errors/e02.md#e0228) です。実際のパスや、`"/*"` で「すべてのルート」を表すことはできません。
+- 引数には、`routes` か [`sub-routes`](./nested.md) に `->` で書いたパターンを、同じ文字列で書きます。無いパターンは [E0228](../errors/routes.md#e0228) です。実際のパスや、`"/*"` で「すべてのルート」を表すことはできません。
 - `reducer` の中では、`$route` でルートを読めます。型は [`route`](./routes.md#route) と同じです。`route.enter` では入ったルート、`route.leave` では離れるルートの値です。
 
 ## 3.3.1 起きる順序 {#order}

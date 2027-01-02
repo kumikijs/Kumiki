@@ -24,8 +24,8 @@ tile Compose = column(
 
 They are the places that the left side of an [assignment](../language/reducers.md#assignment) takes.
 
-- A value such as the variable of a `for` or the argument `$1` of a `tile` cannot be a target ([E0229](../errors/e02.md#e0229)). To edit the rows of a list, write the place from the `slot` by the key of a `Map`.
-- A call of a method in the place makes it no target ([E0602](../errors/e06.md#e0602)).
+- A value such as the variable of a `for` or the argument `$1` of a `tile` cannot be a target ([E0229](../errors/forms.md#e0229)). To edit the rows of a list, write the place from the `slot` by the key of a `Map`.
+- A call of a method in the place makes it no target ([E0602](../errors/reducers.md#e0602)).
 - When `items[i]` has no element, the app [panics](../lifecycle/errors.md#panic), as it does for a read.
 
 ```kumiki fragment
@@ -57,8 +57,8 @@ tile Todos = column(
 | `number` | yes | yes | no |
 | `date`, `datetime-local` | yes | no | yes |
 
-- Another type is [E0226](../errors/e02.md#e0226), or [E0201](../errors/e02.md#e0201) on a `check`, `switch`, `radio` or `select`.
-- On an element that takes no `bind`, or on the call of a `tile`, it is [E0243](../errors/e02.md#e0243). When a `tile` wraps the element, write `bind` on the element in its body.
+- Another type is [E0226](../errors/forms.md#e0226), or [E0201](../errors/types.md#e0201) on a `check`, `switch`, `radio` or `select`.
+- On an element that takes no `bind`, or on the call of a `tile`, it is [E0243](../errors/forms.md#e0243). When a `tile` wraps the element, write `bind` on the element in its body.
 - An `Option` cannot be tied as a whole. Show the element only while there is a value, and tie it with `.get`.
 
 ## 5.1.3 Refused Values {#refused}
@@ -100,4 +100,4 @@ reducer pick
 | `input`, `textarea` | `value` | after every input with a `reducer` on `ui.input`, and otherwise when the field is left |
 | `editable` | `text` | the same |
 
-A `value` beside a `bind` (for a `radio`, a `selected`) is not used ([W0216](../errors/e02.md#w0216)).
+A `value` beside a `bind` (for a `radio`, a `selected`) is not used ([W0216](../errors/forms.md#w0216)).

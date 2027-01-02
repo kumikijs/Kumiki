@@ -68,12 +68,12 @@ emitted      ::= identifier ('(' expr? ')')?
 | `save(todos)` | その値を渡した `save` の発行 |
 | `reload()` | `in=Unit` の `effect` の発行 |
 
-- 存在しない `effect` は [E0104](../errors/e01.md#e0104) です。
-- `5` のように `effect` の名前でないものは [E0713](../errors/e07.md#e0713) です。
+- 存在しない `effect` は [E0104](../errors/effects.md#e0104) です。
+- `5` のように `effect` の名前でないものは [E0713](../errors/tests.md#e0713) です。
 
 ## 8.2.3 ワイルドカード {#wildcards}
 
-ワイルドカードは、テストを書く時点では決まらない値の代わりに書きます。書けるのは、`reducer-test` の `expect` の中だけです（[E0109](../errors/e01.md#e0109)）。
+ワイルドカードは、テストを書く時点では決まらない値の代わりに書きます。書けるのは、`reducer-test` の `expect` の中だけです（[E0109](../errors/tests.md#e0109)）。
 
 | 書き方 | 一致するもの |
 |---|---|
@@ -100,8 +100,8 @@ test pick-from-empty =
         expect = {panic: "out of range"}
 ```
 
-- 空の文字列は [E0718](../errors/e07.md#e0718) です。
-- `mocks` が無いテストでは、`slots` と `effects` を `panic` と一緒に書けません（[E0717](../errors/e07.md#e0717)）。
+- 空の文字列は [E0718](../errors/tests.md#e0718) です。
+- `mocks` が無いテストでは、`slots` と `effects` を `panic` と一緒に書けません（[E0717](../errors/tests.md#e0717)）。
 - `panic` を書いていないテストで `reducer` がパニックを起こすと、テストは失敗します。
 
 ## 8.2.5 `given.mocks` {#mocks}
@@ -139,8 +139,8 @@ test load-fills-users =
 | `err(エラー)` | 失敗する |
 | `delay(300, ok(値))` | `ok(値)` と同じ。テストは待たない |
 
-- 名前には、プログラムの `effect` か[標準の `effect`](../stdlib/effects.md) を書きます（[E0104](../errors/e01.md#e0104)）。
-- 値の型は、`effect` の `out=` に合わせます（[E0201](../errors/e02.md#e0201)）。
+- 名前には、プログラムの `effect` か[標準の `effect`](../stdlib/effects.md) を書きます（[E0104](../errors/effects.md#e0104)）。
+- 値の型は、`effect` の `out=` に合わせます（[E0201](../errors/types.md#e0201)）。
 - `mocks` に書いた `effect` は、`expect.effects` に含めません。そこで比べるのは、`mocks` に無い `effect` だけです。
 - `err` を受け取る `reducer` が無いと、テストは失敗します。[`app.http`](../http/configuration.md) でそのステータスに指定した `reducer` も、結果を受け取ります。
 - `reducer` の実行が 10000 回を超えて続くと、テストは失敗します。

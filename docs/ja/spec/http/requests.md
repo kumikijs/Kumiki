@@ -62,9 +62,9 @@ app Todos
 | `decode` | `Decoder` | 任意 | [応答の読み方](#decode) |
 
 - `params` と `query` の値は、URL 用にエンコードされます。`params` の値は、`/` や `?` を含んでいても 1 つの区間に収まります。
-- `{名前}` に対応する値が `params` に無いと、置き換えずに送ります。リテラルで書いたときは [W0223](../errors/e02.md#w0223) が出ます。
+- `{名前}` に対応する値が `params` に無いと、置き換えずに送ります。リテラルで書いたときは [W0223](../errors/routes.md#w0223) が出ます。
 - `..` で始まりより上に出る URL と、`params` の値が `.` か `..` になる URL は送りません。`status` が 0 の `.err` になります。
-- 名前は引用符で囲みます。`headers: {Content-Type: "text/csv"}` はレコードになるので、[E0201](../errors/e02.md#e0201) です。
+- 名前は引用符で囲みます。`headers: {Content-Type: "text/csv"}` はレコードになるので、[E0201](../errors/types.md#e0201) です。
 - 制限時間や Cookie の送り方は、[アプリ全体の設定](./configuration.md)で決めます。
 
 ## 6.1.2 送る内容 {#body}
@@ -94,7 +94,7 @@ app Todos
 | `Decoder.Bytes` | `Bytes` |
 | `Decoder.None` | `Unit`。本文を読まない |
 
-- 読んだ値の型は、`out` の `Result(T, HttpError)` の `T` と同じでなければなりません（[E0310](../errors/e03.md#e0310)）。
+- 読んだ値の型は、`out` の `Result(T, HttpError)` の `T` と同じでなければなりません（[E0310](../errors/effects.md#e0310)）。
 - `decode` を省略すると、JSON として読み、型を確かめずに渡します。
 - 本文の無い応答（204 など）には、`Decoder.None` を使います。
 

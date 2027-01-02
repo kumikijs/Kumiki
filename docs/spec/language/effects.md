@@ -43,16 +43,16 @@ duration   ::= int ('ms' | 's' | 'm')
 
 | Clause | Required | Meaning |
 |---|---|---|
-| `cap` | yes | The [capability](../stdlib/capabilities.md) it uses, which [`caps`](./app.md#caps) of the `app` lists too ([E0301](../errors/e03.md#e0301) otherwise) |
+| `cap` | yes | The [capability](../stdlib/capabilities.md) it uses, which [`caps`](./app.md#caps) of the `app` lists too ([E0301](../errors/effects.md#e0301) otherwise) |
 | `in` | yes | The type of the value passed to `emit`; `Unit` when none is |
 | `out` | yes | The type of the result. Each capability allows certain types ([Results](#result)) |
 | `map-request` | no | An expression that builds the actual request from the value passed ([`map-request`](#map-request)) |
 | `policy` | no | What happens when it is emitted again ([`policy`](#policy)) |
 | `retry` | no | How a failed request is sent again ([`retry`](#retry)) |
 
-The clauses may be in any order. Writing one twice is [E0008](../errors/e00.md#e0008).
+The clauses may be in any order. Writing one twice is [E0008](../errors/program.md#e0008).
 
-An effect cannot have the name of a [standard effect](../stdlib/effects.md): `navigate`, `navigate-replace`, `navigate-back`, `scroll-to`, `toast`, `confirm` or `log` ([E0234](../errors/e02.md#e0234)).
+An effect cannot have the name of a [standard effect](../stdlib/effects.md): `navigate`, `navigate-replace`, `navigate-back`, `scroll-to`, `toast`, `confirm` or `log` ([E0234](../errors/effects.md#e0234)).
 
 ## 1.5.2 Results {#result}
 
@@ -67,9 +67,9 @@ Each emitted request raises exactly one of these events.
 
 | `cap` | Type to write in `out` | Type of `$value` | Type of `$error` |
 |---|---|---|---|
-| `http.get` `http.post` `http.put` `http.patch` `http.delete` | `Result(T, HttpError)` ([E0307](../errors/e03.md#e0307) otherwise) | `T` | [`HttpError`](../http/requests.md#http-error) |
-| `storage.*` `session.*` `indexed.*` | `Result(T, Text)` ([E0306](../errors/e03.md#e0306) otherwise) | `T` | `Text` |
-| `http.cancel` | `Unit` ([E0303](../errors/e03.md#e0303) otherwise) | — | — |
+| `http.get` `http.post` `http.put` `http.patch` `http.delete` | `Result(T, HttpError)` ([E0307](../errors/effects.md#e0307) otherwise) | `T` | [`HttpError`](../http/requests.md#http-error) |
+| `storage.*` `session.*` `indexed.*` | `Result(T, Text)` ([E0306](../errors/effects.md#e0306) otherwise) | `T` | `Text` |
+| `http.cancel` | `Unit` ([E0303](../errors/effects.md#e0303) otherwise) | — | — |
 | [Any other capability](../stdlib/capabilities.md) | `Result(T, E)` | `T` | what the host's implementation answers |
 
 When no `reducer` takes the `.err` of an effect, its failure is written to the console as an error, and fails a check such as `kumiki smoke`. For a failure that can be ignored, write a `reducer` that does nothing.
@@ -78,9 +78,9 @@ When no `reducer` takes the `.err` of an effect, its failure is written to the c
 
 `map-request` is an expression that makes the request the capability takes from the value of `in`. In it, `$1` is the value passed to `emit`.
 
-- Each capability takes certain fields, defined in [HTTP requests](../http/requests.md#request), [Storage requests](../http/storage.md#requests) and [Other requests](../stdlib/capabilities.md#requests). A field it does not take is [E0215](../errors/e02.md#e0215), and a needed one that is missing is [E0309](../errors/e03.md#e0309).
+- Each capability takes certain fields, defined in [HTTP requests](../http/requests.md#request), [Storage requests](../http/storage.md#requests) and [Other requests](../stdlib/capabilities.md#requests). A field it does not take is [E0215](../errors/types.md#e0215), and a needed one that is missing is [E0309](../errors/effects.md#e0309).
 - It may read a `slot` and call a `fn`.
-- With `in=Unit` there is no `$1` ([E0103](../errors/e01.md#e0103)).
+- With `in=Unit` there is no `$1` ([E0103](../errors/expressions.md#e0103)).
 - Without a `map-request`, the value of `in` is the request.
 
 ## 1.5.4 `policy` {#policy}
@@ -110,7 +110,7 @@ effect load-avatar
     map-request = {url: "/avatars/" + $1.user.show, decode: Decoder.Bytes}
 ```
 
-The type of the expression may not contain a `Float`, a `File`, a `Set` or a `Decoder` ([E0233](../errors/e02.md#e0233)).
+The type of the expression may not contain a `Float`, a `File`, a `Set` or a `Decoder` ([E0233](../errors/effects.md#e0233)).
 
 As the app stops:
 

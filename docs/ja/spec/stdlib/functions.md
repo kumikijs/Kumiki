@@ -50,7 +50,7 @@ tile AddBtn = button(text="追加")
 reducer add on=ui.click(AddBtn) do= todos[TodoId.fresh()] := "新しい項目"
 ```
 
-型は、`Text` か、中身が `Text` の型です。ほかの型では [E0802](../errors/e08.md#e0802) です。
+型は、`Text` か、中身が `Text` の型です。ほかの型では [E0802](../errors/expressions.md#e0802) です。
 
 ## 2.4.4 文字列から値へ {#conversion}
 
@@ -75,8 +75,8 @@ fn to-price(text: Text) -> Option(Price) = Price.parse(text.trim)
 
 - 型の[条件](../language/types.md#refinement)を満たさない値も `None` です。`Price.parse("-5")` は `None` です。
 - 前後の空白は読みません。空白がありうるときは、先に `trim` を呼びます。
-- `text.parse-int` は `Int.parse(text)`、`text.parse-float` は `Float.parse(text)` と同じです。条件の付いた型へは、その型の `parse` を使います（使わないと [E0242](../errors/e02.md#e0242)）。
-- レコードなど、ほかの型では [E0802](../errors/e08.md#e0802) です。
+- `text.parse-int` は `Int.parse(text)`、`text.parse-float` は `Float.parse(text)` と同じです。条件の付いた型へは、その型の `parse` を使います（使わないと [E0242](../errors/types.md#e0242)）。
+- レコードなど、ほかの型では [E0802](../errors/expressions.md#e0802) です。
 
 ## 2.4.5 `fmt` {#fmt}
 
@@ -86,7 +86,7 @@ fn to-price(text: Text) -> Option(Price) = Price.parse(text.trim)
 fn summary(done: Int, all: Int) -> Text = fmt("{1} 件のうち {0} 件が完了", done, all)
 ```
 
-`template` の番号と値の数が合わないときは、警告 [W0214](../errors/e02.md#w0214) が出ます。値の無い番号は、`{2}` のようにそのまま残ります。
+`template` の番号と値の数が合わないときは、警告 [W0214](../errors/expressions.md#w0214) が出ます。値の無い番号は、`{2}` のようにそのまま残ります。
 
 ## 2.4.6 `panic` {#panic}
 

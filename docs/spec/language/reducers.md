@@ -76,9 +76,9 @@ A `ui.*` event names the `tile` it is about.
 | `ui.click(_)` | nothing. For a reducer that only an [event handler](./tiles.md#handlers) or a [`confirm`](../stdlib/effects.md#confirm) runs |
 
 - Only the name of a `tile` the program defines can be written. For a [built-in element](../stdlib/elements.md) such as `button` or `form`, define a tile: `tile SaveBtn = button(text="Save")`.
-- A name that is not defined is [E0211](../errors/e02.md#e0211).
+- A name that is not defined is [E0211](../errors/reducers.md#e0211).
 - A tile that holds others takes the event of every element inside it, whether or not that element is defined as a tile of its own.
-- When nothing in the tile raises the event, the warning is [W0212](../errors/e02.md#w0212).
+- When nothing in the tile raises the event, the warning is [W0212](../errors/reducers.md#w0212).
 
 ## 1.6.3 Values of an Event {#payload}
 
@@ -105,14 +105,14 @@ reducer delete
     do= todos := todos.remove($event.todoId)
 ```
 
-Reading a name the event does not carry is [E0245](../errors/e02.md#e0245) for `$event` and `$el`, and [E0119](../errors/e01.md#e0119) for `$route`.
+Reading a name the event does not carry is [E0245](../errors/reducers.md#e0245) for `$event` and `$el`, and [E0119](../errors/routes.md#e0119) for `$route`.
 
 The names in the parentheses of `name.ok(…)` follow these rules.
 
-- A name starts with a lowercase letter or a `$`. A capital letter is [E0130](../errors/e01.md#e0130).
+- A name starts with a lowercase letter or a `$`. A capital letter is [E0130](../errors/expressions.md#e0130).
 - `_` stands for a value that is not read. The names at the end may be left out.
-- A name cannot be written twice ([E0123](../errors/e01.md#e0123)).
-- `$el`, `$event` and `$route` cannot be used ([E0121](../errors/e01.md#e0121)).
+- A name cannot be written twice ([E0123](../errors/reducers.md#e0123)).
+- `$el`, `$event` and `$route` cannot be used ([E0121](../errors/reducers.md#e0121)).
 
 ## 1.6.4 Statements {#statements}
 
@@ -125,7 +125,7 @@ Statements run from top to bottom. A newline or a `;` separates them.
 | `let id = TodoId.fresh()` | Names a value for the statements after it |
 | `if c then … else …` | Branches on a condition. `else` may be left out |
 | `match v with \| A(x) -> … \| B -> …` | Branches on a variant. Does nothing when no branch matches |
-| `for id in ids { … }` | Repeats for each element of a `List` ([E0218](../errors/e02.md#e0218) for anything else) |
+| `for id in ids { … }` | Repeats for each element of a `List` ([E0218](../errors/expressions.md#e0218) for anything else) |
 | `stop-timer(tick)` | Stops a named [timer](../lifecycle/events.md#timer) |
 | `panic("…")` | Raises a [panic](../lifecycle/errors.md#panic) |
 | `()` | Does nothing |
@@ -167,13 +167,13 @@ The left side of `:=` is the name of a `slot`, or a path that starts at one. A p
 | `items[0]`, `items[0].done` | the element of a `List` at a position counted from 0 | [panics](../lifecycle/errors.md#panic) |
 | `editor.get`, `editor.get.title` | the value in the `Some` of an `Option` or the `Ok` of a `Result` | does nothing |
 
-- The right side must be [assignable](./types.md#assignability) to the type of the place ([E0201](../errors/e02.md#e0201)).
-- Only a slot can be written ([E0103](../errors/e01.md#e0103)), not a name from a `let` or a `match`.
-- What is not a place, such as a method, a member of a `Set` or a character of a text, cannot be written ([E0602](../errors/e06.md#e0602)). A `Set` is written whole: `tags := tags.add("a")`.
+- The right side must be [assignable](./types.md#assignability) to the type of the place ([E0201](../errors/types.md#e0201)).
+- Only a slot can be written ([E0103](../errors/expressions.md#e0103)), not a name from a `let` or a `match`.
+- What is not a place, such as a method, a member of a `Set` or a character of a text, cannot be written ([E0602](../errors/reducers.md#e0602)). A `Set` is written whole: `tags := tags.add("a")`.
 
 ### One Write per Place {#single-write}
 
-A reducer writes each path at most once ([E0601](../errors/e06.md#e0601)).
+A reducer writes each path at most once ([E0601](../errors/reducers.md#e0601)).
 
 | Example | Allowed |
 |---|---|
@@ -203,7 +203,7 @@ reducer add
 
 `emit` emits an `effect`. Its argument is the value of the effect's `in`.
 
-- An effect with `in=Unit` is emitted without an argument: `emit logout()`. A wrong number of arguments is [E0213](../errors/e02.md#e0213), and a wrong type [E0202](../errors/e02.md#e0202).
+- An effect with `in=Unit` is emitted without an argument: `emit logout()`. A wrong number of arguments is [E0213](../errors/expressions.md#e0213), and a wrong type [E0202](../errors/types.md#e0202).
 - The effect starts after the reducer has run and its changes are committed. Its result arrives as another event.
 - `emit` is an expression too. Its value is an [`EffectId`](./effects.md#cancel), which stands for the request it started.
 

@@ -48,11 +48,11 @@ Only a `reducer` changes state. A program that breaks this table does not compil
 
 | Definition | Reads a `slot` | Writes a `slot` | Emits an `effect` |
 |---|---|---|---|
-| The initial value of a `slot` | no ([E0304](../errors/e03.md#e0304)) | no | no |
+| The initial value of a `slot` | no ([E0304](../errors/reducers.md#e0304)) | no | no |
 | `effect` | yes | no | no |
 | `reducer` | yes | yes | yes |
 | `tile` | yes | no | no |
-| `fn` | no ([E0305](../errors/e03.md#e0305)) | no | no |
+| `fn` | no ([E0305](../errors/expressions.md#e0305)) | no | no |
 | `init` of `app` | yes (the initial value) | no | yes (as the app starts) |
 
 ## 1.1.3 Unique Names {#uniqueness}
@@ -61,8 +61,8 @@ A name is unique within its kind. A `slot` named `user` and a `fn` named `user` 
 
 | Rule | When it is broken |
 |---|---|
-| A kind has at most one definition of a name | [E0007](../errors/e00.md#e0007) |
-| A program has exactly one `app` | [E0003](../errors/e00.md#e0003) with none, [E0004](../errors/e00.md#e0004) with two or more |
+| A kind has at most one definition of a name | [E0007](../errors/program.md#e0007) |
+| A program has exactly one `app` | [E0003](../errors/program.md#e0003) with none, [E0004](../errors/program.md#e0004) with two or more |
 
 ## 1.1.4 The Files of a Program {#files}
 

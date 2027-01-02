@@ -43,8 +43,8 @@ A prop is written with the name of a token as a text. The name is looked up in t
 
 - A text that names no token is a CSS value, such as `bg: "#fff"` or `pad: "1rem"`.
 - A number in a prop that takes a length is in px.
-- A text that is neither gets [W0224](../errors/e02.md#w0224), and the browser ignores it.
-- `@section.name` is an expression for the value of a token, such as `@colors.primary`, `@spacing.md` or `@typography.size.lg`. A token that does not exist gets [W0224](../errors/e02.md#w0224).
+- A text that is neither gets [W0224](../errors/style.md#w0224), and the browser ignores it.
+- `@section.name` is an expression for the value of a token, such as `@colors.primary`, `@spacing.md` or `@typography.size.lg`. A token that does not exist gets [W0224](../errors/style.md#w0224).
 - To change a value by the width of the window, write a [value by width](./layout.md#responsive).
 
 ## 4.2.3 Styles of a State {#states}
@@ -62,7 +62,7 @@ A record under the name of a state is a style used while the element is in that 
 
 - The record takes the props of the [list](#list), except `transition`, `transition-duration` and `motion`.
 - When several states hold, the last one in this order is used: `selected`, `checked`, `hover`, `focus`, `active`, `disabled`.
-- A state the element is never in gets [W0222](../errors/e02.md#w0222).
+- A state the element is never in gets [W0222](../errors/tiles.md#w0222).
 - `disabled` and `selected` with a `Bool` in place of a record [disable or choose the element](../forms/controls.md#common). To use both, write the `Bool` inside `( )`, as above.
 
 ## 4.2.4 CSS {#css}

@@ -51,7 +51,7 @@ The `User` above can be read from this JSON.
 | a `nominal` or refined type | as the type it is built on | as the type it is built on |
 
 - `Bytes` and `File` cannot be sent in JSON. Send them as `Bytes` or `Multipart`.
-- A type that holds a `Decoder` or an `EffectId` cannot be written in `Decoder.Json` ([E0204](../errors/e02.md#e0204)).
+- A type that holds a `Decoder` or an `EffectId` cannot be written in `Decoder.Json` ([E0204](../errors/types.md#e0204)).
 
 ## 6.2.2 Unions {#union}
 
@@ -63,7 +63,7 @@ The `User` above can be read from this JSON.
 
 - A name is compared as the type spells it. `"admin"` is not read as `Admin`.
 - The form with `_tag` is read for every kind.
-- A value in a `body` that may be of more than one union is [E0250](../errors/e02.md#e0250).
+- A value in a `body` that may be of more than one union is [E0250](../errors/effects.md#e0250).
 
 ### `tag=` {#tag}
 
@@ -75,7 +75,7 @@ type Shape tag="kind" = Circle({r: Float}) | Square({side: Float}) | Nothing
 
 The JSON of `Circle({r: 1.5})` is `{"kind": "Circle", "r": 1.5}`, and that of `Nothing` is `{"kind": "Nothing"}`. How the values are written in the program does not change.
 
-Only a type that meets these conditions takes a `tag=` ([E0248](../errors/e02.md#e0248)).
+Only a type that meets these conditions takes a `tag=` ([E0248](../errors/types.md#e0248)).
 
 - Each kind carries one record, or nothing.
 - No such record has a field of the name in `tag=`.
@@ -109,5 +109,5 @@ type Settings = {name: Text, theme: Text = "light", columns: Int = 2}
 
 - It is used only when the key is missing. A `null` or a value of another type cannot be read.
 - A record written in the program still needs every field, those with a default included.
-- The expression cannot read a `slot` ([E0304](../errors/e03.md#e0304)). A value that breaks the conditions of the type is [E0249](../errors/e02.md#e0249).
+- The expression cannot read a `slot` ([E0304](../errors/reducers.md#e0304)). A value that breaks the conditions of the type is [E0249](../errors/types.md#e0249).
 - Only the definition of a `type` takes defaults.

@@ -64,8 +64,8 @@ Warnings do not change the exit code.
 | `--refs` | Print only the diagnostics about names |
 | `--effects` | Print only the diagnostics about capabilities and effects |
 | `--strict-a11y` | Also check [accessibility](../lifecycle/accessibility.md) |
-| `--strict-icons` | Also find icon names that [no icon set](../style/icons.md) has ([E0704](../errors/e07.md#e0704)) |
-| `--strict-selector-id` | Also find an `id` in [`ui.click(Tile#id)`](../language/reducers.md#selectors) that `Tile` does not have ([E0212](../errors/e02.md#e0212)) |
+| `--strict-icons` | Also find icon names that [no icon set](../style/icons.md) has ([E0704](../errors/style.md#e0704)) |
+| `--strict-selector-id` | Also find an `id` in [`ui.click(Tile#id)`](../language/reducers.md#selectors) that `Tile` does not have ([E0212](../errors/reducers.md#e0212)) |
 
 `--types`, `--refs` and `--effects` can be written together. Diagnostics of the codes that start with `E00`, `E07` and `E08` are printed whichever is written.
 

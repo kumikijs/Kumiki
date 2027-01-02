@@ -33,7 +33,7 @@ A `File` has these fields. Its bytes cannot be read. To send it to a server, use
 An `EffectId` stands for one request that was emitted. It is used for [cancelling a request](../language/effects.md#cancel).
 
 - `EffectId.none` stands for no request. It serves as the initial value of a `slot`.
-- It can only be compared with `==` and `!=`, kept in a `slot` and passed to an `effect`. Showing it as text or computing with it is [E0204](../errors/e02.md#e0204).
+- It can only be compared with `==` and `!=`, kept in a `slot` and passed to an `effect`. Showing it as text or computing with it is [E0204](../errors/types.md#e0204).
 - An effect with `policy=latest` gives the same `EffectId` however often it is emitted, which stands for the request running now. One with `latest-per-key` gives the same one for the same key.
 
 ## 2.1.2 Types That Take Types {#generics}
@@ -49,7 +49,7 @@ An `EffectId` stands for one request that was emitted. It is used for [cancellin
 
 Their methods are defined in [Collections](./collections.md).
 
-The key of a `Map` and the element of a `Set` cannot contain a `Decoder` ([E0204](../errors/e02.md#e0204)).
+The key of a `Map` and the element of a `Set` cannot contain a `Decoder` ([E0204](../errors/types.md#e0204)).
 
 ## 2.1.3 Types for a Purpose {#domain}
 
@@ -72,4 +72,4 @@ The standard library defines these types.
 | `PanicInfo` | `{message: Text, location: Text, category: Text, cause: Option(Text), episode-id: Option(Text)}` | [Information on an error](../lifecycle/errors.md#app-error) |
 | `RouteErrorInfo` | The fields of `PanicInfo` and `pattern: Text` | [Errors of a page](../lifecycle/errors.md#route-error) |
 
-A `Decoder` is only for the `decode` of a request. It cannot be compared or shown ([E0201](../errors/e02.md#e0201), [E0204](../errors/e02.md#e0204)).
+A `Decoder` is only for the `decode` of a request. It cannot be compared or shown ([E0201](../errors/types.md#e0201), [E0204](../errors/types.md#e0204)).

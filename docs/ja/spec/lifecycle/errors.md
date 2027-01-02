@@ -83,8 +83,8 @@ tile Dashboard = column(heading("集計"), Ranking)
 
 - `Ranking` の中と、`Ranking` が呼び出す `tile` の中で起きたパニックを受け取ります。上の例では、`Ranking` の代わりに `Fallback` を表示し、「集計」の見出しはそのまま表示します。
 - 範囲が重なるときは、パニックが起きた場所に最も近い `error-boundary` が受け取ります。
-- 代わりの `tile` は、`$1` で `PanicInfo` を受け取ります。`$1` を使うときは `in=PanicInfo` と書きます（[E0220](../errors/e02.md#e0220)）。
-- 代わりの `tile` が、自分自身を `error-boundary` に指定することはできません（[E0005](../errors/e00.md#e0005)）。
+- 代わりの `tile` は、`$1` で `PanicInfo` を受け取ります。`$1` を使うときは `in=PanicInfo` と書きます（[E0220](../errors/tiles.md#e0220)）。
+- 代わりの `tile` が、自分自身を `error-boundary` に指定することはできません（[E0005](../errors/tiles.md#e0005)）。
 - 受け取ったパニックでは、`route.error` は起きません。
 - 表示し直してパニックが起きなければ、元の `tile` に戻ります。
 

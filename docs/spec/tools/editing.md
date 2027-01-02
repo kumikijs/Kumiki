@@ -116,7 +116,7 @@ Before an edit is written, the program after it is checked as by [`kumiki check`
 | the edit adds no error | It is written. Errors that were there before are printed |
 | the edit adds an error | It is refused, and the exit code is 1 |
 | the program does not parse before the edit | It is refused. Repair the text of the file first |
-| the program has no `app` ([E0003](../errors/e00.md#e0003)) | It is written. This error is not counted |
+| the program has no `app` ([E0003](../errors/program.md#e0003)) | It is written. This error is not counted |
 
 ```
 $ kumiki replace app.kumiki slot.todos 'Int = "x"'

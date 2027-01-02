@@ -13,7 +13,7 @@ reducer add on=ui.click(AddBtn) do= tags := tags.push("新しいタグ")
 ```
 
 - 引数の無いメソッドは、括弧を省略できます。`tags.length` と `tags.length()` は同じです。
-- 引数の型が合わないと [E0201](../errors/e02.md#e0201)、数が合わないと [E0213](../errors/e02.md#e0213)、その型に無いメソッドは [E0108](../errors/e01.md#e0108) です。
+- 引数の型が合わないと [E0201](../errors/types.md#e0201)、数が合わないと [E0213](../errors/expressions.md#e0213)、その型に無いメソッドは [E0108](../errors/expressions.md#e0108) です。
 
 表の中の `式` は、[要素ごとの式](../language/expressions.md#positionals)です。
 
@@ -33,7 +33,7 @@ reducer add on=ui.click(AddBtn) do= tags := tags.push("新しいタグ")
 | `Result(T, E)` | `map` `flat-map` | `Ok` の値 | 使えない |
 | `Result(T, E)` | `map-err` | `Err` の値 | 使えない |
 
-使えない `$2` を書くと [E0103](../errors/e01.md#e0103) です。`Option` と `Result` の `map` と `filter` も、値が 2 つの値の組（`Tuple(A, B)`）のときは、`$1` と `$2` に分かれます。
+使えない `$2` を書くと [E0103](../errors/expressions.md#e0103) です。`Option` と `Result` の `map` と `filter` も、値が 2 つの値の組（`Tuple(A, B)`）のときは、`$1` と `$2` に分かれます。
 
 ## 2.2.2 `List(T)` {#list}
 
@@ -75,9 +75,9 @@ fn by-year(posts: List(Post)) -> Map(Int, List(Post)) = posts.group-by($1.year)
 fn all-tags(posts: List(Post)) -> Set(Text)       = posts.fold({}, $2.tags.fold($1, $1.add($2)))
 ```
 
-- `sort` の要素と `sort-by` の式の値は、数値・`Text`・`Time` のどれかです（ほかの型は [E0201](../errors/e02.md#e0201)）。降順にするには `sort-by` の後に `reverse` を付けます。
+- `sort` の要素と `sort-by` の式の値は、数値・`Text`・`Time` のどれかです（ほかの型は [E0201](../errors/types.md#e0201)）。降順にするには `sort-by` の後に `reverse` を付けます。
 - `Text` は、文字コード（UTF-16）の順に並べます。大文字は小文字より先です。`NaN` は最後になります。
-- `fold` の `init` に `{}` を書いて、`Map` か `Set` かが決まらないときは [E0246](../errors/e02.md#e0246) です。
+- `fold` の `init` に `{}` を書いて、`Map` か `Set` かが決まらないときは [E0246](../errors/expressions.md#e0246) です。
 
 ## 2.2.3 `Map(K, V)` {#map}
 

@@ -43,8 +43,8 @@ theme-section-body ::= '{' theme-entry (',' theme-entry)* '}'
 | `errors` | the messages shown for input that is not valid | a text | [`error`](../forms/validation.md#messages) |
 
 - Every section and every token may be left out. Names are free, so `colors: {brand: "#e11d48"}` adds one.
-- A number that is a length is 0 or more ([E0239](../errors/e02.md#e0239)).
-- Writing a name twice is [E0008](../errors/e00.md#e0008).
+- A number that is a length is 0 or more ([E0239](../errors/style.md#e0239)).
+- Writing a name twice is [E0008](../errors/program.md#e0008).
 
 ## 4.1.2 Built-in Tokens {#built-in}
 
@@ -108,7 +108,7 @@ app Themed
 ```
 
 - [`prefers-dark()`](../stdlib/functions.md) is `true` when the user has chosen dark colors in the operating system.
-- A name that is neither a `theme` nor a `slot` is [E0118](../errors/e01.md#e0118).
+- A name that is neither a `theme` nor a `slot` is [E0118](../errors/style.md#e0118).
 - While the `slot` holds the name of no `theme`, only the built-in tokens are used.
 
 ## 4.1.5 Default Look {#defaults}

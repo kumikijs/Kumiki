@@ -105,7 +105,7 @@ tile Layout = column(Menu, text("本文")) {
 | `base` | どの境目より狭い幅 |
 | `sm` `md` `lg` `xl` と、`theme` の [`breakpoints`](./theme.md#syntax) で足した名前 | その境目以上の幅。複数当てはまるときは、最も広い境目の値 |
 
-この書き方を使えるのは、次の props です。ほかの props に書くと [E0201](../errors/e02.md#e0201) です。
+この書き方を使えるのは、次の props です。ほかの props に書くと [E0201](../errors/types.md#e0201) です。
 
 - [スタイルの props](./props.md#list)。ただし `style`、アニメーションの props、`icon` と `spinner` の `size`、`overlay` の `align` を除く。
 - `grid` の `cols` と `rows`、`scroll` の `max-height`、[`hidden`](../stdlib/props.md#behavior)。

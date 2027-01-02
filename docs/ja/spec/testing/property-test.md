@@ -36,13 +36,13 @@ given-part    ::= 'slots' ':' record | 'event' ':' event
 |---|---|---|
 | `for-all` | 必須 | 作る値の名前と[型](#generate)。この名前は `given` と `invariant` で使える |
 | `given` | 必須 | 実行前の [`slot` の値](./tests.md#slots)と、[イベント](./tests.md#event) |
-| `invariant` | 必須 | 確かめる条件。`Bool` の式を書く（[E0201](../errors/e02.md#e0201)） |
+| `invariant` | 必須 | 確かめる条件。`Bool` の式を書く（[E0201](../errors/types.md#e0201)） |
 | `count` | 任意 | 試す回数。1 以上の整数で、省略すると 100 |
 | `shrink` | 任意 | 条件を満たさないとき、[より小さい値](#failure)を探すか。省略すると `true` |
 
 ## 8.3.2 `run-reducer` {#run-reducer}
 
-`run-reducer(name)` は、`given` のイベントで `reducer` を実行し、実行後の状態を返します。書けるのは `invariant` の中だけです（[E0116](../errors/e01.md#e0116)）。
+`run-reducer(name)` は、`given` のイベントで `reducer` を実行し、実行後の状態を返します。書けるのは `invariant` の中だけです（[E0116](../errors/expressions.md#e0116)）。
 
 | 書き方 | 値 |
 |---|---|
@@ -51,8 +51,8 @@ given-part    ::= 'slots' ':' record | 'event' ':' event
 | `count` | 実行前の `count` |
 
 - 発行した `effect` は実行しません。
-- 存在しない `reducer` は [E0102](../errors/e01.md#e0102) です。
-- `.run-reducer(…)` の前に書けるのは、状態だけです（[E0201](../errors/e02.md#e0201)）。
+- 存在しない `reducer` は [E0102](../errors/reducers.md#e0102) です。
+- `.run-reducer(…)` の前に書けるのは、状態だけです（[E0201](../errors/types.md#e0201)）。
 
 ## 8.3.3 作られる値 {#generate}
 
@@ -71,7 +71,7 @@ given-part    ::= 'slots' ':' record | 'event' ':' event
 | [条件](../language/types.md#refinement)の付いた型 | 条件を満たす値だけ。`regex` だけは考慮しない |
 | 自分自身を参照する型 | 深さに上限のある値 |
 
-- `File` や `EffectId` など、値を作れない型は [E0715](../errors/e07.md#e0715) です。
+- `File` や `EffectId` など、値を作れない型は [E0715](../errors/tests.md#e0715) です。
 - 作られる値は、テストの名前で決まります。何度実行しても同じ値です。
 
 ## 8.3.4 失敗したとき {#failure}

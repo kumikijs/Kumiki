@@ -59,14 +59,14 @@ call       ::= identifier '(' expr? ')'
 | `indexed-db` | 任意 | IndexedDB のデータベースの定義（[IndexedDB](../http/storage.md#indexed-db)） |
 | `analytics` | 任意 | 計測イベントの送り先（[`analytics`](#analytics)） |
 
-項目の順序は自由です。同じ項目を 2 回書くと [E0008](../errors/e00.md#e0008) です。
+項目の順序は自由です。同じ項目を 2 回書くと [E0008](../errors/program.md#e0008) です。
 
 ## 1.10.2 `caps` {#caps}
 
-`caps` は、アプリが使ってよい [capability](../stdlib/capabilities.md) の一覧です。ここに無い capability を使う `effect` は発行できません（[E0301](../errors/e03.md#e0301)）。
+`caps` は、アプリが使ってよい [capability](../stdlib/capabilities.md) の一覧です。ここに無い capability を使う `effect` は発行できません（[E0301](../errors/effects.md#e0301)）。
 
 - `toast` や `navigate` などの[標準 effect](../stdlib/effects.md)も、対応する capability を必要とします。上の例では、`toast` のために `notification.show` を書いています。
-- 知られていない名前は [E0302](../errors/e03.md#e0302) です。独自の capability は[登録](../stdlib/capabilities.md#custom)します。
+- 知られていない名前は [E0302](../errors/effects.md#e0302) です。独自の capability は[登録](../stdlib/capabilities.md#custom)します。
 
 ## 1.10.3 `init` {#init}
 
@@ -75,8 +75,8 @@ call       ::= identifier '(' expr? ')'
 - 書いた順に発行します。結果は、`reducer` で発行したときと同じく、`.ok` か `.err` のイベントで届きます。
 - すべてを発行した後に、[`app.start`](../lifecycle/events.md#app) のイベントが起きます。
 - 引数は起動時に 1 回だけ計算します。`slot` を読むと、初期値になります。
-- 引数で `route` は読めません（[E0120](../errors/e01.md#e0120)）。URL に応じて読み込むときは、[`route.enter`](../routing/events.md) の `reducer` で発行します。
-- `effect` の呼び出しでないものを書くと [E0104](../errors/e01.md#e0104) です。
+- 引数で `route` は読めません（[E0120](../errors/routes.md#e0120)）。URL に応じて読み込むときは、[`route.enter`](../routing/events.md) の `reducer` で発行します。
+- `effect` の呼び出しでないものを書くと [E0104](../errors/effects.md#e0104) です。
 - 引数の計算中に[パニック](../lifecycle/errors.md#panic)が起きると、その `effect` だけを発行せず、`app.error` のイベントが起きます。
 
 ## 1.10.4 `meta` {#meta}

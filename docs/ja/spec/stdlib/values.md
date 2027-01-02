@@ -15,7 +15,7 @@
 | `Bytes` | base64 |
 | バリアント | バリアントの名前だけ。`Some(1)` は `Some` |
 | レコード、`List`、`Map`、`Set`、`Tuple` | 書いたとおりの形。`{name: "Ann", age: 3}`、`[1, 2]`、`(1, "a")` |
-| `EffectId`、`Decoder` | 文字列にできない（[E0204](../errors/e02.md#e0204)） |
+| `EffectId`、`Decoder` | 文字列にできない（[E0204](../errors/types.md#e0204)） |
 
 ## 2.3.2 `Text` {#text}
 

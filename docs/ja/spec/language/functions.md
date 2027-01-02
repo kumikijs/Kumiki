@@ -29,11 +29,11 @@ param  ::= identifier ':' type-expr
 
 | 部分 | 必須 | 意味 |
 |---|---|---|
-| `param` | 任意 | 引数の名前と型。同じ名前は 2 回書けない（[E0008](../errors/e00.md#e0008)） |
+| `param` | 任意 | 引数の名前と型。同じ名前は 2 回書けない（[E0008](../errors/program.md#e0008)） |
 | `-> type-expr` | 任意 | 結果の型。省略すると、本体の式の型になる |
 | `= expr` | 必須 | 結果を計算する式 |
 
-呼び出すときは、宣言した順に引数を渡します。数が違うと [E0213](../errors/e02.md#e0213)、型が合わないと [E0201](../errors/e02.md#e0201) です。
+呼び出すときは、宣言した順に引数を渡します。数が違うと [E0213](../errors/expressions.md#e0213)、型が合わないと [E0201](../errors/types.md#e0201) です。
 
 ## 1.8.2 本体に書けるもの {#body}
 
@@ -41,9 +41,9 @@ param  ::= identifier ':' type-expr
 
 | 書けるもの | 書けないもの |
 |---|---|
-| 引数、リテラル、ほかの `fn` の呼び出し | `slot` を読む式（[E0305](../errors/e03.md#e0305)）。値は引数で受け取る |
-| [組み込み関数](../stdlib/functions.md)（`now`、`random` など）と `route` | `emit`（[E0305](../errors/e03.md#e0305)） |
-| `if`、`match`、`let … in` | 自分自身の呼び出し。ほかの `fn` を通して自分に戻る場合も含む（[E0006](../errors/e00.md#e0006)） |
+| 引数、リテラル、ほかの `fn` の呼び出し | `slot` を読む式（[E0305](../errors/expressions.md#e0305)）。値は引数で受け取る |
+| [組み込み関数](../stdlib/functions.md)（`now`、`random` など）と `route` | `emit`（[E0305](../errors/expressions.md#e0305)） |
+| `if`、`match`、`let … in` | 自分自身の呼び出し。ほかの `fn` を通して自分に戻る場合も含む（[E0006](../errors/program.md#e0006)） |
 
 繰り返しの計算には、再帰の代わりに [`List` などのメソッド](../stdlib/collections.md)を使います。
 
@@ -65,7 +65,7 @@ fn doubled(ns: List(Int)) -> List(Int) = ns.map(double)
 
 `ns.map(double)` は `ns.map(double($1))` と同じです。引数がほかにもあるときは、[要素ごとの式](./expressions.md#positionals)で `ns.map(scale($1, 3))` のように書きます。
 
-ほかの場所では、`fn` の名前だけを書くことはできません（[E0127](../errors/e01.md#e0127)）。`slot` に入れたり、ほかの `fn` に渡したりすることもできません。
+ほかの場所では、`fn` の名前だけを書くことはできません（[E0127](../errors/expressions.md#e0127)）。`slot` に入れたり、ほかの `fn` に渡したりすることもできません。
 
 ## 1.8.4 同じ名前の組み込み関数 {#shadowing}
 

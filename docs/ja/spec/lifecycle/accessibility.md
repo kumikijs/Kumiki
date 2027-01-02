@@ -8,11 +8,11 @@
 
 | 対象 | 規則 | コード |
 |---|---|---|
-| `button` | 文字か `aria-label` を付ける | [E0701](../errors/e07.md#e0701) |
-| `image` | `alt` を付ける。飾りの画像は `alt=""` | [E0702](../errors/e07.md#e0702) |
-| `link` | 文字か `aria-label` を付ける | [E0703](../errors/e07.md#e0703) |
-| `label` | `for` に、`tile` の中にある `id` を書く | [E0705](../errors/e07.md#e0705) |
-| [入力の要素](../forms/controls.md#label) | `label` か `aria-label` で名前を付ける | [E0706](../errors/e07.md#e0706) |
+| `button` | 文字か `aria-label` を付ける | [E0701](../errors/tiles.md#e0701) |
+| `image` | `alt` を付ける。飾りの画像は `alt=""` | [E0702](../errors/tiles.md#e0702) |
+| `link` | 文字か `aria-label` を付ける | [E0703](../errors/tiles.md#e0703) |
+| `label` | `for` に、`tile` の中にある `id` を書く | [E0705](../errors/tiles.md#e0705) |
+| [入力の要素](../forms/controls.md#label) | `label` か `aria-label` で名前を付ける | [E0706](../errors/tiles.md#e0706) |
 
 ```kumiki fragment
 slot email : Text = ""

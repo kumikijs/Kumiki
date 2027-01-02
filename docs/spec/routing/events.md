@@ -38,7 +38,7 @@ app Todos
 | `route.leave("pattern")` | Just before the route is left |
 | `route.error("pattern")` | When showing the route panics ([Route errors](../lifecycle/errors.md#route-error)) |
 
-- The argument is a pattern written with `->` in `routes` or [`sub-routes`](./nested.md), spelled the same. A pattern that is not there is [E0228](../errors/e02.md#e0228). It is neither an actual path nor a glob: `"/*"` does not stand for every route.
+- The argument is a pattern written with `->` in `routes` or [`sub-routes`](./nested.md), spelled the same. A pattern that is not there is [E0228](../errors/routes.md#e0228). It is neither an actual path nor a glob: `"/*"` does not stand for every route.
 - The `reducer` reads the route from `$route`, which has the type of [`route`](./routes.md#route). It is the route entered for `route.enter`, and the route left for `route.leave`.
 
 ## 3.3.1 Order {#order}

@@ -41,7 +41,7 @@ match-expr   ::= 'match' expr 'with' ('|' pattern '->' tile-expr)+
 | `sub-routes` | 任意 | ページの一部を切り替えるルート（[入れ子のルート](../routing/nested.md)） |
 | `scroll-restoration` | 任意 | `false` にすると、このページに入ったときにスクロール位置を変えない（[スクロール位置](../routing/navigation.md#scroll)） |
 
-項目の順序は自由です。同じ項目を 2 回書くと [E0008](../errors/e00.md#e0008) です。
+項目の順序は自由です。同じ項目を 2 回書くと [E0008](../errors/program.md#e0008) です。
 
 ## 1.7.2 要素と `tile` の呼び出し {#call}
 
@@ -57,17 +57,17 @@ match-expr   ::= 'match' expr 'with' ('|' pattern '->' tile-expr)+
 
 | 呼び出す相手 | 中身 | 違うものを書いたとき |
 |---|---|---|
-| 入れ物の要素（`column`、`row`、`card` など） | `tile` をいくつでも | 値は [E0128](../errors/e01.md#e0128) |
-| 内容を表示する要素（`text`、`heading`、`link` など） | 値を 1 つ | `tile` は [E0236](../errors/e02.md#e0236)、2 つ目の値は [E0129](../errors/e01.md#e0129) |
-| そのほかの要素（`button`、`input`、`image` など） | 書けない | [E0129](../errors/e01.md#e0129) |
-| `in` がある `tile` | `in` の型の値を 1 つ | [E0201](../errors/e02.md#e0201)、数が違うと [E0213](../errors/e02.md#e0213) |
-| `in` が無い `tile` | 書けない | [E0213](../errors/e02.md#e0213) |
+| 入れ物の要素（`column`、`row`、`card` など） | `tile` をいくつでも | 値は [E0128](../errors/tiles.md#e0128) |
+| 内容を表示する要素（`text`、`heading`、`link` など） | 値を 1 つ | `tile` は [E0236](../errors/tiles.md#e0236)、2 つ目の値は [E0129](../errors/tiles.md#e0129) |
+| そのほかの要素（`button`、`input`、`image` など） | 書けない | [E0129](../errors/tiles.md#e0129) |
+| `in` がある `tile` | `in` の型の値を 1 つ | [E0201](../errors/types.md#e0201)、数が違うと [E0213](../errors/expressions.md#e0213) |
+| `in` が無い `tile` | 書けない | [E0213](../errors/expressions.md#e0213) |
 
 どの要素がどれに当たるかは、[組み込みの要素](../stdlib/elements.md)の表で示します。
 
 括弧の中に何も書かないときは、括弧を省略できます。`AddBtn` と `AddBtn()` は同じです。
 
-`tile` は、自分自身を表示できません。ほかの `tile` を通して自分に戻る場合も同じです（[E0005](../errors/e00.md#e0005)）。
+`tile` は、自分自身を表示できません。ほかの `tile` を通して自分に戻る場合も同じです（[E0005](../errors/tiles.md#e0005)）。
 
 ## 1.7.3 props {#props}
 
@@ -82,7 +82,7 @@ props は、要素の見た目・動作・データを指定する、名前付�
 | データ | `todoId` | イベントの値として [`reducer` に渡る](./reducers.md#payload) |
 | 一覧の中での区別 | `key` | [`key`](../runtime/rendering.md#key) |
 
-要素が使わない名前で、どの `reducer` も読まない props には、警告 [W0222](../errors/e02.md#w0222) が出ます。
+要素が使わない名前で、どの `reducer` も読まない props には、警告 [W0222](../errors/tiles.md#w0222) が出ます。
 
 自分で定義した `tile` を呼び出すときに書いた props は、その `tile` が表示する一番外側の要素に付きます。同じ名前の props がすでにあると、呼び出し側の値になります。
 
@@ -109,9 +109,9 @@ tile Picker   = column(
 reducer pick on=ui.click(PickBtn) do= picked := $event.value
 ```
 
-- 書けるのは `reducer` の名前だけです。関数や文は書けません。名前が無いと [E0102](../errors/e01.md#e0102) です。
+- 書けるのは `reducer` の名前だけです。関数や文は書けません。名前が無いと [E0102](../errors/reducers.md#e0102) です。
 - 同じイベントを受け取る `reducer` が複数あるときは、すべて 1 回ずつ、[書いた順](./reducers.md#order)に実行します。
-- その要素が起こさないイベントのハンドラには、警告 [W0213](../errors/e02.md#w0213) が出ます。
+- その要素が起こさないイベントのハンドラには、警告 [W0213](../errors/tiles.md#w0213) が出ます。
 
 ## 1.7.5 値を受け取る {#input}
 
@@ -130,7 +130,7 @@ tile TodoList = column(for id in todos.keys TodoRow(id) {key: id})
 ```
 
 - 複数の値を渡すときは、レコード型にします。`tile Cell in={row: Int, col: Int} = text($1.row.show)` は、`Cell({row: 1, col: 2})` と呼び出します。
-- `in` の無い `tile` で `$1` を使うと [E0103](../errors/e01.md#e0103) です。
+- `in` の無い `tile` で `$1` を使うと [E0103](../errors/expressions.md#e0103) です。
 
 ## 1.7.6 条件と繰り返し {#control}
 
@@ -140,7 +140,7 @@ tile TodoList = column(for id in todos.keys TodoRow(id) {key: id})
 |---|---|
 | `when(条件, tile)` | 条件が `true` のときだけ `tile` |
 | `if 条件 then tile else tile` | 条件に合うほう。`else` は省略できない |
-| `for x in xs tile` | `List` の要素ごとに `tile`（`List` でないと [E0218](../errors/e02.md#e0218)） |
+| `for x in xs tile` | `List` の要素ごとに `tile`（`List` でないと [E0218](../errors/expressions.md#e0218)） |
 | `match 値 with \| パターン -> tile` | [パターン](./expressions.md#patterns)に合う枝の `tile`。合う枝が無いときは何も表示しない |
 
 ```kumiki fragment

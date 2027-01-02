@@ -44,7 +44,7 @@ tile Order = column(
 | props | 型 | 意味 |
 |---|---|---|
 | `text` | `Text` | ボタンの文字 |
-| `type` | `"submit"` `"button"` `"reset"` | フォームの中での働き。省略すると `"submit"`。ほかの値は [E0201](../errors/e02.md#e0201) |
+| `type` | `"submit"` `"button"` `"reset"` | フォームの中での働き。省略すると `"submit"`。ほかの値は [E0201](../errors/types.md#e0201) |
 | `loading` | `Bool` | `true` の間、回転する印を出し、操作できなくする |
 | `variant` | `Text` | `data-kumiki-variant` 属性。ページの CSS で見た目を分けるために使う |
 
@@ -73,7 +73,7 @@ tile Order = column(
 
 - `min`、`max`、`step`、`pattern` は、[フォームを送信するとき](./form.md#submit)にブラウザが確認します。範囲の外の値も `slot` には入ります。`slot` が常に守る条件は、[条件付きの型](../language/types.md#refinement)で書きます。
 - `min` と `max` には、`date` と `datetime-local` で `Time` も書けます。
-- `accept` と `multiple` をほかの `type` に書くと [E0206](../errors/e02.md#e0206) です。
+- `accept` と `multiple` をほかの `type` に書くと [E0206](../errors/forms.md#e0206) です。
 
 ## 5.2.4 `textarea` と `editable` {#textarea}
 
@@ -99,11 +99,11 @@ tile Order = column(
 | props | 型 | 意味 |
 |---|---|---|
 | `group` | `Text` | 組の名前。同じ名前の中で 1 つだけ選べる |
-| `value` | `bind` の型 | 選ばれたときに `slot` に入る値。`bind` を使うときは省略できない（[E0225](../errors/e02.md#e0225)） |
+| `value` | `bind` の型 | 選ばれたときに `slot` に入る値。`bind` を使うときは省略できない（[E0225](../errors/forms.md#e0225)） |
 | `selected` | `Bool` | `bind` を使わないときに、選ばれているか |
 | `label` | 何でもよい | 横に表示する文字 |
 
-`name` は `group` の別名です。両方を書くと、`group` を使います（[W0217](../errors/e02.md#w0217)）。
+`name` は `group` の別名です。両方を書くと、`group` を使います（[W0217](../errors/forms.md#w0217)）。
 
 ## 5.2.7 `select` {#select}
 
@@ -135,7 +135,7 @@ tile Order = column(
 
 ## 5.2.10 ファイル {#file}
 
-`input(type="file")` で選んだファイルは、`ui.change` の `$event.files` で受け取ります。`bind` は使えません（[E0205](../errors/e02.md#e0205)）。
+`input(type="file")` で選んだファイルは、`ui.change` の `$event.files` で受け取ります。`bind` は使えません（[E0205](../errors/forms.md#e0205)）。
 
 ```kumiki fragment
 slot avatar : Option(File) = None

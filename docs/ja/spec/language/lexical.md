@@ -44,7 +44,7 @@ identifier ::= [a-zA-Z_] [a-zA-Z0-9_-]*
 
 | 名前の対象 | 先頭の文字 |
 |---|---|
-| `slot`、`fn`、`fn` の引数、`let`・`for`・パターンで導入する名前 | 小文字または `_`（大文字は [E0130](../errors/e01.md#e0130)） |
+| `slot`、`fn`、`fn` の引数、`let`・`for`・パターンで導入する名前 | 小文字または `_`（大文字は [E0130](../errors/expressions.md#e0130)） |
 | `type` のバリアント（`Some`、`Loaded` など） | 大文字 |
 | `type`、`tile`、`effect`、`reducer`、`app`、`theme`、`motion`、`test` | どちらでもよい |
 
@@ -60,7 +60,7 @@ identifier ::= [a-zA-Z_] [a-zA-Z0-9_-]*
 | [`Bool`](../stdlib/types.md#primitives) | `true` または `false` | `true` |
 | [`Unit`](../stdlib/types.md#primitives) | `()` | `()` |
 
-`1.` や `.5` は書けません。`1e5` のような指数表記もありません。`Int` のリテラルは -9007199254740991 から 9007199254740991 までです（[E0217](../errors/e02.md#e0217)）。
+`1.` や `.5` は書けません。`1e5` のような指数表記もありません。`Int` のリテラルは -9007199254740991 から 9007199254740991 までです（[E0217](../errors/types.md#e0217)）。
 
 文字列では、次のエスケープを使えます。
 
@@ -132,7 +132,7 @@ identifier ::= [a-zA-Z_] [a-zA-Z0-9_-]*
 | `true` `false` | 真偽値 | [リテラル](#literals) |
 | `now` | 現在の時刻（`Time` 型の値） | [`now`](../stdlib/functions.md#now) |
 | `fresh` | 新しい ID を作る（`TodoId.fresh()`） | [ID の生成](../stdlib/functions.md#fresh) |
-| `null` | 使えない。書くと [E0235](../errors/e02.md#e0235) になる。値が無いことは [`Option`](../stdlib/collections.md#option) で表す | — |
+| `null` | 使えない。書くと [E0235](../errors/types.md#e0235) になる。値が無いことは [`Option`](../stdlib/collections.md#option) で表す | — |
 | `self` | 使えない | — |
 
 `true`、`false`、`now`、`null` 以外の予約語は、レコードのフィールド名には使えます（`{type: "a"}`）。
@@ -141,6 +141,6 @@ identifier ::= [a-zA-Z_] [a-zA-Z0-9_-]*
 
 | 対象 | 上限 | 超えたとき |
 |---|---|---|
-| 識別子の長さ | 32 文字 | [E0000](../errors/e00.md#e0000) |
-| 1 つの定義の中の、式・型・パターン・タイルの入れ子 | 256 段 | [E0000](../errors/e00.md#e0000) |
-| 呼び出した `tile` の中身を展開した、画面全体の入れ子 | 256 段 | [E0237](../errors/e02.md#e0237) |
+| 識別子の長さ | 32 文字 | [E0000](../errors/program.md#e0000) |
+| 1 つの定義の中の、式・型・パターン・タイルの入れ子 | 256 段 | [E0000](../errors/program.md#e0000) |
+| 呼び出した `tile` の中身を展開した、画面全体の入れ子 | 256 段 | [E0237](../errors/tiles.md#e0237) |

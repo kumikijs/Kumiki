@@ -23,7 +23,7 @@ tile Profile = form(
     button(text="Save", type="submit")) {novalidate: true}
 ```
 
-- `field` is a place written as for [`bind`](./binding.md#targets). Any other expression is [E0230](../errors/e02.md#e0230).
+- `field` is a place written as for [`bind`](./binding.md#targets). Any other expression is [E0230](../errors/forms.md#e0230).
 - For a place such as a record, the first reason found inside it shows.
 - The value that counts is the one the field shows, or the value of the `slot` when there is no field.
 - Several conditions are checked in the order they are written, and the reason of the first that fails shows.

@@ -76,9 +76,9 @@ path        ::= identifier ('.' name | '[' expr ']')*
 | `ui.click(_)` | なし。[イベントハンドラ](./tiles.md#handlers)や [`confirm`](../stdlib/effects.md#confirm) からだけ実行する `reducer` に書く |
 
 - 指定できるのは、プログラムで定義した `tile` の名前だけです。`button` や `form` などの[組み込みの要素](../stdlib/elements.md)を指定するには、`tile SaveBtn = button(text="保存")` のように `tile` を定義します。
-- 定義していない名前は [E0211](../errors/e02.md#e0211) です。
+- 定義していない名前は [E0211](../errors/reducers.md#e0211) です。
 - 入れ物の `tile` を指定すると、その中の要素で起きたイベントをすべて受け取ります。要素が別の `tile` として定義されていても同じです。
-- イベントを起こす要素が `tile` の中に 1 つも無いときは、警告 [W0212](../errors/e02.md#w0212) が出ます。
+- イベントを起こす要素が `tile` の中に 1 つも無いときは、警告 [W0212](../errors/reducers.md#w0212) が出ます。
 
 ## 1.6.3 イベントの値 {#payload}
 
@@ -105,14 +105,14 @@ reducer delete
     do= todos := todos.remove($event.todoId)
 ```
 
-イベントが持たない名前を読むと、`$event` と `$el` は [E0245](../errors/e02.md#e0245)、`$route` は [E0119](../errors/e01.md#e0119) です。
+イベントが持たない名前を読むと、`$event` と `$el` は [E0245](../errors/reducers.md#e0245)、`$route` は [E0119](../errors/routes.md#e0119) です。
 
 `名前.ok(…)` の括弧の中の名前には、次の規則があります。
 
-- 小文字か `$` で始めます（大文字は [E0130](../errors/e01.md#e0130)）。
+- 小文字か `$` で始めます（大文字は [E0130](../errors/expressions.md#e0130)）。
 - 読まない値は `_` と書きます。後ろの名前は省略できます。
-- 同じ名前は 2 回書けません（[E0123](../errors/e01.md#e0123)）。
-- `$el`、`$event`、`$route` は書けません（[E0121](../errors/e01.md#e0121)）。
+- 同じ名前は 2 回書けません（[E0123](../errors/reducers.md#e0123)）。
+- `$el`、`$event`、`$route` は書けません（[E0121](../errors/reducers.md#e0121)）。
 
 ## 1.6.4 文 {#statements}
 
@@ -125,7 +125,7 @@ reducer delete
 | `let id = TodoId.fresh()` | 値に名前を付ける。以降の文で読める |
 | `if c then … else …` | 条件で分ける。`else` は省略できる |
 | `match v with \| A(x) -> … \| B -> …` | バリアントで分ける。合う枝が無いときは何もしない |
-| `for id in ids { … }` | `List` の要素ごとに繰り返す（`List` でないと [E0218](../errors/e02.md#e0218)） |
+| `for id in ids { … }` | `List` の要素ごとに繰り返す（`List` でないと [E0218](../errors/expressions.md#e0218)） |
 | `stop-timer(tick)` | 名前を付けた[タイマー](../lifecycle/events.md#timer)を止める |
 | `panic("…")` | [パニック](../lifecycle/errors.md#panic)を起こす |
 | `()` | 何もしない |
@@ -167,13 +167,13 @@ reducer add
 | `items[0]`、`items[0].done` | `List` の 0 から数えた位置の要素 | [パニック](../lifecycle/errors.md#panic)になる |
 | `editor.get`、`editor.get.title` | `Option` の `Some`、`Result` の `Ok` の中の値 | 何もしない |
 
-- 右辺の型は、書き換える場所の型に[代入できる型](./types.md#assignability)でなければなりません（[E0201](../errors/e02.md#e0201)）。
-- `slot` でない名前には書けません（[E0103](../errors/e01.md#e0103)）。`let` の名前や、`match` で取り出した名前にも書けません。
-- メソッドや `Set` の要素、文字列の文字など、場所ではないものには書けません（[E0602](../errors/e06.md#e0602)）。`Set` は `tags := tags.add("a")` のように全体を書き換えます。
+- 右辺の型は、書き換える場所の型に[代入できる型](./types.md#assignability)でなければなりません（[E0201](../errors/types.md#e0201)）。
+- `slot` でない名前には書けません（[E0103](../errors/expressions.md#e0103)）。`let` の名前や、`match` で取り出した名前にも書けません。
+- メソッドや `Set` の要素、文字列の文字など、場所ではないものには書けません（[E0602](../errors/reducers.md#e0602)）。`Set` は `tags := tags.add("a")` のように全体を書き換えます。
 
 ### 同じ場所への代入は 1 回 {#single-write}
 
-1 つの `reducer` の中で、同じパスに書けるのは 1 回だけです（[E0601](../errors/e06.md#e0601)）。
+1 つの `reducer` の中で、同じパスに書けるのは 1 回だけです（[E0601](../errors/reducers.md#e0601)）。
 
 | 例 | 可否 |
 |---|---|
@@ -203,7 +203,7 @@ reducer add
 
 `emit` は `effect` を発行します。引数は、`effect` の `in` の値です。
 
-- `in=Unit` の `effect` は、`emit logout()` のように引数なしで発行します。引数の数が合わないと [E0213](../errors/e02.md#e0213)、型が合わないと [E0202](../errors/e02.md#e0202) です。
+- `in=Unit` の `effect` は、`emit logout()` のように引数なしで発行します。引数の数が合わないと [E0213](../errors/expressions.md#e0213)、型が合わないと [E0202](../errors/types.md#e0202) です。
 - 発行した `effect` は、`reducer` の実行が終わり、変更が確定してから始まります。結果は、別のイベントとして届きます。
 - `emit` は式としても書けます。値は、始めた要求を表す [`EffectId`](./effects.md#cancel) です。
 

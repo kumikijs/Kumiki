@@ -43,16 +43,16 @@ duration   ::= int ('ms' | 's' | 'm')
 
 | 項目 | 必須 | 意味 |
 |---|---|---|
-| `cap` | 必須 | 使う [capability](../stdlib/capabilities.md)。`app` の [`caps`](./app.md#caps) にも書きます（無いと [E0301](../errors/e03.md#e0301)） |
+| `cap` | 必須 | 使う [capability](../stdlib/capabilities.md)。`app` の [`caps`](./app.md#caps) にも書きます（無いと [E0301](../errors/effects.md#e0301)） |
 | `in` | 必須 | `emit` で渡す値の型。渡す値が無いときは `Unit` |
 | `out` | 必須 | 結果の型。capability ごとに書ける型が決まっています（[結果](#result)） |
 | `map-request` | 任意 | 渡された値から、実際の要求を組み立てる式（[`map-request`](#map-request)） |
 | `policy` | 任意 | 続けて `emit` されたときの扱い（[`policy`](#policy)） |
 | `retry` | 任意 | 失敗したときの再試行（[`retry`](#retry)） |
 
-項目の順序は自由です。同じ項目を 2 回書くと [E0008](../errors/e00.md#e0008) です。
+項目の順序は自由です。同じ項目を 2 回書くと [E0008](../errors/program.md#e0008) です。
 
-[標準 effect](../stdlib/effects.md)（`navigate` `navigate-replace` `navigate-back` `scroll-to` `toast` `confirm` `log`）と同じ名前は使えません（[E0234](../errors/e02.md#e0234)）。
+[標準 effect](../stdlib/effects.md)（`navigate` `navigate-replace` `navigate-back` `scroll-to` `toast` `confirm` `log`）と同じ名前は使えません（[E0234](../errors/effects.md#e0234)）。
 
 ## 1.5.2 結果 {#result}
 
@@ -67,9 +67,9 @@ duration   ::= int ('ms' | 's' | 'm')
 
 | `cap` | `out` に書く型 | `$value` の型 | `$error` の型 |
 |---|---|---|---|
-| `http.get` `http.post` `http.put` `http.patch` `http.delete` | `Result(T, HttpError)`（違うと [E0307](../errors/e03.md#e0307)） | `T` | [`HttpError`](../http/requests.md#http-error) |
-| `storage.*` `session.*` `indexed.*` | `Result(T, Text)`（違うと [E0306](../errors/e03.md#e0306)） | `T` | `Text` |
-| `http.cancel` | `Unit`（違うと [E0303](../errors/e03.md#e0303)） | — | — |
+| `http.get` `http.post` `http.put` `http.patch` `http.delete` | `Result(T, HttpError)`（違うと [E0307](../errors/effects.md#e0307)） | `T` | [`HttpError`](../http/requests.md#http-error) |
+| `storage.*` `session.*` `indexed.*` | `Result(T, Text)`（違うと [E0306](../errors/effects.md#e0306)） | `T` | `Text` |
+| `http.cancel` | `Unit`（違うと [E0303](../errors/effects.md#e0303)） | — | — |
 | [そのほかの capability](../stdlib/capabilities.md) | `Result(T, E)` | `T` | ホストの実装が返した値 |
 
 `.err` を受け取る `reducer` が 1 つも無いとき、失敗はコンソールにエラーとして出力されます。`kumiki smoke` などの検証では失敗になります。無視してよい失敗には、何もしない `reducer` を書きます。
@@ -78,9 +78,9 @@ duration   ::= int ('ms' | 's' | 'm')
 
 `map-request` は、`in` の値から capability が受け取る要求を作る式です。式の中では、`emit` で渡された値を `$1` と書きます。
 
-- 要求に書けるフィールドは capability ごとに決まっています。[HTTP の要求](../http/requests.md#request)、[保存の要求](../http/storage.md#requests)、[そのほかの要求](../stdlib/capabilities.md#requests)で定義します。無いフィールドを書くと [E0215](../errors/e02.md#e0215)、必要なフィールドが足りないと [E0309](../errors/e03.md#e0309) です。
+- 要求に書けるフィールドは capability ごとに決まっています。[HTTP の要求](../http/requests.md#request)、[保存の要求](../http/storage.md#requests)、[そのほかの要求](../stdlib/capabilities.md#requests)で定義します。無いフィールドを書くと [E0215](../errors/types.md#e0215)、必要なフィールドが足りないと [E0309](../errors/effects.md#e0309) です。
 - `slot` を読むことと、`fn` を呼ぶことができます。
-- `in=Unit` のとき、`$1` は使えません（[E0103](../errors/e01.md#e0103)）。
+- `in=Unit` のとき、`$1` は使えません（[E0103](../errors/expressions.md#e0103)）。
 - `map-request` を省略すると、`in` の値がそのまま要求になります。
 
 ## 1.5.4 `policy` {#policy}
@@ -110,7 +110,7 @@ effect load-avatar
     map-request = {url: "/avatars/" + $1.user.show, decode: Decoder.Bytes}
 ```
 
-式の型に `Float`、`File`、`Set`、`Decoder` を含めることはできません（[E0233](../errors/e02.md#e0233)）。
+式の型に `Float`、`File`、`Set`、`Decoder` を含めることはできません（[E0233](../errors/effects.md#e0233)）。
 
 アプリが終了するときは、次のように扱います。
 

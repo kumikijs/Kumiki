@@ -27,7 +27,7 @@ app SettingsApp
 
 | What to write | Where | Meaning |
 |---|---|---|
-| `"/…/*" -> Tile` | `routes` of the `app` | The parent route. Its pattern ends with `/*` ([E0114](../errors/e01.md#e0114)) |
+| `"/…/*" -> Tile` | `routes` of the `app` | The parent route. Its pattern ends with `/*` ([E0114](../errors/routes.md#e0114)) |
 | `sub-routes = {…}` | the parent `tile` | The child routes, written as [`routes`](./routes.md) are, each path in full from `/` |
 | `route-outlet()` | the body of the parent | Where the child `tile` shows |
 
@@ -44,10 +44,10 @@ At `/settings/account`, the heading and the links of `Settings` show, with `Acco
 
 ## 3.4.2 Rules {#rules}
 
-- `route-outlet()` may be in another `tile` that the parent calls. Having none anywhere is [E0113](../errors/e01.md#e0113).
+- `route-outlet()` may be in another `tile` that the parent calls. Having none anywhere is [E0113](../errors/routes.md#e0113).
 - Write one `route-outlet()`. When there are several, the child shows in the first.
-- A `tile` with `sub-routes` that no route leads to is [E0111](../errors/e01.md#e0111).
+- A `tile` with `sub-routes` that no route leads to is [E0111](../errors/routes.md#e0111).
 - A child `tile` meets the conditions for the [`tile` of a route](./routes.md#target).
-- A child that never shows because another route takes its paths gets [W0218](../errors/e02.md#w0218).
+- A child that never shows because another route takes its paths gets [W0218](../errors/routes.md#w0218).
 - An event such as `ui.click` on the parent `tile` does not happen for the elements of the child. Name the child `tile` instead.
 - The [`error-boundary`](../lifecycle/errors.md#error-boundary) of the parent also covers panics in the child. One on the child comes first.

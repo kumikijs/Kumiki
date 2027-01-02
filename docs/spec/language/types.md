@@ -52,10 +52,10 @@ type Point = {x: Float, y: Float}
 slot origin : Point = {x: 0.0, y: 0.0}
 ```
 
-- A record value has every field written. A missing one is [E0214](../errors/e02.md#e0214) and an extra one is [E0215](../errors/e02.md#e0215).
+- A record value has every field written. A missing one is [E0214](../errors/types.md#e0214) and an extra one is [E0215](../errors/types.md#e0215).
 - No field is optional. Give a field that may have no value the type [`Option(T)`](../stdlib/collections.md#option).
-- A field name is written once ([E0008](../errors/e00.md#e0008)).
-- No field is named `_tag` ([E0240](../errors/e02.md#e0240)).
+- A field name is written once ([E0008](../errors/program.md#e0008)).
+- No field is named `_tag` ([E0240](../errors/types.md#e0240)).
 
 ## 1.3.3 Union Types {#union}
 
@@ -78,7 +78,7 @@ fn label(s: LoadState) -> Text
 - [`match`](./expressions.md#match) tells which variant a value is and takes its values out.
 - The name of a variant starts with a capital letter.
 - `Int | Text` declares two variants named `Int` and `Text`. For "a number or a text", name them: `Number(Int) | Word(Text)`.
-- One union type lists a variant once ([E0008](../errors/e00.md#e0008)). Two union types may share the name of a variant. The type expected where the value is written decides which one it is.
+- One union type lists a variant once ([E0008](../errors/program.md#e0008)). Two union types may share the name of a variant. The type expected where the value is written decides which one it is.
 
 ## 1.3.4 Type Parameters {#parameters}
 
@@ -90,7 +90,7 @@ type Page(T) = {items: List(T), total: Int}
 slot users : Page(Text) = {items: [], total: 0}
 ```
 
-- As many types are passed as there are parameters ([E0210](../errors/e02.md#e0210)).
+- As many types are passed as there are parameters ([E0210](../errors/types.md#e0210)).
 - Inside the definition, a parameter hides another type of the same name.
 
 ## 1.3.5 `nominal` {#nominal}
@@ -111,9 +111,9 @@ A nominal type and its content are assignable as they are.
 | Assignment | Allowed |
 |---|---|
 | A `Text` to a `UserId`, a `UserId` to a `Text` | yes |
-| A `UserId` to a `PostId` | no ([E0201](../errors/e02.md#e0201)) |
+| A `UserId` to a `PostId` | no ([E0201](../errors/types.md#e0201)) |
 | With `type Admin = nominal UserId`, an `Admin` to a `UserId` | yes |
-| With `type Admin = nominal UserId`, a `UserId` to an `Admin` | no ([E0201](../errors/e02.md#e0201)) |
+| With `type Admin = nominal UserId`, a `UserId` to an `Admin` | no ([E0201](../errors/types.md#e0201)) |
 
 Arithmetic on a `nominal Int` gives an `Int`. A value that has become its content type is assignable to another nominal type.
 
@@ -151,18 +151,18 @@ type Signup   = {name: Username, email: Text where email}
 
 - With several `where`, a value has to meet every condition.
 - A condition may also be on a field of a record, or on a type inside a list, an `Option` or a variant.
-- A condition that does not suit the type, one that no value meets (`len-lt(0)`) and a malformed regular expression are [E0804](../errors/e08.md#e0804).
+- A condition that does not suit the type, one that no value meets (`len-lt(0)`) and a malformed regular expression are [E0804](../errors/types.md#e0804).
 
 Conditions are checked at run time, as a `reducer` writes to a `slot`. Writing a value that does not meet them takes back every change of that reducer ([Committing writes](./reducers.md#commit)). For the value of an input, see [Validation](../forms/validation.md).
 
 A condition does not affect assignability. An `Int` passes the type check where a `Percent` is written, and its range is checked at run time. There are two exceptions.
 
-- A statement that writes a literal the condition refuses is [E0247](../errors/e02.md#e0247) at compile time.
+- A statement that writes a literal the condition refuses is [E0247](../errors/types.md#e0247) at compile time.
 - The initial value of a `slot` is not checked, so a form can start empty: `slot name : Text where nonempty = ""`.
 
 ## 1.3.7 Assignability {#assignability}
 
-A value has the type that is expected where it is written, or one that is assignable to it by these rules. Otherwise it is [E0201](../errors/e02.md#e0201).
+A value has the type that is expected where it is written, or one that is assignable to it by these rules. Otherwise it is [E0201](../errors/types.md#e0201).
 
 | Type of the value | Assignable to |
 |---|---|
@@ -185,11 +185,11 @@ A type may use itself in a field or a variant.
 type Tree = {label: Text, children: List(Tree)}
 ```
 
-A definition that never reaches a content, such as `type A = A`, is [E0009](../errors/e00.md#e0009).
+A definition that never reaches a content, such as `type A = A`, is [E0009](../errors/types.md#e0009).
 
 ## 1.3.9 Names That Cannot Be Defined {#reserved-names}
 
-A program cannot define a type with one of these names ([E0231](../errors/e02.md#e0231)).
+A program cannot define a type with one of these names ([E0231](../errors/types.md#e0231)).
 
 | Kind | Names |
 |---|---|

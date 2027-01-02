@@ -55,4 +55,4 @@ The value is the `d` attribute of a `<path>` in an SVG that is 24 wide and 24 hi
 
 ## 4.4.3 Unknown Names {#unknown}
 
-A name that is neither built in nor in the `theme` shows as the text `[name]`. `kumiki check --strict-icons` reports an unknown name written as a literal as [E0704](../errors/e07.md#e0704).
+A name that is neither built in nor in the `theme` shows as the text `[name]`. `kumiki check --strict-icons` reports an unknown name written as a literal as [E0704](../errors/style.md#e0704).

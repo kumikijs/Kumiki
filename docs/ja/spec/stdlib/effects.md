@@ -1,6 +1,6 @@
 # 2.10 標準 effect {#effects}
 
-標準 effect は、定義せずに `emit` できる [`effect`](../language/effects.md) です。`app` の [`caps`](../language/app.md#caps) に、対応する capability が必要です（無いと [E0301](../errors/e03.md#e0301)）。
+標準 effect は、定義せずに `emit` できる [`effect`](../language/effects.md) です。`app` の [`caps`](../language/app.md#caps) に、対応する capability が必要です（無いと [E0301](../errors/effects.md#e0301)）。
 
 | effect | capability | 動作 |
 |---|---|---|
@@ -23,7 +23,7 @@ reducer save
         emit toast({kind: "success", text: "保存しました"})
 ```
 
-- 引数は 1 つのレコードです。表で「省略できる」としたフィールドだけを省略できます（ほかを省略すると [E0214](../errors/e02.md#e0214)）。
+- 引数は 1 つのレコードです。表で「省略できる」としたフィールドだけを省略できます（ほかを省略すると [E0214](../errors/types.md#e0214)）。
 - 結果は `Unit` です。失敗したときの `.err` の値は `{message: Text}` です。
 - `policy` や `retry` は付けられません。付けたいときは、[同じ capability の `effect`](./capabilities.md#requests) を定義します。
 

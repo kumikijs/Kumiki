@@ -30,8 +30,8 @@ given-part ::= 'slots' ':' record | 'in' ':' expr
 | `given.in` | The value passed to a `tile` that declares `in=` |
 | `expect` | The expected elements. A `tile` of the program can be written too |
 
-- The `tile` to test is one that the program defines. A built-in element is [E0105](../errors/e01.md#e0105).
-- `given.in` is required when the `tile` declares `in=`, and cannot be written when it does not ([E0213](../errors/e02.md#e0213)).
+- The `tile` to test is one that the program defines. A built-in element is [E0105](../errors/tiles.md#e0105).
+- `given.in` is required when the `tile` declares `in=`, and cannot be written when it does not ([E0213](../errors/expressions.md#e0213)).
 
 ```kumiki fragment
 tile Greeting in=Text = heading("Hello, " + $1)

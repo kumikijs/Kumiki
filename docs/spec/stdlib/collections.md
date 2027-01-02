@@ -13,7 +13,7 @@ reducer add on=ui.click(AddBtn) do= tags := tags.push("new tag")
 ```
 
 - The parentheses of a method without arguments may be left out: `tags.length` is `tags.length()`.
-- An argument of the wrong type is [E0201](../errors/e02.md#e0201), a wrong number of them [E0213](../errors/e02.md#e0213), and a method the type does not have [E0108](../errors/e01.md#e0108).
+- An argument of the wrong type is [E0201](../errors/types.md#e0201), a wrong number of them [E0213](../errors/expressions.md#e0213), and a method the type does not have [E0108](../errors/expressions.md#e0108).
 
 In the tables, `expr` is an [element expression](../language/expressions.md#positionals).
 
@@ -33,7 +33,7 @@ In an element expression, `$1` and `$2` are these values.
 | `Result(T, E)` | `map` `flat-map` | the value of the `Ok` | none |
 | `Result(T, E)` | `map-err` | the value of the `Err` | none |
 
-A `$2` where there is none is [E0103](../errors/e01.md#e0103). The `map` and the `filter` of an `Option` or a `Result` that holds a pair, a `Tuple(A, B)`, take it apart into `$1` and `$2` as well.
+A `$2` where there is none is [E0103](../errors/expressions.md#e0103). The `map` and the `filter` of an `Option` or a `Result` that holds a pair, a `Tuple(A, B)`, take it apart into `$1` and `$2` as well.
 
 ## 2.2.2 `List(T)` {#list}
 
@@ -75,9 +75,9 @@ fn by-year(posts: List(Post)) -> Map(Int, List(Post)) = posts.group-by($1.year)
 fn all-tags(posts: List(Post)) -> Set(Text)       = posts.fold({}, $2.tags.fold($1, $1.add($2)))
 ```
 
-- `sort` orders numbers, `Text`s or `Time`s, and so does the expression of `sort-by` ([E0201](../errors/e02.md#e0201) for any other type). For descending order, add `reverse` after it.
+- `sort` orders numbers, `Text`s or `Time`s, and so does the expression of `sort-by` ([E0201](../errors/types.md#e0201) for any other type). For descending order, add `reverse` after it.
 - `Text` is ordered by its UTF-16 code units, so capital letters come before small ones. `NaN` comes last.
-- A `fold` that starts at `{}` is [E0246](../errors/e02.md#e0246) when nothing says whether it is a `Map` or a `Set`.
+- A `fold` that starts at `{}` is [E0246](../errors/expressions.md#e0246) when nothing says whether it is a `Map` or a `Set`.
 
 ## 2.2.3 `Map(K, V)` {#map}
 

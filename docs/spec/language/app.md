@@ -59,14 +59,14 @@ call       ::= identifier '(' expr? ')'
 | `indexed-db` | no | The definition of the IndexedDB database ([IndexedDB](../http/storage.md#indexed-db)) |
 | `analytics` | no | Where measurement events go ([`analytics`](#analytics)) |
 
-The clauses may be in any order. Writing one twice is [E0008](../errors/e00.md#e0008).
+The clauses may be in any order. Writing one twice is [E0008](../errors/program.md#e0008).
 
 ## 1.10.2 `caps` {#caps}
 
-`caps` lists the [capabilities](../stdlib/capabilities.md) the app may use. An `effect` on a capability that is not listed cannot be emitted ([E0301](../errors/e03.md#e0301)).
+`caps` lists the [capabilities](../stdlib/capabilities.md) the app may use. An `effect` on a capability that is not listed cannot be emitted ([E0301](../errors/effects.md#e0301)).
 
 - A [standard effect](../stdlib/effects.md) such as `toast` or `navigate` needs its capability too. The app above lists `notification.show` for its `toast`.
-- A name that is not known is [E0302](../errors/e03.md#e0302). A capability of your own has to be [registered](../stdlib/capabilities.md#custom).
+- A name that is not known is [E0302](../errors/effects.md#e0302). A capability of your own has to be [registered](../stdlib/capabilities.md#custom).
 
 ## 1.10.3 `init` {#init}
 
@@ -75,8 +75,8 @@ The clauses may be in any order. Writing one twice is [E0008](../errors/e00.md#e
 - They are emitted in the order they are written. Their results arrive as `.ok` and `.err` events, as when a `reducer` emits them.
 - The [`app.start`](../lifecycle/events.md#app) event happens after all of them have been emitted.
 - An argument is computed once, at the start. A `slot` it reads has its initial value.
-- An argument cannot read `route` ([E0120](../errors/e01.md#e0120)). To load by the URL, emit from a reducer on [`route.enter`](../routing/events.md).
-- Anything that is not a call to an `effect` is [E0104](../errors/e01.md#e0104).
+- An argument cannot read `route` ([E0120](../errors/routes.md#e0120)). To load by the URL, emit from a reducer on [`route.enter`](../routing/events.md).
+- Anything that is not a call to an `effect` is [E0104](../errors/effects.md#e0104).
 - When computing an argument [panics](../lifecycle/errors.md#panic), only that effect is not emitted, and an `app.error` event happens.
 
 ## 1.10.4 `meta` {#meta}

@@ -42,8 +42,8 @@ There are four kinds of test.
 | `tile-test` | `slots` `in` | no sections. A `tile` expression is written |
 | `episode-test` | no `given`. The log is named with `load` | `slots-equal` `no-panics` `no-errors` |
 
-- A name that is not in the table is [E0714](../errors/e07.md#e0714).
-- A section whose value is not of the form it takes, such as a `slots` that is not a record, is [E0713](../errors/e07.md#e0713).
+- A name that is not in the table is [E0714](../errors/tests.md#e0714).
+- A section whose value is not of the form it takes, such as a `slots` that is not a record, is [E0713](../errors/tests.md#e0713).
 
 ## 8.1.2 Values of `slot` {#slots}
 
@@ -51,7 +51,7 @@ There are four kinds of test.
 
 - In `given`, a `slot` that is not written holds its initial value. Nothing is carried over from another test.
 - In `expect`, a `slot` that is not written is not compared.
-- A value is an expression. It has to be of the type of the `slot` ([E0201](../errors/e02.md#e0201)). A `slot` that does not exist is [E0103](../errors/e01.md#e0103).
+- A value is an expression. It has to be of the type of the `slot` ([E0201](../errors/types.md#e0201)). A `slot` that does not exist is [E0103](../errors/expressions.md#e0103).
 - The [refinement](../language/types.md#refinement) of a `slot` is not checked for the values of a test.
 
 ### The current route {#route}
@@ -59,7 +59,7 @@ There are four kinds of test.
 `slots` also takes `route`, the [current route](../routing/routes.md#route).
 
 - In `given`, write only the fields that are needed. The others hold those of `{path: "/", pattern: "/", params: {}, query: {}, hash: None}`.
-- In `expect`, write every field ([E0214](../errors/e02.md#e0214)).
+- In `expect`, write every field ([E0214](../errors/types.md#e0214)).
 - The `$route` of a [route event](../routing/events.md) is the same value.
 
 ```kumiki fragment
@@ -112,9 +112,9 @@ test save-failed =
         expect = {slots: {status: "Could not save: disk full"}}
 ```
 
-- A `type` or a `target` that does not match the `on=` of the `reducer` is [E0716](../errors/e07.md#e0716).
-- A value that the event does not carry is [E0108](../errors/e01.md#e0108), and a value of another type [E0201](../errors/e02.md#e0201).
-- For `name.ok` and `name.err`, a value that the `on=` of the `reducer` names is required ([E0214](../errors/e02.md#e0214)).
+- A `type` or a `target` that does not match the `on=` of the `reducer` is [E0716](../errors/tests.md#e0716).
+- A value that the event does not carry is [E0108](../errors/expressions.md#e0108), and a value of another type [E0201](../errors/types.md#e0201).
+- For `name.ok` and `name.err`, a value that the `on=` of the `reducer` names is required ([E0214](../errors/types.md#e0214)).
 
 ## 8.1.4 Comparing Values {#compare}
 

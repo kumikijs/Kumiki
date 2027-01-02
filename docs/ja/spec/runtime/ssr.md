@@ -69,7 +69,7 @@ hydrate(createApp(), document.getElementById("root"), { snapshot, bootstrapEpiso
 
 - `storage.read` のようにブラウザが必要な `effect` は、サーバーでは `.err` になります。`app.start` で `emit` するか、`providers` で実装を渡してください。
 - HTTP リクエストの URL には、サーバー名が必要です。[`base-url`](../http/configuration.md#base-url) を設定してください。
-- ブラウザに渡す `effect` の引数は、すべてページに送られます。どの `reducer` も読まない部分があると、警告 [W0231](../errors/e02.md#w0231) になります。
+- ブラウザに渡す `effect` の引数は、すべてページに送られます。どの `reducer` も読まない部分があると、警告 [W0231](../errors/effects.md#w0231) になります。
 
 ## 10.3.3 スナップショット {#snapshot}
 

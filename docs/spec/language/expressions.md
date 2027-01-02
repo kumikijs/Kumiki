@@ -42,12 +42,12 @@ A set is made from a list: `["a", "b"].to-set`.
 
 | Written as | Value | When there is none |
 |---|---|---|
-| `user.name` | a field of a record | [E0108](../errors/e01.md#e0108) |
-| `title.trim`, `title.trim()` | the result of a method without arguments, whose parentheses may be left out | [E0108](../errors/e01.md#e0108) |
-| `title.starts-with("a")` | the result of a method with arguments | [E0108](../errors/e01.md#e0108) |
+| `user.name` | a field of a record | [E0108](../errors/expressions.md#e0108) |
+| `title.trim`, `title.trim()` | the result of a method without arguments, whose parentheses may be left out | [E0108](../errors/expressions.md#e0108) |
+| `title.starts-with("a")` | the result of a method with arguments | [E0108](../errors/expressions.md#e0108) |
 | `todos[id]` | the value of the key `id` in a `Map` | [panics](../lifecycle/errors.md#panic) when it runs. `todos.get(id)` answers an `Option` |
 | `items[0]` | the element of a `List` at a position counted from 0 | [panics](../lifecycle/errors.md#panic) when it runs. `items.get(0)` answers an `Option` |
-| `double(2)` | the result of an [`fn`](./functions.md) or a [built-in function](../stdlib/functions.md) | [E0116](../errors/e01.md#e0116) |
+| `double(2)` | the result of an [`fn`](./functions.md) or a [built-in function](../stdlib/functions.md) | [E0116](../errors/expressions.md#e0116) |
 
 The methods of each type are defined in the [standard library](../stdlib/collections.md).
 
@@ -77,13 +77,13 @@ The operators, from the one that binds tightest. Operators of the same precedenc
 | 6 | `&&` `&` | `Bool` | `Bool` |
 | 7 | `\|\|` `\|` | `Bool` | `Bool` |
 
-Any other type is [E0201](../errors/e02.md#e0201).
+Any other type is [E0201](../errors/types.md#e0201).
 
 - **Division**: `5 / 2` is `2.5`. For a whole number, [round it](../stdlib/values.md#numbers), as in `(5 / 2).to-int`. Dividing by 0 gives `Infinity` or `NaN` and does not panic.
 - **Remainder**: `a % b` has the sign of `a`. `-5 % 3` is `-2`.
 - **Joining text**: in `"Left: " + count`, the side that is not a `Text` becomes the same text as its [`.show`](../stdlib/values.md#show).
 - **Equality**: values are compared by what they hold. Lists, records and variants are equal when everything in them is. `NaN` equals nothing, itself included.
-- **Comparing `nominal` types**: two [`nominal`](./types.md#nominal) types of different names cannot be compared ([E0201](../errors/e02.md#e0201)).
+- **Comparing `nominal` types**: two [`nominal`](./types.md#nominal) types of different names cannot be compared ([E0201](../errors/types.md#e0201)).
 - **Logic**: `a && b` does not compute `b` when `a` is `false`, and `a || b` does not when `a` is `true`.
 
 To add to a `Time` or subtract from it, use [`plus` and `diff`](../stdlib/values.md#time).
@@ -112,7 +112,7 @@ fn area(shape: Shape) -> Float
        | Empty      -> 0.0
 ```
 
-Every value must have a branch that fits it ([E0227](../errors/e02.md#e0227) otherwise).
+Every value must have a branch that fits it ([E0227](../errors/expressions.md#e0227) otherwise).
 
 ### Patterns {#patterns}
 
@@ -125,7 +125,7 @@ One of these stands between the `|` and the `->` of a branch.
 | a name that starts with a lowercase letter | every value, which the name reads | `other` |
 | `_` | every value | `_` |
 
-- There is one name in the parentheses for each value the variant holds ([E0207](../errors/e02.md#e0207)). `_` stands for one that is not read.
+- There is one name in the parentheses for each value the variant holds ([E0207](../errors/expressions.md#e0207)). `_` stands for one that is not read.
 - Only names and `_` can be written in the parentheses of a variant. To tell the values inside apart, use another `match`.
 - A text, a number or a boolean cannot be a pattern. Use `if`.
 
@@ -168,7 +168,7 @@ A name that starts with `$` is a value the place it is written in was given.
 | a `reducer` | `$event` and others | the [values of the event](./reducers.md#payload) |
 | an element expression | `$1`, `$2` | what the method gives it |
 
-Anywhere else it is [E0103](../errors/e01.md#e0103).
+Anywhere else it is [E0103](../errors/expressions.md#e0103).
 
 A method such as `map` or `filter` takes an expression to compute for each element, written as its argument. `$1` and `$2` are the element.
 

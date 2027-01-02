@@ -68,12 +68,12 @@ Each element of `effects` names one effect that is emitted.
 | `save(todos)` | an `emit` of `save` with that value |
 | `reload()` | an `emit` of an effect of `in=Unit` |
 
-- An `effect` that does not exist is [E0104](../errors/e01.md#e0104).
-- An element that names no effect, such as `5`, is [E0713](../errors/e07.md#e0713).
+- An `effect` that does not exist is [E0104](../errors/effects.md#e0104).
+- An element that names no effect, such as `5`, is [E0713](../errors/tests.md#e0713).
 
 ## 8.2.3 Wildcards {#wildcards}
 
-A wildcard stands for a value that the test cannot know in advance. It can be written only in the `expect` of a `reducer-test` ([E0109](../errors/e01.md#e0109)).
+A wildcard stands for a value that the test cannot know in advance. It can be written only in the `expect` of a `reducer-test` ([E0109](../errors/tests.md#e0109)).
 
 | Written as | Matches |
 |---|---|
@@ -100,8 +100,8 @@ test pick-from-empty =
         expect = {panic: "out of range"}
 ```
 
-- An empty text is [E0718](../errors/e07.md#e0718).
-- Without `mocks`, `slots` and `effects` cannot be written beside `panic` ([E0717](../errors/e07.md#e0717)).
+- An empty text is [E0718](../errors/tests.md#e0718).
+- Without `mocks`, `slots` and `effects` cannot be written beside `panic` ([E0717](../errors/tests.md#e0717)).
 - When a `reducer` panics in a test without `panic`, the test fails.
 
 ## 8.2.5 `given.mocks` {#mocks}
@@ -139,8 +139,8 @@ test load-fills-users =
 | `err(error)` | fails |
 | `delay(300, ok(value))` | the same as `ok(value)`. The test does not wait |
 
-- The name is that of an `effect` of the program or of a [standard effect](../stdlib/effects.md) ([E0104](../errors/e01.md#e0104)).
-- The value is of the type of the `out=` of the `effect` ([E0201](../errors/e02.md#e0201)).
+- The name is that of an `effect` of the program or of a [standard effect](../stdlib/effects.md) ([E0104](../errors/effects.md#e0104)).
+- The value is of the type of the `out=` of the `effect` ([E0201](../errors/types.md#e0201)).
 - An effect with a mock is not part of `expect.effects`. Only effects without one are compared there.
 - An `err` that no `reducer` takes fails the test. A `reducer` named in [`app.http`](../http/configuration.md) for the status takes it as well.
 - The test fails when more than 10000 `reducer` runs follow one another.

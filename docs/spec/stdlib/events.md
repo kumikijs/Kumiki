@@ -15,7 +15,7 @@ A UI event happens when the user acts on an element. A `reducer` takes it with [
 | `ui.blur` | `onBlur` | the focus leaves | the same as `ui.focus` |
 | `ui.hover` | `onMouseEnter` | the pointer enters | every element |
 
-- Naming an element that never raises the event is the warning [W0212](../errors/e02.md#w0212) for `on=` and [W0213](../errors/e02.md#w0213) for a handler.
+- Naming an element that never raises the event is the warning [W0212](../errors/reducers.md#w0212) for `on=` and [W0213](../errors/tiles.md#w0213) for a handler.
 - Pressing a `link` does not raise `ui.click`. Take the move to another page with the [events of a route](../routing/events.md).
 - A key pressed while an input method composes a word, and the Enter that confirms it, do not raise `ui.key`.
 - An element that goes away or moves as the page is updated raises no `ui.focus`, `ui.blur` or `ui.change`. Only what the user does raises them.
@@ -54,7 +54,7 @@ A reducer reads from `$event` one record of these values. `$el` is the same reco
 | `ui.key` | all | `key` | `Text` | The name of the key, such as `"Enter"`, `"Escape"` or `"a"` |
 | `ui.key` | all | `code` | `Text` | The place of the key, such as `"KeyA"` |
 
-A field is used instead of a data prop of the same name. Reading a field that is not there is [E0108](../errors/e01.md#e0108).
+A field is used instead of a data prop of the same name. Reading a field that is not there is [E0108](../errors/expressions.md#e0108).
 
 ```kumiki fragment
 slot quantities : Map(Text, Int) = {}

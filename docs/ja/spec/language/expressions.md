@@ -42,12 +42,12 @@ tuple    ::= '(' expr (',' expr)+ ')'
 
 | 書き方 | 値 | 参照先が無いとき |
 |---|---|---|
-| `user.name` | レコードのフィールド | [E0108](../errors/e01.md#e0108) |
-| `title.trim`、`title.trim()` | 引数のないメソッドの結果。括弧は省略できる | [E0108](../errors/e01.md#e0108) |
-| `title.starts-with("a")` | 引数のあるメソッドの結果 | [E0108](../errors/e01.md#e0108) |
+| `user.name` | レコードのフィールド | [E0108](../errors/expressions.md#e0108) |
+| `title.trim`、`title.trim()` | 引数のないメソッドの結果。括弧は省略できる | [E0108](../errors/expressions.md#e0108) |
+| `title.starts-with("a")` | 引数のあるメソッドの結果 | [E0108](../errors/expressions.md#e0108) |
 | `todos[id]` | `Map` のキー `id` の値 | 実行時に[パニック](../lifecycle/errors.md#panic)になる。`todos.get(id)` は `Option` を返す |
 | `items[0]` | `List` の 0 から数えた位置の要素 | 実行時に[パニック](../lifecycle/errors.md#panic)になる。`items.get(0)` は `Option` を返す |
-| `double(2)` | [`fn`](./functions.md) か[組み込み関数](../stdlib/functions.md)の結果 | [E0116](../errors/e01.md#e0116) |
+| `double(2)` | [`fn`](./functions.md) か[組み込み関数](../stdlib/functions.md)の結果 | [E0116](../errors/expressions.md#e0116) |
 
 使えるメソッドは、型ごとに[標準ライブラリ](../stdlib/collections.md)で定義します。
 
@@ -77,13 +77,13 @@ fn birthday(user: User) -> User = user.copy(age=user.age + 1)
 | 6 | `&&` `&` | `Bool` | `Bool` |
 | 7 | `\|\|` `\|` | `Bool` | `Bool` |
 
-型が合わないと [E0201](../errors/e02.md#e0201) です。
+型が合わないと [E0201](../errors/types.md#e0201) です。
 
 - **割り算**: `5 / 2` は `2.5` です。整数にするには、`(5 / 2).to-int` のように[丸めるメソッド](../stdlib/values.md#numbers)を使います。0 で割ると `Infinity` か `NaN` になり、パニックにはなりません。
 - **剰余**: `a % b` の符号は `a` と同じです。`-5 % 3` は `-2` です。
 - **文字列の連結**: `"残り " + count` のように、`Text` でないほうは [`.show`](../stdlib/values.md#show) と同じ文字列になります。
 - **等しさ**: 値の中身で比べます。リスト、レコード、バリアントも、中身がすべて等しければ等しくなります。`NaN` は何とも等しくなく、`NaN` 自身とも等しくありません。
-- **`nominal` の比較**: 名前が違う [`nominal`](./types.md#nominal) どうしは比べられません（[E0201](../errors/e02.md#e0201)）。
+- **`nominal` の比較**: 名前が違う [`nominal`](./types.md#nominal) どうしは比べられません（[E0201](../errors/types.md#e0201)）。
 - **論理演算**: `a && b` は `a` が `false` のとき、`a || b` は `a` が `true` のとき、`b` を計算しません。
 
 `Time` の足し算と引き算には、[`plus` と `diff`](../stdlib/values.md#time) を使います。
@@ -112,7 +112,7 @@ fn area(shape: Shape) -> Float
        | Empty      -> 0.0
 ```
 
-すべての値に合う枝が必要です。足りないと [E0227](../errors/e02.md#e0227) です。
+すべての値に合う枝が必要です。足りないと [E0227](../errors/expressions.md#e0227) です。
 
 ### パターン {#patterns}
 
@@ -125,7 +125,7 @@ fn area(shape: Shape) -> Float
 | 小文字で始まる名前 | すべての値。その名前で値を読む | `other` |
 | `_` | すべての値 | `_` |
 
-- 括弧の中の名前の数は、バリアントが持つ値の数と同じにします（[E0207](../errors/e02.md#e0207)）。読まない値は `_` と書きます。
+- 括弧の中の名前の数は、バリアントが持つ値の数と同じにします（[E0207](../errors/expressions.md#e0207)）。読まない値は `_` と書きます。
 - バリアントの括弧の中に書けるのは、名前と `_` だけです。中の値をさらに分けるときは、`match` を重ねます。
 - 文字列・数値・真偽値は、パターンに書けません。`if` で分けます。
 
@@ -168,7 +168,7 @@ fn price-label(price: Int, count: Int) -> Text
 | `reducer` | `$event` など | [イベントの値](./reducers.md#payload) |
 | 要素ごとの式 | `$1`、`$2` | メソッドが渡す値 |
 
-ほかの場所で使うと [E0103](../errors/e01.md#e0103) です。
+ほかの場所で使うと [E0103](../errors/expressions.md#e0103) です。
 
 `map` や `filter` などのメソッドには、要素ごとに計算する式をそのまま引数に書きます。式の中の `$1` と `$2` が、計算する要素です。
 

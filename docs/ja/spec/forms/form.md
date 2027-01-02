@@ -78,10 +78,10 @@ app LoginApp
 |---|---|
 | `input`、`textarea` | 文字が無い。`type="file"` ではファイルが無い |
 | `check`、`switch` | オフ |
-| `radio` | 同じ `group` のどれも選ばれていない。`group` が無いと確認されない（[W0226](../errors/e02.md#w0226)） |
+| `radio` | 同じ `group` のどれも選ばれていない。`group` が無いと確認されない（[W0226](../errors/forms.md#w0226)） |
 | `select` | `placeholder` を表示している |
 
-ほかの要素に書くと [W0222](../errors/e02.md#w0222) が出ます。
+ほかの要素に書くと [W0222](../errors/tiles.md#w0222) が出ます。
 
 ## 5.3.3 送信後に空にする {#clear}
 

@@ -1,6 +1,6 @@
 # 2.10 Standard Effects {#effects}
 
-A standard effect is an [`effect`](../language/effects.md) that can be emitted without defining it. [`caps`](../language/app.md#caps) of the `app` must list its capability ([E0301](../errors/e03.md#e0301) otherwise).
+A standard effect is an [`effect`](../language/effects.md) that can be emitted without defining it. [`caps`](../language/app.md#caps) of the `app` must list its capability ([E0301](../errors/effects.md#e0301) otherwise).
 
 | Effect | Capability | What it does |
 |---|---|---|
@@ -23,7 +23,7 @@ reducer save
         emit toast({kind: "success", text: "Saved"})
 ```
 
-- The argument is one record. Only the fields that the tables call optional may be left out ([E0214](../errors/e02.md#e0214) for any other).
+- The argument is one record. Only the fields that the tables call optional may be left out ([E0214](../errors/types.md#e0214) for any other).
 - The result is `Unit`. The value of an `.err` is `{message: Text}`.
 - They take no `policy` and no `retry`. For those, define an [`effect` on the same capability](./capabilities.md#requests).
 

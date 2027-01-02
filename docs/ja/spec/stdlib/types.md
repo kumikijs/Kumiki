@@ -33,7 +33,7 @@
 `EffectId` は、発行した要求を 1 つ指します。[要求の取り消し](../language/effects.md#cancel)に使います。
 
 - `EffectId.none` は、どの要求も指さない値です。`slot` の初期値に使います。
-- できるのは、`==` と `!=` での比較、`slot` への保存、`effect` への受け渡しだけです。文字列として表示したり計算したりすると [E0204](../errors/e02.md#e0204) です。
+- できるのは、`==` と `!=` での比較、`slot` への保存、`effect` への受け渡しだけです。文字列として表示したり計算したりすると [E0204](../errors/types.md#e0204) です。
 - `policy=latest` の `effect` では、何度発行しても同じ `EffectId` になり、いま実行中の要求を指します。`latest-per-key` では、キーが同じ間は同じ `EffectId` です。
 
 ## 2.1.2 型引数を取る型 {#generics}
@@ -49,7 +49,7 @@
 
 使えるメソッドは[コレクション](./collections.md)で定義します。
 
-`Map` のキーと `Set` の要素には、`Decoder` を含む型を使えません（[E0204](../errors/e02.md#e0204)）。
+`Map` のキーと `Set` の要素には、`Decoder` を含む型を使えません（[E0204](../errors/types.md#e0204)）。
 
 ## 2.1.3 用途が決まった型 {#domain}
 
@@ -72,4 +72,4 @@
 | `PanicInfo` | `{message: Text, location: Text, category: Text, cause: Option(Text), episode-id: Option(Text)}` | [エラーの情報](../lifecycle/errors.md#app-error) |
 | `RouteErrorInfo` | `PanicInfo` のフィールドと `pattern: Text` | [ページのエラー](../lifecycle/errors.md#route-error) |
 
-`Decoder` の値は、要求の `decode` に渡すためのものです。比較も表示もできません（[E0201](../errors/e02.md#e0201)、[E0204](../errors/e02.md#e0204)）。
+`Decoder` の値は、要求の `decode` に渡すためのものです。比較も表示もできません（[E0201](../errors/types.md#e0201)、[E0204](../errors/types.md#e0204)）。

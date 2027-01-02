@@ -87,7 +87,7 @@ The `to` of a `link` and the `path` of `navigate` are read by the same rules.
 
 - Any other kind of URL, such as `javascript:`, leads nowhere. Such a `link` becomes an element without an `href`, and such a `navigate` gives an `.err`.
 - `{name}` is replaced by the value of that name in `params`. The value is encoded for a URL, so it stays in one segment even when it holds a `/` or a `?`.
-- A `{name}` that `params` does not have is left as it is. When both are literals, [W0223](../errors/e02.md#w0223) warns of it.
+- A `{name}` that `params` does not have is left as it is. When both are literals, [W0223](../errors/routes.md#w0223) warns of it.
 - A target in which a value becomes a segment `.` or `..` leads nowhere.
 
 ## 3.2.4 Scroll Position {#scroll}

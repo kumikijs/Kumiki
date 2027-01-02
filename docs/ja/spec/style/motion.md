@@ -29,7 +29,7 @@ tile Notices = column(
 
 - 動くのは、`when`、`if`、`match`、`for` やルートの切り替えによって、要素が加わったときと無くなったときです。
 - 消えている途中の要素は、もうプログラムの一部ではありません。操作できず、`tile.unmount` はすでに起きています。
-- `for` の行には、[`key`](../runtime/rendering.md#key) を付けます。無いと、どの行が消えたかを区別できないので [W0227](../errors/e02.md#w0227) が出ます。
+- `for` の行には、[`key`](../runtime/rendering.md#key) を付けます。無いと、どの行が消えたかを区別できないので [W0227](../errors/style.md#w0227) が出ます。
 - `modal`、`drawer`、`popover` を `open` で閉じても、`transition` は動きません。動かすときは、`when` の中に置きます。
 
 ## 4.5.2 `motion` {#motion}
@@ -60,17 +60,17 @@ motion-def ::= 'motion' identifier '=' record
 
 | フィールド | 値 | 省略したとき |
 |---|---|---|
-| `keyframes` | `{from: {…}, to: {…}}`。始まりと終わりの[状態](#keyframes) | 省略できない（[E0403](../errors/e04.md#e0403)） |
+| `keyframes` | `{from: {…}, to: {…}}`。始まりと終わりの[状態](#keyframes) | 省略できない（[E0403](../errors/style.md#e0403)） |
 | `duration` | `"fast"` `"normal"` `"slow"` か、ミリ秒の正の整数 | `"normal"` |
 | `easing` | `"linear"` `"ease"` `"ease-in"` `"ease-out"` `"ease-in-out"` | `"ease"` |
 | `iteration` | 繰り返す回数の正の整数か `"infinite"` | 1 |
 | `direction` | `"normal"` `"reverse"` `"alternate"` `"alternate-reverse"` | `"normal"` |
 
-表に無い値は [E0402](../errors/e04.md#e0402)、定義されていない `motion` の名前は [E0107](../errors/e01.md#e0107) です。
+表に無い値は [E0402](../errors/style.md#e0402)、定義されていない `motion` の名前は [E0107](../errors/style.md#e0107) です。
 
 ### `keyframes` {#keyframes}
 
-`from` と `to` には、次のフィールドを数値リテラルで書きます。ほかのフィールドは [E0401](../errors/e04.md#e0401) です。
+`from` と `to` には、次のフィールドを数値リテラルで書きます。ほかのフィールドは [E0401](../errors/style.md#e0401) です。
 
 | フィールド | 単位 | 意味 |
 |---|---|---|

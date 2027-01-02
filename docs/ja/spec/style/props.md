@@ -43,8 +43,8 @@ props には、[`theme`](./theme.md) のトークンの名前を文字列で書�
 
 - トークンの名前でない文字列は、CSS の値として使います。`bg: "#fff"`、`pad: "1rem"` などです。
 - 長さの props に書いた数値は px です。
-- どちらとしても読めない文字列には [W0224](../errors/e02.md#w0224) が出ます。ブラウザはその値を無視します。
-- `@分類.名前` は、トークンの値になる式です。`@colors.primary`、`@spacing.md`、`@typography.size.lg` のように書きます。無いトークンには [W0224](../errors/e02.md#w0224) が出ます。
+- どちらとしても読めない文字列には [W0224](../errors/style.md#w0224) が出ます。ブラウザはその値を無視します。
+- `@分類.名前` は、トークンの値になる式です。`@colors.primary`、`@spacing.md`、`@typography.size.lg` のように書きます。無いトークンには [W0224](../errors/style.md#w0224) が出ます。
 - 画面の幅ごとに変えるには、[幅ごとの値](./layout.md#responsive)を書きます。
 
 ## 4.2.3 状態ごとのスタイル {#states}
@@ -62,7 +62,7 @@ props には、[`theme`](./theme.md) のトークンの名前を文字列で書�
 
 - レコードには、[一覧](#list)の props のうち、`transition`、`transition-duration`、`motion` 以外を書けます。
 - 複数の状態が重なるときは、`selected`、`checked`、`hover`、`focus`、`active`、`disabled` の順で、後のものを使います。
-- その状態にならない要素に書くと [W0222](../errors/e02.md#w0222) が出ます。
+- その状態にならない要素に書くと [W0222](../errors/tiles.md#w0222) が出ます。
 - `disabled` と `selected` には、レコードでなく `Bool` を渡すと、[要素を無効にする、選ぶ](../forms/controls.md#common)という意味になります。両方を使うときは、上の例のように、`Bool` を `( )` の中に書きます。
 
 ## 4.2.4 CSS を直接書く {#css}

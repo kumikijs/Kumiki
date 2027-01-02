@@ -36,13 +36,13 @@ given-part    ::= 'slots' ':' record | 'event' ':' event
 |---|---|---|
 | `for-all` | yes | The names of the values to make, and their [types](#generate). `given` and `invariant` can use the names |
 | `given` | yes | [Values of `slot`](./tests.md#slots) and [the event](./tests.md#event) at the start |
-| `invariant` | yes | The condition, an expression of `Bool` ([E0201](../errors/e02.md#e0201)) |
+| `invariant` | yes | The condition, an expression of `Bool` ([E0201](../errors/types.md#e0201)) |
 | `count` | no | How many times to try, a whole number of 1 or more. 100 by default |
 | `shrink` | no | Whether to look for [a smaller value](#failure) when the condition is not met. `true` by default |
 
 ## 8.3.2 `run-reducer` {#run-reducer}
 
-`run-reducer(name)` runs a `reducer` with the event of `given`, and returns the state after it. It can be written only in `invariant` ([E0116](../errors/e01.md#e0116)).
+`run-reducer(name)` runs a `reducer` with the event of `given`, and returns the state after it. It can be written only in `invariant` ([E0116](../errors/expressions.md#e0116)).
 
 | Written as | Value |
 |---|---|
@@ -51,8 +51,8 @@ given-part    ::= 'slots' ':' record | 'event' ':' event
 | `count` | The value of `count` before |
 
 - The effects that are emitted do not run.
-- A `reducer` that does not exist is [E0102](../errors/e01.md#e0102).
-- Only a state can be written before `.run-reducer(…)` ([E0201](../errors/e02.md#e0201)).
+- A `reducer` that does not exist is [E0102](../errors/reducers.md#e0102).
+- Only a state can be written before `.run-reducer(…)` ([E0201](../errors/types.md#e0201)).
 
 ## 8.3.3 Values That Are Made {#generate}
 
@@ -71,7 +71,7 @@ The type decides which values are made.
 | type with a [refinement](../language/types.md#refinement) | Only values that meet it. `regex` alone is not considered |
 | a type that refers to itself | A value of limited depth |
 
-- A type for which no value can be made, such as `File` or `EffectId`, is [E0715](../errors/e07.md#e0715).
+- A type for which no value can be made, such as `File` or `EffectId`, is [E0715](../errors/tests.md#e0715).
 - The name of the test decides the values. Each run makes the same ones.
 
 ## 8.3.4 When a Test Fails {#failure}

@@ -15,7 +15,7 @@ UI イベントは、ユーザーが要素を操作したときに起きます�
 | `ui.blur` | `onBlur` | フォーカスが外れた | `ui.focus` と同じ |
 | `ui.hover` | `onMouseEnter` | マウスが入った | すべての要素 |
 
-- 起きない要素にイベントを指定すると、警告 [W0212](../errors/e02.md#w0212)（`on=`）か [W0213](../errors/e02.md#w0213)（ハンドラ）が出ます。
+- 起きない要素にイベントを指定すると、警告 [W0212](../errors/reducers.md#w0212)（`on=`）か [W0213](../errors/tiles.md#w0213)（ハンドラ）が出ます。
 - `link` を押しても `ui.click` は起きません。ページの移動は[ルートのイベント](../routing/events.md)で受け取ります。
 - 日本語などの変換中に押したキーと、変換を確定する Enter では、`ui.key` は起きません。
 - 画面の更新で要素が消えたり動いたりしても、`ui.focus`、`ui.blur`、`ui.change` は起きません。起きるのは、ユーザーが操作したときだけです。
@@ -54,7 +54,7 @@ reducer send
 | `ui.key` | すべて | `key` | `Text` | キーの名前。`"Enter"`、`"Escape"`、`"a"` など |
 | `ui.key` | すべて | `code` | `Text` | キーの位置。`"KeyA"` など |
 
-同じ名前のデータの props とフィールドがあるときは、フィールドの値になります。無いフィールドを読むと [E0108](../errors/e01.md#e0108) です。
+同じ名前のデータの props とフィールドがあるときは、フィールドの値になります。無いフィールドを読むと [E0108](../errors/expressions.md#e0108) です。
 
 ```kumiki fragment
 slot quantities : Map(Text, Int) = {}

@@ -83,8 +83,8 @@ tile Dashboard = column(heading("Summary"), Ranking)
 
 - It receives panics in `Ranking` and in every `tile` that `Ranking` calls. Above, `Fallback` shows in place of `Ranking`, and the heading "Summary" still shows.
 - When several cover the same place, the nearest one receives the panic.
-- The `tile` in place receives the `PanicInfo` as `$1`. To use `$1`, it declares `in=PanicInfo` ([E0220](../errors/e02.md#e0220)).
-- That `tile` cannot name itself as its `error-boundary` ([E0005](../errors/e00.md#e0005)).
+- The `tile` in place receives the `PanicInfo` as `$1`. To use `$1`, it declares `in=PanicInfo` ([E0220](../errors/tiles.md#e0220)).
+- That `tile` cannot name itself as its `error-boundary` ([E0005](../errors/tiles.md#e0005)).
 - A panic that is received causes no `route.error`.
 - When a later render does not panic, the first `tile` shows again.
 

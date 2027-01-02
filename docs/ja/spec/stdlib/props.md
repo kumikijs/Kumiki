@@ -15,7 +15,7 @@ props の書き方は [`tile`](../language/tiles.md#props) を参照してくだ
 | `aria-label` | `Text` | `aria-label` 属性。読み上げの名前 |
 | `aria-…` | 何でもよい | 同じ名前の属性 |
 | `aria` | レコードか `Map` | フィールドごとの `aria-…` 属性。`aria: {expanded: open}` は `aria-expanded` になる |
-| `data-…` | 何でもよい | 同じ名前の属性。`data-kumiki-` で始まる名前は使えない（[E0244](../errors/e02.md#e0244)） |
+| `data-…` | 何でもよい | 同じ名前の属性。`data-kumiki-` で始まる名前は使えない（[E0244](../errors/tiles.md#e0244)） |
 | `test-id` | `Text` | `data-kumiki-test` 属性。[ブラウザのテスト](../testing/browser.md)で要素を探すために使う |
 
 - 型が「何でもよい」値は、[`show`](./values.md#show) の結果を出力します。`aria-expanded: open` は `"true"` か `"false"` になります。
@@ -33,11 +33,11 @@ tile MenuBtn = button(text="メニュー") {id: "menu", aria-expanded: open, dat
 |---|---|---|
 | `key` | 何でもよい | 一覧の中で行を区別する値（[`key`](../runtime/rendering.md#key)） |
 | `hidden` | `Bool` | `true` の間、画面に出さず、読み上げもしない。入力中の文字は保たれる。画面の幅ごとに変えられる（[画面の幅](../style/layout.md#responsive)） |
-| `bind` | `slot` のパス | 入力と `slot` を結び付ける（[`bind`](../forms/binding.md)）。入力の要素だけで使える（[E0243](../errors/e02.md#e0243)） |
+| `bind` | `slot` のパス | 入力と `slot` を結び付ける（[`bind`](../forms/binding.md)）。入力の要素だけで使える（[E0243](../errors/forms.md#e0243)） |
 | `onClick` など | `reducer` の名前 | イベントのときに実行する（[イベントハンドラ](../language/tiles.md#handlers)） |
 
 `hidden` は、`modal`、`drawer`、`popover` では使えません。これらは [`open`](./overlays.md#opening) で表示を切り替えます。
 
 ## 2.7.3 型の検査 {#types}
 
-props の値は、各表の型に代入できる値でなければなりません（[E0201](../errors/e02.md#e0201)）。文字列は、ほかの型として読まれません。`disabled="true"` や `level="2"` はエラーです。`disabled=true`、`level=2` と書きます。
+props の値は、各表の型に代入できる値でなければなりません（[E0201](../errors/types.md#e0201)）。文字列は、ほかの型として読まれません。`disabled="true"` や `level="2"` はエラーです。`disabled=true`、`level=2` と書きます。

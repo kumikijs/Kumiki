@@ -22,7 +22,7 @@ capability は、アプリが外に対して行える操作の種類です。[`e
 | `media.camera` `media.microphone` | カメラ、マイク | [実装が必要](#providers) |
 | `socket.connect` `socket.send` | WebSocket | [実装が必要](#providers) |
 
-「実装が必要」な capability は、アプリを表示するページが[実装を渡す](#providers)まで、必ず失敗します。このような capability の `effect` には、警告 [W0230](../errors/e02.md#w0230) が出ます。
+「実装が必要」な capability は、アプリを表示するページが[実装を渡す](#providers)まで、必ず失敗します。このような capability の `effect` には、警告 [W0230](../errors/effects.md#w0230) が出ます。
 
 ## 2.9.2 そのほかの要求 {#requests}
 
@@ -92,7 +92,7 @@ reducer failed on=locate.err($e, _)    do= error := $e.message
 | `name` | 必須 | `グループ.操作` の形の名前。小文字で書く |
 | `description` | 任意 | 説明 |
 
-- 登録すると、`caps` と `effect` の `cap` に名前を書けるようになります。登録していない名前は [E0302](../errors/e03.md#e0302) です。
+- 登録すると、`caps` と `effect` の `cap` に名前を書けるようになります。登録していない名前は [E0302](../errors/effects.md#e0302) です。
 - 同じ場所に無いときは、`package.json` のあるディレクトリまで、親のディレクトリを順に探します。最初に見つけたものだけを使います。
 - 標準の「実装が必要」な capability も、実装を用意したらここに書きます。書くと W0230 は出なくなります。
 

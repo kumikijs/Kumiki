@@ -23,7 +23,7 @@ tile Profile = form(
     button(text="保存する", type="submit")) {novalidate: true}
 ```
 
-- `field` には、[`bind`](./binding.md#targets) と同じ書き方で場所を書きます。ほかの式は [E0230](../errors/e02.md#e0230) です。
+- `field` には、[`bind`](./binding.md#targets) と同じ書き方で場所を書きます。ほかの式は [E0230](../errors/forms.md#e0230) です。
 - レコードなどの場所を書くと、その中の最初の理由を表示します。
 - 判定するのは、入力欄に表示されている値です。入力欄が無ければ、`slot` の値です。
 - 条件が複数あるときは、先に書いた条件から調べ、最初に満たさなかったものの理由を表示します。

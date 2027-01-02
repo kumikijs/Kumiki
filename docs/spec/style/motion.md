@@ -29,7 +29,7 @@ tile Notices = column(
 
 - It plays when a `when`, an `if`, a `match`, a `for` or a change of the route adds or removes the element.
 - An element that is leaving is no longer part of the program. It cannot be used, and its `tile.unmount` has already happened.
-- Give each row of a `for` a [`key`](../runtime/rendering.md#key). Without one the rows cannot be told apart, and [W0227](../errors/e02.md#w0227) warns of it.
+- Give each row of a `for` a [`key`](../runtime/rendering.md#key). Without one the rows cannot be told apart, and [W0227](../errors/style.md#w0227) warns of it.
 - Closing a `modal`, `drawer` or `popover` by `open` plays no `transition`. Put it in a `when` to have it play.
 
 ## 4.5.2 `motion` {#motion}
@@ -60,17 +60,17 @@ motion-def ::= 'motion' identifier '=' record
 
 | Field | Value | When left out |
 |---|---|---|
-| `keyframes` | `{from: {…}, to: {…}}`, the [state](#keyframes) at the start and at the end | It cannot be ([E0403](../errors/e04.md#e0403)) |
+| `keyframes` | `{from: {…}, to: {…}}`, the [state](#keyframes) at the start and at the end | It cannot be ([E0403](../errors/style.md#e0403)) |
 | `duration` | `"fast"` `"normal"` `"slow"`, or a positive integer of milliseconds | `"normal"` |
 | `easing` | `"linear"` `"ease"` `"ease-in"` `"ease-out"` `"ease-in-out"` | `"ease"` |
 | `iteration` | a positive integer, or `"infinite"` | 1 |
 | `direction` | `"normal"` `"reverse"` `"alternate"` `"alternate-reverse"` | `"normal"` |
 
-Any other value is [E0402](../errors/e04.md#e0402). The name of a `motion` that is not defined is [E0107](../errors/e01.md#e0107).
+Any other value is [E0402](../errors/style.md#e0402). The name of a `motion` that is not defined is [E0107](../errors/style.md#e0107).
 
 ### `keyframes` {#keyframes}
 
-`from` and `to` hold these fields, each a number literal. Any other field is [E0401](../errors/e04.md#e0401).
+`from` and `to` hold these fields, each a number literal. Any other field is [E0401](../errors/style.md#e0401).
 
 | Field | Unit | Meaning |
 |---|---|---|

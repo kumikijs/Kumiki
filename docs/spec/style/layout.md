@@ -105,7 +105,7 @@ tile Layout = column(Menu, text("Content")) {
 | `base` | widths below every other key |
 | `sm` `md` `lg` `xl`, and names added in [`breakpoints`](./theme.md#syntax) of the `theme` | that width and above. When several apply, the widest one is used |
 
-These props take such a value. Any other prop gives [E0201](../errors/e02.md#e0201).
+These props take such a value. Any other prop gives [E0201](../errors/types.md#e0201).
 
 - The [style props](./props.md#list), except `style`, the animation props, the `size` of an `icon` or a `spinner`, and the `align` of an `overlay`.
 - `cols` and `rows` of a `grid`, `max-height` of a `scroll`, and [`hidden`](../stdlib/props.md#behavior).

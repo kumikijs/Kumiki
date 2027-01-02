@@ -44,7 +44,7 @@ A record in `disabled` is the [style of the disabled state](../style/props.md#st
 | Props | Type | Meaning |
 |---|---|---|
 | `text` | `Text` | The text of the button |
-| `type` | `"submit"` `"button"` `"reset"` | What it does in a form. `"submit"` when left out. Any other value is [E0201](../errors/e02.md#e0201) |
+| `type` | `"submit"` `"button"` `"reset"` | What it does in a form. `"submit"` when left out. Any other value is [E0201](../errors/types.md#e0201) |
 | `loading` | `Bool` | While `true`, it shows a spinner and cannot be used |
 | `variant` | `Text` | The `data-kumiki-variant` attribute, for the CSS of the page to tell looks apart |
 
@@ -73,7 +73,7 @@ The `type` decides the kind of an `input`.
 
 - `min`, `max`, `step` and `pattern` are checked by the browser [as the form is submitted](./form.md#submit). A value outside the range still gets into the `slot`. Write a condition that the `slot` always keeps as a [refined type](../language/types.md#refinement).
 - `min` and `max` also take a `Time` with `date` and `datetime-local`.
-- `accept` and `multiple` with another `type` are [E0206](../errors/e02.md#e0206).
+- `accept` and `multiple` with another `type` are [E0206](../errors/forms.md#e0206).
 
 ## 5.2.4 `textarea` and `editable` {#textarea}
 
@@ -99,11 +99,11 @@ One `radio` of each `group` can be chosen.
 | Props | Type | Meaning |
 |---|---|---|
 | `group` | `Text` | The name of the group, of which one can be chosen |
-| `value` | the type of the `bind` | What goes into the `slot` when it is chosen. Required with a `bind` ([E0225](../errors/e02.md#e0225)) |
+| `value` | the type of the `bind` | What goes into the `slot` when it is chosen. Required with a `bind` ([E0225](../errors/forms.md#e0225)) |
 | `selected` | `Bool` | Whether it is chosen, without a `bind` |
 | `label` | any | The text beside it |
 
-`name` is another name for `group`. With both, `group` is used ([W0217](../errors/e02.md#w0217)).
+`name` is another name for `group`. With both, `group` is used ([W0217](../errors/forms.md#w0217)).
 
 ## 5.2.7 `select` {#select}
 
@@ -135,7 +135,7 @@ A `fieldset` holds inputs that belong together, and its `legend` is the name of 
 
 ## 5.2.10 Files {#file}
 
-The files chosen in `input(type="file")` arrive in `$event.files` of `ui.change`. It takes no `bind` ([E0205](../errors/e02.md#e0205)).
+The files chosen in `input(type="file")` arrive in `$event.files` of `ui.change`. It takes no `bind` ([E0205](../errors/forms.md#e0205)).
 
 ```kumiki fragment
 slot avatar : Option(File) = None

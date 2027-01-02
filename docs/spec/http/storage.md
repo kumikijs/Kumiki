@@ -69,14 +69,14 @@ A [`map-request`](../language/effects.md#map-request) builds a record of these f
 - `decode` is as for [reading a response](./requests.md#decode). `Decoder.Json(T)` reads back what was written.
 - The value of an `.err` is a `Text` that gives the reason.
 - Removing everything also removes what other apps on the same site have stored.
-- A `storage.write` without a `key` is [E0308](../errors/e03.md#e0308).
+- A `storage.write` without a `key` is [E0308](../errors/effects.md#e0308).
 - A `File` cannot be stored, and gives an `.err`. [IndexedDB](#indexed-db) can hold one.
 
 ## 6.4.2 When a Value Cannot Be Read {#unreadable}
 
 A stored value that does not fit `T` gives an `.err`. This happens, for example, when an earlier version of the app stored it under another type. The stored value stays until the next write.
 
-- A typed read whose `.err` no `reducer` receives gets [W0229](../errors/e02.md#w0229).
+- A typed read whose `.err` no `reducer` receives gets [W0229](../errors/effects.md#w0229).
 - Storing again from the initial value after such a read loses the old value. The program above prevents this by showing the list and the button only after a read that worked.
 
 To change a type, do the following.
@@ -163,7 +163,7 @@ app Photos
 | Remove | `indexed.delete` | `{store: Text, key: K}` | `Result(Unit, Text)` |
 
 - The type `K` of a key is `Text`, `Int`, `Float`, `Time`, or a type built on one of them.
-- `decode` is `Decoder.Json(T)` or `Decoder.None` ([E0201](../errors/e02.md#e0201)).
+- `decode` is `Decoder.Json(T)` or `Decoder.None` ([E0201](../errors/types.md#e0201)).
 - A read of a range does not check that the values fit `T`.
 - `index` is the field to search by. `None` searches by the key.
 - A `range` of `None` reads everything.

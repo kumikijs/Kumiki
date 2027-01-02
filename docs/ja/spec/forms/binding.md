@@ -24,8 +24,8 @@ tile Compose = column(
 
 これらは[代入](../language/reducers.md#assignment)の左辺に書ける場所と同じです。
 
-- `for` の変数や `tile` の引数 `$1` などの値には結び付けられません（[E0229](../errors/e02.md#e0229)）。一覧の行を編集するには、`Map` のキーを使って `slot` から書きます。
-- 途中にメソッドの呼び出しなどを含む式は書けません（[E0602](../errors/e06.md#e0602)）。
+- `for` の変数や `tile` の引数 `$1` などの値には結び付けられません（[E0229](../errors/forms.md#e0229)）。一覧の行を編集するには、`Map` のキーを使って `slot` から書きます。
+- 途中にメソッドの呼び出しなどを含む式は書けません（[E0602](../errors/reducers.md#e0602)）。
 - `items[i]` の要素が無いときは、読むときと同じく[パニック](../lifecycle/errors.md#panic)になります。
 
 ```kumiki fragment
@@ -57,8 +57,8 @@ tile Todos = column(
 | `number` | できる | できる | できない |
 | `date`、`datetime-local` | できる | できない | できる |
 
-- 合わない型は [E0226](../errors/e02.md#e0226) です。`check`、`switch`、`radio`、`select` では [E0201](../errors/e02.md#e0201) です。
-- `bind` を受け取らない要素や、`tile` の呼び出しに書くと [E0243](../errors/e02.md#e0243) です。`tile` で包むときは、本体の中の要素に書きます。
+- 合わない型は [E0226](../errors/forms.md#e0226) です。`check`、`switch`、`radio`、`select` では [E0201](../errors/types.md#e0201) です。
+- `bind` を受け取らない要素や、`tile` の呼び出しに書くと [E0243](../errors/forms.md#e0243) です。`tile` で包むときは、本体の中の要素に書きます。
 - `Option` は、そのままでは結び付けられません。中身がある間だけ要素を表示し、`.get` で結び付けます。
 
 ## 5.1.3 受け付けない値 {#refused}
@@ -100,4 +100,4 @@ reducer pick
 | `input`、`textarea` | `value` | `ui.input` の `reducer` があれば入力するたび、無ければ入力欄を離れたとき |
 | `editable` | `text` | 同上 |
 
-`bind` と一緒に書いた `value`（`radio` では `selected`）は使われません（[W0216](../errors/e02.md#w0216)）。
+`bind` と一緒に書いた `value`（`radio` では `selected`）は使われません（[W0216](../errors/forms.md#w0216)）。

@@ -62,9 +62,9 @@ A [`map-request`](../language/effects.md#map-request) builds a record of these f
 | `decode` | `Decoder` | no | [How to read the response](#decode) |
 
 - The values of `params` and `query` are encoded for a URL. A value in `params` stays in one segment even when it holds a `/` or a `?`.
-- A `{name}` that `params` does not have is sent as it is. In a literal, [W0223](../errors/e02.md#w0223) warns of it.
+- A `{name}` that `params` does not have is sent as it is. In a literal, [W0223](../errors/routes.md#w0223) warns of it.
 - A URL whose `..` climbs above its start, and one in which a value of `params` becomes `.` or `..`, is not sent. The result is an `.err` whose `status` is 0.
-- Names are quoted. `headers: {Content-Type: "text/csv"}` is a record, and so [E0201](../errors/e02.md#e0201).
+- Names are quoted. `headers: {Content-Type: "text/csv"}` is a record, and so [E0201](../errors/types.md#e0201).
 - The time limit and the use of cookies are [settings of the whole app](./configuration.md).
 
 ## 6.1.2 What to Send {#body}
@@ -94,7 +94,7 @@ A [`map-request`](../language/effects.md#map-request) builds a record of these f
 | `Decoder.Bytes` | `Bytes` |
 | `Decoder.None` | `Unit`. The body is not read |
 
-- The type of the value has to be the `T` in `Result(T, HttpError)` of `out` ([E0310](../errors/e03.md#e0310)).
+- The type of the value has to be the `T` in `Result(T, HttpError)` of `out` ([E0310](../errors/effects.md#e0310)).
 - Without a `decode`, the body is read as JSON and handed on without a check of its type.
 - Use `Decoder.None` for a response without a body, such as a 204.
 

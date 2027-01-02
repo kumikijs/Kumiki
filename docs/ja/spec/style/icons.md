@@ -55,4 +55,4 @@ app Logo
 
 ## 4.4.3 無い名前 {#unknown}
 
-組み込みにも `theme` にも無い名前は、`[名前]` という文字で表示されます。`kumiki check --strict-icons` は、リテラルで書いた無い名前を [E0704](../errors/e07.md#e0704) として報告します。
+組み込みにも `theme` にも無い名前は、`[名前]` という文字で表示されます。`kumiki check --strict-icons` は、リテラルで書いた無い名前を [E0704](../errors/style.md#e0704) として報告します。

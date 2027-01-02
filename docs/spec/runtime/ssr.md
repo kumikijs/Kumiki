@@ -69,7 +69,7 @@ Escape what goes into the page. `title` is plain text, and the values in the sna
 
 - An effect that needs the browser, such as one on `storage.read`, fails with `.err` on the server. Emit it from `app.start` instead, or give an implementation in `providers`.
 - An HTTP request needs a URL with a server name. Set [`base-url`](../http/configuration.md#base-url).
-- Each value given to an effect that is left to the browser is sent to the page. When no `reducer` reads a part of it, it is the warning [W0231](../errors/e02.md#w0231).
+- Each value given to an effect that is left to the browser is sent to the page. When no `reducer` reads a part of it, it is the warning [W0231](../errors/effects.md#w0231).
 
 ## 10.3.3 The Snapshot {#snapshot}
 

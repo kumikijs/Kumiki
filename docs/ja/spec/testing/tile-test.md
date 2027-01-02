@@ -30,8 +30,8 @@ given-part ::= 'slots' ':' record | 'in' ':' expr
 | `given.in` | `in=` を宣言した `tile` に渡す値 |
 | `expect` | 期待する要素。プログラムの `tile` も書ける |
 
-- テストできるのは、プログラムで定義した `tile` です。組み込みの要素は [E0105](../errors/e01.md#e0105) です。
-- `given.in` は、`in=` を宣言した `tile` では必須です。宣言していない `tile` には書けません（[E0213](../errors/e02.md#e0213)）。
+- テストできるのは、プログラムで定義した `tile` です。組み込みの要素は [E0105](../errors/tiles.md#e0105) です。
+- `given.in` は、`in=` を宣言した `tile` では必須です。宣言していない `tile` には書けません（[E0213](../errors/expressions.md#e0213)）。
 
 ```kumiki fragment
 tile Greeting in=Text = heading("こんにちは、" + $1)

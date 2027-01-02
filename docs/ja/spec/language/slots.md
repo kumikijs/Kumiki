@@ -43,7 +43,7 @@ modifier ::= 'transient' | 'volatile'
 初期値は、アプリの起動時に 1 回だけ計算します。
 
 - リテラル、`fn` の呼び出し、`now`、`TodoId.fresh()` などの式を書けます。
-- ほかの `slot` は読めません（[E0304](../errors/e03.md#e0304)）。ほかの `slot` から決まる値は、`slot` に持たず、使う場所で `fn` を呼んで計算します。
-- `effect` は発行できません（[E0305](../errors/e03.md#e0305)）。起動時に読み込む値は、[`app` の `init`](./app.md#init) で発行し、結果を `reducer` で書き込みます。
+- ほかの `slot` は読めません（[E0304](../errors/reducers.md#e0304)）。ほかの `slot` から決まる値は、`slot` に持たず、使う場所で `fn` を呼んで計算します。
+- `effect` は発行できません（[E0305](../errors/expressions.md#e0305)）。起動時に読み込む値は、[`app` の `init`](./app.md#init) で発行し、結果を `reducer` で書き込みます。
 - 型の[条件](./types.md#refinement)は検査しません。
 - 計算中に[パニック](../lifecycle/errors.md#panic)が起きると、アプリは起動しません。

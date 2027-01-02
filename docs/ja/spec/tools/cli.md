@@ -64,8 +64,8 @@ kumiki check app.kumiki
 | `--refs` | 名前の診断だけを表示する |
 | `--effects` | ケイパビリティと `effect` の診断だけを表示する |
 | `--strict-a11y` | [アクセシビリティ](../lifecycle/accessibility.md)も検査する |
-| `--strict-icons` | どの[アイコンセット](../style/icons.md)にも無いアイコン名も探す（[E0704](../errors/e07.md#e0704)） |
-| `--strict-selector-id` | [`ui.click(Tile#id)`](../language/reducers.md#selectors) の `id` が `Tile` に無いものも探す（[E0212](../errors/e02.md#e0212)） |
+| `--strict-icons` | どの[アイコンセット](../style/icons.md)にも無いアイコン名も探す（[E0704](../errors/style.md#e0704)） |
+| `--strict-selector-id` | [`ui.click(Tile#id)`](../language/reducers.md#selectors) の `id` が `Tile` に無いものも探す（[E0212](../errors/reducers.md#e0212)） |
 
 `--types`、`--refs`、`--effects` は同時に指定できます。`E00`、`E07`、`E08` で始まるコードの診断は、どれを指定しても表示します。
 

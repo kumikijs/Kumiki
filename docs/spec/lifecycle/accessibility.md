@@ -8,11 +8,11 @@ This section defines the rules a program keeps for users of screen readers and k
 
 | What | Rule | Code |
 |---|---|---|
-| `button` | Give it a text or an `aria-label` | [E0701](../errors/e07.md#e0701) |
-| `image` | Give it an `alt`. For a decoration, `alt=""` | [E0702](../errors/e07.md#e0702) |
-| `link` | Give it a text or an `aria-label` | [E0703](../errors/e07.md#e0703) |
-| `label` | In `for`, write an `id` that exists in a `tile` | [E0705](../errors/e07.md#e0705) |
-| [input elements](../forms/controls.md#label) | Name them with a `label` or an `aria-label` | [E0706](../errors/e07.md#e0706) |
+| `button` | Give it a text or an `aria-label` | [E0701](../errors/tiles.md#e0701) |
+| `image` | Give it an `alt`. For a decoration, `alt=""` | [E0702](../errors/tiles.md#e0702) |
+| `link` | Give it a text or an `aria-label` | [E0703](../errors/tiles.md#e0703) |
+| `label` | In `for`, write an `id` that exists in a `tile` | [E0705](../errors/tiles.md#e0705) |
+| [input elements](../forms/controls.md#label) | Name them with a `label` or an `aria-label` | [E0706](../errors/tiles.md#e0706) |
 
 ```kumiki fragment
 slot email : Text = ""

@@ -75,7 +75,7 @@ tile Left = text(left.show)
 ```
 
 - A stopped timer does not run again until the app is opened again.
-- Two timers cannot have the same name ([E0002](../errors/e00.md#e0002)). `stop-timer` with a name that does not exist is [E0106](../errors/e01.md#e0106).
+- Two timers cannot have the same name ([E0002](../errors/program.md#e0002)). `stop-timer` with a name that does not exist is [E0106](../errors/reducers.md#e0106).
 
 ## 7.1.6 `tile.mount` and `tile.unmount` {#tile}
 

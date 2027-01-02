@@ -58,7 +58,7 @@ expect-part  ::= 'slots-equal' ':' (record | 'from-log')
 | `ok(value)`, `err(error)` | the result that is written, every time |
 
 - An effect that is not written is the same as `ignore`.
-- A name that is not an `effect` is [E0104](../errors/e01.md#e0104), and any other value is [E0712](../errors/e07.md#e0712).
+- A name that is not an `effect` is [E0104](../errors/effects.md#e0104), and any other value is [E0712](../errors/tests.md#e0712).
 
 ## 8.5.3 `expect` {#expect}
 
@@ -70,8 +70,8 @@ expect-part  ::= 'slots-equal' ':' (record | 'from-log')
 | `no-errors: true` | no effect fails without a `reducer` that takes its `.err` |
 
 - `from-log` does not compare a [`volatile`](../language/slots.md#modifiers) `slot`, which is not recorded.
-- A value other than `true` for `no-panics` or `no-errors` is [E0718](../errors/e07.md#e0718).
-- An `expect` that checks nothing, such as `{}`, is the warning [W0221](../errors/e02.md#w0221).
+- A value other than `true` for `no-panics` or `no-errors` is [E0718](../errors/tests.md#e0718).
+- An `expect` that checks nothing, such as `{}`, is the warning [W0221](../errors/tests.md#w0221).
 
 ## 8.5.4 Logs That Cannot Run {#unreplayable}
 

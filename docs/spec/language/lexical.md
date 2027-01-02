@@ -44,7 +44,7 @@ The case of the first letter is significant.
 
 | What is named | First character |
 |---|---|
-| A `slot`, a `fn`, a parameter of a `fn`, a name introduced by `let`, `for` or a pattern | lowercase or `_` (a capital is [E0130](../errors/e01.md#e0130)) |
+| A `slot`, a `fn`, a parameter of a `fn`, a name introduced by `let`, `for` or a pattern | lowercase or `_` (a capital is [E0130](../errors/expressions.md#e0130)) |
 | A variant of a `type` (`Some`, `Loaded`) | uppercase |
 | A `type`, `tile`, `effect`, `reducer`, `app`, `theme`, `motion` or `test` | either |
 
@@ -60,7 +60,7 @@ A literal is a value written out.
 | [`Bool`](../stdlib/types.md#primitives) | `true` or `false` | `true` |
 | [`Unit`](../stdlib/types.md#primitives) | `()` | `()` |
 
-`1.` and `.5` are not literals, and there is no exponent form such as `1e5`. An `Int` literal is between -9007199254740991 and 9007199254740991 ([E0217](../errors/e02.md#e0217)).
+`1.` and `.5` are not literals, and there is no exponent form such as `1e5`. An `Int` literal is between -9007199254740991 and 9007199254740991 ([E0217](../errors/types.md#e0217)).
 
 A string may contain these escapes.
 
@@ -132,7 +132,7 @@ These words are not identifiers.
 | `true` `false` | The truth values | [Literals](#literals) |
 | `now` | The current time, a `Time` | [`now`](../stdlib/functions.md#now) |
 | `fresh` | Makes a new id (`TodoId.fresh()`) | [Making ids](../stdlib/functions.md#fresh) |
-| `null` | Not usable: [E0235](../errors/e02.md#e0235). An [`Option`](../stdlib/collections.md#option) expresses a value that may be absent | — |
+| `null` | Not usable: [E0235](../errors/types.md#e0235). An [`Option`](../stdlib/collections.md#option) expresses a value that may be absent | — |
 | `self` | Not usable | — |
 
 Apart from `true`, `false`, `now` and `null`, a reserved word may be the name of a record's field (`{type: "a"}`).
@@ -141,6 +141,6 @@ Apart from `true`, `false`, `now` and `null`, a reserved word may be the name of
 
 | What | Limit | When it is exceeded |
 |---|---|---|
-| The length of an identifier | 32 characters | [E0000](../errors/e00.md#e0000) |
-| The nesting of expressions, types, patterns and tiles in one definition | 256 levels | [E0000](../errors/e00.md#e0000) |
-| The nesting of the whole screen, with the body of each called `tile` in place | 256 levels | [E0237](../errors/e02.md#e0237) |
+| The length of an identifier | 32 characters | [E0000](../errors/program.md#e0000) |
+| The nesting of expressions, types, patterns and tiles in one definition | 256 levels | [E0000](../errors/program.md#e0000) |
+| The nesting of the whole screen, with the body of each called `tile` in place | 256 levels | [E0237](../errors/tiles.md#e0237) |

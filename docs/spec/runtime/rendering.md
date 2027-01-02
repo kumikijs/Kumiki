@@ -72,7 +72,7 @@ A tile that [`when`](../language/tiles.md#control) shows or hides does not affec
 - Write a `key` on the rows of a list of records when the rows can move, or when a row before the last can be added or removed. Without it, what the user typed in a row stays at the position while the record moves on.
 - Use a value that stays the same as the record changes, such as its id. With a position or an edited text as the `key`, the row is taken for another one.
 - A `key` is unique among its siblings. When two siblings have the same `key`, the update is reported as a [panic](../lifecycle/errors.md#panic), and the whole page is built anew.
-- Rows that are told apart by the position and have a [`transition`](../style/motion.md#transition) are the warning [W0227](../errors/e02.md#w0227), because the last row plays it whichever row was removed.
+- Rows that are told apart by the position and have a [`transition`](../style/motion.md#transition) are the warning [W0227](../errors/style.md#w0227), because the last row plays it whichever row was removed.
 
 ## 10.1.4 Focus {#focus}
 

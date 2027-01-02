@@ -116,7 +116,7 @@ kumiki patch apply app.kumiki ops.jsonl
 | 編集でエラーが増えない | 書き込む。前からあったエラーは表示する |
 | 編集でエラーが増える | 拒否する。終了コードは 1 |
 | 編集前のプログラムに構文エラーがある | 拒否する。先にファイルのテキストを直す |
-| プログラムに `app` が無い（[E0003](../errors/e00.md#e0003)） | 書き込む。このエラーは数えない |
+| プログラムに `app` が無い（[E0003](../errors/program.md#e0003)） | 書き込む。このエラーは数えない |
 
 ```
 $ kumiki replace app.kumiki slot.todos 'Int = "x"'

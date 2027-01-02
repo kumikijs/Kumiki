@@ -51,7 +51,7 @@ effect load-user
 | `nominal` の型、条件付きの型 | 元の型と同じ | 元の型と同じ |
 
 - `Bytes` と `File` は、JSON では送れません。`Bytes` か `Multipart` で送ります。
-- `Decoder` と `EffectId` を含む型は、`Decoder.Json` に書けません（[E0204](../errors/e02.md#e0204)）。
+- `Decoder` と `EffectId` を含む型は、`Decoder.Json` に書けません（[E0204](../errors/types.md#e0204)）。
 
 ## 6.2.2 ユニオン型 {#union}
 
@@ -63,7 +63,7 @@ effect load-user
 
 - 名前は、型に書いたとおりに比べます。`"admin"` は `Admin` として読めません。
 - `_tag` を使った形は、どの種類でも読めます。
-- どのユニオン型の値か決まらない値を `body` に書くと [E0250](../errors/e02.md#e0250) です。
+- どのユニオン型の値か決まらない値を `body` に書くと [E0250](../errors/effects.md#e0250) です。
 
 ### `tag=` {#tag}
 
@@ -75,7 +75,7 @@ type Shape tag="kind" = Circle({r: Float}) | Square({side: Float}) | Nothing
 
 `Circle({r: 1.5})` の JSON は `{"kind": "Circle", "r": 1.5}`、`Nothing` の JSON は `{"kind": "Nothing"}` です。プログラムの中での値の書き方は変わりません。
 
-`tag=` を書けるのは、次の条件を満たす型だけです（[E0248](../errors/e02.md#e0248)）。
+`tag=` を書けるのは、次の条件を満たす型だけです（[E0248](../errors/types.md#e0248)）。
 
 - どの値も、レコードを 1 つ持つか、何も持たない。
 - そのレコードに、`tag=` と同じ名前のフィールドが無い。
@@ -109,5 +109,5 @@ type Settings = {name: Text, theme: Text = "light", columns: Int = 2}
 
 - 使うのは、キーが無いときだけです。値が `null` や違う型のときは読めません。
 - プログラムの中でレコードを作るときは、既定値のあるフィールドも省略できません。
-- 式で `slot` は読めません（[E0304](../errors/e03.md#e0304)）。型の条件を満たさない値は [E0249](../errors/e02.md#e0249) です。
+- 式で `slot` は読めません（[E0304](../errors/reducers.md#e0304)）。型の条件を満たさない値は [E0249](../errors/types.md#e0249) です。
 - 既定値を書けるのは、`type` の定義の中だけです。

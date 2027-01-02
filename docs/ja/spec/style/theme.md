@@ -43,8 +43,8 @@ theme-section-body ::= '{' theme-entry (',' theme-entry)* '}'
 | `errors` | 入力の検証で表示する文 | 文字列 | [`error`](../forms/validation.md#messages) |
 
 - どの分類も、どのトークンも省略できます。名前は自由に付けられ、`colors: {brand: "#e11d48"}` のように足せます。
-- 長さの数値は 0 以上です（[E0239](../errors/e02.md#e0239)）。
-- 同じ名前を 2 回書くと [E0008](../errors/e00.md#e0008) です。
+- 長さの数値は 0 以上です（[E0239](../errors/style.md#e0239)）。
+- 同じ名前を 2 回書くと [E0008](../errors/program.md#e0008) です。
 
 ## 4.1.2 組み込みのトークン {#built-in}
 
@@ -108,7 +108,7 @@ app Themed
 ```
 
 - [`prefers-dark()`](../stdlib/functions.md) は、利用者が OS で暗い配色を選んでいるときに `true` になります。
-- `theme` にも `slot` にも無い名前を書くと [E0118](../errors/e01.md#e0118) です。
+- `theme` にも `slot` にも無い名前を書くと [E0118](../errors/style.md#e0118) です。
 - `slot` の値がどの `theme` の名前でもないときは、組み込みのトークンだけを使います。
 
 ## 4.1.5 初期の見た目 {#defaults}

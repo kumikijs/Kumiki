@@ -84,4 +84,4 @@ When a request has the same header in its own [`headers`](./requests.md#request)
 
 - The `reducer` runs after the reducers on `.err` of the effect that failed.
 - Events such as `app.http-401` carry no value. Where the error itself is needed, receive it from `.err` of the effect.
-- A name that is no `reducer` is [E0102](../errors/e01.md#e0102).
+- A name that is no `reducer` is [E0102](../errors/reducers.md#e0102).

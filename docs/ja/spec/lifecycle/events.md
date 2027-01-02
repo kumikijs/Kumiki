@@ -75,7 +75,7 @@ tile Left = text(left.show)
 ```
 
 - 止めたタイマーは、アプリを開き直すまで動きません。
-- 名前は、アプリの中で重複できません（[E0002](../errors/e00.md#e0002)）。無い名前を `stop-timer` に書くと [E0106](../errors/e01.md#e0106) です。
+- 名前は、アプリの中で重複できません（[E0002](../errors/program.md#e0002)）。無い名前を `stop-timer` に書くと [E0106](../errors/reducers.md#e0106) です。
 
 ## 7.1.6 `tile.mount` と `tile.unmount` {#tile}
 

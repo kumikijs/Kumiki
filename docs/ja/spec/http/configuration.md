@@ -84,4 +84,4 @@ app Todos
 
 - その `effect` の `.err` の `reducer` を実行した後に、指定した `reducer` を実行します。
 - `app.http-401` などのイベントは、値を持ちません。エラーの内容が必要なときは、その `effect` の `.err` で受け取ります。
-- どの `reducer` の名前でもないときは [E0102](../errors/e01.md#e0102) です。
+- どの `reducer` の名前でもないときは [E0102](../errors/reducers.md#e0102) です。

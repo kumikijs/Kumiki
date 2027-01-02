@@ -69,14 +69,14 @@ app Todos
 - `decode` は、[応答の読み方](./requests.md#decode)と同じです。書いた値をそのまま読むには、`Decoder.Json(T)` を使います。
 - `.err` の値は、理由を表す `Text` です。
 - 「すべて消す」は、同じサイトのほかのアプリが保存した値も消します。
-- `key` の無い `storage.write` は [E0308](../errors/e03.md#e0308) です。
+- `key` の無い `storage.write` は [E0308](../errors/effects.md#e0308) です。
 - `File` は保存できません。`.err` になります。[IndexedDB](#indexed-db) には保存できます。
 
 ## 6.4.2 読めなかったとき {#unreadable}
 
 保存した値が `T` に合わないと、`.err` が起きます。以前のバージョンのアプリが別の型で保存していたときなどに起きます。保存した値は、次に書くまで残ります。
 
-- 型の付いた読み取りで、`.err` を受け取る `reducer` が無いと [W0229](../errors/e02.md#w0229) が出ます。
+- 型の付いた読み取りで、`.err` を受け取る `reducer` が無いと [W0229](../errors/effects.md#w0229) が出ます。
 - 読めなかったときに、初期値のまま次の保存をすると、元の値は失われます。上の例は、読めたときだけ一覧とボタンを表示して、これを防いでいます。
 
 型を変えるときは、次のようにします。
@@ -163,7 +163,7 @@ app Photos
 | 消す | `indexed.delete` | `{store: Text, key: K}` | `Result(Unit, Text)` |
 
 - キーの型 `K` は、`Text`、`Int`、`Float`、`Time` と、それらを元にした型です。
-- `decode` は `Decoder.Json(T)` か `Decoder.None` です（[E0201](../errors/e02.md#e0201)）。
+- `decode` は `Decoder.Json(T)` か `Decoder.None` です（[E0201](../errors/types.md#e0201)）。
 - 範囲を読むときは、値が `T` に合うかを確かめません。
 - `index` は検索に使うフィールドです。`None` にすると、キーで検索します。
 - `range` を `None` にすると、すべて読みます。

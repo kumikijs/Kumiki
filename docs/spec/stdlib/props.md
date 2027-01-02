@@ -15,7 +15,7 @@ How to write props is defined in [the `tile` layer](../language/tiles.md#props).
 | `aria-label` | `Text` | The attribute `aria-label`, the name a screen reader says |
 | `aria-…` | anything | The attribute of that name |
 | `aria` | a record or a `Map` | An attribute `aria-…` for each field: `aria: {expanded: open}` is `aria-expanded` |
-| `data-…` | anything | The attribute of that name. A name that starts with `data-kumiki-` cannot be used ([E0244](../errors/e02.md#e0244)) |
+| `data-…` | anything | The attribute of that name. A name that starts with `data-kumiki-` cannot be used ([E0244](../errors/tiles.md#e0244)) |
 | `test-id` | `Text` | The attribute `data-kumiki-test`, by which a [browser test](../testing/browser.md) finds the element |
 
 - Where the type is "anything", the attribute holds the [`show`](./values.md#show) of the value. `aria-expanded: open` is `"true"` or `"false"`.
@@ -33,11 +33,11 @@ tile MenuBtn = button(text="Menu") {id: "menu", aria-expanded: open, data-sectio
 |---|---|---|
 | `key` | anything | Tells the rows of a list apart ([`key`](../runtime/rendering.md#key)) |
 | `hidden` | `Bool` | While `true`, neither shown nor read out. What is being typed in it is kept. It may differ by the width of the screen ([Screen widths](../style/layout.md#responsive)) |
-| `bind` | a path of a `slot` | Ties an input to a slot ([`bind`](../forms/binding.md)). Only for input elements ([E0243](../errors/e02.md#e0243)) |
+| `bind` | a path of a `slot` | Ties an input to a slot ([`bind`](../forms/binding.md)). Only for input elements ([E0243](../errors/forms.md#e0243)) |
 | `onClick` and others | the name of a `reducer` | Runs the reducer on the event ([Event handlers](../language/tiles.md#handlers)) |
 
 `modal`, `drawer` and `popover` do not take `hidden`. Their [`open`](./overlays.md#opening) shows and hides them.
 
 ## 2.7.3 Types {#types}
 
-The value of a prop must be assignable to the type in its table ([E0201](../errors/e02.md#e0201)). A text is not read as a value of another type: `disabled="true"` and `level="2"` are errors. Write `disabled=true` and `level=2`.
+The value of a prop must be assignable to the type in its table ([E0201](../errors/types.md#e0201)). A text is not read as a value of another type: `disabled="true"` and `level="2"` are errors. Write `disabled=true` and `level=2`.

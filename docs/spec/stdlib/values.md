@@ -15,7 +15,7 @@ This page defines the methods of texts, numbers, times and other values, and the
 | `Bytes` | Base64 |
 | a variant | The name of the variant alone: `Some(1)` is `Some` |
 | a record, a `List`, a `Map`, a `Set`, a `Tuple` | As it is written in a program: `{name: "Ann", age: 3}`, `[1, 2]`, `(1, "a")` |
-| `EffectId`, `Decoder` | None ([E0204](../errors/e02.md#e0204)) |
+| `EffectId`, `Decoder` | None ([E0204](../errors/types.md#e0204)) |
 
 ## 2.3.2 `Text` {#text}
 
