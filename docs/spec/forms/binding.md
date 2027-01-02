@@ -11,6 +11,8 @@ tile Compose = column(
     button(text="Post", disabled=draft.is-empty))
 ```
 
+A page that is opened again shows the values its slots start with. What was typed before is not put back, also when the user comes back with the Back button. To keep it, [store the `slot`](../http/storage.md).
+
 ## 5.1.1 Targets {#targets}
 
 `bind` takes a `slot` or a place inside one.

@@ -11,6 +11,8 @@ tile Compose = column(
     button(text="投稿する", disabled=draft.is-empty))
 ```
 
+ページを開き直すと、要素は `slot` の初期値を表示します。ブラウザの「戻る」で戻ったときも、前に入力した文字は戻りません。残すには、[`slot` を保存](../http/storage.md)します。
+
 ## 5.1.1 書ける対象 {#targets}
 
 `bind` には、`slot` か、`slot` の中の場所を書きます。
