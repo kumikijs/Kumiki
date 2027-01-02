@@ -36,6 +36,8 @@ When the program is saved, the running app is [disposed](./embedding.md#dispose)
 
 `init` and `app.start` run again. A value they write replaces the one that was carried over.
 
+A page opened while the program has an error shows the error, and loads the app once a save repairs it.
+
 ## 10.5.2 The Panel {#panel}
 
 The page has a panel with two tabs.
