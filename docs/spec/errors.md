@@ -1995,9 +1995,9 @@ tile Home = text(o.get)
 - a call of a `fn` whose body is such a condition
 - `xs.filter($1.due.is-some)`, for `$1.due` of each element it keeps
 
-A condition that is true only while the value is there because of how the program works, such as `when(state == Ready, …)`, is not read as a check.
+A condition that is true only while the value is there because of how the program works, such as `when(state == Ready, …)`, is not read as a check. Neither is one around a `route-outlet()`, for the tiles that `sub-routes` show in it: the router draws them whether or not the outlet is drawn.
 
-It is reported once for each value of a tile. Not reported: a `.get` in a reducer; one under an `error-boundary`, which says what its panic shows; one of a slot that is never written anything but a `Some` or an `Ok`; one of a value that reads nothing, such as `Time.parse("2026-01-01")`; and the path of an `error(field=…)`.
+It is reported once for each value of a tile. Not reported: a `.get` in a reducer; one under an `error-boundary`, which says what its panic shows, and one in what a call hands a tile that declares an `error-boundary`; one of a slot that no reducer and no `bind=` writes anything but a `Some` or an `Ok`; one of a value that reads nothing, such as `Time.parse("2026-01-01")`; and the path of an `error(field=…)`.
 
 **Fix**: Read the value in a `match`, which also says what to show without it, or write `o.get-or(default)`. Where the tile is drawn only while the value is there, put the check around it: `when(o.is-some, text(o.get))`. A `bind=` takes the check, since a default is no place to write to.
 

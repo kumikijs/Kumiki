@@ -1952,9 +1952,9 @@ tile Home = text(o.get)
 - 本体がそうした条件である `fn` の呼び出し
 - `xs.filter($1.due.is-some)`。残った各要素の `$1.due` の確認になる
 
-`when(state == Ready, …)` のように、プログラムの組み立てによって値があるときだけ真になる条件は、確認とは読まない。
+`when(state == Ready, …)` のように、プログラムの組み立てによって値があるときだけ真になる条件は、確認とは読まない。`sub-routes` が `route-outlet()` に表示する tile にとっては、outlet を囲む条件も確認にならない。ルーターは outlet が描画されるかどうかによらず、その tile を描画する。
 
-1 つの tile の 1 つの値につき 1 度報告する。次のものは報告しない：reducer の `.get`、panic したときの表示を決めている `error-boundary` の下の `.get`、`Some` か `Ok` しか書き込まれない slot の `.get`、`Time.parse("2026-01-01")` のように何も読まない値の `.get`、`error(field=…)` のパス。
+1 つの tile の 1 つの値につき 1 度報告する。次のものは報告しない：reducer の `.get`、panic したときの表示を決めている `error-boundary` の下の `.get`、`error-boundary` を宣言した tile に呼び出しが渡す値の `.get`、reducer も `bind=` も `Some` か `Ok` しか書き込まない slot の `.get`、`Time.parse("2026-01-01")` のように何も読まない値の `.get`、`error(field=…)` のパス。
 
 **修正**：`match` で読む。値がないときの表示もそこで決まる。あるいは `o.get-or(default)` と書く。値があるときだけ描画する tile なら、確認で囲む：`when(o.is-some, text(o.get))`。既定値は書き込める場所ではないので、`bind=` には確認を使う。
 
