@@ -39,9 +39,9 @@ There are four kinds of test.
 
 | Kind | Sections of `given` | Sections of `expect` |
 |---|---|---|
-| `reducer-test` | `slots` `event` `mocks` | `slots` `effects` `panic` |
-| `property-test` | `slots` `event` | no `expect`. The condition is written in `invariant` |
-| `tile-test` | `slots` `in` | no sections. A `tile` expression is written |
+| `reducer-test` | `slots` `running` `event` `mocks` | `slots` `effects` `panic` |
+| `property-test` | `slots` `running` `event` | no `expect`. The condition is written in `invariant` |
+| `tile-test` | `slots` `running` `in` | no sections. A `tile` expression is written |
 | `episode-test` | no `given`. The log is named with `load` | `slots-equal` `no-panics` `no-errors` |
 
 - A name that is not in the table is [E0714](../errors/tests.md#e0714).
@@ -120,6 +120,35 @@ test save-failed =
 - A value that the event does not carry is [E0108](../errors/expressions.md#e0108), and a value of another type [E0201](../errors/types.md#e0201).
 - For `name.ok`, `name.err` and `app.http-401` and the like, a value that the `on=` of the `reducer` names is required ([E0214](../errors/types.md#e0214)).
 
-## 8.1.4 Comparing Values {#compare}
+## 8.1.4 Running Requests {#running}
+
+`running` is a list of the requests that are [running](../language/effects.md#running) as the test starts. Without it none is.
+
+```kumiki fragment
+type Note = {id: Int, title: Text}
+
+effect remove-note
+    cap         = http.delete
+    in          = Int
+    out         = Result(Unit, HttpError)
+    map-request = {url: "/api/notes/" + $1.show, decode: Decoder.None}
+
+tile RemoveBtn in=Note =
+    button(text="Remove", disabled=remove-note.running($1.id))
+
+test the-button-waits =
+    tile-test RemoveBtn
+        given  = {in: {id: 1, title: "Buy milk"}, running: [remove-note(1)]}
+        expect = button(text="Remove", disabled=true)
+```
+
+| Written as | What is running |
+|---|---|
+| `remove-note` | one request. Only `remove-note.running` is `true`, and no value is known to be the one it was given |
+| `remove-note(1)` | the request that was given this value |
+
+An `effect` that does not exist is [E0104](../errors/effects.md#e0104). An element that names no effect, such as `5`, is [E0713](../errors/tests.md#e0713).
+
+## 8.1.5 Comparing Values {#compare}
 
 An expected value and an actual value are compared as [`==`](../language/expressions.md#operators) does, except that `NaN` equals `NaN`. A record matches only when every field matches.

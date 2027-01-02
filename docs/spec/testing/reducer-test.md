@@ -41,7 +41,8 @@ reducer-test ::= 'reducer-test' identifier
                  'given'  '=' '{' (given-part (',' given-part)*)? '}'
                  'expect' '=' '{' (expect-part (',' expect-part)*)? '}'
 
-given-part   ::= 'slots' ':' record | 'event' ':' event | 'mocks' ':' mocks
+given-part   ::= 'slots' ':' record | 'running' ':' '[' (emitted (',' emitted)*)? ']'
+               | 'event' ':' event | 'mocks' ':' mocks
 expect-part  ::= 'slots' ':' record | 'effects' ':' '[' (emitted (',' emitted)*)? ']' | 'panic' ':' expr
 
 event        ::= '{' (field (',' field)*)? '}'
@@ -54,6 +55,7 @@ emitted      ::= identifier ('(' expr? ')')?
 | Section | Meaning |
 |---|---|
 | `given.slots` | [Values of `slot`](./tests.md#slots) before the `reducer` runs |
+| `given.running` | [Requests that are running](./tests.md#running) before the `reducer` runs |
 | `given.event` | [The event](./tests.md#event) that the `reducer` takes |
 | `given.mocks` | [Results of effects](#mocks) |
 | `expect.slots` | Values of `slot` after the `reducer` ran |

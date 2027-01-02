@@ -36,7 +36,7 @@ clause     ::= 'cap' '=' capability
              | 'retry' '=' retry
 
 capability ::= identifier ('.' name)*
-policy     ::= 'latest' | 'latest-per-key' '(' expr ')' | 'queue' | 'once'
+policy     ::= 'latest' | 'latest-per-key' '(' expr ')' | 'skip-while-running' | 'queue' | 'once'
              | 'debounce' '(' duration ')' | 'throttle' '(' duration ')'
 retry      ::= 'none' | 'linear' '(' int-literal ',' duration ')'
              | 'exponential' '(' int-literal ',' duration ',' number-literal ')'
@@ -94,6 +94,7 @@ When no `reducer` takes the `.err` of an effect, its failure is written to the c
 | none written | starts at once | goes on; both results arrive |
 | `latest` | starts at once | is aborted |
 | `latest-per-key(expr)` | starts at once | is aborted when its value of the expression is the same |
+| `skip-while-running` | starts at once when none is running; otherwise the `emit` is dropped | goes on |
 | `queue` | starts when the one before it is over | goes on |
 | `debounce(time)` | starts once the time has passed since the last `emit`; an earlier `emit` still waiting is dropped | a read is aborted; a write goes on |
 | `throttle(time)` | starts at once; until the time has passed since then, any other `emit` is dropped | goes on |
@@ -170,7 +171,45 @@ reducer fail  on=export-all.err($e, _) do= running := EffectId.none
 - Cancelling a request that is over, or `EffectId.none`, does nothing.
 - The `EffectId` of an `emit` that the `policy` dropped stands for the request that remained in its place.
 
-## 1.5.7 Lengths of Time {#duration}
+## 1.5.7 Asking Whether a Request Is Running {#running}
+
+`name.running` is a `Bool` that is `true` while a request of the `effect` is running. `name.running(input)` asks about the requests that were given that value. No `slot` is needed for a button that waits or a mark that turns.
+
+```kumiki fragment
+type Note = {id: Int, title: Text}
+
+slot notes : List(Note) = []
+
+effect remove-note
+    cap         = http.delete
+    in          = Int
+    out         = Result(Unit, HttpError)
+    map-request = {url: "/api/notes/" + $1.show, decode: Decoder.None}
+
+tile RemoveBtn in=Note =
+    button(text="Remove " + $1.title, disabled=remove-note.running($1.id), data-id=$1.id)
+
+tile Notes = column(for n in notes RemoveBtn(n))
+
+reducer remove  on=ui.click(RemoveBtn)    do= emit remove-note($el.data-id)
+reducer removed on=remove-note.ok(_, $id) do= notes := notes.filter($1.id != $id)
+reducer failed  on=remove-note.err(_, _)  do= ()
+```
+
+`disabled` is `true` only for the note that is being removed.
+
+- A request is running from its `emit` until its `.ok` or `.err` is raised. The time it waits for its turn in `queue` or `debounce`, or for the next try of [`retry`](#retry), counts as well.
+- A request that was [cancelled](#cancel), or aborted by the `policy`, is not running any more.
+- A request starts after the `reducer` that emits it, and is over before the `reducer` that takes its result. Neither of them finds it running.
+- With `latest-per-key`, two values that give the same key count as one.
+- The page is updated when the answer changes.
+- The value after `.running` must be of the type of `in` ([E0201](../errors/types.md#e0201)). An effect with `in=Unit` takes none ([E0213](../errors/expressions.md#e0213)).
+- A `fn` ([E0305](../errors/expressions.md#e0305)) and the initial value of a `slot` ([E0304](../errors/reducers.md#e0304)) cannot ask. Pass the answer to the `fn` as an argument.
+- Where a `slot` or a name such as that of a `for` is the same as that of the effect, `name` is that value.
+
+A test writes the requests that are running in [`given.running`](../testing/tests.md#running).
+
+## 1.5.8 Lengths of Time {#duration}
 
 A length of time is a whole number followed by a unit. `policy`, `retry` and [`timer`](../lifecycle/events.md#timer) take one.
 

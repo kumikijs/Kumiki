@@ -59,7 +59,7 @@ A `ts` is a time, in milliseconds since 1970-01-01 UTC.
 
 | `kind` | What happened | Fields |
 |---|---|---|
-| `reducer` | A `reducer` ran | `name`, the changes `slot-diffs`, the emitted effects `emits`. `refused: true` when a [condition](../language/types.md#refinement) discarded the changes. `env-reads`, the values of `now`, `random()` and the like that it read |
+| `reducer` | A `reducer` ran | `name`, the changes `slot-diffs`, the emitted effects `emits`. `refused: true` when a [condition](../language/types.md#refinement) discarded the changes. `env-reads`, the values of `now`, `random()` and the like that it read, and the answers about [running requests](../language/effects.md#running) |
 | `bind` | The user changed a control with a `bind` | `slot`, the place in it `path`, `value`, `slot-diffs`. Typing into one field is one step |
 | `effect-start` | An effect started | `name`, the value it was given `args` |
 | `effect-end` | The effect ended | `name`, `result` (`"ok"` or `"err"`), `value` |

@@ -59,7 +59,7 @@
 
 | `kind` | 起きたこと | フィールド |
 |---|---|---|
-| `reducer` | `reducer` を実行した | `name`、変更を表す `slot-diffs`、発行した `effect` を並べた `emits`。[条件](../language/types.md#refinement)を満たさず変更を取り消したときは `refused: true`。`now` や `random()` などで読んだ値は `env-reads` |
+| `reducer` | `reducer` を実行した | `name`、変更を表す `slot-diffs`、発行した `effect` を並べた `emits`。[条件](../language/types.md#refinement)を満たさず変更を取り消したときは `refused: true`。`now` や `random()` などで読んだ値と、[リクエストが実行中かどうか](../language/effects.md#running)の答えは `env-reads` |
 | `bind` | `bind` のあるコントロールをユーザーが変更した | `slot`、その中の場所を表す `path`、`value`、`slot-diffs`。1 つの欄への続けての入力は、1 つのステップになる |
 | `effect-start` | `effect` が始まった | `name`、渡した値を表す `args` |
 | `effect-end` | `effect` が終わった | `name`、`result`（`"ok"` か `"err"`）、`value` |

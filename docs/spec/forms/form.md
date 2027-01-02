@@ -69,6 +69,7 @@ The checks below are made in this order, and the `reducer` on `ui.submit` runs w
 - The second check is made on what the fields show. A refused value that is still in a field holds the form back.
 - The target of `ui.submit` is the name of the `tile` that wraps the `form`.
 - These checks serve the user. Check the values on the server too.
+- A second submit runs the `reducer` again. To send nothing while the first request is running, give the `effect` [`policy=skip-while-running`](../language/effects.md#policy). [`name.running`](../language/effects.md#running) tells the button whether to wait.
 
 ## 5.3.2 `required` {#required}
 

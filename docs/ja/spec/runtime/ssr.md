@@ -79,6 +79,7 @@ hydrate(createApp(), document.getElementById("root"), { snapshot, bootstrapEpiso
 - `navigate` と `navigate-replace` による別のルートへの移動は、ブラウザに渡します。その後に続く `route.enter` の `reducer` は実行しません。
 - HTTP リクエストには、サーバー名が必要です。URL、[`base-url`](../http/configuration.md#base-url)、`origin` のどれかで指定してください。どれにもないと `.err` になります。
 - サーバーが送るリクエストには、訪問者の Cookie が付きません。付けるには、リクエストごとに作った実装を `providers` で渡してください。
+- ブラウザに渡すリクエストは、サーバーが作るページでは[実行中](../language/effects.md#running)とみなします。
 - ブラウザに渡す `effect` の引数は、すべてページに送られます。どの `reducer` も読まない部分があると、警告 [W0231](../errors/effects.md#w0231) になります。
 
 ## 10.3.3 スナップショット {#snapshot}

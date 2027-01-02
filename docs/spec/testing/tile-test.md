@@ -24,11 +24,14 @@ tile-test  ::= 'tile-test' identifier
                'expect' '=' tile-expr
 
 given-part ::= 'slots' ':' record | 'in' ':' expr
+             | 'running' ':' '[' (emitted (',' emitted)*)? ']'
+emitted    ::= identifier ('(' expr? ')')?
 ```
 
 | Section | Meaning |
 |---|---|
 | `given.slots` | [Values of `slot`](./tests.md#slots) |
+| `given.running` | [Requests that are running](./tests.md#running) |
 | `given.in` | The value passed to a `tile` that declares `in=` |
 | `expect` | The expected elements. A `tile` of the program can be written too |
 

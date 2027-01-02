@@ -69,6 +69,7 @@ app LoginApp
 - 2 の確認は、入力欄に表示されている値で行います。受け付けられなかった値が残っていると、送信されません。
 - `ui.submit` の対象には、`form` を包む `tile` の名前を書きます。
 - 送信の確認は、ユーザーに見せるためのものです。サーバーでも値を確認してください。
+- 続けて送信すると、`reducer` はもう一度動きます。前のリクエストの実行中に送らないようにするには、`effect` に [`policy=skip-while-running`](../language/effects.md#policy) を付けます。実行中かどうかは [`名前.running`](../language/effects.md#running) で調べられるので、ボタンの表示も変えられます。
 
 ## 5.3.2 `required` {#required}
 

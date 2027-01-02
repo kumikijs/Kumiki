@@ -17,6 +17,7 @@ tile Total = text((cuont + 1).show)
 - The spelling is wrong.
 - A subtraction is written without spaces. `count-1` is one name. Write `count - 1`.
 - The name belongs to a [smaller part](../language/reducers.md#scope) of the definition, such as the inside of a `for`.
+- The name is that of an `effect`. An expression can only ask [whether it is running](../language/effects.md#running), with `name.running`.
 - `$1` is used in a `tile` without [`in=`](../language/tiles.md#input), or `$2` where [only `$1` exists](../stdlib/collections.md#element-expressions).
 
 ## E0108 `undef-member` {#e0108}
@@ -197,7 +198,7 @@ tile Count = text(numbers.fold({}, if $2 > 9 then $1.remove($2) else $1).size.sh
 
 ## E0305 `fn-impurity` {#e0305}
 
-A `fn` reads a `slot`, or an `emit` is written outside a `reducer`.
+A `fn` reads a `slot` or asks [whether an `effect` is running](../language/effects.md#running), or an `emit` is written outside a `reducer`.
 
 ```kumiki invalid E0305
 slot rate : Float = 1.1

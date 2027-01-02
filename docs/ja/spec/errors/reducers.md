@@ -144,7 +144,7 @@ reducer save on=ui.key(Editor, "Ctrl+S") do= saved := true
 
 ## E0304 `derived-slot` {#e0304}
 
-`slot` の初期値が、ほかの `slot` や `route` を読んでいます。
+`slot` の初期値が、ほかの `slot` や `route` を読んでいます。または、[`effect` が実行中かどうか](../language/effects.md#running)を調べています。
 
 ```kumiki invalid E0304
 slot price : Float = 100.0

@@ -79,6 +79,7 @@ Escape what goes into the page. `title` is plain text, and the values in the sna
 - A move to another route, with `navigate` or `navigate-replace`, is left to the browser. The reducers on `route.enter` that come after it do not run.
 - An HTTP request needs the name of a server: in its URL, in [`base-url`](../http/configuration.md#base-url) or in `origin`. Without one it fails with `.err`.
 - A request from the server has no cookie of the visitor. To send one, give an implementation in `providers`, made for each request.
+- A request that is left to the browser is [running](../language/effects.md#running) in the page that the server makes.
 - Each value given to an effect that is left to the browser is sent to the page. When no `reducer` reads a part of it, it is the warning [W0231](../errors/effects.md#w0231).
 
 ## 10.3.3 The Snapshot {#snapshot}

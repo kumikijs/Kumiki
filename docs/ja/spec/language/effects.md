@@ -36,7 +36,7 @@ clause     ::= 'cap' '=' capability
              | 'retry' '=' retry
 
 capability ::= identifier ('.' name)*
-policy     ::= 'latest' | 'latest-per-key' '(' expr ')' | 'queue' | 'once'
+policy     ::= 'latest' | 'latest-per-key' '(' expr ')' | 'skip-while-running' | 'queue' | 'once'
              | 'debounce' '(' duration ')' | 'throttle' '(' duration ')'
 retry      ::= 'none' | 'linear' '(' int-literal ',' duration ')'
              | 'exponential' '(' int-literal ',' duration ',' number-literal ')'
@@ -94,6 +94,7 @@ duration   ::= int-literal ('ms' | 's' | 'm')
 | 省略 | すぐに始める | 続ける。両方の結果が届く |
 | `latest` | すぐに始める | 中断する |
 | `latest-per-key(式)` | すぐに始める | 式の値が同じものだけを中断する |
+| `skip-while-running` | 実行中のリクエストが無ければ、すぐに始める。あれば `emit` を捨てる | 続ける |
 | `queue` | 前のリクエストが終わってから始める | 続ける |
 | `debounce(時間)` | 最後の `emit` から指定の時間がたったら始める。その間に次の `emit` があると、前の `emit` は捨てる | 読み取りは中断する。書き込みは続ける |
 | `throttle(時間)` | すぐに始める。始めてから指定の時間がたつまで、次の `emit` を捨てる | 続ける |
@@ -170,7 +171,45 @@ reducer fail  on=export-all.err($e, _) do= running := EffectId.none
 - 終わったリクエストや `EffectId.none` を取り消しても、何も起きません。
 - `policy` が捨てた `emit` の `EffectId` は、代わりに残ったリクエストを指します。
 
-## 1.5.7 時間の長さ {#duration}
+## 1.5.7 実行中かどうかを調べる {#running}
+
+`名前.running` は `Bool` の値で、その `effect` のリクエストを実行している間は `true` です。`名前.running(値)` は、その値を渡したリクエストだけを調べます。ボタンを待たせたり、読み込み中の印を出したりするために、`slot` を用意する必要はありません。
+
+```kumiki fragment
+type Note = {id: Int, title: Text}
+
+slot notes : List(Note) = []
+
+effect remove-note
+    cap         = http.delete
+    in          = Int
+    out         = Result(Unit, HttpError)
+    map-request = {url: "/api/notes/" + $1.show, decode: Decoder.None}
+
+tile RemoveBtn in=Note =
+    button(text=$1.title + "を削除", disabled=remove-note.running($1.id), data-id=$1.id)
+
+tile Notes = column(for n in notes RemoveBtn(n))
+
+reducer remove  on=ui.click(RemoveBtn)    do= emit remove-note($el.data-id)
+reducer removed on=remove-note.ok(_, $id) do= notes := notes.filter($1.id != $id)
+reducer failed  on=remove-note.err(_, _)  do= ()
+```
+
+削除しているメモのボタンだけ、`disabled` が `true` になります。
+
+- リクエストは、`emit` してから `.ok` か `.err` が起きるまで、実行中とみなします。`queue` や `debounce` で順番を待つ時間と、[`retry`](#retry) で次に送るまでの時間も含みます。
+- [取り消した](#cancel)リクエストと、`policy` が中断したリクエストは、実行中ではありません。
+- リクエストは、`emit` した `reducer` が終わってから始まり、結果を受け取る `reducer` が動く前に終わります。どちらの `reducer` から見ても、実行中ではありません。
+- `latest-per-key` では、キーが同じになる値を区別しません。
+- 答えが変わると、画面も更新されます。
+- `.running` に渡す値は、`in` の型でなければなりません（[E0201](../errors/types.md#e0201)）。`in=Unit` の `effect` には渡せません（[E0213](../errors/expressions.md#e0213)）。
+- `fn`（[E0305](../errors/expressions.md#e0305)）と `slot` の初期値（[E0304](../errors/reducers.md#e0304)）では使えません。`fn` には、答えを引数で渡します。
+- `effect` と同じ名前の `slot` や `for` の変数などがある場所では、`名前` はその値を指します。
+
+テストでは、実行中のリクエストを [`given.running`](../testing/tests.md#running) に書きます。
+
+## 1.5.8 時間の長さ {#duration}
 
 時間の長さは、整数と単位を続けて書きます。`policy`、`retry`、[`timer`](../lifecycle/events.md#timer) で使います。
 

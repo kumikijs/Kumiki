@@ -41,7 +41,8 @@ reducer-test ::= 'reducer-test' identifier
                  'given'  '=' '{' (given-part (',' given-part)*)? '}'
                  'expect' '=' '{' (expect-part (',' expect-part)*)? '}'
 
-given-part   ::= 'slots' ':' record | 'event' ':' event | 'mocks' ':' mocks
+given-part   ::= 'slots' ':' record | 'running' ':' '[' (emitted (',' emitted)*)? ']'
+               | 'event' ':' event | 'mocks' ':' mocks
 expect-part  ::= 'slots' ':' record | 'effects' ':' '[' (emitted (',' emitted)*)? ']' | 'panic' ':' expr
 
 event        ::= '{' (field (',' field)*)? '}'
@@ -54,6 +55,7 @@ emitted      ::= identifier ('(' expr? ')')?
 | 項目 | 意味 |
 |---|---|
 | `given.slots` | 実行前の [`slot` の値](./tests.md#slots) |
+| `given.running` | 実行前から[実行中のリクエスト](./tests.md#running) |
 | `given.event` | `reducer` が受け取る[イベント](./tests.md#event) |
 | `given.mocks` | [`effect` の結果](#mocks) |
 | `expect.slots` | 実行後の `slot` の値 |
