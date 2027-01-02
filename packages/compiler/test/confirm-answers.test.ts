@@ -51,6 +51,35 @@ reducer gone on=confirm.answer(item) do= emit confirm({title: "Sure?", value: it
     ]);
   });
 
+  it.each([
+    ["before", (a: string, b: string) => `${a}\n${b}`],
+    ["after", (a: string, b: string) => `${b}\n${a}`],
+  ])("is typed where two answers ask each other, the one asked first written %s", (_, order) => {
+    const gone = `reducer gone on=confirm.answer(item)
+    do= { n := item; emit confirm({title: "Sure?", value: item, onYes: sure, onNo: kept}) }`;
+    const sure = `reducer sure on=confirm.answer(item)
+    do= emit confirm({title: "Sure?", value: item, onYes: gone, onNo: kept})`;
+    expect(pointedErrorsOf(program(ASK, order(gone, sure)))).toEqual([
+      {
+        code: "E0201",
+        message: "Expected Int but got Text",
+        text: expect.stringMatching(/^item;/),
+      },
+    ]);
+  });
+
+  it("takes one name for the one value", () => {
+    expect(
+      pointedErrorsOf(program(ASK, "reducer gone on=confirm.answer(a, b) do= t := a")),
+    ).toEqual([
+      {
+        code: "E0000",
+        message: expect.stringContaining('"confirm.answer" hands over one value'),
+        text: expect.stringMatching(/^b\)/),
+      },
+    ]);
+  });
+
   it("may ask with the value again, naming itself", () => {
     const again = `reducer gone on=confirm.answer(item)
     do= if n > 2 then { t := item } else { n := n + 1; emit confirm({title: "Sure?", value: item, onYes: gone, onNo: kept}) }`;

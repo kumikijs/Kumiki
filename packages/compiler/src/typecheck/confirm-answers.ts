@@ -25,9 +25,14 @@ function valueBind({ on }: ReducerDef): string | undefined {
 
 /**
  * The tiles first, whose scopes type what an event on them hands a reducer. A reducer that reads the
- * value of an answer comes after those that ask for the answer, and a test after every reducer.
+ * value of an answer comes after those that ask for the answer, and a test after every reducer. Each
+ * definition is to be checked before the next is taken, which `sym.asked` chooses.
  */
-export function inCheckOrder(defs: readonly Def[], index: DefIndex): Def[] {
+export function* inCheckOrder(
+  defs: readonly Def[],
+  index: DefIndex,
+  sym: SymbolTable,
+): Iterable<Def> {
   const [tiles, rest, tests]: [Def[], Def[], Def[]] = [[], [], []];
   const answered: ReducerDef[] = [];
   for (const def of defs) {
@@ -36,26 +41,35 @@ export function inCheckOrder(defs: readonly Def[], index: DefIndex): Def[] {
     else if (def.kind === "TestDef") tests.push(def);
     else rest.push(def);
   }
-  return [...tiles, ...rest, ...askersFirst(answered, index), ...tests];
+  yield* tiles;
+  yield* rest;
+  yield* askersFirst(answered, index, sym);
+  yield* tests;
 }
 
-/** `reducers`, each after those of them that name it, as far as they do not name each other. */
-function askersFirst(reducers: readonly ReducerDef[], index: DefIndex): ReducerDef[] {
+/**
+ * `reducers`, each after those of them that name it. Of some that name each other, one comes first
+ * that is handed a value of a known type by what is checked already.
+ */
+function* askersFirst(
+  reducers: readonly ReducerDef[],
+  index: DefIndex,
+  sym: SymbolTable,
+): Iterable<ReducerDef> {
   const named = new Map(
     reducers.map((r) => {
       const refs = referencesIn(r, index).filter(({ layer }) => layer === "reducer");
       return [r, new Set(refs.map(({ name }) => name))] as const;
     }),
   );
-  const ordered: ReducerDef[] = [];
   const left = [...reducers];
   while (left.length > 0) {
     const free = left.findIndex(
       (r) => !left.some((other) => other !== r && named.get(other)?.has(r.name)),
     );
-    ordered.push(...left.splice(Math.max(free, 0), 1));
+    const next = free === -1 ? left.findIndex((r) => askedType(r.name, sym) !== null) : free;
+    yield* left.splice(Math.max(next, 0), 1);
   }
-  return ordered;
 }
 
 /** Notes what the argument of an emitted `confirm` hands each reducer it names. */

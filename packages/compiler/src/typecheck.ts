@@ -290,7 +290,7 @@ function checkAll(
   };
   // Each is reported in the order the program is written, whatever order they are checked in.
   const found = new Map<Def, KumikiError[]>();
-  for (const def of inCheckOrder(program.defs, index)) {
+  for (const def of inCheckOrder(program.defs, index, sym)) {
     const own: KumikiError[] = [];
     checkDef(def, own);
     found.set(def, own);
