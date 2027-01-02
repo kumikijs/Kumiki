@@ -311,6 +311,11 @@ export type EffectSpec = {
   /** Set on an effect declared to fail with an `HttpError`, the only failures a status handler takes. */
   httpError?: boolean;
   /**
+   * Reads an answer of a host's provider, an item among them as an ok, as the `out=` declares it.
+   * Set where the runtime has no implementation of the capability.
+   */
+  holds?: (result: EffectResult) => EffectResult;
+  /**
    * What reads the value a scenario scripts for it as its `out=` declares it: `gives` an ok or an
    * item, `fails` an err. Set where the app was compiled for a scenario.
    */
@@ -329,6 +334,8 @@ export type EffectResult =
       final?: boolean;
       /** Set where the call failed because the runtime has no such capability and no provider was given. */
       noProvider?: boolean;
+      /** Set where the effect declares no error that can say why it failed, which `value` does as `{message}`. */
+      unheld?: boolean;
     };
 
 /**

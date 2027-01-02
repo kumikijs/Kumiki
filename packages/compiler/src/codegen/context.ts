@@ -234,6 +234,7 @@ export const EMITTED_MODULE_BINDINGS: readonly string[] = [
   "linkTarget",
   "headRows",
   "readJson",
+  "holdAnswer",
   "installAnnouncer",
   "installToast",
   "installConfirm",

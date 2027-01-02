@@ -139,7 +139,9 @@ defineKumikiElement("cart-counter", createApp, {
   ```
 
   A provider answers `{ kind: "ok", value }` or `{ kind: "err", value }`, and the effect resolves
-  as that; anything else it returns, or throws, is an err. `kumiki({ types: true })` in the Vite
+  as that; anything else it returns, or throws, is an err. The `value` is read by the type in the
+  effect's `out=`: an `Option` takes `null` or the value itself, a union its name, and a value of
+  another type is an err that names the place. `kumiki({ types: true })` in the Vite
   configuration writes `app.kumiki.gen.ts` beside the program, and its `KumikiProviders` types
   these providers by the program's effects. On an element,
   `events: ["telemetry.track"]` dispatches a DOM `CustomEvent` of that name instead, with the

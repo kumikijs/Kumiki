@@ -1,12 +1,13 @@
 import { declaredAnswer, isStream } from "../answers.ts";
-import type { TypeEnv } from "../assignable.ts";
-import type { EffectDef, PolicyExpr, RetryExpr } from "../ast.ts";
+import { type TypeEnv, unaliasType } from "../assignable.ts";
+import type { EffectDef, PolicyExpr, RetryExpr, TypeExpr } from "../ast.ts";
 import type { Handler } from "../builtins.ts";
 import {
   declaresNoInput,
   failsWithHttpError,
   failsWithSocketError,
   failsWithText,
+  onlyHostAnswers,
   STORAGE_READ_FIELDS,
   sendsHttpRequest,
 } from "../capabilities.ts";
@@ -108,6 +109,26 @@ function noProviderErr(cap: string, reported: boolean): string {
   return `{ kind: "err", value: { message: ${message} }, ${flags} }`;
 }
 
+/** Whether `eff` has an answer to read, which only a host's provider gives. */
+export const answersByHost = (eff: EffectDef, gen: GenCtx): boolean =>
+  onlyHostAnswers(eff.cap) && declaredAnswer(eff.outType, gen) !== undefined;
+
+/** What reads the answers of a host's provider for `eff` as its `out=` declares them. */
+function holdsJs(eff: EffectDef, gen: GenCtx): string {
+  const answer = answersByHost(eff, gen) && declaredAnswer(eff.outType, gen);
+  if (!answer) return "";
+  const readBy = (t: TypeExpr | undefined): string => {
+    const base = t && unaliasType(t, gen);
+    // No program reads a `Unit`, so what a provider answers in its place is of no account.
+    if (base?.kind === "TypePrim" && base.name === "Unit") return UNIT_READER;
+    return (t && gen.decoders.decoderOf(t)) ?? "undefined";
+  };
+  const args = [eff.name, eff.cap].map((text) => JSON.stringify(text));
+  return `\n    holds: holdAnswer(${[...args, readBy(answer.gives), readBy(answer.fails)].join(", ")}),`;
+}
+
+const UNIT_READER = '() => ({ kind: "ok", value: null })';
+
 /** The readers of what a scenario scripts for `eff`, by what its `out=` declares. */
 function scriptedJs(eff: EffectDef, gen: GenCtx, decoders: Decoders): string {
   const answer = declaredAnswer(eff.outType, gen);
@@ -160,7 +181,7 @@ export function genEffect(
     cap: ${JSON.stringify(eff.cap)},
     policy: ${policyJs(gen, eff.policy)},
     retry: ${retryJs(eff.retry)},
-    invoke: ${invokeBody},${readsErr}${streams}${httpError}${readsScripts}
+    invoke: ${invokeBody},${holdsJs(eff, gen)}${readsErr}${streams}${httpError}${readsScripts}
   }`;
 }
 

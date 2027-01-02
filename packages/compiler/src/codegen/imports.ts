@@ -22,7 +22,7 @@ import {
   tileVar,
 } from "./context.ts";
 import { renewingHandlers } from "./emit-app.ts";
-import { handlerOf } from "./emit-effect.ts";
+import { answersByHost, handlerOf } from "./emit-effect.ts";
 import { slotGate } from "./emit-slot.ts";
 
 export type RuntimeUsage = {
@@ -41,6 +41,7 @@ export type RuntimeUsage = {
   socketError: boolean;
   httpRenewal: boolean;
   readsJson: boolean;
+  holdsAnswers: boolean;
   /** A `toast` tile is used, and no `toast` effect, whose part reads the texts of both aloud. */
   announcer: boolean;
   toast: boolean;
@@ -128,6 +129,7 @@ export function analyzeRuntimeUsage(
   const called = new Set(effects.map((e) => handlerOf(e, gen)));
   const handlers = HANDLERS.filter((h) => called.has(h));
   const socketError = effects.some((e) => failsWithSocketError(e.cap));
+  const holdsAnswers = effects.some((e) => answersByHost(e, gen));
   const httpRenewal = renewingHandlers(app.http, gen).length > 0;
   const toast = app.caps.includes("notification.show") || emits.has("toast");
   const announcer = !toast && (usedTiles.has("toast") || !showsOneTile(app, gen));
@@ -180,6 +182,7 @@ export function analyzeRuntimeUsage(
     ...handlers.map((h) => HANDLER_MODULES[h]),
     ...(httpRenewal ? ["http-renewal"] : []),
     ...(gen.readsJson ? ["effects-decode"] : []),
+    ...(holdsAnswers ? ["held-answers"] : []),
     ...(announcer ? ["announcer"] : []),
     ...(toast ? ["effects-toast"] : []),
     ...(confirm ? ["effects-confirm"] : []),
@@ -198,6 +201,7 @@ export function analyzeRuntimeUsage(
     socketError,
     httpRenewal,
     readsJson: gen.readsJson,
+    holdsAnswers,
     announcer,
     toast,
     confirm,
@@ -256,6 +260,7 @@ function namedImports(usage: RuntimeUsage): NamedImport[] {
     ),
     ["http-renewal", usage.httpRenewal ? ["httpRenewal"] : []],
     ["effects-decode", usage.readsJson ? ["readJson"] : []],
+    ["held-answers", usage.holdsAnswers ? ["holdAnswer"] : []],
     ["announcer", usage.announcer ? ["installAnnouncer"] : []],
     ["effects-toast", usage.toast ? ["installToast"] : []],
     ["effects-confirm", usage.confirm ? ["installConfirm"] : []],
@@ -306,6 +311,7 @@ export function emitImportHeader(usage: RuntimeUsage, opts: RuntimeImports): str
       ...(usage.socketError ? ["socketError"] : []),
       ...(usage.httpRenewal ? ["httpRenewal"] : []),
       ...(usage.readsJson ? ["readJson"] : []),
+      ...(usage.holdsAnswers ? ["holdAnswer"] : []),
       ...(usage.linkTarget ? ["linkTarget"] : []),
       ...(usage.headRows ? ["headRows"] : []),
     ];

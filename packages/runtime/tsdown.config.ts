@@ -67,6 +67,7 @@ export default defineConfig([
       fields: "src/fields.ts",
       keys: "src/keys.ts",
       "effects-decode": "src/effects-decode.ts",
+      "held-answers": "src/held-answers.ts",
       "effects-storage": "src/effects-storage.ts",
       "effects-indexed": "src/effects-indexed.ts",
       "effects-device": "src/effects-device.ts",

@@ -213,6 +213,7 @@ export const RUNTIME_MODULE_IMPORTS: Readonly<Record<string, readonly string[]>>
   "keep-focus": ["tile-lookup"],
   breakpoints: ["style-rules"],
   "state-styles": ["style-rules"],
+  "held-answers": ["effects-decode"],
   "effects-storage": ["effects-decode"],
   "effects-indexed": ["effects-decode"],
   "storage-watch": ["effects-storage"],

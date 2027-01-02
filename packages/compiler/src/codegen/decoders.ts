@@ -283,7 +283,7 @@ export function decoders(
     };
 
     /**
-     * The statements reading an `Option`: `null` as `None`, the variants as the program holds them,
+     * The statements reading an `Option`: `null`, or the `undefined` of a host's own value, as `None`, the variants as the program holds them,
      * and anything else as what its `Some` holds.
      */
     const optionOf = (
@@ -296,7 +296,7 @@ export function decoders(
       const boxed = take(read("v._0"), "v._0", '{ variant: "Some" }', "x0");
       const bare = read("v");
       return [
-        `if (v === null || ${tagIs("v", "None")}) return ${NONE_JS};`,
+        `if (v == null || ${tagIs("v", "None")}) return ${NONE_JS};`,
         `if (${tagIs("v", "Some")}) { ${boxed.join(" ")} return ${some}; }`,
         ...(bare === undefined
           ? ["const x0 = v;"]

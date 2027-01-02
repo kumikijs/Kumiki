@@ -31,6 +31,7 @@ export {
 } from "./effects-storage.ts";
 export { installToast } from "./effects-toast.ts";
 export { startFields } from "./fields.ts";
+export { holdAnswer } from "./held-answers.ts";
 export { httpRenewal } from "./http-renewal.ts";
 export { httpStream } from "./http-stream.ts";
 export { keepFocus } from "./keep-focus.ts";

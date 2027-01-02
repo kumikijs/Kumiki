@@ -32,7 +32,7 @@ import {
   type SsrSnapshot,
   type StyleDecl,
 } from "./core.ts";
-import { isGatedCap, reducersReached, resultPayload, runEffect } from "./effects.ts";
+import { isGatedCap, noErrorFor, reducersReached, resultPayload, runEffect } from "./effects.ts";
 import { httpFetch } from "./effects-http.ts";
 import {
   createEpisodeLogger,
@@ -124,12 +124,16 @@ export type RenderToStringResult = {
   bootstrapEpisode: Episode;
 };
 
-// What computing an `app.init` entry's arguments threw is reported as the live mount reports it,
-// at the effect, and the entry launches nothing.
-function reportInitThrow(effect: string, e: unknown, logger: EpisodeLogger): void {
+/** Reports what was thrown for `effect` where no reducer takes it, as the live mount does, on the episode that waits for `token`. */
+function reportEffectThrow(
+  effect: string,
+  e: unknown,
+  logger: EpisodeLogger,
+  token?: string,
+): void {
   const location = `effect "${effect}"`;
   reportPanic(location, e);
-  logger.recordPanic({ ...panicInfo(e, "effect"), location });
+  logger.recordPanic({ ...panicInfo(e, "effect"), location }, token);
 }
 
 /**
@@ -237,7 +241,7 @@ export async function renderToString(
     logger.beginTrigger({ kind: "ssr.hydrate", target: servedPath });
     const running: Promise<void>[] = [];
     for (const entry of app.init) {
-      if ("thrown" in entry) reportInitThrow(entry.effect, entry.thrown, logger);
+      if ("thrown" in entry) reportEffectThrow(entry.effect, entry.thrown, logger);
       else running.push(...launch(pass, [entry], left));
     }
     // As on a page, where the results of `app.init` come after the route is entered, and a move it
@@ -589,6 +593,12 @@ async function dispatchEmit(pass: ServerPass, emit: EmitSpec, left: DeferredEmit
   // Never aborted: a render waits for each of its effects.
   const result = await runEffect(effect, input, caps, new AbortController().signal);
   if (!unanswered.has(running)) return;
+  if (result.kind === "err" && result.unheld) {
+    unanswered.delete(running);
+    reportEffectThrow(emit.effect, noErrorFor(result), logger, token);
+    logger.cancelPendingEffect(token, emit.effect);
+    return;
+  }
   const reached = reducersReached(app, emit.effect, result.kind, result.value);
   const payloadOf = (r: ReducerSpec) =>
     resultPayload(r, { effect: emit.effect, value: result.value, input });

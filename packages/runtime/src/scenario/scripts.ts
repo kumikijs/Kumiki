@@ -63,10 +63,13 @@ export function replaceInvokes(
   invokeOf: (eff: EffectSpec, declared: boolean) => Invoke,
 ): () => void {
   const { effects } = app;
-  const replaced = (eff: EffectSpec, declared: boolean): EffectSpec => ({
-    ...eff,
-    invoke: invokeOf(eff, declared),
-  });
+  const replaced = (eff: EffectSpec, declared: boolean): EffectSpec => {
+    const invoke = invokeOf(eff, declared);
+    if (invoke === eff.invoke) return eff;
+    // What is scripted was read already, by what reads scripts.
+    const { holds: _, ...scripted } = eff;
+    return { ...scripted, invoke };
+  };
   const all = Object.fromEntries(
     Object.entries(effects).map(([name, eff]) => [name, replaced(eff, true)]),
   );
