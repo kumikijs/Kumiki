@@ -325,7 +325,11 @@ const isRaised = (el: HTMLElement): boolean => el.matches(":popover-open");
 function raisePopovers(top: HTMLElement | undefined, isOver: boolean): void {
   // A browser that cannot place one in the window leaves it beside its tile, which needs no script.
   if (!("showPopover" in HTMLElement.prototype && CSS.supports("anchor-scope", "--a"))) return;
-  const placed = up().flatMap(({ el, dialog }) => (dialog || !el.dataset.placement ? [] : el));
+  // Another copy of the runtime brings up its own, an earlier version not at all.
+  const placed = up().flatMap((surface) => {
+    const { el, dialog } = surface;
+    return dialog || !el.dataset.placement || !isOwn(surface) ? [] : el;
+  });
   const over = placed.filter((el) => el.isConnected && (!top || top.contains(el)));
   const lowest = isOver ? 0 : over.findIndex((el) => !isRaised(el));
   for (const el of placed) if (!over.includes(el)) lower(el);
