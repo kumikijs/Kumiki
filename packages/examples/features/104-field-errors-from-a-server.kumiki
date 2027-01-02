@@ -1,0 +1,62 @@
+# A server's own reasons, each beside the field it is about.
+#
+#   POST /users  ->  422 {"message": "…", "errors": {"name": ["is taken"]}}
+#
+# The body of a failed request is a Text. `Refusal.from-json(body)` reads it as a Refusal, and is an
+# Err for a body that is no Refusal, such as the page a proxy answers with, so the two are told
+# apart.
+
+type Refusal = {message: Text, errors: Map(Text, List(Text)) = {}}
+
+slot draft   : {name: Text, email: Text} = {name: "", email: ""}
+slot refused : Map(Text, List(Text)) = {}
+slot notice  : Text = ""
+
+effect sign-up cap=http.post
+               in={name: Text, email: Text}
+               out=Result(Unit, HttpError)
+               map-request={url: "/users", body: Json($1), decode: Decoder.None}
+
+fn refusal(e: HttpError) -> Refusal
+    = match Refusal.from-json(e.body.get-or("")) with
+        | Ok(read) -> read
+        | Err(_)   -> {message: "Could not sign up (" + e.status.show + ")", errors: {}}
+
+reducer send     on=ui.submit(SignUp)     do= emit sign-up(draft)
+reducer accepted on=sign-up.ok(_, _)      do= refused := {}
+                                              notice := "Welcome, " + draft.name
+reducer rejected on=sign-up.err($e, _)    do= let why = refusal($e)
+                                              refused := why.errors
+                                              notice := why.message
+
+tile Problems in=Text
+    = text(refused.get-or($1, []).join(", ")) {id: $1 + "-problems", color: "danger"}
+
+tile SignUp = form(
+    label("Name", for="name"),
+    input(bind=draft.name, auto-complete="name",
+          aria-invalid=refused.has("name"), aria-describedby="name-problems") {id: "name"},
+    Problems("name"),
+    label("Email", for="email"),
+    input(bind=draft.email, type="email", auto-complete="email",
+          aria-invalid=refused.has("email"), aria-describedby="email-problems") {id: "email"},
+    Problems("email"),
+    button(text="Sign up", type="submit") {id: "send"}) {novalidate: true}
+
+tile App = column(SignUp, text(notice) {role: "status"}) {pad: "lg", gap: "md"}
+
+app FieldErrorsFromAServer
+    caps   = [http.post]
+    routes = {"/" -> App}
+    init   = []
+
+test each-reason-goes-to-its-field =
+    reducer-test rejected
+        given  = {event: {error: {status: 422, message: "Unprocessable Content",
+                                  body: Some("{\"message\": \"Check the form\", \"errors\": {\"name\": [\"is taken\"]}}")}}}
+        expect = {slots: {refused: {"name": ["is taken"]}, notice: "Check the form"}}
+
+test a-page-of-a-proxy-is-no-refusal =
+    reducer-test rejected
+        given  = {event: {error: {status: 502, message: "Bad Gateway", body: Some("<h1>Bad Gateway</h1>")}}}
+        expect = {slots: {refused: {}, notice: "Could not sign up (502)"}}

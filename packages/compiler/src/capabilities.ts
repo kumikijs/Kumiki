@@ -119,17 +119,27 @@ export function sendsHttpRequest(cap: string): boolean {
 
 const HTTP_ERROR = refType("HttpError");
 
+// A program may declare the error's type itself, and say of the error only what it reads.
+const HTTP_ERROR_WITHOUT_HEADERS = recordType({
+  status: refType("HttpStatus"),
+  message: text,
+  body: appType("Option", text),
+});
+
 /**
  * Whether an effect whose `out=` is `out` fails with an `HttpError`, the only failures the reducer
  * `app.http` names for a status takes: through any alias, `out` is a `Result` whose error type is
- * assignable to `HttpError`.
+ * assignable to `HttpError`, or to one that says nothing of its `headers`.
  */
 export function failsWithHttpError(out: TypeExpr | null, env: TypeEnv): boolean {
   const result = unaliasType(out, env);
   if (result?.kind !== "TypeApp" || result.name !== "Result" || result.args.length !== 2) {
     return false;
   }
-  return assignable(result.args[1] ?? null, HTTP_ERROR, env);
+  const failure = result.args[1] ?? null;
+  return (
+    assignable(failure, HTTP_ERROR, env) || assignable(failure, HTTP_ERROR_WITHOUT_HEADERS, env)
+  );
 }
 
 /** A field of a request, and what the checker holds the value a literal writes for it to. */
@@ -156,11 +166,22 @@ const needed = (name: string, type?: TypeExpr): RequestField => ({
 // The handler decodes the answer by `decode`, so a value no decoder built names no decoding.
 const DECODE: RequestField = { name: "decode", type: refType("Decoder") };
 
+const WITH_RESPONSE = "Decoder.Response";
+
+const STORED_DECODE: RequestField = {
+  ...DECODE,
+  refused: {
+    calls: [WITH_RESPONSE],
+    takes: "Decoder.Json(T), Decoder.Text, Decoder.Bytes or Decoder.None",
+    why: "what is stored has no status and no headers",
+  },
+};
+
 // IndexedDB holds structured values, not text, so a read by key has nothing these two read.
 const RECORD_DECODE: RequestField = {
   ...DECODE,
   refused: {
-    calls: ["Decoder.Text", "Decoder.Bytes"],
+    calls: ["Decoder.Text", "Decoder.Bytes", WITH_RESPONSE],
     takes: "Decoder.Json(T) or Decoder.None",
     why: "an indexed.read by key reads a stored record, which has no text to read",
   },
@@ -190,7 +211,7 @@ const STORE = needed("store", text);
 const RECORD_KEY = needed("key");
 
 /** What the built-in `storage.read` / `session.read` handler reads, which codegen hands it. */
-export const STORAGE_READ_FIELDS: readonly RequestField[] = [KEY, DECODE];
+export const STORAGE_READ_FIELDS: readonly RequestField[] = [KEY, STORED_DECODE];
 
 const STORAGE_WRITE = [field("key"), field("value")];
 

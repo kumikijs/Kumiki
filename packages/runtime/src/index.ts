@@ -117,6 +117,7 @@ export {
 } from "./core.ts";
 export { type DispatchTarget, dispatchFault } from "./dispatch-check.ts";
 export { installConfirm } from "./effects-confirm.ts";
+export { readJson } from "./effects-decode.ts";
 export { clipboardWrite, geoRead } from "./effects-device.ts";
 export { httpFetch, type RequestTarget, requestUrl } from "./effects-http.ts";
 export {

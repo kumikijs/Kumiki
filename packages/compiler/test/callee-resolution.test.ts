@@ -615,6 +615,7 @@ describe("the checker accepts exactly what codegen lowers", () => {
     "Decoder.Text": "Decoder.Text()",
     "Decoder.Bytes": "Decoder.Bytes()",
     "Decoder.None": "Decoder.None()",
+    "Decoder.Response": "Decoder.Response(Decoder.Text)",
     "Bytes.from-text": 'Bytes.from-text("x")',
     "Bytes.from-base64": 'Bytes.from-base64("x")',
     "Bytes.from-bytes": "Bytes.from-bytes([1])",
@@ -885,6 +886,7 @@ app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
 
   const BARE_TYPE_MEMBERS: [string, string][] = [
     ["parse", "E0213"],
+    ["from-json", "E0213"],
     ["show", "E0213"],
     ["fresh", "E0802"],
   ];
@@ -1051,10 +1053,12 @@ describe("every built-in is held to the count its lowering reads", () => {
     "Bytes.from-text": `"1"`,
     "Bytes.from-base64": `"1"`,
     "Bytes.from-bytes": "[1]",
+    "Decoder.Response": "Decoder.Text",
+    "from-json": `"1"`,
   };
   const fillerOf = (name: string) => TYPED_FILLER[name] ?? "1";
 
-  /** `fresh` / `parse` / `show` resolve on any capitalised qualifier. */
+  /** A type member resolves on any capitalised qualifier. */
   const QUALIFIER = "Probe";
 
   // `now` is a keyword and takes no parentheses, so its count is written through `Time.now`.
@@ -1105,7 +1109,9 @@ describe("every built-in is held to the count its lowering reads", () => {
     "Decoder.Text": "0",
     "Decoder.Bytes": "0",
     "Decoder.None": "0",
+    "Decoder.Response": "1",
     fresh: "0",
+    "from-json": "1",
     parse: "1",
     show: "1",
   };

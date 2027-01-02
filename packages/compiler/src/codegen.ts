@@ -130,6 +130,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     drawsOther: false,
     boundSlots: new Set(),
     buildsLinkTarget: false,
+    readsJson: false,
     refinements,
     decoders: decoders({ types }, refinements, (e) => jsOfExpr(e, makeEvalCtx(ctx, []))),
     encoders: encoders({ types }),

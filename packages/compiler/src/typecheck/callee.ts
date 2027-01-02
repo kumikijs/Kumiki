@@ -1,4 +1,4 @@
-import { constructorArity, isKnownTypeName } from "../assignable.ts";
+import { constructorArity, isKnownTypeName, unaliasType } from "../assignable.ts";
 import type { Expr, Pos, TypeExpr } from "../ast.ts";
 import {
   type BuiltinArity,
@@ -10,6 +10,7 @@ import {
   UNIMPLEMENTED_CALLS,
 } from "../builtin-calls.ts";
 import { BUILTIN_TILES } from "../builtins.ts";
+import { undecodableErrors } from "../held-decoder.ts";
 import { PARSE_READINGS_PHRASE, parseQualifier, qualifierType } from "../parse-reading.ts";
 import { placeOf } from "../program-files.ts";
 import { isPrimTypeName } from "../stdlib-types.ts";
@@ -22,10 +23,22 @@ import {
   type NestedScopeKind,
   type SymbolTable,
 } from "./context.ts";
-import { refuseRenderedHandle } from "./expr.ts";
+import { pushMismatch, refuseRenderedHandle } from "./expr.ts";
 import { container, freshResultType, prim } from "./infer.ts";
 import type { ScopedDeclaration } from "./nested-scopes.ts";
+import { writtenCalls } from "./request-fields.ts";
 import { undefinedType } from "./undefined-name.ts";
+
+/** A response has one status and one set of headers, so what it reads its body by is no response. */
+function refuseResponseInResponse(body: Expr, errors: KumikiError[]): void {
+  for (const call of writtenCalls(body)) {
+    if (call.callee !== "Decoder.Response") continue;
+    const message =
+      "Expected Decoder.Json(T), Decoder.Text, Decoder.Bytes or Decoder.None but got Decoder.Response: " +
+      "a Decoder.Response is given what reads the body";
+    pushMismatch(errors, "E0201", message, call.pos);
+  }
+}
 
 export function checkCallee(
   callee: string,
@@ -84,13 +97,21 @@ export function checkCallee(
       return;
     }
     if (member === "parse" && parseQualifier(qualifier, sym).kind === "none") {
+      const base = unaliasType(qualifierType(qualifier, pos, sym), sym);
+      const inJson = base !== null && base.kind !== "TypePrim";
       errors.push({
         code: "E0802",
         kind: "unimplemented-function",
-        message: `"${qualifier}" has no reading of a text — parse into ${PARSE_READINGS_PHRASE} and build it in a fn`,
+        message:
+          `"${qualifier}" has no reading of a text — parse into ${PARSE_READINGS_PHRASE} and build it in a fn` +
+          (inJson ? `, or read the JSON of one by "${qualifier}.from-json"` : ""),
         pos,
       });
       return;
+    }
+    if (member === "from-json") {
+      const type = qualifierType(qualifier, pos, sym);
+      if (type !== null) errors.push(...undecodableErrors(type, sym));
     }
     if (
       member === "fresh" &&
@@ -118,6 +139,7 @@ export function checkCallee(
       return;
     }
     if (callee === "fmt") reportFmtPlaceholders(args, pos, errors);
+    if (callee === "Decoder.Response" && args[0]) refuseResponseInResponse(args[0], errors);
     for (const [i, arg] of args.entries()) {
       // A handle is reported as one, and not also as a template of another type.
       if (callee === "fmt" && refuseRenderedHandle(arg, "fmt(...)", sym, errors, ctx)) continue;

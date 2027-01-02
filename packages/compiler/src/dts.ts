@@ -1,10 +1,21 @@
 import { VARIANT_TAG_FIELD } from "@kumikijs/runtime/variant-tag";
 import type { EffectDef, Program, SlotDef, TypeDef, TypeExpr } from "./ast.ts";
 import { declaresNoInput, onlyHostAnswers } from "./capabilities.ts";
-import { FILE_FIELDS, ONE_OR_MANY, type PrimName, STDLIB_TYPES } from "./stdlib-types.ts";
+import {
+  FILE_FIELDS,
+  fieldLeftOut,
+  ONE_OR_MANY,
+  type PrimName,
+  STDLIB_TYPES,
+} from "./stdlib-types.ts";
 import type { SymbolTable } from "./typecheck/context.ts";
 import { effectOutcomeType, effectRequestType } from "./typecheck/effect.ts";
 import { symbolsOf } from "./typecheck.ts";
+
+// The sentinel a decoder lowers to, or `Decoder.Json(T)`'s check, which answers the value it read
+// from a parsed value or the predicate that value fails.
+const TS_BODY_DECODER =
+  '"json" | "text" | "bytes" | "none" | ((value: {} | null) => { kind: "ok"; value: {} | null } | { kind: "err"; value: { kind: string; args: (number | string)[]; path: readonly (string | number | object)[] } })';
 
 const PRIM_TS: Record<Exclude<PrimName, "File">, string> = {
   Int: "number",
@@ -15,10 +26,7 @@ const PRIM_TS: Record<Exclude<PrimName, "File">, string> = {
   Unit: "null",
   Bytes: "Uint8Array",
   EffectId: "string",
-  // The sentinel a decoder lowers to, or `Decoder.Json(T)`'s check, which answers the value it read
-  // from a parsed value or the predicate that value fails.
-  Decoder:
-    '"json" | "text" | "bytes" | "none" | ((value: {} | null) => { kind: "ok"; value: {} | null } | { kind: "err"; value: { kind: string; args: (number | string)[]; path: readonly (string | number | object)[] } })',
+  Decoder: `${TS_BODY_DECODER} | { response: ${TS_BODY_DECODER} }`,
 };
 
 const STDLIB_BY_NAME: ReadonlyMap<string, TypeDef> = new Map(STDLIB_TYPES.map((t) => [t.name, t]));
@@ -73,7 +81,7 @@ function tsOfType(t: TypeExpr, ctx: Ctx): string {
       }
     }
     case "TypeRecord":
-      return `{ ${t.fields.map((f) => `${tsFieldName(f.name)}: ${tsOfType(f.type, ctx)}`).join("; ")} }`;
+      return `{ ${t.fields.map((f) => `${tsFieldName(f.name)}${hostMayOmit(t, f.name) ? "?" : ""}: ${tsOfType(f.type, ctx)}`).join("; ")} }`;
     case "TypeUnion":
       return t.variants.map((v) => variantTs(v.name, v.payloads, ctx)).join(" | ");
     case "TypeNominal":
@@ -84,6 +92,10 @@ function tsOfType(t: TypeExpr, ctx: Ctx): string {
       return "unknown";
   }
 }
+
+/** Whether a provider may answer a record of type `t` without `field`, which the runtime then fills. */
+const hostMayOmit = (t: TypeExpr, field: string): boolean =>
+  field === "headers" && fieldLeftOut(t) === field;
 
 const TS_IDENT = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 

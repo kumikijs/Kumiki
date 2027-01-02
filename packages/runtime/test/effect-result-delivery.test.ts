@@ -398,7 +398,7 @@ describe("a request whose result delivery throws past a reducer body", () => {
     const { app, seen } = deliveryApp({ answer: answer5xx, on5xx: true });
     started(app);
     await settled(seen);
-    expect(seen.status).toEqual([{ status: 503, message: "down" }]);
+    expect(seen.status).toMatchObject([{ status: 503, message: "down" }]);
     expect(seen.appErrors).toEqual([
       expect.objectContaining({
         message: NO_KEY,

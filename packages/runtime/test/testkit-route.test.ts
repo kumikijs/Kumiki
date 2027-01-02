@@ -14,7 +14,14 @@ describe("the harness seeds the route slot the way mount does", () => {
   it("supplies the empty route when the test names none", () => {
     expect(reset({})).toEqual({
       seen: "",
-      route: { path: "/", pattern: "/", params: {}, query: {}, hash: { _tag: "None" } },
+      route: {
+        path: "/",
+        pattern: "/",
+        params: {},
+        query: {},
+        "query-all": {},
+        hash: { _tag: "None" },
+      },
     });
   });
 
@@ -86,12 +93,20 @@ describe("a run-reducer chain", () => {
 });
 
 const NONE = { _tag: "None" };
-const EMPTY_ROUTE = { path: "/", pattern: "/", params: {}, query: {}, hash: NONE };
+const EMPTY_ROUTE = {
+  path: "/",
+  pattern: "/",
+  params: {},
+  query: {},
+  "query-all": {},
+  hash: NONE,
+};
 const ITEM_7 = {
   path: "/items/7",
   pattern: "/items/:id",
   params: { id: "7" },
   query: {},
+  "query-all": {},
   hash: NONE,
 };
 

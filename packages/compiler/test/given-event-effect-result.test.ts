@@ -143,6 +143,7 @@ describe("a given.event result is held to what the trigger binds", () => {
       "Expected Option(Int) but got Text",
     ],
     ["the input is the in= type", "keyed", `{error: "x", key: 5}`, "Expected Text but got Int"],
+    ["an http error is an HttpError", "fetched", `{error: 5}`, "Expected HttpError but got Int"],
   ])("%s", (_, target, event, message) => {
     expect(pointedErrorsOf(reducerTest(target, event, "{}"))).toEqual([
       { code: "E0201", message, text: expect.stringMatching(/^(5|"seven")/) },
@@ -150,7 +151,11 @@ describe("a given.event result is held to what the trigger binds", () => {
   });
 
   it.each([
-    ["an http error, which the trigger does not type", "fetched", `{error: 5}`],
+    [
+      "an http error with no headers",
+      "fetched",
+      `{error: {status: 503, message: "down", body: None}}`,
+    ],
     ["the input", "keyed", `{error: "x", key: "note"}`],
     ["a result where the trigger binds _", "saved", `{value: ()}`],
     ["any result where the trigger binds _", "saved", `{value: 5}`],

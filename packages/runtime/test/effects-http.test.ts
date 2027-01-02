@@ -112,7 +112,7 @@ describe("httpFetch", () => {
     const res = await httpFetch("GET", { url: "/slow" }, { baseUrl: "https://x", timeout: 5 });
     expect(res).toEqual({
       kind: "err",
-      value: { status: 0, message: "timeout", body: { _tag: "None" } },
+      value: { status: 0, message: "timeout", body: { _tag: "None" }, headers: {} },
     });
   });
 
@@ -225,7 +225,7 @@ describe("httpFetch", () => {
     const message = by === "a cancel" ? "aborted" : "timeout";
     expect(await pending).toEqual({
       kind: "err",
-      value: { status: 0, message, body: { _tag: "None" } },
+      value: { status: 0, message, body: { _tag: "None" }, headers: {} },
     });
   });
 
@@ -661,7 +661,12 @@ describe("httpFetch: what each decoder delivers", () => {
     const res = await httpFetch("GET", { url: "/r", decode: "bytes" });
     expect(res).toEqual({
       kind: "err",
-      value: { status: 404, message: "Not Found", body: { _tag: "Some", _0: NIHONGO } },
+      value: {
+        status: 404,
+        message: "Not Found",
+        body: { _tag: "Some", _0: NIHONGO },
+        headers: { "content-type": "text/plain;charset=UTF-8" },
+      },
     });
   });
 

@@ -91,6 +91,7 @@ import {
   undecidedBraces,
 } from "./fold-place.ts";
 import { fragmentAnswerType, withAnyT } from "./fragment-answer.ts";
+import { checkHeaderName } from "./header-names.ts";
 import {
   type Apart,
   arithmeticResult,
@@ -573,6 +574,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       errors.push(...inReceiver);
       if (e.method === "copy") checkRecordUpdate(e, sym, errors, ctx);
       if (e.method === "show") noteShown(e.receiver, sym, ctx);
+      checkHeaderName(e, sym, errors, ctx);
       if (e.method === "format" && !lacksMember) checkTimePattern(e.args[0], sym, errors, ctx);
       if (e.args.length === 0 && !lacksMember) noteUnwrap(e, e.receiver, e.method, sym, ctx);
       {

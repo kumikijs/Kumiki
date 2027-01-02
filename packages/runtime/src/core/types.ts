@@ -888,7 +888,13 @@ export function seedSlotDefaults(
 }
 
 /** `HttpError` as `.err` receives it. */
-export type HttpError = { status: number; message: string; body: OptionOf<string> };
+export type HttpError = {
+  status: number;
+  message: string;
+  body: OptionOf<string>;
+  /** Those of the response, each under its name in small letters. `{}` where a provider gives none. */
+  headers?: Record<string, string>;
+};
 
 export type ParsedRoute = {
   path: string;

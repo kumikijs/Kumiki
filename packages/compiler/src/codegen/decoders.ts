@@ -14,8 +14,8 @@ import { keyRepresentation } from "../key-representation.ts";
 import { expandNamed, typeKey } from "../refinement-positions.ts";
 import { FILE_FIELDS, fieldLeftOut, ONE_OR_MANY, ROUTE_TYPE } from "../stdlib-types.ts";
 import { propertyKey } from "./context.ts";
+import { leftOutJs } from "./left-out.ts";
 import type { NestedRefinements } from "./nested-refinements.ts";
-import { queryAllJs } from "./query-all.ts";
 
 /** The checks a module's `Decoder.Json(T)`s lower to, and the declarations they need. */
 export type Decoders = {
@@ -365,7 +365,7 @@ export function decoders(
           const absent = inKey
             ? undefined
             : field.name === leftOut
-              ? queryAllJs(query)
+              ? leftOutJs(leftOut, query)
               : absentJs(field);
           if (absent !== undefined) {
             const orAbsent = `Object.hasOwn(v, ${name}) ? ${read ?? held} : ${absent}`;

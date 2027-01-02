@@ -135,6 +135,8 @@
 | [80-http-config-from-slots](./80-http-config-from-slots.kumiki) | 全リクエストに共通の設定 `app.http` |
 | [102-what-to-do-on-a-status](./102-what-to-do-on-a-status.kumiki) | 拒否されたときのトークンの更新と、サーバーエラーの共通の処理 |
 | [103-several-values-under-one-key](./103-several-values-under-one-key.kumiki) | URL で繰り返すキーと、1つの項目名で送る複数のファイル |
+| [104-field-errors-from-a-server](./104-field-errors-from-a-server.kumiki) | サーバーが JSON で返すエラーを、項目ごとに表示する |
+| [105-headers-of-a-response](./105-headers-of-a-response.kumiki) | 応答のヘッダー。ページ数と、次に試せる時刻 |
 | [81-effect-cancel](./81-effect-cancel.kumiki) | リクエストの取り消し |
 | [82-debounced-search](./82-debounced-search.kumiki) | 入力が止まるのを待つ検索 |
 | [83-effect-policy-queue](./83-effect-policy-queue.kumiki) | `policy=queue` |

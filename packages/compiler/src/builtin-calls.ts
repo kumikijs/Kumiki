@@ -60,6 +60,7 @@ export const QUALIFIED_BUILTIN_CALLS: ReadonlyMap<string, BuiltinCall> = new Map
   ["Decoder.Text", takes()],
   ["Decoder.Bytes", takes()],
   ["Decoder.None", takes()],
+  ["Decoder.Response", takes("Decoder")],
 ]);
 
 export const QUALIFIED_CALL_NAMESPACES: ReadonlySet<string> = new Set([
@@ -91,6 +92,7 @@ export function qualifiedCallee(qualifier: string, member: string): string {
 export const TYPE_MEMBER_CALLS: ReadonlyMap<string, BuiltinCall> = new Map([
   ["fresh", takes()],
   ["parse", takes("Text")],
+  ["from-json", takes("Text")],
   ["show", takes("any")],
 ]);
 

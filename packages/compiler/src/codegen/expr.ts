@@ -2,7 +2,7 @@ import { VARIANT_TAG_FIELD } from "@kumikijs/runtime/variant-tag";
 import type { Expr, FnDef, FragmentShape, KeyKind, Pattern, Pos } from "../ast.ts";
 import { callsBuiltin, decodedType, qualifiedMember, RUN_REDUCER } from "../builtin-calls.ts";
 import { fieldNamesReducer } from "../capabilities.ts";
-import { type ParseReading, parseQualifier } from "../parse-reading.ts";
+import { type ParseReading, parseQualifier, qualifierType } from "../parse-reading.ts";
 import { placeOf } from "../program-files.ts";
 import { fragmentArgument } from "../stdlib-members.ts";
 import {
@@ -32,7 +32,7 @@ import {
   updatesAgain,
   updatesPlace,
 } from "./in-place.ts";
-import { queryAllJs } from "./query-all.ts";
+import { leftOutJs } from "./left-out.ts";
 
 /** Extract the reducer name from a `run-reducer(name)` argument (a bare ref). */
 export function reducerNameArg(e: Expr | undefined): string {
@@ -85,6 +85,14 @@ function parseJs(callee: string, args: Expr[], pos: Pos, ctx: EvalCtx): string {
   return `((_o) => (_o.${VARIANT_TAG_FIELD} === "Some" && !(${refine})(_o._0)) ? _s.None : _o)(${read})`;
 }
 
+/** `T.from-json(text)`: `text` read as JSON by the check `Decoder.Json(T)` lowers to. */
+function fromJsonJs(callee: string, args: Expr[], pos: Pos, ctx: EvalCtx): string {
+  const text = requiredArg(callee, args, pos, ctx);
+  const type = qualifierType(callee.slice(0, callee.indexOf(".")), pos, ctx.gen);
+  ctx.gen.readsJson = true;
+  return `readJson(${text}, ${(type && ctx.gen.decoders.decoderOf(type)) ?? `"json"`})`;
+}
+
 function fnCallJs(callee: string, args: Expr[], ctx: EvalCtx): string {
   return `${fnVar(callee)}(${args.map((a) => jsOfExpr(a, ctx)).join(", ")})`;
 }
@@ -97,7 +105,7 @@ function withQueryAll(
 ): string {
   const query = fields.find((f) => f.name === "query")?.value;
   if (query?.kind === "Wildcard") return `{ ...${record}, "query-all": ${jsOfExpr(query, ctx)} }`;
-  return `((r) => ({ ...r, "query-all": ${queryAllJs("r.query")} }))(${record})`;
+  return `((r) => ({ ...r, "query-all": ${leftOutJs("query-all", "r.query")} }))(${record})`;
 }
 
 /** A fragment as an arrow, its body parenthesized: a record or map literal would read as a block. */
@@ -190,6 +198,7 @@ function readJs(e: Expr, ctx: EvalCtx): string {
       const typeMember = qualifiedMember(cn);
       if (typeMember === "fresh") return `_s.freshId()`;
       if (typeMember === "parse") return parseJs(cn, e.args, e.pos, ctx);
+      if (typeMember === "from-json") return fromJsonJs(cn, e.args, e.pos, ctx);
       if (typeMember === "show") {
         return showJs(requiredArg(cn, e.args, e.pos, ctx), e.args[0], ctx.gen);
       }
@@ -215,6 +224,7 @@ function readJs(e: Expr, ctx: EvalCtx): string {
       if (cn === "Decoder.Text") return `"text"`;
       if (cn === "Decoder.Bytes") return `"bytes"`;
       if (cn === "Decoder.None") return `"none"`;
+      if (cn === "Decoder.Response") return `{ response: ${requiredArg(cn, e.args, e.pos, ctx)} }`;
       if (cn === "fmt") {
         const template = requiredArg(cn, e.args, e.pos, ctx);
         const rest = e.args.slice(1).map((a) => jsOfExpr(a, ctx));
@@ -233,6 +243,7 @@ function readJs(e: Expr, ctx: EvalCtx): string {
     case "RecordLit": {
       const parts = e.fields.map((f) => `${propertyKey(f.name)}: ${jsOfExpr(f.value, ctx)}`);
       const record = `{ ${parts.join(", ")} }`;
+      if (e.leftOut === "headers") return `{ ...${record}, headers: ${leftOutJs(e.leftOut)} }`;
       return e.leftOut ? withQueryAll(record, e.fields, ctx) : record;
     }
     case "ListLit": {

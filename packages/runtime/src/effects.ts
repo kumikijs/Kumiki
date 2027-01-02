@@ -844,8 +844,10 @@ export function resultPayload(
 /** The lifecycle events a failed result raises for its status. */
 export const STATUS_EVENT: RegExp = /^app\.http-/;
 
+const NO_RESPONSE = { status: 0, body: NONE, headers: {} };
+
 export function abortedHttpError(): HttpError {
-  return { status: 0, message: "aborted", body: NONE };
+  return { ...NO_RESPONSE, message: "aborted" };
 }
 
 // The value `.ok` / `.err` receives from a result that stands in for `eff`'s invoke: an err on
@@ -878,8 +880,25 @@ export async function runEffect(
   });
   const result = await Promise.race([attempts(eff, input, caps, signal, onWait), cancelled]);
   // A provider need not look at the signal: it may answer a cancelled request late, or never.
-  return result === undefined || signal.aborted ? { kind: "err", value: abortedErr(eff) } : result;
+  if (result === undefined || signal.aborted) return { kind: "err", value: abortedErr(eff) };
+  return eff.httpError && result.kind === "err" ? wholeHttpError(result) : result;
 }
+
+// A provider or a script may answer an `HttpError` without its `headers`, and one that throws
+// leaves only a `message`.
+function wholeHttpError(failed: EffectResult & { kind: "err" }): EffectResult {
+  const { value } = failed;
+  if (value === null || typeof value !== "object") return failed;
+  const { headers = {} } = value as { headers?: Record<string, string> };
+  const named = headersUnderSmallNames(Object.entries(headers));
+  return { ...failed, value: { ...NO_RESPONSE, ...value, headers: named } };
+}
+
+/** A name of a header is the same in any case, so a program reads each under one. */
+export const headersUnderSmallNames = (
+  headers: Iterable<readonly [name: string, value: string]>,
+): Record<string, string> =>
+  Object.fromEntries([...headers].map(([name, value]) => [name.toLowerCase(), value]));
 
 async function attempts(
   eff: EffectSpec,
@@ -927,12 +946,12 @@ function resultOf(eff: EffectSpec, got: unknown): EffectResult {
 }
 
 /**
- * The err of a cancelled request: the aborted `HttpError` on an `http.*` effect,
+ * The err of a cancelled request: the aborted `HttpError` on an effect that fails with one,
  * `"aborted"` through `eff.errText` on one that fails with `Text`, and on any other the
  * `{message}` an invoke that throws delivers.
  */
 function abortedErr(eff: EffectSpec): unknown {
-  if (eff.cap.startsWith("http.")) return abortedHttpError();
+  if (eff.httpError || eff.cap.startsWith("http.")) return abortedHttpError();
   return standInValue(eff, "err", { message: "aborted" });
 }
 

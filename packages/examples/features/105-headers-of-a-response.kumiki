@@ -1,0 +1,58 @@
+# What a server says in the headers of a response.
+#
+#   GET /posts?page=1  ->  200, X-Total-Count: 5, and two posts
+#                      ->  429, Retry-After: 30
+#
+# `Decoder.Response(…)` keeps the status and the headers of a response beside its body, and an
+# HttpError has the headers of a response that was refused. Each header is read by its name in small
+# letters.
+
+type Post = {id: Int, title: Text}
+
+slot page   : Int = 1
+slot posts  : List(Post) = []
+slot pages  : Int = 1
+slot notice : Text = ""
+
+# Two posts stand on a page.
+fn pages-of(headers: Map(Text, Text)) -> Int
+    = (Int.parse(headers.get-or("x-total-count", "")).get-or(0) / 2).ceil
+
+effect load cap=http.get
+            in=Int
+            out=Result(HttpResponse(List(Post)), HttpError)
+            map-request={url: "/posts",
+                         query: {"page": $1.show},
+                         decode: Decoder.Response(Decoder.Json(List(Post)))}
+
+reducer next    on=ui.click(Next)   do= emit load(page + 1)
+reducer loaded  on=load.ok($r, $in) do= page   := $in
+                                        posts  := $r.body
+                                        pages  := pages-of($r.headers)
+                                        notice := ""
+reducer refused on=load.err($e, _)  do= notice := match $e.headers.get("retry-after") with
+                                                    | Some(seconds) -> "Try again in " + seconds + " s"
+                                                    | None          -> "Could not load the posts"
+
+tile Next = button(text="Next page", disabled=page >= pages) {id: "next"}
+
+tile App = column(
+    column(for p in posts text(p.title) {id: p.id.show}),
+    text(fmt("page {0} of {1}", page, pages)),
+    Next,
+    text(notice) {role: "status"}) {pad: "lg", gap: "md"}
+
+app HeadersOfAResponse
+    caps   = [http.get]
+    routes = {"/" -> App}
+    init   = [load(1)]
+
+test the-count-gives-the-pages =
+    reducer-test loaded
+        given  = {event: {value: {status: 200, headers: {"x-total-count": "5"}, body: []}, key: 1}}
+        expect = {slots: {pages: 3}}
+
+test the-server-says-when =
+    reducer-test refused
+        given  = {event: {error: {status: 429, message: "", body: None, headers: {"retry-after": "30"}}}}
+        expect = {slots: {notice: "Try again in 30 s"}}

@@ -7,7 +7,7 @@ import {
   shownResult,
   someOf,
 } from "./core.ts";
-import { abortedHttpError } from "./effects.ts";
+import { abortedHttpError, headersUnderSmallNames } from "./effects.ts";
 import { type Decode, decodeOf, decodeRead, decodesJson } from "./effects-decode.ts";
 import {
   filledTemplate,
@@ -96,7 +96,9 @@ export async function httpFetch(
   // `credentials` without a base go everywhere: a cookie is only ever sent to its own origin.
   const own = sameOrigin(url, base);
   if (!own && base === "" && httpCfg?.headers) warnWithheld(httpCfg, url);
-  const decode = decodeOf(x.decode);
+  // A `Decoder.Response` holds the decoder of the body.
+  const whole = (x.decode as { response?: unknown } | null | undefined)?.response;
+  const decode = decodeOf(whole ?? x.decode);
   if (typeof decode === "object") {
     return { kind: "err", value: httpError(0, decode.refused), final: true };
   }
@@ -151,7 +153,7 @@ export async function httpFetch(
       const body = await res.text().catch(() => undefined);
       const failed: EffectResult = {
         kind: "err",
-        value: httpError(res.status, res.statusText, body),
+        value: httpError(res.status, res.statusText, body, headersOf(res)),
       };
       // A status whose body a cancel or a timeout cut short would fire `app.http`'s handler for it.
       return body === undefined ? (stopped() ?? failed) : failed;
@@ -161,12 +163,25 @@ export async function httpFetch(
       text: () => response.text(),
       bytes: async () => new Uint8Array(await response.arrayBuffer()),
     });
-    if (decoded.ok) return { kind: "ok", value: decoded.value };
-    return { kind: "err", value: httpError(res.status, decoded.message, decoded.text) };
+    const responded = { status: res.status, headers: headersOf(res) };
+    if (!decoded.ok) {
+      const { message, text } = decoded;
+      return { kind: "err", value: httpError(res.status, message, text, responded.headers) };
+    }
+    return {
+      kind: "ok",
+      value: whole === undefined ? decoded.value : { ...responded, body: decoded.value },
+    };
   } catch (e) {
     // A response that arrived keeps its status, so a 2xx whose body read failed is not retried:
     // the server already took the request.
-    return stopped() ?? { kind: "err", value: httpError(res?.status ?? 0, String(e)) };
+    const headers = res && headersOf(res);
+    return (
+      stopped() ?? {
+        kind: "err",
+        value: httpError(res?.status ?? 0, String(e), undefined, headers),
+      }
+    );
   } finally {
     clearTimeout(timer);
     externalSignal?.removeEventListener("abort", onExternalAbort);
@@ -174,8 +189,22 @@ export async function httpFetch(
 }
 
 /** An omitted `body` is `None`. */
-export function httpError(status: number, message: string, body?: string): HttpError {
-  return { status, message, body: body === undefined ? NONE : someOf(body) };
+export function httpError(
+  status: number,
+  message: string,
+  body?: string,
+  headers: Record<string, string> = {},
+): HttpError {
+  return { status, message, body: body === undefined ? NONE : someOf(body), headers };
+}
+
+/**
+ * The headers of `res`, each under its name in small letters. A browser never shows a page
+ * `set-cookie`, and what a server reads here is sent on to one.
+ */
+function headersOf(res: Response): Record<string, string> {
+  const { "set-cookie": _, ...shown } = headersUnderSmallNames(res.headers);
+  return shown;
 }
 
 type Tagged = { _tag: string; _0?: unknown };

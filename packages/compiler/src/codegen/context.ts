@@ -31,6 +31,8 @@ export type GenCtx = {
   boundSlots: Set<string>;
   /** Whether the generated code fills a link's target when it renders (set during generation). */
   buildsLinkTarget: boolean;
+  /** Set when the program calls `T.from-json`. */
+  readsJson: boolean;
   refinements: NestedRefinements;
   decoders: Decoders;
   encoders: Encoders;
@@ -210,6 +212,7 @@ export const EMITTED_MODULE_BINDINGS: readonly string[] = [
   "httpFetch",
   "httpRenewal",
   "linkTarget",
+  "readJson",
   "installToast",
   "installConfirm",
   "storageRead",

@@ -30,6 +30,7 @@ const RUNTIME_SUPPLIED = [
   "RouteErrorInfo",
   "Route",
   "HttpError",
+  "HttpResponse",
   "HttpStatus",
   "Duration",
   "FormValue",

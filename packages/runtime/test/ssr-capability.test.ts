@@ -292,7 +292,7 @@ describe("the SSR pass delivers an effect's result as a mount does", () => {
       "second",
     ],
     [
-      "fails an invoke that throws with {message}",
+      "fails an invoke that throws with an HttpError of no status",
       {
         answers: [
           () => {
@@ -302,12 +302,17 @@ describe("the SSR pass delivers an effect's result as a mount does", () => {
         on: "err",
         bind: "$1",
       },
-      { message: "Error: down" },
+      { status: 0, message: "Error: down", body: { _tag: "None" }, headers: {} },
     ],
     [
       "fails an invoke that resolves to no result as one that throws",
       { answers: [() => undefined], on: "err", bind: "$1" },
-      { message: 'Error: effect "load" (http.get) resolved to undefined, not {kind, value}' },
+      {
+        status: 0,
+        message: 'Error: effect "load" (http.get) resolved to undefined, not {kind, value}',
+        body: { _tag: "None" },
+        headers: {},
+      },
     ],
     [
       "hands the app.http 5xx reducer the effect's name as $2",

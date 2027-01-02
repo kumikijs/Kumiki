@@ -61,6 +61,8 @@ export function effectPayloadType(
   const result = u?.kind === "TypeApp" && u.name === "Result" ? u : null;
   if (outcome === "err") {
     if (failsWithMessage(eff.cap)) return MESSAGE_FAILURE;
+    if (sendsHttpRequest(eff.cap))
+      return failsWithHttpError(out, sym) ? (result?.args[1] ?? null) : null;
     if (result?.args.length !== 2 || !failsWithText(eff.cap)) return null;
     return { kind: "TypePrim", name: "Text", pos: eff.pos };
   }

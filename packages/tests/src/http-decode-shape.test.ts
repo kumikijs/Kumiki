@@ -68,9 +68,11 @@ describe("Decoder.Json(T) through the built-in http handler", () => {
     });
   }
 
+  const headers = { "content-type": "text/plain;charset=UTF-8" };
+
   const refused = (message: string, body: unknown) => ({
     _tag: "Some",
-    _0: { status: 200, message, body: { _tag: "Some", _0: JSON.stringify(body) } },
+    _0: { status: 200, message, body: { _tag: "Some", _0: JSON.stringify(body) }, headers },
   });
 
   it.each([
@@ -93,7 +95,7 @@ describe("Decoder.Json(T) through the built-in http handler", () => {
     const body = { _tag: "Some", _0: text };
     expect(settled).toEqual({
       got: { _tag: "None" },
-      err: { _tag: "Some", _0: { status: 200, message, body } },
+      err: { _tag: "Some", _0: { status: 200, message, body, headers } },
       calls: 1,
     });
   });
@@ -145,6 +147,7 @@ describe("Decoder.Json(T) through the built-in http handler", () => {
         status: 200,
         message: expect.stringMatching(/^decode failed: RangeError/),
         body: { _tag: "Some", _0: text },
+        headers,
       },
     });
     expect(settled.calls).toBe(1);

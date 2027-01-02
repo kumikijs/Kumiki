@@ -1,0 +1,10 @@
+{
+  "GET /posts?page=1": {
+    "headers": { "X-Total-Count": "3" },
+    "json": [{ "id": 1, "title": "Tides" }, { "id": 2, "title": "Dunes" }]
+  },
+  "GET /posts?page=2": {
+    "headers": { "X-Total-Count": "3" },
+    "json": [{ "id": 3, "title": "Reeds" }]
+  }
+}

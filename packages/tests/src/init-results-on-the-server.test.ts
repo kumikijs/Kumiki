@@ -52,10 +52,9 @@ const cases: Case[] = [
     file: regression("init-results-on-the-server"),
     given: "providers that resolve to no result",
     providers: () => ({ "http.get": noResult, "http.post": noResult }),
-    // The `{message}` record has no `status`, so the quote's err shows none.
     shown: [
       "themeAt=dark",
-      "quote=failed ",
+      "quote=failed 0",
       'pinged=err [Error: effect "ping" (http.post) resolved to undefined, not {kind, value}]',
     ],
   },

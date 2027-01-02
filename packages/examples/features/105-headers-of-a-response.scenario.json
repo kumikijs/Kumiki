@@ -1,0 +1,50 @@
+{
+  "effects": {
+    "load": [
+      {
+        "outcome": "ok",
+        "value": {
+          "status": 200,
+          "headers": { "x-total-count": "3" },
+          "body": [{ "id": 1, "title": "Tides" }, { "id": 2, "title": "Dunes" }]
+        }
+      },
+      {
+        "outcome": "err",
+        "value": {
+          "status": 429,
+          "message": "Too Many Requests",
+          "body": { "_tag": "None" },
+          "headers": { "Retry-After": "30" }
+        }
+      },
+      {
+        "outcome": "ok",
+        "value": {
+          "status": 200,
+          "headers": { "x-total-count": "3" },
+          "body": [{ "id": 3, "title": "Reeds" }]
+        }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "label": "the number of pages comes from a header",
+      "expect": { "noErrors": true, "domIncludes": ["Tides", "Dunes", "page 1 of 2"] }
+    },
+    {
+      "label": "a refusal says when to come back",
+      "do": { "click": "#next" },
+      "expect": { "noErrors": true, "domIncludes": ["page 1 of 2", "Try again in 30 s"] }
+    },
+    {
+      "label": "the last page",
+      "do": { "click": "#next" },
+      "expect": {
+        "domIncludes": ["Reeds", "page 2 of 2"],
+        "domExcludes": "Try again"
+      }
+    }
+  ]
+}

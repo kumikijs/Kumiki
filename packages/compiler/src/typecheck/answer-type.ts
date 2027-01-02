@@ -223,6 +223,10 @@ const NO_DECODER =
  * its `T` stands for a type the program has yet to declare.
  */
 function decoderOf(ok: TypeExpr, sym: SymbolTable): { decoder?: string; named?: boolean } {
+  if (ok.kind === "TypeApp" && ok.name === "HttpResponse" && ok.args[0]) {
+    const { decoder, ...rest } = decoderOf(ok.args[0], sym);
+    return decoder === undefined ? rest : { ...rest, decoder: `Decoder.Response(${decoder})` };
+  }
   const bytes = DELIVERED.get("Decoder.Bytes");
   if (bytes && assignable(bytes, ok, sym)) return { decoder: "Decoder.Bytes" };
   if (holdsBytes(ok, sym)) return {};
@@ -289,8 +293,10 @@ function deliveries(cap: string, named: readonly Named[], sym: SymbolTable): Del
   const field = requestSchema(cap, namesOf(named))?.fields.find((f) => f.name === "decode");
   if (!decode || !field) return [];
   return writtenCalls(decode.value).flatMap((call) => {
-    const decoded = field.refused?.calls.includes(call.callee) ? undefined : deliveredBy(call);
-    return decoded && !refusedAsWritten(decoded, sym) ? [{ call, decoded }] : [];
+    if (field.refused?.calls.includes(call.callee)) return [];
+    return deliveredBy(call)
+      .filter((decoded) => !refusedAsWritten(decoded, sym))
+      .map((decoded) => ({ call, decoded }));
   });
 }
 
@@ -300,7 +306,13 @@ const DELIVERED: ReadonlyMap<string, TypeExpr> = new Map([
   ["Decoder.None", primType("Unit")],
 ]);
 
-/** The type a call of a `Decoder` delivers. */
-function deliveredBy(call: Expr & { kind: "Call" }): TypeExpr | undefined {
-  return call.callee === "Decoder.Json" ? decodedType(call.args[0]) : DELIVERED.get(call.callee);
+/** The types a call of a `Decoder` may deliver: one, but for a call whose argument branches. */
+function deliveredBy(call: Expr & { kind: "Call" }): TypeExpr[] {
+  const [arg] = call.args;
+  if (call.callee === "Decoder.Response") {
+    const read = arg ? writtenCalls(arg).filter((c) => c.callee !== call.callee) : [];
+    return read.flatMap(deliveredBy).map((body) => appType("HttpResponse", body));
+  }
+  const delivered = call.callee === "Decoder.Json" ? decodedType(arg) : DELIVERED.get(call.callee);
+  return delivered ? [delivered] : [];
 }

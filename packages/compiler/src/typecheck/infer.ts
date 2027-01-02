@@ -534,6 +534,10 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
         const named = qualifierType(qualifier, e.pos, sym);
         return named === null ? null : container("Option", [named], e.pos);
       }
+      if (qualifier !== null && member === "from-json") {
+        const named = qualifierType(qualifier, e.pos, sym);
+        return named === null ? null : container("Result", [named, prim("Text", e.pos)], e.pos);
+      }
       if (qualifier === "Duration") return { kind: "TypeRef", name: "Duration", pos: e.pos };
       if (qualifier === "Decoder" && QUALIFIED_BUILTIN_CALLS.has(e.callee)) {
         return { kind: "TypeRef", name: "Decoder", pos: e.pos };

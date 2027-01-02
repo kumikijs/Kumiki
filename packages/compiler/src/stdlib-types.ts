@@ -101,9 +101,19 @@ export const ROUTE_TYPE: RecordType = record({
   hash: app("Option", prim("Text")),
 });
 
-const MAY_LEAVE_OUT: ReadonlyMap<TypeExpr, LeftOutField> = new Map([[ROUTE_TYPE, "query-all"]]);
+const HTTP_ERROR_TYPE: RecordType = record({
+  status: ref("HttpStatus"),
+  message: prim("Text"),
+  body: app("Option", prim("Text")),
+  headers: TEXT_MAP,
+});
 
-/** The field that a literal of `type` may leave out, as what the others hold says it. */
+const MAY_LEAVE_OUT: ReadonlyMap<TypeExpr, LeftOutField> = new Map<TypeExpr, LeftOutField>([
+  [ROUTE_TYPE, "query-all"],
+  [HTTP_ERROR_TYPE, "headers"],
+]);
+
+/** The field that a literal of `type` may leave out. */
 export const fieldLeftOut = (type: TypeExpr): LeftOutField | undefined => MAY_LEAVE_OUT.get(type);
 
 const PANIC_INFO_FIELDS = {
@@ -126,14 +136,10 @@ export const ROUTE_ERROR_INFO_TYPE: RecordType = record({
 // `route`, `$route` and a panic reducer's `$event` are typed from the exports above.
 export const STDLIB_TYPES: readonly TypeDef[] = [
   def("HttpStatus", nominal(prim("Int"), "between", [0, 599])),
-  def(
-    "HttpError",
-    record({
-      status: ref("HttpStatus"),
-      message: prim("Text"),
-      body: app("Option", prim("Text")),
-    }),
-  ),
+  def("HttpError", HTTP_ERROR_TYPE),
+  def("HttpResponse", record({ status: ref("HttpStatus"), headers: TEXT_MAP, body: ref("T") }), [
+    "T",
+  ]),
   def("Url", nominal(prim("Text"), "url")),
   def("Email", nominal(prim("Text"), "email")),
   def("Uuid", nominal(prim("Text"), "uuid")),
@@ -197,6 +203,7 @@ export const RUNTIME_SUPPLIED_TYPE_NAMES: ReadonlySet<string> = new Set([
   "RouteErrorInfo",
   "Route",
   "HttpError",
+  "HttpResponse",
   "HttpStatus",
   "Duration",
   "FormValue",

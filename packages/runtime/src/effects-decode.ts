@@ -13,7 +13,7 @@ export type DecodeCheck = (
 /** The sentinels `Decoder.Json` / `Decoder.Text` / `Decoder.Bytes` / `Decoder.None` lower to. */
 const SENTINELS = ["json", "text", "bytes", "none"] as const;
 
-/** A request's `decode`: a sentinel naming the decoding, or the check above. */
+/** What a body is read by: a sentinel naming the decoding, or the check above. */
 export type Decode = (typeof SENTINELS)[number] | DecodeCheck;
 
 /** A `decode` that is none of the decoders, and the message naming it that the effect fails with. */
@@ -31,6 +31,21 @@ export function decodeOf(decode: unknown): Decode | NotADecoder {
   const sentinel = SENTINELS.find((s) => s === decode);
   if (sentinel) return sentinel;
   return { refused: `decode is ${shown(decode)}, which is not a Decoder` };
+}
+
+/** What `T.from-json(text)` answers: the `T` that `decode` reads in `text`, or why there is none. */
+export function readJson(
+  text: string,
+  decode: Decode,
+): { _tag: "Ok"; _0: unknown } | { _tag: "Err"; _0: string } {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch (e) {
+    return { _tag: "Err", _0: String(e) };
+  }
+  const read = check(decode, value);
+  return read.ok ? { _tag: "Ok", _0: read.value } : { _tag: "Err", _0: read.why };
 }
 
 /** `value` as JSON writes it, or its `typeof` where JSON has no text for it. */
@@ -94,19 +109,25 @@ export function decodeChecked(
   decode: Decode,
   value: unknown,
 ): { ok: true; value: unknown } | { ok: false; message: string } {
+  const read = check(decode, value);
+  return read.ok ? read : { ok: false, message: `decode failed: ${read.why}` };
+}
+
+function check(
+  decode: Decode,
+  value: unknown,
+): { ok: true; value: unknown } | { ok: false; why: string } {
   if (typeof decode !== "function") return { ok: true, value };
   let answer: ReturnType<DecodeCheck>;
   try {
     answer = decode(value);
   } catch (e) {
-    return { ok: false, message: `decode failed: ${String(e)}` };
+    return { ok: false, why: String(e) };
   }
   if (answer?.kind === "ok") return { ok: true, value: answer.value };
-  if (answer?.kind === "err") {
-    return { ok: false, message: `decode failed: ${showRefinementFailure(answer.value)}` };
-  }
-  return {
-    ok: false,
-    message: `decode failed: decode answered ${shown(answer)}, not {kind, value}`,
-  };
+  const why =
+    answer?.kind === "err"
+      ? showRefinementFailure(answer.value)
+      : `decode answered ${shown(answer)}, not {kind, value}`;
+  return { ok: false, why };
 }

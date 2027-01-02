@@ -40,6 +40,7 @@ export type RuntimeUsage = {
   device: DeviceHandler[];
   http: boolean;
   httpRenewal: boolean;
+  readsJson: boolean;
   toast: boolean;
   confirm: boolean;
   testkit: boolean;
@@ -188,6 +189,7 @@ export function analyzeRuntimeUsage(
     ...(device.length > 0 ? ["effects-device"] : []),
     ...(http ? ["effects-http"] : []),
     ...(httpRenewal ? ["http-renewal"] : []),
+    ...(gen.readsJson ? ["effects-decode"] : []),
     ...(toast ? ["effects-toast"] : []),
     ...(confirm ? ["effects-confirm"] : []),
     ...families.map((f) => `tiles-${f}`),
@@ -204,6 +206,7 @@ export function analyzeRuntimeUsage(
     device,
     http,
     httpRenewal,
+    readsJson: gen.readsJson,
     toast,
     confirm,
     testkit,
@@ -250,6 +253,7 @@ function namedImports(usage: RuntimeUsage): NamedImport[] {
     ["effects-device", usage.device],
     ["effects-http", usage.http ? ["httpFetch"] : []],
     ["http-renewal", usage.httpRenewal ? ["httpRenewal"] : []],
+    ["effects-decode", usage.readsJson ? ["readJson"] : []],
     ["effects-toast", usage.toast ? ["installToast"] : []],
     ["effects-confirm", usage.confirm ? ["installConfirm"] : []],
     ...usage.families.map(
@@ -295,6 +299,7 @@ export function emitImportHeader(usage: RuntimeUsage, opts: RuntimeImports): str
       ...usage.device,
       ...(usage.http ? ["httpFetch"] : []),
       ...(usage.httpRenewal ? ["httpRenewal"] : []),
+      ...(usage.readsJson ? ["readJson"] : []),
       ...(usage.linkTarget ? ["linkTarget"] : []),
     ];
     return [

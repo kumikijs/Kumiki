@@ -6,7 +6,7 @@ const program = (cap: string, mapRequest: string, error: string) => `
 slot problem : Text = ""
 effect run cap=${cap} in=Unit out=Result(${cap.endsWith(".read") ? "Option(Text)" : "Unit"}, ${error}) map-request=${mapRequest}
 reducer boot   on=app.start      do= emit run()
-reducer failed on=run.err($e, _) do= problem := $e
+reducer failed on=run.err($e, _) do= problem := ${error === "HttpError" ? "$e.message" : "$e"}
 tile App = column(text(problem))
 app ErrText
     caps   = [${cap}]

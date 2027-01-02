@@ -229,7 +229,7 @@ describe("a stand-in's err on a storage-family effect is the Text the real app d
     [
       "an http.* err is the HttpError record it writes",
       keepsItsErr("http.get", "", `{url: "/x", decode: Decoder.None}`),
-      { status: 503, message: "down", body: { _tag: "None" } },
+      { status: 503, message: "down", body: { _tag: "None" }, headers: {} },
       [],
     ],
     [

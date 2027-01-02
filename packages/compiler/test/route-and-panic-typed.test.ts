@@ -269,9 +269,9 @@ ${TAIL}`;
   });
 
   it("shadows them when the bind's type is unknown, too", () => {
-    // An http effect's `$e` is untyped: reading the bind must not fall through to the value it shadows.
+    // The `$e` of a capability that only a host answers is untyped: reading the bind must not fall through to the value it shadows.
     const src = `slot n : Int = 0
-effect load cap=http.get in=Unit out=Result(Text, HttpError) map-request={url: "/"}
+effect load cap=analytics.send in=Unit out=Result(Unit, Text)
 reducer a on=load.err($e, _) do= let route = $e.depth
                                  n := route
 reducer b on=load.err($e, _) do= let $route = $e.depth

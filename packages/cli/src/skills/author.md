@@ -208,7 +208,11 @@ Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` exp
   the `None` of an `Option`, and the string `"Admin"` as a variant that carries nothing. For
   `{"type": "Email", "address": "…"}`, name the key on the type:
   `type Contact tag="type" = Email({address: Text}) | Phone({number: Text})`. `body: Json(v)` sends
-  the same forms.
+  the same forms. `T.from-json(text)` reads a text the same way, as a `Result(T, Text)`.
+- **What a server says of a failure** is in `$e.body`, an `Option(Text)`: give its JSON a type, and
+  `match Refusal.from-json($e.body.get-or("")) with | Ok(r) -> … | Err(_) -> …`. `$e.headers` holds
+  the headers by their names in small letters; for those of a 200, read the answer by
+  `decode: Decoder.Response(Decoder.Json(T))` into an `out=Result(HttpResponse(T), HttpError)`.
 - **A stored value is read by the types of every later release** (`W0229`). Give a field you add to
   a stored type a default for the values that lack it, `starred: Bool = false`: `Decoder.Json` reads
   it, and a record literal still writes every field. A renamed field or a changed type needs a new

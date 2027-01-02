@@ -405,7 +405,7 @@ export function literalEntries(e: Expr): readonly LiteralEntry[] | null {
 }
 
 /** A field that a literal of a standard-library record may leave out. */
-export type LeftOutField = "query-all";
+export type LeftOutField = "query-all" | "headers";
 
 export function assertNever(node: never): void {
   void node;
