@@ -11,7 +11,7 @@ import {
   tileModule,
   withImportedModules,
 } from "../builtins.ts";
-import { failsWithSocketError, sendsHttpRequest } from "../capabilities.ts";
+import { failsWithSocketError } from "../capabilities.ts";
 import { isStatusEvent } from "../handed-over.ts";
 import { emittedEffects } from "../typecheck/expr-walk.ts";
 import {
@@ -125,7 +125,6 @@ export function analyzeRuntimeUsage(
   const called = new Set(effects.map((e) => handlerOf(e, gen)));
   const handlers = HANDLERS.filter((h) => called.has(h));
   const socketError = effects.some((e) => failsWithSocketError(e.cap));
-  const sendsRequests = effects.some((e) => sendsHttpRequest(e.cap));
   const httpRenewal = renewingHandlers(app.http, gen).length > 0;
   const toast = app.caps.includes("notification.show") || emits.has("toast");
   const announcer = !toast && usedTiles.has("toast");
