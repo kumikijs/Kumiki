@@ -4,7 +4,9 @@ Errors about the form of a program, and about definitions as a whole.
 
 ## E0000 `parse-error` {#e0000}
 
-The program does not follow the syntax. The message says what was expected at the position. Nothing after that position is checked.
+The program does not follow the syntax. The message says what was expected at the position.
+
+Each definition that does not parse has one such error, at the first place that is wrong. The other definitions are checked. What may only be wrong because of it, such as a reference to its name, is not reported until it parses.
 
 ```kumiki invalid E0000
 slot count Int = 0

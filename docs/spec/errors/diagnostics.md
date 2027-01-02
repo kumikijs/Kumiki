@@ -34,7 +34,7 @@ position   ::= (file ':')? line ':' column
 | `line` `column` | The position, counted from 1 |
 | `message` | What is wrong there, with the names and the types in question |
 
-A program that cannot be read at all has one diagnostic, [E0000](./program.md#e0000).
+A definition that does not parse has one diagnostic, [E0000](./program.md#e0000). The rest of the program is checked.
 
 ## 11.1.2 JSON {#json}
 
@@ -60,7 +60,7 @@ A program that cannot be read at all has one diagnostic, [E0000](./program.md#e0
 | `code` `kind` `message` `severity` | The parts of the same names above |
 | `file` | The file, as a path from the directory of the program |
 | `line` `col` | The position, counted from 1 |
-| `definition` | The definition that contains the position, as [`<layer>.<name>`](../tools/editing.md). Absent outside of any definition |
+| `definition` | The definition that is wrong, as [`<layer>.<name>`](../tools/editing.md). Absent outside of any definition |
 
 Some codes have further fields with the names or the positions in the message. `didYouMean` has the names that a misspelled one may stand for.
 
