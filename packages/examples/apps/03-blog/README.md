@@ -25,4 +25,4 @@ pnpm kumiki run packages/examples/apps/03-blog/app.kumiki packages/examples/apps
 
 `scenario.json` distills this app's requirements into executable acceptance criteria; [`packages/tests/`](../../../tests/) replays it in CI. `app.http.json` is the fixture those runs answer from — the headless tiers never reach the network.
 
-Related specs: [routing](../../../../docs/spec/routing.md) / [http](../../../../docs/spec/http.md) / [lifecycle](../../../../docs/spec/lifecycle.md)
+Related specs: [Routes](../../../../docs/spec/routing/routes.md) / [Route Events](../../../../docs/spec/routing/events.md) / [HTTP Requests](../../../../docs/spec/http/requests.md) / [Error Handling](../../../../docs/spec/lifecycle/errors.md)

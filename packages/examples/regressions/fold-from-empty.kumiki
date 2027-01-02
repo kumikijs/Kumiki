@@ -1,4 +1,4 @@
-# Feature (stdlib.md): a `fold` may start from `{}`, the empty Map, Set and record
+# Feature: a `fold` may start from `{}`, the empty Map, Set and record
 # alike, and the place it lands in or its fragment says which one it is.
 #
 #   fn index(xs: List(Item)) -> Map(Text, Int) = xs.fold({}, $1.insert($2.cat, $2.id))

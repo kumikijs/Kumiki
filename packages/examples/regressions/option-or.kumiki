@@ -1,4 +1,4 @@
-# Feature (stdlib.md): `a.or(b)` is `a` where it holds a value, a `Some` or an
+# Feature: `a.or(b)` is `a` where it holds a value, a `Some` or an
 # `Ok`, and `b` where it does not. `b` is another of the receiver's type, so the
 # result can be read as `a` is, whichever of the two it came from.
 #

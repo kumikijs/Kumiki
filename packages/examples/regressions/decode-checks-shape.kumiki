@@ -1,4 +1,4 @@
-# Feature (http.md): `Decoder.Json(T)` reads the body as a `T`, or the effect
+# Feature: `Decoder.Json(T)` reads the body as a `T`, or the effect
 # fails. Each position is held to the type written there: a record has every
 # field it declares, of that field's type; a `List` is an array of its element
 # type; an `Option`, a `Result` or a union is one of its variants, with their

@@ -1,5 +1,5 @@
 # Feature: when the host's episode logger throws as it opens the episode for a
-# reducer's trigger, the reducer still runs (spec/runtime.md).
+# reducer's trigger, the reducer still runs.
 #
 # Each click on Bump opens an episode for `bump` and runs it. A host's logger
 # that forwards each step to a sink can throw there, after it has opened the

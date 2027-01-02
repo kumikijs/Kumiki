@@ -238,7 +238,7 @@ const BOTH_PATHS: Row[] = [
     claim: { style: { width: "100%", "max-width": "600px", "aspect-ratio": "16 / 9" } },
   },
   {
-    name: "a button takes the style shorthands forms.md writes on it",
+    name: "a button takes the style shorthands",
     tile: 'button(text="go") {bg: "primary", max-w: 200}',
     claim: { style: { background: "#0070f3", "max-width": "200px" } },
   },

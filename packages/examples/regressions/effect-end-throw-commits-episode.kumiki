@@ -1,6 +1,6 @@
 # Feature: when the host's episode logger throws as it records a request's
 # `effect-end`, the episode that claimed the request still commits, and the
-# episodes begun after it are still handed over (spec/runtime.md).
+# episodes begun after it are still handed over.
 #
 # `send` emits `record("a")`. `done` appends what its `.ok` hands it to `log`,
 # and `failed` appends "!" on its `.err`. `more` counts the clicks on More, and

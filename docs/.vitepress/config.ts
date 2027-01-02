@@ -12,6 +12,7 @@ import { codeTableProblems } from "./code-table";
 import { commandLineProblems } from "./command-lines";
 import { runTogetherProblems } from "./line-breaks";
 import { llmsFiles } from "./llms";
+import { redirectProblems } from "./redirects";
 import { registeredTools } from "./registered-tools";
 import { sampleProblems } from "./samples";
 import { sectionParityProblems } from "./section-parity";
@@ -56,108 +57,81 @@ export default defineConfig({
       site.site.base,
       site.logger,
     );
+    const { locales } = site.site;
     const read = (page: string) => readFileSync(join(site.srcDir, page), "utf8");
-    const problems = codeTableProblems(md, site.site.locales, site.pages, read);
-    if (problems.length > 0) {
-      throw new Error(`The spec's errors chapter is not as it should be:\n${problems.join("\n")}`);
-    }
-    const capabilities = capabilityTableProblems(
-      md,
-      site.site.locales,
-      read,
-      STANDARD_CAPABILITIES,
-    );
-    if (capabilities.length > 0) {
-      throw new Error(
-        `The spec's table of capabilities disagrees with the compiler:\n${capabilities.join("\n")}`,
-      );
-    }
-    const wordProblems = wordTableProblems(md, site.site.locales, read, WORD_PROPS);
-    if (wordProblems.length > 0) {
-      throw new Error(
-        `The spec's table of the words a prop takes disagrees with the checker:\n${wordProblems.join("\n")}`,
-      );
-    }
-    const readOffSite = (page: string) => readFileSync(join(repository, page), "utf8");
-    const samples = [
-      ...sampleProblems(md, site.pages, read),
-      ...sampleProblems(md, offSite, readOffSite),
-    ];
-    if (samples.length > 0) {
-      throw new Error(
-        "A `kumiki` block is a whole program, or is marked `fragment`, `invalid <codes>` or " +
-          `\`uncompiled <reason>\`; these are not what they are marked as:\n${samples.join("\n")}`,
-      );
-    }
-    const anchors = anchorProblems(md, site.pages, read);
-    if (anchors.length > 0) {
-      throw new Error(`These links lead to no section of their page:\n${anchors.join("\n")}`);
-    }
-    const examplesRoot = join(site.root, "../packages/examples");
-    const apps = readdirSync(join(examplesRoot, "apps"), { withFileTypes: true })
+    const readInRepository = (file: string) => readFileSync(join(repository, file), "utf8");
+    const tools = await registeredTools();
+    const cli = await declaredCli();
+    const examples = "packages/examples";
+    const apps = readdirSync(join(repository, examples, "apps"), { withFileTypes: true })
       .filter((d) => d.isDirectory())
       .map((d) => d.name);
-    const appProblems = ["README.md", "README.ja.md"].flatMap((page) =>
-      appTableProblems(md, page, readFileSync(join(examplesRoot, page), "utf8"), apps),
-    );
-    if (appProblems.length > 0) {
-      throw new Error(
-        `The apps table in packages/examples disagrees with its apps:\n${appProblems.join("\n")}`,
+    const inReadmes = (of: string, problemsOf: (source: string) => string[]) =>
+      [`${of}/README.md`, `${of}/README.ja.md`].flatMap((file) =>
+        problemsOf(readInRepository(file)).map((problem) => `${file}: ${problem}`),
       );
+    const checks: Record<string, string[]> = {
+      "The spec's errors chapter is not as it should be": codeTableProblems(
+        md,
+        locales,
+        site.pages,
+        read,
+      ),
+      "The spec's table of capabilities disagrees with the compiler": capabilityTableProblems(
+        md,
+        locales,
+        read,
+        STANDARD_CAPABILITIES,
+      ),
+      "The spec's table of the words a prop takes disagrees with the checker": wordTableProblems(
+        md,
+        locales,
+        read,
+        WORD_PROPS,
+      ),
+      "The spec's table of CLI verbs disagrees with what @kumikijs/cli declares": verbTableProblems(
+        md,
+        locales,
+        read,
+        cli.verbs,
+      ),
+      "The tables of MCP tools disagree with what @kumikijs/mcp registers": [
+        ...toolTableProblems(md, locales, read, tools),
+        ...inReadmes("packages/mcp", (source) => toolListProblems(md, source, tools)),
+      ],
+      "The apps table in packages/examples disagrees with its apps": [
+        "README.md",
+        "README.ja.md",
+      ].flatMap((file) =>
+        appTableProblems(md, file, readInRepository(`${examples}/${file}`), apps),
+      ),
+      "The spec's locales differ in their sections": sectionParityProblems(
+        md,
+        locales,
+        site.pages,
+        read,
+      ),
+      "A `kumiki` block is a whole program, or is marked `fragment`, `part`, `invalid <codes>` or `uncompiled <reason>`; these are not what they are marked as":
+        [...sampleProblems(md, site.pages, read), ...sampleProblems(md, offSite, readInRepository)],
+      "A command line shown in a page runs as it is written; the CLI would refuse these":
+        commandLineProblems(md, site.pages, read, cli),
+      "These links lead to no section of their page": anchorProblems(md, site.pages, read),
+      "These rules of public/_redirects lead nowhere": redirectProblems(
+        read("public/_redirects"),
+        site.pages,
+      ),
+      "A reader finds these pages by search alone; link each from the nav or a sidebar":
+        unlinkedPages(locales, site.pages),
+      "A backslash escapes nothing inside a code span. To show a backtick, drop the backslashes and delimit the span with a longer run of backticks than any inside it, with a space inside each delimiter when the content starts or ends with a backtick":
+        escapedBacktickProblems(md, site.pages, read),
+      'A soft line break between two inline elements renders as nothing, so they run together; put them on one line, end the first with "\\", or put a blank line (">" in a quote) or text between them':
+        runTogetherProblems(md, site.pages, read),
+    };
+    const failed = Object.entries(checks).filter(([, problems]) => problems.length > 0);
+    if (failed.length > 0) {
+      throw new Error(failed.map(([what, of]) => `${what}:\n${of.join("\n")}`).join("\n\n"));
     }
-    const tools = await registeredTools();
-    const readmes = ["README.md", "README.ja.md"].flatMap((name) => {
-      const source = readFileSync(join(site.root, "../packages/mcp", name), "utf8");
-      return toolListProblems(md, source, tools).map((p) => `packages/mcp/${name}: ${p}`);
-    });
-    const toolProblems = [...toolTableProblems(md, site.site.locales, read, tools), ...readmes];
-    if (toolProblems.length > 0) {
-      throw new Error(
-        `The tables of MCP tools disagree with what @kumikijs/mcp registers:\n${toolProblems.join("\n")}`,
-      );
-    }
-    const cli = await declaredCli();
-    const verbProblems = verbTableProblems(md, site.site.locales, read, cli.verbs);
-    if (verbProblems.length > 0) {
-      throw new Error(
-        `The spec's table of CLI verbs disagrees with what @kumikijs/cli declares:\n${verbProblems.join("\n")}`,
-      );
-    }
-    const commandProblems = commandLineProblems(md, site.pages, read, cli);
-    if (commandProblems.length > 0) {
-      throw new Error(
-        "A command line shown in a page runs as it is written; the CLI would refuse these:\n" +
-          commandProblems.join("\n"),
-      );
-    }
-    const unlinked = unlinkedPages(site.site.locales, site.pages);
-    if (unlinked.length > 0) {
-      throw new Error(
-        `A reader finds these pages by search alone; link each from the nav or a sidebar:\n${unlinked.join("\n")}`,
-      );
-    }
-    const parity = sectionParityProblems(md, site.site.locales, site.pages, read);
-    if (parity.length > 0) {
-      throw new Error(`The spec's locales differ in their sections:\n${parity.join("\n")}`);
-    }
-    const spans = escapedBacktickProblems(md, site.pages, read);
-    if (spans.length > 0) {
-      throw new Error(
-        "A backslash escapes nothing inside a code span. To show a backtick, drop the " +
-          "backslashes and delimit the span with a longer run of backticks than any inside it, " +
-          "with a space inside each delimiter when the content starts or ends with a backtick:\n" +
-          spans.join("\n"),
-      );
-    }
-    const runTogether = runTogetherProblems(md, site.pages, read);
-    if (runTogether.length > 0) {
-      throw new Error(
-        "A soft line break between two inline elements renders as nothing, so they run together; " +
-          'put them on one line, end the first with "\\", or put a blank line (">" in a quote) or ' +
-          `text between them:\n${runTogether.join("\n")}`,
-      );
-    }
-    for (const { path, text } of llmsFiles("Kumiki", SITE, site.site.locales, site.pages, read)) {
+    for (const { path, text } of llmsFiles("Kumiki", SITE, locales, site.pages, read)) {
       const file = join(site.outDir, path);
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, text);
@@ -166,6 +140,8 @@ export default defineConfig({
   markdown: {
     // Real Shiki grammar for Kumiki, shipped by @kumikijs/syntax.
     languages: [kumikiGrammar],
+    // Shiki has no grammar for it.
+    languageAlias: { ebnf: "txt" },
   },
   vite: {
     plugins: [

@@ -1,5 +1,5 @@
 # Feature: the route the runtime maintains, and the panic it hands a reducer,
-# are typed values (routing.md, lifecycle.md, stdlib.md).
+# are typed values.
 #
 # `route` — and `$route` in a route.enter / route.leave / route.error reducer —
 # is the standard `Route`. `$event` in an `app.error` reducer is the standard

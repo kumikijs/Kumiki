@@ -1,4 +1,4 @@
-# Feature (stdlib.md): a builtin tile's prop takes a value of the type
+# Feature: a builtin tile's prop takes a value of the type
 # the stdlib table gives it, and each value here is one:
 #
 #   select(options=[{label: "Apple", value: "apple"}, …])   List({label: Text, value})

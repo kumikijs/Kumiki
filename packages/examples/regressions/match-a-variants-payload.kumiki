@@ -1,4 +1,4 @@
-# Feature (language.md): a variant pattern binds its payload, and a `match` on
+# Feature: a variant pattern binds its payload, and a `match` on
 # the bind tells the payload's own variants apart.
 #
 #   | Filled(color) -> (match color with | Red -> … | _ -> …)    tells the payload apart

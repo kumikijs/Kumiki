@@ -1,4 +1,4 @@
-# Feature (testing.md): a reducer-test's or tile-test's `given.slots` seed is
+# Feature: a reducer-test's or tile-test's `given.slots` seed is
 # evaluated once the harness has reset every slot to its declared value and
 # `route` to the empty route. A slot the seed reads holds that declared value,
 # never what the previous test left.

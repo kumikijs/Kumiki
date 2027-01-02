@@ -1,4 +1,4 @@
-# Feature (errors.md): a tag no union declares is an undefined variant wherever
+# Feature: a tag no union declares is an undefined variant wherever
 # no union is declared for it — no type at all, or a type that is no union,
 # such as `Int`, which names no tags. A declared union names the tags its
 # positions take, so there the same tag is E0216.

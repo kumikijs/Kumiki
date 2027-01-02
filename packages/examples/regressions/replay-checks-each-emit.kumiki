@@ -1,4 +1,4 @@
-# Feature (runtime.md, testing.md): replay looks each emit up as the live
+# Feature: replay looks each emit up as the live
 # dispatcher does, so it refuses the emits the dispatcher refuses, and no
 # others.
 #

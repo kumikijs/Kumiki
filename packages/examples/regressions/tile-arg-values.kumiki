@@ -1,4 +1,4 @@
-# Feature (language.md): a tile argument is a value wherever a value
+# Feature: a tile argument is a value wherever a value
 # belongs — every named argument, whatever it is called, a value builtin's
 # content, and a user tile's input — so an `if`, a `match`, a call and an
 # expression that starts with a capitalised name are values there.

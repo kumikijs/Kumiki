@@ -1,4 +1,4 @@
-# Feature (forms.md): a control with a one-way `value=` shows what the slot holds.
+# Feature: a control with a one-way `value=` shows what the slot holds.
 #
 # Each control here goes through a reducer that takes up some of what the user does and
 # not the rest: at most two toppings, a size that is not sold out, a table number of two

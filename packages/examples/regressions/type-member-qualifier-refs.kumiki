@@ -11,7 +11,7 @@
 #
 # rewrites every qualifier along with the declaration and every other use of
 # the type, leaving a file that checks. Only `fresh`, `parse` and `show` read
-# their qualifier as a type (stdlib.md).
+# their qualifier as a type.
 
 type ItemId = nominal Text where uuid
 type Item   = {id: ItemId, label: Text}

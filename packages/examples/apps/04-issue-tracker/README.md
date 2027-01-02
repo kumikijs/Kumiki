@@ -26,4 +26,4 @@ pnpm kumiki run packages/examples/apps/04-issue-tracker/app.kumiki packages/exam
 
 `scenario.json` distills this app's requirements into executable acceptance criteria; [`packages/tests/`](../../../tests/) replays it in CI.
 
-Related specs: [language](../../../../docs/spec/language.md) / [stdlib](../../../../docs/spec/stdlib.md) / [forms](../../../../docs/spec/forms.md)
+Related specs: [Collections](../../../../docs/spec/stdlib/collections.md) / [Expressions](../../../../docs/spec/language/expressions.md) / [Input Elements](../../../../docs/spec/forms/controls.md)

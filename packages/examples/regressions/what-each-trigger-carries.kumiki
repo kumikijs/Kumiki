@@ -1,5 +1,4 @@
-# Feature: a reducer reads only what its trigger carries
-# (language.md, "Positional Binding").
+# Feature: a reducer reads only what its trigger carries.
 #
 # A `ui.*` event carries `$el`, the data of the tile it fired on, and `$event`.
 # An effect hands its reducer a result and the input it was emitted with, by the

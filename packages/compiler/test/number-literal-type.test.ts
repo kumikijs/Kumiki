@@ -1,4 +1,4 @@
-// A number literal is an `Int` or a `Float` by how it is written (language.md: `int` has no point,
+// A number literal is an `Int` or a `Float` by how it is written (an `int` has no point,
 // `float` has one), never by the number it is read as: `0.99999999999999999` is read as 1.
 
 import { describe, expect, it } from "vitest";

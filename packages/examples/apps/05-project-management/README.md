@@ -27,4 +27,4 @@ pnpm kumiki run packages/examples/apps/05-project-management/app.kumiki packages
 
 `scenario.json` distills this app's requirements into executable acceptance criteria; [`packages/tests/`](../../../tests/) replays it in CI.
 
-Related specs: [language](../../../../docs/spec/language.md) / [stdlib](../../../../docs/spec/stdlib.md) / [style](../../../../docs/spec/style.md) / [errors](../../../../docs/spec/errors.md)
+Related specs: [Program Structure](../../../../docs/spec/language/program.md) / [The `reducer` Layer](../../../../docs/spec/language/reducers.md) / [`theme`](../../../../docs/spec/style/theme.md)

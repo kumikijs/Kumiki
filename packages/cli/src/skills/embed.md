@@ -139,8 +139,7 @@ defineKumikiElement("cart-counter", createApp, {
   these providers by the program's effects. On an element,
   `events: ["telemetry.track"]` dispatches a DOM `CustomEvent` of that name instead, with the
   effect's input as its `detail`, and the effect is ok. The capability is registered in
-  `kumiki.caps.json` first: `kumiki spec stdlib` under "Registering custom capabilities" and
-  "Supplying the implementation", and `kumiki spec runtime` under "Web Component embedding".
+  `kumiki.caps.json` first: `kumiki spec stdlib/capabilities` and `kumiki spec runtime/embedding`.
   A standard capability the runtime has nothing behind, such as `clipboard.read` or
   `crypto.random`, works the same way: `check` reports W0230 until the manifest lists it, and every
   call fails until the host gives the provider.

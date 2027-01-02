@@ -1,5 +1,5 @@
 # Feature: an `error-boundary` fallback's own `error-boundary` holds where the
-# fallback renders (spec/lifecycle.md).
+# fallback renders.
 #
 # `Chart` reads `data["points"]`, which panics while `data` has no such key, so
 # its boundary shows `ChartFallback` in its place, with that panic as `$1`.

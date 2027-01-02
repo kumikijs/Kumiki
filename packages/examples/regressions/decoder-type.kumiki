@@ -1,8 +1,8 @@
-# Feature (http.md): `Decoder` is a type — the type of `Decoder.Json(T)`,
+# Feature: `Decoder` is a type — the type of `Decoder.Json(T)`,
 # `Decoder.Text`, `Decoder.Bytes` and `Decoder.None`, and of nothing else.
 #
-# So an effect can take its decoder in its input, declared as http.md declares
-# a storage read:
+# So an effect can take its decoder in its input, declared as a request on
+# `storage.read` is:
 #
 #   in={key: Text, decode: Decoder}
 #

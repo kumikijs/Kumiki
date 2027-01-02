@@ -9,12 +9,12 @@ All of it comes from the `kumiki` installed in the project.
 | Command | What it prints |
 |---|---|
 | `kumiki skills` | the skills this version ships, each with when to read it |
-| `kumiki skills get author` | the 7 layers, a whole program to copy the syntax from, which spec document answers what, and the idioms that trip people up |
+| `kumiki skills get author` | the 7 layers, a whole program to copy the syntax from, which page of the spec answers what, and the idioms that trip people up |
 | `kumiki skills get debug` | how to read a diagnostic, what `kumiki fix` repairs, and how to chase an app that checks but misbehaves |
 | `kumiki skills get iterate` | how to turn requirements into a scenario and loop until it passes, and how a headless run answers HTTP |
 | `kumiki skills get embed` | how to put an app into a page another tool builds: the Vite plugin, `kumiki build --module`, `mount`, a custom element |
-| `kumiki explain E0201` | one diagnostic: the rule, why it exists, and the fix |
-| `kumiki spec` | the spec documents, with their sizes and where the files are |
+| `kumiki explain E0201` | one diagnostic: the rule, an example that breaks it, and the fix |
+| `kumiki spec` | the pages of the spec; `kumiki spec language/types` prints one, and `kumiki spec --search form error` finds a section |
 
 An agent that has only been told "this is a Kumiki project, run `npx kumiki skills`" has what it needs.
 

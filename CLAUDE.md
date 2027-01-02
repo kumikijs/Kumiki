@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Kumiki is an **AI-first web framework language** — a declarative DSL plus compiler/runtime/tooling, optimized for LLMs to write/edit/reason about rather than for humans to read. A `.kumiki` source is a set of independent definitions across **7 layers** (type / slot / effect / reducer / tile / fn / app). The repo is a pnpm + Turborepo monorepo; `docs/spec/` is the **normative spec** and `packages/*` implements it.
 
-For authoring, debugging, or iterating on `.kumiki` programs themselves, read `pnpm kumiki skills get author` (also `debug` and `iterate`; `pnpm kumiki explain <code>` for a diagnostic, `pnpm kumiki spec <doc>` for the spec). The skills ship with the CLI from `packages/cli/src/skills/`; `skills/kumiki/` is the thin skill users install, and `.claude/skills/kumiki-contribute/` is the workflow for changing the framework. This file is about working on the repo's TypeScript implementation.
+For authoring, debugging, or iterating on `.kumiki` programs themselves, read `pnpm kumiki skills get author` (also `debug` and `iterate`; `pnpm kumiki explain <code>` for a diagnostic, `pnpm kumiki spec` for the spec, by page and section). The skills ship with the CLI from `packages/cli/src/skills/`; `skills/kumiki/` is the thin skill users install, and `.claude/skills/kumiki-contribute/` is the workflow for changing the framework. This file is about working on the repo's TypeScript implementation.
 
 ## Commands
 
@@ -52,7 +52,7 @@ Published packages (`packages/*`, all released at one version):
 | Package | Role |
 |---|---|
 | `@kumikijs/compiler` | The pipeline: `lex → parse → check → codegen` (`src/compile.ts`). Pure/browser-safe; Node-only helpers (capability manifest, runtime bundle reader) are isolated in `src/node.ts` and exported as `@kumikijs/compiler/node`. |
-| `@kumikijs/runtime` | DOM runtime — signal graph, mount, effect dispatch, SSR, and the smoke / scenario runners. Compiled apps import from it (or it's inlined via `bundle: true`). |
+| `@kumikijs/runtime` | DOM runtime — mount, keyed re-rendering, effect dispatch, SSR, and the smoke / scenario runners. Compiled apps import from it (or it's inlined via `bundle: true`). |
 | `@kumikijs/cli` | The `kumiki` commands listed above. |
 | `@kumikijs/mcp` | MCP server exposing the compiler, AI-editing, and spec search as MCP tools. |
 | `@kumikijs/vite` | Vite plugin — `import App from "./app.kumiki"` in any project Vite builds (compiles via `exportApp`; optional typed `.gen.ts` provider helpers). |

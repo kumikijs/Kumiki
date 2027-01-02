@@ -1,4 +1,4 @@
-# Feature (language.md): a `match` that ends an arm takes every arm written
+# Feature: a `match` that ends an arm takes every arm written
 # after it, so the outer `match` gets its next arm only once the inner one is
 # closed off.
 #

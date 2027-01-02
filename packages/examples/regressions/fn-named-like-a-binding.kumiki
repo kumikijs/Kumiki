@@ -1,4 +1,4 @@
-# Feature (language.md): a call always names a fn, so a binding that shares the
+# Feature: a call always names a fn, so a binding that shares the
 # fn's name is not in its way.
 #
 # Below, `tag` is a fn, and also a loop variable, a match binding, a parameter

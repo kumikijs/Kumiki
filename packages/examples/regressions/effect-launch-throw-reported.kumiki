@@ -1,5 +1,5 @@
 # Feature: a throw past a request's launch is an error of the app, under every
-# policy (spec/runtime.md).
+# policy.
 #
 # `sendA` and `sendB` each queue a write of `record` under `policy=queue`.
 # `done` appends what each `.ok` hands it to `log`, and `onCrash` counts what

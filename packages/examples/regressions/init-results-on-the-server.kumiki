@@ -1,4 +1,4 @@
-# Feature (runtime.md): the server pass delivers an `app.init` effect's result
+# Feature: the server pass delivers an `app.init` effect's result
 # as the browser does.
 #
 # Hydration does not run `app.init` again, so what `renderToString` computes

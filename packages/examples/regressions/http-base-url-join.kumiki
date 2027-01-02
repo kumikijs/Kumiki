@@ -1,4 +1,4 @@
-# Feature (http.md): how `app.http`'s `base-url` meets a request's `url`.
+# Feature: how `app.http`'s `base-url` meets a request's `url`.
 #
 # An absolute url — one that starts with a scheme (`https:`) or with `//` — is
 # fetched as written. Any other url is joined to the base with exactly one `/`

@@ -54,7 +54,7 @@ mocked at the capability boundary**, so a run is deterministic and never reaches
 
 ## The scenario vocabulary
 
-`kumiki spec testing` is the full reference. The parts used most:
+`kumiki spec testing/scenarios` is the full reference. The parts used most:
 
 - **Actions** (`do`): `fill` + `value`, `clickText`, `click` (a CSS selector), `choose` + `value`,
   `submit`, `focus`, `blur`, `key` + `value`, `hover`, `navigate`, `wait` (ms), and `dispatch`
@@ -130,7 +130,7 @@ about the request or the shape of the response.
 ## Stopping rules
 
 - Cap the loop at about five rounds. If the same failure survives two patches, stop guessing:
-  re-read the spec for that feature (`kumiki spec <doc>`), and consider that the framework may be
+  re-read the spec for that feature (`kumiki spec --search <words>`), and consider that the framework may be
   at fault (`kumiki skills get debug`, last section).
 - A requirement you cannot express as a state or text assertion is underspecified. Ask the user
   rather than inventing behavior.

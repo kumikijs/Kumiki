@@ -1,4 +1,4 @@
-# Feature (stdlib.md): the binds of a standard effect's result are typed.
+# Feature: the binds of a standard effect's result are typed.
 #
 # A standard effect answers `Unit`, so there is nothing in its first `.ok` bind
 # to store, and its `.err` hands over a record with the failure's `message`. The

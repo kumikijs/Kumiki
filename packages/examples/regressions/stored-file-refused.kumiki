@@ -1,4 +1,4 @@
-# Feature (http.md): `storage.write` refuses a value that holds a picked
+# Feature: `storage.write` refuses a value that holds a picked
 # `File`, and stores nothing. Storage keeps text, and the file's bytes are not
 # text the write can take, so a stored `File` would keep its name, size and
 # type and lose the file: `file-url` of the one read back would be `""`, and a

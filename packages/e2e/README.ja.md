@@ -2,30 +2,47 @@
 
 [English](./README.md) · 日本語
 
-実ブラウザ（Chromium / Playwright）で Kumiki アプリを検証する **opt-in tier**。headless DOM（happy-dom）では見えない層 — CSS レイアウト・**実フォーカス**・実レンダリング・実イベント — を捕まえる。
+実際のブラウザ（Chromium / Playwright）で Kumiki のアプリを試すパッケージです。happy-dom では分からない、CSS のレイアウト、フォーカス、描画、イベントの問題を見つけます。
 
-`@kumikijs/runtime` の headless DOM `runScenario` と**同じシナリオ形式**を使い、加えてブラウザ限定アサーションを持つ:
+## シナリオ
 
-- `focused`: その CSS セレクタが実際にフォーカスされていること（再レンダリング時のフォーカス奪取バグを検出）
-- `visible` / `hidden`: 計算済みスタイル上で本当に見えている／いないこと（`display:none` 等、DOM 上の存在では分からない可視性）
+フィクスチャは `.browser.json` です。[シナリオ](../../docs/ja/spec/testing/scenarios.md)と同じ形式で、次の点が違います。
 
-状態 oracle は headless DOM 版と同じく `window.__kumikiApp.live`（slot 値）を `page.evaluate` で読む。表示テキストは `innerText`（可視のみ）。
+| 項目 | `.browser.json` での扱い |
+|---|---|
+| `effects`、`defaultEffect` | 使えない。リクエストは本番と同じように送られる |
+| `expect.errorIncludes`、`expect.boundaryFired` | 使えない。例外とエラーのログは、必ずステップの失敗になる |
+| `submit` | 先にブラウザの検証が動く。検証で止まると、ステップは失敗する |
+| `key`、`hover` | 実際のキー入力とポインターの移動。キーは、フォーカスのある要素に届く |
+| アプリのアドレス | `http://kumiki.local/` |
+
+次の操作と検証は、`.browser.json` だけで使えます。
+
+| キー | 意味 |
+|---|---|
+| `do.setProperty` | セレクタに合う要素のプロパティを設定する。例: `{"setProperty": "video", "property": "currentTime", "value": 3}` |
+| `expect.focused` | フォーカスのある要素に合うセレクタ |
+| `expect.visible` / `expect.hidden` | 見えている文、見えていない文。リストも書ける |
+| `expect.animating` | CSS アニメーションのある要素のセレクタ。リストも書ける |
+| `expect.elementState` | セレクタに合う要素のプロパティ。例: `{"video": {"paused": true}}` |
+
+`pnpm test:e2e` は、`packages/examples` のフィクスチャをすべて実行します。`features/<名前>.browser.json` と `regressions/<名前>.browser.json` は同じ名前のプログラムで、`apps/<アプリ>/<任意>.browser.json` はそのアプリで動かします。
 
 ## 使い方
 
-ブラウザのインストールが一度必要:
+最初に一度、ブラウザをインストールします。
 
 ```sh
 pnpm --filter @kumikijs/e2e exec playwright install chromium
 ```
 
-リポジトリルートで実行:
+リポジトリのルートで実行します。
 
 ```sh
 node packages/e2e/src/cli.ts <app.kumiki> <scenario.browser.json> [--headed]
 ```
 
-例:
+例です。
 
 ```sh
 node packages/e2e/src/cli.ts \
@@ -35,6 +52,6 @@ node packages/e2e/src/cli.ts \
 
 ## いつ使うか
 
-3 層検証（[docs/ja/spec/testing.md](../../docs/ja/spec/testing.md)）の中で、これは最も重いが最も忠実な層。日常は `kumiki check` / `kumiki smoke` / `kumiki run`（happy-dom、高速・CI 標準）で回し、フォーカス・レイアウト・実描画に関わるバグや最終確認のときにこの tier を使う。
+アプリを試す方法の中で、最も重く、最も本番に近いものです。普段は `kumiki check`、`kumiki smoke`、`kumiki run`（happy-dom、高速・CI 標準）を使い、フォーカス、レイアウト、描画に関わるバグや最終確認のときに使います。
 
-重い（ブラウザバイナリ）ため、既定の `turbo run test` には含めない。CI で常用する場合はワークフローに `playwright install chromium` を追加する。
+ブラウザが必要なので、`turbo run test` には含まれません。CI で使うときは、ワークフローに `playwright install chromium` を追加します。

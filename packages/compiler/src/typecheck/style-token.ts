@@ -54,7 +54,7 @@ const FONT_WEIGHTS = words("normal bold bolder lighter");
 const color = { section: "colors", token: "color" } as const;
 const spacing = { section: "spacing", token: "spacing" } as const;
 
-/** The shorthand props that name a token, and pass on as CSS what names none (style.md). */
+/** The shorthand props that name a token, and pass on as CSS what names none. */
 const SHORTHANDS: ReadonlyMap<string, Shorthand> = new Map<string, Shorthand>([
   // `bg` is written as `background`, which takes `none` as well.
   ["bg", { ...color, keywords: new Set([...CSS_COLORS, "none"]) }],

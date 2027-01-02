@@ -1,4 +1,4 @@
-# Feature (stdlib.md): `sort` orders a `List(Float)` as numbers,
+# Feature: `sort` orders a `List(Float)` as numbers,
 # `Infinity`, `-Infinity` and `NaN` included.
 #
 #   List(T).sort : List(T)   ; T is Ord; ascending, as < orders it

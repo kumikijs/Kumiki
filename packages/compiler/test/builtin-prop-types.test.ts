@@ -73,7 +73,7 @@ const CONTAINERS = [
 /** What a value at a user tile's call site is: held to the type its root's kind has, or `$el`'s data. */
 type AtCallSite = "held" | "data";
 
-// Transcribed from stdlib.md's prop-type table, row by row, and the props it holds at a call site.
+// Transcribed from the tables of props in docs/spec/stdlib, and the props held at a call site.
 const SPEC: [props: string[], type: PropType, tiles: string[], atCallSite: AtCallSite][] = [
   [["disabled", "auto-focus"], "Bool", INPUTS, "held"],
   [["readonly"], "Bool", INPUTS.filter((t) => t !== "button" && t !== "select"), "held"],
@@ -252,7 +252,7 @@ tile Own = Inner`,
 });
 
 describe("the input elements", () => {
-  // The two form containers of forms.md share the input family's runtime module, but neither takes
+  // The two form containers share the input family's runtime module, but neither takes
   // the input elements' common props: `form`'s are its own rows above, and `fieldset` types none.
   const FORM_CONTAINERS = ["form", "fieldset"];
 
@@ -358,7 +358,7 @@ describe("select options", () => {
   });
 });
 
-// Transcribed from stdlib.md's common-props table: the props held to Text on every builtin.
+// Transcribed from docs/spec/stdlib/props.md: the props held to Text on every builtin.
 const COMMON_TEXT = ["class", "id", "role", "test-id"];
 
 /** Builtins of different kinds, each written so that it checks clean on its own. */

@@ -1,6 +1,6 @@
 # Feature: under `policy=debounce`, an `http.cancel` that an `app.error`
 # reducer emits while an emit is releasing the request it replaced clears that
-# emit (spec/http.md, spec/runtime.md).
+# emit.
 #
 # `send` emits `record("a")` under `policy=debounce(50ms)` and keeps its id in
 # `lastId`. `cancel` hands `lastId` to `http.cancel`. `done` appends what each

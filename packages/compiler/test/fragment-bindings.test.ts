@@ -611,7 +611,7 @@ tile App = text("x")`),
         expect(errors("probe"), `${row}(probe)`).toEqual(want);
       }
     }
-    // Every fragment method, on each receiver language.md lists it for.
+    // Every fragment method, on each receiver that has it.
     expect(rows.sort()).toEqual(Object.keys(bound).sort());
   });
 });

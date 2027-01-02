@@ -1,4 +1,4 @@
-# Feature (language.md): `Tile#id` on a container matches the id of the
+# Feature: `Tile#id` on a container matches the id of the
 # descendant that dispatched the event, in either spelling of the id.
 #
 # A selector on a container is wired onto the descendants that hand the event

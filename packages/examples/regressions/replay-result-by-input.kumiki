@@ -1,4 +1,4 @@
-# Feature (runtime.md, testing.md): a `from-log` mock answers each emit with
+# Feature: a `from-log` mock answers each emit with
 # the result the run recorded for that emit's input.
 #
 # `loadUser` runs `once` per input. `openA` loads "a". `openBoth` then emits

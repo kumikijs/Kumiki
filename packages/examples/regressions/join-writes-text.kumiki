@@ -1,4 +1,4 @@
-# Feature (stdlib.md): `xs.join(sep)` puts the elements of a `List(Text)` in one
+# Feature: `xs.join(sep)` puts the elements of a `List(Text)` in one
 # `Text`, with `sep` between them.
 #
 # It writes each element as it is, so a list of anything else is mapped to text

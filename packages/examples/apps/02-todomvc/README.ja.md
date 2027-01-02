@@ -27,4 +27,4 @@ pnpm kumiki run packages/examples/apps/02-todomvc/app.kumiki packages/examples/a
 
 `scenario.json` はこのアプリの要件を実行可能な受け入れ基準（AC）に落としたもので、CI では [`packages/tests/`](../../../tests/) が再生します。
 
-関連仕様: [language](../../../../docs/ja/spec/language.md) / [forms](../../../../docs/ja/spec/forms.md) / [http](../../../../docs/ja/spec/http.md)
+関連仕様: [`form`](../../../../docs/ja/spec/forms/form.md) / [入力の検証](../../../../docs/ja/spec/forms/validation.md) / [`effect` レイヤ](../../../../docs/ja/spec/language/effects.md) / [ブラウザへの保存](../../../../docs/ja/spec/http/storage.md)

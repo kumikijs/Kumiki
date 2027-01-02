@@ -1,4 +1,4 @@
-# Feature (language.md): a `fn` that leaves out `->` returns the type
+# Feature: a `fn` that leaves out `->` returns the type
 # of its body.
 #
 # A call to one is held to every declared type it lands in, as a call to a

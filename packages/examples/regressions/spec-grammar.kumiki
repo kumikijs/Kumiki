@@ -1,10 +1,10 @@
-# Feature: constructs docs/spec/language.md defines that were unwritable.
+# Feature: forms of the grammar that were unwritable.
 #
 # Each line below is a documented form the parser used to reject:
-#   - a tuple, which the spec's own `match (lr, tag) with` example needs
+#   - a tuple, which `match (lr, tag) with` needs
 #   - `()` in expression position, not only as a bare statement
 #   - a negative literal where a refinement takes literals
-#   - `panic("...")` as a reducer statement, which is where stdlib.md puts it
+#   - `panic("...")` as a reducer statement, which is where it stands
 #   - a trailing `# comment` written tight against the value before it
 #   - `\u{...}` in a string
 #

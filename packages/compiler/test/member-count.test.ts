@@ -28,7 +28,7 @@ const RECEIVES: Partial<Record<Receiver, string>> = {
   Duration: "d",
 };
 
-// The members that take arguments, as stdlib.md writes their signatures. Any other takes none.
+// The members that take arguments, as docs/spec/stdlib writes them. Any other takes none.
 const TAKES: Partial<Record<Receiver, Record<string, number>>> = {
   Map: {
     has: 1,

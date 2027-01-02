@@ -1,6 +1,5 @@
 # Feature: a custom element mounts its app again when it is put back in the
-# page, even when disposing the app threw as the element was taken out
-# (spec/runtime.md).
+# page, even when disposing the app threw as the element was taken out.
 #
 # `bump` counts the clicks on +1. `goOn` and `goOff` keep `online` in step with
 # the window's `online` and `offline` events, so mounting the app puts a

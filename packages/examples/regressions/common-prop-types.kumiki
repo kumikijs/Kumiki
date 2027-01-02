@@ -1,4 +1,4 @@
-# Feature (stdlib.md): the common props every builtin takes hold one type
+# Feature: the common props every builtin takes hold one type
 # whatever the kind, and each value here is one:
 #
 #   class, id, role, test-id   Text

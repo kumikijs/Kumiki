@@ -1,4 +1,4 @@
-# Feature: a request delivers exactly one result (runtime.md).
+# Feature: a request delivers exactly one result.
 #
 # `loadNote` reads "note" from localStorage, a capability that fails with
 # `Text`. `loaded` counts the `.ok` results it is handed and `failed` the

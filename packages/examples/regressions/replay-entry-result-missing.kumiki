@@ -1,4 +1,4 @@
-# Feature (testing.md): an episode-test fails when its log lacks the result an
+# Feature: an episode-test fails when its log lacks the result an
 # `.ok` / `.err` entry reducer ran on.
 #
 # The fixture next to this file is the `ssr.hydrate` bootstrap the SSR pass

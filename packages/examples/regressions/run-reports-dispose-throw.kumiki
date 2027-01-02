@@ -1,11 +1,11 @@
 # Feature: a scenario run disposes the app once its steps are over, and what
 # disposing throws is reported, as one more step after the scenario's, which
-# fails the run (spec/testing.md).
+# fails the run.
 #
 # A click on Save emits `save(draft)`, whose `debounce(5s)` launches it only
 # once five seconds pass with no other click. The scenario clicks Save and
 # ends inside that wait, so disposing the app cancels the save, and the
-# click's episode commits, ending in an `effect-cancel` (spec/runtime.md).
+# click's episode commits, ending in an `effect-cancel`.
 #
 # Nothing throws in the scenario, so the run ends with its last step.
 # `packages/tests/src/run-reports-dispose-throw.test.ts` runs the same

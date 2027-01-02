@@ -1,4 +1,4 @@
-# Feature (testing.md): a slot read in a property-test never depends on what ran
+# Feature: a slot read in a property-test never depends on what ran
 # before it. Each trial resets the slot table to the declared values, then
 # evaluates `given.slots` and applies it, and a slot the invariant reads is that
 # table's.

@@ -1,4 +1,4 @@
-# Feature (language.md): a generic whose recursive occurrence
+# Feature: a generic whose recursive occurrence
 # wraps its own argument.
 #
 #   type Nest(T) = Flat(T) | Deeper(Nest(List(T)))

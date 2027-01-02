@@ -24,4 +24,4 @@ pnpm kumiki run packages/examples/apps/01-counter/app.kumiki packages/examples/a
 
 `scenario.json` distills this app's requirements into executable acceptance criteria; [`packages/tests/`](../../../tests/) replays it in CI.
 
-Related specs: [language](../../../../docs/spec/language.md)
+Related specs: [The `slot` Layer](../../../../docs/spec/language/slots.md) / [The `reducer` Layer](../../../../docs/spec/language/reducers.md) / [The `tile` Layer](../../../../docs/spec/language/tiles.md)

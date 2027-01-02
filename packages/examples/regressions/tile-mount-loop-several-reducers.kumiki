@@ -1,5 +1,5 @@
 # Feature: a tile.mount and tile.unmount chain is stopped as a whole when its
-# events have several reducers each (spec/lifecycle.md).
+# events have several reducers each.
 #
 # `Flicker` has two reducers on `tile.mount`, `hide` and `hideToo`, and two on
 # `tile.unmount`, `show` and `showToo`. The first reducer of each event renders

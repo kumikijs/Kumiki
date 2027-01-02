@@ -1,4 +1,4 @@
-# Feature (style.md): a theme's spacing tokens, radii, font sizes and
+# Feature: a theme's spacing tokens, radii, font sizes and
 # breakpoint widths are 0 or more.
 #
 # A number in any of them is px. `flush: 0` is a spacing token like any other,

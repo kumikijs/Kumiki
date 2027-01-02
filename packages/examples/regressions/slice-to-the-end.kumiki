@@ -1,4 +1,4 @@
-# Feature (stdlib.md): `slice(start, end)` on a `Text` and on a `List`, and
+# Feature: `slice(start, end)` on a `Text` and on a `List`, and
 # `slice(start)`, which runs to the end.
 #
 # `end` is the one argument of a standard library member a call may leave out.

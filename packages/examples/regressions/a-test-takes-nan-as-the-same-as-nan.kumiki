@@ -1,6 +1,6 @@
-# Feature: a test takes `NaN` as the same as `NaN` (spec/testing.md).
+# Feature: a test takes `NaN` as the same as `NaN`.
 #
-# `==` tells a value holding `NaN` apart from itself (spec/language.md), so a
+# `==` tells a value holding `NaN` apart from itself, so a
 # test that asked `==` would match nothing against a slot holding one, not
 # even a `<slots.s>` naming that very slot. A test asks whether a slot holds a
 # value, so it compares values as `==` does except that `NaN` is the same as

@@ -1,5 +1,4 @@
-# Feature: tile.mount and tile.unmount reducers that never settle are stopped
-# (spec/lifecycle.md).
+# Feature: tile.mount and tile.unmount reducers that never settle are stopped.
 #
 # `hide` runs when `Flicker` mounts and takes it off the screen, and `show`
 # runs when it leaves and puts it back. Each reducer renders at once, and

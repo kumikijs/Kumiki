@@ -1,4 +1,4 @@
-# Feature (testing.md): a chained `.run-reducer(name)` in a property-test
+# Feature: a chained `.run-reducer(name)` in a property-test
 # invariant starts from its receiver, so the receiver is a whole state: a
 # step before it, or a record that writes the whole slot table, exactly the
 # declared slots and `route`. The record's values are checked as a

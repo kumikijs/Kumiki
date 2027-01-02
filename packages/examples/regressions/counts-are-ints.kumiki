@@ -1,4 +1,4 @@
-# Feature (language.md): a whole number a definition takes is written with no
+# Feature: a whole number a definition takes is written with no
 # point, as an `Int` is anywhere else.
 #
 # An effect's `retry=` count, the number of a duration such as `300ms`, a

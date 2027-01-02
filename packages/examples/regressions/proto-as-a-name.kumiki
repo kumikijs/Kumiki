@@ -1,4 +1,4 @@
-# Feature (testing.md, language.md): a `for-all` binder, a record field and a
+# Feature: a `for-all` binder, a record field and a
 # tile prop named `__proto__` are each a name like any other.
 #
 # `bump-from-a-record` generates values of `R`, whose field `__proto__` is an

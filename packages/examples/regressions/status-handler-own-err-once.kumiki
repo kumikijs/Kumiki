@@ -1,4 +1,4 @@
-# Feature (http.md): a reducer that is both the failing effect's own `.err`
+# Feature: a reducer that is both the failing effect's own `.err`
 # reducer and the one `app.http` names for the status runs once per failure.
 #
 # `refreshFailed` is `refresh`'s `.err` reducer, and `app.http`'s `on-5xx`

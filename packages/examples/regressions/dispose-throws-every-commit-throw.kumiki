@@ -1,5 +1,5 @@
 # Feature: disposing the app with several requests in flight throws what each
-# of their episodes' commits threw (spec/runtime.md).
+# of their episodes' commits threw.
 #
 # `loadQuote` and `loadAuthor` each retry a 5xx once, 500ms later. Clicking
 # Load quote and then Load author starts one request apiece, each on the

@@ -1,4 +1,4 @@
-# Feature (stdlib.md): a `fold` whose fragment is a record or map literal
+# Feature: a `fold` whose fragment is a record or map literal
 # builds the next accumulator from that literal.
 #
 #   xs.fold({n: 0}, {n: $1.n + $2})            # $1 : {n: Int}, the record so far

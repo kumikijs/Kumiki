@@ -549,7 +549,7 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
 
 // A tag one union declares, the program's or the standard library's, is a value of that union. A
 // tag two or more unions declare is a value of the union of that variant alone, carrying the
-// payloads written, which lands in each union whose variant holds it (language.md, Syntax).
+// payloads written, which lands in each union whose variant holds it.
 function ownTagType(
   tag: string,
   payloads: readonly TypeExpr[],

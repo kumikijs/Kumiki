@@ -1,4 +1,4 @@
-# Feature (routing.md): a `link` or `navigate` target that
+# Feature: a `link` or `navigate` target that
 # is not a path resolves against the current location, the way a browser
 # resolves an href against the page it is on, and the memory router an embed
 # mounts with resolves it as the history router does. On `/docs/intro`,

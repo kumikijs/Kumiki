@@ -1,4 +1,4 @@
-# Feature (runtime.md): `init` emits a standard effect, and the server pass
+# Feature: `init` emits a standard effect, and the server pass
 # leaves it to the page.
 #
 # A mount installs `log` onto the app's effects before it dispatches anything,

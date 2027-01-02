@@ -92,7 +92,7 @@ export function registerSpecTools(tool: RegisterTool): void {
     {
       title: "Read the spec",
       description:
-        "What `kumiki spec <doc> [section]` prints: a page such as 'language/types', or one section of it, named by its number, its heading or its id. `doc` also takes the two joined by a '#', as a link in the spec, a search result and the `see` of a diagnostic write them.",
+        "What `kumiki spec <doc> [section]` prints: a page such as 'language/types', or one section of it, named by its number, its heading or its id. `doc` also takes the two joined by a '#', as a link in the spec and a search result write them.",
       inputSchema: { doc: z.string(), section: z.string().optional() },
     },
     async ({ doc, section }) => {

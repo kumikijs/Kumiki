@@ -1,4 +1,4 @@
-# Feature (stdlib.md): a reducer that panics on an effect's error still takes it.
+# Feature: a reducer that panics on an effect's error still takes it.
 #
 # An effect's `err` goes to the reducers wired for it: its `.err` reducers,
 # and for a 401, a 403 or a 5xx, the reducer `app.http` names. One that panics
