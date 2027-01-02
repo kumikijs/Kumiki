@@ -14,7 +14,7 @@ tile AddBtn = button(text="+", onClick=ad)
 reducer add on=ui.click(AddBtn) do= count := count + 1
 ```
 
-**Fix**: Correct the spelling, or define the `reducer`.
+**Fix**: Correct the spelling, or define the `reducer`. `on-5xx` takes only a `reducer`: to send a request again after such a response, write [`retry`](../language/effects.md#retry) in its `effect`.
 
 ## E0106 `undef-timer` {#e0106}
 
@@ -126,7 +126,7 @@ effect load cap=http.get in=Unit out=Result(Text, HttpError)
 reducer loaded on=load.ok(_, _) do= label := $event.value
 ```
 
-**Fix**: Name the value of the event in `on=`: `on=load.ok($label, _)`. A reducer that several things run needs to read a `slot` instead.
+**Fix**: Name the value of the event in `on=`: `on=load.ok($label, _)`, `on=app.http-401($error, $effect)`. A reducer that several things run needs to read a `slot` instead.
 
 ## E0251 `unknown-key` {#e0251}
 

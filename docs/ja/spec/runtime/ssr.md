@@ -65,6 +65,7 @@ hydrate(createApp(), document.getElementById("root"), { snapshot, bootstrapEpiso
 |---|---|
 | [`init`](../language/app.md#init) の `effect` と、その結果を受け取る `reducer` | 実行する。すべての結果が届いてからページを作る |
 | [標準の `effect`](../stdlib/effects.md) と、`nav.*`、`log.write`、`notification.show`、`clipboard.write`、`geo.read` の `effect` | 実行せずにブラウザに渡す。ブラウザがハイドレーションのときに実行する |
+| [ログインを更新する `effect`](../http/configuration.md#renew) のある状態コードで失敗した HTTP リクエスト | ブラウザに渡す。ブラウザがもう一度送る |
 | [`app.start`](../lifecycle/events.md#app)、[`route.enter`](../routing/events.md)、[`timer`](../lifecycle/events.md#timer)、[`tile.mount`](../lifecycle/events.md#tile) | ブラウザだけで実行する |
 
 - `storage.read` のようにブラウザが必要な `effect` は、サーバーでは `.err` になります。`app.start` で `emit` するか、`providers` で実装を渡してください。

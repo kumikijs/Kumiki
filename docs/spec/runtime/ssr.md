@@ -65,6 +65,7 @@ Escape what goes into the page. `title` is plain text, and the values in the sna
 |---|---|
 | The effects in [`init`](../language/app.md#init), and the reducers on their results | run. The page is made when all results are there |
 | [Standard effects](../stdlib/effects.md), and effects with the capabilities `nav.*`, `log.write`, `notification.show`, `clipboard.write` and `geo.read` | left to the browser, which runs them as it hydrates |
+| An HTTP request that fails with a status whose [`effect` renews the sign-in](../http/configuration.md#renew) | left to the browser, which sends it again |
 | [`app.start`](../lifecycle/events.md#app), [`route.enter`](../routing/events.md), [`timer`](../lifecycle/events.md#timer), [`tile.mount`](../lifecycle/events.md#tile) | run only in the browser |
 
 - An effect that needs the browser, such as one on `storage.read`, fails with `.err` on the server. Emit it from `app.start` instead, or give an implementation in `providers`.

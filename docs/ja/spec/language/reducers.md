@@ -26,11 +26,12 @@ trigger     ::= 'ui' '.' ui-event '(' selector ')'
               | identifier '.' ('ok' | 'err') '(' (bind (',' bind)*)? ')'
               | 'timer' '(' duration (',' 'name' '=' identifier)? ')'
               | 'app' '.' app-event
+              | 'app' '.' http-event ('(' bind (',' bind)* ')')?
               | 'tile' '.' ('mount' | 'unmount') '(' identifier ')'
               | 'route' '.' ('enter' | 'leave' | 'error') '(' text-literal ')'
 ui-event    ::= 'click' | 'submit' | 'change' | 'input' | 'focus' | 'blur' | 'key' | 'hover'
 app-event   ::= 'start' | 'stop' | 'error' | 'visible' | 'hidden' | 'online' | 'offline'
-              | 'http-401' | 'http-403' | 'http-5xx'
+http-event  ::= 'http-401' | 'http-403' | 'http-5xx'
 selector    ::= identifier ('#' identifier)? | '_'
 bind        ::= '$'? identifier | '_'
 
