@@ -25,7 +25,7 @@ slot     todos  (3-3)
 reducer  add  (5-8)
 ```
 
-A definition that does not parse is listed with its error, [E0000](../errors/program.md#e0000), and `view` prints its text. Its layer or its name is `?` where it does not say one. `refs` also prints each such definition that has the name among its words, since it may refer to it.
+A definition that does not parse is listed with its error, [E0000](../errors/program.md#e0000), and `view` prints its text. Its layer or its name is `?` where it does not say one. `refs` also prints each such definition that has the name among its words, since it may refer to it. For a `motion` or a `reducer`, a text that is the name counts too.
 
 ```
 $ kumiki list app.kumiki reducer
