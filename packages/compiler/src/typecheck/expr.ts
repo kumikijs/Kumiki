@@ -133,7 +133,7 @@ import {
 import { routeInAppInitMessage } from "./route-chain.ts";
 import { checkStepReceiver } from "./step-receiver.ts";
 import { checkTokenRef } from "./style-token.ts";
-import { resolveType } from "./types.ts";
+import { checkNestedLowering, resolveType } from "./types.ts";
 
 /** The type one iteration of `for x in iter` binds, given the iterated expression. */
 export function elementTypeOf(iter: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null {
@@ -803,7 +803,11 @@ function checkDecodedArgs(
     (tuple, type) => errors.push(tupleAsType(tuple, type)),
   );
   for (const a of rest) visitDecodedParts(a, leftToTheCount, value);
-  visitDecodedParts(first, (t) => errors.push(...undecodableErrors(t, sym)), checkedAbove);
+  const lowered = (t: TypeExpr): void => {
+    errors.push(...undecodableErrors(t, sym));
+    checkNestedLowering(t, `Decoder.Json(${typeToString(t)})`, t.pos, sym, errors);
+  };
+  visitDecodedParts(first, lowered, checkedAbove);
 }
 
 // `(a, b)` only ever spells a value, so a tuple of types names no type for the decoder to check by.

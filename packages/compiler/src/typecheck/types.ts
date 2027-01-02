@@ -14,7 +14,6 @@ import {
   type Pos,
   type Refinement,
   type RefinementNumber,
-  type SlotDef,
   type TypeDef,
   type TypeExpr,
 } from "../ast.ts";
@@ -116,14 +115,21 @@ function refuseDecoderKey(
   if (found) errors.push(decoderKeyError(found, t.pos, t));
 }
 
-export function checkNestedLowering(slot: SlotDef, sym: SymbolTable, errors: KumikiError[]): void {
-  const { cut } = scanPositions(slot.type, sym);
+/** E0803 for a refinement in `t`, the type `place` checks a value by, that no walk of it reaches. */
+export function checkNestedLowering(
+  t: TypeExpr,
+  place: string,
+  pos: Pos,
+  sym: SymbolTable,
+  errors: KumikiError[],
+): void {
+  const { cut } = scanPositions(t, sym);
   if (cut === undefined) return;
   errors.push({
     code: "E0803",
     kind: "unimplemented-refinement",
-    message: `Refinement inside slot "${slot.name}" is not enforced by the runtime: "${cut}" applies itself to a growing argument more than ${GENERIC_SELF_NESTING_LIMIT} levels deep`,
-    pos: slot.pos,
+    message: `Refinement inside ${place} is not enforced by the runtime: "${cut}" applies itself to a growing argument more than ${GENERIC_SELF_NESTING_LIMIT} levels deep`,
+    pos,
   });
 }
 

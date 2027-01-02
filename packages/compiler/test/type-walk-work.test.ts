@@ -3,8 +3,9 @@ import { assignable, type TypeEnv } from "../src/assignable.ts";
 import type { TypeDef, TypeExpr } from "../src/ast.ts";
 import { lex } from "../src/lexer.ts";
 import { parse } from "../src/parser.ts";
+import { scanPositions } from "../src/refinement-positions.ts";
 import { summariesOf } from "./helpers/diagnostics.ts";
-import { withRoot } from "./helpers/programs.ts";
+import { withApp, withRoot } from "./helpers/programs.ts";
 
 /** The types of `src`, and how many times a walk has looked one up by its name. */
 function counted(src: string): { env: TypeEnv; lookups: () => number } {
@@ -71,5 +72,38 @@ fn f(o: Option(Int)) -> Both = {a: Some(1), b: o}`;
     expect(summariesOf(withRoot('text("x")', src))).toEqual([
       "E0201 Expected Mine but got Option(Int)",
     ]);
+  });
+});
+
+describe("a generic that applies itself to a growing argument in two places", () => {
+  const FAN =
+    "type Fan(A) = {v: A, n: Int where positive, kids: List(Fan(List(A))), more: List(Fan(Set(A)))}";
+  const tooDeep = (place: string) =>
+    `E0803 Refinement inside ${place} is not enforced by the runtime: "Fan" applies itself to a growing argument more than 32 levels deep`;
+
+  it("is walked down to the first place past the limit, and no further", () => {
+    const { env, lookups } = counted(FAN);
+    const t: TypeExpr = {
+      kind: "TypeApp",
+      name: "Fan",
+      args: [{ kind: "TypePrim", name: "Int", pos: { line: 1, col: 1 } }],
+      pos: { line: 1, col: 1 },
+    };
+    expect(scanPositions(t, env)).toEqual({ carries: true, cut: "Fan" });
+    expect(lookups()).toBeLessThan(33 * 40);
+  });
+
+  it("is reported on a slot", () => {
+    expect(
+      summariesOf(withRoot("text(s.length.show)", `${FAN}\nslot s : List(Fan(Int)) = []`)),
+    ).toEqual([tooDeep('slot "s"')]);
+  });
+
+  it("is reported on a decoder", () => {
+    const src = `${FAN}
+effect load cap=http.get in=Unit out=Result(Fan(Int), HttpError)
+    map-request={url: "/fan", decode: Decoder.Json(Fan(Int))}`;
+    const program = withApp(`${src}\ntile App = column(text("x"))`, { caps: "http.get" });
+    expect(summariesOf(program)).toEqual([tooDeep("Decoder.Json(Fan(Int))")]);
   });
 });
