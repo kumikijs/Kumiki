@@ -19,17 +19,17 @@ An argument with `?` may be left out.
 | `kumiki_smoke` | `source?: string, path?: string, paths?: string[], capabilities?: string[]` | The result of [`kumiki smoke`](../testing/smoke.md) |
 | `kumiki_run_scenario` | `scenario: object, source?: string, path?: string, capabilities?: string[]` | The result of each step of a [scenario](../testing/scenarios.md), with the `slot` definitions that changed and the effects that were emitted |
 | `kumiki_test` | `path: string, filter?: string, capabilities?: string[]` | The result of each [`test`](../testing/runner.md), as JSON |
-| `kumiki_fix` | `path: string, apply?: bool, only?: string, capabilities?: string[]` | The diagnostics and their [repairs](./fix.md). `only` is an error code |
-| `kumiki_auto_patch` | `path: string, testName: string, apply?: bool, capabilities?: string[]` | The [repair from a failed test](./fix.md#auto-patch), as JSON |
+| `kumiki_fix` | `path: string, apply?: bool, only?: string, capabilities?: string[], author?: string` | The diagnostics and their [repairs](./fix.md). `only` is an error code |
+| `kumiki_auto_patch` | `path: string, testName: string, apply?: bool, capabilities?: string[], author?: string` | The [repair from a failed test](./fix.md#auto-patch), as JSON |
 | `kumiki_list` | `path: string, layer?: string` | The [definitions](./editing.md#read) |
 | `kumiki_view` | `path: string, name: string, withDeps?: bool` | The text of a definition |
 | `kumiki_refs` | `path: string, name: string` | The places that refer to a definition |
-| `kumiki_add` | `path: string, layer: string, name: string, body: string, file?: string` | The id of the [edit](./editing.md#add) |
-| `kumiki_replace` | `path: string, name: string, body: string` | The id of the edit, and the clauses that were removed |
-| `kumiki_edit` | `path: string, name: string, patch: object` | The id of the edit |
-| `kumiki_rename` | `path: string, name: string, newName: string` | The id of the edit |
-| `kumiki_remove` | `path: string, name: string \| string[], cascade?: bool` | The id of the edit, and the definitions removed |
-| `kumiki_patch_apply` | `path: string, ops: object[]` | The ids of the [edits](./editing.md#patch) |
+| `kumiki_add` | `path: string, layer: string, name: string, body: string, file?: string, author?: string` | The id of the [edit](./editing.md#add) |
+| `kumiki_replace` | `path: string, name: string, body: string, author?: string` | The id of the edit, and the clauses that were removed |
+| `kumiki_edit` | `path: string, name: string, patch: object, author?: string` | The id of the edit |
+| `kumiki_rename` | `path: string, name: string, newName: string, author?: string` | The id of the edit |
+| `kumiki_remove` | `path: string, name: string \| string[], cascade?: bool, author?: string` | The id of the edit, and the definitions removed |
+| `kumiki_patch_apply` | `path: string, ops: object[], author?: string` | The ids of the [edits](./editing.md#patch) |
 | `kumiki_history` | `path: string, name: string` | The [edits](./log.md) made to a definition |
 | `kumiki_episode` | `path: string, episodeId: string` | An [episode](../runtime/episodes.md), as JSON |
 | `kumiki_episode_list` | `path: string, limit?: number` | A summary of the latest episodes. 20 without `limit` |
@@ -52,6 +52,7 @@ An argument with `?` may be left out.
 | `name` | The [qualified name](./editing.md) of a definition, such as `slot.count`. For `kumiki_add`, the name alone |
 | `newName` | The new name alone |
 | `ops` | Edits in the form of the [edit log](./log.md#format) |
+| `author` | The name of [the agent](./log.md#agent) that makes the edit. Without it, the environment variable `KUMIKI_AUTHOR` of the server, or `agent:local` |
 | `capabilities` | The names of the [capabilities](../stdlib/capabilities.md#custom) that the host adds. Without it, [`kumiki.caps.json`](./cli.md#manifest) is used |
 
 ## 9.5.3 Failures {#errors}

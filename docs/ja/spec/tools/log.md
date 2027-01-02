@@ -38,13 +38,27 @@
 | `with` | [`patch revert`](#revert) による、複数の定義の `add` | 2 つ目以降の定義 |
 | `file` | [複数のファイルからなるプログラム](../language/program.md#files)での `add` | 追加先のファイル |
 | `reverts` | [`patch revert`](#revert) による編集 | 取り消した編集の `op-id` |
-| `author` | すべて | 環境変数 `KUMIKI_AUTHOR` の値。無ければ `"agent:local"` |
+| `author` | すべて | 編集した[エージェント](#agent) |
 | `ts` | すべて | 時刻。1970 年からのミリ秒 |
 | `op-id` | すべて | 編集の ID |
 | `parent-ops` | すべて | 1 つ前の編集の `op-id` |
 | `depends-on` | すべて | 本体が参照する定義と、そのときの [`--hash`](./editing.md#read) の値 |
 
 [`patch apply`](./editing.md#patch) に渡す編集も、同じ形式で書きます。`author` から下のフィールドは省略できます。
+
+### 編集するエージェント {#agent}
+
+編集したエージェントは、次のうち最初に指定されているものです。
+
+1. 書き込むコマンドのオプション `--author <agent-id>`、または書き込む[ツール](./mcp.md)の引数 `author`
+2. 環境変数 `KUMIKI_AUTHOR`。ツールでは、サーバーの環境変数
+3. `agent:local`
+
+```sh
+kumiki replace app.kumiki slot.count 'Int = 1' --author agent-1
+```
+
+1 つのプログラムを同時に編集するエージェントには、それぞれ別の名前を付けます。名前を付けないとすべて `agent:local` になり、[予約](#lock)で区別できません。
 
 ## 9.4.2 取り消し {#revert}
 
@@ -75,8 +89,14 @@ kumiki unlock app.kumiki agent-1
 ```
 
 - 最後の引数には、修飾名をカンマで区切って書きます。`*` は任意の文字列に一致します。
-- 編集したエージェントは、環境変数 `KUMIKI_AUTHOR` の値で区別します。
-- 編集で変わる定義が 1 つでも予約されていると、編集を拒否します。`rename` や `remove --cascade` で変わる定義も含みます。
+- エージェントは、[編集するときの名前](#agent)で区別します。
+- 編集で変わる定義が 1 つでもほかのエージェントに予約されていると、編集を拒否します。`rename` や `remove --cascade` で変わる定義も含みます。
+
+```
+$ kumiki rename app.kumiki slot.todos items --author agent-2
+Error: lock violation: slot.todos is locked by agent-1 (pattern "slot.todo*"). Ask agent-1 to unlock it, or edit another definition.
+```
+
 - ほかのエージェントの予約と同じ名前に一致する可能性があるときは、予約を拒否します。
 - `unlock` は、そのエージェントの予約をすべて解除します。
 

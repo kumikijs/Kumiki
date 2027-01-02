@@ -19,17 +19,17 @@ npx @kumikijs/mcp
 | `kumiki_smoke` | `source?: string, path?: string, paths?: string[], capabilities?: string[]` | [`kumiki smoke`](../testing/smoke.md) の結果 |
 | `kumiki_run_scenario` | `scenario: object, source?: string, path?: string, capabilities?: string[]` | [シナリオ](../testing/scenarios.md)のステップごとの結果と、変わった `slot`、発行した `effect` |
 | `kumiki_test` | `path: string, filter?: string, capabilities?: string[]` | [`test`](../testing/runner.md) ごとの結果の JSON |
-| `kumiki_fix` | `path: string, apply?: bool, only?: string, capabilities?: string[]` | 診断と[直し方](./fix.md)。`only` にはエラーコードを指定する |
-| `kumiki_auto_patch` | `path: string, testName: string, apply?: bool, capabilities?: string[]` | [失敗したテストからの修正](./fix.md#auto-patch)の JSON |
+| `kumiki_fix` | `path: string, apply?: bool, only?: string, capabilities?: string[], author?: string` | 診断と[直し方](./fix.md)。`only` にはエラーコードを指定する |
+| `kumiki_auto_patch` | `path: string, testName: string, apply?: bool, capabilities?: string[], author?: string` | [失敗したテストからの修正](./fix.md#auto-patch)の JSON |
 | `kumiki_list` | `path: string, layer?: string` | [定義](./editing.md#read)の一覧 |
 | `kumiki_view` | `path: string, name: string, withDeps?: bool` | 定義のテキスト |
 | `kumiki_refs` | `path: string, name: string` | 定義を参照している場所 |
-| `kumiki_add` | `path: string, layer: string, name: string, body: string, file?: string` | [編集](./editing.md#add)の ID |
-| `kumiki_replace` | `path: string, name: string, body: string` | 編集の ID と、無くなった節 |
-| `kumiki_edit` | `path: string, name: string, patch: object` | 編集の ID |
-| `kumiki_rename` | `path: string, name: string, newName: string` | 編集の ID |
-| `kumiki_remove` | `path: string, name: string \| string[], cascade?: bool` | 編集の ID と、削除した定義 |
-| `kumiki_patch_apply` | `path: string, ops: object[]` | [編集](./editing.md#patch)の ID |
+| `kumiki_add` | `path: string, layer: string, name: string, body: string, file?: string, author?: string` | [編集](./editing.md#add)の ID |
+| `kumiki_replace` | `path: string, name: string, body: string, author?: string` | 編集の ID と、無くなった節 |
+| `kumiki_edit` | `path: string, name: string, patch: object, author?: string` | 編集の ID |
+| `kumiki_rename` | `path: string, name: string, newName: string, author?: string` | 編集の ID |
+| `kumiki_remove` | `path: string, name: string \| string[], cascade?: bool, author?: string` | 編集の ID と、削除した定義 |
+| `kumiki_patch_apply` | `path: string, ops: object[], author?: string` | [編集](./editing.md#patch)の ID |
 | `kumiki_history` | `path: string, name: string` | 定義への[編集](./log.md)の一覧 |
 | `kumiki_episode` | `path: string, episodeId: string` | [エピソード](../runtime/episodes.md)の JSON |
 | `kumiki_episode_list` | `path: string, limit?: number` | 新しいエピソードの要約。`limit` を省略すると 20 件 |
@@ -52,6 +52,7 @@ npx @kumikijs/mcp
 | `name` | `slot.count` など、定義の[修飾名](./editing.md)。`kumiki_add` では定義の名前だけ |
 | `newName` | 新しい名前だけ |
 | `ops` | [編集ログ](./log.md#format)の形式の編集 |
+| `author` | 編集する[エージェント](./log.md#agent)の名前。省くと、サーバーの環境変数 `KUMIKI_AUTHOR` の値か `agent:local` |
 | `capabilities` | ホストが追加する[ケイパビリティ](../stdlib/capabilities.md#custom)の名前。省略すると [`kumiki.caps.json`](./cli.md#manifest) を使う |
 
 ## 9.5.3 失敗 {#errors}
