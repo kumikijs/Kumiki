@@ -1,14 +1,31 @@
 import type { TestDef } from "@kumikijs/compiler";
-import { LexError, lex } from "@kumikijs/compiler";
+import { LexError, lex, type Pos, placeOf } from "@kumikijs/compiler";
 import type { TestResult } from "@kumikijs/runtime";
-import { directDeps, type Store, tokenLength } from "../store.ts";
+import {
+  type DefEntry,
+  directDeps,
+  offsetsIn,
+  qnameOf,
+  type Store,
+  tokenLength,
+} from "../store.ts";
 import { escapeRegExp } from "../text.ts";
 import { type AutoPatch, debugSkip, type PatchOrReason } from "./patch.ts";
 
 type LineRange = [number, number];
 
-/** The failing test's target definition and that target's direct dependencies, as line spans. */
-type TestScope = { target: LineRange; deps: LineRange[] };
+/** What the planners look through for a place to edit. */
+type Search = {
+  source: string;
+  result: TestResult;
+  /** Where in the result the two values differ. */
+  at: string;
+  /**
+   * Whether an offset is in the definition the test is of; then whether it is in one that refers
+   * to, then in one of those refer to, and so on. Nothing else is part of what the test runs.
+   */
+  levels: readonly ((offset: number) => boolean)[];
+};
 
 function decodeKumikiStringBody(raw: string): string | null {
   let out = "";
@@ -68,50 +85,42 @@ export function testBodyLineRanges(store: Store): LineRange[] {
     .map((e): LineRange => [e.range.startLine, e.range.endLine]);
 }
 
-function testKindOf(store: Store, testName: string): TestDef["testKind"] | undefined {
-  const entry = store.defs.find((e) => e.def.kind === "TestDef" && e.name === testName);
-  return entry ? (entry.def as TestDef).testKind : undefined;
+function testDefOf(store: Store, testName: string): TestDef | undefined {
+  return store.defs.map((e) => e.def).find((d) => d.kind === "TestDef" && d.name === testName) as
+    | TestDef
+    | undefined;
 }
 
-function scopeOfTest(store: Store, testName: string): TestScope | null {
-  const testEntry = store.defs.find((e) => e.def.kind === "TestDef" && e.name === testName);
-  if (!testEntry) return null;
-  const td = testEntry.def as TestDef;
-  if (!td.target) return null;
-  let targetQname: string;
-  switch (td.testKind) {
-    case "tile-test":
-      targetQname = `tile.${td.target}`;
-      break;
-    case "reducer-test":
-      targetQname = `reducer.${td.target}`;
-      break;
-    default:
-      return null;
-  }
-  const target = store.byQName.get(targetQname);
-  if (!target) return null;
-  const deps: LineRange[] = [];
-  for (const dq of directDeps(store, targetQname)) {
-    const dep = store.byQName.get(dq);
-    if (dep) deps.push([dep.range.startLine, dep.range.endLine]);
-  }
-  return { target: [target.range.startLine, target.range.endLine], deps };
+/** The definition a `reducer-test` or a `tile-test` is of. */
+function testedBy({ testKind, target }: TestDef): string | undefined {
+  if (target === undefined) return undefined;
+  if (testKind === "tile-test") return `tile.${target}`;
+  return testKind === "reducer-test" ? `reducer.${target}` : undefined;
 }
 
-function reducersWritingSlot(
-  store: Store,
-  slotName: string,
-): Array<{ range: LineRange; body: string; name: string }> {
-  const out: Array<{ range: LineRange; body: string; name: string }> = [];
-  const assignRe = new RegExp(`\\b${escapeRegExp(slotName)}\\s*:=`);
-  for (const e of store.defs) {
-    if (e.def.kind !== "ReducerDef") continue;
-    const body = store.lines.slice(e.range.startLine - 1, e.range.endLine).join("\n");
-    if (assignRe.test(body))
-      out.push({ range: [e.range.startLine, e.range.endLine], name: e.name, body });
+/**
+ * The definitions a test runs, as far as the program says: the one it is of, then those that one
+ * refers to, then those they refer to. A test of no one definition starts from what it refers to.
+ */
+function definitionsRunBy(store: Store, test: TestDef): DefEntry[][] {
+  const tested = testedBy(test);
+  const seen = new Set([`test.${test.name}`]);
+  const levels: DefEntry[][] = [];
+  let level = tested === undefined ? directDeps(store, `test.${test.name}`) : [tested];
+  while (level.length > 0) {
+    for (const q of level) seen.add(q);
+    levels.push(level.flatMap((q) => store.byQName.get(q) ?? []));
+    level = [...new Set(level.flatMap((q) => directDeps(store, q)))].filter((q) => !seen.has(q));
   }
-  return out;
+  return levels;
+}
+
+function reducersWritingSlot(store: Store, slotName: string): DefEntry[] {
+  const assigns = new RegExp(`\\b${escapeRegExp(slotName)}\\s*:=`);
+  return store.defs.filter(
+    ({ def, range }) =>
+      def.kind === "ReducerDef" && assigns.test(store.source.slice(range.start, range.end)),
+  );
 }
 
 // A tile-test leaf the renderer reads through `show`: a caption, an ARIA value or a `data-*` one. Its text may come
@@ -120,19 +129,23 @@ function reducersWritingSlot(
 // is still left alone with the other ARIA values.
 const SHOWN_LEAF = /\.(label|legend|caption|(?:aria|data)-[\w-]+)$/;
 
+/** The edits of the source that may make a failing test pass, or why there is none. */
+export type TestPatches = { patches: AutoPatch[]; reason: string };
+
 /**
- * Plans one source edit that turns a failing test's actual leaf into the expected one:
- * the exact literal first, then a substring of a string literal, then a reducer's arithmetic.
+ * Plans the edits that turn a failing test's actual leaf into the expected one, each alone: of the
+ * exact literal first, then of a part of a string literal, then of a reducer's arithmetic, and each
+ * in the definition the test is of before the ones it uses. Whether one does is for a run to say.
  */
-export function planTestPatchExplained(
+export function planTestPatches(
   source: string,
   r: TestResult,
   excludedLineRanges: LineRange[] = [],
   store?: Store,
-): PatchOrReason {
-  const bail = (reason: string): { patch: null; reason: string } => {
+): TestPatches {
+  const bail = (reason: string): TestPatches => {
     debugSkip("planTestPatch", reason, r.name);
-    return { patch: null, reason };
+    return { patches: [], reason };
   };
   if (r.error !== undefined) return bail("test-threw");
   // A panic in `expect` leaves no expected value for a source edit to reach.
@@ -141,84 +154,88 @@ export function planTestPatchExplained(
   const { expected, actual } = r.leaf;
   if (actual === expected) return bail("leaf-equal-no-diff");
   const at = r.diffAt ?? "(leaf)";
-  const inExcluded = (offset: number): boolean => {
-    const line = lineOfOffset(source, offset);
-    return excludedLineRanges.some(([lo, hi]) => line >= lo && line <= hi);
-  };
-  const scope = store ? scopeOfTest(store, r.name) : null;
-  if (store && typeof actual !== "string" && testKindOf(store, r.name) === "tile-test") {
+  const test = store && testDefOf(store, r.name);
+  if (test?.testKind === "tile-test" && typeof actual !== "string") {
     return bail("tile-leaf-not-text");
   }
-
-  const exact = planExactLiteralPatch(source, r, actual, expected, at, inExcluded, scope);
-  if (exact.patch) return exact;
-
-  let partialReason: string | null = null;
+  const search = {
+    source,
+    result: r,
+    at,
+    levels: levelsOf(source, excludedLineRanges, store, test),
+  };
+  const plans = [planExactLiteralPatch(search, actual, expected)];
   if (typeof actual === "string" && typeof expected === "string") {
-    if (store && SHOWN_LEAF.test(at) && testKindOf(store, r.name) === "tile-test") {
-      return bail("tile-leaf-shown");
-    }
-    const partial = planPartialStringPatch(source, r, actual, expected, at, inExcluded, scope);
-    if (partial.patch) return partial;
-    partialReason = partial.reason;
+    plans.push(
+      test?.testKind === "tile-test" && SHOWN_LEAF.test(at)
+        ? { patches: [], reason: "tile-leaf-shown" }
+        : planPartialStringPatch(search, actual, expected),
+    );
   }
-
-  let arithReason: string | null = null;
   if (
     store &&
     typeof actual === "number" &&
     typeof expected === "number" &&
-    typeof r.diffAt === "string" &&
-    r.diffAt.startsWith("slots.")
+    r.diffAt?.startsWith("slots.")
   ) {
     const slotName = r.diffAt.slice("slots.".length);
-    const arith = planArithmeticPatch(source, r, slotName, actual, expected, at, store, inExcluded);
-    if (arith.patch) return arith;
-    arithReason = arith.reason;
+    plans.push(planArithmeticPatch(search, store, test, slotName, actual, expected));
   }
-
-  return bail(arithReason ?? partialReason ?? exact.reason);
+  const patches = plans.flatMap((p) => p.patches);
+  const reason = plans.at(-1)!.reason;
+  return patches.length > 0 ? { patches, reason } : bail(reason);
 }
 
-export function planTestPatch(
+/** What the test runs, as the program in `store` has it; all but `excluded` for a source alone. */
+function levelsOf(
   source: string,
-  r: TestResult,
-  excludedLineRanges: LineRange[] = [],
-  store?: Store,
-): AutoPatch | null {
-  return planTestPatchExplained(source, r, excludedLineRanges, store).patch;
+  excluded: readonly LineRange[],
+  store: Store | undefined,
+  test: TestDef | undefined,
+): Search["levels"] {
+  if (store !== undefined && test !== undefined) {
+    return definitionsRunBy(store, test).map(
+      (level) => (offset) => level.some(({ range }) => offset >= range.start && offset < range.end),
+    );
+  }
+  return [
+    (offset) => {
+      const line = lineOfOffset(source, offset);
+      return !excluded.some(([lo, hi]) => line >= lo && line <= hi);
+    },
+  ];
+}
+
+export function planTestPatchExplained(...args: Parameters<typeof planTestPatches>): PatchOrReason {
+  const { patches, reason } = planTestPatches(...args);
+  const [patch] = patches;
+  return patch === undefined ? { patch: null, reason } : { patch };
+}
+
+export function planTestPatch(...args: Parameters<typeof planTestPatches>): AutoPatch | null {
+  return planTestPatchExplained(...args).patch;
+}
+
+/** The edit that writes `text` over `source` from `start` to `end`, where the token at `pos` starts. */
+function spliceAt(
+  { result, at }: Search,
+  what: string,
+  { start, end, pos }: { start: number; end: number; pos: Pos },
+  text: string,
+): AutoPatch {
+  return {
+    code: "TEST",
+    message: `test "${result.name}" failed at ${at}`,
+    description: `${what} at ${placeOf(pos)}`,
+    apply: (source) => source.slice(0, start) + text + source.slice(end),
+    anchor: { kind: "region" },
+  };
 }
 
 function leafLit(v: unknown): string | null {
   if (typeof v === "string") return kumikiStringLit(v);
   if (typeof v === "number") return Number.isFinite(v) ? String(v) : null;
   if (typeof v === "boolean") return v ? "true" : "false";
-  return null;
-}
-
-/** The one occurrence of `needle` to edit: the only one, or the only one in the target, or in a dep. */
-function pickScopedHit(
-  source: string,
-  needle: string,
-  inExcluded: (offset: number) => boolean,
-  scope: TestScope | null,
-): number | null {
-  const hits: number[] = [];
-  for (let idx = source.indexOf(needle); idx !== -1; idx = source.indexOf(needle, idx + 1)) {
-    if (!inExcluded(idx)) hits.push(idx);
-  }
-  if (hits.length === 0) return null;
-  if (hits.length === 1) return hits[0]!;
-  if (!scope) return null;
-  const inRange = (offset: number, range: LineRange): boolean => {
-    const line = lineOfOffset(source, offset);
-    return line >= range[0] && line <= range[1];
-  };
-  const inTarget = hits.filter((h) => inRange(h, scope.target));
-  if (inTarget.length === 1) return inTarget[0]!;
-  if (inTarget.length > 1) return null;
-  const inDeps = hits.filter((h) => scope.deps.some((r) => inRange(h, r)));
-  if (inDeps.length === 1) return inDeps[0]!;
   return null;
 }
 
@@ -237,7 +254,8 @@ export function iterStringLiterals(
   return out;
 }
 
-function tokenBounds(source: string): { starts: Set<number>; ends: Set<number> } | null {
+/** Where each token of `source` is, by where it starts; `null` when it does not lex. */
+function tokensOf(source: string): Map<number, { pos: Pos; end: number }> | null {
   let tokens: ReturnType<typeof lex>;
   try {
     tokens = lex(source);
@@ -245,168 +263,133 @@ function tokenBounds(source: string): { starts: Set<number>; ends: Set<number> }
     if (e instanceof LexError) return null;
     throw e;
   }
-  const lineStarts = [0];
-  for (let i = 0; i < source.length; i++) if (source[i] === "\n") lineStarts.push(i + 1);
-  const starts = new Set<number>();
-  const ends = new Set<number>();
-  for (const t of tokens) {
-    if (t.kind === "eof") continue;
-    const start = (lineStarts[t.pos.line - 1] ?? 0) + t.pos.col - 1;
-    starts.add(start);
-    ends.add(start + tokenLength(source, start, t));
-  }
-  return { starts, ends };
+  const offsetOf = offsetsIn(source);
+  return new Map(
+    tokens
+      .filter((t) => t.kind !== "eof")
+      .map((t) => {
+        const start = offsetOf(t.pos);
+        return [start, { pos: t.pos, end: start + tokenLength(source, start, t) }];
+      }),
+  );
 }
 
-function planExactLiteralPatch(
-  source: string,
-  r: TestResult,
-  actual: unknown,
-  expected: unknown,
-  at: string,
-  inExcluded: (offset: number) => boolean,
-  scope: TestScope | null,
-): PatchOrReason {
+/** For each level with just one of `hits` in it, that one. */
+const soleHits = <H extends { start: number }>({ levels }: Search, hits: readonly H[]): H[] =>
+  levels.flatMap((isIn) => {
+    const [only, more] = hits.filter((h) => isIn(h.start));
+    return only !== undefined && more === undefined ? [only] : [];
+  });
+
+function planExactLiteralPatch(search: Search, actual: unknown, expected: unknown): TestPatches {
+  const { source } = search;
   const actualLit = leafLit(actual);
   const expectedLit = leafLit(expected);
-  if (actualLit === null || expectedLit === null)
-    return { patch: null, reason: "leaf-not-a-kumiki-literal" };
-  const bounds = tokenBounds(source);
-  if (bounds === null) return { patch: null, reason: "source-does-not-lex" };
-  const notWholeToken = (offset: number): boolean =>
-    inExcluded(offset) || !bounds.starts.has(offset) || !bounds.ends.has(offset + actualLit.length);
-  const hit = pickScopedHit(source, actualLit, notWholeToken, scope);
-  if (hit === null) return { patch: null, reason: "no-scoped-literal-hit" };
-  return {
-    patch: {
-      code: "TEST",
-      message: `test "${r.name}" failed at ${at}`,
-      description: `replace ${actualLit} with ${expectedLit} (from failing test "${r.name}" @ ${at})`,
-      apply: (text: string) =>
-        text.slice(0, hit) + expectedLit + text.slice(hit + actualLit.length),
-      anchor: { kind: "region" },
-    },
-  };
-}
-
-function planPartialStringPatch(
-  source: string,
-  r: TestResult,
-  actual: string,
-  expected: string,
-  at: string,
-  inExcluded: (offset: number) => boolean,
-  scope: TestScope | null,
-): PatchOrReason {
-  const { midA, midE } = affixDiff(actual, expected);
-  if (midA.length === 0 || midE.length === 0) return { patch: null, reason: "affix-empty-middle" };
-  const matches: Array<{ start: number; end: number; decoded: string }> = [];
-  for (const lit of iterStringLiterals(source)) {
-    if (inExcluded(lit.start)) continue;
-    const decoded = decodeKumikiStringBody(lit.body);
-    if (decoded === null) {
-      const snippet = source.slice(lit.start, Math.min(lit.end, lit.start + 40));
-      debugSkip("planPartialStringPatch", "decoder-returned-null", snippet);
-      continue;
-    }
-    if (decoded.includes(midA)) matches.push({ start: lit.start, end: lit.end, decoded });
+  if (actualLit === null || expectedLit === null) {
+    return { patches: [], reason: "leaf-not-a-kumiki-literal" };
   }
-  if (matches.length === 0) return { patch: null, reason: "no-string-literal-contains-mida" };
-  const rank = (offset: number): number => {
-    if (!scope) return 2;
-    const line = lineOfOffset(source, offset);
-    if (line >= scope.target[0] && line <= scope.target[1]) return 0;
-    if (scope.deps.some(([lo, hi]) => line >= lo && line <= hi)) return 1;
-    return 2;
-  };
-  const ranked = matches.map((mm) => ({ mm, rank: rank(mm.start) }));
-  const minRank = Math.min(...ranked.map((x) => x.rank));
-  const top = ranked.filter((x) => x.rank === minRank).map((x) => x.mm);
-  if (top.length !== 1) return { patch: null, reason: "ambiguous-string-literal-match" };
-  const target = top[0]!;
-  const bodyIdx = target.decoded.indexOf(midA);
-  if (bodyIdx < 0) return { patch: null, reason: "internal-body-not-found" };
-  const patchedBody =
-    target.decoded.slice(0, bodyIdx) + midE + target.decoded.slice(bodyIdx + midA.length);
-  const patchedLit = kumikiStringLit(patchedBody);
-  if (patchedLit === null) return { patch: null, reason: "patched-body-unspellable" };
+  const tokens = tokensOf(source);
+  if (tokens === null) return { patches: [], reason: "source-does-not-lex" };
+  const ends = new Set([...tokens.values()].map((t) => t.end));
+  const hits: { start: number; end: number; pos: Pos }[] = [];
+  for (let at = source.indexOf(actualLit); at !== -1; at = source.indexOf(actualLit, at + 1)) {
+    const token = tokens.get(at);
+    const end = at + actualLit.length;
+    if (token !== undefined && ends.has(end)) hits.push({ start: at, end, pos: token.pos });
+  }
   return {
-    patch: {
-      code: "TEST",
-      message: `test "${r.name}" failed at ${at}`,
-      description: `replace "${midA}" with "${midE}" inside "${target.decoded}" (from failing test "${r.name}" @ ${at})`,
-      apply: (text: string) => text.slice(0, target.start) + patchedLit + text.slice(target.end),
-      anchor: { kind: "region" },
-    },
+    patches: soleHits(search, hits).map((hit) =>
+      spliceAt(search, `replace ${actualLit} with ${expectedLit}`, hit, expectedLit),
+    ),
+    reason: "no-scoped-literal-hit",
   };
 }
 
-/** Re-solves `slot := slot op N` in the one reducer writing the slot so it yields `expected`. */
+function planPartialStringPatch(search: Search, actual: string, expected: string): TestPatches {
+  const { midA, midE } = affixDiff(actual, expected);
+  const declined = (reason: string): TestPatches => ({ patches: [], reason });
+  if (midA.length === 0 || midE.length === 0) return declined("affix-empty-middle");
+  const { source, levels } = search;
+  const tokens = tokensOf(source);
+  const matches = iterStringLiterals(source).flatMap(({ start, end, body }) => {
+    const pos = tokens?.get(start)?.pos;
+    if (pos === undefined || !levels.some((isIn) => isIn(start))) return [];
+    const decoded = decodeKumikiStringBody(body);
+    if (decoded === null) {
+      const snippet = source.slice(start, Math.min(end, start + 40));
+      debugSkip("planPartialStringPatch", "decoder-returned-null", snippet);
+    }
+    return decoded?.includes(midA) ? [{ start, end, pos, decoded }] : [];
+  });
+  if (matches.length === 0) return declined("no-string-literal-contains-mida");
+  const sole = soleHits(search, matches);
+  if (sole.length === 0) return declined("ambiguous-string-literal-match");
+  return {
+    patches: sole.flatMap((hit) => {
+      const { decoded } = hit;
+      const from = decoded.indexOf(midA);
+      const patched = decoded.slice(0, from) + midE + decoded.slice(from + midA.length);
+      const literal = kumikiStringLit(patched);
+      const what = `replace "${midA}" with "${midE}" inside "${decoded}"`;
+      return literal === null ? [] : [spliceAt(search, what, hit, literal)];
+    }),
+    reason: "patched-body-unspellable",
+  };
+}
+
+/** Re-solves `slot := slot op N` in the reducer that writes the slot so it yields `expected`. */
 function planArithmeticPatch(
-  source: string,
-  r: TestResult,
+  search: Search,
+  store: Store,
+  test: TestDef | undefined,
   slotName: string,
   actual: number,
   expected: number,
-  at: string,
-  store: Store,
-  inExcluded: (offset: number) => boolean,
-): PatchOrReason {
-  const reducers = reducersWritingSlot(store, slotName);
-  if (reducers.length !== 1) return { patch: null, reason: "ambiguous-reducer-set" };
-  const red = reducers[0]!;
-  const stmtRe = new RegExp(
+): TestPatches {
+  const declined = (reason: string): TestPatches => ({ patches: [], reason });
+  const writers = reducersWritingSlot(store, slotName);
+  const tested = test && testedBy(test);
+  const reducer = writers.find((e) => qnameOf(e) === tested) ?? writers[0];
+  if (reducer === undefined || (writers.length > 1 && qnameOf(reducer) !== tested)) {
+    return declined("ambiguous-reducer-set");
+  }
+  const statement = new RegExp(
     `\\b${escapeRegExp(slotName)}\\s*:=\\s*${escapeRegExp(slotName)}\\s*([+\\-*])\\s*(-?\\d+)\\b`,
   );
-  const bodyMatch = stmtRe.exec(red.body);
-  if (!bodyMatch) return { patch: null, reason: "no-additive-multiplicative-shape" };
-  const op = bodyMatch[1] as "+" | "-" | "*";
-  const n = Number.parseInt(bodyMatch[2]!, 10);
-  if (!Number.isSafeInteger(n)) return { patch: null, reason: "non-safe-integer-operand" };
-  let newLine: string;
-  let newDesc: string;
-  if (op === "+" || op === "-") {
-    const delta = op === "+" ? n : -n;
-    const base = actual - delta;
-    const wantedDelta = expected - base;
-    if (wantedDelta === 0) return { patch: null, reason: "additive-zero-delta" };
-    const newOp = wantedDelta > 0 ? "+" : "-";
-    const newN = Math.abs(wantedDelta);
-    if (newOp === op && newN === n) return { patch: null, reason: "additive-noop-solution" };
-    newLine = `${slotName} := ${slotName} ${newOp} ${newN}`;
-    newDesc = `reducer "${red.name}": ${slotName} := ${slotName} ${op} ${n} → ${newLine}`;
-  } else {
-    if (n === 0 || actual === 0) return { patch: null, reason: "multiplicative-zero-guard" };
-    const base = actual / n;
-    if (!Number.isInteger(base) || base === 0)
-      return { patch: null, reason: "multiplicative-nonintegral-base" };
-    const newN = expected / base;
-    if (!Number.isInteger(newN) || newN === n)
-      return { patch: null, reason: "multiplicative-nonintegral-solution" };
-    newLine = `${slotName} := ${slotName} * ${newN}`;
-    newDesc = `reducer "${red.name}": ${slotName} := ${slotName} * ${n} → ${newLine}`;
-  }
-  const globalRe = new RegExp(stmtRe.source, "g");
-  let sourceMatch: RegExpExecArray | null = null;
-  let running: RegExpExecArray | null = globalRe.exec(source);
-  while (running !== null) {
-    const line = lineOfOffset(source, running.index);
-    if (!inExcluded(running.index) && line >= red.range[0] && line <= red.range[1]) {
-      sourceMatch = running;
-      break;
-    }
-    running = globalRe.exec(source);
-  }
-  if (!sourceMatch) return { patch: null, reason: "arithmetic-splice-target-lost" };
-  const start = sourceMatch.index;
-  const end = start + sourceMatch[0].length;
-  return {
-    patch: {
-      code: "TEST",
-      message: `test "${r.name}" failed at ${at}`,
-      description: newDesc,
-      apply: (text: string) => text.slice(0, start) + newLine + text.slice(end),
-      anchor: { kind: "region" },
-    },
-  };
+  const { start: from, end: to } = reducer.range;
+  const found = statement.exec(store.source.slice(from, to));
+  if (found === null) return declined("no-additive-multiplicative-shape");
+  const start = from + found.index;
+  const pos = tokensOf(store.source)?.get(start)?.pos;
+  if (pos === undefined) return declined("no-additive-multiplicative-shape");
+  const op = found[1] as "+" | "-" | "*";
+  const n = Number.parseInt(found[2]!, 10);
+  if (!Number.isSafeInteger(n)) return declined("non-safe-integer-operand");
+  const solved =
+    op === "*" ? solvedFactor(n, actual, expected) : solvedTerm(op, n, actual, expected);
+  if ("reason" in solved) return declined(solved.reason);
+  const written = `${slotName} := ${slotName} ${solved.op} ${solved.n}`;
+  const what = `replace ${slotName} := ${slotName} ${op} ${n} with ${written}`;
+  const hit = { start, end: start + found[0].length, pos };
+  return { patches: [spliceAt(search, what, hit, written)], reason: "" };
+}
+
+type Solved = { op: "+" | "-" | "*"; n: number } | { reason: string };
+
+function solvedTerm(op: "+" | "-", n: number, actual: number, expected: number): Solved {
+  const base = actual - (op === "+" ? n : -n);
+  const term = expected - base;
+  if (term === 0) return { reason: "additive-zero-delta" };
+  const solved = { op: term > 0 ? "+" : "-", n: Math.abs(term) } as const;
+  return solved.op === op && solved.n === n ? { reason: "additive-noop-solution" } : solved;
+}
+
+function solvedFactor(n: number, actual: number, expected: number): Solved {
+  if (n === 0 || actual === 0) return { reason: "multiplicative-zero-guard" };
+  const base = actual / n;
+  if (!Number.isInteger(base)) return { reason: "multiplicative-nonintegral-base" };
+  const factor = expected / base;
+  return Number.isInteger(factor) && factor !== n
+    ? { op: "*", n: factor }
+    : { reason: "multiplicative-nonintegral-solution" };
 }

@@ -11,13 +11,14 @@ import { messageOf } from "../text.ts";
 import {
   advisory,
   applyFixPlan,
-  type FixApplyResult,
-  planFixesExplained,
+  type FixBlock,
+  planFix,
+  type RefusedRepair,
   repairable,
   writeFix,
 } from "./compile.ts";
-import type { AutoPatch, CompilePatch, SkipReason } from "./patch.ts";
-import { planTestPatchExplained, testBodyLineRanges } from "./test-patch.ts";
+import { type CompilePatch, type PlacedPatch, placed, type SkipReason } from "./patch.ts";
+import { planTestPatches, testBodyLineRanges } from "./test-patch.ts";
 
 type FixFromTestStatus =
   | {
@@ -39,12 +40,14 @@ type FixFromTestStatus =
       status: "compile-proposed";
       compileFixes: number;
       compilePatches: CompilePatch[];
+      /** The repairs a write would leave out. */
+      refused: RefusedRepair[];
     }
   | {
       ok: false;
       status: "compile-blocked";
       compileErrors: KumikiError[];
-      blocked: NonNullable<FixApplyResult["blocked"]>;
+      blocked: FixBlock;
     }
   | {
       ok: false;
@@ -76,23 +79,27 @@ type FixFromTestStatus =
     }
   | {
       ok: true;
+      /** With the patch, the test passes, and so does each one that passed before. */
       status: "proposed";
-      patch: AutoPatch;
+      patch: PlacedPatch;
       compileFixes?: number;
     }
   | {
       ok: true;
       status: "applied";
       pass: true;
-      patch: AutoPatch;
+      patch: PlacedPatch;
       regressed: [];
       compileFixes?: number;
     }
   | {
       ok: false;
+      /** No patch there is for the test is one to write: `patch`, the best, is refused, and why. */
       status: "test-blocked";
-      patch: AutoPatch;
+      patch: PlacedPatch;
       blocked: TestPatchBlock;
+      /** The other patches, each refused too. */
+      others: RefusedTestPatch[];
       compileFixes?: number;
     }
   | {
@@ -101,14 +108,11 @@ type FixFromTestStatus =
       phase: "compile" | "test";
       writeError: string;
       compileFixes?: number;
-      patch?: AutoPatch;
+      patch?: PlacedPatch;
     };
 
 export type TestPatchBlock =
-  | Extract<
-      NonNullable<FixApplyResult["blocked"]>,
-      { reason: "parse-error" | "introduced" | "locked" }
-    >
+  | Extract<FixBlock, { reason: "parse-error" | "introduced" | "locked" }>
   | { reason: "test-runner-threw"; message: string }
   | { reason: "named-test-missing" }
   | { reason: "still-fails"; failingTest: TestResult }
@@ -118,6 +122,9 @@ export type TestPatchBlock =
       /** The patched run's result for each of `regressed` that still ran. */
       failingTests: TestResult[];
     };
+
+/** A patch that does not repair the test, or breaks something else. */
+export type RefusedTestPatch = { patch: PlacedPatch; blocked: TestPatchBlock };
 
 export type FixFromTestOutcome = FixFromTestStatus & {
   warnings: KumikiError[];
@@ -178,13 +185,17 @@ async function fixFromTestThisTurn(
   let sectionRenamed = false;
   if (compileErrors.length > 0) {
     if (!apply) {
-      const { patches, skipped } = planFixesExplained(store, compileErrors);
+      const { patches, refused, skipped, blocked } = planFix(path, undefined, capabilities);
+      if (blocked !== undefined) {
+        return stamp({ ok: false, status: "compile-blocked", compileErrors, blocked });
+      }
       if (patches.length === 0) return stamp(noCompilePatch(compileErrors, skipped));
       return stamp({
         ok: true,
         status: "compile-proposed",
         compileFixes: patches.length,
         compilePatches: patches,
+        refused,
       });
     }
     const result = applyFixPlan(path, undefined, capabilities);
@@ -258,66 +269,65 @@ async function fixFromTestThisTurn(
     return stamp({ ok: false, status: "test-changed", failingTest: target, compileFixes });
   }
 
-  const attempt = planTestPatchExplained(store.source, target, testBodyLineRanges(store), store);
-  if (!attempt.patch) {
-    return stamp({
-      ok: false,
-      status: "no-patch",
-      failingTest: target,
-      reason: attempt.reason,
-      ...fixedCount,
-    });
+  const planned = planTestPatches(store.source, target, testBodyLineRanges(store), store);
+  const refused: RefusedTestPatch[] = [];
+  const tried = new Set<string>();
+  for (const plan of planned.patches) {
+    const patched = plan.apply(store.source);
+    // Two strategies can come to one edit.
+    if (tried.has(patched)) continue;
+    tried.add(patched);
+    const patch = placed(store, plan);
+    // Before the gate, as for a compile fix: a patch the lock refuses is never run.
+    const locked = touchedLockViolation(path, store.source, patched);
+    if (locked !== undefined) {
+      refused.push({ patch, blocked: { reason: "locked", message: locked } });
+      continue;
+    }
+    const gate = await gateTestPatch(patched, testName, before, runTests, capabilities);
+    if (gate.blocked !== undefined) {
+      refused.push({ patch, blocked: gate.blocked });
+      continue;
+    }
+    if (!apply) return stamp({ ok: true, status: "proposed", patch, ...fixedCount });
+    signal?.throwIfAborted();
+    // Written by the compile tier's writer, which asks the lock again as it stands at the write.
+    const unwritten = writeFix(path, store.source, patched);
+    if (unwritten !== undefined && "blocked" in unwritten) {
+      const { blocked } = unwritten;
+      return stamp({
+        ok: false,
+        status: "test-blocked",
+        patch,
+        blocked,
+        others: refused,
+        ...fixedCount,
+      });
+    }
+    if (unwritten !== undefined) {
+      return stamp({
+        ok: false,
+        status: "write-failed",
+        phase: "test",
+        writeError: unwritten.writeError,
+        patch,
+        ...fixedCount,
+      });
+    }
+    warnings = gate.warnings;
+    return stamp({ ok: true, status: "applied", pass: true, patch, regressed: [], ...fixedCount });
   }
-  const patch = attempt.patch;
-  if (!apply) {
-    return stamp({ ok: true, status: "proposed", patch, ...fixedCount });
+  const [best, ...others] = refused;
+  if (best !== undefined) {
+    return stamp({ ok: false, status: "test-blocked", ...best, others, ...fixedCount });
   }
-  const patched = patch.apply(store.source);
-  // Before the gate, as for a compile fix: a patch the lock refuses is never run.
-  const locked = touchedLockViolation(path, store.source, patched);
-  if (locked !== undefined) {
-    return stamp({
-      ok: false,
-      status: "test-blocked",
-      patch,
-      blocked: { reason: "locked", message: locked },
-      ...fixedCount,
-    });
-  }
-  const gate = await gateTestPatch(patched, testName, before, runTests, capabilities);
-  if (gate.blocked !== undefined) {
-    return stamp({
-      ok: false,
-      status: "test-blocked",
-      patch,
-      blocked: gate.blocked,
-      ...fixedCount,
-    });
-  }
-  signal?.throwIfAborted();
-  // Written by the compile tier's writer, which asks the lock again as it stands at the write.
-  const unwritten = writeFix(path, store.source, patched);
-  if (unwritten !== undefined && "blocked" in unwritten) {
-    return stamp({
-      ok: false,
-      status: "test-blocked",
-      patch,
-      blocked: unwritten.blocked,
-      ...fixedCount,
-    });
-  }
-  if (unwritten !== undefined) {
-    return stamp({
-      ok: false,
-      status: "write-failed",
-      phase: "test",
-      writeError: unwritten.writeError,
-      patch,
-      ...fixedCount,
-    });
-  }
-  warnings = gate.warnings;
-  return stamp({ ok: true, status: "applied", pass: true, patch, regressed: [], ...fixedCount });
+  return stamp({
+    ok: false,
+    status: "no-patch",
+    failingTest: target,
+    reason: planned.reason,
+    ...fixedCount,
+  });
 }
 
 /** Why the gate refused a test patch, or the warnings of the source it let through. */

@@ -1,7 +1,9 @@
 import {
-  type AutoPatch,
-  type FixApplyResult,
+  type FixBlock,
   type FixFromTestOutcome,
+  type PlacedPatch,
+  type RefusedRepair,
+  type RefusedTestPatch,
   type TestPatchBlock,
   UnreadableLockFileError,
 } from "@kumikijs/cli";
@@ -68,16 +70,32 @@ export function programWire(source: string): string | Record<string, string> {
 }
 
 /** Each `reason` keeps its own payload, so reading `reason` alone is never misleading. */
-export function blockedWire(
-  b: NonNullable<FixApplyResult["blocked"]> | TestPatchBlock,
-): Record<string, unknown> {
+export function blockedWire(b: FixBlock | TestPatchBlock): Record<string, unknown> {
   return b.reason === "introduced"
     ? { reason: b.reason, introduced: toDiagnostics(b.introduced) }
     : b;
 }
 
+/** What a patch does, and the lines it writes in place of which. */
+type PatchWire = Pick<PlacedPatch, "code" | "description" | "changes">;
+
+const patchWire = ({ code, description, changes }: PlacedPatch): PatchWire => ({
+  code,
+  description,
+  changes,
+});
+
+/** The patches that are not written, each with why; no `refused` at all where there are none. */
+export function refusedList(refused: readonly (RefusedRepair | RefusedTestPatch)[]): {
+  refused?: (PatchWire & { blocked: Record<string, unknown> })[];
+} {
+  if (refused.length === 0) return {};
+  return {
+    refused: refused.map((r) => ({ ...patchWire(r.patch), blocked: blockedWire(r.blocked) })),
+  };
+}
+
 export function serialiseFixFromTest(o: FixFromTestOutcome): Record<string, unknown> {
-  const patchWire = (p: AutoPatch) => ({ code: p.code, description: p.description });
   const base = { ok: o.ok, status: o.status, warnings: toDiagnostics(o.warnings) };
   const withCompileFixes =
     "compileFixes" in o && o.compileFixes !== undefined ? { compileFixes: o.compileFixes } : {};
@@ -97,6 +115,7 @@ export function serialiseFixFromTest(o: FixFromTestOutcome): Record<string, unkn
         ...base,
         compileFixes: o.compileFixes,
         compilePatches: o.compilePatches.map(patchWire),
+        ...refusedList(o.refused),
       };
     case "compile-blocked":
       return {
@@ -131,6 +150,7 @@ export function serialiseFixFromTest(o: FixFromTestOutcome): Record<string, unkn
         ...base,
         patch: patchWire(o.patch),
         blocked: blockedWire(o.blocked),
+        ...refusedList(o.others),
         ...withCompileFixes,
       };
     case "write-failed":

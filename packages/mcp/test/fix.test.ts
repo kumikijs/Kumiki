@@ -35,6 +35,30 @@ describe("kumiki_fix", () => {
     return file;
   };
 
+  it("names a repair that would add an error, and the error, whether it applies or not", async () => {
+    const file = join(workdir.path, "introduces.kumiki");
+    copyFileSync(FIX_REPAIR_INTRODUCES, file);
+
+    const dry = await callOnce("kumiki_fix", { path: file });
+    const applied = await callOnce("kumiki_fix", { path: file, apply: true });
+
+    expect(dry.body.split("\n")).toEqual([
+      'error E0103 undef-ref at 3:40: Reference to undefined name "cnt"',
+      '  refused: replace "cnt" with "cn" at 3:40 in reducer.bump (it would add 1 error)',
+      "    new: error E0201 type-mismatch at 3:40: Expected Int but got Text",
+    ]);
+    expect(JSON.parse(applied.body)).toMatchObject({
+      applied: 0,
+      refused: [
+        {
+          description: 'replace "cnt" with "cn" at 3:40',
+          changes: [{ line: 3, definitions: ["reducer.bump"] }],
+          blocked: { reason: "introduced", introduced: [{ code: "E0201" }] },
+        },
+      ],
+    });
+  });
+
   it("in dry-run proposes the patch, flags the file as still broken, and writes nothing", async () => {
     const file = typoCopy();
     const original = readFileSync(file, "utf8");
@@ -102,7 +126,7 @@ describe("kumiki_fix", () => {
       isError: true,
       lines: [
         'error E0103 undef-ref at 2:45: Reference to undefined name "conut"',
-        '  fix: replace "conut" with "count" at 2:45',
+        '  fix: replace "conut" with "count" at 2:45 in reducer.bump',
         'error E0105 undef-tile at 4:25: Reference to undefined tile "Missing" (no auto-patch)',
         expect.stringMatching(/^warning W0212 ui-event-tile-mismatch at 2:17: /),
       ],

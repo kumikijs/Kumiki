@@ -183,7 +183,7 @@ test greet-says-planet =
         asAgent("agent:b");
         const { stdout, stderr, code } = runCli(["fix", file, "--apply"]);
         expect(stdout).toBe(
-          "(auto-patch rolled back — a definition it changes is locked by another agent)\n",
+          "(auto-patch refused: a definition it changes is locked by another agent)\n",
         );
         // On stderr, as the write verbs print it, then the error the repair was for.
         expect(stderr).toBe(
@@ -202,7 +202,9 @@ test greet-says-planet =
       lockedByA(file, pattern);
       asAgent(agent);
       const { stdout, code } = runCli(["fix", file, "--apply"]);
-      expect(stdout).toBe("applied 1 fix(es) — file now clean\n");
+      expect(stdout).toBe(
+        'applied 1 fix(es) — file now clean\n  fix: replace "cout" with "count" at 2:43 in reducer.inc\n',
+      );
       expect(readFileSync(file, "utf8")).toBe(TYPO_IN_REDUCER.replace("cout", "count"));
       expect(code).toBe(0);
     });
@@ -224,7 +226,7 @@ test greet-says-planet =
         expect(stdout).toBe(
           [
             'refused fix for "greet-says-planet" — file left unchanged:',
-            '  replace "world" with "planet" (from failing test "greet-says-planet" @ slots.greeting)',
+            '  replace "world" with "planet" at 2:48 in reducer.greet',
             "  reason: locked",
             "",
           ].join("\n"),

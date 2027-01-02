@@ -9,7 +9,9 @@ export {
   advisoryRepairs,
   applyFixPlan,
   type CompilePatch,
+  describePatch,
   type FixApplyResult,
+  type FixBlock,
   type FixFromTestOutcome,
   type FixPlan,
   fixCmd,
@@ -17,11 +19,16 @@ export {
   type GateVerdict,
   gateComposed,
   iterStringLiterals,
+  type PlacedPatch,
   planFix,
   planFixes,
   planFixesExplained,
   planTestPatch,
   planTestPatchExplained,
+  proposalLines,
+  type RefusedRepair,
+  type RefusedTestPatch,
+  refusalLines,
   runFixFromTest,
   type SkipReason,
   type TestPatchBlock,
@@ -94,6 +101,7 @@ export {
   testFile,
 } from "./smoke.ts";
 export { type SmokeRun, type SmokeSurface, smokeLines } from "./smoke-report.ts";
+export type { SourceChange } from "./source-changes.ts";
 export {
   explain,
   missingCatalog,

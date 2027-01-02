@@ -1,66 +1,113 @@
-import { type KumikiError, placeOf, type RegisteredCapabilities } from "@kumikijs/compiler";
+import type { KumikiError, RegisteredCapabilities } from "@kumikijs/compiler";
 import { formatDiagnostic } from "./diagnostic.ts";
-import { advisoryRepairs, applyFixPlan, type FixApplyResult, planFix } from "./fix/compile.ts";
-import { type FixFromTestOutcome, runFixFromTest } from "./fix/from-test.ts";
-import type { CompilePatch } from "./fix/patch.ts";
+import {
+  advisoryRepairs,
+  applyFixPlan,
+  type FixBlock,
+  type FixPlan,
+  planFix,
+  type RefusedRepair,
+} from "./fix/compile.ts";
+import { type FixFromTestOutcome, type RefusedTestPatch, runFixFromTest } from "./fix/from-test.ts";
+import type { PlacedPatch } from "./fix/patch.ts";
 import { failureLines } from "./smoke.ts";
+import { definitionsChanged } from "./source-changes.ts";
 import { plural } from "./text.ts";
 
 export {
   advisoryRepairs,
   applyFixPlan,
   type FixApplyResult,
+  type FixBlock,
   type FixPlan,
   type GateVerdict,
   gateComposed,
   planFix,
   planFixes,
   planFixesExplained,
+  type RefusedRepair,
 } from "./fix/compile.ts";
-export { type FixFromTestOutcome, runFixFromTest, type TestPatchBlock } from "./fix/from-test.ts";
-export type { AutoPatch, CompilePatch, PatchAnchor, SkipReason } from "./fix/patch.ts";
+export {
+  type FixFromTestOutcome,
+  type RefusedTestPatch,
+  runFixFromTest,
+  type TestPatchBlock,
+} from "./fix/from-test.ts";
+export type {
+  AutoPatch,
+  CompilePatch,
+  PatchAnchor,
+  PlacedPatch,
+  SkipReason,
+} from "./fix/patch.ts";
 export { iterStringLiterals, planTestPatch, planTestPatchExplained } from "./fix/test-patch.ts";
 
 function verdict(headline: string, warnings: KumikiError[]): string {
   return warnings.length > 0 ? `${headline} (${plural(warnings.length)})` : headline;
 }
 
-/** Each proposed patch: the diagnostic it answers, and the edit under it. */
-function printProposals(patches: CompilePatch[]): void {
-  for (const p of patches) {
-    console.log(formatDiagnostic(p.diagnostic));
-    console.log(`  fix: ${p.description}`);
+/** What a patch does, and the definitions it does it in. */
+export function describePatch({ description, changes }: PlacedPatch): string {
+  const where = definitionsChanged(changes);
+  return where.length === 0 ? description : `${description} in ${where.join(", ")}`;
+}
+
+/** Each repair of a plan under the diagnostic it answers, and why for one that is not written. */
+export function proposalLines({
+  patches,
+  refused,
+}: Pick<FixPlan, "patches" | "refused">): string[] {
+  return [
+    ...patches.flatMap((p) => [formatDiagnostic(p.diagnostic), `  fix: ${describePatch(p)}`]),
+    ...refused.flatMap((r) => [formatDiagnostic(r.patch.diagnostic), ...refusedLines(r)]),
+  ];
+}
+
+/** A repair that is not written, and the errors it would have added. */
+const refusedLines = ({ patch, blocked }: RefusedRepair): string[] => [
+  `  refused: ${describePatch(patch)} (${refusal(blocked)})`,
+  ...introducedLines(blocked).map((line) => `  ${line}`),
+];
+
+function refusal(blocked: FixBlock): string {
+  switch (blocked.reason) {
+    case "parse-error":
+      return `the program would no longer parse: ${blocked.message}`;
+    case "resolved-none":
+      return "it resolves none of the reported diagnostics";
+    case "locked":
+      return blocked.message;
+    case "introduced": {
+      const { length } = blocked.introduced;
+      return `it would add ${length} error${length === 1 ? "" : "s"}`;
+    }
   }
 }
+
+/** The errors a repair would have added, each at its place in the text it would have written. */
+const introducedLines = (blocked: FixBlock): string[] =>
+  blocked.reason === "introduced"
+    ? blocked.introduced.map((d) => `  new: ${formatDiagnostic(d)}`)
+    : [];
 
 /** The warnings themselves, under whatever verdict or diagnostic list precedes them. */
 function reportWarnings(warnings: KumikiError[]): void {
   for (const w of warnings) console.error(formatDiagnostic(w));
 }
 
-export function rollbackLine(r: {
-  blocked?: FixApplyResult["blocked"];
-  regressionBlocked?: boolean;
-}): string {
-  switch (r.blocked?.reason) {
-    case "parse-error":
-      return `fixes broke the file: ${r.blocked.message}`;
-    case "resolved-none":
-      return "(auto-patch rolled back — it resolved none of the reported diagnostics)";
-    case "locked":
-      // The lock's own message goes to stderr (`lockRefusal`), as the write verbs print it.
-      return "(auto-patch rolled back — a definition it changes is locked by another agent)";
-    case "introduced": {
-      const where = r.blocked.introduced.map((e) => `${e.code}@${placeOf(e.pos)}`).join(", ");
-      return `(auto-patch rolled back — the re-check reported ${where}, which it did not before)`;
-    }
-    default:
-      return r.regressionBlocked ? "(auto-patch rolled back)" : "(no auto-patches available)";
-  }
+/** Why no repair was written, for a plan that had some. */
+export function refusalLines(blocked: FixBlock | undefined): string[] {
+  if (blocked === undefined) return ["(no auto-patches available)"];
+  const why =
+    blocked.reason === "locked"
+      ? // The lock's own message goes to stderr (`lockRefusal`), as the write verbs print it.
+        "a definition it changes is locked by another agent"
+      : refusal(blocked);
+  return [`(auto-patch refused: ${why})`, ...introducedLines(blocked)];
 }
 
 /** Prints a lock refusal's message on stderr, word for word as the write verbs print it. */
-function lockRefusal(blocked: FixApplyResult["blocked"]): void {
+function lockRefusal(blocked: FixBlock | undefined): void {
   if (blocked?.reason === "locked") console.error(blocked.message);
 }
 
@@ -77,25 +124,28 @@ export function fixCmd(
     }
   };
   if (!apply) {
-    const { errors, warnings, targets, patches, skipped } = planFix(path, onlyCode, capabilities);
+    const plan = planFix(path, onlyCode, capabilities);
+    const { errors, warnings, targets, patches, refused, skipped } = plan;
     const failed = errors.length > 0 ? 1 : 0;
     if (targets.length === 0 && errors.length === 0) {
       console.log(verdict("no errors", warnings));
       reportRest(warnings);
       return 0;
     }
-    if (patches.length === 0) {
+    if (patches.length + refused.length === 0) {
       console.log("(no auto-patches available)");
       for (const e of errors) console.error(formatDiagnostic(e));
       reportRest(warnings);
       return failed;
     }
-    printProposals(patches);
+    for (const line of proposalLines(plan)) console.log(line);
     if (skipped.length > 0) {
       console.log(`(no auto-patch for ${skipped.length} of ${targets.length})`);
       for (const s of skipped) console.error(`${formatDiagnostic(s.diagnostic)} [${s.reason}]`);
     }
-    const told = new Set([...patches, ...skipped].map((p) => p.diagnostic));
+    const told = new Set(
+      [...patches, ...refused.map((r) => r.patch), ...skipped].map((p) => p.diagnostic),
+    );
     if (targets !== errors) for (const e of errors) console.error(formatDiagnostic(e));
     reportRest(warnings.filter((w) => !told.has(w)));
     return failed;
@@ -111,18 +161,24 @@ export function fixCmd(
       reportRest(result.warnings);
       return 0;
     }
-    console.log(rollbackLine(result));
+    for (const line of refusalLines(result.blocked)) console.log(line);
     lockRefusal(result.blocked);
     for (const e of result.remaining) console.error(formatDiagnostic(e));
     reportRest(result.warnings);
     return 1;
   }
+  const printWritten = (): void => {
+    for (const p of result.written) console.log(`  fix: ${describePatch(p)}`);
+  };
   if (result.remaining.length === 0) {
     console.log(verdict(`applied ${result.applied} fix(es) — file now clean`, result.warnings));
+    printWritten();
     reportRest(result.warnings);
     return 0;
   }
   console.log(`applied ${result.applied} fix(es) — ${result.remaining.length} error(s) remain`);
+  printWritten();
+  for (const r of result.refused) for (const line of refusedLines(r)) console.log(line);
   for (const e of result.remaining) console.error(formatDiagnostic(e));
   reportRest(result.warnings);
   return 1;
@@ -183,11 +239,16 @@ function printFixFromTest(outcome: FixFromTestOutcome, testName: string, path: s
     }
     case "compile-proposed": {
       console.log(`test "${testName}" is blocked by compile errors; proposed fixes (dry-run):`);
-      printProposals(outcome.compilePatches);
+      for (const line of proposalLines({
+        patches: outcome.compilePatches,
+        refused: outcome.refused,
+      })) {
+        console.log(line);
+      }
       return;
     }
     case "compile-blocked": {
-      console.log(rollbackLine({ ...outcome, regressionBlocked: true }));
+      for (const line of refusalLines(outcome.blocked)) console.log(line);
       lockRefusal(outcome.blocked);
       console.log(
         `test "${testName}" is still blocked by ${outcome.compileErrors.length} compile error(s):`,
@@ -220,12 +281,13 @@ function printFixFromTest(outcome: FixFromTestOutcome, testName: string, path: s
       return;
     }
     case "proposed": {
-      console.log(`proposed fix for "${testName}" (dry-run):`);
-      console.log(`  ${outcome.patch.description}`);
+      console.log(`proposed fix for "${testName}", with which it passes (dry-run):`);
+      console.log(`  ${describePatch(outcome.patch)}`);
       return;
     }
     case "applied": {
       console.log(verdict(`applied fix — test "${testName}" now PASSES`, outcome.warnings));
+      console.log(`  ${describePatch(outcome.patch)}`);
       return;
     }
     case "test-blocked": {
@@ -233,25 +295,7 @@ function printFixFromTest(outcome: FixFromTestOutcome, testName: string, path: s
         ? "behavioural patch not written (compile fixes kept)"
         : "file left unchanged";
       console.log(`refused fix for "${testName}" — ${kept}:`);
-      console.log(`  ${outcome.patch.description}`);
-      console.log(`  reason: ${outcome.blocked.reason}`);
-      const b = outcome.blocked;
-      if (b.reason === "introduced")
-        for (const e of b.introduced) console.error(formatDiagnostic(e));
-      else if (
-        b.reason === "parse-error" ||
-        b.reason === "test-runner-threw" ||
-        b.reason === "locked"
-      )
-        console.error(`  ${b.message}`);
-      else if (b.reason === "regressed") {
-        for (const name of b.regressed) {
-          console.log(`  would regress: ${name}`);
-          const after = b.failingTests.find((t) => t.name === name);
-          if (after) for (const line of failureLines(after)) console.log(`  ${line}`);
-        }
-      } else if (b.reason === "still-fails")
-        for (const line of failureLines(b.failingTest)) console.log(line);
+      for (const refused of [outcome, ...outcome.others]) printRefusedTestPatch(refused);
       return;
     }
     case "write-failed": {
@@ -263,5 +307,30 @@ function printFixFromTest(outcome: FixFromTestOutcome, testName: string, path: s
       const _exhaustive: never = outcome;
       throw new Error(`unhandled FixFromTestOutcome status: ${JSON.stringify(_exhaustive)}`);
     }
+  }
+}
+
+function printRefusedTestPatch({ patch, blocked: b }: RefusedTestPatch): void {
+  console.log(`  ${describePatch(patch)}`);
+  console.log(`  reason: ${b.reason}`);
+  switch (b.reason) {
+    case "introduced":
+      for (const e of b.introduced) console.error(formatDiagnostic(e));
+      return;
+    case "parse-error":
+    case "test-runner-threw":
+    case "locked":
+      console.error(`  ${b.message}`);
+      return;
+    case "regressed":
+      for (const name of b.regressed) {
+        console.log(`  would regress: ${name}`);
+        const after = b.failingTests.find((t) => t.name === name);
+        if (after) for (const line of failureLines(after)) console.log(`  ${line}`);
+      }
+      return;
+    case "still-fails":
+      for (const line of failureLines(b.failingTest)) console.log(line);
+      return;
   }
 }

@@ -201,7 +201,7 @@ describe("the verdicts fix prints", () => {
     expect(dry.result).toBe(1);
     expect(dry.out.split("\n")).toEqual([
       'error E0103 undef-ref at 5:43: Reference to undefined name "conut"',
-      '  fix: replace "conut" with "count" at 5:43',
+      '  fix: replace "conut" with "count" at 5:43 in reducer.bump',
       "(no auto-patch for 1 of 2)",
     ]);
     expect(dry.err.split("\n")).toEqual([
