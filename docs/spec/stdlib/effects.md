@@ -36,6 +36,7 @@ Shows a notice at the bottom right of the screen. Several of them stack.
 | `kind` | `Text` | no | `"info"`, `"success"`, `"warn"` or `"error"` |
 | `text` | `Text` | no | The text of the notice |
 | `duration` | `Option(Duration)` | yes | How long it stays. Left out, `kind` decides. `Some(Duration.ms(0))` keeps it until it is closed |
+| `dismiss` | `Text` | yes | The name of the button that closes it. Left out, `"Dismiss"` |
 
 | `kind` | How long it stays by default |
 |---|---|
@@ -47,29 +48,42 @@ The user closes a notice with its button, or with Escape while the button has th
 
 ## 2.10.2 `confirm` {#confirm}
 
-Shows a dialog with a question, and runs one of two reducers by the answer.
+Shows a dialog with a question, and runs one of two reducers by the answer. The dialog follows the [theme](../style/theme.md) of the app.
 
 | Field | Type | Optional | Meaning |
 |---|---|---|---|
 | `title` | `Text` | no | The heading |
 | `message` | `Text` | yes | The explanation |
+| `yes` | `Text` | yes | The text of the button for yes. Left out, `"Yes"` |
+| `no` | `Text` | yes | The text of the button for no. Left out, `"No"` |
+| `value` | any type | yes | A value for the reducer of the answer |
 | `onYes` | the name of a `reducer` | no | Runs when the answer is yes |
 | `onNo` | the name of a `reducer` | no | Runs when the answer is no |
 
 ```kumiki fragment
-slot items : List(Text) = ["a", "b"]
+slot files : List(Text) = ["notes.txt", "draft.md"]
 
-tile ClearBtn = button(text="Delete all")
+tile DeleteBtn in=Text = button(text="Delete " + $1) {file: $1}
 
 reducer ask
-    on=ui.click(ClearBtn)
-    do= emit confirm({title: "Delete all?", message: "This cannot be undone", onYes: clear, onNo: keep})
+    on=ui.click(DeleteBtn)
+    do= emit confirm({title:   "Delete " + $el.file + "?",
+                      message: "This cannot be undone.",
+                      yes:     "Delete",
+                      no:      "Keep",
+                      value:   $el.file,
+                      onYes:   delete,
+                      onNo:    keep})
 
-reducer clear on=ui.click(_) do= items := []
-reducer keep  on=ui.click(_) do= ()
+reducer delete on=confirm.answer(file) do= files := files.filter($1 != file)
+reducer keep   on=confirm.answer       do= ()
 ```
 
-`on=ui.click(_)` is a [selector](../language/reducers.md#selectors) for no tile, which suits a reducer that only the dialog runs. A reducer that the dialog runs cannot read `$event` and the like.
+- `on=confirm.answer` is the event of a reducer that the answer runs. The name in its parentheses is the `value` of the `confirm`, and has its type. Without a name, the parentheses may be left out.
+- A `confirm` that names a reducer reading the value must have a `value` ([E0214](../errors/types.md#e0214)). Every `confirm` that names the same reducer must give a value of the same type ([E0201](../errors/types.md#e0201)).
+- A reducer on `confirm.answer` that no `confirm` names is the warning [W0242](../errors/reducers.md#w0242).
+- `onYes` and `onNo` can also name a reducer on another event. It cannot read the values of that event then ([E0245](../errors/reducers.md#e0245)).
+- The button for no has the focus as the dialog opens. Escape answers no.
 
 ## 2.10.3 `log` {#log}
 

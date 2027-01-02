@@ -96,6 +96,7 @@ test reads-the-id =
 | `name.item` | アイテムの `value` と、`emit` に渡した値の `key` |
 | `name.ok` | 結果の `value` と、`emit` に渡した値の `key` |
 | `name.err` | エラーの `error` と、`key` |
+| `confirm.answer` | `confirm` に渡した値の `value` |
 | `app.http-401` など | エラーの `error` と、失敗した `effect` の名前の `effect` |
 | `app.error` | [`PanicInfo`](../lifecycle/errors.md#app-error) のフィールド。省いたものは `""`、`None`、`"unknown"` のいずれか |
 | `route.error` | [`RouteErrorInfo`](../lifecycle/errors.md#route-error) のフィールド。省いたものは `app.error` と同じ |
@@ -119,7 +120,7 @@ test save-failed =
 
 - `type`、`target`、`key` が、`reducer` の `on=` と合わないときは [E0716](../errors/tests.md#e0716) です。
 - イベントが運ばない値は [E0108](../errors/expressions.md#e0108)、型の違う値は [E0201](../errors/types.md#e0201) です。
-- `name.item`、`name.ok`、`name.err`、`app.http-401` などでは、`reducer` の `on=` が名前を付けた値を省略できません（[E0214](../errors/types.md#e0214)）。
+- `name.item`、`name.ok`、`name.err`、`confirm.answer`、`app.http-401` などでは、`reducer` の `on=` が名前を付けた値を省略できません（[E0214](../errors/types.md#e0214)）。
 
 ## 8.1.4 実行中のリクエスト {#running}
 

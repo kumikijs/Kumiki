@@ -96,6 +96,7 @@ An event of a `tile` or of a route may name its target in `type`: `tile.mount(Ca
 | `name.item` | `value`, the item, and `key`, the value that was passed to `emit` |
 | `name.ok` | `value`, the result, and `key`, the value that was passed to `emit` |
 | `name.err` | `error`, the error, and `key` |
+| `confirm.answer` | `value`, the value that was passed to `confirm` |
 | `app.http-401` and the like | `error`, the error, and `effect`, the name of the effect that failed |
 | `app.error` | The fields of [`PanicInfo`](../lifecycle/errors.md#app-error). Those left out are `""`, `None` or `"unknown"` |
 | `route.error` | The fields of [`RouteErrorInfo`](../lifecycle/errors.md#route-error). Those left out are filled in the same way |
@@ -119,7 +120,7 @@ test save-failed =
 
 - A `type`, a `target` or a `key` that does not match the `on=` of the `reducer` is [E0716](../errors/tests.md#e0716).
 - A value that the event does not carry is [E0108](../errors/expressions.md#e0108), and a value of another type [E0201](../errors/types.md#e0201).
-- For `name.item`, `name.ok`, `name.err` and `app.http-401` and the like, a value that the `on=` of the `reducer` names is required ([E0214](../errors/types.md#e0214)).
+- For `name.item`, `name.ok`, `name.err`, `confirm.answer` and `app.http-401` and the like, a value that the `on=` of the `reducer` names is required ([E0214](../errors/types.md#e0214)).
 
 ## 8.1.4 Running Requests {#running}
 

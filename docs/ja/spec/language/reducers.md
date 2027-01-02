@@ -24,6 +24,7 @@ reducer-def ::= 'reducer' identifier 'on' '=' trigger 'do' '=' statements
 trigger     ::= 'ui' '.' ui-event '(' selector ')'
               | 'ui' '.' 'key' '(' selector (',' text-literal)+ ')'
               | identifier '.' ('item' | 'ok' | 'err') '(' (bind (',' bind)*)? ')'
+              | 'confirm' '.' 'answer' ('(' bind? ')')?
               | 'timer' '(' duration (',' 'name' '=' identifier)? ')'
               | 'app' '.' app-event
               | 'app' '.' http-event ('(' bind (',' bind)* ')')?
@@ -65,6 +66,7 @@ path        ::= identifier ('.' name | '[' expr ']')*
 | `ui.key(Tile, "Enter")` | ユーザーが `tile` の中でそのキーを押した | [キーの指定](../stdlib/events.md#keys) |
 | `名前.ok(…)`、`名前.err(…)` | `effect` が成功した、失敗した | [`effect` の結果](./effects.md#result) |
 | `名前.item(…)` | `effect` の結果の一部が届いた | [分割して届く結果](../http/streams.md) |
+| `confirm.answer(…)` | この `reducer` を指定したダイアログに、ユーザーが答えた | [`confirm`](../stdlib/effects.md#confirm) |
 | `timer(5s)` | 指定の時間がたつたび | [タイマー](../lifecycle/events.md#timer) |
 | `app.start` など | アプリの起動、終了、エラー、接続の変化 | [アプリのイベント](../lifecycle/events.md#app) |
 | `tile.mount(Tile)`、`tile.unmount(Tile)` | `tile` が画面に現れた、画面から消えた | [表示のイベント](../lifecycle/events.md#tile) |
@@ -80,7 +82,7 @@ path        ::= identifier ('.' name | '[' expr ']')*
 |---|---|
 | `ui.click(SaveBtn)` | `SaveBtn` の中で起きたクリック |
 | `ui.click(Toolbar#save)` | `Toolbar` の中の、`id` が `save` の要素で起きたクリック |
-| `ui.click(_)` | なし。[イベントハンドラ](./tiles.md#handlers)や [`confirm`](../stdlib/effects.md#confirm) からだけ実行する `reducer` に書く |
+| `ui.click(_)` | なし。[イベントハンドラ](./tiles.md#handlers)からだけ実行する `reducer` に書く |
 
 - 指定できるのは、プログラムで定義した `tile` の名前だけです。`button` や `form` などの[組み込みの要素](../stdlib/elements.md)を指定するには、`tile SaveBtn = button(text="保存")` のように `tile` を定義します。
 - 定義していない名前は [E0211](../errors/reducers.md#e0211) です。
@@ -95,6 +97,7 @@ path        ::= identifier ('.' name | '[' expr ']')*
 |---|---|---|
 | `ui.*` | `$event`、`$el` | イベントと要素の値を合わせたレコード（[UI イベントの値](../stdlib/events.md#payload)）。2 つの名前は同じ値を指す |
 | `名前.item(…)`、`名前.ok(…)`、`名前.err(…)` | 括弧の中に書いた名前 | 1 つ目はアイテムか、結果か、エラー、2 つ目は `emit` で渡した値 |
+| `confirm.answer(…)` | 括弧の中に書いた名前 | `confirm` に渡した `value` |
 | `app.error` | `$event` | [`PanicInfo`](../lifecycle/errors.md#app-error) |
 | `route.enter`、`route.leave` | `$route` | [`Route`](../routing/routes.md#route) |
 | `route.error` | `$event`、`$route` | [`RouteErrorInfo`](../lifecycle/errors.md#route-error) と `Route` |
@@ -114,7 +117,7 @@ reducer delete
 
 イベントが持たない名前を読むと、`$event` と `$el` は [E0245](../errors/reducers.md#e0245)、`$route` は [E0119](../errors/routes.md#e0119) です。
 
-`名前.ok(…)` の括弧の中の名前には、次の規則があります。
+`名前.ok(…)` や `confirm.answer(…)` の括弧の中の名前には、次の規則があります。
 
 - 小文字か `$` で始めます（大文字は [E0130](../errors/expressions.md#e0130)）。
 - 読まない値は `_` と書きます。後ろの名前は省略できます。

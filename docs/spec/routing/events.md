@@ -120,8 +120,8 @@ reducer guard
             then emit confirm({title: "Discard the changes?", onYes: discard, onNo: stay})
             else ()
 
-reducer discard on=ui.click(_) do= memo := saved
-reducer stay    on=ui.click(_) do= ()
+reducer discard on=confirm.answer do= memo := saved
+reducer stay    on=confirm.answer do= ()
 
 tile Home = page(link(to="/edit", text="Edit"))
 tile Edit = page(textarea(bind=memo, aria-label="Memo"), link(to="/", text="Back"))

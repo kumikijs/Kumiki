@@ -218,6 +218,7 @@ position   ::= (file ':')? line ':' column
 | [W0239](./reducers.md#w0239) | `misleading-layout` | `slot` と `reducer` |
 | [W0240](./forms.md#w0240) | `select-starts-blank` | フォーム |
 | [W0241](./effects.md#w0241) | `capital-in-header-name` | `effect` とケイパビリティ |
+| [W0242](./reducers.md#w0242) | `answer-never-asked` | `slot` と `reducer` |
 
 <!-- codes:end -->
 

@@ -36,6 +36,7 @@ reducer save
 | `kind` | `Text` | できない | `"info"`、`"success"`、`"warn"`、`"error"` |
 | `text` | `Text` | できない | 通知の文 |
 | `duration` | `Option(Duration)` | できる | 表示する時間。省略すると `kind` で決まる。`Some(Duration.ms(0))` は、閉じるまで表示する |
+| `dismiss` | `Text` | できる | 閉じるボタンの名前。省略すると `"Dismiss"` |
 
 | `kind` | 省略したときの時間 |
 |---|---|
@@ -47,29 +48,42 @@ reducer save
 
 ## 2.10.2 `confirm` {#confirm}
 
-確認のダイアログを出します。ユーザーの答えに応じて、指定した `reducer` を実行します。
+確認のダイアログを出します。ユーザーの答えに応じて、指定した `reducer` を実行します。ダイアログの見た目は、アプリの[テーマ](../style/theme.md)に従います。
 
 | フィールド | 型 | 省略 | 意味 |
 |---|---|---|---|
 | `title` | `Text` | できない | 見出し |
 | `message` | `Text` | できる | 説明 |
+| `yes` | `Text` | できる | 「はい」のボタンの文字。省略すると `"Yes"` |
+| `no` | `Text` | できる | 「いいえ」のボタンの文字。省略すると `"No"` |
+| `value` | 任意の型 | できる | 答えの `reducer` に渡す値 |
 | `onYes` | `reducer` の名前 | できない | 「はい」を選んだときに実行する |
 | `onNo` | `reducer` の名前 | できない | 「いいえ」を選んだときに実行する |
 
 ```kumiki fragment
-slot items : List(Text) = ["a", "b"]
+slot files : List(Text) = ["notes.txt", "draft.md"]
 
-tile ClearBtn = button(text="すべて削除")
+tile DeleteBtn in=Text = button(text=$1 + " を削除") {file: $1}
 
 reducer ask
-    on=ui.click(ClearBtn)
-    do= emit confirm({title: "削除しますか", message: "元に戻せません", onYes: clear, onNo: keep})
+    on=ui.click(DeleteBtn)
+    do= emit confirm({title:   $el.file + " を削除しますか",
+                      message: "元に戻せません。",
+                      yes:     "削除する",
+                      no:      "やめる",
+                      value:   $el.file,
+                      onYes:   delete,
+                      onNo:    keep})
 
-reducer clear on=ui.click(_) do= items := []
-reducer keep  on=ui.click(_) do= ()
+reducer delete on=confirm.answer(file) do= files := files.filter($1 != file)
+reducer keep   on=confirm.answer       do= ()
 ```
 
-`on=ui.click(_)` は、どの `tile` も対象にしない[セレクタ](../language/reducers.md#selectors)です。ダイアログからだけ実行する `reducer` に使います。ダイアログから実行されるときは、`$event` などの値を読めません。
+- `on=confirm.answer` は、答えから実行する `reducer` のイベントです。括弧の中の名前は `confirm` の `value` を表し、型も同じです。名前を書かないときは、括弧を省略できます。
+- 値を読む `reducer` を指定した `confirm` には、`value` が必要です（無いと [E0214](../errors/types.md#e0214)）。同じ `reducer` を指定した `confirm` は、どれも同じ型の値を渡します（違うと [E0201](../errors/types.md#e0201)）。
+- `on=confirm.answer` の `reducer` をどの `confirm` も指定していないときは、警告 [W0242](../errors/reducers.md#w0242) が出ます。
+- `onYes` と `onNo` には、別のイベントの `reducer` も指定できます。そのときは、元のイベントの値を読めません（[E0245](../errors/reducers.md#e0245)）。
+- 開いたときは、「いいえ」のボタンにフォーカスがあります。Esc キーは「いいえ」と答えます。
 
 ## 2.10.3 `log` {#log}
 
