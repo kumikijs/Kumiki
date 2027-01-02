@@ -101,6 +101,22 @@ const ROWS = {
     ["pattern matches match regexp", ["regex"]],
     ["enum in", ["one-of"]],
   ],
+  capability: [
+    ["http.fetch http.request", ["http.get"]],
+    ["http.update", ["http.put", "http.patch"]],
+    ["storage.get localStorage.get localStorage.read", ["storage.read"]],
+    ["storage.set storage.save localStorage.set localStorage.write", ["storage.write"]],
+    ["sessionStorage.get sessionStorage.read", ["session.read"]],
+    ["sessionStorage.set sessionStorage.write", ["session.write"]],
+    ["indexedDb.read idb.read", ["indexed.read"]],
+    ["indexedDb.write idb.write", ["indexed.write"]],
+    ["indexedDb.delete idb.delete", ["indexed.delete"]],
+    ["nav.navigate nav.go router.push", ["nav.push"]],
+    ["clipboard.copy", ["clipboard.write"]],
+    ["toast.show notification.send notification.push", ["notification.show"]],
+    ["console.log log.info", ["log.write"]],
+    ["geolocation.read geo.get", ["geo.read"]],
+  ],
 } as const satisfies Record<string, readonly Row[]>;
 
 type NameKind = keyof typeof ROWS;
@@ -117,6 +133,7 @@ const SAID: Record<NameKind, ReadonlyMap<string, Said>> = {
   tile: table(ROWS.tile),
   value: table(ROWS.value),
   predicate: table(ROWS.predicate),
+  capability: table(ROWS.capability),
 };
 
 /** Names of other languages that mean one thing, and what is written for it here. */
@@ -182,8 +199,14 @@ export function meantBy(
   if (isMeant(same)) return same;
   const near = nearestNames(written, pool, preferred);
   const names = near.length > 0 ? near : nearestNames(kebabCase(written), pool, preferred);
-  return { names: names.filter((name) => isNear(written, name)) };
+  // Two letters swapped are two edits, and a likelier slip than two others.
+  const swapped = names.filter((name) => letters(name) === letters(written));
+  return {
+    names: swapped.length > 0 ? swapped : names.filter((name) => isNear(written, name)),
+  };
 }
+
+const letters = (name: string): string => [...name].sort().join("");
 
 /**
  * Whether `written` is `name` with a slip or two: one edit for every three letters, as two make a
@@ -191,9 +214,8 @@ export function meantBy(
  */
 function isNear(written: string, name: string): boolean {
   const edits = Math.min(levenshtein(written, name), levenshtein(kebabCase(written), name));
-  const letters = (s: string): string => [...s].sort().join("");
   const most = Math.floor(Math.max(written.length, name.length) / 3);
-  return edits <= most || (edits === 2 && letters(written) === letters(name));
+  return edits <= most;
 }
 
 /** A message's end that names `meant`, each name as `show` writes it, or `""` where nothing is. */

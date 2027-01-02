@@ -22,9 +22,11 @@ import type { MarkdownRenderer } from "vitepress";
  */
 type Sample = { info: string; text: string; page: string; line: number };
 
-/** The checks that only an option of the compiler turns on, by the code each reports. */
+/** The options of the compiler that a code is reported under, where it is not by default. */
 const OPTED_IN: Readonly<Record<string, object>> = {
   E0212: { strictSelectorId: true },
+  // No host registers the capability that is misspelled.
+  E0302: { capabilities: [] },
   E0701: { strictA11y: true },
   E0702: { strictA11y: true },
   E0703: { strictA11y: true },

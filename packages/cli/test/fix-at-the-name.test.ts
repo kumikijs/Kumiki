@@ -149,6 +149,12 @@ const CASES: Record<string, string[]> = {
       "caps   = [http.post, notification.show«|, http.get»]",
     ),
   ],
+  E0302: [
+    withBase(
+      "effect post cap=«http.pots|http.post» in=Text out=Result(Unit, HttpError) map-request={url: $1}",
+    ),
+    withBase("").replace("http.get, http.post, ", "http.get, «http.psot|http.post», "),
+  ],
   E0714: [
     inTest(
       "    reducer-test bump\n        given  = {«slts|slots»: {count: 0}}\n        expect = {}",

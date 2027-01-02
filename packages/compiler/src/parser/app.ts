@@ -19,7 +19,7 @@ export class AppParser extends TileParser {
   protected parseApp(): AppDef {
     const start = this.eat("kw", "app");
     const name = this.eat("ident").value;
-    let caps: string[] = [];
+    let caps: NamedRef[] = [];
     let routes: { path: string; tile: string; tilePos?: Pos; pathPos: Pos }[] = [];
     let init: Expr[] = [];
     let theme: NamedRef | undefined;
@@ -54,7 +54,15 @@ export class AppParser extends TileParser {
       }
     }
 
-    const def: AppDef = { kind: "AppDef", name, caps, routes, init, pos: start.pos };
+    const def: AppDef = {
+      kind: "AppDef",
+      name,
+      caps: caps.map((cap) => cap.name),
+      capsPos: caps.map((cap) => cap.pos),
+      routes,
+      init,
+      pos: start.pos,
+    };
     if (duplicateClauses.length > 0) def.duplicateClauses = duplicateClauses;
     if (configSources.length > 0) def.configSources = configSources;
     if (theme) def.theme = theme;
@@ -269,10 +277,13 @@ export class AppParser extends TileParser {
     return false;
   }
 
-  protected parseQualifiedList(): string[] {
+  protected parseQualifiedList(): NamedRef[] {
     this.eat("op", "[");
-    const out: string[] = [];
-    this.eatItems("]", () => out.push(this.readQualifiedName()));
+    const out: NamedRef[] = [];
+    this.eatItems("]", () => {
+      const { pos } = this.peek();
+      out.push({ name: this.readQualifiedName(), pos });
+    });
     return out;
   }
 

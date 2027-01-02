@@ -108,7 +108,8 @@ const suggestedName =
     if (suggested === undefined) return { reason: noSuggestion };
     if (others.length > 0) return { reason: "close-names-tied", candidates: [...didYouMean] };
     const at = namePos ?? pos;
-    const written = wordAt(store, at);
+    const dotted = quotedNames(message).find((name) => isNameAt(store, at, name));
+    const written = dotted ?? wordAt(store, at);
     if (written === null || !message.includes(written)) return { reason: "name-not-at-position" };
     return {
       description: `replace "${written}" with "${suggested}" at ${placeOf(at)}`,
@@ -318,6 +319,7 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
       };
     },
   ],
+  ["E0302", suggestedName("no-close-capability")], // unknown-capability
   [
     "E0218",
     (err, store) => {

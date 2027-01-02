@@ -64,8 +64,9 @@ export type KumikiError = {
    */
   untaggedType?: string;
   /**
-   * E0801 only: the code of the diagnostic that calls the name its chain starts at undefined, so
-   * this one says nothing more. `check` leaves it out unless it is asked for `followOns`.
+   * The code of the diagnostic that says what is wrong here already: of an E0801, the one that
+   * calls the name its chain starts at undefined, and of an E0301, the one that calls the
+   * capability unknown. `check` leaves it out unless it is asked for `followOns`.
    */
   followsFrom?: string;
   /**
@@ -188,6 +189,8 @@ export type SymbolTable = {
   elReads: ElReads;
   /** The builtin kinds each tile renders, along the edges each check follows. */
   tileKinds: TileKinds;
+  /** What the program may name as a capability. */
+  capabilities: ReadonlySet<string>;
   /** The elements an event reaches, and what each is written with. */
   elements: TileElements;
   /** The scope each call in a tile's body reads its props in, once that tile is checked. */

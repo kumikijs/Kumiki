@@ -29,7 +29,7 @@ import { buildDefIndex, type DefIndex, referencesIn } from "./references.ts";
 import { isReservedTypeName, STDLIB_TYPES } from "./stdlib-types.ts";
 import { constructorTags, qualifierCandidates, unionsByTag } from "./symbols.ts";
 import { checkApp } from "./typecheck/app.ts";
-import { checkCapabilityProvided } from "./typecheck/capability-provider.ts";
+import { checkEffectCapability, knownCapabilities } from "./typecheck/capabilities.ts";
 import type { KumikiError, SymbolTable } from "./typecheck/context.ts";
 import { checkEffect } from "./typecheck/effect.ts";
 import { checkFieldDefaults } from "./typecheck/field-default.ts";
@@ -137,6 +137,7 @@ export function check(
 export function symbolsOf(
   program: Program,
   iconDomain: Set<string> = new Set(),
+  registeredCaps: RegisteredCapabilities = [],
 ): { sym: SymbolTable; errors: KumikiError[]; index: DefIndex } {
   const errors: KumikiError[] = [];
   // Registered before anything reads them: the kinds below are worked out once per tile and kept.
@@ -171,6 +172,7 @@ export function symbolsOf(
     propsFromCallSites: propsFromCallSites(tiles),
     elReads: elReads(program),
     constructorTags: new Set(constructorTags(program)),
+    capabilities: knownCapabilities(registeredCaps),
     definedNames: new Set(program.defs.flatMap((d) => ("name" in d ? [d.name] : []))),
     qualifiers: new Set(qualifierCandidates(program)),
     judgedVariants: new WeakSet(),
@@ -252,7 +254,7 @@ function checkAll(
   registeredCaps: RegisteredCapabilities,
   iconDomain: Set<string>,
 ): KumikiError[] {
-  const { sym, errors, index } = symbolsOf(program, iconDomain);
+  const { sym, errors, index } = symbolsOf(program, iconDomain, registeredCaps);
   sym.fnLoops = nodesOnCycles(sym.fns.keys(), fnEdges(sym, index));
   const routeChain = routeChainResolver(sym);
   const checkDef = (def: Def, errors: KumikiError[]): void => {
@@ -269,7 +271,7 @@ function checkAll(
     if (def.kind === "FnDef") checkFn(def, sym, errors);
     if (def.kind === "EffectDef") {
       checkEffect(def, sym, errors);
-      checkCapabilityProvided(def, sym, registeredCaps, errors);
+      checkEffectCapability(def, sym, registeredCaps, errors);
     }
     if (def.kind === "AppDef") checkApp(def, sym, errors, registeredCaps, routeChain);
     if (def.kind === "MotionDef") checkMotion(def, errors);

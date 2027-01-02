@@ -230,32 +230,6 @@ describe("a diagnostic the repair introduced is refused, whatever its message na
 });
 
 describe("a repair that leaves the file no cleaner still rolls back", () => {
-  it("when it swaps one diagnostic for another", () => {
-    const file = seedLines([
-      "effect logHello cap=lgo",
-      "                in=Text",
-      "                out=Unit",
-      "",
-      'reducer greet on=app.start do= emit logHello("hi")',
-      'tile App = heading("hi")',
-      "app A",
-      "    caps   = []",
-      '    routes = {"/" -> App, "/404" -> App}',
-      "    init   = []",
-    ]);
-    const before = readFileSync(file, "utf8");
-
-    const result = applyFixPlan(file, "E0301");
-
-    expect(result.applied).toBe(0);
-    expect(result.regressionBlocked).toBe(true);
-    expect(result.blocked?.reason).toBe("introduced");
-    if (result.blocked?.reason === "introduced") {
-      expect(result.blocked.introduced.map((e) => e.code)).toEqual(["E0302"]);
-    }
-    expect(readFileSync(file, "utf8")).toBe(before);
-  });
-
   it("when the repair creates a type error where a name error was", () => {
     const file = seedLines([
       "slot n  : Int  = 0",

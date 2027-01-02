@@ -7,7 +7,8 @@ import {
   type RegisteredCapabilities,
 } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
-import { checkSource } from "./helpers/diagnostics.ts";
+import { checkSource, codesOf, pointedDiagnosticsOf } from "./helpers/diagnostics.ts";
+import { withButtonApp } from "./helpers/programs.ts";
 
 const checkSrc = (src: string, capabilities?: RegisteredCapabilities) =>
   checkSource(src, capabilities ? { capabilities } : {});
@@ -108,7 +109,7 @@ describe("built-in effect capabilities (E0301)", () => {
     expect(checkSrc(src).map((e) => e.code)).toContain("E0301");
   });
 
-  it("holds a declared effect with an empty cap to that empty capability", () => {
+  it("holds a declared effect with an empty cap to the known capabilities", () => {
     const program = parse(
       lex(`
         slot x : Int = 0
@@ -122,7 +123,7 @@ describe("built-in effect capabilities (E0301)", () => {
     const effect = program.defs.find((d) => d.kind === "EffectDef");
     if (effect?.kind !== "EffectDef") throw new Error("no effect in fixture");
     effect.cap = "";
-    expect(check(program).map((e) => e.code)).toContain("E0301");
+    expect(check(program).map((e) => e.code)).toEqual(["E0302"]);
   });
 
   it("still reports an unknown effect as undefined rather than uncapable", () => {
@@ -181,6 +182,71 @@ describe("capability checking (E0302)", () => {
     expect(checkSrc(appWith("[telemetry.track]"), lookup).map((e) => e.message)).toEqual([
       `Unknown capability "telemetry.track" in app.caps — use a standard capability or register it in kumiki.caps.json${says}`,
     ]);
+  });
+});
+
+describe("the capability of an effect (E0302)", () => {
+  const REGISTER = "A capability of your own is registered in kumiki.caps.json";
+  const effectOn = (cap: string, { caps = "storage.write", emits = "" } = {}): string =>
+    withButtonApp(
+      `slot t : Text = ""
+effect save cap=${cap} in=Text out=Result(Unit, Text) map-request={key: "t", value: $1}${emits}`,
+      { caps },
+    );
+
+  it.each([
+    ["is emitted nowhere", ""],
+    ["is emitted twice", "\nreducer go on=ui.click(B) do= emit save(t); emit save(t)"],
+  ])("is reported once, where the effect is defined, when the effect %s", (_, emits) => {
+    expect(pointedDiagnosticsOf(effectOn("storage.wite", { emits }))).toEqual([
+      {
+        code: "E0302",
+        message: `Unknown capability "storage.wite" in effect "save" — did you mean "storage.write"? ${REGISTER}`,
+        text: 'storage.wite in=Text out=Result(Unit, Text) map-request={key: "t", value: $1}',
+      },
+    ]);
+  });
+
+  it("is followed by the E0301 that its right name has where it is emitted", () => {
+    const emitting = (cap: string) =>
+      effectOn(cap, { caps: "", emits: "\nreducer go on=ui.click(B) do= emit save(t)" });
+    const lacks =
+      'Effect "save" requires capability "storage.write" which is not declared in app.caps';
+    const messages = (cap: string) =>
+      checkSource(emitting(cap), { followOns: true })
+        .filter((e) => e.code === "E0301")
+        .map((e) => [e.message, e.followsFrom]);
+    expect(messages("storage.write")).toEqual([[lacks, undefined]]);
+    expect(messages("storage.wite")).toEqual([[lacks, "E0302"]]);
+    expect(messages("custom.thing")).toEqual([]);
+    expect(codesOf(emitting("storage.wite"))).toEqual(["E0302"]);
+  });
+
+  it("is reported beside the same name in `app.caps`, each at the name", () => {
+    const src = effectOn("storage.wite", { caps: "log.write, storage.wite" });
+    expect(pointedDiagnosticsOf(src).map((d) => [d.code, d.text.slice(0, 13)])).toEqual([
+      ["E0302", "storage.wite "],
+      ["E0302", "storage.wite]"],
+    ]);
+  });
+
+  it("is one the manifest registers, or the nearest of those", () => {
+    const declared = (cap: string) => `effect track cap=${cap} in=Text out=Unit`;
+    const checked = (cap: string) =>
+      checkSrc(withButtonApp(declared(cap)), ["telemetry.track"]).map((e) => e.didYouMean);
+    expect(checked("telemetry.track")).toEqual([]);
+    expect(checked("telemetry.trak")).toEqual([["telemetry.track"]]);
+  });
+
+  it.each([
+    ["localStorage.set", "storage.write"],
+    ["http.fetch", "http.get"],
+    ["http.pots", "http.post"],
+    ["toast.show", "notification.show"],
+  ])("answers %s with %s", (written, meant) => {
+    const [error, ...rest] = checkSrc(effectOn(written));
+    expect(error?.didYouMean).toEqual([meant]);
+    expect(rest).toEqual([]);
   });
 });
 

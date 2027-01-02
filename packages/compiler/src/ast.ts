@@ -235,6 +235,8 @@ export type AppDef = {
   kind: "AppDef";
   name: string;
   caps: string[];
+  /** Where each of `caps` is written. */
+  capsPos: Pos[];
   routes: { path: string; tile: string; tilePos?: Pos; pathPos: Pos }[];
   init: Expr[];
   theme?: NamedRef;

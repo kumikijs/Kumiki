@@ -1467,19 +1467,19 @@ describe("applyFixPlan: regression gate", () => {
     expect(readFileSync(file, "utf8")).not.toBe(before);
   });
 
-  it("swap E0301 → E0302 (typo cap): blocked, file byte-identical", () => {
-    const file = seed(`effect logHello cap=lgo
+  it("corrects a misspelt capability, which app.caps then lacks by its right name", () => {
+    const file = seed(`effect logHello cap=log.wirte
                 in=Text
                 out=Unit
 
 reducer greet on=app.start do= emit logHello("hi")
 tile App = heading("hi")
 ${APP_A}`);
-    const before = readFileSync(file, "utf8");
-    const result = applyFixPlan(file, "E0301");
-    expect(result.regressionBlocked).toBe(true);
-    expect(result.applied).toBe(0);
-    expect(readFileSync(file, "utf8")).toBe(before);
+    const codes = () => applyFixPlan(file, undefined).remaining.map((e) => e.code);
+    expect(codes()).toEqual(["E0301"]);
+    expect(readFileSync(file, "utf8")).toContain("cap=log.write\n");
+    expect(codes()).toEqual([]);
+    expect(readFileSync(file, "utf8")).toContain("caps   = [log.write]");
   });
 
   it("leaves a positional nothing binds as written, rather than renaming it to a slot (E0103)", () => {
