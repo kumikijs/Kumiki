@@ -11,17 +11,16 @@ const benchmarksDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", 
 
 // An output that does not check clean is listed here with how it fails.
 const KNOWN_BAD: Record<string, "parse" | readonly string[]> = {
-  // Each reads the second bind of an effect's result as the request's key, where it is the
-  // effect's input.
-  "learning-cost/v5-synced-notes/results/Codex/output.kumiki": ["E0201"],
-  "learning-cost/v5-synced-notes/results/Claude/output.kumiki": ["E0201", "W0232"],
-  "learning-cost/v5-synced-notes/results/Claude-toolchain/output.kumiki": ["E0201"],
-  "learning-cost/v5-synced-notes/results/Gemini/output.kumiki": ["E0201", "W0224", "W0232"],
-  // Colours its tiles with tokens (`success`, `warning`, `bg`) that it declares no theme for, as
-  // the one above does with `success`, so the browser drops them.
+  // Colours its tiles with tokens (`success`, `warning`, `bg`) that it declares no theme for, so the
+  // browser drops them.
   "learning-cost/v1-pomodoro/results/Gemini/output.kumiki": ["W0224"],
-  // Writes what a lookup found and nothing for a `None`, as the two above with a `W0232` do.
+  // These leave a variant out of a `match`, which shows or does nothing for it.
   "learning-cost/v2-kanban/results/Gemini/output.kumiki": ["W0232"],
+  "learning-cost/v3-issue-tracker/results/GPT/output.kumiki": ["W0232"],
+  "learning-cost/v3-issue-tracker/results/Gemini/output.kumiki": ["W0232"],
+  "learning-cost/v4-project-management/results/Claude/output.kumiki": ["W0232"],
+  "learning-cost/v4-project-management/results/GPT-toolchain/output.kumiki": ["W0232"],
+  "learning-cost/v5-synced-notes/results/GPT-toolchain/output.kumiki": ["W0232"],
 };
 
 // The workspace links under benchmarks/node_modules lead into other packages' fixtures.

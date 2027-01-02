@@ -1,9 +1,10 @@
 // Compare LOC / character / token counts between the Kumiki source and the
-// equivalent React implementation. Tokenizes with cl100k_base (GPT-4 family)
-// and o200k_base (GPT-4o family) for two reference points.
+// equivalent React implementation, for a one-file app and for one of some 30
+// files. Tokenizes with cl100k_base (GPT-4 family) and o200k_base (GPT-4o
+// family) for two reference points.
 
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { encode as encodeCl100k } from "gpt-tokenizer/encoding/cl100k_base";
 import { encode as encodeO200k } from "gpt-tokenizer/encoding/o200k_base";
@@ -71,30 +72,36 @@ function render(rows) {
   return out.join("\n");
 }
 
-const KUMIKI = resolve(ROOT, "../../examples/apps/02-todomvc/app.kumiki");
-const REACT_APP = resolve(ROOT, "todomvc-react/src/App.tsx");
+const BOARD = resolve(ROOT, "../edit-cost/apps/project-board/react/src");
 
-const rows = [
-  measure("kumiki (02-todomvc/app.kumiki)", [KUMIKI]),
-  measure("react  (App.tsx)", [REACT_APP]),
-];
-console.log(render(rows));
+/** Every source of the React app but the entry that mounts it, which the Kumiki side has no like of. */
+const boardSources = readdirSync(BOARD, { recursive: true })
+  .filter((f) => /\.(tsx?|css)$/.test(f) && f !== "main.tsx")
+  .sort()
+  .map((f) => join(BOARD, f));
 
-// Save a machine-readable copy.
-const json = {
-  generatedAt: new Date().toISOString(),
-  rows,
-  ratio: {
-    chars: rows[1].chars / rows[0].chars,
-    locCode: rows[1].locCode / rows[0].locCode,
-    cl100k: rows[1].cl100k / rows[0].cl100k,
-    o200k: rows[1].o200k / rows[0].o200k,
+const PAIRS = {
+  todomvc: {
+    kumiki: [resolve(ROOT, "../../examples/apps/02-todomvc/app.kumiki")],
+    react: [resolve(ROOT, "todomvc-react/src/App.tsx")],
+  },
+  "project-board": {
+    kumiki: [resolve(ROOT, "../learning-cost/v6-change-request/base.kumiki")],
+    react: boardSources,
   },
 };
-console.log("\nReact / Kumiki ratios:");
-console.log(`  chars   : ${json.ratio.chars.toFixed(2)}x`);
-console.log(`  loc-code: ${json.ratio.locCode.toFixed(2)}x`);
-console.log(`  cl100k  : ${json.ratio.cl100k.toFixed(2)}x`);
-console.log(`  o200k   : ${json.ratio.o200k.toFixed(2)}x`);
 
-process.stdout.write("");
+const rows = Object.entries(PAIRS).map(([app, { kumiki, react }]) => [
+  measure(`${app}: kumiki`, kumiki),
+  measure(`${app}: react`, react),
+]);
+console.log(render(rows.flat()));
+
+console.log("\nReact / Kumiki ratios:");
+for (const [i, app] of Object.keys(PAIRS).entries()) {
+  const [kumiki, react] = rows[i];
+  const ratios = ["chars", "locCode", "cl100k", "o200k"].map(
+    (k) => `${k} ${(react[k] / kumiki[k]).toFixed(2)}x`,
+  );
+  console.log(`  ${app}: ${ratios.join("  ")}`);
+}

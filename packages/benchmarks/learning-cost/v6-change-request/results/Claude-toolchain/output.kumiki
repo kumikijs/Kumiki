@@ -17,7 +17,7 @@ type StatusOption = {label: Text, value: Status}
 type PriorityOption = {label: Text, value: Priority}
 type BoardCol = {projectId: ProjectId, status: Status}
 type TagRef = {taskId: TaskId, tag: Text}
-type DeletedTasks = {projectId: ProjectId, removedTasks: Map(TaskId, Task), removedComments: Map(CommentId, Comment)}
+type Deletion = {projectId: ProjectId, tasks: Map(TaskId, Task), comments: Map(CommentId, Comment)}
 
 slot projects : Map(ProjectId, Project) = {}
 slot tasks : Map(TaskId, Task) = {}
@@ -31,7 +31,7 @@ slot commentDraft : Text = ""
 slot tagDraft : Text = ""
 slot ready : Bool = false
 slot storageError : Option(Text) = None
-slot lastDeleted : Option(DeletedTasks) = None
+slot lastDeletion : Option(Deletion) = None
 slot showArchived : Bool = false
 
 effect saveProjects
@@ -156,11 +156,6 @@ fn nextStatus(s: Status) -> Status
        | Review -> Done
        | Done -> Done
        | Blocked -> InProgress
-
-fn deletedNoticeFor(d: Option(DeletedTasks), projectId: ProjectId) -> Bool
-   = match d with
-       | Some(x) -> x.projectId == projectId
-       | None -> false
 
 fn formatDate(t: Time) -> Text = t.format("yyyy-MM-dd")
 
@@ -379,6 +374,10 @@ reducer unarchiveProject
     do= projects[$el.projectId].archived := false
         emit saveProjects(projects)
 
+reducer toggleShowArchived
+    on=ui.click(ArchivedToggleBtn)
+    do= showArchived := not showArchived
+
 reducer deleteProject
     on=ui.click(DeleteProjectBtn)
     do= let pid = $el.projectId
@@ -508,7 +507,7 @@ reducer deleteTask
               let pid = tasks[tid].projectId
               let removedTasks = tasks.filter($1 == tid || $2.parentTaskId == Some(tid))
               let removedComments = comments.filter(removedTasks.has($2.taskId))
-              lastDeleted := Some({projectId: pid, removedTasks: removedTasks, removedComments: removedComments})
+              lastDeletion := Some({projectId: pid, tasks: removedTasks, comments: removedComments})
               tasks := tasks.filter($1 != tid && $2.parentTaskId != Some(tid))
               comments := comments.filter(tasks.has($2.taskId))
               emit saveTasks(tasks)
@@ -518,20 +517,16 @@ reducer deleteTask
           | None -> ()
 
 reducer undoDeleteTask
-    on=ui.click(UndoBtn)
-    do= match lastDeleted with
+    on=ui.click(UndoDeleteBtn)
+    do= match lastDeletion with
           | Some(d) -> {
-              tasks := tasks.merge(d.removedTasks)
-              comments := comments.merge(d.removedComments)
-              lastDeleted := None
+              tasks := tasks.merge(d.tasks)
+              comments := comments.merge(d.comments)
+              lastDeletion := None
               emit saveTasks(tasks)
               emit saveComments(comments)
             }
           | None -> ()
-
-reducer toggleShowArchived
-    on=ui.click(ShowArchivedBtn)
-    do= showArchived := !showArchived
 
 reducer moveTaskStatus
     on=ui.click(MoveBtn)
@@ -635,13 +630,13 @@ tile ProjectList = column(
     grid(
       for pid in activeProjects(projects) ProjectCard(pid) {key: pid.show}
     ) {cols: {base: 1, md: 2, lg: 3}, gap: "md"},
-    when(archivedProjects(projects).length > 0, ShowArchivedBtn),
-    when(showArchived && archivedProjects(projects).length > 0, ArchivedSection)
+    when(archivedProjects(projects).length > 0, ArchivedToggleBtn),
+    when(showArchived && archivedProjects(projects).length > 0, ArchivedList)
   ) {gap: "md"}
 
-tile ShowArchivedBtn = button(text=if showArchived then "Hide archived" else "Show archived") {variant: "ghost"}
+tile ArchivedToggleBtn = button(text=if showArchived then "Hide archived" else "Show archived") {variant: "ghost"}
 
-tile ArchivedSection = column(
+tile ArchivedList = column(
     heading("Archived") {level: 3},
     grid(
       for pid in archivedProjects(projects) ProjectCard(pid) {key: pid.show}
@@ -697,20 +692,24 @@ tile ProjectView in=Project = column(
         link("+ New task", to=newTaskPath($1.id)) {bg: "primary", color: "accentText", pad-x: "md", pad-y: "xs", radius: "md"}
       ) {gap: "sm", align: "center"}
     ) {justify: "between", align: "center", wrap: true, gap: "md"},
-    when(deletedNoticeFor(lastDeleted, $1.id), UndoNotice),
+    UndoNotice($1.id),
     FilterBar,
     text(filteredTasks(tasks, $1.id, filter).length.show + " of " + tasksForProject(tasks, $1.id).length.show + " tasks shown") {size: "sm", color: "muted"},
     if viewMode == BoardView then TaskBoardView($1.id) else TaskListView($1.id)
   ) {gap: "md", pad: "lg"}
 
-tile UndoNotice = row(
-    text("Task deleted") {weight: "bold"},
-    UndoBtn
+tile UndoNotice in=ProjectId = match lastDeletion with
+    | Some(d) -> if d.projectId == $1 then UndoBar else text("")
+    | None -> text("")
+
+tile UndoBar = row(
+    text("Task deleted"),
+    UndoDeleteBtn
   ) {gap: "sm", align: "center", pad: "sm", bg: "surface", radius: "md"}
 
-tile UndoBtn = button(text="Undo") {variant: "ghost"}
+tile UndoDeleteBtn = button(text="Undo") {variant: "ghost"}
 
-tile ViewToggleBtn =button(text=if viewMode == ListView then "Board view" else "List view") {variant: "ghost"}
+tile ViewToggleBtn = button(text=if viewMode == ListView then "Board view" else "List view") {variant: "ghost"}
 
 tile FilterBar = row(
     StatusFilterSelect,

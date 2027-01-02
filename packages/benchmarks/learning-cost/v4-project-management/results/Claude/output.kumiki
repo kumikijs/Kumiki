@@ -1,8 +1,6 @@
-# Project Management SPA (Asana / Linear style)
+# Project management tool: projects, tasks (list / board), subtasks, comments, themes.
 
-# ---------------------------------------------------------------------------
-# Types
-# ---------------------------------------------------------------------------
+# ---------- types ----------
 
 type ProjectId = nominal Text where uuid
 type TaskId    = nominal Text where uuid
@@ -14,118 +12,129 @@ type ViewMode  = ListView | BoardView
 type DueStatus = Overdue | Today | Soon | Upcoming | NoDue
 
 type Project = {id: ProjectId, name: Text, description: Text, color: Text, archived: Bool, createdAt: Time}
-
 type Task = {id: TaskId, projectId: ProjectId, title: Text, description: Text, status: Status, priority: Priority, assignee: Text, dueDate: Option(Time), tags: List(Text), parentTaskId: Option(TaskId), createdAt: Time, updatedAt: Time}
-
 type Comment = {id: CommentId, taskId: TaskId, author: Text, body: Text, createdAt: Time}
-
 type FilterState = {status: Option(Status), priority: Option(Priority), assignee: Text, search: Text}
 
-type ProjectDraft = {name: Text, description: Text, color: Text}
+# ---------- themes ----------
 
-type TaskDraft = {title: Text, description: Text, priority: Priority, assignee: Text, tags: Text, dueDate: Text}
+theme Light = {
+    colors: {
+        bg: "#ffffff", fg: "#1a1a1a", muted: "#666666", primary: "#0060d0",
+        success: "#0a7c2f", warning: "#8a6000", danger: "#c4222a",
+        surface: "#f7f7f7", border: "#e0e0e0"
+    },
+    spacing: {xs: "4px", sm: "8px", md: "16px", lg: "24px", xl: "40px"},
+    typography: {
+        family: "system-ui, sans-serif",
+        size: {sm: "14px", md: "16px", lg: "20px", xl: "28px"}
+    }
+}
 
-type BoardCol = {projectId: ProjectId, status: Status}
+theme Dark = {
+    colors: {
+        bg: "#121212", fg: "#eeeeee", muted: "#a0a0a0", primary: "#6ab0ff",
+        success: "#5fd080", warning: "#e0b040", danger: "#ff7078",
+        surface: "#1e1e1e", border: "#383838"
+    },
+    spacing: {xs: "4px", sm: "8px", md: "16px", lg: "24px", xl: "40px"},
+    typography: {
+        family: "system-ui, sans-serif",
+        size: {sm: "14px", md: "16px", lg: "20px", xl: "28px"}
+    }
+}
 
-type TagRef = {taskId: TaskId, tag: Text}
+# ---------- state ----------
 
-# ---------------------------------------------------------------------------
-# Slots
-# ---------------------------------------------------------------------------
+slot projects  : Map(ProjectId, Project) = {}
+slot tasks     : Map(TaskId, Task)       = {}
+slot comments  : Map(CommentId, Comment) = {}
+slot viewMode  : ViewMode                = ListView
+slot filter    : FilterState             = {status: None, priority: None, assignee: "", search: ""}
+slot themeName : Text                    = "Light"
+slot draftProject : {name: Text, description: Text, color: Text} = {name: "", description: "", color: "#0060d0"}
+slot draftTask : {title: Text, description: Text, priority: Priority, assignee: Text, tags: Text, dueDate: Text} = {title: "", description: "", priority: Med, assignee: "", tags: "", dueDate: ""}
+slot commentDraft : Text = ""
+slot tagDraft     : Text = ""
+slot ready        : Bool = false
+slot loadError    : Text = ""
 
-slot projects     : Map(ProjectId, Project) = {}
-slot tasks        : Map(TaskId, Task)       = {}
-slot comments     : Map(CommentId, Comment) = {}
-slot viewMode     : ViewMode                = ListView
-slot filter       : FilterState             = {status: None, priority: None, assignee: "", search: ""}
-slot themeName    : Text                    = "Light"
-slot draftProject : ProjectDraft            = {name: "", description: "", color: "#4f46e5"}
-slot draftTask    : TaskDraft               = {title: "", description: "", priority: Med, assignee: "", tags: "", dueDate: ""}
-slot commentDraft : Text                    = ""
-slot tagDraft     : Text                    = ""
-slot ready        : Bool                    = false
-slot storageError : Option(Text)            = None
-
-# ---------------------------------------------------------------------------
-# Effects (persistence)
-# ---------------------------------------------------------------------------
-
-effect saveProjects cap=storage.write
-                    in=Map(ProjectId, Project)
-                    out=Result(Unit, Text)
-                    policy=debounce(300ms)
-                    map-request={key: "pm.projects", value: $1}
-
-effect saveTasks    cap=storage.write
-                    in=Map(TaskId, Task)
-                    out=Result(Unit, Text)
-                    policy=debounce(300ms)
-                    map-request={key: "pm.tasks", value: $1}
-
-effect saveComments cap=storage.write
-                    in=Map(CommentId, Comment)
-                    out=Result(Unit, Text)
-                    policy=debounce(300ms)
-                    map-request={key: "pm.comments", value: $1}
+# ---------- effects ----------
 
 effect loadProjects cap=storage.read
                     in=Unit
                     out=Result(Option(Map(ProjectId, Project)), Text)
                     policy=once
-                    map-request={key: "pm.projects", decode: Decoder.Json(Map(ProjectId, Project))}
+                    map-request={key: "projects", decode: Decoder.Json(Map(ProjectId, Project))}
 
-effect loadTasks    cap=storage.read
-                    in=Unit
-                    out=Result(Option(Map(TaskId, Task)), Text)
-                    policy=once
-                    map-request={key: "pm.tasks", decode: Decoder.Json(Map(TaskId, Task))}
+effect loadTasks cap=storage.read
+                 in=Unit
+                 out=Result(Option(Map(TaskId, Task)), Text)
+                 policy=once
+                 map-request={key: "tasks", decode: Decoder.Json(Map(TaskId, Task))}
 
 effect loadComments cap=storage.read
                     in=Unit
                     out=Result(Option(Map(CommentId, Comment)), Text)
                     policy=once
-                    map-request={key: "pm.comments", decode: Decoder.Json(Map(CommentId, Comment))}
+                    map-request={key: "comments", decode: Decoder.Json(Map(CommentId, Comment))}
 
-# ---------------------------------------------------------------------------
-# Pure functions
-# ---------------------------------------------------------------------------
+effect saveProjects cap=storage.write
+                    in=Map(ProjectId, Project)
+                    out=Result(Unit, Text)
+                    policy=debounce(300ms)
+                    map-request={key: "projects", value: $1}
+
+effect saveTasks cap=storage.write
+                 in=Map(TaskId, Task)
+                 out=Result(Unit, Text)
+                 policy=debounce(300ms)
+                 map-request={key: "tasks", value: $1}
+
+effect saveComments cap=storage.write
+                    in=Map(CommentId, Comment)
+                    out=Result(Unit, Text)
+                    policy=debounce(300ms)
+                    map-request={key: "comments", value: $1}
+
+# ---------- pure functions ----------
 
 fn tasksForProject(ts: Map(TaskId, Task), pid: ProjectId) -> List(TaskId)
-   = ts.entries.filter($2.projectId == pid).sort-by($2.updatedAt).reverse.map($1)
+   = ts.filter($2.projectId == pid).entries.sort-by($2.updatedAt).map($1).reverse
 
-fn subtasksFor(ts: Map(TaskId, Task), parentId: TaskId) -> List(TaskId)
-   = ts.entries.filter($2.parentTaskId == Some(parentId)).sort-by($2.createdAt).map($1)
+fn subtasksFor(ts: Map(TaskId, Task), parent: TaskId) -> List(TaskId)
+   = ts.filter($2.parentTaskId == Some(parent)).entries.sort-by($2.createdAt).map($1)
 
-fn statusMatches(s: Status, fs: Option(Status)) -> Bool
-   = match fs with
+fn statusMatches(s: Status, wanted: Option(Status)) -> Bool
+   = match wanted with
        | None    -> true
-       | Some(x) -> x == s
+       | Some(w) -> s == w
 
-fn priorityMatches(p: Priority, fp: Option(Priority)) -> Bool
-   = match fp with
+fn priorityMatches(p: Priority, wanted: Option(Priority)) -> Bool
+   = match wanted with
        | None    -> true
-       | Some(x) -> x == p
+       | Some(w) -> p == w
 
 fn matchesFilter(t: Task, f: FilterState) -> Bool
    = statusMatches(t.status, f.status)
      && priorityMatches(t.priority, f.priority)
-     && t.assignee.lower.contains(f.assignee.trim.lower)
-     && t.title.lower.contains(f.search.trim.lower)
+     && t.assignee.lower.contains(f.assignee.lower)
+     && t.title.lower.contains(f.search.lower)
 
 fn filteredTasks(ts: Map(TaskId, Task), pid: ProjectId, f: FilterState) -> List(TaskId)
-   = ts.entries.filter($2.projectId == pid && matchesFilter($2, f)).sort-by($2.updatedAt).reverse.map($1)
+   = tasksForProject(ts, pid).filter(matchesFilter(ts[$1], f))
 
 fn tasksByStatus(ts: Map(TaskId, Task), pid: ProjectId, f: FilterState, s: Status) -> List(TaskId)
-   = ts.entries.filter($2.projectId == pid && $2.status == s && matchesFilter($2, f)).sort-by($2.updatedAt).reverse.map($1)
+   = filteredTasks(ts, pid, f).filter(ts[$1].status == s)
 
 fn commentsForTask(cs: Map(CommentId, Comment), tid: TaskId) -> List(CommentId)
-   = cs.entries.filter($2.taskId == tid).sort-by($2.createdAt).map($1)
+   = cs.filter($2.taskId == tid).entries.sort-by($2.createdAt).map($1)
 
 fn sortedProjects(ps: Map(ProjectId, Project)) -> List(ProjectId)
-   = ps.entries.sort-by($2.createdAt).reverse.map($1)
+   = ps.entries.sort-by($2.createdAt).map($1)
 
 fn activeCount(ts: Map(TaskId, Task), pid: ProjectId) -> Int
-   = ts.filter($2.projectId == pid && $2.status != Done).size
+   = tasksForProject(ts, pid).filter(ts[$1].status != Done).length
 
 fn statusLabel(s: Status) -> Text
    = match s with
@@ -141,6 +150,13 @@ fn statusColor(s: Status) -> Text
        | Review     -> "warning"
        | Done       -> "success"
 
+fn nextStatus(s: Status) -> Status
+   = match s with
+       | Backlog    -> InProgress
+       | InProgress -> Review
+       | Review     -> Done
+       | Done       -> Done
+
 fn priorityLabel(p: Priority) -> Text
    = match p with
        | Low      -> "Low"
@@ -155,170 +171,103 @@ fn priorityColor(p: Priority) -> Text
        | High     -> "warning"
        | Critical -> "danger"
 
-fn nextStatus(s: Status) -> Status
-   = match s with
-       | Backlog    -> InProgress
-       | InProgress -> Review
-       | Review     -> Done
-       | Done       -> Done
-
-fn statusOptions() -> List({label: Text, value: Status})
-   = [{label: "Backlog", value: Backlog},
-      {label: "In Progress", value: InProgress},
-      {label: "Review", value: Review},
-      {label: "Done", value: Done}]
-
-fn priorityOptions() -> List({label: Text, value: Priority})
-   = [{label: "Low", value: Low},
-      {label: "Med", value: Med},
-      {label: "High", value: High},
-      {label: "Critical", value: Critical}]
-
-fn statusFilterOptions() -> List({label: Text, value: Option(Status)})
-   = [{label: "All", value: None},
-      {label: "Backlog", value: Some(Backlog)},
-      {label: "In Progress", value: Some(InProgress)},
-      {label: "Review", value: Some(Review)},
-      {label: "Done", value: Some(Done)}]
-
-fn priorityFilterOptions() -> List({label: Text, value: Option(Priority)})
-   = [{label: "All", value: None},
-      {label: "Low", value: Some(Low)},
-      {label: "Med", value: Some(Med)},
-      {label: "High", value: Some(High)},
-      {label: "Critical", value: Some(Critical)}]
-
 fn formatDate(t: Time) -> Text = t.format("yyyy-MM-dd")
 
-fn formatDateTime(t: Time) -> Text = t.format("yyyy-MM-dd HH:mm")
+fn dueText(due: Option(Time)) -> Text
+   = match due with
+       | Some(t) -> formatDate(t)
+       | None    -> ""
 
-fn dueDateStatus(d: Option(Time)) -> DueStatus
-   = match d with
+fn dueDateStatus(due: Option(Time)) -> DueStatus
+   = match due with
        | None    -> NoDue
        | Some(t) -> if formatDate(t) == formatDate(now) then Today
                     else if t < now then Overdue
                     else if t < now.plus(Duration.d(3)) then Soon
                     else Upcoming
 
-fn dueStatusLabel(s: DueStatus) -> Text
-   = match s with
-       | Overdue  -> "Overdue"
-       | Today    -> "Today"
-       | Soon     -> "Soon"
-       | Upcoming -> "Upcoming"
-       | NoDue    -> "No due date"
-
-fn dueStatusColor(s: DueStatus) -> Text
-   = match s with
-       | Overdue  -> "danger"
-       | Today    -> "warning"
-       | Soon     -> "warning"
-       | Upcoming -> "muted"
-       | NoDue    -> "muted"
-
-fn dueDateText(d: Option(Time)) -> Text
-   = match d with
-       | Some(t) -> formatDate(t)
-       | None    -> ""
-
 fn parseTags(raw: Text) -> List(Text)
    = raw.split(",").map($1.trim).filter($1 != "").unique
 
-fn assigneeLabel(a: Text) -> Text
-   = if a.trim == "" then "Unassigned" else a
-
-fn descriptionLabel(d: Text) -> Text
-   = if d.trim == "" then "No description" else d
-
 fn routeProjectId(r: Route) -> Option(ProjectId)
-   = ProjectId.parse(r.params.get-or("id", ""))
+   = match r.params.get("id") with
+       | Some(s) -> ProjectId.parse(s)
+       | None    -> None
 
 fn routeTaskId(r: Route) -> Option(TaskId)
-   = TaskId.parse(r.params.get-or("taskId", ""))
+   = match r.params.get("taskId") with
+       | Some(s) -> TaskId.parse(s)
+       | None    -> None
 
 fn routeParentId(r: Route) -> Option(TaskId)
-   = TaskId.parse(r.query.get-or("parent", ""))
+   = match r.query.get("parent") with
+       | Some(s) -> TaskId.parse(s)
+       | None    -> None
 
 fn currentProject(r: Route, ps: Map(ProjectId, Project)) -> Option(Project)
-   = routeProjectId(r).flat-map(ps.get($1))
+   = match routeProjectId(r) with
+       | Some(pid) -> ps.get(pid)
+       | None      -> None
 
-fn currentTask(r: Route, ts: Map(TaskId, Task)) -> Option(Task)
-   = routeTaskId(r).flat-map(ts.get($1))
+fn validParent(ts: Map(TaskId, Task), wanted: Option(TaskId)) -> Option(TaskId)
+   = match wanted with
+       | Some(tid) -> if ts.has(tid) then Some(tid) else None
+       | None      -> None
 
-fn taskTitleOf(ts: Map(TaskId, Task), p: Option(TaskId)) -> Text
-   = match p.flat-map(ts.get($1)) with
-       | Some(t) -> t.title
-       | None    -> "(deleted task)"
-
-fn projectPath(pid: ProjectId) -> Text = "/projects/" + pid
-
-fn taskPath(t: Task) -> Text = "/projects/" + t.projectId + "/tasks/" + t.id
-
-# ---------------------------------------------------------------------------
-# Lifecycle reducers
-# ---------------------------------------------------------------------------
+# ---------- lifecycle reducers ----------
 
 reducer loadAll
     on=app.start
     do= emit loadProjects()
-        emit loadTasks()
-        emit loadComments()
 
 reducer projectsLoaded
-    on=loadProjects.ok($m, _)
-    do= projects := $m.get-or({}).merge(projects)
+    on=loadProjects.ok($saved, _)
+    do= projects := $saved.get-or({})
+        emit loadTasks()
 
 reducer tasksLoaded
-    on=loadTasks.ok($m, _)
-    do= tasks := $m.get-or({}).merge(tasks)
+    on=loadTasks.ok($saved, _)
+    do= tasks := $saved.get-or({})
+        emit loadComments()
 
 reducer commentsLoaded
-    on=loadComments.ok($m, _)
-    do= comments := $m.get-or({}).merge(comments)
+    on=loadComments.ok($saved, _)
+    do= comments := $saved.get-or({})
         ready := true
 
-reducer projectsLoadFailed
-    on=loadProjects.err($e, _)
-    do= storageError := Some($e)
+reducer projectsUnread on=loadProjects.err($why, _) do= loadError := $why
+reducer tasksUnread    on=loadTasks.err($why, _)    do= loadError := $why
+reducer commentsUnread on=loadComments.err($why, _) do= loadError := $why
 
-reducer tasksLoadFailed
-    on=loadTasks.err($e, _)
-    do= storageError := Some($e)
-
-reducer commentsLoadFailed
-    on=loadComments.err($e, _)
-    do= storageError := Some($e)
-        ready := true
-
-reducer projectsSaveFailed
-    on=saveProjects.err($e, _)
-    do= storageError := Some($e)
-
-reducer tasksSaveFailed
-    on=saveTasks.err($e, _)
-    do= storageError := Some($e)
-
-reducer commentsSaveFailed
-    on=saveComments.err($e, _)
-    do= storageError := Some($e)
+reducer startAnyway
+    on=ui.click(StartAnywayBtn)
+    do= ready := true
+        loadError := ""
 
 reducer toggleTheme
-    on=ui.click(ThemeToggleBtn)
+    on=ui.click(ThemeBtn)
     do= themeName := if themeName == "Light" then "Dark" else "Light"
 
-# ---------------------------------------------------------------------------
-# Project reducers
-# ---------------------------------------------------------------------------
+reducer resetTaskDraft
+    on=route.enter("/projects/:id/new-task")
+    do= draftTask := {title: "", description: "", priority: Med, assignee: "", tags: "", dueDate: ""}
+
+reducer resetDetailDrafts
+    on=route.enter("/projects/:id/tasks/:taskId")
+    do= tagDraft := ""
+        commentDraft := ""
+
+# ---------- project reducers ----------
 
 reducer createProject
     on=ui.submit(ProjectForm)
     do= let name = draftProject.name.trim
         if name != "" then {
-            let pid = ProjectId.fresh()
-            projects[pid] := {id: pid, name: name, description: draftProject.description.trim, color: draftProject.color, archived: false, createdAt: now}
-            draftProject := {name: "", description: "", color: "#4f46e5"}
-            emit saveProjects(projects)
-            emit navigate({path: "/projects/" + pid, params: {}})
+          let pid = ProjectId.fresh()
+          projects[pid] := {id: pid, name: name, description: draftProject.description, color: draftProject.color, archived: false, createdAt: now}
+          draftProject := {name: "", description: "", color: "#0060d0"}
+          emit saveProjects(projects)
+          emit navigate({path: "/projects/{id}", params: {"id": pid.show}})
         }
 
 reducer archiveProject
@@ -334,613 +283,510 @@ reducer unarchiveProject
 reducer deleteProject
     on=ui.click(DeleteProjectBtn)
     do= let pid = $el.projectId
-        projects := projects.remove(pid)
+        let doomed = tasks.filter($2.projectId == pid).keys
+        comments := comments.filter(!doomed.contains($2.taskId))
         tasks := tasks.filter($2.projectId != pid)
-        comments := comments.filter(tasks.has($2.taskId))
+        projects := projects.remove(pid)
         emit saveProjects(projects)
         emit saveTasks(tasks)
         emit saveComments(comments)
 
-# ---------------------------------------------------------------------------
-# Navigation reducers
-# ---------------------------------------------------------------------------
+# ---------- task reducers ----------
 
 reducer openNewTask
     on=ui.click(NewTaskBtn)
-    do= draftTask := {title: "", description: "", priority: Med, assignee: "", tags: "", dueDate: ""}
-        emit navigate({path: "/projects/" + $el.projectId + "/new-task", params: {}})
+    do= emit navigate({path: "/projects/{id}/new-task", params: {"id": $el.projectId.show}})
 
 reducer openNewSubtask
     on=ui.click(AddSubtaskBtn)
-    do= draftTask := {title: "", description: "", priority: Med, assignee: "", tags: "", dueDate: ""}
-        emit navigate({path: "/projects/" + $el.projectId + "/new-task", params: {}, query: {"parent": $el.taskId}})
+    do= emit navigate({path: "/projects/{id}/new-task", params: {"id": $el.projectId.show}, query: {"parent": $el.taskId.show}})
 
 reducer cancelNewTask
-    on=ui.click(CancelTaskBtn)
-    do= draftTask := {title: "", description: "", priority: Med, assignee: "", tags: "", dueDate: ""}
-        emit navigate({path: "/projects/" + route.params.get-or("id", ""), params: {}})
+    on=ui.click(CancelBtn)
+    do= emit navigate({path: "/projects/{id}", params: {"id": $el.projectId.show}})
 
 reducer backToProject
     on=ui.click(BackBtn)
-    do= commentDraft := ""
-        tagDraft := ""
-        emit navigate({path: "/projects/" + $el.projectId, params: {}})
-
-# ---------------------------------------------------------------------------
-# Task reducers
-# ---------------------------------------------------------------------------
+    do= emit navigate({path: "/projects/{id}", params: {"id": $el.projectId.show}})
 
 reducer createTask
-    on=ui.submit(TaskForm)
+    on=ui.submit(NewTaskForm)
     do= let title = draftTask.title.trim
-        let pidOpt = routeProjectId(route)
-        if title != "" && pidOpt.is-some then {
-            let pid = pidOpt.get
-            let tid = TaskId.fresh()
-            let parentOpt = routeParentId(route)
-            tasks[tid] := {id: tid, projectId: pid, title: title, description: draftTask.description, status: Backlog, priority: draftTask.priority, assignee: draftTask.assignee.trim, dueDate: Time.parse(draftTask.dueDate), tags: parseTags(draftTask.tags), parentTaskId: parentOpt, createdAt: now, updatedAt: now}
-            draftTask := {title: "", description: "", priority: Med, assignee: "", tags: "", dueDate: ""}
-            emit saveTasks(tasks)
-            emit navigate({path: "/projects/" + pid + "/tasks/" + tid, params: {}})
-        }
+        match routeProjectId(route) with
+        | Some(pid) -> {
+            if title != "" && projects.has(pid) then {
+              let tid = TaskId.fresh()
+              tasks[tid] := {id: tid, projectId: pid, title: title, description: draftTask.description, status: Backlog, priority: draftTask.priority, assignee: draftTask.assignee.trim, dueDate: Time.parse(draftTask.dueDate), tags: parseTags(draftTask.tags), parentTaskId: validParent(tasks, routeParentId(route)), createdAt: now, updatedAt: now}
+              draftTask := {title: "", description: "", priority: Med, assignee: "", tags: "", dueDate: ""}
+              emit saveTasks(tasks)
+              emit navigate({path: "/projects/{pid}/tasks/{tid}", params: {"pid": pid.show, "tid": tid.show}})
+            }
+          }
 
 reducer updateTaskStatus
-    on=ui.change(StatusSelect)
+    on=ui.change(DetailStatus)
     do= tasks[$el.taskId].status := $event.value
         tasks[$el.taskId].updatedAt := now
         emit saveTasks(tasks)
 
 reducer updateTaskPriority
-    on=ui.change(PrioritySelect)
+    on=ui.change(DetailPriority)
     do= tasks[$el.taskId].priority := $event.value
         tasks[$el.taskId].updatedAt := now
         emit saveTasks(tasks)
 
 reducer updateTaskAssignee
-    on=ui.change(AssigneeEdit)
+    on=ui.change(DetailAssignee)
     do= tasks[$el.taskId].assignee := $event.value.trim
         tasks[$el.taskId].updatedAt := now
         emit saveTasks(tasks)
 
 reducer updateTaskDueDate
-    on=ui.change(DueEdit)
+    on=ui.change(DetailDue)
     do= tasks[$el.taskId].dueDate := Time.parse($event.value)
         tasks[$el.taskId].updatedAt := now
         emit saveTasks(tasks)
 
 reducer updateTaskTitle
-    on=ui.change(TitleEdit)
-    do= let v = $event.value.trim
-        if v != "" then {
-            tasks[$el.taskId].title := v
-            tasks[$el.taskId].updatedAt := now
-            emit saveTasks(tasks)
+    on=ui.change(DetailTitle)
+    do= let title = $event.value.trim
+        if title != "" then {
+          tasks[$el.taskId].title := title
+          tasks[$el.taskId].updatedAt := now
+          emit saveTasks(tasks)
         }
 
 reducer updateTaskDescription
-    on=ui.change(DescriptionEdit)
+    on=ui.change(DetailDescription)
     do= tasks[$el.taskId].description := $event.value
         tasks[$el.taskId].updatedAt := now
         emit saveTasks(tasks)
 
 reducer addTaskTag
-    on=ui.click(AddTagBtn)
-    do= let tag = tagDraft.trim
-        if tag != "" then {
-            tasks[$el.taskId].tags := tasks[$el.taskId].tags.filter($1 != tag).push(tag)
-            tasks[$el.taskId].updatedAt := now
-            tagDraft := ""
-            emit saveTasks(tasks)
-        }
+    on=ui.submit(TagForm)
+    do= let added = parseTags(tagDraft)
+        match routeTaskId(route) with
+        | Some(tid) -> {
+            if tasks.has(tid) && !added.is-empty then {
+              tasks[tid].tags := tasks[tid].tags.concat(added).unique
+              tasks[tid].updatedAt := now
+              tagDraft := ""
+              emit saveTasks(tasks)
+            }
+          }
 
 reducer removeTaskTag
     on=ui.click(RemoveTagBtn)
-    do= let tag = $el.tag
-        tasks[$el.taskId].tags := tasks[$el.taskId].tags.filter($1 != tag)
-        tasks[$el.taskId].updatedAt := now
-        emit saveTasks(tasks)
+    do= let tid = $el.taskId
+        let gone = $el.tagName
+        if tasks.has(tid) then {
+          tasks[tid].tags := tasks[tid].tags.filter($1 != gone)
+          tasks[tid].updatedAt := now
+          emit saveTasks(tasks)
+        }
 
 reducer deleteTask
     on=ui.click(DeleteTaskBtn)
     do= let tid = $el.taskId
-        tasks := tasks.remove(tid)
+        let pid = $el.projectId
         comments := comments.filter($2.taskId != tid)
-        commentDraft := ""
-        tagDraft := ""
+        tasks := tasks.remove(tid).map(if $2.parentTaskId == Some(tid) then $2.copy(parentTaskId=None) else $2)
         emit saveTasks(tasks)
         emit saveComments(comments)
-        emit navigate({path: "/projects/" + $el.projectId, params: {}})
+        emit navigate({path: "/projects/{id}", params: {"id": pid.show}})
 
 reducer moveTaskStatus
     on=ui.click(AdvanceBtn)
-    do= tasks[$el.taskId].status := nextStatus(tasks[$el.taskId].status)
-        tasks[$el.taskId].updatedAt := now
-        emit saveTasks(tasks)
+    do= let tid = $el.taskId
+        if tasks.has(tid) then {
+          tasks[tid].status := nextStatus(tasks[tid].status)
+          tasks[tid].updatedAt := now
+          emit saveTasks(tasks)
+        }
 
-# ---------------------------------------------------------------------------
-# Comment reducers
-# ---------------------------------------------------------------------------
+# ---------- comment reducers ----------
 
 reducer addComment
-    on=ui.click(AddCommentBtn)
+    on=ui.submit(CommentForm)
     do= let body = commentDraft.trim
-        if body != "" then {
-            let cid = CommentId.fresh()
-            comments[cid] := {id: cid, taskId: $el.taskId, author: "Me", body: body, createdAt: now}
-            commentDraft := ""
-            emit saveComments(comments)
-        }
+        match routeTaskId(route) with
+        | Some(tid) -> {
+            if body != "" && tasks.has(tid) then {
+              let cid = CommentId.fresh()
+              comments[cid] := {id: cid, taskId: tid, author: "Me", body: body, createdAt: now}
+              commentDraft := ""
+              emit saveComments(comments)
+            }
+          }
 
 reducer deleteComment
     on=ui.click(DeleteCommentBtn)
     do= comments := comments.remove($el.commentId)
         emit saveComments(comments)
 
-# ---------------------------------------------------------------------------
-# UI state reducers
-# ---------------------------------------------------------------------------
+# ---------- UI state reducers ----------
 
-reducer setFilterStatus
-    on=ui.change(FilterStatusSelect)
-    do= filter.status := $event.value
-
-reducer setFilterPriority
-    on=ui.change(FilterPrioritySelect)
-    do= filter.priority := $event.value
-
-reducer setFilterAssignee
-    on=ui.input(FilterAssigneeInput)
-    do= filter.assignee := $event.value
-
-reducer setSearch
-    on=ui.input(FilterSearchInput)
-    do= filter.search := $event.value
+reducer setFilterStatus   on=ui.change(FilterStatus)  do= filter.status := $event.value
+reducer setFilterPriority on=ui.change(FilterPrio)    do= filter.priority := $event.value
+reducer setFilterAssignee on=ui.input(FilterAssignee) do= filter.assignee := $event.value
+reducer setSearch         on=ui.input(FilterSearch)   do= filter.search := $event.value
 
 reducer clearFilter
     on=ui.click(ClearFilterBtn)
     do= filter := {status: None, priority: None, assignee: "", search: ""}
 
 reducer setViewMode
-    on=ui.click(ViewToggleBtn)
+    on=ui.click(ViewToggle)
     do= viewMode := if viewMode == ListView then BoardView else ListView
 
-# ---------------------------------------------------------------------------
-# Small control tiles (event sources)
-# ---------------------------------------------------------------------------
+# ---------- shared tiles ----------
 
-tile ThemeToggleBtn = button(text=if themeName == "Light" then "Switch to Dark" else "Switch to Light")
+tile AppHeader = row(
+    link("Projects", to="/"),
+    link("Settings", to="/settings")
+) {gap: "md"}
+
+tile StartAnywayBtn = button(text="Continue without saved data", type="button")
+
+tile LoadingView = column(
+    when(loadError == "", text("Loading...") {color: "muted"}),
+    when(loadError != "", text("Saved data could not be read: " + loadError) {color: "danger"}),
+    when(loadError != "", StartAnywayBtn))
+
+tile MissingView = column(
+    text("Not found"),
+    link("Back to projects", to="/"))
+
+# ---------- projects page ----------
+
+tile ProjectForm = form(
+    column(
+        label(text="Name") {for: "project-name"},
+        input(bind=draftProject.name, placeholder="Project name") {id: "project-name"},
+        label(text="Description") {for: "project-description"},
+        textarea(bind=draftProject.description, placeholder="Description") {id: "project-description"},
+        label(text="Color") {for: "project-color"},
+        input(bind=draftProject.color, type="color") {id: "project-color"},
+        button(text="Create project", type="submit")
+    ) {gap: "sm"}
+)
 
 tile ArchiveBtn in=ProjectId = button(text="Archive") {projectId: $1}
-
 tile UnarchiveBtn in=ProjectId = button(text="Unarchive") {projectId: $1}
+tile DeleteProjectBtn in=ProjectId = button(text="Delete project") {projectId: $1}
 
-tile DeleteProjectBtn in=ProjectId = button(text="Delete project") {projectId: $1, variant: "danger"}
+tile ProjectCard in=ProjectId = card(
+    column(
+        row(
+            box(text("")) {bg: projects[$1].color, w: 12, h: 12},
+            link(projects[$1].name, to="/projects/{id}", params={"id": $1.show}),
+            when(projects[$1].archived, text("Archived") {color: "muted"})
+        ) {gap: "sm", align: "center"},
+        text(projects[$1].description),
+        text("Active tasks: " + activeCount(tasks, $1).show) {color: "muted"},
+        row(
+            if projects[$1].archived then UnarchiveBtn($1) else ArchiveBtn($1),
+            DeleteProjectBtn($1)
+        ) {gap: "sm"}
+    ) {gap: "sm"}
+)
 
-tile NewTaskBtn in=ProjectId = button(text="New task") {projectId: $1, bg: "primary", color: "bg"}
+tile ProjectCards = column(
+    when(projects.is-empty, text("No projects") {color: "muted"}),
+    column(for pid in sortedProjects(projects) ProjectCard(pid) {key: pid.show}) {gap: "sm"}
+)
 
-tile ViewToggleBtn = button(text=if viewMode == ListView then "Board view" else "List view")
+tile ProjectsBody = column(ProjectForm, ProjectCards) {gap: "lg"}
 
-tile FilterStatusSelect = select(value=filter.status, options=statusFilterOptions()) {id: "filter-status"}
+tile ProjectsPage = page(
+    AppHeader,
+    heading("Projects"),
+    if ready then ProjectsBody else LoadingView
+)
 
-tile FilterPrioritySelect = select(value=filter.priority, options=priorityFilterOptions()) {id: "filter-priority"}
+# ---------- task summaries ----------
 
-tile FilterAssigneeInput = input(value=filter.assignee, placeholder="Assignee") {id: "filter-assignee"}
+tile TaskSummary in=TaskId = column(
+    link(tasks[$1].title, to="/projects/{pid}/tasks/{tid}", params={"pid": tasks[$1].projectId.show, "tid": $1.show}),
+    row(
+        text(statusLabel(tasks[$1].status)) {color: statusColor(tasks[$1].status)},
+        text(priorityLabel(tasks[$1].priority)) {color: priorityColor(tasks[$1].priority)}
+    ) {gap: "sm"},
+    when(tasks[$1].assignee != "", text("Assignee: " + tasks[$1].assignee)),
+    when(tasks[$1].dueDate.is-some, text("Due: " + dueText(tasks[$1].dueDate) + " (" + dueDateStatus(tasks[$1].dueDate).show + ")")),
+    row(for tg in tasks[$1].tags text(tg) {color: "muted"}) {gap: "xs"}
+) {gap: "xs"}
 
-tile FilterSearchInput = input(value=filter.search, placeholder="Search titles") {id: "filter-search"}
-
-tile ClearFilterBtn = button(text="Clear filters")
+tile TaskCard in=TaskId = card(TaskSummary($1))
 
 tile AdvanceBtn in=TaskId = button(text="Advance") {taskId: $1}
 
-tile CancelTaskBtn = button(text="Cancel", type="button")
+tile BoardCard in=TaskId = card(
+    column(TaskSummary($1), AdvanceBtn($1)) {gap: "sm"}
+)
 
-tile BackBtn in=ProjectId = button(text="Back") {projectId: $1}
+# ---------- project page ----------
 
-tile DeleteTaskBtn in=Task = button(text="Delete task") {taskId: $1.id, projectId: $1.projectId, variant: "danger"}
+tile NewTaskBtn in=ProjectId = button(text="New task") {projectId: $1}
 
-tile AddSubtaskBtn in=Task = button(text="Add subtask") {taskId: $1.id, projectId: $1.projectId}
+tile ViewToggle = button(text=if viewMode == ListView then "Board view" else "List view")
 
-tile TitleEdit in=Task = input(value=$1.title) {id: "detail-title", taskId: $1.id}
+tile FilterStatus = select(
+    value=filter.status,
+    options=[
+        {label: "All", value: None},
+        {label: "Backlog", value: Some(Backlog)},
+        {label: "In Progress", value: Some(InProgress)},
+        {label: "Review", value: Some(Review)},
+        {label: "Done", value: Some(Done)}
+    ]
+) {id: "filter-status", aria-label: "Filter by status"}
 
-tile DescriptionEdit in=Task = textarea(value=$1.description) {id: "detail-description", taskId: $1.id, rows: 3}
+tile FilterPrio = select(
+    value=filter.priority,
+    options=[
+        {label: "All", value: None},
+        {label: "Low", value: Some(Low)},
+        {label: "Med", value: Some(Med)},
+        {label: "High", value: Some(High)},
+        {label: "Critical", value: Some(Critical)}
+    ]
+) {id: "filter-priority", aria-label: "Filter by priority"}
 
-tile StatusSelect in=Task = select(value=$1.status, options=statusOptions()) {id: "detail-status", taskId: $1.id}
+tile FilterAssignee = input(value=filter.assignee, placeholder="Assignee") {id: "filter-assignee", aria-label: "Filter by assignee"}
 
-tile PrioritySelect in=Task = select(value=$1.priority, options=priorityOptions()) {id: "detail-priority", taskId: $1.id}
+tile FilterSearch = input(value=filter.search, placeholder="Search titles") {id: "filter-search", aria-label: "Search titles"}
 
-tile AssigneeEdit in=Task = input(value=$1.assignee, placeholder="Assignee") {id: "detail-assignee", taskId: $1.id}
+tile ClearFilterBtn = button(text="Clear filters")
 
-tile DueEdit in=Task = input(value=dueDateText($1.dueDate), type="date") {id: "detail-due", taskId: $1.id}
+tile FilterBar = row(FilterStatus, FilterPrio, FilterAssignee, FilterSearch, ClearFilterBtn) {gap: "sm", wrap: true}
 
-tile TagInput = input(bind=tagDraft, placeholder="New tag") {id: "tag-input"}
+tile TaskList in=ProjectId = column(
+    for tid in filteredTasks(tasks, $1, filter) TaskCard(tid) {key: tid.show}
+) {gap: "sm"}
 
-tile AddTagBtn in=TaskId = button(text="Add tag") {taskId: $1}
+tile BoardColumn in={projectId: ProjectId, status: Status} = column(
+    heading(statusLabel($1.status), level=3),
+    column(for tid in tasksByStatus(tasks, $1.projectId, filter, $1.status) BoardCard(tid) {key: tid.show}) {gap: "sm"}
+) {gap: "sm"}
 
-tile RemoveTagBtn in=TagRef = button(text="Remove tag") {taskId: $1.taskId, tag: $1.tag}
+tile Board in=ProjectId = grid(
+    BoardColumn({projectId: $1, status: Backlog}),
+    BoardColumn({projectId: $1, status: InProgress}),
+    BoardColumn({projectId: $1, status: Review}),
+    BoardColumn({projectId: $1, status: Done})
+) {cols: 4, gap: "md"}
 
-tile CommentInput = input(bind=commentDraft, placeholder="Write a comment") {id: "comment-input"}
+tile ProjectView in=ProjectId = column(
+    heading(projects[$1].name),
+    row(NewTaskBtn($1), ViewToggle) {gap: "sm"},
+    FilterBar,
+    when(filteredTasks(tasks, $1, filter).is-empty, text("No tasks") {color: "muted"}),
+    if viewMode == ListView then TaskList($1) else Board($1)
+) {gap: "md"}
 
-tile AddCommentBtn in=TaskId = button(text="Add comment") {taskId: $1}
+tile ProjectGate in=ProjectId = if currentProject(route, projects).is-some then ProjectView($1) else MissingView
+
+tile ProjectRoute = match routeProjectId(route) with
+    | Some(pid) -> ProjectGate(pid)
+    | None      -> MissingView
+
+tile ProjectPage = page(
+    AppHeader,
+    if ready then ProjectRoute else LoadingView
+)
+
+# ---------- new task page ----------
+
+tile CancelBtn in=ProjectId = button(text="Cancel", type="button") {projectId: $1}
+
+tile NewTaskForm in=ProjectId = form(
+    column(
+        label(text="Title") {for: "task-title"},
+        input(bind=draftTask.title, placeholder="Title") {id: "task-title"},
+        label(text="Description") {for: "task-description"},
+        textarea(bind=draftTask.description, placeholder="Description") {id: "task-description"},
+        label(text="Priority") {for: "task-priority"},
+        select(
+            bind=draftTask.priority,
+            options=[
+                {label: "Low", value: Low},
+                {label: "Med", value: Med},
+                {label: "High", value: High},
+                {label: "Critical", value: Critical}
+            ]
+        ) {id: "task-priority"},
+        label(text="Assignee") {for: "task-assignee"},
+        input(bind=draftTask.assignee, placeholder="Assignee") {id: "task-assignee"},
+        label(text="Tags (comma-separated)") {for: "task-tags"},
+        input(bind=draftTask.tags, placeholder="ui, bug") {id: "task-tags"},
+        label(text="Due date") {for: "task-due"},
+        input(bind=draftTask.dueDate, type="date") {id: "task-due"},
+        row(
+            button(text="Create task", type="submit"),
+            CancelBtn($1)
+        ) {gap: "sm"}
+    ) {gap: "sm"}
+)
+
+tile NewTaskView in=ProjectId = column(
+    heading("New task in " + projects[$1].name),
+    when(validParent(tasks, routeParentId(route)).is-some, text("This will be a subtask") {color: "muted"}),
+    NewTaskForm($1)
+) {gap: "md"}
+
+tile NewTaskGate in=ProjectId = if projects.has($1) then NewTaskView($1) else MissingView
+
+tile NewTaskRoute = match routeProjectId(route) with
+    | Some(pid) -> NewTaskGate(pid)
+    | None      -> MissingView
+
+tile NewTaskPage = page(
+    AppHeader,
+    if ready then NewTaskRoute else LoadingView
+)
+
+# ---------- task detail page ----------
+
+tile BackBtn in=TaskId = button(text="Back") {projectId: tasks[$1].projectId}
+
+tile DetailTitle in=TaskId = input(value=tasks[$1].title) {id: "detail-title", aria-label: "Title", taskId: $1}
+
+tile DetailDescription in=TaskId = textarea(value=tasks[$1].description, placeholder="Description") {id: "detail-description", aria-label: "Description", taskId: $1}
+
+tile DetailStatus in=TaskId = select(
+    value=tasks[$1].status,
+    options=[
+        {label: "Backlog", value: Backlog},
+        {label: "In Progress", value: InProgress},
+        {label: "Review", value: Review},
+        {label: "Done", value: Done}
+    ]
+) {id: "detail-status", aria-label: "Status", taskId: $1}
+
+tile DetailPriority in=TaskId = select(
+    value=tasks[$1].priority,
+    options=[
+        {label: "Low", value: Low},
+        {label: "Med", value: Med},
+        {label: "High", value: High},
+        {label: "Critical", value: Critical}
+    ]
+) {id: "detail-priority", aria-label: "Priority", taskId: $1}
+
+tile DetailAssignee in=TaskId = input(value=tasks[$1].assignee, placeholder="Assignee") {id: "detail-assignee", aria-label: "Assignee", taskId: $1}
+
+tile DetailDue in=TaskId = input(value=dueText(tasks[$1].dueDate), type="date") {id: "detail-due", aria-label: "Due date", taskId: $1}
+
+tile RemoveTagBtn in={taskId: TaskId, tagName: Text} = button(text="Remove tag") {taskId: $1.taskId, tagName: $1.tagName}
+
+tile TagChip in={taskId: TaskId, tagName: Text} = row(
+    text($1.tagName),
+    RemoveTagBtn($1)
+) {gap: "xs", align: "center"}
+
+tile TagForm = form(
+    row(
+        input(bind=tagDraft, placeholder="New tag") {id: "tag-input", aria-label: "New tag"},
+        button(text="Add tag", type="submit")
+    ) {gap: "sm"}
+)
+
+tile TagSection in=TaskId = column(
+    heading("Tags", level=3),
+    row(for tg in tasks[$1].tags TagChip({taskId: $1, tagName: tg}) {key: tg}) {gap: "sm", wrap: true},
+    TagForm
+) {gap: "sm"}
+
+tile AddSubtaskBtn in=TaskId = button(text="Add subtask") {taskId: $1, projectId: tasks[$1].projectId}
+
+tile SubtaskLink in=TaskId = row(
+    link(tasks[$1].title, to="/projects/{pid}/tasks/{tid}", params={"pid": tasks[$1].projectId.show, "tid": $1.show}),
+    text(statusLabel(tasks[$1].status)) {color: statusColor(tasks[$1].status)}
+) {gap: "sm"}
+
+tile SubtaskSection in=TaskId = column(
+    heading("Subtasks", level=3),
+    column(for sid in subtasksFor(tasks, $1) SubtaskLink(sid) {key: sid.show}) {gap: "xs"},
+    AddSubtaskBtn($1)
+) {gap: "sm"}
 
 tile DeleteCommentBtn in=CommentId = button(text="Delete comment") {commentId: $1}
 
-# ---------------------------------------------------------------------------
-# Shared layout tiles
-# ---------------------------------------------------------------------------
+tile CommentRow in=CommentId = card(
+    column(
+        text(comments[$1].author + " - " + formatDate(comments[$1].createdAt)) {color: "muted"},
+        text(comments[$1].body),
+        DeleteCommentBtn($1)
+    ) {gap: "xs"}
+)
 
-tile NavBar = row(
-                link("Projects", to="/"),
-                link("Settings", to="/settings"),
-                when(storageError.is-some, text(storageError.get-or("")) {color: "danger"})
-              ) {gap: "md", pad: "sm", bg: "surface", radius: "md"}
+tile CommentForm = form(
+    row(
+        input(bind=commentDraft, placeholder="Write a comment") {id: "comment-input", aria-label: "Comment"},
+        button(text="Add comment", type="submit")
+    ) {gap: "sm"}
+)
 
-tile MissingProject = column(
-                        text(if ready then "Project not found" else "Loading..."),
-                        link("Back to projects", to="/")
-                      ) {gap: "sm"}
+tile CommentSection in=TaskId = column(
+    heading("Comments", level=3),
+    column(for cid in commentsForTask(comments, $1) CommentRow(cid) {key: cid.show}) {gap: "sm"},
+    CommentForm
+) {gap: "sm"}
 
-tile MissingTask = column(
-                     text(if ready then "Task not found" else "Loading..."),
-                     link("Back to projects", to="/")
-                   ) {gap: "sm"}
+tile DeleteTaskBtn in=TaskId = button(text="Delete task") {taskId: $1, projectId: tasks[$1].projectId}
 
-# ---------------------------------------------------------------------------
-# ProjectsPage
-# ---------------------------------------------------------------------------
+tile TaskView in=TaskId = column(
+    BackBtn($1),
+    heading(tasks[$1].title),
+    text(tasks[$1].description),
+    when(tasks[$1].dueDate.is-some, text("Due: " + dueText(tasks[$1].dueDate))),
+    DetailTitle($1),
+    DetailDescription($1),
+    row(DetailStatus($1), DetailPriority($1)) {gap: "sm"},
+    row(DetailAssignee($1), DetailDue($1)) {gap: "sm"},
+    TagSection($1),
+    SubtaskSection($1),
+    CommentSection($1),
+    DeleteTaskBtn($1)
+) {gap: "md"}
 
-tile ProjectForm = form(
-                     column(
-                       heading("New project") {level: 2},
-                       label("Name") {for: "project-name"},
-                       input(bind=draftProject.name, placeholder="Project name") {id: "project-name"},
-                       label("Description") {for: "project-description"},
-                       textarea(bind=draftProject.description, placeholder="Description") {id: "project-description", rows: 3},
-                       label("Color") {for: "project-color"},
-                       input(bind=draftProject.color, type="color") {id: "project-color"},
-                       button(text="Create project", type="submit") {bg: "primary", color: "bg"}
-                     ) {gap: "sm"}
-                   )
+tile TaskGate in=TaskId = if tasks.has($1) then TaskView($1) else MissingView
 
-tile ArchivedControls in=ProjectId = row(
-                                       text("Archived") {color: "muted"},
-                                       UnarchiveBtn($1)
-                                     ) {gap: "sm", align: "center"}
-
-tile ProjectCard in=Project = card(
-                                column(
-                                  row(
-                                    text("●") {style: {"color": $1.color}},
-                                    link($1.name, to=projectPath($1.id)) {weight: "bold"}
-                                  ) {gap: "sm", align: "center"},
-                                  text(descriptionLabel($1.description)) {color: "muted"},
-                                  text(activeCount(tasks, $1.id).show + " active tasks"),
-                                  row(
-                                    if $1.archived then ArchivedControls($1.id) else ArchiveBtn($1.id),
-                                    DeleteProjectBtn($1.id)
-                                  ) {gap: "sm", align: "center"}
-                                ) {gap: "sm"}
-                              ) {pad: "md", radius: "md", bg: "surface"}
-
-tile ProjectList = column(
-                     for pid in sortedProjects(projects) ProjectCard(projects[pid]) {key: pid.show},
-                     when(projects.is-empty, text("No projects") {color: "muted"})
-                   ) {gap: "md"}
-
-tile ProjectsPage = page(
-                      column(
-                        NavBar,
-                        heading("Projects") {level: 1},
-                        ProjectForm,
-                        divider(),
-                        ProjectList
-                      ) {gap: "md", pad: "lg"}
-                    ) {bg: "bg", color: "fg"}
-
-# ---------------------------------------------------------------------------
-# ProjectPage
-# ---------------------------------------------------------------------------
-
-tile FilterBar = row(
-                   FilterStatusSelect,
-                   FilterPrioritySelect,
-                   FilterAssigneeInput,
-                   FilterSearchInput,
-                   ClearFilterBtn
-                 ) {gap: "sm", wrap: true, align: "center"}
-
-tile TaskCard in=Task = card(
-                          column(
-                            link($1.title, to=taskPath($1)) {weight: "bold"},
-                            row(
-                              text(statusLabel($1.status)) {color: statusColor($1.status)},
-                              text(priorityLabel($1.priority)) {color: priorityColor($1.priority)},
-                              text(assigneeLabel($1.assignee)),
-                              text(dueDateText($1.dueDate)) {color: dueStatusColor(dueDateStatus($1.dueDate))},
-                              text(dueStatusLabel(dueDateStatus($1.dueDate))) {color: dueStatusColor(dueDateStatus($1.dueDate))}
-                            ) {gap: "md", wrap: true},
-                            row(for tag in $1.tags text(tag) {key: tag, bg: "border", pad-x: "sm", radius: "pill"}) {gap: "xs", wrap: true}
-                          ) {gap: "xs"}
-                        ) {pad: "md", radius: "md", bg: "surface"}
-
-tile TaskList in=ProjectId = column(
-                               for tid in filteredTasks(tasks, $1, filter) TaskCard(tasks[tid]) {key: tid.show},
-                               when(filteredTasks(tasks, $1, filter).is-empty, text("No tasks") {color: "muted"})
-                             ) {gap: "sm"}
-
-tile BoardCard in=Task = card(
-                           column(
-                             link($1.title, to=taskPath($1)) {weight: "bold"},
-                             row(
-                               text(statusLabel($1.status)) {color: statusColor($1.status)},
-                               text(priorityLabel($1.priority)) {color: priorityColor($1.priority)}
-                             ) {gap: "sm"},
-                             text(assigneeLabel($1.assignee)) {color: "muted"},
-                             AdvanceBtn($1.id)
-                           ) {gap: "xs"}
-                         ) {pad: "sm", radius: "md", bg: "bg"}
-
-tile BoardColumn in=BoardCol = column(
-                                 heading(statusLabel($1.status)) {level: 3},
-                                 for tid in tasksByStatus(tasks, $1.projectId, filter, $1.status) BoardCard(tasks[tid]) {key: tid.show}
-                               ) {gap: "sm", pad: "sm", bg: "surface", radius: "md"}
-
-tile TaskBoard in=ProjectId = column(
-                                when(filteredTasks(tasks, $1, filter).is-empty, text("No tasks") {color: "muted"}),
-                                grid(
-                                  BoardColumn({projectId: $1, status: Backlog}),
-                                  BoardColumn({projectId: $1, status: InProgress}),
-                                  BoardColumn({projectId: $1, status: Review}),
-                                  BoardColumn({projectId: $1, status: Done})
-                                ) {cols: 4, gap: "md"}
-                              ) {gap: "sm"}
-
-tile TaskViews in=ProjectId = column(
-                                match viewMode with
-                                  | ListView  -> TaskList($1)
-                                  | BoardView -> TaskBoard($1)
-                              )
-
-tile ProjectView in=Project = column(
-                                row(
-                                  heading($1.name) {level: 1},
-                                  when($1.archived, text("Archived") {color: "muted"})
-                                ) {gap: "md", align: "center"},
-                                text(descriptionLabel($1.description)) {color: "muted"},
-                                row(NewTaskBtn($1.id), ViewToggleBtn) {gap: "sm"},
-                                FilterBar,
-                                TaskViews($1.id)
-                              ) {gap: "md"}
-
-tile ProjectPage = page(
-                     column(
-                       NavBar,
-                       match currentProject(route, projects) with
-                         | Some(p) -> ProjectView(p)
-                         | None    -> MissingProject
-                     ) {gap: "md", pad: "lg"}
-                   ) {bg: "bg", color: "fg"}
-
-# ---------------------------------------------------------------------------
-# NewTaskPage
-# ---------------------------------------------------------------------------
-
-tile TaskForm = form(
-                  column(
-                    label("Title") {for: "task-title"},
-                    input(bind=draftTask.title, placeholder="Task title") {id: "task-title"},
-                    label("Description") {for: "task-description"},
-                    textarea(bind=draftTask.description, placeholder="Description") {id: "task-description", rows: 4},
-                    label("Priority") {for: "task-priority"},
-                    select(bind=draftTask.priority, options=priorityOptions()) {id: "task-priority"},
-                    label("Assignee") {for: "task-assignee"},
-                    input(bind=draftTask.assignee, placeholder="Assignee") {id: "task-assignee"},
-                    label("Tags (comma-separated)") {for: "task-tags"},
-                    input(bind=draftTask.tags, placeholder="design, backend") {id: "task-tags"},
-                    label("Due date") {for: "task-due"},
-                    input(bind=draftTask.dueDate, type="date") {id: "task-due"},
-                    row(
-                      button(text="Create task", type="submit") {bg: "primary", color: "bg"},
-                      CancelTaskBtn
-                    ) {gap: "sm"}
-                  ) {gap: "sm"}
-                )
-
-tile NewTaskView in=Project = column(
-                                heading("New task") {level: 1},
-                                text("Project: " + $1.name) {color: "muted"},
-                                when(routeParentId(route).is-some,
-                                  text("Subtask of: " + taskTitleOf(tasks, routeParentId(route))) {color: "muted"}),
-                                TaskForm
-                              ) {gap: "md"}
-
-tile NewTaskPage = page(
-                     column(
-                       NavBar,
-                       match currentProject(route, projects) with
-                         | Some(p) -> NewTaskView(p)
-                         | None    -> MissingProject
-                     ) {gap: "md", pad: "lg"}
-                   ) {bg: "bg", color: "fg"}
-
-# ---------------------------------------------------------------------------
-# TaskDetailPage
-# ---------------------------------------------------------------------------
-
-tile TagChip in=TagRef = row(
-                           text($1.tag),
-                           RemoveTagBtn($1)
-                         ) {gap: "xs", align: "center", pad-x: "sm", bg: "border", radius: "pill"}
-
-tile TagSection in=Task = column(
-                            heading("Tags") {level: 3},
-                            row(for tag in $1.tags TagChip({taskId: $1.id, tag: tag}) {key: tag}) {gap: "sm", wrap: true},
-                            when($1.tags.is-empty, text("No tags") {color: "muted"}),
-                            row(TagInput, AddTagBtn($1.id)) {gap: "sm"}
-                          ) {gap: "sm"}
-
-tile SubtaskRow in=Task = row(
-                            link($1.title, to=taskPath($1)),
-                            text(statusLabel($1.status)) {color: statusColor($1.status)}
-                          ) {gap: "sm", align: "center"}
-
-tile SubtaskSection in=Task = column(
-                                row(heading("Subtasks") {level: 3}, AddSubtaskBtn($1)) {gap: "md", align: "center"},
-                                for sid in subtasksFor(tasks, $1.id) SubtaskRow(tasks[sid]) {key: sid.show},
-                                when(subtasksFor(tasks, $1.id).is-empty, text("No subtasks") {color: "muted"})
-                              ) {gap: "sm"}
-
-tile CommentRow in=Comment = card(
-                               column(
-                                 text($1.author + " - " + formatDateTime($1.createdAt)) {color: "muted", size: "sm"},
-                                 text($1.body),
-                                 DeleteCommentBtn($1.id)
-                               ) {gap: "xs"}
-                             ) {pad: "sm", radius: "md", bg: "surface"}
-
-tile CommentSection in=Task = column(
-                                heading("Comments") {level: 3},
-                                for cid in commentsForTask(comments, $1.id) CommentRow(comments[cid]) {key: cid.show},
-                                when(commentsForTask(comments, $1.id).is-empty, text("No comments") {color: "muted"}),
-                                row(CommentInput, AddCommentBtn($1.id)) {gap: "sm"}
-                              ) {gap: "sm"}
-
-tile TaskFields in=Task = grid(
-                            column(label("Status") {for: "detail-status"}, StatusSelect($1)) {gap: "xs"},
-                            column(label("Priority") {for: "detail-priority"}, PrioritySelect($1)) {gap: "xs"},
-                            column(label("Assignee") {for: "detail-assignee"}, AssigneeEdit($1)) {gap: "xs"},
-                            column(label("Due date") {for: "detail-due"}, DueEdit($1)) {gap: "xs"}
-                          ) {cols: 4, gap: "md"}
-
-tile TaskDetail in=Task = column(
-                            row(BackBtn($1.projectId), DeleteTaskBtn($1)) {gap: "sm", justify: "between"},
-                            heading($1.title) {level: 1},
-                            when($1.parentTaskId.is-some,
-                              text("Subtask of: " + taskTitleOf(tasks, $1.parentTaskId)) {color: "muted"}),
-                            text(descriptionLabel($1.description)),
-                            when($1.dueDate.is-some,
-                              row(
-                                text("Due:") {color: "muted"},
-                                text(dueDateText($1.dueDate)),
-                                text(dueStatusLabel(dueDateStatus($1.dueDate))) {color: dueStatusColor(dueDateStatus($1.dueDate))}
-                              ) {gap: "sm"}),
-                            panel(
-                              column(
-                                label("Title") {for: "detail-title"},
-                                TitleEdit($1),
-                                label("Description") {for: "detail-description"},
-                                DescriptionEdit($1),
-                                TaskFields($1)
-                              ) {gap: "sm"}
-                            ) {pad: "md", bg: "surface", radius: "md"},
-                            TagSection($1),
-                            SubtaskSection($1),
-                            CommentSection($1)
-                          ) {gap: "md"}
+tile TaskRoute = match routeTaskId(route) with
+    | Some(tid) -> TaskGate(tid)
+    | None      -> MissingView
 
 tile TaskDetailPage = page(
-                        column(
-                          NavBar,
-                          match currentTask(route, tasks) with
-                            | Some(t) -> TaskDetail(t)
-                            | None    -> MissingTask
-                        ) {gap: "md", pad: "lg"}
-                      ) {bg: "bg", color: "fg"}
+    AppHeader,
+    if ready then TaskRoute else LoadingView
+)
 
-# ---------------------------------------------------------------------------
-# SettingsPage / NotFound
-# ---------------------------------------------------------------------------
+# ---------- settings / not found ----------
+
+tile ThemeBtn = button(text="Toggle theme")
 
 tile SettingsPage = page(
-                      column(
-                        NavBar,
-                        heading("Settings") {level: 1},
-                        text("Theme: " + themeName),
-                        ThemeToggleBtn
-                      ) {gap: "md", pad: "lg"}
-                    ) {bg: "bg", color: "fg"}
+    AppHeader,
+    heading("Settings"),
+    text("Theme: " + themeName),
+    ThemeBtn
+)
 
 tile NotFound = page(
-                  column(
-                    heading("Page not found") {level: 1},
-                    link("Back to projects", to="/")
-                  ) {gap: "md", pad: "lg"}
-                ) {bg: "bg", color: "fg"}
+    heading("Not found"),
+    link("Back to projects", to="/")
+)
 
-# ---------------------------------------------------------------------------
-# Themes
-# ---------------------------------------------------------------------------
-
-theme Light = {
-    colors: {
-        bg:      "#ffffff",
-        fg:      "#1a1a1a",
-        muted:   "#6b7280",
-        primary: "#4f46e5",
-        success: "#15803d",
-        warning: "#b45309",
-        danger:  "#b91c1c",
-        surface: "#f5f5f7",
-        border:  "#e5e7eb"
-    },
-    spacing: {
-        xs: "4px", sm: "8px", md: "16px", lg: "24px", xl: "40px"
-    },
-    radius: {
-        none: "0", sm: "4px", md: "8px", lg: "16px", pill: "999px"
-    },
-    typography: {
-        family: "system-ui, sans-serif",
-        size: {
-            xs: "12px", sm: "14px", md: "16px", lg: "20px", xl: "28px"
-        },
-        weight: {
-            normal: "400", medium: "500", bold: "700"
-        },
-        line-height: "1.5"
-    }
-}
-
-theme Dark = {
-    colors: {
-        bg:      "#111318",
-        fg:      "#e5e7eb",
-        muted:   "#9ca3af",
-        primary: "#818cf8",
-        success: "#4ade80",
-        warning: "#fbbf24",
-        danger:  "#f87171",
-        surface: "#1f2229",
-        border:  "#374151"
-    },
-    spacing: {
-        xs: "4px", sm: "8px", md: "16px", lg: "24px", xl: "40px"
-    },
-    radius: {
-        none: "0", sm: "4px", md: "8px", lg: "16px", pill: "999px"
-    },
-    typography: {
-        family: "system-ui, sans-serif",
-        size: {
-            xs: "12px", sm: "14px", md: "16px", lg: "20px", xl: "28px"
-        },
-        weight: {
-            normal: "400", medium: "500", bold: "700"
-        },
-        line-height: "1.5"
-    }
-}
-
-# ---------------------------------------------------------------------------
-# App
-# ---------------------------------------------------------------------------
+# ---------- app ----------
 
 app ProjectManager
     caps   = [storage.read, storage.write, nav.push]
     routes = {
         "/"                           -> ProjectsPage,
         "/projects/:id"               -> ProjectPage,
-        "/projects/:id/tasks/:taskId" -> TaskDetailPage,
         "/projects/:id/new-task"      -> NewTaskPage,
+        "/projects/:id/tasks/:taskId" -> TaskDetailPage,
         "/settings"                   -> SettingsPage,
         "/404"                        -> NotFound
     }

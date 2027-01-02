@@ -1,0 +1,50 @@
+{
+  "effects": {
+    "loadTodos": [
+      {
+        "outcome": "ok",
+        "value": {
+          "_tag": "None"
+        }
+      }
+    ]
+  },
+  "defaultEffect": {
+    "outcome": "ok",
+    "value": {
+      "_tag": "None"
+    }
+  },
+  "steps": [
+    {
+      "do": {
+        "fill": "input[type='text']",
+        "value": "walk dog"
+      }
+    },
+    {
+      "do": {
+        "clickText": "Add"
+      }
+    },
+    {
+      "label": "it leaves the list and the count",
+      "do": {
+        "clickText": "Archive"
+      },
+      "expect": {
+        "domIncludes": ["0 items left"],
+        "domExcludes": ["walk dog"]
+      }
+    },
+    {
+      "label": "Archived lists it",
+      "do": {
+        "clickText": "Archived"
+      },
+      "expect": {
+        "domIncludes": ["walk dog", "Unarchive"]
+      }
+    }
+  ]
+}

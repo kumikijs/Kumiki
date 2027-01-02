@@ -1,27 +1,38 @@
 {
   "vendor": "Claude",
-  "model": "opus",
+  "model": "claude-sonnet-5-6",
+  "effort": "high",
   "track": "toolchain",
-  "tarballs": {
-    "kumiki-0.4.1.tgz": "4b1e039ade97d39034147d847e1cc049401f5043a4a7bfaadc8852bb851d017d",
-    "kumikijs-cli-0.9.0.tgz": "13525d9888005181267f278fcce885e9a634605df4c2e8ac253966cd39988cb6",
-    "kumikijs-compiler-0.14.0.tgz": "1b086859055c02c55306900f8f079aec6b72a2b44a1faf5b9b3d6e48a9ae9580",
-    "kumikijs-icons-0.2.1.tgz": "50442572981ac31d8985b1344e634f4b377656ff21c426c12daaec7aa9990ad5",
-    "kumikijs-runtime-0.14.0.tgz": "96df998f1d5dc0aba5e0c10517731244120ea1b25167d605a741d3548125f723",
-    "kumikijs-vite-0.6.1.tgz": "6380ffbc3d4c83b75c91573d26d1cc23e40c44c3c0e5a8b32819cd0673d01d4f"
-  },
-  "durationMs": 689930,
+  "cli": "0.15.0",
+  "durationMs": 102149,
   "timedOut": false,
-  "exitCode": 0,
   "wrote": true,
+  "replies": 9,
+  "usage": {
+    "input": 20,
+    "write": 90709,
+    "cached": 391266,
+    "output": 14718
+  },
+  "usd": 0.4131,
   "kumikiCalls": {
-    "guide": 3,
-    "check": 1
+    "skills": 2,
+    "check": 1,
+    "build": 1,
+    "smoke": 1,
+    "run": 1
   },
   "commands": [
-    "cd \"<workspace>\" && ls spec && wc -l spec/* && npx kumiki guide author",
-    "npx kumiki guide author",
-    "npx kumiki guide",
-    "npx kumiki check app.kumiki"
+    "cat /work/task-spec.md; ls /work /work/spec; kumiki skills get author",
+    "cd /work/spec; cat http.md; wc -l *.md",
+    "cd /work/spec; sed -n 1,250p language.md",
+    "cd /work/spec; sed -n 110,330p http.md | cut -c1-1500",
+    "cd /work/spec; grep -n '^##' language.md | head -80; grep -n '^##' http.md",
+    "cd /work/spec; sed -n 330,510p http.md; sed -n 677,740p http.md",
+    "cd /work/spec; sed -n 457,870p language.md | cut -c1-900",
+    "kumiki skills get iterate; cd /work/spec; sed -n 1253,1300p language.md; grep -n 'Map(K, V)\\|^### 2.2\\|to-list\\|insert\\|remove\\|\\.update\\|values' stdlib.md | head -60",
+    "cat > /work/app.kumiki <<'EOF'\n# Synced Notes: every change goes to the server through an effect that can fail.\n\ntype NoteId      = nominal Text\ntype Note        = {id: NoteId, title: Text, body: Text}\ntype SyncState   = Saved | Saving | Failed(Text)\ntype LoadState   = Loading | Loaded | LoadFailed(Text)\n\n# What each request carries, so that its answer can be told apart from a stale one.\n# `epoch`…",
+    "cd /work\npython3 --version >/dev/null 2>&1\ncat > s1.scenario.json <<'EOF'\n{\"steps\":[\n {\"do\":{\"wait\":50},\"expect\":{\"noErrors\":true,\"domIncludes\":[\"Notes (1)\",\"First\",\"Saved\"]}},\n {\"do\":{\"fill\":\"#new-title\",\"value\":\"  \"}},\n {\"do\":{\"clickText\":\"Add note\"},\"expect\":{\"domIncludes\":[\"Notes (1)\"]}},\n {\"do\":{\"fill\":\"#new-title\",\"value\":\"Second\"}},\n {\"do\":{\"clickText\":\"Add note\"},\"expect\":{\"noErrors\":true,…",
+    "cd /work; grep -n 'delay\\|\"after\\|afterMs\\|latency' spec/testing.md | head"
   ]
 }

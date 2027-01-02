@@ -1,0 +1,1 @@
+Make a task deletion undoable. After `Delete task`, the project page shows the text `Task deleted` and a button `Undo`. `Undo` brings back the deleted task and everything deleting it removed, its subtasks and the comments of both, and the notice goes away. Only the latest deletion can be undone.
