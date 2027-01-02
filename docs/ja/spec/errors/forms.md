@@ -134,3 +134,15 @@ tile Small = radio(selected=size == Some("S"), required=true, label="Small")
 ```
 
 **直し方**: 選択肢のすべての `radio` に、同じ [`group`](../forms/controls.md#radio) を書きます。
+
+## W0240 `select-starts-blank` {#w0240}
+
+`select` の `slot` の初期値が、`options` のどの `value` とも一致せず、`placeholder` もありません。[`select`](../forms/controls.md#select) は、選ばれるまで空欄になります。
+
+```kumiki invalid W0240
+slot plan : Text = ""
+
+tile Plan = select(bind=plan, options=[{label: "Free", value: "free"}, {label: "Pro", value: "pro"}])
+```
+
+**直し方**: `slot` の初期値を、選択肢のどれかの `value` にします: `slot plan : Text = "free"`。選んでもらうときは、`placeholder` を書きます: `placeholder="Choose a plan"`。

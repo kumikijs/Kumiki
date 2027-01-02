@@ -79,7 +79,7 @@ app LoginApp
 | `input`、`textarea` | 文字が無い。`type="file"` ではファイルが無い |
 | `check`、`switch` | オフ |
 | `radio` | 同じ[組](./controls.md#radio)のどれも選ばれていない。`group` も `bind` も無いと確認されない（[W0226](../errors/forms.md#w0226)） |
-| `select` | `placeholder` を表示している |
+| `select` | `placeholder` を表示しているか、空欄である |
 
 ほかの要素に書くと [W0222](../errors/tiles.md#w0222) が出ます。
 

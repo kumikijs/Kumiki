@@ -112,7 +112,9 @@ tile Order = column(
 | `options` | `List({label: Text, value: 型})` | 選択肢。`label` を表示し、選ばれると `value` が `slot` に入る |
 | `placeholder` | `Text` | どの選択肢の `value` とも一致しないときに表示する文 |
 
-`value` には、ユニオン型の値も使えます。
+- `value` には、ユニオン型の値も使えます。
+- 今の値と一致する選択肢がないとき、`placeholder` の無い `select` は空欄になります。このときは、先頭のものも含めて、どの選択肢も選べます。
+- `slot` の初期値がどの選択肢の `value` とも一致せず、`placeholder` も無いと、警告 [W0240](../errors/forms.md#w0240) になります。
 
 ## 5.2.8 `slider` {#slider}
 

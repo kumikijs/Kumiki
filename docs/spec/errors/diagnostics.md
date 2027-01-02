@@ -214,6 +214,7 @@ Some codes have further fields with the names or the positions in the message. `
 | [W0237](./expressions.md#w0237) | `unknown-time-token` | Names and Expressions |
 | [W0238](./tiles.md#w0238) | `unguarded-get` | `tile` |
 | [W0239](./reducers.md#w0239) | `misleading-layout` | `slot` and `reducer` |
+| [W0240](./forms.md#w0240) | `select-starts-blank` | Forms |
 
 <!-- codes:end -->
 

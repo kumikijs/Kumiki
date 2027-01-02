@@ -112,7 +112,9 @@ One `radio` of each group can be chosen. The ones with the same `group`, or with
 | `options` | `List({label: Text, value: type})` | The choices. `label` is shown, and `value` goes into the `slot` when it is chosen |
 | `placeholder` | `Text` | The text to show when no choice has the current value |
 
-A `value` may be of a union type.
+- A `value` may be of a union type.
+- When no choice has the current value, a `select` without a `placeholder` is blank. Any choice can then be made, the first one too.
+- A `slot` that starts with the `value` of no choice, and no `placeholder`, is the warning [W0240](../errors/forms.md#w0240).
 
 ## 5.2.8 `slider` {#slider}
 

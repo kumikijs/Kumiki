@@ -214,6 +214,7 @@ position   ::= (file ':')? line ':' column
 | [W0237](./expressions.md#w0237) | `unknown-time-token` | 名前と式 |
 | [W0238](./tiles.md#w0238) | `unguarded-get` | `tile` |
 | [W0239](./reducers.md#w0239) | `misleading-layout` | `slot` と `reducer` |
+| [W0240](./forms.md#w0240) | `select-starts-blank` | フォーム |
 
 <!-- codes:end -->
 

@@ -134,3 +134,15 @@ tile Small = radio(selected=size == Some("S"), required=true, label="Small")
 ```
 
 **Fix**: Write the same [`group`](../forms/controls.md#radio) on every `radio` of the choice.
+
+## W0240 `select-starts-blank` {#w0240}
+
+The `slot` of a `select` starts with a value that none of its `options` has, and there is no `placeholder`. The [`select`](../forms/controls.md#select) is blank until a choice is made.
+
+```kumiki invalid W0240
+slot plan : Text = ""
+
+tile Plan = select(bind=plan, options=[{label: "Free", value: "free"}, {label: "Pro", value: "pro"}])
+```
+
+**Fix**: Start the `slot` with the `value` of a choice: `slot plan : Text = "free"`. To ask for a choice, write a `placeholder`: `placeholder="Choose a plan"`.
