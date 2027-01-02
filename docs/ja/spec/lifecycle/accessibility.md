@@ -33,5 +33,6 @@ tile Contact  = column(
 | [`modal`](../stdlib/overlays.md) と [`confirm`](../stdlib/effects.md#confirm) | 開くとフォーカスが中に移る。Tab で外に出ない。閉じると元の要素に戻る。Escape で閉じる |
 | [`toast`](../stdlib/effects.md#toast) | 表示すると読み上げる |
 | [`error`](../forms/validation.md#error) | 表示すると、ほかの読み上げを止めて読み上げる |
+| [`bind`](../forms/binding.md) を書いた入力要素 | 値が型の条件に合わない間、無効な入力と読み上げる。`field` に同じ場所を書いた `error` が、その説明になる |
 | [`icon`](../style/icons.md) | 読み上げない |
 | [アニメーション](../style/motion.md) | OS で動きを減らす設定のときは動かさない |

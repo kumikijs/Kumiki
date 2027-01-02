@@ -33,5 +33,6 @@ tile Contact  = column(
 | [`modal`](../stdlib/overlays.md) and [`confirm`](../stdlib/effects.md#confirm) | The focus moves inside as they open, and Tab keeps it there. It goes back as they close. Escape closes them |
 | [`toast`](../stdlib/effects.md#toast) | It is read aloud as it appears |
 | [`error`](../forms/validation.md#error) | It is read aloud as it appears, before anything else |
+| A field with a [`bind`](../forms/binding.md) | While its value breaks a condition of the type, it is read aloud as invalid. Its description is the `error` with the same place in `field` |
 | [`icon`](../style/icons.md) | It is not read aloud |
 | [Animation](../style/motion.md) | Nothing moves when the operating system is set to reduce motion |
