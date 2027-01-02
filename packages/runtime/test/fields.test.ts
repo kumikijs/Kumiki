@@ -541,6 +541,21 @@ describe("the reason a field is refused", () => {
     expect(reasons()).toEqual(["", "Invalid email format"]);
   });
 
+  it("is told of a field left by the keyboard after a press the page saw no end of", async () => {
+    drafting(both);
+    typeInto(input("email"), "ada@");
+    fire(control(root, "form"), "pointerdown");
+    const presses = (key: string, repeat = false) =>
+      input("email").dispatchEvent(new KeyboardEvent("keydown", { key, repeat, bubbles: true }));
+    // One held since before the press repeats while the pointer is still down.
+    presses("Shift", true);
+    leave("email");
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(reasons()).toEqual(["", ""]);
+    presses("Tab");
+    await vi.waitFor(() => expect(reasons()).toEqual(["", "Invalid email format"]));
+  });
+
   it.each<[string, (draft: Draft) => TileNode, string[]]>([
     ["what no control is bound to", () => why("name"), ["Required"]],
     [

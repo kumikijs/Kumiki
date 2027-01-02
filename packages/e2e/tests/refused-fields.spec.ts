@@ -86,6 +86,19 @@ test("the press that leaves a refused field still reaches the button", async ({ 
   await expect(field(page, "Mail")).toBeFocused();
 });
 
+test("a field left by the keyboard says why after a press that ended in a list", async ({
+  page,
+}) => {
+  await seats(page).hover();
+  await page.mouse.down();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Shift+Tab");
+  await expect(field(page, "Mail")).toBeFocused();
+  await page.keyboard.type("ada@");
+  await page.keyboard.press("Tab");
+  await expectReasons(page, ["", "Invalid email format", ""]);
+});
+
 test("a choice from a list says why it is refused", async ({ page }) => {
   await seats(page).selectOption("One");
   await expectReasons(page, ["", "", ""]);

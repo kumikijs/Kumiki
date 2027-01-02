@@ -53,6 +53,7 @@ export function startFields({ app, view, elementOf }: FieldsHost): Fields {
   const done = new Map<string, FieldPlace>();
   const owed = new Map<string, FieldPlace>();
   let isPressed = false;
+  let released = new AbortController();
   let drawn: FieldTree | undefined;
   /** What the slots held as the page was last drawn. */
   let held: Record<string, unknown> = {};
@@ -66,6 +67,14 @@ export function startFields({ app, view, elementOf }: FieldsHost): Fields {
     owed.clear();
     for (const [label, place] of news) done.set(label, place);
     if (news.length > 0) app._rerender();
+  };
+  const release = (e: Event): void => {
+    if ((e as KeyboardEvent).repeat) return;
+    released.abort();
+    setTimeout(() => {
+      isPressed = false;
+      tell();
+    });
   };
   /** A render that takes a control off the page, or moves it, is not its user leaving it. */
   const isUsers = (): boolean => getRenderingApp() === undefined;
@@ -104,15 +113,10 @@ export function startFields({ app, view, elementOf }: FieldsHost): Fields {
   // pointer comes up, or nothing is clicked.
   listen("pointerdown", () => {
     isPressed = true;
-    const released = new AbortController();
-    const release = (): void => {
-      released.abort();
-      setTimeout(() => {
-        isPressed = false;
-        tell();
-      });
-    };
-    for (const type of ["pointerup", "pointercancel"]) {
+    released.abort();
+    released = new AbortController();
+    // A list or a menu that the browser opens may take the release, and tell the page nothing.
+    for (const type of ["pointerup", "pointercancel", "keydown"]) {
       window.addEventListener(type, release, { capture: true, signal: released.signal });
     }
   });
@@ -172,6 +176,7 @@ export function startFields({ app, view, elementOf }: FieldsHost): Fields {
     },
     stop: () => {
       listening.abort();
+      released.abort();
       window.removeEventListener("pageshow", pageShown);
       NUMBERS.delete(number);
     },
