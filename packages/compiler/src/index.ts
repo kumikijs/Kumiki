@@ -62,6 +62,7 @@ export {
 export { generateDts } from "./dts.ts";
 export { type GenDescData, refineGenerator } from "./for-all-generator.ts";
 export { LexError, lex } from "./lexer.ts";
+export { OTHER_NAMES, type OtherNames } from "./other-names.ts";
 export { ParseError, parse } from "./parser.ts";
 export {
   joinFiles,

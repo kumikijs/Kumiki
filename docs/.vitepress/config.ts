@@ -2,7 +2,7 @@ import { globSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "n
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { declaredCli } from "@kumikijs/cli";
-import { STANDARD_CAPABILITIES, WORD_PROPS } from "@kumikijs/compiler";
+import { OTHER_NAMES, STANDARD_CAPABILITIES, WORD_PROPS } from "@kumikijs/compiler";
 import { createMarkdownRenderer, defineConfig } from "vitepress";
 import { anchorProblems } from "./anchors";
 import { appTableProblems } from "./app-table";
@@ -13,6 +13,7 @@ import { commandLineProblems } from "./command-lines";
 import { ebnfGrammar } from "./ebnf-grammar";
 import { runTogetherProblems } from "./line-breaks";
 import { llmsFiles } from "./llms";
+import { nameTableProblems } from "./name-table";
 import { redirectProblems } from "./redirects";
 import { registeredTools } from "./registered-tools";
 import { sampleProblems } from "./samples";
@@ -90,6 +91,8 @@ export default defineConfig({
         read,
         WORD_PROPS,
       ),
+      "The spec's table of the names of other languages disagrees with the compiler":
+        nameTableProblems(md, locales, read, OTHER_NAMES),
       "The spec's table of CLI verbs disagrees with what @kumikijs/cli declares": verbTableProblems(
         md,
         locales,

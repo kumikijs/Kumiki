@@ -1167,12 +1167,12 @@ describe("planFixesExplained: skip-reason classification", () => {
       const own = (order: string[]) =>
         `slot user : {namA: Text, namB: Text} = {namA: "", namB: ""}\n${order.map(declare).join("\n")}\ntile App = ${app}\n${APP_A}`;
       const names = code === "E0801" ? ["parse-float", "parse-int"] : [`${name}A`, `${name}B`];
-      for (const order of [names, names.toReversed()]) {
+      for (const order of [names, [...names].reverse()]) {
         const store = storeOf(own(order));
         const errors = check(store.program).filter((e) => e.severity !== "warning");
         const { patches, skipped } = planFixesExplained(store, errors);
         expect(patches).toEqual([]);
-        expect(skipped.map((s) => [s.code, s.reason, s.candidates?.toSorted()])).toEqual([
+        expect(skipped.map((s) => [s.code, s.reason, [...(s.candidates ?? [])].sort()])).toEqual([
           [code, "close-names-tied", names],
         ]);
       }
