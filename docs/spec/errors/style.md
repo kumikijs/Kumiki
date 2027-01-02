@@ -99,7 +99,7 @@ tile Search = icon(name="serach")
 
 ## W0224 `unknown-style-token` {#w0224}
 
-A style prop has a text that is neither a [token](../style/props.md#tokens) nor a CSS value, so it has no effect. A length without a unit, such as `pad: "16"`, is one.
+A style prop has a text that is neither a [token](../style/props.md#tokens) nor a CSS value, so it has no effect. A length without a unit, such as `pad: "16"`, is one. So is a [`color-scheme`](../style/theme.md#native) of a `theme` that CSS does not have.
 
 ```kumiki invalid W0224
 tile Save = button(text="Save") {bg: "primry"}

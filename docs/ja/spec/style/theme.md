@@ -26,6 +26,7 @@ app Planner
 ```ebnf
 theme-def     ::= 'theme' identifier '=' '{' theme-section (',' theme-section)* '}'
 theme-section ::= identifier ':' '{' theme-entry (',' theme-entry)* '}'
+                | 'color-scheme' ':' text-literal
 theme-entry   ::= identifier ':' (text-literal | number-literal | theme-section-body)
 theme-section-body ::= '{' theme-entry (',' theme-entry)* '}'
 ```
@@ -41,12 +42,14 @@ theme-section-body ::= '{' theme-entry (',' theme-entry)* '}'
 | `typography.family` | 書体。1 つの値 | CSS の `font-family` の値 | ページ全体 |
 | `typography.line-height` | 行の高さ。1 つの値 | CSS の `line-height` の値。`1.5` など | ページ全体 |
 | `breakpoints` | 画面の幅の境目 | `px`、`rem`、`em` の長さか数値（px） | [幅ごとの値](./layout.md#responsive) |
+| `color-scheme` | ブラウザーが描く部分の明るさ。値は 1 つ | `"dark"` のような、CSS の `color-scheme` の値 | [ブラウザーが描く部分](#native) |
 | `icons` | 追加するアイコン | SVG のパス | [`icon`](./icons.md#custom) |
 | `errors` | 入力の検証で表示する文 | 文字列 | [`error`](../forms/validation.md#messages) |
 
 - どの分類も、どのトークンも省略できます。名前は自由に付けられ、`colors: {brand: "#e11d48"}` のように足せます。
 - 長さの数値は 0 以上です（[E0239](../errors/style.md#e0239)）。
 - 同じ名前を 2 回書くと [E0008](../errors/program.md#e0008) です。
+- CSS に無い `color-scheme` の値を書くと [W0224](../errors/style.md#w0224) です。
 
 ## 4.1.2 組み込みのトークン {#built-in}
 
@@ -86,6 +89,27 @@ theme-section-body ::= '{' theme-entry (',' theme-entry)* '}'
 `theme` に書いていない色は、[WCAG](https://www.w3.org/TR/WCAG22/#contrast-minimum) が求めるコントラストを満たします。文字は 4.5 対 1、`button` と入力要素の枠は 3 対 1 です。`theme` に書いた色はそのまま使うので、同じコントラストになる色を選びます。
 
 `bg` があって `color` の無い `button` の文字は、黒と白のうち、その `bg` の上で読みやすいほうになります。`"transparent"` のように後ろが透ける `bg`、グラデーション、`var(…)` では、`bg` が無いときの文字の色のままです。
+
+### ブラウザーが描く部分 {#native}
+
+スクロールバー、`check` の四角、`slider` の溝、日付のカレンダー、`select` の一覧は、ブラウザーが暗い見た目か明るい見た目で描きます。`colors.bg` が暗い `theme` では暗い見た目に、明るい `theme` では明るい見た目になります。
+
+判断できるのは、16 進の色、`rgb(…)`、`white`、`black` です。`oklch(…)` やグラデーションのように、ほかの形の `bg` では、`color-scheme` に書きます。
+
+```kumiki
+theme Night = {
+    color-scheme: "dark",
+    colors: {bg: "oklch(0.2 0.04 265)", fg: "oklch(0.9 0.02 265)"}
+}
+
+tile Home = page(input(type="date", aria-label="日付"))
+
+app Diary
+    caps   = []
+    routes = {"/" -> Home}
+    init   = []
+    theme  = Night
+```
 
 ## 4.1.4 `theme` の指定と切り替え {#switching}
 
