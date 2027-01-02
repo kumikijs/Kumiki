@@ -1,9 +1,10 @@
+import { feature } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
-import { byText, click, mountFeature, texts } from "./helpers/dom.ts";
+import { byText, click, mountExample, texts } from "./helpers/dom.ts";
 
 describe("a keyed call to a for-bodied tile", () => {
   it("renders each node of the list, with an explicit key and an implicit one", async () => {
-    const { root, errors } = await mountFeature("163-keyed-list-tile");
+    const { root, errors } = await mountExample(feature("163-keyed-list-tile"));
     expect(texts(root)).toEqual([
       "tag:a",
       "tag:b",
@@ -66,7 +67,7 @@ describe("a keyed call to a for-bodied tile", () => {
       ["b~1", "b~2", "a~1", "a~2"],
     ],
   ])("moves %s", async (_what, presses, nodes, at, reordered) => {
-    const { root, errors } = await mountFeature("163-keyed-list-tile");
+    const { root, errors } = await mountExample(feature("163-keyed-list-tile"));
     const before = nodes.map((t) => byText(root, t));
     for (const label of presses) click(root, label);
     expect(texts(root).slice(at, at + nodes.length)).toEqual(reordered);

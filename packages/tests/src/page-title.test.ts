@@ -1,16 +1,16 @@
 import { feature } from "@kumikijs/examples";
 import { hydrate, renderToString, routing } from "@kumikijs/runtime";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { click, followLink, freshRoot, mountApp, mountFeature } from "./helpers/dom.ts";
+import { click, followLink, freshRoot, mountApp, mountExample } from "./helpers/dom.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
 
-const EXAMPLE = "460-page-titles";
+const EXAMPLE = feature("460-page-titles");
 
 describe("the title of a page", () => {
   it("names the document over app.meta, and follows the route and the state", async () => {
     document.title = "Before";
-    const { root } = await mountFeature(EXAMPLE, { router: "memory" });
+    const { root } = await mountExample(EXAMPLE, { router: "memory" });
     const titles = [document.title];
     const note = () => titles.push(document.title);
     followLink(root, "Mail");
@@ -31,7 +31,7 @@ describe("the title of a page", () => {
     ["/mail/inbox", "Inbox (2)"],
     ["/mail/drafts", "Mail"],
   ])("is handed over with the page served at %s", async (route, title) => {
-    const app = await loadApp(feature(EXAMPLE));
+    const app = await loadApp(EXAMPLE);
     expect((await renderToString(app, { route, routing })).title).toBe(title);
   });
 

@@ -1,12 +1,13 @@
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
-import { find, followLink, mountFeature, recordIntoView } from "./helpers/dom.ts";
+import { find, followLink, mountExample, recordIntoView } from "./helpers/dom.ts";
 import { SINK_DOWN, throwingLogger } from "./helpers/episodes.ts";
 import { thrownBy } from "./helpers/thrown.ts";
 
 describe("an in-page jump whose render's tile.mount reducer the host's logger threw on", () => {
   it("shows the section the hash names and scrolls it into view, then hands the throw to the link's listener", async () => {
     const scrolledIntoView = recordIntoView();
-    const { root, errors } = await mountFeature("317-in-page-jump-throw-still-scrolls", {
+    const { root, errors } = await mountExample(regression("in-page-jump-throw-still-scrolls"), {
       router: "memory",
       episodeLogger: throwingLogger("recordReducer", (name) => name === "seeDetails"),
     });

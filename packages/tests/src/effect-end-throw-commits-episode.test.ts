@@ -1,6 +1,7 @@
+import { regression } from "@kumikijs/examples";
 import type { EffectResult, EpisodeLogger } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { click, mountFeature, settled, shown } from "./helpers/dom.ts";
+import { click, mountExample, settled, shown } from "./helpers/dom.ts";
 import { firstTime, SINK_DOWN, throwingLogger } from "./helpers/episodes.ts";
 
 /** Where a host's logger throws, once, as it records a request's `effect-end`. */
@@ -49,7 +50,7 @@ describe("a request whose effect-end the host's logger threw on", () => {
     WHERE.flatMap((where) => RESULTS.map(([name, result]) => [where, name, result] as const)),
   )("with the throw %s and an %s result, is told to app.error once, and every episode is handed over in order", async (where, _, result) => {
     const { logger, opened, handed } = endThrowingOnce(where);
-    const { root, errors } = await mountFeature("311-effect-end-throw-commits-episode", {
+    const { root, errors } = await mountExample(regression("effect-end-throw-commits-episode"), {
       episodeLogger: logger,
       providers: { "log.write": () => result },
     });
@@ -71,7 +72,7 @@ describe("a request whose effect-end the host's logger threw on", () => {
     WHERE,
   )("with the throw %s, leaves no episode open, so the next click opens its own", async (where) => {
     const { logger, opened, handed } = endThrowingOnce(where);
-    const { root } = await mountFeature("311-effect-end-throw-commits-episode", {
+    const { root } = await mountExample(regression("effect-end-throw-commits-episode"), {
       episodeLogger: logger,
       providers: { "log.write": () => ({ kind: "ok", value: null }) },
     });

@@ -1,11 +1,11 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { type AppShape, defineKumikiElement } from "@kumikijs/runtime";
 import { describe, expect, it, vi } from "vitest";
 import { press, shown } from "./helpers/dom.ts";
 import { freshTag } from "./helpers/element.ts";
 import { loadApp, loadFactory } from "./helpers/load.ts";
 
-const FILE = feature("322-element-remounts-after-dispose-throw");
+const FILE = regression("element-remounts-after-dispose-throw");
 
 /** Runs `act` while taking the `online` listener off the window throws `thrown`. */
 function whileOnlineStaysOn(thrown: Error, act: () => void): void {

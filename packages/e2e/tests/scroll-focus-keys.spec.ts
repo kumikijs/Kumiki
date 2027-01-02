@@ -1,10 +1,11 @@
+import { feature } from "@kumikijs/examples";
 // A `{key}` step focuses the element it presses on, so what Tab reaches from
 // where focus already is takes the page's own keyboard.
 
 import { expect, test } from "@playwright/test";
-import { useFeatureLog } from "./helpers/feature-log.ts";
+import { useExampleLog } from "./helpers/example-log.ts";
 
-const log = useFeatureLog("266-outlet-and-scroll-selectors");
+const log = useExampleLog(feature("266-outlet-and-scroll-selectors"));
 
 test("Tab passes over a scroll whose content fits, and stops on one that overflows", async ({
   page,

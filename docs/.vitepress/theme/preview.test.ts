@@ -10,10 +10,11 @@ import {
 } from "./preview";
 
 describe("preview pipeline", () => {
-  it("loads the sorted example catalog and the capability manifest", () => {
+  it("loads the example catalog in the order of its numbers, and the capability manifest", () => {
     expect(examples.length).toBeGreaterThan(20);
     const names = examples.map((e) => e.name);
-    expect([...names].sort()).toEqual(names);
+    const numbers = names.map((name) => Number.parseInt(name, 10));
+    expect(numbers).toEqual([...numbers].sort((a, b) => a - b));
     expect(names).toContain("19-effect-http.kumiki");
     expect(capabilities).toContain("telemetry.track");
   });
