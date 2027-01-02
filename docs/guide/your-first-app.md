@@ -1,33 +1,49 @@
-# Your First App — Counter
+# Your First App
 
-Build a working Counter by adding the 7 layers one at a time. The finished version is [01-counter](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/apps/01-counter/app.kumiki).
+Build a counter from 0 to 5, one layer at a time. By the end it uses all 7 layers and keeps its number across a reload.
 
-## 1. Declare State (slot)
+| Step | Layer | What it adds |
+|---|---|---|
+| [1](#slot) | `slot` | Remembers a number |
+| [2](#reducer) | `reducer` | Counts up on a click |
+| [3](#tile) | `tile` | Shows it on the screen |
+| [4](#app-layer) | `app` | Runs in the browser |
+| [5](#type) | `type` | Keeps the number between 0 and 5 |
+| [6](#fn) | `fn` | Computes how many are left |
+| [7](#effect) | `effect` | Saves the number and restores it |
+
+Create a file named `counter.kumiki` and add to it step by step. Definitions can be in any order.
+
+## 1. Declare the state: `slot` {#slot}
 
 ```kumiki fragment
 slot count : Int = 0
 ```
 
-A `slot` is mutable state. It has a type and an initial value.
+This declares a state named `count`, an integer that starts at `0`. All of an app's state lives in slots.
 
-## 2. Write Updates (reducer)
-
-```kumiki fragment
-reducer inc on=ui.click(IncBtn) do= count := count + 1
-```
-
-`on=` is the event (here, a click on the tile `IncBtn`), and `do=` is the state update. `:=` is assignment.
-
-## 3. Assemble the UI (tile)
+## 2. Write the updates: `reducer` {#reducer}
 
 ```kumiki fragment
-tile IncBtn = button(text="+1", onClick=inc)
-tile App    = column(heading("Count: " + count.show), IncBtn)
+reducer inc   on=ui.click(IncBtn)   do= count := count + 1
+reducer reset on=ui.click(ResetBtn) do= count := 0
 ```
 
-A `tile` is a UI component. `onClick=inc` binds the click to the reducer. `count.show` stringifies the number.
+`on=` is the event, and `do=` is the update it causes. `:=` writes to a slot. `IncBtn` and `ResetBtn` are the buttons you make next.
 
-## 4. Tie It Together (app)
+## 3. Assemble the screen: `tile` {#tile}
+
+```kumiki fragment
+tile IncBtn   = button(text="+1")
+tile ResetBtn = button(text="Reset")
+tile App      = column(
+                  heading("Count: " + count.show),
+                  row(IncBtn, ResetBtn) {gap: "sm"}) {pad: "lg", gap: "md"}
+```
+
+A `tile` is a part of the screen. `column` stacks its children and `row` puts them side by side. `count.show` turns the number into text. `{…}` holds the styling, such as spacing. When `count` changes, whatever shows it is updated.
+
+## 4. Put it together: `app` {#app-layer}
 
 ```kumiki fragment
 app Counter
@@ -36,19 +52,155 @@ app Counter
     init   = []
 ```
 
-`routes` maps each path to the tile it shows. A path that no route matches shows a built-in "Not found" page; route `"/404"` to a tile of your own to replace it ([Routing](../spec/routing.md#_3-1-3-404-is-reserved)).
+| Field | What it holds |
+|---|---|
+| `caps` | The permissions the app uses, such as requests and storage. None yet |
+| `routes` | The paths, and the `tile` each one shows |
+| `init` | What to run at startup. Nothing yet |
 
-## 5. Check and Run
+The app now runs:
+
+```sh
+kumiki dev counter.kumiki
+# → kumiki dev — http://localhost:5173/
+```
+
+Leave `kumiki dev` running, and each change below appears on the screen when you save.
+
+## 5. Limit the value: `type` {#type}
+
+So far `count` can grow without end. Make a type for the integers from 0 to 5, and give the slot that type:
+
+```kumiki fragment
+type Count = Int where between(0, 5)
+
+slot count : Count = 0
+```
+
+A value outside the range can no longer be written. Pressing `+1` at 5 cancels the whole update of `inc` and logs the reason to the console. To show that the button does nothing there, disable it:
+
+```kumiki fragment
+tile IncBtn = button(text="+1", disabled=count == 5)
+```
+
+## 6. Extract a calculation: `fn` {#fn}
+
+Write the text for how many are left as a function:
+
+```kumiki fragment
+fn message(n: Int) -> Text =
+    if n == 5 then "Full!" else (5 - n).show + " to go"
+```
+
+The result of a `fn` depends only on its arguments. It cannot read a slot, so `App` passes `count` to it:
+
+```kumiki fragment
+tile App = column(
+             heading("Count: " + count.show),
+             text(message(count)),
+             row(IncBtn, ResetBtn) {gap: "sm"}) {pad: "lg", gap: "md"}
+```
+
+## 7. Save it: `effect` {#effect}
+
+Anything that reaches outside the app, such as the browser's storage, is declared as an `effect`. Make one to load and one to save:
+
+```kumiki fragment
+effect load cap=storage.read
+            in=Unit
+            out=Result(Option(Count), Text)
+            map-request={key: "count", decode: Decoder.Json(Count)}
+effect save cap=storage.write
+            in=Count
+            out=Result(Unit, Text)
+            map-request={key: "count", value: $1}
+```
+
+| Field | What it holds |
+|---|---|
+| `cap` | The permission it needs |
+| `in` / `out` | The type of the value it is given, and of the result it gives back |
+| `map-request` | The actual request. `$1` is the value given as `in` |
+
+A reducer does not run an effect itself. It asks for one with `emit`, and the result arrives as an event for another reducer: `load.ok` on success, `load.err` on failure.
+
+```kumiki fragment
+reducer loaded on=load.ok($saved, _) do= count := $saved.get-or(0)
+reducer unread on=load.err($why, _)  do= count := 0
+reducer inc    on=ui.click(IncBtn)   do= count := count + 1
+                                         emit save(count)
+reducer reset  on=ui.click(ResetBtn) do= count := 0
+                                         emit save(count)
+```
+
+`$saved` is `None` when nothing has been saved yet, and `get-or(0)` makes that `0`. When the saved value does not fit `Count`, `load.err` arrives and the count starts at `0`.
+
+Last, give the app the permissions and the startup effect:
+
+```kumiki fragment
+app Counter
+    caps   = [storage.read, storage.write]
+    routes = {"/" -> App}
+    init   = [load()]
+```
+
+Using a permission that `caps` does not list is [E0301](../spec/errors.md#e0301-missing-capability). Count up, reload the page, and the number is still there.
+
+## The finished code
+
+::: details counter.kumiki
+```kumiki
+type Count = Int where between(0, 5)
+
+slot count : Count = 0
+
+effect load cap=storage.read
+            in=Unit
+            out=Result(Option(Count), Text)
+            map-request={key: "count", decode: Decoder.Json(Count)}
+effect save cap=storage.write
+            in=Count
+            out=Result(Unit, Text)
+            map-request={key: "count", value: $1}
+
+reducer loaded on=load.ok($saved, _) do= count := $saved.get-or(0)
+reducer unread on=load.err($why, _)  do= count := 0
+reducer inc    on=ui.click(IncBtn)   do= count := count + 1
+                                         emit save(count)
+reducer reset  on=ui.click(ResetBtn) do= count := 0
+                                         emit save(count)
+
+fn message(n: Int) -> Text =
+    if n == 5 then "Full!" else (5 - n).show + " to go"
+
+tile IncBtn   = button(text="+1", disabled=count == 5)
+tile ResetBtn = button(text="Reset")
+tile App      = column(
+                  heading("Count: " + count.show),
+                  text(message(count)),
+                  row(IncBtn, ResetBtn) {gap: "sm"}) {pad: "lg", gap: "md"}
+
+app Counter
+    caps   = [storage.read, storage.write]
+    routes = {"/" -> App}
+    init   = [load()]
+```
+:::
+
+## Check it and build it
 
 ```sh
 kumiki check counter.kumiki
+# → ok
+kumiki smoke counter.kumiki
+# → ok — mounted, rendered, 2 interaction(s), no runtime errors
 kumiki build counter.kumiki ./out
 ```
 
-## Going Further
+`out/index.html` does not work when opened directly as a file. Open it through a web server, such as `npx serve out`.
 
-- Constrain a value's range → nominal type + refinement ([02-nominal-type](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/02-nominal-type.kumiki))
-- Two-way binding with an input field → `bind` ([13-text-input-bind](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/13-text-input-bind.kumiki))
-- Render a list → `for ... in` ([07-list](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/07-list.kumiki))
+## Next
 
-For the big picture of how to think about it, head to [Thinking in Kumiki](./thinking-in-kumiki.md).
+- [Thinking in Kumiki](./thinking-in-kumiki.md) — why there are 7 layers, and what differs from React
+- [Verifying an App](./verifying.md) — confirm with a scenario that this counter does what you expect
+- [Showcase](../showcase.md) — complete apps, such as a to-do list, an issue tracker and a blog

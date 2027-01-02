@@ -14,6 +14,11 @@
   height: 260px;
 }
 
+@media (max-width: 959px) {
+  .VPHero .image {
+    margin-bottom: 0;
+  }
+}
 @media (min-width: 640px) {
   .VPHero .image-container {
     height: 300px;
