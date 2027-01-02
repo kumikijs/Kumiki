@@ -1,0 +1,61 @@
+# Tabs that are used with the keyboard as the tabs of an operating system are. The Tab key stops at
+# the open tab alone, the arrows, Home and End choose another, and the next Tab goes into the panel.
+
+type Section = {at: Int, name: Text, text: Text}
+
+slot sections : List(Section) = [
+  {at: 0, name: "Hours", text: "Open from 9:00 to 17:00, closed on Mondays."},
+  {at: 1, name: "Tickets", text: "Adults 1,200 yen, children free."},
+  {at: 2, name: "Access", text: "Five minutes on foot from the station."}
+]
+slot open   : Int  = 0
+# A tab takes the focus once a key has chosen it, and not as the page appears.
+slot by-key : Bool = false
+
+reducer press on=ui.click(TabBtn) do= {
+  open := $el.at
+  by-key := false
+}
+reducer next on=ui.key(TabBtn, "ArrowRight") do= {
+  open := (open + 1) % sections.length
+  by-key := true
+}
+reducer back on=ui.key(TabBtn, "ArrowLeft") do= {
+  open := (open + sections.length - 1) % sections.length
+  by-key := true
+}
+reducer first on=ui.key(TabBtn, "Home") do= {
+  open := 0
+  by-key := true
+}
+reducer last on=ui.key(TabBtn, "End") do= {
+  open := sections.length - 1
+  by-key := true
+}
+
+tile TabBtn in=Section = button(text=$1.name) {
+  at: $1.at,
+  id: "tab-" + $1.at.show,
+  role: "tab",
+  aria-selected: $1.at == open,
+  aria-controls: "panel",
+  tab-stop: $1.at == open,
+  auto-focus: by-key && $1.at == open
+}
+
+tile Tabs = row(for s in sections TabBtn(s) {key: s.at}) {role: "tablist", aria-label: "Visit"}
+
+# There is no control in the panel, so it takes the focus itself.
+tile Panel = box(for s in sections.filter($1.at == open) text(s.text)) {
+  id: "panel",
+  role: "tabpanel",
+  aria-labelledby: "tab-" + open.show,
+  tab-stop: true
+}
+
+tile Home = page(heading("The museum"), Tabs, Panel) {title: "The museum", as: "main"}
+
+app Museum
+    caps   = []
+    routes = {"/" -> Home}
+    init   = []

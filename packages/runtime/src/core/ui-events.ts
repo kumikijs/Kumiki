@@ -77,7 +77,7 @@ function installUiEventListeners(el: HTMLElement): void {
     if (!state?.onKeyDown || !("getModifierState" in e) || isForInputMethod(e)) return;
     const press = pressed(e);
     const payload = { ...(state.el ?? {}), ...press };
-    const isTaken = state.onKeyDown(eventPayload(payload, el, e.target as Element), press);
+    const isTaken = state.onKeyDown(eventPayload(payload, el, e.target as Element), press, e);
     if (isTaken === true) e.preventDefault();
   });
   el.addEventListener("mouseenter", () => {

@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {
+      "expect": {
+        "domIncludes": ["Trains from Kyoto", "Nozomi 1Tokyo09:02Sakura 545"],
+        "noErrors": true
+      }
+    },
+    {
+      "do": { "clickText": "By place" },
+      "expect": {
+        "state": { "sorted": true },
+        "domIncludes": "Kagoshima09:21Nozomi 1",
+        "noErrors": true
+      }
+    }
+  ]
+}

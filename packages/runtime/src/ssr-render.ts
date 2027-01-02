@@ -1,3 +1,4 @@
+import { commonAttrDecls } from "./core/style.ts";
 import { attrValue, getRenderingApp, POINTER_EVENTS, type TileNode } from "./core.ts";
 import { type MarkdownNode, parseMarkdown } from "./markdown.ts";
 import { linkHref } from "./router.ts";
@@ -327,8 +328,17 @@ export function renderTileToString(node: TileNode): string {
       );
     case "list-item":
       return el(node, "li", { "data-kumiki-tile": "list-item" }, renderChildren(node.children));
-    case "table":
-      return el(node, "table", { "data-kumiki-tile": "table" }, renderChildren(node.children));
+    case "table": {
+      const caption = attrValue(node.props?.caption);
+      const shown =
+        caption === undefined ? "" : `<caption>${escapeText(String(caption))}</caption>`;
+      return el(
+        node,
+        "table",
+        { "data-kumiki-tile": "table" },
+        shown + renderChildren(node.children),
+      );
+    }
     case "table-head":
       return el(node, "thead", { "data-kumiki-tile": "table-head" }, renderChildren(node.children));
     case "table-body":
@@ -338,8 +348,9 @@ export function renderTileToString(node: TileNode): string {
     case "table-cell":
       return el(
         node,
-        "td",
+        node.header ? "th" : "td",
         {
+          scope: node.header ? node.header : undefined,
           colspan: node.colspan ? node.colspan : undefined,
           rowspan: node.rowspan ? node.rowspan : undefined,
           "data-kumiki-tile": "table-cell",
@@ -376,7 +387,6 @@ export function renderTileToString(node: TileNode): string {
         "span",
         {
           "data-kumiki-tile": "tooltip",
-          tabindex: node.focusable ? 0 : undefined,
           "data-placement": stringAttr(node.placement),
         },
         `${node.text ? tipHtml(node.text, node.tip) : ""}${renderChildren(node.children)}`,
@@ -426,8 +436,11 @@ export function renderTileToString(node: TileNode): string {
     case "route-outlet":
       return el(node, "div", { "data-kumiki-tile": "route-outlet" }, renderChildren(node.children));
     case "details": {
-      const inner = `<summary>${escapeText(node.summary)}</summary>${renderChildren(node.children)}`;
-      return el(node, "details", { "data-kumiki-tile": "details", open: node.open }, inner);
+      const { tab_stop, ...props } = node.props ?? {};
+      const focus = serializeAttrs(Object.fromEntries(commonAttrDecls({ tab_stop })));
+      const summary = `<summary${focus}>${escapeText(node.summary)}</summary>`;
+      const attrs = { "data-kumiki-tile": "details", open: node.open };
+      return el({ ...node, props }, "details", attrs, summary + renderChildren(node.children));
     }
     case "editable": {
       const bind = bindAttr(node);

@@ -54,6 +54,7 @@ import { leftToThePage, needsThePage, requestMethod } from "./standard-effects.t
 import { textHash } from "./text-hash.ts";
 import { SWITCH_CSS } from "./tiles/input/switch.ts";
 import { CODE_CSS } from "./tiles/text/code.ts";
+import { TABLE_CSS } from "./tiles-collection.ts";
 import { SURFACE_CSS, TOOLTIP_CSS } from "./tiles-overlay.ts";
 import { STATUS_CSS } from "./tiles-status.ts";
 import { volatileTextsOf } from "./volatile-text.ts";
@@ -316,7 +317,7 @@ function styleToString(
   const theme = currentThemeOf(app);
   // What is served for an element of a larger page leaves the page as it is.
   const page = styleHost === "body" ? servedPageCss() : "";
-  const defaults = `${BASE_CSS}${page}${SURFACE_CSS}${TOOLTIP_CSS}${STATUS_CSS}${SWITCH_CSS}${CODE_CSS}`;
+  const defaults = `${BASE_CSS}${page}${SURFACE_CSS}${TOOLTIP_CSS}${STATUS_CSS}${SWITCH_CSS}${CODE_CSS}${TABLE_CSS}`;
   // Named by the theme, as another app may be served in the same page.
   const name = theme ? ` data-kumiki-served="${textHash(JSON.stringify(theme))}"` : "";
   const from = `[${name.trim()}]`;

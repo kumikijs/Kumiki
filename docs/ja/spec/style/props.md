@@ -55,7 +55,7 @@ props には、[`theme`](./theme.md) のトークンの名前を文字列で書�
 |---|---|---|
 | `hover` | マウスが上にある | すべて |
 | `active` | 押している | すべて |
-| `focus` | フォーカスがある | `button` `link` `input` `textarea` `select` `check` `radio` `switch` `slider` `editable` `video` `scroll` `details` |
+| `focus` | フォーカスがある | `button` `link` `input` `textarea` `select` `check` `radio` `switch` `slider` `editable` `video` `scroll` `details` と、[`tab-stop`](../lifecycle/accessibility.md#keyboard) を書いた要素 |
 | `disabled` | 無効になっている | `button` `input` `textarea` `select` `check` `radio` `switch` `slider` `editable` |
 | `checked` | チェックが付いている、選ばれている | `check` `switch` `radio` |
 | `selected` | 選ばれている | `radio` |

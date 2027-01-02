@@ -1,0 +1,68 @@
+{
+  "steps": [
+    {
+      "label": "an arrow opens the menu",
+      "do": {
+        "key": "#actions",
+        "value": "ArrowDown"
+      },
+      "expect": {
+        "state": {
+          "open": true,
+          "at": 0
+        },
+        "noErrors": true
+      }
+    },
+    {
+      "label": "another goes to the next item",
+      "do": {
+        "key": "[role=menu] button",
+        "value": "ArrowDown"
+      },
+      "expect": {
+        "state": {
+          "at": 1
+        }
+      }
+    },
+    {
+      "label": "a choice closes it",
+      "do": {
+        "click": "[role=menu] button"
+      },
+      "expect": {
+        "state": {
+          "open": false,
+          "chosen": "Rename"
+        },
+        "domIncludes": ["Chosen: Rename"]
+      }
+    },
+    {
+      "label": "the button opens it again",
+      "do": {
+        "click": "#actions"
+      },
+      "expect": {
+        "state": {
+          "open": true,
+          "at": 0
+        }
+      }
+    },
+    {
+      "label": "the Tab key closes it without a choice",
+      "do": {
+        "key": "[role=menu] button",
+        "value": "Tab"
+      },
+      "expect": {
+        "state": {
+          "open": false,
+          "chosen": "Rename"
+        }
+      }
+    }
+  ]
+}

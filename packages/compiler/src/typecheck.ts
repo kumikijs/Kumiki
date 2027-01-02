@@ -54,6 +54,7 @@ import { checkTile } from "./typecheck/tile.ts";
 import {
   collectPrefetchTargets,
   propsFromCallSites,
+  tabStops,
   tileKinds,
   writtenTexts,
 } from "./typecheck/tile-collect.ts";
@@ -162,7 +163,9 @@ export function symbolsOf(
     program.defs.flatMap((d) => (d.kind === "TileDef" ? [[d.name, d] as const] : [])),
   );
   const index = buildDefIndex(program);
-  const kinds = tileKinds(tiles);
+  const fromCallSites = propsFromCallSites(tiles);
+  const stops = tabStops(tiles, fromCallSites);
+  const kinds = tileKinds(tiles, stops);
   const themes = withBases(program.defs.filter((d) => d.kind === "ThemeDef"));
   const sym: SymbolTable = {
     types: new Map(STDLIB_TYPES.map((t) => [t.name, t])),
@@ -187,7 +190,8 @@ export function symbolsOf(
     iconDomain,
     elementIds: writtenTexts(tiles.values(), "id").literals,
     labelTargets: writtenTexts(tiles.values(), "for"),
-    propsFromCallSites: propsFromCallSites(tiles),
+    propsFromCallSites: fromCallSites,
+    tabStops: stops,
     elReads: elReads(program),
     constructorTags: new Set(constructorTags(program)),
     capabilities: knownCapabilities(registeredCaps),
@@ -208,6 +212,7 @@ export function symbolsOf(
     elements: tileElements(
       tiles,
       kinds,
+      stops,
       program.defs.filter((d): d is AppDef => d.kind === "AppDef").at(-1),
     ),
     callScopes: new WeakMap(),

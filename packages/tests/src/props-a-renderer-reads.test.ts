@@ -79,13 +79,17 @@ const STATES = ["hover", "focus", "active", "checked"];
 /** The states a control has a prop of its own for as well. */
 const BOOL_STATES = ["disabled", "selected"];
 
+/** Written on every element, and a prop of those that can have the focus. */
+const OF_FOCUS = ["auto-focus", "tab-stop"];
+
 describe("the props a renderer reads off its element's props", () => {
   it.each([...BUILTIN_TILES])("are the ones the compiler takes on a %s", (kind) => {
     const gaps = [...LIFTED, ...STATES];
-    const taken = new Set([...COMMON_PROPS, ...ownBuiltinProps(kind, "props")]);
+    const ofKind = [...COMMON_PROPS, ...ownBuiltinProps(kind, "props")];
+    const taken = ofKind.filter((prop) => isBuiltinProp(kind, prop) && !gaps.includes(prop));
     const read = readsOf(kind);
     expect(read.filter((name) => !name.startsWith(":")).sort()).toEqual(
-      [...taken].filter((prop) => isBuiltinProp(kind, prop) && !gaps.includes(prop)).sort(),
+      [...new Set([...taken, ...OF_FOCUS])].sort(),
     );
     expect(read.filter((name) => name.startsWith(":")).sort()).toEqual(
       [...STATES, ...BOOL_STATES].map((state) => `:${state}`).sort(),

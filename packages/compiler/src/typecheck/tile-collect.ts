@@ -18,6 +18,7 @@ import {
   HANDLER_NAMES,
   handlerForEvent,
   handlerReducerName,
+  isMadeFocusable,
   KEEPS_SCROLL_UNFOCUSED,
 } from "../ui-lifts.ts";
 import type { SymbolTable } from "./context.ts";
@@ -60,6 +61,13 @@ export type TileKinds = {
   readonly focusableScroll: (tileName: string) => boolean;
   /** Whether the scroll written as `call` may take focus. */
   readonly mayTakeFocus: (call: TileExpr & { kind: "TileCall" }) => boolean;
+  /** Whether what the questions above ask about holds a {@link tabStops} beside its kinds. */
+  readonly stops: {
+    readonly root: (tileName: string) => boolean;
+    readonly merged: (tileName: string) => boolean;
+    readonly subscribed: (tileName: string) => boolean;
+    readonly inCall: (call: TileExpr & { kind: "TileCall" }) => boolean;
+  };
 };
 
 // A node of the walks below is a program tile's name, or a builtin's behind this prefix, which no
@@ -69,7 +77,10 @@ const BUILTIN_NODE = "builtin ";
 // Each answer is kept, so a tile is walked once however many positions ask about it. The walks
 // keep their own stack: they run before E0237 refuses a tree too deep to inline, so they also
 // walk the trees it will refuse.
-export function tileKinds(tiles: ReadonlyMap<string, TileDef>): TileKinds {
+export function tileKinds(
+  tiles: ReadonlyMap<string, TileDef>,
+  stops: ReadonlySet<TileExpr>,
+): TileKinds {
   const own = (node: string): readonly string[] =>
     node.startsWith(BUILTIN_NODE) ? [node.slice(BUILTIN_NODE.length)] : [];
   const edgesOf = (tree: TileExpr): readonly TileEdge[] =>
@@ -106,13 +117,25 @@ export function tileKinds(tiles: ReadonlyMap<string, TileDef>): TileKinds {
     (tileName: string): ReadonlySet<string> | undefined =>
       unresolvedAtRoot(tileName).size > 0 ? undefined : walk(tileName);
   const held = focusHeld(tiles);
+  const mayTakeFocus = (scroll: TileExpr): boolean => stops.has(scroll) || !held(scroll);
+  const isStop = ({ call }: TileEdge): boolean => call !== undefined && stops.has(call);
+  const ownStops =
+    (which: (edge: TileEdge) => boolean) =>
+    (node: string): readonly true[] =>
+      expansion(node).some((edge) => which(edge) && isStop(edge)) ? [true] : [];
+  const holds = (walk: (node: string) => ReadonlySet<true>) => (tileName: string) =>
+    walk(tileName).size > 0;
+  const stopIn = reachedFrom(
+    everyPlaced,
+    ownStops(() => true),
+  );
   const scrolls = reachedFrom(everyPlaced, (node): readonly true[] => {
     const def = tiles.get(node);
     if (!def) return [];
-    const mayTakeFocus = expansionTargets(def.body).some(
-      (edge) => rendersBuiltin(edge) && edge.to === "scroll" && !held(edge.call),
+    const holdsOne = expansionTargets(def.body).some(
+      (edge) => rendersBuiltin(edge) && edge.to === "scroll" && mayTakeFocus(edge.call),
     );
-    return mayTakeFocus ? [true] : [];
+    return holdsOne ? [true] : [];
   });
   return {
     handled: whereResolved(rendered),
@@ -131,7 +154,31 @@ export function tileKinds(tiles: ReadonlyMap<string, TileDef>): TileKinds {
     // A builtin asked by name is a call with no content to read.
     focusableScroll: (tileName) =>
       BUILTIN_TILES.has(tileName) ? tileName === "scroll" : scrolls(tileName).size > 0,
-    mayTakeFocus: (call) => !held(call),
+    mayTakeFocus,
+    stops: {
+      root: holds(
+        asked(
+          reachedFrom(
+            atRoot,
+            ownStops((edge) => edge.root),
+          ),
+        ),
+      ),
+      merged: holds(
+        asked(
+          reachedFrom(
+            (node) => placed(atRoot(node)),
+            ownStops((edge) => edge.root),
+          ),
+        ),
+      ),
+      subscribed: holds(asked(stopIn)),
+      inCall: (call) => {
+        if (!BUILTIN_TILES.has(call.name)) return holds(stopIn)(call.name);
+        const edges = edgesOf(call);
+        return edges.some(isStop) || placed(edges).some(({ to }) => holds(stopIn)(to));
+      },
+    },
   };
 }
 
@@ -140,61 +187,121 @@ function rendersContent(builtin: string): boolean {
   return CHILD_RENDERING_BUILTINS.has(builtin) && TILE_FAMILY[builtin] !== "overlay";
 }
 
+/** What a call writes of the props that say whether its element takes the focus. */
+type FocusProps = {
+  /** Its `tab-stop`, which is a stop for certain only where it is a literal `true`. */
+  readonly stop?: boolean;
+  readonly disabled?: boolean;
+};
+
+/** Those of `call`, under the ones in `given`, which are merged onto it from where it is placed. */
+function focusProps(call: TileExpr & { kind: "TileCall" }, given: FocusProps): FocusProps {
+  const stop = TAB_STOP.map((prop) => writtenProp(call, prop)).find((w) => w !== undefined);
+  return {
+    ...(stop && { stop: isTrue(stop.value) }),
+    ...(writtenProp(call, "disabled") && { disabled: true }),
+    ...given,
+  };
+}
+
 /**
  * Whether every way a tree renders holds an element of `KEEPS_SCROLL_UNFOCUSED`, one not
  * written `disabled`. Read so that a scroll is never wrongly taken to hold one: what may render
  * nothing (a `when`, a `for`), a tile placed with an `error-boundary` fallback that holds none,
- * and a tile on a loop of tiles hold none. Each tile is answered once.
+ * and a tile on a loop of tiles hold none. Each tile is answered once for each set of
+ * {@link FocusProps} it is placed with.
  */
 function focusHeld(tiles: ReadonlyMap<string, TileDef>): (tree: TileExpr) => boolean {
+  type Placed = { readonly def: TileDef; readonly given: FocusProps };
   const known = new Map<string, boolean>();
-  const callees = (name: string): string[] => {
-    const def = tiles.get(name);
-    if (!def) return [];
-    return expansionTargets(def.body).flatMap((edge) => {
-      const callee = placedTile(edge, tiles);
-      if (!callee) return [];
-      const placedAs = [callee.name, ...fallbackChain(callee, tiles).map((fb) => fb.to)];
-      return placedAs.filter((n) => !known.has(n));
+  const nodes = new Map<string, Placed>();
+  /** A node for the tile as it is placed with `given`, and one for each of its fallbacks. */
+  const placedWith = (def: TileDef, given: FocusProps): string[] => {
+    const inPlace = [def.name, ...fallbackChain(def, tiles).map((fb) => fb.to)];
+    return inPlace.flatMap((name) => {
+      const to = tiles.get(name);
+      if (to === undefined) return [];
+      const node = `${name} ${given.stop} ${given.disabled}`;
+      nodes.set(node, { def: to, given });
+      return [node];
     });
   };
-  const holds = (t: TileExpr, tileHolds: (name: string) => boolean): boolean => {
-    const placedHolds = (def: TileDef | undefined): boolean =>
-      def !== undefined &&
-      tileHolds(def.name) &&
-      fallbackChain(def, tiles).every((fb) => tileHolds(fb.to));
+  const callees = (node: string): string[] => {
+    const at = nodes.get(node);
+    if (!at) return [];
+    return expansionTargets(at.def.body).flatMap((edge) => {
+      const callee = placedTile(edge, tiles);
+      if (!callee) return [];
+      const given = edge.root ? at.given : {};
+      const merged = edge.call ? focusProps(edge.call, given) : given;
+      return placedWith(callee, merged).filter((n) => !known.has(n));
+    });
+  };
+  const holds = (t: TileExpr, given: FocusProps, nodeHolds: (node: string) => boolean): boolean => {
+    const placedHolds = (def: TileDef | undefined, merged: FocusProps): boolean =>
+      def !== undefined && placedWith(def, merged).every(nodeHolds);
     switch (t.kind) {
       case "TileWhen":
       case "TileFor":
       case "TileNothing":
         return false;
       case "TileIf":
-        return holds(t.consequent, tileHolds) && holds(t.alternate, tileHolds);
+        return holds(t.consequent, given, nodeHolds) && holds(t.alternate, given, nodeHolds);
       case "TileMatch":
-        return t.arms.length > 0 && t.arms.every((arm) => holds(arm.body, tileHolds));
-      case "TileCall":
-        if (!BUILTIN_TILES.has(t.name)) return placedHolds(tiles.get(t.name));
-        if (KEEPS_SCROLL_UNFOCUSED.has(t.name)) return writtenProp(t, "disabled") === undefined;
+        return t.arms.length > 0 && t.arms.every((arm) => holds(arm.body, given, nodeHolds));
+      case "TileCall": {
+        const props = focusProps(t, given);
+        if (!BUILTIN_TILES.has(t.name)) return placedHolds(tiles.get(t.name), props);
+        if (KEEPS_SCROLL_UNFOCUSED.has(t.name)) {
+          return props.stop === undefined && props.disabled === undefined;
+        }
+        if (isMadeFocusable(t.name) && props.stop) return true;
         if (!rendersContent(t.name)) return false;
         return t.args.some((a) => {
           if (a.name !== undefined) return false;
-          if (isTileExpr(a.value)) return holds(a.value, tileHolds);
-          return placedHolds(tileNamedAt(t.name, a, (name) => tiles.get(name))?.def);
+          if (isTileExpr(a.value)) return holds(a.value, {}, nodeHolds);
+          return placedHolds(tileNamedAt(t.name, a, (name) => tiles.get(name))?.def, {});
         });
+      }
       default:
         assertNever(t);
         return false;
     }
   };
-  const tileHolds = (name: string): boolean =>
-    known.get(name) ??
-    bottomUp(name, callees, false, (node, read) => {
-      const def = tiles.get(node);
-      const answer = def !== undefined && holds(def.body, (n) => known.get(n) ?? read(n));
+  const nodeHolds = (root: string): boolean =>
+    known.get(root) ??
+    bottomUp(root, callees, false, (node, read) => {
+      const at = nodes.get(node);
+      const answer = !!at && holds(at.def.body, at.given, (n) => known.get(n) ?? read(n));
       known.set(node, answer);
       return answer;
     });
-  return (tree) => holds(tree, tileHolds);
+  return (tree) => holds(tree, {}, nodeHolds);
+}
+
+/** The prop, and how it is spelt among the props of an element. */
+const TAB_STOP = ["tab-stop", "tab_stop"];
+
+const isTrue = (e: Expr | undefined): boolean => e?.kind === "Bool" && e.value;
+
+/**
+ * The calls of builtins whose element takes the focus by a `tab-stop` alone, written on the call or
+ * merged onto it from a call site of its tile.
+ */
+export function tabStops(
+  tiles: ReadonlyMap<string, TileDef>,
+  fromCallSites: ReadonlyMap<TileExpr, ReadonlySet<string>> = propsFromCallSites(tiles),
+): ReadonlySet<TileExpr> {
+  const stops = new Set<TileExpr>();
+  for (const def of tiles.values()) {
+    visitCalls(def.body, (call) => {
+      if (!isMadeFocusable(call.name) || !BUILTIN_TILES.has(call.name)) return;
+      const isGiven = (prop: string): boolean =>
+        writtenProp(call, prop) !== undefined || fromCallSites.get(call)?.has(prop) === true;
+      if (TAB_STOP.some(isGiven)) stops.add(call);
+    });
+  }
+  return stops;
 }
 
 // A call of a builtin's name renders the builtin, before a program tile of that name, while a

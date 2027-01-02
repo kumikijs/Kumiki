@@ -470,6 +470,8 @@ export const EVERY_KIND: Record<TileNode["kind"], KindRow> = {
           props: CONTAINER_PROPS,
         },
       ],
+      ["table (caption)", { kind: "table", children: [], props: { caption: "Prices" } }],
+      ["table (no caption)", { kind: "table", children: [], props: { caption: "" } }],
     ],
   },
   "table-head": { cases: [["table-head", { kind: "table-head", children: [] }]] },
@@ -479,6 +481,8 @@ export const EVERY_KIND: Record<TileNode["kind"], KindRow> = {
     cases: [
       ["table-cell", { kind: "table-cell", children: [CHILD], colspan: 2, rowspan: 3 }],
       ["table-cell (no span)", { kind: "table-cell", children: [] }],
+      ["table-cell (of a column)", { kind: "table-cell", children: [], header: "col" }],
+      ["table-cell (of a row)", { kind: "table-cell", children: [], header: "row", colspan: 2 }],
       // FALSY: a zero span is no span — `colspan="0"` means "to the end of the
       // section", which is not what a tile that said nothing asked for.
       ["table-cell (zero spans)", { kind: "table-cell", children: [], colspan: 0, rowspan: 0 }],

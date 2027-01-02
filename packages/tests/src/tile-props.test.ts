@@ -328,6 +328,11 @@ const BOTH_PATHS: Row[] = [
     claim: { at: "legend", text: "aGk=" },
   },
   {
+    name: "a table's caption is its value's show",
+    tile: "table(table-body()) {caption: 2027}",
+    claim: { at: "caption", text: "2027" },
+  },
+  {
     name: "grid rows mirror grid cols",
     tile: 'grid(text("x")) {cols: 2, rows: 3}',
     claim: {

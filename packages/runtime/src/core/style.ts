@@ -314,9 +314,15 @@ export function commonAttrDecls(props?: TileProps): AttrDecl[] {
   if (typeof props.class === "string" && props.class.trim() !== "")
     out.push(["class", props.class]);
 
-  if (attrValue(props.id) !== undefined) out.push(["id", String(props.id)]);
-  if (attrValue(props.test_id) !== undefined) out.push(["data-kumiki-test", String(props.test_id)]);
-  if (attrValue(props.role) !== undefined) out.push(["role", String(props.role)]);
+  for (const [name, raw] of [
+    ["id", props.id],
+    ["data-kumiki-test", props.test_id],
+    ["role", props.role],
+  ] as const) {
+    const value = attrValue(raw);
+    if (value !== undefined) out.push([name, String(value)]);
+  }
+  if (typeof props.tab_stop === "boolean") out.push(["tabindex", props.tab_stop ? "0" : "-1"]);
   for (const [key, value] of attrEntries(props.aria)) {
     out.push([key.startsWith("aria-") ? key : `aria-${key}`, value]);
   }
@@ -340,11 +346,9 @@ export function attrValue(v: unknown): string | number | undefined {
   return typeof v === "string" && v !== "" ? v : undefined;
 }
 
-/** The class tokens a decl list asks for, in order. */
-function classTokensOf(decls: AttrDecl[]): string[] {
-  const decl = decls.find(([name]) => name === "class");
-  return decl ? decl[1].split(/\s+/).filter((t) => t !== "") : [];
-}
+/** The classes a tile's props ask for, in order. */
+const classesOf = (props?: TileProps): string[] =>
+  typeof props?.class === "string" ? props.class.split(/\s+/).filter(Boolean) : [];
 
 /** The control in the element of a tile that wraps one: it is what the tile's `id`, `role` and names are of. */
 const CONTROL_IN = pageState("controlIn", () => new WeakMap<HTMLElement, HTMLElement>());
@@ -358,26 +362,39 @@ export function applyCommonProps(el: HTMLElement, props?: TileProps): void {
   patchCommonProps(el, undefined, props);
 }
 
+/** The element in that of a tile, or that one itself, which the attribute `name` of the tile is of. */
+function ownerOf(el: HTMLElement, name: string): Element {
+  const isOfSummary = name === "tabindex" && el.localName === "details";
+  return (isOfSummary && el.firstElementChild) || (CONTROL_IN.get(el) ?? el);
+}
+
+/**
+ * Takes away the attributes that `before` asked for and `after` does not, ahead of the patcher of the
+ * tile, which may have a value of its own for one.
+ */
+export function dropCommonProps(
+  el: HTMLElement,
+  before: TileProps | undefined,
+  after: TileProps | undefined,
+): void {
+  const now = commonAttrDecls(after).map(([name]) => name);
+  for (const [name] of commonAttrDecls(before)) {
+    if (name !== "class" && !now.includes(name)) ownerOf(el, name).removeAttribute(name);
+  }
+}
+
 export function patchCommonProps(
   el: HTMLElement,
   before: TileProps | undefined,
   after: TileProps | undefined,
 ): void {
-  const was = commonAttrDecls(before);
-  const now = commonAttrDecls(after);
-  const wasClasses = classTokensOf(was);
-  const nowClasses = classTokensOf(now);
-  for (const token of wasClasses) {
-    if (!nowClasses.includes(token)) el.classList.remove(token);
+  const classes = classesOf(after);
+  for (const name of classesOf(before)) if (!classes.includes(name)) el.classList.remove(name);
+  for (const name of classes) el.classList.add(name);
+  for (const [name, value] of commonAttrDecls(after)) {
+    if (name !== "class") ownerOf(el, name).setAttribute(name, value);
   }
-  for (const token of nowClasses) el.classList.add(token);
-  const named = CONTROL_IN.get(el) ?? el;
-  for (const [name] of was) {
-    if (name !== "class" && !now.some(([n]) => n === name)) named.removeAttribute(name);
-  }
-  for (const [name, value] of now) {
-    if (name !== "class") named.setAttribute(name, value);
-  }
+  ownerOf(el, "tabindex").toggleAttribute("autofocus", after?.auto_focus === true);
 }
 
 export function applyContainerProps(el: HTMLElement, props?: TileProps, kind?: string): void {

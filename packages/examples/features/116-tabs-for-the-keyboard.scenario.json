@@ -1,0 +1,52 @@
+{
+  "steps": [
+    {
+      "label": "the first tab is open",
+      "expect": {
+        "state": {
+          "open": 0
+        },
+        "domIncludes": ["closed on Mondays"],
+        "noErrors": true
+      }
+    },
+    {
+      "label": "an arrow opens the next tab",
+      "do": {
+        "key": "#tab-0",
+        "value": "ArrowRight"
+      },
+      "expect": {
+        "state": {
+          "open": 1
+        },
+        "domIncludes": ["Adults 1,200 yen"]
+      }
+    },
+    {
+      "label": "End opens the last one",
+      "do": {
+        "key": "#tab-1",
+        "value": "End"
+      },
+      "expect": {
+        "state": {
+          "open": 2
+        }
+      }
+    },
+    {
+      "label": "the first tab comes after the last",
+      "do": {
+        "key": "#tab-2",
+        "value": "ArrowRight"
+      },
+      "expect": {
+        "state": {
+          "open": 0
+        },
+        "domIncludes": ["closed on Mondays"]
+      }
+    }
+  ]
+}

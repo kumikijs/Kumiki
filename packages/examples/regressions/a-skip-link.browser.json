@@ -1,0 +1,32 @@
+{
+  "steps": [
+    {
+      "label": "a field that the link names has the focus",
+      "do": {
+        "key": "#to-name",
+        "value": "Enter"
+      },
+      "expect": {
+        "focused": "#name"
+      }
+    },
+    {
+      "label": "the page that is moved to is read aloud",
+      "do": {
+        "clickText": "Help"
+      }
+    },
+    {
+      "do": {
+        "wait": 150
+      },
+      "expect": {
+        "elementState": {
+          "[data-kumiki-toast-stack] [role='status']": {
+            "textContent": "Help"
+          }
+        }
+      }
+    }
+  ]
+}

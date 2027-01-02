@@ -109,7 +109,7 @@ The element does not have this prop, and no `reducer` reads it from `$el`.
 tile Save = button(text="Save", disable=true)
 ```
 
-**Fix**: Correct the spelling: `disabled`. [Props](../stdlib/props.md) lists those of every element, and [Style props](../style/props.md) those for the appearance.
+**Fix**: Correct the spelling: `disabled`. In place of the HTML `tabindex`, write [`tab-stop`](../lifecycle/accessibility.md#keyboard). [Props](../stdlib/props.md) lists those of every element, and [Style props](../style/props.md) those for the appearance.
 
 ## W0234 `unknown-prop-value` {#w0234}
 

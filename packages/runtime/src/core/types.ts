@@ -18,9 +18,10 @@ export type RefinementCheck = (v: unknown) => boolean;
 
 /**
  * Runs the reducers of an event with what it hands them, and with the key pressed where it is that
- * event. `true` of a key that one of them takes, which then does not do what the browser does with it.
+ * event. `e` is the one event for every element on the way of the press. `true` of a key that one of
+ * them takes, which then does not do what the browser does with it.
  */
-export type EventHandler = (el: Record<string, unknown>, press?: KeyPress) => unknown;
+export type EventHandler = (el: Record<string, unknown>, press?: KeyPress, e?: Event) => unknown;
 
 export type TileNode = (
   | { kind: "page" | "column" | "row" | "card" | "box"; children: TileNode[]; props?: TileProps }
@@ -133,6 +134,8 @@ export type TileNode = (
   | {
       kind: "table-cell";
       children: TileNode[];
+      /** What the cell is the header of. `""` is a cell in a `table-head` that the program makes none. */
+      header?: "col" | "row" | "";
       colspan?: number;
       rowspan?: number;
       props?: TileProps;
@@ -153,8 +156,6 @@ export type TileNode = (
       placement?: string;
       /** The `id` of its text, which describes the controls in it. */
       tip?: string;
-      /** Whether it takes the focus itself, as nothing in it does. */
-      focusable?: boolean;
       props?: TileProps;
     }
   | { kind: "toast"; level?: string; text?: string; props?: TileProps }
@@ -991,7 +992,7 @@ export interface Router {
 }
 
 /** One place an app is shown at. */
-export type AppView = {
+export type AppView = Drawn & {
   target: HTMLElement;
   /**
    * Set while the element it is in is out of the page, which its host may yet put back, or put

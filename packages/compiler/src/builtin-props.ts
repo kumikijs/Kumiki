@@ -5,7 +5,7 @@
 
 import { INPUT_ELEMENTS } from "./builtins.ts";
 import { isDataAttr } from "./data-attrs.ts";
-import { TAKES_FOCUS } from "./ui-lifts.ts";
+import { SURFACES, TAKES_FOCUS } from "./ui-lifts.ts";
 
 /**
  * `Options` is a `select`'s option list: records with a `Text` `label` and a `value`, and maybe more.
@@ -97,7 +97,13 @@ type BuiltinPropRow = Partial<Words> & {
  * and the tiles it is a prop of. The ones every tile takes are {@link COMMON_PROPS}.
  */
 export const BUILTIN_PROP_ROWS = [
-  { props: ["disabled", "auto-focus"], type: "Bool", tiles: INPUT_ELEMENTS, readFrom: "props" },
+  { props: ["disabled"], type: "Bool", tiles: INPUT_ELEMENTS, readFrom: "props" },
+  {
+    props: ["auto-focus"],
+    type: "Bool",
+    tiles: [...INPUT_ELEMENTS, "link", "details", "video"],
+    readFrom: "props",
+  },
   {
     props: ["readonly"],
     type: "Bool",
@@ -182,6 +188,8 @@ export const BUILTIN_PROP_ROWS = [
     tiles: ["error"],
     readFrom: "call",
   },
+  { props: ["caption"], tiles: ["table"], readFrom: "props" },
+  { props: ["header"], type: "Bool", tiles: ["table-cell"], readFrom: "call" },
   { props: ["colspan", "rowspan"], tiles: ["table-cell"], readFrom: "call" },
   { props: ["title"], tiles: ["page"], readFrom: "props" },
   { props: ["title"], tiles: ["modal", "drawer", "popover"], readFrom: "call" },
@@ -324,6 +332,8 @@ const TYPED_COMMON_PROPS: ReadonlyMap<string, { readonly type: BuiltinPropType }
     ["aria-label", { type: "Text" }],
     ["style", { type: "Style" }],
     ["hidden", { type: "ResponsiveBool" }],
+    ["tab-stop", { type: "Bool" }],
+    ["auto-focus", { type: "Bool" }],
   ]);
 
 /** A prop of `tiles`, or of every tile that has no row of its own for it, that takes one of `words`. */
@@ -398,15 +408,13 @@ export function followsBreakpoints(tile: string, prop: string): boolean {
   return isBuiltinProp(tile, prop) && !(prop === "rows" && tile !== "grid");
 }
 
-/** The tiles that `open=` shows and hides, and `hidden` does not. */
-const OPENED = new Set(["modal", "drawer", "popover"]);
-
 /**
  * The props every builtin takes, whatever it renders, bar an `aria-*` or a
  * `data-*`, which are one each.
  */
 export const COMMON_PROPS: ReadonlySet<string> = new Set([
-  ...TYPED_COMMON_PROPS.keys(),
+  // A tile that no `tab-stop` has take the focus takes no `auto-focus`, though it is held to the type.
+  ...[...TYPED_COMMON_PROPS.keys()].filter((prop) => prop !== "auto-focus"),
   ...[...STYLE_PROPS].filter((prop) => !PLACING_PROPS.has(prop)),
   "aria",
   "key",
@@ -431,10 +439,10 @@ export function ownBuiltinProps(tile: string, readFrom?: "props" | "call"): stri
  */
 export function isBuiltinProp(tile: string, prop: string): boolean {
   const own = BY_TILE.get(tile);
-  if (prop === "bind" || prop.startsWith("aria-") || isDataAttr(prop)) return true;
-  if (prop === "hidden") return !OPENED.has(tile);
-  if (COMMON_PROPS.has(prop) || own?.has(prop)) return true;
   const kebab = prop.replaceAll("_", "-");
+  if (prop === "bind" || prop.startsWith("aria-") || isDataAttr(prop)) return true;
+  if (prop === "hidden" || kebab === "tab-stop") return !SURFACES.has(tile);
+  if (COMMON_PROPS.has(prop) || own?.has(prop)) return true;
   // Codegen gathers a name into the `aria` map only where it is spelt `aria-`.
   if (kebab.startsWith("aria-")) return false;
   return COMMON_PROPS.has(kebab) || own?.get(kebab)?.readFrom === "props";

@@ -55,9 +55,12 @@
 | [27-handler-on-a-user-tile](./27-handler-on-a-user-tile.kumiki) | 自作の tile へのハンドラーの渡し方 |
 | [28-keyed-list-identity](./28-keyed-list-identity.kumiki) | リストが変わっても行の要素を保つ `key` |
 | [29-markdown](./29-markdown.kumiki) | `markdown` |
+| [115-a-table-with-headers](./115-a-table-with-headers.kumiki) | `caption` と、列と行の見出しを付けた `table` |
 | [30-loading-list-and-menu](./30-loading-list-and-menu.kumiki) | `skeleton`、`scroll` と位置を指定した `popover` |
 | [31-toast-stack](./31-toast-stack.kumiki) | toast の表示時間と消し方 |
 | [111-a-dialog-with-a-look](./111-a-dialog-with-a-look.kumiki) | 大きさ、色、余白を変えた `modal` |
+| [116-tabs-for-the-keyboard](./116-tabs-for-the-keyboard.kumiki) | `tab-stop` を使うタブ。Tab キーは 1 か所に止まり、矢印キーで選ぶ |
+| [117-a-menu-for-the-keyboard](./117-a-menu-for-the-keyboard.kumiki) | `popover` のメニュー。フォーカスを受け取り、閉じると返す |
 | [32-modal-holds-the-focus](./32-modal-holds-the-focus.kumiki) | `modal` と、その中のフォーカス |
 | [33-dismiss-a-drawer-or-a-popover](./33-dismiss-a-drawer-or-a-popover.kumiki) | Escape キーや外側のクリックで閉じる `drawer` と `popover` |
 | [112-what-a-button-is-for](./112-what-a-button-is-for.kumiki) | ボタンやアイコンを説明する `tooltip` |

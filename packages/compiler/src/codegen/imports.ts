@@ -33,6 +33,7 @@ export type RuntimeUsage = {
   parts: CorePart[];
   router: boolean;
   linkTarget: boolean;
+  headRows: boolean;
   /** The effect handlers generated invokes call, in stable order. */
   handlers: Handler[];
   socketError: boolean;
@@ -127,7 +128,7 @@ export function analyzeRuntimeUsage(
   const socketError = effects.some((e) => failsWithSocketError(e.cap));
   const httpRenewal = renewingHandlers(app.http, gen).length > 0;
   const toast = app.caps.includes("notification.show") || emits.has("toast");
-  const announcer = !toast && usedTiles.has("toast");
+  const announcer = !toast && (usedTiles.has("toast") || !showsOneTile(app, gen));
   const confirm = emits.has("confirm");
   const { testkit, router, hostMounts } = given;
   const hasControl = INPUT_ELEMENTS.some((tile) => tile !== "button" && usedTiles.has(tile));
@@ -136,7 +137,8 @@ export function analyzeRuntimeUsage(
     createNavigation: router,
     // A host may mount the app over the page its server rendered, all of which is drawn again.
     keepFocus:
-      (hostMounts && FOCUSED_TILES.some((tile) => usedTiles.has(tile))) ||
+      (hostMounts &&
+        (usedProps.has("tab_stop") || FOCUSED_TILES.some((tile) => usedTiles.has(tile)))) ||
       !showsOneTile(app, gen) ||
       gen.slots.some((s) => s.name === app.theme?.name) ||
       gen.drawsOther ||
@@ -185,6 +187,7 @@ export function analyzeRuntimeUsage(
     parts,
     router,
     linkTarget: gen.buildsLinkTarget,
+    headRows: usedTiles.has("table-head"),
     handlers,
     socketError,
     httpRenewal,
@@ -248,6 +251,7 @@ function namedImports(usage: RuntimeUsage): NamedImport[] {
     ...usage.families.map(
       (f): NamedImport => [`tiles-${f}`, [tileFamilyVar(f), tilePatcherFamilyVar(f)]],
     ),
+    ["tiles-collection", usage.headRows ? ["headRows"] : []],
     ...usage.tiles.map(
       (t): NamedImport => [tileModule(t) as string, [tileVar(t), tilePatcherVar(t)]],
     ),
@@ -289,6 +293,7 @@ export function emitImportHeader(usage: RuntimeUsage, opts: RuntimeImports): str
       ...(usage.httpRenewal ? ["httpRenewal"] : []),
       ...(usage.readsJson ? ["readJson"] : []),
       ...(usage.linkTarget ? ["linkTarget"] : []),
+      ...(usage.headRows ? ["headRows"] : []),
     ];
     return [
       `import { ${names.join(", ")} } from "${opts.runtimeSpecifier}";`,

@@ -154,7 +154,9 @@ const FOCUSED = new Set<TileNode["kind"]>([
 
 /** Whether `node` takes the focus, or would if it were not disabled. */
 const isControl = (node: TileNode): boolean =>
-  FOCUSED.has(node.kind) || (node.kind === "video" && node.controls === true);
+  FOCUSED.has(node.kind) ||
+  node.props?.tab_stop !== undefined ||
+  (node.kind === "video" && node.controls === true);
 
 const isDisabled = ({ kind, props }: TileNode): boolean =>
   props?.disabled === true || (kind === "button" && props?.loading === true);
@@ -189,7 +191,7 @@ function describeByTooltips({ tooltips }: FieldTree, ids: string): void {
     const controls = inside.filter(isControl);
     for (const control of controls) describe(control, [tip]);
     if (!controls.every(isDisabled)) continue;
-    tooltip.focusable = true;
+    tooltip.props = { tab_stop: true, ...tooltip.props };
     if (inside.every(isSilent) && !ariaOf(tooltip).label) {
       tooltip.props = { role: "img", ...tooltip.props };
       setAria(tooltip, "labelledby", tip);

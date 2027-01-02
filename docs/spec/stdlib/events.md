@@ -16,6 +16,7 @@ A UI event happens when the user acts on an element. A `reducer` takes it with [
 | `ui.hover` | `onMouseEnter` | the pointer enters | every element |
 
 - Naming an element that never raises the event is the warning [W0212](../errors/reducers.md#w0212) for `on=` and [W0213](../errors/tiles.md#w0213) for a handler.
+- An element with a [`tab-stop`](../lifecycle/accessibility.md#keyboard) raises `ui.key`, `ui.focus` and `ui.blur` too.
 - Pressing a `link` does not raise `ui.click`. Take the move to another page with the [events of a route](../routing/events.md).
 - A key pressed while an input method composes a word, and the Enter that confirms it, do not raise `ui.key`.
 - An element that goes away or moves as the page is updated raises no `ui.focus`, `ui.blur` or `ui.change`. Only what the user does raises them.

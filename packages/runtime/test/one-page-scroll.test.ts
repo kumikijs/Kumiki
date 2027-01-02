@@ -45,6 +45,14 @@ describe("the scroll of the page an app is on", () => {
     expect(scrolls.made).toEqual([]);
   });
 
+  it("keeps the user of an app of one page where they are", async () => {
+    const root = freshRoot();
+    mountAt(appAt(true), root, "history", "/a");
+    popTo("/b")();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("is the app's to restore where a path may be another page's", () => {
     const scrolls = recordScrolls();
     mountAt(appAt(false), freshRoot(), "history", "/?q=one");

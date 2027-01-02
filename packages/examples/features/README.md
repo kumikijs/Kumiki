@@ -55,9 +55,12 @@ The numbers run by topic, and the [playground](../../../docs/guide/playground.md
 | [27-handler-on-a-user-tile](./27-handler-on-a-user-tile.kumiki) | calling a tile of the program with a handler |
 | [28-keyed-list-identity](./28-keyed-list-identity.kumiki) | `key`, which keeps a row's elements as a list changes |
 | [29-markdown](./29-markdown.kumiki) | `markdown` |
+| [115-a-table-with-headers](./115-a-table-with-headers.kumiki) | a `table` with a `caption`, and the headers of its columns and rows |
 | [30-loading-list-and-menu](./30-loading-list-and-menu.kumiki) | `skeleton`, `scroll` and a placed `popover` |
 | [31-toast-stack](./31-toast-stack.kumiki) | toasts: how long they stay, and dismissing them |
 | [111-a-dialog-with-a-look](./111-a-dialog-with-a-look.kumiki) | a `modal` with a size, a color and a padding of its own |
+| [116-tabs-for-the-keyboard](./116-tabs-for-the-keyboard.kumiki) | tabs with `tab-stop`: one stop of the Tab key, and arrows that choose among them |
+| [117-a-menu-for-the-keyboard](./117-a-menu-for-the-keyboard.kumiki) | a menu in a `popover`, which takes the focus and gives it back |
 | [32-modal-holds-the-focus](./32-modal-holds-the-focus.kumiki) | a `modal` and the focus in it |
 | [33-dismiss-a-drawer-or-a-popover](./33-dismiss-a-drawer-or-a-popover.kumiki) | closing a `drawer` or a `popover` with Escape or a click outside |
 | [112-what-a-button-is-for](./112-what-a-button-is-for.kumiki) | an explanation of a button or an icon, by a `tooltip` |

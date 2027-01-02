@@ -218,15 +218,16 @@ function namesNone(aria: Expr): boolean {
  * no data, so it is read where what renders can be in the state, at a user tile's call site as well.
  */
 export function checkPropIsRead(
-  tile: string,
+  call: TileExpr & { kind: "TileCall" },
   prop: string,
   value: Expr,
   pos: Pos,
   sym: SymbolTable,
   errors: KumikiError[],
 ): void {
+  const tile = call.name;
   if (isStateStyle(prop, value) && isBlock(value)) {
-    checkStateIsReached(tile, prop, pos, sym, errors);
+    checkStateIsReached(call, prop, pos, sym, errors);
     return;
   }
   if (sym.elReads.whole || sym.elReads.names.has(prop)) return;
@@ -255,6 +256,37 @@ export function checkPropIsRead(
     });
     return;
   }
+  if (prop === "tab-stop") {
+    errors.push({
+      code: "W0222",
+      kind: "unread-prop",
+      severity: "warning",
+      message: `"tab-stop" is no prop of ${tile}(), which the focus goes into by itself`,
+      pos,
+    });
+    return;
+  }
+  if (prop.replaceAll("_", "-") === "auto-focus") {
+    if (sym.tabStops.has(call)) return;
+    errors.push({
+      code: "W0222",
+      kind: "unread-prop",
+      severity: "warning",
+      message: `"${prop}" does nothing in ${tile}(), which takes no focus; give it a "tab-stop" as well, false where the Tab key is to pass it by`,
+      pos,
+    });
+    return;
+  }
+  if (TAB_INDEX.has(prop)) {
+    errors.push({
+      code: "W0222",
+      kind: "unread-prop",
+      severity: "warning",
+      message: `"${prop}" is no prop of ${tile}(); write "tab-stop", true for a tabindex of 0 and false for one of -1`,
+      pos,
+    });
+    return;
+  }
   const others = builtinsTaking(prop);
   const own = ownBuiltinProps(tile);
   const near = nearestName(
@@ -277,21 +309,27 @@ export function checkPropIsRead(
   });
 }
 
+const TAB_INDEX: ReadonlySet<string> = new Set(["tabindex", "tab-index", "tabIndex"]);
+
 function checkStateIsReached(
-  tile: string,
+  call: TileExpr & { kind: "TileCall" },
   state: string,
   pos: Pos,
   sym: SymbolTable,
   errors: KumikiError[],
 ): void {
+  const tile = call.name;
   const kinds = [...sym.tileKinds.merged(tile)].sort();
   if (kinds.length === 0 || kinds.some((kind) => isBuiltinProp(kind, state))) return;
+  const isFocus = state === "focus";
+  if (isFocus && (sym.tabStops.has(call) || sym.tileKinds.stops.merged(tile))) return;
   const what = BUILTIN_TILES.has(tile) ? `${tile}()` : `${tile}, a ${kinds.join(" / ")},`;
+  const taking = [...builtinsTaking(state), ...(isFocus ? ["a tile with a tab-stop"] : [])];
   errors.push({
     code: "W0222",
     kind: "unread-prop",
     severity: "warning",
-    message: `${what} is never in the state "${state}", so its style is never used; it is a state of ${builtinsTaking(state).join(" / ")}`,
+    message: `${what} is never in the state "${state}", so its style is never used; it is a state of ${taking.join(" / ")}`,
     pos,
   });
 }

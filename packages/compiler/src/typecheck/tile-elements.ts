@@ -165,6 +165,7 @@ function alternatively<K>(into: Map<K, Written>, at: K, written: Written): void 
 export function tileElements(
   tiles: ReadonlyMap<string, TileDef>,
   kinds: TileKinds,
+  stops: ReadonlySet<TileExpr>,
   app: AppDef | undefined,
 ): TileElements {
   const bodies = new Map<string, Body>();
@@ -244,13 +245,14 @@ export function tileElements(
   const hears = (ev: UiEventKind, call: Call): boolean => {
     switch (focusReach(ev)) {
       case "at-target":
+        if (stops.has(call)) return true;
         return (
           UI_EVENT_TILE_KINDS[ev]?.has(call.name) === true &&
           (call.name !== "scroll" || kinds.mayTakeFocus(call))
         );
       case "bubbling": {
         const inside = kinds.inCall(call);
-        return !inside?.size || mayHoldFocus(inside);
+        return !inside?.size || mayHoldFocus(inside) || kinds.stops.inCall(call);
       }
       default:
         return true;
@@ -260,7 +262,9 @@ export function tileElements(
     const fires = UI_EVENT_TILE_KINDS[ev];
     const { elements } = renderedBy(tile);
     if (!fires) return elements;
-    return elements.filter(({ call }) => fires.has(call.name) && hears(ev, call));
+    const isLifted = (call: Call): boolean =>
+      fires.has(call.name) || (focusReach(ev) !== undefined && stops.has(call));
+    return elements.filter(({ call }) => isLifted(call) && hears(ev, call));
   };
 
   /** Each call that names a reducer in a handler prop, by the reducer and the handler. */

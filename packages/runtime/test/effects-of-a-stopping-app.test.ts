@@ -164,8 +164,7 @@ describe("a request an app.stop reducer emits that fails and is retried", () => 
   it("is made again while the page stays after all", async () => {
     const { attempts } = failing();
     window.dispatchEvent(new Event("beforeunload"));
-    await tick(90);
-    expect(attempts).toHaveBeenCalledTimes(3);
+    await vi.waitFor(() => expect(attempts).toHaveBeenCalledTimes(3));
   });
 
   it.each<[string, (dispose: () => void) => Promise<void> | void]>([
@@ -224,8 +223,7 @@ describe("an emit of an app.stop reducer", () => {
     window.dispatchEvent(new Event("beforeunload"));
     app.emit("a");
     expect(app.sent).toEqual(["last"]);
-    await tick(60);
+    await vi.waitFor(() => expect(app.answered).toEqual(["last", "a"]));
     expect(app.sent).toEqual(["last", "a"]);
-    expect(app.answered).toEqual(["last", "a"]);
   });
 });
