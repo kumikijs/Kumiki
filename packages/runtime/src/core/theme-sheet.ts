@@ -2,9 +2,8 @@ import { valueAt } from "../theme-tokens.ts";
 import { asDefaults } from "./base-sheet.ts";
 import type { Theme } from "./types.ts";
 
-/** What a theme says `path` is. A number is not CSS there. */
 const themeText = (theme: Theme | null, ...path: string[]): string | undefined =>
-  valueAt(theme, path, false);
+  valueAt(theme, path);
 
 /** What `theme` styles the page itself with. */
 export function hostStyles(theme: Theme | null): [property: string, value: string][] {

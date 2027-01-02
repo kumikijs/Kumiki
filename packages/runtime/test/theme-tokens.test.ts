@@ -4,7 +4,7 @@ import { tokenNames, tokenRefValue, tokenValue } from "../src/theme-tokens.ts";
 const THEME = {
   colors: { brand: "#06c", ink: 7, primary: "#111" },
   spacing: { tight: 2, nested: { md: "1px" } },
-  typography: { size: { fine: 11 }, weight: { thick: "900", solid: 650 } },
+  typography: { size: { fine: 11 }, weight: { thick: "900", solid: 650 }, "line-height": 1.5 },
 };
 
 describe("tokenValue", () => {
@@ -40,6 +40,8 @@ describe("tokenRefValue", () => {
     ["typography", ["weight", "solid"], "650"],
     ["typography", ["weight", "heavy"], undefined],
     ["typography", ["family", "bold"], undefined],
+    ["typography", ["line-height"], "1.5"],
+    ["colors", ["ink"], undefined],
   ])("@%s.%j is %s", (group, path, value) => {
     expect(tokenRefValue(THEME, group, path)).toBe(value);
   });

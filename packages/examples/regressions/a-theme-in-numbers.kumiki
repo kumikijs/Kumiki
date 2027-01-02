@@ -1,0 +1,15 @@
+# A number in the `typography.size` or the `radius` of a theme is px in what the theme gives the page
+# by itself, as it is for a prop that names the token. A `line-height` stays a multiple.
+
+theme Large = {typography: {size: {md: 20, xl: 40}, line-height: 1.5}, radius: {md: 12, sm: 6}}
+
+tile App = page(
+    heading("Large", id="title"),
+    column(text("text of the page"), id="text"),
+    column(text("text with the token", size="md"), id="named"))
+
+app Numbered
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+    theme  = Large
