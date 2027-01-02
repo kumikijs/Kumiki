@@ -15,12 +15,16 @@ npm i @kumikijs/runtime
 npm i -D @kumikijs/vite
 ```
 
-```ts:vite.config.ts
+::: code-group
+
+```ts [vite.config.ts]
 import { kumiki } from "@kumikijs/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({ plugins: [kumiki()] });
 ```
+
+:::
 
 ```ts
 import { mount } from "@kumikijs/runtime";
@@ -43,7 +47,9 @@ Next.js は Vite でビルドしないので、プラグインは使えません
 npm i -D kumiki
 ```
 
-```json:package.json
+::: code-group
+
+```json [package.json]
 {
   "scripts": {
     "kumiki": "kumiki build widgets/counter.kumiki generated/counter --module",
@@ -53,9 +59,13 @@ npm i -D kumiki
 }
 ```
 
+:::
+
 アプリのマウントには DOM が要ります。そのため、ページに表示されたあとにクライアントコンポーネントがマウントします。
 
-```tsx:app/counter.tsx
+::: code-group
+
+```tsx [app/counter.tsx]
 "use client";
 
 import { useEffect, useRef } from "react";
@@ -71,6 +81,8 @@ export function Counter() {
   return <div ref={host} />;
 }
 ```
+
+:::
 
 これで、どのページでも `<Counter />` を描画できます。複数レンダリングしても、それぞれが独立したアプリです。
 

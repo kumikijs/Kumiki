@@ -1,20 +1,16 @@
 # Getting Started
 
-Install the CLI, write one file, and watch it run in a browser. Nothing else is required — no clone, no bundler config, no project scaffold.
+::: tip Try it without installing
+You can try Kumiki in the [Playground](./playground.md).
+:::
 
 ## Install
 
+With Node.js 24 or later installed, run:
+
 ```sh
 npm i -g kumiki
-# or, without installing
-npx kumiki --help
 ```
-
-Requires Node.js 24 or newer.
-
-::: tip No install at all
-The [Playground](./playground.md) runs the compiler and the runtime inside your browser. Pick an example, edit on the left, watch it render on the right.
-:::
 
 ## Write an app
 
@@ -25,7 +21,7 @@ slot count : Int = 0
 
 reducer inc on=ui.click(IncBtn) do= count := count + 1
 
-tile IncBtn = button(text="+1", onClick=inc)
+tile IncBtn = button(text="+1")
 tile App    = column(heading("Count: " + count.show), IncBtn)
 
 app Counter
@@ -34,7 +30,12 @@ app Counter
     init   = []
 ```
 
-Four declarations: `slot` is the state, `reducer` turns an event into a state change, `tile` projects state to UI, and `app` names the entry point. [Your First App](./your-first-app.md) builds the same file line by line, and [Thinking in Kumiki](./thinking-in-kumiki.md) covers the remaining three layers.
+::: details What does this code do?
+
+It makes a counter.
+
+There are four declarations. `slot` declares the state `count`, `reducer` changes the state when it receives an event, `tile` projects the state to UI, and `app` names the entry. There are 7 kinds of declaration in all, and [Your First App](./your-first-app.md) uses each of them in turn.
+:::
 
 ## Run it
 
@@ -43,69 +44,57 @@ kumiki dev app.kumiki
 # → kumiki dev — http://localhost:5173/
 ```
 
-Open that URL and click `+1`. The dev server rebuilds on save and shows compile errors in an overlay.
+Open `http://localhost:5173` and click `+1`. That is a working counter.
 
-When you want a static bundle instead:
+When you want static files, build it:
 
 ```sh
 kumiki build app.kumiki ./out
-# → Wrote out/index.html, app.js, runtime/ (core, stdlib, tiles-layout,
-#   tiles-input-button, tiles-text-heading, tiles-input-shared)
+# → Wrote out/index.html, app.js, runtime/
 ```
 
-`out/` is a set of static files that any web server serves at the root of a host. `runtime/` carries only what this app touches — not just the tile families but the individual tiles, so the counter gets the button and the heading and none of the other fifteen. It ships about 28KB gzipped; an app that never routes, renders a table or runs an effect ships no code for them.
+`out/` is a set of static files that any web server can serve. `runtime/` holds only the button and the heading that the counter uses, and no other tiles. An app that uses no routing, table or effect ships no code for them.
 
-Add `--minify` to minify `app.js` and cut each of those modules down to what the app uses of it: about 17KB gzipped for the counter, at the cost of a readable `app.js`. Add `--bundle` to link `app.js` and those modules into one minified file (no `runtime/`): about 14KB gzipped for the counter, at the cost of a readable `app.js` and of a `runtime/` a returning visitor could have kept cached.
+## Check that it is right
 
-Add `--base /my-app/` when the app is served under a path rather than at the root of its host, as a project site is. The program stays as it is: its routes and links are paths [below the base](../spec/routing.md#_3-3-5-base-path).
-
-## Verify it
-
-`check` reads the file without running it:
+`check` checks the syntax, the types and the references without running the code:
 
 ```sh
 kumiki check app.kumiki
 # → ok
 ```
 
-`smoke` mounts the app in a headless DOM and clicks through it, which catches the app that compiles and then renders nothing:
+`smoke` mounts the app in a headless DOM and operates it, to confirm that nothing throws and that the screen is not empty:
 
 ```sh
 kumiki smoke app.kumiki
 # → ok — mounted, rendered, 1 interaction(s), no runtime errors
 ```
 
-Both are worth running before you ship. `kumiki` with no arguments lists the rest of the commands.
+`kumiki test` and `kumiki run` confirm that the app does what you expect. [Verifying an App](./verifying.md) explains when to use which.
 
 ## When check fails
 
-Every diagnostic carries a severity, a code and a position:
+A diagnostic has a severity, a code and a position. Writing `count + total` for `count + 1` gives this one:
 
 ```
-error E0103 undef-ref at 3:39: Reference to undefined name "total"
+error E0103 undef-ref at 3:54: Reference to undefined name "total"
 ```
 
-An `error` fails the check. A `warning` line is advisory: `check` prints it and still ends with `ok (1 warning)`. The code names the category. Look it up in the [error catalog](../spec/errors.md) — `E0103` there tells you the name resolves to nothing, which is a typo or a missing definition nine times out of ten. `kumiki fix app.kumiki E0103` proposes a patch for the codes that have one.
+`kumiki explain E0103` and the [error catalog](../spec/errors.md) say what an error means and how to fix it. For an error that can be fixed automatically, `kumiki fix app.kumiki` proposes a patch.
 
 ## Next
 
-- [Your First App](./your-first-app.md) — the counter, one layer at a time
-- [Recipes](./recipes.md) — reverse lookup from "I want to do X" to a working example
-- [Examples](https://github.com/kumikijs/Kumiki/tree/main/packages/examples) — one file per feature, plus complete apps
-
-::: details Working from a clone
-Clone the repository when you want the examples, the benchmarks, or the compiler source. The workspace exposes the same CLI as `pnpm kumiki`, run from the repository root:
-
-```sh
-git clone https://github.com/kumikijs/Kumiki.git
-cd Kumiki
-pnpm install
-pnpm kumiki check packages/examples/apps/01-counter/app.kumiki
-```
-:::
+- [Your First App](./your-first-app.md) — build a counter, one layer at a time
+- [Showcase](../showcase.md) — see complete apps running, with their code
+- [Playground](./playground.md) — learn each feature by trying it
 
 ::: details Driving Kumiki from an AI agent
-Point the agent at `kumiki skills`: it lists what to read for writing, debugging, verifying and embedding a program, `kumiki explain E0201` explains one diagnostic and `kumiki spec` lists the spec documents — all from the CLI you installed. To have an agent find them on its own, install the skill: `npx skills add kumikijs/Kumiki`.
+Have the agent run `kumiki skills`. It lists what to read for writing, debugging, verifying and embedding a program. To let an agent find this on its own, install the skill:
 
-[Using Kumiki with an AI Agent](./ai-agents.md) has the Claude Code plugin, a line for `AGENTS.md`, and the MCP server's configuration.
+```sh
+npx skills add kumikijs/Kumiki
+```
+
+[Using Kumiki with an AI Agent](./ai-agents.md) has the Claude Code plugin, what to write in `AGENTS.md`, and the MCP server's configuration.
 :::

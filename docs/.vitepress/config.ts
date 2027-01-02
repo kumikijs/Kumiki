@@ -19,6 +19,80 @@ import { verbTableProblems } from "./verb-table";
 const nodeRequire = createRequire(import.meta.url);
 const kumikiGrammar = nodeRequire("@kumikijs/syntax/grammar.json");
 
+/** The guide's sidebar, which the design notes share. */
+const guideSidebar = {
+  en: [
+    {
+      text: "Introduction",
+      items: [
+        { text: "What is Kumiki?", link: "/guide/what-is-kumiki" },
+        { text: "Getting Started", link: "/guide/getting-started" },
+        { text: "Your First App", link: "/guide/your-first-app" },
+        { text: "Thinking in Kumiki", link: "/guide/thinking-in-kumiki" },
+      ],
+    },
+    {
+      text: "Building Apps",
+      items: [
+        { text: "Verifying an App", link: "/guide/verifying" },
+        { text: "Embedding an App", link: "/guide/embedding" },
+        { text: "Using an AI Agent", link: "/guide/ai-agents" },
+      ],
+    },
+    {
+      text: "Resources",
+      items: [
+        { text: "Showcase", link: "/showcase" },
+        { text: "Playground", link: "/guide/playground" },
+        { text: "Benchmarks", link: "/guide/benchmarks" },
+      ],
+    },
+    {
+      text: "Design Notes",
+      collapsed: true,
+      items: [
+        { text: "Reactivity", link: "/design/reactivity-v2" },
+        { text: "The Graph Store", link: "/design/graph-store" },
+      ],
+    },
+  ],
+  ja: [
+    {
+      text: "導入",
+      items: [
+        { text: "Kumiki とは？", link: "/ja/guide/what-is-kumiki" },
+        { text: "はじめに", link: "/ja/guide/getting-started" },
+        { text: "最初のアプリ", link: "/ja/guide/your-first-app" },
+        { text: "Kumiki の考え方", link: "/ja/guide/thinking-in-kumiki" },
+      ],
+    },
+    {
+      text: "開発する",
+      items: [
+        { text: "検証する", link: "/ja/guide/verifying" },
+        { text: "アプリを組み込む", link: "/ja/guide/embedding" },
+        { text: "AI エージェントと使う", link: "/ja/guide/ai-agents" },
+      ],
+    },
+    {
+      text: "資料",
+      items: [
+        { text: "ショーケース", link: "/ja/showcase" },
+        { text: "Playground", link: "/ja/guide/playground" },
+        { text: "ベンチマーク", link: "/ja/guide/benchmarks" },
+      ],
+    },
+    {
+      text: "設計ノート",
+      collapsed: true,
+      items: [
+        { text: "リアクティビティ", link: "/ja/design/reactivity-v2" },
+        { text: "graph store", link: "/ja/design/graph-store" },
+      ],
+    },
+  ],
+};
+
 export default defineConfig({
   title: "Kumiki",
   head: [["link", { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }]],
@@ -143,28 +217,18 @@ export default defineConfig({
         "A declarative web framework designed first and foremost for AI to write, edit, and touch in parallel",
       themeConfig: {
         nav: [
-          { text: "Guide", link: "/guide/getting-started" },
-          { text: "Spec", link: "/spec/" },
+          {
+            text: "Guide",
+            link: "/guide/what-is-kumiki",
+            activeMatch: "^/(guide(?!/playground)|design)/",
+          },
+          { text: "Spec", link: "/spec/language", activeMatch: "^/spec/" },
           { text: "Showcase", link: "/showcase" },
           { text: "Playground", link: "/guide/playground" },
         ],
         sidebar: {
-          "/guide/": [
-            {
-              text: "Guide",
-              items: [
-                { text: "Getting Started", link: "/guide/getting-started" },
-                { text: "Your First App", link: "/guide/your-first-app" },
-                { text: "Thinking in Kumiki", link: "/guide/thinking-in-kumiki" },
-                { text: "Design Philosophy", link: "/guide/design-philosophy" },
-                { text: "Recipes", link: "/guide/recipes" },
-                { text: "Embedding an App", link: "/guide/embedding" },
-                { text: "Using an AI Agent", link: "/guide/ai-agents" },
-                { text: "Benchmarks", link: "/guide/benchmarks" },
-                { text: "Playground", link: "/guide/playground" },
-              ],
-            },
-          ],
+          "/guide/": guideSidebar.en,
+          "/design/": guideSidebar.en,
           "/spec/": [
             {
               text: "Spec",
@@ -193,28 +257,18 @@ export default defineConfig({
       description: "AI が書き・直し・並列に触ることを最優先に設計した宣言的 Web フレームワーク",
       themeConfig: {
         nav: [
-          { text: "ガイド", link: "/ja/guide/getting-started" },
-          { text: "仕様", link: "/ja/spec/" },
+          {
+            text: "ガイド",
+            link: "/ja/guide/what-is-kumiki",
+            activeMatch: "^/ja/(guide(?!/playground)|design)/",
+          },
+          { text: "仕様", link: "/ja/spec/language", activeMatch: "^/ja/spec/" },
           { text: "ショーケース", link: "/ja/showcase" },
           { text: "Playground", link: "/ja/guide/playground" },
         ],
         sidebar: {
-          "/ja/guide/": [
-            {
-              text: "ガイド",
-              items: [
-                { text: "はじめに", link: "/ja/guide/getting-started" },
-                { text: "最初のアプリ", link: "/ja/guide/your-first-app" },
-                { text: "Kumiki の考え方", link: "/ja/guide/thinking-in-kumiki" },
-                { text: "設計思想", link: "/ja/guide/design-philosophy" },
-                { text: "レシピ", link: "/ja/guide/recipes" },
-                { text: "アプリを組み込む", link: "/ja/guide/embedding" },
-                { text: "AI エージェントと使う", link: "/ja/guide/ai-agents" },
-                { text: "ベンチマーク", link: "/ja/guide/benchmarks" },
-                { text: "Playground", link: "/ja/guide/playground" },
-              ],
-            },
-          ],
+          "/ja/guide/": guideSidebar.ja,
+          "/ja/design/": guideSidebar.ja,
           "/ja/spec/": [
             {
               text: "仕様",
