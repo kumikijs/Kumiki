@@ -109,7 +109,7 @@ reducer open on=app.start do= opened := true
 tile Save = button(text="Save", disable=true)
 ```
 
-**直し方**: `disabled` のように綴りを直します。要素の props は [props](../stdlib/props.md)、見た目の props は[スタイルの props](../style/props.md) にあります。
+**直し方**: `disabled` のように綴りを直します。HTML の `tabindex` の代わりは [`tab-stop`](../lifecycle/accessibility.md#keyboard) です。要素の props は [props](../stdlib/props.md)、見た目の props は[スタイルの props](../style/props.md) にあります。
 
 ## W0234 `unknown-prop-value` {#w0234}
 

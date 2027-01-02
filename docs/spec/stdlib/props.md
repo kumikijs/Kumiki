@@ -33,10 +33,11 @@ tile MenuBtn = button(text="Menu") {id: "menu", aria-expanded: open, data-sectio
 |---|---|---|
 | `key` | anything | Tells the rows of a list apart ([`key`](../runtime/rendering.md#key)) |
 | `hidden` | `Bool` | While `true`, neither shown nor read out. What is being typed in it is kept. It may differ by the width of the screen ([Screen widths](../style/layout.md#responsive)) |
+| `tab-stop` | `Bool` | Whether the Tab key stops at it, `true` for an element that is no control too ([Written in the Program](../lifecycle/accessibility.md#keyboard)) |
 | `bind` | a path of a `slot` | Ties an input to a slot ([`bind`](../forms/binding.md)). Only for input elements ([E0243](../errors/forms.md#e0243)) |
 | `onClick` and others | the name of a `reducer` | Runs the reducer on the event ([Event handlers](../language/tiles.md#handlers)) |
 
-`modal`, `drawer` and `popover` do not take `hidden`. Their [`open`](./overlays.md#opening) shows and hides them.
+`modal`, `drawer` and `popover` take neither `hidden` nor `tab-stop`. Their [`open`](./overlays.md#opening) shows and hides them.
 
 ## 2.7.3 Types {#types}
 

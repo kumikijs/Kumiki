@@ -198,3 +198,5 @@ reducer unsent on=upload.err(_, _) do= emit toast({kind: "error", text: "送信�
 - `auto-focus` が `true` に変わったとき、入っている要素の `hidden` が `false` に変わったとき。
 
 同時に複数が表示されたときは、先に書いた要素が受け取ります。
+
+`auto-focus` は、入力要素のほかに、`link`、`details`、`video` と、[`tab-stop`](../lifecycle/accessibility.md#keyboard) を書いた要素でも使えます。

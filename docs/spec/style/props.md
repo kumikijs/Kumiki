@@ -55,7 +55,7 @@ A record under the name of a state is a style used while the element is in that 
 |---|---|---|
 | `hover` | the pointer is over the element | every element |
 | `active` | the element is pressed | every element |
-| `focus` | the element has the focus | `button` `link` `input` `textarea` `select` `check` `radio` `switch` `slider` `editable` `video` `scroll` `details` |
+| `focus` | the element has the focus | `button` `link` `input` `textarea` `select` `check` `radio` `switch` `slider` `editable` `video` `scroll` `details`, and any with a [`tab-stop`](../lifecycle/accessibility.md#keyboard) |
 | `disabled` | the element is disabled | `button` `input` `textarea` `select` `check` `radio` `switch` `slider` `editable` |
 | `checked` | the element is ticked or chosen | `check` `switch` `radio` |
 | `selected` | the element is chosen | `radio` |

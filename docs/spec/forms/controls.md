@@ -198,3 +198,5 @@ An element with `auto-focus=true` takes the focus once each time one of these ha
 - Its `auto-focus` turns `true`, or the `hidden` of an element it is in turns `false`.
 
 When several appear together, the one written first takes it.
+
+Besides the input elements, a `link`, a `details`, a `video` and any element with a [`tab-stop`](../lifecycle/accessibility.md#keyboard) take `auto-focus`.

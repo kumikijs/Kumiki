@@ -16,6 +16,7 @@ UI イベントは、ユーザーが要素を操作したときに起きます�
 | `ui.hover` | `onMouseEnter` | マウスが入った | すべての要素 |
 
 - 起きない要素にイベントを指定すると、警告 [W0212](../errors/reducers.md#w0212)（`on=`）か [W0213](../errors/tiles.md#w0213)（ハンドラ）が出ます。
+- [`tab-stop`](../lifecycle/accessibility.md#keyboard) を書いた要素でも、`ui.key`、`ui.focus`、`ui.blur` は起きます。
 - `link` を押しても `ui.click` は起きません。ページの移動は[ルートのイベント](../routing/events.md)で受け取ります。
 - 日本語などの変換中に押したキーと、変換を確定する Enter では、`ui.key` は起きません。
 - 画面の更新で要素が消えたり動いたりしても、`ui.focus`、`ui.blur`、`ui.change` は起きません。起きるのは、ユーザーが操作したときだけです。
