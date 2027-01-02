@@ -84,6 +84,22 @@ tile Order = column(
 
 どちらも、値は改行を `"\n"` とする `Text` です。`editable` に書式付きの文字を貼り付けると、文字だけが残ります。どちらも、複数行の入力欄として読み上げられます。
 
+Enter でメッセージを送信するには、イベントに[キーを指定します](../stdlib/events.md#keys)。Shift+Enter では改行します。
+
+```kumiki fragment
+slot draft : Text       = ""
+slot sent  : List(Text) = []
+
+tile Message = textarea(bind=draft, rows=3, aria-label="メッセージ")
+
+reducer send
+    on=ui.key(Message, "Enter")
+    do= if not draft.trim.is-empty then {
+          sent := sent.push(draft)
+          draft := ""
+        }
+```
+
 ## 5.2.5 `check` と `switch` {#check}
 
 どちらも、オンとオフを切り替えます。見た目は同じチェックボックスで、`switch` は「スイッチ」と読み上げられます。

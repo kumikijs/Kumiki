@@ -71,7 +71,7 @@ Ignore a field or a `kind` that is not known. A later version may add one.
 
 ## 10.2.3 Values Not Recorded {#volatile}
 
-A [`volatile`](../language/slots.md#modifiers) `slot` and its changes are not recorded. The same text in the `args` of an effect, in the `payload` of an event or in the result of an effect is replaced by `"[volatile]"`. So is the text typed into an `input` with `type="password"`.
+A [`volatile`](../language/slots.md#modifiers) `slot` and its changes are not recorded. The same text in the `args` of an effect, in the `payload` of an event or in the result of an effect is replaced by `"[volatile]"`. So is the text typed into an `input` with `type="password"`. For a character typed in such a field, the `shift` and `alt` of `ui.key` are replaced as well.
 
 Only a text that is exactly the same is replaced. A text made from it, such as `"Bearer " + token`, is recorded as it is. Pass the value of the `slot` itself to the effect, and build the header in its `map-request`.
 

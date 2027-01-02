@@ -154,6 +154,7 @@ position   ::= (file ':')? line ':' column
 | [E0248](./types.md#e0248) | `invalid-union-tag` | 型と値 |
 | [E0249](./types.md#e0249) | `refused-default` | 型と値 |
 | [E0250](./effects.md#e0250) | `undecided-json` | `effect` とケイパビリティ |
+| [E0251](./reducers.md#e0251) | `unknown-key` | `slot` と `reducer` |
 | [E0301](./effects.md#e0301) | `missing-capability` | `effect` とケイパビリティ |
 | [E0302](./effects.md#e0302) | `unknown-capability` | `effect` とケイパビリティ |
 | [E0303](./effects.md#e0303) | `invalid-cancel-target` | `effect` とケイパビリティ |

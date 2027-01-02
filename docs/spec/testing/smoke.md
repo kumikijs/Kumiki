@@ -25,6 +25,7 @@ ok — mounted, rendered, 4 interaction(s), no runtime errors
 | `check`, `switch`, `radio` | click |
 | `select` | choose the last option |
 | `form` | submit |
+| a control in which a [key that `on=` names](../stdlib/events.md#keys) is taken | press the key |
 
 A control that a user cannot operate, such as one with `disabled=true`, and the choice of a file are skipped.
 

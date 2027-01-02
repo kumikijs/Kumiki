@@ -22,6 +22,7 @@ A `reducer` is written in this form ([notation](./program.md#notation)).
 reducer-def ::= 'reducer' identifier 'on' '=' trigger 'do' '=' statements
 
 trigger     ::= 'ui' '.' ui-event '(' selector ')'
+              | 'ui' '.' 'key' '(' selector (',' text-literal)+ ')'
               | identifier '.' ('ok' | 'err') '(' (bind (',' bind)*)? ')'
               | 'timer' '(' duration (',' 'name' '=' identifier)? ')'
               | 'app' '.' app-event
@@ -60,6 +61,7 @@ path        ::= identifier ('.' name | '[' expr ']')*
 | Written as | Happens when | Defined in |
 |---|---|---|
 | `ui.click(Tile)` and others | the user acts on a `tile` | [UI events](../stdlib/events.md) |
+| `ui.key(Tile, "Enter")` | the user presses that key in a `tile` | [Keys](../stdlib/events.md#keys) |
 | `name.ok(…)`, `name.err(…)` | an `effect` succeeds, fails | [Results of an `effect`](./effects.md#result) |
 | `timer(5s)` | each time the given time has passed | [Timers](../lifecycle/events.md#timer) |
 | `app.start` and others | the app starts, stops, fails, or its connection changes | [Events of the app](../lifecycle/events.md#app) |

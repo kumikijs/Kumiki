@@ -84,6 +84,22 @@ The `type` decides the kind of an `input`.
 
 The value of both is a `Text` in which a line break is `"\n"`. What is pasted into an `editable` loses its formatting. Both are read aloud as a field of several lines.
 
+To send a message with Enter, [name the key](../stdlib/events.md#keys) in the event. Shift+Enter still breaks the line.
+
+```kumiki fragment
+slot draft : Text       = ""
+slot sent  : List(Text) = []
+
+tile Message = textarea(bind=draft, rows=3, aria-label="Message")
+
+reducer send
+    on=ui.key(Message, "Enter")
+    do= if not draft.trim.is-empty then {
+          sent := sent.push(draft)
+          draft := ""
+        }
+```
+
 ## 5.2.5 `check` and `switch` {#check}
 
 Both switch between on and off. They look the same, a box to tick, and a `switch` is read aloud as a switch.

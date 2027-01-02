@@ -128,6 +128,20 @@ reducer loaded on=load.ok(_, _) do= label := $event.value
 
 **直し方**: `on=load.ok($label, _)` のように、イベントの値に `on=` で名前を付けます。複数のものから実行される `reducer` では、代わりに `slot` を読みます。
 
+## E0251 `unknown-key` {#e0251}
+
+`ui.key` に指定したキーがありません。または、[書き方](../stdlib/events.md#keys)が違います。
+
+```kumiki invalid E0251
+slot saved : Bool = false
+
+tile Editor = textarea(aria-label="Text")
+
+reducer save on=ui.key(Editor, "Ctrl+S") do= saved := true
+```
+
+**直し方**: `"ctrl+s"` のように、メッセージに示されたキーを書きます。Apple の端末で Command+S になる Ctrl+S は、`"mod+s"` と書きます。
+
 ## E0304 `derived-slot` {#e0304}
 
 `slot` の初期値が、ほかの `slot` や `route` を読んでいます。

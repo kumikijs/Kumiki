@@ -128,6 +128,20 @@ reducer loaded on=load.ok(_, _) do= label := $event.value
 
 **Fix**: Name the value of the event in `on=`: `on=load.ok($label, _)`. A reducer that several things run needs to read a `slot` instead.
 
+## E0251 `unknown-key` {#e0251}
+
+`ui.key` names a key that does not exist or that is [written another way](../stdlib/events.md#keys).
+
+```kumiki invalid E0251
+slot saved : Bool = false
+
+tile Editor = textarea(aria-label="Text")
+
+reducer save on=ui.key(Editor, "Ctrl+S") do= saved := true
+```
+
+**Fix**: Write the key that the message gives, such as `"ctrl+s"`. Use `"mod+s"` for Ctrl+S that is Command+S on an Apple device.
+
 ## E0304 `derived-slot` {#e0304}
 
 The initial value of a `slot` reads another `slot` or `route`.

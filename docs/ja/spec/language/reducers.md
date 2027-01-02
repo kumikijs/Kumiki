@@ -22,6 +22,7 @@ reducer add
 reducer-def ::= 'reducer' identifier 'on' '=' trigger 'do' '=' statements
 
 trigger     ::= 'ui' '.' ui-event '(' selector ')'
+              | 'ui' '.' 'key' '(' selector (',' text-literal)+ ')'
               | identifier '.' ('ok' | 'err') '(' (bind (',' bind)*)? ')'
               | 'timer' '(' duration (',' 'name' '=' identifier)? ')'
               | 'app' '.' app-event
@@ -60,6 +61,7 @@ path        ::= identifier ('.' name | '[' expr ']')*
 | 書き方 | 起きるとき | 定義 |
 |---|---|---|
 | `ui.click(Tile)` など | ユーザーが `tile` を操作した | [UI イベント](../stdlib/events.md) |
+| `ui.key(Tile, "Enter")` | ユーザーが `tile` の中でそのキーを押した | [キーの指定](../stdlib/events.md#keys) |
 | `名前.ok(…)`、`名前.err(…)` | `effect` が成功した、失敗した | [`effect` の結果](./effects.md#result) |
 | `timer(5s)` | 指定の時間がたつたび | [タイマー](../lifecycle/events.md#timer) |
 | `app.start` など | アプリの起動、終了、エラー、接続の変化 | [アプリのイベント](../lifecycle/events.md#app) |

@@ -46,7 +46,7 @@
 | `{"fill": selector, "value": text}` | `input`、`textarea`、`editable` に入力する。`input` と `textarea` の値は、[`ui.change`](../stdlib/events.md) と同じように確定する |
 | `{"choose": selector, "value": text}` | `select` から、ラベルがその文字の選択肢を選ぶ |
 | `{"submit": selector}` | その要素であるフォーム、または要素を含むフォームを送信する |
-| `{"key": selector, "value": key}` | 要素の中でキーを押す。キーの名前は `"Enter"` など、[`$event.key`](../stdlib/events.md#payload) と同じ |
+| `{"key": selector, "value": key}` | 要素の中でキーを押す。`"a"`、`"shift+Enter"` など、[イベントのキー](../stdlib/events.md#keys)と同じ書き方をする。改行など、ブラウザの動作は起きない |
 | `{"focus": selector}`、`{"blur": selector}` | 要素にフォーカスを移す、外す |
 | `{"hover": selector}` | 要素にポインタを重ねる |
 | `{"navigate": path}` | そのパスへ移動する |

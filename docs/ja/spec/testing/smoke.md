@@ -25,6 +25,7 @@ ok — mounted, rendered, 4 interaction(s), no runtime errors
 | `check`、`switch`、`radio` | クリックする |
 | `select` | 最後の選択肢を選ぶ |
 | `form` | 送信する |
+| [`on=` に指定したキー](../stdlib/events.md#keys)を受け取るコントロール | そのキーを押す |
 
 `disabled=true` のようにユーザーが操作できないコントロールと、ファイルの選択は飛ばします。
 

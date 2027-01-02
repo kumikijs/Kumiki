@@ -91,7 +91,7 @@ An event of a `tile` or of a route may name its target in `type`: `tile.mount(Ca
 
 | Event | Values that can be written |
 |---|---|
-| `ui.*` | The [values of the event](../stdlib/events.md#payload), such as `key: "Enter"`, and the data props of the element |
+| `ui.*` | The [values of the event](../stdlib/events.md#payload), such as `key: "Enter"`, and the data props of the element. The `shift`, `ctrl`, `alt` and `meta` left out are `false` |
 | `name.ok` | `value`, the result, and `key`, the value that was passed to `emit` |
 | `name.err` | `error`, the error, and `key` |
 | `app.error` | The fields of [`PanicInfo`](../lifecycle/errors.md#app-error). Those left out are `""`, `None` or `"unknown"` |
@@ -114,7 +114,7 @@ test save-failed =
         expect = {slots: {status: "Could not save: disk full"}}
 ```
 
-- A `type` or a `target` that does not match the `on=` of the `reducer` is [E0716](../errors/tests.md#e0716).
+- A `type`, a `target` or a `key` that does not match the `on=` of the `reducer` is [E0716](../errors/tests.md#e0716).
 - A value that the event does not carry is [E0108](../errors/expressions.md#e0108), and a value of another type [E0201](../errors/types.md#e0201).
 - For `name.ok` and `name.err`, a value that the `on=` of the `reducer` names is required ([E0214](../errors/types.md#e0214)).
 
