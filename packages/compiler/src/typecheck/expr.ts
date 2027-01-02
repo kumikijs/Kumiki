@@ -135,6 +135,7 @@ import { routeInAppInitMessage } from "./route-chain.ts";
 import { isSetBesideList, readSetLiterals } from "./set-beside-list.ts";
 import { checkStepReceiver } from "./step-receiver.ts";
 import { checkTokenRef } from "./style-token.ts";
+import { checkTimePattern } from "./time-pattern.ts";
 import { checkNestedLowering, resolveType } from "./types.ts";
 
 /** The type one iteration of `for x in iter` binds, given the iterated expression. */
@@ -567,6 +568,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       errors.push(...inReceiver);
       if (e.method === "copy") checkRecordUpdate(e, sym, errors, ctx);
       if (e.method === "show") noteShown(e.receiver, sym, ctx);
+      if (e.method === "format" && !lacksMember) checkTimePattern(e.args[0], sym, errors, ctx);
       {
         const recvType =
           e.args.length > 0 || KEY_READER_NAMES.has(e.method)
