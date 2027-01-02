@@ -25,7 +25,7 @@ tile Toolbar = row(
 | `gap` | a token of `spacing` or a length | The space between the children |
 | `align` | `"start"` `"center"` `"end"` `"stretch"` `"baseline"` | The alignment across the direction of the children |
 | `justify` | `"start"` `"center"` `"end"` `"between"` `"around"` `"evenly"` | How the room left along that direction is shared out |
-| `wrap` | `Bool` | `true` lets children that do not fit go to the next line |
+| `wrap` | `Bool` | `true` lets children that do not fit go to the next line. Left out, all stay in one line, which may be wider than the window |
 
 `align` and `justify` also take a value of the CSS `align-items` and `justify-content`, such as `"space-between"`.
 
@@ -49,7 +49,7 @@ tile Shell = grid(
 | `List` | The size of each column (row). A text is a CSS size, and a number is a share of the room left |
 | `Text` | A value of the CSS `grid-template-columns` (`grid-template-rows`) |
 
-`gap`, `gap-x` and `gap-y` set the space between them.
+`gap`, `gap-x` and `gap-y` set the space between them. A column given by a number stays as wide as its share, however wide its content is.
 
 ## 4.3.3 `overlay` {#overlay}
 
@@ -90,6 +90,7 @@ tile Editor = overlay(
 
 - A size includes the padding and the border.
 - The tokens of `spacing` and the like do not work here.
+- A word that is wider than its element breaks, and a long line of `code` scrolls in its own box.
 
 ## 4.3.5 Values by Width {#responsive}
 

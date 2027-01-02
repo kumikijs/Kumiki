@@ -25,7 +25,7 @@ tile Toolbar = row(
 | `gap` | `spacing` のトークンか長さ | 子要素の間隔 |
 | `align` | `"start"` `"center"` `"end"` `"stretch"` `"baseline"` | 並べる向きと直角の方向の揃え方 |
 | `justify` | `"start"` `"center"` `"end"` `"between"` `"around"` `"evenly"` | 並べる向きの、余った幅の配り方 |
-| `wrap` | `Bool` | `true` にすると、入りきらない子要素を折り返す |
+| `wrap` | `Bool` | `true` にすると、入りきらない子要素を折り返す。省くと、画面より広くなっても 1 行のまま |
 
 `align` と `justify` には、`"space-between"` のような CSS の `align-items` と `justify-content` の値も書けます。
 
@@ -49,7 +49,7 @@ tile Shell = grid(
 | `List` | 列（行）ごとの幅。文字列は CSS の幅、数値は余った幅を分ける比 |
 | `Text` | CSS の `grid-template-columns`（`grid-template-rows`）の値 |
 
-`gap`、`gap-x`、`gap-y` で、間隔を決めます。
+`gap`、`gap-x`、`gap-y` で、間隔を決めます。数値で決めた列の幅は、中身がどれだけ広くても変わりません。
 
 ## 4.3.3 `overlay` {#overlay}
 
@@ -90,6 +90,7 @@ tile Editor = overlay(
 
 - 大きさは、余白と枠を含みます。
 - `spacing` などのトークンは使えません。
+- 要素の幅より長い単語は途中で折り返し、`code` の長い行はその枠の中でスクロールします。
 
 ## 4.3.5 画面の幅ごとの値 {#responsive}
 
