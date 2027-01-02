@@ -12,6 +12,7 @@ export default defineConfig([
       stdlib: "src/stdlib.ts",
       "text-distance": "src/text-distance.ts",
       "theme-tokens": "src/theme-tokens.ts",
+      "built-in-breakpoints": "src/built-in-breakpoints.ts",
       "positive-int": "src/positive-int.ts",
       "route-target": "src/route-target.ts",
       "variant-tag": "src/variant-tag.ts",

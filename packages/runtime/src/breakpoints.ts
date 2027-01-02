@@ -1,3 +1,4 @@
+import { BUILT_IN_BREAKPOINTS } from "./built-in-breakpoints.ts";
 import {
   type Band,
   type BreakpointsImpl,
@@ -8,21 +9,17 @@ import {
   type ResponsivePick,
   type StyleDecl,
   stylesOf,
-  type Theme,
   type TileProps,
   tileStyleDecls,
 } from "./core.ts";
 import { isReadable, ruleSet } from "./style-rules.ts";
-
-/** The breakpoints a theme that declares none of its own gets. */
-const DEFAULT_BREAKPOINTS: Theme = { sm: "640px", md: "768px", lg: "1024px", xl: "1280px" };
 
 type Breakpoint = { readonly name: string; readonly width: string; readonly fixed: boolean };
 
 /** The breakpoints of the active theme, narrowest first. */
 function breakpoints(): Breakpoint[] {
   const declared = mapOf(currentTheme()?.breakpoints);
-  return Object.entries({ ...DEFAULT_BREAKPOINTS, ...declared })
+  return Object.entries({ ...BUILT_IN_BREAKPOINTS, ...declared })
     .flatMap(([name, width]) => {
       const [, n, unit = "px"] =
         /^(\d+(?:\.\d+)?|\.\d+)(px|rem|em)?$/.exec(String(width).trim()) ?? [];

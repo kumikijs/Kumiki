@@ -45,6 +45,10 @@
       "types": "./dist/theme-tokens.d.ts",
       "default": "./src/theme-tokens.ts"
     },
+    "./built-in-breakpoints": {
+      "types": "./dist/built-in-breakpoints.d.ts",
+      "default": "./src/built-in-breakpoints.ts"
+    },
     "./positive-int": {
       "types": "./dist/positive-int.d.ts",
       "default": "./src/positive-int.ts"
@@ -87,6 +91,10 @@
       "./theme-tokens": {
         "types": "./dist/theme-tokens.d.ts",
         "import": "./dist/theme-tokens.js"
+      },
+      "./built-in-breakpoints": {
+        "types": "./dist/built-in-breakpoints.d.ts",
+        "import": "./dist/built-in-breakpoints.js"
       },
       "./positive-int": {
         "types": "./dist/positive-int.d.ts",

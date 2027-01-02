@@ -58,6 +58,7 @@ import {
   checkToggleBind,
   tileAsErrorField,
 } from "./bind.ts";
+import { checkBreakpointKeys } from "./breakpoint-keys.ts";
 import { checkCallee } from "./callee.ts";
 import { checkValueName } from "./capitalised-names.ts";
 import {
@@ -919,6 +920,7 @@ function checkTileCall(
       checkPropIsRead(t.name, arg.name, v, arg.namePos, sym, errors);
       checkShorthandTokens(t.name, arg.name, v, sym, errors, ctx);
       checkPropWords(t.name, arg.name, v, sym, errors, ctx);
+      checkBreakpointKeys(t.name, arg.name, v, sym, errors, ctx);
     }
   }
   for (const prop of t.props) {
@@ -938,6 +940,7 @@ function checkTileCall(
       checkPropIsRead(t.name, prop.name, prop.value, prop.pos, sym, errors);
       checkShorthandTokens(t.name, prop.name, prop.value, sym, errors, ctx);
       checkPropWords(t.name, prop.name, prop.value, sym, errors, ctx);
+      checkBreakpointKeys(t.name, prop.name, prop.value, sym, errors, ctx);
     }
   }
   checkErrorField(t, sym, errors, ctx);

@@ -161,6 +161,8 @@ export type SymbolTable = {
   themes: Set<string>;
   /** The themes the program may render with. */
   shownThemes: readonly ShownTheme[];
+  /** The keys a prop that follows the width of the window is read at, `base` first. */
+  widths: ReadonlySet<string>;
   iconDomain: Set<string>;
   elementIds: ReadonlySet<string>;
   /** What each `for` of the program names. */

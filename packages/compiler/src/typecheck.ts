@@ -42,7 +42,7 @@ import { routeChainResolver } from "./typecheck/route-chain.ts";
 import { unreadServedInputs } from "./typecheck/served-input.ts";
 import { checkSlot } from "./typecheck/slot.ts";
 import { checkTest } from "./typecheck/test.ts";
-import { checkTheme, shownThemes } from "./typecheck/theme.ts";
+import { checkTheme, shownThemes, widthKeys } from "./typecheck/theme.ts";
 import { checkTile } from "./typecheck/tile.ts";
 import {
   collectPrefetchTargets,
@@ -144,6 +144,7 @@ export function symbolsOf(
   );
   const index = buildDefIndex(program);
   const kinds = tileKinds(tiles);
+  const themes = program.defs.filter((d) => d.kind === "ThemeDef");
   const sym: SymbolTable = {
     types: new Map(STDLIB_TYPES.map((t) => [t.name, t])),
     slots: new Map(),
@@ -158,9 +159,10 @@ export function symbolsOf(
     motions: new Set(),
     themes: new Set(),
     shownThemes: shownThemes(
-      program.defs.filter((d) => d.kind === "ThemeDef"),
+      themes,
       program.defs.find((d) => d.kind === "AppDef"),
     ),
+    widths: widthKeys(themes),
     iconDomain,
     elementIds: writtenTexts(tiles.values(), "id").literals,
     labelTargets: writtenTexts(tiles.values(), "for"),

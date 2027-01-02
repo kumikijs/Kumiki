@@ -344,7 +344,7 @@ export function writtenProp(
   return undefined;
 }
 
-export type LiteralEntry = { readonly name: string; readonly value: Expr };
+export type LiteralEntry = { readonly name: string; readonly value: Expr; readonly pos: Pos };
 
 /**
  * The entries of a record literal, or of a map literal whose every key is a text literal, and
@@ -354,7 +354,7 @@ export function literalEntries(e: Expr): readonly LiteralEntry[] | null {
   if (e.kind === "RecordLit") return e.fields;
   if (e.kind !== "MapLit") return null;
   const entries = e.entries.flatMap(({ key, value }) =>
-    key.kind === "Str" ? [{ name: key.value, value }] : [],
+    key.kind === "Str" ? [{ name: key.value, value, pos: key.pos }] : [],
   );
   return entries.length === e.entries.length ? entries : null;
 }

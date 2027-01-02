@@ -341,6 +341,13 @@ export function isResponsiveProp(prop: string): boolean {
   return STYLE_PROPS.has(kebab) || OWN_STYLE_PROPS.includes(kebab) || kebab === "hidden";
 }
 
+/** Whether the builtin `tile` reads its `prop` as one value for each breakpoint where it is a map. */
+export function followsBreakpoints(tile: string, prop: string): boolean {
+  if (!isResponsiveProp(prop) || takesOneValue(tile, prop)) return false;
+  // A `textarea` has `rows` too, which is an attribute of it and no style.
+  return isBuiltinProp(tile, prop) && !(prop === "rows" && tile !== "grid");
+}
+
 /** The tiles that `open=` shows and hides, and `hidden` does not. */
 const OPENED = new Set(["modal", "drawer", "popover"]);
 
