@@ -39,8 +39,8 @@ export function armScope(
  * The type a match with these `arms` reads a scrutinee of type `t` as. A value written as a tag a
  * union of the program's own declares too is its `Option` / `Result` unless an arm names a tag
  * that type lacks; then it is the first such union that has every arm's tag and a variant holding
- * the value (language.md, Built-in Generic Types). A value written as a tag two or more unions
- * declare is read the same way from the union of that variant alone (language.md, Syntax).
+ * the value. A value written as a tag two or more unions
+ * declare is read the same way from the union of that variant alone.
  */
 export function matchedType(
   t: TypeExpr | null,
@@ -295,7 +295,7 @@ type VariantShape = { readonly name: string; readonly payloads: readonly TypeExp
 
 /**
  * In declaration order, the built-ins included: `Option(T) ; None | Some(T)` and
- * `Result(T, E) ; Ok(T) | Err(E)` (language.md). `null` when the type is undecidable.
+ * `Result(T, E) ; Ok(T) | Err(E)`. `null` when the type is undecidable.
  */
 function variantsOf(
   scrut: TypeExpr | null,

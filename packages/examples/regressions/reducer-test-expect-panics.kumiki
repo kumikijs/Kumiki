@@ -1,4 +1,4 @@
-# Feature (testing.md): a reducer-test's `expect` is an expression the test
+# Feature: a reducer-test's `expect` is an expression the test
 # evaluates, and evaluating it can panic, as an index past the end of a list
 # does. `kumiki check` cannot rule that out, since an index panics only once
 # it is read, so the runner reports it: the test fails at `diff at: (expect)`

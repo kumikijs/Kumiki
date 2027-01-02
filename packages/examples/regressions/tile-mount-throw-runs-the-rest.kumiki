@@ -1,5 +1,5 @@
 # Feature: when one `tile.mount` or `tile.unmount` reducer throws past its
-# body, the render still runs every other one it owes (spec/lifecycle.md).
+# body, the render still runs every other one it owes.
 #
 # Open shows `First` and `Second` in place of `Closed`, so that render owes
 # three reducers: `seeFirst` and `seeSecond` on their tiles' mounts, then

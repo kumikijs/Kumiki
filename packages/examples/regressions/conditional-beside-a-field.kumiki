@@ -1,4 +1,4 @@
-# Feature (runtime.md): a child that comes or goes leaves the elements of its siblings.
+# Feature: a child that comes or goes leaves the elements of its siblings.
 #
 # The message above the field goes with the first letter typed into it, and the button
 # shows and hides the details below it. Neither has a `{key: …}`. The compiler tells the

@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import * as path from "node:path";
-import { fileURLToPath } from "node:url";
 import { BUILTIN_TILES } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
 import {
@@ -152,20 +149,6 @@ describe("a let as a user tile's input is compared with its in=", () => {
 
   it("accepts a value of the right type built from the binding", () => {
     expect(codes(`column(Card(let x = "a" in {label: x}))`)).toEqual([]);
-  });
-});
-
-describe("the message", () => {
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  it.each([
-    ["docs/spec/errors.md"],
-    ["docs/ja/spec/errors.md"],
-  ])("is the one %s documents", (file) => {
-    const md = readFileSync(path.join(here, "..", "..", "..", file), "utf8");
-    const section = md.slice(md.indexOf("### E0128"));
-    // A double-backtick code span drops the space that pads it.
-    const quoted = /^> ``(.*)``$/m.exec(section)?.[1]?.trim();
-    expect(quoted?.replace("<builtin>", "column")).toBe(valueAsChildMessage("column"));
   });
 });
 

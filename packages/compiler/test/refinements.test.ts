@@ -185,7 +185,7 @@ describe("arguments a predicate cannot be built from are reported", () => {
     });
   }
 
-  it("emits the messages errors.md documents", () => {
+  it("says what is wrong with the arguments", () => {
     const messageFor = (src: string): string =>
       checkSource(`${src}\n${TAIL}`)
         .filter((e) => e.code === "E0804")

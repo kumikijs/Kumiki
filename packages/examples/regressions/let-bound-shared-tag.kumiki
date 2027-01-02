@@ -1,5 +1,4 @@
-# Feature: a `let` bound to a tag two unions declare has a type
-# (spec/language.md).
+# Feature: a `let` bound to a tag two unions declare has a type.
 #
 # `Mark` and `Shot` both declare `Hit(Float)`, and `Cell` shares `Empty` with
 # the standard library's `HttpBody`. Where no type is declared, such a tag is a

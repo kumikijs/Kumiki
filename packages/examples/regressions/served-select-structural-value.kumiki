@@ -1,4 +1,4 @@
-# Feature (runtime.md): a `select` whose option values are
+# Feature: a `select` whose option values are
 # variants, variants with a payload, and records, served the way it mounts.
 #
 # An option is matched by the structural key of its value (a variant's tag

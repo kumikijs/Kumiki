@@ -18,24 +18,23 @@ error E0103 undef-ref at 4:30: Reference to undefined name "total"
 warning W0212 … at 2:17: …
 ```
 
-A lexical or parse error stops at the first one and prints without a severity or a code:
-`Error: Lex error at L:C: …` or `Error: Parse error at L:C: …`. `kumiki build` prints it as a
-diagnostic instead: `error E0000 parse-error at L:C: Parse error at L:C: …`. `kumiki explain E0000`
-describes it.
+A program that does not parse has one diagnostic, `error E0000 parse-error at L:C: …`, for the first
+place that cannot be read. A verb other than `check` and `build` prints it as
+`Error: Parse error at L:C: …`.
 
 `kumiki check app.kumiki --json` prints the same diagnostics as one JSON array for a script to read,
 `[]` when there is none. Each has the `file`, `line` and `col` it is at, and as `definition` the
 name `kumiki view` and `kumiki replace` take. A program that does not parse is one `E0000` there.
 
 For every code, run `kumiki explain <code>` (`kumiki explain E0103`). It prints that code's entry
-from the error catalog of the spec this CLI ships with: the rule, why it exists, and the fix.
-Read it before changing anything. `kumiki spec errors` prints the whole catalog.
+in the spec: the rule, an example that breaks it, and the fix. Read it before changing anything.
+`kumiki spec errors/diagnostics` lists every code.
 
 - `error` lines fail `check` and `build`.
 - `warning` lines do not: `check` exits `0` with `ok (1 warning)` / `ok (N warnings)`. They
   still mark real bugs — `W0212` and `W0213` are a subscription or handler that never fires, so
-  its reducer never runs, and `W0233` is a link to the `/404` page. When a scenario step leaves the state unchanged, read the warnings
-  first.
+  its reducer never runs, and `W0233` is a link to the `/404` page. When a scenario step leaves the
+  state unchanged, read the warnings first.
 
 ## Let `fix` propose a repair
 

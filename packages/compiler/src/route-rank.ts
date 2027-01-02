@@ -1,4 +1,4 @@
-// The router's match order (docs/spec/routing.md), read off the route table. Which entry owns one
+// The router's match order (docs/spec/routing/routes.md), read off the route table. Which entry owns one
 // URL is the runtime's to decide; when every URL a pattern matches goes to the same entry ahead of
 // another, the table alone says so. `segmentRank` and `compareSpecificity` are the ranking of the
 // runtime's router (packages/runtime/src/router.ts), so a change to one belongs in the other.

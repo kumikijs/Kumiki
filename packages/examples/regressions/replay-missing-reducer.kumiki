@@ -1,4 +1,4 @@
-# Feature (runtime.md, testing.md): an episode whose entry
+# Feature: an episode whose entry
 # reducer is not in the program is not replayed, and that fails the replay.
 #
 # The fixture next to this file was recorded from this program with

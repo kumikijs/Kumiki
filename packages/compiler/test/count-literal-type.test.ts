@@ -1,4 +1,4 @@
-// A whole number a definition takes outside any expression is an `int` too (language.md), so a
+// A whole number a definition takes outside any expression is an `int` too, so a
 // literal written with a point is refused there as `0.5` is, whatever number it is read as:
 // `0.99999999999999999` is read as 1.
 

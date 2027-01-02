@@ -1,4 +1,4 @@
-# Feature (forms.md): a control wrapped in a tile binds in that tile's body. To
+# Feature: a control wrapped in a tile binds in that tile's body. To
 # show one field for several places, the tile takes the key and binds through it.
 #
 # `TitleField(id)` renders a labelled input over `notes[id].title`, so each call

@@ -50,7 +50,7 @@ function tableProblems(md: MarkdownRenderer, page: string, verbs: DeclaredVerb[]
 }
 
 /**
- * Each locale's `ai-edit.md` lists, in its verb table, one row per verb of the CLI, with its
+ * Each locale's `tools/cli.md` lists, in its verb table, one row per verb of the CLI, with its
  * arguments in order and all of its options.
  */
 export function verbTableProblems(
@@ -60,8 +60,8 @@ export function verbTableProblems(
   verbs: DeclaredVerb[],
 ): string[] {
   return specDirs(locales).flatMap((dir) =>
-    tableProblems(md, read(`${dir}/ai-edit.md`), verbs).map(
-      (problem) => `${dir}/ai-edit.md: ${problem}`,
+    tableProblems(md, read(`${dir}/tools/cli.md`), verbs).map(
+      (problem) => `${dir}/tools/cli.md: ${problem}`,
     ),
   );
 }

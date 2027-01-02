@@ -2,7 +2,7 @@ import type { Expr, TileArg, TileExpr, TileProp } from "./ast.ts";
 import { isTileExpr } from "./ast.ts";
 
 /**
- * The input elements of stdlib.md's prop-type table, on which forms.md's common props are typed
+ * The input elements, on which the common props of docs/spec/forms/controls.md are typed
  * (`builtin-props.ts`).
  * `BUILTIN_TILES` and `TILE_FAMILY` read them from here, so a new input tile cannot leave one out.
  */

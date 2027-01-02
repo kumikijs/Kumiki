@@ -509,7 +509,7 @@ describe("an emit naming no effect is reported to the app (live)", () => {
 
   it("says nothing for an http.cancel naming an id nothing is running under", () => {
     // The effect is known and only the id it is handed is not: cancellation's
-    // idempotent no-op (http.md), not an emit the dispatcher cannot run.
+    // idempotent no-op, not an emit the dispatcher cannot run.
     const { app, seen } = emitOnStart([{ effect: "cancel", args: ["save:_"] }]);
     app.caps = ["storage.write", "http.cancel"];
     app.effects.cancel = {

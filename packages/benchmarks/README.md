@@ -77,7 +77,7 @@ When a PR is over budget, first look at whether the bytes belong in every app. R
 
 ## Reactivity cost (runtime re-render baseline)
 
-Quantifies how much work a state change costs. The original runtime tore the whole tile tree down and rebuilt it on every update, so a single-slot change recreated every DOM node even though one text node semantically changed; the tile-level keyed diff and the identity-preserving patch that replaced it now leave the mounted nodes in place and mutate the one text node. The harness mounts generated apps of increasing size in happy-dom and times single-slot updates, so the report shows both sides of that: `waste×` (nodes created ÷ nodes semantically changed) and the render-time distribution per app size (see `docs/design/reactivity-v2.md`).
+Quantifies how much work a state change costs. The original runtime tore the whole tile tree down and rebuilt it on every update, so a single-slot change recreated every DOM node even though one text node semantically changed; the tile-level keyed diff and the identity-preserving patch that replaced it now leave the mounted nodes in place and mutate the one text node. The harness mounts generated apps of increasing size in happy-dom and times single-slot updates, so the report shows both sides of that: `waste×` (nodes created ÷ nodes semantically changed) and the render-time distribution per app size.
 
 ```sh
 pnpm --filter @kumikijs/benchmarks measure:reactivity   # render ms (median / p90 / stddev / min / max) + nodes-recreated / waste× per app size
@@ -87,7 +87,7 @@ Requires the runtime + compiler dist bundles (`pnpm build` upstream, which Turbo
 
 ## Keyed reorder cost (how many children a new order costs)
 
-The companion question for lists: keyed matching (`docs/spec/runtime.md`) says which mounted element belongs to which new child, but not how many of them have to be touched to produce the new order. Re-attaching a node blurs it, so a child moved for no reason loses focus, the caret, an open `<select>` and an in-flight IME composition — the state keyed matching exists to keep. The harness drives a keyed list through five transitions (unchanged / move one / insert at head / remove from the middle / reverse) and counts the container's own child mutations, separating **moves** (an element that was already on the page) from mounts and removals.
+The companion question for lists: keyed matching says which mounted element belongs to which new child, but not how many of them have to be touched to produce the new order. Re-attaching a node blurs it, so a child moved for no reason loses focus, the caret, an open `<select>` and an in-flight IME composition — the state keyed matching exists to keep. The harness drives a keyed list through five transitions (unchanged / move one / insert at head / remove from the middle / reverse) and counts the container's own child mutations, separating **moves** (an element that was already on the page) from mounts and removals.
 
 ```sh
 pnpm --filter @kumikijs/benchmarks measure:keyed-moves   # moves vs the hand-derived minimum vs the whole-sequence sweep, per list size
@@ -97,7 +97,7 @@ pnpm --filter @kumikijs/benchmarks measure:keyed-moves   # moves vs the hand-der
 
 ## Fill cost (how long filling a collection takes)
 
-Indexing a list by id writes a `Map` one entry at a time, and a `Map` is a value: nothing that holds one may see it change. A run writes into the one copy it made (`docs/spec/runtime.md`), and this harness measures that the time follows the number of entries. It compiles one reducer for each way of filling (a `for` into a `Map`, a `Set`, a `List` and lists by key, a `fold` with `insert`, and `to-map`) and runs each over 1,250 to 20,000 records whose ids are as long as the ones `fresh` makes.
+Indexing a list by id writes a `Map` one entry at a time, and a `Map` is a value: nothing that holds one may see it change. A run writes into the one copy it made, and this harness measures that the time follows the number of entries. It compiles one reducer for each way of filling (a `for` into a `Map`, a `Set`, a `List` and lists by key, a `fold` with `insert`, and `to-map`) and runs each over 1,250 to 20,000 records whose ids are as long as the ones `fresh` makes.
 
 ```sh
 pnpm --filter @kumikijs/benchmarks measure:fills   # median / p90 per form and size, with the growth from half the size

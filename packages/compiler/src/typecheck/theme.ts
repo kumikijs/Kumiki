@@ -12,22 +12,22 @@ const NON_NEGATIVE: readonly NonNegativeSection[] = [
   {
     section: ["spacing"],
     describe: (theme, key, n) =>
-      `theme "${theme}": spacing "${key}" is ${n}, but a spacing token is 0 or more — pad and gap drop a negative length; write a negative margin in the tile's own style block (see docs/spec/style.md)`,
+      `theme "${theme}": spacing "${key}" is ${n}, but a spacing token is 0 or more — pad and gap drop a negative length; write a negative margin in the tile's own style block`,
   },
   {
     section: ["radius"],
     describe: (theme, key, n) =>
-      `theme "${theme}": radius "${key}" is ${n}, but a radius token is 0 or more — radius drops a negative length; write a length of 0 or more (see docs/spec/style.md)`,
+      `theme "${theme}": radius "${key}" is ${n}, but a radius token is 0 or more — radius drops a negative length; write a length of 0 or more`,
   },
   {
     section: ["typography", "size"],
     describe: (theme, key, n) =>
-      `theme "${theme}": typography size "${key}" is ${n}, but a font size token is 0 or more — size drops a negative font size; write a font size of 0 or more (see docs/spec/style.md)`,
+      `theme "${theme}": typography size "${key}" is ${n}, but a font size token is 0 or more — size drops a negative font size; write a font size of 0 or more`,
   },
   {
     section: ["breakpoints"],
     describe: (theme, key, n) =>
-      `theme "${theme}": breakpoint "${key}" is ${n}, and a minimum viewport width cannot be negative, so "${key}" is not a breakpoint at all — write a width of 0 or more (see docs/spec/style.md)`,
+      `theme "${theme}": breakpoint "${key}" is ${n}, and a minimum viewport width cannot be negative, so "${key}" is not a breakpoint at all — write a width of 0 or more`,
   },
 ];
 

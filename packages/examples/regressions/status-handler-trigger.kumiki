@@ -1,4 +1,4 @@
-# Feature (http.md): a status handler is a reducer declared on an app.http trigger.
+# Feature: a status handler is a reducer declared on an app.http trigger.
 #
 # `app.http`'s on-401, on-403 and on-5xx call the reducer they name with the
 # HttpError the response failed with, and with nothing else. A reducer on

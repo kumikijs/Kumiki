@@ -1,4 +1,4 @@
-# Feature (stdlib.md): a Map or Set whose keys include "_tag" is still a Map or Set.
+# Feature: a Map or Set whose keys include "_tag" is still a Map or Set.
 #
 #   Set(Text).to-list / filter, Map(Text, V).filter / map / show
 #

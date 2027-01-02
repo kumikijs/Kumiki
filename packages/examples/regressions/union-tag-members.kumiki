@@ -1,4 +1,4 @@
-# Feature (stdlib.md): a program's own union has `show`, the `is-` member of
+# Feature: a program's own union has `show`, the `is-` member of
 # `Option` or `Result` for each of their tags it names, and their other members
 # when every variant is one of their tags.
 #

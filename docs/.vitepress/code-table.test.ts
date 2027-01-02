@@ -1,191 +1,110 @@
 import { describe, expect, it } from "vitest";
 import { codeTableProblems } from "./code-table";
-import { markedTable, renderer, site, specIndex } from "./test-helpers";
+import { markedTable, renderer, site } from "./test-helpers";
 
-const section = (code: string, kinds: string) => `### ${code} ${kinds}\n\nWhat it reports.\n`;
-const row = (code: string, anchor: string, kinds: string) =>
-  `| [${code}](./errors.md#${anchor}) | ${kinds} | all | core |`;
+const section = (code: string, kinds: string, body = "What it reports.") =>
+  `## ${code} ${kinds} {#${code.toLowerCase()}}\n\n${body}\n`;
+const row = (code: string, target: string, kinds: string) => `| [${code}](${target}) | ${kinds} |`;
 
-const errors = [section("E0001", "`missing-app`"), section("W0002", "`tile-cycle`")].join("\n");
-const E0001 = row("E0001", "e0001-missing-app", "`missing-app`");
-const W0002 = row("W0002", "w0002-tile-cycle", "`tile-cycle`");
-const tableHead = ["| Code | Kind | Layer | Feature |", "|---|---|---|---|"];
+const E0001 = row("E0001", "./program.md#e0001", "`missing-app`");
+const W0002 = row("W0002", "./tiles.md#w0002", "`tile-cycle` `fn-cycle`");
+const table = (...rows: string[]) =>
+  `# Diagnostics\n\n${markedTable("codes", ["| Code | Kind |", "|---|---|"], rows)}\n`;
 
-/** A spec index whose code table, between its markers, holds these rows. */
-const index = (...rows: string[]) => specIndex(markedTable("codes", tableHead, rows));
+const chapter = (rows: string[], dir = "spec") => ({
+  [`${dir}/errors/diagnostics.md`]: table(...rows),
+  [`${dir}/errors/program.md`]: section("E0001", "`missing-app`"),
+  [`${dir}/errors/tiles.md`]: section("W0002", "`tile-cycle` `fn-cycle`"),
+});
 
 const md = renderer();
+const problemsOf = (
+  pages: Record<string, string>,
+  locales: Record<string, object> = { root: {} },
+) => codeTableProblems(md(), locales, Object.keys(pages), site(pages));
 
-describe("the spec index's code table", () => {
+const AT = "spec/errors/diagnostics.md";
+
+describe("the table of codes", () => {
   it.each([
-    { table: "a row for each section, linked to it", rows: [E0001, W0002], problems: [] },
+    { has: "a row for each code, linked to its section", rows: [E0001, W0002], problems: [] },
     {
-      table: "a section with no row",
+      has: "no row for a code",
       rows: [E0001],
-      problems: ["spec/index.md: W0002 has a section in errors.md and no row"],
+      problems: ["W0002 is explained at ./tiles.md#w0002 and has no row"],
     },
     {
-      table: "a row with no section",
-      rows: [E0001, W0002, row("E0003", "e0003-fn-cycle", "`fn-cycle`")],
-      problems: ["spec/index.md: E0003 has a row and no section in errors.md"],
+      has: "a row for a code that no page explains",
+      rows: [E0001, W0002, row("E0003", "./tiles.md#e0003", "`x`")],
+      problems: ["E0003 has a row, and no page explains it"],
     },
     {
-      table: "a row linked past its section",
-      rows: [E0001, row("W0002", "w0002-tile", "`tile-cycle`")],
-      problems: [
-        "spec/index.md: W0002's row links to ./errors.md#w0002-tile, not to ./errors.md#w0002-tile-cycle",
-      ],
+      has: "a row linked to another page",
+      rows: [E0001, row("W0002", "./program.md#w0002", "`tile-cycle` `fn-cycle`")],
+      problems: ["W0002's row links to ./program.md#w0002, not to ./tiles.md#w0002"],
     },
     {
-      table: "a row linked nowhere",
-      rows: [E0001, "| W0002 | `tile-cycle` | tile | core |"],
-      problems: [
-        "spec/index.md: W0002's row links to nothing, not to ./errors.md#w0002-tile-cycle",
-      ],
+      has: "a row linked nowhere",
+      rows: ["| E0001 | `missing-app` |", W0002],
+      problems: ["E0001's row links to nothing, not to ./program.md#e0001"],
     },
     {
-      table: "a row whose kind is not its section's",
-      rows: [E0001, row("W0002", "w0002-tile-cycle", "`wrong-kind`")],
-      problems: [
-        "spec/index.md: W0002's row names `wrong-kind`, and its section's heading starts with `tile-cycle`",
-      ],
+      has: "a row with one of two kinds",
+      rows: [E0001, row("W0002", "./tiles.md#w0002", "`tile-cycle`")],
+      problems: ["W0002's row has `tile-cycle`, and its section `tile-cycle` `fn-cycle`"],
     },
     {
-      table: "a row that names no kind",
-      rows: [E0001, row("W0002", "w0002-tile-cycle", "—")],
-      problems: [
-        "spec/index.md: W0002's row names no kind, and its section's heading starts with `tile-cycle`",
-      ],
+      has: "a row without a kind",
+      rows: [row("E0001", "./program.md#e0001", "—"), W0002],
+      problems: ["E0001's row has no kind, and its section `missing-app`"],
     },
     {
-      table: "two rows for one code",
-      rows: [E0001, W0002, W0002],
-      problems: ["spec/index.md: W0002 has 2 rows"],
+      has: "two rows for a code",
+      rows: [E0001, E0001, W0002],
+      problems: ["E0001 has more than one row"],
     },
-    {
-      table: "a row that names no code",
-      rows: [E0001, W0002, "| [E02xx](./errors.md#e02xx-types) | — | type | core |"],
-      problems: [
-        "spec/index.md: a row of the code table names no code: [E02xx](./errors.md#e02xx-types)",
-      ],
-    },
-  ])("against errors.md: $table", ({ rows, problems }) => {
-    const read = site({ "spec/index.md": index(...rows), "spec/errors.md": errors });
-    expect(codeTableProblems(md(), { root: {} }, read)).toEqual(problems);
+  ])("with $has", ({ rows, problems }) => {
+    expect(problemsOf(chapter(rows))).toEqual(problems.map((p) => `${AT}: ${p}`));
   });
 
-  it("reports a code that heads two sections, though each has its row", () => {
-    const read = site({
-      "spec/index.md": index(E0001, W0002, row("W0002", "w0002-fn-cycle", "`fn-cycle`")),
-      "spec/errors.md": `${errors}\n${section("W0002", "`fn-cycle`")}`,
-    });
-    expect(codeTableProblems(md(), { root: {} }, read)).toEqual([
-      "spec/index.md: W0002 is the code of 2 sections",
-      "spec/index.md: W0002 has 2 rows",
+  it("is asked for where there is none", () => {
+    expect(problemsOf({ ...chapter([]), [AT]: "# Diagnostics\n" })).toEqual([
+      `${AT}: no code table between <!-- codes:start --> and <!-- codes:end -->`,
     ]);
   });
 
-  it("matches a link beyond ASCII to the anchor the site gives its heading", () => {
-    // The site decomposes a heading's characters for its anchor, as NFKD does: で is て and a mark.
-    const read = site({
-      "spec/index.md": index(
-        row("E0001", "e0001-missing-app-\u3066\u3099-opt-in", "`missing-app`"),
-      ),
-      "spec/errors.md": "### E0001 `missing-app` で opt-in\n",
-    });
-    expect(codeTableProblems(md(), { root: {} }, read)).toEqual([]);
-  });
-
-  it.each([
-    { page: "neither marker", lines: [...tableHead, E0001, W0002] },
-    { page: "the start marker only", lines: ["<!-- codes:start -->", ...tableHead, E0001, W0002] },
-    { page: "the end marker only", lines: [...tableHead, E0001, W0002, "<!-- codes:end -->"] },
-    {
-      page: "the end marker before the start marker",
-      lines: ["<!-- codes:end -->", ...tableHead, E0001, W0002, "<!-- codes:start -->"],
-    },
-  ])("asks for the table between its markers, on a page with $page", ({ lines }) => {
-    const read = site({ "spec/index.md": lines.join("\n"), "spec/errors.md": errors });
-    expect(codeTableProblems(md(), { root: {} }, read)).toEqual([
-      "spec/index.md: no code table between <!-- codes:start --> and <!-- codes:end -->",
+  it("is each locale's own", () => {
+    const pages = { ...chapter([E0001, W0002]), ...chapter([E0001], "ja/spec") };
+    expect(problemsOf(pages, { root: {}, ja: {} })).toEqual([
+      "ja/spec/errors/diagnostics.md: W0002 is explained at ./tiles.md#w0002 and has no row",
     ]);
   });
+});
 
-  it.each([
-    {
-      table: "a row naming each of its section's kinds",
-      kinds: "`missing-404` / `404-is-redirect` / `404-in-sub-routes`",
-      problems: [],
-    },
-    {
-      table: "a row naming its section's first kinds",
-      kinds: "`missing-404` / `404-is-redirect`",
-      problems: [],
-    },
-    {
-      table: "a row whose second kind is not its section's",
-      kinds: "`missing-404` / `wrong-kind`",
-      problems: [
-        "spec/index.md: E0001's row names `missing-404` / `wrong-kind`, and its section's heading starts with `missing-404` / `404-is-redirect` / `404-in-sub-routes`",
-      ],
-    },
-    {
-      table: "a row naming more kinds than its section",
-      kinds: "`missing-404` / `404-is-redirect` / `404-in-sub-routes` / `wrong-kind`",
-      problems: [
-        "spec/index.md: E0001's row names `missing-404` / `404-is-redirect` / `404-in-sub-routes` / `wrong-kind`, and its section's heading starts with `missing-404` / `404-is-redirect` / `404-in-sub-routes`",
-      ],
-    },
-  ])("against headings of several kinds and of a kind and a flag: $table", ({
-    kinds,
-    problems,
-  }) => {
-    const read = site({
-      "spec/index.md": index(
-        row("E0001", "e0001-missing-404-404-is-redirect-404-in-sub-routes", kinds),
-        row(
-          "E0212",
-          "e0212-selector-id-mismatch-opt-in-via-strict-selector-id",
-          "`selector-id-mismatch`",
-        ),
-      ),
-      "spec/errors.md": [
-        section("E0001", "`missing-404` / `404-is-redirect` / `404-in-sub-routes`"),
-        section("E0212", "`selector-id-mismatch` (opt-in via `--strict-selector-id`)"),
-      ].join("\n"),
-    });
-    expect(codeTableProblems(md(), { root: {} }, read)).toEqual(problems);
+describe("the explanation of a code", () => {
+  it("is in one place", () => {
+    const pages = {
+      ...chapter([E0001, W0002]),
+      "spec/errors/forms.md": section("E0001", "`missing-app`"),
+    };
+    expect(problemsOf(pages)).toEqual([`${AT}: E0001 is explained more than once`]);
   });
 
-  it("reads its own table on a page that holds another marked table after it", () => {
-    const matrix = markedTable(
-      "matrix",
-      ["| Feature | type | slot |", "|---|---|---|"],
-      ["| [Forms](./forms.md) | — | [§5.1](./forms.md) |"],
+  it("is short enough to print whole, with the sections below it", () => {
+    const long = section(
+      "E0001",
+      "`missing-app`",
+      `${"x".repeat(1000)}\n\n### More\n\n${"x".repeat(1100)}`,
     );
-    const read = site({
-      "spec/index.md": specIndex(markedTable("codes", tableHead, [E0001, W0002]), matrix),
-      "spec/errors.md": errors,
-    });
-    expect(codeTableProblems(md(), { root: {} }, read)).toEqual([]);
-  });
-
-  it("checks the root locale's table on a site that configures no locale", () => {
-    const read = site({ "spec/index.md": index(E0001), "spec/errors.md": errors });
-    expect(codeTableProblems(md(), {}, read)).toEqual([
-      "spec/index.md: W0002 has a section in errors.md and no row",
+    const pages = { ...chapter([E0001, W0002]), "spec/errors/program.md": long };
+    expect(problemsOf(pages)).toEqual([
+      `${AT}: E0001 is explained in 2146 bytes, over the 2048 it has`,
     ]);
-  });
-
-  it("checks each locale's table against that locale's errors page", () => {
-    const read = site({
-      "spec/index.md": index(E0001, W0002),
-      "spec/errors.md": errors,
-      "ja/spec/index.md": index(E0001),
-      "ja/spec/errors.md": errors,
-    });
-    expect(codeTableProblems(md(), { root: {}, ja: {} }, read)).toEqual([
-      "ja/spec/index.md: W0002 has a section in errors.md and no row",
-    ]);
+    const short = section(
+      "E0001",
+      "`missing-app`",
+      `${"x".repeat(1000)}\n\n## Next\n\n${"x".repeat(1100)}`,
+    );
+    expect(problemsOf({ ...pages, "spec/errors/program.md": short })).toEqual([]);
   });
 });

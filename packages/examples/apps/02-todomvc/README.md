@@ -27,4 +27,4 @@ pnpm kumiki run packages/examples/apps/02-todomvc/app.kumiki packages/examples/a
 
 `scenario.json` distills this app's requirements into executable acceptance criteria; [`packages/tests/`](../../../tests/) replays it in CI.
 
-Related specs: [language](../../../../docs/spec/language.md) / [forms](../../../../docs/spec/forms.md) / [http](../../../../docs/spec/http.md)
+Related specs: [`form`](../../../../docs/spec/forms/form.md) / [Validation](../../../../docs/spec/forms/validation.md) / [The `effect` Layer](../../../../docs/spec/language/effects.md) / [Storing in the Browser](../../../../docs/spec/http/storage.md)

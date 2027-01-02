@@ -39,7 +39,7 @@ describe("strict on a bind control kind is E0219, bound or not", () => {
       `slot s : Text where nonempty = "a"\ntile App = input(bind=s, strict=false)`,
     ).filter((x) => x.code === "E0219");
     expect(e?.message).toBe(
-      `"strict" is not a prop of input: a value its refinement refuses is always refused, and error(field=…) shows why (see docs/spec/forms.md)`,
+      `"strict" is not a prop of input: a value its refinement refuses is always refused, and error(field=…) shows why`,
     );
   });
 });

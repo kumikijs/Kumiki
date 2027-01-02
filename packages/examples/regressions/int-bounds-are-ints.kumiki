@@ -1,4 +1,4 @@
-# Feature (errors.md, E0201): a bound over an `Int` is an `Int`, judged by how
+# Feature (E0201): a bound over an `Int` is an `Int`, judged by how
 # it is written, as any `Int` literal is.
 #
 # `Stars` and `Size` take whole bounds. Written with a point, a bound is a

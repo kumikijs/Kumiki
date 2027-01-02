@@ -17,7 +17,7 @@ const reported = (...of: Parameters<typeof program>) =>
 
 const unfilled = (path: string, name: string, effect = "navigate") => ({
   code: "W0223",
-  message: `${effect} goes to "${path}" with "{${name}}" left in it: params has no "${name}" (see docs/spec/routing.md)`,
+  message: `${effect} goes to "${path}" with "{${name}}" left in it: params has no "${name}"`,
   at: `"${path}"`,
 });
 
@@ -74,7 +74,7 @@ app A caps=[http.get] routes={"/" -> Go, "/404" -> Go} init=[]
       {
         code: "W0223",
         message:
-          'effect "load" requests "/{team}/todos/{id}" with "{id}" left in it: params has no "id" (see docs/spec/http.md)',
+          'effect "load" requests "/{team}/todos/{id}" with "{id}" left in it: params has no "id"',
       },
     ]);
   });
@@ -100,8 +100,7 @@ app A caps=[] routes={"/" -> Go, "/todos/:id" -> Go, "/404" -> Go} init=[]
     expect(link(call)).toEqual([
       {
         code: "W0223",
-        message:
-          'link leads to "/todos/{id}" with "{id}" left in it: params has no "id" (see docs/spec/routing.md)',
+        message: 'link leads to "/todos/{id}" with "{id}" left in it: params has no "id"',
       },
     ]);
   });

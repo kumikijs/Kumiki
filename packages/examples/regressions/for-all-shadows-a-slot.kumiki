@@ -1,4 +1,4 @@
-# Feature (testing.md): a `for-all` name is the generated value wherever a
+# Feature: a `for-all` name is the generated value wherever a
 # property-test reads it, in `given` as in `invariant`, and never the slot of
 # the same name. A name the `for-all` does not bind is read as usual.
 #

@@ -1,9 +1,9 @@
-# Feature (stdlib.md, language.md): a standard-library
+# Feature: a standard-library
 # type whose values the runtime supplies means the standard library's type in
 # every program. The fallback declares `in=PanicInfo` and reads the record the
 # runtime builds — `$1.message`, `$1.location` — and the program's own panic
 # type takes a name of its own, `AppPanic`. Declaring it as
-# `type PanicInfo = …` is E0231 (errors.md): the runtime would still bind the
+# `type PanicInfo = …` is E0231: the runtime would still bind the
 # standard record to `$1`.
 
 type AppPanic = {origin: Text, reason: Text}

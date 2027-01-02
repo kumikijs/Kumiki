@@ -7,16 +7,16 @@ import { respelled } from "./helpers/programs.ts";
 const EXAMPLE = readFileSync(regression("theme-lengths-from-zero"), "utf8");
 
 const spacingMessage = (theme: string, key: string, n: number): string =>
-  `theme "${theme}": spacing "${key}" is ${n}, but a spacing token is 0 or more — pad and gap drop a negative length; write a negative margin in the tile's own style block (see docs/spec/style.md)`;
+  `theme "${theme}": spacing "${key}" is ${n}, but a spacing token is 0 or more — pad and gap drop a negative length; write a negative margin in the tile's own style block`;
 
 const breakpointMessage = (theme: string, key: string, n: number): string =>
-  `theme "${theme}": breakpoint "${key}" is ${n}, and a minimum viewport width cannot be negative, so "${key}" is not a breakpoint at all — write a width of 0 or more (see docs/spec/style.md)`;
+  `theme "${theme}": breakpoint "${key}" is ${n}, and a minimum viewport width cannot be negative, so "${key}" is not a breakpoint at all — write a width of 0 or more`;
 
 const radiusMessage = (theme: string, key: string, n: number): string =>
-  `theme "${theme}": radius "${key}" is ${n}, but a radius token is 0 or more — radius drops a negative length; write a length of 0 or more (see docs/spec/style.md)`;
+  `theme "${theme}": radius "${key}" is ${n}, but a radius token is 0 or more — radius drops a negative length; write a length of 0 or more`;
 
 const sizeMessage = (theme: string, key: string, n: number): string =>
-  `theme "${theme}": typography size "${key}" is ${n}, but a font size token is 0 or more — size drops a negative font size; write a font size of 0 or more (see docs/spec/style.md)`;
+  `theme "${theme}": typography size "${key}" is ${n}, but a font size token is 0 or more — size drops a negative font size; write a font size of 0 or more`;
 
 /** `themes`, the first of them `T`, under an app whose tiles read a token from each checked section. */
 const program = (themes: string): string => `${themes}

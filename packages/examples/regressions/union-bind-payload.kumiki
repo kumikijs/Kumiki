@@ -1,4 +1,4 @@
-# Feature (forms.md): a program's own union that reads as an Option binds
+# Feature: a program's own union that reads as an Option binds
 # its payload through `.get`, as an Option does.
 #
 #   type Note = Some(Text) | None

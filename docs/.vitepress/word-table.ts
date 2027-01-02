@@ -35,7 +35,7 @@ function tableProblems(md: MarkdownRenderer, page: string, props: readonly WordP
   return problems;
 }
 
-/** Each locale's `stdlib.md` lists, in its table of words, every prop the checker holds to some. */
+/** Each locale's `stdlib/props.md` lists, in its table of words, every prop the checker holds to some. */
 export function wordTableProblems(
   md: MarkdownRenderer,
   locales: Readonly<Record<string, unknown>>,
@@ -43,8 +43,8 @@ export function wordTableProblems(
   props: readonly WordProp[],
 ): string[] {
   return specDirs(locales).flatMap((dir) =>
-    tableProblems(md, read(`${dir}/stdlib.md`), props).map(
-      (problem) => `${dir}/stdlib.md: ${problem}`,
+    tableProblems(md, read(`${dir}/stdlib/props.md`), props).map(
+      (problem) => `${dir}/stdlib/props.md: ${problem}`,
     ),
   );
 }

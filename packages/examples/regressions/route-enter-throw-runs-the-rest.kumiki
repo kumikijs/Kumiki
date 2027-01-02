@@ -1,6 +1,6 @@
 # Feature: when one `route.enter` or `route.leave` reducer throws past its
 # body, every other reducer on that event still runs, and the move is still
-# made (spec/routing.md).
+# made.
 #
 # Following the Next link leaves Home and enters Next: `leftHome` runs on the
 # leave, then `seeFirst` and `seeSecond` on the enter. Each appends to `seen`.

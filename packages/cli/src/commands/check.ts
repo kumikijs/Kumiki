@@ -1,7 +1,12 @@
 import { check, type KumikiError, parseFailure, severityOf } from "@kumikijs/compiler";
 import { readProgram, resolveBuiltinIcons } from "@kumikijs/compiler/node";
 import type { Command } from "commander";
-import { diagnosticInProgram, formatDiagnostic, type ProgramDiagnostic } from "../diagnostic.ts";
+import {
+  diagnosticInProgram,
+  explainHint,
+  formatDiagnostic,
+  type ProgramDiagnostic,
+} from "../diagnostic.ts";
 import { loadSource, type Store } from "../store.ts";
 import { plural } from "../text.ts";
 import { capsFor } from "./_shared/caps.ts";
@@ -42,6 +47,12 @@ function withoutRepeats(reported: KumikiError[]): KumikiError[] {
   return reported.filter((d) => d.followsFrom === undefined || !codes.has(d.followsFrom));
 }
 
+function printDiagnostics(diagnostics: readonly KumikiError[]): void {
+  for (const line of [...diagnostics.map(formatDiagnostic), ...explainHint(diagnostics)]) {
+    console.error(line);
+  }
+}
+
 const printJson = (diagnostics: readonly ProgramDiagnostic[]): void =>
   console.log(JSON.stringify(diagnostics, null, 2));
 
@@ -52,8 +63,9 @@ async function checkCmd(inputArg: string, options: CheckOptions): Promise<void> 
   try {
     store = loadSource(source);
   } catch (e) {
-    if (!options.json) throw e;
-    printJson([diagnosticInProgram(inputPath, undefined, parseFailure(e))]);
+    const failure = parseFailure(e);
+    if (options.json) printJson([diagnosticInProgram(inputPath, undefined, failure)]);
+    else printDiagnostics([failure]);
     process.exitCode = 1;
     return;
   }
@@ -75,7 +87,7 @@ async function checkCmd(inputArg: string, options: CheckOptions): Promise<void> 
     printJson(reported.map((d) => diagnosticInProgram(inputPath, store, d)));
     return;
   }
-  for (const d of reported) console.error(formatDiagnostic(d));
+  printDiagnostics(reported);
   if (errors.length > 0) return;
   console.log(warnings.length > 0 ? `ok (${plural(warnings.length)})` : "ok");
 }

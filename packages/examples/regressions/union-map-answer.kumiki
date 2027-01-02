@@ -1,4 +1,4 @@
-# Feature (errors.md): a `map` whose receiver and declared place are each an
+# Feature: a `map` whose receiver and declared place are each an
 # `Option` or a program's own union that reads as one has each answer read
 # against the payload type, as a `map` between `Option`s does. So a variant
 # the fragment builds is held to its payload type: with `type Color = Red |

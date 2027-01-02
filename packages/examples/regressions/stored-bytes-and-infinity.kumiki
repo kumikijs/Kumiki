@@ -1,4 +1,4 @@
-# Feature (http.md): a value `storage.write` stores reads back through
+# Feature: a value `storage.write` stores reads back through
 # `storage.read` as the value it was, the two kinds JSON has no form for
 # included: a `Bytes` and a non-finite `Float`.
 #

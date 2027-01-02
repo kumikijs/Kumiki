@@ -3,6 +3,7 @@ export { type BuildOptions, type BuildReport, buildFile } from "./commands/build
 export { type CheckScope, filterByScope } from "./commands/check.ts";
 export { type DevCmdOptions, devCmd, startDevServer } from "./dev.ts";
 export { formatDiagnostic, type ProgramDiagnostic } from "./diagnostic.ts";
+export { type DocRoots, docRoots } from "./docs-roots.ts";
 export {
   type AutoPatch,
   advisoryRepairs,
@@ -73,22 +74,12 @@ export {
 export { type DeclaredVerb, declaredCli } from "./program.ts";
 export { describeScenario, PAGE_TEXT_LIMIT } from "./scenario-trace.ts";
 export {
-  type DocRoots,
-  docRoots,
-  explain,
   listSkills,
-  missingCatalog,
   missingSkills,
-  missingSpec,
   readSkill,
-  readSpec,
   type Skill,
   skillsListing,
-  specDocs,
-  specListing,
-  unexplained,
   unknownSkill,
-  unknownSpecDoc,
 } from "./skills.ts";
 export {
   runCmd,
@@ -101,6 +92,18 @@ export {
   testCmd,
   testFile,
 } from "./smoke.ts";
+export {
+  explain,
+  missingCatalog,
+  missingSpec,
+  readSpec,
+  type SpecAnswer,
+  searchSpec,
+  specDocs,
+  specListing,
+  specPages,
+  unexplained,
+} from "./spec.ts";
 export {
   directDeps,
   findReferences,

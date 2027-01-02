@@ -1,4 +1,4 @@
-# Feature (language.md, stdlib.md): `fold`'s accumulator has the wider of the
+# Feature: `fold`'s accumulator has the wider of the
 # init's type and the fragment's result type, and `$1` has it at every step.
 #
 #   prices.fold(0, $1 + $2)     # an Int init, a Float result: $1 : Float

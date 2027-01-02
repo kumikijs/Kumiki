@@ -1,4 +1,4 @@
-# Feature (testing.md): a test hands a route reducer the route it seeds as
+# Feature: a test hands a route reducer the route it seeds as
 # `$route`. A `route.enter`, `route.leave` or `route.error` reducer reads the
 # route it enters, leaves or failed to render as `$route`, and that is the
 # current route while it runs. In a test it is the `route` slot as seeded:

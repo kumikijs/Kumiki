@@ -1,5 +1,5 @@
 // A number literal with no point, the grammar's `int`, is an `Int` where nothing declares a type for
-// it (language.md), so there E0217 holds it to the safe range as it holds one where an `Int` is
+// it, so there E0217 holds it to the safe range as it holds one where an `Int` is
 // declared. Where another type is declared, that type judges the literal: a `Float` takes it, and a
 // `Text` reports it as E0201.
 

@@ -1,6 +1,6 @@
 # Feature: under `policy=debounce`, what an `app.error` reducer emits after the
 # host's episode logger throws as it records a request's `effect-start` is the
-# pending request (spec/runtime.md).
+# pending request.
 #
 # `send` emits `record("a")` under `policy=debounce(50ms)`. `done` appends what
 # each `.ok` hands it to `log`. `onCrash` counts what `app.error` is told,

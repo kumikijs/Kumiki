@@ -54,7 +54,7 @@ const FONT_WEIGHTS = words("normal bold bolder lighter");
 const color = { section: "colors", token: "color" } as const;
 const spacing = { section: "spacing", token: "spacing" } as const;
 
-/** The shorthand props that name a token, and pass on as CSS what names none (style.md). */
+/** The shorthand props that name a token, and pass on as CSS what names none. */
 const SHORTHANDS: ReadonlyMap<string, Shorthand> = new Map<string, Shorthand>([
   // `bg` is written as `background`, which takes `none` as well.
   ["bg", { ...color, keywords: new Set([...CSS_COLORS, "none"]) }],
@@ -162,6 +162,6 @@ const unknownToken = (what: string, near: string | null, pos: Pos): KumikiError 
   code: "W0224",
   kind: "unknown-style-token",
   severity: "warning",
-  message: `${what}${near === null ? "" : `; did you mean "${near}"?`} (see docs/spec/style.md)`,
+  message: `${what}${near === null ? "" : `; did you mean "${near}"?`}`,
   pos,
 });

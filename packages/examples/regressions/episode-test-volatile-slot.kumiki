@@ -1,4 +1,4 @@
-# Feature (language.md, testing.md): a `volatile` slot is not written to
+# Feature: a `volatile` slot is not written to
 # the episode log, so an episode-test's `slots-equal: from-log` leaves it out.
 #
 # The fixture next to this file was recorded from this program with

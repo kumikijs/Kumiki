@@ -205,7 +205,7 @@ export function handsOver(field: string, on: EventPattern, payload: UiPayload): 
     names.length < 2
       ? (names[0] ?? "no field")
       : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-  return `${hint} \`${triggerText(on)}\` hands over ${all} (see docs/spec/stdlib.md)`;
+  return `${hint} \`${triggerText(on)}\` hands over ${all}`;
 }
 
 /** Every field some element of the event hands over. */

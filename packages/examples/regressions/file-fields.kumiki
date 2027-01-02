@@ -1,4 +1,4 @@
-# Feature (stdlib.md): a `File` is what a file input reports about each
+# Feature: a `File` is what a file input reports about each
 # picked file, and a program reads three fields on it: `name : Text`,
 # `size : Int` and `type : Text` (the MIME type, `""` when the browser does not
 # know it), by a field step, `f.name`, or a literal key, `f["type"]`. Any other
@@ -6,7 +6,7 @@
 #
 # The file's bytes are not a field: a browser reads them only asynchronously,
 # so the record the `change` event delivers cannot hold them. They reach a
-# server as a `FileV` part of a `Multipart` body (http.md, forms.md), which is
+# server as a `FileV` part of a `Multipart` body, which is
 # what `uploadFile` sends.
 #
 # The scenario hands `pick` a file record through `{dispatch}`, since a

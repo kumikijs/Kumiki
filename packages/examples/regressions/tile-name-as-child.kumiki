@@ -1,5 +1,5 @@
 # Feature: a tile's name written as a child is that tile, whatever else shares
-# the name (spec/language.md).
+# the name.
 #
 # `plain` is a tile alone, `badge` a slot and a tile, and `stamp` a fn and a
 # tile. `Shelf` writes each name bare as a child, where it is the tile, and

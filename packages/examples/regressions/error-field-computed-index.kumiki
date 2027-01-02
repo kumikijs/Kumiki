@@ -1,4 +1,4 @@
-# Feature (forms.md): an index in `error(field=…)` may be computed, as it
+# Feature: an index in `error(field=…)` may be computed, as it
 # may in `bind=`. `error(field=rows[i].email)` renders the failure of the
 # element `i` names, and the key is read again on every render, so moving
 # `i` moves each tile to the row it now names. Row 0 fails its email and

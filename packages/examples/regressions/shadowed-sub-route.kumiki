@@ -1,4 +1,4 @@
-# Feature (routing.md): a sub-route the router never reaches. A parent's
+# Feature: a sub-route the router never reaches. A parent's
 # `sub-routes` map applies only when the match order picks that parent for the
 # path, and `"/settings/:section"` outranks `"/settings/*"`. Every path the
 # layout's `"/settings/account"` matches is one the sibling matches too, so

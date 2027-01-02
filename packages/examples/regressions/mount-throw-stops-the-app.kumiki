@@ -1,5 +1,4 @@
-# Feature: a mount that throws leaves nothing of the app running
-# (spec/lifecycle.md).
+# Feature: a mount that throws leaves nothing of the app running.
 #
 # `pulse` adds one to `ticks` 100ms after the mount, once, then stops its own
 # timer. `seeBoard` runs on `Board`'s first mount, in the render that ends the

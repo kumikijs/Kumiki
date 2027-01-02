@@ -1,4 +1,4 @@
-# Feature (errors.md E0304): a slot that should hold something about the route
+# Feature (E0304): a slot that should hold something about the route
 # starts from a value of its own, and a route.enter reducer fills it in.
 #
 # A slot's initial value is evaluated while the module loads; the runtime

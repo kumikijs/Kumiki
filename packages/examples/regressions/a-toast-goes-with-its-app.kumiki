@@ -1,6 +1,5 @@
 # Feature: a toast stays up for the duration it asks for, however long, and
-# goes with the app that showed it when that app is disposed
-# (spec/lifecycle.md).
+# goes with the app that showed it when that app is disposed.
 #
 # The `app.error` reducer below shows a toast for ten minutes, longer than any
 # run waits. Disposing the app, as `kumiki smoke` and `kumiki run` do when they

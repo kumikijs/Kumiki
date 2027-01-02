@@ -411,7 +411,11 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
   if (isRecordValue(t.given) && !givenSections.some((f) => f.section === "event")) {
     reportUnwrittenResults(outcomes, [], t.given.pos, errors);
   }
-  if (t.invariant) checkExpr(t.invariant, sym, errors, { ...base, runReducerScope: true });
+  if (t.invariant) {
+    const trial: Ctx = { ...base, runReducerScope: true };
+    checkExpr(t.invariant, sym, errors, trial);
+    checkAgainst(t.invariant, prim("Bool", t.invariant.pos), sym, errors, trial);
+  }
   if (t.testKind === "reducer-test") {
     const expected: Ctx = {
       ...owned,

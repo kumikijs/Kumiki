@@ -5,7 +5,7 @@ import { loadSource } from "./helpers/load.ts";
 import { failureDetail } from "./helpers/scenario.ts";
 import { withApp } from "./helpers/source.ts";
 
-// A Map key spelled "__proto__" is an ordinary key (stdlib.md §2.2.2), so the snapshot a scenario's
+// A Map key spelled "__proto__" is an ordinary key, so the snapshot a scenario's
 // `state` reads holds it as an entry like any other.
 const program = withApp(`type Note = {x: Int}
 slot counts : Map(Text, Int) = {"__proto__": 1, "a": 2}

@@ -1,0 +1,129 @@
+# 4.1 `theme` {#theme}
+
+A `theme` gives names to values such as colors, spacing and font sizes. A named value is called a token. The props of a `tile` are written with the name of a token in place of a value.
+
+```kumiki
+theme Calm = {
+    colors:  {bg: "#ffffff", fg: "#1f2937", primary: "#0f766e", surface: "#f1f5f9"},
+    spacing: {md: "20px"},
+    radius:  {md: 12}
+}
+
+tile Home = page(
+    card(heading("Today"), text("Meeting at 10:00")) {bg: "surface", pad: "md", radius: "md"})
+
+app Planner
+    caps   = []
+    routes = {"/" -> Home}
+    init   = []
+    theme  = Calm
+```
+
+## 4.1.1 Syntax {#syntax}
+
+A `theme` is written in this form ([notation](../language/program.md#notation)).
+
+```ebnf
+theme-def     ::= 'theme' identifier '=' '{' theme-section (',' theme-section)* '}'
+theme-section ::= identifier ':' '{' theme-entry (',' theme-entry)* '}'
+theme-entry   ::= identifier ':' (text-literal | number-literal | theme-section-body)
+theme-section-body ::= '{' theme-entry (',' theme-entry)* '}'
+```
+
+| Section | What its tokens are | Value | Props that use them |
+|---|---|---|---|
+| `colors` | colors | a CSS color | `bg`, `color` |
+| `spacing` | lengths of space | a CSS length or a number of px | `pad`, `pad-x`, `pad-y`, `gap`, `gap-x`, `gap-y` |
+| `radius` | corner radii | a CSS length or a number of px | `radius` |
+| `shadow` | shadows | a value of the CSS `box-shadow` | `shadow` |
+| `typography.size` | font sizes | a CSS length or a number of px | `size` |
+| `typography.weight` | font weights | a value of the CSS `font-weight` | `weight` |
+| `typography.family` | the font, one value | a value of the CSS `font-family` | the whole page |
+| `typography.line-height` | the line height, one value | a value of the CSS `line-height` | the whole page |
+| `breakpoints` | the widths of the window where values change | a length in `px`, `rem` or `em`, or a number of px | [values by width](./layout.md#responsive) |
+| `icons` | icons of your own | an SVG path | [`icon`](./icons.md#custom) |
+| `errors` | the messages shown for input that is not valid | a text | [`error`](../forms/validation.md#messages) |
+
+- Every section and every token may be left out. Names are free, so `colors: {brand: "#e11d48"}` adds one.
+- A number that is a length is 0 or more ([E0239](../errors/style.md#e0239)).
+- Writing a name twice is [E0008](../errors/program.md#e0008).
+
+## 4.1.2 Built-in Tokens {#built-in}
+
+These tokens exist without being written in a `theme`. A token of the same name in the `theme` takes the place of the built-in one.
+
+| Section | Tokens and values |
+|---|---|
+| `colors` | `primary` `#0070f3`, `fg` `#1a1a1a`, `muted` `#888`, `surface` `#f7f7f7`, `danger` `#c4222a` |
+| `spacing` | `xs` 4px, `sm` 8px, `md` 16px, `lg` 24px, `xl` 40px, `xxl` 64px |
+| `radius` | `none` 0, `sm` 4px, `md` 8px, `lg` 16px, `pill` 999px |
+| `shadow` | `none`, `sm`, `md`, `lg` |
+| `typography.size` | `xs` 12px, `sm` 14px, `md` 16px, `lg` 20px, `xl` 28px, `xxl` 40px |
+| `typography.weight` | `normal` 400, `medium` 500, `bold` 700 |
+| `breakpoints` | `sm` 640px, `md` 768px, `lg` 1024px, `xl` 1280px |
+
+## 4.1.3 Colors and Text of Elements {#painted}
+
+Elements use these tokens without a prop that names them.
+
+| Token | Where it is used |
+|---|---|
+| `colors.bg` | the background of the page |
+| `colors.fg` | the text of the page and of the input elements |
+| `colors.surface` | the background of `card`, `button`, the input elements, `modal`, `drawer` and `popover` |
+| `colors.border` | the border of `card` and the input elements, and `divider` |
+| `colors.primary` | the text of a `link`, and the focus outline |
+| `colors.danger` | the text of an `error` |
+| `typography.family`, `typography.size.md`, `typography.line-height` | the text of the page |
+| `typography.size.xl` | the font size of a `heading` |
+| `radius.md`, `radius.sm` | the corners of a `button`, and of the other input elements |
+| `shadow.sm` | the shadow of a `card` |
+
+With a `theme` that has only `colors.bg` and `colors.fg`, the other colors are ones that read well on those two.
+
+## 4.1.4 Choosing and Switching the `theme` {#switching}
+
+`theme` of the `app` is the name of a `theme`, or a `slot` that holds the name of one. With a `slot`, the look changes when its value changes. This is how an app offers a dark mode.
+
+```kumiki
+theme Light = {colors: {bg: "#ffffff", fg: "#111827"}}
+theme Dark  = {colors: {bg: "#0b1120", fg: "#e5e7eb"}}
+
+slot theme-name : Text = "Light"
+
+tile ThemeBtn = button(text="Switch brightness")
+tile Home     = page(ThemeBtn)
+
+reducer follow-system
+    on=app.start
+    do= theme-name := if prefers-dark() then "Dark" else "Light"
+
+reducer toggle
+    on=ui.click(ThemeBtn)
+    do= theme-name := if theme-name == "Light" then "Dark" else "Light"
+
+app Themed
+    caps   = []
+    routes = {"/" -> Home}
+    init   = []
+    theme  = theme-name
+```
+
+- [`prefers-dark()`](../stdlib/functions.md) is `true` when the user has chosen dark colors in the operating system.
+- A name that is neither a `theme` nor a `slot` is [E0118](../errors/style.md#e0118).
+- While the `slot` holds the name of no `theme`, only the built-in tokens are used.
+
+## 4.1.5 Default Look {#defaults}
+
+Elements have this look without anything in the `theme` or the props.
+
+| What | Default look | Props that change it |
+|---|---|---|
+| every element | its width and height include its padding and border | `class` |
+| `page` | 24px of padding, or 0 inside another `page` | `pad` |
+| `heading` | a margin of 12px below | `style` |
+| `button` and the input elements | the font of what is around them | `size`, `weight` |
+| `button` | 6px of padding above and below, 12px at the sides | `pad` |
+| `<body>` | no margin and the font `system-ui, sans-serif`, on a page that shows only the app | `typography.family` |
+
+An app cannot add CSS that applies to the whole page.

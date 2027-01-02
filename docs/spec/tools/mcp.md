@@ -1,0 +1,65 @@
+# 9.5 The MCP Server {#mcp}
+
+`@kumikijs/mcp` is a server of the [Model Context Protocol](https://modelcontextprotocol.io/), which gives an AI agent the commands of `kumiki` as tools. It communicates over the standard input and output.
+
+```sh
+npx @kumikijs/mcp
+```
+
+## 9.5.1 Tools {#tools}
+
+An argument with `?` may be left out.
+
+<!-- tools:start -->
+
+| Tool | Arguments | Result |
+|---|---|---|
+| `kumiki_check` | `source?: string, path?: string, capabilities?: string[], strictA11y?: bool, strictIcons?: bool, strictSelectorId?: bool` | The [diagnostics as JSON](../errors/diagnostics.md#json), or `ok` when there is none |
+| `kumiki_build` | `source?: string, path?: string, includeJs?: bool, capabilities?: string[]` | The size of the app, or its JavaScript with `includeJs` |
+| `kumiki_smoke` | `source?: string, path?: string, capabilities?: string[]` | The result of [`kumiki smoke`](../testing/smoke.md) |
+| `kumiki_run_scenario` | `scenario: object, source?: string, path?: string, capabilities?: string[]` | The result of each step of a [scenario](../testing/scenarios.md), with the `slot` definitions that changed and the effects that were emitted |
+| `kumiki_test` | `path: string, filter?: string, capabilities?: string[]` | The result of each [`test`](../testing/runner.md), as JSON |
+| `kumiki_fix` | `path: string, apply?: bool, only?: string, capabilities?: string[]` | The diagnostics and their [repairs](./fix.md). `only` is an error code |
+| `kumiki_auto_patch` | `path: string, testName: string, apply?: bool, capabilities?: string[]` | The [repair from a failed test](./fix.md#auto-patch), as JSON |
+| `kumiki_list` | `path: string, layer?: string` | The [definitions](./editing.md#read) |
+| `kumiki_view` | `path: string, name: string, withDeps?: bool` | The text of a definition |
+| `kumiki_refs` | `path: string, name: string` | The places that refer to a definition |
+| `kumiki_add` | `path: string, layer: string, name: string, body: string, file?: string` | The id of the [edit](./editing.md#add) |
+| `kumiki_replace` | `path: string, name: string, body: string` | The id of the edit, and the clauses that were removed |
+| `kumiki_edit` | `path: string, name: string, patch: object` | The id of the edit |
+| `kumiki_rename` | `path: string, name: string, newName: string` | The id of the edit |
+| `kumiki_remove` | `path: string, name: string \| string[], cascade?: bool` | The id of the edit, and the definitions removed |
+| `kumiki_patch_apply` | `path: string, ops: object[]` | The ids of the [edits](./editing.md#patch) |
+| `kumiki_history` | `path: string, name: string` | The [edits](./log.md) made to a definition |
+| `kumiki_episode` | `path: string, episodeId: string` | An [episode](../runtime/episodes.md), as JSON |
+| `kumiki_episode_list` | `path: string, limit?: number` | A summary of the latest episodes. 20 without `limit` |
+| `kumiki_episode_tail` | `path: string, n?: number` | The latest episodes. 5 without `n` |
+| `kumiki_skills_list` | — | The guides for AI agents |
+| `kumiki_skills_get` | `name: string` | A guide |
+| `kumiki_explain` | `code: string` | The entry of an error code |
+| `kumiki_spec_list` | — | The pages of this specification |
+| `kumiki_spec_get` | `doc: string, section?: string` | A page, or a section of it |
+| `kumiki_spec_search` | `query: string` | The sections that contain all of the words |
+
+<!-- tools:end -->
+
+## 9.5.2 Arguments {#arguments}
+
+| Argument | Value |
+|---|---|
+| `path` | The path of a [program](../language/program.md#files). When `source` may be left out, one of the two is given |
+| `source` | The text of a program |
+| `name` | The [qualified name](./editing.md) of a definition, such as `slot.count`. For `kumiki_add`, the name alone |
+| `newName` | The new name alone |
+| `ops` | Edits in the form of the [edit log](./log.md#format) |
+| `capabilities` | The names of the [capabilities](../stdlib/capabilities.md#custom) that the host adds. Without it, [`kumiki.caps.json`](./cli.md#manifest) is used |
+
+## 9.5.3 Failures {#errors}
+
+When the command would exit with 1, the result has `isError: true`. When there is nothing to show, such as for a file that does not exist, the content is a record of this form.
+
+```json
+{ "error": { "kind": "error", "message": "File \"/work/app.kumiki\" not found" } }
+```
+
+Warnings of the program follow the result.

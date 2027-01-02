@@ -61,15 +61,18 @@ describe("the spec's table of CLI verbs", () => {
       problems: ["check's row gives the options --json --a11y, and the verb takes --json --refs"],
     },
   ])("$table", ({ rows, problems }) => {
-    expect(verbTableProblems(md(), {}, site({ "spec/ai-edit.md": page(...rows) }), verbs)).toEqual(
-      problems.map((p) => `spec/ai-edit.md: ${p}`),
-    );
+    expect(
+      verbTableProblems(md(), {}, site({ "spec/tools/cli.md": page(...rows) }), verbs),
+    ).toEqual(problems.map((p) => `spec/tools/cli.md: ${p}`));
   });
 
   it("is checked in every locale, and has to be there", () => {
-    const read = site({ "spec/ai-edit.md": page(CHECK, APPLY), "ja/spec/ai-edit.md": "# None" });
+    const read = site({
+      "spec/tools/cli.md": page(CHECK, APPLY),
+      "ja/spec/tools/cli.md": "# None",
+    });
     expect(verbTableProblems(md(), { root: {}, ja: {} }, read, verbs)).toEqual([
-      "ja/spec/ai-edit.md: no verb table between <!-- verbs:start --> and <!-- verbs:end -->",
+      "ja/spec/tools/cli.md: no verb table between <!-- verbs:start --> and <!-- verbs:end -->",
     ]);
   });
 });

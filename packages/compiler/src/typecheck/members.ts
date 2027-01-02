@@ -175,7 +175,7 @@ export function receiverName(raw: TypeExpr | null, t: TypeExpr, sym: SymbolTable
 /**
  * E0602's message for a write through the member step `.field`, or null where `.get` is a step:
  * where it unwraps, on an `Option` or a `Result` and on a union that reads as one. A member is
- * never a step of a path but `.get` (language.md), on the left of `:=` and in a `bind=` target
+ * never a step of a path but `.get`, on the left of `:=` and in a `bind=` target
  * alike, so the `:=` and `bind=` messages differ only in `verb`.
  */
 export function unplacedMemberMessage(
@@ -348,7 +348,7 @@ export function keyKindOfReader(
 /**
  * `recv` with each type argument that is a value of the union of one variant read beside the
  * values `call`'s arguments place there, as the first union that declares their tags too and holds
- * it, or as undecided where no union does (language.md, Syntax). The argument is then checked
+ * it, or as undecided where no union does. The argument is then checked
  * against that union, and the result is typed by it.
  */
 export function receiverBeside(

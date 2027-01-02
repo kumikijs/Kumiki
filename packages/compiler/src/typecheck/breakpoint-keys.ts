@@ -29,7 +29,7 @@ export function checkBreakpointKeys(
           code: "W0235",
           kind: "unknown-breakpoint",
           severity: "warning",
-          message: `"${key}" is no breakpoint, so "${name}" never has its value: the keys are ${[...sym.widths].join(" / ")}${hint} (see docs/spec/style.md)`,
+          message: `"${key}" is no breakpoint, so "${name}" never has its value: the keys are ${[...sym.widths].join(" / ")}${hint}`,
           pos,
         });
       }

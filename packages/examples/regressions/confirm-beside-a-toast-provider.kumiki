@@ -1,4 +1,4 @@
-# Feature (stdlib.md, routing.md): `toast` and `confirm`
+# Feature: `toast` and `confirm`
 # both run on `notification.show`, and a host provider registered for that
 # capability replaces the toast alone. `confirm` always renders the runtime's
 # own dialog, because its answer is a reducer the dialog dispatches and a

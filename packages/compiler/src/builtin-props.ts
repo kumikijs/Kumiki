@@ -1,7 +1,7 @@
 // No renderer reads a text as the value it spells: `open="false"` is a non-empty text and renders
 // the modal open, `disabled="true"` leaves the button enabled, and a `List(Text)` of options renders
-// an "undefined" option per entry. So the checker holds each value to its type (E0201). The table is
-// published in stdlib.md.
+// an "undefined" option per entry. So the checker holds each value to its type (E0201). Spec: the
+// tables of props in docs/spec/stdlib.
 
 import { INPUT_ELEMENTS } from "./builtins.ts";
 import { isDataAttr } from "./data-attrs.ts";
@@ -75,7 +75,7 @@ type BuiltinPropRow = Partial<Words> & {
 };
 
 /**
- * Every prop the spec gives a builtin of its own: the type stdlib.md holds it to, where it does,
+ * Every prop the spec gives a builtin of its own: the type it is held to, where there is one,
  * and the tiles it is a prop of. The ones every tile takes are {@link COMMON_PROPS}.
  */
 export const BUILTIN_PROP_ROWS = [
@@ -293,7 +293,7 @@ const TYPED_COMMON_PROPS: ReadonlyMap<string, { readonly type: BuiltinPropType }
 /** A prop of `tiles`, or of every tile that has no row of its own for it, that takes one of `words`. */
 export type WordProp = Words & { readonly prop: string; readonly tiles?: readonly string[] };
 
-/** Every prop that takes a word of a list. The table is published in stdlib.md. */
+/** Every prop that takes a word of a list. The table is published in docs/spec/stdlib/props.md. */
 export const WORD_PROPS: readonly WordProp[] = [
   ...[...TYPED_COMMON_PROPS].map(([prop, row]) => ({ ...row, props: [prop] })),
   ...(BUILTIN_PROP_ROWS as readonly BuiltinPropRow[]),
@@ -301,7 +301,7 @@ export const WORD_PROPS: readonly WordProp[] = [
   words === undefined ? [] : props.map((prop) => ({ ...row, prop, words })),
 );
 
-/** The props that are CSS declarations: the ones a state's block takes as well (style.md). */
+/** The props that are CSS declarations: the ones a state's block takes as well. */
 export const STYLE_PROP_NAMES = [
   "style",
   "bg",
@@ -352,7 +352,7 @@ export function followsBreakpoints(tile: string, prop: string): boolean {
 const OPENED = new Set(["modal", "drawer", "popover"]);
 
 /**
- * The props every builtin takes, whatever it renders (stdlib.md, style.md), bar an `aria-*` or a
+ * The props every builtin takes, whatever it renders, bar an `aria-*` or a
  * `data-*`, which are one each.
  */
 export const COMMON_PROPS: ReadonlySet<string> = new Set([

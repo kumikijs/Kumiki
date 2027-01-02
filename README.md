@@ -78,7 +78,7 @@ Every published package releases at the same version.
 | [`kumiki`](./packages/kumiki/) | The `kumiki` command. Install this one |
 | [`@kumikijs/cli`](./packages/cli/) | The commands behind it: build / dev / check / smoke / test / run / replay / skills / explain / spec, and the AI-editing verbs (list / view / refs / add / replace / remove / rename / edit / patch / lock / unlock / fix) |
 | [`@kumikijs/compiler`](./packages/compiler/) | lexer, parser, typechecker, codegen |
-| [`@kumikijs/runtime`](./packages/runtime/) | DOM runtime (signal graph, mount, effect dispatch, SSR, smoke and scenario runner) |
+| [`@kumikijs/runtime`](./packages/runtime/) | DOM runtime (rendering, effect dispatch, SSR, smoke and scenario runner) |
 | [`@kumikijs/vite`](./packages/vite/) | Vite plugin: `import App from "./app.kumiki"` in any Vite project |
 | [`@kumikijs/mcp`](./packages/mcp/) | MCP server exposing the compiler, AI editing, and spec search as tools |
 | [`@kumikijs/syntax`](./packages/syntax/) | TextMate grammar for Shiki, VitePress, and VS Code |

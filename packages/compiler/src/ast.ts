@@ -12,7 +12,7 @@ export type Pos = {
 
 /**
  * On a value, statement or tile `match`: `outer` is where the `match` starts whose last arm this
- * one ends with nothing closing it off, so every arm written after it is its own (language.md).
+ * one ends with nothing closing it off, so every arm written after it is its own.
  * Absent once parentheses or braces close it.
  */
 export type EndsOuterArm = { outer?: Pos };
@@ -291,7 +291,7 @@ export function isNameAlone(e: Expr): e is Expr & { kind: "Variant" } {
 
 export type WrittenProp = { value: Expr; namePos: Pos };
 
-/** The states a prop of the same name styles a tile in, by a block of style props (style.md). */
+/** The states a prop of the same name styles a tile in, by a block of style props. */
 const TILE_STATES = new Set(["hover", "focus", "active", "disabled", "selected", "checked"]);
 
 /** The ones a control also has a `Bool` of the same name for. */
@@ -373,7 +373,7 @@ export function assertNever(node: never): void {
 export type NumberLiteral = { readonly value: number; readonly raw: string };
 
 /**
- * Whether a number literal is an `Int`: language.md's `int`, written with no point. The number it
+ * Whether a number literal is an `Int`, which is written with no point. The number it
  * is read as cannot tell, since `0.99999999999999999` is read as 1.
  */
 export function isIntLiteral(literal: NumberLiteral): boolean {
@@ -381,7 +381,7 @@ export function isIntLiteral(literal: NumberLiteral): boolean {
 }
 
 /**
- * The sign is part of a number literal (language.md), but the lexer emits it as
+ * The sign is part of a number literal, but the lexer emits it as
  * its own operator, so `-1` reaches the AST as a negation of `1`. One leading `-`
  * is folded in: `- -1` is the negation of the literal `-1`, so it is `null` here.
  * Parentheses leave no node, so `-(1)` is the literal `-1`.
@@ -397,7 +397,7 @@ export function numberLiteral(e: Expr): NumberLiteral | null {
 /** A refinement's number argument as written, where it starts, and its place in `args`. */
 export type RefinementNumber = NumberLiteral & { readonly index: number; readonly pos: Pos };
 
-/** A predicate a `where` names. The set is closed (language.md). */
+/** A predicate a `where` names. The set is closed. */
 export type RefinementPred =
   | "between"
   | "nonempty"

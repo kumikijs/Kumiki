@@ -1,4 +1,4 @@
-# Feature: what a reducer does after its batch commits runs in full (runtime.md).
+# Feature: what a reducer does after its batch commits runs in full.
 #
 # `save` writes `status`, emits `persist` and `stamp`, and stops the
 # `autosave` timer, which counts in `beats`. Once the batch has committed,

@@ -43,6 +43,7 @@ ${APP_A}`;
     const r = await failureOf(`tile App = column(text(nope))\n${APP_A}`, "/abs/type.kumiki");
     expect(r.message).toContain("Kumiki compile failed");
     expect(r.message).toContain("E0103");
+    expect(r.message).toContain("npx kumiki explain E0103");
     expect(r.loc?.file).toBe("/abs/type.kumiki");
   });
 });

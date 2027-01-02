@@ -1,4 +1,4 @@
-# Feature (runtime.md): a `select` tells apart options that are Sets or Maps
+# Feature: a `select` tells apart options that are Sets or Maps
 # holding the text "_tag".
 #
 # A Set is held as an object keyed by its members, and a Map as one keyed by

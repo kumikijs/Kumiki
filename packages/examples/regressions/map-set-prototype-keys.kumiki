@@ -1,4 +1,4 @@
-# Feature (stdlib.md): a Map or Set key spelled like an Object.prototype member is an ordinary key.
+# Feature: a Map or Set key spelled like an Object.prototype member is an ordinary key.
 #
 #   Map(K, V).has / get / get-or / update / remove / filter / map, m[k]
 #   Set(T).has / toggle / remove / intersect / diff

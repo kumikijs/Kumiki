@@ -20,7 +20,7 @@ effect load cap=${cap} out=${out} ${clauses}`,
 
 const unchecked = (type: string, wayOut: string, at: string) => ({
   code: "W0236",
-  message: `Effect "load" sends a request with no decode, so .ok is handed whatever the server sends as ${type}: ${wayOut} (see docs/spec/http.md)`,
+  message: `Effect "load" sends a request with no decode, so .ok is handed whatever the server sends as ${type}: ${wayOut}`,
   at,
 });
 const added = (type: string, at: string) =>

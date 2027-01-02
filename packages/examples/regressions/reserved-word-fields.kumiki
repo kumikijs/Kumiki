@@ -1,4 +1,4 @@
-# Feature (language.md): a record's field may be named by a reserved word, in the
+# Feature: a record's field may be named by a reserved word, in the
 # record type, a literal, an assigned path and a `.copy` alike, so the JSON of an
 # API that has a `type` or a `for` key is decoded into the fields it has.
 #

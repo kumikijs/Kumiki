@@ -1,4 +1,4 @@
-# Feature (runtime.md): a run of typing is one episode, however many keystrokes
+# Feature: a run of typing is one episode, however many keystrokes
 # it took.
 #
 # A bound input writes its slot at every keystroke. Writes to the same place

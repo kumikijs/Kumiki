@@ -1,4 +1,4 @@
-# Feature (testing.md): a slot value a test writes is a value of the
+# Feature: a slot value a test writes is a value of the
 # slot's type. A `given.slots` seed, an `expect.slots` value and an
 # `episode-test`'s `slots-equal` value are each checked against the slot's
 # declared type, as the slot's own initializer is, in every test kind and in
@@ -10,7 +10,7 @@
 # rather than a seed that runs `"5" + 1` and an expectation that agrees with
 # the "51" it makes.
 #
-# `route` is the runtime's slot, of the standard `Route` (routing.md). A
+# `route` is the runtime's slot, of the standard `Route`. A
 # seed names only the fields it needs, and each is a value of that field's
 # type: `hash: Some("top")`, where `hash: "top"` is
 # `Expected Option(Text) but got Text`.

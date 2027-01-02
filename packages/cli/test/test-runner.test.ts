@@ -123,6 +123,7 @@ test starts-at-41 =
     const lines = checked.stderr.trim().split("\n");
     expect(lines).toEqual([
       "error E0713 test-shape-invalid at 8:26: `given.slots` must be a record, `{<slot>: …}`",
+      "What a code means, and how to fix it: kumiki explain E0713",
     ]);
 
     const tested = runCli(["test", file]);
@@ -143,6 +144,7 @@ ${NOT_A_RECORD}`);
     expect(lines).toEqual([
       expect.stringMatching(/^warning W0212 /),
       expect.stringMatching(/^error E0713 test-shape-invalid at 11:26: /),
+      "What a code means, and how to fix it: kumiki explain E0713",
     ]);
 
     const tested = runCli(["test", file]);
@@ -150,9 +152,10 @@ ${NOT_A_RECORD}`);
     const reported = tested.stderr.split("\n");
     const at = reported.findIndex((l) => l.includes(`compile failed (${file}):`));
     expect(at).toBeGreaterThanOrEqual(0);
-    expect(reported.slice(at + 1, at + 3)).toEqual([
+    expect(reported.slice(at + 1, at + 4)).toEqual([
       lines[0],
       `${lines[1]} (in test "starts-at-41")`,
+      lines[2],
     ]);
   });
 

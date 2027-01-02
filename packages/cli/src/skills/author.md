@@ -1,6 +1,6 @@
 ---
 name: author
-description: Write or change a Kumiki program: the 7 layers, a whole program to copy the syntax from, which spec document answers what, the check / build / smoke loop that proves it runs, and the idioms that trip people up. Read before writing or editing a .kumiki file.
+description: Write or change a Kumiki program: the 7 layers, a whole program to copy the syntax from, which spec page answers what, the check / build / smoke loop that proves it runs, and the idioms that trip people up. Read before writing or editing a .kumiki file.
 ---
 
 # Authoring Kumiki
@@ -97,23 +97,30 @@ from the directory; the other edits find the definition by its name.
 
 ## Workflow
 
-1. Read the spec for what you are about to write. `kumiki spec` lists the documents, each with its
-   size, and says where the files are. `language` is the one to read first, and it is long: read it
-   from its file in parts, and search the others for the name you need, rather than printing a
-   whole document.
+1. Read the spec for what you are about to write, in the smallest part that answers it:
+
+   ```sh
+   kumiki spec                            # the pages, by chapter
+   kumiki spec language/types             # one page
+   kumiki spec language/types refinement  # one section of it, by its heading or id
+   kumiki spec --search form error        # the sections that have all of these words
+   ```
 
    | writing | read |
    |---|---|
-   | any definition, an expression, a pattern | `language` |
-   | a builtin tile and its props, a collection method, `T.fresh()`, a capability | `stdlib` |
-   | an HTTP or storage effect: its request, decoder, policy, retry | `http` |
-   | an input, `bind=`, validation, a form's submit | `forms` |
-   | more than one page, links, `route` | `routing` |
-   | layout props, a theme, a motion | `style` |
-   | startup, timers, confirm and toast, error boundaries | `lifecycle` |
-   | `test` definitions, scenarios, what `smoke` does | `testing` |
-   | the build's output, the dev server, embedding in a host page | `runtime` |
-   | the per-definition edit verbs, exit codes, the MCP tools | `ai-edit` |
+   | a definition | `language/types`, `slots`, `effects`, `reducers`, `tiles`, `functions` or `app` |
+   | an expression, a pattern | `language/expressions` |
+   | a builtin tile and its props | `stdlib/elements`, `stdlib/overlays`, `stdlib/props` |
+   | a method of a collection, a number, a text or a time | `stdlib/collections`, `stdlib/values` |
+   | a capability, a standard effect such as `navigate` | `stdlib/capabilities`, `stdlib/effects` |
+   | an HTTP or storage effect | `http/requests`, `http/json`, `http/storage` |
+   | an input, `bind=`, validation, a form's submit | `forms/binding`, `controls`, `validation`, `form` |
+   | more than one page, links, `route` | `routing/routes`, `routing/navigation` |
+   | layout, looks, a theme, a motion | `style/layout`, `props`, `theme`, `motion` |
+   | timers, startup, errors, an error boundary | `stdlib/events`, `lifecycle/events`, `lifecycle/errors` |
+   | `test` definitions, scenarios, `smoke` | `testing/tests`, `testing/scenarios`, `testing/smoke` |
+   | the build's output, the dev server, embedding | `runtime/build`, `runtime/dev`, `runtime/embedding` |
+   | the edit verbs, exit codes, the MCP tools | `tools/editing`, `tools/cli`, `tools/mcp` |
 
 2. Write the program.
 3. Verify it. All three, every time:
@@ -157,7 +164,7 @@ on each line of a file and apply them as one write, `kumiki patch apply app.kumi
 ```
 
 Those verbs and `rename` record each change in an op log beside the source
-(`app.kumiki.kumiki-ops.jsonl`); `kumiki spec ai-edit` describes them.
+(`app.kumiki.kumiki-ops.jsonl`); `kumiki spec tools/log` describes it.
 Then verify as above: the scenario that passed before the change has to pass after it.
 
 ## Idioms that trip people up
@@ -184,8 +191,7 @@ Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` exp
   `http.get` effect with `policy=debounce(300ms)`, emitted on `ui.input`: a request that still runs
   when the next one goes out is aborted and reaches no reducer, so `.ok` compares nothing. `latest`
   waits for nothing, and runs `.err` with `aborted` for the request it replaces. `debounce` never
-  aborts a write; `queue` keeps writes in order. `kumiki spec http` has the table, under "What a
-  policy does with a running request".
+  aborts a write; `queue` keeps writes in order. `kumiki spec language/effects policy` has the table.
 - **Duration literals** (`300ms`, `5s`, `1m`; there is no `h`) are written in effect policies,
   `retry=` and `timer(…)`; in an expression, use `Duration.h(1)`.
 - **A list by key** is `todos.to-map($1.id)`, in lists by key `todos.group-by($1.status)`, and its
@@ -199,9 +205,8 @@ Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` exp
 - **A stored value is read by the types of every later release** (`W0229`). Give a field you add to
   a stored type a default for the values that lack it, `starred: Bool = false`: `Decoder.Json` reads
   it, and a record literal still writes every field. A renamed field or a changed type needs a new
-  key; `kumiki spec http` has the recipe under "When a Stored Type Changes". What the type still
-  refuses is the load's `.err`: show it, and save nothing until the user starts over, as the program
-  above does.
+  key, and an effect that reads the old one. What the type still refuses is the load's `.err`: show
+  it, and save nothing until the user starts over, as the program above does.
 - **A password or a token goes in a `volatile` slot** (`slot password : Text volatile = ""`): the
   episode log hides its text, and a hot reload drops it.
 - **Events**: a `ui.*` reducer reads `$el` / `$event`, one record: the element's data props, and

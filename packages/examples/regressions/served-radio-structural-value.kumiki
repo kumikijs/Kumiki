@@ -1,4 +1,4 @@
-# Feature (runtime.md): a `radio` whose value is a `Text`, a variant, a variant
+# Feature: a `radio` whose value is a `Text`, a variant, a variant
 # with a payload, or a record, served the way it mounts.
 #
 # A radio's `value` attribute is the structural key of its value, the same key

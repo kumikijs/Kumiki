@@ -26,7 +26,7 @@ const reported = (tile: string) =>
 
 const refused = (of: string, word: string, takes: string, near?: string) => ({
   code: "W0234",
-  message: `${of} takes no "${word}", but ${takes}${near ? `; did you mean "${near}"?` : ""} (see docs/spec/stdlib.md)`,
+  message: `${of} takes no "${word}", but ${takes}${near ? `; did you mean "${near}"?` : ""}`,
   at: `"${word}"`,
 });
 const mistyped = (message: string, at: string) => ({ code: "E0201", message, at });

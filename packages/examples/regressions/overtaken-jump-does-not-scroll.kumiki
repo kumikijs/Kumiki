@@ -1,5 +1,5 @@
 # Feature: an in-page jump that another move overtakes before it scrolls does
-# not scroll; the page stays where that later move put it (spec/routing.md).
+# not scroll; the page stays where that later move put it.
 #
 # The Guide page always shows its Old and New sections. At `#old` it also shows
 # a Moved notice, because what Old held now lives under New. Following the Old

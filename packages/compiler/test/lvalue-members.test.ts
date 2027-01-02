@@ -735,7 +735,7 @@ describe("a membership read and the other index reads stay legal", () => {
     ["a List index", `slot xs : List(Int) = [1]`, `xs[0]`],
     ["a Map index", `slot m : Map(Text, Int) = {"a": 1}`, `m["a"]`],
     ["a Map keyed by a Set", `slot s : Set(Int) = []\nslot m : Map(Set(Int), Int) = {}`, `m[s]`],
-    // language.md: a literal key reads the field it names, a computed one a value of no type.
+    // A literal key reads the field it names, a computed one a value of no type.
     ["a record through a literal key", `type R = { a: Int }\nslot r : R = { a: 1 }`, `r["a"]`],
     [
       "a record through an alias, by a literal key",

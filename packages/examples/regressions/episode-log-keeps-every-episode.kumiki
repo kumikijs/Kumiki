@@ -1,4 +1,4 @@
-# Feature (runtime.md): the `--episode-log` file holds every episode
+# Feature: the `--episode-log` file holds every episode
 # the run commits, one JSON object per line.
 #
 #   kumiki run episode-log-keeps-every-episode.kumiki \

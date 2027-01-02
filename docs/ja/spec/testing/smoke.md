@@ -1,0 +1,80 @@
+# 8.7 `kumiki smoke` {#smoke}
+
+`kumiki smoke` は、ブラウザを使わずにアプリを HTML の文書に表示し、すべてのコントロールを 1 回ずつ操作するコマンドです。途中で何かが壊れると失敗します。[パニック](../lifecycle/errors.md#panic)のように、[`kumiki check`](../tools/cli.md#check) では見つからない不具合を見つけます。結果が正しいかどうかは判定しません。それを確かめるには、[`test`](./tests.md) か[シナリオ](./scenarios.md)を書きます。
+
+```sh
+kumiki smoke app.kumiki
+```
+
+異常がなければ、次のように出力します。
+
+```
+ok — mounted, rendered, 4 interaction(s), no runtime errors
+```
+
+## 8.7.1 実行する内容 {#steps}
+
+1. ストレージが空の状態で、`/` のページを表示します。
+2. ページにあるコントロールを 1 回ずつ操作します。操作の結果で現れたものも含めて、40 個までです。操作のたびに 20 ミリ秒待ちます。
+3. アプリを終了します。
+
+| 要素 | 操作 |
+|---|---|
+| `button` など、クリックできるもの | クリックする |
+| `input`、`textarea` | `smoke` と入力する |
+| `check`、`switch`、`radio` | クリックする |
+| `select` | 最後の選択肢を選ぶ |
+| `form` | 送信する |
+
+`disabled=true` のようにユーザーが操作できないコントロールと、ファイルの選択は飛ばします。
+
+## 8.7.2 失敗する条件 {#failures}
+
+| `[段階]` | 原因 |
+|---|---|
+| `[mount]` | 起動中に例外が発生した |
+| `[initial-render]` | 最初のページに、文字も画像もコントロールも表示されない |
+| `[interaction]` | 操作中に例外が発生したか、コンソールにエラーが出た。または、何も表示されなくなった |
+| `[async]` | 待っている間に、上と同じことが起きた |
+| `[dispose]` | 終了中に例外が発生したか、コンソールにエラーが出た |
+
+コンソールに出るエラーには、次のものがあります。
+
+- [`error-boundary`](../lifecycle/errors.md#error-boundary) が受け取らなかったパニック
+- [条件](../language/types.md#refinement)を満たさない値の書き込み
+- [`.err`](../language/effects.md#result) を受け取る `reducer` が無い `effect` の失敗
+- [応答のファイル](#http)に無いリクエスト
+- ホストの実装が必要な[ケイパビリティ](../stdlib/capabilities.md)の使用
+
+失敗すると、終了コードは 1 です。`--diagnostics-as-issues` を付けると、画面の更新で要素を変更せずに作り直したときにも失敗します（[画面の更新](../runtime/rendering.md#update)）。
+
+## 8.7.3 HTTP リクエストへの応答 {#http}
+
+`kumiki smoke` は、ネットワークを使いません。アプリのリクエストには、プログラムの隣にあるファイルの内容で応答します。ファイル名は、プログラムの名前に `.http.json` を付けたものです。`app.kumiki` なら `app.http.json` です。
+
+```json
+{
+  "GET /api/quote": { "json": { "text": "Make it work.", "author": "Kent Beck" } },
+  "GET /api/quotes": [{ "json": [] }, { "json": [{ "id": 7 }] }],
+  "POST /api/quotes": { "status": 503, "text": "busy" }
+}
+```
+
+キーには、大文字のメソッド、空白、URL のパスを書きます。URL のホストは書きません。
+
+| キー | 応答するリクエスト |
+|---|---|
+| `"GET /api/quotes"` | `/api/quotes` への `GET`。クエリは問わない |
+| `"GET /api/quotes?tag=a"` | クエリまで同じもの。上のキーより優先する |
+
+値には、応答か、応答のリストを書きます。リストは先頭から順に使い、最後の応答は繰り返し使います。
+
+| 応答のフィールド | 型 | 意味 | 省略したとき |
+|---|---|---|---|
+| `status` | 200 から 599 までの整数 | ステータス | 200 |
+| `json` | 任意 | 本文。JSON にして返す | 本文なし |
+| `text` | 文字列 | 本文。そのまま返す。`json` があるときは使わない | 本文なし |
+| `headers` | 値が文字列のレコード | ヘッダー | `json` があるときは `content-type: application/json` |
+
+- 合うキーが無いリクエストがあると、`.err` を受け取る `reducer` があっても失敗します。
+- ファイルの形式が違うときは、間違いをすべて表示し、アプリを起動しません。

@@ -1,5 +1,5 @@
 # Feature: text read into an `Option` of a refined type is read by that type
-# (spec/stdlib.md, Type Conversion; spec/errors.md, E0242).
+# (E0242).
 #
 # `Cents.parse(t)` holds what it reads to `Cents`'s `where positive`, so "-5"
 # is `None`, and the write goes through with the rest of its batch: `note`

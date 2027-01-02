@@ -26,12 +26,12 @@ const reported = (...of: Parameters<typeof program>) =>
 const hint = (near?: string) => (near ? `; did you mean "${near}"?` : "");
 const dropped = (prop: string, word: string, token: string, near?: string) => ({
   code: "W0224",
-  message: `${prop}: "${word}" names no ${token} token and CSS reads no such value there, so the browser drops it${hint(near)} (see docs/spec/style.md)`,
+  message: `${prop}: "${word}" names no ${token} token and CSS reads no such value there, so the browser drops it${hint(near)}`,
   at: `"${word}"`,
 });
 const unresolved = (ref: string, near?: string) => ({
   code: "W0224",
-  message: `${ref} names no token, so the browser drops what it is written for${hint(near)} (see docs/spec/style.md)`,
+  message: `${ref} names no token, so the browser drops what it is written for${hint(near)}`,
   at: ref,
 });
 
@@ -74,7 +74,7 @@ describe("a shorthand prop with a value for each breakpoint", () => {
     expect(pointedDiagnosticsOf(program(tile.replace("AT", map)))).toEqual([
       expect.objectContaining({
         code: "E0201",
-        message: `${message}, and not one for each breakpoint (see docs/spec/style.md)`,
+        message: `${message}, and not one for each breakpoint`,
         text: expect.stringMatching(/^\{base/),
       }),
     ]);
@@ -103,8 +103,7 @@ describe("a shorthand prop with a value for each breakpoint", () => {
     expect(pointedDiagnosticsOf(program('icon(name="check") {size: each()}', def))).toEqual([
       expect.objectContaining({
         code: "E0201",
-        message:
-          '"size" of icon takes one value, and not one for each breakpoint (see docs/spec/style.md)',
+        message: '"size" of icon takes one value, and not one for each breakpoint',
         text: expect.stringMatching(/^each\(\)/),
       }),
     ]);

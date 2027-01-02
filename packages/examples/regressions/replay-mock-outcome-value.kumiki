@@ -1,4 +1,4 @@
-# Feature (runtime.md, testing.md): `kumiki replay --mock` answers an effect
+# Feature: `kumiki replay --mock` answers an effect
 # with an outcome that carries exactly one JSON value, as a test's mock outcome
 # carries exactly one payload.
 #

@@ -29,4 +29,4 @@ pnpm kumiki run packages/examples/apps/06-expenses/app.kumiki packages/examples/
 
 `scenario.json` はこのアプリの要件を実行可能な受け入れ基準（AC）に落としたもので、CI では [`packages/tests/`](../../../tests/) が再生します。
 
-関連仕様: [stdlib](../../../../docs/ja/spec/stdlib.md) / [testing](../../../../docs/ja/spec/testing.md)
+関連仕様: [コレクション](../../../../docs/ja/spec/stdlib/collections.md) / [値のメソッド](../../../../docs/ja/spec/stdlib/values.md) / [シナリオ](../../../../docs/ja/spec/testing/scenarios.md)

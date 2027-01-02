@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { locatedSummariesOf, posOf } from "./helpers/diagnostics.ts";
 import { withApp } from "./helpers/programs.ts";
 
-/** The request records http.md declares with a `decode: Decoder` field, as written there. */
+/** The request records of docs/spec/http with a `decode: Decoder` field. */
 const DECLARED: [effect: string, cap: string, inType: string, out: string][] = [
   [
     "http-get",
@@ -38,7 +38,7 @@ const DELIVERS: [decoder: string, delivers: string][] = [
 ];
 const DECODERS = DELIVERS.map(([decoder]) => decoder);
 
-/** A storage read declared as http.md declares it, emitted with `request` for a `delivers`. */
+/** A storage read whose input is its request, emitted with `request` for a `delivers`. */
 const emitted = (request: string, delivers = "Text"): string =>
   withApp(
     `effect storage-read cap=storage.read
@@ -69,7 +69,7 @@ const refusedAt = (src: string, value: string, actual: string): string[] => {
   return [`E0201 ${line}:${col} Expected Decoder but got ${actual}`];
 };
 
-describe("the request records http.md declares", () => {
+describe("the request records of docs/spec/http", () => {
   it.each(DECLARED)("checks %s's in= as written", (effect, cap, inType, out) => {
     const src = withApp(
       `effect ${effect} cap=${cap}

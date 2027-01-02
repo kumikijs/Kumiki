@@ -41,7 +41,7 @@ describe("a `.get` that a tile draws", () => {
       expect.objectContaining({
         code: "W0238",
         message:
-          'Drawing "Home" panics while o is None: "o.get" needs a match on o, a check of o.is-some around it, or o.get-or(…) in its place (see docs/spec/stdlib.md)',
+          'Drawing "Home" panics while o is None: "o.get" needs a match on o, a check of o.is-some around it, or o.get-or(…) in its place',
       }),
     ]);
   });
@@ -94,7 +94,7 @@ describe("a `.get` that a tile draws", () => {
   it("names no default for a bind, which writes to a place", () => {
     const [found] = pointedDiagnosticsOf(home('input(bind=user.get.name, id="n", aria-label="n")'));
     expect(found?.message).toBe(
-      'Drawing "Home" panics while user is None: "user.get" needs a match on user or a check of user.is-some around it (see docs/spec/stdlib.md)',
+      'Drawing "Home" panics while user is None: "user.get" needs a match on user or a check of user.is-some around it',
     );
   });
 

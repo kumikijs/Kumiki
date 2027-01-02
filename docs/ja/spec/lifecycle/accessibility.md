@@ -1,0 +1,37 @@
+# 7.3 アクセシビリティ {#accessibility}
+
+画面の読み上げやキーボードで操作するユーザーのために、プログラムが守る規則と、ランタイムが自動で行うことを定義します。
+
+## 7.3.1 名前の規則 {#rules}
+
+`kumiki check --strict-a11y` は、次の規則を検査し、守っていないとエラーにします。オプションを付けないときは検査しません。
+
+| 対象 | 規則 | コード |
+|---|---|---|
+| `button` | 文字か `aria-label` を付ける | [E0701](../errors/tiles.md#e0701) |
+| `image` | `alt` を付ける。飾りの画像は `alt=""` | [E0702](../errors/tiles.md#e0702) |
+| `link` | 文字か `aria-label` を付ける | [E0703](../errors/tiles.md#e0703) |
+| `label` | `for` に、`tile` の中にある `id` を書く | [E0705](../errors/tiles.md#e0705) |
+| [入力要素](../forms/controls.md#label) | `label` か `aria-label` で名前を付ける | [E0706](../errors/tiles.md#e0706) |
+
+```kumiki fragment
+slot email : Text = ""
+
+tile CloseBtn = button(text="×") {aria-label: "閉じる"}
+tile Contact  = column(
+    label(text="メール", for="email"),
+    input(bind=email, type="email") {id: "email"},
+    image(src="/line.png", alt=""),
+    CloseBtn)
+```
+
+## 7.3.2 自動で行うこと {#automatic}
+
+| 対象 | 動作 |
+|---|---|
+| キーボード | `button`、`link`、入力要素は、Tab で移動し、Enter やスペースで操作できる |
+| [`modal`](../stdlib/overlays.md) と [`confirm`](../stdlib/effects.md#confirm) | 開くとフォーカスが中に移る。Tab で外に出ない。閉じると元の要素に戻る。Escape で閉じる |
+| [`toast`](../stdlib/effects.md#toast) | 表示すると読み上げる |
+| [`error`](../forms/validation.md#error) | 表示すると、ほかの読み上げを止めて読み上げる |
+| [`icon`](../style/icons.md) | 読み上げない |
+| [アニメーション](../style/motion.md) | OS で動きを減らす設定のときは動かさない |

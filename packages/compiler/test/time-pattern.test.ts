@@ -12,7 +12,7 @@ tile App = text(${shown})`),
 
 const unread = (pattern: string, letters: string, fixes = "") => ({
   code: "W0237",
-  message: `"${pattern}" has letters that format has no token for: ${letters}. The tokens are yyyy / MM / dd / HH / mm / ss${fixes} (see docs/spec/stdlib.md)`,
+  message: `"${pattern}" has letters that format has no token for: ${letters}. The tokens are yyyy / MM / dd / HH / mm / ss${fixes}`,
   at: `"${pattern}"`,
 });
 

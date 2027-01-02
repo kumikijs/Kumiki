@@ -26,7 +26,7 @@ Kumiki コンパイラと AI 編集ツールチェインを **MCP（Model Contex
 | `kumiki_episode_list` / `kumiki_episode_tail` / `kumiki_episode` | ファイルの隣に記録された実行時 episode。要約の一覧、直近の全体、または id を指定した 1 件 |
 | `kumiki_skills_list` / `kumiki_skills_get` | Kumiki を書くためのスキル（`author` / `debug` / `embed` / `iterate`）。1 行に 1 つの一覧、または `kumiki skills get` が出力する 1 つの全文 |
 | `kumiki_explain` | `kumiki explain` が出力するもの：エラーカタログの診断の項目（`E0201`） |
-| `kumiki_spec_list` / `kumiki_spec_get` / `kumiki_spec_search` | 仕様文書。1 行に 1 つの名前の一覧、または `kumiki spec` が出力する 1 つの全文。それらの検索 |
+| `kumiki_spec_list` / `kumiki_spec_get` / `kumiki_spec_search` | 仕様書。1 行に 1 ページの一覧、`kumiki spec` が出力する 1 ページか 1 節の本文、節の検索 |
 
 <!-- tools:end -->
 

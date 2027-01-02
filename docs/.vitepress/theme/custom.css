@@ -14,6 +14,11 @@
   height: 260px;
 }
 
+@media (max-width: 959px) {
+  .VPHero .image {
+    margin-bottom: 0;
+  }
+}
 @media (min-width: 640px) {
   .VPHero .image-container {
     height: 300px;
@@ -58,4 +63,10 @@
   .showcase-page {
     padding: 24px 16px 48px;
   }
+}
+
+/* A line cannot break between "、" and a quotation mark, so a list of quoted words in Japanese
+   would be one unbreakable line wider than the page. */
+.vp-doc td code {
+  display: inline-block;
 }

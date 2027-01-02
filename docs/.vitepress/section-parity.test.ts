@@ -4,92 +4,105 @@ import { renderer, site } from "./test-helpers";
 
 const md = renderer();
 const locales = { root: {}, ja: {} };
-const page = (...headings: string[]) => ["# Title", ...headings, ""].join("\n\n");
+const page = (...blocks: string[]) => ["# Title {#title}", ...blocks, ""].join("\n\n");
 
 const problemsOf = (pages: Record<string, string>) =>
   sectionParityProblems(md(), locales, Object.keys(pages), site(pages));
 
-describe("the sections of one spec page in two locales", () => {
+const EN = "spec/slots.md";
+const JA = "ja/spec/slots.md";
+
+describe("one spec page in two locales", () => {
   it.each([
     {
       tracks: "the same sections under translated headings",
-      en: ["## 1.1 Slots", "### 1.1.1 Syntax", "## 1.2 Tiles"],
-      ja: ["## 1.1 スロット", "### 1.1.1 構文 {#syntax}", "## 1.2 タイル"],
+      en: ["## 1.1 Slots {#slots}", "### Syntax {#syntax}", "## 1.2 Tiles {#tiles}"],
+      ja: ["## 1.1 スロット {#slots}", "### 構文 {#syntax}", "## 1.2 タイル {#tiles}"],
       problems: [],
     },
     {
       tracks: "sections the other locale lacks, named together",
-      en: ["## 1.1 Slots", "### 1.1.1 Syntax", "## 1.2 Tiles"],
-      ja: ["## 1.1 スロット"],
-      problems: ["ja/spec/language.md lacks 1.1.1, 1.2, which spec/language.md has"],
+      en: ["## Slots {#slots}", "### Syntax {#syntax}", "## Tiles {#tiles}"],
+      ja: ["## スロット {#slots}"],
+      problems: [`${JA} lacks #syntax, #tiles, which ${EN} has`],
     },
     {
       tracks: "a section the root locale lacks",
-      en: ["## 1.1 Slots"],
-      ja: ["## 1.1 スロット", "## 1.2 タイル"],
-      problems: ["spec/language.md lacks 1.2, which ja/spec/language.md has"],
+      en: ["## Slots {#slots}"],
+      ja: ["## スロット {#slots}", "## タイル {#tiles}"],
+      problems: [`${EN} lacks #tiles, which ${JA} has`],
     },
     {
       tracks: "one section at two levels",
-      en: ["## 1.1 Slots", "### 1.1.1 Syntax"],
-      ja: ["## 1.1 スロット", "#### 1.1.1 構文"],
-      problems: ["1.1.1 is an h3 in spec/language.md and an h4 in ja/spec/language.md"],
+      en: ["### Slots {#slots}"],
+      ja: ["#### スロット {#slots}"],
+      problems: [`#slots is an h3 in ${EN} and an h4 in ${JA}`],
     },
     {
       tracks: "the same sections in another order",
-      en: ["## 1.1 Slots", "## 1.2 Tiles", "## 1.3 Fns"],
-      ja: ["## 1.1 スロット", "## 1.3 fn", "## 1.2 タイル"],
-      problems: ["ja/spec/language.md has 1.3 where spec/language.md has 1.2"],
+      en: ["## Slots {#slots}", "## Tiles {#tiles}"],
+      ja: ["## タイル {#tiles}", "## スロット {#slots}"],
+      problems: [`${JA} has #tiles where ${EN} has #slots`],
     },
     {
-      tracks: "a last section the other locale repeats",
-      en: ["## 1.1 Slots", "## 1.2 Tiles"],
-      ja: ["## 1.1 スロット", "## 1.2 タイル", "## 1.2 タイル"],
-      problems: ["ja/spec/language.md has 1.2 where spec/language.md has no more"],
+      tracks: "another number of lines of code",
+      en: ["## Slots {#slots}", "```kumiki\na\nb\n```"],
+      ja: ["## スロット {#slots}", "```kumiki\na\n```"],
+      problems: [`#slots has 2 lines of code in ${EN} and 1 in ${JA}`],
     },
     {
-      tracks: "a last section the root locale repeats",
-      en: ["## 1.1 Slots", "## 1.2 Tiles", "## 1.2 Tiles"],
-      ja: ["## 1.1 スロット", "## 1.2 タイル"],
-      problems: ["ja/spec/language.md has no more where spec/language.md has 1.2"],
+      tracks: "another number of table rows",
+      en: ["| A |\n|---|\n| 1 |\n| 2 |"],
+      ja: ["| A |\n|---|\n| 1 |"],
+      problems: [`#title has 3 table rows in ${EN} and 2 in ${JA}`],
     },
     {
-      tracks: "a heading that opens with a count, in one locale alone",
-      en: ["## 1.1 Slots", "#### The ways to bind"],
-      ja: ["## 1.1 スロット", "#### 3 つの束縛の形", "### 1 つの束縛"],
+      tracks: "another number of list items",
+      en: ["- one\n- two"],
+      ja: ["- 一\n- 二\n- 三"],
+      problems: [`#title has 2 list items in ${EN} and 3 in ${JA}`],
+    },
+    {
+      tracks: "a difference that one of them declares, with its reason",
+      en: ["- one"],
+      ja: ["<!-- differs: Japanese needs a second word for it -->", "- 一\n- 二"],
       problems: [],
     },
     {
-      tracks: "a number in a fenced block, which is no heading",
-      en: ["## 1.1 Slots", "```sh\n## 1.2 a comment\n```"],
-      ja: ["## 1.1 スロット"],
-      problems: [],
+      tracks: "a difference declared without a reason",
+      en: ["- one"],
+      ja: ["<!-- differs: -->", "- 一\n- 二"],
+      problems: [`#title has 1 list items in ${EN} and 2 in ${JA}`],
     },
-  ])("against $tracks", ({ en, ja, problems }) => {
-    const pages = { "spec/language.md": page(...en), "ja/spec/language.md": page(...ja) };
-    expect(problemsOf(pages)).toEqual(problems);
+    {
+      tracks: "a difference declared in another section",
+      en: ["- one", "## Slots {#slots}"],
+      ja: ["- 一\n- 二", "## スロット {#slots}", "<!-- differs: x -->"],
+      problems: [`#title has 1 list items in ${EN} and 2 in ${JA}`],
+    },
+  ])("has $tracks", ({ en, ja, problems }) => {
+    expect(problemsOf({ [EN]: page(...en), [JA]: page(...ja) })).toEqual(problems);
   });
+});
 
-  it("names a page only one locale has", () => {
+describe("the pages compared", () => {
+  it("are those of both locales", () => {
     expect(
       problemsOf({
-        "spec/language.md": page("## 1.1 Slots"),
-        "spec/style.md": page("## 4.1 Themes"),
-        "ja/spec/language.md": page("## 1.1 スロット"),
-        "ja/spec/forms.md": page("## 5.1 束縛"),
+        [EN]: page(),
+        [JA]: page(),
+        "spec/style/theme.md": page(),
+        "ja/spec/forms.md": page(),
       }),
     ).toEqual([
-      "ja/spec/style.md does not exist, and spec/style.md does",
+      "ja/spec/style/theme.md does not exist, and spec/style/theme.md does",
       "spec/forms.md does not exist, and ja/spec/forms.md does",
     ]);
   });
 
-  it("compares nothing outside the spec, nor in a site with one locale", () => {
-    const pages = {
-      "guide/start.md": page("## 1.1 Install"),
-      "spec/language.md": page("## 1.1 A"),
-    };
-    expect(problemsOf({ ...pages, "ja/spec/language.md": page("## 1.1 A") })).toEqual([]);
+  it("are none outside the spec, nor in a site with one locale", () => {
+    const pages = { "guide/start.md": page("## Install {#install}"), [EN]: page("## A {#a}") };
+    expect(problemsOf({ ...pages, [JA]: page("## A {#a}") })).toEqual([]);
     expect(sectionParityProblems(md(), { root: {} }, Object.keys(pages), site(pages))).toEqual([]);
   });
 });

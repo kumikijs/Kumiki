@@ -1,5 +1,4 @@
-# Feature: a custom element that a host moves in its page goes on where it was
-# (spec/runtime.md).
+# Feature: a custom element that a host moves in its page goes on where it was.
 #
 # Embedded with `defineKumikiElement("my-note", createApp)`, each element has a
 # state of its own. A host moves one by putting it elsewhere, as a list that is

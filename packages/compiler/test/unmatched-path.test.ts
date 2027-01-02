@@ -24,7 +24,7 @@ const warningsOf = (written: Written): string[] =>
   pointedDiagnosticsOf(program(written)).map((d) => `${d.code} ${d.message}`);
 
 const warned = (what: string, nearest?: string): string[] => [
-  `W0233 No route matches ${what}${nearest === undefined ? "" : `; did you mean "${nearest}"?`} (see docs/spec/routing.md)`,
+  `W0233 No route matches ${what}${nearest === undefined ? "" : `; did you mean "${nearest}"?`}`,
 ];
 
 describe("a path no route matches", () => {

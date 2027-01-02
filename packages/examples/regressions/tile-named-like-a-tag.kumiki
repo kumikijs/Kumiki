@@ -1,6 +1,5 @@
 # Feature: a tile the program defines under a variant tag's name is that tile
-# wherever a tile is expected, and the tag wherever a value is read
-# (spec/language.md).
+# wherever a tile is expected, and the tag wherever a value is read.
 #
 # `Loading` and `Done` are the tags of `Phase` and two tiles. As a container's
 # child and as a `when` arm they are the tiles, so "LOADING" shows from the

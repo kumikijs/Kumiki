@@ -83,7 +83,7 @@ export function load(path: string): Store {
   return loadSource(readProgram(path));
 }
 
-// A lone `\r` is whitespace inside a line (language.md), not a line break.
+// A lone `\r` is whitespace inside a line, not a line break.
 const LINE_BREAK = /\r?\n/;
 
 /** `load` for source text that is not (or not yet) on disk. */

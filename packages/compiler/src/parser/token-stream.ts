@@ -295,7 +295,7 @@ export class TokenStream {
   }
 
   /**
-   * language.md's `duration`: an `int` and its unit, so a number written with a point is none. Each
+   * A duration: an `int` and its unit, so a number written with a point is none. Each
    * is a wait the runtime hands a timer, so one the timer cannot hold is none either.
    */
   protected parseDuration(): number {

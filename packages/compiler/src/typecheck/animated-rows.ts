@@ -23,7 +23,7 @@ export function checkAnimatedRows(
     code: "W0227",
     kind: "transition-without-key",
     severity: "warning",
-    message: `The rows of this "for" have a transition and no key, so they are told apart by their order: whichever is removed, the last one plays out. Give the row a key of its own, such as {key: ${loop.bind}.id.show} (see docs/spec/style.md)`,
+    message: `The rows of this "for" have a transition and no key, so they are told apart by their order: whichever is removed, the last one plays out. Give the row a key of its own, such as {key: ${loop.bind}.id.show}`,
     pos: loop.pos,
   });
 }

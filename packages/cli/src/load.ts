@@ -9,7 +9,7 @@ import {
   resolveBuiltinIcons,
 } from "@kumikijs/compiler/node";
 import type { AppShape, TestResult } from "@kumikijs/runtime";
-import { formatDiagnostic } from "./diagnostic.ts";
+import { explainHint, formatDiagnostic } from "./diagnostic.ts";
 import { installTestDoubles, PAGE_URL } from "./harness.ts";
 import { loadSource } from "./store.ts";
 import { messageOf } from "./text.ts";
@@ -131,7 +131,7 @@ export async function compileForLoad(
 }
 
 function compileFailure(source: string, diagnostics: KumikiError[], sourcePath?: string): string {
-  const lines = diagnosticLines(source, diagnostics);
+  const lines = [...diagnosticLines(source, diagnostics), ...explainHint(diagnostics)];
   return `compile failed${sourcePath ? ` (${sourcePath})` : ""}:\n${lines.join("\n")}`;
 }
 

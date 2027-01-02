@@ -1,4 +1,4 @@
-# Feature (language.md, Store Layer): a slot named `__proto__` is a slot
+# Feature: a slot named `__proto__` is a slot
 # like any other.
 #
 # The app shows it, Bump writes it, and the tests below seed, expect and

@@ -1,4 +1,4 @@
-# Feature (stdlib.md): a `check`'s or `radio`'s `label`, a `fieldset`'s
+# Feature: a `check`'s or `radio`'s `label`, a `fieldset`'s
 # `legend` and each ARIA value render their value as `show` does, as a tile's
 # text does.
 #

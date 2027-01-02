@@ -26,4 +26,4 @@ pnpm kumiki run packages/examples/apps/04-issue-tracker/app.kumiki packages/exam
 
 `scenario.json` はこのアプリの要件を実行可能な受け入れ基準（AC）に落としたもので、CI では [`packages/tests/`](../../../tests/) が再生します。
 
-関連仕様: [language](../../../../docs/ja/spec/language.md) / [stdlib](../../../../docs/ja/spec/stdlib.md) / [forms](../../../../docs/ja/spec/forms.md)
+関連仕様: [コレクション](../../../../docs/ja/spec/stdlib/collections.md) / [式](../../../../docs/ja/spec/language/expressions.md) / [入力要素](../../../../docs/ja/spec/forms/controls.md)

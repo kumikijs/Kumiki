@@ -1,4 +1,4 @@
-# Feature (routing.md): a redirect lands on a path of this app. A target led
+# Feature: a redirect lands on a path of this app. A target led
 # by what its source binds takes its value from the visitor's URL, which
 # check cannot see, so `"/go/:x" ->> ":x"` passes check. Asked for
 # `/go/mailto:me@example.com`, it would send the visitor to

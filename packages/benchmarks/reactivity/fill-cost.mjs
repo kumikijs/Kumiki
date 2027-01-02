@@ -4,7 +4,7 @@
 // time, and a Map, a Set and a List are values: nothing that holds one may see
 // it change. Copying the collection at each write keeps that promise at a cost
 // that grows with the square of its size. A run writes into the one copy it
-// made instead (docs/spec/runtime.md), so twice the entries should take about
+// made instead, so twice the entries should take about
 // twice the time.
 //
 // `x2` is that growth: a row's median over the median of the row at half its

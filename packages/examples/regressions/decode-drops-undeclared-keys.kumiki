@@ -1,8 +1,8 @@
-# Feature (http.md): `Decoder.Json(T)` hands on only what `T` declares. Each
+# Feature: `Decoder.Json(T)` hands on only what `T` declares. Each
 # record position keeps its fields and loses every other key, and each variant
 # keeps its tag and its payloads, so `show` and `==` see a value of `T`. That
 # matters most for `_tag`: the runtime tells a variant from a record by that
-# field (errors.md, E0240), so a record that kept it would read as a variant,
+# field (E0240), so a record that kept it would read as a variant,
 # and `show` would render `{"_tag": "a", "n": 1}` as `a`.
 #
 # The fixture beside this file answers `/api/item` with

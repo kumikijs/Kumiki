@@ -1,4 +1,4 @@
-# Feature (stdlib.md, language.md): a prop a builtin does not take is data for
+# Feature: a prop a builtin does not take is data for
 # the reducers its events reach, which read it off `$el`.
 #
 # No `button` takes a `fruit` or a `price`. `pick` reads both off the button

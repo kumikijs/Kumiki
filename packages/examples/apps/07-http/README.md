@@ -26,4 +26,4 @@ pnpm kumiki run packages/examples/apps/07-http/app.kumiki packages/examples/apps
 
 `scenario.json` distills this app's requirements into executable acceptance criteria; [`packages/tests/`](../../../tests/) replays it in CI. `app.http.json` is the fixture the showcase answers from: two 503s, then the quote, so the first load visibly retries.
 
-Related specs: [http](../../../../docs/spec/http.md)
+Related specs: [HTTP Configuration](../../../../docs/spec/http/configuration.md) / [HTTP Requests](../../../../docs/spec/http/requests.md) / [The `effect` Layer](../../../../docs/spec/language/effects.md)
