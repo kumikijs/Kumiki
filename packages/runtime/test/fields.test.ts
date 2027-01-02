@@ -279,7 +279,7 @@ describe("a control bound to a slot with conditions", () => {
       ["invalid", "describedby"].map((name) =>
         control(within, "input")
           .getAttribute(`aria-${name}`)
-          ?.replace(/^kumiki\d+/, "kumiki"),
+          ?.replace(/^kumiki.*?(?=-error-)/, "kumiki"),
       );
     expect(attrs(served)).toEqual(attrs(root));
   });
