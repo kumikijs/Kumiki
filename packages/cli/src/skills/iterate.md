@@ -17,7 +17,8 @@ mocked at the capability boundary**, so a run is deterministic and never reaches
 
 1. **Write** the app (`kumiki skills get author`).
 2. **Check and build**: `kumiki check`, `kumiki build`. On a diagnostic, `kumiki skills get debug`.
-3. **Smoke**: `kumiki smoke`. It mounts the app and exercises the UI. An app that sends HTTP
+3. **Smoke**: `kumiki smoke`. It mounts the app at each route and exercises the UI. Give a route with
+   a parameter a path, `--path /notes/1`, or it is listed as `not visited`. An app that sends HTTP
    requests needs their responses in a file first: "HTTP without a network", below.
 4. **Write the scenario** — the acceptance criteria, made runnable. Translate the user's
    requirements, not your implementation, into steps with assertions on **state**:
@@ -118,7 +119,7 @@ does not answer fails the run and names the key to add.
 A green `smoke` proves that each request the app sent during the run is one the file answers. It
 does not prove two things:
 
-- **What happens after the run.** `smoke` waits 20 ms after the mount and after each interaction,
+- **What happens after the run.** `smoke` waits 20 ms after each mount and after each interaction,
   then stops the app. A request behind a retry's backoff or a `debounce` longer than that is never
   sent: the rest of a list is not read, and a response the file lacks is not reported. Show a retry
   in the scenario instead: script the effect's results in order, and add a `{"wait": …}` step

@@ -27,7 +27,7 @@ describe("an effect chain that never settles", () => {
   ])("fails smoke with the reducer that would run next, from %s", async (starts, trigger) => {
     const report = await smokeSource(endless(starts));
     expect(report.ok).toBe(false);
-    expect(report.issues).toEqual([{ phase: "async", message: CUT, trigger }]);
+    expect(report.issues).toMatchObject([{ phase: "async", message: CUT, trigger }]);
   });
 
   it.each([

@@ -33,10 +33,10 @@ It fails when there is an `error`. With only a `warning`, it prints `ok (1 warni
 
 ```sh
 kumiki smoke counter.kumiki
-# → ok — mounted, rendered, 2 interaction(s), no runtime errors
+# → ok — mounted, rendered, 2 interaction(s) on 1 of 1 route(s), no runtime errors
 ```
 
-It clicks the buttons, fills the inputs and submits the forms, and after each one looks for an exception or an empty screen. It does not know what the app is for: a `+1` that adds 2 passes.
+It opens every route, clicks the buttons, fills the inputs and submits the forms, and after each one looks for an exception or an empty screen. A route with a parameter needs a path, such as `--path /notes/1`. It does not know what the app is for: a `+1` that adds 2 passes.
 
 For an app that sends requests, put the responses in a file beside the source: `app.http.json` for `app.kumiki`. No real server is contacted.
 

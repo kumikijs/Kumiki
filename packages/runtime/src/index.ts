@@ -22,6 +22,7 @@ import { httpStream } from "./http-stream.ts";
 import { hydratedWith, mountWith, type Rendered } from "./mount-with.ts";
 
 export { installAnnouncer } from "./announcer.ts";
+export { type AppPage, appPages } from "./app-pages.ts";
 export {
   type Choice,
   type ChosenOption,
@@ -168,7 +169,7 @@ export type { KeyChord, KeyPress } from "./key-chord.ts";
 export { navigateFault } from "./navigate-check.ts";
 export { RUNTIME_OVERLAY_SELECTORS, TOAST_STACK_SELECTOR } from "./overlays.ts";
 export { type RequestTarget, requestUrl } from "./request-url.ts";
-export { linkTarget, routing } from "./router.ts";
+export { linkTarget, patternAt, routing } from "./router.ts";
 export {
   describeEmit,
   partialMatch,

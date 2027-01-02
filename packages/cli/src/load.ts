@@ -2,7 +2,12 @@ import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { compile, type KumikiError, type RegisteredCapabilities } from "@kumikijs/compiler";
+import {
+  compile,
+  type KumikiError,
+  type Program,
+  type RegisteredCapabilities,
+} from "@kumikijs/compiler";
 import {
   nodeEpisodeLogReader,
   nodeRuntimeBundlePath,
@@ -92,7 +97,12 @@ export async function compileForLoad(
   source: string,
   capabilities: RegisteredCapabilities,
   opts: LoadOptions,
-): Promise<{ app: LoadedApp & Tested; warnings: KumikiError[] }> {
+): Promise<{
+  app: LoadedApp & Tested;
+  createApp: () => LoadedApp;
+  program: Program;
+  warnings: KumikiError[];
+}> {
   // The module imports the runtime bundle instead of carrying a copy of it, so it is small to write
   // and to read back. The query gives each load in a process a runtime of its own, and is the same
   // from one run to the next, so Node's compile cache reads the runtime back rather than growing.
@@ -116,9 +126,10 @@ export async function compileForLoad(
   const file = join(dir, "app.mjs");
   fs.writeFileSync(file, result.js);
   let app: LoadedApp & Tested;
+  let createApp: () => LoadedApp;
   try {
     // Read off the module, not `globalThis`: a load that overlaps this one writes the same globals.
-    ({ default: app } = await import(`${pathToFileURL(file).href}${load}`));
+    ({ default: app, createApp } = await import(`${pathToFileURL(file).href}${load}`));
   } catch (e) {
     // The module stays, and the error names it, so the code that threw can be read.
     throw new Error(`${file} threw as it loaded: ${messageOf(e)}`, { cause: e });
@@ -130,7 +141,7 @@ export async function compileForLoad(
   } catch {
     // The load's result does not depend on the cleanup.
   }
-  return { app, warnings: result.warnings };
+  return { app, createApp, program: result.program, warnings: result.warnings };
 }
 
 function compileFailure(source: string, diagnostics: KumikiError[], sourcePath?: string): string {

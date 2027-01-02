@@ -1,8 +1,15 @@
-import { atPageRoot, readHttpFixture, testFile, useHttpFixture } from "@kumikijs/cli";
+import {
+  atPageRoot,
+  readHttpFixture,
+  smokeFile,
+  smokeLines,
+  testFile,
+  useHttpFixture,
+} from "@kumikijs/cli";
 import { A11Y_CODES, compile, type KumikiError, lex, parse, placeOf } from "@kumikijs/compiler";
 import { nodeRuntimeBundleReader, readProgram, resolveCapabilities } from "@kumikijs/compiler/node";
 import { exampleLabel } from "@kumikijs/examples";
-import { _stdlib, mount, smoke, type TestResult } from "@kumikijs/runtime";
+import { _stdlib, mount, type TestResult } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { withRoot } from "./dom.ts";
 import { loadApp } from "./load.ts";
@@ -48,18 +55,30 @@ function textNodesEqual(root: HTMLElement, token: string): string[] {
   return hits;
 }
 
+/** The paths at which an example breaks on purpose, to show what is left standing. */
+const BREAKS_AT: Readonly<Record<string, readonly string[]>> = {
+  "features/92-panic-boundary.kumiki": ["/boom"],
+  "regressions/a-toast-goes-with-its-app.kumiki": ["/boom"],
+  "regressions/index-read-receivers.kumiki": ["/read-field", "/read-stray"],
+  "regressions/list-index-write.kumiki": ["/outside", "/negative", "/read-outside"],
+  "regressions/map-index-absent-key.kumiki": ["/read-missing"],
+  "regressions/replay-runs-app-error.kumiki": ["/past-the-end"],
+  "regressions/route-and-panic-typed.kumiki": ["/boom", "/broken"],
+  "regressions/route-target-list.kumiki": ["/list"],
+  "regressions/test-event-omitted-fields.kumiki": ["/boom", "/broken"],
+  "regressions/tile-mount-loop-several-reducers.kumiki": ["/flicker"],
+  "regressions/tile-mount-loop-stopped.kumiki": ["/flicker"],
+};
+
 async function expectSurvivesSmoke(file: string): Promise<void> {
+  const run = await smokeFile(file, resolveCapabilities(file));
+  const broke = new Set(run.issues.map(({ opened }) => opened));
+  const detail = smokeLines(run, { pathOption: "--path" }).join("\n");
+  expect([...broke], detail).toEqual(BREAKS_AT[exampleLabel(file)] ?? []);
+  expect(run.rendered, detail).toBe(true);
+
   useHttpFixture(readHttpFixture(file));
   const app = await loadApp(file);
-  atPageRoot();
-  await withRoot(async (root) => {
-    const report = await smoke(app, root, { settleMs: 20 });
-    const detail = report.issues
-      .map((i) => `  [${i.phase}] ${i.message}${i.trigger ? ` (on ${i.trigger})` : ""}`)
-      .join("\n");
-    expect(report.ok, detail).toBe(true);
-    expect(report.rendered).toBe(true);
-  });
   atPageRoot();
   await withRoot(async (root) => {
     const handle = mount(app, root);

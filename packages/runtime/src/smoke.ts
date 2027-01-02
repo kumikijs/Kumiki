@@ -1,6 +1,6 @@
 import { type ChainGuard, guardChains } from "./chain-limit.ts";
 import { type ControlVerb, readControl, refusesControl } from "./control-check.ts";
-import { own } from "./core/types.ts";
+import { own, type ParsedRoute } from "./core/types.ts";
 import { reportPanic } from "./core.ts";
 import type {
   AppShape,
@@ -21,6 +21,8 @@ export type SmokeIssue = {
   phase: SmokePhase;
   message: string;
   trigger?: string | undefined;
+  /** The path the app was at. */
+  route?: string | undefined;
 };
 
 export type SmokeDiagnostic = {
@@ -86,26 +88,23 @@ export async function smoke(
   let currentTrigger: string | undefined;
   let phase: SmokePhase = "mount";
 
+  const report = (message: string, during: SmokePhase = phase): void => {
+    const route = (app.live?.route as ParsedRoute | undefined)?.path;
+    issues.push({ phase: during, message, trigger: currentTrigger, route });
+  };
+
   const onDiagnostic = (d: RuntimeDiagnostic): void => {
     diagnostics.push({ phase, trigger: currentTrigger, diagnostic: d });
     if (!diagnosticsAsIssues && d.kind !== "capability-without-provider") return;
-    issues.push({ phase, message: describeDiagnostic(d), trigger: currentTrigger });
+    report(describeDiagnostic(d));
   };
 
-  const onError = (ev: ErrorEvent): void => {
-    issues.push({ phase, message: ev.message || String(ev.error), trigger: currentTrigger });
-  };
+  const onError = (ev: ErrorEvent): void => report(ev.message || String(ev.error));
   const onRejection = (ev: PromiseRejectionEvent): void => {
-    issues.push({
-      phase: "async",
-      message: `unhandled rejection: ${String(ev.reason)}`,
-      trigger: currentTrigger,
-    });
+    report(`unhandled rejection: ${String(ev.reason)}`, "async");
   };
   const origConsoleError = console.error;
-  console.error = (...args: unknown[]): void => {
-    issues.push({ phase, message: args.map(String).join(" "), trigger: currentTrigger });
-  };
+  console.error = (...args: unknown[]): void => report(args.map(String).join(" "));
   const w = globalThis as unknown as {
     addEventListener?: (t: string, h: unknown) => void;
     removeEventListener?: (t: string, h: unknown) => void;
@@ -131,7 +130,7 @@ export async function smoke(
   /** Reports a chain that was cut, after which the app is not what it would be. */
   const wasCut = (): boolean => {
     const cut = chains.cut();
-    if (cut) issues.push({ phase: "async", message: cut.message, trigger: currentTrigger });
+    if (cut) report(cut.message, "async");
     return cut !== undefined;
   };
 
@@ -146,7 +145,7 @@ export async function smoke(
       dispose = mount(app, root, { onDiagnostic }).dispose;
       mounted = true;
     } catch (e) {
-      issues.push({ phase: "mount", message: errStr(e) });
+      report(errStr(e));
       return finish();
     }
 
@@ -157,7 +156,7 @@ export async function smoke(
     phase = "initial-render";
     rendered = hasContent(root);
     if (!rendered) {
-      issues.push({ phase: "initial-render", message: "root is empty after mount" });
+      report("root is empty after mount");
     }
 
     if (interact && mounted) {
@@ -172,17 +171,13 @@ export async function smoke(
         try {
           next.fire();
         } catch (e) {
-          issues.push({ phase: "interaction", message: errStr(e), trigger: currentTrigger });
+          report(errStr(e));
         }
         interactions++;
         await settle(settleMs, signal);
         if (wasCut()) break;
         if (!hasContent(root)) {
-          issues.push({
-            phase: "interaction",
-            message: "root became empty after interaction",
-            trigger: currentTrigger,
-          });
+          report("root became empty after interaction");
           break;
         }
       }
@@ -231,7 +226,7 @@ export async function smoke(
     try {
       disposeNow();
     } catch (e) {
-      issues.push({ phase, message: errStr(e) });
+      report(errStr(e));
     }
   }
 }

@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { smokeFile, waitingLines } from "@kumikijs/cli";
+import { smokeFile, smokeLines } from "@kumikijs/cli";
 import { feature } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { runCli, SPAWN } from "./helpers/cli.ts";
@@ -33,7 +33,7 @@ describe("smoke of an effect that only the host answers", () => {
     const report = await smokeFile(file, DROPS);
     expect(report.issues).toEqual([]);
     expect(report.waiting).toEqual([{ effect: "drops", cap: "page.drops" }]);
-    expect(waitingLines(report, file)).toEqual([
+    expect(smokeLines(report, { program: file, pathOption: "--path" }).slice(1)).toEqual([
       "  left waiting for the host: drops (page.drops) — app.effects.json can answer",
     ]);
   });

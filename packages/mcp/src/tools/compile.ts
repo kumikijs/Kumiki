@@ -3,9 +3,8 @@ import {
   HEADLESS_ACTION_KEYS,
   PAGE_TEXT_LIMIT,
   runScenarioSource,
+  smokeLines,
   smokeSource,
-  smokeVerdict,
-  waitingLines,
 } from "@kumikijs/cli";
 import { check, compile, parseSource, type RegisteredCapabilities } from "@kumikijs/compiler";
 import {
@@ -153,10 +152,16 @@ export function registerCompileTools(tool: RegisterTool): void {
     "kumiki_smoke",
     {
       title: "Runtime smoke test",
-      description: `Mount a Kumiki program in a headless DOM, exercise its UI, and report runtime failures that check/build cannot catch (throws, empty render, unhandled rejections). Pass \`source\` or \`path\`. Run this after check/build — a program can compile yet error or render nothing when actually used. With \`path\`, requests are answered from the \`.http.json\` beside the program and other effects from its \`.effects.json\`, in the form of a scenario's \`effects\`; an effect on a capability of the program's own with no answer there is named as left waiting, and fails nothing. When the compile succeeds, the first content item is the verdict. ${RUN_WARNINGS} ${DIAGNOSTIC_SHAPE}`,
+      description: `Mount a Kumiki program in a headless DOM at each of its routes, exercise its UI, and report runtime failures that check/build cannot catch (throws, empty render, unhandled rejections). Pass \`source\` or \`path\`. Run this after check/build — a program can compile yet error or render nothing when actually used. With \`path\`, requests are answered from the \`.http.json\` beside the program and other effects from its \`.effects.json\`, in the form of a scenario's \`effects\`; an effect on a capability of the program's own with no answer there is named as left waiting, and fails nothing. A route with a parameter (\`/todos/:id\`) is visited at the \`paths\` given for it, and is named as not visited otherwise. When the compile succeeds, the first content item is the verdict. ${RUN_WARNINGS} ${DIAGNOSTIC_SHAPE}`,
       inputSchema: {
         source: z.string().optional(),
         path: programPath.optional(),
+        paths: z
+          .array(z.string())
+          .optional()
+          .describe(
+            'Paths to open beside those of the routes that take no parameter, such as ["/todos/1"]',
+          ),
         capabilities: runCapabilities,
       },
     },
@@ -169,23 +174,11 @@ export function registerCompileTools(tool: RegisterTool): void {
       const report = await smokeSource(readSource(input), capsForInput(input), {
         signal,
         ...(fixturesOf ? { fixturesOf } : {}),
+        ...(input.paths ? { paths: input.paths } : {}),
       });
-      if (report.ok) {
-        return text(...withWarnings(smokeVerdict(report, fixturesOf).join("\n"), report.warnings));
-      }
-      const lines = report.issues.map(
-        (i) => `[${i.phase}] ${i.message}${i.trigger ? ` (on ${i.trigger})` : ""}`,
-      );
-      return failed(
-        ...withWarnings(
-          [
-            `runtime smoke failed (mounted=${report.mounted}, rendered=${report.rendered}):`,
-            ...lines,
-            ...waitingLines(report, fixturesOf),
-          ].join("\n"),
-          report.warnings,
-        ),
-      );
+      const lines = smokeLines(report, { program: fixturesOf, pathOption: "paths" });
+      const parts = withWarnings(lines.join("\n"), report.warnings);
+      return report.ok ? text(...parts) : failed(...parts);
     },
   );
 

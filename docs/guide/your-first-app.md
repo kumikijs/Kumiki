@@ -193,7 +193,7 @@ app Counter
 kumiki check counter.kumiki
 # → ok
 kumiki smoke counter.kumiki
-# → ok — mounted, rendered, 2 interaction(s), no runtime errors
+# → ok — mounted, rendered, 2 interaction(s) on 1 of 1 route(s), no runtime errors
 kumiki build counter.kumiki ./out
 ```
 

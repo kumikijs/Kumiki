@@ -33,10 +33,10 @@ kumiki check counter.kumiki
 
 ```sh
 kumiki smoke counter.kumiki
-# → ok — mounted, rendered, 2 interaction(s), no runtime errors
+# → ok — mounted, rendered, 2 interaction(s) on 1 of 1 route(s), no runtime errors
 ```
 
-ボタンを押し、入力欄に入力し、フォームを送信して、そのたびに例外が起きていないか、画面が空になっていないかを調べます。アプリが何をするものかは知らないので、`+1` を押して 2 増えても成功します。
+すべてのルートを開いて、ボタンを押し、入力欄に入力し、フォームを送信し、そのたびに例外が起きていないか、画面が空になっていないかを調べます。パラメータのあるルートには、`--path /notes/1` のようにパスを渡します。アプリが何をするものかは知らないので、`+1` を押して 2 増えても成功します。
 
 通信するアプリでは、応答を書いたファイルをソースの隣に置きます。`app.kumiki` なら `app.http.json` です。実際のサーバーには接続しません。
 

@@ -27,13 +27,16 @@ const RESPONSE_KEYS = ["status", "json", "text", "headers"] as const satisfies R
 export const PAGE_URL = "http://localhost/";
 
 /**
- * Put the page back at `PAGE_URL`. A run before may have moved the history router's path, or sent
- * the document to another origin, which the headless DOM records without loading anything.
+ * Opens the page at `path`. A run before may have moved the history router's path, or sent the
+ * document to another origin, which the headless DOM records without loading anything.
  */
-export function atPageRoot(): void {
+export function openPage(path: string): void {
   if (location.href !== PAGE_URL) location.href = PAGE_URL;
-  history.replaceState(null, "", "/");
+  history.replaceState(null, "", path);
 }
+
+/** Put the page back at `PAGE_URL`. */
+export const atPageRoot = (): void => openPage("/");
 
 let currentFixture: HttpFixture | null = null;
 let currentFile: string | undefined;
