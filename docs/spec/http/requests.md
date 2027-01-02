@@ -56,7 +56,7 @@ A [`map-request`](../language/effects.md#map-request) builds a record of these f
 |---|---|---|---|
 | `url` | `Text` | yes, unless there is a [`base-url`](./configuration.md#base-url) | The URL to send the request to |
 | `params` | `Map(Text, Text)` | no | The values for each `{name}` in `url` |
-| `query` | `Map(Text, Text)` | no | The query to add to the URL |
+| `query` | `Map(Text, Text)` | no | The query to add to the URL. A key can hold [several values](#repeated) |
 | `headers` | `Map(Text, Text)` | no | The headers of the request |
 | `body` | any | no, and not allowed on `http.get` | [What to send](#body) |
 | `decode` | `Decoder` | no | [How to read the response](#decode) |
@@ -81,6 +81,7 @@ A [`map-request`](../language/effects.md#map-request) builds a record of these f
 | `Empty` | nothing | none |
 
 - A [`FormValue`](../stdlib/types.md#domain) is a text, `TextV(Text)`, or a file, `FileV(File)`.
+- A key of a `Form` and of a `Multipart` can hold [several values](#repeated).
 - Any other value is sent as `Json` would send it.
 
 ## 6.1.3 Reading the Response {#decode}
@@ -130,3 +131,30 @@ Their values depend on the failure.
 | `Content-Type` | as in the table of [what to send](#body) |
 
 When several places set the same header, the `headers` of the request win over the [`headers` of the app](./configuration.md#headers), and those win over this table. Names of headers are compared without regard to case. The `Content-Type` of a `Multipart` cannot be changed.
+
+## 6.1.6 Several Values Under One Key {#repeated}
+
+In a `query`, a `Form` and a `Multipart`, a key can hold a `List` in place of one value. The key is then sent once for each value, in the order of the list.
+
+```kumiki fragment
+effect upload
+    cap         = http.post
+    in          = {title: Text, photos: List(File)}
+    out         = Result(Unit, HttpError)
+    map-request = {
+        url: "/api/albums",
+        body: Multipart({"title": TextV($1.title), "photos": $1.photos.map(FileV($1))}),
+        decode: Decoder.None
+    }
+```
+
+| Value | What is sent |
+|---|---|
+| `query: {"sort": "name", "tag": ["b", "a"]}` | `?sort=name&tag=b&tag=a` |
+| `Form({"tag": ["b", "a"]})` | `tag=b&tag=a` |
+| `Multipart({"photos": [FileV(x), FileV(y)]})` | two parts named `photos`: `x`, then `y` |
+| `query: {"tag": []}` | nothing for `tag` |
+
+- Keys with one value and keys with a list can stand in the same `Map`, which a `Map` elsewhere does not allow. A `Map(Text, List(Text))` can be passed as it is too.
+- A diagnostic writes the type of such a value as `Text or List(Text)`. It cannot be written in a program.
+- The values of a repeated key in the URL of the page are read from [`route.query-all`](../routing/routes.md#route).

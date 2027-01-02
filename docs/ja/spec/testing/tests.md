@@ -60,8 +60,9 @@ test-expr ::= reducer-test | property-test | tile-test | episode-test
 
 `slots` には、[現在のルート](../routing/routes.md#route) `route` も書けます。
 
-- `given` には、必要なフィールドだけを書きます。書かなかったフィールドは `{path: "/", pattern: "/", params: {}, query: {}, hash: None}` の値になります。
-- `expect` には、すべてのフィールドを書きます（[E0214](../errors/types.md#e0214)）。
+- `given` には、必要なフィールドだけを書きます。書かなかったフィールドは `{path: "/", pattern: "/", params: {}, query: {}, query-all: {}, hash: None}` の値になります。
+- `query` と `query-all` は、片方だけ書くと、もう片方もその値に合わせて決まります。
+- `expect` には、`query-all` のほかのすべてのフィールドを書きます（[E0214](../errors/types.md#e0214)）。
 - [ルートのイベント](../routing/events.md)で使う `$route` も、同じ値です。
 
 ```kumiki fragment

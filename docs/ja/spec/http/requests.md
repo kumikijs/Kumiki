@@ -56,7 +56,7 @@ app Todos
 |---|---|---|---|
 | `url` | `Text` | 必須。[`base-url`](./configuration.md#base-url) があるときは省略できる | リクエストを送る URL |
 | `params` | `Map(Text, Text)` | 任意 | `url` の `{名前}` に入れる値 |
-| `query` | `Map(Text, Text)` | 任意 | URL に付けるクエリ |
+| `query` | `Map(Text, Text)` | 任意 | URL に付けるクエリ。1 つのキーに[複数の値](#repeated)も書ける |
 | `headers` | `Map(Text, Text)` | 任意 | リクエストのヘッダー |
 | `body` | 何でもよい | 任意。`http.get` には書けない | [送る内容](#body) |
 | `decode` | `Decoder` | 任意 | [応答の読み方](#decode) |
@@ -81,6 +81,7 @@ app Todos
 | `Empty` | 何も送らない | なし |
 
 - [`FormValue`](../stdlib/types.md#domain) は、文字列の `TextV(Text)` か、ファイルの `FileV(File)` です。
+- `Form` と `Multipart` の 1 つのキーに、[複数の値](#repeated)を書けます。
 - ほかの値を書くと、`Json` と同じように送ります。
 
 ## 6.1.3 応答の読み方 {#decode}
@@ -130,3 +131,30 @@ app Todos
 | `Content-Type` | [送る内容](#body)の表のとおり |
 
 同じヘッダーを複数の場所で決めているときは、リクエストの `headers`、[アプリ全体の `headers`](./configuration.md#headers)、上の表の順に優先します。ヘッダーの名前は大文字と小文字を区別しません。`Multipart` の `Content-Type` は変えられません。
+
+## 6.1.6 1 つのキーに複数の値 {#repeated}
+
+`query`、`Form`、`Multipart` では、キーの値の代わりに `List` を書けます。キーは、リストの順に、値の数だけ送られます。
+
+```kumiki fragment
+effect upload
+    cap         = http.post
+    in          = {title: Text, photos: List(File)}
+    out         = Result(Unit, HttpError)
+    map-request = {
+        url: "/api/albums",
+        body: Multipart({"title": TextV($1.title), "photos": $1.photos.map(FileV($1))}),
+        decode: Decoder.None
+    }
+```
+
+| 値 | 送る内容 |
+|---|---|
+| `query: {"sort": "name", "tag": ["b", "a"]}` | `?sort=name&tag=b&tag=a` |
+| `Form({"tag": ["b", "a"]})` | `tag=b&tag=a` |
+| `Multipart({"photos": [FileV(x), FileV(y)]})` | `photos` という名前の 2 つの部分。`x`、`y` の順 |
+| `query: {"tag": []}` | `tag` は送らない |
+
+- ほかの場所の `Map` と違い、値が 1 つのキーとリストのキーを、同じ `Map` に書けます。`Map(Text, List(Text))` も、そのまま渡せます。
+- 診断は、この値の型を `Text or List(Text)` と書きます。プログラムには書けません。
+- ページの URL で繰り返されたキーの値は、[`route.query-all`](../routing/routes.md#route) で読みます。

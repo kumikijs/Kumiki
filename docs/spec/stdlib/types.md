@@ -61,7 +61,7 @@ The standard library defines these types.
 | `Url` | `nominal Text where url` | — |
 | `Email` | `nominal Text where email` | — |
 | `Uuid` | `nominal Text where uuid` | [IDs](./functions.md#fresh) |
-| `Route` | `{path: Text, pattern: Text, params: Map(Text, Text), query: Map(Text, Text), hash: Option(Text)}` | [The current route](../routing/routes.md#route) |
+| `Route` | `{path: Text, pattern: Text, params: Map(Text, Text), query: Map(Text, Text), query-all: Map(Text, List(Text)), hash: Option(Text)}` | [The current route](../routing/routes.md#route) |
 | `HttpStatus` | `nominal Int where between(0, 599)` | [HTTP errors](../http/requests.md#http-error) |
 | `HttpError` | `{status: HttpStatus, message: Text, body: Option(Text)}` | [HTTP errors](../http/requests.md#http-error) |
 | `HttpBody(T)` | `Json(T) \| Form(Map(Text, Text)) \| Multipart(Map(Text, FormValue)) \| Text(Text) \| Bytes(Bytes) \| Empty` | [The body of a request](../http/requests.md#body) |

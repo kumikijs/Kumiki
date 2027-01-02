@@ -60,8 +60,9 @@ There are four kinds of test.
 
 `slots` also takes `route`, the [current route](../routing/routes.md#route).
 
-- In `given`, write only the fields that are needed. The others hold those of `{path: "/", pattern: "/", params: {}, query: {}, hash: None}`.
-- In `expect`, write every field ([E0214](../errors/types.md#e0214)).
+- In `given`, write only the fields that are needed. The others hold those of `{path: "/", pattern: "/", params: {}, query: {}, query-all: {}, hash: None}`.
+- Of `query` and `query-all`, one that is written alone gives the other.
+- In `expect`, write every field but `query-all` ([E0214](../errors/types.md#e0214)).
 - The `$route` of a [route event](../routing/events.md) is the same value.
 
 ```kumiki fragment

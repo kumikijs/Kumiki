@@ -22,7 +22,7 @@ tile TodoLinks = column(
 |---|---|---|
 | `to` | `Text` | The [target](#paths) |
 | `params` | `Map(Text, Text)` | The values for each `{name}` in `to` |
-| `query` | `Map(Text, Text)` | The query to add to the target |
+| `query` | `Map(Text, Text)` | The query to add to the target. A key can hold [several values](../http/requests.md#repeated) |
 | `external` | `Bool` | `true` opens the target in a new tab |
 | `text` | `Text` | The text to show. Children do as well |
 | `prefetch`, `prefetch-args` | — | [Prefetch](#prefetch) |
@@ -63,8 +63,10 @@ The argument of `navigate` and `navigate-replace` is a record of these fields.
 |---|---|---|---|
 | `path` | `Text` | yes | The [target](#paths) |
 | `params` | `Map(Text, Text)` | no | The values for each `{name}` in `path` |
-| `query` | `Map(Text, Text)` | no | The query to add to the target |
+| `query` | `Map(Text, Text)` | no | The query to add to the target. A key can hold [several values](../http/requests.md#repeated) |
 | `external` | `Bool` | no | `true` allows a target on another site |
+
+To take the query of the current page along, write `query: route.query-all`.
 
 A move to another site happens only with `external: true`. Without it the app does not move, and the result is an `.err`.
 
