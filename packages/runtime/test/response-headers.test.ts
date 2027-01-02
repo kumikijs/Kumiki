@@ -98,6 +98,13 @@ describe("the failure of an effect that fails with an HttpError", () => {
     });
   });
 
+  it.each([null, "x-id: 7", 7])("has none where a provider gives %j for them", async (headers) => {
+    expect(await failing(async () => ({ ...error, headers }))).toEqual({
+      kind: "err",
+      value: { ...error, headers: {} },
+    });
+  });
+
   it("is an HttpError with no status where a provider throws", async () => {
     expect(await failing(() => Promise.reject(new Error("offline")))).toEqual({
       kind: "err",
