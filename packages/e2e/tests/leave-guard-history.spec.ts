@@ -46,7 +46,7 @@ async function openNote(page: Page): Promise<void> {
 
 async function answer(page: Page, outcome: "Yes" | "No"): Promise<void> {
   await page.getByRole("button", { name: outcome, exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
 }
 
 /** Go through the whole history, back to the first page and on to the last. */
@@ -128,7 +128,7 @@ for (const browser of ["as it is", "without the Navigation API"] as const) {
     test("a link followed while Back is held leaves from the note", async ({ page }) => {
       await openNote(page);
       await page.goBack();
-      await expect(page.getByRole("dialog")).toBeVisible();
+      await expect(page.getByRole("alertdialog")).toBeVisible();
       await link(page, "Inbox").dispatchEvent("click");
       await answer(page, "Yes");
       await at(page, "/", "Your inbox");
