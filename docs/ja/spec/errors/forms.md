@@ -125,12 +125,12 @@ tile Small = radio(group="size", name="sizes", bind=size, value="S", label="Smal
 
 ## W0226 `required-radio-without-group` {#w0226}
 
-`radio` に `required` があり、`group` がありません。この場合、ブラウザは選択を求めません。
+`radio` に `required` があり、`group` も `bind` もありません。この場合、ブラウザは選択を求めません。
 
 ```kumiki invalid W0226
 slot size : Option(Text) = None
 
-tile Small = radio(bind=size, value=Some("S"), required=true, label="Small")
+tile Small = radio(selected=size == Some("S"), required=true, label="Small")
 ```
 
 **直し方**: 選択肢のすべての `radio` に、同じ [`group`](../forms/controls.md#radio) を書きます。

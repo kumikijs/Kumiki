@@ -78,7 +78,7 @@ A form is not submitted while an element with `required=true` is empty.
 |---|---|
 | `input`, `textarea` | it has no text, or no file with `type="file"` |
 | `check`, `switch` | it is off |
-| `radio` | none of its `group` is chosen. Without a `group` it is never checked ([W0226](../errors/forms.md#w0226)) |
+| `radio` | none of its [group](./controls.md#radio) is chosen. Without a `group` and a `bind` it is never checked ([W0226](../errors/forms.md#w0226)) |
 | `select` | it shows its `placeholder` |
 
 On any other element it gets [W0222](../errors/tiles.md#w0222).

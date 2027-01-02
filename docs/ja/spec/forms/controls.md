@@ -94,11 +94,11 @@ tile Order = column(
 
 ## 5.2.6 `radio` {#radio}
 
-`radio` は、同じ `group` の中から 1 つを選びます。
+`radio` は、組の中から 1 つを選びます。同じ `group` のもの、`group` が無ければ同じ `bind` のものが 1 つの組です。Tab では組ごとに 1 回止まり、組の中は矢印キーで移ります。
 
 | props | 型 | 意味 |
 |---|---|---|
-| `group` | `Text` | 組の名前。同じ名前の中で 1 つだけ選べる |
+| `group` | `Text` | 組の名前。`bind` があれば省略できる |
 | `value` | `bind` の型 | 選ばれたときに `slot` に入る値。`bind` を使うときは省略できない（[E0225](../errors/forms.md#e0225)） |
 | `selected` | `Bool` | `bind` を使わないときに、選ばれているか |
 | `label` | 何でもよい | 横に表示する文字 |

@@ -94,11 +94,11 @@ Both switch between on and off. They look the same, a box to tick, and a `switch
 
 ## 5.2.6 `radio` {#radio}
 
-One `radio` of each `group` can be chosen.
+One `radio` of each group can be chosen. The ones with the same `group`, or without it the same `bind`, are one group. Tab stops once at a group, and the arrow keys move in it.
 
 | Props | Type | Meaning |
 |---|---|---|
-| `group` | `Text` | The name of the group, of which one can be chosen |
+| `group` | `Text` | The name of the group. It can be left out with a `bind` |
 | `value` | the type of the `bind` | What goes into the `slot` when it is chosen. Required with a `bind` ([E0225](../errors/forms.md#e0225)) |
 | `selected` | `Bool` | Whether it is chosen, without a `bind` |
 | `label` | any | The text beside it |
