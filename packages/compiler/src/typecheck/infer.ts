@@ -846,6 +846,7 @@ function sharedType(
 ): TypeExpr | "none" | null {
   const [first, ...others] = types;
   if (!first || others.some((t) => t === null)) return null;
+  if (others.length === 0) return first;
   // An undecided `?` relates to anything, so a hole the first leaves open is filled from the one
   // that decides it, whichever comes first, and the others meet what that makes of it.
   const filled = others.reduce<TypeExpr>((acc, t) => (t ? fillHoles(acc, t) : acc), first);
