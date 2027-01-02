@@ -53,7 +53,7 @@ kumiki build app.kumiki ./out
 # → Wrote out/index.html, app.js, runtime/
 ```
 
-`out/` は静的なファイルの集まりで、どの Web サーバでも配信できます。`runtime/` にはカウンターが使う button と heading だけが含まれていて、他の tile は入りません。ルーティングもテーブルも effect も使わないアプリには、そのためのコードは含まれません。
+`out/` は静的なファイルの集まりで、どの Web サーバでもドメインの直下で配信できます。`https://name.example/my-app/` のようなパスの下で配信するときは、`--base /my-app/` を付けて build します（[ベースパス](../spec/routing.md#_3-3-5-base-path)）。`runtime/` にはカウンターが使う button と heading だけが含まれていて、他の tile は入りません。ルーティングもテーブルも effect も使わないアプリには、そのためのコードは含まれません。
 
 ## 正しく実装できているか検査する
 

@@ -6,7 +6,7 @@ Hooks, Context and JSX were refined to feel natural to the people who read and w
 |---|---|---|
 | `useState` in each component, Context | Finding where a state lives, and what changes it, means following files | State lives only in a [`slot`](#state) |
 | The dependency array and cleanup of `useEffect` | An omission shows up only when the code runs | A side effect is declared as an [`effect`](#effect) |
-| The rules of Hook call order | A Hook in a condition or a loop breaks | The order of definitions has no meaning |
+| The rules of Hook call order | A Hook in a condition or a loop breaks | A definition can refer to another from anywhere |
 | Validation, messages and submit control, each written separately | Every change has to keep them all in step | A rule is written once, in the [type](#type) |
 | `memo` to hold back re-renders | Code for speed mixes with the logic | The runtime updates only what changed |
 | Rewriting the text of a file | Breaking an unrelated line goes unnoticed | A definition is [replaced by its name](#edit) |
@@ -25,7 +25,7 @@ A Kumiki app is a set of definitions of 7 kinds. Each kind is called a layer.
 | `fn` | A calculation. It cannot read state | A pure function |
 | `app` | Permissions, routes, startup and theme | The root component + a router |
 
-Definitions refer to each other by name. There is no `import` and no `export`. Whatever order they are in, and whichever file they are in, the program is the same.
+Definitions refer to each other by name, whatever order they are in and whichever file they are in. There is no `import` and no `export`. Where several `reducer`s receive the same event, they run [in definition order](../spec/language.md#_1-6-4-invariants).
 
 A small app is one `.kumiki` file. A larger one can be split into a directory whose name ends in `.kumiki`, and every `.kumiki` file in it is part of the one program.
 
