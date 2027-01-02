@@ -1,16 +1,22 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openWorkspace } from "./session.mjs";
 
 // The sandbox needs namespaces, so only root on Linux can open one.
 describe.runIf(process.getuid?.() === 0 && process.platform === "linux")("a workspace", () => {
-  const host = mkdtempSync(join(tmpdir(), "sandbox-test-"));
-  mkdirSync(join(host, "node_modules"));
-  const secret = join(host, "secret");
-  writeFileSync(secret, "kept from the agent");
-  const workspace = openWorkspace("sandbox-test", host, 2);
+  let host;
+  let secret;
+  let workspace;
+  // Not in the body, which also runs where the suite is skipped.
+  beforeAll(() => {
+    host = mkdtempSync(join(tmpdir(), "sandbox-test-"));
+    mkdirSync(join(host, "node_modules"));
+    secret = join(host, "secret");
+    writeFileSync(secret, "kept from the agent");
+    workspace = openWorkspace("sandbox-test", host, 2);
+  });
   afterAll(() => {
     for (const dir of [host, workspace.dir, workspace.scratch]) rmSync(dir, { recursive: true });
   });
