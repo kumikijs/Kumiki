@@ -6,9 +6,10 @@ import { build } from "esbuild";
 import { Window } from "happy-dom";
 import { textMismatches } from "../../runtime/src/scenario/expect.ts";
 
-/** How long a step waits for React to render. A scenario that fails on a busy machine at the
- *  first is run again at the second, so only a failure that stays is the app's. */
-const SETTLE_MS = [20, 250];
+/** React renders a step's change within a turn or two. A busy machine takes longer, so a step that
+ *  does not hold yet is looked at again until the limit. */
+const SETTLE_MS = 20;
+const LIMIT_MS = 500;
 
 /** The app under `src` as one script, or why it does not build. */
 export async function bundleReact(src, nodeModules) {
@@ -80,28 +81,33 @@ function act(window, action) {
   }
 }
 
-/** One line per step that failed; none when the scenario passes. */
-export async function runReactScenario(code, scenario) {
-  let failed = [];
-  for (const ms of SETTLE_MS) {
-    failed = await runOnce(code, scenario, () => new Promise((done) => setTimeout(done, ms)));
-    if (failed.length === 0) break;
-  }
-  return failed;
-}
-
 /** Each criterion a bundle fails, with why. */
 export async function reactFailures({ code, error }, criteria) {
   if (error) return Object.fromEntries(criteria.map((c) => [c.name, [error]]));
   const failed = {};
   for (const c of criteria) {
-    const steps = await runReactScenario(code, c.scenario);
-    if (steps.length > 0) failed[c.name] = steps;
+    const why = await runReactScenario(code, c.scenario);
+    if (why !== null) failed[c.name] = [why];
   }
   return failed;
 }
 
-async function runOnce(code, scenario, settle) {
+const settle = () => new Promise((done) => setTimeout(done, SETTLE_MS));
+
+/** `attempt` until it returns nothing wrong, or what was wrong when the time was up. */
+async function eventually(attempt) {
+  const start = Date.now();
+  let wrong = attempt();
+  while (wrong.length > 0 && Date.now() - start < LIMIT_MS) {
+    await settle();
+    wrong = attempt();
+  }
+  return wrong;
+}
+
+/** The first step that failed and why, or null when the scenario passes. The steps after a failed
+ *  one would act on a page the scenario does not describe, so they are not run. */
+export async function runReactScenario(code, scenario) {
   const window = new Window({
     url: "http://localhost/",
     settings: {
@@ -112,27 +118,31 @@ async function runOnce(code, scenario, settle) {
   const errors = [];
   window.addEventListener("error", (e) => errors.push(String(e.error ?? e.message)));
   window.document.body.innerHTML = '<div id="root"></div>';
-  const failed = [];
+  const tryAction = (action) => {
+    try {
+      act(window, action);
+      return [];
+    } catch (e) {
+      if (!(e instanceof ActionNotRun)) throw e;
+      return [`action failed: ${e.message}`];
+    }
+  };
   try {
     window.eval(code);
-    await settle();
     for (const [i, step] of scenario.steps.entries()) {
-      const found = [];
-      try {
-        if (step.do) act(window, step.do);
-      } catch (e) {
-        if (!(e instanceof ActionNotRun)) throw e;
-        found.push(`action failed: ${e.message}`);
+      let wrong = step.do ? await eventually(() => tryAction(step.do)) : [];
+      if (wrong.length === 0) {
+        await settle();
+        wrong = await eventually(() => {
+          const text = window.document.body.textContent.replace(/\s+/g, " ").trim();
+          return textMismatches(step.expect ?? {}, text, "DOM");
+        });
       }
-      await settle();
-      const text = window.document.body.textContent.replace(/\s+/g, " ").trim();
-      found.push(...textMismatches(step.expect ?? {}, text, "DOM"));
-      found.push(...errors.splice(0).map((e) => `error: ${e}`));
-      if (found.length > 0)
-        failed.push(`step ${i} (${step.label ?? "no label"}): ${found.join("; ")}`);
+      wrong.push(...errors.map((e) => `error: ${e}`));
+      if (wrong.length > 0) return `step ${i} (${step.label ?? "no label"}): ${wrong.join("; ")}`;
     }
+    return null;
   } finally {
     await window.happyDOM.close();
   }
-  return failed;
 }

@@ -27,4 +27,4 @@ it.each(
     const asked = app.criteriaAfter(i + 1).filter((c) => !earlier.includes(c));
     expect(asked.some((c) => react.includes(c.name))).toBe(true);
   }
-}, 60_000);
+}, 120_000);
