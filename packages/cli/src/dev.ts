@@ -1,12 +1,13 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
-import type { IncomingHttpHeaders } from "node:http";
+import type { IncomingHttpHeaders, IncomingMessage } from "node:http";
 import { dirname, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSource } from "@kumikijs/compiler";
 import { readProgram } from "@kumikijs/compiler/node";
 import type { PageMeta } from "@kumikijs/runtime/head-html";
-import type { Plugin, ViteDevServer } from "vite";
+import type { Connect, Plugin, ViteDevServer } from "vite";
 import { headLines, htmlTag, metaOf } from "./page-html.ts";
+import { fileLeftOut, publicDirOf } from "./public-files.ts";
 import { messageOf } from "./text.ts";
 
 export type DevCmdOptions = {
@@ -48,6 +49,7 @@ export async function startDevServer(
   const server = await createServer({
     root,
     base,
+    publicDir: publicDirOf(targetAbs),
     appType: "custom",
     server: {
       port,
@@ -137,6 +139,41 @@ function kumikiDevPlugin(opts: InternalOptions): Plugin {
     enforce: "post",
 
     configureServer(server) {
+      const isPageLoad = (req: IncomingMessage) =>
+        req.headers.accept?.includes("text/html") ?? false;
+      const sendPage: Connect.NextHandleFunction = async (req, res, next) => {
+        try {
+          const page = await server.transformIndexHtml(
+            "/index.html",
+            INDEX_HTML,
+            req.originalUrl ?? req.url,
+          );
+          // Put in once Vite is done: it writes its base into a URL that it finds in the page,
+          // and a build leaves the program's as they are.
+          const meta = metaNow(opts.targetAbs);
+          const html = page
+            .replace(HTML_TAG, () => htmlTag(meta))
+            .replace(TITLE_TAG, () => headLines(meta, UNTITLED));
+          res.setHeader("Content-Type", "text/html");
+          res.statusCode = 200;
+          res.end(html);
+        } catch (e) {
+          next(e as Error);
+        }
+      };
+
+      // Ahead of Vite, which serves every file under its root.
+      server.middlewares.use((req, res, next) => {
+        const name = fileLeftOut(req.url ?? "/", dirname(opts.targetAbs), server.config.base);
+        if (name === null) return next();
+        if (isPageLoad(req)) return sendPage(req, res, next);
+        server.config.logger.warnOnce(
+          `[kumiki dev] /${name} is not in public/, so the page does not get it, as it does not from a build`,
+        );
+        res.statusCode = 404;
+        res.end();
+      });
+
       // Ahead of the middleware by which Vite takes the base off a request.
       server.middlewares.use(`${server.config.base}${EPISODE_ENDPOINT}`, (req, res) => {
         if (req.method !== "POST") {
@@ -186,30 +223,12 @@ function kumikiDevPlugin(opts: InternalOptions): Plugin {
       });
 
       return () => {
-        server.middlewares.use(async (req, res, next) => {
+        server.middlewares.use((req, res, next) => {
           if (req.method !== "GET") return next();
           const url = req.url ?? "/";
           // A page load at any other path is one of the app's routes, or its `/404` page.
-          const isPageLoad = req.headers.accept?.includes("text/html") ?? false;
-          if (url !== "/" && url !== "/index.html" && !isPageLoad) return next();
-          try {
-            const page = await server.transformIndexHtml(
-              "/index.html",
-              INDEX_HTML,
-              req.originalUrl ?? url,
-            );
-            // Put in once Vite is done: it writes its base into a URL that it finds in the page,
-            // and a build leaves the program's as they are.
-            const meta = metaNow(opts.targetAbs);
-            const html = page
-              .replace(HTML_TAG, () => htmlTag(meta))
-              .replace(TITLE_TAG, () => headLines(meta, UNTITLED));
-            res.setHeader("Content-Type", "text/html");
-            res.statusCode = 200;
-            res.end(html);
-          } catch (e) {
-            next(e as Error);
-          }
+          if (url !== "/" && url !== "/index.html" && !isPageLoad(req)) return next();
+          return sendPage(req, res, next);
         });
       };
     },

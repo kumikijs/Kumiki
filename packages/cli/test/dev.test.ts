@@ -129,6 +129,30 @@ describe("kumiki dev", () => {
     expect((await page()).documentElement.lang).toBe("en");
   });
 
+  it("gives the page the files of public/, as a build does, and none beside the program", async () => {
+    const program = 'tile Home = text("a")\napp A caps=[] routes={"/" -> Home} init=[]\n';
+    const file = seed(program);
+    const beside = (name: string) => join(dirname(file), name);
+    mkdirSync(beside("public"));
+    for (const name of ["public/a.svg", "b.svg"])
+      writeFileSync(beside(name), `<svg id="${name}"/>`);
+    const { server, url } = await startBound(file, { base: "/my-app/" });
+    close = () => server.close();
+    const get = async (path: string, accept = "*/*") => {
+      const res = await fetch(new URL(path, url), { headers: { accept } });
+      return { status: res.status, text: await res.text() };
+    };
+    expect(await get("/my-app/a.svg")).toEqual({ status: 200, text: '<svg id="public/a.svg"/>' });
+    expect((await get("/my-app/b.svg")).status).toBe(404);
+    expect((await get("/my-app/public/a.svg")).status).toBe(404);
+    expect((await get("/my-app/app.kumiki")).status).toBe(404);
+    expect((await get("/my-app/app.kumiki?import")).text).toContain("createApp");
+    expect((await get("/my-app/b.svg", "text/html")).text).toContain('<div id="app">');
+
+    writeFileSync(beside("public/b.svg"), "<svg/>");
+    await vi.waitFor(async () => expect((await get("/my-app/b.svg")).status).toBe(200));
+  });
+
   it("substitutes __KUMIKI_TARGET__ with the absolute path in the dev client", async () => {
     await start();
     const res = await fetch(new URL("/@kumiki-dev/client.ts", baseUrl));

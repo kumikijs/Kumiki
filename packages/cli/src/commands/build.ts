@@ -13,6 +13,7 @@ import type { Command } from "commander";
 import type { Rolldown } from "vite";
 import { explainHint, formatDiagnostic } from "../diagnostic.ts";
 import { headLines, htmlTag, metaOf } from "../page-html.ts";
+import { copyPublicFiles, missingFiles, publicDirOf, refuseNamesakes } from "../public-files.ts";
 import { BASE_OPTION, parseBase } from "./_shared/base.ts";
 import { capsFor } from "./_shared/caps.ts";
 import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
@@ -160,13 +161,15 @@ export type BuildReport =
       companions: string[];
       modules: string[];
       linked: number;
+      /** Whether the files of `public/` are among them. */
+      copied: boolean;
     };
 
 /**
  * Builds the program at `inputPath` into `outdir`, against `capabilities`: by default those of the
  * `kumiki.caps.json` the program is under. A program that does not lex, parse or check writes
  * nothing, and the report holds its diagnostics. A program or a manifest that cannot be read
- * rejects.
+ * rejects, and so does a file of `public/` that has the name of one the build writes.
  */
 export async function buildFile(
   inputPath: string,
@@ -196,7 +199,17 @@ export async function buildFile(
   if (options.minify || options.bundle) {
     artifacts = await link(artifacts, options.bundle === true);
   }
+  const publicDir = publicDirOf(inputPath);
+  const copied = options.module !== true && existsSync(publicDir) && publicDir !== resolve(outdir);
+  if (copied) {
+    refuseNamesakes(publicDir, [
+      ...artifacts.companions.map(({ name }) => name),
+      "app.js",
+      ...[...artifacts.modules.keys()].map((name) => `runtime/${name}.js`),
+    ]);
+  }
   mkdirSync(outdir, { recursive: true });
+  if (copied) copyPublicFiles(publicDir, resolve(outdir));
   writeFileSync(resolve(outdir, "app.js"), artifacts.appJs);
   const companions = artifacts.companions.filter(
     ({ name, yields }) => !(yields && existsSync(resolve(outdir, name))),
@@ -208,25 +221,29 @@ export async function buildFile(
       writeFileSync(resolve(outdir, "runtime", `${name}.js`), code);
     }
   }
+  const missing = options.module ? [] : missingFiles(result.program, resolve(outdir), base);
   return {
     kind: "ok",
-    warnings: result.warnings,
+    warnings: [...result.warnings, ...missing],
     companions: companions.map(({ name }) => name),
     modules: [...artifacts.modules.keys()],
     linked: result.runtimeModules.length,
+    copied,
   };
 }
 
 /** The files a build wrote into `outdir`, as `kumiki build` and the MCP server say it. */
 export function describeBuild(
-  { companions, modules, linked }: Extract<BuildReport, { kind: "ok" }>,
+  { companions, modules, linked, copied }: Extract<BuildReport, { kind: "ok" }>,
   outdir: string,
   { minify }: BuildOptions,
 ): string {
   const wrote = `Wrote ${outdir}/${[...companions, "app.js"].join(", ")}`;
-  return modules.length > 0
-    ? `${wrote}${minify ? " (minified)" : ""}, runtime/ (${modules.join(", ")})`
-    : `${wrote} (bundled, minified — ${linked} runtime modules linked in)`;
+  const runtime =
+    modules.length > 0
+      ? `${minify ? " (minified)" : ""}, runtime/ (${modules.join(", ")})`
+      : ` (bundled, minified — ${linked} runtime modules linked in)`;
+  return `${wrote}${runtime}${copied ? ", and the files of public/" : ""}`;
 }
 
 export async function buildCmd(

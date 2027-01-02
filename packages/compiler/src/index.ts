@@ -102,3 +102,4 @@ export {
   toJsonDiagnostic,
 } from "./typecheck.ts";
 export { UI_LIFTS, type UiLift } from "./ui-lifts.ts";
+export { type WrittenFile, writtenFiles } from "./written-files.ts";

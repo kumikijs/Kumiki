@@ -36,6 +36,7 @@ describe("buildFile", () => {
       companions: ["index.html"],
       modules,
       linked: 4,
+      copied: false,
     });
     expect(readdirSync(outOf(file)).sort()).toEqual(["app.js", "index.html", ...beside]);
   });
