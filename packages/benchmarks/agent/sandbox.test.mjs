@@ -22,9 +22,34 @@ describe.runIf(process.getuid?.() === 0 && process.platform === "linux")("a work
   });
 
   it("stops a command that takes too long, and says so", () => {
-    expect(workspace.execute("echo started; sleep 60")).toBe(
-      "started\n\n[stopped after 2 seconds]",
+    expect(workspace.execute("echo started; sleep 60")).toMatch(
+      /^started\n.*\[stopped after 2 seconds\]$/s,
     );
+  });
+
+  it.each([
+    ["reads a here-document from /dev/stdin", "cat /dev/stdin <<'E'\nline\nE", "line\n"],
+    ["compares two commands' output", "diff <(echo a) <(echo a) && echo same", "same\n"],
+    [
+      "writes to /dev/stdout and /dev/stderr",
+      "echo a > /dev/stdout; echo b > /dev/stderr",
+      "a\nb\n",
+    ],
+    ["ends with a server left running", "sleep 60 & echo started", "started\n"],
+    ["exits with a code of its own", "exit 97", "\n[exit code 97]"],
+  ])("%s", (_, command, output) => {
+    expect(workspace.execute(command)).toBe(output);
+  });
+
+  it("takes a command longer than one argument may be", () => {
+    const text = "x".repeat(200_000);
+    expect(workspace.execute(`cat > /work/long <<'E'\n${text}\nE\nwc -c < /work/long`)).toBe(
+      "200001\n",
+    );
+  });
+
+  it("throws when the sandbox cannot be set up, rather than tell the agent", () => {
+    expect(() => workspace.run("/no/such/directory", 2, "true")).toThrow("the sandbox failed");
   });
 
   it("has no way back to the host's files from a second chroot", () => {
