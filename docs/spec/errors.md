@@ -131,7 +131,7 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0311` | no | Rewriting `E` to `{message: Text}` is mechanical, but every `.err` read written to the old `E` then needs rewriting to its `message`, and what the program wanted from the old one is user intent. |
 | `E0714` | yes | Rename the key to the section the message suggests, from the closed list of the test's kind and clause. The diagnostic carries that section in `nearestSection`, and there is no patch without it: when no section is close or two are equally close, when the key is a longer name that begins with a section's (`slots-not`), when it is a section of the test's other clause, when the clause already writes that section or misspells it twice, and when it would put `panic` beside another section. |
 | `W0232` | when named | Write an arm `\| <pattern> -> ()` for each value the message names, above the `match`'s first arm, for the author to fill in. The diagnostic carries the patterns in `missingArms`, and there is no patch without it: when there are more values than the message names, `_ -> …` is the arm to write. |
-| `W0236` | when named | Write `decode: Decoder.Json(T)`, `T` being what `out=` declares, as the last field of the request. The diagnostic carries the decoder in `decoder`, and there is no patch without it: for a request that is computed, and for a `T` with no name a decoder can be written with. |
+| `W0236` | when named | Write `decode: Decoder.Json(T)`, `T` being what `out=` declares, or `decode: Decoder.Bytes` where that is a `Bytes`, as the last field of the request. The diagnostic carries the decoder in `decoder`, and there is no patch without it: for a request that is computed, for a `T` with no name a decoder can be written with, and for one that holds a `Bytes` inside. |
 | Others | no | Not currently auto-repairable (open an issue if a common shape emerges). |
 
 Every close-name suggestion above is one ranking. (`E0714` picks from a short
@@ -1956,9 +1956,9 @@ effect load cap=http.get in=Unit out=Result(User, HttpError)
 
 For an answer of `{"id": "7", "name": "a"}`, `$u.id + 1` is then the text `"71"` in an `Int`, and nothing says so. With the decoder the effect fails: `decode failed: expected Int at .id`.
 
-It is reported at each request the `map-request` writes without one, and at one that is computed where its type is a record with no `decode`. The second message is for an effect with no `map-request`, whose input is the request. A `T` that is written out as a union needs a name before a decoder can read it, and the message says so. An effect whose answer is `Unit` is not reported.
+It is reported at each request the `map-request` writes without one, and at one that is computed where its type is a record with no `decode`. The second message is for an effect with no `map-request`, whose input is the request. A `T` that is written out as a union needs a name before a decoder can read it, and the message says so. An answer that is a `Bytes` is told `Decoder.Bytes`, and one that holds a `Bytes` inside is told that no decoder reads it, as JSON has no form of one. An effect whose answer is `Unit` is not reported.
 
-**Fix**: Write the decoder: `Decoder.Json(T)`, or `Decoder.Text` or `Decoder.Bytes` for a body that is not JSON. `kumiki fix app.kumiki W0236` writes `Decoder.Json(T)`.
+**Fix**: Write the decoder: `Decoder.Json(T)`, or `Decoder.Text` or `Decoder.Bytes` for a body that is not JSON. `kumiki fix app.kumiki W0236` writes `Decoder.Json(T)`, or `Decoder.Bytes` where the answer is a `Bytes`.
 
 ### W0237 `unknown-time-token` (warning)
 
