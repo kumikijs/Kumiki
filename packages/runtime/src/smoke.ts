@@ -191,7 +191,6 @@ export async function smoke(
     console.error = origConsoleError;
     chains.release();
     app.reducers = reducers;
-    restoreEffects();
     w.removeEventListener?.("error", onError);
     w.removeEventListener?.("unhandledrejection", onRejection);
     // `finish` has disposed the mount already, unless the run threw before it got there. That
@@ -202,6 +201,8 @@ export async function smoke(
     } catch (e) {
       reportPanic("disposing the mount of a run that threw", e);
     }
+    // After the dispose, whose `app.stop` reducers emit to the scripts too.
+    restoreEffects();
   }
 
   function finish(): SmokeReport {

@@ -308,7 +308,6 @@ export async function runScenario(
     // Unhooked first: nothing after this can leave them hooked, and what disposing reports reaches
     // the console.
     console.error = origConsoleError;
-    restoreEffects();
     chains.release();
     app.reducers = reducers;
     w.removeEventListener?.("error", onError);
@@ -321,6 +320,8 @@ export async function runScenario(
     } catch (e) {
       reportPanic("disposing the mount of a run that threw", e);
     }
+    // After the dispose, whose `app.stop` reducers emit to the scripts too.
+    restoreEffects();
     for (const restore of given) restore();
   }
 
