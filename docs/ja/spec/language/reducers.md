@@ -28,7 +28,7 @@ trigger     ::= 'ui' '.' ui-event '(' selector ')'
 ui-event    ::= 'click' | 'submit' | 'change' | 'input' | 'focus' | 'blur' | 'key' | 'hover'
 app-event   ::= 'start' | 'stop' | 'error' | 'visible' | 'hidden' | 'online' | 'offline'
               | 'http-401' | 'http-403' | 'http-5xx'
-selector    ::= identifier ('#' identifier)?
+selector    ::= identifier ('#' identifier)? | '_'
 bind        ::= '$'? identifier | '_'
 
 statements  ::= statement (';'? statement)*
@@ -73,6 +73,7 @@ path        ::= identifier ('.' name | '[' expr ']')*
 |---|---|
 | `ui.click(SaveBtn)` | `SaveBtn` の中で起きたクリック |
 | `ui.click(Toolbar#save)` | `Toolbar` の中の、`id` が `save` の要素で起きたクリック |
+| `ui.click(_)` | なし。[イベントハンドラ](./tiles.md#handlers)や [`confirm`](../stdlib/effects.md#confirm) からだけ実行する `reducer` に書く |
 
 - 指定できるのは、プログラムで定義した `tile` の名前だけです。`button` や `form` などの[組み込みの要素](../stdlib/elements.md)を指定するには、`tile SaveBtn = button(text="保存")` のように `tile` を定義します。
 - 定義していない名前は [E0211](../errors/e02.md#e0211) です。

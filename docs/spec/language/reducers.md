@@ -28,7 +28,7 @@ trigger     ::= 'ui' '.' ui-event '(' selector ')'
 ui-event    ::= 'click' | 'submit' | 'change' | 'input' | 'focus' | 'blur' | 'key' | 'hover'
 app-event   ::= 'start' | 'stop' | 'error' | 'visible' | 'hidden' | 'online' | 'offline'
               | 'http-401' | 'http-403' | 'http-5xx'
-selector    ::= identifier ('#' identifier)?
+selector    ::= identifier ('#' identifier)? | '_'
 bind        ::= '$'? identifier | '_'
 
 statements  ::= statement (';'? statement)*
@@ -73,6 +73,7 @@ A `ui.*` event names the `tile` it is about.
 |---|---|
 | `ui.click(SaveBtn)` | a click inside `SaveBtn` |
 | `ui.click(Toolbar#save)` | a click on the element inside `Toolbar` whose `id` is `save` |
+| `ui.click(_)` | nothing. For a reducer that only an [event handler](./tiles.md#handlers) or a [`confirm`](../stdlib/effects.md#confirm) runs |
 
 - Only the name of a `tile` the program defines can be written. For a [built-in element](../stdlib/elements.md) such as `button` or `form`, define a tile: `tile SaveBtn = button(text="Save")`.
 - A name that is not defined is [E0211](../errors/e02.md#e0211).
