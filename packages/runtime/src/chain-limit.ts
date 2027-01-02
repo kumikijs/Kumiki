@@ -28,6 +28,8 @@ export type ChainGuard = {
  * starts a new count: a chain that waits for neither lets no timer run, so none puts it back.
  */
 export function guardChains(reducers: readonly ReducerSpec[]): ChainGuard {
+  // The page's own, which a scenario that gives the time replaces for the run.
+  const { setTimeout, clearTimeout } = globalThis;
   let ran = 0;
   let turn: ReturnType<typeof setTimeout> | undefined;
   let cut: ChainCut | undefined;

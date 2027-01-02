@@ -62,6 +62,7 @@ The numbers run by topic, and the [playground](../../../docs/guide/playground.md
 | [116-tabs-for-the-keyboard](./116-tabs-for-the-keyboard.kumiki) | tabs with `tab-stop`: one stop of the Tab key, and arrows that choose among them |
 | [117-a-menu-for-the-keyboard](./117-a-menu-for-the-keyboard.kumiki) | a menu in a `popover`, which takes the focus and gives it back |
 | [118-what-a-scenario-sends](./118-what-a-scenario-sends.kumiki) | the effects that a step of a scenario sends, and where it goes |
+| [119-time-in-a-test](./119-time-in-a-test.kumiki) | a test and a scenario that give the time, a random number and an ID |
 | [32-modal-holds-the-focus](./32-modal-holds-the-focus.kumiki) | a `modal` and the focus in it |
 | [33-dismiss-a-drawer-or-a-popover](./33-dismiss-a-drawer-or-a-popover.kumiki) | closing a `drawer` or a `popover` with Escape or a click outside |
 | [112-what-a-button-is-for](./112-what-a-button-is-for.kumiki) | an explanation of a button or an icon, by a `tooltip` |

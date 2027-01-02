@@ -1,4 +1,4 @@
-import type { AppShape, OutletFill, RouteEntry, TileNode } from "@kumikijs/runtime";
+import type { AppShape, MountedApp, OutletFill, RouteEntry, TileNode } from "@kumikijs/runtime";
 import { KumikiPanic, mount } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bareApp } from "./helpers/app.ts";

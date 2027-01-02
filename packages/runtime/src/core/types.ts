@@ -271,7 +271,10 @@ export type EmitSpec = {
  * An `app.init` entry: the emit it makes, or what computing its arguments threw as the app object
  * was built. The mount reports that throw where it would dispatch the entry.
  */
-export type InitEntry = EmitSpec | { effect: string; thrown: unknown };
+export type InitEntry = (EmitSpec | { effect: string; thrown: unknown }) & {
+  /** Computes its arguments again, for a test that gives the environment they are read from. */
+  compute?: () => unknown[];
+};
 
 /** What a result of an effect is: an item of a stream, or the one `ok` or `err` it ends in. */
 export type EffectOutcome = "item" | "ok" | "err";

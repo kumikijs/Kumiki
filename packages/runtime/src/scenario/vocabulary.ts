@@ -1,9 +1,12 @@
 import type { ControlVerb } from "../control-check.ts";
 import { shownResult } from "../core/shown-result.ts";
+import { MAX_TIMER_MS } from "../core/timer-limit.ts";
 import { type AppShape, own } from "../core/types.ts";
 import { didYouMean, noEffectNamed } from "../dispatch-check.ts";
+import { isRandomNumber } from "../given-env.ts";
 import { isKeyChord, readKeyChord } from "../key-chord.ts";
 import { STANDARD_EFFECTS } from "../standard-effects.ts";
+import { parseTime } from "../stdlib.ts";
 import { readScripted, type ScriptedFor } from "./scripts.ts";
 
 /** One thing a scenario step does to the app, at either tier. Exactly one field names the action. */
@@ -22,7 +25,7 @@ export type Action =
   | { navigate: string }
   /** Submit the form at, or above, the element the selector matches. */
   | { submit: string }
-  /** Settle this many milliseconds longer than the step's own settle. */
+  /** Let this many milliseconds go by, which a scenario that says its `time` does without waiting. */
   | { wait: number };
 
 /** One thing a browser-tier step does to the page: every {@link Action}, and setting a property. */
@@ -190,12 +193,15 @@ type TierRules = {
   foreignExpect: (key: string) => string;
 };
 
+/** What a scenario says of the environment, which a real browser has of its own. */
+const ENV_KEYS = ["time", "random", "fresh"] as const;
+
 const TO_E2E = "a browser-tier assertion; run this fixture with @kumikijs/e2e";
 
 const TIERS: Record<ScenarioTier, TierRules> = {
   headless: {
     noun: "scenario",
-    documentKeys: ["steps", "effects", "defaultEffect"],
+    documentKeys: ["steps", "effects", "defaultEffect", ...ENV_KEYS],
     refusedDocumentKeys: {},
     actions: HEADLESS_ACTION_KEYS,
     expects: HEADLESS_EXPECT_KEYS,
@@ -205,7 +211,12 @@ const TIERS: Record<ScenarioTier, TierRules> = {
     noun: "fixture",
     documentKeys: ["steps"],
     refusedDocumentKeys: {
-      effects: '"effects" is not supported by the browser tier: it drives a real browser',
+      ...Object.fromEntries(
+        ["effects", ...ENV_KEYS].map((key) => [
+          key,
+          `"${key}" is not supported by the browser tier: it drives a real browser`,
+        ]),
+      ),
     },
     actions: BROWSER_ACTION_KEYS,
     expects: BROWSER_EXPECT_KEYS,
@@ -273,8 +284,32 @@ const SHAPES: Record<keyof Expect | keyof BrowserExpect, Shape> = {
 
 const MAX_WAIT_MS = 60_000;
 
-const isWaitable = (ms: unknown): boolean =>
-  typeof ms === "number" && Number.isFinite(ms) && ms >= 0 && ms <= MAX_WAIT_MS;
+const isWaitable = (ms: unknown, longest: number): boolean =>
+  typeof ms === "number" && ms >= 0 && ms <= longest;
+
+/** What a scenario's `time` says, in milliseconds since 1970. */
+export function readTime(time: unknown): number | undefined {
+  const read = typeof time === "string" ? parseTime(time) : undefined;
+  return read?._tag === "Some" ? (read._0 as number) : undefined;
+}
+
+function validateEnv({ time, random, fresh }: Record<(typeof ENV_KEYS)[number], unknown>) {
+  const problems: string[] = [];
+  if (time !== undefined && readTime(time) === undefined) {
+    problems.push(
+      `"time" must be a date and time such as "2026-03-07T09:00:00Z", not ${shownResult(time)}`,
+    );
+  }
+  if (random !== undefined && !(Array.isArray(random) && random.every(isRandomNumber))) {
+    problems.push(
+      `"random" must be a list of numbers, each from 0 up to but not 1, not ${shownResult(random)}`,
+    );
+  }
+  if (fresh !== undefined && !(Array.isArray(fresh) && fresh.every(isText))) {
+    problems.push(`"fresh" must be a list of ids, each a text, not ${shownResult(fresh)}`);
+  }
+  return problems;
+}
 
 /** `unknown <what> "<key>" (<the known ones>)`, and the known one it is closest to. */
 const unknownKey = (what: string, key: string, known: readonly string[]): string =>
@@ -300,12 +335,15 @@ export function validateScenario(
       problems.push(unknownKey("scenario key", key, rules.documentKeys));
     }
   }
-  const { effects, defaultEffect } = scenario as { effects?: unknown; defaultEffect?: unknown };
+  const { effects, defaultEffect, time, random, fresh } = scenario as Record<string, unknown>;
+  if (tier === "headless") problems.push(...validateEnv({ time, random, fresh }));
+  // With a clock of its own, a scenario waits for nothing, up to what one timer can hold.
+  const longest = time === undefined ? MAX_WAIT_MS : MAX_TIMER_MS;
   if (effects !== undefined && rules.documentKeys.includes("effects")) {
-    problems.push(...validateEffectScripts(effects, appEffects));
+    problems.push(...validateEffectScripts(effects, appEffects, longest));
   }
   if (defaultEffect !== undefined && rules.documentKeys.includes("defaultEffect")) {
-    problems.push(...validateScript(defaultEffect, "defaultEffect", RESULT_KEYS));
+    problems.push(...validateScript(defaultEffect, "defaultEffect", RESULT_KEYS, longest));
   }
   const steps = (scenario as { steps?: unknown }).steps;
   if (!Array.isArray(steps)) {
@@ -328,7 +366,7 @@ export function validateScenario(
       problems.push(`${where}: a step needs a "do", an "expect" or both`);
     }
     if (action !== undefined) {
-      if (isRecord(action)) problems.push(...validateAction(action, where, rules, other));
+      if (isRecord(action)) problems.push(...validateAction(action, where, rules, other, longest));
       else
         problems.push(
           `${where}: "do" must be an object naming one action, not ${JSON.stringify(action)}`,
@@ -356,12 +394,13 @@ export const scriptable = (app: Pick<AppShape, "effects">): AppEffects => ({
 
 /** Every problem with `effects` as the scripted results of a run of `app`. */
 export const effectScriptProblems = (effects: unknown, app: Pick<AppShape, "effects">): string[] =>
-  validateEffectScripts(effects, scriptable(app), "");
+  validateEffectScripts(effects, scriptable(app), MAX_WAIT_MS, "");
 
 /** Every problem with the scripted results of `effects`, each named by its place under `at`. */
 function validateEffectScripts(
   effects: unknown,
   appEffects: AppEffects | undefined,
+  longest: number,
   at = "effects.",
 ): string[] {
   if (!isRecord(effects)) {
@@ -381,7 +420,7 @@ function validateEffectScripts(
       continue;
     }
     for (const [i, script] of scripts.entries()) {
-      problems.push(...validateScript(script, `${where}[${i}]`, SCRIPT_KEYS));
+      problems.push(...validateScript(script, `${where}[${i}]`, SCRIPT_KEYS, longest));
       if (scripted && !scripted.stream && isRecord(script) && "items" in script) {
         problems.push(
           `${where}[${i}].items: "${name}" answers once, and only an effect with out=Stream(T, E) has items`,
@@ -417,7 +456,12 @@ function misfits(name: string, eff: ScriptedFor, script: unknown, where: string)
  * A scripted result stands in for a provider's answer; one that is not `{outcome, value}` runs as
  * the wrong result instead of failing.
  */
-function validateScript(script: unknown, where: string, keys: readonly string[]): string[] {
+function validateScript(
+  script: unknown,
+  where: string,
+  keys: readonly string[],
+  longest: number,
+): string[] {
   if (!isRecord(script)) {
     return [`${where} must be a scripted result {outcome, value}, not ${shownResult(script)}`];
   }
@@ -426,9 +470,9 @@ function validateScript(script: unknown, where: string, keys: readonly string[])
     if (!keys.includes(key)) problems.push(`${where}: ${unknownKey("key", key, keys)}`);
   }
   const { outcome, after, items } = script as { [K in (typeof SCRIPT_KEYS)[number]]?: unknown };
-  problems.push(...validateAfter(after, where));
+  problems.push(...validateAfter(after, where, longest));
   if (items !== undefined && keys.includes("items")) {
-    problems.push(...validateItems(items, `${where}.items`));
+    problems.push(...validateItems(items, `${where}.items`, longest));
     if (outcome === undefined && !("value" in script) && after === undefined) return problems;
   }
   if (!(SCRIPT_OUTCOMES as readonly unknown[]).includes(outcome)) {
@@ -442,14 +486,14 @@ function validateScript(script: unknown, where: string, keys: readonly string[])
   return problems;
 }
 
-function validateAfter(after: unknown, where: string): string[] {
-  if (after === undefined || isWaitable(after)) return [];
+function validateAfter(after: unknown, where: string, longest: number): string[] {
+  if (after === undefined || isWaitable(after, longest)) return [];
   return [
-    `${where}.after needs a duration in milliseconds, 0 to ${MAX_WAIT_MS}, not ${shownResult(after)}`,
+    `${where}.after needs a duration in milliseconds, 0 to ${longest}, not ${shownResult(after)}`,
   ];
 }
 
-function validateItems(items: unknown, where: string): string[] {
+function validateItems(items: unknown, where: string, longest: number): string[] {
   if (!Array.isArray(items))
     return [`${where} must be a list of {value}, not ${shownResult(items)}`];
   return items.flatMap((item: unknown, i) => {
@@ -460,7 +504,7 @@ function validateItems(items: unknown, where: string): string[] {
     const unknown = Object.keys(item).filter((k) => !(ITEM_KEYS as readonly string[]).includes(k));
     return [
       ...unknown.map((key) => `${at}: ${unknownKey("key", key, ITEM_KEYS)}`),
-      ...validateAfter((item as Scripted).after, at),
+      ...validateAfter((item as Scripted).after, at, longest),
     ];
   });
 }
@@ -474,6 +518,7 @@ function validateAction(
   where: string,
   rules: TierRules,
   other: TierRules,
+  longest: number,
 ): string[] {
   const kinds = Object.keys(action).filter(
     (k) => !(ACTION_MODIFIERS as readonly string[]).includes(k),
@@ -512,8 +557,8 @@ function validateAction(
   if (kind === "setProperty" && typeof a.property !== "string") {
     return [`${where}: "setProperty" needs a "property" name`];
   }
-  if (kind === "wait" && !isWaitable(a.wait)) {
-    return [`${where}: "wait" needs a duration in milliseconds, 0 to ${MAX_WAIT_MS}`];
+  if (kind === "wait" && !isWaitable(a.wait, longest)) {
+    return [`${where}: "wait" needs a duration in milliseconds, 0 to ${longest}`];
   }
   return [];
 }

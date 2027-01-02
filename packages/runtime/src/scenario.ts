@@ -13,12 +13,14 @@ import { own } from "./core/types.ts";
 import { reportPanic } from "./core.ts";
 import { dispatchFault } from "./dispatch-check.ts";
 import type { EpisodeLogger } from "./episode.ts";
+import { giveEnv, startAnew } from "./given-env.ts";
 import type { AppShape, CaughtPanic, EffectSpec, RuntimeDiagnostic } from "./index.ts";
 import { mount } from "./index.ts";
 import { isKeyChord, readKeyChord } from "./key-chord.ts";
 import { navigateFault } from "./navigate-check.ts";
 import { RUNTIME_OVERLAY_SELECTORS } from "./overlays.ts";
 import { pressKey } from "./press-key.ts";
+import { type StandingClock, standStill } from "./scenario/clock.ts";
 import { emitMismatches, stateMismatches, textMismatches } from "./scenario/expect.ts";
 import { replaceInvokes, scriptedInvokes } from "./scenario/scripts.ts";
 import { createShower, type PageText, type Shower, type ShownStep } from "./scenario/shown.ts";
@@ -27,6 +29,7 @@ import {
   describeAction,
   type EffectScript,
   type Expect,
+  readTime,
   type ScenarioStep,
   type ScriptedResult,
   type StepOutcome,
@@ -45,6 +48,12 @@ export type Scenario = {
   effects?: Record<string, EffectScript[]>;
   /** Default result for effects with no script. Default: { outcome: "ok", value: null }. */
   defaultEffect?: ScriptedResult;
+  /** The time the app opens at. It stands still from then on, and only a `wait` moves it. */
+  time?: string;
+  /** What `random()` answers, one after another. */
+  random?: readonly number[];
+  /** The ids `fresh()` mints, one after another. */
+  fresh?: readonly string[];
 };
 
 export type StepResult = StepOutcome & {
@@ -153,6 +162,17 @@ export async function runScenario(
 
   let dispose: (() => void) | undefined;
 
+  /** What puts back the page's own clock and environment, the last one set first. */
+  const given: (() => void)[] = [];
+  let clock: StandingClock | undefined;
+  const settled = async (waited = 0): Promise<void> => {
+    if (!clock) return settle(settleMs + waited, opts.signal);
+    await settle(settleMs, opts.signal, clock.real);
+    if (waited === 0) return;
+    await clock.advance(waited, opts.signal);
+    await settle(settleMs, opts.signal, clock.real);
+  };
+
   const mountOpts: {
     router?: "history" | "memory";
     initialPath?: string;
@@ -176,6 +196,13 @@ export async function runScenario(
       steps.push(mkStep(shower, "scenario document", undefined, [], [], app, rendered(), problems));
       return finish();
     }
+    const { time, random, fresh } = scenario;
+    if (time !== undefined) {
+      clock = standStill(readTime(time) as number);
+      given.unshift(clock.release);
+    }
+    if (random || fresh) given.unshift(giveEnv({ random, fresh }));
+    if (given.length > 0) given.unshift(startAnew(app));
     try {
       dispose = mount(app, root, mountOpts).dispose;
     } catch (e) {
@@ -195,7 +222,7 @@ export async function runScenario(
       );
       return finish();
     }
-    await settle(settleMs, opts.signal);
+    await settled();
     const cutAtMount = chains.cut();
     if (cutAtMount) errorBuf.push(cutAtMount.message);
     mounted = shower.step(observe(app, [...emitBuf], rendered()));
@@ -236,7 +263,7 @@ export async function runScenario(
             errorBuf.push(threw.line);
           }
         }
-        await settle(settleMs + ("wait" in step.do ? step.do.wait : 0), opts.signal);
+        await settled("wait" in step.do ? step.do.wait : 0);
       }
       const all = errorBuf.map((line) => (line === threw?.line ? threw : { said: line, line }));
       const claimed = (e: ReportedError): boolean =>
@@ -294,6 +321,7 @@ export async function runScenario(
     } catch (e) {
       reportPanic("disposing the mount of a run that threw", e);
     }
+    for (const restore of given) restore();
   }
 
   function finish(): ScenarioReport {

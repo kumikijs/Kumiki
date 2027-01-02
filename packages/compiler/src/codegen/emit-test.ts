@@ -16,6 +16,7 @@ import { forAllGenerator, noGeneratorMessage } from "../for-all-generator.ts";
 import {
   bareNameAt,
   type EffectList,
+  envSections,
   eventParts,
   expectSection,
   givenSection,
@@ -228,10 +229,14 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
       vars: { ${varsJs} },
       trial: (_b) => {
         ${binds}
-        ${startJs(t, initSlotsJs, pctx)}
+        ${underGivenJs(
+          t,
+          `${startJs(t, initSlotsJs, pctx)}
         const _init = { slots: { ...App.live } };
         const _event = ${eventJs};
-        return ${invariantJs};
+        return ${invariantJs};`,
+          pctx,
+        )}
       },${runOpts ? ` ${runOpts},` : ""}
     }),
   },`;
@@ -260,9 +265,13 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
     name: ${nameJs},
     kind: "reducer-test",
     run: () => {
-      ${startJs(t, slotsJs, ctx)}
+      ${underGivenJs(
+        t,
+        `${startJs(t, slotsJs, ctx)}
       const _el = ${elJs};
-      return _s.runReducerTestFlow({ name: ${nameJs}, app: App, target: ${JSON.stringify(t.target)}, el: _el, mocks: ${mocksJs(mocks, ctx)}, expect: ${expectJs} });
+      return _s.runReducerTestFlow({ name: ${nameJs}, app: App, target: ${JSON.stringify(t.target)}, el: _el, mocks: ${mocksJs(mocks, ctx)}, expect: ${expectJs} });`,
+        ctx,
+      )}
     },
   },`;
     }
@@ -270,13 +279,17 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
     name: ${nameJs},
     kind: "reducer-test",
     run: () => {
-      ${startJs(t, slotsJs, ctx)}
+      ${underGivenJs(
+        t,
+        `${startJs(t, slotsJs, ctx)}
       const _el = ${elJs};
       const _r = App.reducers.find((r) => r.name === ${JSON.stringify(t.target)});
       if (!_r) throw new Error("reducer ${t.target} not found");
       const _payload = _s.testPayload(_r, _el, App.live);
       ${underTestJs("_res", "_r.apply(App.live, _payload)")}
-      return _s.runReducerTest({ name: ${nameJs}, target: ${JSON.stringify(t.target)}, givenSlots: { ...App.live }, slotMetas: App.slots, result: _res, panic: _panic, expect: ${expectJs} });
+      return _s.runReducerTest({ name: ${nameJs}, target: ${JSON.stringify(t.target)}, givenSlots: { ...App.live }, slotMetas: App.slots, result: _res, panic: _panic, expect: ${expectJs} });`,
+        ctx,
+      )}
     },
   },`;
   }
@@ -300,13 +313,26 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
     name: ${nameJs},
     kind: "tile-test",
     run: () => {
-      ${startJs(t, slotsJs, ctx)}
+      ${underGivenJs(
+        t,
+        `${startJs(t, slotsJs, ctx)}
       const _in = ${inJs};
       ${underTestJs("_actual", `App._tilesById[${JSON.stringify(t.target)}](_in)`)}
       const _expected = ${expectedJs};
-      return _s.runTileTest({ name: ${nameJs}, actual: _actual, panic: _panic, expected: _expected });
+      return _s.runTileTest({ name: ${nameJs}, actual: _actual, panic: _panic, expected: _expected });`,
+        ctx,
+      )}
     },
   },`;
+}
+
+/** The statements of `bodyJs`, run in the environment that the `given` of `t` says, if it says any. */
+function underGivenJs(t: TestDef, bodyJs: string, ctx: EvalCtx): string {
+  const env = envSections(t).map(({ name, value }) => `${name}: ${jsOfExpr(value, ctx)}`);
+  if (env.length === 0) return bodyJs;
+  return `return _s.underGiven(App, () => ({ ${env.join(", ")} }), () => {
+      ${bodyJs}
+      });`;
 }
 
 /** Starts a test from its `given`: the slots of `slotsJs`, and the effects of its `running`. */

@@ -586,6 +586,9 @@ class Walker {
           this.mocks(value, generated);
           break;
         case "in":
+        case "time":
+        case "random":
+        case "fresh":
           this.expr(value, generated);
           break;
         case "running":

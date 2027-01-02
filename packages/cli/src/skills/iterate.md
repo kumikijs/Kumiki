@@ -75,6 +75,12 @@ mocked at the capability boundary**, so a run is deterministic and never reaches
   click before the first answer. An effect with `out=Stream(T, E)` is given its parts first,
   `{ "items": [{ "value": … }, …], "outcome": "ok" }`; without an `outcome` it stays open. An effect with no queue answers `ok` with no value.
 
+- **Time and chance**: `"time": "2026-03-07T09:00:00Z"` beside `steps` opens the app at that time,
+  and the time then moves only by `wait`, which takes no time: `{"wait": 60000}` runs a
+  `timer(60s)`, `{"wait": 259200000}` is three days later. `"random": [0.5]` and
+  `"fresh": ["id-1"]` are what `random()` and `T.fresh()` give, in order. In a `test`, `given` takes
+  the same three: `given={time: Time.parse("2026-03-07T09:00:00Z").get, random: [0.5]}`.
+
 A misspelled key, a value of the wrong shape, and an effect name the app does not have are reported
 before the app is mounted, all at once, as `step 0 (scenario document)`.
 
@@ -122,8 +128,8 @@ does not prove two things:
 - **What happens after the run.** `smoke` waits 20 ms after each mount and after each interaction,
   then stops the app. A request behind a retry's backoff or a `debounce` longer than that is never
   sent: the rest of a list is not read, and a response the file lacks is not reported. Show a retry
-  in the scenario instead: script the effect's results in order, and add a `{"wait": …}` step
-  longer than the backoffs.
+  in the scenario instead: script the effect's results in order, give the scenario a `time`, and
+  add a `{"wait": …}` step longer than the backoffs.
 - **That a body decodes.** A body the decoder refuses resolves the effect as an err, the `.err`
   reducer takes it, and the run stays green. `smoke` reports it, as `decode failed: missing at
   .title`, only for an effect that has no `.err` reducer: run `smoke` on a new fixture before the

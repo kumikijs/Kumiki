@@ -402,7 +402,7 @@ describe("validating a scenario's scripted effect results", () => {
       defaultEffect: { outcome: "maybe" },
     });
     expect(problems).toEqual([
-      'unknown scenario key "stpes" (steps, effects, defaultEffect) — did you mean "steps"?',
+      'unknown scenario key "stpes" (steps, effects, defaultEffect, time, random, fresh) — did you mean "steps"?',
       'effects.a[0]: unknown key "extra" (outcome, value, after, items)',
       'effects.a[0].outcome must be "ok" or "err", not "no"',
       'effects.b[0].outcome must be "ok" or "err"; it is missing',
