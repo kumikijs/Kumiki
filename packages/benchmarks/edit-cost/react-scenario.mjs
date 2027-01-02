@@ -31,8 +31,6 @@ export async function bundleReact(src, nodeModules) {
   }
 }
 
-class ActionNotRun extends Error {}
-
 /** Sets a control's value past React's own tracking of it, as typing does. */
 function setValue(window, el, value) {
   const proto = Object.getPrototypeOf(el);
@@ -41,44 +39,56 @@ function setValue(window, el, value) {
   el.dispatchEvent(new window.Event("change", { bubbles: true }));
 }
 
-function act(window, action) {
-  const { document } = window;
-  const find = (selector) => {
-    const el = document.querySelector(selector);
-    if (!el) throw new ActionNotRun(`no element matching selector ${selector}`);
-    if (el.disabled) throw new ActionNotRun(`${selector} is disabled`);
-    return el;
-  };
-  if ("navigate" in action) {
-    window.history.pushState(null, "", action.navigate);
+function find({ document }, selector, tag) {
+  const el = document.querySelector(selector);
+  if (!el) throw new Error(`no element matching selector ${selector}`);
+  if (el.disabled) throw new Error(`${selector} is disabled`);
+  if (tag && !el.matches(tag)) throw new Error(`${selector} is no ${tag}`);
+  return el;
+}
+
+/** What a step can do. Each throws when the page does not let it. */
+const ACTIONS = {
+  navigate(window, { navigate }) {
+    window.history.pushState(null, "", navigate);
     window.dispatchEvent(new window.PopStateEvent("popstate", { state: null }));
-  } else if ("clickText" in action) {
+  },
+  clickText({ document }, { clickText }) {
     const el = [...document.querySelectorAll("button, a, [role='button']")].find((e) =>
-      e.textContent.includes(action.clickText),
+      e.textContent.includes(clickText),
     );
-    if (!el) throw new ActionNotRun(`no clickable element with text "${action.clickText}"`);
-    if (el.disabled) throw new ActionNotRun(`"${action.clickText}" is disabled`);
+    if (!el) throw new Error(`no clickable element with text "${clickText}"`);
+    if (el.disabled) throw new Error(`"${clickText}" is disabled`);
     el.click();
-  } else if ("click" in action) {
-    find(action.click).click();
-  } else if ("fill" in action) {
-    setValue(window, find(action.fill), action.value);
-  } else if ("submit" in action) {
-    find(action.submit)
-      .closest("form")
-      .dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
-  } else if ("choose" in action) {
-    const el = find(action.choose);
+  },
+  click(window, { click }) {
+    find(window, click).click();
+  },
+  fill(window, { fill, value }) {
+    setValue(window, find(window, fill, "input, textarea"), value);
+  },
+  submit(window, { submit }) {
+    const form = find(window, submit).closest("form");
+    if (!form) throw new Error(`${submit} is in no form`);
+    form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+  },
+  choose(window, { choose, value }) {
+    const el = find(window, choose, "select");
     const options = [...el.options];
     const option =
-      options.find((o) => o.textContent.trim() === action.value) ??
-      options.find((o) => o.value === action.value);
-    if (!option) throw new ActionNotRun(`no option "${action.value}" in ${action.choose}`);
+      options.find((o) => o.textContent.trim() === value) ?? options.find((o) => o.value === value);
+    if (!option) throw new Error(`no option "${value}" in ${choose}`);
     el.selectedIndex = options.indexOf(option);
     el.dispatchEvent(new window.Event("change", { bubbles: true }));
-  } else {
-    throw new Error(`a React scenario cannot ${Object.keys(action)[0]}`);
-  }
+  },
+};
+
+/** The action a step takes, or null for one that only looks. */
+function actionOf(step) {
+  if (!step.do) return null;
+  const act = ACTIONS[Object.keys(ACTIONS).find((kind) => kind in step.do)];
+  if (!act) throw new Error(`a React scenario cannot ${Object.keys(step.do)[0]}`);
+  return (window) => act(window, step.do);
 }
 
 /** Each criterion a bundle fails, with why. */
@@ -118,19 +128,20 @@ export async function runReactScenario(code, scenario) {
   const errors = [];
   window.addEventListener("error", (e) => errors.push(String(e.error ?? e.message)));
   window.document.body.innerHTML = '<div id="root"></div>';
-  const tryAction = (action) => {
+  const attempt = (what, run) => {
     try {
-      act(window, action);
+      run(window);
       return [];
     } catch (e) {
-      if (!(e instanceof ActionNotRun)) throw e;
-      return [`action failed: ${e.message}`];
+      return [`${what} failed: ${e?.message ?? e}`];
     }
   };
   try {
-    window.eval(code);
+    const [broken] = attempt("the app", () => window.eval(code));
+    if (broken) return broken;
     for (const [i, step] of scenario.steps.entries()) {
-      let wrong = step.do ? await eventually(() => tryAction(step.do)) : [];
+      const action = actionOf(step);
+      let wrong = action ? await eventually(() => attempt("action", action)) : [];
       if (wrong.length === 0) {
         await settle();
         wrong = await eventually(() => {
