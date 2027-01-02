@@ -21,6 +21,7 @@ export const BASE_CSS: string = asDefaults(`
 :where([data-kumiki-tile="heading"]) { margin: 0 0 12px }
 :is(button, input, textarea, select)[data-kumiki-tile] { font: inherit }
 button[data-kumiki-tile] { padding: 6px 12px; cursor: pointer }
+:is(button, input, textarea, select)[data-kumiki-tile]:disabled { cursor: not-allowed }
 [data-kumiki-tile="card"] { margin-bottom: 12px; padding: 16px; border-radius: 8px }
 [data-kumiki-tile="divider"] { flex-shrink: 9999; width: 100%; margin: 8px 0; border: 0 solid; border-top-width: 1px }
 :where([data-kumiki-tile="divider"]) { color: #ddd }

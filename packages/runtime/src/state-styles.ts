@@ -37,6 +37,9 @@ function stateSelector(kind: string, state: State, props: TileProps): string | n
   return own;
 }
 
+/** A theme dims a control that is disabled, unless its tile says itself how that looks. */
+const NOT_DIMMED: StyleDecl = ["--kumiki-dimmed", "1"];
+
 /**
  * Styles `el` by the blocks its tile has for each state. The tile's own style is inline, which only
  * an `!important` declaration outranks.
@@ -55,6 +58,7 @@ export function applyStateStyles(
     const selector = stateSelector(kind, state, props);
     const styled = blockProps(block);
     const declsAt = (pick: ResponsivePick): StyleDecl[] => [
+      ...(selector === ":disabled" ? [NOT_DIMMED] : []),
       ...undoneDecls(styled, pick, kind),
       ...propStyleDecls(styled, pick, kind),
     ];

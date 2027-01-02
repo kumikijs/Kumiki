@@ -70,8 +70,6 @@ describe("a state's rule", () => {
     ["image", "hover", ":hover"],
     ["link", "focus", ":focus"],
     ["button", "focus", ":focus"],
-    ["button", "disabled", ":disabled"],
-    ["input", "disabled", ":disabled"],
     ["check", "hover", ":hover"],
     ["check", "focus", ":has(:focus)"],
     ["check", "checked", ":has(:checked)"],
@@ -81,6 +79,16 @@ describe("a state's rule", () => {
   ])("on a %s in %s waits for %s", (kind, state, when) => {
     const { root } = mounted(() => withProps(kind, { [`:${state}`]: { color: "red" } }));
     expect(rulesOf(root.firstElementChild)).toEqual([`:where(${when}) { color: red !important; }`]);
+  });
+
+  it.each([
+    "button",
+    "input",
+  ])("on a %s that is disabled takes back what the theme dims it by", (kind) => {
+    const { root } = mounted(() => withProps(kind, { ":disabled": { color: "red" } }));
+    expect(rulesOf(root.firstElementChild)).toEqual([
+      ":where(:disabled) { --kumiki-dimmed: 1 !important; color: red !important; }",
+    ]);
   });
 
   it("is written for an editable only while it is disabled, which HTML has no state for", () => {
@@ -158,7 +166,7 @@ describe("the declarations of a state", () => {
   });
 
   it("are read anew once the theme changes", () => {
-    const { root, set } = mounted(() => withProps("button", { ":hover": { bg: "primary" } }), {
+    const { root, set } = mounted(() => withProps("box", { ":hover": { bg: "primary" } }), {
       Light: theme("red"),
       Dark: theme("blue"),
     });

@@ -1,0 +1,7 @@
+{
+  "steps": [
+    { "expect": { "noErrors": true, "domIncludes": ["in a panel", "terms", "Save"] } },
+    { "do": { "click": "#finish" }, "expect": { "noErrors": true, "state": { "busy": false } } },
+    { "do": { "click": "#flip" }, "expect": { "noErrors": true, "state": { "look": "Dark" } } }
+  ]
+}

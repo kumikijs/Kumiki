@@ -65,7 +65,8 @@ ${tiles("card", ...CONTROLS)} { border: 1px solid ${border} }
 ${tiles("card")} { box-shadow: ${text("shadow", "sm") ?? "0 1px 2px rgba(0,0,0,0.08)"} }
 ${tiles(...PANELS, ...CONTROLS)} { color: ${fg} }
 ${tiles("button")} { border-radius: ${text("radius", "md") ?? "8px"} }
-${tiles("button")}:hover { filter: brightness(0.97) }
+${tiles("button")}:enabled:hover { filter: brightness(0.97) }
+${tiles(...CONTROLS)}:disabled { opacity: var(--kumiki-dimmed, 0.6) }
 ${tiles("input", "textarea", "select")} {
   padding: 6px 10px;
   border-radius: ${text("radius", "sm") ?? "4px"};
