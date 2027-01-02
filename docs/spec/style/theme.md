@@ -39,7 +39,7 @@ theme-section-body ::= '{' theme-entry (',' theme-entry)* '}'
 | `typography.size` | font sizes | a CSS length or a number of px | `size` |
 | `typography.weight` | font weights | a value of the CSS `font-weight` | `weight` |
 | `typography.family` | the font, one value | a value of the CSS `font-family` | the whole page |
-| `typography.line-height` | the line height, one value | a value of the CSS `line-height` | the whole page |
+| `typography.line-height` | the line height, one value | a value of the CSS `line-height`, such as `1.5` | the whole page |
 | `breakpoints` | the widths of the window where values change | a length in `px`, `rem` or `em`, or a number of px | [values by width](./layout.md#responsive) |
 | `icons` | icons of your own | an SVG path | [`icon`](./icons.md#custom) |
 | `errors` | the messages shown for input that is not valid | a text | [`error`](../forms/validation.md#messages) |

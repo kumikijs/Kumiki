@@ -39,7 +39,7 @@ theme-section-body ::= '{' theme-entry (',' theme-entry)* '}'
 | `typography.size` | 文字の大きさ | CSS の長さか数値（px） | `size` |
 | `typography.weight` | 文字の太さ | CSS の `font-weight` の値 | `weight` |
 | `typography.family` | 書体。1 つの値 | CSS の `font-family` の値 | ページ全体 |
-| `typography.line-height` | 行の高さ。1 つの値 | CSS の `line-height` の値 | ページ全体 |
+| `typography.line-height` | 行の高さ。1 つの値 | CSS の `line-height` の値。`1.5` など | ページ全体 |
 | `breakpoints` | 画面の幅の境目 | `px`、`rem`、`em` の長さか数値（px） | [幅ごとの値](./layout.md#responsive) |
 | `icons` | 追加するアイコン | SVG のパス | [`icon`](./icons.md#custom) |
 | `errors` | 入力の検証で表示する文 | 文字列 | [`error`](../forms/validation.md#messages) |
