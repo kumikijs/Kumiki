@@ -72,7 +72,7 @@ export function checkFieldDefaults(
     for (const { name, chain, pos } of routeReachedThroughCalls(value, sym, routeChain)) {
       errors.push(derived(def, `"${name}" through "${chain[0]}"`, pos));
     }
-    const scope = pureScope([], value);
+    const scope = pureScope("slot-init", [], value);
     checkExpr(value, sym, errors, scope);
     const judged = errors.length;
     checkAgainst(value, field.type, own, errors, scope);

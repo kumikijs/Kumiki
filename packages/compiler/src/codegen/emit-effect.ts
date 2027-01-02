@@ -116,6 +116,8 @@ export function policyJs(gen: GenCtx, p?: PolicyExpr): string {
       return `{ kind: "debounce", ms: ${p.ms} }`;
     case "PolThrottle":
       return `{ kind: "throttle", ms: ${p.ms} }`;
+    case "PolSkipWhileRunning":
+      return `{ kind: "skip-while-running" }`;
     case "PolOnce":
       return `{ kind: "once" }`;
   }

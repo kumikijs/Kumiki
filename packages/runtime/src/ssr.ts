@@ -1,8 +1,10 @@
 import { asDefaults, BASE_CSS, servedPageCss } from "./core/base-sheet.ts";
+import { requestsApartBy } from "./core/emit-id.ts";
 import { type EnvScopeOutcome, withEnvRecord } from "./core/env.ts";
 import { seedInitialValues } from "./core/initial.ts";
 import { recordRenderPanic, withRenderingApp } from "./core/rendering.ts";
 import { emptyRoute, pickRootTile, unmatchedPattern } from "./core/route.ts";
+import { anyRunning, isUnanswered, type Unanswered } from "./core/running.ts";
 import { commitSlots, refusedWrites, volatileAtPanic, volatileValues } from "./core/slot-write.ts";
 import { currentThemeOf } from "./core/theme.ts";
 import { hostStyles, themeSheet } from "./core/theme-sheet.ts";
@@ -13,6 +15,7 @@ import {
   type CapabilityProvider,
   type CapabilityRegistry,
   type EmitSpec,
+  emitId,
   type MountedApp,
   type ParsedRoute,
   pageTitle,
@@ -190,11 +193,23 @@ export async function renderToString(
     has: (cap: string) => app.caps.includes(cap),
     provider: (cap: string) => options.providers?.[cap] ?? request(cap),
   };
-  const pass: ServerPass = { app, live, caps, logger, leftIds: new Set(), once: new Set() };
+  const unanswered = new Set<Unanswered>();
+  const pass: ServerPass = {
+    app,
+    live,
+    caps,
+    logger,
+    leftIds: new Set(),
+    once: new Set(),
+    unanswered,
+  };
+  const rendered = app as MountedApp;
+  const mounted = rendered._running;
   const left: DeferredEmit[] = [];
   const enteredLeft: DeferredEmit[][] = [];
 
   try {
+    rendered._running = (effect, about) => anyRunning(app, unanswered, effect, about);
     logger.beginTrigger({ kind: "ssr.hydrate", target: servedPath });
     const running: Promise<void>[] = [];
     for (const entry of app.init) {
@@ -263,6 +278,7 @@ export async function renderToString(
     };
     return { html, title, snapshot, bootstrapEpisode: bootstrap };
   } finally {
+    rendered._running = mounted;
     seedSlotDefaults(live, app.slots);
   }
 }
@@ -334,6 +350,8 @@ type ServerPass = {
   readonly leftIds: Set<string>;
   /** The effects of `policy=once` it has run. */
   readonly once: Set<string>;
+  /** What has had no result yet: what runs, and what is left to the page. */
+  readonly unanswered: Set<Unanswered>;
 };
 
 /** `recorded` as the page is served it. The page runs what was `left`, so it has the arguments. */
@@ -399,20 +417,26 @@ function launch(
 
 /** `token` names the effect that is left where it had already started. */
 function leaveToThePage(
-  { app, logger, leftIds }: ServerPass,
-  { effect, args, id }: EmitSpec,
+  { app, logger, leftIds, unanswered }: ServerPass,
+  emit: EmitSpec,
   left: DeferredEmit[],
   token?: string,
 ): void {
+  const { effect, args, id } = emit;
+  const eff = own(app.effects, effect);
   if (id !== undefined) leftIds.add(id);
-  // Under `latest` and `latest-per-key` the page has the id from the policy.
-  const byPolicy = own(app.effects, effect)?.policy?.kind.startsWith("latest");
+  if (eff?.cap === "http.cancel") {
+    for (const other of unanswered) if (other.id === args[0]) unanswered.delete(other);
+  } else if (token === undefined) {
+    unanswered.add({ name: effect, id: emitId(eff, emit), input: args[0] });
+  }
+  const byPolicy = requestsApartBy(eff?.policy) !== "emit";
   if (left.length === 0) logger.recordDeferred(left, token);
   left.push({ effect, args, ...(id === undefined || byPolicy ? {} : { id }) });
 }
 
 async function dispatchEmit(pass: ServerPass, emit: EmitSpec, left: DeferredEmit[]): Promise<void> {
-  const { app, live, caps, logger } = pass;
+  const { app, live, caps, logger, unanswered } = pass;
   const effect = own(app.effects, emit.effect);
   if (!effect) {
     // No effect-start / effect-cancel pair, unlike a refused capability: with no effect there is
@@ -424,6 +448,8 @@ async function dispatchEmit(pass: ServerPass, emit: EmitSpec, left: DeferredEmit
     if (pass.once.has(emit.effect)) return;
     pass.once.add(emit.effect);
   }
+  const id = emitId(effect, emit);
+  if (effect.policy?.kind === "skip-while-running" && isUnanswered(unanswered, id)) return;
   const input = emit.args[0];
   if (isGatedCap(effect.cap) && !caps.has(effect.cap)) {
     const token = logger.recordEffectStart(emit.effect, input);
@@ -435,6 +461,8 @@ async function dispatchEmit(pass: ServerPass, emit: EmitSpec, left: DeferredEmit
     return;
   }
   const token = logger.recordEffectStart(emit.effect, input);
+  const running = { name: emit.effect, id, input };
+  unanswered.add(running);
   // Never aborted: a render waits for each of its effects.
   const result = await runEffect(effect, input, caps, new AbortController().signal);
   if (result.kind === "err" && app.http?.renewal?.needed(effect, result.value)) {
@@ -443,6 +471,7 @@ async function dispatchEmit(pass: ServerPass, emit: EmitSpec, left: DeferredEmit
     logger.cancelPendingEffect(token, emit.effect);
     return;
   }
+  unanswered.delete(running);
   const exitScope = logger.recordEffectEnd(token, emit.effect, result.kind, result.value);
   let started: Promise<void>[] = [];
   try {

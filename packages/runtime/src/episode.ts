@@ -15,7 +15,13 @@ export type SlotDiff = { name: string; before: unknown; after: unknown };
 /** What a reducer's run found in the app's `volatile` slots, and what it wrote to them, refused or not. */
 export type VolatileValues = { held: readonly unknown[]; written: readonly unknown[] };
 
-export type EnvReadKind = "now" | "random" | "fresh-id" | "effect-id" | "prefers-dark";
+export type EnvReadKind =
+  | "now"
+  | "random"
+  | "fresh-id"
+  | "effect-id"
+  | "effect-running"
+  | "prefers-dark";
 
 /** One environment read and what it answered. */
 export type EnvRead = { kind: EnvReadKind; value: unknown };

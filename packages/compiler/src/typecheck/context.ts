@@ -267,7 +267,7 @@ export type SymbolTable = {
 export type LocalBinder = "input" | "for";
 
 export type Ctx = {
-  kind: "slot-init" | "tile" | "reducer" | "fn" | "app-init" | "test";
+  kind: "slot-init" | "tile" | "reducer" | "fn" | "app-init" | "request" | "test";
   localBinds: Set<string>;
   capsAvailable?: Set<string>; // for reducer context
   localTypes: Map<string, TypeExpr>;
@@ -403,11 +403,12 @@ export function checkArms<A>(
 
 /** `exprs` are the expressions checked in this scope, whose nested scopes it knows. */
 export function pureScope(
+  kind: "slot-init" | "request",
   binds: readonly { name: string; type: TypeExpr }[],
   ...exprs: (Expr | undefined)[]
 ): Ctx {
   const ctx: Ctx = {
-    kind: "slot-init",
+    kind,
     localBinds: new Set(),
     endedScopes: new Map(),
     nestedScopes: nestedScopes(...exprs),

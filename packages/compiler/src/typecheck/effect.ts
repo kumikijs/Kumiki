@@ -1,5 +1,6 @@
 import { assignable, typeToString, unaliasType } from "../assignable.ts";
 import type { EffectDef, EventPattern, Expr, TypeExpr } from "../ast.ts";
+import { policyKey } from "../ast.ts";
 import {
   BUILTIN_EFFECTS,
   declaresNoInput,
@@ -185,10 +186,11 @@ export function checkEffect(eff: EffectDef, sym: SymbolTable, errors: KumikiErro
   }
   // The key runs at dispatch time, so a name unchecked here fails on the first
   // dispatch rather than at check time.
-  if (eff.policy?.kind === "PolLatestKey") {
-    const scope = effectScope(eff, sym, eff.policy.key);
-    checkExpr(eff.policy.key, sym, errors, scope);
-    checkPolicyKeyType(eff.policy.key, sym, scope, errors);
+  const key = policyKey(eff.policy);
+  if (key) {
+    const scope = effectScope(eff, sym, key);
+    checkExpr(key, sym, errors, scope);
+    checkPolicyKeyType(key, sym, scope, errors);
   }
 }
 
@@ -224,8 +226,9 @@ function checkPolicyKeyType(key: Expr, sym: SymbolTable, scope: Ctx, errors: Kum
 
 /** `$1` is the effect's input, and an effect declared `in=Unit` is emitted with none. */
 function effectScope(eff: EffectDef, sym: SymbolTable, expr: Expr): Ctx {
-  if (declaresNoInput(eff.inType, sym)) return { ...pureScope([], expr), noInputEffect: eff.name };
-  return pureScope([{ name: "$1", type: eff.inType }], expr);
+  if (declaresNoInput(eff.inType, sym))
+    return { ...pureScope("request", [], expr), noInputEffect: eff.name };
+  return pureScope("request", [{ name: "$1", type: eff.inType }], expr);
 }
 
 // Every request fails with an `HttpError`, and `app.http` routes the failures of an effect only

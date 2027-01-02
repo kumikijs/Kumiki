@@ -1,3 +1,5 @@
+import { keyedPolicy, requestsApartBy } from "./core/emit-id.ts";
+import { anyRunning, isUnanswered, type Unanswered } from "./core/running.ts";
 import {
   type AppShape,
   type BuiltinEffects,
@@ -11,6 +13,7 @@ import {
   type EmitRefusal,
   type EmitSpec,
   emitId,
+  getRenderingApp,
   type HttpError,
   type InitEntry,
   initEmitOf,
@@ -33,7 +36,7 @@ import { needsThePage, STANDARD_EFFECTS, standardProvider } from "./standard-eff
 
 /** The effects of a mounted app: what its reducers and its `init` emit, run, and their results handed back. */
 export function startEffects(host: EffectHost): EffectRuns {
-  const { app, episode, applyReducer, asRun, fireAppError } = host;
+  const { app, episode, applyReducer, asRun, render, fireAppError } = host;
   installLogEffect(app.effects);
 
   function handleRefusedEmit(effect: string, why: EmitRefusal, token?: string): void {
@@ -107,6 +110,7 @@ export function startEffects(host: EffectHost): EffectRuns {
     handleEffectResult,
     handleRefusedEmit,
     handleLaunchThrow,
+    render,
     episode ? (effect, input) => episode.recordEffectStart(effect, input) : undefined,
     episode ? (targetId, released) => episode.recordEffectCancel(targetId, released) : undefined,
     episode ? (token, name) => episode.cancelPendingEffect(token, name) : undefined,
@@ -159,6 +163,7 @@ export function startEffects(host: EffectHost): EffectRuns {
       }
     },
     stop: dispatcher.stop,
+    isRunning: dispatcher.isRunning,
     dispose: dispatcher.dispose,
   };
 }
@@ -222,7 +227,19 @@ export const CLAIMS_START_AT_EMIT: { readonly [K in PolicyKind]: boolean } = {
   queue: true,
   debounce: true,
   throttle: false,
+  "skip-while-running": false,
   once: false,
+};
+
+/** Whether each policy may drop an emit, which then has no `effect-start`. */
+export const DROPS_EMITS: { readonly [K in PolicyKind]: boolean } = {
+  latest: false,
+  "latest-per-key": false,
+  queue: false,
+  debounce: false,
+  throttle: true,
+  "skip-while-running": true,
+  once: true,
 };
 
 /**
@@ -258,11 +275,11 @@ function unmatchable(
   const effect = at < 0 ? id : id.slice(0, at);
   const eff = own(effects, effect);
   if (!eff) return { reason: "unknown-effect", effect };
-  const perKey = eff.policy?.kind === "latest-per-key";
+  const apart = requestsApartBy(eff.policy);
   const yielded =
-    eff.policy?.kind === "latest" ? id === `${effect}:_` : id.charAt(at) === (perKey ? ":" : "#");
+    apart === "effect" ? id === `${effect}:_` : id.charAt(at) === (apart === "key" ? ":" : "#");
   if (!yielded) return { reason: "policy-mismatch", effect };
-  if (!perKey || keysRun.has(id)) return undefined;
+  if (apart !== "key" || keysRun.has(id)) return undefined;
   const running = [...inflight].filter((other) => other.startsWith(`${effect}:`));
   return running.length > 0 ? { reason: "key-never-run", effect, running } : undefined;
 }
@@ -277,11 +294,11 @@ function* textsIn(value: unknown): Generator<string> {
   }
 }
 
-/** `emit` carrying the key its effect's `latest-per-key` policy reads, as a reducer body's emit does. */
+/** `emit` carrying the key its effect's policy reads, as a reducer body's emit does. */
 function withPolicyKey(eff: Pick<EffectSpec, "policy"> | undefined, emit: EmitSpec): EmitSpec {
-  const p = eff?.policy;
-  if (p?.kind !== "latest-per-key" || emit.key !== undefined) return emit;
-  return { ...emit, key: p.keyOf(emit.args[0]) };
+  const keyed = keyedPolicy(eff?.policy);
+  if (!keyed || emit.key !== undefined) return emit;
+  return { ...emit, key: keyed.keyOf(emit.args[0]) };
 }
 
 type Dispatcher = {
@@ -292,6 +309,7 @@ type Dispatcher = {
   announce(emits: readonly EmitSpec[]): void;
   dispatch(emit: EmitSpec): void;
   stop: EffectRuns["stop"];
+  isRunning: EffectRuns["isRunning"];
   dispose(): void;
 };
 
@@ -314,6 +332,7 @@ function makeEffectDispatcher(
   ) => void,
   onRefusal: (effect: string, why: EmitRefusal, token?: string) => void,
   onThrow: (effect: string, e: unknown, token?: string) => void,
+  render: () => void,
   onLaunch?: (effect: string, input: unknown) => string,
   onCancel?: (targetId: string, released: boolean) => void,
   onPolicyCancel?: (token: string, effectName: string) => void,
@@ -322,13 +341,11 @@ function makeEffectDispatcher(
 ): Dispatcher {
   type Timer = ReturnType<typeof setTimeout>;
   type TimerEntry =
-    | { kind: "debounce"; h: Timer; id: string; token: string; run: () => void }
+    | ({ kind: "debounce"; h: Timer; token: string; run: () => void } & Unanswered)
     | { kind: "throttle"; h: Timer; id: string };
-  type QueueEntry = { id: string; token: string; run: () => Promise<unknown> };
+  type QueueEntry = Unanswered & { token: string; run: () => Promise<unknown> };
   type Queue = { tail: Promise<void>; pending: QueueEntry[] };
-  type Run = {
-    name: string;
-    id: string;
+  type Run = Unanswered & {
     token: string;
     ctl: AbortController;
     outlives: boolean;
@@ -365,14 +382,14 @@ function makeEffectDispatcher(
     queues: new Map(),
     releasing: new Map(),
   };
-  // The ids `latest-per-key` emits ran under, kept only for a sink to be told from.
+  // The ids that emits of a policy with a key ran under, kept only for a sink to be told from.
   const keysRun = new Set<string>();
   // One a slot already holds as the app mounts can be an emit's of the mount its value came from:
   // the one before a hot reload, or the server's.
   if (onDiagnostic) {
     for (const text of textsIn(app.live)) {
       const effect = own(app.effects, text.slice(0, Math.max(0, text.indexOf(":"))));
-      if (effect?.policy?.kind === "latest-per-key") keysRun.add(text);
+      if (keyedPolicy(effect?.policy)) keysRun.add(text);
     }
   }
   // Set by `dispose`, so an emit that reaches the dispatcher afterwards (a reducer's later emits,
@@ -381,6 +398,18 @@ function makeEffectDispatcher(
   // Set while the app stops: nothing is held back, as no later moment comes to launch it, and what
   // launches goes on without the app.
   let stopping = false;
+
+  // The effects the page has asked `.running` of, each with whether it is still shown as it is. What
+  // changes as a reducer's emits are dispatched is drawn by the render after them.
+  const shown = new Map<string, boolean>();
+  const changed = (name: string): void => {
+    if (shown.has(name)) shown.set(name, false);
+  };
+  const redraw = (): void => {
+    if (disposed || ![...shown.values()].includes(false)) return;
+    shown.clear();
+    render();
+  };
 
   // `dropped` now names the request `into` names, and so does every id that named `dropped`.
   const absorb = (dropped: string, into: string): void => {
@@ -418,6 +447,7 @@ function makeEffectDispatcher(
     if (!eff) return;
     const id = emitId(eff, { effect, args: [] });
     inEpisode(`app.http-${status}`, () => void launch(eff, undefined, id));
+    redraw();
   });
 
   const launch = (
@@ -445,6 +475,7 @@ function makeEffectDispatcher(
     let token = presetToken;
     try {
       if (isGatedCap(eff.cap) && !caps.has(eff.cap)) {
+        changed(eff.name);
         settle(id);
         try {
           onRefusal(eff.name, { category: "capability", cap: eff.cap }, presetToken);
@@ -459,6 +490,7 @@ function makeEffectDispatcher(
       const run: Run = {
         name: eff.name,
         id,
+        input,
         token,
         ctl,
         outlives: stopping,
@@ -466,6 +498,7 @@ function makeEffectDispatcher(
       };
       state.inflight.set(id, ctl);
       state.runs.add(run);
+      changed(eff.name);
       // An invoke that throws, or resolves to no result, is already this request's err here.
       const onWait = (waiting: boolean): void => {
         run.betweenAttempts = waiting;
@@ -487,11 +520,14 @@ function makeEffectDispatcher(
       // Outside runEffect's catch: this is the request's one result, and what its delivery
       // throws is the app's to report, not a second result.
       if (!state.runs.delete(run)) return undefined;
+      changed(eff.name);
       onResult(eff.name, outcome, value, input, token);
       return outcome;
     } catch (e) {
       onThrow(eff.name, e, token);
       return undefined;
+    } finally {
+      redraw();
     }
   };
 
@@ -522,6 +558,7 @@ function makeEffectDispatcher(
     for (const run of older) {
       run.ctl.abort();
       state.runs.delete(run);
+      changed(run.name);
       state.inflight.delete(run.id);
       if (run.id !== by) absorb(run.id, by);
     }
@@ -530,8 +567,15 @@ function makeEffectDispatcher(
     for (const run of older) if (run.token) release(run.token, run.name);
   };
 
+  // A cancelled request is over for the program, which its `.err` reducer hears of in a moment.
+  function* unanswered(): Generator<Unanswered> {
+    for (const run of state.runs) if (!run.ctl.signal.aborted) yield run;
+    for (const t of state.timers.values()) if (t.kind === "debounce") yield t;
+    for (const { pending } of state.queues.values()) yield* pending;
+  }
+
   const noteKey = (eff: EffectSpec, id: string): void => {
-    if (onDiagnostic && eff.policy?.kind === "latest-per-key") keysRun.add(id);
+    if (onDiagnostic && keyedPolicy(eff.policy)) keysRun.add(id);
   };
 
   const whileStopping = (run: () => void): void => {
@@ -651,6 +695,10 @@ function makeEffectDispatcher(
         });
         return;
       }
+      if (policy.kind === "skip-while-running") {
+        if (!isUnanswered(unanswered(), id)) void launch(eff, input, id);
+        return;
+      }
       if (policy.kind === "debounce") {
         // Each step leaves the timers as a later emit should find them before it can report a
         // throw, since a reducer the report runs, such as an `app.error` reducer, can emit again.
@@ -683,8 +731,12 @@ function makeEffectDispatcher(
         };
         if (stopping) run();
         else {
-          const h = setTimeout(run, policy.ms);
-          state.timers.set(eff.name, { kind: "debounce", h, id, token, run });
+          const h = setTimeout(() => {
+            run();
+            redraw();
+          }, policy.ms);
+          const { name } = eff;
+          state.timers.set(name, { kind: "debounce", h, name, id, input, token, run });
           holding(eff);
         }
         return;
@@ -697,7 +749,7 @@ function makeEffectDispatcher(
           void run();
           return;
         }
-        const entry: QueueEntry = { id, token, run };
+        const entry: QueueEntry = { name: eff.name, id, input, token, run };
         const q = state.queues.get(eff.name) ?? { tail: Promise.resolve(), pending: [] };
         q.pending.push(entry);
         holding(eff);
@@ -730,6 +782,10 @@ function makeEffectDispatcher(
         return;
       }
       void launch(eff, input, id);
+    },
+    isRunning(effect, about): boolean {
+      if (getRenderingApp() === app) shown.set(effect, true);
+      return anyRunning(app, unanswered(), effect, about);
     },
     // Ends everything first and records after: recording a cancel can commit an episode, which
     // runs the logger's `onCommit` and `onEpisode`, and nothing that does may leave an effect

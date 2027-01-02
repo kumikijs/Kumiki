@@ -40,6 +40,7 @@ import {
   unionMemberReceiver,
 } from "./members.ts";
 import { armScope, matchedType } from "./patterns.ts";
+import { asksRunning } from "./running.ts";
 import { RESERVED_SLOT_NAMES } from "./slot.ts";
 
 export const KNOWN_TOKEN_GROUPS: ReadonlySet<string> = new Set([
@@ -404,6 +405,7 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
       return sym.slots.get(e.name)?.type ?? (e.name === "route" ? refType("Route") : null);
     }
     case "FieldAccess": {
+      if (asksRunning(e, sym, ctx)) return prim("Bool", e.pos);
       const inferred = inferType(e.base, sym, ctx);
       const base = unaliasType(inferred, sym);
       if (base?.kind === "TypeRecord") {
@@ -426,6 +428,7 @@ export function inferType(e: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null 
       return step.kind === "no-place" ? (fieldAtKey(step.base, e.index)?.type ?? null) : null;
     }
     case "MethodCall": {
+      if (asksRunning(e, sym, ctx)) return prim("Bool", e.pos);
       if (e.method === "copy") return inferType(e.receiver, sym, ctx);
       if (e.method === RUN_REDUCER && ctx.runReducerScope && isBuiltinCall(e.method, sym)) {
         return runReducerState(sym, e.pos);
@@ -692,6 +695,7 @@ export function isReported(e: Expr, sym: SymbolTable, ctx: Ctx): boolean {
       return e.payload.length === 0 && inferType(e, sym, ctx) === null;
     case "FieldAccess":
     case "MethodCall": {
+      if (asksRunning(e, sym, ctx)) return false;
       const [base, member] = e.kind === "FieldAccess" ? [e.base, e.field] : [e.receiver, e.method];
       return (
         isReported(base, sym, ctx) ||

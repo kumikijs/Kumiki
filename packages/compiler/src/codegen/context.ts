@@ -69,6 +69,8 @@ export type EvalCtx = {
   owners?: Owners;
   /** Inside a reducer, the places its assignments give a value of their own. */
   written?: WrittenPlaces;
+  /** In `app.init`, whose arguments are computed as the app is made, with nothing running yet. */
+  beforeStart?: boolean;
   /** In a tile, the number of what each name in scope stands for. */
   standsFor?: ReadonlyMap<string, number>;
 };
@@ -115,6 +117,7 @@ export function childCtx(ctx: EvalCtx): EvalCtx {
   if (ctx.owners) child.owners = ctx.owners;
   if (ctx.written) child.written = ctx.written;
   if (ctx.standsFor) child.standsFor = ctx.standsFor;
+  if (ctx.beforeStart) child.beforeStart = true;
   return child;
 }
 

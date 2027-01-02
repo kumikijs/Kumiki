@@ -77,6 +77,8 @@ const CASES: Record<string, string[]> = {
       "    reducer-test bump\n        given  = {slots: {count: 0}}\n        expect = {slots: {count: <slots.«cont|count»>}}",
     ),
     inReducer('emit confirm({title: "bmp", onYes: «bmp|bump», onNo: tick})'),
+    inApp('button(text="laod", disabled=«laod|load».running)'),
+    inReducer('if «trck|track».running("a") then () else emit track("a")'),
   ],
   E0104: [
     inReducer("emit «laod|load»()"),
@@ -88,6 +90,9 @@ const CASES: Record<string, string[]> = {
     ),
     inTest(
       "    reducer-test bump\n        given  = {slots: {count: 0}}\n        expect = {effects: [«laod|load»()]}",
+    ),
+    inTest(
+      "    reducer-test bump\n        given  = {slots: {count: 0}, running: [«laod|load»()]}\n        expect = {}",
     ),
     inTest(
       '    episode-test\n        load   = "ep.jsonl"\n        mocks  = {«laod|load»: from-log}\n        expect = {}',

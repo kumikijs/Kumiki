@@ -660,6 +660,7 @@ export function mountCore(
     onDiagnostic,
     applyReducer,
     asRun,
+    render: () => render(),
     fireAppError,
   });
   const navigation =
@@ -683,6 +684,7 @@ export function mountCore(
   const seams = app as MountedApp & { _holdLeave?: HoldLeave; _closeOnDispose?: CloseOnDispose };
   seams._views = views;
   seams._rerender = render;
+  seams._running = effects?.isRunning;
   seams._dispatch = (reducerName, el, press) => {
     if (changingPage) return false;
     const r = app.reducers.find((x) => x.name === reducerName);

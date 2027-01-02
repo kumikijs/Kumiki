@@ -259,6 +259,7 @@ export type EffectSpec = {
     | { kind: "queue" }
     | { kind: "debounce"; ms: number }
     | { kind: "throttle"; ms: number }
+    | { kind: "skip-while-running" }
     | { kind: "once" };
   retry?:
     | { kind: "linear"; n: number; ms: number }
@@ -481,6 +482,7 @@ export type EffectHost = {
   ) => void;
   /** Runs `body` as one run of the app: what waits for a run to end waits for all of it. */
   asRun: (body: () => void) => void;
+  render: () => void;
   fireAppError: (
     rec: PanicRecord,
     location: string,
@@ -505,6 +507,7 @@ export type EffectRuns = {
    * the browser's storage that a policy holds back launches before them.
    */
   stop(reducers: () => void): void;
+  isRunning: NonNullable<MountedApp["_running"]>;
   dispose(): void;
 };
 
@@ -982,6 +985,8 @@ export type MountedApp = AppShape & {
   _breakpoints?: BreakpointsImpl | undefined;
   /** The app's {@link CoreParts.applyStateStyles}, likewise. */
   _applyStateStyles?: CoreParts["applyStateStyles"] | undefined;
+  /** Answers `<effect>.running`, with the input asked about in `about` if one is. Unset, none runs. */
+  _running?: ((effect: string, about: readonly unknown[]) => boolean) | undefined;
   /** The views of the mount that runs the app, those in elements out of the page included. */
   _views?: AppView[];
   _submitHeldBy: (e: Event) => readonly string[] | undefined;

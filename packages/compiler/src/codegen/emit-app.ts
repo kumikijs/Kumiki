@@ -1,7 +1,7 @@
 import type { AppDef, Expr } from "../ast.ts";
 import { renews, type StatusHandler, statusHandlersOf } from "../status-handlers.ts";
 import { cannotThrow } from "./cannot-throw.ts";
-import { type GenCtx, makeEvalCtx } from "./context.ts";
+import { type EvalCtx, type GenCtx, makeEvalCtx } from "./context.ts";
 import { effectArgJs, jsOfExpr } from "./expr.ts";
 
 /** The fields of `http` that name an effect to run before a request is sent again. */
@@ -65,7 +65,7 @@ export function emitFromInitExpr(e: Expr, gen: GenCtx): string {
   if (e.kind !== "Call") {
     throw new Error(`app.init entry is not an effect call (${e.kind})`);
   }
-  const ctx = makeEvalCtx(gen, new Set());
+  const ctx: EvalCtx = { ...makeEvalCtx(gen, new Set()), beforeStart: true };
   const effect = JSON.stringify(e.callee);
   const args = e.args.map((a) => effectArgJs(e.callee, a, ctx)).join(", ");
   // Arguments that can throw are computed where their throw is kept for the mount to report.

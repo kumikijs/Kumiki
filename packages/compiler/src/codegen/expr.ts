@@ -1,9 +1,11 @@
 import { VARIANT_TAG_FIELD } from "@kumikijs/runtime/variant-tag";
 import type { Expr, FnDef, FragmentShape, KeyKind, Pattern, Pos } from "../ast.ts";
+import { policyKey } from "../ast.ts";
 import { callsBuiltin, decodedType, qualifiedMember, RUN_REDUCER } from "../builtin-calls.ts";
-import { fieldNamesReducer } from "../capabilities.ts";
+import { BUILTIN_EFFECTS, fieldNamesReducer } from "../capabilities.ts";
 import { type ParseReading, parseQualifier, qualifierType } from "../parse-reading.ts";
 import { placeOf } from "../program-files.ts";
+import { runningRead } from "../running-read.ts";
 import { fragmentArgument } from "../stdlib-members.ts";
 import {
   addBind,
@@ -135,8 +137,23 @@ export function backToPlaceJs(e: Expr, ctx: EvalCtx, place: Place): string {
   }
 }
 
+/** `e` where it asks whether an effect is running, or null. */
+function runningJs(e: Expr, ctx: EvalCtx): string | null {
+  const read = runningRead(e);
+  if (read === null) return null;
+  const { slots, effects } = ctx.gen;
+  const { name } = read;
+  if (ctx.localBinds.has(name) || slots.some((s) => s.name === name)) return null;
+  if (!effects.some((d) => d.name === name) && !BUILTIN_EFFECTS.has(name)) return null;
+  if (ctx.beforeStart) return "false";
+  const args = read.args.map((a) => effectArgJs(name, a, ctx));
+  return `_s.running(${["App", JSON.stringify(name), ...args].join(", ")})`;
+}
+
 /** `e` as it is read, for what goes no further than the expression it is in. */
 function readJs(e: Expr, ctx: EvalCtx): string {
+  const running = runningJs(e, ctx);
+  if (running !== null) return running;
   switch (e.kind) {
     case "Num":
       return String(e.value);
@@ -827,14 +844,14 @@ export function reducerEmitJs(
 ): { binds: string; record: string } {
   const effectJson = JSON.stringify(effect);
   const argsJs = args.map((a) => effectArgJs(effect, a, ctx));
-  const policy = ctx.gen.effects.find((d) => d.name === effect)?.policy;
-  if (policy?.kind !== "PolLatestKey") {
+  const key = policyKey(ctx.gen.effects.find((d) => d.name === effect)?.policy);
+  if (key === undefined) {
     return { binds: "", record: `{ effect: ${effectJson}, args: [${argsJs.join(", ")}] }` };
   }
   const argBinds = argsJs.map((js, i) => `const __a${i} = ${js};`).join(" ");
   const argRefs = args.map((_, i) => `__a${i}`).join(", ");
   const inputRef = args[0] ? "__a0" : "null";
-  const keyJs = `${policyKeyOfJs(policy.key, ctx.gen, ctx.pendingWrites)}(${inputRef})`;
+  const keyJs = `${policyKeyOfJs(key, ctx.gen, ctx.pendingWrites)}(${inputRef})`;
   return {
     binds: `${argBinds} const __k = ${keyJs}; `,
     record: `{ effect: ${effectJson}, args: [${argRefs}], key: __k }`,

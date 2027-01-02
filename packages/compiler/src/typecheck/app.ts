@@ -174,7 +174,7 @@ function checkAppHttp(app: AppDef, sym: SymbolTable, errors: KumikiError[]): voi
     );
   }
   const fields = [http.baseUrl, http.headers, http.timeout, http.credentials];
-  const fieldCtx: Ctx = { ...pureScope([], ...fields), rootsShareNoExpression: true };
+  const fieldCtx: Ctx = { ...pureScope("request", [], ...fields), rootsShareNoExpression: true };
   if (http.headers !== undefined) declareFolds(http.headers, TEXT_MAP, sym);
   for (const e of fields) {
     if (e !== undefined) checkExpr(e, sym, errors, fieldCtx);
@@ -210,7 +210,7 @@ function checkRenewal(
     );
     return;
   }
-  const ctx: Ctx = { ...pureScope([]), capsAvailable: new Set(app.caps) };
+  const ctx: Ctx = { ...pureScope("request", []), capsAvailable: new Set(app.caps) };
   checkEmitTarget(named.name, [], sym, errors, ctx, named.pos);
 }
 

@@ -13,12 +13,13 @@ import { parseEpisodeLogText } from "../episode-log.ts";
 import { forAllGenerator, noGeneratorMessage } from "../for-all-generator.ts";
 import {
   bareNameAt,
+  type EffectList,
   eventParts,
-  expectedEffect,
   expectSection,
   givenSection,
   isSectionName,
-  NAMES_NO_EFFECT_MESSAGE,
+  listedEffect,
+  namesNoEffectMessage,
   recordFieldsAt,
   recordValueAt,
   reducersRunBy,
@@ -222,7 +223,7 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
       vars: { ${varsJs} },
       trial: (_b) => {
         ${binds}
-        ${resetLiveJs(initSlotsJs)}
+        ${startJs(t, initSlotsJs, pctx)}
         const _init = { slots: { ...App.live } };
         const _event = ${eventJs};
         return ${invariantJs};
@@ -239,7 +240,7 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
     const xs = expectSection<"reducer-test">(t, "slots");
     const xe = expectSection<"reducer-test">(t, "effects");
     const xsJs = xs ? jsOfExpr(recordValueAt(xs, "expect.slots"), ctx) : "({})";
-    const effectsJs = xe ? effectListJs(xe, ctx) : "[]";
+    const effectsJs = xe ? effectListJs("expect.effects", xe, ctx) : "[]";
     const stateJs = `{ kind: "state", slots: ${xsJs}, effects: ${effectsJs} }`;
     const leftJs = xs || xe ? `, left: ${stateJs}` : "";
     const builtJs = panic
@@ -254,7 +255,7 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
     name: ${nameJs},
     kind: "reducer-test",
     run: () => {
-      ${resetLiveJs(slotsJs)}
+      ${startJs(t, slotsJs, ctx)}
       const _el = ${elJs};
       return _s.runReducerTestFlow({ name: ${nameJs}, app: App, target: ${JSON.stringify(t.target)}, el: _el, mocks: ${mocksJs(mocks, ctx)}, expect: ${expectJs} });
     },
@@ -264,7 +265,7 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
     name: ${nameJs},
     kind: "reducer-test",
     run: () => {
-      ${resetLiveJs(slotsJs)}
+      ${startJs(t, slotsJs, ctx)}
       const _el = ${elJs};
       const _r = App.reducers.find((r) => r.name === ${JSON.stringify(t.target)});
       if (!_r) throw new Error("reducer ${t.target} not found");
@@ -294,13 +295,20 @@ export function genTest(t: TestDef, gen: GenCtx, opts: CodegenOptions): string {
     name: ${nameJs},
     kind: "tile-test",
     run: () => {
-      ${resetLiveJs(slotsJs)}
+      ${startJs(t, slotsJs, ctx)}
       const _in = ${inJs};
       ${underTestJs("_actual", `App._tilesById[${JSON.stringify(t.target)}](_in)`)}
       const _expected = ${expectedJs};
       return _s.runTileTest({ name: ${nameJs}, actual: _actual, panic: _panic, expected: _expected });
     },
   },`;
+}
+
+/** Starts a test from its `given`: the slots of `slotsJs`, and the effects of its `running`. */
+function startJs(t: TestDef, slotsJs: string, ctx: EvalCtx): string {
+  const running = recordFieldsAt(t.given, "given").find((f) => f.name === "running")?.value;
+  const emits = running ? effectListJs("given.running", running, ctx) : "[]";
+  return `${resetLiveJs(slotsJs)} _s.startRunning(App, ${emits});`;
 }
 
 /**
@@ -324,13 +332,11 @@ function underTestJs(result: string, call: string): string {
       catch (e) { if (!_s.isPanic(e)) throw e; _panic = e.message || "KumikiPanic"; }`;
 }
 
-function effectListJs(e: Expr, ctx: EvalCtx): string {
-  if (e.kind !== "ListLit") {
-    throw new Error("expect.effects must be a list of effects");
-  }
+function effectListJs(list: EffectList, e: Expr, ctx: EvalCtx): string {
+  if (e.kind !== "ListLit") throw new Error(`${list} must be a list of effects`);
   const items = e.items.map((it) => {
-    const named = expectedEffect(it);
-    if (named === undefined) throw new Error(`E0713 ${NAMES_NO_EFFECT_MESSAGE}`);
+    const named = listedEffect(it);
+    if (named === undefined) throw new Error(`E0713 ${namesNoEffectMessage(list)}`);
     const effect = JSON.stringify(named.name);
     if (named.args === undefined) return `{ effect: ${effect}, args: [], argsSpecified: false }`;
     const args = named.args.map((a) => effectArgJs(named.name, a, ctx)).join(", ");

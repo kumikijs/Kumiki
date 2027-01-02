@@ -1,9 +1,12 @@
 import { seedInitialValues } from "./core/initial.ts";
 import { namedRejections, rejectedBatchText } from "./core/refinement.ts";
+import { anyRunning, type Unanswered } from "./core/running.ts";
 import { refusedWrites } from "./core/slot-write.ts";
 import {
   type EmitSpec,
+  emitId,
   isPanic,
+  own,
   type ParsedRoute,
   panicInfo,
   type ReducerSpec,
@@ -89,6 +92,17 @@ function failureWay(e: unknown): string {
   if (e instanceof RejectedStep) return e.way;
   return isPanic(e) ? "panicked" : "threw";
 }
+
+/** Equal to no input that a program asks about. */
+const NO_INPUT = Symbol("no input");
+
+/** A test's emit of an effect of `app`, as what has had no result yet. */
+const unansweredOf =
+  ({ effects }: Pick<ReplayApp, "effects">) =>
+  (emit: { effect: string; args: unknown[] }): Unanswered =>
+    emit.args.length > 0
+      ? { name: emit.effect, id: emitId(own(effects, emit.effect), emit), input: emit.args[0] }
+      : { name: emit.effect, id: "", input: NO_INPUT };
 
 const ROUTE_ERROR = /^route\.error\((.*)\)$/;
 
@@ -304,6 +318,14 @@ export const _stdlibTest = {
       live.route = { ...(base as ParsedRoute), ...withBothQueries(seeded as Partial<ParsedRoute>) };
     }
   },
+  /** Has `emits` running as a test starts, one with no argument given for an input of its own. */
+  startRunning(
+    app: Pick<ReplayApp, "effects" | "_running">,
+    emits: readonly { effect: string; args: unknown[] }[],
+  ): void {
+    const given = emits.map(unansweredOf(app));
+    app._running = (effect, about) => anyRunning(app, given, effect, about);
+  },
   runReducerTest(input: {
     name: string;
     target: string;
@@ -368,6 +390,12 @@ export const _stdlibTest = {
       }
     };
 
+    const started = app._running;
+    app._running = (effect, about) => {
+      const mocked = queue.map((job) => ({ effect: job.effect, args: [job.input] }));
+      const unanswered = [...mocked, ...residual].map(unansweredOf(app));
+      return started?.(effect, about) === true || anyRunning(app, unanswered, effect, about);
+    };
     let ran = 0;
     // As a mounted app does, a panic takes back its own reducer's batch and nothing else: the
     // `app.error` reducers are told there and then, and the rest of the chain still runs.

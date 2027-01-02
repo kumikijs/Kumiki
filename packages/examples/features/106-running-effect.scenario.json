@@ -1,0 +1,237 @@
+{
+  "effects": {
+    "save-note": [
+      {
+        "outcome": "ok",
+        "value": {
+          "id": 3,
+          "title": "Tea"
+        },
+        "after": 100
+      },
+      {
+        "outcome": "err",
+        "value": {
+          "status": 503,
+          "message": "The server is busy.",
+          "body": {
+            "_tag": "None"
+          }
+        },
+        "after": 100
+      }
+    ],
+    "remove-note": [
+      {
+        "outcome": "ok",
+        "value": null,
+        "after": 100
+      },
+      {
+        "outcome": "ok",
+        "value": null,
+        "after": 200
+      }
+    ]
+  },
+  "steps": [
+    {
+      "label": "nothing runs yet",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Save", "Remove"],
+        "domExcludes": ["Saving…", "Removing…"]
+      }
+    },
+    {
+      "label": "a title is typed",
+      "do": {
+        "fill": "#title",
+        "value": "Tea"
+      },
+      "expect": {
+        "noErrors": true
+      }
+    },
+    {
+      "label": "saving is under way",
+      "do": {
+        "clickText": "Save"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Saving…"]
+      }
+    },
+    {
+      "label": "a second click sends nothing",
+      "do": {
+        "clickText": "Saving…"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Saving…"],
+        "state": {
+          "notes": [
+            {
+              "id": 1,
+              "title": "Buy milk"
+            },
+            {
+              "id": 2,
+              "title": "Call Ada"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "label": "one answer adds one note",
+      "do": {
+        "wait": 150
+      },
+      "expect": {
+        "noErrors": true,
+        "domExcludes": ["Saving…"],
+        "state": {
+          "notes": [
+            {
+              "id": 1,
+              "title": "Buy milk"
+            },
+            {
+              "id": 2,
+              "title": "Call Ada"
+            },
+            {
+              "id": 3,
+              "title": "Tea"
+            }
+          ],
+          "draft": ""
+        }
+      }
+    },
+    {
+      "label": "a save that fails leaves the button as it was",
+      "do": {
+        "clickText": "Save"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Saving…"]
+      }
+    },
+    {
+      "label": "and says why",
+      "do": {
+        "wait": 150
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["The server is busy."],
+        "domExcludes": ["Saving…"],
+        "state": {
+          "notes": [
+            {
+              "id": 1,
+              "title": "Buy milk"
+            },
+            {
+              "id": 2,
+              "title": "Call Ada"
+            },
+            {
+              "id": 3,
+              "title": "Tea"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "label": "one note is being removed",
+      "do": {
+        "click": "button[data-id='1']"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Removing…", "Remove"]
+      }
+    },
+    {
+      "label": "a second click on it sends nothing",
+      "do": {
+        "click": "button[data-id='1']"
+      },
+      "expect": {
+        "noErrors": true
+      }
+    },
+    {
+      "label": "two are being removed",
+      "do": {
+        "click": "button[data-id='2']"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "notes": [
+            {
+              "id": 1,
+              "title": "Buy milk"
+            },
+            {
+              "id": 2,
+              "title": "Call Ada"
+            },
+            {
+              "id": 3,
+              "title": "Tea"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "label": "the first is gone",
+      "do": {
+        "wait": 150
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Removing…"],
+        "state": {
+          "notes": [
+            {
+              "id": 2,
+              "title": "Call Ada"
+            },
+            {
+              "id": 3,
+              "title": "Tea"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "label": "and then the other",
+      "do": {
+        "wait": 150
+      },
+      "expect": {
+        "noErrors": true,
+        "domExcludes": ["Removing…"],
+        "state": {
+          "notes": [
+            {
+              "id": 3,
+              "title": "Tea"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

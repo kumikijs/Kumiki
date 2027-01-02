@@ -14,7 +14,7 @@ import type {
   TypeDef,
   TypeExpr,
 } from "./ast.ts";
-import { isTileExpr, numberLiteral } from "./ast.ts";
+import { isTileExpr, numberLiteral, policyKey } from "./ast.ts";
 import { isRecordPosition, keysNames, type RecordPosition } from "./test-sections.ts";
 
 const DUPLICATE_KINDS = {
@@ -227,7 +227,7 @@ function walkEffect(def: EffectDef, f: Finder): void {
   f.duplicates(def.duplicateClauses ?? [], "clause", "effect clause");
   walkType(def.inType, f);
   walkType(def.outType, f);
-  if (def.policy?.kind === "PolLatestKey") walkExpr(def.policy.key, f);
+  walkExpr(policyKey(def.policy), f);
   walkExpr(def.mapRequest, f);
 }
 

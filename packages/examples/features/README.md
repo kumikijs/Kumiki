@@ -137,6 +137,7 @@ The numbers run by topic, and the [playground](../../../docs/guide/playground.md
 | [103-several-values-under-one-key](./103-several-values-under-one-key.kumiki) | repeated keys in a URL, and several files sent under one field name |
 | [104-field-errors-from-a-server](./104-field-errors-from-a-server.kumiki) | the errors a server gives in JSON, each beside its field |
 | [105-headers-of-a-response](./105-headers-of-a-response.kumiki) | the headers of a response: a count of pages, and when to try again |
+| [106-running-effect](./106-running-effect.kumiki) | asking an effect whether it is running, and `policy=skip-while-running` |
 | [81-effect-cancel](./81-effect-cancel.kumiki) | cancelling a request |
 | [82-debounced-search](./82-debounced-search.kumiki) | a search that waits for the typing to pause |
 | [83-effect-policy-queue](./83-effect-policy-queue.kumiki) | `policy=queue` |

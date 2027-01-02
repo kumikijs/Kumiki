@@ -938,7 +938,7 @@ describe("a section name is one the test kind accepts", () => {
     const src = reducerTest(`{slot: {count: 41}, event: {type: ui.click, target: B}}`, EXPECT);
     expect(message(src)).toBe(
       'Unknown section "slot" in a reducer-test `given` — did you mean "slots"? ' +
-        "(accepted: slots, event, mocks)",
+        "(accepted: slots, event, mocks, running)",
     );
   });
 
@@ -953,7 +953,7 @@ describe("a section name is one the test kind accepts", () => {
   it("offers no suggestion for a name that is close to none of them", () => {
     const src = reducerTest(`{initial: {count: 41}, event: {type: ui.click, target: B}}`, EXPECT);
     expect(message(src)).toBe(
-      'Unknown section "initial" in a reducer-test `given` (accepted: slots, event, mocks)',
+      'Unknown section "initial" in a reducer-test `given` (accepted: slots, event, mocks, running)',
     );
   });
 
@@ -962,7 +962,7 @@ describe("a section name is one the test kind accepts", () => {
         given  = {initial: {}, in: "Ada"}
         expect = heading("Hi, Ada")`);
     expect(message(src)).toBe(
-      'Unknown section "initial" in a tile-test `given` (accepted: slots, in)',
+      'Unknown section "initial" in a tile-test `given` (accepted: slots, in, running)',
     );
   });
 
@@ -981,7 +981,7 @@ describe("a section name is one the test kind accepts", () => {
     const given = `{slots: {count: 0}, event: {type: ui.click, target: B}, effects: []}`;
     expect(message(reducerTest(given, EXPECT))).toBe(
       'Unknown section "effects" in a reducer-test `given` — "effects" is an `expect` section ' +
-        "(accepted: slots, event, mocks)",
+        "(accepted: slots, event, mocks, running)",
     );
   });
 

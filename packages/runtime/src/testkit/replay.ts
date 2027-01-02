@@ -11,6 +11,7 @@ import {
   type EnvRead,
   entryKey,
   KumikiPanic,
+  type MountedApp,
   type PanicCategory,
   type PanicCauseLink,
   type PanicRecord,
@@ -27,6 +28,7 @@ import {
 import { noReducerNamed, noSlotNamed } from "../dispatch-check.ts";
 import {
   CLAIMS_START_AT_EMIT,
+  DROPS_EMITS,
   handlerForStatus,
   isGatedCap,
   reducersReached,
@@ -72,6 +74,8 @@ export type ReplayApp = {
    * building a `ReplayApp` passes it on.
    */
   http: StatusHandlers | undefined;
+  /** As a mounted app's; a reducer-test sets it for the reducers it runs. */
+  _running?: MountedApp["_running"];
 };
 
 /**
@@ -394,9 +398,8 @@ function takeRecorded(emits: RecordedEmit[] | undefined, input: unknown): Record
 
 /**
  * How many more emits of each effect `ep`'s `reducer` steps name than it recorded `effect-start`
- * steps for, for an effect whose policy drops an emit without recording its `effect-start`:
- * `throttle` inside its window, and `once` for an input it has had. The program's policy decides,
- * as a log trimmed of an `effect-start` reads the same.
+ * steps for, for an effect whose policy may drop an emit without recording its `effect-start`.
+ * The program's policy decides, as a log trimmed of an `effect-start` reads the same.
  */
 function droppedEmits(app: ReplayApp, ep: EpisodeLogEntry): Map<string, number> {
   const unstarted = new Map<string, number>();
@@ -410,7 +413,7 @@ function droppedEmits(app: ReplayApp, ep: EpisodeLogEntry): Map<string, number> 
   const dropped = new Map<string, number>();
   for (const [name, n] of unstarted) {
     const policy = Object.hasOwn(app.effects, name) ? app.effects[name]?.policy : undefined;
-    if (n > 0 && (policy?.kind === "throttle" || policy?.kind === "once")) dropped.set(name, n);
+    if (n > 0 && policy && DROPS_EMITS[policy.kind]) dropped.set(name, n);
   }
   return dropped;
 }

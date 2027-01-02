@@ -196,6 +196,9 @@ Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` exp
   when the next one goes out is aborted and reaches no reducer, so `.ok` compares nothing. `latest`
   does the same without the wait, writes included. `debounce` never aborts a write; `queue` keeps
   writes in order. `kumiki spec language/effects policy` has the table.
+- **Ask an effect whether it is running** instead of keeping a slot for it:
+  `button(text="Save", disabled=save.running)`, and `remove.running(id)` for the one row that waits.
+  `policy=skip-while-running` drops a second `emit` meanwhile.
 - **A token that runs out is renewed by an effect `on-401` names** in `app.http`: the request that
   was refused waits for it and is sent again, so its `.err` needs no case for 401. `on-5xx` names
   one reducer for the failures of every request. `kumiki spec http/configuration renew`.

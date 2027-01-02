@@ -16,7 +16,7 @@ import type {
   TypeDef,
   TypeExpr,
 } from "./ast.ts";
-import { assertNever, insideQuotes, isNameAlone, isTileExpr } from "./ast.ts";
+import { assertNever, insideQuotes, isNameAlone, isTileExpr, policyKey } from "./ast.ts";
 import {
   callsBuiltin,
   QUALIFIED_CALL_NAMESPACES,
@@ -26,13 +26,14 @@ import {
   visitDecodedParts,
 } from "./builtin-calls.ts";
 import { BUILTIN_TILES, positionalIsTile, tileNamedAt } from "./builtins.ts";
-import { fieldNamesReducer } from "./capabilities.ts";
+import { BUILTIN_EFFECTS, fieldNamesReducer } from "./capabilities.ts";
 import { handedOver } from "./handed-over.ts";
+import { runningRead } from "./running-read.ts";
 import { renews, statusHandlersOf } from "./status-handlers.ts";
 import { isReservedTypeName, STDLIB_TYPES } from "./stdlib-types.ts";
 import {
   eventParts,
-  expectedEffect,
+  listedEffect,
   type RecordField,
   recordFieldsOf,
   testSections,
@@ -135,7 +136,7 @@ export function referencesIn(def: Def, index: DefIndex): Reference[] {
       const e = def as EffectDef;
       w.typeExpr(e.inType);
       w.typeExpr(e.outType);
-      if (e.policy?.kind === "PolLatestKey") w.expr(e.policy.key, new Set());
+      w.expr(policyKey(e.policy), new Set());
       if (e.mapRequest) w.expr(e.mapRequest, new Set());
       break;
     }
@@ -232,8 +233,18 @@ class Walker {
     if (layer) this.add(layer, name, pos);
   }
 
+  /** Adds the effect `e` asks about, and says whether it does ask. */
+  private asksRunning(e: Expr, locals: ReadonlySet<string>): boolean {
+    const read = runningRead(e);
+    if (read === null || locals.has(read.name) || this.index.slot.has(read.name)) return false;
+    if (!this.index.effect.has(read.name) && !BUILTIN_EFFECTS.has(read.name)) return false;
+    this.add("effect", read.name, read.pos);
+    this.effectArgs(read.name, read.args, locals);
+    return true;
+  }
+
   expr(e: Expr | undefined, locals: ReadonlySet<string>): void {
-    if (!e) return;
+    if (!e || this.asksRunning(e, locals)) return;
     switch (e.kind) {
       case "Ref":
         this.bareName(e.name, e.pos, locals);
@@ -569,6 +580,9 @@ class Walker {
         case "in":
           this.expr(value, generated);
           break;
+        case "running":
+          this.listedEffects(value, generated);
+          break;
         default:
           assertNever(section);
       }
@@ -582,7 +596,7 @@ class Walker {
           this.slotValues(value, generated);
           break;
         case "effects":
-          this.expectedEffects(value, generated);
+          this.listedEffects(value, generated);
           break;
         case "panic":
         case "no-panics":
@@ -603,10 +617,10 @@ class Walker {
     }
   }
 
-  private expectedEffects(list: Expr, locals: ReadonlySet<string>): void {
+  private listedEffects(list: Expr, locals: ReadonlySet<string>): void {
     if (list.kind !== "ListLit") return;
     for (const entry of list.items) {
-      const named = expectedEffect(entry);
+      const named = listedEffect(entry);
       if (!named) continue;
       this.add("effect", named.name, entry.pos);
       this.effectArgs(named.name, named.args ?? [], locals);

@@ -1,5 +1,6 @@
 import { unaliasType } from "../assignable.ts";
 import type { EffectDef, Expr, Pattern, ReducerDef, Statement, TypeExpr } from "../ast.ts";
+import { policyKey } from "../ast.ts";
 import {
   declaresNoInput,
   failsWithHttpError,
@@ -78,7 +79,7 @@ function reducersOfResult(eff: EffectDef, sym: SymbolTable): ReducerDef[] {
 
 /** Every part of the input of `eff` that its own clauses and the reducers of its result read. */
 function inputReads(eff: EffectDef, sym: SymbolTable): Path[] {
-  const key = eff.policy?.kind === "PolLatestKey" ? eff.policy.key : undefined;
+  const key = policyKey(eff.policy);
   const own = [eff.mapRequest, key].flatMap((e) => (e ? readsIn(e, INPUT) : []));
   const later = reducersOfResult(eff, sym).flatMap((r) => {
     const input = r.on.kind === "EffectEvent" ? r.on.binds[1]?.name : undefined;

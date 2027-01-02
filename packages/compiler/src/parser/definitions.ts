@@ -441,6 +441,7 @@ export class Parser extends AppParser {
     if (t.value === "latest") return { kind: "PolLatest" };
     if (t.value === "queue") return { kind: "PolQueue" };
     if (t.value === "once") return { kind: "PolOnce" };
+    if (t.value === "skip-while-running") return { kind: "PolSkipWhileRunning" };
     if (t.value === "latest-per-key") {
       this.eat("op", "(");
       const key = this.parseExpr();

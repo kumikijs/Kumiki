@@ -17,16 +17,17 @@ import { listing } from "../listing.ts";
 import { FILE_FIELDS } from "../stdlib-types.ts";
 import {
   bareNameAt,
+  type EffectList,
   type EventTile,
   eventParts,
-  expectedEffect,
   fitsRecordPosition,
   type GivenSection,
   givenSection,
   isRecordValue,
   isSectionName,
+  listedEffect,
   misspells,
-  NAMES_NO_EFFECT_MESSAGE,
+  namesNoEffectMessage,
   nearestSection,
   notARecordMessage,
   type RecordField,
@@ -125,7 +126,7 @@ function misplacedWildcards(t: TestDef): Map<Wildcard, WildcardMisplace> {
       case "effects":
         if (value.kind !== "ListLit") break;
         for (const it of value.items) {
-          const named = expectedEffect(it);
+          const named = listedEffect(it);
           if (it.kind === "Wildcard") place(it, "effect");
           else if (named) for (const a of named.args ?? []) compared(a);
           else within(it, "in-expression");
@@ -407,6 +408,9 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
         declareFolds(f.value, sym.tiles.get(t.target ?? "")?.in ?? null, sym);
         checkExpr(f.value, sym, errors, owned);
         break;
+      case "running":
+        checkTestEffects("given.running", f.value, sym, errors, owned);
+        break;
       default:
         assertNever(f.section);
     }
@@ -435,7 +439,7 @@ function checkTestNames(t: TestDef, sym: SymbolTable, errors: KumikiError[]): vo
           }
           break;
         case "effects":
-          checkTestEffects(f.value, sym, errors, expected);
+          checkTestEffects("expect.effects", f.value, sym, errors, expected);
           break;
         case "panic":
           checkExpr(f.value, sym, errors, expected);
@@ -1004,19 +1008,25 @@ function noResultFieldMessage(
   )} read given.event, and ${none} has a field "${name}" (${fields.join(" / ")})`;
 }
 
-/** `[persist(x), other]` — the effects a reducer-test expects to have been emitted. */
-function checkTestEffects(list: Expr, sym: SymbolTable, errors: KumikiError[], ctx: Ctx): void {
+/** `[persist(x), other]` — the effects `section` lists. */
+function checkTestEffects(
+  section: EffectList,
+  list: Expr,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
   if (list.kind !== "ListLit") {
     errors.push({
       code: "E0713",
       kind: "test-shape-invalid",
-      message: "`expect.effects` must be a list of effects",
+      message: `\`${section}\` must be a list of effects`,
       pos: list.pos,
     });
     return;
   }
   for (const item of list.items) {
-    const named = expectedEffect(item);
+    const named = listedEffect(item);
     if (named === undefined) {
       // `null` is E0235 wherever it is written, and a whole-entry wildcard is E0109 from the
       // placement walk, so neither is also this.
@@ -1025,7 +1035,7 @@ function checkTestEffects(list: Expr, sym: SymbolTable, errors: KumikiError[], c
         errors.push({
           code: "E0713",
           kind: "test-shape-invalid",
-          message: NAMES_NO_EFFECT_MESSAGE,
+          message: namesNoEffectMessage(section),
           pos: item.pos,
         });
       }

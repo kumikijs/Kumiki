@@ -659,7 +659,12 @@ export type PolicyExpr =
   | { kind: "PolQueue" }
   | { kind: "PolDebounce"; ms: number }
   | { kind: "PolThrottle"; ms: number }
+  | { kind: "PolSkipWhileRunning" }
   | { kind: "PolOnce" };
+
+/** What `policy` reads off an emit's input to tell its requests apart by, where it has one. */
+export const policyKey = (policy: PolicyExpr | undefined): Expr | undefined =>
+  policy && "key" in policy ? policy.key : undefined;
 
 export type RetryExpr =
   | { kind: "RetryNone" }
