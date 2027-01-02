@@ -107,6 +107,8 @@ A file in the directory is a program of its own, and is accepted, in these cases
 - The file has an `app`, and is the only `.kumiki` file of the directory.
 - The directory has a `package.json`.
 
+A command that [edits](../tools/editing.md) or [locks](../tools/log.md#lock) definitions does not accept the only file either, because the [edit log](../tools/log.md) and the locks are those of the directory.
+
 ## 1.1.5 Notation {#notation}
 
 This specification gives syntax in EBNF, with these symbols.

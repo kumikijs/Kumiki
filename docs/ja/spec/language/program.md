@@ -107,6 +107,8 @@ $ kumiki check app.kumiki/theme.kumiki
 - そのファイルに `app` があり、フォルダにほかの `.kumiki` ファイルが無い
 - フォルダに `package.json` がある
 
+ただし、定義を[編集](../tools/editing.md)したり[予約](../tools/log.md#lock)したりするコマンドは、フォルダに 1 つしか無いファイルも拒否します。[編集ログ](../tools/log.md)と予約は、フォルダのものを使うためです。
+
 ## 1.1.5 記法 {#notation}
 
 この仕様書は、構文を EBNF で示します。記号の意味は次のとおりです。
