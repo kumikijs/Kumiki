@@ -32,6 +32,27 @@ test("Enter sends and leaves the field empty, and Shift+Enter breaks the line", 
   await expect(page.getByText("hi", { exact: true })).toHaveCount(0);
 });
 
+test("a space that is named neither ticks a box nor presses a button", async ({ page }) => {
+  await open(
+    page,
+    `slot done  : Bool = false
+slot taken : Int  = 0
+slot sent  : Int  = 0
+reducer take on=ui.key(Box, "Space")  do= taken := taken + 1
+reducer hold on=ui.key(Send, "Space") do= taken := taken + 1
+reducer send on=ui.click(Send)        do= sent := sent + 1
+tile Box  = check(bind=done, label="Done")
+tile Send = button(text="Send")
+tile App  = column(Box, Send, text("taken " + taken.show + ", sent " + sent.show))
+app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
+`,
+  );
+  await page.getByRole("checkbox", { name: "Done" }).press("Space");
+  await page.getByRole("button", { name: "Send" }).press("Space");
+  await expect(page.getByText("taken 2, sent 0")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Done" })).not.toBeChecked();
+});
+
 test("an arrow key that moves a choice does not scroll the page, and another does", async ({
   page,
 }) => {

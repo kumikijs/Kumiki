@@ -181,7 +181,15 @@ export const inputPatcher: TilePatcher<"input"> = (el, oldNode, newNode) => {
     else clearBindDataset(inp);
     const nextValue =
       nextText(oldNode.value, newNode.value) ?? (retyped ? newNode.value : undefined);
-    if (nextValue !== undefined && !IME_COMPOSING.has(inp) && !readsSame(newNode, inp)) {
+    // The field gives the empty text for what is typed on the way to a number or a date, and does not
+    // lose that to an event of its own. Where the program wrote the value, `oldNode` has none.
+    const isItsOwn = oldNode.value !== undefined && inp.value === nextValue;
+    if (
+      nextValue !== undefined &&
+      !isItsOwn &&
+      !IME_COMPOSING.has(inp) &&
+      !readsSame(newNode, inp)
+    ) {
       showText(inp, nextValue);
     }
   }
