@@ -73,7 +73,7 @@ export function checkAgainst(
   }
 
   if (e.kind !== "IfExpr" && e.kind !== "LetIn" && e.kind !== "MatchExpr") {
-    const held = heldBeside(inferType(e, sym, ctx), d);
+    const held = heldBeside(unaliasType(inferType(e, sym, ctx), sym), d);
     if (held) {
       checkAgainst(e, held, sym, errors, ctx, options);
       return;
