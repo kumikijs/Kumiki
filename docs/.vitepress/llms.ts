@@ -40,9 +40,10 @@ export function llmsFiles(
         [`## ${text}`, "", ...listed.map((p) => `- [${p.text}](${site}/${p.page})`)].join("\n"),
       ),
     ];
+    const listed = new Set(groups.flatMap((group) => group.listed.map(({ page }) => page)));
     return [
       { path: key === "root" ? "llms.txt" : `${key}/llms.txt`, text: `${index.join("\n\n")}\n` },
-      ...new Set(groups.flatMap(({ listed }) => listed.map(({ page }) => page))),
-    ].map((file) => (typeof file === "string" ? { path: file, text: read(file) } : file));
+      ...[...listed].map((page) => ({ path: page, text: read(page) })),
+    ];
   });
 }

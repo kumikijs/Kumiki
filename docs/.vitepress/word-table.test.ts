@@ -40,13 +40,16 @@ describe("the spec's table of the words a prop takes", () => {
       problems: ["side of drawer has the words left top, and the checker takes left right"],
     },
   ])("$table", ({ rows, problems }) => {
-    expect(wordTableProblems(md(), {}, site({ "spec/stdlib/props.md": page(...rows) }), props)).toEqual(
-      problems.map((p) => `spec/stdlib/props.md: ${p}`),
-    );
+    expect(
+      wordTableProblems(md(), {}, site({ "spec/stdlib/props.md": page(...rows) }), props),
+    ).toEqual(problems.map((p) => `spec/stdlib/props.md: ${p}`));
   });
 
   it("is checked in every locale, and has to be there", () => {
-    const read = site({ "spec/stdlib/props.md": page(ALIGN, SIDE), "ja/spec/stdlib/props.md": "# None" });
+    const read = site({
+      "spec/stdlib/props.md": page(ALIGN, SIDE),
+      "ja/spec/stdlib/props.md": "# None",
+    });
     expect(wordTableProblems(md(), { root: {}, ja: {} }, read, props)).toEqual([
       "ja/spec/stdlib/props.md: no table of words between <!-- words:start --> and <!-- words:end -->",
     ]);
