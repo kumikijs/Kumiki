@@ -1,26 +1,38 @@
 {
   "vendor": "Claude",
-  "model": "opus",
+  "model": "claude-sonnet-5-6",
+  "effort": "high",
   "track": "toolchain",
-  "tarballs": {
-    "kumiki-0.4.1.tgz": "4b1e039ade97d39034147d847e1cc049401f5043a4a7bfaadc8852bb851d017d",
-    "kumikijs-cli-0.9.0.tgz": "13525d9888005181267f278fcce885e9a634605df4c2e8ac253966cd39988cb6",
-    "kumikijs-compiler-0.14.0.tgz": "1b086859055c02c55306900f8f079aec6b72a2b44a1faf5b9b3d6e48a9ae9580",
-    "kumikijs-icons-0.2.1.tgz": "50442572981ac31d8985b1344e634f4b377656ff21c426c12daaec7aa9990ad5",
-    "kumikijs-runtime-0.14.0.tgz": "96df998f1d5dc0aba5e0c10517731244120ea1b25167d605a741d3548125f723",
-    "kumikijs-vite-0.6.1.tgz": "6380ffbc3d4c83b75c91573d26d1cc23e40c44c3c0e5a8b32819cd0673d01d4f"
-  },
-  "durationMs": 223259,
+  "cli": "0.15.0",
+  "durationMs": 57046,
   "timedOut": false,
-  "exitCode": 0,
   "wrote": true,
+  "replies": 8,
+  "usage": {
+    "input": 18,
+    "write": 62454,
+    "cached": 281630,
+    "output": 7673
+  },
+  "usd": 0.2611,
   "kumikiCalls": {
-    "guide": 2,
-    "check": 1
+    "skills": 3,
+    "check": 3,
+    "smoke": 2,
+    "spec": 1,
+    "build": 1,
+    "run": 1
   },
   "commands": [
-    "cd \"<workspace>\" && ls spec && npx kumiki guide author",
-    "npx kumiki guide author",
-    "npx kumiki check app.kumiki"
+    "cat task-spec.md; echo ------; cat app.kumiki; echo -----; ls spec; wc -c spec/*",
+    "kumiki skills; kumiki skills get author",
+    "sed -n '/^tile TaskCard/,$p' app.kumiki",
+    "cat spec/language.md | head -250; grep -n '^#' spec/language.md spec/lifecycle.md spec/routing.md",
+    "sed -n 543,830p spec/language.md; sed -n 860,885p spec/language.md",
+    "mkdir -p /work/tmp; cp app.kumiki tmp/orig.kumiki; kumiki check app.kumiki; kumiki smoke app.kumiki | tail -20; kumiki spec testing | head -5; grep -n '^#' spec/testing.md | head -60",
+    "grep -n -i 'merge\\|^#### \\|^### 2.2' spec/stdlib.md | head -60",
+    "cat > tmp/edit.py <<'EOF'\np='/work/app.kumiki'\ns=open(p).read()\ndef sub(a,b,c=1):\n    global s\n    assert s.count(a)==c,(a,s.count(a))\n    s=s.replace(a,b)\n\n# 1. Blocked status\nsub('type Status = Backlog | InProgress | Review | Done\\n','type Status = Backlog | InProgress | Review | Done | Blocked\\n')\nsub('''type TagRef = {taskId: TaskId, tag: Text}\n''','''type TagRef = {taskId: TaskId, tag: Text}\n…",
+    "cat > tmp/s.json <<'EOF'\n{\"steps\":[\n {\"do\":{\"wait\":50}, \"expect\":{\"noErrors\":true,\"domIncludes\":[\"No projects\"],\"domExcludes\":[\"Show archived\"]}},\n {\"do\":{\"fill\":\"#project-name\",\"value\":\"Alpha\"}},\n {\"do\":{\"clickText\":\"Create project\"}, \"expect\":{\"noErrors\":true,\"domIncludes\":[\"Alpha\",\"New task\"]}},\n {\"do\":{\"clickText\":\"+ New task\"}},\n {\"do\":{\"fill\":\"#task-title\",\"value\":\"Parent task\"}},\n {\"do\":{\"c…",
+    "diff tmp/orig.kumiki app.kumiki | diffstat 2>/dev/null; diff tmp/orig.kumiki app.kumiki | grep -c '^[<>]'; kumiki check app.kumiki; rm -rf tmp; ls"
   ]
 }

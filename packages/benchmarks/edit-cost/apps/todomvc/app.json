@@ -1,0 +1,11 @@
+{
+  "title": "a to-do list",
+  "kumiki": "kumiki/app.kumiki",
+  "acceptance": "acceptance",
+  "requests": [
+    { "file": "1-priority.md", "criteria": ["1-"] },
+    { "file": "2-length-limit.md", "criteria": ["2-"] },
+    { "file": "3-archive.md", "criteria": ["3-"] },
+    { "file": "4-dark-theme.md", "criteria": ["4-"] }
+  ]
+}

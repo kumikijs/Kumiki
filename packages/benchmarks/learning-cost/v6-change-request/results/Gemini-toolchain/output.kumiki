@@ -17,7 +17,7 @@ type StatusOption = {label: Text, value: Status}
 type PriorityOption = {label: Text, value: Priority}
 type BoardCol = {projectId: ProjectId, status: Status}
 type TagRef = {taskId: TaskId, tag: Text}
-type DeletedTasks = {projectId: ProjectId, tasks: Map(TaskId, Task), comments: Map(CommentId, Comment)}
+type DeletedSnapshot = {projectId: ProjectId, tasks: Map(TaskId, Task), comments: Map(CommentId, Comment)}
 
 slot projects : Map(ProjectId, Project) = {}
 slot tasks : Map(TaskId, Task) = {}
@@ -31,8 +31,8 @@ slot commentDraft : Text = ""
 slot tagDraft : Text = ""
 slot ready : Bool = false
 slot storageError : Option(Text) = None
-slot lastDeleted : Option(DeletedTasks) = None
 slot showArchived : Bool = false
+slot lastDeleted : Option(DeletedSnapshot) = None
 
 effect saveProjects
     cap=storage.write
@@ -303,15 +303,10 @@ fn colorOptions() -> List(TextOption)
 
 fn emptyFilter() -> FilterState = {status: None, priority: None, assignee: "", search: ""}
 
-fn hasUndoFor(snap: Option(DeletedTasks), projectId: ProjectId) -> Bool
+fn hasUndoFor(snap: Option(DeletedSnapshot), projectId: ProjectId) -> Bool
    = match snap with
        | Some(s) -> s.projectId == projectId
        | None -> false
-
-fn clearDeletedFor(snap: Option(DeletedTasks), projectId: ProjectId) -> Option(DeletedTasks)
-   = match snap with
-       | Some(s) -> if s.projectId == projectId then None else Some(s)
-       | None -> None
 
 reducer loadAll
     on=app.start
@@ -385,10 +380,6 @@ reducer unarchiveProject
         if archivedProjects(projects).is-empty then showArchived := false
         emit saveProjects(projects)
 
-reducer toggleShowArchived
-    on=ui.click(ToggleArchivedBtn)
-    do= showArchived := !showArchived
-
 reducer deleteProject
     on=ui.click(DeleteProjectBtn)
     do= let pid = $el.projectId
@@ -396,10 +387,14 @@ reducer deleteProject
         tasks := tasks.filter($2.projectId != pid)
         comments := comments.filter(tasks.has($2.taskId))
         if archivedProjects(projects).is-empty then showArchived := false
-        lastDeleted := clearDeletedFor(lastDeleted, pid)
+        if hasUndoFor(lastDeleted, pid) then lastDeleted := None
         emit saveProjects(projects)
         emit saveTasks(tasks)
         emit saveComments(comments)
+
+reducer toggleShowArchived
+    on=ui.click(ShowArchivedBtn)
+    do= showArchived := not showArchived
 
 reducer createTask
     on=ui.submit(NewTaskForm)
@@ -518,11 +513,11 @@ reducer deleteTask
     do= match routeTaskId(route) with
           | Some(tid) -> {
               let pid = tasks[tid].projectId
-              let removedTasks = tasks.filter($1 == tid || $2.parentTaskId == Some(tid))
-              let removedComments = comments.filter(removedTasks.has($2.taskId))
-              lastDeleted := Some({projectId: pid, tasks: removedTasks, comments: removedComments})
-              tasks := tasks.filter($1 != tid && $2.parentTaskId != Some(tid))
-              comments := comments.filter(tasks.has($2.taskId))
+              let deletedTasks = tasks.filter($1 == tid || $2.parentTaskId == Some(tid))
+              let deletedComments = comments.filter(deletedTasks.has($2.taskId))
+              lastDeleted := Some({projectId: pid, tasks: deletedTasks, comments: deletedComments})
+              tasks := tasks.filter(not deletedTasks.has($1))
+              comments := comments.filter(not deletedTasks.has($2.taskId))
               emit saveTasks(tasks)
               emit saveComments(comments)
               emit navigate({path: "/projects/{id}", params: {"id": pid.show}})
@@ -643,18 +638,16 @@ tile ProjectList = column(
     grid(
       for pid in activeProjects(projects) ProjectCard(pid) {key: pid.show}
     ) {cols: {base: 1, md: 2, lg: 3}, gap: "md"},
-    when(archivedProjects(projects).length > 0, row(ToggleArchivedBtn) {align: "center"}),
-    when(showArchived && archivedProjects(projects).length > 0, ArchivedSection)
+    when(archivedProjects(projects).length > 0, row(ShowArchivedBtn) {justify: "start"}),
+    when(showArchived && archivedProjects(projects).length > 0, column(
+      heading("Archived") {level: 3},
+      grid(
+        for pid in archivedProjects(projects) ProjectCard(pid) {key: pid.show}
+      ) {cols: {base: 1, md: 2, lg: 3}, gap: "md"}
+    ) {gap: "md"})
   ) {gap: "md"}
 
-tile ToggleArchivedBtn = button(text=if showArchived then "Hide archived" else "Show archived") {variant: "ghost"}
-
-tile ArchivedSection = column(
-    heading("Archived") {level: 3},
-    grid(
-      for pid in archivedProjects(projects) ProjectCard(pid) {key: pid.show}
-    ) {cols: {base: 1, md: 2, lg: 3}, gap: "md"}
-  ) {gap: "md"}
+tile ShowArchivedBtn = button(text=if showArchived then "Hide archived" else "Show archived") {variant: "ghost"}
 
 tile ProjectCard in=ProjectId = card(
     row(
@@ -689,8 +682,16 @@ tile ProjectPageBody = match currentProject(route, projects) with
     | Some(p) -> ProjectView(p)
     | None -> MissingView
 
+tile UndoDeleteBtn = button(text="Undo") {variant: "ghost"}
+
+tile DeletedNotice = row(
+    text("Task deleted"),
+    UndoDeleteBtn
+  ) {justify: "between", align: "center", pad: "sm", bg: "surface", radius: "md", gap: "sm"}
+
 tile ProjectView in=Project = column(
     link("< All projects", to="/") {size: "sm"},
+    when(hasUndoFor(lastDeleted, $1.id), DeletedNotice),
     row(
       column(
         row(
@@ -705,18 +706,10 @@ tile ProjectView in=Project = column(
         link("+ New task", to=newTaskPath($1.id)) {bg: "primary", color: "accentText", pad-x: "md", pad-y: "xs", radius: "md"}
       ) {gap: "sm", align: "center"}
     ) {justify: "between", align: "center", wrap: true, gap: "md"},
-    when(hasUndoFor(lastDeleted, $1.id), UndoBanner),
     FilterBar,
     text(filteredTasks(tasks, $1.id, filter).length.show + " of " + tasksForProject(tasks, $1.id).length.show + " tasks shown") {size: "sm", color: "muted"},
     if viewMode == BoardView then TaskBoardView($1.id) else TaskListView($1.id)
   ) {gap: "md", pad: "lg"}
-
-tile UndoBanner = row(
-    text("Task deleted"),
-    UndoDeleteBtn
-  ) {justify: "between", align: "center", pad: "sm", bg: "surface", radius: "md", gap: "sm"}
-
-tile UndoDeleteBtn = button(text="Undo") {variant: "ghost"}
 
 tile ViewToggleBtn = button(text=if viewMode == ListView then "Board view" else "List view") {variant: "ghost"}
 

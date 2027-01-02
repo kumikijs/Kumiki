@@ -1,0 +1,76 @@
+{
+  "effects": {
+    "loadTodos": [
+      {
+        "outcome": "ok",
+        "value": {
+          "_tag": "None"
+        }
+      }
+    ]
+  },
+  "defaultEffect": {
+    "outcome": "ok",
+    "value": {
+      "_tag": "None"
+    }
+  },
+  "steps": [
+    {
+      "do": {
+        "fill": "input[type='text']",
+        "value": "walk dog"
+      }
+    },
+    {
+      "do": {
+        "clickText": "Add"
+      }
+    },
+    {
+      "do": {
+        "fill": "input[type='text']",
+        "value": "buy milk"
+      }
+    },
+    {
+      "do": {
+        "clickText": "Add"
+      }
+    },
+    {
+      "do": {
+        "click": "input[type='checkbox']"
+      }
+    },
+    {
+      "label": "Active leaves out the done one, the newest",
+      "do": {
+        "clickText": "Active"
+      },
+      "expect": {
+        "domIncludes": ["walk dog"],
+        "domExcludes": ["buy milk"]
+      }
+    },
+    {
+      "label": "Done lists it alone",
+      "do": {
+        "clickText": "Done"
+      },
+      "expect": {
+        "domIncludes": ["buy milk"],
+        "domExcludes": ["walk dog"]
+      }
+    },
+    {
+      "label": "All lists both",
+      "do": {
+        "clickText": "All"
+      },
+      "expect": {
+        "domIncludes": ["buy milk", "walk dog"]
+      }
+    }
+  ]
+}

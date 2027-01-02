@@ -91,6 +91,9 @@ function definitionsOf(text: string): Definition[] {
 
 /** The diagnostics of `part` in the program it makes with the definitions `before` and `after` it. */
 function diagnosePart(part: string, before: Definition[], after: Definition[]): KumikiError[] {
+  // What a part leaves open is reported at the token after it, which in the program is another's.
+  const unfinished = diagnose(part, {}).filter((d) => d.code === "E0000");
+  if (unfinished.length > 0) return unfinished;
   const program = new Map<string, string>();
   for (const { id, text } of before) program.set(id, text);
   for (const { id, text } of after) {

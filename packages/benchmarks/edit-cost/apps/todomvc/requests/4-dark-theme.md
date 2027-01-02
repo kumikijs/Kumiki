@@ -1,0 +1,1 @@
+Add a dark theme. A button in the footer switches between the two: it reads `Dark theme` while the light theme is on, which is how the app starts, and `Light theme` while the dark one is on. The dark colors are bg `#0a0a0a`, fg `#fafafa`, muted `#777`, primary `#3a9efd`, surface `#1a1a1a`, border `#2a2a2a` and danger `#f06b6b`; everything else about the theme stays the same.

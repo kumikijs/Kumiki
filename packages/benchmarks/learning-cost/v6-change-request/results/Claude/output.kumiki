@@ -2,7 +2,7 @@ type ProjectId = nominal Text where uuid
 type TaskId = nominal Text where uuid
 type CommentId = nominal Text where uuid
 
-type Status = Backlog | InProgress | Review | Done | Blocked
+type Status = Backlog | InProgress | Blocked | Review | Done
 type Priority = Low | Med | High | Critical
 type ViewMode = ListView | BoardView
 type DueStatus = Overdue | Today | Soon | Upcoming | NoDue
@@ -17,7 +17,7 @@ type StatusOption = {label: Text, value: Status}
 type PriorityOption = {label: Text, value: Priority}
 type BoardCol = {projectId: ProjectId, status: Status}
 type TagRef = {taskId: TaskId, tag: Text}
-type DeletedTasks = {projectId: ProjectId, tasks: Map(TaskId, Task), comments: Map(CommentId, Comment)}
+type Deletion = {projectId: ProjectId, tasks: Map(TaskId, Task), comments: Map(CommentId, Comment)}
 
 slot projects : Map(ProjectId, Project) = {}
 slot tasks : Map(TaskId, Task) = {}
@@ -31,7 +31,7 @@ slot commentDraft : Text = ""
 slot tagDraft : Text = ""
 slot ready : Bool = false
 slot storageError : Option(Text) = None
-slot lastDeleted : Option(DeletedTasks) = None
+slot lastDeleted : Option(Deletion) = None
 slot showArchived : Bool = false
 
 effect saveProjects
@@ -123,17 +123,17 @@ fn statusLabel(s: Status) -> Text
    = match s with
        | Backlog -> "Backlog"
        | InProgress -> "In Progress"
+       | Blocked -> "Blocked"
        | Review -> "Review"
        | Done -> "Done"
-       | Blocked -> "Blocked"
 
 fn statusColor(s: Status) -> Text
    = match s with
        | Backlog -> "muted"
        | InProgress -> "primary"
+       | Blocked -> "danger"
        | Review -> "warning"
        | Done -> "success"
-       | Blocked -> "danger"
 
 fn priorityLabel(p: Priority) -> Text
    = match p with
@@ -153,14 +153,9 @@ fn nextStatus(s: Status) -> Status
    = match s with
        | Backlog -> InProgress
        | InProgress -> Review
+       | Blocked -> InProgress
        | Review -> Done
        | Done -> Done
-       | Blocked -> InProgress
-
-fn undoAvailable(ld: Option(DeletedTasks), projectId: ProjectId) -> Bool
-   = match ld with
-       | Some(d) -> d.projectId == projectId
-       | None -> false
 
 fn formatDate(t: Time) -> Text = t.format("yyyy-MM-dd")
 
@@ -255,7 +250,7 @@ fn priorityKey(p: Option(Priority)) -> Text
        | None -> "all"
 
 fn statusFromKey(k: Text) -> Option(Status)
-   = if k == "Backlog" then Some(Backlog) else if k == "InProgress" then Some(InProgress) else if k == "Review" then Some(Review) else if k == "Done" then Some(Done) else if k == "Blocked" then Some(Blocked) else None
+   = if k == "Backlog" then Some(Backlog) else if k == "InProgress" then Some(InProgress) else if k == "Blocked" then Some(Blocked) else if k == "Review" then Some(Review) else if k == "Done" then Some(Done) else None
 
 fn priorityFromKey(k: Text) -> Option(Priority)
    = if k == "Low" then Some(Low) else if k == "Med" then Some(Med) else if k == "High" then Some(High) else if k == "Critical" then Some(Critical) else None
@@ -265,9 +260,9 @@ fn statusFilterOptions() -> List(TextOption)
        {label: "All", value: "all"},
        {label: "Backlog", value: "Backlog"},
        {label: "In Progress", value: "InProgress"},
+       {label: "Blocked", value: "Blocked"},
        {label: "Review", value: "Review"},
-       {label: "Done", value: "Done"},
-       {label: "Blocked", value: "Blocked"}
+       {label: "Done", value: "Done"}
      ]
 
 fn priorityFilterOptions() -> List(TextOption)
@@ -283,9 +278,9 @@ fn statusOptions() -> List(StatusOption)
    = [
        {label: "Backlog", value: Backlog},
        {label: "In Progress", value: InProgress},
+       {label: "Blocked", value: Blocked},
        {label: "Review", value: Review},
-       {label: "Done", value: Done},
-       {label: "Blocked", value: Blocked}
+       {label: "Done", value: Done}
      ]
 
 fn priorityOptions() -> List(PriorityOption)
@@ -305,6 +300,11 @@ fn colorOptions() -> List(TextOption)
        {label: "Sky", value: "#0ea5e9"},
        {label: "Slate", value: "#64748b"}
      ]
+
+fn canUndo(d: Option(Deletion), projectId: ProjectId) -> Bool
+   = match d with
+       | Some(x) -> x.projectId == projectId
+       | None -> false
 
 fn emptyFilter() -> FilterState = {status: None, priority: None, assignee: "", search: ""}
 
@@ -379,13 +379,19 @@ reducer unarchiveProject
     do= projects[$el.projectId].archived := false
         emit saveProjects(projects)
 
+reducer toggleShowArchived
+    on=ui.click(ShowArchivedBtn)
+    do= showArchived := !showArchived
+
 reducer deleteProject
     on=ui.click(DeleteProjectBtn)
     do= let pid = $el.projectId
         projects := projects.remove(pid)
         tasks := tasks.filter($2.projectId != pid)
         comments := comments.filter(tasks.has($2.taskId))
-        lastDeleted := None
+        if canUndo(lastDeleted, pid) then {
+            lastDeleted := None
+        }
         emit saveProjects(projects)
         emit saveTasks(tasks)
         emit saveComments(comments)
@@ -511,14 +517,14 @@ reducer deleteTask
               let removedComments = comments.filter(removedTasks.has($2.taskId))
               lastDeleted := Some({projectId: pid, tasks: removedTasks, comments: removedComments})
               tasks := tasks.filter($1 != tid && $2.parentTaskId != Some(tid))
-              comments := comments.filter(removedTasks.has($2.taskId) == false)
+              comments := comments.filter(tasks.has($2.taskId))
               emit saveTasks(tasks)
               emit saveComments(comments)
               emit navigate({path: "/projects/{id}", params: {"id": pid.show}})
             }
           | None -> ()
 
-reducer undoDeleteTask
+reducer undoDelete
     on=ui.click(UndoBtn)
     do= match lastDeleted with
           | Some(d) -> {
@@ -529,10 +535,6 @@ reducer undoDeleteTask
               emit saveComments(comments)
             }
           | None -> ()
-
-reducer toggleShowArchived
-    on=ui.click(ShowArchivedBtn)
-    do= showArchived := showArchived == false
 
 reducer moveTaskStatus
     on=ui.click(MoveBtn)
@@ -636,14 +638,18 @@ tile ProjectList = column(
     grid(
       for pid in activeProjects(projects) ProjectCard(pid) {key: pid.show}
     ) {cols: {base: 1, md: 2, lg: 3}, gap: "md"},
-    when(archivedProjects(projects).length > 0, ShowArchivedBtn),
-    when(showArchived && archivedProjects(projects).length > 0, heading("Archived") {level: 3}),
-    when(showArchived, grid(
-      for pid in archivedProjects(projects) ProjectCard(pid) {key: pid.show}
-    ) {cols: {base: 1, md: 2, lg: 3}, gap: "md"})
+    when(archivedProjects(projects).length > 0, row(ShowArchivedBtn)),
+    when(showArchived && archivedProjects(projects).length > 0, ArchivedList)
   ) {gap: "md"}
 
 tile ShowArchivedBtn = button(text=if showArchived then "Hide archived" else "Show archived") {variant: "ghost"}
+
+tile ArchivedList = column(
+    heading("Archived") {level: 3},
+    grid(
+      for pid in archivedProjects(projects) ProjectCard(pid) {key: pid.show}
+    ) {cols: {base: 1, md: 2, lg: 3}, gap: "md"}
+  ) {gap: "md"}
 
 tile ProjectCard in=ProjectId = card(
     row(
@@ -694,20 +700,20 @@ tile ProjectView in=Project = column(
         link("+ New task", to=newTaskPath($1.id)) {bg: "primary", color: "accentText", pad-x: "md", pad-y: "xs", radius: "md"}
       ) {gap: "sm", align: "center"}
     ) {justify: "between", align: "center", wrap: true, gap: "md"},
-    when(undoAvailable(lastDeleted, $1.id), UndoNotice),
+    when(canUndo(lastDeleted, $1.id), UndoNotice),
     FilterBar,
     text(filteredTasks(tasks, $1.id, filter).length.show + " of " + tasksForProject(tasks, $1.id).length.show + " tasks shown") {size: "sm", color: "muted"},
     if viewMode == BoardView then TaskBoardView($1.id) else TaskListView($1.id)
   ) {gap: "md", pad: "lg"}
 
 tile UndoNotice = row(
-    text("Task deleted") {weight: "bold"},
+    text("Task deleted"),
     UndoBtn
   ) {gap: "sm", align: "center", pad: "sm", bg: "surface", radius: "md"}
 
 tile UndoBtn = button(text="Undo") {variant: "ghost"}
 
-tile ViewToggleBtn =button(text=if viewMode == ListView then "Board view" else "List view") {variant: "ghost"}
+tile ViewToggleBtn = button(text=if viewMode == ListView then "Board view" else "List view") {variant: "ghost"}
 
 tile FilterBar = row(
     StatusFilterSelect,
@@ -749,9 +755,9 @@ tile TaskCard in=TaskId = card(
 tile TaskBoardView in=ProjectId = grid(
     BoardColumn({projectId: $1, status: Backlog}),
     BoardColumn({projectId: $1, status: InProgress}),
+    BoardColumn({projectId: $1, status: Blocked}),
     BoardColumn({projectId: $1, status: Review}),
-    BoardColumn({projectId: $1, status: Done}),
-    BoardColumn({projectId: $1, status: Blocked})
+    BoardColumn({projectId: $1, status: Done})
   ) {cols: {base: 1, md: 2, lg: 5}, gap: "md"}
 
 tile BoardColumn in=BoardCol = column(
