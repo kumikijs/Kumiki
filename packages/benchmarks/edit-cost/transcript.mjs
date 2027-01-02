@@ -36,3 +36,34 @@ export const editsOf = (command) => ({
   cli: CLI_EDIT.test(command),
   whole: WHOLE_FILE.test(command),
 });
+
+/**
+ * How a session ended, with what is recorded of each request it was `asked`, `{ name, criteria }`.
+ * One stopped at the reply limit counts, and misses every criterion of the requests it did not
+ * reach. One that broke off on the way, for a lost connection say, tells nothing of the agent.
+ */
+export function endOf(requests, asked) {
+  const stopped = requests.at(-1)?.stopped === true;
+  const rest = asked.slice(requests.length);
+  if (requests.some((r) => r.total === undefined) || (rest.length > 0 && !stopped)) {
+    return { end: "broke off", requests };
+  }
+  const missed = rest.map(({ name, criteria }) => ({
+    ...emptyRequest(name),
+    passed: 0,
+    total: criteria.length,
+    failed: criteria,
+  }));
+  return { end: stopped ? "stopped" : "done", requests: [...requests, ...missed] };
+}
+
+/** What is recorded of a request before its first reply. */
+export const emptyRequest = (name) => ({
+  name,
+  usage: { input: 0, write: 0, cached: 0, output: 0 },
+  usd: 0,
+  replies: 0,
+  printed: { docs: 0, program: 0, tools: 0 },
+  reading: { docs: 0, program: 0, tools: 0 },
+  edits: { cli: 0, whole: 0 },
+});

@@ -107,6 +107,7 @@ What to know before reading the numbers:
 - **Kumiki's documentation is read anew in every session**, since no model knows the language; React's is in the training data.
 - **The project board's React side was written for this benchmark** after the Kumiki one, against the same acceptance scenarios.
 - **Three runs per cell** show the spread, not a rate.
+- **Every session that ended counts.** One stopped at the limit of 60 replies for a request misses the criteria of the requests it did not reach. Only a session that broke off, for a lost connection say, is left out, and `attempt` in `results.json` says when a session was run again. In the recorded take none was stopped. Seven Gemini sessions that broke off at its per-minute quota were run again before `attempt` was recorded, and the two with `attempt: 2` were run again because their sandbox had no `/dev/fd`.
 
 ## Bundle size (what each example ships)
 

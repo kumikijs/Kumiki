@@ -7,15 +7,14 @@
 // tokens, their price, the criteria met, and what the commands printed and did.
 
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { encode } from "gpt-tokenizer/encoding/o200k_base";
 import { costOf, MODELS } from "../agent/models.mjs";
 import { readApp } from "./app.mjs";
-import { byOrigin, editsOf } from "./transcript.mjs";
+import { byOrigin, editsOf, emptyRequest, endOf } from "./transcript.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const repo = resolve(here, "..", "..", "..");
 const RESULTS = join(here, "results.json");
 
 const textOf = (dir) =>
@@ -24,18 +23,20 @@ const textOf = (dir) =>
     .map((e) => readFileSync(join(e.parentPath, e.name), "utf8"))
     .join("\n");
 
-const DOCS = [join(repo, "docs", "spec"), join(repo, "packages", "cli", "src", "skills")]
-  .map(textOf)
-  .join("\n");
+/** The documentation the agents had: the spec and the skills in the CLI they ran. */
+const docsIn = (tools) =>
+  ["spec", "skills"]
+    .map((d) => textOf(join(tools, "kumiki", "node_modules", "@kumikijs", "cli", "dist", d)))
+    .join("\n");
 
 const rounded = (n) => Number(n.toFixed(5));
 
-function readSession(path) {
+function readSession(path, docs) {
   const [head, ...lines] = readFileSync(path, "utf8")
     .trim()
     .split("\n")
     .map((l) => JSON.parse(l));
-  const { app, setup, model, run } = head;
+  const { app, setup, model, run, attempt = 1 } = head;
   const source = readApp(app)[setup.split("-")[0]];
   // What the agent writes joins the program, so reading its own change back counts as that.
   let program = source.endsWith(".kumiki") ? readFileSync(source, "utf8") : textOf(source);
@@ -44,17 +45,7 @@ function readSession(path) {
   const price = MODELS[model];
   let later = lines.filter((l) => l.reply).length;
   for (const line of lines) {
-    if (line.request) {
-      requests.push({
-        name: line.request,
-        usage: { input: 0, write: 0, cached: 0, output: 0 },
-        usd: 0,
-        replies: 0,
-        printed: { docs: 0, program: 0, tools: 0 },
-        reading: { docs: 0, program: 0, tools: 0 },
-        edits: { cli: 0, whole: 0 },
-      });
-    }
+    if (line.request) requests.push(emptyRequest(line.request));
     const request = requests.at(-1);
     if (line.reply) {
       later--;
@@ -66,7 +57,7 @@ function readSession(path) {
         for (const kind of Object.keys(edits)) if (edits[kind]) request.edits[kind]++;
         program += `\n${command}`;
         for (const [origin, text] of Object.entries(
-          byOrigin(line.results[i].output, DOCS, program),
+          byOrigin(line.results[i].output, docs, program),
         )) {
           const tokens = encode(text).length;
           request.printed[origin] += tokens;
@@ -75,32 +66,45 @@ function readSession(path) {
       }
     }
     if (line.scored) {
-      const { passed, total, failed } = line;
-      Object.assign(request, { passed, total, failed: Object.keys(failed) });
+      const { passed, total, failed, stopped } = line;
+      Object.assign(
+        request,
+        { passed, total, failed: Object.keys(failed) },
+        stopped && { stopped },
+      );
     }
   }
   for (const r of requests) {
     r.usd = rounded(costOf(model, r.usage));
     for (const origin of Object.keys(r.reading)) r.reading[origin] = rounded(r.reading[origin]);
   }
-  return { app, setup, model, run, requests };
+  const { criteriaAfter, requests: changes } = readApp(app);
+  const asked = changes.map(({ name }, i) => ({
+    name,
+    criteria: criteriaAfter(i + 1).map((c) => c.name),
+  }));
+  return { app, setup, model, run, attempt, ...endOf(requests, asked) };
 }
 
 const [transcripts] = process.argv.slice(2);
 if (transcripts) {
+  if (!process.env.BENCHMARK_TOOLS) {
+    console.error(
+      "Set $BENCHMARK_TOOLS to the directory the sessions' toolchains are installed in",
+    );
+    process.exit(2);
+  }
+  const docs = docsIn(process.env.BENCHMARK_TOOLS);
   const sessions = readdirSync(transcripts)
     .filter((f) => f.endsWith(".jsonl"))
     .sort()
-    .map((f) => readSession(join(transcripts, f)));
-  const cut = sessions.filter(({ app, requests }) => {
-    const asked = readApp(app).requests.length;
-    return requests.length < asked || requests.some((r) => r.total === undefined);
-  });
-  for (const { app, setup, model, run } of cut) {
-    console.error(`left out, cut short: ${app} ${setup} ${model} ${run}`);
+    .map((f) => readSession(join(transcripts, f), docs));
+  const brokeOff = sessions.filter((s) => s.end === "broke off");
+  for (const { app, setup, model, run } of brokeOff) {
+    console.error(`left out, broke off: ${app} ${setup} ${model} ${run}`);
   }
-  const whole = sessions.filter((s) => !cut.includes(s));
-  writeFileSync(RESULTS, `${JSON.stringify(whole, null, 2)}\n`);
+  const ended = sessions.filter((s) => !brokeOff.includes(s));
+  writeFileSync(RESULTS, `${JSON.stringify(ended, null, 2)}\n`);
 }
 
 const sessions = JSON.parse(readFileSync(RESULTS, "utf8"));
@@ -136,6 +140,7 @@ console.log(
       "Model",
       "Setup",
       "Runs",
+      "Stopped",
       "New input",
       "Cached input",
       "Output",
@@ -148,6 +153,7 @@ console.log(
       const usd = runs.map((s) => total(s, (r) => r.usd));
       return [
         runs.length,
+        runs.filter((s) => s.end === "stopped").length,
         count(meanOf(runs, (r) => r.usage.input + r.usage.write)),
         count(meanOf(runs, (r) => r.usage.cached)),
         count(meanOf(runs, (r) => r.usage.output)),

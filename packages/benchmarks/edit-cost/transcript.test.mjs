@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byOrigin, editsOf } from "./transcript.mjs";
+import { byOrigin, editsOf, emptyRequest, endOf } from "./transcript.mjs";
 
 describe("editsOf", () => {
   const nothing = { cli: false, whole: false };
@@ -40,5 +40,34 @@ describe("byOrigin", () => {
     expect(byOrigin("slot draft : Text = nothing\n}", docs, program).program).toBe(
       "slot draft : Text = nothing\n}\n",
     );
+  });
+});
+
+describe("endOf", () => {
+  const asked = [
+    { name: "first", criteria: ["a"] },
+    { name: "second", criteria: ["a", "b"] },
+  ];
+  const first = { name: "first", usd: 0.1, passed: 1, total: 1, failed: [] };
+  const second = { name: "second", usd: 0.1, passed: 2, total: 2, failed: [] };
+
+  it("takes a session with every request scored as it is", () => {
+    expect(endOf([first, second], asked)).toEqual({ end: "done", requests: [first, second] });
+  });
+
+  it("counts what a session stopped at the limit did not reach as missed", () => {
+    const limit = { ...first, stopped: true };
+    expect(endOf([limit], asked)).toEqual({
+      end: "stopped",
+      requests: [limit, { ...emptyRequest("second"), passed: 0, total: 2, failed: ["a", "b"] }],
+    });
+  });
+
+  it.each([
+    ["between requests", [first]],
+    ["before a score", [first, { name: "second", usd: 0.1 }]],
+    ["before its first request", []],
+  ])("tells a session that broke off %s apart", (_, requests) => {
+    expect(endOf(requests, asked).end).toBe("broke off");
   });
 });

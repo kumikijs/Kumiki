@@ -127,9 +127,9 @@ What one session costs, as the mean of three runs at list price:
 | App and requests | Model | React | React + tests | Kumiki | Kumiki + CLI edits |
 |---|---|---:|---:|---:|---:|
 | TodoMVC, 4 requests | Claude Sonnet 5.6 | $0.09 | $0.09 | $0.25 | $0.23 |
-| | GPT-6.2 Sol | $0.07 | $0.10 | $0.27 | $0.34 |
+| | GPT-6.2 Sol | $0.07 | $0.10 | $0.27 | $0.31 |
 | | Gemini 4 Hydrogen | $0.26 | $0.34 | $0.54 | $0.68 |
-| | **Mean of the models** | **$0.14** | **$0.18** | **$0.35** | **$0.42** |
+| | **Mean of the models** | **$0.14** | **$0.18** | **$0.35** | **$0.41** |
 | Project board, 3 requests | Claude Sonnet 5.6 | $0.10 | $0.14 | $0.22 | $0.24 |
 | | GPT-6.2 Sol | $0.09 | $0.12 | $0.29 | $0.31 |
 | | Gemini 4 Hydrogen | $0.26 | $0.25 | $0.49 | $0.55 |
@@ -144,7 +144,7 @@ Where the tokens go, averaged over the models:
 | TodoMVC | React | $0.14 | 15.2 | 9,407 | 15 | 6,090 | 2,001 | 36/36 |
 | | React + tests | $0.18 | 17.0 | 12,418 | 15 | 5,797 | 2,353 | 36/36 |
 | | Kumiki | $0.35 | 25.6 | 13,305 | 34,207 | 3,909 | 6,682 | 36/36 |
-| | Kumiki + CLI edits | $0.42 | 33.9 | 14,505 | 34,957 | 2,527 | 6,264 | 36/36 |
+| | Kumiki + CLI edits | $0.41 | 33.3 | 14,475 | 32,926 | 2,463 | 6,489 | 36/36 |
 | Project board | React | $0.15 | 15.9 | 8,210 | 14 | 11,329 | 1,603 | 27/27 |
 | | React + tests | $0.17 | 15.6 | 9,485 | 16 | 12,506 | 2,183 | 27/27 |
 | | Kumiki | $0.34 | 22.7 | 13,513 | 19,020 | 14,720 | 7,501 | 25/27 |
@@ -160,7 +160,7 @@ Where the tokens go, averaged over the models:
 Before you read more into the numbers:
 
 - The agent is a plain one made for this benchmark. It has none of the editing tools that Claude Code or Codex bring.
-- Each cell is three runs, which shows a tendency and not a rate.
+- Each cell is three runs, which shows a tendency and not a rate. No session was stopped early. Nine that ran into a vendor's rate limit or a gap in the sandbox were run again from the start.
 - The longer a session, the less the documentation read at its start weighs. These end after three or four requests.
 
 ## Learning cost (writing Kumiki from the spec)

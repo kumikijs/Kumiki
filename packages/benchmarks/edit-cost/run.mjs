@@ -21,6 +21,7 @@ import {
   appendFileSync,
   copyFileSync,
   cpSync,
+  existsSync,
   mkdirSync,
   readFileSync,
   writeFileSync,
@@ -101,8 +102,11 @@ mkdirSync(transcripts, { recursive: true });
 const id = `${appName}-${setup}-${model}-${run}`;
 const transcript = join(transcripts, `${id}.jsonl`);
 const log = (entry) => appendFileSync(transcript, `${JSON.stringify(entry)}\n`);
+// A session that broke off is run again in its place, and the record says it was.
+const before = existsSync(transcript) ? readFileSync(transcript, "utf8").split("\n")[0] : "";
+const attempt = before ? (JSON.parse(before).attempt ?? 1) + 1 : 1;
 writeFileSync(transcript, "");
-log({ app: appName, setup, model, run: Number(run), system });
+log({ app: appName, setup, model, run: Number(run), attempt, system });
 
 const conversation = converse(model, system);
 for (const [i, request] of app.requests.entries()) {
@@ -113,7 +117,7 @@ for (const [i, request] of app.requests.entries()) {
     onReply: log,
   });
   const { passed, total, failed } = score(i + 1);
-  log({ scored: request.name, passed, total, failed });
+  log({ scored: request.name, passed, total, failed, stopped: !ended });
   const { input, write, cached, output } = usage;
   console.log(
     `${id} ${request.name}: ${passed}/${total}, ${replies} replies, new ${input + write}, cached ${cached}, out ${output}, $${costOf(model, usage).toFixed(4)}`,
