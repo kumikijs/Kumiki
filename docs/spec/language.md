@@ -95,7 +95,7 @@ A `-` continues the identifier when an identifier character follows it, and ends
 
 **An expression reads a capitalised name as a variant, so a value's name starts lowercase.** That is every name an expression reads a value by: a `slot`, a `fn`, its parameters, a `let`, a `for` variable, a `for-all` name, and a bind of a pattern or an effect trigger. With `fn f(A: Int) -> S = A`, the body is the variant `A` and never the argument, so the parameter is [E0130](./errors.md#e0130-capitalised-bind) where it is written. A tile, a reducer, an effect and a type are named where only they can be, in either case.
 
-**A negative literal's `-` touches its digits.** `-1` and `-40.0` are literals. Where the grammar takes only a literal — a refinement argument, a duration, a retry count or factor, a `theme` or `motion` value, a property-test `count` — `- 1` is a parse error at the `-`, whose message gives the literal to write. In an expression, `- 1` is unary `-` applied to `1`, which is `-1`.
+**A negative literal's `-` touches its digits.** `-1` and `-40.0` are literals. Where the grammar takes only a literal — a refinement argument, a duration, a retry count or factor, a `theme` or `motion` value, a property-test `count` — `- 1` is a parse error at the `-`, whose message gives the literal to write. In an expression, `- 1` is unary `-` applied to `1`, which is `-1`. The literal is one operand, so a member is read of the negative number: `-5.abs` is `5`, and `-x.abs` is the `.abs` of `x`, negated ([§1.2.1](#_1-2-1-operators)).
 
 **A `#` with whitespace on either side of it always starts a comment.** It is the selector operator ([§1.6.1](#_1-6-1-syntax)) only in the tight form `SaveBtn#new`.
 
@@ -122,6 +122,19 @@ A line is terminated by `\n` or `\r\n`; a lone `\r` is whitespace inside a line.
 - Short-circuit AND: `&&` (recommended) or `&` (alias, internally identical)
 - Short-circuit OR : `||` (recommended) or `|` (alias, but with a heuristic to avoid collision with match arms)
 - When writing `|` as bool OR, if what follows it is "**pattern + `->`**" — `_`, a variant or binding name, `Variant(binds)`, or a tuple, then `->` (i.e. the start of a match arm) — the parser treats it as an arm separator: no expression continues with `->`, so only an arm can begin there. If any other expression follows, it is interpreted as bool OR, so `a | b`, `a | b.c` and `a | f(x)` are bool ORs. As a safe measure, use `||` when in doubt.
+
+**Precedence**, tightest first. The operators of one row group from the left, a prefix from the right, and parentheses group anything else:
+
+| Operators | Example | Read as |
+|---|---|---|
+| a literal, a negative one's `-` included | `-5.abs` | `(-5).abs` |
+| `.member` `.member(…)` `[…]` | `-x.abs` | `-(x.abs)` |
+| prefix `-` `!` `not` | `-x * y` | `(-x) * y` |
+| `*` `/` `%` | `a + b * c` | `a + (b * c)` |
+| `+` `-` | `a - b + c` | `(a - b) + c` |
+| `==` `!=` `<` `>` `<=` `>=` | `a + b < c` | `(a + b) < c` |
+| `&&` `&` | `a < b && c` | `(a < b) && c` |
+| `\|\|` `\|` | `p \|\| q && r` | `p \|\| (q && r)` |
 
 ### 1.2.2 Reserved Words
 

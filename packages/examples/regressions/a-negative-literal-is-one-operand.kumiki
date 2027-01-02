@@ -1,0 +1,16 @@
+# A `-` that touches the digits is part of the literal, so a member is called on the negative number.
+# A `-` in front of a name negates what the members after the name give.
+slot n     : Int   = -5.abs
+slot f     : Float = -2.5
+slot shown : Text  = ""
+
+reducer show on=ui.click(Show)
+    do= shown := fmt("{0} {1} {2} {3}", -2.5.round, -2.pow(2), -f.abs, 10 -3.abs)
+
+tile Show = button(text="show")
+tile Home = page(Show, text(n.show), text(shown))
+
+app NegativeLiterals
+    caps   = []
+    routes = {"/" -> Home}
+    init   = []
