@@ -1,4 +1,10 @@
-import { type AppShape, mount, renderToString, type TileNode } from "@kumikijs/runtime";
+import {
+  type AppShape,
+  mount,
+  type RenderToStringOptions,
+  renderToString,
+  type TileNode,
+} from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { appOf } from "./helpers/app.ts";
 import { control, freshRoot } from "./helpers/dom.ts";
@@ -131,7 +137,7 @@ describe("the text of a tooltip", () => {
     expect(told(control(root, "#help"))).toEqual(["More about it"]);
   });
 
-  it.each([
+  it.each<[what: string, more: Partial<AppShape>, ...at: RenderToStringOptions[]]>([
     ["for an element each", {}, { styleHost: "#a" }, { styleHost: "#b" }],
     ["of other slots", { slots: { n: { value: 1 } } }, {}, {}],
   ])("describes its own control where two apps are served in one page, %s", async (_, more, ...at) => {
