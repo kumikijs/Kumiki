@@ -54,6 +54,10 @@ export function themeSheet(theme: Theme, within: string): string {
   const panel = isSolid(surface)
     ? ""
     : `${tiles(...PANELS)} { background-image: linear-gradient(${surface}, ${surface}); background-color: ${base} }`;
+  const headings = ["xl", "lg"]
+    .map((step, i) => [`h${i + 1}`, text("typography", "size", step)])
+    .map(([tag, size]) => (size ? `${tag}${tiles("heading")} { font-size: ${size} }` : ""))
+    .join("");
   return asDefaults(`
 ${tiles("card", ...PANELS, ...CONTROLS)} { background: ${surface};${native ? ` color-scheme: ${native}` : ""} }
 ${panel}
@@ -76,11 +80,7 @@ ${tiles("link")}:hover { text-decoration: underline }
 ${tiles("error")} { color: ${read("danger", "#c00", "#ff8a80") ?? fg} }
 ${tiles("divider")} { color: ${border} }
 ${tiles("skeleton")} { background: color-mix(in srgb, ${fg} 12%, transparent) }
-${tiles("heading")} {
-  font-size: ${text("typography", "size", "xl") ?? "28px"};
-  font-weight: 700;
-  margin: 0 0 8px;
-}
+${headings}
 ${tiles("markdown")} p { margin: 0 0 12px }
 `);
 }

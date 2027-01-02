@@ -1,0 +1,27 @@
+{
+  "steps": [
+    {
+      "label": "a theme without font sizes leaves the headings as they are without a theme",
+      "expect": {
+        "elementState": {
+          "#one": { "offsetHeight": 32 },
+          "#two": { "offsetHeight": 24 },
+          "#three": { "offsetHeight": 19 },
+          "#sized": { "offsetHeight": 14 }
+        }
+      }
+    },
+    {
+      "label": "one with font sizes gives them to the first two levels",
+      "do": { "click": "#grow" },
+      "expect": {
+        "elementState": {
+          "#one": { "offsetHeight": 50 },
+          "#two": { "offsetHeight": 30 },
+          "#three": { "offsetHeight": 19 },
+          "#sized": { "offsetHeight": 14 }
+        }
+      }
+    }
+  ]
+}

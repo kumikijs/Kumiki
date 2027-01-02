@@ -15,4 +15,17 @@ describe("what a theme paints by itself", () => {
     expect(hostStyles(numbers)).toEqual(hostStyles(texts));
     expect(themeSheet(numbers, "")).toMatch(/40px.*12px|12px.*40px/s);
   });
+
+  it.each([
+    [{ colors: { primary: "#0055ff" } }, []],
+    [{ typography: { size: { md: "18px" } } }, []],
+    [{ typography: { size: { xl: "40px" } } }, ["h1 40px"]],
+    [{ typography: { size: { lg: "22px", xl: "40px", xxl: "60px" } } }, ["h1 40px", "h2 22px"]],
+  ])("sizes the headings whose size the theme %j gives", (theme, sizes) => {
+    const rules = themeSheet(theme, "").matchAll(
+      /(h\d):is\(\[data-kumiki-tile="heading"\]\) \{ font-size: (\S+) \}/g,
+    );
+    expect([...rules].map(([, tag, size]) => `${tag} ${size}`)).toEqual(sizes);
+    expect(themeSheet(theme, "").match(/"heading"/g) ?? []).toHaveLength(sizes.length);
+  });
 });
