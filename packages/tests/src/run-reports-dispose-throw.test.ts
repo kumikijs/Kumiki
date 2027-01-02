@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { createEpisodeLogger, type Episode, runScenario, type Scenario } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { withRoot } from "./helpers/dom.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const EXAMPLE = feature("324-run-reports-dispose-throw");
+const EXAMPLE = regression("run-reports-dispose-throw");
 const SCENARIO = EXAMPLE.replace(/\.kumiki$/, ".scenario.json");
 
 const REFUSED = "log refused the cancelled save";

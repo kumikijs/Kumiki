@@ -1,16 +1,17 @@
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
-import { click, mountFeature, settled, shown } from "./helpers/dom.ts";
+import { click, mountExample, settled, shown } from "./helpers/dom.ts";
 import { firstTime, SINK_DOWN, throwingLogger } from "./helpers/episodes.ts";
 import { reports } from "./helpers/reports.ts";
 
-const EXAMPLE = "313-debounce-start-throw-resend";
+const EXAMPLE = regression("debounce-start-throw-resend");
 
 /**
  * Mount the example under a logger that throws once it has recorded the first request's
  * `effect-start`, with every write succeeding.
  */
 const mounted = () =>
-  mountFeature(EXAMPLE, {
+  mountExample(EXAMPLE, {
     episodeLogger: throwingLogger("recordEffectStart", firstTime()),
     providers: { "log.write": () => ({ kind: "ok", value: null }) },
   });

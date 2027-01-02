@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { createKumikiHighlighter, overlayPad } from "./highlight";
 
-const exampleModules = import.meta.glob("../../../packages/examples/features/*.kumiki", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-}) as Record<string, string>;
+const exampleModules = import.meta.glob(
+  [
+    "../../../packages/examples/features/*.kumiki",
+    "../../../packages/examples/regressions/*.kumiki",
+  ],
+  { query: "?raw", import: "default", eager: true },
+) as Record<string, string>;
 
 describe("kumiki playground highlighter", () => {
   it("renders kumiki source as line-structured Shiki HTML", async () => {
@@ -36,7 +38,7 @@ describe("kumiki playground highlighter", () => {
     expect(html).toMatch(/&(#x26|amp);/);
   });
 
-  it("highlights every feature example without throwing (JS regex engine)", {
+  it("highlights every feature and regression example without throwing (JS regex engine)", {
     timeout: 30_000,
   }, async () => {
     const highlight = await createKumikiHighlighter();

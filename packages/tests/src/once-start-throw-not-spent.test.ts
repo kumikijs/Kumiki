@@ -1,5 +1,6 @@
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
-import { click, mountFeature, settled, shown } from "./helpers/dom.ts";
+import { click, mountExample, settled, shown } from "./helpers/dom.ts";
 import { firstTime, SINK_DOWN, throwingLogger } from "./helpers/episodes.ts";
 import { reports } from "./helpers/reports.ts";
 
@@ -8,7 +9,7 @@ const startThrowingOnce = () => throwingLogger("recordEffectStart", firstTime(),
 
 describe("a once input whose first request threw as its effect-start was recorded", () => {
   it("is told to app.error once, reaches the console once, and the next click's write arrives", async () => {
-    const { root, errors } = await mountFeature("310-once-start-throw-not-spent", {
+    const { root, errors } = await mountExample(regression("once-start-throw-not-spent"), {
       episodeLogger: startThrowingOnce(),
       providers: { "log.write": () => ({ kind: "ok", value: null }) },
     });
@@ -26,7 +27,7 @@ describe("a once input whose first request threw as its effect-start was recorde
   });
 
   it("is spent by the write that arrived, so a third click's emit is discarded", async () => {
-    const { root } = await mountFeature("310-once-start-throw-not-spent", {
+    const { root } = await mountExample(regression("once-start-throw-not-spent"), {
       episodeLogger: startThrowingOnce(),
       providers: { "log.write": () => ({ kind: "ok", value: null }) },
     });

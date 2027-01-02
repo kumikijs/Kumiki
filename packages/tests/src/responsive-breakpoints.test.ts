@@ -1,11 +1,11 @@
 import { feature } from "@kumikijs/examples";
 import { renderToString } from "@kumikijs/runtime";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { find, freshRoot, mountFeature, mountSource, resizeWindow, styled } from "./helpers/dom.ts";
+import { find, freshRoot, mountExample, mountSource, resizeWindow, styled } from "./helpers/dom.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
 
-const NARROW = "158-responsive-breakpoints";
+const NARROW = feature("158-responsive-breakpoints");
 
 /** A grid with a `cols` map, under a theme that declares only `breakpoints`. */
 const themed = (breakpoints: string, cols: string): string => `
@@ -51,7 +51,7 @@ describe("a mounted app follows the window, with no render", () => {
   });
 
   it("at those of its theme, a key it adds among them", async () => {
-    const { root } = await mountFeature(NARROW);
+    const { root } = await mountExample(NARROW);
     expect(across(root, "#tracks", "grid-template-columns", [499, 500, 900, 1800])).toEqual(
       repeat(1, 2, 4, 6),
     );
@@ -248,7 +248,7 @@ tile App = column(Sheet {hidden: true})`),
 
 describe("a page from the server", () => {
   it("is laid out for its width before its script runs", async () => {
-    const { html } = await renderToString(await loadApp(feature(NARROW)));
+    const { html } = await renderToString(await loadApp(NARROW));
     const page = await sent(html);
     expect(across(page, "#tracks", "grid-template-columns", [499, 500, 900, 1800])).toEqual(
       repeat(1, 2, 4, 6),

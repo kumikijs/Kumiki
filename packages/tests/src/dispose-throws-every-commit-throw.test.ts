@@ -1,4 +1,4 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { createEpisodeLogger } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { click, mountApp, waitUntil } from "./helpers/dom.ts";
@@ -26,7 +26,7 @@ describe("disposing the app with two requests in flight under a logger that thro
         throw new Error(`log refused ${ep.trigger.target}`);
       },
     });
-    const shape = await loadApp(feature("319-dispose-throws-every-commit-throw"));
+    const shape = await loadApp(regression("dispose-throws-every-commit-throw"));
     const { root, handle } = mountApp(shape, { episodeLogger: logger });
     click(root, "Load quote");
     click(root, "Load author");

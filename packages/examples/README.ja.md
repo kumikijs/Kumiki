@@ -12,7 +12,11 @@
 
 1 ファイル 1 機能です（複数ファイルのプログラムを示す例だけは 1 ディレクトリ）。言語の各要素を、それだけに集中した最小のアプリで示します。「この構文はどう書くのか」にすぐ答えるためのカタログです。
 
-[`features/README.ja.md`](./features/README.ja.md) はトピック別に選んだ案内です。ディレクトリにある全ファイルの一覧は [spec インデックス](../../docs/ja/spec/index.md)にあり、そちらがディスク上のファイルと完全に一致することを CI が保証しています。
+ファイル名の先頭には、ファイルごとに異なる番号が付きます。[playground](../../docs/ja/guide/playground.md) はこの番号の順に並べます。[`features/README.ja.md`](./features/README.ja.md) はトピック別に選んだ案内です。
+
+### `regressions/` — バグの再現例
+
+バグを再現した最小のプログラムと、正しい挙動を固定する scenario です。ファイル名には番号を付けず、固定する挙動を名前にします。たとえば `refused-bind.kumiki` の隣に `refused-bind.scenario.json` を置きます。CI はほかの例と同じように検証し、playground には並べません。
 
 ### `apps/` — 規模順の完成アプリ
 

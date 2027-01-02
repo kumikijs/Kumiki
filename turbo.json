@@ -33,6 +33,8 @@
         "../examples/src/**",
         "../examples/features/**/*.browser.json",
         "../examples/features/**/*.kumiki",
+        "../examples/regressions/**/*.browser.json",
+        "../examples/regressions/**/*.kumiki",
         "../examples/apps/**/*.browser.json",
         "../examples/apps/**/*.kumiki"
       ],

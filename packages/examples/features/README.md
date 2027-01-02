@@ -4,7 +4,7 @@ English · [日本語](./README.ja.md)
 
 Minimal examples, one feature per file. Each file is a self-contained, working Kumiki app, with parsing, type checking, and build verified in CI.
 
-The tables below are a curated tour grouped by topic, not a directory listing. The complete list of the examples here is the examples table in the [spec index](../../../docs/spec/index.md). The docs build, which CI runs, fails when that table does not list exactly the `.kumiki` files, and program directories, in `packages/examples/features/`.
+The tables below are a curated tour grouped by topic, not a directory listing. The reproduction of a bug is in [`../regressions/`](../regressions/) instead.
 
 ## Language core
 
@@ -78,4 +78,4 @@ The tables below are a curated tour grouped by topic, not a directory listing. T
 | [87-replayed-environment-read](./87-replayed-environment-read.kumiki) | an episode records what `random()` / `now` answered, so replaying it reproduces the run |
 | [88-string-formatting](./88-string-formatting.kumiki) | `fmt("{0}", …)` substitution — a repeated index, an index the arguments do not reach, and a `{` that opens no placeholder |
 
-New questions and bugs are answered first by adding a minimal reproduction here.
+A question this catalog does not answer is answered by adding a minimal example here. A bug is answered by adding a minimal reproduction to [`../regressions/`](../regressions/).

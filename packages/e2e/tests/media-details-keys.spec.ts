@@ -1,10 +1,11 @@
+import { feature } from "@kumikijs/examples";
 // A `{key}` step focuses the element it presses on, so what Tab reaches from
 // where focus already is takes the page's own keyboard.
 
 import { expect, test } from "@playwright/test";
-import { useFeatureLog } from "./helpers/feature-log.ts";
+import { useExampleLog } from "./helpers/example-log.ts";
 
-const log = useFeatureLog("236-media-details-focus");
+const log = useExampleLog(feature("236-media-details-focus"));
 
 test("Tab passes over a video without controls", async ({ page }) => {
   await page.locator("#toggle").focus();

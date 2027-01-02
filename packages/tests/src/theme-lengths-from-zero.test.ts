@@ -1,10 +1,11 @@
+import { feature } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
-import { find, mountFeature, resizeWindow } from "./helpers/dom.ts";
+import { find, mountExample, resizeWindow } from "./helpers/dom.ts";
 
 /** The styles the theme example paints on its two cards, their column and a label, at `width`px. */
 async function paintedAt(width: number) {
   resizeWindow(width);
-  const { root, errors } = await mountFeature("277-theme-lengths-from-zero");
+  const { root, errors } = await mountExample(feature("277-theme-lengths-from-zero"));
   const style = (id: string): CSSStyleDeclaration => getComputedStyle(find(root, `#${id}`));
   return {
     flush: style("flush"),
