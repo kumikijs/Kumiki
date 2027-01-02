@@ -22,6 +22,8 @@ export type KumikiElementOptions = {
   /** Observed attributes mapped to slots; updates flow in on connect and on change. */
   attributeSlots?: Record<string, AttributeSlotBinding>;
   shadow?: boolean;
+  /** Whether the page is the app's, forwarded to mount (default `false`). */
+  document?: boolean;
   router?: "history" | "memory";
   /** Initial path for the memory router (default `"/"`). */
   initialPath?: string;
@@ -97,7 +99,10 @@ export function defineElement(
       }
       const failed: unknown[] = [];
       const app = this.early?.app ?? makeApp();
-      const mountOpts: MountOptions = { providers: buildProviders(this) };
+      const mountOpts: MountOptions = {
+        providers: buildProviders(this),
+        document: options.document ?? false,
+      };
       if (options.router) mountOpts.router = options.router;
       if (options.initialPath !== undefined) mountOpts.initialPath = options.initialPath;
       if (options.base !== undefined) mountOpts.base = options.base;

@@ -97,6 +97,7 @@ export function createNavigation(deps: {
   /** What waits for the return to the page shown to settle, while one is under way. */
   let returning: Turn[] | null = null;
   let disposed = false;
+  let giveScrollBack: (() => void) | undefined;
   let unsubscribe: (() => void) | undefined;
   /** Whether a move has entered a route. A move within the page shown enters none. */
   let entered = false;
@@ -420,7 +421,11 @@ export function createNavigation(deps: {
       if (!app.routes || app.routes.length === 0) return;
       if (!isOnePage && typeof history !== "undefined" && "scrollRestoration" in history) {
         try {
+          const own = history.scrollRestoration;
           history.scrollRestoration = "manual";
+          giveScrollBack = () => {
+            history.scrollRestoration = own;
+          };
         } catch {
           // Some embedded contexts (sandboxed iframes) forbid the write.
         }
@@ -461,6 +466,7 @@ export function createNavigation(deps: {
     dispose() {
       disposed = true;
       unsubscribe?.();
+      giveScrollBack?.();
       dropWaiting();
       // A dialog left open would outlive the app, and its answer would still move the router.
       const held = pendingLeave;

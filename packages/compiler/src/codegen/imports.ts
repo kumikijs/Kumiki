@@ -31,8 +31,8 @@ export type RuntimeUsage = {
   tiles: string[];
   /** The parts of `mountCore` the app uses, in stable order. */
   parts: CorePart[];
-  /** A `page` says more of itself than its title, which `describePages` follows with the title. */
-  describesPages: boolean;
+  /** The export of the runtime that is the app's `pageHead`. */
+  pageHead: "showMeta" | "titlePages" | "describePages";
   router: boolean;
   linkTarget: boolean;
   headRows: boolean;
@@ -134,9 +134,10 @@ export function analyzeRuntimeUsage(
   const confirm = emits.has("confirm");
   const { testkit, router, hostMounts } = given;
   const hasControl = INPUT_ELEMENTS.some((tile) => tile !== "button" && usedTiles.has(tile));
-  const describesPages =
-    usedTiles.has("page") &&
-    ["description", "og_image", "canonical"].some((prop) => usedProps.has(prop));
+  const pagesSay = (props: string[]): boolean =>
+    usedTiles.has("page") && props.some((prop) => usedProps.has(prop));
+  const describesPages = pagesSay(["description", "og_image", "canonical"]);
+  const titlesPages = pagesSay(["title"]);
   const uses: Record<CorePart, boolean> = {
     startEffects: emits.size > 0,
     createNavigation: router,
@@ -160,8 +161,7 @@ export function analyzeRuntimeUsage(
       (r) => r.on.kind === "LifecycleEvent" && r.on.routePattern !== undefined,
     ),
     theming: given.themed,
-    applyAppMeta: app.meta !== undefined,
-    titlePages: describesPages || (usedTiles.has("page") && usedProps.has("title")),
+    pageHead: app.meta !== undefined || describesPages || titlesPages,
     reportRejectedBatch: gen.slots.some((s) => slotGate(s.type, gen) !== "none"),
     reconcileKeyed: usedProps.has("key"),
     keepEntries: hasControl,
@@ -190,7 +190,7 @@ export function analyzeRuntimeUsage(
     families,
     tiles,
     parts,
-    describesPages,
+    pageHead: describesPages ? "describePages" : titlesPages ? "titlePages" : "showMeta",
     router,
     linkTarget: gen.buildsLinkTarget,
     headRows: usedTiles.has("table-head"),
@@ -223,8 +223,8 @@ export const importsUsedParts = (opts: RuntimeImports): boolean =>
   opts.runtimeParts === true || !!opts.runtimeModulesDir;
 
 /** The export of the runtime that the app is given as `part`. */
-const partName = (part: CorePart, { describesPages }: RuntimeUsage): string =>
-  part === "titlePages" && describesPages ? "describePages" : part;
+const partName = (part: CorePart, { pageHead }: RuntimeUsage): string =>
+  part === "pageHead" ? pageHead : part;
 
 type NamedImport = [module: string, names: string[]];
 

@@ -82,6 +82,7 @@ const VIEW_IGNORED = [
   "providers",
   "router",
   "initialPath",
+  "document",
   "episodeLogger",
   "onDiagnostic",
   "onCaughtPanic",
@@ -111,13 +112,13 @@ function rejectViewOptions(options: MountOptions): void {
   const refused = given(options, VIEW_REFUSED);
   if (refused.length > 0) {
     throw new Error(
-      `mount: this AppShape is already mounted, so a second mount is another view of the same app. ${refused.join(", ")} cannot be given per view — it configures the app itself, which is already running. Mount a \`createApp()\` instance for an independent one.`,
+      `mount: this AppShape is already mounted, so ${refused.join(", ")} cannot be given to another view of it. Mount a \`createApp()\` instance for an independent app.`,
     );
   }
   const ignored = given(options, VIEW_IGNORED);
   if (ignored.length > 0) {
     console.warn(
-      `kumiki: this AppShape is already mounted, so ${ignored.join(", ")} was ignored — the mount that started the app owns it. Mount a \`createApp()\` instance to give this host its own.`,
+      `kumiki: this AppShape is already mounted, so ${ignored.join(", ")} was ignored. Mount a \`createApp()\` instance for an independent app.`,
     );
   }
 }
@@ -209,10 +210,11 @@ export function mountCore(
   const tiles = options.tiles ?? {};
   const tilePatchers = options.tilePatchers ?? {};
 
-  options.applyAppMeta?.(app);
   const served = options.hydrate === true || options.served === true;
   const ownTree = options.styleRoot ?? treeOf(target);
-  const titlePage = options.titlePages?.(app, served);
+  const hasPage = options.document ?? (options.router !== "memory" && ownTree === document);
+  const pageHead = options.pageHead?.(app, hasPage, served);
+  const tellPage = (): void => pageHead?.(views[0]?.tree);
 
   type MountView = AppView & {
     /** Being disposed, which its `app.stop` reducers may lead its host to ask for again. */
@@ -281,6 +283,7 @@ export function mountCore(
     theming?.enter(app, into);
     const passes = withRenderingApp(app, boundaryPanics, () => paint([view]));
     oweFocus(passes);
+    tellPage();
     if (repaintOwed) render();
     autoFocus?.settle();
     for (const { left } of passes) left?.();
@@ -345,7 +348,7 @@ export function mountCore(
         lastRenderTouched = passes.flatMap((pass) => pass.touched);
         lefts.push(...passes.map(({ left }) => left));
         oweFocus(passes);
-        titlePage?.(tree);
+        tellPage();
         syncTileEvents?.(tree);
       });
       behind.clear();
@@ -736,7 +739,7 @@ export function mountCore(
   // What threw resolving the route the app opens on, until it is reported.
   let unresolved: StartFailure | undefined;
   let handEntries: (() => void) | undefined;
-  const styles = openStyles(target, { ...options, styleRoot: ownTree });
+  const styles = openStyles(target, ownTree, hasPage, options);
   (app as MountedApp)._styles = styles;
   try {
     registerAppRoot(target, app);
@@ -827,6 +830,7 @@ export function mountCore(
     step(() => asOwnChange(() => view.target.replaceChildren()));
     step(() => unregisterAppRoot(view.target, app));
     step(() => theming?.leave(app, view.target, views.length === 0));
+    step(tellPage);
     if (!views.some(({ styledIn }) => styledIn === view.styledIn)) {
       step(() => leaveTree(styles, view.styledIn));
     }
@@ -844,7 +848,6 @@ export function mountCore(
       step(() => navigation?.dispose());
       step(() => effects?.dispose());
       step(() => episode?.endBindRun());
-      step(() => titlePage?.(null));
       step(() => closeStyles(styles));
     }
     rethrowCollected("throws disposing the app", failed);

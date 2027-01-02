@@ -267,8 +267,7 @@ export const CORE_PARTS = {
   startFields: "fields",
   takesKey: "keys",
   theming: "core",
-  applyAppMeta: "core",
-  titlePages: "core",
+  pageHead: "core",
   reportRejectedBatch: "core",
   reconcileKeyed: "core",
 } as const;

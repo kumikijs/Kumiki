@@ -2,7 +2,6 @@ import { startAutoFocus } from "./auto-focus.ts";
 import { breakpointStyles } from "./breakpoints.ts";
 import {
   type AppRuntime,
-  applyAppMeta,
   type CoreParts,
   describePages,
   mountCore,
@@ -40,8 +39,7 @@ export const coreParts: CoreParts = {
   breakpointStyles,
   applyStateStyles,
   theming,
-  applyAppMeta,
-  titlePages: describePages,
+  pageHead: describePages,
   reportRejectedBatch,
   reconcileKeyed,
   listenPageEvents,

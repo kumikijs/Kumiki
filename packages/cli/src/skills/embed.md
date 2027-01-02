@@ -55,6 +55,9 @@ if (target) {
 - **`router: "memory"` keeps the app off the page's URL.** Without it, an app with more than one
   page matches the host page's path, and its links change the host's URL. Leave it out only when
   the app is meant to own the address bar.
+- **With it, the page stays the host's.** The app writes no title, description or icon, and its
+  theme paints the element it is mounted in, not `<body>`. `document: true` gives it the page, as in
+  an `<iframe>` of its own; `document: false` keeps the page from an app on the history router.
 - **Dispose what you mount.** `dispose` stops the app's timers, effects and listeners. A host that
   removes the element without it leaves them running.
 
@@ -113,9 +116,9 @@ defineKumikiElement("cart-counter", createApp, {
 - An app beside other content leaves that content alone: the runtime's reset is for the app's tiles.
   Only where the app is all a page shows does the `<body>` lose its margin and get a font. A `page`
   tile has a padding of 24px; `page(…) {pad: 0}` has none.
-- Several apps on a page each keep their own themes and motions. The first one mounted in the
-  document paints the page with its theme's `bg`, `fg` and font, and any other, or one in a shadow
-  root, paints its own element.
+- The theme's `bg`, `fg` and font are on the element, and the page's title stays the host's, unless
+  `document: true` is among the options. Several apps on a page each keep their own themes and
+  motions.
 - In TSX the tag needs a declaration in the host's JSX types, as any custom element does.
 
 ## The app and the host talking

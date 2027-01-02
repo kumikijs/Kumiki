@@ -34,7 +34,7 @@ const { dispose } = mount(createApp(), document.querySelector<HTMLElement>("#cou
 ```
 
 - `createApp()` は、内部で状態を持つアプリを作ります。
-- `router: "memory"` を渡すと、アプリはアドレスバーに触れずに実行します。
+- `router: "memory"` を渡すと、アプリはアドレスバーにも、ページのタイトルや `<body>` にも触れずに実行します。
 - `dispose()` はアプリを止めます。ページが要素を取り除くときに呼びます。
 
 プラグインのオプションと、`.kumiki` の import に型を付ける方法は、[Vite プラグイン](../spec/runtime/vite.md) にあります。

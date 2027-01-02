@@ -227,6 +227,8 @@ export const EMITTED_MODULE_BINDINGS: readonly string[] = [
   "mountCore",
   "routing",
   ...Object.keys(CORE_PARTS),
+  "showMeta",
+  "titlePages",
   "describePages",
   "httpRenewal",
   "linkTarget",

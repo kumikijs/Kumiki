@@ -70,7 +70,7 @@ function fillsPage(target: Element, served: boolean): boolean {
 export function ensureBaseSheet(styles: AppStyles, target: Element, served: boolean): void {
   const takePage = (): void => {
     const id = "kumiki-page";
-    if (!styles.trees.has(document)) return;
+    if (!styles.hasPage || !styles.trees.has(document)) return;
     if (document.getElementById(id) || fillsPage(target, served)) {
       ensureStyleNode(id, pageCss(), styles, true);
     }

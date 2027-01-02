@@ -34,7 +34,7 @@ const { dispose } = mount(createApp(), document.querySelector<HTMLElement>("#cou
 ```
 
 - `createApp()` makes an app with a state of its own.
-- `router: "memory"` runs the app without touching the address bar.
+- `router: "memory"` runs the app without touching the address bar, the title or the `<body>` of the page.
 - `dispose()` stops the app. Call it when the page takes the element away.
 
 [The Vite plugin](../spec/runtime/vite.md) lists the plugin's options, and how to give a `.kumiki` import its types.

@@ -4,7 +4,7 @@ import type { AppShape, MountedApp, MountOptions } from "./types.ts";
 /** What a sheet reaches the whole of, and nothing outside. */
 export type Tree = Document | ShadowRoot;
 
-type StyleOptions = Pick<MountOptions, "styleRoot" | "styleHost" | "nonce">;
+type StyleOptions = Pick<MountOptions, "styleHost" | "nonce">;
 
 type Sheet = { readonly css: string; readonly first: boolean };
 
@@ -14,6 +14,8 @@ export type AppStyles = {
   readonly key: string;
   /** The element that has the background and the font of the app, unless each it is drawn in does. */
   readonly host: HTMLElement | undefined;
+  /** The page is the app's to style. */
+  readonly hasPage: boolean;
   /** What the page's Content-Security-Policy lets its style nodes in by. */
   readonly nonce: string | undefined;
   /** What it has in each of its style nodes, by their id. */
@@ -38,19 +40,20 @@ function setPageKeys(keys: string[]): void {
   else document.body?.removeAttribute(PAGE_ATTR);
 }
 
-/** Opens the styles of an app that is mounted in `target`, for the page itself if no other app has it. */
+/** Opens the styles of an app that is mounted in `target`, for the page itself if it `hasPage` and no other app does. */
 export function openStyles(
   target: HTMLElement,
-  { styleRoot = treeOf(target), styleHost, nonce }: StyleOptions,
+  styleRoot: Tree,
+  hasPage: boolean,
+  { styleHost, nonce }: StyleOptions,
 ): AppStyles {
   counter.__kumikiApps__ = (counter.__kumikiApps__ ?? 0) + 1;
   const key = `k${counter.__kumikiApps__}`;
   // The app that the target shows until now is on its way out.
   const others = pageKeys().filter((other) => other !== target.getAttribute(ROOT_ATTR));
-  const page = styleRoot === document && others.length === 0 ? document.body : undefined;
-  const host = styleHost ?? page ?? undefined;
-  if (host && host === document.body) setPageKeys([...others, key]);
-  const styles: AppStyles = { key, host, nonce, sheets: new Map(), trees: new Map() };
+  const host = styleHost ?? (hasPage && others.length === 0 ? document.body : undefined);
+  if (host === document.body) setPageKeys([...others, key]);
+  const styles: AppStyles = { key, host, hasPage, nonce, sheets: new Map(), trees: new Map() };
   enterTree(styles, styleRoot);
   return styles;
 }

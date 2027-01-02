@@ -7,11 +7,11 @@ export { installAnnouncer } from "./announcer.ts";
 export { startAutoFocus } from "./auto-focus.ts";
 export { breakpointStyles } from "./breakpoints.ts";
 export {
-  applyAppMeta,
   describePages,
   mountCore,
   reconcileKeyed,
   reportRejectedBatch,
+  showMeta,
   theming,
   titlePages,
 } from "./core.ts";

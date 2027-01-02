@@ -39,7 +39,7 @@ beforeEach(() => {
 
 describe("what a page says of itself in the head", () => {
   it("is its own while it is shown, and the app's on a page that says none", async () => {
-    const { root } = await mountExample(EXAMPLE, { router: "memory" });
+    const { root } = await mountExample(EXAMPLE, { router: "memory", document: true });
     expect(described()).toEqual(SHOP);
     followLink(root, "粉引の鉢");
     expect(described()).toEqual(KOHI);
@@ -139,6 +139,7 @@ describe("the head a server is handed", () => {
     root.innerHTML = rendered.html;
     const handle = hydrate(await loadApp(EXAMPLE), root, rendered, {
       router: "memory",
+      document: true,
       initialPath: route,
     });
     onTestFinished(() => {

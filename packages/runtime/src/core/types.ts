@@ -704,6 +704,17 @@ export type Fields = {
 };
 
 /**
+ * Has the document say what the app does of its page, where the app `hasPage`, and the element it is
+ * drawn in otherwise say its language. Answers what is told each tree the app shows, `null` for one
+ * that could not be drawn, and nothing at all once the app is gone.
+ */
+export type PageHead = (
+  app: AppShape,
+  hasPage: boolean,
+  served: boolean,
+) => (tree?: TileNode | null) => void;
+
+/**
  * The parts of a mount an app can do without, each in a runtime module of its own. The package's
  * `mount` and `mountCore` bring them all; a build made of the runtime's modules hands the core only
  * those the app uses.
@@ -728,10 +739,11 @@ export type CoreParts = {
   applyStateStyles: (el: HTMLElement, props: TileProps | undefined, kind: string) => void;
   /** Used once the app declares a theme. */
   theming: ThemingImpl;
-  /** Used once the app has a `meta`. */
-  applyAppMeta: (app: AppShape) => void;
-  /** Used once a `page` has a `title`, and is `describePages` once one says more of itself. */
-  titlePages: (app: AppShape, served: boolean) => (tree: TileNode | null) => void;
+  /**
+   * Used once the app has a `meta` or a `page` says something of itself: `showMeta`, `titlePages`
+   * once a `page` has a `title`, and `describePages` once one says more.
+   */
+  pageHead: PageHead;
   /** Used once a slot is refined. */
   reportRejectedBatch: typeof reportRejectedBatch;
   /** Used once sibling tiles have keys, which a `for` gives them as `{key: …}` does. */
@@ -787,6 +799,12 @@ export type CoreMountOptions = MountOptions & {
 export type MountOptions = Partial<CoreParts> & {
   /** Host implementations for custom capabilities, keyed by capability name. */
   providers?: Record<string, CapabilityProvider>;
+  /**
+   * Whether the page is the app's: its title and the rest of what its `<head>` says, its language,
+   * and the background and the font of its `<body>`. An app without it changes nothing outside the
+   * element it is mounted in. Default: whether the app follows the URL, outside a shadow root.
+   */
+  document?: boolean;
   styleRoot?: Document | ShadowRoot;
   styleHost?: HTMLElement;
   /** The nonce the page's Content-Security-Policy has for the `<style>`s the runtime writes. */
