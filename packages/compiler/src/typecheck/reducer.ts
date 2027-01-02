@@ -129,11 +129,13 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
   const lifecycleTile = r.on.kind === "LifecycleEvent" ? r.on.tileTarget : undefined;
   if (lifecycleTile && !sym.tiles.has(lifecycleTile.name)) {
     const { event, name: tile, pos: tilePos } = lifecycleTile;
-    errors.push(undefinedSelector(r.name, event, { tile, tilePos }, sym));
+    errors.push(undefinedSelector(r.name, event, { tile, tilePos, takesId: false }, sym));
   }
   checkRoutePattern(r, sym, errors);
   if (r.on.kind === "UiEvent" && r.on.selector.tile !== "_" && !sym.tiles.has(r.on.selector.tile)) {
-    errors.push(undefinedSelector(r.name, `ui.${r.on.ev}`, r.on.selector, sym));
+    errors.push(
+      undefinedSelector(r.name, `ui.${r.on.ev}`, { ...r.on.selector, takesId: true }, sym),
+    );
   }
   if (r.on.kind === "UiEvent" && r.on.selector.tile !== "_" && r.on.selector.id !== undefined) {
     const def = sym.tiles.get(r.on.selector.tile);
