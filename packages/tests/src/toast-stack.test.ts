@@ -54,7 +54,7 @@ afterEach(() => {
   removeOverlays();
 });
 
-describe("the toasts example 285 raises", () => {
+describe("the toasts `toast-stack` raises", () => {
   // Two error toasts, which have no timer, so neither can leave before the assertions read them.
   it("go into one stack in <body>, oldest first, with no position of their own", async () => {
     const root = mounted(await loadApp(EXAMPLE));

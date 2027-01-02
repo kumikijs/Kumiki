@@ -28,7 +28,7 @@ describe("the requests of an input declared with HttpBody(T) and IndexRange(K)",
   it.each([
     ["Send a note", '{"id":"n1","title":"first","at":10}', "application/json"],
     ["Ping", undefined, null],
-  ])("sends example 289's %s body as %j under Content-Type %s", async (button, body, type) => {
+  ])("sends `request-body-and-range-types`'s %s body as %j under Content-Type %s", async (button, body, type) => {
     const call = await sentRequest(await loadApp(EXAMPLE), button, () => new Response("ok"));
     expect(call.init.body).toBe(body);
     expect(readHeader(call.init.headers, "Content-Type")).toBe(type);
@@ -44,7 +44,7 @@ describe("the requests of an input declared with HttpBody(T) and IndexRange(K)",
     expect(call.init.body).toBe(body);
   });
 
-  it("hands example 289's range to the indexed.read handler as IndexRange spells it", async () => {
+  it("hands `request-body-and-range-types`'s range to the indexed.read handler as IndexRange spells it", async () => {
     const seen: unknown[] = [];
     const provider: CapabilityProvider = (input) => {
       seen.push(input);

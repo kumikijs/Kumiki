@@ -21,7 +21,7 @@ async function mountedRun(src: string): Promise<string[]> {
   );
 }
 
-/** Example 210's tiles: `Account` renders `Settings`, then `Profile`. */
+/** `tile-mount-several-tiles`'s tiles: `Account` renders `Settings`, then `Profile`. */
 const program = (reducers: string): string =>
   withApp(
     `slot seen : Text = ""

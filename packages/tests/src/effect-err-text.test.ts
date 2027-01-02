@@ -11,7 +11,7 @@ describe("a failed storage-family effect delivers its declared Text to .err", ()
     vi.restoreAllMocks();
   });
 
-  it("storage.read: example 119 renders the failure's message", async () => {
+  it("storage.read: `effect-payload-bind-types` renders the failure's message", async () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("storage blocked");
     });

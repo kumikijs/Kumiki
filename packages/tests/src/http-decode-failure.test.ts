@@ -8,14 +8,14 @@ import { loadApp, loadSource } from "./helpers/load.ts";
 
 const EXAMPLE = regression("http-decode-failure");
 
-/** Example 129 renders its failure; the whole-error program stores it in `err`. */
+/** `http-decode-failure` renders its failure; the whole-error program stores it in `err`. */
 function settled(app: AppShape, root: HTMLElement): boolean {
   if ((root.textContent ?? "").includes("failed")) return true;
   const err = (app.live as Record<string, { _tag?: string }> | undefined)?.err;
   return err?._tag === "Some";
 }
 
-/** Example 129's effect with a shorter backoff, its `.err` payload kept whole in a slot. */
+/** `http-decode-failure`'s effect with a shorter backoff, its `.err` payload kept whole in a slot. */
 const WHOLE_ERROR = `type Order = {id: Text}
 slot err : Option(HttpError) = None
 
@@ -77,7 +77,7 @@ describe("a 2xx whose body does not decode", () => {
   it.each([
     ["an HTML body", html],
     ["an empty body", () => new Response("", { status: 201 })],
-  ])("is sent once and example 129 reports the status, for %s", async (_, respond) => {
+  ])("is sent once and `http-decode-failure` reports the status, for %s", async (_, respond) => {
     const text = await clickBuy(await loadApp(EXAMPLE), respond);
     expect(double?.calls).toHaveLength(1);
     expect(text).toContain("failed with status 201");

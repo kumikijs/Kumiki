@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadReducer } from "./helpers/module.ts";
 
-// Example 182 runs a `fn` body's binding arm; this runs the arm before it too.
+// `match-binding-arm` runs a `fn` body's binding arm; this runs the arm before it too.
 const scoring = (color: string): string => `type Color = Red | Green | Blue
 slot n : Int = 0
 fn score(x: Color) -> Int = match x with | Red -> 1 | other -> 2

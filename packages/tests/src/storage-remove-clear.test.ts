@@ -78,7 +78,7 @@ describe("storage.write / session.write: write, remove and clear", () => {
     sessionStorage.clear();
   });
 
-  it("removes only its key, so the next read answers None (example 130)", async () => {
+  it("removes only its key, so the next read answers None (`storage-remove-clear`)", async () => {
     const app = await loadApp(EXAMPLE);
     localStorage.setItem("other", "1");
     const [afterSave, afterForget] = await run(app, localStorage, [
@@ -90,7 +90,7 @@ describe("storage.write / session.write: write, remove and clear", () => {
     expect(afterForget).toEqual({ other: "1" });
   });
 
-  it("clears every key and reports ok (example 130)", async () => {
+  it("clears every key and reports ok (`storage-remove-clear`)", async () => {
     const app = await loadApp(EXAMPLE);
     localStorage.setItem("other", "1");
     const [, afterWipe] = await run(app, localStorage, [

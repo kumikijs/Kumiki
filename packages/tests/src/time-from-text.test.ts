@@ -16,7 +16,7 @@ describe("Decoder.Json reads a Time field's text by Time.parse's grammar", () =>
     double = undefined;
   });
 
-  /** What example 198 shows once its stamps request answers one stamp at `at`. */
+  /** What `time-from-text` shows once its stamps request answers one stamp at `at`. */
   async function shownFor(at: string): Promise<string[]> {
     double = stubFetch(() => new Response(JSON.stringify([{ label: "row", at }])));
     const app = await loadApp(regression("time-from-text"));

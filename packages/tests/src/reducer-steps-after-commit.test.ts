@@ -15,7 +15,7 @@ type Saved = {
 };
 
 /**
- * Mount example 295 under a logger that throws while it records `save`, let `autosave` fire,
+ * Mount `reducer-steps-after-commit` under a logger that throws while it records `save`, let `autosave` fire,
  * click Save and wait for both effects' results.
  */
 async function saveOnce(): Promise<Saved> {
@@ -36,7 +36,7 @@ async function saveOnce(): Promise<Saved> {
   return { text: root.textContent ?? "", thrown, beats: [after, app.live?.beats] };
 }
 
-describe("a throw while the episode logger records a committed save (example 295)", () => {
+describe("a throw while the episode logger records a committed save (`reducer-steps-after-commit`)", () => {
   afterEach(() => {
     localStorage.clear();
   });
@@ -57,7 +57,7 @@ describe("a throw while the episode logger records a committed save (example 295
   });
 });
 
-describe("example 295's scenario", () => {
+describe("`reducer-steps-after-commit`'s scenario", () => {
   afterEach(() => {
     localStorage.clear();
   });

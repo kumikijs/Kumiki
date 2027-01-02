@@ -10,7 +10,7 @@ const EXAMPLE = regression("stored-file-refused");
 const sessionApp = (): Promise<AppShape> =>
   loadSource(readFileSync(EXAMPLE, "utf8").replaceAll("storage.", "session."));
 
-describe("a write of a picked File is refused, and stores nothing (example 273)", () => {
+describe("a write of a picked File is refused, and stores nothing (`stored-file-refused`)", () => {
   it.each([
     ["storage.write", "localStorage", () => loadApp(EXAMPLE), () => localStorage],
     ["session.write", "sessionStorage", sessionApp, () => sessionStorage],

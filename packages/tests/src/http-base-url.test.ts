@@ -12,7 +12,7 @@ describe("app.http base-url and a request's url reach fetch as the base-url rule
     ["User", `${API}/v1/users/1`],
     ["Stats", `${API}/v1/stats`],
     ["Logo", "https://cdn.example.org/logo.json"],
-  ])("example 190's %s button fetches %s", async (button, want) => {
+  ])("`http-base-url-join`'s %s button fetches %s", async (button, want) => {
     const call = await sentRequest(
       await loadApp(EXAMPLE),
       button,

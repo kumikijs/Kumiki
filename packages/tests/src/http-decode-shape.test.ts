@@ -138,7 +138,7 @@ describe("Decoder.Json(T) through the built-in http handler", () => {
     expect(settled.calls).toBe(1);
   });
 
-  it("shows example 284's refusal and the instant it read, through its own fixture", async () => {
+  it("shows `decode-checks-shape`'s refusal and the instant it read, through its own fixture", async () => {
     useHttpFixture(readHttpFixture(EXAMPLE));
     const app = await loadApp(EXAMPLE);
     const text = await withMounted(app, async (root) => {

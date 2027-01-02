@@ -22,7 +22,7 @@ function onEpisodeThrowingOnce(): EpisodeLogger {
 }
 
 /**
- * Mount example 296 under that logger, with a `log.write` that answers `.ok`, click Send a and
+ * Mount `effect-launch-throw-reported` under that logger, with a `log.write` that answers `.ok`, click Send a and
  * then Send b, and hand back the page text and what reached the console once both writes have
  * settled.
  */
@@ -48,7 +48,7 @@ async function sendBoth(): Promise<{ text: string; errors: string[] }> {
   }
 }
 
-describe("a throw as the first of two queued writes' episode commits (example 296)", () => {
+describe("a throw as the first of two queued writes' episode commits (`effect-launch-throw-reported`)", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });

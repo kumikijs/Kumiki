@@ -22,7 +22,7 @@ const READ_BACK = "shown: same=true data=aGk= ratio=Infinity";
 const STORED = '~{"data":{"$bytes":"aGk="},"ratio":{"$float":"Infinity"}}';
 
 describe("a Bytes and a non-finite Float survive a write then a read", () => {
-  it("through storage.* (example 187)", async () => {
+  it("through storage.* (`stored-bytes-and-infinity`)", async () => {
     const page = await run(await loadApp(EXAMPLE), SAVE_THEN_LOAD);
     expect(page).toContain(READ_BACK);
     expect(localStorage.getItem("blob")).toBe(STORED);
