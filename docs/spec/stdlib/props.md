@@ -56,7 +56,7 @@ These props take a `Text` that is one of a few words. Any other does nothing ([W
 | `direction` | `scroll` | `vertical`, `horizontal` |
 | `orientation` | `divider` | `horizontal`, `vertical` |
 | `side` | `drawer` | `left`, `right` |
-| `placement` | `tooltip`, `popover` | `top`, `bottom`, `left`, `right` |
+| `placement` | `tooltip`, `popover` | `top`, `top-end`, `bottom`, `bottom-end`, `left`, `left-end`, `right`, `right-end` |
 | `kind` | `toast` | `info`, `success`, `warn`, `error` |
 | `kind` | `skeleton` | `box`, `text`, `circle` |
 | `loading` | `image` | `lazy`, `eager` |

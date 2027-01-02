@@ -21,9 +21,11 @@ These three are shown only while `open` is `true`.
 
 | Element | Where it comes up | The rest of the page |
 |---|---|---|
-| `modal` | In the middle of the screen, over everything else | out of reach |
-| `drawer` | At the left or the right of the screen, from top to bottom | within reach |
-| `popover` | Next to the container it is written in | within reach |
+| `modal` | In the middle of the window, over everything else | out of reach, dimmed, and does not scroll |
+| `drawer` | At the left or the right of the window, from top to bottom, over everything else | out of reach, dimmed, and does not scroll |
+| `popover` | Next to the container it is written in, over the rest of the page | within reach |
+
+Of several that are open, the one that opened last is uppermost. This holds whatever `z-index`, `transform` or `overflow` the tiles around them have.
 
 | Element | Prop | Type | Meaning |
 |---|---|---|---|
@@ -31,7 +33,7 @@ These three are shown only while `open` is `true`.
 | all | `onClose` | a `reducer` | Runs when the user tries to close it ([Closing](#closing)) |
 | all | `title` | `Text` | A heading at the top, which also names it for screen readers |
 | `drawer` | `side` | `Text` | `"left"`, the default, or `"right"` |
-| `popover` | `placement` | `Text` | The side it comes up on: `"top"`, `"bottom"`, `"left"` or `"right"`. Left out, it is laid out like any other tile |
+| `popover` | `placement` | `Text` | Where it comes up ([Placement](#placement)). Left out, it is laid out like any other tile |
 
 This shows a menu below a button.
 
@@ -46,21 +48,52 @@ tile Menu    = box(
 reducer toggle on=ui.click(MenuBtn) do= open := not open
 ```
 
+### Placement {#placement}
+
+The `placement` of a `popover` names a side of its container, and the edge that the two line up at.
+
+| `placement` | Side | Lines up at |
+|---|---|---|
+| `"top"`, `"bottom"` | above, below | the left edge |
+| `"top-end"`, `"bottom-end"` | above, below | the right edge |
+| `"left"`, `"right"` | to the left, to the right | the top edge |
+| `"left-end"`, `"right-end"` | to the left, to the right | the bottom edge |
+
+Where it would cross an edge of the window, it lines up at the other edge of its container or goes to the opposite side.
+
+### Look {#look}
+
+The style props, the `id`, the `class` and the `aria` of the three are those of the panel. They leave the dimming of the page behind it as it is.
+
+| Element | Width | Padding |
+|---|---|---|
+| `modal` | `32rem`, or what leaves 16px free on each side | `24px` |
+| `drawer` | `20rem`, or 85% of a narrow window | `24px` |
+| `popover` | as its content needs | `12px` |
+
+Content that is higher than the window scrolls inside the panel. This is how a `modal` of another width and color is written.
+
+```kumiki fragment
+slot asking : Bool = true
+
+tile Sure = modal(text("This cannot be undone.")) {title: "Delete?", open: asking, w: 300, bg: "#ffeeee"}
+```
+
 ### Closing {#closing}
 
 The program closes them. When the user tries to, the `onClose` reducer runs, and the element stays open unless the reducer changes the value of `open`.
 
-| The user | `modal` | `drawer`, `popover` |
-|---|---|---|
-| presses Escape | `onClose`, for the uppermost alone | `onClose`, for the uppermost alone |
-| presses outside it | `onClose` | `onClose` |
-| presses inside it | nothing | nothing |
+| The user | What runs |
+|---|---|
+| presses Escape | `onClose`, for the uppermost alone |
+| presses outside it | `onClose` |
+| presses inside it | nothing |
 
 ### Focus {#focus}
 
-As a `modal` opens, the focus moves to the first control in it, or to the one with [`auto-focus`](../forms/controls.md#common). As it closes, the focus goes back to where it was.
+As a `modal` or a `drawer` opens, the focus moves to the first control in it, or to the one with [`auto-focus`](../forms/controls.md#common). The Tab key stays inside. As it closes, the focus goes back to where it was.
 
-A `drawer` and a `popover` leave the focus where it is as they open. When one closes with the focus inside it, the focus goes back to where it was before it opened.
+A `popover` leaves the focus where it is as it opens. When it closes with the focus inside it, the focus goes back to where it was before it opened.
 
 ## 2.6.2 `tooltip` {#tooltip}
 

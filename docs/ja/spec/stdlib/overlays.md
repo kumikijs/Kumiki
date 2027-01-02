@@ -21,9 +21,11 @@ reducer close on=ui.click(CancelBtn) do= confirming := false
 
 | 要素 | 表示する場所 | ほかの部分の操作 |
 |---|---|---|
-| `modal` | 画面の中央。ほかのすべての上に重なる | できない |
-| `drawer` | 画面の左端か右端。上から下まで | できる |
-| `popover` | `popover` を書いた入れ物の横 | できる |
+| `modal` | 画面の中央。ほかのすべての上に重なる | できない。暗くなり、スクロールもしない |
+| `drawer` | 画面の左端か右端。上から下まで。ほかのすべての上に重なる | できない。暗くなり、スクロールもしない |
+| `popover` | `popover` を書いた入れ物の横。ページのほかの部分の上に重なる | できる |
+
+いくつか開いているときは、最後に開いたものが一番上になります。まわりの `tile` の `z-index`、`transform`、`overflow` には影響されません。
 
 | 要素 | props | 型 | 意味 |
 |---|---|---|---|
@@ -31,7 +33,7 @@ reducer close on=ui.click(CancelBtn) do= confirming := false
 | すべて | `onClose` | `reducer` | ユーザーが閉じようとしたときに実行する（[閉じる](#closing)） |
 | すべて | `title` | `Text` | 先頭に出す見出し。読み上げの名前にもなる |
 | `drawer` | `side` | `Text` | `"left"`（省略時）か `"right"` |
-| `popover` | `placement` | `Text` | 出す位置。`"top"`、`"bottom"`、`"left"`、`"right"`。省略すると、ほかの `tile` と同じように並べる |
+| `popover` | `placement` | `Text` | 出す位置（[位置](#placement)）。省略すると、ほかの `tile` と同じように並べる |
 
 次の例は、ボタンの下にメニューを出します。
 
@@ -46,21 +48,52 @@ tile Menu    = box(
 reducer toggle on=ui.click(MenuBtn) do= open := not open
 ```
 
+### 位置 {#placement}
+
+`popover` の `placement` は、入れ物のどちら側に出し、どの端をそろえるかを決めます。
+
+| `placement` | 出す側 | そろえる端 |
+|---|---|---|
+| `"top"`、`"bottom"` | 上、下 | 左 |
+| `"top-end"`、`"bottom-end"` | 上、下 | 右 |
+| `"left"`、`"right"` | 左、右 | 上 |
+| `"left-end"`、`"right-end"` | 左、右 | 下 |
+
+画面の端からはみ出すときは、入れ物の反対の端にそろえるか、反対側に出します。
+
+### 見た目 {#look}
+
+3 つの要素に書いたスタイルの props、`id`、`class`、`aria` は、中身を載せる面に付きます。後ろのページの暗さは変わりません。
+
+| 要素 | 幅 | 余白 |
+|---|---|---|
+| `modal` | `32rem`。狭い画面では、左右に 16px ずつ空く幅 | `24px` |
+| `drawer` | `20rem`。狭い画面では、画面の 85% | `24px` |
+| `popover` | 中身に合わせる | `12px` |
+
+画面より高い中身は、面の中でスクロールします。次の例は、`modal` の幅と色を変えます。
+
+```kumiki fragment
+slot asking : Bool = true
+
+tile Sure = modal(text("元に戻せません。")) {title: "削除しますか", open: asking, w: 300, bg: "#ffeeee"}
+```
+
 ### 閉じる {#closing}
 
 閉じるのはプログラムです。ユーザーが閉じようとすると、`onClose` の `reducer` が動きます。`reducer` が `open` の値を変えなければ、開いたままです。
 
-| ユーザーの操作 | `modal` | `drawer`、`popover` |
-|---|---|---|
-| Esc キーを押す | `onClose`。一番上のものだけ | `onClose`。一番上のものだけ |
-| 外側を押す | `onClose` | `onClose` |
-| 中を押す | 何もしない | 何もしない |
+| ユーザーの操作 | 動くもの |
+|---|---|
+| Esc キーを押す | `onClose`。一番上のものだけ |
+| 外側を押す | `onClose` |
+| 中を押す | なし |
 
 ### フォーカス {#focus}
 
-`modal` を開くと、中の最初の操作できる要素にフォーカスが移ります。[`auto-focus`](../forms/controls.md#common) を付けた要素があれば、そこに移ります。閉じると、開く前の要素に戻ります。
+`modal` と `drawer` を開くと、中の最初の操作できる要素にフォーカスが移ります。[`auto-focus`](../forms/controls.md#common) を付けた要素があれば、そこに移ります。Tab キーでは、中の要素だけを移動します。閉じると、開く前の要素に戻ります。
 
-`drawer` と `popover` では、開いてもフォーカスは移りません。フォーカスが中にあるときに閉じると、開く前の要素に戻ります。
+`popover` では、開いてもフォーカスは移りません。フォーカスが中にあるときに閉じると、開く前の要素に戻ります。
 
 ## 2.6.2 `tooltip` {#tooltip}
 
