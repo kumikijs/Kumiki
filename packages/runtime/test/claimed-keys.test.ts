@@ -15,8 +15,11 @@ function area(reducers: Record<string, readonly KeyChord[] | undefined>) {
     kind: "textarea",
     props: {
       el: { id: "note" },
-      onKeyDown: (el) =>
-        names.reduce((taken, name) => (app as MountedApp)._dispatch(name, el) || taken, false),
+      onKeyDown: (el, press) =>
+        names.reduce(
+          (taken, name) => (app as MountedApp)._dispatch(name, el, press) || taken,
+          false,
+        ),
     },
   });
   const app: AppShape = bareApp({
