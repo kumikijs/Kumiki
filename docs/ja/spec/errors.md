@@ -22,6 +22,7 @@ type KumikiError = {
   nearestSection?: string;        // E0714 のみ：キーを書き換える先の、ただ 1 つのセクション
   missingArms?: readonly string[]; // W0232 のみ：どの arm にも一致しない値それぞれのパターン
   decoder?: string;                // W0236 のみ：`pos` のリクエストに書く decoder
+  didYouMean?: readonly string[];  // E0103・E0105・E0108・E0117・E0801 のみ：書かれた名前が指していると考えられる名前
   followsFrom?: string;           // `check --json` の E0801 のみ：絞り込みフラグが外した、この診断と同じことを述べる診断のコード
 };
 
@@ -30,7 +31,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 
 `code` は永続的な契約であり、一度割り当てたら意味を変えない。`kind` は同一 `code` 配下の細分類で、診断ロジックの分岐に使う。`severity` は省略時 `"error"`（既存の診断との後方互換のため、未指定 = error 扱い）。`"warning"` は非致命的で、CLI では stderr、Vite では Rollup の `this.warn` に流れるが、終了コードを変えずビルドも止めない。
 
-`kumiki fix` が別の名前を書いて直す診断（`E0102`〜`E0107`、`E0116`〜`E0118`、`E0209`、`E0211`、`E0216`）の `pos` は、対象の名前がどこに書かれていても、その名前の最初の文字にある：`test` の行の下に書いた `reducer-test` の対象、`user.name := …` の slot、`motion: "fadeIn"` の引用符の内側である。だからエディタはその名前に下線を引け、`kumiki fix` は `pos` にあるテキストだけを置き換える。ほかのコードの `pos` は、そのコードの項に書いてある位置か、名前を持つ式・節・定義にある：未知の capability（`E0302`）はその `app` で報告される。
+`kumiki fix` が別の名前を書いて直す診断（`E0102`〜`E0107`、`E0116`〜`E0118`、`E0209`、`E0211`、`E0216`）の `pos` は、対象の名前がどこに書かれていても、その名前の最初の文字にある：`test` の行の下に書いた `reducer-test` の対象、`user.name := …` の slot、`motion: "fadeIn"` の引用符の内側である。だからエディタはその名前に下線を引け、`kumiki fix` は `pos` にあるテキストだけを置き換える。メンバー（`E0108`、`E0801`）は、それを読む式の先頭で報告され、パッチはメンバーの名前を置き換える。ほかのコードの `pos` は、そのコードの項に書いてある位置か、名前を持つ式・節・定義にある：未知の capability（`E0302`）はその `app` で報告される。
 
 `kumiki check` は各診断を、重大度で始まる 1 行で出力する：`<severity> <code> <kind> at <line>:<col>: <message>`。たとえば `error E0103 undef-ref at 4:30: Reference to undefined name "totl"` や `warning W0212 ui-event-tile-mismatch at 2:17: …`。複数ファイルのプログラム（[言語コア §1.1.2](./language.md#_1-1-2-the-files-of-a-program)）では位置が `at tasks/task.kumiki:4:30` のようにファイルで始まり、行はそのファイルの中での行である。重大度の語は `severity` フィールドそのものなので、読み手はコードの先頭文字が何を表すかを知らなくても、助言の診断と失敗とを見分けられる。`build`・`test`・`smoke`・`run`・`replay` も同じ形で診断を出力する。`fix` も、一覧にする診断をすべてこの形で行頭から出力する。パッチを提案する診断（その下に字下げした `fix: …` の行で編集を示す）、パッチのないエラー（後ろに `[<reason>]` が付く）、残ったエラー、警告、そして `--auto-patch` ではコンパイルエラーと、拒否したパッチが持ち込むはずだったエラーである。MCP の `kumiki_fix` のドライランも同じ形で一覧にし、パッチのないエラーの後ろには `(no auto-patch)` が付く。JSON で答える MCP ツールは、代わりに各診断に `severity` を載せる。
 
@@ -38,7 +39,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 
 チェッカのコードは `packages/compiler/src/typecheck.ts` と `packages/compiler/src/typecheck/` 配下のモジュールから発行され、`E0000` は `packages/compiler/src/compile.ts` の `parseFailure` が組み立て、上記のツールがそれを呼ぶ。
 
-診断のなかには、どの修正が当てはまるか、あるいはどれも当てはまらないかを示すフィールドを持つものがあり、`kumiki fix` はメッセージではなくそのフィールドを読んで修正を選ぶ：[E0129](#e0129-unrendered-arg) の `unrendered`、[E0218](#e0218-for-over-non-list) の `accessor`、[E0103](#e0103-undef-ref-undef-slot) の `endedScope` または `laterScope`、[E0116](#e0116-undef-call-undef-variant-undef-qualifier) の `undef-variant` の `untaggedType`、[E0714](#e0714-test-section-unknown) の `nearestSection`、[W0232](#w0232-partial-match-warning) の `missingArms`、[W0236](#w0236-unchecked-answer-warning) の `decoder` である。どれも当てはまらない診断には現れないので、フィールドがないことにも意味がある。たとえばスコープのフィールドをどちらも持たない E0103 は、ただの綴り間違いとして読まれる。`kumiki check --json` と MCP ツールは、そのフィールドを診断にそのまま載せるので、クライアントはメッセージの文面を照合せず、フィールドからどの修正が当てはまるかを見分けられる。
+診断のなかには、どの修正が当てはまるか、あるいはどれも当てはまらないかを示すフィールドを持つものがあり、`kumiki fix` はメッセージではなくそのフィールドを読んで修正を選ぶ：[E0129](#e0129-unrendered-arg) の `unrendered`、[E0218](#e0218-for-over-non-list) の `accessor`、[E0103](#e0103-undef-ref-undef-slot) の `endedScope` または `laterScope`、[E0116](#e0116-undef-call-undef-variant-undef-qualifier) の `undef-variant` の `untaggedType`、[E0714](#e0714-test-section-unknown) の `nearestSection`、[W0232](#w0232-partial-match-warning) の `missingArms`、[W0236](#w0236-unchecked-answer-warning) の `decoder`、[E0103](#e0103-undef-ref-undef-slot)・[E0105](#e0105-undef-tile)・[E0108](#e0108-undef-member)・[E0117](#e0117-undef-type)・[E0801](#e0801-undef-method) の `didYouMean` である。どれも当てはまらない診断には現れないので、フィールドがないことにも意味がある。たとえばスコープのフィールドをどちらも持たない E0103 は、ただの綴り間違いとして読まれる。`kumiki check --json` と MCP ツールは、そのフィールドを診断にそのまま載せるので、クライアントはメッセージの文面を照合せず、フィールドからどの修正が当てはまるかを見分けられる。
 
 ## コード体系
 
@@ -70,13 +71,14 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 |---|---|---|
 | `E0001` | なし | リダイレクトの代わりに `/404` が描画する tile、`sub-routes` から外すエントリを別の場所で使うかどうか、`/` が表示する tile は、いずれも作者の意図。 |
 | `E0102` | あり | 既知の reducer 名に対する近傍名の提案（Levenshtein ≤ 2 または ≤ 25%）。 |
-| `E0103` | あり | 既知の slot 名に対する近傍名の提案。値を読む位置では `fn` 名（`xs.map(dobule)`）と、その周りで束縛された名前（`let`・`for`・仮引数・パターン）も候補になる。診断は束縛された名前を `namesInScope` に持つ。代入先が束縛された名前であるか、どの slot にも劣らず束縛された名前に近いときは、パッチを出さない。名前を宣言するスコープ — reducer の `if` の枝・`for` の本体・match arm・block、`let … in` の本体、tile の `for` の本体、`match` 式の arm — の外で、つまりそのスコープが終わった後か始まる前に、同じ定義の中でその名前を読んでいる場合（診断の `endedScope` か `laterScope` が設定されている）はパッチを出さない：読み出しは綴りの誤りではなくスコープ外であり、名前を置き換えた読み出しは型検査を通って別の値を読むことがある。宣言と読み出しのどちらを動かすかはユーザの意図である。`$` で始まる名前（`$1`、`$2`、`$e` など）にもパッチを出さない：読む位置でスコープ内の何も束縛していないもの（束縛した fragment の後の `$1`、`in=` を宣言しない tile や引数のない `fn` の `$1` など）と、代入先の根に書いたもの（`$el.x := …`）である。`$` で始まる名前を与えるのはスコープ内の束縛だけで、`$` で始まるトップレベル定義はないので、最も近い宣言済みの名前は別の値である。 |
+| `E0103` | あり | 診断の `didYouMean` にある、ただ 1 つの variant のタグ。なければ、既知の slot 名に対する近傍名の提案。値を読む位置では `fn` 名（`xs.map(dobule)`）と、その周りで束縛された名前（`let`・`for`・仮引数・パターン）も候補になる。診断は束縛された名前を `namesInScope` に持つ。代入先が束縛された名前であるか、どの slot にも劣らず束縛された名前に近いときは、パッチを出さない。名前を宣言するスコープ — reducer の `if` の枝・`for` の本体・match arm・block、`let … in` の本体、tile の `for` の本体、`match` 式の arm — の外で、つまりそのスコープが終わった後か始まる前に、同じ定義の中でその名前を読んでいる場合（診断の `endedScope` か `laterScope` が設定されている）はパッチを出さない：読み出しは綴りの誤りではなくスコープ外であり、名前を置き換えた読み出しは型検査を通って別の値を読むことがある。宣言と読み出しのどちらを動かすかはユーザの意図である。`$` で始まる名前（`$1`、`$2`、`$e` など）にもパッチを出さない：読む位置でスコープ内の何も束縛していないもの（束縛した fragment の後の `$1`、`in=` を宣言しない tile や引数のない `fn` の `$1` など）と、代入先の根に書いたもの（`$el.x := …`）である。`$` で始まる名前を与えるのはスコープ内の束縛だけで、`$` で始まるトップレベル定義はないので、最も近い宣言済みの名前は別の値である。 |
 | `E0104` | あり | 宣言済みの `effect` 名と、プログラムが宣言しない[標準 effect](./stdlib.md#_2-6-標準-effect) に対する近傍名の提案（スコープ限定 — 名前の近い tile や slot は候補にならない）。 |
-| `E0105` | あり | 既知の tile 名に対する近傍名の提案。 |
+| `E0105` | あり | 診断の `didYouMean` にある、ただ 1 つの名前。プログラムが定義する tile か、組み込み tile を書ける位置では組み込み tile で、プログラム自身の tile が優先する。名前が variant のタグであるところでは、綴りは正しいのでパッチを出さない。 |
 | `E0106` | あり | `on=timer(d, name=N)` から収集したタイマー名に対する近傍名の提案（スコープ限定 — トップレベル定義は候補にならない）。 |
 | `E0107` | あり | 宣言済み motion 名に対する近傍名の提案。 |
+| `E0108`、`E0801` | あり | 診断の `didYouMean` にある、ただ 1 つの名前。受け手のフィールドか、書かれた引数を取るメンバーである。 |
 | `E0116` | あり | 宣言済み `fn` 名と組み込み呼び出しに対する近傍名の提案（スコープ限定 — 名前の近い slot や tile は候補にならない）。`undef-variant` はプログラムが書くすべての union のタグと標準ライブラリのタグに対して、`undef-qualifier` はそれらのタグ・型名・組み込み呼び出しの名前空間に対して提案する——メッセージ自身の提案が選ばれる候補と同じである。宣言された型が union でない位置に書かれた `undef-variant`（診断の `untaggedType` が設定されている）にはパッチを当てない：そうした型はタグを名指さないので、そこに書いたどのタグも [E0201](#e0201-type-mismatch) になる。プログラムのいずれかの定義が持つ名前——値として書かれた tile の名前など——の `undef-variant` にも当てない：名前の綴りは正しく、それに近いタグは別のものを指す。 |
-| `E0117` | あり | 型名に対する近傍名の提案。プログラム自身の `type` 定義を先に、続いてプリミティブ・標準ライブラリのドメイン型・generic コンストラクタ（スコープ限定 — 名前の近い slot や fn は候補にならない）。 |
+| `E0117` | あり | 診断の `didYouMean` にある、ただ 1 つの型名。プログラム自身の `type` 定義を先に、続いてプリミティブ・標準ライブラリのドメイン型・generic コンストラクタ（スコープ限定 — 名前の近い slot や fn は候補にならない）。 |
 | `E0118` | あり | 宣言済みの theme 名と slot 名に対する近傍名の提案 — `app.theme` が受け付ける 2 つの名前空間（スコープ限定 — 名前の近い tile や reducer は候補にならない）。 |
 | `E0209` | あり | scrutinee union の variant タグに対する近傍名の提案（組み込みの `Option` / `Result` と、別名を辿ったユーザ `TypeDef` の body）。 |
 | `E0211` | あり | セレクタの対象について、宣言済み tile 名に対する近傍名の提案。 |
@@ -115,7 +117,62 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 | `W0236` | 指定時のみ | リクエストの最後のフィールドとして `decode: Decoder.Json(T)` を書く。`T` は `out=` が宣言する型である。診断は decoder を `decoder` に持ち、これがなければパッチもない。計算されたリクエストと、decoder に書ける名前のない `T` がこれにあたる。 |
 | その他 | なし | 現時点では自動修復の対象外（よくある形が見つかれば issue を立てること）。 |
 
-上の近傍名の提案は、すべて 1 つの順位付けである（`E0714` は短い閉じた一覧から独自の規則で選ぶ。省略形も受け付け、同点のときは候補を挙げずにスキップする）。書かれた名前から Levenshtein 距離で最も近い候補を、その距離が 2 以下、または名前の長さの 4 分の 1（切り上げ）以下であるときに残す。名前空間がプログラム自身の名前と並べて組み込みの名前を持つ場合（`E0104`・`E0116`・`E0117`）、同じ距離ならプログラムが宣言した名前が組み込みの名前に優先する：`Filtre` は宣言された `Filter` からも組み込みの `File` からも 2 編集であり、パッチは `Filter` を書く。パッチを書くのは候補が 1 つだけ残ったときに限る。2 つ以上残れば**同点**である — `count` は `countA` からも `countB` からも 1 編集 — どちらを意図したかはプログラムのどこにも書かれていないので、`kumiki fix` はどちらも書かず、その診断を理由 `close-names-tied` 付きのスキップとして報告し、同点の候補をソート順でスキップの `candidates` に挙げる。それが最初のスキップなら、`kumiki_auto_patch` の `no-patch` の結果も同じ `reason` と `candidates` を持つ。検証ティアの未知の reducer のメッセージは、代わりに同点の候補をすべて挙げる：どの reducer も指さない `{dispatch}` ステップ（[テスト §8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification)）は `no reducer named "add" — did you mean "addA" or "addB"?` で失敗する。
+<a id="names-of-other-languages"></a>`E0103`・`E0105`・`E0108`・`E0117`・`E0801` が報告する名前は、その位置に書ける名前の中から次の順に探す。見つかったものをメッセージが提案し、診断がその名前を `didYouMean` に持ち、1 つだけなら `kumiki fix` がそれを書く。
+
+1. 大文字小文字や区切りだけが違う同じ名前：`startsWith` と `starts_with` は `starts-with` である。
+2. 下の表にある名前。照合の仕方は 1 と同じ。
+3. 最も近い名前。3 文字につき 1 編集まで、または文字の入れ替わりだけのもの。`E0103` には使わない（`kumiki fix` が後述の順位付けで候補を選ぶ）。ほかの受け手が持つメンバーにも使わない（綴りは正しい）。
+
+右の列の式は、提案するだけで `kumiki fix` は書かない。書かれたものと違う引数を取るメンバーも同じである：`o.unwrap()` には `.get-or(…)` を示し、その引数は書き手が選ぶ。
+
+| 書いた名前 | Kumiki での名前 |
+|---|---|
+| `.toLowerCase` `.toLower` `.lowercase` `.downcase` | `.lower` |
+| `.toUpperCase` `.toUpper` `.uppercase` `.upcase` | `.upper` |
+| `.hasPrefix` · `.hasSuffix` | `.starts-with` · `.ends-with` |
+| `.strip` · `.substring` `.substr` | `.trim` · `.slice` |
+| `.toString` `.toText` `.str` | `.show` |
+| `.toNumber` | `.parse-int`, `.parse-float` |
+| `.toInt` · `.toFloat` | `.to-int`, `.parse-int` · `.to-float`, `.parse-float` |
+| `.encodeURIComponent` | `.url-encode` |
+| `.append` `.pushBack` · `.unshift` `.pushFront` | `.push` · `.prepend` |
+| `.extend` `.concatenate` | `.concat` |
+| `.reduce` `.foldl` `.foldLeft` `.inject` | `.fold` |
+| `.includes` `.include` `.contains` `.has` `.member` | `.contains`, `.has` |
+| `.first` · `.rest` | `.head` · `.tail` |
+| `.distinct` `.uniq` `.dedupe` | `.unique` |
+| `.count` `.len` `.length` `.size` | `.length`, `.size` |
+| `.toArray` `.collect` | `.to-list` |
+| `.andThen` `.chain` `.bind` | `.flat-map` |
+| `.set` `.put` · `.delete` `.del` | `.insert` · `.remove` |
+| `.intersection` · `.difference` | `.intersect` · `.diff` |
+| `.unwrap` `.unwrapOr` `.getOrElse` `.orElse` `.valueOr` `.withDefault` | `.get-or` |
+| `.unwrapErr` | `.get-err` |
+| `.isPresent` `.isJust` · `.isAbsent` `.isNothing` | `.is-some` · `.is-none` |
+| `.any` `.some` `.exists` | `.find(…).is-some` |
+| `.every` `.all` | `.find(!(…)).is-none` |
+| `.take` · `.drop` `.skip` | `.slice(0, n)` · `.slice(n)` |
+| `String` `Str` · `Boolean` | `Text` · `Bool` |
+| `Integer` `Long` · `Double` `Decimal` · `Number` | `Int` · `Float` · `Int`, `Float` |
+| `Void` | `Unit` |
+| `Array` `Vec` `Vector` `Seq` · `Dict` `Dictionary` `HashMap` · `HashSet` | `List` · `Map` · `Set` |
+| `Maybe` `Optional` · `Either` | `Option` · `Result` |
+| `Date` `DateTime` `Timestamp` `Instant` | `Time` |
+| `none` `nothing` `nil` | `None` |
+| `checkbox` · `toggle` · `range` | `check` · `switch` · `slider` |
+| `textfield` `textinput` `textbox` · `dropdown` `combobox` · `btn` | `input` · `select` · `button` |
+| `div` `container` `view` `wrapper` | `box` |
+| `col` `vstack` · `hstack` | `column` · `row` |
+| `section` `header` `footer` `main` `nav` `aside` `article` | `region` |
+| `p` `span` `paragraph` · `h1` … `h6` `title` | `text` · `heading` |
+| `a` `anchor` · `img` `picture` · `hr` `separator` | `link` · `image` · `divider` |
+| `ul` `ol` · `li` | `list` · `list-item` |
+| `thead` · `tbody` · `tr` · `td` `th` | `table-head` · `table-body` · `table-row` · `table-cell` |
+| `dialog` · `sheet` `sidebar` · `snackbar` | `modal` · `drawer` · `toast` |
+| `accordion` `disclosure` · `loader` `loading` | `details` · `spinner` |
+| `outlet` `routerOutlet` | `route-outlet` |
+
+上のそれ以外の近傍名の提案は、すべて 1 つの順位付けである（`E0714` は短い閉じた一覧から独自の規則で選ぶ。省略形も受け付け、同点のときは候補を挙げずにスキップする）。書かれた名前から Levenshtein 距離で最も近い候補を、その距離が 2 以下、または名前の長さの 4 分の 1（切り上げ）以下であるときに残す。名前空間がプログラム自身の名前と並べて組み込みの名前を持つ場合は、ここでも上の 3 でも、同じ距離ならプログラムが宣言した名前が組み込みの名前に優先する：`Filtre` は宣言された `Filter` からも組み込みの `File` からも 2 編集であり、パッチは `Filter` を書く。パッチを書くのは候補が 1 つだけ残ったときに限る。2 つ以上残れば**同点**である — `count` は `countA` からも `countB` からも 1 編集 — どちらを意図したかはプログラムのどこにも書かれていないので、`kumiki fix` はどちらも書かず、その診断を理由 `close-names-tied` 付きのスキップとして報告し、同点の候補をソート順でスキップの `candidates` に挙げる。それが最初のスキップなら、`kumiki_auto_patch` の `no-patch` の結果も同じ `reason` と `candidates` を持つ。検証ティアの未知の reducer のメッセージは、代わりに同点の候補をすべて挙げる：どの reducer も指さない `{dispatch}` ステップ（[テスト §8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification)）は `no reducer named "add" — did you mean "addA" or "addB"?` で失敗する。
 
 失敗した `test` からの振る舞い修復（`kumiki fix --auto-patch <test-name>`）は別のティアで、失敗した leaf を一意のソース位置まで辿れる場合に機能する：
 
@@ -279,7 +336,9 @@ reducer 名がどの `reducer` 定義も指していない。名指す箇所は 
 ### E0103 `undef-ref` / `undef-slot`
 
 - `undef-ref`：式中で未定義の名前を参照した。
-  > `Reference to undefined name "<name>"`
+  > `Reference to undefined name "<name>"[ — did you mean "<tag>"?]`
+
+  提案するのは、大文字小文字だけが違う variant のタグか、[ほかの言語の名前](#names-of-other-languages)が指すタグである：`none` には `None`。
 - `undef-slot`：reducer 本体で未定義の slot へ代入した。
   > `Assignment to undefined slot "<name>"`
 
@@ -359,9 +418,9 @@ tile 参照、またはルート・サブルート・`error-boundary` のター�
 >
 > `Tile "<tile>" declares error-boundary "<name>", which is not a tile`
 
-どの形も、報告する名前を最後に引用する（パスや宣言元の tile を引用する形では、それらの後に置く）。診断はその名前の位置で報告され、`kumiki fix` は最後に引用された名前を直す対象として読む。
+どの形も、その名前の位置で報告される。名前の近い tile があるか、[ほかの言語の名前](#names-of-other-languages)が指す tile があれば、末尾に ` — did you mean "<name>"?` が付く：`checkbox` には `check`、`div` には `box`。プログラムの tile だけを書ける位置（ルート、サブルート、`error-boundary`、`tile-test`、ライフサイクルイベント）では組み込み tile を提案しない。コンテナが呼び出しの形でだけ受け取る組み込み tile は、`divider()` のように呼び出しで提案する。
 
-tile が期待される位置 —— コンテナの子、`when` / `if` / `for` / `match` の腕、tile 本体、tile-test の `expect` —— では、値を名指す名前（slot、`fn`、ループ変数、`match` の束縛、名前だけか適用した変種のコンストラクタ（`None`、`Some(1)`））は [E0128](#e0128-value-as-child) であり、その修正は値を表示することである。そこでの E0105 は tile でも値でもない名前で、綴り違いの tile（`when(c, Hedaer)`）などがこれに当たり、`kumiki fix` が近い名前を提案するのはこちらである。
+tile が期待される位置 —— コンテナの子、`when` / `if` / `for` / `match` の腕、tile 本体、tile-test の `expect` —— では、値を名指す名前（slot、`fn`、ループ変数、`match` の束縛、名前だけか適用した変種のコンストラクタ（`None`、`Some(1)`））は [E0128](#e0128-value-as-child) であり、その修正は値を表示することである。そこでの E0105 は tile でも値でもない名前で、綴り違いの tile（`when(c, Hedaer)`、`column(chekbox(bind=done))`）などがこれに当たり、`kumiki fix` が近い名前を提案するのはこちらである。
 
 未定義の tile の呼び出しでは、その位置引数を検査しない。位置引数が tile か値かは渡す先の tile が決め（[言語 §1.7.1](./language.md#_1-7-1-構文)）、未定義の名前はどちらも決めないからである。したがって綴りを誤った `colum(text("a"), heading("b"))` はこの診断 1 つだけになり、引数は名前が解決してから検査される。
 
@@ -389,7 +448,7 @@ union にはメンバー表が無く、フィールドも無い：variant はペ
 >
 > `".<field>" is a field of "<T>", not a method — read it without parentheses`
 
-その名前が他の受け手のメンバーであるとき、メッセージの末尾はそれらを挙げる `— it is a member of <receivers>` になる（`Type "Result" has no member ".filter" — it is a member of Map / Set / List / Option`）。レコードや `File` のどのフィールドも指さない `Text` のリテラルのキーも、キーの位置で報告される同じメッセージの同じエラーである：`cfg["nope"]` は `cfg.nope` と同じく報告される（[言語 §1.6.3](./language.md#_1-6-3-lvalue-の意味論)）。キーが読むのはフィールドだけなので、`cfg["show"]` や `file["show"]` のメッセージは `<Record type | Type "<T>"> has no field "show" — it is a member, written ".show", and a key reads a field` になる。`<T>` はメンバー表が読む受け手で、別名・`where`・`nominal` を通した先の型。`Duration` は、その下の `Int` ではなく `Duration` と書かれる（`Type "Duration" has no member ".ms"`）。union に対しては、名前の後に `— a union has no fields; read a variant's payload with a match` が続き、`— it is a member of <receivers>` はその後に置かれる（`Type "Foo(Int)" has no member ".keys" — a union has no fields; read a variant's payload with a match — it is a member of Map`）。`<T>` はプログラムが書いたとおりの union である：`U` と宣言した slot なら `"U"`、union をその場に書いて宣言した slot なら `"A(Int) | Z"`。
+受け手に名前の近いメンバーがあるか、[ほかの言語の名前](#names-of-other-languages)が指すメンバーがあれば（`xs.lenght`、`u.isSome`）、メッセージの末尾に ` — did you mean ".<member>"?` が付く。式で書くものなら ` — write "<expression>"` が付く。その名前が他の受け手のメンバーであるとき、メッセージの末尾はそれらを挙げる `— it is a member of <receivers>` になる（`Type "Result" has no member ".filter" — it is a member of Map / Set / List / Option`）。レコードや `File` のどのフィールドも指さない `Text` のリテラルのキーも、キーの位置で報告される同じメッセージの同じエラーである：`cfg["nope"]` は `cfg.nope` と同じく報告される（[言語 §1.6.3](./language.md#_1-6-3-lvalue-の意味論)）。キーが読むのはフィールドだけなので、`cfg["show"]` や `file["show"]` のメッセージは `<Record type | Type "<T>"> has no field "show" — it is a member, written ".show", and a key reads a field` になる。`<T>` はメンバー表が読む受け手で、別名・`where`・`nominal` を通した先の型。`Duration` は、その下の `Int` ではなく `Duration` と書かれる（`Type "Duration" has no member ".ms"`）。union に対しては、名前の後に `— a union has no fields; read a variant's payload with a match` が続き、`— it is a member of <receivers>` はその後に置かれる（`Type "Foo(Int)" has no member ".keys" — a union has no fields; read a variant's payload with a match — it is a member of Map`）。`<T>` はプログラムが書いたとおりの union である：`U` と宣言した slot なら `"U"`、union をその場に書いて宣言した slot なら `"A(Int) | Z"`。
 
 `ui.*` の reducer は `$el` と `$event` を、イベントが発火する要素に [標準ライブラリ §2.3.12](./stdlib.md#_2-3-12-what-an-event-carries) が与えるレコードとして読み、それ以外の名前は、body でもテストの `given.event` でもこのエラーになる。メッセージはイベントが渡すものを挙げる。これがなければ、`t := $event.vaule` は `Text` の slot に `undefined` を書いていた。
 
@@ -547,7 +606,9 @@ builtin tile の名前も候補に含まれない。tile は関数ではなく�
 
 型名が何も指していない：`type` 定義にも、[標準ライブラリの型](./stdlib.md#_2-1-ビルトイン型)にも、外側の `type` 定義の型パラメータにも該当しない。
 
-> `Reference to undefined type "<name>"`
+> `Reference to undefined type "<name>"[ — did you mean "<type>"?]`
+
+提案するのは、名前の近い型か、[ほかの言語の名前](#names-of-other-languages)が指す型である：`String` には `Text`。
 
 解決できない名前は**不透明型**であり、不透明型はあらゆる値を受理する — したがってこの検査が無い状態では `slot v : NoSuchType = 1` が通り、以降 `v` を使うすべての箇所でも値検査が効かなかった。綴り間違い 1 つが、その下流全体の型検査を無効化していた。
 
@@ -716,7 +777,7 @@ tile が期待される位置に値が書かれている。tile を期待する�
 >
 > `` `<name>` is a builtin tile named without its call: <builtin> renders a positional argument only when it is a tile, so this one renders nothing. Call it — `<name>()` ``
 
-1 つ目は位置引数にある値で、それが `fn` 呼び出しか `let` なら、代わりに書く位置を述べる `` — or write it where it is used, a `fn` call as `Card(f())` and a `let`'s value in place of its name `` が続く。2 つ目は `tile-expr` 全体の位置にある値で、`<place>` がその位置を名指す：``a `when` arm``、``an `if` arm``、``a `for` arm``、``a `match` arm``、`a tile's body`、`` a tile-test's `expect` ``。3 つ目は、組み込み tile の名前を呼び出さずに位置引数に書いたもの：`column(divider)` は `divider` を名指すだけで何も描画せず、`column(divider())` なら描画する。腕や本体ではパーサが同じ名前を呼び出しとして読むので、`when(c, divider)` は divider を描画し、報告されない。組み込み tile の名前がスコープ内の値の名前でもあるとき —— `spinner` という名のループ変数など —— その名前は、名前だけで書かれていればどこでもその値である（[言語 §1.6.7](./language.md#_1-6-7-scoping-and-shadowing)）：コンテナの中では 1 つ目の形に、腕・本体・`expect` では 2 つ目の形になるので、`for spinner in xs when(c, spinner)` は ``a `when` arm`` になる。呼び出しや prop ブロックを付けて書けば（`spinner()`、`divider {id: "d"}`）、どちらでも builtin である。コンテナの中の、組み込み tile もプログラムが定義する tile も名指さない小文字の呼び出しは式なので、何を呼んでいても値である：`column(greting())` は 1 つ目の形になり、`when(c, greting())` は E0105 になる。組み込み tile に無い名前でプログラムが定義する tile の呼び出しは、名前だけで書いたときと同じく、同じ名前の値や `fn` があってもそこではその tile である：`column(leaf())` は `fn leaf` があっても `leaf` を描画し、`in=` を宣言する tile なら `column(needs())` は `column(Needs())` と同じく [E0213](#e0213-call-arity-mismatch) になる。組み込み tile の名前の呼び出しは、プログラムがその名前の tile を定義していても、そこではその builtin の呼び出しである：`tile divider` があるとき、`column(divider)` はプログラムの tile を、`column(divider())` は builtin を描画する。
+1 つ目は位置引数にある値で、それが `fn` 呼び出しか `let` なら、代わりに書く位置を述べる `` — or write it where it is used, a `fn` call as `Card(f())` and a `let`'s value in place of its name `` が続く。2 つ目は `tile-expr` 全体の位置にある値で、`<place>` がその位置を名指す：``a `when` arm``、``an `if` arm``、``a `for` arm``、``a `match` arm``、`a tile's body`、`` a tile-test's `expect` ``。3 つ目は、組み込み tile の名前を呼び出さずに位置引数に書いたもの：`column(divider)` は `divider` を名指すだけで何も描画せず、`column(divider())` なら描画する。腕や本体ではパーサが同じ名前を呼び出しとして読むので、`when(c, divider)` は divider を描画し、報告されない。組み込み tile の名前がスコープ内の値の名前でもあるとき —— `spinner` という名のループ変数など —— その名前は、名前だけで書かれていればどこでもその値である（[言語 §1.6.7](./language.md#_1-6-7-scoping-and-shadowing)）：コンテナの中では 1 つ目の形に、腕・本体・`expect` では 2 つ目の形になるので、`for spinner in xs when(c, spinner)` は ``a `when` arm`` になる。呼び出しや prop ブロックを付けて書けば（`spinner()`、`divider {id: "d"}`）、どちらでも builtin である。コンテナの中の小文字の呼び出しは、プログラムが宣言する `fn` か組み込み関数を呼んでいるか、より長い式の一部であれば値である：`column(greeting())` と `column(greting().show)` は 1 つ目の形になる。それ以外の、どの tile も持たない名前の呼び出しは、腕の中と同じく [E0105](#e0105-undef-tile) になる：`column(greting())`、`column(checkbox(bind=done))`。組み込み tile に無い名前でプログラムが定義する tile の呼び出しは、名前だけで書いたときと同じく、同じ名前の値や `fn` があってもそこではその tile である：`column(leaf())` は `fn leaf` があっても `leaf` を描画し、`in=` を宣言する tile なら `column(needs())` は `column(Needs())` と同じく [E0213](#e0213-call-arity-mismatch) になる。組み込み tile の名前の呼び出しは、プログラムがその名前の tile を定義していても、そこではその builtin の呼び出しである：`tile divider` があるとき、`column(divider)` はプログラムの tile を、`column(divider())` は builtin を描画する。
 
 codegen は位置引数の値を捨てる。そのため `column(text("a"), 42)` は `text` だけを描画し、`n` が slot の `column(text("a"), n)` は子のリストに `null` を入れ、`column(let x = 42 in Card(x))` は空のルートをマウントしていた。`let` は tile を検査からも隠していた：`Card` の引数は `in=` と照合されず、その下に書いた builtin は `fn` として探された（E0116）。診断は値の位置に出し、値の中身は検査しない —— その中の診断は、誤ったものも正しいもの（未定義の名前）も、値を本来の位置に移したときに出る。
 
@@ -924,7 +985,7 @@ property-test の invariant では、連鎖して書く `.run-reducer(name)` の
 
 リクエストのフィールドはその capability の規則に照らされる（[HTTP §6.6.1](./http.md#_6-6-1-request-fields)）。キーで読む `indexed.read` は保存されたレコードを読み、そこに読むテキストは無いので、その `decode` として、またはその分岐として書かれた `Decoder.Text` / `Decoder.Bytes` は、`Decoder` ではあってもこのエラーになる（`emit` の引数では E0202）。名前が保持するものは実行時に委ねられる。http のリクエストの `headers` と `query` は `Map(Text, Text)` に、`url` は `Text` に照らされる：`headers: 42` は `Expected Map(Text, Text) but got Int`、`query: "a=b"` は `Expected Map(Text, Text) but got Text`、`url: 5` は `Expected Text but got Int` である。`storage.read` と `session.read` の `key` と、`indexed.*` のリクエストの `store` は `Text` に照らされる。`fn` の呼び出しのように、型だけでリクエストを与える `map-request` は、その式の位置で同じ型に照らされる：`fn page(u: Text) -> {url: Text, query: Map(Text, Int)}` があるとき、`map-request=page($1)` は `Expected Map(Text, Text) but got Map(Text, Int): it is the "query" of the http.get request effect "r"'s map-request builds` を報告する。`map-request` の無い effect は入力をそのままリクエストとしてハンドラに渡すので、その `in=` のレコードが宣言する `decode` は `Decoder` に照らされる：`effect r cap=storage.read in={key: Text, decode: Text} …` はその `Text` の位置で、`in=` がエイリアスを名指すときはその名前の位置で、`Expected Decoder but got Text: with no map-request, effect "r"'s input is the storage.read request` を報告する。クエリが宣言する `range` も同じように `Option(IndexRange(?))` に照らされ、`?` はどの型のキーでもよいことを表す：`indexed.read` での `in={store: Text, index: Option(Text), range: Option(Text)}` は `Option(Text)` の位置で `Expected Option(IndexRange(?)) but got Option(Text): …` を報告する。宣言された `headers` も同様で、`http.get` での `in={url: Text, headers: Map(Text, Int)}` は `Map(Text, Int)` の位置で `Expected Map(Text, Text) but got Map(Text, Int): …` を報告する。
 
-**この検査は片側だけを主張する。** 確実に誤っているものだけを報告し、解決できないものについては黙る — 未知の型名、結果型を何も解決できないメソッド（[§2.2](./stdlib.md#_2-2-コレクションメソッド) のメンバーはレシーバから答えを決める — `List(T)` の `xs.head` は `Option(T)`、`Map(K, V)` の `m.keys` は `List(K)`、`.get` と `.get-or` は `Option(T)` / `Result(T, E)` を `T` に、`Map` の索きを `Option(V)` またはフォールバック付きで `V` にアンラップする。`.copy` はレシーバをそのまま返し、`show` / `to-int` / `floor` などの固定表はプリミティブを返す。`.map` や `.fold` のように式断片が決めるメンバーは、その結果から作られる型を返す（[言語 §1.8.6](./language.md#_1-8-6-部分適用と高階関数)）。計算したキーで読むレコードと、レシーバ自身の型が決まらない場合は動的なまま）、解決できない式の `let` 束縛など。誤った診断は動くプログラムを拒否するが、報告漏れは元から存在しなかった診断が増えないだけである。したがって check が緑であることは型の正しさの証明ではなく、名前の存在そのものは引き続き [E0801](#e0801-unimplemented-method) / [E0116](#e0116-undef-call-undef-variant-undef-qualifier) が担保する。
+**この検査は片側だけを主張する。** 確実に誤っているものだけを報告し、解決できないものについては黙る — 未知の型名、結果型を何も解決できないメソッド（[§2.2](./stdlib.md#_2-2-コレクションメソッド) のメンバーはレシーバから答えを決める — `List(T)` の `xs.head` は `Option(T)`、`Map(K, V)` の `m.keys` は `List(K)`、`.get` と `.get-or` は `Option(T)` / `Result(T, E)` を `T` に、`Map` の索きを `Option(V)` またはフォールバック付きで `V` にアンラップする。`.copy` はレシーバをそのまま返し、`show` / `to-int` / `floor` などの固定表はプリミティブを返す。`.map` や `.fold` のように式断片が決めるメンバーは、その結果から作られる型を返す（[言語 §1.8.6](./language.md#_1-8-6-部分適用と高階関数)）。計算したキーで読むレコードと、レシーバ自身の型が決まらない場合は動的なまま）、解決できない式の `let` 束縛など。誤った診断は動くプログラムを拒否するが、報告漏れは元から存在しなかった診断が増えないだけである。したがって check が緑であることは型の正しさの証明ではなく、名前の存在そのものは引き続き [E0801](#e0801-undef-method) / [E0116](#e0116-undef-call-undef-variant-undef-qualifier) が担保する。
 
 **修正**：値を直すか、宣言型を広げる。nominal どうしの不一致が意図的なものであれば、2 つの型が共有する基底型を経由して変換し、それを戻り型が行き先を表す `fn` として書く — `-> UserId = p + ""` であって、`-> UserId = p` ではない（後者はこのエラーそのものである）。`fn` は意図を記録するだけで、強制されるのは body が基底型に到達していることだけである。
 
@@ -2853,17 +2914,21 @@ test replay-checkout =
 
 型は通るが実行時に壊れる「書き方」を、`check` の段階で静的に捕まえるための帯。検証の3層モデルは [3 層検証モデル](./testing.md#_8-10-the-three-layers-of-tooling-verification) を参照。
 
-### E0801 `unimplemented-method`
+### E0801 `undef-method`
 
-`obj.method(...)` 形式のメソッド呼び出しが、ランタイム／コード生成の実装するメソッド集合に存在しない。綴り間違い（`.fitler`）や、仕様には載っていても未実装のメソッド、別の型のメソッドの誤用（`Option` に `.to-result` など）で起こる。
+呼び出し `value.method(…)` が、どの型も持たないメソッドを名指している。綴り間違い（`.fitler`）か、ほかの言語の名前（`.toUpperCase`）である。ほかの型が持つメソッドは [E0108](#e0108-undef-member) になる。
 
-> `Method ".<name>" is not implemented by the runtime`
+> `There is no method ".<name>"`
+>
+> `There is no method ".<name>" — did you mean ".<method>"?`
+>
+> `There is no method ".<name>" — write "<expression>"`
 
-**補足**：実装されているメソッド集合は `@kumikijs/compiler` の `KNOWN_METHODS`（コード生成の `methodCallJs` と同期）が唯一の正。引数なしメソッドは `()` 付きでも無しでも書ける — [標準ライブラリ §2.2.3](./stdlib.md#_2-2-3-list-t) が括弧なしをショートカットと呼んでおり、どちらの形もコンパイルできる。標準ライブラリのメソッド一覧は [標準ライブラリ](./stdlib.md)。
+提案するのは受け手のフィールドかメソッドで、名前の近いものか、[ほかの言語の名前](#names-of-other-languages)が指すものである。名前の後の `(…)` は、書かれたものと違う引数を取ることを示す。呼び出しの引数も検査するが、その中の `$1` と `$2` は報告しない。それらが何を指すかはメソッドが決めるからである。
 
 メソッドが連なる式の先頭の名前が未定義のときは報告しない。`math` を宣言していないところの `math.floor2(1)` がそうである。直すべき間違いはその名前の [E0103](#e0103-undef-ref-undef-slot)・[E0116](#e0116-undef-call-undef-variant-undef-qualifier)・[E0117](#e0117-undef-type) であり、どのメソッドがあるかは、その名前で何を指すつもりだったかで決まる。その診断が出ないところでは報告する。名前を直した後と、名前の診断を除く `kumiki check` の絞り込み（`--types`・`--effects`）である。
 
-**修正**：正しいメソッド名に直すか、その操作を `match` / `fold` など実装済みの手段で書き換える。未実装の仕様メソッドが必要なら、`packages/` に実装して `examples/` に動く例を足す。
+**修正**：その操作をするメソッドを書く（一覧は[標準ライブラリ §2.2](./stdlib.md#_2-2-コレクションメソッド)）。なければ `.fold` か `match` で書く。
 
 ### E0802 `unimplemented-function`
 

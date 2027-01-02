@@ -22,6 +22,7 @@ type KumikiError = {
   nearestSection?: string;        // E0714 only: the one section to rename the key to
   missingArms?: readonly string[]; // W0232 only: the pattern of each value no arm matches
   decoder?: string;                // W0236 only: the decoder to write in the request at `pos`
+  didYouMean?: readonly string[];  // E0103, E0105, E0108, E0117 and E0801 only: the names the one written may stand for
   followsFrom?: string;           // E0801 in `check --json` only: the code of the diagnostic this one repeats, left out by a narrowing flag
 };
 
@@ -30,7 +31,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 
 `code` is a permanent contract; once assigned, its meaning does not change. `kind` is a sub-classification under the same `code`, used to branch diagnostic logic. `severity` defaults to `"error"`: a missing field means the same as `"error"` for backward compatibility with existing diagnostics. The `"warning"` tier is non-fatal — it is surfaced to stderr (CLI) and to Rollup's `this.warn` (Vite) but does not change the exit code or block the build.
 
-A diagnostic that `kumiki fix` answers with another name (`E0102` to `E0107`, `E0116` to `E0118`, `E0209`, `E0211`, `E0216`) has its `pos` at the first character of the name it is about, wherever that is written: after the `test` line that a `reducer-test` stands under, at the slot of `user.name := …`, inside the quotes of `motion: "fadeIn"`. So an editor can underline it, and `kumiki fix` replaces the text at `pos` and no other. Of another code, `pos` is where its own entry says, or at the expression, clause or definition that holds the name: an unknown capability (`E0302`) is reported at its `app`.
+A diagnostic that `kumiki fix` answers with another name (`E0102` to `E0107`, `E0116` to `E0118`, `E0209`, `E0211`, `E0216`) has its `pos` at the first character of the name it is about, wherever that is written: after the `test` line that a `reducer-test` stands under, at the slot of `user.name := …`, inside the quotes of `motion: "fadeIn"`. So an editor can underline it, and `kumiki fix` replaces the text at `pos` and no other. A member (`E0108`, `E0801`) is reported at the start of the expression it is read of, and the patch replaces the member's name. Of another code, `pos` is where its own entry says, or at the expression, clause or definition that holds the name: an unknown capability (`E0302`) is reported at its `app`.
 
 `kumiki check` prints each diagnostic as one line that leads with its severity: `<severity> <code> <kind> at <line>:<col>: <message>`, as in `error E0103 undef-ref at 4:30: Reference to undefined name "totl"` or `warning W0212 ui-event-tile-mismatch at 2:17: …`. In a program of several files ([Language §1.1.2](./language.md#_1-1-2-the-files-of-a-program)) the place opens with the file, `at tasks/task.kumiki:4:30`, and the line is the line in it. The word is the `severity` field, so a reader tells an advisory diagnostic from a failure without knowing what a code's first letter stands for. `build`, `test`, `smoke`, `run` and `replay` print a diagnostic in the same form. So does `fix`, for every diagnostic it lists, each at the start of its line: the diagnostic a patch is proposed for, with the edit indented under it as `fix: …`; an error it has no patch for, followed by `[<reason>]`; the errors that remain; the warnings; and under `--auto-patch`, the compile errors and the errors a refused patch would introduce. The MCP `kumiki_fix` dry run lists them the same way, with `(no auto-patch)` after an error it has no patch for. The MCP tools that answer in JSON carry `severity` on each diagnostic instead.
 
@@ -38,7 +39,7 @@ A parse error is `throw`n as a `ParseError` (`message` + `pos`), and a lexical o
 
 The checker's codes come from `packages/compiler/src/typecheck.ts` and the modules under `packages/compiler/src/typecheck/`; `E0000` is built by `parseFailure` in `packages/compiler/src/compile.ts`, which the tools named above call.
 
-Some diagnostics also carry a field that says which repair applies, or that none does, and `kumiki fix` reads that field, not the message, to choose it: `unrendered` on [E0129](#e0129-unrendered-arg), `accessor` on [E0218](#e0218-for-over-non-list), `endedScope` or `laterScope` on [E0103](#e0103-undef-ref-undef-slot), `untaggedType` on [E0116](#e0116-undef-call-undef-variant-undef-qualifier)'s `undef-variant`, `nearestSection` on [E0714](#e0714-test-section-unknown), `missingArms` on [W0232](#w0232-partial-match-warning), and `decoder` on [W0236](#w0236-unchecked-answer-warning). Each is absent where it does not apply, so a missing field says something too: an E0103 with neither scope field, for example, is read as a plain misspelling. `kumiki check --json` and an MCP tool carry the field on the diagnostic as it is, so a client tells which repair applies from the field instead of matching the message's wording.
+Some diagnostics also carry a field that says which repair applies, or that none does, and `kumiki fix` reads that field, not the message, to choose it: `unrendered` on [E0129](#e0129-unrendered-arg), `accessor` on [E0218](#e0218-for-over-non-list), `endedScope` or `laterScope` on [E0103](#e0103-undef-ref-undef-slot), `untaggedType` on [E0116](#e0116-undef-call-undef-variant-undef-qualifier)'s `undef-variant`, `nearestSection` on [E0714](#e0714-test-section-unknown), `missingArms` on [W0232](#w0232-partial-match-warning), `decoder` on [W0236](#w0236-unchecked-answer-warning), and `didYouMean` on [E0103](#e0103-undef-ref-undef-slot), [E0105](#e0105-undef-tile), [E0108](#e0108-undef-member), [E0117](#e0117-undef-type) and [E0801](#e0801-undef-method). Each is absent where it does not apply, so a missing field says something too: an E0103 with neither scope field, for example, is read as a plain misspelling. `kumiki check --json` and an MCP tool carry the field on the diagnostic as it is, so a client tells which repair applies from the field instead of matching the message's wording.
 
 ## The Code System
 
@@ -88,16 +89,17 @@ typo` is still caught rather than accepted, because the two differ by code.
 |---|---|---|
 | `E0001` | no | Which tile `/404` renders in place of a redirect, whether an entry removed from `sub-routes` is still wanted elsewhere, and which tile `/` shows are user intent. |
 | `E0102` | yes | Close-name suggestion (Levenshtein ≤ 2 or ≤ 25%) against known reducer names. |
-| `E0103` | yes | Close-name suggestion against known slot names, and against `fn` names (`xs.map(dobule)`) and the names bound around it (`let`, `for`, a parameter, a pattern) too where a value is read. The diagnostic carries the bound names in `namesInScope`. No patch for the target of an assignment that is a bound name, or is at least as close to one as to any slot. No patch for a name read, in the same definition, outside the scope that declares it — a reducer's `if` branch, `for` body, match arm or block, a `let … in` body, a tile's `for` body or an arm of a `match` expression — after that scope ended or before it begins (the diagnostic's `endedScope` or `laterScope` is set): the read is out of scope, not misspelled, and a renamed read can type-check and read a different value. Whether to move the declaration or the read is user intent. No patch either for a `$` name (`$1`, `$2`, `$e`, …) read where nothing in scope binds it, such as a `$1` after the fragment that bound it, in a tile that declares no `in=` or in a `fn` with no parameters, or written at the root of an assignment's target (`$el.x := …`): only a binder in scope supplies a `$` name, and no top-level definition has one, so the nearest declared name is a different value. |
+| `E0103` | yes | The one name in the diagnostic's `didYouMean`, a variant tag; without one, a close-name suggestion against known slot names, and against `fn` names (`xs.map(dobule)`) and the names bound around it (`let`, `for`, a parameter, a pattern) too where a value is read. The diagnostic carries the bound names in `namesInScope`. No patch for the target of an assignment that is a bound name, or is at least as close to one as to any slot. No patch for a name read, in the same definition, outside the scope that declares it — a reducer's `if` branch, `for` body, match arm or block, a `let … in` body, a tile's `for` body or an arm of a `match` expression — after that scope ended or before it begins (the diagnostic's `endedScope` or `laterScope` is set): the read is out of scope, not misspelled, and a renamed read can type-check and read a different value. Whether to move the declaration or the read is user intent. No patch either for a `$` name (`$1`, `$2`, `$e`, …) read where nothing in scope binds it, such as a `$1` after the fragment that bound it, in a tile that declares no `in=` or in a `fn` with no parameters, or written at the root of an assignment's target (`$el.x := …`): only a binder in scope supplies a `$` name, and no top-level definition has one, so the nearest declared name is a different value. |
 | `E0104` | yes | Close-name suggestion against declared `effect` names plus the [standard effects](./stdlib.md#_2-6-standard-effects), which no program declares (scoped — a tile or slot whose name is close is not a candidate). |
-| `E0105` | yes | Close-name suggestion against known tile names. |
+| `E0105` | yes | The one name in the diagnostic's `didYouMean`: a tile the program defines, or a builtin where one can be written, the program's own first. No patch where the name is a variant tag, which is spelled right. |
 | `E0107` | yes | Close-name suggestion against declared motion names. |
+| `E0108`, `E0801` | yes | The one name in the diagnostic's `didYouMean`: a field or a member of the receiver that takes the arguments written. |
 | `E0116` | yes | Close-name suggestion against declared `fn` names plus the built-in calls (scoped — a slot or tile whose name is close is not a candidate). `undef-variant` is suggested against the tags of every union the program writes plus the standard library's, and `undef-qualifier` against those tags, the type names and the built-in-call namespaces — the candidates the message's own suggestion is drawn from. No patch for an `undef-variant` written where the declared type is no union (the diagnostic's `untaggedType` is set): such a type names no tags, so any tag written there is an [E0201](#e0201-type-mismatch). No patch either for one whose name a definition of the program has, such as a tile's name written as a value: the name is spelled right, and a tag close to it names something else. |
 | `E0211` | yes | Close-name suggestion against declared tile names for the selector target. |
 | `E0301` | yes | Append the required capability to the app's `caps = [...]` array, right after its last entry, so a comment after that entry stays a comment. |
 | `E0106` | yes | Close-name suggestion against timer names collected from `on=timer(d, name=N)` triggers (scoped — top-level defs are not candidates). |
 | `E0209` | yes | Close-name suggestion against variant tags of the scrutinee union (built-in `Option` / `Result` plus user `TypeDef` bodies, resolved through aliases). |
-| `E0117` | yes | Close-name suggestion against type names — the program's own `type` definitions first, then the primitives, the standard library's domain types, and the generic constructors (scoped — a slot or fn whose name is close is not a candidate). |
+| `E0117` | yes | The one name in the diagnostic's `didYouMean`, from the type names — the program's own `type` definitions first, then the primitives, the standard library's domain types, and the generic constructors (scoped — a slot or fn whose name is close is not a candidate). |
 | `E0118` | yes | Close-name suggestion against declared theme names and slot names — the two namespaces `app.theme` accepts (scoped — a tile or reducer whose name is close is not a candidate). |
 | `E0216` | yes | Close-name suggestion against variant tags of the declared union, the same resolution E0209 uses on the pattern side. |
 | `E0119` | yes | Rewrite `$route` to `route` at the reported position — the slot holds the current route and is readable from every reducer. |
@@ -134,12 +136,76 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `W0236` | when named | Write `decode: Decoder.Json(T)`, `T` being what `out=` declares, as the last field of the request. The diagnostic carries the decoder in `decoder`, and there is no patch without it: for a request that is computed, and for a `T` with no name a decoder can be written with. |
 | Others | no | Not currently auto-repairable (open an issue if a common shape emerges). |
 
-Every close-name suggestion above is one ranking. (`E0714` picks from a short
-closed list by its own rule, which also takes an abbreviation, and skips a tie
-without naming it.) The candidates nearest to the name written by Levenshtein
+<a id="names-of-other-languages"></a>A name that `E0103`, `E0105`, `E0108`,
+`E0117` or `E0801` reports is looked up in this order, among the names its place
+allows. The message suggests what is found, the diagnostic carries the names in
+`didYouMean`, and `kumiki fix` writes the name when there is one:
+
+1. The same name in another case or with other separators: `startsWith` and
+   `starts_with` are `starts-with`.
+2. The name's row in the table below, which is read the same way.
+3. The nearest name, one edit away for every three letters or with letters
+   swapped. Not for an `E0103`, whose candidates `kumiki fix` ranks as below, nor
+   for a member another receiver has, which is spelled right.
+
+An expression in the right column is shown and not written by `kumiki fix`, and
+neither is a member that takes other arguments than the ones given:
+`o.unwrap()` is answered by `.get-or(…)`, whose argument is the author's to
+choose.
+
+| Written | Here |
+|---|---|
+| `.toLowerCase` `.toLower` `.lowercase` `.downcase` | `.lower` |
+| `.toUpperCase` `.toUpper` `.uppercase` `.upcase` | `.upper` |
+| `.hasPrefix` · `.hasSuffix` | `.starts-with` · `.ends-with` |
+| `.strip` · `.substring` `.substr` | `.trim` · `.slice` |
+| `.toString` `.toText` `.str` | `.show` |
+| `.toNumber` | `.parse-int`, `.parse-float` |
+| `.toInt` · `.toFloat` | `.to-int`, `.parse-int` · `.to-float`, `.parse-float` |
+| `.encodeURIComponent` | `.url-encode` |
+| `.append` `.pushBack` · `.unshift` `.pushFront` | `.push` · `.prepend` |
+| `.extend` `.concatenate` | `.concat` |
+| `.reduce` `.foldl` `.foldLeft` `.inject` | `.fold` |
+| `.includes` `.include` `.contains` `.has` `.member` | `.contains`, `.has` |
+| `.first` · `.rest` | `.head` · `.tail` |
+| `.distinct` `.uniq` `.dedupe` | `.unique` |
+| `.count` `.len` `.length` `.size` | `.length`, `.size` |
+| `.toArray` `.collect` | `.to-list` |
+| `.andThen` `.chain` `.bind` | `.flat-map` |
+| `.set` `.put` · `.delete` `.del` | `.insert` · `.remove` |
+| `.intersection` · `.difference` | `.intersect` · `.diff` |
+| `.unwrap` `.unwrapOr` `.getOrElse` `.orElse` `.valueOr` `.withDefault` | `.get-or` |
+| `.unwrapErr` | `.get-err` |
+| `.isPresent` `.isJust` · `.isAbsent` `.isNothing` | `.is-some` · `.is-none` |
+| `.any` `.some` `.exists` | `.find(…).is-some` |
+| `.every` `.all` | `.find(!(…)).is-none` |
+| `.take` · `.drop` `.skip` | `.slice(0, n)` · `.slice(n)` |
+| `String` `Str` · `Boolean` | `Text` · `Bool` |
+| `Integer` `Long` · `Double` `Decimal` · `Number` | `Int` · `Float` · `Int`, `Float` |
+| `Void` | `Unit` |
+| `Array` `Vec` `Vector` `Seq` · `Dict` `Dictionary` `HashMap` · `HashSet` | `List` · `Map` · `Set` |
+| `Maybe` `Optional` · `Either` | `Option` · `Result` |
+| `Date` `DateTime` `Timestamp` `Instant` | `Time` |
+| `none` `nothing` `nil` | `None` |
+| `checkbox` · `toggle` · `range` | `check` · `switch` · `slider` |
+| `textfield` `textinput` `textbox` · `dropdown` `combobox` · `btn` | `input` · `select` · `button` |
+| `div` `container` `view` `wrapper` | `box` |
+| `col` `vstack` · `hstack` | `column` · `row` |
+| `section` `header` `footer` `main` `nav` `aside` `article` | `region` |
+| `p` `span` `paragraph` · `h1` … `h6` `title` | `text` · `heading` |
+| `a` `anchor` · `img` `picture` · `hr` `separator` | `link` · `image` · `divider` |
+| `ul` `ol` · `li` | `list` · `list-item` |
+| `thead` · `tbody` · `tr` · `td` `th` | `table-head` · `table-body` · `table-row` · `table-cell` |
+| `dialog` · `sheet` `sidebar` · `snackbar` | `modal` · `drawer` · `toast` |
+| `accordion` `disclosure` · `loader` `loading` | `details` · `spinner` |
+| `outlet` `routerOutlet` | `route-outlet` |
+
+Every other close-name suggestion above is one ranking. (`E0714` picks from a
+short closed list by its own rule, which also takes an abbreviation, and skips a
+tie without naming it.) The candidates nearest to the name written by Levenshtein
 distance are kept when that distance is at most 2 or at most a quarter of the
 name's length, rounded up. Where a namespace has built-in names beside the
-program's own (`E0104`, `E0116`, `E0117`), a name the program declares outranks
+program's own, here and in step 3 above, a name the program declares outranks
 a built-in one at the same distance: `Filtre` is two edits from a declared
 `Filter` and from the built-in `File`, and the patch writes `Filter`. A patch
 is written only when one candidate is left. Two or more left are a **tie** —
@@ -322,7 +388,9 @@ A **tile** name written in a handler is this error rather than [E0201](#e0201-ty
 ### E0103 `undef-ref` / `undef-slot`
 
 - `undef-ref`: An undefined name was referenced in an expression.
-  > `Reference to undefined name "<name>"`
+  > `Reference to undefined name "<name>"[ — did you mean "<tag>"?]`
+
+  The suggestion is the variant tag the name is in another case, or the one [another language's name](#names-of-other-languages) stands for: `None` for `none`.
 - `undef-slot`: An assignment was made to an undefined slot in a reducer body.
   > `Assignment to undefined slot "<name>"`
 
@@ -402,9 +470,9 @@ A tile reference, or the target of a route, a sub-route or an error-boundary, re
 >
 > `Tile "<tile>" declares error-boundary "<name>", which is not a tile`
 
-Every form quotes the name it reports last, after the path or the declaring tile where it quotes one, and is reported at that name. `kumiki fix` reads the last quoted name as the one to repair.
+Every form is reported at the name, and ends with ` — did you mean "<name>"?` when a tile has a close name or is what [another language's name](#names-of-other-languages) stands for: `check` for `checkbox`, `box` for `div`. Where only a tile of the program can stand (a route, a sub-route, an `error-boundary`, a `tile-test`, a lifecycle event) no builtin is suggested, and a builtin that a container takes by its call alone is suggested as the call: `divider()`.
 
-Where a tile is expected — a container's child, a `when` / `if` / `for` / `match` arm, a tile's body, a tile-test's `expect` — a name that names a value (a slot, a `fn`, a loop variable, a `match` binding, a variant constructor bare or applied (`None`, `Some(1)`)) is [E0128](#e0128-value-as-child), whose fix is to show the value. E0105 there is a name that is neither a tile nor a value, such as a misspelt tile (`when(c, Hedaer)`), and is the one `kumiki fix` proposes a close name for.
+Where a tile is expected — a container's child, a `when` / `if` / `for` / `match` arm, a tile's body, a tile-test's `expect` — a name that names a value (a slot, a `fn`, a loop variable, a `match` binding, a variant constructor bare or applied (`None`, `Some(1)`)) is [E0128](#e0128-value-as-child), whose fix is to show the value. E0105 there is a name that is neither a tile nor a value, such as a misspelt tile (`when(c, Hedaer)`, `column(chekbox(bind=done))`), and is the one `kumiki fix` proposes a close name for.
 
 The positional arguments of a call to an undefined tile are not checked. Whether one is a tile or a value depends on the tile it is passed to ([Language §1.7.1](./language.md#_1-7-1-syntax)), and an undefined name decides neither, so a misspelt `colum(text("a"), heading("b"))` is this one diagnostic; the arguments are checked once the name resolves.
 
@@ -432,7 +500,7 @@ A `Tuple` has no fields and no members but `show`: its items have no names, and 
 >
 > `".<field>" is a field of "<T>", not a method — read it without parentheses`
 
-When the name is a member of other receivers, the message ends with `— it is a member of <receivers>`, naming them (`Type "Result" has no member ".filter" — it is a member of Map / Set / List / Option`). A `Text` literal key that names no field of a record or a `File` is the same error with the same message, at the key: `cfg["nope"]` is reported as `cfg.nope` is ([Language §1.6.3](./language.md#_1-6-3-lvalue-semantics)). A key reads a field only, so for `cfg["show"]` and `file["show"]` the message is `<Record type | Type "<T>"> has no field "show" — it is a member, written ".show", and a key reads a field`. `<T>` is the receiver the member table reads, through any alias, `where` or `nominal` over it — and a `Duration` is named `Duration`, not the `Int` it is a `nominal` over (`Type "Duration" has no member ".ms"`). On a union the name is followed by `— a union has no fields; read a variant's payload with a match`, before any `— it is a member of <receivers>` (`Type "Foo(Int)" has no member ".keys" — a union has no fields; read a variant's payload with a match — it is a member of Map`), and `<T>` is the union as the program writes it: `"U"` for a slot declared `U`, `"A(Int) | Z"` for one declared with the union inline.
+The message ends with ` — did you mean ".<member>"?` when a member of the receiver has a close name or is what [another language's name](#names-of-other-languages) stands for (`xs.lenght`, `u.isSome`), and with ` — write "<expression>"` where an expression says it. When the name is a member of other receivers, the message ends with `— it is a member of <receivers>`, naming them (`Type "Result" has no member ".filter" — it is a member of Map / Set / List / Option`). A `Text` literal key that names no field of a record or a `File` is the same error with the same message, at the key: `cfg["nope"]` is reported as `cfg.nope` is ([Language §1.6.3](./language.md#_1-6-3-lvalue-semantics)). A key reads a field only, so for `cfg["show"]` and `file["show"]` the message is `<Record type | Type "<T>"> has no field "show" — it is a member, written ".show", and a key reads a field`. `<T>` is the receiver the member table reads, through any alias, `where` or `nominal` over it — and a `Duration` is named `Duration`, not the `Int` it is a `nominal` over (`Type "Duration" has no member ".ms"`). On a union the name is followed by `— a union has no fields; read a variant's payload with a match`, before any `— it is a member of <receivers>` (`Type "Foo(Int)" has no member ".keys" — a union has no fields; read a variant's payload with a match — it is a member of Map`), and `<T>` is the union as the program writes it: `"U"` for a slot declared `U`, `"A(Int) | Z"` for one declared with the union inline.
 
 A `ui.*` reducer reads `$el` and `$event` as the record [Standard Library §2.3.12](./stdlib.md#_2-3-12-what-an-event-carries) gives the element the event fires on, and any other name on it is this error, in the body and in a test's `given.event`. The message lists what the event hands over. Without it `t := $event.vaule` wrote `undefined` into a `Text` slot.
 
@@ -590,7 +658,9 @@ A capitalised name where a position takes a name rather than a value is not a co
 
 A type name resolves to nothing: it names no `type` definition, no [standard-library type](./stdlib.md#_2-1-built-in-types), and no type parameter of the enclosing `type` definition.
 
-> `Reference to undefined type "<name>"`
+> `Reference to undefined type "<name>"[ — did you mean "<type>"?]`
+
+The suggestion is the type with a close name, or the one [another language's name](#names-of-other-languages) stands for: `Text` for `String`.
 
 An unresolved name is *opaque*, and an opaque type accepts every value — so before this check `slot v : NoSuchType = 1` was accepted, and so was every subsequent use of `v`. One misspelling turned off value checking for everything downstream of it.
 
@@ -759,7 +829,7 @@ In either place, a name that is neither a tile nor a value is [E0105](#e0105-und
 >
 > `` `<name>` is a builtin tile named without its call: <builtin> renders a positional argument only when it is a tile, so this one renders nothing. Call it — `<name>()` ``
 
-The first is a value as a positional argument, and for a `fn` call or a `let` it goes on to say where that is written instead: `` — or write it where it is used, a `fn` call as `Card(f())` and a `let`'s value in place of its name ``. The second is a value where a whole `tile-expr` stands, and `<place>` names it: ``a `when` arm``, ``an `if` arm``, ``a `for` arm``, ``a `match` arm``, `a tile's body` or `` a tile-test's `expect` ``. The third is a builtin tile's name written as a positional argument without its call: `column(divider)` names `divider` and renders nothing, where `column(divider())` renders it. In an arm or a body the parser reads the same name as the call, so `when(c, divider)` renders a divider and is not reported. A builtin tile's name that a value in scope has too — a loop variable called `spinner` — is that value wherever it is written alone ([Language §1.6.7](./language.md#_1-6-7-scoping-and-shadowing)): it draws the first form in a container and the second in an arm, a body or an `expect`, so `for spinner in xs when(c, spinner)` is ``a `when` arm``. Written with its call or a prop block (`spinner()`, `divider {id: "d"}`), it is the builtin in both. A lower-cased call in a container that names neither a builtin tile nor a tile the program defines is an expression, so it is a value whatever it calls: `column(greting())` draws the first form, where `when(c, greting())` is E0105. A call of a tile the program defines under a name no builtin tile has is that tile there, as its name alone is, whatever value or `fn` has the name too: `column(leaf())` renders `leaf` beside a `fn leaf`, and `column(needs())` is [E0213](#e0213-call-arity-mismatch) for a tile that declares `in=`, as `column(Needs())` is. A builtin tile's name called there is the builtin's call even where the program defines a tile of the name: with `tile divider` defined, `column(divider)` renders the program's tile and `column(divider())` the builtin.
+The first is a value as a positional argument, and for a `fn` call or a `let` it goes on to say where that is written instead: `` — or write it where it is used, a `fn` call as `Card(f())` and a `let`'s value in place of its name ``. The second is a value where a whole `tile-expr` stands, and `<place>` names it: ``a `when` arm``, ``an `if` arm``, ``a `for` arm``, ``a `match` arm``, `a tile's body` or `` a tile-test's `expect` ``. The third is a builtin tile's name written as a positional argument without its call: `column(divider)` names `divider` and renders nothing, where `column(divider())` renders it. In an arm or a body the parser reads the same name as the call, so `when(c, divider)` renders a divider and is not reported. A builtin tile's name that a value in scope has too — a loop variable called `spinner` — is that value wherever it is written alone ([Language §1.6.7](./language.md#_1-6-7-scoping-and-shadowing)): it draws the first form in a container and the second in an arm, a body or an `expect`, so `for spinner in xs when(c, spinner)` is ``a `when` arm``. Written with its call or a prop block (`spinner()`, `divider {id: "d"}`), it is the builtin in both. A lower-cased call in a container is a value where it calls a `fn` the program declares or a built-in function, or is part of a longer expression: `column(greeting())` and `column(greting().show)` draw the first form. Any other call of a name no tile has is [E0105](#e0105-undef-tile), as it is in an arm: `column(greting())`, `column(checkbox(bind=done))`. A call of a tile the program defines under a name no builtin tile has is that tile there, as its name alone is, whatever value or `fn` has the name too: `column(leaf())` renders `leaf` beside a `fn leaf`, and `column(needs())` is [E0213](#e0213-call-arity-mismatch) for a tile that declares `in=`, as `column(Needs())` is. A builtin tile's name called there is the builtin's call even where the program defines a tile of the name: with `tile divider` defined, `column(divider)` renders the program's tile and `column(divider())` the builtin.
 
 Codegen drops a value in a positional argument, so `column(text("a"), 42)` rendered only the `text`, `column(text("a"), n)` with `n` a slot put a `null` into the child list, and `column(let x = 42 in Card(x))` mounted an empty root. A `let` hid a tile from the checker as well: `Card`'s argument was not compared with its `in=`, and a builtin under it was looked up as a `fn` (E0116). The diagnostic is at the value, and nothing inside the value is checked — a diagnostic in there, wrong or right (an undefined name), shows once the value is moved where it belongs.
 
@@ -967,7 +1037,7 @@ No `==` or `!=` is defined on a `Decoder`, nor on a value that holds one, whatev
 
 A request's field is held to its capability's rule ([HTTP §6.6.1](./http.md#_6-6-1-request-fields)). An `indexed.read` by key reads a stored record, which has no text to read, so a `Decoder.Text` or `Decoder.Bytes` written as its `decode`, or as a branch of it, is this error, though it is a `Decoder` (E0202 in an `emit`'s argument); one a name holds is left to run time. An http request's `headers` and `query` are held to `Map(Text, Text)`, and its `url` to `Text`: `headers: 42` is `Expected Map(Text, Text) but got Int`, `query: "a=b"` is `Expected Map(Text, Text) but got Text`, and `url: 5` is `Expected Text but got Int`. The `key` of a `storage.read` or `session.read` and the `store` of an `indexed.*` request are held to `Text`. A `map-request` that gives the request by its type alone, such as a `fn` call, is held to the same types, at that expression: with `fn page(u: Text) -> {url: Text, query: Map(Text, Int)}`, `map-request=page($1)` reports `Expected Map(Text, Text) but got Map(Text, Int): it is the "query" of the http.get request effect "r"'s map-request builds`. An effect with no `map-request` hands its input to the handler as the request, so the `decode` its `in=` record declares is held to `Decoder`: `effect r cap=storage.read in={key: Text, decode: Text} …` reports `Expected Decoder but got Text: with no map-request, effect "r"'s input is the storage.read request` at that `Text`, or at the name `in=` writes when it names an alias. A query's declared `range` is held to `Option(IndexRange(?))` the same way, `?` standing for a key of any type: `in={store: Text, index: Option(Text), range: Option(Text)}` on `indexed.read` reports `Expected Option(IndexRange(?)) but got Option(Text): …` at `Option(Text)`. So is a declared `headers`: `in={url: Text, headers: Map(Text, Int)}` on `http.get` reports `Expected Map(Text, Text) but got Map(Text, Int): …` at `Map(Text, Int)`.
 
-**The check is one-sided.** It reports what is definitely wrong and stays silent about everything it cannot resolve — an unknown type name, a method whose result nothing resolves (the members of [§2.2](./stdlib.md#_2-2-collection-methods) answer from their receiver — `xs.head` on a `List(T)` is an `Option(T)`, `m.keys` on a `Map(K, V)` is a `List(K)`, `.get` and `.get-or` unwrap an `Option(T)` / `Result(T, E)` to `T` and a `Map` lookup to `Option(V)` or to `V`; `.copy` answers its receiver unchanged, and a fixed table — `show`, `to-int`, `floor`, … — answers a primitive; `.map`, `.fold` and the other members a fragment decides answer a type built from its result ([Language §1.8.6](./language.md#_1-8-6-partial-application-and-higher-order-functions)); a record read by a computed key, and every receiver whose own type is undecidable, stay dynamic), a `let` binding of an unresolvable expression. A wrong diagnostic rejects a program that runs; a missing one only fails to add a diagnostic that never existed. So a clean `check` is not a proof of type correctness, and [E0801](#e0801-unimplemented-method) / [E0116](#e0116-undef-call-undef-variant-undef-qualifier) remain the checks that a name exists at all.
+**The check is one-sided.** It reports what is definitely wrong and stays silent about everything it cannot resolve — an unknown type name, a method whose result nothing resolves (the members of [§2.2](./stdlib.md#_2-2-collection-methods) answer from their receiver — `xs.head` on a `List(T)` is an `Option(T)`, `m.keys` on a `Map(K, V)` is a `List(K)`, `.get` and `.get-or` unwrap an `Option(T)` / `Result(T, E)` to `T` and a `Map` lookup to `Option(V)` or to `V`; `.copy` answers its receiver unchanged, and a fixed table — `show`, `to-int`, `floor`, … — answers a primitive; `.map`, `.fold` and the other members a fragment decides answer a type built from its result ([Language §1.8.6](./language.md#_1-8-6-partial-application-and-higher-order-functions)); a record read by a computed key, and every receiver whose own type is undecidable, stay dynamic), a `let` binding of an unresolvable expression. A wrong diagnostic rejects a program that runs; a missing one only fails to add a diagnostic that never existed. So a clean `check` is not a proof of type correctness, and [E0801](#e0801-undef-method) / [E0116](#e0116-undef-call-undef-variant-undef-qualifier) remain the checks that a name exists at all.
 
 **Fix**: Correct the value, or widen the declared type. For a nominal mismatch that is deliberate, convert through the base the two types share and write it as a `fn` whose return type is the destination — `-> UserId = p + ""`, not `-> UserId = p`, which is this same error. The `fn` records the intent; what is enforced is that its body reached the base.
 
@@ -2896,17 +2966,21 @@ Only a literal `""` is known to be empty here. An `expect.panic` that evaluates 
 
 A band for statically catching, at the `check` stage, "code" that passes type checking but breaks at runtime. For the three-layer verification model, see [The Three Layers of Tooling Verification](./testing.md#_8-10-the-three-layers-of-tooling-verification).
 
-### E0801 `unimplemented-method`
+### E0801 `undef-method`
 
-A method call of the form `obj.method(...)` does not exist in the set of methods implemented by the runtime / code generation. This occurs from a misspelling (`.fitler`), a method that appears in the specification but is unimplemented, or misuse of a method from a different type (such as `.to-result` on `Option`).
+A call `value.method(…)` names a method no type has: a misspelling (`.fitler`), or a name of another language (`.toUpperCase`). A method that another type has is [E0108](#e0108-undef-member).
 
-> `Method ".<name>" is not implemented by the runtime`
+> `There is no method ".<name>"`
+>
+> `There is no method ".<name>" — did you mean ".<method>"?`
+>
+> `There is no method ".<name>" — write "<expression>"`
 
-**Note**: The set of implemented methods is solely authoritative in `@kumikijs/compiler`'s `KNOWN_METHODS` (kept in sync with code generation's `methodCallJs`). A no-argument method may be written with or without `()` — [Standard Library §2.2.3](./stdlib.md#_2-2-3-list-t) calls the bare form a shortcut, and both forms compile. For the list of standard library methods, see [Standard Library](./stdlib.md).
+The suggestion is a field or a method of the receiver: the one with a close name, or the one [another language's name](#names-of-other-languages) stands for. `(…)` after the name says that it takes other arguments than the ones written. The arguments of the call are checked, except that `$1` and `$2` in them are not reported: what they stand for is the method's to say.
 
 It is not reported when the chain the method ends starts at an undefined name, such as `math.floor2(1)` where no `math` is declared. The [E0103](#e0103-undef-ref-undef-slot), [E0116](#e0116-undef-call-undef-variant-undef-qualifier) or [E0117](#e0117-undef-type) on that name is the mistake to fix, and what the name was meant to be decides which methods there are. It is reported where that diagnostic is not: once the name is repaired, and under a narrowing of `kumiki check` that leaves the name out (`--types`, `--effects`).
 
-**Fix**: Correct it to the right method name, or rewrite the operation using implemented means such as `match` / `fold`. If you need an unimplemented specification method, implement it in `packages/` and add a working example in `examples/`.
+**Fix**: Write the method that does it ([Standard Library §2.2](./stdlib.md#_2-2-collection-methods) lists them), or write the operation with `.fold` or a `match`.
 
 ### E0802 `unimplemented-function`
 
