@@ -99,6 +99,21 @@ describe("the definitions of a program where some do not parse", () => {
     expect(mentionsOf(store, "tile.App")).toEqual([]);
   });
 
+  it("may refer to a motion or a reducer that a text of theirs is the name of", () => {
+    const naming = (body: string) =>
+      loadSource(`slot load : Int = 0
+reducer load-more on=app.start do= load := 1
+motion Spin = {duration: 1s}
+tile Row = ${body}`);
+    const closed = naming('link(text="load", to="/", prefetch="load-more" {motion: "Spin"}');
+    expect(mentionsOf(closed, "motion.Spin")).toMatchObject([{ qname: "tile.Row", line: 4 }]);
+    expect(mentionsOf(closed, "reducer.load-more")).toHaveLength(1);
+    expect(mentionsOf(closed, "slot.load")).toEqual([]);
+    const unclosed = naming('box(text("a")) {motion: "Spin}');
+    expect(mentionsOf(unclosed, "motion.Spin")).toHaveLength(1);
+    expect(mentionsOf(unclosed, "reducer.load-more")).toEqual([]);
+  });
+
   it("have a hash, which follows their text", () => {
     const respelled = loadSource(SOURCE.replace("items = []", "items  =  []"));
     const changed = loadSource(SOURCE.replace("items = []", "items = [1]"));
@@ -180,6 +195,45 @@ ${APP_A}`,
       { op: "replace", layer: "slot", name: "n", body: 'Int = "0"' },
     ];
     expect(() => patchApply(file, ops)).toThrow(/new: E0201 at 2:16 in slot\.n/);
+  });
+
+  describe("as a bundle writes it again", () => {
+    const STEPS = `slot count : Int = 0
+slot step : Int = 1
+reducer add on=ui.click(Add) do= count = count + 1
+tile Add = button(text="Add")
+tile App = column(Add, text((count + step).show))
+${APP_A}`;
+    const REPAIR = {
+      op: "replace",
+      layer: "reducer",
+      name: "add",
+      body: "on=ui.click(Add) do= count := count + 1",
+    };
+
+    it("does not hide what another op of it breaks", () => {
+      const file = seed(STEPS);
+      const remove = { op: "remove", layer: "slot", name: "step" };
+      expect(() => patchApply(file, [REPAIR, remove])).toThrow(
+        /would add 1 error[\s\S]*new: E0103 at 4:\d+ in tile\.App: .*"step".* \[op 2 \(remove slot\.step\)\]/,
+      );
+      expect(text(file)).toBe(STEPS);
+    });
+
+    it("shows what it held back, under the names that other ops give", () => {
+      const file = seed(STEPS.replace("column(Add,", 'column(button(text="a", onClick=ad), Add,'));
+      const rename = { op: "rename", layer: "slot", name: "step", newName: "by" };
+      const report = patchApply(file, [REPAIR, rename]);
+      expect(said(report.remaining)).toEqual(["E0102 in tile.App"]);
+    });
+
+    it("is not taken out while the others name it", () => {
+      const source = STEPS.replace("column(Add,", 'column(button(text="a", onClick=add), Add,');
+      const file = seed(source);
+      const remove = { op: "remove", layer: "reducer", name: "add" };
+      expect(() => patchApply(file, [remove])).toThrow(/new: E0102 .* in tile\.App/);
+      expect(text(file)).toBe(source);
+    });
   });
 
   it("is taken out by remove, when nothing refers to it", () => {
@@ -265,6 +319,34 @@ describe("while a definition does not parse", () => {
     expect(said(replaceDef(file, "slot.count", "Int = 1").remaining)).toEqual(BEFORE);
     expect(said(addDef(file, "slot", "total", 'Text = "0"').remaining)).toEqual(BEFORE.slice(0, 2));
     expect(said(renameDef(file, "slot.total", "sum").remaining)).toEqual(BEFORE.slice(0, 2));
+  });
+
+  describe("that is cut short, and is told of where the next one starts", () => {
+    const CUT = `slot count : Int = 0
+reducer add on=ui.click(Add) do= count := count +
+slot step : Int = 1
+tile Add = button(text="Add")
+tile App = column(Add, text(count.show))
+${APP_A}`;
+
+    it("what follows it is taken out or written", () => {
+      const file = seed(CUT);
+      expect(said(removeDef(file, "slot.step", false).remaining)).toEqual(["E0000 in reducer.add"]);
+      const last = seed(
+        `${CUT.replace(/reducer add.*\n/, "")}reducer add on=ui.click(Add) do= count := count +\n`,
+      );
+      expect(said(addDef(last, "slot", "other", "Int = 5").remaining)).toEqual([
+        "E0000 in reducer.add",
+      ]);
+    });
+
+    it("it is not written again as unfinished", () => {
+      const file = seed(CUT);
+      expect(() =>
+        editDef(file, "reducer.add", { find: "count +", replace: "count + 2 +" }),
+      ).toThrow(/new: E0000 .* in reducer\.add/);
+      expect(text(file)).toBe(CUT);
+    });
   });
 
   it("no write adds an error to another", () => {

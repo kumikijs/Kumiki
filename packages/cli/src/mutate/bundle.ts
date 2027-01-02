@@ -1,13 +1,12 @@
 import { readFileSync } from "node:fs";
 import { definitionText, load, loadSource, requireSourceFile, type Store } from "../store.ts";
-import { messageOf } from "../text.ts";
+import { messageOf, namesIn } from "../text.ts";
 import { withWriteLock } from "../write-lock.ts";
 import {
   type Change,
   type Committed,
   capabilitiesFor,
   type Draft,
-  programChange,
   strayChange,
   syntaxProblem,
   touched,
@@ -31,8 +30,8 @@ import {
   errorsOf,
   followedName,
   nameBefore,
-  namesIn,
   type PlacedError,
+  programChange,
   type Renamed,
   respelling,
 } from "./write-errors.ts";
