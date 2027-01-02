@@ -105,6 +105,42 @@ for (const [placement, at] of [
   });
 }
 
+test("leaves what is in it as wide as the column around the tooltip", async ({ page }) => {
+  const tip = await open(
+    page,
+    app(`column(
+      tooltip(button(text="Save", id="save") {w: "full"}, text="Keeps the draft"),
+      tooltip(row(Show, Hide, id="ends") {justify: "between"}, text="Two ends"),
+      tooltip(Help, text="More about it")) {w: 400, id: "around"}`),
+  );
+  const widthOf = async (at: string) => (await page.locator(at).boundingBox())?.width;
+  expect([await widthOf("#save"), await widthOf("#ends")]).toEqual([400, 400]);
+
+  // The text is that of the control, not of the line that the control stands in.
+  const last = tip.filter({ hasText: "More about it" });
+  const help = await page.locator("#help").boundingBox();
+  if (!help) throw new Error("not shown");
+  await page.mouse.move(help.x + help.width + 100, help.y + help.height / 2);
+  await page.waitForTimeout(400);
+  await expect(last).toBeHidden();
+  await page.hover("#help");
+  await expect(last).toBeVisible();
+  const box = await last.boundingBox();
+  const middle = (box?.x ?? 0) + (box?.width ?? 0) / 2;
+  // It is moved no farther than the window has room for it.
+  expect(middle - (help.x + help.width / 2)).toBeLessThan((box?.width ?? 0) / 2);
+});
+
+test("is reached with the keyboard around a control that is disabled", async ({ page }) => {
+  const tip = await open(
+    page,
+    app(`column(Show, tooltip(button(text="Send", disabled=true), text="Fill in the form first"))`),
+  );
+  await page.locator("#show").focus();
+  await page.keyboard.press("Tab");
+  await expect(tip).toBeVisible();
+});
+
 test("is in the window at its corner, and cut off by nothing", async ({ page }) => {
   await page.setViewportSize({ width: 400, height: 300 });
   const tip = await open(
