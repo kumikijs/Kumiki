@@ -115,7 +115,8 @@ app Todos
 | 200 番台でない応答 | 応答の状態コード | 状態コードに付いた説明。空のこともある | 応答の本文 |
 | 本文を読めない、または型に合わない | 応答の状態コード | `"decode failed: "` で始まる理由 | 応答の本文 |
 | 接続できない | 0 | ブラウザのエラーの文 | `None` |
-| 時間切れ、[取り消し](../language/effects.md#cancel) | 0 | `"aborted"` | `None` |
+| [`timeout`](./configuration.md) の時間切れ | 0 | `"timeout"` | `None` |
+| [取り消し](../language/effects.md#cancel) | 0 | `"aborted"` | `None` |
 | 送れないリクエスト（URL や内容が正しくない） | 0 | 理由 | `None` |
 
 - 送り直すかどうかは、[`retry`](../language/effects.md#retry) で決めます。

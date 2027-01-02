@@ -116,7 +116,7 @@ In a scenario, an `effect` of the program does not reach the outside of the app.
   "effects": {
     "load-user": [
       { "outcome": "err", "value": { "status": 503, "message": "busy", "body": { "_tag": "None" } } },
-      { "outcome": "ok", "value": { "id": 1, "name": "Alice" } }
+      { "outcome": "ok", "value": { "id": 1, "name": "Alice" }, "after": 200 }
     ]
   },
   "steps": [{ "do": { "click": "#load" }, "expect": { "domIncludes": "Alice" } }]
@@ -127,6 +127,7 @@ In a scenario, an `effect` of the program does not reach the outside of the app.
 |---|---|
 | `outcome` | `"ok"` or `"err"` |
 | `value` | The result or the error, written as in [`state`](#state) |
+| `after` | How many milliseconds the result takes, at most 60,000. Without it, the result is there at once |
 
 ## 8.8.5 `kumiki run` {#run}
 

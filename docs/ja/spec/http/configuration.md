@@ -46,7 +46,7 @@ app Todos
 |---|---|---|---|
 | `base-url` | `Text` | ページと同じサーバー | [リクエストの `url` の前に付ける URL](#base-url) |
 | `headers` | `Map(Text, Text)` | なし | [すべてのリクエストに付けるヘッダー](#headers) |
-| `timeout` | `Duration` か `Int`（ミリ秒） | 30 秒 | 応答を待つ時間。過ぎると `status` が 0 の `.err` になる |
+| `timeout` | `Duration` か `Int`（ミリ秒） | 30 秒 | 応答を待つ時間。過ぎると `status` が 0、`message` が `"timeout"` の `.err` になる |
 | `credentials` | `"omit"` `"same-origin"` `"include"` | `"same-origin"` | Cookie を送る相手。意味は fetch の `credentials` と同じ |
 | `on-401`、`on-403`、`on-5xx` | `reducer` の名前 | なし | [状態コードごとの処理](#status-handlers) |
 

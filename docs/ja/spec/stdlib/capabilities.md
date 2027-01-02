@@ -123,7 +123,7 @@ mount(App, document.getElementById("root")!, {
 |---|---|
 | 1 つ目の引数 | リクエスト。`map-request` の値か、`in` の値 |
 | 2 つ目の引数 | `mount` したアプリのケイパビリティ |
-| 3 つ目の引数 | `AbortSignal`。リクエストが取り消されると中断の通知が届く |
+| 3 つ目の引数 | `AbortSignal`。リクエストが取り消されるか、新しいリクエストに置き換わると、中断の通知が届く。その後に返した結果は使わない |
 | 戻り値 | `{kind: "ok", value}` か `{kind: "err", value}`。`Promise` でもよい |
 
 - `.ok` と `.err` のイベントには、`value` がそのまま届きます。

@@ -116,7 +116,7 @@
   "effects": {
     "load-user": [
       { "outcome": "err", "value": { "status": 503, "message": "busy", "body": { "_tag": "None" } } },
-      { "outcome": "ok", "value": { "id": 1, "name": "Alice" } }
+      { "outcome": "ok", "value": { "id": 1, "name": "Alice" }, "after": 200 }
     ]
   },
   "steps": [{ "do": { "click": "#load" }, "expect": { "domIncludes": "Alice" } }]
@@ -127,6 +127,7 @@
 |---|---|
 | `outcome` | `"ok"` か `"err"` |
 | `value` | 結果かエラー。[`state`](#state) と同じ形で書く |
+| `after` | 結果が届くまでのミリ秒数。60,000 まで。書かなければすぐに届く |
 
 ## 8.8.5 `kumiki run` {#run}
 

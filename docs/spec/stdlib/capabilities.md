@@ -123,7 +123,7 @@ mount(App, document.getElementById("root")!, {
 |---|---|
 | first argument | The request: the value of `map-request`, or of `in` |
 | second argument | The capabilities of the app that was mounted |
-| third argument | An `AbortSignal`, which aborts when the request is cancelled |
+| third argument | An `AbortSignal`, which aborts when the request is cancelled or replaced. An answer given after that is not used |
 | result | `{kind: "ok", value}` or `{kind: "err", value}`, or a `Promise` of one |
 
 - The `.ok` and `.err` events carry the `value` as it is.

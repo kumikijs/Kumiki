@@ -92,12 +92,14 @@ When no `reducer` takes the `.err` of an effect, its failure is written to the c
 | `policy` | The new request | The request that is running |
 |---|---|---|
 | none written | starts at once | goes on; both results arrive |
-| `latest` | starts at once | is aborted, and raises `.err` |
-| `latest-per-key(expr)` | starts at once | is aborted, and raises `.err`, when its value of the expression is the same |
+| `latest` | starts at once | is aborted |
+| `latest-per-key(expr)` | starts at once | is aborted when its value of the expression is the same |
 | `queue` | starts when the one before it is over | goes on |
-| `debounce(time)` | starts once the time has passed since the last `emit`; an earlier `emit` still waiting is dropped | a read is aborted and raises neither `.ok` nor `.err`; a write goes on |
+| `debounce(time)` | starts once the time has passed since the last `emit`; an earlier `emit` still waiting is dropped | a read is aborted; a write goes on |
 | `throttle(time)` | starts at once; until the time has passed since then, any other `emit` is dropped | goes on |
 | `once` | starts at once; a later `emit` of the same value is dropped | goes on |
+
+The result of a request that the `policy` aborted does not arrive: neither its `.ok` nor its `.err` is raised. So the `.err` of an effect runs for a request that failed, and not for one that a newer one replaced.
 
 A read is an effect on `http.get`, `storage.read`, `session.read`, `indexed.read`, `clipboard.read` or `geo.read`. Every other effect is a write.
 
@@ -163,7 +165,7 @@ reducer done  on=export-all.ok(_, _) do= running := EffectId.none
 reducer fail  on=export-all.err($e, _) do= running := EffectId.none
 ```
 
-- Cancelling a running request raises its `.err`. The error is an `HttpError` with the `status` 0 and the `message` `"aborted"`, or the `Text` `"aborted"` for `storage.*` and the like.
+- Cancelling a running request raises its `.err` at once, and its answer does not arrive any more. The error is an `HttpError` with the `status` 0 and the `message` `"aborted"`, or the `Text` `"aborted"` for `storage.*` and the like.
 - Cancelling a request that `queue` or `debounce` holds keeps it from starting. It raises neither `.ok` nor `.err`.
 - Cancelling a request that is over, or `EffectId.none`, does nothing.
 - The `EffectId` of an `emit` that the `policy` dropped stands for the request that remained in its place.

@@ -115,7 +115,8 @@ Their values depend on the failure.
 | a response outside the 200s | the status of the response | the text that came with the status, which may be empty | the body of the response |
 | a body that cannot be read or does not fit the type | the status of the response | the reason, after `"decode failed: "` | the body of the response |
 | no connection | 0 | the error of the browser | `None` |
-| a timeout, or a [cancel](../language/effects.md#cancel) | 0 | `"aborted"` | `None` |
+| the [`timeout`](./configuration.md) has passed | 0 | `"timeout"` | `None` |
+| a [cancel](../language/effects.md#cancel) | 0 | `"aborted"` | `None` |
 | a request that cannot be sent, for its URL or its body | 0 | the reason | `None` |
 
 - Whether the request is sent again is decided by [`retry`](../language/effects.md#retry).

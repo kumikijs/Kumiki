@@ -92,12 +92,14 @@ duration   ::= int-literal ('ms' | 's' | 'm')
 | `policy` | 新しいリクエスト | 実行中のリクエスト |
 |---|---|---|
 | 省略 | すぐに始める | 続ける。両方の結果が届く |
-| `latest` | すぐに始める | 中断する。`.err` が起きる |
-| `latest-per-key(式)` | すぐに始める | 式の値が同じものだけを中断する。`.err` が起きる |
+| `latest` | すぐに始める | 中断する |
+| `latest-per-key(式)` | すぐに始める | 式の値が同じものだけを中断する |
 | `queue` | 前のリクエストが終わってから始める | 続ける |
-| `debounce(時間)` | 最後の `emit` から指定の時間がたったら始める。その間に次の `emit` があると、前の `emit` は捨てる | 読み取りは中断し、`.ok` も `.err` も起きない。書き込みは続ける |
+| `debounce(時間)` | 最後の `emit` から指定の時間がたったら始める。その間に次の `emit` があると、前の `emit` は捨てる | 読み取りは中断する。書き込みは続ける |
 | `throttle(時間)` | すぐに始める。始めてから指定の時間がたつまで、次の `emit` を捨てる | 続ける |
 | `once` | すぐに始める。同じ値での 2 回目以降の `emit` は捨てる | 続ける |
+
+`policy` が中断したリクエストの結果は届きません。`.ok` も `.err` も起きません。そのため、`effect` の `.err` は失敗したリクエストで起き、新しいリクエストに置き換わったリクエストでは起きません。
 
 読み取りとは、`http.get`、`storage.read`、`session.read`、`indexed.read`、`clipboard.read`、`geo.read` の `effect` です。ほかはすべて書き込みとして扱います。
 
@@ -163,7 +165,7 @@ reducer done  on=export-all.ok(_, _) do= running := EffectId.none
 reducer fail  on=export-all.err($e, _) do= running := EffectId.none
 ```
 
-- 実行中のリクエストを取り消すと、`.err` が起きます。エラーは `status` が 0、`message` が `"aborted"` の `HttpError` です。`storage.*` などでは `Text` の `"aborted"` です。
+- 実行中のリクエストを取り消すと、すぐに `.err` が起きます。その後に応答が来ても、届きません。エラーは `status` が 0、`message` が `"aborted"` の `HttpError` です。`storage.*` などでは `Text` の `"aborted"` です。
 - `queue` や `debounce` で待っているリクエストを取り消すと、リクエストは始まりません。`.ok` も `.err` も起きません。
 - 終わったリクエストや `EffectId.none` を取り消しても、何も起きません。
 - `policy` が捨てた `emit` の `EffectId` は、代わりに残ったリクエストを指します。
