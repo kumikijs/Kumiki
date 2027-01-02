@@ -50,9 +50,10 @@ These props take a `Text` that is one of a few words. Any other does nothing ([W
 
 | Prop | Element | Words |
 |---|---|---|
-| `align` | every element but an overlay | `start`, `center`, `end`, `stretch`, `baseline` |
+| `align` | `page` `column` `stack` `row` `box` `card` `panel` `region` `form` `fieldset` `list` `grid` | `start`, `center`, `end`, `stretch`, `baseline` |
+| `align` | `text` `heading` `label` `link` `markdown` `table-cell` | `start`, `center`, `end` |
 | `align` | `overlay` | `center`, `top`, `bottom`, `left`, `right`, `top-left`, `top-right`, `bottom-left`, `bottom-right` |
-| `justify` | every element | `start`, `center`, `end`, `between`, `around`, `evenly` |
+| `justify` | `page` `column` `stack` `row` `box` `card` `panel` `region` `form` `fieldset` `list` `grid` | `start`, `center`, `end`, `between`, `around`, `evenly` |
 | `direction` | `scroll` | `vertical`, `horizontal` |
 | `orientation` | `divider` | `horizontal`, `vertical` |
 | `side` | `drawer` | `left`, `right` |

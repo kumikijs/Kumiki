@@ -30,7 +30,7 @@ tile Notice = box(
 | `weight` | `typography.weight` のトークンか数値 | 文字の太さ |
 | `strike` | `Bool` | 取り消し線 |
 | `bold`、`italic` | `Bool` | 太字、斜体。`text` だけで使える |
-| `align`、`justify`、`wrap` | — | [子要素の並べ方](./layout.md#row-column) |
+| `align`、`justify`、`wrap` | — | [子要素の並べ方](./layout.md#row-column)。`align` は[文字の位置](./layout.md#text-align)にも使う |
 | `w`、`h`、`min-w`、`max-w`、`min-h`、`max-h`、`aspect` | — | [大きさ](./layout.md#sizing) |
 | `transition`、`transition-duration`、`motion` | — | [アニメーション](./motion.md) |
 | `style` | レコードか `Map` | [CSS のプロパティ](#css) |

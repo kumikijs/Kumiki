@@ -4,14 +4,15 @@ How elements are arranged is decided by which [structural element](../stdlib/ele
 
 | Arrangement | Elements |
 |---|---|
-| top to bottom | `column`, `stack`, `page`, `form` |
+| top to bottom | `column`, `stack`, `page` |
+| top to bottom, once it has a `gap`, an `align` or a `justify` | `box`, `card`, `panel`, `region`, `form`, `fieldset`, `list` |
 | side by side | `row` |
 | in a grid | [`grid`](#grid) |
 | one over another | [`overlay`](#overlay) |
 
 ## 4.3.1 Rows and Columns {#row-column}
 
-Style props decide how a `row` and a `column` lay out their children.
+Style props decide how a `row`, a `column` and the other elements of the table above lay out their children.
 
 ```kumiki fragment
 tile Toolbar = row(
@@ -27,7 +28,22 @@ tile Toolbar = row(
 | `justify` | `"start"` `"center"` `"end"` `"between"` `"around"` `"evenly"` | How the room left along that direction is shared out |
 | `wrap` | `Bool` | `true` lets children that do not fit go to the next line. Left out, all stay in one line, which may be wider than the window |
 
-`align` and `justify` also take a value of the CSS `align-items` and `justify-content`, such as `"space-between"`.
+- `align` and `justify` also take a value of the CSS `align-items` and `justify-content`, such as `"space-between"`.
+- `wrap` is of a `row`, a `column`, a `stack` and a `page` only.
+- A `card` and the others of its line in the table lay out their children as HTML does until one of these props is written: texts and buttons follow each other on a line.
+- On any other element these props do nothing and get [W0222](../errors/tiles.md#w0222). To space what is in a `modal`, put it in a `column`.
+
+### Aligning a Text {#text-align}
+
+On a `text`, a `heading`, a `label`, a `link`, a `markdown` and a `table-cell`, `align` decides where the text stands in the width of the element.
+
+```kumiki fragment
+tile Welcome = heading("Welcome") {align: "center"}
+tile Total   = table-row(table-cell(text("Total")), table-cell(text("42")) {align: "end"})
+```
+
+- The words are `"start"`, `"center"` and `"end"`. A value of the CSS `text-align` works too, such as `"justify"`.
+- A `text`, a `label` and a `link` with an `align` take a line of their own.
 
 ## 4.3.2 `grid` {#grid}
 

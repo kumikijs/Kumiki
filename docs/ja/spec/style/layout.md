@@ -4,14 +4,15 @@
 
 | 並べ方 | 要素 |
 |---|---|
-| 縦に並べる | `column`、`stack`、`page`、`form` |
+| 縦に並べる | `column`、`stack`、`page` |
+| `gap`、`align`、`justify` のどれかを書くと、縦に並べる | `box`、`card`、`panel`、`region`、`form`、`fieldset`、`list` |
 | 横に並べる | `row` |
 | 格子に並べる | [`grid`](#grid) |
 | 重ねる | [`overlay`](#overlay) |
 
 ## 4.3.1 縦と横 {#row-column}
 
-`row` と `column` の並べ方は、スタイル `props` で決めます。
+`row`、`column` と、上の表のほかの要素の並べ方は、スタイル `props` で決めます。
 
 ```kumiki fragment
 tile Toolbar = row(
@@ -27,7 +28,22 @@ tile Toolbar = row(
 | `justify` | `"start"` `"center"` `"end"` `"between"` `"around"` `"evenly"` | 並べる向きの、余った幅の配り方 |
 | `wrap` | `Bool` | `true` にすると、入りきらない子要素を折り返す。省くと、画面より広くなっても 1 行のまま |
 
-`align` と `justify` には、`"space-between"` のような CSS の `align-items` と `justify-content` の値も書けます。
+- `align` と `justify` には、`"space-between"` のような CSS の `align-items` と `justify-content` の値も書けます。
+- `wrap` を書けるのは、`row`、`column`、`stack`、`page` だけです。
+- 表で `card` と同じ行にある要素は、これらの props を書かなければ、HTML と同じ並べ方になります。文字やボタンは 1 行に続けて並びます。
+- ほかの要素では、これらの props は効かず、[W0222](../errors/tiles.md#w0222) になります。`modal` の中身の間隔を空けるには、中身を `column` に入れます。
+
+### 文字を揃える {#text-align}
+
+`text`、`heading`、`label`、`link`、`markdown`、`table-cell` の `align` は、要素の幅の中で文字を置く位置を決めます。
+
+```kumiki fragment
+tile Welcome = heading("ようこそ") {align: "center"}
+tile Total   = table-row(table-cell(text("合計")), table-cell(text("42")) {align: "end"})
+```
+
+- 値は `"start"`、`"center"`、`"end"` です。`"justify"` のような CSS の `text-align` の値も書けます。
+- `align` を書いた `text`、`label`、`link` は、それだけで 1 行を使います。
 
 ## 4.3.2 `grid` {#grid}
 
