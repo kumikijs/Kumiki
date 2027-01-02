@@ -64,6 +64,7 @@
 | `effect-start` | `effect` が始まった | `name`、渡した値を表す `args` |
 | `effect-end` | `effect` が終わった | `name`、`result`（`"ok"` か `"err"`）、`value` |
 | `effect-cancel` | `effect` を[取り消した](../language/effects.md#cancel) | `targetId`。取り消すものが無かったときは `released: false` |
+| `effect-skip` | `effect` の [`policy`](../language/effects.md#policy) が `emit` を捨て、何も送らなかった | `name`、渡した値を表す `args`、理由を表す `reason`。`"running"`（`skip-while-running` と `share`）、`"fresh"`（`share`）、`"once"`、`"throttle"` のどれか |
 | `signal-update` | 画面を[更新した](./rendering.md) | 変わった `slot` を並べた `dirty-slots`、作り直した要素を並べた `binds-updated` |
 | `panic` | [パニック](../lifecycle/errors.md#panic)が起きた | `message`、`location`、`category`、`stack`。[`error-boundary`](../lifecycle/errors.md#error-boundary) が受け取ったときは `handled: true` |
 

@@ -34,7 +34,7 @@
 
 - `EffectId.none` は、どのリクエストも指さない値です。`slot` の初期値に使います。
 - できるのは、`==` と `!=` での比較、`slot` への保存、`effect` への受け渡しだけです。文字列として表示したり計算したりすると [E0204](../errors/types.md#e0204) です。
-- `policy=latest` の `effect` では、何度発行しても同じ `EffectId` になり、いま実行中のリクエストを指します。`latest-per-key` では、キーが同じ間は同じ `EffectId` です。
+- `policy=latest` と `skip-while-running` の `effect` では、何度発行しても同じ `EffectId` になり、いま実行中のリクエストを指します。`latest-per-key` と `share` では、キーが同じ間は同じ `EffectId` です。
 
 ## 2.1.2 型引数を取る型 {#generics}
 

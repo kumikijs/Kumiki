@@ -218,3 +218,15 @@ effect upload
 - ほかの場所の `Map` と違い、値が 1 つのキーとリストのキーを、同じ `Map` に書けます。`Map(Text, List(Text))` も、そのまま渡せます。
 - 診断は、この値の型を `Text or List(Text)` と書きます。プログラムには書けません。
 - ページの URL で繰り返されたキーの値は、[`route.query-all`](../routing/routes.md#route) で読みます。
+
+## 6.1.7 リクエストの回数 {#again}
+
+`emit` するたびに、リクエストを 1 回送ります。回数は、`effect` の `policy` で減らせます。
+
+| したいこと | 書き方 |
+|---|---|
+| ページの複数の場所で使うデータを 1 回で読み込み、しばらく使い続ける | [`policy=share(fresh=30s)`](../language/effects.md#share) |
+| データが変わった後に、もう一度読み込む | [`emit 名前.refetch(値)`](../language/effects.md#share) |
+| ボタンが続けて押されても、2 回保存しない | [`policy=skip-while-running`](../language/effects.md#policy) |
+| 最も新しいリクエストの結果だけを使う | [`policy=latest`](../language/effects.md#policy) |
+| 失敗したリクエストを送り直す | [`retry`](../language/effects.md#retry) |

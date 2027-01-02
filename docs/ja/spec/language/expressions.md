@@ -187,7 +187,7 @@ fn price-label(price: Int, count: Int) -> Text
 | 場所 | 名前 | 値 |
 |---|---|---|
 | `in=` を付けた [`tile`](./tiles.md#input) | `$1` | 渡された値 |
-| `effect` の [`map-request`](./effects.md#map-request) と `latest-per-key` | `$1` | `emit` で渡された値 |
+| `effect` の [`map-request`](./effects.md#map-request)、`latest-per-key`、`share` | `$1` | `emit` で渡された値 |
 | `fn` | `$1`、`$2`、… | 1 番目、2 番目、…の引数 |
 | `reducer` | `$event` など | [イベントの値](./reducers.md#payload) |
 | 要素ごとの式 | `$1`、`$2` | メソッドが渡す値 |

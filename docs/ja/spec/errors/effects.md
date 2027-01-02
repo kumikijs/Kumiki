@@ -6,7 +6,7 @@
 
 | 種類 | 原因 |
 |---|---|
-| `undef-effect` | この名前の `effect` がない。名前は、`emit`、`on=名前.ok`、テストの `mocks` に書かれている |
+| `undef-effect` | この名前の `effect` がない。名前は、`emit`、`on=名前.ok`、テストの `mocks` に書かれている。[`policy=share`](../language/effects.md#share) でない `effect` の `名前.refetch` も、このエラーになる |
 | `init-not-effect-call` | [`init`](../language/app.md#init) に、`effect` の呼び出しではないものが書かれている |
 
 ```kumiki invalid E0104
@@ -19,7 +19,7 @@ reducer save on=ui.click(SaveBtn) do= emit persist()
 
 ## E0233 `policy-key-type` {#e0233}
 
-[`latest-per-key`](../language/effects.md#policy) のキーが、リクエストを区別できない型です。`Float`、`File`、`Decoder` と、それらを含む型は使えません。`Set` の要素と `Map` のキーは、どの型でもかまいません。
+[`latest-per-key`](../language/effects.md#policy) か [`share`](../language/effects.md#share) のキーが、リクエストを区別できない型です。`Float`、`File`、`Decoder` と、それらを含む型は使えません。`Set` の要素と `Map` のキーは、どの型でもかまいません。
 
 ```kumiki invalid E0233
 effect quote cap=http.get in=Float out=Result(Text, HttpError)
@@ -27,7 +27,7 @@ effect quote cap=http.get in=Float out=Result(Text, HttpError)
              map-request={url: "/api/quote", query: {"price": $1.show}, decode: Decoder.Text}
 ```
 
-**直し方**: `latest-per-key($1.show)` のように、リクエストを表す `Text` か `Int` を使います。
+**直し方**: `latest-per-key($1.show)` のように、リクエストを表す `Text` か `Int` を使います。式のない `share` は `in` の値をキーにするので、式を書きます。
 
 ## E0234 `reserved-effect-name` {#e0234}
 

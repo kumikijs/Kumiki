@@ -32,8 +32,8 @@ property-test ::= 'property-test'
                   (('count' '=' int-literal) | ('shrink' '=' bool-literal))*
 
 given-part    ::= 'slots' ':' record | 'event' ':' event
-                | 'running' ':' '[' (emitted (',' emitted)*)? ']'
-emitted       ::= identifier ('(' expr? ')')?
+                | 'running' ':' '[' (running (',' running)*)? ']'
+running       ::= identifier ('(' expr? ')')?
 ```
 
 | Clause | Required | Meaning |

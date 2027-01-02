@@ -24,8 +24,8 @@ tile-test  ::= 'tile-test' identifier
                'expect' '=' tile-expr
 
 given-part ::= 'slots' ':' record | 'in' ':' expr
-             | 'running' ':' '[' (emitted (',' emitted)*)? ']'
-emitted    ::= identifier ('(' expr? ')')?
+             | 'running' ':' '[' (running (',' running)*)? ']'
+running    ::= identifier ('(' expr? ')')?
 ```
 
 | Section | Meaning |

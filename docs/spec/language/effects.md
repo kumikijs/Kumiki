@@ -38,6 +38,7 @@ clause     ::= 'cap' '=' capability
 capability ::= identifier ('.' name)*
 policy     ::= 'latest' | 'latest-per-key' '(' expr ')' | 'skip-while-running' | 'queue' | 'once'
              | 'debounce' '(' duration ')' | 'throttle' '(' duration ')'
+             | 'share' ('(' (expr (',' 'fresh' '=' duration)? | 'fresh' '=' duration) ')')?
 retry      ::= 'none' | 'linear' '(' int-literal ',' duration ')'
              | 'exponential' '(' int-literal ',' duration ',' number-literal ')'
 duration   ::= int-literal ('ms' | 's' | 'm')
@@ -95,6 +96,7 @@ When no `reducer` takes the `.err` of an effect, its failure is written to the c
 | `latest` | starts at once | is aborted |
 | `latest-per-key(expr)` | starts at once | is aborted when its value of the expression is the same |
 | `skip-while-running` | starts at once when none is running; otherwise the `emit` is dropped | goes on |
+| [`share`](#share) | starts at once when none of the same key is running; otherwise the `emit` is dropped | goes on |
 | `queue` | starts when the one before it is over | goes on |
 | `debounce(time)` | starts once the time has passed since the last `emit`; an earlier `emit` still waiting is dropped | a read is aborted; a write goes on |
 | `throttle(time)` | starts at once; until the time has passed since then, any other `emit` is dropped | goes on |
@@ -116,6 +118,51 @@ effect load-avatar
 ```
 
 The type of the expression may not contain a `Float`, a `File` or a `Decoder` ([E0233](../errors/effects.md#e0233)).
+
+### `share`: One Request for Several Readers {#share}
+
+`share` lets each part of a page load what it shows, without a second request for the same data.
+
+```kumiki fragment
+type User = {id: Int, name: Text}
+
+slot users : Map(Int, User) = {}
+
+effect load-user
+    cap         = http.get
+    in          = Int
+    out         = Result(User, HttpError)
+    policy      = share(fresh=30s)
+    map-request = {url: "/api/users/" + $1.show, decode: Decoder.Json(User)}
+
+effect rename-user
+    cap         = http.put
+    in          = User
+    out         = Result(Unit, HttpError)
+    map-request = {url: "/api/users/" + $1.id.show, body: Json($1), decode: Decoder.None}
+
+tile Header  = text("Header")
+tile Profile = text("Profile")
+
+reducer header-needs  on=tile.mount(Header)        do= emit load-user(1)
+reducer profile-needs on=tile.mount(Profile)       do= emit load-user(1)
+reducer loaded        on=load-user.ok($user, $id)  do= users[$id] := $user
+reducer renamed       on=rename-user.ok(_, $user)  do= emit load-user.refetch($user.id)
+```
+
+One request is sent although both tiles ask, and `loaded` runs once.
+
+| Written as | Key | How long a result stays fresh |
+|---|---|---|
+| `share` | the value passed to `emit` | not at all |
+| `share(fresh=time)` | the value passed to `emit` | the time |
+| `share(expr)` | the value of the expression | not at all |
+| `share(expr, fresh=time)` | the value of the expression | the time |
+
+- An `emit` whose key has a running request sends nothing. The result of that request serves it.
+- An `emit` whose key has a fresh result sends nothing, and raises neither `.ok` nor `.err`: the `slot` already holds the result. The time counts from the last `.ok`. An `.err` is never fresh.
+- `emit name.refetch(value)` sends a request all the same. It aborts a running request of the key, whose result does not arrive. Use it when the data is known to have changed. An effect with another `policy` has no `.refetch` ([E0104](../errors/effects.md#e0104)).
+- The expression may use `$1` and slots, as that of `latest-per-key` does. Write one when the request depends on a `slot` too.
 
 As the app stops:
 
@@ -201,7 +248,7 @@ reducer failed  on=remove-note.err(_, _)  do= ()
 - A request is running from its `emit` until its `.ok` or `.err` is raised. The time it waits for its turn in `queue` or `debounce`, or for the next try of [`retry`](#retry), counts as well.
 - A request that was [cancelled](#cancel), or aborted by the `policy`, is not running any more.
 - A request starts after the `reducer` that emits it, and is over before the `reducer` that takes its result. Neither of them finds it running.
-- With `latest-per-key`, two values that give the same key count as one.
+- With `latest-per-key` and `share`, two values that give the same key count as one.
 - The page is updated when the answer changes.
 - The value after `.running` must be of the type of `in` ([E0201](../errors/types.md#e0201)). An effect with `in=Unit` takes none ([E0213](../errors/expressions.md#e0213)).
 - A `fn` ([E0305](../errors/expressions.md#e0305)) and the initial value of a `slot` ([E0304](../errors/reducers.md#e0304)) cannot ask. Pass the answer to the `fn` as an argument.

@@ -218,3 +218,15 @@ effect upload
 - Keys with one value and keys with a list can stand in the same `Map`, which a `Map` elsewhere does not allow. A `Map(Text, List(Text))` can be passed as it is too.
 - A diagnostic writes the type of such a value as `Text or List(Text)`. It cannot be written in a program.
 - The values of a repeated key in the URL of the page are read from [`route.query-all`](../routing/routes.md#route).
+
+## 6.1.7 Sending Again {#again}
+
+Each `emit` sends a request. The `policy` of the effect sends fewer.
+
+| To do this | Write |
+|---|---|
+| Load data that several parts of a page show once, and keep it for a time | [`policy=share(fresh=30s)`](../language/effects.md#share) |
+| Load it again after it changed | [`emit name.refetch(value)`](../language/effects.md#share) |
+| Not save twice when a button is clicked twice | [`policy=skip-while-running`](../language/effects.md#policy) |
+| Use the answer to the newest request only | [`policy=latest`](../language/effects.md#policy) |
+| Send a request that failed again | [`retry`](../language/effects.md#retry) |

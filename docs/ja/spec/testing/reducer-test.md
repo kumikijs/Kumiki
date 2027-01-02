@@ -41,15 +41,16 @@ reducer-test ::= 'reducer-test' identifier
                  'given'  '=' '{' (given-part (',' given-part)*)? '}'
                  'expect' '=' '{' (expect-part (',' expect-part)*)? '}'
 
-given-part   ::= 'slots' ':' record | 'running' ':' '[' (emitted (',' emitted)*)? ']'
+given-part   ::= 'slots' ':' record | 'running' ':' '[' (running (',' running)*)? ']'
                | 'event' ':' event | 'mocks' ':' mocks
 expect-part  ::= 'slots' ':' record | 'effects' ':' '[' (emitted (',' emitted)*)? ']' | 'panic' ':' expr
 
+running      ::= identifier ('(' expr? ')')?
 event        ::= '{' (field (',' field)*)? '}'
 mocks        ::= '{' (identifier ':' mock (',' identifier ':' mock)*)? '}'
 mock         ::= outcome | 'delay' '(' expr ',' outcome ')'
 outcome      ::= 'ok' '(' expr ')' | 'err' '(' expr ')'
-emitted      ::= identifier ('(' expr? ')')?
+emitted      ::= identifier ('.' 'refetch')? ('(' expr? ')')?
 ```
 
 | 項目 | 意味 |
@@ -71,6 +72,7 @@ emitted      ::= identifier ('(' expr? ')')?
 | `save` | `save` の発行。渡した値は問わない |
 | `save(todos)` | その値を渡した `save` の発行 |
 | `reload()` | `in=Unit` の `effect` の発行 |
+| `load-user.refetch(1)`、`load-user.refetch` | [`refetch`](../language/effects.md#share) による発行。ほかの書き方とは一致しない |
 
 - 存在しない `effect` は [E0104](../errors/effects.md#e0104) です。
 - `5` のように `effect` の名前でないものは [E0713](../errors/tests.md#e0713) です。

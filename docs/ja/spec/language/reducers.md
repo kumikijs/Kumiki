@@ -37,7 +37,7 @@ bind        ::= '$'? identifier | '_'
 
 statements  ::= statement (';'? statement)* ';'?
 statement   ::= path ':=' expr
-              | 'emit' identifier '(' expr? ')'
+              | 'emit' identifier ('.' 'refetch')? '(' expr? ')'
               | 'let' identifier '=' expr
               | 'if' expr 'then' body ('else' body)?
               | 'match' expr 'with' ('|' pattern '->' body)+
@@ -212,6 +212,7 @@ reducer add
 
 - `in=Unit` の `effect` は、`emit logout()` のように引数なしで発行します。引数の数が合わないと [E0213](../errors/expressions.md#e0213)、型が合わないと [E0202](../errors/types.md#e0202) です。
 - 発行した `effect` は、`reducer` の実行が終わり、変更が確定してから始まります。結果は、別のイベントとして届きます。
+- `emit load-user.refetch(1)` は、[`policy=share`](./effects.md#share) が省くリクエストも送ります。
 - `emit` は式としても書けます。値は、始めたリクエストを表す [`EffectId`](./effects.md#cancel) です。
 
 ## 1.6.7 変更の確定 {#commit}

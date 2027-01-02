@@ -34,7 +34,7 @@ An `EffectId` stands for one request that was emitted. It is used for [cancellin
 
 - `EffectId.none` stands for no request. It serves as the initial value of a `slot`.
 - It can only be compared with `==` and `!=`, kept in a `slot` and passed to an `effect`. Showing it as text or computing with it is [E0204](../errors/types.md#e0204).
-- An effect with `policy=latest` gives the same `EffectId` however often it is emitted, which stands for the request running now. One with `latest-per-key` gives the same one for the same key.
+- An effect with `policy=latest` or `skip-while-running` gives the same `EffectId` however often it is emitted, which stands for the request running now. One with `latest-per-key` or `share` gives the same one for the same key.
 
 ## 2.1.2 Types That Take Types {#generics}
 

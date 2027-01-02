@@ -41,15 +41,16 @@ reducer-test ::= 'reducer-test' identifier
                  'given'  '=' '{' (given-part (',' given-part)*)? '}'
                  'expect' '=' '{' (expect-part (',' expect-part)*)? '}'
 
-given-part   ::= 'slots' ':' record | 'running' ':' '[' (emitted (',' emitted)*)? ']'
+given-part   ::= 'slots' ':' record | 'running' ':' '[' (running (',' running)*)? ']'
                | 'event' ':' event | 'mocks' ':' mocks
 expect-part  ::= 'slots' ':' record | 'effects' ':' '[' (emitted (',' emitted)*)? ']' | 'panic' ':' expr
 
+running      ::= identifier ('(' expr? ')')?
 event        ::= '{' (field (',' field)*)? '}'
 mocks        ::= '{' (identifier ':' mock (',' identifier ':' mock)*)? '}'
 mock         ::= outcome | 'delay' '(' expr ',' outcome ')'
 outcome      ::= 'ok' '(' expr ')' | 'err' '(' expr ')'
-emitted      ::= identifier ('(' expr? ')')?
+emitted      ::= identifier ('.' 'refetch')? ('(' expr? ')')?
 ```
 
 | Section | Meaning |
@@ -71,6 +72,7 @@ Each element of `effects` names one effect that is emitted.
 | `save` | an `emit` of `save` with any value |
 | `save(todos)` | an `emit` of `save` with that value |
 | `reload()` | an `emit` of an effect of `in=Unit` |
+| `load-user.refetch(1)`, `load-user.refetch` | a [`refetch`](../language/effects.md#share), which no other form matches |
 
 - An `effect` that does not exist is [E0104](../errors/effects.md#e0104).
 - An element that names no effect, such as `5`, is [E0713](../errors/tests.md#e0713).

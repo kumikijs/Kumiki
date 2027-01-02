@@ -64,6 +64,7 @@ A `ts` is a time, in milliseconds since 1970-01-01 UTC.
 | `effect-start` | An effect started | `name`, the value it was given `args` |
 | `effect-end` | The effect ended | `name`, `result` (`"ok"` or `"err"`), `value` |
 | `effect-cancel` | The effect was [cancelled](../language/effects.md#cancel) | `targetId`. `released: false` when there was nothing to cancel |
+| `effect-skip` | The [`policy`](../language/effects.md#policy) of an effect sent nothing for an `emit` | `name`, the value it was given `args`, and the `reason`: `"running"` (`skip-while-running`, `share`), `"fresh"` (`share`), `"once"` or `"throttle"` |
 | `signal-update` | The page was [updated](./rendering.md) | The changed slots `dirty-slots`, the elements built anew `binds-updated` |
 | `panic` | Something [panicked](../lifecycle/errors.md#panic) | `message`, `location`, `category`, `stack`. `handled: true` when an [`error-boundary`](../lifecycle/errors.md#error-boundary) received it |
 

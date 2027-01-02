@@ -6,7 +6,7 @@ Errors about [`effect`](../language/effects.md) definitions and [capabilities](.
 
 | Kind | Cause |
 |---|---|
-| `undef-effect` | An `effect` of this name does not exist. The name is written in `emit`, in `on=name.ok`, or in the `mocks` of a test |
+| `undef-effect` | An `effect` of this name does not exist. The name is written in `emit`, in `on=name.ok`, or in the `mocks` of a test. Also: `name.refetch` of an `effect` without [`policy=share`](../language/effects.md#share) |
 | `init-not-effect-call` | An entry of [`init`](../language/app.md#init) is not a call to an `effect` |
 
 ```kumiki invalid E0104
@@ -19,7 +19,7 @@ reducer save on=ui.click(SaveBtn) do= emit persist()
 
 ## E0233 `policy-key-type` {#e0233}
 
-The key of [`latest-per-key`](../language/effects.md#policy) has a type that cannot tell requests apart: a `Float`, a `File`, a `Decoder`, or a type that contains one of them. A `Set` and the keys of a `Map` may be of any type.
+The key of [`latest-per-key`](../language/effects.md#policy) or [`share`](../language/effects.md#share) has a type that cannot tell requests apart: a `Float`, a `File`, a `Decoder`, or a type that contains one of them. A `Set` and the keys of a `Map` may be of any type.
 
 ```kumiki invalid E0233
 effect quote cap=http.get in=Float out=Result(Text, HttpError)
@@ -27,7 +27,7 @@ effect quote cap=http.get in=Float out=Result(Text, HttpError)
              map-request={url: "/api/quote", query: {"price": $1.show}, decode: Decoder.Text}
 ```
 
-**Fix**: Use a `Text` or an `Int` that stands for the request, such as `latest-per-key($1.show)`.
+**Fix**: Use a `Text` or an `Int` that stands for the request, such as `latest-per-key($1.show)`. A `share` without an expression has the value of `in` as its key: write one.
 
 ## E0234 `reserved-effect-name` {#e0234}
 

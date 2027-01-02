@@ -37,7 +37,7 @@ bind        ::= '$'? identifier | '_'
 
 statements  ::= statement (';'? statement)* ';'?
 statement   ::= path ':=' expr
-              | 'emit' identifier '(' expr? ')'
+              | 'emit' identifier ('.' 'refetch')? '(' expr? ')'
               | 'let' identifier '=' expr
               | 'if' expr 'then' body ('else' body)?
               | 'match' expr 'with' ('|' pattern '->' body)+
@@ -212,6 +212,7 @@ reducer add
 
 - An effect with `in=Unit` is emitted without an argument: `emit logout()`. A wrong number of arguments is [E0213](../errors/expressions.md#e0213), and a wrong type [E0202](../errors/types.md#e0202).
 - The effect starts after the reducer has run and its changes are committed. Its result arrives as another event.
+- `emit load-user.refetch(1)` sends a request that [`policy=share`](./effects.md#share) would not send.
 - `emit` is an expression too. Its value is an [`EffectId`](./effects.md#cancel), which stands for the request it started.
 
 ## 1.6.7 Committing Changes {#commit}
