@@ -10,6 +10,7 @@ import {
 } from "../capabilities.ts";
 import { statusHandlersOf } from "../status-handlers.ts";
 import { fragmentArgument } from "../stdlib-members.ts";
+import { takesVolatile } from "../takes-volatile.ts";
 import type { KumikiError, SymbolTable } from "./context.ts";
 import { childExprs, emittedEffects, nestedBodies, ownExprs } from "./expr-walk.ts";
 import { patternBinds } from "./nested-scopes.ts";
@@ -61,14 +62,25 @@ function effectsServed(sym: SymbolTable): EffectDef[] {
     if (eff === undefined) continue;
     // A render does not wait for the end of a stream.
     const streams = isStream(eff, sym);
-    if (streams || leftToThePage(eff.cap)) left.push(eff);
-    if (streams || onlyPageAnswers(eff.cap)) continue;
+    const answersAway = streams || answersToVolatile(eff, sym);
+    if (answersAway || leftToThePage(eff.cap)) left.push(eff);
+    if (answersAway || onlyPageAnswers(eff.cap)) continue;
     for (const r of reducersOfResult(eff, sym)) {
       for (const next of emittedEffects(r.do)) emitted.add(next);
     }
   }
   return left;
 }
+
+/** Whether a reducer puts what `eff` answers in a `volatile` slot, which the page is not sent. */
+const answersToVolatile = (eff: EffectDef, sym: SymbolTable): boolean =>
+  [...sym.reducers.values()].some(
+    (r) =>
+      r.on.kind === "EffectEvent" &&
+      r.on.effect === eff.name &&
+      r.on.outcome === "ok" &&
+      takesVolatile(r, (slot) => sym.slots.get(slot)?.modifier === "volatile"),
+  );
 
 /** The reducers a result of `eff` can run: its own, and those `app.http` names for a status. */
 function reducersOfResult(eff: EffectDef, sym: SymbolTable): ReducerDef[] {

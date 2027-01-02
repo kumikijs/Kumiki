@@ -376,6 +376,75 @@ describe("what a server render leaves of a route's entry to the page", () => {
     expect(app.live?.draft).toBe("typed");
   });
 
+  const filling = (outcome: "ok" | "err", more: Partial<ReducerSpec> = {}): (() => AppShape) => {
+    const entering = onEnter("/a", "enterA", noting("entered", [emitLoad("a"), emitLoad("b")]));
+    return () =>
+      notingApp({
+        slots: { kept: { value: "", volatile: true } },
+        reducers: [
+          entering,
+          {
+            name: "keep",
+            event: { kind: "effect", effect: "load", outcome },
+            apply: (live, { $1, $2 }) => ({
+              slots: {
+                log: [...(live.log as string[]), `${outcome} ${$2}`],
+                ...($2 === "a" ? { kept: $1 } : {}),
+              },
+              emits: [],
+            }),
+            ...more,
+          },
+        ],
+      });
+  };
+
+  it("is a request whose answer goes into a volatile slot, which is not sent twice", async () => {
+    const make = filling("ok", { takesVolatile: true });
+    const onServer = vi.fn(echo());
+    const rendered = await served(make(), "/a", { providers: { "http.get": onServer } });
+    expect(onServer).not.toHaveBeenCalled();
+    expect(rendered.snapshot.slots.log).toEqual(["entered"]);
+
+    const { app, log } = opened(make, rendered, "/a");
+    await vi.waitFor(() => expect(log()).toEqual(["entered", "ok a", "ok b"]));
+    expect(app.live?.kept).toBe("a");
+  });
+
+  it("is one whose failure turns out to go into one, and no other", async () => {
+    const make = filling("err");
+    const failing: CapabilityProvider = async (input) => ({ kind: "err", value: `no ${input}` });
+    const providers = { "http.get": failing };
+    const rendered = await served(make(), "/a", { providers });
+    expect(rendered.snapshot.slots.log).toEqual(["entered", "err b"]);
+    expect(rendered.snapshot.entered).toMatchObject([
+      { deferred: [{ effect: "load", args: ["a"] }] },
+    ]);
+
+    const { app, log } = opened(make, rendered, "/a", { providers });
+    await vi.waitFor(() => expect(log()).toEqual(["entered", "err b", "err a"]));
+    expect(app.live?.kept).toBe("no a");
+  });
+
+  it("is an effect on a capability of the host, whatever its name begins with", async () => {
+    const make = (): AppShape => {
+      const app = notingApp({
+        effects: { probe: provided("probe", "http.head") },
+        reducers: [
+          onEnter("/a", "enterA", noting("entered", [{ effect: "probe", args: [{ url: "/x" }] }])),
+          onResult("probe", noting("probed")),
+        ],
+      });
+      app.caps.push("http.head");
+      return app;
+    };
+    const rendered = await served(make(), "/a", { origin: "https://kumiki.example" });
+    expect(rendered.snapshot.slots.log).toEqual(["entered"]);
+
+    const { log } = opened(make, rendered, "/a", { providers: { "http.head": echo() } });
+    await vi.waitFor(() => expect(log()).toEqual(["entered", "probed"]));
+  });
+
   it("is a move to another route, with which the entry ends", async () => {
     const make = (): AppShape =>
       notingApp({
@@ -421,6 +490,18 @@ describe("a page that enters its route itself", () => {
     const rendered = await served(make(), "/a");
     expect(opened(make, rendered, "/a#top").log()).toEqual(["/a", "/a#top"]);
     expect(opened(make, rendered, "/a?page=2").log()).toEqual(["/a", "/a?page=2"]);
+  });
+
+  it.each([
+    ["/a?q=hello%20world", "/a?q=hello+world"],
+    ["/a?next=/home", "/a?next=%2Fhome"],
+    ["/a?tags=a,b", "/a?tags=a%2Cb"],
+    ["/a?flag", "/a?flag="],
+    ["/a?tag=b&q=x&tag=a", "/a?tag=b&tag=a&q=x"],
+  ])("is none at the one it was asked for, however its query is written: %s", async (url, href) => {
+    const rendered = await served(make(), url);
+    expect(rendered.snapshot.slots.log).toEqual([href]);
+    expect(opened(make, rendered, url).log()).toEqual([href]);
   });
 
   it("is one whose mount is not told what the server entered", async () => {

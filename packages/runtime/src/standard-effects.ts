@@ -50,11 +50,16 @@ export function standardProvider(
   return name && effects[name]?.invoke;
 }
 
+/** The method of the request an effect on `cap` sends, or `undefined` for one that sends none. */
+export const requestMethod = (cap: string): string | undefined =>
+  /^http\.(get|post|put|patch|delete)$/.exec(cap)?.[1]?.toUpperCase();
+
 /**
  * Whether nothing but a page answers `cap` without a provider: with its location, its storage, its
  * visitor, or the provider it is mounted with. An HTTP request is the one thing that a server makes.
  */
-export const needsThePage = (cap: string): boolean => cap !== "" && !cap.startsWith("http.");
+export const needsThePage = (cap: string): boolean =>
+  cap !== "" && cap !== "http.cancel" && requestMethod(cap) === undefined;
 
 /** The capability `mount` installs the standard effect `name` under, or `undefined` for any other. */
 export function standardEffectCap(name: string): string | undefined {

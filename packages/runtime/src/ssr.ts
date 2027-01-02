@@ -38,6 +38,7 @@ import {
   type DeferredEmit,
   type Episode,
   type EpisodeLogger,
+  type HeldCheck,
   type SkipReason,
   withheldEpisode,
 } from "./episode.ts";
@@ -48,7 +49,7 @@ import { followRedirects, normalizeLocation, splitPath } from "./router.ts";
 import { escapeAttr } from "./ssr-render/html.ts";
 import { collectingRules } from "./ssr-render/style.ts";
 import { renderTileToString } from "./ssr-render.ts";
-import { leftToThePage, needsThePage } from "./standard-effects.ts";
+import { leftToThePage, needsThePage, requestMethod } from "./standard-effects.ts";
 import { textHash } from "./text-hash.ts";
 import { SURFACE_CSS } from "./tiles-overlay.ts";
 import { STATUS_CSS } from "./tiles-status.ts";
@@ -258,7 +259,7 @@ export async function renderToString(
 
     const episodes = logger.list();
     const [bootstrap, ...entered] = episodes.map((recorded, i) =>
-      servedEpisode(recorded, (i === 0 ? left : enteredLeft[i - 1]) ?? []),
+      servedEpisode(recorded, (i === 0 ? left : enteredLeft[i - 1]) ?? [], app.decoders),
     );
     if (!bootstrap) {
       throw new Error("renderToString: bootstrap episode was not committed (in-flight effects?)");
@@ -330,8 +331,8 @@ function requestsFrom(
     );
   }
   return (cap) => {
-    if (!cap.startsWith("http.") || cap === "http.cancel") return undefined;
-    const method = cap.slice("http.".length).toUpperCase();
+    const method = requestMethod(cap);
+    if (method === undefined) return undefined;
     return (input, _caps, signal) => httpFetch(method, input, app.http, signal, origin);
   };
 }
@@ -360,18 +361,46 @@ type ServerPass = {
 };
 
 /** `recorded` as the page is served it. The page runs what was `left`, so it has the arguments. */
-function servedEpisode(recorded: Episode, left: readonly DeferredEmit[]): Episode {
+function servedEpisode(
+  recorded: Episode,
+  left: readonly DeferredEmit[],
+  decoders: AppShape["decoders"],
+): Episode {
+  const { deferred: logged } = recorded;
   return withheldEpisode(
-    recorded.deferred
-      ? { ...recorded, deferred: left.map((emit, i) => served(emit, recorded.deferred?.[i])) }
+    logged
+      ? { ...recorded, deferred: left.map((emit, i) => served(emit, logged[i], decoders)) }
       : recorded,
   );
 }
 
 /** `emit` as a page is given it to run, `logged` being the same as the server's log keeps it. */
-function served(emit: DeferredEmit, logged: DeferredEmit | undefined): DeferredEmit {
+function served(
+  emit: DeferredEmit,
+  logged: DeferredEmit | undefined,
+  decoders: AppShape["decoders"],
+): DeferredEmit {
   const volatile = volatileTextsOf(emit.args, logged?.args ?? emit.args);
-  return volatile.length > 0 ? { ...emit, volatile } : emit;
+  const checks = decoders ? checksIn(emit.args, decoders) : [];
+  return {
+    ...emit,
+    ...(volatile.length > 0 ? { volatile } : {}),
+    ...(checks.length > 0 ? { checks } : {}),
+  };
+}
+
+/** Where `value` holds one of `decoders`, which JSON has no text for. */
+function checksIn(
+  value: unknown,
+  decoders: NonNullable<AppShape["decoders"]>,
+  at: readonly string[] = [],
+): HeldCheck[] {
+  if (typeof value === "function") {
+    const name = Object.keys(decoders).find((n) => decoders[n] === value);
+    return name === undefined ? [] : [{ at, name }];
+  }
+  if (value === null || typeof value !== "object" || ArrayBuffer.isView(value)) return [];
+  return Object.entries(value).flatMap(([key, part]) => checksIn(part, decoders, [...at, key]));
 }
 
 /** What one run of a reducer writes and emits. */
@@ -388,15 +417,34 @@ function keptFromThePage(
   );
 }
 
+/** Whether a run of `reducer` on `payload` would do so. */
+function keepsFromThePage(
+  reducer: ReducerSpec,
+  payload: Record<string, unknown>,
+  { app: { slots }, live }: ServerPass,
+): boolean {
+  if (!Object.values(slots).some((slot) => slot.volatile)) return false;
+  const run = withEnvRecord(() => reducer.apply(live, payload));
+  return run.ok && keptFromThePage(run.value, live, slots);
+}
+
 /** Whether `effect` takes the app to another route, which ends the entry of this one. */
 const leavesTheRoute = (app: AppShape, effect: string): boolean =>
   (effect === "navigate" || effect === "navigate-replace") && leftToThePage(app.effects, effect);
 
+/** Whether what `effect` answers goes into a `volatile` slot, which the page is not sent. */
+const answersToVolatile = (app: AppShape, effect: string): boolean =>
+  app.reducers.some(
+    ({ event, takesVolatile }) =>
+      takesVolatile && event.kind === "effect" && event.effect === effect && event.outcome === "ok",
+  );
+
 /**
- * Starts the effects of the batch `emits` but those that only a page can answer, which go into
- * `left` for the page that hydrates this render: a standard effect, which this pass does not
- * install, one of the app's own whose capability nothing answers here or that answers with a
- * stream, which a render cannot wait for the end of, and a cancel of one of these. Taking a whole batch's at once keeps them ahead of any its results emit, as a mount
+ * Starts the effects of the batch `emits` but those the page is to run, which go into `left` for
+ * the page that hydrates this render: a standard effect, which this pass does not install, one of
+ * the app's own whose capability nothing answers here, that answers with a stream, which a render
+ * cannot wait for the end of, or whose answer the page would not be sent, and a cancel of one of
+ * these. Taking a whole batch's at once keeps them ahead of any its results emit, as a mount
  * dispatches the batch before a result of it arrives.
  */
 function launch(
@@ -411,7 +459,12 @@ function launch(
     if (!eff) return false;
     const { cap, stream } = eff;
     if (cap === "http.cancel") return leftIds.has(args[0] as string);
-    return caps.has(cap) && (stream === true || (needsThePage(cap) && !caps.provider(cap)));
+    if (!caps.has(cap)) return false;
+    return (
+      stream === true ||
+      (needsThePage(cap) && !caps.provider(cap)) ||
+      answersToVolatile(app, effect)
+    );
   };
   const kept: EmitSpec[] = [];
   for (const emit of emits) {
@@ -506,8 +559,15 @@ async function dispatchEmit(pass: ServerPass, emit: EmitSpec, left: DeferredEmit
   // Never aborted: a render waits for each of its effects.
   const result = await runEffect(effect, input, caps, new AbortController().signal);
   if (!unanswered.has(running)) return;
-  if (result.kind === "err" && app.http?.renewal?.needed(effect, result.value)) {
-    // What renews a sign-in is the page's: the server's answer to it would not reach the browser.
+  const reached = reducersReached(app, emit.effect, result.kind, result.value);
+  const payloadOf = (r: ReducerSpec) =>
+    resultPayload(r, { effect: emit.effect, value: result.value, input });
+  // What renews a sign-in is the page's: the server's answer to it would not reach the browser. Nor
+  // does what a reducer puts in a `volatile` slot.
+  if (
+    (result.kind === "err" && app.http?.renewal?.needed(effect, result.value)) ||
+    reached.some((r) => keepsFromThePage(r, payloadOf(r), pass))
+  ) {
     leaveToThePage(pass, emit, left, token);
     logger.cancelPendingEffect(token, emit.effect);
     return;
@@ -519,9 +579,8 @@ async function dispatchEmit(pass: ServerPass, emit: EmitSpec, left: DeferredEmit
   try {
     const dirty: string[] = [];
     const followUps: EmitSpec[] = [];
-    const reached = reducersReached(app, emit.effect, result.kind, result.value);
     for (const r of reached) {
-      const payload = resultPayload(r, { effect: emit.effect, value: result.value, input });
+      const payload = payloadOf(r);
       const run = withEnvRecord(() => r.apply(live, payload));
       followUps.push(...takeRun(r, run, payload, pass, dirty));
     }

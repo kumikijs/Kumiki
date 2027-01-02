@@ -317,25 +317,24 @@ describe("what a reducer that panicked ran on, in the log", () => {
 describe("the bootstrap episode a server keeps", () => {
   it("hides them too, where the page is served what a deferred effect runs on", async () => {
     const app = bareApp({
-      slots: { secret: { value: "", volatile: true } },
+      slots: { secret: { value: "t-1", volatile: true } },
       effects: {
-        load: { name: "load", cap: "", invoke: async () => ({ kind: "ok", value: "t-1" }) },
+        load: { name: "load", cap: "", invoke: async () => ({ kind: "ok", value: null }) },
       },
       init: [{ effect: "load", args: [] }],
       reducers: [
         {
           name: "loaded",
           event: { kind: "effect", effect: "load", outcome: "ok" },
-          apply: (_, { $1 }) => ({
-            slots: { secret: $1 },
-            emits: [{ effect: "log", args: [{ token: $1 }] }],
+          apply: ({ secret }) => ({
+            slots: {},
+            emits: [{ effect: "log", args: [{ token: secret }] }],
           }),
         },
       ],
       caps: ["log.write"],
     });
     const { rendered, recorded: kept } = await recordedRender(app);
-    expect(stepOf(kept, "effect-end").value).toBe(HIDDEN);
     expect(kept.deferred).toEqual([{ effect: "log", args: [{ token: HIDDEN }] }]);
     expect(rendered.snapshot.bootstrap.deferred).toEqual([
       { effect: "log", args: [{ token: "t-1" }], volatile: ["t-1"] },

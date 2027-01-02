@@ -10,7 +10,7 @@ import {
   STORAGE_READ_FIELDS,
   sendsHttpRequest,
 } from "../capabilities.ts";
-import { bindRef, type GenCtx, makeEvalCtx } from "./context.ts";
+import { bindRef, type EvalCtx, type GenCtx, makeEvalCtx } from "./context.ts";
 import { jsOfExpr, policyKeyOfJs } from "./expr.ts";
 
 /** The handler that answers `eff` unless a provider does; `null` where none does. */
@@ -107,7 +107,9 @@ function noProviderErr(cap: string, reported: boolean): string {
 /** `unprovided` says that nothing is known to answer the effect's capability. */
 export function genEffect(eff: EffectDef, gen: GenCtx, unprovided: boolean): string {
   const capJs = JSON.stringify(eff.cap);
-  const mapped = eff.mapRequest ? makeEvalCtx(gen, ["$1"]) : null;
+  const mapped: EvalCtx | null = eff.mapRequest
+    ? { ...makeEvalCtx(gen, ["$1"]), ofRequest: true }
+    : null;
   const request =
     mapped && eff.mapRequest
       ? jsOfExpr(eff.mapRequest, mapped)

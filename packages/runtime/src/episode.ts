@@ -235,7 +235,12 @@ export type DeferredEmit = {
    * which the page's own log is not to hold either.
    */
   volatile?: string[];
+  /** On the copy a page is served only: what `args` holds and JSON does not. */
+  checks?: HeldCheck[];
 };
+
+/** A place in the arguments of an emit that holds the check `name` of {@link AppShape.decoders}. */
+export type HeldCheck = { at: readonly string[]; name: string };
 
 export type EpisodeLocalStorage = {
   getItem(key: string): string | null;

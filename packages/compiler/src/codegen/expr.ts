@@ -236,7 +236,10 @@ function readJs(e: Expr, ctx: EvalCtx): string {
       if (cn === "EffectId.none") return `""`;
       if (cn === "Decoder.Json") {
         const t = decodedType(e.args[0]);
-        return (t && ctx.gen.decoders.decoderOf(t)) ?? `"json"`;
+        const check = t && ctx.gen.decoders.decoderOf(t);
+        if (check === undefined || check === null) return `"json"`;
+        if (!ctx.ofRequest) ctx.gen.heldDecoders.add(check);
+        return check;
       }
       if (cn === "Decoder.Text") return `"text"`;
       if (cn === "Decoder.Bytes") return `"bytes"`;
