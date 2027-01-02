@@ -1,0 +1,17 @@
+# A layout that shows its outlet once someone is signed in. `Home` reads what only a session has, so
+# it must not run before.
+slot session : Option(Text) = None
+
+reducer login on=ui.click(Login) do= session := Some("Ada")
+
+tile Login = button(text="Log in")
+tile Home  = text("Welcome, " + session.get)
+
+tile Shell
+    sub-routes = {"/app/home" -> Home}
+    = column(if session.is-some then route-outlet() else Login)
+
+app Gated
+    caps   = [nav.push]
+    routes = {"/" ->> "/app/home", "/app/*" -> Shell}
+    init   = []

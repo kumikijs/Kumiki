@@ -24,12 +24,19 @@ export function routeChain(route: ParsedRoute): string[] {
   return child === undefined || child === route.pattern ? [route.pattern] : [route.pattern, child];
 }
 
-/** A node, a list of nodes, or nothing: a parent whose body is a `for` or a `when` has no single root to search. */
-function injectRouteOutlet(nodes: TileNode | readonly TileNode[] | null, child: TileNode): boolean {
+/**
+ * Whether `child` was drawn into an outlet of `nodes`: a node, a list of nodes, or nothing, as a
+ * parent whose body is a `for` or a `when` has no single root to search. One that has no outlet
+ * may be a gate, and what the child reads is not there yet, so the child is drawn for an outlet only.
+ */
+function injectRouteOutlet(
+  nodes: TileNode | readonly TileNode[] | null,
+  child: () => TileNode,
+): boolean {
   if (nodes === null || typeof nodes !== "object") return false;
   if (isNodeList(nodes)) return nodes.some((node) => injectRouteOutlet(node, child));
   if (nodes.kind === "route-outlet") {
-    nodes.children = [child];
+    nodes.children = [child()];
     return true;
   }
   const children = (nodes as { children?: TileNode[] }).children;
@@ -38,6 +45,20 @@ function injectRouteOutlet(nodes: TileNode | readonly TileNode[] | null, child: 
 
 const isNodeList = (tree: TileNode | readonly TileNode[]): tree is readonly TileNode[] =>
   Array.isArray(tree);
+
+/** The sub-routes of each app that have been told of. */
+const HIDDEN = new WeakMap<AppShape, Set<RouteEntry>>();
+
+/** Says, once, that `parent` shows no `child`: an outlet behind a gate is as written, and one that never comes is not. */
+function tellHidden(app: AppShape, parent: RouteEntry, child: RouteEntry): void {
+  const told = HIDDEN.get(app) ?? new Set();
+  HIDDEN.set(app, told);
+  if (told.has(child)) return;
+  told.add(child);
+  console.info(
+    `[kumiki] sub-route "${child.pattern}" of "${parent.pattern}" is not shown while tile "${parent.name ?? parent.pattern}" renders no route-outlet`,
+  );
+}
 
 export function pickRootTile(app: AppShape, slotValues: Record<string, unknown>): TileNode {
   if (app.routes && app.routes.length > 0) {
@@ -52,10 +73,8 @@ export function pickRootTile(app: AppShape, slotValues: Record<string, unknown>)
             : undefined;
         if (!childEntry) return routeTree(r, keepTree);
         const fill: OutletFill = (tree) => {
-          if (!injectRouteOutlet(tree, routeTree(childEntry, keepTree))) {
-            console.error(
-              `[kumiki] route "${r.pattern}" matched sub-route "${childEntry.pattern}" but tile "${r.name ?? r.pattern}" rendered no route-outlet — the child was discarded`,
-            );
+          if (!injectRouteOutlet(tree, () => routeTree(childEntry, keepTree))) {
+            tellHidden(app, r, childEntry);
           }
           return tree;
         };

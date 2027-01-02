@@ -253,19 +253,41 @@ tile Edit = column(Name)`,
     ]);
   });
 
-  it("is judged in the tile a route shows in an outlet", () => {
+  describe("in the tile that a route shows in an outlet", () => {
     const shell = (body: string) =>
       program(
         `tile Name = text(user.get.name)
+tile Sorry = text("sorry")
+tile Frame = column(route-outlet())
+tile Gate = when(user.is-some, Frame)
+tile Gated in=Bool = when($1, Frame)
+tile Safe error-boundary=Sorry = column(route-outlet())
 tile Shell sub-routes={"/a/name" -> Name} = ${body}`,
         '{"/a/*" -> Shell}',
       );
-    // The router draws it whether or not the outlet is there.
-    for (const body of ["column(route-outlet())", "when(user.is-some, route-outlet())"]) {
+
+    it.each([
+      "column(route-outlet())",
+      "column(Frame)",
+      "when(user.is-none, route-outlet())",
+      "column(when(user.is-some, route-outlet()), when(user.is-none, Frame))",
+      // The child is put into the outlet once the boundary of the tile that holds it is done.
+      "column(Safe)",
+    ])("is judged where the outlet of %s is", (body) => {
       expect(reported(shell(body))).toEqual([
         { code: "W0238", at: "user.get", while: '"Shell" panics while user is None' },
       ]);
-    }
+    });
+
+    it.each([
+      "when(user.is-some, route-outlet())",
+      'if user.is-some then column(Frame) else text("log in")',
+      'match user | Some(_) -> route-outlet() | None -> text("log in")',
+      "column(Gate)",
+      "column(Gated(user.is-some))",
+    ])("is answered by a check around the outlet, as in %s", (body) => {
+      expect(reported(shell(body))).toEqual([]);
+    });
   });
 
   it("is not reported where an `error-boundary` takes the panic", () => {

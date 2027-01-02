@@ -170,15 +170,19 @@ describe("a hand-built route entry and the outlet fill", () => {
       "a b",
     ],
     ["nothing", (fill) => ({ kind: "box", children: fill(null) ?? [], props: {} }), ""],
-  ])("reports a parent that comes to %s with no outlet for the matched child", (_what, tree, shown) => {
-    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+  ])("tells once of a parent that comes to %s with no outlet for the matched child", (_what, tree, shown) => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
     const parent = (fill?: OutletFill): TileNode => tree(fill as OutletFill);
-    const child: RouteEntry = { pattern: "/shell/a", name: "Child", tile: () => text("child") };
-    const root = mountAt(shellApp(parent, child), "/shell/a");
+    const draw = vi.fn(() => text("child"));
+    const child: RouteEntry = { pattern: "/shell/a", name: "Child", tile: draw };
+    const app = shellApp(parent, child);
+    const root = mountAt(app, "/shell/a");
+    (app as MountedApp)._rerender();
     expect(root.textContent).toBe(shown);
-    expect(err).toHaveBeenCalledTimes(1);
-    expect(String(err.mock.calls[0]?.[0])).toContain(
-      'route "/shell/*" matched sub-route "/shell/a" but tile "Shell" rendered no route-outlet',
+    expect(draw).not.toHaveBeenCalled();
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(String(info.mock.calls[0]?.[0])).toContain(
+      'sub-route "/shell/a" of "/shell/*" is not shown while tile "Shell" renders no route-outlet',
     );
   });
 });

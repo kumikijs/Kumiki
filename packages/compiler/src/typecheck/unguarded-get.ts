@@ -588,14 +588,17 @@ class TileReads extends Reads {
   }
 
   all(): readonly Need[] {
-    // The router draws the tile a sub-route shows whether or not the outlet it goes in is drawn.
-    const routed = (this.tile.subRoutes ?? []).flatMap((r) =>
-      this.placed(r.tile, undefined, NOTHING_KNOWN),
-    );
-    return [...this.drawn(this.tile.body, NOTHING_KNOWN), ...routed];
+    const { subRoutes = [], body } = this.tile;
+    const routed = (scope: Scope): readonly Need[] =>
+      subRoutes.flatMap((r) => this.placed(r.tile, undefined, scope));
+    const inOutlets =
+      subRoutes.length === 0
+        ? []
+        : new OutletReads(this.presence, this.tile, routed).drawn(body, NOTHING_KNOWN);
+    return [...this.drawn(body, NOTHING_KNOWN), ...inOutlets];
   }
 
-  private drawn(t: TileExpr, scope: Scope): readonly Need[] {
+  drawn(t: TileExpr, scope: Scope): readonly Need[] {
     switch (t.kind) {
       case "TileNothing":
         return [];
@@ -639,7 +642,7 @@ class TileReads extends Reads {
     }
   }
 
-  private call(t: TileExpr & { kind: "TileCall" }, scope: Scope): readonly Need[] {
+  protected call(t: TileExpr & { kind: "TileCall" }, scope: Scope): readonly Need[] {
     // What the call hands over is read where the boundary takes its panic too.
     if (!BUILTIN_TILES.has(t.name) && this.presence.tile(t.name)?.errorBoundary !== undefined) {
       return this.placed(t.name, undefined, scope);
@@ -673,8 +676,44 @@ class TileReads extends Reads {
   }
 
   /** What drawing the tile with `input` in `scope` asks. */
-  private placed(name: string, input: Expr | undefined, scope: Scope): readonly Need[] {
+  protected placed(name: string, input: Expr | undefined, scope: Scope): readonly Need[] {
     return handed(this.presence.ofTile(name), new Map([["$1", input ?? null]]), scope);
+  }
+}
+
+/**
+ * What the tiles of a parent's sub-routes ask where they are drawn: in an outlet of its own, or of a
+ * tile it renders, whose `error-boundary` does not take their panic.
+ */
+class OutletReads extends TileReads {
+  private readonly routed: (scope: Scope) => readonly Need[];
+  private readonly within: ReadonlySet<string>;
+
+  constructor(
+    presence: Presence,
+    tile: TileDef,
+    routed: (scope: Scope) => readonly Need[],
+    within: ReadonlySet<string> = new Set(),
+  ) {
+    super(presence, tile);
+    this.routed = routed;
+    this.within = new Set([...within, tile.name]);
+  }
+
+  override expr(): readonly Need[] {
+    return [];
+  }
+
+  protected override call(t: TileExpr & { kind: "TileCall" }, scope: Scope): readonly Need[] {
+    return t.name === "route-outlet" ? this.routed(scope) : super.call(t, scope);
+  }
+
+  protected override placed(name: string, input: Expr | undefined, scope: Scope): readonly Need[] {
+    const def = this.presence.tile(name);
+    if (def === undefined || this.within.has(name)) return [];
+    const said = input === undefined ? null : substitute(input, scope.names);
+    const inside = new OutletReads(this.presence, def, this.routed, this.within);
+    return inside.drawn(def.body, { facts: scope.facts, names: new Map([["$1", said]]) });
   }
 }
 
