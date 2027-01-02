@@ -171,7 +171,7 @@ describe("a hand-built route entry and the outlet fill", () => {
     ],
     ["nothing", (fill) => ({ kind: "box", children: fill(null) ?? [], props: {} }), ""],
   ])("tells once of a parent that comes to %s with no outlet for the matched child", (_what, tree, shown) => {
-    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const parent = (fill?: OutletFill): TileNode => tree(fill as OutletFill);
     const draw = vi.fn(() => text("child"));
     const child: RouteEntry = { pattern: "/shell/a", name: "Child", tile: draw };
@@ -180,8 +180,8 @@ describe("a hand-built route entry and the outlet fill", () => {
     (app as MountedApp)._rerender();
     expect(root.textContent).toBe(shown);
     expect(draw).not.toHaveBeenCalled();
-    expect(info).toHaveBeenCalledTimes(1);
-    expect(String(info.mock.calls[0]?.[0])).toContain(
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain(
       'sub-route "/shell/a" of "/shell/*" is not shown while tile "Shell" renders no route-outlet',
     );
   });

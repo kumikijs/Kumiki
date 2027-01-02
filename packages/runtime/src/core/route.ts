@@ -55,7 +55,7 @@ function tellHidden(app: AppShape, parent: RouteEntry, child: RouteEntry): void 
   HIDDEN.set(app, told);
   if (told.has(child)) return;
   told.add(child);
-  console.info(
+  console.warn(
     `[kumiki] sub-route "${child.pattern}" of "${parent.pattern}" is not shown while tile "${parent.name ?? parent.pattern}" renders no route-outlet`,
   );
 }

@@ -135,12 +135,12 @@ ${app(PARENT_ROUTES)}
   });
 
   it("tells of the child that is not shown when that branch does not render, as no error", async () => {
-    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { root, outlet, errors } = await at(branch(false), "/settings/account");
     expect(outlet).toBeNull();
     expect(root.textContent).not.toContain("Account settings");
     expect(errors).toEqual([]);
-    expect(info.mock.calls).toEqual([
+    expect(warn.mock.calls).toEqual([
       [
         '[kumiki] sub-route "/settings/account" of "/settings/*" is not shown while tile "SettingsLayout" renders no route-outlet',
       ],
