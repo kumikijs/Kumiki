@@ -2,7 +2,7 @@ import { app } from "@kumikijs/examples";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clickContaining, fill, find, mountApp, tick, waitUntil } from "./helpers/dom.ts";
 import { type FetchCall, type FetchDouble, readHeader, stubFetch } from "./helpers/http-double.ts";
-import { loadApp } from "./helpers/load.ts";
+import { loadApp, loadSource } from "./helpers/load.ts";
 
 const APP_HTTP_EXAMPLE = app("07-http");
 
@@ -45,6 +45,37 @@ describe("app.http", () => {
       root.remove();
     }
   });
+});
+
+it("renews for a capability of the host, in an app that sends no request of its own", async () => {
+  const app = await loadSource(
+    `slot said : Text = "nothing"
+effect ask    cap=api.ask   in=Unit out=Result(Text, HttpError) map-request={}
+effect renew  cap=api.renew in=Unit out=Result(Unit, HttpError) map-request={}
+reducer told on=ask.ok($text, _) do= said := $text
+reducer lost on=ask.err($e, _)   do= said := $e.message
+reducer gone on=renew.err(_, _)  do= said := "signed out"
+tile Home = text(said)
+app Host
+    caps   = [api.ask, api.renew]
+    routes = {"/" -> Home}
+    http   = {on-401: renew}
+    init   = [ask()]`,
+    ["api.ask", "api.renew"],
+  );
+  const answers = [{ kind: "err", value: { status: 401, message: "no" } } as const];
+  const { root, handle } = mountApp(app, {
+    providers: {
+      "api.ask": async () => answers.pop() ?? { kind: "ok", value: "hello" },
+      "api.renew": async () => ({ kind: "ok", value: null }),
+    },
+  });
+  try {
+    await waitUntil(() => root.textContent?.includes("hello") === true);
+  } finally {
+    handle.dispose();
+    root.remove();
+  }
 });
 
 const BLOG_EXAMPLE = app("03-blog");

@@ -124,7 +124,7 @@ export function analyzeRuntimeUsage(
   const handlers = HANDLERS.filter((h) => called.has(h));
   const socketError = effects.some((e) => failsWithSocketError(e.cap));
   const sendsRequests = effects.some((e) => sendsHttpRequest(e.cap));
-  const httpRenewal = sendsRequests && renewingHandlers(app.http, gen).length > 0;
+  const httpRenewal = renewingHandlers(app.http, gen).length > 0;
   const toast = app.caps.includes("notification.show") || emits.has("toast");
   const confirm = emits.has("confirm");
   const { testkit, router, hostMounts } = given;

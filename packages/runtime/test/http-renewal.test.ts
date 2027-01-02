@@ -42,7 +42,10 @@ const emitting = (name: string, effect: string, id?: string): ReducerSpec => ({
  * An app that answers a 401 to `load` with `refresh`. Each request waits for the test to answer it,
  * and carries the `token` slot as it stood when it was sent. Fake timers are needed.
  */
-function shape(policy?: EffectSpec["policy"]): { app: AppShape; requests: Request[] } {
+function shape(
+  policy?: EffectSpec["policy"],
+  renews: Parameters<typeof httpRenewal>[0] = { 401: "refresh" },
+): { app: AppShape; requests: Request[] } {
   const requests: Request[] = [];
   const effect = (name: string): EffectSpec => ({
     name,
@@ -56,10 +59,11 @@ function shape(policy?: EffectSpec["policy"]): { app: AppShape; requests: Reques
   const app: AppShape = bareApp({
     slots: { log: { value: [] }, token: { value: "old" } },
     caps: ["http.get", "http.cancel"],
-    http: { renewal: httpRenewal({ 401: "refresh" }) },
+    http: { renewal: httpRenewal(renews) },
     effects: {
       load: { ...effect("load"), ...(policy ? { policy } : {}) },
       refresh: effect("refresh"),
+      reauth: effect("reauth"),
       cancel: {
         name: "cancel",
         cap: "http.cancel",
@@ -76,14 +80,15 @@ function shape(policy?: EffectSpec["policy"]): { app: AppShape; requests: Reques
         token: $1,
       })),
       logging("signedOut", { kind: "effect", effect: "refresh", outcome: "err" }),
+      logging("lockedOut", { kind: "effect", effect: "reauth", outcome: "err" }),
     ],
     root: () => ({ kind: "column", children: [] }),
   });
   return { app, requests };
 }
 
-function mounted(policy?: EffectSpec["policy"]) {
-  const { app, requests } = shape(policy);
+function mounted(...of: Parameters<typeof shape>) {
+  const { app, requests } = shape(...of);
   const logger = createEpisodeLogger();
   const { dispatch, dispose } = mountLogged(app, logger);
   onTestFinished(dispose);
@@ -208,6 +213,17 @@ describe("a refusal that nothing renews", () => {
     await t.answer(1, refused(401));
     expect(t.log()).toEqual(["failed(HTTP 403, a)", "signedOut(HTTP 401, null)"]);
     expect(t.sent()).toHaveLength(2);
+  });
+});
+
+describe("two effects that renew", () => {
+  it("do not wait for each other: the refusal of one is its failure", async () => {
+    const t = mounted(undefined, { 401: "refresh", 403: "reauth" });
+    t.load("a");
+    await t.answer(0, refused(401));
+    await t.answer(1, refused(403));
+    expect(t.sent()).toEqual(["load old", "refresh old"]);
+    expect(t.log()).toEqual(["signedOut(HTTP 403, null)", "failed(HTTP 401, a)"]);
   });
 });
 

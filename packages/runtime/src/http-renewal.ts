@@ -17,17 +17,18 @@ type Runs = {
 export function httpRenewal(
   effects: Readonly<Partial<Record<RenewableStatus, string>>>,
 ): HttpRenewal {
+  const renewing = new Set(Object.values(effects));
   const needed = (eff: Pick<EffectSpec, "name" | "httpError">, value: unknown) => {
-    const status = eff.httpError ? readStatus(value) : null;
+    // One that is refused itself would wait for its own end, or for another that waits for it.
+    const status = eff.httpError && !renewing.has(eff.name) ? readStatus(value) : null;
     if (status !== 401 && status !== 403) return undefined;
     const effect = effects[status];
-    // One that is refused itself would wait for its own end.
-    return effect === undefined || effect === eff.name ? undefined : { status, effect };
+    return effect === undefined ? undefined : { status, effect };
   };
 
   const start = (run: (effect: string, status: RenewableStatus) => void): Renewals => {
     const runsOf = new Map<string, Runs>(
-      Object.values(effects).map((effect) => [effect, { ended: 0, renewed: false }]),
+      [...renewing].map((effect) => [effect, { ended: 0, renewed: false }]),
     );
     return {
       follow(effect, outcome) {
