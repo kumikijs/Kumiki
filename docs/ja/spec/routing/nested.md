@@ -45,6 +45,7 @@ app SettingsApp
 ## 3.4.2 規則 {#rules}
 
 - `route-outlet()` は、親が呼び出す別の `tile` の中にあってもかまいません。どこにも無いと [E0113](../errors/routes.md#e0113) です。
+- `if session.is-some then route-outlet() else Login` のように、分岐の中に書いてもかまいません。その分岐を表示していない間は、子も表示せず、子の本体は実行しません。
 - `route-outlet()` は 1 つだけ書きます。複数あるときは、最初の 1 つに表示します。
 - `sub-routes` を持つ `tile` が、どのルートの行き先でもないと [E0111](../errors/routes.md#e0111) です。
 - 子の `tile` も、[ルートに書ける `tile`](./routes.md#target) の条件に従います。
