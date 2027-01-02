@@ -1890,6 +1890,26 @@ It is reported at the path or URL, once for each name. Both sides are read only 
 
 **Fix**: Add the name to `params`, spelt as the path spells it: `params: {"id": id}`.
 
+### W0233 `unmatched-path` (warning)
+
+A path the program goes to is matched by no route of `app.routes`, so a visitor who goes there sees the `/404` page.
+
+> `No route matches "<path>"[; did you mean "<pattern>"?] (see docs/spec/routing.md)`
+>
+> `No route matches a path that begins with "<prefix>"[; did you mean "<pattern>"?] (see docs/spec/routing.md)`
+
+```kumiki invalid
+tile Home = page(link("Post", to="/psots/1"))
+tile Post = page(text("post"))
+app A caps=[] routes={"/" -> Home, "/posts/:id" -> Post} init=[]
+```
+
+It is reported at a `link`'s `to`, at the `path` of a `navigate` or a `navigate-replace` and of an effect on `nav.push` or `nav.replace`, and at a redirect in `app.routes` or a `sub-routes` map whose target it is. The path is read as far as it is written: a literal, a template, whose `{name}` is any one segment, the text before the first value joined with `+` or put in by `fmt`, and each branch of an `if` or a `match`. A path that is computed from its start is not reported.
+
+Not reported either: a path a `/*` route matches, whatever its `sub-routes`; `/404`; a URL with a scheme or a host; a target relative to the page, such as `#faq`; and a target with `external`, which the browser takes ([Routing §3.3](./routing.md#_3-3-route-transitions)).
+
+**Fix**: Write the path of a declared route, or declare one. For a path the server answers, such as `/manual.pdf`, write `external=true`.
+
 ### W0224 `unknown-style-token` (warning)
 
 A style prop names a token that does not exist, and CSS has no value of that spelling there either, so the browser drops the declaration and the tile is rendered without it.

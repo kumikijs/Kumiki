@@ -1847,6 +1847,26 @@ emit navigate({path: "/todos/{id}", params: {}})
 
 **修正**：パスと同じ綴りの名前を `params` に加える：`params: {"id": id}`。
 
+### W0233 `unmatched-path` (warning)
+
+プログラムの移動先のパスに、`app.routes` のどのルートも一致しない。そこへ移動した利用者には `/404` のページが表示される。
+
+> `No route matches "<path>"[; did you mean "<pattern>"?] (see docs/spec/routing.md)`
+>
+> `No route matches a path that begins with "<prefix>"[; did you mean "<pattern>"?] (see docs/spec/routing.md)`
+
+```kumiki invalid
+tile Home = page(link("Post", to="/psots/1"))
+tile Post = page(text("post"))
+app A caps=[] routes={"/" -> Home, "/posts/:id" -> Post} init=[]
+```
+
+`link` の `to`、`navigate` と `navigate-replace` の `path`、`nav.push` か `nav.replace` に対する effect の `path`、そして `app.routes` と `sub-routes` のリダイレクトの移動先について報告する。パスは書かれているところまで読む：リテラル、`{name}` を任意の 1 セグメントとみなしたテンプレート、`+` や `fmt` で最初の値が入る手前までのテキスト、`if` と `match` の各分岐である。先頭から計算されるパスは報告しない。
+
+次のものも報告しない：`/*` のルートが一致するパス（その `sub-routes` によらない）、`/404`、スキームかホストを持つ URL、`#faq` のようなページに対する相対の移動先、ブラウザに任せる `external` つきの移動先（[ルーティング §3.3](./routing.md#_3-3-ルート遷移)）。
+
+**修正**：宣言したルートのパスを書くか、ルートを宣言する。`/manual.pdf` のようにサーバーが応えるパスには `external=true` を書く。
+
 ### W0224 `unknown-style-token` (warning)
 
 スタイルの prop が存在しないトークンを名指し、CSS にもそこでその綴りの値がない。ブラウザはその宣言を捨て、タイルはそれなしで描画される。
