@@ -131,6 +131,7 @@ import {
   matchedType,
 } from "./patterns.ts";
 import { routeInAppInitMessage } from "./route-chain.ts";
+import { isSetBesideList, readSetLiterals } from "./set-beside-list.ts";
 import { checkStepReceiver } from "./step-receiver.ts";
 import { checkTokenRef } from "./style-token.ts";
 import { checkNestedLowering, resolveType } from "./types.ts";
@@ -1144,6 +1145,12 @@ function checkBinOpOperands(
     const held = heldDecoder(holder ?? null, sym);
     if (holder && held && lt && rt) {
       incomparable(`: ${noEquality(holder, held)}`);
+      return;
+    }
+    readSetLiterals(e.lhs, rt, sym);
+    readSetLiterals(e.rhs, lt, sym);
+    if (isSetBesideList([e.lhs, lt], [e.rhs, rt], sym)) {
+      incomparable(": a Set is equal to no List — compare it with the List's .to-set");
       return;
     }
     if (!nominallyComparable(lt, rt, sym)) incomparable();

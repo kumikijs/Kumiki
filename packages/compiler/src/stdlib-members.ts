@@ -17,6 +17,7 @@ export const RECEIVER_MEMBERS = {
   ],
   Set: [
     "size",
+    "is-empty",
     "has",
     "add",
     "remove",
@@ -231,6 +232,7 @@ export const RECEIVER_PARAMS = {
   },
   Set: {
     size: [],
+    "is-empty": [],
     has: ["T"],
     add: ["T"],
     remove: ["T"],

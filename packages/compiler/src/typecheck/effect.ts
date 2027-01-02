@@ -193,8 +193,7 @@ function unkeyedReason({ part, whole }: UnkeyedPart): string {
         : `${subject}, and inside it NaN, Infinity and -Infinity are one key`;
     case "File":
       return `${subject}, and two Files with the same name, size and type are one key, while == holds only of a File and itself`;
-    case "Set":
-      return `${subject}, whose == depends on how it was built`;
+
     case "Decoder":
       return `${subject}, and a key keeps none of the check a Decoder.Json(T) runs`;
   }

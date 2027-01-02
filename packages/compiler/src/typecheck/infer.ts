@@ -256,6 +256,7 @@ export function receiverMemberResult(
       switch (member) {
         case "size":
           return int();
+        case "is-empty":
         case "has":
           return bool();
         case "add":

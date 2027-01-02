@@ -345,6 +345,8 @@ describe("a latest-per-key key of a type keyed by its value is accepted", () => 
     ["a Float shown as Text", "Spot", "$1.lat.show"],
     ["a File's name and size", "File", "{name: $1.name, size: $1.size}"],
     ["a Map from Float", "Map(Float, Text)", "$1"],
+    ["a Set", "Set(Text)", "$1"],
+    ["a List of Sets", "List(Set(Text))", "$1"],
   ])("%s", (_what, input, key) => {
     expect(codesOf(keyTypeApp(input, key))).toEqual([]);
   });
@@ -355,7 +357,6 @@ describe("a latest-per-key key of a type not keyed by its value is E0233", () =>
   const HOLDS_FLOAT = "it holds a Float, and inside it NaN, Infinity and -Infinity are one key";
   const FILE =
     "a File, and two Files with the same name, size and type are one key, while == holds only of a File and itself";
-  const SET = "a Set, whose == depends on how it was built";
   const DECODER = "a Decoder, and a key keeps none of the check a Decoder.Json(T) runs";
   it.each([
     ["a Float", "Float", "$1", "Float", FLOAT],
@@ -399,15 +400,6 @@ describe("a latest-per-key key of a type not keyed by its value is E0233", () =>
     ],
     ["a Decoder", "Decoder", "$1", "Decoder", `it is ${DECODER}`],
     ["a record holding a Decoder", "{d: Decoder}", "$1", "{d: Decoder}", `it holds ${DECODER}`],
-    ["a Set", "Set(Text)", "$1", "Set(Text)", `it is ${SET}`],
-    ["a List of Sets", "List(Set(Text))", "$1", "List(Set(Text))", `it holds ${SET}`],
-    [
-      "a generic applied to itself around a Set",
-      "Box(Box(Set(Text)))",
-      "$1",
-      "Box(Box(Set(Text)))",
-      `it holds ${SET}`,
-    ],
   ])("%s", (_what, input, key, shown, why) => {
     expectUnkeyed(keyTypeApp(input, key), key, shown, why);
   });
