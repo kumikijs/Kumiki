@@ -154,4 +154,4 @@ The exit code is 1 when a step fails. An error as the app ends is reported in a 
 |---|---|
 | `--episode-log <file>` | Append what happened to a file as an [episode log](../runtime/episodes.md) |
 
-`kumiki_run_scenario` of the [MCP server](../ai-edit/mcp.md) also returns, for each step, the `slot` definitions that changed and the effects that were emitted. It leaves out a [`volatile`](../language/slots.md#modifiers) `slot`.
+`kumiki_run_scenario` of the [MCP server](../tools/mcp.md) also returns, for each step, the `slot` definitions that changed and the effects that were emitted. It leaves out a [`volatile`](../language/slots.md#modifiers) `slot`.

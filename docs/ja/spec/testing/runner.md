@@ -51,7 +51,7 @@ FAIL  counter-shows-the-count (1ms)
 
 プログラムへの警告は標準エラー出力に表示します。終了コードは変わりません。
 
-失敗したテストが成功するようにプログラムを直す案は、[`kumiki fix --auto-patch`](../ai-edit/fix.md#auto-patch) で表示できます。
+失敗したテストが成功するようにプログラムを直す案は、[`kumiki fix --auto-patch`](../tools/fix.md#auto-patch) で表示できます。
 
 ## 8.6.2 カバレッジ {#coverage}
 

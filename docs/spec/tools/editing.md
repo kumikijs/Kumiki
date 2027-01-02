@@ -1,0 +1,129 @@
+# 9.2 Editing Definitions {#editing}
+
+These commands read and change a program one definition at a time. They let an AI agent work without reading and writing whole files.
+
+A definition is named by its **qualified name**, the name of the layer, a period and its own name: `slot.todos`, `reducer.add`.
+
+An edit that would add an error to the program is refused, and nothing is written ([Check of an edit](#validation)).
+
+## 9.2.1 Reading {#read}
+
+| Command line | Prints |
+|---|---|
+| `kumiki list app.kumiki` | every definition, with its layer and its lines |
+| `kumiki list app.kumiki slot` | the definitions of a layer |
+| `kumiki view app.kumiki reducer.add` | the text of a definition |
+| `kumiki view app.kumiki reducer.add --with-deps` | also the definitions that it refers to |
+| `kumiki view app.kumiki reducer.add --history` | the [edits](./log.md) made to it |
+| `kumiki view app.kumiki reducer.add --hash` | 16 digits that change when the meaning of the definition changes. Renaming, spaces and comments do not change them |
+| `kumiki refs app.kumiki slot.todos` | the places that refer to a definition |
+
+```
+$ kumiki list app.kumiki
+type     Todo  (1-1)
+slot     todos  (3-3)
+reducer  add  (5-8)
+```
+
+## 9.2.2 `add` {#add}
+
+`add` adds a definition to the end of the file. The body is what follows the name of the definition.
+
+```sh
+kumiki add app.kumiki slot count 'Int = 0'
+kumiki add app.kumiki tile Greeting 'in=Text = heading($1)'
+kumiki add app.kumiki reducer add --body-file add.txt
+```
+
+The first line adds `slot count : Int = 0`, and the second `tile Greeting in=Text = heading($1)`.
+
+| Option | Meaning |
+|---|---|
+| `--body-file <path>` | Read the body from a file, or from the standard input for `-`. Use it for a body of several lines |
+| `--file <path>` | The file to add to, in a [program of several files](../language/program.md#files), where it is required. A file that does not exist is created |
+
+## 9.2.3 `replace` {#replace}
+
+`replace` writes the body of a definition anew. It takes `--body-file` as `add` does.
+
+```sh
+kumiki replace app.kumiki slot.count 'Int = 1'
+```
+
+When the body does not start with the clauses of a `tile`, such as `in=`, or the parameters of a `type`, the definition keeps those it has. To remove them, start the body with `=`.
+
+## 9.2.4 `edit` {#edit}
+
+`edit` changes a part of the text of a definition. The change is written as JSON, or read from a file with `--patch-file <path>`.
+
+```sh
+kumiki edit app.kumiki slot.count '{"find": "0", "replace": "10"}'
+```
+
+| Form | Change |
+|---|---|
+| `{"find": "a", "replace": "b"}` | The first `a` of the definition becomes `b` |
+| `{"body:2": "replace 'a' -> 'b'"}` | The first `a` on the second line of the definition becomes `b` |
+
+When the text is not found, the edit is refused.
+
+## 9.2.5 `rename` {#rename}
+
+`rename` changes the name of a definition and every reference to it.
+
+```sh
+kumiki rename app.kumiki slot.count total
+```
+
+It is refused when a name in the program would come to refer to another definition.
+
+## 9.2.6 `remove` {#remove}
+
+`remove` removes definitions. It is refused while another definition refers to them.
+
+```
+$ kumiki remove app.kumiki slot.todos
+Error: Cannot remove slot.todos: 2 references (reducer.add:11, tile.Home:14). Name what refers to it in the same remove, or re-run with --cascade.
+```
+
+| Command line | Removes |
+|---|---|
+| `kumiki remove app.kumiki slot.count` | the definition |
+| `kumiki remove app.kumiki reducer.add tile.AddBtn` | the definitions together, even when they refer to each other |
+| `kumiki remove app.kumiki slot.count --cascade` | the definition and every definition that refers to it, directly or not |
+
+## 9.2.7 `patch apply` {#patch}
+
+`patch apply` makes several edits as one. Use it for changes that have to be made together, such as the type of a `slot` and the `reducer` that writes it. When one of them is refused, none is made.
+
+```sh
+kumiki patch apply app.kumiki ops.jsonl
+```
+
+The file holds one edit on each line, in the form of the [edit log](./log.md#format).
+
+```jsonl
+{"op": "replace", "layer": "slot", "name": "done", "body": "Bool = false"}
+{"op": "replace", "layer": "reducer", "name": "toggle", "body": "on=ui.click(DoneBtn) do= done := not done"}
+```
+
+## 9.2.8 Check of an Edit {#validation}
+
+Before an edit is written, the program after it is checked as by [`kumiki check`](./cli.md#check).
+
+| Situation | Result |
+|---|---|
+| the edit adds no error | It is written. Errors that were there before are printed |
+| the edit adds an error | It is refused, and the exit code is 1 |
+| the program does not parse before the edit | It is refused. Repair the text of the file first |
+| the program has no `app` ([E0003](../errors/e00.md#e0003)) | It is written. This error is not counted |
+
+```
+$ kumiki replace app.kumiki slot.todos 'Int = "x"'
+Error: replace rejected: Validation failed: it would add 1 error; nothing was written (each at its place in the text it would have written)
+  new: E0201 at 4:20 in slot.todos: Expected Int but got Text
+```
+
+Except for `rename`, an edit does not change the text of any other definition. Comments and line breaks outside the definition stay as they are.
+
+For a [program of several files](../language/program.md#files), `<file>` is the directory. One of its files is refused.

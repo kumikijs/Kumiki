@@ -1,6 +1,6 @@
 # 8.7 `kumiki smoke` {#smoke}
 
-`kumiki smoke` shows an app in an HTML document without a browser, operates every control once, and fails when something breaks. It finds failures that [`kumiki check`](../ai-edit/cli.md#check) cannot, such as a [panic](../lifecycle/errors.md#panic). It does not know whether a result is correct. Write a [`test`](./tests.md) or a [scenario](./scenarios.md) for that.
+`kumiki smoke` shows an app in an HTML document without a browser, operates every control once, and fails when something breaks. It finds failures that [`kumiki check`](../tools/cli.md#check) cannot, such as a [panic](../lifecycle/errors.md#panic). It does not know whether a result is correct. Write a [`test`](./tests.md) or a [scenario](./scenarios.md) for that.
 
 ```sh
 kumiki smoke app.kumiki

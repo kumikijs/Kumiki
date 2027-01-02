@@ -51,7 +51,7 @@ Values are written as JSON, a `Bytes` as Base64, and a `Float` without a JSON fo
 
 A warning about the program is printed to the standard error output, and does not change the exit code.
 
-[`kumiki fix --auto-patch`](../ai-edit/fix.md#auto-patch) proposes a change of the program that makes a failed test pass.
+[`kumiki fix --auto-patch`](../tools/fix.md#auto-patch) proposes a change of the program that makes a failed test pass.
 
 ## 8.6.2 Coverage {#coverage}
 

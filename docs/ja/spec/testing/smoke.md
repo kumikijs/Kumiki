@@ -1,6 +1,6 @@
 # 8.7 `kumiki smoke` {#smoke}
 
-`kumiki smoke` は、ブラウザを使わずにアプリを HTML の文書に表示し、すべてのコントロールを 1 回ずつ操作するコマンドです。途中で何かが壊れると失敗します。[パニック](../lifecycle/errors.md#panic)のように、[`kumiki check`](../ai-edit/cli.md#check) では見つからない不具合を見つけます。結果が正しいかどうかは判定しません。それを確かめるには、[`test`](./tests.md) か[シナリオ](./scenarios.md)を書きます。
+`kumiki smoke` は、ブラウザを使わずにアプリを HTML の文書に表示し、すべてのコントロールを 1 回ずつ操作するコマンドです。途中で何かが壊れると失敗します。[パニック](../lifecycle/errors.md#panic)のように、[`kumiki check`](../tools/cli.md#check) では見つからない不具合を見つけます。結果が正しいかどうかは判定しません。それを確かめるには、[`test`](./tests.md) か[シナリオ](./scenarios.md)を書きます。
 
 ```sh
 kumiki smoke app.kumiki
