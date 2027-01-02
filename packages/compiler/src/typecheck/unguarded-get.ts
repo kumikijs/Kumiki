@@ -12,7 +12,6 @@ import { bindTarget, targetAsWritten } from "../bind-target.ts";
 import { BUILTIN_TILES, tileNamedAt } from "../builtins.ts";
 import { dependenciesFirst } from "../def-graph.ts";
 import { fnScope } from "../fn-scope.ts";
-import { MAX_NESTING_DEPTH } from "../parser.ts";
 import { type DefIndex, referencesIn } from "../references.ts";
 import { fragmentArgument } from "../stdlib-members.ts";
 import { HANDLER_NAMES } from "../ui-lifts.ts";
@@ -26,6 +25,8 @@ import { visitCalls } from "./tile-collect.ts";
 /** What a value is for its `.get` (`full`: a `Some` or an `Ok`) or its `.get-err` to have an answer. */
 type Side = "full" | "err";
 type Fact = { readonly side: Side; readonly of: Expr };
+/** A condition on the input of a tile, which says something once what the tile is handed is known. */
+type Held = { readonly side: "true" | "false"; readonly of: Expr };
 
 /** A `.get` or a `.get-err`, as it is written. */
 type Read = {
@@ -47,10 +48,13 @@ type Need = { readonly read: Read; readonly value: Expr | null; readonly shown: 
 
 type Scope = {
   /** What the checks around a place say of the values there, by side and {@link expressionKey}. */
-  readonly facts: ReadonlyMap<string, Expr>;
+  readonly facts: ReadonlyMap<string, Fact | Held>;
   /** What each name a `let` gives stands for, or null where that cannot be written here. */
   readonly names: ReadonlyMap<string, Expr | null>;
 };
+
+/** What is known at a `route-outlet()`, in the names of a tile that is drawn around it. */
+type Outlet = Scope["facts"];
 
 const NOTHING_KNOWN: Scope = { facts: new Map(), names: new Map() };
 
@@ -70,6 +74,9 @@ const SAME_ELEMENTS: ReadonlySet<string> = new Set([
   "tail",
 ]);
 
+/** How many outlets of a tile are told apart, where each is under a check of its own. */
+const MAX_OUTLETS = 64;
+
 /** How many `fn`s deep a check is read for what it says. */
 const MAX_INLINED = 4;
 
@@ -85,7 +92,11 @@ export function unguardedReads(program: Program, sym: SymbolTable, index: DefInd
   }
   const drawn = namedBy(program, index, "TileDef", "tile");
   const tiles = dependenciesFirst(drawn.keys(), (name) => drawn.get(name) ?? []);
-  for (const tile of tiles) presence.ofTile(tile);
+  const routed = program.defs.some((def) => def.kind === "TileDef" && def.subRoutes);
+  for (const tile of tiles) {
+    if (routed) presence.outletsOf(tile);
+    presence.ofTile(tile);
+  }
   // A page is what a route shows, or what no tile draws.
   const inside = new Set([...drawn.values()].flatMap((names) => [...names]));
   const pages = new Set([
@@ -157,6 +168,7 @@ class Presence {
   private readonly sym: SymbolTable;
   private readonly tiles = new Map<string, readonly Need[]>();
   private readonly fns = new Map<string, readonly Need[]>();
+  private readonly outlets = new Map<string, readonly Outlet[]>();
   private inlined = 0;
 
   constructor(sym: SymbolTable) {
@@ -172,6 +184,20 @@ class Presence {
       // The fallback stands in the tile's place, and what it is handed is not the program's to check.
       return outOfScope(this.ofTile(def.errorBoundary), ["$1"]);
     });
+  }
+
+  /**
+   * The outlets that drawing the tile reaches, where a child is put in once its boundary is done, so
+   * that the boundary does not take the child's panic.
+   */
+  outletsOf(name: string): readonly Outlet[] {
+    const found = this.outlets.get(name);
+    if (found !== undefined) return found;
+    this.outlets.set(name, []);
+    const def = this.sym.tiles.get(name);
+    const outlets = def === undefined ? [] : new OutletReads(this, def).outlets(def.body);
+    this.outlets.set(name, outlets);
+    return outlets;
   }
 
   /** What a call of the `fn` asks of its arguments, by the names of its parameters. */
@@ -589,13 +615,15 @@ class TileReads extends Reads {
   }
 
   all(): readonly Need[] {
-    const { subRoutes = [], body } = this.tile;
-    const routed = (scope: Scope): readonly Need[] =>
-      subRoutes.flatMap((r) => this.placed(r.tile, undefined, scope));
+    const { subRoutes = [], body, name } = this.tile;
     const inOutlets =
       subRoutes.length === 0
         ? []
-        : new OutletReads(this.presence, this.tile, routed).drawn(body, NOTHING_KNOWN);
+        : this.presence
+            .outletsOf(name)
+            .flatMap((facts) =>
+              subRoutes.flatMap((r) => this.placed(r.tile, undefined, { ...NOTHING_KNOWN, facts })),
+            );
     return [...this.drawn(body, NOTHING_KNOWN), ...inOutlets];
   }
 
@@ -682,52 +710,63 @@ class TileReads extends Reads {
   }
 }
 
-/**
- * What the tiles of a parent's sub-routes ask where they are drawn: in an outlet of its own, or of a
- * tile it renders, whose `error-boundary` does not take their panic.
- */
+/** Where the outlets of a tile are, which draws nothing by itself. */
 class OutletReads extends TileReads {
-  private readonly routed: (scope: Scope) => readonly Need[];
-  /** The draws already read: one that comes again asks the same. */
-  private readonly read: Set<string>;
-  private readonly within: ReadonlySet<string>;
+  private readonly found: Outlet[] = [];
 
-  constructor(
-    presence: Presence,
-    tile: TileDef,
-    routed: (scope: Scope) => readonly Need[],
-    read: Set<string> = new Set(),
-    within: ReadonlySet<string> = new Set(),
-  ) {
-    super(presence, tile);
-    this.routed = routed;
-    this.read = read;
-    this.within = new Set([...within, tile.name]);
+  outlets(body: TileExpr): readonly Outlet[] {
+    this.drawn(body, NOTHING_KNOWN);
+    return leastKnown(this.found);
   }
 
   override expr(): readonly Need[] {
     return [];
   }
 
+  protected override where(scope: Scope, cond: Expr, truth: boolean): Scope {
+    const said = substitute(cond, scope.names);
+    return said === null ? scope : knowing(scope, this.holds(said, truth));
+  }
+
+  /** `cond` itself where it reads the input, and what it says of the values of the program. */
+  private holds(cond: Expr, truth: boolean): readonly (Fact | Held)[] {
+    const facts = this.presence.facts(cond, truth);
+    if (!freeNames(cond).has("$1")) return facts;
+    return [...facts, { side: truth ? "true" : "false", of: cond }];
+  }
+
   protected override call(t: TileExpr & { kind: "TileCall" }, scope: Scope): readonly Need[] {
-    return t.name === "route-outlet" ? this.routed(scope) : super.call(t, scope);
+    if (t.name !== "route-outlet") return super.call(t, scope);
+    this.found.push(scope.facts);
+    return [];
   }
 
   protected override placed(name: string, input: Expr | undefined, scope: Scope): readonly Need[] {
-    const def = this.presence.tile(name);
-    if (def === undefined || this.within.has(name)) return [];
-    // E0237 refuses a chain of tiles this long, which is read before it does.
-    if (this.within.size >= MAX_NESTING_DEPTH) return [];
-    const said = input === undefined ? null : substitute(input, scope.names);
-    const handed = said === null ? "" : expressionKey(said);
-    if (handed !== null) {
-      const draw = [name, handed, ...[...scope.facts.keys()].sort()].join("\n");
-      if (this.read.has(draw)) return [];
-      this.read.add(draw);
+    const said = new Map([["$1", input ? substitute(input, scope.names) : null]]);
+    for (const outlet of this.presence.outletsOf(name)) {
+      const facts = [...outlet.values()].flatMap(({ side, of }) => {
+        const value = substitute(of, said);
+        if (value === null) return [];
+        if (side === "true" || side === "false") return this.holds(value, side === "true");
+        return [{ side, of: value }];
+      });
+      this.found.push(knowing(scope, facts).facts);
     }
-    const inside = new OutletReads(this.presence, def, this.routed, this.read, this.within);
-    return inside.drawn(def.body, { facts: scope.facts, names: new Map([["$1", said]]) });
+    return [];
   }
+}
+
+/**
+ * `outlets` without each one where all that is known at another is known too: what is asked there is
+ * asked at the other. Of more than {@link MAX_OUTLETS}, the ones with the least known are kept.
+ */
+function leastKnown(outlets: readonly Outlet[]): readonly Outlet[] {
+  const kept: Outlet[] = [];
+  for (const outlet of [...outlets].sort((a, b) => a.size - b.size)) {
+    if (kept.length === MAX_OUTLETS) break;
+    if (!kept.some((k) => [...k.keys()].every((fact) => outlet.has(fact)))) kept.push(outlet);
+  }
+  return kept;
 }
 
 /** `needs` in the names of a caller that hands over `values`, without those its checks answer. */
@@ -775,7 +814,7 @@ function sourceOf(value: Expr, side: Side): Expr | null {
     : null;
 }
 
-const factKey = (side: Side, of: Expr): string | null => {
+const factKey = (side: Side | Held["side"], of: Expr): string | null => {
   const key = expressionKey(of);
   return key === null ? null : `${side} ${key}`;
 };
@@ -785,12 +824,14 @@ function isKnown(facts: Scope["facts"], side: Side, of: Expr): boolean {
   return key !== null && facts.has(key);
 }
 
-function knowing(scope: Scope, said: readonly Fact[]): Scope {
+function knowing(scope: Scope, said: readonly (Fact | Held)[]): Scope {
   if (said.length === 0) return scope;
   const facts = new Map(scope.facts);
-  const add = ({ side, of }: Fact): void => {
+  const add = (fact: Fact | Held): void => {
+    const { side, of } = fact;
     const key = factKey(side, of);
-    if (key !== null) facts.set(key, of);
+    if (key !== null) facts.set(key, fact);
+    if (side === "true" || side === "false") return;
     // What is made of an empty value is empty too.
     const madeOf =
       side === "full" &&
@@ -820,7 +861,7 @@ function hiding(scope: Scope, binds: readonly string[]): Scope {
     return binds.some((name) => free.has(name));
   };
   return {
-    facts: new Map([...scope.facts].filter(([, of]) => !reads(of))),
+    facts: new Map([...scope.facts].filter(([, { of }]) => !reads(of))),
     names: new Map(
       [...scope.names].flatMap(([name, value]) =>
         binds.includes(name) ? [] : [[name, value === null || reads(value) ? null : value]],
