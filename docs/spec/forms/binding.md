@@ -73,7 +73,7 @@ These values do not get into the `slot`, which keeps the last value it accepted.
 - The field keeps the text that was entered.
 - [`error(field=…)`](./validation.md#error) gives the reason for the value the field still shows.
 - As an exception, the initial value of the `slot` is accepted even when it breaks the conditions of the type. A field that started as `""` can be emptied again.
-- When a `reducer` assigns another value to the same place, the field takes that value.
+- When a `reducer` assigns another value to the same place, the field takes that value. A word that an input method is composing stays in the field until it is composed.
 
 ## 5.1.4 Input Without `bind` {#one-way}
 
