@@ -88,9 +88,10 @@ export type DefSpec = {
 
 /**
  * The definition on the same line as one a `remove` deleted, before it or after it, and the space
- * between the two.
+ * between the two. A `comment` between them, as another language has one, stays in the file, and the
+ * space is the one on the side of the deleted definition.
  */
-export type Beside = { side: "before" | "after"; space: string };
+export type Beside = { side: "before" | "after"; space: string; comment?: string };
 
 /** One definition as a `remove` deleted it; one logged before `text` existed has only its body. */
 export type RemovedDef = DefSpec & {
@@ -317,7 +318,8 @@ function placeProblem({
 
 function isBeside(value: unknown): value is Beside {
   if (typeof value !== "object" || value === null) return false;
-  const { side, space }: Record<string, unknown> = { ...value };
+  const { side, space, comment }: Record<string, unknown> = { ...value };
+  if (comment !== undefined && typeof comment !== "string") return false;
   return (side === "before" || side === "after") && typeof space === "string" && !space.trim();
 }
 

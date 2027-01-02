@@ -23,6 +23,15 @@ const AROUND: [string, { before: string; after: string }][] = [
     "after another on its line",
     { before: "slot a : Int = 0  ", after: "  # was\nslot b : Int = 1" },
   ],
+  ["under a comment after an empty first line", { before: "\n# The count.\n", after: "\n" }],
+  [
+    "after another and a comment of another language on its line",
+    { before: "slot a : Int = 0 /* a */ ", after: "\nslot b : Int = 1\n" },
+  ],
+  [
+    "before a comment of another language and another on its line",
+    { before: "", after: " /* b */ slot b : Int = 1\n" },
+  ],
   ["in a file saved with CRLF", { before: "slot a : Int = 0\r\n", after: " # was\r\n\r\n" }],
 ];
 
@@ -122,6 +131,13 @@ describe("a definition written again", () => {
       replaceDef(file, qname, `${viewDef(load(file), qname)}\n`);
     }
     expect(read(file)).toBe(source);
+  });
+
+  it("leaves the definition above it, which may end in what looks like a comment", () => {
+    const above = 'slot intro : Text = "line one\n# heading"\n';
+    const file = seed(`${above}slot n : Int = 5\n`);
+    replaceDef(file, "slot.n", "# The next one\nslot n : Int = 7");
+    expect(read(file)).toBe(`${above}# The next one\nslot n : Int = 7\n`);
   });
 
   it.each([

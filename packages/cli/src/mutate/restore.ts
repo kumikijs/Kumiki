@@ -133,17 +133,23 @@ function placeText(source: string, d: RestoredDef): Placed {
 function placeBeside(source: string, store: Store, d: RestoredDef): Placed | undefined {
   const [place] = d.places;
   if (d.beside === undefined || place === undefined) return undefined;
-  const { side, space } = d.beside;
+  const { side, space, comment = "" } = d.beside;
   const spliced = (at: number, text: string): Placed => ({
     text: source.slice(0, at) + joinLines(source, [text]) + source.slice(at),
   });
   if (side === "before") {
     const prior = place.after === undefined ? undefined : findEntry(store, place.after);
-    return prior && spliced(prior.range.end, `${space}${d.text}`);
+    if (prior === undefined) return undefined;
+    const { end } = prior.range;
+    const isThere = source.startsWith(comment, end);
+    return spliced(isThere ? end + comment.length : end, `${space}${d.text}`);
   }
   const line = lineFor(store, place);
   const next = store.entries.find((e) => e.range.startLine === line);
-  return next && spliced(next.range.start, `${d.text}${space}`);
+  if (next === undefined) return undefined;
+  const { start } = next.range;
+  const isThere = source.endsWith(comment, start);
+  return spliced(isThere ? start - comment.length : start, `${d.text}${space}`);
 }
 
 /** `d`'s text written to start on `line`, with blank lines before it where the file is shorter. */
