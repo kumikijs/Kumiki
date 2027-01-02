@@ -108,7 +108,7 @@ fn read(n: Int) -> Int = match n with | Some(x) -> x | _ -> 0
 
 ## E0209 `pat-unknown-variant` {#e0209}
 
-A pattern names a variant that the union does not have.
+A pattern names a variant that the union does not have. Its branch may be written for an outer `match`: an inner `match` takes every branch after it. The message then names both.
 
 ```kumiki invalid E0209
 type Status = Idle | Busy
@@ -116,7 +116,7 @@ type Status = Idle | Busy
 fn label(s: Status) -> Text = match s with | Idle -> "idle" | Bsy -> "busy" | _ -> ""
 ```
 
-**Fix**: Correct the spelling, or add the variant to the union.
+**Fix**: Correct the spelling, or add the variant to the union. Where the branch is for an outer `match`, close the inner one off as in [W0219](#w0219).
 
 ## E0213 `call-arity-mismatch` {#e0213}
 
@@ -263,7 +263,7 @@ fn price(c: Color, s: Size) -> Int =
       | _   -> 3
 ```
 
-**Fix**: Put the inner `match` in `( )`. The branch after it then belongs to the outer one.
+**Fix**: Put the inner `match` in `( )`, or in `{ }` when its branches are statements. Move one whose branches are tiles into a `tile` of its own. The branch after it then belongs to the outer one. [`kumiki fix app.kumiki W0219`](../tools/fix.md#codes) writes the brackets.
 
 ## W0232 `partial-match` {#w0232}
 

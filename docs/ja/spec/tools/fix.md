@@ -34,6 +34,7 @@ error E0103 undef-ref at 3:29: Reference to undefined name "tods"
 | E0218 | `Map` には `.keys`、`Set` には `.to-list` を付ける |
 | E0301 | `app` の `caps` にケイパビリティを追加する |
 | E0714 | 項目の名前を、最も近いものに変える |
+| E0208 E0209 W0219 | 内側の `match` を `( )` か `{ }` で囲み、分岐を外側の `match` のものにする |
 | W0232 | 足りない値ごとに、分岐 `-> ()` を追加する。9 つ以上あるときは直さない |
 | W0236 | リクエストに `decode: Decoder.Json(T)` を追加する |
 
