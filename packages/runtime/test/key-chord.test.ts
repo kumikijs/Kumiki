@@ -119,6 +119,7 @@ describe("a press of the keys a reducer takes", () => {
     ["/", press("/", { alt: true })],
     ["ArrowUp", press("ArrowDown")],
     ["Space", press("Enter")],
+    ["alt+1", press("¡", { alt: true, code: "Digit1" })],
   ])("is not %s with another key or modifier", (text, pressed) => {
     on("Win32");
     expect(takes(text, pressed)).toBe(false);
@@ -140,6 +141,30 @@ describe("a press of the keys a reducer takes", () => {
       "alt+s",
       "MacIntel",
       press("ß", { alt: true, code: "KeyS" }),
+    ],
+    [
+      "the place of a digit, which Option writes another character with",
+      "alt+1",
+      "MacIntel",
+      press("¡", { alt: true, code: "Digit1" }),
+    ],
+    [
+      "the place of a character Option writes another in",
+      "alt+/",
+      "iPad",
+      press("÷", { alt: true, code: "Slash" }),
+    ],
+    [
+      "the place of a character that is written with Shift",
+      "alt+?",
+      "MacIntel",
+      press("¿", { alt: true, shift: true, code: "Slash" }),
+    ],
+    [
+      "the character that Option writes in another place",
+      "alt+[",
+      "MacIntel",
+      press("[", { alt: true, code: "Digit5" }),
     ],
   ])("is told by %s", (_what, text, platform, pressed) => {
     on(platform);

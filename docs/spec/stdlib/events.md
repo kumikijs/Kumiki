@@ -75,6 +75,7 @@ reducer more  on=ui.key(Stars, "ArrowRight", "ArrowUp") do= stars := stars + 1
 - The browser does not do what it does with a key that is written. An arrow does not scroll, and Enter neither breaks a line nor submits a form. What it does with any other key stays.
 - The keys to hold must match. `"Enter"` does not take Shift+Enter.
 - Write a character that is typed with Shift, such as `"?"`, without `shift`.
+- On an Apple device Option types another character, so `"alt+1"` or `"alt+/"` takes the key in the place where a US keyboard has that character.
 - A key is pressed in the element that has the focus. A shortcut of the whole page works only while the focus is on an element inside the `tile`.
 - Browsers keep some shortcuts, such as `"mod+w"`, to themselves.
 - Any other way to write a key is [E0251](../errors/reducers.md#e0251).
