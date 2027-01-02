@@ -1,5 +1,5 @@
 import type { Drawn, DrawnView } from "./core.ts";
-import { nodesOf } from "./tile-lookup.ts";
+import { elementsAround, nodesOf } from "./tile-lookup.ts";
 
 export type TypedIn = HTMLInputElement | HTMLTextAreaElement;
 
@@ -79,13 +79,6 @@ export function stillTyped(
 function drawnText(drawn: Drawn, around: readonly Element[]): string | undefined {
   const node = nodesOf(drawn, new Set(around)).at(-1);
   return node && "value" in node ? String(node.value ?? "") : undefined;
-}
-
-/** The elements around `el` and itself, outermost first, from under `view` down where it is given. */
-export function elementsAround(el: Element, view?: Element): Element[] {
-  const around: Element[] = [];
-  for (let at: Element | null = el; at && at !== view; at = at.parentElement) around.unshift(at);
-  return around;
 }
 
 const TO_TELL = new WeakMap<Element, AbortController>();

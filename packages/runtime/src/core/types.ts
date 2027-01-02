@@ -996,7 +996,7 @@ export interface Router {
 }
 
 /** One place an app is shown at. */
-export type AppView = {
+export type AppView = Drawn & {
   target: HTMLElement;
   /**
    * Set while the element it is in is out of the page, which its host may yet put back, or put

@@ -132,13 +132,20 @@ export function createNavigation(deps: {
     entered = true;
     const scroll = scrollInto(route, source);
     const left = slots.route as ParsedRoute;
-    const arrive = sameRoute(left, route) ? undefined : arriveAt(app, left, route);
+    // An app of one page is the same page wherever its host moves.
+    const moved = !isOnePage && !sameRoute(left, route);
+    const arrive = moved ? arriveAt(app, left, route, source) : undefined;
     slots.route = route;
     const failed: unknown[] = [];
     collectThrows(failed, () => fireRouteEvent?.("enter", route, () => shown(route)));
     if (shown(route)) collectThrows(failed, scroll);
     collectThrows(failed, render);
-    if (arrive && shown(route)) collectThrows(failed, arrive);
+    // A modal that the page opens or closes takes the focus, or gives it back, in a microtask.
+    if (arrive) {
+      queueMicrotask(() => {
+        if (!disposed && shown(route)) arrive();
+      });
+    }
     rethrowCollected(movingTo(route), failed);
   };
 
@@ -325,10 +332,10 @@ export function createNavigation(deps: {
 
   // An app of one page makes no move, so every entry in the history is its host's, and the browser
   // keeps the scroll of each.
-  const hostScrolls = app.routes?.some((r) => "everyPath" in r) ?? false;
+  const isOnePage = app.routes?.some((r) => "everyPath" in r) ?? false;
 
   const keepsScroll = (route: ParsedRoute): boolean =>
-    hostScrolls || findRouteEntry(route)?.scrollRestoration === false;
+    isOnePage || findRouteEntry(route)?.scrollRestoration === false;
 
   function resolveLeave(p: HeldMove, outcome: "yes" | "no"): void {
     if (pendingLeave !== p) return;
@@ -411,7 +418,7 @@ export function createNavigation(deps: {
     },
     start() {
       if (!app.routes || app.routes.length === 0) return;
-      if (!hostScrolls && typeof history !== "undefined" && "scrollRestoration" in history) {
+      if (!isOnePage && typeof history !== "undefined" && "scrollRestoration" in history) {
         try {
           history.scrollRestoration = "manual";
         } catch {

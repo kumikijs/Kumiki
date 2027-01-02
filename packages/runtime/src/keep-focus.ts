@@ -7,9 +7,8 @@ import {
   type GiveFocusBack,
   LEAVING,
 } from "./core.ts";
-import { nodesOf, sameTileIn, tileNamed, tilesOf } from "./tile-lookup.ts";
+import { elementsAround, nodesOf, sameTileIn, tileNamed, tilesOf } from "./tile-lookup.ts";
 import {
-  elementsAround,
   followTyping,
   isTyped,
   stillTyped,
