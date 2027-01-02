@@ -36,9 +36,11 @@ app A
 const AT = `Time.parse("2026-03-07T09:00:00Z").get`;
 
 /** Whether each of `tests`, run in turn in one app, passes, and what is said of it otherwise. */
-const outcomes = async (...tests: string[]): Promise<(true | string)[]> => {
+const outcomes = (...tests: string[]): Promise<(true | string)[]> => outcomesOf(PROGRAM, ...tests);
+
+const outcomesOf = async (program: string, ...tests: string[]): Promise<(true | string)[]> => {
   const written = tests.map((t, i) => `test t${i} = ${t}\n`).join("");
-  const results = await testFile(writeSource("given-environment", `${PROGRAM}${written}`));
+  const results = await testFile(writeSource("given-environment", `${program}${written}`));
   return results.map((r) => r.pass || (r.error ?? `${r.actual} at ${r.diffAt}`));
 };
 
@@ -66,6 +68,18 @@ describe("a test that gives the environment", () => {
         `reducer-test roll given={random: [0, 0.99], slots: {dice: [(random() * 6).floor]}} expect={slots: {dice: [0, 6]}}`,
         `reducer-test mint given={fresh: ["a", "b", "c"]} expect={slots: {first: "a", ids: ["b"]}}`,
         `property-test for-all={n: Int} given={random: [0.5]} invariant=run-reducer(roll).slots.dice == [4]`,
+      ),
+    ).toEqual([true, true, true]);
+  });
+
+  it("draws the initial values from its lists once, also where a property-test runs reducers", async () => {
+    const seeded = PROGRAM.replace("slot opened", "slot seed : Float = random()\nslot opened");
+    expect(
+      await outcomesOf(
+        seeded,
+        `property-test for-all={n: Int} given={random: [0.1, 0.5]} invariant=run-reducer(roll).slots.dice == [4]`,
+        `property-test for-all={n: Int} given={random: [0.1, 0.5, 0.9]} invariant=run-reducer(roll).slots.dice == [4] && run-reducer(roll).slots.dice == [6]`,
+        `property-test for-all={n: Int} given={random: [0], fresh: ["a", "b"]} invariant=run-reducer(mint).slots.ids == ["b"] && first == "a"`,
       ),
     ).toEqual([true, true, true]);
   });

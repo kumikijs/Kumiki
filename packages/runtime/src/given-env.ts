@@ -44,13 +44,28 @@ export function giveEnv({ time, random, fresh }: GivenEnv): () => void {
 }
 
 /** `slots` with each initial value computed again, now that the environment is given. */
-export const slotsAnew = (slots: AppShape["slots"]): AppShape["slots"] =>
+const slotsAnew = (slots: AppShape["slots"]): AppShape["slots"] =>
   Object.fromEntries(
     Object.entries(slots).map(([name, { thrown: _, ...meta }]) => [
       name,
       meta.compute ? { ...meta, ...slotInitial(name, meta.compute) } : slots[name],
     ]),
   ) as AppShape["slots"];
+
+/** What the slots start as in each environment given. */
+const STARTS = new WeakMap<object, AppShape["slots"]>();
+
+/**
+ * `slots` as they start in the environment given, if one is. They are computed from it once, so that
+ * a test that puts them back again takes nothing more from its lists.
+ */
+export function slotsAsGiven(slots: AppShape["slots"]): AppShape["slots"] {
+  const { given } = envStack;
+  if (given === undefined) return slots;
+  const start = STARTS.get(given) ?? slotsAnew(slots);
+  STARTS.set(given, start);
+  return start;
+}
 
 /**
  * Has `app`, which is not mounted yet, start from what its initial values and its `init` come to in

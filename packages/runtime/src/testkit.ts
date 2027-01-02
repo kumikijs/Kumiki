@@ -1,5 +1,4 @@
 import { CHAIN_LIMIT, chainCut } from "./chain-limit.ts";
-import { envStack } from "./core/env.ts";
 import { seedInitialValues } from "./core/initial.ts";
 import { namedRejections, rejectedBatchText } from "./core/refinement.ts";
 import { anyRunning, type Unanswered } from "./core/running.ts";
@@ -19,7 +18,7 @@ import {
   userPanicInfo,
 } from "./core.ts";
 import { reducersReached, resultPayload, STATUS_EVENT, standInValue } from "./effects.ts";
-import { type GivenEnv, giveEnv, slotsAnew } from "./given-env.ts";
+import { type GivenEnv, giveEnv, slotsAsGiven } from "./given-env.ts";
 import { isPositiveInt } from "./positive-int.ts";
 import type { EpisodeLogEntry, EpisodeMockPolicy } from "./testkit/episode-log.ts";
 import {
@@ -317,7 +316,7 @@ export const _stdlibTest = {
     seed: Record<string, unknown> | (() => Record<string, unknown>),
   ): void {
     for (const k of Object.keys(live)) delete live[k];
-    seedInitialValues(live, envStack.given ? slotsAnew(slots as AppShape["slots"]) : slots);
+    seedInitialValues(live, slotsAsGiven(slots as AppShape["slots"]));
     seedRoute(live);
     const base = live.route;
     const given = typeof seed === "function" ? seed() : seed;
