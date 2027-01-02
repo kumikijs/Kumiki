@@ -17,6 +17,22 @@ import { providerProblems, providersSource } from "./providers.ts";
 import { fileLeftOut, publicDirOf } from "./public-files.ts";
 import { messageOf } from "./text.ts";
 
+/** The URL of a file that a module takes by its own, as a build reads it too. */
+const URL_BY_MODULE = /\bnew\s+URL\(\s*(["'`])([^"'`]+)\1\s*,\s*import\.meta\.url\s*,?\s*\)/g;
+
+/** Whether the page has the file at `path` by its modules: one is made of it, or has its URL. */
+function isOfModules({ environments: { client } }: ViteDevServer, path: string): boolean {
+  const { moduleGraph } = client;
+  if (moduleGraph.getModulesByFile(path.replaceAll("\\", "/"))) return true;
+  return [...moduleGraph.idToModuleMap.values()].some(
+    ({ file, transformResult }) =>
+      file !== null &&
+      [...(transformResult?.code ?? "").matchAll(URL_BY_MODULE)].some(
+        ([, , url = ""]) => resolvePath(dirname(file), url) === resolvePath(path),
+      ),
+  );
+}
+
 export type DevCmdOptions = {
   /** TCP port to bind; defaults to Vite's 5173. `0` picks an ephemeral port. */
   port?: number;
@@ -196,8 +212,9 @@ function kumikiDevPlugin(opts: InternalOptions): Plugin {
 
       // Ahead of Vite, which serves every file under its root.
       server.middlewares.use((req, res, next) => {
-        const name = fileLeftOut(req.url ?? "/", dirname(opts.targetAbs), server.config.base);
-        if (name === null) return next();
+        const root = dirname(opts.targetAbs);
+        const name = fileLeftOut(req.url ?? "/", root, server.config.base);
+        if (name === null || isOfModules(server, join(root, name))) return next();
         if (isPageLoad(req)) return sendPage(req, res, next);
         server.config.logger.warnOnce(
           `[kumiki dev] /${name} is not in public/, so the page does not get it, as it does not from a build`,
