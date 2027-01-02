@@ -72,7 +72,7 @@ duration   ::= int ('ms' | 's' | 'm')
 | `http.cancel` | `Unit`（違うと [E0303](../errors/e03.md#e0303)） | — | — |
 | [そのほかの capability](../stdlib/capabilities.md) | `Result(T, E)` | `T` | ホストの実装が返した値 |
 
-`.err` を受け取る `reducer` が 1 つも無いとき、失敗は [`app.error`](../lifecycle/errors.md#app-error) のイベントになります。
+`.err` を受け取る `reducer` が 1 つも無いとき、失敗はコンソールにエラーとして出力されます。`kumiki smoke` などの検証では失敗になります。無視してよい失敗には、何もしない `reducer` を書きます。
 
 ## 1.5.3 `map-request` {#map-request}
 

@@ -12,7 +12,7 @@ tile Saved = row(icon(name="check-circle") {size: "md", color: "primary"}, text(
 | `size` | `"sm"` `"md"` `"lg"` `"xl"`、数値、CSS の長さ | 大きさ。順に 16、24、32、48 px。数値は px。省略すると、周りの文字と同じ大きさ |
 | `color` | `colors` のトークンか CSS の色 | 色。省略すると、周りの文字と同じ色 |
 
-アイコンは読み上げられません。アイコンだけの `button` には、[`aria-label`](../lifecycle/accessibility.md) を付けます。
+アイコンは読み上げられません。アイコンだけの `link` には、[`aria-label`](../lifecycle/accessibility.md) を付けます。
 
 ## 4.4.1 組み込みのアイコン {#built-in}
 

@@ -12,7 +12,7 @@ tile Saved = row(icon(name="check-circle") {size: "md", color: "primary"}, text(
 | `size` | `"sm"` `"md"` `"lg"` `"xl"`, a number, or a CSS length | The size: 16, 24, 32 and 48 px in this order. A number is in px. Left out, the size of the text around it |
 | `color` | a token of `colors` or a CSS color | The color. Left out, the color of the text around it |
 
-An icon is not read aloud. Give a `button` with only an icon an [`aria-label`](../lifecycle/accessibility.md).
+An icon is not read aloud. Give a `link` with only an icon an [`aria-label`](../lifecycle/accessibility.md).
 
 ## 4.4.1 Built-in Icons {#built-in}
 

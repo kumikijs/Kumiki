@@ -72,7 +72,7 @@ Each emitted request raises exactly one of these events.
 | `http.cancel` | `Unit` ([E0303](../errors/e03.md#e0303) otherwise) | — | — |
 | [Any other capability](../stdlib/capabilities.md) | `Result(T, E)` | `T` | what the host's implementation answers |
 
-When no `reducer` takes the `.err` of an effect, its failure is an [`app.error`](../lifecycle/errors.md#app-error) event.
+When no `reducer` takes the `.err` of an effect, its failure is written to the console as an error, and fails a check such as `kumiki smoke`. For a failure that can be ignored, write a `reducer` that does nothing.
 
 ## 1.5.3 `map-request` {#map-request}
 
