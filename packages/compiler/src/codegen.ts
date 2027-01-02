@@ -133,7 +133,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     refinements,
     decoders: decoders({ types }, refinements, (e) => jsOfExpr(e, makeEvalCtx(ctx, []))),
     encoders: encoders({ types }),
-    usedReaders: new Set(),
+    usedReaders: new Map(),
     showShapes: showShapes(),
     foldSteps: new Set(),
     keyedByPlace: keyedByPlace(tileNamed),

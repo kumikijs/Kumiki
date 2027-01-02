@@ -1,10 +1,19 @@
-import { pageState, type TilePatcher, type TileProps, type TileRenderer } from "../../core.ts";
+import {
+  type BindReader,
+  getRenderingApp,
+  pageState,
+  type TilePatcher,
+  type TileProps,
+  type TileRenderer,
+  valueEqual,
+} from "../../core.ts";
 import {
   applyControlState,
   bindDataset,
   clearBindDataset,
   controlPayload,
   handled,
+  holdsNoText,
   IME_COMPOSING,
   INPUT_STATE,
   type InputHandlers,
@@ -16,6 +25,7 @@ import {
   setHandlers,
   setStringAttr,
   showDrawnValue,
+  showsRefused,
   showText,
   tileId,
   writeBind,
@@ -38,22 +48,27 @@ function handlersOf(inp: HTMLInputElement, node: InputNode): InputHandlers {
     value === undefined || inp.type === "file"
       ? inputHandlers(node)
       : inputHandlers(node, () => {
-          if (!readsSame(node, inp.value)) showText(inp, value);
+          if (!readsSame(node, inp)) showText(inp, value);
         });
   if (node.parse) h.parse = node.parse;
   return h;
 }
 
-/** Whether `text` is another way to write the value of `node`, as `1.0` is of 1 on the way to 1.05. */
-function readsSame(node: InputNode, text: string): boolean {
+/** What `parse` reads in `inp`. */
+const readIn = (inp: HTMLInputElement, parse: BindReader): ReturnType<BindReader["read"]> =>
+  holdsNoText(inp) ? { _tag: "None" } : parse.read(inp.value);
+
+/** Whether what `inp` shows is another way to write the value of `node`, as `1.0` is of 1 on the way to 1.05. */
+function readsSame(node: InputNode, inp: HTMLInputElement): boolean {
   const { value = "" } = node;
+  const text = inp.value;
   if (!node.parse) {
     const areNumbers = node.type === "number" && text !== "" && value !== "";
     return areNumbers && Number(text) === Number(value);
   }
-  const shown = node.parse.read(text);
+  const shown = readIn(inp, node.parse);
   const held = node.parse.read(value);
-  return shown._tag === "Some" && held._tag === "Some" && shown._0 === held._0;
+  return shown._tag === "Some" && valueEqual(shown, held);
 }
 
 /** The types a browser takes part by part, each part making a date or time of its own on the way. */
@@ -78,6 +93,15 @@ function applyLimits(inp: HTMLInputElement, node: InputNode): void {
   setStringAttr(inp, "pattern", node.pattern || undefined);
 }
 
+/** Writes what `inp` shows where it is bound. */
+function writeShown(inp: HTMLInputElement, { bind, bindPath, parse }: InputHandlers): void {
+  const app = bind === undefined ? undefined : liveApp(inp);
+  if (!app || bind === undefined) return;
+  const read = parse && readIn(inp, parse);
+  const isRead = read?._tag === "Some";
+  writeBind(app, inp, bind, bindPath, isRead ? read._0 : inp.value, isRead ? undefined : parse?.as);
+}
+
 export const inputTile: TileRenderer<"input"> = (node) => {
   const inp = document.createElement("input");
   inp.dataset.kumikiTile = "input";
@@ -97,10 +121,7 @@ export const inputTile: TileRenderer<"input"> = (node) => {
   setHandlers(inp, handlersOf(inp, node));
   inp.addEventListener("input", () => {
     const state = INPUT_STATE.get(inp);
-    if (state?.bind && inp.type !== "file") {
-      const app = liveApp(inp);
-      if (app) writeBind(app, inp, state.bind, state.bindPath, inp.value, state.parse);
-    }
+    if (state?.bind && inp.type !== "file") writeShown(inp, state);
     const onInput = state?.onInput;
     if (onInput) {
       handledIn(inp, () => onInput(controlPayload(inp, state, { value: inp.value })));
@@ -126,8 +147,17 @@ export const inputTile: TileRenderer<"input"> = (node) => {
   inp.addEventListener("keydown", () => {
     if (IN_PARTS.has(inp.type)) TYPING_PARTS.add(inp);
   });
+  // A browser gives the empty text for a date without its year, and is silent as the rest goes too.
+  const emptied = (): void => {
+    if (getRenderingApp()) return;
+    const state = INPUT_STATE.get(inp);
+    if (!IN_PARTS.has(inp.type) || inp.value !== "" || !state?.parse || !showsRefused(inp)) return;
+    if (readIn(inp, state.parse)._tag === "Some") writeShown(inp, state);
+  };
+  inp.addEventListener("keyup", emptied);
   inp.addEventListener("blur", () => {
     TYPING_PARTS.delete(inp);
+    emptied();
     showDrawnValue(inp);
   });
   applyControlState(inp, node.props);
@@ -151,12 +181,7 @@ export const inputPatcher: TilePatcher<"input"> = (el, oldNode, newNode) => {
     else clearBindDataset(inp);
     const nextValue =
       nextText(oldNode.value, newNode.value) ?? (retyped ? newNode.value : undefined);
-    if (
-      nextValue !== undefined &&
-      inp.value !== nextValue &&
-      !IME_COMPOSING.has(inp) &&
-      !readsSame(newNode, inp.value)
-    ) {
+    if (nextValue !== undefined && !IME_COMPOSING.has(inp) && !readsSame(newNode, inp)) {
       showText(inp, nextValue);
     }
   }

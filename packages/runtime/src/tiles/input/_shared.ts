@@ -36,12 +36,9 @@ export function writeBind(
   el: HTMLElement,
   slotName: string,
   bindPath: BindSegment[] | undefined,
-  value: unknown,
-  parse?: BindReader,
+  written: unknown,
+  unread?: BindReader["as"],
 ): void {
-  const read = parse?.read(String(value));
-  const unread = read !== undefined && read._tag !== "Some" ? parse?.as : undefined;
-  const written = read?._tag === "Some" ? read._0 : value;
   const next =
     bindPath && bindPath.length > 0
       ? _setPathHelper(app.live[slotName] ?? {}, bindPath, written)
@@ -199,10 +196,17 @@ export function caretIn(text: string, was: string, caret: number): number {
   return text.endsWith(after) ? text.length - after.length : Math.min(caret, text.length);
 }
 
+/**
+ * Whether what the user has typed in `el` is what a browser cannot read, as `12x` is in a number
+ * field and a date without its year. It gives the empty text for it.
+ */
+export const holdsNoText = (el: HTMLInputElement | HTMLTextAreaElement): boolean =>
+  el.value === "" && el.validity?.badInput === true;
+
 /** Shows `text` in the field `el`, and leaves the selection between the characters it was between. */
 export function showText(el: HTMLInputElement | HTMLTextAreaElement, text: string): void {
   const { value: was, selectionStart, selectionEnd, selectionDirection } = el;
-  if (was === text) return;
+  if (was === text && !holdsNoText(el)) return;
   el.value = text;
   if (selectionStart === null || selectionEnd === null || activeIn(el) !== el) return;
   // Read back, since a `textarea` holds a CRLF of `text` as one character.

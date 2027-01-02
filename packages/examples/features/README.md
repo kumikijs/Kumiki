@@ -77,6 +77,7 @@ The numbers run by topic, and the [playground](../../../docs/guide/playground.md
 | Example | Contents |
 |---|---|
 | [41-input-bind](./41-input-bind.kumiki) | `bind` on a text, a number and a date |
+| [100-optional-fields](./100-optional-fields.kumiki) | a number and a date that may be left empty |
 | [42-choice-controls](./42-choice-controls.kumiki) | `check`, `switch`, `radio` and `select` |
 | [43-bind-through-index](./43-bind-through-index.kumiki) | `bind` to an item of a `List` or a `Map` |
 | [44-editable-lines](./44-editable-lines.kumiki) | `editable`, and the line breaks in it |

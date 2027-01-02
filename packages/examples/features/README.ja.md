@@ -77,6 +77,7 @@
 | Example | 内容 |
 |---|---|
 | [41-input-bind](./41-input-bind.kumiki) | テキスト、数値、日付の `bind` |
+| [100-optional-fields](./100-optional-fields.kumiki) | 空にできる数値と日付の入力欄 |
 | [42-choice-controls](./42-choice-controls.kumiki) | `check`、`switch`、`radio`、`select` |
 | [43-bind-through-index](./43-bind-through-index.kumiki) | `List` や `Map` の要素への `bind` |
 | [44-editable-lines](./44-editable-lines.kumiki) | `editable` と改行 |
