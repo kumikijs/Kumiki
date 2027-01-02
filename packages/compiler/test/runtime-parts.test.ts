@@ -57,6 +57,14 @@ describe("an app compiled with `runtimeParts`", () => {
       ["keepFocus"],
     ],
     [
+      "what keeps the focus in a cell that may become a header",
+      `slot named : Bool = false
+reducer flip on=ui.click(Flip) do= named := not named
+tile Flip = button(text="flip")
+${withApp("tile App = table(table-body(table-row(table-cell(Flip, header=named))))")}`,
+      ["keepFocus"],
+    ],
+    [
       "the router, and what reads the page aloud that the user is moved to",
       `tile Home = column(link(to="/about", text="go"))
 tile About = column(text("about"))

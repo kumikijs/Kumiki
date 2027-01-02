@@ -35,3 +35,13 @@ test("a header begins where the cells of its column do", async ({ page }) => {
   const heads = await textStarts("thead th");
   expect(heads).toEqual((await textStarts("tbody tr:first-child > *")).slice(0, 3));
 });
+
+test("a header stands as the cells do in a page that centers its text", async ({ page }) => {
+  await page.locator("body").evaluate((body) => {
+    body.style.textAlign = "center";
+  });
+  const aligned = page
+    .locator("th, td")
+    .evaluateAll((cells) => new Set(cells.map((cell) => getComputedStyle(cell).textAlign)).size);
+  expect(await aligned).toBe(1);
+});

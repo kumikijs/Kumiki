@@ -21,7 +21,7 @@ function appendChildren(el: HTMLElement, children: TileNode[], ctx: TileCtx): vo
 
 /** A browser centers the text of a header over that of its column. */
 export const TABLE_CSS: string = asDefaults(
-  ':where(th[data-kumiki-tile="table-cell"]) { text-align: start }',
+  ':where(th[data-kumiki-tile="table-cell"]) { text-align: inherit }',
 );
 
 const tagOfCell = ({ header }: Node<"table-cell">): "th" | "td" => (header ? "th" : "td");

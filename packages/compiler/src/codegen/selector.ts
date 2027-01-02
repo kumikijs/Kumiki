@@ -197,8 +197,8 @@ function writtenProps(
 
   const emittedHandlers = new Set<string>();
   const reducers: string[] = [];
-  // What is subscribed on an element made focusable hears no key that is pressed in one inside it,
-  // which the same subscription may be wired onto.
+  // What is subscribed on an element made focusable hears no key that one inside it has run the same
+  // subscription for.
   const wire = (handlerName: string, names: string[], own: readonly string[] = []): void => {
     ctx.gen.takesOwnKeys ||= own.length > 0;
     const heard = names.map((n) => (own.includes(n) ? OWN_KEYS + n : n));

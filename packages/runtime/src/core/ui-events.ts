@@ -1,4 +1,5 @@
 import type { KeyPress } from "../key-chord.ts";
+import { resolveApp } from "./rendering.ts";
 import type { EventHandler, TileProps } from "./types.ts";
 import { eventPayload, noteVolatileTile } from "./volatile-control.ts";
 
@@ -13,6 +14,16 @@ type UiHandlerSlot = {
 const UI_HANDLER_STATE = new WeakMap<HTMLElement, UiHandlerSlot>();
 
 const UI_HANDLER_LISTENING = new WeakSet<HTMLElement>();
+
+/** For a press on its way up, the reducers that each app has run for it. */
+const HEARD = new WeakMap<Event, Map<unknown, Set<string>>>();
+
+function heardBy(app: unknown, e: Event): Set<string> {
+  const byApp = HEARD.get(e) ?? new Map<unknown, Set<string>>();
+  const heard = byApp.get(app) ?? new Set<string>();
+  HEARD.set(e, byApp.set(app, heard));
+  return heard;
+}
 
 const slotHasHandler = (slot: UiHandlerSlot): boolean =>
   Boolean(slot.onKeyDown ?? slot.onMouseEnter ?? slot.onFocus ?? slot.onBlur);
@@ -77,8 +88,11 @@ function installUiEventListeners(el: HTMLElement): void {
     if (!state?.onKeyDown || !("getModifierState" in e) || isForInputMethod(e)) return;
     const press = pressed(e);
     const payload = { ...(state.el ?? {}), ...press };
-    const at = e.target as Element;
-    const isTaken = state.onKeyDown(eventPayload(payload, el, at), press, at !== el);
+    const isTaken = state.onKeyDown(
+      eventPayload(payload, el, e.target as Element),
+      press,
+      heardBy(resolveApp(el), e),
+    );
     if (isTaken === true) e.preventDefault();
   });
   el.addEventListener("mouseenter", () => {

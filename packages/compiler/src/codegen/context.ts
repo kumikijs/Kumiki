@@ -345,16 +345,18 @@ const JS_UNSAFE_BINDINGS: ReadonlySet<string> = new Set([
   ...EMITTED_MODULE_BINDINGS,
 ]);
 
-/** Before the name of a reducer that takes the keys of the element itself, and of none in it. */
+/** Before the name of a reducer that takes no key which an element inside this one has run it for. */
 export const OWN_KEYS = "@";
 
 export function handlerMemoPreamble(gen: GenCtx): string {
   const run = "App._dispatch(n, el, press)";
   const handler = gen.takesOwnKeys
     ? [
-        "    fn = (el, press, inside) => names.reduce((taken, name) => {",
+        "    fn = (el, press, heard) => names.reduce((taken, name) => {",
         `      const n = name.replace("${OWN_KEYS}", "");`,
-        `      return (!(inside && n !== name) && ${run}) || taken;`,
+        "      if (n !== name && heard?.has(n)) return taken;",
+        "      heard?.add(n);",
+        `      return ${run} || taken;`,
         "    }, false);",
       ]
     : [`    fn = (el, press) => names.reduce((taken, n) => ${run} || taken, false);`];
