@@ -160,11 +160,39 @@ mount(App, document.getElementById("root")!, { providers });
 | fourth argument | A function that hands over one [item](../http/streams.md), for an effect whose `out` is a `Stream`. The result ends the stream |
 | result | `{kind: "ok", value}` or `{kind: "err", value}`, or a `Promise` of one |
 
-- The `.item`, `.ok` and `.err` events carry the value as it is.
+- The `.item`, `.ok` and `.err` events carry the value, [read by the type](#provider-types) the effect declares.
 - The fourth argument may be called any number of times until the `Promise` of the result settles. An effect whose `out` is a `Result` fails when it is called.
-- An exception becomes an `.err` of `{message: the text of the error}`, of a `Text` for `storage.*`, `session.*` and `indexed.*`, of a [`SocketError`](../http/streams.md#socket-error) with the code `0` for `socket.*`, or of an [`HttpError`](../http/requests.md#http-error) with the status `0` for `http.*`.
+- An exception becomes an `.err` of `{message: the text of the error}`, or of the text itself for an effect whose error is a `Text`. It is of a `Text` for `storage.*`, `session.*` and `indexed.*`, of a [`SocketError`](../http/streams.md#socket-error) with the code `0` for `socket.*`, or of an [`HttpError`](../http/requests.md#http-error) with the status `0` for `http.*`.
 - A provider that answers many times may leave its `Promise` unsettled. The stream then goes on until its request is cancelled or the app stops.
 - A standard capability in `providers` is used in place of the built-in one. One for `notification.show` replaces how a `toast` is shown, but not a `confirm`.
+
+### The Type of an Answer {#provider-types}
+
+The `value` of an answer, and an item, is read by the type in the `out` of the effect.
+
+| Type | The form an app holds it in | Also read as it |
+|---|---|---|
+| `Int`, `Float`, `Text`, `Bool` | a number, a string, a boolean | — |
+| `Unit` | `null` | anything, which is not used |
+| a record | an object. Keys the type does not have are left out | — |
+| `List` | an array | — |
+| `Map` | an object | — |
+| `Set` | an object whose keys are the members, each with `true` | — |
+| `Option` | `{_tag: "None"}`, `{_tag: "Some", _0: 3}` | `null` or no key, and the value itself |
+| a union | `{_tag: "Low"}`, `{_tag: "Due", _0: 3}` | its [JSON](../http/json.md#union): `"Low"` |
+| `Time` | a number of milliseconds | a string in ISO 8601 |
+| `Bytes` | a `Uint8Array` | — |
+
+An answer that does not fit its type becomes an `.err` with a message that names the effect and the place.
+
+```
+the ok of effect "find" (shop.find) does not fit its out=: expected Int at [1].price, not [{"price":"12"}]
+```
+
+- The error is `{message}`, or the message itself when the error of the effect is a `Text`.
+- When the error of the effect can hold neither, such as a union, none of its `reducer` definitions run. It is a [panic](../lifecycle/errors.md#panic) of the effect, which `app.error` receives and the console shows. The same holds for an exception.
+- An item that does not fit ends the stream with the `.err`, and aborts the signal.
+- An implementation that replaces a standard one is not read in this way.
 
 ### `kumiki.providers.ts` {#providers-file}
 
