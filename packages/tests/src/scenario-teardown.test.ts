@@ -16,7 +16,7 @@ afterEach(() => {
 
 describe("runScenario tears its mount down", () => {
   it("stops a timer reducer, so nothing renders after the report is returned", async () => {
-    const app = await loadApp(feature("21-timer"));
+    const app = await loadApp(feature("38-timer"));
     await runScenario(app, freshRoot(), { steps: [{ expect: { noErrors: true } }] });
 
     const settled = app.live?.remaining;

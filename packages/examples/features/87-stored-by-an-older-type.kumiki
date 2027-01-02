@@ -7,7 +7,7 @@
 # writes every field, as `add` does.
 #
 # `boot` stores the list as the earlier release wrote it, so `smoke` and
-# `356-stored-by-an-older-type.browser.json` read it back through the real
+# `87-stored-by-an-older-type.browser.json` read it back through the real
 # storage handler. A save then stores every field, and "Read again" shows that
 # both todos came through it.
 

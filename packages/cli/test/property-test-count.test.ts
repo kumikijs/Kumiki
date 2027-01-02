@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { testFile } from "../src/smoke.ts";
 import { seed } from "./helpers/files.ts";
 
-const EXAMPLE = feature("171-property-test-count");
+const EXAMPLE = feature("94-property-test");
 const SOURCE = readFileSync(EXAMPLE, "utf8");
 
 function withOnceCount(count: string): { source: string; line: number; col: number } {

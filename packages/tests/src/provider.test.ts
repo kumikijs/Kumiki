@@ -5,7 +5,7 @@ import { clickContaining, mountApp, tick } from "./helpers/dom.ts";
 import { loadApp } from "./helpers/load.ts";
 
 // `track` (cap=telemetry.track) is emitted on click; its ok result bumps `sent`.
-const CUSTOM_CAP_EXAMPLE = feature("27-custom-capability");
+const CUSTOM_CAP_EXAMPLE = feature("91-custom-capability");
 // `failed` writes the err's `message` to `problem`; `sentOk` counts `.ok` results.
 const CHECKED_RESULT_EXAMPLE = regression("provider-result-checked");
 

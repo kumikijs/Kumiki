@@ -8,8 +8,8 @@ import { loadApp } from "./helpers/load.ts";
 import { answerConfirm, failureDetail } from "./helpers/scenario.ts";
 
 describe("examples driven by a scenario", () => {
-  it("asks before it starts over a note it could not read (20-effect-storage)", async () => {
-    const app = await loadApp(feature("20-effect-storage"));
+  it("asks before it starts over a note it could not read (86-browser-storage)", async () => {
+    const app = await loadApp(feature("86-browser-storage"));
     const report = await runScenario(app, freshRoot(), {
       steps: [
         {
@@ -45,8 +45,8 @@ describe("examples driven by a scenario", () => {
     expect(report.ok, failureDetail(report)).toBe(true);
   });
 
-  it("loads a quote on the success path (19-effect-http)", async () => {
-    const app = await loadApp(feature("19-effect-http"));
+  it("loads a quote on the success path (75-effect-http)", async () => {
+    const app = await loadApp(feature("75-effect-http"));
     const report = await runScenario(app, freshRoot(), {
       steps: [
         {
@@ -77,8 +77,8 @@ describe("examples driven by a scenario under a memory router", () => {
     expect(report.ok, failureDetail(report)).toBe(true);
   });
 
-  it("routes the initial path, a link, and path params (18-routing)", async () => {
-    const app = await loadApp(feature("18-routing"));
+  it("routes the initial path, a link, and path params (63-routing)", async () => {
+    const app = await loadApp(feature("63-routing"));
     const report = await runScenario(
       app,
       freshRoot(),
@@ -93,8 +93,8 @@ describe("examples driven by a scenario under a memory router", () => {
     expect(report.ok, failureDetail(report)).toBe(true);
   });
 
-  it("fires a route.enter(pattern) reducer on each navigation (37-lifecycle-events)", async () => {
-    const app = await loadApp(feature("37-lifecycle-events"));
+  it("fires a route.enter(pattern) reducer on each navigation (39-lifecycle-events)", async () => {
+    const app = await loadApp(feature("39-lifecycle-events"));
     const report = await runScenario(
       app,
       freshRoot(),
@@ -117,8 +117,8 @@ describe("examples driven by a scenario under a memory router", () => {
     expect(report.ok, failureDetail(report)).toBe(true);
   });
 
-  it("gates a route.leave with confirm; No reverts, Yes commits (38-confirm-leave-guard)", async () => {
-    const app = await loadApp(feature("38-confirm-leave-guard"));
+  it("gates a route.leave with confirm; No reverts, Yes commits (70-confirm-leave-guard)", async () => {
+    const app = await loadApp(feature("70-confirm-leave-guard"));
     const report = await runScenario(
       app,
       freshRoot(),
@@ -145,8 +145,8 @@ describe("examples driven by a scenario under a memory router", () => {
     expect(report.ok, failureDetail(report)).toBe(true);
   });
 
-  it("selects the nested child through route-outlet (40-nested-routes)", async () => {
-    const app = await loadApp(feature("40-nested-routes"));
+  it("selects the nested child through route-outlet (64-nested-routes)", async () => {
+    const app = await loadApp(feature("64-nested-routes"));
     const report = await runScenario(
       app,
       freshRoot(),

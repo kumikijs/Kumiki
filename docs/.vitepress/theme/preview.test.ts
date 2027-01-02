@@ -15,7 +15,7 @@ describe("preview pipeline", () => {
     const names = examples.map((e) => e.name);
     const numbers = names.map((name) => Number.parseInt(name, 10));
     expect(numbers).toEqual([...numbers].sort((a, b) => a - b));
-    expect(names).toContain("19-effect-http.kumiki");
+    expect(names).toContain("75-effect-http.kumiki");
     expect(capabilities).toContain("telemetry.track");
   });
 
@@ -31,7 +31,7 @@ describe("preview pipeline", () => {
   });
 
   it("compileExample turns a committed example into a runnable srcdoc", () => {
-    const r = compileExample("19-effect-http.kumiki");
+    const r = compileExample("75-effect-http.kumiki");
     expect(r.kind).toBe("ok");
     if (r.kind === "ok") {
       expect(r.srcdoc).toContain('<script type="module">');
@@ -40,7 +40,7 @@ describe("preview pipeline", () => {
   });
 
   it("compileExample draws the built-in icons an example names, and carries no other", () => {
-    const r = compileExample("47-icon-set.kumiki");
+    const r = compileExample("56-icon-set.kumiki");
     expect(r.kind === "ok" && r.srcdoc).toContain(ALL_ICONS.star);
     expect(r.kind === "ok" && r.srcdoc).not.toContain(ALL_ICONS.wifi);
   });

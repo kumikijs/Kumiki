@@ -4,7 +4,7 @@ import { nodeRuntimeBundleReader } from "@kumikijs/compiler/node";
 import { feature } from "@kumikijs/examples";
 import { expect, test } from "@playwright/test";
 
-const source = readFileSync(feature("354-save-as-the-page-closes"), "utf8");
+const source = readFileSync(feature("40-save-as-the-page-closes"), "utf8");
 
 test.beforeEach(async ({ page }) => {
   const built = compile(source, {

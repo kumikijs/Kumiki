@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { mountApp, tick } from "./helpers/dom.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const LIFECYCLE_EXAMPLE = feature("37-lifecycle-events");
+const LIFECYCLE_EXAMPLE = feature("39-lifecycle-events");
 
 describe("lifecycle events — runtime wiring", () => {
   let disposeFn: (() => void) | undefined;

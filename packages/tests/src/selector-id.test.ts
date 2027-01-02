@@ -8,7 +8,7 @@ import { loadApp, loadSource } from "./helpers/load.ts";
 import { failureDetail } from "./helpers/scenario.ts";
 import { withApp } from "./helpers/source.ts";
 
-const blockStyleApp = feature("51-selector-id");
+const blockStyleApp = feature("02-which-reducers-run");
 const argStyleApp = regression("selector-id-arg");
 const descendantsApp = regression("selector-id-descendants");
 

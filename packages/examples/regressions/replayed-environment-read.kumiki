@@ -38,7 +38,7 @@ app ReplayedEnvironmentRead
     init   = []
 
 # What a live run can pin about a random number is its range — the same thing
-# `77-int-float-math` asserts, and the reason a scenario alone is not enough
+# `20-int-float-math` asserts, and the reason a scenario alone is not enough
 # of an answer for this feature.
 test roll-is-in-range =
     reducer-test stamp
@@ -50,7 +50,7 @@ test roll-is-in-range =
 # `env-reads` are the run's environment; without them this expects 4 and gets
 # whatever the replay's own `Math.random()` said.
 #
-# CI does not run this block — `kumiki test` is driven against `28-tests.kumiki`
+# CI does not run this block — `kumiki test` is driven against `93-tests.kumiki`
 # only — so what actually guards the fixture is the same assertion in
 # `packages/tests/src/episode-replay-env.test.ts`. Edit one and the other fails.
 test replay-reproduces-the-read =

@@ -9,7 +9,7 @@ import { CHILD_TIMEOUT_MS, runCli, SPAWN, spawnCli, spawns, waitFor } from "./he
 import { defined } from "./helpers/defined.ts";
 import { APP_A, seed } from "./helpers/files.ts";
 
-const TESTS = feature("28-tests");
+const TESTS = feature("93-tests");
 
 describe("kumiki test", () => {
   it("runs reducer-test + tile-test definitions with per-test timings", SPAWN, () => {
@@ -30,7 +30,7 @@ describe("kumiki test", () => {
   });
 
   it("refuses a batch the app's refinement rejects", SPAWN, () => {
-    const { stdout, stderr } = runCli(["test", feature("63-reducer-batch-atomicity")]);
+    const { stdout, stderr } = runCli(["test", feature("03-reducer-batch-atomicity")]);
     expect(stdout).toContain("PASS  bump-commits-whole");
     expect(stdout).toContain("PASS  bump-at-ceiling-changes-nothing");
     expect(stdout).toContain("2/2 passed");
@@ -40,7 +40,7 @@ describe("kumiki test", () => {
   });
 
   it("runs a reducer that reads the route slot", SPAWN, () => {
-    const { stdout, code } = runCli(["test", feature("80-route-in-tests")]);
+    const { stdout, code } = runCli(["test", feature("96-route-in-tests")]);
     expect(code).toBe(0);
     for (const name of [
       "route-defaults-to-empty",

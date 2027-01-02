@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mountApp, navigate, tick } from "./helpers/dom.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const PREFETCH = feature("41-link-prefetch");
-const SCROLL = feature("42-scroll-restoration");
+const PREFETCH = feature("68-link-prefetch");
+const SCROLL = feature("69-scroll-restoration");
 
 /** Mount `file` under a memory router and let the mount's own reducers run. */
 async function mounted(file: string): Promise<{ app: AppShape; root: HTMLElement }> {

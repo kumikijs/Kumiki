@@ -4,7 +4,7 @@ import { feature } from "@kumikijs/examples";
 import { expect, test } from "@playwright/test";
 
 // `hi` holds Bytes.from-text("hi"), whose base64 is "aGk=".
-const SOURCE = readFileSync(feature("246-bytes-show-base64"), "utf8");
+const SOURCE = readFileSync(feature("23-bytes-show-base64"), "utf8");
 
 for (const [form, want] of [
   ["its base64 text", "aGk="],

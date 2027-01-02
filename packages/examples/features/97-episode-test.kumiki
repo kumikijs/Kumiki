@@ -25,6 +25,6 @@ app EpisodeCounter
 # that changed `inc` to subtract instead of add would diverge here.
 test replay-three-increments =
     episode-test
-        load   = "44-episode-test.fixture.jsonl"
+        load   = "97-episode-test.fixture.jsonl"
         mocks  = {}
         expect = {slots-equal: from-log, no-panics: true}

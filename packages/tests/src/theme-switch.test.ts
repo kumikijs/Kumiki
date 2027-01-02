@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { click, find, freshRoot, tick, typeInto } from "./helpers/dom.ts";
 import { loadSource } from "./helpers/load.ts";
 
-const SRC = readFileSync(feature("157-theme-switch"), "utf8");
+const SRC = readFileSync(feature("53-theme-switch"), "utf8");
 
 /** The example with each `[from, to]` applied; a `from` the example no longer has is an error, not a silent no-op. */
 function variant(...edits: [from: string, to: string][]): string {

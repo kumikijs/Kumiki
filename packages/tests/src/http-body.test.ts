@@ -11,7 +11,7 @@ import {
 } from "./helpers/http-double.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
-const EXAMPLE = feature("128-http-body-variants");
+const EXAMPLE = feature("77-http-body-variants");
 const BLOG = app("03-blog");
 
 /**

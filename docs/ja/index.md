@@ -35,7 +35,7 @@ features:
 
 ## 同じアプリを 2 通りで
 
-入力チェック付きのサインアップフォームを両方で書きました。左は Kumiki の [signup example](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/308-signup-form.kumiki)、右はその慣用的な React 等価実装です。
+入力チェック付きのサインアップフォームを両方で書きました。左は Kumiki の [signup example](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/48-signup-form.kumiki)、右はその慣用的な React 等価実装です。
 
 <div class="home-compare">
 <div class="home-compare-col">
@@ -138,7 +138,7 @@ export function App() {
 </div>
 </div>
 
-<KumikiDemo example="308-signup-form.kumiki" height="460px" />
+<KumikiDemo example="48-signup-form.kumiki" height="460px" />
 
 書き換えて試したくなったら [Playground](/ja/guide/playground) へどうぞ。
 

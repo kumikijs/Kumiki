@@ -12,7 +12,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 const run = promisify(execFile);
 const KUMIKI = fileURLToPath(import.meta.resolve("@kumikijs/cli/kumiki"));
-const APP = feature("18-routing");
+const APP = feature("63-routing");
 const BASE = "/my-app/";
 
 type Served = { url: string; close: () => Promise<unknown> };

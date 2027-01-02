@@ -13,7 +13,7 @@
 # A field declared `HttpBody(T)` takes those six variants and nothing else: a
 # bare record there is E0202, so `send` writes `Json(…)` around its `Note`. A
 # `map-request`'s `body` is not checked for its type, and one that is no
-# variant is still sent as JSON (128-http-body-variants). A `range` is held to
+# variant is still sent as JSON (77-http-body-variants). A `range` is held to
 # `Option(IndexRange(K))` for any `K`, declared or written in a `map-request`.
 #
 # `find` asks for the notes whose `at` is from 10 up to, but not including, 20.

@@ -3,7 +3,7 @@ import { runOnPage } from "@kumikijs/e2e";
 import { feature } from "@kumikijs/examples";
 import { expect, type Page, test } from "@playwright/test";
 
-const source = readFileSync(feature("457-state-styles"), "utf8");
+const source = readFileSync(feature("57-state-styles"), "utf8");
 
 const PRIMARY = "rgb(0, 0, 200)";
 const STRONG = "rgb(0, 0, 120)";

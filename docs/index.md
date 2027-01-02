@@ -35,7 +35,7 @@ features:
 
 ## The same app, twice
 
-One signup form with validation, written both ways: the [signup example](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/308-signup-form.kumiki) on the left, an idiomatic React equivalent on the right.
+One signup form with validation, written both ways: the [signup example](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/48-signup-form.kumiki) on the left, an idiomatic React equivalent on the right.
 
 <div class="home-compare">
 <div class="home-compare-col">
@@ -138,7 +138,7 @@ export function App() {
 </div>
 </div>
 
-<KumikiDemo example="308-signup-form.kumiki" height="460px" />
+<KumikiDemo example="48-signup-form.kumiki" height="460px" />
 
 Want to change it? It's loaded in the [Playground](/guide/playground).
 

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { APP_A, renamed, seed, seedCopy } from "./helpers/files.ts";
 
 const EXAMPLE = regression("string-literal-refs");
-const MOTION = feature("30-motion");
+const MOTION = feature("61-motion");
 
 const SHARED = `# Spin turns the badge; this comment only names it.
 motion Spin = {keyframes: {from: {rotate: 0}, to: {rotate: 360}}}

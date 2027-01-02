@@ -5,7 +5,7 @@ import { click, fill, freshRoot } from "./helpers/dom.ts";
 import { loadApp } from "./helpers/load.ts";
 
 const counter = feature("01-slot-and-reducer");
-const binder = feature("133-typed-input-bind");
+const binder = feature("41-input-bind");
 
 describe("two compiled apps mounted on one page", () => {
   it("keeps clicks and bind input isolated between them", async () => {

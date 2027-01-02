@@ -5,7 +5,7 @@ import { find, freshRoot, mountExample, mountSource, resizeWindow, styled } from
 import { loadApp, loadSource } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
 
-const NARROW = feature("158-responsive-breakpoints");
+const NARROW = feature("58-responsive-breakpoints");
 
 /** A grid with a `cols` map, under a theme that declares only `breakpoints`. */
 const themed = (breakpoints: string, cols: string): string => `

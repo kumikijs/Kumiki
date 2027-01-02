@@ -39,6 +39,6 @@ test a-failed-toast-runs-its-reducer =
 
 test a-replayed-share-is-answered =
     episode-test
-        load   = "441-mock-a-standard-effect.fixture.jsonl"
+        load   = "95-mock-a-standard-effect.fixture.jsonl"
         mocks  = {toast: from-log, log: ok(())}
         expect = {slots-equal: from-log, no-panics: true, no-errors: true}

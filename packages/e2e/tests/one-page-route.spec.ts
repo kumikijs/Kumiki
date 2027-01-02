@@ -8,7 +8,7 @@ import { feature } from "@kumikijs/examples";
 import { expect, type Page, test } from "@playwright/test";
 
 const HOST = "http://kumiki.local";
-const APP = readFileSync(feature("455-one-page-reads-its-url"), "utf8");
+const APP = readFileSync(feature("67-one-page-reads-its-url"), "utf8");
 
 const require = createRequire(import.meta.url);
 

@@ -5,7 +5,7 @@ import { answer, dialogs, removeOverlays } from "./helpers/confirm.ts";
 import { fill, followLink, mountApp, navigate, tick } from "./helpers/dom.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const LEAVE_GUARD = feature("38-confirm-leave-guard");
+const LEAVE_GUARD = feature("70-confirm-leave-guard");
 const BESIDE_TOAST = regression("confirm-beside-a-toast-provider");
 
 function recordingProvider(): { seen: unknown[]; provider: CapabilityProvider } {

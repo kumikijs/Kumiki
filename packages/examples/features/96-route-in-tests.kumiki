@@ -85,7 +85,7 @@ test mocked-flow-sees-the-route =
 # A replay starts from the empty route.
 test replay-reads-the-route =
     episode-test
-        load   = "80-route-in-tests.fixture.jsonl"
+        load   = "96-route-in-tests.fixture.jsonl"
         mocks  = {}
         expect = {slots-equal: {seen: "/"}, no-panics: true}
 

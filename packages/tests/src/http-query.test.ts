@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { sentRequest } from "./helpers/http-double.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
-const EXAMPLE = feature("127-http-query-string");
+const EXAMPLE = feature("76-http-query-string");
 
 /** A one-button program whose effect (on `cap`) has `map-request` = `request`. */
 function program(request: string, cap = "http.get"): string {

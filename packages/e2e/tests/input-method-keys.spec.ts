@@ -7,7 +7,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 /** Opens the page and goes into the field, with what an input method does there. */
 async function writing(page: Page) {
-  const source = readFileSync(feature("411-enter-sends-a-message"), "utf8");
+  const source = readFileSync(feature("37-enter-sends-a-message"), "utf8");
   const report = await runOnPage(page, source, { steps: [{ expect: { noErrors: true } }] });
   expect(report.ok, JSON.stringify(report.steps)).toBe(true);
   const message = page.locator("#message");

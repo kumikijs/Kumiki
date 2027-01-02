@@ -275,7 +275,7 @@ test("a class of the author's own wins over what a placed popover is laid out wi
 });
 
 test("the tab is called what the page shown is, through Back too", async ({ page }) => {
-  await open(page, readFileSync(feature("460-page-titles"), "utf8"));
+  await open(page, readFileSync(feature("72-page-titles"), "utf8"));
   await expect(page).toHaveTitle("Post");
   await page.getByRole("link", { name: "Mail" }).click();
   await expect(page).toHaveTitle("Inbox (2)");

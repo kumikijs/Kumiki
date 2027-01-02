@@ -12,7 +12,7 @@
 # The writes have no `.err` reducer on purpose: an unhandled `err` is an error
 # `smoke` reports, and `smoke` clicks the buttons in document order — Save,
 # Forget, Load, Wipe — against the real localStorage. A real app handles it
-# (see 20-effect-storage).
+# (see 86-browser-storage).
 
 slot shown : Text = "idle"
 
