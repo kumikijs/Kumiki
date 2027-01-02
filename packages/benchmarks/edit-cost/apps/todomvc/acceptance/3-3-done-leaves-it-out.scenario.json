@@ -1,0 +1,50 @@
+{
+  "effects": {
+    "loadTodos": [
+      {
+        "outcome": "ok",
+        "value": {
+          "_tag": "None"
+        }
+      }
+    ]
+  },
+  "defaultEffect": {
+    "outcome": "ok",
+    "value": {
+      "_tag": "None"
+    }
+  },
+  "steps": [
+    {
+      "do": {
+        "fill": "input[type='text']",
+        "value": "walk dog"
+      }
+    },
+    {
+      "do": {
+        "clickText": "Add"
+      }
+    },
+    {
+      "do": {
+        "click": "input[type='checkbox']"
+      }
+    },
+    {
+      "do": {
+        "clickText": "Archive"
+      }
+    },
+    {
+      "label": "a done and archived todo is not in Done",
+      "do": {
+        "clickText": "Done"
+      },
+      "expect": {
+        "domExcludes": ["walk dog"]
+      }
+    }
+  ]
+}

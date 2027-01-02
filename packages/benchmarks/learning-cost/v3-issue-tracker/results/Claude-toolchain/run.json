@@ -1,26 +1,41 @@
 {
   "vendor": "Claude",
-  "model": "opus",
+  "model": "claude-sonnet-5-6",
+  "effort": "high",
   "track": "toolchain",
-  "tarballs": {
-    "kumiki-0.4.1.tgz": "4b1e039ade97d39034147d847e1cc049401f5043a4a7bfaadc8852bb851d017d",
-    "kumikijs-cli-0.9.0.tgz": "13525d9888005181267f278fcce885e9a634605df4c2e8ac253966cd39988cb6",
-    "kumikijs-compiler-0.14.0.tgz": "1b086859055c02c55306900f8f079aec6b72a2b44a1faf5b9b3d6e48a9ae9580",
-    "kumikijs-icons-0.2.1.tgz": "50442572981ac31d8985b1344e634f4b377656ff21c426c12daaec7aa9990ad5",
-    "kumikijs-runtime-0.14.0.tgz": "96df998f1d5dc0aba5e0c10517731244120ea1b25167d605a741d3548125f723",
-    "kumikijs-vite-0.6.1.tgz": "6380ffbc3d4c83b75c91573d26d1cc23e40c44c3c0e5a8b32819cd0673d01d4f"
-  },
-  "durationMs": 538933,
+  "cli": "0.15.0",
+  "durationMs": 102985,
   "timedOut": false,
-  "exitCode": 0,
   "wrote": true,
+  "replies": 9,
+  "usage": {
+    "input": 20,
+    "write": 117264,
+    "cached": 510238,
+    "output": 16616
+  },
+  "usd": 0.5104,
   "kumikiCalls": {
-    "guide": 2,
-    "check": 1
+    "skills": 4,
+    "check": 1,
+    "build": 1,
+    "smoke": 1,
+    "run": 1
   },
   "commands": [
-    "cd \"<workspace>\" && ls spec && wc -l spec/* && npx kumiki guide author",
-    "npx kumiki guide author",
-    "npx kumiki check app.kumiki"
+    "cd /work; cat task-spec.md; ls . spec; kumiki skills; kumiki skills get author",
+    "cd /work; cat spec/language.md | head -400; wc -c spec/*",
+    "cd /work; sed -n 400,1200p spec/language.md",
+    "cd /work; cat spec/routing.md; cat spec/forms.md; grep -n \"select\\|^##\\|input(\\|textarea\\|button(\\|link(\" spec/stdlib.md | head -150",
+    "cd /work; grep -n \"select\\|^##\\|\\binput\\b\\|textarea\\|button\" spec/stdlib.md | cut -c1-300 | head -120; grep -n \"^##\" spec/forms.md",
+    "cd /work; kumiki skills get iterate; kumiki skills get debug; grep -n \"^##\\|select\" spec/style.md | head -50",
+    "cd /work; sed -n 1,380p spec/forms.md",
+    "cd /work; sed -n 23,180p spec/style.md; sed -n 323,360p spec/style.md; sed -n 72,147p spec/stdlib.md; sed -n 174,300p spec/stdlib.md; sed -n 725,770p spec/stdlib.md",
+    "cd /work; grep -n \"storage\\.\\(read\\|write\\)\\|app.start\\|^## 1\\.\\(7\\|8\\|9\\|10\\|11\\|12\\)\\|^### 1\\.\\(7\\|9\\)\" spec/language.md spec/http.md | head -50; grep -n \"route.params\\|:id\" spec/routing.md | head",
+    "cd /work; sed -n 805,1060p spec/language.md | cut -c1-900",
+    "cd /work; sed -n 555,600p spec/http.md; sed -n 645,700p spec/http.md; sed -n 306,380p spec/forms.md | cut -c1-900",
+    "cd /work; sed -n 297,400p spec/stdlib.md | cut -c1-400; sed -n 745,766p spec/stdlib.md; grep -n \"choose\" spec/testing.md | cut -c1-600",
+    "mkdir -p /work && cat > /work/app.kumiki <<'EOF'\n# Issue Tracker\n\n# ---------- types ----------\ntype IssueId     = nominal Text where uuid\ntype Status      = Open | InProgress | Done\ntype Priority    = Low | Med | High\ntype Issue       = {id: IssueId, title: Text, body: Text, status: Status, priority: Priority, assignee: Text, tags: List(Text), createdAt: Time, updatedAt: Time}\ntype Comment     = …",
+    "cd /work; cat > app.scenario.json <<'EOF'\n{\"effects\": {\"loadIssues\": [{\"outcome\":\"ok\",\"value\":{\"_tag\":\"None\"}}], \"loadComments\": [{\"outcome\":\"ok\",\"value\":{\"_tag\":\"None\"}}]},\n\"steps\": [\n {\"do\":{\"wait\":50},\"expect\":{\"noErrors\":true,\"domIncludes\":[\"No issues\",\"New Issue\"]}},\n {\"do\":{\"clickText\":\"New Issue\"},\"expect\":{\"noErrors\":true}},\n {\"do\":{\"clickText\":\"Create issue\"},\"expect\":{\"noErrors\":true,\"st…"
   ]
 }

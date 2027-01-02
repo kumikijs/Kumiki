@@ -1,0 +1,1 @@
+Add a status `Blocked`, shown as `Blocked`. It can be chosen wherever a status can be chosen today, on the task page and in the status filter, and the board gets a `Blocked` column. `Advance` on a blocked task moves it to `In Progress`; the other statuses advance as before. A blocked task counts as active.

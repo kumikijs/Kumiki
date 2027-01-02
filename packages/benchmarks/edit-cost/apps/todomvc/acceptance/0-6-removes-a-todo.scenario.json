@@ -1,0 +1,41 @@
+{
+  "effects": {
+    "loadTodos": [
+      {
+        "outcome": "ok",
+        "value": {
+          "_tag": "None"
+        }
+      }
+    ]
+  },
+  "defaultEffect": {
+    "outcome": "ok",
+    "value": {
+      "_tag": "None"
+    }
+  },
+  "steps": [
+    {
+      "do": {
+        "fill": "input[type='text']",
+        "value": "walk dog"
+      }
+    },
+    {
+      "do": {
+        "clickText": "Add"
+      }
+    },
+    {
+      "label": "the row's x removes it",
+      "do": {
+        "clickText": "x"
+      },
+      "expect": {
+        "domIncludes": ["0 items left"],
+        "domExcludes": ["walk dog"]
+      }
+    }
+  ]
+}

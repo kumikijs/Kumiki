@@ -1,211 +1,222 @@
-# Issue Tracker - a GitHub Issues style SPA written in Kumiki
+# Issue Tracker SPA
 
-# ---------------------------------------------------------------- types
+# ---------- Types ----------
 
 type IssueId = nominal Text where uuid
+type CommentKey = nominal Text
 type Status = Open | InProgress | Done
 type Priority = Low | Med | High
-type Issue = {id: IssueId, title: Text, body: Text, status: Status, priority: Priority, assignee: Text, tags: List(Text), createdAt: Time, updatedAt: Time}
-type Comment = {id: Text, issueId: IssueId, author: Text, body: Text, createdAt: Time}
+
+type Issue = {
+    id: IssueId,
+    title: Text,
+    body: Text,
+    status: Status,
+    priority: Priority,
+    assignee: Text,
+    tags: List(Text),
+    createdAt: Time,
+    updatedAt: Time
+}
+
+type Comment = {
+    id: Text,
+    issueId: IssueId,
+    author: Text,
+    body: Text,
+    createdAt: Time
+}
+
 type FilterState = {status: Option(Status), priority: Option(Priority), search: Text}
-type IssueDraft = {title: Text, body: Text, priority: Priority, assignee: Text, tags: Text}
+type Draft = {title: Text, body: Text, priority: Priority, assignee: Text, tags: Text}
 
-# ---------------------------------------------------------------- slots
+type Issues = Map(IssueId, Issue)
+type Comments = Map(Text, Comment)
 
-slot issues       : Map(IssueId, Issue) = {}
-slot comments     : Map(Text, Comment)  = {}
-slot filter       : FilterState         = {status: None, priority: None, search: ""}
-slot currentUser  : Text                = "me"
-slot draft        : IssueDraft          = {title: "", body: "", priority: Med, assignee: "", tags: ""}
-slot commentDraft : Text                = ""
-slot tagDraft     : Text                = ""
-slot themeName    : Text                = "LightTheme"
-slot storageError : Text                = ""
+type StatusOpt = {label: Text, value: Status}
+type PriorityOpt = {label: Text, value: Priority}
+type StatusFilterOpt = {label: Text, value: Option(Status)}
+type PrioFilterOpt = {label: Text, value: Option(Priority)}
+type TextOpt = {label: Text, value: Text}
 
-# ---------------------------------------------------------------- theme
+# ---------- Theme ----------
 
-theme LightTheme = {
+theme Light = {
     colors: {
-        bg:      "#ffffff",
-        fg:      "#1f2328",
-        muted:   "#656d76",
-        primary: "#0969da",
-        success: "#1a7f37",
-        warning: "#9a6700",
-        danger:  "#cf222e",
-        surface: "#f6f8fa",
-        border:  "#d0d7de"
+        bg: "#ffffff",
+        fg: "#1a1a1a",
+        muted: "#666666",
+        primary: "#0060d0",
+        warning: "#8a6100",
+        danger: "#c4222a",
+        surface: "#f6f7f9",
+        border: "#d9dde3"
     },
-    spacing: {
-        xs: "4px", sm: "8px", md: "16px", lg: "24px", xl: "40px"
-    },
-    radius: {
-        none: "0", sm: "4px", md: "8px", pill: "999px"
-    },
+    spacing: {xs: "4px", sm: "8px", md: "16px", lg: "24px", xl: "40px"},
+    radius: {sm: "4px", md: "8px"},
     typography: {
         family: "system-ui, sans-serif",
-        size: {
-            xs: "12px", sm: "14px", md: "16px", lg: "20px", xl: "28px"
-        },
-        weight: {
-            normal: "400", bold: "700"
-        },
+        size: {sm: "14px", md: "16px", lg: "20px", xl: "28px"},
+        weight: {normal: "400", bold: "700"},
         line-height: "1.5"
     }
 }
 
-theme DarkTheme = {
+theme Dark = {
     colors: {
-        bg:      "#0d1117",
-        fg:      "#e6edf3",
-        muted:   "#8d96a0",
-        primary: "#4493f8",
-        success: "#3fb950",
-        warning: "#d29922",
-        danger:  "#f85149",
-        surface: "#161b22",
-        border:  "#30363d"
+        bg: "#0f1115",
+        fg: "#eceef2",
+        muted: "#9aa1ad",
+        primary: "#6cb0ff",
+        warning: "#e0b44c",
+        danger: "#ff7b80",
+        surface: "#1a1e25",
+        border: "#333a45"
     },
-    spacing: {
-        xs: "4px", sm: "8px", md: "16px", lg: "24px", xl: "40px"
-    },
-    radius: {
-        none: "0", sm: "4px", md: "8px", pill: "999px"
-    },
+    spacing: {xs: "4px", sm: "8px", md: "16px", lg: "24px", xl: "40px"},
+    radius: {sm: "4px", md: "8px"},
     typography: {
         family: "system-ui, sans-serif",
-        size: {
-            xs: "12px", sm: "14px", md: "16px", lg: "20px", xl: "28px"
-        },
-        weight: {
-            normal: "400", bold: "700"
-        },
+        size: {sm: "14px", md: "16px", lg: "20px", xl: "28px"},
+        weight: {normal: "400", bold: "700"},
         line-height: "1.5"
     }
 }
 
-# ---------------------------------------------------------------- effects
+# ---------- Slots ----------
 
-effect saveIssues
-    cap=storage.write
-    in=Map(IssueId, Issue)
-    out=Result(Unit, Text)
-    policy=debounce(300ms)
-    map-request={key: "issues", value: $1}
+slot issues : Map(IssueId, Issue) = {}
+slot comments : Map(Text, Comment) = {}
+slot filter : FilterState = {status: None, priority: None, search: ""}
+slot currentUser : Text = "me"
+slot draft : Draft = {title: "", body: "", priority: Med, assignee: "", tags: ""}
+slot commentDraft : Text = ""
+slot tagDraft : Text = ""
+slot themeName : Text = "Light"
+slot storageError : Text = ""
 
-effect saveComments
-    cap=storage.write
-    in=Map(Text, Comment)
-    out=Result(Unit, Text)
-    policy=debounce(300ms)
-    map-request={key: "comments", value: $1}
+# ---------- Effects ----------
 
-effect loadIssues
-    cap=storage.read
-    in=Unit
-    out=Result(Option(Map(IssueId, Issue)), Text)
-    policy=once
-    map-request={key: "issues", decode: Decoder.Json(Map(IssueId, Issue))}
+effect saveIssues cap=storage.write
+                  in=Issues
+                  out=Result(Unit, Text)
+                  policy=debounce(300ms)
+                  map-request={key: "issues", value: $1}
 
-effect loadComments
-    cap=storage.read
-    in=Unit
-    out=Result(Option(Map(Text, Comment)), Text)
-    policy=once
-    map-request={key: "comments", decode: Decoder.Json(Map(Text, Comment))}
+effect saveComments cap=storage.write
+                    in=Comments
+                    out=Result(Unit, Text)
+                    policy=debounce(300ms)
+                    map-request={key: "comments", value: $1}
 
-# ---------------------------------------------------------------- pure fns
+effect loadIssues cap=storage.read
+                  in=Unit
+                  out=Result(Option(Issues), Text)
+                  policy=once
+                  map-request={key: "issues", decode: Decoder.Json(Issues)}
+
+effect loadComments cap=storage.read
+                    in=Unit
+                    out=Result(Option(Comments), Text)
+                    policy=once
+                    map-request={key: "comments", decode: Decoder.Json(Comments)}
+
+# ---------- Pure functions ----------
 
 fn statusLabel(s: Status) -> Text
    = match s with
-       | Open       -> "Open"
+       | Open -> "Open"
        | InProgress -> "In Progress"
-       | Done       -> "Done"
-
-fn statusColor(s: Status) -> Text
-   = match s with
-       | Open       -> "success"
-       | InProgress -> "warning"
-       | Done       -> "muted"
+       | Done -> "Done"
 
 fn priorityLabel(p: Priority) -> Text
    = match p with
-       | Low  -> "Low"
-       | Med  -> "Med"
+       | Low -> "Low"
+       | Med -> "Med"
        | High -> "High"
 
 fn priorityColor(p: Priority) -> Text
    = match p with
-       | Low  -> "muted"
-       | Med  -> "warning"
+       | Low -> "muted"
+       | Med -> "warning"
        | High -> "danger"
 
-fn statusOptions() -> List({label: Text, value: Status})
+fn statusMatches(actual: Status, wanted: Option(Status)) -> Bool
+   = match wanted with
+       | None -> true
+       | Some(s) -> s == actual
+
+fn priorityMatches(actual: Priority, wanted: Option(Priority)) -> Bool
+   = match wanted with
+       | None -> true
+       | Some(p) -> p == actual
+
+fn matchesFilter(issue: Issue, f: FilterState) -> Bool
+   = statusMatches(issue.status, f.status)
+     && priorityMatches(issue.priority, f.priority)
+     && issue.title.lower.contains(f.search.lower)
+
+fn filteredIssues(all: Issues, f: FilterState) -> List(IssueId)
+   = all.values
+        .filter(matchesFilter($1, f))
+        .sort-by($1.updatedAt)
+        .reverse
+        .map($1.id)
+
+fn commentsForIssue(all: Comments, issueId: IssueId) -> List(Text)
+   = all.values
+        .filter($1.issueId == issueId)
+        .sort-by($1.createdAt)
+        .map($1.id)
+
+fn parseTags(raw: Text) -> List(Text)
+   = raw.split(",").map($1.trim).filter($1 != "").unique
+
+fn assigneeName(name: Text) -> Text
+   = if name == "" then "Unassigned" else name
+
+fn formatTime(at: Time) -> Text
+   = at.format("yyyy-MM-dd HH:mm")
+
+fn emptyDraft() -> Draft
+   = {title: "", body: "", priority: Med, assignee: "", tags: ""}
+
+fn emptyFilter() -> FilterState
+   = {status: None, priority: None, search: ""}
+
+fn statusOptions() -> List(StatusOpt)
    = [{label: "Open", value: Open},
       {label: "In Progress", value: InProgress},
       {label: "Done", value: Done}]
 
-fn priorityOptions() -> List({label: Text, value: Priority})
+fn priorityOptions() -> List(PriorityOpt)
    = [{label: "Low", value: Low},
       {label: "Med", value: Med},
       {label: "High", value: High}]
 
-fn statusFilterOptions() -> List({label: Text, value: Option(Status)})
+fn statusFilterOptions() -> List(StatusFilterOpt)
    = [{label: "All", value: None},
       {label: "Open", value: Some(Open)},
       {label: "In Progress", value: Some(InProgress)},
       {label: "Done", value: Some(Done)}]
 
-fn priorityFilterOptions() -> List({label: Text, value: Option(Priority)})
+fn prioFilterOptions() -> List(PrioFilterOpt)
    = [{label: "All", value: None},
       {label: "Low", value: Some(Low)},
       {label: "Med", value: Some(Med)},
       {label: "High", value: Some(High)}]
 
-fn statusMatches(s: Status, wanted: Option(Status)) -> Bool
-   = match wanted with
-       | Some(w) -> w == s
-       | None    -> true
+fn assigneeOptions(all: Issues, me: Text) -> List(TextOpt)
+   = [{label: "Unassigned", value: ""}].concat(
+        all.values
+           .map($1.assignee)
+           .push(me)
+           .filter($1 != "")
+           .unique
+           .sort
+           .map({label: $1, value: $1}))
 
-fn priorityMatches(p: Priority, wanted: Option(Priority)) -> Bool
-   = match wanted with
-       | Some(w) -> w == p
-       | None    -> true
-
-fn matchesFilter(issue: Issue, f: FilterState) -> Bool
-   = statusMatches(issue.status, f.status) && priorityMatches(issue.priority, f.priority) && issue.title.lower.contains(f.search.trim.lower)
-
-fn filteredIssues(all: Map(IssueId, Issue), f: FilterState) -> List(IssueId)
-   = all.filter(matchesFilter($2, f))
-        .entries
-        .sort-by($2.updatedAt)
-        .reverse
-        .map($1)
-
-fn commentsForIssue(cs: Map(Text, Comment), iid: IssueId) -> List(Text)
-   = cs.filter($2.issueId == iid)
-       .entries
-       .sort-by($2.createdAt)
-       .map($1)
-
-fn parseTags(raw: Text) -> List(Text)
-   = raw.split(",").filter($1.trim != "").map($1.trim).unique
-
-fn fmtTime(t: Time) -> Text = t.format("yyyy-MM-dd HH:mm")
-
-fn assigneeLabel(a: Text) -> Text = if a == "" then "Unassigned" else a
-
-fn routeId(r: Route) -> Text = r.params.get-or("id", "")
-
-fn emptyDraft() -> IssueDraft = {title: "", body: "", priority: Med, assignee: "", tags: ""}
-
-fn emptyFilter() -> FilterState = {status: None, priority: None, search: ""}
-
-fn themeLabel(name: Text) -> Text = if name == "DarkTheme" then "Dark" else "Light"
-
-fn issueCountText(n: Int) -> Text = if n == 1 then "1 issue" else n.show + " issues"
-
-# ---------------------------------------------------------------- reducers: persistence
+# ---------- Reducers: persistence ----------
 
 reducer loadFromStorage
     on=app.start
@@ -213,65 +224,75 @@ reducer loadFromStorage
         emit loadComments()
 
 reducer issuesLoaded
-    on=loadIssues.ok($stored, _)
-    do= issues := $stored.get-or({})
+    on=loadIssues.ok($found, _)
+    do= issues := $found.get-or(issues)
 
 reducer commentsLoaded
-    on=loadComments.ok($stored, _)
-    do= comments := $stored.get-or({})
+    on=loadComments.ok($found, _)
+    do= comments := $found.get-or(comments)
 
 reducer issuesLoadFailed
-    on=loadIssues.err($e, _)
-    do= storageError := $e
+    on=loadIssues.err($message, _)
+    do= storageError := $message
 
 reducer commentsLoadFailed
-    on=loadComments.err($e, _)
-    do= storageError := $e
+    on=loadComments.err($message, _)
+    do= storageError := $message
 
 reducer issuesSaveFailed
-    on=saveIssues.err($e, _)
-    do= storageError := $e
+    on=saveIssues.err($message, _)
+    do= storageError := $message
 
 reducer commentsSaveFailed
-    on=saveComments.err($e, _)
-    do= storageError := $e
+    on=saveComments.err($message, _)
+    do= storageError := $message
 
-# ---------------------------------------------------------------- reducers: navigation
+# ---------- Reducers: navigation ----------
 
-reducer openNewIssue
+reducer openNew
     on=ui.click(NewIssueBtn)
-    do= emit navigate({path: "/new", params: {}, query: {}})
+    do= emit navigate({path: "/new"})
 
-reducer cancelNewIssue
-    on=ui.click(CancelNewBtn)
+reducer cancelNew
+    on=ui.click(CancelBtn)
     do= draft := emptyDraft()
-        emit navigate({path: "/", params: {}, query: {}})
+        emit navigate({path: "/"})
 
 reducer goBack
     on=ui.click(BackBtn)
-    do= emit navigate({path: "/", params: {}, query: {}})
+    do= emit navigate({path: "/"})
 
 reducer resetDetailDrafts
     on=route.enter("/issues/:id")
-    do= tagDraft := ""
-        commentDraft := ""
+    do= commentDraft := ""
+        tagDraft := ""
 
-# ---------------------------------------------------------------- reducers: issues
+# ---------- Reducers: issues ----------
 
 reducer createIssue
     on=ui.submit(NewIssueForm)
-    do= let title = draft.title.trim
-        if title != "" then {
-            let id = IssueId.fresh()
-            issues[id] := {id: id, title: title, body: draft.body, status: Open, priority: draft.priority, assignee: draft.assignee.trim, tags: parseTags(draft.tags), createdAt: now, updatedAt: now}
+    do= if draft.title.trim != "" then {
+            let newId = IssueId.fresh()
+            let stamp = now
+            issues[newId] := {
+                id: newId,
+                title: draft.title.trim,
+                body: draft.body,
+                status: Open,
+                priority: draft.priority,
+                assignee: draft.assignee.trim,
+                tags: parseTags(draft.tags),
+                createdAt: stamp,
+                updatedAt: stamp
+            }
             draft := emptyDraft()
             emit saveIssues(issues)
-            emit navigate({path: "/issues/" + id.show, params: {}, query: {}})
+            emit navigate({path: "/issues/{id}", params: {"id": newId.show}})
         }
 
 reducer updateStatus
-    on=ui.change(DetailStatusSelect)
-    do= let iid = routeId(route)
+    on=ui.change(DetailStatus)
+    do= let iid = route.params.get-or("id", "")
         if issues.has(iid) then {
             issues[iid].status := $event.value
             issues[iid].updatedAt := now
@@ -279,8 +300,8 @@ reducer updateStatus
         }
 
 reducer updatePriority
-    on=ui.change(DetailPrioritySelect)
-    do= let iid = routeId(route)
+    on=ui.change(DetailPriority)
+    do= let iid = route.params.get-or("id", "")
         if issues.has(iid) then {
             issues[iid].priority := $event.value
             issues[iid].updatedAt := now
@@ -288,316 +309,332 @@ reducer updatePriority
         }
 
 reducer updateAssignee
-    on=ui.change(AssigneeInput)
-    do= let iid = routeId(route)
+    on=ui.change(DetailAssignee)
+    do= let iid = route.params.get-or("id", "")
         if issues.has(iid) then {
-            issues[iid].assignee := $event.value.trim
+            issues[iid].assignee := $event.value
             issues[iid].updatedAt := now
             emit saveIssues(issues)
         }
 
 reducer addTag
-    on=ui.click(AddTagBtn)
-    do= let iid = routeId(route)
-        let t = tagDraft.trim
-        if t != "" && issues.has(iid) then {
-            if issues[iid].tags.contains(t) == false then {
-                issues[iid].tags := issues[iid].tags.push(t)
-                issues[iid].updatedAt := now
-            }
+    on=ui.submit(TagForm)
+    do= let iid = route.params.get-or("id", "")
+        let added = tagDraft.trim
+        if issues.has(iid) && added != "" then {
+            issues[iid].tags := issues[iid].tags.push(added).unique
+            issues[iid].updatedAt := now
             tagDraft := ""
             emit saveIssues(issues)
         }
 
 reducer removeTag
     on=ui.click(RemoveTagBtn)
-    do= let iid = routeId(route)
-        let tag = $el.tag
+    do= let iid = route.params.get-or("id", "")
+        let gone = $el.tagName
         if issues.has(iid) then {
-            issues[iid].tags := issues[iid].tags.filter($1 != tag)
+            issues[iid].tags := issues[iid].tags.filter($1 != gone)
             issues[iid].updatedAt := now
             emit saveIssues(issues)
         }
 
 reducer deleteIssue
     on=ui.click(DeleteIssueBtn)
-    do= let iid = routeId(route)
+    do= let iid = route.params.get-or("id", "")
         issues := issues.remove(iid)
         comments := comments.filter($2.issueId != iid)
         emit saveIssues(issues)
         emit saveComments(comments)
-        emit navigate({path: "/", params: {}, query: {}})
+        emit navigate({path: "/"})
 
-# ---------------------------------------------------------------- reducers: comments
+# ---------- Reducers: comments ----------
 
 reducer addComment
-    on=ui.click(AddCommentBtn)
-    do= let iid = routeId(route)
-        let body = commentDraft.trim
-        if body != "" && issues.has(iid) then {
-            let cid = Text.fresh()
-            comments[cid] := {id: cid, issueId: iid, author: currentUser, body: body, createdAt: now}
+    on=ui.submit(CommentForm)
+    do= let iid = route.params.get-or("id", "")
+        let written = commentDraft.trim
+        if issues.has(iid) && written != "" then {
+            let cid = CommentKey.fresh()
+            comments[cid] := {
+                id: cid,
+                issueId: iid,
+                author: currentUser,
+                body: written,
+                createdAt: now
+            }
             commentDraft := ""
             emit saveComments(comments)
         }
 
 reducer deleteComment
     on=ui.click(DeleteCommentBtn)
-    do= let cid = $el.commentId
-        comments := comments.remove(cid)
+    do= comments := comments.remove($el.commentId)
         emit saveComments(comments)
 
-# ---------------------------------------------------------------- reducers: filter
+# ---------- Reducers: filter ----------
 
 reducer setFilterStatus
-    on=ui.change(FilterStatusSelect)
+    on=ui.change(FilterStatus)
     do= filter.status := $event.value
 
 reducer setFilterPriority
-    on=ui.change(FilterPrioritySelect)
+    on=ui.change(FilterPriority)
     do= filter.priority := $event.value
 
 reducer setSearch
-    on=ui.input(SearchInput)
+    on=ui.input(FilterSearch)
     do= filter.search := $event.value
 
 reducer clearFilter
-    on=ui.click(ClearFiltersBtn)
+    on=ui.click(ClearFilterBtn)
     do= filter := emptyFilter()
 
-# ---------------------------------------------------------------- reducers: settings
+# ---------- Reducers: settings ----------
 
-reducer setLightTheme
-    on=ui.click(LightThemeBtn)
-    do= themeName := "LightTheme"
+reducer useLight
+    on=ui.click(LightBtn)
+    do= themeName := "Light"
 
-reducer setDarkTheme
-    on=ui.click(DarkThemeBtn)
-    do= themeName := "DarkTheme"
+reducer useDark
+    on=ui.click(DarkBtn)
+    do= themeName := "Dark"
 
-# ---------------------------------------------------------------- tiles: shared
+# ---------- Tiles: shared ----------
 
-tile NavBar = row(
-                link("Issues", to="/"),
-                link("Settings", to="/settings")) {gap: "md", pad-y: "sm"}
+tile StorageNotice
+    = column(when(storageError != "", text("Storage error: " + storageError) {color: "danger"}))
 
-tile StatusBadge in=Status
-    = box(text(statusLabel($1)) {size: "sm", weight: "bold", color: statusColor($1)}) {pad-x: "sm", radius: "pill", bg: "border"}
+tile BackBtn = button(text="Back")
 
-tile PriorityBadge in=Priority
-    = box(text(priorityLabel($1)) {size: "sm", weight: "bold", color: priorityColor($1)}) {pad-x: "sm", radius: "pill", bg: "border"}
+# ---------- Tiles: list page ----------
 
-tile TagBadge in=Text
-    = box(text($1) {size: "sm"}) {pad-x: "sm", radius: "pill", bg: "surface"}
+tile NewIssueBtn = button(text="New Issue")
 
-tile TagBadges in=List(Text)
-    = row(for t in $1 TagBadge(t) {key: t}) {gap: "xs", wrap: true}
+tile FilterStatus
+    = select(value=filter.status, options=statusFilterOptions())
+        {id: "filter-status", aria-label: "Filter by status"}
 
-# ---------------------------------------------------------------- tiles: issue list page
+tile FilterPriority
+    = select(value=filter.priority, options=prioFilterOptions())
+        {id: "filter-priority", aria-label: "Filter by priority"}
 
-tile NewIssueBtn = button(text="New Issue") {bg: "primary", color: "bg"}
+tile FilterSearch
+    = input(value=filter.search, type="search", placeholder="Search titles")
+        {id: "filter-search", aria-label: "Search titles"}
 
-tile ClearFiltersBtn = button(text="Clear filters", type="button")
+tile ClearFilterBtn = button(text="Clear filters")
 
-tile FilterStatusSelect = select(value=filter.status, options=statusFilterOptions()) {id: "filter-status"}
+tile FilterBar
+    = row(
+        FilterStatus,
+        FilterPriority,
+        FilterSearch,
+        ClearFilterBtn
+      ) {gap: "sm", align: "center", wrap: true}
 
-tile FilterPrioritySelect = select(value=filter.priority, options=priorityFilterOptions()) {id: "filter-priority"}
-
-tile SearchInput = input(value=filter.search, placeholder="Search titles") {id: "filter-search"}
-
-tile FilterBar = row(
-                   column(label("Status") {for: "filter-status"}, FilterStatusSelect) {gap: "xs"},
-                   column(label("Priority") {for: "filter-priority"}, FilterPrioritySelect) {gap: "xs"},
-                   column(label("Search") {for: "filter-search"}, SearchInput) {gap: "xs"},
-                   ClearFiltersBtn) {gap: "md", align: "end", wrap: true}
-
-tile IssueCard in=IssueId
+tile IssueCard in=Issue
     = card(
         column(
+          link(to="/issues/{id}", params={"id": $1.id.show}, text=$1.title),
           row(
-            link(issues[$1].title, to="/issues/" + $1.show) {weight: "bold"},
-            StatusBadge(issues[$1].status),
-            PriorityBadge(issues[$1].priority)) {gap: "sm", align: "center", wrap: true},
+            text(statusLabel($1.status)) {weight: "bold"},
+            text(priorityLabel($1.priority)) {color: priorityColor($1.priority)},
+            text("Assignee: " + assigneeName($1.assignee))
+          ) {gap: "md", wrap: true},
+          text($1.tags.join(", ")) {color: "muted", size: "sm"},
+          text("Created " + formatTime($1.createdAt)) {color: "muted", size: "sm"}
+        ) {gap: "xs"}
+      )
+
+tile IssueCards
+    = column(
+        for iid in filteredIssues(issues, filter)
+          IssueCard(issues[iid]) {key: iid.show}
+      ) {gap: "sm"}
+
+tile IssueListPage
+    = page(
+        column(
           row(
-            text("Assignee: " + assigneeLabel(issues[$1].assignee)) {color: "muted", size: "sm"},
-            text("Created " + fmtTime(issues[$1].createdAt)) {color: "muted", size: "sm"}) {gap: "md", wrap: true},
-          when(issues[$1].tags.length > 0, TagBadges(issues[$1].tags))
-        ) {gap: "xs"}) {pad: "md", bg: "surface", radius: "md"}
+            heading("Issue Tracker"),
+            row(
+              link(to="/settings", text="Settings"),
+              NewIssueBtn
+            ) {gap: "md", align: "center"}
+          ) {justify: "between", align: "center"},
+          StorageNotice,
+          FilterBar,
+          when(filteredIssues(issues, filter).is-empty, text("No issues") {color: "muted"}),
+          IssueCards
+        ) {gap: "md"}
+      )
 
-tile IssueList = column(
-                   for id in filteredIssues(issues, filter)
-                     IssueCard(id) {key: id.show}) {gap: "sm"}
+# ---------- Tiles: detail page ----------
 
-tile IssueListPage = page(
-                       column(
-                         NavBar,
-                         row(heading("Issues") {level: 1}, NewIssueBtn) {justify: "between", align: "center"},
-                         FilterBar,
-                         text(issueCountText(filteredIssues(issues, filter).length)) {color: "muted", size: "sm"},
-                         if filteredIssues(issues, filter).is-empty
-                           then text("No issues") {color: "muted"}
-                           else IssueList
-                       ) {gap: "md", pad: "lg", max-w: 960}) {bg: "bg", color: "fg"}
+tile DetailStatus in=Issue
+    = select(value=$1.status, options=statusOptions())
+        {id: "detail-status", aria-label: "Status"}
 
-# ---------------------------------------------------------------- tiles: new issue page
+tile DetailPriority in=Issue
+    = select(value=$1.priority, options=priorityOptions())
+        {id: "detail-priority", aria-label: "Priority"}
 
-tile CreateIssueBtn = button(text="Create issue", type="submit") {bg: "primary", color: "bg"}
+tile DetailAssignee in=Issue
+    = select(value=$1.assignee, options=assigneeOptions(issues, currentUser))
+        {id: "detail-assignee", aria-label: "Assignee"}
 
-tile CancelNewBtn = button(text="Cancel", type="button")
+tile RemoveTagBtn in=Text = button(text="Remove tag") {tagName: $1}
+
+tile TagChip in=Text
+    = row(
+        text($1),
+        RemoveTagBtn($1)
+      ) {gap: "xs", align: "center"}
+
+tile TagList in=Issue
+    = row(
+        for name in $1.tags
+          TagChip(name) {key: name}
+      ) {gap: "md", wrap: true}
+
+tile TagForm
+    = form(
+        row(
+          input(bind=tagDraft, placeholder="New tag", id="tag-input", aria-label="New tag"),
+          button(text="Add tag", type="submit")
+        ) {gap: "sm"}
+      )
+
+tile DeleteCommentBtn in=Text = button(text="Delete comment") {commentId: $1}
+
+tile CommentItem in=Comment
+    = card(
+        column(
+          text($1.author + " · " + formatTime($1.createdAt)) {color: "muted", size: "sm"},
+          text($1.body),
+          DeleteCommentBtn($1.id)
+        ) {gap: "xs"}
+      )
+
+tile CommentList in=IssueId
+    = column(
+        for cid in commentsForIssue(comments, $1)
+          CommentItem(comments[cid]) {key: cid}
+      ) {gap: "sm"}
+
+tile CommentForm
+    = form(
+        row(
+          input(bind=commentDraft, placeholder="Write a comment", id="comment-input", aria-label="Comment"),
+          button(text="Add comment", type="submit")
+        ) {gap: "sm"}
+      )
+
+tile DeleteIssueBtn = button(text="Delete issue")
+
+tile DetailView in=Issue
+    = column(
+        row(BackBtn, DeleteIssueBtn) {justify: "between"},
+        heading($1.title),
+        row(
+          DetailStatus($1),
+          DetailPriority($1),
+          DetailAssignee($1)
+        ) {gap: "sm", wrap: true},
+        text($1.body),
+        TagList($1),
+        TagForm,
+        text("Created " + formatTime($1.createdAt)) {color: "muted", size: "sm"},
+        text("Updated " + formatTime($1.updatedAt)) {color: "muted", size: "sm"},
+        heading("Comments") {level: 2},
+        CommentList($1.id),
+        CommentForm
+      ) {gap: "md"}
+
+tile IssueMissing
+    = column(
+        text("Issue not found"),
+        BackBtn
+      ) {gap: "md"}
+
+tile IssueBody
+    = match issues.get(route.params.get-or("id", "")) with
+        | Some(found) -> DetailView(found)
+        | None -> IssueMissing
+
+tile IssueDetailPage
+    = page(
+        column(
+          StorageNotice,
+          IssueBody
+        ) {gap: "md"}
+      )
+
+# ---------- Tiles: new issue page ----------
+
+tile CancelBtn = button(text="Cancel", type="button")
 
 tile NewIssueForm
     = form(
         column(
-          label("Title") {for: "new-title"},
-          input(bind=draft.title, placeholder="Issue title") {id: "new-title"},
-          label("Body") {for: "new-body"},
-          textarea(bind=draft.body, placeholder="Describe the issue") {id: "new-body", rows: 6},
-          label("Priority") {for: "new-priority"},
-          select(bind=draft.priority, options=priorityOptions()) {id: "new-priority"},
-          label("Assignee") {for: "new-assignee"},
-          input(bind=draft.assignee, placeholder="Assignee") {id: "new-assignee"},
-          label("Tags (comma-separated)") {for: "new-tags"},
-          input(bind=draft.tags, placeholder="bug, ui") {id: "new-tags"},
-          row(CreateIssueBtn, CancelNewBtn) {gap: "sm"}
-        ) {gap: "sm"})
-
-tile NewIssuePage = page(
-                      column(
-                        NavBar,
-                        heading("New Issue") {level: 1},
-                        NewIssueForm
-                      ) {gap: "md", pad: "lg", max-w: 720}) {bg: "bg", color: "fg"}
-
-# ---------------------------------------------------------------- tiles: issue detail page
-
-tile BackBtn = button(text="Back")
-
-tile DeleteIssueBtn = button(text="Delete issue") {bg: "danger", color: "bg"}
-
-tile AddTagBtn = button(text="Add tag")
-
-tile AddCommentBtn = button(text="Add comment") {bg: "primary", color: "bg"}
-
-tile RemoveTagBtn in=Text = button(text="Remove tag") {tag: $1, size: "sm"}
-
-tile DeleteCommentBtn in=Text = button(text="Delete comment") {commentId: $1, size: "sm"}
-
-tile DetailStatusSelect in=IssueId
-    = select(value=issues[$1].status, options=statusOptions()) {id: "detail-status"}
-
-tile DetailPrioritySelect in=IssueId
-    = select(value=issues[$1].priority, options=priorityOptions()) {id: "detail-priority"}
-
-tile AssigneeInput in=IssueId
-    = input(value=issues[$1].assignee, placeholder="Assignee") {id: "detail-assignee"}
-
-tile TagChip in=Text
-    = row(text($1), RemoveTagBtn($1)) {gap: "xs", align: "center", pad-x: "sm", radius: "pill", bg: "surface"}
-
-tile TagList in=IssueId
-    = row(for t in issues[$1].tags TagChip(t) {key: t}) {gap: "sm", wrap: true}
-
-tile TagSection in=IssueId
-    = column(
-        heading("Tags") {level: 3},
-        if issues[$1].tags.is-empty
-          then text("No tags") {color: "muted"}
-          else TagList($1),
-        row(input(bind=tagDraft, placeholder="New tag") {id: "tag-input"}, AddTagBtn) {gap: "sm"}
-      ) {gap: "sm"}
-
-tile CommentRow in=Text
-    = card(
-        column(
+          label(text="Title") {for: "new-title"},
+          input(bind=draft.title, id="new-title"),
+          label(text="Body") {for: "new-body"},
+          textarea(bind=draft.body, id="new-body") {rows: 5},
+          label(text="Priority") {for: "new-priority"},
+          select(bind=draft.priority, options=priorityOptions(), id="new-priority"),
+          label(text="Assignee") {for: "new-assignee"},
+          input(bind=draft.assignee, id="new-assignee"),
+          label(text="Tags (comma-separated)") {for: "new-tags"},
+          input(bind=draft.tags, id="new-tags"),
           row(
-            text(comments[$1].author) {weight: "bold"},
-            text(fmtTime(comments[$1].createdAt)) {color: "muted", size: "sm"}) {gap: "sm"},
-          text(comments[$1].body),
-          DeleteCommentBtn($1)
-        ) {gap: "xs"}) {pad: "sm", bg: "surface", radius: "md"}
+            button(text="Create issue", type="submit"),
+            CancelBtn
+          ) {gap: "sm"}
+        ) {gap: "sm"}
+      )
 
-tile CommentList in=IssueId
-    = column(for cid in commentsForIssue(comments, $1) CommentRow(cid) {key: cid}) {gap: "sm"}
+tile NewIssuePage
+    = page(
+        column(
+          heading("New issue"),
+          NewIssueForm
+        ) {gap: "md"}
+      )
 
-tile CommentSection in=IssueId
-    = column(
-        heading("Comments") {level: 3},
-        if commentsForIssue(comments, $1).is-empty
-          then text("No comments yet") {color: "muted"}
-          else CommentList($1),
-        row(input(bind=commentDraft, placeholder="Write a comment") {id: "comment-input"}, AddCommentBtn) {gap: "sm"}
-      ) {gap: "sm"}
+# ---------- Tiles: settings and 404 ----------
 
-tile IssueDetailView in=IssueId
-    = column(
-        row(BackBtn, DeleteIssueBtn) {justify: "between"},
-        heading(issues[$1].title) {level: 1},
-        row(StatusBadge(issues[$1].status), PriorityBadge(issues[$1].priority)) {gap: "sm"},
-        row(
-          column(label("Status") {for: "detail-status"}, DetailStatusSelect($1)) {gap: "xs"},
-          column(label("Priority") {for: "detail-priority"}, DetailPrioritySelect($1)) {gap: "xs"},
-          column(label("Assignee") {for: "detail-assignee"}, AssigneeInput($1)) {gap: "xs"}
-        ) {gap: "md", wrap: true},
-        card(text(if issues[$1].body == "" then "No description" else issues[$1].body)) {pad: "md", bg: "surface", radius: "md"},
-        TagSection($1),
-        text("Created " + fmtTime(issues[$1].createdAt) + " / Updated " + fmtTime(issues[$1].updatedAt)) {color: "muted", size: "sm"},
-        CommentSection($1)
-      ) {gap: "md"}
+tile LightBtn = button(text="Light theme")
+tile DarkBtn = button(text="Dark theme")
 
-tile MissingIssue = column(
-                      text("Issue not found") {color: "muted"},
-                      BackBtn) {gap: "sm"}
+tile SettingsPage
+    = page(
+        column(
+          heading("Settings"),
+          text("Current theme: " + themeName),
+          row(LightBtn, DarkBtn) {gap: "sm"},
+          link(to="/", text="Back to issues")
+        ) {gap: "md"}
+      )
 
-tile IssueDetailPage = page(
-                         column(
-                           NavBar,
-                           match issues.get(routeId(route)) with
-                             | Some(issue) -> IssueDetailView(issue.id)
-                             | None        -> MissingIssue
-                         ) {gap: "md", pad: "lg", max-w: 960}) {bg: "bg", color: "fg"}
+tile NotFound
+    = page(
+        column(
+          heading("Page not found"),
+          link(to="/", text="Home")
+        ) {gap: "md"}
+      )
 
-# ---------------------------------------------------------------- tiles: settings / 404
-
-tile LightThemeBtn = button(text="Light")
-
-tile DarkThemeBtn = button(text="Dark")
-
-tile SettingsPage = page(
-                      column(
-                        NavBar,
-                        heading("Settings") {level: 1},
-                        card(
-                          column(
-                            heading("Theme") {level: 2},
-                            text("Current theme: " + themeLabel(themeName)),
-                            row(LightThemeBtn, DarkThemeBtn) {gap: "sm"}
-                          ) {gap: "sm"}) {pad: "md", bg: "surface", radius: "md"},
-                        card(
-                          column(
-                            heading("User") {level: 2},
-                            label("Display name") {for: "settings-user"},
-                            input(bind=currentUser) {id: "settings-user"}
-                          ) {gap: "sm"}) {pad: "md", bg: "surface", radius: "md"},
-                        when(storageError != "", text("Storage error: " + storageError) {color: "danger"})
-                      ) {gap: "md", pad: "lg", max-w: 720}) {bg: "bg", color: "fg"}
-
-tile NotFound = page(
-                  column(
-                    NavBar,
-                    heading("Page not found") {level: 1},
-                    link("Back to issues", to="/")
-                  ) {gap: "md", pad: "lg"}) {bg: "bg", color: "fg"}
-
-# ---------------------------------------------------------------- app
+# ---------- App ----------
 
 app IssueTracker
     caps   = [storage.read, storage.write, nav.push]
     routes = {
-        "/"            -> IssueListPage,
-        "/issues/:id"  -> IssueDetailPage,
-        "/new"         -> NewIssuePage,
-        "/settings"    -> SettingsPage,
-        "/404"         -> NotFound
+        "/"           -> IssueListPage,
+        "/issues/:id" -> IssueDetailPage,
+        "/new"        -> NewIssuePage,
+        "/settings"   -> SettingsPage,
+        "/404"        -> NotFound
     }
     init   = []
     theme  = themeName

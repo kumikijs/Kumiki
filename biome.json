@@ -20,7 +20,8 @@
       "!**/playwright-report",
       "!**/test-results",
       "!packages/benchmarks/size-comparison/scenarios/**/react-modified.tsx",
-      "!packages/benchmarks/size-comparison/todomvc-react"
+      "!packages/benchmarks/size-comparison/todomvc-react",
+      "!packages/benchmarks/edit-cost/apps/*/react"
     ]
   },
   "formatter": {
