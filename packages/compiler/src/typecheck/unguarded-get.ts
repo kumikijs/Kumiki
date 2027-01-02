@@ -120,7 +120,7 @@ function report({ read, shown }: Need, page: string): KumikiError {
     code: "W0238",
     kind: "unguarded-get",
     severity: "warning",
-    message: `Drawing "${page}" panics while ${shown} is ${empty}: "${receiver}.${member}" needs ${ways} (see docs/spec/stdlib.md)`,
+    message: `Drawing "${page}" panics while ${shown} is ${empty}: "${receiver}.${member}" needs ${ways}`,
     pos: read.pos,
   };
 }

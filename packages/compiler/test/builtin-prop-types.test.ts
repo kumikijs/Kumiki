@@ -605,7 +605,7 @@ describe("a data-* prop named as the runtime names its own", () => {
     expect(pointedErrorsOf(source(home, tiles)).map((e) => [e.code, e.message, e.text])).toEqual([
       [
         "E0244",
-        `"${name}" is named as the attributes the runtime writes and reads back are: name it without "kumiki-" (see docs/spec/stdlib.md)`,
+        `"${name}" is named as the attributes the runtime writes and reads back are: name it without "kumiki-"`,
         from(home, name),
       ],
     ]);

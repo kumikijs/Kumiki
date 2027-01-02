@@ -301,17 +301,15 @@ function laterScopeRepair(kind: NestedScopeKind, ctx: Ctx): string {
   }
 }
 
-const SEE = " (see docs/spec/language.md)";
-
 /** Unlike `arithmeticHint`, kept when a close name is in scope: that the name ended is known. */
 export function endedScopeHint(name: string, ended: EndedScope, ctx: Ctx): string {
-  return ` — it was declared ${endedScopeWords(name, ended, ctx)}${SEE}`;
+  return ` — it was declared ${endedScopeWords(name, ended, ctx)}`;
 }
 
 /** Like `endedScopeHint`, for a read before the scope that declares the name. */
 export function laterScopeHint({ kind, at }: ScopedDeclaration, ctx: Ctx): string {
   const where = `later, at ${placeOf(at)}, ${DECLARED[kind]}`;
-  return ` — it is declared ${where}: ${laterScopeRepair(kind, ctx)}${SEE}`;
+  return ` — it is declared ${where}: ${laterScopeRepair(kind, ctx)}`;
 }
 
 function hasCloseName(name: string, sym: SymbolTable, ctx: Ctx): boolean {

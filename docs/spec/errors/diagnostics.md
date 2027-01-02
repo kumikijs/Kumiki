@@ -32,7 +32,7 @@ warning W0222 unread-prop at tiles/home.kumiki:2:53: "foo" is no prop of button(
 | `<line>` `<column>` | The position, counted from 1 |
 | `<message>` | What is wrong there, with the names and the types in question |
 
-A program that cannot be read at all has one diagnostic, [E0000](./program.md#e0000). It is printed as `Error: Parse error at <position>: <message>`.
+A program that cannot be read at all has one diagnostic, [E0000](./program.md#e0000).
 
 ## 11.1.2 JSON {#json}
 

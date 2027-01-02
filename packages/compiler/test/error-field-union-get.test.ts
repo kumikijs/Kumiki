@@ -22,7 +22,7 @@ slot two   : Two               = Some(1)
 slot picks : List(Pick)        = []
 `;
 const program = (tile: string) => withApp(`${DEFS}\n${tile}`);
-const STEPS = `A path's steps are fields, ".get", and indices (see docs/spec/forms.md)`;
+const STEPS = `A path's steps are fields, ".get", and indices`;
 
 describe("error(field=) steps through .get on a program's own union as on the Option or Result it reads as", () => {
   it.each([

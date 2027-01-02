@@ -119,7 +119,7 @@ describe("a literal a slot's refinement refuses", () => {
 describe("the message of E0247", () => {
   const LEAD = (slot: string, value: string, by: string) =>
     `Slot "${slot}" cannot hold ${value} here (${by}), so this write discards all the reducer writes and emits. Write a value the refinement takes`;
-  const TAIL = " (see docs/spec/forms.md)";
+  const TAIL = "";
 
   it.each([
     [

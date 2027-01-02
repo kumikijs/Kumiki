@@ -57,21 +57,21 @@ describe("an input's field kind has to go with the bound type (E0226)", () => {
   it("names the field kinds the bound base goes with, at the type= it disagrees with", () => {
     const [d] = e0226(`input(bind=t, type="time")`);
     expect(d?.message).toBe(
-      `input(bind=…) with type="time" cannot bind a value of type Time: a Time binds with type="date" / type="datetime-local" (see docs/spec/forms.md)`,
+      `input(bind=…) with type="time" cannot bind a value of type Time: a Time binds with type="date" / type="datetime-local"`,
     );
     expect(d?.pos.col).toBe(`tile App = input(bind=t, type=`.length + 1);
     const [none] = e0226(`input(bind=n)`);
     expect(none?.message).toBe(
-      `input(bind=…) with no type= (a "text" field) cannot bind a value of type Int: an Int binds with type="number" (see docs/spec/forms.md)`,
+      `input(bind=…) with no type= (a "text" field) cannot bind a value of type Int: an Int binds with type="number"`,
     );
   });
 
   it("points an Option or Result bound whole at its payload", () => {
     expect(e0226(`input(bind=oi, type="number")`)[0]?.message).toBe(
-      `input(bind=…) cannot bind a value of type Option(Int): an input binds a Text, Int, Float or Time — bind its payload with ".get" (see docs/spec/forms.md)`,
+      `input(bind=…) cannot bind a value of type Option(Int): an input binds a Text, Int, Float or Time — bind its payload with ".get"`,
     );
     expect(e0226(`input(bind=b)`)[0]?.message).toBe(
-      `input(bind=…) cannot bind a value of type Bool: an input binds a Text, Int, Float or Time (see docs/spec/forms.md)`,
+      `input(bind=…) cannot bind a value of type Bool: an input binds a Text, Int, Float or Time`,
     );
   });
 
@@ -153,7 +153,7 @@ describe("an Option or Result bound whole is pointed at its payload, however it 
       `type Pick = Some(Int) | None\nslot v : Pick = None\ntile App = input(bind=v)\n${TAIL}`,
     ).filter((x) => x.code === "E0226");
     expect(d?.message).toBe(
-      `input(bind=…) cannot bind a value of type Pick: an input binds a Text, Int, Float or Time${HINT} (see docs/spec/forms.md)`,
+      `input(bind=…) cannot bind a value of type Pick: an input binds a Text, Int, Float or Time${HINT}`,
     );
   });
 
@@ -182,7 +182,7 @@ describe("an Option or Result bound whole is pointed at its payload, however it 
 
 describe("a textarea, an editable and a slider bind what they write (E0226)", () => {
   const cannot = (control: string, type: string, takes: string, hint = ""): string =>
-    `${control}(bind=…) cannot bind a value of type ${type}: ${takes}${hint} (see docs/spec/forms.md)`;
+    `${control}(bind=…) cannot bind a value of type ${type}: ${takes}${hint}`;
   const TEXTAREA = "a textarea binds a Text";
   const EDITABLE = "an editable binds a Text";
   const SLIDER = "a slider binds an Int or Float";
@@ -243,7 +243,7 @@ ${TAIL}`;
     expect(diagsOf(tile).map((d) => [d.code, d.message])).toEqual([
       [
         "E0226",
-        `slider(bind=…) writes its ${prop}= into an Int, and ${prop}= is a Float: give it an Int, or bind a Float (see docs/spec/forms.md)`,
+        `slider(bind=…) writes its ${prop}= into an Int, and ${prop}= is a Float: give it an Int, or bind a Float`,
       ],
     ]);
   });

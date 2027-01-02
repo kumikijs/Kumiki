@@ -52,7 +52,7 @@ function checkReached(
     code: "W0233",
     kind: "unmatched-path",
     severity: "warning",
-    message: `No route matches ${shown}${hint} (see docs/spec/routing.md)`,
+    message: `No route matches ${shown}${hint}`,
     pos,
   });
 }

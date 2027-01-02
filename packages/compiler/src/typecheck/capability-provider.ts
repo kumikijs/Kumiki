@@ -17,7 +17,7 @@ export function checkCapabilityProvided(
     severity: "warning",
     message:
       `effect "${eff.name}" fails on every call: the runtime has no ${eff.cap} of its own — give mount() a provider for it ` +
-      `and list "${eff.cap}" in kumiki.caps.json${orConfigure} (see docs/spec/stdlib.md)`,
+      `and list "${eff.cap}" in kumiki.caps.json${orConfigure}`,
     pos: eff.capPos,
   });
 }

@@ -162,6 +162,6 @@ const unknownToken = (what: string, near: string | null, pos: Pos): KumikiError 
   code: "W0224",
   kind: "unknown-style-token",
   severity: "warning",
-  message: `${what}${near === null ? "" : `; did you mean "${near}"?`} (see docs/spec/style.md)`,
+  message: `${what}${near === null ? "" : `; did you mean "${near}"?`}`,
   pos,
 });

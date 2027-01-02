@@ -235,7 +235,7 @@ export function checkPropIsRead(
       code: "W0222",
       kind: "unread-prop",
       severity: "warning",
-      message: `"hidden" is no prop of ${tile}(), which its "open" shows and hides (see docs/spec/style.md)`,
+      message: `"hidden" is no prop of ${tile}(), which its "open" shows and hides`,
       pos,
     });
     return;
@@ -257,7 +257,7 @@ export function checkPropIsRead(
     code: "W0222",
     kind: "unread-prop",
     severity: "warning",
-    message: `"${prop}" is no prop of ${tile}(), and no reducer reads $el.${prop}${hint} (see docs/spec/stdlib.md)`,
+    message: `"${prop}" is no prop of ${tile}(), and no reducer reads $el.${prop}${hint}`,
     pos,
   });
 }
@@ -276,7 +276,7 @@ function checkStateIsReached(
     code: "W0222",
     kind: "unread-prop",
     severity: "warning",
-    message: `${what} is never in the state "${state}", so its style is never used; it is a state of ${builtinsTaking(state).join(" / ")} (see docs/spec/style.md)`,
+    message: `${what} is never in the state "${state}", so its style is never used; it is a state of ${builtinsTaking(state).join(" / ")}`,
     pos,
   });
 }
@@ -341,7 +341,7 @@ function checkOneValue(
   forEachBranch(value, sym, ctx, (v, scope) => {
     if (literalEntries(v) === null && breakpointTypes(inferType(v, sym, scope), sym) === null)
       return;
-    const message = `"${prop}" of ${kinds.join(" / ")} takes one value, and not one for each breakpoint (see docs/spec/style.md)`;
+    const message = `"${prop}" of ${kinds.join(" / ")} takes one value, and not one for each breakpoint`;
     pushMismatch(errors, "E0201", message, v.pos);
   });
 }
@@ -437,7 +437,7 @@ export function checkRuntimeAttrs(t: TileExpr & { kind: "TileCall" }, errors: Ku
     errors.push({
       code: "E0244",
       kind: "reserved-attribute",
-      message: `"${name}" is named as the attributes the runtime writes and reads back are: name it without "kumiki-" (see docs/spec/stdlib.md)`,
+      message: `"${name}" is named as the attributes the runtime writes and reads back are: name it without "kumiki-"`,
       pos,
     });
   }
@@ -483,7 +483,7 @@ function noStyleProp(state: string, name: string, pos: Pos): KumikiError {
     code: "W0222",
     kind: "unread-prop",
     severity: "warning",
-    message: `a "${state}" style takes no "${name}"${near === null ? "" : `; did you mean "${near}"?`} (see docs/spec/style.md)`,
+    message: `a "${state}" style takes no "${name}"${near === null ? "" : `; did you mean "${near}"?`}`,
     pos,
   };
 }
@@ -657,7 +657,7 @@ export function checkSelectBind(
     pushMismatch(
       errors,
       "E0201",
-      `select(bind=…) writes the chosen option's value, which is ${typeToString(value)}, but the bound value is ${typeToString(bound)} (see docs/spec/forms.md)`,
+      `select(bind=…) writes the chosen option's value, which is ${typeToString(value)}, but the bound value is ${typeToString(bound)}`,
       pos,
     );
   };

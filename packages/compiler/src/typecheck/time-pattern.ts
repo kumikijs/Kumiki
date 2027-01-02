@@ -51,8 +51,7 @@ export function checkTimePattern(
       severity: "warning",
       message:
         `"${end.value}" has letters that format has no token for: ${unread.map((run) => `"${run}"`).join(", ")}. ` +
-        `The tokens are ${TOKENS.join(" / ")}${fixes.length === 0 ? "" : `; write ${fixes.join(", ")}`} ` +
-        "(see docs/spec/stdlib.md)",
+        `The tokens are ${TOKENS.join(" / ")}${fixes.length === 0 ? "" : `; write ${fixes.join(", ")}`}`,
       pos: end.pos,
     });
   });

@@ -21,7 +21,7 @@ const reported = (tile: string, body?: string) =>
   }));
 const unread = (prop: string, tile: string, hint = "") => ({
   code: "W0222",
-  message: `"${prop}" is no prop of ${tile}(), and no reducer reads $el.${prop}${hint} (see docs/spec/stdlib.md)`,
+  message: `"${prop}" is no prop of ${tile}(), and no reducer reads $el.${prop}${hint}`,
   at: prop,
 });
 
@@ -64,7 +64,7 @@ describe("a prop of a builtin nothing reads", () => {
     expect(reported(tile)).toEqual([
       {
         code: "W0222",
-        message: `"hidden" is no prop of ${kind}(), which its "open" shows and hides (see docs/spec/style.md)`,
+        message: `"hidden" is no prop of ${kind}(), which its "open" shows and hides`,
         at: "hidden",
       },
     ]);

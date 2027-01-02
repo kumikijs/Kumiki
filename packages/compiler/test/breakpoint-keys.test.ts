@@ -20,7 +20,7 @@ app A caps=[] routes={"/" -> Root, "/404" -> Root} init=[] ${clause}
 
 const unknown = (key: string, prop: string, near?: string, keys = "base / sm / md / lg / xl") => ({
   code: "W0235",
-  message: `"${key}" is no breakpoint, so "${prop}" never has its value: the keys are ${keys}${near ? `; did you mean "${near}"?` : ""} (see docs/spec/style.md)`,
+  message: `"${key}" is no breakpoint, so "${prop}" never has its value: the keys are ${keys}${near ? `; did you mean "${near}"?` : ""}`,
   at: key,
 });
 

@@ -131,7 +131,7 @@ describe("two unions alike but for their tag=", () => {
 
 describe("a variant that two unions declare and JSON writes in two forms", () => {
   const message = (value: string, a: string, b: string): string =>
-    `JSON writes ${value} one way for ${a} and another for ${b}, and nothing here says which it is: build it in a fn whose result type is the one meant (see docs/spec/http.md)`;
+    `JSON writes ${value} one way for ${a} and another for ${b}, and nothing here says which it is: build it in a fn whose result type is the one meant`;
 
   it.each([
     ["{level: None}", '"None"', "Option", "Level", "None}"],

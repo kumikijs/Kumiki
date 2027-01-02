@@ -24,6 +24,12 @@ export function formatDiagnostic(d: KumikiError): string {
   return `${severityOf(d)} ${d.code} ${d.kind} at ${placeOf(d.pos)}: ${d.message}`;
 }
 
+/** What follows the lines of `diagnostics`, if there are any: the command that explains a code. */
+export function explainHint(diagnostics: readonly KumikiError[]): string[] {
+  const example = diagnostics.find((d) => severityOf(d) === "error") ?? diagnostics[0];
+  return example ? [`What a code means, and how to fix it: kumiki explain ${example.code}`] : [];
+}
+
 /** A diagnostic in JSON that says where it is without the program at hand. */
 export type ProgramDiagnostic = JsonDiagnostic & {
   /**

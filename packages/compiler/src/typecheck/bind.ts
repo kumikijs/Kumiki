@@ -128,7 +128,7 @@ export function checkBindTargetRoot(
   errors.push({
     code: "E0229",
     kind: "bind-target-not-slot",
-    message: `${t.name}(bind=…) cannot write to ${root.named}: ${root.is}. ${root.fix} (see docs/spec/${root.see})`,
+    message: `${t.name}(bind=…) cannot write to ${root.named}: ${root.is}. ${root.fix}`,
     pos: bind.pos,
   });
 }
@@ -139,13 +139,12 @@ function isFileInput(t: TileExpr & { kind: "TileCall" }, ctx: Ctx): boolean {
   return type?.kind === "Str" && type.value === "file";
 }
 
-type RootReport = { named: string; is: string; fix: string; see: string };
+type RootReport = { named: string; is: string; fix: string };
 
 const notASlot = (named: string, is: string, fix: string): RootReport => ({
   named,
   is: `${is}, not a slot — a bind writes back to a slot or a path into one`,
   fix,
-  see: "forms.md",
 });
 
 function bindRootNotASlot(root: Expr, sym: SymbolTable, ctx: Ctx): RootReport | null {
@@ -176,7 +175,6 @@ function bindRootNotASlot(root: Expr, sym: SymbolTable, ctx: Ctx): RootReport | 
         named,
         is: "it is the route slot, which only navigation writes",
         fix: "Move it with link(to=…) or emit navigate(…)",
-        see: "routing.md",
       };
     }
     case "Str":
@@ -224,7 +222,7 @@ export function checkBindStrictProp(
     errors.push({
       code: "E0219",
       kind: "bind-strict-prop",
-      message: `"strict" is not a prop of ${t.name}: a value its refinement refuses is always refused, and error(field=…) shows why (see docs/spec/forms.md)`,
+      message: `"strict" is not a prop of ${t.name}: a value its refinement refuses is always refused, and error(field=…) shows why`,
       pos,
     });
   }
@@ -266,7 +264,7 @@ export function checkDroppedBind(
     errors.push({
       code: "E0243",
       kind: "bind-on-no-control",
-      message: `"bind" on ${t.name}() is dropped: ${because} (see docs/spec/forms.md)`,
+      message: `"bind" on ${t.name}() is dropped: ${because}`,
       pos,
     });
   }
@@ -289,7 +287,7 @@ export function checkSecondSpelling(
         code: "W0216",
         kind: "selection-beside-bind",
         severity: "warning",
-        message: `"value" on slider() is not read beside bind= — the bound value is what it shows. Remove it (see docs/spec/forms.md)`,
+        message: `"value" on slider() is not read beside bind= — the bound value is what it shows. Remove it`,
         pos,
       });
     }
@@ -300,7 +298,7 @@ export function checkSecondSpelling(
         code: "W0217",
         kind: "name-beside-group",
         severity: "warning",
-        message: `"name" on radio() is not read beside group= — group= names the set the radio is in. Remove one (see docs/spec/forms.md)`,
+        message: `"name" on radio() is not read beside group= — group= names the set the radio is in. Remove one`,
         pos,
       });
     }
@@ -326,7 +324,7 @@ export function checkRequiredRadio(
       code: "W0226",
       kind: "required-radio-without-group",
       severity: "warning",
-      message: `"required" on radio() is not enforced without group= — the browser asks a group for its choice, and this radio is in none. Give every radio of the set the same group= (see docs/spec/forms.md)`,
+      message: `"required" on radio() is not enforced without group= — the browser asks a group for its choice, and this radio is in none. Give every radio of the set the same group=`,
       pos,
     });
   }
@@ -357,7 +355,7 @@ export function checkToggleBind(
       code: "W0216",
       kind: "selection-beside-bind",
       severity: "warning",
-      message: `"${unread}" on ${t.name}() is not read beside bind= — the bound value decides whether it is ${t.name === "radio" ? "chosen" : "ticked"}. Remove it (see docs/spec/forms.md)`,
+      message: `"${unread}" on ${t.name}() is not read beside bind= — the bound value decides whether it is ${t.name === "radio" ? "chosen" : "ticked"}. Remove it`,
       pos,
     });
   }
@@ -366,7 +364,7 @@ export function checkToggleBind(
     errors.push({
       code: "E0225",
       kind: "radio-bind-without-value",
-      message: `radio(bind=…) has no value= — a bound radio writes its own value when it is chosen, so it needs one (see docs/spec/forms.md)`,
+      message: `radio(bind=…) has no value= — a bound radio writes its own value when it is chosen, so it needs one`,
       pos: bind.namePos,
     });
   }
@@ -380,7 +378,7 @@ export function checkToggleBind(
   pushMismatch(
     errors,
     "E0201",
-    `${t.name}(bind=…) writes a Bool, but the bound value is ${typeToString(bound)} (see docs/spec/forms.md)`,
+    `${t.name}(bind=…) writes a Bool, but the bound value is ${typeToString(bound)}`,
     bindExpr.pos,
   );
 }
@@ -425,7 +423,7 @@ export function checkFieldBindType(
     errors.push({
       code: "E0226",
       kind: "input-bind-type",
-      message: `${t.name}(bind=…) cannot bind a value of type ${typeToString(bound)}: ${binds.takes}${payload} (see docs/spec/forms.md)`,
+      message: `${t.name}(bind=…) cannot bind a value of type ${typeToString(bound)}: ${binds.takes}${payload}`,
       pos: bind.pos,
     });
     return;
@@ -452,7 +450,7 @@ function checkInputFieldKind(
   errors.push({
     code: "E0226",
     kind: "input-bind-type",
-    message: `input(bind=…) with ${field} cannot bind a value of type ${typeToString(bound)}: ${base === "Int" ? "an" : "a"} ${base} binds with ${kinds} (see docs/spec/forms.md)`,
+    message: `input(bind=…) with ${field} cannot bind a value of type ${typeToString(bound)}: ${base === "Int" ? "an" : "a"} ${base} binds with ${kinds}`,
     pos: typeExpr !== undefined ? typeExpr.pos : bind.pos,
   });
 }
@@ -481,7 +479,7 @@ export function checkInputLimits(
     pushMismatch(
       errors,
       "E0201",
-      `input(${name}=…) is a Time, which limits a field with ${kinds} (see docs/spec/forms.md)`,
+      `input(${name}=…) is a Time, which limits a field with ${kinds}`,
       limit.pos,
     );
   }
@@ -501,7 +499,7 @@ function checkIntSliderSteps(
     errors.push({
       code: "E0226",
       kind: "input-bind-type",
-      message: `slider(bind=…) writes its ${name}= into an Int, and ${name}= is a Float: give it an Int, or bind a Float (see docs/spec/forms.md)`,
+      message: `slider(bind=…) writes its ${name}= into an Int, and ${name}= is a Float: give it an Int, or bind a Float`,
       pos: value.pos,
     });
   }
@@ -533,17 +531,16 @@ export function checkErrorField(
   ctx: Ctx,
 ): void {
   if (t.name !== "error") return;
-  const see = "(see docs/spec/forms.md)";
   const refuse = (message: string, pos: Pos): void => {
     errors.push({ code: "E0230", kind: "error-field-not-path", message, pos });
   };
   const rootProblem = (named: string, is: string, fix?: string): string =>
-    `error(field=…) cannot show the failure of ${named}: ${is}. field= names a slot, or a path into one${fix ? ` — ${fix}` : ""} ${see}`;
+    `error(field=…) cannot show the failure of ${named}: ${is}. field= names a slot, or a path into one${fix ? ` — ${fix}` : ""}`;
   const written = propOf(t, "field", ctx);
   const unreadBlock = ctx.expectedTree ? t.props.find((p) => p.name === "field") : undefined;
   if (!written && unreadBlock) {
     refuse(
-      `error() {field: …} is not read in a tile-test's expect, which compares named arguments only — write error(field=…) ${see}`,
+      `error() {field: …} is not read in a tile-test's expect, which compares named arguments only — write error(field=…)`,
       unreadBlock.pos,
     );
     return;
@@ -555,7 +552,7 @@ export function checkErrorField(
       refuse(rootProblem(`a "${kind}"`, "it is a tile, not a slot"), tile.pos);
     } else {
       refuse(
-        `error() names no field, so it has no failure to show: field= names a slot, or a path into one ${see}`,
+        `error() names no field, so it has no failure to show: field= names a slot, or a path into one`,
         t.pos,
       );
     }
@@ -573,7 +570,7 @@ export function checkErrorField(
       refuse(rootProblem(notASlot.named, notASlot.is, notASlot.fix), root.pos);
     return;
   }
-  const steps = `A path's steps are fields, ".get", and indices ${see}`;
+  const steps = `A path's steps are fields, ".get", and indices`;
   // A type the checker cannot decide is reported where it is written (E0117).
   const undecided = (raw: TypeExpr | null): boolean => indexStep(raw, sym).kind === "undecidable";
   // The first step that names no place is the mistake; the steps after it have nothing to step into.
@@ -592,7 +589,7 @@ export function checkErrorField(
         if (at.kind === "undecidable") return;
         if (at.kind === "no-place") {
           refuse(
-            `error(field=…) cannot step through an index into "${typeToString(at.raw)}": a path's index names a List element or a Map entry ${see}`,
+            `error(field=…) cannot step through an index into "${typeToString(at.raw)}": a path's index names a List element or a Map entry`,
             step.pos,
           );
           return;

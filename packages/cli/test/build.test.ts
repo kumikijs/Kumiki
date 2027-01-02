@@ -173,7 +173,8 @@ describe("kumiki build of a program that does not parse", () => {
     const outDir = join(tempDir(), "out");
     const { stdout, stderr, code } = runCli(["build", seed(UNPARSABLE), outDir]);
     expect(stderr).toBe(
-      "error E0000 parse-error at 2:1: Parse error at 2:1: Expected a definition keyword\n",
+      "error E0000 parse-error at 2:1: Parse error at 2:1: Expected a definition keyword\n" +
+        "What a code means, and how to fix it: kumiki explain E0000\n",
     );
     expect(stdout).toBe("");
     expect(code).toBe(1);

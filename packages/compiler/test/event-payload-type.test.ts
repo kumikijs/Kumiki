@@ -101,7 +101,7 @@ describe("a field the event does not hand over", () => {
     const [bind = ""] = read.split(/[.[]/);
     const name = read.replace(/^\$\w+(\.|\[")/, "").replace('"]', "");
     expect(pointedErrorsOf(program(on, `t := ${read}`, field)).map((e) => e.message)).toEqual([
-      `"${bind}" has no field "${name}"${rest} (see docs/spec/stdlib.md)`,
+      `"${bind}" has no field "${name}"${rest}`,
     ]);
   });
 
@@ -274,7 +274,7 @@ test enter =
   it("is E0108 at a name the event does not hand over", () => {
     const message =
       'Reducer "r" is handed no field "keyy" — did you mean "key"? `ui.key(Field)` hands over ' +
-      '"id", "key" and "code" (see docs/spec/stdlib.md)';
+      '"id", "key" and "code"';
     for (const event of ['{type: ui.key, target: Field, keyy: "Enter"}', '{el: {keyy: "Enter"}}']) {
       expect(pointedErrorsOf(tested(event))).toEqual([
         { code: "E0108", message, text: expect.stringMatching(/^keyy: "Enter"/) },

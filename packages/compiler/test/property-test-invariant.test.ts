@@ -19,10 +19,11 @@ describe("the invariant of a property-test", () => {
     ]);
   });
 
-  it.each(["run-reducer(inc).slots.count == n + 1", "true", "if n > 0 then count > 0 else true"])(
-    "takes the Bool %s",
-    (invariant) => {
-      expect(locatedSummariesOf(property(invariant))).toEqual([]);
-    },
-  );
+  it.each([
+    "run-reducer(inc).slots.count == n + 1",
+    "true",
+    "if n > 0 then count > 0 else true",
+  ])("takes the Bool %s", (invariant) => {
+    expect(locatedSummariesOf(property(invariant))).toEqual([]);
+  });
 });

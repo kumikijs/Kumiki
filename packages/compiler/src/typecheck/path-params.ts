@@ -9,14 +9,13 @@ type Target = {
   readonly goes: string;
   readonly path: Expr | undefined;
   readonly params: Expr | undefined;
-  readonly spec: "routing" | "http";
 };
 
 /**
  * Warns (W0223) on each `{name}` of a literal target that the literal `params` beside it leaves
  * unfilled: the braces stay in the path. A computed target or `params` is known only when it runs.
  */
-function checkFilled({ goes, path, params, spec }: Target, errors: KumikiError[]): void {
+function checkFilled({ goes, path, params }: Target, errors: KumikiError[]): void {
   const written = params === undefined ? [] : literalEntries(params);
   if (path?.kind !== "Str" || written === null) return;
   const filled = new Set(written.map((entry) => entry.name));
@@ -27,7 +26,7 @@ function checkFilled({ goes, path, params, spec }: Target, errors: KumikiError[]
       code: "W0223",
       kind: "unfilled-path-param",
       severity: "warning",
-      message: `${goes} "${path.value}" with "{${name}}" left in it: params has no "${name}" (see docs/spec/${spec}.md)`,
+      message: `${goes} "${path.value}" with "{${name}}" left in it: params has no "${name}"`,
       pos: path.pos,
     });
   }
@@ -51,11 +50,11 @@ export function checkRequestTarget(
   const params = fieldValue(request, "params");
   if (cap.startsWith("http.")) {
     const path = fieldValue(request, "url");
-    checkFilled({ goes: `effect "${effect}" requests`, path, params, spec: "http" }, errors);
+    checkFilled({ goes: `effect "${effect}" requests`, path, params }, errors);
   } else if (MOVES.has(cap)) {
     const path = fieldValue(request, "path");
     const goes = `${BUILTIN_EFFECTS.has(effect) ? effect : `effect "${effect}"`} goes to`;
-    checkFilled({ goes, path, params, spec: "routing" }, errors);
+    checkFilled({ goes, path, params }, errors);
     checkRouteTarget(path, fieldValue(request, "external"), sym, errors);
   }
 }
@@ -69,6 +68,6 @@ export function checkLinkTarget(
   if (link.name !== "link") return;
   const path = writtenProp(link, "to")?.value;
   const params = writtenProp(link, "params")?.value;
-  checkFilled({ goes: "link leads to", path, params, spec: "routing" }, errors);
+  checkFilled({ goes: "link leads to", path, params }, errors);
   checkRouteTarget(path, writtenProp(link, "external")?.value, sym, errors);
 }

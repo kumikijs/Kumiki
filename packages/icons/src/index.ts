@@ -1,6 +1,6 @@
 /**
  * @kumikijs/icons — the built-in icon set referenced by `icon(name="…")` in
- * Kumiki source (see the icons section of docs/spec/style.md).
+ * Kumiki source (docs/spec/style/icons.md).
  *
  * Each export is the `d` attribute of a single `<path>` inside a 24×24 viewBox,
  * filled with `currentColor` by the runtime. Custom icons follow the same
