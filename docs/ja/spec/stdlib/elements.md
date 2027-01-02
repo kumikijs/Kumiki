@@ -135,14 +135,16 @@ HTML タグ、表、取り消し線など、ほかの書き方は文字のまま
 |---|---|---|
 | `list` | 箇条書き | `<ul>`。`ordered=true` なら `<ol>` |
 | `list-item` | 箇条書きの 1 項目 | `<li>` |
-| `table` | 表 | `<table>` |
+| `table` | 表 | `<table>`。`caption` があれば `<caption>` も付く |
 | `table-head`、`table-body` | 表の見出しの行、本体の行 | `<thead>`、`<tbody>` |
 | `table-row` | 表の 1 行 | `<tr>` |
-| `table-cell` | 表の 1 マス | `<td>` |
+| `table-cell` | 表の 1 マス | `<td>`。`table-head` の中では `<th scope="col">`、`header=true` なら `<th scope="row">` |
 
 | 要素 | props | 型 | 意味 |
 |---|---|---|---|
 | `list` | `ordered` | `Bool` | `true` なら番号を付ける |
+| `table` | `caption` | 何でもよい | 何の表か。表の上に出て、表の名前として読み上げられる |
+| `table-cell` | `header` | `Bool` | `true` なら、その行の見出しになる。`false` なら、`table-head` の中でも見出しにならない |
 | `table-cell` | `colspan`、`rowspan` | `Int` | つなげる列、行の数 |
 
 ```kumiki fragment
@@ -153,8 +155,12 @@ slot items : List(Item) = [{name: "りんご", price: 120}]
 tile Prices = table(
                 table-head(table-row(table-cell(text("品名")), table-cell(text("価格")))),
                 table-body(for item in items
-                  table-row(table-cell(text(item.name)), table-cell(text(item.price))) {key: item.name}))
+                  table-row(table-cell(text(item.name), header=true), table-cell(text(item.price)))
+                    {key: item.name}),
+                caption="今日の価格")
 ```
+
+この表では、スクリーンリーダーが `120` と一緒に「価格」と「りんご」も読み上げます。
 
 ## 2.5.6 重ねて表示する要素 {#overlays}
 

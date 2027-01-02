@@ -135,14 +135,16 @@ Their content is any number of tiles.
 |---|---|---|
 | `list` | A list | `<ul>`, or `<ol>` with `ordered=true` |
 | `list-item` | An item of a list | `<li>` |
-| `table` | A table | `<table>` |
+| `table` | A table | `<table>`, with a `<caption>` for its `caption` |
 | `table-head`, `table-body` | The rows at the head of a table, its other rows | `<thead>`, `<tbody>` |
 | `table-row` | A row of a table | `<tr>` |
-| `table-cell` | A cell of a table | `<td>` |
+| `table-cell` | A cell of a table | `<td>`. `<th scope="col">` in a `table-head`, `<th scope="row">` with `header=true` |
 
 | Element | Prop | Type | Meaning |
 |---|---|---|---|
 | `list` | `ordered` | `Bool` | `true` numbers the items |
+| `table` | `caption` | anything | What the table is of, shown over it and read out as its name |
+| `table-cell` | `header` | `Bool` | `true` makes it the header of its row. `false` takes the header off a cell of a `table-head` |
 | `table-cell` | `colspan`, `rowspan` | `Int` | The number of columns, of rows it spans |
 
 ```kumiki fragment
@@ -153,8 +155,12 @@ slot items : List(Item) = [{name: "apple", price: 120}]
 tile Prices = table(
                 table-head(table-row(table-cell(text("Name")), table-cell(text("Price")))),
                 table-body(for item in items
-                  table-row(table-cell(text(item.name)), table-cell(text(item.price))) {key: item.name}))
+                  table-row(table-cell(text(item.name), header=true), table-cell(text(item.price)))
+                    {key: item.name}),
+                caption="Prices today")
 ```
+
+In this table, a screen reader says "Price" and "apple" along with `120`.
 
 ## 2.5.6 Overlays {#overlays}
 
