@@ -55,7 +55,7 @@ type Look =
 /** Holds the write lock of the program at `path`, which is no single file of one, while `fn` runs. */
 export function withWriteLock<T>(path: string, fn: () => T): T {
   const key = resolvePath(path);
-  refuseOneFile(key);
+  refuseOneFile(key, { changed: true });
   const depth = heldWriteLocks.get(key);
   if (depth !== undefined) {
     heldWriteLocks.set(key, depth + 1);

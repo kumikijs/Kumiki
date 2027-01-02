@@ -90,6 +90,7 @@ npx @kumikijs/mcp
 | `kumiki_check` `kumiki_build` と、すべてのツールの警告 | 後ろの診断。エラーより先に警告を省く |
 | `kumiki_fix` `kumiki_auto_patch` `kumiki_test` | 長いリストの後ろの項目。`{"remaining": 120}` のように、リストの名前ごとの件数を `leftOut` に示す |
 | `kumiki_history` | 古い編集 |
+| 編集するツール | 編集の前からあったエラーのうち、後ろのもの |
 | `kumiki_spec_get` | 本文。結果はページの見出しになる |
 
 次のものには上限がありません。単独で表示した定義、`includeJs` の JavaScript、`includeSource` のテキスト、`kumiki_smoke` とシナリオの結果、エピソードです。

@@ -90,6 +90,7 @@ A result about a program, and a page of this specification, have at most 32000 c
 | `kumiki_check` `kumiki_build`, and the warnings of every tool | The last diagnostics, warnings before errors |
 | `kumiki_fix` `kumiki_auto_patch` `kumiki_test` | The last items of the longest lists. `leftOut` holds their number by the name of the list, such as `{"remaining": 120}` |
 | `kumiki_history` | The oldest edits |
+| The tools that edit | The last of the errors that were there already |
 | `kumiki_spec_get` | The text. The result is the headings of the page |
 
 These have no limit: a definition that is viewed alone, the JavaScript of `includeJs`, the text of `includeSource`, the result of `kumiki_smoke` and of a scenario, and an episode.

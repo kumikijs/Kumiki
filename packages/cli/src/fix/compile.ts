@@ -695,9 +695,14 @@ export function applyFixPlan(
   };
 }
 
-const leftOut = ({ patch: { code, message, diagnostic } }: RefusedRepair): SkipReason => ({
+const leftOut = ({ patch: { code, message, diagnostic }, blocked }: RefusedRepair): SkipReason => ({
   code,
-  reason: code === "E0714" ? "e0714-section-has-errors" : "repair-shows-an-error",
+  reason:
+    blocked.reason === "locked"
+      ? "locked"
+      : code === "E0714"
+        ? "e0714-section-has-errors"
+        : "repair-shows-an-error",
   message,
   diagnostic,
 });
@@ -746,8 +751,23 @@ function tryRepairs(
   const all = compose(before, patches);
   if (all.written.length === 0) return allFor({ reason: "resolved-none" });
   // Before the gate: a repair the lock refuses is refused whatever the gate would say, unchecked.
-  const locked = touchedLockViolation(path, before, all.after, authorOf(author));
-  if (locked !== undefined) return allFor({ reason: "locked", message: locked });
+  const lockOn = (after: string): FixBlock | undefined => {
+    const message = touchedLockViolation(path, before, after, authorOf(author));
+    return message === undefined ? undefined : { reason: "locked", message };
+  };
+  const locked = lockOn(all.after);
+  if (locked !== undefined) {
+    const held = patches.flatMap((patch): RefusedRepair[] => {
+      const blocked = lockOn(compose(before, [patch]).after);
+      return blocked === undefined ? [] : [{ patch, blocked }];
+    });
+    const isHeld = new Set(held.map(({ patch }) => patch));
+    const free = patches.filter((patch) => !isHeld.has(patch));
+    if (held.length === 0) return allFor(locked);
+    if (free.length === 0) return { ...none, blocked: locked, refused: held };
+    const rest = tryRepairs(path, { ...draft, patches: free }, before, capabilities, author);
+    return { ...rest, refused: [...held, ...rest.refused] };
+  }
   const gate = gatePlan(draft, all.after, capabilities);
   if (gate.blocked === undefined) {
     return { ...all, remaining: gate.remaining, warnings: gate.warnings, refused: [] };

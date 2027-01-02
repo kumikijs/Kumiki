@@ -175,8 +175,9 @@ export function standing(store: Store, entry: Entry, text: string): Span | undef
   const start = own.start - lead.length;
   const end = start + held.length;
   if (start < 0 || !file.startsWith(held, start)) return undefined;
-  if (tail !== "" && !endsLine(file, end)) return undefined;
-  return { start, end: Math.max(end, own.end) };
+  // `Int = 10` starts with the `Int = 1` that was written, and is another text.
+  if (own.end > end || (tail !== "" && !endsLine(file, end))) return undefined;
+  return { start, end };
 }
 
 const COMMENT = /^[ \t]*#[^\r\n]*/;
@@ -197,7 +198,8 @@ export function replacedBy(
   const { lead, tail } = partsOf(text);
   const span = spanOf(store, entry);
   if (lead !== "") {
-    const before = store.entries[store.entries.indexOf(entry) - 1];
+    // By place, as `entry` may be of another reading of the same program.
+    const before = store.entries.filter(({ range }) => range.end <= entry.range.start).at(-1);
     span.start = commentsAbove(file, span.start, (before?.range.end ?? 0) - charsBefore);
   }
   if (tail !== "") {
@@ -214,7 +216,8 @@ export function replacedBy(
 
 /** Where the comment lines right above the line of `start` begin, none of them from before `floor`. */
 function commentsAbove(file: string, start: number, floor: number): number {
-  const lineOf = (at: number): number => file.lastIndexOf("\n", at - 1) + 1;
+  // `lastIndexOf` takes a place before the first character for the first one.
+  const lineOf = (at: number): number => (at === 0 ? 0 : file.lastIndexOf("\n", at - 1) + 1);
   let line = lineOf(start);
   if (file.slice(line, start).trim() !== "") return start;
   let from = start;

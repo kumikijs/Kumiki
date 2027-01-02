@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   addDef,
@@ -12,6 +12,7 @@ import {
 import { check, parseSource } from "@kumikijs/compiler";
 import { readProgram } from "@kumikijs/compiler/node";
 import { describe, expect, it } from "vitest";
+import { beginning } from "../src/write-program.ts";
 import { runCli, SPAWN } from "./helpers/cli.ts";
 import { APP_A, read, readFiles, seed, tempDir } from "./helpers/files.ts";
 
@@ -89,6 +90,19 @@ describe("an add to a path with no program yet", () => {
     const at = tempDir();
     expect(() => write(at)).toThrowError(message);
     expect(readdirSync(at)).toEqual([]);
+  });
+
+  it.each<[string, boolean, (path: string) => string]>([
+    ["file", false, (path) => path],
+    ["directory", true, (path) => join(path, "main.kumiki")],
+  ])("leaves a %s that another writer has put text in since, when it is refused", (_, inDirectory, at) => {
+    const path = join(tempDir(), "app.kumiki");
+    const refused = (): never => {
+      writeFileSync(at(path), "slot theirs : Int = 0\n");
+      throw new Error("refused");
+    };
+    expect(() => beginning(path, { inDirectory }, refused)).toThrowError("refused");
+    expect(read(at(path))).toBe("slot theirs : Int = 0\n");
   });
 
   it("is refused for a new file of a program in several, which the directory is named for", () => {

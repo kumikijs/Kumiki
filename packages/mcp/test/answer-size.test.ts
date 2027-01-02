@@ -149,6 +149,21 @@ describe("the answers about a large program", { timeout: 60_000 }, () => {
     });
   });
 
+  it("name the edit, and the first of the errors that were there before it", async () => {
+    const read = (i: number): string => `reducer r${i} on=ui.click(B) do= n := missing${i}\n`;
+    write(`slot n : Int = 0\n${Array.from({ length: 600 }, (_, i) => read(i)).join("")}`);
+    const res = await callOnce("kumiki_add", {
+      path: file,
+      layer: "slot",
+      name: "other",
+      body: "Int = 1",
+    });
+    expect(res.isError).toBe(false);
+    expect(sizeOf(res)).toBeLessThanOrEqual(LIMIT);
+    expect(res.body).toMatch(/^added slot\.other {2}\(op_/);
+    expect(res.body).toMatch(/\nleft out: \d+ of \d+ lines\.$/);
+  });
+
   it("give the latest edits of a definition", async () => {
     write('slot count : Text = ""\n');
     const ids = numbers

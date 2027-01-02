@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import {
+  addDef,
   editDef,
   lockDef,
   type OpLogEntry,
@@ -151,6 +152,19 @@ describe("patch revert of an op on definitions written by hand", () => {
     patchRevert(file, opId);
 
     expect(read(file)).toBe(source);
+  });
+
+  it("takes away a later text that starts with what the add wrote, and brings that one back", () => {
+    const file = seed("slot z : Int = 0\n");
+    const added = addDef(file, "slot", "a", "Int = 1").opId;
+    replaceDef(file, "slot.a", "Int = 10");
+    const later = read(file);
+
+    const revert = patchRevert(file, added).opId;
+    expect(read(file)).not.toContain("slot a");
+
+    patchRevert(file, revert);
+    expect(read(file)).toBe(later);
   });
 
   it("refuses a logged `prev` that does not lex, writing nothing", () => {
@@ -535,6 +549,11 @@ describe("a remove's recorded text in the op log", () => {
     ["a text without a gap", { gap: undefined }, "`bodies`[0].gap must be a whole number"],
     ["a gap without a text", { text: undefined }, "`bodies`[0].text must be a string"],
     ["a last that is not a boolean", { last: "yes" }, "`bodies`[0].last must be a boolean"],
+    [
+      "a space that is more than that",
+      { beside: { side: "before", space: " # " } },
+      "`bodies`[0].beside must be",
+    ],
   ])("is refused with %s, naming the log, the line and the field", (_what, change, problem) => {
     const file = seed(ABC);
     const { opId } = removeDef(file, "slot.b", false);

@@ -364,7 +364,6 @@ describe("one file of a program in several, given to a command", () => {
   });
 
   it.each<[string, Record<string, string>, string]>([
-    ["is the directory's only file", { "a.kumiki": whole("A") }, "a.kumiki"],
     ["lies beside another program", { "a.kumiki": whole("A"), "b.kumiki": whole("B") }, "a.kumiki"],
     [
       "lies beside another program, and its app does not parse",
@@ -381,6 +380,28 @@ describe("one file of a program in several, given to a command", () => {
     expect(requireSourceFile(path)).toBe(path);
     lockDef(path, "agent-1", "tile.*");
     expect(() => removeDef(path, "tile.App", false)).toThrowError("is locked by agent-1");
+  });
+});
+
+describe("the only file of a program directory", () => {
+  const only = { "main.kumiki": `slot n : Int = 0\ntile App = text(n.show)\n${APP}` };
+
+  it("is read as the program it is", () => {
+    const file = join(seedFiles(only), "main.kumiki");
+    expect(requireSourceFile(file)).toBe(file);
+  });
+
+  it("is changed by the name of the directory, whose locks and log hold", () => {
+    const dir = seedFiles(only);
+    const file = join(dir, "main.kumiki");
+    lockDef(dir, "agent-1", "slot.*");
+    for (const change of [
+      () => replaceDef(file, "slot.n", "Int = 5", { author: "agent-2" }),
+      () => lockDef(file, "agent-2", "slot.*"),
+    ]) {
+      expect(change).toThrowError(`is one file of the program "${dir}"`);
+    }
+    expect(readFiles(dir)).toEqual(only);
   });
 });
 

@@ -157,6 +157,12 @@ describe("kumiki_build with an outDir", { timeout: 60_000 }, () => {
     expect(existsSync(join(workdir.path, "out"))).toBe(false);
   });
 
+  it("needs no outDir for options that ask for nothing", async () => {
+    const path = await program();
+    const off = { includeJs: false, module: false, minify: false, bundle: false, hash: false };
+    expect((await callOnce("kumiki_build", { path, ...off, base: "/" })).body).toMatch(/^build ok/);
+  });
+
   it("writes nothing for a program with an error", async () => {
     const path = join(workdir.path, "app.kumiki");
     mkdirSync(path);

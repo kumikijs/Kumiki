@@ -209,19 +209,23 @@ function withoutDefinition(store: Store, entry: Entry): CutText {
   const own = { text: definitionText(store, entry), above: 0, below: 0 };
   switch (lineMate(store, entry)) {
     case "before": {
-      const prior = entries[at - 1]!.range.end;
+      const between = source.slice(entries[at - 1]!.range.end, start);
+      const comment = between.trimEnd();
+      const space = between.slice(comment.length);
       return {
-        source: source.slice(0, prior) + source.slice(end),
+        source: source.slice(0, start - space.length) + source.slice(end),
         ...own,
-        beside: { side: "before", space: source.slice(prior, start) },
+        beside: { side: "before", space, ...(comment && { comment }) },
       };
     }
     case "after": {
-      const next = entries[at + 1]!.range.start;
+      const between = source.slice(end, entries[at + 1]!.range.start);
+      const comment = between.trimStart();
+      const space = between.slice(0, between.length - comment.length);
       return {
-        source: source.slice(0, start) + source.slice(next),
+        source: source.slice(0, start) + source.slice(end + space.length),
         ...own,
-        beside: { side: "after", space: source.slice(end, next) },
+        beside: { side: "after", space, ...(comment && { comment }) },
       };
     }
     default:

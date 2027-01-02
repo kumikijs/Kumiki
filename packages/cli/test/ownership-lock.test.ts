@@ -271,16 +271,28 @@ describe("fix --apply", () => {
     "",
   ].join("\n");
 
-  it("is refused when the repair changes a definition locked by another agent", () => {
+  it("leaves out the repair of a definition locked by another agent, and no other", () => {
     writeFileSync(file, TWO_TYPOS);
     lockDef(file, "agent:a", "tile.*");
     asAgent("agent:b");
     const result = applyFixPlan(file, undefined);
-    expect(result.applied).toBe(0);
-    expect(result.blocked).toEqual({ reason: "locked", message: message("tile.App", "tile.*") });
-    // The file's own errors, which the refused repair was for.
+    expect(result.applied).toBe(1);
+    expect(result.blocked).toBeUndefined();
+    expect(result.refused.map((r) => r.blocked)).toEqual([
+      { reason: "locked", message: message("tile.App", "tile.*") },
+    ]);
+    expect(result.remaining.map((e) => e.code)).toEqual(["E0103"]);
+    expect(readFileSync(file, "utf8")).toBe(TWO_TYPOS.replace("cout + 1", "count + 1"));
+  });
+
+  it("is refused when every repair changes a definition locked by another agent", () => {
+    writeFileSync(file, TWO_TYPOS);
+    lockDef(file, "agent:a", "*");
+    asAgent("agent:b");
+    const result = applyFixPlan(file, undefined);
+    expect(result).toMatchObject({ applied: 0, blocked: { reason: "locked" }, after: TWO_TYPOS });
+    // The file's own errors, which the refused repairs were for.
     expect(result.remaining.map((e) => e.code)).toEqual(["E0103", "E0103"]);
-    expect(result.after).toBe(TWO_TYPOS);
     expect(readFileSync(file, "utf8")).toBe(TWO_TYPOS);
   });
 

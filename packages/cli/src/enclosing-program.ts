@@ -5,11 +5,13 @@ import { programFilePaths, programsAround } from "@kumikijs/compiler/node";
 
 /**
  * Refuses `path`, absolute, when it is one file of a program directory: alone it is no program, as
- * its definitions name those of the other files, and the edit log and the locks are the directory's.
+ * its definitions name those of the other files. The only file of one is the same program as the
+ * directory, so it is taken, unless the program is `changed`: the edit log and the locks are the
+ * directory's.
  */
-export function refuseOneFile(path: string): void {
+export function refuseOneFile(path: string, { changed = false }: { changed?: boolean } = {}): void {
   const program = programsAround(path)
-    .filter((dir) => isPartOf(dir, path))
+    .filter((dir) => isPartOf(dir, path, changed))
     .at(-1);
   if (program === undefined) return;
   throw new Error(
@@ -18,7 +20,7 @@ export function refuseOneFile(path: string): void {
 }
 
 /** A program of its own, in a directory that only has such a name, is no part of it. */
-function isPartOf(dir: string, path: string): boolean {
+function isPartOf(dir: string, path: string, changed: boolean): boolean {
   if (existsSync(join(dir, "package.json"))) return false;
   const entry = statSync(path, { throwIfNoEntry: false });
   // Such as a FIFO, whose text a look for an `app` would use up.
@@ -30,7 +32,7 @@ function isPartOf(dir: string, path: string): boolean {
   const hasApp = (file: string): boolean => holdsApp(readFileSync(join(dir, file), "utf8"));
   return !(
     files.some((f) => isOwn(f) && hasApp(f)) &&
-    (others.length === 0 || others.some(hasApp))
+    (others.length === 0 ? !changed : others.some(hasApp))
   );
 }
 
