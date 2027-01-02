@@ -360,6 +360,7 @@ export function renderTileToString(node: TileNode): string {
         isDialog ? "dialog" : "div",
         {
           "data-kumiki-tile": node.kind,
+          "data-kumiki-surface": node.kind,
           role: isDialog ? "dialog" : undefined,
           tabindex: isDialog ? -1 : undefined,
           "aria-label": title,

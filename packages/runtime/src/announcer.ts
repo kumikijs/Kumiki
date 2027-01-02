@@ -31,7 +31,11 @@ export type Stack = HTMLElement & {
   kumikiApps?: Set<AppShape>;
   /** Where the focus was before it last came in from the page. */
   kumikiFocusCameFrom?: HTMLElement | null;
+  /** The regions. An earlier version of the runtime opens a stack without. */
+  kumikiHeard?: Record<Role, HTMLElement>;
 };
+
+type Role = "status" | "alert";
 
 type Page = Document & { kumikiToasts?: Stack };
 
@@ -49,6 +53,7 @@ export function stackFor(app: AppShape): Stack {
   }
   stack.kumikiApps ??= new Set();
   stack.kumikiApps.add(app);
+  if (!stack.kumikiHeard) addRegions(stack);
   return stack;
 }
 
@@ -57,10 +62,6 @@ function newStack(): Stack {
   stack.dataset.kumikiToastStack = "";
   stack.dataset.kumikiAbove = "";
   stack.style.cssText = STACK_STYLE;
-  const heard = document.createElement("div");
-  heard.style.cssText = HEARD_STYLE;
-  heard.append(...[region("status"), region("alert")]);
-  stack.append(heard);
   stack.addEventListener("focusin", ({ relatedTarget: from }) => {
     if (from instanceof Node && stack.contains(from)) return;
     stack.kumikiFocusCameFrom = from instanceof HTMLElement ? from : null;
@@ -68,8 +69,16 @@ function newStack(): Stack {
   return stack;
 }
 
+function addRegions(stack: Stack): void {
+  stack.kumikiHeard = { status: region("status"), alert: region("alert") };
+  const heard = document.createElement("div");
+  heard.style.cssText = HEARD_STYLE;
+  heard.append(...Object.values(stack.kumikiHeard));
+  stack.prepend(heard);
+}
+
 /** One in which each text that comes is read by itself, and not with those that are there still. */
-function region(role: "status" | "alert"): HTMLElement {
+function region(role: Role): HTMLElement {
   const el = document.createElement("div");
   el.setAttribute("role", role);
   el.setAttribute("aria-atomic", "false");
@@ -111,8 +120,7 @@ export const installAnnouncer: BuiltinInstaller = (app: AppWithHooks) => {
       const el = document.createElement("div");
       el.textContent = text;
       texts.add(el);
-      const role = level === "error" ? "alert" : "status";
-      stackFor(app).querySelector(`[role="${role}"]`)?.append(el);
+      stackFor(app).kumikiHeard?.[level === "error" ? "alert" : "status"].append(el);
       after(SAID_FOR_MS, () => {
         texts.delete(el);
         el.remove();

@@ -48,7 +48,7 @@ export const installConfirm: BuiltinInstaller = (app) => {
   };
 };
 
-const CONFIRM = "[data-kumiki-confirm]";
+const CONFIRM = '[data-kumiki-tile="confirm"]';
 
 // The middle of the window is no look, which a page would take away with the margin of everything.
 const CONFIRM_CSS = `
@@ -134,7 +134,7 @@ function renderConfirmModal(app: AppWithHooks, t: ConfirmInput): Promise<void> {
 
     const home = seat(app);
     home.append(dialog);
-    ensureStyleNode("kumiki-confirm", CONFIRM_CSS, stylesOf(app));
+    ensureStyleNode("kumiki-confirms", CONFIRM_CSS, stylesOf(app));
     startSurface(dialog, () => () => finish("no"));
     openSurface(dialog, true);
 

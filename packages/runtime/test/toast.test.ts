@@ -334,6 +334,22 @@ describe("a toast of an app that is disposed", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("is read from a region in the stack that an earlier version of the runtime opened", async () => {
+    const page: Document & { kumikiToasts?: HTMLElement } = document;
+    const earlier = document.createElement("div");
+    earlier.innerHTML = '<div data-kumiki-toast><span role="status">of the other</span></div>';
+    document.body.append(earlier);
+    page.kumikiToasts = earlier;
+    const app = toasting({ kind: "error", text: "Failed" });
+    const { dispose } = mount(app, freshRoot());
+    await shown(app);
+    vi.advanceTimersByTime(200);
+    expect(earlier.querySelector('[role="alert"]')?.textContent).toBe("Failed");
+    expect(earlier.querySelectorAll('[role="status"]')[1]?.textContent).toBe("of the other");
+    dispose();
+    expect(texts()).toEqual(["of the other"]);
+  });
+
   it("leaves the toast of another app on the page up to its own time", async () => {
     const going = toasting({ kind: "info", text: "going" });
     const staying = toasting({ kind: "info", text: "staying" });

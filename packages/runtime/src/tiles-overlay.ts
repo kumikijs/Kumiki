@@ -15,50 +15,52 @@ import {
 } from "./core.ts";
 import { openSurface, startSurface } from "./surfaces.ts";
 
-const MODAL = '[data-kumiki-tile="modal"]';
-const DRAWER = '[data-kumiki-tile="drawer"]';
-const POPOVER = '[data-kumiki-tile="popover"]';
+const MODAL = '[data-kumiki-surface="modal"]';
+const DRAWER = '[data-kumiki-surface="drawer"]';
+const POPOVER = '[data-kumiki-surface="popover"]';
 const PLACED = `${POPOVER}[data-placement]`;
 /** What a surface draws its title and its children in, which has no box of its own. */
-const CONTENT = '[data-kumiki-tile$="-content"]';
+const CONTENT = '[data-kumiki-surface] > [data-kumiki-tile$="-content"]';
 /** What a popover stands beside: the tile it is written in, or the surface. */
 const ANCHOR = `:where([data-kumiki-tile]:not(${CONTENT}):has(> ${PLACED}), [data-kumiki-tile]:has(> ${CONTENT} > ${PLACED}))`;
 
 // The middle of the window is no look, which a page would take away with the margin of everything.
 // A dialog that is not over the page, as one that is served or leaves, dims it with a shadow. Where a
-// browser cannot place a popover in the window, it is beside its tile even where it is cut off.
+// browser cannot place a popover in the window, it is beside its tile even where it is cut off. An
+// earlier version of the runtime on the page has other rules for these tiles, in `:where`. They are
+// not for the surfaces of this one, nor these for its own.
 export const SURFACE_CSS: string = `
 ${MODAL} { margin: auto }
 ${asDefaults(`
 :where(${MODAL}, ${DRAWER}, ${POPOVER}) { border: 0; background: #fff; color: #1a1a1a; box-shadow: 0 8px 30px rgb(0 0 0 / 0.2) }
-:where(${CONTENT}) { display: contents }
+${CONTENT} { display: contents }
 :where(${CONTENT} > h2) { margin: 0 0 12px }
 ${ANCHOR} { position: relative }
-:where(${MODAL}, ${DRAWER}) { position: fixed; inset: 0; z-index: 1; overflow: auto; overscroll-behavior: contain; padding: 24px }
-:where(${MODAL}, ${DRAWER})::backdrop { background: rgb(0 0 0 / 0.4) }
-:where(${MODAL}, ${DRAWER}):not(:modal) { box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.4) }
-:where(${MODAL}) { width: min(32rem, 100% - 32px); height: fit-content; max-width: calc(100% - 32px); max-height: calc(100% - 32px); border-radius: 12px }
-:where(${DRAWER}) { right: auto; width: min(20rem, 85%); height: auto; max-width: 100%; max-height: none; margin: 0 }
-:where(${DRAWER}[data-side="right"]) { right: 0; left: auto }
-:where(${POPOVER}) { padding: 12px; border-radius: 8px }
-:where(${PLACED}) { position: absolute; z-index: 1; width: max-content }
-:where(${POPOVER}[data-placement|="top"]) { bottom: 100%; left: 0 }
-:where(${POPOVER}[data-placement|="bottom"]) { top: 100%; left: 0 }
-:where(${POPOVER}[data-placement|="left"]) { right: 100%; top: 0 }
-:where(${POPOVER}[data-placement|="right"]) { left: 100%; top: 0 }
-:where(${POPOVER}:is([data-placement="top-end"], [data-placement="bottom-end"])) { left: auto; right: 0 }
-:where(${POPOVER}:is([data-placement="left-end"], [data-placement="right-end"])) { top: auto; bottom: 0 }
+:is(${MODAL}, ${DRAWER}) { position: fixed; inset: 0; z-index: 1; overflow: auto; overscroll-behavior: contain; padding: 24px }
+:is(${MODAL}, ${DRAWER})::backdrop { background: rgb(0 0 0 / 0.4) }
+:is(${MODAL}, ${DRAWER}):not(:modal) { box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.4) }
+${MODAL} { width: min(32rem, 100% - 32px); height: fit-content; max-width: calc(100% - 32px); max-height: calc(100% - 32px); border-radius: 12px }
+${DRAWER} { right: auto; width: min(20rem, 85%); height: auto; max-width: 100%; max-height: none; margin: 0 }
+${DRAWER}[data-side="right"] { right: 0; left: auto }
+${POPOVER} { padding: 12px; border-radius: 8px }
+${PLACED} { position: absolute; z-index: 1; width: max-content }
+${POPOVER}[data-placement|="top"] { bottom: 100%; left: 0 }
+${POPOVER}[data-placement|="bottom"] { top: 100%; left: 0 }
+${POPOVER}[data-placement|="left"] { right: 100%; top: 0 }
+${POPOVER}[data-placement|="right"] { left: 100%; top: 0 }
+${POPOVER}:is([data-placement="top-end"], [data-placement="bottom-end"]) { left: auto; right: 0 }
+${POPOVER}:is([data-placement="left-end"], [data-placement="right-end"]) { top: auto; bottom: 0 }
 @supports (anchor-scope: --kumiki-popover) {
   ${ANCHOR} { anchor-name: --kumiki-popover; anchor-scope: --kumiki-popover }
-  :where(${PLACED}) { position: fixed; position-anchor: --kumiki-popover; inset: auto; height: auto; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; overscroll-behavior: contain; margin: 0 }
-  :where(${POPOVER}[data-placement|="top"]) { position-area: top span-right; position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline, top span-all, bottom span-all }
-  :where(${POPOVER}[data-placement|="bottom"]) { position-area: bottom span-right; position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline, bottom span-all, top span-all }
-  :where(${POPOVER}[data-placement|="left"]) { position-area: left span-bottom; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline, bottom span-all, top span-all }
-  :where(${POPOVER}[data-placement|="right"]) { position-area: right span-bottom; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline, bottom span-all, top span-all }
-  :where(${POPOVER}[data-placement="top-end"]) { position-area: top span-left }
-  :where(${POPOVER}[data-placement="bottom-end"]) { position-area: bottom span-left }
-  :where(${POPOVER}[data-placement="left-end"]) { position-area: left span-top }
-  :where(${POPOVER}[data-placement="right-end"]) { position-area: right span-top }
+  ${PLACED} { position: fixed; position-anchor: --kumiki-popover; inset: auto; height: auto; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; overscroll-behavior: contain; margin: 0 }
+  ${POPOVER}[data-placement|="top"] { position-area: top span-right; position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline, top span-all, bottom span-all }
+  ${POPOVER}[data-placement|="bottom"] { position-area: bottom span-right; position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline, bottom span-all, top span-all }
+  ${POPOVER}[data-placement|="left"] { position-area: left span-bottom; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline, bottom span-all, top span-all }
+  ${POPOVER}[data-placement|="right"] { position-area: right span-bottom; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline, bottom span-all, top span-all }
+  ${POPOVER}[data-placement="top-end"] { position-area: top span-left }
+  ${POPOVER}[data-placement="bottom-end"] { position-area: bottom span-left }
+  ${POPOVER}[data-placement="left-end"] { position-area: left span-top }
+  ${POPOVER}[data-placement="right-end"] { position-area: right span-top }
 }
 `)}`;
 
@@ -246,9 +248,10 @@ function hideOnEscape(el: HTMLElement): void {
 type SurfaceNode = TileNode & { kind: "modal" | "drawer" | "popover" };
 
 function renderSurface(node: SurfaceNode, ctx: TileCtx): HTMLElement {
-  ensureStyleNode("kumiki-surfaces", SURFACE_CSS);
+  ensureStyleNode("kumiki-surface", SURFACE_CSS);
   const el = document.createElement(node.kind === "popover" ? "div" : "dialog");
   el.dataset.kumikiTile = node.kind;
+  el.dataset.kumikiSurface = node.kind;
   if (node.kind !== "popover") {
     el.setAttribute("role", "dialog");
     // For the focus where nothing in it takes any.
