@@ -4,15 +4,14 @@
       {
         "outcome": "ok",
         "value": [
-          { "title": "launch", "at": "2026-03-07" },
-          { "title": "review", "at": "2026-03-09T10:00" }
-        ]
-      },
-      {
-        "outcome": "ok",
-        "value": [
-          { "title": "launch", "at": "2026-03-07" },
-          { "title": "moved", "at": "next tuesday" }
+          {
+            "title": "launch",
+            "at": "2026-03-07"
+          },
+          {
+            "title": "review",
+            "at": "2026-03-09T10:00"
+          }
         ]
       }
     ]
@@ -26,13 +25,26 @@
       }
     },
     {
-      "label": "text that names no instant renders NaN fields and is reported",
-      "do": { "click": "#reload" },
+      "label": "the days to postpone by",
+      "do": {
+        "fill": "#days",
+        "value": "100000000"
+      },
+      "expect": {
+        "noErrors": true
+      }
+    },
+    {
+      "label": "a time past the last day renders NaN fields and is reported",
+      "do": {
+        "click": "#postpone"
+      },
       "expect": {
         "errorIncludes": [
-          "[kumiki] Time.format(\"yyyy-MM-dd\") was given \"next tuesday\", which names no instant"
+          "[kumiki] Time.format(\"yyyy-MM-dd\") was given ",
+          "which names no instant"
         ],
-        "domIncludes": ["launch: 2026-03-07", "moved: 0NaN-NaN-NaN"]
+        "domIncludes": ["launch: 2026-03-07", "review: 0NaN-NaN-NaN"]
       }
     }
   ]

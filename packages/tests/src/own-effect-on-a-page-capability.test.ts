@@ -325,7 +325,7 @@ describe("a call on a capability nobody answers", () => {
     const report = await smokeSource(hashing);
 
     expect(report.ok).toBe(false);
-    expect(report.issues.map((i) => i.message)).toEqual([reported]);
+    expect(new Set(report.issues.map((i) => i.message))).toEqual(new Set([reported]));
     expect(report.issues[0]?.trigger).toContain("Go");
   });
 

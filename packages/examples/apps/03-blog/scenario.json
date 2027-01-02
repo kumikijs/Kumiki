@@ -58,7 +58,7 @@
         }
       }
     ],
-    "logout": [{ "outcome": "ok", "value": { "_tag": "Ok", "_0": null } }],
+    "logout": [{ "outcome": "ok" }],
     "login": [
       {
         "outcome": "err",
