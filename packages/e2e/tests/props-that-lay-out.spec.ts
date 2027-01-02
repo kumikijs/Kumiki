@@ -189,7 +189,7 @@ for (const side of ["top", "bottom", "left", "right"] as const) {
 reducer toggle on=ui.click(Toggle) do= shown := not shown
 tile Toggle = button(text="Toggle")
 tile Anchor = box(Toggle, popover(text("a menu of some width"), open=shown, placement="${side}") {id: "pop"}) {w: 90, id: "anchor"}
-tile App = column(Anchor, text("after") {id: "after"}) {style: {padding: 200}}`),
+tile App = column(Anchor, text("after") {id: "after"}) {style: {padding: "200px 400px"}}`),
     );
     const after = await boxOf(page, "#after");
     await page.getByText("Toggle").click();
