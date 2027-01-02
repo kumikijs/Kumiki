@@ -88,7 +88,7 @@ app Answers
 - `Accept` ヘッダーでは、`text/event-stream` と、`decode` が読む JSON の行か文字列を求めます。リクエストの `headers` で変えられます。
 - [`timeout`](./configuration.md) は、応答が始まるまでの時間です。アイテムが届くまでの時間に制限はありません。
 
-応答が始まった後に接続が切れたとき、[`retry`](../language/effects.md#retry) が送り直すのは `http.get` だけです。最後のイベントの `id` を `Last-Event-ID` ヘッダーに付けるので、サーバーは続きから送れます。ほかのメソッドは、サーバーが同じ処理を 2 回することになるため、すぐに失敗します。
+応答が始まった後に接続が切れたとき、[`retry`](../language/effects.md#retry) が送り直すのは、`text/event-stream` で応答された `http.get` だけです。最後のイベントの `id` を `Last-Event-ID` ヘッダーに付けるので、サーバーは続きから送れます。それ以外はすぐに失敗します。ほかのメソッドでは、サーバーが同じ処理を 2 回することになります。ほかの形式の応答は、最初の値からやり直しになります。
 
 ### イベントの名前と `id` {#server-event}
 

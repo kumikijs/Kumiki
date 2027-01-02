@@ -777,7 +777,9 @@ export function mountCore(
     // The server entered the route of the URL it was asked for, which is not this page's where a
     // `#` follows it, as no browser sends one.
     const route = slotValues.route as ParsedRoute;
-    const isEntered = !routing || routing.href(route) === bootstrap?.trigger.target;
+    const asked = bootstrap?.trigger.target ?? "";
+    const isEntered =
+      !routing || (routing.isAt?.(app.routes, route, asked) ?? routing.href(route) === asked);
     const done = isEntered ? entered : [];
     effects?.resume(done.flatMap((ep) => ep.deferred ?? []));
     const ran = new Set(done.flatMap((ep) => enteredBy(ep) ?? []));

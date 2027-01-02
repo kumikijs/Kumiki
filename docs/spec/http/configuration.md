@@ -147,6 +147,6 @@ app Shop
 - The `in` of the `effect` is `Unit` ([E0201](../errors/types.md#e0201)). It runs at once, whatever its `policy`.
 - While it runs, every other request that fails with the status waits for the same run. So does one that fails later but was sent before the run was over: it is sent again, or ends in its `.err`, without another run.
 - A request is sent again once. When it fails with the status again, its `.err` is raised.
-- A failure of the `effect` itself with the status is raised as its `.err`.
+- A failure of an `effect` that `on-401` or `on-403` names is raised as its `.err`, also with one of these statuses.
 - A request that waits can be [cancelled](../language/effects.md#cancel), and its [`policy`](../language/effects.md#policy) still applies to it.
 - In [server rendering](../runtime/ssr.md#server), the browser sends the request again, and not the server.

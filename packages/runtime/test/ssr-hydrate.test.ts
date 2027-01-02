@@ -188,7 +188,7 @@ describe("hydrate", () => {
     const boot = { effect: "log", args: [{ level: "info", message: "boot", data: {} }] };
     const bootstrap = {
       ...rendered.bootstrapEpisode,
-      deferred: [boot, { effect: "loadUser", args: [{ url: "/api/me" }] }],
+      deferred: [boot, { effect: "loadGone", args: [{ url: "/api/me" }] }],
     };
 
     const { dispose } = hydrate(
@@ -202,7 +202,7 @@ describe("hydrate", () => {
     await vi.waitFor(() => expect(ran).toEqual(["boot", "started"]));
     expect(provider).toHaveBeenCalledTimes(1);
     expect(warnings).toEqual([
-      'kumiki: the server left "loadUser" for this page to run, and it is no effect a server leaves, so it was skipped.',
+      'kumiki: the server left "loadGone" for this page to run, and the app has no such effect, so it was skipped.',
     ]);
   });
 

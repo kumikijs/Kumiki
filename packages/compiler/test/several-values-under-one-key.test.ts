@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { pointedDiagnosticsOf } from "./helpers/diagnostics.ts";
 import { withApp } from "./helpers/programs.ts";
 
-const DEFS = `type Filter = {sort: Text, tags: List(Text), files: List(File)}
+const DEFS = `type Tags = List(Text)
+slot named : Tags = []
+type Filter = {sort: Text, tags: List(Text), files: List(File)}
 slot tags  : List(Text)   = []
 slot from  : Option(Route) = None
 fn one(s: Text) -> Map(Text, Text) = {"sort": s}
@@ -38,6 +40,20 @@ describe("a key with several values", () => {
   it.each(GIVEN)("is sent in a query and in a form: %s", (_, query) => {
     expect(request(`query: ${query}`)).toEqual([]);
     expect(request(`body: Form(${query})`)).toEqual([]);
+  });
+
+  it("is a list by its alias too", () => {
+    expect(request('query: {"tag": named}')).toEqual([]);
+    expect(reducer('emit navigate({path: "/", query: {"tag": named}})')).toEqual([]);
+  });
+
+  it("is read back from a navigation as from a route", () => {
+    const refused = (value: string) =>
+      of(
+        `slot note : Text = ""\ntile App = text(note)\nreducer refused on=navigate.err(_, $to) do= note := ${value}`,
+      );
+    expect(refused('$to.query.get-or("tag", "")')).toEqual([]);
+    expect(refused('$to.query-all.get-or("tag", []).join(",")')).toEqual([]);
   });
 
   it("is sent in a multipart body", () => {

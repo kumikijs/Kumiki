@@ -290,7 +290,7 @@ describe("a log that opens on the bootstrap a page was served", () => {
   });
 
   describe("and on an effect the server left to it", () => {
-    /** `userApp` that keeps the id in the volatile `draft` and logs it, which the page does. */
+    /** `userApp` that holds the id in the volatile `draft` and logs it, which the page does. */
     function loggingApp(): AppShape {
       const app = userApp([
         {
@@ -300,15 +300,15 @@ describe("a log that opens on the bootstrap a page was served", () => {
         },
       ]);
       app.caps.push("log.write");
+      app.slots.draft = { value: ROW.id, volatile: true };
       app.reducers = app.reducers.map((r) =>
         r.name === "userLoaded"
           ? {
               ...r,
-              apply: (_live, { $1 }) => {
-                const { id, name } = $1 as User;
-                const message = `${name} came`;
+              apply: ({ draft: id }, { $1 }) => {
+                const message = `${($1 as User).name} came`;
                 return {
-                  slots: { draft: id },
+                  slots: {},
                   emits: [{ effect: "log", args: [{ level: "info", message, data: { id } }] }],
                 };
               },

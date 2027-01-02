@@ -1,0 +1,4 @@
+{
+  "GET /api/orders": { "json": ["tea", "milk"] },
+  "GET /api/title": { "json": "Your orders" }
+}

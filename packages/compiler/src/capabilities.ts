@@ -71,7 +71,7 @@ export function onlyPageAnswers(cap: string): boolean {
 
 /** Whether a server render leaves `cap` to the page unless it has a provider: a request is all it makes. */
 export function leftToThePage(cap: string): boolean {
-  return !cap.startsWith("http.");
+  return !sendsHttpRequest(cap) && cap !== "http.cancel";
 }
 
 const STREAMED_CAPABILITIES: ReadonlySet<string> = new Set(["socket.connect", "storage.watch"]);

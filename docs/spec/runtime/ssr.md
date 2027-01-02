@@ -70,9 +70,11 @@ Escape what goes into the page. `title` is plain text, and the values in the sna
 |---|---|
 | The effects in [`init`](../language/app.md#init), and the reducers on their results | run. The page is made when all results are there |
 | The reducers on the [`route.enter`](../routing/events.md) of the page, after the effects in `init` have started, and the reducers on their results | run. The page is made when all results are there |
-| An effect with a capability other than `http.*`, without an implementation in `providers`, and the [standard effects](../stdlib/effects.md) | left to the browser, which runs it as it hydrates |
+| An effect with a capability other than those of an [HTTP request](../http/requests.md), without an implementation in `providers`, and the [standard effects](../stdlib/effects.md) | left to the browser, which runs it as it hydrates |
 | An effect whose `out` is a [`Stream`](../http/streams.md) | left to the browser |
 | A `reducer` on `route.enter` that changes a [`volatile`](../language/slots.md#modifiers) `slot`, and those after it | left to the browser |
+| An effect with a `reducer` that puts its `.ok` in a `volatile` `slot` | left to the browser |
+| An effect whose failure makes a `reducer` change a `volatile` `slot` | left to the browser, which runs it again |
 | An HTTP request that fails with a status whose [`effect` renews the sign-in](../http/configuration.md#renew) | left to the browser, which sends it again |
 | [`app.start`](../lifecycle/events.md#app), [`timer`](../lifecycle/events.md#timer), [`tile.mount`](../lifecycle/events.md#tile) | run only in the browser |
 
@@ -80,6 +82,7 @@ Escape what goes into the page. `title` is plain text, and the values in the sna
 - A move to another route, with `navigate` or `navigate-replace`, is left to the browser. The reducers on `route.enter` that come after it do not run.
 - An HTTP request needs the name of a server: in its URL, in [`base-url`](../http/configuration.md#base-url) or in `origin`. Without one it fails with `.err`.
 - A request from the server has no cookie of the visitor. To send one, give an implementation in `providers`, made for each request.
+- The page does not get the value of a `volatile` `slot`, so only the browser can fill one.
 - A request that is left to the browser is [running](../language/effects.md#running) in the page that the server makes.
 - Each value given to an effect that is left to the browser is sent to the page. When no `reducer` reads a part of it, it is the warning [W0231](../errors/effects.md#w0231).
 

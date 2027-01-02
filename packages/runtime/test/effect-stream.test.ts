@@ -1,4 +1,4 @@
-import type { CapabilityProvider, EffectSpec, EpisodeLogger } from "@kumikijs/runtime";
+import type { AppShape, CapabilityProvider, EffectSpec, EpisodeLogger } from "@kumikijs/runtime";
 import { createEpisodeLogger, mount } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { type Answered, mountAnswered } from "./helpers/answered-app.ts";
@@ -19,8 +19,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const streaming = (more: Partial<EffectSpec> = {}, logger?: EpisodeLogger): Answered =>
-  mountAnswered("http.get", { stream: true, ...more }, logger);
+const streaming = (
+  more: Partial<EffectSpec> = {},
+  logger?: EpisodeLogger,
+  slots?: AppShape["slots"],
+): Answered => mountAnswered("http.get", { stream: true, ...more }, logger, slots);
 
 const done = { kind: "ok", value: null } as const;
 const lost = { kind: "err", value: { message: "lost" } } as const;
@@ -146,6 +149,15 @@ describe("the episodes of a stream", () => {
       { kind: "effect.item", target: "work", payload: { $1: "Hel", $2: "a" } },
       { kind: "effect.ok", target: "work", payload: { $1: null, $2: "a" } },
     ]);
+  });
+
+  it("hide in the input a text that a volatile slot holds", async () => {
+    const logger = createEpisodeLogger();
+    const app = streaming({}, logger, { token: { value: "t-1", volatile: true } });
+    app.work("t-1");
+    app.requests[0]?.item("Hel");
+    await app.pass(0);
+    expect(payloads(logger).slice(1)).toMatchObject([{ payload: { $1: "Hel", $2: "[volatile]" } }]);
   });
 
   it("does not hold back the one that emitted it", () => {

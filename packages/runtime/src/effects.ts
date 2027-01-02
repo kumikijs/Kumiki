@@ -36,7 +36,7 @@ import {
   valueEqual,
 } from "./core.ts";
 import type { SkipReason } from "./episode.ts";
-import { needsThePage, STANDARD_EFFECTS, standardProvider } from "./standard-effects.ts";
+import { STANDARD_EFFECTS, standardProvider } from "./standard-effects.ts";
 
 /** The effects of a mounted app: what its reducers and its `init` emit, run, and their results handed back. */
 export function startEffects(host: EffectHost): EffectRuns {
@@ -163,15 +163,11 @@ export function startEffects(host: EffectHost): EffectRuns {
     resume(deferred) {
       for (const emit of deferred) {
         const { effect } = emit;
-        const eff = own(app.effects, effect);
-        const cap = eff?.cap ?? "";
-        const refused = eff?.httpError === true && app.http?.renewal !== undefined;
-        const left = eff?.stream === true || needsThePage(cap) || cap === "http.cancel" || refused;
-        if (STANDARD_EFFECTS.has(effect) || left) {
+        if (STANDARD_EFFECTS.has(effect) || own(app.effects, effect)) {
           dispatchInitEntry(emit);
         } else {
           console.warn(
-            `kumiki: the server left "${effect}" for this page to run, and it is no effect a server leaves, so it was skipped.`,
+            `kumiki: the server left "${effect}" for this page to run, and the app has no such effect, so it was skipped.`,
           );
         }
       }
@@ -1004,8 +1000,9 @@ export async function runEffect(
 function wholeHttpError(failed: EffectResult & { kind: "err" }): EffectResult {
   const { value } = failed;
   if (value === null || typeof value !== "object") return failed;
-  const { headers = {} } = value as { headers?: Record<string, string> };
-  const named = headersUnderSmallNames(Object.entries(headers));
+  const { headers } = value as { headers?: unknown };
+  const given = headers !== null && typeof headers === "object" ? headers : {};
+  const named = headersUnderSmallNames(Object.entries(given));
   return { ...failed, value: { ...NO_RESPONSE, ...value, headers: named } };
 }
 

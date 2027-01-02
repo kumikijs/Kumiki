@@ -409,6 +409,25 @@ function takeRecorded<E extends Pick<RecordedEmit, "input" | "spent">>(
   return match;
 }
 
+/**
+ * Tells the emits that the server left to the page, one at a time, `logged` being those it ran: by
+ * what they gave the effect, or any emit of an effect that it ran for none.
+ */
+function emitsLeft(
+  ep: EpisodeLogEntry,
+  logged: ReadonlyMap<string, unknown>,
+): (effect: string, input: unknown) => boolean {
+  const left = new Map<string, Pick<RecordedEmit, "input" | "spent">[]>();
+  for (const { effect, args } of ep.deferred ?? []) {
+    const ofEffect = left.get(effect) ?? [];
+    left.set(effect, ofEffect);
+    ofEffect.push({ ...(args ? { input: { value: asLogged(args[0]) } } : {}), spent: false });
+  }
+  return (effect, input) =>
+    takeRecorded(left.get(effect), input) !== undefined ||
+    (left.has(effect) && !logged.has(effect));
+}
+
 /** An emit the log has an `effect-skip` for. */
 type RecordedSkip = Pick<RecordedEmit, "input" | "spent"> & { reason: SkipReason };
 
@@ -800,6 +819,7 @@ export function executeEpisode(
     const list = logged.get(entryIn.result.effect) ?? [];
     for (const e of list.slice(0, pastResults(list, entryIn.result.nth + 1))) e.spent = true;
   }
+  const isLeft = emitsLeft(ep, logged);
   // Emits a `from-log` mock answers with nothing, as the run's policy did, when the log recorded
   // no emit of their input left.
   const takeDropped = droppedEmits(app, ep);
@@ -966,11 +986,10 @@ export function executeEpisode(
     for (const eEmit of res.emits ?? []) {
       // The page dispatched it once it hydrated, so its result opens an episode of its own.
       const { effect } = eEmit;
-      const cancels = own(app.effects, effect)?.cap === "http.cancel";
-      const deferred = ep.deferred?.some(
-        (d) => d.effect === effect && (!cancels || d.args?.[0] === eEmit.args?.[0]),
-      );
-      if (deferred || (ep.trigger.kind === "ssr.hydrate" && leftToThePage(app.effects, effect))) {
+      if (
+        isLeft(effect, eEmit.args?.[0]) ||
+        (ep.trigger.kind === "ssr.hydrate" && leftToThePage(app.effects, effect))
+      ) {
         continue;
       }
       const refusal = refusalOf(app, eEmit.effect);

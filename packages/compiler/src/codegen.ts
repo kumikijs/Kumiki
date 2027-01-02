@@ -133,6 +133,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     readsJson: false,
     refinements,
     decoders: decoders({ types }, refinements, (e) => jsOfExpr(e, makeEvalCtx(ctx, []))),
+    heldDecoders: new Set(),
     encoders: encoders({ types }),
     usedReaders: new Map(),
     showShapes: showShapes(),
@@ -255,6 +256,9 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
   lines.push("  reducers: _reducers,");
   lines.push("  effects: _effects,");
   lines.push(`  init: [${app.init.map((e) => emitFromInitExpr(e, ctx)).join(", ")}],`);
+  if (ctx.heldDecoders.size > 0) {
+    lines.push(`  decoders: { ${[...ctx.heldDecoders].join(", ")} },`);
+  }
   lines.push("  routes: _routes,");
   lines.push("  live: _live,");
   lines.push("  themes: _themes,");

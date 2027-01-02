@@ -85,6 +85,19 @@ describe("an input a server render serves with what no one reads", () => {
     expect(unreadOf({ effect })).toEqual([]);
   });
 
+  it.each([
+    ["answer", "$user.name", [["$1.token"]]],
+    ["input", "$sent.name", [["$1.token"]]],
+  ])("is one on a request whose reducer puts the %s in a volatile slot", (_, value, unread) => {
+    const effect =
+      "cap=http.post in=User out=Result(User, HttpError) " +
+      'map-request={url: "/hello", body: Json({name: $1.name}), decode: Decoder.Json(User)}';
+    const defs = (modifier: string) => `slot kept : Text ${modifier}= ""
+reducer greeted on=hello.ok($user, $sent) do= kept := ${value}`;
+    expect(unreadOf({ effect, defs: defs("volatile ") })).toEqual(unread);
+    expect(unreadOf({ effect, defs: defs("") })).toEqual([]);
+  });
+
   it("is none without a map-request, where the input is the request", () => {
     const effect = "cap=notification.show in={kind: Text, text: Text} out=Unit";
     expect(unreadOf({ effect, init: 'hello({kind: "info", text: "Hi"})' })).toEqual([]);

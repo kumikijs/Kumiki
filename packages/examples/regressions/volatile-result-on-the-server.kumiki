@@ -1,0 +1,39 @@
+# A page that puts what it loads into `volatile` slots, rendered on a server.
+#
+# A page is not sent what a `volatile` slot holds. So `renderToString` leaves the request whose
+# answer goes into one to the page, and the page shows that it is loading. A request that only a
+# failure puts there is sent by the server, and sent again by the page when it fails.
+#
+# The scenario drives a mount. An integration test in `packages/tests` pins the page that a server
+# rendered.
+
+slot entered : Int        = 0
+slot orders  : List(Text) volatile = []
+slot title   : Text       = "-"
+slot problem : Text       volatile = "none"
+
+effect load-orders cap=http.get in=Unit out=Result(List(Text), HttpError)
+                   map-request={url: "/api/orders", decode: Decoder.Json(List(Text))}
+effect load-title  cap=http.get in=Unit out=Result(Text, HttpError)
+                   map-request={url: "/api/title", decode: Decoder.Json(Text)}
+
+reducer enter on=route.enter("/") do=
+    entered := entered + 1
+    emit load-orders()
+    emit load-title()
+
+reducer orders-loaded on=load-orders.ok($orders, _) do= orders := $orders
+reducer orders-lost   on=load-orders.err($e, _)     do= problem := $e.message
+reducer title-loaded  on=load-title.ok($title, _)   do= title := $title
+reducer title-lost    on=load-title.err($e, _)      do= problem := $e.message
+
+tile Home = page(
+    heading(title),
+    text("entered " + entered.show),
+    text(if load-orders.running then "loading" else "orders " + orders.join(", ")),
+    text("problem " + problem))
+
+app VolatileResultOnTheServer
+    caps   = [http.get]
+    routes = {"/" -> Home}
+    init   = []

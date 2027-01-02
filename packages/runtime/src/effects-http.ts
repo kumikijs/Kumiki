@@ -85,8 +85,8 @@ export type Reading = {
     responded: Responded,
     begun: () => void,
   ): Promise<EffectResult>;
-  /** Whether another attempt may take up a body that was lost on the way. */
-  resumes?: boolean;
+  /** Whether another attempt may take up the body of `responded` that was lost on the way. */
+  resumes?(responded: Responded): boolean;
   cache?: RequestCache;
 };
 
@@ -212,12 +212,12 @@ export async function sendRequest(
   } catch (e) {
     // A response that arrived keeps its status, so a 2xx whose body read failed is not retried:
     // the server already took the request.
-    const headers = res && headersOf(res);
+    const responded = res && { status: res.status, headers: headersOf(res) };
     return (
       stopped() ?? {
         kind: "err",
-        value: httpError(res?.status ?? 0, String(e), undefined, headers),
-        ...(reading.resumes ? { final: false } : {}),
+        value: httpError(responded?.status ?? 0, String(e), undefined, responded?.headers),
+        ...(responded && reading.resumes?.(responded) ? { final: false } : {}),
       }
     );
   } finally {

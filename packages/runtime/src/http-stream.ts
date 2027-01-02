@@ -40,8 +40,8 @@ export function httpStream(
       decoder: named ?? request.decode,
       accept: (decode) => accepted(decode, named !== undefined),
       cache: "no-store",
-      // Any other method asks the server for the work again from its start.
-      resumes: method === "GET",
+      // Any other method asks the server for the work again, and any other body begins anew.
+      resumes: (responded) => method === "GET" && isEventStream(responded),
       async read(decode, { body }, responded, begun) {
         begun();
         const ended: EffectResult = { kind: "ok", value: null };

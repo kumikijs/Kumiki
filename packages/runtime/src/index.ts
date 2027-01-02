@@ -289,7 +289,7 @@ export function hydrate(
   rendered: Rendered,
   options: MountOptions = {},
 ): MountHandle {
-  return mount(app, target, hydratedWith(rendered, options));
+  return mount(app, target, hydratedWith(app, rendered, options));
 }
 
 export function defineKumikiElement(

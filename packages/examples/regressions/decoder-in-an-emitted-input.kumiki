@@ -1,0 +1,29 @@
+# An effect whose input is its request, so that the `emit` names the decoder.
+#
+# A render on a server leaves `read` to the page, with its input. The page then checks what the
+# storage holds as `Note`, as it does where the page itself emits it: a stored value of another
+# form fails.
+#
+# The scenario drives a mount. An integration test in `packages/tests` pins the page that a server
+# rendered.
+
+type Note = {title: Text, count: Int}
+
+slot note : Text = "nothing read"
+
+effect read cap=storage.read
+            in={key: Text, decode: Decoder}
+            out=Result(Option(Note), Text)
+
+reducer found on=read.ok($note, _) do=
+    note := match $note with
+        | Some(n) -> n.title + " " + n.count.show
+        | None    -> "none stored"
+reducer lost  on=read.err($why, _) do= note := $why
+
+tile Home = page(text(note))
+
+app DecoderInAnEmittedInput
+    caps   = [storage.read]
+    routes = {"/" -> Home}
+    init   = [read({key: "note", decode: Decoder.Json(Note)})]

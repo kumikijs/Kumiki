@@ -41,6 +41,8 @@ export type GenCtx = {
   readsJson: boolean;
   refinements: NestedRefinements;
   decoders: Decoders;
+  /** The checks that the program computes outside a `map-request` (filled during generation). */
+  heldDecoders: Set<string>;
   encoders: Encoders;
   /** What the bound inputs read their text with, by the names it is declared under. */
   usedReaders: Map<string, string>;
@@ -77,6 +79,8 @@ export type EvalCtx = {
   written?: WrittenPlaces;
   /** In `app.init`, whose arguments are computed as the app is made, with nothing running yet. */
   beforeStart?: boolean;
+  /** In a `map-request`, whose value goes to a capability where it is computed. */
+  ofRequest?: true;
   /** In a tile, the number of what each name in scope stands for. */
   standsFor?: ReadonlyMap<string, number>;
 };
@@ -124,6 +128,7 @@ export function childCtx(ctx: EvalCtx): EvalCtx {
   if (ctx.written) child.written = ctx.written;
   if (ctx.standsFor) child.standsFor = ctx.standsFor;
   if (ctx.beforeStart) child.beforeStart = true;
+  if (ctx.ofRequest) child.ofRequest = true;
   return child;
 }
 

@@ -13,7 +13,7 @@ import {
   sendsHttpRequest,
 } from "../capabilities.ts";
 import { ANSWER_EVENT, isAnswerEvent, isStatusEvent } from "../handed-over.ts";
-import { appType, primType, refType } from "../stdlib-types.ts";
+import { appType, KEYED_TEXTS, primType, ROUTE_TYPE, refType } from "../stdlib-types.ts";
 import type { EventEffect } from "../test-sections.ts";
 import { type UnkeyedPart, unkeyedPart } from "../unkeyed-part.ts";
 import { checkAnswerType, refusesAnswerForm } from "./answer-type.ts";
@@ -77,13 +77,21 @@ function builtinPayloadType(effect: string, outcome: EffectOutcome): TypeExpr | 
 const okTypeOf = (answer: DeclaredAnswer): TypeExpr =>
   answer.streams ? primType("Unit") : answer.gives;
 
-/** The input of a standard effect as a bind reads it: a field that names a reducer holds its name. */
+const ROUTE_QUERY_FIELDS = ROUTE_TYPE.fields.filter(
+  ({ name }) => name === "query" || name === "query-all",
+);
+
+/**
+ * The input of a standard effect as a bind reads it: a field that names a reducer holds its name,
+ * and a query, in which a key takes one value or several, is the two fields a `Route` has for its own.
+ */
 function builtinInputRead(effect: string): TypeExpr | null {
   const inType = BUILTIN_EFFECTS.get(effect)?.inType;
   if (inType?.kind !== "TypeRecord") return inType ?? null;
-  const fields = inType.fields.map((f) =>
-    f.type === REDUCER_REF ? { ...f, type: primType("Text") } : f,
-  );
+  const fields = inType.fields.flatMap((f) => {
+    if (f.type === REDUCER_REF) return [{ ...f, type: primType("Text") }];
+    return f.type === KEYED_TEXTS ? ROUTE_QUERY_FIELDS : [f];
+  });
   return { ...inType, fields };
 }
 

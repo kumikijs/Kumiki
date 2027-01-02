@@ -634,6 +634,7 @@ export const routing: RoutingImpl = {
   matchPattern,
   findRedirect,
   href,
+  isAt: (routes, route, path) => href(route) === href(parseLocation(routes, splitPath(path))),
   jump,
   installNavEffects,
 };

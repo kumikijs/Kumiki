@@ -467,6 +467,8 @@ export type RoutingImpl = {
   findRedirect(routes: AppShape["routes"], loc: LocationLike): string | null;
   /** The URL a parsed route was read from: its path, query and hash. */
   href(route: ParsedRoute): string;
+  /** Whether `path` leads to `route`, whichever way its query is written. Left out, as `href` writes it. */
+  isAt?(routes: AppShape["routes"], route: ParsedRoute, path: string): boolean;
   /** For an in-page jump, what brings the hash's element into view once the page has rendered; `undefined` for any other move. */
   jump(from: ParsedRoute, to: ParsedRoute, root: Node): (() => void) | undefined;
   /** Register navigate / navigate-replace / navigate-back / scroll-to on `app.effects`. */
@@ -861,6 +863,8 @@ export type AppShape = {
   reducers: ReducerSpec[];
   effects: Record<string, EffectSpec>;
   init: InitEntry[];
+  /** The checks that a program hands an effect in its input, by name. */
+  decoders?: Readonly<Record<string, unknown>>;
   routes?: Array<RouteEntry | RedirectEntry>;
   http?: {
     baseUrl?: string;

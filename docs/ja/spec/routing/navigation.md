@@ -68,6 +68,8 @@ app Search
 
 今のページのクエリを引き継ぐには、`query: route.query-all` と書きます。
 
+結果を受け取る `reducer` は、行き先のクエリを [`route`](./routes.md#route) と同じ形で読みます。`on=navigate.err(_, $target)` では、`$target.query` がキーごとに 1 つの `Text`、`$target.query-all` がすべての値です。
+
 別のサイトへの移動は、`external: true` のときだけ行います。指定が無いときは移動せず、`.err` になります。
 
 ::: warning

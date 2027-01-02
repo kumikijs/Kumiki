@@ -4,7 +4,8 @@
 # to store, and its `.err` hands over a record with the failure's `message`. The
 # second bind of either is the input it was emitted with, and holds each field
 # its `in=` declares: a field the `emit` left out is there with its default, so
-# `quick` is told the toast had no `duration` of its own.
+# `quick` is told the toast had no `duration` of its own. The query of a target has the two fields
+# that `route` has: `query` with one text for each key, and `query-all` with all of them.
 
 slot last : Text = "no toast yet"
 slot stay : Text = "-"
@@ -13,6 +14,8 @@ slot note : Text = "-"
 reducer quick   on=ui.click(QuickBtn) do= emit toast({kind: "info", text: "Saved"})
 reducer slow    on=ui.click(SlowBtn)  do= emit toast({kind: "info", text: "Read me", duration: Some(Duration.s(9))})
 reducer leave   on=ui.click(LeaveBtn) do= emit navigate({path: "https://example.com/"})
+reducer search  on=ui.click(SearchBtn) do=
+    emit navigate-replace({path: "https://example.com/", query: {"q": "tea", "tag": ["a", "b"]}})
 
 reducer shown   on=toast.ok(_, $sent) do=
     last := $sent.text
@@ -21,17 +24,21 @@ reducer shown   on=toast.ok(_, $sent) do=
         | Some(d) -> d.show
 reducer refused on=navigate.err($e, $to) do=
     note := $to.path + (if $to.external then " (external) " else " ") + $e.message
+reducer unfound on=navigate-replace.err(_, $to) do=
+    note := $to.query.get-or("q", "") + " " + $to.query.get-or("tag", "")
+        + " of " + $to.query-all.get-or("tag", []).join(",")
 
 tile QuickBtn = button(text="Save") {id: "quick"}
 tile SlowBtn  = button(text="Tell me more") {id: "slow"}
 tile LeaveBtn = button(text="Leave") {id: "leave"}
-tile App = column(row(QuickBtn, SlowBtn, LeaveBtn) {gap: "sm"},
+tile SearchBtn = button(text="Search") {id: "search"}
+tile App = column(row(QuickBtn, SlowBtn, LeaveBtn, SearchBtn) {gap: "sm"},
                   text("last: " + last),
                   text("stays: " + stay),
                   text("refused: " + note)) {pad: "lg", gap: "md"}
 
 app StandardEffectBinds
-    caps   = [notification.show, nav.push]
+    caps   = [notification.show, nav.push, nav.replace]
     routes = {"/" -> App}
     init   = []
 
