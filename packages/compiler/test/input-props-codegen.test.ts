@@ -35,21 +35,22 @@ describe("a required radio in no group is reported, as no browser asks for it", 
       .map((d) => [d.kind, d.severity, d.message]);
 
   it.each([
-    [`radio(bind=v, value="a", required=true)`],
-    [`radio(bind=v, value="a") {required: true}`],
+    [`radio(selected=true, value="a", required=true)`],
+    [`radio(selected=true, value="a") {required: true}`],
     [`radio(selected=true, value="a", required=(v == ""))`],
   ])("warns W0226 on %s", (tile) => {
     expect(warned(tile)).toEqual([
       [
         "required-radio-without-group",
         "warning",
-        expect.stringContaining(`"required" on radio() is not enforced without group=`),
+        expect.stringContaining(`"required" on radio() is not enforced without group= or bind=`),
       ],
     ]);
   });
 
   it.each([
     ["in a group", `radio(group="g", bind=v, value="a", required=true)`],
+    ["bound, as the radios of one bind are a group", `radio(bind=v, value="a", required=true)`],
     ["in a group written in the block", `radio(bind=v, value="a", required=true) {group: "g"}`],
     ["in a group spelt name", `radio(name="g", bind=v, value="a", required=true)`],
     ["that is not required", `radio(bind=v, value="a", required=false)`],
@@ -58,7 +59,7 @@ describe("a required radio in no group is reported, as no browser asks for it", 
   });
 
   it("says nothing of an expected radio, which may leave its group out", () => {
-    const test = `test drawn = tile-test App given={slots: {}} expect = radio(bind=v, value="a", required=true)`;
+    const test = `test drawn = tile-test App given={slots: {}} expect = radio(value="a", required=true)`;
     expect(warned(`radio(group="g", bind=v, value="a", required=true)`, test)).toEqual([]);
   });
 });

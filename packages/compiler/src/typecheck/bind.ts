@@ -306,8 +306,8 @@ export function checkSecondSpelling(
 }
 
 /**
- * Warns (W0226) on `required` on a radio in no group. A browser asks a group for its choice, and
- * a radio with no `name` is in none, whatever it binds.
+ * Warns (W0226) on `required` on a radio in no group. A browser asks a group for its choice, which
+ * the radios with one `group`, or else with one `bind`, are to it.
  */
 export function checkRequiredRadio(
   t: TileExpr & { kind: "TileCall" },
@@ -318,13 +318,13 @@ export function checkRequiredRadio(
   if (t.name !== "radio" || ctx.expectedTree) return;
   const required = propOf(t, "required", ctx)?.value;
   if (required === undefined || (required.kind === "Bool" && !required.value)) return;
-  if (propOf(t, "group", ctx) !== undefined || propOf(t, "name", ctx) !== undefined) return;
+  if (["group", "name", "bind"].some((prop) => propOf(t, prop, ctx) !== undefined)) return;
   for (const pos of writtenAt(t, "required", propBlock(t, ctx))) {
     errors.push({
       code: "W0226",
       kind: "required-radio-without-group",
       severity: "warning",
-      message: `"required" on radio() is not enforced without group= — the browser asks a group for its choice, and this radio is in none. Give every radio of the set the same group=`,
+      message: `"required" on radio() is not enforced without group= or bind= — the browser asks a group for its choice, and this radio is in none. Give every radio of the set the same group=`,
       pos,
     });
   }

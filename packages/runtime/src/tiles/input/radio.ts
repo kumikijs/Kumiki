@@ -1,5 +1,5 @@
 import type { TilePatcher, TileProps, TileRenderer } from "../../core.ts";
-import { pageState, wrapControl } from "../../core.ts";
+import { bindLabel, getRenderingView, pageState, wrapControl } from "../../core.ts";
 import {
   applyControlState,
   bindDataset,
@@ -16,6 +16,7 @@ import {
   valueKey,
   writeBind,
 } from "./_shared.ts";
+import { isSetName, setNameOf } from "./radio-set-name.ts";
 
 const RADIO_VALUE = /* @__PURE__ */ pageState(
   "radioValue",
@@ -56,12 +57,51 @@ function radiosBeside(inp: HTMLInputElement): HTMLInputElement[] {
   );
 }
 
+const VIEWS = /* @__PURE__ */ pageState("radioViews", () => ({
+  count: 0,
+  numbers: new WeakMap<Element, number>(),
+  /** The documents and shadow roots whose forms leave those names out of what they send. */
+  trees: new WeakSet<Node>(),
+}));
+
+/** Tells `view` from every other on the page, which may bind a place of the same name. */
+function numberOf(view: Element): number {
+  const number = VIEWS.numbers.get(view) ?? ++VIEWS.count;
+  VIEWS.numbers.set(view, number);
+  return number;
+}
+
+function leaveOutOfForms(view: Element): void {
+  // The form may be one of the page around the app, which the browser sends itself.
+  for (const tree of [view.ownerDocument, view.getRootNode()]) {
+    if (VIEWS.trees.has(tree)) continue;
+    VIEWS.trees.add(tree);
+    tree.addEventListener("formdata", (e) => {
+      const { formData } = e as FormDataEvent;
+      for (const name of [...formData.keys()]) if (isSetName(name)) formData.delete(name);
+    });
+  }
+}
+
+/**
+ * The name that makes a radio one of a set to the browser: its `group`, or one for the place it is
+ * bound to. Radios in a set are one Tab stop, which the arrow keys move in.
+ */
+function setName(node: Parameters<TileRenderer<"radio">>[0]): string | undefined {
+  if (node.group) return String(node.group);
+  const view = getRenderingView();
+  if (node.bind === undefined || !view) return undefined;
+  leaveOutOfForms(view);
+  return setNameOf(bindLabel(node.bind, node.bindPath), `${numberOf(view)}:`);
+}
+
 export const radioTile: TileRenderer<"radio"> = (node) => {
   const wrap = document.createElement("label");
   wrap.dataset.kumikiTile = "radio";
   const inp = document.createElement("input");
   inp.type = "radio";
-  if (node.group) inp.name = String(node.group);
+  const name = setName(node);
+  if (name) inp.name = name;
   inp.checked = !!node.selected;
   wrapControl(wrap, inp);
   syncBoxLabel(wrap, node.props);
@@ -91,7 +131,7 @@ export const radioPatcher: TilePatcher<"radio"> = (el, oldNode, newNode) => {
   const wrap = el as HTMLLabelElement;
   const inp = wrap.firstElementChild as HTMLInputElement | null;
   if (inp) {
-    setStringAttr(inp, "name", newNode.group ? String(newNode.group) : undefined);
+    setStringAttr(inp, "name", setName(newNode));
     if (oldNode.selected !== undefined || newNode.selected !== undefined) {
       inp.checked = !!newNode.selected;
     }
