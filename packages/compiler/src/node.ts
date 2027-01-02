@@ -99,7 +99,13 @@ function isProjectRoot(dir: string): boolean {
   return existsSync(join(dir, "package.json"));
 }
 
+/** Whether `dir` is one where each user of the machine keeps files of their own, as `/tmp` is. */
+const isShared = (dir: string): boolean =>
+  ((statSync(dir, { throwIfNoEntry: false })?.mode ?? 0) & 0o1000) !== 0;
+
+/** Whether `dir` is within a project, which none is that reaches it through a shared directory. */
 function isInProject(dir: string): boolean {
+  if (isShared(dir)) return false;
   const parent = dirname(dir);
   return isProjectRoot(dir) || (parent !== dir && isInProject(parent));
 }
