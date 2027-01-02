@@ -12,7 +12,7 @@ All examples have parsing, type checking, and build verified in CI (→ [package
 
 One feature per file (or per directory, where the feature is a program in several files). It shows each element of the language with a minimal app focused on just that. A catalog for instantly answering "how do I write this syntax again?".
 
-Each file name starts with a number of its own, which is the order the [playground](../../docs/guide/playground.md) lists them in. [`features/README.md`](./features/README.md) is a curated tour grouped by topic.
+Each file name starts with a number of its own, which is the order the [playground](../../docs/guide/playground.md) lists them in. [`features/README.md`](./features/README.md) says what each one explains, topic by topic.
 
 ### `regressions/` — reproductions of bugs
 

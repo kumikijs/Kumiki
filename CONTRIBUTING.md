@@ -8,7 +8,7 @@ The goal of this repository is that "**looking at it resolves your question**". 
 
 - **When a question comes in** → add the relevant minimal example to `packages/examples/features/` (if it doesn't exist).
 - **When a bug report comes in** → add a minimal reproduction to `packages/examples/regressions/` with a scenario that pins the behavior, add a regression test to the package that owns the bug (`packages/<pkg>/test/`; `packages/tests/` only when it needs several packages together), and then fix it.
-- **When you add a new feature** → update `docs/spec/` and add a working example to `packages/examples/features/`.
+- **When you add a new feature** → update `docs/spec/`, and show it in the example of `packages/examples/features/` it belongs to, or in a new one.
 
 The spec (`docs/spec/`) is authoritative, and the implementation (`packages/`) follows it. When you find a discrepancy, record the design decision of which to fix in the PR description.
 
