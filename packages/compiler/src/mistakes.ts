@@ -342,6 +342,13 @@ const MISTAKES: readonly ((s: Stop) => Mistake)[] = [
       ? `A call alone is no statement: an effect is emitted with \`emit ${place}(…)\``
       : undefined;
   },
+  (s) => {
+    if (!s.is(0, ":=") || !s.isIn("reducer") || !s.follows("match")) return undefined;
+    return (
+      "An arm of a `match` that is a value is a value, with no `:=`. Put that `match` in " +
+      "parentheses, `(match … with …)`, for the arms after it to be the outer one's"
+    );
+  },
   (s) =>
     s.is(0, ",") && s.isIn("reducer") && s.enclosing() === undefined
       ? "Statements are separated by a new line or `;`, not by `,`"

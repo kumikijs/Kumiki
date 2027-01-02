@@ -370,6 +370,12 @@ const FORMS: readonly [kind: string, rows: readonly Row[]][] = [
         "reducer go on=ui.click(Btn) do= if agree then n := 1",
       ],
       [
+        "an outer arm after a `match` that is a value",
+        "reducer go on=ui.click(Btn) do= match tasks.head with\n  | Some(t) -> n := match t.title.parse-int with | Some(i) -> i | None -> 0\n  | None -> n ▸:= 9",
+        "E0000 An arm of a `match` that is a value is a value, with no `:=`. Put that `match` in parentheses, `(match … with …)`, for the arms after it to be the outer one's",
+        "reducer go on=ui.click(Btn) do= match tasks.head with\n  | Some(t) -> n := (match t.title.parse-int with | Some(i) -> i | None -> 0)\n  | None -> n := 9",
+      ],
+      [
         "`match` without `with`",
         "reducer go on=ui.click(Btn) do= match tasks.head\n  ▸| Some(_) -> n := 2\n  | None -> ()",
         "E0000 A `match` has `with` after its value, and a `|` before each pattern: `match … with | Some(x) -> … | None -> …`",

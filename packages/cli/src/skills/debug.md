@@ -48,6 +48,8 @@ kumiki fix app.kumiki --apply  # apply them
 - **names**: the closest existing name for an undefined effect, reducer, tile, type, variant,
   slot, fn, timer, theme, motion, capability, qualifier, field or method — and the name here for one of
   another language (`.toUpperCase()`, `String`, `div`);
+- **an arm that an inner `match` took** (`E0208`, `E0209`): puts that `match` in `( )` or `{ }`, for
+  the arm to be the outer one's;
 - **a missing capability** (`E0301`): adds it to `app.caps`;
 - **a section of a test's `given` / `expect`** (`E0714`): renames the key to the one close section;
 - **a `for` over a `Map` / `Set`** (`E0218`): appends `.keys` / `.to-list`;
@@ -65,6 +67,8 @@ repair. Read what it writes: it is a start for you to fill in, not an answer.
 - `kumiki fix app.kumiki W0232 --apply`: the arms a tile or statement `match` leaves out, each as
   `| Failed(_) -> ()`, which shows or does nothing. Add a variant to a union, then run it to get an
   arm to fill in at every `match` on that union.
+- `kumiki fix app.kumiki W0219 --apply`: the brackets that close off an inner `match`, which
+  otherwise takes the arm written for the outer one.
 - `kumiki fix app.kumiki W0236 --apply`: the `decode: Decoder.Json(T)` an HTTP request has none of,
   `T` being what `out=` declares. Without it the answer is taken for a `T` whatever the server sent.
 

@@ -32,6 +32,7 @@ import {
   addFirstArms,
   addLastField,
   appendAppCap,
+  closeOffMatch,
   identifierAt,
   isNameAt,
   removeContentArg,
@@ -166,6 +167,18 @@ const undefinedName: Planner = (err, store) =>
       : err.didYouMean !== undefined
         ? suggestedName("no-close-name-suggestion")
         : undefinedValue)(err, store);
+
+/** Closes off the match that took the arm at `pos` from one around it. */
+const closedOff: Planner = ({ openMatch, pos }) => {
+  if (openMatch === undefined || openMatch.form === "tile") return { reason: "match-of-tiles" };
+  const { pos: start, form } = openMatch;
+  const brackets = form === "statement" ? "braces" : "parentheses";
+  return {
+    description: `put the match at ${placeOf(start)} in ${brackets}, before the arm at ${placeOf(pos)}`,
+    apply: (text) => closeOffMatch(text, { pos: start, form }, pos),
+    anchor: { kind: "span", pos },
+  };
+};
 
 function variantTag(prefix: string): Planner {
   return nameRepair({
@@ -302,7 +315,17 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
     }),
   ],
   ["E0216", variantTag("e0216-")],
-  ["E0209", variantTag("e0209-")],
+  [
+    "E0208",
+    (err, store) =>
+      err.openMatch === undefined
+        ? { reason: "e0208-pattern-of-another-type" }
+        : closedOff(err, store),
+  ],
+  [
+    "E0209",
+    (err, store) => (err.openMatch === undefined ? variantTag("e0209-") : closedOff)(err, store),
+  ],
   [
     "E0301",
     (err, store) => {
@@ -400,6 +423,7 @@ export const PLANNED_CODES: readonly string[] = [...PLANNERS.keys()];
  * it is written, and what the repair writes is for the author to fill in or to agree to.
  */
 const ADVISORY_PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
+  ["W0219", closedOff],
   [
     "W0232",
     ({ missingArms, pos }) =>

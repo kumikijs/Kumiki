@@ -125,15 +125,7 @@ import {
   unionAsTagReceiver,
 } from "./members.ts";
 import { laterDeclaration } from "./nested-scopes.ts";
-import {
-  armScope,
-  checkArmsAfterNestedMatch,
-  checkMatchCovers,
-  checkMatchedType,
-  checkPatternAgainstType,
-  checkPatternBinds,
-  matchedType,
-} from "./patterns.ts";
+import { armPatterns, armScope, checkMatchedType, matchedType } from "./patterns.ts";
 import { routeInAppInitMessage } from "./route-chain.ts";
 import { isSetBesideList, readSetLiterals } from "./set-beside-list.ts";
 import { checkStepReceiver } from "./step-receiver.ts";
@@ -734,21 +726,15 @@ function checkBranches(
     case "MatchExpr": {
       checkExpr(e.scrutinee, sym, errors, ctx);
       const scrutType = checkMatchedType(e, sym, errors, ctx);
-      let patternsFit = true;
+      const patterns = armPatterns(e, scrutType, sym, errors);
       const answers: Part[] = [];
       checkArms(e.arms, ctx, (arm, inner) => {
-        checkPatternBinds(arm.pattern, errors);
-        const before = errors.length;
-        checkPatternAgainstType(arm.pattern, scrutType, sym, errors, inner);
-        if (errors.length > before) patternsFit = false;
+        patterns.check(arm.pattern, inner);
         checkBranch(arm.body, inner);
         answers.push(...partsOf([arm.body], sym, inner));
       });
       checkJoined(e, "arm", answers, sym, errors);
-      if (patternsFit) {
-        checkMatchCovers(e, scrutType, sym, errors);
-        checkArmsAfterNestedMatch(e, "value", scrutType, sym, errors);
-      }
+      patterns.finish();
       return;
     }
     case "IfExpr":

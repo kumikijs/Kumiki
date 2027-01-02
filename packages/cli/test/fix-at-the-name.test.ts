@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { PLANNED_CODES } from "../src/fix/compile.ts";
 import { errorDiagnosticsOf } from "./helpers/diagnostics.ts";
 import { seed, storeOf } from "./helpers/files.ts";
+import { readMarks } from "./helpers/marks.ts";
 
 /** What the cases below name: each layer's `count`, `bump`, `Home`, … spelled right. */
 const BASE = `type Status = Idle | Busy
@@ -130,6 +131,8 @@ const CASES: Record<string, string[]> = {
   E0119: [inReducer("user.name := «$route|route».path")],
   E0124: [],
   E0129: [inApp('heading(«text=|»"hi")'), inApp('link(to="/", «text="no", |»"hi")')],
+  // Closes off a match, and so writes before the arm it is at.
+  E0208: [],
   E0209: [
     inReducer("match status with | «Idel|Idle» -> count := 0 | Busy -> count := 1"),
     inApp('match status with | «Idel|Idle» -> text("Idel") | Busy -> text("b")'),
@@ -166,17 +169,6 @@ const CASES: Record<string, string[]> = {
     inApp("text([1, 2].map($1 + 1).«reduce|fold»(0, $1 + $2).show)"),
   ],
 };
-
-const MARK = /«([^|»]*)\|([^»]*)»/g;
-
-function readMarks(marked: string) {
-  const first = marked.slice(0, marked.search(MARK));
-  return {
-    source: marked.replace(MARK, "$1"),
-    repaired: marked.replace(MARK, "$2"),
-    pos: { line: first.split("\n").length, col: first.length - first.lastIndexOf("\n") },
-  };
-}
 
 describe("a diagnostic is at the name it quotes, and its repair writes there alone", () => {
   it("has a case for every code there is a repair of", () => {

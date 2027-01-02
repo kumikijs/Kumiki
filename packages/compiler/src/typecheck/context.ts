@@ -20,6 +20,7 @@ import { callsBuiltin } from "../builtin-calls.ts";
 import type { PlaysWithoutKey } from "../loop-places.ts";
 import type { UiEvent } from "./event-payload.ts";
 import { type NestedScopes, nestedScopes } from "./nested-scopes.ts";
+import type { OpenMatch } from "./patterns.ts";
 import type { ReducerCallers } from "./payload-binds.ts";
 import type { ShownTheme } from "./theme.ts";
 import type { TileKinds, WrittenTexts } from "./tile-collect.ts";
@@ -34,12 +35,17 @@ export type KumikiError = {
   pos: Pos;
   severity?: Severity;
   /**
-   * E0103, E0105, E0108, E0117 and E0801: what the name that names nothing may have been meant as,
+   * E0103, E0104, E0105, E0108, E0117, E0211, E0302 and E0801: what the name that names nothing may have been meant as,
    * where that is near enough to say; `kumiki fix` writes it in place of the name when it is one.
    */
   didYouMean?: readonly string[];
   /** Where that name is written, when it is not at `pos`. */
   namePos?: Pos;
+  /**
+   * E0208, E0209 and W0219: the match that took the arm from one around it. `kumiki fix` closes it
+   * off before the arm, in braces or in parentheses, unless it is one of tiles, which nothing does.
+   */
+  openMatch?: { readonly pos: Pos; readonly form: "statement" | "value" | "tile" };
   unrendered?: "positional" | "text-prop" | "text-shadowed" | "positional-bound" | "text-bound";
   /**
    * E0103 only: the kind of nested scope that declared the name and ended before this read;
@@ -116,7 +122,9 @@ type JsonFields<T extends { [K in keyof T]: string | number | boolean | readonly
  * always set and always last, and every other field kept, so a client tells which repair applies
  * from the field `kumiki fix` reads rather than from the message's wording.
  */
-export type JsonDiagnostic = JsonFields<Omit<KumikiError, "pos" | "namePos" | "severity">> & {
+export type JsonDiagnostic = JsonFields<
+  Omit<KumikiError, "pos" | "namePos" | "openMatch" | "severity">
+> & {
   /** The file, from the program's directory, when the program is several; `line` is then its line. */
   file?: string;
   line: number;
@@ -125,7 +133,7 @@ export type JsonDiagnostic = JsonFields<Omit<KumikiError, "pos" | "namePos" | "s
 };
 
 export function toJsonDiagnostic(e: KumikiError): JsonDiagnostic {
-  const { pos, namePos: _, severity = "error", ...fields } = e;
+  const { pos, namePos: _, openMatch: __, severity = "error", ...fields } = e;
   const { file, line } = pos;
   return {
     ...fields,
@@ -191,6 +199,8 @@ export type SymbolTable = {
   tileKinds: TileKinds;
   /** What the program may name as a capability. */
   capabilities: ReadonlySet<string>;
+  /** The matches whose arms are being checked, or were, by where each starts. */
+  matches: WeakMap<Pos, OpenMatch>;
   /** The elements an event reaches, and what each is written with. */
   elements: TileElements;
   /** The scope each call in a tile's body reads its props in, once that tile is checked. */

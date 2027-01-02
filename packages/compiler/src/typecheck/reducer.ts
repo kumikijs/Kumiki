@@ -46,13 +46,7 @@ import { declareFolds } from "./fold-place.ts";
 import { inferType, isReported, prim } from "./infer.ts";
 import { classifyMember, undefMemberError, unplacedMemberMessage } from "./members.ts";
 import { nestedScopes } from "./nested-scopes.ts";
-import {
-  checkArmsAfterNestedMatch,
-  checkMatchedType,
-  checkPatternAgainstType,
-  checkPatternBinds,
-  warnOfMissingArms,
-} from "./patterns.ts";
+import { armPatterns, checkMatchedType } from "./patterns.ts";
 import { triggerBinds, unfilledBinds } from "./payload-binds.ts";
 import { refusedLiterals } from "./refused-literal.ts";
 import { namedByHandler } from "./tile-collect.ts";
@@ -345,21 +339,13 @@ function checkStmt(
   if (s.kind === "MatchStmt") {
     checkExpr(s.scrutinee, sym, errors, ctx);
     const scrutType = checkMatchedType(s, sym, errors, ctx);
-    let patternsFit = true;
+    const patterns = armPatterns(s, scrutType, sym, errors);
     const arms = s.arms.map((arm) => ({
       stmts: arm.body,
-      bind: (inner: Ctx) => {
-        checkPatternBinds(arm.pattern, errors);
-        const before = errors.length;
-        checkPatternAgainstType(arm.pattern, scrutType, sym, errors, inner);
-        if (errors.length > before) patternsFit = false;
-      },
+      bind: (inner: Ctx) => patterns.check(arm.pattern, inner),
     }));
     checkBodies("match", arms, sym, errors, ctx, writtenRoots);
-    if (patternsFit) {
-      warnOfMissingArms(s, "statement", scrutType, sym, errors);
-      checkArmsAfterNestedMatch(s, "statement", scrutType, sym, errors);
-    }
+    patterns.finish();
     return;
   }
   if (s.kind === "BlockStmt") {

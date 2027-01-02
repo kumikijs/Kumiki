@@ -130,6 +130,38 @@ export function addFirstArms(text: string, pos: Pos, arms: readonly string[]): s
   return text.slice(0, start) + arms.map((arm) => arm + between).join("") + text.slice(start);
 }
 
+const BRACKETS = { statement: ["{ ", " }"], value: ["(", ")"] } as const;
+
+/**
+ * Closes the match of `form` at `pos` off before the arm whose pattern is at `arm`, so that the arm
+ * is the one around it's.
+ */
+export function closeOffMatch(
+  text: string,
+  { pos, form }: { readonly pos: Pos; readonly form: keyof typeof BRACKETS },
+  arm: Pos,
+): string {
+  let tokens: Token[];
+  try {
+    tokens = lex(text);
+  } catch {
+    return text;
+  }
+  const indexAt = (at: Pos) =>
+    tokens.findIndex((t) => t.pos.line === at.line && t.pos.col === at.col);
+  const first = tokens[indexAt(pos)];
+  // The last token of the arm before, which the `|` of this one follows.
+  const last = tokens[indexAt(arm) - 2];
+  const [line, lastLine] = [lineSpan(text, pos.line), last && lineSpan(text, last.pos.line)];
+  if (first?.kind !== "kw" || first.value !== "match") return text;
+  if (!line || !last || last.kind === "eof" || !lastLine) return text;
+  const start = line.start + pos.col - 1;
+  const lastStart = lastLine.start + last.pos.col - 1;
+  const end = lastStart + tokenLength(text, last, lastStart);
+  const [open, close] = BRACKETS[form];
+  return text.slice(0, start) + open + text.slice(start, end) + close + text.slice(end);
+}
+
 /**
  * Writes `field` after the last one of the record literal at `pos`, on a line of its own where the
  * last one has one.

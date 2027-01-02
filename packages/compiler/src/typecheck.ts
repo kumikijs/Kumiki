@@ -173,6 +173,7 @@ export function symbolsOf(
     elReads: elReads(program),
     constructorTags: new Set(constructorTags(program)),
     capabilities: knownCapabilities(registeredCaps),
+    matches: new WeakMap(),
     definedNames: new Set(program.defs.flatMap((d) => ("name" in d ? [d.name] : []))),
     qualifiers: new Set(qualifierCandidates(program)),
     judgedVariants: new WeakSet(),

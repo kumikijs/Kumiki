@@ -87,15 +87,7 @@ import { declareFolds } from "./fold-place.ts";
 import { inferType, isReported } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import { checkLinkTarget } from "./path-params.ts";
-import {
-  armScope,
-  checkArmsAfterNestedMatch,
-  checkMatchedType,
-  checkPatternAgainstType,
-  checkPatternBinds,
-  matchedType,
-  warnOfMissingArms,
-} from "./patterns.ts";
+import { armPatterns, armScope, checkMatchedType, matchedType } from "./patterns.ts";
 import { checkPropWords } from "./prop-words.ts";
 import { checkRedirectTargets } from "./route-targets.ts";
 import { checkShorthandTokens } from "./style-token.ts";
@@ -545,18 +537,12 @@ export function checkTileExpr(
     case "TileMatch": {
       checkExpr(t.scrutinee, sym, errors, ctx);
       const scrutType = checkMatchedType(t, sym, errors, ctx);
-      let patternsFit = true;
+      const patterns = armPatterns(t, scrutType, sym, errors);
       checkArms(t.arms, ctx, (arm, inner) => {
-        checkPatternBinds(arm.pattern, errors);
-        const before = errors.length;
-        checkPatternAgainstType(arm.pattern, scrutType, sym, errors, inner);
-        if (errors.length > before) patternsFit = false;
+        patterns.check(arm.pattern, inner);
         checkTileExpr(arm.body, sym, errors, inner, { kind: "arm", of: "match" });
       });
-      if (patternsFit) {
-        warnOfMissingArms(t, "tile", scrutType, sym, errors);
-        checkArmsAfterNestedMatch(t, "tile", scrutType, sym, errors);
-      }
+      patterns.finish();
       return;
     }
     case "TileNothing":
