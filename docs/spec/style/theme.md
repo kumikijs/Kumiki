@@ -142,6 +142,7 @@ app Themed
 - [`prefers-dark()`](../stdlib/functions.md) is `true` when the user has chosen dark colors in the operating system.
 - A name that is neither a `theme` nor a `slot` is [E0118](../errors/style.md#e0118).
 - While the `slot` holds the name of no `theme`, only the built-in tokens are used.
+- A switch changes the look of the elements. The elements stay, with [what the browser holds for them](../runtime/rendering.md#update).
 
 ## 4.1.5 Default Look {#defaults}
 

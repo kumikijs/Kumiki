@@ -142,6 +142,7 @@ app Themed
 - [`prefers-dark()`](../stdlib/functions.md) は、ユーザーが OS で暗い配色を選んでいるときに `true` になります。
 - `theme` にも `slot` にも無い名前を書くと [E0118](../errors/style.md#e0118) です。
 - `slot` の値がどの `theme` の名前でもないときは、組み込みのトークンだけを使います。
+- 切り替わるのは要素の見た目です。要素は作り直されず、[ブラウザーが持つ状態](../runtime/rendering.md#update)も残ります。
 
 ## 4.1.5 初期の見た目 {#defaults}
 
