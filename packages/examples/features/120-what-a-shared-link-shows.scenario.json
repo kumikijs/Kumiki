@@ -1,0 +1,26 @@
+{
+  "steps": [
+    {
+      "label": "the shelf says what the app says",
+      "expect": { "domIncludes": ["手作りの器", "飴釉の鉢", "粉引の鉢"], "noErrors": true }
+    },
+    {
+      "label": "a bowl has a page that speaks for itself",
+      "do": { "clickText": "粉引の鉢" },
+      "expect": {
+        "state": { "route": { "path": "/bowls/kohi" } },
+        "domIncludes": ["白い化粧土がやわらかい、毎日の鉢"]
+      }
+    },
+    {
+      "label": "a bowl there is none of",
+      "do": { "navigate": "/bowls/none" },
+      "expect": { "domIncludes": "この器はありません", "noErrors": true }
+    },
+    {
+      "label": "back on the shelf",
+      "do": { "clickText": "一覧へ" },
+      "expect": { "domIncludes": "飴釉の鉢", "noErrors": true }
+    }
+  ]
+}

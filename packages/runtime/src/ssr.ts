@@ -20,7 +20,7 @@ import {
   emitId,
   type MountedApp,
   type ParsedRoute,
-  pageTitle,
+  pageMeta,
   panicInfo,
   type RedirectEntry,
   type ReducerSpec,
@@ -43,6 +43,7 @@ import {
   type SkipReason,
   withheldEpisode,
 } from "./episode.ts";
+import { headTags } from "./head-html.ts";
 import { relateFields } from "./relate-fields.ts";
 import { reducersOnRoute } from "./route-events.ts";
 import { basePath, isOnePage, outsideBase, pathBelow, resolveTarget } from "./route-target.ts";
@@ -110,6 +111,14 @@ export type RenderToStringResult = {
    * text as it reads, which the host escapes for the `<title>` it writes it into.
    */
   title: string | undefined;
+  /**
+   * The tags for the `<head>` that say what the page is, as HTML: its `title` among them, and the
+   * description, the picture and the address that the `page` served has, or else `app.meta`.
+   */
+  head: string;
+  /** The language and the direction that `app.meta` gives, for the `<html>` of the page. */
+  lang: string | undefined;
+  dir: "ltr" | "rtl" | "auto" | undefined;
   snapshot: RenderedSnapshot;
   /** The snapshot's `bootstrap`. */
   bootstrapEpisode: Episode;
@@ -251,7 +260,7 @@ export async function renderToString(
     await Promise.all(running);
     // Before `endTrigger`: the render is the bootstrap chain's last step, so a
     // panic an `error-boundary` catches in it lands on that episode.
-    const { html, title } = withRenderingApp(
+    const { html, meta } = withRenderingApp(
       app,
       (e, site) => recordRenderPanic(logger, e, site, true).episodeId,
       () =>
@@ -261,7 +270,7 @@ export async function renderToString(
           const { result: tiles, rules } = collectingRules(() => renderTileToString(tree));
           return {
             html: `${styleToString(app, options, rules)}${tiles}`,
-            title: pageTitle(app, tree),
+            meta: pageMeta(app, tree),
           };
         }),
     );
@@ -291,7 +300,9 @@ export async function renderToString(
       entered,
       renderedAt: now(),
     };
-    return { html, title, snapshot, bootstrapEpisode: bootstrap };
+    const { title, lang, dir } = meta;
+    const head = headTags(meta).join("");
+    return { html, title, head, lang, dir, snapshot, bootstrapEpisode: bootstrap };
   } finally {
     rendered._running = mounted;
     seedSlotDefaults(live, app.slots);

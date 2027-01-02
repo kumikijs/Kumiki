@@ -130,6 +130,7 @@ The numbers run by topic, and the [playground](../../../docs/guide/playground.md
 | [71-sign-in-guard](./71-sign-in-guard.kumiki) | a page that wants a sign-in |
 | [72-page-titles](./72-page-titles.kumiki) | the document's title, page by page |
 | [73-app-meta-analytics](./73-app-meta-analytics.kumiki) | `app.meta` and `app.analytics` |
+| [120-what-a-shared-link-shows](./120-what-a-shared-link-shows.kumiki) | the description, the picture and the address a page has where it is shared, and its language |
 
 ## Effects
 

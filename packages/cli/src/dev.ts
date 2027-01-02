@@ -2,7 +2,11 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import type { IncomingHttpHeaders } from "node:http";
 import { dirname, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseSource } from "@kumikijs/compiler";
+import { readProgram } from "@kumikijs/compiler/node";
+import type { PageMeta } from "@kumikijs/runtime/head-html";
 import type { Plugin, ViteDevServer } from "vite";
+import { headLines, htmlTag, metaOf } from "./page-html.ts";
 import { messageOf } from "./text.ts";
 
 export type DevCmdOptions = {
@@ -189,11 +193,17 @@ function kumikiDevPlugin(opts: InternalOptions): Plugin {
           const isPageLoad = req.headers.accept?.includes("text/html") ?? false;
           if (url !== "/" && url !== "/index.html" && !isPageLoad) return next();
           try {
-            const html = await server.transformIndexHtml(
+            const page = await server.transformIndexHtml(
               "/index.html",
               INDEX_HTML,
               req.originalUrl ?? url,
             );
+            // Put in once Vite is done: it writes its base into a URL that it finds in the page,
+            // and a build leaves the program's as they are.
+            const meta = metaNow(opts.targetAbs);
+            const html = page
+              .replace(HTML_TAG, () => htmlTag(meta))
+              .replace(TITLE_TAG, () => headLines(meta, UNTITLED));
             res.setHeader("Content-Type", "text/html");
             res.statusCode = 200;
             res.end(html);
@@ -234,12 +244,25 @@ function kumikiDevPlugin(opts: InternalOptions): Plugin {
   };
 }
 
+/** What the program at `path` says of its page as it is now, which is nothing while it does not parse. */
+function metaNow(path: string): PageMeta {
+  try {
+    return metaOf(parseSource(readProgram(path)).program);
+  } catch {
+    return {};
+  }
+}
+
+const UNTITLED = "kumiki dev";
+const HTML_TAG = htmlTag({});
+const TITLE_TAG = headLines({}, UNTITLED);
+
 const INDEX_HTML = `<!doctype html>
-<html lang="en">
+${HTML_TAG}
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>kumiki dev</title>
+    ${TITLE_TAG}
   </head>
   <body>
     <div id="app"></div>

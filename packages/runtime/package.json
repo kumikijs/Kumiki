@@ -65,6 +65,10 @@
       "types": "./dist/key-chord.d.ts",
       "default": "./src/key-chord.ts"
     },
+    "./head-html": {
+      "types": "./dist/head-html.d.ts",
+      "default": "./src/head-html.ts"
+    },
     "./bundle": "./dist/bundle.js",
     "./bundle.min": "./dist/bundle.min.js",
     "./modules/*": "./dist/modules/*"
@@ -115,6 +119,10 @@
       "./key-chord": {
         "types": "./dist/key-chord.d.ts",
         "import": "./dist/key-chord.js"
+      },
+      "./head-html": {
+        "types": "./dist/head-html.d.ts",
+        "import": "./dist/head-html.js"
       },
       "./bundle": "./dist/bundle.js",
       "./bundle.min": "./dist/bundle.min.js",

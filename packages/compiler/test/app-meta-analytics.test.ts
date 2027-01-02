@@ -29,6 +29,27 @@ describe("parser: app.meta", () => {
     expect(app.meta?.favicon).toBe("/favicon.ico");
   });
 
+  const withMeta = (meta: string) =>
+    parse(
+      lex(`tile Home = text("a")\napp App caps=[] routes={"/" -> Home} init=[] meta=${meta}`),
+    ).defs.find((d) => d.kind === "AppDef")?.meta;
+
+  it.each([
+    ['{lang: "ja"}', { lang: "ja" }],
+    ['{lang: "zh-Hant-TW", dir: "ltr"}', { lang: "zh-Hant-TW", dir: "ltr" }],
+    ['{lang: "ar", dir: "rtl"}', { lang: "ar", dir: "rtl" }],
+  ])("has the language and the direction of %s", (meta, expected) => {
+    expect(withMeta(meta)).toMatchObject(expected);
+  });
+
+  it.each([
+    ['{lang: "ja_JP"}', /language tag/],
+    ['{lang: ""}', /language tag/],
+    ['{dir: "left"}', /"ltr", "rtl" or "auto"/],
+  ])("refuses %s", (meta, message) => {
+    expect(() => withMeta(meta)).toThrow(message);
+  });
+
   it("leaves meta undefined when not declared", () => {
     const src = `
       tile B = button(text="b")

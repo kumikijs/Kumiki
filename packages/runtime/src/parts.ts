@@ -8,6 +8,7 @@ export { startAutoFocus } from "./auto-focus.ts";
 export { breakpointStyles } from "./breakpoints.ts";
 export {
   applyAppMeta,
+  describePages,
   mountCore,
   reconcileKeyed,
   reportRejectedBatch,

@@ -162,6 +162,7 @@ export {
   type SlotDiff,
   type VolatileValues,
 } from "./episode.ts";
+export { headTags } from "./head-html.ts";
 export { httpRenewal } from "./http-renewal.ts";
 export { httpStream } from "./http-stream.ts";
 export type { JoinedWrite } from "./joined-writes.ts";

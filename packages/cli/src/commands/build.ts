@@ -8,9 +8,11 @@ import {
   resolveBuiltinIcons,
   resolveCapabilityManifest,
 } from "@kumikijs/compiler/node";
+import type { PageMeta } from "@kumikijs/runtime/head-html";
 import type { Command } from "commander";
 import type { Rolldown } from "vite";
 import { explainHint, formatDiagnostic } from "../diagnostic.ts";
+import { headLines, htmlTag, metaOf } from "../page-html.ts";
 import { BASE_OPTION, parseBase } from "./_shared/base.ts";
 import { capsFor } from "./_shared/caps.ts";
 import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
@@ -27,17 +29,17 @@ function readRuntimeModule(name: string): string {
 }
 
 /** `base` is a path the URL parser wrote, so `&` is the one character of it an attribute escapes. */
-function buildHtml(base: string): string {
+function buildHtml(base: string, meta: PageMeta): string {
   const root = base.replaceAll("&", "&amp;");
   return `<!doctype html>
-<html lang="en">
+${htmlTag(meta)}
 <head>
   <meta charset="utf-8" />
+  <base href="${root}">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Kumiki App</title>
+  ${headLines(meta, "Kumiki App")}
 </head>
 <body>
-  <base href="${root}">
   <div id="root"></div>
   <script type="module" src="${root}app.js"></script>
 </body>
@@ -189,7 +191,7 @@ export async function buildFile(
     modules: new Map(result.runtimeModules.map((m) => [m, readRuntimeModule(m)])),
     companions: options.module
       ? moduleCompanions()
-      : [{ name: "index.html", content: buildHtml(base) }],
+      : [{ name: "index.html", content: buildHtml(base, metaOf(result.program)) }],
   };
   if (options.minify || options.bundle) {
     artifacts = await link(artifacts, options.bundle === true);

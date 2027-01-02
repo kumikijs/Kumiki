@@ -17,6 +17,7 @@ export default defineConfig([
       "route-target": "src/route-target.ts",
       "variant-tag": "src/variant-tag.ts",
       "key-chord": "src/key-chord.ts",
+      "head-html": "src/head-html.ts",
     },
     format: "esm",
     dts: true,

@@ -31,6 +31,8 @@ export type RuntimeUsage = {
   tiles: string[];
   /** The parts of `mountCore` the app uses, in stable order. */
   parts: CorePart[];
+  /** A `page` says more of itself than its title, which `describePages` follows with the title. */
+  describesPages: boolean;
   router: boolean;
   linkTarget: boolean;
   headRows: boolean;
@@ -132,6 +134,9 @@ export function analyzeRuntimeUsage(
   const confirm = emits.has("confirm");
   const { testkit, router, hostMounts } = given;
   const hasControl = INPUT_ELEMENTS.some((tile) => tile !== "button" && usedTiles.has(tile));
+  const describesPages =
+    usedTiles.has("page") &&
+    ["description", "og_image", "canonical"].some((prop) => usedProps.has(prop));
   const uses: Record<CorePart, boolean> = {
     startEffects: emits.size > 0,
     createNavigation: router,
@@ -156,7 +161,7 @@ export function analyzeRuntimeUsage(
     ),
     theming: given.themed,
     applyAppMeta: app.meta !== undefined,
-    titlePages: usedTiles.has("page") && usedProps.has("title"),
+    titlePages: describesPages || (usedTiles.has("page") && usedProps.has("title")),
     reportRejectedBatch: gen.slots.some((s) => slotGate(s.type, gen) !== "none"),
     reconcileKeyed: usedProps.has("key"),
     keepEntries: hasControl,
@@ -185,6 +190,7 @@ export function analyzeRuntimeUsage(
     families,
     tiles,
     parts,
+    describesPages,
     router,
     linkTarget: gen.buildsLinkTarget,
     headRows: usedTiles.has("table-head"),
@@ -216,11 +222,16 @@ export type RuntimeImports = {
 export const importsUsedParts = (opts: RuntimeImports): boolean =>
   opts.runtimeParts === true || !!opts.runtimeModulesDir;
 
+/** The export of the runtime that the app is given as `part`. */
+const partName = (part: CorePart, { describesPages }: RuntimeUsage): string =>
+  part === "titlePages" && describesPages ? "describePages" : part;
+
 type NamedImport = [module: string, names: string[]];
 
 /** The runtime modules the app imports by name, with what it imports of each. */
 function namedImports(usage: RuntimeUsage): NamedImport[] {
-  const partsOf = (module: string) => usage.parts.filter((part) => CORE_PARTS[part] === module);
+  const partsOf = (module: string) =>
+    usage.parts.filter((part) => CORE_PARTS[part] === module).map((part) => partName(part, usage));
   const ownModules = new Set<string>(usage.parts.map((part) => CORE_PARTS[part]));
   for (const module of ["core", "router"]) ownModules.delete(module);
   const imports: NamedImport[] = [
@@ -269,7 +280,10 @@ export function mountParts(usage: RuntimeUsage): string[] {
   return [
     "tiles: _tiles",
     "tilePatchers: _patchers",
-    ...usage.parts,
+    ...usage.parts.map((part) => {
+      const name = partName(part, usage);
+      return name === part ? part : `${part}: ${name}`;
+    }),
     ...(usage.router ? ["routing"] : []),
     ...(builtins.length > 0 ? [`builtins: [${builtins.join(", ")}]`] : []),
   ];

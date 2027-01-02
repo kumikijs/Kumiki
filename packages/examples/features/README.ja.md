@@ -130,6 +130,7 @@
 | [71-sign-in-guard](./71-sign-in-guard.kumiki) | サインインが必要なページ |
 | [72-page-titles](./72-page-titles.kumiki) | ページごとのタイトル |
 | [73-app-meta-analytics](./73-app-meta-analytics.kumiki) | `app.meta` と `app.analytics` |
+| [120-what-a-shared-link-shows](./120-what-a-shared-link-shows.kumiki) | 共有したときに表示されるページの説明・画像・URL と、ページの言語 |
 
 ## effect
 

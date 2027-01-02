@@ -18,7 +18,7 @@ import { normalizePath, type ViteDevServer } from "vite";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { startDevServer } from "../src/dev.ts";
 import { runCli, SPAWN, spawnCli, waitFor } from "./helpers/cli.ts";
-import { seedFiles, tempDir } from "./helpers/files.ts";
+import { seed, seedFiles, tempDir } from "./helpers/files.ts";
 
 const COUNTER = app("01-counter");
 
@@ -103,6 +103,30 @@ describe("kumiki dev", () => {
     const res = await fetch(baseUrl.slice(0, -1) + path, { headers: { accept } });
     expect(res.status).toBe(status);
     expect((await res.text()).includes('<div id="app">')).toBe(status === 200);
+  });
+
+  it("serves a page that says what app.meta says as the program is now", async () => {
+    const program = (meta: string) =>
+      `tile Home = text("a")\napp A caps=[] routes={"/" -> Home} init=[] ${meta}\n`;
+    const file = seed(program('meta={lang: "ja", title: "$& 店", favicon: "/f.ico"}'));
+    const { server, url } = await startBound(file, { base: "/my-app/" });
+    close = () => server.close();
+    const page = async () => {
+      const res = await fetch(new URL("/my-app/", url), { headers: { accept: "text/html" } });
+      return new DOMParser().parseFromString(await res.text(), "text/html");
+    };
+    const first = await page();
+    expect(first.documentElement.lang).toBe("ja");
+    expect(first.title).toBe("$& 店");
+    expect(first.querySelector('link[rel="icon"]')?.getAttribute("href")).toBe("/f.ico");
+
+    writeFileSync(file, program('meta={lang: "fr"}'));
+    const second = await page();
+    expect(second.documentElement.lang).toBe("fr");
+    expect(second.title).toBe("kumiki dev");
+
+    writeFileSync(file, "app");
+    expect((await page()).documentElement.lang).toBe("en");
   });
 
   it("substitutes __KUMIKI_TARGET__ with the absolute path in the dev client", async () => {

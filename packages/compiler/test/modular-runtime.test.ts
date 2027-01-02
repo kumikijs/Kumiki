@@ -289,6 +289,18 @@ tile App = ${tile}\napp A caps=[] ${page}`,
       [],
     ],
     [
+      "the title of the page to an app whose `page` has one",
+      `${N}tile App = page(text("a"), title="T")\napp A caps=[] ${page}`,
+      ["titlePages"],
+      [],
+    ],
+    [
+      "all that the page says of itself to an app whose `page` says more",
+      `${N}tile App = page(text("a"), description="D")\napp A caps=[] ${page}`,
+      ["titlePages: describePages"],
+      [],
+    ],
+    [
       "the report of a refused write to an app with a refined slot",
       `slot n : Int where between(0, 9) = 0\n${root}\napp A caps=[] ${page}`,
       ["reportRejectedBatch"],

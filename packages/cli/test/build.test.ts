@@ -179,6 +179,39 @@ describe("kumiki build of a program that does not parse", () => {
   });
 });
 
+describe("the page kumiki build writes", () => {
+  const pageOf = (meta: string): { lang: string; dir: string; head: string[] } => {
+    const app = `tile Home = page(text("a"))\napp A caps=[] routes={"/" -> Home} init=[] ${meta}`;
+    const html = readFileSync(join(build(seed(`${app}\n`)).outDir, "index.html"), "utf8");
+    const page = new DOMParser().parseFromString(html, "text/html");
+    const { lang, dir } = page.documentElement;
+    const says = "title, meta[content]:not([name=viewport]), link";
+    return { lang, dir, head: [...page.head.querySelectorAll(says)].map((el) => el.outerHTML) };
+  };
+
+  it("says what app.meta says, for what reads it without running the script", SPAWN, () => {
+    expect(
+      pageOf(
+        `meta={lang: "ar", dir: "rtl", title: "A & B", description: "a < b", og-image: "https://a.example/x.png", favicon: "f.ico"}`,
+      ),
+    ).toEqual({
+      lang: "ar",
+      dir: "rtl",
+      head: [
+        "<title>A &amp; B</title>",
+        '<meta name="description" content="a < b">',
+        '<meta property="og:title" content="A &amp; B">',
+        '<meta property="og:image" content="https://a.example/x.png">',
+        '<link rel="icon" href="f.ico">',
+      ],
+    });
+  });
+
+  it("is in English and has a name without app.meta", SPAWN, () => {
+    expect(pageOf("")).toEqual({ lang: "en", dir: "", head: ["<title>Kumiki App</title>"] });
+  });
+});
+
 describe("kumiki build --base", () => {
   const written = (outDir: string): Document =>
     new DOMParser().parseFromString(readFileSync(join(outDir, "index.html"), "utf8"), "text/html");
