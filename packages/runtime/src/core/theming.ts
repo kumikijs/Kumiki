@@ -2,7 +2,7 @@ import { asDefaults } from "./base-sheet.ts";
 import { pageState } from "./page-state.ts";
 import { type AppStyles, drawnBy, stylesOf, writeSheet } from "./style-root.ts";
 import { currentThemeOf, resolvedThemeName } from "./theme.ts";
-import { hostStyles, themeSheet } from "./theme-sheet.ts";
+import { COLOR_SCHEME, hostStyles, themeSheet } from "./theme-sheet.ts";
 import type { AppShape, Theme, ThemingImpl } from "./types.ts";
 
 type Declaration = readonly [property: string, value: string, priority: string];
@@ -17,19 +17,25 @@ type Shared = {
 
 const SHARED = pageState("sharedThemes", () => new WeakMap<HTMLElement, Shared>());
 
+/** What of the page is given `property` for `host`. The window's scrollbars are the root's. */
+const holderOf = (host: HTMLElement, property: string): HTMLElement =>
+  property === COLOR_SCHEME && host === document.body ? document.documentElement : host;
+
 /** Styles `host` by `theme`, and by nothing an earlier theme gave it. */
 function styleHost(host: HTMLElement, { written }: Shared, theme: Theme | null): void {
   for (const [property, { own, value }] of written) {
+    const { style } = holderOf(host, property);
     // What the page has given its host since is its own as well.
-    if (host.style.getPropertyValue(property) !== value) continue;
-    host.style.removeProperty(property);
-    for (const declaration of own) host.style.setProperty(...declaration);
+    if (style.getPropertyValue(property) !== value) continue;
+    style.removeProperty(property);
+    for (const declaration of own) style.setProperty(...declaration);
   }
   written.clear();
   for (const [property, value] of hostStyles(theme)) {
-    const own = declared(host.style, property);
-    host.style.setProperty(property, value);
-    written.set(property, { own, value: host.style.getPropertyValue(property) });
+    const { style } = holderOf(host, property);
+    const own = declared(style, property);
+    style.setProperty(property, value);
+    written.set(property, { own, value: style.getPropertyValue(property) });
   }
 }
 

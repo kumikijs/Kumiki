@@ -1,0 +1,3 @@
+{
+  "steps": [{ "do": { "click": "#more" }, "expect": { "noErrors": true, "state": { "n": 1 } } }]
+}

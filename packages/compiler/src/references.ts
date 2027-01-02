@@ -10,6 +10,7 @@ import type {
   SlotDef,
   Statement,
   TestDef,
+  ThemeDef,
   TileArg,
   TileDef,
   TileExpr,
@@ -163,8 +164,11 @@ export function referencesIn(def: Def, index: DefIndex): Reference[] {
     case "TestDef":
       w.test(def as TestDef);
       break;
+    case "ThemeDef":
+      w.themeBase(def);
+      break;
     default:
-      // `theme` and `motion` bodies are literal values — no names to resolve.
+      // The body of a `motion`, as that of a theme, is literal values.
       break;
   }
   return out;
@@ -187,6 +191,10 @@ class Walker {
     if (!pos) return;
     if (!this.index[layer].has(name)) return;
     this.out.push(builtin ? { layer, name, pos, builtin } : { layer, name, pos });
+  }
+
+  themeBase({ base }: ThemeDef): void {
+    if (base) this.add("theme", base.name, base.pos);
   }
 
   private addQuoted(layer: RefLayer, str: { value: string; pos: Pos }): void {

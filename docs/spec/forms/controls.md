@@ -102,7 +102,7 @@ reducer send
 
 ## 5.2.5 `check` and `switch` {#check}
 
-Both switch between on and off. They look the same, a box to tick, and a `switch` is read aloud as a switch.
+Both switch between on and off. A `check` is a box to tick. A `switch` is a thumb that slides along a track, and it is read aloud as a switch.
 
 | Props | Type | Meaning |
 |---|---|---|

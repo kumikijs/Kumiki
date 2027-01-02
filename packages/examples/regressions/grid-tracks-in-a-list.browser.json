@@ -1,0 +1,23 @@
+{
+  "steps": [
+    {
+      "label": "each column and each row is as the list says",
+      "expect": {
+        "elementState": {
+          "#one": { "offsetWidth": 100, "offsetHeight": 40 },
+          "#two": { "offsetWidth": 200 },
+          "#fixed": { "offsetWidth": 90 }
+        }
+      }
+    },
+    {
+      "label": "a list for a width of the window holds there",
+      "expect": {
+        "elementState": {
+          "#menu": { "offsetWidth": 240 },
+          "#content": { "offsetWidth": 360 }
+        }
+      }
+    }
+  ]
+}

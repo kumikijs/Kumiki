@@ -132,7 +132,12 @@ const CASES: Record<string, string[]> = {
     withBase("slot us : List(«Usr|User») = []"),
     withBase("fn name(u: «Usr|User») -> Text = u.name"),
   ],
-  E0118: [withBase("", "    theme  = «Drk|Dark»\n")],
+  E0118: [
+    withBase("", "    theme  = «Drk|Dark»\n"),
+    withBase("slot drak : Int = 0\ntheme Dim = «Drak|Dark» {spacing: {md: 1}}"),
+    withBase("theme Dark2 = «Dark3|Dark» {spacing: {md: 1}}"),
+    withBase("theme Darks = «Drks|Dark» {spacing: {md: 1}}"),
+  ],
   E0119: [inReducer("user.name := «$route|route».path")],
   E0124: [],
   E0129: [inApp('heading(«text=|»"hi")'), inApp('link(to="/", «text="no", |»"hi")')],

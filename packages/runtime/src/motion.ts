@@ -32,17 +32,6 @@ const ANIMATION_CSS = `
 /** On every tile with a motion, whichever it is. */
 const MOVING = "kumiki-motion";
 
-let settling = false;
-
-/** While on, freshly built animated tiles skip their entry animation (a theme repaint rebuilds them all). */
-function setSettling(on: boolean): void {
-  settling = on;
-}
-
-function settle(el: HTMLElement): void {
-  if (settling) el.setAttribute(SETTLED, "");
-}
-
 function transitionClasses(props?: TileProps): string[] {
   const t = props?.transition;
   if (typeof t !== "string") return [];
@@ -53,7 +42,6 @@ function transitionClasses(props?: TileProps): string[] {
 function applyTransition(el: HTMLElement, props?: TileProps): void {
   const classes = transitionClasses(props);
   if (classes.length === 0) return;
-  settle(el);
   el.classList.add(...classes);
 }
 
@@ -127,7 +115,6 @@ function applyMotion(el: HTMLElement, props?: TileProps): void {
   const m = props.motion;
   if (typeof m !== "string") return;
   el.classList.add(MOVING, `kumiki-motion-${m}`);
-  settle(el);
 }
 
 function settleWithin(seat: HTMLElement): void {
@@ -139,7 +126,6 @@ function settleWithin(seat: HTMLElement): void {
 /** The animations an app's `motion` and `transition` props name. */
 export const motion: MotionImpl = {
   ensureStyles: ensureMotionStyles,
-  setSettling,
   applyMotion,
   applyTransition,
   patchTransition,

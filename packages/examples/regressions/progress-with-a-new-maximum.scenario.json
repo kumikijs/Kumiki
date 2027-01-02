@@ -1,0 +1,13 @@
+{
+  "steps": [
+    { "expect": { "domIncludes": ["150 of 100"] } },
+    {
+      "do": { "click": "#extend" },
+      "expect": {
+        "noErrors": true,
+        "state": { "done": 100, "total": 200 },
+        "domIncludes": ["100 of 200"]
+      }
+    }
+  ]
+}

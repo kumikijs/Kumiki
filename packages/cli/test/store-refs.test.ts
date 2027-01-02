@@ -66,6 +66,17 @@ ${APP_A}`;
     expect(out).toContain('button(text="label"');
   });
 
+  it("finds the theme that another is built on, and renames it there", () => {
+    const themes = (base: string): string => `theme ${base} = {spacing: {md: 20}}
+theme Dark = ${base} {colors: {bg: "#111111"}}
+`;
+    const file = seed(themes("Light") + APP_A);
+    expect(qnamesOf(findReferences(load(file), "theme.Light"))).toEqual(["theme.Dark"]);
+    expect([...directDeps(load(file), "theme.Dark")]).toEqual(["theme.Light"]);
+    expect(() => removeDef(file, "theme.Light", false)).toThrow("theme.Dark");
+    expect(renamed(file, "theme.Light", "Day")).toBe(themes("Day") + APP_A);
+  });
+
   it("finds a fn in the default of a type's field, and renames it there", () => {
     const f = seed(`type Todo = {id: Int, tag: Text = untagged()}
 fn untagged() -> Text = "none"

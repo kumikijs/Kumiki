@@ -3,6 +3,7 @@ export {
   type BrowserOptions,
   type BrowserReport,
   type Expect,
+  performAction,
   runMultiOnPage,
   runOnPage,
   runScenarioInBrowser,

@@ -1,0 +1,6 @@
+{
+  "steps": [
+    { "expect": { "noErrors": true, "domIncludes": ["Welcome", "in the middle", "Total"] } },
+    { "do": { "submit": "#send" }, "expect": { "noErrors": true, "state": { "sent": 1 } } }
+  ]
+}

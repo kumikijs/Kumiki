@@ -189,7 +189,7 @@ app A caps=[nav.push] routes={"/" -> Home, "/about" -> About} init=[]`,
   await expect(page.getByText("home")).toHaveCount(0);
 });
 
-test("the last child of a container plays out, and one redrawn by a theme switch does too", async ({
+test("the last child of a container plays out, one that a theme switch has recolored included", async ({
   page,
 }) => {
   await open(

@@ -17,9 +17,9 @@ These elements lay out other tiles. Their content is any number of tiles. The pr
 | `row` | Side by side | `<div>` |
 | `grid` | In a grid | `<div>` |
 | `overlay` | The second and later ones on top of the first | `<div>` |
-| `box` | A container to decorate | `<div>` |
-| `card` | A container with a border and a background | `<div>` |
-| `panel` | A container that groups its content | `<div>` |
+| `box` | A container with no look of its own, to decorate | `<div>` |
+| `card` | A container with a border and a shadow, which stands out from the page | `<div>` |
+| `panel` | A container with a border, which groups its content | `<div>` |
 | `region` | A named section. `aria-label` gives the name | `<div>` |
 | `scroll` | A container that scrolls when its content is larger | `<div>` |
 | `divider` | A line between things. It takes no content | `<hr>` |
@@ -28,7 +28,7 @@ These elements lay out other tiles. Their content is any number of tiles. The pr
 |---|---|---|---|
 | all but `divider` and `overlay` | `as` | `Text` | The HTML element to use in place of the `<div>`: `"section"`, `"header"`, `"nav"`, `"main"`, `"footer"`, `"aside"`, `"article"`, `"output"` or `"div"` |
 | `page` | `title` | `Text` | The title of the document while the page is shown |
-| `grid` | `cols`, `rows` | `Int` or `List` | How the columns and rows are divided ([Grid](../style/layout.md#grid)) |
+| `grid` | `cols`, `rows` | `Int`, `List` or `Text` | How the columns and rows are divided ([Grid](../style/layout.md#grid)) |
 | `overlay` | `align` | `Text` | Where the ones on top are placed ([Overlay](../style/layout.md#overlay)) |
 | `scroll` | `direction` | `Text` | The direction it scrolls: `"vertical"` or `"horizontal"`, or both when left out |
 | `scroll` | `max-height` | `Int` or `Text` | The height above which it scrolls |

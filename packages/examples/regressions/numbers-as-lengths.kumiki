@@ -1,0 +1,12 @@
+# A number is px where CSS takes a length, in the props and in a `style` alike. Where CSS takes a
+# number without a unit, as `line-height` and `opacity` do, it stays one.
+
+tile App = column(
+    box(box() {h: 10}) {pad: 16, radius: 8, id: "padded"},
+    column(box() {h: 10}, box() {h: 10}) {gap: 12, id: "spaced"},
+    column(text("two lines high")) {size: 20, style: {line-height: 2, opacity: 0.5}, id: "tall"})
+
+app Numbers
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

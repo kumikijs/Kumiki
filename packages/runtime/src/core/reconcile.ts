@@ -41,6 +41,8 @@ type Pass = {
   readonly diag: ReconcileDiag | undefined;
   /** The tiles whose element no longer shows what they were last drawn with. */
   readonly behind: ReadonlySet<Element>;
+  /** Whether every tile is drawn with another theme than before, which no field of it tells. */
+  readonly rethemed: boolean;
   /** The tiles whose elements the pass built or patched. */
   readonly touched: string[];
 };
@@ -60,6 +62,11 @@ export function reconcileTree(
 /** `node` as a control shows it that a user has since changed: a patcher leaves alone what is as drawn. */
 const withoutValue = (node: TileNode) => ({ ...node, value: undefined, text: undefined });
 
+function styleByProps(el: HTMLElement, { kind, props }: TileNode & { props?: TileProps }): void {
+  ensureTileStyle(el, props, kind);
+  getRenderingApp()?._applyStateStyles?.(el, props, kind);
+}
+
 function reconcileNode(
   oldNode: TileNode,
   oldEl: HTMLElement,
@@ -75,8 +82,9 @@ function reconcileNode(
   const changed = !tileFieldsEqual(oldNode, newNode);
   if (changed) diag?.neverEqual(oldNode, newNode);
   const behind = pass.behind.has(oldEl);
-  if (changed || behind) {
-    const patcher = (patchers as Record<string, TilePatcher | undefined>)[newNode.kind];
+  const patcher = (patchers as Record<string, TilePatcher | undefined>)[newNode.kind];
+  // The element of a host's own renderer that is no patcher's stays where only the theme is another.
+  if (changed || behind || (pass.rethemed && patcher)) {
     if (patcher) {
       try {
         patcher(oldEl, (behind ? withoutValue(oldNode) : oldNode) as never, newNode as never, ctx);
@@ -92,18 +100,15 @@ function reconcileNode(
         (oldNode as { props?: TileProps }).props,
         (newNode as { props?: TileProps }).props,
       );
-      ensureTileStyle(oldEl, (newNode as { props?: TileProps }).props, newNode.kind);
-      getRenderingApp()?._applyStateStyles?.(
-        oldEl,
-        (newNode as { props?: TileProps }).props,
-        newNode.kind,
-      );
+      styleByProps(oldEl, newNode);
       motion?.patchTransition(oldEl, oldNode.props, newNode.props);
       touched.push(tileTouchedId(newNode));
     } else {
       diag?.fallback({ reason: "no-patcher" }, newNode);
       return replaceWithFreshTile(oldEl, newNode, ctx, touched);
     }
+  } else if (pass.rethemed) {
+    styleByProps(oldEl, newNode);
   } else if (newNode.kind === "error") {
     try {
       patchers.error?.(oldEl, oldNode as never, newNode as never, ctx);
@@ -241,6 +246,7 @@ function resolvePositionalChildren(
   for (let i = 0; i < newChildren.length; i++) {
     const oldNode = oldChildren[i];
     const newNode = newChildren[i];
+    if (!oldNode && !newNode) continue;
     if (!oldNode || !newNode) {
       return { paired: false, fallback: { reason: "child-hole", index: i } };
     }

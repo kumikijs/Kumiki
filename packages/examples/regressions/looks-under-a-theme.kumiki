@@ -1,0 +1,46 @@
+# What a theme makes of the tiles by itself: a control that is disabled is dimmed and does not answer
+# the pointer, unless it says itself how it looks then. A `panel` has an edge, and a `switch` is a
+# track with a thumb. A link in a text is underlined, and the text on a button reads on its `bg`.
+
+theme Light = {colors: {bg: "#ffffff", fg: "#1f2937", surface: "#f1f5f9", primary: "#0f766e"}}
+theme Dark  = {colors: {bg: "#0b1120", fg: "#e5e7eb", surface: "#1e293b", primary: "#5eead4"}}
+
+slot look : Text = "Light"
+slot busy : Bool = true
+slot name : Text = ""
+
+reducer flip   on=ui.click(Flip)   do= look := if look == "Light" then "Dark" else "Light"
+reducer finish on=ui.click(Finish) do= busy := not busy
+
+tile Flip   = button(text="Other colors", id="flip")
+tile Finish = button(text="Finish", id="finish")
+
+tile Controls = column(
+    button(text="enabled", id="enabled"),
+    button(text="off", id="off", disabled=busy),
+    button(text="waiting", id="waiting", loading=busy),
+    button(text="muted", id="muted") {bg: "primary", disabled: {bg: "surface"}, loading: busy},
+    input(bind=name, aria-label="off", id="input-off", disabled=busy),
+    textarea(bind=name, aria-label="notes", id="notes-off", disabled=busy),
+    select(bind=name, options=[{label: "A", value: ""}], aria-label="pick", id="pick-off",
+           disabled=busy),
+    row(switch(bind=busy, label="Wifi", id="wifi"), check(bind=busy, label="Mail", id="mail")))
+
+tile Boxes = column(
+    box(text("in a box"), id="box"),
+    panel(text("in a panel"), id="panel"),
+    panel(text("in a panel of its own"), id="own") {pad: 2, style: {border: "0"}},
+    card(text("in a card"), id="card"))
+
+tile Links = column(
+    row(text("Read the"), link(text="terms", to="/terms", id="terms")) {gap: "sm"},
+    button(text="Save", id="save", bg="primary"),
+    button(text="Ghost", id="ghost", bg="transparent"))
+
+tile App = page(row(Flip, Finish) {gap: "sm"}, Controls, Boxes, Links)
+
+app Looks
+    caps   = []
+    routes = {"/" -> App, "/terms" -> App, "/404" -> App}
+    init   = []
+    theme  = look

@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "label": "the page has the sizes of its theme, with a token named and without",
+      "expect": {
+        "elementState": {
+          "#title": { "offsetHeight": 60 },
+          "#text": { "offsetHeight": 30 },
+          "#named": { "offsetHeight": 30 }
+        }
+      }
+    }
+  ]
+}

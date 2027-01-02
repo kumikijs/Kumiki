@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {
+      "do": { "click": "#flip" },
+      "expect": { "noErrors": true, "state": { "look": "Day" } }
+    },
+    {
+      "do": { "click": "#glass" },
+      "expect": { "noErrors": true, "state": { "look": "Glass" } }
+    }
+  ]
+}

@@ -18,7 +18,10 @@ export function httpRenewal(
   effects: Readonly<Partial<Record<RenewableStatus, string>>>,
 ): HttpRenewal {
   const renewing = new Set(Object.values(effects));
-  const needed = (eff: Pick<EffectSpec, "name" | "httpError">, value: unknown) => {
+  const needed = (
+    eff: Pick<EffectSpec, "name" | "httpError">,
+    value: unknown,
+  ): { status: RenewableStatus; effect: string } | undefined => {
     // One that is refused itself would wait for its own end, or for another that waits for it.
     const status = eff.httpError && !renewing.has(eff.name) ? readStatus(value) : null;
     if (status !== 401 && status !== 403) return undefined;

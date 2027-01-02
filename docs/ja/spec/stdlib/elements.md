@@ -17,9 +17,9 @@
 | `row` | 横に並べる | `<div>` |
 | `grid` | 格子に並べる | `<div>` |
 | `overlay` | 1 つ目の中身の上に、2 つ目以降を重ねる | `<div>` |
-| `box` | 装飾を付けるための入れ物 | `<div>` |
-| `card` | 枠と背景の付いた入れ物 | `<div>` |
-| `panel` | 内容をまとめる入れ物 | `<div>` |
+| `box` | 装飾を付けるための入れ物。初めは見た目が無い | `<div>` |
+| `card` | 枠と影の付いた、ページから浮き出て見える入れ物 | `<div>` |
+| `panel` | 内容を枠でまとめる入れ物 | `<div>` |
 | `region` | 名前を付けた区画。`aria-label` で名前を付ける | `<div>` |
 | `scroll` | 中身がはみ出すとスクロールする入れ物 | `<div>` |
 | `divider` | 区切り線。中身は書けない | `<hr>` |
@@ -28,7 +28,7 @@
 |---|---|---|---|
 | `divider` `overlay` を除くすべて | `as` | `Text` | `<div>` の代わりに使う HTML 要素。`"section"`、`"header"`、`"nav"`、`"main"`、`"footer"`、`"aside"`、`"article"`、`"output"`、`"div"` のどれか |
 | `page` | `title` | `Text` | 表示している間のページのタイトル |
-| `grid` | `cols`、`rows` | `Int` か `List` | 列と行の分け方（[格子](../style/layout.md#grid)） |
+| `grid` | `cols`、`rows` | `Int`、`List`、`Text` のどれか | 列と行の分け方（[格子](../style/layout.md#grid)） |
 | `overlay` | `align` | `Text` | 重ねる位置（[重ねる](../style/layout.md#overlay)） |
 | `scroll` | `direction` | `Text` | スクロールする方向。`"vertical"` か `"horizontal"`。省略すると両方 |
 | `scroll` | `max-height` | `Int` か `Text` | この高さを超えるとスクロールする |

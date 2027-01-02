@@ -26,7 +26,8 @@ Every layer but `fn`, in the shapes most programs use. Copy the syntax from here
 another language. `text` and `heading` show their first argument, a container (`column`, `row`,
 `form`) shows its arguments as children, and every other builtin takes named arguments
 (`button(text="Add")`, `input(bind=draft)`). An event reaches a reducer through the tile it names
-(`ui.click(Check)`), and an effect answers through its `.ok` / `.err` reducers.
+(`ui.click(Check)`), and an effect answers through its `.ok` / `.err` reducers. A `row` stays in one
+line unless it has `wrap: true`; give it that where its children may not fit the width of a phone.
 
 ```kumiki
 # A comment runs from `#` to the end of its line. Conditions combine with `&&`, `||` and `not`.

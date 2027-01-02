@@ -14,9 +14,9 @@ export type TokenSection =
 
 const DEFAULT_TOKENS = {
   colors: {
-    muted: "#888",
+    muted: "#6b6b6b",
     danger: "#c4222a",
-    primary: "#0070f3",
+    primary: "#0063dc",
     fg: "#1a1a1a",
     surface: "#f7f7f7",
   },
@@ -72,17 +72,15 @@ function entryAt(
 
 /**
  * The CSS value `theme` holds at `path`: a string as written, a number as pixels, or as it is where
- * it is a font weight, when `numbers` allows it, and `undefined` for anything else or nothing.
+ * it is a font weight or a line height, and `undefined` for anything else. No number is a color.
  */
-export function valueAt(
-  theme: TokenTree | null,
-  path: readonly string[],
-  numbers = true,
-): string | undefined {
+export function valueAt(theme: TokenTree | null, path: readonly string[]): string | undefined {
   const entry = entryAt(theme, path);
   if (typeof entry === "string") return entry;
-  if (!numbers || typeof entry !== "number") return undefined;
-  return path[0] === "typography" && path[1] === "weight" ? String(entry) : `${entry}px`;
+  const [group, scale] = path;
+  if (typeof entry !== "number" || group === "colors") return undefined;
+  const isBare = group === "typography" && (scale === "weight" || scale === "line-height");
+  return isBare ? String(entry) : `${entry}px`;
 }
 
 /** The CSS value of the token a shorthand prop names, the built-in one where `theme` has none. */
@@ -100,8 +98,7 @@ function entryValue(
   name: string,
 ): string | undefined {
   const path = [...section, name];
-  const numbers = section[0] !== "colors";
-  return valueAt(theme, path, numbers) ?? valueAt(DEFAULT_TOKENS, path, numbers);
+  return valueAt(theme, path) ?? valueAt(DEFAULT_TOKENS, path);
 }
 
 /** The CSS value of `@group.path`, `undefined` where neither `theme` nor a built-in token has one. */

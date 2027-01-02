@@ -21,7 +21,7 @@ tile WiderBtn = button(text="Wider") {id: "wider"}
 
 tile Note = text("note", class="badge", role="note", test-id="note") {
   id:    "note",
-  style: {margin-top: -4, color: "teal", opacity: "0.5"}
+  style: {margin-top: -4, color: "teal", opacity: 0.5}
 }
 
 tile Panel = box(text("panel")) {id: "panel", style: look}

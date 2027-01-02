@@ -9,6 +9,7 @@ import {
 } from "./core.ts";
 import { nodesOf, sameTileIn, tileNamed, tilesOf } from "./tile-lookup.ts";
 import {
+  elementsAround,
   followTyping,
   isTyped,
   stillTyped,
@@ -57,12 +58,6 @@ function snapshotFocus(view: HTMLElement): FocusSnapshot | null {
     value: el.value,
     untold: untoldIn(el),
   };
-}
-
-function elementsAround(el: Element, view: Element): Element[] {
-  const around: Element[] = [];
-  for (let at: Element | null = el; at && at !== view; at = at.parentElement) around.unshift(at);
-  return around;
 }
 
 /**

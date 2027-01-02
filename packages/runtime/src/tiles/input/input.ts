@@ -170,9 +170,9 @@ export const inputPatcher: TilePatcher<"input"> = (el, oldNode, newNode) => {
   // Another type may take none of what the field holds.
   const retyped = inp.type !== nextType;
   if (retyped) inp.type = nextType;
-  setStringAttr(inp, "placeholder", newNode.placeholder);
+  setStringAttr(inp, "placeholder", newNode.placeholder || undefined);
   reconcileId(inp, newNode);
-  setStringAttr(inp, "accept", newNode.accept == null ? undefined : String(newNode.accept));
+  setStringAttr(inp, "accept", newNode.accept ? String(newNode.accept) : undefined);
   setBooleanAttr(inp, "multiple", !!newNode.multiple);
   applyLimits(inp, newNode);
   const isFile = inp.type === "file";

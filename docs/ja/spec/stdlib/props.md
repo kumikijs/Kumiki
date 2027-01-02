@@ -50,9 +50,10 @@ props の値は、各表の型に代入できる値でなければなりませ�
 
 | props | 要素 | 語 |
 |---|---|---|
-| `align` | オーバーレイ以外のすべての要素 | `start`、`center`、`end`、`stretch`、`baseline` |
+| `align` | `page` `column` `stack` `row` `box` `card` `panel` `region` `form` `fieldset` `list` `grid` | `start`、`center`、`end`、`stretch`、`baseline` |
+| `align` | `text` `heading` `label` `link` `markdown` `table-cell` | `start`、`center`、`end` |
 | `align` | `overlay` | `center`、`top`、`bottom`、`left`、`right`、`top-left`、`top-right`、`bottom-left`、`bottom-right` |
-| `justify` | すべての要素 | `start`、`center`、`end`、`between`、`around`、`evenly` |
+| `justify` | `page` `column` `stack` `row` `box` `card` `panel` `region` `form` `fieldset` `list` `grid` | `start`、`center`、`end`、`between`、`around`、`evenly` |
 | `direction` | `scroll` | `vertical`、`horizontal` |
 | `orientation` | `divider` | `horizontal`、`vertical` |
 | `side` | `drawer` | `left`、`right` |

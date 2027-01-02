@@ -1,0 +1,13 @@
+# A list in `cols` and `rows` is the size of each track: a text as CSS has it, and a number as a
+# share of the room that is left. Each width of the window may have a list of its own.
+
+tile Cell in=Text = box(text($1)) {id: $1}
+
+tile App = column(
+    grid(Cell("one"), Cell("two"), Cell("fixed")) {cols: [1, 2, "90px"], rows: ["40px"], w: 390},
+    grid(Cell("menu"), Cell("content")) {cols: {base: 1, sm: ["240px", 1]}, w: 600})
+
+app Tracks
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

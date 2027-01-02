@@ -35,7 +35,7 @@ function mounted(
   };
 }
 
-/** Each rule that styles `el` in a state, its selector less what picks the element. */
+/** Each rule that styles `el` in a state, its selector less what picks the element, and its values as `el` has them. */
 function rulesOf(el: Element | null): string[] {
   const name = el?.getAttribute("data-kumiki-state");
   if (name == null) return [];
@@ -44,7 +44,12 @@ function rulesOf(el: Element | null): string[] {
   const mark = `[data-kumiki-state="${name}"]`;
   return sheet
     .split("\n")
-    .flatMap((rule) => (rule.startsWith(mark) ? [rule.slice(mark.length)] : []));
+    .flatMap((rule) => (rule.startsWith(mark) ? [rule.slice(mark.length)] : []))
+    .map((rule) =>
+      rule.replace(/var\((--[\w-]+)\)/g, (_, name) =>
+        (el as HTMLElement).style.getPropertyValue(name),
+      ),
+    );
 }
 
 const NODES: Record<string, TileNode> = {
@@ -70,8 +75,6 @@ describe("a state's rule", () => {
     ["image", "hover", ":hover"],
     ["link", "focus", ":focus"],
     ["button", "focus", ":focus"],
-    ["button", "disabled", ":disabled"],
-    ["input", "disabled", ":disabled"],
     ["check", "hover", ":hover"],
     ["check", "focus", ":has(:focus)"],
     ["check", "checked", ":has(:checked)"],
@@ -81,6 +84,16 @@ describe("a state's rule", () => {
   ])("on a %s in %s waits for %s", (kind, state, when) => {
     const { root } = mounted(() => withProps(kind, { [`:${state}`]: { color: "red" } }));
     expect(rulesOf(root.firstElementChild)).toEqual([`:where(${when}) { color: red !important; }`]);
+  });
+
+  it.each([
+    "button",
+    "input",
+  ])("on a %s that is disabled takes back what the theme dims it by", (kind) => {
+    const { root } = mounted(() => withProps(kind, { ":disabled": { color: "red" } }));
+    expect(rulesOf(root.firstElementChild)).toEqual([
+      ":where(:disabled) { --kumiki-dimmed: 1 !important; color: red !important; }",
+    ]);
   });
 
   it("is written for an editable only while it is disabled, which HTML has no state for", () => {
@@ -158,7 +171,7 @@ describe("the declarations of a state", () => {
   });
 
   it("are read anew once the theme changes", () => {
-    const { root, set } = mounted(() => withProps("button", { ":hover": { bg: "primary" } }), {
+    const { root, set } = mounted(() => withProps("box", { ":hover": { bg: "primary" } }), {
       Light: theme("red"),
       Dark: theme("blue"),
     });
@@ -219,15 +232,33 @@ describe("the declarations of a state", () => {
   });
 });
 
-it("tiles with the same blocks share one set of rules", () => {
+it("tiles whose blocks are of the same properties share one set of rules", () => {
   const { root } = mounted(() => ({
     kind: "row",
-    children: ["red", "blue", "red"].map((bg) => withProps("button", { ":hover": { bg } })),
+    children: [{ bg: "red" }, { color: "red" }, { bg: "blue" }].map((look) =>
+      withProps("button", { ":hover": look }),
+    ),
   }));
   const names = [...root.querySelectorAll("button")].map((b) => b.dataset.kumikiState);
   expect(new Set(names).size).toBe(2);
   expect(names[0]).toBe(names[2]);
   expect(ownSheet(root, "states")?.textContent?.match(/kumiki-state=/g)).toHaveLength(2);
+});
+
+it("a value that changes adds no rule, and leaves with the block that has it", () => {
+  const { root, set } = mounted((n) =>
+    withProps("box", n === 100 ? {} : { ":hover": { pad: n, style: { color: "inherit" } } }),
+  );
+  const box = root.firstElementChild as HTMLElement;
+  const rules = (): number =>
+    ownSheet(root, "states")?.textContent?.match(/kumiki-state=/g)?.length ?? 0;
+  for (let n = 0; n < 100; n += 1) set(n);
+  expect(rules()).toBe(1);
+  expect(rulesOf(box)).toEqual([
+    ":where(:hover) { padding: 99px !important; color: inherit !important; }",
+  ]);
+  set(100);
+  expect(box.style.cssText).toBe("");
 });
 
 it("an app keeps to the rules of its own style root while another is mounted under its own", () => {
@@ -244,11 +275,7 @@ it("an app keeps to the rules of its own style root while another is mounted und
       dispose();
       host.remove();
     });
-    const shown = (): string | undefined => {
-      const name = root.querySelector("button")?.dataset.kumikiState;
-      const css = ownSheet(root, "states")?.textContent ?? "";
-      return css.split("\n").find((rule) => rule.startsWith(`[data-kumiki-state="${name}"]`));
-    };
+    const shown = (): string => rulesOf(root.querySelector("button")).join();
     return { rerender: () => (app as MountedApp)._rerender(), shown };
   };
   const [red, blue] = [under("red"), under("blue")];

@@ -112,6 +112,9 @@ export type ThemeLeaf = { path: readonly string[]; value: string | number; pos: 
 export type ThemeDef = {
   kind: "ThemeDef";
   name: string;
+  /** The theme that has the tokens this one leaves out. */
+  base?: NamedRef;
+  /** What is written in this theme, and nothing of its `base`. */
   body: { [k: string]: ThemeValue };
   /**
    * Every string and number the body is written with, in source order, a duplicate key's included.

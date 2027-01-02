@@ -60,11 +60,11 @@ export function untoldIn(el: Element): Typing | undefined {
 
 /**
  * What the user has typed and `el` is to tell of: the pass drew the control with it, or with the
- * very text it was drawn with ahead of the typing. Any other text is the program's, which a browser
+ * very text the one in `around` was drawn with ahead of the typing. Any other text is the program's, which a browser
  * tells of no more than of the text a field starts with.
  */
 export function stillTyped(
-  { el: old, untold }: { readonly el: Element; readonly untold: Typing | undefined },
+  { around, untold }: { around: readonly Element[]; untold: Typing | undefined },
   el: TypedIn,
   before: Drawn,
   now: DrawnView,
@@ -72,17 +72,19 @@ export function stillTyped(
   if (!untold || el.value === untold.text) return untold;
   // A slot has what is typed in a control bound to it, but for what the slot refuses.
   if (el.dataset.kumikiBind !== undefined) return undefined;
-  return drawnText(before, old) === drawnText(now, el) ? untold : undefined;
+  return drawnText(before, around) === drawnText(now, elementsAround(el)) ? untold : undefined;
 }
 
-function drawnText(drawn: Drawn, el: Element): string | undefined {
-  const node = nodesOf(drawn, new Set(elementsAround(el))).at(-1);
+/** The text that the innermost tile of `around` was drawn with. */
+function drawnText(drawn: Drawn, around: readonly Element[]): string | undefined {
+  const node = nodesOf(drawn, new Set(around)).at(-1);
   return node && "value" in node ? String(node.value ?? "") : undefined;
 }
 
-function elementsAround(el: Element): Element[] {
+/** The elements around `el` and itself, outermost first, from under `view` down where it is given. */
+export function elementsAround(el: Element, view?: Element): Element[] {
   const around: Element[] = [];
-  for (let at: Element | null = el; at; at = at.parentElement) around.push(at);
+  for (let at: Element | null = el; at && at !== view; at = at.parentElement) around.unshift(at);
   return around;
 }
 

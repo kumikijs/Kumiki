@@ -3,7 +3,6 @@ import type { StartFailure } from "../navigation.ts";
 import { ensureBaseSheet } from "./base-sheet.ts";
 import {
   forgetMovedRefusals,
-  forgetRefusedBindsWithin,
   overwriteRefused,
   submitHeldBy,
   type WrittenPlace,
@@ -374,11 +373,8 @@ export function mountCore(
     const before = { tree: view.tree, map: view.map };
     theming?.reapply(app);
     const theme = resolvedThemeName(app) ?? null;
-    const themeChanged = theme !== view.theme;
-    const repaint = themeChanged && view.tree !== null;
+    const rethemed = theme !== view.theme;
     view.theme = theme;
-    motion?.setSettling(repaint);
-    if (repaint) forgetRefusedBindsWithin(app, target);
     let newMap: TileElementMap = new WeakMap();
     let tileCtx = makeMappingTileCtx(tiles, newMap, options.onTile);
     let dom: HTMLElement | null = null;
@@ -392,7 +388,7 @@ export function mountCore(
     };
     try {
       renderedTree = treeFor(view);
-      if (view.tree && view.root && !themeChanged) {
+      if (view.tree && view.root) {
         try {
           const rec = reconcileTree({
             oldNode: view.tree,
@@ -406,6 +402,7 @@ export function mountCore(
             motion,
             diag,
             behind,
+            rethemed,
           });
           dom = rec.el;
           touched = rec.touched;
@@ -439,7 +436,6 @@ export function mountCore(
       }
       placeRoot(view, dom);
     }
-    motion?.setSettling(false);
     view.root = dom;
     view.tree = panicked ? null : renderedTree;
     view.map = newMap;

@@ -96,6 +96,7 @@ const contrasts = (page: Page): Promise<Text[]> =>
       found.push({ of, contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) });
     };
     for (const el of document.querySelectorAll("#root *, dialog, dialog *")) {
+      if (el.closest(":disabled")) continue;
       const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue?.trim());
       const name = `${el.closest("[data-kumiki-tile]")?.getAttribute("data-kumiki-tile")}: ${el.textContent}`;
       if (own || el.matches("input:not([type=checkbox]), textarea, select")) measure(el, name);

@@ -8,7 +8,7 @@ describe("a shorthand prop's value", () => {
     const color = (id: string): string =>
       (root.querySelector(`#${id}`) as HTMLElement).style.getPropertyValue("color");
     const colors = () => ["theme", "built-in", "named", "spelled", "branch"].map(color);
-    expect(colors()).toEqual(["#6633cc", "#0070f3", "teal", "#0a7c2f", "gray"]);
+    expect(colors()).toEqual(["#6633cc", "#0063dc", "teal", "#0a7c2f", "gray"]);
 
     click(root, "flip");
     await tick(0);

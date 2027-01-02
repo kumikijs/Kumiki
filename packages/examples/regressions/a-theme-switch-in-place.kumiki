@@ -1,0 +1,42 @@
+# Another theme changes how the elements of the page look and nothing else about them: a search that
+# was typed, an address that its slot refuses, the place in a long list and an animation that runs
+# are all as they were. What is drawn from the theme itself, such as an icon of its own, changes.
+
+theme Day = {
+    colors: {bg: "#ffffff", fg: "#111827", primary: "#0063dc", surface: "#f3f4f6"},
+    spacing: {md: "16px"},
+    icons:  {sky: "M12 6a6 6 0 1 0 0 12a6 6 0 0 0 0-12z"},
+    errors: {email: "Write an address like ada@example.com"}}
+theme Night = {
+    colors: {bg: "#0b1120", fg: "#e5e7eb", primary: "#9cc4ff", surface: "#1f2937"},
+    spacing: {md: "24px"},
+    icons:  {sky: "M20 14a8 8 0 1 1-10-10a7 7 0 0 0 10 10z"},
+    errors: {email: "That is no address"}}
+
+type Email = Text where email
+
+slot look    : Text = "Day"
+slot contact : Email = "ada@example.com"
+slot days    : List(Int) = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+
+reducer flip on=ui.click(Flip) do= look := if look == "Day" then "Night" else "Day"
+
+motion Turn = {keyframes: {from: {opacity: 1}, to: {opacity: 0.5}}, duration: 60000}
+
+tile Flip = button(text="Other colors", id="flip")
+tile Log  = scroll(column(for d in days text("day " + d.show) {key: d}) {gap: 8})
+                {h: 120, id: "log"}
+
+tile App = page(
+    row(icon(name="sky", id="sky"), Flip) {gap: "md"},
+    input(placeholder="Search", aria-label="search", id="search"),
+    input(bind=contact, aria-label="contact", id="contact"),
+    error(field=contact),
+    box(text("turning")) {motion: "Turn", bg: "surface", pad: "md", id: "turning"},
+    Log) {gap: "md"}
+
+app Looks
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+    theme  = look

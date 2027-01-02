@@ -99,6 +99,7 @@ The numbers run by topic, and the [playground](../../../docs/guide/playground.md
 | Example | Contents |
 |---|---|
 | [53-theme-switch](./53-theme-switch.kumiki) | two themes, `prefers-dark()` and the switch between them |
+| [114-a-theme-on-another](./114-a-theme-on-another.kumiki) | a theme that has the tokens of another, but for its own colors |
 | [54-theme-tokens](./54-theme-tokens.kumiki) | theme values by name, in props and in `style` |
 | [55-font-weights](./55-font-weights.kumiki) | `weight`, `bold` and `italic` |
 | [56-icon-set](./56-icon-set.kumiki) | `icon`, and the icons of a theme |

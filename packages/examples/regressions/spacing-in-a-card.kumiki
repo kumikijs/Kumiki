@@ -1,0 +1,29 @@
+# `gap`, `align` and `justify` place the children of a container. A `card`, a `box`, a `panel`, a
+# `region`, a `form`, a `fieldset` and a `list` stand them in a column once one of these is written.
+# On a tile of text `align` aligns the text. Anywhere else they are reported (W0222).
+
+slot draft : Text = ""
+slot sent  : Int  = 0
+
+reducer send on=ui.submit(Send) do= sent := sent + 1
+
+tile Send = form(input(bind=draft, aria-label="name", id="name"), button(text="go", type="submit", id="go")) {
+    gap: "lg", align: "start", id: "send"}
+
+tile Title in=Text = heading($1) {align: "center"}
+
+tile Home = page(
+    Title("Welcome") {id: "title"},
+    box(text("in the middle", id="middle") {align: "center"}, text("after it")) {id: "lines"},
+    card(text("one", id="one"), text("two", id="two"), button(text="three", id="three")) {
+        gap: "lg", id: "card"},
+    card(text("left", id="left"), text("as they are", id="right")) {id: "plain"},
+    Send,
+    list(list-item(text("a"), id="a"), list-item(text("b"), id="b")) {gap: {base: "sm", md: "xl"}},
+    table(table-body(table-row(table-cell(text("Total")), table-cell(text("42")) {align: "end", id: "sum"}))) {
+        w: "full"})
+
+app A
+    caps   = []
+    routes = {"/" -> Home, "/404" -> Home}
+    init   = []

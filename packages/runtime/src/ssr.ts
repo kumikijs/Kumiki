@@ -8,7 +8,7 @@ import { emptyRoute, pickRootTile, unmatchedPattern } from "./core/route.ts";
 import { anyRunning, isUnanswered, type Unanswered } from "./core/running.ts";
 import { commitSlots, refusedWrites, volatileAtPanic, volatileValues } from "./core/slot-write.ts";
 import { currentThemeOf } from "./core/theme.ts";
-import { hostStyles, themeSheet } from "./core/theme-sheet.ts";
+import { COLOR_SCHEME, hostStyles, themeSheet } from "./core/theme-sheet.ts";
 import { own, seedSlotDefaults } from "./core/types.ts";
 import { valueEqual } from "./core/value-equal.ts";
 import {
@@ -30,6 +30,7 @@ import {
   reportRejectedBatch,
   reportUnhandledEffectError,
   type SsrSnapshot,
+  type StyleDecl,
 } from "./core.ts";
 import { isGatedCap, reducersReached, resultPayload, runEffect } from "./effects.ts";
 import { httpFetch } from "./effects-http.ts";
@@ -51,6 +52,8 @@ import { collectingRules } from "./ssr-render/style.ts";
 import { renderTileToString } from "./ssr-render.ts";
 import { leftToThePage, needsThePage, requestMethod } from "./standard-effects.ts";
 import { textHash } from "./text-hash.ts";
+import { SWITCH_CSS } from "./tiles/input/switch.ts";
+import { CODE_CSS } from "./tiles/text/code.ts";
 import { SURFACE_CSS, TOOLTIP_CSS } from "./tiles-overlay.ts";
 import { STATUS_CSS } from "./tiles-status.ts";
 import { volatileTextsOf } from "./volatile-text.ts";
@@ -313,15 +316,24 @@ function styleToString(
   const theme = currentThemeOf(app);
   // What is served for an element of a larger page leaves the page as it is.
   const page = styleHost === "body" ? servedPageCss() : "";
-  const defaults = `${BASE_CSS}${page}${SURFACE_CSS}${TOOLTIP_CSS}${STATUS_CSS}`;
+  const defaults = `${BASE_CSS}${page}${SURFACE_CSS}${TOOLTIP_CSS}${STATUS_CSS}${SWITCH_CSS}${CODE_CSS}`;
   // Named by the theme, as another app may be served in the same page.
   const name = theme ? ` data-kumiki-served="${textHash(JSON.stringify(theme))}"` : "";
   const from = `[${name.trim()}]`;
-  const own = hostStyles(theme).map(([property, value]) => `${property}: ${value} !important;`);
+  const own = hostStyles(theme);
+  const isOfRoot = ([property]: StyleDecl): boolean =>
+    styleHost === "body" && property === COLOR_SCHEME;
+  const rule = (selector: string, styles: StyleDecl[]): string =>
+    `${selector} { ${styles.map(([property, value]) => `${property}: ${value} !important;`).join(" ")} }`;
   const themed =
     theme &&
     themeSheet(theme, `:where(${from} ~ *, ${from} ~ * *)`) +
-      asDefaults(`${styleHost} { ${own.join(" ")} }`);
+      asDefaults(
+        rule(
+          styleHost,
+          own.filter((style) => !isOfRoot(style)),
+        ) + rule(":root", own.filter(isOfRoot)),
+      );
   const css = `${defaults}${themed ?? ""}${tileRules}`.replaceAll("<", "\\3c ");
   return `<style${nonce ? ` nonce="${escapeAttr(nonce)}"` : ""}${name}>${css}</style>`;
 }

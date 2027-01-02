@@ -12,7 +12,7 @@ import {
   type TileProps,
   tileStyleDecls,
 } from "./core.ts";
-import { isReadable, ruleSet } from "./style-rules.ts";
+import { cssOf, readOffElement, ruleSet } from "./style-rules.ts";
 
 type Breakpoint = { readonly name: string; readonly width: string; readonly fixed: boolean };
 
@@ -140,12 +140,11 @@ export function bandRules(bands: readonly Band[], name: string): string {
   return bands
     .filter(({ decls }) => decls.length > 0)
     .map((band) => {
-      const css = band.decls.map(([property, value]) => `${property}: ${value}`).join("; ");
       // The layer that an `overlay` lays over its first child would still take what is meant for that.
       const layer = band.decls.includes(HIDDEN)
         ? ` [data-kumiki-tile="overlay-layer"]:has(> * > ${marked}) { display: none !important }`
         : "";
-      return `${within(band, `:is(${marked}, #_#_#_) { ${css} }${layer}`)}\n`;
+      return `${within(band, `:is(${marked}, #_#_#_) { ${cssOf(band.decls)} }${layer}`)}\n`;
     })
     .join("");
 }
@@ -166,11 +165,9 @@ export const breakpointStyles: BreakpointsImpl = {
     const drawn = (property: string): boolean =>
       el.style.getPropertyValue(property) !== "" && !was.some(([name]) => name === property);
     const values: StyleDecl[] = [];
-    const rules = mapDecls(bands, ([property, value], name) => {
-      if (!isReadable(property, value)) return [];
-      values.push([name, value]);
-      return [[property, `var(${name})${drawn(property) ? " !important" : ""}`]];
-    });
+    const rules = mapDecls(bands, (decl, name) =>
+      readOffElement(decl, name, values, drawn(decl[0]) ? " !important" : ""),
+    );
     el.dataset.kumikiStyle = ruleSet(styles, "widths", JSON.stringify(rules), (name) =>
       bandRules(rules, name),
     );

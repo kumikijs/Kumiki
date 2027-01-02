@@ -216,3 +216,25 @@ tile Probe = column(Flip, button(text="uploading " + n.show) {loading: true})
     expect(busy.querySelector('[data-kumiki-tile="spinner"]')).toBe(spinner);
   });
 });
+
+describe("a progress whose value and maximum change in one render", () => {
+  it.each([
+    [150, 100, 100, 200],
+    [50, 100, 150, 100],
+    [100, 200, 150, 100],
+    [3, 4, 3, 2],
+  ])("stands as a fresh one does, from %d of %d to %d of %d", async (value, max, next, limit) => {
+    const { root, flip } = await mountProbe(`
+slot set : Bool = false
+reducer move on=ui.click(Flip) do= set := true
+tile Flip  = button(text="flip")
+tile Probe = column(
+    Flip,
+    progress(value=if set then ${next} else ${value}, max=if set then ${limit} else ${max}),
+    when(set, progress(value=${next}, max=${limit})))
+`);
+    await flip();
+    const [patched, fresh] = tiles(root, "progress");
+    expect(patched?.outerHTML).toBe(fresh?.outerHTML);
+  });
+});

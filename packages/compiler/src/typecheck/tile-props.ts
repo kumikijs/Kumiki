@@ -15,6 +15,7 @@ import {
   COMMON_PROPS,
   CONTAINER_ELEMENTS,
   isBuiltinProp,
+  isPlacingProp,
   isStateStyleProp,
   knownProps,
   ownBuiltinProps,
@@ -228,8 +229,21 @@ export function checkPropIsRead(
     checkStateIsReached(tile, prop, pos, sym, errors);
     return;
   }
-  if (!BUILTIN_TILES.has(tile) || isBuiltinProp(tile, prop)) return;
   if (sym.elReads.whole || sym.elReads.names.has(prop)) return;
+  if (isPlacingProp(prop)) {
+    const kinds = [...sym.tileKinds.merged(tile)].sort();
+    if (kinds.length === 0 || kinds.some((kind) => isBuiltinProp(kind, prop))) return;
+    const what = BUILTIN_TILES.has(tile) ? `${tile}()` : `${tile}, a ${kinds.join(" / ")}`;
+    errors.push({
+      code: "W0222",
+      kind: "unread-prop",
+      severity: "warning",
+      message: `"${prop}" places nothing in ${what}; it is a prop of what places its children, such as a row or a column`,
+      pos,
+    });
+    return;
+  }
+  if (!BUILTIN_TILES.has(tile) || isBuiltinProp(tile, prop)) return;
   if (prop === "strict" && refusesStrict(tile)) return; // E0219
   if (prop === "hidden") {
     errors.push({
@@ -389,6 +403,9 @@ function checkPropType(
     case "ResponsiveText":
       checkAtEachWidth("Text", value, sym, errors, ctx);
       return;
+    case "Tracks":
+      checkTracks(value, sym, errors, ctx);
+      return;
     case "TextMap":
       checkAgainst(value, TEXT_MAP, sym, errors, ctx);
       return;
@@ -413,6 +430,39 @@ function checkAtEachWidth(
     const each = literalEntries(v)?.map((entry) => entry.value);
     if (!each && breakpointTypes(inferType(v, sym, scope), sym)?.every(isWanted)) return;
     for (const at of each ?? [v]) checkAgainst(at, prim(want, at.pos), sym, errors, scope);
+  });
+}
+
+const TRACK_SPELLING = "the size of a track (Text, or a number for a share)";
+const TRACKS_SPELLING = "the tracks of a grid (Text, a number, or a List of sizes)";
+
+/** A list of more than one type has none, so one written out is judged item by item. */
+function checkTracks(value: Expr, sym: SymbolTable, errors: KumikiError[], ctx: Ctx): void {
+  const isTracks = (t: TypeExpr): boolean => {
+    const u = unaliasType(t, sym);
+    const [item] = u?.kind === "TypeApp" && u.name === "List" ? u.args : [];
+    return isStyleValueType(item ?? t, sym);
+  };
+  const check = (of: Expr, at: Ctx, isTaken: (t: TypeExpr) => boolean, spelling: string): void => {
+    forEachBranch(of, sym, at, (v, scope) => {
+      const t = inferType(v, sym, scope);
+      if (t === null || isTaken(t)) return;
+      pushMismatch(errors, "E0201", `Expected ${spelling} but got ${typeToString(t)}`, v.pos);
+    });
+  };
+  const checkOne = (v: Expr, scope: Ctx): void => {
+    if (v.kind === "ListLit") {
+      for (const item of v.items) {
+        check(item, scope, (t) => isStyleValueType(t, sym), TRACK_SPELLING);
+      }
+    } else check(v, scope, isTracks, TRACKS_SPELLING);
+  };
+  forEachBranch(value, sym, ctx, (v, scope) => {
+    const each = literalEntries(v);
+    if (!each && breakpointTypes(inferType(v, sym, scope), sym)?.every(isTracks)) return;
+    for (const at of each ?? [{ value: v }]) {
+      forEachBranch(at.value, sym, scope, checkOne);
+    }
   });
 }
 

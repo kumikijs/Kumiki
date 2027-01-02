@@ -311,7 +311,12 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
     nameRepair({
       prefix: "e0118-",
       quoted: 1,
-      pool: (store) => namesIn(store, "theme", "slot"),
+      // Two names are those of a theme and its base, which is no slot and not the theme itself.
+      pool: (store, [named, base]) => {
+        if (base === undefined) return namesIn(store, "theme", "slot");
+        return new Set([...namesIn(store, "theme")].filter((name) => name !== named));
+      },
+      pick: (quoted) => quoted.at(-1)!,
       noSuggestion: "no-close-theme",
     }),
   ],

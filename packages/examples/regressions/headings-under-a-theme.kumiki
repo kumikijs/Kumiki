@@ -1,0 +1,23 @@
+# The levels of a `heading` differ in size under a theme as they do without one. Where the theme
+# gives `xl` or `lg`, those are the sizes of levels 1 and 2, and a `size` on the heading wins.
+
+theme Plain = {colors: {primary: "#0055ff"}}
+theme Large = {colors: {primary: "#0055ff"}, typography: {size: {lg: "30px", xl: "50px"}}}
+
+slot look : Text = "Plain"
+
+reducer grow on=ui.click(Grow) do= look := "Large"
+
+tile Grow = button(text="grow", id="grow")
+tile App = page(
+    Grow,
+    heading("One", level=1, id="one", style={line-height: 1}),
+    heading("Two", level=2, id="two", style={line-height: 1}),
+    heading("Three", level=3, id="three", style={line-height: 1}),
+    heading("Sized", level=1, size="sm", id="sized", style={line-height: 1}))
+
+app Headings
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+    theme  = look

@@ -7,14 +7,16 @@ import {
 } from "@kumikijs/runtime/theme-tokens";
 import type { Expr, Pos } from "../ast.ts";
 import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
+import type { ShownTheme } from "./theme.ts";
 import { forEachPropValue, forEachStyleProp } from "./written-prop.ts";
 
 type Shorthand = {
-  readonly section: TokenSection;
-  /** What the message calls a token of the section. */
-  readonly token: string;
+  /** What names a value there beside the words, and what the message calls one of those. */
+  readonly tokens?: { readonly section: TokenSection; readonly token: string };
   /** The words CSS itself reads there, besides the ones it reads everywhere. */
   readonly keywords: ReadonlySet<string>;
+  /** What a number means there, where a text of digits alone means nothing. */
+  readonly number?: string;
 };
 
 const words = (list: string): ReadonlySet<string> => new Set(list.split(/\s+/));
@@ -51,10 +53,19 @@ const FONT_SIZES = words(
 
 const FONT_WEIGHTS = words("normal bold bolder lighter");
 
-const color = { section: "colors", token: "color" } as const;
-const spacing = { section: "spacing", token: "spacing" } as const;
+const color = { tokens: { section: "colors", token: "color" } } as const;
+const px = { number: "px" } as const;
+const spacing = { ...px, tokens: { section: "spacing", token: "spacing" } } as const;
+const SIZE = {
+  ...px,
+  keywords: words("full auto min-content max-content fit-content stretch none"),
+};
+const TRACKS = {
+  number: "a share or a count",
+  keywords: words("auto min-content max-content none subgrid masonry"),
+};
 
-/** The shorthand props that name a token, and pass on as CSS what names none. */
+/** The props that name a token or pass on as CSS what they are written with. */
 const SHORTHANDS: ReadonlyMap<string, Shorthand> = new Map<string, Shorthand>([
   // `bg` is written as `background`, which takes `none` as well.
   ["bg", { ...color, keywords: new Set([...CSS_COLORS, "none"]) }],
@@ -65,10 +76,19 @@ const SHORTHANDS: ReadonlyMap<string, Shorthand> = new Map<string, Shorthand>([
   ["gap", { ...spacing, keywords: words("normal") }],
   ["gap-x", { ...spacing, keywords: words("normal") }],
   ["gap-y", { ...spacing, keywords: words("normal") }],
-  ["radius", { section: "radius", token: "radius", keywords: new Set() }],
-  ["shadow", { section: "shadow", token: "shadow", keywords: words("none") }],
-  ["size", { section: "typography.size", token: "font size", keywords: FONT_SIZES }],
-  ["weight", { section: "typography.weight", token: "font weight", keywords: FONT_WEIGHTS }],
+  ["radius", { ...px, tokens: { section: "radius", token: "radius" }, keywords: new Set() }],
+  ["shadow", { tokens: { section: "shadow", token: "shadow" }, keywords: words("none") }],
+  [
+    "size",
+    { ...px, tokens: { section: "typography.size", token: "font size" }, keywords: FONT_SIZES },
+  ],
+  [
+    "weight",
+    { tokens: { section: "typography.weight", token: "font weight" }, keywords: FONT_WEIGHTS },
+  ],
+  ...["w", "h", "min-w", "min-h", "max-w", "max-h"].map((prop) => [prop, SIZE] as const),
+  ["cols", TRACKS],
+  ["rows", TRACKS],
 ]);
 
 // A builtin that maps `size` itself, to the size of the thing it draws.
@@ -77,6 +97,8 @@ const OWN_SIZE = ["icon", "spinner"];
 // Only a word can be a misspelt token: a theme's keys are identifiers, and `#fff`, `12px` and
 // `var(--x)` are CSS on sight.
 const WORD = /^[a-z_][\w-]*$/i;
+
+const NUMBER = /^(\d+(\.\d+)?|\.\d+)$/;
 
 /**
  * Warns (W0224) on a text a shorthand prop of the tile `tile` is written with, on its own or in a
@@ -93,33 +115,46 @@ export function checkShorthandTokens(
 ): void {
   const kinds = sym.tileKinds.merged(tile);
   if (prop === "size" && OWN_SIZE.some((kind) => kinds.has(kind))) return;
+  if ((prop === "cols" || prop === "rows") && !kinds.has("grid")) return;
   forEachStyleProp(prop, value, sym, ctx, (name, of, scope) => {
     const shorthand = SHORTHANDS.get(name.replaceAll("_", "-"));
     if (!shorthand) return;
     forEachPropValue(of, sym, scope, (v) => {
-      if (v.kind === "Str") checkWord(name, shorthand, v.value, v.pos, sym, errors);
+      for (const at of v.kind === "ListLit" ? v.items : [v]) {
+        if (at.kind === "Str") checkWord(name, shorthand, at.value, at.pos, sym, errors);
+      }
     });
   });
 }
 
 function checkWord(
   prop: string,
-  { section, token, keywords }: Shorthand,
+  { tokens, keywords, number }: Shorthand,
   word: string,
   pos: Pos,
   sym: SymbolTable,
   errors: KumikiError[],
 ): void {
+  const unread = "CSS reads no such value there, so the browser drops it";
+  if (number !== undefined && NUMBER.test(word) && Number(word) !== 0) {
+    const fix = `write ${word} without quotes for ${number}`;
+    errors.push(unknownToken(`${prop}: "${word}" has no unit: ${unread}; ${fix}`, null, pos));
+    return;
+  }
   if (!WORD.test(word)) return;
-  if (sym.shownThemes.some((theme) => tokenValue(theme, section, word) !== undefined)) return;
+  const names = (theme: ShownTheme): boolean =>
+    tokens !== undefined && tokenValue(theme, tokens.section, word) !== undefined;
+  if (sym.shownThemes.some(names)) return;
   const lower = word.toLowerCase();
   if (CSS_WIDE.has(lower) || keywords.has(lower)) return;
   errors.push(
-    unknownToken(
-      `${prop}: "${word}" names no ${token} token and CSS reads no such value there, so the browser drops it`,
-      nearestToken(word, section, sym),
-      pos,
-    ),
+    tokens
+      ? unknownToken(
+          `${prop}: "${word}" names no ${tokens.token} token and ${unread}`,
+          nearestToken(word, tokens.section, sym),
+          pos,
+        )
+      : unknownToken(`${prop}: "${word}" is no size: ${unread}`, nearestName(word, keywords), pos),
   );
 }
 

@@ -55,7 +55,6 @@ An element is built anew, and loses these, in the following cases.
 
 - Another kind of element takes its place, as when `if` shows an `input` instead of a `text`.
 - A control takes the place of another control that stands for something else, such as a field with another `bind`.
-- The [theme](../style/theme.md#switching) changes. Every element of the page is built anew. The focus and the caret are put back.
 
 A tile that [`when`](../language/tiles.md#control) shows or hides does not affect the tiles beside it.
 

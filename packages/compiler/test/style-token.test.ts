@@ -16,12 +16,15 @@ const LIGHT =
 const DARK = 'theme Dark = {colors: {brand: "#9cf", night: "#000"}}';
 const BOTH = `${LIGHT}\n${DARK}`;
 
+/** What is reported but for W0243, of a theme that the app may switch to and that has less. */
 const reported = (...of: Parameters<typeof program>) =>
-  pointedDiagnosticsOf(program(...of)).map(({ code, message, text }) => ({
-    code,
-    message,
-    at: text.match(/^(?:"[^"]*"|@[\w.-]+)/)?.[0],
-  }));
+  pointedDiagnosticsOf(program(...of))
+    .filter(({ code }) => code !== "W0243")
+    .map(({ code, message, text }) => ({
+      code,
+      message,
+      at: text.match(/^(?:"[^"]*"|@[\w.-]+)/)?.[0],
+    }));
 
 const hint = (near?: string) => (near ? `; did you mean "${near}"?` : "");
 const dropped = (prop: string, word: string, token: string, near?: string) => ({
@@ -47,6 +50,102 @@ describe("a shorthand prop with a value for each breakpoint", () => {
   ])('is held to its tokens at each: %s: "%s"', (prop, word, token, near) => {
     expect(reported(`box(text("a")) {${prop}: {base: "inherit", md: "${word}"}}`)).toEqual([
       dropped(prop, word, token, near),
+    ]);
+  });
+
+  const withoutUnit = (prop: string, n: string, meant = "px") => ({
+    code: "W0224",
+    message: `${prop}: "${n}" has no unit: CSS reads no such value there, so the browser drops it; write ${n} without quotes for ${meant}`,
+    at: `"${n}"`,
+  });
+
+  it.each([
+    ["pad", '"16"', withoutUnit("pad", "16")],
+    ["radius", '"1.5"', withoutUnit("radius", "1.5")],
+    ["size", '{base: 14, md: "20"}', withoutUnit("size", "20")],
+    ["w", '"200"', withoutUnit("w", "200")],
+    ["max-h", 'if lit then "90" else 80', withoutUnit("max-h", "90")],
+    ["hover", '{gap: "4"}', withoutUnit("gap", "4")],
+  ])("is no number in a text: %s: %s", (prop, value, report) => {
+    expect(reported(`box(text("a")) {${prop}: ${value}}`)).toEqual([report]);
+  });
+
+  it("is no number in a text among the tracks of a grid", () => {
+    expect(reported('grid(text("a")) {cols: "3", rows: ["1", 2]}')).toEqual([
+      withoutUnit("cols", "3", "a share or a count"),
+      withoutUnit("rows", "1", "a share or a count"),
+    ]);
+  });
+
+  it("is no name of a token where the prop takes none", () => {
+    expect(reported('box(text("a")) {w: "md", max-w: "ful"}')).toEqual([
+      expect.objectContaining({ message: expect.stringMatching(/^w: "md" is no size: /) }),
+      expect.objectContaining({ message: expect.stringMatching(/did you mean "full"\?$/) }),
+    ]);
+  });
+
+  it.each([
+    'pad: "0"',
+    'weight: "600"',
+    'aspect: "1"',
+    'w: "fit-content"',
+    'max-w: "none"',
+  ])("may be a text that CSS reads: %s", (prop) => {
+    expect(pointedDiagnosticsOf(program(`box(text("a")) {${prop}}`))).toEqual([]);
+  });
+
+  it.each([
+    ['{cols: [1, "wide"]}', 'cols: "wide" is no size'],
+    ['{rows: {base: 1, md: ["max-contents"]}}', 'rows: "max-contents" is no size'],
+  ])("is held to the sizes of CSS in the tracks of a grid: %s", (props, start) => {
+    expect(reported(`grid(text("a")) ${props}`)).toEqual([
+      expect.objectContaining({ code: "W0224", message: expect.stringContaining(start) }),
+    ]);
+  });
+
+  it.each([
+    ["[1, true]", "the size of a track (Text, or a number for a share) but got Bool"],
+    ["[[1]]", "the size of a track (Text, or a number for a share) but got List(Int)"],
+    ["lit", "the tracks of a grid (Text, a number, or a List of sizes) but got Bool"],
+    [
+      "{base: 1, md: lit}",
+      "the tracks of a grid (Text, a number, or a List of sizes) but got Bool",
+    ],
+    ["lits()", "the tracks of a grid (Text, a number, or a List of sizes) but got List(Bool)"],
+  ])("refuses a track of no size: cols: %s", (cols, expected) => {
+    expect(
+      pointedDiagnosticsOf(
+        program(`grid(text("a")) {cols: ${cols}}`, "fn lits() -> List(Bool) = [true]"),
+      ),
+    ).toEqual([expect.objectContaining({ code: "E0201", message: `Expected ${expected}` })]);
+  });
+
+  it.each([
+    ['[1, "auto", 2.5]', "a list of more than one type"],
+    ["if lit then 2 else [1, 2]", "a number in one branch and a list in the other"],
+    ["{base: 1, md: sizes()}", "a list that a fn answers, at one width"],
+    ["each()", "a Map that a fn answers"],
+  ])("takes %s: %s", (cols) => {
+    const fns = 'fn sizes() -> List(Text) = ["1fr"]\nfn each() -> Map(Text, Int) = {"base": 1}';
+    expect(pointedDiagnosticsOf(program(`grid(text("a")) {cols: ${cols}}`, fns))).toEqual([]);
+  });
+
+  it("reads a name that a branch of the tracks binds as that branch has it", () => {
+    const inLoop = (cols: string) =>
+      pointedDiagnosticsOf(
+        program(
+          `box(for n in flags grid(text("a")) {cols: ${cols}})`,
+          "slot wide : Option(Int) = Some(2)\nslot flags : List(Bool) = [true]",
+        ),
+      ).map(({ code, message }) => ({ code, message }));
+    for (const taken of ["n", "[n, 1]", "{base: n, md: [n]}"]) {
+      expect(inLoop(`match wide with | Some(n) -> ${taken} | None -> 1`), taken).toEqual([]);
+    }
+    expect(inLoop("match wide with | Some(w) -> [w == 2] | None -> 1")).toEqual([
+      {
+        code: "E0201",
+        message: "Expected the size of a track (Text, or a number for a share) but got Bool",
+      },
     ]);
   });
 
@@ -246,5 +345,26 @@ describe("an @ reference", () => {
 
   it("is E0110 alone where its group is none", () => {
     expect(reported(styled("@colour.brand"), LIGHT).map((d) => d.code)).toEqual(["E0110"]);
+  });
+});
+
+describe("the color-scheme of a theme", () => {
+  const themed = (entry: string): string => `theme Only = {${entry}, colors: {bg: "#000"}}`;
+  const refused = (is: string) => ({
+    code: "W0224",
+    message: `theme "Only": color-scheme is ${is}, so the browser draws its own parts as if it were not there — write "dark" or "light"`,
+  });
+
+  it.each(["dark", "light", "light dark", "only light", "normal"])("may be %j", (scheme) => {
+    expect(reported('text("a")', themed(`color-scheme: "${scheme}"`))).toEqual([]);
+  });
+
+  it.each([
+    ['color-scheme: "drak"', '"drak"'],
+    ['color-scheme: ""', '""'],
+    ["color-scheme: 1", "1"],
+    ['color-scheme: {page: "dark"}', "a record"],
+  ])("is reported where CSS reads nothing in it: %s", (entry, is) => {
+    expect(reported('text("a")', themed(entry))).toMatchObject([refused(is)]);
   });
 });

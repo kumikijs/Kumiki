@@ -1,0 +1,6 @@
+{
+  "steps": [
+    { "expect": { "noErrors": true, "domIncludes": ["One", "Two", "Three"] } },
+    { "do": { "click": "#grow" }, "expect": { "noErrors": true, "state": { "look": "Large" } } }
+  ]
+}

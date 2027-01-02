@@ -1,0 +1,3 @@
+{
+  "steps": [{ "expect": { "noErrors": true, "domIncludes": ["Large", "text of the page"] } }]
+}

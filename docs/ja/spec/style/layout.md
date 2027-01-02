@@ -4,14 +4,15 @@
 
 | 並べ方 | 要素 |
 |---|---|
-| 縦に並べる | `column`、`stack`、`page`、`form` |
+| 縦に並べる | `column`、`stack`、`page` |
+| `gap`、`align`、`justify` のどれかを書くと、縦に並べる | `box`、`card`、`panel`、`region`、`form`、`fieldset`、`list` |
 | 横に並べる | `row` |
 | 格子に並べる | [`grid`](#grid) |
 | 重ねる | [`overlay`](#overlay) |
 
 ## 4.3.1 縦と横 {#row-column}
 
-`row` と `column` の並べ方は、スタイル `props` で決めます。
+`row`、`column` と、上の表のほかの要素の並べ方は、スタイル `props` で決めます。
 
 ```kumiki fragment
 tile Toolbar = row(
@@ -25,9 +26,25 @@ tile Toolbar = row(
 | `gap` | `spacing` のトークンか長さ | 子要素の間隔 |
 | `align` | `"start"` `"center"` `"end"` `"stretch"` `"baseline"` | 並べる向きと直角の方向の揃え方 |
 | `justify` | `"start"` `"center"` `"end"` `"between"` `"around"` `"evenly"` | 並べる向きの、余った幅の配り方 |
-| `wrap` | `Bool` | `true` にすると、入りきらない子要素を折り返す |
+| `wrap` | `Bool` | `true` にすると、入りきらない子要素を折り返す。省くと、画面より広くなっても 1 行のまま |
 
-`align` と `justify` には、`"space-between"` のような CSS の `align-items` と `justify-content` の値も書けます。
+- `align` と `justify` には、`"space-between"` のような CSS の `align-items` と `justify-content` の値も書けます。
+- `wrap` を書けるのは、`row`、`column`、`stack`、`page` だけです。
+- 表で `card` と同じ行にある要素は、これらの props を書かなければ、HTML と同じ並べ方になります。文字やボタンは 1 行に続けて並びます。
+- これらの要素の `style` に `display` があるときや、`class` に対するページの CSS が `display` を決めるときは、縦に並べず、その並べ方になります。`display: flex` を決める CSS には、`flex-direction` も書いてください。
+- ほかの要素では、これらの props は効かず、[W0222](../errors/tiles.md#w0222) になります。`modal` の中身の間隔を空けるには、中身を `column` に入れます。
+
+### 文字を揃える {#text-align}
+
+`text`、`heading`、`label`、`link`、`markdown`、`table-cell` の `align` は、要素の幅の中で文字を置く位置を決めます。
+
+```kumiki fragment
+tile Welcome = heading("ようこそ") {align: "center"}
+tile Total   = table-row(table-cell(text("合計")), table-cell(text("42")) {align: "end"})
+```
+
+- 値は `"start"`、`"center"`、`"end"` です。`"justify"` のような CSS の `text-align` の値も書けます。
+- `align` を書いた `text`、`label`、`link` は、それだけで 1 行を使います。
 
 ## 4.3.2 `grid` {#grid}
 
@@ -49,7 +66,7 @@ tile Shell = grid(
 | `List` | 列（行）ごとの幅。文字列は CSS の幅、数値は余った幅を分ける比 |
 | `Text` | CSS の `grid-template-columns`（`grid-template-rows`）の値 |
 
-`gap`、`gap-x`、`gap-y` で、間隔を決めます。
+`gap`、`gap-x`、`gap-y` で、間隔を決めます。数値で決めた列の幅は、中身がどれだけ広くても変わりません。
 
 ## 4.3.3 `overlay` {#overlay}
 
@@ -90,6 +107,8 @@ tile Editor = overlay(
 
 - 大きさは、余白と枠を含みます。
 - `spacing` などのトークンは使えません。
+- 要素の幅より長い単語は途中で折り返し、`code` の長い行はその枠の中でスクロールします。
+- 横に並ぶものの単語は途中で折り返しません。`row`、`grid`、`table`、`w` が `"min-content"` の要素、`style` で横に並べた要素の中が当てはまります。ページの CSS で横に並べるときは、その CSS に `overflow-wrap: break-word` も書いてください。
 
 ## 4.3.5 画面の幅ごとの値 {#responsive}
 

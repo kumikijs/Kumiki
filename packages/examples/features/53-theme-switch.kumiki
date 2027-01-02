@@ -18,7 +18,7 @@ tile Swatch = box(text("swatch"), Inner) {bg: "surface", color: "fg", pad: "md",
 tile App    = page(text("theme: " + themeName), ToggleBtn, Swatch)
 
 theme Light = {
-    colors:  {bg: "#ffffff", fg: "#1a1a1a", primary: "#0070f3", surface: "#ffffff"},
+    colors:  {bg: "#ffffff", fg: "#1a1a1a", primary: "#0063dc", surface: "#ffffff"},
     spacing: {sm: "4px", md: "16px"},
     radius:  {md: "4px"}
 }
