@@ -1,0 +1,5 @@
+{
+  "steps": [
+    { "expect": { "noErrors": true, "domIncludes": ["one", "two", "fixed", "menu", "content"] } }
+  ]
+}

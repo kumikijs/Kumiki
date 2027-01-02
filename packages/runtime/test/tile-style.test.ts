@@ -27,6 +27,16 @@ describe("a built-in renderer that a host's puts in a frame of its own", () => {
   it.each<[node: TileNode, css: string, value: string]>([
     [{ kind: "grid", children: [], props: { cols: 4 } }, "grid-template-columns", "repeat(4, 1fr)"],
     [{ kind: "grid", children: [] }, "grid-template-columns", "repeat(3, 1fr)"],
+    [
+      { kind: "grid", children: [], props: { cols: [1, "auto", 2.5] } },
+      "grid-template-columns",
+      "1fr auto 2.5fr",
+    ],
+    [
+      { kind: "grid", children: [], props: { rows: ["40px", 1] } },
+      "grid-template-rows",
+      "40px 1fr",
+    ],
     [{ kind: "column", children: [], props: { gap: "9px" } }, "gap", "9px"],
     [{ kind: "row", children: [], props: { gap: "9px" } }, "gap", "9px"],
     [{ kind: "box", children: [], props: { pad: "9px" } }, "padding", "9px"],

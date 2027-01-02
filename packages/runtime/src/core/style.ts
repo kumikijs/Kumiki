@@ -31,17 +31,22 @@ export const pickBaseValue: ResponsivePick = (raw) => {
   return map ? map.base : raw;
 };
 
+const share = (n: number): string => `${n}fr`;
+
 function gridDecls(props: TileProps, pick: ResponsivePick): StyleDecl[] {
-  const rows = track(pick(props.rows));
+  const rows = tracks(pick(props.rows), share);
   return [
-    ["grid-template-columns", track(pick(props.cols)) ?? "repeat(3, 1fr)"],
+    ["grid-template-columns", tracks(pick(props.cols), share) ?? `repeat(3, ${share(1)})`],
     ...(rows === undefined ? [] : [["grid-template-rows", rows] as StyleDecl]),
   ];
 }
 
-function track(raw: unknown): string | undefined {
-  const v = asScalar(raw);
-  return typeof v === "number" ? `repeat(${v}, 1fr)` : v;
+function tracks(raw: unknown, sharing: (n: number) => string): string | undefined {
+  const list = (Array.isArray(raw) ? raw : [raw]).map(asScalar).filter((v) => v !== undefined);
+  const [only] = list;
+  if (only === undefined) return undefined;
+  if (!Array.isArray(raw) && typeof only === "number") return `repeat(${only}, ${sharing(1)})`;
+  return list.map((v) => (typeof v === "number" ? sharing(v) : v)).join(" ");
 }
 
 function scrollDecls(props: TileProps, pick: ResponsivePick): StyleDecl[] {

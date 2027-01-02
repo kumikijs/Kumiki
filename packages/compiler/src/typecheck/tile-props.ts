@@ -389,6 +389,9 @@ function checkPropType(
     case "ResponsiveText":
       checkAtEachWidth("Text", value, sym, errors, ctx);
       return;
+    case "Tracks":
+      checkTracks(value, sym, errors, ctx);
+      return;
     case "TextMap":
       checkAgainst(value, TEXT_MAP, sym, errors, ctx);
       return;
@@ -413,6 +416,37 @@ function checkAtEachWidth(
     const each = literalEntries(v)?.map((entry) => entry.value);
     if (!each && breakpointTypes(inferType(v, sym, scope), sym)?.every(isWanted)) return;
     for (const at of each ?? [v]) checkAgainst(at, prim(want, at.pos), sym, errors, scope);
+  });
+}
+
+const TRACK_SPELLING = "the size of a track (Text, or a number for a share)";
+const TRACKS_SPELLING = "the tracks of a grid (Text, a number, or a List of sizes)";
+
+/** A list of more than one type has none, so one written out is judged item by item. */
+function checkTracks(value: Expr, sym: SymbolTable, errors: KumikiError[], ctx: Ctx): void {
+  const isTracks = (t: TypeExpr): boolean => {
+    const u = unaliasType(t, sym);
+    const [item] = u?.kind === "TypeApp" && u.name === "List" ? u.args : [];
+    return isStyleValueType(item ?? t, sym);
+  };
+  const check = (of: Expr, isTaken: (t: TypeExpr) => boolean, spelling: string): void => {
+    forEachBranch(of, sym, ctx, (v, scope) => {
+      const t = inferType(v, sym, scope);
+      if (t === null || isTaken(t)) return;
+      pushMismatch(errors, "E0201", `Expected ${spelling} but got ${typeToString(t)}`, v.pos);
+    });
+  };
+  const checkOne = (v: Expr): void => {
+    if (v.kind === "ListLit") {
+      for (const item of v.items) check(item, (t) => isStyleValueType(t, sym), TRACK_SPELLING);
+    } else check(v, isTracks, TRACKS_SPELLING);
+  };
+  forEachBranch(value, sym, ctx, (v, scope) => {
+    const each = literalEntries(v);
+    if (!each && breakpointTypes(inferType(v, sym, scope), sym)?.every(isTracks)) return;
+    for (const at of each ?? [{ value: v }]) {
+      forEachBranch(at.value, sym, scope, checkOne);
+    }
   });
 }
 

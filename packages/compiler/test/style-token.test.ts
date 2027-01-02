@@ -51,6 +51,42 @@ describe("a shorthand prop with a value for each breakpoint", () => {
   });
 
   it.each([
+    ['{cols: [1, "wide"]}', 'cols: "wide" is no size'],
+    ['{rows: {base: 1, md: ["max-contents"]}}', 'rows: "max-contents" is no size'],
+  ])("is held to the sizes of CSS in the tracks of a grid: %s", (props, start) => {
+    expect(reported(`grid(text("a")) ${props}`)).toEqual([
+      expect.objectContaining({ code: "W0224", message: expect.stringContaining(start) }),
+    ]);
+  });
+
+  it.each([
+    ["[1, true]", "the size of a track (Text, or a number for a share) but got Bool"],
+    ["[[1]]", "the size of a track (Text, or a number for a share) but got List(Int)"],
+    ["lit", "the tracks of a grid (Text, a number, or a List of sizes) but got Bool"],
+    [
+      "{base: 1, md: lit}",
+      "the tracks of a grid (Text, a number, or a List of sizes) but got Bool",
+    ],
+    ["lits()", "the tracks of a grid (Text, a number, or a List of sizes) but got List(Bool)"],
+  ])("refuses a track of no size: cols: %s", (cols, expected) => {
+    expect(
+      pointedDiagnosticsOf(
+        program(`grid(text("a")) {cols: ${cols}}`, "fn lits() -> List(Bool) = [true]"),
+      ),
+    ).toEqual([expect.objectContaining({ code: "E0201", message: `Expected ${expected}` })]);
+  });
+
+  it.each([
+    ['[1, "auto", 2.5]', "a list of more than one type"],
+    ["if lit then 2 else [1, 2]", "a number in one branch and a list in the other"],
+    ["{base: 1, md: sizes()}", "a list that a fn answers, at one width"],
+    ["each()", "a Map that a fn answers"],
+  ])("takes %s: %s", (cols) => {
+    const fns = 'fn sizes() -> List(Text) = ["1fr"]\nfn each() -> Map(Text, Int) = {"base": 1}';
+    expect(pointedDiagnosticsOf(program(`grid(text("a")) {cols: ${cols}}`, fns))).toEqual([]);
+  });
+
+  it.each([
     ["bold", 'text("a") {bold: {base: true, md: lit}}'],
     ["italic", 'text("a") {italic: if lit then {md: true} else false}'],
     ["size of a text", 'text("a") {size: {base: "sm", md: "xl"}}'],

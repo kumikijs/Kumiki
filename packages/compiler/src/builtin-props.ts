@@ -12,13 +12,15 @@ import { TAKES_FOCUS } from "./ui-lifts.ts";
  * `Element` is the name of one of `CONTAINER_ELEMENTS`, `TextMap` a `Map(Text, Text)`, and `KeyedTexts`
  * one whose keys may each hold a `List(Text)`.
  * `ResponsiveBool` is a `Bool`, or a block that gives one for each breakpoint, and `ResponsiveText`
- * the same of a `Text`.
+ * the same of a `Text`. `Tracks` is one value for the columns of a grid, or a list of their sizes,
+ * and may be given for each breakpoint too.
  */
 export type BuiltinPropType =
   | "Bool"
   | "ResponsiveBool"
   | "Text"
   | "ResponsiveText"
+  | "Tracks"
   | "Float"
   | "Options"
   | "Style"
@@ -196,7 +198,7 @@ export const BUILTIN_PROP_ROWS = [
     tiles: ["skeleton"],
     readFrom: "props",
   },
-  { props: ["cols", "rows"], tiles: ["grid"], readFrom: "props" },
+  { props: ["cols", "rows"], type: "Tracks", tiles: ["grid"], readFrom: "props" },
   {
     props: ["orientation"],
     type: "Text",
