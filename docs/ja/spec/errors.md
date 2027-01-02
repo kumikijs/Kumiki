@@ -796,6 +796,8 @@ union がそのタグを持つとき、ほかに報告するものは無い：`t
 >
 > `Operator "<op>" cannot compare <type> with <type>`
 >
+> `Operator "<op>" cannot compare <type> with <type>: a Set is equal to no List — compare it with the List's .to-set`
+>
 > `Operator "<op>" cannot compare <type> with <type>: a Decoder has no equality`
 >
 > `Operator "<op>" cannot compare <type> with <type>: <type> holds a Decoder, which has no equality`
@@ -1528,8 +1530,7 @@ field が持ちうるほかのコードは E0230 として重ねて報告しな�
 >
 > `A latest-per-key key of type <T> is not keyed by its value: it holds a File, and two Files with the same name, size and type are one key, while == holds only of a File and itself (see docs/spec/language.md)`
 >
-> `A latest-per-key key of type <T> is not keyed by its value: it is a Set, whose == depends on how it was built (see docs/spec/language.md)`
->
+
 > `A latest-per-key key of type <T> is not keyed by its value: it is a Decoder, and a key keeps none of the check a Decoder.Json(T) runs (see docs/spec/language.md)`
 
 dispatcher は各リクエストをその key で実行し、同じ key で別のリクエストが始まると実行中のリクエストを中断する（[HTTP §6.4](./http.md#_6-4-cancellation)）。key は Map の key が格納されるのと同じ書き方で書かれ（[標準ライブラリ §2.2.2](./stdlib.md#_2-2-2-set-t)）、その書き方では 2 つの型を除いて、2 つの key が 1 つの key になるのはそれらが `==` であるときに限られる — ただし宣言された型が何であれ、有限でない数は例外である。`==` が異なるとする 2 つの値を 1 つの key にする key は、プログラムからは見えない理由でリクエストを中断する：
@@ -1537,9 +1538,9 @@ dispatcher は各リクエストをその key で実行し、同じ key で別�
 - `Float`：`NaN` は 1 つの key だが `NaN == NaN` は `false` である。また、レコード・タプル・`List`・`Map` の値・バリアントの中では `NaN`、`Infinity`、`-Infinity` がすべて 1 つの key になる
 - `File`：名前・サイズ・型が同じ 2 つの File は 1 つの key になるが、`==` は File とそれ自身の間でしか成り立たない
 
-`Set` の key はその `==` であり、その `==` 自体が Set の作られ方に依存する（[言語 §1.9.4](./language.md#_1-9-4-演算子の型)）。したがって Set の key はプログラムが頼れない規則でリクエストを中断するので、これも報告する。`Decoder` も同じである：`==` を持たず、その key は `Decoder.Json(T)` であるチェックを何も保たない。
+`Decoder` も報告する：`==` を持たず、その key は `Decoder.Json(T)` であるチェックを何も保たない。
 
-メッセージは、key の型がそのいずれかであれば `it is`、エイリアス・ジェネリクス・`nominal` を通して、レコードのフィールド・バリアントのペイロード・コンテナの要素・`Map` の値にそのいずれかを持つ場合は `it holds` と言う：`$1` で key にした `type Spot = {lat: Float, lng: Float}` は報告され、`List(Set(Text))` も、`type Box(A) = {v: A}` に対する `Box(Box(Float))` も報告される。`Map` 自身の key も同じ書き方で格納されるので、2 つの Map の `==` はその key と一致し、`Map(Float, Text)` は報告しない。key はほかの式と同じく型付けされるので、`type Pt = Pt(Float) | Origin` のもとでの `Pt($1.lat)` は Float を持つ `Pt`、`$1.lat.abs` は Float であり、どちらも報告される（[言語 §1.3.1](./language.md#_1-3-1-構文)、[標準ライブラリ §2.2.7](./stdlib.md#_2-2-7-int-float)）。2 つ以上のユニオンが宣言するタグのバリアントは、そのバリアントだけからなるユニオンの値なので、`type Mark = Hit(Float) | Miss` と `type Shot = Hit(Float) | Wide` のもとでの `Hit($1.lat)` は Float を持つ `Hit(Float)` であり、これも報告される。`{}` からの `fold` の結果のように型を検査器が決められない key は報告せず、`Int` も報告しない。ただし `Int` も有限でない数（`n % 0`、あふれた `*`、有限でない Float の `.round`）を持つことがあり、そのときは Float と同じく key になる。
+メッセージは、key の型がそのいずれかであれば `it is`、エイリアス・ジェネリクス・`nominal` を通して、レコードのフィールド・バリアントのペイロード・コンテナの要素・`Map` の値にそのいずれかを持つ場合は `it holds` と言う：`$1` で key にした `type Spot = {lat: Float, lng: Float}` は報告され、`List(Float)` も、`type Box(A) = {v: A}` に対する `Box(Box(Float))` も報告される。`Map` 自身の key と `Set` の要素も同じ書き方で格納されるので、その `==` は key と一致し、`Map(Float, Text)` も `Set(Float)` も報告しない。key はほかの式と同じく型付けされるので、`type Pt = Pt(Float) | Origin` のもとでの `Pt($1.lat)` は Float を持つ `Pt`、`$1.lat.abs` は Float であり、どちらも報告される（[言語 §1.3.1](./language.md#_1-3-1-構文)、[標準ライブラリ §2.2.7](./stdlib.md#_2-2-7-int-float)）。2 つ以上のユニオンが宣言するタグのバリアントは、そのバリアントだけからなるユニオンの値なので、`type Mark = Hit(Float) | Miss` と `type Shot = Hit(Float) | Wide` のもとでの `Hit($1.lat)` は Float を持つ `Hit(Float)` であり、これも報告される。`{}` からの `fold` の結果のように型を検査器が決められない key は報告せず、`Int` も報告しない。ただし `Int` も有限でない数（`n % 0`、あふれた `*`、有限でない Float の `.round`）を持つことがあり、そのときは Float と同じく key になる。
 
 **修正**：別の型の値を key にする — リクエストを識別する入力のフィールド（`latest-per-key($1.id)`）、Float の `.show`、File の `{name: $1.name, size: $1.size}`、あるいはそのようなフィールドのレコード（`latest-per-key({user: $1.user, page: $1.page})`）。
 

@@ -511,8 +511,7 @@ map-expr        ::= record-literal       ; 高レベル effect → 低レベル�
     `Map` の値・バリアントの中では `NaN`、`Infinity`、`-Infinity` が 1 つの key になる
   - `File`：名前・サイズ・型が同じ 2 つの File は 1 つの key になるが、`==` は File と
     それ自身の間でしか成り立たない
-- `Set` の key はその `==` であり、その `==` 自体が Set の作られ方に依存するので、
-  `Set` である key、または `Set` を持つ key も E0233 になる
+
 - `Decoder` には `==` が無く（[§1.9.4](#_1-9-4-演算子の型)）、key は
   `Decoder.Json(T)` であるチェックを何も保たないので、`Decoder` である key、または
   `Decoder` を持つ key も E0233 になる
@@ -1154,7 +1153,7 @@ items.fold(0, $1 + $2.price)               # ($1: acc, $2: elem)
 | `/` | 両方が数値 | **常に `Float`** |
 | `<` `>` `<=` `>=` | 両方が数値、両方が `Text`、または両方が `Time` | `Bool` |
 | `&` `\|` | 両方が `Bool` | `Bool` |
-| `==` `!=` | 任意の 2 値。ただし互いに異なる nominal 同一性を持つ 2 値を除く | `Bool` |
+| `==` `!=` | 任意の 2 値。ただし `Set` と `List` の組と、互いに異なる nominal 同一性を持つ 2 値を除く | `Bool` |
 | 単項 `-` | 数値 | オペランドと同じ型 |
 | 単項 `!` | `Bool` | `Bool` |
 
@@ -1176,11 +1175,15 @@ items.fold(0, $1 + $2.price)               # ($1: acc, $2: elem)
 `List.contains` と `List.unique` も同じ問いを立てる
 （[stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)）。テスト層の比較も同じ問いを立てるが、
 テストは `NaN` を `NaN` と同じ値とみなす（[testing.md §8.2.2](./testing.md#_8-2-2-wildcards)）。
-`Set` は格納されているキーとして比較され（[stdlib §2.2.2](./stdlib.md#_2-2-2-set-t)）、
-それは Set がどう作られたかに依存するので、Set 同士の等価はプログラムが頼ってよい規則ではない。
+
+2 つの `Set` は、加えた順序によらず、同じ要素を持つとき等しい。もう一方のオペランドが `Set` を
+持つ位置のリストリテラルは `Set` として読まれる（[stdlib §2.2.2](./stdlib.md#_2-2-2-set-t)）：
+`selected == []` は `Set` である `selected` が空かどうかを、`Some(selected) == Some(["a"])` は
+その要素が `"a"` 1 つかどうかを問う。`Set` は `List` であるどの値とも等しくないので、その 2 つの
+比較は [E0201](./errors.md#e0201-type-mismatch) である。`Set` は List の `.to-set` と比較する。
 
 `==` はあらゆる *形* に対して全域である — `Int` と `Text`、`Option` とその `None` —
-が、`nominal` だけが例外である。1 つの基底型に対する 2 つの宣言は 2 つの型であり
+が、`Set` と `List` の組と、`nominal` が例外である。1 つの基底型に対する 2 つの宣言は 2 つの型であり
 （[§1.3.5](#_1-3-5-型の一意化)）、それらを比較することは一方を他方に代入するのと同じ誤り
 で、同じエラーになる：`postId == userId` は `postId := userId` とまったく同様に
 [E0201](./errors.md#e0201-type-mismatch) である。順序比較は族の理由に加えてこの理由でも

@@ -512,8 +512,7 @@ map-expr        ::= record-literal       ; conversion from high-level effect →
     `-Infinity` are one key
   - a `File`: two Files with the same name, size and type are one key, while
     `==` holds only of a File and itself
-- A `Set`'s key is its `==`, which itself depends on how the Set was built, so
-  a key that is or holds a `Set` is E0233 too
+
 - A `Decoder` has no `==` ([§1.9.4](#_1-9-4-operator-types)), and a key keeps
   none of the check a `Decoder.Json(T)` is, so a key that is or holds a
   `Decoder` is E0233 too
@@ -1167,7 +1166,7 @@ Every operator's operand and result types, which the compiler checks
 | `/` | both numeric | **`Float`, always** |
 | `<` `>` `<=` `>=` | both numeric, both `Text`, or both `Time` | `Bool` |
 | `&` `\|` | both `Bool` | `Bool` |
-| `==` `!=` | any two values, unless they carry two different nominal identities | `Bool` |
+| `==` `!=` | any two values, unless they are a `Set` and a `List` or carry two different nominal identities | `Bool` |
 | unary `-` | numeric | the operand's type |
 | unary `!` | `Bool` | `Bool` |
 
@@ -1191,12 +1190,17 @@ the key it is stored under, so a `Map` keyed by `0.0 / 0.0` is `==` to itself.
 `!=` is the negation. `List.contains` and `List.unique` ask the same question
 ([stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)). The test layer's comparisons ask
 it too, except that a test takes `NaN` as the same as `NaN`
-([testing.md §8.2.2](./testing.md#_8-2-2-wildcards)). A `Set` compares as the keys it is stored
-under ([stdlib §2.2.2](./stdlib.md#_2-2-2-set-t)), which depends on how the Set was
-built, so equality over Sets is not a rule a program may rely on.
+([testing.md §8.2.2](./testing.md#_8-2-2-wildcards)).
+
+Two `Set`s are equal when they hold the same members, whatever order they were
+added in. Where the other operand has a `Set`, a list literal is read as a `Set`
+([stdlib §2.2.2](./stdlib.md#_2-2-2-set-t)): `selected == []` asks whether the `Set` named
+`selected` is empty, and `Some(selected) == Some(["a"])` whether `"a"` is its one
+member. A `Set` is equal to no value that is a `List`, so comparing the two is
+[E0201](./errors.md#e0201-type-mismatch): compare the `Set` with the List's `.to-set`.
 
 `==` is total over every *shape* — an `Int` and a `Text`, an `Option` and its
-`None` — and `nominal` is the one exception. Two declarations over one base are
+`None` — but for a `Set` beside a `List`, and for `nominal`. Two declarations over one base are
 two types ([§1.3.5](#_1-3-5-type-canonicalization)), so comparing them is the
 same mistake as assigning one to the other and is the same error:
 `postId == userId` is [E0201](./errors.md#e0201-type-mismatch), exactly as
