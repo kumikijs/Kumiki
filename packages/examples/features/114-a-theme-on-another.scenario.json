@@ -1,0 +1,17 @@
+{
+  "steps": [
+    { "expect": { "state": { "look": "Light" }, "domIncludes": "Monday to Friday" } },
+    {
+      "do": { "click": "#Dark" },
+      "expect": { "state": { "look": "Dark" }, "noErrors": true }
+    },
+    {
+      "do": { "click": "#Contrast" },
+      "expect": { "state": { "look": "Contrast" }, "noErrors": true }
+    },
+    {
+      "do": { "click": "#Light" },
+      "expect": { "state": { "look": "Light" }, "noErrors": true }
+    }
+  ]
+}

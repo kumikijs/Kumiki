@@ -99,6 +99,7 @@
 | Example | 内容 |
 |---|---|
 | [53-theme-switch](./53-theme-switch.kumiki) | 2 つのテーマの切り替えと `prefers-dark()` |
+| [114-a-theme-on-another](./114-a-theme-on-another.kumiki) | 別のテーマを土台にして、色だけを変えたテーマ |
 | [54-theme-tokens](./54-theme-tokens.kumiki) | props と `style` でのテーマの値の参照 |
 | [55-font-weights](./55-font-weights.kumiki) | `weight`、`bold`、`italic` |
 | [56-icon-set](./56-icon-set.kumiki) | `icon` とテーマのアイコン |

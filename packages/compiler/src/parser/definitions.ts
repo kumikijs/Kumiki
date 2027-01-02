@@ -79,9 +79,11 @@ export class Parser extends AppParser {
     const start = this.eat("ident", "theme");
     const name = this.eat("ident").value;
     this.eat("op", "=");
+    const base = this.matchT("ident") ? this.eat("ident") : undefined;
     const record: ThemeRecordReading = { duplicates: [], leaves: [] };
     const body = this.parseThemeRecord(record, []);
     const def: ThemeDef = { kind: "ThemeDef", name, body, leaves: record.leaves, pos: start.pos };
+    if (base) def.base = { name: base.value, pos: base.pos };
     if (record.duplicates.length > 0) def.duplicateKeys = record.duplicates;
     return def;
   }

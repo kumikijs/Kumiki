@@ -1,5 +1,7 @@
 import { BUILT_IN_BREAKPOINTS } from "@kumikijs/runtime/built-in-breakpoints";
 import type { AppDef, ThemeDef, ThemeValue } from "../ast.ts";
+import { findCycles } from "../def-graph.ts";
+import { withBases } from "../theme-base.ts";
 import type { KumikiError } from "./context.ts";
 
 /** A section whose entries are lengths of 0 or more: the keys that lead to it, and the message for a negative one. */
@@ -69,6 +71,81 @@ export function checkTheme(def: ThemeDef, errors: KumikiError[]): void {
       kind: "negative-theme-length",
       message: rule.describe(def.name, key, value),
       pos,
+    });
+  }
+}
+
+/** A theme that is built on none there is (E0118), or in the end on itself (E0253). */
+export function checkThemeBases(themes: readonly ThemeDef[], errors: KumikiError[]): void {
+  const named = new Map(themes.map((t) => [t.name, t]));
+  for (const { name, base } of themes) {
+    if (base === undefined || named.has(base.name)) continue;
+    errors.push({
+      code: "E0118",
+      kind: "undef-theme",
+      message: `theme "${name}" is built on undefined theme "${base.name}"`,
+      pos: base.pos,
+    });
+  }
+  const baseOf = (name: string) => {
+    const base = named.get(name)?.base;
+    return base && named.has(base.name) ? [{ to: base.name, pos: base.pos }] : [];
+  };
+  for (const { path, pos } of findCycles(named.keys(), baseOf)) {
+    errors.push({
+      code: "E0253",
+      kind: "theme-cycle",
+      message: `theme "${path[0]}" is built on itself (${path.join(" → ")})`,
+      pos,
+    });
+  }
+}
+
+/** The tokens of `body`, by the keys that lead to them. */
+const tokensIn = (body: ThemeDef["body"], path: readonly string[] = []): string[] =>
+  Object.entries(body).flatMap(([key, value]) =>
+    typeof value === "object" ? tokensIn(value, [...path, key]) : [[...path, key].join(".")],
+  );
+
+/** How many of the tokens that a theme leaves out its warning names. */
+const NAMED_TOKENS = 3;
+
+/**
+ * W0243 for each theme that leaves out a token of another where the slot that `app.theme` names
+ * switches between them: what is drawn with it falls back to its look without a theme.
+ */
+export function checkSwitchedThemes(
+  written: readonly ThemeDef[],
+  app: AppDef | undefined,
+  errors: KumikiError[],
+): void {
+  const { theme } = app ?? {};
+  if (theme === undefined || written.some(({ name }) => name === theme.name)) return;
+  const themes = withBases(written).map((def) => ({
+    def,
+    // The browser's own parts follow the colors of a theme that does not say.
+    tokens: new Set(tokensIn(def.body).filter((token) => token !== COLOR_SCHEME)),
+  }));
+  for (const { def, tokens } of themes) {
+    const [most] = themes
+      .map((other) => ({
+        of: other.def.name,
+        left: [...other.tokens].filter((t) => !tokens.has(t)),
+      }))
+      .sort((a, b) => b.left.length - a.left.length);
+    if (most === undefined || most.left.length === 0) continue;
+    const more = most.left.length - NAMED_TOKENS;
+    const left =
+      most.left.slice(0, NAMED_TOKENS).join(", ") + (more > 0 ? ` and ${more} more` : "");
+    errors.push({
+      code: "W0243",
+      kind: "themes-differ-in-tokens",
+      severity: "warning",
+      message:
+        `theme "${def.name}" leaves out ${left}, which theme "${most.of}" has, so a switch between ` +
+        `them changes more than the values that are written — build it on the other, ` +
+        `\`theme ${def.name} = ${most.of} {…}\`, or write ${most.left.length > 1 ? "them" : "it"}`,
+      pos: def.pos,
     });
   }
 }

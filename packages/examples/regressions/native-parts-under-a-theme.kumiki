@@ -7,9 +7,9 @@ theme Night = {
 theme Day = {
     colors: {bg: "#ffffff", fg: "#0f172a", surface: "#f8fafc", danger: "#b91c1c"}}
 # No color can be read from a glass over an image: the theme says that it is dark.
-theme Glass = {
+theme Glass = Night {
     color-scheme: "dark",
-    colors: {bg: "linear-gradient(#0f172a, #1e1b4b)", fg: "#e2e8f0", surface: "rgb(255 255 255 / 0.1)"}}
+    colors: {bg: "linear-gradient(#0f172a, #1e1b4b)", surface: "rgb(255 255 255 / 0.1)"}}
 
 type Draft = {name: Text where nonempty}
 

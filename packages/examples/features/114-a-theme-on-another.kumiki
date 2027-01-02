@@ -1,0 +1,40 @@
+# Feature: a theme built on another, which has all of its tokens but for the ones it writes anew.
+#
+# `Dark` writes its colors and nothing else. The spacing, the corners, the font sizes and the width
+# at which the cards stand side by side are those of `Light`, so the page does not move as the look
+# changes. `Contrast` is built on `Dark` in turn.
+#
+# A token that one of the themes leaves out falls back to what it is without a theme, which `check`
+# reports as W0243 where the app switches between them.
+
+theme Light = {
+    colors:      {bg: "#fbf7f0", fg: "#22201c", primary: "#8a3b12", surface: "#ffffff", brand: "#8a3b12"},
+    spacing:     {md: "20px"},
+    radius:      {md: "14px"},
+    typography:  {size: {md: "18px", lg: "24px"}},
+    breakpoints: {wide: 700}
+}
+theme Dark = Light {
+    colors: {bg: "#191713", fg: "#f3ece0", primary: "#f0b48a", surface: "#26221c", brand: "#f0b48a"}
+}
+theme Contrast = Dark {colors: {bg: "#000000", fg: "#ffffff"}}
+
+slot look : Text = "Light"
+
+reducer choose on=ui.click(Choice) do= look := $el.name
+
+tile Choice in=Text = button(text=$1, id=$1) {name: $1, aria: {pressed: look == $1}}
+
+tile App = page(
+    heading("Opening hours", level=2),
+    row(Choice("Light"), Choice("Dark"), Choice("Contrast")) {gap: "md"},
+    grid(
+        card(text("Monday to Friday") {color: "brand"}, text("9:00 to 18:00")) {id: "week"},
+        card(text("Saturday") {color: "brand"}, text("10:00 to 14:00")))
+        {cols: {base: 1, wide: 2}, gap: "md"}) {gap: "md", pad: "md"}
+
+app Hours
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+    theme  = look

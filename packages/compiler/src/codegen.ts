@@ -44,6 +44,7 @@ import { builtInNotFoundJs } from "./codegen/not-found.ts";
 import { showShapes } from "./codegen/show-shapes.ts";
 import { holdsKeys, isAnimated, keyedByPlace } from "./loop-places.ts";
 import { STDLIB_TYPES } from "./stdlib-types.ts";
+import { withBases } from "./theme-base.ts";
 
 export type CodegenOptions = {
   runtimeSpecifier: string;
@@ -104,9 +105,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
   const tiles = program.defs.filter((d): d is TileDef => d.kind === "TileDef");
   const tileNamed = (name: string) => tiles.find((t) => t.name === name);
   const apps = program.defs.filter((d): d is AppDef => d.kind === "AppDef");
-  const themes = program.defs.filter(
-    (d): d is import("./ast.ts").ThemeDef => d.kind === "ThemeDef",
-  );
+  const themes = withBases(program.defs.filter((d) => d.kind === "ThemeDef"));
   const motions = program.defs.filter(
     (d): d is import("./ast.ts").MotionDef => d.kind === "MotionDef",
   );

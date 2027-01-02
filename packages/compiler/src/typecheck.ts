@@ -43,7 +43,13 @@ import { routeChainResolver } from "./typecheck/route-chain.ts";
 import { unreadServedInputs } from "./typecheck/served-input.ts";
 import { checkSlot } from "./typecheck/slot.ts";
 import { checkTest } from "./typecheck/test.ts";
-import { checkTheme, shownThemes, widthKeys } from "./typecheck/theme.ts";
+import {
+  checkSwitchedThemes,
+  checkTheme,
+  checkThemeBases,
+  shownThemes,
+  widthKeys,
+} from "./typecheck/theme.ts";
 import { checkTile } from "./typecheck/tile.ts";
 import {
   collectPrefetchTargets,
@@ -66,6 +72,9 @@ export {
   severityOf,
   toJsonDiagnostic,
 } from "./typecheck/context.ts";
+
+import { withBases } from "./theme-base.ts";
+
 export { ROUTE_SLOT_FIELDS } from "./typecheck/slot.ts";
 
 export const A11Y_CODES = new Set(["E0701", "E0702", "E0703", "E0705", "E0706"]);
@@ -154,7 +163,7 @@ export function symbolsOf(
   );
   const index = buildDefIndex(program);
   const kinds = tileKinds(tiles);
-  const themes = program.defs.filter((d) => d.kind === "ThemeDef");
+  const themes = withBases(program.defs.filter((d) => d.kind === "ThemeDef"));
   const sym: SymbolTable = {
     types: new Map(STDLIB_TYPES.map((t) => [t.name, t])),
     slots: new Map(),
@@ -302,6 +311,10 @@ function checkAll(
   errors.push(...unreadServedInputs(sym));
   checkUndeclaredIntLiterals(sym, errors);
   checkCycles(program, sym, index, errors);
+  const themes = program.defs.filter((d) => d.kind === "ThemeDef");
+  const unbased = errors.length;
+  checkThemeBases(themes, errors);
+  if (errors.length === unbased) checkSwitchedThemes(themes, sym.app, errors);
   checkWrittenNames(program, errors);
 
   return errors

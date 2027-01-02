@@ -41,6 +41,7 @@ const READS_ALL_OF: ReadonlyMap<string, readonly string[]> = new Map([
   ["W0233", ["app", "tile"]],
   ["W0235", ["theme"]],
   ["W0238", ["tile", "fn"]],
+  ["W0243", ["app", "theme"]],
 ]);
 
 /**
