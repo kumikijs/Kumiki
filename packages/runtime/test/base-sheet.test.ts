@@ -31,6 +31,26 @@ it("puts the defaults of the tiles ahead of the sheets a page has, once for all 
   expect(document.querySelectorAll("#kumiki-base")).toHaveLength(1);
 });
 
+it("puts them in beside those that another version of the runtime has by the same name", () => {
+  document.getElementById("kumiki-base")?.remove();
+  const earlier = document.createElement("style");
+  earlier.id = "kumiki-base";
+  earlier.textContent = "[data-kumiki-tile] { box-sizing: border-box }";
+  document.head.append(earlier);
+  const sheets = (): string[] =>
+    [...document.querySelectorAll("style")].map(({ textContent }) => textContent ?? "");
+  const roots = [freshRoot(), freshRoot()];
+  const handles = roots.map((root) => mount(cardApp(), root));
+  onTestFinished(() => {
+    for (const el of [...roots, earlier]) el.remove();
+  });
+  expect(sheets().filter((css) => css.includes('"card"'))).toHaveLength(1);
+  expect(sheets()).toContain(earlier.textContent);
+  for (const { dispose } of handles) dispose();
+  expect(sheets().filter((css) => css.includes('"card"'))).toEqual([]);
+  expect(sheets()).toContain(earlier.textContent);
+});
+
 describe("the margin and the font of the page", () => {
   const pageSheet = (): HTMLElement | null => document.getElementById("kumiki-page");
 

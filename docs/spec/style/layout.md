@@ -31,6 +31,7 @@ tile Toolbar = row(
 - `align` and `justify` also take a value of the CSS `align-items` and `justify-content`, such as `"space-between"`.
 - `wrap` is of a `row`, a `column`, a `stack` and a `page` only.
 - A `card` and the others of its line in the table lay out their children as HTML does until one of these props is written: texts and buttons follow each other on a line.
+- Where one of them has a `display` in its own `style`, or by a CSS rule of the page for its `class`, that lays out the children in place of the column. A rule with `display: flex` says the `flex-direction` too.
 - On any other element these props do nothing and get [W0222](../errors/tiles.md#w0222). To space what is in a `modal`, put it in a `column`.
 
 ### Aligning a Text {#text-align}
@@ -107,6 +108,7 @@ tile Editor = overlay(
 - A size includes the padding and the border.
 - The tokens of `spacing` and the like do not work here.
 - A word that is wider than its element breaks, and a long line of `code` scrolls in its own box.
+- The words of what stands side by side stay whole: in a `row`, a `grid`, a `table`, an element with a `w` of `"min-content"`, and one whose own `style` lays it out as such. A CSS rule of the page that does so has to say `overflow-wrap: break-word` itself.
 
 ## 4.3.5 Values by Width {#responsive}
 

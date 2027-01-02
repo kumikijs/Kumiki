@@ -1,5 +1,7 @@
 import { bandRules, mapDecls, tileStyle } from "../breakpoints.ts";
 import {
+  isPlaced,
+  PLACED,
   pickBaseValue,
   type StyleDecl,
   type TileNode,
@@ -144,15 +146,17 @@ export function styleAttrs(node: TileNode): Record<string, string | undefined> {
   const { kind, props } = node as { kind: TileNode["kind"]; props?: TileProps };
   const drawn = baseDecls(node);
   const last = isClosed(node) ? CLOSED : [];
+  const placed = { [PLACED]: isPlaced(props ?? {}, kind) ? "" : undefined };
   if (held === undefined) {
     return {
+      ...placed,
       style:
         written([...drawn, ...tileStyleDecls(props, pickBaseValue, kind), ...last]) || undefined,
     };
   }
   const { own, bands } = tileStyle(props, kind);
   const style = written([...drawn, ...own, ...last]) || undefined;
-  if (bands.length === 0) return { style };
+  if (bands.length === 0) return { ...placed, style };
   const ready = mapDecls(bands, (decl) => {
     const [property, value] = decl;
     if (!isWritable(decl)) return [];
@@ -165,5 +169,5 @@ export function styleAttrs(node: TileNode): Record<string, string | undefined> {
     held.set(name, key);
     rules += bandRules(ready, name);
   }
-  return { style, "data-kumiki-style": name };
+  return { ...placed, style, "data-kumiki-style": name };
 }

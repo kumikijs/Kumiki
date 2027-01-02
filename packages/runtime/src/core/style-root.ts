@@ -92,10 +92,7 @@ export function leaveTree({ key, trees }: AppStyles, tree: Tree): void {
   trees.delete(tree);
 }
 
-/**
- * The style node `id` in every tree of the app, with `css` in it. Apps may share one: it has what the
- * first of them wrote.
- */
+/** The style node `id` in every tree of the app, which it shares with the other apps whose `css` it is. */
 export function ensureStyleNode(
   id: string,
   css: string,
@@ -113,13 +110,20 @@ export function writeSheet(id: string, css: string, styles: AppStyles, first = f
   const sheet = { css, first };
   styles.sheets.set(id, sheet);
   for (const tree of styles.trees.keys()) {
-    const node = putSheet(tree, id, sheet, styles);
-    if (written) node.textContent = css;
+    const node = written && tree.getElementById(id);
+    if (node) node.textContent = css;
+    else putSheet(tree, id, sheet, styles);
   }
 }
 
-function putSheet(tree: Tree, id: string, { css, first }: Sheet, styles?: AppStyles): HTMLElement {
+function putSheet(tree: Tree, id: string, sheet: Sheet, styles?: AppStyles): void {
+  const { css, first } = sheet;
   let node = tree.getElementById(id) as HTMLStyleElement | null;
+  // A runtime of another version has other rules by this name.
+  if (node && node.textContent !== css) {
+    putSheet(tree, `${id}-more`, sheet, styles);
+    return;
+  }
   // One without a class is of a runtime that does not count users, so it is not this one's to take.
   const counted = node === null || node.classList.length > 0;
   if (!node) {
@@ -135,5 +139,4 @@ function putSheet(tree: Tree, id: string, { css, first }: Sheet, styles?: AppSty
     node.classList.add(styles.key);
     styles.trees.get(tree)?.add(node);
   }
-  return node;
 }

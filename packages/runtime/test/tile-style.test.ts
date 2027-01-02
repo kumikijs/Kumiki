@@ -69,6 +69,56 @@ describe("a built-in renderer that a host's puts in a frame of its own", () => {
   });
 });
 
+describe("a container whose children a prop places", () => {
+  const isPlaced = (node: Partial<TileNode>): boolean => {
+    const root = freshRoot();
+    onTestFinished(
+      mount(
+        appOf(() => ({ children: [], ...node }) as TileNode),
+        root,
+      ).dispose,
+    );
+    return root.firstElementChild?.hasAttribute("data-kumiki-placed") ?? false;
+  };
+
+  it.each<[props: TileProps | undefined, expected: boolean]>([
+    [undefined, false],
+    [{ pad: "sm" }, false],
+    [{ gap: "sm" }, true],
+    [{ gap: { md: "sm" } }, true],
+    [{ align: "center" }, true],
+    [{ justify: undefined } as unknown as TileProps, false],
+    [{ gap: "sm", style: { color: "red" } }, true],
+    [{ gap: "sm", style: { display: "flex" } }, false],
+  ])("is marked for the rule that stands them in a column: %j", (props, expected) => {
+    expect(isPlaced({ kind: "box", ...(props && { props }) })).toBe(expected);
+  });
+
+  it("is not one that stands them in a line by itself", () => {
+    expect(isPlaced({ kind: "row", props: { gap: "sm" } })).toBe(false);
+  });
+});
+
+describe("the words of what stands side by side, or is as narrow as they are", () => {
+  it.each<[props: TileProps, expected: string]>([
+    [{ w: 120 }, ""],
+    [{ w: "min-content" }, "break-word"],
+    [{ min_w: "min-content" }, "break-word"],
+    [{ style: { display: "flex" } }, "break-word"],
+    [{ style: { display: "inline-grid" } }, "break-word"],
+    [{ style: { display: "flex", "overflow-wrap": "anywhere" } }, "anywhere"],
+  ])("stay whole: %j", (props, expected) => {
+    const root = freshRoot();
+    onTestFinished(
+      mount(
+        appOf(() => ({ kind: "box", children: [], props })),
+        root,
+      ).dispose,
+    );
+    expect(control(root, "div").style.getPropertyValue("overflow-wrap")).toBe(expected);
+  });
+});
+
 describe("a tile that a renderer by hand gives no props at first", () => {
   it("loses the look of having none with the first it is given", () => {
     let props: TileProps | undefined;

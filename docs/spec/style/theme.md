@@ -78,7 +78,7 @@ Elements use these tokens without a prop that names them.
 | `colors.primary` | the text of a `link`, the focus outline, and a `switch` that is on |
 | `colors.danger` | the text of an `error` |
 | `typography.family`, `typography.size.md`, `typography.line-height` | the text of the page |
-| `typography.size.xl`, `typography.size.lg` | the font size of a `heading` of level 1, and of level 2 |
+| `typography.size.xl`, `typography.size.lg` | the font size of a `heading` of level 1, and of level 2. A level that has none of its own is never larger than the one above it |
 | `radius.md`, `radius.sm` | the corners of a `button`, and of the other input elements |
 | `shadow.sm` | the shadow of a `card` |
 
