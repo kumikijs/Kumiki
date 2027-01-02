@@ -1,3 +1,4 @@
+import { CHAIN_LIMIT, type ChainCut, chainCut } from "../chain-limit.ts";
 import { seedInitialValues } from "../core/initial.ts";
 import { refusedEmitRecord } from "../core/panic.ts";
 import { emptyRoute } from "../core/route.ts";
@@ -90,21 +91,6 @@ type MissingEntryReducer = {
   reducer?: string;
   message: string;
 };
-
-/**
- * The most reducers one effect chain runs in a replayed episode or a mocked reducer-test, the one
- * that starts it included. Each mocked result is delivered at once, so a chain whose reducers keep
- * emitting would otherwise never return.
- */
-export const CHAIN_LIMIT = 10000;
-
-/** A chain stopped at {@link CHAIN_LIMIT} with `reducer` still to run, and how that reads. */
-export type ChainCut = { reducer: string; message: string };
-
-export function chainCut(reducer: string): ChainCut {
-  const running = `effect chain still running after ${CHAIN_LIMIT} reducers`;
-  return { reducer, message: `${running} — stopped, "${reducer}" not run` };
-}
 
 export type ReplayEvent =
   | {

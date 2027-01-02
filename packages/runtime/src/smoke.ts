@@ -1,3 +1,4 @@
+import { type ChainGuard, guardChains } from "./chain-limit.ts";
 import { type ControlVerb, readControl, refusesControl } from "./control-check.ts";
 import { reportPanic } from "./core.ts";
 import type {
@@ -102,6 +103,16 @@ export async function smoke(
   w.addEventListener?.("error", onError);
   w.addEventListener?.("unhandledrejection", onRejection);
 
+  const { reducers } = app;
+  const chains: ChainGuard = guardChains(reducers);
+  app.reducers = chains.reducers;
+  /** Reports a chain that was cut, after which the app is not what it would be. */
+  const wasCut = (): boolean => {
+    const cut = chains.cut();
+    if (cut) issues.push({ phase: "async", message: cut.message, trigger: currentTrigger });
+    return cut !== undefined;
+  };
+
   let mounted = false;
   let rendered = false;
   let interactions = 0;
@@ -119,6 +130,7 @@ export async function smoke(
 
     phase = "async";
     await settle(settleMs, signal);
+    if (wasCut()) return finish();
 
     phase = "initial-render";
     rendered = hasContent(root);
@@ -142,6 +154,7 @@ export async function smoke(
         }
         interactions++;
         await settle(settleMs, signal);
+        if (wasCut()) break;
         if (!hasContent(root)) {
           issues.push({
             phase: "interaction",
@@ -159,6 +172,7 @@ export async function smoke(
     // Unhooked first: nothing after this can leave them hooked, and what disposing reports reaches
     // the console.
     console.error = origConsoleError;
+    app.reducers = reducers;
     w.removeEventListener?.("error", onError);
     w.removeEventListener?.("unhandledrejection", onRejection);
     // `finish` has disposed the mount already, unless the run threw before it got there. That

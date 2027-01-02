@@ -1,3 +1,4 @@
+import { guardChains } from "./chain-limit.ts";
 import { chooseOption, refuseChoice } from "./choose-check.ts";
 import {
   ActionNotRun,
@@ -177,7 +178,8 @@ export async function runScenario(
     set: (target, name, eff: EffectSpec) => Reflect.set(target, name, recorded(eff)),
   });
   // Noted as a reducer runs: a `volatile` slot may be written and cleared within one step.
-  app.reducers = reducers.map((r) => ({
+  const chains = guardChains(reducers);
+  app.reducers = chains.reducers.map((r) => ({
     ...r,
     apply: (live, payload) => {
       shower.note();
@@ -238,6 +240,8 @@ export async function runScenario(
       return finish();
     }
     await settle(settleMs, opts.signal);
+    const cutAtMount = chains.cut();
+    if (cutAtMount) errorBuf.push(cutAtMount.message);
     mounted = shower.step(observe(app, [...emitBuf], rendered()));
 
     if (errorBuf.length > 0) {
@@ -256,6 +260,7 @@ export async function runScenario(
       reported.shown = { ...reported.shown, emits: [] };
       steps.push(reported);
     }
+    if (cutAtMount) return finish();
 
     for (const step of scenario.steps) {
       errorBuf = [];
@@ -281,7 +286,11 @@ export async function runScenario(
       const claimed = (e: ReportedError): boolean =>
         textsOf(step.expect?.errorIncludes).some((s) => e.said.includes(s));
       const expected = all.filter(claimed).map((e) => e.line);
-      const unexpected = all.filter((e) => !claimed(e)).map((e) => e.line);
+      const cut = chains.cut();
+      const unexpected = [
+        ...all.filter((e) => !claimed(e)).map((e) => e.line),
+        ...(cut ? [cut.message] : []),
+      ];
       const verdict = judgeRefusal(textsOf(step.expect?.actionErrorIncludes), fault);
       // Read once: the assertions match this text, and the trace's `domText` shows it with whitespace collapsed.
       const page = rendered();
@@ -308,6 +317,8 @@ export async function runScenario(
       // Emptied here rather than as a step starts, so the first step has what the mount caught.
       caught = [];
       steps.push(result);
+      // The app is not what it would be, so no step after this one can be judged.
+      if (cut) break;
     }
     return finish();
   } finally {

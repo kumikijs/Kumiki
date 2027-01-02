@@ -1,3 +1,4 @@
+import { CHAIN_LIMIT, chainCut } from "./chain-limit.ts";
 import { seedInitialValues } from "./core/initial.ts";
 import { namedRejections, rejectedBatchText } from "./core/refinement.ts";
 import { anyRunning, type Unanswered } from "./core/running.ts";
@@ -37,8 +38,6 @@ import {
   shrinkCounterexample,
 } from "./testkit/generate.ts";
 import {
-  CHAIN_LIMIT,
-  chainCut,
   isAppErrorReducer,
   type ReplayApp,
   replayEpisodes,
