@@ -51,12 +51,14 @@ export function mountAnswered(
   cap: string,
   effect: Partial<EffectSpec> = {},
   logger: EpisodeLogger = createEpisodeLogger(),
+  slots: AppShape["slots"] = {},
 ): Answered {
   const requests: Request[] = [];
   const results: string[] = [];
   const invoke: EffectSpec["invoke"] = (input, _caps, signal, item) =>
     new Promise((answer) => requests.push({ input, signal, item, answer }));
   const app: AppShape = bareApp({
+    slots,
     caps: [cap, "http.cancel"],
     effects: {
       work: { name: "work", cap, invoke, ...effect },
