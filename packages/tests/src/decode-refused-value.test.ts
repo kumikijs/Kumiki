@@ -1,4 +1,4 @@
-import { app, feature } from "@kumikijs/examples";
+import { app, regression } from "@kumikijs/examples";
 import type { AppShape } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
@@ -6,8 +6,8 @@ import { clickContaining, mountApp, tick, waitUntil } from "./helpers/dom.ts";
 import { type FetchDouble, stubFetch } from "./helpers/http-double.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
-const EXAMPLE = feature("164-decode-refused-value");
-const TUPLE = feature("301-decoder-json-tuple-type");
+const EXAMPLE = regression("decode-refused-value");
+const TUPLE = regression("decoder-json-tuple-type");
 const TODOMVC = app("02-todomvc");
 
 type Mounted = { root: HTMLElement; live: Record<string, unknown>; dispose: () => void };

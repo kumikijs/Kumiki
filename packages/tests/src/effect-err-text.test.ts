@@ -1,10 +1,10 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { EffectResult } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { failingAtBoot, problemShown } from "./helpers/effect-failure.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
-const EXAMPLE = feature("119-effect-payload-bind-types");
+const EXAMPLE = regression("effect-payload-bind-types");
 
 describe("a failed storage-family effect delivers its declared Text to .err", () => {
   afterEach(() => {

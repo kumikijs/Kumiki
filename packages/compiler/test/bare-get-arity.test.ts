@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { type Located, locatedOf, pointedDiagnosticsOf } from "./helpers/diagnostics.ts";
 import { respelled, withApp, withReducer, withRoot } from "./helpers/programs.ts";
@@ -105,7 +105,7 @@ describe("a bare .get that reads a payload or a field is unchanged", () => {
 });
 
 describe("the example's bare .get", () => {
-  const EXAMPLE = readFileSync(feature("418-get-reads-by-receiver"), "utf8");
+  const EXAMPLE = readFileSync(regression("get-reads-by-receiver"), "utf8");
 
   it("is clean as written, each .get on a Map or a List given its key or index", () => {
     expect(pointedDiagnosticsOf(EXAMPLE)).toEqual([]);

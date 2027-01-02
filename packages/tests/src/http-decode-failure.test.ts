@@ -1,4 +1,4 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { AppShape } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
@@ -6,7 +6,7 @@ import { clickContaining, mountApp, tick, waitUntil } from "./helpers/dom.ts";
 import { type FetchDouble, stubFetch } from "./helpers/http-double.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
-const EXAMPLE = feature("129-http-decode-failure");
+const EXAMPLE = regression("http-decode-failure");
 
 /** Example 129 renders its failure; the whole-error program stores it in `err`. */
 function settled(app: AppShape, root: HTMLElement): boolean {

@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { runFixFromTest, testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { beforeAll, describe, expect, it } from "vitest";
 import { writeSource } from "./helpers/load.ts";
 import { editedIn } from "./helpers/source.ts";
 
-const EXAMPLE = feature("160-tile-test-content-fields");
+const EXAMPLE = regression("tile-test-content-fields");
 const SOURCE = readFileSync(EXAMPLE, "utf8");
 
 /** Write `source` to a scratch file and run its test named `test`. */

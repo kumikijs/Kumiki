@@ -2,14 +2,14 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { testFile } from "@kumikijs/cli";
 import { parseEpisodeLogText } from "@kumikijs/compiler/node";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { EpisodeLogEntry, TestResult } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
 import { recordedRender, untimed } from "./helpers/episodes.ts";
 import { loadApp, writeSource } from "./helpers/load.ts";
 
-const EXAMPLE = feature("400-replay-entry-result-missing");
+const EXAMPLE = regression("replay-entry-result-missing");
 const FIXTURE = EXAMPLE.replace(/\.kumiki$/, ".fixture.jsonl");
 
 const [recorded] = parseEpisodeLogText(readFileSync(FIXTURE, "utf8")) as EpisodeLogEntry[];
@@ -37,7 +37,7 @@ describe("an episode-test over an `ssr.hydrate` bootstrap that lacks its entry r
 
   it("fails once the fixture loses its effect steps, naming the episode and the reducer", async () => {
     const path = writeSource(
-      "replay-entry-result-missing/400-replay-entry-result-missing",
+      "replay-entry-result-missing/replay-entry-result-missing",
       readFileSync(EXAMPLE, "utf8"),
     );
     const trimmed: EpisodeLogEntry = {

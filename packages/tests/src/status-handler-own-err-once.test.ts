@@ -1,11 +1,11 @@
 import { testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { CapabilityProvider } from "@kumikijs/runtime";
 import { renderToString } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { loadApp } from "./helpers/load.ts";
 
-const EXAMPLE = feature("432-status-handler-own-err-once");
+const EXAMPLE = regression("status-handler-own-err-once");
 
 /** Fails every request with a 503, as the example's `.http.json` does. */
 const busy: CapabilityProvider = async () => ({

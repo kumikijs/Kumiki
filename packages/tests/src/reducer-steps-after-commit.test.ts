@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { type MountedApp, runScenario, type Scenario } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { mountExample, tick, waitUntil, withRoot } from "./helpers/dom.ts";
@@ -19,7 +19,7 @@ type Saved = {
  * click Save and wait for both effects' results.
  */
 async function saveOnce(): Promise<Saved> {
-  const { app, root } = await mountExample(feature("295-reducer-steps-after-commit"), {
+  const { app, root } = await mountExample(regression("reducer-steps-after-commit"), {
     episodeLogger: throwingLogger("recordReducer", (name) => name === "save"),
   });
   await waitUntil(() => (app.live?.beats as number) > 0);
@@ -65,7 +65,7 @@ describe("example 295's scenario", () => {
   // On a loaded machine the first autosave beat can come before the click. Settling 60ms after the
   // mount, longer than the 50ms interval, makes that order certain.
   it("passes when its click comes after autosave has fired", async () => {
-    const file = feature("295-reducer-steps-after-commit");
+    const file = regression("reducer-steps-after-commit");
     const app = await loadApp(file);
     const scenario = JSON.parse(
       readFileSync(file.replace(/\.kumiki$/, ".scenario.json"), "utf8"),

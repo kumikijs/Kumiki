@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { codesOf, nonExhaustiveMessage, summariesOf } from "./helpers/diagnostics.ts";
 import { respelled, withApp, withReducer } from "./helpers/programs.ts";
@@ -549,7 +549,7 @@ describe("a program's union that reuses a standard-library union's tag", () => {
   });
 });
 
-const EXAMPLE = readFileSync(feature("421-let-bound-shared-tag"), "utf8");
+const EXAMPLE = readFileSync(regression("let-bound-shared-tag"), "utf8");
 
 describe("the let-bound shared tag example", () => {
   it("checks", () => {

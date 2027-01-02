@@ -1,10 +1,10 @@
 import { testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
 import { recordScenario, withFixture } from "./helpers/episodes.ts";
 
-const EXAMPLE = feature("330-replay-checks-each-emit");
+const EXAMPLE = regression("replay-checks-each-emit");
 
 describe("a program's emits, each declared, replayed", () => {
   it("are logged as the run dispatched them, the standard `log` included", async () => {

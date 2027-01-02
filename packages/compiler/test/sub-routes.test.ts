@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { checkSource, codesOf, messagesOf, textAt } from "./helpers/diagnostics.ts";
 
@@ -247,7 +247,7 @@ describe("E0113 reads the tiles the body renders", () => {
 });
 
 describe("W0218: a sub-route a more specific sibling takes every path of", () => {
-  const SHADOWED = readFileSync(feature("265-shadowed-sub-route"), "utf8");
+  const SHADOWED = readFileSync(regression("shadowed-sub-route"), "utf8");
 
   it("warns at the key, naming the sibling, the parent and the reducer that never runs", () => {
     const found = checkSource(SHADOWED);

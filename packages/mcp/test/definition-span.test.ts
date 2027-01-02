@@ -1,10 +1,10 @@
 import { copyFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { beforeEach, describe, expect, it } from "vitest";
 import { call, useWorkdir, withClient } from "./helpers/client.ts";
 
-const EXAMPLE = feature("282-definition-token-span");
+const EXAMPLE = regression("definition-token-span");
 const ORIGINAL = readFileSync(EXAMPLE, "utf8");
 
 const DOUBLE = "fn double(x: Int) -> Int = x * 2";

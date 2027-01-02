@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { testFile } from "@kumikijs/cli";
 import { parseEpisodeLogText } from "@kumikijs/compiler/node";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { CapabilityProvider, EpisodeLogEntry, RequestTarget } from "@kumikijs/runtime";
 import { requestUrl } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
@@ -9,7 +9,7 @@ import { defined } from "./helpers/defined.ts";
 import { recordedRender, untimed } from "./helpers/episodes.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const EXAMPLE = feature("430-replay-bootstrap-init-results");
+const EXAMPLE = regression("replay-bootstrap-init-results");
 const FIXTURE = EXAMPLE.replace(/\.kumiki$/, ".fixture.jsonl");
 
 const [recorded] = parseEpisodeLogText(readFileSync(FIXTURE, "utf8")) as EpisodeLogEntry[];

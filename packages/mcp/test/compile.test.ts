@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { compile } from "@kumikijs/compiler";
 import { nodeRuntimeBundleReader } from "@kumikijs/compiler/node";
-import { app, feature } from "@kumikijs/examples";
+import { app, regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import {
   COUNTER,
@@ -314,7 +314,7 @@ app A
 
   it("writes the final state as its assert lines write a value", async () => {
     const res = await callOnce("kumiki_run_scenario", {
-      path: feature("187-stored-bytes-and-infinity"),
+      path: regression("stored-bytes-and-infinity"),
       scenario: { steps: [{ expect: { state: { "sent.data": "qA==" } } }] },
     });
     expect(res.body).toContain('assert: state sent.data: expected "qA==", got "aGk="');

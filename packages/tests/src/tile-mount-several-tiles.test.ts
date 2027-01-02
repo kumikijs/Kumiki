@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { check, lex, parse } from "@kumikijs/compiler";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { createEpisodeLogger } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { withMounted } from "./helpers/dom.ts";
@@ -34,7 +34,7 @@ ${reducers}`,
 
 describe("tile.mount on several tiles: one reducer per tile", () => {
   it("runs each tile's reducer once on mount, in tree order", async () => {
-    const example = readFileSync(feature("210-tile-mount-several-tiles"), "utf8");
+    const example = readFileSync(regression("tile-mount-several-tiles"), "utf8");
     expect(await mountedRun(example)).toEqual(["seeAccount", "seeSettings", "seeProfile"]);
   });
 

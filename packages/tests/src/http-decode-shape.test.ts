@@ -1,5 +1,5 @@
 import { httpRequests, readHttpFixture, useHttpFixture } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { CapabilityProvider } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
@@ -7,8 +7,8 @@ import { clickContaining, tick, waitUntil, withMounted } from "./helpers/dom.ts"
 import { type FetchDouble, stubFetch } from "./helpers/http-double.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
-const EXAMPLE = feature("284-decode-checks-shape");
-const DROPS_KEYS = feature("309-decode-drops-undeclared-keys");
+const EXAMPLE = regression("decode-checks-shape");
+const DROPS_KEYS = regression("decode-drops-undeclared-keys");
 
 // 2026-03-07T10:00:00Z
 const AT = 1772877600000;

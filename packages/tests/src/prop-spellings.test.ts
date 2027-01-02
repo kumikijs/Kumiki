@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { find, mountSource, served, texts, tick, typeInto, withMounted } from "./helpers/dom.ts";
 import { loadApp, loadSource, writeSource } from "./helpers/load.ts";
 import { editedIn, withApp } from "./helpers/source.ts";
 
-const EXAMPLE = feature("252-props-in-the-block");
+const EXAMPLE = regression("props-in-the-block");
 
 function sourceOf(tile: string): string {
   return withApp(
@@ -533,7 +533,7 @@ app M
   });
 });
 
-describe("the 252-props-in-the-block example", () => {
+describe("the props-in-the-block example", () => {
   it("renders its note closed until the slot opens it, both fruits, and an <ol>", async () => {
     await withMounted(await loadApp(EXAMPLE), async (root) => {
       expect(find(root, "#note").style.display).toBe("none");

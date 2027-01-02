@@ -10,12 +10,12 @@ import {
   renameDef,
   replaceDef,
 } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { read, renamed, seed, seedCopy } from "./helpers/files.ts";
 import { lastOp, rewriteLogEntry, snapshot } from "./helpers/op-log.ts";
 
-const EXAMPLE = feature("280-revert-restores-the-text");
+const EXAMPLE = regression("revert-restores-the-text");
 const ABC = "slot a : Int = 0\n\nslot   b : Int = 1\nslot c : Int = 2\n";
 const ORIGINAL = readFileSync(EXAMPLE, "utf8");
 

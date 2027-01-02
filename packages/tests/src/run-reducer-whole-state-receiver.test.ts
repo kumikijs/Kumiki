@@ -2,11 +2,11 @@ import { readFileSync } from "node:fs";
 import { testFile } from "@kumikijs/cli";
 import { compile } from "@kumikijs/compiler";
 import { resolveCapabilities } from "@kumikijs/compiler/node";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { editedIn } from "./helpers/source.ts";
 
-const EXAMPLE = feature("399-run-reducer-whole-state-receiver");
+const EXAMPLE = regression("run-reducer-whole-state-receiver");
 const SOURCE = readFileSync(EXAMPLE, "utf8");
 const WHY =
   'a chained ".run-reducer" starts from its receiver, which has to be a whole state as "run-reducer" answers it';

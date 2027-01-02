@@ -1,12 +1,12 @@
 import { testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { type EpisodeLogEntry, replayEpisodes } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
 import { type LiveApp, recordScenario, withFixture } from "./helpers/episodes.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const EXAMPLE = feature("404-replay-result-by-input");
+const EXAMPLE = regression("replay-result-by-input");
 
 /** The input of each `effect-start` `ep` recorded, in order. */
 const startedInputs = (ep: EpisodeLogEntry): unknown[] =>

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { Scenario } from "@kumikijs/runtime";
 import { createEpisodeLogger, runScenario } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
@@ -8,7 +8,7 @@ import { loadApp } from "./helpers/load.ts";
 import { failureDetail } from "./helpers/scenario.ts";
 
 // Its scenario cancels the search's handle after the response has arrived.
-const EXAMPLE = feature("209-effect-id-opaque");
+const EXAMPLE = regression("effect-id-opaque");
 const SCENARIO = JSON.parse(
   readFileSync(EXAMPLE.replace(/\.kumiki$/, ".scenario.json"), "utf8"),
 ) as Scenario;

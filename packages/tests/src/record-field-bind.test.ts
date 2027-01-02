@@ -1,10 +1,10 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { AppShape } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { fill, find, mountApp } from "./helpers/dom.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const example = feature("134-record-field-bind");
+const example = regression("record-field-bind");
 
 type Explain = (v: unknown, at?: unknown[]) => { kind: string; path: unknown[] } | undefined;
 

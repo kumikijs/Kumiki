@@ -1,10 +1,10 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { hydrate, renderToString } from "@kumikijs/runtime";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { click, freshRoot, tick } from "./helpers/dom.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const EXAMPLE = feature("374-snapshot-ignores-prototype-names");
+const EXAMPLE = regression("snapshot-ignores-prototype-names");
 
 /**
  * The page's snapshot text, with entries the app declares no slot for written ahead of its own,

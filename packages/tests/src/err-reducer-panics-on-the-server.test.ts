@@ -1,10 +1,10 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { type AppShape, type CapabilityProvider, renderToString } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { waitUntil, withMounted } from "./helpers/dom.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const EXAMPLE = feature("305-err-reducer-panics-on-the-server");
+const EXAMPLE = regression("err-reducer-panics-on-the-server");
 
 /** `/note` answers 404 and anything else 503, so each init request fails into a reducer that panics. */
 const failing: CapabilityProvider = async (request) => {

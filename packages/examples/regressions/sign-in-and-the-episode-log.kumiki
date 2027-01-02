@@ -1,0 +1,78 @@
+# Feature (language.md, runtime.md): what a `volatile` slot holds stays out of
+# the episode log, in what effects are given and answer too.
+#
+# The fixture next to this file was recorded from this program with
+# `kumiki run --episode-log`, by the scenario next to it: someone signs in with
+# the password `correct horse`, and the server answers with the token `t-81f3`.
+# Neither text is in it. `"[volatile]"` stands for the password in the payload
+# `typePassword` ran on and in the `args` of `signIn`, and for the token in the
+# answer `signedIn` ran on and in the `args` of `loadInbox`.
+#
+# The address and the name are in ordinary slots, so the log has them. Declare
+# `password` or `token` without `volatile` and a fresh recording holds it.
+#
+# A replay runs on `"[volatile]"` where the recorded run had the text, and so
+# arrives at the same screen: `replay-the-sign-in` passes against the slots the
+# log recorded.
+
+type Credentials = {email: Text, password: Text}
+type Session     = {token: Text, name: Text}
+
+slot email    : Text = ""
+slot password : Text volatile = ""
+slot token    : Text volatile = ""
+slot name     : Text = ""
+slot unread   : Int  = 0
+slot problem  : Option(HttpError) = None
+
+effect signIn cap=http.post in=Credentials out=Result(Session, HttpError)
+    map-request={url: "/api/sign-in", body: Json($1), decode: Decoder.Json(Session)}
+
+effect loadInbox cap=http.get in=Text out=Result(Int, HttpError)
+    map-request={
+        url: "/api/inbox/unread",
+        headers: {"Authorization": "Bearer " + $1},
+        decode: Decoder.Json(Int)
+    }
+
+reducer typePassword on=ui.input(PasswordBox) do= password := $event.value
+
+reducer submit on=ui.submit(SignInForm) do=
+    problem := None
+    emit signIn({email: email, password: password})
+
+reducer signedIn on=signIn.ok($session, _) do=
+    token    := $session.token
+    name     := $session.name
+    password := ""
+    emit loadInbox($session.token)
+
+reducer refused     on=signIn.err($error, _)    do= problem := Some($error)
+reducer inboxLoaded on=loadInbox.ok($count, _)  do= unread := $count
+reducer inboxFailed on=loadInbox.err($error, _) do= problem := Some($error)
+
+tile PasswordBox = input(value=password, type="password") {id: "password", aria-label: "Password"}
+
+tile SignInForm = form(
+    column(
+        input(bind=email, type="email") {id: "email", aria-label: "Email"},
+        PasswordBox,
+        button(text="Sign in", type="submit")
+    ) {gap: "sm"}
+)
+
+tile App = column(
+    if name == "" then SignInForm else text(name + ", " + unread.show + " unread"),
+    when(problem.is-some, text(problem.get.message) {color: "danger"})
+) {pad: "md", gap: "md"}
+
+app SignInAndTheEpisodeLog
+    caps   = [http.get, http.post]
+    routes = {"/" -> App}
+    init   = []
+
+test replay-the-sign-in =
+    episode-test
+        load   = "sign-in-and-the-episode-log.fixture.jsonl"
+        mocks  = {signIn: from-log, loadInbox: from-log}
+        expect = {slots-equal: from-log, no-panics: true}

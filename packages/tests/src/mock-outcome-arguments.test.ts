@@ -1,8 +1,8 @@
 import { testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 
-const EXAMPLE = feature("383-mock-outcome-arguments");
+const EXAMPLE = regression("mock-outcome-arguments");
 
 describe("mock outcomes written with one payload, and a delay with its ms and one outcome", () => {
   it("pass, and each payload reaches its reducer", async () => {

@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { compile } from "@kumikijs/compiler";
 import { nodeRuntimeBundleReader } from "@kumikijs/compiler/node";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { expect, type Page, test } from "@playwright/test";
 
-const source = readFileSync(feature("352-element-keeps-its-state-when-moved"), "utf8");
+const source = readFileSync(regression("element-keeps-its-state-when-moved"), "utf8");
 
 /** Serves a page with one `my-note` in `#first`, and answers what its app logs from here on. */
 async function open(page: Page): Promise<string[]> {

@@ -1,11 +1,11 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { CapabilityProvider } from "@kumikijs/runtime";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { click, mountApp, waitUntil } from "./helpers/dom.ts";
 import { readHeader, sentRequest } from "./helpers/http-double.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
-const EXAMPLE = feature("289-request-body-and-range-types");
+const EXAMPLE = regression("request-body-and-range-types");
 
 const some = (value: unknown) => ({ _tag: "Some", _0: value });
 

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type {
   AppShape,
   EpisodeLogEntry,
@@ -14,7 +14,7 @@ import { recordedRender } from "./helpers/episodes.ts";
 import { loadApp } from "./helpers/load.ts";
 import { failureDetail } from "./helpers/scenario.ts";
 
-const EXAMPLE = feature("159-replayed-event-payload");
+const EXAMPLE = regression("replayed-event-payload");
 const SCENARIO = JSON.parse(
   readFileSync(EXAMPLE.replace(/\.kumiki$/, ".scenario.json"), "utf8"),
 ) as Scenario;

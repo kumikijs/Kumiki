@@ -1,14 +1,14 @@
 import { copyFileSync, readFileSync } from "node:fs";
 import { testFile } from "@kumikijs/cli";
 import { parseEpisodeLogText } from "@kumikijs/compiler/node";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { EpisodeLogEntry } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { recordScenario, untimed, withFixture } from "./helpers/episodes.ts";
 import { writeSource } from "./helpers/load.ts";
 import { editedIn } from "./helpers/source.ts";
 
-const EXAMPLE = feature("464-sign-in-and-the-episode-log");
+const EXAMPLE = regression("sign-in-and-the-episode-log");
 const beside = (path: string, ending: string) => path.replace(/\.kumiki$/, ending);
 const SOURCE = readFileSync(EXAMPLE, "utf8");
 
@@ -21,19 +21,19 @@ async function logOf(name: string, source: string): Promise<EpisodeLogEntry[]> {
 
 describe.each([
   {
-    of: "464-sign-in-and-the-episode-log",
+    of: "sign-in-and-the-episode-log",
     replays: "replay-the-sign-in",
     keeps: "yui@example.com",
     hides: /horse|t-81f3/,
   },
   {
-    of: "465-a-door-code-in-the-episode-log",
+    of: "a-door-code-in-the-episode-log",
     replays: "replay-the-codes",
     keeps: "Enter",
     hides: /47|11|08|15|"4"/,
   },
 ])("the log of example $of", ({ of, replays, keeps, hides }) => {
-  const example = feature(of);
+  const example = regression(of);
 
   it("is its fixture, and holds nothing of a volatile slot", async () => {
     const log = (await recordScenario(example)).map(untimed);

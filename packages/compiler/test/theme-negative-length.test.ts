@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { builtSummariesOf, checkSource, codesOf, locatedOf, posOf } from "./helpers/diagnostics.ts";
 import { respelled } from "./helpers/programs.ts";
 
-const EXAMPLE = readFileSync(feature("277-theme-lengths-from-zero"), "utf8");
+const EXAMPLE = readFileSync(regression("theme-lengths-from-zero"), "utf8");
 
 const spacingMessage = (theme: string, key: string, n: number): string =>
   `theme "${theme}": spacing "${key}" is ${n}, but a spacing token is 0 or more — pad and gap drop a negative length; write a negative margin in the tile's own style block (see docs/spec/style.md)`;

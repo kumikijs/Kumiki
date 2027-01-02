@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { AppShape } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { clickThrough } from "./helpers/dom.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
-const EXAMPLE = feature("187-stored-bytes-and-infinity");
+const EXAMPLE = regression("stored-bytes-and-infinity");
 
 /** Click through `steps` on `app`, and return the page's text after the last one. */
 async function run(app: AppShape, steps: [button: string, until: string][]): Promise<string> {

@@ -1,11 +1,11 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { type AppShape, defineKumikiElement } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { press, shown } from "./helpers/dom.ts";
 import { freshTag, type SlotElement } from "./helpers/element.ts";
 import { loadApp, loadFactory } from "./helpers/load.ts";
 
-const FILE = feature("373-set-slot-before-connect");
+const FILE = regression("set-slot-before-connect");
 
 describe("a custom element a host writes to before putting it in the page", () => {
   it.each<[string, string, () => Promise<AppShape | (() => AppShape)>]>([

@@ -1,13 +1,13 @@
 import { readFileSync } from "node:fs";
 import { testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { runScenario } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { freshRoot } from "./helpers/dom.ts";
 import { loadSource, writeSource } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
 
-const EXAMPLE = feature("172-map-literal-bool-keys");
+const EXAMPLE = regression("map-literal-bool-keys");
 
 async function render(defs: string, shown: string, clicks = 0): Promise<string> {
   const src = withApp(`${defs}

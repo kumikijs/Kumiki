@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { patchApplyFile, patchRevert, renameDef } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { feature, regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { APP_A, renamed, seed, seedCopy } from "./helpers/files.ts";
 
-const EXAMPLE = feature("181-string-literal-refs");
+const EXAMPLE = regression("string-literal-refs");
 const MOTION = feature("30-motion");
 
 const SHARED = `# Spin turns the badge; this comment only names it.

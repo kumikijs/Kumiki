@@ -1,9 +1,9 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { sentRequest } from "./helpers/http-double.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const EXAMPLE = feature("190-http-base-url-join");
+const EXAMPLE = regression("http-base-url-join");
 
 const API = "https://api.example.com";
 

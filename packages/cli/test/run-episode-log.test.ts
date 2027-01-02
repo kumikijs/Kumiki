@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { app, feature } from "@kumikijs/examples";
+import { app, regression } from "@kumikijs/examples";
 import { createEpisodeLogger, type EpisodeLogger } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { fileEpisodeLogger, runScenarioSource } from "../src/smoke.ts";
@@ -10,11 +10,11 @@ import { tempDir } from "./helpers/files.ts";
 
 const COUNTER = app("01-counter");
 const RETRY = app("07-http");
-const EVERY_EPISODE = feature("191-episode-log-keeps-every-episode");
+const EVERY_EPISODE = regression("episode-log-keeps-every-episode");
 const EVERY_EPISODE_SCENARIO = EVERY_EPISODE.replace(/\.kumiki$/, ".scenario.json");
-const TRIGGER_ORDER = feature("283-episode-log-trigger-order");
+const TRIGGER_ORDER = regression("episode-log-trigger-order");
 const TRIGGER_ORDER_SCENARIO = TRIGGER_ORDER.replace(/\.kumiki$/, ".scenario.json");
-const BY_INPUT = feature("404-replay-result-by-input");
+const BY_INPUT = regression("replay-result-by-input");
 const BY_INPUT_SCENARIO = BY_INPUT.replace(/\.kumiki$/, ".scenario.json");
 
 describe("kumiki run --episode-log", () => {

@@ -1,4 +1,4 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { Episode } from "@kumikijs/runtime";
 import { beforeEach, describe, expect, it } from "vitest";
 import { click, mountExample, tick, waitUntil } from "./helpers/dom.ts";
@@ -10,7 +10,7 @@ import { SINK_DOWN, throwingLogger } from "./helpers/episodes.ts";
  */
 async function loadOnce(): Promise<{ text: string; episodes: Episode[]; errors: string[] }> {
   const logger = throwingLogger("recordSignalUpdate", (dirty) => dirty.includes("oks"));
-  const { root, errors } = await mountExample(feature("261-effect-result-delivered-once"), {
+  const { root, errors } = await mountExample(regression("effect-result-delivered-once"), {
     episodeLogger: logger,
   });
   click(root, "Load");

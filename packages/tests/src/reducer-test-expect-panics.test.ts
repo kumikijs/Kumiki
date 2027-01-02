@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { writeSource } from "./helpers/load.ts";
 import { outcomesOf } from "./helpers/outcomes.ts";
 import { editedIn } from "./helpers/source.ts";
 
-const EXAMPLE = feature("414-reducer-test-expect-panics");
+const EXAMPLE = regression("reducer-test-expect-panics");
 const SOURCE = readFileSync(EXAMPLE, "utf8");
 
 /** The example with the first `from` in `test`'s `expect` replaced by `to`, and that test's result. */

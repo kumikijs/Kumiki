@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { checkSource, pointedErrorsOf, summariesOf } from "./helpers/diagnostics.ts";
 import { respelled, withReducer } from "./helpers/programs.ts";
@@ -122,7 +122,7 @@ describe("a tag no union declares, written where a union is declared", () => {
   });
 });
 
-const EXAMPLE = readFileSync(feature("438-undefined-tag-where-a-type-is-declared"), "utf8");
+const EXAMPLE = readFileSync(regression("undefined-tag-where-a-type-is-declared"), "utf8");
 
 describe("the undefined tag where a type is declared example", () => {
   it("checks", () => {

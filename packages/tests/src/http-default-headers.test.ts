@@ -1,10 +1,10 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { AppShape } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { type FetchCall, headerValues, sentRequest } from "./helpers/http-double.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
-const EXAMPLE = feature("188-http-default-headers");
+const EXAMPLE = regression("http-default-headers");
 
 /** A one-button program whose `http.post` effect has `map-request=request`, under `app.http = http`. */
 function program(request: string, http = ""): string {

@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { findReferences, load, testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { beforeEach, describe, expect, it } from "vitest";
 import { errorsOf } from "./helpers/diagnostics.ts";
 import { renamed, seedCopy } from "./helpers/files.ts";
 
-const EXAMPLE = feature("279-for-all-shadows-a-slot");
+const EXAMPLE = regression("for-all-shadows-a-slot");
 const SHADOWED = "inc-dec-roundtrips";
 const UNSHADOWED = "inc-counts-past-the-slot";
 
