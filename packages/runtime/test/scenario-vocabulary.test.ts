@@ -114,6 +114,14 @@ describe("validating the value of an assertion", () => {
     ["noErrors", "headless", false, "true, or left out"],
     ["noErrors", "browser", "yes", "true, or left out"],
     ["boundaryFired", "headless", "Report", "true or false"],
+    ...["save", [3], [{ input: 1 }], [{ effect: "save", with: 1 }]].map(
+      (value): [string, "headless", unknown, string] => [
+        "emits",
+        "headless",
+        value,
+        'a list of effects, each by its name or as {"effect": name, "input": value}',
+      ],
+    ),
     ["state", "headless", ["n"], "an object from slot (or dotted path) to expected value"],
     ["state", "browser", "n", "an object from slot (or dotted path) to expected value"],
     ["focused", "browser", ["#a"], "a selector"],
@@ -167,6 +175,22 @@ describe("validating boundaryFired", () => {
     expect(validateScenario(fixture, "browser")).toEqual([
       'steps[0]: "boundaryFired" is a scenario-tier assertion; this tier reads only what the page shows',
       'steps[0]: "errorIncludes" is a scenario-tier assertion; this tier treats every reported error as fatal',
+    ]);
+  });
+});
+
+describe("validating emits", () => {
+  const save = { steps: [{ expect: { emits: ["saev", { effect: "saev", input: 1 }, "save"] } }] };
+
+  it("names the effect that the app does not have, and the nearest one", () => {
+    expect(validateScenario(save, "headless", { save: {} })).toEqual([
+      'steps[0]: "emits": the app has no effect named "saev" — did you mean "save"?',
+    ]);
+  });
+
+  it("is refused in a browser fixture", () => {
+    expect(validateScenario(save, "browser")).toEqual([
+      'steps[0]: "emits" is a scenario-tier assertion; this tier reads only what the page shows',
     ]);
   });
 });

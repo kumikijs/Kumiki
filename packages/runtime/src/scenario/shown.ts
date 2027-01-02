@@ -21,6 +21,8 @@ export type PageText = readonly (readonly string[])[];
 export type Shower = {
   /** Remembers the texts the `volatile` slots hold now, and what `batch` writes to them. */
   note: (batch?: ReducerBatch) => void;
+  /** `emits`, as they may be shown. */
+  emits: (emits: ShownStep["emits"]) => ShownStep["emits"];
   /** What to show of the next step. */
   step: (step: Pick<ShownStep, "state" | "emits"> & { page: PageText }) => ShownStep;
 };
@@ -32,8 +34,13 @@ export function createShower(app: AppShape): Shower {
     const { held, written } = volatileValues(app.live ?? {}, batch, app.slots);
     for (const text of textsIn([...held, ...written])) texts.add(text);
   };
+  const hidden: Shower["emits"] = (emits) => {
+    note();
+    return emits.map(({ effect, args }) => ({ effect, args: args.map((a) => hide(a, texts)) }));
+  };
   return {
     note,
+    emits: hidden,
     step({ state, emits, page }) {
       note();
       const shown = Object.entries(state).filter(([name]) => !app.slots[name]?.volatile);
@@ -45,7 +52,7 @@ export function createShower(app: AppShape): Shower {
       return {
         state: before,
         changed: Object.fromEntries(changed),
-        emits: emits.map(({ effect, args }) => ({ effect, args: args.map((a) => hide(a, texts)) })),
+        emits: hidden(emits),
         domText: page
           .map((nodes) => hideWithin(nodes, texts))
           .filter(Boolean)

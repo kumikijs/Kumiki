@@ -8,6 +8,7 @@ import {
   readControl,
   type StepFault,
 } from "./control-check.ts";
+import { own } from "./core/types.ts";
 import { reportPanic } from "./core.ts";
 import { dispatchFault } from "./dispatch-check.ts";
 import { sleep, standInValue } from "./effects.ts";
@@ -24,7 +25,7 @@ import { isKeyChord, readKeyChord } from "./key-chord.ts";
 import { navigateFault } from "./navigate-check.ts";
 import { RUNTIME_OVERLAY_SELECTORS } from "./overlays.ts";
 import { pressKey } from "./press-key.ts";
-import { stateMismatches, textMismatches } from "./scenario/expect.ts";
+import { emitMismatches, stateMismatches, textMismatches } from "./scenario/expect.ts";
 import { createShower, type PageText, type Shower, type ShownStep } from "./scenario/shown.ts";
 import {
   type Action,
@@ -39,6 +40,7 @@ import {
   validateScenario,
 } from "./scenario/vocabulary.ts";
 import { settle } from "./settle.ts";
+import { STANDARD_EFFECTS } from "./standard-effects.ts";
 import { submitFault } from "./submit-check.ts";
 import { drawnText } from "./tiles/input/editable.ts";
 
@@ -121,20 +123,9 @@ export async function runScenario(
   const scripts = scenario.effects ?? {};
   const cursors: Record<string, number> = {};
   const def = scenario.defaultEffect ?? { outcome: "ok" as const, value: null };
-  const recorded = (eff: EffectSpec): EffectSpec => {
-    const invoke: EffectSpec["invoke"] = (input, caps, signal, item) => {
-      emitBuf.push({ effect: eff.name, args: [input] });
-      // A standard effect stands in for the provider of its capability, and knows itself by its invoke.
-      const provider = (cap: string) => {
-        const found = caps.provider(cap);
-        return found === invoke ? eff.invoke : found;
-      };
-      return eff.invoke(input, { ...caps, provider }, signal, item);
-    };
-    return { ...eff, invoke };
-  };
-  for (const [name, eff] of Object.entries(app.effects)) {
-    eff.invoke = async (input, _caps, signal, item) => {
+  const scriptedInvoke =
+    (name: string, eff: EffectSpec): EffectSpec["invoke"] =>
+    async (input, _caps, signal, item) => {
       const answer = async (s: EffectScript): Promise<EffectResult> => {
         const { outcome, value } = s;
         for (const scripted of "items" in s ? s.items : []) {
@@ -155,7 +146,20 @@ export async function runScenario(
       }
       return answer(def);
     };
-  }
+  const recorded = (eff: EffectSpec): EffectSpec => {
+    if (own(scripts, eff.name)) return { ...eff, invoke: scriptedInvoke(eff.name, eff) };
+    const invoke: EffectSpec["invoke"] = (input, caps, signal, item) => {
+      emitBuf.push({ effect: eff.name, args: [input] });
+      // A standard effect stands in for the provider of its capability, and knows itself by its invoke.
+      const provider = (cap: string) => {
+        const found = caps.provider(cap);
+        return found === invoke ? eff.invoke : found;
+      };
+      return eff.invoke(input, { ...caps, provider }, signal, item);
+    };
+    return { ...eff, invoke };
+  };
+  for (const [name, eff] of Object.entries(app.effects)) eff.invoke = scriptedInvoke(name, eff);
 
   const { effects, reducers } = app;
   // The mount installs the standard effects over what stands under their names, and runs `app.init`
@@ -199,7 +203,8 @@ export async function runScenario(
   if (opts.episodeLogger) mountOpts.episodeLogger = opts.episodeLogger;
 
   try {
-    const problems = validateScenario(scenario, "headless", app.effects);
+    const standard = Object.fromEntries([...STANDARD_EFFECTS].map((name) => [name, {}]));
+    const problems = validateScenario(scenario, "headless", { ...standard, ...app.effects });
     if (problems.length > 0) {
       steps.push(mkStep(shower, "scenario document", undefined, [], [], app, rendered(), problems));
       return finish();
@@ -245,7 +250,8 @@ export async function runScenario(
 
     for (const step of scenario.steps) {
       errorBuf = [];
-      emitBuf.length = 0;
+      // A step that only checks is of what the last action did, or the mount.
+      if (step.do) emitBuf.length = 0;
       diagBuf.length = 0;
       const actionDesc = step.do ? describeAction(step.do) : undefined;
       let fault: StepFault | undefined;
@@ -276,12 +282,13 @@ export async function runScenario(
         step.label,
         actionDesc,
         unexpected,
-        [...emitBuf],
+        step.do ? [...emitBuf] : [],
         app,
         page,
         [
           ...verdict.failures,
           ...evaluateExpect(step.expect, { all, unexpected, caught }, app, text),
+          ...emitMismatches(step.expect?.emits, emitBuf, shower.emits(emitBuf)),
         ],
         [...diagBuf],
         expected,
@@ -636,7 +643,10 @@ function evaluateExpect(
       `expected no error-boundary to catch a panic, but got: ${reported.caught.map(describeCaughtPanic).join("; ")}`,
     );
   }
-  if (expect.state) failures.push(...stateMismatches(expect.state, snapshotState(app)));
+  if (expect.state) {
+    const route = sanitize(app.live?.route);
+    failures.push(...stateMismatches(expect.state, { ...snapshotState(app), route }));
+  }
   failures.push(...textMismatches(expect, text, "DOM"));
   return failures;
 }

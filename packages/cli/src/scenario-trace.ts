@@ -1,6 +1,7 @@
 import {
   describeCaughtPanic,
   describeDiagnostic,
+  describeEmit,
   reportText,
   type ScenarioReport,
   type ShownStep,
@@ -55,11 +56,7 @@ const changeLines = ({ changed }: ShownStep): string[] =>
   Object.keys(changed).length === 0 ? [] : [`    changed: ${reportText(changed)}`];
 
 const emitLines = ({ emits }: ShownStep): string[] =>
-  emits.map(({ effect, args }) => `    emits: ${effect}(${args.map(inputText).join(", ")})`);
-
-/** An effect declared `in=Unit` is emitted with nothing. */
-const inputText = (input: unknown): string =>
-  input === undefined || input === null ? "" : reportText(input);
+  emits.map((emit) => `    emits: ${describeEmit(emit)}`);
 
 function pageText(text: string): string {
   const shown = JSON.stringify(text.slice(0, PAGE_TEXT_LIMIT));

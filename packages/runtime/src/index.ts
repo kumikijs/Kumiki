@@ -170,6 +170,7 @@ export { RUNTIME_OVERLAY_SELECTORS, TOAST_STACK_SELECTOR } from "./overlays.ts";
 export { type RequestTarget, requestUrl } from "./request-url.ts";
 export { linkTarget, routing } from "./router.ts";
 export {
+  describeEmit,
   partialMatch,
   readDottedPath,
   showValue,
@@ -186,6 +187,7 @@ export {
   describeAction,
   type EffectScript,
   type Expect,
+  type ExpectedEmit,
   HEADLESS_ACTION_KEYS,
   HEADLESS_EXPECT_KEYS,
   type ScenarioStep,

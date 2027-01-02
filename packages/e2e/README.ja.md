@@ -12,6 +12,7 @@
 |---|---|
 | `effects`、`defaultEffect` | 使えない。リクエストは本番と同じように送られる |
 | `expect.errorIncludes`、`expect.boundaryFired` | 使えない。例外とエラーのログは、必ずステップの失敗になる |
+| `expect.emits` | 使えない。画面の表示か `state` で確かめる |
 | `submit` | 先にブラウザの検証が動く。検証で止まると、ステップは失敗する |
 | `key`、`hover` | 実際のキー入力とポインターの移動。キーは、フォーカスのある要素に届く |
 | アプリのアドレス | `http://kumiki.local/` |

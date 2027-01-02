@@ -37,7 +37,7 @@ type CommonExpect = {
   /** No runtime errors since the previous step. `false` asks for nothing, and is refused. */
   noErrors?: boolean;
   actionErrorIncludes?: Texts;
-  /** Partial match against the slot state (slot name or dotted path → expected value). */
+  /** Partial match against the slots and `route` (name or dotted path → expected value). */
   state?: Record<string, unknown>;
   /** Substrings that must appear in the rendered text: the mounted roots' and the runtime overlays'. */
   domIncludes?: Texts;
@@ -45,9 +45,14 @@ type CommonExpect = {
   domExcludes?: Texts;
 };
 
+/** An effect that ran: by its name, or with the input it ran with, matched as `state` matches. */
+export type ExpectedEmit = string | { effect: string; input?: unknown };
+
 /** Assertions a headless step evaluates against the snapshot taken after it. */
 export type Expect = CommonExpect & {
   errorIncludes?: Texts;
+  /** Every effect that ran since the last action, or since the mount ahead of any, in order. */
+  emits?: readonly ExpectedEmit[];
   /** Whether an `error-boundary` caught a panic since the previous step. */
   boundaryFired?: boolean;
 };
@@ -138,6 +143,7 @@ export const HEADLESS_EXPECT_KEYS = [
   "errorIncludes",
   "actionErrorIncludes",
   "boundaryFired",
+  "emits",
   "state",
   "domIncludes",
   "domExcludes",
@@ -224,12 +230,30 @@ const TEXTS: Shape = {
   wants: "a non-empty text or a list of them",
 };
 
+const EMIT_KEYS = ["effect", "input"] as const satisfies readonly (keyof Exclude<
+  ExpectedEmit,
+  string
+>)[];
+
+const isExpectedEmit = (v: unknown): v is ExpectedEmit =>
+  isText(v) ||
+  (isRecord(v) &&
+    isText((v as { effect?: unknown }).effect) &&
+    Object.keys(v).every((k) => (EMIT_KEYS as readonly string[]).includes(k)));
+
+export const effectOf = (emit: ExpectedEmit): string =>
+  typeof emit === "string" ? emit : emit.effect;
+
 const SHAPES: Record<keyof Expect | keyof BrowserExpect, Shape> = {
   noErrors: {
     holds: (v) => v === true,
     wants: "true, or left out",
   },
   boundaryFired: { holds: (v) => typeof v === "boolean", wants: "true or false" },
+  emits: {
+    holds: (v) => Array.isArray(v) && v.every(isExpectedEmit),
+    wants: 'a list of effects, each by its name or as {"effect": name, "input": value}',
+  },
   errorIncludes: TEXTS,
   actionErrorIncludes: TEXTS,
   domIncludes: TEXTS,
@@ -256,8 +280,8 @@ const unknownKey = (what: string, key: string, known: readonly string[]): string
 
 /**
  * Every problem with a scenario document as `tier` would run it; empty when it is runnable. With
- * the app's effects, a scripted result for none of them is a problem too, as are the items of one
- * that answers once.
+ * the app's effects, a scripted result or an assertion for none of them is a problem too, as are
+ * the items of one that answers once.
  */
 export function validateScenario(
   scenario: object,
@@ -309,7 +333,8 @@ export function validateScenario(
         );
     }
     if (expect !== undefined) {
-      if (isRecord(expect)) problems.push(...validateExpect(expect, where, rules, other));
+      if (isRecord(expect))
+        problems.push(...validateExpect(expect, where, rules, other, appEffects));
       else
         problems.push(
           `${where}: "expect" must be an object of assertions, not ${JSON.stringify(expect)}`,
@@ -461,6 +486,7 @@ function validateExpect(
   where: string,
   rules: TierRules,
   other: TierRules,
+  appEffects: ScriptedFor | undefined,
 ): string[] {
   const isForeign = foreignTo(rules, other, "expects");
   const problems: string[] = [];
@@ -469,6 +495,13 @@ function validateExpect(
       const { holds, wants } = SHAPES[key as keyof typeof SHAPES];
       if (!holds(value)) {
         problems.push(`${where}: "${key}" must be ${wants}, not ${shownResult(value)}`);
+      } else if (key === "emits" && appEffects) {
+        for (const name of new Set((value as readonly ExpectedEmit[]).map(effectOf))) {
+          if (own(appEffects, name)) continue;
+          problems.push(
+            `${where}: "emits": the app has ${noEffectNamed(name, Object.keys(appEffects))}`,
+          );
+        }
       }
       continue;
     }

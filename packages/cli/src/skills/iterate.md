@@ -60,7 +60,9 @@ mocked at the capability boundary**, so a run is deterministic and never reaches
   `submit`, `focus`, `blur`, `key` + `value` (written as in `ui.key`: `"shift+Enter"`), `hover`,
   `navigate`, `wait` (ms), and `dispatch` (fire a reducer by name). Prefer the DOM actions to
   `dispatch`, which skips the wiring you want to prove.
-- **Assertions** (`expect`): `noErrors`, `state` (a partial match; keys may be dotted paths),
+- **Assertions** (`expect`): `noErrors`, `state` (a partial match; keys may be dotted paths, and
+  `route.path` says where the app is), `emits` (every effect that ran in the step, in order:
+  `["save"]`, `[{ "effect": "save", "input": { "id": 1 } }]`, or `[]` for none),
   `domIncludes` / `domExcludes`, `errorIncludes` (an error the step means to cause),
   `actionErrorIncludes` (a control the platform refuses, or a form that holds its submit back), and
   `boundaryFired` (whether an `error-boundary` caught a panic; `noErrors` passes on one). The

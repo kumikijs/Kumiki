@@ -61,6 +61,7 @@
 | [111-a-dialog-with-a-look](./111-a-dialog-with-a-look.kumiki) | 大きさ、色、余白を変えた `modal` |
 | [116-tabs-for-the-keyboard](./116-tabs-for-the-keyboard.kumiki) | `tab-stop` を使うタブ。Tab キーは 1 か所に止まり、矢印キーで選ぶ |
 | [117-a-menu-for-the-keyboard](./117-a-menu-for-the-keyboard.kumiki) | `popover` のメニュー。フォーカスを受け取り、閉じると返す |
+| [118-what-a-scenario-sends](./118-what-a-scenario-sends.kumiki) | シナリオの手順が送る `effect` と、移動先の確かめ方 |
 | [32-modal-holds-the-focus](./32-modal-holds-the-focus.kumiki) | `modal` と、その中のフォーカス |
 | [33-dismiss-a-drawer-or-a-popover](./33-dismiss-a-drawer-or-a-popover.kumiki) | Escape キーや外側のクリックで閉じる `drawer` と `popover` |
 | [112-what-a-button-is-for](./112-what-a-button-is-for.kumiki) | ボタンやアイコンを説明する `tooltip` |
