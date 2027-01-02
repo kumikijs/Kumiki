@@ -271,6 +271,7 @@ const TILE_EXPR_KINDS: ReadonlySet<string> = new Set([
   "TileWhen",
   "TileIf",
   "TileMatch",
+  "TileNothing",
 ]);
 
 export function isTileExpr(v: Expr | TileExpr): v is TileExpr {
@@ -615,6 +616,7 @@ export type TileExpr =
   | { kind: "TileFor"; bind: string; bindPos: Pos; iter: Expr; body: TileExpr; pos: Pos }
   | { kind: "TileWhen"; cond: Expr; body: TileExpr; pos: Pos }
   | { kind: "TileIf"; cond: Expr; consequent: TileExpr; alternate: TileExpr; pos: Pos }
+  | { kind: "TileNothing"; pos: Pos }
   | ({ kind: "TileMatch"; scrutinee: Expr; arms: TileMatchArm[]; pos: Pos } & EndsOuterArm);
 
 export type TileMatchArm = {

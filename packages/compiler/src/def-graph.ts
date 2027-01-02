@@ -214,6 +214,8 @@ function walkTileBody(
     case "TileMatch":
       for (const arm of t.arms) walkTileBody(arm.body, level + 1, out, root, keyed);
       return;
+    case "TileNothing":
+      return;
     case "TileCall": {
       const at = level + wrappers(t, keyed);
       out.edges.push({ to: t.name, pos: t.pos, level: at, root, call: t });

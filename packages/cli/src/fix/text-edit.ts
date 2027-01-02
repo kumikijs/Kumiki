@@ -97,6 +97,34 @@ export function removeContentArg(text: string, pos: Pos, written: "text=" | "pos
   return text.slice(0, offset(isOp(left, COMMA) ? left : first)) + text.slice(valueEnd);
 }
 
+/**
+ * Writes `arms` above the first arm of the `match` at `pos`, which no arm of a `match` nested in
+ * it can take. Each has a line of its own where the first arm has one.
+ */
+export function addFirstArms(text: string, pos: Pos, arms: readonly string[]): string {
+  let tokens: Token[];
+  try {
+    tokens = lex(text);
+  } catch {
+    return text;
+  }
+  const isKw = (t: Token, value: string): boolean => t.kind === "kw" && t.value === value;
+  let at = tokens.findIndex((t) => t.pos.line === pos.line && t.pos.col === pos.col);
+  if (at === -1 || !isKw(tokens[at]!, "match")) return text;
+  // The scrutinee may hold matches of its own, each with its `with`.
+  for (let open = 0; at < tokens.length; at++) {
+    if (isKw(tokens[at]!, "match")) open += 1;
+    else if (isKw(tokens[at]!, "with") && --open === 0) break;
+  }
+  const first = tokens[at + 1];
+  const line = first && lineSpan(text, first.pos.line);
+  if (first?.kind !== "op" || first.value !== "|" || !line) return text;
+  const start = line.start + first.pos.col - 1;
+  const indent = text.slice(line.start, start);
+  const between = indent.trim() === "" ? `${text.includes("\r\n") ? "\r\n" : "\n"}${indent}` : " ";
+  return text.slice(0, start) + arms.map((arm) => arm + between).join("") + text.slice(start);
+}
+
 /** Appends `cap` to the app's `caps` list; null when it cannot or need not. */
 export function appendAppCap(text: string, cap: string): string | null {
   let tokens: Token[];

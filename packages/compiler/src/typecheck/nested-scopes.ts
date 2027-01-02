@@ -143,6 +143,8 @@ export function nestedScopes(
         for (const a of t.arms) tile(a.body);
         armBinds("match-expr", t.pos, t.arms);
         return;
+      case "TileNothing":
+        return;
       default:
         assertNever(t);
     }

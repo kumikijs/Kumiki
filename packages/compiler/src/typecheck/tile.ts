@@ -91,6 +91,7 @@ import {
   checkPatternAgainstType,
   checkPatternBinds,
   matchedType,
+  warnOfMissingArms,
 } from "./patterns.ts";
 import { checkShorthandTokens } from "./style-token.ts";
 import {
@@ -553,9 +554,14 @@ export function checkTileExpr(
         if (errors.length > before) patternsFit = false;
         checkTileExpr(arm.body, sym, errors, inner, { kind: "arm", of: "match" });
       });
-      if (patternsFit) checkArmsAfterNestedMatch(t, "tile", scrutType, sym, errors);
+      if (patternsFit) {
+        warnOfMissingArms(t, "tile", scrutType, sym, errors);
+        checkArmsAfterNestedMatch(t, "tile", scrutType, sym, errors);
+      }
       return;
     }
+    case "TileNothing":
+      return;
     case "TileCall":
       checkTileCall(t, sym, errors, ctx, place);
       return;

@@ -5,6 +5,7 @@ export { type DevCmdOptions, devCmd, startDevServer } from "./dev.ts";
 export { formatDiagnostic, type ProgramDiagnostic } from "./diagnostic.ts";
 export {
   type AutoPatch,
+  advisoryRepairs,
   applyFixPlan,
   type CompilePatch,
   type FixApplyResult,

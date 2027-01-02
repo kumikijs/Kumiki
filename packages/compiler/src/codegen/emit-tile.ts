@@ -129,6 +129,7 @@ function placesOneNode(def: TileDef, gen: GenCtx, known = new Map<string, boolea
     switch (t.kind) {
       case "TileFor":
       case "TileWhen":
+      case "TileNothing":
         return false;
       case "TileIf":
         return isOne(t.consequent) && isOne(t.alternate);
@@ -212,6 +213,8 @@ function forEachTile(t: TileExpr, f: (tile: TileExpr) => void): void {
     case "TileCall":
       for (const a of t.args) if (isTileExpr(a.value)) forEachTile(a.value, f);
       return;
+    case "TileNothing":
+      return;
     default: {
       const unhandled: never = t;
       throw new Error(`forEachTile: unhandled tile kind ${(unhandled as TileExpr).kind}`);
@@ -267,6 +270,8 @@ export function tileExprJs(
         `{ kind: "text", text: "" }`,
       );
     }
+    case "TileNothing":
+      return "null";
     case "TileCall":
       return tileCallJs(
         t as TileExpr & { kind: "TileCall" },

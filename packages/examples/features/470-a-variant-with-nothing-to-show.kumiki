@@ -1,0 +1,33 @@
+# A tile or statement `match` has an arm for each variant, and `()` is the arm with nothing to show or do.
+# A variant added to `Upload` would then be a warning at each `match` that has no arm for it.
+type Upload = Idle | Sending(Int) | Done | Failed(Text)
+
+slot upload   : Upload = Idle
+slot attempts : Int    = 0
+
+reducer send on=ui.click(Send)
+    do= match upload with
+        | Idle       -> upload := Sending(0)
+        | Failed(_)  -> { attempts := attempts + 1; upload := Sending(0) }
+        | Sending(_) -> ()
+        | Done       -> ()
+
+reducer fail   on=ui.click(Fail)   do= upload := Failed("offline")
+reducer finish on=ui.click(Finish) do= upload := Done
+
+tile Send   = button(text="send")
+tile Fail   = button(text="fail")
+tile Finish = button(text="finish")
+
+tile Status = match upload with
+  | Idle         -> ()
+  | Sending(pct) -> text(pct.show + "% sent")
+  | Done         -> text("all sent")
+  | Failed(why)  -> text("not sent: " + why)
+
+tile Home = column(row(Send, Fail, Finish), Status, if attempts > 0 then text("retried") else ())
+
+app Uploads
+    caps   = []
+    routes = {"/" -> Home}
+    init   = []

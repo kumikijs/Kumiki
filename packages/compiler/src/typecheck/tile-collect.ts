@@ -166,6 +166,7 @@ function focusHeld(tiles: ReadonlyMap<string, TileDef>): (tree: TileExpr) => boo
     switch (t.kind) {
       case "TileWhen":
       case "TileFor":
+      case "TileNothing":
         return false;
       case "TileIf":
         return holds(t.consequent, tileHolds) && holds(t.alternate, tileHolds);
@@ -310,6 +311,8 @@ export function collectHandlerReducers(
     case "TileMatch":
       for (const arm of expr.arms) collectHandlerReducers(arm.body, out, handlers);
       return;
+    case "TileNothing":
+      return;
     case "TileCall":
       for (const p of expr.props) if (handlers.has(p.name)) add(p.value);
       for (const a of expr.args) {
@@ -337,6 +340,8 @@ export function visitCalls(expr: TileExpr, visit: (call: Call) => void): void {
       return;
     case "TileMatch":
       for (const arm of expr.arms) visitCalls(arm.body, visit);
+      return;
+    case "TileNothing":
       return;
     case "TileCall":
       visit(expr);

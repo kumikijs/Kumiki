@@ -59,6 +59,13 @@ kumiki fix app.kumiki --apply  # apply them
 It exits `1` while the file still has errors, so the dry run exits `1` when it has something to
 propose — read its output, not the exit code.
 
+A warning is repaired only when you name its code, and a run without one says which codes have a
+repair. Read what it writes: it is a start for you to fill in, not an answer.
+
+- `kumiki fix app.kumiki W0232 --apply`: the arms a tile or statement `match` leaves out, each as
+  `| Failed(_) -> ()`, which shows or does nothing. Add a variant to a union, then run it to get an
+  arm to fill in at every `match` on that union.
+
 It proposes nothing when two names are equally close (`close-names-tied`), for an `E0103` on a `$`
 positional, and for an `E0103` whose message says where the name is declared: `it was declared …`
 (in a `for` loop, an `if` branch, a match arm, a `let … in`, …) or `it is declared later …`. That

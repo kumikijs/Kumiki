@@ -29,7 +29,14 @@ import {
   type PatchAnchor,
   type SkipReason,
 } from "./patch.ts";
-import { appendAppCap, identifierAt, isNameAt, removeContentArg, replaceAt } from "./text-edit.ts";
+import {
+  addFirstArms,
+  appendAppCap,
+  identifierAt,
+  isNameAt,
+  removeContentArg,
+  replaceAt,
+} from "./text-edit.ts";
 
 /** A planned repair without the diagnostic it answers, or the reason there is none. */
 type Planned = Omit<AutoPatch, "code" | "message"> | Declined;
@@ -393,6 +400,34 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
 /** The codes `kumiki fix` looks for a repair of. */
 export const PLANNED_CODES: readonly string[] = [...PLANNERS.keys()];
 
+/**
+ * The warnings there is a repair of. It is planned only when the code is named: the program runs as
+ * it is written, and what the repair writes is for the author to fill in or to agree to.
+ */
+const ADVISORY_PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
+  [
+    "W0232",
+    ({ missingArms, pos }) =>
+      missingArms === undefined
+        ? { reason: "w0232-more-values-than-named" }
+        : {
+            description: `add ${missingArms.map((p) => `\`| ${p} -> ()\``).join(" ")} to the match at ${placeOf(pos)}`,
+            apply: (text) =>
+              addFirstArms(
+                text,
+                pos,
+                missingArms.map((p) => `| ${p} -> ()`),
+              ),
+            anchor: { kind: "span", pos },
+          },
+  ],
+]);
+
+/** Those of `warnings` whose code names a repair, a code once. */
+export function advisoryRepairs(warnings: readonly KumikiError[]): string[] {
+  return [...new Set(warnings.map((w) => w.code))].filter((code) => ADVISORY_PLANNERS.has(code));
+}
+
 export function planFixesExplained(
   store: Store,
   errors: KumikiError[],
@@ -400,7 +435,8 @@ export function planFixesExplained(
   const patches: CompilePatch[] = [];
   const skipped: SkipReason[] = [];
   for (const err of errors) {
-    const planned = PLANNERS.get(err.code)?.(err, store) ?? { reason: "no-repair-branch" };
+    const planner = PLANNERS.get(err.code) ?? ADVISORY_PLANNERS.get(err.code);
+    const planned = planner?.(err, store) ?? { reason: "no-repair-branch" };
     if ("reason" in planned) {
       const { reason, candidates } = planned;
       skipped.push({
@@ -454,6 +490,8 @@ export type FixPlan = {
   /** What the checker says only once another error is repaired, and so is not the repair's doing. */
   followOns: KumikiError[];
   warnings: KumikiError[];
+  /** What the repairs are planned for: `errors`, or the warnings of the code the caller named. */
+  targets: KumikiError[];
   /** Repairable subset, filtered by `onlyCode` when the caller passed it. */
   patches: CompilePatch[];
   skipped: SkipReason[];
@@ -469,10 +507,13 @@ export function planFix(
   const followOns = diagnostics.filter((d) => d.followsFrom !== undefined);
   const errors = repairable(diagnostics).filter((d) => d.followsFrom === undefined);
   const warnings = advisory(diagnostics);
-  if (errors.length === 0) return { errors, followOns, warnings, patches: [], skipped: [] };
-  const { patches: all, skipped } = planFixesExplained(store, errors);
+  const targets =
+    onlyCode !== undefined && ADVISORY_PLANNERS.has(onlyCode)
+      ? warnings.filter((w) => w.code === onlyCode)
+      : errors;
+  const { patches: all, skipped } = planFixesExplained(store, targets);
   const patches = onlyCode ? all.filter((p) => p.code === onlyCode) : all;
-  return { errors, followOns, warnings, patches, skipped };
+  return { errors, followOns, warnings, targets, patches, skipped };
 }
 
 export type FixApplyResult = {
@@ -537,7 +578,7 @@ export function applyFixPlan(
       blocked: { reason: "locked", message: locked },
     };
   }
-  const full = gateComposed(plan.errors, planned.after, capabilities, plan.followOns);
+  const full = gatePlan(plan, planned.after, capabilities);
   const { gate, after, written, setAside } = (full.blocked?.reason === "introduced"
     ? withoutExposingRepairs(plan, before, capabilities)
     : undefined) ?? { gate: full, ...planned, setAside: [] };
@@ -595,10 +636,7 @@ function withoutExposingRepairs(
 ) {
   const attempt = (patches: CompilePatch[]) => {
     const composed = compose(before, patches);
-    return {
-      ...composed,
-      gate: gateComposed(plan.errors, composed.after, capabilities, plan.followOns),
-    };
+    return { ...composed, gate: gatePlan(plan, composed.after, capabilities) };
   };
   const kept: CompilePatch[] = [];
   let aside = plan.patches;
@@ -660,12 +698,19 @@ export type GateVerdict =
       remaining: KumikiError[];
     };
 
-/** Accepts the composed patches only if they resolve something and introduce nothing. */
+const gatePlan = (
+  { errors, followOns, targets }: FixPlan,
+  after: string,
+  capabilities: RegisteredCapabilities,
+): GateVerdict => gateComposed(errors, after, capabilities, followOns, targets);
+
+/** Accepts the composed patches only if they resolve one of `targets` and introduce no error. */
 export function gateComposed(
   errors: KumikiError[],
   after: string,
   capabilities: RegisteredCapabilities = [],
   followOns: KumikiError[] = [],
+  targets: KumikiError[] = errors,
 ): GateVerdict {
   let parsed: ReturnType<typeof parse>;
   try {
@@ -682,7 +727,7 @@ export function gateComposed(
   const introduced = surplus(remaining, [...errors, ...followOns]);
   if (introduced.length > 0)
     return { blocked: { reason: "introduced", introduced }, remaining: errors };
-  if (surplus(errors, remaining).length === 0) {
+  if (surplus(targets, diagnostics).length === 0) {
     return { blocked: { reason: "resolved-none" }, remaining: errors };
   }
   return { remaining, warnings: advisory(diagnostics) };

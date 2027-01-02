@@ -28,6 +28,8 @@ function placedBy(t: TileExpr): Placed {
   switch (t.kind) {
     case "TileFor":
       return { loops: [t], calls: [], traits: new Set(["keyed"]) };
+    case "TileNothing":
+      return NOTHING;
     case "TileWhen":
       return anyOf([placedBy(t.body), NOTHING]);
     case "TileIf":

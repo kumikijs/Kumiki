@@ -207,16 +207,6 @@ describe("the forms the rule leaves to another diagnostic or another construct",
     ).toEqual(["E0209"]);
   });
 
-  it("does not reach a statement match", () => {
-    expect(inReducer(`match c with | Red -> n := 1 | Green -> n := 2`)).toEqual([]);
-  });
-
-  it("does not reach a tile match", () => {
-    expect(
-      diagnostics(`tile T = column(match c with | Red -> text("r") | Green -> text("g"))`),
-    ).toEqual([]);
-  });
-
   it("holds the result of a fold to its arms, whose type its accumulator decides", () => {
     expect(inReducer(`n := match cs.fold(c, $2) with | Red -> 1 | Green -> 2`)).toEqual([
       missing("Color", "Blue"),

@@ -68,6 +68,11 @@ export type KumikiError = {
    */
   nearestSection?: string;
   /**
+   * W0232 only: the pattern of each value no arm matches, as an arm would be written for it. Absent
+   * where there are more than the message names; `kumiki fix` reads it.
+   */
+  missingArms?: readonly string[];
+  /**
    * E0119 only: a link prefetches the reducer too, and the `route` slot is not the route that hands
    * it; `kumiki fix` reads it to propose no rewrite.
    */
