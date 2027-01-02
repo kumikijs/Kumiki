@@ -70,9 +70,11 @@ hydrate(createApp(), document.getElementById("root"), { snapshot, bootstrapEpiso
 |---|---|
 | [`init`](../language/app.md#init) の `effect` と、その結果を受け取る `reducer` | 実行する。すべての結果が届いてからページを作る |
 | ページの [`route.enter`](../routing/events.md) の `reducer` と、そこから `emit` した `effect` の結果を受け取る `reducer` | `init` の `effect` を始めたあとに実行する。すべての結果が届いてからページを作る |
-| `http.*` 以外のケイパビリティで、`providers` に実装のない `effect` と、[標準の `effect`](../stdlib/effects.md) | 実行せずにブラウザに渡す。ブラウザがハイドレーションのときに実行する |
+| [HTTP リクエスト](../http/requests.md)以外のケイパビリティで、`providers` に実装のない `effect` と、[標準の `effect`](../stdlib/effects.md) | 実行せずにブラウザに渡す。ブラウザがハイドレーションのときに実行する |
 | `out` が [`Stream`](../http/streams.md) の `effect` | ブラウザに渡す |
 | [`volatile`](../language/slots.md#modifiers) の `slot` を変える `route.enter` の `reducer` と、その後に続く `reducer` | ブラウザに渡す |
+| `.ok` の値を `volatile` の `slot` に入れる `reducer` がある `effect` | ブラウザに渡す |
+| 失敗すると `reducer` が `volatile` の `slot` を変える `effect` | ブラウザに渡す。ブラウザがもう一度実行する |
 | [ログインを更新する `effect`](../http/configuration.md#renew) のある状態コードで失敗した HTTP リクエスト | ブラウザに渡す。ブラウザがもう一度送る |
 | [`app.start`](../lifecycle/events.md#app)、[`timer`](../lifecycle/events.md#timer)、[`tile.mount`](../lifecycle/events.md#tile) | ブラウザだけで実行する |
 
@@ -80,6 +82,7 @@ hydrate(createApp(), document.getElementById("root"), { snapshot, bootstrapEpiso
 - `navigate` と `navigate-replace` による別のルートへの移動は、ブラウザに渡します。その後に続く `route.enter` の `reducer` は実行しません。
 - HTTP リクエストには、サーバー名が必要です。URL、[`base-url`](../http/configuration.md#base-url)、`origin` のどれかで指定してください。どれにもないと `.err` になります。
 - サーバーが送るリクエストには、訪問者の Cookie が付きません。付けるには、リクエストごとに作った実装を `providers` で渡してください。
+- `volatile` の `slot` の値はページに送られません。そのため、値を入れられるのはブラウザだけです。
 - ブラウザに渡すリクエストは、サーバーが作るページでは[実行中](../language/effects.md#running)とみなします。
 - ブラウザに渡す `effect` の引数は、すべてページに送られます。どの `reducer` も読まない部分があると、警告 [W0231](../errors/effects.md#w0231) になります。
 

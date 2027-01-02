@@ -88,7 +88,7 @@ The request has the same [fields](./requests.md#request) as any HTTP request. `d
 - The `Accept` header asks for `text/event-stream`, and for lines of JSON or for text as `decode` reads them. The `headers` of the request can name another.
 - The [`timeout`](./configuration.md) is the time until the response begins. The items may take any time.
 
-When the connection is lost after the response began, [`retry`](../language/effects.md#retry) sends only an `http.get` again. Its header `Last-Event-ID` is the `id` of the last event, from which the server can go on. A request by another method fails at once, because the server would do the work a second time.
+When the connection is lost after the response began, [`retry`](../language/effects.md#retry) sends only an `http.get` again that is answered with a `text/event-stream`. Its header `Last-Event-ID` is the `id` of the last event, from which the server can go on. Any other fails at once: another method would have the server do the work a second time, and another response would begin again from its first item.
 
 ### The Name and the `id` of an Event {#server-event}
 

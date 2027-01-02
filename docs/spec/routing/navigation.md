@@ -68,6 +68,8 @@ The argument of `navigate` and `navigate-replace` is a record of these fields.
 
 To take the query of the current page along, write `query: route.query-all`.
 
+A `reducer` on the result reads the query of the target as that of [`route`](./routes.md#route). In `on=navigate.err(_, $target)`, `$target.query` has one `Text` for each key, and `$target.query-all` has all of them.
+
 A move to another site happens only with `external: true`. Without it the app does not move, and the result is an `.err`.
 
 ::: warning
