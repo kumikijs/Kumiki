@@ -148,6 +148,10 @@ export function decoders(
       '(o, k, x) => { if (k === "__proto__") Object.defineProperty(o, k, { value: x, writable: true, enumerable: true, configurable: true }); else o[k] = x; }',
     ));
 
+  /** Whether the program defines what `t` names. */
+  const isNamed = (t: TypeExpr): boolean =>
+    (t.kind === "TypeRef" || t.kind === "TypeApp") && env.types.has(t.name);
+
   /** What a record without `field` is read as holding there, or `undefined` when it has to be there. */
   const absentJs = (field: { type: TypeExpr; default?: Expr }): string | undefined => {
     if (field.default) return `(${defaultJs(field.default)})`;
@@ -194,13 +198,37 @@ export function decoders(
       return check && `${check}(${held})`;
     };
 
+    /**
+     * The last of the definitions that `t` goes through to its shape, each another name of the
+     * next, or `undefined` where one of them is in `cuts`. Nothing bounds how many there are, so
+     * neither this nor the code made of them may nest with them.
+     */
+    const endOfChain = (t: TypeExpr, cuts: ReadonlySet<string>): TypeExpr | undefined => {
+      let end = t;
+      for (;;) {
+        if (cuts.size > 0 && cuts.has(typeKey(end))) return undefined;
+        let next = expandNamed(end, env);
+        while (next?.kind === "TypeNominal" || next?.kind === "TypeRefinement") next = next.inner;
+        if (!next || !isNamed(next)) return end;
+        end = next;
+      }
+    };
+
     /** A helper reading a value of type `t`, or `undefined` when `t` is opaque. */
     const valueCheck = (t: TypeExpr, cuts: ReadonlySet<string>): string | undefined => {
       const key = typeKey(t);
       if (helpers.has(key)) return helpers.get(key);
+      if (isNamed(t)) {
+        const end = endOfChain(t, cuts);
+        if (end === undefined) return undefined;
+        if (end !== t) {
+          const check = valueCheck(end, cuts);
+          helpers.set(key, check);
+          return check;
+        }
+      }
       const body = expandNamed(t, env);
       if (body && (t.kind === "TypeRef" || t.kind === "TypeApp")) {
-        if (cuts.has(key)) return undefined;
         // Named before its body is lowered, so a type that contains itself calls this helper.
         const name = `${names}${next++}`;
         helpers.set(key, name);
@@ -229,7 +257,7 @@ export function decoders(
           return primOf(t.name, label, cuts);
         case "TypeRef":
         case "TypeApp": {
-          if (expandNamed(t, env)) {
+          if (isNamed(t)) {
             const check = valueCheck(t, cuts);
             return check ? [`return ${check}(v);`] : undefined;
           }
@@ -288,8 +316,8 @@ export function decoders(
     };
 
     /**
-     * The statements reading an `Option`: `null`, or the `undefined` of a host's own value, as `None`, the variants as the program holds them,
-     * and anything else as what its `Some` holds.
+     * The statements reading an `Option`: `null`, or the `undefined` of a host's own value, as
+     * `None`, the variants as the program holds them, and anything else as what its `Some` holds.
      */
     const optionOf = (
       payload: TypeExpr | undefined,
