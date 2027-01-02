@@ -63,6 +63,17 @@ describe("parts of one value that share no type, where none is declared", () => 
     expect(errorsOfLet(value)).toEqual([]);
   });
 
+  it.each([
+    ["two Lists", "if b then [1] else [1.5]", "List(Float)"],
+    ["two records", 'if b then {a: n, c: t} else {a: 1.5, c: "x"}', "{a: Float, c: Text}"],
+    ["Lists in a List", "[[1], [1.5]]", "List(List(Float))"],
+    ["an Option and a Some", "[Some(1.5), Some(1)]", "List(Option(Float))"],
+  ])("are read as one type part by part, as %s are", (_what, value, type) => {
+    expect(pointedErrorsOf(withReducer(DEFS, `let v = ${value}; t := v`))).toMatchObject([
+      { code: "E0201", message: `Expected Text but got ${type}` },
+    ]);
+  });
+
   it("reports the value once when what it is used for says nothing of its type", () => {
     expect(errorsOfLet('(if b then 1 else "x").abs')).toEqual([
       apart('"x"', apartMessage("Int", "Text", "branch")),

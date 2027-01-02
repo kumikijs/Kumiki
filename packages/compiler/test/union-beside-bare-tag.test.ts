@@ -67,9 +67,10 @@ describe("a branch holding a union's value beside branches written as tags that 
   });
 
   it.each([
-    ["an if", "(if b then f else Some(1))", []],
-    ["a List", "[f, Some(1)]", ['E0201 Operator "+" expects a number but got List(?)']],
-  ])("reads %s of an Option and a Some as it does with no union of the program's own declaring Some", (_what, expr, want) => {
+    ["an if", "(if b then f else Some(1))", "Option(Float)"],
+    ["a List", "[f, Some(1)]", "List(Option(Float))"],
+  ])("reads %s of an Option and a Some as it does with no union of the program's own declaring Some", (_what, expr, type) => {
+    const want = [`E0201 Operator "+" expects a number but got ${type}`];
     expect(operandErrors(expr)).toEqual(want);
     expect(operandErrors(expr, NO_UNION_DEFS)).toEqual(want);
   });
