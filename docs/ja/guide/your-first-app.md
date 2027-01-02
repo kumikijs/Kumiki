@@ -7,7 +7,7 @@
 | [1](#slot) | `slot` | 数を覚える |
 | [2](#reducer) | `reducer` | ボタンで数を増やす |
 | [3](#tile) | `tile` | 画面に表示する |
-| [4](#app) | `app` | ブラウザで動かす |
+| [4](#app-layer) | `app` | ブラウザで動かす |
 | [5](#type) | `type` | 0 から 5 の範囲に収める |
 | [6](#fn) | `fn` | 残りの数を計算して表示する |
 | [7](#effect) | `effect` | 数を保存し、次に開いたときに戻す |
@@ -43,7 +43,7 @@ tile App      = column(
 
 `tile` は画面の部品です。`column` は縦、`row` は横に並べます。`count.show` は数を文字列にします。`{…}` には余白などの見た目を書きます。`count` が変わると、それを使っている表示が更新されます。
 
-## 4. アプリにまとめる：`app` {#app}
+## 4. アプリにまとめる：`app` {#app-layer}
 
 ```kumiki fragment
 app Counter

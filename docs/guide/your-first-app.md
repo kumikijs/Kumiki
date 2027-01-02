@@ -7,7 +7,7 @@ Build a counter from 0 to 5, one layer at a time. By the end it uses all 7 layer
 | [1](#slot) | `slot` | Remembers a number |
 | [2](#reducer) | `reducer` | Counts up on a click |
 | [3](#tile) | `tile` | Shows it on the screen |
-| [4](#app) | `app` | Runs in the browser |
+| [4](#app-layer) | `app` | Runs in the browser |
 | [5](#type) | `type` | Keeps the number between 0 and 5 |
 | [6](#fn) | `fn` | Computes how many are left |
 | [7](#effect) | `effect` | Saves the number and restores it |
@@ -43,7 +43,7 @@ tile App      = column(
 
 A `tile` is a part of the screen. `column` stacks its children and `row` puts them side by side. `count.show` turns the number into text. `{…}` holds the styling, such as spacing. When `count` changes, whatever shows it is updated.
 
-## 4. Put it together: `app` {#app}
+## 4. Put it together: `app` {#app-layer}
 
 ```kumiki fragment
 app Counter
