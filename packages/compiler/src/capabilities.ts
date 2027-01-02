@@ -418,15 +418,28 @@ const BUILTIN_EFFECT_TABLE: { readonly [N in BuiltinEffectName]: BuiltinEffect }
   },
   toast: {
     cap: "notification.show",
-    inType: recordType({ kind: text, text, duration: appType("Option", refType("Duration")) }),
+    inType: recordType({
+      kind: text,
+      text,
+      duration: appType("Option", refType("Duration")),
+      dismiss: text,
+    }),
     ...result,
-    defaults: { duration: "_s.None" },
+    defaults: { duration: "_s.None", dismiss: '"Dismiss"' },
   },
   confirm: {
     cap: "notification.show",
-    inType: recordType({ title: text, message: text, onYes: REDUCER_REF, onNo: REDUCER_REF }),
+    inType: recordType({
+      title: text,
+      message: text,
+      yes: text,
+      no: text,
+      value: unknownType(NO_POS),
+      onYes: REDUCER_REF,
+      onNo: REDUCER_REF,
+    }),
     ...result,
-    defaults: { message: '""' },
+    defaults: { message: '""', yes: '"Yes"', no: '"No"', value: "null" },
   },
   log: {
     cap: "log.write",

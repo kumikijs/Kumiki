@@ -735,7 +735,7 @@ function outcomeReadersOf(t: TestDef, sym: SymbolTable): OutcomeReader[] {
     const handed = readByPosition(r.on);
     if (!handed) return [];
     const inputOf = r.on.kind === "EffectEvent" ? { inputOf: r.on.effect } : {};
-    return [{ ...handed, reducer: r.name, types: handedOverTypes(r.on, sym), ...inputOf }];
+    return [{ ...handed, reducer: r.name, types: handedOverTypes(r, sym), ...inputOf }];
   });
 }
 

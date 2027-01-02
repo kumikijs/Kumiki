@@ -495,7 +495,7 @@ export type EventPattern =
         readonly pattern: string;
         readonly pos: Pos;
       };
-      /** The names a status event, such as `app.http-401`, gives the error and the effect. */
+      /** The names an event that hands values over by position, such as `app.http-401`, gives them. */
       binds?: NamedRef[];
       pos: Pos;
     };

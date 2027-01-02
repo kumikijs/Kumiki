@@ -1,0 +1,41 @@
+# `confirm` hands its `value` to the reducer of the answer, so nothing has to keep which row was asked
+# about while the dialog is open. The dialog says what the program gives it, in the look of the theme.
+
+slot files : List(Text) = ["notes.txt", "draft.md", "photo.png"]
+
+theme Night = { colors: { bg: "#101418", surface: "#1c232b", fg: "#e6edf3" } }
+
+tile DeleteBtn in=Text = button(text="Delete", aria-label="Delete " + $1) {file: $1, id: $1}
+
+reducer ask
+    on=ui.click(DeleteBtn)
+    do= emit confirm({title:   "Delete " + $el.file + "?",
+                      message: "This cannot be undone.",
+                      yes:     "Delete",
+                      no:      "Keep",
+                      value:   $el.file,
+                      onYes:   delete,
+                      onNo:    keep})
+
+reducer delete
+    on=confirm.answer(file)
+    do= files := files.filter($1 != file)
+        emit toast({kind: "success", text: "Deleted " + file, dismiss: "Close"})
+
+reducer keep on=confirm.answer do= ()
+
+tile Row in=Text = row(text($1), DeleteBtn($1)) {gap: "sm", align: "center"}
+
+tile Home = page(heading("Files"), column(for f in files Row(f) {key: f}) {gap: "sm"})
+
+app Files
+    caps   = [notification.show]
+    theme  = Night
+    routes = {"/" -> Home}
+    init   = []
+
+test deletes-the-file-asked-about =
+    reducer-test delete
+        given  = {slots: {files: ["a.txt", "b.txt"]}, event: {type: confirm.answer, value: "a.txt"}}
+        expect = {slots: {files: ["b.txt"]},
+                  effects: [toast({kind: "success", text: "Deleted a.txt", dismiss: "Close"})]}

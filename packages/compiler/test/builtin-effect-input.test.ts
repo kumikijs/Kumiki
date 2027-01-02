@@ -47,7 +47,7 @@ describe("a built-in effect's argument type", () => {
   it.each([
     [
       `toast("Saved")`,
-      "E0202 Expected {kind: Text, text: Text, duration: Option(Duration)} but got Text",
+      "E0202 Expected {kind: Text, text: Text, duration: Option(Duration), dismiss: Text} but got Text",
     ],
     [`scroll-to("top")`, "E0202 Expected {x: Int, y: Int} but got Text"],
     [`toast({kind: "info", text: 42, duration: None})`, "E0202 Expected Text but got Int"],
@@ -228,7 +228,8 @@ describe("a declaration under a standard effect's name", () => {
 
 describe("the standard effect table", () => {
   it("names no type the checker cannot resolve", () => {
-    const known = new Set(STDLIB_TYPES.map((t) => t.name));
+    // `?` is the type of a field that takes any value.
+    const known = new Set(["?", ...STDLIB_TYPES.map((t) => t.name)]);
     const refs = (t: TypeExpr): TypeExpr[] =>
       t.kind === "TypeRef"
         ? [t]

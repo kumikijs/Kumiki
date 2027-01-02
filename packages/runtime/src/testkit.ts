@@ -158,7 +158,7 @@ const ROUTE_EVENT = /^route\.(enter|leave|error)\(/;
 // What a test hands `r` when its `given.event` writes `written`, with `live` already seeded. An
 // effect's outcome reaches its reducer by position, as a delivered result does:
 // `<effect>.ok($value, $input)`, `.item($value, $input)` and `.err($error, $input)`, which the test writes as the field
-// `value` or `error`, and `key`. Any other reducer is handed the written fields as `$el` and
+// `value` or `error`, and `key`, and the value of an answered `confirm` as `value`. Any other reducer is handed the written fields as `$el` and
 // `$event`, and a route reducer also reads the current route as `$route`, as a live app hands it the
 // route it enters, leaves or failed to render. A live app hands no other reducer a `$route`, nor
 // does a test. A key has no modifier held but those the test writes.
@@ -182,6 +182,7 @@ function testPayload(
   if (r.event.kind === "lifecycle" && STATUS_EVENT.test(r.event.name)) {
     Object.assign(payload, { $1: written.error, $2: written.effect });
   }
+  if (r.event.kind === "lifecycle" && r.event.name === "confirm.answer") payload.$1 = written.value;
   if (r.event.kind === "lifecycle" && ROUTE_EVENT.test(r.event.name)) payload.$route = live.route;
   return payload;
 }

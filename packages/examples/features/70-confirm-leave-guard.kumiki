@@ -20,8 +20,8 @@ reducer guardEdit  on=route.leave("/edit")
                            onNo:  stayHere})
         else ()
 
-reducer continueLeave on=ui.click(_) do= dirty := false
-reducer stayHere      on=ui.click(_) do= ()
+reducer continueLeave on=confirm.answer do= dirty := false
+reducer stayHere      on=confirm.answer do= ()
 
 tile EditField = textarea(placeholder="Type something", onInput=edit, aria-label="Notes")
 tile SaveBtn   = button(text="Save", onClick=save)

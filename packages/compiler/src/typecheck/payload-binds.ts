@@ -1,7 +1,8 @@
 import type { EventPattern, Program, ReducerDef } from "../ast.ts";
-import { handedOver, namingTrigger } from "../handed-over.ts";
+import { type HandedOver, handedOver, isAnswerEvent, namingTrigger } from "../handed-over.ts";
 import type { DefIndex } from "../references.ts";
 import { referencesIn } from "../references.ts";
+import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
 import { statusHandlersOf } from "../status-handlers.ts";
 import type { SymbolTable, UnfilledBind } from "./context.ts";
 import { triggerText } from "./test-event-trigger.ts";
@@ -29,13 +30,16 @@ export function triggerBinds(on: EventPattern): ReadonlySet<PayloadBind> {
 export type ReducerCallers = {
   /** Named by a tile's handler prop, which hands over `$el` and `$event`. */
   readonly handler: ReadonlySet<string>;
-  /** Named by a `confirm`'s `onYes` / `onNo`, which hands over nothing. */
+  /** Named by a `confirm`'s `onYes` / `onNo`, which hands over the value of the `confirm` alone. */
   readonly confirm: ReadonlySet<string>;
+  /** Named by `app.http` for a status. */
+  readonly status: ReadonlySet<string>;
 };
 
 export function reducerCallers(program: Program, index: DefIndex): ReducerCallers {
   const handler = new Set<string>();
   const confirm = new Set<string>();
+  const status = new Set<string>();
   for (const def of program.defs) {
     if (def.kind === "TileDef") collectHandlerReducers(def.body, handler);
     if (def.kind !== "ReducerDef" && def.kind !== "AppDef") continue;
@@ -43,10 +47,10 @@ export function reducerCallers(program: Program, index: DefIndex): ReducerCaller
     const handlers = statusHandlersOf(def.kind === "AppDef" ? def.http : undefined);
     const elsewhere = new Set(handlers.map(({ named }) => named.name));
     for (const { layer, name } of referencesIn(def, index)) {
-      if (layer === "reducer" && !elsewhere.has(name)) confirm.add(name);
+      if (layer === "reducer") (elsewhere.has(name) ? status : confirm).add(name);
     }
   }
-  return { handler, confirm };
+  return { handler, confirm, status };
 }
 
 /**
@@ -62,13 +66,12 @@ export function unfilledBinds(r: ReducerDef, sym: SymbolTable): ReadonlyMap<stri
   for (const name of ["$el", "$event"] as const) {
     if (!own.has(name)) unfilled.set(name, { message: ownTriggerMessage(name, r.on) });
     else if (confirmed) unfilled.set(name, { message: callerMessage(name, CONFIRM) });
-    else if (prefetched)
-      unfilled.set(name, { message: callerMessage(name, "a link's `prefetch`") });
+    else if (prefetched) unfilled.set(name, { message: callerMessage(name, PREFETCH) });
   }
   if (!own.has("$route") && !prefetched) {
     unfilled.set("$route", { message: ROUTE_OUT_OF_SCOPE });
   } else if (handled || confirmed) {
-    const said = callerMessage("$route", handled ? "a tile's handler prop" : CONFIRM);
+    const said = callerMessage("$route", handled ? HANDLER : CONFIRM);
     unfilled.set(
       "$route",
       prefetched
@@ -79,7 +82,31 @@ export function unfilledBinds(r: ReducerDef, sym: SymbolTable): ReadonlyMap<stri
   return unfilled;
 }
 
+/** The names `r`'s trigger gives what it hands over that a caller of `r` by its name leaves empty. */
+export function unfilledValues(r: ReducerDef, sym: SymbolTable): ReadonlyMap<string, UnfilledBind> {
+  const handed = handedOver(r.on);
+  const caller = callerWithout(r, sym);
+  if (handed === undefined || caller === undefined) return new Map();
+  const named = handed.binds.filter(({ name }) => name !== "_" && !RESERVED_BIND_NAMES.has(name));
+  return new Map(
+    named.map(({ name }) => [name, { message: valueMessage(name, handed, caller) }] as const),
+  );
+}
+
+/** What calls `r` by its name and hands it none of what its trigger hands over by position. */
+function callerWithout({ name, on }: ReducerDef, sym: SymbolTable): string | undefined {
+  const { handler, confirm, status } = sym.reducerCallers;
+  if (handler.has(name)) return HANDLER;
+  if (sym.prefetchTargets.has(name)) return PREFETCH;
+  // A confirm hands over the value of an answer, and a status the failure that a result holds.
+  if (isAnswerEvent(on)) return status.has(name) ? STATUS : undefined;
+  return confirm.has(name) ? CONFIRM : undefined;
+}
+
+const HANDLER = "a tile's handler prop";
 const CONFIRM = "a `confirm` that names it";
+const PREFETCH = "a link's `prefetch`";
+const STATUS = "`app.http`";
 
 const GIVE_IT_ITS_OWN =
   "Name a reducer of its own there: a link prefetches this one too, with the route the link " +
@@ -106,6 +133,13 @@ function ownTriggerMessage(name: "$el" | "$event", on: EventPattern): string {
   return (
     `"${name}" is ${CARRIED[name]}, and \`${triggerText(on)}\` carries none, ` +
     `so every field off it reads undefined. ${remedy}`
+  );
+}
+
+function valueMessage(name: string, { head }: HandedOver, caller: string): string {
+  return (
+    `"${name}" is what \`${head}\` hands over, and ${caller} calls this reducer without it, ` +
+    "so it then reads undefined. Name a reducer of its own there"
   );
 }
 

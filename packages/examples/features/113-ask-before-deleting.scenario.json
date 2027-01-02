@@ -1,0 +1,35 @@
+{
+  "steps": [
+    {
+      "label": "the dialog asks about the row that was clicked",
+      "do": { "click": "button[aria-label='Delete draft.md']" },
+      "expect": {
+        "domIncludes": ["Delete draft.md?", "This cannot be undone.", "Keep"],
+        "state": { "files": ["notes.txt", "draft.md", "photo.png"] }
+      }
+    },
+    {
+      "label": "No leaves the files as they are",
+      "do": { "click": "[data-kumiki-confirm-action='no']" },
+      "expect": {
+        "noErrors": true,
+        "domExcludes": "This cannot be undone.",
+        "state": { "files": ["notes.txt", "draft.md", "photo.png"] }
+      }
+    },
+    {
+      "label": "asked again",
+      "do": { "click": "button[aria-label='Delete draft.md']" },
+      "expect": { "domIncludes": "Delete draft.md?" }
+    },
+    {
+      "label": "Yes deletes the file the dialog was about",
+      "do": { "click": "[data-kumiki-confirm-action='yes']" },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": "Deleted draft.md",
+        "state": { "files": ["notes.txt", "photo.png"] }
+      }
+    }
+  ]
+}

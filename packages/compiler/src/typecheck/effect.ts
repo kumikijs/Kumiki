@@ -1,7 +1,7 @@
 import type { EffectOutcome } from "@kumikijs/runtime";
 import { type DeclaredAnswer, declaredAnswer } from "../answers.ts";
 import { assignable, isOpaque, typeToString, unaliasType } from "../assignable.ts";
-import type { EffectDef, EventPattern, Expr, Pos, TypeExpr } from "../ast.ts";
+import type { EffectDef, Expr, Pos, ReducerDef, TypeExpr } from "../ast.ts";
 import { policyKey } from "../ast.ts";
 import {
   BUILTIN_EFFECTS,
@@ -12,11 +12,12 @@ import {
   REDUCER_REF,
   sendsHttpRequest,
 } from "../capabilities.ts";
-import { isStatusEvent } from "../handed-over.ts";
+import { ANSWER_EVENT, isAnswerEvent, isStatusEvent } from "../handed-over.ts";
 import { appType, primType, refType } from "../stdlib-types.ts";
 import type { EventEffect } from "../test-sections.ts";
 import { type UnkeyedPart, unkeyedPart } from "../unkeyed-part.ts";
 import { checkAnswerType, refusesAnswerForm } from "./answer-type.ts";
+import { askedType } from "./confirm-answers.ts";
 import { type Ctx, type KumikiError, pureScope, type SymbolTable } from "./context.ts";
 import { checkExpr, readApart } from "./expr.ts";
 import { inferType } from "./infer.ts";
@@ -51,6 +52,7 @@ export function effectOutcomeError(effect: EventEffect, sym: SymbolTable): Kumik
     };
   }
   if (outcome === "ok" || outcome === "err") return undefined;
+  if (`${name}.${outcome}` === ANSWER_EVENT) return undefined;
   const eff = sym.effects.get(name);
   const answer = declaredAnswer(eff?.outType ?? null, sym);
   // An `out=` that does not resolve is reported there.
@@ -117,9 +119,13 @@ export function effectBindTypes(
   return [effectPayloadType(effect, outcome, sym), input];
 }
 
-/** The type of each value `on` hands over by position, in order. */
-export function handedOverTypes(on: EventPattern, sym: SymbolTable): (TypeExpr | null)[] {
+/** The type of each value the trigger of `r` hands over by position, in order. */
+export function handedOverTypes(
+  { name, on }: Pick<ReducerDef, "name" | "on">,
+  sym: SymbolTable,
+): (TypeExpr | null)[] {
   if (on.kind === "EffectEvent") return effectBindTypes(on, sym);
+  if (isAnswerEvent(on)) return [askedType(name, sym)];
   return isStatusEvent(on) ? [refType("HttpError"), primType("Text")] : [];
 }
 

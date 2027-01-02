@@ -1,27 +1,37 @@
 import {
   type AppShape,
+  asDefaults,
   type BuiltinEffects,
   type BuiltinInstaller,
   type CloseOnDispose,
   collectThrows,
+  ensureStyleNode,
   type HoldLeave,
+  type MountedApp,
   rethrowCollected,
   stylesOf,
 } from "./core.ts";
 import { openSurface, startSurface } from "./surfaces.ts";
 
+type Answer = "yes" | "no";
+
 type ConfirmInput = {
   title?: string;
   message?: string;
+  /** What the two buttons say. */
+  yes?: string;
+  no?: string;
+  /** What the reducer of the answer is handed. */
+  value?: unknown;
   onYes?: string;
   onNo?: string;
 };
 
-type AppWithHooks = AppShape & {
-  _dispatch?: (name: string, el: Record<string, unknown>) => void;
-  _holdLeave?: HoldLeave;
-  _closeOnDispose?: CloseOnDispose;
-};
+type AppWithHooks = AppShape &
+  Partial<Pick<MountedApp, "_dispatch" | "_styles" | "_views">> & {
+    _holdLeave?: HoldLeave;
+    _closeOnDispose?: CloseOnDispose;
+  };
 
 export const installConfirm: BuiltinInstaller = (app) => {
   const effects: BuiltinEffects = app.effects;
@@ -38,71 +48,95 @@ export const installConfirm: BuiltinInstaller = (app) => {
   };
 };
 
-const BACKDROP_ID = "kumiki-confirm";
+const CONFIRM = "[data-kumiki-confirm]";
 
-/** The backdrop, in place of the box a browser draws a `<dialog>` as. */
-const OVERLAY_STYLE =
-  "position:fixed;inset:0;width:auto;height:auto;max-width:none;max-height:none;margin:0;border:0;padding:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;";
+// The middle of the window is no look, which a page would take away with the margin of everything.
+const CONFIRM_CSS = `
+${CONFIRM} { margin: auto }
+${asDefaults(`
+:where(${CONFIRM}) { box-sizing: border-box; width: fit-content; min-width: min(20rem, 100% - 32px); max-width: min(32rem, 100% - 32px); max-height: calc(100% - 32px); overflow: auto; overscroll-behavior: contain; padding: 24px; border: 0; border-radius: 12px; background: #fff; color: #1a1a1a; box-shadow: 0 8px 30px rgb(0 0 0 / 0.2) }
+:where(${CONFIRM})::backdrop { background: rgb(0 0 0 / 0.4) }
+:where(${CONFIRM}) > :is(h2, p) { margin: 0 0 12px; overflow-wrap: anywhere }
+:where(${CONFIRM}) > h2 { font-size: 1.25em }
+:where([data-kumiki-tile="confirm-answers"]) { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px }
+`)}`;
 
-// The dialog stands beside the app, whose defaults are for its tiles.
-const BUTTON_STYLE = "font:inherit;padding:6px 12px;cursor:pointer;";
+let count = 0;
+
+/** What the dialog of `app` is put in, where the styles of the app and of its theme reach it. */
+function seat({ _styles: styles, _views: views }: AppWithHooks): HTMLElement {
+  const el = document.createElement("div");
+  el.dataset.kumikiRoot = styles?.key ?? "";
+  // It takes no place in the page of its own.
+  el.style.position = "fixed";
+  const target = views?.[0]?.target;
+  if (target) {
+    const { direction, fontFamily, fontSize } = getComputedStyle(target);
+    Object.assign(el.style, { direction, fontFamily, fontSize });
+  }
+  const trees = [...(styles?.trees.keys() ?? [])];
+  const user = trees.find((tree) => tree instanceof ShadowRoot && tree.activeElement);
+  const tree = user ?? (trees.includes(document) ? undefined : trees[0]);
+  (tree instanceof ShadowRoot ? tree : document.body).append(el);
+  return el;
+}
+
+function element<K extends keyof HTMLElementTagNameMap>(
+  name: K,
+  text: string,
+): HTMLElementTagNameMap[K] {
+  const el = document.createElement(name);
+  el.textContent = text;
+  return el;
+}
+
+function answerButton(answer: Answer, text: string): HTMLButtonElement {
+  const button = element("button", text);
+  button.type = "button";
+  // A theme styles it as it does a button of the program.
+  button.dataset.kumikiTile = "button";
+  button.dataset.kumikiConfirmAction = answer;
+  return button;
+}
 
 function renderConfirmModal(app: AppWithHooks, t: ConfirmInput): Promise<void> {
   return new Promise<void>((resolve) => {
-    const overlay = document.createElement("dialog");
-    overlay.dataset.kumikiConfirm = "1";
-    overlay.setAttribute("role", "dialog");
-    overlay.setAttribute("aria-modal", "true");
-    overlay.style.cssText = OVERLAY_STYLE;
+    const dialog = document.createElement("dialog");
+    const id = `kumiki-confirm-${stylesOf(app)?.key ?? ""}-${++count}`;
+    dialog.dataset.kumikiConfirm = "1";
+    dialog.dataset.kumikiTile = "confirm";
+    dialog.setAttribute("role", "alertdialog");
+    dialog.tabIndex = -1;
+    // One that is not open yet would have no box, and only what is seen is brought over the page.
+    dialog.style.display = "block";
 
-    const dialog = document.createElement("div");
-    dialog.style.cssText =
-      "background:#fff;color:#111;padding:16px;border-radius:8px;min-width:280px;max-width:480px;box-shadow:0 10px 30px rgba(0,0,0,.2);";
-
-    if (t.title) {
-      const h = document.createElement("h3");
-      h.textContent = t.title;
-      h.style.cssText = "margin:0 0 8px 0;font-size:16px;";
-      dialog.appendChild(h);
-    }
-    if (t.message) {
-      const p = document.createElement("p");
-      p.textContent = t.message;
-      p.style.cssText = "margin:0 0 12px 0;";
-      dialog.appendChild(p);
+    for (const [name, attribute, text] of [
+      ["h2", "aria-labelledby", t.title],
+      ["p", "aria-describedby", t.message],
+    ] as const) {
+      if (!text) continue;
+      const el = element(name, text);
+      el.id = `${id}-${name}`;
+      dialog.setAttribute(attribute, el.id);
+      dialog.append(el);
     }
 
+    const buttons = {
+      no: answerButton("no", t.no ?? "No"),
+      yes: answerButton("yes", t.yes ?? "Yes"),
+    };
+    // The answer that changes nothing, for a key that is pressed once more.
+    buttons.no.autofocus = true;
     const actions = document.createElement("div");
-    actions.style.cssText = "display:flex;gap:8px;justify-content:flex-end;";
+    actions.dataset.kumikiTile = "confirm-answers";
+    actions.append(buttons.no, buttons.yes);
+    dialog.append(actions);
 
-    const noBtn = document.createElement("button");
-    noBtn.type = "button";
-    noBtn.style.cssText = BUTTON_STYLE;
-    noBtn.textContent = "No";
-    noBtn.dataset.kumikiConfirmAction = "no";
-
-    const yesBtn = document.createElement("button");
-    yesBtn.type = "button";
-    yesBtn.style.cssText = BUTTON_STYLE;
-    yesBtn.textContent = "Yes";
-    yesBtn.dataset.kumikiConfirmAction = "yes";
-    yesBtn.autofocus = true;
-
-    actions.appendChild(noBtn);
-    actions.appendChild(yesBtn);
-    dialog.appendChild(actions);
-    overlay.appendChild(dialog);
-    document.body.appendChild(overlay);
-    if (!document.getElementById(BACKDROP_ID)) {
-      const style = document.createElement("style");
-      style.id = BACKDROP_ID;
-      const nonce = stylesOf(app)?.nonce;
-      if (nonce) style.nonce = nonce;
-      style.textContent = "[data-kumiki-confirm]::backdrop { background: none }";
-      document.head.appendChild(style);
-    }
-    startSurface(overlay, () => () => finish("no"));
-    openSurface(overlay, true);
+    const home = seat(app);
+    home.append(dialog);
+    ensureStyleNode("kumiki-confirm", CONFIRM_CSS, stylesOf(app));
+    startSurface(dialog, () => () => finish("no"));
+    openSurface(dialog, true);
 
     let open = true;
     // Answering, the move it held being dropped, and the app being disposed can each close it.
@@ -110,26 +144,31 @@ function renderConfirmModal(app: AppWithHooks, t: ConfirmInput): Promise<void> {
       if (!open) return;
       open = false;
       release?.();
-      openSurface(overlay, false);
-      overlay.remove();
+      openSurface(dialog, false);
+      home.remove();
       resolve();
     };
     const release = app._closeOnDispose?.(close);
     const settle = app._holdLeave?.(close);
 
-    const finish = (outcome: "yes" | "no"): void => {
+    const finish = (answer: Answer): void => {
       if (!open) return;
       close();
       // The answer's reducer runs first, so its cleanup lands before route.enter. One that throws
       // past its body still leaves the move to be made or put back, as the guard asked.
-      const cb = outcome === "yes" ? t.onYes : t.onNo;
+      const reducer = answer === "yes" ? t.onYes : t.onNo;
       const failed: unknown[] = [];
-      if (cb) collectThrows(failed, () => app._dispatch?.(cb, {}));
-      collectThrows(failed, () => settle?.(outcome));
-      rethrowCollected(`throws answering ${outcome === "yes" ? "Yes" : "No"}`, failed);
+      if (reducer) {
+        collectThrows(failed, () =>
+          app._dispatch?.(reducer, {}, undefined, "value" in t ? { $1: t.value } : undefined),
+        );
+      }
+      collectThrows(failed, () => settle?.(answer));
+      rethrowCollected(`throws answering ${answer === "yes" ? "Yes" : "No"}`, failed);
     };
 
-    yesBtn.addEventListener("click", () => finish("yes"));
-    noBtn.addEventListener("click", () => finish("no"));
+    for (const answer of ["no", "yes"] as const) {
+      buttons[answer].addEventListener("click", () => finish(answer));
+    }
   });
 }

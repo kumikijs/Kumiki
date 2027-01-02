@@ -61,6 +61,7 @@ The numbers run by topic, and the [playground](../../../docs/guide/playground.md
 | [32-modal-holds-the-focus](./32-modal-holds-the-focus.kumiki) | a `modal` and the focus in it |
 | [33-dismiss-a-drawer-or-a-popover](./33-dismiss-a-drawer-or-a-popover.kumiki) | closing a `drawer` or a `popover` with Escape or a click outside |
 | [112-what-a-button-is-for](./112-what-a-button-is-for.kumiki) | an explanation of a button or an icon, by a `tooltip` |
+| [113-ask-before-deleting](./113-ask-before-deleting.kumiki) | `confirm`, and the value that the reducer of its answer is handed |
 | [34-existing-dom-contract](./34-existing-dom-contract.kumiki) | elements and `data-*` attributes another stylesheet expects |
 
 ## Events

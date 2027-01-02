@@ -66,6 +66,7 @@ import {
   memberOfCapitalisedName,
   readsCapitalisedName,
 } from "./capitalised-names.ts";
+import { noteAsked } from "./confirm-answers.ts";
 import {
   bindLocal,
   boundNames,
@@ -721,7 +722,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         return;
       }
       checkEmitTarget(e, sym, errors, ctx);
-      checkEffectArgs(e.effect, e.args, sym, errors, ctx);
+      checkEffectArgs(e.effect, e.args, sym, errors, ctx, { emitted: true });
       return;
   }
 }
@@ -797,11 +798,12 @@ export function checkEffectArgs(
   sym: SymbolTable,
   errors: KumikiError[],
   ctx: Ctx,
+  options: { readonly emitted?: boolean } = {},
 ): void {
   for (const a of args) {
     if (a.kind === "MatchExpr" || a.kind === "IfExpr" || a.kind === "LetIn") {
       checkBranches(a, sym, errors, ctx, (branch, inner) =>
-        checkEffectArgs(effect, [branch], sym, errors, inner),
+        checkEffectArgs(effect, [branch], sym, errors, inner, options),
       );
       continue;
     }
@@ -824,6 +826,7 @@ export function checkEffectArgs(
         });
       }
     }
+    if (options.emitted && effect === "confirm") noteAsked(a, sym, errors, ctx);
   }
 }
 
