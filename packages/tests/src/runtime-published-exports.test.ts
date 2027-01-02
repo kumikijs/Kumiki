@@ -88,7 +88,14 @@ describe("the runtime's parts", () => {
     expect(parts).toHaveProperty(patcher);
   });
 
-  it.each(Object.keys(CORE_PARTS))("have the core's optional part %s", (part) => {
+  // An app is given one of three as its `pageHead`, by how much its pages say of themselves.
+  const { pageHead: _, ...named } = CORE_PARTS;
+  it.each([
+    ...Object.keys(named),
+    "showMeta",
+    "titlePages",
+    "describePages",
+  ])("have the core's optional part %s", (part) => {
     expect(parts).toHaveProperty(part);
   });
 });

@@ -158,7 +158,7 @@ function shown(root: HTMLElement): string {
 function mounted(app: AppShape, flips: number): Promise<string[]> {
   return withRoot(async (root) => {
     document.head.replaceChildren();
-    const { dispose } = mount(app, root, { router: "memory" });
+    const { dispose } = mount(app, root, { router: "memory", document: true });
     const drawn = [shown(root)];
     for (let i = 0; i < flips; i++) {
       click(root, "flip");

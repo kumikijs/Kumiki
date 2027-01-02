@@ -32,7 +32,7 @@ export function compileToJs(source: string): ReturnType<typeof compile> {
   });
 }
 
-const SANDBOX_PREAMBLE = `globalThis.__kumikiMount = { router: "memory" };
+const SANDBOX_PREAMBLE = `globalThis.__kumikiMount = { router: "memory", document: true };
 try { void localStorage.length; } catch (_e) {
   const _store = Object.create(null);
   Object.defineProperty(globalThis, "localStorage", {

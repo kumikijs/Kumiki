@@ -16,6 +16,8 @@ Upload `dist/`, and tell the host the following.
 
 An app whose only path is `/` does not need the first one.
 
+A site that sends a `Content-Security-Policy` can keep it strict: an app needs no `'unsafe-inline'`. [The spec](../spec/runtime/build.md#csp) has the policy to start from.
+
 | The app | The option of the build |
 |---|---|
 | is served under a path, such as `https://name.example/my-app/` | `--base /my-app/` |

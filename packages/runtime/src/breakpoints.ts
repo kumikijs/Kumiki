@@ -131,20 +131,27 @@ export const mapDecls = (
     ),
   }));
 
+/** The attribute that says by which rules an element is styled. */
+export const STYLED_BY = "data-kumiki-style";
+
+const marked = (name: string): string => `[${STYLED_BY}="${name}"]`;
+
+/** The elements that are marked with `name`, ranking as an element's own style does. */
+export const styledBy = (name: string): string => `:is(${marked(name)}, #_#_#_)`;
+
 /**
  * The rules by which `bands` style the elements that are marked with `name`. They rank as an
  * element's own style does, over any selector of the page and under an animation.
  */
 export function bandRules(bands: readonly Band[], name: string): string {
-  const marked = `[data-kumiki-style="${name}"]`;
   return bands
     .filter(({ decls }) => decls.length > 0)
     .map((band) => {
       // The layer that an `overlay` lays over its first child would still take what is meant for that.
       const layer = band.decls.includes(HIDDEN)
-        ? ` [data-kumiki-tile="overlay-layer"]:has(> * > ${marked}) { display: none !important }`
+        ? ` [data-kumiki-tile="overlay-layer"]:has(> * > ${marked(name)}) { display: none !important }`
         : "";
-      return `${within(band, `:is(${marked}, #_#_#_) { ${cssOf(band.decls)} }${layer}`)}\n`;
+      return `${within(band, `${styledBy(name)} { ${cssOf(band.decls)} }${layer}`)}\n`;
     })
     .join("");
 }

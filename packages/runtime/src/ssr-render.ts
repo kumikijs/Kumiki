@@ -13,7 +13,7 @@ import {
   stringAttr,
   tileIdOf,
 } from "./ssr-render/html.ts";
-import { overlayLayerStyle } from "./ssr-render/style.ts";
+import { overlayLayerStyle, ownStyle } from "./ssr-render/style.ts";
 import { editableAttrs, editableMode, valueKey } from "./tiles/input/_shared.ts";
 import { drawnText } from "./tiles/input/editable.ts";
 import { headingTag } from "./tiles/text/heading.ts";
@@ -22,8 +22,8 @@ import { containerAttrs, containerTag } from "./tiles-layout.ts";
 import { errorText } from "./tiles-status.ts";
 
 /** The spinner a loading button carries, as the renderer builds it. */
-const BUTTON_SPINNER =
-  '<span data-kumiki-tile="spinner" aria-hidden="true" style="margin-right: 0.4em"></span>';
+const buttonSpinner = (): string =>
+  `<span data-kumiki-tile="spinner" aria-hidden="true"${serializeAttrs(ownStyle("margin-right: 0.4em"))}></span>`;
 
 function linkAttrs(node: Extract<TileNode, { kind: "link" }>): Record<string, string | undefined> {
   const external = node.props?.external === true;
@@ -41,7 +41,9 @@ function markdownHtml(node: MarkdownNode): string {
   const own =
     tag === "a"
       ? linkAttrs(markdownLink(node, getRenderingApp()?._base))
-      : { style: tag === "pre" ? "overflow-x: auto;" : undefined };
+      : tag === "pre"
+        ? ownStyle("overflow-x: auto;")
+        : {};
   const open = `<${tag}${serializeAttrs({ ...own, ...attrs })}>`;
   if (tag === "br" || tag === "hr") return open;
   return `${open}${children.map(markdownHtml).join("")}</${tag}>`;
@@ -97,7 +99,7 @@ export function renderTileToString(node: TileNode): string {
           // The layer index counts the children that survive the filter, as the renderer's does: a `when` that renders nothing must not consume the base-layer slot.
           i === 0
             ? renderTileToString(child)
-            : `<div data-kumiki-tile="overlay-layer" style="${layer}"><div style="display: contents; pointer-events: ${POINTER_EVENTS}">${renderTileToString(child)}</div></div>`,
+            : `<div data-kumiki-tile="overlay-layer"${serializeAttrs(ownStyle(layer))}><div${serializeAttrs(ownStyle(`display: contents; pointer-events: ${POINTER_EVENTS}`))}>${renderTileToString(child)}</div></div>`,
         )
         .join("");
       return el(node, "div", { "data-kumiki-tile": "overlay" }, inner);
@@ -136,7 +138,7 @@ export function renderTileToString(node: TileNode): string {
           "data-kumiki-variant": attrValue(variant),
           id: tileIdOf(node),
         },
-        `${loading ? BUTTON_SPINNER : ""}${escapeText(node.text)}`,
+        `${loading ? buttonSpinner() : ""}${escapeText(node.text)}`,
       );
     }
     case "input": {

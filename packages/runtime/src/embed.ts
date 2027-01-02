@@ -1,6 +1,7 @@
 import type { AppRuntime, AppShape, MountHandle, MountOptions } from "./core.ts";
 import { defineElement, type KumikiElementOptions } from "./element.ts";
-import { hydratedWith, mountWith, type Rendered } from "./mount-with.ts";
+import { mountForHost } from "./host-slots.ts";
+import { hydratedWith, type Rendered } from "./mount-with.ts";
 
 function runtimeOf(app: AppShape): AppRuntime {
   if (app.runtime) return app.runtime;
@@ -11,7 +12,7 @@ function runtimeOf(app: AppShape): AppRuntime {
 
 /** Mounts `app` in `target`, which it takes over, until the handle's `dispose` is called. */
 export function mount(app: AppShape, target: HTMLElement, options: MountOptions = {}): MountHandle {
-  return mountWith(runtimeOf(app), app, target, options);
+  return mountForHost(runtimeOf(app), app, target, options);
 }
 
 /** Mounts `app` over the markup that `renderToString` made of it, keeping its elements. */

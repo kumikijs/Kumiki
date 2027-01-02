@@ -1,4 +1,4 @@
-import { asDefaults, ensureStyleNode, type TilePatcher, type TileRenderer } from "../../core.ts";
+import { asDefaults, ensureSheet, type TilePatcher, type TileRenderer } from "../../core.ts";
 import { patchToggle, toggleTile } from "./_shared.ts";
 
 const TRACK = '[data-kumiki-tile="switch"] > input';
@@ -31,7 +31,7 @@ ${TRACK}:disabled { opacity: 0.5; cursor: not-allowed }
 const drawToggle = toggleTile("switch", "switch");
 
 export const switchTile: TileRenderer<"switch"> = (node, ctx) => {
-  ensureStyleNode("kumiki-switch", SWITCH_CSS);
+  ensureSheet("kumiki-switch", SWITCH_CSS);
   return drawToggle(node, ctx);
 };
 

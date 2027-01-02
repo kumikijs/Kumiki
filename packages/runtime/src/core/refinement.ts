@@ -81,19 +81,33 @@ export function namedRejections(
 }
 
 /**
- * Says on the console that `reducer`'s batch did not commit, and which writes kept it from that. The
- * console may be kept as the episode log is, so what a `volatile` slot refused is not in it, nor
- * where in that value, which may quote a key or a member of it.
+ * `rejection` as the console says it. The console may be kept as the episode log is, so what a
+ * `volatile` slot refused is not in it, nor where in that value, which may quote a key or a member
+ * of it.
  */
+function forConsole(
+  { path, ...rejection }: RefinementRejection,
+  meta: Pick<SlotMeta, "volatile"> | undefined,
+): RefinementRejection {
+  return meta?.volatile
+    ? { ...rejection, value: VOLATILE_TEXT }
+    : { ...rejection, ...(path && { path }) };
+}
+
+/** `slot "count" cannot hold 4 (between(0, 3))`, for the console. */
+export const describeForConsole = (
+  rejection: RefinementRejection,
+  meta: Pick<SlotMeta, "volatile"> | undefined,
+): string => describeRejection(forConsole(rejection, meta));
+
+/** Says on the console that `reducer`'s batch did not commit, and which writes kept it from that. */
 export function reportRejectedBatch(
   reducer: string,
   refused: readonly RefusedWrite[],
   slotMetas: Record<string, RefinementNaming & Pick<SlotMeta, "volatile">>,
 ): void {
-  const rejections = namedRejections(refused, slotMetas).map(({ path, ...rejection }) =>
-    slotMetas[rejection.slot]?.volatile
-      ? { ...rejection, value: VOLATILE_TEXT }
-      : { ...rejection, ...(path && { path }) },
+  const rejections = namedRejections(refused, slotMetas).map((rejection) =>
+    forConsole(rejection, slotMetas[rejection.slot]),
   );
   const why = rejectedBatchText(reducer, rejections);
   console.error(`[kumiki] ${why}. No slot was written and no effect was emitted.`);

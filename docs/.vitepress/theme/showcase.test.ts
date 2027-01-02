@@ -147,6 +147,7 @@ describe("the showcase preview", () => {
     expect(firstPaint(srcdoc)).toContain(`<div id="root">${page.html}</div>`);
     expect(pageGlobals(srcdoc).__kumikiMount).toEqual({
       router: "memory",
+      document: true,
       hydrate: true,
       ssrSnapshot: page.snapshot.slots,
       bootstrapEpisode: page.snapshot.bootstrap,
@@ -161,7 +162,7 @@ describe("the showcase preview", () => {
   )("mounts %s into an empty root, as a client app", (name) => {
     const srcdoc = srcdocOf(previewApp(name, served));
     expect(firstPaint(srcdoc)).toContain('<div id="root"></div>');
-    expect(pageGlobals(srcdoc).__kumikiMount).toEqual({ router: "memory" });
+    expect(pageGlobals(srcdoc).__kumikiMount).toEqual({ router: "memory", document: true });
   });
 
   it("carries a fixture queue on from where the server pass left it", async () => {
@@ -182,6 +183,7 @@ describe("the showcase preview", () => {
     const srcdoc = srcdocOf(previewApp(SSR_APP, { [SSR_APP]: { ...page, snapshot } }));
     expect(pageGlobals(srcdoc).__kumikiMount).toEqual({
       router: "memory",
+      document: true,
       hydrate: true,
       ssrSnapshot: snapshot.slots,
       bootstrapEpisode: snapshot.bootstrap,

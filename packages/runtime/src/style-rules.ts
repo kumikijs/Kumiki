@@ -29,7 +29,7 @@ export function ruleSet(
   if (!held.has(name)) {
     held.set(name, key);
     const id = `kumiki-${sheet}-${styles.key}`;
-    writeSheet(id, `${styles.sheets.get(id)?.css ?? ""}${rules(name)}`, styles);
+    writeSheet(id, `${styles.sheets.get(id)?.[0] ?? ""}${rules(name)}`, styles);
   }
   return name;
 }

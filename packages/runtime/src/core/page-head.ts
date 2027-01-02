@@ -2,13 +2,14 @@ import {
   CANONICAL,
   DESCRIPTION,
   type HeadTag,
+  ICON,
   OG_IMAGE,
   type PageMeta,
   readTag,
   writeTag,
 } from "./head-tags.ts";
 import { attrValue } from "./style.ts";
-import type { AppShape, TileNode, TileProps } from "./types.ts";
+import type { AppMeta, AppShape, MountedApp, PageHead, TileNode, TileProps } from "./types.ts";
 
 type Tree = {
   kind: TileNode["kind"];
@@ -64,23 +65,16 @@ function without(place: Place, writing: Writing): string | undefined {
   return now;
 }
 
-type FollowPages = (app: AppShape, served: boolean) => (tree: TileNode | null) => void;
-
 /**
- * Has `place` say what `said` finds for each tree it is told of, and what it said before for none,
- * whichever of the apps on a page goes first.
+ * Has `place` say what it is told, and what it said before when told nothing, whichever of the apps
+ * on a page goes first.
  * `served` is whether the server wrote the page, and so may have written the place after it.
  */
-function follow(
-  place: Place,
-  said: (tree: TileNode) => string | undefined,
-  served: boolean,
-): (tree: TileNode | null) => void {
+function follow(place: Place, served: boolean): (text: string | undefined) => void {
   let own: string | undefined;
   let writing: Writing | undefined;
   let handedOver = served;
-  return (tree) => {
-    const text = tree ? said(tree) : undefined;
+  return (text) => {
     const servers = handedOver;
     handedOver = false;
     // Written only on a change, so what the host writes meanwhile stays until the page's own does.
@@ -96,41 +90,90 @@ function follow(
   };
 }
 
-const TITLE: Place = {
+const tagPlace = (tag: HeadTag): Place => ({
   writings: [],
-  read: () => document.title,
-  write: (title) => {
-    document.title = title ?? "";
-  },
-};
+  read: () => readTag(tag),
+  write: (text) => writeTag(tag, text),
+});
 
-/** Names the document after the page that is shown. */
-export const titlePages: FollowPages = (app, served) =>
-  follow(TITLE, (tree) => saidIn(tree, "title") ?? app.meta?.title, served);
+const headPlaces = () =>
+  ({
+    title: {
+      writings: [],
+      read: () => document.title,
+      write: (title = "") => {
+        document.title = title;
+      },
+    },
+    description: tagPlace(DESCRIPTION),
+    ogImage: tagPlace(OG_IMAGE),
+    canonical: tagPlace(CANONICAL),
+    favicon: tagPlace(ICON),
+  }) satisfies { [Field in keyof PageMeta]: Place };
 
-const DESCRIBED: ReadonlyArray<{
-  field: "description" | "ogImage" | "canonical";
-  tag: HeadTag;
-  writings: Writing[];
-}> = [
-  { field: "description", tag: DESCRIPTION, writings: [] },
-  { field: "ogImage", tag: OG_IMAGE, writings: [] },
-  { field: "canonical", tag: CANONICAL, writings: [] },
-];
+let places: ReturnType<typeof headPlaces> | undefined;
 
-/** Names the document after the page that is shown, and has its `<head>` describe that one. */
-export const describePages: FollowPages = (app, served) => {
-  const each = [
-    titlePages(app, served),
-    ...DESCRIBED.map(({ field, tag, writings }) =>
-      follow(
-        { writings, read: () => readTag(tag), write: (text) => writeTag(tag, text) },
-        (tree) => pageMeta(app, tree)[field],
-        served,
-      ),
-    ),
-  ];
-  return (tree) => {
-    for (const tell of each) tell(tree);
+const attrPlace = (el: HTMLElement, name: string): Place => ({
+  writings: [],
+  read: () => el.getAttribute(name) ?? undefined,
+  write: (text) => (text === undefined ? el.removeAttribute(name) : el.setAttribute(name, text)),
+});
+
+const spokenIn = new WeakMap<HTMLElement, { readonly lang: Place; readonly dir: Place }>();
+
+/** Has `el` say the language and the direction of `meta`, unless its host says others. Answers what takes them back. */
+function speakIn(el: HTMLElement, meta: AppMeta): () => void {
+  const said = spokenIn.get(el) ?? { lang: attrPlace(el, "lang"), dir: attrPlace(el, "dir") };
+  spokenIn.set(el, said);
+  const tell = (["lang", "dir"] as const).flatMap((name) => {
+    const place = said[name];
+    const now = place.read();
+    const isHosts = now && !place.writings.some(({ written }) => written === now);
+    if (!meta[name] || isHosts) return [];
+    const say = follow(place, false);
+    say(meta[name]);
+    return say;
+  });
+  return () => {
+    for (const say of tell) say(undefined);
   };
-};
+}
+
+const showing =
+  (says: (app: AppShape, tree: TileNode) => PageMeta): PageHead =>
+  (app, hasPage, served) => {
+    places ??= headPlaces();
+    const head = hasPage
+      ? Object.entries(places).map(
+          ([field, place]) => [field as keyof PageMeta, follow(place, served)] as const,
+        )
+      : [];
+    const speaking = new Map<HTMLElement, () => void>();
+    return (tree) => {
+      const said: PageMeta | undefined = tree ? says(app, tree) : tree === null ? app.meta : tree;
+      for (const [field, tell] of head) tell(said?.[field]);
+      const views = (app as Partial<MountedApp>)._views ?? [];
+      const spoken =
+        said && (hasPage ? [document.documentElement] : views.map(({ target }) => target));
+      for (const [el, stop] of speaking) {
+        if (spoken?.includes(el)) continue;
+        speaking.delete(el);
+        stop();
+      }
+      for (const el of spoken ?? []) {
+        if (!speaking.has(el)) speaking.set(el, speakIn(el, app.meta ?? {}));
+      }
+    };
+  };
+
+/** Says what the app's `meta` does. */
+export const showMeta: PageHead = (...host) => showing(({ meta = {} }) => meta)(...host);
+
+/** Says what the app's `meta` does, and names the document after the page that is shown. */
+export const titlePages: PageHead = (...host) =>
+  showing((app, tree) => ({ ...app.meta, title: saidIn(tree, "title") ?? app.meta?.title }))(
+    ...host,
+  );
+
+/** Says what the page that is shown does of itself, over the app's `meta`. */
+export const describePages: PageHead = (...host) => showing(pageMeta)(...host);

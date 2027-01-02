@@ -22,7 +22,7 @@ import {
   tileVar,
 } from "./context.ts";
 import { renewingHandlers } from "./emit-app.ts";
-import { handlerOf } from "./emit-effect.ts";
+import { answersByHost, handlerOf } from "./emit-effect.ts";
 import { slotGate } from "./emit-slot.ts";
 
 export type RuntimeUsage = {
@@ -31,8 +31,8 @@ export type RuntimeUsage = {
   tiles: string[];
   /** The parts of `mountCore` the app uses, in stable order. */
   parts: CorePart[];
-  /** A `page` says more of itself than its title, which `describePages` follows with the title. */
-  describesPages: boolean;
+  /** The export of the runtime that is the app's `pageHead`. */
+  pageHead: "showMeta" | "titlePages" | "describePages";
   router: boolean;
   linkTarget: boolean;
   headRows: boolean;
@@ -41,6 +41,7 @@ export type RuntimeUsage = {
   socketError: boolean;
   httpRenewal: boolean;
   readsJson: boolean;
+  holdsAnswers: boolean;
   /** A `toast` tile is used, and no `toast` effect, whose part reads the texts of both aloud. */
   announcer: boolean;
   toast: boolean;
@@ -128,15 +129,17 @@ export function analyzeRuntimeUsage(
   const called = new Set(effects.map((e) => handlerOf(e, gen)));
   const handlers = HANDLERS.filter((h) => called.has(h));
   const socketError = effects.some((e) => failsWithSocketError(e.cap));
+  const holdsAnswers = effects.some((e) => answersByHost(e, gen));
   const httpRenewal = renewingHandlers(app.http, gen).length > 0;
   const toast = app.caps.includes("notification.show") || emits.has("toast");
   const announcer = !toast && (usedTiles.has("toast") || !showsOneTile(app, gen));
   const confirm = emits.has("confirm");
   const { testkit, router, hostMounts } = given;
   const hasControl = INPUT_ELEMENTS.some((tile) => tile !== "button" && usedTiles.has(tile));
-  const describesPages =
-    usedTiles.has("page") &&
-    ["description", "og_image", "canonical"].some((prop) => usedProps.has(prop));
+  const pagesSay = (props: string[]): boolean =>
+    usedTiles.has("page") && props.some((prop) => usedProps.has(prop));
+  const describesPages = pagesSay(["description", "og_image", "canonical"]);
+  const titlesPages = pagesSay(["title"]);
   const uses: Record<CorePart, boolean> = {
     startEffects: emits.size > 0,
     createNavigation: router,
@@ -152,6 +155,7 @@ export function analyzeRuntimeUsage(
     motion: usedProps.has("motion") || usedProps.has("transition"),
     breakpointStyles: gen.followsWidth,
     applyStateStyles: [...usedProps].some(isStateStyleId),
+    styleElements: hostMounts,
     listenPageEvents: reducers.some((r) => isPageEvent(r.on)),
     trackTileEvents: reducers.some(
       (r) => r.on.kind === "LifecycleEvent" && r.on.tileTarget !== undefined,
@@ -160,8 +164,7 @@ export function analyzeRuntimeUsage(
       (r) => r.on.kind === "LifecycleEvent" && r.on.routePattern !== undefined,
     ),
     theming: given.themed,
-    applyAppMeta: app.meta !== undefined,
-    titlePages: describesPages || (usedTiles.has("page") && usedProps.has("title")),
+    pageHead: app.meta !== undefined || describesPages || titlesPages,
     reportRejectedBatch: gen.slots.some((s) => slotGate(s.type, gen) !== "none"),
     reconcileKeyed: usedProps.has("key"),
     keepEntries: hasControl,
@@ -180,6 +183,7 @@ export function analyzeRuntimeUsage(
     ...handlers.map((h) => HANDLER_MODULES[h]),
     ...(httpRenewal ? ["http-renewal"] : []),
     ...(gen.readsJson ? ["effects-decode"] : []),
+    ...(holdsAnswers ? ["held-answers"] : []),
     ...(announcer ? ["announcer"] : []),
     ...(toast ? ["effects-toast"] : []),
     ...(confirm ? ["effects-confirm"] : []),
@@ -190,7 +194,7 @@ export function analyzeRuntimeUsage(
     families,
     tiles,
     parts,
-    describesPages,
+    pageHead: describesPages ? "describePages" : titlesPages ? "titlePages" : "showMeta",
     router,
     linkTarget: gen.buildsLinkTarget,
     headRows: usedTiles.has("table-head"),
@@ -198,6 +202,7 @@ export function analyzeRuntimeUsage(
     socketError,
     httpRenewal,
     readsJson: gen.readsJson,
+    holdsAnswers,
     announcer,
     toast,
     confirm,
@@ -223,8 +228,8 @@ export const importsUsedParts = (opts: RuntimeImports): boolean =>
   opts.runtimeParts === true || !!opts.runtimeModulesDir;
 
 /** The export of the runtime that the app is given as `part`. */
-const partName = (part: CorePart, { describesPages }: RuntimeUsage): string =>
-  part === "titlePages" && describesPages ? "describePages" : part;
+const partName = (part: CorePart, { pageHead }: RuntimeUsage): string =>
+  part === "pageHead" ? pageHead : part;
 
 type NamedImport = [module: string, names: string[]];
 
@@ -256,6 +261,7 @@ function namedImports(usage: RuntimeUsage): NamedImport[] {
     ),
     ["http-renewal", usage.httpRenewal ? ["httpRenewal"] : []],
     ["effects-decode", usage.readsJson ? ["readJson"] : []],
+    ["held-answers", usage.holdsAnswers ? ["holdAnswer"] : []],
     ["announcer", usage.announcer ? ["installAnnouncer"] : []],
     ["effects-toast", usage.toast ? ["installToast"] : []],
     ["effects-confirm", usage.confirm ? ["installConfirm"] : []],
@@ -306,6 +312,7 @@ export function emitImportHeader(usage: RuntimeUsage, opts: RuntimeImports): str
       ...(usage.socketError ? ["socketError"] : []),
       ...(usage.httpRenewal ? ["httpRenewal"] : []),
       ...(usage.readsJson ? ["readJson"] : []),
+      ...(usage.holdsAnswers ? ["holdAnswer"] : []),
       ...(usage.linkTarget ? ["linkTarget"] : []),
       ...(usage.headRows ? ["headRows"] : []),
     ];

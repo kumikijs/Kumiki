@@ -185,7 +185,12 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
   lines.push("};");
   lines.push("");
 
-  for (const line of emitSlots(slots, ctx, opts.slotTypeKeys)) lines.push(line);
+  lines.push(
+    ...emitSlots(slots, ctx, {
+      typeKeys: opts.slotTypeKeys === true,
+      hostWrites: opts.exportApp === true,
+    }),
+  );
   lines.push("");
 
   // An assigning loop would drop a slot named "__proto__". A slot whose initial value threw has no

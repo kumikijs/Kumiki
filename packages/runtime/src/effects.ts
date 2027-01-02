@@ -554,6 +554,10 @@ function makeEffectDispatcher(
       // throws is the app's to report, not a second result.
       if (!state.runs.delete(run)) return undefined;
       changed(eff.name);
+      if (result.kind === "err" && result.unheld) {
+        release(token, eff.name, noErrorFor(result));
+        return outcome;
+      }
       if (outcome === "ok") keepFresh(state.fresh, eff.policy, id);
       onResult(eff.name, outcome, value, input, token);
       return outcome;
@@ -570,11 +574,16 @@ function makeEffectDispatcher(
   // it, so the dispatch carries on: a `debounce` still schedules the emit that replaced the request,
   // unless a reducer the report runs emits the same effect (whose emit replaces it), cancels it, or
   // disposes the app.
-  const release = (token: string, name: string): void => {
+  // `thrown` is reported ahead of it, so that it lands on the episode that claimed the request.
+  const release = (token: string, name: string, thrown?: Error): void => {
     try {
-      onPolicyCancel?.(token, name);
-    } catch (e) {
-      onThrow(name, e);
+      if (thrown) onThrow(name, thrown, token);
+    } finally {
+      try {
+        onPolicyCancel?.(token, name);
+      } catch (e) {
+        onThrow(name, e);
+      }
     }
   };
 
@@ -982,19 +991,40 @@ export async function runEffect(
   onWait?: (waiting: boolean) => void,
   onItem?: GiveItem,
 ): Promise<EffectResult> {
-  if (signal.aborted) return { kind: "err", value: abortedErr(eff) };
+  const aborted = (): EffectResult => held(eff, { kind: "err", value: abortedErr(eff) });
+  if (signal.aborted) return aborted();
+  const ctl = new AbortController();
   const cancelled = new Promise<undefined>((resolve) => {
-    signal.addEventListener("abort", () => resolve(undefined), { once: true });
+    const cancel = (): void => {
+      ctl.abort(signal.reason);
+      resolve(undefined);
+    };
+    signal.addEventListener("abort", cancel, { once: true });
   });
-  const result = await Promise.race([
-    attempts(eff, input, caps, signal, onWait, onItem),
-    cancelled,
-  ]);
+  const result = await new Promise<EffectResult | undefined>((resolve) => {
+    const giveItem: GiveItem = (value) => {
+      if (ctl.signal.aborted) return;
+      const item = held(eff, { kind: "ok", value });
+      if (item.kind === "ok") return onItem?.(item.value);
+      resolve(item);
+      ctl.abort();
+    };
+    const answered = attempts(eff, input, caps, ctl.signal, onWait, giveItem);
+    Promise.race([answered, cancelled]).then(resolve);
+  });
   // A provider need not look at the signal: it may answer a cancelled request late, or never.
-  if (result === undefined || signal.aborted) return { kind: "err", value: abortedErr(eff) };
-  return eff.httpError && result.kind === "err"
-    ? { ...result, value: wholeHttpError(result.value) }
-    : result;
+  if (result === undefined || signal.aborted) return aborted();
+  if (eff.stream && (ctl.signal.aborted || result.kind === "ok")) return result;
+  return held(eff, result);
+}
+
+/** `result` as the `out=` of `eff` declares it. */
+function held(eff: EffectSpec, result: EffectResult): EffectResult {
+  const whole =
+    eff.httpError && result.kind === "err"
+      ? { ...result, value: wholeHttpError(result.value) }
+      : result;
+  return eff.holds?.(whole) ?? whole;
 }
 
 // A provider or a script may answer an `HttpError` without its `headers`, and one that throws
@@ -1067,6 +1097,10 @@ function resultOf(eff: EffectSpec, got: unknown): EffectResult {
     `effect "${eff.name}" (${eff.cap}) resolved to ${shownResult(got)}, not {kind, value}`,
   );
 }
+
+/** What is thrown for a failure that an effect declares no error for, so that no reducer takes it. */
+export const noErrorFor = ({ value }: EffectResult): Error =>
+  new Error((value as { message: string }).message);
 
 /**
  * The err of a cancelled request: the aborted `HttpError` on an effect that fails with one, and on

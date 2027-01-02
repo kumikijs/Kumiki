@@ -10,7 +10,7 @@ const EXAMPLE = feature("72-page-titles");
 describe("the title of a page", () => {
   it("names the document over app.meta, and follows the route and the state", async () => {
     document.title = "Before";
-    const { root } = await mountExample(EXAMPLE, { router: "memory" });
+    const { root } = await mountExample(EXAMPLE, { router: "memory", document: true });
     const titles = [document.title];
     const note = () => titles.push(document.title);
     followLink(root, "Mail");
@@ -81,6 +81,7 @@ app A
     root.innerHTML = rendered.html;
     const handle = hydrate(await loadSource(TWO_PAGES), root, rendered, {
       router: "memory",
+      document: true,
       initialPath: route,
     });
     onTestFinished(() => {

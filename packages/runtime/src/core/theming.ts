@@ -29,6 +29,7 @@ function styleHost(host: HTMLElement, { written }: Shared, theme: Theme | null):
     if (style.getPropertyValue(property) !== value) continue;
     style.removeProperty(property);
     for (const declaration of own) style.setProperty(...declaration);
+    if (style.length === 0) holderOf(host, property).removeAttribute("style");
   }
   written.clear();
   for (const [property, value] of hostStyles(theme)) {

@@ -3,8 +3,9 @@ import { mount } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { appOf, bareApp, lifecycleReducer } from "./helpers/app.ts";
 import { defined } from "./helpers/defined.ts";
-import { freshRoot, ownSheet } from "./helpers/dom.ts";
+import { freshRoot } from "./helpers/dom.ts";
 import { childAt, childList, stripApp } from "./helpers/reconcile-apps.ts";
+import { ownSheet } from "./helpers/sheets.ts";
 
 let root: HTMLElement;
 
@@ -363,12 +364,11 @@ describe("a patched tile keeps its element and the state the browser holds on it
     const token = column.dataset.kumikiState;
     expect(token).toBeTruthy();
     const sheet = ownSheet(root, "states");
-    const rules = sheet?.childNodes.length ?? 0;
 
     for (let i = 0; i < 10; i++) (app as MountedApp)._dispatch("bump", {});
 
     expect(column.dataset.kumikiState).toBe(token);
-    expect(sheet?.childNodes.length ?? 0).toBe(rules);
+    expect(ownSheet(root, "states")).toBe(sheet);
     dispose();
   });
 });

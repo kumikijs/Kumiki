@@ -3,7 +3,8 @@ import { mount } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareApp } from "./helpers/app.ts";
 import { captureConsole } from "./helpers/console.ts";
-import { freshRoot, ownSheet } from "./helpers/dom.ts";
+import { freshRoot } from "./helpers/dom.ts";
+import { ownSheet } from "./helpers/sheets.ts";
 
 const BARE: Theme = {};
 const LIGHT: Theme = { colors: { bg: "#ffffff" } };
@@ -41,7 +42,7 @@ function themed(first: string): (name: string) => void {
 
 const page = (): [host: string, sheet: string | undefined] => [
   host.style.cssText,
-  ownSheet(root, "theme")?.textContent.replaceAll(root.dataset.kumikiRoot ?? "", "app"),
+  ownSheet(root, "theme")?.replaceAll(root.dataset.kumikiRoot ?? "", "app"),
 ];
 
 describe("the page of a theme", () => {

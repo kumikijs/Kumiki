@@ -5,7 +5,7 @@ import {
   type BuiltinInstaller,
   type CloseOnDispose,
   collectThrows,
-  ensureStyleNode,
+  ensureSheet,
   type HoldLeave,
   type MountedApp,
   rethrowCollected,
@@ -134,7 +134,7 @@ function renderConfirmModal(app: AppWithHooks, t: ConfirmInput): Promise<void> {
 
     const home = seat(app);
     home.append(dialog);
-    ensureStyleNode("kumiki-confirms", CONFIRM_CSS, stylesOf(app));
+    ensureSheet("kumiki-confirms", CONFIRM_CSS, stylesOf(app));
     startSurface(dialog, () => () => finish("no"));
     openSurface(dialog, true);
 

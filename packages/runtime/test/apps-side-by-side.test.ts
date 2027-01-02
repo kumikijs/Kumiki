@@ -2,7 +2,8 @@ import type { AppShape, MountedApp, Theme } from "@kumikijs/runtime";
 import { mount } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { bareApp } from "./helpers/app.ts";
-import { freshRoot, freshTag, ownSheet } from "./helpers/dom.ts";
+import { freshRoot, freshTag } from "./helpers/dom.ts";
+import { type NamedSheet, ownSheet, sheetNames, sheetsIn } from "./helpers/sheets.ts";
 
 type Mounted = ReturnType<typeof mount>;
 
@@ -32,7 +33,7 @@ const KINDS = ["theme", "motions", "states"] as const;
 /** Everything on the page that styles the app in `target` alone. */
 const styleOf = (target: HTMLElement): unknown => [
   target.style.cssText,
-  ...KINDS.map((kind) => ownSheet(target, kind)?.textContent),
+  ...KINDS.map((kind) => ownSheet(target, kind)),
 ];
 
 const opened: { dispose: () => void }[] = [];
@@ -53,6 +54,14 @@ const place = {
   "one shadow root": () => {
     const root = freshRoot().attachShadow({ mode: "open" });
     return { host: root.appendChild(document.createElement("div")), options: { styleRoot: root } };
+  },
+  "the document, which adopts their styles": () => ({
+    host: document.body,
+    options: { adoptStyles: true },
+  }),
+  "one shadow root, which adopts their styles": () => {
+    const { host, options } = place["one shadow root"]();
+    return { host, options: { ...options, adoptStyles: true } };
   },
 };
 
@@ -75,7 +84,7 @@ describe.each(Object.entries(place))("two apps in %s", (_, at) => {
         ["theme", (l: Look) => l.surface],
         ["motions", (l: Look) => `opacity: ${l.opacity} `],
       ] as const) {
-        const css = ownSheet(target, kind)?.textContent;
+        const css = ownSheet(target, kind);
         expect(css).toContain(text(mine));
         expect(css).not.toContain(text(theirs));
       }
@@ -106,14 +115,13 @@ describe.each(Object.entries(place))("two apps in %s", (_, at) => {
 
   it("take away with them what no other app uses", () => {
     const { host, options } = at();
-    const under = host.getRootNode() as Document | ShadowRoot;
-    const sheets = (): string[] => [...under.querySelectorAll("style")].map(({ id }) => id);
+    const sheets = (): string[] => sheetNames(host.getRootNode() as Document | ShadowRoot);
     const before = sheets();
     const [a, b] = [freshRoot(host), freshRoot(host)];
     const first = open(look(RED), a, options);
     const alone = sheets();
     const second = open(look(BLUE), b, options);
-    expect(sheets().length).toBe(alone.length + KINDS.length);
+    expect(new Set(sheets()).size).toBe(alone.length + KINDS.length);
     second.dispose();
     expect(sheets()).toEqual(alone);
     first.dispose();
@@ -186,10 +194,10 @@ it("styles the custom element it is in as a block, unless that has a display of 
     return el;
   };
   const el = drawnIn("");
-  expect(ownSheet(el, "theme")?.textContent).toContain(
+  expect(ownSheet(el, "theme")).toContain(
     `${el.localName}[data-kumiki-root="${el.dataset.kumikiRoot}"]:not([hidden]) { display: block }`,
   );
-  expect(ownSheet(drawnIn("none"), "theme")?.textContent).not.toContain("display: block");
+  expect(ownSheet(drawnIn("none"), "theme")).not.toContain("display: block");
 });
 
 it("has the page through any number of mounts in one place, none of them disposed", () => {
@@ -223,16 +231,16 @@ it("gives an element two apps are told to style to the one that stays", () => {
   expect(styleHost.style.background).toBe("beige");
 });
 
-it("has its styles in each shadow root it is drawn in, for as long as it is", () => {
+it.each([
+  ["has", {}],
+  ["has adopted", { adoptStyles: true }],
+])("%s its styles in each shadow root it is drawn in, for as long as it is", (_, options) => {
   const app = look(RED);
   const shadowed = (): HTMLElement =>
     freshRoot().attachShadow({ mode: "open" }).appendChild(document.createElement("div"));
   const [a, b] = [shadowed(), shadowed()];
-  const sheets = (at: HTMLElement): string[] =>
-    [...(at.getRootNode() as ShadowRoot).querySelectorAll("style")].map(
-      ({ id, textContent }) => `${id}: ${textContent}`,
-    );
-  open(app, a);
+  const sheets = (at: HTMLElement): NamedSheet[] => sheetsIn(at.getRootNode() as ShadowRoot);
+  open(app, a, options);
   const view = open(app, b);
   expect(sheets(b)).toHaveLength(5);
   expect(sheets(b)).toEqual(sheets(a));

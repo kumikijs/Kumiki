@@ -1,5 +1,5 @@
 import { asDefaults } from "./base-sheet.ts";
-import { ensureStyleNode } from "./style-root.ts";
+import { ensureSheet } from "./style-root.ts";
 
 // The ring is a background, and one of a pseudo-element, as the resets that pages have take the
 // border off every element and leave these alone. It is all there is to see of a spinner.
@@ -28,5 +28,5 @@ const SPINNER_CSS = `${RING_CSS}
 
 /** The rules the `spinner` tile and a `loading` button's spinner share. */
 export function ensureSpinnerStyles(): void {
-  ensureStyleNode("kumiki-spinner", SPINNER_CSS);
+  ensureSheet("kumiki-spinner", SPINNER_CSS);
 }

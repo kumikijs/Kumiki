@@ -66,7 +66,7 @@ export async function mountSourceWithErrors(
 }
 
 /**
- * Compile `src`, mount it under a memory router at `initialPath`, and let the first render settle.
+ * Compile `src`, mount it as the app of the page under a memory router at `initialPath`, and let the first render settle.
  * The mount is torn down when the test finishes.
  */
 export async function mountSource(
@@ -75,7 +75,11 @@ export async function mountSource(
   capabilities: string[] = [],
 ): Promise<{ app: AppShape; root: HTMLElement }> {
   const app = await loadSource(src, capabilities);
-  const { root, handle } = mountApp(app, { router: "memory", ...(initialPath && { initialPath }) });
+  const { root, handle } = mountApp(app, {
+    router: "memory",
+    document: true,
+    ...(initialPath && { initialPath }),
+  });
   onTestFinished(() => {
     handle.dispose();
     root.remove();

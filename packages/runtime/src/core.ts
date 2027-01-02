@@ -1,4 +1,3 @@
-export { applyAppMeta } from "./core/app-meta.ts";
 export { catchUp, isAway, letGoOfAway, setAway, whenInPage } from "./core/away.ts";
 export { asDefaults } from "./core/base-sheet.ts";
 export {
@@ -23,7 +22,7 @@ export { allIdentified, ownName, pairKeyedChildren } from "./core/keyed-pairing.
 export { tileNames } from "./core/lifecycle.ts";
 export { configuresApp, mountCore } from "./core/mount.ts";
 export { overridableInvoke } from "./core/overridable-invoke.ts";
-export { describePages, pageMeta, titlePages } from "./core/page-head.ts";
+export { describePages, pageMeta, showMeta, titlePages } from "./core/page-head.ts";
 export { pageState } from "./core/page-state.ts";
 export {
   type EmitRefusal,
@@ -119,8 +118,10 @@ export {
 export {
   type AppStyles,
   drawnBy,
-  ensureStyleNode,
+  ensureSheet,
+  type SheetsImpl,
   stylesOf,
+  type Tree,
   writeSheet,
 } from "./core/style-root.ts";
 export { currentTheme, mapWeight, tokenRef } from "./core/theme.ts";
@@ -143,6 +144,8 @@ export {
   type CapabilityRegistry,
   type CaughtPanic,
   type CloseOnDispose,
+  type CoreHandle,
+  type CoreMountOptions,
   type CoreParts,
   type DiagnosticSite,
   type Drawn,

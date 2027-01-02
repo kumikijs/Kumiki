@@ -285,19 +285,19 @@ tile App = ${tile}\napp A caps=[] ${page}`,
     [
       "the document's metadata to an app with a `meta`",
       `${N}${root}\napp A caps=[] ${page} meta={title: "T"}`,
-      ["applyAppMeta"],
+      ["pageHead: showMeta"],
       [],
     ],
     [
       "the title of the page to an app whose `page` has one",
       `${N}tile App = page(text("a"), title="T")\napp A caps=[] ${page}`,
-      ["titlePages"],
+      ["pageHead: titlePages"],
       [],
     ],
     [
       "all that the page says of itself to an app whose `page` says more",
       `${N}tile App = page(text("a"), description="D")\napp A caps=[] ${page}`,
-      ["titlePages: describePages"],
+      ["pageHead: describePages"],
       [],
     ],
     [
@@ -519,7 +519,11 @@ app A caps=[] routes={"/" -> App} init=[]
     expect(r.js).toContain(
       'export { defineKumikiElement, hydrate, mount } from "./runtime/embed.js";',
     );
-    expect(r.runtimeModules).toEqual([...modular(LABEL).runtimeModules, "embed"]);
+    // Only a page that has sheets of its own needs the app's ahead of them.
+    expect(new Set(r.runtimeModules)).toEqual(
+      new Set([...modular(LABEL).runtimeModules, "style-elements", "embed"]),
+    );
+    expect(modular(LABEL).runtimeModules).not.toContain("style-elements");
   });
 
   it("rejects bundle: true combined with runtimeModulesDir", () => {

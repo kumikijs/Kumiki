@@ -33,8 +33,17 @@ const RULES = `
 [data-kumiki-variant="ghost"] { background: rgb(0, 255, 0); border-color: rgb(0, 0, 255) }
 `;
 
-/** Serves `app` with `head` in the page before it, and `late` as a sheet that comes after it. */
-async function open(page: Page, source: string, head: string, late = ""): Promise<void> {
+/**
+ * Serves `app` with `head` in the page before it, and `late` as a sheet that comes after it. With
+ * `adoptStyles` the document adopts the styles of the app.
+ */
+async function open(
+  page: Page,
+  source: string,
+  head: string,
+  late = "",
+  adoptStyles = false,
+): Promise<void> {
   const built = compile(source, {
     runtimeSpecifier: "",
     bundle: true,
@@ -46,6 +55,7 @@ async function open(page: Page, source: string, head: string, late = ""): Promis
     route.fulfill({
       contentType: "text/html",
       body: `<!doctype html><head><style>${head}</style></head><div id="root"></div>
+<script>globalThis.__kumikiMount = { adoptStyles: ${adoptStyles} };</script>
 <script type="module">${js}</script>`,
     }),
   );
@@ -75,13 +85,20 @@ for (const [theme, named] of [
   ["a theme", "theme = Look"],
   ["no theme", ""],
 ] as const) {
-  for (const [where, head, late] of [
+  for (const [where, head, late, adopted] of [
     ["before the app", RULES, ""],
     ["after the app", "", RULES],
     ["in a layer of its own", `@layer reset, utilities; @layer utilities {${RULES}}`, ""],
+    ["before the app, which the document adopts", RULES, "", true],
+    [
+      "in a layer after that of the app, which the document adopts",
+      `@layer kumiki, utilities; @layer utilities {${RULES}}`,
+      "",
+      true,
+    ],
   ] as const) {
     test(`with ${theme}, a class of a sheet ${where} restyles every tile`, async ({ page }) => {
-      await open(page, app(named), head, late);
+      await open(page, app(named), head, late, adopted);
       for (const id of ["heading", "link", "button", "input", "textarea", "card"]) {
         expect(await styleOf(page, id, Object.keys(MINE)), id).toEqual(MINE);
       }
@@ -99,7 +116,7 @@ for (const [theme, named] of [
     });
 
     test(`with ${theme}, a prop wins over a class of a sheet ${where}`, async ({ page }) => {
-      await open(page, app(named), head, late);
+      await open(page, app(named), head, late, adopted);
       expect(
         await styleOf(page, "propped", ["padding-top", "border-top-left-radius", "color"]),
       ).toEqual({

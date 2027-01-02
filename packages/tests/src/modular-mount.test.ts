@@ -19,6 +19,15 @@ app A
     init   = [${init}]
     ${more}`;
 
+/** What the sheets of the page say, whether in elements or adopted by it. */
+const rulesOfThePage = (): string =>
+  [
+    document.head.textContent,
+    ...document.adoptedStyleSheets.flatMap(({ cssRules }) =>
+      [...cssRules].map(({ cssText }) => cssText),
+    ),
+  ].join("\n");
+
 const click = (): void => document.querySelector("button")?.click();
 
 /** Loads a source as a page does, and answers the `#root` its module mounted itself into. */
@@ -63,6 +72,7 @@ describe.each<[string, Open]>([
   afterEach(() => {
     vi.restoreAllMocks();
     document.head.replaceChildren();
+    document.adoptedStyleSheets = [];
     document.body.replaceWith(document.createElement("body"));
     document.title = "";
   });
@@ -99,7 +109,7 @@ tile App = column(card(text("in")) {transition: "fade"}, card(text("turned")) {m
     const [faded, turned] = root.querySelectorAll<HTMLElement>('[data-kumiki-tile="card"]');
     expect(faded?.classList).toContain("kumiki-anim-fade");
     for (const name of ["kumiki-fade", "kumiki-motion-Turn"]) {
-      expect(document.head.textContent).toContain(`@keyframes ${name}`);
+      expect(rulesOfThePage()).toContain(`@keyframes ${name}`);
     }
     expect(turned?.classList).toContain("kumiki-motion-Turn");
   });

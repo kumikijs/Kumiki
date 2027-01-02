@@ -16,6 +16,8 @@ kumiki build app.kumiki dist --minify
 
 パスが `/` だけのアプリには、1 つ目の設定は要りません。
 
+`Content-Security-Policy` を送るサイトでも、ポリシーを緩める必要はありません。アプリに `'unsafe-inline'` は不要です。もとにするポリシーは[仕様書](../spec/runtime/build.md#csp)にあります。
+
 | アプリ | ビルドのオプション |
 |---|---|
 | `https://name.example/my-app/` のようなパスの下で公開する | `--base /my-app/` |

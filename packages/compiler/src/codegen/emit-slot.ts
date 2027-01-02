@@ -13,10 +13,14 @@ export function slotGate(t: TypeExpr, gen: GenCtx): "walk" | "chain" | "none" {
 }
 
 /**
- * Emit the `_slots = { ... }` object literal body for all slot definitions, with each slot's
- * {@link slotTypeKey} when `typeKeys`.
+ * Emit the `_slots = { ... }` object literal body for all slot definitions: with each slot's
+ * {@link slotTypeKey} when `typeKeys`, and with what reads a value given to it when `hostWrites`.
  */
-export function emitSlots(slots: SlotDef[], gen: GenCtx, typeKeys = false): string[] {
+export function emitSlots(
+  slots: SlotDef[],
+  gen: GenCtx,
+  { typeKeys = false, hostWrites = false }: { typeKeys?: boolean; hostWrites?: boolean },
+): string[] {
   const lines: string[] = [];
   const nested = gen.refinements;
   lines.push("const _slots = {");
@@ -56,6 +60,8 @@ export function emitSlots(slots: SlotDef[], gen: GenCtx, typeKeys = false): stri
     }
     if (s.modifier === "transient") meta.push("transient: true");
     if (s.modifier === "volatile") meta.push("volatile: true");
+    const read = hostWrites ? gen.decoders.readerOf(s.type) : undefined;
+    if (read) meta.push(`read: ${read}`);
     if (typeKeys) meta.push(`typeKey: ${JSON.stringify(slotTypeKey(s.type, gen))}`);
     lines.push(`  ${propertyKey(s.name)}: { ${meta.join(", ")} },`);
   }

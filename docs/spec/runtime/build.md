@@ -140,3 +140,31 @@ const { dispose } = mount(createApp(), document.querySelector("#counter"), { rou
 | [`mount`](./embedding.md#mount), [`hydrate`](./ssr.md#hydrate), [`defineKumikiElement`](./embedding.md#element) | The functions that show an app of this module |
 
 The module needs no package and no plugin. A browser can load it as it is, and any bundler can include it. Run the command again after a change of the program.
+
+## 10.4.6 Content Security Policy {#csp}
+
+An app runs under a `Content-Security-Policy` that lets in no inline script, no inline style and no `eval`. A page that `kumiki build` writes runs under this one, the strictest.
+
+```text
+Content-Security-Policy: default-src 'none'; script-src 'self'; base-uri 'self'; require-trusted-types-for 'script'; trusted-types 'none'
+```
+
+Add the servers that the app loads from, or `'self'` for that of the page.
+
+| The app | Directive |
+|---|---|
+| sends an [HTTP request](../http/requests.md), or uses a [`Stream` or a WebSocket](../http/streams.md) | `connect-src` |
+| shows an [`image`](../stdlib/elements.md), a `favicon` or a background image | `img-src`, with `blob:` for a [`file-url`](../stdlib/functions.md#file-url) |
+| shows a [`video`](../stdlib/elements.md) | `media-src` |
+
+Everywhere else, how the app is shown says what its styles need.
+
+| How the app is shown | What its styles need |
+|---|---|
+| `defineKumikiElement` with [`shadow: true`](./embedding.md#element) | Nothing |
+| [`mount`](./embedding.md#mount), [`hydrate`](./ssr.md#hydrate), and `defineKumikiElement` without `shadow` | `adoptStyles: true` in the options and nothing in the policy, or a `nonce` in both |
+| The HTML of [`renderToString`](./ssr.md#render) | A `nonce` in the options, and in the `style-src` of the response |
+
+- A `nonce` is a random text, a new one for each response. The policy has it as `style-src 'nonce-…'`.
+- With a `nonce`, the HTML of `renderToString` has no `style` attribute, which a policy refuses even then.
+- With `adoptStyles: true`, the styles of the app come after every sheet of the page. The CSS of the page still [wins over them](../style/props.md#precedence), except in a `@layer` of its own. For that, the page names the layer of the app first: `@layer kumiki, base, components;`. A page that `kumiki build` writes has its styles in this way too.

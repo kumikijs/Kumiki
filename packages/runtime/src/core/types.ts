@@ -10,7 +10,7 @@ import type { reportRejectedBatch } from "./refinement.ts";
 import type { RenderPanic } from "./rendering.ts";
 import type { RefusedWrite, SlotMeta } from "./slot-write.ts";
 import type { ResponsivePick, StyleDecl } from "./style.ts";
-import type { AppStyles } from "./style-root.ts";
+import type { AppStyles, SheetsImpl } from "./style-root.ts";
 import type { TileElementMap } from "./tile-ctx.ts";
 
 export type SsrSnapshot = Record<string, unknown>;
@@ -311,6 +311,11 @@ export type EffectSpec = {
   /** Set on an effect declared to fail with an `HttpError`, the only failures a status handler takes. */
   httpError?: boolean;
   /**
+   * Reads an answer of a host's provider, an item among them as an ok, as the `out=` declares it.
+   * Set where the runtime has no implementation of the capability.
+   */
+  holds?: (result: EffectResult) => EffectResult;
+  /**
    * What reads the value a scenario scripts for it as its `out=` declares it: `gives` an ok or an
    * item, `fails` an err. Set where the app was compiled for a scenario.
    */
@@ -329,6 +334,8 @@ export type EffectResult =
       final?: boolean;
       /** Set where the call failed because the runtime has no such capability and no provider was given. */
       noProvider?: boolean;
+      /** Set where the effect declares no error that can say why it failed, which `value` does as `{message}`. */
+      unheld?: boolean;
     };
 
 /**
@@ -704,6 +711,17 @@ export type Fields = {
 };
 
 /**
+ * Has the document say what the app does of its page, where the app `hasPage`, and the element it is
+ * drawn in otherwise say its language. Answers what is told each tree the app shows, `null` for one
+ * that could not be drawn, and nothing at all once the app is gone.
+ */
+export type PageHead = (
+  app: AppShape,
+  hasPage: boolean,
+  served: boolean,
+) => (tree?: TileNode | null) => void;
+
+/**
  * The parts of a mount an app can do without, each in a runtime module of its own. The package's
  * `mount` and `mountCore` bring them all; a build made of the runtime's modules hands the core only
  * those the app uses.
@@ -728,10 +746,16 @@ export type CoreParts = {
   applyStateStyles: (el: HTMLElement, props: TileProps | undefined, kind: string) => void;
   /** Used once the app declares a theme. */
   theming: ThemingImpl;
-  /** Used once the app has a `meta`. */
-  applyAppMeta: (app: AppShape) => void;
-  /** Used once a `page` has a `title`, and is `describePages` once one says more of itself. */
-  titlePages: (app: AppShape, served: boolean) => (tree: TileNode | null) => void;
+  /**
+   * Used once a page that is not the app's own may show it: has its styles in `<style>` elements. A
+   * mount without it has them in sheets that the document adopts.
+   */
+  styleElements: SheetsImpl;
+  /**
+   * Used once the app has a `meta` or a `page` says something of itself: `showMeta`, `titlePages`
+   * once a `page` has a `title`, and `describePages` once one says more.
+   */
+  pageHead: PageHead;
   /** Used once a slot is refined. */
   reportRejectedBatch: typeof reportRejectedBatch;
   /** Used once sibling tiles have keys, which a `for` gives them as `{key: …}` does. */
@@ -771,13 +795,15 @@ export type CoreParts = {
 export type AppRuntime = Partial<CoreParts> &
   Pick<MountOptions, "routing" | "builtins"> &
   Required<Pick<MountOptions, "tiles" | "tilePatchers">> & {
-    mountCore: (app: AppShape, target: HTMLElement, options?: CoreMountOptions) => MountHandle;
+    mountCore: (app: AppShape, target: HTMLElement, options?: CoreMountOptions) => CoreHandle;
   };
 
 /** Options accepted by the core, which `mount` fills in from the runtime it mounts an app with. */
-export type CoreMountOptions = MountOptions & {
+export type CoreMountOptions = Omit<MountOptions, "slots" | "onSlots"> & {
   /** Told of each tile a render draws, before it is drawn. */
   onTile?: (node: TileNode) => void;
+  /** Told of each time the page has been drawn for what the slots hold. */
+  rendered?: () => void;
 };
 
 /**
@@ -787,10 +813,31 @@ export type CoreMountOptions = MountOptions & {
 export type MountOptions = Partial<CoreParts> & {
   /** Host implementations for custom capabilities, keyed by capability name. */
   providers?: Record<string, CapabilityProvider>;
+  /**
+   * What slots start with in place of their declared defaults, by name. An app that runs already is
+   * written them, as by {@link MountHandle.setSlots}.
+   */
+  slots?: Readonly<Record<string, unknown>>;
+  /**
+   * Called with the value of a slot each time the app has changed it, by the name of the slot. What
+   * the host writes itself is not told.
+   */
+  onSlots?: Readonly<Record<string, (value: unknown) => void>>;
+  /**
+   * Whether the page is the app's: its title and the rest of what its `<head>` says, its language,
+   * and the background and the font of its `<body>`. An app without it changes nothing outside the
+   * element it is mounted in. Default: whether the app follows the URL, outside a shadow root.
+   */
+  document?: boolean;
   styleRoot?: Document | ShadowRoot;
   styleHost?: HTMLElement;
   /** The nonce the page's Content-Security-Policy has for the `<style>`s the runtime writes. */
   nonce?: string;
+  /**
+   * Whether the styles of the app are in sheets that the document adopts, in place of `<style>`s. No
+   * Content-Security-Policy refuses those, and they come after every sheet of the page.
+   */
+  adoptStyles?: boolean;
   router?: "history" | "memory";
   /** Initial path for the memory router (default `"/"`). Ignored in history mode. */
   initialPath?: string;
@@ -1028,13 +1075,14 @@ export type MountedApp = AppShape & {
   /**
    * Write `value`, the whole slot, to slot `name` when its refinement takes it, and say whether it
    * did. A bound control passes `from`: itself, and what it wrote at `at`, which journals the write
-   * ({@link EpisodeLogger.recordBind}).
+   * ({@link EpisodeLogger.recordBind}). With `more` to come, the page is left to the last one.
    */
   _setSlot: (
     name: string,
     value: unknown,
     at?: readonly BindSegment[],
     from?: { control: HTMLElement; written: unknown },
+    more?: boolean,
   ) => boolean;
   _navigate: (path: string, replace?: boolean) => void;
   /** Whether the app is mounted without the router, so that `_navigate` leads nowhere. */
@@ -1071,7 +1119,21 @@ export type BindReader = {
 };
 
 /** What a mount (or an additional view of one) gives its caller back. */
-export type MountHandle = {
+export type CoreHandle = {
   dispose: () => void;
   episodes: () => ReturnType<EpisodeLogger["list"]>;
+};
+
+/** What a host has of a program it mounted. */
+export type MountHandle = CoreHandle & {
+  /**
+   * Writes `value` to the slot `name`, and says whether it was: not for a name the app declares no
+   * slot for, a value the slot's type or its refinement does not take, or an app that has stopped.
+   */
+  setSlot: (name: string, value: unknown) => boolean;
+  /** {@link setSlot} for each of `values`, in one drawing of the page. Says whether all were written. */
+  setSlots: (values: Readonly<Record<string, unknown>>) => boolean;
+  getSlot: (name: string) => unknown;
+  /** What every slot holds now. */
+  readonly slots: Record<string, unknown>;
 };

@@ -1,7 +1,7 @@
 import {
   type AppShape,
   drawnBy,
-  ensureStyleNode,
+  ensureSheet,
   type MotionImpl,
   stylesOf,
   type TileProps,
@@ -102,7 +102,7 @@ function motionCss(name: string, spec: unknown, key: string): string {
 
 function ensureMotionStyles(app: AppShape): void {
   const styles = stylesOf(app);
-  ensureStyleNode("kumiki-animations", ANIMATION_CSS, styles);
+  ensureSheet("kumiki-animations", ANIMATION_CSS, styles);
   if (!styles || !app.motions) return;
   const rules = Object.entries(app.motions).map(([name, spec]) =>
     motionCss(name, spec, styles.key),

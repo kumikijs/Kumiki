@@ -3,7 +3,8 @@ import { defineKumikiElement } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { bareApp, lifecycleReducer, mountApp } from "./helpers/app.ts";
 import { captureConsole } from "./helpers/console.ts";
-import { control, freshRoot, freshTag, ownSheet, type SlotElement } from "./helpers/dom.ts";
+import { control, freshRoot, freshTag, type SlotElement } from "./helpers/dom.ts";
+import { ownSheet, sheetNames } from "./helpers/sheets.ts";
 import { tick } from "./helpers/time.ts";
 
 const CAP = "telemetry.track";
@@ -136,8 +137,9 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     };
     const [first, last] = [opened(), opened()];
     first.app._setSlot("open", true);
-    expect(first.root?.getElementById("kumiki-surface")).toBeTruthy();
-    expect(last.root?.getElementById("kumiki-surface")).toBeNull();
+    const has = (root: ShadowRoot | null): boolean | null =>
+      root && sheetNames(root).includes("kumiki-surface");
+    expect([has(first.root), has(last.root)]).toEqual([true, false]);
   });
 
   it("disposes the mount on disconnect — timers stop", () => {
@@ -186,6 +188,50 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     fire(app, "fire");
     await tick(0);
     expect(details).toEqual([{ n: 0 }]);
+  });
+
+  it("gives the event of a capability the name that events maps it to", async () => {
+    const tag = freshTag();
+    const app = makeApp();
+    defineKumikiElement(tag, app, { events: { [CAP]: "track" } });
+    const el = document.createElement(tag);
+    host.appendChild(el);
+    const heard: string[] = [];
+    for (const name of [CAP, "track"]) {
+      el.addEventListener(name, (e) => heard.push(`${name} ${(e as CustomEvent).detail.n}`));
+    }
+    fire(app, "fire");
+    await tick(0);
+    expect(heard).toEqual(["track 0"]);
+  });
+
+  it.each<[string, Parameters<typeof defineKumikiElement>[2], string]>([
+    [
+      "a capability that the app lacks",
+      { events: ["cart.pay"] },
+      `no capability "cart.pay", so nothing fires "cart.pay" (its capabilities: ${CAP})`,
+    ],
+    [
+      "a name of two events",
+      { events: { [CAP]: "change" }, slotEvents: { count: "change" } },
+      '"change" is the name of more than one of its events',
+    ],
+    [
+      "the event of a slot that it lacks",
+      { slotEvents: { conut: "change" } },
+      'no slot named "conut", so nothing fires "change" (its slots: count, name)',
+    ],
+    [
+      "the attribute of a slot that it lacks",
+      { attributeSlots: { "data-x": { slot: "conut" } } },
+      'no slot named "conut", so "data-x" writes nothing',
+    ],
+  ])("says as it is defined that it is given %s", (_, options, problem) => {
+    const warnings = captureConsole("warn");
+    const tag = freshTag();
+    defineKumikiElement(tag, makeApp, options);
+    expect(warnings).toEqual([expect.stringContaining(problem)]);
+    expect(warnings).toEqual([expect.stringContaining(`<${tag}>`)]);
   });
 
   it("lets a host provider override the events passthrough for the same cap", async () => {
@@ -256,13 +302,22 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     expect(el.textContent ?? "").not.toContain("Count: 0");
   });
 
-  it("injects the runtime style nodes into the shadow root, not the document head", () => {
+  it("has its shadow root adopt the styles of the app, and adds no element for them", () => {
     const tag = freshTag();
     defineKumikiElement(tag, makeApp(), { shadow: true });
     const el = document.createElement(tag);
     host.appendChild(el);
-    // Motion styles always inject: they carry the prefers-reduced-motion guard.
-    expect(el.shadowRoot?.getElementById("kumiki-animations")).toBeTruthy();
+    expect(sheetNames(el.shadowRoot as ShadowRoot)).toContain("kumiki-base");
+    expect(el.shadowRoot?.querySelector("style")).toBeNull();
+  });
+
+  it("has the document adopt the styles of the app with `adoptStyles`", () => {
+    const tag = freshTag();
+    defineKumikiElement(tag, makeApp(), { adoptStyles: true });
+    const before = document.querySelectorAll("style").length;
+    host.appendChild(document.createElement(tag));
+    expect(document.querySelectorAll("style")).toHaveLength(before);
+    expect(sheetNames(document)).toContain("kumiki-base");
   });
 
   it("scopes theme background to the shadow container, leaving document.body untouched", () => {
@@ -280,7 +335,7 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     host.appendChild(el);
     const container = control(el.shadowRoot as ShadowRoot, "div");
     expect(container.style.background).toBe("#101010");
-    expect(ownSheet(container, "theme")?.textContent).toContain("#222222");
+    expect(ownSheet(container, "theme")).toContain("#222222");
     expect(document.body.style.background).toBe(bodyBefore);
   });
 
@@ -473,6 +528,7 @@ describe("a write to a name the app declares no slot for", () => {
   it.each(
     entries.flatMap(([entry, how]) => names.map((name) => [entry, name, how] as const)),
   )("%s refuses %j, leaves the table as it was, and warns with the name", (_, name, how) => {
+    const warnings = captureConsole("warn");
     const tag = freshTag();
     const app = makeApp();
     defineKumikiElement(tag, app, how.options(name));
@@ -480,7 +536,6 @@ describe("a write to a name the app declares no slot for", () => {
     host.appendChild(el);
     const live = app.live as Record<string, unknown>;
     const before = { ...live };
-    const warnings = captureConsole("warn");
     how.write(el, name);
     expect(Object.getPrototypeOf(live)).toBe(Object.prototype);
     expect(Object.getOwnPropertyNames(live)).toEqual(Object.keys(before));

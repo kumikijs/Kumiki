@@ -176,7 +176,9 @@ describe("the title of the document, where one app takes the place of another", 
     ["another", "Note 1", "Note 2"],
   ])("is that of the app shown, by %s name, and then the host's", async (_, first, second) => {
     const titles = [first, second];
-    const make = elements(() => bareApp({ root: page(titles.shift() ?? "") }));
+    const make = elements(() => bareApp({ root: page(titles.shift() ?? "") }), {
+      document: true,
+    });
     host.append(make());
     expect(document.title).toBe(first);
     host.replaceChildren(make());
@@ -189,7 +191,9 @@ describe("the title of the document, where one app takes the place of another", 
 
   it("keeps what the host called the page between the two", async () => {
     const titles = ["Note 1", "Note 2"];
-    const make = elements(() => bareApp({ root: page(titles.shift() ?? "") }));
+    const make = elements(() => bareApp({ root: page(titles.shift() ?? "") }), {
+      document: true,
+    });
     const el = host.appendChild(make());
     document.title = "Host, renamed";
     el.replaceWith(make());

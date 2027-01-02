@@ -32,7 +32,7 @@ import {
   type SsrSnapshot,
   type StyleDecl,
 } from "./core.ts";
-import { isGatedCap, reducersReached, resultPayload, runEffect } from "./effects.ts";
+import { isGatedCap, noErrorFor, reducersReached, resultPayload, runEffect } from "./effects.ts";
 import { httpFetch } from "./effects-http.ts";
 import {
   createEpisodeLogger,
@@ -44,6 +44,7 @@ import {
   withheldEpisode,
 } from "./episode.ts";
 import { headTags } from "./head-html.ts";
+import { startFrom } from "./host-slots.ts";
 import { relateFields } from "./relate-fields.ts";
 import { reducersOnRoute } from "./route-events.ts";
 import { basePath, isOnePage, outsideBase, pathBelow, resolveTarget } from "./route-target.ts";
@@ -77,6 +78,8 @@ export type RenderToStringOptions = {
   origin?: string;
   /** Host capability providers — same shape as `MountOptions.providers`. */
   providers?: Record<string, CapabilityProvider>;
+  /** What slots start with in place of their declared defaults, as `MountOptions.slots`. */
+  slots?: Readonly<Record<string, unknown>>;
   /**
    * Handed each episode of the render whole, with what each effect was given and answered, for a
    * log the server keeps: `kumiki replay` runs it again. It is not for the page, whose `snapshot`
@@ -124,12 +127,16 @@ export type RenderToStringResult = {
   bootstrapEpisode: Episode;
 };
 
-// What computing an `app.init` entry's arguments threw is reported as the live mount reports it,
-// at the effect, and the entry launches nothing.
-function reportInitThrow(effect: string, e: unknown, logger: EpisodeLogger): void {
+/** Reports what was thrown for `effect` where no reducer takes it, as the live mount does, on the episode that waits for `token`. */
+function reportEffectThrow(
+  effect: string,
+  e: unknown,
+  logger: EpisodeLogger,
+  token?: string,
+): void {
   const location = `effect "${effect}"`;
   reportPanic(location, e);
-  logger.recordPanic({ ...panicInfo(e, "effect"), location });
+  logger.recordPanic({ ...panicInfo(e, "effect"), location }, token);
 }
 
 /**
@@ -179,6 +186,7 @@ export async function renderToString(
   if (!app.live) app.live = {};
   const live = app.live;
   seedInitialValues(live, app.slots);
+  startFrom(app, options.slots ?? {});
 
   // Without the routing module, a path names the pattern it is, as the URL parser writes it.
   const declared = (path: string) =>
@@ -237,7 +245,7 @@ export async function renderToString(
     logger.beginTrigger({ kind: "ssr.hydrate", target: servedPath });
     const running: Promise<void>[] = [];
     for (const entry of app.init) {
-      if ("thrown" in entry) reportInitThrow(entry.effect, entry.thrown, logger);
+      if ("thrown" in entry) reportEffectThrow(entry.effect, entry.thrown, logger);
       else running.push(...launch(pass, [entry], left));
     }
     // As on a page, where the results of `app.init` come after the route is entered, and a move it
@@ -267,7 +275,10 @@ export async function renderToString(
         underItsBase(app, base, () => {
           const tree = pickRootTile(app, live);
           relateFields(tree, servedIds(app, options));
-          const { result: tiles, rules } = collectingRules(() => renderTileToString(tree));
+          const { result: tiles, rules } = collectingRules(
+            () => renderTileToString(tree),
+            options.nonce !== undefined,
+          );
           return {
             html: `${styleToString(app, options, rules)}${tiles}`,
             meta: pageMeta(app, tree),
@@ -589,6 +600,12 @@ async function dispatchEmit(pass: ServerPass, emit: EmitSpec, left: DeferredEmit
   // Never aborted: a render waits for each of its effects.
   const result = await runEffect(effect, input, caps, new AbortController().signal);
   if (!unanswered.has(running)) return;
+  if (result.kind === "err" && result.unheld) {
+    unanswered.delete(running);
+    reportEffectThrow(emit.effect, noErrorFor(result), logger, token);
+    logger.cancelPendingEffect(token, emit.effect);
+    return;
+  }
   const reached = reducersReached(app, emit.effect, result.kind, result.value);
   const payloadOf = (r: ReducerSpec) =>
     resultPayload(r, { effect: emit.effect, value: result.value, input });

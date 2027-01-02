@@ -113,8 +113,7 @@ describe("a Set's filter is handed its elements", () => {
     expect(await run(program(defs, "Int", "tags.filter($1 > 1).size"))).toBe(2);
   });
 
-  // A host provider's value reaches `.ok` as the host built it, so a Set can arrive as an array.
-  it("keeps the members of a Set a provider hands over as an array", async () => {
+  it("keeps the members of a Set that a provider answers", async () => {
     const source = `slot kept : List(Int) = []
 effect load cap=ids.fetch in=Unit out=Result(Set(Int), Text)
 reducer go on=ui.click(Go) do= emit load()
@@ -130,7 +129,9 @@ app A
     expect(check(parse(lex(source)), { capabilities: caps })).toEqual([]);
     const app = await loadSource(source, caps);
     const { root, handle } = mountApp(app, {
-      providers: { "ids.fetch": async () => ({ kind: "ok", value: [10, 20, 30] }) },
+      providers: {
+        "ids.fetch": async () => ({ kind: "ok", value: { 10: true, 20: true, 30: true } }),
+      },
     });
     try {
       root.querySelector("button")?.click();

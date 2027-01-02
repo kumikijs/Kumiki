@@ -160,11 +160,39 @@ mount(App, document.getElementById("root")!, { providers });
 | 4 つ目の引数 | [アイテム](../http/streams.md)を 1 つ渡す関数。`out` が `Stream` の `effect` で使う。結果を返すと、ストリームは終わる |
 | 戻り値 | `{kind: "ok", value}` か `{kind: "err", value}`。`Promise` でもよい |
 
-- `.item`、`.ok`、`.err` のイベントには、値がそのまま届きます。
+- `.item`、`.ok`、`.err` のイベントには、`effect` に書いた[型で読んだ](#provider-types)値が届きます。
 - 4 つ目の引数は、結果の `Promise` が決まるまで何度でも呼べます。`out` が `Result` の `effect` で呼ぶと、失敗になります。
-- 例外を投げると、`{message: エラーの文}` の `.err` になります。`storage.*`、`session.*`、`indexed.*` では `Text` に、`socket.*` ではコードが `0` の [`SocketError`](../http/streams.md#socket-error) に、`http.*` では状態コードが `0` の [`HttpError`](../http/requests.md#http-error) になります。
+- 例外を投げると、`{message: エラーの文}` の `.err` になります。エラーの型が `Text` の `effect` では、エラーの文そのものになります。`storage.*`、`session.*`、`indexed.*` では `Text` に、`socket.*` ではコードが `0` の [`SocketError`](../http/streams.md#socket-error) に、`http.*` では状態コードが `0` の [`HttpError`](../http/requests.md#http-error) になります。
 - 何度も結果を渡す実装は、`Promise` を決めないままでもかまいません。リクエストが取り消されるか、アプリが終了するまで続きます。
 - `providers` に標準のケイパビリティを渡すと、組み込みの処理の代わりに使われます。`notification.show` を渡すと、`toast` の表示を置き換えられます。`confirm` は置き換えられません。
+
+### 答えの型 {#provider-types}
+
+答えの `value` とアイテムは、`effect` の `out` に書いた型で読みます。
+
+| 型 | アプリの中での形 | ほかに読める形 |
+|---|---|---|
+| `Int`、`Float`、`Text`、`Bool` | 数値、文字列、真偽値 | — |
+| `Unit` | `null` | 何でもよい。値は使わない |
+| レコード | オブジェクト。型に無いキーは取り除く | — |
+| `List` | 配列 | — |
+| `Map` | オブジェクト | — |
+| `Set` | 要素をキーにして、値を `true` にしたオブジェクト | — |
+| `Option` | `{_tag: "None"}`、`{_tag: "Some", _0: 3}` | `null` か、キーなし。値があれば、その値 |
+| ユニオン | `{_tag: "Low"}`、`{_tag: "Due", _0: 3}` | [JSON の形](../http/json.md#union)。`"Low"` |
+| `Time` | ミリ秒の数値 | ISO 8601 の文字列 |
+| `Bytes` | `Uint8Array` | — |
+
+型に合わない答えは `.err` になります。メッセージには、`effect` と位置が出ます。
+
+```
+the ok of effect "find" (shop.find) does not fit its out=: expected Int at [1].price, not [{"price":"12"}]
+```
+
+- エラーは `{message}` です。`effect` のエラーの型が `Text` なら、メッセージそのものです。
+- ユニオンのように、`effect` のエラーの型がどちらの形も受け取れないときは、その `effect` の `reducer` は実行されません。`effect` の[パニック](../lifecycle/errors.md#panic)になり、`app.error` に届いて、コンソールに出ます。例外のときも同じです。
+- 型に合わないアイテムを渡すと、ストリームは `.err` で終わり、`AbortSignal` に中断の通知が届きます。
+- 標準のケイパビリティを置き換える実装の答えは、この方法では読みません。
 
 ### `kumiki.providers.ts` {#providers-file}
 

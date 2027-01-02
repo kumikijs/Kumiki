@@ -7,11 +7,11 @@ export { installAnnouncer } from "./announcer.ts";
 export { startAutoFocus } from "./auto-focus.ts";
 export { breakpointStyles } from "./breakpoints.ts";
 export {
-  applyAppMeta,
   describePages,
   mountCore,
   reconcileKeyed,
   reportRejectedBatch,
+  showMeta,
   theming,
   titlePages,
 } from "./core.ts";
@@ -31,6 +31,7 @@ export {
 } from "./effects-storage.ts";
 export { installToast } from "./effects-toast.ts";
 export { startFields } from "./fields.ts";
+export { holdAnswer } from "./held-answers.ts";
 export { httpRenewal } from "./http-renewal.ts";
 export { httpStream } from "./http-stream.ts";
 export { keepFocus } from "./keep-focus.ts";
@@ -43,6 +44,7 @@ export { keepEntries } from "./served-controls.ts";
 export { socketConnect, socketError, socketSend } from "./sockets.ts";
 export { applyStateStyles } from "./state-styles.ts";
 export { storageWatch } from "./storage-watch.ts";
+export { styleElements } from "./style-elements.ts";
 export { _stdlibTest } from "./testkit.ts";
 export { trackTileEvents } from "./tile-events.ts";
 export { buttonPatcher, buttonTile } from "./tiles/input/button.ts";
