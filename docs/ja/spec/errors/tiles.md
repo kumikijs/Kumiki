@@ -140,7 +140,7 @@ tile Note = text(note.get)
 | 本体がそうした条件の `fn` | `when(has-note(note), text(note.get))` |
 | `filter` | `for t in todos.filter($1.due.is-some) text(t.due.get.show)` |
 
-`m.get(k)` の条件は `m.has(k)`、`xs.head` と `xs.last` の条件は `!xs.is-empty` か `xs.length > 0` です。[`route-outlet()`](../routing/nested.md) を囲む条件は、子の `tile` では確かめたことになりません。子の `tile` は、`route-outlet()` が表示されないときにも作られます。
+`m.get(k)` の条件は `m.has(k)`、`xs.head` と `xs.last` の条件は `!xs.is-empty` か `xs.length > 0` です。[`route-outlet()`](../routing/nested.md) を囲む条件は、子の `tile` でも確かめたことになります。`route-outlet()` を表示していない間は、子の本体を実行しないためです。
 
 次の `.get` は報告しません。
 

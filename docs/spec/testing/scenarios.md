@@ -93,7 +93,7 @@ To expect one, write a part of the message in `actionErrorIncludes`. A step that
 | `boundaryFired` | `true` or `false` | an [`error-boundary`](../lifecycle/errors.md#error-boundary) received a panic in the step (`true`), or did not (`false`) |
 
 - An error that happens in a step without `errorIncludes` fails the step, whether or not it has `noErrors`.
-- A step fails when more than 10000 `reducer` runs follow one another without waiting for anything, and the run ends there. The message names the `reducer` that would run next. A timer, and a scripted result with an [`after`](#effects), start the count again.
+- A step fails when more than 10000 `reducer` runs follow one another, or 100000 run in all, without waiting for anything, and the run ends there. The message names the `reducer` that would run next. A timer, and a scripted result with an [`after`](#effects), start the count again.
 - The text of the page includes that of a [`toast`](../stdlib/effects.md#toast) and of a [`confirm`](../stdlib/effects.md#confirm).
 
 ### `state` {#state}

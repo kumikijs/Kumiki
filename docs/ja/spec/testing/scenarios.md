@@ -93,7 +93,7 @@
 | `boundaryFired` | `true` か `false` | このステップで [`error-boundary`](../lifecycle/errors.md#error-boundary) がパニックを受け取った（`true`）、受け取らなかった（`false`） |
 
 - `errorIncludes` に書いていないエラーが起きると、`noErrors` の有無に関係なく、ステップは失敗します。
-- `reducer` の実行が、何も待たずに 10000 回を超えて続くと、ステップは失敗し、シナリオはそこで終わります。メッセージには、次に実行するはずだった `reducer` が出ます。回数は、タイマーや、[`after`](#effects) のある結果を待つと 0 に戻ります。
+- `reducer` の実行が、何も待たずに 10000 回を超えて続くか、全部で 100000 回を超えると、ステップは失敗し、シナリオはそこで終わります。メッセージには、次に実行するはずだった `reducer` が出ます。回数は、タイマーや、[`after`](#effects) のある結果を待つと 0 に戻ります。
 - ページの文字には、[`toast`](../stdlib/effects.md#toast) と [`confirm`](../stdlib/effects.md#confirm) の表示も含みます。
 
 ### `state` {#state}
