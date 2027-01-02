@@ -5,7 +5,7 @@
 ```
 $ kumiki fix app.kumiki
 error E0103 undef-ref at 3:29: Reference to undefined name "tods"
-  fix: replace "tods" with "todos" at 3:29
+  fix: replace "tods" with "todos" at 3:29 in reducer.add
 ```
 
 | コマンド | 動作 |
@@ -18,7 +18,17 @@ error E0103 undef-ref at 3:29: Reference to undefined name "tods"
 
 終了時にプログラムのエラーが無いか、指定したテストが成功していれば、終了コードは 0 です。そうでなければ 1 です。`--apply` を付けなければ、何も書き込みません。
 
-エラーを増やす修正は書き込みません。警告を直すのは、`kumiki fix app.kumiki W0232 --apply` のようにコードを指定したときだけです。
+エラーを増やす修正は書き込みません。`--apply` を付けないときは、`refused` としてそのエラーと一緒に表示します。
+
+```
+error E0103 undef-ref at 3:39: Reference to undefined name "cont"
+  refused: replace "cont" with "count" at 3:39 in reducer.reset (it would add 1 error)
+    new: error E0201 type-mismatch at 3:39: Expected Int but got Text
+```
+
+ほかのエージェントが[予約](./log.md#lock)した定義の修正も `refused` になります。
+
+警告を直すのは、`kumiki fix app.kumiki W0232 --apply` のようにコードを指定したときだけです。
 
 ## 9.3.1 直せるコード {#codes}
 
@@ -162,9 +172,16 @@ error E0103 undef-ref at 3:29: Reference to undefined name "tods"
 
 | 失敗のしかた | 修正 |
 |---|---|
-| 文字列、数、`Bool` の値が違い、実際の値がプログラムの 1 か所にだけ書いてある | その場所を、期待する値に変える |
+| 文字列、数、`Bool` の値が違い、実際の値が、テストが使う定義の 1 か所にだけ書いてある | その場所を、期待する値に変える |
 | `reducer` が書き込む数が違い、その `reducer` が `count := count + 1`、`- 1`、`* 1` の形である | 足す数、引く数、掛ける数を変える |
 
-- テストは書き換えません。書き換えるのは、テストが使う定義だけです。
-- 指定したテストが成功し、ほかに成功していたテストもすべて成功するときだけ、修正を書き込みます。
-- 修正が見つからないときは、期待した値と実際の値の違いを表示します。
+- テストは書き換えません。書き換えるのは、テストが使う定義だけです。テストの対象の定義、その定義が参照する定義、の順に探します。
+- 修正を採用するのは、指定したテストが成功し、ほかに成功していたテストもすべて成功するときだけです。そうでなければ、次の修正を試します。
+- `--apply` を付けないときも同じように修正を試して、書き込むことになる修正を表示します。
+- どの修正も採用しなかったときは、試した修正を理由と一緒に表示します。試す修正が無いときは、期待した値と実際の値の違いを表示します。
+
+```
+$ kumiki fix app.kumiki --auto-patch adds-two
+proposed fix for "adds-two", with which it passes (dry-run):
+  replace n := n + 1 with n := n + 2 at 3:39 in reducer.inc
+```

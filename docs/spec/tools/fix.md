@@ -5,7 +5,7 @@
 ```
 $ kumiki fix app.kumiki
 error E0103 undef-ref at 3:29: Reference to undefined name "tods"
-  fix: replace "tods" with "todos" at 3:29
+  fix: replace "tods" with "todos" at 3:29 in reducer.add
 ```
 
 | Command line | What it does |
@@ -18,7 +18,17 @@ error E0103 undef-ref at 3:29: Reference to undefined name "tods"
 
 The exit code is 0 when the program has no error, or the named test passes, as the command ends. Otherwise it is 1. Without `--apply` nothing is written.
 
-A repair that would add an error is not written. A warning is repaired only when its code is given, as in `kumiki fix app.kumiki W0232 --apply`.
+A repair that would add an error is not written. Without `--apply`, it is marked as `refused`, with the error.
+
+```
+error E0103 undef-ref at 3:39: Reference to undefined name "cont"
+  refused: replace "cont" with "count" at 3:39 in reducer.reset (it would add 1 error)
+    new: error E0201 type-mismatch at 3:39: Expected Int but got Text
+```
+
+A repair of a definition that another agent has [locked](./log.md#lock) is refused too.
+
+A warning is repaired only when its code is given, as in `kumiki fix app.kumiki W0232 --apply`.
 
 ## 9.3.1 Codes That Can Be Repaired {#codes}
 
@@ -162,9 +172,16 @@ Where the right side has two names, the one that the type of the value has is ta
 
 | How the test fails | Repair |
 |---|---|
-| A text, a number or a `Bool` differs, and the actual value is written in one place of the program | Changes it there to the expected value |
+| A text, a number or a `Bool` differs, and the actual value is written in one place of what the test uses | Changes it there to the expected value |
 | A number that a `reducer` wrote differs, and the `reducer` has the form `count := count + 1`, `- 1` or `* 1` | Changes the number that is added, subtracted or multiplied |
 
-- A test is never changed. Only what the test uses is.
-- The repair is written only when the named test passes afterwards and every other test that passed still does.
-- When no repair is found, the difference is printed.
+- A test is never changed. Only what the test uses is: the definition it is of, then those that one refers to, and so on.
+- A repair is taken only when the named test passes with it and every other test that passed still does. Otherwise the next one is tried.
+- Without `--apply`, the repairs are tried in the same way, and the one that would be written is printed.
+- When no repair is taken, each one that was tried is printed with the reason. When there is none to try, the difference is.
+
+```
+$ kumiki fix app.kumiki --auto-patch adds-two
+proposed fix for "adds-two", with which it passes (dry-run):
+  replace n := n + 1 with n := n + 2 at 3:39 in reducer.inc
+```
