@@ -402,10 +402,27 @@ function withDeps(store: Store, qname: string): string[] {
 
 export function viewWithDeps(store: Store, qname: string): string | null {
   if (findEntry(store, qname) === undefined) return null;
-  return withDeps(store, qname)
-    .map((q) => viewDef(store, q))
-    .filter((s) => s !== null)
+  return definitionsWithDeps(store, qname)
+    .map(({ text }) => text)
     .join("\n\n");
+}
+
+/** A definition as `viewWithDeps` shows it, `distance` references from the one that was asked for. */
+export type ViewedDefinition = { qname: string; text: string; distance: number };
+
+/** What `viewWithDeps` shows, one by one. */
+export function definitionsWithDeps(store: Store, qname: string): ViewedDefinition[] {
+  const distances = new Map([[qname, 0]]);
+  // A map goes on to what is added to it while it is walked.
+  for (const [q, distance] of distances) {
+    for (const dep of directDeps(store, q)) {
+      if (!distances.has(dep)) distances.set(dep, distance + 1);
+    }
+  }
+  return withDeps(store, qname).flatMap((q) => {
+    const text = viewDef(store, q);
+    return text === null ? [] : { qname: q, text, distance: distances.get(q) ?? 0 };
+  });
 }
 
 /** The syntax errors of what `viewDef` shows, or `viewWithDeps` with `deps`. */

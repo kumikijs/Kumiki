@@ -59,6 +59,7 @@ export {
   lockDef,
   type OpLogEntry,
   type OpLogOptions,
+  opLogPath,
   type PlacedError,
   patchApply,
   patchApplyFile,
@@ -117,6 +118,7 @@ export {
 } from "./spec.ts";
 export {
   type DefEntry,
+  definitionsWithDeps,
   describeFault,
   directDeps,
   type Entry,
@@ -133,6 +135,7 @@ export {
   requireSourceFile,
   type Store,
   type UnreadEntry,
+  type ViewedDefinition,
   viewDef,
   viewedErrors,
   viewWithDeps,

@@ -12,7 +12,7 @@ import {
   unknownSkill,
 } from "@kumikijs/cli";
 import { z } from "zod";
-import { text } from "../wire.ts";
+import { ANSWER_LIMIT, text } from "../wire.ts";
 import type { RegisterTool } from "./registrar.ts";
 
 /** Fail the call when the docs a tool reads are not there, saying where it looked. */
@@ -92,12 +92,16 @@ export function registerSpecTools(tool: RegisterTool): void {
     {
       title: "Read the spec",
       description:
-        "What `kumiki spec <doc> [section]` prints: a page such as 'language/types', or one section of it, named by its number, its heading or its id. `doc` also takes the two joined by a '#', as a link in the spec and a search result write them.",
-      inputSchema: { doc: z.string(), section: z.string().optional() },
+        "What `kumiki spec <doc> [section]` prints: a page such as 'language/types', or one section of it, named by its number, its heading or its id. With `outline`, the headings of the page with their sizes, which is also the answer for what is too long for one. `doc` also takes the two joined by a '#', as a link in the spec and a search result write them.",
+      inputSchema: {
+        doc: z.string(),
+        section: z.string().optional(),
+        outline: z.boolean().optional().describe("Only the headings of the page, with their sizes"),
+      },
     },
-    async ({ doc, section }) => {
+    async ({ doc, section, outline }) => {
       failIfMissing(missingSpec());
-      const answer = readSpec(doc, { section });
+      const answer = readSpec(doc, { section, outline, limit: ANSWER_LIMIT });
       if ("unknown" in answer) throw new Error(answer.unknown);
       return text(answer.text);
     },

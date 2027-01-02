@@ -126,7 +126,7 @@ describe("a program in several files", () => {
 
   it("gives the text of each file before and after a repair", async () => {
     const dir = program({ "count/tiles.kumiki": TYPO });
-    const res = await callOnce("kumiki_fix", { path: dir, apply: true });
+    const res = await callOnce("kumiki_fix", { path: dir, apply: true, includeSource: true });
     expect(JSON.parse(res.body)).toMatchObject({
       applied: 1,
       before: { ...FILES, "count/tiles.kumiki": TYPO },

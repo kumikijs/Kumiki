@@ -24,8 +24,8 @@ import {
 import {
   DIAGNOSTIC_SHAPE,
   type Diagnostic,
+  diagnosticList,
   failed,
-  json,
   RUN_WARNINGS,
   text,
   toDiagnostics,
@@ -78,7 +78,7 @@ export function registerCompileTools(tool: RegisterTool): void {
     "kumiki_check",
     {
       title: "Check Kumiki source",
-      description: `Parse and typecheck a Kumiki program. Pass \`source\` (text) or \`path\` (file). Returns ok, or a JSON list of diagnostics (\`kumiki_explain\` explains a code) that is flagged \`isError\` only when one of them has \`severity\` \`"error"\`. ${DIAGNOSTIC_SHAPE} The \`strict*\` toggles surface diagnostics that are hidden by default: \`strictA11y\` (E0701..E0703, E0705, E0706), \`strictIcons\` (E0704), \`strictSelectorId\` (E0212). \`strictIcons\` knows the names of theme.icons and of the built-in icons: with \`path\`, those of the @kumikijs/icons the program's project has, and otherwise those Kumiki came with.`,
+      description: `Parse and typecheck a Kumiki program. Pass \`source\` (text) or \`path\` (file). Returns ok, or a JSON list of diagnostics (\`kumiki_explain\` explains a code) that is flagged \`isError\` only when one of them has \`severity\` \`"error"\`. A second item says how many a long list leaves out, the errors last. ${DIAGNOSTIC_SHAPE} The \`strict*\` toggles surface diagnostics that are hidden by default: \`strictA11y\` (E0701..E0703, E0705, E0706), \`strictIcons\` (E0704), \`strictSelectorId\` (E0212). \`strictIcons\` knows the names of theme.icons and of the built-in icons: with \`path\`, those of the @kumikijs/icons the program's project has, and otherwise those Kumiki came with.`,
       inputSchema: {
         source: z.string().optional().describe("Full Kumiki source text"),
         path: programPath.optional(),
@@ -111,8 +111,8 @@ export function registerCompileTools(tool: RegisterTool): void {
       };
       const result = validate(source, capsForInput(input), strictOpts);
       if (result.ok) return text("ok — no diagnostics");
-      const body = json(result.diagnostics);
-      return result.failing ? failed(body) : text(body);
+      const items = diagnosticList(result.diagnostics);
+      return result.failing ? failed(...items) : text(...items);
     },
   );
 
@@ -138,8 +138,10 @@ export function registerCompileTools(tool: RegisterTool): void {
         ...(await resolveBuiltinIcons(source)),
       });
       if (result.kind === "fail") {
-        const diagnostics = toDiagnostics([...result.warnings, ...result.errors]);
-        return failed(`build failed:\n${json(diagnostics)}`);
+        const [list, ...leftOut] = diagnosticList(
+          toDiagnostics([...result.warnings, ...result.errors]),
+        );
+        return failed(`build failed:\n${list}`, ...leftOut);
       }
       const head = input.includeJs
         ? result.js

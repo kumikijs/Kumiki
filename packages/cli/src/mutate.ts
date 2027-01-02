@@ -22,6 +22,7 @@ export {
   newId,
   type OpLogEntry,
   type OpLogOptions,
+  opLogPath,
   readOpLog,
   type SkippedOpLogLine,
   type WriteOptions,

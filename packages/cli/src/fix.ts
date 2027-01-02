@@ -213,6 +213,7 @@ function printFixFromTest(outcome: FixFromTestOutcome, testName: string, path: s
         outcome.warnings,
       ),
     );
+    for (const p of outcome.compilePatches ?? []) console.log(`  fix: ${describePatch(p)}`);
   }
   switch (outcome.status) {
     case "no-patch": {
@@ -263,6 +264,7 @@ function printFixFromTest(outcome: FixFromTestOutcome, testName: string, path: s
       console.log(
         `applied ${outcome.compileFixes} compile fix(es) — ${rem} error(s) remain; cannot run "${testName}"`,
       );
+      for (const p of outcome.compilePatches ?? []) console.log(`  fix: ${describePatch(p)}`);
       return;
     }
     case "not-found": {

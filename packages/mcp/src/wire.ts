@@ -38,9 +38,39 @@ export const RUN_WARNINGS =
 // A second item rather than a suffix, so the first stays what the tool answers for a file
 // with no warning and a client can use it as it stands: the `includeJs` module, the test report's JSON.
 // The label marks where the first item ends for a client that joins the items into one text.
-export function withWarnings(head: string, warnings: KumikiError[]): string[] {
-  if (warnings.length === 0) return [head];
-  return [head, `warnings:\n${json(toDiagnostics(warnings))}`];
+export const withWarnings = (head: string, warnings: KumikiError[]): string[] => [
+  head,
+  ...warningItems(warnings),
+];
+
+export function warningItems(warnings: KumikiError[]): string[] {
+  if (warnings.length === 0) return [];
+  const [list, ...leftOut] = diagnosticList(toDiagnostics(warnings), ANSWER_LIMIT / 4);
+  return [`warnings:\n${list}`, ...leftOut];
+}
+
+/** The diagnostics as a JSON list, and when it has no room for some, an item that says so. */
+export function diagnosticList(
+  all: Diagnostic[],
+  room: number = ANSWER_LIMIT,
+): [list: string, ...leftOut: string[]] {
+  const whole = json(all);
+  if (whole.length <= room) return [whole];
+  const isError = (d: Diagnostic): boolean => d.severity === "error";
+  // The errors first, as a list of warnings alone would say that there are none.
+  const ranked = [...all.filter(isError), ...all.filter((d) => !isError(d))];
+  const shown = ranked.slice(
+    0,
+    fitting(
+      ranked.map((d) => json([d])),
+      { room },
+    ),
+  );
+  const left = ranked.slice(shown.length);
+  return [
+    json(shown),
+    `left out: ${left.length} of ${all.length} diagnostics, ${left.filter(isError).length} of them errors. Repair some of the others, then call again.`,
+  ];
 }
 
 export function errText(e: unknown): ToolFailure {
@@ -50,12 +80,98 @@ export function errText(e: unknown): ToolFailure {
       : e instanceof UnreadableLockFileError
         ? "lock-file"
         : "error";
-  const message = e instanceof Error ? e.message : String(e);
+  const message = withinLimit(e instanceof Error ? e.message : String(e));
   return failed(JSON.stringify({ error: { kind, message } }, null, 2));
+}
+
+/** A message with a line for each of many errors, without those an answer has no room for. */
+function withinLimit(message: string): string {
+  const lines = message.split("\n");
+  const shown = fitting(lines, { gap: 4 });
+  if (shown === lines.length) return message;
+  const left = lines.length - shown;
+  return [...lines.slice(0, shown), `left out: ${left} of ${lines.length} lines.`].join("\n");
 }
 
 export function json(value: unknown): string {
   return JSON.stringify(value, null, 2);
+}
+
+/** The most characters of an answer about a program, which an agent holds beside its work. */
+export const ANSWER_LIMIT = 32_000;
+
+/** Kept free of `ANSWER_LIMIT`, for the item that says what is left out. */
+const NOTE_ROOM = 1_000;
+
+/** The rows from number `from` on that fit in an answer, and then how many more there are. */
+export function rowsAnswer(
+  rows: readonly string[],
+  { from = 1, noun, orElse }: { from?: number | undefined; noun: string; orElse?: string },
+): ToolText {
+  const count = fitting(rows.slice(from - 1));
+  const next = from + count;
+  const left = rows.length - next + 1;
+  const shown = rows.slice(from - 1, next - 1).join("\n");
+  if (left <= 0) return text(shown || `(no ${noun} from number ${from}: there are ${rows.length})`);
+  const how = `Call again with from: ${next}${orElse === undefined ? "" : `, or ${orElse}`}.`;
+  return text(shown, `left out: ${left} of ${rows.length} ${noun}. ${how}`);
+}
+
+/** How many of `rows`, from the first, fit in an answer with `gap` more characters each. */
+export function fitting(
+  rows: readonly string[],
+  { gap = 1, room = ANSWER_LIMIT }: { gap?: number; room?: number } = {},
+): number {
+  let left = Math.max(room - NOTE_ROOM, NOTE_ROOM);
+  const at = rows.findIndex((row) => {
+    left -= row.length + gap;
+    return left < 0;
+  });
+  return at === -1 ? rows.length : Math.max(at, 1);
+}
+
+/** Where in an answer's JSON a list is, such as `blocked.introduced`. */
+type Path = string;
+
+/**
+ * `record` as JSON, its longest lists cut from the end as far as it takes to fit in `room`.
+ * `leftOut` then says how many of which list are missing: `{"remaining": 120}`.
+ */
+export function boundedJson(record: Record<string, unknown>, room: number = ANSWER_LIMIT): string {
+  const whole = json(record);
+  if (whole.length <= room) return whole;
+  const cut = structuredClone(record);
+  const leftOut: Record<Path, number> = {};
+  for (;;) {
+    const answer = json({ ...cut, leftOut });
+    const lists = listsIn(cut);
+    // A list of one is left whole while one within that item can be cut.
+    const several = lists.filter((l) => l.items.length > 1);
+    const longest = (several.length > 0 ? several : lists).reduce<List | undefined>(
+      (a, b) => (a === undefined || b.size > a.size ? b : a),
+      undefined,
+    );
+    if (answer.length <= room || longest === undefined) return answer;
+    const { path, items } = longest;
+    const { length } = items;
+    // Down to half at most: another list may be the longest by then.
+    for (let over = answer.length - room; over > 0 && items.length * 2 >= length; ) {
+      over -= json(items.pop()).length;
+    }
+    leftOut[path] = (leftOut[path] ?? 0) + length - items.length;
+  }
+}
+
+type List = { path: Path; items: unknown[]; size: number };
+
+/** The lists of records in `value`, at any depth, that still hold some. */
+function listsIn(value: unknown, path: Path = ""): List[] {
+  if (typeof value !== "object" || value === null) return [];
+  const within = Object.entries(value).flatMap(([key, v]) =>
+    listsIn(v, path === "" ? key : `${path}.${key}`),
+  );
+  const isList = Array.isArray(value) && typeof value[0] === "object";
+  return isList ? [{ path, items: value, size: json(value).length }, ...within] : within;
 }
 
 export function toDiagnostics(errors: KumikiError[]): Diagnostic[] {
@@ -63,10 +179,20 @@ export function toDiagnostics(errors: KumikiError[]): Diagnostic[] {
 }
 
 /** A program's text: of several files, each file's under its path rather than the joined text. */
-export function programWire(source: string): string | Record<string, string> {
+function programWire(source: string): string | Record<string, string> {
   const files = splitFiles(source);
   if (files === undefined) return source;
   return Object.fromEntries(files.map(({ path, text }) => [path, text]));
+}
+
+/** What a repair tool answers, with the whole text of the program before and after when `source` is asked for. */
+export function repairJson(
+  record: Record<string, unknown>,
+  source: { before: string; after: string } | undefined,
+): string {
+  if (source === undefined) return boundedJson(record);
+  const texts = { before: programWire(source.before), after: programWire(source.after) };
+  return boundedJson({ ...record, ...texts }, ANSWER_LIMIT + json(texts).length);
 }
 
 /** Each `reason` keeps its own payload, so reading `reason` alone is never misleading. */
@@ -79,7 +205,7 @@ export function blockedWire(b: FixBlock | TestPatchBlock): Record<string, unknow
 /** What a patch does, and the lines it writes in place of which. */
 type PatchWire = Pick<PlacedPatch, "code" | "description" | "changes">;
 
-const patchWire = ({ code, description, changes }: PlacedPatch): PatchWire => ({
+export const patchWire = ({ code, description, changes }: PlacedPatch): PatchWire => ({
   code,
   description,
   changes,
@@ -97,8 +223,12 @@ export function refusedList(refused: readonly (RefusedRepair | RefusedTestPatch)
 
 export function serialiseFixFromTest(o: FixFromTestOutcome): Record<string, unknown> {
   const base = { ok: o.ok, status: o.status, warnings: toDiagnostics(o.warnings) };
-  const withCompileFixes =
-    "compileFixes" in o && o.compileFixes !== undefined ? { compileFixes: o.compileFixes } : {};
+  const withCompileFixes = {
+    ...("compileFixes" in o && o.compileFixes !== undefined
+      ? { compileFixes: o.compileFixes }
+      : {}),
+    ...(o.compilePatches ? { compilePatches: o.compilePatches.map(patchWire) } : {}),
+  };
   switch (o.status) {
     case "no-patch":
       return {
@@ -113,8 +243,7 @@ export function serialiseFixFromTest(o: FixFromTestOutcome): Record<string, unkn
     case "compile-proposed":
       return {
         ...base,
-        compileFixes: o.compileFixes,
-        compilePatches: o.compilePatches.map(patchWire),
+        ...withCompileFixes,
         ...refusedList(o.refused),
       };
     case "compile-blocked":
@@ -126,7 +255,7 @@ export function serialiseFixFromTest(o: FixFromTestOutcome): Record<string, unkn
     case "compile-remaining":
       return {
         ...base,
-        compileFixes: o.compileFixes,
+        ...withCompileFixes,
         ...(o.compileErrors ? { compileErrors: toDiagnostics(o.compileErrors) } : {}),
       };
     case "test-changed":

@@ -178,6 +178,8 @@ describe("kumiki_auto_patch", { timeout: 30000 }, () => {
       compileErrors: errors,
       blocked: verdict.blocked,
       warnings: [],
+      before: source,
+      after: source,
     });
     expect(wire).toEqual({
       ok: false,

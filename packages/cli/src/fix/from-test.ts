@@ -129,6 +129,12 @@ export type RefusedTestPatch = { patch: PlacedPatch; blocked: TestPatchBlock };
 
 export type FixFromTestOutcome = FixFromTestStatus & {
   warnings: KumikiError[];
+  /** The compile repairs that were written, or in a dry run would be: `compileFixes` counts them. */
+  compilePatches?: CompilePatch[];
+  /** The program as the run found it. */
+  before: string;
+  /** The program as the run left it. */
+  after: string;
 };
 
 function noCompilePatch(
@@ -176,15 +182,22 @@ async function fixFromTestThisTurn(
 ): Promise<FixFromTestOutcome> {
   const runTests = (source: string): Promise<TestResult[]> =>
     runTestsThisTurn(source, capabilities, { sourcePath: path, toolchainIcons });
-  let store = loadSource(readProgram(path));
+  const source = readProgram(path);
+  let store = loadSource(source);
   const firstPass = check(store.program, { capabilities });
   const compileErrors = repairable(firstPass);
   let warnings = advisory(firstPass);
-  const stamp = <T extends FixFromTestStatus>(o: T): T & { warnings: KumikiError[] } => ({
+  let after = source;
+  const stamp = <T extends FixFromTestStatus>(
+    o: T,
+  ): T & Pick<FixFromTestOutcome, "warnings" | "before" | "after"> => ({
     ...o,
     warnings,
+    before: source,
+    after,
   });
   let compileFixes = 0;
+  let compilePatches: CompilePatch[] = [];
   let sectionRenamed = false;
   if (compileErrors.length > 0) {
     if (!apply) {
@@ -224,6 +237,8 @@ async function fixFromTestThisTurn(
       return stamp(noCompilePatch(compileErrors, result.skipped));
     }
     compileFixes = result.applied;
+    compilePatches = result.written;
+    after = result.after;
     const lines = store.defs.find((e) => e.def.kind === "TestDef" && e.name === testName)?.range;
     sectionRenamed = result.written.some(
       ({ code, diagnostic: { pos } }) =>
@@ -237,12 +252,13 @@ async function fixFromTestThisTurn(
         ok: false,
         status: "compile-remaining",
         compileFixes,
+        compilePatches,
         compileErrors: result.remaining,
       });
     }
     store = loadSource(result.after);
   }
-  const fixedCount = compileFixes ? { compileFixes } : {};
+  const fixedCount = compileFixes ? { compileFixes, compilePatches } : {};
 
   let before: TestResult[];
   try {
@@ -269,7 +285,13 @@ async function fixFromTestThisTurn(
     return stamp({ ok: true, status: "already-pass", pass: true, ...fixedCount });
   }
   if (sectionRenamed) {
-    return stamp({ ok: false, status: "test-changed", failingTest: target, compileFixes });
+    return stamp({
+      ok: false,
+      status: "test-changed",
+      failingTest: target,
+      compileFixes,
+      compilePatches,
+    });
   }
 
   const planned = planTestPatches(store.source, target, testBodyLineRanges(store), store);
@@ -318,6 +340,7 @@ async function fixFromTestThisTurn(
       });
     }
     warnings = gate.warnings;
+    after = patched;
     return stamp({ ok: true, status: "applied", pass: true, patch, regressed: [], ...fixedCount });
   }
   const [best, ...others] = refused;

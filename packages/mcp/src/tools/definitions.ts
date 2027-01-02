@@ -1,6 +1,7 @@
 import {
   addDef,
   CASCADE_HELP,
+  definitionsWithDeps,
   describeBundle,
   describeEdit,
   describeFault,
@@ -16,7 +17,9 @@ import {
   load,
   MAY_REFER,
   mentionsOf,
+  type OpLogEntry,
   type OpLogOptions,
+  opLogPath,
   patchApply,
   removeDefs,
   renameDef,
@@ -26,15 +29,29 @@ import {
   viewDef,
   viewedErrors,
   viewHistory,
-  viewWithDeps,
 } from "@kumikijs/cli";
 import { z } from "zod";
 import { absPath, byAuthor, editAuthor, programPath } from "../input.ts";
-import { errText, json, text } from "../wire.ts";
+import { ANSWER_LIMIT, errText, fitting, json, rowsAnswer, text } from "../wire.ts";
 import type { RegisterTool } from "./registrar.ts";
 
 /** What a place in a program opens with: its file, when the program has several. */
 const inFile = (file: string | undefined): string => (file === undefined ? "" : `${file} `);
+
+const fromRow = z
+  .number()
+  .int()
+  .positive()
+  .optional()
+  .describe("The number of the first one to list, counted from 1");
+
+/** The most names an answer gives of the definitions that it leaves out. */
+const NAMES = 30;
+
+function namesOf(qnames: readonly string[]): string {
+  const more = qnames.length - NAMES;
+  return `${qnames.slice(0, NAMES).join(", ")}${more > 0 ? `, and ${more} more that these lead to` : ""}`;
+}
 
 function notFound(name: string): Error {
   return new Error(`Definition "${name}" not found`);
@@ -46,7 +63,10 @@ const SKIPPED_LINE_NOTE =
 // A client does not read the server's stderr, so a torn op-log line the read skipped follows the
 // answer, or the error, as a second item. The first item is the same either way, so a client reading
 // the op-id off it reads it whether or not a line was skipped.
-function opLogAnswer<T>(run: (options: OpLogOptions) => T, answer: (value: T) => string) {
+function opLogAnswer<T>(
+  run: (options: OpLogOptions) => T,
+  answer: (value: T) => string | string[],
+) {
   const skipped: SkippedOpLogLine[] = [];
   let value: T;
   try {
@@ -56,7 +76,7 @@ function opLogAnswer<T>(run: (options: OpLogOptions) => T, answer: (value: T) =>
     const error = errText(e);
     return { ...error, content: [...error.content, ...skippedItem(skipped)] };
   }
-  const result = text(answer(value));
+  const result = text(...[answer(value)].flat());
   return { content: [...result.content, ...skippedItem(skipped)] };
 }
 
@@ -71,6 +91,18 @@ const bundleOp = z.looseObject({
   cascade: z.boolean().optional().describe("For remove, as `kumiki_remove` takes it"),
   file: z.string().optional().describe("For add, as `kumiki_add` takes it"),
 });
+
+/** The edits as JSON, without the oldest ones where they are too long for one answer. */
+function latestEdits(log: readonly OpLogEntry[], path: string): string[] {
+  const count = fitting([...log].reverse().map((op) => json([op])));
+  const left = log.length - count;
+  const shown = json(log.slice(left));
+  if (left === 0) return [shown];
+  return [
+    shown,
+    `left out: the ${left} oldest of ${log.length} edits. ${opLogPath(path)} has them.`,
+  ];
+}
 
 /** Labelled as `withWarnings` labels a compile's warnings, for a client that joins the items. */
 function skippedItem(skipped: readonly SkippedOpLogLine[]) {
@@ -88,19 +120,25 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     {
       title: "List definitions",
       description:
-        "List the definitions in a program, optionally filtered by layer, each with its lines, and its file when the program has several. One that does not parse is listed with its syntax error, and with `?` for a layer or a name it does not say.",
+        "List the definitions in a program, optionally filtered by layer, each with its lines, and its file when the program has several. One that does not parse is listed with its syntax error, and with `?` for a layer or a name it does not say. A second text item says how many a long list leaves out, and the `from` that goes on with them.",
       inputSchema: {
         path: programPath,
         layer: z.enum(LAYERS).optional(),
+        from: fromRow,
       },
     },
-    async ({ path, layer }) => {
+    async ({ path, layer, from }) => {
       const entries = listDefs(load(requireSourceFile(path)), layer).map((e) => {
         const { file, startLine, endLine } = linesInFile(e);
         const fault = e.error === undefined ? "" : `  ${describeFault(e.error)}`;
         return `${labelOf(e)}  (${inFile(file)}lines ${startLine}-${endLine})${fault}`;
       });
-      return text(entries.join("\n") || "(no definitions)");
+      if (entries.length === 0) return text("(no definitions)");
+      return rowsAnswer(entries, {
+        from,
+        noun: "definitions",
+        ...(layer === undefined ? { orElse: "for one layer" } : {}),
+      });
     },
   );
 
@@ -109,7 +147,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     {
       title: "View a definition",
       description:
-        "Show the source of one definition (`<layer>.<name>`), optionally with its dependencies. When what is shown does not parse, a second text item holds each syntax error.",
+        "Show the source of one definition (`<layer>.<name>`), optionally with its dependencies, which come before it. When what is shown does not parse, a second text item holds each syntax error. When the dependencies are too long for one answer, the last item names those that are left out, the ones furthest from the definition.",
       inputSchema: {
         path: programPath,
         name: z.string().describe("Qualified name, e.g. tile.App or reducer.addTodo"),
@@ -118,10 +156,31 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     },
     async ({ path, name, withDeps }) => {
       const store = load(requireSourceFile(path));
-      const out = withDeps ? viewWithDeps(store, name) : viewDef(store, name);
-      if (out === null) throw notFound(name);
+      const definition = viewDef(store, name);
+      if (definition === null) throw notFound(name);
       const errors = viewedErrors(store, name, withDeps ?? false).map(formatDiagnostic);
-      return errors.length === 0 ? text(out) : text(out, errors.join("\n"));
+      const problems = errors.length === 0 ? [] : [errors.join("\n")];
+      if (!withDeps) return text(definition, ...problems);
+      const all = definitionsWithDeps(store, name);
+      const nearest = [...all].sort((a, b) => a.distance - b.distance);
+      const count = fitting(
+        nearest.map((d) => d.text),
+        { gap: 2, room: ANSWER_LIMIT - problems.join("").length },
+      );
+      const shown = new Set(nearest.slice(0, count));
+      const left = nearest.slice(count).map((d) => d.qname);
+      return text(
+        all
+          .filter((d) => shown.has(d))
+          .map((d) => d.text)
+          .join("\n\n"),
+        ...problems,
+        ...(left.length === 0
+          ? []
+          : [
+              `left out: ${left.length} of ${all.length} definitions. View them by name: ${namesOf(left)}.`,
+            ]),
+      );
     },
   );
 
@@ -129,10 +188,10 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     "kumiki_refs",
     {
       title: "Find references",
-      description: `Find all sites that reference a definition. A definition that does not parse is listed when one of its words is the name, as \`${MAY_REFER}\`.`,
-      inputSchema: { path: programPath, name: z.string() },
+      description: `Find all sites that reference a definition. A definition that does not parse is listed when one of its words is the name, as \`${MAY_REFER}\`. A second text item says how many a long list leaves out, and the \`from\` that goes on with them.`,
+      inputSchema: { path: programPath, name: z.string(), from: fromRow },
     },
-    async ({ path, name }) => {
+    async ({ path, name, from }) => {
       const store = load(requireSourceFile(path));
       if (findEntry(store, name) === undefined) throw notFound(name);
       const refs = findReferences(store, name).map(
@@ -141,7 +200,9 @@ export function registerDefinitionTools(tool: RegisterTool): void {
       const mentions = mentionsOf(store, name).map(
         (m) => `${m.label} @ ${inFile(m.file)}line ${m.line}  ${MAY_REFER}`,
       );
-      return text([...refs, ...mentions].join("\n") || "(no references)");
+      const rows = [...refs, ...mentions];
+      if (rows.length === 0) return text("(no references)");
+      return rowsAnswer(rows, { from, noun: "references" });
     },
   );
 
@@ -296,7 +357,8 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     async ({ path, name }) =>
       opLogAnswer(
         (options) => viewHistory(requireSourceFile(path), name, options),
-        (log) => (log.length === 0 ? `(no history for ${name})` : json(log)),
+        (log) =>
+          log.length === 0 ? [`(no history for ${name})`] : latestEdits(log, absPath(path)),
       ),
   );
 }

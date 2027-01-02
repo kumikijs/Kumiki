@@ -18,8 +18,6 @@ vi.mock("node:fs", async (importOriginal) => ({ ...(await importOriginal<typeof 
 
 type Applied = {
   applied: number;
-  before: string;
-  after: string;
   remaining: unknown[];
   warnings: { code: string }[];
   writeError?: string;
@@ -141,18 +139,38 @@ describe("kumiki_fix", () => {
     expect(res.body.split("\n")).toEqual(lines);
   });
 
-  it("with apply:true writes the patch, returns before/after, and leaves the file clean", async () => {
+  it("with apply:true writes the patch, returns the lines it changed, and leaves the file clean", async () => {
     const file = typoCopy();
     const res = await callOnce("kumiki_fix", { path: file, apply: true });
     expect(res.isError).toBe(false);
-    const parsed = JSON.parse(res.body) as Applied;
-    expect(parsed.applied).toBeGreaterThan(0);
-    expect(parsed.before).toContain("conut");
-    expect(parsed.after).not.toContain("conut");
-    expect(parsed.after).toContain("count := count + 1");
-    expect(parsed.remaining).toEqual([]);
+    expect(JSON.parse(res.body)).toEqual({
+      applied: 1,
+      patches: [
+        {
+          code: "E0103",
+          description: 'replace "conut" with "count" at 2:37',
+          changes: [
+            {
+              line: 2,
+              definitions: ["reducer.inc"],
+              before: ["reducer inc on=ui.click(IncBtn) do= conut := count + 1"],
+              after: ["reducer inc on=ui.click(IncBtn) do= count := count + 1"],
+            },
+          ],
+        },
+      ],
+      remaining: [],
+      warnings: [],
+    });
     expect(readFileSync(file, "utf8")).not.toContain("conut");
     expect(await flag("kumiki_fix", { path: file })).toBe(false);
+  });
+
+  it("returns the whole text before and after only when it is asked for", async () => {
+    const file = typoCopy();
+    const before = readFileSync(file, "utf8");
+    const res = await callOnce("kumiki_fix", { path: file, apply: true, includeSource: true });
+    expect(JSON.parse(res.body)).toMatchObject({ before, after: readFileSync(file, "utf8") });
   });
 
   it("flags an apply that leaves errors no rule repairs", async () => {
