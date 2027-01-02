@@ -24,7 +24,7 @@ app Planner
 A `theme` is written in this form ([notation](../language/program.md#notation)).
 
 ```ebnf
-theme-def     ::= 'theme' identifier '=' '{' theme-section (',' theme-section)* '}'
+theme-def     ::= 'theme' identifier '=' identifier? '{' theme-section (',' theme-section)* '}'
 theme-section ::= identifier ':' '{' theme-entry (',' theme-entry)* '}'
                 | 'color-scheme' ':' text-literal
 theme-entry   ::= identifier ':' (text-literal | number-literal | theme-section-body)
@@ -142,7 +142,42 @@ app Themed
 - [`prefers-dark()`](../stdlib/functions.md) is `true` when the user has chosen dark colors in the operating system.
 - A name that is neither a `theme` nor a `slot` is [E0118](../errors/style.md#e0118).
 - While the `slot` holds the name of no `theme`, only the built-in tokens are used.
+- A token that one `theme` has and another leaves out changes to the built-in one at the switch. Where the `slot` can lead to both, this is the warning [W0243](../errors/style.md#w0243).
 - A switch changes the look of the elements. The elements stay, with [what the browser holds for them](../runtime/rendering.md#update).
+
+### A `theme` on Another {#base}
+
+With the name of another `theme` ahead of its `{…}`, a `theme` has every token of that one, and its own in the place of those of the same name.
+
+```kumiki
+theme Light = {
+    colors:     {bg: "#fbf7f0", fg: "#22201c", surface: "#ffffff"},
+    spacing:    {md: "20px"},
+    typography: {size: {md: "18px"}}
+}
+theme Dark = Light {colors: {bg: "#191713", fg: "#f3ece0", surface: "#26221c"}}
+
+slot look : Text = "Light"
+
+tile ThemeBtn = button(text="Switch brightness")
+tile Home     = page(ThemeBtn) {pad: "md"}
+
+reducer toggle
+    on=ui.click(ThemeBtn)
+    do= look := if look == "Light" then "Dark" else "Light"
+
+app Themed
+    caps   = []
+    routes = {"/" -> Home}
+    init   = []
+    theme  = look
+```
+
+`Dark` has the spacing and the font size of `Light`, so only the colors change.
+
+- A color that is left out is the one of the other `theme` too. Write every color that is another one on a dark page.
+- The other `theme` can be built on one in turn. When that leads back to the first, it is [E0253](../errors/style.md#e0253).
+- A name of no `theme` is [E0118](../errors/style.md#e0118).
 
 ## 4.1.5 Default Look {#defaults}
 

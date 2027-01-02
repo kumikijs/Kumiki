@@ -24,7 +24,7 @@ app Planner
 `theme` の書式は次のとおりです（[記法](../language/program.md#notation)）。
 
 ```ebnf
-theme-def     ::= 'theme' identifier '=' '{' theme-section (',' theme-section)* '}'
+theme-def     ::= 'theme' identifier '=' identifier? '{' theme-section (',' theme-section)* '}'
 theme-section ::= identifier ':' '{' theme-entry (',' theme-entry)* '}'
                 | 'color-scheme' ':' text-literal
 theme-entry   ::= identifier ':' (text-literal | number-literal | theme-section-body)
@@ -142,7 +142,42 @@ app Themed
 - [`prefers-dark()`](../stdlib/functions.md) は、ユーザーが OS で暗い配色を選んでいるときに `true` になります。
 - `theme` にも `slot` にも無い名前を書くと [E0118](../errors/style.md#e0118) です。
 - `slot` の値がどの `theme` の名前でもないときは、組み込みのトークンだけを使います。
+- 片方の `theme` だけにあるトークンは、切り替えると組み込みの値に変わります。`slot` からその両方に切り替えられるときは、警告 [W0243](../errors/style.md#w0243) が出ます。
 - 切り替わるのは要素の見た目です。要素は作り直されず、[ブラウザーが持つ状態](../runtime/rendering.md#update)も残ります。
+
+### 別の `theme` を土台にする {#base}
+
+`{…}` の前に別の `theme` の名前を書くと、その `theme` のトークンをすべて引き継ぎます。同じ名前のトークンは、自分で書いた値になります。
+
+```kumiki
+theme Light = {
+    colors:     {bg: "#fbf7f0", fg: "#22201c", surface: "#ffffff"},
+    spacing:    {md: "20px"},
+    typography: {size: {md: "18px"}}
+}
+theme Dark = Light {colors: {bg: "#191713", fg: "#f3ece0", surface: "#26221c"}}
+
+slot look : Text = "Light"
+
+tile ThemeBtn = button(text="明るさを切り替える")
+tile Home     = page(ThemeBtn) {pad: "md"}
+
+reducer toggle
+    on=ui.click(ThemeBtn)
+    do= look := if look == "Light" then "Dark" else "Light"
+
+app Themed
+    caps   = []
+    routes = {"/" -> Home}
+    init   = []
+    theme  = look
+```
+
+`Dark` の余白と文字の大きさは `Light` と同じなので、変わるのは色だけです。
+
+- 書かなかった色も、土台の `theme` の色になります。暗い画面で変えたい色はすべて書いてください。
+- 土台の `theme` も、さらに別の `theme` を土台にできます。たどって元の `theme` に戻ると [E0253](../errors/style.md#e0253) です。
+- `theme` にない名前を書くと [E0118](../errors/style.md#e0118) です。
 
 ## 4.1.5 初期の見た目 {#defaults}
 

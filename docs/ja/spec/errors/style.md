@@ -26,7 +26,7 @@ tile Note = card(text("Note")) {style: {border-color: @color.primary}}
 
 ## E0118 `undef-theme` {#e0118}
 
-`app` の [`theme`](../style/theme.md#switching) に書いた名前が、`theme` でも `slot` でもありません。
+`app` の [`theme`](../style/theme.md#switching) に書いた名前が、`theme` でも `slot` でもありません。または、`theme` の[土台](../style/theme.md#base)に書いた `theme` がありません。
 
 ```kumiki invalid E0118
 theme Ocean = {colors: {primary: "#0369a1"}}
@@ -51,6 +51,17 @@ theme Tight = {spacing: {sm: -4}}
 ```
 
 **直し方**: 0 以上の数を書きます。負の余白は、要素の [`style`](../style/props.md#css) に書きます。
+
+## E0253 `theme-cycle` {#e0253}
+
+`theme` の[土台](../style/theme.md#base)をたどると、自分自身に戻ります。
+
+```kumiki invalid E0253
+theme Light = Dark {spacing: {md: 20}}
+theme Dark  = Light {colors: {bg: "#111111"}}
+```
+
+**直し方**: 共通のトークンを、土台を持たない 1 つの `theme` に書きます。
 
 ## E0401 `motion-unknown-property` {#e0401}
 
@@ -116,6 +127,30 @@ tile Photos = grid(text("a"), text("b")) {cols: {base: 1, mdd: 2}}
 ```
 
 **直し方**: キーの綴りを直すか、`theme` の [`breakpoints`](../style/theme.md#syntax) にキーを追加します。
+
+## W0243 `themes-differ-in-tokens` {#w0243}
+
+`app` が[切り替える](../style/theme.md#switching) `theme` の中に、ほかの `theme` にあるトークンを持たないものがあります。切り替えると、そのトークンを使う部分が組み込みの値に変わります。たとえば、ページ全体の余白や文字の大きさが変わります。
+
+```kumiki invalid W0243
+theme Light = {colors: {bg: "#ffffff"}, spacing: {md: "20px"}}
+theme Dark  = {colors: {bg: "#111111"}}
+
+slot look : Text = "Light"
+
+tile Flip = button(text="Dark")
+tile Home = page(Flip)
+
+reducer flip on=ui.click(Flip) do= look := "Dark"
+
+app Site
+    theme  = look
+    caps   = []
+    routes = {"/" -> Home}
+    init   = []
+```
+
+**直し方**: `theme Dark = Light {colors: {bg: "#111111"}}` のように、片方をもう片方の[土台](../style/theme.md#base)にします。または、足りないトークンを書きます。
 
 ## W0227 `transition-without-key` {#w0227}
 
