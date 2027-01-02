@@ -6,7 +6,7 @@ Use a tool such as [Playwright](https://playwright.dev/) to check what only a br
 |---|---|
 | the attribute `data-kumiki-test` | Finds an element. Its value is that of the prop `test-id` |
 | the attribute `data-kumiki-tile` | Finds elements by their kind, such as `button` |
-| `window.__kumikiApp.live` | Reads the values of `slot` definitions. Do not write to it |
+| `window.__kumikiApp.live` | Reads the values of `slot` definitions, and of [`route`](../routing/routes.md#route). Do not write to it |
 
 ```kumiki fragment
 slot count : Int = 0

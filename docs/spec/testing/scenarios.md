@@ -82,7 +82,8 @@ To expect one, write a part of the message in `actionErrorIncludes`. A step that
 
 | Key | Value | Passes when |
 |---|---|---|
-| `state` | record | the [`slot` definitions have the values](#state) |
+| `state` | record | the [`slot` definitions and `route` have the values](#state) |
+| `emits` | list of effects | exactly [these effects ran](#emits), in this order |
 | `domIncludes` | text or list of texts | the page shows every text |
 | `domExcludes` | text or list of texts | the page shows none of the texts |
 | `noErrors` | `true` | no error happened in the step |
@@ -95,7 +96,7 @@ To expect one, write a part of the message in `actionErrorIncludes`. A step that
 
 ### `state` {#state}
 
-A key of `state` is the name of a `slot`, or a path such as `"draft.title"`. Write values in this form.
+A key of `state` is the name of a `slot`, or a path such as `"draft.title"`. [`route`](../routing/routes.md#route) is read in the same way: `"route.path"`, `"route.params.id"`. Write values in this form.
 
 | Type | JSON |
 |---|---|
@@ -106,6 +107,24 @@ A key of `state` is the name of a `slot`, or a path such as `"draft.title"`. Wri
 | `Set` | an object whose keys are the elements, each with `true` |
 | union, `Option`, `Result` | an object with the name of the variant in `_tag`, and its values in `_0`, `_1`, …: `{"_tag": "Some", "_0": 3}` |
 | `Bytes` | Base64 text |
+
+### `emits` {#emits}
+
+An item of `emits` is the name of an effect, or an object of the name and the input. The input is compared as in `state`, so the fields that are left out may have any value. An empty list passes when no effect ran.
+
+```json
+{
+  "do": { "click": "#save" },
+  "expect": {
+    "emits": [{ "effect": "save", "input": { "title": "Milk" } }, "toast"],
+    "state": { "route.path": "/" }
+  }
+}
+```
+
+- The list has the effects of the program and the [standard effects](../stdlib/effects.md).
+- It has what ran, not what was emitted: nothing for an `emit` that a [`policy`](../language/effects.md#policy) left out, and one item for each time that a [`retry`](../language/effects.md#retry) sent the request.
+- In a step without `do`, it has what ran in the last step with one. Before the first such step, it has what ran as the app opened.
 
 ## 8.8.4 `effects` {#effects}
 

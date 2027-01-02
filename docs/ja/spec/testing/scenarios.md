@@ -82,7 +82,8 @@
 
 | キー | 値 | 成功する条件 |
 |---|---|---|
-| `state` | レコード | [`slot` がその値](#state)である |
+| `state` | レコード | [`slot` と `route` がその値](#state)である |
+| `emits` | `effect` のリスト | 実行された [`effect`](#emits) が、順番も含めてこのとおりである |
 | `domIncludes` | 文字列、または文字列のリスト | ページにすべての文字列が表示されている |
 | `domExcludes` | 文字列、または文字列のリスト | ページにどの文字列も表示されていない |
 | `noErrors` | `true` | このステップでエラーが起きていない |
@@ -95,7 +96,7 @@
 
 ### `state` {#state}
 
-`state` のキーには、`slot` の名前か、`"draft.title"` のようなパスを書きます。値は次の形で書きます。
+`state` のキーには、`slot` の名前か、`"draft.title"` のようなパスを書きます。[`route`](../routing/routes.md#route) も、`"route.path"` や `"route.params.id"` のように同じ書き方で確かめられます。値は次の形で書きます。
 
 | 型 | JSON |
 |---|---|
@@ -106,6 +107,24 @@
 | `Set` | 要素をキーにして、値を `true` にしたオブジェクト |
 | ユニオン、`Option`、`Result` | バリアントの名前を `_tag` に、値を `_0`、`_1`、… に入れたオブジェクト。`{"_tag": "Some", "_0": 3}` など |
 | `Bytes` | Base64 の文字列 |
+
+### `emits` {#emits}
+
+`emits` の要素には、`effect` の名前か、名前と入力を持つオブジェクトを書きます。入力は `state` と同じように比べるので、書かなかったフィールドは何でもかまいません。空のリストは、`effect` が 1 つも実行されなかったときに成功します。
+
+```json
+{
+  "do": { "click": "#save" },
+  "expect": {
+    "emits": [{ "effect": "save", "input": { "title": "Milk" } }, "toast"],
+    "state": { "route.path": "/" }
+  }
+}
+```
+
+- 対象は、プログラムの `effect` と[標準の `effect`](../stdlib/effects.md) です。
+- 数えるのは、`emit` ではなく実行です。[`policy`](../language/effects.md#policy) によって実行されなかった `emit` は含みません。[`retry`](../language/effects.md#retry) で送り直したときは、送るたびに 1 つ数えます。
+- `do` の無いステップでは、`do` のある直前のステップで実行されたものを確かめます。そのようなステップがまだ無ければ、アプリを開いたときに実行されたものです。
 
 ## 8.8.4 `effects` {#effects}
 
