@@ -214,12 +214,10 @@ describe("the request of a stream", () => {
 });
 
 describe("a stream that is lost on the way", () => {
-  const losing = () =>
+  const losing = (type = EVENTS, piece = "id: 7\ndata: 1\n\n") =>
     stubFetch(
       () =>
-        new Response(arriving(["id: 7\ndata: 1\n\n"], new Error("reset")), {
-          headers: { "content-type": EVENTS },
-        }),
+        new Response(arriving([piece], new Error("reset")), { headers: { "content-type": type } }),
     );
 
   it("may be asked for again from the last event, which a get names", async () => {
@@ -240,6 +238,14 @@ describe("a stream that is lost on the way", () => {
       { "x-key": "k", "Last-Event-ID": "7" },
     ]);
     expect(calls[0]?.init.headers).not.toHaveProperty("Last-Event-ID");
+  });
+
+  it("is not where the body is no event stream, which begins anew", async () => {
+    losing("application/x-ndjson", "1\n");
+    const { items, result } = await read("json");
+    expect(items).toEqual([1]);
+    expect(result).toMatchObject({ kind: "err", value: { status: 200 } });
+    expect(result).not.toHaveProperty("final");
   });
 
   it("is not where the request may have changed something", async () => {
