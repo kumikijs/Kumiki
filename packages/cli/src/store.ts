@@ -19,6 +19,7 @@ import {
   type UnreadDef,
 } from "@kumikijs/compiler";
 import { isProgramDirectory, readProgram } from "@kumikijs/compiler/node";
+import { refuseOneFile } from "./enclosing-program.ts";
 import { namesIn } from "./text.ts";
 
 /** Where a definition's text is: from its first token to its last, whatever the line layout. */
@@ -94,7 +95,7 @@ LAYER_OF satisfies Record<Def["kind"], string> &
 
 export const LAYERS: (typeof LAYER_OF)[Def["kind"]][] = Object.values(LAYER_OF);
 
-// Asks only whether there is a program at the path, not whether it parses. Among what is there, only
+// Asks only whether the path names a program, not whether it parses. Among what is there, only
 // a directory that is no program is refused, so a FIFO or a character device such as `/dev/stdin` is
 // still read as a file.
 export function requireSourceFile(path: string): string {
@@ -108,6 +109,7 @@ export function requireSourceFile(path: string): string {
       `"${abs}" is a directory, and only one whose name ends in ".kumiki" is a program`,
     );
   }
+  refuseOneFile(abs);
   return abs;
 }
 

@@ -25,6 +25,7 @@ import {
   removeDefs,
   renameDef,
   replaceDef,
+  requireSourceFile,
   runFixFromTest,
   unlockDef,
   viewDef,
@@ -294,7 +295,7 @@ describe("a write to one file of a program in several", () => {
   ])("is refused by %s, which names the program", (_verb, write) => {
     const dir = program();
     expect(refusal(dir, () => write(join(dir, FILE)))).toBe(
-      `"${join(dir, FILE)}" is one file of the program "${dir}": name that directory in its place, whose locks and op log are the program's`,
+      `"${join(dir, FILE)}" is one file of the program "${dir}": name that directory in its place`,
     );
     expect(readdirSync(join(dir, "count")).sort()).toEqual(["slots.kumiki", "tiles.kumiki"]);
   });
@@ -311,6 +312,75 @@ describe("a write to one file of a program in several", () => {
     writeFileSync(join(dir, "package.json"), "{}");
     renameDef(join(dir, FILE), "slot.step", "stride");
     expect(readFiles(dir)[FILE]).toContain("slot stride");
+  });
+});
+
+describe("one file of a program in several, given to a command", () => {
+  const FILE = "count/slots.kumiki";
+  const scenario = (): string => seed('{"steps": []}', "s.json");
+  const named = (file: string, dir: string): string =>
+    `"${file}" is one file of the program "${dir}": name that directory in its place\n`;
+
+  it.each<[string, (file: string) => string[]]>([
+    ["check", (f) => ["check", f]],
+    ["build", (f) => ["build", f, join(dirname(f), "out")]],
+    ["dev", (f) => ["dev", f, "--port", "0"]],
+    ["test", (f) => ["test", f]],
+    ["smoke", (f) => ["smoke", f]],
+    ["run", (f) => ["run", f, scenario()]],
+    ["replay", (f) => ["replay", f, "--from-log", seed("", "log.jsonl")]],
+    ["list", (f) => ["list", f]],
+    ["view", (f) => ["view", f, "slot.n"]],
+    ["refs", (f) => ["refs", f, "slot.n"]],
+    ["fix", (f) => ["fix", f]],
+    ["add", (f) => ["add", f, "slot", "max", "Int = 9"]],
+  ])("is refused by %s, which names the program", SPAWN, (_verb, args) => {
+    const dir = program();
+    const file = join(dir, FILE);
+    expect(runCli(args(file))).toMatchObject({ code: 1, stdout: "", stderr: named(file, dir) });
+    expect(readFiles(dir)).toEqual(FILES);
+  });
+
+  const whole = (name: string): string =>
+    `tile App = text("${name}")\n${APP.replace("app A", `app ${name}`)}`;
+
+  it.each<[string, Record<string, string>, string]>([
+    ["the file with the app of the program", FILES, "app.kumiki"],
+    [
+      "one beside programs of their own, when it has no app",
+      { "a.kumiki": whole("A"), "b.kumiki": whole("B"), "c.kumiki": "slot n : Int = 0\n" },
+      "c.kumiki",
+    ],
+    [
+      "a directory of its files that is named as a program",
+      { "app.kumiki": APP, "tiles.kumiki/app.kumiki": 'tile App = text("")\n' },
+      "tiles.kumiki",
+    ],
+  ])("is refused when it is %s", (_, files, part) => {
+    const dir = seedFiles(files);
+    expect(() => requireSourceFile(join(dir, part))).toThrowError(
+      named(join(dir, part), dir).trim(),
+    );
+  });
+
+  it.each<[string, Record<string, string>, string]>([
+    ["is the directory's only file", { "a.kumiki": whole("A") }, "a.kumiki"],
+    ["lies beside another program", { "a.kumiki": whole("A"), "b.kumiki": whole("B") }, "a.kumiki"],
+    [
+      "lies beside another program, and its app does not parse",
+      { "a.kumiki": whole("A").replace("caps ", "caps caps "), "b.kumiki": whole("B") },
+      "a.kumiki",
+    ],
+    [
+      "is a program directory beside another program",
+      { "a.kumiki/app.kumiki": whole("A"), "b.kumiki": whole("B") },
+      "a.kumiki",
+    ],
+  ])("is a program of its own when it has an app and %s", (_, files, own) => {
+    const path = join(seedFiles(files), own);
+    expect(requireSourceFile(path)).toBe(path);
+    lockDef(path, "agent-1", "tile.*");
+    expect(() => removeDef(path, "tile.App", false)).toThrowError("is locked by agent-1");
   });
 });
 
