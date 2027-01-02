@@ -365,7 +365,7 @@ to-ms                       : Int             ; milliseconds since the Unix epoc
 
 `a.diff(b)` is `a` minus `b`, the time from `b` to `a`, so `b.plus(a.diff(b))` is `a` whichever of the two comes first. It is positive when `a` is the later instant, negative when it is the earlier one, and zero when both are the same instant. `due.diff(now)` is negative once `due` has passed, and `now.diff(start)` is the time elapsed since `start` ([§2.2.9](#_2-2-9-duration)). The distance between two instants, whichever is the later, is `a.diff(b).to-ms.abs`.
 
-`format` replaces each of these tokens with that field of the instant and copies the rest of the pattern through verbatim, so `"dd/MM/yyyy"` and `"[on] dd"` are both patterns:
+`format` replaces each of these tokens with that field of the instant and copies the rest of the pattern through verbatim:
 
 | token | field |
 |---|---|
@@ -376,7 +376,7 @@ to-ms                       : Int             ; milliseconds since the Unix epoc
 | `mm` | minute, `00`–`59` |
 | `ss` | second, `00`–`59` |
 
-Every occurrence of a token is replaced, including one inside a word: `format("summer dd")` renders `su05er 14`, because `mm` is a token wherever it appears. There is no escape — a pattern is tokens and separators (`-`, `/`, `:`, spaces), not prose.
+Every occurrence of a token is replaced, including one inside a word: `format("summer dd")` renders `su05er 14`, because `mm` is a token wherever it appears. There is no escape — a pattern is tokens and separators (`-`, `/`, `:`, spaces, and the `T` of `ddTHH`), not prose. Words go beside it: `"on " + at.format("dd")`. Other letters in a pattern that is written out are warned of ([W0237](./errors.md#w0237-unknown-time-token-warning)).
 
 The fields are **local** ones. The result carries no timezone in it, so it is read as the reader's wall clock; UTC fields would show the wrong day to every reader whose local date differs from the UTC one at that moment — after midnight east of Greenwich, and during the evening west of it.
 

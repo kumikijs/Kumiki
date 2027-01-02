@@ -1960,6 +1960,21 @@ It is reported at each request the `map-request` writes without one, and at one 
 
 **Fix**: Write the decoder: `Decoder.Json(T)`, or `Decoder.Text` or `Decoder.Bytes` for a body that is not JSON. `kumiki fix app.kumiki W0236` writes `Decoder.Json(T)`.
 
+### W0237 `unknown-time-token` (warning)
+
+The pattern of `Time.format` has letters that are no token, so they are shown as they are written.
+
+> `"<pattern>" has letters that format has no token for: "<letters>", …. The tokens are yyyy / MM / dd / HH / mm / ss[; write "<token>" for "<letters>", …] (see docs/spec/stdlib.md)`
+
+```kumiki invalid
+slot due : Time = now
+tile Due = text(due.format("YYYY-MM-DD"))
+```
+
+This shows `YYYY-08-DD`. Letters that stand together are read together: all of them are tokens (`yyyyMMdd`), or they are reported. The `T` between `dd` and `HH` is a separator, and letters outside `a`–`z` are not reported (`yyyy年`). A pattern is read where it is the argument of `format`, or a branch of an `if` or a `match` there; a computed one is not reported.
+
+**Fix**: Write the tokens of [Standard Library §2.2.8](./stdlib.md#_2-2-8-time), and words beside the pattern: `"on " + due.format("dd")`. No token gives the name of a month or a day, or a 12-hour clock.
+
 ### W0224 `unknown-style-token` (warning)
 
 A style prop names a token that does not exist, and CSS has no value of that spelling there either, so the browser drops the declaration and the tile is rendered without it.

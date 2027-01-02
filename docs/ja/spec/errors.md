@@ -1917,6 +1917,21 @@ effect load cap=http.get in=Unit out=Result(User, HttpError)
 
 **修正**：decoder を書く。`Decoder.Json(T)` か、JSON でない本文なら `Decoder.Text` か `Decoder.Bytes` である。`kumiki fix app.kumiki W0236` は `Decoder.Json(T)` を書く。
 
+### W0237 `unknown-time-token` (warning)
+
+`Time.format` のパターンに、トークンでない英字がある。その英字は書かれたまま表示される。
+
+> `"<pattern>" has letters that format has no token for: "<letters>", …. The tokens are yyyy / MM / dd / HH / mm / ss[; write "<token>" for "<letters>", …] (see docs/spec/stdlib.md)`
+
+```kumiki invalid
+slot due : Time = now
+tile Due = text(due.format("YYYY-MM-DD"))
+```
+
+これは `YYYY-08-DD` と表示される。続けて書かれた英字はまとめて読む。全体がトークンであるか（`yyyyMMdd`）、そうでなければ報告する。`dd` と `HH` の間の `T` は区切りである。`a`–`z` 以外の文字は報告しない（`yyyy年`）。読むのは、`format` の引数に直接書かれたパターンと、そこにある `if` と `match` の各分岐である。計算されたパターンは報告しない。
+
+**修正**：[標準ライブラリ §2.2.8](./stdlib.md#_2-2-8-time) のトークンを書き、語はパターンの外に書く：`"on " + due.format("dd")`。月や曜日の名前と 12 時間表記のトークンは無い。
+
 ### W0224 `unknown-style-token` (warning)
 
 スタイルの prop が存在しないトークンを名指し、CSS にもそこでその綴りの値がない。ブラウザはその宣言を捨て、タイルはそれなしで描画される。

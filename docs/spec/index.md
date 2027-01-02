@@ -150,6 +150,7 @@ AI-editing ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-3-1-o
 | [W0234](./errors.md#w0234-unknown-prop-value-warning) | `unknown-prop-value` | tile | stdlib |
 | [W0235](./errors.md#w0235-unknown-breakpoint-warning) | `unknown-breakpoint` | tile | style |
 | [W0236](./errors.md#w0236-unchecked-answer-warning) | `unchecked-answer` | effect | http |
+| [W0237](./errors.md#w0237-unknown-time-token-warning) | `unknown-time-token` | fn / tile / reducer | stdlib |
 | [W0224](./errors.md#w0224-unknown-style-token-warning) | `unknown-style-token` | tile | style |
 | [W0226](./errors.md#w0226-required-radio-without-group-warning) | `required-radio-without-group` | tile | forms |
 | [E0301](./errors.md#e0301-missing-capability) | `missing-capability` | effect | stdlib |
