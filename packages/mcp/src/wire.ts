@@ -80,14 +80,15 @@ export function errText(e: unknown): ToolFailure {
       : e instanceof UnreadableLockFileError
         ? "lock-file"
         : "error";
-  const message = withinLimit(e instanceof Error ? e.message : String(e));
+  // Each line break takes four more characters in the JSON.
+  const message = withinLimit(e instanceof Error ? e.message : String(e), 4);
   return failed(JSON.stringify({ error: { kind, message } }, null, 2));
 }
 
-/** A message with a line for each of many errors, without those an answer has no room for. */
-function withinLimit(message: string): string {
+/** A text with a line for each of many errors, without those an answer has no room for. */
+export function withinLimit(message: string, gap = 1): string {
   const lines = message.split("\n");
-  const shown = fitting(lines, { gap: 4 });
+  const shown = fitting(lines, { gap });
   if (shown === lines.length) return message;
   const left = lines.length - shown;
   return [...lines.slice(0, shown), `left out: ${left} of ${lines.length} lines.`].join("\n");

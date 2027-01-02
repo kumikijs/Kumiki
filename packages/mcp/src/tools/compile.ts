@@ -197,9 +197,11 @@ export function registerCompileTools(tool: RegisterTool): void {
     },
     async (input) => {
       if (input.outDir !== undefined) return writeBuild({ ...input, outDir: input.outDir });
-      const needless = (["module", "minify", "bundle", "base"] as const).filter(
-        (option) => input[option] !== undefined,
-      );
+      // A client may spell out the defaults, which ask for nothing.
+      const needless = [
+        ...(["module", "minify", "bundle"] as const).filter((option) => input[option]),
+        ...(input.base && input.base !== "/" ? ["base"] : []),
+      ];
       if (needless.length > 0) {
         throw new Error(
           `\`${needless.join("`, `")}\` is for a build that is written: give an \`outDir\``,

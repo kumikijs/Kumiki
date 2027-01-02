@@ -36,7 +36,7 @@ import {
 } from "@kumikijs/cli";
 import { z } from "zod";
 import { absPath, byAuthor, editAuthor, programPath } from "../input.ts";
-import { ANSWER_LIMIT, errText, fitting, json, rowsAnswer, text } from "../wire.ts";
+import { ANSWER_LIMIT, errText, fitting, json, rowsAnswer, text, withinLimit } from "../wire.ts";
 import type { RegisterTool } from "./registrar.ts";
 
 /** What a place in a program opens with: its file, when the program has several. */
@@ -63,6 +63,12 @@ function notFound(name: string): Error {
 
 const SKIPPED_LINE_NOTE =
   ' When the op log\'s last line is torn and skipped, a second text item follows the answer, or the error: `warnings:` followed by a JSON list, `[{"kind": "malformed-jsonl", "message"}]`, whose message names the log and the line.';
+
+/** What `describe` says, without the errors an answer has no room for. */
+const bounded =
+  <T>(describe: (value: T) => string) =>
+  (value: T): string =>
+    withinLimit(describe(value));
 
 // A client does not read the server's stderr, so a torn op-log line the read skipped follows the
 // answer, or the error, as a second item. The first item is the same either way, so a client reading
@@ -245,7 +251,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
             ...byAuthor({ author }),
             ...(file === undefined ? {} : { file }),
           }),
-        describeEdit,
+        bounded(describeEdit),
       ),
   );
 
@@ -262,7 +268,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     async ({ path, name, body, author }) =>
       opLogAnswer(
         (options) => replaceDef(absPath(path), name, body, { ...options, ...byAuthor({ author }) }),
-        describeEdit,
+        bounded(describeEdit),
       ),
   );
 
@@ -294,7 +300,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
             ...options,
             ...byAuthor({ author }),
           }),
-        describeEdit,
+        bounded(describeEdit),
       ),
   );
 
@@ -310,7 +316,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
       opLogAnswer(
         (options) =>
           renameDef(absPath(path), name, newName, { ...options, ...byAuthor({ author }) }),
-        describeEdit,
+        bounded(describeEdit),
       ),
   );
 
@@ -337,7 +343,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     async ({ path, name, patch, author }) =>
       opLogAnswer(
         (options) => editDef(absPath(path), name, patch, { ...options, ...byAuthor({ author }) }),
-        describeEdit,
+        bounded(describeEdit),
       ),
   );
 
@@ -354,7 +360,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     async ({ path, ops, author }) =>
       opLogAnswer(
         (options) => patchApply(absPath(path), ops, { ...options, ...byAuthor({ author }) }),
-        describeBundle,
+        bounded(describeBundle),
       ),
   );
 
@@ -364,7 +370,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
       title: "Undo an edit",
       access: "changes",
       description:
-        "Undo one edit, or several as one write, by the ids that the editing tools return and `kumiki_history` lists. Every definition goes back to its text before the edit, wherever it stands by now. Refused, with nothing written, when a later edit changed what the edit wrote, or when the program would have new errors. Returns the id of the edit that undoes it, which can be undone too." +
+        "Undo one edit, or several as one write, by the ids that the editing tools return and `kumiki_history` lists. Every definition goes back to its text before the edit, wherever it stands by now. That undoes each later edit of the definition too, whose text stays in the log. Refused, with nothing written, when the definition is gone or the program would have new errors. Returns the id of the edit that undoes it, which can be undone too." +
         SKIPPED_LINE_NOTE,
       inputSchema: {
         path: programPath,
@@ -378,7 +384,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
       opLogAnswer(
         (options) =>
           patchRevertAll(absPath(path), [opId].flat(), { ...options, ...byAuthor({ author }) }),
-        describeRevert,
+        bounded(describeRevert),
       ),
   );
 
