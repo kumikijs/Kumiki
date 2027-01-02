@@ -16,7 +16,7 @@ An argument with `?` may be left out.
 |---|---|---|
 | `kumiki_check` | `source?: string, path?: string, capabilities?: string[], strictA11y?: bool, strictIcons?: bool, strictSelectorId?: bool` | The [diagnostics as JSON](../errors/diagnostics.md#json), or `ok` when there is none |
 | `kumiki_build` | `source?: string, path?: string, includeJs?: bool, capabilities?: string[]` | The size of the app, or its JavaScript with `includeJs` |
-| `kumiki_smoke` | `source?: string, path?: string, capabilities?: string[]` | The result of [`kumiki smoke`](../testing/smoke.md) |
+| `kumiki_smoke` | `source?: string, path?: string, paths?: string[], capabilities?: string[]` | The result of [`kumiki smoke`](../testing/smoke.md) |
 | `kumiki_run_scenario` | `scenario: object, source?: string, path?: string, capabilities?: string[]` | The result of each step of a [scenario](../testing/scenarios.md), with the `slot` definitions that changed and the effects that were emitted |
 | `kumiki_test` | `path: string, filter?: string, capabilities?: string[]` | The result of each [`test`](../testing/runner.md), as JSON |
 | `kumiki_fix` | `path: string, apply?: bool, only?: string, capabilities?: string[]` | The diagnostics and their [repairs](./fix.md). `only` is an error code |

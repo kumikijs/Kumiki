@@ -18,7 +18,7 @@ kumiki check app.kumiki
 | `dev` | `<file>` | `--port <n>` `--base <path>` `--episode-log <path>` `--strict-a11y` | 書きながら[ブラウザで表示する](../runtime/dev.md) |
 | `build` | `<file> <outdir>` | `--module` `--minify` `--bundle` `--base <path>` | [アプリのファイルを書き出す](../runtime/build.md) |
 | `test` | `<file> [filter]` | `--coverage` `--watch` | [`test` を実行する](../testing/runner.md) |
-| `smoke` | `<file>` | `--diagnostics-as-issues` | [すべてのコントロールを 1 回ずつ操作する](../testing/smoke.md) |
+| `smoke` | `<file>` | `--path <path>` `--diagnostics-as-issues` | [すべてのルートを開き、コントロールを 1 回ずつ操作する](../testing/smoke.md) |
 | `run` | `<file> <scenario>` | `--episode-log <path>` | [シナリオを実行する](../testing/scenarios.md) |
 | `replay` | `<file> [episode-id]` | `--from-log <path>` `--mock <spec>` `--until-step <n>` | [記録したエピソードをもう一度実行する](../runtime/episodes.md#replay) |
 | `list` | `<file> [layer]` | — | [定義の一覧を表示する](./editing.md#read) |
