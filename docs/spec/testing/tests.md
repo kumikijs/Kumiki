@@ -1,0 +1,121 @@
+# 8.1 The `test` Layer {#test}
+
+A `test` states what other definitions of the program are expected to do. [`kumiki test`](./runner.md) runs it. A build for production does not contain it.
+
+```kumiki fragment
+slot count : Int = 0
+
+tile AddBtn = button(text="+1")
+
+reducer add on=ui.click(AddBtn) do= count := count + 1
+
+test add-adds-one =
+    reducer-test add
+        given  = {slots: {count: 1}, event: {type: ui.click, target: AddBtn}}
+        expect = {slots: {count: 2}}
+```
+
+This one runs the `reducer` `add` with `count` at 1, and expects `count` to become 2.
+
+## 8.1.1 Syntax {#syntax}
+
+```ebnf
+test-def  ::= 'test' identifier '=' test-expr
+test-expr ::= reducer-test | property-test | tile-test | episode-test
+```
+
+There are four kinds of test.
+
+| Kind | What it checks |
+|---|---|
+| [`reducer-test`](./reducer-test.md) | the `slot` values that one `reducer` leaves and the effects it emits |
+| [`property-test`](./property-test.md) | that an expression is `true` for values made at random |
+| [`tile-test`](./tile-test.md) | the elements that a `tile` shows |
+| [`episode-test`](./episode-test.md) | that an operation recorded in a log gives the same result when it runs again |
+
+`given` states what the test starts from, and `expect` what it expects. Each kind takes the sections below.
+
+| Kind | Sections of `given` | Sections of `expect` |
+|---|---|---|
+| `reducer-test` | `slots` `event` `mocks` | `slots` `effects` `panic` |
+| `property-test` | `slots` `event` | no `expect`. The condition is written in `invariant` |
+| `tile-test` | `slots` `in` | no sections. A `tile` expression is written |
+| `episode-test` | no `given`. The log is named with `load` | `slots-equal` `no-panics` `no-errors` |
+
+- A name that is not in the table is [E0714](../errors/e07.md#e0714).
+- A section whose value is not of the form it takes, such as a `slots` that is not a record, is [E0713](../errors/e07.md#e0713).
+
+## 8.1.2 Values of `slot` {#slots}
+
+`slots` is a record of the names of `slot` definitions and their values.
+
+- In `given`, a `slot` that is not written holds its initial value. Nothing is carried over from another test.
+- In `expect`, a `slot` that is not written is not compared.
+- A value is an expression. It has to be of the type of the `slot` ([E0201](../errors/e02.md#e0201)). A `slot` that does not exist is [E0103](../errors/e01.md#e0103).
+- The [refinement](../language/types.md#refinement) of a `slot` is not checked for the values of a test.
+
+### The current route {#route}
+
+`slots` also takes `route`, the [current route](../routing/routes.md#route).
+
+- In `given`, write only the fields that are needed. The others hold those of `{path: "/", pattern: "/", params: {}, query: {}, hash: None}`.
+- In `expect`, write every field ([E0214](../errors/e02.md#e0214)).
+- The `$route` of a [route event](../routing/events.md) is the same value.
+
+```kumiki fragment
+slot title : Text = ""
+
+tile TitleBtn = button(text="Read the title")
+
+reducer read-title on=ui.click(TitleBtn) do= title := route.params.get-or("id", "none")
+
+test reads-the-id =
+    reducer-test read-title
+        given  = {slots: {route: {pattern: "/posts/:id", params: {"id": "7"}}}}
+        expect = {slots: {title: "7"}}
+```
+
+## 8.1.3 Events {#event}
+
+`event` states the event that the `reducer` takes. It may be left out for a `reducer` that does not read the values of the event.
+
+| Field | Value |
+|---|---|
+| `type` | The name of the event. It is written as in [`on=`](../language/reducers.md#triggers) without the parentheses: `ui.click`, `timer`, `save.ok`, `app.error` |
+| `target` | The `tile` for a `ui.*` event, and the `name=` of a timer |
+| any other | A value that the event carries (table below) |
+
+An event of a `tile` or of a route may name its target in `type`: `tile.mount(Card)`, `route.enter("/")`.
+
+| Event | Values that can be written |
+|---|---|
+| `ui.*` | The [values of the event](../stdlib/events.md#payload), such as `key: "Enter"`, and the data props of the element |
+| `name.ok` | `value`, the result, and `key`, the value that was passed to `emit` |
+| `name.err` | `error`, the error, and `key` |
+| `app.error` | The fields of [`PanicInfo`](../lifecycle/errors.md#app-error). Those left out are `""`, `None` or `"unknown"` |
+| `route.error` | The fields of [`RouteErrorInfo`](../lifecycle/errors.md#route-error). Those left out are filled in the same way |
+
+```kumiki fragment
+slot status : Text = ""
+
+effect save
+    cap         = storage.write
+    in          = Text
+    out         = Result(Unit, Text)
+    map-request = {key: "draft", value: $1}
+
+reducer failed on=save.err($error, _) do= status := "Could not save: " + $error
+
+test save-failed =
+    reducer-test failed
+        given  = {event: {type: save.err, error: "disk full"}}
+        expect = {slots: {status: "Could not save: disk full"}}
+```
+
+- A `type` or a `target` that does not match the `on=` of the `reducer` is [E0716](../errors/e07.md#e0716).
+- A value that the event does not carry is [E0108](../errors/e01.md#e0108), and a value of another type [E0201](../errors/e02.md#e0201).
+- For `name.ok` and `name.err`, a value that the `on=` of the `reducer` names is required ([E0214](../errors/e02.md#e0214)).
+
+## 8.1.4 Comparing Values {#compare}
+
+An expected value and an actual value are compared as [`==`](../language/expressions.md#operators) does, except that `NaN` equals `NaN`. A record matches only when every field matches.
