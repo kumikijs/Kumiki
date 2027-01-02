@@ -1,5 +1,4 @@
 import type { EpisodeLogger, PanicReport } from "../episode.ts";
-import type { KeyPress } from "../key-chord.ts";
 import type { StartFailure } from "../navigation.ts";
 import { ensureBaseSheet } from "./base-sheet.ts";
 import {
@@ -680,15 +679,15 @@ export function mountCore(
   const seams = app as MountedApp & { _holdLeave?: HoldLeave; _closeOnDispose?: CloseOnDispose };
   seams._views = views;
   seams._rerender = render;
-  seams._dispatch = (reducerName, el) => {
+  seams._dispatch = (reducerName, el, press) => {
     if (changingPage) return false;
     const r = app.reducers.find((x) => x.name === reducerName);
     if (!r) return false;
     const wantId = r.selector?.id;
     if (wantId != null && el.id !== wantId) return false;
     // A tile may run it on another event as well, which has no key.
-    const keys = r.event.kind === "ui" && "code" in el ? r.event.keys : undefined;
-    if (keys && !options.takesKey?.(keys, el as KeyPress)) return false;
+    const keys = press && r.event.kind === "ui" ? r.event.keys : undefined;
+    if (press && keys && !options.takesKey?.(keys, press)) return false;
     applyReducer(r, { $el: el, $event: el });
     return keys !== undefined;
   };

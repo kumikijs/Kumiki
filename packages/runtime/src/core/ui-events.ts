@@ -73,9 +73,11 @@ function installUiEventListeners(el: HTMLElement): void {
   UI_HANDLER_LISTENING.add(el);
   el.addEventListener("keydown", (e) => {
     const state = UI_HANDLER_STATE.get(el);
-    if (!state?.onKeyDown || isForInputMethod(e)) return;
-    const payload = { ...(state.el ?? {}), ...pressed(e) };
-    const isTaken = state.onKeyDown(eventPayload(payload, el, e.target as Element));
+    // A browser that fills in a field sends it a `keydown` of no key.
+    if (!state?.onKeyDown || !("getModifierState" in e) || isForInputMethod(e)) return;
+    const press = pressed(e);
+    const payload = { ...(state.el ?? {}), ...press };
+    const isTaken = state.onKeyDown(eventPayload(payload, el, e.target as Element), press);
     if (isTaken === true) e.preventDefault();
   });
   el.addEventListener("mouseenter", () => {

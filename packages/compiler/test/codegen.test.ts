@@ -17,7 +17,7 @@ describe("codegen", () => {
     expect(js).toContain('"count":');
     expect(js).toContain("_reducers");
     expect(js).toContain('_h("inc")');
-    expect(js).toContain("App._dispatch(n, el)");
+    expect(js).toContain("App._dispatch(n, el, press)");
     expect(js).toContain("globalThis.__kumikiApp = App;");
   });
 

@@ -17,10 +17,10 @@ export type SsrSnapshot = Record<string, unknown>;
 export type RefinementCheck = (v: unknown) => boolean;
 
 /**
- * Runs the reducers of an event with what it hands them. `true` of a key that one of them takes,
- * which then does not do what the browser does with it.
+ * Runs the reducers of an event with what it hands them, and with the key pressed where it is that
+ * event. `true` of a key that one of them takes, which then does not do what the browser does with it.
  */
-export type EventHandler = (el: Record<string, unknown>) => unknown;
+export type EventHandler = (el: Record<string, unknown>, press?: KeyPress) => unknown;
 
 export type TileNode = (
   | { kind: "page" | "column" | "row" | "card" | "box"; children: TileNode[]; props?: TileProps }
@@ -911,8 +911,8 @@ export type AppView = {
 };
 
 export type MountedApp = AppShape & {
-  /** Answers whether the reducer took the key that `el` has, as one of those it names. */
-  _dispatch: (name: string, el: Record<string, unknown>) => boolean;
+  /** Answers whether the reducer took the key of `press`, as one of those it names. */
+  _dispatch: (name: string, el: Record<string, unknown>, press?: KeyPress) => boolean;
   /**
    * Write `value`, the whole slot, to slot `name` when its refinement takes it, and say whether it
    * did. A bound control passes `from`: itself, and what it wrote at `at`, which journals the write

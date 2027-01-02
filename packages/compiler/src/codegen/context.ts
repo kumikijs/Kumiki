@@ -337,7 +337,7 @@ export const HANDLER_MEMO_PREAMBLE = [
   '  const key = names.join("|");',
   "  let fn = _handlerCache.get(key);",
   "  if (fn === undefined) {",
-  "    fn = (el) => names.reduce((taken, n) => App._dispatch(n, el) || taken, false);",
+  "    fn = (el, press) => names.reduce((taken, n) => App._dispatch(n, el, press) || taken, false);",
   "    _handlerCache.set(key, fn);",
   "  }",
   "  return fn;",

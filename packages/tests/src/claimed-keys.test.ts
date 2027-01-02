@@ -26,6 +26,29 @@ describe("a key that a trigger names", () => {
     );
   });
 
+  it("is not asked for by another event of the tile, whatever data the tile has", async () => {
+    const app = await loadSource(
+      withApp(`slot chosen : Text = ""
+reducer pick on=ui.key(Country, "Enter") do= chosen := chosen + $el.code
+tile Country = button(text="Japan", onClick=pick) {code: "JP"}
+tile App = column(Country, text(chosen))`),
+    );
+    const report = await withRoot((root) =>
+      runScenario(app, root, {
+        steps: [
+          { do: { click: "button" }, expect: { domIncludes: "JP" } },
+          { do: { key: "button", value: "Escape" }, expect: { domExcludes: "Escape" } },
+          { do: { key: "button", value: "Enter" }, expect: { domIncludes: "JPEnter" } },
+          {
+            do: { dispatch: "pick", payload: { code: "FR" } },
+            expect: { domIncludes: "JPEnterFR" },
+          },
+        ],
+      }),
+    );
+    expect(report.ok, failureDetail(report)).toBe(true);
+  });
+
   it("is pressed by smoke in a control that hears it, once", async () => {
     const app = await loadSource(
       withApp(`slot rows : List(Text) = []
