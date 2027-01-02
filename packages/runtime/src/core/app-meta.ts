@@ -13,6 +13,6 @@ export function applyAppMeta({ meta }: AppShape): void {
   }
   // The language and the direction of a page that has them are its host's to say.
   const page = document.documentElement;
-  page.lang ||= meta.lang ?? "";
-  page.dir ||= meta.dir ?? "";
+  if (meta.lang) page.lang ||= meta.lang;
+  if (meta.dir) page.dir ||= meta.dir;
 }
