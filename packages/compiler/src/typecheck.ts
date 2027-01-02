@@ -314,7 +314,7 @@ function checkAll(
   const themes = program.defs.filter((d) => d.kind === "ThemeDef");
   const unbased = errors.length;
   checkThemeBases(themes, errors);
-  if (errors.length === unbased) checkSwitchedThemes(themes, sym.app, errors);
+  if (errors.length === unbased) checkSwitchedThemes(program, sym.app, errors);
   checkWrittenNames(program, errors);
 
   return errors
