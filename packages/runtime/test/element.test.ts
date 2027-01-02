@@ -188,6 +188,50 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     expect(details).toEqual([{ n: 0 }]);
   });
 
+  it("gives the event of a capability the name that events maps it to", async () => {
+    const tag = freshTag();
+    const app = makeApp();
+    defineKumikiElement(tag, app, { events: { [CAP]: "track" } });
+    const el = document.createElement(tag);
+    host.appendChild(el);
+    const heard: string[] = [];
+    for (const name of [CAP, "track"]) {
+      el.addEventListener(name, (e) => heard.push(`${name} ${(e as CustomEvent).detail.n}`));
+    }
+    fire(app, "fire");
+    await tick(0);
+    expect(heard).toEqual(["track 0"]);
+  });
+
+  it.each<[string, Parameters<typeof defineKumikiElement>[2], string]>([
+    [
+      "a capability that the app lacks",
+      { events: ["cart.pay"] },
+      `no capability "cart.pay", so nothing fires "cart.pay" (its capabilities: ${CAP})`,
+    ],
+    [
+      "a name of two events",
+      { events: { [CAP]: "change" }, slotEvents: { count: "change" } },
+      '"change" is the name of more than one of its events',
+    ],
+    [
+      "the event of a slot that it lacks",
+      { slotEvents: { conut: "change" } },
+      'no slot named "conut", so nothing fires "change" (its slots: count, name)',
+    ],
+    [
+      "the attribute of a slot that it lacks",
+      { attributeSlots: { "data-x": { slot: "conut" } } },
+      'no slot named "conut", so "data-x" writes nothing',
+    ],
+  ])("says as it is defined that it is given %s", (_, options, problem) => {
+    const warnings = captureConsole("warn");
+    const tag = freshTag();
+    defineKumikiElement(tag, makeApp, options);
+    expect(warnings).toEqual([expect.stringContaining(problem)]);
+    expect(warnings).toEqual([expect.stringContaining(`<${tag}>`)]);
+  });
+
   it("lets a host provider override the events passthrough for the same cap", async () => {
     const tag = freshTag();
     const app = makeApp();
@@ -473,6 +517,7 @@ describe("a write to a name the app declares no slot for", () => {
   it.each(
     entries.flatMap(([entry, how]) => names.map((name) => [entry, name, how] as const)),
   )("%s refuses %j, leaves the table as it was, and warns with the name", (_, name, how) => {
+    const warnings = captureConsole("warn");
     const tag = freshTag();
     const app = makeApp();
     defineKumikiElement(tag, app, how.options(name));
@@ -480,7 +525,6 @@ describe("a write to a name the app declares no slot for", () => {
     host.appendChild(el);
     const live = app.live as Record<string, unknown>;
     const before = { ...live };
-    const warnings = captureConsole("warn");
     how.write(el, name);
     expect(Object.getPrototypeOf(live)).toBe(Object.prototype);
     expect(Object.getOwnPropertyNames(live)).toEqual(Object.keys(before));

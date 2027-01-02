@@ -33,6 +33,11 @@ export type Decoders = {
    * growing generic, which it does not check, are handed on as they came.
    */
   decoderOf(t: TypeExpr): string | undefined;
+  /**
+   * What reads a `t` as `decoderOf(t)` does, and leaves out the predicates of `t`: a slot, which
+   * takes its declared default whatever they say, asks those itself.
+   */
+  readerOf(t: TypeExpr): string | undefined;
 };
 
 const expected = (t: TypeExpr): string => `expected ${typeToString(t)}`;
@@ -563,27 +568,31 @@ export function decoders(
       `(read, predicates, v) => { const x = read ? read(v) : v; if (x instanceof ${no()}) return { kind: "err", value: { kind: x.kind, args: x.args, path: x.path } }; const f = predicates?.(x); return f ? { kind: "err", value: f } : { kind: "ok", value: x }; }`,
     ));
 
-  const lowered = new Map<string, string | undefined>();
+  const memo = new Map<string, string | undefined>();
+  const once = (key: string, lower: () => string | undefined): string | undefined => {
+    if (!memo.has(key)) memo.set(key, lower());
+    return memo.get(key);
+  };
+
+  /** What answers the `t` that `v` is, as the first of its `predicates` that fails or as it is. */
+  const answering = (t: TypeExpr, predicates: string | undefined): string | undefined => {
+    const key = typeKey(t);
+    const shape = once(`shape ${key}`, () =>
+      // A `Time` that is the whole value is read from text too, as one at any other position is.
+      isTime(t)
+        ? declare(`(v) => ${time()}(v, ${JSON.stringify(expected(t))})`)
+        : held(t, growthCuts(t, env)),
+    );
+    if (!shape && !predicates) return undefined;
+    return once(`${predicates ?? ""} ${key}`, () =>
+      declare(`(v) => ${answered()}(${shape ?? "undefined"}, ${predicates ?? "undefined"}, v)`),
+    );
+  };
 
   return {
     decls,
-    decoderOf: (t) => {
-      const key = typeKey(t);
-      if (lowered.has(key)) return lowered.get(key);
-      // A `Time` that is the whole value is read from text too, as one at any other position is.
-      const shape = isTime(t)
-        ? declare(`(v) => ${time()}(v, ${JSON.stringify(expected(t))})`)
-        : held(t, growthCuts(t, env));
-      const predicates = refinements.explainerOf(t);
-      const name =
-        shape || predicates
-          ? declare(
-              `(v) => ${answered()}(${shape ?? "undefined"}, ${predicates ?? "undefined"}, v)`,
-            )
-          : undefined;
-      lowered.set(key, name);
-      return name;
-    },
+    decoderOf: (t) => answering(t, refinements.explainerOf(t)),
+    readerOf: (t) => answering(t, undefined),
   };
 }
 

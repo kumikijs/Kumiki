@@ -1,6 +1,8 @@
 import {
   type AppRuntime,
   type AppShape,
+  type CoreHandle,
+  type CoreMountOptions,
   type MountHandle,
   type MountOptions,
   mountCore as mountParts,
@@ -18,8 +20,9 @@ import {
 } from "./effects-storage.ts";
 import { defineElement, type KumikiElementOptions } from "./element.ts";
 import { coreParts, fullRuntime } from "./full-runtime.ts";
+import { mountForHost } from "./host-slots.ts";
 import { httpStream } from "./http-stream.ts";
-import { hydratedWith, mountWith, type Rendered } from "./mount-with.ts";
+import { hydratedWith, type Rendered } from "./mount-with.ts";
 
 export { installAnnouncer } from "./announcer.ts";
 export { type AppPage, appPages } from "./app-pages.ts";
@@ -267,8 +270,8 @@ export { textPatchers, textTiles } from "./tiles-text.ts";
 export function mountCore(
   app: AppShape,
   target: HTMLElement,
-  options: MountOptions = {},
-): MountHandle {
+  options: CoreMountOptions = {},
+): CoreHandle {
   return mountParts(app, target, { ...options, ...coreParts });
 }
 
@@ -287,7 +290,7 @@ function runtimeOf(app: AppShape): AppRuntime {
 }
 
 export function mount(app: AppShape, target: HTMLElement, options: MountOptions = {}): MountHandle {
-  return mountWith(runtimeOf(app), app, target, options);
+  return mountForHost(runtimeOf(app), app, target, options);
 }
 
 export function hydrate(

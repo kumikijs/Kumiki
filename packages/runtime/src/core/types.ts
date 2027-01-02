@@ -790,13 +790,15 @@ export type CoreParts = {
 export type AppRuntime = Partial<CoreParts> &
   Pick<MountOptions, "routing" | "builtins"> &
   Required<Pick<MountOptions, "tiles" | "tilePatchers">> & {
-    mountCore: (app: AppShape, target: HTMLElement, options?: CoreMountOptions) => MountHandle;
+    mountCore: (app: AppShape, target: HTMLElement, options?: CoreMountOptions) => CoreHandle;
   };
 
 /** Options accepted by the core, which `mount` fills in from the runtime it mounts an app with. */
-export type CoreMountOptions = MountOptions & {
+export type CoreMountOptions = Omit<MountOptions, "slots" | "onSlots"> & {
   /** Told of each tile a render draws, before it is drawn. */
   onTile?: (node: TileNode) => void;
+  /** Told of each time the page has been drawn for what the slots hold. */
+  rendered?: () => void;
 };
 
 /**
@@ -806,6 +808,16 @@ export type CoreMountOptions = MountOptions & {
 export type MountOptions = Partial<CoreParts> & {
   /** Host implementations for custom capabilities, keyed by capability name. */
   providers?: Record<string, CapabilityProvider>;
+  /**
+   * What slots start with in place of their declared defaults, by name. An app that runs already is
+   * written them, as by {@link MountHandle.setSlots}.
+   */
+  slots?: Readonly<Record<string, unknown>>;
+  /**
+   * Called with the value of a slot each time the app has changed it, by the name of the slot. What
+   * the host writes itself is not told.
+   */
+  onSlots?: Readonly<Record<string, (value: unknown) => void>>;
   /**
    * Whether the page is the app's: its title and the rest of what its `<head>` says, its language,
    * and the background and the font of its `<body>`. An app without it changes nothing outside the
@@ -1053,13 +1065,14 @@ export type MountedApp = AppShape & {
   /**
    * Write `value`, the whole slot, to slot `name` when its refinement takes it, and say whether it
    * did. A bound control passes `from`: itself, and what it wrote at `at`, which journals the write
-   * ({@link EpisodeLogger.recordBind}).
+   * ({@link EpisodeLogger.recordBind}). With `more` to come, the page is left to the last one.
    */
   _setSlot: (
     name: string,
     value: unknown,
     at?: readonly BindSegment[],
     from?: { control: HTMLElement; written: unknown },
+    more?: boolean,
   ) => boolean;
   _navigate: (path: string, replace?: boolean) => void;
   /** Whether the app is mounted without the router, so that `_navigate` leads nowhere. */
@@ -1096,7 +1109,21 @@ export type BindReader = {
 };
 
 /** What a mount (or an additional view of one) gives its caller back. */
-export type MountHandle = {
+export type CoreHandle = {
   dispose: () => void;
   episodes: () => ReturnType<EpisodeLogger["list"]>;
+};
+
+/** What a host has of a program it mounted. */
+export type MountHandle = CoreHandle & {
+  /**
+   * Writes `value` to the slot `name`, and says whether it was: not for a name the app declares no
+   * slot for, a value the slot's type or its refinement does not take, or an app that has stopped.
+   */
+  setSlot: (name: string, value: unknown) => boolean;
+  /** {@link setSlot} for each of `values`, in one drawing of the page. Says whether all were written. */
+  setSlots: (values: Readonly<Record<string, unknown>>) => boolean;
+  getSlot: (name: string) => unknown;
+  /** What every slot holds now. */
+  readonly slots: Record<string, unknown>;
 };

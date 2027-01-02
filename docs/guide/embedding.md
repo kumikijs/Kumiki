@@ -37,6 +37,20 @@ const { dispose } = mount(createApp(), document.querySelector<HTMLElement>("#cou
 - `router: "memory"` runs the app without touching the address bar, the title or the `<body>` of the page.
 - `dispose()` stops the app. Call it when the page takes the element away.
 
+The page gives the app data, and hears of it, through the app's slots:
+
+```ts
+const counter = mount(createApp(), target, {
+  router: "memory",
+  slots: { count: 3 },
+  onSlots: { count: (value) => console.log("the app changed count to", value) },
+});
+
+counter.setSlots({ count: 10 });
+```
+
+See [Data Between the Page and the App](../spec/runtime/embedding.md#slots).
+
 [The Vite plugin](../spec/runtime/vite.md) lists the plugin's options, and how to give a `.kumiki` import its types.
 
 ## In Next.js
@@ -109,4 +123,22 @@ kumiki build widgets/counter.kumiki public/counter --module --bundle
 
 ## As a custom element
 
-`defineKumikiElement` registers the app as a tag. It mounts the app where the tag is, turns attributes into slots, and disposes the app with the element. See [Custom elements](../spec/runtime/embedding.md#element).
+`defineKumikiElement` registers the app as a tag. It mounts the app where the tag is, turns attributes into slots, fires an event when a slot changes, and disposes the app with the element.
+
+```ts
+import { defineKumikiElement } from "@kumikijs/runtime";
+import { createApp } from "./widgets/counter.kumiki";
+
+defineKumikiElement("my-counter", createApp, {
+  attributeSlots: { value: { slot: "count" } },
+  slotEvents: { count: "count-change" },
+});
+```
+
+In the template of a Vue component, it is then a field like any other:
+
+```html
+<my-counter :value="count" @count-change="count = $event.detail" />
+```
+
+[Custom elements](../spec/runtime/embedding.md#element) shows the same in React, Svelte and plain HTML.

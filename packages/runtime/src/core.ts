@@ -142,6 +142,8 @@ export {
   type CapabilityRegistry,
   type CaughtPanic,
   type CloseOnDispose,
+  type CoreHandle,
+  type CoreMountOptions,
   type CoreParts,
   type DiagnosticSite,
   type Drawn,

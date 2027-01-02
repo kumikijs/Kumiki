@@ -1,6 +1,8 @@
 import {
   type AppRuntime,
   type AppShape,
+  type CoreHandle,
+  type CoreMountOptions,
   catchUp,
   configuresApp,
   isAway,
@@ -12,7 +14,7 @@ import type { Episode } from "./episode.ts";
 import { tellLostFocus, tellMissingParts } from "./missing-parts.ts";
 import type { RenderToStringResult } from "./ssr.ts";
 
-/** What {@link mountWith} is once it has a runtime for the app: the `mount` a host calls. */
+/** The `mount` a host calls. */
 export type Mount = (app: AppShape, target: HTMLElement, options?: MountOptions) => MountHandle;
 
 /** What {@link hydratedWith} reads of a server's render. */
@@ -23,8 +25,8 @@ export function mountWith(
   runtime: AppRuntime,
   app: AppShape,
   target: HTMLElement,
-  options: MountOptions,
-): MountHandle {
+  options: CoreMountOptions,
+): CoreHandle {
   const { mountCore, tiles, tilePatchers, builtins = [], ...parts } = runtime;
   const given = { ...options, ...parts };
   // What only the mount that starts an app can say has it started, where nothing in the page shows it.

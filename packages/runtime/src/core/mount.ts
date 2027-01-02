@@ -45,12 +45,11 @@ import {
   type AppShape,
   type AppView,
   type CloseOnDispose,
+  type CoreHandle,
   type CoreMountOptions,
   type Fields,
   type HoldLeave,
   type MountedApp,
-  type MountHandle,
-  type MountOptions,
   type NavContext,
   type ParsedRoute,
   type PassFocus,
@@ -65,7 +64,7 @@ const MAX_PAINTS_IN_A_ROW = 20;
 
 const mountedShapes = new WeakMap<
   AppShape,
-  { attach: (target: HTMLElement, served: boolean) => MountHandle }
+  { attach: (target: HTMLElement, served: boolean) => CoreHandle }
 >();
 
 const VIEW_REFUSED = [
@@ -101,14 +100,14 @@ function optionGiven(value: unknown): boolean {
   return true;
 }
 
-const given = (options: MountOptions, names: ReadonlyArray<keyof MountOptions>): string[] =>
+const given = (options: CoreMountOptions, names: ReadonlyArray<keyof CoreMountOptions>): string[] =>
   names.filter((name) => optionGiven(options[name]));
 
 /** Whether `options` say how the app itself runs, which only the mount that starts it can. */
-export const configuresApp = (options: MountOptions): boolean =>
+export const configuresApp = (options: CoreMountOptions): boolean =>
   given(options, [...VIEW_REFUSED, ...VIEW_IGNORED]).length > 0;
 
-function rejectViewOptions(options: MountOptions): void {
+function rejectViewOptions(options: CoreMountOptions): void {
   const refused = given(options, VIEW_REFUSED);
   if (refused.length > 0) {
     throw new Error(
@@ -131,8 +130,8 @@ function rejectViewOptions(options: MountOptions): void {
 function mountUnstartable(
   target: HTMLElement,
   unbuilt: readonly [string, SlotMeta][],
-  options: MountOptions,
-): MountHandle {
+  options: CoreMountOptions,
+): CoreHandle {
   const logger = options.episodeLogger;
   for (const [name, meta] of unbuilt) {
     const location = slotLocation(name);
@@ -162,7 +161,7 @@ export function mountCore(
   app: AppShape,
   target: HTMLElement,
   options: CoreMountOptions = {},
-): MountHandle {
+): CoreHandle {
   const running = mountedShapes.get(app);
   if (running) {
     rejectViewOptions(options);
@@ -274,7 +273,7 @@ export function mountCore(
   const oweFocus = (passes: readonly PassResult[]): void =>
     autoFocus?.owe(passes.flatMap(({ focus }) => focus ?? []));
   const asRun = autoFocus?.asRun ?? ((body: () => void): void => body());
-  const attach = (into: HTMLElement, served: boolean): MountHandle => {
+  const attach = (into: HTMLElement, served: boolean): CoreHandle => {
     const view = newView(into, served, treeOf(into));
     const handEntries = served ? options.keepEntries?.(app, into) : undefined;
     views.push(view);
@@ -363,6 +362,7 @@ export function mountCore(
     }
     autoFocus?.settle();
     for (const left of lefts) left?.();
+    options.rendered?.();
   };
   const placeRoot = (view: MountView, dom: HTMLElement): void => {
     if (view.root) view.target.replaceChild(dom, view.root);
@@ -701,7 +701,7 @@ export function mountCore(
     const syntheticRoute: ParsedRoute = { ...emptyRoute(), path: to, pattern: to, params: args };
     applyReducer(r, { $route: syntheticRoute });
   };
-  seams._setSlot = (name, value, at, from) => {
+  seams._setSlot = (name, value, at, from, more) => {
     if (!slotWriteAccepted(app.slots, name, value, at)) return false;
     const meta = app.slots[name];
     const before = slotValues[name];
@@ -717,7 +717,7 @@ export function mountCore(
       }
     } finally {
       // The page being drawn may write a slot each time it is, as a listener of the host's does.
-      if (!painting || !Object.is(before, value)) render();
+      if (!more && (!painting || !Object.is(before, value))) render();
     }
     return true;
   };

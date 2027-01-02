@@ -94,7 +94,8 @@ import { defineKumikiElement } from "@kumikijs/runtime";
 import { createApp } from "./widgets/counter.kumiki";
 
 defineKumikiElement("cart-counter", createApp, {
-  attributeSlots: { "data-count": { slot: "count", parse: Number } },
+  attributeSlots: { "data-count": { slot: "count" } },
+  slotEvents: { count: "count-change" },
   router: "memory",
   shadow: true,
 });
@@ -106,11 +107,15 @@ defineKumikiElement("cart-counter", createApp, {
 
 - Pass `createApp`, the factory, so each element has its own state. The default export makes
   every element of the tag a view of one app.
-- `attributeSlots` writes an attribute into a slot, on connect and on each change. From script,
-  `el.setSlot("count", 5)` writes one and `el.getSlot("count")` reads one. A value the slot's
-  refinement refuses (`where between(0, 99)`), other than its declared default, is not written, and
-  `setSlot` answers `false`; a slot of a plain type (`Int`, `Text`) takes any value, so check it
-  in the host, `NaN` from `parse` too.
+- `attributeSlots` writes an attribute into a slot, on connect and on each change, as the slot's
+  type: `"7"` is `7` to an `Int`, an empty one is `true` to a `Bool`, and anything larger is JSON.
+  `parse` converts the text another way. A removed attribute puts the slot's initial value back.
+- `slotEvents` has the element fire a `CustomEvent` each time the app changes a slot, with the value
+  as its `detail`. With the attribute of the same slot, the element is a controlled field. In Vue it
+  is `@count-change="count = $event.detail"`, and in React 19 and Svelte 5
+  `oncount-change={(e) => setCount(e.detail)}`. Name no event after one the browser has, such as
+  `change`: those of the controls in the app reach the element too.
+- From script, the element has the `setSlot`, `setSlots`, `getSlot` and `slots` of a handle, below.
 - `shadow: true` renders into a shadow root, so the host page's CSS and the app's do not reach each
   other. Without it the app renders into the element's own children and the page's CSS applies.
 - An app beside other content leaves that content alone: the runtime's reset is for the app's tiles.
@@ -123,8 +128,23 @@ defineKumikiElement("cart-counter", createApp, {
 
 ## The app and the host talking
 
-- **Host to app**: `attributeSlots` and `setSlot`, above.
-- **App to host**: an effect on a capability the host implements, given as `providers` in
+- **Data, both ways**: `slots` and `onSlots` in `mount`'s options, and `setSlots` on the handle it
+  returns. No capability is needed for it.
+
+  ```ts
+  const handle = mount(createApp(), target, {
+    router: "memory",
+    slots: { count: 3 },
+    onSlots: { count: (value) => setCount(value as number) },
+  });
+  handle.setSlots({ count: 10 });
+  ```
+
+  The app starts from `slots`, before its `init`. `onSlots` hears what the app changes and not what
+  the host writes. A value is read by the slot's type: an `Option` takes `null` or the value itself,
+  a union its name. One of another type, one that the refinement refuses and one for a name that is
+  no slot are not written: the console says why, and `setSlot` and `setSlots` answer `false`.
+- **What the host does for the app**: an effect on a capability the host implements, given as `providers` in
   `mount`'s options or in `defineKumikiElement`'s. Where `kumiki build` makes the page, there is no
   host to write: the same object is the default export of `kumiki.providers.ts` beside the program,
   which `build`, `dev` and `smoke` read (`kumiki spec stdlib/capabilities#providers-file`).
@@ -144,7 +164,7 @@ defineKumikiElement("cart-counter", createApp, {
   another type is an err that names the place. `kumiki({ types: true })` in the Vite
   configuration writes `app.kumiki.gen.ts` beside the program, and its `KumikiProviders` types
   these providers by the program's effects. On an element,
-  `events: ["telemetry.track"]` dispatches a DOM `CustomEvent` of that name instead, with the
+  `events: {"telemetry.track": "track"}` fires a `CustomEvent` of the name `track` instead, with the
   effect's input as its `detail`, and the effect is ok. The capability is registered in
   `kumiki.caps.json` first: `kumiki spec stdlib/capabilities` and `kumiki spec runtime/embedding`.
   What the host hears of by itself reaches the app through a provider that answers many times: the

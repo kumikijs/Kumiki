@@ -44,6 +44,7 @@ import {
   withheldEpisode,
 } from "./episode.ts";
 import { headTags } from "./head-html.ts";
+import { startFrom } from "./host-slots.ts";
 import { relateFields } from "./relate-fields.ts";
 import { reducersOnRoute } from "./route-events.ts";
 import { basePath, isOnePage, outsideBase, pathBelow, resolveTarget } from "./route-target.ts";
@@ -77,6 +78,8 @@ export type RenderToStringOptions = {
   origin?: string;
   /** Host capability providers — same shape as `MountOptions.providers`. */
   providers?: Record<string, CapabilityProvider>;
+  /** What slots start with in place of their declared defaults, as `MountOptions.slots`. */
+  slots?: Readonly<Record<string, unknown>>;
   /**
    * Handed each episode of the render whole, with what each effect was given and answered, for a
    * log the server keeps: `kumiki replay` runs it again. It is not for the page, whose `snapshot`
@@ -183,6 +186,7 @@ export async function renderToString(
   if (!app.live) app.live = {};
   const live = app.live;
   seedInitialValues(live, app.slots);
+  startFrom(app, options.slots ?? {});
 
   // Without the routing module, a path names the pattern it is, as the URL parser writes it.
   const declared = (path: string) =>

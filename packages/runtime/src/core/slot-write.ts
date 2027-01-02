@@ -27,6 +27,11 @@ export type SlotMeta = {
    * key starts the slot at its initial value.
    */
   typeKey?: string;
+  /**
+   * Reads a value that the host gives as one of the slot's type, compiled in for an app that a host
+   * mounts: the value built anew, or the first position that is no such value.
+   */
+  read?: (v: unknown) => { kind: "ok"; value: unknown } | { kind: "err"; value: RefinementFailure };
   /** Refinement predicate name + args — drives the `error` tile's message. */
   refineKind?: string;
   refineArgs?: (number | string)[];
