@@ -169,3 +169,21 @@ reducer cut on=ui.click(CutBtn) do= title.length := 3
 ```
 
 **Fix**: Write one of the [places that can be assigned](../language/reducers.md#assignment), and compute the new value on the right: `title := title.slice(0, 3)`. For a `Set`, write `tags := tags.add("new")`.
+
+## W0239 `misleading-layout` {#w0239}
+
+A statement starts on a line at or left of the `if`, `for` or `match` above it, but is still part of it. The body above has no `{ }`, so it takes the lines after it too. An `else` laid out for an outer `if` is taken the same way.
+
+```kumiki invalid W0239
+slot count : Int  = 5
+slot saved : Bool = false
+
+tile SaveBtn = button(text="Save")
+
+reducer save
+    on=ui.click(SaveBtn)
+    do= if count > 100 then count := 0
+        saved := true
+```
+
+**Fix**: Put the body in [`{ }`](../language/reducers.md#statements). [`kumiki fix app.kumiki W0239`](../tools/fix.md#codes) writes them. To keep the statement in the body, indent it deeper than the `if`.

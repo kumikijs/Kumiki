@@ -213,6 +213,7 @@ Some codes have further fields with the names or the positions in the message. `
 | [W0236](./effects.md#w0236) | `unchecked-answer` | `effect` and Capabilities |
 | [W0237](./expressions.md#w0237) | `unknown-time-token` | Names and Expressions |
 | [W0238](./tiles.md#w0238) | `unguarded-get` | `tile` |
+| [W0239](./reducers.md#w0239) | `misleading-layout` | `slot` and `reducer` |
 
 <!-- codes:end -->
 

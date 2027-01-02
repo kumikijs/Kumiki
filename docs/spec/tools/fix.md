@@ -37,6 +37,7 @@ A repair that would add an error is not written. A warning is repaired only when
 | E0208 E0209 W0219 | Puts an inner `match` in `( )` or `{ }`, so that the branch belongs to the outer one |
 | W0232 | Adds a branch `-> ()` for each value left out, unless they are more than 8 |
 | W0236 | Adds `decode: Decoder.Json(T)` to the request |
+| W0239 | Puts a body in `{ }`, so that the statement laid out after it is not part of it |
 
 Each code is defined in [Error Codes](../errors/diagnostics.md#codes).
 

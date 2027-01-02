@@ -156,7 +156,7 @@ reducer add
         }
 ```
 
-Without the `{ }`, a branch takes every statement up to the next `else`, the next `|`, the `}` around it, or the end of the reducer.
+Without the `{ }`, a branch takes every statement up to the next `else`, the next `|`, the `}` around it, or the end of the reducer, however the lines are indented. [W0239](../errors/reducers.md#w0239) warns where the indentation shows another meaning.
 
 ## 1.6.5 Assignment {#assignment}
 

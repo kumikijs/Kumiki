@@ -37,6 +37,7 @@ error E0103 undef-ref at 3:29: Reference to undefined name "tods"
 | E0208 E0209 W0219 | 内側の `match` を `( )` か `{ }` で囲み、分岐を外側の `match` のものにする |
 | W0232 | 足りない値ごとに、分岐 `-> ()` を追加する。9 つ以上あるときは直さない |
 | W0236 | リクエストに `decode: Decoder.Json(T)` を追加する |
+| W0239 | 本体を `{ }` で囲み、その後に置いた文が本体に入らないようにする |
 
 コードの意味は、[エラーコード](../errors/diagnostics.md#codes)で定義しています。
 
