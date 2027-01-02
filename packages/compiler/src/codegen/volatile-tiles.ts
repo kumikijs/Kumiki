@@ -1,11 +1,7 @@
-import type { Expr, ReducerDef, Statement, TileExpr } from "../ast.ts";
-import { assertNever, isTileExpr, writtenProp } from "../ast.ts";
+import type { Expr, TileExpr } from "../ast.ts";
+import { isTileExpr, writtenProp } from "../ast.ts";
 import { contentArg } from "../builtins.ts";
-import { handedOver } from "../handed-over.ts";
-import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
 import { namesAny, takesVolatile } from "../takes-volatile.ts";
-import { walkExpr } from "../typecheck/expr-walk.ts";
-import { patternBinds } from "../typecheck/nested-scopes.ts";
 import type { EvalCtx, GenCtx } from "./context.ts";
 
 /** The controls a text is typed into or chosen from. */
