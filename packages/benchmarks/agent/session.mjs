@@ -20,7 +20,9 @@ const SANDBOX_FAILED = 97;
 /**
  * An empty workspace whose commands find the packages installed in `toolchain`, a directory with a
  * `node_modules`. `run` runs a command there with any directory as /tools, and `execute` runs one
- * the agent asked for, for at most `seconds`, and gives what the agent gets to see.
+ * the agent asked for, for at most `seconds`, and gives what the agent gets to see. `read` gives
+ * the text of a file the agent may have left, or null: read from the host, a link the agent made
+ * would lead to the host's files.
  */
 export function openWorkspace(name, toolchain, seconds = COMMAND_SECONDS) {
   const dir = mkdtempSync(join(tmpdir(), `${name}-`));
@@ -54,10 +56,14 @@ export function openWorkspace(name, toolchain, seconds = COMMAND_SECONDS) {
     if (status === 124 || signal) return `${shown}\n[stopped after ${seconds} seconds]`;
     return status === 0 ? shown || "(no output)" : `${shown}\n[exit code ${status}]`;
   };
+  const read = (file) => {
+    const { status, stdout } = run(toolchain, seconds, `cat "/work/${file}"`);
+    return status === 0 ? stdout : null;
+  };
   // A host that cannot open the sandbox is found out here, not by an agent that pays to ask.
   const { status, stderr } = run(toolchain, seconds, "true");
   if (status !== 0) throw new Error(`the sandbox runs nothing (${status}):\n${stderr}`);
-  return { dir, scratch, run, execute };
+  return { dir, scratch, run, execute, read };
 }
 
 const clipped = (text) =>

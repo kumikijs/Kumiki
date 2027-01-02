@@ -72,14 +72,13 @@ function toolsFor(track) {
 }
 
 const tools = toolsFor(track);
-const { dir: ws, execute } = openWorkspace(`learning-cost-${basename(task)}-${label}`, tools);
+const { dir: ws, execute, read } = openWorkspace(`learning-cost-${basename(task)}-${label}`, tools);
 mkdirSync(join(ws, "spec"));
 for (const f of readdirSync(specDir).filter((f) => f.endsWith(".md"))) {
   copyFileSync(join(specDir, f), join(ws, "spec", f));
 }
 copyFileSync(join(task, "task-spec.md"), join(ws, "task-spec.md"));
-const app = join(ws, "app.kumiki");
-if (changes) copyFileSync(base, app);
+if (changes) copyFileSync(base, join(ws, "app.kumiki"));
 
 const system =
   "You are a coding agent. You work in /work through one tool, `bash`, which runs a command in a new shell there. There is no network, and nobody answers questions.";
@@ -137,8 +136,8 @@ const kumikiCalls = {};
 for (const [, verb] of commands.join("\n").matchAll(/(?<![.\w])kumiki\s+([a-z]+)/g)) {
   kumikiCalls[verb] = (kumikiCalls[verb] ?? 0) + 1;
 }
-const wrote =
-  existsSync(app) && (!changes || readFileSync(app, "utf8") !== readFileSync(base, "utf8"));
+const program = read("app.kumiki");
+const wrote = program !== null && (!changes || program !== readFileSync(base, "utf8"));
 const cliVersion = () =>
   JSON.parse(readFileSync(join(tools, "node_modules", "@kumikijs", "cli", "package.json"), "utf8"))
     .version;
@@ -163,7 +162,7 @@ console.log(JSON.stringify(shown));
 const out = join(task, "results", label);
 mkdirSync(out, { recursive: true });
 // A run that wrote nothing leaves no output behind, rather than the previous run's.
-if (wrote) copyFileSync(app, join(out, "output.kumiki"));
+if (wrote) writeFileSync(join(out, "output.kumiki"), program);
 else rmSync(join(out, "output.kumiki"), { force: true });
 writeFileSync(join(out, "run.json"), `${JSON.stringify(run, null, 2)}\n`);
 if (!ended || !wrote) {

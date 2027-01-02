@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -32,6 +40,17 @@ describe.runIf(mayMount)("a workspace", () => {
     expect(workspace.execute("echo one > /work/a; echo two > /tmp/b")).toBe("(no output)");
     expect(workspace.execute("cat /work/a /tmp/b")).toBe("one\ntwo\n");
     expect(readFileSync(join(workspace.dir, "a"), "utf8")).toBe("one\n");
+  });
+
+  it("reads a file as a command finds it, not as the host would", () => {
+    workspace.execute(
+      `echo text > /work/file; ln -s /work/file /work/inner; ln -s ${secret} /work/outer`,
+    );
+    expect(workspace.read("file")).toBe("text\n");
+    expect(workspace.read("inner")).toBe("text\n");
+    expect(workspace.read("outer")).toBeNull();
+    expect(workspace.read("missing")).toBeNull();
+    expect(statSync(secret).uid).toBe(0);
   });
 
   it("stops a command that takes too long, and says so", () => {
