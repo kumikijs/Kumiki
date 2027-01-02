@@ -2,7 +2,6 @@ import {
   type AppShape,
   installAnnouncer,
   installToast,
-  type MountHandle,
   mount,
   renderToString,
   type TileNode,
@@ -12,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appOf, bareApp } from "./helpers/app.ts";
 import { freshRoot } from "./helpers/dom.ts";
 
+type MountHandle = ReturnType<typeof mount>;
 type Shown = AppShape & { _rerender?: () => void };
 
 const mounted: MountHandle[] = [];

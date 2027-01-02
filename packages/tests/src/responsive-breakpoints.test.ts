@@ -136,12 +136,7 @@ tile App = check(bind=agreed, label="Agree")
 describe("a tile whose renderer writes a style of its own", () => {
   it.each([
     ["a fieldset", 'fieldset(text("a")) {pad: {md: "lg"}, id: "it"}', "padding", ["0px", "24px"]],
-    [
-      "a modal",
-      'modal(text("a"), open=true, title="t") {align: {md: "end"}, id: "it"}',
-      "align-items",
-      ["safe center", "flex-end"],
-    ],
+    ["a row", 'row(text("a")) {hidden: {md: true}, id: "it"}', "display", ["flex", "none"]],
   ])("has it where a map has no value: %s", async (_, tile, css, expected) => {
     const source = withApp(`tile App = column(${tile})`);
     expect(across((await mountSource(source)).root, "#it", css, [400, 800])).toEqual(expected);
@@ -241,7 +236,7 @@ describe("`hidden`", () => {
       withApp(`tile Sheet = modal(text("a"), open=true, title="t")
 tile App = column(Sheet {hidden: true})`),
     );
-    expect(styled(root, "[data-kumiki-tile=modal]", "display")).toBe("flex");
+    expect(styled(root, "[data-kumiki-tile=modal]", "display")).toBe("block");
   });
 });
 

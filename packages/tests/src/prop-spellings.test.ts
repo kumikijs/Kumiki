@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { testFile } from "@kumikijs/cli";
 import { regression } from "@kumikijs/examples";
+import { TOAST_STACK_SELECTOR } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import {
   asOnlyView,
@@ -42,6 +43,13 @@ async function rendered(tile: string, path: Path): Promise<HTMLElement> {
   const root = host.firstElementChild as HTMLElement | null;
   if (!root) throw new Error(`${path}: nothing rendered for ${tile}`);
   return root;
+}
+
+/** The HTML of `root` without the toasts of the page, which an open dialog takes in. */
+function ofTheApp(root: HTMLElement): string {
+  const copy = root.cloneNode(true) as HTMLElement;
+  copy.querySelector(TOAST_STACK_SELECTOR)?.remove();
+  return asOnlyView(copy.outerHTML);
 }
 
 const tile = (kind: string) => `[data-kumiki-tile="${kind}"]`;
@@ -486,7 +494,7 @@ describe("a prop a builtin lifts reads either spelling", () => {
     const viaBlock = await rendered(block, path);
     claim(viaArg);
     claim(viaBlock);
-    expect(asOnlyView(viaBlock.outerHTML)).toBe(asOnlyView(viaArg.outerHTML));
+    expect(ofTheApp(viaBlock)).toBe(ofTheApp(viaArg));
   });
 
   it("writes the slot the block binds when both spellings bind one", async () => {
