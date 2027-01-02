@@ -78,6 +78,11 @@ ${tiles("input", "textarea", "select")}:focus {
 [data-kumiki-tile]${within}::placeholder { color: inherit; ${hint} }
 ${tiles("link")} { color: ${link ?? fg}; text-decoration: ${link ? "none" : "underline"} }
 ${tiles("link")}:hover { text-decoration: underline }
+${tiles("switch")} {
+  --kumiki-track: ${border};
+  --kumiki-track-on: ${text("colors", "primary") ?? "#0070f3"};
+  --kumiki-thumb: ${isSolid(page) ? page : base};
+}
 ${tiles("error")} { color: ${read("danger", "#c00", "#ff8a80") ?? fg} }
 ${tiles("divider")} { color: ${border} }
 ${tiles("skeleton")} { background: color-mix(in srgb, ${fg} 12%, transparent) }
