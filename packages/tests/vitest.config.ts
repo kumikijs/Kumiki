@@ -1,5 +1,5 @@
 import { defineConfig } from "vitest/config";
-import { sharedTestOptions } from "../../vitest.shared.ts";
+import { loadedProgram, sharedTestOptions } from "../../vitest.shared.ts";
 
 export default defineConfig({
   server: {
@@ -11,10 +11,15 @@ export default defineConfig({
     isolate: false,
     ...sharedTestOptions,
     include: ["src/**/*.test.ts"],
+    execArgv: ["--import", new URL("./src/helpers/one-runtime-source.ts", import.meta.url).href],
     setupFiles: ["../../vitest.window.ts", "./src/helpers/setup.ts"],
     server: {
       deps: {
-        external: [/\/\.smoke-tmp\/[^/]+\/app\.mjs(?:\?|$)/, /\/\.smoke-tmp\/built-[^/]+\//],
+        external: [
+          loadedProgram,
+          /\/\.smoke-tmp\/[^/]+\/app\.mjs(?:\?|$)/,
+          /\/\.smoke-tmp\/built-[^/]+\//,
+        ],
       },
     },
     // Non-zero and west of UTC, so a date-only string misread as UTC midnight shows up as the

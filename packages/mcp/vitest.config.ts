@@ -1,5 +1,5 @@
 import { defineConfig } from "vitest/config";
-import { sharedTestOptions } from "../../vitest.shared.ts";
+import { loadedProgram, sharedTestOptions } from "../../vitest.shared.ts";
 
 export default defineConfig({
   server: {
@@ -10,5 +10,6 @@ export default defineConfig({
   test: {
     environment: "happy-dom",
     ...sharedTestOptions,
+    server: { deps: { external: [loadedProgram] } },
   },
 });
