@@ -1,25 +1,24 @@
-// Run one vendor's coding agent on one task, in a fresh workspace that holds only what the track
-// allows, and record the program it wrote:
+// Run one vendor's model on one task, in a fresh workspace that holds only what the track allows,
+// and record the program it wrote:
 //
-//   node learning-cost/run.mjs <task-dir> <Claude|Codex|Gemini> <spec|toolchain>
+//   node learning-cost/run.mjs <task-dir> <Claude|GPT|Gemini> <spec|toolchain>
 //
 // - spec: task-spec.md and the spec documents only. There is no compiler, so the program is
 //   written in one pass.
-// - toolchain: the same, plus the Kumiki CLI installed from the tarballs in $KUMIKI_TARBALLS, which
-//   the agent may run as often as it likes: check, build, smoke, run and test, and skills,
-//   explain and spec to read the docs the CLI ships. The recorded runs had an earlier CLI that
-//   called those `kumiki guide`; summary.md says which.
+// - toolchain: the same, plus the Kumiki CLI, which the agent may run as often as it likes: check,
+//   build, smoke, run and test, and skills, explain and spec to read the docs the CLI ships.
+//
+// Every model works through the same harness (../agent/): one shell tool in a sandbox with no
+// network. $BENCHMARK_TOOLS is the directory agent/install-tools.mjs installed the CLI in.
 //
 // A task with a base.kumiki is a change request: the workspace's app.kumiki starts as that file.
 // The result goes to vN-*/results/<Vendor>[-toolchain]/: output.kumiki, and run.json with every
-// command the agent ran, how long it took and, on the toolchain track, the tarballs it had. The
-// transcript stays in the workspace, which is printed. An agent that exits with an error leaves
+// command the agent ran, the tokens they took and, on the toolchain track, the CLI's version. The
+// transcript stays beside the workspace, whose path is printed. A run that fails on the way leaves
 // the recorded result as it was; that, a timeout or a run that wrote nothing exits 1.
-// Gemini reads its key from GEMINI_API_KEY in the environment.
 
-import { spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
+  appendFileSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -32,16 +31,21 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { commandsRun, kumikiCalls } from "./transcript.mjs";
+import { converse, costOf } from "../agent/models.mjs";
+import { openWorkspace, runTurn } from "../agent/session.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const specDir = resolve(here, "..", "..", "..", "docs", "spec");
 
-const [taskArg, vendor, track] = process.argv.slice(2);
-const VENDORS = ["Claude", "Codex", "Gemini"];
+const MODELS = { Claude: "claude-sonnet-5-6", GPT: "gpt-6.2-sol", Gemini: "gemini-4-hydrogen" };
+const EFFORT = "high";
 const TRACKS = ["spec", "toolchain"];
-if (!taskArg || !VENDORS.includes(vendor) || !TRACKS.includes(track)) {
-  console.error("Usage: node run.mjs <task-dir> <Claude|Codex|Gemini> <spec|toolchain>");
+
+const [taskArg, vendor, track] = process.argv.slice(2);
+if (!taskArg || !(vendor in MODELS) || !TRACKS.includes(track)) {
+  console.error(
+    `Usage: node run.mjs <task-dir> <${Object.keys(MODELS).join("|")}> <${TRACKS.join("|")}>`,
+  );
   process.exit(2);
 }
 const task = join(here, basename(taskArg));
@@ -49,18 +53,26 @@ const base = join(task, "base.kumiki");
 const changes = existsSync(base);
 const toolchain = track === "toolchain";
 const label = toolchain ? `${vendor}-toolchain` : vendor;
+const model = MODELS[vendor];
 
 // The toolchain track is held to the 30 minutes its prompt states; the spec track's limit only
-// stops a hung agent.
+// stops a session that never ends.
 const TIMEOUT_MS = (toolchain ? 30 : 45) * 60_000;
 
-const MODELS = {
-  Claude: "opus",
-  Codex: "gpt-6.1-terra",
-  Gemini: "gemini-4-neon-high",
-};
+/** The installed CLI, or a toolchain with nothing in it. */
+function toolsFor(track) {
+  if (track === "toolchain") {
+    if (process.env.BENCHMARK_TOOLS) return join(process.env.BENCHMARK_TOOLS, "kumiki");
+    console.error("Set $BENCHMARK_TOOLS to the directory agent/install-tools.mjs installed in");
+    process.exit(2);
+  }
+  const none = mkdtempSync(join(tmpdir(), "no-tools-"));
+  mkdirSync(join(none, "node_modules"));
+  return none;
+}
 
-const ws = mkdtempSync(join(tmpdir(), `kumiki-lc-${basename(task)}-${label}-`));
+const tools = toolsFor(track);
+const { dir: ws, execute } = openWorkspace(`learning-cost-${basename(task)}-${label}`, tools);
 mkdirSync(join(ws, "spec"));
 for (const f of readdirSync(specDir).filter((f) => f.endsWith(".md"))) {
   copyFileSync(join(specDir, f), join(ws, "spec", f));
@@ -69,219 +81,92 @@ copyFileSync(join(task, "task-spec.md"), join(ws, "task-spec.md"));
 const app = join(ws, "app.kumiki");
 if (changes) copyFileSync(base, app);
 
-const env = { ...process.env };
-/** The tarballs the toolchain track installs, by file name, with each one's SHA-256. */
-let tarballs;
-if (toolchain) {
-  const dir = process.env.KUMIKI_TARBALLS;
-  if (!dir) {
-    console.error(
-      "The toolchain track installs the CLI from $KUMIKI_TARBALLS, a directory of .tgz",
-    );
-    process.exit(2);
-  }
-  writeFileSync(join(ws, "package.json"), '{ "name": "workspace", "private": true }\n');
-  const packs = readdirSync(dir)
-    .filter((f) => f.endsWith(".tgz"))
-    .map((f) => join(dir, f));
-  tarballs = Object.fromEntries(
-    packs.map((p) => [basename(p), createHash("sha256").update(readFileSync(p)).digest("hex")]),
-  );
-  const npm = spawnSync("npm", ["install", "--no-audit", "--no-fund", ...packs], {
-    cwd: ws,
-    shell: true,
-    stdio: "inherit",
-  });
-  if (npm.status !== 0) process.exit(1);
-  // npx keeps its cache in the workspace, which every vendor's sandbox lets it write.
-  env.npm_config_cache = join(ws, ".npm-cache");
-}
-
+const system =
+  "You are a coding agent. You work in /work through one tool, `bash`, which runs a command in a new shell there. There is no network, and nobody answers questions.";
 const prompt = [
   "You are taking part in an experiment that measures how well an LLM writes code in Kumiki, a new DSL for web apps, from its documentation. Kumiki is not in your training data.",
   "",
-  `Your workspace is ${ws}. Work only inside it. It holds:`,
+  "/work holds:",
   "- task-spec.md: the task. Read it first.",
   "- spec/: the Kumiki specification. language.md and stdlib.md are the core; read the others the task needs.",
   ...(changes ? ["- app.kumiki: the program the task asks you to change."] : []),
-  ...(toolchain
-    ? [
-        "- node_modules/: the Kumiki CLI, which you run as `npx kumiki <command>` from the workspace.",
-      ]
-    : []),
   "",
   "Rules:",
   ...(toolchain
     ? [
-        "- Use the CLI as often as you like: `npx kumiki skills` lists its skills (start with `npx kumiki skills get author`), `npx kumiki explain <code>` explains a diagnostic, and `check`, `build`, `smoke`, `run` and `test` tell you whether what you wrote works. You may write your own scenario files.",
-        "- Run no other commands, except to read files in the workspace.",
+        "- The Kumiki CLI is installed. Use it as often as you like: `kumiki skills` lists its skills (start with `kumiki skills get author`), `kumiki explain <code>` explains a diagnostic, and `check`, `build`, `smoke`, `run` and `test` tell you whether what you wrote works. You may write your own scenario files.",
+        "- Besides the CLI, run only commands that read or write files in /work.",
         "- You have 30 minutes.",
       ]
     : [
         "- There is no Kumiki compiler here. Write the program from the documentation in one pass, then stop.",
-        "- Run no commands, except to read files in the workspace.",
+        "- Run only commands that read files in /work or write the program.",
       ]),
   "- Do not use TypeScript or JSX syntax.",
   "",
   changes
-    ? `Edit ${app} in place. It must stay pure Kumiki: no markdown fences, XML tags or commentary outside Kumiki comments.`
-    : `Write the program to ${app}: pure Kumiki, with no markdown fences, XML tags or commentary outside Kumiki comments.`,
+    ? "Edit /work/app.kumiki in place. It must stay pure Kumiki: no markdown fences, XML tags or commentary outside Kumiki comments."
+    : "Write the program to /work/app.kumiki: pure Kumiki, with no markdown fences, XML tags or commentary outside Kumiki comments.",
   "",
   'When you are done, reply with one line of JSON: {"self_confidence": "high|med|low", "notable_uncertainties": ["..."]}',
 ].join("\n");
-writeFileSync(join(ws, "prompt.txt"), prompt);
 
-const readTools = "Read,Write,Edit,Glob,Grep";
-// Commands that only read or list files, which the rules leave every agent free to run.
-const READ_COMMANDS = ["Get-ChildItem", "Get-Content", "Select-String", "ls", "dir", "cat", "type"];
-// The rest of a command line that runs one command: no separator, pipe, substitution or line break.
-const UNCHAINED = "[^;&|`$\\r\\n]*";
-const invocations = {
-  Claude: {
-    cmd: "claude",
-    args: [
-      "-p",
-      "--model",
-      MODELS.Claude,
-      "--effort",
-      "high",
-      "--tools",
-      toolchain ? `${readTools},Bash` : readTools,
-      "--allowedTools",
-      toolchain ? `${readTools},Bash(npx kumiki:*)` : readTools,
-      "--permission-mode",
-      "acceptEdits",
-      // The user's CLAUDE.md, skills, hooks and MCP servers (documentation search among them) are
-      // not part of the workspace.
-      "--safe-mode",
-      "--strict-mcp-config",
-      "--output-format",
-      "stream-json",
-      "--verbose",
-    ],
-    stdin: prompt,
-  },
-  Codex: {
-    cmd: "codex",
-    args: [
-      "exec",
-      "-m",
-      MODELS.Codex,
-      "-s",
-      "workspace-write",
-      "-c",
-      'model_reasoning_effort="high"',
-      "--skip-git-repo-check",
-      "-C",
-      ws,
-      "--json",
-      "-",
-    ],
-    stdin: prompt,
-  },
-  Gemini: {
-    cmd: "agy",
-    args: [
-      "--model",
-      MODELS.Gemini,
-      "--sandbox",
-      "--mode",
-      "accept-edits",
-      "--add-dir",
-      ws,
-      // Headless agy ends the session at the first command it denies, where the others go on
-      // without it, so the commands the rules allow anyway are allowed here: alone, with nothing
-      // chained, piped or substituted after them.
-      "--settings",
-      JSON.stringify({
-        permissions: {
-          allow: [
-            `command(regex:^(${READ_COMMANDS.join("|")})\\b${UNCHAINED}$)`,
-            // A space after it, so `npx kumiki@latest` cannot fetch another CLI.
-            ...(toolchain ? [`command(regex:^npx kumiki( ${UNCHAINED})?$)`] : []),
-          ],
-        },
-      }),
-      "--output-format",
-      "stream-json",
-      "--print",
-      prompt,
-    ],
-    stdin: null,
-  },
-};
-
-const { cmd, args, stdin } = invocations[vendor];
-const started = Date.now();
+const transcript = `${ws}.jsonl`;
 console.log(`workspace: ${ws}`);
-const windows = process.platform === "win32";
-// Off Windows the agent leads its own process group, so a timeout can take the whole tree down.
-const child = spawn(cmd, args, {
-  cwd: ws,
-  env,
-  stdio: ["pipe", "pipe", "pipe"],
-  detached: !windows,
-});
-let transcript = "";
-child.stdout.on("data", (d) => {
-  transcript += d;
-});
-child.stderr.on("data", (d) => process.stderr.write(d));
-if (stdin !== null) child.stdin.end(stdin);
-else child.stdin.end();
-let timedOut = false;
-const timer = setTimeout(() => {
-  timedOut = true;
-  // The agent runs a tree of processes; take the whole tree down.
-  if (windows) {
-    const kill = spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"]);
-    if (kill.error || kill.status !== 0) {
-      console.error(`taskkill could not stop the agent: ${kill.error ?? kill.stderr}`);
-    }
-  } else {
-    try {
-      process.kill(-child.pid, "SIGKILL");
-    } catch (e) {
-      // ESRCH: the group exited as the timer fired.
-      if (e.code !== "ESRCH") throw e;
-    }
-  }
-}, TIMEOUT_MS);
-const exitCode = await new Promise((done) => child.on("close", done));
-clearTimeout(timer);
-const durationMs = Date.now() - started;
-writeFileSync(join(ws, "transcript.jsonl"), transcript);
+const log = (entry) => appendFileSync(transcript, `${JSON.stringify(entry)}\n`);
+log({ task: basename(task), model, effort: EFFORT, track, system, prompt });
 
-const commands = commandsRun(vendor, transcript, ws);
+const commands = [];
+const started = Date.now();
+const { usage, replies, ended } = await runTurn(converse(model, system, EFFORT), prompt, execute, {
+  stop: () => Date.now() - started > TIMEOUT_MS,
+  onReply: (entry) => {
+    log(entry);
+    commands.push(...entry.calls.map((c) => c.command ?? ""));
+  },
+});
+
+/** A command that writes a file holds the file, which output.kumiki has already. */
+const MAX_RECORDED_CHARS = 400;
+const recorded = commands.map((c) =>
+  c.length > MAX_RECORDED_CHARS ? `${c.slice(0, MAX_RECORDED_CHARS)}…` : c,
+);
+
+/** How many times each `kumiki` verb appears among the commands. */
+const kumikiCalls = {};
+for (const [, verb] of commands.join("\n").matchAll(/(?<![.\w])kumiki\s+([a-z]+)/g)) {
+  kumikiCalls[verb] = (kumikiCalls[verb] ?? 0) + 1;
+}
 const wrote =
   existsSync(app) && (!changes || readFileSync(app, "utf8") !== readFileSync(base, "utf8"));
+const cliVersion = () =>
+  JSON.parse(readFileSync(join(tools, "node_modules", "@kumikijs", "cli", "package.json"), "utf8"))
+    .version;
 const run = {
   vendor,
-  model: MODELS[vendor],
+  model,
+  effort: EFFORT,
   track,
-  ...(tarballs ? { tarballs } : {}),
-  durationMs,
-  timedOut,
-  exitCode,
+  ...(toolchain && { cli: cliVersion() }),
+  durationMs: Date.now() - started,
+  timedOut: !ended,
   wrote,
-  kumikiCalls: kumikiCalls(commands),
-  commands,
+  replies,
+  usage,
+  usd: Number(costOf(model, usage).toFixed(4)),
+  ...(toolchain && { kumikiCalls }),
+  commands: recorded,
 };
-console.log(JSON.stringify(run));
+const { commands: _, ...shown } = run;
+console.log(JSON.stringify(shown));
 
-if (!timedOut && exitCode !== 0) {
-  // The agent failed (a sign-in, a quota, a missing CLI): that measures nothing, so the result
-  // recorded before stays.
-  console.error(`${cmd} exited ${exitCode}; results/${label}/ is left as it was`);
-  process.exit(1);
-}
 const out = join(task, "results", label);
 mkdirSync(out, { recursive: true });
 // A run that wrote nothing leaves no output behind, rather than the previous run's.
 if (wrote) copyFileSync(app, join(out, "output.kumiki"));
 else rmSync(join(out, "output.kumiki"), { force: true });
 writeFileSync(join(out, "run.json"), `${JSON.stringify(run, null, 2)}\n`);
-if (timedOut || !wrote) {
-  console.error(timedOut ? "the agent ran out of time" : "the agent wrote no program");
+if (!ended || !wrote) {
+  console.error(ended ? "the agent wrote no program" : "the agent ran out of time");
   process.exitCode = 1;
 }

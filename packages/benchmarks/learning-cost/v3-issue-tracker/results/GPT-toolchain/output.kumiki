@@ -1,0 +1,590 @@
+type IssueId = nominal Text where uuid
+type Status = Open | InProgress | Done
+type Priority = Low | Med | High
+
+type Issue = {
+    id: IssueId,
+    title: Text,
+    body: Text,
+    status: Status,
+    priority: Priority,
+    assignee: Text,
+    tags: List(Text),
+    createdAt: Time,
+    updatedAt: Time
+}
+
+type Comment = {id: Text, issueId: IssueId, author: Text, body: Text, createdAt: Time}
+type FilterState = {status: Option(Status), priority: Option(Priority), search: Text}
+type IssueDraft = {title: Text, body: Text, priority: Priority, assignee: Text, tags: Text}
+type Choice(T) = {label: Text, value: T}
+type LoadState = Pending | Available | Unavailable(Text)
+type TagTarget = {issueId: IssueId, tag: Text}
+
+slot issues : Map(IssueId, Issue) = {}
+slot comments : Map(Text, Comment) = {}
+slot filter : FilterState = {status: None, priority: None, search: ""}
+slot currentUser : Text = "me"
+slot draft : IssueDraft = {title: "", body: "", priority: Med, assignee: "", tags: ""}
+slot commentDraft : Text = ""
+slot tagDraft : Text = ""
+slot assigneeDraft : Text = ""
+slot titleMissing : Bool = false
+slot themeName : Text = "Light"
+
+slot issueLoad : LoadState = Pending
+slot commentLoad : LoadState = Pending
+slot issueSaveError : Option(Text) = None
+slot commentSaveError : Option(Text) = None
+
+effect loadIssues
+    cap=storage.read
+    in=Unit
+    out=Result(Option(Map(IssueId, Issue)), Text)
+    policy=once
+    map-request={key: "issue-tracker.issues.v1", decode: Decoder.Json(Map(IssueId, Issue))}
+
+effect loadComments
+    cap=storage.read
+    in=Unit
+    out=Result(Option(Map(Text, Comment)), Text)
+    policy=once
+    map-request={key: "issue-tracker.comments.v1", decode: Decoder.Json(Map(Text, Comment))}
+
+effect saveIssues
+    cap=storage.write
+    in=Map(IssueId, Issue)
+    out=Result(Unit, Text)
+    policy=debounce(300ms)
+    map-request={key: "issue-tracker.issues.v1", value: $1}
+
+effect saveComments
+    cap=storage.write
+    in=Map(Text, Comment)
+    out=Result(Unit, Text)
+    policy=debounce(300ms)
+    map-request={key: "issue-tracker.comments.v1", value: $1}
+
+reducer loadFromStorage on=app.start do=
+    emit loadIssues()
+    emit loadComments()
+
+reducer issuesLoaded on=loadIssues.ok($saved, _) do=
+    issues := match $saved with
+        | Some(data) -> data
+        | _ -> {}
+    issueLoad := Available
+
+reducer commentsLoaded on=loadComments.ok($saved, _) do=
+    comments := match $saved with
+        | Some(data) -> data
+        | _ -> {}
+    commentLoad := Available
+
+reducer issuesUnread on=loadIssues.err($reason, _) do= issueLoad := Unavailable($reason)
+reducer commentsUnread on=loadComments.err($reason, _) do= commentLoad := Unavailable($reason)
+reducer issuesSaved on=saveIssues.ok(_, _) do= issueSaveError := None
+reducer commentsSaved on=saveComments.ok(_, _) do= commentSaveError := None
+reducer issuesUnsaved on=saveIssues.err($reason, _) do= issueSaveError := Some($reason)
+reducer commentsUnsaved on=saveComments.err($reason, _) do= commentSaveError := Some($reason)
+
+fn loading(a: LoadState, b: LoadState) -> Bool = a == Pending || b == Pending
+fn canSave(a: LoadState, b: LoadState) -> Bool = a == Available && b == Available
+
+# Filtering and display rules are shared by the list and the editor.
+fn statusLabel(status: Status) -> Text =
+    match status with
+    | Open -> "Open"
+    | InProgress -> "In Progress"
+    | Done -> "Done"
+
+fn statusColor(status: Status) -> Text =
+    match status with
+    | Open -> "positive"
+    | InProgress -> "primary"
+    | Done -> "muted"
+
+fn priorityLabel(priority: Priority) -> Text =
+    match priority with
+    | Low -> "Low"
+    | Med -> "Med"
+    | High -> "High"
+
+fn priorityColor(priority: Priority) -> Text =
+    match priority with
+    | Low -> "muted"
+    | Med -> "warning"
+    | High -> "danger"
+
+fn statusOptions() -> List(Choice(Status)) =
+    [Open, InProgress, Done].map({label: statusLabel($1), value: $1})
+
+fn priorityOptions() -> List(Choice(Priority)) =
+    [Low, Med, High].map({label: priorityLabel($1), value: $1})
+
+fn filterStatusOptions() -> List(Choice(Option(Status))) =
+    statusOptions().map({label: $1.label, value: Some($1.value)}).prepend({label: "All", value: None})
+
+fn filterPriorityOptions() -> List(Choice(Option(Priority))) =
+    priorityOptions().map({label: $1.label, value: Some($1.value)}).prepend({label: "All", value: None})
+
+fn assigneeLabel(name: Text) -> Text = if name.is-empty then "Unassigned" else name
+
+fn assigneeOptions(data: Map(IssueId, Issue), user: Text) -> List(Choice(Text)) =
+    data.values.map($1.assignee).push(user).filter(not $1.is-empty).unique.sort
+        .prepend("").map({label: assigneeLabel($1), value: $1})
+
+fn matchesFilter(issue: Issue, criteria: FilterState) -> Bool =
+    criteria.status.get-or(issue.status) == issue.status &&
+    criteria.priority.get-or(issue.priority) == issue.priority &&
+    issue.title.lower.contains(criteria.search.lower)
+
+fn filteredIssues(data: Map(IssueId, Issue), criteria: FilterState) -> List(IssueId) =
+    data.entries.filter(matchesFilter($2, criteria)).sort-by(-$2.updatedAt.to-ms).map($1)
+
+fn commentsForIssue(data: Map(Text, Comment), issueId: IssueId) -> List(Text) =
+    data.entries.filter($2.issueId == issueId).sort-by($2.createdAt).map($1)
+
+fn issueAt(data: Map(IssueId, Issue), path: Route) -> Option(Issue) =
+    IssueId.parse(path.params.get-or("id", "")).flat-map(data.get($1))
+
+fn parseTags(value: Text) -> List(Text) =
+    value.split(",").map($1.trim).filter(not $1.is-empty).unique
+
+fn formatTime(stamp: Time) -> Text = stamp.format("yyyy-MM-dd HH:mm")
+
+# Navigation and form state
+reducer openNewIssue on=ui.click(NewIssueButton) do= emit navigate({path: "/new"})
+reducer cancelNewIssue on=ui.click(CancelButton) do= emit navigate({path: "/"})
+reducer backToIssues on=ui.click(BackButton) do= emit navigate({path: "/"})
+
+reducer clearIssueDraft on=route.leave("/new") do=
+    draft := {title: "", body: "", priority: Med, assignee: "", tags: ""}
+    titleMissing := false
+
+reducer clearDetailDrafts on=route.leave("/issues/:id") do=
+    tagDraft := ""
+    commentDraft := ""
+    assigneeDraft := ""
+
+reducer setFilterStatus on=ui.change(FilterStatus) do= filter.status := $event.value
+reducer setFilterPriority on=ui.change(FilterPriority) do= filter.priority := $event.value
+reducer setSearch on=ui.input(FilterSearch) do= filter.search := $event.value
+reducer clearFilter on=ui.click(ClearFilterButton) do= filter := {status: None, priority: None, search: ""}
+
+reducer createIssue on=ui.submit(NewIssueForm) do=
+    if draft.title.trim.is-empty then {
+        titleMissing := true
+    } else {
+        let id = IssueId.fresh()
+        let stamp = now
+        issues[id] := {
+            id: id, title: draft.title.trim, body: draft.body,
+            status: Open, priority: draft.priority, assignee: draft.assignee.trim,
+            tags: parseTags(draft.tags), createdAt: stamp, updatedAt: stamp
+        }
+        if canSave(issueLoad, commentLoad) then { emit saveIssues(issues) }
+        emit navigate({path: "/issues/{id}", params: {"id": id.show}})
+    }
+
+reducer updateStatus on=ui.change(DetailStatus) do=
+    let id = $el.issueId
+    if issues.has(id) then {
+        issues[id].status := $event.value
+        issues[id].updatedAt := now
+        if canSave(issueLoad, commentLoad) then { emit saveIssues(issues) }
+    }
+
+reducer updatePriority on=ui.change(DetailPriority) do=
+    let id = $el.issueId
+    if issues.has(id) then {
+        issues[id].priority := $event.value
+        issues[id].updatedAt := now
+        if canSave(issueLoad, commentLoad) then { emit saveIssues(issues) }
+    }
+
+reducer updateAssignee on=ui.change(DetailAssignee) do=
+    let id = $el.issueId
+    if issues.has(id) then {
+        issues[id].assignee := $event.value
+        issues[id].updatedAt := now
+        if canSave(issueLoad, commentLoad) then { emit saveIssues(issues) }
+    }
+
+reducer assignNewName on=ui.submit(AssigneeForm) do=
+    let id = $el.issueId
+    let name = assigneeDraft.trim
+    if issues.has(id) && not name.is-empty then {
+        issues[id].assignee := name
+        issues[id].updatedAt := now
+        assigneeDraft := ""
+        if canSave(issueLoad, commentLoad) then { emit saveIssues(issues) }
+    }
+
+reducer addTag on=ui.submit(TagForm) do=
+    let id = $el.issueId
+    let tag = tagDraft.trim
+    if issues.has(id) && not tag.is-empty && not issues[id].tags.contains(tag) then {
+        issues[id].tags := issues[id].tags.push(tag)
+        issues[id].updatedAt := now
+        tagDraft := ""
+        if canSave(issueLoad, commentLoad) then { emit saveIssues(issues) }
+    }
+
+reducer removeTag on=ui.click(RemoveTagButton) do=
+    let id = $el.issueId
+    let tag = $el.tag
+    if issues.has(id) then {
+        issues[id].tags := issues[id].tags.filter($1 != tag)
+        issues[id].updatedAt := now
+        if canSave(issueLoad, commentLoad) then { emit saveIssues(issues) }
+    }
+
+reducer addComment on=ui.submit(CommentForm) do=
+    let issueId = $el.issueId
+    let body = commentDraft.trim
+    if issues.has(issueId) && not body.is-empty then {
+        let id = Text.fresh()
+        let stamp = now
+        comments[id] := {id, issueId, author: currentUser, body, createdAt: stamp}
+        commentDraft := ""
+        issues[issueId].updatedAt := stamp
+        if canSave(issueLoad, commentLoad) then {
+            emit saveIssues(issues)
+            emit saveComments(comments)
+        }
+    }
+
+reducer deleteComment on=ui.click(DeleteCommentButton) do=
+    let id = $el.commentId
+    match comments.get(id) with
+    | Some(comment) -> {
+        comments := comments.remove(id)
+        issues[comment.issueId].updatedAt := now
+        if canSave(issueLoad, commentLoad) then {
+            emit saveIssues(issues)
+            emit saveComments(comments)
+        }
+    }
+    | None -> {}
+
+reducer deleteIssue on=ui.click(DeleteIssueButton) do=
+    let id = $el.issueId
+    issues := issues.remove(id)
+    comments := comments.filter($2.issueId != id)
+    if canSave(issueLoad, commentLoad) then {
+        emit saveIssues(issues)
+        emit saveComments(comments)
+    }
+    emit navigate({path: "/"})
+
+reducer toggleTheme on=ui.click(ThemeButton) do=
+    themeName := if themeName == "Light" then "Dark" else "Light"
+
+# Shared navigation, feedback, and display pieces
+
+tile WorkspaceNav = row(
+    text("ISSUE TRACKER") {weight: "bold", size: "sm", color: "primary"},
+    row(link(to="/", text="Issues"), link(to="/settings", text="Settings")) {gap: "md"}
+) {as: "nav", aria-label: "Workspace", align: "center", justify: "between", wrap: true, gap: "sm"}
+
+tile Waiting = row(spinner(), text("Loading issues and comments…"))
+    {align: "center", gap: "sm", pad: "md", role: "status"}
+
+tile StorageNotice = column(
+    when(not loading(issueLoad, commentLoad) && not canSave(issueLoad, commentLoad),
+        text("Local storage couldn’t be read. Changes will stay in this tab.")
+            {color: "danger", role: "status"}),
+    when(issueSaveError.is-some,
+        text("Issue changes couldn’t be saved on this device.") {color: "danger", role: "status"}),
+    when(commentSaveError.is-some,
+        text("Comment changes couldn’t be saved on this device.") {color: "danger", role: "status"})
+) {gap: "xs"}
+
+tile StatusBadge in=Status = text(statusLabel($1))
+    {color: statusColor($1), bg: "pill", size: "sm", pad-x: "sm", pad-y: "xs", radius: "pill", weight: "bold"}
+
+tile PriorityBadge in=Priority = text(priorityLabel($1))
+    {color: priorityColor($1), bg: "pill", size: "sm", pad-x: "sm", pad-y: "xs", radius: "pill", weight: "bold"}
+
+tile TagLabel in=Text = text($1)
+    {color: "primary", bg: "pill", pad-x: "sm", radius: "pill", size: "sm", style: {overflow-wrap: "anywhere"}}
+
+tile BackButton = button(text="Back", type="button")
+
+tile IssueDates in=Issue = row(
+    text("Created: " + formatTime($1.createdAt)),
+    text("Updated: " + formatTime($1.updatedAt))
+) {color: "muted", size: "sm", wrap: true, gap: "md"}
+
+# Issue browser
+
+tile NewIssueButton = button(text="New Issue", type="button") {bg: "primary", color: "on-primary", weight: "bold"}
+tile FilterStatus = select(id="filter-status", value=filter.status, options=filterStatusOptions())
+tile FilterPriority = select(id="filter-priority", value=filter.priority, options=filterPriorityOptions())
+tile FilterSearch = input(id="filter-search", type="search", value=filter.search, placeholder="Search titles")
+tile ClearFilterButton = button(text="Clear filters", type="button")
+
+tile FilterBar = card(
+    row(
+        column(label(text="Status") {for: "filter-status"}, FilterStatus) {gap: "xs"},
+        column(label(text="Priority") {for: "filter-priority"}, FilterPriority) {gap: "xs"},
+        column(label(text="Title") {for: "filter-search"}, FilterSearch) {gap: "xs"},
+        ClearFilterButton
+    ) {align: "end", wrap: true, gap: "md"}
+) {pad: "md", aria-label: "Issue filters"}
+
+tile IssueCard in=Issue = card(
+    column(
+        row(
+            link(to="/issues/{id}", params={"id": $1.id.show}, text=$1.title)
+                {weight: "bold", size: "lg", style: {overflow-wrap: "anywhere"}},
+            row(StatusBadge($1.status), PriorityBadge($1.priority)) {gap: "xs", wrap: true}
+        ) {justify: "between", align: "center", wrap: true, gap: "sm"},
+        row(
+            text("Assignee: " + assigneeLabel($1.assignee)) {style: {overflow-wrap: "anywhere"}},
+            text("Created: " + formatTime($1.createdAt))
+        ) {color: "muted", size: "sm", wrap: true, gap: "md"},
+        when(not $1.tags.is-empty,
+            row(for tag in $1.tags TagLabel(tag) {key: tag}) {gap: "xs", wrap: true})
+    ) {gap: "sm"}
+) {as: "article", pad: "md"}
+
+tile IssueResults in=List(IssueId) =
+    if $1.is-empty then card(text("No issues") {color: "muted"}) {pad: "lg", role: "status"}
+    else column(for id in $1 IssueCard(issues[id]) {key: id.show}) {gap: "sm", aria-label: "Issue results"}
+
+tile IssueListPage = page(
+    column(
+        WorkspaceNav,
+        divider(),
+        row(heading("Issues"), NewIssueButton) {justify: "between", align: "center", wrap: true, gap: "sm"},
+        if loading(issueLoad, commentLoad) then Waiting
+        else column(StorageNotice, FilterBar, IssueResults(filteredIssues(issues, filter))) {gap: "md"}
+    ) {as: "main", max-w: 960, gap: "md", key: "issue-list", style: {margin: "0 auto"}},
+    title="Issues · Issue Tracker"
+)
+
+# New issue
+
+tile CancelButton = button(text="Cancel", type="button")
+
+tile NewIssueForm = form(
+    column(
+        column(
+            label(text="Title") {for: "new-title", weight: "bold"},
+            input(id="new-title", bind=draft.title, placeholder="A short, descriptive title",
+                  aria-required=true, aria-invalid=titleMissing && draft.title.trim.is-empty),
+            when(titleMissing && draft.title.trim.is-empty,
+                text("Enter a title to create the issue.") {role: "alert", color: "danger"})
+        ) {gap: "xs"},
+        column(
+            label(text="Description") {for: "new-body", weight: "bold"},
+            textarea(id="new-body", bind=draft.body, rows=7, placeholder="Describe the issue")
+        ) {gap: "xs"},
+        row(
+            column(
+                label(text="Priority") {for: "new-priority", weight: "bold"},
+                select(id="new-priority", bind=draft.priority, options=priorityOptions())
+            ) {gap: "xs"},
+            column(
+                label(text="Assignee") {for: "new-assignee", weight: "bold"},
+                input(id="new-assignee", bind=draft.assignee, placeholder="Unassigned")
+            ) {gap: "xs"}
+        ) {gap: "md", wrap: true},
+        column(
+            label(text="Tags") {for: "new-tags", weight: "bold"},
+            input(id="new-tags", bind=draft.tags, placeholder="For example: bug, design"),
+            text("Separate tags with commas.") {size: "sm", color: "muted"}
+        ) {gap: "xs"},
+        divider(),
+        row(CancelButton, button(text="Create issue", type="submit") {bg: "primary", color: "on-primary", weight: "bold"})
+            {gap: "sm", justify: "end", wrap: true}
+    ) {gap: "md"},
+    id="new-issue-form"
+)
+
+tile NewIssuePage = page(
+    column(
+        WorkspaceNav,
+        divider(),
+        heading("New issue"),
+        if loading(issueLoad, commentLoad) then Waiting
+        else column(StorageNotice, card(NewIssueForm) {pad: "lg"}) {gap: "md"}
+    ) {as: "main", max-w: 760, gap: "md", key: "new-issue", style: {margin: "0 auto"}},
+    title="New issue · Issue Tracker"
+)
+
+# Issue detail and activity
+
+tile DetailStatus in=Issue = select(id="detail-status", value=$1.status, options=statusOptions()) {issueId: $1.id}
+tile DetailPriority in=Issue = select(id="detail-priority", value=$1.priority, options=priorityOptions()) {issueId: $1.id}
+tile DetailAssignee in=Issue = select(id="detail-assignee", value=$1.assignee, options=assigneeOptions(issues, currentUser)) {issueId: $1.id}
+
+tile AssigneeForm in=IssueId = form(
+    row(
+        input(id="assignee-input", bind=assigneeDraft, placeholder="Enter a new name", aria-label="New assignee name"),
+        button(text="Assign", type="submit")
+    ) {gap: "sm", wrap: true},
+    id="assignee-form"
+) {issueId: $1}
+
+tile IssueProperties in=Issue = card(
+    column(
+        heading("Properties") {level: 2, size: "lg"},
+        row(
+            column(label(text="Status") {for: "detail-status"}, DetailStatus($1)) {gap: "xs"},
+            column(label(text="Priority") {for: "detail-priority"}, DetailPriority($1)) {gap: "xs"},
+            column(label(text="Assignee") {for: "detail-assignee"}, DetailAssignee($1)) {gap: "xs"}
+        ) {gap: "md", wrap: true},
+        AssigneeForm($1.id)
+    ) {gap: "sm"}
+) {as: "section", pad: "md"}
+
+tile RemoveTagButton in=TagTarget = button(text="Remove tag", type="button")
+    {issueId: $1.issueId, tag: $1.tag, size: "sm"}
+
+tile TagForm in=IssueId = form(
+    row(
+        input(id="tag-input", bind=tagDraft, placeholder="New tag", aria-label="New tag"),
+        button(text="Add tag", type="submit")
+    ) {gap: "sm", wrap: true}
+) {issueId: $1}
+
+tile IssueTags in=Issue = card(
+    column(
+        heading("Tags") {level: 2, size: "lg"},
+        if $1.tags.is-empty then text("No tags yet.") {color: "muted"}
+        else row(
+            for tag in $1.tags row(TagLabel(tag), RemoveTagButton({issueId: $1.id, tag: tag}))
+                {key: tag, align: "center", gap: "xs", wrap: true, bg: "pill", pad: "xs", radius: "md"}
+        ) {gap: "sm", wrap: true},
+        TagForm($1.id)
+    ) {gap: "sm"}
+) {as: "section", pad: "md"}
+
+tile DeleteCommentButton in=Text = button(text="Delete comment", type="button") {commentId: $1, size: "sm", color: "danger"}
+
+tile CommentCard in=Comment = card(
+    column(
+        row(
+            row(text($1.author) {weight: "bold"}, text(formatTime($1.createdAt)) {color: "muted", size: "sm"})
+                {gap: "sm", align: "center", wrap: true},
+            DeleteCommentButton($1.id)
+        ) {justify: "between", align: "center", gap: "sm", wrap: true},
+        text($1.body) {style: {white-space: "pre-wrap", overflow-wrap: "anywhere"}}
+    ) {gap: "sm"}
+) {as: "article", pad: "md"}
+
+tile CommentList in=List(Text) =
+    if $1.is-empty then text("No comments yet.") {color: "muted"}
+    else column(for id in $1 CommentCard(comments[id]) {key: id}) {gap: "sm"}
+
+tile CommentForm in=IssueId = form(
+    column(
+        label(text="Comment as " + currentUser) {for: "comment-input", weight: "bold"},
+        row(
+            input(id="comment-input", bind=commentDraft, placeholder="Write a comment"),
+            button(text="Add comment", type="submit") {bg: "primary", color: "on-primary"}
+        ) {gap: "sm", wrap: true}
+    ) {gap: "xs"}
+) {issueId: $1}
+
+tile IssueActivity in=IssueId = region(
+    heading("Comments") {level: 2, size: "lg"},
+    column(CommentList(commentsForIssue(comments, $1)), CommentForm($1)) {gap: "md"}
+) {as: "section", aria-label: "Comments"}
+
+tile DeleteIssueButton in=IssueId = button(text="Delete issue", type="button") {issueId: $1, color: "danger"}
+
+tile IssueDetail in=Issue = column(
+    heading($1.title) {style: {overflow-wrap: "anywhere"}},
+    IssueDates($1),
+    card(
+        heading("Description") {level: 2, size: "lg"},
+        if $1.body.trim.is-empty then text("No description provided.") {color: "muted"}
+        else text($1.body) {style: {white-space: "pre-wrap", overflow-wrap: "anywhere"}}
+    ) {as: "section", pad: "md"},
+    IssueProperties($1),
+    IssueTags($1),
+    IssueActivity($1.id),
+    divider(),
+    row(DeleteIssueButton($1.id)) {justify: "end"}
+) {gap: "md"}
+
+tile IssueDetailPage = page(
+    column(
+        WorkspaceNav,
+        divider(),
+        row(BackButton),
+        if loading(issueLoad, commentLoad) then Waiting
+        else column(
+            StorageNotice,
+            match issueAt(issues, route) with
+            | Some(issue) -> IssueDetail(issue) {key: issue.id.show}
+            | None -> column(heading("Issue not found"), text("This issue may have been deleted, or the link may be incorrect."))
+        ) {gap: "md"}
+    ) {as: "main", max-w: 960, gap: "md", key: "issue-detail", style: {margin: "0 auto"}},
+    title="Issue details · Issue Tracker"
+)
+
+tile ThemeButton = button(text=if themeName == "Light" then "Switch to dark" else "Switch to light", type="button")
+
+tile SettingsPage = page(
+    column(
+        WorkspaceNav,
+        divider(),
+        heading("Settings"),
+        card(
+            column(
+                heading("Appearance") {level: 2, size: "lg"},
+                text("Current theme: " + themeName),
+                row(ThemeButton)
+            ) {gap: "sm"}
+        ) {as: "section", pad: "lg"}
+    ) {as: "main", max-w: 760, gap: "md", key: "settings", style: {margin: "0 auto"}},
+    title="Settings · Issue Tracker"
+)
+
+tile NotFound = page(
+    column(
+        WorkspaceNav, divider(),
+        heading("Page not found"),
+        text("This address isn’t part of the issue tracker."),
+        row(BackButton)
+    ) {as: "main", max-w: 760, gap: "md", key: "not-found", style: {margin: "0 auto"}},
+    title="Page not found · Issue Tracker"
+)
+
+theme Light = {
+    colors: {
+        bg: "#f3f6fb", fg: "#18243b", surface: "#ffffff", border: "#cbd5e4",
+        primary: "#2549ad", on-primary: "#ffffff", muted: "#4c5c75", pill: "#e8eef8",
+        positive: "#146448", warning: "#7a4a00", danger: "#a32943"
+    },
+    spacing: {xs: 4, sm: 8, md: 16, lg: 24},
+    typography: {family: "system-ui, sans-serif", size: {sm: 14, md: 16, lg: 20, xl: 30}, line-height: "1.5"}
+}
+
+theme Dark = {
+    colors: {
+        bg: "#121827", fg: "#edf2fc", surface: "#1b2538", border: "#42506a",
+        primary: "#abc3ff", on-primary: "#121827", muted: "#bac8de", pill: "#2b3953",
+        positive: "#8bdbb8", warning: "#ffd28c", danger: "#ffa8ba"
+    },
+    spacing: {xs: 4, sm: 8, md: 16, lg: 24},
+    typography: {family: "system-ui, sans-serif", size: {sm: 14, md: 16, lg: 20, xl: 30}, line-height: "1.5"}
+}
+
+app IssueTracker
+    caps = [nav.push, storage.read, storage.write]
+    routes = {
+        "/" -> IssueListPage,
+        "/issues/:id" -> IssueDetailPage,
+        "/new" -> NewIssuePage,
+        "/settings" -> SettingsPage,
+        "/404" -> NotFound
+    }
+    init = []
+    theme = themeName
+    meta = {title: "Issue Tracker", description: "A local workspace for issues, priorities, and discussion."}

@@ -1,267 +1,263 @@
-# Synced Notes — a notes app kept in sync with a server
+# Synced Notes: every change goes to the server through an effect that can fail.
 
-# ---------- types ----------
+type NoteId      = nominal Text
+type Note        = {id: NoteId, title: Text, body: Text}
+type SyncState   = Saved | Saving | Failed(Text)
+type LoadState   = Loading | Loaded | LoadFailed(Text)
 
-type NoteId    = nominal Text
-type Note      = {id: NoteId, title: Text, body: Text}
-type SyncState = Saved | Saving | Failed(Text)
-type LoadState = Loading | Loaded | LoadFailed(Text)
-type NewNote   = {title: Text, body: Text}
+# What each request carries, so that its answer can be told apart from a stale one.
+# `epoch` is the signed-in session it was sent in; `rev` counts the saves of one note.
+type NewNote     = {tempId: NoteId, title: Text, body: Text, epoch: Int}
+type SaveRequest = {note: Note, rev: Int, epoch: Int}
+type DropRequest = {note: Note, epoch: Int}
 
-# ---------- slots ----------
+slot notes      : Map(NoteId, Note)      = {}
+slot sync       : Map(NoteId, SyncState) = {}
+slot load       : LoadState              = Loading
+slot session    : Text                   = "demo-token"
+slot signedOut  : Bool                   = false
+slot draftTitle : Text                   = ""
+slot banner     : Option(Text)           = None
 
-slot notes          : Map(NoteId, Note)      = {}
-slot sync           : Map(NoteId, SyncState) = {}
-slot load           : LoadState              = Loading
-slot session        : Text                   = "demo-token"
-slot signedOut      : Bool                   = false
-slot draftTitle     : Text                   = ""
-slot banner         : Option(Text)           = None
-# temporary ids of adds still waiting for the server, oldest first
-slot pendingAdds    : List(NoteId)           = []
-# notes removed optimistically whose delete is still waiting, oldest first
-slot pendingDeletes : List(Note)             = []
+slot epoch      : Int                    = 0
+slot loadSeq    : Int                    = 0
+slot revs       : Map(NoteId, Int)       = {}
+slot creating   : Set(NoteId)            = {}   # temporary ids awaiting the server
+slot discarded  : Set(NoteId)            = {}   # deleted before the server answered
 
-# ---------- effects ----------
+effect loadNotes cap=http.get
+                 in=Int
+                 out=Result(List(Note), HttpError)
+                 retry=exponential(3, 200ms, 2.0)
+                 map-request={url: "/notes", decode: Decoder.Json(List(Note))}
 
-effect loadNotes   cap=http.get
-                   in=Unit
-                   out=Result(List(Note), HttpError)
-                   policy=latest
-                   retry=exponential(3, 200ms, 2.0)
-                   map-request={url: "/notes", decode: Decoder.Json(List(Note))}
+effect createNote cap=http.post
+                  in=NewNote
+                  out=Result(Note, HttpError)
+                  map-request={url: "/notes",
+                               body: Json({title: $1.title, body: $1.body}),
+                               decode: Decoder.Json(Note)}
 
-effect createNote  cap=http.post
-                   in=NewNote
-                   out=Result(Note, HttpError)
-                   policy=queue
-                   map-request={url: "/notes", body: Json($1), decode: Decoder.Json(Note)}
+effect updateNote cap=http.put
+                  in=SaveRequest
+                  out=Result(Note, HttpError)
+                  policy=latest-per-key($1.note.id)
+                  map-request={url: "/notes/{id}",
+                               params: {"id": $1.note.id.show},
+                               body: Json($1.note),
+                               decode: Decoder.Json(Note)}
 
-effect updateNote  cap=http.put
-                   in=Note
-                   out=Result(Note, HttpError)
-                   policy=latest-per-key($1.id)
-                   map-request={url: "/notes/" + $1.id, body: Json($1), decode: Decoder.Json(Note)}
+effect deleteNote cap=http.delete
+                  in=DropRequest
+                  out=Result(Unit, HttpError)
+                  map-request={url: "/notes/{id}",
+                               params: {"id": $1.note.id.show},
+                               decode: Decoder.None}
 
-effect deleteNote  cap=http.delete
-                   in=NoteId
-                   out=Result(Unit, HttpError)
-                   policy=queue
-                   map-request={url: "/notes/" + $1, body: Empty, decode: Decoder.None}
+# --- loading ---
 
-# ---------- fns ----------
-
-fn toNoteMap(xs: List(Note), init: Map(NoteId, Note)) -> Map(NoteId, Note)
-   = xs.fold(init, $1.insert($2.id, $2))
-
-# ---------- reducers: loading ----------
-
-reducer notesLoaded
-    on=loadNotes.ok($list, _)
-    do= notes := toNoteMap($list, {})
-        sync := {}
+# Notes added while the list was on its way are newer than the list, so they win.
+reducer notesLoaded on=loadNotes.ok($list, $seq) do=
+    if $seq == loadSeq then {
+        notes := $list.to-map($1.id).merge(notes)
         load := Loaded
+    }
 
-reducer notesLoadFailed
-    on=loadNotes.err($e, _)
-    do= if $e.status == 401 then {
-            signedOut := true
-        } else {
-            if $e.message != "aborted" then {
-                load := LoadFailed("Could not load notes")
-            }
-        }
+reducer notesFailed on=loadNotes.err($e, $seq) do=
+    if $seq == loadSeq then load := LoadFailed($e.message)
 
-reducer retryLoad
-    on=ui.click(RetryBtn)
-    do= load := Loading
-        emit loadNotes()
+reducer reload on=ui.click(RetryLoadBtn) do=
+    loadSeq := loadSeq + 1
+    load := Loading
+    emit loadNotes(loadSeq)
 
-# ---------- reducers: add ----------
+# --- adding ---
 
-reducer addNote
-    on=ui.click(AddBtn)
-    do= let t = draftTitle.trim
-        if t != "" then {
-            let tmp = NoteId.fresh()
-            notes[tmp] := {id: tmp, title: t, body: ""}
-            sync[tmp] := Saving
-            pendingAdds := pendingAdds.push(tmp)
-            draftTitle := ""
-            emit createNote({title: t, body: ""})
-        }
-
-reducer noteCreated
-    on=createNote.ok($n, _)
-    do= let tmp = pendingAdds.head.get-or("")
-        pendingAdds := pendingAdds.tail
-        notes := notes.remove(tmp).insert($n.id, $n)
-        sync := sync.remove(tmp).insert($n.id, Saved)
-
-reducer noteCreateFailed
-    on=createNote.err($e, _)
-    do= let tmp = pendingAdds.head.get-or("")
-        pendingAdds := pendingAdds.tail
-        notes := notes.remove(tmp)
-        sync := sync.remove(tmp)
-        if $e.status == 401 then {
-            signedOut := true
-        } else {
-            banner := Some("Could not add note")
-        }
-
-# ---------- reducers: edit ----------
-
-reducer editBody
-    on=ui.input(BodyBox)
-    do= let id = $el.noteId
-        if notes.has(id) then {
-            notes[id].body := $event.value
-            sync[id] := Saving
-            emit updateNote(notes[id])
-        }
-
-reducer noteSaved
-    on=updateNote.ok($n, _)
-    do= if notes.has($n.id) then {
-            sync[$n.id] := Saved
-        }
-
-reducer noteSaveFailed
-    on=updateNote.err($e, $k)
-    do= if $e.status == 401 then {
-            signedOut := true
-        } else {
-            if ($e.message != "aborted") && notes.has($k) then {
-                sync[$k] := Failed("Save failed")
-            }
-        }
-
-reducer retrySave
-    on=ui.click(RetrySaveBtn)
-    do= let id = $el.noteId
-        if notes.has(id) then {
-            sync[id] := Saving
-            emit updateNote(notes[id])
-        }
-
-# ---------- reducers: delete ----------
-
-reducer removeNote
-    on=ui.click(DeleteBtn)
-    do= let id = $el.noteId
-        if notes.has(id) then {
-            pendingDeletes := pendingDeletes.push(notes[id])
-            notes := notes.remove(id)
-            sync := sync.remove(id)
-            emit deleteNote(id)
-        }
-
-reducer noteDeleted
-    on=deleteNote.ok(_, _)
-    do= pendingDeletes := pendingDeletes.tail
-
-reducer noteDeleteFailed
-    on=deleteNote.err($e, _)
-    do= let back = pendingDeletes.head
-        pendingDeletes := pendingDeletes.tail
-        if $e.status == 401 then {
-            signedOut := true
-        } else {
-            banner := Some("Could not delete note")
-            match back with
-              | Some(n) -> {
-                  notes[n.id] := n
-                  sync[n.id] := Saved
-                }
-              | None -> ()
-        }
-
-# ---------- reducers: session ----------
-
-reducer handleUnauthorized
-    on=app.http-401
-    do= signedOut := true
-
-reducer signInAgain
-    on=ui.click(SignInBtn)
-    do= signedOut := false
-        session := "demo-token"
-        load := Loading
+reducer addNote on=ui.submit(AddForm) do=
+    if not draftTitle.trim.is-empty then {
+        let id = NoteId.fresh()
+        let title = draftTitle.trim
+        notes[id] := {id: id, title: title, body: ""}
+        sync[id] := Saving
+        creating := creating.add(id)
+        draftTitle := ""
         banner := None
-        notes := {}
-        sync := {}
-        pendingAdds := []
-        pendingDeletes := []
-        emit loadNotes()
+        emit createNote({tempId: id, title: title, body: "", epoch: epoch})
+    }
 
-# ---------- tiles ----------
+# The note takes the server's id. What was typed or deleted meanwhile is sent on now.
+reducer noteCreated on=createNote.ok($saved, $sent) do=
+    if $sent.epoch == epoch then {
+        let temp = $sent.tempId
+        creating := creating.remove(temp)
+        if discarded.has(temp) then {
+            discarded := discarded.remove(temp)
+            sync := sync.remove(temp).insert($saved.id, Saved)
+            emit deleteNote({note: $saved, epoch: epoch})
+        } else {
+            let local = notes.get-or(temp, $saved)
+            let edited = local.body != $sent.body
+            let note = {id: $saved.id, title: $saved.title,
+                        body: if edited then local.body else $saved.body}
+            notes := notes.remove(temp).insert($saved.id, note)
+            sync := sync.remove(temp).insert($saved.id, if edited then Saving else Saved)
+            if edited then emit updateNote({note: note, rev: revs.get-or($saved.id, 0), epoch: epoch})
+        }
+    }
 
-tile AddBtn       = button(text="Add note")
-tile RetryBtn     = button(text="Retry")
+reducer noteNotCreated on=createNote.err(_, $sent) do=
+    if $sent.epoch == epoch then {
+        notes := notes.remove($sent.tempId)
+        sync := sync.remove($sent.tempId)
+        creating := creating.remove($sent.tempId)
+        discarded := discarded.remove($sent.tempId)
+        banner := Some("Could not add note")
+    }
+
+# --- editing ---
+
+# A note the server does not know yet is saved once it has its id (see noteCreated).
+reducer editBody on=ui.input(BodyField) do=
+    let id = $el.noteId
+    if notes.has(id) then {
+        notes[id].body := $event.value
+        if not creating.has(id) then {
+            let rev = revs.get-or(id, 0) + 1
+            revs[id] := rev
+            sync[id] := Saving
+            emit updateNote({note: notes[id], rev: rev, epoch: epoch})
+        }
+    }
+
+reducer retrySave on=ui.click(RetrySaveBtn) do=
+    let id = $el.noteId
+    if notes.has(id) then {
+        let rev = revs.get-or(id, 0) + 1
+        revs[id] := rev
+        sync[id] := Saving
+        emit updateNote({note: notes[id], rev: rev, epoch: epoch})
+    }
+
+# Only the answer to the newest save of a note says where that note stands.
+reducer noteSaved on=updateNote.ok(_, $sent) do=
+    if $sent.epoch == epoch && $sent.rev == revs.get-or($sent.note.id, 0) then
+        sync[$sent.note.id] := Saved
+
+reducer noteNotSaved on=updateNote.err($e, $sent) do=
+    if $sent.epoch == epoch && $sent.rev == revs.get-or($sent.note.id, 0) then
+        sync[$sent.note.id] := Failed($e.message)
+
+# --- deleting ---
+
+reducer removeNote on=ui.click(DeleteBtn) do=
+    let id = $el.noteId
+    if notes.has(id) then {
+        banner := None
+        if creating.has(id) then {
+            discarded := discarded.add(id)
+            notes := notes.remove(id)
+        } else {
+            emit deleteNote({note: notes[id], epoch: epoch})
+            notes := notes.remove(id)
+        }
+    }
+
+# `sync` is kept until here, so a note that comes back still says where it stands.
+reducer noteDeleted on=deleteNote.ok(_, $sent) do=
+    if $sent.epoch == epoch then sync := sync.remove($sent.note.id)
+
+reducer noteNotDeleted on=deleteNote.err(_, $sent) do=
+    if $sent.epoch == epoch then {
+        notes[$sent.note.id] := $sent.note
+        banner := Some("Could not delete note")
+    }
+
+reducer dismiss on=ui.click(DismissBtn) do= banner := None
+
+# --- session ---
+
+# Answers to requests of the ended session are ignored from here on.
+reducer sessionExpired on=app.http-401 do=
+    signedOut := true
+    epoch := epoch + 1
+    loadSeq := loadSeq + 1
+    notes := {}
+    sync := {}
+    revs := {}
+    creating := {}
+    discarded := {}
+    draftTitle := ""
+    banner := None
+
+reducer signIn on=ui.click(SignInBtn) do=
+    signedOut := false
+    loadSeq := loadSeq + 1
+    load := Loading
+    emit loadNotes(loadSeq)
+
+# --- view ---
+
+tile RetryLoadBtn = button(text="Retry")
+tile DismissBtn   = button(text="Dismiss")
 tile SignInBtn    = button(text="Sign in again")
-
 tile DeleteBtn    in=NoteId = button(text="Delete note") {noteId: $1}
 tile RetrySaveBtn in=NoteId = button(text="Retry save") {noteId: $1}
-tile BodyBox      in=NoteId = textarea(value=notes[$1].body, id="body-" + $1) {noteId: $1, rows: 3}
 
-tile SyncView in=NoteId
-    = match sync.get-or($1, Saved) with
-        | Saved     -> text("Saved")
-        | Saving    -> text("Saving")
-        | Failed(_) -> row(text("Save failed"), RetrySaveBtn($1)) {gap: "sm"}
+tile AddForm = form(
+    row(
+        input(bind=draftTitle, placeholder="Title", aria-label="New note title") {id: "new-title"},
+        button(text="Add note", type="submit")
+    ) {gap: "sm"}
+)
 
-tile NoteRow in=NoteId
-    = card(
-        column(
-          text(notes[$1].title) {bold: true},
-          BodyBox($1),
-          row(SyncView($1), DeleteBtn($1)) {gap: "sm"}
-        ) {gap: "sm"})
+tile BodyField in=NoteId =
+    textarea(value=notes[$1].body, aria-label="Body of " + notes[$1].title)
+        {id: "body-" + $1.show, noteId: $1}
 
-tile NoteList = column(for id in notes.keys NoteRow(id) {key: id.show}) {gap: "md"}
+tile SyncBadge in=NoteId =
+    match sync.get-or($1, Saved) with
+      | Saved     -> text("Saved")
+      | Saving    -> text("Saving")
+      | Failed(_) -> row(text("Save failed") {color: "danger"}, RetrySaveBtn($1)) {gap: "sm"}
 
-tile LoadView
-    = match load with
-        | Loading       -> text("Loading notes...")
-        | LoadFailed(_) -> column(text("Could not load notes"), RetryBtn) {gap: "sm"}
-        | Loaded        -> NoteList
+tile NoteCard in=NoteId = column(
+    heading(notes[$1].title, level=2),
+    BodyField($1),
+    row(SyncBadge($1), DeleteBtn($1)) {gap: "md"}
+) {gap: "sm", pad: "md"}
 
-tile BannerView = when(banner.is-some, text(banner.get-or("")) {color: "danger"})
+tile Banner = match banner with
+    | Some(message) -> row(text(message) {color: "danger"}, DismissBtn) {gap: "sm"}
+    | None          -> column()
 
-tile NewNoteRow
-    = row(
-        input(bind=draftTitle, id="new-title", placeholder="New note title"),
-        AddBtn
-      ) {gap: "sm"}
+tile LoadStatus = match load with
+    | Loading       -> text("Loading notes")
+    | Loaded        -> column()
+    | LoadFailed(_) -> column(text("Could not load notes") {color: "danger"}, RetryLoadBtn) {gap: "sm"}
 
-tile MainView
-    = column(
-        heading("Notes (" + notes.size.show + ")"),
-        BannerView,
-        NewNoteRow,
-        LoadView
-      ) {gap: "md"}
+tile NotesPage = column(
+    heading("Notes (" + notes.size.show + ")"),
+    Banner,
+    AddForm,
+    LoadStatus,
+    column(for id in notes.keys NoteCard(id) {key: id.show}) {gap: "md"}
+) {gap: "md"}
 
-tile SignedOutView
-    = column(
-        heading("Session expired"),
-        text("Your session has expired. Sign in to load your notes again."),
-        SignInBtn
-      ) {gap: "md"}
+tile SignedOutPage = column(
+    text("Session expired"),
+    SignInBtn
+) {gap: "md"}
 
-tile App = page(if signedOut then SignedOutView else MainView)
-
-# ---------- app ----------
+tile Home = column(
+    if signedOut then SignedOutPage else NotesPage
+) {pad: "lg"}
 
 app SyncedNotes
     caps   = [http.get, http.post, http.put, http.delete]
-    routes = {"/" -> App, "/404" -> App}
-    init   = [loadNotes()]
+    routes = {"/" -> Home, "/404" -> Home}
+    init   = [loadNotes(0)]
     http   = {
         base-url: "https://api.example.com",
-        headers: {
-            "Authorization": fmt("Bearer {0}", session)
-        },
-        on-401: handleUnauthorized
+        headers: {"Authorization": "Bearer " + session},
+        on-401: sessionExpired
     }

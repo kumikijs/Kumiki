@@ -1,11 +1,34 @@
 {
   "vendor": "Claude",
-  "model": "opus",
+  "model": "claude-sonnet-5-6",
+  "effort": "high",
   "track": "spec",
-  "durationMs": 615135,
+  "durationMs": 107539,
   "timedOut": false,
-  "exitCode": 0,
   "wrote": true,
-  "kumikiCalls": {},
-  "commands": []
+  "replies": 7,
+  "usage": {
+    "input": 16,
+    "write": 131565,
+    "cached": 372524,
+    "output": 16279
+  },
+  "usd": 0.529,
+  "commands": [
+    "cd /work; cat task-spec.md; ls spec; wc -c spec/*",
+    "cd /work; head -c 48000 spec/language.md",
+    "cd /work; head -c 96000 spec/language.md | tail -c 48000",
+    "cd /work; tail -c 42500 spec/language.md",
+    "cd /work; grep -n '^#' spec/http.md spec/stdlib.md spec/forms.md spec/lifecycle.md",
+    "cd /work; sed -n 1,502p spec/http.md",
+    "cd /work; sed -n 72,300p spec/stdlib.md; sed -n 437,480p spec/stdlib.md; sed -n 527,556p spec/stdlib.md; sed -n 628,760p spec/stdlib.md",
+    "cd /work; grep -n 'latest-per-key\\|1\\.10\\|^## \\|^### 1\\.' spec/language.md | head -80; sed -n '/^## 1.10/,$p' spec/language.md; sed -n '/^### 1.9.1/,/^## 1.10/p' spec/language.md | head -90",
+    "cd /work; sed -n 1,90p spec/forms.md; sed -n 245,300p spec/forms.md; sed -n 345,350p spec/forms.md",
+    "cd /work; sed -n 230,505p spec/http.md; sed -n 647,760p spec/http.md",
+    "cd /work; sed -n '/^## 1.3.6/,$p;/^### 1.3.5/,/^## 1.4/p' spec/language.md | head -80; sed -n '/^### 1.6.6/,/^### 1.7.1/p' spec/language.md; sed -n '/^### 1.7.1/,+30p' spec/language.md",
+    "cd /work; sed -n 473,492p spec/stdlib.md; sed -n 628,760p spec/stdlib.md; sed -n 262,300p spec/stdlib.md; sed -n 35,72p spec/stdlib.md",
+    "cd /work; grep -n 'smoke\\|E0[0-9]*.*EffectId' spec/testing.md | head; grep -n '^### E0\\(309\\|310\\|601\\|220\\|244\\)\\|^### W02' spec/errors.md | head -60; grep -n 'panic\\|absent' spec/runtime.md | head -30",
+    "cd /work; cat > app.kumiki <<'EOF'\n# Synced Notes: a notes app kept in sync with a server.\n\ntype NoteId    = nominal Text\ntype Note      = {id: NoteId, title: Text, body: Text}\ntype NewNote   = {tmp: NoteId, title: Text, body: Text}\ntype SyncState = Saved | Saving | Failed(Text)\ntype LoadState = Loading | Loaded | LoadFailed(Text)\n\nslot notes      : Map(NoteId, Note)      = {}\nslot sync       : Ma…",
+    "cd /work; sed -i 's/^          if edited then emit updateNote(kept)$/          if edited then { emit updateNote(kept) }/' app.kumiki; grep -n 'if edited' app.kumiki"
+  ]
 }
