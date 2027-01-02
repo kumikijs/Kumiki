@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { waitUntil, withMounted } from "./helpers/dom.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const EXAMPLE = "305-err-reducer-panics-on-the-server";
+const EXAMPLE = feature("305-err-reducer-panics-on-the-server");
 
 /** `/note` answers 404 and anything else 503, so each init request fails into a reducer that panics. */
 const failing: CapabilityProvider = async (request) => {
@@ -42,7 +42,7 @@ async function reportedOn(pass: keyof typeof PASSES): Promise<Reported> {
   vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
     errors.push(args.map(String).join(" "));
   });
-  const panickedIn = await PASSES[pass](await loadApp(feature(EXAMPLE)), errors);
+  const panickedIn = await PASSES[pass](await loadApp(EXAMPLE), errors);
   return { errors: errors.map((e) => e.split("\n")[0] ?? e).sort(), panickedIn };
 }
 

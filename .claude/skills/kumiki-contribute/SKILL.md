@@ -22,9 +22,9 @@ pnpm kumiki spec language        # a spec document
 
 ## A bug
 
-1. Reproduce it with the smallest program: a `packages/examples/features/<n>-<name>.kumiki` plus a
-   `<n>-<name>.scenario.json` that pins the correct behavior (it fails now). Take the next free
-   number; list it in `packages/examples/features/README.md` and `README.ja.md`.
+1. Reproduce it with the smallest program: a `packages/examples/regressions/<name>.kumiki` plus a
+   `<name>.scenario.json` that pins the correct behavior (it fails now). Name it for the behavior
+   it pins, without a number.
 2. Add a regression test in the package that owns the bug (`packages/<pkg>/test/`), or
    `packages/tests/src/` only when it needs several packages together. Reuse the helpers in
    `test/helpers/`.
@@ -34,7 +34,8 @@ pnpm kumiki spec language        # a spec document
 
 1. Acceptance criteria first, then tests, then code (t_wada-style TDD).
 2. Update `docs/spec/` in both languages (`docs/spec/` and `docs/ja/spec/`).
-3. Add a working example under `packages/examples/`.
+3. Add a working example, `packages/examples/features/<n>-<name>.kumiki`, under the next free
+   number.
 4. If the change alters something a skill states — a diagnostic's fix, a CLI verb, a scenario
    field — update `packages/cli/src/skills/`. Diagnostic entries need no copy: `kumiki explain`
    reads them from `docs/spec/errors.md`.

@@ -1,4 +1,4 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import {
   type AppShape,
   createEpisodeLogger,
@@ -15,7 +15,7 @@ import { setupHost } from "./helpers/dev-host.ts";
 import { APP_A, seed } from "./helpers/files.ts";
 
 /** A click on Write sets `note` and leaves a save waiting on its debounce. */
-const SAVING = feature("323-hot-update-after-dispose-throws");
+const SAVING = regression("hot-update-after-dispose-throws");
 
 /** The code the update brings. */
 const UPDATED = `tile App = text("new code")
@@ -42,7 +42,7 @@ tile App  = column(text("new code"), More)
 ${APP_A}`;
 
 /** A click on More adds one to `count`. */
-const KEEPING = feature("321-hot-update-keeps-slots");
+const KEEPING = regression("hot-update-keeps-slots");
 
 /** {@link KEEPING} with a slot the update drops, and the page reworded. */
 const COUNTING = `slot count : Int  = 0
@@ -101,7 +101,7 @@ tile App  = column(text("tags=" + tags.length) {id: "shown"}, More)
 ${APP_A}`;
 
 /** Active sets `filter`, of a two-variant `Filter`, to `Active`. */
-const FILTERING = feature("325-hot-update-type-change");
+const FILTERING = regression("hot-update-type-change");
 
 /** {@link FILTERING} after a save that makes `Filter` `Everything | Done`. */
 const REFILTERED = `type Filter = Everything | Done

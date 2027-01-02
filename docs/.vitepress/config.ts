@@ -7,7 +7,6 @@ import { appTableProblems } from "./app-table";
 import { escapedBacktickProblems } from "./code-spans";
 import { codeTableProblems } from "./code-table";
 import { commandLineProblems } from "./command-lines";
-import { exampleTableProblems, repeatedNumbers } from "./example-table";
 import { runTogetherProblems } from "./line-breaks";
 import { registeredTools } from "./registered-tools";
 import { sectionParityProblems } from "./section-parity";
@@ -114,21 +113,6 @@ export default defineConfig({
     if (problems.length > 0) {
       throw new Error(
         `The spec index's code table disagrees with Error Codes:\n${problems.join("\n")}`,
-      );
-    }
-    const examples = readdirSync(join(site.root, "../packages/examples/features")).filter((f) =>
-      f.endsWith(".kumiki"),
-    );
-    const repeated = repeatedNumbers(examples);
-    if (repeated.length > 0) {
-      throw new Error(
-        `Each example in packages/examples/features takes a number of its own:\n${repeated.join("\n")}`,
-      );
-    }
-    const exampleProblems = exampleTableProblems(md, site.site.locales, read, examples);
-    if (exampleProblems.length > 0) {
-      throw new Error(
-        `The spec index's examples table disagrees with packages/examples/features:\n${exampleProblems.join("\n")}`,
       );
     }
     const examplesRoot = join(site.root, "../packages/examples");

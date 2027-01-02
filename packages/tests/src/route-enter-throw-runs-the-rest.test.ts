@@ -1,11 +1,12 @@
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
-import { find, followLink, mountFeature } from "./helpers/dom.ts";
+import { find, followLink, mountExample } from "./helpers/dom.ts";
 import { SINK_DOWN, throwingLogger } from "./helpers/episodes.ts";
 import { thrownBy } from "./helpers/thrown.ts";
 
 describe("a route.enter reducer the host's logger threw on", () => {
   it("leaves the event's other reducers to run and shows the route entered, then hands the throw to the link's listener", async () => {
-    const { root, errors } = await mountFeature("315-route-enter-throw-runs-the-rest", {
+    const { root, errors } = await mountExample(regression("route-enter-throw-runs-the-rest"), {
       router: "memory",
       episodeLogger: throwingLogger("recordReducer", (name) => name === "seeFirst"),
     });
