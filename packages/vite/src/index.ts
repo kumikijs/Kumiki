@@ -161,9 +161,11 @@ function importRules(
   };
 }
 
-/** Whether a page asked for the program `module` is of, and no compile of it has succeeded yet. */
-const hasNeverCompiled = ({ id, isSelfAccepting }: EnvironmentModuleNode): boolean =>
-  id !== null && kumikiFile(id) !== null && isSelfAccepting === undefined;
+/** Whether no compile of the program `module` is of has succeeded, and a page was `refused` it. */
+const standsOnItsError = (
+  { id, isSelfAccepting }: EnvironmentModuleNode,
+  refused: ReadonlySet<string>,
+): boolean => id !== null && refused.has(id) && isSelfAccepting === undefined;
 
 /** Every module graph `server` keeps: one an environment, and one in all before Vite had environments. */
 function moduleGraphsOf(
@@ -270,6 +272,8 @@ type Role = {
   recompiles: boolean;
   runtimeIsOlder: boolean;
   saidRuntimeIsOlder: boolean;
+  /** The modules that a page asked for and was given an error in place of. */
+  refused: Set<string>;
 };
 
 export function kumiki(given: KumikiPluginOptions = {}): Plugin {
@@ -280,6 +284,7 @@ export function kumiki(given: KumikiPluginOptions = {}): Plugin {
     recompiles: false,
     runtimeIsOlder: false,
     saidRuntimeIsOlder: false,
+    refused: new Set(),
   };
   let latest = alone;
   // A dev server that restarts resolves a configuration anew with the plugins it had, and the server before it runs on if that fails.
@@ -296,6 +301,7 @@ export function kumiki(given: KumikiPluginOptions = {}): Plugin {
         ...alone,
         config: resolved,
         runtimeIsOlder: hasOlderRuntime(resolved.root),
+        refused: new Set(),
       };
       latest = role;
       roles.set(resolved, role);
@@ -404,22 +410,28 @@ export function kumiki(given: KumikiPluginOptions = {}): Plugin {
     },
     hotUpdate({ file, modules }) {
       const { moduleGraph, hot, config } = this.environment;
+      const { refused } = roleIn(this.environment);
       const programs = programsOf(file).flatMap((dir) => [
         ...(moduleGraph.getModulesByFile(dir) ?? []),
       ]);
       const changed = [...new Set([...modules, ...programs])];
       // Vite tells no page of a change to a module it has never had the code of. A page opened while
-      // the program did not compile stands on that error, and reloads at any update.
-      if (config.consumer === "client" && changed.some(hasNeverCompiled)) {
+      // the program did not compile stands on that error, and reloads at any update. Every page gets
+      // it, so it is sent for no program that a page has not asked for.
+      if (
+        config.consumer === "client" &&
+        changed.some((module) => standsOnItsError(module, refused))
+      ) {
         hot.send({ type: "update", updates: [] });
       }
       return programs.length === 0 ? undefined : changed;
     },
-    async transform(code, id) {
-      const { compiles, recompiles, config, options } = roleIn(this.environment);
+    async transform(code, id, opts) {
+      const { compiles, recompiles, config, options, refused } = roleIn(this.environment);
       if (!compiles) return null;
       const file = kumikiFile(id);
       if (file === null) return null;
+      if (!isForServer(this.environment, opts)) refused.add(id);
       const source = recompiles ? sourceOf(file) : code;
 
       // Not bounded by Vite's `root`: `kumiki dev` makes the `.kumiki` file's own directory the root so the static `import App` resolves, and a manifest that `kumiki check` reads has to be the manifest the dev server reads. One rule — up to the nearest `package.json` — is the only way every tool agrees about one file.
@@ -465,6 +477,7 @@ export function kumiki(given: KumikiPluginOptions = {}): Plugin {
 
       if (options.types) writeIfChanged(`${file}.gen.ts`, generateDts(result.program));
 
+      refused.delete(id);
       return { code: result.js, map: null };
     },
   };
