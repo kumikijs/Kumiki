@@ -1,4 +1,4 @@
-import type { AppShape, EffectResult, EffectSpec } from "@kumikijs/runtime";
+import type { AppShape, EffectResult, EffectSpec, ReducerSpec } from "@kumikijs/runtime";
 import { _stdlib, hydrate, mount, renderToString } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { ok } from "./helpers/answered-app.ts";
@@ -58,10 +58,10 @@ function mountAsked({ effect, caps = [CAP], handled = false, asks = true }: Opti
   const emits = (
     name: string,
     emitted: (input: string) => { effect: string; args: unknown[] },
-  ) => ({
+  ): ReducerSpec => ({
     name,
-    event: { kind: "ui" as const, ev: "click" },
-    apply: (_live: unknown, payload: Record<string, unknown>) => {
+    event: { kind: "ui", ev: "click" },
+    apply: (_live, payload) => {
       finds(name);
       const input = inputOf(payload);
       return { slots: {}, emits: [{ ...emitted(input), id: `${name}#${input}` }] };
@@ -208,7 +208,7 @@ describe("an effect is running from its emit until its result", () => {
 
 describe("asking about one input", () => {
   it("is answered by the key, under latest-per-key", () => {
-    const keyOf = (input: unknown) => (input as { id: number }).id;
+    const keyOf = (input: unknown) => String((input as { id: number }).id);
     const app = bareApp({
       caps: [CAP],
       effects: {
@@ -304,8 +304,11 @@ describe("a page rendered on a server", () => {
   const provided = (name: string, cap: string): EffectSpec => ({
     name,
     cap,
-    invoke: async (input, caps, signal) =>
-      (await caps.provider(cap)?.(input, caps, signal)) ?? { kind: "err", value: "no provider" },
+    invoke: async (input, caps, signal, item) =>
+      (await caps.provider(cap)?.(input, caps, signal, item)) ?? {
+        kind: "err",
+        value: "no provider",
+      },
   });
 
   /** A page that asks of `load`, which the server runs, and of `read`, which only a page can. */

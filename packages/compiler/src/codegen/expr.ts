@@ -242,6 +242,7 @@ function readJs(e: Expr, ctx: EvalCtx): string {
       if (cn === "Decoder.Bytes") return `"bytes"`;
       if (cn === "Decoder.None") return `"none"`;
       if (cn === "Decoder.Response") return `{ response: ${requiredArg(cn, e.args, e.pos, ctx)} }`;
+      if (cn === "Decoder.Event") return `{ event: ${requiredArg(cn, e.args, e.pos, ctx)} }`;
       if (cn === "fmt") {
         const template = requiredArg(cn, e.args, e.pos, ctx);
         const rest = e.args.slice(1).map((a) => jsOfExpr(a, ctx));

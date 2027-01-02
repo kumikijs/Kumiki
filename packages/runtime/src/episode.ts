@@ -347,7 +347,12 @@ export type EpisodeLogger = {
    * another episode does the same; an app's dispose calls this, since nothing follows it.
    */
   endBindRun(): void;
-  recordEffectStart(name: string, args: unknown): string;
+  /**
+   * Record an emit's `effect-start` on the open episode, and hand back the token its result names it
+   * by. `apart` is set for one whose results are in episodes of their own, as a stream's are: the
+   * open one waits for none of them, and the token is empty.
+   */
+  recordEffectStart(name: string, args: unknown, apart?: boolean): string;
   /**
    * Record a request's `effect-end` on the episode that claimed its `effect-start`, or on the open
    * one when no request in flight has `token`, and open the scope its result runs in, where that
@@ -686,11 +691,12 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
       letBindRunGo();
       rethrowFirst(owed.splice(0));
     },
-    recordEffectStart(name, args) {
+    recordEffectStart(name, args, apart = false) {
       const ep = topEpisode();
       if (!ep) return "";
-      const token = idGen();
+      const token = apart ? "" : idGen();
       ep.steps.push({ kind: "effect-start", name, args, ts: now() });
+      if (apart) return token;
       const byName = starts.get(ep) ?? new Map<string, { count: number; waiting: string[] }>();
       starts.set(ep, byName);
       const started = byName.get(name) ?? { count: 0, waiting: [] };

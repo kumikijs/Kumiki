@@ -8,12 +8,14 @@ import {
   type CapabilityRegistry,
   collectThrows,
   type EffectHost,
+  type EffectOutcome,
   type EffectResult,
   type EffectRuns,
   type EffectSpec,
   type EmitRefusal,
   type EmitSpec,
   emitId,
+  type GiveItem,
   getRenderingApp,
   type HttpError,
   type InitEntry,
@@ -56,7 +58,7 @@ export function startEffects(host: EffectHost): EffectRuns {
 
   function handleEffectResult(
     effect: string,
-    outcome: "ok" | "err",
+    outcome: EffectOutcome,
     value: unknown,
     input: unknown,
     token = "",
@@ -66,14 +68,18 @@ export function startEffects(host: EffectHost): EffectRuns {
 
   function deliverResult(
     effect: string,
-    outcome: "ok" | "err",
+    outcome: EffectOutcome,
     value: unknown,
     input: unknown,
     token: string,
   ): void {
     let exitScope: (() => void) | undefined;
     try {
-      exitScope = episode?.recordEffectEnd(token, effect, outcome, value);
+      // What a stream hands over opens an episode for each reducer it reaches, as an event does: the
+      // one that emitted it is long over.
+      if (outcome !== "item" && !answersApart(effect)) {
+        exitScope = episode?.recordEffectEnd(token, effect, outcome, value);
+      }
     } catch (e) {
       // No reducer runs on a result the log could not take, as after any throw past a launch. The
       // claim is released only after the report, so the `panic` step lands on the episode that
@@ -106,6 +112,8 @@ export function startEffects(host: EffectHost): EffectRuns {
     }
   }
 
+  const answersApart = (effect: string): boolean => own(app.effects, effect)?.stream === true;
+
   const dispatcher = makeEffectDispatcher(
     app,
     makeCapabilityRegistry(app, withAnalyticsDefault(app, host.providers)),
@@ -113,7 +121,9 @@ export function startEffects(host: EffectHost): EffectRuns {
     handleRefusedEmit,
     handleLaunchThrow,
     render,
-    episode ? (effect, input) => episode.recordEffectStart(effect, input) : undefined,
+    episode
+      ? (effect, input) => episode.recordEffectStart(effect, input, answersApart(effect))
+      : undefined,
     episode ? (targetId, released) => episode.recordEffectCancel(targetId, released) : undefined,
     episode ? (token, name) => episode.cancelPendingEffect(token, name) : undefined,
     episode ? (effect, input, why) => episode.recordEffectSkip(effect, input, why) : undefined,
@@ -156,7 +166,8 @@ export function startEffects(host: EffectHost): EffectRuns {
         const eff = own(app.effects, effect);
         const cap = eff?.cap ?? "";
         const refused = eff?.httpError === true && app.http?.renewal !== undefined;
-        if (STANDARD_EFFECTS.has(effect) || needsThePage(cap) || cap === "http.cancel" || refused) {
+        const left = eff?.stream === true || needsThePage(cap) || cap === "http.cancel" || refused;
+        if (STANDARD_EFFECTS.has(effect) || left) {
           dispatchInitEntry(emit);
         } else {
           console.warn(
@@ -270,6 +281,8 @@ const READS: ReadonlySet<string> = new Set([
   "indexed.read",
   "clipboard.read",
   "geo.read",
+  "storage.watch",
+  "socket.connect",
 ]);
 
 /** Why no emit can have yielded `id`, or nothing when one may have, `keysRun` being those that ran. */
@@ -333,7 +346,7 @@ function makeEffectDispatcher(
   caps: CapabilityRegistry,
   onResult: (
     effect: string,
-    outcome: "ok" | "err",
+    outcome: EffectOutcome,
     value: unknown,
     input: unknown,
     token: string,
@@ -516,7 +529,20 @@ function makeEffectDispatcher(
         // An app that stopped let this attempt finish, and makes no further one.
         if (waiting && disposed) ctl.abort();
       };
-      const send = () => runEffect(eff, input, caps, ctl.signal, onWait);
+      // In a moment of its own, as every result is: a provider can have an item at once, and the
+      // reducer that emitted this is then still at work.
+      const onItem = (item: unknown): void =>
+        queueMicrotask(() => {
+          if (!state.runs.has(run) || ctl.signal.aborted) return;
+          try {
+            onResult(eff.name, "item", item, input, run.token);
+          } catch (e) {
+            onThrow(eff.name, e);
+          } finally {
+            redraw();
+          }
+        });
+      const send = () => runEffect(eff, input, caps, ctl.signal, onWait, onItem);
       const result = await (renewals?.through(eff, send, ctl.signal, onWait) ?? send());
       const { kind: outcome, value } = result;
       if (result.kind === "err" && result.noProvider) {
@@ -901,7 +927,7 @@ export function statusHandler(
 export function reducersReached<R extends Pick<ReducerSpec, "name" | "event">>(
   app: StatusRouting & { readonly reducers: readonly R[] },
   effect: string,
-  outcome: "ok" | "err",
+  outcome: EffectOutcome,
   value: unknown,
 ): R[] {
   const declared = app.reducers.filter(
@@ -935,21 +961,22 @@ export function abortedHttpError(): HttpError {
 }
 
 // The value `.ok` / `.err` receives from a result that stands in for `eff`'s invoke: an err on
-// an effect that fails with `Text` reads through `eff.errText`, as that invoke's own err does.
+// an effect with an `errOf` reads through it, as that invoke's own err does.
 // Any other value goes through unchanged, and a missing one becomes `null`.
 export function standInValue(
-  eff: Pick<EffectSpec, "errText"> | undefined,
+  eff: Pick<EffectSpec, "errOf"> | undefined,
   outcome: "ok" | "err",
   value: unknown,
 ): unknown {
-  return outcome === "err" && eff?.errText ? eff.errText(value) : (value ?? null);
+  return outcome === "err" && eff?.errOf ? eff.errOf(value) : (value ?? null);
 }
 
 /**
  * The result one run of `eff` delivers: its invoke, attempted again as `eff.retry` says, with an
  * attempt that throws or resolves to no result read as its err. It never rejects. The live
  * dispatcher and the server pass both run an effect through here, so the two deliver the same
- * result. `onWait` is told as the wait before a further attempt begins, and as it ends.
+ * result. `onWait` is told as the wait before a further attempt begins, and as it ends, and `onItem`
+ * of each item of a stream.
  */
 export async function runEffect(
   eff: EffectSpec,
@@ -957,12 +984,16 @@ export async function runEffect(
   caps: CapabilityRegistry,
   signal: AbortSignal,
   onWait?: (waiting: boolean) => void,
+  onItem?: GiveItem,
 ): Promise<EffectResult> {
   if (signal.aborted) return { kind: "err", value: abortedErr(eff) };
   const cancelled = new Promise<undefined>((resolve) => {
     signal.addEventListener("abort", () => resolve(undefined), { once: true });
   });
-  const result = await Promise.race([attempts(eff, input, caps, signal, onWait), cancelled]);
+  const result = await Promise.race([
+    attempts(eff, input, caps, signal, onWait, onItem),
+    cancelled,
+  ]);
   // A provider need not look at the signal: it may answer a cancelled request late, or never.
   if (result === undefined || signal.aborted) return { kind: "err", value: abortedErr(eff) };
   return eff.httpError && result.kind === "err" ? wholeHttpError(result) : result;
@@ -990,31 +1021,41 @@ async function attempts(
   caps: CapabilityRegistry,
   signal: AbortSignal,
   onWait?: (waiting: boolean) => void,
+  onItem?: GiveItem,
 ): Promise<EffectResult> {
+  let attempt = 1;
+  const item: GiveItem = (value) => {
+    if (!eff.stream) {
+      throw new Error(`effect "${eff.name}" answers once, as its out= is no Stream`);
+    }
+    // An attempt that got this far is the first of those that go on from here.
+    attempt = 1;
+    onItem?.(value);
+  };
   try {
     const policy = eff.retry;
-    let last = resultOf(eff, await eff.invoke(input, caps, signal));
-    if (!policy) return last;
-    for (let attempt = 1; attempt < policy.n; attempt++) {
-      if (last.kind !== "err" || last.final) return last;
-      if (signal.aborted) return last;
-      const status = readStatus(last.value);
-      const retriable = status === null || status === 0 || status >= 500;
-      if (!retriable) return last;
+    for (; ; attempt++) {
+      const last = resultOf(eff, await eff.invoke(input, caps, signal, item));
+      if (!policy || attempt >= policy.n || signal.aborted || !isRetriable(last)) return last;
       const delay =
         policy.kind === "linear" ? policy.ms : policy.ms * policy.factor ** (attempt - 1);
       onWait?.(true);
       const goesOn = await sleep(delay, signal);
       onWait?.(false);
       if (!goesOn) return last;
-      last = resultOf(eff, await eff.invoke(input, caps, signal));
     }
-    return last;
   } catch (e) {
     // An invoke that throws is this request's err: a `Text` for an effect that fails with `Text`,
     // `{message}` for any other.
     return { kind: "err", value: standInValue(eff, "err", { message: String(e) }) };
   }
+}
+
+function isRetriable(result: EffectResult): boolean {
+  if (result.kind !== "err") return false;
+  if (result.final !== undefined) return !result.final;
+  const status = readStatus(result.value);
+  return status === null || status === 0 || status >= 500;
 }
 
 // A host provider is not type-checked, so what it resolves to may be no result at all, such as
@@ -1030,9 +1071,8 @@ function resultOf(eff: EffectSpec, got: unknown): EffectResult {
 }
 
 /**
- * The err of a cancelled request: the aborted `HttpError` on an effect that fails with one,
- * `"aborted"` through `eff.errText` on one that fails with `Text`, and on any other the
- * `{message}` an invoke that throws delivers.
+ * The err of a cancelled request: the aborted `HttpError` on an effect that fails with one, and on
+ * any other the `{message}` an invoke that throws delivers, through its `errOf`.
  */
 function abortedErr(eff: EffectSpec): unknown {
   if (eff.httpError || eff.cap.startsWith("http.")) return abortedHttpError();

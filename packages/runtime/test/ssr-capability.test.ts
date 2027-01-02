@@ -20,9 +20,9 @@ type Built = {
 
 /** The effect's own answer, or the provider's for a capability only a provider answers on a server. */
 function makeInvoke(cap: string, ran: string[], value: unknown): EffectSpec["invoke"] {
-  return async (input, caps, signal) => {
+  return async (input, caps, signal, item) => {
     const provider = cap.startsWith("http.") ? undefined : caps.provider(cap);
-    if (provider) return await provider(input, caps, signal);
+    if (provider) return await provider(input, caps, signal, item);
     ran.push(`${String(value)}:${String(input)}`);
     return { kind: "ok", value };
   };

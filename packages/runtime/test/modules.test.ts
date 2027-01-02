@@ -315,6 +315,7 @@ describe("builtin effect modules", () => {
       { text: "hi" },
       { has: () => true, provider: () => undefined },
       new AbortController().signal,
+      () => {},
     );
     expect(res?.kind).toBe("ok");
     handle.dispose();

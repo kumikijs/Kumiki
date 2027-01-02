@@ -1,19 +1,6 @@
 import { type EffectResult, httpFetch, requestUrl } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-type FetchCall = { url: string; init: RequestInit };
-
-function stubFetch(responder: (call: FetchCall) => Response | Promise<Response>): {
-  calls: FetchCall[];
-} {
-  const calls: FetchCall[] = [];
-  globalThis.fetch = vi.fn(async (url: unknown, init?: RequestInit) => {
-    const call: FetchCall = { url: String(url), init: init ?? {} };
-    calls.push(call);
-    return responder(call);
-  }) as unknown as typeof fetch;
-  return { calls };
-}
+import { stubFetch } from "./helpers/fetch.ts";
 
 describe("httpFetch", () => {
   const originalFetch = globalThis.fetch;

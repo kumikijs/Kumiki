@@ -69,9 +69,9 @@ describe("one AppShape mounted into two hosts", () => {
     const boot: EffectSpec = {
       name: "boot",
       cap: "log.write",
-      invoke: async (input, caps, signal) => {
+      invoke: async (input, caps, signal, item) => {
         const p = caps.provider("log.write");
-        return p ? await p(input, caps, signal) : { kind: "ok", value: null };
+        return p ? await p(input, caps, signal, item) : { kind: "ok", value: null };
       },
     };
     const started = vi.fn();

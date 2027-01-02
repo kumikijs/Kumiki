@@ -114,6 +114,7 @@ from the directory; the other edits find the definition by its name.
    | a method of a collection, a number, a text or a time | `stdlib/collections`, `stdlib/values` |
    | a capability, a standard effect such as `navigate` | `stdlib/capabilities`, `stdlib/effects` |
    | an HTTP or storage effect | `http/requests`, `http/json`, `http/storage` |
+   | a streamed response, a WebSocket, a value another tab stores | `http/streams`, `http/storage` |
    | an input, `bind=`, validation, a form's submit | `forms/binding`, `controls`, `validation`, `form` |
    | more than one page, links, `route` | `routing/routes`, `routing/navigation` |
    | layout, looks, a theme, a motion | `style/layout`, `props`, `theme`, `motion` |
@@ -202,6 +203,12 @@ Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` exp
 - **Data that several parts of a page show** is loaded by each of them through one effect with
   `policy=share(fresh=30s)`: one request is sent for a value, and its answer serves them all. After
   a change, `emit loadUser.refetch(1)` loads it again.
+- **An answer that arrives in parts** is an effect with `out=Stream(T, E)` in place of a `Result`: a
+  reducer on `ask.item($piece, _)` takes each part, and one `.ok` or `.err` ends them. An
+  `http.*` effect reads server-sent events or lines of JSON that way, by
+  `decode: Decoder.Json(Piece)`; an `http.cancel` effect breaks it off, and `ask.running` lasts to
+  its end. `socket.connect` (messages; `socket.send` sends on the same URL) and `storage.watch`
+  (what another tab stores) are always a `Stream`. `kumiki spec http/streams`.
 - **A token that runs out is renewed by an effect `on-401` names** in `app.http`: the request that
   was refused waits for it and is sent again, so its `.err` needs no case for 401. `on-5xx` names
   one reducer for the failures of every request. `kumiki spec http/configuration renew`.

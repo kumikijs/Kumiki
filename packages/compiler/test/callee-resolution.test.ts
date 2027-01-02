@@ -616,6 +616,7 @@ describe("the checker accepts exactly what codegen lowers", () => {
     "Decoder.Bytes": "Decoder.Bytes()",
     "Decoder.None": "Decoder.None()",
     "Decoder.Response": "Decoder.Response(Decoder.Text)",
+    "Decoder.Event": "Decoder.Event(Decoder.Text)",
     "Bytes.from-text": 'Bytes.from-text("x")',
     "Bytes.from-base64": 'Bytes.from-base64("x")',
     "Bytes.from-bytes": "Bytes.from-bytes([1])",
@@ -1054,6 +1055,7 @@ describe("every built-in is held to the count its lowering reads", () => {
     "Bytes.from-base64": `"1"`,
     "Bytes.from-bytes": "[1]",
     "Decoder.Response": "Decoder.Text",
+    "Decoder.Event": "Decoder.Text",
     "from-json": `"1"`,
   };
   const fillerOf = (name: string) => TYPED_FILLER[name] ?? "1";
@@ -1110,6 +1112,7 @@ describe("every built-in is held to the count its lowering reads", () => {
     "Decoder.Bytes": "0",
     "Decoder.None": "0",
     "Decoder.Response": "1",
+    "Decoder.Event": "1",
     fresh: "0",
     "from-json": "1",
     parse: "1",

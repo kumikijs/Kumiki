@@ -140,12 +140,15 @@
 | [106-running-effect](./106-running-effect.kumiki) | effect が実行中かどうかを調べる式と、`policy=skip-while-running` |
 | [107-shared-request](./107-shared-request.kumiki) | `policy=share`。ページの 2 か所で使うデータを 1 回で読み込み、必要なら読み込み直す |
 | [81-effect-cancel](./81-effect-cancel.kumiki) | リクエストの取り消し |
+| [108-streamed-answer](./108-streamed-answer.kumiki) | `out=Stream(T, E)`。サーバーが書いている途中の回答を表示し、ボタンで止める |
+| [110-live-room](./110-live-room.kumiki) | `socket.connect` と `socket.send`。切れた接続を開き直すチャット |
 | [82-debounced-search](./82-debounced-search.kumiki) | 入力が止まるのを待つ検索 |
 | [83-effect-policy-queue](./83-effect-policy-queue.kumiki) | `policy=queue` |
 | [84-a-result-carries-its-input](./84-a-result-carries-its-input.kumiki) | effect の結果と一緒に返る入力 |
 | [85-optimistic-update](./85-optimistic-update.kumiki) | サーバーの応答より先に反映する変更 |
 | [86-browser-storage](./86-browser-storage.kumiki) | `storage.*` と `session.*` |
 | [87-stored-by-an-older-type](./87-stored-by-an-older-type.kumiki) | 以前のリリースが保存したデータの読み取り |
+| [109-two-tabs-in-step](./109-two-tabs-in-step.kumiki) | `storage.watch`。2 つのタブで同じ内容に保つ一覧 |
 | [88-effect-indexed-db](./88-effect-indexed-db.kumiki) | `indexed.*` |
 | [89-copy-a-text](./89-copy-a-text.kumiki) | `clipboard.write` |
 | [90-where-the-device-is](./90-where-the-device-is.kumiki) | `geo.read` |

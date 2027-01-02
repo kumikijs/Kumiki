@@ -36,7 +36,7 @@ import {
   type StatementScope,
   type SymbolTable,
 } from "./context.ts";
-import { handedOverTypes, isEffect } from "./effect.ts";
+import { effectOutcomeError, handedOverTypes } from "./effect.ts";
 import { uiPayload } from "./event-payload.ts";
 import {
   checkCondition,
@@ -122,13 +122,10 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
       bindLocal(ctx, b.name, type);
     });
   }
-  if (r.on.kind === "EffectEvent" && !isEffect(r.on.effect, sym)) {
-    errors.push({
-      code: "E0104",
-      kind: "undef-effect",
-      message: `Reference to undefined effect "${r.on.effect}"`,
-      pos: r.on.effectPos,
-    });
+  if (r.on.kind === "EffectEvent") {
+    const { effect: name, outcome, effectPos: pos } = r.on;
+    const unresolved = effectOutcomeError({ name, outcome, pos }, sym);
+    if (unresolved) errors.push(unresolved);
   }
   const lifecycleTile = r.on.kind === "LifecycleEvent" ? r.on.tileTarget : undefined;
   if (lifecycleTile && !sym.tiles.has(lifecycleTile.name)) {

@@ -61,7 +61,7 @@ export type ReplayApp = {
   live: Record<string, unknown>;
   slots: Record<string, SlotMetaLike>;
   reducers: ReducerSpec[];
-  effects: Record<string, Pick<EffectSpec, "errText" | "cap" | "policy" | "httpError">>;
+  effects: Record<string, Pick<EffectSpec, "errOf" | "cap" | "policy" | "httpError" | "stream">>;
   /**
    * What `app.caps` declares. Replay refuses an emit of an effect gated on a capability not
    * listed here, a standard effect by the capability `mount` installs it under. An empty cap and
@@ -1006,6 +1006,8 @@ export function executeEpisode(
       }
       // The run released this emit before it had a result, so nothing follows its cancel.
       if (recorded?.kind === "cancelled") continue;
+      // What a stream handed over is in episodes of its own, which replay runs in their turn.
+      if (mock?.policy === "from-log" && own(app.effects, effect)?.stream) continue;
       if (!mock || mock.policy === "ignore") {
         if (
           emit({

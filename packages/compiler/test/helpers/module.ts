@@ -111,7 +111,7 @@ export async function requestHandedBy<R extends object>(
       return { kind: "ok", value: null };
     },
   } as unknown as Parameters<typeof eff.invoke>[1];
-  await eff.invoke(input, caps, new AbortController().signal);
+  await eff.invoke(input, caps, new AbortController().signal, () => {});
   if (!seen) expect.fail(`\`${effect}\` did not reach its provider`);
   return seen;
 }

@@ -380,6 +380,78 @@ describe("resetLive", () => {
   });
 });
 
+describe("runReducerTestFlow (a mocked stream)", () => {
+  type FlowInput = Parameters<typeof _stdlib.runReducerTestFlow>[0];
+
+  /** An app whose reducers note what each result of the stream `feed` hands them, and if it runs. */
+  const feedApp = (): FlowInput["app"] => {
+    const app: FlowInput["app"] = {
+      slots: { seen: { value: [] } },
+      live: {},
+      effects: { feed: { cap: "http.get", stream: true } },
+      caps: [],
+      http: undefined,
+      reducers: [
+        {
+          name: "start",
+          event: { kind: "ui", ev: "click" },
+          apply: () => ({ slots: {}, emits: [{ effect: "feed", args: ["in"] }] }),
+        },
+        ...(["item", "ok", "err"] as const).map((outcome) => ({
+          name: outcome,
+          event: { kind: "effect" as const, effect: "feed", outcome },
+          apply: (live: Record<string, unknown>, p: Record<string, unknown>) => {
+            const note = [outcome, p.$1, p.$2, app._running?.("feed", []) === true];
+            return { slots: { seen: [...(live.seen as unknown[]), note] }, emits: [] };
+          },
+        })),
+      ],
+    };
+    return app;
+  };
+
+  it.each<[string, FlowInput["mocks"][string], unknown[][]]>([
+    ["nothing at once", { items: [] }, []],
+    [
+      "the items of one left open",
+      { items: ["a", "b"] },
+      [
+        ["item", "a", "in", true],
+        ["item", "b", "in", true],
+      ],
+    ],
+    [
+      "an item and the end",
+      { items: ["a"], end: { outcome: "ok", value: null } },
+      [
+        ["item", "a", "in", true],
+        ["ok", null, "in", false],
+      ],
+    ],
+    [
+      "an item and the failure",
+      { items: ["a"], end: { outcome: "err", value: "lost" } },
+      [
+        ["item", "a", "in", true],
+        ["err", "lost", "in", false],
+      ],
+    ],
+    ["a failure alone", { outcome: "err", value: "no" }, [["err", "no", "in", false]]],
+  ])("hands over %s", (_, feed, seen) => {
+    const app = feedApp();
+    _stdlib.resetLive(app.live, app.slots, {});
+    const result = _stdlib.runReducerTestFlow({
+      name: "t",
+      app,
+      target: "start",
+      el: {},
+      mocks: { feed },
+      expect: { kind: "state", slots: { seen }, effects: [] },
+    });
+    expect(result).toMatchObject({ pass: true });
+  });
+});
+
 describe("runReducerTestFlow (reducer-test effect mocks)", () => {
   type FlowInput = Parameters<typeof _stdlib.runReducerTestFlow>[0];
   type FlowApp = FlowInput["app"];

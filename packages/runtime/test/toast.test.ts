@@ -33,6 +33,7 @@ describe("the toast effect", () => {
       input,
       caps,
       new AbortController().signal,
+      () => {},
     );
   };
   const banner = (): HTMLElement | null =>

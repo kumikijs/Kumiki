@@ -37,6 +37,8 @@ describe.each([
   "indexed.read",
   "clipboard.read",
   "geo.read",
+  "storage.watch",
+  "socket.connect",
 ])("a debounced %s that launches while an older one runs", (cap) => {
   it("aborts the older one, whose result reaches no reducer", async () => {
     const { requests, results, pass } = await overtaken(cap);

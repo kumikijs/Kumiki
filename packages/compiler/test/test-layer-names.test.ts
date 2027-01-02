@@ -749,7 +749,7 @@ describe("a test's event `type` is read as the trigger grammar reads it", () => 
   /** What a `type` that names no event is refused with, at its first token. */
   const NAMES_NO_EVENT =
     "`type` names an event as a trigger does: `ui.<kind>` with the tile as `target`, `timer` " +
-    "with the timer as `target`, `<effect>.ok` or `<effect>.err`, `app.<event>`, " +
+    "with the timer as `target`, `<effect>.ok`, `<effect>.err` or `<effect>.item`, `app.<event>`, " +
     '`tile.<event>(<tile>)` or `route.<event>("<pattern>")`';
 
   it.each([

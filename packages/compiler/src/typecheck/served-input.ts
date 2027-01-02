@@ -1,3 +1,4 @@
+import { isStream } from "../answers.ts";
 import { unaliasType } from "../assignable.ts";
 import type { EffectDef, Expr, Pattern, ReducerDef, Statement, TypeExpr } from "../ast.ts";
 import { policyKey } from "../ast.ts";
@@ -58,8 +59,10 @@ function effectsServed(sym: SymbolTable): EffectDef[] {
   for (const name of emitted) {
     const eff = sym.effects.get(name);
     if (eff === undefined) continue;
-    if (leftToThePage(eff.cap)) left.push(eff);
-    if (onlyPageAnswers(eff.cap)) continue;
+    // A render does not wait for the end of a stream.
+    const streams = isStream(eff, sym);
+    if (streams || leftToThePage(eff.cap)) left.push(eff);
+    if (streams || onlyPageAnswers(eff.cap)) continue;
     for (const r of reducersOfResult(eff, sym)) {
       for (const next of emittedEffects(r.do)) emitted.add(next);
     }

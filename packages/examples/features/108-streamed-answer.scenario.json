@@ -1,0 +1,114 @@
+{
+  "effects": {
+    "ask": [
+      {
+        "items": [
+          {
+            "value": {
+              "text": "Ada "
+            },
+            "after": 400
+          },
+          {
+            "value": {
+              "text": "Lovelace"
+            },
+            "after": 400
+          }
+        ],
+        "outcome": "ok",
+        "value": null
+      },
+      {
+        "items": [
+          {
+            "value": {
+              "text": "Grace "
+            },
+            "after": 200
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "do": {
+        "fill": "#question",
+        "value": "Who wrote it?"
+      }
+    },
+    {
+      "label": "the answer is on its way",
+      "do": {
+        "clickText": "Ask"
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["…", "Stop"]
+      }
+    },
+    {
+      "label": "its first piece is shown as it arrives",
+      "do": {
+        "wait": 500
+      },
+      "expect": {
+        "state": {
+          "answer": "Ada "
+        },
+        "domIncludes": ["Ada", "Stop"]
+      }
+    },
+    {
+      "label": "and the rest after it, until the answer ends",
+      "do": {
+        "wait": 500
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "answer": "Ada Lovelace"
+        },
+        "domIncludes": ["Ada Lovelace"],
+        "domExcludes": ["Stop"]
+      }
+    },
+    {
+      "label": "another answer begins",
+      "do": {
+        "clickText": "Ask"
+      },
+      "expect": {
+        "state": {
+          "answer": ""
+        }
+      }
+    },
+    {
+      "label": "and goes on for as long as the server sends it",
+      "do": {
+        "wait": 400
+      },
+      "expect": {
+        "state": {
+          "answer": "Grace "
+        },
+        "domIncludes": ["Stop"]
+      }
+    },
+    {
+      "label": "Stop ends it, and keeps what has arrived",
+      "do": {
+        "clickText": "Stop"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "answer": "Grace "
+        },
+        "domExcludes": ["Stop", "broke off"]
+      }
+    }
+  ]
+}

@@ -26,6 +26,7 @@ function added(install: BuiltinInstaller, name: string, input: unknown): Element
     input,
     caps,
     new AbortController().signal,
+    () => {},
   );
   return all().filter((el) => !before.has(el));
 }

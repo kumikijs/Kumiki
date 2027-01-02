@@ -1,4 +1,5 @@
 import { VARIANT_TAG_FIELD } from "@kumikijs/runtime/variant-tag";
+import { isStream } from "../answers.ts";
 import { typeToString, unaliasType } from "../assignable.ts";
 import {
   assertNever,
@@ -57,16 +58,16 @@ import {
   type SymbolTable,
   wildcardText,
 } from "./context.ts";
-import { effectOutcomeType, handedOverTypes, isEffect } from "./effect.ts";
+import { effectOutcomeError, effectOutcomeType, handedOverTypes, isEffect } from "./effect.ts";
 import { everyField, handsOver, type UiEvent, uiPayload } from "./event-payload.ts";
 import { checkEffectArgs, checkExpr } from "./expr.ts";
 import { walkExpr } from "./expr-walk.ts";
 import { declareFolds } from "./fold-place.ts";
-import { commonType, inferType, prim } from "./infer.ts";
+import { commonType, container, inferType, prim } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import { eventPayloadType } from "./reducer.ts";
 import { checkRouteSeed, isTestSlot } from "./slot.ts";
-import { checkEventTrigger, eventEffectError } from "./test-event-trigger.ts";
+import { checkEventTrigger } from "./test-event-trigger.ts";
 import { checkTileExpr } from "./tile.ts";
 import { reachesBrokenDefinition, resolveType } from "./types.ts";
 import { undefinedTile } from "./undefined-name.ts";
@@ -646,7 +647,7 @@ function checkTestSlotMap(
 function checkTestEvent(event: Expr, sym: SymbolTable, errors: KumikiError[], ctx: Ctx): void {
   const { tile, effect, payload } = eventParts(event);
   if (tile && !sym.tiles.has(tile.name)) checkEventTile(tile, sym, errors);
-  const unresolved = effect && eventEffectError(effect, sym);
+  const unresolved = effect && effectOutcomeError(effect, sym);
   if (unresolved) errors.push(unresolved);
   for (const f of payload) checkExpr(f.value, sym, errors, ctx);
   // `type` and `target` are a trigger and a tile's name, not expressions, but a `null` there is
@@ -1072,17 +1073,21 @@ function checkTestEffects(
 
 type MockCall = Expr & { kind: "Call" };
 
-/** `ok(...)` and `err(...)` carry one payload, `()` on a `Unit` half; `delay` its ms and one outcome. */
-const MOCK_ARITY = { ok: 1, err: 1, delay: 2 } as const;
+/**
+ * `ok(...)` and `err(...)` carry one payload, `()` on a `Unit` half; `delay` its ms and one outcome,
+ * and `stream` its items, with the outcome that ends them where one does.
+ */
+const MOCK_ARITY = { ok: [1, 1], err: [1, 1], delay: [2, 2], stream: [1, 2] } as const;
 
 function mockArityError(
   form: keyof typeof MOCK_ARITY,
   effect: string,
   call: MockCall,
 ): KumikiError | undefined {
-  const wants = MOCK_ARITY[form];
+  const [least, most] = MOCK_ARITY[form];
   const got = call.args.length;
-  if (got === wants) return undefined;
+  if (got >= least && got <= most) return undefined;
+  const wants = least === most ? least : `${least} or ${most}`;
   return {
     code: "E0213",
     kind: "call-arity-mismatch",
@@ -1115,8 +1120,29 @@ function checkTestMockValues(
       checkAgainst(payload, effectOutcomeType(effect, call.callee, sym), sym, errors, ctx);
     }
   };
+  const checkStream = (effect: string, call: MockCall): void => {
+    const [items, end, ...rest] = call.args;
+    for (const a of [items, ...rest]) if (a) checkExpr(a, sym, errors, ctx);
+    const arity = mockArityError("stream", effect, call);
+    if (arity) errors.push(arity);
+    const item = effectOutcomeType(effect, "item", sym);
+    if (items && item) checkAgainst(items, container("List", [item], items.pos), sym, errors, ctx);
+    if (isMockOutcome(end)) checkOutcome(effect, end);
+    else if (end) {
+      checkExpr(end, sym, errors, ctx);
+      if (!arity) errors.push(notAMock(effect, true, end.pos));
+    }
+  };
+  const streams = (effect: string): boolean => {
+    const eff = sym.effects.get(effect);
+    return eff !== undefined && isStream(eff, sym);
+  };
   for (const f of recordFieldsOf(rec)) {
     const v = f.value;
+    if (v.kind === "Call" && v.callee === "stream" && !episode && streams(f.name)) {
+      checkStream(f.name, v);
+      continue;
+    }
     if (episode && v.kind === "Ref" && (v.name === "from-log" || v.name === "ignore")) continue;
     if (isMockOutcome(v)) {
       checkOutcome(f.name, v);
@@ -1138,11 +1164,14 @@ function checkTestMockValues(
     }
     // An `episode-test`'s mocks have their own diagnostic, one section up.
     if (episode) continue;
-    errors.push({
-      code: "E0713",
-      kind: "test-shape-invalid",
-      message: `Mock for "${f.name}" must be \`ok(...)\`, \`err(...)\`, or \`delay(ms, ok(...)|err(...))\``,
-      pos: v.pos,
-    });
+    errors.push(notAMock(f.name, streams(f.name), v.pos));
   }
+}
+
+function notAMock(effect: string, streams: boolean, pos: Pos): KumikiError {
+  const forms = streams
+    ? "`stream([...])`, `stream([...], ok(())|err(...))`, `ok(())`, `err(...)`, or `delay(ms, ok(())|err(...))`"
+    : "`ok(...)`, `err(...)`, or `delay(ms, ok(...)|err(...))`";
+  const message = `Mock for "${effect}" must be ${forms}`;
+  return { code: "E0713", kind: "test-shape-invalid", message, pos };
 }

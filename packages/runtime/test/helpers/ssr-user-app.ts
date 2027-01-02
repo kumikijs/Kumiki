@@ -32,10 +32,10 @@ export function userApp(reducers: ReducerSpec[] = []): AppShape {
         name: "loadUser",
         cap: "http.get",
         httpError: true,
-        invoke: async (input, caps, signal) => {
+        invoke: async (input, caps, signal, item) => {
           const provider = caps.provider("http.get");
           if (!provider) return { kind: "err", value: "no provider" };
-          return await provider(input, caps, signal);
+          return await provider(input, caps, signal, item);
         },
       },
     },

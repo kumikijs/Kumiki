@@ -1,0 +1,68 @@
+# An answer that arrives in pieces: shown as it is written, and stopped with a button
+#
+# `out=Stream(T, E)` is an effect that answers many times: a reducer on its `.item` takes each
+# piece as it arrives, and its `.ok` or its `.err` comes once, at the end.
+
+type Piece = {text: Text}
+
+slot question : Text         = ""
+slot answer   : Text         = ""
+slot asked    : EffectId     = EffectId.none
+slot problem  : Option(Text) = None
+
+# The server sends each piece as an event, `data: {"text": "…"}`, and ends with `data: [DONE]`
+effect ask cap=http.post in=Text out=Stream(Piece, HttpError)
+           policy=latest
+           map-request={url: "/api/answers", body: Json({question: $1}), decode: Decoder.Json(Piece)}
+
+effect stop cap=http.cancel in=EffectId out=Unit
+
+reducer send on=ui.submit(AskForm)
+    do= answer  := ""
+        problem := None
+        let id = emit ask(question)
+        asked := id
+
+reducer write on=ask.item($piece, _) do= answer := answer + $piece.text
+
+reducer give-up on=ui.click(StopBtn) do= emit stop(asked)
+
+# What has arrived stays on the page, whatever ended the answer
+reducer broke-off on=ask.err($e, _)
+    do= problem := if $e.message == "aborted" then None else Some("The answer broke off")
+
+tile AskForm = form(
+    input(bind=question, aria-label="Question", id="question"),
+    button(text="Ask", type="submit")
+  )
+
+tile StopBtn = button(text="Stop")
+
+tile Home = page(
+    heading("Ask anything", level=1),
+    AskForm,
+    text(if ask.running && answer == "" then "…" else answer) {id: "answer", style: {white-space: "pre-wrap"}},
+    if ask.running then StopBtn else text(problem.get-or("")) {color: "danger"}
+  )
+
+app StreamedAnswer
+    caps   = [http.post, http.cancel]
+    routes = {"/" -> Home}
+    init   = []
+
+test puts-the-pieces-together =
+    reducer-test send
+        given  = {
+            slots: {question: "Who?"},
+            event: {type: ui.submit, target: AskForm},
+            mocks: {ask: stream([{text: "Ada "}, {text: "Lovelace"}], ok(()))}
+        }
+        expect = {slots: {answer: "Ada Lovelace", problem: None}}
+
+test keeps-what-has-arrived =
+    reducer-test send
+        given  = {
+            event: {type: ui.submit, target: AskForm},
+            mocks: {ask: stream([{text: "Ada "}], err({status: 0, message: "lost", body: None}))}
+        }
+        expect = {slots: {answer: "Ada ", problem: Some("The answer broke off")}}

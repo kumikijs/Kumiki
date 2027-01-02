@@ -1,0 +1,65 @@
+{
+  "effects": {
+    "load": [
+      {
+        "outcome": "ok",
+        "value": {
+          "_tag": "Some",
+          "_0": ["milk"]
+        }
+      }
+    ],
+    "watch": [
+      {
+        "items": [
+          {
+            "value": {
+              "_tag": "Some",
+              "_0": ["milk", "tea"]
+            },
+            "after": 300
+          },
+          {
+            "value": {
+              "_tag": "None"
+            },
+            "after": 300
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "label": "what was stored is shown",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["milk"],
+        "domExcludes": ["tea"]
+      }
+    },
+    {
+      "label": "an item added in another tab is shown here",
+      "do": {
+        "wait": 400
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["milk", "tea"]
+      }
+    },
+    {
+      "label": "and a list cleared there is cleared here",
+      "do": {
+        "wait": 400
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "items": []
+        },
+        "domExcludes": ["milk", "tea"]
+      }
+    }
+  ]
+}

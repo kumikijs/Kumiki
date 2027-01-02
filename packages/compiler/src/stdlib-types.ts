@@ -78,6 +78,9 @@ const union = (variants: Record<string, TypeExpr[]>): TypeExpr => ({
   variants: Object.entries(variants).map(([name, payloads]) => ({ name, payloads, pos: NO_POS })),
   pos: NO_POS,
 });
+
+export { union as unionType };
+
 const def = (name: string, body: TypeExpr, params: string[] = []): TypeDef => ({
   kind: "TypeDef",
   name,
@@ -161,6 +164,8 @@ export const STDLIB_TYPES: readonly TypeDef[] = [
       FileV: [prim("File")],
     }),
   ),
+  def("SocketError", record({ code: prim("Int"), message: prim("Text") })),
+  def("ServerEvent", record({ event: prim("Text"), id: prim("Text"), data: ref("T") }), ["T"]),
   // The HTTP handler sends a body by its tag, and a body that has none of these tags as JSON.
   def(
     "HttpBody",
@@ -205,6 +210,8 @@ export const RUNTIME_SUPPLIED_TYPE_NAMES: ReadonlySet<string> = new Set([
   "HttpError",
   "HttpResponse",
   "HttpStatus",
+  "SocketError",
+  "ServerEvent",
   "Duration",
   "FormValue",
   "Decoder",
@@ -230,6 +237,7 @@ export const BUILTIN_TYPE_CONSTRUCTORS: ReadonlyMap<string, number | null> = new
   ["Option", 1],
   ["Result", 2],
   ["Tuple", null],
+  ["Stream", 2],
 ]);
 
 /** Whether an application of `name` is a value made of its arguments' parts. */

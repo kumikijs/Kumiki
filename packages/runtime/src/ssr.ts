@@ -395,8 +395,8 @@ const leavesTheRoute = (app: AppShape, effect: string): boolean =>
 /**
  * Starts the effects of the batch `emits` but those that only a page can answer, which go into
  * `left` for the page that hydrates this render: a standard effect, which this pass does not
- * install, one of the app's own whose capability nothing answers here, and a cancel of one of
- * these. Taking a whole batch's at once keeps them ahead of any its results emit, as a mount
+ * install, one of the app's own whose capability nothing answers here or that answers with a
+ * stream, which a render cannot wait for the end of, and a cancel of one of these. Taking a whole batch's at once keeps them ahead of any its results emit, as a mount
  * dispatches the batch before a result of it arrives.
  */
 function launch(
@@ -407,10 +407,11 @@ function launch(
   const { app, caps, leftIds } = pass;
   const waits = ({ effect, args }: EmitSpec): boolean => {
     if (leftToThePage(app.effects, effect)) return true;
-    const cap = own(app.effects, effect)?.cap;
-    if (cap === undefined) return false;
+    const eff = own(app.effects, effect);
+    if (!eff) return false;
+    const { cap, stream } = eff;
     if (cap === "http.cancel") return leftIds.has(args[0] as string);
-    return needsThePage(cap) && caps.has(cap) && !caps.provider(cap);
+    return caps.has(cap) && (stream === true || (needsThePage(cap) && !caps.provider(cap)));
   };
   const kept: EmitSpec[] = [];
   for (const emit of emits) {

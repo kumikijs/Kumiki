@@ -1,48 +1,89 @@
 {
   "effects": {
     "load-user": [
-      { "outcome": "ok", "value": { "id": 1, "name": "Ada" }, "after": 50 },
-      { "outcome": "ok", "value": { "id": 1, "name": "Ada Lovelace" }, "after": 50 }
+      {
+        "outcome": "ok",
+        "value": {
+          "id": 1,
+          "name": "Ada"
+        },
+        "after": 300
+      },
+      {
+        "outcome": "ok",
+        "value": {
+          "id": 1,
+          "name": "Ada Lovelace"
+        },
+        "after": 300
+      }
     ]
   },
   "steps": [
     {
       "label": "both parts ask as the page opens",
-      "expect": { "noErrors": true, "domIncludes": ["Signed in as …", "Name: …"] }
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Signed in as …", "Name: …"]
+      }
     },
     {
       "label": "and one answer serves both",
-      "do": { "wait": 80 },
+      "do": {
+        "wait": 400
+      },
       "expect": {
-        "state": { "answers": 1 },
+        "state": {
+          "answers": 1
+        },
         "domIncludes": ["Signed in as Ada", "Name: Ada"]
       }
     },
     {
       "label": "the profile is hidden",
-      "do": { "clickText": "Hide the profile" },
-      "expect": { "domExcludes": ["Name: Ada"] }
+      "do": {
+        "clickText": "Hide the profile"
+      },
+      "expect": {
+        "domExcludes": ["Name: Ada"]
+      }
     },
     {
       "label": "shown again, it asks again",
-      "do": { "clickText": "Show the profile" },
-      "expect": { "domIncludes": ["Name: Ada"] }
+      "do": {
+        "clickText": "Show the profile"
+      },
+      "expect": {
+        "domIncludes": ["Name: Ada"]
+      }
     },
     {
       "label": "and the answer there is still fresh",
-      "do": { "wait": 80 },
-      "expect": { "state": { "answers": 1 } }
+      "do": {
+        "wait": 400
+      },
+      "expect": {
+        "state": {
+          "answers": 1
+        }
+      }
     },
     {
       "label": "a rename sends one all the same",
-      "do": { "clickText": "Rename" }
+      "do": {
+        "clickText": "Rename"
+      }
     },
     {
       "label": "and both parts show its answer",
-      "do": { "wait": 80 },
+      "do": {
+        "wait": 400
+      },
       "expect": {
         "noErrors": true,
-        "state": { "answers": 2 },
+        "state": {
+          "answers": 2
+        },
         "domIncludes": ["Signed in as Ada Lovelace", "Name: Ada Lovelace"]
       }
     }

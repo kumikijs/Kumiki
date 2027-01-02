@@ -270,6 +270,7 @@ describe("the input a server render sends the page", () => {
     "http.patch": HTTP,
     "http.delete": HTTP,
     "storage.read": ["Result(Option(Text), Text)", "{key: $1.name}"],
+    "storage.watch": ["Stream(Option(Text), Text)", "{key: $1.name}"],
     "session.read": ["Result(Option(Text), Text)", "{key: $1.name}"],
     "indexed.read": ["Result(Option(Text), Text)", '{store: "s", key: $1.name}'],
     "storage.write": [STORED, '{key: "k", value: $1.name}'],
@@ -280,6 +281,8 @@ describe("the input a server render sends the page", () => {
     "nav.replace": [REFUSED, "{path: $1.name}"],
     "notification.show": ["Unit", '{kind: "info", text: $1.name}'],
     "clipboard.write": [REFUSED, "$1.name"],
+    "socket.connect": ["Stream(Text, SocketError)", '{url: "/a", query: {"q": $1.name}}'],
+    "socket.send": ["Result(Unit, SocketError)", '{url: "/a", body: Text($1.name)}'],
     "geo.read": [
       "Result({latitude: Float, longitude: Float, accuracy: Float}, {message: Text})",
       '{high-accuracy: $1.name == ""}',

@@ -9,7 +9,14 @@ import type {
   Token,
   WrittenKey,
 } from "../ast.ts";
-import { HEAD_EVENTS, isOneOf, ROUTE_EVENTS, TILE_EVENTS, UI_EVENTS } from "../event-names.ts";
+import {
+  EFFECT_OUTCOMES,
+  HEAD_EVENTS,
+  isOneOf,
+  ROUTE_EVENTS,
+  TILE_EVENTS,
+  UI_EVENTS,
+} from "../event-names.ts";
 import { isStatusEvent } from "../handed-over.ts";
 import { opensDefinition } from "../mistakes.ts";
 import { ExpressionParser } from "./expressions.ts";
@@ -26,8 +33,8 @@ function isEventHead(t: Token): t is NameToken {
 /** What a test's event `type` that names no event is refused with. */
 const EVENT_TYPE_FORMS =
   "`type` names an event as a trigger does: `ui.<kind>` with the tile as `target`, `timer` with " +
-  "the timer as `target`, `<effect>.ok` or `<effect>.err`, `app.<event>`, `tile.<event>(<tile>)` " +
-  'or `route.<event>("<pattern>")`';
+  "the timer as `target`, `<effect>.ok`, `<effect>.err` or `<effect>.item`, `app.<event>`, " +
+  '`tile.<event>(<tile>)` or `route.<event>("<pattern>")`';
 
 export class StatementParser extends ExpressionParser {
   protected readonly layout = new StatementLayout(this.tokens);
@@ -144,7 +151,7 @@ export class StatementParser extends ExpressionParser {
           pos: t.pos,
         };
       }
-      if (sub === "ok" || sub === "err") {
+      if (isOneOf(EFFECT_OUTCOMES, sub)) {
         return {
           kind: "EffectEvent",
           effect: name,

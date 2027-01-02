@@ -1,56 +1,97 @@
+import { isStream } from "../answers.ts";
 import type { TypeEnv } from "../assignable.ts";
 import type { EffectDef, PolicyExpr, RetryExpr } from "../ast.ts";
+import type { Handler } from "../builtins.ts";
 import {
   declaresNoInput,
   failsWithHttpError,
+  failsWithSocketError,
   failsWithText,
   STORAGE_READ_FIELDS,
+  sendsHttpRequest,
 } from "../capabilities.ts";
 import { bindRef, type GenCtx, makeEvalCtx } from "./context.ts";
 import { jsOfExpr, policyKeyOfJs } from "./expr.ts";
 
-export type StorageHandler =
-  | "storageRead"
-  | "storageWrite"
-  | "storageClear"
-  | "sessionRead"
-  | "sessionWrite"
-  | "sessionClear";
-
-export function storageHandlerOf(eff: EffectDef, env: TypeEnv): StorageHandler | null {
-  const backend =
-    eff.cap === "storage.read" || eff.cap === "storage.write"
-      ? "storage"
-      : eff.cap === "session.read" || eff.cap === "session.write"
-        ? "session"
-        : null;
-  if (!backend) return null;
-  if (eff.cap.endsWith(".read")) return `${backend}Read`;
+/** The handler that answers `eff` unless a provider does; `null` where none does. */
+export function handlerOf(eff: EffectDef, env: TypeEnv): Handler | null {
   const clears = !eff.mapRequest && declaresNoInput(eff.inType, env);
-  return clears ? `${backend}Clear` : `${backend}Write`;
+  switch (eff.cap) {
+    case "storage.read":
+      return "storageRead";
+    case "storage.write":
+      return clears ? "storageClear" : "storageWrite";
+    case "storage.watch":
+      return "storageWatch";
+    case "session.read":
+      return "sessionRead";
+    case "session.write":
+      return clears ? "sessionClear" : "sessionWrite";
+    case "indexed.read":
+      return "indexedRead";
+    case "indexed.write":
+      return "indexedWrite";
+    case "indexed.delete":
+      return "indexedDelete";
+    case "clipboard.write":
+      return "clipboardWrite";
+    case "geo.read":
+      return "geoRead";
+    case "socket.connect":
+      return "socketConnect";
+    case "socket.send":
+      return "socketSend";
+    default:
+      if (!sendsHttpRequest(eff.cap)) return null;
+      return isStream(eff, env) ? "httpStream" : "httpFetch";
+  }
 }
 
-export function builtinEffectCall(eff: EffectDef, reqVar: string, env: TypeEnv): string | null {
-  const storage = storageHandlerOf(eff, env);
-  if (storage?.endsWith("Read")) {
-    const fields = STORAGE_READ_FIELDS.map(({ name }) => `${name}: ${reqVar}.${name}`);
-    return `${storage}(${eff.mapRequest ? `{ ${fields.join(", ")} }` : reqVar})`;
+/** What `handler` is called with, where `request` is the request as JavaScript. */
+function handlerArguments(handler: Handler, eff: EffectDef, request: string): string[] {
+  const method = (): string => JSON.stringify(eff.cap.slice("http.".length).toUpperCase());
+  switch (handler) {
+    case "storageClear":
+    case "sessionClear":
+      return [];
+    case "storageRead":
+    case "sessionRead": {
+      const fields = STORAGE_READ_FIELDS.map(({ name }) => `${name}: ${request}.${name}`);
+      return [eff.mapRequest ? `{ ${fields.join(", ")} }` : request];
+    }
+    case "storageWrite":
+    case "sessionWrite":
+    case "clipboardWrite":
+      return [request];
+    case "storageWatch":
+      return [request, "_signal", "_item"];
+    case "indexedRead":
+    case "indexedWrite":
+    case "indexedDelete":
+      return [request, "_idb"];
+    case "geoRead":
+      return [request, "_signal"];
+    case "httpFetch":
+      return [method(), request, "_http", "_signal"];
+    case "httpStream":
+      return [method(), request, "_http", "_signal", "_item"];
+    case "socketConnect":
+      return [request, "_http", "_caps", "_signal", "_item"];
+    case "socketSend":
+      return [request, "_http", "_caps", "_signal"];
   }
-  if (storage?.endsWith("Clear")) return `${storage}()`;
-  if (storage) return `${storage}(${reqVar})`;
-  if (eff.cap === "indexed.read") return `indexedRead(${reqVar}, _idb)`;
-  if (eff.cap === "indexed.write") return `indexedWrite(${reqVar}, _idb)`;
-  if (eff.cap === "indexed.delete") return `indexedDelete(${reqVar}, _idb)`;
-  if (eff.cap === "http.cancel") {
-    return `{ kind: "ok", value: null }`;
-  }
-  if (eff.cap.startsWith("http.")) {
-    const method = eff.cap.slice("http.".length).toUpperCase();
-    return `httpFetch(${JSON.stringify(method)}, ${reqVar}, _http, _signal)`;
-  }
-  if (eff.cap === "clipboard.write") return `clipboardWrite(${reqVar})`;
-  if (eff.cap === "geo.read") return `geoRead(${reqVar}, _signal)`;
-  return null;
+}
+
+function builtinEffectCall(eff: EffectDef, request: string, env: TypeEnv): string | null {
+  if (eff.cap === "http.cancel") return `{ kind: "ok", value: null }`;
+  const handler = handlerOf(eff, env);
+  return handler && `${handler}(${handlerArguments(handler, eff, request).join(", ")})`;
+}
+
+/** The function that reads any value an effect on `cap` fails with as what its `out=` declares. */
+function errReader(cap: string): string | undefined {
+  if (failsWithText(cap)) return "_errText";
+  return failsWithSocketError(cap) ? "socketError" : undefined;
 }
 
 /** What an effect with no `map-request` is invoked with. */
@@ -76,16 +117,18 @@ export function genEffect(eff: EffectDef, gen: GenCtx, unprovided: boolean): str
   const reqVar = request === INPUT ? INPUT : "_req";
   const fallback = builtinEffectCall(eff, reqVar, gen) ?? noProviderErr(eff.cap, unprovided);
   const head = reqVar === "_req" ? `const _req = ${request}; ` : "";
-  const params = `${mapped ? bindRef(mapped, "$1") : INPUT}, _caps, _signal`;
+  const params = `${mapped ? bindRef(mapped, "$1") : INPUT}, _caps, _signal, _item`;
   const lookup = `const _provider = _caps.provider(${capJs});`;
-  const call = `_provider(${reqVar}, _caps, _signal)`;
+  const call = `_provider(${reqVar}, _caps, _signal, _item)`;
+  const errOf = errReader(eff.cap);
   // An answer that is no `{kind, value}` is handed on as it came: the runtime reads it into the
   // same err for every capability.
-  const body = failsWithText(eff.cap)
-    ? `try { ${head}${lookup} const _r = await (_provider ? ${call} : ${fallback}); return _r?.kind === "err" ? { kind: "err", value: _errText(_r.value) } : _r; } catch (_thrown) { return { kind: "err", value: _errText(_thrown), final: true }; }`
+  const body = errOf
+    ? `try { ${head}${lookup} const _r = await (_provider ? ${call} : ${fallback}); return _r?.kind === "err" ? { ..._r, value: ${errOf}(_r.value) } : _r; } catch (_thrown) { return { kind: "err", value: ${errOf}(_thrown), final: true }; }`
     : `${head}${lookup} if (_provider) return ${call}; return ${fallback};`;
   const invokeBody = `async (${params}) => { ${body} }`;
-  const errText = failsWithText(eff.cap) ? "\n    errText: _errText," : "";
+  const readsErr = errOf ? `\n    errOf: ${errOf},` : "";
+  const streams = isStream(eff, gen) ? "\n    stream: true," : "";
   const httpError = failsWithHttpError(eff.outType, gen) ? "\n    httpError: true," : "";
 
   return `{
@@ -93,7 +136,7 @@ export function genEffect(eff: EffectDef, gen: GenCtx, unprovided: boolean): str
     cap: ${JSON.stringify(eff.cap)},
     policy: ${policyJs(gen, eff.policy)},
     retry: ${retryJs(eff.retry)},
-    invoke: ${invokeBody},${errText}${httpError}
+    invoke: ${invokeBody},${readsErr}${streams}${httpError}
   }`;
 }
 

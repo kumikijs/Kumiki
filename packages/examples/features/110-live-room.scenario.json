@@ -1,0 +1,85 @@
+{
+  "effects": {
+    "listen": [
+      {
+        "items": [
+          {
+            "value": {
+              "from": "Ada",
+              "text": "Hello"
+            },
+            "after": 50
+          }
+        ],
+        "outcome": "err",
+        "value": {
+          "code": 1006,
+          "message": "connection lost"
+        },
+        "after": 100
+      },
+      {
+        "items": [
+          {
+            "value": {
+              "from": "Grace",
+              "text": "Still here?"
+            },
+            "after": 50
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "label": "the page opens the room",
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Lobby"],
+        "domExcludes": ["Connect again"]
+      }
+    },
+    {
+      "label": "what another says is shown as it arrives",
+      "do": {
+        "wait": 50
+      },
+      "expect": {
+        "domIncludes": ["Ada: Hello"]
+      }
+    },
+    {
+      "label": "a message is sent, and the field is ready for the next",
+      "do": {
+        "fill": "#draft",
+        "value": "Hi Ada"
+      }
+    },
+    {
+      "do": {
+        "clickText": "Send"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "draft": "",
+          "problem": {
+            "_tag": "None"
+          }
+        }
+      }
+    },
+    {
+      "label": "the connection is lost meanwhile, and opened again",
+      "do": {
+        "wait": 1000
+      },
+      "expect": {
+        "noErrors": true,
+        "domIncludes": ["Ada: Hello", "Grace: Still here?"],
+        "domExcludes": ["The connection was lost", "Connect again"]
+      }
+    }
+  ]
+}

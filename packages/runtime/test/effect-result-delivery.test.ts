@@ -50,7 +50,7 @@ type DeliveryOptions = {
   on5xx?: boolean;
   /** The page holds `Panel` once `note` has changed, and `tile.mount("Panel")` emits these. */
   panel?: EmitSpec[];
-  errText?: EffectSpec["errText"];
+  errOf?: EffectSpec["errOf"];
   fromInit?: boolean;
 };
 
@@ -130,7 +130,7 @@ function deliveryApp(opts: DeliveryOptions): { app: AppShape; seen: Seen } {
         name: "load",
         cap: "storage.read",
         invoke: () => opts.answer(),
-        ...(opts.errText ? { errText: opts.errText } : {}),
+        ...(opts.errOf ? { errOf: opts.errOf } : {}),
         ...(opts.on5xx ? { httpError: true } : {}),
       },
       save: keylessEffect("save", (what) => new Error(noKeyFor(what))),
@@ -468,7 +468,7 @@ describe("an invoke that throws", () => {
     vi.restoreAllMocks();
   });
 
-  it.each<[string, EffectSpec["errText"], unknown]>([
+  it.each<[string, EffectSpec["errOf"], unknown]>([
     ["fails with Text, hands its one .err the Text", errText, "Error: disk gone"],
     [
       "fails with anything else, hands its one .err {message} with the thrown value's text",
@@ -476,7 +476,7 @@ describe("an invoke that throws", () => {
       { message: "Error: disk gone" },
     ],
   ])("on an effect that %s", async (_, text, delivered) => {
-    const { app, seen } = deliveryApp({ answer: throwing, ...(text ? { errText: text } : {}) });
+    const { app, seen } = deliveryApp({ answer: throwing, ...(text ? { errOf: text } : {}) });
     started(app);
     await settled(seen);
     expect(seen.err).toEqual([delivered]);

@@ -1,6 +1,5 @@
 import {
   type EffectResult,
-  fillNames,
   type HttpError,
   MAX_TIMER_MS,
   NONE,
@@ -9,17 +8,8 @@ import {
 } from "./core.ts";
 import { abortedHttpError, headersUnderSmallNames } from "./effects.ts";
 import { type Decode, decodeOf, decodeRead, decodesJson } from "./effects-decode.ts";
-import {
-  filledTemplate,
-  filledWithDots,
-  formEncoded,
-  type Keyed,
-  keyedValues,
-  leavesOrigin,
-  pathSegments,
-  plainDots,
-  withQuery,
-} from "./url-template.ts";
+import { type RequestTarget, requestUrl } from "./request-url.ts";
+import { formEncoded, type Keyed, keyedValues, leavesOrigin } from "./url-template.ts";
 
 export type HttpCfg = {
   baseUrl?: string;
@@ -72,19 +62,77 @@ const credentialsOf = (value: unknown): RequestCredentials =>
     (v): v is RequestCredentials => v === "omit" || v === "same-origin" || v === "include",
   );
 
+/** What the program asks of a server. */
+export type HttpRequest = RequestTarget & {
+  headers?: Record<string, string>;
+  body?: unknown;
+  decode?: unknown;
+};
+
+/** What became of a request whose response a {@link Reading} reads. */
+export type Responded = { status: number; headers: Record<string, string> };
+
+/** How a request reads a response that is no failure. */
+export type Reading = {
+  /** The request's `decode`, or the one a decoder that reads more than the body holds. */
+  decoder: unknown;
+  /** The `Accept` header a request that reads its body by `decode` has unless it names one. */
+  accept(decode: Decode): string | undefined;
+  /** `begun` ends the time the response may take. */
+  read(
+    decode: Decode,
+    body: Response,
+    responded: Responded,
+    begun: () => void,
+  ): Promise<EffectResult>;
+  /** Whether another attempt may take up a body that was lost on the way. */
+  resumes?: boolean;
+  cache?: RequestCache;
+};
+
 export async function httpFetch(
   method: string,
   input: unknown,
   httpCfg?: HttpCfg,
   externalSignal?: AbortSignal,
+  origin?: string,
+): Promise<EffectResult> {
+  const request = input as HttpRequest;
+  // A `Decoder.Response` holds the decoder of the body.
+  const whole = (request.decode as { response?: unknown } | null | undefined)?.response;
+  const reading: Reading = {
+    decoder: whole ?? request.decode,
+    accept: (decode) => (decodesJson(decode) ? "application/json" : undefined),
+    async read(decode, body, responded) {
+      const decoded = await decodeRead(decode, {
+        text: () => body.text(),
+        bytes: async () => new Uint8Array(await body.arrayBuffer()),
+      });
+      if (!decoded.ok) return undecodable(decoded, responded);
+      const { value } = decoded;
+      return { kind: "ok", value: whole === undefined ? value : { ...responded, body: value } };
+    },
+  };
+  return sendRequest(method, request, reading, httpCfg, externalSignal, origin);
+}
+
+/** What a request fails with whose response held what its decoder refuses. */
+export function undecodable(
+  { message, text }: { message: string; text: string },
+  { status, headers }: Responded,
+): EffectResult & { kind: "err" } {
+  return { kind: "err", value: httpError(status, message, text, headers) };
+}
+
+export async function sendRequest(
+  method: string,
+  x: HttpRequest,
+  reading: Reading,
+  httpCfg?: HttpCfg,
+  externalSignal?: AbortSignal,
   /** What a URL that names no server is at, where there is no page to say. */
   origin?: string,
 ): Promise<EffectResult> {
-  const x = input as RequestTarget & {
-    headers?: Record<string, string>;
-    body?: unknown;
-    decode?: unknown;
-  };
   const base = httpCfg?.baseUrl ?? "";
   // Each failure before the request is `final`: nothing was sent, so a retry would fail the same
   // way.
@@ -98,9 +146,7 @@ export async function httpFetch(
   // `credentials` without a base go everywhere: a cookie is only ever sent to its own origin.
   const own = sameOrigin(url, base, origin);
   if (!own && base === "" && httpCfg?.headers) warnWithheld(httpCfg, url);
-  // A `Decoder.Response` holds the decoder of the body.
-  const whole = (x.decode as { response?: unknown } | null | undefined)?.response;
-  const decode = decodeOf(whole ?? x.decode);
+  const decode = decodeOf(reading.decoder);
   if (typeof decode === "object") {
     return { kind: "err", value: httpError(0, decode.refused), final: true };
   }
@@ -115,7 +161,7 @@ export async function httpFetch(
   }
   const headers: Record<string, string> = {};
   const layers = [
-    defaultHeaders(decode, encoded.contentType),
+    defaultHeaders(reading.accept(decode), encoded.contentType),
     own && httpCfg?.headers ? safeCallHeaders(httpCfg.headers) : {},
     x.headers ?? {},
   ];
@@ -132,6 +178,7 @@ export async function httpFetch(
     credentials: credentialsOf(own || base === "" ? httpCfg?.credentials : undefined),
   };
   if (encoded.body !== undefined) init.body = encoded.body;
+  if (reading.cache) init.cache = reading.cache;
 
   const timeoutMs = timeoutOf(httpCfg?.timeout);
   const controller = new AbortController();
@@ -160,20 +207,8 @@ export async function httpFetch(
       // A status whose body a cancel or a timeout cut short would fire `app.http`'s handler for it.
       return body === undefined ? (stopped() ?? failed) : failed;
     }
-    const response = res;
-    const decoded = await decodeRead(decode, {
-      text: () => response.text(),
-      bytes: async () => new Uint8Array(await response.arrayBuffer()),
-    });
     const responded = { status: res.status, headers: headersOf(res) };
-    if (!decoded.ok) {
-      const { message, text } = decoded;
-      return { kind: "err", value: httpError(res.status, message, text, responded.headers) };
-    }
-    return {
-      kind: "ok",
-      value: whole === undefined ? decoded.value : { ...responded, body: decoded.value },
-    };
+    return await reading.read(decode, res, responded, () => clearTimeout(timer));
   } catch (e) {
     // A response that arrived keeps its status, so a 2xx whose body read failed is not retried:
     // the server already took the request.
@@ -182,6 +217,7 @@ export async function httpFetch(
       stopped() ?? {
         kind: "err",
         value: httpError(res?.status ?? 0, String(e), undefined, headers),
+        ...(reading.resumes ? { final: false } : {}),
       }
     );
   } finally {
@@ -213,9 +249,9 @@ type Tagged = { _tag: string; _0?: unknown };
 type Encoded = { body?: BodyInit; contentType?: string };
 
 // No `User-Agent`: a browser does not reliably let a script set it.
-function defaultHeaders(decode: Decode, contentType?: string): Record<string, string> {
+function defaultHeaders(accept?: string, contentType?: string): Record<string, string> {
   const headers: Record<string, string> = {};
-  if (decodesJson(decode)) headers.Accept = "application/json";
+  if (accept) headers.Accept = accept;
   if (contentType) headers["Content-Type"] = contentType;
   return headers;
 }
@@ -277,39 +313,6 @@ function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** The part of an HTTP effect's request that names what is asked for. */
-export type RequestTarget = {
-  url?: string;
-  params?: Record<string, string>;
-  query?: Keyed<string>;
-};
-
-/**
- * The URL the built-in handler fetches for a request under the base-url `base`, for a host provider
- * that sends the request itself. Each `{name}` of `url` is filled from `params`, encoded as the one
- * path segment or query value it is written in.
- *
- * Throws where the handler refuses the request: a `..` segment takes the one before it out of the
- * path, so it leads to a path the program did not write.
- */
-export function requestUrl(request: RequestTarget, base = ""): string {
-  // A request whose type the checker does not know can hold any value here.
-  const template = String(request.url ?? "");
-  const fill = (part: string): string => fillNames(part, request.params ?? {});
-  const refused = filledWithDots(template, fill);
-  if (refused !== undefined) throw new Error(refused);
-  const joined = joinBase(base, filledTemplate(template, fill));
-  if (climbs(joined)) throw new Error(`${shownResult(joined)} climbs out of a path with ".."`);
-  return withQuery(joined, request.query ?? {});
-}
-
-/** Whether a `..` segment follows one that `url` names, its host or root included, as none does in `../a`. */
-function climbs(url: string): boolean {
-  const segments = pathSegments(url).map(plainDots);
-  const first = segments.findIndex((s) => s !== "." && s !== "..");
-  return first >= 0 && segments.includes("..", first);
-}
-
 const warnedOfWithheld = new WeakSet<HttpCfg>();
 
 function warnWithheld(httpCfg: HttpCfg, url: string): void {
@@ -319,19 +322,6 @@ function warnWithheld(httpCfg: HttpCfg, url: string): void {
     `kumiki: app.http.headers do not go with ${shownResult(url)}: with no base-url they stay on the ` +
       "page's own origin. Set app.http.base-url to the API's address, or to \"/\" where that is the page's.",
   );
-}
-
-const ABSOLUTE_URL = /^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|\/\/)/;
-
-// The base is a prefix, not a URL to resolve against: `new URL("/users", base)`
-// would drop the base's own path.
-function joinBase(base: string, url: string): string {
-  if (/[?#]/.test(base) || url === "" || url.startsWith("?") || url.startsWith("#")) {
-    return base + url;
-  }
-  if (!base || ABSOLUTE_URL.test(url)) return url;
-  const trimmed = base.replace(/\/+$/, "");
-  return url.startsWith("/") ? trimmed + url : `${trimmed}/${url}`;
 }
 
 const NO_PAGE = "http://page.invalid/";

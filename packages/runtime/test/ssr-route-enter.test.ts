@@ -16,11 +16,16 @@ import { captureConsole } from "./helpers/console.ts";
 import { freshRoot } from "./helpers/dom.ts";
 
 /** An effect on `cap` that the host's provider of it answers. */
+type Policy = NonNullable<EffectSpec["policy"]>;
+
 const provided = (name: string, cap: string, more: Partial<EffectSpec> = {}): EffectSpec => ({
   name,
   cap,
-  invoke: async (input, caps, signal) =>
-    (await caps.provider(cap)?.(input, caps, signal)) ?? { kind: "err", value: "no provider" },
+  invoke: async (input, caps, signal, item) =>
+    (await caps.provider(cap)?.(input, caps, signal, item)) ?? {
+      kind: "err",
+      value: "no provider",
+    },
   ...more,
 });
 
@@ -186,9 +191,9 @@ describe("a server render enters the route it serves", () => {
     const { snapshot } = await served(app, "/a", {
       onEpisode: (ep) => whole.push(ep),
       providers: {
-        "http.get": (input, caps, signal) => {
+        "http.get": (input, caps, signal, item) => {
           asked.push(String(input));
-          return answer(input, caps, signal);
+          return answer(input, caps, signal, item);
         },
       },
     });
@@ -219,7 +224,7 @@ describe("a server render enters the route it serves", () => {
 
   const keyOf = (input: unknown): string => String(input);
 
-  it.each<[string, EffectSpec["policy"], EmitSpec, string[]]>([
+  it.each<[string, Policy, EmitSpec, string[]]>([
     ["once, for one value", { kind: "once" }, emitLoad("home"), ["home"]],
     ["once, for two values", { kind: "once" }, emitLoad("a"), ["home", "a"]],
     ["skip-while-running", { kind: "skip-while-running" }, emitLoad("a"), ["home"]],
@@ -320,6 +325,30 @@ describe("what a server render leaves of a route's entry to the page", () => {
     const { log } = opened(make, rendered, "/a", { providers: { "storage.read": read } });
     await vi.waitFor(() => expect(log()).toEqual(["entered", "started", "read"]));
     expect(read.mock.calls.map(([input]) => input)).toEqual(["draft"]);
+  });
+
+  it("is an effect that answers with a stream, which has no end to wait for", async () => {
+    const make = (): AppShape => {
+      const app = notingApp({
+        reducers: [
+          onEnter("/a", "enterA", noting("entered", [{ effect: "load", args: ["feed"] }])),
+        ],
+      });
+      const { load } = app.effects;
+      if (load) app.effects.load = { ...load, stream: true };
+      return app;
+    };
+    const onServer = vi.fn(echo());
+    const providers = { "http.get": onServer };
+    const rendered = await served(make(), "/a", { providers });
+    expect(onServer).not.toHaveBeenCalled();
+    expect(rendered.snapshot.entered).toMatchObject([
+      { deferred: [{ effect: "load", args: ["feed"] }] },
+    ]);
+
+    const inPage = vi.fn(echo());
+    opened(make, rendered, "/a", { providers: { "http.get": inPage } });
+    await vi.waitFor(() => expect(inPage).toHaveBeenCalledTimes(1));
   });
 
   it("is a reducer that gives a volatile slot a value, and those after it", async () => {

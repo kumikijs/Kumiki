@@ -224,7 +224,7 @@ export type ReducerSpec = {
         /** The keys a `ui.key` reducer takes, which is run on any key where it names none. */
         keys?: readonly KeyChord[];
       }
-    | { kind: "effect"; effect: string; outcome: "ok" | "err" }
+    | { kind: "effect"; effect: string; outcome: EffectOutcome }
     | { kind: "timer"; intervalMs: number; name?: string }
     | { kind: "lifecycle"; name: string };
   /** It writes something of what it runs on to a `volatile` slot. */
@@ -257,6 +257,12 @@ export type EmitSpec = {
  */
 export type InitEntry = EmitSpec | { effect: string; thrown: unknown };
 
+/** What a result of an effect is: an item of a stream, or the one `ok` or `err` it ends in. */
+export type EffectOutcome = "item" | "ok" | "err";
+
+/** Hands over an item of a stream, before its end. */
+export type GiveItem = (value: unknown) => void;
+
 export type EffectSpec = {
   name: string;
   cap: string;
@@ -277,8 +283,16 @@ export type EffectSpec = {
   retry?:
     | { kind: "linear"; n: number; ms: number }
     | { kind: "exponential"; n: number; ms: number; factor: number };
-  invoke: (input: unknown, caps: CapabilityRegistry, signal: AbortSignal) => Promise<EffectResult>;
-  errText?: (value: unknown) => string;
+  /** Set on an effect declared to answer with a `Stream`: any number of items, and then its end. */
+  stream?: true;
+  invoke: (
+    input: unknown,
+    caps: CapabilityRegistry,
+    signal: AbortSignal,
+    item: GiveItem,
+  ) => Promise<EffectResult>;
+  /** Reads what stands for a failure, which may be a `{message}`, as the error the effect fails with. */
+  errOf?: (value: unknown) => unknown;
   /** Set on an effect declared to fail with an `HttpError`, the only failures a status handler takes. */
   httpError?: boolean;
 };
@@ -288,14 +302,18 @@ export type EffectResult =
   | {
       kind: "err";
       value: unknown;
-      /** Set where another attempt would fail the same way, so `retry` makes none. */
+      /**
+       * Whether another attempt would fail the same way, so that `retry` makes none. Left out, the
+       * status that the value carries decides.
+       */
       final?: boolean;
       /** Set where the call failed because the runtime has no such capability and no provider was given. */
       noProvider?: boolean;
     };
 
 /**
- * A host's implementation of a capability. The input is what the effects bound to it declare, which
+ * A host's implementation of a capability. What it answers ends the effect, and ahead of that it may
+ * give `item` to an effect that answers with a `Stream`, until `signal` aborts. The input is what the effects bound to it declare, which
  * only their program knows, so a provider may name a narrower one: TypeScript takes that of a
  * method, and refuses it of a function type.
  */
@@ -304,6 +322,7 @@ export type CapabilityProvider = {
     input: unknown,
     caps: CapabilityRegistry,
     signal: AbortSignal,
+    item: GiveItem,
   ): Promise<EffectResult> | EffectResult;
 }["provider"];
 

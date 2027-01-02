@@ -13,6 +13,8 @@ import { mountLogged } from "./episode-apps.ts";
 export type Request = {
   input: unknown;
   signal: AbortSignal;
+  /** Hands over an item of a stream. */
+  item: (value: unknown) => void;
   answer: (result: EffectResult) => void;
 };
 
@@ -52,8 +54,8 @@ export function mountAnswered(
 ): Answered {
   const requests: Request[] = [];
   const results: string[] = [];
-  const invoke: EffectSpec["invoke"] = (input, _caps, signal) =>
-    new Promise((answer) => requests.push({ input, signal: signal as AbortSignal, answer }));
+  const invoke: EffectSpec["invoke"] = (input, _caps, signal, item) =>
+    new Promise((answer) => requests.push({ input, signal, item, answer }));
   const app: AppShape = bareApp({
     caps: [cap, "http.cancel"],
     effects: {
@@ -89,11 +91,11 @@ export function mountAnswered(
           emits: [{ effect: "cancel", args: [`work#${inputOf(payload)}`] }],
         }),
       },
-      ...(["ok", "err"] as const).map((outcome) => ({
+      ...(["item", "ok", "err"] as const).map((outcome) => ({
         name: `on-${outcome}`,
         event: { kind: "effect" as const, effect: "work", outcome },
         apply: (_live: unknown, { $1, $2 }: Record<string, unknown>) => {
-          const told = ($1 as { message?: string }).message ?? $1;
+          const told = ($1 as { message?: string } | null)?.message ?? $1;
           results.push(`${String($2)} ${outcome} ${String(told)}`);
           return { slots: {}, emits: [] };
         },

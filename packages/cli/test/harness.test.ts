@@ -413,3 +413,26 @@ describe("the IntersectionObserver double actually notifies", () => {
     el.remove();
   });
 });
+
+describe("a WebSocket on the headless page", () => {
+  it("opens without a server, and is silent", async () => {
+    const report = await smokeSource(
+      `slot said : Int = 0
+effect listen cap=socket.connect in=Unit out=Stream(Text, SocketError)
+              map-request={url: "wss://rooms.example.invalid/lobby", decode: Decoder.Text}
+effect say cap=socket.send in=Unit out=Result(Unit, SocketError)
+           map-request={url: "wss://rooms.example.invalid/lobby", body: Text("hi")}
+reducer heard on=listen.item($text, _) do= panic($text)
+reducer send on=ui.click(SendBtn) do= emit say()
+reducer sent on=say.ok(_, _) do= said := said + 1
+tile SendBtn = button(text="Send")
+tile App = column(SendBtn, text(said.show))
+app Room caps=[socket.connect, socket.send] routes={"/" -> App} init=[listen()]`,
+      [],
+      { settleMs: 20 },
+    );
+
+    expect(report.issues).toEqual([]);
+    expect(report).toMatchObject({ ok: true, interactions: 1 });
+  });
+});

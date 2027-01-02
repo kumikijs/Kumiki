@@ -1,4 +1,4 @@
-import type { IndexedDbStore, KeyKind, ShowShape } from "@kumikijs/runtime";
+import type { EffectOutcome, IndexedDbStore, KeyKind, ShowShape } from "@kumikijs/runtime";
 import type { UiEventKind } from "./event-names.ts";
 import type { SourceError } from "./source-error.ts";
 import type { PrimName } from "./stdlib-types.ts";
@@ -480,7 +480,7 @@ export type EventPattern =
   | {
       kind: "EffectEvent";
       effect: string;
-      outcome: "ok" | "err";
+      outcome: EffectOutcome;
       binds: NamedRef[];
       effectPos: Pos;
       pos: Pos;

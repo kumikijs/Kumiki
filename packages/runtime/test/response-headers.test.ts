@@ -1,7 +1,7 @@
 import { httpFetch, readJson } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runEffect } from "../src/effects.ts";
-import { keylessEffect } from "./helpers/app.ts";
+import type { DecodeCheck } from "../src/effects-decode.ts";
 
 const respond = (response: () => Response) => vi.stubGlobal("fetch", async () => response());
 const load = (decode: unknown) => httpFetch("GET", { url: "/x", decode }, undefined);
@@ -76,7 +76,8 @@ describe("the failure of an effect that fails with an HttpError", () => {
   const failing = (invoke: () => Promise<unknown>, httpError = true) =>
     runEffect(
       {
-        ...keylessEffect("load", "http.get"),
+        name: "load",
+        cap: "http.get",
         httpError,
         invoke: async () => ({ kind: "err", value: await invoke() }),
       },
@@ -111,10 +112,10 @@ describe("the failure of an effect that fails with an HttpError", () => {
 });
 
 describe("readJson", () => {
-  const even = (v: unknown) =>
+  const even: DecodeCheck = (v) =>
     typeof v === "number" && v % 2 === 0
-      ? ({ kind: "ok", value: v } as const)
-      : ({ kind: "err", value: { kind: "expected Even", args: [], path: ["n"] } } as const);
+      ? { kind: "ok", value: v }
+      : { kind: "err", value: { kind: "expected Even", args: [], path: ["n"] } };
 
   it("answers what the check read", () => {
     expect(readJson("4", even)).toEqual({ _tag: "Ok", _0: 4 });

@@ -1,5 +1,6 @@
 import type { ControlVerb } from "../control-check.ts";
 import { shownResult } from "../core/shown-result.ts";
+import { own } from "../core/types.ts";
 import { didYouMean, noEffectNamed } from "../dispatch-check.ts";
 import { isKeyChord, readKeyChord } from "../key-chord.ts";
 
@@ -71,19 +72,28 @@ const STEP_KEYS = ["label", "do", "expect"] as const satisfies readonly (keyof S
 
 const SCRIPT_OUTCOMES = ["ok", "err"] as const;
 
-/** A result a scenario scripts in place of what an effect's provider would answer. */
-export type EffectScript = {
-  outcome: (typeof SCRIPT_OUTCOMES)[number];
+type Scripted = {
   value?: unknown;
-  /** How many milliseconds the answer takes; at once when left out. */
+  /** How many milliseconds it takes, after what is scripted before it; at once when left out. */
   after?: number;
 };
 
-const SCRIPT_KEYS = [
-  "outcome",
-  "value",
-  "after",
-] as const satisfies readonly (keyof EffectScript)[];
+/** A result a scenario scripts in place of what an effect's provider would answer. */
+export type ScriptedResult = Scripted & { outcome: (typeof SCRIPT_OUTCOMES)[number] };
+
+/** What a scenario scripts for one emit of an effect, the items of a stream ahead of its end. */
+export type EffectScript =
+  | ScriptedResult
+  | (Partial<ScriptedResult> & {
+      /** With no `outcome` beside them, the stream stays open. */
+      items: readonly Scripted[];
+    });
+
+const ITEM_KEYS = ["value", "after"] as const satisfies readonly (keyof Scripted)[];
+
+const RESULT_KEYS = ["outcome", ...ITEM_KEYS] as const satisfies readonly (keyof ScriptedResult)[];
+
+const SCRIPT_KEYS = [...RESULT_KEYS, "items"] as const;
 
 type ActionKind<A> = A extends unknown ? keyof A : never;
 
@@ -246,12 +256,13 @@ const unknownKey = (what: string, key: string, known: readonly string[]): string
 
 /**
  * Every problem with a scenario document as `tier` would run it; empty when it is runnable. With
- * the names of the app's effects, a scripted result for none of them is a problem too.
+ * the app's effects, a scripted result for none of them is a problem too, as are the items of one
+ * that answers once.
  */
 export function validateScenario(
   scenario: object,
   tier: ScenarioTier = "headless",
-  effectNames?: readonly string[],
+  appEffects?: ScriptedFor,
 ): string[] {
   const rules = TIERS[tier];
   const other = TIERS[OTHER_TIER[tier]];
@@ -265,10 +276,10 @@ export function validateScenario(
   }
   const { effects, defaultEffect } = scenario as { effects?: unknown; defaultEffect?: unknown };
   if (effects !== undefined && rules.documentKeys.includes("effects")) {
-    problems.push(...validateEffectScripts(effects, effectNames));
+    problems.push(...validateEffectScripts(effects, appEffects));
   }
   if (defaultEffect !== undefined && rules.documentKeys.includes("defaultEffect")) {
-    problems.push(...validateScript(defaultEffect, "defaultEffect"));
+    problems.push(...validateScript(defaultEffect, "defaultEffect", RESULT_KEYS));
   }
   const steps = (scenario as { steps?: unknown }).steps;
   if (!Array.isArray(steps)) {
@@ -308,10 +319,10 @@ export function validateScenario(
   return problems;
 }
 
-function validateEffectScripts(
-  effects: unknown,
-  effectNames: readonly string[] | undefined,
-): string[] {
+/** What a script for an effect is held to of the effect. */
+type ScriptedFor = Readonly<Record<string, { readonly stream?: true }>>;
+
+function validateEffectScripts(effects: unknown, appEffects: ScriptedFor | undefined): string[] {
   if (!isRecord(effects)) {
     return [
       `"effects" must map each effect's name to its scripted results, not ${shownResult(effects)}`,
@@ -320,15 +331,21 @@ function validateEffectScripts(
   const problems: string[] = [];
   for (const [name, scripts] of Object.entries(effects)) {
     const where = `effects.${name}`;
-    if (effectNames !== undefined && !effectNames.includes(name)) {
-      problems.push(`${where}: the app has ${noEffectNamed(name, effectNames)}`);
+    const scripted = appEffects && own(appEffects, name);
+    if (appEffects && !scripted) {
+      problems.push(`${where}: the app has ${noEffectNamed(name, Object.keys(appEffects))}`);
     }
     if (!Array.isArray(scripts)) {
       problems.push(`${where} must be a list of scripted results, not ${shownResult(scripts)}`);
       continue;
     }
     for (const [i, script] of scripts.entries()) {
-      problems.push(...validateScript(script, `${where}[${i}]`));
+      problems.push(...validateScript(script, `${where}[${i}]`, SCRIPT_KEYS));
+      if (scripted && !scripted.stream && isRecord(script) && "items" in script) {
+        problems.push(
+          `${where}[${i}].items: "${name}" answers once, and only an effect with out=Stream(T, E) has items`,
+        );
+      }
     }
   }
   return problems;
@@ -338,20 +355,19 @@ function validateEffectScripts(
  * A scripted result stands in for a provider's answer; one that is not `{outcome, value}` runs as
  * the wrong result instead of failing.
  */
-function validateScript(script: unknown, where: string): string[] {
+function validateScript(script: unknown, where: string, keys: readonly string[]): string[] {
   if (!isRecord(script)) {
     return [`${where} must be a scripted result {outcome, value}, not ${shownResult(script)}`];
   }
   const problems: string[] = [];
   for (const key of Object.keys(script)) {
-    if ((SCRIPT_KEYS as readonly string[]).includes(key)) continue;
-    problems.push(`${where}: ${unknownKey("key", key, SCRIPT_KEYS)}`);
+    if (!keys.includes(key)) problems.push(`${where}: ${unknownKey("key", key, keys)}`);
   }
-  const { outcome, after } = script as { outcome?: unknown; after?: unknown };
-  if (after !== undefined && !isWaitable(after)) {
-    problems.push(
-      `${where}.after needs a duration in milliseconds, 0 to ${MAX_WAIT_MS}, not ${shownResult(after)}`,
-    );
+  const { outcome, after, items } = script as { [K in (typeof SCRIPT_KEYS)[number]]?: unknown };
+  problems.push(...validateAfter(after, where));
+  if (items !== undefined && keys.includes("items")) {
+    problems.push(...validateItems(items, `${where}.items`));
+    if (outcome === undefined && !("value" in script) && after === undefined) return problems;
   }
   if (!(SCRIPT_OUTCOMES as readonly unknown[]).includes(outcome)) {
     const outcomes = SCRIPT_OUTCOMES.map((o) => `"${o}"`).join(" or ");
@@ -362,6 +378,29 @@ function validateScript(script: unknown, where: string): string[] {
     );
   }
   return problems;
+}
+
+function validateAfter(after: unknown, where: string): string[] {
+  if (after === undefined || isWaitable(after)) return [];
+  return [
+    `${where}.after needs a duration in milliseconds, 0 to ${MAX_WAIT_MS}, not ${shownResult(after)}`,
+  ];
+}
+
+function validateItems(items: unknown, where: string): string[] {
+  if (!Array.isArray(items))
+    return [`${where} must be a list of {value}, not ${shownResult(items)}`];
+  return items.flatMap((item: unknown, i) => {
+    const at = `${where}[${i}]`;
+    if (!isRecord(item) || !("value" in item)) {
+      return [`${at} must be an item {value}, not ${shownResult(item)}`];
+    }
+    const unknown = Object.keys(item).filter((k) => !(ITEM_KEYS as readonly string[]).includes(k));
+    return [
+      ...unknown.map((key) => `${at}: ${unknownKey("key", key, ITEM_KEYS)}`),
+      ...validateAfter((item as Scripted).after, at),
+    ];
+  });
 }
 
 function foreignTo(rules: TierRules, other: TierRules, key: "actions" | "expects") {

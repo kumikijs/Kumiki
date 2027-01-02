@@ -193,7 +193,7 @@ type BackoffOptions = {
   policy?: EffectSpec["policy"];
   retry: NonNullable<EffectSpec["retry"]>;
   fail?: unknown;
-  errText?: EffectSpec["errText"];
+  errOf?: EffectSpec["errOf"];
   withErrReducer?: boolean;
   episodeLogger?: EpisodeLogger;
 };
@@ -248,7 +248,7 @@ function backoffApp(opts: BackoffOptions) {
         cap,
         retry: opts.retry,
         ...(opts.policy ? { policy: opts.policy } : {}),
-        ...(opts.errText ? { errText: opts.errText } : {}),
+        ...(opts.errOf ? { errOf: opts.errOf } : {}),
         invoke: async (input) => {
           attempts.push({ at: Date.now(), input });
           return { kind: "err", value: opts.fail ?? httpError(503, "busy") };
@@ -386,7 +386,7 @@ describe("a request waiting between retry attempts", () => {
       {
         cap: "storage.read",
         fail: "blocked",
-        errText: (v) => (typeof v === "string" ? v : (v as { message: string }).message),
+        errOf: (v) => (typeof v === "string" ? v : (v as { message: string }).message),
       },
       "aborted",
     ],

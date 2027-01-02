@@ -7,7 +7,7 @@
           "id": 3,
           "title": "Tea"
         },
-        "after": 100
+        "after": 300
       },
       {
         "outcome": "err",
@@ -18,19 +18,19 @@
             "_tag": "None"
           }
         },
-        "after": 100
+        "after": 300
       }
     ],
     "remove-note": [
       {
         "outcome": "ok",
         "value": null,
-        "after": 100
+        "after": 400
       },
       {
         "outcome": "ok",
         "value": null,
-        "after": 200
+        "after": 1000
       }
     ]
   },
@@ -88,7 +88,7 @@
     {
       "label": "one answer adds one note",
       "do": {
-        "wait": 150
+        "wait": 400
       },
       "expect": {
         "noErrors": true,
@@ -125,7 +125,7 @@
     {
       "label": "and says why",
       "do": {
-        "wait": 150
+        "wait": 400
       },
       "expect": {
         "noErrors": true,
@@ -196,7 +196,7 @@
     {
       "label": "the first is gone",
       "do": {
-        "wait": 150
+        "wait": 500
       },
       "expect": {
         "noErrors": true,
@@ -218,7 +218,7 @@
     {
       "label": "and then the other",
       "do": {
-        "wait": 150
+        "wait": 700
       },
       "expect": {
         "noErrors": true,

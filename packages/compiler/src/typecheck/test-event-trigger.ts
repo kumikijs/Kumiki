@@ -2,15 +2,9 @@ import { isKeyChord, mayTake, pressOf, readKeyChord } from "@kumikijs/runtime/ke
 import type { EventPattern, Expr, Pos, ReducerDef, TestDef } from "../ast.ts";
 import { BUILTIN_TILES } from "../builtins.ts";
 import { HEAD_EVENTS } from "../event-names.ts";
-import {
-  type EventEffect,
-  recordFieldsOf,
-  reducersRunBy,
-  targetNamed,
-  testSections,
-} from "../test-sections.ts";
+import { recordFieldsOf, reducersRunBy, targetNamed, testSections } from "../test-sections.ts";
 import type { KumikiError, SymbolTable } from "./context.ts";
-import { isEffect } from "./effect.ts";
+import { effectOutcomeError } from "./effect.ts";
 import { wiresReducer } from "./tile-collect.ts";
 import { undefinedTile } from "./undefined-name.ts";
 
@@ -170,7 +164,7 @@ function eventOfType(type: Expr, sym: SymbolTable): NamedEvent | undefined {
     const event = { head: type.base.name, name: type.field };
     if (HEAD_EVENTS.has(event.head)) return event;
     const effect = { name: event.head, outcome: type.field, pos: type.base.pos };
-    return eventEffectError(effect, sym) === undefined ? event : undefined;
+    return effectOutcomeError(effect, sym) === undefined ? event : undefined;
   }
   if (type.kind !== "MethodCall" || type.receiver.kind !== "Ref") return undefined;
   const [arg] = type.args;
@@ -181,30 +175,6 @@ function eventOfType(type: Expr, sym: SymbolTable): NamedEvent | undefined {
     return { head: "route", name: type.method, arg: JSON.stringify(arg.value) };
   }
   return undefined;
-}
-
-/**
- * Why an effect outcome's `type` is outside the trigger's vocabulary: an effect neither declared nor
- * standard, or an outcome other than `ok` / `err`.
- */
-export function eventEffectError(effect: EventEffect, sym: SymbolTable): KumikiError | undefined {
-  if (!isEffect(effect.name, sym)) {
-    return {
-      code: "E0104",
-      kind: "undef-effect",
-      message: `Reference to undefined effect "${effect.name}"`,
-      pos: effect.pos,
-    };
-  }
-  if (effect.outcome === "ok" || effect.outcome === "err") return undefined;
-  return {
-    code: "E0108",
-    kind: "undef-member",
-    message:
-      `Effect "${effect.name}" has no outcome "${effect.outcome}": its result is ` +
-      `${effect.name}.ok or ${effect.name}.err`,
-    pos: effect.pos,
-  };
 }
 
 /** A tile a ui event's `target` may name: one the program defines, or a built-in one. */

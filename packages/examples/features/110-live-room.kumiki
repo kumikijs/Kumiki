@@ -1,0 +1,58 @@
+# A chat room over a WebSocket: what others say arrives by itself, and a lost connection is opened again
+#
+# `socket.connect` is a stream of the messages the server sends, and `socket.send` sends on the
+# socket that is open at its `url`. With `retry`, a connection that is lost is opened again, and its
+# `.err` comes only once the tries are used up.
+
+type Message = {from: Text, text: Text}
+
+slot draft    : Text          = ""
+slot messages : List(Message) = []
+slot problem  : Option(Text)  = None
+
+effect listen cap=socket.connect in=Text out=Stream(Message, SocketError)
+              policy=latest
+              retry=linear(3, 500ms)
+              map-request={url: "/rooms/{room}", params: {"room": $1}, decode: Decoder.Json(Message)}
+
+effect say cap=socket.send in={room: Text, text: Text} out=Result(Unit, SocketError)
+           map-request={url: "/rooms/{room}", params: {"room": $1.room}, body: Json({text: $1.text})}
+
+reducer came on=listen.item($message, _) do= messages := messages.push($message)
+
+# A code from 4000 on is the server's own: this one closes a room that is not open to the visitor
+reducer lost on=listen.err($e, _)
+    do= problem := Some(if $e.code == 4403 then "This room is private" else "The connection was lost")
+
+reducer connect on=ui.click(ConnectBtn)
+    do= problem := None
+        emit listen("lobby")
+
+reducer send on=ui.submit(SayForm) do= emit say({room: "lobby", text: draft})
+reducer sent on=say.ok(_, _)       do= draft := ""
+reducer unsent on=say.err($e, _)   do= problem := Some("Not sent: " + $e.message)
+
+tile SayForm = form(
+    input(bind=draft, aria-label="Message", id="draft"),
+    button(text="Send", type="submit")
+  )
+
+tile ConnectBtn = button(text="Connect again")
+
+tile Home = page(
+    heading("Lobby", level=1),
+    list(for m in messages text(m.from + ": " + m.text)) {id: "messages", aria-live: "polite"},
+    SayForm,
+    text(problem.get-or("")) {color: "danger"},
+    if listen.running then text("") else ConnectBtn
+  )
+
+app LiveRoom
+    caps   = [socket.connect, socket.send]
+    routes = {"/" -> Home}
+    init   = [listen("lobby")]
+
+test says-who-may-not-come-in =
+    reducer-test lost
+        given  = {event: {type: listen.err, error: {code: 4403, message: "private"}}}
+        expect = {slots: {problem: Some("This room is private")}}

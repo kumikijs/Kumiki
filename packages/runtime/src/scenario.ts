@@ -32,6 +32,7 @@ import {
   type EffectScript,
   type Expect,
   type ScenarioStep,
+  type ScriptedResult,
   type StepOutcome,
   textsOf,
   unhandledAction,
@@ -46,7 +47,7 @@ export type Scenario = {
   /** Per-effect queues of scripted results (keeps the loop hermetic). */
   effects?: Record<string, EffectScript[]>;
   /** Default result for effects with no script. Default: { outcome: "ok", value: null }. */
-  defaultEffect?: EffectScript;
+  defaultEffect?: ScriptedResult;
 };
 
 export type StepResult = StepOutcome & {
@@ -121,26 +122,28 @@ export async function runScenario(
   const cursors: Record<string, number> = {};
   const def = scenario.defaultEffect ?? { outcome: "ok" as const, value: null };
   const recorded = (eff: EffectSpec): EffectSpec => {
-    const invoke: EffectSpec["invoke"] = (input, caps, signal) => {
+    const invoke: EffectSpec["invoke"] = (input, caps, signal, item) => {
       emitBuf.push({ effect: eff.name, args: [input] });
       // A standard effect stands in for the provider of its capability, and knows itself by its invoke.
       const provider = (cap: string) => {
         const found = caps.provider(cap);
         return found === invoke ? eff.invoke : found;
       };
-      return eff.invoke(input, { ...caps, provider }, signal);
+      return eff.invoke(input, { ...caps, provider }, signal, item);
     };
     return { ...eff, invoke };
   };
   for (const [name, eff] of Object.entries(app.effects)) {
-    const result = (s: EffectScript): EffectResult => ({
-      kind: s.outcome,
-      value: standInValue(eff, s.outcome, s.value),
-    });
-    eff.invoke = async (input, _caps, signal) => {
+    eff.invoke = async (input, _caps, signal, item) => {
       const answer = async (s: EffectScript): Promise<EffectResult> => {
+        const { outcome, value } = s;
+        for (const scripted of "items" in s ? s.items : []) {
+          if (scripted.after) await sleep(scripted.after, signal);
+          if (!signal.aborted) item(scripted.value ?? null);
+        }
+        if (outcome === undefined) return new Promise(() => {});
         if (s.after) await sleep(s.after, signal);
-        return result(s);
+        return { kind: outcome, value: standInValue(eff, outcome, value) };
       };
       emitBuf.push({ effect: name, args: [input] });
       const queue = scripts[name];
@@ -196,7 +199,7 @@ export async function runScenario(
   if (opts.episodeLogger) mountOpts.episodeLogger = opts.episodeLogger;
 
   try {
-    const problems = validateScenario(scenario, "headless", Object.keys(app.effects));
+    const problems = validateScenario(scenario, "headless", app.effects);
     if (problems.length > 0) {
       steps.push(mkStep(shower, "scenario document", undefined, [], [], app, rendered(), problems));
       return finish();

@@ -16,7 +16,7 @@ export type HandedOver = {
 /** What `on` hands over by position: an effect's result, or the failure a status stands for. */
 export function handedOver(on: EventPattern): HandedOver | undefined {
   if (on.kind === "EffectEvent") {
-    const result = on.outcome === "ok" ? "value" : "error";
+    const result = on.outcome === "err" ? "error" : "value";
     return { head: `${on.effect}.${on.outcome}`, binds: on.binds, fields: [result, "key"] };
   }
   if (!isStatusEvent(on)) return undefined;

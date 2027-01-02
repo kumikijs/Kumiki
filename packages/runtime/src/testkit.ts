@@ -2,6 +2,7 @@ import { seedInitialValues } from "./core/initial.ts";
 import { namedRejections, rejectedBatchText } from "./core/refinement.ts";
 import { anyRunning, type Unanswered } from "./core/running.ts";
 import { refusedWrites } from "./core/slot-write.ts";
+import type { EffectOutcome } from "./core/types.ts";
 import {
   type EmitSpec,
   emitId,
@@ -106,6 +107,12 @@ const unansweredOf =
 
 const ROUTE_ERROR = /^route\.error\((.*)\)$/;
 
+/** The one result a test's mock answers an effect with. */
+type MockedResult = { outcome: "ok" | "err"; value?: unknown; delayMs?: number };
+
+/** What a test's mock of a stream hands over, and how it ends; with no `end` it stays open. */
+type MockedStream = { items: readonly unknown[]; end?: MockedResult };
+
 /** The `given.event` fields an effect's outcome is written as. */
 const RESULT_FIELDS = new Set(["value", "error", "key", "effect"]);
 
@@ -150,7 +157,7 @@ const ROUTE_EVENT = /^route\.(enter|leave|error)\(/;
 
 // What a test hands `r` when its `given.event` writes `written`, with `live` already seeded. An
 // effect's outcome reaches its reducer by position, as a delivered result does:
-// `<effect>.ok($value, $input)` / `.err($error, $input)`, which the test writes as the field
+// `<effect>.ok($value, $input)`, `.item($value, $input)` and `.err($error, $input)`, which the test writes as the field
 // `value` or `error`, and `key`. Any other reducer is handed the written fields as `$el` and
 // `$event`, and a route reducer also reads the current route as `$route`, as a live app hands it the
 // route it enters, leaves or failed to render. A live app hands no other reducer a `$route`, nor
@@ -161,7 +168,7 @@ function testPayload(
   live: Record<string, unknown>,
 ): Record<string, unknown> {
   if (r.event.kind === "effect") {
-    const result = r.event.outcome === "ok" ? "value" : "error";
+    const result = r.event.outcome === "err" ? "error" : "value";
     if (!isPlainRecord(written)) {
       throw new Error(
         `given.event hands reducer "${r.name}" ${reportText(written)}, which is not a record of "${result}" and "key"`,
@@ -354,14 +361,15 @@ export const _stdlibTest = {
     app: ReplayApp;
     target: string;
     el: Record<string, unknown>;
-    mocks: Record<string, { outcome: "ok" | "err"; value?: unknown; delayMs?: number }>;
+    mocks: Record<string, MockedResult | MockedStream>;
     expect: EvaluatedExpect;
   }): TestResult {
     const { name, app, target, el, mocks, expect } = input;
     const { live, slots } = app;
     const residual: { effect: string; args: unknown[] }[] = [];
-    // `input` is what a mount binds as an `.ok` / `.err` reducer's `$2`: the emit's argument.
-    const queue: { effect: string; outcome: "ok" | "err"; value: unknown; input: unknown }[] = [];
+    // `input` is what a mount binds as a result reducer's `$2`: the emit's argument.
+    const queue: { effect: string; outcome: EffectOutcome; value: unknown; input: unknown }[] = [];
+    const leftOpen: { effect: string; args: unknown[] }[] = [];
     const ended: { panic: string | null; unhandledErr: string | null; cut: string | null } = {
       panic: null,
       unhandledErr: null,
@@ -382,18 +390,29 @@ export const _stdlibTest = {
     };
     const enqueue = (emits: { effect: string; args: unknown[] }[] | undefined): void => {
       for (const emit of emits ?? []) {
-        const m = mocks[emit.effect];
-        if (m) {
-          const value = standInValue(app.effects[emit.effect], m.outcome, m.value);
-          queue.push({ effect: emit.effect, outcome: m.outcome, value, input: emit.args[0] });
-        } else residual.push(emit);
+        const { effect, args } = emit;
+        const m = mocks[effect];
+        if (m === undefined) {
+          residual.push(emit);
+          continue;
+        }
+        const [input] = args;
+        const items = "items" in m ? m.items : [];
+        for (const value of items) queue.push({ effect, outcome: "item", value, input });
+        const end = "items" in m ? m.end : m;
+        if (end === undefined) {
+          leftOpen.push(emit);
+          continue;
+        }
+        const value = standInValue(app.effects[effect], end.outcome, end.value);
+        queue.push({ effect, outcome: end.outcome, value, input });
       }
     };
 
     const started = app._running;
     app._running = (effect, about) => {
       const mocked = queue.map((job) => ({ effect: job.effect, args: [job.input] }));
-      const unanswered = [...mocked, ...residual].map(unansweredOf(app));
+      const unanswered = [...mocked, ...leftOpen, ...residual].map(unansweredOf(app));
       return started?.(effect, about) === true || anyRunning(app, unanswered, effect, about);
     };
     let ran = 0;

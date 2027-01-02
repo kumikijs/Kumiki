@@ -488,8 +488,11 @@ describe("an effect on the page that an `ssr.hydrate` bootstrap's reducer emits"
   const note: EffectSpec = {
     name: "note",
     cap: "log.write",
-    invoke: async (input, caps, signal) =>
-      caps.provider("log.write")?.(input, caps, signal) ?? { kind: "err", value: "no provider" },
+    invoke: async (input, caps, signal, item) =>
+      caps.provider("log.write")?.(input, caps, signal, item) ?? {
+        kind: "err",
+        value: "no provider",
+      },
   };
   const logging = (caps: string[], effect = "log"): AppShape => {
     const app = initApp(

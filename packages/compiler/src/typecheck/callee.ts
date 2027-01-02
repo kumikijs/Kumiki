@@ -29,13 +29,19 @@ import type { ScopedDeclaration } from "./nested-scopes.ts";
 import { writtenCalls } from "./request-fields.ts";
 import { undefinedType } from "./undefined-name.ts";
 
-/** A response has one status and one set of headers, so what it reads its body by is no response. */
-function refuseResponseInResponse(body: Expr, errors: KumikiError[]): void {
-  for (const call of writtenCalls(body)) {
-    if (call.callee !== "Decoder.Response") continue;
+/** The decoders that read what comes around a body, and the part of it each is given a decoder for. */
+const AROUND_A_BODY: ReadonlyMap<string, string> = new Map([
+  ["Decoder.Response", "the body"],
+  ["Decoder.Event", "its data"],
+]);
+
+/** A response has one status and an event one name, so what reads the inside of one is neither. */
+function refuseNestedDecoder(callee: string, inside: Expr, errors: KumikiError[]): void {
+  for (const call of writtenCalls(inside)) {
+    if (!AROUND_A_BODY.has(call.callee)) continue;
     const message =
-      "Expected Decoder.Json(T), Decoder.Text, Decoder.Bytes or Decoder.None but got Decoder.Response: " +
-      "a Decoder.Response is given what reads the body";
+      `Expected Decoder.Json(T), Decoder.Text, Decoder.Bytes or Decoder.None but got ${call.callee}: ` +
+      `a ${callee} is given what reads ${AROUND_A_BODY.get(callee)}`;
     pushMismatch(errors, "E0201", message, call.pos);
   }
 }
@@ -139,7 +145,7 @@ export function checkCallee(
       return;
     }
     if (callee === "fmt") reportFmtPlaceholders(args, pos, errors);
-    if (callee === "Decoder.Response" && args[0]) refuseResponseInResponse(args[0], errors);
+    if (AROUND_A_BODY.has(callee) && args[0]) refuseNestedDecoder(callee, args[0], errors);
     for (const [i, arg] of args.entries()) {
       // A handle is reported as one, and not also as a template of another type.
       if (callee === "fmt" && refuseRenderedHandle(arg, "fmt(...)", sym, errors, ctx)) continue;

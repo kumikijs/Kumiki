@@ -1333,7 +1333,10 @@ describe("confirm — unmounting while a dialog no move holds is open", () => {
     const results: unknown[] = [];
     const caps = { has: () => false, provider: () => undefined };
     const { signal } = new AbortController();
-    void app.effects.confirm?.invoke({ title: "Sure?" }, caps, signal).then((r) => results.push(r));
+    const noItem = () => {};
+    void app.effects.confirm
+      ?.invoke({ title: "Sure?" }, caps, signal, noItem)
+      .then((r) => results.push(r));
     await settle();
     expect(results).toEqual([]);
     handle.dispose();

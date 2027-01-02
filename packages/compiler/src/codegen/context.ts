@@ -1,5 +1,11 @@
 import type { EffectDef, FnDef, ReducerDef, SlotDef, TileDef, TypeDef } from "../ast.ts";
-import { CORE_PARTS, isPerTileFamily, TILE_FAMILY, type TileFamily } from "../builtins.ts";
+import {
+  CORE_PARTS,
+  HANDLER_MODULES,
+  isPerTileFamily,
+  TILE_FAMILY,
+  type TileFamily,
+} from "../builtins.ts";
 import type { KeyedByPlace } from "../def-graph.ts";
 import { fnScope } from "../fn-scope.ts";
 import type { HoldsKeys, IsAnimated } from "../loop-places.ts";
@@ -212,23 +218,13 @@ export const EMITTED_MODULE_BINDINGS: readonly string[] = [
   "mountCore",
   "routing",
   ...Object.keys(CORE_PARTS),
-  "httpFetch",
   "httpRenewal",
   "linkTarget",
   "readJson",
   "installToast",
   "installConfirm",
-  "storageRead",
-  "storageWrite",
-  "storageClear",
-  "sessionRead",
-  "sessionWrite",
-  "sessionClear",
-  "indexedRead",
-  "indexedWrite",
-  "indexedDelete",
-  "clipboardWrite",
-  "geoRead",
+  ...Object.keys(HANDLER_MODULES),
+  "socketError",
   ...new Set(
     Object.values(TILE_FAMILY).flatMap((f) => [tileFamilyVar(f), tilePatcherFamilyVar(f)]),
   ),

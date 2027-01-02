@@ -1,0 +1,60 @@
+# A list kept in step between two tabs: each stores what it changes, and hears what another stores
+#
+# `storage.watch` hands over the value under its key each time another tab changes it, `None` once
+# it is removed. A tab is not told of what it stores itself, so a change goes round once.
+
+slot draft   : Text         = ""
+slot items   : List(Text)   = []
+slot problem : Option(Text) = None
+
+effect load cap=storage.read in=Unit out=Result(Option(List(Text)), Text)
+            map-request={key: "shopping", decode: Decoder.Json(List(Text))}
+
+effect save cap=storage.write in=List(Text) out=Result(Unit, Text)
+            map-request={key: "shopping", value: $1}
+
+effect watch cap=storage.watch in=Unit out=Stream(Option(List(Text)), Text)
+             map-request={key: "shopping", decode: Decoder.Json(List(Text))}
+
+reducer loaded  on=load.ok($stored, _)   do= items := $stored.get-or([])
+reducer changed on=watch.item($stored, _) do= items := $stored.get-or([])
+
+reducer unreadable on=load.err($why, _)  do= problem := Some($why)
+reducer unheard    on=watch.err($why, _) do= problem := Some($why)
+reducer unsaved    on=save.err($why, _)  do= problem := Some($why)
+
+reducer add on=ui.submit(AddForm) do=
+    if not draft.trim.is-empty then {
+        items := items.push(draft.trim)
+        draft := ""
+        emit save(items)
+    }
+
+reducer clear on=ui.click(ClearBtn) do=
+    items := []
+    emit save(items)
+
+tile AddForm = form(
+    input(bind=draft, aria-label="What to buy", id="draft"),
+    button(text="Add", type="submit")
+  )
+
+tile ClearBtn = button(text="Clear", disabled=items.is-empty)
+
+tile Home = page(
+    heading("Shopping", level=1),
+    AddForm,
+    list(for item in items text(item)),
+    text(problem.get-or("")) {color: "danger"},
+    ClearBtn
+  )
+
+app TwoTabsInStep
+    caps   = [storage.read, storage.write, storage.watch]
+    routes = {"/" -> Home}
+    init   = [load(), watch()]
+
+test takes-what-another-tab-stored =
+    reducer-test changed
+        given  = {slots: {items: ["milk"]}, event: {type: watch.item, value: Some(["milk", "tea"])}}
+        expect = {slots: {items: ["milk", "tea"]}, effects: []}

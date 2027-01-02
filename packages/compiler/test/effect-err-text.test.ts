@@ -25,7 +25,7 @@ function runSpec(cap: string, mapRequest: string, error = "Text"): string {
   return result.js.slice(start, result.js.indexOf("\n  }", start));
 }
 
-describe("an effect's spec carries errText exactly when its capability fails with Text", () => {
+describe("an effect's spec carries errOf exactly when its capability fails with Text", () => {
   it.each([
     ["storage.read", `{key: "k"}`],
     ["storage.write", `{key: "k", value: "v"}`],
@@ -34,18 +34,18 @@ describe("an effect's spec carries errText exactly when its capability fails wit
     ["indexed.read", `{store: "s", key: "k"}`],
     ["indexed.write", `{store: "s", key: "k", value: "v"}`],
     ["indexed.delete", `{store: "s", key: "k"}`],
-  ])("%s: errText is the emitted _errText", (cap, mapRequest) => {
+  ])("%s: errOf is the emitted _errText", (cap, mapRequest) => {
     expect(failsWithText(cap)).toBe(true);
-    expect(runSpec(cap, mapRequest)).toContain("errText: _errText,");
+    expect(runSpec(cap, mapRequest)).toContain("errOf: _errText,");
   });
 
   it.each([
     ["http.get", `{url: "/x"}`, "HttpError"],
     ["acme.fault", `{}`, "Text"],
-  ])("%s: no errText", (cap, mapRequest, error) => {
+  ])("%s: no errOf", (cap, mapRequest, error) => {
     expect(failsWithText(cap)).toBe(false);
     const spec = runSpec(cap, mapRequest, error);
     expect(spec).toContain("invoke:");
-    expect(spec).not.toContain("errText");
+    expect(spec).not.toContain("errOf");
   });
 });

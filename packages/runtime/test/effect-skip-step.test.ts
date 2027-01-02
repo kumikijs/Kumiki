@@ -10,13 +10,15 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const share = (freshMs: number): EffectSpec["policy"] => ({
+type Policy = NonNullable<EffectSpec["policy"]>;
+
+const share = (freshMs: number): Policy => ({
   kind: "share",
   keyOf: (input) => String(input),
   freshMs,
 });
 
-it.each<[string, EffectSpec["policy"], "answered" | "running", string]>([
+it.each<[string, Policy, "answered" | "running", string]>([
   ["a request of its key is running", share(0), "running", "running"],
   ["an ok of its key is fresh", share(1000), "answered", "fresh"],
   ["a request is running", { kind: "skip-while-running" }, "running", "running"],

@@ -8,9 +8,9 @@ export function overridableInvoke(
   cap: string,
   fn: (input: unknown, signal: AbortSignal) => Promise<EffectResult>,
 ): EffectSpec["invoke"] {
-  const invoke: EffectSpec["invoke"] = async (input, caps, signal) => {
+  const invoke: EffectSpec["invoke"] = async (input, caps, signal, item) => {
     const p = caps.provider(cap);
-    return p && p !== invoke ? p(input, caps, signal) : fn(input, signal);
+    return p && p !== invoke ? p(input, caps, signal, item) : fn(input, signal);
   };
   return invoke;
 }

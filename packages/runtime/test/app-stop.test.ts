@@ -25,8 +25,11 @@ function stopping(...stops: ReducerSpec["apply"][]): AppShape {
       call: {
         name: "call",
         cap: HOST_CAP,
-        invoke: async (input, caps, signal) =>
-          (await caps.provider(HOST_CAP)?.(input, caps, signal)) ?? { kind: "ok", value: null },
+        invoke: async (input, caps, signal, item) =>
+          (await caps.provider(HOST_CAP)?.(input, caps, signal, item)) ?? {
+            kind: "ok",
+            value: null,
+          },
       },
       broken: keylessEffect("broken", () => new Error("no key")),
     },

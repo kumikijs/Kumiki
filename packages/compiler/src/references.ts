@@ -633,15 +633,15 @@ class Walker {
     }
   }
 
-  // `ok` / `err` / `delay` are the mock's own vocabulary, never a fn of the same name.
+  // `ok`, `err`, `delay` and `stream` are the mock's own vocabulary, never a fn of the same name.
   private mockScript(v: Expr, locals: ReadonlySet<string>): void {
     if (v.kind !== "Call") return;
     if (v.callee === "ok" || v.callee === "err") {
       for (const a of v.args) this.expr(a, locals);
-    } else if (v.callee === "delay") {
-      const [ms, outcome] = v.args;
-      this.expr(ms, locals);
-      if (outcome) this.mockScript(outcome, locals);
+    } else if (v.callee === "delay" || v.callee === "stream") {
+      const [before, end] = v.args;
+      this.expr(before, locals);
+      if (end) this.mockScript(end, locals);
     }
   }
 

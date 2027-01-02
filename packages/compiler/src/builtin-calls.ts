@@ -61,6 +61,7 @@ export const QUALIFIED_BUILTIN_CALLS: ReadonlyMap<string, BuiltinCall> = new Map
   ["Decoder.Bytes", takes()],
   ["Decoder.None", takes()],
   ["Decoder.Response", takes("Decoder")],
+  ["Decoder.Event", takes("Decoder")],
 ]);
 
 export const QUALIFIED_CALL_NAMESPACES: ReadonlySet<string> = new Set([

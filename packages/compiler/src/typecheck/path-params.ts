@@ -39,7 +39,7 @@ const fieldValue = (fields: readonly Field[], name: string): Expr | undefined =>
 
 const MOVES: ReadonlySet<string> = new Set(["nav.push", "nav.replace"]);
 
-/** The url a request on an `http.*` capability is sent to, or the path one on `nav.*` goes to. */
+/** The url a request on an `http.*` or a `socket.*` capability goes to, or the path one on `nav.*` goes to. */
 export function checkRequestTarget(
   effect: string,
   cap: string,
@@ -48,7 +48,7 @@ export function checkRequestTarget(
   errors: KumikiError[],
 ): void {
   const params = fieldValue(request, "params");
-  if (cap.startsWith("http.")) {
+  if (cap.startsWith("http.") || cap.startsWith("socket.")) {
     const path = fieldValue(request, "url");
     checkFilled({ goes: `effect "${effect}" requests`, path, params }, errors);
   } else if (MOVES.has(cap)) {
