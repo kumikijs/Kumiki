@@ -68,6 +68,14 @@ describe("a comma after the last item of a list", () => {
     expect(() => parse(lex(src))).toThrow(`1:${col}: This \`,\` has no item before it`);
   });
 
+  it.each([
+    "(1, 2 3)",
+    "(1, 2 3, 4)",
+    "(1, 2, 3 4)",
+  ])("is wanted between the items of %s", (tuple) => {
+    expect(() => parse(lex(`fn f() = ${tuple}`))).toThrow("Expected `,` or `)`");
+  });
+
   it("does not make a tuple of one value", () => {
     expect(() => parse(lex("slot t : Int = (1,)"))).toThrow(
       "Parse error at 1:16: A tuple holds two values or more: write one without the `,`",

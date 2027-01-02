@@ -332,8 +332,11 @@ export class ExpressionParser extends TypeParser {
           );
         }
         const items: [Expr, Expr, ...Expr[]] = [inner, this.parseExpr()];
-        if (this.matchOp(",")) this.next();
-        this.eatItems(")", () => items.push(this.parseExpr()));
+        if (this.matchOp(",")) {
+          this.next();
+          this.eatItems(")", () => items.push(this.parseExpr()));
+        } else if (this.matchOp(")")) this.next();
+        else this.refuse("`,` or `)`", ")");
         return { kind: "TupleLit", items, pos: t.pos };
       }
       this.eat("op", ")");
