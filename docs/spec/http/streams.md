@@ -108,8 +108,8 @@ effect follow-orders
     map-request = {url: "/api/orders/events", decode: Decoder.Event(Decoder.Json(Order))}
 
 reducer came
-    on=follow-orders.item($event, _)
-    do= if $event.event == "placed" then orders := orders.push($event.data)
+    on=follow-orders.item($arrived, _)
+    do= if $arrived.event == "placed" then orders := orders.push($arrived.data)
 
 reducer ended on=follow-orders.ok(_, _)  do= closed := true
 reducer lost  on=follow-orders.err(_, _) do= closed := true
