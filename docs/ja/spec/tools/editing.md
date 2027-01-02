@@ -142,4 +142,4 @@ Error: replace rejected: Validation failed: it would add 1 error; nothing was wr
 
 `rename` を除き、編集はほかの定義のテキストを変えません。定義の外にあるコメントと改行は、元のまま残ります。
 
-[複数のファイルからなるプログラム](../language/program.md#files)では、`<file>` にフォルダを指定します。中のファイルを指定すると拒否します。
+[複数のファイルからなるプログラム](../language/program.md#files)では、`<file>` にフォルダを指定します。[中の 1 ファイル](../language/program.md#one-file)を指定すると拒否します。

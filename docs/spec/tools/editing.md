@@ -142,4 +142,4 @@ Error: replace rejected: Validation failed: it would add 1 error; nothing was wr
 
 Except for `rename`, an edit does not change the text of any other definition. Comments and line breaks outside the definition stay as they are.
 
-For a [program of several files](../language/program.md#files), `<file>` is the directory. One of its files is refused.
+For a [program of several files](../language/program.md#files), `<file>` is the directory. [One of its files](../language/program.md#one-file) is refused.
