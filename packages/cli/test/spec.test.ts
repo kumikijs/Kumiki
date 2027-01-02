@@ -152,9 +152,40 @@ describe("readSpec", () => {
     expect(read("language/types", { section })).toBe(`${REFINEMENTS}\n`);
   });
 
-  it("takes the section of a link", () => {
-    expect(read("./types.md#refinement")).toMatch(/^unknown: "\.\/types\.md#refinement" names/);
-    expect(read("../language/types.md#refinement")).toBe(`${REFINEMENTS}\n`);
+  it.each([
+    "language/types#refinement",
+    "../language/types.md#refinement",
+    "./types.md#refinement",
+  ])("takes the section of the link %s", (link) => {
+    expect(read(link)).toBe(`${REFINEMENTS}\n`);
+  });
+
+  it("finds the page of a section between a chapter and the pages of that name", () => {
+    writeFileSync(
+      join(roots.spec, "errors", "language.md"),
+      "# 11.2 Language\n\n## E0103 {#e0103}\n",
+    );
+    expect(read("./language.md#e0103")).toBe("## E0103 {#e0103}\n");
+    expect(read("./language.md#refinement")).toBe(`${REFINEMENTS}\n`);
+    expect(read("./language.md#nowhere")).toMatch(/^unknown: "\.\/language\.md#nowhere" names no/);
+  });
+
+  it("prints links as names it takes, and leaves those of code and to other sites", () => {
+    const page = (...links: string[]) =>
+      ["# 1.3 Links {#links}", "", ...links, "", "```md", "[a](./types.md)", "```", ""].join("\n");
+    writeFileSync(
+      join(roots.spec, "language", "links.md"),
+      page(
+        "[a](./types.md), [`b`](./types.md#refinement), [c](../errors/types.md#e0201)",
+        "[d](#links), [e](https://example.com/a.md#b)",
+      ),
+    );
+    expect(read("language/links")).toBe(
+      page(
+        "[a](language/types), [`b`](language/types#refinement), [c](errors/types#e0201)",
+        "[d](language/links#links), [e](https://example.com/a.md#b)",
+      ),
+    );
   });
 
   it("prints the headings outside of code, with the sizes of their sections", () => {

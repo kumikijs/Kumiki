@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { type DocRoots, docRoots } from "./docs-roots.ts";
 import { escapeRegExp } from "./text.ts";
 
@@ -27,6 +27,16 @@ export type SpecAnswer = { text: string } | { unknown: string };
 
 const HEADING = /^(#{1,6}) +(.+?) *$/;
 
+/** A line of `doc` with its links to pages of the spec as names `readSpec` takes from anywhere. */
+const withNames = (doc: string, line: string): string =>
+  line.replace(
+    /\]\((?!\w+:|\/)([^)#\s]*\.md)?(#[^)\s]*)?\)/g,
+    (link, file: string | undefined, anchor = "") => {
+      const page = file ? posix.join(posix.dirname(doc), file.slice(0, -".md".length)) : doc;
+      return (file || anchor) && !page.startsWith("../") ? `](${page}${anchor})` : link;
+    },
+  );
+
 function parsePage(doc: string, text: string): Page {
   const lines = text.split(/\r?\n/);
   const sections: Section[] = [];
@@ -37,6 +47,7 @@ function parsePage(doc: string, text: string): Page {
       fence = fence === undefined ? mark : undefined;
       continue;
     }
+    if (fence === undefined) lines[i] = withNames(doc, line);
     const heading = fence === undefined ? HEADING.exec(line) : null;
     if (!heading?.[1] || !heading[2]) continue;
     const [, hashes, written] = heading;
@@ -206,7 +217,8 @@ const only = <T>(found: readonly T[]): T | undefined => (found.length === 1 ? fo
 /**
  * What `kumiki spec <doc> [section]` prints. `doc` is a page (`language/types`), a path or a link
  * to one, with the section after a `#` if it has one, a chapter (`language`), which answers with its
- * pages, or the last part of a page's name where no other page has it (`binding`).
+ * pages, or the last part of a page's name (`binding`) where no other page has it, or no other
+ * that has it has the section.
  */
 export function readSpec(
   doc: string,
@@ -220,9 +232,9 @@ export function readSpec(
   const exact = pages.find((p) => p.doc === name);
   const chapter = exact ? [] : pages.filter((p) => p.doc.startsWith(`${name}/`));
   if (chapter.length > 0 && !wanted) return { text: printed(pageRows(chapter)) };
-  const named = pages.filter((p) => p.doc.split("/").at(-1) === name);
-  const near = chapter.length > 0 ? chapter : named;
-  const page = exact ?? only(near);
+  const near = [...chapter, ...pages.filter((p) => p.doc.split("/").at(-1) === name)];
+  const page =
+    exact ?? only(near) ?? (wanted ? only(near.filter((p) => findSection(p, wanted))) : undefined);
   if (!page) {
     return {
       unknown:
