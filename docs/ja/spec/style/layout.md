@@ -31,6 +31,7 @@ tile Toolbar = row(
 - `align` と `justify` には、`"space-between"` のような CSS の `align-items` と `justify-content` の値も書けます。
 - `wrap` を書けるのは、`row`、`column`、`stack`、`page` だけです。
 - 表で `card` と同じ行にある要素は、これらの props を書かなければ、HTML と同じ並べ方になります。文字やボタンは 1 行に続けて並びます。
+- これらの要素の `style` に `display` があるときや、`class` に対するページの CSS が `display` を決めるときは、縦に並べず、その並べ方になります。`display: flex` を決める CSS には、`flex-direction` も書いてください。
 - ほかの要素では、これらの props は効かず、[W0222](../errors/tiles.md#w0222) になります。`modal` の中身の間隔を空けるには、中身を `column` に入れます。
 
 ### 文字を揃える {#text-align}
@@ -107,6 +108,7 @@ tile Editor = overlay(
 - 大きさは、余白と枠を含みます。
 - `spacing` などのトークンは使えません。
 - 要素の幅より長い単語は途中で折り返し、`code` の長い行はその枠の中でスクロールします。
+- 横に並ぶものの単語は途中で折り返しません。`row`、`grid`、`table`、`w` が `"min-content"` の要素、`style` で横に並べた要素の中が当てはまります。ページの CSS で横に並べるときは、その CSS に `overflow-wrap: break-word` も書いてください。
 
 ## 4.3.5 画面の幅ごとの値 {#responsive}
 

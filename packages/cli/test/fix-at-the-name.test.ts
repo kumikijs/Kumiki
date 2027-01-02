@@ -135,6 +135,8 @@ const CASES: Record<string, string[]> = {
   E0118: [
     withBase("", "    theme  = «Drk|Dark»\n"),
     withBase("slot drak : Int = 0\ntheme Dim = «Drak|Dark» {spacing: {md: 1}}"),
+    withBase("theme Dark2 = «Dark3|Dark» {spacing: {md: 1}}"),
+    withBase("theme Darks = «Drks|Dark» {spacing: {md: 1}}"),
   ],
   E0119: [inReducer("user.name := «$route|route».path")],
   E0124: [],

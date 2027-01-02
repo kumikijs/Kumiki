@@ -1,5 +1,5 @@
 import { BUILT_IN_BREAKPOINTS } from "@kumikijs/runtime/built-in-breakpoints";
-import type { AppDef, ThemeDef, ThemeValue } from "../ast.ts";
+import type { AppDef, Program, ThemeDef, ThemeValue } from "../ast.ts";
 import { findCycles } from "../def-graph.ts";
 import { withBases } from "../theme-base.ts";
 import type { KumikiError } from "./context.ts";
@@ -110,18 +110,36 @@ const tokensIn = (body: ThemeDef["body"], path: readonly string[] = []): string[
 /** How many of the tokens that a theme leaves out its warning names. */
 const NAMED_TOKENS = 3;
 
+/** Every text that `node` writes out, at any depth. */
+function* textsIn(node: unknown): Generator<string> {
+  if (typeof node !== "object" || node === null) return;
+  const { kind, value } = node as { kind?: unknown; value?: unknown };
+  if (kind === "Str" && typeof value === "string") yield value;
+  for (const part of Object.values(node)) yield* textsIn(part);
+}
+
 /**
  * W0243 for each theme that leaves out a token of another where the slot that `app.theme` names
- * switches between them: what is drawn with it falls back to its look without a theme.
+ * switches between them: what is drawn with it falls back to its look without a theme. One that
+ * others are built on is only there for them, unless the program names it in a text.
  */
 export function checkSwitchedThemes(
-  written: readonly ThemeDef[],
+  { defs }: Program,
   app: AppDef | undefined,
   errors: KumikiError[],
 ): void {
   const { theme } = app ?? {};
-  if (theme === undefined || written.some(({ name }) => name === theme.name)) return;
-  const themes = withBases(written).map((def) => ({
+  const written = defs.filter((d) => d.kind === "ThemeDef");
+  const named = new Map(written.map((t) => [t.name, t]));
+  if (theme === undefined || named.has(theme.name)) return;
+  const bases = new Set(written.flatMap(({ base }) => base?.name ?? []));
+  for (const text of bases.size > 0 ? textsIn(defs) : []) bases.delete(text);
+  const isBuiltOn = ({ base }: ThemeDef, name: string): boolean => {
+    const under = base && named.get(base.name);
+    return under !== undefined && (under.name === name || isBuiltOn(under, name));
+  };
+  const switched = withBases(written).filter(({ name }) => !bases.has(name));
+  const themes = switched.map((def) => ({
     def,
     // The browser's own parts follow the colors of a theme that does not say.
     tokens: new Set(tokensIn(def.body).filter((token) => token !== COLOR_SCHEME)),
@@ -129,12 +147,15 @@ export function checkSwitchedThemes(
   for (const { def, tokens } of themes) {
     const [most] = themes
       .map((other) => ({
-        of: other.def.name,
+        of: other.def,
         left: [...other.tokens].filter((t) => !tokens.has(t)),
       }))
       .sort((a, b) => b.left.length - a.left.length);
     if (most === undefined || most.left.length === 0) continue;
+    const { of } = most;
     const more = most.left.length - NAMED_TOKENS;
+    const them = most.left.length > 1 ? "them" : "it";
+    const keepsBase = def.base === undefined || isBuiltOn(of, def.base.name);
     const left =
       most.left.slice(0, NAMED_TOKENS).join(", ") + (more > 0 ? ` and ${more} more` : "");
     errors.push({
@@ -142,9 +163,12 @@ export function checkSwitchedThemes(
       kind: "themes-differ-in-tokens",
       severity: "warning",
       message:
-        `theme "${def.name}" leaves out ${left}, which theme "${most.of}" has, so a switch between ` +
-        `them changes more than the values that are written — build it on the other, ` +
-        `\`theme ${def.name} = ${most.of} {…}\`, or write ${most.left.length > 1 ? "them" : "it"}`,
+        `theme "${def.name}" leaves out ${left}, which theme "${of.name}" has, so a switch between ` +
+        `them changes more than the values that are written — ${
+          keepsBase && !isBuiltOn(of, def.name)
+            ? `build it on the other, \`theme ${def.name} = ${of.name} {…}\`, or write ${them}`
+            : `write ${them} in theme "${def.name}"`
+        }`,
       pos: def.pos,
     });
   }

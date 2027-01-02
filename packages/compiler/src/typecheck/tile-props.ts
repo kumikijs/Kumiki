@@ -481,17 +481,19 @@ function checkTracks(value: Expr, sym: SymbolTable, errors: KumikiError[], ctx: 
     const [item] = u?.kind === "TypeApp" && u.name === "List" ? u.args : [];
     return isStyleValueType(item ?? t, sym);
   };
-  const check = (of: Expr, isTaken: (t: TypeExpr) => boolean, spelling: string): void => {
-    forEachBranch(of, sym, ctx, (v, scope) => {
+  const check = (of: Expr, at: Ctx, isTaken: (t: TypeExpr) => boolean, spelling: string): void => {
+    forEachBranch(of, sym, at, (v, scope) => {
       const t = inferType(v, sym, scope);
       if (t === null || isTaken(t)) return;
       pushMismatch(errors, "E0201", `Expected ${spelling} but got ${typeToString(t)}`, v.pos);
     });
   };
-  const checkOne = (v: Expr): void => {
+  const checkOne = (v: Expr, scope: Ctx): void => {
     if (v.kind === "ListLit") {
-      for (const item of v.items) check(item, (t) => isStyleValueType(t, sym), TRACK_SPELLING);
-    } else check(v, isTracks, TRACKS_SPELLING);
+      for (const item of v.items) {
+        check(item, scope, (t) => isStyleValueType(t, sym), TRACK_SPELLING);
+      }
+    } else check(v, scope, isTracks, TRACKS_SPELLING);
   };
   forEachBranch(value, sym, ctx, (v, scope) => {
     const each = literalEntries(v);

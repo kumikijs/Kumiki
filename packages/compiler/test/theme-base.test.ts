@@ -115,6 +115,48 @@ theme Three = {spacing: {a: 1, b: 2}}`;
     ]);
   });
 
+  const SHARED = `theme Shared = {spacing: {md: 20}}
+theme Light  = Shared {colors: {bg: "#ffffff", fg: "#111111"}}
+theme Dark   = Shared {colors: {bg: "#111111", fg: "#eeeeee"}}`;
+
+  it("leave out one that only the others are built on, and that the program does not name", () => {
+    expect(codesOf(program(SHARED))).toEqual([]);
+    const shown = program(SHARED).replace('slot th : Text = "Light"', 'slot th : Text = "Shared"');
+    expect(codesOf(shown)).toEqual(["W0243"]);
+  });
+
+  const advised = (themes: string): string[] =>
+    summariesOf(program(themes)).map((said) => said.replace(/.*written — /, ""));
+
+  it.each([
+    [
+      "build it on the other",
+      `${LIGHT}\ntheme Dark = {colors: {bg: "#191713", fg: "#f3ece0"}}`,
+      "build it on the other, `theme Dark = Light {…}`, or write them",
+    ],
+    [
+      "write in the base what the one built on it adds",
+      `theme Light = {colors: {bg: "#fff"}}\ntheme Dark = Light {colors: {glow: "#f0f"}}`,
+      'write it in theme "Light"',
+    ],
+    [
+      "write what one of two with a base of their own leaves out",
+      `theme Shared = {spacing: {md: 20}}
+theme Light = {colors: {bg: "#fff", fg: "#111"}, spacing: {md: 20}}
+theme Dark = Shared {colors: {bg: "#111"}}`,
+      'write it in theme "Dark"',
+    ],
+    [
+      "build it on the other, which is built on the same one",
+      `theme Shared = {spacing: {md: 20}}
+theme Light = Shared {colors: {bg: "#fff", fg: "#111"}}
+theme Dark = Shared {colors: {bg: "#111"}}`,
+      "build it on the other, `theme Dark = Light {…}`, or write it",
+    ],
+  ])("are told to %s", (_, themes, advice) => {
+    expect(advised(themes)).toEqual([advice]);
+  });
+
   it.each([
     ["have the same ones", `${LIGHT}\ntheme Dark = Light ${DARK.replace("lg", "md")}`, "th"],
     [

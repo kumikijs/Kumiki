@@ -11,10 +11,13 @@ export const asDefaults = (css: string): string => `@layer kumiki {${css}}`;
  * have brings its own. What a theme says too is in `:where`, because it may come after the theme's.
  * A word breaks where it is wider than its tile. What stands side by side is no narrower than its
  * words for it, or the words of a menu would break where there is not enough room for all of it.
+ * Each tile has that of the one around it, so that a box can say it for all that is in it.
  */
 export const BASE_CSS: string = asDefaults(`
-[data-kumiki-tile] { box-sizing: border-box; overflow-wrap: anywhere }
-:is([data-kumiki-tile="row"], [data-kumiki-tile="grid"], [data-kumiki-tile="table"]) [data-kumiki-tile] { overflow-wrap: break-word }
+[data-kumiki-tile] { box-sizing: border-box }
+:where([data-kumiki-tile]:not([data-kumiki-tile] *)) { overflow-wrap: anywhere }
+:is([data-kumiki-tile="row"], [data-kumiki-tile="grid"], [data-kumiki-tile="table"]) { overflow-wrap: break-word }
+[data-kumiki-placed] { display: flex; flex-direction: column }
 [data-kumiki-tile="grid"] > :is(input, textarea, select) { max-width: 100% }
 [data-kumiki-tile="page"] { padding: 24px }
 [data-kumiki-tile="page"] [data-kumiki-tile="page"] { padding: 0 }
@@ -23,7 +26,7 @@ export const BASE_CSS: string = asDefaults(`
 button[data-kumiki-tile] { padding: 6px 12px; cursor: pointer }
 :where(button[data-kumiki-tile]:enabled) { color: var(--kumiki-on-bg, ButtonText) }
 :is(button, input, textarea, select)[data-kumiki-tile]:disabled { cursor: not-allowed }
-:is([data-kumiki-tile="card"], [data-kumiki-tile="panel"]) { padding: 16px; border: 1px solid; border-radius: 8px }
+:is([data-kumiki-tile="card"], [data-kumiki-tile="panel"]) { padding: 16px; border-width: 1px; border-style: solid; border-radius: 8px }
 :where([data-kumiki-tile="card"], [data-kumiki-tile="panel"]) { border-color: #ddd }
 [data-kumiki-tile="card"] { margin-bottom: 12px; box-shadow: 0 1px 2px rgba(0,0,0,0.08) }
 [data-kumiki-tile="divider"] { flex-shrink: 9999; width: 100%; margin: 8px 0; border: 0 solid; border-top-width: 1px }

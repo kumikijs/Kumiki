@@ -61,10 +61,14 @@ export function themeSheet(theme: Theme, within: string): string {
   const panel = isSolid(surface)
     ? ""
     : `${tiles(...PANELS)} { background-image: linear-gradient(${surface}, ${surface}); background-color: ${base} }`;
-  const headings = ["xl", "lg"]
-    .map((step, i) => [`h${i + 1}`, text("typography", "size", step)])
-    .map(([tag, size]) => (size ? `${tag}${tiles("heading")} { font-size: ${size} }` : ""))
-    .join("");
+  const [xl, lg] = ["xl", "lg"].map((step) => text("typography", "size", step));
+  const under = lg ?? xl;
+  // A level whose size the theme leaves out is not larger than one above it, nor smaller than one below.
+  const headings = under
+    ? [xl ?? `max(2em, ${lg})`, lg ?? `min(1.5em, ${xl})`, `min(1.17em, ${under})`]
+        .map((size, i) => `h${i + 1}${tiles("heading")} { font-size: ${size} }`)
+        .join("")
+    : "";
   return asDefaults(`
 ${tiles("card", ...PANELS, ...CONTROLS)} { background: ${surface};${native ? ` color-scheme: ${native}` : ""} }
 ${panel}
