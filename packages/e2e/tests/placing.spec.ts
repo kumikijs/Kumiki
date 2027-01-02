@@ -24,10 +24,43 @@ const textOf = (page: Page, at: string): Promise<Box> =>
 
 const middle = ({ left, right }: Box): number => (left + right) / 2;
 
-test.beforeEach(async ({ page }) => {
-  const source = readFileSync(regression("spacing-in-a-card"), "utf8");
+async function open(page: Page, source: string): Promise<void> {
   const report = await runOnPage(page, source, { steps: [{ expect: { noErrors: true } }] });
   expect(report.ok, JSON.stringify(report.steps)).toBe(true);
+}
+
+test.beforeEach(async ({ page }) => {
+  await open(page, readFileSync(regression("spacing-in-a-card"), "utf8"));
+});
+
+test("a box that is laid out by its own style or a rule of the page stays so with a gap", async ({
+  page,
+}) => {
+  await open(
+    page,
+    `tile Two = text("two")
+tile Home = page(
+    box(text("one"), Two) {style: {display: "flex"}, gap: "md", id: "own"},
+    box(text("one"), Two) {class: "tools", gap: "md", id: "ruled"},
+    box(text("one"), Two) {gap: "md", id: "plain"})
+app A
+    caps   = []
+    routes = {"/" -> Home}
+    init   = []
+`,
+  );
+  await page.addStyleTag({ content: ".tools { display: grid; grid-auto-flow: column }" });
+  const isRow = async (at: string): Promise<boolean> =>
+    (await boxOf(page, `${at} > :nth-child(1)`)).top ===
+    (await boxOf(page, `${at} > :nth-child(2)`)).top;
+  expect(await Promise.all(["#own", "#ruled", "#plain"].map(isRow))).toEqual([true, true, false]);
+  for (const at of ["#own", "#ruled"]) {
+    const [one, two] = [
+      await boxOf(page, `${at} > :nth-child(1)`),
+      await boxOf(page, `${at} > :nth-child(2)`),
+    ];
+    expect(two.left - one.right, at).toBeGreaterThanOrEqual(16);
+  }
 });
 
 test("the children of a card, a form and a list stand below each other with the gap between them", async ({

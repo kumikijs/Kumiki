@@ -78,7 +78,7 @@ theme-section-body ::= '{' theme-entry (',' theme-entry)* '}'
 | `colors.primary` | `link` の文字、フォーカスの枠、オンの `switch` |
 | `colors.danger` | `error` の文字 |
 | `typography.family`、`typography.size.md`、`typography.line-height` | ページの文字 |
-| `typography.size.xl`、`typography.size.lg` | レベル 1、レベル 2 の `heading` の文字の大きさ |
+| `typography.size.xl`、`typography.size.lg` | レベル 1、レベル 2 の `heading` の文字の大きさ。大きさを書かなかったレベルは、1 つ上のレベルより大きくならない |
 | `radius.md`、`radius.sm` | `button` の角、ほかの入力要素の角 |
 | `shadow.sm` | `card` の影 |
 

@@ -89,24 +89,15 @@ function skeletonDecls(props: TileProps, pick: ResponsivePick): StyleDecl[] {
 }
 
 /** The properties that take a number as it is. To any other a number is a length, in px. */
-const WITHOUT_UNIT: ReadonlySet<string> = new Set(
-  `animation-iteration-count aspect-ratio border-image-outset border-image-slice border-image-width
-  column-count columns fill-opacity flex flex-grow flex-shrink flood-opacity font-size-adjust
-  font-weight grid-area grid-column grid-column-end grid-column-start grid-row grid-row-end
-  grid-row-start initial-letter line-clamp line-height opacity order orphans scale
-  shape-image-threshold stop-opacity stroke-miterlimit stroke-opacity tab-size widows z-index zoom
-  -webkit-line-clamp`.split(/\s+/),
-);
-
-const isBare = (property: string): boolean =>
-  property.startsWith("--") || WITHOUT_UNIT.has(property);
+const BARE =
+  /^(--.*|animation-iteration-count|aspect-ratio|border-image-(outset|slice|width)|column(s|-count)|((fill|flood|stop|stroke)-)?opacity|flex(-grow|-shrink)?|font-(size-adjust|weight)|grid-(area|(column|row)(-end|-start)?)|initial-letter|(-webkit-)?line-clamp|line-height|order|orphans|scale|shape-image-threshold|stroke-miterlimit|tab-size|widows|z-index|zoom)$/;
 
 function styleBlockDecls(raw: unknown): StyleDecl[] {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
   const out: StyleDecl[] = [];
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     if (value === undefined || value === null) continue;
-    const css = typeof value === "number" && !isBare(key) ? `${value}px` : String(value);
+    const css = typeof value === "number" && !BARE.test(key) ? `${value}px` : String(value);
     out.push([key, css]);
     if (key === "pointer-events") out.push([WRITTEN_POINTER_EVENTS, css]);
   }
@@ -169,22 +160,31 @@ export function propStyleDecls(props: TileProps, pick: ResponsivePick, kind?: st
   if (weight !== undefined) out.push(["font-weight", mapWeight(String(weight))]);
   if (pick(emphasis?.italic) === true) out.push(["font-style", "italic"]);
   out.push(...styleBlockDecls(props.style));
+  // Ahead of the rest, for the tile's own `style` to replace it.
+  if (out.some(([, value]) => KEEPS_WORDS.test(value)))
+    out.unshift(["overflow-wrap", "break-word"]);
   return out;
 }
 
-/** The tiles that stand their children in a line. */
-const LINES: ReadonlySet<string> = new Set(["page", "column", "stack", "row"]);
+/** The values by which the words stay whole: of what stands side by side, or is as narrow as they are. */
+const KEEPS_WORDS = /^(min-content|(inline-)?(flex|grid))$/;
 
-/** The tiles that do so once a prop places the children, in a column. */
-const LINES_ONCE_PLACED: ReadonlySet<string> = new Set([
-  "box",
-  "card",
-  "panel",
-  "region",
-  "form",
-  "fieldset",
-  "list",
-]);
+/** The tiles that stand their children in a line, and an element that is no tile. */
+const LINES = /^(page|column|stack|row)?$/;
+
+/** The tiles that do so once a prop places the children. */
+const LINES_ONCE_PLACED = /^(box|card|panel|region|form|fieldset|list)$/;
+
+const PLACING = ["gap", "gap_x", "gap_y", "align", "justify"];
+
+/**
+ * Whether the children of a `kind` stand in a column because of a prop, unless the tile's own style
+ * says how it lays them out.
+ */
+export const isPlaced = (props: TileProps, kind: string): boolean =>
+  LINES_ONCE_PLACED.test(kind) &&
+  PLACING.some((name) => props[name] !== undefined) &&
+  mapOf(props.style)?.display === undefined;
 
 const ON_A_LINE_OF_ITS_OWN: StyleDecl[] = [["display", "block"]];
 
@@ -204,16 +204,14 @@ const LINES_OF_TEXT: Record<string, StyleDecl[] | undefined> = {
  */
 function placingDecls(props: TileProps, pick: ResponsivePick, kind = ""): StyleDecl[] {
   const ofText = LINES_OF_TEXT[kind];
-  const isPlaced = LINES_ONCE_PLACED.has(kind);
-  const isLine = kind === "" || LINES.has(kind);
-  if (!ofText && !isPlaced && !isLine && kind !== "grid") return [];
+  const isLine = LINES.test(kind);
+  if (!ofText && !isLine && !LINES_ONCE_PLACED.test(kind) && kind !== "grid") return [];
   const align = asScalar(pick(props.align));
   if (ofText) return align === undefined ? [] : [...ofText, ["text-align", String(align)]];
   const out = lengthDecls(GAP_PROPS, props, pick);
   if (align !== undefined) out.push(["align-items", mapAlign(String(align))]);
   const justify = asScalar(pick(props.justify));
   if (justify !== undefined) out.push(["justify-content", mapJustify(String(justify))]);
-  if (isPlaced && out.length > 0) out.push(["display", "flex"], ["flex-direction", "column"]);
   const wrap = isLine ? pick(props.wrap) : undefined;
   if (typeof wrap === "boolean") out.push(["flex-wrap", wrap ? "wrap" : "nowrap"]);
   return out;
@@ -282,8 +280,12 @@ const WRITTEN = new WeakMap<
   }
 >();
 
+/** Marks a tile whose children a prop places, which a rule of the page may still lay out. */
+export const PLACED = "data-kumiki-placed";
+
 /** Styles `el` by its tile's `props`, and by nothing that they wrote there before. */
-export function writeTileStyle(el: HTMLElement, props: TileProps | undefined, kind?: string): void {
+export function writeTileStyle(el: HTMLElement, props: TileProps | undefined, kind = ""): void {
+  el.toggleAttribute(PLACED, isPlaced(props ?? {}, kind));
   const was = WRITTEN.get(el)?.decls ?? [];
   const decls =
     getRenderingApp()?._breakpoints?.apply(el, props, kind, was) ??

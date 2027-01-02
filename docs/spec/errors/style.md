@@ -150,7 +150,9 @@ app Site
     init   = []
 ```
 
-**Fix**: [Build](../style/theme.md#base) the one on the other, as in `theme Dark = Light {colors: {bg: "#111111"}}`, or write the tokens.
+A `theme` that others are built on, and whose name the program has in no text, is not compared.
+
+**Fix**: [Build](../style/theme.md#base) the one on the other, as in `theme Dark = Light {colors: {bg: "#111111"}}`, or write the tokens. What `Dark` adds to a `Light` that it is built on is written in `Light` too.
 
 ## W0227 `transition-without-key` {#w0227}
 

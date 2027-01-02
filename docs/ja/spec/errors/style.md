@@ -150,7 +150,9 @@ app Site
     init   = []
 ```
 
-**直し方**: `theme Dark = Light {colors: {bg: "#111111"}}` のように、片方をもう片方の[土台](../style/theme.md#base)にします。または、足りないトークンを書きます。
+ほかの `theme` の土台になっていて、プログラムのどの文字列にも名前がない `theme` は比べません。
+
+**直し方**: `theme Dark = Light {colors: {bg: "#111111"}}` のように、片方をもう片方の[土台](../style/theme.md#base)にします。または、足りないトークンを書きます。`Light` を土台にした `Dark` が足したトークンは、`Light` にも書きます。
 
 ## W0227 `transition-without-key` {#w0227}
 

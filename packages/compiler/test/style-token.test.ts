@@ -130,6 +130,25 @@ describe("a shorthand prop with a value for each breakpoint", () => {
     expect(pointedDiagnosticsOf(program(`grid(text("a")) {cols: ${cols}}`, fns))).toEqual([]);
   });
 
+  it("reads a name that a branch of the tracks binds as that branch has it", () => {
+    const inLoop = (cols: string) =>
+      pointedDiagnosticsOf(
+        program(
+          `box(for n in flags grid(text("a")) {cols: ${cols}})`,
+          "slot wide : Option(Int) = Some(2)\nslot flags : List(Bool) = [true]",
+        ),
+      ).map(({ code, message }) => ({ code, message }));
+    for (const taken of ["n", "[n, 1]", "{base: n, md: [n]}"]) {
+      expect(inLoop(`match wide with | Some(n) -> ${taken} | None -> 1`), taken).toEqual([]);
+    }
+    expect(inLoop("match wide with | Some(w) -> [w == 2] | None -> 1")).toEqual([
+      {
+        code: "E0201",
+        message: "Expected the size of a track (Text, or a number for a share) but got Bool",
+      },
+    ]);
+  });
+
   it.each([
     ["bold", 'text("a") {bold: {base: true, md: lit}}'],
     ["italic", 'text("a") {italic: if lit then {md: true} else false}'],

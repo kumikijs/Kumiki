@@ -14,10 +14,15 @@ const EARLIER: Record<string, string> = {
 :where([data-kumiki-tile="popover"][data-placement="bottom"]) { top: 100%; left: 0 }
 }`,
   "kumiki-confirm": "[data-kumiki-confirm]::backdrop { background: none }",
+  "kumiki-base": `@layer kumiki {
+[data-kumiki-tile] { box-sizing: border-box }
+[data-kumiki-tile="page"] { padding: 24px }
+[data-kumiki-tile="card"] { margin-bottom: 12px; padding: 16px; border-radius: 8px }
+}`,
 };
 
 /** A modal and a popover as that version draws them, whose backdrop is the dialog itself. */
-const DRAWN = `<div style="font: 16px/1 monospace"><div data-kumiki-tile="box" style="position: absolute; top: 300px; left: 20px">
+const DRAWN = `<div style="font: 16px/1 monospace; color: black"><div data-kumiki-tile="box" style="position: absolute; top: 300px; left: 20px">
 <div data-kumiki-tile="popover" data-placement="bottom" id="old-menu"><div data-kumiki-tile="popover-content">menu</div></div></div>
 <dialog data-kumiki-tile="modal" id="old" style="position: fixed; inset: 0; display: flex; background: rgba(0, 0, 0, 0.4)">
 <div data-kumiki-tile="modal-content" id="old-content" style="padding: 16px">old</div></dialog></div>`;
@@ -29,12 +34,15 @@ reducer answered on=confirm.answer do= asks := false
 tile Ask  = button(text="ask")
 tile Sure = button(text="sure")
 tile Home = page(Ask, Sure,
+  card(text("in a card")) {id: "card"}, panel(text("in a panel")) {id: "panel"},
   box(text("menu"), popover(text("in it"), open=true, placement="bottom") {id: "menu"}) {id: "anchor", w: 80},
   modal(text("new"), open=asks) {id: "it", w: 300})
 app A
     caps   = [notification.show]
     routes = {"/" -> Home}
     init   = []
+    theme  = Light
+theme Light = {colors: {bg: "#ffffff", fg: "#1f2937", border: "#cbd5e1"}}
 `;
 
 /** Puts in the head what an earlier version has there. */
@@ -71,8 +79,8 @@ const beforeTheApp = (page: Page, html: string): Promise<unknown> =>
 const look = (page: Page, at: string) =>
   page.locator(at).evaluate((el) => {
     const { left, top, width, height } = el.getBoundingClientRect();
-    const { padding, position, display } = getComputedStyle(el);
-    return { left, top, width, height, padding, position, display };
+    const { padding, position, display, borderTop } = getComputedStyle(el);
+    return { left, top, width, height, padding, position, display, borderTop };
   });
 
 async function open(page: Page): Promise<void> {
@@ -81,8 +89,9 @@ async function open(page: Page): Promise<void> {
   expect(report.ok, JSON.stringify(report.steps)).toBe(true);
 }
 
-/** How each surface of the app looks, and the dialog of its confirm. */
+/** How the containers and each surface of the app look, and the dialog of its confirm. */
 async function looks(page: Page) {
+  const boxes = [await look(page, "#card"), await look(page, "#panel")];
   const menu = await look(page, "#menu");
   await page.getByRole("button", { name: "ask" }).click();
   const modal = await look(page, "#it");
@@ -90,10 +99,10 @@ async function looks(page: Page) {
     .locator("#it")
     .evaluate((el) => getComputedStyle(el, "::backdrop").backgroundColor);
   await page.getByRole("button", { name: "sure" }).dispatchEvent("click");
-  return { menu, modal, dims, confirm: await look(page, "[role=alertdialog]") };
+  return { boxes, menu, modal, dims, confirm: await look(page, "[role=alertdialog]") };
 }
 
-test("the surfaces look as they do alone where the other version draws first", async ({
+test("the tiles look as they do alone where the other version draws first", async ({
   page,
   context,
 }) => {
@@ -101,10 +110,15 @@ test("the surfaces look as they do alone where the other version draws first", a
   await open(alone);
   await beforeTheApp(page, "");
   await open(page);
-  expect(await looks(page)).toEqual(await looks(alone));
+  const seen = await looks(page);
+  expect(seen).toEqual(await looks(alone));
+  expect(seen.boxes.map(({ borderTop }) => borderTop)).toEqual([
+    "1px solid rgb(203, 213, 225)",
+    "1px solid rgb(203, 213, 225)",
+  ]);
 });
 
-test("the surfaces look as they do alone where the other version draws later", async ({
+test("the tiles look as they do alone where the other version draws later", async ({
   page,
   context,
 }) => {

@@ -7,7 +7,7 @@ import { regression } from "@kumikijs/examples";
 import { expect, type Page, test } from "@playwright/test";
 
 const LOOKS = readFileSync(regression("looks-under-a-theme"), "utf8");
-const UNTHEMED = LOOKS.replace(/^ *theme {2}= look\n/m, "");
+const UNTHEMED = LOOKS.replace(/^ *theme\b.*\n/gm, "");
 
 async function open(page: Page, source = LOOKS): Promise<void> {
   const report = await runOnPage(page, source, { steps: [{ expect: { noErrors: true } }] });
@@ -84,6 +84,7 @@ for (const [where, source] of PAGES) {
         Promise.all(["#box", "#panel", "#card"].map((at) => styleOf(page, at, name)));
       expect(await edges("border-top-width")).toEqual(["0px", "1px", "1px"]);
       expect(await edges("padding-left")).toEqual(["0px", "16px", "16px"]);
+      expect(await contrastOf(page, "#panel", "border-top-color")).toBeLessThan(2);
       const [box, panel, card] = await edges("box-shadow");
       expect([box, panel]).toEqual(["none", "none"]);
       expect(card).not.toBe("none");
@@ -134,6 +135,13 @@ test("the edge of a control stands out from the page under each theme", async ({
     }
     await page.locator("#flip").click();
   }
+});
+
+test("without a theme no color of one is there", async ({ page }) => {
+  await open(page, UNTHEMED);
+  expect(await styleOf(page, "body", "background-color")).toBe("rgba(0, 0, 0, 0)");
+  expect(await styleOf(page, "#card", "border-top-color")).toBe("rgb(221, 221, 221)");
+  expect(await styleOf(page, "#panel", "border-top-color")).toBe("rgb(221, 221, 221)");
 });
 
 test("a button that says how it looks when it is disabled looks like that", async ({ page }) => {

@@ -72,6 +72,52 @@ test("the words of a row that does not wrap stay whole", async ({ page }) => {
   expect(Math.max(...heights)).toBeLessThan(30);
 });
 
+/** How many lines high each text is that `tile` has in it. */
+async function linesOf(page: Page, tile: string, css = ""): Promise<number[]> {
+  await page.addInitScript(
+    (rules) =>
+      document.addEventListener("DOMContentLoaded", () => {
+        document.head.append(
+          Object.assign(document.createElement("style"), { textContent: rules }),
+        );
+      }),
+    css,
+  );
+  await open(page, tile);
+  return page.locator("[data-kumiki-tile=text], button").evaluateAll((els) =>
+    els.map((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return new Set([...range.getClientRects()].map(({ top }) => top)).size;
+    }),
+  );
+}
+
+for (const [what, tile, lines] of [
+  ["a button as narrow as its words", 'button(text="Save changes") {w: "min-content"}', [2]],
+  [
+    "a box as narrow as the words in it",
+    'box(text("Save"), text("changes")) {w: "min-content"}',
+    [1, 1],
+  ],
+  [
+    "a box whose own style stands them in a row",
+    'box(text("Documentation"), text("Changelog"), text("Customers")) {style: {display: "flex"}, w: 120}',
+    [1, 1, 1],
+  ],
+] as const) {
+  test(`the words stay whole in ${what}`, async ({ page }) => {
+    expect(await linesOf(page, tile)).toEqual(lines);
+  });
+}
+
+test("a rule of the page says for a box how the words in it break", async ({ page }) => {
+  const tile = 'box(text("Documentation"), text("Changelog")) {class: "bar", w: 120}';
+  expect(await linesOf(page, tile, ".bar { display: flex; overflow-wrap: normal }")).toEqual([
+    1, 1,
+  ]);
+});
+
 test("two inputs side by side do not cover each other", async ({ page }) => {
   await open(
     page,
