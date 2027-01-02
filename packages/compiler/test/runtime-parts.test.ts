@@ -57,11 +57,11 @@ describe("an app compiled with `runtimeParts`", () => {
       ["keepFocus"],
     ],
     [
-      "the router",
+      "the router, and what reads the page aloud that the user is moved to",
       `tile Home = column(link(to="/about", text="go"))
 tile About = column(text("about"))
 app A caps=[nav.push] routes={"/" -> Home, "/about" -> About, "/404" -> Home} init=[]`,
-      ["createNavigation", "keepFocus", "routing"],
+      ["builtins", "createNavigation", "keepFocus", "routing"],
     ],
     [
       "the focus",

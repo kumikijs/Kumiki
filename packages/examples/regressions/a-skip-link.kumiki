@@ -1,0 +1,21 @@
+# A link to a part of the page takes the user of a keyboard there too, past the links in between.
+
+slot name : Text = ""
+
+tile Links = row(
+  link("Skip to the content", to="#content", id="skip"),
+  link("Name yourself", to="#name", id="to-name"),
+  link("Home", to="/"),
+  link("Help", to="/help"))
+
+tile Home = page(Links,
+  box(heading("Content"), button(text="First", id="first")) {id: "content"},
+  label(text="Name", for="name"), input(bind=name, id="name")) {title: "Home"}
+
+tile Help = page(Links,
+  heading("Help"), button(text="Ask", id="ask")) {title: "Help"}
+
+app SkipLink
+    caps   = []
+    routes = {"/" -> Home, "/help" -> Help}
+    init   = []

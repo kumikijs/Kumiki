@@ -1,0 +1,6 @@
+{
+  "steps": [
+    { "do": { "click": "#skip" }, "expect": { "domIncludes": "First", "noErrors": true } },
+    { "do": { "clickText": "Help" }, "expect": { "domIncludes": "Ask", "noErrors": true } }
+  ]
+}

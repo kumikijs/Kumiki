@@ -128,7 +128,7 @@ export function analyzeRuntimeUsage(
   const socketError = effects.some((e) => failsWithSocketError(e.cap));
   const httpRenewal = renewingHandlers(app.http, gen).length > 0;
   const toast = app.caps.includes("notification.show") || emits.has("toast");
-  const announcer = !toast && usedTiles.has("toast");
+  const announcer = !toast && (usedTiles.has("toast") || !showsOneTile(app, gen));
   const confirm = emits.has("confirm");
   const { testkit, router, hostMounts } = given;
   const hasControl = INPUT_ELEMENTS.some((tile) => tile !== "button" && usedTiles.has(tile));

@@ -1,3 +1,4 @@
+import { goOnFrom } from "./arrival.ts";
 import {
   type AppShape,
   type BuiltinEffects,
@@ -587,7 +588,9 @@ function jump(from: ParsedRoute, to: ParsedRoute, root: Node): (() => void) | un
   return () => {
     const scope = root.getRootNode() as Partial<Pick<Document, "getElementById">>;
     const el = scope.getElementById?.(id) ?? scope.getElementById?.(decodeParam(id));
-    el?.scrollIntoView();
+    if (!el) return;
+    el.scrollIntoView();
+    goOnFrom(el);
   };
 }
 

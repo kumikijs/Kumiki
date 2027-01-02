@@ -1,3 +1,4 @@
+import { arriveAt } from "./arrival.ts";
 import {
   type AppShape,
   collectThrows,
@@ -130,11 +131,14 @@ export function createNavigation(deps: {
   const enter = (route: ParsedRoute, source: NavSource): void => {
     entered = true;
     const scroll = scrollInto(route, source);
+    const left = slots.route as ParsedRoute;
+    const arrive = sameRoute(left, route) ? undefined : arriveAt(app, left, route);
     slots.route = route;
     const failed: unknown[] = [];
     collectThrows(failed, () => fireRouteEvent?.("enter", route, () => shown(route)));
     if (shown(route)) collectThrows(failed, scroll);
     collectThrows(failed, render);
+    if (arrive && shown(route)) collectThrows(failed, arrive);
     rethrowCollected(movingTo(route), failed);
   };
 

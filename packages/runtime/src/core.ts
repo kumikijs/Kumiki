@@ -128,6 +128,7 @@ export { MAX_TIMER_MS } from "./core/timer-limit.ts";
 export {
   type AppRuntime,
   type AppShape,
+  type AppView,
   type AutoFocusControl,
   type AutoFocusRuns,
   type Band,
