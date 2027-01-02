@@ -1,6 +1,6 @@
 import type { ReducerSpec } from "@kumikijs/runtime";
 import { beforeEach, describe, expect, it } from "vitest";
-import { CHAIN_LIMIT, type ChainGuard, guardChains } from "../src/chain-limit.ts";
+import { CHAIN_LIMIT, type ChainGuard, guardChains, RUN_LIMIT } from "../src/chain-limit.ts";
 import { lifecycleReducer } from "./helpers/app.ts";
 
 const aMacrotask = (): Promise<void> => new Promise((resolve) => setTimeout(resolve));
@@ -32,6 +32,30 @@ describe("a chain of reducers in a run", () => {
     });
     expect(chains.reducers[0]?.apply({}, {})).toEqual({ slots: {}, emits: [] });
     expect(applied).toBe(CHAIN_LIMIT);
+  });
+
+  it("is not cut for as many answers as one emit has, whatever each of them emits", () => {
+    const answers = guardChains([
+      {
+        name: "part",
+        event: { kind: "effect", effect: "ask", outcome: "item" },
+        apply: () => ({ slots: {}, emits: [{ effect: "save", args: [] }] }),
+      },
+      {
+        name: "saved",
+        event: { kind: "effect", effect: "save", outcome: "ok" },
+        apply: () => ({ slots: {}, emits: [] }),
+      },
+    ]);
+    for (let i = 0; i <= CHAIN_LIMIT; i++) {
+      for (const r of answers.reducers) r.apply({}, {});
+    }
+    expect(answers.cut()).toBeUndefined();
+    while (answers.cut() === undefined) answers.reducers[1]?.apply({}, {});
+    expect(answers.cut()?.message).toBe(
+      `effect chain still running after ${RUN_LIMIT} reducers — stopped, "saved" not run`,
+    );
+    answers.release();
   });
 
   it("goes on past the limit where it waits in between", async () => {
