@@ -12,22 +12,15 @@ import {
 import { own } from "./core/types.ts";
 import { reportPanic } from "./core.ts";
 import { dispatchFault } from "./dispatch-check.ts";
-import { sleep, standInValue } from "./effects.ts";
 import type { EpisodeLogger } from "./episode.ts";
-import type {
-  AppShape,
-  CaughtPanic,
-  EffectResult,
-  EffectSpec,
-  RuntimeDiagnostic,
-} from "./index.ts";
+import type { AppShape, CaughtPanic, EffectSpec, RuntimeDiagnostic } from "./index.ts";
 import { mount } from "./index.ts";
 import { isKeyChord, readKeyChord } from "./key-chord.ts";
 import { navigateFault } from "./navigate-check.ts";
 import { RUNTIME_OVERLAY_SELECTORS } from "./overlays.ts";
 import { pressKey } from "./press-key.ts";
 import { emitMismatches, stateMismatches, textMismatches } from "./scenario/expect.ts";
-import { readScripted } from "./scenario/scripts.ts";
+import { replaceInvokes, scriptedInvokes } from "./scenario/scripts.ts";
 import { createShower, type PageText, type Shower, type ShownStep } from "./scenario/shown.ts";
 import {
   type Action,
@@ -37,12 +30,12 @@ import {
   type ScenarioStep,
   type ScriptedResult,
   type StepOutcome,
+  scriptable,
   textsOf,
   unhandledAction,
   validateScenario,
 } from "./scenario/vocabulary.ts";
 import { settle } from "./settle.ts";
-import { STANDARD_EFFECTS } from "./standard-effects.ts";
 import { submitFault } from "./submit-check.ts";
 import { drawnText } from "./tiles/input/editable.ts";
 
@@ -123,41 +116,13 @@ export async function runScenario(
 
   const emitBuf: { effect: string; args: unknown[] }[] = [];
   const scripts = scenario.effects ?? {};
-  const cursors: Record<string, number> = {};
-  const def = scenario.defaultEffect ?? { outcome: "ok" as const, value: null };
-  const scriptedInvoke =
-    (name: string, eff: EffectSpec): EffectSpec["invoke"] =>
-    async (input, _caps, signal, item) => {
-      // Only `defaultEffect`, one value for effects of several types, can be none of this one's.
-      const given = (outcome: ScriptedResult["outcome"], value: unknown): unknown => {
-        const read = readScripted(eff, outcome, value);
-        return read.ok ? read.value : standInValue(eff, outcome, value);
-      };
-      const answer = async (s: EffectScript): Promise<EffectResult> => {
-        const { outcome, value } = s;
-        for (const scripted of "items" in s ? s.items : []) {
-          if (scripted.after) await sleep(scripted.after, signal);
-          if (!signal.aborted) item(given("ok", scripted.value));
-        }
-        if (outcome === undefined) return new Promise(() => {});
-        if (s.after) await sleep(s.after, signal);
-        return {
-          kind: outcome,
-          value: eff.stream && outcome === "ok" ? (value ?? null) : given(outcome, value),
-        };
-      };
-      emitBuf.push({ effect: name, args: [input] });
-      const queue = scripts[name];
-      if (queue && queue.length > 0) {
-        const idx = cursors[name] ?? 0;
-        const scripted = queue[Math.min(idx, queue.length - 1)] ?? def;
-        cursors[name] = idx + 1;
-        return answer(scripted);
-      }
-      return answer(def);
-    };
-  const recorded = (eff: EffectSpec): EffectSpec => {
-    if (own(scripts, eff.name)) return { ...eff, invoke: scriptedInvoke(eff.name, eff) };
+  const scripted = scriptedInvokes(
+    scripts,
+    scenario.defaultEffect ?? { outcome: "ok", value: null },
+  );
+  const { reducers } = app;
+  const restoreEffects = replaceInvokes(app, (eff, declared) => {
+    const run = declared || own(scripts, eff.name) ? scripted(eff) : eff.invoke;
     const invoke: EffectSpec["invoke"] = (input, caps, signal, item) => {
       emitBuf.push({ effect: eff.name, args: [input] });
       // A standard effect stands in for the provider of its capability, and knows itself by its invoke.
@@ -165,17 +130,9 @@ export async function runScenario(
         const found = caps.provider(cap);
         return found === invoke ? eff.invoke : found;
       };
-      return eff.invoke(input, { ...caps, provider }, signal, item);
+      return run(input, { ...caps, provider }, signal, item);
     };
-    return { ...eff, invoke };
-  };
-  for (const [name, eff] of Object.entries(app.effects)) eff.invoke = scriptedInvoke(name, eff);
-
-  const { effects, reducers } = app;
-  // The mount installs the standard effects over what stands under their names, and runs `app.init`
-  // before it returns, so each is recorded as it is put there.
-  app.effects = new Proxy(effects, {
-    set: (target, name, eff: EffectSpec) => Reflect.set(target, name, recorded(eff)),
+    return invoke;
   });
   // Noted as a reducer runs: a `volatile` slot may be written and cleared within one step.
   const chains = guardChains(reducers);
@@ -214,8 +171,7 @@ export async function runScenario(
   if (opts.episodeLogger) mountOpts.episodeLogger = opts.episodeLogger;
 
   try {
-    const standard = Object.fromEntries([...STANDARD_EFFECTS].map((name) => [name, {}]));
-    const problems = validateScenario(scenario, "headless", { ...standard, ...app.effects });
+    const problems = validateScenario(scenario, "headless", scriptable(app));
     if (problems.length > 0) {
       steps.push(mkStep(shower, "scenario document", undefined, [], [], app, rendered(), problems));
       return finish();
@@ -325,7 +281,8 @@ export async function runScenario(
     // Unhooked first: nothing after this can leave them hooked, and what disposing reports reaches
     // the console.
     console.error = origConsoleError;
-    app.effects = effects;
+    restoreEffects();
+    chains.release();
     app.reducers = reducers;
     w.removeEventListener?.("error", onError);
     w.removeEventListener?.("unhandledrejection", onRejection);

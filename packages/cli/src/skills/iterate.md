@@ -129,8 +129,12 @@ does not prove two things:
   effect has one, or compare the fixture's bodies with the effect's `out` type yourself.
 
 **A scenario** does not read that file. It answers each effect by its name, from `effects`, so no
-request is built and no body is decoded: it proves what the app does with a result, and nothing
-about the request or the shape of the response.
+request is built: it proves what the app does with a result of the type in `out=`, and nothing about
+the request.
+
+An effect on a capability of your own has no answer in `smoke`, which names it as `left waiting for
+the host` and passes. To see what the app does with one, write the results in `app.effects.json`, in
+the form of a scenario's `effects`: `{ "drops": [{ "outcome": "ok", "value": "a.txt" }] }`.
 
 ## Stopping rules
 

@@ -88,9 +88,11 @@ export {
   smokeCmd,
   smokeFile,
   smokeSource,
+  smokeVerdict,
   type TestReport,
   testCmd,
   testFile,
+  waitingLines,
 } from "./smoke.ts";
 export {
   explain,

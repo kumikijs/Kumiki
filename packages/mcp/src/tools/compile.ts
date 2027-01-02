@@ -4,6 +4,8 @@ import {
   PAGE_TEXT_LIMIT,
   runScenarioSource,
   smokeSource,
+  smokeVerdict,
+  waitingLines,
 } from "@kumikijs/cli";
 import { check, compile, parseSource, type RegisteredCapabilities } from "@kumikijs/compiler";
 import {
@@ -151,7 +153,7 @@ export function registerCompileTools(tool: RegisterTool): void {
     "kumiki_smoke",
     {
       title: "Runtime smoke test",
-      description: `Mount a Kumiki program in a headless DOM, exercise its UI, and report runtime failures that check/build cannot catch (throws, empty render, unhandled rejections). Pass \`source\` or \`path\`. Run this after check/build — a program can compile yet error or render nothing when actually used. When the compile succeeds, the first content item is the verdict. ${RUN_WARNINGS} ${DIAGNOSTIC_SHAPE}`,
+      description: `Mount a Kumiki program in a headless DOM, exercise its UI, and report runtime failures that check/build cannot catch (throws, empty render, unhandled rejections). Pass \`source\` or \`path\`. Run this after check/build — a program can compile yet error or render nothing when actually used. With \`path\`, requests are answered from the \`.http.json\` beside the program and other effects from its \`.effects.json\`, in the form of a scenario's \`effects\`; an effect on a capability of the program's own with no answer there is named as left waiting, and fails nothing. When the compile succeeds, the first content item is the verdict. ${RUN_WARNINGS} ${DIAGNOSTIC_SHAPE}`,
       inputSchema: {
         source: z.string().optional(),
         path: programPath.optional(),
@@ -159,29 +161,28 @@ export function registerCompileTools(tool: RegisterTool): void {
       },
     },
     async (input, { signal }) => {
-      // Only the fixture is read from beside the path. `sourcePath` would also have the run import
+      // Only the fixtures are read from beside the path. `sourcePath` would also have the run import
       // the icon set the program's project has, which is a module of that project. A file
       // under another name is still run: a fixture is named after the `.kumiki` it sits beside.
       const program = input.path ? absPath(input.path) : undefined;
-      const fixtureOf = program?.endsWith(".kumiki") ? program : undefined;
+      const fixturesOf = program?.endsWith(".kumiki") ? program : undefined;
       const report = await smokeSource(readSource(input), capsForInput(input), {
         signal,
-        ...(fixtureOf ? { httpFixtureOf: fixtureOf } : {}),
+        ...(fixturesOf ? { fixturesOf } : {}),
       });
       if (report.ok) {
-        return text(
-          ...withWarnings(
-            `ok — mounted, rendered, ${report.interactions} interaction(s), no runtime errors`,
-            report.warnings,
-          ),
-        );
+        return text(...withWarnings(smokeVerdict(report, fixturesOf).join("\n"), report.warnings));
       }
       const lines = report.issues.map(
         (i) => `[${i.phase}] ${i.message}${i.trigger ? ` (on ${i.trigger})` : ""}`,
       );
       return failed(
         ...withWarnings(
-          `runtime smoke failed (mounted=${report.mounted}, rendered=${report.rendered}):\n${lines.join("\n")}`,
+          [
+            `runtime smoke failed (mounted=${report.mounted}, rendered=${report.rendered}):`,
+            ...lines,
+            ...waitingLines(report, fixturesOf),
+          ].join("\n"),
           report.warnings,
         ),
       );

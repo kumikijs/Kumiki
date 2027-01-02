@@ -1,9 +1,17 @@
 import { appendFileSync, readFileSync } from "node:fs";
-import type { KumikiError, RegisteredCapabilities } from "@kumikijs/compiler";
+import { basename } from "node:path";
+import {
+  type KumikiError,
+  onlyHostAnswers,
+  type RegisteredCapabilities,
+  registeredNames,
+} from "@kumikijs/compiler";
 import { readProgram } from "@kumikijs/compiler/node";
 import {
   createEpisodeLogger,
+  type EffectScripts,
   type EpisodeLogger,
+  effectScriptProblems,
   isPanic,
   reportText,
   runScenario,
@@ -16,8 +24,10 @@ import {
 import {
   atPageRoot,
   clearStorage,
+  effectScriptsPath,
   type HttpFixture,
   httpFixturePath,
+  readEffectScripts,
   readHttpFixture,
   useHttpFixture,
 } from "./harness.ts";
@@ -26,6 +36,7 @@ import {
   compileForLoad,
   ensureDom,
   inTurn,
+  type LoadedApp,
   type LoadOptions,
   printWarnings,
   type TestRunner,
@@ -42,6 +53,26 @@ type RunOptions = {
   signal?: AbortSignal | undefined;
 };
 
+/** The results a smoke run answers effects with, and the file they are read from. */
+type ScriptsFile = { doc: unknown; file: string };
+
+function scriptsBeside(sourcePath: string | undefined): ScriptsFile | null {
+  const read = sourcePath ? readEffectScripts(sourcePath) : null;
+  return sourcePath && read ? { ...read, file: effectScriptsPath(sourcePath) } : null;
+}
+
+/** The results of `scripts`, once they are found to be ones `app` can be given. */
+function scriptsFor(app: LoadedApp, scripts: ScriptsFile | null): EffectScripts {
+  if (scripts === null) return {};
+  const problems = effectScriptProblems(scripts.doc, app);
+  if (problems.length > 0) {
+    throw new Error(
+      [`${scripts.file} does not answer the effects of the program:`, ...problems].join("\n  "),
+    );
+  }
+  return scripts.doc as EffectScripts;
+}
+
 /** Compile + mount + exercise a Kumiki source string; return the smoke report. */
 export async function smokeSource(
   source: string,
@@ -52,23 +83,28 @@ export async function smokeSource(
     /** Overrides the fixture read from `sourcePath`; for a source with no file. */
     httpFixture?: HttpFixture | null;
     /**
-     * The program whose fixture file answers the run, for a caller that gives no `sourcePath`
-     * because the fixture is all it wants read from beside the program.
+     * The program whose files of responses and of results answer the run, for a caller that gives
+     * no `sourcePath` because those are all it wants read from beside the program.
      */
-    httpFixtureOf?: string;
+    fixturesOf?: string;
     /** Milliseconds to settle after each step. Default 20, as the CLI drives it. */
     settleMs?: number;
   } = {},
 ): Promise<SmokeReport & { warnings: KumikiError[] }> {
+  const program = opts.fixturesOf ?? opts.sourcePath;
   const fixture =
-    opts.httpFixture !== undefined
-      ? { responses: opts.httpFixture }
-      : fixtureBeside(opts.httpFixtureOf ?? opts.sourcePath);
+    opts.httpFixture !== undefined ? { responses: opts.httpFixture } : fixtureBeside(program);
+  const scripts = scriptsBeside(program);
   return onFreshPage(fixture, opts.signal, async (root) => {
-    const { app, warnings } = await compileForLoad(source, capabilities, opts);
+    const { app, warnings } = await compileForLoad(source, capabilities, {
+      ...opts,
+      scriptedResults: scripts !== null,
+    });
     const report = await smoke(app, root, {
       settleMs: opts.settleMs ?? 20,
       diagnosticsAsIssues: opts.diagnosticsAsIssues ?? false,
+      effects: scriptsFor(app, scripts),
+      hostCapabilities: new Set([...registeredNames(capabilities)].filter(onlyHostAnswers)),
       signal: opts.signal,
     });
     return { ...report, warnings };
@@ -132,7 +168,7 @@ export async function smokeCmd(
   const report = await smokeSource(source, capabilities, { ...opts, sourcePath: path });
   printWarnings(source, report.warnings);
   if (report.ok) {
-    console.log(`ok — mounted, rendered, ${report.interactions} interaction(s), no runtime errors`);
+    for (const line of smokeVerdict(report, path)) console.log(line);
     printDiagnostics(report, console.log);
     return;
   }
@@ -142,8 +178,23 @@ export async function smokeCmd(
   for (const i of report.issues) {
     console.error(`  [${i.phase}] ${i.message}${i.trigger ? ` (on ${i.trigger})` : ""}`);
   }
+  for (const line of waitingLines(report, path)) console.error(line);
   printDiagnostics(report, console.error);
   process.exitCode = 1;
+}
+
+/** What a run that passed says. `program` is the file it was read from, when there is one. */
+export const smokeVerdict = (report: SmokeReport, program?: string): string[] => [
+  `ok — mounted, rendered, ${report.interactions} interaction(s), no runtime errors`,
+  ...waitingLines(report, program),
+];
+
+/** The effects that were left without the answer of a host, and where one may be written. */
+export function waitingLines({ waiting }: SmokeReport, program?: string): string[] {
+  if (waiting.length === 0) return [];
+  const names = waiting.map(({ effect, cap }) => `${effect} (${cap})`).join(", ");
+  const where = program?.endsWith(".kumiki") ? basename(effectScriptsPath(program)) : undefined;
+  return [`  left waiting for the host: ${names}${where ? ` — ${where} can answer` : ""}`];
 }
 
 function printDiagnostics(report: SmokeReport, write: (line: string) => void): void {

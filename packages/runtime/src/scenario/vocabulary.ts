@@ -1,8 +1,9 @@
 import type { ControlVerb } from "../control-check.ts";
 import { shownResult } from "../core/shown-result.ts";
-import { own } from "../core/types.ts";
+import { type AppShape, own } from "../core/types.ts";
 import { didYouMean, noEffectNamed } from "../dispatch-check.ts";
 import { isKeyChord, readKeyChord } from "../key-chord.ts";
+import { STANDARD_EFFECTS } from "../standard-effects.ts";
 import { readScripted, type ScriptedFor } from "./scripts.ts";
 
 /** One thing a scenario step does to the app, at either tier. Exactly one field names the action. */
@@ -347,15 +348,30 @@ export function validateScenario(
 
 type AppEffects = Readonly<Record<string, ScriptedFor>>;
 
-function validateEffectScripts(effects: unknown, appEffects: AppEffects | undefined): string[] {
+/** The effects a script may name: the app's, and the standard ones, which a mount installs. */
+export const scriptable = (app: Pick<AppShape, "effects">): AppEffects => ({
+  ...Object.fromEntries([...STANDARD_EFFECTS].map((name) => [name, {}])),
+  ...app.effects,
+});
+
+/** Every problem with `effects` as the scripted results of a run of `app`. */
+export const effectScriptProblems = (effects: unknown, app: Pick<AppShape, "effects">): string[] =>
+  validateEffectScripts(effects, scriptable(app), "");
+
+/** Every problem with the scripted results of `effects`, each named by its place under `at`. */
+function validateEffectScripts(
+  effects: unknown,
+  appEffects: AppEffects | undefined,
+  at = "effects.",
+): string[] {
   if (!isRecord(effects)) {
     return [
-      `"effects" must map each effect's name to its scripted results, not ${shownResult(effects)}`,
+      `${at === "" ? "it" : '"effects"'} must map each effect's name to its scripted results, not ${shownResult(effects)}`,
     ];
   }
   const problems: string[] = [];
   for (const [name, scripts] of Object.entries(effects)) {
-    const where = `effects.${name}`;
+    const where = `${at}${name}`;
     const scripted = appEffects && own(appEffects, name);
     if (appEffects && !scripted) {
       problems.push(`${where}: the app has ${noEffectNamed(name, Object.keys(appEffects))}`);

@@ -47,6 +47,8 @@ describe("a run whose signal is aborted", () => {
     await vi.advanceTimersByTimeAsync(elapsed);
     document.dispatchEvent(new Event("visibilitychange"));
     expect(shown).toHaveBeenCalledTimes(1);
+    // What waits for the turn to end is done, and the wait of the run is left.
+    await vi.advanceTimersByTimeAsync(0);
     expect(vi.getTimerCount()).toBe(1);
     abort.abort(reason);
     await outcome;

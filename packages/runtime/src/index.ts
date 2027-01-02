@@ -177,6 +177,7 @@ export {
   stateMismatches,
   textMismatches,
 } from "./scenario/expect.ts";
+export type { EffectScripts } from "./scenario/scripts.ts";
 export type { ShownStep } from "./scenario/shown.ts";
 export {
   type Action,
@@ -188,6 +189,7 @@ export {
   type EffectScript,
   type Expect,
   type ExpectedEmit,
+  effectScriptProblems,
   HEADLESS_ACTION_KEYS,
   HEADLESS_EXPECT_KEYS,
   type ScenarioStep,

@@ -19,6 +19,8 @@ export type ChainGuard = {
   /** The reducers, none of which does anything once a chain of them was cut. */
   readonly reducers: ReducerSpec[];
   readonly cut: () => ChainCut | undefined;
+  /** Leaves nothing for after the run. */
+  readonly release: () => void;
 };
 
 /**
@@ -27,10 +29,12 @@ export type ChainGuard = {
  */
 export function guardChains(reducers: readonly ReducerSpec[]): ChainGuard {
   let ran = 0;
+  let turn: ReturnType<typeof setTimeout> | undefined;
   let cut: ChainCut | undefined;
   const nothing = (): ReturnType<ReducerSpec["apply"]> => ({ slots: {}, emits: [] });
   return {
     cut: () => cut,
+    release: () => clearTimeout(turn),
     reducers: reducers.map((r) => ({
       ...r,
       apply: (live, payload) => {
@@ -40,7 +44,7 @@ export function guardChains(reducers: readonly ReducerSpec[]): ChainGuard {
           return nothing();
         }
         if (ran++ === 0) {
-          setTimeout(() => {
+          turn = setTimeout(() => {
             ran = 0;
           });
         }
