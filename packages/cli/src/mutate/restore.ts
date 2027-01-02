@@ -1,5 +1,5 @@
 import { rewriteFile, splitFiles } from "@kumikijs/compiler";
-import { homeFile, joinLines, loadSource, type Store, spliceLines } from "../store.ts";
+import { findEntry, homeFile, joinLines, loadSource, type Store, spliceLines } from "../store.ts";
 import { programFile } from "../write-program.ts";
 import type { Committed, Draft } from "./commit.ts";
 import { appended, bodyOf, withText } from "./definition-text.ts";
@@ -34,7 +34,7 @@ export function replaceTextIn(
 ): Committed {
   enforceLock(draft.path, qname);
   const store = draft.load();
-  const entry = store.byQName.get(qname);
+  const entry = findEntry(store, qname);
   if (!entry) throw new Error(`Definition "${qname}" not found`);
   const { start, end } = entry.range;
   const held = wrote === undefined ? undefined : joinLines(homeFile(store, entry).text, [wrote]);
@@ -55,7 +55,7 @@ export function replaceTextIn(
       const body = bodyOf(written, now, "replace");
       return { op: "replace", layer: entry.layer, name: entry.name, body, prev };
     },
-    only: qname,
+    only: [qname],
   });
 }
 
@@ -83,6 +83,7 @@ export function restoreIn(draft: Draft, defs: readonly [RestoredDef, ...Restored
   };
   return draft.commit(next, {
     verb: "add",
+    only: defs.map((d) => `${d.layer}.${d.name}`),
     op: () => ({
       op: "add",
       ...spec(main),
@@ -99,10 +100,10 @@ function fileFor(source: string, d: RestoredDef): string | undefined {
   const files = splitFiles(source);
   if (files === undefined) return undefined;
   if (files.some((f) => f.path === d.file)) return d.file;
-  const { byQName } = loadSource(source);
+  const store = loadSource(source);
   for (const { after } of d.places) {
-    const followed = after === undefined ? undefined : byQName.get(after);
-    if (followed !== undefined) return followed.def.pos.file?.path;
+    const followed = after === undefined ? undefined : findEntry(store, after);
+    if (followed !== undefined) return followed.pos.file?.path;
   }
   if (d.file !== undefined) return programFile(d.file);
   throw new Error(
@@ -149,10 +150,10 @@ function writeAt(source: string, store: Store, line: number, d: RestoredDef): st
  * lie before the next definition, it goes right above that one and the comment lines over it.
  */
 function lineFor(store: Store, place: Place): number | undefined {
-  const end = place.after === undefined ? 0 : store.byQName.get(place.after)?.range.endLine;
+  const end = place.after === undefined ? 0 : findEntry(store, place.after)?.range.endLine;
   if (end === undefined) return undefined;
   const line = end + place.gap + 1;
-  const next = store.defs.find((e) => e.range.startLine > end)?.range.startLine;
+  const next = store.entries.find((e) => e.range.startLine > end)?.range.startLine;
   if (next === undefined || line <= next) return line;
   let above = next;
   while (above - 1 > end && store.lines[above - 2]?.trim().startsWith("#") === true) above--;

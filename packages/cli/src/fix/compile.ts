@@ -5,20 +5,17 @@ import {
   check,
   collectTimerNames,
   constructorTags,
-  lex,
   nearestNames,
-  parse,
-  parseFailure,
+  parseSource,
   placeOf,
   qualifierCandidates,
   severityOf,
-  typeCandidates,
   variantTagsOf,
 } from "@kumikijs/compiler";
 import { readProgram } from "@kumikijs/compiler/node";
-import { diagnosticKey } from "../diagnostic.ts";
+import { diagnosticKey, formatDiagnostic } from "../diagnostic.ts";
 import { touchedLockViolation } from "../mutate/commit.ts";
-import { listDefs, load, type Store } from "../store.ts";
+import { isNamed, load, type Store } from "../store.ts";
 import { messageOf } from "../text.ts";
 import { withWriteLock } from "../write-lock.ts";
 import { writeProgram } from "../write-program.ts";
@@ -33,10 +30,13 @@ import {
   addFirstArms,
   addLastField,
   appendAppCap,
+  closeOffMatch,
+  endBodyBefore,
   identifierAt,
   isNameAt,
   removeContentArg,
   replaceAt,
+  wordAt,
 } from "./text-edit.ts";
 
 /** A planned repair without the diagnostic it answers, or the reason there is none. */
@@ -56,7 +56,8 @@ function atPositional(store: Store, pos: Pos): boolean {
 }
 
 function namesIn(store: Store, ...layers: string[]): string[] {
-  return listDefs(store)
+  return store.entries
+    .filter(isNamed)
     .filter((e) => layers.length === 0 || layers.includes(e.layer))
     .map((e) => e.name);
 }
@@ -99,6 +100,24 @@ function nameRepair(r: NameRepair): Planner {
     };
   };
 }
+
+/** The name the diagnostic is about, for the one it suggests. */
+const suggestedName =
+  (noSuggestion: string): Planner =>
+  ({ didYouMean = [], message, namePos, pos }, store) => {
+    const [suggested, ...others] = didYouMean;
+    if (suggested === undefined) return { reason: noSuggestion };
+    if (others.length > 0) return { reason: "close-names-tied", candidates: [...didYouMean] };
+    const at = namePos ?? pos;
+    const dotted = quotedNames(message).find((name) => isNameAt(store, at, name));
+    const written = dotted ?? wordAt(store, at);
+    if (written === null || !message.includes(written)) return { reason: "name-not-at-position" };
+    return {
+      description: `replace "${written}" with "${suggested}" at ${placeOf(at)}`,
+      apply: (text) => replaceAt(text, at, written, suggested),
+      anchor: { kind: "span", pos: at },
+    };
+  };
 
 /** The first name the message quotes, for the closest one the program declares in `layers`. */
 const declaredIn = (...layers: string[]): Planner =>
@@ -145,7 +164,21 @@ const undefinedName: Planner = (err, store) =>
     ? reducerInField
     : err.kind === "undef-slot"
       ? undefinedSlot
-      : undefinedValue)(err, store);
+      : err.didYouMean !== undefined
+        ? suggestedName("no-close-name-suggestion")
+        : undefinedValue)(err, store);
+
+/** Closes off the match that took the arm at `pos` from one around it. */
+const closedOff: Planner = ({ openMatch, pos }) => {
+  if (openMatch === undefined || openMatch.form === "tile") return { reason: "match-of-tiles" };
+  const { pos: start, form } = openMatch;
+  const brackets = form === "statement" ? "braces" : "parentheses";
+  return {
+    description: `put the match at ${placeOf(start)} in ${brackets}, before the arm at ${placeOf(pos)}`,
+    apply: (text) => closeOffMatch(text, { pos: start, form }, pos),
+    anchor: { kind: "span", pos },
+  };
+};
 
 function variantTag(prefix: string): Planner {
   return nameRepair({
@@ -214,29 +247,13 @@ const UNDEFINED_NAME: ReadonlyMap<string, Planner> = new Map([
   ],
 ]);
 
-// The undefined tile is the last name E0105 quotes: a route's message quotes its path first, and an
-// error-boundary's or a sub-route's the tile that declares it.
-const undefinedTileName = (quoted: readonly string[]): string => quoted[quoted.length - 1]!;
-
-// A name E0105 reports names no value either, so a slot, `fn` or reducer written in its place is
-// E0128, and so is a builtin's bare name in a container: only the program's own tiles repair it.
-const closeTile = nameRepair({
-  prefix: "",
-  quoted: 1,
-  pick: undefinedTileName,
-  pool: (store) => namesIn(store, "tile"),
-  noSuggestion: "no-close-name-suggestion",
-});
-
 // A tag named where a tile is named alone — the target of a route, a sub-route, an error-boundary,
 // a tile-test or a test event — is a name the program already has, so a tile of a close name there
 // names something else.
-const undefinedTile: Planner = (err, store) => {
-  const quoted = quotedNames(err.message);
-  return quoted.length > 0 && constructorTags(store.program).includes(undefinedTileName(quoted))
+const undefinedTile: Planner = (err, store) =>
+  constructorTags(store.program).includes(wordAt(store, err.pos) ?? "")
     ? { reason: "e0105-variant-tag-is-a-value" }
-    : closeTile(err, store);
-};
+    : suggestedName("no-close-name-suggestion")(err, store);
 
 const undefinedCallee = nameRepair({
   prefix: "e0116-",
@@ -244,6 +261,14 @@ const undefinedCallee = nameRepair({
   pool: (store, quoted) => calleeCandidates(namesIn(store, "fn"), quoted[0]!),
   declared: (store) => namesIn(store, "fn"),
   noSuggestion: "no-close-callee",
+});
+
+const undefinedEffect = nameRepair({
+  prefix: "e0104-",
+  quoted: 1,
+  pool: (store) => namesIn(store, "effect").concat([...BUILTIN_EFFECT_CAPS.keys()]),
+  declared: (store) => namesIn(store, "effect"),
+  noSuggestion: "no-close-effect",
 });
 
 const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
@@ -255,16 +280,7 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
   ],
   ["E0105", undefinedTile], // undef-tile
   ["E0107", declaredIn("motion")], // undef-motion
-  [
-    "E0211", // undef-tile-in-selector
-    nameRepair({
-      prefix: "",
-      quoted: 1,
-      pick: (quoted) => quoted[quoted.length - 1]!,
-      pool: (store) => namesIn(store, "tile"),
-      noSuggestion: "no-close-name-suggestion",
-    }),
-  ],
+  ["E0211", suggestedName("no-close-name-suggestion")], // undef-tile-in-selector
   [
     "E0106",
     nameRepair({
@@ -279,25 +295,15 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
     }),
   ],
   ["E0116", (err, store) => (UNDEFINED_NAME.get(err.kind) ?? undefinedCallee)(err, store)],
-  [
-    "E0117",
-    nameRepair({
-      prefix: "e0117-",
-      quoted: 1,
-      pool: (store) => typeCandidates(namesIn(store, "type")),
-      declared: (store) => namesIn(store, "type"),
-      noSuggestion: "no-close-type",
-    }),
-  ],
+  ["E0108", suggestedName("no-close-name-suggestion")], // undef-member
+  ["E0117", suggestedName("e0117-no-close-type")], // undef-type
+  ["E0801", suggestedName("no-close-name-suggestion")], // undef-method
   [
     "E0104",
-    nameRepair({
-      prefix: "e0104-",
-      quoted: 1,
-      pool: (store) => namesIn(store, "effect").concat([...BUILTIN_EFFECT_CAPS.keys()]),
-      declared: (store) => namesIn(store, "effect"),
-      noSuggestion: "no-close-effect",
-    }),
+    (err, store) =>
+      (err.kind === "init-not-effect-call"
+        ? suggestedName("e0104-no-effect-call")
+        : undefinedEffect)(err, store),
   ],
   [
     "E0118",
@@ -309,7 +315,17 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
     }),
   ],
   ["E0216", variantTag("e0216-")],
-  ["E0209", variantTag("e0209-")],
+  [
+    "E0208",
+    (err, store) =>
+      err.openMatch === undefined
+        ? { reason: "e0208-pattern-of-another-type" }
+        : closedOff(err, store),
+  ],
+  [
+    "E0209",
+    (err, store) => (err.openMatch === undefined ? variantTag("e0209-") : closedOff)(err, store),
+  ],
   [
     "E0301",
     (err, store) => {
@@ -326,6 +342,7 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
       };
     },
   ],
+  ["E0302", suggestedName("no-close-capability")], // unknown-capability
   [
     "E0218",
     (err, store) => {
@@ -406,6 +423,18 @@ export const PLANNED_CODES: readonly string[] = [...PLANNERS.keys()];
  * it is written, and what the repair writes is for the author to fill in or to agree to.
  */
 const ADVISORY_PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
+  ["W0219", closedOff],
+  [
+    "W0239",
+    ({ bodyTokens, pos }) =>
+      bodyTokens === undefined
+        ? { reason: "w0239-no-body-to-end" }
+        : {
+            description: `end the body that takes what is at ${placeOf(pos)} before it, in braces`,
+            apply: (text) => endBodyBefore(text, pos, bodyTokens),
+            anchor: { kind: "span", pos },
+          },
+  ],
   [
     "W0232",
     ({ missingArms, pos }) =>
@@ -724,19 +753,16 @@ export function gateComposed(
   followOns: KumikiError[] = [],
   targets: KumikiError[] = errors,
 ): GateVerdict {
-  let parsed: ReturnType<typeof parse>;
-  try {
-    parsed = parse(lex(after));
-  } catch (e) {
-    const synthetic = parseFailure(e);
-    return {
-      blocked: { reason: "parse-error", message: synthetic.message },
-      remaining: [...errors, synthetic],
-    };
-  }
-  const diagnostics = check(parsed, { capabilities });
+  const diagnostics = check(parseSource(after).program, { capabilities });
   const remaining = repairable(diagnostics);
   const introduced = surplus(remaining, [...errors, ...followOns]);
+  const unparsed = introduced.find((d) => d.code === "E0000");
+  if (unparsed !== undefined) {
+    return {
+      blocked: { reason: "parse-error", message: formatDiagnostic(unparsed) },
+      remaining: [...errors, unparsed],
+    };
+  }
   if (introduced.length > 0)
     return { blocked: { reason: "introduced", introduced }, remaining: errors };
   if (surplus(targets, diagnostics).length === 0) {

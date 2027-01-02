@@ -1,5 +1,13 @@
 import type { Command } from "commander";
-import { describeSite, findReferences, load } from "../store.ts";
+import {
+  describeSite,
+  findEntry,
+  findReferences,
+  load,
+  MAY_REFER,
+  mentionsOf,
+  type RefSite,
+} from "../store.ts";
 import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage } from "./_shared/usage.ts";
 
@@ -7,20 +15,21 @@ const USAGE = "Usage: kumiki refs <file> <qname>";
 
 export function refsCmd(inputArg: string, qname: string): void {
   const store = load(sourceFileArg(inputArg));
-  if (!store.byQName.has(qname)) {
+  if (findEntry(store, qname) === undefined) {
     console.error(`Definition "${qname}" not found`);
     process.exit(1);
   }
   const refs = findReferences(store, qname);
-  if (refs.length === 0) {
+  const mentions = mentionsOf(store, qname);
+  if (refs.length + mentions.length === 0) {
     console.log(`(no references to ${qname})`);
     return;
   }
   const program = inputArg.replace(/[\\/]+$/, "");
-  for (const r of refs) {
-    const separator = r.file === undefined ? ":" : "/";
-    console.log(`${r.qname}  ${program}${separator}${describeSite(r)}`);
-  }
+  const at = (site: Pick<RefSite, "file" | "line">): string =>
+    `${program}${site.file === undefined ? ":" : "/"}${describeSite(site)}`;
+  for (const r of refs) console.log(`${r.qname}  ${at(r)}`);
+  for (const m of mentions) console.log(`${m.label}  ${at(m)}  ${MAY_REFER}`);
 }
 
 export function registerRefs(program: Command): string {

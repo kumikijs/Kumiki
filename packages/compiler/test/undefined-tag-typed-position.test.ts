@@ -131,7 +131,7 @@ describe("the undefined tag where a type is declared example", () => {
 
   it.each([
     ["count := count + 1", "count := Nope", [undefinedNope]],
-    ["count := count + 1", "if Nope == None then count := 1", [undefinedNope]],
+    ["count := count + 1", "if Nope == None then { count := 1 }", [undefinedNope]],
     ["last := Some(count)", "last := Some(Nope)", [undefinedNope]],
     ["count := count + 1", "count := Busy", ['E0201 Expected Int but got variant "Busy"']],
     ["status := Busy", "status := Bsy", ['E0216 Variant "Bsy" is not a member of type "Status"']],

@@ -34,7 +34,7 @@ position   ::= (file ':')? line ':' column
 | `line` `column` | 行と列。1 から数える |
 | `message` | その場所の誤りの内容。関係する名前や型を示す |
 
-読み取れないプログラムの診断は、[E0000](./program.md#e0000) の 1 つだけです。
+構文エラーのある定義の診断は、[E0000](./program.md#e0000) の 1 つだけです。プログラムの残りは検査されます。
 
 ## 11.1.2 JSON {#json}
 
@@ -60,9 +60,9 @@ position   ::= (file ':')? line ':' column
 | `code` `kind` `message` `severity` | 上の表の同じ名前の部分 |
 | `file` | ファイル。プログラムのフォルダからのパス |
 | `line` `col` | 行と列。1 から数える |
-| `definition` | その場所を含む定義。[`<層>.<名前>`](../tools/editing.md) で表す。定義の外では、このフィールドは無い |
+| `definition` | 誤りのある定義。[`<層>.<名前>`](../tools/editing.md) で表す。定義の外では、このフィールドは無い |
 
-コードによっては、メッセージにある名前や位置を持つフィールドも付きます。
+コードによっては、メッセージにある名前や位置を持つフィールドも付きます。`didYouMean` は、綴りの違う名前が指していると考えられる名前です。
 
 ## 11.1.3 コードの一覧 {#codes}
 
@@ -183,7 +183,7 @@ position   ::= (file ':')? line ':' column
 | [E0716](./tests.md#e0716) | `test-event-mismatch` | `test` |
 | [E0717](./tests.md#e0717) | `test-expect-conflict` | `test` |
 | [E0718](./tests.md#e0718) | `test-expects-nothing` | `test` |
-| [E0801](./expressions.md#e0801) | `unimplemented-method` | 名前と式 |
+| [E0801](./expressions.md#e0801) | `undef-method` | 名前と式 |
 | [E0802](./expressions.md#e0802) | `unimplemented-function` | 名前と式 |
 | [E0803](./types.md#e0803) | `unimplemented-refinement` | 型と値 |
 | [E0804](./types.md#e0804) | `refinement-args-invalid` | 型と値 |
@@ -213,6 +213,7 @@ position   ::= (file ':')? line ':' column
 | [W0236](./effects.md#w0236) | `unchecked-answer` | `effect` とケイパビリティ |
 | [W0237](./expressions.md#w0237) | `unknown-time-token` | 名前と式 |
 | [W0238](./tiles.md#w0238) | `unguarded-get` | `tile` |
+| [W0239](./reducers.md#w0239) | `misleading-layout` | `slot` と `reducer` |
 
 <!-- codes:end -->
 

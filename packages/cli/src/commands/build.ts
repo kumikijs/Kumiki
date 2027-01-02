@@ -2,15 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import {
-  type CompileResult,
-  compile,
-  type KumikiError,
-  LexError,
-  ParseError,
-  parseFailure,
-  type RegisteredCapabilities,
-} from "@kumikijs/compiler";
+import { compile, type KumikiError, type RegisteredCapabilities } from "@kumikijs/compiler";
 import {
   readProgram,
   resolveBuiltinIcons,
@@ -183,21 +175,14 @@ export async function buildFile(
   const source = readProgram(inputPath);
   const base = options.base ?? "/";
   const icons = await resolveBuiltinIcons(source, inputPath);
-  let result: CompileResult;
-  try {
-    result = compile(source, {
-      base,
-      runtimeSpecifier: "./runtime/core.js",
-      runtimeModulesDir: "./runtime",
-      exportApp: options.module === true,
-      capabilities,
-      ...icons,
-    });
-  } catch (e) {
-    // The lexer and the parser throw where the checker reports.
-    if (!(e instanceof LexError || e instanceof ParseError)) throw e;
-    return { kind: "fail", warnings: [], errors: [parseFailure(e)] };
-  }
+  const result = compile(source, {
+    base,
+    runtimeSpecifier: "./runtime/core.js",
+    runtimeModulesDir: "./runtime",
+    exportApp: options.module === true,
+    capabilities,
+    ...icons,
+  });
   if (result.kind === "fail") return result;
   let artifacts: Artifacts = {
     appJs: result.js,

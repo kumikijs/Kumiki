@@ -20,7 +20,7 @@ const qnamesOf = (refs: { qname: string }[]): string[] => refs.map((r) => r.qnam
 
 describe("kumiki store: list / view / refs", () => {
   it("lists every layer todomvc defines", () => {
-    const layers = new Set<string>(listDefs(load(TODOMVC)).map((e) => e.layer));
+    const layers = new Set<string>(load(TODOMVC).defs.map((e) => e.layer));
     for (const layer of ["type", "slot", "effect", "reducer", "fn", "tile", "app", "theme"]) {
       expect(layers).toContain(layer);
     }

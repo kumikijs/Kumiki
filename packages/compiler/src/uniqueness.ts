@@ -360,6 +360,9 @@ function walkStatement(s: Statement, f: Finder): void {
       walkExpr(s.scrutinee, f);
       for (const arm of s.arms) for (const b of arm.body) walkStatement(b, f);
       return;
+    case "BlockStmt":
+      for (const b of s.body) walkStatement(b, f);
+      return;
     case "PanicStmt":
       walkExpr(s.message, f);
       return;

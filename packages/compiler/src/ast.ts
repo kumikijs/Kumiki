@@ -1,5 +1,6 @@
 import type { IndexedDbStore, KeyKind, ShowShape } from "@kumikijs/runtime";
 import type { UiEventKind } from "./event-names.ts";
+import type { SourceError } from "./source-error.ts";
 import type { PrimName } from "./stdlib-types.ts";
 
 export type Pos = {
@@ -21,13 +22,40 @@ export type Token =
   | { kind: "ident"; value: string; pos: Pos }
   | { kind: "kw"; value: string; pos: Pos }
   | { kind: "num"; value: number; raw: string; pos: Pos }
-  | { kind: "str"; value: string; pos: Pos }
+  | {
+      kind: "str";
+      value: string;
+      pos: Pos;
+      /** Its closing quote is likely missing, so that it ends at a later string's first. */
+      unclosed?: true;
+    }
   | { kind: "op"; value: string; pos: Pos }
+  /** Text that is no token, which only a reading that goes on past it has. */
+  | { kind: "bad"; value: string; error: SourceError; pos: Pos }
   | { kind: "eof"; pos: Pos };
 
 export type Program = {
   kind: "Program";
   defs: Def[];
+  /** What `parseSource` could not read, which `check` reports. Absent where the program parses. */
+  unread?: {
+    /** Each syntax error, in the order of the source. */
+    errors: SourceError[];
+    defs: UnreadDef[];
+  };
+};
+
+/** A definition that does not parse, or text where one should start. It is none of `defs`. */
+export type UnreadDef = {
+  /** The word a definition starts with, and the name after it, where they are there. */
+  layer?: string;
+  name?: string;
+  /** The names it may declare, which others may use. */
+  declares: readonly string[];
+  /** Why it does not parse. */
+  error: SourceError;
+  /** Its tokens, one or more. */
+  tokens: readonly Token[];
 };
 
 export type Def =
@@ -132,11 +160,26 @@ export type SlotDef = {
   pos: Pos;
 };
 
+/** A body that holds statements in another, and where that other starts. */
+export type StatementPart = { name: "consequent" | "alternate" | "for" | "match"; pos: Pos };
+
+/** A statement or an `else` on a line laid out after a body without braces, which takes it. */
+export type LaidOutPast = {
+  pos: Pos;
+  /** The outermost such body. */
+  part: StatementPart;
+  /** How many tokens of that body come before it. */
+  bodyTokens: number;
+  /** For an `else`: the `if` that takes it, where `part` is of the one it is laid out for. */
+  taker?: Pos;
+};
+
 export type ReducerDef = {
   kind: "ReducerDef";
   name: string;
   on: EventPattern;
   do: Statement[];
+  laidOutPast?: LaidOutPast[];
   pos: Pos;
 };
 
@@ -229,6 +272,8 @@ export type AppDef = {
   kind: "AppDef";
   name: string;
   caps: string[];
+  /** Where each of `caps` is written. */
+  capsPos: Pos[];
   routes: { path: string; tile: string; tilePos?: Pos; pathPos: Pos }[];
   init: Expr[];
   theme?: NamedRef;
@@ -462,6 +507,7 @@ export type Statement =
       arms: { pattern: Pattern; body: Statement[] }[];
       pos: Pos;
     } & EndsOuterArm)
+  | { kind: "BlockStmt"; body: Statement[]; pos: Pos }
   | { kind: "PanicStmt"; message: Expr; pos: Pos }
   | { kind: "NoopStmt"; pos: Pos };
 
@@ -529,6 +575,8 @@ type ExprForm =
   | { kind: "UnaryOp"; op: "-" | "!"; rhs: Expr; pos: Pos }
   | {
       kind: "FieldAccess";
+      /** Where the field is written; `pos` is where its receiver starts. */
+      namePos?: Pos;
       base: Expr;
       field: string;
       pos: Pos;
@@ -540,6 +588,8 @@ type ExprForm =
   | { kind: "Call"; callee: string; args: Expr[]; pos: Pos } // module-level fns and ctors (TodoId.fresh, Duration.ms, ...)
   | {
       kind: "MethodCall";
+      /** Where the method is written; `pos` is where its receiver starts. */
+      namePos?: Pos;
       receiver: Expr;
       method: string;
       args: Expr[];

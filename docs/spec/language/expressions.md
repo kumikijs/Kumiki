@@ -153,7 +153,7 @@ One of these stands between the `|` and the `->` of a branch.
 - Only names and `_` can be written in the parentheses of a variant. To tell the values inside apart, use another `match`.
 - A text, a number or a boolean cannot be a pattern. Use `if`.
 
-A `match` inside a branch takes every branch written after it. When the outer `match` has more branches, put the inner one in parentheses.
+A `match` inside a branch takes every branch written after it. When the outer `match` has more branches, put the inner one in parentheses. An inner `match` of statements goes in `{ }`, and one of tiles into a `tile` of its own.
 
 ```kumiki fragment
 fn label(value: Option(Option(Int))) -> Text

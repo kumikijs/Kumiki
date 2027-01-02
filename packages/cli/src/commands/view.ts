@@ -1,6 +1,7 @@
 import type { Command } from "commander";
+import { formatDiagnostic } from "../diagnostic.ts";
 import { viewHash, viewHistory } from "../mutate.ts";
-import { load, viewDef, viewWithDeps } from "../store.ts";
+import { findEntry, load, viewDef, viewedErrors, viewWithDeps } from "../store.ts";
 import { WARN_SKIPPED } from "./_shared/op-log.ts";
 import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage } from "./_shared/usage.ts";
@@ -23,20 +24,16 @@ export function viewCmd(inputArg: string, qname: string, mode: ViewMode): void {
     return;
   }
   const store = load(path);
-  if (mode === "hash") {
-    if (!store.byQName.has(qname)) {
-      console.error(`Definition "${qname}" not found`);
-      process.exit(1);
-    }
-    console.log(viewHash(store, qname));
-    return;
-  }
-  const out = mode === "with-deps" ? viewWithDeps(store, qname) : viewDef(store, qname);
-  if (out === null) {
+  if (findEntry(store, qname) === undefined) {
     console.error(`Definition "${qname}" not found`);
     process.exit(1);
   }
-  console.log(out);
+  const show = { hash: viewHash, "with-deps": viewWithDeps, text: viewDef }[mode];
+  console.log(show(store, qname));
+  // Beside the text and not in it, which is the definition's own.
+  for (const d of viewedErrors(store, qname, mode === "with-deps")) {
+    console.error(formatDiagnostic(d));
+  }
 }
 
 export function registerView(program: Command): string {

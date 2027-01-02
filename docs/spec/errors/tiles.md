@@ -11,7 +11,7 @@ tile Header = heading("Shop")
 tile Home   = page(Haeder)
 ```
 
-**Fix**: Correct the spelling, or define the `tile`. An [element](../stdlib/elements.md) such as `button` cannot be the target of a route or a test; put it in a `tile`.
+**Fix**: Correct the spelling, or define the `tile`. Some elements have [another name than in HTML](../tools/fix.md#other-names): a checkbox is `check`, and a `div` is `box`. An [element](../stdlib/elements.md) such as `button` cannot be the target of a route or a test; put it in a `tile`.
 
 ## E0005 `tile-cycle` {#e0005}
 

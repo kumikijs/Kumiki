@@ -219,11 +219,21 @@ describe("Decoder.Json(T) carries T's check to the handler", () => {
 });
 
 describe("Decoder.Json(T) resolves T as a type", () => {
+  const NEAREST: Record<string, string> = {
+    NoteIdd: "NoteId",
+    Notte: "Note",
+    Txt: "Text",
+    Lst: "List",
+  };
   /** One E0117 for `name`, at the one place `src` writes it. */
   const undefinedAt = (src: string, name: string) => {
     expect(src.indexOf(name), `"${name}" is written once`).toBe(src.lastIndexOf(name));
     return [
-      { code: "E0117", message: `Reference to undefined type "${name}"`, ...posOf(src, name) },
+      {
+        code: "E0117",
+        message: `Reference to undefined type "${name}" — did you mean "${NEAREST[name]}"?`,
+        ...posOf(src, name),
+      },
     ];
   };
 
@@ -301,7 +311,7 @@ describe("Decoder.Json(T) resolves T as a type", () => {
 
   it("refuses the build rather than lowering the decoder without the name's check", () => {
     expect(builtSummariesOf(program("Decoder.Json(Map(NoteIdd, Note))"))).toEqual([
-      'E0117 Reference to undefined type "NoteIdd"',
+      'E0117 Reference to undefined type "NoteIdd" — did you mean "NoteId"?',
     ]);
   });
 });
@@ -373,7 +383,11 @@ describe("Decoder.Json(T) and a tuple, which is a value", () => {
     const src = program("Decoder.Json(((Notte, Int), Text))");
     expect(locatedOf(src)).toEqual([
       tupleAt(src, "((Notte, Int), Text)", "Tuple(Tuple(Notte, Int), Text)"),
-      { code: "E0117", message: 'Reference to undefined type "Notte"', ...posOf(src, "Notte") },
+      {
+        code: "E0117",
+        message: 'Reference to undefined type "Notte" — did you mean "Note"?',
+        ...posOf(src, "Notte"),
+      },
     ]);
   });
 
@@ -404,7 +418,11 @@ describe("Decoder.Json(T) and a tuple, which is a value", () => {
     const src = program("Decoder.Json((Notte, Int))");
     expect(locatedOf(src)).toEqual([
       tupleAt(src, "(Notte, Int)", "Tuple(Notte, Int)"),
-      { code: "E0117", message: 'Reference to undefined type "Notte"', ...posOf(src, "Notte") },
+      {
+        code: "E0117",
+        message: 'Reference to undefined type "Notte" — did you mean "Note"?',
+        ...posOf(src, "Notte"),
+      },
     ]);
   });
 
@@ -412,7 +430,11 @@ describe("Decoder.Json(T) and a tuple, which is a value", () => {
     expect(locatedOf(program("Decoder.Json((Note, 1))"))).toEqual([]);
     const src = program("Decoder.Json((Notte, 1))");
     expect(locatedOf(src)).toEqual([
-      { code: "E0117", message: 'Reference to undefined type "Notte"', ...posOf(src, "Notte") },
+      {
+        code: "E0117",
+        message: 'Reference to undefined type "Notte" — did you mean "Note"?',
+        ...posOf(src, "Notte"),
+      },
     ]);
   });
 

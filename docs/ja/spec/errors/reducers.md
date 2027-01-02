@@ -83,7 +83,7 @@ tile SaveBtn = button(text="Save")
 reducer save on=ui.click(SaveButton) do= saved := true
 ```
 
-**直し方**: プログラムで定義した `tile` の名前を書きます。
+**直し方**: プログラムで定義した `tile` の名前を書きます。その中の要素 1 つを指すときは、[`Toolbar#save`](../language/reducers.md#selectors) のように `#` の後に `id` を書きます。
 
 ## E0212 `selector-id-mismatch` {#e0212}
 
@@ -169,3 +169,21 @@ reducer cut on=ui.click(CutBtn) do= title.length := 3
 ```
 
 **直し方**: [代入できる場所](../language/reducers.md#assignment)を左辺に書き、新しい値を右辺で計算します。この例では `title := title.slice(0, 3)` です。`Set` なら `tags := tags.add("new")` と書きます。
+
+## W0239 `misleading-layout` {#w0239}
+
+文が、上の `if`、`for`、`match` と同じ桁か、それより左から始まっているのに、その一部になっています。上の本体に `{ }` がなく、後ろの行の文まで本体に入るためです。外側の `if` に合わせて書いた `else` も、同じように内側の `if` のものになります。
+
+```kumiki invalid W0239
+slot count : Int  = 5
+slot saved : Bool = false
+
+tile SaveBtn = button(text="Save")
+
+reducer save
+    on=ui.click(SaveBtn)
+    do= if count > 100 then count := 0
+        saved := true
+```
+
+**直し方**: 本体を [`{ }`](../language/reducers.md#statements) で囲みます。[`kumiki fix app.kumiki W0239`](../tools/fix.md#codes) が書き込みます。本体に入れたままにするときは、`if` より深く字下げします。

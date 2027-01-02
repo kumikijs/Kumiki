@@ -1,0 +1,25 @@
+# A block in braces is a statement: the whole of a `do=`, after another statement, in another block.
+slot total : Int = 0
+slot label : Text = "none"
+
+reducer addAll on=ui.click(AddAll) do= {
+  total := 6
+  label := "all"
+}
+
+reducer addOne on=ui.click(AddOne) do=
+  let step = 1
+  {
+    let step = 10
+    { label := "by " + step.show }
+  }
+  total := total + step
+
+tile AddAll = button(text="add all", id="all")
+tile AddOne = button(text="add one", id="one")
+tile Home = page(AddAll, AddOne, text(total.show + " " + label))
+
+app A
+    caps   = []
+    routes = {"/" -> Home, "/404" -> Home}
+    init   = []

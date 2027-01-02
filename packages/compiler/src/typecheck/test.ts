@@ -11,6 +11,7 @@ import {
 } from "../ast.ts";
 import { BUILTIN_TILES } from "../builtins.ts";
 import { forAllGenerator, noGeneratorMessage } from "../for-all-generator.ts";
+import { listing } from "../listing.ts";
 import { FILE_FIELDS } from "../stdlib-types.ts";
 import {
   bareNameAt,
@@ -59,6 +60,7 @@ import { checkRouteSeed, isTestSlot } from "./slot.ts";
 import { checkEventTrigger, eventEffectError } from "./test-event-trigger.ts";
 import { checkTileExpr } from "./tile.ts";
 import { reachesBrokenDefinition, resolveType } from "./types.ts";
+import { undefinedTile } from "./undefined-name.ts";
 
 type Wildcard = Expr & { kind: "Wildcard" };
 
@@ -287,15 +289,12 @@ export function checkTest(t: TestDef, sym: SymbolTable, errors: KumikiError[]): 
     return;
   }
   const tileTarget = t.target ?? "";
-  if (!sym.tiles.has(tileTarget)) {
-    errors.push({
-      code: "E0105",
-      kind: "undef-tile",
-      message: BUILTIN_TILES.has(tileTarget)
-        ? `Tile-test target "${tileTarget}" is a built-in tile — a tile-test can only name a tile the program defines`
-        : `Reference to undefined tile "${t.target}"`,
-      pos: t.targetPos ?? t.pos,
-    });
+  const targetPos = t.targetPos ?? t.pos;
+  if (BUILTIN_TILES.has(tileTarget) && !sym.tiles.has(tileTarget)) {
+    const message = `Tile-test target "${tileTarget}" is a built-in tile — a tile-test can only name a tile the program defines`;
+    errors.push(undefinedTile(tileTarget, targetPos, sym, "defined", message));
+  } else if (!sym.tiles.has(tileTarget)) {
+    errors.push(undefinedTile(tileTarget, targetPos, sym));
   }
   checkTileTestInput(t, sym, errors);
   checkTileExpr(
@@ -634,7 +633,7 @@ function checkTestSlotMap(
 
 function checkTestEvent(event: Expr, sym: SymbolTable, errors: KumikiError[], ctx: Ctx): void {
   const { tile, effect, payload } = eventParts(event);
-  if (tile && !sym.tiles.has(tile.name)) checkEventTile(tile, errors);
+  if (tile && !sym.tiles.has(tile.name)) checkEventTile(tile, sym, errors);
   const unresolved = effect && eventEffectError(effect, sym);
   if (unresolved) errors.push(unresolved);
   for (const f of payload) checkExpr(f.value, sym, errors, ctx);
@@ -651,17 +650,16 @@ function checkTestEvent(event: Expr, sym: SymbolTable, errors: KumikiError[], ct
  * A tile the program does not define. A ui event's `target` may name a built-in tile, but a tile
  * event names a tile as its trigger does, and `on=tile.mount(text)` is refused.
  */
-function checkEventTile(tile: EventTile, errors: KumikiError[]): void {
+function checkEventTile(tile: EventTile, sym: SymbolTable, errors: KumikiError[]): void {
   const builtin = BUILTIN_TILES.has(tile.name);
   if (builtin && tile.event === undefined) return;
-  errors.push({
-    code: "E0105",
-    kind: "undef-tile",
-    message: builtin
-      ? `${tile.event}(…) names "${tile.name}", a built-in tile — a tile lifecycle event can only name a tile the program defines`
-      : `Reference to undefined tile "${tile.name}"`,
-    pos: tile.pos,
-  });
+  if (!builtin) {
+    const of = tile.event === undefined ? "any" : "defined";
+    errors.push(undefinedTile(tile.name, tile.pos, sym, of));
+    return;
+  }
+  const message = `${tile.event}(…) names "${tile.name}", a built-in tile — a tile lifecycle event can only name a tile the program defines`;
+  errors.push(undefinedTile(tile.name, tile.pos, sym, "defined", message));
 }
 
 /**
@@ -957,8 +955,14 @@ function noEventFieldMessage(name: string, records: RecordReader[]): string {
   if (records.length === 1 && only) {
     return `Reducer "${only.read.reducer}" reads $event as a ${typeToString(only.read.type)}, which has no ${tail}`;
   }
-  const reducers = spoken(records.map((r) => `"${r.read.reducer}"`));
-  const types = spoken(records.map((r) => `a ${typeToString(r.read.type)}`));
+  const reducers = listing(
+    records.map((r) => `"${r.read.reducer}"`),
+    "and",
+  );
+  const types = listing(
+    records.map((r) => `a ${typeToString(r.read.type)}`),
+    "and",
+  );
   const none = records.length === 2 ? "neither" : "none of them";
   return `Reducers ${reducers} read $event as ${types}, and ${none} has a ${tail}`;
 }
@@ -985,12 +989,10 @@ function noResultFieldMessage(
   ].map((f) => `"${f}"`);
   const reducers = [...records.map((r) => r.read.reducer), ...outcomes.map((o) => o.reducer)];
   const none = reducers.length === 2 ? "neither" : "none of them";
-  return `Reducers ${spoken(reducers.map((r) => `"${r}"`))} read given.event, and ${none} has a field "${name}" (${fields.join(" / ")})`;
-}
-
-/** `a`, `a and b`, `a, b and c`. */
-function spoken(items: string[]): string {
-  return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+  return `Reducers ${listing(
+    reducers.map((r) => `"${r}"`),
+    "and",
+  )} read given.event, and ${none} has a field "${name}" (${fields.join(" / ")})`;
 }
 
 /** `[persist(x), other]` — the effects a reducer-test expects to have been emitted. */

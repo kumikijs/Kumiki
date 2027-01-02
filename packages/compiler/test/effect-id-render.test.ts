@@ -113,7 +113,7 @@ describe("show", () => {
     const body = tile("text(Itn.show(handle))");
     expect(diagnostics(body)).toEqual([
       rendered(body, "handle", ".show"),
-      at(body, "Itn", "E0117", 'Reference to undefined type "Itn"'),
+      at(body, "Itn", "E0117", 'Reference to undefined type "Itn" — did you mean "Int"?'),
     ]);
   });
 

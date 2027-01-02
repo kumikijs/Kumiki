@@ -96,6 +96,19 @@ app A
     expect(applyFixPlan(file, "E0301")).toMatchObject({ applied: 0, remaining: [] });
   });
 
+  it("after the comma the last cap has, with one of its own", () => {
+    const { after, program } = fixApply(`${SAVES}
+app A
+    caps   = [
+        nav.push,
+    ]
+    routes = {"/" -> App, "/404" -> App}
+    init   = []
+`);
+    expect(appOf(program).caps).toEqual(["nav.push", "storage.write"]);
+    expect(after).toContain("        nav.push, storage.write,\n    ]");
+  });
+
   it("ahead of a comment after the last cap, which stays a comment", () => {
     const { code, after, program } = fixApply(`${SAVES}
 app A

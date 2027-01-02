@@ -1,5 +1,5 @@
-import { assertNever, type Expr, type Lvalue, type Statement } from "../ast.ts";
-import { walkExpr } from "../typecheck/expr-walk.ts";
+import type { Expr, Lvalue, Statement } from "../ast.ts";
+import { eachStatement, walkExpr } from "../typecheck/expr-walk.ts";
 import { patternBinds } from "../typecheck/nested-scopes.ts";
 import { lvalueRootName, lvalueSteps } from "./lvalue.ts";
 import type { PathStep } from "./path-segment.ts";
@@ -67,31 +67,4 @@ function slotsReadBy(body: readonly Statement[]): (e: Expr) => ReadonlySet<strin
     read(e);
     return names;
   };
-}
-
-function eachStatement(body: readonly Statement[], visit: (s: Statement) => void): void {
-  for (const s of body) {
-    visit(s);
-    switch (s.kind) {
-      case "ForStmt":
-        eachStatement(s.body, visit);
-        break;
-      case "IfStmt":
-        eachStatement(s.consequent, visit);
-        eachStatement(s.alternate, visit);
-        break;
-      case "MatchStmt":
-        for (const arm of s.arms) eachStatement(arm.body, visit);
-        break;
-      case "SlotAssign":
-      case "LetStmt":
-      case "Emit":
-      case "StopTimer":
-      case "PanicStmt":
-      case "NoopStmt":
-        break;
-      default:
-        assertNever(s);
-    }
-  }
 }

@@ -1,16 +1,16 @@
 import { assignable, typeToString } from "../assignable.ts";
-import type { AppDef, Pos, ReducerDef, Statement, TypeExpr } from "../ast.ts";
+import type { AppDef, Expr, Pos, ReducerDef, Statement, TypeExpr } from "../ast.ts";
 import {
-  type CapabilityLookup,
+  declaresNoInput,
   failsWithHttpError,
   type RegisteredCapabilities,
-  registeredNames,
-  STANDARD_CAPABILITIES,
 } from "../capabilities.ts";
+import { didYouMean } from "../other-names.ts";
 import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
 import { refType, TEXT_MAP } from "../stdlib-types.ts";
 import { MAX_TIMER_MS } from "../timer-limit.ts";
-import { checkAgainst, checkEmitTarget, type LiteralDomain } from "./against.ts";
+import { checkAgainst, checkEmitTarget, effectInput, type LiteralDomain } from "./against.ts";
+import { checkAppCapabilities } from "./capabilities.ts";
 import { type Ctx, type KumikiError, pureScope, type SymbolTable } from "./context.ts";
 import { effectBindTypes } from "./effect.ts";
 import { checkEffectArgs, checkExpr, fits, pushMismatch } from "./expr.ts";
@@ -27,6 +27,7 @@ import {
   routeReachedThroughCalls,
 } from "./route-chain.ts";
 import { checkRedirects, checkRouteTargetArity } from "./tile.ts";
+import { undefinedTile } from "./undefined-name.ts";
 
 export function checkApp(
   app: AppDef,
@@ -35,16 +36,12 @@ export function checkApp(
   registered: RegisteredCapabilities,
   routeChain: RouteChainResolver,
 ): void {
-  checkCapabilities(app, registered, errors);
+  checkAppCapabilities(app, sym, registered, errors);
   for (const r of app.routes) {
     if (r.tile.startsWith(">>")) continue; // redirect
     if (!sym.tiles.has(r.tile)) {
-      errors.push({
-        code: "E0105",
-        kind: "undef-tile",
-        message: `Route "${r.path}" targets undefined tile "${r.tile}"`,
-        pos: r.tilePos ?? app.pos,
-      });
+      const message = `Route "${r.path}" targets undefined tile "${r.tile}"`;
+      errors.push(undefinedTile(r.tile, r.tilePos ?? app.pos, sym, "defined", message));
     }
     checkRouteTargetArity(r, `Route "${r.path}"`, sym, errors);
   }
@@ -92,12 +89,7 @@ export function checkApp(
   };
   for (const e of app.init) {
     if (e.kind !== "Call") {
-      errors.push({
-        code: "E0104",
-        kind: "init-not-effect-call",
-        message: "app.init entries must be effect calls",
-        pos: e.pos,
-      });
+      errors.push(notAnEffectCall(e, sym));
       continue;
     }
     checkEmitTarget(e.callee, e.args, sym, errors, initCtx, e.pos);
@@ -115,6 +107,27 @@ export function checkApp(
   }
   checkAppHttp(app, sym, errors);
   checkAppTheme(app, sym, errors);
+}
+
+/** E0104 for an entry of `app.init` that calls no effect, or names one without its call. */
+function notAnEffectCall(entry: Expr, sym: SymbolTable): KumikiError {
+  const error = {
+    code: "E0104",
+    kind: "init-not-effect-call",
+    message: "app.init entries must be effect calls",
+    pos: entry.pos,
+  };
+  const bare = entry.kind === "Ref" || (entry.kind === "Variant" && entry.payload.length === 0);
+  const input = bare ? effectInput(entry.name, sym) : undefined;
+  if (!bare || input === undefined) return error;
+  const noInput = declaresNoInput(input.inType, sym);
+  const call = noInput ? `${entry.name}()` : `${entry.name}(…)`;
+  const meant = noInput ? { names: [call] } : { names: [], write: call };
+  return {
+    ...error,
+    message: error.message + didYouMean(meant),
+    ...(noInput ? { didYouMean: [call] } : {}),
+  };
 }
 
 function checkAppHttp(app: AppDef, sym: SymbolTable, errors: KumikiError[]): void {
@@ -276,43 +289,4 @@ function checkAppTheme(app: AppDef, sym: SymbolTable, errors: KumikiError[]): vo
     message: `Reference to undefined theme "${theme.name}"`,
     pos: theme.pos,
   });
-}
-
-function checkCapabilities(
-  app: AppDef,
-  registered: RegisteredCapabilities,
-  errors: KumikiError[],
-): void {
-  const lookup = "searched" in registered ? registered : undefined;
-  const names = registeredNames(registered);
-  const custom = app.caps.filter((cap) => !STANDARD_CAPABILITIES.has(cap));
-  for (const cap of custom) {
-    if (names.has(cap)) continue;
-    errors.push({
-      code: "E0302",
-      kind: "unknown-capability",
-      message:
-        `Unknown capability "${cap}" in app.caps — use a standard capability or register it in kumiki.caps.json` +
-        (lookup === undefined ? "" : ` (${describeSearch(lookup)})`),
-      pos: app.pos,
-    });
-  }
-  const accepted = [...new Set(app.caps)].filter((cap) => names.has(cap));
-  if (lookup?.manifestPath && lookup.outsideProject && accepted.length > 0) {
-    errors.push({
-      code: "W0225",
-      kind: "manifest-outside-project",
-      message:
-        `app.caps takes ${accepted.map((cap) => `"${cap}"`).join(", ")} from ${lookup.manifestPath}, which belongs to no project: ` +
-        "there is no package.json beside it or above it — add one beside it if the manifest is this program's, or write the program's own manifest beside the .kumiki file",
-      pos: app.pos,
-      severity: "warning",
-    });
-  }
-}
-
-function describeSearch(lookup: CapabilityLookup): string {
-  return lookup.manifestPath === null
-    ? `no kumiki.caps.json found; searched: ${lookup.searched.join(", ")}`
-    : `registered capabilities come from ${lookup.manifestPath}`;
 }

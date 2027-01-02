@@ -1,6 +1,17 @@
-import type { EventPattern, Expr, Lvalue, NamedRef, Pos, Statement, Token } from "../ast.ts";
+import type {
+  EventPattern,
+  Expr,
+  Lvalue,
+  NamedRef,
+  Pos,
+  Statement,
+  StatementPart,
+  Token,
+} from "../ast.ts";
 import { HEAD_EVENTS, isOneOf, ROUTE_EVENTS, TILE_EVENTS, UI_EVENTS } from "../event-names.ts";
+import { opensDefinition } from "../mistakes.ts";
 import { ExpressionParser } from "./expressions.ts";
+import { StatementLayout } from "./statement-layout.ts";
 import { ParseError } from "./token-stream.ts";
 
 type NameToken = Extract<Token, { kind: "ident" | "kw" }>;
@@ -17,8 +28,11 @@ const EVENT_TYPE_FORMS =
   'or `route.<event>("<pattern>")`';
 
 export class StatementParser extends ExpressionParser {
+  protected readonly layout = new StatementLayout(this.tokens);
+
   protected statementLookahead(): boolean {
     if (
+      this.matchOp("{") ||
       this.matchKw("let") ||
       this.matchKw("emit") ||
       this.matchKw("for") ||
@@ -58,7 +72,7 @@ export class StatementParser extends ExpressionParser {
         this.eat("op", "=");
         name = this.eat("ident").value;
       }
-      this.eat("op", ")");
+      this.eatClose(")");
       return name === undefined
         ? { kind: "TimerEvent", intervalMs, pos: t.pos }
         : { kind: "TimerEvent", intervalMs, name, pos: t.pos };
@@ -107,14 +121,7 @@ export class StatementParser extends ExpressionParser {
       if (sub === "ok" || sub === "err") {
         this.eat("op", "(");
         const binds: NamedRef[] = [];
-        if (!this.matchOp(")")) {
-          binds.push(this.readBind());
-          while (this.matchOp(",")) {
-            this.next();
-            binds.push(this.readBind());
-          }
-        }
-        this.eat("op", ")");
+        this.eatItems(")", () => binds.push(this.readBind()));
         return {
           kind: "EffectEvent",
           effect: name,
@@ -125,9 +132,10 @@ export class StatementParser extends ExpressionParser {
           pos: t.pos,
         };
       }
-      throw new ParseError(`Unsupported event pattern "${name}.${sub}"`, t.pos);
+      const form = isOneOf(UI_EVENTS, sub) ? `: write \`ui.${sub}(${name})\`` : "";
+      throw new ParseError(`There is no event "${name}.${sub}"${form}`, t.pos);
     }
-    throw new ParseError("Expected event pattern", t.pos);
+    this.refuse("an event, as in `ui.click(Btn)`");
   }
 
   /**
@@ -207,17 +215,44 @@ export class StatementParser extends ExpressionParser {
     return { name: tok.value, pos: tok.pos };
   }
 
+  /**
+   * The statements from here to the end of the body they are in. A `;` may follow the last one, as
+   * a `,` may the last item of a list.
+   */
+  protected parseStatements(): Statement[] {
+    const out: Statement[] = [this.parseStatement()];
+    while (this.matchOp(";") || this.statementLookahead()) {
+      const after = this.i;
+      if (this.matchOp(";")) this.next();
+      if (this.endsBody()) break;
+      this.layout.statementAt(this.i, after);
+      out.push(this.parseStatement());
+    }
+    return out;
+  }
+
+  /** Whether the body being read ends here: what comes is its enclosing statement's, or no statement's. */
+  protected endsBody(): boolean {
+    const ends = ["}", "|"].some((op) => this.matchOp(op)) || this.matchKw("else");
+    return ends || this.matchT("eof") || opensDefinition(this.tokens, this.i);
+  }
+
   protected parseStatement(): Statement {
     return this.descend(() => this.parseStatementNested());
   }
 
   protected parseStatementNested(): Statement {
+    const at = this.i;
+    if (this.matchOp("{")) {
+      const { pos } = this.peek();
+      return { kind: "BlockStmt", body: this.parseBlock(), pos };
+    }
     if (this.matchKw("for")) {
       const start = this.next();
       const bindTok = this.eat("ident");
       this.eat("kw", "in");
       const iter = this.parseExpr();
-      const body = this.parseStatementBody();
+      const body = this.parseStatementBody("for", at);
       return {
         kind: "ForStmt",
         bind: bindTok.value,
@@ -231,16 +266,17 @@ export class StatementParser extends ExpressionParser {
       const start = this.next();
       const cond = this.parseExpr();
       this.eat("kw", "then");
-      const thenBody = this.parseStatementBody();
+      const thenBody = this.parseStatementBody("consequent", at);
       let elseBody: Statement[] = [];
       if (this.matchKw("else")) {
+        this.layout.elseAt(this.i, at);
         this.next();
-        elseBody = this.parseStatementBody();
+        elseBody = this.parseStatementBody("alternate", at);
       }
       return { kind: "IfStmt", cond, consequent: thenBody, alternate: elseBody, pos: start.pos };
     }
     if (this.matchKw("match")) {
-      return this.parseMatch("MatchStmt", () => this.parseStatementBody());
+      return this.parseMatch("MatchStmt", () => this.parseStatementBody("match", at));
     }
     if (this.matchOp("(") && this.matchTAt(1, "op", ")")) {
       const tok = this.next();
@@ -260,14 +296,7 @@ export class StatementParser extends ExpressionParser {
       const effect = effectTok.value;
       this.eat("op", "(");
       const args: Expr[] = [];
-      if (!this.matchOp(")")) {
-        args.push(this.parseExpr());
-        while (this.matchOp(",")) {
-          this.next();
-          args.push(this.parseExpr());
-        }
-      }
-      this.eat("op", ")");
+      this.eatItems(")", () => args.push(this.parseExpr()));
       return { kind: "Emit", effect, args, effectPos: effectTok.pos, pos: start.pos };
     }
     // `stop-timer(N)` — clear a named timer. `stop-timer` lexes as one ident.
@@ -292,34 +321,22 @@ export class StatementParser extends ExpressionParser {
     return { kind: "SlotAssign", lvalue, rhs, pos: cur.pos };
   }
 
-  protected parseStatementBody(): Statement[] {
-    if (this.matchOp("{")) {
-      this.next();
-      const out: Statement[] = [];
-      if (!this.matchOp("}")) {
-        out.push(this.parseStatement());
-        while (this.matchOp(";") || (this.statementLookahead() && !this.matchOp("}"))) {
-          if (this.matchOp(";")) this.next();
-          if (this.matchOp("}")) break;
-          out.push(this.parseStatement());
-        }
-      }
-      this.eat("op", "}");
-      return out;
-    }
-    const out: Statement[] = [this.parseStatement()];
-    while (this.matchOp(";") || this.statementLookahead()) {
-      if (this.matchOp(";")) this.next();
-      // Stop at branch terminators that belong to the enclosing if / match / block.
-      if (this.matchKw("else") || this.matchOp("}") || this.matchOp("|")) break;
-      out.push(this.parseStatement());
-    }
+  private parseBlock(): Statement[] {
+    this.eat("op", "{");
+    const out = this.matchOp("}") ? [] : this.layout.inBraces(() => this.parseStatements());
+    this.eat("op", "}");
     return out;
+  }
+
+  /** The body `part` names of the statement whose first token is at the index `of`. */
+  private parseStatementBody(part: StatementPart["name"], of: number): Statement[] {
+    if (this.matchOp("{")) return this.parseBlock();
+    return this.layout.inBody(part, of, this.i, () => this.parseStatements());
   }
 
   protected parseLvalue(): Lvalue {
     const chain = this.startChain();
-    const tok = this.eat("ident");
+    const tok = this.eatNameOf("a statement");
     let lv: Lvalue = { kind: "LSlot", name: tok.value, pos: tok.pos };
     while (true) {
       if (this.matchOp(".")) {

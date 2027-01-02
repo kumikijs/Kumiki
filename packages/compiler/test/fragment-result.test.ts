@@ -336,7 +336,10 @@ describe("a member chained after one is checked", () => {
   });
 
   it.each([
-    ["xs.map($1.show).size", 'Type "List" has no member ".size" — it is a member of Map / Set'],
+    [
+      "xs.map($1.show).size",
+      'Type "List" has no member ".size" — it is a member of Map / Set; did you mean ".length"?',
+    ],
     ["o.map($1).length", 'Type "Option" has no member ".length" — it is a member of List / Text'],
     [
       "xs.fold(0, $1 + $2).length",

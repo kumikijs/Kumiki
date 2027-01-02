@@ -108,6 +108,9 @@ export function slotsFilledInLoops(
       case "MatchStmt":
         for (const arm of s.arms) slotsFilledInLoops(arm.body, inLoop, filled);
         break;
+      case "BlockStmt":
+        slotsFilledInLoops(s.body, inLoop, filled);
+        break;
       case "LetStmt":
       case "Emit":
       case "StopTimer":

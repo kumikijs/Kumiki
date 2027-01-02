@@ -265,6 +265,26 @@ tile D = editable() {bind: s}
 `,
     },
     {
+      repair: "keeps one comma after the last argument it leaves (E0129)",
+      source: `tile A = label("Y", text="X",)
+tile B = link(
+  "Y",
+  to="/x",
+  text="X",
+)
+tile C = label(text="X", "Y",)
+tile App = column(A, B, C)
+${APP_A}`,
+      applied: 3,
+      fixed: `tile A = label("Y",)
+tile B = link(
+  "Y",
+  to="/x",
+)
+tile C = label("Y",)
+`,
+    },
+    {
       repair: "removes every argument bind= replaces in one call (E0129)",
       source: `slot s : Text = "A"
 tile App = column(editable("a", "b", bind=s, text="c"))
@@ -977,7 +997,6 @@ describe("planFixesExplained: skip-reason classification", () => {
       "E0116",
       'Call to undefined function "nwo"',
     ],
-    ["e0117-quoted-name-extract-failed", LONE_TILE, "E0117", "some undefined type"],
     [
       "e0117-no-close-type",
       'type Filter = All | Done\ntile App = heading("hi")\n',
@@ -1031,11 +1050,11 @@ describe("planFixesExplained: skip-reason classification", () => {
 
   it("self-match does not eclipse a close alternative candidate", () => {
     const { patches } = planFixesExplained(
-      storeOf('tile App = heading("hi")\ntile Apps = label("hi")\n'),
-      [{ ...synth("E0105", 'Reference to undefined tile "App"'), pos: { line: 1, col: 6 } }],
+      storeOf("reducer go on=app.start do= ()\nreducer goo on=app.start do= ()\n"),
+      [{ ...synth("E0102", 'Reference to undefined reducer "go"'), pos: { line: 1, col: 9 } }],
     );
     expect(patches).toHaveLength(1);
-    expect(patches[0]?.description).toContain('replace "App" with "Apps"');
+    expect(patches[0]?.description).toContain('replace "go" with "goo"');
   });
 
   describe("close-names-tied: two names equally close, so nothing is written", () => {
@@ -1062,12 +1081,6 @@ describe("planFixesExplained: skip-reason classification", () => {
         tied: ["countA", "countB"],
       },
       {
-        code: "E0105",
-        defs: (a, b) => [`tile ${a} = heading("a")`, `tile ${b} = heading("b")`],
-        message: 'Reference to undefined tile "Card"',
-        tied: ["CardA", "CardB"],
-      },
-      {
         code: "E0107",
         defs: (a, b) => [
           `motion ${a} = {keyframes: {from: {opacity: 0}, to: {opacity: 1}}}`,
@@ -1075,12 +1088,6 @@ describe("planFixesExplained: skip-reason classification", () => {
         ],
         message: 'Reference to undefined motion "fade"',
         tied: ["fadeA", "fadeB"],
-      },
-      {
-        code: "E0211",
-        defs: (a, b) => [`tile ${a} = heading("a")`, `tile ${b} = heading("b")`],
-        message: 'Reducer "bump" selects undefined tile "Card"',
-        tied: ["CardA", "CardB"],
       },
       {
         code: "E0106",
@@ -1096,12 +1103,6 @@ describe("planFixesExplained: skip-reason classification", () => {
         defs: (a, b) => [`fn ${a}(x: Int) -> Int = x`, `fn ${b}(x: Int) -> Int = x`],
         message: 'Call to undefined function "score"',
         tied: ["scoreA", "scoreB"],
-      },
-      {
-        code: "E0117",
-        defs: (a, b) => [`type ${a} = Int`, `type ${b} = Int`],
-        message: 'Reference to undefined type "Shape"',
-        tied: ["ShapeA", "ShapeB"],
       },
       {
         code: "E0104",
@@ -1147,6 +1148,34 @@ describe("planFixesExplained: skip-reason classification", () => {
       expect(skipped).toEqual([
         { code, reason: "close-names-tied", message, diagnostic, candidates: tied },
       ]);
+    });
+
+    // These are written by what the diagnostic suggests, so the program is checked for it.
+    it.each([
+      ["E0105", "Pane", (n: string) => `tile ${n} = heading("a")`, 'column(text("a"), Pane)'],
+      ["E0105", "Pane", (n: string) => `tile ${n} = heading("a")`, "column(Pane())"],
+      [
+        "E0211",
+        "Pane",
+        (n: string) => `tile ${n} = heading("a")`,
+        'text("a")\nreducer go on=ui.click(Pane) do= ()',
+      ],
+      ["E0117", "Shape", (n: string) => `type ${n} = Int`, 'text("a")\nslot s : Shape = 1'],
+      ["E0108", "nam", (n: string) => `type T${n} = {namA: Text, namB: Text}`, "text(user.nam)"],
+      ["E0801", "toInt", () => "", "text(user.namA.toNumber().show)"],
+    ])("%s: a tie in what it suggests for %s", (code, name, declare, app) => {
+      const own = (order: string[]) =>
+        `slot user : {namA: Text, namB: Text} = {namA: "", namB: ""}\n${order.map(declare).join("\n")}\ntile App = ${app}\n${APP_A}`;
+      const names = code === "E0801" ? ["parse-float", "parse-int"] : [`${name}A`, `${name}B`];
+      for (const order of [names, [...names].reverse()]) {
+        const store = storeOf(own(order));
+        const errors = check(store.program).filter((e) => e.severity !== "warning");
+        const { patches, skipped } = planFixesExplained(store, errors);
+        expect(patches).toEqual([]);
+        expect(skipped.map((s) => [s.code, s.reason, [...(s.candidates ?? [])].sort()])).toEqual([
+          [code, "close-names-tied", names],
+        ]);
+      }
     });
 
     it.each([
@@ -1438,19 +1467,19 @@ describe("applyFixPlan: regression gate", () => {
     expect(readFileSync(file, "utf8")).not.toBe(before);
   });
 
-  it("swap E0301 → E0302 (typo cap): blocked, file byte-identical", () => {
-    const file = seed(`effect logHello cap=lgo
+  it("corrects a misspelt capability, which app.caps then lacks by its right name", () => {
+    const file = seed(`effect logHello cap=log.wirte
                 in=Text
                 out=Unit
 
 reducer greet on=app.start do= emit logHello("hi")
 tile App = heading("hi")
 ${APP_A}`);
-    const before = readFileSync(file, "utf8");
-    const result = applyFixPlan(file, "E0301");
-    expect(result.regressionBlocked).toBe(true);
-    expect(result.applied).toBe(0);
-    expect(readFileSync(file, "utf8")).toBe(before);
+    const codes = () => applyFixPlan(file, undefined).remaining.map((e) => e.code);
+    expect(codes()).toEqual(["E0301"]);
+    expect(readFileSync(file, "utf8")).toContain("cap=log.write\n");
+    expect(codes()).toEqual([]);
+    expect(readFileSync(file, "utf8")).toContain("caps   = [log.write]");
   });
 
   it("leaves a positional nothing binds as written, rather than renaming it to a slot (E0103)", () => {

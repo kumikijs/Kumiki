@@ -69,7 +69,7 @@ describe("the declarations of docs/spec/http", () => {
     const src = withApp(
       `effect e cap=custom.thing in={${field}} out=Result(Unit, Text)\ntile App = text("x")`,
     );
-    expect(codesOf(src)).toEqual(["E0210"]);
+    expect(codesOf(src, { capabilities: ["custom.thing"] })).toEqual(["E0210"]);
   });
 });
 

@@ -1,0 +1,31 @@
+{
+  "steps": [
+    {
+      "label": "runs every statement of the block that is the whole body",
+      "do": {
+        "click": "#all"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "total": 6,
+          "label": "all"
+        }
+      }
+    },
+    {
+      "label": "keeps the block's let apart from the one around it",
+      "do": {
+        "click": "#one"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "total": 7,
+          "label": "by 10"
+        },
+        "domIncludes": ["7 by 10"]
+      }
+    }
+  ]
+}

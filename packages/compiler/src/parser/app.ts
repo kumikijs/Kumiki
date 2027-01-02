@@ -13,11 +13,13 @@ import type {
 import { TileParser } from "./tiles.ts";
 import { ParseError } from "./token-stream.ts";
 
+const APP_CLAUSES = ["caps", "routes", "init", "theme", "http", "indexed-db", "meta", "analytics"];
+
 export class AppParser extends TileParser {
   protected parseApp(): AppDef {
     const start = this.eat("kw", "app");
     const name = this.eat("ident").value;
-    let caps: string[] = [];
+    let caps: NamedRef[] = [];
     let routes: { path: string; tile: string; tilePos?: Pos; pathPos: Pos }[] = [];
     let init: Expr[] = [];
     let theme: NamedRef | undefined;
@@ -47,11 +49,20 @@ export class AppParser extends TileParser {
       else if (k === "meta") meta = this.parseAppMeta(ident.pos, configSources);
       else if (k === "analytics") analytics = this.parseAppAnalytics(ident.pos, configSources);
       else {
-        throw new ParseError(`Unknown app field "${k}"`, ident.pos);
+        const clauses = APP_CLAUSES.map((c) => `\`${c}=\``).join(", ");
+        throw new ParseError(`An \`app\` has no \`${k}=\` (its clauses are ${clauses})`, ident.pos);
       }
     }
 
-    const def: AppDef = { kind: "AppDef", name, caps, routes, init, pos: start.pos };
+    const def: AppDef = {
+      kind: "AppDef",
+      name,
+      caps: caps.map((cap) => cap.name),
+      capsPos: caps.map((cap) => cap.pos),
+      routes,
+      init,
+      pos: start.pos,
+    };
     if (duplicateClauses.length > 0) def.duplicateClauses = duplicateClauses;
     if (configSources.length > 0) def.configSources = configSources;
     if (theme) def.theme = theme;
@@ -266,17 +277,13 @@ export class AppParser extends TileParser {
     return false;
   }
 
-  protected parseQualifiedList(): string[] {
+  protected parseQualifiedList(): NamedRef[] {
     this.eat("op", "[");
-    const out: string[] = [];
-    if (!this.matchOp("]")) {
-      out.push(this.readQualifiedName());
-      while (this.matchOp(",")) {
-        this.next();
-        out.push(this.readQualifiedName());
-      }
-    }
-    this.eat("op", "]");
+    const out: NamedRef[] = [];
+    this.eatItems("]", () => {
+      const { pos } = this.peek();
+      out.push({ name: this.readQualifiedName(), pos });
+    });
     return out;
   }
 
@@ -292,14 +299,7 @@ export class AppParser extends TileParser {
   protected parseRouteMap(): { path: string; tile: string; tilePos?: Pos; pathPos: Pos }[] {
     this.eat("op", "{");
     const routes: { path: string; tile: string; tilePos?: Pos; pathPos: Pos }[] = [];
-    if (!this.matchOp("}")) {
-      routes.push(this.parseRouteEntry());
-      while (this.matchOp(",")) {
-        this.next();
-        routes.push(this.parseRouteEntry());
-      }
-    }
-    this.eat("op", "}");
+    this.eatItems("}", () => routes.push(this.parseRouteEntry()));
     return routes;
   }
 
@@ -320,14 +320,7 @@ export class AppParser extends TileParser {
   protected parseInitList(): Expr[] {
     this.eat("op", "[");
     const out: Expr[] = [];
-    if (!this.matchOp("]")) {
-      out.push(this.parseInitEntry());
-      while (this.matchOp(",")) {
-        this.next();
-        out.push(this.parseInitEntry());
-      }
-    }
-    this.eat("op", "]");
+    this.eatItems("]", () => out.push(this.parseInitEntry()));
     return out;
   }
 

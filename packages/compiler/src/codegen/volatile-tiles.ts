@@ -65,6 +65,8 @@ export function takesVolatile(r: ReducerDef, gen: GenCtx): boolean {
           for (const arm of s.arms) for (const b of patternBinds(arm.pattern)) given.add(b.name);
         }
         return s.arms.some((arm) => takes(arm.body));
+      case "BlockStmt":
+        return takes(s.body);
       case "Emit":
       case "StopTimer":
       case "PanicStmt":

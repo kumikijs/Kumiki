@@ -1,8 +1,8 @@
 import type { Expr, TileArg, TileExpr, TileProp } from "../ast.ts";
+import { isBuiltinCallee } from "../builtin-calls.ts";
 import { BUILTIN_TILES, parsesPositionalAsTile } from "../builtins.ts";
 import { HANDLER_NAMES } from "../ui-lifts.ts";
 import { StatementParser } from "./statements.ts";
-import { ParseError } from "./token-stream.ts";
 
 function isCapitalised(name: string): boolean {
   const first = name[0];
@@ -42,7 +42,7 @@ export class TileParser extends StatementParser {
       const cond = this.parseExpr();
       this.eat("op", ",");
       const body = this.parseTileExpr();
-      this.eat("op", ")");
+      this.eatClose(")");
       return { kind: "TileWhen", cond, body, pos: start.pos };
     }
     if (this.matchKw("if")) {
@@ -77,31 +77,17 @@ export class TileParser extends StatementParser {
   }
 
   protected parseTileCallNested(): TileExpr {
-    const nameTok = this.eat("ident");
+    const nameTok = this.eatNameOf("a tile");
     const name = nameTok.value;
     const args: TileArg[] = [];
     if (this.matchOp("(")) {
       this.next();
-      if (!this.matchOp(")")) {
-        args.push(this.parseTileArg(name));
-        while (this.matchOp(",")) {
-          this.next();
-          args.push(this.parseTileArg(name));
-        }
-      }
-      this.eat("op", ")");
+      this.eatItems(")", () => args.push(this.parseTileArg(name)));
     }
     const props: TileProp[] = [];
     if (this.matchOp("{")) {
       this.next();
-      if (!this.matchOp("}")) {
-        props.push(this.parseTileProp());
-        while (this.matchOp(",")) {
-          this.next();
-          props.push(this.parseTileProp());
-        }
-      }
-      this.eat("op", "}");
+      this.eatItems("}", () => props.push(this.parseTileProp()));
     }
     return { kind: "TileCall", name, args, props, pos: nameTok.pos };
   }
@@ -137,17 +123,17 @@ export class TileParser extends StatementParser {
 
   // Whether a `{` follows the name at the cursor, directly or after its parenthesised arguments.
   private braceFollowsName(): boolean {
-    let at = 1;
-    if (this.matchTAt(at, "op", "(")) {
-      for (let open = 0; ; at++) {
-        const t = this.peek(at);
-        if (t.kind === "eof") return false;
-        if (t.kind === "op" && t.value === "(") open++;
-        if (t.kind === "op" && t.value === ")" && --open === 0) break;
-      }
-      at++;
+    return this.matchTAt(this.matchTAt(1, "op", "(") ? this.afterGroup(1) : 1, "op", "{");
+  }
+
+  /** How far ahead the token after the parentheses opened at `at` is, or the end of the program. */
+  private afterGroup(at: number): number {
+    for (let open = 0; ; at++) {
+      const t = this.peek(at);
+      if (t.kind === "eof") return at;
+      if (t.kind === "op" && t.value === "(") open++;
+      if (t.kind === "op" && t.value === ")" && --open === 0) return at + 1;
     }
-    return this.matchTAt(at, "op", "{");
   }
 
   // `for` and `when` have no expression form, so they are tiles wherever they are written.
@@ -158,15 +144,25 @@ export class TileParser extends StatementParser {
     const head = this.peek();
     if (head.kind === "ident") {
       if (BUILTIN_TILES.has(head.value) && this.nameOpensCall()) return this.parseTileCall();
-      if (isCapitalised(head.value)) return this.parseTileCall();
+      if (isCapitalised(head.value) || this.opensUnknownTile(head.value)) {
+        return this.parseTileCall();
+      }
     }
     return this.parseExpr();
+  }
+
+  // A call that is the whole argument, of a name nothing is called by: a tile, which there is none
+  // of. A program's own lower-cased tile is read as the call it is written as, which is that tile.
+  private opensUnknownTile(name: string): boolean {
+    if (!this.nameOpensCall() || isBuiltinCallee(name) || this.isDeclared(name)) return false;
+    const end = this.matchTAt(1, "op", "{") ? 1 : this.afterGroup(1);
+    return [",", ")", "{"].some((next) => this.matchTAt(end, "op", next));
   }
 
   protected parseTileProp(): TileProp {
     const nameTok = this.peek();
     if (nameTok.kind !== "ident" && nameTok.kind !== "kw") {
-      throw new ParseError("Expected prop name", nameTok.pos);
+      return this.refuse("the name of a prop");
     }
     this.next();
     this.eat("op", ":");

@@ -170,13 +170,6 @@ describe("kumiki_auto_patch", { timeout: 30000 }, () => {
     ].join("\n");
     const errors = check(parse(lex(source))).filter((e) => severityOf(e) === "error");
     const broken = source.replace('"/404" ->> "/"}', '"/404" -> App');
-    let message = "";
-    try {
-      parse(lex(broken));
-    } catch (e) {
-      message = (e as Error).message;
-    }
-    expect(message).toMatch(/^Parse error at /);
     const verdict = gateComposed(errors, broken);
     if (verdict.blocked === undefined) throw new Error("the gate passed text that does not parse");
     const wire = serialiseFixFromTest({
@@ -201,7 +194,10 @@ describe("kumiki_auto_patch", { timeout: 30000 }, () => {
           severity: "error",
         },
       ],
-      blocked: { reason: "parse-error", message },
+      blocked: {
+        reason: "parse-error",
+        message: "error E0000 parse-error at 5:5: Expected `,` or `}`, got `init`",
+      },
       warnings: [],
     });
   });

@@ -10,6 +10,7 @@ import {
 import type { Expr, Lvalue, NumberLiteral, Pos, TypeExpr } from "../ast.ts";
 import { numberLiteral } from "../ast.ts";
 import { BUILTIN_EFFECTS, declaresNoInput, REDUCER_REF } from "../capabilities.ts";
+import { meantBy } from "../other-names.ts";
 import { isPrimTypeName, STDLIB_TYPES } from "../stdlib-types.ts";
 import { checkEmittedDecodes } from "./answer-type.ts";
 import { readsCapitalisedName } from "./capitalised-names.ts";
@@ -793,12 +794,14 @@ export function checkEmitTarget(
   }
   const { cap, inType, omittable } = input;
   if (args[0]) declareFolds(args[0], inType, sym);
-  if (cap !== null && ctx.capsAvailable && !ctx.capsAvailable.has(cap)) {
+  const required = cap === null ? undefined : requiredCapability(cap, sym);
+  if (required !== undefined && ctx.capsAvailable && !ctx.capsAvailable.has(required)) {
     errors.push({
       code: "E0301",
       kind: "missing-capability",
-      message: `Effect "${effect}" requires capability "${cap}" which is not declared in app.caps`,
+      message: `Effect "${effect}" requires capability "${required}" which is not declared in app.caps`,
       pos,
+      ...(required === cap ? {} : { followsFrom: "E0302" }),
     });
   }
   const arity = emitArityError(effect, inType, args.length, sym, pos);
@@ -832,6 +835,13 @@ export function checkEmitTarget(
 }
 
 /** An emit takes one argument, or none when its effect's `in=` is `Unit`; any other count is E0213. */
+/** `cap`, or the one capability that it misspells. */
+function requiredCapability(cap: string, { capabilities }: SymbolTable): string | undefined {
+  if (capabilities.has(cap)) return cap;
+  const { names } = meantBy(cap, "capability", capabilities);
+  return names.length === 1 ? names[0] : undefined;
+}
+
 export function emitArityError(
   effect: string,
   inType: TypeExpr,

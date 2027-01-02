@@ -1,5 +1,3 @@
-import type { KumikiError } from "@kumikijs/compiler";
-import { lex, parse } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
 import { gateComposed, rollbackLine } from "../src/fix.ts";
 import { errorDiagnosticsOf } from "./helpers/diagnostics.ts";
@@ -14,28 +12,29 @@ app A
 
 const errors = errorDiagnosticsOf(SOURCE);
 
-/** What the parser says about `text`, which must not parse. */
-function parserMessage(text: string): { message: string; pos: { line: number; col: number } } {
-  try {
-    parse(lex(text));
-  } catch (e) {
-    const pos = (e as { pos: { line: number; col: number } }).pos;
-    return { message: (e as Error).message, pos };
-  }
-  throw new Error("the text parses");
-}
-
 describe("gateComposed refuses a composed source that does not parse", () => {
   it.each([
-    ["does not parse", SOURCE.replace('{"/" -> Ap}', '{"/" -> App')],
-    ["does not lex", SOURCE.replace('{"/" -> Ap}', '{"/ -> App}')],
-  ])("when it %s, with the parser's message", (_, broken) => {
+    [
+      "does not parse",
+      SOURCE.replace('{"/" -> Ap}', '{"/" -> App'),
+      { line: 5, col: 5 },
+      "Expected `,` or `}`, got `init`",
+    ],
+    [
+      "does not lex",
+      SOURCE.replace('{"/" -> Ap}', '{"/ -> App}'),
+      { line: 4, col: 15 },
+      "Unterminated string",
+    ],
+  ])("when it %s, with the syntax error", (_, broken, pos, reason) => {
     expect(errors.map((e) => e.code)).toEqual(["E0105"]);
-    const { message, pos } = parserMessage(broken);
+    const message = `error E0000 parse-error at ${pos.line}:${pos.col}: ${reason}`;
     const verdict = gateComposed(errors, broken);
     expect(verdict.blocked).toEqual({ reason: "parse-error", message });
-    const synthetic: KumikiError = { code: "E0000", kind: "parse-error", message, pos };
-    expect(verdict.remaining).toEqual([...errors, synthetic]);
+    expect(verdict.remaining).toEqual([
+      ...errors,
+      { code: "E0000", kind: "parse-error", message: reason, pos },
+    ]);
     expect(rollbackLine({ ...verdict, regressionBlocked: true })).toBe(
       `fixes broke the file: ${message}`,
     );

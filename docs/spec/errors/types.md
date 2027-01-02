@@ -21,7 +21,7 @@ A type of this name does not exist.
 slot user : Optoin(Text) = None
 ```
 
-**Fix**: Correct the spelling, or define the [`type`](../language/types.md). The types that exist without a definition are in [Types](../stdlib/types.md).
+**Fix**: Correct the spelling, or define the [`type`](../language/types.md). `String` is [`Text`](../tools/fix.md#other-names) in Kumiki. The types that exist without a definition are in [Types](../stdlib/types.md).
 
 ## E0201 `type-mismatch` {#e0201}
 

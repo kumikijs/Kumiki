@@ -18,13 +18,15 @@ error E0103 undef-ref at 4:30: Reference to undefined name "total"
 warning W0212 … at 2:17: …
 ```
 
-A program that does not parse has one diagnostic, `error E0000 parse-error at L:C: …`, for the first
-place that cannot be read. A verb other than `check` and `build` prints it as
-`Error: Parse error at L:C: …`.
+A definition that does not parse has one diagnostic, `error E0000 parse-error at L:C: …`, for the
+first place that cannot be read. The others are checked in the same run, but what may only be wrong
+because of it, such as a reference to its name, is held back: repair each `E0000`, then check again.
+`kumiki list` marks these definitions, and `kumiki replace` and `kumiki edit` take them like any
+other.
 
 `kumiki check app.kumiki --json` prints the same diagnostics as one JSON array for a script to read,
 `[]` when there is none. Each has the `file`, `line` and `col` it is at, and as `definition` the
-name `kumiki view` and `kumiki replace` take. A program that does not parse is one `E0000` there.
+name `kumiki view` and `kumiki replace` take.
 
 For every code, run `kumiki explain <code>` (`kumiki explain E0103`). It prints that code's entry
 in the spec: the rule, an example that breaks it, and the fix. Read it before changing anything.
@@ -46,7 +48,10 @@ kumiki fix app.kumiki --apply  # apply them
 `fix` repairs:
 
 - **names**: the closest existing name for an undefined effect, reducer, tile, type, variant,
-  slot, fn, timer, theme, motion or qualifier;
+  slot, fn, timer, theme, motion, capability, qualifier, field or method — and the name here for one of
+  another language (`.toUpperCase()`, `String`, `div`);
+- **an arm that an inner `match` took** (`E0208`, `E0209`): puts that `match` in `( )` or `{ }`, for
+  the arm to be the outer one's;
 - **a missing capability** (`E0301`): adds it to `app.caps`;
 - **a section of a test's `given` / `expect`** (`E0714`): renames the key to the one close section;
 - **a `for` over a `Map` / `Set`** (`E0218`): appends `.keys` / `.to-list`;
@@ -64,6 +69,10 @@ repair. Read what it writes: it is a start for you to fill in, not an answer.
 - `kumiki fix app.kumiki W0232 --apply`: the arms a tile or statement `match` leaves out, each as
   `| Failed(_) -> ()`, which shows or does nothing. Add a variant to a union, then run it to get an
   arm to fill in at every `match` on that union.
+- `kumiki fix app.kumiki W0219 --apply`: the brackets that close off an inner `match`, which
+  otherwise takes the arm written for the outer one.
+- `kumiki fix app.kumiki W0239 --apply`: the braces that end an `if`, a `for` or a `match` before a
+  statement laid out after it. Without them the statement runs only as a part of it.
 - `kumiki fix app.kumiki W0236 --apply`: the `decode: Decoder.Json(T)` an HTTP request has none of,
   `T` being what `out=` declares. Without it the answer is taken for a `T` whatever the server sent.
 

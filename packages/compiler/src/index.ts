@@ -62,6 +62,8 @@ export {
 export { generateDts } from "./dts.ts";
 export { type GenDescData, refineGenerator } from "./for-all-generator.ts";
 export { LexError, lex } from "./lexer.ts";
+export { OTHER_NAMES, type OtherNames } from "./other-names.ts";
+export { type ParsedSource, parseSource } from "./parse-source.ts";
 export { ParseError, parse } from "./parser.ts";
 export {
   joinFiles,
@@ -80,6 +82,7 @@ export {
   referencesIn,
 } from "./references.ts";
 export { refinementToJs } from "./refinements.ts";
+export type { SourceError } from "./source-error.ts";
 export { typeCandidates } from "./stdlib-types.ts";
 export {
   collectTimerNames,

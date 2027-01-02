@@ -181,6 +181,19 @@ export function isRefinementPred(name: string): name is RefinementPred {
   return REFINEMENTS.has(name);
 }
 
+function argForm(kind: ArgKind, index: number): string {
+  if (kind === "text") return '"…"';
+  return kind === "count" ? "N" : (["A", "B"][index] ?? "…");
+}
+
+/** Each predicate as it is written, with a letter for each argument. */
+export const REFINEMENT_FORMS: ReadonlyMap<string, string> = new Map(
+  Object.entries(ENTRIES).map(([pred, { params }]) => {
+    const args = "rest" in params ? ["A", "B", "…"] : params.fixed.map(argForm);
+    return [pred, args.length === 0 ? pred : `${pred}(${args.join(", ")})`];
+  }),
+);
+
 export function refinementBodyJs(r: Refinement): string | undefined {
   return REFINEMENTS.get(r.pred)?.body?.(r.args);
 }

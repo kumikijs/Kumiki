@@ -35,21 +35,20 @@ describe("parseFailure", () => {
       "a parse throw",
       "tile App = column(",
       ParseError,
-      "Parse error at 1:19:",
+      "Expected a value, got the end of the file",
       { line: 1, col: 19 },
     ],
-    ["a lex throw", 'tile App = text("a)', LexError, "Lex error at 1:17:", { line: 1, col: 17 }],
-  ])("turns %s into an E0000 error at the throw's position", (_, source, kind, head, pos) => {
+    ["a lex throw", 'tile App = text("a)', LexError, "Unterminated string", { line: 1, col: 17 }],
+  ])("turns %s into an E0000 error at the throw's position", (_, source, kind, message, pos) => {
     const thrown = thrownBy(source);
     expect(thrown).toBeInstanceOf(kind);
     const failure = parseFailure(thrown);
     expect(failure).toEqual({
       code: "E0000",
       kind: "parse-error",
-      message: (thrown as Error).message,
+      message,
       pos,
     } satisfies KumikiError);
-    expect(failure.message.startsWith(head)).toBe(true);
     expect(severityOf(failure)).toBe("error");
   });
 
@@ -95,6 +94,7 @@ describe("toJsonDiagnostic", () => {
     { field: "untaggedType", value: "Int" },
     { field: "nearestSection", value: "slots" },
     { field: "missingArms", value: ["Busy", "Failed(_)"] },
+    { field: "didYouMean", value: ["parse-float", "parse-int"] },
   ] as const)("keeps `$field`, which `kumiki fix` decides by", ({ field, value }) => {
     expect(toJsonDiagnostic({ ...undef, [field]: value })).toEqual({
       ...flat,

@@ -108,7 +108,7 @@ fn read(n: Int) -> Int = match n with | Some(x) -> x | _ -> 0
 
 ## E0209 `pat-unknown-variant` {#e0209}
 
-パターンにあるバリアントが、ユニオン型にありません。
+パターンにあるバリアントが、ユニオン型にありません。外側の `match` のつもりで書いた分岐のこともあります。内側の `match` は、後ろに書いた分岐をすべて自分のものにします。このときは、メッセージに両方の `match` が示されます。
 
 ```kumiki invalid E0209
 type Status = Idle | Busy
@@ -116,7 +116,7 @@ type Status = Idle | Busy
 fn label(s: Status) -> Text = match s with | Idle -> "idle" | Bsy -> "busy" | _ -> ""
 ```
 
-**直し方**: 綴りを直すか、ユニオン型にバリアントを追加します。
+**直し方**: 綴りを直すか、ユニオン型にバリアントを追加します。外側の `match` の分岐であれば、[W0219](#w0219) と同じように内側の `match` を区切ります。
 
 ## E0213 `call-arity-mismatch` {#e0213}
 
@@ -207,7 +207,7 @@ fn taxed(price: Float) -> Float = price * rate
 
 **直し方**: `fn taxed(price: Float, rate: Float)` のように、値を引数で渡します。`emit` は [`reducer`](../language/reducers.md) に移します。
 
-## E0801 `unimplemented-method` {#e0801}
+## E0801 `undef-method` {#e0801}
 
 どの型にも無いメソッドを呼んでいます。ほかの型にだけあるメソッドは [E0108](#e0108) になります。
 
@@ -217,7 +217,7 @@ slot names : List(Text) = []
 fn pick(names: List(Text)) -> List(Text) = names.fitler($1 != "")
 ```
 
-**直し方**: [コレクション](../stdlib/collections.md)か[値](../stdlib/values.md)にあるメソッドを使います。
+**直し方**: メッセージが示すメソッドか、[コレクション](../stdlib/collections.md)や[値](../stdlib/values.md)にあるメソッドを書きます。`.toUpperCase()` が `.upper` であるように、[ほかの言語と名前の違うメソッド](../tools/fix.md#other-names)があります。
 
 ## E0802 `unimplemented-function` {#e0802}
 
@@ -263,7 +263,7 @@ fn price(c: Color, s: Size) -> Int =
       | _   -> 3
 ```
 
-**直し方**: 内側の `match` を `( )` で囲みます。その後ろの分岐は、外側の `match` のものになります。
+**直し方**: 内側の `match` を `( )` で囲みます。分岐が文であれば `{ }` で囲み、`tile` であれば別の `tile` に移します。その後ろの分岐は、外側の `match` のものになります。[`kumiki fix app.kumiki W0219`](../tools/fix.md#codes) が括弧を書きます。
 
 ## W0232 `partial-match` {#w0232}
 

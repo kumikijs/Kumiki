@@ -7,7 +7,8 @@ import type {
   TypeExpr,
   TypeField,
 } from "../ast.ts";
-import { isRefinementPred } from "../refinements.ts";
+import { didYouMean, meantBy } from "../other-names.ts";
+import { isRefinementPred, REFINEMENT_FORMS } from "../refinements.ts";
 import { isPrimTypeName } from "../stdlib-types.ts";
 import { ParseError, TokenStream } from "./token-stream.ts";
 
@@ -33,8 +34,11 @@ export abstract class TypeParser extends TokenStream {
 
   protected parseTypeExprNested(): TypeExpr {
     const chain = this.startChain();
+    // A union may open with the `|` its other variants have, and one of a single variant has to.
+    const opened = this.matchOp("|");
+    if (opened) this.next();
     const first = this.parseTypeUnionAtom();
-    if (this.matchOp("|")) {
+    if (opened || this.matchOp("|")) {
       const variants: { name: string; payloads: TypeExpr[]; pos: Pos }[] = [
         this.typeAsVariant(first),
       ];
@@ -112,29 +116,15 @@ export abstract class TypeParser extends TokenStream {
     if (this.matchOp("{")) {
       const start = this.next();
       const fields: TypeField[] = [];
-      if (!this.matchOp("}")) {
-        fields.push(this.parseTypeField());
-        while (this.matchOp(",")) {
-          this.next();
-          fields.push(this.parseTypeField());
-        }
-      }
-      this.eat("op", "}");
+      this.eatItems("}", () => fields.push(this.parseTypeField()));
       return { kind: "TypeRecord", fields, pos: start.pos };
     }
-    const t = this.eat("ident");
+    const t = this.eatNameOf("a type");
     const name = t.value;
     if (this.matchOp("(")) {
       this.next();
       const args: TypeExpr[] = [];
-      if (!this.matchOp(")")) {
-        args.push(this.parseTypeExpr());
-        while (this.matchOp(",")) {
-          this.next();
-          args.push(this.parseTypeExpr());
-        }
-      }
-      this.eat("op", ")");
+      this.eatItems(")", () => args.push(this.parseTypeExpr()));
       return { kind: "TypeApp", name, args, pos: t.pos };
     }
     if (isPrimTypeName(name)) return { kind: "TypePrim", name, pos: t.pos };
@@ -158,34 +148,40 @@ export abstract class TypeParser extends TokenStream {
   }
 
   protected parseRefinement(): Refinement {
-    const t = this.eat("ident");
+    const t = this.eatNameOf("a condition, as in `between(A, B)`");
     const name = t.value;
     if (!isRefinementPred(name)) {
-      throw new ParseError(`Unknown refinement predicate "${name}"`, t.pos);
+      this.refusePredicate(t.pos, name);
     }
     const args: (number | string)[] = [];
     const numbers: RefinementNumber[] = [];
-    const parseArg = (): void => {
-      const arg = this.parseRefinementArg();
-      if (typeof arg === "string") {
-        args.push(arg);
-        return;
-      }
-      numbers.push({ ...arg, index: args.length });
-      args.push(arg.value);
-    };
     if (this.matchOp("(")) {
       this.next();
-      if (!this.matchOp(")")) {
-        parseArg();
-        while (this.matchOp(",")) {
-          this.next();
-          parseArg();
+      this.eatItems(")", () => {
+        const arg = this.parseRefinementArg();
+        if (typeof arg === "string") {
+          args.push(arg);
+          return;
         }
-      }
-      this.eat("op", ")");
+        numbers.push({ ...arg, index: args.length });
+        args.push(arg.value);
+      });
     }
     return { kind: "Refinement", pred: name, args, numbers, pos: t.pos };
+  }
+
+  private refusePredicate(pos: Pos, name: string): never {
+    const meant = meantBy(name, "predicate", REFINEMENT_FORMS.keys());
+    const bound = this.matchOp("(") && this.peek(1);
+    const n = bound && bound.kind === "num" ? bound.value : undefined;
+    const write = meant.write?.replace(/N ([-+]) 1/, (text, sign) =>
+      n === undefined ? text : String(sign === "-" ? n - 1 : n + 1),
+    );
+    const shown = (pred: string): string => REFINEMENT_FORMS.get(pred) ?? pred;
+    throw new ParseError(
+      `There is no condition "${name}"${didYouMean(write === undefined ? meant : { ...meant, write }, shown)} (the conditions are ${[...REFINEMENT_FORMS.values()].join(", ")})`,
+      pos,
+    );
   }
 
   /** A text literal, or a number literal as written and where it starts, its sign included. */

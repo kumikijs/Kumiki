@@ -4,13 +4,30 @@
 
 ## E0000 `parse-error` {#e0000}
 
-プログラムが構文に従っていません。メッセージには、その位置に書くべきものが示されます。その位置より後ろは検査されません。
+プログラムが構文に従っていません。メッセージには、その位置に書くべきものが示されます。
+
+このエラーは、構文エラーのある定義 1 つにつき 1 つ、最初に誤っている場所に出ます。ほかの定義は検査されます。その定義の名前への参照のように、構文エラーのせいで誤りに見えるだけかもしれないものは、構文エラーが直るまで報告されません。
 
 ```kumiki invalid E0000
 slot count Int = 0
 ```
 
-**直し方**: 示された位置の記述を直します。それぞれの定義の構文は、仕様の各ページに EBNF で書いてあります。EBNF の読み方は[表記](../language/program.md#notation)にあります。
+ほかの言語での書き方には、代わりに書くものが示されます。
+
+| 書いたもの | Kumiki での書き方 |
+|---|---|
+| `// note` | `# note` |
+| `record {…}` `List<Task>` `Task[]` | `{…}` `List(Task)` `List(Task)` |
+| `where min-length(8)` | `where len-gt(7)` |
+| `tile Row(task: Task) = …` | `tile Row in=Task = …` |
+| `n = 1, done = true` | `n := 1; done := true` |
+| `if (c) {…}` | `if c then …` |
+| `c ? a : b` | `if c then a else b` |
+| `a and b`, `a or b` | `a && b`, `a \|\| b` |
+| `.map(t => t.title)` | `.map($1.title)` |
+| `{...task, done: true}` | `task.copy(done=true)` |
+
+**直し方**: 示された位置の記述を直します。閉じる引用符が足りない文字列をメッセージが示すときは、先にその文字列を見ます。`"` が 1 つ足りないと、エラーはずっと後ろに出ます。それぞれの定義の構文は、仕様の各ページに EBNF で書いてあります。EBNF の読み方は[表記](../language/program.md#notation)にあります。
 
 ## E0002 `duplicate-timer-name` {#e0002}
 

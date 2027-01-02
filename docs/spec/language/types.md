@@ -21,7 +21,7 @@ type-params ::= '(' identifier (',' identifier)* ')'
 type-tag   ::= 'tag' '=' text-literal
 
 type-expr  ::= base-type ('where' predicate)*
-             | variant ('|' variant)+
+             | '|'? variant ('|' variant)*
 base-type  ::= 'nominal'? atom
 atom       ::= type-name
              | type-name '(' type-expr (',' type-expr)* ')'
@@ -79,6 +79,7 @@ fn label(s: LoadState) -> Text
 - A value is the name of a variant (`Idle`), or the name with its values (`Loaded("text")`).
 - [`match`](./expressions.md#match) tells which variant a value is and takes its values out.
 - The name of a variant starts with a capital letter.
+- A `|` may stand before the first variant, so that each has a line of its own. A union of one variant needs it: `type Id = | Only(Int)`.
 - `Int | Text` declares two variants named `Int` and `Text`. For "a number or a text", name them: `Number(Int) | Word(Text)`.
 - One union type lists a variant once ([E0008](../errors/program.md#e0008)). Two union types may share the name of a variant. The type expected where the value is written decides which one it is.
 

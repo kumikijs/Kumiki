@@ -30,7 +30,7 @@ reducer askRemove
 reducer remove on=ui.click(_)
     do= match asked with
           | Some(fruit) -> { removed := fruit; fruits := fruits.filter($1 != fruit) }
-          | None        -> ()
+          | None        -> { () }
         asked := None
 reducer leave on=ui.click(_) do= asked := None
 

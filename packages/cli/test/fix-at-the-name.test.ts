@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { PLANNED_CODES } from "../src/fix/compile.ts";
 import { errorDiagnosticsOf } from "./helpers/diagnostics.ts";
 import { seed, storeOf } from "./helpers/files.ts";
+import { readMarks } from "./helpers/marks.ts";
 
 /** What the cases below name: each layer's `count`, `bump`, `Home`, … spelled right. */
 const BASE = `type Status = Idle | Busy
@@ -81,6 +82,7 @@ const CASES: Record<string, string[]> = {
     inReducer("emit «laod|load»()"),
     withBase("reducer done on=«laod|load».ok(_) do= count := 1"),
     withBase("", "").replace("init   = []", "init   = [«laod|load»()]"),
+    withBase("", "").replace("init   = []", "init   = [«load|load()»]"),
     inTest(
       '    reducer-test bump\n        given  = {slots: {count: 0}, mocks: {load: ok(""), «trck|track»: ok(())}}\n        expect = {}',
     ),
@@ -97,12 +99,21 @@ const CASES: Record<string, string[]> = {
     withBase("tile Home\n    error-boundary = «Pan|Pane»\n    = Btn"),
     withBase('tile Home\n    sub-routes = {"/x" -> «Pan|Pane»}\n    = column(route-outlet())'),
     withBase("").replace('"/" -> App', '"/" -> «Ap|App»'),
+    inApp("column(Btn, «colum|column»(Pane, Pane))"),
+    inApp("«div|box»(Btn, Pane)"),
+    inApp("column(«divder|divider()», Btn)"),
     inTest('    tile-test «Pan|Pane»\n        given  = {slots: {}}\n        expect = text("pane")'),
   ],
   E0106: [inReducer("stop-timer(«clok|clock»)")],
   E0107: [
     inApp('text("fadeInn") {motion: "«fadeInn|fadeIn»"}'),
     inApp('text("fadeInn", motion="«fadeInn|fadeIn»")'),
+  ],
+  E0108: [
+    inApp("text(user.«nmae|name»)"),
+    inApp("column(Btn, text(count.show), text(user.«nmae|name».upper))"),
+    inApp('text(user["«nmae|name»"])'),
+    inApp("text([1].«lenght|length».show)"),
   ],
   E0116: [
     inReducer("count := «twce|twice»(1)"),
@@ -120,6 +131,8 @@ const CASES: Record<string, string[]> = {
   E0119: [inReducer("user.name := «$route|route».path")],
   E0124: [],
   E0129: [inApp('heading(«text=|»"hi")'), inApp('link(to="/", «text="no", |»"hi")')],
+  // Closes off a match, and so writes before the arm it is at.
+  E0208: [],
   E0209: [
     inReducer("match status with | «Idel|Idle» -> count := 0 | Busy -> count := 1"),
     inApp('match status with | «Idel|Idle» -> text("Idel") | Busy -> text("b")'),
@@ -129,6 +142,7 @@ const CASES: Record<string, string[]> = {
     withBase("reducer Bttn on=ui.click(«Bttn|Btn») do= count := 1"),
     withBase("reducer go on=ui.click(«Bttn|Btn»#x) do= count := 1"),
     withBase("reducer go on=tile.mount(«Pan|Pane») do= count := 1"),
+    `${withBase('tile Form = input(id="email")')}reducer go on=ui.input(«email|Form#email») do= ()`,
   ],
   E0216: [withBase("slot other : Status = «Idel|Idle»")],
   E0218: [withBase("tile App = column(for t in «totals|totals.keys» text(t))")],
@@ -138,23 +152,23 @@ const CASES: Record<string, string[]> = {
       "caps   = [http.post, notification.show«|, http.get»]",
     ),
   ],
+  E0302: [
+    withBase(
+      "effect post cap=«http.pots|http.post» in=Text out=Result(Unit, HttpError) map-request={url: $1}",
+    ),
+    withBase("").replace("http.get, http.post, ", "http.get, «http.psot|http.post», "),
+  ],
   E0714: [
     inTest(
       "    reducer-test bump\n        given  = {«slts|slots»: {count: 0}}\n        expect = {}",
     ),
   ],
+  E0801: [
+    inApp('text("upper".«toUpperCase|upper»())'),
+    inApp('text("a".«startsWith|starts-with»("a").show)'),
+    inApp("text([1, 2].map($1 + 1).«reduce|fold»(0, $1 + $2).show)"),
+  ],
 };
-
-const MARK = /«([^|»]*)\|([^»]*)»/g;
-
-function readMarks(marked: string) {
-  const first = marked.slice(0, marked.search(MARK));
-  return {
-    source: marked.replace(MARK, "$1"),
-    repaired: marked.replace(MARK, "$2"),
-    pos: { line: first.split("\n").length, col: first.length - first.lastIndexOf("\n") },
-  };
-}
 
 describe("a diagnostic is at the name it quotes, and its repair writes there alone", () => {
   it("has a case for every code there is a repair of", () => {
@@ -171,7 +185,9 @@ describe("a diagnostic is at the name it quotes, and its repair writes there alo
   )("%s: %s", (code, _, marked) => {
     const { source, repaired, pos } = readMarks(marked);
     const errors = errorDiagnosticsOf(source);
-    expect(errors[0]).toMatchObject({ code, pos });
+    expect(errors[0]?.code).toBe(code);
+    // A member is reported at the value it is read of.
+    expect(errors[0]?.namePos ?? errors[0]?.pos).toEqual(pos);
     const { patches } = planFixesExplained(storeOf(source), errors);
     expect(patches.map((p) => p.code)).toContain(code);
 

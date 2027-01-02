@@ -25,6 +25,13 @@ slot     todos  (3-3)
 reducer  add  (5-8)
 ```
 
+A definition that does not parse is listed with its error, [E0000](../errors/program.md#e0000), and `view` prints its text. Its layer or its name is `?` where it does not say one. `refs` also prints each such definition that has the name among its words, since it may refer to it. For a `motion` or a `reducer`, a text that is the name counts too.
+
+```
+$ kumiki list app.kumiki reducer
+reducer  add  (5-8)  does not parse (E0000 at 7:11): A slot is assigned with `:=`: `todos := …`
+```
+
 ## 9.2.2 `add` {#add}
 
 `add` adds a definition to the end of the file. The body is what follows the name of the definition.
@@ -51,6 +58,8 @@ kumiki replace app.kumiki slot.count 'Int = 1'
 ```
 
 When the body does not start with the clauses of a `tile`, such as `in=`, or the parameters of a `type`, the definition keeps those it has. To remove them, start the body with `=`.
+
+A definition that does not parse can be replaced too. If it may have clauses or parameters, the body has to start with them, or with `=`.
 
 ## 9.2.4 `edit` {#edit}
 
@@ -115,7 +124,9 @@ Before an edit is written, the program after it is checked as by [`kumiki check`
 |---|---|
 | the edit adds no error | It is written. Errors that were there before are printed |
 | the edit adds an error | It is refused, and the exit code is 1 |
-| the program does not parse before the edit | It is refused. Repair the text of the file first |
+| another definition does not parse before the edit | It is written. That error is printed |
+| `rename` or `remove` is for a name that a definition that does not parse has among its words | It is refused, since that may be a reference. Replace that definition first |
+| the edit makes a definition parse, and that shows errors in others that refer to it | It is written. Those errors are printed |
 | the program has no `app` ([E0003](../errors/program.md#e0003)) | It is written. This error is not counted |
 
 ```

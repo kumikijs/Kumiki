@@ -26,10 +26,10 @@ const setA = { op: "replace", layer: "slot", name: "a", body: "Int = 1" };
 
 describe("patch apply that fails", () => {
   it("leaves the file and the log untouched when nothing was written", () => {
-    const { apply, state } = given("slot a : Int = \n", [setA]);
+    const { apply, state } = given("slot a : Int = 0\n", [{ ...setA, body: "Int = " }]);
     const before = state();
 
-    expect(apply).toThrowError(/^patch apply rejected: Parse error at/);
+    expect(apply).toThrowError(/^patch apply rejected: op 1 \(replace slot\.a\): /);
 
     expect(state()).toEqual(before);
   });

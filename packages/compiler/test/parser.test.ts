@@ -433,6 +433,22 @@ describe("a union alternative", () => {
     });
   });
 
+  it.each([
+    ["in front of each", "type U = | A | B(Int)", "type U =   A | B(Int)"],
+    ["on a line of its own", "type U =\n  | A\n  | B(Int)", "type U =\n    A\n  | B(Int)"],
+    ["as a slot's type", "slot s : | A | B(Int) = A", "slot s :   A | B(Int) = A"],
+    ["as a field's type", "type R = {u: | A | B(Int)}", "type R = {u:   A | B(Int)}"],
+  ])("may have its `|` %s, the first one too", (_, opened, plain) => {
+    expect(defOf(opened)).toEqual(defOf(plain));
+  });
+
+  it("is the only one of a union that opens with its `|`", () => {
+    expect(typeBody("type Id = | Only(Int)")).toMatchObject({
+      kind: "TypeUnion",
+      variants: [{ name: "Only", payloads: [{ kind: "TypePrim", name: "Int" }] }],
+    });
+  });
+
   it("a primitive's name read as a type stays the primitive", () => {
     expect(typeBody(`type T = Time`)).toMatchObject({ kind: "TypePrim", name: "Time" });
     expect(typeBody(`type V = Blank | Text(Text)`)).toMatchObject({

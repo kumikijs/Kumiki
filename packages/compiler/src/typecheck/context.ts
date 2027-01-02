@@ -20,6 +20,7 @@ import { callsBuiltin } from "../builtin-calls.ts";
 import type { PlaysWithoutKey } from "../loop-places.ts";
 import type { UiEvent } from "./event-payload.ts";
 import { type NestedScopes, nestedScopes } from "./nested-scopes.ts";
+import type { OpenMatch } from "./patterns.ts";
 import type { ReducerCallers } from "./payload-binds.ts";
 import type { ShownTheme } from "./theme.ts";
 import type { TileKinds, WrittenTexts } from "./tile-collect.ts";
@@ -33,6 +34,20 @@ export type KumikiError = {
   message: string;
   pos: Pos;
   severity?: Severity;
+  /**
+   * E0103, E0104, E0105, E0108, E0117, E0211, E0302 and E0801: what the name that names nothing may have been meant as,
+   * where that is near enough to say; `kumiki fix` writes it in place of the name when it is one.
+   */
+  didYouMean?: readonly string[];
+  /** Where that name is written, when it is not at `pos`. */
+  namePos?: Pos;
+  /**
+   * E0208, E0209 and W0219: the match that took the arm from one around it. `kumiki fix` closes it
+   * off before the arm, in braces or in parentheses, unless it is one of tiles, which nothing does.
+   */
+  openMatch?: { readonly pos: Pos; readonly form: "statement" | "value" | "tile" };
+  /** W0239 only: how many tokens the body that takes the statement has before it. */
+  bodyTokens?: number;
   unrendered?: "positional" | "text-prop" | "text-shadowed" | "positional-bound" | "text-bound";
   /**
    * E0103 only: the kind of nested scope that declared the name and ended before this read;
@@ -57,8 +72,9 @@ export type KumikiError = {
    */
   untaggedType?: string;
   /**
-   * E0801 only: the code of the diagnostic that calls the name its chain starts at undefined, so
-   * this one says nothing more. `check` leaves it out unless it is asked for `followOns`.
+   * The code of the diagnostic that says what is wrong here already: of an E0801, the one that
+   * calls the name its chain starts at undefined, and of an E0301, the one that calls the
+   * capability unknown. `check` leaves it out unless it is asked for `followOns`.
    */
   followsFrom?: string;
   /**
@@ -108,7 +124,9 @@ type JsonFields<T extends { [K in keyof T]: string | number | boolean | readonly
  * always set and always last, and every other field kept, so a client tells which repair applies
  * from the field `kumiki fix` reads rather than from the message's wording.
  */
-export type JsonDiagnostic = JsonFields<Omit<KumikiError, "pos" | "severity">> & {
+export type JsonDiagnostic = JsonFields<
+  Omit<KumikiError, "pos" | "namePos" | "openMatch" | "bodyTokens" | "severity">
+> & {
   /** The file, from the program's directory, when the program is several; `line` is then its line. */
   file?: string;
   line: number;
@@ -117,7 +135,7 @@ export type JsonDiagnostic = JsonFields<Omit<KumikiError, "pos" | "severity">> &
 };
 
 export function toJsonDiagnostic(e: KumikiError): JsonDiagnostic {
-  const { pos, severity = "error", ...fields } = e;
+  const { pos, namePos: _, openMatch: __, bodyTokens: ___, severity = "error", ...fields } = e;
   const { file, line } = pos;
   return {
     ...fields,
@@ -128,7 +146,7 @@ export function toJsonDiagnostic(e: KumikiError): JsonDiagnostic {
 }
 
 /** The nested statement bodies of a reducer, each a scope of its own. */
-export type StatementScope = "if" | "for" | "match";
+export type StatementScope = "if" | "for" | "match" | "block";
 
 /**
  * A reducer's nested statement bodies, and the expressions that bind a name for their own body:
@@ -181,6 +199,10 @@ export type SymbolTable = {
   elReads: ElReads;
   /** The builtin kinds each tile renders, along the edges each check follows. */
   tileKinds: TileKinds;
+  /** What the program may name as a capability. */
+  capabilities: ReadonlySet<string>;
+  /** The matches whose arms are being checked, or were, by where each starts. */
+  matches: WeakMap<Pos, OpenMatch>;
   /** The elements an event reaches, and what each is written with. */
   elements: TileElements;
   /** The scope each call in a tile's body reads its props in, once that tile is checked. */

@@ -84,11 +84,17 @@ const LAYER_OF_DEF: Record<Def["kind"], RefLayer | null> = {
   TestDef: null,
 };
 
+const REF_LAYERS: ReadonlySet<string | null> = new Set(Object.values(LAYER_OF_DEF));
+
+const isRefLayer = (layer: string | undefined): layer is RefLayer =>
+  layer !== undefined && REF_LAYERS.has(layer);
+
 /** The layer a definition occupies, or null for `app` / `test` (never referenced). */
 export function layerOfDef(def: Def): RefLayer | null {
   return LAYER_OF_DEF[def.kind];
 }
 
+/** The names `program` defines, those of a definition that does not parse among them. */
 export function buildDefIndex(program: Program): DefIndex {
   const index: DefIndex = {
     type: new Set(),
@@ -103,6 +109,9 @@ export function buildDefIndex(program: Program): DefIndex {
   for (const d of program.defs) {
     const layer = layerOfDef(d);
     if (layer && "name" in d) index[layer].add(d.name);
+  }
+  for (const { layer, name } of program.unread?.defs ?? []) {
+    if (name !== undefined && isRefLayer(layer)) index[layer].add(name);
   }
   return index;
 }
@@ -353,7 +362,12 @@ class Walker {
     else if (arg?.kind === "Variant") this.add("reducer", arg.name, arg.pos);
   }
 
-  statement(s: Statement, locals: Set<string>): void {
+  /** One body, which adds each name it declares to `locals` for the statements after it. */
+  statements(body: readonly Statement[], locals: Set<string>): void {
+    for (const s of body) this.statement(s, locals);
+  }
+
+  private statement(s: Statement, locals: Set<string>): void {
     switch (s.kind) {
       case "SlotAssign": {
         let lv = s.lvalue;
@@ -380,19 +394,21 @@ class Walker {
         this.expr(s.iter, locals);
         const inner = new Set(locals);
         inner.add(s.bind);
-        for (const b of s.body) this.statement(b, inner);
+        this.statements(s.body, inner);
         return;
       }
       case "IfStmt":
         this.expr(s.cond, locals);
-        for (const b of s.consequent) this.statement(b, new Set(locals));
-        for (const b of s.alternate) this.statement(b, new Set(locals));
+        this.statements(s.consequent, new Set(locals));
+        this.statements(s.alternate, new Set(locals));
+        return;
+      case "BlockStmt":
+        this.statements(s.body, new Set(locals));
         return;
       case "MatchStmt": {
         this.expr(s.scrutinee, locals);
         for (const arm of s.arms) {
-          const inner = new Set(withPatternBinds(locals, arm.pattern));
-          for (const b of arm.body) this.statement(b, inner);
+          this.statements(arm.body, new Set(withPatternBinds(locals, arm.pattern)));
         }
         return;
       }
@@ -429,7 +445,7 @@ class Walker {
     } else if (r.on.kind === "LifecycleEvent" && r.on.tileTarget) {
       this.add("tile", r.on.tileTarget.name, r.on.tileTarget.pos);
     }
-    for (const s of r.do) this.statement(s, locals);
+    this.statements(r.do, locals);
   }
 
   tile(t: TileDef): void {

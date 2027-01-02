@@ -19,8 +19,12 @@ const KNOWN_BAD: Record<string, "parse" | readonly string[]> = {
   "learning-cost/v3-issue-tracker/results/GPT/output.kumiki": ["W0232"],
   "learning-cost/v3-issue-tracker/results/Gemini/output.kumiki": ["W0232"],
   "learning-cost/v4-project-management/results/Claude/output.kumiki": ["W0232"],
-  "learning-cost/v4-project-management/results/GPT-toolchain/output.kumiki": ["W0232"],
   "learning-cost/v5-synced-notes/results/GPT-toolchain/output.kumiki": ["W0232"],
+  // These save or navigate on the line after an `if … then` without braces, which takes that line.
+  "learning-cost/v3-issue-tracker/results/Gemini-toolchain/output.kumiki": ["W0239"],
+  "learning-cost/v4-project-management/results/GPT-toolchain/output.kumiki": ["W0232", "W0239"],
+  "learning-cost/v6-change-request/results/Gemini/output.kumiki": ["W0239"],
+  "learning-cost/v6-change-request/results/Gemini-toolchain/output.kumiki": ["W0239"],
 };
 
 // The workspace links under benchmarks/node_modules lead into other packages' fixtures.

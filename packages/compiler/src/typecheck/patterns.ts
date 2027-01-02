@@ -350,8 +350,9 @@ function missingArms(
   sym: SymbolTable,
 ): { on: string; shown: string[]; others: boolean } | null {
   if (scrutType === null) return null;
+  const taken = sym.matches.get(m.pos)?.taken ?? [];
   const uncovered = uncoveredRows(
-    m.arms.map((arm) => [arm.pattern]),
+    [...m.arms.map((arm) => arm.pattern), ...taken].map((pattern) => [pattern]),
     [scrutType],
     sym,
     // One past what is shown, so the message knows whether there are others.
@@ -371,32 +372,134 @@ function leavesOut({ on, shown, others }: { on: string; shown: string[]; others:
 }
 
 /** `_ -> …` written after a match that ends the last arm would be that match's arm. */
-function takenByLastArm(m: AnyMatch, form: MatchForm): string {
-  return endsInOpenMatch(m)
-    ? `. The match that ends this match's last arm takes every arm written after it: ${CLOSE_OFF[form]}, ` +
-        "for an arm after it to be this match's"
-    : "";
+function takenByLastArm(m: AnyMatch): string {
+  const form = openMatchAtEnd(m);
+  return form === undefined
+    ? ""
+    : `. The match that ends this match's last arm takes every arm written after it: ${CLOSE_OFF[form]("the inner match")}, ` +
+        "for an arm after it to be this match's";
+}
+
+/** A match whose arms are being checked, for a match in the last of them to read. */
+export type OpenMatch = {
+  readonly pos: Pos;
+  readonly form: MatchForm;
+  /** What its scrutinee is read as. */
+  readonly type: TypeExpr | null;
+  /** The match whose last arm it ends, with nothing to close it off before the next arm. */
+  readonly outer: Pos | undefined;
+  /** Its own arms, by their layout and their tags, that a match in its last arm took. */
+  readonly taken: Pattern[];
+};
+
+/** Checks the pattern of each arm of a match, then what the arms leave out. */
+export type ArmPatterns = {
+  /** Binds in `scope`, which the arm's body is checked in, what `pattern` names. */
+  readonly check: (pattern: Pattern, scope: Ctx) => void;
+  /** Called once the bodies are checked, as a match in one may have taken an arm of this one. */
+  readonly finish: () => void;
+};
+
+export function armPatterns(
+  m: AnyMatch,
+  type: TypeExpr | null,
+  sym: SymbolTable,
+  errors: KumikiError[],
+): ArmPatterns {
+  const form = FORM[m.kind];
+  const open: OpenMatch = { pos: m.pos, form, type, outer: m.outer, taken: [] };
+  sym.matches.set(m.pos, open);
+  let fit = true;
+  // The match that the arms from here on are written for.
+  let owner: OpenMatch | undefined;
+  return {
+    check: (pattern, scope) => {
+      checkPatternBinds(pattern, errors);
+      if (owner === undefined) {
+        const own: KumikiError[] = [];
+        checkPatternAgainstType(pattern, type, sym, own, scope);
+        if (own.length === 0) return;
+        fit = false;
+        const taken = takenFrom(open, pattern, own, sym, scope);
+        errors.push(...(taken === undefined ? own : [taken.error]));
+        if (taken === undefined) return;
+        owner = taken.owner;
+      }
+      checkPatternAgainstType(pattern, owner.type, sym, [], scope);
+      owner.taken.push(pattern);
+    },
+    finish: () => {
+      // A pattern that does not fit is reported, and coverage counted against it would repeat that.
+      if (!fit) return;
+      if (form === "value") checkMatchCovers(m, type, sym, errors);
+      else warnOfMissingArms(m, form, type, sym, errors);
+      checkArmsAfterNestedMatch(m, form, type, sym, errors);
+    },
+  };
 }
 
 /**
- * Callers run this only once every arm's pattern fits: a pattern that does not is E0207 / E0208 /
- * E0209 already, and coverage counted against it would repeat that.
+ * The first of `misfits`, which are what is wrong with `pattern` as an arm of `m`, saying which
+ * match around `m` the arm is for, when its pattern fits one that `m` took it from.
  */
-export function checkMatchCovers(
-  e: Expr & { kind: "MatchExpr" },
+function takenFrom(
+  m: OpenMatch,
+  pattern: Pattern,
+  [misfit]: readonly KumikiError[],
+  sym: SymbolTable,
+  scope: Ctx,
+): { owner: OpenMatch; error: KumikiError } | undefined {
+  if (misfit?.code !== "E0208" && misfit?.code !== "E0209") return undefined;
+  let inner = m;
+  for (let at = m.outer; at !== undefined; at = inner.outer) {
+    const owner = sym.matches.get(at);
+    if (owner === undefined) return undefined;
+    if (owner.type !== null && fitsMatch(pattern, owner.type, sym, scope)) {
+      const [here, there] = [placeOf(inner.pos), placeOf(owner.pos)];
+      const message =
+        `${misfit.message}. It fits the match at ${there}, on "${typeToString(owner.type)}", but ` +
+        `the match at ${here} ends an arm of that one, so it takes every arm written after it. ` +
+        `To give this arm to the match at ` +
+        `${there}, ${CLOSE_OFF[inner.form](`the match at ${here}`)}`;
+      return {
+        owner,
+        error: { ...misfit, message, openMatch: { pos: inner.pos, form: inner.form } },
+      };
+    }
+    inner = owner;
+  }
+  return undefined;
+}
+
+/** Whether `pattern` names a variant or a tuple of `type`, rather than any value. */
+function fitsMatch(pattern: Pattern, type: TypeExpr, sym: SymbolTable, scope: Ctx): boolean {
+  const shape =
+    pattern.kind === "PVariant"
+      ? lookupVariantPayloads(pattern.name, unaliasType(type, sym), sym)
+      : pattern.kind === "PTuple"
+        ? resolveToTuple(unaliasType(type, sym), sym)
+        : null;
+  if (shape === null) return false;
+  const misfits: KumikiError[] = [];
+  checkPatternAgainstType(pattern, type, sym, misfits, innerScope(scope));
+  return misfits.length === 0;
+}
+
+function checkMatchCovers(
+  m: AnyMatch,
   scrutType: TypeExpr | null,
   sym: SymbolTable,
   errors: KumikiError[],
 ): void {
-  const missing = missingArms(e, scrutType, sym);
+  const missing = missingArms(m, scrutType, sym);
   if (missing === null) return;
   errors.push({
     code: "E0227",
     kind: "non-exhaustive-match",
     message:
       `${leavesOut(missing)}, and a match used as a value has to evaluate to one of its arms. ` +
-      `Add the missing arms, or end with \`_ -> …\`${takenByLastArm(e, "value")}`,
-    pos: e.pos,
+      `Add the missing arms, or end with \`_ -> …\`${takenByLastArm(m)}`,
+    pos: m.pos,
   });
 }
 
@@ -405,8 +508,8 @@ const WITHOUT_AN_ARM = {
   tile: { does: "shows nothing for it", onPurpose: "show nothing" },
 } as const;
 
-/** Run as `checkMatchCovers` is, for a match that may leave values out. */
-export function warnOfMissingArms(
+/** For a match that may leave values out. */
+function warnOfMissingArms(
   m: AnyMatch,
   form: keyof typeof WITHOUT_AN_ARM,
   scrutType: TypeExpr | null,
@@ -422,7 +525,7 @@ export function warnOfMissingArms(
     severity: "warning",
     message:
       `${leavesOut(missing)}, and ${does}. Add the missing arms, or end with \`_ -> ()\` to ` +
-      `${onPurpose} on purpose${takenByLastArm(m, form)}`,
+      `${onPurpose} on purpose${takenByLastArm(m)}`,
     pos: m.pos,
     ...(missing.others ? {} : { missingArms: missing.shown }),
   });
@@ -451,27 +554,26 @@ function endOf(node: Expr | TileExpr | Statement): Expr | TileExpr | Statement |
   }
 }
 
-/** True when `m`'s last arm ends in a match that nothing closes off before that. */
-function endsInOpenMatch(m: AnyMatch): boolean {
+const FORM = { MatchExpr: "value", MatchStmt: "statement", TileMatch: "tile" } as const;
+
+/** The form of the match that ends `m`'s last arm, where nothing closes it off before that. */
+function openMatchAtEnd(m: AnyMatch): MatchForm | undefined {
   const body = m.arms.at(-1)?.body;
   let end = Array.isArray(body) ? body.at(-1) : body;
   while (end) {
     if (end.kind === "MatchExpr" || end.kind === "MatchStmt" || end.kind === "TileMatch") {
-      return end.outer !== undefined;
+      return end.outer === undefined ? undefined : FORM[end.kind];
     }
     end = endOf(end);
   }
-  return false;
+  return undefined;
 }
 
 /** How each form of `match` is closed off before the end of the arm it is written in. */
 const CLOSE_OFF = {
-  value: "put the inner match in parentheses: `(match … with …)`",
-  // Braces open a block only at the start of an arm's body, so they go around all its statements.
-  statement:
-    "put the arm's statements in braces, ending with the inner match: " +
-    "`-> { … match … with … }`",
-  tile: "move the inner match into a tile of its own and name that tile in the arm",
+  value: (inner: string) => `put ${inner} in parentheses: \`(match … with …)\``,
+  statement: (inner: string) => `put ${inner} in braces: \`{ match … with … }\``,
+  tile: (inner: string) => `move ${inner} into a tile of its own and name that tile in the arm`,
 } as const;
 
 type MatchForm = keyof typeof CLOSE_OFF;
@@ -491,10 +593,9 @@ function patternText(p: Pattern): string {
 
 /**
  * A `match` that ends an arm of another takes every arm written after it, the ones laid out for
- * the other included, so the first of them its arms above already cover is reported. Callers run
- * this only once every arm's pattern fits, as for E0227.
+ * the other included, so the first of them its arms above already cover is reported.
  */
-export function checkArmsAfterNestedMatch(
+function checkArmsAfterNestedMatch(
   m: EndsOuterArm & { arms: readonly { readonly pattern: Pattern }[]; pos: Pos },
   form: MatchForm,
   scrutType: TypeExpr | null,
@@ -517,8 +618,9 @@ export function checkArmsAfterNestedMatch(
       `The arm \`${patternText(arm)}\` can never be reached: it belongs to the match at ` +
       `${placeOf(m.pos)}, whose arms above it already match every value. That match ends an arm of ` +
       `the match at ${placeOf(outer)}, so it takes every arm written after it. To give this arm to ` +
-      `the match at ${placeOf(outer)}, ${CLOSE_OFF[form]}`,
+      `the match at ${placeOf(outer)}, ${CLOSE_OFF[form]("the inner match")}`,
     pos: arm.pos,
+    openMatch: { pos: m.pos, form },
   });
 }
 

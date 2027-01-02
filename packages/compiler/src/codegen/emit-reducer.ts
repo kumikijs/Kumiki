@@ -1,8 +1,7 @@
 import type { Expr, Lvalue, ReducerDef, Statement } from "../ast.ts";
-import { assertNever } from "../ast.ts";
 import { BUILTIN_EFFECTS } from "../capabilities.ts";
 import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
-import { walkStatements } from "../typecheck/expr-walk.ts";
+import { eachStatement, walkStatements } from "../typecheck/expr-walk.ts";
 import {
   bindRef,
   childCtx,
@@ -95,32 +94,11 @@ ${takesVolatile(r, gen) ? "    takesVolatile: true,\n" : ""}    apply: (_slotsLi
 }
 
 /** The slots `body` writes, whole or through a path into one, at any depth. */
-function writtenSlots(body: readonly Statement[], written = new Set<string>()): Set<string> {
-  for (const s of body) {
-    switch (s.kind) {
-      case "SlotAssign":
-        written.add(lvalueRootName(s.lvalue));
-        break;
-      case "ForStmt":
-        writtenSlots(s.body, written);
-        break;
-      case "IfStmt":
-        writtenSlots(s.consequent, written);
-        writtenSlots(s.alternate, written);
-        break;
-      case "MatchStmt":
-        for (const arm of s.arms) writtenSlots(arm.body, written);
-        break;
-      case "LetStmt":
-      case "Emit":
-      case "StopTimer":
-      case "PanicStmt":
-      case "NoopStmt":
-        break;
-      default:
-        assertNever(s);
-    }
-  }
+function writtenSlots(body: readonly Statement[]): Set<string> {
+  const written = new Set<string>();
+  eachStatement(body, (s) => {
+    if (s.kind === "SlotAssign") written.add(lvalueRootName(s.lvalue));
+  });
   return written;
 }
 
@@ -157,6 +135,10 @@ export function genStatement(s: Statement, ctx: EvalCtx, matchDepth = 0): string
     const thenBody = s.consequent.map((b) => genStatement(b, thenCtx, matchDepth)).join("\n  ");
     const elseBody = s.alternate.map((b) => genStatement(b, elseCtx, matchDepth)).join("\n  ");
     return `if (${cond}) {\n  ${thenBody}\n} else {\n  ${elseBody}\n}`;
+  }
+  if (s.kind === "BlockStmt") {
+    const inner = childCtx(ctx);
+    return `{\n  ${s.body.map((b) => genStatement(b, inner, matchDepth)).join("\n  ")}\n}`;
   }
   if (s.kind === "MatchStmt") {
     // JS rejects a label reused inside its own statement, so a match anywhere within an arm takes

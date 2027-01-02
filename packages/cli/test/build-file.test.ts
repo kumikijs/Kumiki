@@ -4,7 +4,13 @@ import { buildFile } from "@kumikijs/cli";
 import { CapabilityManifestError } from "@kumikijs/compiler/node";
 import { describe, expect, it } from "vitest";
 import { seed } from "./helpers/files.ts";
-import { CLEAN, CUSTOM_CAP_SRC, FIXABLE, UNPARSABLE } from "./helpers/sources.ts";
+import {
+  CLEAN,
+  CUSTOM_CAP_SRC,
+  FIXABLE,
+  UNPARSABLE,
+  UNPARSABLE_MESSAGE,
+} from "./helpers/sources.ts";
 
 /** Where a build of `file` is told to write: a directory beside it, which is not there yet. */
 const outOf = (file: string): string => join(dirname(file), "out");
@@ -41,9 +47,10 @@ describe("buildFile", () => {
       {
         code: "E0000",
         kind: "parse-error",
-        message: "Lex error at 1:17: Unterminated string",
+        message: "Unterminated string",
         pos: { line: 1, col: 17 },
       },
+      { code: "E0003" },
     ],
     [
       "does not parse",
@@ -51,18 +58,19 @@ describe("buildFile", () => {
       {
         code: "E0000",
         kind: "parse-error",
-        message: "Parse error at 2:1: Expected a definition keyword",
+        message: UNPARSABLE_MESSAGE,
         pos: { line: 2, col: 1 },
       },
+      { code: "E0003" },
     ],
     ["does not check", FIXABLE, { code: "E0103", kind: "undef-ref" }],
-  ])("answers the diagnostic of a program that %s, and writes nothing", async (_, source, error) => {
+  ])("answers the diagnostics of a program that %s, and writes nothing", async (_, source, ...errors) => {
     const file = seed(source);
     const report = await buildFile(file, outOf(file));
     expect(report).toEqual({
       kind: "fail",
       warnings: [],
-      errors: [expect.objectContaining(error)],
+      errors: errors.map((e) => expect.objectContaining(e)),
     });
     expect(existsSync(outOf(file))).toBe(false);
   });

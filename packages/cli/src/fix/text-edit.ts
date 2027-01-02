@@ -1,6 +1,5 @@
-import type { Pos, Program, Token } from "@kumikijs/compiler";
-import { LexError, lex, ParseError, parse, TEXT_ARG_BUILTINS } from "@kumikijs/compiler";
-import { lineSpan, type Store } from "../store.ts";
+import { type Pos, parseSource, TEXT_ARG_BUILTINS, type Token } from "@kumikijs/compiler";
+import { lineBreakOf, lineSpan, loadSource, type Store, tokenLength } from "../store.ts";
 
 const OPENING = new Set(["(", "[", "{"]);
 const CLOSING = new Set([")", "]", "}"]);
@@ -12,16 +11,16 @@ const GROUP = new Set(["("]);
 const WORD = /^[A-Za-z_](?:[A-Za-z0-9_]|-(?=[A-Za-z0-9_-]))*/;
 const GOES_ON = /^(?:[A-Za-z0-9_]|-[A-Za-z0-9_-])/;
 
+/** The name at `pos`, or null where none starts there. */
+export function wordAt(store: Store, pos: Pos): string | null {
+  return WORD.exec(store.lines[pos.line - 1]?.slice(pos.col - 1) ?? "")?.[0] ?? null;
+}
+
 /** The plain name at `pos`, or null when it is followed by `.`, `(` or `[`. */
 export function identifierAt(store: Store, pos: Pos): string | null {
-  const line = store.lines[pos.line - 1];
-  if (line === undefined) return null;
-  const rest = line.slice(pos.col - 1);
-  const m = WORD.exec(rest);
-  if (!m) return null;
-  const after = rest.slice(m[0].length);
-  if (/^[.([]/.test(after)) return null;
-  return m[0];
+  const word = wordAt(store, pos);
+  const after = store.lines[pos.line - 1]?.[pos.col - 1 + (word?.length ?? 0)] ?? "";
+  return word === null || /[.([]/.test(after) ? null : word;
 }
 
 /** Whether the whole word at `pos` is `name`, which a dot may qualify. */
@@ -45,16 +44,11 @@ export function replaceAt(text: string, pos: Pos, missing: string, replacement: 
  * at `pos`.
  */
 export function removeContentArg(text: string, pos: Pos, written: "text=" | "positional"): string {
-  const offset = (t: Token): number => (lineSpan(text, t.pos.line)?.start ?? 0) + t.pos.col - 1;
-  let tokens: Token[];
-  try {
-    tokens = lex(text);
-  } catch {
-    return text;
-  }
+  const offset = (t: Token): number => offsetOf(text, t);
+  const { tokens } = parseSource(text);
   const isOp = (t: Token | undefined, among: ReadonlySet<string>): boolean =>
     t?.kind === "op" && among.has(t.value);
-  const at = tokens.findIndex((t) => t.pos.line === pos.line && t.pos.col === pos.col);
+  const at = indexAt(tokens, pos);
   const enclosing: number[] = [];
   for (const [i, t] of tokens.slice(0, Math.max(at, 0)).entries()) {
     if (isOp(t, OPENING)) enclosing.push(i);
@@ -88,6 +82,11 @@ export function removeContentArg(text: string, pos: Pos, written: "text=" | "pos
   if (named && !("value" in first && first.value === "text")) return text;
   // An expression in parentheses is positioned inside them.
   if (!tokens.slice(before + 1, at).every((t) => isOp(t, GROUP))) return text;
+  const isLast = isOp(right, COMMA) && isOp(tokens[after + 1], CLOSING);
+  if (isLast && isOp(left, COMMA)) {
+    // `kept, dropped,` → `kept,`
+    return text.slice(0, offset(left)) + text.slice(offset(right));
+  }
   if (isOp(right, COMMA)) {
     // `dropped, next` → `next`, keeping whatever precedes the argument.
     const gap = /^[ \t]*/.exec(text.slice(offset(right) + 1))?.[0].length ?? 0;
@@ -102,14 +101,9 @@ export function removeContentArg(text: string, pos: Pos, written: "text=" | "pos
  * it can take. Each has a line of its own where the first arm has one.
  */
 export function addFirstArms(text: string, pos: Pos, arms: readonly string[]): string {
-  let tokens: Token[];
-  try {
-    tokens = lex(text);
-  } catch {
-    return text;
-  }
+  const { tokens } = parseSource(text);
   const isKw = (t: Token, value: string): boolean => t.kind === "kw" && t.value === value;
-  let at = tokens.findIndex((t) => t.pos.line === pos.line && t.pos.col === pos.col);
+  let at = indexAt(tokens, pos);
   if (at === -1 || !isKw(tokens[at]!, "match")) return text;
   // The scrutinee may hold matches of its own, each with its `with`.
   for (let open = 0; at < tokens.length; at++) {
@@ -121,8 +115,75 @@ export function addFirstArms(text: string, pos: Pos, arms: readonly string[]): s
   if (first?.kind !== "op" || first.value !== "|" || !line) return text;
   const start = line.start + first.pos.col - 1;
   const indent = text.slice(line.start, start);
-  const between = indent.trim() === "" ? `${text.includes("\r\n") ? "\r\n" : "\n"}${indent}` : " ";
+  const between = indent.trim() === "" ? `${lineBreakOf(text)}${indent}` : " ";
   return text.slice(0, start) + arms.map((arm) => arm + between).join("") + text.slice(start);
+}
+
+const BRACKETS = { statement: ["{ ", " }"], value: ["(", ")"] } as const;
+
+/**
+ * Closes the match of `form` at `pos` off before the arm whose pattern is at `arm`, so that the arm
+ * is the one around it's.
+ */
+export function closeOffMatch(
+  text: string,
+  { pos, form }: { readonly pos: Pos; readonly form: keyof typeof BRACKETS },
+  arm: Pos,
+): string {
+  const { tokens } = parseSource(text);
+  const first = tokens[indexAt(tokens, pos)];
+  // The last token of the arm before, which the `|` of this one follows.
+  const last = tokens[indexAt(tokens, arm) - 2];
+  if (first?.kind !== "kw" || first.value !== "match" || !last) return text;
+  return bracketed(text, first, last, BRACKETS[form]);
+}
+
+/**
+ * Puts a body without braces in them, up to the statement or the `else` at `pos`, which it has
+ * `bodyTokens` tokens before. A body on lines of its own keeps them, with the `}` on one below.
+ */
+export function endBodyBefore(text: string, pos: Pos, bodyTokens: number): string {
+  const { tokens } = parseSource(text);
+  const next = indexAt(tokens, pos);
+  const first = tokens[next - bodyTokens];
+  const opener = tokens[next - bodyTokens - 1];
+  const last = tokens
+    .slice(0, Math.max(next, 0))
+    .filter((t) => t.kind !== "op" || t.value !== ";")
+    .at(-1);
+  if (!first || !opener || !last) return text;
+  if (first.pos.line === opener.pos.line) return bracketed(text, first, last, BRACKETS.statement);
+  const [above, below] = [lineSpan(text, opener.pos.line), lineSpan(text, last.pos.line)];
+  if (!above || !below) return text;
+  const indent = /^[ \t]*/.exec(text.slice(above.start))?.[0] ?? "";
+  const open = endOf(text, opener);
+  const close = `${lineBreakOf(text)}${indent}}`;
+  return `${text.slice(0, open)} {${text.slice(open, below.end)}${close}${text.slice(below.end)}`;
+}
+
+function indexAt(tokens: readonly Token[], at: Pos): number {
+  return tokens.findIndex((t) => t.pos.line === at.line && t.pos.col === at.col);
+}
+
+/** Where `t`, one of the tokens of `text`, starts in it. */
+function offsetOf(text: string, t: Token): number {
+  return (lineSpan(text, t.pos.line)?.start ?? 0) + t.pos.col - 1;
+}
+
+function endOf(text: string, t: Token): number {
+  const start = offsetOf(text, t);
+  return start + tokenLength(text, start, t);
+}
+
+/** `text` with the tokens from `first` to `last` between the two `brackets`. */
+function bracketed(
+  text: string,
+  first: Token,
+  last: Token,
+  [open, close]: readonly [string, string],
+): string {
+  const [start, end] = [offsetOf(text, first), endOf(text, last)];
+  return text.slice(0, start) + open + text.slice(start, end) + close + text.slice(end);
 }
 
 /**
@@ -130,62 +191,41 @@ export function addFirstArms(text: string, pos: Pos, arms: readonly string[]): s
  * own where the last one has one. A map's key is an expression, so there the name is quoted.
  */
 export function addLastField(text: string, pos: Pos, name: string, value: string): string {
-  let tokens: Token[];
-  try {
-    tokens = lex(text);
-  } catch {
-    return text;
-  }
+  const { tokens } = parseSource(text);
   const isOp = (t: Token, among: ReadonlySet<string>) => t.kind === "op" && among.has(t.value);
-  const open = tokens.findIndex((t) => t.pos.line === pos.line && t.pos.col === pos.col);
+  const open = indexAt(tokens, pos);
   let last = open;
   let close = open;
   for (let depth = 0; close < tokens.length; close++) {
     const t = tokens[close]!;
     if (isOp(t, CLOSING) && --depth === 0) break;
     if (isOp(t, OPENING)) depth += 1;
-    if (depth === 1 && (close === open || isOp(t, COMMA))) last = close + 1;
+    const next = tokens[close + 1];
+    if (depth !== 1 || (next && isOp(next, CLOSING))) continue;
+    if (close === open || isOp(t, COMMA)) last = close + 1;
   }
   const [first, end] = [tokens[last], tokens[close - 1]];
   if (!first || !end || end.kind === "eof" || open === -1 || close - open < 2) return text;
   const line = lineSpan(text, first.pos.line);
-  const endLine = lineSpan(text, end.pos.line);
-  if (!line || !endLine) return text;
+  if (!line) return text;
   const indent = text.slice(line.start, line.start + first.pos.col - 1);
-  const between =
-    indent.trim() === "" ? `,${text.includes("\r\n") ? "\r\n" : "\n"}${indent}` : ", ";
-  const start = endLine.start + end.pos.col - 1;
-  const at = start + tokenLength(text, end, start);
+  const between = indent.trim() === "" ? `${lineBreakOf(text)}${indent}` : " ";
+  const at = endOf(text, end);
   const key = tokens[open + 1];
   const isMap = key?.kind === "str" || (key?.kind === "op" && key.value === "(");
   const field = `${isMap ? JSON.stringify(name) : name}: ${value}`;
-  return text.slice(0, at) + between + field + text.slice(at);
+  const added = isOp(end, COMMA) ? `${between}${field},` : `,${between}${field}`;
+  return text.slice(0, at) + added + text.slice(at);
 }
 
 /** Appends `cap` to the app's `caps` list; null when it cannot or need not. */
 export function appendAppCap(text: string, cap: string): string | null {
-  let tokens: Token[];
-  let program: Program;
-  try {
-    tokens = lex(text);
-    program = parse(tokens);
-  } catch (e) {
-    if (e instanceof LexError || e instanceof ParseError) return null;
-    throw e;
-  }
-  const index = program.defs.findIndex((d) => d.kind === "AppDef");
-  const app = program.defs[index];
-  if (app?.kind !== "AppDef" || app.caps.includes(cap)) return null;
-  const tokenAt = (p: Pos): number =>
-    tokens.findIndex((t) => t.pos.line === p.line && t.pos.col === p.col);
-  const next = program.defs[index + 1];
-  const from = tokenAt(app.pos);
-  const to = next ? tokenAt(next.pos) : tokens.length - 1;
-  if (from === -1 || to === -1) return null;
+  const app = loadSource(text).defs.find((e) => e.def.kind === "AppDef");
+  if (app?.def.kind !== "AppDef" || app.def.caps.includes(cap)) return null;
+  const { tokens } = app;
   let open = -1;
   let depth = 0;
-  for (let i = from; i < to; i++) {
-    const t = tokens[i]!;
+  for (const [i, t] of tokens.entries()) {
     if (t.kind === "op" && OPENING.has(t.value)) depth += 1;
     else if (t.kind === "op" && CLOSING.has(t.value)) depth -= 1;
     else if (depth === 0 && t.kind === "ident" && t.value === "caps") {
@@ -194,7 +234,7 @@ export function appendAppCap(text: string, cap: string): string | null {
     }
   }
   if (open === -1) return null;
-  // The bracket that closes it. The text parsed, so there is one.
+  // The bracket that closes it. The app parsed, so there is one.
   let close = open + 1;
   for (depth = 0; close < tokens.length; close++) {
     const t = tokens[close]!;
@@ -206,23 +246,8 @@ export function appendAppCap(text: string, cap: string): string | null {
     }
   }
   const last = tokens[close - 1]!;
-  const line = lineSpan(text, last.pos.line);
-  if (last.kind === "eof" || !line) return null;
-  const start = line.start + last.pos.col - 1;
   const empty = close - 1 === open;
-  const at = start + (empty ? 1 : tokenLength(text, last, start));
-  return `${text.slice(0, at)}${empty ? cap : `, ${cap}`}${text.slice(at)}`;
-}
-
-/** The source length of one token: a string's is read back from its quotes. */
-export function tokenLength(
-  source: string,
-  t: Exclude<Token, { kind: "eof" }>,
-  start: number,
-): number {
-  if (t.kind === "num") return t.raw.length;
-  if (t.kind !== "str") return t.value.length;
-  let i = start + 1;
-  while (i < source.length && source[i] !== '"') i += source[i] === "\\" ? 2 : 1;
-  return i + 1 - start;
+  const at = endOf(text, last);
+  const added = last.kind === "op" && COMMA.has(last.value) ? ` ${cap},` : `, ${cap}`;
+  return `${text.slice(0, at)}${empty ? cap : added}${text.slice(at)}`;
 }

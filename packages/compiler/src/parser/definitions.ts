@@ -14,7 +14,6 @@ import {
   type ReducerDef,
   type RetryExpr,
   type SlotDef,
-  type Statement,
   type TestDef,
   type ThemeDef,
   type ThemeLeaf,
@@ -24,31 +23,56 @@ import {
   type TypeDef,
   type TypeExpr,
 } from "../ast.ts";
+import { listing } from "../listing.ts";
+import { noDefinition } from "../mistakes.ts";
 import { AppParser } from "./app.ts";
 import { ParseError } from "./token-stream.ts";
+
+const EFFECT_FORM = 'cap=http.get in=Unit out=Result(Text, HttpError) map-request={url: "/…"}';
+
+/** What a request has, and an effect written like one in another language has beside its `cap`. */
+const REQUEST_FIELDS = new Set([
+  "url",
+  "method",
+  "headers",
+  "query",
+  "body",
+  "decode",
+  "key",
+  "value",
+]);
 
 /** What reading a `theme` or `motion` body collects beside the record itself. */
 type ThemeRecordReading = { duplicates: DuplicateName[]; leaves: ThemeLeaf[] };
 
 export class Parser extends AppParser {
+  /** Where the definition being read starts, by the index of its first token. */
+  start = 0;
+
   parseProgram(): Program {
     const defs: Def[] = [];
-    while (!this.atEnd()) {
-      if (this.matchT("eof")) {
-        this.next();
-        continue;
-      }
-      if (this.matchT("ident", "theme")) {
-        defs.push(this.parseThemeDef());
-        continue;
-      }
-      if (this.matchT("ident", "motion")) {
-        defs.push(this.parseMotionDef());
-        continue;
-      }
-      defs.push(this.parseDef());
-    }
+    for (let def = this.nextDef(); def !== undefined; def = this.nextDef()) defs.push(def);
     return { kind: "Program", defs };
+  }
+
+  /** The next definition, none at the end of the program. */
+  nextDef(): Def | undefined {
+    while (this.matchT("eof")) {
+      if (this.atEnd()) return undefined;
+      this.next();
+    }
+    this.start = this.i;
+    if (this.matchT("ident", "theme")) return this.parseThemeDef();
+    if (this.matchT("ident", "motion")) return this.parseMotionDef();
+    return this.parseDef();
+  }
+
+  /** Reads on from the token at `index`, wherever the definition before it stopped. */
+  resumeAt(index: number): void {
+    this.i = index;
+    this.depth = 0;
+    this.level = 0;
+    this.reached = 0;
   }
 
   private parseThemeDef(): Def {
@@ -93,15 +117,7 @@ export class Parser extends AppParser {
   ): { [k: string]: ThemeValue } {
     this.eat("op", "{");
     const out: { [k: string]: ThemeValue } = Object.create(null);
-    if (!this.matchOp("}")) {
-      this.parseThemeEntry(out, record, path, numbers);
-      while (this.matchOp(",")) {
-        this.next();
-        if (this.matchOp("}")) break;
-        this.parseThemeEntry(out, record, path, numbers);
-      }
-    }
-    this.eat("op", "}");
+    this.eatItems("}", () => this.parseThemeEntry(out, record, path, numbers));
     return out;
   }
 
@@ -145,8 +161,7 @@ export class Parser extends AppParser {
 
   private parseDef(): Def {
     const t = this.peek();
-    if (t.kind !== "kw") throw new ParseError("Expected a definition keyword", t.pos);
-    switch (t.value) {
+    switch (t.kind === "kw" ? t.value : undefined) {
       case "type":
         return this.parseType();
       case "slot":
@@ -164,7 +179,7 @@ export class Parser extends AppParser {
       case "test":
         return this.parseTest();
       default:
-        throw new ParseError(`Unsupported definition keyword "${t.value}"`, t.pos);
+        throw new ParseError(noDefinition(this.tokens, t), t.pos);
     }
   }
 
@@ -174,14 +189,7 @@ export class Parser extends AppParser {
     const params: string[] = [];
     if (this.matchOp("(")) {
       this.next();
-      if (!this.matchOp(")")) {
-        params.push(this.eat("ident").value);
-        while (this.matchOp(",")) {
-          this.next();
-          params.push(this.eat("ident").value);
-        }
-      }
-      this.eat("op", ")");
+      this.eatItems(")", () => params.push(this.eat("ident").value));
     }
     let tag: TypeDef["tag"];
     if (this.matchT("ident", "tag")) {
@@ -221,14 +229,18 @@ export class Parser extends AppParser {
     this.eat("kw", "on");
     this.eat("op", "=");
     const on = this.parseEventPattern();
-    this.eat("kw", "do");
+    const does = this.eat("kw", "do");
     this.eat("op", "=");
-    const stmts: Statement[] = [this.parseStatement()];
-    while (this.matchOp(";") || this.statementLookahead()) {
-      if (this.matchOp(";")) this.next();
-      stmts.push(this.parseStatement());
+    if (this.endsBody()) {
+      throw new ParseError(
+        "`do=` has no statement after it: write `()` for a reducer that does nothing",
+        does.pos,
+      );
     }
-    return { kind: "ReducerDef", name, on, do: stmts, pos: start.pos };
+    const { read, past } = this.layout.reading(() => this.parseStatements());
+    const def: ReducerDef = { kind: "ReducerDef", name, on, do: read, pos: start.pos };
+    if (past.length > 0) def.laidOutPast = past;
+    return def;
   }
 
   private parseTile(): TileDef {
@@ -285,8 +297,10 @@ export class Parser extends AppParser {
         subRoutes = this.parseRouteMap();
         continue;
       }
-      const t = this.peek();
-      throw new ParseError(`Unexpected token in tile definition`, t.pos);
+      throw new ParseError(
+        `The body of a tile follows \`=\`, after its clauses: \`tile ${name} = …\``,
+        this.peek().pos,
+      );
     }
     this.eat("op", "=");
     const enclosing = this.measure();
@@ -307,14 +321,7 @@ export class Parser extends AppParser {
     const name = this.eat("ident").value;
     this.eat("op", "(");
     const params: { name: string; type: TypeExpr; pos: Pos }[] = [];
-    if (!this.matchOp(")")) {
-      params.push(this.parseFnParam());
-      while (this.matchOp(",")) {
-        this.next();
-        params.push(this.parseFnParam());
-      }
-    }
-    this.eat("op", ")");
+    this.eatItems(")", () => params.push(this.parseFnParam()));
     let ret: TypeExpr | undefined;
     if (this.matchOp("->")) {
       this.next();
@@ -384,8 +391,15 @@ export class Parser extends AppParser {
       }
     }
 
+    this.refuseEffectField(name);
     if (!cap || !inType || !outType) {
-      throw new ParseError(`effect requires cap, in, out`, start.pos);
+      const lacks = Object.entries({ cap, in: inType, out: outType }).flatMap(([clause, value]) =>
+        value ? [] : [`\`${clause}\``],
+      );
+      throw new ParseError(
+        `The effect "${name}" has no ${listing(lacks, "or")}: \`effect ${name} ${EFFECT_FORM}\``,
+        start.pos,
+      );
     }
     const def: EffectDef = {
       kind: "EffectDef",
@@ -401,6 +415,16 @@ export class Parser extends AppParser {
     if (mapRequest) def.mapRequest = mapRequest;
     if (duplicateClauses.length > 0) def.duplicateClauses = duplicateClauses;
     return def;
+  }
+
+  /** Refuses a clause no effect has, which would otherwise be read as the next definition. */
+  private refuseEffectField(name: string): void {
+    const t = this.peek();
+    if (t.kind !== "ident" || !this.matchTAt(1, "op", "=")) return;
+    const where = REQUEST_FIELDS.has(t.value)
+      ? `is a field of the request: \`map-request={${t.value}: …}\``
+      : `is no clause of an effect: \`effect ${name} ${EFFECT_FORM}\``;
+    throw new ParseError(`\`${t.value}\` ${where}`, t.pos);
   }
 
   private isEffectField(): boolean {
@@ -446,7 +470,7 @@ export class Parser extends AppParser {
       const n = this.eatRetryCount();
       this.eat("op", ",");
       const ms = this.parseDuration();
-      this.eat("op", ")");
+      this.eatClose(")");
       return { kind: "RetryLinear", n, ms };
     }
     if (t.value === "exponential") {
@@ -456,7 +480,7 @@ export class Parser extends AppParser {
       const ms = this.parseDuration();
       this.eat("op", ",");
       const factor = this.eatRetryFactor();
-      this.eat("op", ")");
+      this.eatClose(")");
       return { kind: "RetryExp", n, ms, factor };
     }
     throw new ParseError(`Unknown retry "${t.value}"`, t.pos);
@@ -651,17 +675,12 @@ export class Parser extends AppParser {
   private parseForAllRecord(): { name: string; type: TypeExpr; pos: Pos }[] {
     this.eat("op", "{");
     const out: { name: string; type: TypeExpr; pos: Pos }[] = [];
-    if (!this.matchOp("}")) {
-      while (true) {
-        const id = this.eat("ident");
-        this.eat("op", ":");
-        const type = this.parseTypeExpr();
-        out.push({ name: id.value, type, pos: id.pos });
-        if (!this.matchOp(",")) break;
-        this.next();
-      }
-    }
-    this.eat("op", "}");
+    this.eatItems("}", () => {
+      const id = this.eat("ident");
+      this.eat("op", ":");
+      const type = this.parseTypeExpr();
+      out.push({ name: id.value, type, pos: id.pos });
+    });
     return out;
   }
 }

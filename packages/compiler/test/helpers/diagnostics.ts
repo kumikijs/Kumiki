@@ -1,4 +1,12 @@
-import { check, compile, type KumikiError, lex, parse, parseFailure } from "@kumikijs/compiler";
+import {
+  check,
+  compile,
+  type KumikiError,
+  lex,
+  parse,
+  parseFailure,
+  parseSource,
+} from "@kumikijs/compiler";
 
 export type CheckOptions = Parameters<typeof check>[1];
 
@@ -9,7 +17,7 @@ export type Located = { code: string; kind?: string; message: string; line: numb
 export type Pointed = { code: string; message: string; text: string };
 
 export const checkSource = (src: string, opts?: CheckOptions): KumikiError[] =>
-  check(parse(lex(src)), opts);
+  check(parseSource(src).program, opts);
 
 export const codesOf = (src: string, opts?: CheckOptions): string[] =>
   checkSource(src, opts).map((e) => e.code);

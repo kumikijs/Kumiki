@@ -5,18 +5,7 @@ import {
   runScenarioSource,
   smokeSource,
 } from "@kumikijs/cli";
-import {
-  type CompileResult,
-  check,
-  compile,
-  type KumikiError,
-  LexError,
-  lex,
-  ParseError,
-  parse,
-  parseFailure,
-  type RegisteredCapabilities,
-} from "@kumikijs/compiler";
+import { check, compile, parseSource, type RegisteredCapabilities } from "@kumikijs/compiler";
 import {
   type BuiltinIcons,
   nodeRuntimeBundleReader,
@@ -72,13 +61,8 @@ function validate(
   capabilities: RegisteredCapabilities,
   opts: StrictCheckOpts,
 ): { ok: boolean; failing: boolean; diagnostics: Diagnostic[] } {
-  let reported: KumikiError[];
-  try {
-    reported = check(parse(lex(source)), { capabilities, ...opts });
-  } catch (e) {
-    reported = [parseFailure(e)];
-  }
-  const diagnostics = toDiagnostics(reported);
+  const { program } = parseSource(source);
+  const diagnostics = toDiagnostics(check(program, { capabilities, ...opts }));
   return {
     ok: diagnostics.length === 0,
     // `kumiki check` exits 0 on warnings alone; this mirrors it, read off the
@@ -144,24 +128,18 @@ export function registerCompileTools(tool: RegisterTool): void {
       },
     },
     async (input) => {
-      const fail = (diagnostics: KumikiError[]) =>
-        failed(`build failed:\n${json(toDiagnostics(diagnostics))}`);
-      let result: CompileResult;
-      try {
-        const source = readSource(input);
-        result = compile(source, {
-          runtimeSpecifier: "./runtime.js",
-          bundle: true,
-          readRuntimeBundle: nodeRuntimeBundleReader,
-          capabilities: capsForInput(input),
-          ...(await resolveBuiltinIcons(source)),
-        });
-      } catch (e) {
-        // `compile()` throws on source it cannot parse; that is a diagnostic like any other here.
-        if (e instanceof LexError || e instanceof ParseError) return fail([parseFailure(e)]);
-        throw e;
+      const source = readSource(input);
+      const result = compile(source, {
+        runtimeSpecifier: "./runtime.js",
+        bundle: true,
+        readRuntimeBundle: nodeRuntimeBundleReader,
+        capabilities: capsForInput(input),
+        ...(await resolveBuiltinIcons(source)),
+      });
+      if (result.kind === "fail") {
+        const diagnostics = toDiagnostics([...result.warnings, ...result.errors]);
+        return failed(`build failed:\n${json(diagnostics)}`);
       }
-      if (result.kind === "fail") return fail([...result.warnings, ...result.errors]);
       const head = input.includeJs
         ? result.js
         : `build ok — ${result.js.length} bytes of JS (pass includeJs=true for the source)`;

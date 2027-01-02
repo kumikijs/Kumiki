@@ -2,10 +2,8 @@ import { posix } from "node:path";
 import {
   compile,
   type KumikiError,
-  lex,
   onlyHostAnswers,
-  parse,
-  parseFailure,
+  parseSource,
   STANDARD_CAPABILITIES,
 } from "@kumikijs/compiler";
 import type { MarkdownRenderer } from "vitepress";
@@ -22,9 +20,11 @@ import type { MarkdownRenderer } from "vitepress";
  */
 type Sample = { info: string; text: string; page: string; line: number };
 
-/** The checks that only an option of the compiler turns on, by the code each reports. */
+/** The options of the compiler that a code is reported under, where it is not by default. */
 const OPTED_IN: Readonly<Record<string, object>> = {
   E0212: { strictSelectorId: true },
+  // No host registers the capability that is misspelled.
+  E0302: { capabilities: [] },
   E0701: { strictA11y: true },
   E0702: { strictA11y: true },
   E0703: { strictA11y: true },
@@ -52,12 +52,7 @@ function samplesOf(md: MarkdownRenderer, page: string, source: string): Sample[]
 
 /** `text` with an `app` that has the capabilities of its effects, unless it has one. */
 function withApp(text: string): string {
-  let defs: ReturnType<typeof parse>["defs"];
-  try {
-    ({ defs } = parse(lex(text)));
-  } catch {
-    return text;
-  }
+  const { defs } = parseSource(text).program;
   if (defs.some((d) => d.kind === "AppDef")) return text;
   const own = defs.flatMap((d) => (d.kind === "EffectDef" ? [d.cap] : []));
   const handled = [...STANDARD_CAPABILITIES].filter((cap) => !onlyHostAnswers(cap));
@@ -73,38 +68,20 @@ function diagnose(text: string, options: object): KumikiError[] {
   const capabilities = [...text.matchAll(/\bcap\s*=\s*([\w.-]+)/g)]
     .map(([, cap = ""]) => cap)
     .filter((cap) => !STANDARD_CAPABILITIES.has(cap));
-  try {
-    const result = compile(text, {
-      runtimeSpecifier: "@kumikijs/runtime",
-      capabilities,
-      readEpisodeLog: () => "",
-      ...options,
-    });
-    return result.kind === "ok" ? result.warnings : [...result.errors, ...result.warnings];
-  } catch (e) {
-    return [parseFailure(e)];
-  }
-}
-
-function parseProblem(text: string): KumikiError | undefined {
-  try {
-    parse(lex(text));
-    return undefined;
-  } catch (e) {
-    return parseFailure(e);
-  }
+  const result = compile(text, {
+    runtimeSpecifier: "@kumikijs/runtime",
+    capabilities,
+    readEpisodeLog: () => "",
+    ...options,
+  });
+  return result.kind === "ok" ? result.warnings : [...result.errors, ...result.warnings];
 }
 
 type Definition = { id: string; text: string };
 
-/** The definitions written in `text`, or none where it does not parse. */
+/** The definitions written in `text` that parse. */
 function definitionsOf(text: string): Definition[] {
-  let defs: ReturnType<typeof parse>["defs"];
-  try {
-    ({ defs } = parse(lex(text)));
-  } catch {
-    return [];
-  }
+  const { defs } = parseSource(text).program;
   const lines = text.split("\n");
   return defs.map((def, i) => ({
     id: `${def.kind} ${def.name}`,
@@ -115,8 +92,8 @@ function definitionsOf(text: string): Definition[] {
 /** The diagnostics of `part` in the program it makes with the definitions `before` and `after` it. */
 function diagnosePart(part: string, before: Definition[], after: Definition[]): KumikiError[] {
   // What a part leaves open is reported at the token after it, which in the program is another's.
-  const unfinished = parseProblem(part);
-  if (unfinished) return [unfinished];
+  const unfinished = diagnose(part, {}).filter((d) => d.code === "E0000");
+  if (unfinished.length > 0) return unfinished;
   const program = new Map<string, string>();
   for (const { id, text } of before) program.set(id, text);
   for (const { id, text } of after) {

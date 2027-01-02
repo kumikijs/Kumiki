@@ -9,8 +9,7 @@ const reported = (expr: string): string[] =>
     .map((d) => `${d.code} ${d.message}`);
 
 const undefinedName = (name: string): string => `E0103 Reference to undefined name "${name}"`;
-const unimplemented = (method: string): string =>
-  `E0801 Method ".${method}" is not implemented by the runtime`;
+const unimplemented = (method: string): string => `E0801 There is no method ".${method}"`;
 
 describe("a method the runtime lacks", () => {
   it.each([
@@ -31,7 +30,7 @@ describe("a method the runtime lacks", () => {
     const source = withRoot("text(math.xyz(1).show)", "");
     const e0801 = check(parse(lex(source)), { followOns: true }).filter((d) => d.code === "E0801");
     expect(e0801.map((d) => [d.message, d.followsFrom])).toEqual([
-      ['Method ".xyz" is not implemented by the runtime', "E0103"],
+      ['There is no method ".xyz"', "E0103"],
     ]);
   });
 

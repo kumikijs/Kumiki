@@ -290,21 +290,31 @@ describe("a value written as an arm or a tile body", () => {
 
 describe("a name that is neither a tile nor a value", () => {
   it.each([
-    ["a misspelt tile in a when", "column(when(c, Hedaer))", "Hedaer", "Hedaer))"],
+    ["a misspelt tile in a when", "column(when(c, Hedaer))", "Hedaer", "Hedaer))", "Header"],
     ["a lower-cased name in a when", "column(when(c, totl))", "totl", "totl))"],
     ["a call in a when", "column(when(c, greting()))", "greting", "greting()))"],
-    ["a tile body", "Hedaer", "Hedaer", "Hedaer"],
+    ["a tile body", "Hedaer", "Hedaer", "Hedaer", "Header"],
     ["a lower-cased name in a container", 'column(text("a"), totl)', "totl", "totl)"],
     ["a capitalised call in a container", 'column(text("a"), Sizd(2))', "Sizd", "Sizd(2))"],
-  ])("is E0105 at the name: %s", (_, home, name, text) => {
+    ["a call in a container", "column(greting())", "greting", "greting())"],
+    [
+      "a call with a named argument",
+      "column(wdget(size=1), Header)",
+      "wdget",
+      "wdget(size=1), Header)",
+    ],
+    ["a call with props", "column(wdget() {size: 1})", "wdget", "wdget() {size: 1})"],
+    ["a name with props alone", "column(wdget {size: 1})", "wdget", "wdget {size: 1})"],
+  ])("is E0105 at the name: %s", (_, home, name, text, near?: string) => {
+    const hint = near === undefined ? "" : ` — did you mean "${near}"?`;
     expect(armErrors(home)).toEqual([
-      { code: "E0105", message: `Reference to undefined tile "${name}"`, text },
+      { code: "E0105", message: `Reference to undefined tile "${name}"${hint}`, text },
     ]);
   });
 
-  it("is a value when it is called in a container, where no tile has its name", () => {
-    expect(armErrors("column(greting())")).toEqual([
-      { code: "E0128", message: callOrLetAsChildMessage("column"), text: "greting())" },
+  it("is a value where its call is part of an expression", () => {
+    expect(armErrors("column(greting().show)")).toEqual([
+      { code: "E0128", message: valueAsChildMessage("column"), text: "greting().show)" },
     ]);
   });
 });

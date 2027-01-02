@@ -7,7 +7,9 @@ function shapeOf(written: string): unknown {
     .defs[0];
   if (fn?.kind !== "FnDef") throw new Error(`no fn in ${written}`);
   const body: Expr = fn.body;
-  return JSON.parse(JSON.stringify(body, (k, v) => (k === "pos" ? undefined : v)));
+  return JSON.parse(
+    JSON.stringify(body, (k, v) => (k === "pos" || k === "namePos" ? undefined : v)),
+  );
 }
 
 describe("operator precedence", () => {

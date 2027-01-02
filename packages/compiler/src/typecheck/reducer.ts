@@ -46,16 +46,12 @@ import { declareFolds } from "./fold-place.ts";
 import { inferType, isReported, prim } from "./infer.ts";
 import { classifyMember, undefMemberError, unplacedMemberMessage } from "./members.ts";
 import { nestedScopes } from "./nested-scopes.ts";
-import {
-  checkArmsAfterNestedMatch,
-  checkMatchedType,
-  checkPatternAgainstType,
-  checkPatternBinds,
-  warnOfMissingArms,
-} from "./patterns.ts";
+import { armPatterns, checkMatchedType } from "./patterns.ts";
 import { triggerBinds, unfilledBinds } from "./payload-binds.ts";
 import { refusedLiterals } from "./refused-literal.ts";
+import { misleadingLayout } from "./statement-layout.ts";
 import { namedByHandler } from "./tile-collect.ts";
+import { undefinedSelector } from "./undefined-name.ts";
 
 /** The scope a reducer's statements are checked in. */
 type ReducerCtx = Ctx & {
@@ -132,21 +128,14 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
   }
   const lifecycleTile = r.on.kind === "LifecycleEvent" ? r.on.tileTarget : undefined;
   if (lifecycleTile && !sym.tiles.has(lifecycleTile.name)) {
-    errors.push({
-      code: "E0211",
-      kind: "undef-tile-in-selector",
-      message: `Reducer "${r.name}" subscribes to ${lifecycleTile.event}(${lifecycleTile.name}) but tile "${lifecycleTile.name}" is not declared`,
-      pos: lifecycleTile.pos,
-    });
+    const { event, name: tile, pos: tilePos } = lifecycleTile;
+    errors.push(undefinedSelector(r.name, event, { tile, tilePos, takesId: false }, sym));
   }
   checkRoutePattern(r, sym, errors);
   if (r.on.kind === "UiEvent" && r.on.selector.tile !== "_" && !sym.tiles.has(r.on.selector.tile)) {
-    errors.push({
-      code: "E0211",
-      kind: "undef-tile-in-selector",
-      message: `Reducer "${r.name}" subscribes to ui.${r.on.ev}(${r.on.selector.tile}) but tile "${r.on.selector.tile}" is not declared`,
-      pos: r.on.selector.tilePos,
-    });
+    errors.push(
+      undefinedSelector(r.name, `ui.${r.on.ev}`, { ...r.on.selector, takesId: true }, sym),
+    );
   }
   if (r.on.kind === "UiEvent" && r.on.selector.tile !== "_" && r.on.selector.id !== undefined) {
     const def = sym.tiles.get(r.on.selector.tile);
@@ -216,6 +205,7 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
 
   const writtenRoots = new Set<string>();
   for (const stmt of r.do) checkStmt(stmt, sym, errors, ctx, writtenRoots);
+  for (const past of r.laidOutPast ?? []) errors.push(misleadingLayout(past));
 }
 
 // The routed tile is lowered as its own route target, outside the tile that holds the outlet,
@@ -353,21 +343,17 @@ function checkStmt(
   if (s.kind === "MatchStmt") {
     checkExpr(s.scrutinee, sym, errors, ctx);
     const scrutType = checkMatchedType(s, sym, errors, ctx);
-    let patternsFit = true;
+    const patterns = armPatterns(s, scrutType, sym, errors);
     const arms = s.arms.map((arm) => ({
       stmts: arm.body,
-      bind: (inner: Ctx) => {
-        checkPatternBinds(arm.pattern, errors);
-        const before = errors.length;
-        checkPatternAgainstType(arm.pattern, scrutType, sym, errors, inner);
-        if (errors.length > before) patternsFit = false;
-      },
+      bind: (inner: Ctx) => patterns.check(arm.pattern, inner),
     }));
     checkBodies("match", arms, sym, errors, ctx, writtenRoots);
-    if (patternsFit) {
-      warnOfMissingArms(s, "statement", scrutType, sym, errors);
-      checkArmsAfterNestedMatch(s, "statement", scrutType, sym, errors);
-    }
+    patterns.finish();
+    return;
+  }
+  if (s.kind === "BlockStmt") {
+    checkBodies("block", [{ stmts: s.body }], sym, errors, ctx, writtenRoots);
     return;
   }
   if (s.kind === "NoopStmt") return;
@@ -430,12 +416,12 @@ function checkStmt(
 // A read moved into the body would still be after an expression that ended the name last.
 function endedByStatement(ctx: Ctx, name: string): boolean {
   const kind = ctx.endedScopes.get(name)?.kind;
-  return kind === "if" || kind === "for" || kind === "match";
+  return kind === "if" || kind === "for" || kind === "match" || kind === "block";
 }
 
 /**
- * The bodies of one `if`, `for` or `match`, checked in order. They are mutually exclusive, so
- * each starts from the slots written before the statement.
+ * The bodies of one `if`, `for` or `match`, or of one block, checked in order. They are mutually
+ * exclusive, so each starts from the slots written before the statement.
  *
  * A name the body declares and `ctx` does not bind ends with the body, as does a name a statement
  * nested in it ended, unless an expression later in the body ended it again; `ctx.endedScopes`
@@ -531,7 +517,7 @@ function checkMemberLvalue(
     }
 
     case "unknown":
-      errors.push(undefMemberError(raw, base, lv.field, lv.pos, sym));
+      errors.push(undefMemberError(raw, base, lv.field, lv.pos, sym, {}));
       return;
 
     case "undecidable":

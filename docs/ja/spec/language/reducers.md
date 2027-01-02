@@ -33,7 +33,7 @@ app-event   ::= 'start' | 'stop' | 'error' | 'visible' | 'hidden' | 'online' | '
 selector    ::= identifier ('#' identifier)? | '_'
 bind        ::= '$'? identifier | '_'
 
-statements  ::= statement (';'? statement)*
+statements  ::= statement (';'? statement)* ';'?
 statement   ::= path ':=' expr
               | 'emit' identifier '(' expr? ')'
               | 'let' identifier '=' expr
@@ -42,6 +42,7 @@ statement   ::= path ':=' expr
               | 'for' identifier 'in' expr body
               | 'stop-timer' '(' identifier ')'
               | 'panic' '(' expr ')'
+              | '{' statements? '}'
               | '(' ')'
 body        ::= '{' statements? '}' | statements
 path        ::= identifier ('.' name | '[' expr ']')*
@@ -130,6 +131,7 @@ reducer delete
 | `for id in ids { … }` | `List` の要素ごとに繰り返す（`List` でないと [E0218](../errors/expressions.md#e0218)） |
 | `stop-timer(tick)` | 名前を付けた[タイマー](../lifecycle/events.md#timer)を止める |
 | `panic("…")` | [パニック](../lifecycle/errors.md#panic)を起こす |
+| `{ … }` | 中の文を実行する。`let` の名前は `}` まで使える |
 | `()` | 何もしない |
 
 `then`、`else`、`->`、`for` の後に文を 2 つ以上書くときは、`{ }` で囲みます。
@@ -154,7 +156,7 @@ reducer add
         }
 ```
 
-`{ }` を省略すると、`else`、次の `|`、外側の `}` か、`reducer` の終わりまでのすべての文が、その分岐の文になります。
+`{ }` を省略すると、`else`、次の `|`、外側の `}` か、`reducer` の終わりまでのすべての文が、字下げに関係なく、その分岐の文になります。字下げの見た目と意味が違う所には、[W0239](../errors/reducers.md#w0239) の警告が出ます。
 
 ## 1.6.5 代入 {#assignment}
 

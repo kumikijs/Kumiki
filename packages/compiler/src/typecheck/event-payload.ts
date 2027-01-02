@@ -1,6 +1,7 @@
-import { nearestName } from "@kumikijs/runtime/text-distance";
 import { isOpaque, unknownType } from "../assignable.ts";
 import type { EventPattern, Pos, ReducerDef, TileExpr, TypeExpr, UiEventKind } from "../ast.ts";
+import { listing } from "../listing.ts";
+import { didYouMean, type Meant, meantBy } from "../other-names.ts";
 import { placeOf } from "../program-files.ts";
 import { liftForHandler } from "../ui-lifts.ts";
 import { type Ctx, type KumikiError, propOf, type SymbolTable } from "./context.ts";
@@ -169,30 +170,39 @@ export function payloadFieldError(
   field: string,
   { on, payload }: UiEvent,
   pos: Pos,
+  namePos: Pos | undefined,
 ): KumikiError {
+  const head = { code: "E0108", kind: "undef-member", pos };
   const partial = payload.partial.get(field);
-  const message =
-    partial === undefined
-      ? `"${bind}" has no field "${field}"${handsOver(field, on, payload)}`
-      : `"${bind}" has no field "${field}" where the event comes from the ${partial.lacking.name} at ` +
-        `${placeOf(partial.lacking.pos)}, which writes none: write "${field}" on it as well, or ` +
-        "subscribe to a tile whose every element does";
-  return { code: "E0108", kind: "undef-member", message, pos };
+  if (partial !== undefined) {
+    const message =
+      `"${bind}" has no field "${field}" where the event comes from the ${partial.lacking.name} at ` +
+      `${placeOf(partial.lacking.pos)}, which writes none: write "${field}" on it as well, or ` +
+      "subscribe to a tile whose every element does";
+    return { ...head, message };
+  }
+  const { names } = meantField(field, payload);
+  return {
+    ...head,
+    message: `"${bind}" has no field "${field}"${handsOver(field, on, payload)}`,
+    ...(names.length > 0
+      ? { didYouMean: names, ...(namePos === undefined ? {} : { namePos }) }
+      : {}),
+  };
 }
+
+const meantField = (field: string, payload: UiPayload): Meant =>
+  meantBy(
+    field,
+    "member",
+    everyField(payload).map((f) => f.name),
+  );
 
 /** The end of a message that `field` is none of the fields the event hands over: the nearest, and all of them. */
 export function handsOver(field: string, on: EventPattern, payload: UiPayload): string {
-  const near = nearestName(
-    field,
-    everyField(payload).map((f) => f.name),
-  );
-  const hint = near === null ? "." : ` — did you mean "${near}"?`;
+  const hint = didYouMean(meantField(field, payload)) || ".";
   const names = payload.type.fields.map((f) => `"${f.name}"`);
-  const all =
-    names.length < 2
-      ? (names[0] ?? "no field")
-      : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-  return `${hint} \`${triggerText(on)}\` hands over ${all}`;
+  return `${hint} \`${triggerText(on)}\` hands over ${listing(names, "and") || "no field"}`;
 }
 
 /** Every field some element of the event hands over. */

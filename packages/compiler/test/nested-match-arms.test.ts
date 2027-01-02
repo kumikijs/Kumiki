@@ -27,8 +27,7 @@ const tileOf = (body: string) => program(`tile T = ${body}`);
 
 const CLOSE_OFF = {
   value: "put the inner match in parentheses: `(match … with …)`",
-  statement:
-    "put the arm's statements in braces, ending with the inner match: `-> { … match … with … }`",
+  statement: "put the inner match in braces: `{ match … with … }`",
   tile: "move the inner match into a tile of its own and name that tile in the arm",
 };
 
@@ -60,10 +59,13 @@ const missingPast = (type: string, values: string) =>
 /** E0227 for `match x`, the outer match of every `fnOf` body below whose `Red` arm is its last. */
 const xMissing = { code: "E0227", message: missingPast("Color", "Green, Blue") };
 
-/** W0232 for `match c`, the outer match of every other body below whose `Red` arm is its last. */
-const cMissing = (form: "statement" | "tile") => ({
+/**
+ * W0232 for `match c`, the outer match of every other body below whose `Red` arm is its last, which
+ * a match of the form `inner` ends.
+ */
+const cMissing = (form: "statement" | "tile", inner: Form = form) => ({
   code: "W0232",
-  message: partialMatchMessage(form, "Color", "Green, Blue") + past(form),
+  message: partialMatchMessage(form, "Color", "Green, Blue") + past(inner),
 });
 
 const codesAndMessages = (src: string) =>
@@ -159,7 +161,7 @@ describe("a match that ends an arm takes the arms written after it", () => {
       reducerOf("match c with | Red -> n := match s with | Small -> 1 | Large -> 2 | _ -> 3"),
       (src: string) => [
         unreachable(src, "value", "_", "match s", "match c"),
-        cMissing("statement"),
+        cMissing("statement", "value"),
       ],
     ],
     [
@@ -167,7 +169,7 @@ describe("a match that ends an arm takes the arms written after it", () => {
       reducerOf("match c with | Red -> let v = match s with | Small -> 1 | Large -> 2 | _ -> 3"),
       (src: string) => [
         unreachable(src, "value", "_", "match s", "match c"),
-        cMissing("statement"),
+        cMissing("statement", "value"),
       ],
     ],
     [
@@ -252,12 +254,90 @@ describe("a match that ends an arm takes the arms written after it", () => {
     ]);
   });
 
-  // A pattern that does not fit the scrutinee is E0209, which already says what is wrong. The outer
-  // match has no arm for `Green` or `Blue`, which is a diagnostic of its own.
+  /** E0209 for the arm of `outer` that `inner` took, each the text a `match` starts with. */
+  const outerArm = (src: string, form: Form, arm: string, inner: string, outer: string) => {
+    const of = { "match x": "Color", "match c": "Color", "match y": "Size" }[outer];
+    return {
+      code: "E0209",
+      message:
+        `Variant "${arm}" is not a member of scrutinee type "${inner === "match o" ? "Option(Int)" : "Size"}". ` +
+        `It fits the match at ${at(src, outer)}, on "${of}", but the match at ${at(src, inner)} ` +
+        "ends an arm of that one, so it takes every arm written after it. To give this arm to the " +
+        `match at ${at(src, outer)}, ${CLOSE_OFF[form].replace("the inner match", `the match at ${at(src, inner)}`)}`,
+    };
+  };
+
   it.each([
     [
       "value",
-      fnOf("match x with | Red -> match y with | Small -> 1 | Large -> 2 | Green -> 3 | _ -> 4"),
+      fnOf("match x with | Red -> match y with | Small -> 1 | Large -> 2 | Green -> 3 | Blue -> 4"),
+      (src: string) => outerArm(src, "value", "Green", "match y", "match x"),
+    ],
+    [
+      "statement",
+      reducerOf(`match c with
+        | Red -> match s with
+            | Small -> n := 1
+            | Large -> n := 2
+        | Green -> n := 3
+        | _     -> n := 4`),
+      (src: string) => outerArm(src, "statement", "Green", "match s", "match c"),
+    ],
+    [
+      "tile",
+      tileOf(
+        'match c with | Red -> match s with | Small -> text("1") | Large -> text("2") | Green -> text("3") | Blue -> text("4")',
+      ),
+      (src: string) => outerArm(src, "tile", "Green", "match s", "match c"),
+    ],
+    [
+      "value in a statement",
+      reducerOf(
+        "match c with | Red -> let v = match s with | Small -> 1 | Large -> 2 | Green -> 3 | Blue -> 4",
+      ),
+      (src: string) => outerArm(src, "value", "Green", "match s", "match c"),
+    ],
+  ])("says at the first arm a %s match took which match it is for, and nothing else", (_, src, expected) => {
+    expect(codesAndMessages(src)).toEqual([expected(src)]);
+  });
+
+  it("closes off the match right under the one the arm is for", () => {
+    const src = fnOf(
+      "match x with | Red -> match y with | Small -> 1 | Large -> match o with | Some(i) -> i | None -> 0 | Green -> 2 | Blue -> 3",
+    );
+    expect(codesAndMessages(src)).toEqual([
+      {
+        code: "E0209",
+        message: outerArm(src, "value", "Green", "match y", "match x").message.replace(
+          '"Size"',
+          '"Option(Int)"',
+        ),
+      },
+    ]);
+  });
+
+  it("reads the body of a taken arm by the match the arm is for", () => {
+    const src = program(
+      "fn g(o: Option(Int), y: Size) -> Int = match o with | None -> match y with | Small -> 1 | Large -> 2 | Some(i) -> i + 1",
+    );
+    expect(checkSource(src).map((d) => d.code)).toEqual(["E0209"]);
+  });
+
+  it("keeps to the spelling for a tag that no match around has", () => {
+    const src = fnOf(
+      "match x with | Red -> (match y with | Small -> 1 | Larg -> 2 | _ -> 0) | Green -> 3 | Blue -> match y with | Small -> 1 | Lrge -> 2 | _ -> 0",
+    );
+    expect(checkSource(src).map((d) => d.message)).toEqual([
+      'Variant "Larg" is not a member of scrutinee type "Size"',
+      'Variant "Lrge" is not a member of scrutinee type "Size"',
+    ]);
+  });
+
+  // The outer match has no arm for `Blue`, which is a diagnostic of its own.
+  it.each([
+    [
+      "value",
+      fnOf("match x with | Red -> match y with | Small -> 1 | Large -> 2 | Green -> 3"),
       ["E0209", "E0227"],
     ],
     [
@@ -274,7 +354,7 @@ describe("a match that ends an arm takes the arms written after it", () => {
       ),
       ["E0209", "W0232"],
     ],
-  ])("leaves a %s match whose arm does not fit its scrutinee to E0209", (_, src, codes) => {
+  ])("names beside it the value that a %s match leaves out even with the arm", (_, src, codes) => {
     expect(checkSource(src).map((d) => d.code)).toEqual(codes);
   });
 

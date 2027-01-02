@@ -1,4 +1,11 @@
-import { compile, lex, ParseError, parse } from "@kumikijs/compiler";
+import {
+  type CompileResult,
+  compile,
+  type KumikiError,
+  lex,
+  ParseError,
+  parse,
+} from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
 import { withApp, withReducer } from "./helpers/programs.ts";
 
@@ -321,31 +328,29 @@ const FORMS: readonly { name: string; effective: number; at: (depth: number) => 
   },
 ];
 
-/** What the whole pipeline does with a source — never a `RangeError`. */
-function pipeline(source: string): "ok" | "fail" | ParseError {
-  try {
-    return compile(source, { runtimeSpecifier: "@kumikijs/runtime", capabilities: [] }).kind;
-  } catch (e) {
-    if (e instanceof ParseError) return e;
-    throw e;
-  }
+const compiled = (source: string): CompileResult =>
+  compile(source, { runtimeSpecifier: "@kumikijs/runtime", capabilities: [] });
+
+/** What the whole pipeline says does not parse in a source, which is never a `RangeError`. */
+function refusalOf(source: string): KumikiError | undefined {
+  const result = compiled(source);
+  return result.kind === "ok" ? undefined : result.errors.find((e) => e.code === "E0000");
 }
 
 describe.each(FORMS)("$name", ({ name, effective, at }) => {
   it("is refused at its limit, with a position", () => {
-    const result = pipeline(at(effective));
-    expect(result, `${name} was not refused`).toBeInstanceOf(ParseError);
-    const { pos } = result as ParseError;
-    expect(pos.line).toBeGreaterThanOrEqual(1);
-    expect(pos.col).toBeGreaterThan(1);
+    const refusal = refusalOf(at(effective));
+    expect(refusal, `${name} was not refused`).toBeDefined();
+    expect(refusal?.pos.line).toBeGreaterThanOrEqual(1);
+    expect(refusal?.pos.col).toBeGreaterThan(1);
   });
 
   it("is accepted one level under its limit", () => {
-    expect(pipeline(at(effective - 1)), `${name} was refused`).not.toBeInstanceOf(ParseError);
+    expect(refusalOf(at(effective - 1)), `${name} was refused`).toBeUndefined();
   });
 
   it("is refused far past the limit without exhausting the stack", () => {
-    expect(pipeline(at(20_000))).toBeInstanceOf(ParseError);
+    expect(refusalOf(at(20_000))).toBeDefined();
   });
 
   it("throws ParseError from the parser, not RangeError, far past the limit", () => {
@@ -354,12 +359,11 @@ describe.each(FORMS)("$name", ({ name, effective, at }) => {
 });
 
 it("names the bound so the message says what to change", () => {
-  const result = pipeline(FORMS[0]?.at(20_000) ?? "");
-  expect((result as ParseError).message).toContain(String(MAX_DEPTH));
+  expect(refusalOf(FORMS[0]?.at(20_000) ?? "")?.message).toContain(String(MAX_DEPTH));
 });
 
 describe("the refusal says what to change", () => {
-  const messageOf = (source: string) => (pipeline(source) as ParseError).message;
+  const messageOf = (source: string) => refusalOf(source)?.message;
 
   it("tells an expression to move part of it into a definition of its own", () => {
     expect(messageOf(slot("Int", nest("(", ")", "1", 300)))).toContain(
@@ -464,11 +468,10 @@ const AT_STEP: readonly { name: string; source: string; line: number; col: numbe
 
 describe("the parser refuses at the step that goes over", () => {
   it.each(AT_STEP)("$name", ({ source, line, col }) => {
-    const result = pipeline(source);
-    expect(result).toBeInstanceOf(ParseError);
-    const e = result as ParseError;
-    expect(e.message).toContain(`Nesting is deeper than ${MAX_DEPTH} levels`);
-    expect(e.pos).toMatchObject({ line, col });
+    expect(refusalOf(source)).toMatchObject({
+      message: expect.stringContaining(`Nesting is deeper than ${MAX_DEPTH} levels`),
+      pos: { line, col },
+    });
   });
 });
 
@@ -478,13 +481,11 @@ describe("a 10-level `Id(…)` type spends one budget", () => {
   const OVER = [...UNDER.slice(0, -1), 29];
 
   it("compiles one `where` inside the budget", () => {
-    expect(pipeline(idProgram(UNDER))).toBe("ok");
+    expect(compiled(idProgram(UNDER)).kind).toBe("ok");
   });
 
   it("refuses one more `where`, at that `where`", () => {
-    const result = pipeline(idProgram(OVER));
-    expect(result).toBeInstanceOf(ParseError);
-    expect((result as ParseError).pos).toMatchObject({
+    expect(refusalOf(idProgram(OVER))?.pos).toMatchObject({
       line: 2,
       col: after(`type T = Id(${idNest(OVER.slice(0, -1))})${WHERE.repeat(28)} `),
     });

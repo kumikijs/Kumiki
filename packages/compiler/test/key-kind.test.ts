@@ -222,7 +222,7 @@ test t =
 
   it("reports a slot the program does not declare", () => {
     expect(withInvariant("run-reducer(add).slots.stt.size == 1")).toEqual([
-      'E0108 Record type has no field or method ".stt"',
+      'E0108 Record type has no field or method ".stt" — did you mean ".st"?',
     ]);
   });
 

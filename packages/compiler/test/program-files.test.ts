@@ -154,7 +154,7 @@ describe("a program in several files", () => {
   });
 
   it.each([
-    ["a definition its file cuts short", "tile App = column(", "Unexpec"],
+    ["a definition its file cuts short", "tile App = column(", "Expected a value"],
     ["a string its file leaves open", 'slot t : Text = "open\n', "Unterminated string"],
   ])("does not finish in the next file %s", (_what, cut, message) => {
     const refused = refusal(

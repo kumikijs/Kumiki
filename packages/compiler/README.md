@@ -11,13 +11,13 @@ npm i @kumikijs/compiler
 ## Usage
 
 ```ts
-import { check, compile, lex, parse } from "@kumikijs/compiler";
+import { check, compile, parseSource } from "@kumikijs/compiler";
 
-// Type-check a .kumiki source (returns diagnostics)
-const diagnostics = check(source);
+// Type-check a .kumiki source (returns diagnostics, its syntax errors among them)
+const diagnostics = check(parseSource(source).program);
 
-// Compile a source into a runnable HTML app
-const result = compile(source);
+// Compile a source into a JavaScript module
+const result = compile(source, { runtimeSpecifier: "@kumikijs/runtime" });
 ```
 
 To inline the runtime bundle from disk in a Node environment, use the `./node` subpath:

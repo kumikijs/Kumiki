@@ -15,7 +15,7 @@ tile SaveBtn = button(text="Save")
 reducer save on=ui.click(SaveBtn) do= emit persist()
 ```
 
-**直し方**: 綴りを直すか、`effect` を定義します。定義しなくても使える `effect` は[標準の `effect`](../stdlib/effects.md) にあります。
+**直し方**: 綴りを直すか、`effect` を定義します。`init` には、`init=[load()]` のように呼び出しを書きます。定義しなくても使える `effect` は[標準の `effect`](../stdlib/effects.md) にあります。
 
 ## E0233 `policy-key-type` {#e0233}
 
@@ -73,18 +73,14 @@ app Greeter
 
 ## E0302 `unknown-capability` {#e0302}
 
-`caps` にある名前が、[標準のケイパビリティ](../stdlib/capabilities.md#standard)でも、`kumiki.caps.json` に登録したケイパビリティでもありません。
+`caps` や `effect` の `cap` に書いた名前が、[標準のケイパビリティ](../stdlib/capabilities.md#standard)でも、`kumiki.caps.json` に登録したケイパビリティでもありません。
 
 ```kumiki invalid E0302
-tile Home = page(text("Shop"))
-
-app Shop
-    caps   = [payments.charge]
-    routes = {"/" -> Home}
-    init   = []
+effect save cap=storage.wite in=Text out=Result(Unit, Text)
+            map-request={key: "note", value: $1}
 ```
 
-**直し方**: 綴りを直すか、[ケイパビリティを登録](../stdlib/capabilities.md#custom)します。
+**直し方**: メッセージが示す名前に綴りを直すか、[ケイパビリティを登録](../stdlib/capabilities.md#custom)します。
 
 ## W0225 `manifest-outside-project` {#w0225}
 

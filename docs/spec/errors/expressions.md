@@ -108,7 +108,7 @@ fn read(n: Int) -> Int = match n with | Some(x) -> x | _ -> 0
 
 ## E0209 `pat-unknown-variant` {#e0209}
 
-A pattern names a variant that the union does not have.
+A pattern names a variant that the union does not have. Its branch may be written for an outer `match`: an inner `match` takes every branch after it. The message then names both.
 
 ```kumiki invalid E0209
 type Status = Idle | Busy
@@ -116,7 +116,7 @@ type Status = Idle | Busy
 fn label(s: Status) -> Text = match s with | Idle -> "idle" | Bsy -> "busy" | _ -> ""
 ```
 
-**Fix**: Correct the spelling, or add the variant to the union.
+**Fix**: Correct the spelling, or add the variant to the union. Where the branch is for an outer `match`, close the inner one off as in [W0219](#w0219).
 
 ## E0213 `call-arity-mismatch` {#e0213}
 
@@ -207,7 +207,7 @@ fn taxed(price: Float) -> Float = price * rate
 
 **Fix**: Pass the value as an argument: `fn taxed(price: Float, rate: Float)`. Move an `emit` into a [`reducer`](../language/reducers.md).
 
-## E0801 `unimplemented-method` {#e0801}
+## E0801 `undef-method` {#e0801}
 
 A method is called that no type has. A method that only another type has is [E0108](#e0108).
 
@@ -217,7 +217,7 @@ slot names : List(Text) = []
 fn pick(names: List(Text)) -> List(Text) = names.fitler($1 != "")
 ```
 
-**Fix**: Use a method from [Collections](../stdlib/collections.md) or [Values](../stdlib/values.md).
+**Fix**: Write the method that the message names, or one from [Collections](../stdlib/collections.md) or [Values](../stdlib/values.md). [Some methods of other languages](../tools/fix.md#other-names) have another name: `.toUpperCase()` is `.upper`.
 
 ## E0802 `unimplemented-function` {#e0802}
 
@@ -263,7 +263,7 @@ fn price(c: Color, s: Size) -> Int =
       | _   -> 3
 ```
 
-**Fix**: Put the inner `match` in `( )`. The branch after it then belongs to the outer one.
+**Fix**: Put the inner `match` in `( )`, or in `{ }` when its branches are statements. Move one whose branches are tiles into a `tile` of its own. The branch after it then belongs to the outer one. [`kumiki fix app.kumiki W0219`](../tools/fix.md#codes) writes the brackets.
 
 ## W0232 `partial-match` {#w0232}
 

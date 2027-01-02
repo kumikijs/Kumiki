@@ -33,7 +33,7 @@ app-event   ::= 'start' | 'stop' | 'error' | 'visible' | 'hidden' | 'online' | '
 selector    ::= identifier ('#' identifier)? | '_'
 bind        ::= '$'? identifier | '_'
 
-statements  ::= statement (';'? statement)*
+statements  ::= statement (';'? statement)* ';'?
 statement   ::= path ':=' expr
               | 'emit' identifier '(' expr? ')'
               | 'let' identifier '=' expr
@@ -42,6 +42,7 @@ statement   ::= path ':=' expr
               | 'for' identifier 'in' expr body
               | 'stop-timer' '(' identifier ')'
               | 'panic' '(' expr ')'
+              | '{' statements? '}'
               | '(' ')'
 body        ::= '{' statements? '}' | statements
 path        ::= identifier ('.' name | '[' expr ']')*
@@ -130,6 +131,7 @@ Statements run from top to bottom. A newline or a `;` separates them.
 | `for id in ids { … }` | Repeats for each element of a `List` ([E0218](../errors/expressions.md#e0218) for anything else) |
 | `stop-timer(tick)` | Stops a named [timer](../lifecycle/events.md#timer) |
 | `panic("…")` | Raises a [panic](../lifecycle/errors.md#panic) |
+| `{ … }` | Runs the statements inside. A name from a `let` ends at the `}` |
 | `()` | Does nothing |
 
 Put `{ }` around two or more statements after `then`, `else`, `->` or `for`.
@@ -154,7 +156,7 @@ reducer add
         }
 ```
 
-Without the `{ }`, a branch takes every statement up to the next `else`, the next `|`, the `}` around it, or the end of the reducer.
+Without the `{ }`, a branch takes every statement up to the next `else`, the next `|`, the `}` around it, or the end of the reducer, however the lines are indented. [W0239](../errors/reducers.md#w0239) warns where the indentation shows another meaning.
 
 ## 1.6.5 Assignment {#assignment}
 

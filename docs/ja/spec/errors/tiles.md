@@ -11,7 +11,7 @@ tile Header = heading("Shop")
 tile Home   = page(Haeder)
 ```
 
-**直し方**: 綴りを直すか、`tile` を定義します。`button` のような[要素](../stdlib/elements.md)は、ルートやテストの対象にできないので、`tile` に入れます。
+**直し方**: 綴りを直すか、`tile` を定義します。チェックボックスが `check`、`div` が `box` であるように、[HTML と名前の違う要素](../tools/fix.md#other-names)があります。`button` のような[要素](../stdlib/elements.md)は、ルートやテストの対象にできないので、`tile` に入れます。
 
 ## E0005 `tile-cycle` {#e0005}
 

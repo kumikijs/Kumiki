@@ -25,6 +25,7 @@ import {
 import { refuseRenderedHandle } from "./expr.ts";
 import { container, freshResultType, prim } from "./infer.ts";
 import type { ScopedDeclaration } from "./nested-scopes.ts";
+import { undefinedType } from "./undefined-name.ts";
 
 export function checkCallee(
   callee: string,
@@ -59,12 +60,7 @@ export function checkCallee(
   if (qualifier !== undefined) {
     const member = callee.slice(dot + 1);
     if (!isKnownTypeName(qualifier, sym) && !isPrimTypeName(qualifier)) {
-      errors.push({
-        code: "E0117",
-        kind: "undef-type",
-        message: `Reference to undefined type "${qualifier}"`,
-        pos,
-      });
+      errors.push(undefinedType(qualifier, pos, sym));
       return;
     }
     const typeArity = isKnownTypeName(qualifier, sym) ? constructorArity(qualifier, sym) : 0;
@@ -224,6 +220,7 @@ const DECLARED: Record<NestedScopeKind, string> = {
   if: 'in an "if" branch',
   for: 'in a "for" loop',
   match: "in a match arm",
+  block: "in a block",
   "let-in": 'by a "let … in"',
   "for-expr": `in a tile's "for"`,
   "match-expr": 'in an arm of a "match" expression',
@@ -265,6 +262,8 @@ function endedScopeWords(name: string, ended: EndedScope, ctx: Ctx): string {
   switch (ended.kind) {
     case "for":
       return `${where}, ${NO_VALUE_OUT}: move the read into the loop's body, or write the value to a slot there`;
+    case "block":
+      return `${where}, which ended before this read: move the "let" before the block, or the read into it`;
     case "for-expr":
       return `${where}, ${NO_VALUE_OUT}: move the read into the loop's body`;
     case "let-in":
@@ -292,6 +291,8 @@ function laterScopeRepair(kind: NestedScopeKind, ctx: Ctx): string {
       return "move the read into that branch, after the declaration";
     case "match":
       return "move the read into that arm, after the declaration";
+    case "block":
+      return "move the read into that block, after the declaration";
     case "let-in":
       return `move the read into its body${letInRebind(ctx)}`;
     case "for-expr":

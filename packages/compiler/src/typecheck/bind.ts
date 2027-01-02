@@ -12,6 +12,7 @@ import {
 import { bindTarget, callStepAsWritten } from "../bind-target.ts";
 import { BUILTIN_TILES } from "../builtins.ts";
 import { INPUT_BIND_TYPES, inputBindBase, TIME_INPUT_PATTERNS } from "../input-bind.ts";
+import { listing } from "../listing.ts";
 import { textLiteral } from "../text-literal.ts";
 import { checkAgainst, checkIndexIsPlace, indexStep, unwrappedType } from "./against.ts";
 import { readsCapitalisedName } from "./capitalised-names.ts";
@@ -255,9 +256,8 @@ export function checkDroppedBind(
   if (BIND_CONTROLS.has(t.name)) return false;
   const builtin = BUILTIN_TILES.has(t.name);
   if (!builtin && !sym.tiles.has(t.name)) return false;
-  const controls = [...BIND_CONTROLS];
   const because = builtin
-    ? `only ${controls.slice(0, -1).join(", ")} and ${controls.at(-1)} write to a slot. Remove it, or bind one of those`
+    ? `only ${listing([...BIND_CONTROLS], "and")} write to a slot. Remove it, or bind one of those`
     : `a call does not pass it on to the control the tile renders. Write it on the control in the body of ${t.name}`;
   const dropped = writtenAt(t, "bind", propBlock(t, ctx));
   for (const pos of dropped) {

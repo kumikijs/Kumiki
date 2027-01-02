@@ -20,6 +20,7 @@ import {
   shownInPlaceOfPositional,
   tileNamedAt,
 } from "../builtins.ts";
+import { listing } from "../listing.ts";
 import {
   offOriginRedirects,
   type RouteMapEntry,
@@ -86,15 +87,7 @@ import { declareFolds } from "./fold-place.ts";
 import { inferType, isReported } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
 import { checkLinkTarget } from "./path-params.ts";
-import {
-  armScope,
-  checkArmsAfterNestedMatch,
-  checkMatchedType,
-  checkPatternAgainstType,
-  checkPatternBinds,
-  matchedType,
-  warnOfMissingArms,
-} from "./patterns.ts";
+import { armPatterns, armScope, checkMatchedType, matchedType } from "./patterns.ts";
 import { checkPropWords } from "./prop-words.ts";
 import { checkRedirectTargets } from "./route-targets.ts";
 import { checkShorthandTokens } from "./style-token.ts";
@@ -109,6 +102,7 @@ import {
   declareBuiltinProp,
 } from "./tile-props.ts";
 import { resolveType } from "./types.ts";
+import { undefinedTile } from "./undefined-name.ts";
 
 export function checkTile(tile: TileDef, sym: SymbolTable, errors: KumikiError[]): void {
   const ctx: Ctx = {
@@ -126,12 +120,9 @@ export function checkTile(tile: TileDef, sym: SymbolTable, errors: KumikiError[]
   }
   checkTileExpr(tile.body, sym, errors, ctx, { kind: "body" });
   if (tile.errorBoundary !== undefined && !sym.tiles.has(tile.errorBoundary)) {
-    errors.push({
-      code: "E0105",
-      kind: "undef-tile",
-      message: `Tile "${tile.name}" declares error-boundary "${tile.errorBoundary}", which is not a tile`,
-      pos: tile.errorBoundaryPos ?? tile.pos,
-    });
+    const message = `Tile "${tile.name}" declares error-boundary "${tile.errorBoundary}", which is not a tile`;
+    const pos = tile.errorBoundaryPos ?? tile.pos;
+    errors.push(undefinedTile(tile.errorBoundary, pos, sym, "defined", message));
   }
   checkBoundaryFallback(tile, sym, errors);
   if (tile.subRoutes) checkSubRoutes(tile, sym, errors);
@@ -252,12 +243,8 @@ function checkSubRoutes(tile: TileDef, sym: SymbolTable, errors: KumikiError[]):
     if (sr.tile.startsWith(">>")) continue; // a redirect names a path, not a tile
     const where = `Sub-route "${sr.path}" in tile "${tile.name}"`;
     if (!sym.tiles.has(sr.tile)) {
-      errors.push({
-        code: "E0105",
-        kind: "undef-tile",
-        message: `${where} targets undefined tile "${sr.tile}"`,
-        pos: sr.tilePos ?? tile.pos,
-      });
+      const message = `${where} targets undefined tile "${sr.tile}"`;
+      errors.push(undefinedTile(sr.tile, sr.tilePos ?? tile.pos, sym, "defined", message));
     }
     checkRouteTargetArity(sr, where, sym, errors);
   }
@@ -465,7 +452,11 @@ function notATile(
   sym: SymbolTable,
 ): KumikiError {
   const { pos } = written;
-  if (found.kind === "unknown") return undefinedTile(found.name, pos);
+  if (found.kind === "unknown") {
+    const bare = written.kind !== "TileCall" || written.bare === true;
+    const of = place.kind === "child" && bare ? "builtin-called" : "any";
+    return undefinedTile(found.name, pos, sym, of);
+  }
   if (found.kind === "out-of-scope") return found.error;
   const rule =
     place.kind === "child"
@@ -478,10 +469,12 @@ function notATile(
     found.kind === "uncalled"
       ? `\`${found.name}\` is a builtin tile named without its call: ${rule}. ` +
         `Call it — \`${found.name}()\``
-      : `A value is not a tile: ${rule}. Show the value with a tile — \`text(…)\`` +
-        (place.kind === "child" && isCallOrLet(written, sym)
-          ? " — or write it where it is used, a `fn` call as `Card(f())` and a `let`'s value in place of its name"
-          : "");
+      : place.kind === "child" && written.kind === "ListLit"
+        ? `A list is not a tile: ${rule}. The children are the arguments — \`${place.of}(a, b)\`, with no \`[ ]\``
+        : `A value is not a tile: ${rule}. Show the value with a tile — \`text(…)\`` +
+          (place.kind === "child" && isCallOrLet(written, sym)
+            ? " — or write it where it is used, a `fn` call as `Card(f())` and a `let`'s value in place of its name"
+            : "");
   return { code: "E0128", kind: "value-as-child", message, pos };
 }
 
@@ -508,15 +501,6 @@ function placeName(place: Exclude<TilePlace, { kind: "child" }>): string {
     case "expect":
       return "a tile-test's `expect`";
   }
-}
-
-function undefinedTile(name: string, pos: Pos): KumikiError {
-  return {
-    code: "E0105",
-    kind: "undef-tile",
-    message: `Reference to undefined tile "${name}"`,
-    pos,
-  };
 }
 
 /** `place` is `null` for an argument no tile is rendered from, where a name is looked up as a tile only. */
@@ -553,18 +537,12 @@ export function checkTileExpr(
     case "TileMatch": {
       checkExpr(t.scrutinee, sym, errors, ctx);
       const scrutType = checkMatchedType(t, sym, errors, ctx);
-      let patternsFit = true;
+      const patterns = armPatterns(t, scrutType, sym, errors);
       checkArms(t.arms, ctx, (arm, inner) => {
-        checkPatternBinds(arm.pattern, errors);
-        const before = errors.length;
-        checkPatternAgainstType(arm.pattern, scrutType, sym, errors, inner);
-        if (errors.length > before) patternsFit = false;
+        patterns.check(arm.pattern, inner);
         checkTileExpr(arm.body, sym, errors, inner, { kind: "arm", of: "match" });
       });
-      if (patternsFit) {
-        warnOfMissingArms(t, "tile", scrutType, sym, errors);
-        checkArmsAfterNestedMatch(t, "tile", scrutType, sym, errors);
-      }
+      patterns.finish();
       return;
     }
     case "TileNothing":
@@ -607,11 +585,6 @@ function checkTileInput(
   }
   declareFolds(value, def.in, sym);
   checkAgainst(value, def.in, sym, errors, ctx);
-}
-
-/** `a`, `a or b`, `a, b or c`: the items as a choice of one. */
-function alternatives(items: readonly string[]): string {
-  return items.length > 1 ? `${items.slice(0, -1).join(", ")} or ${items.at(-1)}` : items.join("");
 }
 
 /** The content `t` writes and its `bind=` replaces, each reported and removed whole. */
@@ -657,7 +630,10 @@ function checkUnrenderedArgs(
         message:
           `${t.name} renders no positional argument, so this one is never rendered. ` +
           (shown.length > 0
-            ? `Write it as ${alternatives(shown.map((n) => `\`${n}=\``))}, or show it beside the ${t.name}`
+            ? `Write it as ${listing(
+                shown.map((n) => `\`${n}=\``),
+                "or",
+              )}, or show it beside the ${t.name}`
             : `Show it beside the ${t.name}`),
         pos: a.value.pos,
         unrendered: "positional",
@@ -800,7 +776,7 @@ function checkTileCall(
   ctx.callScopes?.set(t, ctx);
   const unknown = !namesTile(t.name, sym);
   if (place === null) {
-    if (unknown) errors.push(undefinedTile(t.name, t.pos));
+    if (unknown) errors.push(undefinedTile(t.name, t.pos, sym));
   } else {
     const found = occupantOf(t, sym, ctx);
     if (found.kind !== "tile") errors.push(notATile(found, place, t, sym));

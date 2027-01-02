@@ -1,5 +1,6 @@
 import { isKnownTypeName, type TypeEnv, unaliasType } from "./assignable.ts";
 import type { Pos, TypeExpr } from "./ast.ts";
+import { listing } from "./listing.ts";
 import { isPrimTypeName } from "./stdlib-types.ts";
 
 export function qualifierType(name: string, pos: Pos, env: TypeEnv): TypeExpr | null {
@@ -19,8 +20,7 @@ const READINGS: ReadonlySet<string> = new Set<ParseReading>([
   "Bytes",
 ]);
 
-export const PARSE_READINGS_PHRASE = ((names: readonly string[]) =>
-  `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`)([...READINGS]);
+export const PARSE_READINGS_PHRASE = listing([...READINGS], "or");
 
 function isParseReading(name: string): name is ParseReading {
   return READINGS.has(name);

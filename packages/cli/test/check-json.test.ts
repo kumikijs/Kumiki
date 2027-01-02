@@ -68,21 +68,27 @@ ${APP_A}`;
     ]);
   });
 
-  it("reports a program that does not parse as E0000, in no definition", SPAWN, () => {
-    const result = runCli(["check", seed("slot n : \n"), "--json"]);
-    expect(result).toMatchObject({ stderr: "", code: 1 });
-    expect(reported(result)).toEqual([
-      {
-        code: "E0000",
-        kind: "parse-error",
-        message: "Parse error at 2:1: Expected ident, got eof",
-        file: "app.kumiki",
-        line: 2,
-        col: 1,
-        severity: "error",
-      },
-    ]);
-  });
+  it(
+    "reports a definition that does not parse as E0000, and the rest of the program",
+    SPAWN,
+    () => {
+      const result = runCli(["check", seed("slot n : \n"), "--json"]);
+      expect(result).toMatchObject({ stderr: "", code: 1 });
+      expect(reported(result)).toEqual([
+        {
+          code: "E0000",
+          kind: "parse-error",
+          message: "Expected a type, got the end of the file",
+          file: "app.kumiki",
+          line: 2,
+          col: 1,
+          definition: "slot.n",
+          severity: "error",
+        },
+        expect.objectContaining({ code: "E0003" }),
+      ]);
+    },
+  );
 
   it("puts a missing app in no definition, though one starts where it is reported", SPAWN, () => {
     const [missing] = reported(runCli(["check", seed('tile T = text("a")\n'), "--json"]));

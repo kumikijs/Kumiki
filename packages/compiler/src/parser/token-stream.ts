@@ -1,15 +1,28 @@
 import { isIntLiteral, type Pos, type Token } from "../ast.ts";
-import { placeOf } from "../program-files.ts";
+import { shownToken } from "../mistakes.ts";
+import { SourceError } from "../source-error.ts";
 import { MAX_TIMER_MS } from "../timer-limit.ts";
 
-export class ParseError extends Error {
-  pos: Pos;
+export class ParseError extends SourceError {
+  /** The one symbol or word that can stand at `pos`, where there is one. */
+  readonly expected: string | undefined;
 
-  constructor(message: string, pos: Pos) {
-    super(`Parse error at ${placeOf(pos)}: ${message}`);
-    this.pos = pos;
+  constructor(reason: string, pos: Pos, expected?: string) {
+    super("Parse", reason, pos);
+    this.expected = expected;
   }
 }
+
+/** What a message calls a token that is required for its kind alone. */
+const TOKEN_KINDS: Readonly<Record<Token["kind"], string>> = {
+  ident: "a name",
+  kw: "a word",
+  num: "a number",
+  str: 'a text in `"`',
+  op: "a symbol",
+  bad: "a token",
+  eof: "the end of the file",
+};
 
 // The typechecker holds a tile tree to this bound too, once its user tiles are inlined (E0237).
 export const MAX_NESTING_DEPTH = 256;
@@ -62,6 +75,9 @@ export class TokenStream {
   protected readonly values: ReadonlySet<string>;
   /** Every name written alone that a member is called on with an argument list. */
   readonly calledNames = new Set<string>();
+
+  /** The names the program declares a `fn` or a tile by, once one is asked for. */
+  private declared: ReadonlySet<string> | undefined;
 
   constructor(tokens: Token[], values: ReadonlySet<string> = new Set()) {
     this.tokens = tokens;
@@ -180,12 +196,67 @@ export class TokenStream {
   protected eat<K extends Token["kind"]>(kind: K, value?: string): Extract<Token, { kind: K }> {
     const t = this.peek();
     if (t.kind !== kind || (value !== undefined && "value" in t && t.value !== value)) {
-      const got = t.kind === "eof" ? "eof" : `${t.kind}(${t.value})`;
-      const want = value !== undefined ? `${kind}(${value})` : kind;
-      throw new ParseError(`Expected ${want}, got ${got}`, t.pos);
+      this.refuse(value === undefined ? TOKEN_KINDS[kind] : `\`${value}\``, value);
     }
     this.next();
     return t as Extract<Token, { kind: K }>;
+  }
+
+  /** The name that stands for `what`, such as a tile or a type. */
+  protected eatNameOf(what: string): Extract<Token, { kind: "ident" }> {
+    if (!this.matchT("ident")) this.refuse(what);
+    return this.eat("ident");
+  }
+
+  /** Refuses the next token, where `want` is required: the token `expected`, if it is one. */
+  protected refuse(want: string, expected?: string): never {
+    const t = this.peek();
+    const reserved = t.kind === "kw" && expected === undefined ? ", a reserved word" : "";
+    throw new ParseError(`Expected ${want}, got ${shownToken(t)}${reserved}`, t.pos, expected);
+  }
+
+  /** Whether the program declares a `fn` or a tile called `name`, before this token or after it. */
+  protected isDeclared(name: string): boolean {
+    this.declared ??= new Set(
+      this.tokens.flatMap((t, i) => {
+        const named = this.tokens[i + 1];
+        const opens = t.kind === "kw" && (t.value === "fn" || t.value === "tile");
+        return opens && named?.kind === "ident" ? [named.value] : [];
+      }),
+    );
+    return this.declared.has(name);
+  }
+
+  /**
+   * The items of a list whose opening was just read, through its `close`. A comma may follow the
+   * last one, so an item can be added, moved or removed by its line alone.
+   */
+  protected eatItems(close: string, readItem: () => void): void {
+    while (!this.matchOp(close)) {
+      this.rejectEmptyItem();
+      readItem();
+      if (!this.matchOp(",")) {
+        if (!this.matchOp(close)) this.refuse(`\`,\` or \`${close}\``, close);
+        break;
+      }
+      this.next();
+    }
+    this.eat("op", close);
+  }
+
+  /** The `close` of a list with a fixed number of items, which a comma may come before too. */
+  protected eatClose(close: string): void {
+    if (this.matchOp(",")) this.next();
+    this.rejectEmptyItem();
+    this.eat("op", close);
+  }
+
+  private rejectEmptyItem(): void {
+    if (!this.matchOp(",")) return;
+    throw new ParseError(
+      "This `,` has no item before it: write one `,` after each",
+      this.peek().pos,
+    );
   }
 
   protected matchTAt(offset: number, kind: Token["kind"], value?: string): boolean {
