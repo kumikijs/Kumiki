@@ -59,14 +59,39 @@ describe("the dry run of fix", () => {
     expect(blocked).toBeUndefined();
   });
 
-  it("marks a repair of a definition another agent locked", async () => {
-    const file = seed(TWO_NAMES);
+  /** As {@link TWO_NAMES}, where both repairs are right. */
+  const RIGHT_NAMES = TWO_NAMES.replace("n := cont", "n := nn");
+
+  it("refuses the repair of a definition another agent locked, and writes the other", async () => {
+    const file = seed(RIGHT_NAMES);
     lockDef(file, "agent:a", "reducer.up");
     asAgent("agent:b");
 
     const { out } = await printed(() => fixCmd(file, false));
 
-    expect(out).toContain("  refused: ");
-    expect(out).toContain("reducer.up is locked by agent:a");
+    expect(out).toContain('  fix: replace "nn" with "n" at 3:39 in reducer.reset');
+    expect(out).toMatch(
+      / {2}refused: replace "m" with "n" at 4:36 in reducer\.up \(.*reducer\.up is locked by agent:a/,
+    );
+    expect(out.match(/refused:/g)).toHaveLength(1);
+
+    const applied = applyFixPlan(file, undefined);
+    expect(applied).toMatchObject({ applied: 1, refused: [{ blocked: { reason: "locked" } }] });
+    expect(applied.skipped).toMatchObject([{ reason: "locked" }]);
+    expect(readFileSync(file, "utf8")).toBe(RIGHT_NAMES.replace("nn", "n"));
+  });
+
+  it("gives each repair its own lock when every one is refused", () => {
+    const file = seed(RIGHT_NAMES);
+    lockDef(file, "agent:a", "reducer.up");
+    lockDef(file, "agent:c", "reducer.reset");
+    asAgent("agent:b");
+
+    const { refused, blocked } = planFix(file, undefined);
+    expect(refused.map((r) => "message" in r.blocked && r.blocked.message)).toEqual([
+      expect.stringContaining("reducer.reset is locked by agent:c"),
+      expect.stringContaining("reducer.up is locked by agent:a"),
+    ]);
+    expect(blocked?.reason).toBe("locked");
   });
 });
