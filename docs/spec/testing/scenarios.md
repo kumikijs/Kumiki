@@ -43,10 +43,10 @@ An action is an object of one of these keys. `selector` is a CSS selector.
 |---|---|
 | `{"click": selector}` | Click the element |
 | `{"clickText": text}` | Click the button or link that shows the text |
-| `{"fill": selector, "value": text}` | Type in an `input`, a `textarea` or an `editable` |
+| `{"fill": selector, "value": text}` | Type in an `input`, a `textarea` or an `editable`. In the first two the value is settled, as for [`ui.change`](../stdlib/events.md) |
 | `{"choose": selector, "value": text}` | Choose the option of a `select` whose label is the text |
 | `{"submit": selector}` | Submit the form that is, or contains, the element |
-| `{"key": selector, "value": key}` | Press a key in the element. The key is written as in [`$event.key`](../stdlib/events.md#payload), such as `"Enter"` |
+| `{"key": selector, "value": key}` | Press a key in the element. The key is written as in a [trigger](../stdlib/events.md#keys), such as `"a"` or `"shift+Enter"`. The browser's own action, such as a line break, does not happen |
 | `{"focus": selector}`, `{"blur": selector}` | Give the focus to the element, take it away |
 | `{"hover": selector}` | Put the pointer on the element |
 | `{"navigate": path}` | Move to the path |

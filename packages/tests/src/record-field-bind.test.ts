@@ -77,7 +77,7 @@ describe("binding into one field of a record slot", () => {
   it.each([
     ["the nick", "#nick", "lovelace", "#email", "nope"],
     ["the email", "#email", "nope", "#nick", "lovelace"],
-  ])("lays every refused field over the record, %s refused first", async (_l, first, firstValue, second, secondValue) => {
+  ])("gives the reason of the refused field that is first on the page, %s refused first", async (_l, first, firstValue, second, secondValue) => {
     const app = await loadApp(example);
     const root = mountInto(app);
     fill(root, "#name", "Ada");
@@ -85,7 +85,7 @@ describe("binding into one field of a record slot", () => {
     fill(root, first, firstValue);
     fill(root, second, secondValue);
     expect((app.live?.signup as { email: string }).email).toBe("a@b.co");
-    expect(errorText(root)).toBe("Invalid email format");
+    expect(errorText(root)).toBe("Must be less than 6 characters");
   });
 
   it("settles a field's refusal at compositionend, at the field", async () => {

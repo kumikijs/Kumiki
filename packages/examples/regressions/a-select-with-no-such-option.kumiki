@@ -1,0 +1,31 @@
+# A `select` whose value is none of its options, as one starts that waits for a
+# choice, or as one becomes whose options change. It is blank, rather than
+# showing an option the slot does not hold, so that any option can be picked.
+
+slot plan     : Text = ""
+slot is-team  : Bool = false
+slot orders   : Int  = 0
+
+fn plans(is-team: Bool) -> List({label: Text, value: Text}) =
+    if is-team
+      then [{label: "Team", value: "team"}, {label: "Company", value: "company"}]
+      else [{label: "Free", value: "free"}, {label: "Pro", value: "pro"}]
+
+tile TeamBtn = button(text="For teams", type="button")
+
+tile Order =
+    form(
+        select(bind=plan, options=plans(is-team), id="plan", aria-label="Plan", required=true),
+        text("[" + plan + "]", id="chosen"),
+        TeamBtn,
+        button(text="Order", type="submit"))
+
+tile Home = page(Order, text(orders.show, id="orders"))
+
+reducer to-teams on=ui.click(TeamBtn) do= is-team := true
+reducer order    on=ui.submit(Order)  do= orders := orders + 1
+
+app ASelectWithNoSuchOption
+    caps   = []
+    routes = {"/" -> Home}
+    init   = []

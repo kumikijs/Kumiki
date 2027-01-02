@@ -13,11 +13,12 @@ import {
   tileIdOf,
 } from "./ssr-render/html.ts";
 import { overlayLayerStyle } from "./ssr-render/style.ts";
-import { editableMode, valueKey } from "./tiles/input/_shared.ts";
+import { editableAttrs, editableMode, valueKey } from "./tiles/input/_shared.ts";
 import { drawnText } from "./tiles/input/editable.ts";
 import { headingTag } from "./tiles/text/heading.ts";
 import { markdownLink } from "./tiles/text/markdown.ts";
 import { containerAttrs, containerTag } from "./tiles-layout.ts";
+import { errorText } from "./tiles-status.ts";
 
 /** The spinner a loading button carries, as the renderer builds it. */
 const BUTTON_SPINNER =
@@ -177,17 +178,15 @@ export function renderTileToString(node: TileNode): string {
       return box(node, { type: "checkbox", checked: node.checked });
     case "switch":
       return box(node, { type: "checkbox", role: "switch", checked: node.checked });
-    case "radio": {
-      const bind = bindAttr(node);
+    case "radio":
       return box(node, {
         type: "radio",
         // Until the script runs, only a `name` makes a browser clear the others as one is chosen.
-        name: stringAttr(node.group) ?? (bind === undefined ? undefined : `kumiki:${bind}`),
+        name: stringAttr(node.group) ?? node.set,
         // The key the mounted radio writes, as an `<option>` carries its value's key.
         value: node.value === undefined ? undefined : valueKey(node.value),
         checked: node.selected,
       });
-    }
     case "select": {
       const bind = bindAttr(node);
       // A variant or record option is never the very object the slot holds, so
@@ -210,10 +209,11 @@ export function renderTileToString(node: TileNode): string {
           id: tileIdOf(node),
           ...controlAttrs(node.props, { required: true }),
         },
-        // The placeholder is selected by the client's rule too: when no option is.
+        // The placeholder is selected by the client's rule too: when no option is. Without one, an
+        // option that no list shows keeps the browser from choosing the first.
         node.placeholder !== undefined
           ? `<option value="" disabled${matched ? "" : " selected"}>${escapeText(node.placeholder)}</option>${opts}`
-          : opts,
+          : `${"value" in node && !matched ? '<option value="" disabled selected hidden></option>' : ""}${opts}`,
       );
     }
     case "slider": {
@@ -418,7 +418,7 @@ export function renderTileToString(node: TileNode): string {
           role: "alert",
           "aria-live": "assertive",
         },
-        "",
+        escapeText(errorText(node)),
       );
     case "route-outlet":
       return el(node, "div", { "data-kumiki-tile": "route-outlet" }, renderChildren(node.children));
@@ -434,6 +434,7 @@ export function renderTileToString(node: TileNode): string {
         {
           "data-kumiki-tile": "editable",
           contenteditable: editableMode(node.props),
+          ...editableAttrs(node.props),
           "data-kumiki-bind": bind,
           // What a visitor's edit is told by, as an element keeps no record of the text it came with.
           "data-kumiki-text": node.text ?? "",

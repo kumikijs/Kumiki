@@ -14,7 +14,7 @@
 tile Home
     = column(
         label() {text: "block-only label"},
-        editable() {text: "editable from the block"},
+        editable(aria-label="Editable") {text: "editable from the block"},
         image(alt="logo") {src: "/logo.png"},
         icon() {name: "plus"},
         label(text="hidden label") {text: "label over text="},

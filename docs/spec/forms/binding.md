@@ -11,6 +11,8 @@ tile Compose = column(
     button(text="Post", disabled=draft.is-empty))
 ```
 
+A page that is opened again shows the values its slots start with. What was typed before is not put back, also when the user comes back with the Back button. To keep it, [store the `slot`](../http/storage.md).
+
 ## 5.1.1 Targets {#targets}
 
 `bind` takes a `slot` or a place inside one.
@@ -59,7 +61,23 @@ tile Todos = column(
 
 - Another type is [E0226](../errors/forms.md#e0226), or [E0201](../errors/types.md#e0201) on a `check`, `switch`, `radio` or `select`.
 - On an element that takes no `bind`, or on the call of a `tile`, it is [E0243](../errors/forms.md#e0243). When a `tile` wraps the element, write `bind` on the element in its body.
-- An `Option` cannot be tied as a whole. Show the element only while there is a value, and tie it with `.get`: `when(nick.is-some, input(bind=nick.get))`.
+
+### An Input That May Be Empty {#optional}
+
+An `input` can be tied to an `Option` of an `Int`, a `Float` or a `Time`. An empty field is `None`, and any other is `Some` of what it shows.
+
+```kumiki fragment
+slot age : Option(Int where between(0, 120)) = None
+slot due : Option(Time)                      = None
+
+tile Task = column(
+    input(bind=age, type="number", aria-label="Age"),
+    error(field=age),
+    input(bind=due, type="date", aria-label="Due"))
+```
+
+- The `type` is the one in the table for the type in the `Option`.
+- Any other `Option` cannot be tied as a whole. Show the element only while there is a value, and tie it with `.get`: `when(nick.is-some, input(bind=nick.get))`.
 
 ## 5.1.3 Refused Values {#refused}
 
@@ -73,7 +91,7 @@ These values do not get into the `slot`, which keeps the last value it accepted.
 - The field keeps the text that was entered.
 - [`error(field=…)`](./validation.md#error) gives the reason for the value the field still shows.
 - As an exception, the initial value of the `slot` is accepted even when it breaks the conditions of the type. A field that started as `""` can be emptied again.
-- When a `reducer` assigns another value to the same place, the field takes that value.
+- When a `reducer` assigns another value to the same place, the field takes that value. A word that an input method is composing stays in the field until it is composed.
 
 ## 5.1.4 Input Without `bind` {#one-way}
 

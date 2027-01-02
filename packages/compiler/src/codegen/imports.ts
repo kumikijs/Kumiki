@@ -140,6 +140,7 @@ export function analyzeRuntimeUsage(
   const toast = app.caps.includes("notification.show") || emits.has("toast");
   const confirm = emits.has("confirm");
   const { testkit, router, hostMounts } = given;
+  const hasControl = INPUT_ELEMENTS.some((tile) => tile !== "button" && usedTiles.has(tile));
   const uses: Record<CorePart, boolean> = {
     startEffects: emits.size > 0,
     createNavigation: router,
@@ -149,7 +150,7 @@ export function analyzeRuntimeUsage(
       !showsOneTile(app, gen) ||
       gen.slots.some((s) => s.name === app.theme?.name) ||
       gen.drawsOther ||
-      INPUT_ELEMENTS.some((tile) => tile !== "button" && usedTiles.has(tile)),
+      hasControl,
     startAutoFocus: usedProps.has("auto_focus"),
     motion: usedProps.has("motion") || usedProps.has("transition"),
     breakpointStyles: gen.followsWidth,
@@ -166,7 +167,9 @@ export function analyzeRuntimeUsage(
     titlePages: usedTiles.has("page") && usedProps.has("title"),
     reportRejectedBatch: gen.slots.some((s) => slotGate(s.type, gen) !== "none"),
     reconcileKeyed: usedProps.has("key"),
-    keepEntries: INPUT_ELEMENTS.some((tile) => tile !== "button" && usedTiles.has(tile)),
+    keepEntries: hasControl,
+    startFields: hasControl || (usedTiles.has("form") && usedTiles.has("error")),
+    takesKey: reducers.some((r) => r.on.kind === "UiEvent" && r.on.keys !== undefined),
   };
   const parts = (Object.keys(CORE_PARTS) as CorePart[]).filter((part) => uses[part]);
 

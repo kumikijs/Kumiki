@@ -60,7 +60,7 @@ slot age : Int = 0
 tile AgeField = input(type="text", bind=age)
 ```
 
-**直し方**: [型の表](../forms/binding.md#types)にある `type` を使います。`Int` なら `type="number"` です。`Option` は、`bind=age.get` のように中の値を指定します。
+**直し方**: [型の表](../forms/binding.md#types)にある `type` を使います。`Int` なら `type="number"` です。`Text` などの `Option` では、`when(nick.is-some, input(bind=nick.get))` のように、中身がある間だけ中の値を指定します。
 
 ## E0229 `bind-target-not-slot` {#e0229}
 
@@ -125,12 +125,24 @@ tile Small = radio(group="size", name="sizes", bind=size, value="S", label="Smal
 
 ## W0226 `required-radio-without-group` {#w0226}
 
-`radio` に `required` があり、`group` がありません。この場合、ブラウザは選択を求めません。
+`radio` に `required` があり、`group` も `bind` もありません。この場合、ブラウザは選択を求めません。
 
 ```kumiki invalid W0226
 slot size : Option(Text) = None
 
-tile Small = radio(bind=size, value=Some("S"), required=true, label="Small")
+tile Small = radio(selected=size == Some("S"), required=true, label="Small")
 ```
 
 **直し方**: 選択肢のすべての `radio` に、同じ [`group`](../forms/controls.md#radio) を書きます。
+
+## W0240 `select-starts-blank` {#w0240}
+
+`select` の `slot` の初期値が、`options` のどの `value` とも一致せず、`placeholder` もありません。[`select`](../forms/controls.md#select) は、選ばれるまで空欄になります。
+
+```kumiki invalid W0240
+slot plan : Text = ""
+
+tile Plan = select(bind=plan, options=[{label: "Free", value: "free"}, {label: "Pro", value: "pro"}])
+```
+
+**直し方**: `slot` の初期値を、選択肢のどれかの `value` にします: `slot plan : Text = "free"`。選んでもらうときは、`placeholder` を書きます: `placeholder="Choose a plan"`。

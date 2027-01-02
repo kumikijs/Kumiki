@@ -83,6 +83,30 @@ describe("a scenario's focus and blur on a tile that wraps the element taking fo
     expect(onBlur).toHaveBeenCalledTimes(1);
     expect(reached).toEqual(["focus input", "blur input"]);
   });
+
+  it.each([
+    ["had it", true],
+    ["did not have it", false],
+  ])("tell what is around a control, which %s, as the focus comes and goes", async (_, autoFocus) => {
+    const around: string[] = [];
+    for (const type of ["focusin", "focusout"]) {
+      root.addEventListener(type, ({ target }) => {
+        around.push(`${type} ${document.activeElement === target ? "with" : "without"} the focus`);
+      });
+    }
+    const app = appOf(() => ({
+      kind: "input",
+      value: "",
+      props: { id: "w", auto_focus: autoFocus },
+    }));
+    const steps = [{ do: { focus: "#w" } }, { do: { blur: "#w" } }];
+
+    const report = await runScenario(app, root, { steps }, { settleMs: 0 });
+
+    expect(report.ok, JSON.stringify(report.steps)).toBe(true);
+    expect(around.at(-1)).toBe("focusout without the focus");
+    expect(around.filter((line) => line.startsWith("focusout"))).toHaveLength(1);
+  });
 });
 
 describe("a scenario's hover on a box, whose id is on its <input>", () => {

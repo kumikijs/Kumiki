@@ -136,6 +136,27 @@ describe("validating the value of an assertion", () => {
   });
 });
 
+describe.each(["headless", "browser"] as const)("validating the key of a %s step", (tier) => {
+  const problemsOf = (value: unknown): string[] =>
+    validateScenario({ steps: [{ do: { key: "#note", value } }] }, tier);
+
+  it.each(["a", "Enter", "shift+Enter", "mod+s", "?"])("accepts %s", (value) => {
+    expect(problemsOf(value)).toEqual([]);
+  });
+
+  it("refuses one that is written another way, with how it is", () => {
+    expect(problemsOf("Shift+K")).toEqual([
+      'steps[0]: "Shift+K" writes no key — did you mean "shift+k"?',
+    ]);
+  });
+
+  it("refuses one that is no text", () => {
+    expect(problemsOf(undefined)).toEqual([
+      'steps[0]: "key" needs a string "value" (the key to press)',
+    ]);
+  });
+});
+
 describe("validating boundaryFired", () => {
   it.each([true, false])("accepts %s in a scenario", (fired) => {
     expect(validateScenario({ steps: [{ expect: { boundaryFired: fired } }] })).toEqual([]);

@@ -3,7 +3,6 @@ import { CORE_PARTS, isPerTileFamily, TILE_FAMILY, type TileFamily } from "../bu
 import type { KeyedByPlace } from "../def-graph.ts";
 import { fnScope } from "../fn-scope.ts";
 import type { HoldsKeys, IsAnimated } from "../loop-places.ts";
-import type { ParseReading } from "../parse-reading.ts";
 import type { Decoders } from "./decoders.ts";
 import type { Encoders } from "./encoders.ts";
 import type { NestedRefinements } from "./nested-refinements.ts";
@@ -35,7 +34,8 @@ export type GenCtx = {
   refinements: NestedRefinements;
   decoders: Decoders;
   encoders: Encoders;
-  usedReaders: Set<ParseReading>;
+  /** What the bound inputs read their text with, by the names it is declared under. */
+  usedReaders: Map<string, string>;
   showShapes: ShowShapes;
   /** The fns a `fold` takes as its step, each emitted once as one (filled during generation). */
   foldSteps: Set<FnDef>;
@@ -337,7 +337,7 @@ export const HANDLER_MEMO_PREAMBLE = [
   '  const key = names.join("|");',
   "  let fn = _handlerCache.get(key);",
   "  if (fn === undefined) {",
-  "    fn = (el) => { for (const n of names) App._dispatch(n, el); };",
+  "    fn = (el, press) => names.reduce((taken, n) => App._dispatch(n, el, press) || taken, false);",
   "    _handlerCache.set(key, fn);",
   "  }",
   "  return fn;",

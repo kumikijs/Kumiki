@@ -3,7 +3,7 @@ import { feature } from "@kumikijs/examples";
 import type { AppShape } from "@kumikijs/runtime";
 import { hydrate, mount, renderToString } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { click, find, freshRoot, tick, typeInto } from "./helpers/dom.ts";
+import { click, find, freshRoot, leave, tick, typeInto } from "./helpers/dom.ts";
 import { loadSource } from "./helpers/load.ts";
 
 const SRC = readFileSync(feature("53-theme-switch"), "utf8");
@@ -170,7 +170,7 @@ describe("switching app.theme through its slot", () => {
     const root = freshRoot();
     const handle = mount(await loadSource(WITH_REFUSED), root);
     typeInto(find<HTMLInputElement>(root, "#contact"), "ada@examplecom");
-    await tick(0);
+    leave(root, "#contact");
     const shownError = root.querySelector("#contact-err")?.textContent ?? "";
     expect(shownError).toContain("Invalid email");
     await toggle(root);

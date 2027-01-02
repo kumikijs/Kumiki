@@ -8,6 +8,7 @@ import {
   INPUT_STATE,
   type InputHandlers,
   inputHandlers,
+  isLeftRefused,
   liveApp,
   reconcileId,
   setHandlers,
@@ -90,13 +91,14 @@ export const sliderTile: TileRenderer<"slider"> = (node) => {
   return inp;
 };
 
-export const sliderPatcher: TilePatcher<"slider"> = (el, _oldNode, newNode) => {
+export const sliderPatcher: TilePatcher<"slider"> = (el, oldNode, newNode) => {
   const inp = el as HTMLInputElement;
   reconcileId(inp, newNode);
   applyScale(inp, newNode);
   if (newNode.bind) bindDataset(inp, newNode.bind, newNode.bindPath);
   else clearBindDataset(inp);
-  if (newNode.value != null) showValue(inp, String(newNode.value));
+  const { value } = newNode;
+  if (value != null && !isLeftRefused(inp, oldNode.value, value)) showValue(inp, String(value));
   setHandlers(inp, handlersOf(inp, newNode));
   applyControlState(el, (newNode as { props?: TileProps }).props);
 };

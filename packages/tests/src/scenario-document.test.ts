@@ -38,12 +38,12 @@ describe("an expectation the headless tier cannot evaluate is a failure", () => 
     [
       "a key press with no key",
       { steps: [{ do: { key: "input" } as never }] },
-      [/"key" needs a non-empty string "value"/],
+      [/"key" needs a string "value"/],
     ],
     [
       "a key press with an empty key",
       { steps: [{ do: { key: "input", value: "" } }] },
-      [/"key" needs a non-empty string "value"/],
+      [/"" writes no key: it names none to press/],
     ],
     [
       "an action that names two things to do",

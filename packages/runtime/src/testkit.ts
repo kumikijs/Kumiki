@@ -127,6 +127,9 @@ function testEvent(r: ReducerSpec, written: Record<string, unknown>): Record<str
   return { ...blank, pattern: pattern ?? (JSON.parse(route[1] as string) as string), ...fields };
 }
 
+/** What a key has of the modifiers that a test does not write. */
+const NOTHING_HELD = { shift: false, ctrl: false, alt: false, meta: false };
+
 const ROUTE_EVENT = /^route\.(enter|leave|error)\(/;
 
 // What a test hands `r` when its `given.event` writes `written`, with `live` already seeded. An
@@ -135,7 +138,7 @@ const ROUTE_EVENT = /^route\.(enter|leave|error)\(/;
 // `value` or `error`, and `key`. Any other reducer is handed the written fields as `$el` and
 // `$event`, and a route reducer also reads the current route as `$route`, as a live app hands it the
 // route it enters, leaves or failed to render. A live app hands no other reducer a `$route`, nor
-// does a test.
+// does a test. A key has no modifier held but those the test writes.
 function testPayload(
   r: ReducerSpec,
   written: Record<string, unknown>,
@@ -150,7 +153,9 @@ function testPayload(
     }
     return { $1: written[result], $2: written.key };
   }
-  const payload: Record<string, unknown> = { $el: written, $event: testEvent(r, written) };
+  const el =
+    r.event.kind === "ui" && r.event.ev === "key" ? { ...NOTHING_HELD, ...written } : written;
+  const payload: Record<string, unknown> = { $el: el, $event: testEvent(r, el) };
   if (r.event.kind === "lifecycle" && ROUTE_EVENT.test(r.event.name)) payload.$route = live.route;
   return payload;
 }

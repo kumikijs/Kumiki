@@ -114,7 +114,8 @@ function eventFields(
     return [
       ["key", prim("Text", pos)],
       ["code", prim("Text", pos)],
-    ] as const;
+      ...["shift", "ctrl", "alt", "meta"].map((name) => [name, prim("Bool", pos)] as const),
+    ];
   if (ev === "input") return [["value", prim("Text", pos)]];
   if (ev !== "change") return [];
   switch (call.name) {

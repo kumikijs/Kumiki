@@ -66,7 +66,9 @@ function makeTimerApp(): AppShape {
   });
 }
 
-const fire = (app: AppShape, name: string): void => (app as MountedApp)._dispatch(name, {});
+const fire = (app: AppShape, name: string): void => {
+  (app as MountedApp)._dispatch(name, {});
+};
 
 /** An app that counts `app.online`, so mounting it puts a window listener on and disposing takes it off. */
 function makeOnlineApp(): AppShape {

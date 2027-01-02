@@ -143,7 +143,9 @@ function shaped(shape: Shape, seen: Seen[]): ReplayableApp {
 }
 
 /** Clicks `submit`. */
-const clickSubmit = ({ dispatch }: LoggedMount): void => dispatch("submit", {});
+const clickSubmit = ({ dispatch }: LoggedMount): void => {
+  dispatch("submit", {});
+};
 
 /** `tick`'s result as the log recorded it. */
 const TICK_FROM_LOG: Record<string, EpisodeMockPolicy> = { tick: { policy: "from-log" } };

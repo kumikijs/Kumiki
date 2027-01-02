@@ -33,6 +33,7 @@ import {
   type EpisodeLogger,
   withheldEpisode,
 } from "./episode.ts";
+import { relateFields } from "./relate-fields.ts";
 import { basePath, isOnePage, outsideBase, pathBelow, resolveTarget } from "./route-target.ts";
 import { followRedirects, normalizeLocation, splitPath } from "./router.ts";
 import { escapeAttr } from "./ssr-render/html.ts";
@@ -198,6 +199,7 @@ export async function renderToString(
       () =>
         underItsBase(app, base, () => {
           const tree = pickRootTile(app, live);
+          relateFields(tree);
           const { result: tiles, rules } = collectingRules(() => renderTileToString(tree));
           return {
             html: `${styleToString(app, options, rules)}${tiles}`,

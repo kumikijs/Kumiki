@@ -24,10 +24,28 @@ tile Profile = form(
 ```
 
 - `field` is a place written as for [`bind`](./binding.md#targets). Any other expression is [E0230](../errors/forms.md#e0230).
-- For a place such as a record, the first reason found inside it shows.
+- For a place such as a record, the reason of the first field on the page that has one shows.
 - The value that counts is the one the field shows, or the value of the `slot` when there is no field.
 - Several conditions are checked in the order they are written, and the reason of the first that fails shows.
-- When the initial value of the `slot` breaks a condition, the reason shows before anything is entered.
+
+The reason waits until the user has finished with the field that shows the value.
+
+| The user has finished with a field | Shows |
+|---|---|
+| when they have typed or chosen something in it and left it | its reason |
+| when they have submitted the `form` it is in, even if the [submit is held back](./form.md#submit) | the reasons of every field in the `form` |
+
+- Once it has shown, a reason follows what is entered.
+- When a `reducer` puts the initial value back, the reason waits again.
+- The reason of a place inside the value of one field waits for that field.
+- The reason shows at once when neither an input element nor a `form` is there to wait for.
+- `when="always"` shows the reason without waiting. What is left out is `when="visited"`.
+
+```kumiki fragment
+slot nick : Text where len-gt(3) = "ab"
+
+tile Nick = column(input(bind=nick, aria-label="Nickname"), error(field=nick, when="always"))
+```
 
 ## 5.4.2 Messages {#messages}
 

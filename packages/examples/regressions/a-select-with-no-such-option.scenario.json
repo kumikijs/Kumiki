@@ -1,0 +1,23 @@
+{
+  "steps": [
+    {
+      "label": "nothing is chosen at first",
+      "expect": { "noErrors": true, "state": { "plan": "" } }
+    },
+    {
+      "label": "the first option can be picked",
+      "do": { "choose": "#plan", "value": "Free" },
+      "expect": { "noErrors": true, "state": { "plan": "free" } }
+    },
+    {
+      "label": "the slot keeps its value as the options change",
+      "do": { "click": "button[type=button]" },
+      "expect": { "noErrors": true, "state": { "plan": "free", "is-team": true } }
+    },
+    {
+      "label": "and one of the new ones can be picked",
+      "do": { "choose": "#plan", "value": "Team" },
+      "expect": { "noErrors": true, "state": { "plan": "team" } }
+    }
+  ]
+}

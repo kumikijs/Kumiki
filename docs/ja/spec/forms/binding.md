@@ -11,6 +11,8 @@ tile Compose = column(
     button(text="投稿する", disabled=draft.is-empty))
 ```
 
+ページを開き直すと、要素は `slot` の初期値を表示します。ブラウザの「戻る」で戻ったときも、前に入力した文字は戻りません。残すには、[`slot` を保存](../http/storage.md)します。
+
 ## 5.1.1 書ける対象 {#targets}
 
 `bind` には、`slot` か、`slot` の中の場所を書きます。
@@ -59,7 +61,23 @@ tile Todos = column(
 
 - 合わない型は [E0226](../errors/forms.md#e0226) です。`check`、`switch`、`radio`、`select` では [E0201](../errors/types.md#e0201) です。
 - `bind` を受け取らない要素や、`tile` の呼び出しに書くと [E0243](../errors/forms.md#e0243) です。`tile` で包むときは、本体の中の要素に書きます。
-- `Option` は、そのままでは結び付けられません。`when(nick.is-some, input(bind=nick.get))` のように、中身がある間だけ要素を表示し、`.get` で結び付けます。
+
+### 空にできる `input` {#optional}
+
+`input` は、`Int`、`Float`、`Time` の `Option` にも結び付けられます。入力欄が空なら `None`、空でなければ入力欄の値の `Some` です。
+
+```kumiki fragment
+slot age : Option(Int where between(0, 120)) = None
+slot due : Option(Time)                      = None
+
+tile Task = column(
+    input(bind=age, type="number", aria-label="年齢"),
+    error(field=age),
+    input(bind=due, type="date", aria-label="期限"))
+```
+
+- `type` には、`Option` の中の型に合うものを前の表から選びます。
+- ほかの `Option` は、そのままでは結び付けられません。`when(nick.is-some, input(bind=nick.get))` のように、中身がある間だけ要素を表示し、`.get` で結び付けます。
 
 ## 5.1.3 受け付けない値 {#refused}
 
@@ -73,7 +91,7 @@ tile Todos = column(
 - 入力欄には、入力した文字が残ります。
 - [`error(field=…)`](./validation.md#error) は、入力欄に残った値について理由を表示します。
 - 例外として、`slot` の初期値は、型の条件を満たさなくても受け付けます。初期値が `""` の入力欄は、空に戻せます。
-- `reducer` が同じ場所に別の値を代入すると、入力欄はその値になります。
+- `reducer` が同じ場所に別の値を代入すると、入力欄はその値になります。IME で変換中の文字は、変換が確定するまで入力欄に残ります。
 
 ## 5.1.4 `bind` を使わない入力 {#one-way}
 

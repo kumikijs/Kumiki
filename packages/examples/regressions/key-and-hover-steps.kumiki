@@ -3,7 +3,6 @@
 # The scenario tier dispatches the one event the reducer listens for. The browser tier presses the
 # key and moves the pointer, so only its fixture can say
 #
-#   - which physical key it was: `$el.code` is "KeyK" there and "" at the scenario tier;
 #   - what the press does besides run the reducer: the letter lands in the field;
 #   - whether the pointer arrived: a second hover on a card it never left enters nothing.
 

@@ -8,6 +8,8 @@ import type {
   UnmatchableCancel,
 } from "./index.ts";
 import { mount } from "./index.ts";
+import type { KeyChord } from "./key-chord.ts";
+import { pressKey } from "./press-key.ts";
 import { settle } from "./settle.ts";
 
 export type SmokePhase = "mount" | "initial-render" | "interaction" | "async" | "dispose";
@@ -127,14 +129,14 @@ export async function smoke(
     if (interact && mounted) {
       phase = "interaction";
       const fired = new Set<string>();
+      const untaken = claimedKeys(app);
       for (let round = 0; round < maxInteractions; round++) {
-        const next = pickNext(root, fired);
+        const next = interactionsIn(root, untaken).find(({ trigger }) => !fired.has(trigger));
         if (!next) break;
-        const [el, sig] = next;
-        fired.add(sig);
-        currentTrigger = `${actionFor(el)} ${sig}`;
+        currentTrigger = next.trigger;
+        fired.add(next.trigger);
         try {
-          fire(el);
+          next.fire();
         } catch (e) {
           issues.push({ phase: "interaction", message: errStr(e), trigger: currentTrigger });
         }
@@ -277,16 +279,48 @@ function hasContent(root: HTMLElement): boolean {
   return root.querySelector(CONTENT_ELEMENTS) !== null;
 }
 
-function pickNext(root: HTMLElement, fired: Set<string>): [HTMLElement, string] | null {
-  const unfired = (els: HTMLElement[]): [HTMLElement, string] | undefined =>
-    els
-      .map((el, i): [HTMLElement, string] => [el, signature(el, i)])
-      .find(([, sig]) => !fired.has(sig));
-  return unfired(collectInteractive(root)) ?? unfired(collectForms(root)) ?? null;
+/** The keys the app's reducers name, by how each is written. */
+function claimedKeys(app: AppShape): Map<string, KeyChord> {
+  const chords = app.reducers.flatMap(({ event }) => (event.kind === "ui" && event.keys) || []);
+  return new Map(chords.map((chord) => [[...chord.held, chord.key].join("+"), chord]));
+}
+
+type Interaction = { readonly trigger: string; fire(): void };
+
+/**
+ * What a user can do with the controls in `root`, and then with its forms. A key that a reducer
+ * names is pressed last, in one control after another until a reducer takes it, which takes it out
+ * of `untaken`.
+ */
+function interactionsIn(root: HTMLElement, untaken: Map<string, KeyChord>): Interaction[] {
+  const used = [collectInteractive(root), collectForms(root)].flatMap((els) =>
+    els.map((el, i) => ({
+      trigger: `${actionFor(el)} ${signature(el, i)}`,
+      fire: () => fire(el),
+    })),
+  );
+  const focusable = untaken.size > 0 ? collectFocusable(root) : [];
+  const pressed = [...untaken].flatMap(([written, chord]) =>
+    focusable.map((el, i) => ({
+      trigger: `press ${written} in ${signature(el, i)}`,
+      fire: () => {
+        if (pressKey(el, chord)) untaken.delete(written);
+      },
+    })),
+  );
+  return [...used, ...pressed];
 }
 
 function collectForms(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>("form"));
+}
+
+const FOCUSABLE = "a[href], button, input, textarea, select, [contenteditable], [tabindex], video";
+
+function collectFocusable(root: HTMLElement): HTMLElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (el) => !refusesControl("key", readControl(el)),
+  );
 }
 
 function collectInteractive(root: HTMLElement): HTMLElement[] {
@@ -328,7 +362,7 @@ function fire(el: HTMLElement): void {
   }
   if (tag === "select") {
     const sel = el as HTMLSelectElement;
-    if (sel.options.length > 1) sel.selectedIndex = sel.options.length - 1;
+    sel.selectedIndex = sel.options.length - 1;
     sel.dispatchEvent(new Event("change", { bubbles: true }));
     return;
   }

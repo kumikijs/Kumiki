@@ -18,7 +18,7 @@ const ARGS: Record<string, readonly string[]> = {
   image: ['src="/a.png"'],
   video: ['src="/a.mp4"'],
   icon: ['name="check"'],
-  error: ["field=draft"],
+  error: ["field=strict"],
   tooltip: ['text("t")'],
   details: ['summary="s"'],
   slider: ["value=50"],
@@ -44,7 +44,8 @@ const VALUES: Record<string, string> = {
   "max-height": "120",
   "button.type": '"submit"',
   "details.open": "true",
-  "error.field": "strict",
+  "error.field": "unbound",
+  "error.when": '"always"',
   "image.loading": '"lazy"',
   "input.accept": '"image/*", type="file"',
   "input.multiple": 'true, type="file"',
@@ -111,12 +112,13 @@ function source(tile: string, prop: string, value: string, on: boolean): string 
   return `
 slot draft : Text = "d"
 slot strict : Text where email = "o"
+slot unbound : Text where nonempty = ""
 slot told : Bool = ${on}
 reducer flip on=ui.click(Flip) do= told := not told
 tile Flip = button(text="flip")
 tile Drawn = if told then ${tile}(${[...beside, `${prop}=${value}`].join(", ")})
              else ${tile}(${given.join(", ")})
-tile App = box(Flip, Drawn)
+tile App = box(Flip, input(bind=strict), Drawn)
 app A
     caps   = []
     routes = {"/" -> App, "/404" -> App}

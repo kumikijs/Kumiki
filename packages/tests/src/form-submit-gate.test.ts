@@ -1,6 +1,6 @@
 import { type AppShape, runScenario, type ScenarioStep } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it } from "vitest";
-import { click, fill, find, freshRoot, mountApp } from "./helpers/dom.ts";
+import { click, fill, find, freshRoot, leave, mountApp } from "./helpers/dom.ts";
 import { loadSource } from "./helpers/load.ts";
 import { failureDetail } from "./helpers/scenario.ts";
 import { withApp } from "./helpers/source.ts";
@@ -54,6 +54,7 @@ describe("a form submits only while its bound fields are valid", () => {
   it("does not call the submit reducer while a field shows a refused value", async () => {
     const { app, root } = await mounted();
     fill(root, "#c", "ada@examplecom");
+    leave(root, "#c");
     expect(root.textContent).toContain("Invalid email format");
     submit(find(root, "form"));
     expect(app.live?.sends).toBe(0);
@@ -114,6 +115,7 @@ reducer send on=ui.submit(Signup) do= sends := sends + 1`,
       ),
     );
     fill(root, "#a", "1.5");
+    leave(root, "#a");
     expect(root.textContent).toContain("Must be a whole number");
     submit(find(root, "form"));
     expect(app.live?.sends).toBe(0);
@@ -160,6 +162,7 @@ reducer send on=ui.submit(Signup) do= sent := user.email`,
       ),
     );
     fill(root, "#e", "ada@examplecom");
+    leave(root, "#e");
     expect(root.textContent).toContain("Invalid email format");
     submit(find(root, "form"));
     expect(app.live?.sent).toBe("");
@@ -182,6 +185,7 @@ tile App = column(input(bind=contact, id="out"), Signup)`,
       ),
     );
     fill(root, "#out", "ada@examplecom");
+    leave(root, "#out");
     expect(root.textContent).toContain("Invalid email format");
     submit(find(root, "form"));
     expect(app.live?.sent).toBe("ada@example.com");

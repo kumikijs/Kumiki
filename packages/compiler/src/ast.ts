@@ -462,11 +462,16 @@ export type Refinement = {
 
 // ----- Events -----
 
+/** A key as a trigger writes it, such as `"shift+Enter"`. */
+export type WrittenKey = { readonly text: string; readonly pos: Pos };
+
 export type EventPattern =
   | {
       kind: "UiEvent";
       ev: UiEventKind;
       selector: { tile: string; id?: string; tilePos: Pos };
+      /** The keys a `ui.key` is written to run on, and otherwise it is any. */
+      keys?: readonly WrittenKey[];
       pos: Pos;
     }
   | {

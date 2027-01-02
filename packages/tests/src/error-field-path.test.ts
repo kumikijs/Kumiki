@@ -36,11 +36,11 @@ tile App = column(
     input(bind=form.email, id="email"),
     input(bind=form.age, type="number", id="age"),
     input(bind=clean.email, id="clean-email"),
-    error(field=form.email, id="form-email"),
-    error(field=form.age, id="form-age"),
-    error(field=form, id="form"),
-    error(field=clean.email, id="clean-email-error"),
-    error(field=clean.age, id="clean-age-error"),
+    error(field=form.email, when="always", id="form-email"),
+    error(field=form.age, when="always", id="form-age"),
+    error(field=form, when="always", id="form"),
+    error(field=clean.email, when="always", id="clean-email-error"),
+    error(field=clean.age, when="always", id="clean-age-error"),
     error(field=draft, id="draft"),
     error(field=draft.get.title, id="draft-title"),
     error(field=fine.get.title, id="fine-title"),
@@ -96,7 +96,7 @@ app ErrorFieldAbsent
 /** A page whose age input and its error tile follow `i`, the tile placed `where` the input. */
 const moving = (where: "before" | "after"): string => {
   const input = `input(bind=rows[i].age, type="number", id="age")`;
-  const error = `error(field=rows[i].age, id="row-age")`;
+  const error = `error(field=rows[i].age, when="always", id="row-age")`;
   return withApp(`
 type Contact = {email: Text where email, age: Int where between(0, 120)}
 
@@ -140,12 +140,14 @@ describe("error(field=<slot>.<field>) on a record whose fields both fail", () =>
     expect(errorText(root, "clean-age-error")).toBe("");
   });
 
-  it("names text an Int field cannot read on that field's tile and the slot's", async () => {
+  it("names text an Int field cannot read on that field's tile, and on the slot's in its turn", async () => {
     const { root } = await mountSource(SOURCE);
     fill(root, "#age", "1.5");
     expect(errorText(root, "form-age")).toBe("Must be a whole number");
-    expect(errorText(root, "form")).toBe("Must be a whole number");
     expect(errorText(root, "form-email")).toBe("Invalid email format");
+    expect(errorText(root, "form")).toBe("Invalid email format");
+    fill(root, "#email", "ada@example.com");
+    expect(errorText(root, "form")).toBe("Must be a whole number");
   });
 });
 

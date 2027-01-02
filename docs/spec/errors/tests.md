@@ -98,7 +98,7 @@ test clears =
 
 ## E0716 `test-event-mismatch` {#e0716}
 
-The `type` or the `target` of `given.event` is not what the `reducer` waits for.
+The `type`, the `target` or the `key` of `given.event` is not what the `reducer` waits for.
 
 ```kumiki invalid E0716
 slot count : Int = 0

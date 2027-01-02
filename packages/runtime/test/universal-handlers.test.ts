@@ -106,6 +106,16 @@ describe("a universally-lifted handler across renders", () => {
     dispose();
   });
 
+  it("onKeyDown is not run by what a browser sends a field it fills in, which is no key", () => {
+    const calls: Record<string, unknown>[] = [];
+    const { app, set } = handlerApp(calls);
+    set(["onKeyDown"]);
+    const { dispose } = mount(app, root);
+    theInput().dispatchEvent(new Event("keydown", { bubbles: true }));
+    expect(calls).toEqual([]);
+    dispose();
+  });
+
   it("registers the second of the four to arrive, not only the first", () => {
     const calls: Record<string, unknown>[] = [];
     const { app, set, rerender } = handlerApp(calls);

@@ -1,0 +1,40 @@
+# Feature: a number and a date that may be left empty.
+#
+# An `input` bound to an `Option` of a number or a `Time` shows `None` as an empty field, and a field
+# that is emptied writes `None`. What is typed is read as the type in the `Some`, so text that is no
+# such number is refused as it is for an `Int`, with the reason in `error`.
+
+slot hours : Option(Int where between(1, 40)) = None
+slot rate  : Option(Float)                    = Some(1.5)
+slot due   : Option(Time)                     = None
+
+reducer clear on=ui.click(ClearBtn)
+    do= hours := None
+        rate  := None
+        due   := None
+
+reducer usual on=ui.click(UsualBtn)
+    do= hours := Some(8)
+        due   := Time.parse("2026-04-01")
+
+tile ClearBtn = button(text="Clear")
+tile UsualBtn = button(text="Usual")
+
+tile App = column(
+    label(text="Hours") {for: "hours"},
+    input(bind=hours, type="number", id="hours"),
+    error(field=hours),
+    label(text="Rate") {for: "rate"},
+    input(bind=rate, type="number", id="rate"),
+    label(text="Due") {for: "due"},
+    input(bind=due, type="date", id="due"),
+    row(ClearBtn, UsualBtn) {gap: "sm"},
+    text("hours=" + hours.map($1.show).get-or("none")),
+    text("rate=" + rate.map($1.show).get-or("none")),
+    text("due=" + due.map($1.format("yyyy-MM-dd")).get-or("none")))
+  {pad: "lg", gap: "sm"}
+
+app OptionalFields
+    caps   = []
+    routes = {"/" -> App}
+    init   = []

@@ -1,5 +1,5 @@
 import type { TilePatcher, TileProps, TileRenderer } from "../../core.ts";
-import { pageState, wrapControl } from "../../core.ts";
+import { getRenderingView, pageState, wrapControl } from "../../core.ts";
 import {
   applyControlState,
   bindDataset,
@@ -8,6 +8,8 @@ import {
   INPUT_STATE,
   type InputHandlers,
   inputHandlers,
+  isLeftRefused,
+  isSetName,
   liveApp,
   setHandlers,
   setStringAttr,
@@ -56,12 +58,35 @@ function radiosBeside(inp: HTMLInputElement): HTMLInputElement[] {
   );
 }
 
+/** The documents and shadow roots whose forms leave the names of sets out of what they send. */
+const TREES = /* @__PURE__ */ pageState("radioTrees", () => new WeakSet<Node>());
+
+function leaveOutOfForms(view: Element): void {
+  // The form may be one of the page around the app, which the browser sends itself.
+  for (const tree of [view.ownerDocument, view.getRootNode()]) {
+    if (TREES.has(tree)) continue;
+    TREES.add(tree);
+    tree.addEventListener("formdata", (e) => {
+      const { formData } = e as FormDataEvent;
+      for (const name of [...formData.keys()]) if (isSetName(name)) formData.delete(name);
+    });
+  }
+}
+
+/** The name that makes a radio one of a set. Those in one are one Tab stop, which the arrow keys move in. */
+function setName({ group, set }: Parameters<TileRenderer<"radio">>[0]): string | undefined {
+  const view = getRenderingView();
+  if (!group && set && view) leaveOutOfForms(view);
+  return group ? String(group) : set;
+}
+
 export const radioTile: TileRenderer<"radio"> = (node) => {
   const wrap = document.createElement("label");
   wrap.dataset.kumikiTile = "radio";
   const inp = document.createElement("input");
   inp.type = "radio";
-  if (node.group) inp.name = String(node.group);
+  const name = setName(node);
+  if (name) inp.name = name;
   inp.checked = !!node.selected;
   wrapControl(wrap, inp);
   syncBoxLabel(wrap, node.props);
@@ -91,10 +116,12 @@ export const radioPatcher: TilePatcher<"radio"> = (el, oldNode, newNode) => {
   const wrap = el as HTMLLabelElement;
   const inp = wrap.firstElementChild as HTMLInputElement | null;
   if (inp) {
-    setStringAttr(inp, "name", newNode.group ? String(newNode.group) : undefined);
-    if (oldNode.selected !== undefined || newNode.selected !== undefined) {
-      inp.checked = !!newNode.selected;
-    }
+    setStringAttr(inp, "name", setName(newNode));
+    const [was, now] = [oldNode.selected, newNode.selected];
+    const isDrawn = was !== undefined || now !== undefined;
+    const isLeft = (radio: HTMLInputElement) => isLeftRefused(radio, was, now);
+    // Choosing one the slot refused has cleared the one the slot holds.
+    if (isDrawn && inp.checked !== !!now && !radiosBeside(inp).some(isLeft)) inp.checked = !!now;
     if (newNode.bind) bindDataset(inp, newNode.bind, newNode.bindPath);
     else clearBindDataset(inp);
     setHandlers(inp, handlersOf(inp, newNode));

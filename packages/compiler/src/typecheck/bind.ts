@@ -9,9 +9,14 @@ import {
   type TileProp,
   type TypeExpr,
 } from "../ast.ts";
-import { bindTarget, callStepAsWritten } from "../bind-target.ts";
+import { bindTarget, callStepAsWritten, targetAsWritten } from "../bind-target.ts";
 import { BUILTIN_TILES } from "../builtins.ts";
-import { INPUT_BIND_TYPES, inputBindBase, TIME_INPUT_PATTERNS } from "../input-bind.ts";
+import {
+  INPUT_BIND_TYPES,
+  type InputBindBase,
+  inputBindOf,
+  TIME_INPUT_PATTERNS,
+} from "../input-bind.ts";
 import { listing } from "../listing.ts";
 import { textLiteral } from "../text-literal.ts";
 import { checkAgainst, checkIndexIsPlace, indexStep, unwrappedType } from "./against.ts";
@@ -306,8 +311,8 @@ export function checkSecondSpelling(
 }
 
 /**
- * Warns (W0226) on `required` on a radio in no group. A browser asks a group for its choice, and
- * a radio with no `name` is in none, whatever it binds.
+ * Warns (W0226) on `required` on a radio in no group. A browser asks a group for its choice, which
+ * the radios with one `group`, or else with one `bind`, are to it.
  */
 export function checkRequiredRadio(
   t: TileExpr & { kind: "TileCall" },
@@ -318,13 +323,13 @@ export function checkRequiredRadio(
   if (t.name !== "radio" || ctx.expectedTree) return;
   const required = propOf(t, "required", ctx)?.value;
   if (required === undefined || (required.kind === "Bool" && !required.value)) return;
-  if (propOf(t, "group", ctx) !== undefined || propOf(t, "name", ctx) !== undefined) return;
+  if (["group", "name", "bind"].some((prop) => propOf(t, prop, ctx) !== undefined)) return;
   for (const pos of writtenAt(t, "required", propBlock(t, ctx))) {
     errors.push({
       code: "W0226",
       kind: "required-radio-without-group",
       severity: "warning",
-      message: `"required" on radio() is not enforced without group= — the browser asks a group for its choice, and this radio is in none. Give every radio of the set the same group=`,
+      message: `"required" on radio() is not enforced without group= or bind= — the browser asks a group for its choice, and this radio is in none. Give every radio of the set the same group=`,
       pos,
     });
   }
@@ -383,18 +388,31 @@ export function checkToggleBind(
   );
 }
 
-/** The base types each control that writes what is typed or dragged can bind, and how E0226 says them. */
-const FIELD_BINDS: ReadonlyMap<string, { bases: ReadonlySet<string>; takes: string }> = new Map([
-  [
-    "input",
-    {
-      bases: new Set(Object.keys(INPUT_BIND_TYPES)),
-      takes: "an input binds a Text, Int, Float or Time",
-    },
-  ],
-  ["textarea", { bases: new Set(["Text"]), takes: "a textarea binds a Text" }],
-  ["editable", { bases: new Set(["Text"]), takes: "an editable binds a Text" }],
-  ["slider", { bases: new Set(["Int", "Float"]), takes: "a slider binds an Int or Float" }],
+/**
+ * The base types each control that writes what is typed or dragged can bind, and how E0226 says them.
+ * An `input` binds an `Option` too, which an empty field can show.
+ */
+const FIELD_BINDS: ReadonlyMap<string, { bases: ReadonlySet<InputBindBase>; takes: string }> =
+  new Map([
+    [
+      "input",
+      {
+        bases: new Set<InputBindBase>(["Text", "Int", "Float", "Time"]),
+        takes: "an input binds a Text, Int, Float or Time, or an Option of an Int, Float or Time",
+      },
+    ],
+    ["textarea", { bases: new Set<InputBindBase>(["Text"]), takes: "a textarea binds a Text" }],
+    ["editable", { bases: new Set<InputBindBase>(["Text"]), takes: "an editable binds a Text" }],
+    [
+      "slider",
+      { bases: new Set<InputBindBase>(["Int", "Float"]), takes: "a slider binds an Int or Float" },
+    ],
+  ]);
+
+/** What asks an `Option` or a `Result` whether it has the payload that `.get` names. */
+const HAS_PAYLOAD: ReadonlyMap<string, string> = new Map([
+  ["Option", "is-some"],
+  ["Result", "is-ok"],
 ]);
 
 export function checkFieldBindType(
@@ -414,22 +432,26 @@ export function checkFieldBindType(
   const bound = inferType(bind, sym, ctx);
   const u = unaliasType(bound, sym);
   if (!bound || !u || u.kind === "TypeRef") return;
-  if (u.kind !== "TypePrim" || !binds.bases.has(u.name)) {
+  const held = inputBindOf(bound, sym);
+  if (held === null || !binds.bases.has(held.base) || (held.isOptional && t.name !== "input")) {
     const read = unionAsTagReceiver(u, sym) ?? u;
-    const payload =
-      read.kind === "TypeApp" && (read.name === "Option" || read.name === "Result")
-        ? ` — bind its payload with ".get"`
+    const has = read.kind === "TypeApp" ? HAS_PAYLOAD.get(read.name) : undefined;
+    const payload = read.kind === "TypeApp" ? inputBindOf(read.args[0] ?? null, sym) : null;
+    const place = targetAsWritten(bind);
+    const hint =
+      has && payload && !payload.isOptional && binds.bases.has(payload.base)
+        ? `. Bind its payload where it has one: when(${place}.${has}, ${t.name}(bind=${place}.get))`
         : "";
     errors.push({
       code: "E0226",
       kind: "input-bind-type",
-      message: `${t.name}(bind=…) cannot bind a value of type ${typeToString(bound)}: ${binds.takes}${payload}`,
+      message: `${t.name}(bind=…) cannot bind a value of type ${typeToString(bound)}: ${binds.takes}${hint}`,
       pos: bind.pos,
     });
     return;
   }
-  if (t.name === "input") checkInputFieldKind(t, bind, bound, u.name, errors, ctx);
-  if (t.name === "slider" && u.name === "Int") checkIntSliderSteps(t, sym, errors, ctx);
+  if (t.name === "input") checkInputFieldKind(t, bind, bound, held.base, errors, ctx);
+  if (t.name === "slider" && held.base === "Int") checkIntSliderSteps(t, sym, errors, ctx);
 }
 
 /** An `input`'s `type=` has to be a field kind that shows and reads the bound base. */
@@ -437,14 +459,13 @@ function checkInputFieldKind(
   t: TileExpr & { kind: "TileCall" },
   bind: Expr,
   bound: TypeExpr,
-  baseName: string,
+  base: InputBindBase,
   errors: KumikiError[],
   ctx: Ctx,
 ): void {
-  const base = inputBindBase(baseName);
   const typeExpr = propOf(t, "type", ctx)?.value;
   const literal = typeExpr === undefined ? "text" : typeExpr.kind === "Str" ? typeExpr.value : null;
-  if (base === null || literal === null || INPUT_BIND_TYPES[base].includes(literal)) return;
+  if (literal === null || INPUT_BIND_TYPES[base].includes(literal)) return;
   const field = typeExpr === undefined ? `no type= (a "text" field)` : `type="${literal}"`;
   const kinds = INPUT_BIND_TYPES[base].map((v) => `type="${v}"`).join(" / ");
   errors.push({

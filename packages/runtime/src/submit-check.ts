@@ -1,4 +1,5 @@
 import { StepRefusal } from "./control-check.ts";
+import { isSetName } from "./tiles/input/_shared.ts";
 
 /** A `{submit}` step whose form held the submit back. */
 export class SubmitRefusal extends StepRefusal {
@@ -92,7 +93,7 @@ export class ConstraintRefusal extends StepRefusal {
 /** `<input type=email id=who>`: the tag, an input's type, and its id or else its name. */
 function describeControl(c: InvalidControl): string {
   const type = c.tag === "input" ? ` type=${c.type}` : "";
-  const handle = c.id ? ` id=${c.id}` : c.name ? ` name=${c.name}` : "";
+  const handle = c.id ? ` id=${c.id}` : c.name && !isSetName(c.name) ? ` name=${c.name}` : "";
   return `<${c.tag}${type}${handle}>`;
 }
 

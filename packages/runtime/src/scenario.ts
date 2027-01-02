@@ -20,8 +20,10 @@ import type {
   RuntimeDiagnostic,
 } from "./index.ts";
 import { mount } from "./index.ts";
+import { isKeyChord, readKeyChord } from "./key-chord.ts";
 import { navigateFault } from "./navigate-check.ts";
 import { RUNTIME_OVERLAY_SELECTORS, TOAST_SELECTOR, TOAST_STACK_SELECTOR } from "./overlays.ts";
+import { pressKey } from "./press-key.ts";
 import { stateMismatches, textMismatches } from "./scenario/expect.ts";
 import { createShower, type PageText, type Shower, type ShownStep } from "./scenario/shown.ts";
 import {
@@ -517,21 +519,33 @@ function performAction(
     const el = find(root, a.focus);
     if (!el) throw new ActionNotRun(`no element matching selector ${a.focus}`);
     refuse("focus", el);
-    focusTarget(el).dispatchEvent(new FocusEvent("focus"));
+    const entered = focusTarget(el);
+    entered.dispatchEvent(new FocusEvent("focus"));
+    entered.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
     return;
   }
   if ("blur" in a) {
     const el = find(root, a.blur);
     if (!el) throw new ActionNotRun(`no element matching selector ${a.blur}`);
     refuse("blur", el);
-    blurTarget(el)?.dispatchEvent(new FocusEvent("blur"));
+    const left = blurTarget(el);
+    if (!left) return;
+    // The focus has gone from a control as its events tell of it.
+    if (left.ownerDocument.activeElement === left) {
+      left.blur();
+      return;
+    }
+    left.dispatchEvent(new FocusEvent("blur"));
+    left.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
     return;
   }
   if ("key" in a) {
     const el = find(root, a.key);
     if (!el) throw new ActionNotRun(`no element matching selector ${a.key}`);
     refuse("key", el);
-    el.dispatchEvent(new KeyboardEvent("keydown", { key: a.value, bubbles: true }));
+    const chord = readKeyChord(a.value);
+    if (!isKeyChord(chord)) throw new ActionNotRun(chord.problem);
+    pressKey(el, chord);
     return;
   }
   if ("hover" in a) {

@@ -8,6 +8,7 @@ import {
   INPUT_STATE,
   type InputHandlers,
   inputHandlers,
+  isLeftRefused,
   liveApp,
   reconcileId,
   setHandlers,
@@ -18,12 +19,19 @@ import {
 
 type Options = Array<{ label: unknown; value: unknown }>;
 
+type SelectNode = Parameters<TileRenderer<"select">>[0];
+
+/** Whether the tile says what is chosen. What it does not is the user's own. */
+const hasValue = (node: SelectNode): boolean => "value" in node;
+
+/** Gives `sel` the options of `node`, and chooses the one whose key is `currentKey`. */
 function reconcileSelectOptions(
   sel: HTMLSelectElement,
-  placeholder: string | undefined,
-  options: Options,
+  node: SelectNode,
   currentKey: string,
 ): void {
+  const { placeholder } = node;
+  const options: Options = node.options ?? [];
   const unmatched = !options.some((o) => valueKey(o?.value) === currentKey);
   const existing: HTMLOptionElement[] = Array.from(sel.options);
   const firstOption = existing[0];
@@ -83,18 +91,15 @@ function reconcileSelectOptions(
     if (!last) break;
     sel.removeChild(last);
   }
+  // A browser chooses the first option where none is, and picking that one would then say nothing.
+  if (unmatched && placeholder == null && hasValue(node)) sel.selectedIndex = -1;
 }
 
-function handlersOf(
-  sel: HTMLSelectElement,
-  node: Parameters<TileRenderer<"select">>[0],
-  options: Options,
-): InputHandlers {
-  const { value, placeholder } = node;
-  const showAgain = () => reconcileSelectOptions(sel, placeholder, options, valueKey(value));
+function handlersOf(sel: HTMLSelectElement, node: SelectNode): InputHandlers {
+  const showAgain = () => reconcileSelectOptions(sel, node, valueKey(node.value));
   return {
-    ...inputHandlers(node, "value" in node ? showAgain : undefined),
-    selectOptions: options,
+    ...inputHandlers(node, hasValue(node) ? showAgain : undefined),
+    selectOptions: node.options ?? [],
   };
 }
 
@@ -104,9 +109,8 @@ export const selectTile: TileRenderer<"select"> = (node) => {
   if (node.bind) bindDataset(sel, node.bind, node.bindPath);
   const id = tileId(node);
   if (id) sel.id = id;
-  const options: Options = node.options ?? [];
-  reconcileSelectOptions(sel, node.placeholder, options, valueKey(node.value));
-  setHandlers(sel, handlersOf(sel, node, options));
+  reconcileSelectOptions(sel, node, valueKey(node.value));
+  setHandlers(sel, handlersOf(sel, node));
   sel.addEventListener("change", () => {
     const state = INPUT_STATE.get(sel);
     const opts = state?.selectOptions ?? [];
@@ -128,9 +132,12 @@ export const selectPatcher: TilePatcher<"select"> = (el, oldNode, newNode) => {
   reconcileId(sel, newNode);
   if (newNode.bind) bindDataset(sel, newNode.bind, newNode.bindPath);
   else clearBindDataset(sel);
-  const options: Options = newNode.options ?? [];
-  const key = "value" in oldNode || "value" in newNode ? valueKey(newNode.value) : sel.value;
-  reconcileSelectOptions(sel, newNode.placeholder, options, key);
-  setHandlers(sel, handlersOf(sel, newNode, options));
+  const isDrawn = hasValue(oldNode) || hasValue(newNode);
+  const isChoice = (key: string) => newNode.options?.some(({ value }) => valueKey(value) === key);
+  const [was, now] = [valueKey(oldNode.value), valueKey(newNode.value)];
+  const stays = !isDrawn || (isLeftRefused(sel, was, now) && isChoice(sel.value));
+  const key = stays ? sel.value : now;
+  reconcileSelectOptions(sel, newNode, key);
+  setHandlers(sel, handlersOf(sel, newNode));
   applyControlState(el, (newNode as { props?: TileProps }).props);
 };

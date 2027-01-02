@@ -281,6 +281,7 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
   ["E0105", undefinedTile], // undef-tile
   ["E0107", declaredIn("motion")], // undef-motion
   ["E0211", suggestedName("no-close-name-suggestion")], // undef-tile-in-selector
+  ["E0251", suggestedName("no-close-key")], // unknown-key
   [
     "E0106",
     nameRepair({

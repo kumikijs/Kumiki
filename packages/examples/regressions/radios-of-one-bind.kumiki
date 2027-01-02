@@ -1,0 +1,35 @@
+# Two choices in one form, each a set of radios that share a `bind` and name no
+# `group`. Each set is one choice to the browser as well: Tab stops once at it,
+# the arrow keys move inside it, and a screen reader counts its own radios.
+#
+# The two rows of the list bind places of one Map, and are a set each.
+
+type Size = Small | Large
+
+slot plan  : Text            = "free"
+slot seat  : Text            = "aisle"
+slot sizes : Map(Text, Size) = {"tea": Small, "cake": Large}
+
+tile SizeOf in=Text =
+    fieldset(
+        radio(bind=sizes[$1], value=Small, label="Small", id=$1 + "-small"),
+        radio(bind=sizes[$1], value=Large, label="Large", id=$1 + "-large"))
+    {legend: $1}
+
+tile Home =
+    page(
+        fieldset(
+            radio(bind=plan, value="free", label="Free", id="free"),
+            radio(bind=plan, value="pro",  label="Pro",  id="pro"))
+        {legend: "Plan"},
+        fieldset(
+            radio(bind=seat, value="aisle",  label="Aisle",  id="aisle"),
+            radio(bind=seat, value="window", label="Window", id="window"))
+        {legend: "Seat"},
+        for item in sizes.keys SizeOf(item) {key: item},
+        text(plan + ", " + seat, id="chosen"))
+
+app RadiosOfOneBind
+    caps   = []
+    routes = {"/" -> Home}
+    init   = []

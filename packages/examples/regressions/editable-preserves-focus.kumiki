@@ -11,7 +11,7 @@ slot ticks  : Int  = 0
 reducer tick on=ui.click(TickBtn) do= ticks := ticks + 1
 
 tile TickBtn = button(text="tick")
-tile Editor  = editable(bind=note) {id: "editor"}
+tile Editor  = editable(bind=note, aria-label="Note") {id: "editor"}
 
 tile App
     = column(

@@ -30,7 +30,7 @@ ${slots}
 reducer go on=ui.click(Go) do=
     ${body}
 tile Go  = button(text="go")
-tile App = column(input(bind=${bind}, id="email"), column(error(field=${bind})) {id: "email-error"}, Go)`;
+tile App = column(input(bind=${bind}, id="email"), column(error(field=${bind}, when="always")) {id: "email-error"}, Go)`;
 
 const EMAIL = `slot email : Text where email = ""
 slot note : Text = ""`;

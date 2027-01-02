@@ -91,7 +91,7 @@ test reads-the-id =
 
 | イベント | 書ける値 |
 |---|---|
-| `ui.*` | `key: "Enter"` などの[イベントの値](../stdlib/events.md#payload)と、要素のデータ用の prop |
+| `ui.*` | `key: "Enter"` などの[イベントの値](../stdlib/events.md#payload)と、要素のデータ用の prop。`shift`、`ctrl`、`alt`、`meta` を省くと `false` |
 | `name.ok` | 結果の `value` と、`emit` に渡した値の `key` |
 | `name.err` | エラーの `error` と、`key` |
 | `app.error` | [`PanicInfo`](../lifecycle/errors.md#app-error) のフィールド。省いたものは `""`、`None`、`"unknown"` のいずれか |
@@ -114,7 +114,7 @@ test save-failed =
         expect = {slots: {status: "保存できません: disk full"}}
 ```
 
-- `type` や `target` が、`reducer` の `on=` と合わないときは [E0716](../errors/tests.md#e0716) です。
+- `type`、`target`、`key` が、`reducer` の `on=` と合わないときは [E0716](../errors/tests.md#e0716) です。
 - イベントが運ばない値は [E0108](../errors/expressions.md#e0108)、型の違う値は [E0201](../errors/types.md#e0201) です。
 - `name.ok` と `name.err` では、`reducer` の `on=` が名前を付けた値を省略できません（[E0214](../errors/types.md#e0214)）。
 

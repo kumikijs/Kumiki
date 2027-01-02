@@ -1,3 +1,4 @@
+import { isKeyChord, mayTake, pressOf, readKeyChord } from "@kumikijs/runtime/key-chord";
 import type { EventPattern, Expr, Pos, ReducerDef, TestDef } from "../ast.ts";
 import { BUILTIN_TILES } from "../builtins.ts";
 import { HEAD_EVENTS } from "../event-names.ts";
@@ -42,10 +43,45 @@ export function checkEventTrigger(t: TestDef, sym: SymbolTable, errors: KumikiEr
     }
   }
   const [reducer, ...others] = runOn;
+  if (reducer === undefined || others.length > 0) return;
   const target = targetNamed(fields.find((f) => f.name === "target")?.value);
-  if (reducer === undefined || others.length > 0 || target === undefined) return;
-  const wrong = targetError(reducer, target, type === undefined, sym);
-  if (wrong) errors.push(wrong);
+  const wrong = [
+    target && targetError(reducer, target, type === undefined, sym),
+    keyError(reducer, new Map(fields.map((f) => [f.name, f.value]))),
+  ];
+  errors.push(...wrong.filter((error) => error !== undefined));
+}
+
+const NO_MODIFIERS = { shift: false, ctrl: false, alt: false, meta: false };
+
+/** A key handed to `reducer` that is none of those its trigger takes, where the test writes it out. */
+function keyError(reducer: ReducerDef, fields: ReadonlyMap<string, Expr>): KumikiError | undefined {
+  const { on } = reducer;
+  const key = fields.get("key");
+  if (on.kind !== "UiEvent" || on.keys === undefined || key?.kind !== "Str") return undefined;
+  const chords = on.keys.map(({ text }) => readKeyChord(text)).filter(isKeyChord);
+  const [first] = chords;
+  if (first === undefined) return undefined;
+  const press = { ...NO_MODIFIERS, code: "", key: key.value };
+  for (const [name, value] of fields) {
+    if (!Object.hasOwn(press, name)) continue;
+    if (value.kind !== "Str" && value.kind !== "Bool") return undefined;
+    Object.assign(press, { [name]: value.value });
+  }
+  if (mayTake(chords, press)) return undefined;
+  const taken = pressOf(first, false);
+  const write = [
+    `key: ${JSON.stringify(taken.key)}`,
+    ...Object.entries(taken).flatMap(([name, value]) => (value === true ? [`${name}: true`] : [])),
+  ].join(", ");
+  return {
+    code: "E0716",
+    kind: "test-event-mismatch",
+    message:
+      `The key this event has is not one that reducer "${reducer.name}" runs on, ` +
+      `\`${triggerText(on)}\`: write \`${write}\`${chords.length > 1 ? ", or another of them" : ""}`,
+    pos: key.pos,
+  };
 }
 
 /**
@@ -221,5 +257,6 @@ function typeText(e: NamedEvent): string {
 export function triggerText(on: EventPattern): string {
   if (on.kind !== "UiEvent") return typeText(eventOfTrigger(on));
   const id = on.selector.id === undefined ? "" : `#${on.selector.id}`;
-  return `ui.${on.ev}(${on.selector.tile}${id})`;
+  const keys = (on.keys ?? []).map(({ text }) => `, ${JSON.stringify(text)}`);
+  return `ui.${on.ev}(${on.selector.tile}${id}${keys.join("")})`;
 }

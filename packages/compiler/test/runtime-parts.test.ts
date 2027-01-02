@@ -66,7 +66,13 @@ app A caps=[nav.push] routes={"/" -> Home, "/about" -> About, "/404" -> Home} in
     [
       "the focus",
       withApp(`tile App = column(input(value="a", auto-focus=true))`),
-      ["keepEntries", "keepFocus", "startAutoFocus"],
+      ["keepEntries", "keepFocus", "startAutoFocus", "startFields"],
+    ],
+    [
+      "what a form tells the reasons in it that no control is bound to",
+      withApp(`slot qty : Int where positive = 0
+tile App = form(button(text="Send"), error(field=qty))`),
+      ["keepFocus", "reportRejectedBatch", "startFields"],
     ],
   ])("carries, beside its tiles and the core, %s", async (_what, src, parts) => {
     const runtime = await runtimeOf(src);

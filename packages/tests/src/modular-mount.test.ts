@@ -130,6 +130,17 @@ tile App = column(Go)`,
     expect(document.body.style.background).toBe("rgb(0, 0, 0)");
   });
 
+  it("gives the reason of what no control shows once its form is sent", async () => {
+    const root = await open(
+      app(`slot qty : Int where positive = 0
+tile App = form(Go, error(field=qty))`),
+    );
+    const reason = () => root.querySelector('[role="alert"]')?.textContent;
+    expect(reason()).toBe("");
+    click();
+    expect(reason()).toBe("Must be positive");
+  });
+
   it("titles the document", async () => {
     await open(app("tile App = column(Go)", { more: `meta = {title: "The title"}` }));
     expect(document.title).toBe("The title");

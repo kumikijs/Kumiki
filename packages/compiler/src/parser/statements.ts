@@ -7,6 +7,7 @@ import type {
   Statement,
   StatementPart,
   Token,
+  WrittenKey,
 } from "../ast.ts";
 import { HEAD_EVENTS, isOneOf, ROUTE_EVENTS, TILE_EVENTS, UI_EVENTS } from "../event-names.ts";
 import { opensDefinition } from "../mistakes.ts";
@@ -57,6 +58,15 @@ export class StatementParser extends ExpressionParser {
     return false;
   }
 
+  private readKey(): WrittenKey {
+    const t = this.peek();
+    if (t.kind !== "str") {
+      throw new ParseError('A key is written in quotes, such as "Enter" or "shift+Enter"', t.pos);
+    }
+    this.next();
+    return { text: t.value, pos: t.pos };
+  }
+
   protected parseEventPattern(): EventPattern {
     const t = this.peek();
     // Special case: timer(<duration>) — a periodic lifecycle event
@@ -88,10 +98,23 @@ export class StatementParser extends ExpressionParser {
           this.next();
           id = this.eat("ident").value;
         }
-        this.eat("op", ")");
+        const keys: WrittenKey[] = [];
+        if (this.matchOp(",")) {
+          const { pos } = this.next();
+          if (sub !== "key") {
+            throw new ParseError(
+              `\`ui.${sub}\` takes a tile only: \`ui.key\` is what takes keys`,
+              pos,
+            );
+          }
+          this.eatItems(")", () => keys.push(this.readKey()));
+        } else {
+          this.eat("op", ")");
+        }
         const sel: { tile: string; id?: string; tilePos: Pos } = { tile, tilePos: tileTok.pos };
         if (id) sel.id = id;
-        return { kind: "UiEvent", ev: sub, selector: sel, pos: t.pos };
+        const on = { kind: "UiEvent", ev: sub, selector: sel, pos: t.pos } as const;
+        return keys.length > 0 ? { ...on, keys } : on;
       }
       if (name === "app") {
         return { kind: "LifecycleEvent", name: `app.${sub}`, pos: t.pos };

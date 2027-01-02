@@ -6,7 +6,7 @@ const TAIL = `app A caps=[] routes={"/" -> App, "/404" -> App} init=[]`;
 const SLOTS = `
 type Qty = Int where positive
 type Cents = nominal Int
-type Order = {qty: Int, note: Text}
+type Order = {qty: Int, note: Text, nick: Option(Text)}
 slot n : Int = 0
 slot f : Float = 0.0
 slot t : Time = now
@@ -14,10 +14,14 @@ slot s : Text = ""
 slot b : Bool = false
 slot oi : Option(Int) = Some(1)
 slot ot : Option(Time) = None
+slot of : Option(Float) = None
+slot oq : Option(Qty) = None
+slot os : Option(Text) = None
+slot oo : Option({qty: Int}) = None
 slot r : Result(Int, Text) = Ok(1)
 slot q : Qty = 1
 slot c : Cents = 0
-slot o : Order = {qty: 1, note: ""}
+slot o : Order = {qty: 1, note: "", nick: None}
 slot k : Text = "number"
 `;
 const diagsOf = (input: string) => checkSource(`${SLOTS}\ntile App = ${input}\n${TAIL}`);
@@ -40,8 +44,10 @@ describe("an input's field kind has to go with the bound type (E0226)", () => {
     ["a record field's Int in a date field", `input(bind=o.qty, type="date")`],
     ["an Option payload's Time in a time field", `input(bind=ot.get, type="time")`],
     ["a Bool", `input(bind=b, type="text")`],
-    ["an Option(Int) bound without .get", `input(bind=oi, type="number")`],
-    ["an Option(Time) bound without .get", `input(bind=ot, type="date")`],
+    ["an Option(Int) in a text field", `input(bind=oi)`],
+    ["an Option(Time) in a month field", `input(bind=ot, type="month")`],
+    ["an Option(Text), whose empty field could be either", `input(bind=os)`],
+    ["an Option of a record", `input(bind=oo, type="number")`],
     ["a Result bound without .get", `input(bind=r, type="number")`],
     ["a record", `input(bind=o)`],
   ];
@@ -66,12 +72,17 @@ describe("an input's field kind has to go with the bound type (E0226)", () => {
     );
   });
 
-  it("points an Option or Result bound whole at its payload", () => {
-    expect(e0226(`input(bind=oi, type="number")`)[0]?.message).toBe(
-      `input(bind=…) cannot bind a value of type Option(Int): an input binds a Text, Int, Float or Time — bind its payload with ".get"`,
+  it("points an Option or Result bound whole at its payload, where it has one", () => {
+    const TAKES =
+      "an input binds a Text, Int, Float or Time, or an Option of an Int, Float or Time";
+    expect(e0226(`input(bind=o.nick)`)[0]?.message).toBe(
+      `input(bind=…) cannot bind a value of type Option(Text): ${TAKES}. Bind its payload where it has one: when(o.nick.is-some, input(bind=o.nick.get))`,
+    );
+    expect(e0226(`input(bind=r, type="number")`)[0]?.message).toBe(
+      `input(bind=…) cannot bind a value of type Result(Int, Text): ${TAKES}. Bind its payload where it has one: when(r.is-ok, input(bind=r.get))`,
     );
     expect(e0226(`input(bind=b)`)[0]?.message).toBe(
-      `input(bind=…) cannot bind a value of type Bool: an input binds a Text, Int, Float or Time`,
+      `input(bind=…) cannot bind a value of type Bool: ${TAKES}`,
     );
   });
 
@@ -89,6 +100,11 @@ describe("an input's field kind has to go with the bound type (E0226)", () => {
     ["an Option payload's Int in a number field", `input(bind=oi.get, type="number")`],
     ["a Result payload's Int in a number field", `input(bind=r.get, type="number")`],
     ["a record field's Int in a number field", `input(bind=o.qty, type="number")`],
+    ["an Option(Int) in a number field", `input(bind=oi, type="number")`],
+    ["an Option(Float) in a number field", `input(bind=of, type="number")`],
+    ["an Option of an aliased Int in a number field", `input(bind=oq, type="number")`],
+    ["an Option(Time) in a date field", `input(bind=ot, type="date")`],
+    ["an Option(Time) in a datetime-local field", `input(bind=ot, type="datetime-local")`],
     // An expression's value is not known here; the bound type still is.
     ["an Int beside a type= expression", `input(bind=n, type=k)`],
     // A file field with a bind is E0205's, and only E0205's.
@@ -124,36 +140,34 @@ describe("an input's field kind has to go with the bound type (E0226)", () => {
 });
 
 describe("an Option or Result bound whole is pointed at its payload, however it is written", () => {
-  const HINT = ` — bind its payload with ".get"`;
-  const hintOf = (decl: string, type: string, held: string) => {
-    const [d] = checkSource(
-      `${decl}\nslot v : ${type} = ${held}\ntile App = input(bind=v, type="number")\n${TAIL}`,
-    ).filter((x) => x.code === "E0226");
-    return d?.message.includes(HINT);
-  };
+  const program = (decl: string, type: string, held: string, tile: string) =>
+    checkSource(`${decl}\nslot v : ${type} = ${held}\ntile App = ${tile}\n${TAIL}`);
+  const hintOf = (decl: string, type: string, held: string) =>
+    /where it has one: (.*)$/.exec(
+      program(decl, type, held, "slider(bind=v)")[0]?.message ?? "",
+    )?.[1];
 
   it.each(UNIONS)("points $type, a union read as $as.name, at its payload", ({
     decl,
     type,
     held,
+    as,
   }) => {
-    expect(hintOf(decl, type, held)).toBe(true);
+    const hint = hintOf(decl, type, held);
+    expect(hint).toBe(`when(v.${as.name === "Option" ? "is-some" : "is-ok"}, slider(bind=v.get))`);
+    expect(program(decl, type, held, `column(${hint})`)).toEqual([]);
   });
 
-  it.each(UNIONS)("binds $type through .get, as the hint says", ({ decl, type, held }) => {
-    expect(
-      checkSource(
-        `${decl}\nslot v : ${type} = ${held}\ntile App = input(bind=v.get, type="number")\n${TAIL}`,
-      ),
-    ).toEqual([]);
+  it.each(
+    UNIONS.filter(({ as }) => as.name === "Option"),
+  )("takes $type whole in an input, as an Option", ({ decl, type, held }) => {
+    expect(program(decl, type, held, `input(bind=v, type="number")`)).toEqual([]);
   });
 
   it("gives a union the message an Option gets, under its own name", () => {
-    const [d] = checkSource(
-      `type Pick = Some(Int) | None\nslot v : Pick = None\ntile App = input(bind=v)\n${TAIL}`,
-    ).filter((x) => x.code === "E0226");
+    const [d] = program("type Pick = Some(Int) | None", "Pick", "None", "slider(bind=v)");
     expect(d?.message).toBe(
-      `input(bind=…) cannot bind a value of type Pick: an input binds a Text, Int, Float or Time${HINT}`,
+      "slider(bind=…) cannot bind a value of type Pick: a slider binds an Int or Float. Bind its payload where it has one: when(v.is-some, slider(bind=v.get))",
     );
   });
 
@@ -176,7 +190,7 @@ describe("an Option or Result bound whole is pointed at its payload, however it 
       false,
     ],
   ])("gives %s the hint only if it reads as an Option or a Result", (_name, decl, type, held, hinted) => {
-    expect(hintOf(decl, type, held)).toBe(hinted);
+    expect(hintOf(decl, type, held) !== undefined).toBe(hinted);
   });
 });
 
@@ -186,7 +200,7 @@ describe("a textarea, an editable and a slider bind what they write (E0226)", ()
   const TEXTAREA = "a textarea binds a Text";
   const EDITABLE = "an editable binds a Text";
   const SLIDER = "a slider binds an Int or Float";
-  const PAYLOAD = ` — bind its payload with ".get"`;
+  const PAYLOAD = ". Bind its payload where it has one: when(oi.is-some, slider(bind=oi.get))";
 
   it.each([
     ["textarea(bind=b)", cannot("textarea", "Bool", TEXTAREA)],
@@ -201,7 +215,7 @@ describe("a textarea, an editable and a slider bind what they write (E0226)", ()
     ["slider(bind=o.note, min=0, max=10)", cannot("slider", "Text", SLIDER)],
     ["slider(bind=b)", cannot("slider", "Bool", SLIDER)],
     ["slider(bind=oi)", cannot("slider", "Option(Int)", SLIDER, PAYLOAD)],
-    ["textarea(bind=r)", cannot("textarea", "Result(Int, Text)", TEXTAREA, PAYLOAD)],
+    ["textarea(bind=r)", cannot("textarea", "Result(Int, Text)", TEXTAREA)],
     ["editable() {bind: n}", cannot("editable", "Int", EDITABLE)],
   ])("refuses %s, once", (tile, message) => {
     expect(diagsOf(tile).map((d) => [d.code, d.message])).toEqual([["E0226", message]]);

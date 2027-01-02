@@ -24,7 +24,7 @@ A repair that would add an error is not written. A warning is repaired only when
 
 | Code | Repair |
 |---|---|
-| E0102 E0103 E0104 E0105 E0106 E0107 E0108 E0116 E0117 E0118 E0209 E0211 E0216 E0801 | Changes the name to [the closest one](#close-name) that is defined |
+| E0102 E0103 E0104 E0105 E0106 E0107 E0108 E0116 E0117 E0118 E0209 E0211 E0216 E0251 E0801 | Changes the name to [the closest one](#close-name) that is defined |
 | E0103 E0105 E0108 E0117 E0801 | Changes [a name of another language](#other-names) to the one it has in Kumiki |
 | E0302 | Changes the capability to the closest one that exists |
 | E0104 | Adds the `()` of a call to an `effect` in the `init` of the `app` |

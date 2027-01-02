@@ -3,7 +3,7 @@
 # A reducer that writes a value the predicate refuses is discarded whole, and the refusal is written
 # to `console.error`. A `bind` refuses the same value quietly, since a half-typed address is no
 # defect: the slot keeps the last value it took, the field keeps what was typed, and
-# `error(field=contact)` gives the predicate's message for it.
+# `error(field=contact)` gives the predicate's message for it once the user has left the field.
 #
 # Each button writes a value its predicate accepts the first time and one it refuses after that:
 # `kumiki smoke` presses each once and fails on an error, and the scenario beside this file presses

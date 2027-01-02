@@ -1,11 +1,11 @@
+import { VARIANT_TAG_FIELD } from "@kumikijs/runtime/variant-tag";
 import { indexPlaceType, unaliasType } from "../assignable.ts";
 import type { Expr, TileArg, TileDef, TileExpr, TileProp, TypeExpr } from "../ast.ts";
 import { isTileExpr } from "../ast.ts";
 import { bindTarget, targetAsWritten } from "../bind-target.ts";
 import type { CallProp } from "../builtin-props.ts";
 import { BUILTIN_TILES, contentArg, positionalIsTile, tileNamedAt } from "../builtins.ts";
-import { TIME_INPUT_PATTERNS } from "../input-bind.ts";
-import type { ParseReading } from "../parse-reading.ts";
+import { type InputBind, inputBindOf, TIME_INPUT_PATTERNS } from "../input-bind.ts";
 import { unionAsTagReceiver } from "../typecheck/members.ts";
 import { patternBinds } from "../typecheck/nested-scopes.ts";
 import {
@@ -332,10 +332,7 @@ function toggleJs(
   return `({ ${fields.join(", ")} })`;
 }
 
-function boundReading(
-  bindInfo: { root: string; path: PathStep[] },
-  gen: GenCtx,
-): "Int" | "Float" | "Time" | null {
+function boundReading(bindInfo: { root: string; path: PathStep[] }, gen: GenCtx): InputBind | null {
   let t: TypeExpr | null = gen.slots.find((s) => s.name === bindInfo.root)?.type ?? null;
   for (const seg of bindInfo.path) {
     const u = unaliasType(t, gen);
@@ -351,30 +348,38 @@ function boundReading(
           : null;
     }
   }
-  const base = unaliasType(t, gen);
-  if (base?.kind !== "TypePrim") return null;
-  return base.name === "Int" || base.name === "Float" || base.name === "Time" ? base.name : null;
+  return inputBindOf(t, gen);
 }
 
-const readerName = (reading: ParseReading): string => `_read${reading}`;
-
-export function bindReaderDecls(readings: ReadonlySet<ParseReading>): string[] {
-  return [...readings]
-    .sort()
-    .map(
-      (r) =>
-        `const ${readerName(r)} = { as: ${JSON.stringify(r)}, read: (_t) => ${readingJs(r, "_t")} };`,
-    );
+/** The name of what reads the text of a field bound as `bind`, which it has declared. */
+function readerOf({ base, isOptional }: InputBind, gen: GenCtx): string | null {
+  if (base === "Text") return null;
+  const name = `_read${isOptional ? "Any" : ""}${base}`;
+  const read = readingJs(base, "_t");
+  const body = isOptional
+    ? `_t === "" ? _s.Some(_s.None) : ((_v) => _v.${VARIANT_TAG_FIELD} === "Some" ? _s.Some(_v) : _v)(${read})`
+    : read;
+  gen.usedReaders.set(name, `{ as: ${JSON.stringify(base)}, read: (_t) => ${body} }`);
+  return name;
 }
 
+export function bindReaderDecls(readers: ReadonlyMap<string, string>): string[] {
+  return [...readers.keys()].sort().map((name) => `const ${name} = ${readers.get(name)};`);
+}
+
+/** The text a field bound as `reading` shows, where `readJs` is the value it is bound to. */
 function boundInputValueJs(
-  reading: ParseReading | null,
+  reading: InputBind | null,
   bind: Expr,
   type: Expr | undefined,
   readJs: string,
   gen: GenCtx,
 ): string {
-  if (reading === "Time" && type?.kind === "Str") {
+  if (reading?.isOptional) {
+    const shown = boundInputValueJs({ ...reading, isOptional: false }, bind, type, "_v._0", gen);
+    return `((_v) => _v.${VARIANT_TAG_FIELD} === "Some" ? ${shown} : "")(${readJs})`;
+  }
+  if (reading?.base === "Time" && type?.kind === "Str") {
     const pattern = TIME_INPUT_PATTERNS.get(type.value);
     if (pattern) {
       const field = `input(bind=${targetAsWritten(bind)}, type=${JSON.stringify(type.value)})`;
@@ -511,12 +516,10 @@ function tileCallJs(
         if (bindInfo && bindExpr) {
           fields.push(...bindFields(bindInfo, gen));
           const reading = boundReading(bindInfo, gen);
-          if (reading) {
-            gen.usedReaders.add(reading);
-            fields.push(`parse: ${readerName(reading)}`);
-          }
+          const reader = reading && readerOf(reading, gen);
+          if (reader) fields.push(`parse: ${reader}`);
           // HTML counts the steps of 1 a field has by default from its `min`, which few Floats are on.
-          if (reading === "Float" && !prop("step")) fields.push(`step: "any"`);
+          if (reading?.base === "Float" && !prop("step")) fields.push(`step: "any"`);
           const value = boundInputValueJs(reading, bindExpr, prop("type"), bindInfo.read, gen);
           fields.push(`value: ${value}`);
         } else {
@@ -690,14 +693,17 @@ function tileCallJs(
       }
       case "error": {
         const fieldExpr = prop("field");
-        const field = fieldExpr ? bindTarget(fieldExpr) : null;
+        const target = fieldExpr ? bindTarget(fieldExpr) : null;
         // Only a program lowered without `check` gets here with no path, since E0230 refuses it;
         // a field that names no slot renders nothing.
         const [slot, path] =
-          field?.root.kind === "Ref" && field.path
-            ? [field.root.name, pathJs(field.path, ctx)]
+          target?.root.kind === "Ref" && target.path
+            ? [target.root.name, pathJs(target.path, ctx)]
             : ["", "[]"];
-        return `({ kind: "error", field: ${JSON.stringify(slot)}, path: ${path}, props: ${propsObj} })`;
+        const fields = [`kind: "error"`, `field: ${JSON.stringify(slot)}`, `path: ${path}`];
+        field(fields, "when", "when", show);
+        fields.push(`props: ${propsObj}`);
+        return `({ ${fields.join(", ")} })`;
       }
       case "route-outlet":
         return `({ kind: "route-outlet", children: [], props: ${propsObj} })`;

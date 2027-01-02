@@ -63,12 +63,12 @@ describe("focus / blur / key / hover steps dispatch real DOM events", () => {
     expect(report.ok, failureDetail(report)).toBe(true);
   });
 
-  it("hands the pressed key to the reducer, and an empty code", async () => {
+  it("hands the pressed key to the reducer, with its place on a US keyboard", async () => {
     const report = await runScenario(await loadSource(KEY_APP), freshRoot(), {
       steps: [
         {
           do: { key: "#field", value: "Enter" },
-          expect: { noErrors: true, state: { lastKey: "Enter", lastCode: "" } },
+          expect: { noErrors: true, state: { lastKey: "Enter", lastCode: "Enter" } },
         },
       ],
     });

@@ -144,7 +144,7 @@ describe("a refinement on what an index names", () => {
       withApp(`${ROW}
 slot rows : List(Row) = [{qty: 1}, {qty: 2}]
 slot i    : Int       = 1
-tile App = column(input(bind=rows[i].qty, type="number", id="q"), error(field=rows[1].qty))`),
+tile App = column(input(bind=rows[i].qty, type="number", id="q"), error(field=rows[1].qty, when="always"))`),
     );
     fill(root, "#q", "50");
     expect(qtys(app)).toEqual([1, 2]);
@@ -215,7 +215,7 @@ slot rows : List(Row) = [{qty: 1}, {qty: 2}]
 slot i    : Int       = 1
 tile Back = button(text="back") {id: "back"}
 reducer back on=ui.click(Back) do= i := 0
-tile App = column(error(field=rows), input(bind=rows[i].qty, type="number", id="q"), Back)`),
+tile App = column(error(field=rows, when="always"), input(bind=rows[i].qty, type="number", id="q"), Back)`),
     );
     fill(root, "#q", "50");
     expect(root.textContent).toContain("Must be between 1 and 9");
@@ -233,7 +233,7 @@ tile Drop = button(text="drop last") {id: "drop"}
 reducer dropLast on=ui.click(Drop) do=
     rows := [rows[0]]
     i := 0
-tile App = column(error(field=rows), input(bind=rows[i].qty, type="number", id="q"), Drop)`),
+tile App = column(error(field=rows, when="always"), input(bind=rows[i].qty, type="number", id="q"), Drop)`),
     );
     fill(root, "#q", "50");
     expect(root.textContent).toContain("Must be between 1 and 9");

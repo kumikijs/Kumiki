@@ -22,18 +22,18 @@ reducer nextRow
 tile App = column(
     text("[email]"),
     input(bind=rows[i].email, type="email", id="email", aria-label="Email"),
-    error(field=rows[i].email),
+    error(field=rows[i].email, when="always"),
     text("[age]"),
     input(bind=rows[i].age, type="number", id="age", aria-label="Age"),
-    error(field=rows[i].age),
+    error(field=rows[i].age, when="always"),
     text("[row]"),
-    error(field=rows[i]),
+    error(field=rows[i], when="always"),
     text("[end]"),
     NextRow,
     for k in people.keys column(
         text("[" + k + "]"),
         input(bind=people[k].email, type="email", id="person-" + k),
-        error(field=people[k])) {key: k},
+        error(field=people[k], when="always")) {key: k},
     text("[people end]"))
 
 app ErrorFieldComputedIndex

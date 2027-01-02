@@ -60,5 +60,6 @@ props の値は、各表の型に代入できる値でなければなりませ�
 | `kind` | `toast` | `info`、`success`、`warn`、`error` |
 | `kind` | `skeleton` | `box`、`text`、`circle` |
 | `loading` | `image` | `lazy`、`eager` |
+| `when` | `error` | `visited`、`always` |
 
 <!-- words:end -->

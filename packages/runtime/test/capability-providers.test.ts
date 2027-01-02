@@ -72,7 +72,9 @@ function makeBuiltinApp(): AppShape {
   });
 }
 
-const dispatch = (app: AppShape, name: string): void => (app as MountedApp)._dispatch(name, {});
+const dispatch = (app: AppShape, name: string): void => {
+  (app as MountedApp)._dispatch(name, {});
+};
 
 const recording =
   (seen: unknown[]): CapabilityProvider =>

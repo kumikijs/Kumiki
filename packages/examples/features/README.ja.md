@@ -68,6 +68,7 @@
 | [35-ui-events](./35-ui-events.kumiki) | `ui.key`、`ui.focus`、`ui.blur`、`ui.hover` |
 | [36-event-payload-types](./36-event-payload-types.kumiki) | コントロールごとの `$event` と `$el` の中身 |
 | [37-enter-sends-a-message](./37-enter-sends-a-message.kumiki) | Enter での送信と、IME の確定の区別 |
+| [101-keys-of-a-trigger](./101-keys-of-a-trigger.kumiki) | Enter での送信と Shift+Enter での改行、ページ全体のショートカット |
 | [38-timer](./38-timer.kumiki) | `timer(1s)`、一時停止と `stop-timer` |
 | [39-lifecycle-events](./39-lifecycle-events.kumiki) | アプリ、tile、ルートのライフサイクルイベント |
 | [40-save-as-the-page-closes](./40-save-as-the-page-closes.kumiki) | ページを閉じるときに行われる、`debounce` 中の保存 |
@@ -77,6 +78,7 @@
 | Example | 内容 |
 |---|---|
 | [41-input-bind](./41-input-bind.kumiki) | テキスト、数値、日付の `bind` |
+| [100-optional-fields](./100-optional-fields.kumiki) | 空にできる数値と日付の入力欄 |
 | [42-choice-controls](./42-choice-controls.kumiki) | `check`、`switch`、`radio`、`select` |
 | [43-bind-through-index](./43-bind-through-index.kumiki) | `List` や `Map` の要素への `bind` |
 | [44-editable-lines](./44-editable-lines.kumiki) | `editable` と改行 |

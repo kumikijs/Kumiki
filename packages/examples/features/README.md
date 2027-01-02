@@ -68,6 +68,7 @@ The numbers run by topic, and the [playground](../../../docs/guide/playground.md
 | [35-ui-events](./35-ui-events.kumiki) | `ui.key`, `ui.focus`, `ui.blur` and `ui.hover` |
 | [36-event-payload-types](./36-event-payload-types.kumiki) | what `$event` and `$el` hold, for each control |
 | [37-enter-sends-a-message](./37-enter-sends-a-message.kumiki) | Enter sends a message, and not the Enter of an input method |
+| [101-keys-of-a-trigger](./101-keys-of-a-trigger.kumiki) | Enter sends, Shift+Enter breaks the line, and a shortcut of the whole page |
 | [38-timer](./38-timer.kumiki) | `timer(1s)`, a pause, and `stop-timer` |
 | [39-lifecycle-events](./39-lifecycle-events.kumiki) | the events of the app, its tiles and its routes |
 | [40-save-as-the-page-closes](./40-save-as-the-page-closes.kumiki) | a debounced save is made as the page closes |
@@ -77,6 +78,7 @@ The numbers run by topic, and the [playground](../../../docs/guide/playground.md
 | Example | Contents |
 |---|---|
 | [41-input-bind](./41-input-bind.kumiki) | `bind` on a text, a number and a date |
+| [100-optional-fields](./100-optional-fields.kumiki) | a number and a date that may be left empty |
 | [42-choice-controls](./42-choice-controls.kumiki) | `check`, `switch`, `radio` and `select` |
 | [43-bind-through-index](./43-bind-through-index.kumiki) | `bind` to an item of a `List` or a `Map` |
 | [44-editable-lines](./44-editable-lines.kumiki) | `editable`, and the line breaks in it |

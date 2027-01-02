@@ -60,7 +60,7 @@ slot age : Int = 0
 tile AgeField = input(type="text", bind=age)
 ```
 
-**Fix**: Use a `type` from the [table of types](../forms/binding.md#types): `type="number"` for an `Int`. For an `Option`, bind its value: `bind=age.get`.
+**Fix**: Use a `type` from the [table of types](../forms/binding.md#types): `type="number"` for an `Int`. For an `Option` of a `Text` or of another type, bind its value while it has one: `when(nick.is-some, input(bind=nick.get))`.
 
 ## E0229 `bind-target-not-slot` {#e0229}
 
@@ -125,12 +125,24 @@ tile Small = radio(group="size", name="sizes", bind=size, value="S", label="Smal
 
 ## W0226 `required-radio-without-group` {#w0226}
 
-A `radio` has `required` and no `group`, so the browser does not ask for a choice.
+A `radio` has `required` and neither a `group` nor a `bind`, so the browser does not ask for a choice.
 
 ```kumiki invalid W0226
 slot size : Option(Text) = None
 
-tile Small = radio(bind=size, value=Some("S"), required=true, label="Small")
+tile Small = radio(selected=size == Some("S"), required=true, label="Small")
 ```
 
 **Fix**: Write the same [`group`](../forms/controls.md#radio) on every `radio` of the choice.
+
+## W0240 `select-starts-blank` {#w0240}
+
+The `slot` of a `select` starts with a value that none of its `options` has, and there is no `placeholder`. The [`select`](../forms/controls.md#select) is blank until a choice is made.
+
+```kumiki invalid W0240
+slot plan : Text = ""
+
+tile Plan = select(bind=plan, options=[{label: "Free", value: "free"}, {label: "Pro", value: "pro"}])
+```
+
+**Fix**: Start the `slot` with the `value` of a choice: `slot plan : Text = "free"`. To ask for a choice, write a `placeholder`: `placeholder="Choose a plan"`.

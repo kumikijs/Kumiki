@@ -64,7 +64,7 @@
       }
     },
     {
-      "label": "an address the refinement refuses is refused",
+      "label": "an address the refinement refuses is refused, and the message stays that of the first field",
       "do": {
         "fill": "#email",
         "value": "ada@examplecom"
@@ -81,7 +81,7 @@
             }
           }
         },
-        "domIncludes": ["Invalid email format"]
+        "domIncludes": ["nick=ada", "Must be less than 6 characters"]
       }
     },
     {

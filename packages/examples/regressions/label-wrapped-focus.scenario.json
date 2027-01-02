@@ -28,7 +28,7 @@
       "label": "a key in the checkbox bubbles to the label and runs its ui.key reducer",
       "do": {
         "key": "#agree",
-        "value": " "
+        "value": "Space"
       },
       "expect": {
         "noErrors": true,
@@ -69,7 +69,7 @@
       "label": "and a key in the radio reaches its ui.key reducer the same way",
       "do": {
         "key": "#big",
-        "value": " "
+        "value": "Space"
       },
       "expect": {
         "noErrors": true,

@@ -2,8 +2,8 @@
 #
 # A `Handle` is longer than 3 and shorter than 7. A write that either refuses is discarded, and the
 # report names the predicate that refused it: the first one the value fails, in the order they are
-# written. `draft` and `tag` start on a value each refuses for another reason, and `error` says
-# which.
+# written. `draft` and `tag` start on a value each refuses for another reason. An `error` waits for
+# the user to have been in the field, and with `when="always"` it says which at once.
 
 type Handle = nominal Text where len-gt(3) where len-lt(7)
 
@@ -22,13 +22,13 @@ tile ShrinkBtn = button(text="shorter", onClick=shrink)
 tile DraftField = column(
                     label(text="Draft") {for: "draft"},
                     input(bind=draft, id="draft", placeholder="4-6 characters"),
-                    error(field=draft))
+                    error(field=draft, when="always"))
                   {gap: "xs"}
 
 tile TagField = column(
                   label(text="Tag") {for: "tag"},
                   input(bind=tag, id="tag", placeholder="1-4 characters"),
-                  error(field=tag))
+                  error(field=tag, when="always"))
                 {gap: "xs"}
 
 tile App = column(

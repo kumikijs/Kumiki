@@ -15,9 +15,11 @@ import {
   entryKey,
   eventPayload,
   getRenderingApp,
+  isRefused,
   noteBindWrite,
   pageState,
   resolveApp,
+  settleComposed,
   warnUnresolvedEvent,
   wrapControl,
 } from "../../core.ts";
@@ -34,45 +36,20 @@ export function writeBind(
   el: HTMLElement,
   slotName: string,
   bindPath: BindSegment[] | undefined,
-  value: unknown,
-  parse?: BindReader,
+  written: unknown,
+  unread?: BindReader["as"],
 ): void {
-  const read = parse?.read(String(value));
-  const unread = read !== undefined && read._tag !== "Some" ? parse?.as : undefined;
-  const written = read?._tag === "Some" ? read._0 : value;
   const next =
     bindPath && bindPath.length > 0
       ? _setPathHelper(app.live[slotName] ?? {}, bindPath, written)
       : written;
   const accepted =
     unread === undefined && app._setSlot(slotName, next, bindPath, { control: el, written });
-  if (!accepted && IME_COMPOSING.has(el)) {
-    PENDING_REFUSAL.set(el, () => settleRefusal(app, el, slotName, written, bindPath, unread));
-    return;
-  }
-  PENDING_REFUSAL.delete(el);
-  if (accepted) noteBindWrite(app, el, slotName, written, true);
-  else settleRefusal(app, el, slotName, written, bindPath, unread);
+  const composing = !accepted && IME_COMPOSING.has(el);
+  noteBindWrite(app, el, slotName, written, accepted, bindPath, unread, composing);
+  // For the message of a refused value to show.
+  if (!accepted && !composing) app._rerender();
 }
-
-/** Remember a refused write against `el` and re-render so its message shows. */
-function settleRefusal(
-  app: MountedApp,
-  el: HTMLElement,
-  slotName: string,
-  value: unknown,
-  bindPath: BindSegment[] | undefined,
-  unread: BindReader["as"] | undefined,
-): void {
-  noteBindWrite(app, el, slotName, value, false, bindPath, unread);
-  app._rerender();
-}
-
-/** A refused write made mid-composition, settled on `compositionend`. */
-const PENDING_REFUSAL = /* @__PURE__ */ pageState(
-  "pendingRefusal",
-  () => new WeakMap<HTMLElement, () => void>(),
-);
 
 export function bindDataset(
   el: HTMLElement,
@@ -144,7 +121,7 @@ export type InputHandlers = {
   // Select-specific — decoded via valueKey lookup on `change`.
   selectOptions?: Array<{ label: unknown; value: unknown }>;
   parse?: BindReader;
-  /** Shows again the one-way value the tile was last drawn with, on a control that has one. */
+  /** Shows again the value the tile was last drawn with, on a control that has one. */
   showAgain?: () => void;
 };
 
@@ -159,13 +136,40 @@ export const IME_COMPOSING: WeakSet<HTMLElement> = /* @__PURE__ */ pageState(
 );
 
 /**
- * Shows in `el` the value its tile was last drawn with, which an event has moved it away from and
- * no reducer has taken up. A word being composed is left to its input method. An event of a render
- * that moves `el` is no user's, and no reducer hears of it.
+ * Shows in `el` the one-way value its tile was last drawn with, which an event has moved it away
+ * from and no reducer has taken up. A word being composed is left to its input method. An event of a
+ * render that moves `el` is no user's, and no reducer hears of it.
  */
 export function showDrawnValue(el: HTMLElement): void {
   if (IME_COMPOSING.has(el) || getRenderingApp()) return;
-  INPUT_STATE.get(el)?.showAgain?.();
+  const state = INPUT_STATE.get(el);
+  if (state?.bind === undefined) state?.showAgain?.();
+}
+
+/** Whether `el` shows a value its slot refused. */
+export function showsRefused(el: HTMLElement): boolean {
+  const app = resolveApp(el);
+  return app !== undefined && isRefused(app, el);
+}
+
+/** Whether a render that draws `now` where it drew `was` leaves `el` for its user to put right. */
+export const isLeftRefused = (el: HTMLElement, was: unknown, now: unknown): boolean =>
+  was === now && showsRefused(el);
+
+/** Shows in `el` what its tile was last drawn with, in place of anything but what its user entered. */
+export function showWhatIsDrawn(el: HTMLElement): void {
+  if (!IME_COMPOSING.has(el) && !showsRefused(el)) INPUT_STATE.get(el)?.showAgain?.();
+}
+
+/**
+ * Shows in `el`, once its word is composed, what the renders meanwhile drew it with. A word its slot
+ * refused stays, and so does a one-way one in a field no reducer hears each key of, until the user
+ * leaves it.
+ */
+function showComposed(el: HTMLElement): void {
+  const state = INPUT_STATE.get(el);
+  if (state?.bind !== undefined) showWhatIsDrawn(el);
+  else if (state?.onInput) showDrawnValue(el);
 }
 
 /** The text a field drawn with `was` is to show for `now`, or nothing where that is no other. */
@@ -192,10 +196,17 @@ export function caretIn(text: string, was: string, caret: number): number {
   return text.endsWith(after) ? text.length - after.length : Math.min(caret, text.length);
 }
 
+/**
+ * Whether what the user has typed in `el` is what a browser cannot read, as `12x` is in a number
+ * field and a date without its year. It gives the empty text for it.
+ */
+export const holdsNoText = (el: HTMLInputElement | HTMLTextAreaElement): boolean =>
+  el.value === "" && el.validity?.badInput === true;
+
 /** Shows `text` in the field `el`, and leaves the selection between the characters it was between. */
 export function showText(el: HTMLInputElement | HTMLTextAreaElement, text: string): void {
   const { value: was, selectionStart, selectionEnd, selectionDirection } = el;
-  if (was === text) return;
+  if (was === text && !holdsNoText(el)) return;
   el.value = text;
   if (selectionStart === null || selectionEnd === null || activeIn(el) !== el) return;
   // Read back, since a `textarea` holds a CRLF of `text` as one character.
@@ -207,6 +218,13 @@ export function showText(el: HTMLInputElement | HTMLTextAreaElement, text: strin
   );
 }
 
+/** Ends the composition in `el` for the page, and lets the message of a word it refused show. */
+function endComposition(el: HTMLElement): void {
+  IME_COMPOSING.delete(el);
+  const app = resolveApp(el);
+  if (app && settleComposed(app, el)) app._rerender();
+}
+
 export function installCompositionGuard(el: HTMLElement): void {
   for (const composing of ["compositionstart", "compositionupdate"]) {
     el.addEventListener(composing, () => {
@@ -215,18 +233,12 @@ export function installCompositionGuard(el: HTMLElement): void {
   }
   // The field is the page's for a key the input method leaves to it, as an Enter that sends the text.
   el.addEventListener("keydown", (e) => {
-    if (e.keyCode !== 229) IME_COMPOSING.delete(el);
+    if (e.keyCode !== 229) endComposition(el);
   });
   el.addEventListener("compositionend", () => {
-    IME_COMPOSING.delete(el);
-    const settle = PENDING_REFUSAL.get(el);
-    PENDING_REFUSAL.delete(el);
-    settle?.();
-    // Some browsers send the `input` of the composed text after this. A field no reducer hears each
-    // key of keeps the word until the user leaves it.
-    setTimeout(() => {
-      if (INPUT_STATE.get(el)?.onInput) showDrawnValue(el);
-    });
+    endComposition(el);
+    // Some browsers send the `input` of the composed text after this.
+    setTimeout(() => showComposed(el));
   });
 }
 
@@ -234,7 +246,7 @@ export function setHandlers(el: HTMLElement, next: InputHandlers): void {
   INPUT_STATE.set(el, next);
 }
 
-/** The handlers of the control `node` draws. `showAgain` is of the value it gives the control, if any. */
+/** The handlers of the control `node` draws. `showAgain` is of the value it is drawn with, if any. */
 export function inputHandlers(
   node: {
     bind?: string;
@@ -244,7 +256,7 @@ export function inputHandlers(
   showAgain?: () => void,
 ): InputHandlers {
   const h: InputHandlers = {};
-  if (showAgain && node.bind === undefined) h.showAgain = showAgain;
+  if (showAgain) h.showAgain = showAgain;
   if (node.bind !== undefined) h.bind = node.bind;
   if (node.bindPath !== undefined) h.bindPath = node.bindPath;
   if (node.props?.onInput) h.onInput = node.props.onInput;
@@ -286,10 +298,25 @@ export function editableMode(props: TileProps | undefined): "false" | "plaintext
   return props?.disabled === true || props?.readonly === true ? "false" : "plaintext-only";
 }
 
+/** What tells that an `editable` is a field of several lines, and the state a form control has of its own. */
+export const editableAttrs = (
+  props: TileProps | undefined,
+): Record<string, string | undefined> => ({
+  role: "textbox",
+  "aria-multiline": "true",
+  "aria-disabled": props?.disabled === true ? "true" : undefined,
+  "aria-readonly": props?.readonly === true ? "true" : undefined,
+  // A field that is for reading only can still have the focus.
+  tabindex: props?.readonly === true && props.disabled !== true ? "0" : undefined,
+});
+
 export function applyControlState(el: HTMLElement, props?: TileProps): void {
   el.toggleAttribute("autofocus", props?.auto_focus === true);
   // Not `isContentEditable`, which an element inherits from the page around the app.
   if (el.dataset.kumikiTile === "editable") {
+    for (const [name, value] of Object.entries(editableAttrs(props))) {
+      setStringAttr(el, name, value);
+    }
     const mode = editableMode(props);
     const isIn = (now: string): boolean => now === mode || (now === "true" && mode !== "false");
     // Set anew, the attribute has a browser forget what the user can undo.
@@ -320,8 +347,9 @@ function toggleHandlers(
   inp: HTMLInputElement,
   node: Parameters<TileRenderer<ToggleKind>>[0],
 ): InputHandlers {
-  const { checked = false, oneWay } = node;
-  return oneWay
+  const { bind, checked = false, oneWay } = node;
+  const isDrawn = oneWay || bind !== undefined;
+  return isDrawn
     ? inputHandlers(node, () => {
         inp.checked = checked;
       })
@@ -384,7 +412,8 @@ export function toggleTile<K extends ToggleKind>(kind: K, role?: string): TileRe
 export const patchToggle: TilePatcher<ToggleKind> = (el, oldNode, newNode) => {
   const inp = el.firstElementChild as HTMLInputElement | null;
   if (inp) {
-    if (oldNode.checked !== undefined || newNode.checked !== undefined) {
+    const isDrawn = oldNode.checked !== undefined || newNode.checked !== undefined;
+    if (isDrawn && !isLeftRefused(inp, oldNode.checked, newNode.checked)) {
       inp.checked = newNode.checked === true;
     }
     if (newNode.bind) bindDataset(inp, newNode.bind, newNode.bindPath);
@@ -417,3 +446,13 @@ export function writtenIn(content: Node): string {
 
 /** The text an `editable` shows, without the line break that `drawnText` adds. */
 export const textIn = (div: HTMLElement): string => writtenIn(div).replace(/\n$/, "");
+
+/**
+ * The `name` that a radio without a `group` is given for the browser alone: one for the `place` it
+ * is bound to, in the view whose ids start with `ids`, and in the `copy` of its radios there. A DOM
+ * may put it between quotes in a selector as it is.
+ */
+export const setNameOf = (place: string, ids: string, copy: number): string =>
+  `${ids}:${copy || ""}:${place.replace(/["\\%]/g, encodeURIComponent)}`;
+
+export const isSetName = (name: string): boolean => /^kumiki\d*:\d*:/.test(name);

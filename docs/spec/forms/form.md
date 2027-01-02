@@ -64,7 +64,7 @@ The checks below are made in this order, and the `reducer` on `ui.submit` runs w
 | Order | Check | When it fails |
 |---|---|---|
 | 1 | The browser checks `required`, `type`, `min`, `max`, `step` and `pattern` | The browser shows a message |
-| 2 | Each `slot` with a `bind` in the form meets the [conditions](../language/types.md#refinement) of its type | Nothing happens. Show the reason with [`error`](./validation.md#error) |
+| 2 | Each `slot` with a `bind` in the form meets the [conditions](../language/types.md#refinement) of its type | Each [`error`](./validation.md#error) in the form shows its reason, and the focus moves to the first field that fails |
 
 - The second check is made on what the fields show. A refused value that is still in a field holds the form back.
 - The target of `ui.submit` is the name of the `tile` that wraps the `form`.
@@ -78,8 +78,8 @@ A form is not submitted while an element with `required=true` is empty.
 |---|---|
 | `input`, `textarea` | it has no text, or no file with `type="file"` |
 | `check`, `switch` | it is off |
-| `radio` | none of its `group` is chosen. Without a `group` it is never checked ([W0226](../errors/forms.md#w0226)) |
-| `select` | it shows its `placeholder` |
+| `radio` | none of its [group](./controls.md#radio) is chosen. Without a `group` and a `bind` it is never checked ([W0226](../errors/forms.md#w0226)) |
+| `select` | it shows its `placeholder` or is blank |
 
 On any other element it gets [W0222](../errors/tiles.md#w0222).
 

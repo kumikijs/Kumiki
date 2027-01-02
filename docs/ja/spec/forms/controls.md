@@ -82,7 +82,23 @@ tile Order = column(
 | `textarea` | 複数行の入力欄 | `rows`（表示する行数） |
 | `editable` | 周りの文字と同じ見た目の、編集できる文字 | `text`（`bind` を使わないときの値） |
 
-どちらも、値は改行を `"\n"` とする `Text` です。`editable` に書式付きの文字を貼り付けると、文字だけが残ります。
+どちらも、値は改行を `"\n"` とする `Text` です。`editable` に書式付きの文字を貼り付けると、文字だけが残ります。どちらも、複数行の入力欄として読み上げられます。
+
+Enter でメッセージを送信するには、イベントに[キーを指定します](../stdlib/events.md#keys)。Shift+Enter では改行します。
+
+```kumiki fragment
+slot draft : Text       = ""
+slot sent  : List(Text) = []
+
+tile Message = textarea(bind=draft, rows=3, aria-label="メッセージ")
+
+reducer send
+    on=ui.key(Message, "Enter")
+    do= if not draft.trim.is-empty then {
+          sent := sent.push(draft)
+          draft := ""
+        }
+```
 
 ## 5.2.5 `check` と `switch` {#check}
 
@@ -94,11 +110,11 @@ tile Order = column(
 
 ## 5.2.6 `radio` {#radio}
 
-`radio` は、同じ `group` の中から 1 つを選びます。
+`radio` は、組の中から 1 つを選びます。同じ `group` のもの、`group` が無ければ同じ `bind` のものが 1 つの組です。Tab では組ごとに 1 回止まり、組の中は矢印キーで移ります。幅ごとのレイアウトなどで同じ組を 2 回表示すると、両方に選択が出ます。
 
 | props | 型 | 意味 |
 |---|---|---|
-| `group` | `Text` | 組の名前。同じ名前の中で 1 つだけ選べる |
+| `group` | `Text` | 組の名前。`bind` があれば省略できる |
 | `value` | `bind` の型 | 選ばれたときに `slot` に入る値。`bind` を使うときは省略できない（[E0225](../errors/forms.md#e0225)） |
 | `selected` | `Bool` | `bind` を使わないときに、選ばれているか |
 | `label` | 何でもよい | 横に表示する文字 |
@@ -112,7 +128,9 @@ tile Order = column(
 | `options` | `List({label: Text, value: 型})` | 選択肢。`label` を表示し、選ばれると `value` が `slot` に入る |
 | `placeholder` | `Text` | どの選択肢の `value` とも一致しないときに表示する文 |
 
-`value` には、ユニオン型の値も使えます。
+- `value` には、ユニオン型の値も使えます。
+- 今の値と一致する選択肢がないとき、`placeholder` の無い `select` は空欄になります。このときは、先頭のものも含めて、どの選択肢も選べます。
+- `slot` の初期値がどの選択肢の `value` とも一致せず、`placeholder` も無いと、警告 [W0240](../errors/forms.md#w0240) になります。
 
 ## 5.2.8 `slider` {#slider}
 
@@ -127,7 +145,7 @@ tile Order = column(
 
 | 付け方 | 使う場面 |
 |---|---|
-| `label(text="名前", for="name")` | 入力欄の外に名前を表示する。`for` は入力欄の `id` |
+| `label(text="名前", for="name")` | 入力欄の外に名前を表示する。名前を押すと、入力欄にフォーカスが移る。`for` は入力欄の `id` |
 | `label="…"` | `check`、`switch`、`radio` の横に表示する |
 | `aria-label: "…"` | 名前を画面に表示しない |
 

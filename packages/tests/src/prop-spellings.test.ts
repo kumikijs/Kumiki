@@ -2,7 +2,16 @@ import { readFileSync } from "node:fs";
 import { testFile } from "@kumikijs/cli";
 import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
-import { find, mountSource, served, texts, tick, typeInto, withMounted } from "./helpers/dom.ts";
+import {
+  asOnlyView,
+  find,
+  mountSource,
+  served,
+  texts,
+  tick,
+  typeInto,
+  withMounted,
+} from "./helpers/dom.ts";
 import { loadApp, loadSource, writeSource } from "./helpers/load.ts";
 import { editedIn, withApp } from "./helpers/source.ts";
 
@@ -477,7 +486,7 @@ describe("a prop a builtin lifts reads either spelling", () => {
     const viaBlock = await rendered(block, path);
     claim(viaArg);
     claim(viaBlock);
-    expect(viaBlock.outerHTML).toBe(viaArg.outerHTML);
+    expect(asOnlyView(viaBlock.outerHTML)).toBe(asOnlyView(viaArg.outerHTML));
   });
 
   it("writes the slot the block binds when both spellings bind one", async () => {

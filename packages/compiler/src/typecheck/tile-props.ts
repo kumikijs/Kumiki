@@ -153,6 +153,7 @@ const BOX: Control = {
 const CONTROLS: ReadonlyMap<string, Control> = new Map([
   ["input", FIELD],
   ["textarea", FIELD],
+  ["editable", FIELD],
   ["select", FIELD],
   ["slider", FIELD],
   ["check", BOX],

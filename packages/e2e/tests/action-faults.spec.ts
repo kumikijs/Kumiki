@@ -137,21 +137,23 @@ test("Enter pressed in a form's field submits the form", async ({ page }) => {
   expect(report.ok, JSON.stringify(report.steps)).toBe(true);
 });
 
-test("a key the keyboard does not have fails the step, naming it", async ({ page }) => {
+test("a key that types no character on the keyboard fails the step, naming it", async ({
+  page,
+}) => {
   const report = await runOnPage(page, PRESS_SOURCE, {
-    steps: [{ do: { key: "#note", value: "Entr" } }],
+    steps: [{ do: { key: "#note", value: "é" } }],
   });
-  expect(report.steps[0]?.actionError).toContain('Unknown key: "Entr"');
+  expect(report.steps[0]?.actionError).toContain('Unknown key: "é"');
 });
 
 test("a key pressed with a modifier that fails lets the modifier go", async ({ page }) => {
   const report = await runOnPage(page, PRESS_SOURCE, {
     steps: [
-      { do: { key: "#note", value: "Control+Entr" } },
+      { do: { key: "#note", value: "ctrl+é" } },
       { do: { key: "#note", value: "k" }, expect: { state: { note: "k" } } },
     ],
   });
-  expect(report.steps[0]?.actionError).toContain('Unknown key: "Entr"');
+  expect(report.steps[0]?.actionError).toContain('Unknown key: "é"');
   expect(report.steps[1]?.failures).toEqual([]);
 });
 

@@ -144,6 +144,10 @@ const CASES: Record<string, string[]> = {
     withBase("reducer go on=tile.mount(«Pan|Pane») do= count := 1"),
     `${withBase('tile Form = input(id="email")')}reducer go on=ui.input(«email|Form#email») do= ()`,
   ],
+  E0251: [
+    withBase('reducer go on=ui.key(Btn, "«Ctrl+S|ctrl+s»") do= count := 1'),
+    withBase('reducer go on=ui.key(Btn, "a", "«shift+Entr|shift+Enter»") do= count := 1'),
+  ],
   E0216: [withBase("slot other : Status = «Idel|Idle»")],
   E0218: [withBase("tile App = column(for t in «totals|totals.keys» text(t))")],
   E0301: [

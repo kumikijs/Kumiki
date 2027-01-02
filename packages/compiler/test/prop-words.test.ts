@@ -105,7 +105,7 @@ describe("a prop that takes a word of a list", () => {
       ),
     ),
   )("takes each word of the list: %s, %s: %s", (tile, prop, word) => {
-    const first = tile === "image" ? 'src="/a.png", alt="a", ' : "";
+    const first = { image: 'src="/a.png", alt="a", ', error: "field=place, " }[tile] ?? "";
     expect(reported(`${tile}(${first}${prop}="${word}")`)).toEqual([]);
   });
 

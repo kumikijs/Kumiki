@@ -72,6 +72,54 @@ tile Off = button(text="Off")
   await expect(page.locator("#field")).toHaveJSProperty("required", true);
 });
 
+test.describe("what a browser cannot read yet of a number or a date held as a `Text`", () => {
+  const source = (attrs: string): string =>
+    app(
+      `slot held : Text = ""
+reducer take on=ui.input(Field) do= held := $event.value
+reducer clear on=ui.click(Clear) do= held := ""
+tile Field = input(${attrs}, id="f", aria-label="Field")
+tile Clear = button(text="Clear")
+`,
+      `Field, Clear, text("held " + held)`,
+    );
+
+  for (const given of ["bind=held", "value=held"]) {
+    test(`is left to be typed on, with ${given}`, async ({ page }) => {
+      await open(page, source(`${given}, type="number"`));
+      const field = page.locator("#f");
+      await field.pressSequentially("12");
+      await expect(page.getByText("held 12", { exact: true })).toBeVisible();
+
+      await field.press("ControlOrMeta+a");
+      await field.pressSequentially("-3");
+      await expect(page.getByText("held -3", { exact: true })).toBeVisible();
+      await field.press("ControlOrMeta+a");
+      await field.pressSequentially("1e3");
+      await expect(page.getByText("held 1e3", { exact: true })).toBeVisible();
+      await expect(field).toHaveValue("1e3");
+
+      await page.getByRole("button", { name: "Clear" }).click();
+      await expect(field).toHaveValue("");
+    });
+
+    test(`keeps the parts of a date beside the one cleared, with ${given}`, async ({ page }) => {
+      await open(page, source(`${given}, type="date"`));
+      const field = page.locator("#f");
+      await field.click({ position: { x: 8, y: 8 } });
+      await page.keyboard.type("03042026");
+      await expect(page.getByText("held 2026-03-04", { exact: true })).toBeVisible();
+
+      await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press("Backspace");
+      await expect(page.getByText("held", { exact: true })).toBeVisible();
+      await page.keyboard.type("05");
+      await expect(field).toHaveValue("2026-03-05");
+      await expect(page.getByText("held 2026-03-05", { exact: true })).toBeVisible();
+    });
+  }
+});
+
 test.describe("what a reducer does not take up of a one-way value", () => {
   const digits = app(
     `slot code : Text = "1234"

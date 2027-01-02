@@ -124,14 +124,30 @@ const UNSAID_KEYS = new Set(["Dead", "Process", "Unidentified"]);
  * one of `held`.
  */
 function typedText(payload: unknown, held: ReadonlySet<string>): unknown[] {
-  const el = (payload as { $el?: Record<string, unknown> } | null | undefined)?.$el;
+  const el = elementOf(payload);
   if (!el) return [];
-  const { type, value, key, code } = el;
-  if (type !== "password" && !typedVolatile(el)) {
-    return typeof value === "string" && held.has(value) ? [value] : [];
-  }
-  const types = typeof key === "string" && ([...key].length === 1 || UNSAID_KEYS.has(key));
-  return types ? [value, key, code] : [value];
+  const { value, key, code } = el;
+  if (!isTypedOutOfLog(el)) return typeof value === "string" && held.has(value) ? [value] : [];
+  return typesCharacter(el) ? [value, key, code] : [value];
+}
+
+type UiFields = Record<string, unknown>;
+
+const elementOf = (payload: unknown): UiFields | undefined =>
+  (payload as { $el?: UiFields } | null | undefined)?.$el;
+
+const isTypedOutOfLog = (el: UiFields): boolean => el.type === "password" || typedVolatile(el);
+
+const typesCharacter = ({ key }: UiFields): boolean =>
+  typeof key === "string" && ([...key].length === 1 || UNSAID_KEYS.has(key));
+
+/** `payload` without what was held to type a character the log hides, which tells of its kind. */
+function withoutShift(payload: unknown): unknown {
+  const el = elementOf(payload);
+  if (!el || !("shift" in el) || !isTypedOutOfLog(el) || !typesCharacter(el)) return payload;
+  const hidden = { shift: VOLATILE_TEXT, alt: VOLATILE_TEXT };
+  const { $event, ...rest } = payload as { $event?: UiFields };
+  return { ...rest, $el: { ...el, ...hidden }, $event: { ...$event, ...hidden } };
 }
 
 /**
@@ -158,7 +174,7 @@ export function withoutVolatileText(ep: Episode, volatile: readonly VolatileValu
     ...ep,
     steps,
     ...("payload" in trigger
-      ? { trigger: { ...trigger, payload: hide(trigger.payload, ranOn) } }
+      ? { trigger: { ...trigger, payload: hide(withoutShift(trigger.payload), ranOn) } }
       : {}),
     ...(deferred
       ? { deferred: deferred.map((d) => ({ ...d, args: hide(d.args, given) as unknown[] })) }

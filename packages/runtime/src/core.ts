@@ -4,10 +4,14 @@ export { asDefaults } from "./core/base-sheet.ts";
 export {
   type BindView,
   forgetRefusedBindsWithin,
+  isRefused,
   judgeShownField,
   noteBindWrite,
   noteHeldSubmit,
+  refusedBindShown,
   type ShownField,
+  settleComposed,
+  type WrittenPlace,
 } from "./core/binding.ts";
 export { collectThrows, rethrowCollected } from "./core/collect-throws.ts";
 export { emitId } from "./core/emit-id.ts";
@@ -37,6 +41,7 @@ export {
   type BindSegment,
   bindLabel,
   bindPathStartsWith,
+  entryAt,
   entryKey,
   isEntryOf,
   listPosition,
@@ -146,6 +151,8 @@ export {
   type EffectSpec,
   type EmitSpec,
   type EventHandler,
+  type Fields,
+  type FieldsHost,
   type GiveFocusBack,
   type HoldLeave,
   type HttpError,

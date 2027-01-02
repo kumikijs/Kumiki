@@ -1,0 +1,33 @@
+{
+  "steps": [
+    {
+      "label": "a message is written",
+      "do": { "fill": "#message", "value": "one\ntwo" },
+      "expect": { "noErrors": true, "state": { "draft": "one\ntwo" } }
+    },
+    {
+      "label": "Shift+Enter is not a key of the trigger",
+      "do": { "key": "#message", "value": "shift+Enter" },
+      "expect": { "noErrors": true, "state": { "draft": "one\ntwo", "sent": [] } }
+    },
+    {
+      "label": "Enter is, and sends it",
+      "do": { "key": "#message", "value": "Enter" },
+      "expect": {
+        "noErrors": true,
+        "state": { "draft": "", "sent": ["one\ntwo"] },
+        "domIncludes": ["one\ntwo"]
+      }
+    },
+    {
+      "label": "the key alone is not the shortcut",
+      "do": { "key": "#help", "value": "k" },
+      "expect": { "noErrors": true, "state": { "sent": ["one\ntwo"] } }
+    },
+    {
+      "label": "the shortcut of the page is heard from a control in it",
+      "do": { "key": "#help", "value": "mod+k" },
+      "expect": { "noErrors": true, "state": { "sent": [] } }
+    }
+  ]
+}

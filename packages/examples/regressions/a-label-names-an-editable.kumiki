@@ -1,0 +1,19 @@
+# Regression: a `label` had nothing to do with the `editable` its `for` names. The field had no name
+# and no role, and a click on the label went nowhere.
+
+slot bio    : Text = ""
+slot visits : Int  = 0
+
+reducer visited on=ui.focus(Bio) do= visits := visits + 1
+
+tile Bio = editable(bind=bio) {id: "bio"}
+
+tile App = column(
+  label("About you") {for: "bio"},
+  Bio,
+  text("Visited " + visits.show))
+
+app LabelledEditable
+  caps   = []
+  routes = {"/" -> App}
+  init   = []

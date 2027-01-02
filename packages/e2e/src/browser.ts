@@ -31,6 +31,7 @@ import {
   textsOf,
   validateScenario as validateScenarioFor,
 } from "@kumikijs/runtime";
+import { isKeyChord, type KeyModifier, pressOf, readKeyChord } from "@kumikijs/runtime/key-chord";
 import {
   type ConsoleMessage,
   chromium,
@@ -58,6 +59,15 @@ export type StepResult = StepOutcome & {
 export type BrowserReport = ScenarioReport<StepResult>;
 
 export type BrowserOptions = { headed?: boolean; settleMs?: number };
+
+/** What Playwright calls the key that is held. */
+const MODIFIER_KEYS: Record<KeyModifier, string> = {
+  mod: "ControlOrMeta",
+  ctrl: "Control",
+  shift: "Shift",
+  alt: "Alt",
+  meta: "Meta",
+};
 
 const escapeScript = (js: string): string => js.replace(/<\/script/gi, "<\\/script");
 
@@ -537,13 +547,16 @@ export async function performAction(page: Page, a: Action): Promise<void> {
           "reaches another element — key targets an element that takes focus",
       );
     }
+    const chord = readKeyChord(a.value);
+    if (!isKeyChord(chord)) throw new ActionNotRun(`${where}: ${chord.problem}`);
+    const held = chord.held.map((modifier) => MODIFIER_KEYS[modifier]);
     try {
-      await target.press(a.value, { timeout: 3000 });
+      // By its place, as what Shift makes of a letter is what the driver finds there.
+      const key = pressOf(chord).code || chord.key;
+      await target.press([...held, key].join("+"), { timeout: 3000 });
     } catch (e) {
       // A press that fails part-way leaves its modifiers down for every step after it.
-      for (const held of a.value.split("+").slice(0, -1)) {
-        await page.keyboard.up(held).catch(() => {});
-      }
+      for (const modifier of held) await page.keyboard.up(modifier).catch(() => {});
       throw e;
     }
     return;

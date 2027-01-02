@@ -1,6 +1,6 @@
 import type { AppShape } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { click, fill, mountApp } from "./helpers/dom.ts";
+import { click, fill, leave, mountApp } from "./helpers/dom.ts";
 import { loadSource } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
 
@@ -62,15 +62,16 @@ describe("a slot whose declared default its own type refuses", () => {
     expect(errors).toEqual([]);
   });
 
-  it("still fails its refinement once cleared: the message shows and the submit is held", async () => {
+  it("still fails its refinement once cleared: the submit is held, and the message says why", async () => {
     const { app, root } = await mounted();
     fill(root, "#title", "milk");
     click(root, "Add");
 
-    expect(root.textContent).toContain("Required");
+    expect(root.textContent).not.toContain("Required");
     click(root, "Add");
 
     expect(app.live?.items).toEqual(["milk"]);
+    expect(root.textContent).toContain("Required");
   });
 
   it("follows a field emptied by hand", async () => {
@@ -78,6 +79,7 @@ describe("a slot whose declared default its own type refuses", () => {
 
     fill(root, "#title", "milk");
     fill(root, "#title", "");
+    leave(root, "#title");
 
     expect(app.live?.title).toBe("");
     expect(root.textContent).toContain("Required");

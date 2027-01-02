@@ -11,7 +11,9 @@ describe("a tile.mount reducer the host's logger threw on", () => {
       episodeLogger: throwingLogger("recordReducer", (name) => name === "seeFirst"),
     });
     // Straight to the seam a click reaches, so the throw comes back here.
-    const open = (): void => (app as MountedApp)._dispatch("doOpen", {});
+    const open = (): void => {
+      (app as MountedApp)._dispatch("doOpen", {});
+    };
     const thrown = thrownBy(open);
     expect(thrown).toBeInstanceOf(Error);
     expect((thrown as Error).message).toBe(SINK_DOWN);

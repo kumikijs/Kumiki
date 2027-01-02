@@ -6,6 +6,7 @@ import {
   forgetRefusedBindsWithin,
   overwriteRefused,
   submitHeldBy,
+  type WrittenPlace,
 } from "./binding.ts";
 import { collectThrows, rethrowCollected } from "./collect-throws.ts";
 import { withEnvRecord } from "./env.ts";
@@ -46,6 +47,7 @@ import {
   type AppView,
   type CloseOnDispose,
   type CoreMountOptions,
+  type Fields,
   type HoldLeave,
   type MountedApp,
   type MountHandle,
@@ -220,6 +222,8 @@ export function mountCore(
     tree: TileNode | null;
     map: TileElementMap;
     theme: string | null;
+    /** Followed from the first pass on. */
+    fields?: Fields | undefined;
   };
   /** What one pass produced: the tree it painted, and what it freshly built. */
   type PassResult = {
@@ -238,6 +242,16 @@ export function mountCore(
     map: new WeakMap(),
     theme: null,
   });
+  const treeFor = (view: MountView): TileNode => {
+    const tree = pickRootTile(app, slotValues);
+    view.fields ??= options.startFields?.({
+      app: app as MountedApp,
+      view: view.target,
+      elementOf: (node) => view.map.get(node),
+    });
+    view.fields?.relate(tree);
+    return tree;
+  };
   const ownView = newView(target, served, ownTree);
   const views: MountView[] = [ownView];
   const tellCaught = (e: unknown, site: string): void => {
@@ -272,6 +286,10 @@ export function mountCore(
   };
   let lastRenderTouched: string[] = [];
   const behind = new Set<Element>();
+  const writtenByApp = (places: readonly WrittenPlace[]): void => {
+    for (const { fields } of views) fields?.written(places);
+    overwriteRefused(app, places, behind);
+  };
   let disposed = false;
   const namedTimers = new Map<string, ReturnType<typeof setInterval>>();
   const anonTimers: ReturnType<typeof setInterval>[] = [];
@@ -369,7 +387,7 @@ export function mountCore(
       return tileCtx.render(tree);
     };
     try {
-      renderedTree = pickRootTile(app, slotValues);
+      renderedTree = treeFor(view);
       if (view.tree && view.root && !themeChanged) {
         try {
           const rec = reconcileTree({
@@ -405,7 +423,7 @@ export function mountCore(
         panicked = true;
       } else {
         try {
-          renderedTree = pickRootTile(app, slotValues);
+          renderedTree = treeFor(view);
           dom = fullRender(renderedTree);
         } catch (e2) {
           reportPanic("render", e2);
@@ -592,7 +610,7 @@ export function mountCore(
       return [];
     }
     const { diffs, dirty } = commitSlots(slotValues, result.slots, app.slots);
-    if (result.written) overwriteRefused(app, result.written, behind);
+    if (result.written) writtenByApp(result.written);
     const failed: unknown[] = [];
     const step = (run: () => void): void => collectThrows(failed, run);
     step(() =>
@@ -661,13 +679,17 @@ export function mountCore(
   const seams = app as MountedApp & { _holdLeave?: HoldLeave; _closeOnDispose?: CloseOnDispose };
   seams._views = views;
   seams._rerender = render;
-  seams._dispatch = (reducerName, el) => {
-    if (changingPage) return;
+  seams._dispatch = (reducerName, el, press) => {
+    if (changingPage) return false;
     const r = app.reducers.find((x) => x.name === reducerName);
-    if (!r) return;
+    if (!r) return false;
     const wantId = r.selector?.id;
-    if (wantId != null && el.id !== wantId) return;
+    if (wantId != null && el.id !== wantId) return false;
+    // A tile may run it on another event as well, which has no key.
+    const keys = press && r.event.kind === "ui" ? r.event.keys : undefined;
+    if (press && keys && !options.takesKey?.(keys, press)) return false;
     applyReducer(r, { $el: el, $event: el });
+    return keys !== undefined;
   };
   seams._prefetch = (reducerName, args, to) => {
     const r = app.reducers.find((x) => x.name === reducerName);
@@ -686,7 +708,9 @@ export function mountCore(
     const meta = app.slots[name];
     const before = slotValues[name];
     slotValues[name] = value;
-    overwriteRefused(app, [{ slot: name, path: at ?? [] }], behind);
+    const places = [{ slot: name, path: at ?? [] }];
+    if (from) overwriteRefused(app, places, behind);
+    else writtenByApp(places);
     // The write lands and renders even when a hook the journal hands the episode to throws.
     try {
       if (from) {
@@ -793,6 +817,7 @@ export function mountCore(
     // What they emit can have the host mount the app again, which then goes on in that view.
     if (stopping && views.some((v) => !v.leaving)) step(listenPage);
     views.splice(views.indexOf(view), 1);
+    step(() => view.fields?.stop());
     step(() => asOwnChange(() => view.target.replaceChildren()));
     step(() => unregisterAppRoot(view.target, app));
     step(() => theming?.leave(app, view.target, views.length === 0));

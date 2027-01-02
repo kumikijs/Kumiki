@@ -44,7 +44,7 @@ tile Sealed = input(bind=sealed, aria-label="Sealed") {id: "sealed", readonly: t
 
 # An `editable` has neither property, so a disabled one renders
 # `contenteditable="false"` — which is also what a readonly one renders.
-tile Frozen = editable(bind=frozen) {id: "frozen", disabled: true}
+tile Frozen = editable(bind=frozen, aria-label="Frozen") {id: "frozen", disabled: true}
 
 tile Off = button(text="off") {id: "off", disabled: true}
 

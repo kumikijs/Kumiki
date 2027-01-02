@@ -18,7 +18,10 @@ const field = (live: Live): TileNode => ({
 
 /** `slot contact : Text where email`, and by default an input bound to it and its error tile. */
 function makeApp(
-  body: (live: Live) => TileNode[] = (live) => [field(live), { kind: "error", field: "contact" }],
+  body: (live: Live) => TileNode[] = (live) => [
+    field(live),
+    { kind: "error", field: "contact", when: "always" },
+  ],
 ): AppShape {
   const app: AppShape = bareApp({
     slots: {
@@ -99,7 +102,7 @@ describe("a bind its refinement refuses", () => {
 
   it("says so no longer once a render has drawn the page without the field", () => {
     const { app, input, error } = mountApp((live) => [
-      { kind: "error", field: "contact" },
+      { kind: "error", field: "contact", when: "always" },
       live?.saved ? { kind: "text", text: "Saved" } : field(live),
     ]);
     type(input, "ada@examplecom");
@@ -233,7 +236,10 @@ function mountControl(c: ControlCase): {
     root: () =>
       ({
         kind: "column",
-        children: [c.node(app.live?.f ?? c.meta.value), { kind: "error", field: "f" }],
+        children: [
+          c.node(app.live?.f ?? c.meta.value),
+          { kind: "error", field: "f", when: "always" },
+        ],
       }) as TileNode,
   });
   const root = freshRoot();
@@ -420,6 +426,14 @@ describe("a refused bind during an IME composition", () => {
     type(input, "ada@examplecom亜");
     expect(error()).toBe("");
     input.dispatchEvent(new Event("compositionend"));
+    expect(error()).toBe("Invalid email format");
+  });
+
+  it("shows the message at a key the input method leaves to the page, as an Enter that submits", () => {
+    const { input, error } = mountApp();
+    input.dispatchEvent(new Event("compositionstart"));
+    type(input, "ada@examplecomあ");
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13 }));
     expect(error()).toBe("Invalid email format");
   });
 

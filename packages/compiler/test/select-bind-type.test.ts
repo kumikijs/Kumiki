@@ -116,12 +116,12 @@ describe("a select writes the chosen option's value to the slot it binds", () =>
     ["a union from literals", `select(bind=size, options=${options("S", "L")})`],
     ["an Option", `select(bind=pick, options=${options("Some(1)", "None")})`],
     ["an Int into a Float", "select(bind=rate, options=wide)"],
-    ["a literal Int into a Float", `select(bind=rate, options=${options("1")})`],
+    ["a literal Int into a Float", `select(bind=rate, options=${options("1", "0.5")})`],
     ["literals into a nominal", `select(bind=post, options=${options('"p1"', '"p2"')})`],
     ["literals into a refined Text", `select(bind=named, options=${options('"a"')})`],
     ["a record", `select(bind=at, options=${options("{x: 1}")})`],
     ["options that carry more fields", "select(bind=n, options=wide)"],
-    ["no option", "select(bind=n, options=[])"],
+    ["no option", 'select(bind=n, options=[], placeholder="None yet")'],
     ["no bind", "select(options=texts, value=n)"],
   ])("takes %s", (_what, select) => {
     expect(summariesOf(source(select))).toEqual([]);

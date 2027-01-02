@@ -1,9 +1,12 @@
+import { isKeyChord, type NoKeyChord, readKeyChord } from "@kumikijs/runtime/key-chord";
 import { unaliasType } from "../assignable.ts";
 import {
   type AppDef,
   assertNever,
   type Expr,
+  insideQuotes,
   type Lvalue,
+  type Pos,
   type Program,
   type ReducerDef,
   type Statement,
@@ -137,6 +140,12 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
       undefinedSelector(r.name, `ui.${r.on.ev}`, { ...r.on.selector, takesId: true }, sym),
     );
   }
+  if (r.on.kind === "UiEvent") {
+    for (const key of r.on.keys ?? []) {
+      const read = readKeyChord(key.text);
+      if (!isKeyChord(read)) errors.push(unknownKey(read, key.pos));
+    }
+  }
   if (r.on.kind === "UiEvent" && r.on.selector.tile !== "_" && r.on.selector.id !== undefined) {
     const def = sym.tiles.get(r.on.selector.tile);
     if (def !== undefined && !namedByHandler(r.name, sym)) {
@@ -206,6 +215,12 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
   const writtenRoots = new Set<string>();
   for (const stmt of r.do) checkStmt(stmt, sym, errors, ctx, writtenRoots);
   for (const past of r.laidOutPast ?? []) errors.push(misleadingLayout(past));
+}
+
+/** E0251 for a key that there is none of, or that has to be written another way. */
+function unknownKey({ problem, meant }: NoKeyChord, pos: Pos): KumikiError {
+  const error = { code: "E0251", kind: "unknown-key", message: problem, pos };
+  return meant.length > 0 ? { ...error, didYouMean: meant, namePos: insideQuotes({ pos }) } : error;
 }
 
 // The routed tile is lowered as its own route target, outside the tile that holds the outlet,

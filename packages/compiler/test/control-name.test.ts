@@ -30,6 +30,7 @@ describe("a control nothing names", () => {
   it.each([
     ["input(bind=s)", "input", BY_LABEL],
     ["textarea(bind=s)", "textarea", BY_LABEL],
+    ["editable(bind=s)", "editable", BY_LABEL],
     ["select(bind=s, options=opts())", "select", BY_LABEL],
     ["slider(bind=n)", "slider", BY_LABEL],
     ["check(bind=b)", "check", BOX],

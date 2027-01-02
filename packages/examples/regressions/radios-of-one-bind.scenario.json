@@ -1,0 +1,21 @@
+{
+  "steps": [
+    {
+      "label": "each set starts on the radio of its slot",
+      "expect": { "noErrors": true, "domIncludes": ["free, aisle"] }
+    },
+    {
+      "label": "choosing in one set leaves the other as it is",
+      "do": { "click": "#window" },
+      "expect": { "noErrors": true, "state": { "plan": "free", "seat": "window" } }
+    },
+    {
+      "label": "and so does choosing in one row of a list",
+      "do": { "click": "#tea-large" },
+      "expect": {
+        "noErrors": true,
+        "state": { "sizes": { "tea": { "_tag": "Large" }, "cake": { "_tag": "Large" } } }
+      }
+    }
+  ]
+}

@@ -1,11 +1,11 @@
 {
   "steps": [
     {
-      "label": "a key runs the reducer with the key it names, and no physical key",
+      "label": "a key runs the reducer with the key and its place on a US keyboard, and types nothing",
       "do": { "key": "#note", "value": "k" },
       "expect": {
         "noErrors": true,
-        "state": { "lastKey": "k", "lastCode": "", "note": "" },
+        "state": { "lastKey": "k", "lastCode": "KeyK", "note": "" },
         "domIncludes": ["key: k"]
       }
     },

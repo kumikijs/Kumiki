@@ -1,9 +1,10 @@
 import type { Episode, EpisodeLogger } from "../episode.ts";
+import type { KeyChord, KeyPress } from "../key-chord.ts";
 import type { createNavigation } from "../navigation.ts";
 import type { WrittenPlace } from "./binding.ts";
 import type { reconcileKeyed } from "./keyed-children.ts";
 import type { PanicRecord } from "./panic.ts";
-import type { BindSegment, PathSegment } from "./path.ts";
+import type { BindSegment } from "./path.ts";
 import type { reportRejectedBatch } from "./refinement.ts";
 import type { RenderPanic } from "./rendering.ts";
 import type { RefusedWrite, SlotMeta } from "./slot-write.ts";
@@ -15,7 +16,11 @@ export type SsrSnapshot = Record<string, unknown>;
 
 export type RefinementCheck = (v: unknown) => boolean;
 
-export type EventHandler = (el: Record<string, unknown>) => void;
+/**
+ * Runs the reducers of an event with what it hands them, and with the key pressed where it is that
+ * event. `true` of a key that one of them takes, which then does not do what the browser does with it.
+ */
+export type EventHandler = (el: Record<string, unknown>, press?: KeyPress) => unknown;
 
 export type TileNode = (
   | { kind: "page" | "column" | "row" | "card" | "box"; children: TileNode[]; props?: TileProps }
@@ -104,6 +109,8 @@ export type TileNode = (
       kind: "radio";
       props?: TileProps;
       group?: string;
+      /** The name that makes it one of a set to the browser, where it has no `group`. */
+      set?: string;
       value?: unknown;
       selected?: boolean;
       bind?: string;
@@ -156,7 +163,11 @@ export type TileNode = (
       kind: "error";
       field: string;
       /** Empty, or absent, for the whole slot. */
-      path?: PathSegment[];
+      path?: BindSegment[];
+      /** `"always"` for a reason that waits for nothing its user does. */
+      when?: string;
+      /** The places whose reason it has to give by now, the first first. Absent, it is its own. */
+      due?: readonly (readonly BindSegment[])[];
       props?: TileProps;
     }
   | { kind: "route-outlet"; children: TileNode[]; props?: TileProps }
@@ -207,7 +218,12 @@ export type ReducerSpec = {
   name: string;
   selector?: { tile: string; id?: string };
   event:
-    | { kind: "ui"; ev: "click" | "submit" | "change" | "input" }
+    | {
+        kind: "ui";
+        ev: "click" | "submit" | "change" | "input" | "key" | "focus" | "blur" | "hover";
+        /** The keys a `ui.key` reducer takes, which is run on any key where it names none. */
+        keys?: readonly KeyChord[];
+      }
     | { kind: "effect"; effect: string; outcome: "ok" | "err" }
     | { kind: "timer"; intervalMs: number; name?: string }
     | { kind: "lifecycle"; name: string };
@@ -608,6 +624,24 @@ export type DrawnView = Drawn & { readonly target: Element };
  */
 export type GiveFocusBack = (before: Drawn, now: DrawnView) => (() => void) | undefined;
 
+/** What the fields of a view are followed with. */
+export type FieldsHost = {
+  readonly app: MountedApp;
+  /** The element the app is drawn in. */
+  readonly view: HTMLElement;
+  /** The element the last pass drew `node` as. */
+  readonly elementOf: (node: TileNode) => Element | undefined;
+};
+
+/** Ties the tiles of each field of a view to each other: a control, its labels and its `error`s. */
+export type Fields = {
+  /** Writes what ties them in the tiles of `tree`, ahead of the pass that draws it. */
+  relate(tree: TileNode): void;
+  /** Takes note of the `places` the app, and not their user, has written. */
+  written(places: readonly WrittenPlace[]): void;
+  stop(): void;
+};
+
 /**
  * The parts of a mount an app can do without, each in a runtime module of its own. The package's
  * `mount` and `mountCore` bring them all; a build made of the runtime's modules hands the core only
@@ -663,6 +697,13 @@ export type CoreParts = {
    * the script ran, and answers what hands it to the ones the start of the app put in their place.
    */
   keepEntries: (app: AppShape, view: HTMLElement) => () => void;
+  /** Used once a tile is a control. */
+  startFields: (host: FieldsHost) => Fields;
+  /**
+   * Used once a reducer names the keys it takes: whether a press is one of them. A mount without it
+   * runs such a reducer on no key.
+   */
+  takesKey: (keys: readonly KeyChord[], press: KeyPress) => boolean;
 };
 
 /** The runtime an app is mounted with: the core, and the parts it is given. */
@@ -872,7 +913,8 @@ export type AppView = {
 };
 
 export type MountedApp = AppShape & {
-  _dispatch: (name: string, el: Record<string, unknown>) => void;
+  /** Answers whether the reducer took the key of `press`, as one of those it names. */
+  _dispatch: (name: string, el: Record<string, unknown>, press?: KeyPress) => boolean;
   /**
    * Write `value`, the whole slot, to slot `name` when its refinement takes it, and say whether it
    * did. A bound control passes `from`: itself, and what it wrote at `at`, which journals the write

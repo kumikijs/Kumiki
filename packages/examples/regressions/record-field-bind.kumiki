@@ -13,7 +13,7 @@ tile App = column(
     input(bind=signup.name, id="name", aria-label="Name"),
     input(bind=signup.nick.get, id="nick", aria-label="Nickname"),
     input(bind=signup.email, id="email", aria-label="Email"),
-    error(field=signup),
+    error(field=signup, when="always"),
     text("name=" + signup.name),
     text("nick=" + signup.nick.get-or("-")),
     text("email=" + signup.email))

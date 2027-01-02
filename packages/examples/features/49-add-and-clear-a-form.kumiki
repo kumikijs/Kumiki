@@ -1,6 +1,7 @@
 # A form whose rules live in its types, added from and cleared by one submit. The rules refuse an
-# empty field, and a write may still put back the empty default each field starts out with. The list
-# keeps finished members only, so the one being written has a slot of its own.
+# empty field, and a write may still put back the empty default each field starts out with. A field
+# that gets it back is as new, so its `error` waits for the next user of it. The list keeps finished
+# members only, so the one being written has a slot of its own.
 
 type Member = {name: Text where nonempty, email: Text where email, seats: Int where between(1, 9)}
 

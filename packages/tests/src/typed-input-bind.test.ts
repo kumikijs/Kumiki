@@ -1,7 +1,7 @@
 import { feature } from "@kumikijs/examples";
 import type { AppShape } from "@kumikijs/runtime";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { click, fill, find, mountApp } from "./helpers/dom.ts";
+import { click, fill, find, mountApp, served } from "./helpers/dom.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
 
@@ -74,7 +74,7 @@ describe("text that reads as no value of the bound type says why", () => {
     const app = await loadSource(
       withApp(`
 slot age : Int = 0
-tile App = column(input(bind=age, type="number", id="age"), error(field=age))`),
+tile App = column(input(bind=age, type="number", id="age"), error(field=age, when="always"))`),
     );
     const root = mountInto(app);
     fill(root, "#age", "5");
@@ -95,7 +95,7 @@ tile App = column(input(bind=age, type="number", id="age"), error(field=age))`),
     const app = await loadSource(
       withApp(`
 slot n : Int where between(0, 120) = 0
-tile App = column(input(bind=n, type="number", id="n"), error(field=n))`),
+tile App = column(input(bind=n, type="number", id="n"), error(field=n, when="always"))`),
     );
     const root = mountInto(app);
     fill(root, "#n", "1.5");
@@ -115,8 +115,8 @@ tile App = column(input(bind=n, type="number", id="n"), error(field=n))`),
 slot price : Float = 1.0
 slot day   : Time  = Time.parse("2026-01-01").get-or(now)
 tile App = column(
-    input(bind=price, type="number", id="price"), error(field=price),
-    input(bind=day, type="date", id="day"), error(field=day))`),
+    input(bind=price, type="number", id="price"), error(field=price, when="always"),
+    input(bind=day, type="date", id="day"), error(field=day, when="always"))`),
     );
     const root = mountInto(app);
     fill(root, "#price", "");
@@ -129,7 +129,7 @@ tile App = column(
 
   it("takes the message from theme.errors when the theme overrides it", async () => {
     const app = await loadSource(`slot age : Int = 0
-tile App = column(input(bind=age, type="number", id="age"), error(field=age))
+tile App = column(input(bind=age, type="number", id="age"), error(field=age, when="always"))
 theme Plain = { errors: { int: "Whole numbers only" } }
 app A
     caps   = []
@@ -148,8 +148,8 @@ app A
 slot price : Float = 1.0
 slot n     : Int   = 0
 tile App = column(
-    input(bind=price, type="number", id="price"), error(field=price),
-    input(bind=n, type="number", id="n"), error(field=n))`),
+    input(bind=price, type="number", id="price"), error(field=price, when="always"),
+    input(bind=n, type="number", id="n"), error(field=n, when="always"))`),
     );
     const root = mountInto(app);
     fill(root, "#price", ".5");
@@ -171,7 +171,7 @@ tile App = column(
     const app = await loadSource(
       withApp(`
 slot n : Int = 0
-tile App = column(input(bind=n, type="number", id="n"), error(field=n))`),
+tile App = column(input(bind=n, type="number", id="n"), error(field=n, when="always"))`),
     );
     const root = mountInto(app);
     fill(root, "#n", "7");
@@ -185,12 +185,138 @@ tile App = column(input(bind=n, type="number", id="n"), error(field=n))`),
       withApp(`
 type Order = {qty: Int, note: Text}
 slot order : Order = {qty: 1, note: ""}
-tile App = column(input(bind=order.qty, type="number", id="qty"), error(field=order))`),
+tile App = column(input(bind=order.qty, type="number", id="qty"), error(field=order, when="always"))`),
     );
     const root = mountInto(app);
     fill(root, "#qty", "x1");
     expect(app.live?.order).toEqual({ qty: 1, note: "" });
     expect(errorText(root, "order")).toBe("Must be a whole number");
+  });
+});
+
+describe("a field bound to an Option is empty where that is None", () => {
+  const SOME = (value: unknown) => ({ _tag: "Some", _0: value });
+  const NONE = { _tag: "None" };
+  const at = (...date: [number, number, number, number?, number?]) => new Date(...date).getTime();
+
+  type Row = [
+    of: string,
+    type: string,
+    start: string,
+    shown: string,
+    held: number,
+    typed: string,
+    read: number,
+    refused?: string,
+    why?: string,
+  ];
+
+  it.each<Row>([
+    ["Int", "number", "3", "3", 3, "7", 7, "1.5", "Must be a whole number"],
+    ["Float", "number", "0.5", "0.5", 0.5, "1e3", 1000, ".5", "Must be a number"],
+    ["Int where positive", "number", "3", "3", 3, "7", 7, "0", "Must be positive"],
+    [
+      "Time",
+      "date",
+      'Time.parse("2026-01-02").get-or(now)',
+      "2026-01-02",
+      at(2026, 0, 2),
+      "2026-03-04",
+      at(2026, 2, 4),
+    ],
+    [
+      "Time",
+      "datetime-local",
+      'Time.parse("2026-01-02T09:30").get-or(now)',
+      "2026-01-02T09:30",
+      at(2026, 0, 2, 9, 30),
+      "2026-03-04T10:15",
+      at(2026, 2, 4, 10, 15),
+    ],
+  ])("%s, in a field of the type %s", async (of, type, start, shown, held, typed, read, refused, why) => {
+    const app = await loadSource(
+      withApp(`
+slot v : Option(${of}) = Some(${start})
+slot none : Option(${of}) = None
+reducer clear on=ui.click(Clear) do= v := None
+reducer back  on=ui.click(Back)  do= v := Some(${start})
+tile Clear = button(text="clear")
+tile Back  = button(text="back")
+tile App = column(
+    input(bind=v, type="${type}", id="v"), error(field=v, when="always"),
+    input(bind=none, type="${type}", id="none"), Clear, Back)`),
+    );
+    const root = mountInto(app);
+    expect([field(root, "#v").value, field(root, "#none").value]).toEqual([shown, ""]);
+    expect([app.live?.v, app.live?.none]).toEqual([SOME(held), NONE]);
+
+    fill(root, "#v", typed);
+    expect(app.live?.v).toEqual(SOME(read));
+    if (refused !== undefined) {
+      fill(root, "#v", refused);
+      expect(app.live?.v).toEqual(SOME(read));
+      expect(field(root, "#v").value).toBe(refused);
+      expect(errorText(root, "v")).toBe(why);
+    }
+
+    fill(root, "#v", "");
+    expect(app.live?.v).toEqual(NONE);
+    expect(errorText(root, "v")).toBe("");
+    click(root, "back");
+    expect([app.live?.v, field(root, "#v").value]).toEqual([SOME(held), shown]);
+    click(root, "clear");
+    expect([app.live?.v, field(root, "#v").value]).toEqual([NONE, ""]);
+  });
+
+  // What a browser does in a date: no text for a part of one, and no `input` as the last part goes.
+  it("is emptied with the last part of a date, and not with the first", async () => {
+    const app = await loadSource(
+      withApp(`
+slot v : Option(Time) = Time.parse("2026-01-02")
+tile App = column(input(bind=v, type="date", id="v"), error(field=v, when="always"))`),
+    );
+    const root = mountInto(app);
+    const date = field(root, "#v");
+    let badInput = true;
+    Object.defineProperty(date, "validity", { get: () => ({ badInput }) });
+    fill(root, "#v", "");
+    expect(app.live?.v).toEqual(SOME(at(2026, 0, 2)));
+    expect(errorText(root, "v")).toBe("Must be a date");
+    date.dispatchEvent(new KeyboardEvent("keyup", { key: "Backspace", bubbles: true }));
+    expect(app.live?.v).toEqual(SOME(at(2026, 0, 2)));
+    badInput = false;
+    date.dispatchEvent(new KeyboardEvent("keyup", { key: "Backspace", bubbles: true }));
+    expect(app.live?.v).toEqual(NONE);
+    expect(errorText(root, "v")).toBe("");
+  });
+
+  it("is served as it is shown", async () => {
+    const source = withApp(`
+slot n : Option(Int)  = Some(3)
+slot t : Option(Time) = Time.parse("2026-01-02")
+slot e : Option(Time) = None
+tile App = column(
+    input(bind=n, type="number"), input(bind=t, type="date"), input(bind=e, type="date"))`);
+    const page = await served(await loadSource(source));
+    const values = (root: ParentNode) =>
+      [...root.querySelectorAll("input")].map((input) => input.value);
+    expect(values(page)).toEqual(["3", "2026-01-02", ""]);
+    expect(values(mountInto(await loadSource(source)))).toEqual(values(page));
+  });
+
+  it("is a place inside a record as well, and of a union of its own", async () => {
+    const app = await loadSource(
+      withApp(`
+type Age = Some(Int) | None
+slot form : {age: Age, seats: Option(Int)} = {age: None, seats: Some(2)}
+tile App = column(
+    input(bind=form.age, type="number", id="age"),
+    input(bind=form.seats, type="number", id="seats"))`),
+    );
+    const root = mountInto(app);
+    fill(root, "#age", "36");
+    fill(root, "#seats", "");
+    expect(app.live?.form).toEqual({ age: SOME(36), seats: NONE });
   });
 });
 
@@ -233,7 +359,7 @@ type Cents = nominal Int
 slot qty   : Qty   = 1
 slot cents : Cents = 0
 tile App = column(
-    input(bind=qty, type="number", id="qty"), error(field=qty),
+    input(bind=qty, type="number", id="qty"), error(field=qty, when="always"),
     input(bind=cents, type="number", id="cents"))`),
     );
     const root = mountInto(app);

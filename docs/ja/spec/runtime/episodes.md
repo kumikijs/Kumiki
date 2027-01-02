@@ -71,7 +71,7 @@
 
 ## 10.2.3 記録しない値 {#volatile}
 
-[`volatile`](../language/slots.md#modifiers) の付いた `slot` とその変更は記録しません。同じ文字列が `effect` の `args`、イベントの `payload`、`effect` の結果にあるときは、`"[volatile]"` に置き換えます。`type="password"` の `input` に入力した文字も同じです。
+[`volatile`](../language/slots.md#modifiers) の付いた `slot` とその変更は記録しません。同じ文字列が `effect` の `args`、イベントの `payload`、`effect` の結果にあるときは、`"[volatile]"` に置き換えます。`type="password"` の `input` に入力した文字も同じです。こうした入力欄で文字を入力したときは、`ui.key` の `shift` と `alt` も置き換えます。
 
 置き換えるのは、完全に同じ文字列だけです。`"Bearer " + token` のように、そこから作った文字列はそのまま記録します。`effect` には `slot` の値をそのまま渡し、ヘッダーは `map-request` で組み立ててください。
 

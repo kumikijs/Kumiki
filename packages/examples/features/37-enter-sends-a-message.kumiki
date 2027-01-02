@@ -7,8 +7,8 @@
 slot draft : Text       = ""
 slot sent  : List(Text) = []
 
-reducer send on=ui.key(Message) do=
-    if $event.key == "Enter" && not draft.trim.is-empty then {
+reducer send on=ui.key(Message, "Enter") do=
+    if not draft.trim.is-empty then {
         sent  := sent.push(draft.trim)
         draft := ""
     }

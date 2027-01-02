@@ -82,7 +82,23 @@ The `type` decides the kind of an `input`.
 | `textarea` | a field of several lines | `rows` (how many lines show) |
 | `editable` | text that looks like the text around it and can be edited | `text` (the value without a `bind`) |
 
-The value of both is a `Text` in which a line break is `"\n"`. What is pasted into an `editable` loses its formatting.
+The value of both is a `Text` in which a line break is `"\n"`. What is pasted into an `editable` loses its formatting. Both are read aloud as a field of several lines.
+
+To send a message with Enter, [name the key](../stdlib/events.md#keys) in the event. Shift+Enter still breaks the line.
+
+```kumiki fragment
+slot draft : Text       = ""
+slot sent  : List(Text) = []
+
+tile Message = textarea(bind=draft, rows=3, aria-label="Message")
+
+reducer send
+    on=ui.key(Message, "Enter")
+    do= if not draft.trim.is-empty then {
+          sent := sent.push(draft)
+          draft := ""
+        }
+```
 
 ## 5.2.5 `check` and `switch` {#check}
 
@@ -94,11 +110,11 @@ Both switch between on and off. They look the same, a box to tick, and a `switch
 
 ## 5.2.6 `radio` {#radio}
 
-One `radio` of each `group` can be chosen.
+One `radio` of each group can be chosen. The ones with the same `group`, or without it the same `bind`, are one group. Tab stops once at a group, and the arrow keys move in it. A page that shows such a group twice, as in a layout for each width, shows the choice in both.
 
 | Props | Type | Meaning |
 |---|---|---|
-| `group` | `Text` | The name of the group, of which one can be chosen |
+| `group` | `Text` | The name of the group. It can be left out with a `bind` |
 | `value` | the type of the `bind` | What goes into the `slot` when it is chosen. Required with a `bind` ([E0225](../errors/forms.md#e0225)) |
 | `selected` | `Bool` | Whether it is chosen, without a `bind` |
 | `label` | any | The text beside it |
@@ -112,7 +128,9 @@ One `radio` of each `group` can be chosen.
 | `options` | `List({label: Text, value: type})` | The choices. `label` is shown, and `value` goes into the `slot` when it is chosen |
 | `placeholder` | `Text` | The text to show when no choice has the current value |
 
-A `value` may be of a union type.
+- A `value` may be of a union type.
+- When no choice has the current value, a `select` without a `placeholder` is blank. Any choice can then be made, the first one too.
+- A `slot` that starts with the `value` of no choice, and no `placeholder`, is the warning [W0240](../errors/forms.md#w0240).
 
 ## 5.2.8 `slider` {#slider}
 
@@ -127,7 +145,7 @@ Every input element needs a name that can be read aloud.
 
 | How | When |
 |---|---|
-| `label(text="Name", for="name")` | The name shows outside the field. `for` is the `id` of the field |
+| `label(text="Name", for="name")` | The name shows outside the field, and a click on it moves the focus there. `for` is the `id` of the field |
 | `label="…"` | The name shows beside a `check`, `switch` or `radio` |
 | `aria-label: "…"` | The name does not show |
 
