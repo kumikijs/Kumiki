@@ -158,7 +158,14 @@ const isGone = (el: HTMLElement): boolean => !el.isConnected || !!el.closest(`[$
 
 const isSeen = ({ el, open }: Surface): boolean =>
   // A modal dialog is seen whatever `visibility` it stands in.
-  open && !isGone(el) && isDisplayed(el) && isDisplayed(el.parentElement ?? el, true);
+  open && !isGone(el) && isDisplayed(el) && isDisplayed(boxAround(el), true);
+
+/** The nearest element around `el` that has a box, which what the title and content are in has not. */
+function boxAround(el: HTMLElement): HTMLElement {
+  const around = el.parentElement;
+  if (!around) return el;
+  return getComputedStyle(around).display === "contents" ? boxAround(around) : around;
+}
 
 function isDisplayed(el: HTMLElement, visibilityProperty = false): boolean {
   if (el.checkVisibility) return el.checkVisibility({ visibilityProperty });

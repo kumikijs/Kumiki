@@ -106,6 +106,31 @@ tile Keep = button(text="keep")
   });
 });
 
+test("a modal and a popover written in a modal are over the page with it", async ({ page }) => {
+  await open(
+    page,
+    app(
+      `slot up : Bool = false
+reducer show on=ui.click(Open) do= up := true
+reducer hide on=ui.click(_) do= up := false
+tile Open = button(text="open")
+tile Menu = column(button(text="more"), popover(text("menu"), open=up, placement="bottom") {id: "pop"})
+`,
+      `modal(Open, Menu, modal(text("inner"), open=up, onClose=hide) {id: "in"}, open=true) {id: "out"}`,
+    ),
+  );
+  expect(await overPage(page)).toEqual(["out"]);
+  await page.getByText("open").click();
+  await expect.poll(() => overPage(page)).toEqual(["out", "in"]);
+  await page.keyboard.press("Escape");
+  await expect.poll(() => overPage(page)).toEqual(["out"]);
+  await page.evaluate(() => document.querySelector("#in")?.remove());
+  await page.getByText("open").click();
+  await expect
+    .poll(() => page.evaluate(() => document.querySelector("#pop")?.matches(":popover-open")))
+    .toBe(true);
+});
+
 test("a modal that a render moves stays over the page, with the user in it", async ({ page }) => {
   await open(
     page,
