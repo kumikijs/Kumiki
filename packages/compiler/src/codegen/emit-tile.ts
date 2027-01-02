@@ -389,8 +389,8 @@ function boundInputValueJs(
   return showJs(readJs, undefined, gen);
 }
 
-/** The props that say which element a container is, which is drawn again as they change. */
-const REBUILDS = ["as", "ordered"] as const;
+/** The props that say which element a tile is, which is drawn again as they change. */
+const REBUILDS = ["as", "ordered", "header"] as const;
 
 const isComputed = (e: Expr | undefined): boolean => e !== undefined && !isLiteral(e);
 

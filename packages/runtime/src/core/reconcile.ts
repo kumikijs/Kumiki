@@ -3,7 +3,7 @@ import type { ReconcileDiag } from "./reconcile-diag.ts";
 import { getRenderingApp } from "./rendering.ts";
 import { childrenOf, isSameTile, type Row, rowOf } from "./same-tile.ts";
 import { replaceDrawn } from "./seats.ts";
-import { ensureTileStyle, patchCommonProps } from "./style.ts";
+import { dropCommonProps, ensureTileStyle, patchCommonProps } from "./style.ts";
 import type { TileElementMap } from "./tile-ctx.ts";
 import { tileFieldsEqual, tileTouchedId } from "./tile-equality.ts";
 import type {
@@ -86,6 +86,9 @@ function reconcileNode(
   // The element of a host's own renderer that is no patcher's stays where only the theme is another.
   if (changed || behind || (pass.rethemed && patcher)) {
     if (patcher) {
+      const { props: before } = oldNode as { props?: TileProps };
+      const { props: after } = newNode as { props?: TileProps };
+      dropCommonProps(oldEl, before, after);
       try {
         patcher(oldEl, (behind ? withoutValue(oldNode) : oldNode) as never, newNode as never, ctx);
       } catch (e) {
@@ -94,12 +97,8 @@ function reconcileNode(
         }
         throw e;
       }
-      refreshUiHandlerSlot(oldEl, (newNode as { props?: TileProps }).props);
-      patchCommonProps(
-        oldEl,
-        (oldNode as { props?: TileProps }).props,
-        (newNode as { props?: TileProps }).props,
-      );
+      refreshUiHandlerSlot(oldEl, after);
+      patchCommonProps(oldEl, before, after);
       styleByProps(oldEl, newNode);
       motion?.patchTransition(oldEl, oldNode.props, newNode.props);
       touched.push(tileTouchedId(newNode));

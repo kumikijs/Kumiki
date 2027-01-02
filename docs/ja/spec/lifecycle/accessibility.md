@@ -30,7 +30,7 @@ tile Contact  = column(
 | 対象 | 動作 |
 |---|---|
 | キーボード | `button`、`link`、`details`、入力要素は、Tab で移動し、Enter やスペースで操作できる。タブのように、これらを組み合わせたものの操作は、[プログラムに書く](#keyboard) |
-| 別のページへの[移動](../routing/navigation.md) | ページの `title` を読み上げる。タイトルが前のページと同じなら、最初の `heading` を読み上げる。次の Tab は、ページの先頭から始まる。親のページが残るときは、[子のページ](../routing/nested.md)の先頭から始まる。両方のページにある入力要素とボタンは、フォーカスを保つ。[`auto-focus`](../forms/controls.md#auto-focus) があれば、そこに移る。クエリだけが変わるときは、どれも行わない |
+| 別のページへの[移動](../routing/navigation.md) | ページの `title` を読み上げる。タイトルが前のページと同じなら、最初の `heading` を読み上げる。次の Tab は、ページの先頭から始まる。親のページが同じ `params` のまま残るときは、[子のページ](../routing/nested.md)の先頭から始まる。両方のページにある入力要素とボタンは、フォーカスを保つ。そこからの `navigate-replace` は読み上げないので、入力のたびにページを移せる。[`auto-focus`](../forms/controls.md#auto-focus) の要素や、ページが開く `modal` があれば、フォーカスはそこに移る。クエリだけが変わるときは、どれも行わない |
 | ページ内のハッシュ（`#faq`）への[移動](../routing/navigation.md#paths) | 次の Tab は、その `id` の要素から始まる。フォーカスを受け取れる要素なら、そこに移る |
 | [`modal`、`drawer`](../stdlib/overlays.md) と [`confirm`](../stdlib/effects.md#confirm) | 開くとフォーカスが中に移る。Tab で外に出ない。閉じると元の要素に戻る。Escape で閉じる |
 | [`confirm`](../stdlib/effects.md#confirm) | `alertdialog` になる。名前は `title`、説明は `message`。最初のフォーカスは「いいえ」のボタンにある |
@@ -79,5 +79,5 @@ reducer turn  on=ui.key(TabBtn, "ArrowLeft", "ArrowRight") do= { open := 1 - ope
 
 - `by-key` は、キーでタブを選ぶと `true` になります。これで、ページを開いたときにはフォーカスを移しません。
 - `tab-stop` を書いた要素では、`ui.key`、`ui.focus`、`ui.blur` が起き、[状態](../style/props.md#states)の `focus` も使えます。
-- その中の要素で押したキーの `ui.key` は、中の要素だけで起きます。`onKeyDown` は、両方のキーを受け取ります。
+- その中の入力要素や、`tab-stop` のある要素で押したキーの `ui.key` は、中の要素だけで起きます。`onKeyDown` は、両方のキーを受け取ります。
 - `tab-stop: true` の要素には、画面の読み上げも止まるので、`role` と名前を付けます。

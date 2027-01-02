@@ -357,29 +357,43 @@ export function applyCommonProps(el: HTMLElement, props?: TileProps): void {
   patchCommonProps(el, undefined, props);
 }
 
+/** The element in that of a tile, or that one itself, which the attribute `name` of the tile is of. */
+function ownerOf(el: HTMLElement, name: string): Element {
+  const isOfSummary = name === "tabindex" && el.localName === "details";
+  return (isOfSummary && el.firstElementChild) || (CONTROL_IN.get(el) ?? el);
+}
+
+/**
+ * Takes away the attributes that `before` asked for and `after` does not, ahead of the patcher of the
+ * tile, which may have a value of its own for one.
+ */
+export function dropCommonProps(
+  el: HTMLElement,
+  before: TileProps | undefined,
+  after: TileProps | undefined,
+): void {
+  const now = commonAttrDecls(after).map(([name]) => name);
+  for (const [name] of commonAttrDecls(before)) {
+    if (name !== "class" && !now.includes(name)) ownerOf(el, name).removeAttribute(name);
+  }
+}
+
 export function patchCommonProps(
   el: HTMLElement,
   before: TileProps | undefined,
   after: TileProps | undefined,
 ): void {
-  const was = commonAttrDecls(before);
   const now = commonAttrDecls(after);
-  const wasClasses = classTokensOf(was);
+  const wasClasses = classTokensOf(commonAttrDecls(before));
   const nowClasses = classTokensOf(now);
   for (const token of wasClasses) {
     if (!nowClasses.includes(token)) el.classList.remove(token);
   }
   for (const token of nowClasses) el.classList.add(token);
-  const named = CONTROL_IN.get(el) ?? el;
-  const focused = el.localName === "details" ? (el.firstElementChild ?? el) : named;
-  const isOn = (name: string): Element => (name === "tabindex" ? focused : named);
-  for (const [name] of was) {
-    if (name !== "class" && !now.some(([n]) => n === name)) isOn(name).removeAttribute(name);
-  }
   for (const [name, value] of now) {
-    if (name !== "class") isOn(name).setAttribute(name, value);
+    if (name !== "class") ownerOf(el, name).setAttribute(name, value);
   }
-  focused.toggleAttribute("autofocus", after?.auto_focus === true);
+  ownerOf(el, "tabindex").toggleAttribute("autofocus", after?.auto_focus === true);
 }
 
 export function applyContainerProps(el: HTMLElement, props?: TileProps, kind?: string): void {

@@ -9,6 +9,8 @@ ${reducers}
 tile Plain  = box(text("x"))
 tile Stop   = box(text("x")) {tab-stop: true}
 tile Holder = column(Stop)
+tile Press   = button(text="x")
+tile Presses = if open then Press else button(text="y")
 tile Oops in=PanicInfo = box(text("x")) {tab-stop: true}
 tile Risky error-boundary=Oops = text("ok")
 tile It = ${tile}
@@ -81,6 +83,13 @@ describe("a tile with a `tab-stop`", () => {
     expect(codesOf(program('box(text("x")) {tab-stop: "0"}'))).toEqual(["E0201"]);
     expect(codesOf(program('Plain {tab-stop: "0"}'))).toEqual(["E0201"]);
   });
+
+  it("has an `auto-focus` that is a Bool as well", () => {
+    expect(codesOf(program('box(text("x")) {tab-stop: true, auto-focus: "yes"}'))).toEqual([
+      "E0201",
+    ]);
+    expect(codesOf(program("Stop {auto-focus: 3}"))).toEqual(["E0201"]);
+  });
 });
 
 describe("what takes the focus in another way", () => {
@@ -117,11 +126,16 @@ describe("a `scroll`, at which a browser has the Tab key stop while nothing in i
   it("does not take the focus with one in it", () => {
     expect(scrollHears('box(text("x")) {id: "in", tab-stop: true}')).toEqual(["E0212"]);
     expect(scrollHears('button(text="x") {id: "in"}')).toEqual(["E0212"]);
+    expect(scrollHears('Plain {id: "in", tab-stop: true}')).toEqual(["E0212"]);
+    expect(scrollHears('Press {id: "in"}')).toEqual(["E0212"]);
   });
 
   it.each([
     'box(text("x")) {id: "in", tab-stop: false}',
     'button(text="x") {id: "in", tab-stop: false}',
+    'Press {id: "in", tab-stop: false}',
+    'Presses {id: "in", disabled: open}',
+    'Stop {id: "in", tab-stop: false}',
   ])("may with %s in it, which the Tab key passes by", (held) => {
     expect(scrollHears(held)).toEqual([]);
   });

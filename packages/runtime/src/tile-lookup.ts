@@ -12,6 +12,13 @@ import {
   type TileNode,
 } from "./core.ts";
 
+/** The elements around `el` and itself, outermost first, from under `view` down where it is given. */
+export function elementsAround(el: Element, view?: Element): Element[] {
+  const around: Element[] = [];
+  for (let at: Element | null = el; at && at !== view; at = at.parentElement) around.unshift(at);
+  return around;
+}
+
 /** The nodes of `drawn` whose elements are among `elements`, from the root down. */
 export function nodesOf({ tree, map }: Drawn, elements: ReadonlySet<Element>): TileNode[] {
   const holds = (node: TileNode | null | undefined): boolean => {

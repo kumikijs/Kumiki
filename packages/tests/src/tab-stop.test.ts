@@ -80,6 +80,23 @@ tile App = column(Finish, Thanks)`),
     expect(stopAt(root, "#around-a-text")).toBe("0");
   });
 
+  it("leaves a field for reading only in reach of the focus once it is gone", async () => {
+    const { root } = await mountSource(
+      withApp(`slot over : Bool = true
+slot at   : Bool = true
+tile Flip = button(text="flip")
+reducer flip on=ui.click(Flip) do= over := not over
+tile App = column(Flip,
+  if over then editable("x", readonly=true) {id: "it", tab-stop: at}
+          else editable("x", readonly=true) {id: "it"})`),
+    );
+    const field = find(root, "#it");
+    expect(stopAt(root, "#it")).toBe("0");
+    click(root, "flip");
+    expect(stopAt(root, "#it")).toBe("0");
+    expect(find(root, "#it")).toBe(field);
+  });
+
   it("is taken over with the page that was served", async () => {
     const src = withApp(`tile App = box(text("x")) {id: "it", tab-stop: true, auto-focus: true}`);
     const { root } = await hydrateSource(src);
@@ -117,6 +134,35 @@ tile App = column(Tree)`);
     expect(app.live?.heard).toHaveLength(4);
     // A handler hears the keys of all that is in its tile.
     expect(sent()).toBe(start + 3);
+  });
+
+  it.each([
+    "summary",
+    "#long",
+    "a",
+  ])("is heard from %s in it, which hears none itself", async (at) => {
+    const { app, root } = await mountSource(
+      withApp(`slot heard : Int = 0
+tile Panel = box(details(text("a"), summary="Q"), scroll(text("b")) {id: "long"}, link("c", to="/"))
+  {tab-stop: true}
+reducer hear on=ui.key(Panel, "ArrowDown") do= heard := heard + 1
+tile App = column(Panel)`),
+    );
+    press(find(root, at), "ArrowDown");
+    expect(app.live?.heard).toBe(1);
+  });
+
+  it("is heard by each of two apps, one of which is in the other", async () => {
+    const pad = `slot heard : Int = 0
+tile Pad = box(text("x")) {id: "pad", tab-stop: true}
+reducer hear on=ui.key(Pad, "ArrowDown") do= heard := heard + 1
+tile App = column(Pad)`;
+    const outer = await mountSource(withApp(pad));
+    const inner = await mountSource(withApp(pad));
+    find(outer.root, "#pad").append(inner.root);
+    press(find(inner.root, "#pad"), "ArrowDown");
+    expect(inner.app.live?.heard).toBe(1);
+    expect(outer.app.live?.heard).toBe(1);
   });
 
   it("does what the browser does with it where no reducer takes it", async () => {

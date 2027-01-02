@@ -98,7 +98,6 @@ type BuiltinPropRow = Partial<Words> & {
  */
 export const BUILTIN_PROP_ROWS = [
   { props: ["disabled"], type: "Bool", tiles: INPUT_ELEMENTS, readFrom: "props" },
-  // Of any other tile as well, once it has a `tab-stop`.
   {
     props: ["auto-focus"],
     type: "Bool",
@@ -334,6 +333,7 @@ const TYPED_COMMON_PROPS: ReadonlyMap<string, { readonly type: BuiltinPropType }
     ["style", { type: "Style" }],
     ["hidden", { type: "ResponsiveBool" }],
     ["tab-stop", { type: "Bool" }],
+    ["auto-focus", { type: "Bool" }],
   ]);
 
 /** A prop of `tiles`, or of every tile that has no row of its own for it, that takes one of `words`. */
@@ -413,7 +413,8 @@ export function followsBreakpoints(tile: string, prop: string): boolean {
  * `data-*`, which are one each.
  */
 export const COMMON_PROPS: ReadonlySet<string> = new Set([
-  ...TYPED_COMMON_PROPS.keys(),
+  // A tile that no `tab-stop` has take the focus takes no `auto-focus`, though it is held to the type.
+  ...[...TYPED_COMMON_PROPS.keys()].filter((prop) => prop !== "auto-focus"),
   ...[...STYLE_PROPS].filter((prop) => !PLACING_PROPS.has(prop)),
   "aria",
   "key",
