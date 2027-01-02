@@ -97,12 +97,14 @@ A `popover` leaves the focus where it is as it opens. When it closes with the fo
 
 ## 2.6.2 `tooltip` {#tooltip}
 
-`tooltip` shows its `text` while the pointer is on its content.
+`tooltip` explains the control in it. Its `text` shows while the pointer is on the control, and while the keyboard has the focus there. Escape hides it.
 
 | Prop | Type | Meaning |
 |---|---|---|
 | `text` | `Text` | The explanation |
-| `placement` | `Text` | The value of the attribute `data-placement`, for CSS that places it |
+| `placement` | `Text` | The side it shows at: `"top"`, the default, `"bottom"`, `"left"` or `"right"`. Where it would cross an edge of the window, it shows at the opposite side |
+
+A screen reader reads the text as the description of the control, whose name stays as it is. Around something that is no control, the `tooltip` takes the focus itself. Around an icon without a name, the text is the name.
 
 ```kumiki fragment
 tile Help = tooltip(icon(name="info")) {text: "Your address is not made public"}

@@ -56,7 +56,8 @@ props の値は、各表の型に代入できる値でなければなりませ�
 | `direction` | `scroll` | `vertical`、`horizontal` |
 | `orientation` | `divider` | `horizontal`、`vertical` |
 | `side` | `drawer` | `left`、`right` |
-| `placement` | `tooltip`、`popover` | `top`、`top-end`、`bottom`、`bottom-end`、`left`、`left-end`、`right`、`right-end` |
+| `placement` | `tooltip` | `top`、`bottom`、`left`、`right` |
+| `placement` | `popover` | `top`、`top-end`、`bottom`、`bottom-end`、`left`、`left-end`、`right`、`right-end` |
 | `kind` | `toast` | `info`、`success`、`warn`、`error` |
 | `kind` | `skeleton` | `box`、`text`、`circle` |
 | `loading` | `image` | `lazy`、`eager` |

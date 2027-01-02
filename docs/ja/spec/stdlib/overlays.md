@@ -97,12 +97,14 @@ tile Sure = modal(text("元に戻せません。")) {title: "削除しますか"
 
 ## 2.6.2 `tooltip` {#tooltip}
 
-`tooltip` は、中身にマウスを重ねたときに、`text` の説明を出します。
+`tooltip` は、中にある操作できる要素を説明します。マウスを重ねている間と、キーボードでフォーカスしている間、`text` を表示します。Esc キーで消えます。
 
 | props | 型 | 意味 |
 |---|---|---|
 | `text` | `Text` | 説明 |
-| `placement` | `Text` | `data-placement` 属性の値。CSS で位置を決めるときに使う |
+| `placement` | `Text` | 出す側。`"top"`（省略時）、`"bottom"`、`"left"`、`"right"`。画面の端からはみ出すときは、反対側に出す |
+
+読み上げでは、`text` が要素の説明になります。要素の名前は変わりません。中に操作できる要素がなければ、`tooltip` そのものにフォーカスが移ります。名前のないアイコンを囲むと、`text` がその名前になります。
 
 ```kumiki fragment
 tile Help = tooltip(icon(name="info")) {text: "メールアドレスは公開されません"}
