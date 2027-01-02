@@ -73,7 +73,7 @@ theme Dark = ${base} {colors: {bg: "#111111"}}
     const file = seed(themes("Light") + APP_A);
     expect(qnamesOf(findReferences(load(file), "theme.Light"))).toEqual(["theme.Dark"]);
     expect([...directDeps(load(file), "theme.Dark")]).toEqual(["theme.Light"]);
-    expect(() => removeDef(file, "theme.Light")).toThrow("theme.Dark");
+    expect(() => removeDef(file, "theme.Light", false)).toThrow("theme.Dark");
     expect(renamed(file, "theme.Light", "Day")).toBe(themes("Day") + APP_A);
   });
 

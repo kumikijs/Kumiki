@@ -16,12 +16,15 @@ const LIGHT =
 const DARK = 'theme Dark = {colors: {brand: "#9cf", night: "#000"}}';
 const BOTH = `${LIGHT}\n${DARK}`;
 
+/** What is reported but for W0243, of a theme that the app may switch to and that has less. */
 const reported = (...of: Parameters<typeof program>) =>
-  pointedDiagnosticsOf(program(...of)).map(({ code, message, text }) => ({
-    code,
-    message,
-    at: text.match(/^(?:"[^"]*"|@[\w.-]+)/)?.[0],
-  }));
+  pointedDiagnosticsOf(program(...of))
+    .filter(({ code }) => code !== "W0243")
+    .map(({ code, message, text }) => ({
+      code,
+      message,
+      at: text.match(/^(?:"[^"]*"|@[\w.-]+)/)?.[0],
+    }));
 
 const hint = (near?: string) => (near ? `; did you mean "${near}"?` : "");
 const dropped = (prop: string, word: string, token: string, near?: string) => ({

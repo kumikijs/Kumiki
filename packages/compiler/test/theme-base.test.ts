@@ -20,7 +20,7 @@ const DARK = '{colors: {bg: "#191713"}, typography: {size: {lg: 24}}}';
 
 /** The themes of a built program, by name. */
 function built(source: string): Record<string, unknown> {
-  const { js } = codegen(parse(lex(source)), { runtimePath: "./runtime.js" });
+  const { js } = codegen(parse(lex(source)), { runtimeSpecifier: "./runtime.js" });
   const [, themes = ""] = js.match(/const _themes = (\{[\s\S]*?\n\});/) ?? [];
   return Object.fromEntries(
     Array.from(themes.matchAll(/^ {2}"(\w+)": (.*),$/gm), ([, name = "", body = ""]) => [

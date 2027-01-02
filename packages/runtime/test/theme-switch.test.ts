@@ -38,7 +38,7 @@ function page(node: TileNode, look: string): { root: HTMLElement; switchTo(look:
       {
         name: "look",
         event: { kind: "ui", ev: "click" },
-        apply: (_, { $el }) => ({ slots: { look: $el }, emits: [] }),
+        apply: (_, { $el }) => ({ slots: $el as Record<string, unknown>, emits: [] }),
       },
     ],
     root: () => ({ kind: "column", children: [structuredClone(styled)] }),
@@ -49,7 +49,7 @@ function page(node: TileNode, look: string): { root: HTMLElement; switchTo(look:
     dispose();
     root.remove();
   });
-  return { root, switchTo: (to) => (app as MountedApp)._dispatch("look", to) };
+  return { root, switchTo: (to) => (app as MountedApp)._dispatch("look", { look: to }) };
 }
 
 /** The markup of `root`, less what is numbered anew for each mount. The order of a style says nothing. */
