@@ -20,6 +20,7 @@ type KumikiError = {
   namesInScope?: readonly string[]; // E0103 only: the names bound where the undefined one is written
   untaggedType?: string;          // E0116 `undef-variant` only: the type declared where the tag is written, which is no union
   nearestSection?: string;        // E0714 only: the one section to rename the key to
+  missingArms?: readonly string[]; // W0232 only: the pattern of each value no arm matches
   followsFrom?: string;           // E0801 in `check --json` only: the code of the diagnostic this one repeats, left out by a narrowing flag
 };
 
@@ -36,7 +37,7 @@ A parse error is `throw`n as a `ParseError` (`message` + `pos`), and a lexical o
 
 The checker's codes come from `packages/compiler/src/typecheck.ts` and the modules under `packages/compiler/src/typecheck/`; `E0000` is built by `parseFailure` in `packages/compiler/src/compile.ts`, which the tools named above call.
 
-Some diagnostics also carry a field that says which repair applies, or that none does, and `kumiki fix` reads that field, not the message, to choose it: `unrendered` on [E0129](#e0129-unrendered-arg), `accessor` on [E0218](#e0218-for-over-non-list), `endedScope` or `laterScope` on [E0103](#e0103-undef-ref-undef-slot), `untaggedType` on [E0116](#e0116-undef-call-undef-variant-undef-qualifier)'s `undef-variant`, and `nearestSection` on [E0714](#e0714-test-section-unknown). Each is absent where it does not apply, so a missing field says something too: an E0103 with neither scope field, for example, is read as a plain misspelling. `kumiki check --json` and an MCP tool carry the field on the diagnostic as it is, so a client tells which repair applies from the field instead of matching the message's wording.
+Some diagnostics also carry a field that says which repair applies, or that none does, and `kumiki fix` reads that field, not the message, to choose it: `unrendered` on [E0129](#e0129-unrendered-arg), `accessor` on [E0218](#e0218-for-over-non-list), `endedScope` or `laterScope` on [E0103](#e0103-undef-ref-undef-slot), `untaggedType` on [E0116](#e0116-undef-call-undef-variant-undef-qualifier)'s `undef-variant`, `nearestSection` on [E0714](#e0714-test-section-unknown), and `missingArms` on [W0232](#w0232-partial-match-warning). Each is absent where it does not apply, so a missing field says something too: an E0103 with neither scope field, for example, is read as a plain misspelling. `kumiki check --json` and an MCP tool carry the field on the diagnostic as it is, so a client tells which repair applies from the field instead of matching the message's wording.
 
 ## The Code System
 
@@ -59,6 +60,8 @@ subset of diagnostics. All applied patches pass through a regression gate:
 the composed source is re-parsed and re-typechecked before the write commits,
 and the write is rolled back whenever the result introduces a new failure OR
 fails to resolve any pre-existing one.
+
+A warning is repaired only when its code is named, `kumiki fix app.kumiki W0232`: the program runs as it is written, and what the patch writes is for the author to agree to or to fill in. Without the code, `fix` names the codes among the warnings that have a repair. The gate then asks that one of those warnings is resolved and no error introduced.
 
 A patch writes at the diagnostic's position alone. The same word elsewhere on the line, such as a reducer that has the name the body misspells a slot by, stays as it is. When the text at the position is not the name the message quotes, there is no patch.
 
@@ -126,6 +129,7 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0310` | no | The message gives the `out=` that takes the answer, but whether the `out=` or the `decode` is the mistake is user intent, and every `.ok` read of the old type then needs rewriting. |
 | `E0311` | no | Rewriting `E` to `{message: Text}` is mechanical, but every `.err` read written to the old `E` then needs rewriting to its `message`, and what the program wanted from the old one is user intent. |
 | `E0714` | yes | Rename the key to the section the message suggests, from the closed list of the test's kind and clause. The diagnostic carries that section in `nearestSection`, and there is no patch without it: when no section is close or two are equally close, when the key is a longer name that begins with a section's (`slots-not`), when it is a section of the test's other clause, when the clause already writes that section or misspells it twice, and when it would put `panic` beside another section. |
+| `W0232` | when named | Write an arm `\| <pattern> -> ()` for each value the message names, above the `match`'s first arm, for the author to fill in. The diagnostic carries the patterns in `missingArms`, and there is no patch without it: when there are more values than the message names, `_ -> …` is the arm to write. |
 | Others | no | Not currently auto-repairable (open an issue if a common shape emerges). |
 
 Every close-name suggestion above is one ranking. (`E0714` picks from a short
@@ -1441,11 +1445,11 @@ A `textarea` and an `editable` write the text typed and a `slider` the number it
 
 A `match` used as a value has no arm for some value of its scrutinee's type ([Language §1.9](./language.md#_1-9-expression-language)). A value `match` evaluates to one of its arms, so a value none of them matches would leave it nothing to evaluate to.
 
-> ``This match on "<T>" has no arm for <values>[, among others], and a match used as a value has to evaluate to one of its arms. Add the missing arms, or end with `_ -> …`[. The match that ends this match's last arm takes every arm written after it: put it in parentheses, `(match … with …)`, for an arm after it to be this match's] ``
+> ``This match on "<T>" has no arm for <values>[, among others], and a match used as a value has to evaluate to one of its arms. Add the missing arms, or end with `_ -> …`[. The match that ends this match's last arm takes every arm written after it: put the inner match in parentheses: `(match … with …)`, for an arm after it to be this match's] ``
 
 Each value left out is written as the pattern that would match it, in the order the type declares its variants (`None` before `Some`, `Ok` before `Err`): `Blue` for a variant with no payload, `Some(_)` for one with a payload, and `(None, Green)` for a combination of a tuple's items. `_` stands for every value of an item whose type has no variants, and for the items after the point where no arm applies any more: `(None, _)` when no arm takes a `None` at all. The message names up to eight values; when there are more, the list ends with `, among others`. A variant pattern's binds take any payload, so `Some(v)` covers every `Some`; tuples are the only patterns that nest. `Bool`, `Int`, `Text`, a record and a `List` have no variants, and there are no literal patterns ([Language §1.9.1](./language.md#_1-9-1-prohibitions)), so `_` or a name is the arm that covers one.
 
-Coverage is judged once every arm's pattern fits the scrutinee: an arm that does not is [E0207](#e0207-pat-arity-mismatch), [E0208](#e0208-pat-type-mismatch) or [E0209](#e0209-pat-unknown-variant), reported alone. Where the scrutinee's type cannot be decided, for example `$el`, whose props the checker does not type, a record read by a computed key, or a `map-request`'s `$1`, nothing is reported here, and a value no arm matches is a panic at run time ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)). A tuple with one such item is still judged on its other items, and its type is written with `?` in that place: `match (r[k], c) with | (_, Red) -> 1 | (_, Green) -> 2` is reported on `Tuple(?, Color)` for `(_, Blue)`. The values the checker can name are reported even when other values hinge on an undecidable item. A `match` statement in a reducer body and a `match` in tile position are not values, and this code does not reach them.
+Coverage is judged once every arm's pattern fits the scrutinee: an arm that does not is [E0207](#e0207-pat-arity-mismatch), [E0208](#e0208-pat-type-mismatch) or [E0209](#e0209-pat-unknown-variant), reported alone. Where the scrutinee's type cannot be decided, for example `$el`, whose props the checker does not type, a record read by a computed key, or a `map-request`'s `$1`, nothing is reported here, and a value no arm matches is a panic at run time ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)). A tuple with one such item is still judged on its other items, and its type is written with `?` in that place: `match (r[k], c) with | (_, Red) -> 1 | (_, Green) -> 2` is reported on `Tuple(?, Color)` for `(_, Blue)`. The values the checker can name are reported even when other values hinge on an undecidable item. A `match` statement in a reducer body and a `match` in tile position are not values: what they leave out is [W0232](#w0232-partial-match-warning).
 
 The bracketed sentence is added when the last arm ends in a `match` that nothing closes off ([Language §1.9](./language.md#_1-9-expression-language)). That `match` takes every arm written after it, so a `_ -> …` added at the end would be its arm, not this one's: `match x with | Red -> match y with | Small -> 1 | other -> 3` is reported on `Color` for `Green, Blue`, with the sentence added. When the inner `match` also takes an arm it can never reach, that arm is [W0219](#w0219-unreachable-nested-arm-warning) as well.
 
@@ -1757,7 +1761,7 @@ A `match` that ends an arm of another `match` takes an arm that its own arms abo
 fn f(x: Color, y: Size) -> Int = match x with | Red -> match y with | Small -> 1 | Large -> 2 | _ -> 3
 ```
 
-`| _ -> 3` is the third arm of `match y`, after `Small` and `Large` have matched every `Size`, and `match x` has no arm for `Green` or `Blue`. Written as statements, the same arms would be reported by nothing else, since [E0227](#e0227-non-exhaustive-match) reaches only a value `match`, and a click meant to run `n := 3` would run no arm.
+`| _ -> 3` is the third arm of `match y`, after `Small` and `Large` have matched every `Size`, and `match x` has no arm for `Green` or `Blue`. Written as statements, the same arms build, and a click meant to run `n := 3` runs no arm.
 
 > ``The arm `<pattern>` can never be reached: it belongs to the match at <line>:<col>, whose arms above it already match every value. That match ends an arm of the match at <line>:<col>, so it takes every arm written after it. To give this arm to the match at <line>:<col>, <fix>``
 
@@ -1767,9 +1771,34 @@ fn f(x: Color, y: Size) -> Int = match x with | Red -> match y with | Small -> 1
 - a statement: ``put the arm's statements in braces, ending with the inner match: `-> { … match … with … }` ``. Braces open a block only at the start of an arm's body, so they go around all of the arm's statements, not the inner `match` alone.
 - a tile, which has no parentheses: `move the inner match into a tile of its own and name that tile in the arm`
 
-It is a warning, because the program runs as it is parsed: a statement or tile `match` may leave values out ([Language §1.9](./language.md#_1-9-expression-language)), so a statement or tile `match` with such an arm passes `check` and the app builds. W0219 is reported at the first arm the inner `match` can never reach, written as its pattern, once for each inner `match`. The arm is judged once every arm's pattern fits the scrutinee, as for E0227: an outer-meant variant the inner scrutinee has no variant for, such as `| Green -> …` under a `Size` scrutinee, is [E0209](#e0209-pat-unknown-variant) instead, and W0219 does not run on that `match`. Where `match`es end arms one inside another, the message names the `match` whose arm the inner one ends, the next one out, not the outermost. A value `match` that the inner one leaves without an arm for some of its values is still [E0227](#e0227-non-exhaustive-match), and so does not build. The layout is not read: the arm is reported whether it is written on the inner `match`'s line or indented under the outer one. A `match` closed off in parentheses or braces, and a `match` that ends no other `match`'s arm, are not reported here, whatever arms they hold.
+It is a warning, because the program runs as it is parsed: a statement or tile `match` may leave values out ([Language §1.9](./language.md#_1-9-expression-language)), so a statement or tile `match` with such an arm passes `check` and the app builds. W0219 is reported at the first arm the inner `match` can never reach, written as its pattern, once for each inner `match`. The arm is judged once every arm's pattern fits the scrutinee, as for E0227: an outer-meant variant the inner scrutinee has no variant for, such as `| Green -> …` under a `Size` scrutinee, is [E0209](#e0209-pat-unknown-variant) instead, and W0219 does not run on that `match`. Where `match`es end arms one inside another, the message names the `match` whose arm the inner one ends, the next one out, not the outermost. A value `match` that the inner one leaves without an arm for some of its values is still [E0227](#e0227-non-exhaustive-match), and so does not build; a statement or tile `match` is [W0232](#w0232-partial-match-warning) as well. The layout is not read: the arm is reported whether it is written on the inner `match`'s line or indented under the outer one. A `match` closed off in parentheses or braces, and a `match` that ends no other `match`'s arm, are not reported here, whatever arms they hold.
 
 **Fix**: Close the inner `match` off as the message says, so that the arm is the outer `match`'s, or delete the arm if it was meant for the inner one.
+
+### W0232 `partial-match` (warning)
+
+A `match` statement in a reducer body, or a `match` in tile position, has no arm for some value of its scrutinee's type ([Language §1.9](./language.md#_1-9-expression-language)).
+
+> ``This match on "<T>" has no arm for <values>[, among others], and runs nothing for it. Add the missing arms, or end with `_ -> ()` to do nothing on purpose[. The match that ends this match's last arm takes every arm written after it: <fix>, for an arm after it to be this match's]``
+>
+> ``This match on "<T>" has no arm for <values>[, among others], and shows nothing for it. Add the missing arms, or end with `_ -> ()` to show nothing on purpose[. …]``
+
+```kumiki snippet
+type State = Idle | Busy | Failed(Text)
+slot s : State = Failed("offline")
+
+tile Home = match s with
+  | Idle -> text("idle")
+  | Busy -> text("busy")
+```
+
+The page is empty while `s` is `Failed`, and says nothing of it: the state a union is declared to keep in view is the one nobody sees. A variant added to a union is reported at each `match` that has no arm for it, so the warnings are the list of places to change.
+
+The values are judged and written as for [E0227](#e0227-non-exhaustive-match), up to eight of them, and nothing is reported where the scrutinee's type cannot be decided or an arm does not fit it. `<fix>` is how the inner `match` is closed off, as in [W0219](#w0219-unreachable-nested-arm-warning). The diagnostic carries the patterns as `missingArms`, unless there are more than the message names.
+
+It is a warning, because the program runs: a statement `match` runs nothing for a value left out, and a tile `match` renders an empty `text`.
+
+**Fix**: Add an arm for each value the message lists. Where there is nothing to do or to show for some, say so with `()`: `| Busy -> ()` for one of them, or `| _ -> ()` at the end for the rest, which then also takes a variant added later. `kumiki fix app.kumiki W0232` writes the missing arms with `()`, to be filled in.
 
 ### W0220 `unproven-type-match` (warning)
 

@@ -830,6 +830,7 @@ tile-def     ::= 'tile' identifier
 tile-expr    ::= tile-call
                | match-expr
                | control-flow
+               | '()'                        ; renders nothing
 
 tile-call    ::= identifier '(' (tile-arg (',' tile-arg)*)? ')' ('{' prop (',' prop)* '}')?
 tile-arg     ::= (identifier '=')? expr
@@ -1116,7 +1117,7 @@ match p with
   | Neither    -> "neither"
 ```
 
-A `match` statement in a reducer body ([§1.6.1](#_1-6-1-syntax)) and a `match` in tile position ([§1.7.1](#_1-7-1-syntax)) are not values, and are not held to this: a statement `match` that no arm matches runs none of its arms, as an `if` statement without `else` runs nothing on a false condition, and a tile `match` that no arm matches renders an empty `text`.
+A `match` statement in a reducer body ([§1.6.1](#_1-6-1-syntax)) and a `match` in tile position ([§1.7.1](#_1-7-1-syntax)) are not values, and may leave a value out: a statement `match` that no arm matches runs none of its arms, as an `if` statement without `else` runs nothing on a false condition, and a tile `match` that no arm matches renders an empty `text`. Since a value left out is more often forgotten than meant, `check` warns of it ([W0232](./errors.md#w0232-partial-match-warning)), naming each value as E0227 does, so a variant added to a union is reported at every `match` that has no arm for it. To leave the rest out on purpose, end the `match` with `| _ -> ()`: `()` is the statement that does nothing, and the tile that renders nothing.
 
 **A `match` that ends an arm takes every arm written after it.** Its arms go on for as long as a `|` follows, and the layout does not end them: line breaks and indentation are not read. In `match x with | Red -> match y with | Small -> 1 | Large -> 2 | _ -> 3`, `| _ -> 3` is the third arm of `match y`, and `match x` has the one arm `Red`. The same holds wherever the inner `match` is the last thing written in the arm, for example the right operand of an operator, the operand of a prefix `-` or `!`, an `else` branch, the `then` of an `if` statement without `else`, a `let … in` body, the body of a `for` written without braces, the right-hand side of a statement (`n := match …`, `let v = match …`), or the last statement of an arm. To give the arms after it to the outer `match`, close the inner one off before them. As a value, put it in parentheses: `| Red -> (match y with | Small -> 1 | Large -> 2) | _ -> 3`. As a statement, put the arm's statements in braces, ending with the inner `match`: `| Red -> { m := 0  match s with | Small -> n := 1 | Large -> n := 2 } | _ -> n := 3`. Braces open a block only at the start of an arm's body, so they go around all of its statements, not the inner `match` alone. A tile has no parentheses, so move the inner `match` into a tile of its own and name that tile in the arm. An arm the inner `match` takes after its arms above already match every value can never be reached, and `check` warns at the first such arm ([W0219](./errors.md#w0219-unreachable-nested-arm-warning) says when). A value `match` that this leaves without an arm for some of its values is [E0227](./errors.md#e0227-non-exhaustive-match), and its message then says that the `match` ending its last arm takes the arms written after it.
 

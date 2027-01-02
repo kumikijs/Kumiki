@@ -141,6 +141,7 @@ AI-editing ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-3-1-o
 | [W0217](./errors.md#w0217-name-beside-group-warning) | `name-beside-group` | tile | forms |
 | [W0218](./errors.md#w0218-shadowed-sub-route-warning) | `shadowed-sub-route` | tile | routing |
 | [W0219](./errors.md#w0219-unreachable-nested-arm-warning) | `unreachable-nested-arm` | type | core |
+| [W0232](./errors.md#w0232-partial-match-warning) | `partial-match` | type | core |
 | [W0220](./errors.md#w0220-unproven-type-match-warning) | `unproven-type-match` | all | core |
 | [W0221](./errors.md#w0221-test-verifies-nothing-warning) | `test-verifies-nothing` | effect | testing |
 | [W0222](./errors.md#w0222-unread-prop-warning) | `unread-prop` | tile | stdlib |

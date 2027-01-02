@@ -141,6 +141,7 @@ AI 編集の op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#_9-3-
 | [W0217](./errors.md#w0217-name-beside-group-warning) | `name-beside-group` | tile | フォーム |
 | [W0218](./errors.md#w0218-shadowed-sub-route-warning) | `shadowed-sub-route` | tile | ルーティング |
 | [W0219](./errors.md#w0219-unreachable-nested-arm-warning) | `unreachable-nested-arm` | type | コア |
+| [W0232](./errors.md#w0232-partial-match-warning) | `partial-match` | type | コア |
 | [W0220](./errors.md#w0220-unproven-type-match-warning) | `unproven-type-match` | all | コア |
 | [W0221](./errors.md#w0221-test-verifies-nothing-warning) | `test-verifies-nothing` | effect | テスト |
 | [W0222](./errors.md#w0222-unread-prop-warning) | `unread-prop` | tile | 標準ライブラリ |
