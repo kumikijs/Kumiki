@@ -9,7 +9,8 @@ import {
 } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { bareApp } from "./helpers/app.ts";
-import { freshRoot, ownSheet } from "./helpers/dom.ts";
+import { freshRoot } from "./helpers/dom.ts";
+import { ownSheet } from "./helpers/sheets.ts";
 
 const theme = (bg: string): Theme => ({
   colors: { bg, fg: "#ffffff" },
@@ -125,10 +126,10 @@ describe("an app that is a part of a page", () => {
   it("shares a page with another of a different theme", () => {
     const second = freshRoot();
     const one = mount(talkative("#111111"), target, { document: false });
-    const sheet = ownSheet(target, "theme")?.textContent;
+    const sheet = ownSheet(target, "theme");
     const two = mount(talkative("#222222"), second, { document: false });
     expect([target, second].map((el) => el.style.backgroundColor)).toEqual(["#111111", "#222222"]);
-    expect(ownSheet(target, "theme")?.textContent).toBe(sheet);
+    expect(ownSheet(target, "theme")).toBe(sheet);
     two.dispose();
     expect(target.style.backgroundColor).toBe("#111111");
     one.dispose();

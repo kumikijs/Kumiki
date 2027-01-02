@@ -6,6 +6,7 @@ import { mount } from "../src/embed.ts";
 import { bareApp, lifecycleReducer } from "./helpers/app.ts";
 import { captureConsole } from "./helpers/console.ts";
 import { control, fire, freshRoot, freshTag, typeInto } from "./helpers/dom.ts";
+import { sheetNames } from "./helpers/sheets.ts";
 
 /** A copy of the runtime that shares no module with the one an app of these tests carries. */
 let host: typeof Runtime;
@@ -197,10 +198,11 @@ describe("an app given the renderers of another copy of the runtime than its own
     const inside = shadow.appendChild(document.createElement("div"));
     const { app } = redrawn(true, (open) => ({ kind: "modal", open, children: [] }));
     const { dispose } = mount(app, inside, { router: "memory", tiles: host.overlayTiles });
-    const styles = () => shadow.querySelectorAll("style#kumiki-surface").length;
-    expect([styles(), document.querySelectorAll("style#kumiki-surface").length]).toEqual([1, 0]);
+    const has = (tree: Document | ShadowRoot): boolean =>
+      sheetNames(tree).includes("kumiki-surface");
+    expect([has(shadow), has(document)]).toEqual([true, false]);
     dispose();
-    expect(styles()).toBe(0);
+    expect(has(shadow)).toBe(false);
   });
 
   it("draws a tile again where its patcher declines", () => {

@@ -275,7 +275,10 @@ export async function renderToString(
         underItsBase(app, base, () => {
           const tree = pickRootTile(app, live);
           relateFields(tree, servedIds(app, options));
-          const { result: tiles, rules } = collectingRules(() => renderTileToString(tree));
+          const { result: tiles, rules } = collectingRules(
+            () => renderTileToString(tree),
+            options.nonce !== undefined,
+          );
           return {
             html: `${styleToString(app, options, rules)}${tiles}`,
             meta: pageMeta(app, tree),

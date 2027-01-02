@@ -118,6 +118,10 @@ defineKumikiElement("cart-counter", createApp, {
 - From script, the element has the `setSlot`, `setSlots`, `getSlot` and `slots` of a handle, below.
 - `shadow: true` renders into a shadow root, so the host page's CSS and the app's do not reach each
   other. Without it the app renders into the element's own children and the page's CSS applies.
+- Under a `Content-Security-Policy` with no `'unsafe-inline'` for styles, `shadow: true` needs
+  nothing. Without it, pass `adoptStyles: true`, here or to `mount`, and have the page name its own
+  cascade layers after the app's: `@layer kumiki, base, components;`. A page that `renderToString`
+  makes takes a `nonce`.
 - An app beside other content leaves that content alone: the runtime's reset is for the app's tiles.
   Only where the app is all a page shows does the `<body>` lose its margin and get a font. A `page`
   tile has a padding of 24px; `page(…) {pad: 0}` has none.

@@ -44,6 +44,7 @@ export { keepEntries } from "./served-controls.ts";
 export { socketConnect, socketError, socketSend } from "./sockets.ts";
 export { applyStateStyles } from "./state-styles.ts";
 export { storageWatch } from "./storage-watch.ts";
+export { styleElements } from "./style-elements.ts";
 export { _stdlibTest } from "./testkit.ts";
 export { trackTileEvents } from "./tile-events.ts";
 export { buttonPatcher, buttonTile } from "./tiles/input/button.ts";

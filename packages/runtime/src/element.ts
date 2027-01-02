@@ -42,6 +42,8 @@ export type KumikiElementOptions = {
   base?: string;
   /** The nonce of the page's Content-Security-Policy, forwarded to mount. */
   nonce?: string;
+  /** Whether the document adopts the styles of the app, forwarded to mount. A shadow root does. */
+  adoptStyles?: boolean;
 };
 
 /** What an element of a tag is defined to have, each part of the app with the name it goes by. */
@@ -166,6 +168,7 @@ export function defineElement(
       if (options.initialPath !== undefined) mountOpts.initialPath = options.initialPath;
       if (options.base !== undefined) mountOpts.base = options.base;
       if (options.nonce !== undefined) mountOpts.nonce = options.nonce;
+      if (options.adoptStyles !== undefined) mountOpts.adoptStyles = options.adoptStyles;
       if (options.shadow) {
         const root = this.shadowRoot ?? this.attachShadow({ mode: "open" });
         root.replaceChildren();
@@ -173,6 +176,7 @@ export function defineElement(
         root.appendChild(container);
         this.target = container;
         mountOpts.styleRoot = root;
+        mountOpts.adoptStyles = true;
         mountOpts.styleHost = container;
       }
       this.app = app;

@@ -2,7 +2,7 @@ import {
   asDefaults,
   attrValue,
   childrenOf,
-  ensureStyleNode,
+  ensureSheet,
   PatchRequiresRebuild,
   type TileCtx,
   type TileNode,
@@ -87,7 +87,7 @@ export const collectionTiles: TileRenderers = {
     const td = document.createElement(tagOfCell(node));
     td.dataset.kumikiTile = "table-cell";
     if (node.header) {
-      ensureStyleNode("kumiki-table", TABLE_CSS);
+      ensureSheet("kumiki-table", TABLE_CSS);
       td.scope = node.header;
     }
     if (node.colspan) td.colSpan = node.colspan;

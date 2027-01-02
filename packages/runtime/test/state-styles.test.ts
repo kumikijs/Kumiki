@@ -2,7 +2,8 @@ import type { MountedApp, Theme, TileNode, TileProps } from "@kumikijs/runtime";
 import { mount } from "@kumikijs/runtime";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { bareApp } from "./helpers/app.ts";
-import { freshRoot, ownSheet } from "./helpers/dom.ts";
+import { freshRoot } from "./helpers/dom.ts";
+import { ownSheet } from "./helpers/sheets.ts";
 
 /** Mounts what `render` gives for `n`, which `set` changes, under the theme `picked` names. */
 function mounted(
@@ -40,7 +41,7 @@ function rulesOf(el: Element | null): string[] {
   const name = el?.getAttribute("data-kumiki-state");
   if (name == null) return [];
   const target = el?.closest<HTMLElement>("[data-kumiki-root]");
-  const sheet = (target && ownSheet(target, "states")?.textContent) ?? "";
+  const sheet = (target && ownSheet(target, "states")) ?? "";
   const mark = `[data-kumiki-state="${name}"]`;
   return sheet
     .split("\n")
@@ -242,7 +243,7 @@ it("tiles whose blocks are of the same properties share one set of rules", () =>
   const names = [...root.querySelectorAll("button")].map((b) => b.dataset.kumikiState);
   expect(new Set(names).size).toBe(2);
   expect(names[0]).toBe(names[2]);
-  expect(ownSheet(root, "states")?.textContent?.match(/kumiki-state=/g)).toHaveLength(2);
+  expect(ownSheet(root, "states")?.match(/kumiki-state=/g)).toHaveLength(2);
 });
 
 it("a value that changes adds no rule, and leaves with the block that has it", () => {
@@ -250,8 +251,7 @@ it("a value that changes adds no rule, and leaves with the block that has it", (
     withProps("box", n === 100 ? {} : { ":hover": { pad: n, style: { color: "inherit" } } }),
   );
   const box = root.firstElementChild as HTMLElement;
-  const rules = (): number =>
-    ownSheet(root, "states")?.textContent?.match(/kumiki-state=/g)?.length ?? 0;
+  const rules = (): number => ownSheet(root, "states")?.match(/kumiki-state=/g)?.length ?? 0;
   for (let n = 0; n < 100; n += 1) set(n);
   expect(rules()).toBe(1);
   expect(rulesOf(box)).toEqual([

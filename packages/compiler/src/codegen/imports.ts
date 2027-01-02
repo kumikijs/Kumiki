@@ -155,6 +155,7 @@ export function analyzeRuntimeUsage(
     motion: usedProps.has("motion") || usedProps.has("transition"),
     breakpointStyles: gen.followsWidth,
     applyStateStyles: [...usedProps].some(isStateStyleId),
+    styleElements: hostMounts,
     listenPageEvents: reducers.some((r) => isPageEvent(r.on)),
     trackTileEvents: reducers.some(
       (r) => r.on.kind === "LifecycleEvent" && r.on.tileTarget !== undefined,

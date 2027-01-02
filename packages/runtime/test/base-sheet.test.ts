@@ -7,8 +7,9 @@ import {
   type TileNode,
 } from "@kumikijs/runtime";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { bareApp } from "./helpers/app.ts";
-import { freshRoot, ownSheet } from "./helpers/dom.ts";
+import { bareApp, userTile } from "./helpers/app.ts";
+import { freshRoot } from "./helpers/dom.ts";
+import { ownSheet, sheetNames, sheetsIn } from "./helpers/sheets.ts";
 
 const cardApp = () => bareApp({ root: () => ({ kind: "card", children: [] }) });
 
@@ -175,7 +176,7 @@ it("serves what the page's theme makes of the tiles and the page, and nothing th
     root.remove();
     document.body.removeAttribute("style");
   });
-  expect(forAnyApp(served)).toContain(forAnyApp(ownSheet(root, "theme")?.textContent));
+  expect(forAnyApp(served)).toContain(forAnyApp(ownSheet(root, "theme")));
   expect(served).toContain("body { background: #0a0a0a !important; color: #ffffff !important;");
 });
 
@@ -237,21 +238,73 @@ it("puts them in the shadow root of a second view as well", () => {
   expect(sheets()).toContain("kumiki-base");
 });
 
-describe("a page whose Content-Security-Policy names a nonce", () => {
-  const styled = (): AppShape =>
-    bareApp({
-      themes: { Look: { colors: { bg: "#fff" } } },
-      themeName: "Look",
-      motions: { Rise: {} },
-      root: () => ({
-        kind: "column",
-        children: [
-          { kind: "spinner", props: { motion: "Rise", transition: "fade" } },
-          { kind: "text", text: "a", props: { hover: { color: "red" } } },
-        ],
-      }),
-    });
+/** An app with a sheet of each kind that the runtime writes. */
+const styled = (): AppShape =>
+  bareApp({
+    themes: { Look: { colors: { bg: "#fff" } } },
+    themeName: "Look",
+    motions: { Rise: {} },
+    root: () => ({
+      kind: "column",
+      children: [
+        { kind: "spinner", props: { motion: "Rise", transition: "fade" } },
+        { kind: "text", text: "a", props: { hover: { color: "red" } } },
+      ],
+    }),
+  });
 
+describe("an app whose document adopts its styles", () => {
+  /** The app alone in the page, and what the page has of it with no number of its own in it. */
+  const shown = (adoptStyles: boolean) => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const target = document.getElementById("root") as HTMLElement;
+    const handle = mount(styled(), target, { adoptStyles });
+    const key = target.dataset.kumikiRoot ?? "";
+    const sheets = sheetsIn(document).map(({ id, css }) => `${id}: ${css}`.replaceAll(key, "key"));
+    return { ...handle, sheets };
+  };
+
+  it("has the rules it has in elements, in the same order, and adds no element", () => {
+    const inElements = shown(false);
+    inElements.dispose();
+    const elements = document.querySelectorAll("style").length;
+    const { dispose, sheets } = shown(true);
+    expect(document.querySelectorAll("style")).toHaveLength(elements);
+    expect(sheets).toEqual(inElements.sheets);
+    expect(sheets.length).toBeGreaterThan(4);
+    dispose();
+    expect(document.adoptedStyleSheets).toEqual([]);
+  });
+
+  it("leaves those the page has adopted itself", () => {
+    const own = [new CSSStyleSheet(), new CSSStyleSheet()];
+    document.adoptedStyleSheets = own;
+    const { dispose } = shown(true);
+    const [base, page] = sheetNames(document);
+    expect([base, page]).toEqual(["kumiki-base", "kumiki-page"]);
+    dispose();
+    expect(document.adoptedStyleSheets).toEqual(own);
+    document.adoptedStyleSheets = [];
+  });
+
+  it("gives the page a margin and a font until the last such app is gone", () => {
+    const first = shown(true);
+    const more = freshRoot();
+    const second = mount(styled(), more, { adoptStyles: true });
+    first.dispose();
+    expect(sheetNames(document)).toContain("kumiki-page");
+    second.dispose();
+    expect(sheetNames(document)).toEqual([]);
+  });
+
+  it("cannot be asked for by a second view of it", () => {
+    const app = styled();
+    onTestFinished(mount(app, freshRoot()).dispose);
+    expect(() => mount(app, freshRoot(), { adoptStyles: true })).toThrow("adoptStyles");
+  });
+});
+
+describe("a page whose Content-Security-Policy names a nonce", () => {
   it("has it on each `<style>` a mount writes", () => {
     const { target } = inShadow();
     onTestFinished(mount(styled(), target, { nonce: "abc" }).dispose);
@@ -263,5 +316,46 @@ describe("a page whose Content-Security-Policy names a nonce", () => {
   it("has it on the one it is served", async () => {
     const { html } = await renderToString(styled(), { nonce: 'a"b' });
     expect(html).toMatch(/^<style nonce="a&quot;b"[ >]/);
+  });
+
+  it("is served no `style` attribute, but rules that rank as one does", async () => {
+    const app = bareApp({
+      root: () => ({
+        kind: "column",
+        children: [
+          { kind: "overlay", children: [userTile("under"), userTile("over")] },
+          {
+            kind: "button",
+            text: "b",
+            props: { loading: true, color: "red", pad: { base: "sm", md: "lg" } },
+          },
+          { kind: "markdown", text: "```\ncode\n```" },
+          { kind: "text", text: "a", props: { color: "red" } },
+          { kind: "text", text: "b", props: { color: "red" } },
+        ],
+      }),
+    });
+    const [served, strict] = [
+      (await renderToString(app)).html,
+      (await renderToString(app, { nonce: "abc" })).html,
+    ];
+    const split = (html: string): [css: string, markup: HTMLElement] => {
+      const markup = document.createElement("div");
+      markup.innerHTML = html;
+      const sheet = markup.querySelector("style");
+      sheet?.remove();
+      return [sheet?.textContent ?? "", markup];
+    };
+    const [css, markup] = split(strict);
+    expect(markup.querySelector("[style]")).toBeNull();
+    const inRules = [...markup.querySelectorAll("*")].map((el) => {
+      const rule = `:is([data-kumiki-style="${el.getAttribute("data-kumiki-style")}"], #_#_#_) { `;
+      return css.includes(rule) ? css.split(rule)[1]?.split(" }")[0] : null;
+    });
+    const inAttributes = [...split(served)[1].querySelectorAll("*")].map((el) =>
+      el.getAttribute("style"),
+    );
+    expect(inRules).toEqual(inAttributes);
+    expect(inAttributes.filter(Boolean).length).toBeGreaterThan(6);
   });
 });

@@ -3,7 +3,8 @@ import { defineKumikiElement } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { bareApp, lifecycleReducer, mountApp } from "./helpers/app.ts";
 import { captureConsole } from "./helpers/console.ts";
-import { control, freshRoot, freshTag, ownSheet, type SlotElement } from "./helpers/dom.ts";
+import { control, freshRoot, freshTag, type SlotElement } from "./helpers/dom.ts";
+import { ownSheet, sheetNames } from "./helpers/sheets.ts";
 import { tick } from "./helpers/time.ts";
 
 const CAP = "telemetry.track";
@@ -136,8 +137,9 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     };
     const [first, last] = [opened(), opened()];
     first.app._setSlot("open", true);
-    expect(first.root?.getElementById("kumiki-surface")).toBeTruthy();
-    expect(last.root?.getElementById("kumiki-surface")).toBeNull();
+    const has = (root: ShadowRoot | null): boolean | null =>
+      root && sheetNames(root).includes("kumiki-surface");
+    expect([has(first.root), has(last.root)]).toEqual([true, false]);
   });
 
   it("disposes the mount on disconnect — timers stop", () => {
@@ -300,13 +302,22 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     expect(el.textContent ?? "").not.toContain("Count: 0");
   });
 
-  it("injects the runtime style nodes into the shadow root, not the document head", () => {
+  it("has its shadow root adopt the styles of the app, and adds no element for them", () => {
     const tag = freshTag();
     defineKumikiElement(tag, makeApp(), { shadow: true });
     const el = document.createElement(tag);
     host.appendChild(el);
-    // Motion styles always inject: they carry the prefers-reduced-motion guard.
-    expect(el.shadowRoot?.getElementById("kumiki-animations")).toBeTruthy();
+    expect(sheetNames(el.shadowRoot as ShadowRoot)).toContain("kumiki-base");
+    expect(el.shadowRoot?.querySelector("style")).toBeNull();
+  });
+
+  it("has the document adopt the styles of the app with `adoptStyles`", () => {
+    const tag = freshTag();
+    defineKumikiElement(tag, makeApp(), { adoptStyles: true });
+    const before = document.querySelectorAll("style").length;
+    host.appendChild(document.createElement(tag));
+    expect(document.querySelectorAll("style")).toHaveLength(before);
+    expect(sheetNames(document)).toContain("kumiki-base");
   });
 
   it("scopes theme background to the shadow container, leaving document.body untouched", () => {
@@ -324,7 +335,7 @@ describe("defineKumikiElement (outbound web-component seam)", () => {
     host.appendChild(el);
     const container = control(el.shadowRoot as ShadowRoot, "div");
     expect(container.style.background).toBe("#101010");
-    expect(ownSheet(container, "theme")?.textContent).toContain("#222222");
+    expect(ownSheet(container, "theme")).toContain("#222222");
     expect(document.body.style.background).toBe(bodyBefore);
   });
 

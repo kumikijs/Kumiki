@@ -60,6 +60,7 @@ export default defineConfig([
       breakpoints: "src/breakpoints.ts",
       "state-styles": "src/state-styles.ts",
       "style-rules": "src/style-rules.ts",
+      "style-elements": "src/style-elements.ts",
       "page-events": "src/page-events.ts",
       "tile-events": "src/tile-events.ts",
       "route-events": "src/route-events.ts",

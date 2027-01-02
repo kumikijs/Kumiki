@@ -1,4 +1,4 @@
-import { bandRules, mapDecls, tileStyle } from "../breakpoints.ts";
+import { bandRules, mapDecls, STYLED_BY, styledBy, tileStyle } from "../breakpoints.ts";
 import {
   isPlaced,
   PLACED,
@@ -117,23 +117,52 @@ const written = (decls: StyleDecl[]): string =>
     .map(([name, value]) => `${name}: ${value}`)
     .join("; ");
 
-/** What the tiles being rendered whose style is not one at every width have rules for, by their names. */
+/** What the elements being rendered have rules for, by their names. */
 let held: Map<string, string> | undefined;
 let rules = "";
+let refusesAttributes = false;
 
 /**
- * What `render` answers, and the rules that its tiles are styled by. Outside of it there is nowhere
- * for a rule, so a tile is styled as it is below every breakpoint.
+ * What `render` answers, and the rules that its tiles are styled by: with `inRules`, all of their
+ * style, for a page that refuses a `style` attribute. Outside of it there is nowhere for a rule, so
+ * a tile is styled as it is below every breakpoint.
  */
-export function collectingRules<T>(render: () => T): { result: T; rules: string } {
+export function collectingRules<T>(
+  render: () => T,
+  inRules: boolean,
+): { result: T; rules: string } {
   held = new Map();
   rules = "";
+  refusesAttributes = inRules;
   try {
     return { result: render(), rules };
   } finally {
     held = undefined;
+    refusesAttributes = false;
   }
 }
+
+/** The attribute of an element that `rulesOf` its name style, for each element of the same `key`. */
+function byRules(
+  key: string,
+  rulesOf: (name: string) => string,
+  known: Map<string, string>,
+): Record<string, string> {
+  const name = ruleName(key, known);
+  if (!known.has(name)) {
+    known.set(name, key);
+    rules += rulesOf(name);
+  }
+  return { [STYLED_BY]: name };
+}
+
+/** The rule that has the elements marked with `name` look as the attribute `style` would. */
+const ownRule = (name: string, style: string): string =>
+  style && `${styledBy(name)} { ${style} }\n`;
+
+/** The attribute by which an element has `style`. */
+export const ownStyle = (style: string): Record<string, string> =>
+  held && refusesAttributes ? byRules(style, (name) => ownRule(name, style), held) : { style };
 
 /** What a closed surface is hidden by, whichever `display` the program gives it. */
 const CLOSED: StyleDecl[] = [["display", "none"]];
@@ -155,19 +184,19 @@ export function styleAttrs(node: TileNode): Record<string, string | undefined> {
     };
   }
   const { own, bands } = tileStyle(props, kind);
-  const style = written([...drawn, ...own, ...last]) || undefined;
-  if (bands.length === 0) return { ...placed, style };
+  const style = written([...drawn, ...own, ...last]);
+  if (bands.length === 0) return { ...placed, ...(style && ownStyle(style)) };
   const ready = mapDecls(bands, (decl) => {
     const [property, value] = decl;
     if (!isWritable(decl)) return [];
     const wins = drawn.some(([name]) => property === name || property.startsWith(`${name}-`));
     return [[property, wins ? `${value} !important` : value]];
   });
-  const key = JSON.stringify(ready);
-  const name = ruleName(key, held);
-  if (!held.has(name)) {
-    held.set(name, key);
-    rules += bandRules(ready, name);
-  }
-  return { ...placed, style, "data-kumiki-style": name };
+  const [inRule, inAttribute] = refusesAttributes ? [style, ""] : ["", style];
+  const named = byRules(
+    JSON.stringify([inRule, ready]),
+    (name) => ownRule(name, inRule) + bandRules(ready, name),
+    held,
+  );
+  return { ...placed, style: inAttribute || undefined, ...named };
 }

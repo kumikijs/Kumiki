@@ -519,7 +519,11 @@ app A caps=[] routes={"/" -> App} init=[]
     expect(r.js).toContain(
       'export { defineKumikiElement, hydrate, mount } from "./runtime/embed.js";',
     );
-    expect(r.runtimeModules).toEqual([...modular(LABEL).runtimeModules, "embed"]);
+    // Only a page that has sheets of its own needs the app's ahead of them.
+    expect(new Set(r.runtimeModules)).toEqual(
+      new Set([...modular(LABEL).runtimeModules, "style-elements", "embed"]),
+    );
+    expect(modular(LABEL).runtimeModules).not.toContain("style-elements");
   });
 
   it("rejects bundle: true combined with runtimeModulesDir", () => {

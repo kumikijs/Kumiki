@@ -10,7 +10,7 @@ import type { reportRejectedBatch } from "./refinement.ts";
 import type { RenderPanic } from "./rendering.ts";
 import type { RefusedWrite, SlotMeta } from "./slot-write.ts";
 import type { ResponsivePick, StyleDecl } from "./style.ts";
-import type { AppStyles } from "./style-root.ts";
+import type { AppStyles, SheetsImpl } from "./style-root.ts";
 import type { TileElementMap } from "./tile-ctx.ts";
 
 export type SsrSnapshot = Record<string, unknown>;
@@ -747,6 +747,11 @@ export type CoreParts = {
   /** Used once the app declares a theme. */
   theming: ThemingImpl;
   /**
+   * Used once a page that is not the app's own may show it: has its styles in `<style>` elements. A
+   * mount without it has them in sheets that the document adopts.
+   */
+  styleElements: SheetsImpl;
+  /**
    * Used once the app has a `meta` or a `page` says something of itself: `showMeta`, `titlePages`
    * once a `page` has a `title`, and `describePages` once one says more.
    */
@@ -828,6 +833,11 @@ export type MountOptions = Partial<CoreParts> & {
   styleHost?: HTMLElement;
   /** The nonce the page's Content-Security-Policy has for the `<style>`s the runtime writes. */
   nonce?: string;
+  /**
+   * Whether the styles of the app are in sheets that the document adopts, in place of `<style>`s. No
+   * Content-Security-Policy refuses those, and they come after every sheet of the page.
+   */
+  adoptStyles?: boolean;
   router?: "history" | "memory";
   /** Initial path for the memory router (default `"/"`). Ignored in history mode. */
   initialPath?: string;

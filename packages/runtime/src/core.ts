@@ -118,8 +118,10 @@ export {
 export {
   type AppStyles,
   drawnBy,
-  ensureStyleNode,
+  ensureSheet,
+  type SheetsImpl,
   stylesOf,
+  type Tree,
   writeSheet,
 } from "./core/style-root.ts";
 export { currentTheme, mapWeight, tokenRef } from "./core/theme.ts";

@@ -2,8 +2,8 @@ import type { BindReader, PathSegment, TileNode, TilePatchers, TileRenderers } f
 import {
   asDefaults,
   currentTheme,
+  ensureSheet,
   ensureSpinnerStyles,
-  ensureStyleNode,
   failedRefinement,
   getRenderingApp,
   getRenderingView,
@@ -97,7 +97,7 @@ export const STATUS_CSS: string = asDefaults(`
 /** A region that comes with its text is not read by every screen reader, so the text goes to another. */
 const noteToasts = (): void => getRenderingApp()?._noteToasts?.();
 
-const ensureStatusStyles = (): void => ensureStyleNode("kumiki-status", STATUS_CSS);
+const ensureStatusStyles = (): void => ensureSheet("kumiki-status", STATUS_CSS);
 
 export const statusTiles: TileRenderers = {
   spinner(node) {

@@ -21,6 +21,7 @@ import { routeEvents } from "./route-events.ts";
 import { createNavigation, routing } from "./router.ts";
 import { keepEntries } from "./served-controls.ts";
 import { applyStateStyles } from "./state-styles.ts";
+import { styleElements } from "./style-elements.ts";
 import { trackTileEvents } from "./tile-events.ts";
 import { collectionPatchers, collectionTiles } from "./tiles-collection.ts";
 import { inputPatchers, inputTiles } from "./tiles-input.ts";
@@ -39,6 +40,7 @@ export const coreParts: CoreParts = {
   breakpointStyles,
   applyStateStyles,
   theming,
+  styleElements,
   pageHead: describePages,
   reportRejectedBatch,
   reconcileKeyed,

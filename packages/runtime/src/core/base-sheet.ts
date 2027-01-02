@@ -1,4 +1,4 @@
-import { type AppStyles, ensureStyleNode } from "./style-root.ts";
+import { type AppStyles, ensureSheet } from "./style-root.ts";
 
 /**
  * In the cascade layer that comes before every other one, so that any rule of the page wins over
@@ -71,12 +71,12 @@ export function ensureBaseSheet(styles: AppStyles, target: Element, served: bool
   const takePage = (): void => {
     const id = "kumiki-page";
     if (!styles.hasPage || !styles.trees.has(document)) return;
-    if (document.getElementById(id) || fillsPage(target, served)) {
-      ensureStyleNode(id, pageCss(), styles, true);
+    if (styles.kept.has(document, id) || fillsPage(target, served)) {
+      ensureSheet(id, pageCss(), styles, true);
     }
   };
   // Until the page is read to its end, what it shows beside the app may be still to come.
   if (document.readyState !== "loading") takePage();
   else document.addEventListener("DOMContentLoaded", takePage, { once: true });
-  ensureStyleNode("kumiki-base", BASE_CSS, styles, true);
+  ensureSheet("kumiki-base", BASE_CSS, styles, true);
 }

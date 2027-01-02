@@ -29,7 +29,7 @@ describe("an app compiled with `runtimeParts`", () => {
   it("imports what it uses, and nothing more, from two entry points of the runtime", () => {
     expect(importsOf(compileOrFail(STILL, IN_PARTS))).toEqual({
       "@kumikijs/runtime/parts":
-        "{ mountCore, layoutTiles, layoutPatchers, textTile, textPatcher }",
+        "{ mountCore, styleElements, layoutTiles, layoutPatchers, textTile, textPatcher }",
       "@kumikijs/runtime/stdlib": "* as _s",
     });
   });
@@ -82,11 +82,9 @@ app A caps=[nav.push] routes={"/" -> Home, "/about" -> About, "/404" -> Home} in
 tile App = form(button(text="Send"), error(field=qty))`),
       ["keepFocus", "reportRejectedBatch", "startFields"],
     ],
-  ])("carries, beside its tiles and the core, %s", async (_what, src, parts) => {
-    const runtime = await runtimeOf(src);
-    expect(typeof runtime.mountCore).toBe("function");
-    const { mountCore: _, tiles: _tiles, tilePatchers: _patchers, ...rest } = runtime;
-    expect(Object.keys(rest).sort()).toEqual(parts);
+  ])("carries, beside its tiles, its styles and the core, %s", async (_what, src, parts) => {
+    const always = ["mountCore", "styleElements", "tilePatchers", "tiles"];
+    expect(Object.keys(await runtimeOf(src)).sort()).toEqual([...always, ...parts].sort());
   });
 
   it("gives every instance `createApp` makes the same runtime", async () => {

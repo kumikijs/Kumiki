@@ -75,6 +75,7 @@ const VIEW_REFUSED = [
   "styleRoot",
   "styleHost",
   "nonce",
+  "adoptStyles",
 ] as const;
 
 const VIEW_IGNORED = [

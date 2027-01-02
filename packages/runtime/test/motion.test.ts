@@ -1,7 +1,8 @@
 import { mount } from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { bareApp } from "./helpers/app.ts";
-import { freshRoot, ownSheet } from "./helpers/dom.ts";
+import { freshRoot } from "./helpers/dom.ts";
+import { ownSheet } from "./helpers/sheets.ts";
 
 const motionApp = bareApp({
   motions: {
@@ -39,7 +40,7 @@ describe("motion layer", () => {
 
   it("injects scoped @keyframes + classes from App.motions and tags the tiles", () => {
     mount(motionApp, root);
-    const css = ownSheet(root, "motions")?.textContent;
+    const css = ownSheet(root, "motions");
     const frames = (name: string): string => `kumiki-motion-${name}-${root.dataset.kumikiRoot}`;
     for (const rule of [
       `@keyframes ${frames("Spin")}`,

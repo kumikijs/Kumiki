@@ -2,7 +2,7 @@ import {
   asDefaults,
   type ChildSeats,
   type EventHandler,
-  ensureStyleNode,
+  ensureSheet,
   POINTER_EVENTS,
   pageState,
   seatChildren,
@@ -177,7 +177,7 @@ export const overlayTiles: TileRenderers = {
   drawer: renderSurface,
   popover: renderSurface,
   tooltip(node, ctx) {
-    ensureStyleNode("kumiki-tooltips", TOOLTIP_CSS);
+    ensureSheet("kumiki-tooltips", TOOLTIP_CSS);
     const span = document.createElement("span");
     span.dataset.kumikiTile = "tooltip";
     drawTip(span, node);
@@ -246,7 +246,7 @@ function hideOnEscape(el: HTMLElement): void {
 type SurfaceNode = TileNode & { kind: "modal" | "drawer" | "popover" };
 
 function renderSurface(node: SurfaceNode, ctx: TileCtx): HTMLElement {
-  ensureStyleNode("kumiki-surface", SURFACE_CSS);
+  ensureSheet("kumiki-surface", SURFACE_CSS);
   const el = document.createElement(node.kind === "popover" ? "div" : "dialog");
   el.dataset.kumikiTile = node.kind;
   el.dataset.kumikiSurface = node.kind;

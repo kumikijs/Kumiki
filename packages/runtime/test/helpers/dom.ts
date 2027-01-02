@@ -44,12 +44,3 @@ export function tickBox(input: HTMLInputElement): void {
   input.checked = true;
   fire(input, "change");
 }
-
-/** The style node `kind` of the app that is mounted in `target`, for its rules alone. */
-export function ownSheet(
-  target: HTMLElement,
-  kind: "theme" | "motions" | "states",
-): HTMLStyleElement | null {
-  const under = target.getRootNode() as Document | ShadowRoot;
-  return under.querySelector<HTMLStyleElement>(`#kumiki-${kind}-${target.dataset.kumikiRoot}`);
-}

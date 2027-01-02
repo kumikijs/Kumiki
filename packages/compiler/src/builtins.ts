@@ -261,6 +261,7 @@ export const CORE_PARTS = {
   motion: "motion",
   breakpointStyles: "breakpoints",
   applyStateStyles: "state-styles",
+  styleElements: "style-elements",
   listenPageEvents: "page-events",
   trackTileEvents: "tile-events",
   routeEvents: "route-events",
