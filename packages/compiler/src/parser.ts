@@ -1,4 +1,5 @@
 import type { Program, Token } from "./ast.ts";
+import { mistakeAt } from "./mistakes.ts";
 import { Parser } from "./parser/definitions.ts";
 import { ParseError } from "./parser/token-stream.ts";
 import { valueNames } from "./symbols.ts";
@@ -11,9 +12,19 @@ export function parse(tokens: Token[]): Program {
   try {
     return readProgram(tokens);
   } catch (e) {
-    if (e instanceof ParseError) e.message += unclosedStringHint(tokens, e.pos);
-    throw e;
+    throw e instanceof ParseError ? described(e, tokens) : e;
   }
+}
+
+/**
+ * `e` with the mistake behind it named. A string that lacks its quote makes words of other strings,
+ * so where one may, nothing is read into the tokens.
+ */
+function described(e: ParseError, tokens: readonly Token[]): ParseError {
+  const hint = unclosedStringHint(tokens, e.pos);
+  if (hint !== "") return new ParseError(e.reason + hint, e.pos);
+  const mistake = mistakeAt(tokens, e.pos, e.expected);
+  return mistake === undefined ? e : new ParseError(mistake.said, mistake.pos);
 }
 
 /**

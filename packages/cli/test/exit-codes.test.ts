@@ -3,7 +3,15 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runCli, SPAWN, spawns } from "./helpers/cli.ts";
 import { seed, tempDir } from "./helpers/files.ts";
-import { CLEAN, FIXABLE, lockedByA, UNPARSABLE, WARN_ONLY, write } from "./helpers/sources.ts";
+import {
+  CLEAN,
+  FIXABLE,
+  lockedByA,
+  UNPARSABLE,
+  UNPARSABLE_MESSAGE,
+  WARN_ONLY,
+  write,
+} from "./helpers/sources.ts";
 
 describe("kumiki check", () => {
   it("names the severity of each diagnostic it prints, and exits 1 for the error", SPAWN, () => {
@@ -21,7 +29,7 @@ describe("kumiki check", () => {
   it("prints what does not parse as a diagnostic, and exits 1", SPAWN, () => {
     const { stdout, stderr, code } = runCli(["check", write("broken.kumiki", UNPARSABLE)]);
     expect(stderr).toBe(
-      "error E0000 parse-error at 2:1: Parse error at 2:1: Expected a definition keyword\n" +
+      `error E0000 parse-error at 2:1: ${UNPARSABLE_MESSAGE}\n` +
         "What a code means, and how to fix it: kumiki explain E0000\n",
     );
     expect(stdout).toBe("");

@@ -1,6 +1,8 @@
 import type { Pos, Token } from "./ast.ts";
 import { isDigit, isHexDigit, isIdentCont, isIdentStart, opensComment } from "./characters.ts";
-import { FILE_MARK, placeOf } from "./program-files.ts";
+import { COMMENT_FORM } from "./mistakes.ts";
+import { FILE_MARK } from "./program-files.ts";
+import { SourceError } from "./source-error.ts";
 import { noteUnclosedStrings, unclosedStringHint } from "./unclosed-string.ts";
 
 const KEYWORDS = new Set([
@@ -67,12 +69,9 @@ const SINGLE_CHAR_OPS = new Set([
 
 const MAX_IDENT_LEN = 32;
 
-export class LexError extends Error {
-  pos: Pos;
-
-  constructor(message: string, pos: Pos) {
-    super(`Lex error at ${placeOf(pos)}: ${message}`);
-    this.pos = pos;
+export class LexError extends SourceError {
+  constructor(reason: string, pos: Pos) {
+    super("Lex", reason, pos);
   }
 }
 
@@ -82,11 +81,31 @@ export function lex(source: string): Token[] {
     readTokens(source, tokens);
   } catch (e) {
     noteUnclosedStrings(source, tokens, true);
-    if (e instanceof LexError) e.message += unclosedStringHint(tokens, e.pos);
-    throw e;
+    throw e instanceof LexError
+      ? new LexError(e.reason + unclosedStringHint(tokens, e.pos), e.pos)
+      : e;
   }
   noteUnclosedStrings(source, tokens, false);
   return tokens;
+}
+
+/** What is written here for a character another language has. */
+function foreignCharacter(
+  source: string,
+  at: number,
+  before: readonly Token[],
+): string | undefined {
+  const c = source[at];
+  if (c === "'") return 'A text is written between `"`';
+  if (c === "`") return 'A text is written between `"`, and joined with `+`: `"Hi, " + name`';
+  if (c !== "?") return undefined;
+  if (source[at + 1] === "?") return "There is no `??`: write `.get-or(…)`";
+  if (source[at + 1] === ".") return "There is no `?.`: write `.map(…)`, or a `match`";
+  const last = before.at(-1);
+  const attached = last?.kind === "ident" && isIdentCont(source[at - 1] ?? "");
+  return attached
+    ? `A value that may be absent is an \`Option\`, \`Some(x)\` or \`None\`, of the type \`Option(${/^[A-Z]/.test(last.value) ? last.value : "Text"})\``
+    : "There is no `? :`: write `if … then … else …`";
 }
 
 function readTokens(source: string, tokens: Token[]): void {
@@ -158,6 +177,10 @@ function readTokens(source: string, tokens: Token[]): void {
     }
 
     const startPos = pos();
+
+    if (c === "/" && (source[i + 1] === "/" || source[i + 1] === "*")) {
+      throw new LexError(COMMENT_FORM, startPos);
+    }
 
     if (c === '"') {
       let value = "";
@@ -273,7 +296,10 @@ function readTokens(source: string, tokens: Token[]): void {
       continue;
     }
 
-    throw new LexError(`Unexpected character "${c}"`, startPos);
+    throw new LexError(
+      foreignCharacter(source, i, tokens) ?? `Unexpected character "${c}"`,
+      startPos,
+    );
   }
 
   tokens.push({ kind: "eof", pos: pos() });

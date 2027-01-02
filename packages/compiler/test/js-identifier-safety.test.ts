@@ -241,7 +241,9 @@ describe("runtime-managed slot names", () => {
   });
 
   it("leaves the keyword-shaped reserved names to the lexer", () => {
-    expect(() => parse(lex(`slot now : Text = "x"`))).toThrow(/Expected ident, got kw\(now\)/);
+    expect(() => parse(lex(`slot now : Text = "x"`))).toThrow(
+      /Expected a name, got `now`, a reserved word/,
+    );
   });
 });
 

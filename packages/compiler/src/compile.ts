@@ -1,7 +1,8 @@
-import type { Pos, Program } from "./ast.ts";
+import type { Program } from "./ast.ts";
 import { type CodegenOptions, codegen, RUNTIME_HELPERS } from "./codegen.ts";
 import { LexError, lex } from "./lexer.ts";
 import { ParseError, parse } from "./parser.ts";
+import { SourceError } from "./source-error.ts";
 import { check, type KumikiError, severityOf } from "./typecheck.ts";
 
 export type CompileOk = {
@@ -24,13 +25,9 @@ export type CompileResult = CompileOk | CompileFail;
  * reports the checker's. A thrown value with no position lands at 0:0.
  */
 export function parseFailure(e: unknown): KumikiError {
-  const pos = (e as { pos?: Pos } | null)?.pos;
-  return {
-    code: "E0000",
-    kind: "parse-error",
-    message: e instanceof Error ? e.message : String(e),
-    pos: pos ?? { line: 0, col: 0 },
-  };
+  const head = { code: "E0000", kind: "parse-error" };
+  if (e instanceof SourceError) return { ...head, message: e.reason, pos: e.pos };
+  return { ...head, message: e instanceof Error ? e.message : String(e), pos: { line: 0, col: 0 } };
 }
 
 export type ExtendedCodegenOptions = CodegenOptions & {

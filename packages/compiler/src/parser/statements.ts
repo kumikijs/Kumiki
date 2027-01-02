@@ -1,5 +1,6 @@
 import type { EventPattern, Expr, Lvalue, NamedRef, Pos, Statement, Token } from "../ast.ts";
 import { HEAD_EVENTS, isOneOf, ROUTE_EVENTS, TILE_EVENTS, UI_EVENTS } from "../event-names.ts";
+import { opensDefinition } from "../mistakes.ts";
 import { ExpressionParser } from "./expressions.ts";
 import { ParseError } from "./token-stream.ts";
 
@@ -119,9 +120,10 @@ export class StatementParser extends ExpressionParser {
           pos: t.pos,
         };
       }
-      throw new ParseError(`Unsupported event pattern "${name}.${sub}"`, t.pos);
+      const form = isOneOf(UI_EVENTS, sub) ? `: write \`ui.${sub}(${name})\`` : "";
+      throw new ParseError(`There is no event "${name}.${sub}"${form}`, t.pos);
     }
-    throw new ParseError("Expected event pattern", t.pos);
+    this.refuse("an event, as in `ui.click(Btn)`");
   }
 
   /**
@@ -199,6 +201,26 @@ export class StatementParser extends ExpressionParser {
     }
     const tok = this.eat("ident");
     return { name: tok.value, pos: tok.pos };
+  }
+
+  /**
+   * The statements from here to the end of the body they are in. A `;` may follow the last one, as
+   * a `,` may the last item of a list.
+   */
+  protected parseStatements(): Statement[] {
+    const out: Statement[] = [this.parseStatement()];
+    while (this.matchOp(";") || this.statementLookahead()) {
+      if (this.matchOp(";")) this.next();
+      if (this.endsBody()) break;
+      out.push(this.parseStatement());
+    }
+    return out;
+  }
+
+  /** Whether the body being read ends here: what comes is its enclosing statement's, or no statement's. */
+  protected endsBody(): boolean {
+    const ends = ["}", "|"].some((op) => this.matchOp(op)) || this.matchKw("else");
+    return ends || this.matchT("eof") || opensDefinition(this.tokens, this.i);
   }
 
   protected parseStatement(): Statement {
@@ -285,34 +307,18 @@ export class StatementParser extends ExpressionParser {
 
   private parseBlock(): Statement[] {
     this.eat("op", "{");
-    const out: Statement[] = [];
-    if (!this.matchOp("}")) {
-      out.push(this.parseStatement());
-      while (this.matchOp(";") || this.statementLookahead()) {
-        if (this.matchOp(";")) this.next();
-        if (this.matchOp("}")) break;
-        out.push(this.parseStatement());
-      }
-    }
+    const out = this.matchOp("}") ? [] : this.parseStatements();
     this.eat("op", "}");
     return out;
   }
 
   protected parseStatementBody(): Statement[] {
-    if (this.matchOp("{")) return this.parseBlock();
-    const out: Statement[] = [this.parseStatement()];
-    while (this.matchOp(";") || this.statementLookahead()) {
-      if (this.matchOp(";")) this.next();
-      // Stop at branch terminators that belong to the enclosing if / match / block.
-      if (this.matchKw("else") || this.matchOp("}") || this.matchOp("|")) break;
-      out.push(this.parseStatement());
-    }
-    return out;
+    return this.matchOp("{") ? this.parseBlock() : this.parseStatements();
   }
 
   protected parseLvalue(): Lvalue {
     const chain = this.startChain();
-    const tok = this.eat("ident");
+    const tok = this.eatNameOf("a statement");
     let lv: Lvalue = { kind: "LSlot", name: tok.value, pos: tok.pos };
     while (true) {
       if (this.matchOp(".")) {

@@ -14,7 +14,6 @@ import {
   type ReducerDef,
   type RetryExpr,
   type SlotDef,
-  type Statement,
   type TestDef,
   type ThemeDef,
   type ThemeLeaf,
@@ -24,8 +23,24 @@ import {
   type TypeDef,
   type TypeExpr,
 } from "../ast.ts";
+import { listing } from "../listing.ts";
+import { noDefinition } from "../mistakes.ts";
 import { AppParser } from "./app.ts";
 import { ParseError } from "./token-stream.ts";
+
+const EFFECT_FORM = 'cap=http.get in=Unit out=Result(Text, HttpError) map-request={url: "/…"}';
+
+/** What a request has, and an effect written like one in another language has beside its `cap`. */
+const REQUEST_FIELDS = new Set([
+  "url",
+  "method",
+  "headers",
+  "query",
+  "body",
+  "decode",
+  "key",
+  "value",
+]);
 
 /** What reading a `theme` or `motion` body collects beside the record itself. */
 type ThemeRecordReading = { duplicates: DuplicateName[]; leaves: ThemeLeaf[] };
@@ -137,8 +152,7 @@ export class Parser extends AppParser {
 
   private parseDef(): Def {
     const t = this.peek();
-    if (t.kind !== "kw") throw new ParseError("Expected a definition keyword", t.pos);
-    switch (t.value) {
+    switch (t.kind === "kw" ? t.value : undefined) {
       case "type":
         return this.parseType();
       case "slot":
@@ -156,7 +170,7 @@ export class Parser extends AppParser {
       case "test":
         return this.parseTest();
       default:
-        throw new ParseError(`Unsupported definition keyword "${t.value}"`, t.pos);
+        throw new ParseError(noDefinition(this.tokens, t), t.pos);
     }
   }
 
@@ -206,14 +220,15 @@ export class Parser extends AppParser {
     this.eat("kw", "on");
     this.eat("op", "=");
     const on = this.parseEventPattern();
-    this.eat("kw", "do");
+    const does = this.eat("kw", "do");
     this.eat("op", "=");
-    const stmts: Statement[] = [this.parseStatement()];
-    while (this.matchOp(";") || this.statementLookahead()) {
-      if (this.matchOp(";")) this.next();
-      stmts.push(this.parseStatement());
+    if (this.endsBody()) {
+      throw new ParseError(
+        "`do=` has no statement after it: write `()` for a reducer that does nothing",
+        does.pos,
+      );
     }
-    return { kind: "ReducerDef", name, on, do: stmts, pos: start.pos };
+    return { kind: "ReducerDef", name, on, do: this.parseStatements(), pos: start.pos };
   }
 
   private parseTile(): TileDef {
@@ -270,8 +285,10 @@ export class Parser extends AppParser {
         subRoutes = this.parseRouteMap();
         continue;
       }
-      const t = this.peek();
-      throw new ParseError(`Unexpected token in tile definition`, t.pos);
+      throw new ParseError(
+        `The body of a tile follows \`=\`, after its clauses: \`tile ${name} = …\``,
+        this.peek().pos,
+      );
     }
     this.eat("op", "=");
     const enclosing = this.measure();
@@ -362,8 +379,15 @@ export class Parser extends AppParser {
       }
     }
 
+    this.refuseEffectField(name);
     if (!cap || !inType || !outType) {
-      throw new ParseError(`effect requires cap, in, out`, start.pos);
+      const lacks = Object.entries({ cap, in: inType, out: outType }).flatMap(([clause, value]) =>
+        value ? [] : [`\`${clause}\``],
+      );
+      throw new ParseError(
+        `The effect "${name}" has no ${listing(lacks, "or")}: \`effect ${name} ${EFFECT_FORM}\``,
+        start.pos,
+      );
     }
     const def: EffectDef = {
       kind: "EffectDef",
@@ -379,6 +403,16 @@ export class Parser extends AppParser {
     if (mapRequest) def.mapRequest = mapRequest;
     if (duplicateClauses.length > 0) def.duplicateClauses = duplicateClauses;
     return def;
+  }
+
+  /** Refuses a clause no effect has, which would otherwise be read as the next definition. */
+  private refuseEffectField(name: string): void {
+    const t = this.peek();
+    if (t.kind !== "ident" || !this.matchTAt(1, "op", "=")) return;
+    const where = REQUEST_FIELDS.has(t.value)
+      ? `is a field of the request: \`map-request={${t.value}: …}\``
+      : `is no clause of an effect: \`effect ${name} ${EFFECT_FORM}\``;
+    throw new ParseError(`\`${t.value}\` ${where}`, t.pos);
   }
 
   private isEffectField(): boolean {

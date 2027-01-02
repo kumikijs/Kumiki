@@ -1050,11 +1050,11 @@ describe("planFixesExplained: skip-reason classification", () => {
 
   it("self-match does not eclipse a close alternative candidate", () => {
     const { patches } = planFixesExplained(
-      storeOf('tile App = heading("hi")\ntile Apps = label("hi")\n'),
-      [{ ...synth("E0211", 'selects undefined tile "App"'), pos: { line: 1, col: 6 } }],
+      storeOf("reducer go on=app.start do= ()\nreducer goo on=app.start do= ()\n"),
+      [{ ...synth("E0102", 'Reference to undefined reducer "go"'), pos: { line: 1, col: 9 } }],
     );
     expect(patches).toHaveLength(1);
-    expect(patches[0]?.description).toContain('replace "App" with "Apps"');
+    expect(patches[0]?.description).toContain('replace "go" with "goo"');
   });
 
   describe("close-names-tied: two names equally close, so nothing is written", () => {
@@ -1088,12 +1088,6 @@ describe("planFixesExplained: skip-reason classification", () => {
         ],
         message: 'Reference to undefined motion "fade"',
         tied: ["fadeA", "fadeB"],
-      },
-      {
-        code: "E0211",
-        defs: (a, b) => [`tile ${a} = heading("a")`, `tile ${b} = heading("b")`],
-        message: 'Reducer "bump" selects undefined tile "Card"',
-        tied: ["CardA", "CardB"],
       },
       {
         code: "E0106",
@@ -1160,6 +1154,12 @@ describe("planFixesExplained: skip-reason classification", () => {
     it.each([
       ["E0105", "Pane", (n: string) => `tile ${n} = heading("a")`, 'column(text("a"), Pane)'],
       ["E0105", "Pane", (n: string) => `tile ${n} = heading("a")`, "column(Pane())"],
+      [
+        "E0211",
+        "Pane",
+        (n: string) => `tile ${n} = heading("a")`,
+        'text("a")\nreducer go on=ui.click(Pane) do= ()',
+      ],
       ["E0117", "Shape", (n: string) => `type ${n} = Int`, 'text("a")\nslot s : Shape = 1'],
       ["E0108", "nam", (n: string) => `type T${n} = {namA: Text, namB: Text}`, "text(user.nam)"],
       ["E0801", "toInt", () => "", "text(user.namA.toNumber().show)"],

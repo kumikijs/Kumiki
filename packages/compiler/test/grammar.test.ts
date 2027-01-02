@@ -209,7 +209,7 @@ ${APP}`,
   it("refuses a `-` in a retry count that is not a number's sign, at the `-`", () => {
     const line = `effect e cap=http.get in=Unit out=Result(Text, Text) retry=linear(-x, 100ms)`;
     expect(outcome(`${line}${APP}`)).toEqual([
-      `THROW Parse error at 1:${line.indexOf("-x") + 1}: Expected num, got op(-)`,
+      `THROW Parse error at 1:${line.indexOf("-x") + 1}: Expected a number, got \`-\``,
     ]);
   });
 
@@ -525,7 +525,9 @@ app T caps=[] routes={"/" -> App, "/404" -> App} init=[]`;
     const src = `slot size : Tuple(Int, Int) = (3, 4)
 tile Width = match size with
 app T caps=[] routes={"/" -> Width, "/404" -> Width} init=[]`;
-    expect(outcome(src)).toEqual(["THROW Parse error at 2:14: match requires at least one arm"]);
+    expect(outcome(src)).toEqual([
+      "THROW Parse error at 2:14: A `match` has an arm for each pattern, each after a `|`: `match … with | Some(x) -> … | None -> …`",
+    ]);
   });
 
   it("takes only key: value pairs in a props block, never a tile", () => {

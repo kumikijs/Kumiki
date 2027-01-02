@@ -11,7 +11,7 @@ function bothCases(entry: string, opts?: { input?: string; caps?: string }) {
   return {
     capitalised: diagnosticsOf(initCalling(written("Audit"), { name: "Audit", ...opts })),
     lowercase: diagnosticsOf(initCalling(written("audit"), { name: "audit", ...opts })).map(
-      (d) => ({ ...d, message: d.message.replaceAll('"audit"', '"Audit"') }),
+      (d) => ({ ...d, message: d.message.replaceAll('"audit', '"Audit') }),
     ),
   };
 }
@@ -44,7 +44,7 @@ describe("an app.init entry calls a capitalised effect as it calls a lowercase o
       {
         code: "E0104",
         kind: "init-not-effect-call",
-        message: "app.init entries must be effect calls",
+        message: 'app.init entries must be effect calls — write "Audit(…)"',
         line: 5,
         col: 68,
       },

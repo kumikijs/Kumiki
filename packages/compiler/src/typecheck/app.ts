@@ -1,16 +1,18 @@
 import { assignable, typeToString } from "../assignable.ts";
-import type { AppDef, Pos, ReducerDef, Statement, TypeExpr } from "../ast.ts";
+import type { AppDef, Expr, Pos, ReducerDef, Statement, TypeExpr } from "../ast.ts";
 import {
   type CapabilityLookup,
+  declaresNoInput,
   failsWithHttpError,
   type RegisteredCapabilities,
   registeredNames,
   STANDARD_CAPABILITIES,
 } from "../capabilities.ts";
+import { didYouMean } from "../other-names.ts";
 import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
 import { refType, TEXT_MAP } from "../stdlib-types.ts";
 import { MAX_TIMER_MS } from "../timer-limit.ts";
-import { checkAgainst, checkEmitTarget, type LiteralDomain } from "./against.ts";
+import { checkAgainst, checkEmitTarget, effectInput, type LiteralDomain } from "./against.ts";
 import { type Ctx, type KumikiError, pureScope, type SymbolTable } from "./context.ts";
 import { effectBindTypes } from "./effect.ts";
 import { checkEffectArgs, checkExpr, fits, pushMismatch } from "./expr.ts";
@@ -89,12 +91,7 @@ export function checkApp(
   };
   for (const e of app.init) {
     if (e.kind !== "Call") {
-      errors.push({
-        code: "E0104",
-        kind: "init-not-effect-call",
-        message: "app.init entries must be effect calls",
-        pos: e.pos,
-      });
+      errors.push(notAnEffectCall(e, sym));
       continue;
     }
     checkEmitTarget(e.callee, e.args, sym, errors, initCtx, e.pos);
@@ -112,6 +109,27 @@ export function checkApp(
   }
   checkAppHttp(app, sym, errors);
   checkAppTheme(app, sym, errors);
+}
+
+/** E0104 for an entry of `app.init` that calls no effect, or names one without its call. */
+function notAnEffectCall(entry: Expr, sym: SymbolTable): KumikiError {
+  const error = {
+    code: "E0104",
+    kind: "init-not-effect-call",
+    message: "app.init entries must be effect calls",
+    pos: entry.pos,
+  };
+  const bare = entry.kind === "Ref" || (entry.kind === "Variant" && entry.payload.length === 0);
+  const input = bare ? effectInput(entry.name, sym) : undefined;
+  if (!bare || input === undefined) return error;
+  const noInput = declaresNoInput(input.inType, sym);
+  const call = noInput ? `${entry.name}()` : `${entry.name}(…)`;
+  const meant = noInput ? { names: [call] } : { names: [], write: call };
+  return {
+    ...error,
+    message: error.message + didYouMean(meant),
+    ...(noInput ? { didYouMean: [call] } : {}),
+  };
 }
 
 function checkAppHttp(app: AppDef, sym: SymbolTable, errors: KumikiError[]): void {

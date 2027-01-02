@@ -93,7 +93,7 @@ describe("an error beside a string meant to span lines", () => {
     ["of code", '"slot x : Int = 0\nslot y : Int = 1\nslot z : Int = 2\ntile T = page()"'],
     ["of an escaped line break", '"first line\\nsecond line"'],
   ])("says nothing of a string %s", (_, string) => {
-    expect(refusal(wrong(string)).message).toBe("Unexpected token in expression");
+    expect(refusal(wrong(string)).message).toBe("Expected a value, got `=`");
   });
 
   it("says nothing of one in another file", () => {
@@ -103,7 +103,7 @@ describe("an error beside a string meant to span lines", () => {
     ]);
     expect(refusal(src)).toEqual({
       at: "b.kumiki:3:16",
-      message: "Unexpected token in expression",
+      message: "Expected a value, got `=`",
     });
   });
 });

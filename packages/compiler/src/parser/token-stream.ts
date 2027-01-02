@@ -1,15 +1,27 @@
 import { isIntLiteral, type Pos, type Token } from "../ast.ts";
-import { placeOf } from "../program-files.ts";
+import { shownToken } from "../mistakes.ts";
+import { SourceError } from "../source-error.ts";
 import { MAX_TIMER_MS } from "../timer-limit.ts";
 
-export class ParseError extends Error {
-  pos: Pos;
+export class ParseError extends SourceError {
+  /** The one symbol or word that can stand at `pos`, where there is one. */
+  readonly expected: string | undefined;
 
-  constructor(message: string, pos: Pos) {
-    super(`Parse error at ${placeOf(pos)}: ${message}`);
-    this.pos = pos;
+  constructor(reason: string, pos: Pos, expected?: string) {
+    super("Parse", reason, pos);
+    this.expected = expected;
   }
 }
+
+/** What a message calls a token that is required for its kind alone. */
+const TOKEN_KINDS: Readonly<Record<Token["kind"], string>> = {
+  ident: "a name",
+  kw: "a word",
+  num: "a number",
+  str: 'a text in `"`',
+  op: "a symbol",
+  eof: "the end of the file",
+};
 
 // The typechecker holds a tile tree to this bound too, once its user tiles are inlined (E0237).
 export const MAX_NESTING_DEPTH = 256;
@@ -183,12 +195,23 @@ export class TokenStream {
   protected eat<K extends Token["kind"]>(kind: K, value?: string): Extract<Token, { kind: K }> {
     const t = this.peek();
     if (t.kind !== kind || (value !== undefined && "value" in t && t.value !== value)) {
-      const got = t.kind === "eof" ? "eof" : `${t.kind}(${t.value})`;
-      const want = value !== undefined ? `${kind}(${value})` : kind;
-      throw new ParseError(`Expected ${want}, got ${got}`, t.pos);
+      this.refuse(value === undefined ? TOKEN_KINDS[kind] : `\`${value}\``, value);
     }
     this.next();
     return t as Extract<Token, { kind: K }>;
+  }
+
+  /** The name that stands for `what`, such as a tile or a type. */
+  protected eatNameOf(what: string): Extract<Token, { kind: "ident" }> {
+    if (!this.matchT("ident")) this.refuse(what);
+    return this.eat("ident");
+  }
+
+  /** Refuses the next token, where `want` is required: the token `expected`, if it is one. */
+  protected refuse(want: string, expected?: string): never {
+    const t = this.peek();
+    const reserved = t.kind === "kw" && expected === undefined ? ", a reserved word" : "";
+    throw new ParseError(`Expected ${want}, got ${shownToken(t)}${reserved}`, t.pos, expected);
   }
 
   /** Whether the program declares a `fn` or a tile called `name`, before this token or after it. */
@@ -211,7 +234,10 @@ export class TokenStream {
     while (!this.matchOp(close)) {
       this.rejectEmptyItem();
       readItem();
-      if (!this.matchOp(",")) break;
+      if (!this.matchOp(",")) {
+        if (!this.matchOp(close)) this.refuse(`\`,\` or \`${close}\``, close);
+        break;
+      }
       this.next();
     }
     this.eat("op", close);

@@ -4,7 +4,13 @@ import { buildFile } from "@kumikijs/cli";
 import { CapabilityManifestError } from "@kumikijs/compiler/node";
 import { describe, expect, it } from "vitest";
 import { seed } from "./helpers/files.ts";
-import { CLEAN, CUSTOM_CAP_SRC, FIXABLE, UNPARSABLE } from "./helpers/sources.ts";
+import {
+  CLEAN,
+  CUSTOM_CAP_SRC,
+  FIXABLE,
+  UNPARSABLE,
+  UNPARSABLE_MESSAGE,
+} from "./helpers/sources.ts";
 
 /** Where a build of `file` is told to write: a directory beside it, which is not there yet. */
 const outOf = (file: string): string => join(dirname(file), "out");
@@ -41,7 +47,7 @@ describe("buildFile", () => {
       {
         code: "E0000",
         kind: "parse-error",
-        message: "Lex error at 1:17: Unterminated string",
+        message: "Unterminated string",
         pos: { line: 1, col: 17 },
       },
     ],
@@ -51,7 +57,7 @@ describe("buildFile", () => {
       {
         code: "E0000",
         kind: "parse-error",
-        message: "Parse error at 2:1: Expected a definition keyword",
+        message: UNPARSABLE_MESSAGE,
         pos: { line: 2, col: 1 },
       },
     ],

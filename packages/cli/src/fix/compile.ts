@@ -249,6 +249,14 @@ const undefinedCallee = nameRepair({
   noSuggestion: "no-close-callee",
 });
 
+const undefinedEffect = nameRepair({
+  prefix: "e0104-",
+  quoted: 1,
+  pool: (store) => namesIn(store, "effect").concat([...BUILTIN_EFFECT_CAPS.keys()]),
+  declared: (store) => namesIn(store, "effect"),
+  noSuggestion: "no-close-effect",
+});
+
 const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
   ["E0102", declaredIn("reducer")], // undef-reducer
   [
@@ -258,16 +266,7 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
   ],
   ["E0105", undefinedTile], // undef-tile
   ["E0107", declaredIn("motion")], // undef-motion
-  [
-    "E0211", // undef-tile-in-selector
-    nameRepair({
-      prefix: "",
-      quoted: 1,
-      pick: (quoted) => quoted[quoted.length - 1]!,
-      pool: (store) => namesIn(store, "tile"),
-      noSuggestion: "no-close-name-suggestion",
-    }),
-  ],
+  ["E0211", suggestedName("no-close-name-suggestion")], // undef-tile-in-selector
   [
     "E0106",
     nameRepair({
@@ -287,13 +286,10 @@ const PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>([
   ["E0801", suggestedName("no-close-name-suggestion")], // undef-method
   [
     "E0104",
-    nameRepair({
-      prefix: "e0104-",
-      quoted: 1,
-      pool: (store) => namesIn(store, "effect").concat([...BUILTIN_EFFECT_CAPS.keys()]),
-      declared: (store) => namesIn(store, "effect"),
-      noSuggestion: "no-close-effect",
-    }),
+    (err, store) =>
+      (err.kind === "init-not-effect-call"
+        ? suggestedName("e0104-no-effect-call")
+        : undefinedEffect)(err, store),
   ],
   [
     "E0118",
@@ -724,10 +720,9 @@ export function gateComposed(
   try {
     parsed = parse(lex(after));
   } catch (e) {
-    const synthetic = parseFailure(e);
     return {
-      blocked: { reason: "parse-error", message: synthetic.message },
-      remaining: [...errors, synthetic],
+      blocked: { reason: "parse-error", message: messageOf(e) },
+      remaining: [...errors, parseFailure(e)],
     };
   }
   const diagnostics = check(parsed, { capabilities });

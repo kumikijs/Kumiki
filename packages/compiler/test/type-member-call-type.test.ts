@@ -187,7 +187,9 @@ slot t : Option(Tally) = Tally.parse("4")`),
     expect(
       diagnostics(`type Foo = ${body}\nslot o : Option(Int) = None
 reducer r on=ui.click(B) do= o := Foo.parse("1")`),
-    ).toEqual(['E0117 Reference to undefined type "Bar"']);
+    ).toEqual([
+      `E0117 Reference to undefined type "Bar" — a union of one variant is \`type Foo = | ${body}\``,
+    ]);
   });
 
   it("adds no E0802 to an alias that cycles", () => {

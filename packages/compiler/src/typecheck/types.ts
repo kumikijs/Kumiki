@@ -44,7 +44,7 @@ export function resolveType(
     case "TypeRef": {
       if (typeParams.has(t.name)) return;
       if (!isKnownTypeName(t.name, sym)) {
-        errors.push(undefinedType(t.name, t.pos, sym, typeParams));
+        errors.push(undefinedIn(t, sym, scope));
         return;
       }
       checkTypeArity(t.name, 0, t.pos, sym, errors);
@@ -60,7 +60,7 @@ export function resolveType(
           pos: t.pos,
         });
       } else if (!isKnownTypeName(t.name, sym)) {
-        errors.push(undefinedType(t.name, t.pos, sym, typeParams));
+        errors.push(undefinedIn(t, sym, scope));
       } else {
         checkTypeArity(t.name, t.args.length, t.pos, sym, errors);
         checkApplication(t, sym, typeParams, errors);
@@ -451,7 +451,24 @@ function checkTypeArity(
   });
 }
 
-type TypeScope = { readonly owner: string; readonly params: ReadonlySet<string> };
+type TypeScope = {
+  readonly owner: string;
+  readonly params: ReadonlySet<string>;
+  /** The whole type the owner is defined as. */
+  readonly body?: TypeExpr;
+};
+
+/** E0117 for `t`, which may be a union of one variant written without its `|`. */
+function undefinedIn(
+  t: TypeExpr & { kind: "TypeRef" | "TypeApp" },
+  sym: SymbolTable,
+  { owner, params, body }: TypeScope,
+): KumikiError {
+  const error = undefinedType(t.name, t.pos, sym, params);
+  if (t !== body || error.didYouMean !== undefined || !/^[A-Z]/.test(t.name)) return error;
+  const union = `\`type ${owner} = | ${typeToString(t)}\``;
+  return { ...error, message: `${error.message} — a union of one variant is ${union}` };
+}
 
 const EMPTY_SCOPE: TypeScope = { owner: "", params: new Set() };
 
@@ -462,7 +479,11 @@ const RESERVED_TYPE_MEANING: Readonly<Record<ReservedTypeReason, string>> = {
 };
 
 export function checkTypeDef(def: TypeDef, sym: SymbolTable, errors: KumikiError[]): void {
-  resolveType(def.body, sym, errors, { owner: def.name, params: new Set(def.params) });
+  resolveType(def.body, sym, errors, {
+    owner: def.name,
+    params: new Set(def.params),
+    body: def.body,
+  });
 }
 
 /**

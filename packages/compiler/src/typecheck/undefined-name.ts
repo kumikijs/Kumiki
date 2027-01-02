@@ -50,3 +50,31 @@ export function undefinedTile(
     ...(names.length > 0 ? { didYouMean: names } : {}),
   };
 }
+
+/** E0211 for the tile `event` names, which `id` may follow, of a reducer. */
+export function undefinedSelector(
+  reducer: string,
+  event: string,
+  selector: { readonly tile: string; readonly id?: string; readonly tilePos: Pos },
+  sym: SymbolTable,
+): KumikiError {
+  const { tile, id, tilePos } = selector;
+  const defined = [...sym.tiles.keys()];
+  const byId =
+    id === undefined
+      ? sym.elements.holders(tile).map((holder) => `${holder}#${tile}`)
+      : sym.elements.holders(id);
+  const meant = byId.length > 0 ? { names: byId } : meantBy(tile, "tile", defined);
+  const hint = BUILTIN_TILES.has(tile)
+    ? " — an event names a tile the program defines, and `#` with an `id` one element in it"
+    : "";
+  return {
+    code: "E0211",
+    kind: "undef-tile-in-selector",
+    message:
+      `Reducer "${reducer}" subscribes to ${event}(${tile}) but tile "${tile}" is not declared` +
+      (didYouMean(meant) || hint),
+    pos: tilePos,
+    ...(meant.names.length > 0 ? { didYouMean: meant.names } : {}),
+  };
+}

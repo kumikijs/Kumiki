@@ -244,7 +244,7 @@ describe("a call to an undefined tile", () => {
 describe("a capitalised name with a props block in a named argument that is not a handler", () => {
   it("is a parse error, as a value has no props block", () => {
     expect(() => parse(lex(program('box(text("x"), header=A {id: "y"})')))).toThrow(
-      "Expected op()), got op({)",
+      "Expected `,` or `)`, got `{`",
     );
   });
 });

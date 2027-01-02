@@ -1,5 +1,6 @@
 import { isOpaque, unknownType } from "../assignable.ts";
 import type { EventPattern, Pos, ReducerDef, TileExpr, TypeExpr, UiEventKind } from "../ast.ts";
+import { listing } from "../listing.ts";
 import { didYouMean, type Meant, meantBy } from "../other-names.ts";
 import { placeOf } from "../program-files.ts";
 import { liftForHandler } from "../ui-lifts.ts";
@@ -201,11 +202,7 @@ const meantField = (field: string, payload: UiPayload): Meant =>
 export function handsOver(field: string, on: EventPattern, payload: UiPayload): string {
   const hint = didYouMean(meantField(field, payload)) || ".";
   const names = payload.type.fields.map((f) => `"${f.name}"`);
-  const all =
-    names.length < 2
-      ? (names[0] ?? "no field")
-      : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-  return `${hint} \`${triggerText(on)}\` hands over ${all}`;
+  return `${hint} \`${triggerText(on)}\` hands over ${listing(names, "and") || "no field"}`;
 }
 
 /** Every field some element of the event hands over. */

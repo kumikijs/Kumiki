@@ -1,4 +1,5 @@
 import { levenshtein, nearestNames } from "@kumikijs/runtime/text-distance";
+import { listing } from "./listing.ts";
 
 /** How a name of another language is said here: by another name, or by an expression of this one. */
 type Said = readonly string[] | { readonly reads: string; readonly write: string };
@@ -90,7 +91,16 @@ const ROWS = {
     ["loader loading", ["spinner"]],
     ["outlet routerOutlet", ["route-outlet"]],
   ],
-  value: [["none nothing nil", ["None"]]],
+  value: [["none nothing nil undefined", ["None"]]],
+  predicate: [
+    ["minLength minLen lenMin lenGe", { reads: "len-gt", write: "len-gt(N - 1)" }],
+    ["maxLength maxLen lenMax lenLe", { reads: "len-lt", write: "len-lt(N + 1)" }],
+    ["length len", ["len-eq"]],
+    ["notEmpty required", ["nonempty"]],
+    ["min max range", ["between"]],
+    ["pattern matches match regexp", ["regex"]],
+    ["enum in", ["one-of"]],
+  ],
 } as const satisfies Record<string, readonly Row[]>;
 
 type NameKind = keyof typeof ROWS;
@@ -106,6 +116,7 @@ const SAID: Record<NameKind, ReadonlyMap<string, Said>> = {
   type: table(ROWS.type),
   tile: table(ROWS.tile),
   value: table(ROWS.value),
+  predicate: table(ROWS.predicate),
 };
 
 /** Names of other languages that mean one thing, and what is written for it here. */
@@ -194,6 +205,5 @@ export function didYouMean(
   if (write !== undefined) return `${join}write "${write}"`;
   if (names.length === 0 || names.length > 3) return "";
   const quoted = names.map((name) => `"${show(name)}"`);
-  const last = quoted.pop();
-  return `${join}did you mean ${quoted.length > 0 ? `${quoted.join(", ")} or ` : ""}${last}?`;
+  return `${join}did you mean ${listing(quoted, "or")}?`;
 }

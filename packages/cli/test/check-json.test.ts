@@ -75,7 +75,7 @@ ${APP_A}`;
       {
         code: "E0000",
         kind: "parse-error",
-        message: "Parse error at 2:1: Expected ident, got eof",
+        message: "Expected a type, got the end of the file",
         file: "app.kumiki",
         line: 2,
         col: 1,

@@ -3,7 +3,6 @@ import { isBuiltinCallee } from "../builtin-calls.ts";
 import { BUILTIN_TILES, parsesPositionalAsTile } from "../builtins.ts";
 import { HANDLER_NAMES } from "../ui-lifts.ts";
 import { StatementParser } from "./statements.ts";
-import { ParseError } from "./token-stream.ts";
 
 function isCapitalised(name: string): boolean {
   const first = name[0];
@@ -78,7 +77,7 @@ export class TileParser extends StatementParser {
   }
 
   protected parseTileCallNested(): TileExpr {
-    const nameTok = this.eat("ident");
+    const nameTok = this.eatNameOf("a tile");
     const name = nameTok.value;
     const args: TileArg[] = [];
     if (this.matchOp("(")) {
@@ -163,7 +162,7 @@ export class TileParser extends StatementParser {
   protected parseTileProp(): TileProp {
     const nameTok = this.peek();
     if (nameTok.kind !== "ident" && nameTok.kind !== "kw") {
-      throw new ParseError("Expected prop name", nameTok.pos);
+      return this.refuse("the name of a prop");
     }
     this.next();
     this.eat("op", ":");

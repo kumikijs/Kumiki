@@ -7,7 +7,8 @@ import type {
   TypeExpr,
   TypeField,
 } from "../ast.ts";
-import { isRefinementPred } from "../refinements.ts";
+import { didYouMean, meantBy } from "../other-names.ts";
+import { isRefinementPred, REFINEMENT_FORMS } from "../refinements.ts";
 import { isPrimTypeName } from "../stdlib-types.ts";
 import { ParseError, TokenStream } from "./token-stream.ts";
 
@@ -118,7 +119,7 @@ export abstract class TypeParser extends TokenStream {
       this.eatItems("}", () => fields.push(this.parseTypeField()));
       return { kind: "TypeRecord", fields, pos: start.pos };
     }
-    const t = this.eat("ident");
+    const t = this.eatNameOf("a type");
     const name = t.value;
     if (this.matchOp("(")) {
       this.next();
@@ -147,10 +148,10 @@ export abstract class TypeParser extends TokenStream {
   }
 
   protected parseRefinement(): Refinement {
-    const t = this.eat("ident");
+    const t = this.eatNameOf("a condition, as in `between(A, B)`");
     const name = t.value;
     if (!isRefinementPred(name)) {
-      throw new ParseError(`Unknown refinement predicate "${name}"`, t.pos);
+      this.refusePredicate(t.pos, name);
     }
     const args: (number | string)[] = [];
     const numbers: RefinementNumber[] = [];
@@ -167,6 +168,20 @@ export abstract class TypeParser extends TokenStream {
       });
     }
     return { kind: "Refinement", pred: name, args, numbers, pos: t.pos };
+  }
+
+  private refusePredicate(pos: Pos, name: string): never {
+    const meant = meantBy(name, "predicate", REFINEMENT_FORMS.keys());
+    const bound = this.matchOp("(") && this.peek(1);
+    const n = bound && bound.kind === "num" ? bound.value : undefined;
+    const write = meant.write?.replace(/N ([-+]) 1/, (text, sign) =>
+      n === undefined ? text : String(sign === "-" ? n - 1 : n + 1),
+    );
+    const shown = (pred: string): string => REFINEMENT_FORMS.get(pred) ?? pred;
+    throw new ParseError(
+      `There is no condition "${name}"${didYouMean(write === undefined ? meant : { ...meant, write }, shown)} (the conditions are ${[...REFINEMENT_FORMS.values()].join(", ")})`,
+      pos,
+    );
   }
 
   /** A text literal, or a number literal as written and where it starts, its sign included. */

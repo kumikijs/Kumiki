@@ -413,7 +413,9 @@ test holds =
 
   it("reaches every name but the one the lexer reserves", () => {
     expect(NAMES.filter(isKeyword)).toEqual(["now"]);
-    expect(() => parse(lex(declaring("now")))).toThrow("Expected ident, got kw(now)");
+    expect(() => parse(lex(declaring("now")))).toThrow(
+      "Expected a name, got `now`, a reserved word",
+    );
   });
 
   const DECLARABLE = NAMES.filter((n) => !isKeyword(n));

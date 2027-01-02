@@ -206,7 +206,7 @@ export class ExpressionParser extends TypeParser {
           );
         }
         if (!named) {
-          throw new ParseError(`Expected field or method name`, fldTok.pos);
+          this.refuse("the name of a field or a method");
         }
         this.next();
         const fld = fldTok.value;
@@ -414,7 +414,7 @@ export class ExpressionParser extends TypeParser {
     if (t.kind === "op" && (t.value === "$1" || t.value === "$2")) {
       // never lexed as op since `$` is not in our op set; handled separately
     }
-    throw new ParseError(`Unexpected token in expression`, t.pos);
+    this.refuse("a value");
   }
 
   protected parseIfExpr(): Expr {
@@ -466,7 +466,12 @@ export class ExpressionParser extends TypeParser {
       this.eat("op", "->");
       arms.push({ pattern, body: parseBody() });
     }
-    if (arms.length === 0) throw new ParseError("match requires at least one arm", start.pos);
+    if (arms.length === 0) {
+      throw new ParseError(
+        "A `match` has an arm for each pattern, each after a `|`: `match … with | Some(x) -> … | None -> …`",
+        start.pos,
+      );
+    }
     const node: MatchNode<K, B> = { kind, scrutinee, arms, pos: start.pos };
     // No token lies between that match's end and this one's, so nothing closed it off: it ends
     // this match's last arm.
@@ -509,7 +514,7 @@ export class ExpressionParser extends TypeParser {
       }
       return { kind: "PTuple", items, pos: t.pos };
     }
-    throw new ParseError("Expected pattern", t.pos);
+    this.refuse("a pattern");
   }
 
   protected parsePatternBind(): string {
@@ -518,7 +523,7 @@ export class ExpressionParser extends TypeParser {
       this.next();
       return t.value;
     }
-    throw new ParseError("Expected pattern bind", t.pos);
+    this.refuse("a name or `_`");
   }
 
   /**

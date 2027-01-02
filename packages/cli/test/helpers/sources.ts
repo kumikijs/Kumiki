@@ -44,6 +44,11 @@ export const UNPARSABLE = `slot count : Int = 0
 = = =
 `;
 
+/** What is said of {@link UNPARSABLE}, at 2:1. */
+export const UNPARSABLE_MESSAGE: string =
+  "Expected a definition, which starts with `type`, `slot`, `effect`, `reducer`, `tile`, `fn`, " +
+  "`app`, `theme`, `motion` or `test`, but got `=`";
+
 /** `telemetry.track` is no standard capability: a `kumiki.caps.json` has to register it. */
 export const CUSTOM_CAP_SRC = `slot sent : Int = 0
 effect track cap=telemetry.track in={name: Text} out=Result(Unit, Text)

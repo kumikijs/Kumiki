@@ -68,6 +68,8 @@ export type TileElements = {
   readonly subscribed: (tile: string, ev: UiEventKind) => readonly TileElement[] | undefined;
   /** The ids those elements have, or that one of them is computed or missing. */
   readonly ids: (tile: string, ev: UiEventKind) => TileIds;
+  /** The tiles whose own body writes an element with the id. */
+  readonly holders: (id: string) => readonly string[];
   /** The elements whose handler prop names the reducer. */
   readonly wired: (reducer: string) => readonly WiredElement[];
   /**
@@ -321,6 +323,10 @@ export function tileElements(
       }
       return { known: true, ids };
     },
+    holders: (id) =>
+      [...tiles.keys()].filter((tile) =>
+        bodyOf(tile).elements.some(({ written }) => written.has(id)),
+      ),
     wired: (reducer) => {
       const named = [...(handlers().get(reducer) ?? [])];
       const renders = (c: HandlerCall): boolean => shown().has(c.by);

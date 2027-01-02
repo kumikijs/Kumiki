@@ -20,6 +20,7 @@ import {
   shownInPlaceOfPositional,
   tileNamedAt,
 } from "../builtins.ts";
+import { listing } from "../listing.ts";
 import {
   offOriginRedirects,
   type RouteMapEntry,
@@ -476,10 +477,12 @@ function notATile(
     found.kind === "uncalled"
       ? `\`${found.name}\` is a builtin tile named without its call: ${rule}. ` +
         `Call it — \`${found.name}()\``
-      : `A value is not a tile: ${rule}. Show the value with a tile — \`text(…)\`` +
-        (place.kind === "child" && isCallOrLet(written, sym)
-          ? " — or write it where it is used, a `fn` call as `Card(f())` and a `let`'s value in place of its name"
-          : "");
+      : place.kind === "child" && written.kind === "ListLit"
+        ? `A list is not a tile: ${rule}. The children are the arguments — \`${place.of}(a, b)\`, with no \`[ ]\``
+        : `A value is not a tile: ${rule}. Show the value with a tile — \`text(…)\`` +
+          (place.kind === "child" && isCallOrLet(written, sym)
+            ? " — or write it where it is used, a `fn` call as `Card(f())` and a `let`'s value in place of its name"
+            : "");
   return { code: "E0128", kind: "value-as-child", message, pos };
 }
 
@@ -598,11 +601,6 @@ function checkTileInput(
   checkAgainst(value, def.in, sym, errors, ctx);
 }
 
-/** `a`, `a or b`, `a, b or c`: the items as a choice of one. */
-function alternatives(items: readonly string[]): string {
-  return items.length > 1 ? `${items.slice(0, -1).join(", ")} or ${items.at(-1)}` : items.join("");
-}
-
 /** The content `t` writes and its `bind=` replaces, each reported and removed whole. */
 function checkBoundContent(
   t: TileExpr & { kind: "TileCall" },
@@ -646,7 +644,10 @@ function checkUnrenderedArgs(
         message:
           `${t.name} renders no positional argument, so this one is never rendered. ` +
           (shown.length > 0
-            ? `Write it as ${alternatives(shown.map((n) => `\`${n}=\``))}, or show it beside the ${t.name}`
+            ? `Write it as ${listing(
+                shown.map((n) => `\`${n}=\``),
+                "or",
+              )}, or show it beside the ${t.name}`
             : `Show it beside the ${t.name}`),
         pos: a.value.pos,
         unrendered: "positional",

@@ -13,6 +13,8 @@ import type {
 import { TileParser } from "./tiles.ts";
 import { ParseError } from "./token-stream.ts";
 
+const APP_CLAUSES = ["caps", "routes", "init", "theme", "http", "indexed-db", "meta", "analytics"];
+
 export class AppParser extends TileParser {
   protected parseApp(): AppDef {
     const start = this.eat("kw", "app");
@@ -47,7 +49,8 @@ export class AppParser extends TileParser {
       else if (k === "meta") meta = this.parseAppMeta(ident.pos, configSources);
       else if (k === "analytics") analytics = this.parseAppAnalytics(ident.pos, configSources);
       else {
-        throw new ParseError(`Unknown app field "${k}"`, ident.pos);
+        const clauses = APP_CLAUSES.map((c) => `\`${c}=\``).join(", ");
+        throw new ParseError(`An \`app\` has no \`${k}=\` (its clauses are ${clauses})`, ident.pos);
       }
     }
 

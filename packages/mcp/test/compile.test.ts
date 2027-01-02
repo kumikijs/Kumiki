@@ -467,7 +467,7 @@ describe("the diagnostic wire shape", () => {
       {
         code: "E0000",
         kind: "parse-error",
-        message: "Parse error at 1:19: Unexpected token in expression",
+        message: "Expected a value, got the end of the file",
         line: 1,
         col: 19,
         severity: "error",

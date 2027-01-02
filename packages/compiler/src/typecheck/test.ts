@@ -11,6 +11,7 @@ import {
 } from "../ast.ts";
 import { BUILTIN_TILES } from "../builtins.ts";
 import { forAllGenerator, noGeneratorMessage } from "../for-all-generator.ts";
+import { listing } from "../listing.ts";
 import { FILE_FIELDS } from "../stdlib-types.ts";
 import {
   bareNameAt,
@@ -954,8 +955,14 @@ function noEventFieldMessage(name: string, records: RecordReader[]): string {
   if (records.length === 1 && only) {
     return `Reducer "${only.read.reducer}" reads $event as a ${typeToString(only.read.type)}, which has no ${tail}`;
   }
-  const reducers = spoken(records.map((r) => `"${r.read.reducer}"`));
-  const types = spoken(records.map((r) => `a ${typeToString(r.read.type)}`));
+  const reducers = listing(
+    records.map((r) => `"${r.read.reducer}"`),
+    "and",
+  );
+  const types = listing(
+    records.map((r) => `a ${typeToString(r.read.type)}`),
+    "and",
+  );
   const none = records.length === 2 ? "neither" : "none of them";
   return `Reducers ${reducers} read $event as ${types}, and ${none} has a ${tail}`;
 }
@@ -982,12 +989,10 @@ function noResultFieldMessage(
   ].map((f) => `"${f}"`);
   const reducers = [...records.map((r) => r.read.reducer), ...outcomes.map((o) => o.reducer)];
   const none = reducers.length === 2 ? "neither" : "none of them";
-  return `Reducers ${spoken(reducers.map((r) => `"${r}"`))} read given.event, and ${none} has a field "${name}" (${fields.join(" / ")})`;
-}
-
-/** `a`, `a and b`, `a, b and c`. */
-function spoken(items: string[]): string {
-  return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+  return `Reducers ${listing(
+    reducers.map((r) => `"${r}"`),
+    "and",
+  )} read given.event, and ${none} has a field "${name}" (${fields.join(" / ")})`;
 }
 
 /** `[persist(x), other]` — the effects a reducer-test expects to have been emitted. */

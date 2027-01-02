@@ -56,6 +56,7 @@ import {
 import { triggerBinds, unfilledBinds } from "./payload-binds.ts";
 import { refusedLiterals } from "./refused-literal.ts";
 import { namedByHandler } from "./tile-collect.ts";
+import { undefinedSelector } from "./undefined-name.ts";
 
 /** The scope a reducer's statements are checked in. */
 type ReducerCtx = Ctx & {
@@ -132,21 +133,12 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
   }
   const lifecycleTile = r.on.kind === "LifecycleEvent" ? r.on.tileTarget : undefined;
   if (lifecycleTile && !sym.tiles.has(lifecycleTile.name)) {
-    errors.push({
-      code: "E0211",
-      kind: "undef-tile-in-selector",
-      message: `Reducer "${r.name}" subscribes to ${lifecycleTile.event}(${lifecycleTile.name}) but tile "${lifecycleTile.name}" is not declared`,
-      pos: lifecycleTile.pos,
-    });
+    const { event, name: tile, pos: tilePos } = lifecycleTile;
+    errors.push(undefinedSelector(r.name, event, { tile, tilePos }, sym));
   }
   checkRoutePattern(r, sym, errors);
   if (r.on.kind === "UiEvent" && r.on.selector.tile !== "_" && !sym.tiles.has(r.on.selector.tile)) {
-    errors.push({
-      code: "E0211",
-      kind: "undef-tile-in-selector",
-      message: `Reducer "${r.name}" subscribes to ui.${r.on.ev}(${r.on.selector.tile}) but tile "${r.on.selector.tile}" is not declared`,
-      pos: r.on.selector.tilePos,
-    });
+    errors.push(undefinedSelector(r.name, `ui.${r.on.ev}`, r.on.selector, sym));
   }
   if (r.on.kind === "UiEvent" && r.on.selector.tile !== "_" && r.on.selector.id !== undefined) {
     const def = sym.tiles.get(r.on.selector.tile);
