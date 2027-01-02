@@ -8,6 +8,8 @@ const reported = (clauses: string, out = "Result(User, HttpError)", cap = "http.
     withButtonApp(
       `type User   = {id: Int, name: Text}
 type Nobody = Unit
+type Image  = Bytes
+type Photo  = Taken(Bytes) | Missing
 type Plain  = {url: Text}
 type Full   = {url: Text, decode: Decoder}
 slot fast : Bool = false
@@ -48,6 +50,30 @@ describe("an effect over HTTP whose request has no decode", () => {
   ])("is told the decoder of what it answers: %s", (type) => {
     const out = `Result(${type}, HttpError)`;
     expect(reported('in=Unit map-request={url: "/me"}', out)).toEqual([added(type, '{url: "/')]);
+  });
+
+  it("is told the decoder that hands the bytes on where it answers a Bytes", () => {
+    for (const type of ["Bytes", "Image"]) {
+      expect(reported('in=Unit map-request={url: "/me"}', `Result(${type}, HttpError)`)).toEqual([
+        unchecked(type, "add decode: Decoder.Bytes to the request", '{url: "/'),
+      ]);
+    }
+  });
+
+  it.each([
+    "{photo: Bytes}",
+    "List(Bytes)",
+    "Photo",
+  ])("is told of no decoder where its answer holds a Bytes: %s", (type) => {
+    const wayOut =
+      "no decoder reads a Bytes inside an answer's JSON, so declare in out= what that JSON holds";
+    const out = `Result(${type}, HttpError)`;
+    expect(reported('in=Unit map-request={url: "/me"}', out)).toEqual([
+      unchecked(type, wayOut, '{url: "/'),
+    ]);
+    expect(reported("in=Plain", out)).toEqual([
+      { ...unchecked(type, wayOut, ""), at: expect.stringContaining("Plain") },
+    ]);
   });
 
   it("is told to name a type that no decoder is written with", () => {

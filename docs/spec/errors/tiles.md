@@ -140,7 +140,12 @@ These make sure of it.
 | an `fn` whose body is such a condition | `when(has-note(note), text(note.get))` |
 | a `filter` | `for t in todos.filter($1.due.is-some) text(t.due.get.show)` |
 
-For `m.get(k)` the condition is `m.has(k)`, and for `xs.head` and `xs.last` it is `!xs.is-empty` or `xs.length > 0`.
+For `m.get(k)` the condition is `m.has(k)`, and for `xs.head` and `xs.last` it is `!xs.is-empty` or `xs.length > 0`. A condition around a [`route-outlet()`](../routing/nested.md) does not count for the child `tile`, which is made even when the outlet is not shown.
+
+A `.get` is not reported in these places.
+
+- Inside a `tile` with an [`error-boundary`](../lifecycle/errors.md#error-boundary), and in the value that a call hands to one
+- On a `slot` that starts as a `Some` or an `Ok`, when no `reducer` and no `bind` writes anything else to it
 
 **Fix**: Put one of them around it, or write `note.get-or("")`.
 

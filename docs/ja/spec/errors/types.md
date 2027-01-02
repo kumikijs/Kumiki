@@ -34,7 +34,7 @@ slot user : Optoin(Text) = None
 | `&&`、`\|\|`、`!`、`if` と `when` の条件、`invariant` | `Bool` |
 | props | [props](../stdlib/props.md) の表にある型 |
 | `==` と `!=` の両辺 | 片方が `Set` のとき、または両方が `nominal` のときは、同じ型 |
-| 型の宣言が無い場所の、`if` と `match` の分岐、リストの要素 | それより前にあるものと同じ型 |
+| 型の宣言が無い場所の、`if` と `match` の分岐、リストの要素 | それより前にあるものと[まとめられる型](../language/expressions.md#joined) |
 
 ```kumiki invalid E0201
 slot count : Int = "0"

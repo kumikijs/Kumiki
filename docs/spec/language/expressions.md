@@ -99,7 +99,28 @@ To add to a `Time` or subtract from it, use [`plus` and `diff`](../stdlib/values
 fn sign(n: Int) -> Text = if n > 0 then "positive" else if n < 0 then "negative" else "zero"
 ```
 
-The value of every branch must be [assignable](./types.md#assignability) to the type of the place the expression is written in. Where the place has no declared type, such as a `let`, the branches must share a type ([E0201](../errors/types.md#e0201)). An `Int` beside a `Float` is a `Float`.
+The value of every branch must be [assignable](./types.md#assignability) to the type of the place the expression is written in.
+
+### Types That Are Joined {#joined}
+
+Where the place has no declared type, such as a `let`, the type is made from those of the branches. The branches of a `match`, the items of a list, and the keys and the values of a map are joined in the same way.
+
+| Types | Joined |
+|---|---|
+| `Int` and `Float` | `Float` |
+| [`nominal`](./types.md#nominal) types of the same base | the base |
+| `None` and `Some(1)` | `Option(Int)` |
+| a [union](./types.md#union) and its variants, or variants of one union | the union |
+| a [`Set`](../stdlib/collections.md#set) and a list such as `["a"]` | the `Set` |
+| records of the same fields, or collections of one kind | the record or the collection, with each part joined |
+
+Types that cannot be joined are [E0201](../errors/types.md#e0201). Three places take branches and items of different types: the request of a [`map-request`](./effects.md#map-request), and the props and the content of a [built-in element](../stdlib/elements.md).
+
+```kumiki fragment
+slot count : Int = 0
+
+tile Count = text(if count > 0 then count else "none")
+```
 
 ## 1.9.5 `match` {#match}
 
