@@ -188,6 +188,31 @@ app A caps=[telemetry.track] routes={"/" -> App} init=[]
     await vi.waitFor(async () => expect((await get("/my-app/b.svg")).status).toBe(200));
   });
 
+  it("serves a file beside the program that a module of the page takes", async () => {
+    const file = seed('tile Home = text("a")\napp A caps=[] routes={"/" -> Home} init=[]\n');
+    const beside = (name: string) => join(dirname(file), name);
+    writeFileSync(
+      beside("kumiki.providers.ts"),
+      `import imported from "./imported.svg";
+import { named } from "./component.mdx";
+const byItsUrl = new URL("./by-its-url.svg", import.meta.url).href;
+export default { "a.b": () => ({ kind: "ok", value: [imported, named, byItsUrl] }) };`,
+    );
+    for (const name of ["imported.svg", "by-its-url.svg", "no-one-s.svg"])
+      writeFileSync(beside(name), `<svg id="${name}"/>`);
+    writeFileSync(beside("component.mdx"), "export const named = 1;");
+    const { server, url } = await startBound(file);
+    close = () => server.close();
+    const statusOf = async (path: string) => (await fetch(new URL(path, url))).status;
+    expect(await statusOf("/@kumiki-dev/client.ts")).toBe(200);
+    expect(await statusOf("/@kumiki-dev/providers.ts")).toBe(200);
+    expect(await statusOf("/kumiki.providers.ts")).toBe(200);
+    expect(await statusOf("/component.mdx")).toBe(200);
+    expect(await statusOf("/imported.svg")).toBe(200);
+    expect(await statusOf("/by-its-url.svg")).toBe(200);
+    expect(await statusOf("/no-one-s.svg")).toBe(404);
+  });
+
   it("substitutes __KUMIKI_TARGET__ with the absolute path in the dev client", async () => {
     await start();
     const res = await fetch(new URL("/@kumiki-dev/client.ts", baseUrl));

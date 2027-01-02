@@ -36,7 +36,9 @@ export function fileSave(request: unknown): EffectResult {
   link.download = name;
   // Of no document, so that no listener of the page takes the press for one of its links.
   link.click();
-  setTimeout(() => URL.revokeObjectURL(url), SAVING_MS);
+  const revoking: unknown = setTimeout(() => URL.revokeObjectURL(url), SAVING_MS);
+  // Under Node, where a page is checked, nobody saves the file, and the process need not wait.
+  (revoking as { unref?(): void }).unref?.();
   return { kind: "ok", value: null };
 }
 

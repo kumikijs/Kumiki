@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { app } from "@kumikijs/examples";
+import { app, feature } from "@kumikijs/examples";
+import { fileSave } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import {
   type HttpFixture,
@@ -10,6 +11,7 @@ import {
   useHttpFixture,
 } from "../src/harness.ts";
 import { smokeSource } from "../src/smoke.ts";
+import { runCli, SPAWN } from "./helpers/cli.ts";
 import { seed } from "./helpers/files.ts";
 
 installTestDoubles();
@@ -411,6 +413,19 @@ describe("the IntersectionObserver double actually notifies", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(seen).toEqual([el]);
     el.remove();
+  });
+});
+
+describe("a file that a program saves on the headless page", () => {
+  it("leaves the page where it is", () => {
+    const at = location.href;
+    fileSave({ name: "a.txt", text: "a" });
+    expect(location.href).toBe(at);
+  });
+
+  it("does not keep the command running once the smoke is over", SPAWN, () => {
+    const { code } = runCli(["smoke", feature("121-save-a-file")]);
+    expect(code).toBe(0);
   });
 });
 

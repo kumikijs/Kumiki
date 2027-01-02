@@ -63,6 +63,11 @@ describe("runtime: app.meta", () => {
     expect(found[0]?.getAttribute("content")).toBe("fresh");
   });
 
+  it("says nothing of the language and the direction where the meta does not", () => {
+    mount(bareApp({ root: textRoot, meta: { title: "t" } }), root);
+    expect(document.documentElement.getAttributeNames()).toEqual([]);
+  });
+
   it("touches nothing when meta is undefined", () => {
     document.title = "untouched";
     mount(bareApp({ root: textRoot }), root);

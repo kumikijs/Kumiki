@@ -204,8 +204,8 @@ the ok of effect "find" (shop.find) does not fit its out=: expected Int at [1].p
 | `kumiki check` | 実行せずに、名前を `kumiki.caps.json` と比べる |
 
 - 登録していない名前の実装には、警告が出ます（[W0245](../errors/effects.md#w0245)）。登録したケイパビリティの `effect` に実装が無いときも、警告が出ます（[W0230](../errors/effects.md#w0230)）。
-- 比べるのは、エクスポートするオブジェクトに直接書いた名前だけです。`...others` のように、ほかの方法で作った部分があると、実装が無いという警告は出ません。
-- 名前は `kumiki.providers.js` でもかまいません。[`kumiki.caps.json`](#custom) と同じように、親のフォルダも探します。ただし、プロジェクトの外にあるファイルは使いません。
+- 比べるのは、エクスポートするオブジェクトに直接書いた名前だけです。`...others` や後からの代入のように、ほかの方法で作った部分があると、実装が無いという警告は出ません。
+- 名前は `kumiki.providers.js` でもかまいません。[`kumiki.caps.json`](#custom) と同じように、親のフォルダも探します。ただし、プロジェクトの外にあるファイルは使いません。`/tmp` のように、ほかのユーザーもファイルを置く親フォルダにあるものも使いません。
 - パッケージや、TypeScript と JavaScript のほかのファイルをインポートできます。スタイルシートのように、別の種類のファイルをページに加えるものがあると、ビルドは失敗します。
 - プログラムの隣にある [`vite.config.ts` と `.env`](https://ja.vite.dev/guide/env-and-mode) を使います。`import.meta.env.VITE_API_URL` のように読めます。
 - ブラウザで実行するので、訪問者はファイルの中身をすべて読めます。API のキーのような秘密の値は、サーバーに置きます。

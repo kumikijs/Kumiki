@@ -16,6 +16,7 @@ import {
 import type { AppShape, TestResult } from "@kumikijs/runtime";
 import { explainHint, formatDiagnostic } from "./diagnostic.ts";
 import { installTestDoubles, PAGE_URL } from "./harness.ts";
+import { removeModuleDir } from "./module-dir.ts";
 import { definitionOf, loadSource } from "./store.ts";
 import { messageOf } from "./text.ts";
 
@@ -134,13 +135,7 @@ export async function compileForLoad(
     // The module stays, and the error names it, so the code that threw can be read.
     throw new Error(`${file} threw as it loaded: ${messageOf(e)}`, { cause: e });
   }
-  // Loaded, the module is not read again. The retries absorb a lock another process holds for a
-  // moment; one held longer leaves the directory behind rather than failing a load that succeeded.
-  try {
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-  } catch {
-    // The load's result does not depend on the cleanup.
-  }
+  removeModuleDir(dir);
   return { app, createApp, program: result.program, warnings: result.warnings };
 }
 

@@ -143,6 +143,8 @@ describe("what is said of the providers", () => {
   });
 
   it.each([
+    ["more is put into it", 'const all = {};\nall["payments.charge"] = f;\nexport default all;'],
+    ["a function is given it", "const all = {};\nObject.assign(all, more);\nexport default all;"],
     ["others are spread into it", "export default { ...others };"],
     ["a name is worked out", "export default { [name]: charge };"],
     ["a function makes it", "export default make();"],
