@@ -6,6 +6,8 @@
 kumiki build app.kumiki dist
 ```
 
+次のファイルを書き出します。
+
 ```
 dist/
 ├── index.html
@@ -77,6 +79,8 @@ kumiki build app.kumiki dist --base /my-app/
 ```sh
 kumiki build counter.kumiki generated/counter --module
 ```
+
+ページでは、`mount` でアプリを表示します。
 
 ```js
 import { createApp, mount } from "./generated/counter/app.js";

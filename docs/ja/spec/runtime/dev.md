@@ -6,6 +6,8 @@
 kumiki dev app.kumiki
 ```
 
+アプリのアドレスを出力します。
+
 ```
 kumiki dev — http://localhost:5173/
 ```

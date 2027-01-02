@@ -64,3 +64,9 @@
     padding: 24px 16px 48px;
   }
 }
+
+/* A line cannot break between "、" and a quotation mark, so a list of quoted words in Japanese
+   would be one unbreakable line wider than the page. */
+.vp-doc td code {
+  display: inline-block;
+}

@@ -6,6 +6,8 @@
 kumiki smoke app.kumiki
 ```
 
+When nothing breaks, it prints:
+
 ```
 ok — mounted, rendered, 4 interaction(s), no runtime errors
 ```

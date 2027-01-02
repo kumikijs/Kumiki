@@ -16,6 +16,8 @@ tile AddBtn = button(text="+1", test-id="add")
 reducer add on=ui.click(AddBtn) do= count := count + 1
 ```
 
+A Playwright test operates this app and reads its state like this.
+
 ```js
 await page.locator("[data-kumiki-test=add]").click();
 const count = await page.evaluate(() => window.__kumikiApp.live.count);

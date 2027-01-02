@@ -18,6 +18,8 @@ error E0201 type-mismatch at 1:20: Expected Int but got Text
 warning W0222 unread-prop at tiles/home.kumiki:2:53: "foo" is no prop of button(), and no reducer reads $el.foo
 ```
 
+The line has this form ([notation](../language/program.md#notation)).
+
 ```ebnf
 diagnostic ::= severity ' ' code ' ' kind ' at ' position ': ' message
 severity   ::= 'error' | 'warning'

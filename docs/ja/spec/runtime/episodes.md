@@ -83,6 +83,8 @@
 kumiki replay app.kumiki --from-log log.jsonl --mock 'save: from-log'
 ```
 
+エピソードごとの内容と、最後の `slot` の値を出力します。
+
 ```
 episode ep_01MBA23SN2HAM8BAN7DAEAPNBA — ui.click on AddBtn
   [reducer] add  count: 0 -> 1

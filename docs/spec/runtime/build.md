@@ -6,6 +6,8 @@
 kumiki build app.kumiki dist
 ```
 
+It writes these files.
+
 ```
 dist/
 ├── index.html
@@ -77,6 +79,8 @@ An app that opens outside its base path shows `/404`, and an [`app.error`](../li
 ```sh
 kumiki build counter.kumiki generated/counter --module
 ```
+
+A page then shows the app with `mount`.
 
 ```js
 import { createApp, mount } from "./generated/counter/app.js";

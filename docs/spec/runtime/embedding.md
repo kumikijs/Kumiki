@@ -71,6 +71,8 @@ defineKumikiElement("my-widget", createApp, {
 });
 ```
 
+The element is written in HTML like any other.
+
 ```html
 <my-widget data-count="3"></my-widget>
 ```

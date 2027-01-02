@@ -136,6 +136,8 @@ In a scenario, an `effect` of the program does not reach the outside of the app.
 kumiki run app.kumiki app.scenario.json
 ```
 
+The output is:
+
 ```
 [ok] step 0: fill #draft="Milk"
 [FAIL] step 1 (add): click #add

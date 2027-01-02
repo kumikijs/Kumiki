@@ -71,6 +71,8 @@ defineKumikiElement("my-widget", createApp, {
 });
 ```
 
+定義した要素は、ほかの要素と同じように HTML に書きます。
+
 ```html
 <my-widget data-count="3"></my-widget>
 ```

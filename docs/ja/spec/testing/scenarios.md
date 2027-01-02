@@ -136,6 +136,8 @@
 kumiki run app.kumiki app.scenario.json
 ```
 
+出力は次のとおりです。
+
 ```
 [ok] step 0: fill #draft="牛乳"
 [FAIL] step 1 (追加): click #add

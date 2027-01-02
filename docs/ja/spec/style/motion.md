@@ -54,6 +54,8 @@ tile Loading = column(
     text("読み込んでいます") {motion: "Rise"})
 ```
 
+`motion` の書式は次のとおりです（[記法](../language/program.md#notation)）。
+
 ```ebnf
 motion-def ::= 'motion' identifier '=' record
 ```

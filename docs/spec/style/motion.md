@@ -54,6 +54,8 @@ tile Loading = column(
     text("Loading") {motion: "Rise"})
 ```
 
+A `motion` is written in this form ([notation](../language/program.md#notation)).
+
 ```ebnf
 motion-def ::= 'motion' identifier '=' record
 ```

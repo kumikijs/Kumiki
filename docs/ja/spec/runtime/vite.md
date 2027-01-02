@@ -10,6 +10,8 @@ import { defineConfig } from "vite";
 export default defineConfig({ plugins: [kumiki()] });
 ```
 
+プロジェクトのファイルで、アプリを表示します。
+
 ```ts
 import { mount } from "@kumikijs/runtime";
 import App from "./app.kumiki";

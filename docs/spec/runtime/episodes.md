@@ -83,6 +83,8 @@ Only a text that is exactly the same is replaced. A text made from it, such as `
 kumiki replay app.kumiki --from-log log.jsonl --mock 'save: from-log'
 ```
 
+It prints each episode, and the values of the `slot` definitions at the end.
+
 ```
 episode ep_01MBA23SN2HAM8BAN7DAEAPNBA — ui.click on AddBtn
   [reducer] add  count: 0 -> 1
