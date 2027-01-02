@@ -121,37 +121,61 @@ export const installAnnouncer: BuiltinInstaller = (app: AppWithHooks) => {
   };
   app._announce = announce;
 
+  /** What each toast tile said that the page showed when it was last looked at. */
+  let shown: Map<HTMLElement, Said> | undefined;
+  const look = (): void => {
+    const before = [...(shown?.values() ?? [])];
+    shown = shownBy(app);
+    for (const said of shown.values()) {
+      const at = before.findIndex(({ text, level }) => text === said.text && level === said.level);
+      if (at === -1) announce(said);
+      else before.splice(at, 1);
+    }
+  };
+  // One can come to be shown with no render, such as in a layout for another width.
+  const sizes = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(look);
+  const followed = new WeakSet<HTMLElement>();
+
   let noted = false;
   app._noteToasts = () => {
     if (noted) return;
     noted = true;
-    const before = toastTilesOf(app);
+    shown ??= shownBy(app);
+    const there = new Set(toastTilesOf(app));
+    for (const el of shown.keys()) if (!there.has(el)) shown.delete(el);
     // The render that is under way has drawn them all by then.
     queueMicrotask(() => {
       noted = false;
-      for (const said of toastTilesOf(app)) {
-        const at = before.findIndex(
-          ({ text, level }) => text === said.text && level === said.level,
-        );
-        if (at === -1) announce(said);
-        else before.splice(at, 1);
+      look();
+      for (const el of toastTilesOf(app)) {
+        if (!followed.has(el)) sizes?.observe(el);
+        followed.add(el);
       }
     });
   };
 
   app._closeOnDispose?.(() => {
+    sizes?.disconnect();
     for (const timer of timers) clearTimeout(timer);
     for (const el of texts) el.remove();
     leaveStack(app);
   });
 };
 
-/** What the `toast` tiles that `app` shows say, but for one the program has made a live region itself. */
-function toastTilesOf(app: AppWithHooks): Said[] {
+/** The `toast` tiles of `app`, but for one the program has made a live region itself. */
+function toastTilesOf(app: AppWithHooks): HTMLElement[] {
   const tiles = (app._views ?? []).flatMap(({ target }) => [
     ...target.querySelectorAll<HTMLElement>('[data-kumiki-tile="toast"]:not([role], [aria-live])'),
   ]);
-  return tiles
-    .filter((el) => resolveApp(el) === app && !el.closest(`[${LEAVING}]`))
-    .map((el) => ({ text: el.textContent ?? "", level: el.dataset.level }));
+  return tiles.filter((el) => resolveApp(el) === app && !el.closest(`[${LEAVING}]`));
+}
+
+/** What those of them say that the page shows. */
+function shownBy(app: AppWithHooks): Map<HTMLElement, Said> {
+  const shown = toastTilesOf(app).filter(
+    (el) => el.checkVisibility?.({ visibilityProperty: true }) ?? true,
+  );
+  return new Map(
+    shown.map((el) => [el, { text: el.textContent ?? "", level: el.dataset.level }] as const),
+  );
 }

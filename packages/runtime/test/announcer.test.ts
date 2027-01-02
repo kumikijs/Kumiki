@@ -152,6 +152,32 @@ describe("a toast tile", () => {
     expect(heard().polite).toEqual(["Saved", "Saved", "Saved"]);
   });
 
+  it.each<[string, (tile: TileNode) => TileNode]>([
+    ['with "hidden"', (tile) => ({ ...tile, props: { hidden: true } }) as TileNode],
+    ["in a modal that is not open", (tile) => ({ kind: "modal", open: false, children: [tile] })],
+  ])("is read once the page shows it, and not %s", async (_, hide) => {
+    let resized = (): void => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(tell: () => void) {
+          resized = tell;
+        }
+        observe(): void {}
+        unobserve(): void {}
+        disconnect(): void {}
+      },
+    );
+    const draw = await showing([hide(toast("Note"))]);
+    await draw([hide(toast("Another note"))]);
+    expect(heard()).toEqual(SILENT);
+    await draw([toast("Another note")]);
+    resized();
+    await soon();
+    expect(heard().polite).toEqual(["Another note"]);
+    vi.unstubAllGlobals();
+  });
+
   it("is left to itself where the program makes it a live region", async () => {
     const draw = await showing([]);
     await draw([toast("Note", "info", { role: "status" })]);
