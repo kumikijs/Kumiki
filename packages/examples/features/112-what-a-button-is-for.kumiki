@@ -1,0 +1,24 @@
+# A `tooltip` explains the control in it, to the pointer, to the keyboard and to a screen reader.
+#
+# Around an icon it takes the focus itself, and its text is what the icon is called.
+
+slot archived : Bool = false
+
+reducer archive on=ui.click(Archive) do= archived := true
+
+tile Archive = button(text="Archive", id="archive", disabled=archived)
+
+tile Explained = tooltip(Archive)
+    {text: "Moves the letter out of the inbox. It is not deleted.", placement: "bottom"}
+
+tile Private = tooltip(icon(name="lock")) {text: "Only you see this page.", placement: "right"}
+
+tile Home = page(
+    row(heading("A letter"), Private) {gap: "sm", align: "center"},
+    Explained,
+    when(archived, text("The letter is in the archive.")))
+
+app Mail
+    caps   = []
+    routes = {"/" -> Home}
+    init   = []

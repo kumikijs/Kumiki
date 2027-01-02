@@ -146,7 +146,17 @@ export type TileNode = (
       placement?: string;
       props?: TileProps;
     }
-  | { kind: "tooltip"; children: TileNode[]; text?: string; placement?: string; props?: TileProps }
+  | {
+      kind: "tooltip";
+      children: TileNode[];
+      text?: string;
+      placement?: string;
+      /** The `id` of its text, which describes the controls in it. */
+      tip?: string;
+      /** Whether it takes the focus itself, as nothing in it does. */
+      focusable?: boolean;
+      props?: TileProps;
+    }
   | { kind: "toast"; level?: string; text?: string; props?: TileProps }
   | { kind: "progress"; value?: number; max?: number; props?: TileProps }
   | {

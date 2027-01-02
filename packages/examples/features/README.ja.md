@@ -60,6 +60,7 @@
 | [111-a-dialog-with-a-look](./111-a-dialog-with-a-look.kumiki) | 大きさ、色、余白を変えた `modal` |
 | [32-modal-holds-the-focus](./32-modal-holds-the-focus.kumiki) | `modal` と、その中のフォーカス |
 | [33-dismiss-a-drawer-or-a-popover](./33-dismiss-a-drawer-or-a-popover.kumiki) | Escape キーや外側のクリックで閉じる `drawer` と `popover` |
+| [112-what-a-button-is-for](./112-what-a-button-is-for.kumiki) | ボタンやアイコンを説明する `tooltip` |
 | [34-existing-dom-contract](./34-existing-dom-contract.kumiki) | 既存のスタイルシートに合わせた要素と `data-*` 属性 |
 
 ## イベント

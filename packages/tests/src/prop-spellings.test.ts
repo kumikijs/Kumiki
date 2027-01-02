@@ -127,7 +127,7 @@ const rows: Row[] = [
     block: 'tooltip(text("m")) {text: "tip", placement: "top"}',
     claim: (root) => {
       const tip = find(root, tile("tooltip"));
-      expect(tip.getAttribute("title")).toBe("tip");
+      expect(find(tip, "[role=tooltip]").textContent).toBe("tip");
       expect(tip.dataset.placement).toBe("top");
     },
   },
@@ -448,7 +448,7 @@ const shown: Row[] = [
     name: "tooltip text",
     arg: 'tooltip(text("m"), text=m)',
     block: 'tooltip(text("m")) {text: m}',
-    claim: (root) => expect(find(root, tile("tooltip")).getAttribute("title")).toBe(MAP),
+    claim: (root) => expect(find(root, "[role=tooltip]").textContent).toBe(MAP),
   },
   {
     name: "modal title",

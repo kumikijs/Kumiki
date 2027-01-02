@@ -62,6 +62,29 @@ ${ANCHOR} { position: relative }
 }
 `)}`;
 
+const TIP = '[data-kumiki-tile="tooltip-text"]';
+const SHOWN = '[data-kumiki-tile="tooltip"]:not([data-kumiki-dismissed])';
+
+// A text that is hidden describes a control still. It shows soon after the pointer is there, and at
+// once for the keyboard, and stays a moment for the pointer to come over to it.
+export const TOOLTIP_CSS: string = asDefaults(`
+:where([data-kumiki-tile="tooltip"]) { position: relative; display: inline-block; width: fit-content }
+:where(${TIP}) { position: absolute; bottom: 100%; left: 50%; translate: -50%; z-index: 9999; visibility: hidden; transition: visibility 0s 100ms; width: max-content; max-width: min(20rem, 100vw - 16px); margin: 4px; padding: 4px 8px; border: 1px solid rgb(0 0 0 / 0.15); border-radius: 4px; background: #fff; color: #1a1a1a; font-size: 14px; font-weight: 400; line-height: 1.4; text-align: start; white-space: normal }
+:where(${SHOWN}:hover) > ${TIP} { visibility: visible; transition-delay: 300ms }
+:where(${SHOWN}:is(:focus-visible, :has(:focus-visible))) > ${TIP} { visibility: visible; transition-delay: 0s }
+:where([data-kumiki-dismissed]) > ${TIP} { transition: none }
+:where([data-placement="bottom"]) > ${TIP} { top: 100%; bottom: auto }
+:where([data-placement="left"]) > ${TIP} { top: 50%; right: 100%; bottom: auto; left: auto; translate: 0 -50% }
+:where([data-placement="right"]) > ${TIP} { top: 50%; bottom: auto; left: 100%; translate: 0 -50% }
+@supports (anchor-scope: --kumiki-tooltip) {
+  :where([data-kumiki-tile="tooltip"]) { anchor-name: --kumiki-tooltip; anchor-scope: --kumiki-tooltip }
+  [data-kumiki-tile="tooltip"] > ${TIP} { position: fixed; position-anchor: --kumiki-tooltip; inset: auto; translate: none; position-area: top; position-try-fallbacks: flip-block }
+  [data-placement="bottom"] > ${TIP} { position-area: bottom }
+  [data-placement="left"] > ${TIP} { position-area: left; position-try-fallbacks: flip-inline, top, bottom }
+  [data-placement="right"] > ${TIP} { position-area: right; position-try-fallbacks: flip-inline, top, bottom }
+}
+`);
+
 function applyPlacement(el: HTMLElement, placement: string | undefined): void {
   if (placement) el.dataset.placement = placement;
   else delete el.dataset.placement;
@@ -148,11 +171,12 @@ export const overlayTiles: TileRenderers = {
   drawer: renderSurface,
   popover: renderSurface,
   tooltip(node, ctx) {
+    ensureStyleNode("kumiki-tooltips", TOOLTIP_CSS);
     const span = document.createElement("span");
     span.dataset.kumikiTile = "tooltip";
-    if (node.text) span.title = node.text;
-    applyPlacement(span, node.placement);
+    drawTip(span, node);
     appendChildren(span, node.children, ctx);
+    hideOnEscape(span);
     return span;
   },
   details(node, ctx) {
@@ -168,6 +192,52 @@ export const overlayTiles: TileRenderers = {
     return det;
   },
 };
+
+const tipIn = (el: HTMLElement): HTMLElement | null =>
+  el.querySelector<HTMLElement>(`:scope > ${TIP}`);
+
+/** Has the tooltip `el` show what `node` says of it, apart from its children. */
+function drawTip(el: HTMLElement, node: TileNode & { kind: "tooltip" }): void {
+  applyPlacement(el, node.placement);
+  if (node.focusable) el.tabIndex = 0;
+  else el.removeAttribute("tabindex");
+  const drawn = tipIn(el);
+  if (!node.text) {
+    drawn?.remove();
+    return;
+  }
+  const tip = drawn ?? document.createElement("span");
+  if (!drawn) {
+    tip.dataset.kumikiTile = "tooltip-text";
+    tip.setAttribute("role", "tooltip");
+    el.prepend(tip);
+  }
+  if (node.tip) tip.id = node.tip;
+  if (tip.textContent !== node.text) tip.textContent = node.text;
+}
+
+/** Hides the text of the tooltip `el` on Escape, until the user comes to it again. */
+function hideOnEscape(el: HTMLElement): void {
+  const listen = { capture: true };
+  const hide = (key: KeyboardEvent): void => {
+    if (!el.isConnected) document.removeEventListener("keydown", hide, listen);
+    const tip = tipIn(el);
+    if (key.key !== "Escape" || !tip || getComputedStyle(tip).visibility !== "visible") return;
+    el.dataset.kumikiDismissed = "";
+    // It is not for what the tooltip stands in too.
+    key.preventDefault();
+  };
+  for (const type of ["pointerenter", "focusin"]) {
+    el.addEventListener(type, () => document.addEventListener("keydown", hide, listen));
+  }
+  for (const type of ["pointerleave", "focusout"]) {
+    el.addEventListener(type, () => {
+      if (el.matches(":hover, :focus-within")) return;
+      document.removeEventListener("keydown", hide, listen);
+      delete el.dataset.kumikiDismissed;
+    });
+  }
+}
 
 type SurfaceNode = TileNode & { kind: "modal" | "drawer" | "popover" };
 
@@ -245,13 +315,7 @@ export const overlayPatchers: TilePatchers = {
   drawer: patchSurface,
   popover: patchSurface,
   tooltip(el, _oldNode, newNode) {
-    const span = el as HTMLSpanElement;
-    if (newNode.text != null) {
-      if (span.title !== newNode.text) span.title = newNode.text;
-    } else if (span.title) {
-      span.removeAttribute("title");
-    }
-    applyPlacement(span, newNode.placement);
+    drawTip(el, newNode);
   },
   details(el, oldNode, newNode) {
     const det = el as HTMLDetailsElement;

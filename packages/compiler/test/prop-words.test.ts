@@ -34,8 +34,9 @@ const mistyped = (message: string, at: string) => ({ code: "E0201", message, at 
 const ALIGN = "start / center / end / stretch / baseline, or a value of CSS align-items";
 const JUSTIFY =
   "start / center / end / between / around / evenly, or a value of CSS justify-content";
+const SIDES = "top / bottom / left / right";
 const PLACES = "top / top-end / bottom / bottom-end / left / left-end / right / right-end";
-const CORNERS = `center / ${PLACES} / top-left / top-right / bottom-left / bottom-right`;
+const CORNERS = `center / ${SIDES} / top-left / top-right / bottom-left / bottom-right`;
 
 describe("a prop that takes a word of a list", () => {
   it.each([
@@ -58,7 +59,7 @@ describe("a prop that takes a word of a list", () => {
     ],
     [
       'tooltip(text("a"), text="hi", placement="middle")',
-      refused('"placement" of tooltip', "middle", PLACES),
+      refused('"placement" of tooltip', "middle", SIDES),
     ],
     [
       'popover(text("a"), open=lit, placement="botom")',

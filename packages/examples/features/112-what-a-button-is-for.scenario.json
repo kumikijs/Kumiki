@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {
+      "label": "the explanation is on the page from the start",
+      "expect": { "noErrors": true, "domIncludes": "It is not deleted." }
+    },
+    {
+      "label": "the button in the tooltip works as any other",
+      "do": { "click": "#archive" },
+      "expect": { "state": { "archived": true }, "domIncludes": "The letter is in the archive." }
+    }
+  ]
+}

@@ -26,7 +26,7 @@ const INK = "#1a1a1a";
 const LEGIBLE = 4.5;
 const FADED = 0.75;
 
-const PANELS = ["modal", "drawer", "popover"];
+const PANELS = ["modal", "drawer", "popover", "tooltip-text"];
 const CONTROLS = ["button", "input", "textarea", "select"];
 
 /** The rules by which the tiles that `within` matches follow `theme`. */

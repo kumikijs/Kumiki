@@ -46,6 +46,9 @@ function markdownHtml(node: MarkdownNode): string {
   return `${open}${children.map(markdownHtml).join("")}</${tag}>`;
 }
 
+const tipHtml = (text: string, id: string | undefined): string =>
+  `<span${serializeAttrs({ "data-kumiki-tile": "tooltip-text", role: "tooltip", id })}>${escapeText(text)}</span>`;
+
 function renderChildren(children: TileNode[]): string {
   let out = "";
   for (const c of children) {
@@ -372,10 +375,10 @@ export function renderTileToString(node: TileNode): string {
         "span",
         {
           "data-kumiki-tile": "tooltip",
-          title: stringAttr(node.text),
+          tabindex: node.focusable ? 0 : undefined,
           "data-placement": stringAttr(node.placement),
         },
-        renderChildren(node.children),
+        `${node.text ? tipHtml(node.text, node.tip) : ""}${renderChildren(node.children)}`,
       );
     case "toast":
       return el(

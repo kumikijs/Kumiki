@@ -18,6 +18,7 @@ export type FieldPlace = { readonly slot: string; readonly path: readonly BindSe
 export type FieldPlaces = ReadonlyMap<string, FieldPlace>;
 
 type ErrorNode = Extract<TileNode, { kind: "error" }>;
+type TooltipNode = Extract<TileNode, { kind: "tooltip" }>;
 type Control = FieldPlace & { node: TileNode; label: string };
 type Message = FieldPlace & { node: ErrorNode; label: string; inForm: boolean };
 
@@ -29,6 +30,7 @@ export type FieldTree = {
   editables: Map<string, TileNode>;
   controls: Control[];
   messages: Message[];
+  tooltips: TooltipNode[];
   /** The places that the controls and the messages of each form speak of, by their labels. */
   forms: Map<TileNode, Map<string, FieldPlace>>;
 };
@@ -39,6 +41,7 @@ function readTree(root: TileNode): FieldTree {
     editables: new Map(),
     controls: [],
     messages: [],
+    tooltips: [],
     forms: new Map(),
   };
   const read = (node: TileNode, form: Map<string, FieldPlace> | undefined): void => {
@@ -56,6 +59,7 @@ function readTree(root: TileNode): FieldTree {
       tree.messages.push({ node, slot, path, label, inForm: form !== undefined });
       form?.set(label, { slot, path });
     }
+    if (node.kind === "tooltip" && node.text) tree.tooltips.push(node);
     const { bind: slot, bindPath: path = [] } = node as { bind?: string; bindPath?: BindSegment[] };
     if (slot) {
       const label = bindLabel(slot, path);
@@ -125,6 +129,57 @@ function nameSets({ controls }: FieldTree, ids: string): void {
   }
 }
 
+/** Has the elements with the `ids` describe `node`, beside those that do. */
+function describe(node: TileNode, ids: readonly string[]): void {
+  const { describedby: own } = ariaOf(node);
+  const all = new Set([...(typeof own === "string" ? own.split(/\s+/) : []), ...ids]);
+  all.delete("");
+  setAria(node, "describedby", [...all].join(" "));
+}
+
+/** The tiles that take the focus in every browser. */
+const FOCUSED = new Set<TileNode["kind"]>([
+  "button",
+  "input",
+  "textarea",
+  "check",
+  "radio",
+  "select",
+  "slider",
+  "switch",
+  "editable",
+  "link",
+  "details",
+]);
+
+const allIn = (node: TileNode): TileNode[] =>
+  childrenOf(node).flatMap((child) => (child ? [child, ...allIn(child)] : []));
+
+/** Whether a screen reader says something of `node` by itself. */
+const isNamed = (node: TileNode): boolean =>
+  !!(node as { text?: unknown }).text || !!ariaOf(node).label || !!node.props?.alt;
+
+/**
+ * Has the text of each tooltip describe the controls in it. Where it has none the tooltip takes the
+ * focus itself, and where it has no text either, as around an icon, the text is its name.
+ */
+function describeByTooltips({ tooltips }: FieldTree, ids: string): void {
+  for (const [i, tooltip] of tooltips.entries()) {
+    const tip = `${ids}-tooltip-${i}`;
+    tooltip.tip = tip;
+    const inside = allIn(tooltip);
+    const controls = inside.filter(({ kind }) => FOCUSED.has(kind));
+    for (const control of controls) describe(control, [tip]);
+    if (controls.length > 0) continue;
+    tooltip.focusable = true;
+    if (inside.some(isNamed) || ariaOf(tooltip).label) describe(tooltip, [tip]);
+    else {
+      tooltip.props = { role: "img", ...tooltip.props };
+      setAria(tooltip, "labelledby", tip);
+    }
+  }
+}
+
 const isInside = (place: FieldPlace, of: FieldPlace): boolean =>
   place.slot === of.slot && bindPathStartsWith(place.path, of.path);
 
@@ -160,11 +215,7 @@ function tellRefusals(tree: FieldTree, ids: string, done: FieldPlaces): void {
   for (const { node, slot, path, label } of tree.controls) {
     const aria = ariaOf(node);
     const about = messages.get(label);
-    if (about) {
-      const own = typeof aria.describedby === "string" ? aria.describedby.split(/\s+/) : [];
-      const all = new Set([...own.filter(Boolean), ...idsGiven(about, `${ids}-error`, label)]);
-      setAria(node, "describedby", [...all].join(" "));
-    }
+    if (about) describe(node, idsGiven(about, `${ids}-error`, label));
     if (!app || aria.invalid !== undefined || !told.has(label)) continue;
     if (!judgeShownField(app, slot, view, path).valid) setAria(node, "invalid", "true");
   }
@@ -173,7 +224,8 @@ function tellRefusals(tree: FieldTree, ids: string, done: FieldPlaces): void {
 /**
  * Writes in the tiles of `root` what ties those of one field together, in attributes that both a
  * mounted page and a served one draw: what names it, which radios are one choice, whether the value
- * it shows is refused, and why, of the places the user is through with. The ids it gives start with `ids`.
+ * it shows is refused, and why, of the places the user is through with, and what explains it. The ids
+ * it gives start with `ids`.
  */
 export function relateFields(
   root: TileNode,
@@ -184,5 +236,6 @@ export function relateFields(
   nameEditables(tree, ids);
   nameSets(tree, ids);
   tellRefusals(tree, ids, done);
+  describeByTooltips(tree, ids);
   return tree;
 }

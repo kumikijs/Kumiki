@@ -56,6 +56,9 @@ const DIV_CONTAINERS = [
 /** The controls that hold a value the browser can find missing. */
 const REQUIRABLE = ["input", "textarea", "select", "check", "radio", "switch"];
 
+/** What a tile can come up beside another at. */
+const SIDES = ["top", "bottom", "left", "right"];
+
 /** The words that a prop has a meaning for, where any other does nothing. */
 export type Words = {
   readonly words: readonly string[];
@@ -173,10 +176,11 @@ export const BUILTIN_PROP_ROWS = [
   {
     props: ["placement"],
     type: "Text",
-    words: ["top", "bottom", "left", "right"].flatMap((side) => [side, `${side}-end`]),
-    tiles: ["tooltip", "popover"],
+    words: SIDES.flatMap((side) => [side, `${side}-end`]),
+    tiles: ["popover"],
     readFrom: "call",
   },
+  { props: ["placement"], type: "Text", words: SIDES, tiles: ["tooltip"], readFrom: "call" },
   {
     props: ["kind"],
     type: "Text",
