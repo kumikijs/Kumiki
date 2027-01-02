@@ -1,3 +1,4 @@
+import { commonAttrDecls } from "./core/style.ts";
 import { attrValue, getRenderingApp, POINTER_EVENTS, type TileNode } from "./core.ts";
 import { type MarkdownNode, parseMarkdown } from "./markdown.ts";
 import { linkHref } from "./router.ts";
@@ -386,7 +387,6 @@ export function renderTileToString(node: TileNode): string {
         "span",
         {
           "data-kumiki-tile": "tooltip",
-          tabindex: node.focusable ? 0 : undefined,
           "data-placement": stringAttr(node.placement),
         },
         `${node.text ? tipHtml(node.text, node.tip) : ""}${renderChildren(node.children)}`,
@@ -436,8 +436,11 @@ export function renderTileToString(node: TileNode): string {
     case "route-outlet":
       return el(node, "div", { "data-kumiki-tile": "route-outlet" }, renderChildren(node.children));
     case "details": {
-      const inner = `<summary>${escapeText(node.summary)}</summary>${renderChildren(node.children)}`;
-      return el(node, "details", { "data-kumiki-tile": "details", open: node.open }, inner);
+      const { tab_stop, ...props } = node.props ?? {};
+      const focus = serializeAttrs(Object.fromEntries(commonAttrDecls({ tab_stop })));
+      const summary = `<summary${focus}>${escapeText(node.summary)}</summary>`;
+      const attrs = { "data-kumiki-tile": "details", open: node.open };
+      return el({ ...node, props }, "details", attrs, summary + renderChildren(node.children));
     }
     case "editable": {
       const bind = bindAttr(node);

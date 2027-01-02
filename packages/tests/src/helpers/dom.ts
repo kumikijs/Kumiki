@@ -92,18 +92,19 @@ export async function mountSource(
 export async function hydrateSource(
   src: string,
   route = "/",
-): Promise<{ app: AppShape; root: HTMLElement; html: string }> {
+): Promise<{ app: AppShape; root: HTMLElement; html: string; leave: () => void }> {
   const rendered = await renderToString(await loadSource(src), { route, routing });
   const app = await loadSource(src);
   const root = freshRoot();
   root.innerHTML = rendered.html;
   const handle = hydrate(app, root, rendered, { router: "memory", initialPath: route });
-  onTestFinished(() => {
+  const leave = () => {
     handle.dispose();
     root.remove();
-  });
+  };
+  onTestFinished(leave);
   await tick(0);
-  return { app, root, html: rendered.html };
+  return { app, root, html: rendered.html, leave };
 }
 
 /** The tiles of served `html` under a detached element, without the sheet that comes before them. */

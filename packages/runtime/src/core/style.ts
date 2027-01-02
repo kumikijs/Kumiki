@@ -315,6 +315,7 @@ export function commonAttrDecls(props?: TileProps): AttrDecl[] {
   if (attrValue(props.id) !== undefined) out.push(["id", String(props.id)]);
   if (attrValue(props.test_id) !== undefined) out.push(["data-kumiki-test", String(props.test_id)]);
   if (attrValue(props.role) !== undefined) out.push(["role", String(props.role)]);
+  if (typeof props.tab_stop === "boolean") out.push(["tabindex", props.tab_stop ? "0" : "-1"]);
   for (const [key, value] of attrEntries(props.aria)) {
     out.push([key.startsWith("aria-") ? key : `aria-${key}`, value]);
   }
@@ -370,12 +371,15 @@ export function patchCommonProps(
   }
   for (const token of nowClasses) el.classList.add(token);
   const named = CONTROL_IN.get(el) ?? el;
+  const focused = el.localName === "details" ? (el.firstElementChild ?? el) : named;
+  const isOn = (name: string): Element => (name === "tabindex" ? focused : named);
   for (const [name] of was) {
-    if (name !== "class" && !now.some(([n]) => n === name)) named.removeAttribute(name);
+    if (name !== "class" && !now.some(([n]) => n === name)) isOn(name).removeAttribute(name);
   }
   for (const [name, value] of now) {
-    if (name !== "class") named.setAttribute(name, value);
+    if (name !== "class") isOn(name).setAttribute(name, value);
   }
+  focused.toggleAttribute("autofocus", after?.auto_focus === true);
 }
 
 export function applyContainerProps(el: HTMLElement, props?: TileProps, kind?: string): void {

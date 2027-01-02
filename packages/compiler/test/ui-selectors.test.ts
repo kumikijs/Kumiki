@@ -401,7 +401,7 @@ describe("W0212 gives the reason that holds when the element fires the event", (
         `Reducer "r" subscribes to ui.focus(D) but "focus" never reaches a listener in tile "D": ` +
           `the runtime listens for "focus" on a check's <label>, and the "focus" its <input> fires ` +
           `does not bubble to the <label> ` +
-          `(DOM-allowed: input, textarea, button, select, slider, editable, link, video, scroll; observed in body: check). ` +
+          `(DOM-allowed: input, textarea, button, select, slider, editable, link, video, scroll, any tile with a tab-stop; observed in body: check). ` +
           `The handler is silently dropped.`,
       );
     });
@@ -473,7 +473,7 @@ describe("W0212 gives the reason that holds when the element fires the event", (
           `a details takes no "key" listener on the <details> around its <summary>, ` +
           `since a control in its panel takes the subscription instead — ` +
           `write onKeyDown= on the details to hear a "key" on its <summary> ` +
-          `(DOM-allowed: input, textarea, button, select, slider, editable, link, video, check, radio, switch; ` +
+          `(DOM-allowed: input, textarea, button, select, slider, editable, link, video, check, radio, switch, any tile with a tab-stop; ` +
           `observed in body: details, text). ` +
           `The handler is silently dropped.`,
       );
@@ -537,7 +537,7 @@ describe("W0212 gives the reason that holds when the element fires the event", (
           `a scroll takes no "key" listener on its <div>, ` +
           `since a control inside it takes the subscription instead — ` +
           `write onKeyDown= on the scroll to hear a "key" on its <div> ` +
-          `(DOM-allowed: input, textarea, button, select, slider, editable, link, video, check, radio, switch; ` +
+          `(DOM-allowed: input, textarea, button, select, slider, editable, link, video, check, radio, switch, any tile with a tab-stop; ` +
           `observed in body: scroll, text). ` +
           `The handler is silently dropped.`,
       );
@@ -571,7 +571,7 @@ describe("W0212 gives the reason that holds when the element fires the event", (
         `Reducer "r" subscribes to ui.${ev}(D) but "${ev}" never reaches a listener in tile "D": ` +
           `the runtime listens for "${ev}" on a check's <label>, and the "${ev}" its <input> fires ` +
           `does not bubble to the <label>; ${UNFOCUSED(ev)} ` +
-          `(DOM-allowed: input, textarea, button, select, slider, editable, link, video, scroll; ` +
+          `(DOM-allowed: input, textarea, button, select, slider, editable, link, video, scroll, any tile with a tab-stop; ` +
           `observed in body: check, scroll). ` +
           `The handler is silently dropped.`,
       );
@@ -888,7 +888,7 @@ describe("W0212 gives the reason that holds when the element fires the event", (
       const FOCUS_ONTO =
         "Put it on button / editable / input / link / scroll / select / slider / textarea / video";
       const subscribe = (ev: string) =>
-        `or subscribe with a reducer's on=ui.${ev}(<Tile>) on a tile that takes focus itself`;
+        `or on a tile with a "tab-stop", or subscribe with a reducer's on=ui.${ev}(<Tile>) on a tile that takes focus itself`;
 
       /** A call of each kind whose wrapper never receives focus, with the arguments it requires. */
       const CALL: Readonly<Record<string, string>> = {
@@ -922,7 +922,7 @@ describe("W0212 gives the reason that holds when the element fires the event", (
         expect(w0213("tile D = check(value=done, onFocus=r)")).toBe(
           `"onFocus" on check() is dropped — the runtime listens for "focus" on a check's <label>, ` +
             `and the "focus" its <input> fires does not bubble to the <label>. ` +
-            `${FOCUS_ONTO}, or subscribe with a reducer's on=ui.focus(<Tile>) on a tile that takes focus itself`,
+            `${FOCUS_ONTO}, or on a tile with a "tab-stop", or subscribe with a reducer's on=ui.focus(<Tile>) on a tile that takes focus itself`,
         );
       });
 
@@ -930,7 +930,7 @@ describe("W0212 gives the reason that holds when the element fires the event", (
         expect(w0213('tile D = details(summary="Q", text("a"), onBlur=r)')).toBe(
           `"onBlur" on details() is dropped — the runtime listens for "blur" on a details's <details>, ` +
             `and the "blur" its <summary> fires does not bubble to the <details>. ` +
-            `${FOCUS_ONTO}, or subscribe with a reducer's on=ui.blur(<Tile>) on a tile that takes focus itself`,
+            `${FOCUS_ONTO}, or on a tile with a "tab-stop", or subscribe with a reducer's on=ui.blur(<Tile>) on a tile that takes focus itself`,
         );
       });
 
@@ -939,7 +939,7 @@ describe("W0212 gives the reason that holds when the element fires the event", (
           `"onFocus" on Inner() is dropped — Inner renders nothing at its root where "focus" reaches it: ` +
             `the runtime listens for "focus" on a check's <label>, and the "focus" its <input> fires ` +
             `does not bubble to the <label> (observed at its root: check). ` +
-            `${FOCUS_ONTO}, or subscribe with a reducer's on=ui.focus(<Tile>) on a tile that takes focus itself`,
+            `${FOCUS_ONTO}, or on a tile with a "tab-stop", or subscribe with a reducer's on=ui.focus(<Tile>) on a tile that takes focus itself`,
         );
       });
 
@@ -1062,7 +1062,7 @@ app A caps=[] routes={"/" -> Home, "/s/*" -> Shell, "/404" -> Home} init=[]
     expect(w0212("key", SHELL)).toBe(
       `Reducer "r" subscribes to ui.key(Shell) but "key" never reaches a reducer in tile "Shell": ` +
         `${OUTLET("key")} ` +
-        `(DOM-allowed: input, textarea, button, select, slider, editable, link, video, check, radio, switch; ` +
+        `(DOM-allowed: input, textarea, button, select, slider, editable, link, video, check, radio, switch, any tile with a tab-stop; ` +
         `observed in body: column, route-outlet, text). ` +
         `The handler is silently dropped.`,
     );

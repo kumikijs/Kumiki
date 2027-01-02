@@ -13,7 +13,6 @@ function buttonSpinner(): HTMLElement {
 }
 
 function applyButtonState(b: HTMLButtonElement, props?: TileProps): void {
-  b.toggleAttribute("autofocus", props?.auto_focus === true);
   const loading = props?.loading === true;
   b.disabled = loading || props?.disabled === true;
   if (loading) b.setAttribute("aria-busy", "true");

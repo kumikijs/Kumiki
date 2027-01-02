@@ -111,11 +111,13 @@ reducer preferred on=loadPrefs.ok(_, _) do= emit navigate({path: "/last"})`,
       return page.textContent ?? "";
     };
 
-    const { html } = await hydrateSource(src);
+    const { html, leave } = await hydrateSource(src);
     await tick(0);
     expect(textOf(html)).toContain("Home");
     for (const text of expected) expect(shown()).toContain(text);
     const hydrated = shown();
+    // Its timers would put the toasts of the page back.
+    leave();
     document.body.replaceChildren();
 
     await mountSource(src);

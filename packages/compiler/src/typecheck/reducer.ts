@@ -19,6 +19,7 @@ import { memberArity } from "../stdlib-members.ts";
 import { refType } from "../stdlib-types.ts";
 import {
   firesUnheardClauses,
+  focusReach,
   UI_EVENT_TILE_KINDS,
   unfocusedScrollClause,
   wrappedClause,
@@ -176,9 +177,10 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
         allowed.has("scroll") &&
         descendants.has("scroll") &&
         !sym.tileKinds.focusableScroll(selector.tile);
-      const hasMatch = [...descendants].some(
-        (k) => allowed.has(k) && !(k === "scroll" && unfocusedScroll),
-      );
+      const takesFocus = focusReach(ev) !== undefined;
+      const hasMatch =
+        (takesFocus && sym.tileKinds.stops.subscribed(selector.tile)) ||
+        [...descendants].some((k) => allowed.has(k) && !(k === "scroll" && unfocusedScroll));
       if (descendants.size > 0 && !hasMatch) {
         const outlet = descendants.has(OUTLET) && sym.elements.outletFilled(selector.tile);
         const reason = uiEventMismatchReason(ev, selector.tile, descendants, {
@@ -191,7 +193,7 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
           severity: "warning",
           message:
             `Reducer "${r.name}" subscribes to ui.${ev}(${selector.tile}) but ${reason} ` +
-            `(DOM-allowed: ${[...allowed].join(", ")}; observed in body: ${[...descendants].sort().join(", ")}). ` +
+            `(DOM-allowed: ${[...allowed, ...(takesFocus ? ["any tile with a tab-stop"] : [])].join(", ")}; observed in body: ${[...descendants].sort().join(", ")}). ` +
             `The handler is silently dropped.`,
           pos: r.on.pos,
         });

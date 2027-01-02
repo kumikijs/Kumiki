@@ -1,0 +1,54 @@
+# A menu in a `popover`. It takes the focus as it opens, the arrows go through its items, and Escape
+# or a choice closes it, which gives the focus back to its button.
+
+type Action = {at: Int, name: Text}
+
+slot actions : List(Action) = [
+  {at: 0, name: "Rename"}, {at: 1, name: "Duplicate"}, {at: 2, name: "Delete"}
+]
+slot open   : Bool = false
+slot at     : Int  = 0
+slot chosen : Text = "nothing"
+
+reducer toggle on=ui.click(MenuBtn) do= {
+  open := not open
+  at := 0
+}
+reducer openIt on=ui.key(MenuBtn, "ArrowDown") do= {
+  open := true
+  at := 0
+}
+reducer down on=ui.key(Item, "ArrowDown") do= at := (at + 1) % actions.length
+reducer up on=ui.key(Item, "ArrowUp") do= at := (at + actions.length - 1) % actions.length
+reducer choose on=ui.click(Item) do= {
+  chosen := $el.name
+  open := false
+}
+reducer close on=ui.key(Item, "Tab") do= open := false
+
+tile MenuBtn = button(text="Actions") {
+  id: "actions",
+  aria-haspopup: "menu",
+  aria-expanded: open
+}
+
+# The Tab key never stops at an item. The one that the arrows have come to has the focus.
+tile Item in=Action = button(text=$1.name) {
+  name: $1.name,
+  role: "menuitem",
+  tab-stop: false,
+  auto-focus: $1.at == at
+}
+
+tile Menu = box(
+  MenuBtn,
+  popover(
+    for a in actions Item(a) {key: a.at},
+    open=open, placement="bottom", onClose=close) {role: "menu", aria-labelledby: "actions"})
+
+tile Home = page(heading("A file"), Menu, text("Chosen: " + chosen)) {title: "A file", as: "main"}
+
+app File-actions
+    caps   = []
+    routes = {"/" -> Home}
+    init   = []

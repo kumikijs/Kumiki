@@ -10,13 +10,14 @@ import {
 import { isDataAttr } from "../data-attrs.ts";
 import { elFields, isWiring } from "../el-payload.ts";
 import { rendersThroughShow } from "../shown-props.ts";
-import { HANDLER_NAMES, handlerReducerName, UI_LIFTS } from "../ui-lifts.ts";
+import { focusReach, HANDLER_NAMES, handlerReducerName, UI_LIFTS } from "../ui-lifts.ts";
 import { mayFollowWidth } from "./breakpoint-maps.ts";
 import {
   type EnclosingTiles,
   type EvalCtx,
   handlerRef,
   jsProperty,
+  OWN_KEYS,
   propertyKey,
   propsKey,
 } from "./context.ts";
@@ -196,12 +197,16 @@ function writtenProps(
 
   const emittedHandlers = new Set<string>();
   const reducers: string[] = [];
-  const wire = (handlerName: string, names: string[]): void => {
-    entries.push(`${handlerName}: ${handlerRef(names)}`);
+  // What is subscribed on an element made focusable hears no key that is pressed in one inside it,
+  // which the same subscription may be wired onto.
+  const wire = (handlerName: string, names: string[], own: readonly string[] = []): void => {
+    ctx.gen.takesOwnKeys ||= own.length > 0;
+    const heard = names.map((n) => (own.includes(n) ? OWN_KEYS + n : n));
+    entries.push(`${handlerName}: ${handlerRef(heard)}`);
     emittedHandlers.add(handlerName);
     reducers.push(...names);
   };
-  const pushHandler = (ev: UiEventKind | null, handlerName: string): void => {
+  const pushHandler = (ev: UiEventKind | null, handlerName: string, ofItsOwn = false): void => {
     const explicit = explicitByHandler.get(handlerName) ?? [];
     const implicit: string[] =
       ev !== null && enclosingTiles !== undefined && enclosingTiles.length > 0
@@ -216,11 +221,14 @@ function writtenProps(
         : [];
     const names = inDefinitionOrder([...explicit, ...implicit], ctx);
     if (names.length === 0) return;
-    wire(handlerName, names);
+    wire(handlerName, names, ofItsOwn ? names.filter((n) => !explicit.includes(n)) : []);
   };
   for (const lift of UI_LIFTS) {
-    if (lift.tiles !== null && !lift.tiles.has(t.name)) continue;
-    pushHandler(lift.ev, lift.handler);
+    if (lift.tiles === null || lift.tiles.has(t.name)) pushHandler(lift.ev, lift.handler);
+    else if (ctx.gen.tabStops.has(t)) {
+      const reach = focusReach(lift.ev);
+      if (reach) pushHandler(lift.ev, lift.handler, reach === "bubbling");
+    }
   }
   for (const [handlerName, names] of explicitByHandler) {
     if (!emittedHandlers.has(handlerName)) wire(handlerName, inDefinitionOrder(names, ctx));

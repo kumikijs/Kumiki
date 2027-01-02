@@ -895,7 +895,7 @@ function checkTileCall(
     if (shownWhereWritten(t.name, arg.name)) noteShown(v, sym, ctx);
     if (arg.name !== undefined) {
       checkBuiltinProp(t.name, arg.name, v, sym, errors, ctx);
-      checkPropIsRead(t.name, arg.name, v, arg.namePos, sym, errors);
+      checkPropIsRead(t, arg.name, v, arg.namePos, sym, errors);
       checkShorthandTokens(t.name, arg.name, v, sym, errors, ctx);
       checkPropWords(t.name, arg.name, v, sym, errors, ctx);
       checkBreakpointKeys(t.name, arg.name, v, sym, errors, ctx);
@@ -915,7 +915,7 @@ function checkTileCall(
       checkPropValue(prop.name, prop.value, sym, errors, ctx);
       if (shownWhereWritten(t.name, prop.name)) noteShown(prop.value, sym, ctx);
       checkBuiltinProp(t.name, prop.name, prop.value, sym, errors, ctx);
-      checkPropIsRead(t.name, prop.name, prop.value, prop.pos, sym, errors);
+      checkPropIsRead(t, prop.name, prop.value, prop.pos, sym, errors);
       checkShorthandTokens(t.name, prop.name, prop.value, sym, errors, ctx);
       checkPropWords(t.name, prop.name, prop.value, sym, errors, ctx);
       checkBreakpointKeys(t.name, prop.name, prop.value, sym, errors, ctx);
@@ -1071,11 +1071,11 @@ function checkHandlerTarget(
     return;
   }
   const because =
-    reach.via === "bubbling" ? notFocusedInside(call, sym) : notReceived(call.name, reach, sym);
+    reach.via === "bubbling" ? notFocusedInside(call, sym) : notReceived(call, reach, sym);
   if (because === null) return;
   // A subscription on the same tile is W0212: the event reaches it no more than the handler.
   const fix =
-    `Put it on ${tilesPhrase(reach.tiles)}, or subscribe with a reducer's ` +
+    `Put it on ${tilesPhrase(reach.tiles)}, or on a tile with a "tab-stop", or subscribe with a reducer's ` +
     `on=ui.${reach.ev}(<Tile>) on a tile that takes focus itself`;
   errors.push(inertHandler(call.name, handler, because, fix, pos));
 }
@@ -1131,11 +1131,11 @@ function notCalled(
 }
 
 /**
- * Why `tileName` drops a handler its event never reaches, or `null` where it may. The event
+ * Why `call` drops a handler its event never reaches, or `null` where it may. The event
  * does not bubble, so of a user tile only the elements the handler is merged onto are asked.
  */
 function notReceived(
-  tileName: string,
+  call: TileExpr & { kind: "TileCall" },
   { ev }: HandlerReach & { via: "at-target" | "bubbling" },
   sym: SymbolTable,
 ): string | null {
@@ -1143,8 +1143,10 @@ function notReceived(
     ...wrapperNeverReceives(ev, kinds).map((g) => wrappedClause(ev, g)),
     ...unfocusableClauses(ev, kinds),
   ];
+  const tileName = call.name;
+  if (sym.tabStops.has(call)) return null;
   if (BUILTIN_TILES.has(tileName)) return clauses([tileName])[0] ?? null;
-  if (!sym.tiles.has(tileName)) return null;
+  if (!sym.tiles.has(tileName) || sym.tileKinds.stops.root(tileName)) return null;
   const kinds = sym.tileKinds.root(tileName);
   if (!kinds?.size || [...kinds].some((k) => clauses([k]).length === 0)) return null;
   return (
@@ -1156,7 +1158,7 @@ function notReceived(
 /** Why no key is pressed in what `call` renders, or `null` where something in it may take focus. */
 function notFocusedInside(call: TileExpr & { kind: "TileCall" }, sym: SymbolTable): string | null {
   const kinds = sym.tileKinds.inCall(call);
-  if (!kinds?.size || mayHoldFocus(kinds)) return null;
+  if (!kinds?.size || mayHoldFocus(kinds) || sym.tileKinds.stops.inCall(call)) return null;
   const observed = [...kinds].sort().join(", ");
   return `${call.name} renders nothing that takes focus, so no key is pressed in it (observed in it: ${observed})`;
 }

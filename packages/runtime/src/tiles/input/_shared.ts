@@ -311,7 +311,6 @@ export const editableAttrs = (
 });
 
 export function applyControlState(el: HTMLElement, props?: TileProps): void {
-  el.toggleAttribute("autofocus", props?.auto_focus === true);
   // Not `isContentEditable`, which an element inherits from the page around the app.
   if (el.dataset.kumikiTile === "editable") {
     for (const [name, value] of Object.entries(editableAttrs(props))) {

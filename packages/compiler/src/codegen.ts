@@ -12,7 +12,7 @@ import type {
 } from "./ast.ts";
 import { failsWithText, lacksProvider, type RegisteredCapabilities } from "./capabilities.ts";
 import type { GenCtx } from "./codegen/context.ts";
-import { HANDLER_MEMO_PREAMBLE, jsBinding, makeEvalCtx } from "./codegen/context.ts";
+import { handlerMemoPreamble, jsBinding, makeEvalCtx } from "./codegen/context.ts";
 import { decoders } from "./codegen/decoders.ts";
 import {
   appAnalyticsJson,
@@ -45,6 +45,7 @@ import { showShapes } from "./codegen/show-shapes.ts";
 import { holdsKeys, isAnimated, keyedByPlace } from "./loop-places.ts";
 import { STDLIB_TYPES } from "./stdlib-types.ts";
 import { withBases } from "./theme-base.ts";
+import { tabStops } from "./typecheck/tile-collect.ts";
 
 export type CodegenOptions = {
   runtimeSpecifier: string;
@@ -123,6 +124,8 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
     types,
     usedTiles: new Set(),
     usedProps: new Set(),
+    tabStops: tabStops(new Map(tiles.map((t) => [t.name, t]))),
+    takesOwnKeys: false,
     followsWidth: false,
     usedIcons: new Set(),
     readsRoute: false,
@@ -146,8 +149,7 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
   const lines: string[] = [];
 
   lines.push("function createApp() {");
-  lines.push(HANDLER_MEMO_PREAMBLE);
-  // The bound-input readers and the shown shapes go here once the body below has said which it uses.
+  // What runs a handler, the bound-input readers and the shown shapes go here once the body below has said which it uses.
   const readersAt = lines.length;
 
   for (const fn of fns) {
@@ -332,7 +334,13 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
   lines.push("");
 
   // After the refinements splice above, which sits at a larger index.
-  lines.splice(readersAt, 0, ...bindReaderDecls(ctx.usedReaders), ...ctx.showShapes.decls);
+  lines.splice(
+    readersAt,
+    0,
+    handlerMemoPreamble(ctx),
+    ...bindReaderDecls(ctx.usedReaders),
+    ...ctx.showShapes.decls,
+  );
 
   const usage = analyzeRuntimeUsage(app, ctx, {
     themed: themes.length > 0 || app.theme !== undefined,

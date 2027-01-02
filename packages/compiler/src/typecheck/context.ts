@@ -198,6 +198,7 @@ export type SymbolTable = {
   labelTargets: WrittenTexts;
   /** The props call sites merge onto each builtin call at a tile's root. */
   propsFromCallSites: ReadonlyMap<TileExpr, ReadonlySet<string>>;
+  tabStops: ReadonlySet<TileExpr>;
   /** The props the program's reducers read off `$el` or `$event`. */
   elReads: ElReads;
   /** The builtin kinds each tile renders, along the edges each check follows. */

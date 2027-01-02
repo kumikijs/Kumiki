@@ -83,7 +83,8 @@ type AtCallSite = "held" | "data";
 
 // Transcribed from the tables of props in docs/spec/stdlib, and the props held at a call site.
 const SPEC: [props: string[], type: PropType, tiles: string[], atCallSite: AtCallSite][] = [
-  [["disabled", "auto-focus"], "Bool", INPUTS, "held"],
+  [["disabled"], "Bool", INPUTS, "held"],
+  [["auto-focus"], "Bool", [...INPUTS, "link", "details", "video"], "held"],
   [["readonly"], "Bool", INPUTS.filter((t) => t !== "button" && t !== "select"), "held"],
   [["required"], "Bool", ["input", "textarea", "check", "radio", "select", "switch"], "held"],
   [["placeholder"], "Text", ["input", "textarea", "select"], "data"],

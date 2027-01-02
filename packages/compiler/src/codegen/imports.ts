@@ -137,7 +137,8 @@ export function analyzeRuntimeUsage(
     createNavigation: router,
     // A host may mount the app over the page its server rendered, all of which is drawn again.
     keepFocus:
-      (hostMounts && FOCUSED_TILES.some((tile) => usedTiles.has(tile))) ||
+      (hostMounts &&
+        (usedProps.has("tab_stop") || FOCUSED_TILES.some((tile) => usedTiles.has(tile)))) ||
       !showsOneTile(app, gen) ||
       gen.slots.some((s) => s.name === app.theme?.name) ||
       gen.drawsOther ||

@@ -30,7 +30,7 @@ describe.each([
   ["onBlur", "blur"],
 ])("%s", (handler, ev) => {
   const dropped = (tile: string, because: string) =>
-    `"${handler}" on ${tile}() is dropped — ${because}. Put it on ${TARGETS.focus}, or subscribe ` +
+    `"${handler}" on ${tile}() is dropped — ${because}. Put it on ${TARGETS.focus}, or on a tile with a "tab-stop", or subscribe ` +
     `with a reducer's on=ui.${ev}(<Tile>) on a tile that takes focus itself`;
   const noFocus = (kinds: string) =>
     `${kinds} takes no focus, and the "${ev}" of a tile inside it does not bubble to it`;
@@ -82,7 +82,7 @@ describe.each([
 describe("onKeyDown", () => {
   const dropped = (tile: string, kinds: string) =>
     `"onKeyDown" on ${tile}() is dropped — ${tile} renders nothing that takes focus, so no key is ` +
-    `pressed in it (observed in it: ${kinds}). Put it on ${TARGETS.key}, or subscribe with a ` +
+    `pressed in it (observed in it: ${kinds}). Put it on ${TARGETS.key}, or on a tile with a "tab-stop", or subscribe with a ` +
     "reducer's on=ui.key(<Tile>) on a tile that takes focus itself";
 
   it.each([

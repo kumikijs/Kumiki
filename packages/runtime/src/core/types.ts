@@ -18,9 +18,14 @@ export type RefinementCheck = (v: unknown) => boolean;
 
 /**
  * Runs the reducers of an event with what it hands them, and with the key pressed where it is that
- * event. `true` of a key that one of them takes, which then does not do what the browser does with it.
+ * event. `inside` tells of a key pressed in an element inside that of the tile. `true` of a key that
+ * one of them takes, which then does not do what the browser does with it.
  */
-export type EventHandler = (el: Record<string, unknown>, press?: KeyPress) => unknown;
+export type EventHandler = (
+  el: Record<string, unknown>,
+  press?: KeyPress,
+  inside?: boolean,
+) => unknown;
 
 export type TileNode = (
   | { kind: "page" | "column" | "row" | "card" | "box"; children: TileNode[]; props?: TileProps }
@@ -155,8 +160,6 @@ export type TileNode = (
       placement?: string;
       /** The `id` of its text, which describes the controls in it. */
       tip?: string;
-      /** Whether it takes the focus itself, as nothing in it does. */
-      focusable?: boolean;
       props?: TileProps;
     }
   | { kind: "toast"; level?: string; text?: string; props?: TileProps }

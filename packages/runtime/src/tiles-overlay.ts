@@ -205,8 +205,6 @@ const tipIn = (el: HTMLElement): HTMLElement | null =>
 /** Has the tooltip `el` show what `node` says of it, apart from its children. */
 function drawTip(el: HTMLElement, node: TileNode & { kind: "tooltip" }): void {
   applyPlacement(el, node.placement);
-  if (node.focusable) el.tabIndex = 0;
-  else el.removeAttribute("tabindex");
   const drawn = tipIn(el);
   if (!node.text) {
     drawn?.remove();

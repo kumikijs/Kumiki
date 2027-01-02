@@ -88,6 +88,13 @@ export const TAKES_FOCUS: ReadonlySet<string> = new Set([
   ...Object.keys(WRAPPED_KIND),
 ]);
 
+/** The surfaces that take the focus as they open, whatever they are written with. */
+export const SURFACES: ReadonlySet<string> = new Set(["modal", "drawer", "popover"]);
+
+/** Whether the element of a `kind` takes the focus by a `tab-stop` alone, and is what has it then. */
+export const isMadeFocusable = (kind: string): boolean =>
+  kind === "scroll" || !(TAKES_FOCUS.has(kind) || SURFACES.has(kind));
+
 // An outlet's element holds the tile its route names, which is not one of its written children.
 const OUTLET = "route-outlet";
 
@@ -287,7 +294,7 @@ export const HANDLER_PROP_TILES: Record<string, ReadonlySet<string> | null> = {
   onMouseEnter: null,
   onFocus: null,
   onBlur: null,
-  onClose: new Set(["modal", "drawer", "popover"]),
+  onClose: SURFACES,
 };
 
 export const HANDLER_NAMES: ReadonlySet<string> = new Set<string>([
