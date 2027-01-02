@@ -306,8 +306,7 @@ export function leave(root: ParentNode, selector: string): void {
 }
 
 /** `html` with the names and ids the runtime gives as they are where the page has one view. */
-export const asOnlyView = (html: string): string =>
-  html.replace(/\bkumiki(:?)\d+(?=[:-])/g, "kumiki$1");
+export const asOnlyView = (html: string): string => html.replace(/\bkumiki\d+(?=[:-])/g, "kumiki");
 
 /** Move the mounted app to `path` the way a link does, and let the render settle. */
 export async function navigate(app: AppShape, path: string): Promise<void> {

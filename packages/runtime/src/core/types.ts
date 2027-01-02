@@ -109,6 +109,8 @@ export type TileNode = (
       kind: "radio";
       props?: TileProps;
       group?: string;
+      /** The name that makes it one of a set to the browser, where it has no `group`. */
+      set?: string;
       value?: unknown;
       selected?: boolean;
       bind?: string;

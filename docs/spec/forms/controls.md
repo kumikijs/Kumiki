@@ -110,7 +110,7 @@ Both switch between on and off. They look the same, a box to tick, and a `switch
 
 ## 5.2.6 `radio` {#radio}
 
-One `radio` of each group can be chosen. The ones with the same `group`, or without it the same `bind`, are one group. Tab stops once at a group, and the arrow keys move in it.
+One `radio` of each group can be chosen. The ones with the same `group`, or without it the same `bind`, are one group. Tab stops once at a group, and the arrow keys move in it. A page that shows such a group twice, as in a layout for each width, shows the choice in both.
 
 | Props | Type | Meaning |
 |---|---|---|

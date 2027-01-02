@@ -1,5 +1,5 @@
 import { StepRefusal } from "./control-check.ts";
-import { isSetName } from "./tiles/input/radio-set-name.ts";
+import { isSetName } from "./tiles/input/_shared.ts";
 
 /** A `{submit}` step whose form held the submit back. */
 export class SubmitRefusal extends StepRefusal {

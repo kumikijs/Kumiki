@@ -1,5 +1,5 @@
 import type { AppShape, BindSegment, TileNode } from "@kumikijs/runtime";
-import { mount } from "@kumikijs/runtime";
+import { mount, renderToString } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { bareApp } from "./helpers/app.ts";
 import { control, fire, freshRoot } from "./helpers/dom.ts";
@@ -69,6 +69,42 @@ describe("the radios of one bind without a group", () => {
       return namesIn(root);
     });
     expect(new Set(names).size).toBe(3);
+  });
+
+  it("are a set in each copy of them on a page, all of which show the choice", async () => {
+    const copy = (...values: string[]): TileNode => ({
+      kind: "column",
+      children: values.map((value) =>
+        radio("plan", value, { selected: app.live?.plan === value, props: { class: value } }),
+      ),
+    });
+    const app: AppShape = bareApp({
+      slots: { plan: { value: "free" } },
+      root: () => ({ kind: "form", children: [copy("free", "pro"), copy("free", "pro")] }),
+    });
+    const { html } = await renderToString(app);
+    const root = freshRoot();
+    mount(app, root);
+    const inputs = [...root.querySelectorAll("input")];
+    const shown = () => inputs.map((input) => input.checked);
+    const [one, , two] = namesIn(root);
+    expect(namesIn(root)).toEqual([one, one, two, two]);
+    expect(two).not.toBe(one);
+    expect(shown()).toEqual([true, false, true, false]);
+    for (const [from, to, held] of [
+      [0, 1, "pro"],
+      [3, 2, "free"],
+    ] as const) {
+      const chosen = inputs[to] as HTMLInputElement;
+      chosen.checked = true;
+      fire(chosen, "change");
+      expect(app.live?.plan).toBe(held);
+      expect(inputs[from]?.checked).toBe(false);
+      expect(shown()).toEqual(inputs.map((_, i) => i % 2 === (held === "pro" ? 1 : 0)));
+    }
+    const served = document.createElement("div");
+    served.innerHTML = html;
+    expect(new Set(namesIn(served)).size).toBe(2);
   });
 
   it("go into another set with the place they are bound to", () => {

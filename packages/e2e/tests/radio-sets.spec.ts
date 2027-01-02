@@ -32,6 +32,38 @@ test("Tab stops once at the radios of a bind, and the arrow keys stay among them
   await expect(page.locator("#chosen")).toHaveText("free, aisle");
 });
 
+test("a page that has them twice shows the choice in both, each a Tab stop", async ({ page }) => {
+  await open(
+    page,
+    `type Plan = Free | Pro
+slot plan : Plan = Free
+fn planned(p: Plan) -> Text =
+    match p with
+    | Free -> "Free"
+    | Pro -> "Pro"
+tile Plans = row(radio(bind=plan, value=Free, label="Free"), radio(bind=plan, value=Pro, label="Pro"))
+tile App = column(Plans, Plans, text("plan " + planned(plan)))
+app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
+`,
+  );
+  const radios = page.getByRole("radio");
+  const chosen = () =>
+    radios.evaluateAll((all) => all.map((radio) => (radio as HTMLInputElement).checked));
+  expect(await chosen()).toEqual([true, false, true, false]);
+  await radios.nth(1).check();
+  await expect(page.getByText("plan Pro")).toBeVisible();
+  expect(await chosen()).toEqual([false, true, false, true]);
+  await radios.nth(2).check();
+  await expect(page.getByText("plan Free")).toBeVisible();
+  expect(await chosen()).toEqual([true, false, true, false]);
+
+  await page.keyboard.press("Shift+Tab");
+  await expect(radios.nth(0)).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(radios.nth(1)).toBeFocused();
+  expect(await chosen()).toEqual([false, true, false, true]);
+});
+
 test("a form sends no name for them, and asks for a choice that is required", async ({ page }) => {
   await open(
     page,

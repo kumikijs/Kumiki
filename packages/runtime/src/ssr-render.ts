@@ -15,7 +15,6 @@ import {
 import { overlayLayerStyle } from "./ssr-render/style.ts";
 import { editableAttrs, editableMode, valueKey } from "./tiles/input/_shared.ts";
 import { drawnText } from "./tiles/input/editable.ts";
-import { setNameOf } from "./tiles/input/radio-set-name.ts";
 import { headingTag } from "./tiles/text/heading.ts";
 import { markdownLink } from "./tiles/text/markdown.ts";
 import { containerAttrs, containerTag } from "./tiles-layout.ts";
@@ -179,17 +178,15 @@ export function renderTileToString(node: TileNode): string {
       return box(node, { type: "checkbox", checked: node.checked });
     case "switch":
       return box(node, { type: "checkbox", role: "switch", checked: node.checked });
-    case "radio": {
-      const bind = bindAttr(node);
+    case "radio":
       return box(node, {
         type: "radio",
         // Until the script runs, only a `name` makes a browser clear the others as one is chosen.
-        name: stringAttr(node.group) ?? (bind === undefined ? undefined : setNameOf(bind)),
+        name: stringAttr(node.group) ?? node.set,
         // The key the mounted radio writes, as an `<option>` carries its value's key.
         value: node.value === undefined ? undefined : valueKey(node.value),
         checked: node.selected,
       });
-    }
     case "select": {
       const bind = bindAttr(node);
       // A variant or record option is never the very object the slot holds, so

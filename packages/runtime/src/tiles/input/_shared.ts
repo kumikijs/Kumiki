@@ -446,3 +446,13 @@ export function writtenIn(content: Node): string {
 
 /** The text an `editable` shows, without the line break that `drawnText` adds. */
 export const textIn = (div: HTMLElement): string => writtenIn(div).replace(/\n$/, "");
+
+/**
+ * The `name` that a radio without a `group` is given for the browser alone: one for the `place` it
+ * is bound to, in the view whose ids start with `ids`, and in the `copy` of its radios there. A DOM
+ * may put it between quotes in a selector as it is.
+ */
+export const setNameOf = (place: string, ids: string, copy: number): string =>
+  `${ids}:${copy || ""}:${place.replace(/["\\%]/g, encodeURIComponent)}`;
+
+export const isSetName = (name: string): boolean => /^kumiki\d*:\d*:/.test(name);

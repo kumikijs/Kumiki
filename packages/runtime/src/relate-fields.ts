@@ -9,6 +9,7 @@ import {
   judgeShownField,
   type TileNode,
 } from "./core.ts";
+import { setNameOf, valueKey } from "./tiles/input/_shared.ts";
 
 /** A place in a slot that a user gives a value to. */
 export type FieldPlace = { readonly slot: string; readonly path: readonly BindSegment[] };
@@ -109,6 +110,21 @@ function nameEditables({ labels, editables }: FieldTree, ids: string): void {
   }
 }
 
+/**
+ * Has the browser let one be chosen of the radios bound to one place. A browser shows a choice once
+ * in a set, so those that a page has twice, as in a layout for each width, are a set each time.
+ */
+function nameSets({ controls }: FieldTree, ids: string): void {
+  const drawn = new Map<string, number>();
+  for (const { node, label } of controls) {
+    if (node.kind !== "radio" || node.group) continue;
+    const one = JSON.stringify([label, valueKey(node.value)]);
+    const copy = drawn.get(one) ?? 0;
+    drawn.set(one, copy + 1);
+    node.set = setNameOf(label, ids, copy);
+  }
+}
+
 const isInside = (place: FieldPlace, of: FieldPlace): boolean =>
   place.slot === of.slot && bindPathStartsWith(place.path, of.path);
 
@@ -156,8 +172,8 @@ function tellRefusals(tree: FieldTree, ids: string, done: FieldPlaces): void {
 
 /**
  * Writes in the tiles of `root` what ties those of one field together, in attributes that both a
- * mounted page and a served one draw: what names it, whether the value it shows is refused, and why,
- * of the places the user is through with. The ids it gives start with `ids`.
+ * mounted page and a served one draw: what names it, which radios are one choice, whether the value
+ * it shows is refused, and why, of the places the user is through with. The ids it gives start with `ids`.
  */
 export function relateFields(
   root: TileNode,
@@ -166,6 +182,7 @@ export function relateFields(
 ): FieldTree {
   const tree = readTree(root);
   nameEditables(tree, ids);
+  nameSets(tree, ids);
   tellRefusals(tree, ids, done);
   return tree;
 }

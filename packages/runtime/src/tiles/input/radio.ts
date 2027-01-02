@@ -1,5 +1,5 @@
 import type { TilePatcher, TileProps, TileRenderer } from "../../core.ts";
-import { bindLabel, getRenderingView, pageState, wrapControl } from "../../core.ts";
+import { getRenderingView, pageState, wrapControl } from "../../core.ts";
 import {
   applyControlState,
   bindDataset,
@@ -9,6 +9,7 @@ import {
   type InputHandlers,
   inputHandlers,
   isLeftRefused,
+  isSetName,
   liveApp,
   setHandlers,
   setStringAttr,
@@ -17,7 +18,6 @@ import {
   valueKey,
   writeBind,
 } from "./_shared.ts";
-import { isSetName, setNameOf } from "./radio-set-name.ts";
 
 const RADIO_VALUE = /* @__PURE__ */ pageState(
   "radioValue",
@@ -58,25 +58,14 @@ function radiosBeside(inp: HTMLInputElement): HTMLInputElement[] {
   );
 }
 
-const VIEWS = /* @__PURE__ */ pageState("radioViews", () => ({
-  count: 0,
-  numbers: new WeakMap<Element, number>(),
-  /** The documents and shadow roots whose forms leave those names out of what they send. */
-  trees: new WeakSet<Node>(),
-}));
-
-/** Tells `view` from every other on the page, which may bind a place of the same name. */
-function numberOf(view: Element): number {
-  const number = VIEWS.numbers.get(view) ?? ++VIEWS.count;
-  VIEWS.numbers.set(view, number);
-  return number;
-}
+/** The documents and shadow roots whose forms leave the names of sets out of what they send. */
+const TREES = /* @__PURE__ */ pageState("radioTrees", () => new WeakSet<Node>());
 
 function leaveOutOfForms(view: Element): void {
   // The form may be one of the page around the app, which the browser sends itself.
   for (const tree of [view.ownerDocument, view.getRootNode()]) {
-    if (VIEWS.trees.has(tree)) continue;
-    VIEWS.trees.add(tree);
+    if (TREES.has(tree)) continue;
+    TREES.add(tree);
     tree.addEventListener("formdata", (e) => {
       const { formData } = e as FormDataEvent;
       for (const name of [...formData.keys()]) if (isSetName(name)) formData.delete(name);
@@ -84,16 +73,11 @@ function leaveOutOfForms(view: Element): void {
   }
 }
 
-/**
- * The name that makes a radio one of a set to the browser: its `group`, or one for the place it is
- * bound to. Radios in a set are one Tab stop, which the arrow keys move in.
- */
-function setName(node: Parameters<TileRenderer<"radio">>[0]): string | undefined {
-  if (node.group) return String(node.group);
+/** The name that makes a radio one of a set. Those in one are one Tab stop, which the arrow keys move in. */
+function setName({ group, set }: Parameters<TileRenderer<"radio">>[0]): string | undefined {
   const view = getRenderingView();
-  if (node.bind === undefined || !view) return undefined;
-  leaveOutOfForms(view);
-  return setNameOf(bindLabel(node.bind, node.bindPath), `${numberOf(view)}:`);
+  if (!group && set && view) leaveOutOfForms(view);
+  return group ? String(group) : set;
 }
 
 export const radioTile: TileRenderer<"radio"> = (node) => {
