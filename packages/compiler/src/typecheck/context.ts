@@ -128,7 +128,7 @@ export function toJsonDiagnostic(e: KumikiError): JsonDiagnostic {
 }
 
 /** The nested statement bodies of a reducer, each a scope of its own. */
-export type StatementScope = "if" | "for" | "match";
+export type StatementScope = "if" | "for" | "match" | "block";
 
 /**
  * A reducer's nested statement bodies, and the expressions that bind a name for their own body:

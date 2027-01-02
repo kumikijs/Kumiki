@@ -462,6 +462,7 @@ export type Statement =
       arms: { pattern: Pattern; body: Statement[] }[];
       pos: Pos;
     } & EndsOuterArm)
+  | { kind: "BlockStmt"; body: Statement[]; pos: Pos }
   | { kind: "PanicStmt"; message: Expr; pos: Pos }
   | { kind: "NoopStmt"; pos: Pos };
 

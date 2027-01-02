@@ -370,6 +370,10 @@ function checkStmt(
     }
     return;
   }
+  if (s.kind === "BlockStmt") {
+    checkBodies("block", [{ stmts: s.body }], sym, errors, ctx, writtenRoots);
+    return;
+  }
   if (s.kind === "NoopStmt") return;
   if (s.kind === "LetStmt") {
     checkValueName(s.name, "`let`", s.namePos, errors);
@@ -430,12 +434,12 @@ function checkStmt(
 // A read moved into the body would still be after an expression that ended the name last.
 function endedByStatement(ctx: Ctx, name: string): boolean {
   const kind = ctx.endedScopes.get(name)?.kind;
-  return kind === "if" || kind === "for" || kind === "match";
+  return kind === "if" || kind === "for" || kind === "match" || kind === "block";
 }
 
 /**
- * The bodies of one `if`, `for` or `match`, checked in order. They are mutually exclusive, so
- * each starts from the slots written before the statement.
+ * The bodies of one `if`, `for` or `match`, or of one block, checked in order. They are mutually
+ * exclusive, so each starts from the slots written before the statement.
  *
  * A name the body declares and `ctx` does not bind ends with the body, as does a name a statement
  * nested in it ended, unless an expression later in the body ended it again; `ctx.endedScopes`

@@ -192,6 +192,14 @@ describe("a shadow ends with the scope that declared it", () => {
     expect(await apply(src, { $1: "payload" })).toEqual({ seen: "arm", after: "payload" });
   });
 
+  it("gives the name back after a block", LOADS, async () => {
+    const src = program(
+      "ping.ok($m, _)",
+      '{ let $m = "block"\n  seen := $m }\n        after := $m',
+    );
+    expect(await apply(src, { $1: "payload" })).toEqual({ seen: "block", after: "payload" });
+  });
+
   it("keeps a top-level `let` visible to the nested scopes that follow it", LOADS, async () => {
     const src = program(
       "ping.ok($m, _)",
@@ -333,6 +341,8 @@ describe("a nested body's writes count as the reducer's (E0601)", () => {
     ],
     ["a `for` body", "for x in [1] { total := x }\n        total := 2"],
     ["both arms of a match", `${BOTH_ARMS}\n        total := 2`],
+    ["a block", "{ total := 1 }\n        total := 2"],
+    ["the statements before it", "total := 1\n        { total := 2 }"],
   ])("counts a slot written in %s as written after it", (_where, body) => {
     expect(codesOf(program("app.start", body))).toEqual(["E0601"]);
   });
@@ -366,6 +376,8 @@ describe("an E0103 for a name read outside its scope names the scope", () => {
     for: 'in a "for" loop, and a name carries no value out of a loop: move the read into the loop\'s body, or write the value to a slot there',
     if: 'in an "if" branch, which ended before this read: declare it once before the "if"',
     match: 'in a match arm, which ended before this read: declare it once before the "match"',
+    block:
+      'in a block, which ended before this read: move the "let" before the block, or the read into it',
     "if sibling": 'in the other branch of this "if": declare it once before the "if"',
     "match sibling": 'in another arm of this match: declare it once before the "match"',
     "let-in": `${LET_IN}, or bind it with a "let" statement where both reads see it`,
@@ -381,6 +393,7 @@ describe("an E0103 for a name read outside its scope names the scope", () => {
     "for later": 'in a "for" loop: move the read into the loop\'s body, after the declaration',
     "if later": 'in an "if" branch: move the read into that branch, after the declaration',
     "match later": "in a match arm: move the read into that arm, after the declaration",
+    "block later": "in a block: move the read into that block, after the declaration",
     "let-in later":
       'by a "let … in": move the read into its body, or bind it with a "let" statement where both reads see it',
     "let-in later around both reads":
@@ -451,6 +464,12 @@ describe("an E0103 for a name read outside its scope names the scope", () => {
       body: "if flag then { let n = 1 } else { () }\n        total := n",
       name: "n",
       hint: "if",
+    },
+    {
+      reads: "a `let` after the block",
+      body: "{ let n = 1 }\n        total := n",
+      name: "n",
+      hint: "block",
     },
     {
       reads: "a `let` the `else` branch declared",
@@ -807,6 +826,13 @@ describe("an E0103 for a name read outside its scope names the scope", () => {
         source: program("app.start", "total := n\n        if flag then { let n = 1 } else { () }"),
         name: "n",
         hint: "if later",
+        declaration: "n = 1 }",
+      },
+      {
+        reads: "a `let` before the block",
+        source: program("app.start", "total := n\n        { let n = 1 }"),
+        name: "n",
+        hint: "block later",
         declaration: "n = 1 }",
       },
       {

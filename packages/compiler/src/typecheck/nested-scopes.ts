@@ -106,6 +106,9 @@ export function nestedScopes(
         body("if", s.consequent);
         body("if", s.alternate);
         return;
+      case "BlockStmt":
+        body("block", s.body);
+        return;
       case "MatchStmt":
         expr(s.scrutinee);
         for (const a of s.arms) body("match", a.body);

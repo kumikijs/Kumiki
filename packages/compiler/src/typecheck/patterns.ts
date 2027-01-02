@@ -467,7 +467,6 @@ function endsInOpenMatch(m: AnyMatch): boolean {
 /** How each form of `match` is closed off before the end of the arm it is written in. */
 const CLOSE_OFF = {
   value: "put the inner match in parentheses: `(match … with …)`",
-  // Braces open a block only at the start of an arm's body, so they go around all its statements.
   statement:
     "put the arm's statements in braces, ending with the inner match: " +
     "`-> { … match … with … }`",

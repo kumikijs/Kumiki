@@ -353,7 +353,12 @@ class Walker {
     else if (arg?.kind === "Variant") this.add("reducer", arg.name, arg.pos);
   }
 
-  statement(s: Statement, locals: Set<string>): void {
+  /** One body, which adds each name it declares to `locals` for the statements after it. */
+  statements(body: readonly Statement[], locals: Set<string>): void {
+    for (const s of body) this.statement(s, locals);
+  }
+
+  private statement(s: Statement, locals: Set<string>): void {
     switch (s.kind) {
       case "SlotAssign": {
         let lv = s.lvalue;
@@ -380,19 +385,21 @@ class Walker {
         this.expr(s.iter, locals);
         const inner = new Set(locals);
         inner.add(s.bind);
-        for (const b of s.body) this.statement(b, inner);
+        this.statements(s.body, inner);
         return;
       }
       case "IfStmt":
         this.expr(s.cond, locals);
-        for (const b of s.consequent) this.statement(b, new Set(locals));
-        for (const b of s.alternate) this.statement(b, new Set(locals));
+        this.statements(s.consequent, new Set(locals));
+        this.statements(s.alternate, new Set(locals));
+        return;
+      case "BlockStmt":
+        this.statements(s.body, new Set(locals));
         return;
       case "MatchStmt": {
         this.expr(s.scrutinee, locals);
         for (const arm of s.arms) {
-          const inner = new Set(withPatternBinds(locals, arm.pattern));
-          for (const b of arm.body) this.statement(b, inner);
+          this.statements(arm.body, new Set(withPatternBinds(locals, arm.pattern)));
         }
         return;
       }
@@ -429,7 +436,7 @@ class Walker {
     } else if (r.on.kind === "LifecycleEvent" && r.on.tileTarget) {
       this.add("tile", r.on.tileTarget.name, r.on.tileTarget.pos);
     }
-    for (const s of r.do) this.statement(s, locals);
+    this.statements(r.do, locals);
   }
 
   tile(t: TileDef): void {

@@ -184,6 +184,25 @@ tile B = button(text="b")
       expect(refsOf(src, "reducer.r")).toEqual(["tile.B@4:23", "slot.items@5:30"]);
     });
 
+    it.each([
+      [
+        "a branch of an `if`",
+        "if flag then { let count = 2; total := count } else { total := count }",
+      ],
+      ["a loop's body", "for x in [1] { let count = 2; total := count }\n  total := count"],
+      ["a block", "{ let count = 2; total := count }\n  total := count"],
+    ])("for a `let` in %s, to its end", (_, body) => {
+      const src = `slot flag : Bool = true
+slot count : Int = 0
+slot total : Int = 0
+reducer r on=ui.click(Btn) do=
+  ${body}
+`;
+      const reads = refsOf(src, "reducer.r").filter((ref) => ref.startsWith("slot.count"));
+      const last = src.lastIndexOf("count") - src.lastIndexOf("\n  ");
+      expect(reads).toEqual([expect.stringMatching(new RegExp(`:${last}$`))]);
+    });
+
     it("for an fn parameter", () => {
       expect(refsOf(decl, "fn.shout")).toEqual([]);
     });

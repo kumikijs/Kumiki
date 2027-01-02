@@ -19,6 +19,7 @@ const EVENT_TYPE_FORMS =
 export class StatementParser extends ExpressionParser {
   protected statementLookahead(): boolean {
     if (
+      this.matchOp("{") ||
       this.matchKw("let") ||
       this.matchKw("emit") ||
       this.matchKw("for") ||
@@ -205,6 +206,10 @@ export class StatementParser extends ExpressionParser {
   }
 
   protected parseStatementNested(): Statement {
+    if (this.matchOp("{")) {
+      const { pos } = this.peek();
+      return { kind: "BlockStmt", body: this.parseBlock(), pos };
+    }
     if (this.matchKw("for")) {
       const start = this.next();
       const bindTok = this.eat("ident");
@@ -278,21 +283,23 @@ export class StatementParser extends ExpressionParser {
     return { kind: "SlotAssign", lvalue, rhs, pos: cur.pos };
   }
 
-  protected parseStatementBody(): Statement[] {
-    if (this.matchOp("{")) {
-      this.next();
-      const out: Statement[] = [];
-      if (!this.matchOp("}")) {
+  private parseBlock(): Statement[] {
+    this.eat("op", "{");
+    const out: Statement[] = [];
+    if (!this.matchOp("}")) {
+      out.push(this.parseStatement());
+      while (this.matchOp(";") || this.statementLookahead()) {
+        if (this.matchOp(";")) this.next();
+        if (this.matchOp("}")) break;
         out.push(this.parseStatement());
-        while (this.matchOp(";") || (this.statementLookahead() && !this.matchOp("}"))) {
-          if (this.matchOp(";")) this.next();
-          if (this.matchOp("}")) break;
-          out.push(this.parseStatement());
-        }
       }
-      this.eat("op", "}");
-      return out;
     }
+    this.eat("op", "}");
+    return out;
+  }
+
+  protected parseStatementBody(): Statement[] {
+    if (this.matchOp("{")) return this.parseBlock();
     const out: Statement[] = [this.parseStatement()];
     while (this.matchOp(";") || this.statementLookahead()) {
       if (this.matchOp(";")) this.next();

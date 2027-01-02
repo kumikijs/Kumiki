@@ -59,6 +59,7 @@ export function ownExprs(s: Statement): readonly Expr[] {
       return [s.cond];
     case "MatchStmt":
       return [s.scrutinee];
+    case "BlockStmt":
     case "StopTimer":
     case "NoopStmt":
       return [];
@@ -72,6 +73,7 @@ export function ownExprs(s: Statement): readonly Expr[] {
 export function nestedBodies(s: Statement): readonly (readonly Statement[])[] {
   switch (s.kind) {
     case "ForStmt":
+    case "BlockStmt":
       return [s.body];
     case "IfStmt":
       return [s.consequent, s.alternate];
@@ -79,6 +81,14 @@ export function nestedBodies(s: Statement): readonly (readonly Statement[])[] {
       return s.arms.map((arm) => arm.body);
     default:
       return [];
+  }
+}
+
+/** Each of `stmts` to `visit`, then those of the bodies nested in it. */
+export function eachStatement(stmts: readonly Statement[], visit: (s: Statement) => void): void {
+  for (const s of stmts) {
+    visit(s);
+    for (const body of nestedBodies(s)) eachStatement(body, visit);
   }
 }
 
@@ -91,11 +101,10 @@ export function walkStatements(
   visit: (n: Expr) => void,
   enter?: (s: Statement) => void,
 ): void {
-  for (const s of stmts) {
+  eachStatement(stmts, (s) => {
     enter?.(s);
     for (const e of ownExprs(s)) walkExpr(e, visit);
-    for (const body of nestedBodies(s)) walkStatements(body, visit, enter);
-  }
+  });
 }
 
 /** The effects `stmts` emit, as a statement or for the id of the emit. */
