@@ -23,19 +23,24 @@ hero:
 features:
   - title: 7 レイヤ
     details: type / slot / effect / reducer / tile / fn / app。状態・副作用・UI が役割ごとに分かれ、暗黙のルールがありません。
+    link: /ja/guide/thinking-in-kumiki#_7-レイヤ-役割の分離
+    linkText: 7 レイヤを学ぶ
   - title: AI が部分編集しやすい
     details: 各定義が独立し、参照は明示的です。CLI と MCP サーバーが定義単位の list / view / add / replace / fix を提供します。
+    link: /ja/spec/ai-edit
+    linkText: AI の編集方法を知る
   - title: 実測された学習しやすさ
-    details: Claude / Codex / Gemini で実測しています。仕様書だけで 〜1,000 行規模のアプリまでタスクどおりに動き、CLI で自分のシナリオを実行したエージェントはすべてのタスクに合格します。
+    details: 複数の AI で実測しており、仕様書だけで 1,000 行規模のアプリがタスクどおりに動き、シナリオを CLI　で実行するとすべてのタスクに合格します。
     link: /ja/guide/benchmarks
     linkText: ベンチマークを見る
-  - title: 動く例ですべてに答える
-    details: 機能別の最小例とサイズ順のアプリを揃えています。質問やバグには、example と test を足して答えます。
+  - title: 全ての課題はサンプルで解決する
+    details: 機能別の作成例とサンプルアプリを揃えています。質問やバグにはそれらを用いて解決できます。
+    link: /ja/guide/playground
 ---
 
 ## 同じアプリを 2 通りで
 
-入力チェック付きのサインアップフォームを両方で書きました。左は Kumiki の [signup example](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/308-signup-form.kumiki)、右はその慣用的な React 等価実装です。
+入力バリデーションチェック付きのサインアップフォームを React と Kumiki の両方で書きました。左は Kumiki 、右は React の等価実装です。
 
 <div class="home-compare">
 <div class="home-compare-col">
