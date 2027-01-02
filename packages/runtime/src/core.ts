@@ -4,10 +4,12 @@ export { asDefaults } from "./core/base-sheet.ts";
 export {
   type BindView,
   forgetRefusedBindsWithin,
+  isRefused,
   judgeShownField,
   noteBindWrite,
   noteHeldSubmit,
   type ShownField,
+  settleComposed,
 } from "./core/binding.ts";
 export { collectThrows, rethrowCollected } from "./core/collect-throws.ts";
 export { emitId } from "./core/emit-id.ts";

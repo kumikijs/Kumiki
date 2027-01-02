@@ -16,6 +16,8 @@ type RefusedBind = {
   value: unknown;
   shown: string;
   unread: BindReader["as"] | undefined;
+  /** An input method still composes the word, so no message is to speak of it yet. */
+  composing: boolean;
 };
 
 const refusedBinds = pageState(
@@ -38,6 +40,7 @@ export function noteBindWrite(
   accepted: boolean,
   path: readonly BindSegment[] = [],
   unread?: BindReader["as"],
+  composing = false,
 ): void {
   let byEl = refusedBinds.get(app);
   if (byEl) {
@@ -51,8 +54,20 @@ export function noteBindWrite(
     byEl = new Map();
     refusedBinds.set(app, byEl);
   }
-  byEl.set(el, { slot, path, value, shown: shownValue(el), unread });
+  byEl.set(el, { slot, path, value, shown: shownValue(el), unread, composing });
 }
+
+/** Lets the messages speak of the value `el` was refused as it was composed, and says whether it was. */
+export function settleComposed(app: object, el: HTMLElement): boolean {
+  const refused = refusedBinds.get(app)?.get(el);
+  if (!refused?.composing) return false;
+  refused.composing = false;
+  return true;
+}
+
+/** Whether `el` shows a value that its slot refused. */
+export const isRefused = (app: object, el: HTMLElement): boolean =>
+  refusedBinds.get(app)?.has(el) === true;
 
 /** Where a refused value counts as shown: a view's root, or any set of controls. */
 export type BindView = Pick<Node, "contains">;
@@ -68,7 +83,7 @@ export function refusedBindShown(
   if (!byEl) return undefined;
   const shown: [HTMLElement, RefusedBind][] = [];
   for (const [el, r] of byEl) {
-    if (r.slot !== slot) continue;
+    if (r.slot !== slot || r.composing) continue;
     if (!el.isConnected || shownValue(el) !== r.shown) {
       byEl.delete(el);
       continue;

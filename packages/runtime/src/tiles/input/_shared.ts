@@ -15,9 +15,11 @@ import {
   entryKey,
   eventPayload,
   getRenderingApp,
+  isRefused,
   noteBindWrite,
   pageState,
   resolveApp,
+  settleComposed,
   warnUnresolvedEvent,
   wrapControl,
 } from "../../core.ts";
@@ -46,33 +48,11 @@ export function writeBind(
       : written;
   const accepted =
     unread === undefined && app._setSlot(slotName, next, bindPath, { control: el, written });
-  if (!accepted && IME_COMPOSING.has(el)) {
-    PENDING_REFUSAL.set(el, () => settleRefusal(app, el, slotName, written, bindPath, unread));
-    return;
-  }
-  PENDING_REFUSAL.delete(el);
-  if (accepted) noteBindWrite(app, el, slotName, written, true);
-  else settleRefusal(app, el, slotName, written, bindPath, unread);
+  const composing = !accepted && IME_COMPOSING.has(el);
+  noteBindWrite(app, el, slotName, written, accepted, bindPath, unread, composing);
+  // For the message of a refused value to show.
+  if (!accepted && !composing) app._rerender();
 }
-
-/** Remember a refused write against `el` and re-render so its message shows. */
-function settleRefusal(
-  app: MountedApp,
-  el: HTMLElement,
-  slotName: string,
-  value: unknown,
-  bindPath: BindSegment[] | undefined,
-  unread: BindReader["as"] | undefined,
-): void {
-  noteBindWrite(app, el, slotName, value, false, bindPath, unread);
-  app._rerender();
-}
-
-/** A refused write made mid-composition, settled on `compositionend`. */
-const PENDING_REFUSAL = /* @__PURE__ */ pageState(
-  "pendingRefusal",
-  () => new WeakMap<HTMLElement, () => void>(),
-);
 
 export function bindDataset(
   el: HTMLElement,
@@ -144,7 +124,7 @@ export type InputHandlers = {
   // Select-specific — decoded via valueKey lookup on `change`.
   selectOptions?: Array<{ label: unknown; value: unknown }>;
   parse?: BindReader;
-  /** Shows again the one-way value the tile was last drawn with, on a control that has one. */
+  /** Shows again the value the tile was last drawn with, on a control that has one. */
   showAgain?: () => void;
 };
 
@@ -159,13 +139,30 @@ export const IME_COMPOSING: WeakSet<HTMLElement> = /* @__PURE__ */ pageState(
 );
 
 /**
- * Shows in `el` the value its tile was last drawn with, which an event has moved it away from and
- * no reducer has taken up. A word being composed is left to its input method. An event of a render
- * that moves `el` is no user's, and no reducer hears of it.
+ * Shows in `el` the one-way value its tile was last drawn with, which an event has moved it away
+ * from and no reducer has taken up. A word being composed is left to its input method. An event of a
+ * render that moves `el` is no user's, and no reducer hears of it.
  */
 export function showDrawnValue(el: HTMLElement): void {
   if (IME_COMPOSING.has(el) || getRenderingApp()) return;
-  INPUT_STATE.get(el)?.showAgain?.();
+  const state = INPUT_STATE.get(el);
+  if (state?.bind === undefined) state?.showAgain?.();
+}
+
+/**
+ * Shows in `el`, once its word is composed, what the renders meanwhile drew it with. A word its slot
+ * refused stays, and so does a one-way one in a field no reducer hears each key of, until the user
+ * leaves it.
+ */
+function showComposed(el: HTMLElement): void {
+  const state = INPUT_STATE.get(el);
+  if (state?.bind === undefined) {
+    if (state?.onInput) showDrawnValue(el);
+    return;
+  }
+  const app = resolveApp(el);
+  if (!app || IME_COMPOSING.has(el) || isRefused(app, el)) return;
+  state.showAgain?.();
 }
 
 /** The text a field drawn with `was` is to show for `now`, or nothing where that is no other. */
@@ -207,6 +204,13 @@ export function showText(el: HTMLInputElement | HTMLTextAreaElement, text: strin
   );
 }
 
+/** Ends the composition in `el` for the page, and lets the message of a word it refused show. */
+function endComposition(el: HTMLElement): void {
+  IME_COMPOSING.delete(el);
+  const app = resolveApp(el);
+  if (app && settleComposed(app, el)) app._rerender();
+}
+
 export function installCompositionGuard(el: HTMLElement): void {
   for (const composing of ["compositionstart", "compositionupdate"]) {
     el.addEventListener(composing, () => {
@@ -215,18 +219,12 @@ export function installCompositionGuard(el: HTMLElement): void {
   }
   // The field is the page's for a key the input method leaves to it, as an Enter that sends the text.
   el.addEventListener("keydown", (e) => {
-    if (e.keyCode !== 229) IME_COMPOSING.delete(el);
+    if (e.keyCode !== 229) endComposition(el);
   });
   el.addEventListener("compositionend", () => {
-    IME_COMPOSING.delete(el);
-    const settle = PENDING_REFUSAL.get(el);
-    PENDING_REFUSAL.delete(el);
-    settle?.();
-    // Some browsers send the `input` of the composed text after this. A field no reducer hears each
-    // key of keeps the word until the user leaves it.
-    setTimeout(() => {
-      if (INPUT_STATE.get(el)?.onInput) showDrawnValue(el);
-    });
+    endComposition(el);
+    // Some browsers send the `input` of the composed text after this.
+    setTimeout(() => showComposed(el));
   });
 }
 
@@ -234,7 +232,7 @@ export function setHandlers(el: HTMLElement, next: InputHandlers): void {
   INPUT_STATE.set(el, next);
 }
 
-/** The handlers of the control `node` draws. `showAgain` is of the value it gives the control, if any. */
+/** The handlers of the control `node` draws. `showAgain` is of the value it is drawn with, if any. */
 export function inputHandlers(
   node: {
     bind?: string;
@@ -244,7 +242,7 @@ export function inputHandlers(
   showAgain?: () => void,
 ): InputHandlers {
   const h: InputHandlers = {};
-  if (showAgain && node.bind === undefined) h.showAgain = showAgain;
+  if (showAgain) h.showAgain = showAgain;
   if (node.bind !== undefined) h.bind = node.bind;
   if (node.bindPath !== undefined) h.bindPath = node.bindPath;
   if (node.props?.onInput) h.onInput = node.props.onInput;

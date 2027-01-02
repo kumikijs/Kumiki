@@ -50,3 +50,35 @@ test("an Enter that comes with the word still open sends it, as on Android", asy
   await expect(message).toHaveValue("");
   await expect(page.getByText("again", { exact: true })).toBeVisible();
 });
+
+for (const field of [
+  'input(bind=name, aria-label="Name")',
+  'textarea(bind=name, aria-label="Name")',
+  'editable(bind=name, aria-label="Name")',
+]) {
+  test(`a word a reducer writes again is what the field shows once it is composed: ${field}`, async ({
+    page,
+  }) => {
+    const source = `slot name : Text = ""
+tile Name = ${field}
+reducer norm on=ui.input(Name) do= name := name.replace("に", "ニ")
+tile App = column(Name, text("[" + name + "]"))
+app A caps=[] routes={"/" -> App, "/404" -> App} init=[]
+`;
+    const report = await runOnPage(page, source, { steps: [{ expect: { noErrors: true } }] });
+    expect(report.ok, JSON.stringify(report.steps)).toBe(true);
+    const shown = page.getByLabel("Name");
+    const reads = () => shown.evaluate((el) => (el as HTMLInputElement).value ?? el.textContent);
+    await shown.focus();
+    const input = await page.context().newCDPSession(page);
+    await input.send("Input.imeSetComposition", {
+      text: "にん",
+      selectionStart: -1,
+      selectionEnd: -1,
+    });
+    await expect(page.getByText("[ニん]")).toBeVisible();
+    expect(await reads()).toBe("にん");
+    await input.send("Input.insertText", { text: "にん" });
+    await expect.poll(reads).toBe("ニん");
+  });
+}

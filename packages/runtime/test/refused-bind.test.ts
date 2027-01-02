@@ -423,6 +423,14 @@ describe("a refused bind during an IME composition", () => {
     expect(error()).toBe("Invalid email format");
   });
 
+  it("shows the message at a key the input method leaves to the page, as an Enter that submits", () => {
+    const { input, error } = mountApp();
+    input.dispatchEvent(new Event("compositionstart"));
+    type(input, "ada@examplecomあ");
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13 }));
+    expect(error()).toBe("Invalid email format");
+  });
+
   it("settles nothing when the composition ends on an accepted value", () => {
     const { app, input, error } = mountApp();
     input.dispatchEvent(new Event("compositionstart"));

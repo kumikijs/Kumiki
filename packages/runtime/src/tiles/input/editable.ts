@@ -75,8 +75,9 @@ function handlersOf(
   div: HTMLElement,
   node: Parameters<TileRenderer<"editable">>[0],
 ): InputHandlers {
-  const { text = "", oneWay } = node;
-  return oneWay ? inputHandlers(node, () => showEditable(div, text)) : inputHandlers(node);
+  const { text = "", oneWay, bind } = node;
+  const isDrawn = oneWay || bind !== undefined;
+  return isDrawn ? inputHandlers(node, () => showEditable(div, text)) : inputHandlers(node);
 }
 
 export const editableTile: TileRenderer<"editable"> = (node) => {
