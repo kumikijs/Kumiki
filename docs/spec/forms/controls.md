@@ -82,7 +82,7 @@ The `type` decides the kind of an `input`.
 | `textarea` | a field of several lines | `rows` (how many lines show) |
 | `editable` | text that looks like the text around it and can be edited | `text` (the value without a `bind`) |
 
-The value of both is a `Text` in which a line break is `"\n"`. What is pasted into an `editable` loses its formatting.
+The value of both is a `Text` in which a line break is `"\n"`. What is pasted into an `editable` loses its formatting. Both are read aloud as a field of several lines.
 
 ## 5.2.5 `check` and `switch` {#check}
 
@@ -129,7 +129,7 @@ Every input element needs a name that can be read aloud.
 
 | How | When |
 |---|---|
-| `label(text="Name", for="name")` | The name shows outside the field. `for` is the `id` of the field |
+| `label(text="Name", for="name")` | The name shows outside the field, and a click on it moves the focus there. `for` is the `id` of the field |
 | `label="…"` | The name shows beside a `check`, `switch` or `radio` |
 | `aria-label: "…"` | The name does not show |
 
