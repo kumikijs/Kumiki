@@ -238,7 +238,7 @@ describe("the receiver an E0108 names", () => {
     [
       "type Ids = List(Int)\nslot ids : Ids = []\nslot n : Int = 0",
       "n := ids.size",
-      'Type "List" has no member ".size" — it is a member of Map / Set',
+      'Type "List" has no member ".size" — it is a member of Map / Set; did you mean ".length"?',
     ],
   ];
   for (const [decls, body, message] of rows) {

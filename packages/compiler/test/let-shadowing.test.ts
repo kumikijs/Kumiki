@@ -1287,7 +1287,7 @@ effect e cap=log.write in=Unit out=Result(Unit, Text)`;
     [
       "a tile's `for`",
       `tile T = column(for name in {v: xs}["v" + ""] text("x"), text(name.size.show))`,
-      'E0108 Type "Text" has no member ".size" — it is a member of Map / Set',
+      'E0108 Type "Text" has no member ".size" — it is a member of Map / Set; did you mean ".length"?',
     ],
   ])("reads the slot again once %s ends", (_, defs, expected) => {
     expect(summaries(defs)).toEqual([expected]);

@@ -535,7 +535,7 @@ function checkMemberLvalue(
     }
 
     case "unknown":
-      errors.push(undefMemberError(raw, base, lv.field, lv.pos, sym));
+      errors.push(undefMemberError(raw, base, lv.field, lv.pos, sym, {}));
       return;
 
     case "undecidable":

@@ -1,0 +1,180 @@
+import { levenshtein, nearestNames } from "@kumikijs/runtime/text-distance";
+
+/** How a name of another language is said here: by another name, or by an expression of this one. */
+type Said = readonly string[] | { readonly reads: string; readonly write: string };
+
+/** `name` without the case and the separators by which languages spell one name differently. */
+const plain = (name: string): string => name.replace(/[-_]/g, "").toLowerCase();
+
+const table = (rows: readonly (readonly [written: string, said: Said])[]) =>
+  new Map(rows.flatMap(([written, said]) => written.split(" ").map((w) => [plain(w), said])));
+
+/**
+ * What a member of another language is called here. An expression is said where no member does the
+ * same, and holds for a receiver that has the member it `reads`.
+ */
+const MEMBERS = table([
+  ["toLowerCase toLower lowercase downcase", ["lower"]],
+  ["toUpperCase toUpper uppercase upcase", ["upper"]],
+  ["hasPrefix", ["starts-with"]],
+  ["hasSuffix", ["ends-with"]],
+  ["strip", ["trim"]],
+  ["substring substr", ["slice"]],
+  ["toString toText str", ["show"]],
+  ["toNumber", ["parse-int", "parse-float"]],
+  ["toInt", ["to-int", "parse-int"]],
+  ["toFloat", ["to-float", "parse-float"]],
+  ["encodeURIComponent", ["url-encode"]],
+  ["append pushBack", ["push"]],
+  ["unshift pushFront", ["prepend"]],
+  ["extend concatenate", ["concat"]],
+  ["reduce foldl foldLeft inject", ["fold"]],
+  ["includes include contains has member", ["contains", "has"]],
+  ["first", ["head"]],
+  ["rest", ["tail"]],
+  ["distinct uniq dedupe", ["unique"]],
+  ["count len length size", ["length", "size"]],
+  ["toArray collect", ["to-list"]],
+  ["andThen chain bind", ["flat-map"]],
+  ["set put", ["insert"]],
+  ["delete del", ["remove"]],
+  ["intersection", ["intersect"]],
+  ["difference", ["diff"]],
+  ["unwrap unwrapOr getOrElse orElse valueOr withDefault", ["get-or"]],
+  ["unwrapErr", ["get-err"]],
+  ["isPresent isJust", ["is-some"]],
+  ["isAbsent isNothing", ["is-none"]],
+  ["any some exists", { reads: "find", write: ".find(…).is-some" }],
+  ["every all", { reads: "find", write: ".find(!(…)).is-none" }],
+  ["take", { reads: "slice", write: ".slice(0, n)" }],
+  ["drop skip", { reads: "slice", write: ".slice(n)" }],
+]);
+
+const TYPES = table([
+  ["String Str", ["Text"]],
+  ["Boolean", ["Bool"]],
+  ["Integer Long", ["Int"]],
+  ["Double Decimal", ["Float"]],
+  ["Number", ["Int", "Float"]],
+  ["Void", ["Unit"]],
+  ["Array Vec Vector Seq", ["List"]],
+  ["Dict Dictionary HashMap", ["Map"]],
+  ["HashSet", ["Set"]],
+  ["Maybe Optional", ["Option"]],
+  ["Either", ["Result"]],
+  ["Date DateTime Timestamp Instant", ["Time"]],
+]);
+
+const TILES = table([
+  ["checkbox", ["check"]],
+  ["div container view wrapper", ["box"]],
+  ["col vstack", ["column"]],
+  ["hstack", ["row"]],
+  ["section header footer main nav aside article", ["region"]],
+  ["hr separator", ["divider"]],
+  ["p span paragraph", ["text"]],
+  ["h1 h2 h3 h4 h5 h6 title", ["heading"]],
+  ["a anchor", ["link"]],
+  ["img picture", ["image"]],
+  ["btn", ["button"]],
+  ["textfield textinput textbox", ["input"]],
+  ["dropdown combobox", ["select"]],
+  ["toggle", ["switch"]],
+  ["range", ["slider"]],
+  ["ul ol", ["list"]],
+  ["li", ["list-item"]],
+  ["thead", ["table-head"]],
+  ["tbody", ["table-body"]],
+  ["tr", ["table-row"]],
+  ["td th", ["table-cell"]],
+  ["dialog", ["modal"]],
+  ["sheet sidebar", ["drawer"]],
+  ["snackbar", ["toast"]],
+  ["accordion disclosure", ["details"]],
+  ["loader loading", ["spinner"]],
+  ["outlet routerOutlet", ["route-outlet"]],
+]);
+
+const VALUES = table([["none nothing nil", ["None"]]]);
+
+const OTHER_NAMES = { member: MEMBERS, type: TYPES, tile: TILES, value: VALUES } as const;
+
+/** What was likely meant by a name nothing has. */
+export type Meant = {
+  /** The names it may be, each one of the candidates. */
+  readonly names: readonly string[];
+  /** What to write instead, where no one name says it. */
+  readonly write?: string;
+};
+
+const kebabCase = (name: string): string =>
+  name
+    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+    .replaceAll("_", "-")
+    .toLowerCase();
+
+const NOTHING: Meant = { names: [] };
+
+/** Whether `meant` says anything. */
+export const isMeant = ({ names, write }: Meant): boolean =>
+  names.length > 0 || write !== undefined;
+
+type NameKind = keyof typeof OTHER_NAMES;
+
+/**
+ * The one of `candidates` that `written`, a name of `kind` none of them is, is another spelling of:
+ * in another case or with other separators, or in another language.
+ */
+export function respelled(written: string, kind: NameKind, candidates: Iterable<string>): Meant {
+  const pool = new Set(candidates);
+  const key = plain(written);
+  const recased = [...pool].filter((name) => name !== written && plain(name) === key);
+  if (recased.length > 0) return { names: recased.sort() };
+  const said = OTHER_NAMES[kind].get(key);
+  if (said === undefined) return NOTHING;
+  if ("write" in said) return pool.has(said.reads) ? { names: [], write: said.write } : NOTHING;
+  return { names: said.filter((name) => name !== written && pool.has(name)) };
+}
+
+/**
+ * What was likely meant by `written`, a name of `kind` that none of `candidates` is: what it is
+ * another spelling of, or else the nearest. At one distance a `preferred` candidate outranks the
+ * rest.
+ */
+export function meantBy(
+  written: string,
+  kind: NameKind,
+  candidates: Iterable<string>,
+  preferred: Iterable<string> = [],
+): Meant {
+  const pool = new Set(candidates);
+  const same = respelled(written, kind, pool);
+  if (isMeant(same)) return same;
+  const near = nearestNames(written, pool, preferred);
+  const names = near.length > 0 ? near : nearestNames(kebabCase(written), pool, preferred);
+  return { names: names.filter((name) => isNear(written, name)) };
+}
+
+/**
+ * Whether `written` is `name` with a slip or two: one edit for every three letters, as two make a
+ * short name another one, or two letters swapped.
+ */
+function isNear(written: string, name: string): boolean {
+  const edits = Math.min(levenshtein(written, name), levenshtein(kebabCase(written), name));
+  const letters = (s: string): string => [...s].sort().join("");
+  const most = Math.floor(Math.max(written.length, name.length) / 3);
+  return edits <= most || (edits === 2 && letters(written) === letters(name));
+}
+
+/** A message's end that names `meant`, each name as `show` writes it, or `""` where nothing is. */
+export function didYouMean(
+  { names, write }: Meant,
+  show: (name: string) => string = (name) => name,
+  join = " — ",
+): string {
+  if (write !== undefined) return `${join}write "${write}"`;
+  if (names.length === 0 || names.length > 3) return "";
+  const quoted = names.map((name) => `"${show(name)}"`);
+  const last = quoted.pop();
+  return `${join}did you mean ${quoted.length > 0 ? `${quoted.join(", ")} or ` : ""}${last}?`;
+}

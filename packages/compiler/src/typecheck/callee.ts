@@ -25,6 +25,7 @@ import {
 import { refuseRenderedHandle } from "./expr.ts";
 import { container, freshResultType, prim } from "./infer.ts";
 import type { ScopedDeclaration } from "./nested-scopes.ts";
+import { undefinedType } from "./undefined-name.ts";
 
 export function checkCallee(
   callee: string,
@@ -59,12 +60,7 @@ export function checkCallee(
   if (qualifier !== undefined) {
     const member = callee.slice(dot + 1);
     if (!isKnownTypeName(qualifier, sym) && !isPrimTypeName(qualifier)) {
-      errors.push({
-        code: "E0117",
-        kind: "undef-type",
-        message: `Reference to undefined type "${qualifier}"`,
-        pos,
-      });
+      errors.push(undefinedType(qualifier, pos, sym));
       return;
     }
     const typeArity = isKnownTypeName(qualifier, sym) ? constructorArity(qualifier, sym) : 0;

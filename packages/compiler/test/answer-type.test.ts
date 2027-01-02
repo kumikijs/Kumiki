@@ -91,8 +91,11 @@ describe("a type reported for what it is", () => {
   const cap = "storage.read";
 
   it.each([
-    ["Decoder.Json(Notte)", 'E0117 Reference to undefined type "Notte"'],
-    ["Decoder.Json(List(Notte))", 'E0117 Reference to undefined type "Notte"'],
+    ["Decoder.Json(Notte)", 'E0117 Reference to undefined type "Notte" — did you mean "Note"?'],
+    [
+      "Decoder.Json(List(Notte))",
+      'E0117 Reference to undefined type "Notte" — did you mean "Note"?',
+    ],
     ["Decoder.Json(List(Note, Int))", 'E0210 Type "List" expects 1 type argument(s) but got 2'],
     [
       "Decoder.Json(List(Decoder))",
@@ -123,7 +126,7 @@ describe("a type reported for what it is", () => {
   it("in the out= is not held to the request too", () => {
     const request = "{key: $1, decode: Decoder.Json(Note)}";
     expect(reportsOf({ cap, out: "Result(List(Notte), Text)", request })).toEqual([
-      'E0117 Reference to undefined type "Notte"',
+      'E0117 Reference to undefined type "Notte" — did you mean "Note"?',
     ]);
   });
 });

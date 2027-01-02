@@ -135,7 +135,7 @@ describe("`$1` in an effect's own expressions has the effect's in= type", () => 
     const source = inputApp("UserQuery", clauses);
     const at = only(source);
     expect(at.code).toBe("E0108");
-    expect(at.message).toBe('Record type has no field or method ".idd"');
+    expect(at.message).toBe('Record type has no field or method ".idd" — did you mean ".id"?');
     expect(textAt(source, at)).toMatch(/^\$1\.idd/);
   });
 
@@ -157,7 +157,11 @@ describe("`$1` in an effect's own expressions has the effect's in= type", () => 
   });
 
   it.each([
-    ["an alias of a record", "QueryAlias", 'Record type has no field or method ".idd"'],
+    [
+      "an alias of a record",
+      "QueryAlias",
+      'Record type has no field or method ".idd" — did you mean ".id"?',
+    ],
     ["a nominal over Text", "UserId", 'Type "Text" has no member ".idd"'],
     ["Text", "Text", 'Type "Text" has no member ".idd"'],
     ["Int", "Int", 'Type "Int" has no member ".idd"'],

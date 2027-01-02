@@ -33,6 +33,13 @@ export type KumikiError = {
   message: string;
   pos: Pos;
   severity?: Severity;
+  /**
+   * E0103, E0105, E0108, E0117 and E0801: what the name that names nothing may have been meant as,
+   * where that is near enough to say; `kumiki fix` writes it in place of the name when it is one.
+   */
+  didYouMean?: readonly string[];
+  /** Where that name is written, when it is not at `pos`. */
+  namePos?: Pos;
   unrendered?: "positional" | "text-prop" | "text-shadowed" | "positional-bound" | "text-bound";
   /**
    * E0103 only: the kind of nested scope that declared the name and ended before this read;
@@ -108,7 +115,7 @@ type JsonFields<T extends { [K in keyof T]: string | number | boolean | readonly
  * always set and always last, and every other field kept, so a client tells which repair applies
  * from the field `kumiki fix` reads rather than from the message's wording.
  */
-export type JsonDiagnostic = JsonFields<Omit<KumikiError, "pos" | "severity">> & {
+export type JsonDiagnostic = JsonFields<Omit<KumikiError, "pos" | "namePos" | "severity">> & {
   /** The file, from the program's directory, when the program is several; `line` is then its line. */
   file?: string;
   line: number;
@@ -117,7 +124,7 @@ export type JsonDiagnostic = JsonFields<Omit<KumikiError, "pos" | "severity">> &
 };
 
 export function toJsonDiagnostic(e: KumikiError): JsonDiagnostic {
-  const { pos, severity = "error", ...fields } = e;
+  const { pos, namePos: _, severity = "error", ...fields } = e;
   const { file, line } = pos;
   return {
     ...fields,

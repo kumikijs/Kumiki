@@ -342,7 +342,7 @@ describe("a qualifier that names no type infers nothing", () => {
 
   it("reads a name with a dash as a type's", () => {
     expect(inReducer(IDS, `p := Post-Id.fresh()`)).toEqual([
-      'E0117 Reference to undefined type "Post-Id"',
+      'E0117 Reference to undefined type "Post-Id" — did you mean "PostId"?',
     ]);
   });
 });

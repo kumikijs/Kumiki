@@ -26,6 +26,7 @@ import {
   showsWhole,
   undecodableErrors,
 } from "../held-decoder.ts";
+import { didYouMean, respelled } from "../other-names.ts";
 import { showShapeOf } from "../show-shape.ts";
 import {
   type FixedParam,
@@ -113,9 +114,11 @@ import {
   fieldCallError,
   fragmentBody,
   fragmentShape,
+  insideQuotes,
   isFragmentFnName,
   KEY_READER_NAMES,
   keyKindOfReader,
+  meantMember,
   memberCountError,
   receiverBeside,
   undefMemberError,
@@ -135,6 +138,7 @@ import { routeInAppInitMessage } from "./route-chain.ts";
 import { isSetBesideList, readSetLiterals } from "./set-beside-list.ts";
 import { checkStepReceiver } from "./step-receiver.ts";
 import { checkTokenRef } from "./style-token.ts";
+import { POSITIONALS } from "./substitute.ts";
 import { checkTimePattern } from "./time-pattern.ts";
 import { checkNestedLowering, resolveType } from "./types.ts";
 
@@ -257,6 +261,7 @@ function refusePayloadField(
   base: Expr,
   field: string,
   pos: Pos,
+  namePos: Pos | undefined,
   sym: SymbolTable,
   errors: KumikiError[],
   ctx: Ctx,
@@ -266,7 +271,7 @@ function refusePayloadField(
   // A `let` or a pattern may have taken the name.
   if (ctx.localTypes.get(base.name) !== payload.type) return false;
   if (classifyMember(payload.type, field, sym) !== "unknown") return false;
-  errors.push(payloadFieldError(base.name, field, ctx.uiEvent, pos));
+  errors.push(payloadFieldError(base.name, field, ctx.uiEvent, pos, namePos));
   return true;
 }
 
@@ -400,11 +405,13 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         });
         return;
       }
+      const meant = respelled(e.name, "value", sym.constructorTags);
       errors.push({
         code: "E0103",
         kind: "undef-ref",
-        message: `Reference to undefined name "${e.name}"${arithmeticHint(e.name, sym, ctx)}`,
+        message: `Reference to undefined name "${e.name}"${arithmeticHint(e.name, sym, ctx)}${didYouMean(meant)}`,
         pos: e.pos,
+        ...(meant.names.length > 0 ? { didYouMean: meant.names } : {}),
         ...boundNames(ctx),
       });
       return;
@@ -474,7 +481,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         return;
       }
       checkExpr(e.base, sym, errors, ctx);
-      if (refusePayloadField(e.base, e.field, e.pos, sym, errors, ctx)) return;
+      if (refusePayloadField(e.base, e.field, e.pos, e.namePos, sym, errors, ctx)) return;
       classifyFieldAccess(e, sym, errors, ctx);
       if (e.accessKind === "shortcut") {
         refuseElements(inferType(e.base, sym, ctx), e.field, e.pos, sym, errors);
@@ -489,7 +496,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       checkExpr(e.index, sym, errors, ctx);
       if (e.index.kind === "Str") {
         const { value, pos } = e.index;
-        if (refusePayloadField(e.base, value, pos, sym, errors, ctx)) return;
+        if (refusePayloadField(e.base, value, pos, insideQuotes(pos), sym, errors, ctx)) return;
       }
       checkIndexStep(inferType(e.base, sym, ctx), e.index, "read", e.index.pos, sym, errors, ctx);
       return;
@@ -534,22 +541,26 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       const rt = unaliasType(raw, sym);
       const recordUpdate = e.method === "copy" && rt?.kind === "TypeRecord";
       const member = recordUpdate ? "member" : classifyMember(raw, e.method, sym);
+      const written = { pos: e.namePos, given: e.args.length };
+      const known = KNOWN_METHODS.has(e.method);
       let lacksMember = false;
       if (rt && member === "field" && !UNIVERSAL_MEMBERS.has(e.method)) {
         errors.push(fieldCallError(raw, rt, e.method, e.pos));
         lacksMember = true;
-      } else if (!KNOWN_METHODS.has(e.method)) {
+      } else if (!known) {
+        const { hint, ...repair } = meantMember(raw, e.method, written, sym);
         const followsFrom = undefinedNameAtStartOf(e.receiver, inReceiver)?.code;
         errors.push({
           code: "E0801",
-          kind: "unimplemented-method",
-          message: `Method ".${e.method}" is not implemented by the runtime`,
+          kind: "undef-method",
+          message: `There is no method ".${e.method}"${hint}`,
           pos: e.pos,
+          ...repair,
           ...(followsFrom === undefined ? {} : { followsFrom }),
         });
       } else {
         if (rt && member === "unknown") {
-          errors.push(undefMemberError(raw, rt, e.method, e.pos, sym));
+          errors.push(undefMemberError(raw, rt, e.method, e.pos, sym, written));
           lacksMember = true;
         } else refuseElements(raw, e.method, e.pos, sym, errors);
       }
@@ -590,7 +601,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
               (comparable ? null : param) ??
               (i === e.args.length - 1 ? defaultType(recvType, e, sym) : null);
             declareFolds(a, comparable || e.method === "copy" ? recvType : declared, sym);
-            checkExpr(a, sym, errors, ctx);
+            checkExpr(a, sym, errors, known ? ctx : undecidedFragment(ctx));
             if (comparable) checkComparable(a, recvType, sym, errors, ctx);
             else if (declared !== null) checkAgainst(a, declared, sym, errors, ctx);
             continue;
@@ -795,9 +806,16 @@ export function checkEffectArgs(
   }
 }
 
-function didYouMean(written: string, candidates: Iterable<string>): string {
+function nearestHint(written: string, candidates: Iterable<string>): string {
   const near = nearestName(written, candidates);
   return near === null ? "" : ` — did you mean "${near}"?`;
+}
+
+/** The scope of an argument whose method does not exist, so that nothing says what `$1` is there. */
+function undecidedFragment(ctx: Ctx): Ctx {
+  const inner = innerScope(ctx);
+  for (const name of POSITIONALS) if (!ctx.localBinds.has(name)) bindLocal(inner, name, null);
+  return inner;
 }
 
 // Codegen decodes by the first argument, which parses as a value, so each part of it that spells a
@@ -1511,7 +1529,7 @@ function checkQualifiedMember(
   errors.push({
     code: "E0116",
     kind: "undef-qualifier",
-    message: `Reference to undefined qualifier "${name}" in "${name}.${member}"${didYouMean(name, sym.qualifiers)}`,
+    message: `Reference to undefined qualifier "${name}" in "${name}.${member}"${nearestHint(name, sym.qualifiers)}`,
     pos,
   });
 }
@@ -1527,7 +1545,7 @@ function variantError(
 
 // A definition's name is spelled right, so no tag is suggested for it.
 function undefinedVariant(e: Expr & { kind: "Variant" }, sym: SymbolTable): KumikiError {
-  const suggestion = sym.definedNames.has(e.name) ? "" : didYouMean(e.name, sym.constructorTags);
+  const suggestion = sym.definedNames.has(e.name) ? "" : nearestHint(e.name, sym.constructorTags);
   return {
     code: "E0116",
     kind: "undef-variant",

@@ -17,8 +17,9 @@ import {
   type Pos,
   type TypeExpr,
 } from "../ast.ts";
-import { fragmentCall } from "../codegen.ts";
+import { fragmentCall, KNOWN_METHODS } from "../codegen.ts";
 import { keyRepresentation } from "../key-representation.ts";
+import { didYouMean, isMeant, meantBy, respelled } from "../other-names.ts";
 import {
   type FragmentArgument,
   type FragmentPositional,
@@ -229,21 +230,57 @@ function noMemberMessage(
     : none;
 }
 
+/** Where a member is written, and with how many arguments it is called, when it is. */
+export type WrittenMember = { readonly pos?: Pos | undefined; readonly given?: number };
+
+/**
+ * What `name`, which no value of `raw` has, was likely meant as: the end of a message that says so,
+ * and the names `kumiki fix` can write in its place, which take the arguments it is given. A type
+ * that is not decided may have any member.
+ */
+export function meantMember(
+  raw: TypeExpr | null,
+  name: string,
+  { pos, given }: WrittenMember,
+  sym: SymbolTable,
+  join?: string,
+): { hint: string } & Pick<KumikiError, "didYouMean" | "namePos"> {
+  const t = unaliasType(raw, sym);
+  const fields = given === undefined && t?.kind === "TypeRecord" ? t.fields.map((f) => f.name) : [];
+  const members = [...KNOWN_METHODS].filter((m) => {
+    const of = classifyMember(raw, m, sym);
+    return of === "undecidable" || of === "member" || of === "union-member";
+  });
+  const receivers = (t && memberReceivers(raw, t, sym)) ?? undefined;
+  const takesGiven = (m: string): boolean => {
+    if (fields.includes(m)) return true;
+    const arity = memberArity(m, receivers);
+    return arity !== undefined && arity.min <= (given ?? 0) && (given ?? 0) <= arity.max;
+  };
+  // A member of another receiver is spelled as it is meant, so a near name is no other spelling.
+  const near = receiversOf(name).length > 0 ? [] : [...fields, ...members].filter(takesGiven);
+  const same = respelled(name, "member", [...fields, ...members]);
+  const meant = isMeant(same) ? same : meantBy(name, "member", near, fields);
+  const fitting = meant.names.filter(takesGiven);
+  const hint = didYouMean(meant, (m) => `.${m}${takesGiven(m) ? "" : "(…)"}`, join);
+  if (fitting.length === 0 || fitting.length < meant.names.length) return { hint };
+  return { hint, didYouMean: fitting, ...(pos === undefined ? {} : { namePos: pos }) };
+}
+
 export function undefMemberError(
   raw: TypeExpr | null,
   t: TypeExpr,
   field: string,
   pos: Pos,
   sym: SymbolTable,
+  written: WrittenMember,
 ): KumikiError {
-  const head = noMemberMessage(raw, t, field, sym);
   const owners = receiversOf(field);
-  return {
-    code: "E0108",
-    kind: "undef-member",
-    message: owners.length > 0 ? `${head} — it is a member of ${owners.join(" / ")}` : head,
-    pos,
-  };
+  const none = noMemberMessage(raw, t, field, sym);
+  const head = owners.length > 0 ? `${none} — it is a member of ${owners.join(" / ")}` : none;
+  const join = head.includes(" — ") ? "; " : " — ";
+  const { hint, ...repair } = meantMember(raw, field, written, sym, join);
+  return { code: "E0108", kind: "undef-member", message: head + hint, pos, ...repair };
 }
 
 /** E0108 for `recv.field(…)`, a call of a field: a field is read, and holds nothing to call. */
@@ -261,6 +298,9 @@ export function fieldCallError(
   };
 }
 
+/** Where the text of the string literal at `pos` starts. */
+export const insideQuotes = (pos: Pos): Pos => ({ ...pos, col: pos.col + 1 });
+
 /**
  * E0108 for a key that names no field of a record or a `File`. A key naming a member every value has
  * gets its own message, since a key reads fields only.
@@ -272,11 +312,14 @@ export function undefFieldError(
   pos: Pos,
   sym: SymbolTable,
 ): KumikiError {
-  const report = undefMemberError(raw, t, field, pos, sym);
-  if (!UNIVERSAL_MEMBERS.has(field)) return report;
+  if (!UNIVERSAL_MEMBERS.has(field)) {
+    return undefMemberError(raw, t, field, pos, sym, { pos: insideQuotes(pos) });
+  }
   const head = t.kind === "TypeRecord" ? "Record type" : `Type "${receiverName(raw, t, sym)}"`;
   return {
-    ...report,
+    code: "E0108",
+    kind: "undef-member",
+    pos,
     message: `${head} has no field "${field}" — it is a member, written ".${field}", and a key reads a field`,
   };
 }
@@ -728,7 +771,7 @@ export function classifyFieldAccess(
     }
 
     case "unknown":
-      errors.push(undefMemberError(raw, t, e.field, e.pos, sym));
+      errors.push(undefMemberError(raw, t, e.field, e.pos, sym, { pos: e.namePos }));
       return;
 
     case "undecidable":

@@ -42,7 +42,11 @@ describe("a literal key into a record or a File is the field it names", () => {
 
   it.each([
     [`c["nope"]`, "c.nope", 'Record type has no field or method ".nope"'],
-    [`c["Label"]`, "c.Label", 'Record type has no field or method ".Label"'],
+    [
+      `c["Label"]`,
+      "c.Label",
+      'Record type has no field or method ".Label" — did you mean ".label"?',
+    ],
     [
       `c["length"]`,
       "c.length",

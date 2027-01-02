@@ -29,6 +29,7 @@ import {
 import { type ReservedTypeReason, reservedTypeReason } from "../stdlib-types.ts";
 import type { KumikiError, SymbolTable } from "./context.ts";
 import { intLiteralPrecision } from "./int-literal.ts";
+import { undefinedType } from "./undefined-name.ts";
 
 export function resolveType(
   t: TypeExpr,
@@ -43,12 +44,7 @@ export function resolveType(
     case "TypeRef": {
       if (typeParams.has(t.name)) return;
       if (!isKnownTypeName(t.name, sym)) {
-        errors.push({
-          code: "E0117",
-          kind: "undef-type",
-          message: `Reference to undefined type "${t.name}"`,
-          pos: t.pos,
-        });
+        errors.push(undefinedType(t.name, t.pos, sym, typeParams));
         return;
       }
       checkTypeArity(t.name, 0, t.pos, sym, errors);
@@ -64,12 +60,7 @@ export function resolveType(
           pos: t.pos,
         });
       } else if (!isKnownTypeName(t.name, sym)) {
-        errors.push({
-          code: "E0117",
-          kind: "undef-type",
-          message: `Reference to undefined type "${t.name}"`,
-          pos: t.pos,
-        });
+        errors.push(undefinedType(t.name, t.pos, sym, typeParams));
       } else {
         checkTypeArity(t.name, t.args.length, t.pos, sym, errors);
         checkApplication(t, sym, typeParams, errors);

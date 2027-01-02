@@ -59,7 +59,7 @@ test header-shows =
         expect = text("h")
 `;
 
-const ROUTE_MESSAGE = 'Route "/about" targets undefined tile "Abuot"';
+const ROUTE_MESSAGE = 'Route "/about" targets undefined tile "Abuot" — did you mean "About"?';
 
 describe("an E0105 for a tile a route, a sub-route, an error-boundary or a tile-test names", () => {
   it.each([
@@ -68,16 +68,21 @@ describe("an E0105 for a tile a route, a sub-route, an error-boundary or a tile-
     [
       "a sub-route",
       SUB_ROUTE,
-      'Sub-route "/settings/billing" in tile "Settings" targets undefined tile "Biling"',
+      'Sub-route "/settings/billing" in tile "Settings" targets undefined tile "Biling" — did you mean "Billing"?',
       "Biling",
     ],
     [
       "an error-boundary",
       ERROR_BOUNDARY,
-      'Tile "Guarded" declares error-boundary "Fallbak", which is not a tile',
+      'Tile "Guarded" declares error-boundary "Fallbak", which is not a tile — did you mean "Fallback"?',
       "Fallbak",
     ],
-    ["a tile-test target", testOf("Haeder"), 'Reference to undefined tile "Haeder"', "Haeder"],
+    [
+      "a tile-test target",
+      testOf("Haeder"),
+      'Reference to undefined tile "Haeder" — did you mean "Header"?',
+      "Haeder",
+    ],
     [
       "a tile-test target that is a built-in tile",
       testOf("text"),

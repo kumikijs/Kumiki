@@ -243,7 +243,11 @@ ${reducers}`,
     ["save.err($e, $k)", "n := $k.size", []],
     ["save.ok(_, $k)", "if notes.has($k.id) then n := 1", []],
     ["remove.ok(_, $id)", "if notes.has($id) then n := 1", []],
-    ["save.ok(_, $k)", "label := $k.idd", ['E0108 Record type has no field or method ".idd"']],
+    [
+      "save.ok(_, $k)",
+      "label := $k.idd",
+      ['E0108 Record type has no field or method ".idd" — did you mean ".id"?'],
+    ],
     ["save.ok(_, $k)", "n := $k", ["E0201 Expected Int but got Stored"]],
     ["save.err(_, $k)", "if notes.has($k) then n := 1", ["E0201 Expected NoteId but got Stored"]],
   ])("on=%s do= %s", (trigger, body, reports) => {
@@ -313,7 +317,11 @@ reducer done on=${trigger} do= ${body}`,
   it.each([
     ["navigate.ok(_, $in)", "n := $in.path", "E0201 Expected Int but got Text"],
     ["scroll-to.ok(_, $in)", "s := $in.x", "E0201 Expected Text but got Int"],
-    ["toast.ok(_, $in)", "s := $in.txet", 'E0108 Record type has no field or method ".txet"'],
+    [
+      "toast.ok(_, $in)",
+      "s := $in.txet",
+      'E0108 Record type has no field or method ".txet" — did you mean ".text"?',
+    ],
     ["navigate-back.ok(_, $in)", "s := $in", "E0201 Expected Text but got Unit"],
     ["confirm.ok(_, $in)", "n := $in.onYes", "E0201 Expected Int but got Text"],
   ])("on=%s do= %s is refused", (trigger, body, report) => {

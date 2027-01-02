@@ -97,12 +97,21 @@ const CASES: Record<string, string[]> = {
     withBase("tile Home\n    error-boundary = «Pan|Pane»\n    = Btn"),
     withBase('tile Home\n    sub-routes = {"/x" -> «Pan|Pane»}\n    = column(route-outlet())'),
     withBase("").replace('"/" -> App', '"/" -> «Ap|App»'),
+    inApp("column(Btn, «colum|column»(Pane, Pane))"),
+    inApp("«div|box»(Btn, Pane)"),
+    inApp("column(«divder|divider()», Btn)"),
     inTest('    tile-test «Pan|Pane»\n        given  = {slots: {}}\n        expect = text("pane")'),
   ],
   E0106: [inReducer("stop-timer(«clok|clock»)")],
   E0107: [
     inApp('text("fadeInn") {motion: "«fadeInn|fadeIn»"}'),
     inApp('text("fadeInn", motion="«fadeInn|fadeIn»")'),
+  ],
+  E0108: [
+    inApp("text(user.«nmae|name»)"),
+    inApp("column(Btn, text(count.show), text(user.«nmae|name».upper))"),
+    inApp('text(user["«nmae|name»"])'),
+    inApp("text([1].«lenght|length».show)"),
   ],
   E0116: [
     inReducer("count := «twce|twice»(1)"),
@@ -143,6 +152,11 @@ const CASES: Record<string, string[]> = {
       "    reducer-test bump\n        given  = {«slts|slots»: {count: 0}}\n        expect = {}",
     ),
   ],
+  E0801: [
+    inApp('text("upper".«toUpperCase|upper»())'),
+    inApp('text("a".«startsWith|starts-with»("a").show)'),
+    inApp("text([1, 2].map($1 + 1).«reduce|fold»(0, $1 + $2).show)"),
+  ],
 };
 
 const MARK = /«([^|»]*)\|([^»]*)»/g;
@@ -171,7 +185,9 @@ describe("a diagnostic is at the name it quotes, and its repair writes there alo
   )("%s: %s", (code, _, marked) => {
     const { source, repaired, pos } = readMarks(marked);
     const errors = errorDiagnosticsOf(source);
-    expect(errors[0]).toMatchObject({ code, pos });
+    expect(errors[0]?.code).toBe(code);
+    // A member is reported at the value it is read of.
+    expect(errors[0]?.namePos ?? errors[0]?.pos).toEqual(pos);
     const { patches } = planFixesExplained(storeOf(source), errors);
     expect(patches.map((p) => p.code)).toContain(code);
 

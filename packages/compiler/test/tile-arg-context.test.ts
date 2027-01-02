@@ -236,7 +236,7 @@ describe("a builtin tile's name called where a value belongs", () => {
 describe("a call to an undefined tile", () => {
   it("reports the name once, and not each argument it would have read", () => {
     expect(summaries('colum(text("a"), heading("b"))')).toEqual([
-      'E0105 Reference to undefined tile "colum"',
+      'E0105 Reference to undefined tile "colum" — did you mean "column"?',
     ]);
   });
 });

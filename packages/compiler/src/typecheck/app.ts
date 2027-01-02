@@ -27,6 +27,7 @@ import {
   routeReachedThroughCalls,
 } from "./route-chain.ts";
 import { checkRedirects, checkRouteTargetArity } from "./tile.ts";
+import { undefinedTile } from "./undefined-name.ts";
 
 export function checkApp(
   app: AppDef,
@@ -39,12 +40,8 @@ export function checkApp(
   for (const r of app.routes) {
     if (r.tile.startsWith(">>")) continue; // redirect
     if (!sym.tiles.has(r.tile)) {
-      errors.push({
-        code: "E0105",
-        kind: "undef-tile",
-        message: `Route "${r.path}" targets undefined tile "${r.tile}"`,
-        pos: r.tilePos ?? app.pos,
-      });
+      const message = `Route "${r.path}" targets undefined tile "${r.tile}"`;
+      errors.push(undefinedTile(r.tile, r.tilePos ?? app.pos, sym, "defined", message));
     }
     checkRouteTargetArity(r, `Route "${r.path}"`, sym, errors);
   }

@@ -109,6 +109,7 @@ import {
   declareBuiltinProp,
 } from "./tile-props.ts";
 import { resolveType } from "./types.ts";
+import { undefinedTile } from "./undefined-name.ts";
 
 export function checkTile(tile: TileDef, sym: SymbolTable, errors: KumikiError[]): void {
   const ctx: Ctx = {
@@ -126,12 +127,9 @@ export function checkTile(tile: TileDef, sym: SymbolTable, errors: KumikiError[]
   }
   checkTileExpr(tile.body, sym, errors, ctx, { kind: "body" });
   if (tile.errorBoundary !== undefined && !sym.tiles.has(tile.errorBoundary)) {
-    errors.push({
-      code: "E0105",
-      kind: "undef-tile",
-      message: `Tile "${tile.name}" declares error-boundary "${tile.errorBoundary}", which is not a tile`,
-      pos: tile.errorBoundaryPos ?? tile.pos,
-    });
+    const message = `Tile "${tile.name}" declares error-boundary "${tile.errorBoundary}", which is not a tile`;
+    const pos = tile.errorBoundaryPos ?? tile.pos;
+    errors.push(undefinedTile(tile.errorBoundary, pos, sym, "defined", message));
   }
   checkBoundaryFallback(tile, sym, errors);
   if (tile.subRoutes) checkSubRoutes(tile, sym, errors);
@@ -252,12 +250,8 @@ function checkSubRoutes(tile: TileDef, sym: SymbolTable, errors: KumikiError[]):
     if (sr.tile.startsWith(">>")) continue; // a redirect names a path, not a tile
     const where = `Sub-route "${sr.path}" in tile "${tile.name}"`;
     if (!sym.tiles.has(sr.tile)) {
-      errors.push({
-        code: "E0105",
-        kind: "undef-tile",
-        message: `${where} targets undefined tile "${sr.tile}"`,
-        pos: sr.tilePos ?? tile.pos,
-      });
+      const message = `${where} targets undefined tile "${sr.tile}"`;
+      errors.push(undefinedTile(sr.tile, sr.tilePos ?? tile.pos, sym, "defined", message));
     }
     checkRouteTargetArity(sr, where, sym, errors);
   }
@@ -465,7 +459,11 @@ function notATile(
   sym: SymbolTable,
 ): KumikiError {
   const { pos } = written;
-  if (found.kind === "unknown") return undefinedTile(found.name, pos);
+  if (found.kind === "unknown") {
+    const bare = written.kind !== "TileCall" || written.bare === true;
+    const of = place.kind === "child" && bare ? "builtin-called" : "any";
+    return undefinedTile(found.name, pos, sym, of);
+  }
   if (found.kind === "out-of-scope") return found.error;
   const rule =
     place.kind === "child"
@@ -508,15 +506,6 @@ function placeName(place: Exclude<TilePlace, { kind: "child" }>): string {
     case "expect":
       return "a tile-test's `expect`";
   }
-}
-
-function undefinedTile(name: string, pos: Pos): KumikiError {
-  return {
-    code: "E0105",
-    kind: "undef-tile",
-    message: `Reference to undefined tile "${name}"`,
-    pos,
-  };
 }
 
 /** `place` is `null` for an argument no tile is rendered from, where a name is looked up as a tile only. */
@@ -800,7 +789,7 @@ function checkTileCall(
   ctx.callScopes?.set(t, ctx);
   const unknown = !namesTile(t.name, sym);
   if (place === null) {
-    if (unknown) errors.push(undefinedTile(t.name, t.pos));
+    if (unknown) errors.push(undefinedTile(t.name, t.pos, sym));
   } else {
     const found = occupantOf(t, sym, ctx);
     if (found.kind !== "tile") errors.push(notATile(found, place, t, sym));

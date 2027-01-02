@@ -11,6 +11,7 @@ import {
 import type { KumikiError, SymbolTable } from "./context.ts";
 import { isEffect } from "./effect.ts";
 import { wiresReducer } from "./tile-collect.ts";
+import { undefinedTile } from "./undefined-name.ts";
 
 /**
  * An event as a test's `type` and a trigger both name it: its head (`ui`, `app`, `tile`, `route`,
@@ -102,14 +103,7 @@ function targetError(
   if (on.kind === "UiEvent") {
     const aimed = on.selector.tile;
     if (!isTile(target.name, sym)) {
-      return untyped
-        ? {
-            code: "E0105",
-            kind: "undef-tile",
-            message: `Reference to undefined tile "${target.name}"`,
-            pos: target.pos,
-          }
-        : undefined;
+      return untyped ? undefinedTile(target.name, target.pos, sym, "any") : undefined;
     }
     if (aimed === "_" || aimed === target.name) return undefined;
     if (wiresReducer(target.name, on.ev, reducer.name, sym)) return undefined;

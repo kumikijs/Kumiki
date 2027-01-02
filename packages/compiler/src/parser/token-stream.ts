@@ -63,6 +63,9 @@ export class TokenStream {
   /** Every name written alone that a member is called on with an argument list. */
   readonly calledNames = new Set<string>();
 
+  /** The names the program declares a `fn` or a tile by, once one is asked for. */
+  private declared: ReadonlySet<string> | undefined;
+
   constructor(tokens: Token[], values: ReadonlySet<string> = new Set()) {
     this.tokens = tokens;
     this.values = values;
@@ -186,6 +189,18 @@ export class TokenStream {
     }
     this.next();
     return t as Extract<Token, { kind: K }>;
+  }
+
+  /** Whether the program declares a `fn` or a tile called `name`, before this token or after it. */
+  protected isDeclared(name: string): boolean {
+    this.declared ??= new Set(
+      this.tokens.flatMap((t, i) => {
+        const named = this.tokens[i + 1];
+        const opens = t.kind === "kw" && (t.value === "fn" || t.value === "tile");
+        return opens && named?.kind === "ident" ? [named.value] : [];
+      }),
+    );
+    return this.declared.has(name);
   }
 
   /**

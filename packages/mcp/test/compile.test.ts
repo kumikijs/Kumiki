@@ -420,6 +420,13 @@ describe("the diagnostic wire shape", () => {
       tile: "column()",
     },
     {
+      code: "E0801",
+      field: "didYouMean",
+      value: ["upper"],
+      def: "",
+      tile: 'text("a".toUpperCase())',
+    },
+    {
       code: "W0232",
       field: "missingArms",
       value: ["None"],

@@ -12,16 +12,16 @@ const GROUP = new Set(["("]);
 const WORD = /^[A-Za-z_](?:[A-Za-z0-9_]|-(?=[A-Za-z0-9_-]))*/;
 const GOES_ON = /^(?:[A-Za-z0-9_]|-[A-Za-z0-9_-])/;
 
+/** The name at `pos`, or null where none starts there. */
+export function wordAt(store: Store, pos: Pos): string | null {
+  return WORD.exec(store.lines[pos.line - 1]?.slice(pos.col - 1) ?? "")?.[0] ?? null;
+}
+
 /** The plain name at `pos`, or null when it is followed by `.`, `(` or `[`. */
 export function identifierAt(store: Store, pos: Pos): string | null {
-  const line = store.lines[pos.line - 1];
-  if (line === undefined) return null;
-  const rest = line.slice(pos.col - 1);
-  const m = WORD.exec(rest);
-  if (!m) return null;
-  const after = rest.slice(m[0].length);
-  if (/^[.([]/.test(after)) return null;
-  return m[0];
+  const word = wordAt(store, pos);
+  const after = store.lines[pos.line - 1]?.[pos.col - 1 + (word?.length ?? 0)] ?? "";
+  return word === null || /[.([]/.test(after) ? null : word;
 }
 
 /** Whether the whole word at `pos` is `name`, which a dot may qualify. */

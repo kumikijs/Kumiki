@@ -235,12 +235,19 @@ export class ExpressionParser extends TypeParser {
           e =
             isNameAlone(e) && (!this.values.has(e.name) || readsBareMemberAsCall(e.name, fld))
               ? memberCall(e, fld, args)
-              : { kind: "MethodCall", receiver: e, method: fld, args, pos: e.pos };
+              : {
+                  kind: "MethodCall",
+                  receiver: e,
+                  method: fld,
+                  namePos: fldTok.pos,
+                  args,
+                  pos: e.pos,
+                };
         } else {
           e =
             isNameAlone(e) && readsBareMemberAsCall(e.name, fld)
               ? memberCall(e, fld, [])
-              : { kind: "FieldAccess", base: e, field: fld, pos: e.pos };
+              : { kind: "FieldAccess", base: e, field: fld, namePos: fldTok.pos, pos: e.pos };
         }
       } else if (this.matchOp("[")) {
         this.chainStep(chain);

@@ -536,6 +536,8 @@ type ExprForm =
   | { kind: "UnaryOp"; op: "-" | "!"; rhs: Expr; pos: Pos }
   | {
       kind: "FieldAccess";
+      /** Where the field is written; `pos` is where its receiver starts. */
+      namePos?: Pos;
       base: Expr;
       field: string;
       pos: Pos;
@@ -547,6 +549,8 @@ type ExprForm =
   | { kind: "Call"; callee: string; args: Expr[]; pos: Pos } // module-level fns and ctors (TodoId.fresh, Duration.ms, ...)
   | {
       kind: "MethodCall";
+      /** Where the method is written; `pos` is where its receiver starts. */
+      namePos?: Pos;
       receiver: Expr;
       method: string;
       args: Expr[];
