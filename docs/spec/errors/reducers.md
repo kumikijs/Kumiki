@@ -83,7 +83,7 @@ tile SaveBtn = button(text="Save")
 reducer save on=ui.click(SaveButton) do= saved := true
 ```
 
-**Fix**: Write the name of a `tile` that the program defines.
+**Fix**: Write the name of a `tile` that the program defines. For one element in it, write its `id` after a `#`: [`Toolbar#save`](../language/reducers.md#selectors).
 
 ## E0212 `selector-id-mismatch` {#e0212}
 

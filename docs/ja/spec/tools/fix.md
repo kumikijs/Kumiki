@@ -26,6 +26,8 @@ error E0103 undef-ref at 3:29: Reference to undefined name "tods"
 |---|---|
 | E0102 E0103 E0104 E0105 E0106 E0107 E0108 E0116 E0117 E0118 E0209 E0211 E0216 E0801 | 定義にある[最も近い名前](#close-name)に変える |
 | E0103 E0105 E0108 E0117 E0801 | [ほかの言語での名前](#other-names)を、Kumiki での名前に変える |
+| E0104 | `app` の `init` に書いた `effect` の名前に `()` を付ける |
+| E0211 | 要素の `id` を [`Tile#id`](../language/reducers.md#selectors) に変える |
 | E0119 | `$route` を `route` に変える |
 | E0129 | `button` などの要素の `text=` を、表示される位置に移す。または、表示されないものを取り除く |
 | E0218 | `Map` には `.keys`、`Set` には `.to-list` を付ける |
@@ -123,7 +125,14 @@ error E0103 undef-ref at 3:29: Reference to undefined name "tods"
 | `accordion` `disclosure` | `details` |
 | `loader` `loading` | `spinner` |
 | `outlet` `routerOutlet` | `route-outlet` |
-| `none` `nothing` `nil` | `None` |
+| `none` `nothing` `nil` `undefined` | `None` |
+| `minLength` `minLen` `lenMin` `lenGe` | `len-gt(N - 1)` |
+| `maxLength` `maxLen` `lenMax` `lenLe` | `len-lt(N + 1)` |
+| `length` `len` | `len-eq` |
+| `notEmpty` `required` | `nonempty` |
+| `min` `max` `range` | `between` |
+| `pattern` `matches` `match` `regexp` | `regex` |
+| `enum` `in` | `one-of` |
 
 <!-- names:end -->
 

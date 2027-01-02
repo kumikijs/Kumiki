@@ -83,7 +83,7 @@ tile SaveBtn = button(text="Save")
 reducer save on=ui.click(SaveButton) do= saved := true
 ```
 
-**直し方**: プログラムで定義した `tile` の名前を書きます。
+**直し方**: プログラムで定義した `tile` の名前を書きます。その中の要素 1 つを指すときは、[`Toolbar#save`](../language/reducers.md#selectors) のように `#` の後に `id` を書きます。
 
 ## E0212 `selector-id-mismatch` {#e0212}
 

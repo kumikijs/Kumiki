@@ -15,7 +15,7 @@ tile SaveBtn = button(text="Save")
 reducer save on=ui.click(SaveBtn) do= emit persist()
 ```
 
-**Fix**: Correct the spelling, or define the `effect`. The effects that exist without a definition are in [Standard effects](../stdlib/effects.md).
+**Fix**: Correct the spelling, or define the `effect`. In `init`, write the call: `init=[load()]`. The effects that exist without a definition are in [Standard effects](../stdlib/effects.md).
 
 ## E0233 `policy-key-type` {#e0233}
 

@@ -15,7 +15,7 @@ tile SaveBtn = button(text="Save")
 reducer save on=ui.click(SaveBtn) do= emit persist()
 ```
 
-**直し方**: 綴りを直すか、`effect` を定義します。定義しなくても使える `effect` は[標準の `effect`](../stdlib/effects.md) にあります。
+**直し方**: 綴りを直すか、`effect` を定義します。`init` には、`init=[load()]` のように呼び出しを書きます。定義しなくても使える `effect` は[標準の `effect`](../stdlib/effects.md) にあります。
 
 ## E0233 `policy-key-type` {#e0233}
 

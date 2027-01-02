@@ -33,7 +33,7 @@ app-event   ::= 'start' | 'stop' | 'error' | 'visible' | 'hidden' | 'online' | '
 selector    ::= identifier ('#' identifier)? | '_'
 bind        ::= '$'? identifier | '_'
 
-statements  ::= statement (';'? statement)*
+statements  ::= statement (';'? statement)* ';'?
 statement   ::= path ':=' expr
               | 'emit' identifier '(' expr? ')'
               | 'let' identifier '=' expr

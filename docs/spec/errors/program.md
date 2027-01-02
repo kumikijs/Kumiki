@@ -10,6 +10,21 @@ The program does not follow the syntax. The message says what was expected at th
 slot count Int = 0
 ```
 
+A form of another language is named with the one to write:
+
+| Written | In Kumiki |
+|---|---|
+| `// note` | `# note` |
+| `record {…}` `List<Task>` `Task[]` | `{…}` `List(Task)` `List(Task)` |
+| `where min-length(8)` | `where len-gt(7)` |
+| `tile Row(task: Task) = …` | `tile Row in=Task = …` |
+| `n = 1, done = true` | `n := 1; done := true` |
+| `if (c) {…}` | `if c then …` |
+| `c ? a : b` | `if c then a else b` |
+| `a and b`, `a or b` | `a && b`, `a \|\| b` |
+| `.map(t => t.title)` | `.map($1.title)` |
+| `{...task, done: true}` | `task.copy(done=true)` |
+
 **Fix**: Correct the text at the position. When the message asks whether a string lacks its closing quote, look at that string first: a missing `"` moves the error far down. The `EBNF` of each definition is in its page of the specification, and the notation in [Notation](../language/program.md#notation).
 
 ## E0002 `duplicate-timer-name` {#e0002}

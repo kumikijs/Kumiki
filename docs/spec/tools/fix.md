@@ -26,6 +26,8 @@ A repair that would add an error is not written. A warning is repaired only when
 |---|---|
 | E0102 E0103 E0104 E0105 E0106 E0107 E0108 E0116 E0117 E0118 E0209 E0211 E0216 E0801 | Changes the name to [the closest one](#close-name) that is defined |
 | E0103 E0105 E0108 E0117 E0801 | Changes [a name of another language](#other-names) to the one it has in Kumiki |
+| E0104 | Adds the `()` of a call to an `effect` in the `init` of the `app` |
+| E0211 | Changes the `id` of an element to [`Tile#id`](../language/reducers.md#selectors) |
 | E0119 | Changes `$route` to `route` |
 | E0129 | Moves the `text=` of an element such as `button` to the place where it is shown, or removes what is not shown |
 | E0218 | Adds `.keys` to a `Map`, and `.to-list` to a `Set` |
@@ -123,7 +125,14 @@ These names are answered by what they are called in Kumiki, in the message and b
 | `accordion` `disclosure` | `details` |
 | `loader` `loading` | `spinner` |
 | `outlet` `routerOutlet` | `route-outlet` |
-| `none` `nothing` `nil` | `None` |
+| `none` `nothing` `nil` `undefined` | `None` |
+| `minLength` `minLen` `lenMin` `lenGe` | `len-gt(N - 1)` |
+| `maxLength` `maxLen` `lenMax` `lenLe` | `len-lt(N + 1)` |
+| `length` `len` | `len-eq` |
+| `notEmpty` `required` | `nonempty` |
+| `min` `max` `range` | `between` |
+| `pattern` `matches` `match` `regexp` | `regex` |
+| `enum` `in` | `one-of` |
 
 <!-- names:end -->
 
