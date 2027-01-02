@@ -64,7 +64,7 @@ The checks below are made in this order, and the `reducer` on `ui.submit` runs w
 | Order | Check | When it fails |
 |---|---|---|
 | 1 | The browser checks `required`, `type`, `min`, `max`, `step` and `pattern` | The browser shows a message |
-| 2 | Each `slot` with a `bind` in the form meets the [conditions](../language/types.md#refinement) of its type | Nothing happens. Show the reason with [`error`](./validation.md#error) |
+| 2 | Each `slot` with a `bind` in the form meets the [conditions](../language/types.md#refinement) of its type | Each [`error`](./validation.md#error) in the form shows its reason, and the focus moves to the first field that fails |
 
 - The second check is made on what the fields show. A refused value that is still in a field holds the form back.
 - The target of `ui.submit` is the name of the `tile` that wraps the `form`.

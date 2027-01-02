@@ -64,7 +64,7 @@ app LoginApp
 | 順序 | 確認 | 通らないとき |
 |---|---|---|
 | 1 | ブラウザが、`required`、`type`、`min`、`max`、`step`、`pattern` を確認する | ブラウザがメッセージを表示する |
-| 2 | フォームの中で `bind` している `slot` が、型の[条件](../language/types.md#refinement)を満たしているか確認する | 何も起きない。理由は [`error`](./validation.md#error) で表示する |
+| 2 | フォームの中で `bind` している `slot` が、型の[条件](../language/types.md#refinement)を満たしているか確認する | フォームの中の [`error`](./validation.md#error) が理由を表示し、条件に合わない最初の入力欄にフォーカスが移る |
 
 - 2 の確認は、入力欄に表示されている値で行います。受け付けられなかった値が残っていると、送信されません。
 - `ui.submit` の対象には、`form` を包む `tile` の名前を書きます。

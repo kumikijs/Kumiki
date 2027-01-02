@@ -60,5 +60,6 @@ These props take a `Text` that is one of a few words. Any other does nothing ([W
 | `kind` | `toast` | `info`, `success`, `warn`, `error` |
 | `kind` | `skeleton` | `box`, `text`, `circle` |
 | `loading` | `image` | `lazy`, `eager` |
+| `when` | `error` | `visited`, `always` |
 
 <!-- words:end -->

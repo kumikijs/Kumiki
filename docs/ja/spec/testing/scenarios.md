@@ -43,7 +43,7 @@
 |---|---|
 | `{"click": selector}` | 要素をクリックする |
 | `{"clickText": text}` | その文字を表示しているボタンかリンクをクリックする |
-| `{"fill": selector, "value": text}` | `input`、`textarea`、`editable` に入力する |
+| `{"fill": selector, "value": text}` | `input`、`textarea`、`editable` に入力する。`input` と `textarea` の値は、[`ui.change`](../stdlib/events.md) と同じように確定する |
 | `{"choose": selector, "value": text}` | `select` から、ラベルがその文字の選択肢を選ぶ |
 | `{"submit": selector}` | その要素であるフォーム、または要素を含むフォームを送信する |
 | `{"key": selector, "value": key}` | 要素の中でキーを押す。キーの名前は `"Enter"` など、[`$event.key`](../stdlib/events.md#payload) と同じ |
