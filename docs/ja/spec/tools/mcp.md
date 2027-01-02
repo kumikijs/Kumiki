@@ -17,7 +17,7 @@ npx @kumikijs/mcp
 | ツール | 引数 | 結果 |
 |---|---|---|
 | `kumiki_check` | `source?: string, path?: string, capabilities?: string[], strictA11y?: bool, strictIcons?: bool, strictSelectorId?: bool` | [診断の JSON](../errors/diagnostics.md#json)。無ければ `ok` |
-| `kumiki_build` | `source?: string, path?: string, includeJs?: bool, capabilities?: string[], outDir?: string, module?: bool, minify?: bool, bundle?: bool, base?: string` | アプリのサイズ。`includeJs` を付けると JavaScript。`outDir` を付けると、[`kumiki build`](../runtime/build.md) と同じようにファイルを書き出す |
+| `kumiki_build` | `source?: string, path?: string, includeJs?: bool, capabilities?: string[], outDir?: string, module?: bool, minify?: bool, bundle?: bool, hash?: bool, fallback?: string, base?: string` | アプリのサイズ。`includeJs` を付けると JavaScript。`outDir` を付けると、[`kumiki build`](../runtime/build.md) と同じようにファイルを書き出す |
 | `kumiki_smoke` | `source?: string, path?: string, paths?: string[], capabilities?: string[]` | [`kumiki smoke`](../testing/smoke.md) の結果 |
 | `kumiki_run_scenario` | `scenario: object, source?: string, path?: string, capabilities?: string[]` | [シナリオ](../testing/scenarios.md)のステップごとの結果と、変わった `slot`、発行した `effect` |
 | `kumiki_test` | `path: string, filter?: string, capabilities?: string[]` | [`test`](../testing/runner.md) ごとの結果の JSON |
@@ -59,7 +59,7 @@ npx @kumikijs/mcp
 | `ops` | [編集ログ](./log.md#format)の形式の編集 |
 | `author` | 編集する[エージェント](./log.md#agent)の名前。省くと、サーバーの環境変数 `KUMIKI_AUTHOR` の値か `agent:local` |
 | `from` | 一覧の何番目から表示するか。1 から数える |
-| `outDir` | ビルドの出力先のフォルダ。無ければ作る。`module`、`minify`、`bundle`、`base` は [`kumiki build`](../runtime/build.md) のオプションと同じ |
+| `outDir` | ビルドの出力先のフォルダ。無ければ作る。`module`、`minify`、`bundle`、`hash`、`fallback`、`base` は [`kumiki build`](../runtime/build.md) のオプションと同じ |
 | `opId` | 編集の ID。リストで指定すると、まとめて取り消す |
 | `agent` | 予約を持つ[エージェント](./log.md#agent)の名前 |
 | `includeSource` | プログラム全体のテキストを、`before` と `after` として結果に加えるかどうか |

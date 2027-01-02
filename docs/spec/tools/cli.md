@@ -16,7 +16,7 @@ An argument in `<…>` is required, and one in `[…]` may be left out. `...` ta
 |---|---|---|---|
 | `check` | `<file>` | `--json` `--types` `--refs` `--effects` `--strict-a11y` `--strict-icons` `--strict-selector-id` | [Finds errors](#check) |
 | `dev` | `<file>` | `--port <n>` `--base <path>` `--episode-log <path>` `--strict-a11y` `--no-panel` | [Shows the app in a browser](../runtime/dev.md) while it is written |
-| `build` | `<file> <outdir>` | `--module` `--minify` `--bundle` `--base <path>` | [Writes the files of the app](../runtime/build.md) |
+| `build` | `<file> <outdir>` | `--module` `--minify` `--bundle` `--hash` `--no-hash` `--fallback <name>` `--base <path>` | [Writes the files of the app](../runtime/build.md) |
 | `test` | `<file> [filter]` | `--coverage` `--watch` | [Runs the `test` definitions](../testing/runner.md) |
 | `smoke` | `<file>` | `--path <path>` `--diagnostics-as-issues` | [Opens every route and operates every control once](../testing/smoke.md) |
 | `run` | `<file> <scenario>` | `--episode-log <path>` | [Runs a scenario](../testing/scenarios.md) |
