@@ -290,6 +290,7 @@ describe("the capabilities of the page", () => {
 
   it.each([
     ["clipboard.write", "clipboard.write answers Unit", UNIT, undefined],
+    ["file.save", "file.save answers Unit", UNIT, '{name: "a.txt", text: $1}'],
     ["nav.push", "nav.push answers Unit", UNIT, MOVE],
     ["nav.replace", "nav.replace answers Unit", UNIT, MOVE],
     ["nav.back", "nav.back answers Unit", UNIT, undefined],

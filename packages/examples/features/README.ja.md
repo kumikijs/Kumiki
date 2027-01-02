@@ -130,6 +130,7 @@
 | [71-sign-in-guard](./71-sign-in-guard.kumiki) | サインインが必要なページ |
 | [72-page-titles](./72-page-titles.kumiki) | ページごとのタイトル |
 | [73-app-meta-analytics](./73-app-meta-analytics.kumiki) | `app.meta` と `app.analytics` |
+| [120-what-a-shared-link-shows](./120-what-a-shared-link-shows.kumiki) | 共有したときに表示されるページの説明・画像・URL と、ページの言語 |
 
 ## effect
 
@@ -161,6 +162,7 @@
 | [88-effect-indexed-db](./88-effect-indexed-db.kumiki) | `indexed.*` |
 | [89-copy-a-text](./89-copy-a-text.kumiki) | `clipboard.write` |
 | [90-where-the-device-is](./90-where-the-device-is.kumiki) | `geo.read` |
+| [121-save-a-file](./121-save-a-file.kumiki) | `file.save`。アプリが作ったテキストをファイルとして保存する。例は CSV |
 | [91-custom-capability](./91-custom-capability.kumiki) | 独自の capability |
 
 ## 失敗とテスト

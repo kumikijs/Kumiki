@@ -122,7 +122,9 @@ defineKumikiElement("cart-counter", createApp, {
 
 - **Host to app**: `attributeSlots` and `setSlot`, above.
 - **App to host**: an effect on a capability the host implements, given as `providers` in
-  `mount`'s options or in `defineKumikiElement`'s:
+  `mount`'s options or in `defineKumikiElement`'s. Where `kumiki build` makes the page, there is no
+  host to write: the same object is the default export of `kumiki.providers.ts` beside the program,
+  which `build`, `dev` and `smoke` read (`kumiki spec stdlib/capabilities#providers-file`).
 
   ```ts
   providers: {
@@ -146,7 +148,8 @@ defineKumikiElement("cart-counter", createApp, {
   and a reducer on `follow.item($value, _)` takes it.
   A standard capability the runtime has nothing behind, such as `clipboard.read` or
   `crypto.random`, works the same way: `check` reports W0230 until the manifest lists it, and every
-  call fails until the host gives the provider.
+  call fails until the host gives the provider. Saving a file needs none of this: `file.save` is
+  the runtime's own.
 
 ## A host Vite does not build
 

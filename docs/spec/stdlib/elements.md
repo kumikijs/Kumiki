@@ -27,24 +27,39 @@ These elements lay out other tiles. Their content is any number of tiles. The pr
 | Element | Prop | Type | Meaning |
 |---|---|---|---|
 | all but `divider` and `overlay` | `as` | `Text` | The HTML element to use in place of the `<div>`: `"section"`, `"header"`, `"nav"`, `"main"`, `"footer"`, `"aside"`, `"article"`, `"output"` or `"div"` |
-| `page` | `title` | `Text` | The title of the document while the page is shown |
+| `page` | `title`, `description`, `og-image`, `canonical` | `Text` | What the [head of the document](#page) says while the page is shown |
 | `grid` | `cols`, `rows` | `Int`, `List` or `Text` | How the columns and rows are divided ([Grid](../style/layout.md#grid)) |
 | `overlay` | `align` | `Text` | Where the ones on top are placed ([Overlay](../style/layout.md#overlay)) |
 | `scroll` | `direction` | `Text` | The direction it scrolls: `"vertical"` or `"horizontal"`, or both when left out |
 | `scroll` | `max-height` | `Int` or `Text` | The height above which it scrolls |
 | `divider` | `orientation` | `Text` | `"horizontal"`, the default, or `"vertical"` |
 
-### The Title of a Page {#page}
+### The Head of a Page {#page}
 
-While a `page` is shown, its `title` is used instead of the `title` in the [`meta`](../language/app.md#meta) of the `app`. It can be computed from slots.
+A `page` can say what the document is while it is shown.
+
+| Prop | Meaning |
+|---|---|
+| `title` | The title of the document |
+| `description` | Its description, which a search result shows |
+| `og-image` | The URL of the image shown where the page is shared, with its `https://` |
+| `canonical` | The one URL of a page that can be opened at several |
 
 ```kumiki fragment
-slot unread : Int = 3
+type Product = {id: Text, name: Text, about: Text, photo: Text}
 
-tile Inbox = page(heading("Inbox")) {title: "Inbox (" + unread + ")"}
+tile Shown in=Product = page(heading($1.name), text($1.about)) {
+    title:       $1.name,
+    description: $1.about,
+    og-image:    $1.photo,
+    canonical:   "https://shop.example/products/" + $1.id
+}
 ```
 
-Of a `page` inside another, as with [nested routes](../routing/nested.md), the inner title is used.
+- They can be computed from slots, and follow them.
+- One that is left out is that of the [`meta`](../language/app.md#meta) of the `app`.
+- Of a `page` inside another, as with [nested routes](../routing/nested.md), those of the inner one are used.
+- Most of what makes a preview of a link runs no script, and sees them only in a page that was [rendered on a server](../runtime/ssr.md).
 
 ## 2.5.2 Text {#text}
 
@@ -99,7 +114,7 @@ These elements take no content.
 
 | Element | Prop | Type | Meaning |
 |---|---|---|---|
-| `image`, `video` | `src` | `Text` | The URL of the file |
+| `image`, `video` | `src` | `Text` | The URL of the file ([where it goes](../runtime/build.md#public)) |
 | `image` | `alt` | `Text` | What the image shows, or `""` for decoration |
 | `image` | `width`, `height` | `Int` | The size in px, which reserves the place before the image is loaded |
 | `image` | `loading` | `Text` | `"lazy"` loads it when it comes near the screen, `"eager"` at once |

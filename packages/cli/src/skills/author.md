@@ -139,8 +139,9 @@ from the directory; the other edits find the definition by its name.
    catches wrong behavior. Do not call an app done before both.
 4. On a diagnostic, `kumiki skills get debug`.
 
-`kumiki dev app.kumiki` serves the app with hot reload for a person to look at. To put the app into
-a page another tool builds, `kumiki skills get embed`.
+`kumiki dev app.kumiki` serves the app with hot reload for a person to look at. Images and other
+files go in `public/` next to the program, and `image(src="logo.svg", alt="Logo")` shows
+`public/logo.svg`. To put the app into a page another tool builds, `kumiki skills get embed`.
 
 The MCP server `@kumikijs/mcp` offers the same verbs as tools (`kumiki_check`, `kumiki_build`,
 `kumiki_smoke`, `kumiki_explain`, …).

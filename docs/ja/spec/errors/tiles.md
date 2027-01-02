@@ -149,6 +149,12 @@ tile Note = text(note.get)
 
 **直し方**: 上のどれかで囲むか、`note.get-or("")` と書きます。
 
+## W0244 `missing-file` {#w0244}
+
+プログラムに直接書いた画像・動画・アイコンの URL に対して、[`kumiki build`](../runtime/build.md#public) が公開するファイルがありません。ページでは、画像などが表示されません。この警告は、ビルドのときだけ出ます。ほかのサイトの URL は調べません。
+
+**直し方**: プログラムの隣の `public/` の、メッセージに示されたパスにファイルを置きます。[ベースパス](../runtime/build.md#base)を付けて公開するときは、`image(src="logo.svg", alt="ロゴ")` のように、先頭の `/` を付けずに書きます。
+
 ## E0701 `a11y-button` {#e0701}
 
 `button` に `text` も `aria-label` もありません。E0701、E0702、E0703、E0705、E0706 は、[`--strict-a11y`](../tools/cli.md#check) を付けたときに報告されます。

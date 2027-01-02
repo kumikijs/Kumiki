@@ -89,6 +89,11 @@ export type CodegenOptions = {
    * takes it as its own `base`, unless it is given another.
    */
   base?: string;
+  /**
+   * The module whose default export has the providers of the page that the app is mounted in. An app
+   * that is exported is given its own where it is mounted.
+   */
+  providersModule?: string;
   /** Project-registered capabilities (from `kumiki.caps.json`), which the page's host answers. */
   capabilities?: RegisteredCapabilities;
 };
@@ -360,6 +365,13 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
   });
 
   const header = emitImportHeader(usage, opts);
+  const hasProviders = opts.providersModule !== undefined && !opts.exportApp;
+  if (hasProviders) {
+    header.unshift(`import _providers from ${JSON.stringify(opts.providersModule)};`);
+  }
+  const providers = hasProviders
+    ? "{ ..._providers, ...globalThis.__kumikiProviders }"
+    : "globalThis.__kumikiProviders";
 
   if (opts.exportApp) {
     if (importsUsedParts(opts)) {
@@ -371,13 +383,13 @@ export function codegen(program: Program, opts: CodegenOptions): CodegenResult {
   } else if (importsUsedParts(opts)) {
     const mountOpts = [
       ...mountParts(usage),
-      "providers: globalThis.__kumikiProviders",
+      `providers: ${providers}`,
       "...globalThis.__kumikiMount",
     ];
     lines.push(`mountCore(App, document.getElementById("root"), { ${mountOpts.join(", ")} });`);
   } else {
     lines.push(
-      `mount(App, document.getElementById("root"), { providers: globalThis.__kumikiProviders, ...globalThis.__kumikiMount });`,
+      `mount(App, document.getElementById("root"), { providers: ${providers}, ...globalThis.__kumikiMount });`,
     );
   }
 

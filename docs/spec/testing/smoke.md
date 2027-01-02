@@ -121,7 +121,9 @@ A value is a response, or a list of responses. A list is used from its start, an
 
 ## 8.7.4 Results of Other Effects {#effects}
 
-The result of an effect on a [capability of your own](../stdlib/capabilities.md#custom) comes from the page that shows the app, which `kumiki smoke` does not have. The effect gets no result, which fails nothing, and the output names it.
+An effect on a [capability of your own](../stdlib/capabilities.md#custom) gets the result of its implementation in [`kumiki.providers.ts`](../stdlib/capabilities.md#providers). A request that the implementation sends with `fetch` is answered [from the same file](#http) as those of the app.
+
+When there is no implementation, such as where a page of your own passes it to `mount`, the effect gets no result. That fails nothing, and the output names the effect.
 
 ```
 ok — mounted, rendered, 4 interaction(s) on 2 of 2 route(s), no runtime errors

@@ -1,16 +1,21 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { posix, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { dirname, posix, resolve } from "node:path";
 import { compile, type KumikiError, type RegisteredCapabilities } from "@kumikijs/compiler";
 import {
   readProgram,
   resolveBuiltinIcons,
   resolveCapabilityManifest,
+  resolveProvidersFile,
 } from "@kumikijs/compiler/node";
+import type { PageMeta } from "@kumikijs/runtime/head-html";
 import type { Command } from "commander";
 import type { Rolldown } from "vite";
 import { explainHint, formatDiagnostic } from "../diagnostic.ts";
+import { headLines, htmlTag, metaOf } from "../page-html.ts";
+import { bundleProviders, providerProblems } from "../providers.ts";
+import { copyPublicFiles, missingFiles, publicDirOf, refuseNamesakes } from "../public-files.ts";
+import { vitesRolldown } from "../vites-rolldown.ts";
 import { BASE_OPTION, parseBase } from "./_shared/base.ts";
 import { capsFor } from "./_shared/caps.ts";
 import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
@@ -19,27 +24,30 @@ import { exitWithUsage } from "./_shared/usage.ts";
 const require = createRequire(import.meta.url);
 
 const USAGE =
-  "Usage: kumiki build <file> <outdir> [--module] [--minify] [--bundle] [--base <path>]";
+  "Usage: kumiki build <file> <outdir> [--module] [--minify] [--bundle] [--hash | --no-hash] [--fallback <name>] [--base <path>]";
 
 function readRuntimeModule(name: string): string {
   const modulePath = require.resolve(`@kumikijs/runtime/modules/${name}.js`);
   return readFileSync(modulePath, "utf8");
 }
 
-/** `base` is a path the URL parser wrote, so `&` is the one character of it an attribute escapes. */
-function buildHtml(base: string): string {
+/**
+ * The page that runs the `script` of the build. `base` is a path the URL parser wrote, so `&` is the
+ * one character of it an attribute escapes.
+ */
+function buildHtml(base: string, meta: PageMeta, script: string): string {
   const root = base.replaceAll("&", "&amp;");
   return `<!doctype html>
-<html lang="en">
+${htmlTag(meta)}
 <head>
   <meta charset="utf-8" />
+  <base href="${root}">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Kumiki App</title>
+  ${headLines(meta, "Kumiki App")}
 </head>
 <body>
-  <base href="${root}">
   <div id="root"></div>
-  <script type="module" src="${root}app.js"></script>
+  <script type="module" src="${root}${script}"></script>
 </body>
 </html>
 `;
@@ -54,38 +62,55 @@ export type BuildOptions = {
   module?: boolean;
   minify?: boolean;
   bundle?: boolean;
+  /**
+   * Put a hash of what is in a script in its name, so that a cache never takes an old one for a new
+   * one. Default: with `minify` and `bundle`, but for a module, which is imported by its name.
+   */
+  hash?: boolean;
+  /** Write the page under this name too, for a host that serves one where it has no file. */
+  fallback?: string;
   /** The path the app is served under, with a slash at both ends. Default: the root of its origin. */
   base?: string;
 };
 
-/** A file that goes with `app.js`. `yields` leaves one of its name that is there already. */
-type Companion = { name: string; content: string; yields?: boolean };
+/** Why no build takes `options` together, if none does. */
+export function refusedOptions({ module, hash, fallback }: BuildOptions): string | undefined {
+  if (module && hash) return "a module is imported by its name, which a hash would change";
+  if (module && fallback !== undefined) return "a module has no page to write a fallback of";
+  if (fallback !== undefined && !/^(?!index[.])[\w.-]+[.]html$/.test(fallback)) {
+    return `a fallback is a page beside index.html, such as 404.html, and not "${fallback}"`;
+  }
+  return undefined;
+}
 
-/** The files a build writes, as content — assembled before anything lands on disk. */
-type Artifacts = {
-  appJs: string;
-  modules: Map<string, string>;
-  companions: Companion[];
-};
+/** A file a build writes, as content. `yields` leaves one of its name that is there already. */
+type Artifact = { path: string; content: string; yields?: boolean };
+
+/** What the app's own script is called among the scripts of a build. */
+const APP = "app";
+
+/** What the script of the page's providers is called. */
+const PROVIDERS = "providers";
+
+/** What the names of the runtime's start with. */
+const RUNTIME = "runtime/";
+
+/** The scripts of a build by name: the app's, its providers', and `runtime/<name>` for the runtime. */
+type Scripts = ReadonlyMap<string, Artifact>;
+
+const scriptsNamed = (contents: Readonly<Record<string, string>>): Scripts =>
+  new Map(
+    Object.entries(contents).map(([name, content]) => [name, { path: `${name}.js`, content }]),
+  );
 
 /**
  * What goes with a module: its types, and what tells Node and a bundler that its files are ES
  * modules, whatever the project around them says of its own.
  */
-const moduleCompanions = (): Companion[] => [
-  { name: "app.d.ts", content: moduleTypes() },
-  { name: "package.json", content: '{ "type": "module" }\n', yields: true },
+const moduleCompanions = (): Artifact[] => [
+  { path: "app.d.ts", content: moduleTypes() },
+  { path: "package.json", content: '{ "type": "module" }\n', yields: true },
 ];
-
-/**
- * The `rolldown` that Vite links with. Vite exposes no `rolldown()`, and its `build` would run its
- * own plugins, which rewrite text of the app that spells one of their placeholders. A `rolldown`
- * dependency of the CLI would be a second native copy wherever the two ranges part.
- */
-async function vitesRolldown(): Promise<typeof Rolldown> {
-  const fromVite = createRequire(require.resolve("vite/package.json"));
-  return import(pathToFileURL(fromVite.resolve("rolldown")).href);
-}
 
 /**
  * Where the linker finds a build's files. It names each file it writes from its module's path and
@@ -108,63 +133,68 @@ function served(files: ReadonlyMap<string, string>): Rolldown.Plugin {
 }
 
 /**
- * Links the app with the runtime modules it imports, minified, and so cut down to what the app
- * uses. `bundle` puts all of it in `app.js`; otherwise each module stays a file of its own, under
- * the name it had.
+ * Links the app with the runtime modules it imports, and so cuts them down to what the app uses.
+ * `bundle` puts all of it in the app's script; otherwise each module stays a file of its own. The
+ * names stay as they are, unless `hash` puts all of them in `assets/`, each under a name that only
+ * what is in it has.
  */
-async function link(artifacts: Artifacts, bundle: boolean): Promise<Artifacts> {
+async function link(
+  scripts: Scripts,
+  { bundle, minify, hash }: { bundle: boolean; minify: boolean; hash: boolean },
+): Promise<Scripts> {
   const { rolldown } = await vitesRolldown();
-  const entry = `${LINK_ROOT}/app.js`;
-  const files = new Map([[entry, artifacts.appJs]]);
-  for (const [name, code] of artifacts.modules) files.set(`${LINK_ROOT}/runtime/${name}.js`, code);
-  const build = await rolldown({ input: entry, platform: "browser", plugins: [served(files)] });
+  const files = new Map([...scripts].map(([name, s]) => [`${LINK_ROOT}/${name}.js`, s.content]));
+  const build = await rolldown({
+    input: `${LINK_ROOT}/${APP}.js`,
+    cwd: LINK_ROOT,
+    platform: "browser",
+    plugins: [served(files)],
+  });
   try {
     const { output } = await build.generate({
       format: "esm",
-      minify: true,
+      minify,
+      entryFileNames: hash ? "assets/[name]-[hash].js" : "[name].js",
       ...(bundle ? {} : { preserveModules: true, preserveModulesRoot: LINK_ROOT }),
     });
-    const written = new Map(
-      output.flatMap((o) => (o.type === "chunk" ? [[o.fileName, o.code] as const] : [])),
+    const linked = new Map(
+      output.flatMap((o) =>
+        o.type === "chunk" ? [[o.name, { path: o.fileName, content: o.code }] as const] : [],
+      ),
     );
-    const appJs = written.get("app.js");
-    const modules = new Map(
-      [...artifacts.modules.keys()].flatMap((name) => {
-        const code = written.get(`runtime/${name}.js`);
-        return code === undefined ? [] : [[name, code] as const];
-      }),
-    );
-    if (appJs === undefined || written.size !== modules.size + 1) {
-      const expected = bundle ? "app.js" : "app.js and the runtime modules it imports";
+    if (!linked.has(APP) || [...linked.keys()].some((name) => !scripts.has(name))) {
       throw new Error(
-        `kumiki build: expected ${expected}, got ${[...written.keys()].join(", ") || "nothing"}`,
+        `kumiki build: the linker answered ${[...linked.keys()].join(", ") || "nothing"} for ${[...scripts.keys()].join(", ")}`,
       );
     }
-    return { ...artifacts, appJs, modules };
+    return linked;
   } finally {
     await build.close();
   }
 }
 
 /**
- * What a build wrote: the files that go with `app.js`, and the runtime modules beside it, or how
- * many it linked into it.
+ * What a build wrote: the app's `script`, the files that go with it, and the runtime modules beside
+ * it, or how many it linked into it.
  */
 export type BuildReport =
   | { kind: "fail"; warnings: KumikiError[]; errors: KumikiError[] }
   | {
       kind: "ok";
       warnings: KumikiError[];
+      script: string;
       companions: string[];
       modules: string[];
       linked: number;
+      /** Whether the files of `public/` are among them. */
+      copied: boolean;
     };
 
 /**
  * Builds the program at `inputPath` into `outdir`, against `capabilities`: by default those of the
  * `kumiki.caps.json` the program is under. A program that does not lex, parse or check writes
  * nothing, and the report holds its diagnostics. A program or a manifest that cannot be read
- * rejects.
+ * rejects, and so does a file of `public/` that has the name of one the build writes.
  */
 export async function buildFile(
   inputPath: string,
@@ -172,59 +202,96 @@ export async function buildFile(
   options: BuildOptions = {},
   capabilities: RegisteredCapabilities = resolveCapabilityManifest(inputPath),
 ): Promise<BuildReport> {
+  const refused = refusedOptions(options);
+  if (refused !== undefined) throw new Error(refused);
   const source = readProgram(inputPath);
   const base = options.base ?? "/";
   const icons = await resolveBuiltinIcons(source, inputPath);
+  const providersFile = options.module ? null : resolveProvidersFile(inputPath);
   const result = compile(source, {
     base,
     runtimeSpecifier: "./runtime/core.js",
     runtimeModulesDir: "./runtime",
     exportApp: options.module === true,
+    ...(providersFile === null ? {} : { providersModule: `./${PROVIDERS}.js` }),
     capabilities,
     ...icons,
   });
   if (result.kind === "fail") return result;
-  let artifacts: Artifacts = {
-    appJs: result.js,
-    modules: new Map(result.runtimeModules.map((m) => [m, readRuntimeModule(m)])),
-    companions: options.module
-      ? moduleCompanions()
-      : [{ name: "index.html", content: buildHtml(base) }],
-  };
-  if (options.minify || options.bundle) {
-    artifacts = await link(artifacts, options.bundle === true);
+  const { module = false, minify = false, bundle = false, fallback } = options;
+  const hash = options.hash ?? (!module && (minify || bundle));
+  const root = dirname(resolve(inputPath));
+  const compiled = scriptsNamed({
+    [APP]: result.js,
+    ...(providersFile && {
+      [PROVIDERS]: await bundleProviders(providersFile, root, "production"),
+    }),
+    ...Object.fromEntries(
+      result.runtimeModules.map((name) => [RUNTIME + name, readRuntimeModule(name)]),
+    ),
+  });
+  const scripts =
+    minify || bundle || hash
+      ? await link(compiled, { bundle, minify: minify || bundle, hash })
+      : compiled;
+  const script = scripts.get(APP)?.path ?? "";
+  const page = module ? "" : buildHtml(base, metaOf(result.program), script);
+  const companions = module
+    ? moduleCompanions()
+    : ["index.html", ...(fallback === undefined ? [] : [fallback])].map(
+        (path): Artifact => ({ path, content: page }),
+      );
+  const files = [...companions, ...scripts.values()];
+
+  const publicDir = publicDirOf(inputPath);
+  const copied = !module && existsSync(publicDir) && publicDir !== resolve(outdir);
+  if (copied) {
+    refuseNamesakes(
+      publicDir,
+      files.map(({ path }) => path),
+    );
   }
   mkdirSync(outdir, { recursive: true });
-  writeFileSync(resolve(outdir, "app.js"), artifacts.appJs);
-  const companions = artifacts.companions.filter(
-    ({ name, yields }) => !(yields && existsSync(resolve(outdir, name))),
+  if (copied) copyPublicFiles(publicDir, resolve(outdir));
+  const written = files.filter(
+    ({ path, yields }) => !(yields && existsSync(resolve(outdir, path))),
   );
-  for (const { name, content } of companions) writeFileSync(resolve(outdir, name), content);
-  if (artifacts.modules.size > 0) {
-    mkdirSync(resolve(outdir, "runtime"), { recursive: true });
-    for (const [name, code] of artifacts.modules) {
-      writeFileSync(resolve(outdir, "runtime", `${name}.js`), code);
-    }
+  for (const { path, content } of written) {
+    const file = resolve(outdir, path);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, content);
   }
+  const ofPage = module
+    ? []
+    : [
+        ...(await providerProblems(result.program, inputPath, capabilities, { isPage: true })),
+        ...missingFiles(result.program, resolve(outdir), base),
+      ];
   return {
     kind: "ok",
-    warnings: result.warnings,
-    companions: companions.map(({ name }) => name),
-    modules: [...artifacts.modules.keys()],
+    warnings: [...result.warnings, ...ofPage],
+    script,
+    companions: written
+      .filter((file) => companions.includes(file) || file === scripts.get(PROVIDERS))
+      .map(({ path }) => path),
+    modules: result.runtimeModules.filter((name) => scripts.has(RUNTIME + name)),
     linked: result.runtimeModules.length,
+    copied,
   };
 }
 
 /** The files a build wrote into `outdir`, as `kumiki build` and the MCP server say it. */
 export function describeBuild(
-  { companions, modules, linked }: Extract<BuildReport, { kind: "ok" }>,
+  { script, companions, modules, linked, copied }: Extract<BuildReport, { kind: "ok" }>,
   outdir: string,
   { minify }: BuildOptions,
 ): string {
-  const wrote = `Wrote ${outdir}/${[...companions, "app.js"].join(", ")}`;
-  return modules.length > 0
-    ? `${wrote}${minify ? " (minified)" : ""}, runtime/ (${modules.join(", ")})`
-    : `${wrote} (bundled, minified — ${linked} runtime modules linked in)`;
+  const wrote = `Wrote ${outdir}/${[...companions, script].join(", ")}`;
+  const runtime =
+    modules.length > 0
+      ? `${minify ? " (minified)" : ""}, ${posix.join(posix.dirname(script), RUNTIME)} (${modules.join(", ")})`
+      : ` (bundled, minified — ${linked} runtime modules linked in)`;
+  return `${wrote}${runtime}${copied ? ", and the files of public/" : ""}`;
 }
 
 export async function buildCmd(
@@ -262,22 +329,22 @@ export function registerBuild(program: Command): string {
       "minify app.js and cut runtime/ down to what the app uses (off by default — the debug loop reads app.js)",
     )
     .option("--bundle", "link app.js + runtime/ into one minified file (implies --minify)")
+    .option(
+      "--hash",
+      "put a hash of what is in a script in its name, under assets/ (on with --minify and --bundle)",
+    )
+    .option("--no-hash", "keep the names app.js and runtime/ in a build that is minified")
+    .option(
+      "--fallback <name>",
+      "write the page under this name too, such as 404.html, for a host that serves one where it has no file",
+    )
     .option(...BASE_OPTION, parseBase)
     .allowExcessArguments(false)
-    .action(
-      async (
-        input: string,
-        outdir: string,
-        options: { module?: boolean; minify?: boolean; bundle?: boolean; base?: string },
-      ) => {
-        if (!input || !outdir) exitWithUsage(USAGE);
-        await buildCmd(input, outdir, {
-          module: options.module === true,
-          minify: options.minify === true,
-          bundle: options.bundle === true,
-          ...(options.base !== undefined ? { base: options.base } : {}),
-        });
-      },
-    );
+    .action(async (input: string, outdir: string, options: BuildOptions) => {
+      if (!input || !outdir) exitWithUsage(USAGE);
+      const refused = refusedOptions(options);
+      if (refused !== undefined) exitWithUsage(`kumiki build: ${refused}\n${USAGE}`);
+      await buildCmd(input, outdir, options);
+    });
   return USAGE;
 }

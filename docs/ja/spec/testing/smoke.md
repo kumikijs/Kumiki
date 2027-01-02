@@ -121,7 +121,9 @@ runtime smoke failed (mounted=true, rendered=true, interactions=4, routes=2 of 2
 
 ## 8.7.4 ほかの `effect` の結果 {#effects}
 
-[独自のケイパビリティ](../stdlib/capabilities.md#custom)を使う `effect` の結果は、アプリを表示するページが渡します。`kumiki smoke` にはそのページが無いので、`effect` に結果は届きません。これは失敗にはならず、出力に `effect` の名前が出ます。
+[独自のケイパビリティ](../stdlib/capabilities.md#custom)を使う `effect` には、[`kumiki.providers.ts`](../stdlib/capabilities.md#providers) に書いた実装の結果が届きます。実装が `fetch` で送るリクエストにも、アプリのリクエストと[同じファイル](#http)から応答します。
+
+自分で作ったページから `mount` に渡しているときのように、実装が無いと、`effect` に結果は届きません。これは失敗にはならず、出力に `effect` の名前が出ます。
 
 ```
 ok — mounted, rendered, 4 interaction(s) on 2 of 2 route(s), no runtime errors

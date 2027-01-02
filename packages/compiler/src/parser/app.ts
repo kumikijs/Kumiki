@@ -13,6 +13,14 @@ import type {
 import { TileParser } from "./tiles.ts";
 import { ParseError } from "./token-stream.ts";
 
+function isLanguageTag(text: string): boolean {
+  try {
+    return Intl.getCanonicalLocales(text).length === 1;
+  } catch {
+    return false;
+  }
+}
+
 const APP_CLAUSES = ["caps", "routes", "init", "theme", "http", "indexed-db", "meta", "analytics"];
 
 export class AppParser extends TileParser {
@@ -97,6 +105,21 @@ export class AppParser extends TileParser {
           break;
         case "favicon":
           cfg.favicon = v.value;
+          break;
+        case "lang":
+          if (!isLanguageTag(v.value)) {
+            throw new ParseError(
+              `app.meta.lang must be a language tag, such as "ja" or "en-US"`,
+              v.pos,
+            );
+          }
+          cfg.lang = v.value;
+          break;
+        case "dir":
+          if (v.value !== "ltr" && v.value !== "rtl" && v.value !== "auto") {
+            throw new ParseError(`app.meta.dir must be "ltr", "rtl" or "auto"`, v.pos);
+          }
+          cfg.dir = v.value;
           break;
         default:
           throw new ParseError(`Unknown app.meta field "${f.name}"`, v.pos);

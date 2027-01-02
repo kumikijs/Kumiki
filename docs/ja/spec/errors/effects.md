@@ -229,13 +229,25 @@ reducer refused on=load.err($e, _) do= wait := $e.headers.get-or("Retry-After", 
 
 ## W0230 `capability-without-provider` {#w0230}
 
-ページからの[実装が必要な](../stdlib/capabilities.md#standard)標準のケイパビリティを使っています。実装が無ければ、毎回失敗します。
+`effect` のケイパビリティに実装が無いので、毎回失敗します。[実装が必要な](../stdlib/capabilities.md#standard)標準のケイパビリティか、`kumiki.caps.json` に登録したのに [`kumiki.providers.ts`](../stdlib/capabilities.md#providers) に実装が無いものです。
 
 ```kumiki invalid W0230
 effect paste cap=clipboard.read in=Unit out=Result(Text, {message: Text})
 ```
 
-**直し方**: [実装](../stdlib/capabilities.md#providers)を渡し、ケイパビリティを [`kumiki.caps.json`](../stdlib/capabilities.md#custom) に書きます。`analytics.send` は、`app` に [`analytics`](../language/app.md#analytics) を書くだけで使えます。
+**直し方**: [実装](../stdlib/capabilities.md#providers)を書き、ケイパビリティを [`kumiki.caps.json`](../stdlib/capabilities.md#custom) に登録します。`analytics.send` は、`app` に [`analytics`](../language/app.md#analytics) を書くだけで使えます。
+
+## W0245 `unregistered-provider` {#w0245}
+
+[`kumiki.providers.ts`](../stdlib/capabilities.md#providers) に、[標準のケイパビリティ](../stdlib/capabilities.md#standard)でも、[`kumiki.caps.json`](../stdlib/capabilities.md#custom) に登録したものでもない名前の実装があります。どの `effect` からも使えません。
+
+```ts
+export default {
+  "payment.charge": charge, // 登録したのは payments.charge
+};
+```
+
+**直し方**: 登録した名前に直すか、`kumiki.caps.json` に登録します。
 
 ## W0231 `unread-input-served` {#w0231}
 

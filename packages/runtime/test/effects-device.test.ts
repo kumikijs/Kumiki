@@ -1,5 +1,5 @@
-import { clipboardWrite, type EffectResult, geoRead } from "@kumikijs/runtime";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { clipboardWrite, type EffectResult, fileSave, geoRead } from "@kumikijs/runtime";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 /** Stands `value` in for `navigator[name]`, as a browser that has it, or has it not, would. */
 const onNavigator = (name: "clipboard" | "geolocation", value: unknown): void => {
@@ -69,6 +69,58 @@ const position = {
 
 const positionError = (code: number) =>
   ({ code, message: "as the browser words it" }) as GeolocationPositionError;
+
+describe("fileSave", () => {
+  /** What each link that was pressed would have the browser save. */
+  function saved() {
+    const files: { name: string; blob: Blob | undefined; isInPage: boolean }[] = [];
+    const blobs = new Map<string, Blob>();
+    vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+      const url = `blob:${blobs.size}`;
+      blobs.set(url, blob as Blob);
+      return url;
+    });
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation((url) => void blobs.delete(url));
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      files.push({
+        name: this.download,
+        blob: blobs.get(this.getAttribute("href") ?? ""),
+        isInPage: this.isConnected,
+      });
+    });
+    return { files, blobs };
+  }
+
+  it("has the browser save the text under the name, and answers Unit", async () => {
+    const { files } = saved();
+    const answer = fileSave({ name: "器.csv", type: "text/csv", text: "名前\n粉引" });
+    expect(answer).toEqual({ kind: "ok", value: null });
+    expect(files.map(({ name, isInPage }) => ({ name, isInPage }))).toEqual([
+      { name: "器.csv", isInPage: false },
+    ]);
+    expect(files[0]?.blob?.type).toBe("text/csv");
+    expect(await files[0]?.blob?.text()).toBe("名前\n粉引");
+  });
+
+  it("is plain text where the request names no type", () => {
+    const { files } = saved();
+    fileSave({ name: "a.txt", text: "a" });
+    expect(files[0]?.blob?.type).toBe("text/plain");
+  });
+
+  it("gives the text back once the browser has had the time to read it", () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const { blobs } = saved();
+    fileSave({ name: "a.txt", text: "a" });
+    vi.advanceTimersByTime(10_000);
+    expect(blobs.size).toBe(1);
+    vi.advanceTimersByTime(60_000);
+    expect(blobs.size).toBe(0);
+  });
+});
 
 describe("geoRead", () => {
   it("answers the position with the three fields every device gives", async () => {

@@ -258,6 +258,8 @@ export type AppMetaConfig = {
   description?: string;
   ogImage?: string;
   favicon?: string;
+  lang?: string;
+  dir?: "ltr" | "rtl" | "auto";
   pos: Pos;
 };
 

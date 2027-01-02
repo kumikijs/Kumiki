@@ -229,13 +229,25 @@ reducer refused on=load.err($e, _) do= wait := $e.headers.get-or("Retry-After", 
 
 ## W0230 `capability-without-provider` {#w0230}
 
-An effect is on a standard capability that [needs an implementation](../stdlib/capabilities.md#standard) from the page. Without one, every use fails.
+An effect is on a capability that has no implementation, so every use fails. It is a standard one that [needs an implementation](../stdlib/capabilities.md#standard), or one of `kumiki.caps.json` that [`kumiki.providers.ts`](../stdlib/capabilities.md#providers) does not have.
 
 ```kumiki invalid W0230
 effect paste cap=clipboard.read in=Unit out=Result(Text, {message: Text})
 ```
 
-**Fix**: Pass an [implementation](../stdlib/capabilities.md#providers), and list the capability in [`kumiki.caps.json`](../stdlib/capabilities.md#custom). For `analytics.send`, the [`analytics`](../language/app.md#analytics) of the `app` is enough.
+**Fix**: Write an [implementation](../stdlib/capabilities.md#providers), and list the capability in [`kumiki.caps.json`](../stdlib/capabilities.md#custom). For `analytics.send`, the [`analytics`](../language/app.md#analytics) of the `app` is enough.
+
+## W0245 `unregistered-provider` {#w0245}
+
+[`kumiki.providers.ts`](../stdlib/capabilities.md#providers) has an implementation under a name that is no [standard capability](../stdlib/capabilities.md#standard) and is not registered in [`kumiki.caps.json`](../stdlib/capabilities.md#custom). No effect can use it.
+
+```ts
+export default {
+  "payment.charge": charge, // payments.charge is registered
+};
+```
+
+**Fix**: Write the name as it is registered, or register it in `kumiki.caps.json`.
 
 ## W0231 `unread-input-served` {#w0231}
 

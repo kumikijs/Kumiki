@@ -83,14 +83,20 @@ The clauses may be in any order. Writing one twice is [E0008](../errors/program.
 
 ## 1.10.4 `meta` {#meta}
 
-`meta` holds what goes into the `<head>` of the HTML. Its values are text literals, and every field may be left out.
+`meta` holds what the HTML says of the page, in its `<head>` and on `<html>`. Its values are text literals, and every field may be left out.
 
 | Field | Meaning |
 |---|---|
-| `title` | The title of the page. The [`title`](../stdlib/elements.md#page) of the `page` on the screen is used instead when it has one |
-| `description` | The description of the page |
-| `og-image` | The URL of the image shown where the page is shared |
+| `title` | The title of the page |
+| `description` | The description of the page, which a search result shows |
+| `og-image` | The URL of the image shown where the page is shared, with its `https://` |
 | `favicon` | The URL of the icon shown in the tab |
+| `lang` | The language of the page, such as `"ja"` or `"en-US"`. A screen reader picks its voice by it, and a browser its fonts |
+| `dir` | The direction of the text: `"ltr"`, `"rtl"` or `"auto"` |
+
+- A `page` on the screen that has a [`title`, a `description` or an `og-image`](../stdlib/elements.md#page) uses its own.
+- [`kumiki build`](../runtime/build.md) writes them into `index.html`, where what makes a preview of a link finds them. Without a `lang`, the page is `"en"`.
+- On a page of your own that already has a `lang` or a `dir`, that one stays.
 
 ## 1.10.5 `analytics` {#analytics}
 

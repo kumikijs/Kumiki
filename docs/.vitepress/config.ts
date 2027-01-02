@@ -193,6 +193,7 @@ export default defineConfig({
               text: "Building Apps",
               items: [
                 { text: "Verifying an App", link: "/guide/verifying" },
+                { text: "Deploying an App", link: "/guide/deploying" },
                 { text: "Embedding an App", link: "/guide/embedding" },
                 { text: "Using an AI Agent", link: "/guide/ai-agents" },
               ],
@@ -252,6 +253,7 @@ export default defineConfig({
               text: "開発する",
               items: [
                 { text: "検証する", link: "/ja/guide/verifying" },
+                { text: "公開する", link: "/ja/guide/deploying" },
                 { text: "アプリを組み込む", link: "/ja/guide/embedding" },
                 { text: "AI エージェントと使う", link: "/ja/guide/ai-agents" },
               ],

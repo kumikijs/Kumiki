@@ -221,6 +221,8 @@ Some codes have further fields with the names or the positions in the message. `
 | [W0241](./effects.md#w0241) | `capital-in-header-name` | `effect` and Capabilities |
 | [W0242](./reducers.md#w0242) | `answer-never-asked` | `slot` and `reducer` |
 | [W0243](./style.md#w0243) | `themes-differ-in-tokens` | Themes and Motion |
+| [W0244](./tiles.md#w0244) | `missing-file` | Tiles |
+| [W0245](./effects.md#w0245) | `unregistered-provider` | `effect` and Capabilities |
 
 <!-- codes:end -->
 

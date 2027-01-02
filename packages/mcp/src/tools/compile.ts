@@ -6,13 +6,21 @@ import {
   describeScenario,
   HEADLESS_ACTION_KEYS,
   PAGE_TEXT_LIMIT,
+  providerProblems,
   requireSourceFile,
   runScenarioSource,
   servedUnder,
   smokeLines,
   smokeSource,
 } from "@kumikijs/cli";
-import { check, compile, parseSource, type RegisteredCapabilities } from "@kumikijs/compiler";
+import {
+  check,
+  compile,
+  type KumikiError,
+  type Program,
+  parseSource,
+  type RegisteredCapabilities,
+} from "@kumikijs/compiler";
 import {
   type BuiltinIcons,
   nodeRuntimeBundleReader,
@@ -66,12 +74,12 @@ type StrictCheckOpts = {
 } & BuiltinIcons;
 
 function validate(
-  source: string,
+  program: Program,
   capabilities: RegisteredCapabilities,
   opts: StrictCheckOpts,
+  ofProviders: readonly KumikiError[],
 ): { ok: boolean; failing: boolean; diagnostics: Diagnostic[] } {
-  const { program } = parseSource(source);
-  const diagnostics = toDiagnostics(check(program, { capabilities, ...opts }));
+  const diagnostics = toDiagnostics([...check(program, { capabilities, ...opts }), ...ofProviders]);
   return {
     ok: diagnostics.length === 0,
     // `kumiki check` exits 0 on warnings alone; this mirrors it, read off the
@@ -91,8 +99,8 @@ function buildFailure({
 
 /** `kumiki build`. */
 async function writeBuild(
-  input: { [K in "path" | "source" | "base"]?: string | undefined } & {
-    [K in "includeJs" | "module" | "minify" | "bundle"]?: boolean | undefined;
+  input: { [K in "path" | "source" | "base" | "fallback"]?: string | undefined } & {
+    [K in "includeJs" | "module" | "minify" | "bundle" | "hash"]?: boolean | undefined;
   } & { outDir: string; capabilities?: string[] | undefined },
 ): Promise<ToolText> {
   if (input.path === undefined || input.source !== undefined) {
@@ -108,6 +116,8 @@ async function writeBuild(
     module: input.module === true,
     minify: input.minify === true,
     bundle: input.bundle === true,
+    ...(input.hash === undefined ? {} : { hash: input.hash }),
+    ...(input.fallback === undefined ? {} : { fallback: input.fallback }),
     ...(base === undefined ? {} : { base }),
   };
   const path = requireSourceFile(input.path);
@@ -153,7 +163,12 @@ export function registerCompileTools(tool: RegisterTool): void {
         ...(input.strictIcons ? { strictIcons: true } : {}),
         ...(input.strictSelectorId ? { strictSelectorId: true } : {}),
       };
-      const result = validate(source, capsForInput(input), strictOpts);
+      const capabilities = capsForInput(input);
+      const { program } = parseSource(source);
+      const ofProviders = input.path
+        ? await providerProblems(program, absPath(input.path), capabilities)
+        : [];
+      const result = validate(program, capabilities, strictOpts, ofProviders);
       if (result.ok) return text("ok — no diagnostics");
       const items = diagnosticList(result.diagnostics);
       return result.failing ? failed(...items) : text(...items);
@@ -165,7 +180,7 @@ export function registerCompileTools(tool: RegisterTool): void {
     {
       title: "Build Kumiki source",
       access: "changes",
-      description: `Compile a Kumiki program to a self-contained JS module (runtime inlined). Pass \`source\` or \`path\`. On success the first content item is a size summary, or with \`includeJs\` the generated JS and nothing else. With \`outDir\` and a \`path\`, it writes the app there as \`kumiki build\` does, index.html, app.js and the runtime modules beside it, and the first content item names the files; when the compile reported warnings, a second content item holds them, \`warnings:\` followed by a JSON list of diagnostics, and the build still succeeds. On failure the result is \`isError\` and its one item is \`build failed:\` followed by a JSON list of every diagnostic: the warnings, then the errors that failed it. ${DIAGNOSTIC_SHAPE}`,
+      description: `Compile a Kumiki program to a self-contained JS module (runtime inlined). Pass \`source\` or \`path\`. On success the first content item is a size summary, or with \`includeJs\` the generated JS and nothing else. With \`outDir\` and a \`path\`, it writes the app there as \`kumiki build\` does, index.html, app.js, the runtime modules and the files of the \`public/\` next to the program, and the first content item names the files; when the compile reported warnings, a second content item holds them, \`warnings:\` followed by a JSON list of diagnostics, and the build still succeeds. On failure the result is \`isError\` and its one item is \`build failed:\` followed by a JSON list of every diagnostic: the warnings, then the errors that failed it. ${DIAGNOSTIC_SHAPE}`,
       inputSchema: {
         source: z.string().optional(),
         path: programPath.optional(),
@@ -186,6 +201,18 @@ export function registerCompileTools(tool: RegisterTool): void {
           .boolean()
           .optional()
           .describe("With `outDir`: link the runtime into app.js, minified"),
+        hash: z
+          .boolean()
+          .optional()
+          .describe(
+            "With `outDir`: whether the name of a script has a hash of what is in it, under assets/ (default: with `minify` and `bundle`, but for a `module`)",
+          ),
+        fallback: z
+          .string()
+          .optional()
+          .describe(
+            "With `outDir`: a second name to write the page under, such as 404.html, for a host that serves one where it has no file",
+          ),
         base: z
           .string()
           .optional()
@@ -199,7 +226,7 @@ export function registerCompileTools(tool: RegisterTool): void {
       if (input.outDir !== undefined) return writeBuild({ ...input, outDir: input.outDir });
       // A client may spell out the defaults, which ask for nothing.
       const needless = [
-        ...(["module", "minify", "bundle"] as const).filter((option) => input[option]),
+        ...(["module", "minify", "bundle", "hash", "fallback"] as const).filter((o) => input[o]),
         ...(input.base && input.base !== "/" ? ["base"] : []),
       ];
       if (needless.length > 0) {

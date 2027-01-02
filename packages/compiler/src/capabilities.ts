@@ -24,6 +24,7 @@ const HANDLED_CAPABILITIES: ReadonlySet<string> = new Set([
   "nav.replace",
   "nav.back",
   "clipboard.write",
+  "file.save",
   "notification.show",
   "log.write",
   "geo.read",
@@ -58,6 +59,7 @@ const PAGE_CAPABILITIES: ReadonlySet<string> = new Set([
   "nav.replace",
   "nav.back",
   "clipboard.write",
+  "file.save",
   "notification.show",
   "log.write",
   "geo.read",
@@ -288,6 +290,7 @@ const TOAST = [
   needed("text", text),
   field("duration", appType("Option", DURATION)),
 ];
+const SAVED_FILE = [needed("name", text), field("type", text), needed("text", text)];
 const POSITION = [
   field("high-accuracy", BOOL),
   field("timeout", DURATION),
@@ -337,6 +340,7 @@ const REQUEST_FIELDS: ReadonlyMap<string, readonly RequestField[] | ByKey> = new
   ["nav.replace", MOVE],
   ["notification.show", TOAST],
   ["geo.read", POSITION],
+  ["file.save", SAVED_FILE],
   ["socket.connect", SOCKET_OPEN],
   ["socket.send", SOCKET_SEND],
 ]);

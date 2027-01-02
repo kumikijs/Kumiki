@@ -136,7 +136,7 @@ const PROPERTIES = ["value", "checked", "selected", "multiple", "open", "control
 
 /**
  * What is on screen: each element with its attributes and the state a control holds beside them, the
- * text and the document's title. The order of the attributes and of a style's declarations says
+ * text, and the title and what else the document says of itself. The order of the attributes and of a style's declarations says
  * nothing, nor does an emptied `style`.
  */
 function shown(root: HTMLElement): string {
@@ -150,13 +150,14 @@ function shown(root: HTMLElement): string {
     const state = PROPERTIES.map((name) => (el as unknown as Record<string, unknown>)[name]);
     return [el.tagName, ...attrs, ...state.map(String)].join(" ");
   });
-  return [...drawn, root.textContent, document.title].join("\n");
+  const said = [...document.head.querySelectorAll("meta, link")].map((el) => el.outerHTML);
+  return [...drawn, root.textContent, document.title, ...said].join("\n");
 }
 
 /** What a mount of `app` shows as it comes up, and after each of `flips` clicks. */
 function mounted(app: AppShape, flips: number): Promise<string[]> {
   return withRoot(async (root) => {
-    document.title = "";
+    document.head.replaceChildren();
     const { dispose } = mount(app, root, { router: "memory" });
     const drawn = [shown(root)];
     for (let i = 0; i < flips; i++) {
@@ -169,8 +170,8 @@ function mounted(app: AppShape, flips: number): Promise<string[]> {
 }
 
 async function served(app: AppShape): Promise<string> {
-  const { html, title } = await renderToString(app);
-  return [html, title].join("\n");
+  const { html, title, head } = await renderToString(app);
+  return [html, title, head].join("\n");
 }
 
 describe("a prop the compiler takes on a builtin", () => {

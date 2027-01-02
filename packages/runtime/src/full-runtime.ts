@@ -4,11 +4,11 @@ import {
   type AppRuntime,
   applyAppMeta,
   type CoreParts,
+  describePages,
   mountCore,
   reconcileKeyed,
   reportRejectedBatch,
   theming,
-  titlePages,
 } from "./core.ts";
 import { startEffects } from "./effects.ts";
 import { installConfirm } from "./effects-confirm.ts";
@@ -41,7 +41,7 @@ export const coreParts: CoreParts = {
   applyStateStyles,
   theming,
   applyAppMeta,
-  titlePages,
+  titlePages: describePages,
   reportRejectedBatch,
   reconcileKeyed,
   listenPageEvents,

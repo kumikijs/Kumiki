@@ -1,0 +1,46 @@
+# Feature: what a page says of itself where a link to it is shared, and the language it is in.
+#
+# `app.meta` holds what every page says, and `kumiki build` writes it into `index.html`: a chat that
+# shows a preview of a link runs no script. `lang` has the page read aloud by a voice of its language.
+#
+# A `page` may say its own `description`, `og-image` and `canonical`, as it does its `title`. They
+# follow the route and the state, and a page that says none has the app's.
+
+type Bowl = {id: Text, name: Text, about: Text, photo: Text}
+
+slot bowls : List(Bowl) = [
+    {id: "ame",  name: "飴釉の鉢", about: "とろりとした飴色の釉薬をかけた鉢",
+     photo: "https://utsuwa.example/ame.jpg"},
+    {id: "kohi", name: "粉引の鉢", about: "白い化粧土がやわらかい、毎日の鉢",
+     photo: "https://utsuwa.example/kohi.jpg"}
+]
+
+tile Shelf = page(
+                 heading("手作りの器"),
+                 for bowl in bowls link(bowl.name, to="/bowls/" + bowl.id))
+
+tile Item = match bowls.find($1.id == route.params["id"]) with
+    | Some(bowl) -> Shown(bowl)
+    | None       -> page(text("この器はありません"), Back, title="見つかりません")
+
+tile Shown in=Bowl = page(
+                         heading($1.name),
+                         text($1.about),
+                         Back,
+                         title=$1.name + " | うつわ",
+                         description=$1.about,
+                         og-image=$1.photo,
+                         canonical="https://utsuwa.example/bowls/" + $1.id)
+
+tile Back = link("一覧へ", to="/")
+
+app Utsuwa
+    caps   = [nav.push]
+    routes = {"/" -> Shelf, "/bowls/:id" -> Item, "/404" -> Shelf}
+    init   = []
+    meta   = {
+        lang:        "ja",
+        title:       "うつわ",
+        description: "手作りの器の店",
+        og-image:    "https://utsuwa.example/shop.jpg"
+    }

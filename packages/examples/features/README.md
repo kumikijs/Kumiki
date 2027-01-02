@@ -130,6 +130,7 @@ The numbers run by topic, and the [playground](../../../docs/guide/playground.md
 | [71-sign-in-guard](./71-sign-in-guard.kumiki) | a page that wants a sign-in |
 | [72-page-titles](./72-page-titles.kumiki) | the document's title, page by page |
 | [73-app-meta-analytics](./73-app-meta-analytics.kumiki) | `app.meta` and `app.analytics` |
+| [120-what-a-shared-link-shows](./120-what-a-shared-link-shows.kumiki) | the description, the picture and the address a page has where it is shared, and its language |
 
 ## Effects
 
@@ -161,6 +162,7 @@ The numbers run by topic, and the [playground](../../../docs/guide/playground.md
 | [88-effect-indexed-db](./88-effect-indexed-db.kumiki) | `indexed.*` |
 | [89-copy-a-text](./89-copy-a-text.kumiki) | `clipboard.write` |
 | [90-where-the-device-is](./90-where-the-device-is.kumiki) | `geo.read` |
+| [121-save-a-file](./121-save-a-file.kumiki) | `file.save`, which saves a text the app made as a file: here a CSV |
 | [91-custom-capability](./91-custom-capability.kumiki) | a capability of the program's own |
 
 ## Failures and tests

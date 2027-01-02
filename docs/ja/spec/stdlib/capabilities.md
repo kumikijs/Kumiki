@@ -19,6 +19,7 @@
 | `notification.show` | 通知を表示する | [そのほかのリクエスト](#requests) |
 | `log.write` | コンソールに出力する | [そのほかのリクエスト](#requests) |
 | `clipboard.write` | クリップボードに書く | [そのほかのリクエスト](#requests) |
+| `file.save` | テキストをファイルとして保存する | [そのほかのリクエスト](#requests) |
 | `geo.read` | 端末の位置を読む | [そのほかのリクエスト](#requests) |
 | `analytics.send` | 計測イベントを送る | `app` の [`analytics`](../language/app.md#analytics)。書かないときは実装が必要 |
 | `clipboard.read` | クリップボードを読む | [実装が必要](#providers) |
@@ -40,6 +41,7 @@
 | `notification.show` | `{kind: Text, text: Text}`。`duration: Option(Duration)` も書ける（[`toast`](./effects.md#toast) と同じ） | `Unit` |
 | `log.write` | 何でもよい | `Unit` |
 | `clipboard.write` | `Text`（コピーする文字列） | `Result(Unit, {message: Text})` |
+| `file.save` | `{name: Text, text: Text}`。`type: Text` も書ける（[ファイルの保存](#file-save)） | `Unit` |
 | `geo.read` | 下の表のフィールドを持つレコード。すべて省略できる | `Result({latitude: Float, longitude: Float, accuracy: Float}, {message: Text})` |
 
 | `geo.read` のフィールド | 型 | 意味 | 省略したとき |
@@ -78,6 +80,31 @@ reducer failed on=locate.err($e, _)    do= error := $e.message
 
 どちらも、HTTPS か `localhost` のページでだけ使えます。`clipboard.write` は、ユーザーが押した操作をきっかけに発行しないと、ブラウザが拒否することがあります。
 
+### ファイルの保存 {#file-save}
+
+`file.save` は、ダウンロードのリンクを押したときのように、テキストをブラウザにファイルとして保存させます。
+
+| `file.save` のフィールド | 型 | 意味 |
+|---|---|---|
+| `name` | `Text` | `"expenses.csv"` のようなファイルの名前 |
+| `text` | `Text` | ファイルの内容。UTF-8 で書く |
+| `type` | `Text` | `"text/csv"` のようなファイルの種類。省略すると `"text/plain"` |
+
+```kumiki fragment
+slot notes : List(Text) = []
+
+effect export cap=file.save
+              in=List(Text)
+              out=Unit
+              map-request={name: "notes.txt", text: $1.join("\n")}
+
+tile ExportBtn = button(text="書き出す")
+
+reducer save on=ui.click(ExportBtn) do= emit export(notes)
+```
+
+`.ok` は、ファイルをブラウザに渡したときに届きます。ブラウザは、その後で保存する場所をユーザーに聞くことがあります。実際に保存されたかどうかはわかりません。
+
 ## 2.9.3 独自のケイパビリティ {#custom}
 
 標準に無い操作は、独自のケイパビリティとして登録します。プログラムのファイルかフォルダと同じ場所に、`kumiki.caps.json` を置きます。
@@ -103,21 +130,26 @@ reducer failed on=locate.err($e, _)    do= error := $e.message
 
 ## 2.9.4 実装を渡す {#providers}
 
-独自のケイパビリティと、「実装が必要」なケイパビリティの処理は、アプリを表示するページの TypeScript で書きます。[`mount`](../runtime/embedding.md#mount) の `providers` に、ケイパビリティの名前をキーにして渡します。
+独自のケイパビリティと、「実装が必要」なケイパビリティの処理は、TypeScript で書きます。プログラムの隣に `kumiki.providers.ts` を置き、ケイパビリティの名前をキーにしたオブジェクトをデフォルトエクスポートします。
 
 ```ts
-import { mount } from "@kumikijs/runtime";
-import App from "./app.kumiki";
+import type { CapabilityProvider } from "@kumikijs/runtime";
 
-mount(App, document.getElementById("root")!, {
-  providers: {
-    "payments.charge": async (request) => {
-      const response = await fetch("/charge", { method: "POST", body: JSON.stringify(request) });
-      if (!response.ok) return { kind: "err", value: { message: "支払いに失敗しました" } };
-      return { kind: "ok", value: await response.json() };
-    },
+const providers: Record<string, CapabilityProvider> = {
+  "payments.charge": async (request) => {
+    const response = await fetch("/charge", { method: "POST", body: JSON.stringify(request) });
+    if (!response.ok) return { kind: "err", value: { message: "支払いに失敗しました" } };
+    return { kind: "ok", value: await response.json() };
   },
-});
+};
+
+export default providers;
+```
+
+[`kumiki build`](../runtime/build.md)、[`kumiki dev`](../runtime/dev.md)、[`kumiki smoke`](../testing/smoke.md#effects) が[このファイルを読み込みます](#providers-file)。自分で作ったページにアプリを表示するときは、[`mount`](../runtime/embedding.md#mount) の `providers` に実装を渡します。
+
+```ts
+mount(App, document.getElementById("root")!, { providers });
 ```
 
 | 引数・戻り値 | 意味 |
@@ -133,6 +165,22 @@ mount(App, document.getElementById("root")!, {
 - 例外を投げると、`{message: エラーの文}` の `.err` になります。`storage.*`、`session.*`、`indexed.*` では `Text` に、`socket.*` ではコードが `0` の [`SocketError`](../http/streams.md#socket-error) に、`http.*` では状態コードが `0` の [`HttpError`](../http/requests.md#http-error) になります。
 - 何度も結果を渡す実装は、`Promise` を決めないままでもかまいません。リクエストが取り消されるか、アプリが終了するまで続きます。
 - `providers` に標準のケイパビリティを渡すと、組み込みの処理の代わりに使われます。`notification.show` を渡すと、`toast` の表示を置き換えられます。`confirm` は置き換えられません。
+
+### `kumiki.providers.ts` {#providers-file}
+
+| コマンド | ファイルの使い方 |
+|---|---|
+| `kumiki build` | インポートしているものと一緒に、ページに入れる。[`--module`](../runtime/build.md#module) では、ページが `mount` を呼ぶので入れない |
+| `kumiki dev` | ページの中で実行する。保存すると、ページを読み込み直す |
+| `kumiki smoke` | 実行する。[`app.effects.json`](../testing/smoke.md#effects) に書いた結果があれば、そちらを使う |
+| `kumiki check` | 実行せずに、名前を `kumiki.caps.json` と比べる |
+
+- 登録していない名前の実装には、警告が出ます（[W0245](../errors/effects.md#w0245)）。登録したケイパビリティの `effect` に実装が無いときも、警告が出ます（[W0230](../errors/effects.md#w0230)）。
+- 比べるのは、エクスポートするオブジェクトに直接書いた名前だけです。`...others` や後からの代入のように、ほかの方法で作った部分があると、実装が無いという警告は出ません。
+- 名前は `kumiki.providers.js` でもかまいません。[`kumiki.caps.json`](#custom) と同じように、親のフォルダも探します。ただし、プロジェクトの外にあるファイルは使いません。`/tmp` のように、ほかのユーザーもファイルを置く親フォルダにあるものも使いません。
+- パッケージや、TypeScript と JavaScript のほかのファイルをインポートできます。スタイルシートのように、別の種類のファイルをページに加えるものがあると、ビルドは失敗します。
+- プログラムの隣にある [`vite.config.ts` と `.env`](https://ja.vite.dev/guide/env-and-mode) を使います。`import.meta.env.VITE_API_URL` のように読めます。
+- ブラウザで実行するので、訪問者はファイルの中身をすべて読めます。API のキーのような秘密の値は、サーバーに置きます。
 
 ### 何度も結果を渡す {#provider-items}
 

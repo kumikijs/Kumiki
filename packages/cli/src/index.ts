@@ -82,6 +82,7 @@ export {
   type WriteOptions,
 } from "./mutate.ts";
 export { type DeclaredVerb, declaredCli } from "./program.ts";
+export { providerProblems } from "./providers.ts";
 export { describeScenario, PAGE_TEXT_LIMIT } from "./scenario-trace.ts";
 export {
   listSkills,

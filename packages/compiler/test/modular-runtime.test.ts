@@ -289,6 +289,18 @@ tile App = ${tile}\napp A caps=[] ${page}`,
       [],
     ],
     [
+      "the title of the page to an app whose `page` has one",
+      `${N}tile App = page(text("a"), title="T")\napp A caps=[] ${page}`,
+      ["titlePages"],
+      [],
+    ],
+    [
+      "all that the page says of itself to an app whose `page` says more",
+      `${N}tile App = page(text("a"), description="D")\napp A caps=[] ${page}`,
+      ["titlePages: describePages"],
+      [],
+    ],
+    [
       "the report of a refused write to an app with a refined slot",
       `slot n : Int where between(0, 9) = 0\n${root}\napp A caps=[] ${page}`,
       ["reportRejectedBatch"],
@@ -434,6 +446,7 @@ app A caps=[] routes={"/" -> Home, "/404" -> ${notFound}} init=[]`).runtimeModul
 
   it.each([
     ["clipboard.write", "in=Text out=Unit", "clipboardWrite"],
+    ["file.save", "in={name: Text, text: Text} out=Unit", "fileSave"],
     ["geo.read", "in=Unit out={latitude: Float, longitude: Float, accuracy: Float}", "geoRead"],
   ])("an app on %s ships effects-device, and takes only its handler from it", (cap, decl, handler) => {
     const r = modular(

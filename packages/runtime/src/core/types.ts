@@ -730,7 +730,7 @@ export type CoreParts = {
   theming: ThemingImpl;
   /** Used once the app has a `meta`. */
   applyAppMeta: (app: AppShape) => void;
-  /** Used once a `page` has a `title`. */
+  /** Used once a `page` has a `title`, and is `describePages` once one says more of itself. */
   titlePages: (app: AppShape, served: boolean) => (tree: TileNode | null) => void;
   /** Used once a slot is refined. */
   reportRejectedBatch: typeof reportRejectedBatch;
@@ -863,6 +863,16 @@ export type Renewals = {
   ): Promise<EffectResult>;
 };
 
+/** What the app says of its page, in the `<head>` and, for the last two, on the `<html>`. */
+export type AppMeta = {
+  title?: string;
+  description?: string;
+  ogImage?: string;
+  favicon?: string;
+  lang?: string;
+  dir?: "ltr" | "rtl" | "auto";
+};
+
 export type AppShape = {
   slots: Record<string, SlotMeta>;
   caps: string[];
@@ -897,13 +907,7 @@ export type AppShape = {
   icons?: Record<string, string>;
   /** reusable scoped animations by name (closed-grammar keyframes + timing). */
   motions?: Record<string, unknown>;
-  /** Document-level metadata applied to <head> at mount. */
-  meta?: {
-    title?: string;
-    description?: string;
-    ogImage?: string;
-    favicon?: string;
-  };
+  meta?: AppMeta;
   analytics?: {
     provider: "console" | "noop";
     appId?: string;

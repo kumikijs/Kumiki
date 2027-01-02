@@ -108,9 +108,18 @@ describe("kumiki_build with an outDir", { timeout: 60_000 }, () => {
   it("takes the options of `kumiki build`", async () => {
     const path = await program();
     const outDir = join(workdir.path, "out");
-    const res = await callOnce("kumiki_build", { path, outDir, bundle: true, base: "/my-app" });
-    expect(res.body).toMatch(/^Wrote \S+\/out\/index\.html, app\.js \(bundled, minified/);
-    expect(readdirSync(outDir).sort()).toEqual(["app.js", "index.html"]);
+    const res = await callOnce("kumiki_build", {
+      path,
+      outDir,
+      bundle: true,
+      hash: false,
+      fallback: "404.html",
+      base: "/my-app",
+    });
+    expect(res.body).toMatch(
+      /^Wrote \S+\/out\/index\.html, 404\.html, app\.js \(bundled, minified/,
+    );
+    expect(readdirSync(outDir).sort()).toEqual(["404.html", "app.js", "index.html"]);
     expect(readFileSync(join(outDir, "index.html"), "utf8")).toContain('src="/my-app/app.js"');
   });
 
@@ -131,6 +140,11 @@ describe("kumiki_build with an outDir", { timeout: 60_000 }, () => {
       '`base` is "https://a.example/", and not a path such as /my-app/',
     ],
     [
+      "a fallback of no page",
+      { outDir: "out", fallback: "404" },
+      'a fallback is a page beside index.html, such as 404.html, and not "404"',
+    ],
+    [
       "an option of a written build and no outDir",
       { minify: true },
       "`minify` is for a build that is written: give an `outDir`",
@@ -145,8 +159,8 @@ describe("kumiki_build with an outDir", { timeout: 60_000 }, () => {
 
   it("needs no outDir for options that ask for nothing", async () => {
     const path = await program();
-    const defaults = { includeJs: false, module: false, minify: false, bundle: false, base: "/" };
-    expect((await callOnce("kumiki_build", { path, ...defaults })).body).toMatch(/^build ok/);
+    const off = { includeJs: false, module: false, minify: false, bundle: false, hash: false };
+    expect((await callOnce("kumiki_build", { path, ...off, base: "/" })).body).toMatch(/^build ok/);
   });
 
   it("writes nothing for a program with an error", async () => {

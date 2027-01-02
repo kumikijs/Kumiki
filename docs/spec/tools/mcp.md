@@ -17,7 +17,7 @@ An argument with `?` may be left out.
 | Tool | Arguments | Result |
 |---|---|---|
 | `kumiki_check` | `source?: string, path?: string, capabilities?: string[], strictA11y?: bool, strictIcons?: bool, strictSelectorId?: bool` | The [diagnostics as JSON](../errors/diagnostics.md#json), or `ok` when there is none |
-| `kumiki_build` | `source?: string, path?: string, includeJs?: bool, capabilities?: string[], outDir?: string, module?: bool, minify?: bool, bundle?: bool, base?: string` | The size of the app, or its JavaScript with `includeJs`. With `outDir`, writes the files of the app there, as [`kumiki build`](../runtime/build.md) does |
+| `kumiki_build` | `source?: string, path?: string, includeJs?: bool, capabilities?: string[], outDir?: string, module?: bool, minify?: bool, bundle?: bool, hash?: bool, fallback?: string, base?: string` | The size of the app, or its JavaScript with `includeJs`. With `outDir`, writes the files of the app there, as [`kumiki build`](../runtime/build.md) does |
 | `kumiki_smoke` | `source?: string, path?: string, paths?: string[], capabilities?: string[]` | The result of [`kumiki smoke`](../testing/smoke.md) |
 | `kumiki_run_scenario` | `scenario: object, source?: string, path?: string, capabilities?: string[]` | The result of each step of a [scenario](../testing/scenarios.md), with the `slot` definitions that changed and the effects that were emitted |
 | `kumiki_test` | `path: string, filter?: string, capabilities?: string[]` | The result of each [`test`](../testing/runner.md), as JSON |
@@ -59,13 +59,15 @@ An argument with `?` may be left out.
 | `ops` | Edits in the form of the [edit log](./log.md#format) |
 | `author` | The name of [the agent](./log.md#agent) that makes the edit. Without it, the environment variable `KUMIKI_AUTHOR` of the server, or `agent:local` |
 | `from` | The number of the first item to list, counted from 1 |
-| `outDir` | The directory to write a build to. It is created when it does not exist. `module`, `minify`, `bundle` and `base` are the options of [`kumiki build`](../runtime/build.md) |
+| `outDir` | The directory to write a build to. It is created when it does not exist. `module`, `minify`, `bundle`, `hash`, `fallback` and `base` are the options of [`kumiki build`](../runtime/build.md) |
 | `opId` | The id of an edit, or a list of them, which are undone as one |
 | `agent` | The name of the [agent](./log.md#agent) that holds the reservation |
 | `includeSource` | Whether `before` and `after` with the whole text of the program are added to the result |
 | `capabilities` | The names of the [capabilities](../stdlib/capabilities.md#custom) that the host adds. Without it, [`kumiki.caps.json`](./cli.md#manifest) is used |
 
 An argument that a tool does not have is refused, with the name of the closest one that it has.
+
+`kumiki_smoke` does not run [`kumiki.providers.ts`](../stdlib/capabilities.md#providers). An effect on a capability of your own gets the results that are in [`app.effects.json`](../testing/smoke.md#effects).
 
 ## 9.5.3 Failures {#errors}
 

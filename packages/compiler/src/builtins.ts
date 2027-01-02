@@ -289,6 +289,7 @@ export const HANDLER_MODULES = {
   indexedDelete: "effects-indexed",
   clipboardWrite: "effects-device",
   geoRead: "effects-device",
+  fileSave: "effects-device",
   httpFetch: "effects-http",
   httpStream: "http-stream",
   socketConnect: "sockets",

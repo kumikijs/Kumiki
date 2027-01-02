@@ -23,8 +23,8 @@ export { allIdentified, ownName, pairKeyedChildren } from "./core/keyed-pairing.
 export { tileNames } from "./core/lifecycle.ts";
 export { configuresApp, mountCore } from "./core/mount.ts";
 export { overridableInvoke } from "./core/overridable-invoke.ts";
+export { describePages, pageMeta, titlePages } from "./core/page-head.ts";
 export { pageState } from "./core/page-state.ts";
-export { pageTitle, titlePages } from "./core/page-title.ts";
 export {
   type EmitRefusal,
   isPanic,

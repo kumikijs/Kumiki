@@ -18,6 +18,15 @@ function lastOf(logger: EpisodeLogger): Episode {
   return ep;
 }
 
+/** A panel that is opened, as a click on its badge does. */
+function openedPanel(
+  opts: Parameters<typeof installDevPanel>[0],
+): ReturnType<typeof installDevPanel> {
+  const panel = installDevPanel(opts);
+  document.querySelector<HTMLElement>(".kdp-badge")?.click();
+  return panel;
+}
+
 describe("installDevPanel", () => {
   beforeEach(() => {
     setupHost();
@@ -25,7 +34,7 @@ describe("installDevPanel", () => {
 
   it("renders 'no episodes yet' before the first push", () => {
     const logger = createEpisodeLogger();
-    installDevPanel({ logger, getApp: emptyApp });
+    openedPanel({ logger, getApp: emptyApp });
     expect(document.documentElement.textContent).toContain("no episodes yet");
   });
 
@@ -34,7 +43,7 @@ describe("installDevPanel", () => {
     logger.beginTrigger({ kind: "ui.click", target: "B" });
     logger.recordPanic({ message: "boom", location: "tile App" });
     logger.endTrigger();
-    const panel = installDevPanel({
+    const panel = openedPanel({
       logger,
       getApp: emptyApp,
     });
@@ -51,7 +60,7 @@ describe("installDevPanel", () => {
     logger.beginTrigger({ kind: "ui.click", target: "B" });
     logger.recordPanic({ message: "boom" });
     logger.endTrigger();
-    const panel = installDevPanel({
+    const panel = openedPanel({
       logger,
       getApp: emptyApp,
     });
@@ -67,7 +76,7 @@ describe("installDevPanel", () => {
 
   it("dismisses the overlay on Escape and removes the keydown listener (no leak)", () => {
     const logger = createEpisodeLogger();
-    const panel = installDevPanel({
+    const panel = openedPanel({
       logger,
       getApp: emptyApp,
     });
@@ -85,7 +94,7 @@ describe("installDevPanel", () => {
   });
 
   it("keeps the Escape that dismisses the overlay from the app under it", () => {
-    const panel = installDevPanel({ logger: createEpisodeLogger(), getApp: emptyApp });
+    const panel = openedPanel({ logger: createEpisodeLogger(), getApp: emptyApp });
     const heard = vi.fn();
     document.addEventListener("keydown", heard);
     const press = (): KeyboardEvent => {
@@ -103,7 +112,7 @@ describe("installDevPanel", () => {
 
   it("showError surfaces an arbitrary error through the overlay (HMR remount fallback)", () => {
     const logger = createEpisodeLogger();
-    const panel = installDevPanel({
+    const panel = openedPanel({
       logger,
       getApp: emptyApp,
     });
@@ -116,7 +125,7 @@ describe("installDevPanel", () => {
 
   it("leaves the overlay showError opened up through an episode that commits, until the app mounts again", () => {
     const logger = createEpisodeLogger();
-    const panel = installDevPanel({ logger, getApp: emptyApp });
+    const panel = openedPanel({ logger, getApp: emptyApp });
     panel.showError("disposing the old app threw: boom", "stack here");
     logger.beginTrigger({ kind: "ui.click", target: "B" });
     logger.recordReducer("inc", [], []);
@@ -134,7 +143,7 @@ describe("installDevPanel", () => {
     logger.beginTrigger({ kind: "ui.click", target: "B" });
     logger.recordReducer("inc", [{ name: "count", before: 0, after: 1 }], []);
     logger.endTrigger();
-    const panel = installDevPanel({
+    const panel = openedPanel({
       logger,
       getApp: emptyApp,
     });
@@ -173,7 +182,7 @@ describe("installDevPanel", () => {
   }) => {
     const logger = createEpisodeLogger();
     logger.recordBind({ control: document.createElement("input"), ...write });
-    const panel = installDevPanel({ logger, getApp: emptyApp });
+    const panel = openedPanel({ logger, getApp: emptyApp });
     panel.push(lastOf(logger));
     const head = document.querySelector(".kdp-episode-head") as HTMLElement;
     expect(head.textContent).toContain(`ui.input ${label}`);
@@ -183,7 +192,7 @@ describe("installDevPanel", () => {
 
   it("re-renders the timeline (newest first) after each push", () => {
     const logger = createEpisodeLogger();
-    const panel = installDevPanel({
+    const panel = openedPanel({
       logger,
       getApp: emptyApp,
     });
@@ -207,7 +216,7 @@ describe("installDevPanel", () => {
   it("keeps one line for a run of typing, showing the last value", () => {
     let panel: ReturnType<typeof installDevPanel> | undefined;
     const logger = createEpisodeLogger({ onCommit: (ep) => panel?.push(ep) });
-    panel = installDevPanel({ logger, getApp: emptyApp });
+    panel = openedPanel({ logger, getApp: emptyApp });
     const control = document.createElement("input");
     const type = (before: string, after: string) =>
       logger.recordBind({ control, slot: "draft", written: after, before, after });
@@ -225,7 +234,7 @@ describe("installDevPanel", () => {
     function wired(): EpisodeLogger {
       let panel: ReturnType<typeof installDevPanel> | undefined;
       const logger = createEpisodeLogger({ onCommit: (ep) => panel?.push(ep) });
-      panel = installDevPanel({ logger, getApp: emptyApp });
+      panel = openedPanel({ logger, getApp: emptyApp });
       return logger;
     }
     /** Open an episode for `target` that waits on an effect, and return the effect's token. */
@@ -267,7 +276,7 @@ describe("installDevPanel", () => {
     const logger = createEpisodeLogger();
     const live = { count: 42, route: { name: "home" } };
     const app = emptyApp({ slots: { count: { value: 0 } }, live });
-    const panel = installDevPanel({ logger, getApp: () => app });
+    const panel = openedPanel({ logger, getApp: () => app });
     const inspectorTab = document.querySelector('[data-tab="inspector"]') as HTMLButtonElement;
     inspectorTab.click();
     const inspector = document.querySelector('[data-pane="inspector"]') as HTMLElement;
@@ -306,7 +315,7 @@ describe("the panic overlay opens for a panic nothing handled", () => {
   function mountAppWithPanel(app: AppShape): Mounted {
     let panel: ReturnType<typeof installDevPanel> | undefined;
     const logger = createEpisodeLogger({ onCommit: (ep) => panel?.push(ep) });
-    panel = installDevPanel({ logger, getApp: () => app });
+    panel = openedPanel({ logger, getApp: () => app });
     mount(app, document.getElementById("app") as HTMLElement, { episodeLogger: logger });
     return {
       click: (id = "go") => (document.getElementById(id) as HTMLElement).click(),
@@ -508,7 +517,7 @@ reducer doReveal on=ui.click(Go) do= reveal := true`,
     logger.recordEffectCancel("search#1", false);
     logger.recordEffectCancel("", false);
     logger.endTrigger();
-    installDevPanel({ logger, getApp: emptyApp });
+    openedPanel({ logger, getApp: emptyApp });
     document.querySelector<HTMLElement>(".kdp-episode-head")?.click();
     expect(Array.from(document.querySelectorAll(".kdp-step"), (li) => li.textContent)).toEqual([
       "[effect-cancel] search#1",

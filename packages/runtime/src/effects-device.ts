@@ -22,6 +22,26 @@ export async function clipboardWrite(text: unknown): Promise<EffectResult> {
   }
 }
 
+type FileRequest = { name: string; type?: string; text: string };
+
+/** How long a browser may take to start on a file that it asks where to save. */
+const SAVING_MS = 60_000;
+
+/** Has the browser save a file, as it does one that a link downloads. */
+export function fileSave(request: unknown): EffectResult {
+  const { name, type = "text/plain", text } = request as FileRequest;
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  // Of no document, so that no listener of the page takes the press for one of its links.
+  link.click();
+  const revoking: unknown = setTimeout(() => URL.revokeObjectURL(url), SAVING_MS);
+  // Under Node, where a page is checked, nobody saves the file, and the process need not wait.
+  (revoking as { unref?(): void }).unref?.();
+  return { kind: "ok", value: null };
+}
+
 type PositionRequest = { "high-accuracy"?: boolean; timeout?: number; "max-age"?: number };
 
 /** `GeolocationPositionError.code`, which has no name for the value on the error itself. */

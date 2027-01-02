@@ -192,6 +192,12 @@ export const BUILTIN_PROP_ROWS = [
   { props: ["header"], type: "Bool", tiles: ["table-cell"], readFrom: "call" },
   { props: ["colspan", "rowspan"], tiles: ["table-cell"], readFrom: "call" },
   { props: ["title"], tiles: ["page"], readFrom: "props" },
+  {
+    props: ["description", "og-image", "canonical"],
+    type: "Text",
+    tiles: ["page"],
+    readFrom: "props",
+  },
   { props: ["title"], tiles: ["modal", "drawer", "popover"], readFrom: "call" },
   { props: ["side"], type: "Text", words: ["left", "right"], tiles: ["drawer"], readFrom: "call" },
   {

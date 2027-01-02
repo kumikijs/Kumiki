@@ -158,6 +158,7 @@ These names are answered by what they are called in Kumiki, in the message and b
 | `indexedDb.delete` `idb.delete` | `indexed.delete` |
 | `nav.navigate` `nav.go` `router.push` | `nav.push` |
 | `clipboard.copy` | `clipboard.write` |
+| `file.download` `file.write` `fs.write` `download.file` | `file.save` |
 | `toast.show` `notification.send` `notification.push` | `notification.show` |
 | `console.log` `log.info` | `log.write` |
 | `geolocation.read` `geo.get` | `geo.read` |

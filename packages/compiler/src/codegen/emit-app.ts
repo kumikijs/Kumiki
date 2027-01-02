@@ -50,6 +50,8 @@ export function appMetaJson(meta: NonNullable<AppDef["meta"]>): Record<string, s
   if (meta.description !== undefined) out.description = meta.description;
   if (meta.ogImage !== undefined) out.ogImage = meta.ogImage;
   if (meta.favicon !== undefined) out.favicon = meta.favicon;
+  if (meta.lang !== undefined) out.lang = meta.lang;
+  if (meta.dir !== undefined) out.dir = meta.dir;
   return out;
 }
 

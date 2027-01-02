@@ -19,6 +19,7 @@ A capability is a kind of thing an app can do to the outside. Its name is writte
 | `notification.show` | Shows a notice | [Other requests](#requests) |
 | `log.write` | Writes to the console | [Other requests](#requests) |
 | `clipboard.write` | Writes to the clipboard | [Other requests](#requests) |
+| `file.save` | Saves a text as a file | [Other requests](#requests) |
 | `geo.read` | Reads where the device is | [Other requests](#requests) |
 | `analytics.send` | Sends a measurement event | [`analytics`](../language/app.md#analytics) of the `app`. Without it, an implementation is needed |
 | `clipboard.read` | Reads the clipboard | [needs an implementation](#providers) |
@@ -40,6 +41,7 @@ A capability that needs an implementation always fails until the page that shows
 | `notification.show` | `{kind: Text, text: Text}`, and `duration: Option(Duration)` too (as for [`toast`](./effects.md#toast)) | `Unit` |
 | `log.write` | anything | `Unit` |
 | `clipboard.write` | `Text`, the text to copy | `Result(Unit, {message: Text})` |
+| `file.save` | `{name: Text, text: Text}`, and `type: Text` too ([Saving a file](#file-save)) | `Unit` |
 | `geo.read` | a record of the fields below, all of which may be left out | `Result({latitude: Float, longitude: Float, accuracy: Float}, {message: Text})` |
 
 | Field of `geo.read` | Type | Meaning | When left out |
@@ -78,6 +80,31 @@ When `clipboard.write` or `geo.read` fails, the `message` of the error is one of
 
 Both work only on a page served over HTTPS or from `localhost`. A browser may refuse `clipboard.write` when nothing the user pressed led to it.
 
+### Saving a File {#file-save}
+
+`file.save` has the browser save a text as a file, as a link that downloads one does.
+
+| Field of `file.save` | Type | Meaning |
+|---|---|---|
+| `name` | `Text` | The name of the file, such as `"expenses.csv"` |
+| `text` | `Text` | What is in it. It is written as UTF-8 |
+| `type` | `Text` | Its media type, such as `"text/csv"`. `"text/plain"` when left out |
+
+```kumiki fragment
+slot notes : List(Text) = []
+
+effect export cap=file.save
+              in=List(Text)
+              out=Unit
+              map-request={name: "notes.txt", text: $1.join("\n")}
+
+tile ExportBtn = button(text="Export")
+
+reducer save on=ui.click(ExportBtn) do= emit export(notes)
+```
+
+The `.ok` comes once the file is handed to the browser, which may still ask the user where to put it. Whether the user saved it is not known.
+
 ## 2.9.3 Capabilities of Your Own {#custom}
 
 An operation that is not standard is registered as a capability of your own, in a `kumiki.caps.json` next to the file or the directory of the program.
@@ -103,21 +130,26 @@ An operation that is not standard is registered as a capability of your own, in 
 
 ## 2.9.4 Supplying an Implementation {#providers}
 
-What a capability of your own does, and one that needs an implementation, is written in the TypeScript of the page that shows the app. Pass it to the `providers` of [`mount`](../runtime/embedding.md#mount) under the name of the capability.
+What a capability of your own does, and one that needs an implementation, is written in TypeScript, in a `kumiki.providers.ts` next to the program. Its default export has each implementation under the name of the capability.
 
 ```ts
-import { mount } from "@kumikijs/runtime";
-import App from "./app.kumiki";
+import type { CapabilityProvider } from "@kumikijs/runtime";
 
-mount(App, document.getElementById("root")!, {
-  providers: {
-    "payments.charge": async (request) => {
-      const response = await fetch("/charge", { method: "POST", body: JSON.stringify(request) });
-      if (!response.ok) return { kind: "err", value: { message: "The payment failed" } };
-      return { kind: "ok", value: await response.json() };
-    },
+const providers: Record<string, CapabilityProvider> = {
+  "payments.charge": async (request) => {
+    const response = await fetch("/charge", { method: "POST", body: JSON.stringify(request) });
+    if (!response.ok) return { kind: "err", value: { message: "The payment failed" } };
+    return { kind: "ok", value: await response.json() };
   },
-});
+};
+
+export default providers;
+```
+
+[`kumiki build`](../runtime/build.md), [`kumiki dev`](../runtime/dev.md) and [`kumiki smoke`](../testing/smoke.md#effects) [read this file](#providers-file). A page of your own passes the implementations to the `providers` of [`mount`](../runtime/embedding.md#mount) itself.
+
+```ts
+mount(App, document.getElementById("root")!, { providers });
 ```
 
 | Argument or result | Meaning |
@@ -133,6 +165,22 @@ mount(App, document.getElementById("root")!, {
 - An exception becomes an `.err` of `{message: the text of the error}`, of a `Text` for `storage.*`, `session.*` and `indexed.*`, of a [`SocketError`](../http/streams.md#socket-error) with the code `0` for `socket.*`, or of an [`HttpError`](../http/requests.md#http-error) with the status `0` for `http.*`.
 - A provider that answers many times may leave its `Promise` unsettled. The stream then goes on until its request is cancelled or the app stops.
 - A standard capability in `providers` is used in place of the built-in one. One for `notification.show` replaces how a `toast` is shown, but not a `confirm`.
+
+### `kumiki.providers.ts` {#providers-file}
+
+| Command | What it does with the file |
+|---|---|
+| `kumiki build` | Puts it, with all it imports, into the page. Not with [`--module`](../runtime/build.md#module), whose page calls `mount` |
+| `kumiki dev` | Runs it in the page, which is loaded again when the file is saved |
+| `kumiki smoke` | Runs it. The results in [`app.effects.json`](../testing/smoke.md#effects) come before it |
+| `kumiki check` | Compares its names with `kumiki.caps.json`, without running it |
+
+- An implementation under a name that is not registered is a warning ([W0245](../errors/effects.md#w0245)). So is an effect on a registered capability that has no implementation ([W0230](../errors/effects.md#w0230)).
+- Only names written out in the exported object are compared. When some of it is made in another way, such as with `...others` or by a later assignment, nothing is said of a missing implementation.
+- The name may be `kumiki.providers.js`. The directories above the program are searched as for [`kumiki.caps.json`](#custom), but a file outside any project is not used. Nor is one in a directory above the program where each user of the machine keeps files, such as `/tmp`.
+- It may import packages and other files of TypeScript and JavaScript. One that brings a file of another kind into the page, such as a stylesheet, stops the build.
+- The [`vite.config.ts` and the `.env`](https://vite.dev/guide/env-and-mode) next to the program hold for it: `import.meta.env.VITE_API_URL`.
+- It runs in the browser, so a visitor can read all of it. Keep a secret, such as the key of an API, on a server.
 
 ### Answering Many Times {#provider-items}
 

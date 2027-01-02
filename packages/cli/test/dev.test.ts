@@ -15,10 +15,10 @@ import { dirname, join, resolve } from "node:path";
 import { app } from "@kumikijs/examples";
 import type { AppShape } from "@kumikijs/runtime";
 import { normalizePath, type ViteDevServer } from "vite";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { startDevServer } from "../src/dev.ts";
 import { runCli, SPAWN, spawnCli, waitFor } from "./helpers/cli.ts";
-import { seedFiles, tempDir } from "./helpers/files.ts";
+import { seed, seedFiles, tempDir } from "./helpers/files.ts";
 
 const COUNTER = app("01-counter");
 
@@ -103,6 +103,114 @@ describe("kumiki dev", () => {
     const res = await fetch(baseUrl.slice(0, -1) + path, { headers: { accept } });
     expect(res.status).toBe(status);
     expect((await res.text()).includes('<div id="app">')).toBe(status === 200);
+  });
+
+  it("serves a page that says what app.meta says as the program is now", async () => {
+    const program = (meta: string) =>
+      `tile Home = text("a")\napp A caps=[] routes={"/" -> Home} init=[] ${meta}\n`;
+    const file = seed(program('meta={lang: "ja", title: "$& 店", favicon: "/f.ico"}'));
+    const { server, url } = await startBound(file, { base: "/my-app/" });
+    close = () => server.close();
+    const page = async () => {
+      const res = await fetch(new URL("/my-app/", url), { headers: { accept: "text/html" } });
+      return new DOMParser().parseFromString(await res.text(), "text/html");
+    };
+    const first = await page();
+    expect(first.documentElement.lang).toBe("ja");
+    expect(first.title).toBe("$& 店");
+    expect(first.querySelector('link[rel="icon"]')?.getAttribute("href")).toBe("/f.ico");
+
+    writeFileSync(file, program('meta={lang: "fr"}'));
+    const second = await page();
+    expect(second.documentElement.lang).toBe("fr");
+    expect(second.title).toBe("kumiki dev");
+
+    writeFileSync(file, "app");
+    expect((await page()).documentElement.lang).toBe("en");
+  });
+
+  it("serves the last of two saves, however soon it follows the first", async () => {
+    const program = (text: string) =>
+      `tile Home = text("${text}")\napp A caps=[] routes={"/" -> Home} init=[]\n`;
+    const file = seed(program("first"));
+    const { server, url } = await startBound(file);
+    close = () => server.close();
+    const served = async () => (await fetch(new URL("/app.kumiki?import", url))).text();
+    await vi.waitFor(async () => expect(await served()).toContain("first"));
+    const changed = vi.fn();
+    server.watcher.on("change", changed);
+    writeFileSync(file, program("second"));
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1), { interval: 5 });
+    writeFileSync(file, program("third"));
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(2));
+    expect(await served()).toContain("third");
+  });
+
+  it("says in the terminal, once, which effect of the page has no provider", async () => {
+    const file = seed(`effect track cap=telemetry.track in=Unit out=Unit
+tile App = text("a")
+app A caps=[telemetry.track] routes={"/" -> App} init=[]
+`);
+    writeFileSync(join(dirname(file), "kumiki.caps.json"), '{"capabilities": ["telemetry.track"]}');
+    const { server, url } = await startBound(file);
+    close = () => server.close();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    onTestFinished(() => warn.mockRestore());
+    for (const _ of [1, 2]) await (await fetch(url)).text();
+    expect(warn.mock.calls.map(([line]) => line)).toEqual([
+      expect.stringMatching(
+        /W0230.* at 1:18: .*no kumiki\.providers\.ts gives the page a provider/,
+      ),
+    ]);
+  });
+
+  it("gives the page the files of public/, as a build does, and none beside the program", async () => {
+    const program = 'tile Home = text("a")\napp A caps=[] routes={"/" -> Home} init=[]\n';
+    const file = seed(program);
+    const beside = (name: string) => join(dirname(file), name);
+    mkdirSync(beside("public"));
+    for (const name of ["public/a.svg", "b.svg"])
+      writeFileSync(beside(name), `<svg id="${name}"/>`);
+    const { server, url } = await startBound(file, { base: "/my-app/" });
+    close = () => server.close();
+    const get = async (path: string, accept = "*/*") => {
+      const res = await fetch(new URL(path, url), { headers: { accept } });
+      return { status: res.status, text: await res.text() };
+    };
+    expect(await get("/my-app/a.svg")).toEqual({ status: 200, text: '<svg id="public/a.svg"/>' });
+    expect((await get("/my-app/b.svg")).status).toBe(404);
+    expect((await get("/my-app/public/a.svg")).status).toBe(404);
+    expect((await get("/my-app/app.kumiki")).status).toBe(404);
+    expect((await get("/my-app/app.kumiki?import")).text).toContain("createApp");
+    expect((await get("/my-app/b.svg", "text/html")).text).toContain('<div id="app">');
+
+    writeFileSync(beside("public/b.svg"), "<svg/>");
+    await vi.waitFor(async () => expect((await get("/my-app/b.svg")).status).toBe(200));
+  });
+
+  it("serves a file beside the program that a module of the page takes", async () => {
+    const file = seed('tile Home = text("a")\napp A caps=[] routes={"/" -> Home} init=[]\n');
+    const beside = (name: string) => join(dirname(file), name);
+    writeFileSync(
+      beside("kumiki.providers.ts"),
+      `import imported from "./imported.svg";
+import { named } from "./component.mdx";
+const byItsUrl = new URL("./by-its-url.svg", import.meta.url).href;
+export default { "a.b": () => ({ kind: "ok", value: [imported, named, byItsUrl] }) };`,
+    );
+    for (const name of ["imported.svg", "by-its-url.svg", "no-one-s.svg"])
+      writeFileSync(beside(name), `<svg id="${name}"/>`);
+    writeFileSync(beside("component.mdx"), "export const named = 1;");
+    const { server, url } = await startBound(file);
+    close = () => server.close();
+    const statusOf = async (path: string) => (await fetch(new URL(path, url))).status;
+    expect(await statusOf("/@kumiki-dev/client.ts")).toBe(200);
+    expect(await statusOf("/@kumiki-dev/providers.ts")).toBe(200);
+    expect(await statusOf("/kumiki.providers.ts")).toBe(200);
+    expect(await statusOf("/component.mdx")).toBe(200);
+    expect(await statusOf("/imported.svg")).toBe(200);
+    expect(await statusOf("/by-its-url.svg")).toBe(200);
+    expect(await statusOf("/no-one-s.svg")).toBe(404);
   });
 
   it("substitutes __KUMIKI_TARGET__ with the absolute path in the dev client", async () => {

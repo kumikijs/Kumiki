@@ -38,6 +38,8 @@ export function handlerOf(eff: EffectDef, env: TypeEnv): Handler | null {
       return "clipboardWrite";
     case "geo.read":
       return "geoRead";
+    case "file.save":
+      return "fileSave";
     case "socket.connect":
       return "socketConnect";
     case "socket.send":
@@ -63,6 +65,7 @@ function handlerArguments(handler: Handler, eff: EffectDef, request: string): st
     case "storageWrite":
     case "sessionWrite":
     case "clipboardWrite":
+    case "fileSave":
       return [request];
     case "storageWatch":
       return [request, "_signal", "_item"];

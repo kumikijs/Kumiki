@@ -42,6 +42,7 @@ import {
   printWarnings,
   type TestRunner,
 } from "./load.ts";
+import { loadProviders, providerProblems } from "./providers.ts";
 import { stepLines, verdictOf } from "./scenario-trace.ts";
 import { type SmokeRun, smokeLines } from "./smoke-report.ts";
 import { messageOf } from "./text.ts";
@@ -136,6 +137,7 @@ export async function smokeSource(
   const scripts = scriptsBeside(program);
   return inTurn(async () => {
     await ensureDom();
+    const providers = opts.sourcePath ? await loadProviders(opts.sourcePath) : undefined;
     const {
       app,
       createApp,
@@ -157,7 +159,9 @@ export async function smokeSource(
       diagnostics: [],
       waiting: [],
       routes,
-      warnings,
+      warnings: opts.sourcePath
+        ? [...warnings, ...(await providerProblems(written, opts.sourcePath, capabilities))]
+        : warnings,
     };
     for (const [i, path] of paths.entries()) {
       const report = await freshPage(fixture, path, (root) =>
@@ -166,6 +170,7 @@ export async function smokeSource(
           diagnosticsAsIssues: opts.diagnosticsAsIssues ?? false,
           effects,
           hostCapabilities,
+          ...(providers && { providers }),
           signal: opts.signal,
         }),
       );

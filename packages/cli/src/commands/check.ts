@@ -7,6 +7,7 @@ import {
   formatDiagnostic,
   type ProgramDiagnostic,
 } from "../diagnostic.ts";
+import { providerProblems } from "../providers.ts";
 import { load } from "../store.ts";
 import { plural } from "../text.ts";
 import { capsFor } from "./_shared/caps.ts";
@@ -60,14 +61,16 @@ async function checkCmd(inputArg: string, options: CheckOptions): Promise<void> 
   const inputPath = sourceFileArg(inputArg);
   const store = load(inputPath);
   const { strictA11y = false, strictIcons = false, strictSelectorId = false } = options;
-  const all = check(store.program, {
+  const capabilities = capsFor(inputPath);
+  const found = check(store.program, {
     strictA11y,
     strictIcons,
     strictSelectorId,
     ...(await resolveBuiltinIcons(store.source, inputPath)),
-    capabilities: capsFor(inputPath),
+    capabilities,
     followOns: true,
   });
+  const all = [...found, ...(await providerProblems(store.program, inputPath, capabilities))];
   const filtered = withoutRepeats(filterByScope(all, scopesFrom(options)));
   const warnings = filtered.filter((d) => severityOf(d) === "warning");
   const errors = filtered.filter((d) => severityOf(d) === "error");

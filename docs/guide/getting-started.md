@@ -53,7 +53,9 @@ kumiki build app.kumiki ./out
 # → Wrote out/index.html, app.js, runtime/
 ```
 
-`out/` is a set of static files that any web server can serve, at the root of a host. To serve it under a path, such as `https://name.example/my-app/`, build it with `--base /my-app/` ([Base path](../spec/runtime/build.md#base)). `runtime/` holds only the button and the heading that the counter uses, and no other tiles. An app that uses no routing, table or effect ships no code for them.
+`out/` is a set of static files that any web server can serve. [Deploying an App](./deploying.md) says how to build it for a host, and what to set there. `runtime/` holds only the button and the heading that the counter uses, and no other tiles. An app that uses no routing, table or effect ships no code for them.
+
+Images and other files go in a folder named `public`, next to `app.kumiki`. `image(src="logo.svg", alt="Logo")` shows `public/logo.svg`, in `kumiki dev` and in what you build ([more](../spec/runtime/build.md#public)).
 
 ## Check that it is right
 

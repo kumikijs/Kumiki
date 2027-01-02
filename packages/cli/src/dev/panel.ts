@@ -5,18 +5,36 @@ import {
   type EpisodeLogger,
   type EpisodeStep,
   isUnhandledPanic,
+  type MountedApp,
   type PanicStep,
+  type TileNode,
 } from "@kumikijs/runtime";
 
 type Options = {
   logger: EpisodeLogger;
   getApp: () => AppShape;
+  /** `false` leaves the overlay of errors alone on the page. */
+  panel?: boolean;
 };
+
+type Tab = "timeline" | "inspector";
+
+/** How much of the panel the page shows, and the tab it is at. */
+type PanelState = { shown: "badge" | "panel" | "nothing"; tab: Tab };
+
+/** Kept for the browser tab, so that one of its own brings a hidden panel back. */
+const STATE_KEY = "kumiki-dev-panel";
 
 const STYLE = `
   #kumiki-dev-panel * { box-sizing: border-box; }
+  #kumiki-dev-panel [hidden] { display: none; }
+  .kdp-badge {
+    position: fixed; right: 8px; bottom: 8px; width: 28px; height: 28px; padding: 0; border: 0;
+    border-radius: 50%; background: rgba(20,20,28,0.96); color: #e6e6ea; cursor: pointer;
+    font: bold 14px/28px ui-monospace, Menlo, Consolas, monospace; z-index: 2147483646;
+  }
   .kdp-root {
-    position: fixed; right: 12px; bottom: 12px; width: 360px; max-height: 60vh;
+    position: fixed; right: 12px; bottom: 12px; width: min(360px, calc(100vw - 24px)); max-height: 60vh;
     background: rgba(20,20,28,0.96); color: #e6e6ea; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace;
     border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,0.4); display: flex; flex-direction: column;
     z-index: 2147483646; overflow: hidden;
@@ -24,6 +42,7 @@ const STYLE = `
   .kdp-tabs { display: flex; border-bottom: 1px solid #2c2c38; }
   .kdp-tab { flex: 1; padding: 6px 10px; cursor: pointer; user-select: none; background: transparent; color: inherit; border: 0; }
   .kdp-tab.active { background: #2c2c38; }
+  .kdp-tool { width: 30px; padding: 0; cursor: pointer; background: transparent; color: inherit; border: 0; }
   .kdp-body { overflow: auto; padding: 8px 10px; flex: 1; }
   .kdp-episode { border-bottom: 1px dashed #2c2c38; padding: 6px 0; }
   .kdp-episode-head { cursor: pointer; display: flex; gap: 6px; align-items: baseline; }
@@ -39,7 +58,6 @@ const STYLE = `
   .kdp-json { white-space: pre-wrap; word-break: break-word; margin: 0; }
   .kdp-section { margin-bottom: 10px; }
   .kdp-section h4 { margin: 0 0 4px; font-size: 11px; opacity: 0.7; text-transform: uppercase; letter-spacing: 0.5px; }
-  .kdp-tile { padding-left: 8px; margin: 0; }
   .kdp-overlay {
     position: fixed; inset: 0; background: rgba(120,20,20,0.92); color: #fff; z-index: 2147483647;
     display: flex; align-items: center; justify-content: center; padding: 24px;
@@ -67,31 +85,91 @@ export function installDevPanel(opts: Options): {
   styleEl.textContent = STYLE;
   host.appendChild(styleEl);
 
+  const panel = opts.panel === false ? undefined : installPanel(host, opts);
+  const overlay = installOverlay(host);
+  return {
+    push(committed) {
+      panel?.refresh();
+      overlay.follow(committed);
+    },
+    onRemount() {
+      panel?.refresh();
+      overlay.dismiss();
+    },
+    showError(message, location) {
+      overlay.show("Kumiki error", message, location ?? "", false);
+    },
+  };
+}
+
+/** What a browser tab last had of the panel: one that says nothing has the badge. */
+function savedState(): PanelState {
+  const first: PanelState = { shown: "badge", tab: "timeline" };
+  try {
+    return { ...first, ...JSON.parse(sessionStorage.getItem(STATE_KEY) ?? "{}") };
+  } catch {
+    return first;
+  }
+}
+
+function saveState(state: PanelState): void {
+  try {
+    sessionStorage.setItem(STATE_KEY, JSON.stringify(state));
+  } catch {
+    // A page that may store nothing has the badge again after a reload.
+  }
+}
+
+function installPanel(host: HTMLElement, opts: Options): { refresh(): void } {
+  const badge = button("K", "kdp-badge", "Open the Kumiki panel");
   const root = el("div", "kdp-root");
   const tabsBar = el("div", "kdp-tabs");
-  const timelineTab = button("Timeline", "kdp-tab active");
+  const timelineTab = button("Timeline", "kdp-tab");
   timelineTab.dataset.tab = "timeline";
   const inspectorTab = button("Inspector", "kdp-tab");
   inspectorTab.dataset.tab = "inspector";
-  tabsBar.append(timelineTab, inspectorTab);
+  const collapse = button("–", "kdp-tool", "Collapse the Kumiki panel");
+  const hide = button("×", "kdp-tool", "Hide the Kumiki panel in this tab");
+  tabsBar.append(timelineTab, inspectorTab, collapse, hide);
   const timelineBody = el("div", "kdp-body");
   timelineBody.dataset.pane = "timeline";
   const inspectorBody = el("div", "kdp-body");
   inspectorBody.dataset.pane = "inspector";
-  inspectorBody.hidden = true;
-  root.append(tabsBar, timelineBody, inspectorBody);
-  host.appendChild(root);
-
-  const tabs = [timelineTab, inspectorTab];
-  for (const t of tabs) {
-    t.addEventListener("click", () => {
-      const name = t.dataset.tab;
-      for (const x of tabs) x.classList.toggle("active", x === t);
-      timelineBody.hidden = name !== "timeline";
-      inspectorBody.hidden = name !== "inspector";
-      if (name === "inspector") renderInspector();
-    });
+  const slotsPre = el("pre", "kdp-json");
+  const treePre = el("pre", "kdp-json");
+  for (const [title, body] of [
+    ["Slots (app.live)", slotsPre],
+    ["Tile tree", treePre],
+  ] as const) {
+    const part = section(title);
+    part.append(body);
+    inspectorBody.append(part);
   }
+  root.append(tabsBar, timelineBody, inspectorBody);
+  host.append(badge, root);
+
+  const state = savedState();
+
+  function show(change: Partial<PanelState>): void {
+    Object.assign(state, change);
+    saveState(state);
+    badge.hidden = state.shown !== "badge";
+    root.hidden = state.shown !== "panel";
+    for (const [tab, name, body] of [
+      [timelineTab, "timeline", timelineBody],
+      [inspectorTab, "inspector", inspectorBody],
+    ] as const) {
+      tab.classList.toggle("active", state.tab === name);
+      body.hidden = state.tab !== name;
+    }
+    refresh();
+  }
+
+  badge.addEventListener("click", () => show({ shown: "panel" }));
+  collapse.addEventListener("click", () => show({ shown: "badge" }));
+  hide.addEventListener("click", () => show({ shown: "nothing" }));
+  timelineTab.addEventListener("click", () => show({ tab: "timeline" }));
+  inspectorTab.addEventListener("click", () => show({ tab: "inspector" }));
 
   const expanded = new Set<string>();
   function renderTimeline(): void {
@@ -137,22 +215,45 @@ export function installDevPanel(opts: Options): {
 
   function renderInspector(): void {
     const app = opts.getApp();
-    const live = app.live ?? {};
-    inspectorBody.replaceChildren();
-
-    const slotsSection = section("Slots (app.live)");
-    const slotsPre = el("pre", "kdp-json");
-    slotsPre.textContent = safeStringify(live, 2);
-    slotsSection.appendChild(slotsPre);
-    inspectorBody.appendChild(slotsSection);
-
-    const treeSection = section("Tile tree");
-    const treePre = el("pre", "kdp-tile");
-    treePre.textContent = formatTileTree(app);
-    treeSection.appendChild(treePre);
-    inspectorBody.appendChild(treeSection);
+    inspected = drawnTree(app);
+    write(slotsPre, safeStringify(app.live ?? {}, 2));
+    write(treePre, inspected ? tileLines(inspected, 0).join("\n") : "(no page is drawn)");
   }
 
+  const inspects = (): boolean => state.shown === "panel" && state.tab === "inspector";
+
+  function refresh(): void {
+    if (inspects()) {
+      renderInspector();
+      if (isFollowing) return;
+      isFollowing = true;
+      requestAnimationFrame(followPage);
+    } else if (state.shown === "panel") {
+      renderTimeline();
+    }
+  }
+
+  /** The tree the inspector shows. Each render of the app makes another one. */
+  let inspected: TileNode | undefined;
+  let isFollowing = false;
+
+  // A navigation writes `route` and draws another page in no episode, so nothing tells the panel.
+  function followPage(): void {
+    isFollowing = inspects();
+    if (!isFollowing) return;
+    if (drawnTree(opts.getApp()) !== inspected) renderInspector();
+    requestAnimationFrame(followPage);
+  }
+
+  show({});
+  return { refresh };
+}
+
+function installOverlay(host: HTMLElement): {
+  follow(committed: Episode): void;
+  show(title: string, message: string, location: string, fromEpisode: boolean): void;
+  dismiss(): void;
+} {
   let overlay: HTMLElement | null = null;
   let overlayKeyHandler: ((e: KeyboardEvent) => void) | null = null;
   // A panic's overlay is settled by the next episode that commits. What a hot update threw is not
@@ -219,23 +320,7 @@ export function installDevPanel(opts: Options): {
     }
   }
 
-  renderTimeline();
-  renderInspector();
-
-  return {
-    push(committed) {
-      renderTimeline();
-      if (!inspectorBody.hidden) renderInspector();
-      maybeShowOverlay(committed);
-    },
-    onRemount() {
-      renderInspector();
-      dismissOverlay();
-    },
-    showError(message, location) {
-      showOverlay("Kumiki error", message, location ?? "", false);
-    },
-  };
+  return { follow: maybeShowOverlay, show: showOverlay, dismiss: dismissOverlay };
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -247,12 +332,20 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-function button(text: string, className: string): HTMLButtonElement {
-  const b = document.createElement("button");
+function button(text: string, className: string, name?: string): HTMLButtonElement {
+  const b = el("button", className);
   b.type = "button";
-  b.className = className;
   b.textContent = text;
+  if (name !== undefined) {
+    b.title = name;
+    b.setAttribute("aria-label", name);
+  }
   return b;
+}
+
+/** Leaves a text that is the same as it is, so what is selected in it stays so. */
+function write(into: HTMLElement, text: string): void {
+  if (into.textContent !== text) into.textContent = text;
 }
 
 function section(title: string): HTMLElement {
@@ -312,25 +405,21 @@ function formatStep(step: EpisodeStep): string {
   }
 }
 
-function formatTileTree(app: AppShape): string {
-  const root = app.root;
-  if (typeof root !== "function") return "(no root tile)";
-  try {
-    const node = root();
-    return renderTileNode(node, 0);
-  } catch (e) {
-    return `(tree unavailable: ${(e as Error).message})`;
-  }
-}
+/** The tiles that `app` has on the page, or `undefined` while it has drawn none. */
+const drawnTree = (app: AppShape): TileNode | undefined =>
+  (app as Partial<MountedApp>)._views?.[0]?.tree ?? undefined;
 
-type TileNode = { kind?: string; name?: string; children?: TileNode[] };
+const SHOWN_TEXT = 40;
 
-function renderTileNode(node: unknown, depth: number): string {
-  if (node === null || typeof node !== "object") return `${"  ".repeat(depth)}${String(node)}`;
-  const n = node as TileNode;
-  const label = n.name ?? n.kind ?? "(unknown)";
-  const head = `${"  ".repeat(depth)}- ${label}`;
-  const kids = Array.isArray(n.children) ? n.children : [];
-  if (kids.length === 0) return head;
-  return [head, ...kids.map((k) => renderTileNode(k, depth + 1))].join("\n");
+/** A line for `node` and for each tile in it: the tiles of the program it is, its kind, its text. */
+function tileLines(node: TileNode, depth: number): string[] {
+  const names = [(node.props as { _tile?: string | string[] } | undefined)?._tile ?? []].flat();
+  const said = "text" in node && typeof node.text === "string" ? node.text : "";
+  const text = said.length > SHOWN_TEXT ? `${said.slice(0, SHOWN_TEXT)}…` : said;
+  const line = `${[...names, node.kind].join(" = ")}${text && ` ${JSON.stringify(text)}`}`;
+  const children = "children" in node ? (node.children ?? []) : [];
+  return [
+    `${"  ".repeat(depth)}- ${line}`,
+    ...children.flatMap((child) => tileLines(child, depth + 1)),
+  ];
 }

@@ -1,6 +1,7 @@
 // A headless DOM has no permissions to grant or refuse, and no position to give, so only here do
 // the handlers meet the browser's own.
 
+import { readFile } from "node:fs/promises";
 import { startDevServer } from "@kumikijs/cli";
 import { feature } from "@kumikijs/examples";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
@@ -47,5 +48,19 @@ test.describe("geo.read", () => {
   test("says that the visitor refused", async ({ page, context }) => {
     await asked(page, context, []);
     await expect(page.getByText("Could not tell: permission denied")).toBeVisible();
+  });
+});
+
+test.describe("file.save", () => {
+  test("saves the text under the name, and stays on the page", async ({ page }) => {
+    await opened(page, "121-save-a-file");
+
+    const [download] = await Promise.all([page.waitForEvent("download"), press(page, "Export")]);
+
+    expect(download.suggestedFilename()).toBe("expenses.csv");
+    expect(await readFile(await download.path(), "utf8")).toBe(
+      '\u{FEFF}What,Yen\r\n"Tea, two cups",1200\r\n"The ""good"" bowl",8800\r\nRice,540\r\n',
+    );
+    await expect(page.getByText("Saved as expenses.csv")).toBeVisible();
   });
 });

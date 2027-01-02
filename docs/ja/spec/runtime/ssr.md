@@ -15,13 +15,13 @@
 import { renderToString, routing } from "@kumikijs/runtime";
 import { createApp } from "./app.kumiki";
 
-const { html, title, snapshot } = await renderToString(createApp(), {
+const { html, head, lang, snapshot } = await renderToString(createApp(), {
   route: "/todos/42",
   routing,
   origin: "https://example.com",
 });
 const state = JSON.stringify(snapshot).replaceAll("<", "\\u003c");
-// html は <div id="root"> に、title は <title> に、
+// lang は <html lang="…"> に、head は <head> に、html は <div id="root"> に、
 // state は <script type="application/json" id="state"> に書きます
 ```
 
@@ -35,7 +35,7 @@ hydrate(createApp(), document.getElementById("root"), { snapshot, bootstrapEpiso
 ```
 
 ::: warning
-ページに書き込む値は、エスケープしてください。`title` は HTML ではなく文字列です。スナップショットには、訪問者が入力した値が入ることもあります。`replaceAll("<", "\\u003c")` が無いと、値に含まれる `</script>` から任意のスクリプトを実行されるおそれがあります。
+ページに書き込む値は、エスケープしてください。`html` と `head` はそのまま書き込める HTML ですが、`title` はエスケープしていない文字列です。スナップショットには、訪問者が入力した値が入ることもあります。`replaceAll("<", "\\u003c")` が無いと、値に含まれる `</script>` から任意のスクリプトを実行されるおそれがあります。
 :::
 
 ## 10.3.1 `renderToString` {#render}
@@ -45,7 +45,9 @@ hydrate(createApp(), document.getElementById("root"), { snapshot, bootstrapEpiso
 | 値 | 型 | 内容 |
 |---|---|---|
 | `html` | `string` | ページの要素。先頭に、表示に使う `<style>` が付く |
-| `title` | `string \| undefined` | 表示した [`page`](../stdlib/elements.md#page) の `title`。無ければ、アプリの [`meta`](../language/app.md#meta) の `title` |
+| `head` | `string` | `<head>` に入れるタグ。タイトルと、表示したページの[説明・画像・URL](../stdlib/elements.md#page) |
+| `lang`, `dir` | `string \| undefined` | `<html>` に付ける[言語と方向](../language/app.md#meta) |
+| `title` | `string \| undefined` | タイトルだけの文字列。表示した [`page`](../stdlib/elements.md#page) の `title`。無ければ、アプリの [`meta`](../language/app.md#meta) の `title` |
 | `snapshot` | オブジェクト | [ブラウザに渡すデータ](#snapshot) |
 | `bootstrapEpisode` | オブジェクト | `snapshot.bootstrap` と同じ |
 
