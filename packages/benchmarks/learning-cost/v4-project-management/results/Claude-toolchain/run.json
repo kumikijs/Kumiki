@@ -1,27 +1,44 @@
 {
   "vendor": "Claude",
-  "model": "opus",
+  "model": "claude-sonnet-5-6",
+  "effort": "high",
   "track": "toolchain",
-  "tarballs": {
-    "kumiki-0.4.1.tgz": "4b1e039ade97d39034147d847e1cc049401f5043a4a7bfaadc8852bb851d017d",
-    "kumikijs-cli-0.9.0.tgz": "13525d9888005181267f278fcce885e9a634605df4c2e8ac253966cd39988cb6",
-    "kumikijs-compiler-0.14.0.tgz": "1b086859055c02c55306900f8f079aec6b72a2b44a1faf5b9b3d6e48a9ae9580",
-    "kumikijs-icons-0.2.1.tgz": "50442572981ac31d8985b1344e634f4b377656ff21c426c12daaec7aa9990ad5",
-    "kumikijs-runtime-0.14.0.tgz": "96df998f1d5dc0aba5e0c10517731244120ea1b25167d605a741d3548125f723",
-    "kumikijs-vite-0.6.1.tgz": "6380ffbc3d4c83b75c91573d26d1cc23e40c44c3c0e5a8b32819cd0673d01d4f"
-  },
-  "durationMs": 500748,
+  "cli": "0.15.0",
+  "durationMs": 163972,
   "timedOut": false,
-  "exitCode": 0,
   "wrote": true,
+  "replies": 9,
+  "usage": {
+    "input": 20,
+    "write": 162067,
+    "cached": 691490,
+    "output": 27145
+  },
+  "usd": 0.7458,
   "kumikiCalls": {
-    "guide": 2,
-    "check": 1
+    "skills": 3,
+    "check": 2,
+    "build": 2,
+    "smoke": 2,
+    "run": 3
   },
   "commands": [
-    "cd \"<workspace>\" && ls spec && npx kumiki guide author",
-    "npx kumiki guide author",
-    "npx kumiki --help",
-    "npx kumiki check app.kumiki"
+    "cd /work; cat task-spec.md; ls -R spec; kumiki skills; kumiki skills get author",
+    "cd /work; sed -n 1,250p spec/language.md",
+    "cd /work; sed -n 250,600p spec/language.md",
+    "cd /work; sed -n 600,1000p spec/language.md",
+    "cd /work; wc -c spec/*; cat spec/routing.md",
+    "cd /work; grep -n '^##' spec/stdlib.md | head -80; grep -n '^##' spec/forms.md",
+    "cd /work; grep -n '^##' spec/language.md | sed -n 20,80p; grep -n '^##' spec/lifecycle.md spec/style.md spec/http.md | head -70",
+    "cd /work; sed -n 805,1300p spec/language.md",
+    "cd /work; sed -n 35,440p spec/stdlib.md",
+    "cd /work; sed -n 525,800p spec/stdlib.md; sed -n 955,1022p spec/stdlib.md",
+    "cd /work; sed -n 1,175p spec/forms.md; sed -n 245,350p spec/forms.md",
+    "cd /work; sed -n 29,180p spec/style.md; sed -n 323,360p spec/style.md; grep -n 'storage' spec/http.md | head -40",
+    "cd /work; sed -n 508,540p spec/http.md; kumiki skills get iterate; sed -n 1046,1260p spec/language.md",
+    "cd /work; sed -n 297,425p spec/stdlib.md; sed -n 1253,1300p spec/language.md; sed -n 1005,1022p spec/stdlib.md",
+    "cd /work; cat > app.kumiki <<'EOF'\n# Project management tool (Asana / Linear style)\n\n# ---------------------------------------------------------------- Types\n\ntype ProjectId = nominal Text where uuid\ntype TaskId    = nominal Text where uuid\ntype CommentId = nominal Text where uuid\n\ntype Status    = Backlog | InProgress | Review | Done\ntype Priority  = Low | Med | High | Critical\ntype ViewMode  = L…",
+    "cd /work; cat > s.scenario.json <<'EOF'\n{\"steps\":[\n {\"do\":{\"wait\":10},\"expect\":{\"noErrors\":true,\"domIncludes\":[\"No projects\"]}},\n {\"do\":{\"clickText\":\"Create project\"},\"expect\":{\"domIncludes\":[\"No projects\"],\"noErrors\":true}},\n {\"do\":{\"fill\":\"#project-name\",\"value\":\"Alpha\"}},\n {\"do\":{\"fill\":\"#project-description\",\"value\":\"First project\"}},\n {\"do\":{\"clickText\":\"Create project\"},\"expect\":{\"noErrors\":…",
+    "cd /work; python3 -V >/dev/null 2>&1; sed -i 's|    when(filteredTasks(tasks, \\$1, filter).is-empty, text(\"No tasks\") {color: \"muted\"}),|    box(when(filteredTasks(tasks, $1, filter).is-empty, text(\"No tasks\") {color: \"muted\"})),|; s|    when(tasks\\[\\$1\\].dueDate.is-some, text(\"Due: \" + dueText(tasks\\[\\$1\\].dueDate))),|    box(when(tasks[$1].dueDate.is-some, text(\"Due: \" + dueText(tasks[$1].dueDat…"
   ]
 }

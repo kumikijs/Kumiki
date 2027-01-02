@@ -1,0 +1,202 @@
+.app {
+  --bg: #ffffff;
+  --fg: #111827;
+  --muted: #6b7280;
+  --primary: #4f46e5;
+  --success: #15803d;
+  --warning: #b45309;
+  --danger: #dc2626;
+  --surface: #f3f4f6;
+  --border: #e5e7eb;
+  --accent-text: #ffffff;
+
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--fg);
+  font: 16px / 1.5 system-ui, sans-serif;
+}
+
+.app[data-theme="dark"] {
+  --bg: #0f172a;
+  --fg: #e5e7eb;
+  --muted: #94a3b8;
+  --primary: #818cf8;
+  --success: #22c55e;
+  --warning: #f59e0b;
+  --danger: #f87171;
+  --surface: #1e293b;
+  --border: #334155;
+  --accent-text: #0f172a;
+}
+
+main {
+  max-width: 1100px;
+  padding: 24px;
+}
+
+main.narrow {
+  max-width: 720px;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+.navbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  background: var(--surface);
+}
+
+.brand {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.between {
+  justify-content: space-between;
+}
+
+.wrap {
+  flex-wrap: wrap;
+}
+
+.grid,
+.fields,
+.board {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+
+.board-column {
+  min-height: 200px;
+}
+
+.panel {
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+.title {
+  font-weight: 700;
+}
+
+.dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+}
+
+.chip {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--border);
+  font-size: 12px;
+}
+
+.badge {
+  padding: 0 8px;
+  border-radius: 999px;
+  color: var(--accent-text);
+  font-size: 12px;
+}
+
+.small {
+  font-size: 14px;
+}
+
+.tone-muted {
+  color: var(--muted);
+}
+
+.tone-success {
+  color: var(--success);
+}
+
+.tone-warning {
+  color: var(--warning);
+}
+
+.tone-danger {
+  color: var(--danger);
+}
+
+.bg-muted {
+  background: var(--muted);
+}
+
+.bg-primary {
+  background: var(--primary);
+}
+
+.bg-success {
+  background: var(--success);
+}
+
+.bg-warning {
+  background: var(--warning);
+}
+
+.bg-danger {
+  background: var(--danger);
+}
+
+button,
+.button {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.primary {
+  background: var(--primary);
+  color: var(--accent-text);
+}
+
+.danger {
+  color: var(--danger);
+}
+
+input,
+select,
+textarea {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}

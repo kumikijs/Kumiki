@@ -2,7 +2,7 @@ type ProjectId = nominal Text where uuid
 type TaskId = nominal Text where uuid
 type CommentId = nominal Text where uuid
 
-type Status = Backlog | InProgress | Blocked | Review | Done
+type Status = Backlog | InProgress | Review | Done | Blocked
 type Priority = Low | Med | High | Critical
 type ViewMode = ListView | BoardView
 type DueStatus = Overdue | Today | Soon | Upcoming | NoDue
@@ -17,7 +17,7 @@ type StatusOption = {label: Text, value: Status}
 type PriorityOption = {label: Text, value: Priority}
 type BoardCol = {projectId: ProjectId, status: Status}
 type TagRef = {taskId: TaskId, tag: Text}
-type DeletedSnapshot = {projectId: ProjectId, tasks: Map(TaskId, Task), comments: Map(CommentId, Comment)}
+type DeletedTaskRecord = {projectId: ProjectId, tasks: Map(TaskId, Task), comments: Map(CommentId, Comment)}
 
 slot projects : Map(ProjectId, Project) = {}
 slot tasks : Map(TaskId, Task) = {}
@@ -31,8 +31,8 @@ slot commentDraft : Text = ""
 slot tagDraft : Text = ""
 slot ready : Bool = false
 slot storageError : Option(Text) = None
+slot lastDeletedTask : Option(DeletedTaskRecord) = None
 slot showArchived : Bool = false
-slot lastDeleted : Option(DeletedSnapshot) = None
 
 effect saveProjects
     cap=storage.write
@@ -123,17 +123,17 @@ fn statusLabel(s: Status) -> Text
    = match s with
        | Backlog -> "Backlog"
        | InProgress -> "In Progress"
-       | Blocked -> "Blocked"
        | Review -> "Review"
        | Done -> "Done"
+       | Blocked -> "Blocked"
 
 fn statusColor(s: Status) -> Text
    = match s with
        | Backlog -> "muted"
        | InProgress -> "primary"
-       | Blocked -> "danger"
        | Review -> "warning"
        | Done -> "success"
+       | Blocked -> "danger"
 
 fn priorityLabel(p: Priority) -> Text
    = match p with
@@ -153,9 +153,9 @@ fn nextStatus(s: Status) -> Status
    = match s with
        | Backlog -> InProgress
        | InProgress -> Review
-       | Blocked -> InProgress
        | Review -> Done
        | Done -> Done
+       | Blocked -> InProgress
 
 fn formatDate(t: Time) -> Text = t.format("yyyy-MM-dd")
 
@@ -250,7 +250,7 @@ fn priorityKey(p: Option(Priority)) -> Text
        | None -> "all"
 
 fn statusFromKey(k: Text) -> Option(Status)
-   = if k == "Backlog" then Some(Backlog) else if k == "InProgress" then Some(InProgress) else if k == "Blocked" then Some(Blocked) else if k == "Review" then Some(Review) else if k == "Done" then Some(Done) else None
+   = if k == "Backlog" then Some(Backlog) else if k == "InProgress" then Some(InProgress) else if k == "Review" then Some(Review) else if k == "Done" then Some(Done) else if k == "Blocked" then Some(Blocked) else None
 
 fn priorityFromKey(k: Text) -> Option(Priority)
    = if k == "Low" then Some(Low) else if k == "Med" then Some(Med) else if k == "High" then Some(High) else if k == "Critical" then Some(Critical) else None
@@ -260,9 +260,9 @@ fn statusFilterOptions() -> List(TextOption)
        {label: "All", value: "all"},
        {label: "Backlog", value: "Backlog"},
        {label: "In Progress", value: "InProgress"},
-       {label: "Blocked", value: "Blocked"},
        {label: "Review", value: "Review"},
-       {label: "Done", value: "Done"}
+       {label: "Done", value: "Done"},
+       {label: "Blocked", value: "Blocked"}
      ]
 
 fn priorityFilterOptions() -> List(TextOption)
@@ -278,9 +278,9 @@ fn statusOptions() -> List(StatusOption)
    = [
        {label: "Backlog", value: Backlog},
        {label: "In Progress", value: InProgress},
-       {label: "Blocked", value: Blocked},
        {label: "Review", value: Review},
-       {label: "Done", value: Done}
+       {label: "Done", value: Done},
+       {label: "Blocked", value: Blocked}
      ]
 
 fn priorityOptions() -> List(PriorityOption)
@@ -303,21 +303,10 @@ fn colorOptions() -> List(TextOption)
 
 fn emptyFilter() -> FilterState = {status: None, priority: None, assignee: "", search: ""}
 
-fn deletedTasksFor(ts: Map(TaskId, Task), tid: TaskId) -> Map(TaskId, Task)
-   = ts.filter($1 == tid || $2.parentTaskId == Some(tid))
-
-fn deletedCommentsFor(cs: Map(CommentId, Comment), removed: Map(TaskId, Task)) -> Map(CommentId, Comment)
-   = cs.filter(removed.has($2.taskId))
-
-fn hasUndoForProject(d: Option(DeletedSnapshot), pid: ProjectId) -> Bool
-   = match d with
-       | Some(snap) -> snap.projectId == pid
+fn hasDeletedTaskFor(projectId: ProjectId, deleted: Option(DeletedTaskRecord)) -> Bool
+   = match deleted with
+       | Some(d) -> d.projectId == projectId
        | None -> false
-
-fn clearDeletedForProject(d: Option(DeletedSnapshot), pid: ProjectId) -> Option(DeletedSnapshot)
-   = match d with
-       | Some(snap) -> if snap.projectId == pid then None else Some(snap)
-       | None -> None
 
 reducer loadAll
     on=app.start
@@ -388,12 +377,12 @@ reducer archiveProject
 reducer unarchiveProject
     on=ui.click(UnarchiveBtn)
     do= projects[$el.projectId].archived := false
-        showArchived := showArchived && archivedProjects(projects).length > 0
+        if archivedProjects(projects).is-empty then showArchived := false
         emit saveProjects(projects)
 
 reducer toggleShowArchived
-    on=ui.click(ArchivedToggleBtn)
-    do= showArchived := if showArchived then false else true
+    on=ui.click(ShowArchivedToggleBtn)
+    do= showArchived := !showArchived
 
 reducer deleteProject
     on=ui.click(DeleteProjectBtn)
@@ -401,8 +390,12 @@ reducer deleteProject
         projects := projects.remove(pid)
         tasks := tasks.filter($2.projectId != pid)
         comments := comments.filter(tasks.has($2.taskId))
-        showArchived := showArchived && archivedProjects(projects).length > 0
-        lastDeleted := clearDeletedForProject(lastDeleted, pid)
+        if archivedProjects(projects).is-empty then showArchived := false
+        match lastDeletedTask with
+          | Some(d) -> {
+              if d.projectId == pid then lastDeletedTask := None
+            }
+          | None -> ()
         emit saveProjects(projects)
         emit saveTasks(tasks)
         emit saveComments(comments)
@@ -524,9 +517,9 @@ reducer deleteTask
     do= match routeTaskId(route) with
           | Some(tid) -> {
               let pid = tasks[tid].projectId
-              let removedTasks = deletedTasksFor(tasks, tid)
-              let removedComments = deletedCommentsFor(comments, removedTasks)
-              lastDeleted := Some({projectId: pid, tasks: removedTasks, comments: removedComments})
+              let deletedTasks = tasks.filter($1 == tid || $2.parentTaskId == Some(tid))
+              let deletedComments = comments.filter(deletedTasks.has($2.taskId))
+              lastDeletedTask := Some({projectId: pid, tasks: deletedTasks, comments: deletedComments})
               tasks := tasks.filter($1 != tid && $2.parentTaskId != Some(tid))
               comments := comments.filter(tasks.has($2.taskId))
               emit saveTasks(tasks)
@@ -537,11 +530,11 @@ reducer deleteTask
 
 reducer undoDeleteTask
     on=ui.click(UndoDeleteBtn)
-    do= match lastDeleted with
-          | Some(snap) -> {
-              tasks := tasks.merge(snap.tasks)
-              comments := comments.merge(snap.comments)
-              lastDeleted := None
+    do= match lastDeletedTask with
+          | Some(d) -> {
+              tasks := tasks.merge(d.tasks)
+              comments := comments.merge(d.comments)
+              lastDeletedTask := None
               emit saveTasks(tasks)
               emit saveComments(comments)
             }
@@ -649,20 +642,20 @@ tile ProjectList = column(
     grid(
       for pid in activeProjects(projects) ProjectCard(pid) {key: pid.show}
     ) {cols: {base: 1, md: 2, lg: 3}, gap: "md"},
-    when(archivedProjects(projects).length > 0, row(
-      ArchivedToggleBtn
-    ) {align: "center"}),
-    when(showArchived && archivedProjects(projects).length > 0, ArchivedProjectsSection)
+    when(archivedProjects(projects).length > 0, column(
+      row(
+        ShowArchivedToggleBtn
+      ),
+      when(showArchived, column(
+        heading("Archived") {level: 3},
+        grid(
+          for pid in archivedProjects(projects) ProjectCard(pid) {key: pid.show}
+        ) {cols: {base: 1, md: 2, lg: 3}, gap: "md"}
+      ) {gap: "md"})
+    ) {gap: "md"})
   ) {gap: "md"}
 
-tile ArchivedToggleBtn = button(text=if showArchived then "Hide archived" else "Show archived") {variant: "ghost"}
-
-tile ArchivedProjectsSection = column(
-    heading("Archived") {level: 3},
-    grid(
-      for pid in archivedProjects(projects) ProjectCard(pid) {key: pid.show}
-    ) {cols: {base: 1, md: 2, lg: 3}, gap: "md"}
-  ) {gap: "md"}
+tile ShowArchivedToggleBtn = button(text=if showArchived then "Hide archived" else "Show archived") {variant: "ghost"}
 
 tile ProjectCard in=ProjectId = card(
     row(
@@ -699,7 +692,7 @@ tile ProjectPageBody = match currentProject(route, projects) with
 
 tile ProjectView in=Project = column(
     link("< All projects", to="/") {size: "sm"},
-    when(hasUndoForProject(lastDeleted, $1.id), UndoDeleteBanner),
+    when(hasDeletedTaskFor($1.id, lastDeletedTask), UndoDeleteNotice),
     row(
       column(
         row(
@@ -719,12 +712,12 @@ tile ProjectView in=Project = column(
     if viewMode == BoardView then TaskBoardView($1.id) else TaskListView($1.id)
   ) {gap: "md", pad: "lg"}
 
-tile UndoDeleteBanner = row(
-    text("Task deleted") {weight: "medium"},
+tile UndoDeleteNotice = row(
+    text("Task deleted"),
     UndoDeleteBtn
-  ) {justify: "between", align: "center", pad: "sm", bg: "surface", radius: "md", gap: "sm"}
+  ) {justify: "between", align: "center", pad: "sm", bg: "surface", radius: "md"}
 
-tile UndoDeleteBtn = button(text="Undo") {variant: "ghost"}
+tile UndoDeleteBtn = button(text="Undo") {variant: "ghost", size: "sm"}
 
 tile ViewToggleBtn = button(text=if viewMode == ListView then "Board view" else "List view") {variant: "ghost"}
 
@@ -768,9 +761,9 @@ tile TaskCard in=TaskId = card(
 tile TaskBoardView in=ProjectId = grid(
     BoardColumn({projectId: $1, status: Backlog}),
     BoardColumn({projectId: $1, status: InProgress}),
-    BoardColumn({projectId: $1, status: Blocked}),
     BoardColumn({projectId: $1, status: Review}),
-    BoardColumn({projectId: $1, status: Done})
+    BoardColumn({projectId: $1, status: Done}),
+    BoardColumn({projectId: $1, status: Blocked})
   ) {cols: {base: 1, md: 2, lg: 5}, gap: "md"}
 
 tile BoardColumn in=BoardCol = column(

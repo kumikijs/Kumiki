@@ -14,12 +14,12 @@
     "total": 17,
     "failed": {}
   },
-  "Codex": {
+  "GPT": {
     "passed": 17,
     "total": 17,
     "failed": {}
   },
-  "Codex-toolchain": {
+  "GPT-toolchain": {
     "passed": 17,
     "total": 17,
     "failed": {}

@@ -1,0 +1,26 @@
+{
+  "effects": {
+    "loadTodos": [
+      {
+        "outcome": "ok",
+        "value": {
+          "_tag": "None"
+        }
+      }
+    ]
+  },
+  "defaultEffect": {
+    "outcome": "ok",
+    "value": {
+      "_tag": "None"
+    }
+  },
+  "steps": [
+    {
+      "label": "the list is ready and empty",
+      "expect": {
+        "domIncludes": ["Todos", "0 items left"]
+      }
+    }
+  ]
+}

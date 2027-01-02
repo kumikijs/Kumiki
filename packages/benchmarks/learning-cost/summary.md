@@ -45,143 +45,95 @@ the change; `base.kumiki` scores 23/30. Every task from v3 on has a
 
 ## Protocol
 
-`run.mjs <task> <vendor> <track>` builds a fresh workspace under the system
-temporary directory, writes the prompt (kept there as `prompt.txt`), runs the
-agent, and records `vN-*/results/<Vendor>[-toolchain]/output.kumiki` and
-`run.json`: duration, every command the agent issued, read from its transcript
-(the workspace's path written `<workspace>`), the `kumiki` ones counted by verb,
-and on the toolchain track each tarball's SHA-256. One run per cell, each in a
-fresh session. Every recorded command stays inside the workspace: none reads
-`reference/`, `acceptance/`, another run's output or the repository.
-`run.mjs` exits 1, and leaves the recorded cell alone, when the agent itself
-fails.
+`run.mjs <task> <vendor> <track>` builds a fresh workspace, lets the vendor's
+model work in it, and records `vN-*/results/<Vendor>[-toolchain]/output.kumiki`
+and `run.json`: duration, tokens and their list price, every command the agent
+issued (cut at 400 characters), the `kumiki` ones counted by verb, and on the
+toolchain track the CLI's version. One run per cell, each in a fresh session.
+`run.mjs` exits 1, and leaves the recorded cell alone, when the session fails
+on the way.
 
-- **Reasoning effort is `high` for all three.** A first Codex pass at `low`, its
-  CLI's configured default, failed v1 and v4 of an earlier take.
-- **Claude**: Claude Code 2.1.332, Claude Opus 5.5 (`claude -p --model opus
-  --effort high --safe-mode`). Tools `Read Write Edit Glob Grep`, plus `Bash`
-  limited to `npx kumiki` on the toolchain track. `--safe-mode` leaves out the
-  user's `CLAUDE.md`, skills, hooks and MCP servers.
-- **Codex**: codex-cli 0.172.0, `gpt-6.1-terra` (`codex exec -s workspace-write
-  -c model_reasoning_effort="high"`), one run at a time: concurrent runs could
-  not start the Windows sandbox. It reads files through its shell.
-- **Gemini**: agy 1.5.18, Gemini 4 Neon at high effort, which agy names as
-  the model `gemini-4-neon-high` (`agy --sandbox --mode accept-edits`), one run
-  at a time. Headless agy ends the session at the first command it refuses, so
-  its allow-list holds the read-only commands (`ls`, `Get-Content`, …) besides
-  `npx kumiki`, each alone on its command line.
-- **The CLI** on the toolchain track is `kumiki` 0.4.1 (`@kumikijs/cli` 0.9.0,
-  `@kumikijs/compiler` 0.14.0) packed from commit `fc0ade02c`. Each toolchain
-  `run.json` records the tarballs' SHA-256s. Its compiler is the one that scores
-  the outputs.
-- **`kumiki guide` in the recorded runs.** That CLI served its skills and the
-  spec as `kumiki guide`, which the recorded prompts name and the `kumiki`
-  calls below count. The released CLI splits it into `kumiki skills`,
-  `explain` and `spec`, and `run.mjs` now prompts with those; a re-take packs
-  the tarballs from a commit that has them.
+- **One harness for every model** (`../agent/`): one `bash` tool whose commands
+  run in a sandbox that holds the workspace and, on the toolchain track, the
+  CLI. There is no network, and nothing else of the repository is there to
+  read: no `reference/`, `acceptance/` or other output. A command's output is
+  cut at 30,000 characters, so a long spec document takes several reads.
+- **Models**: Claude Sonnet 5.6, GPT-6.2 Sol and Gemini 4 Hydrogen, one of each
+  vendor in the same price class, all at reasoning effort `high`. They are the
+  models of the edit cost benchmark too.
+- **The CLI** on the toolchain track is `kumiki` 0.15.0, packed from commit
+  `cedc8223`, whose `docs/spec/` the workspaces hold. Its compiler scores the
+  outputs.
+- **What changed since the last take**: the models, the CLI, the spec and the
+  harness. That take ran Claude Opus 5.5, `gpt-6.1-terra` and Gemini 4 Neon in
+  their vendors' own command-line agents with `kumiki` 0.4.1, so a difference
+  between the two takes is no measure of any one of them. Its record is in this
+  file's git history.
 
 ## Results
 
 Acceptance criteria passed:
 
-| Task | Claude | Claude + CLI | Codex | Codex + CLI | Gemini | Gemini + CLI |
+| Task | Claude | Claude + CLI | GPT | GPT + CLI | Gemini | Gemini + CLI |
 |---|:--:|:--:|:--:|:--:|:--:|:--:|
-| v1 Pomodoro | 5/5 | — | 5/5 | — | 5/5 | — |
-| v2 Kanban | 9/9 | — | 9/9 | — | 9/9 | — |
 | v3 Issue Tracker | 17/17 | 17/17 | 17/17 | 17/17 | 17/17 | 17/17 |
 | v4 Project Mgmt | 25/25 | 25/25 | 25/25 | 25/25 | 25/25 | 25/25 |
-| v5 Synced Notes | 11/14 | 11/14 | 0/14 | 14/14 | 9/14 | 14/14 |
+| v5 Synced Notes | 14/14 | 14/14 | 14/14 | 14/14 | 14/14 | 14/14 |
 | v6 Change Request | 30/30 | 30/30 | 30/30 | 30/30 | 30/30 | 30/30 |
 
-v1 and v2 were run on the spec track only, before the toolchain track existed.
+Build, size and effort:
 
-Build, size and effort (v3–v6):
-
-| Task | Run | build | smoke | LOC | cl100k | minutes | `kumiki` calls |
-|---|---|:--:|:--:|---:|---:|---:|---:|
-| v3 | Claude | ✅ | ✅ | 604 | 5,508 | 9.9 | — |
-| | Claude + CLI | ✅ | ✅ | 540 | 4,596 | 9.0 | 3 |
-| | Codex | ✅ | ✅ | 364 | 4,201 | 2.5 | — |
-| | Codex + CLI | ✅ | ✅ | 215 | 3,844 | 3.5 | 18 |
-| | Gemini | ✅ | ✅ | 979 | 7,766 | 6.3 | — |
-| | Gemini + CLI | ✅ | ✅ | 915 | 7,213 | 9.2 | 16 |
-| v4 | Claude | ✅ | ✅ | 949 | 8,810 | 16.6 | — |
-| | Claude + CLI | ✅ | ✅ | 767 | 7,686 | 8.3 | 3 |
-| | Codex | ✅ | ✅ | 455 | 6,714 | 3.1 | — |
-| | Codex + CLI | ✅ | ✅ | 258 | 6,305 | 6.5 | 20 |
-| | Gemini | ✅ | ✅ | 1,439 | 12,357 | 9.4 | — |
-| | Gemini + CLI | ✅ | ✅ | 1,325 | 10,831 | 11.4 | 25 |
-| v5 | Claude | ✅ | ✅ | 286 | 2,144 | 10.3 | — |
-| | Claude + CLI | ✅ | ✅ | 268 | 1,965 | 11.5 | 4 |
-| | Codex | ❌ E0001 | — | 251 | 2,126 | 1.7 | — |
-| | Codex + CLI | ✅ | ✅ | 252 | 2,257 | 7.1 | 36 |
-| | Gemini | ✅ | ❌ | 296 | 2,247 | 7.3 | — |
-| | Gemini + CLI | ✅ | ✅ | 342 | 2,642 | 17.2 | 41 |
-| v6 | Claude | ✅ | ✅ | +56 −11 | 10,716 | 3.5 | — |
-| | Claude + CLI | ✅ | ✅ | +56 −8 | 10,727 | 3.7 | 3 |
-| | Codex | ✅ | ✅ | +56 −11 | 10,714 | 1.0 | — |
-| | Codex + CLI | ✅ | ✅ | +49 −10 | 10,678 | 1.9 | 8 |
-| | Gemini | ✅ | ✅ | +68 −4 | 10,927 | 4.1 | — |
-| | Gemini + CLI | ✅ | ✅ | +60 −4 | 10,829 | 6.7 | 13 |
+| Task | Run | build | smoke | LOC | cl100k | minutes | tokens in | tokens out | USD | `kumiki` calls |
+|---|---|:--:|:--:|---:|---:|---:|---:|---:|---:|---:|
+| v3 | Claude | ✅ | ✅ | 641 | 4,658 | 2.1 | 755k | 20.2k | 0.71 | — |
+| | Claude + CLI | ✅ | ✅ | 449 | 4,761 | 1.7 | 628k | 16.6k | 0.51 | 8 |
+| | GPT | ✅ | ✅ | 684 | 6,109 | 2.0 | 693k | 10.1k | 0.41 | — |
+| | GPT + CLI | ✅ | ✅ | 591 | 6,398 | 3.8 | 1,660k | 17.2k | 0.60 | 26 |
+| | Gemini | ✅ | ✅ | 841 | 6,619 | 3.2 | 2,753k | 40.1k | 0.78 | — |
+| | Gemini + CLI | ✅ | ✅ | 841 | 6,968 | 3.5 | 3,560k | 29.2k | 0.75 | 21 |
+| v4 | Claude | ✅ | ✅ | 795 | 7,576 | 3.3 | 985k | 34.0k | 0.99 | — |
+| | Claude + CLI | ✅ | ✅ | 786 | 8,224 | 2.7 | 854k | 27.1k | 0.75 | 12 |
+| | GPT | ✅ | ✅ | 922 | 10,122 | 2.8 | 643k | 14.2k | 0.46 | — |
+| | GPT + CLI | ✅ | ✅ | 907 | 11,767 | 4.9 | 2,056k | 22.9k | 0.69 | 30 |
+| | Gemini | ✅ | ✅ | 1,366 | 11,806 | 5.3 | 5,585k | 64.8k | 1.58 | — |
+| | Gemini + CLI | ✅ | ✅ | 1,214 | 10,643 | 3.5 | 3,398k | 42.8k | 0.86 | 20 |
+| v5 | Claude | ✅ | ✅ | 254 | 1,993 | 1.8 | 504k | 16.3k | 0.53 | — |
+| | Claude + CLI | ✅ | ✅ | 264 | 2,380 | 1.7 | 482k | 14.7k | 0.41 | 6 |
+| | GPT | ✅ | ✅ | 278 | 2,358 | 1.2 | 590k | 5.6k | 0.33 | — |
+| | GPT + CLI | ✅ | ✅ | 300 | 2,647 | 3.6 | 1,900k | 15.9k | 0.63 | 32 |
+| | Gemini | ✅ | ✅ | 259 | 1,997 | 2.9 | 2,935k | 32.7k | 0.74 | — |
+| | Gemini + CLI | ✅ | ✅ | 235 | 1,887 | 2.9 | 1,870k | 33.6k | 0.59 | 17 |
+| v6 | Claude | ✅ | ✅ | +55 −4 | 10,730 | 0.9 | 326k | 8.0k | 0.38 | — |
+| | Claude + CLI | ✅ | ✅ | +54 −7 | 10,706 | 1.0 | 344k | 7.7k | 0.26 | 11 |
+| | GPT | ✅ | ✅ | +54 −11 | 10,735 | 1.3 | 399k | 6.2k | 0.24 | — |
+| | GPT + CLI | ✅ | ✅ | +52 −8 | 10,701 | 1.9 | 747k | 8.4k | 0.34 | 13 |
+| | Gemini | ✅ | ✅ | +67 −10 | 10,802 | 1.9 | 964k | 17.9k | 0.33 | — |
+| | Gemini + CLI | ✅ | ✅ | +58 −9 | 10,768 | 2.0 | 558k | 20.0k | 0.29 | 14 |
 
 For v6, LOC is the lines the change added and removed against `base.kumiki`.
-A `kumiki` call is a command the agent issued, `guide` included; Claude's
-count includes commands its allow-list refused because they chained another
-command before `npx kumiki`.
+Tokens in counts every request's whole input, which is the conversation so far,
+so most of it is read from the vendor's cache at a tenth of the price or less.
+USD is that vendor's list price for all of it. A `kumiki` call is a command the
+agent issued, the ones that print a skill or a spec document included.
 
 ### Reading the tables
 
-- **Feature-heavy apps pass every criterion from the spec alone.** v3, v4 and
-  the v6 change pass every criterion on the spec track for all three vendors.
-  The contract names the ids and labels; the spec teaches the rest. The
-  criteria cover the contract's main behaviours, not all of it (see below).
-- **Effects are where the spec alone falls short.** On v5 the spec track loses
-  3, 14 and 5 criteria. With the CLI, Codex and Gemini reach 14/14; Claude
-  keeps its three failures.
-  - All three vendors read the second bind of an effect result as what the spec
-    then called it, the request key, where the runtime passes the effect's input.
-    Claude and Gemini read `updateNote.err($error, $id)` as the note's id; the
-    input is the whole `Note`, so a failed save never shows as failed, which
-    fails 08, 09 and 14. The checker gave the bind no type then, so `check` and
-    `smoke` were both clean.
-  - Gemini also reads `createNote.ok($created, $tempId)` as the temporary id.
-    The input is the new note's record, so the optimistic note is never
-    swapped for the saved one (05, 06), and a later edit sends a `PUT` under
-    the temporary id, which `smoke` reports. Claude's program keeps its
-    temporary ids in a queue instead of reading them from the bind.
-  - Codex's spec-track program reads the binds the same way
-    (`createNote.ok($created, $temp)`, `updateNote.ok($saved, $id)`), but
-    never runs: it routes no `/404`, which the spec then required of every app
-    (E0001). The v5 task spec has no routes, and the rule is the kind a
-    compiler run catches at once.
-- **The CLI helps the agents that run the app.** Claude reads a guide and runs
-  `check` once, which a wrong bind passed then. Codex and Gemini write their own
-  scenarios and run them, up to 21 times on v5, and their v5 programs read the
-  note's id out of the bind (`$request.id`, `$req.id`).
-- **On the large tasks the tools shorten programs.** On v3 and v4 every
-  toolchain program is shorter than the same vendor's spec-track one, and
-  Codex's programs are the shortest: two-fifths of Gemini's lines or less, and
-  a little over half its tokens.
+- **Every program does what its criteria check.** All three models meet every
+  criterion on both tracks, v5's effects included, where the last take's
+  spec-track programs met 11, 0 and 9 of 14. The criteria no longer tell these
+  models apart.
+- **Each v5 program reads the second bind of an effect result as the input.**
+  Reading it as the request key is what failed most of v5's criteria in the last
+  take. Since then the spec names it the input and `check` types it. The models
+  are new too, so this take does not say how much of the gain is the spec's.
+- **The CLI makes two of the three models cheaper.** Without it an agent reads
+  most of the spec; with it Claude and Gemini read the author skill and the
+  parts of the spec it points to, and spend less on every task. GPT spends more
+  on every task: it runs `check`, `smoke` and its own scenarios up to 32 times a
+  session.
 - **A change to a 990-line program stays small.** The six v6 runs take
-  49–68 added lines and 4–11 removed, and none breaks one of the 23 criteria it
+  52–67 added lines and 4–11 removed, and none breaks one of the 23 criteria it
   had to keep.
-
-## Gaps this take surfaced
-
-Each is filed against the spec or the tools, not the vendors:
-
-- **The second bind of an effect result is the input, not the request key the
-  spec named.** It cost Claude three v5 criteria on both tracks and Gemini
-  five on the spec track, and Codex's spec-track program has it too, silently:
-  the bind had no type, so nothing checked what it is used as. The spec now
-  names it the input and `check` types it from `in=`, so each of the four
-  programs, which this take scored as clean or as E0001 alone, is E0201 where
-  it reads the bind as a key.
-- **`retry=exponential(N, …)` counts attempts; the spec read as counting
-  retries.** v5's task spec says "at most three attempts in all" to stay clear
-  of it. The spec now says attempts.
-- **A scenario's `state: {x: {}}` matches any map.** The acceptance criteria
-  assert the DOM instead.
 
 ## What the criteria do not score
 
@@ -212,16 +164,14 @@ earlier takes, are in this file's git history.
 
 - **One run per cell.** Model output is non-deterministic, so a single score is
   a sample, not a rate.
-- **v1 and v2** keep their earlier spec-track outputs and prompts
-  (`codex-prompt.txt`, `gemini-prompt.txt`). Their criteria were written after
-  the outputs, against the names all three share (the first `input` as the
-  draft, the `Todo (0)` count), so the outputs meet them by construction: 5/5
-  and 9/9 show the criteria run, not that the outputs are right. From v3 on,
-  the criteria come from the task's contract, and `run.mjs` writes the prompt.
-- **Running it**: `pnpm --filter @kumikijs/benchmarks learning-cost <task>
-  <vendor> <spec|toolchain>` runs one cell; the toolchain track installs the CLI
-  from the tarballs in `$KUMIKI_TARBALLS`. `eval <files>` prints the rows of
-  `results/eval.json` (redirect it there and run `pnpm format`), and
-  `acceptance [tasks]` writes `results/acceptance.json`.
+- **v1 and v2** were run on the spec track only, by older models of each vendor,
+  and keep those outputs and prompts (`codex-prompt.txt`, `gemini-prompt.txt`).
+  Their criteria were written after the outputs, against the names all three
+  share (the first `input` as the draft, the `Todo (0)` count), so the outputs
+  meet them by construction: 5/5 and 9/9 show the criteria run, not that the
+  outputs are right, and running the tasks again would not score a newer model
+  fairly. From v3 on, the criteria come from the task's contract, and `run.mjs`
+  writes the prompt.
+- **Running it**: the commands are in `packages/benchmarks/README.md`.
 - `packages/tests/src/benchmark-corpus.test.ts` re-checks every output against
-  the current compiler and pins the one that fails, Codex's spec-track v5.
+  the current compiler and pins the ones it warns about.
