@@ -13,6 +13,7 @@ import {
   type TypeExpr,
   type UiEventKind,
 } from "../ast.ts";
+import { handedOver, namingTrigger } from "../handed-over.ts";
 import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
 import { memberArity } from "../stdlib-members.ts";
 import { refType } from "../stdlib-types.ts";
@@ -35,7 +36,7 @@ import {
   type StatementScope,
   type SymbolTable,
 } from "./context.ts";
-import { effectBindTypes, isEffect } from "./effect.ts";
+import { handedOverTypes, isEffect } from "./effect.ts";
 import { uiPayload } from "./event-payload.ts";
 import {
   checkCondition,
@@ -74,20 +75,20 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
     nestedScopes: nestedScopes(r.do),
     endedInBody: new Set(),
   };
-  if (r.on.kind === "EffectEvent") {
+  const handed = handedOver(r.on);
+  if (handed) {
+    ctx.namingTrigger = namingTrigger(handed);
     const boundAt = new Map<string, number>();
-    const trigger = r.on;
-    const types = effectBindTypes(trigger, sym);
-    trigger.binds.forEach((b, i) => {
+    const types = handedOverTypes(r.on, sym);
+    handed.binds.forEach((b, i) => {
       if (b.name === "_") return;
       // A bind refused here is untyped, so a read of it is not a second report.
       let type = types[i] ?? null;
       if (isCapitalised(b.name)) {
         type = null;
         if (!boundAt.has(b.name)) {
-          const head = `${trigger.effect}.${trigger.outcome}`;
-          const names = trigger.binds.map((bind) => bind.name);
-          errors.push(capitalisedBindError(b.name, head, names, b.pos));
+          const names = handed.binds.map((bind) => bind.name);
+          errors.push(capitalisedBindError(b.name, handed.head, names, b.pos));
         }
         boundAt.set(b.name, i + 1);
       } else if (RESERVED_BIND_NAMES.has(b.name)) {
@@ -97,7 +98,7 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
           kind: "reserved-bind-name",
           message:
             `"${b.name}" is a positional binding the compiler declares in every reducer ` +
-            `body, so an effect-event bind cannot also take the name — the two declarations ` +
+            `body, so a bind of the trigger cannot also take the name — the two declarations ` +
             `collide and the module does not load. Rename the bind`,
           pos: b.pos,
         });
@@ -120,14 +121,14 @@ export function checkReducer(r: ReducerDef, sym: SymbolTable, errors: KumikiErro
       }
       bindLocal(ctx, b.name, type);
     });
-    if (!isEffect(r.on.effect, sym)) {
-      errors.push({
-        code: "E0104",
-        kind: "undef-effect",
-        message: `Reference to undefined effect "${r.on.effect}"`,
-        pos: r.on.effectPos,
-      });
-    }
+  }
+  if (r.on.kind === "EffectEvent" && !isEffect(r.on.effect, sym)) {
+    errors.push({
+      code: "E0104",
+      kind: "undef-effect",
+      message: `Reference to undefined effect "${r.on.effect}"`,
+      pos: r.on.effectPos,
+    });
   }
   const lifecycleTile = r.on.kind === "LifecycleEvent" ? r.on.tileTarget : undefined;
   if (lifecycleTile && !sym.tiles.has(lifecycleTile.name)) {

@@ -208,6 +208,7 @@ export const EMITTED_MODULE_BINDINGS: readonly string[] = [
   "routing",
   ...Object.keys(CORE_PARTS),
   "httpFetch",
+  "httpRenewal",
   "linkTarget",
   "installToast",
   "installConfirm",

@@ -93,7 +93,8 @@ export function startEffects(host: EffectHost): EffectRuns {
     };
     try {
       const reached = reducersReached(app, effect, outcome, value);
-      for (const r of reached) applyReducer(r, resultPayload(value, input), escaped);
+      const result = { effect, value, input };
+      for (const r of reached) applyReducer(r, resultPayload(r, result), escaped);
       if (outcome === "err" && reached.length === 0) reportUnhandledEffectError(effect, value);
     } finally {
       exitScope?.();
@@ -110,6 +111,16 @@ export function startEffects(host: EffectHost): EffectRuns {
     episode ? (targetId, released) => episode.recordEffectCancel(targetId, released) : undefined,
     episode ? (token, name) => episode.cancelPendingEffect(token, name) : undefined,
     host.onDiagnostic,
+    episode
+      ? (kind, run) => {
+          episode.beginTrigger({ kind });
+          try {
+            run();
+          } finally {
+            episode.endTrigger();
+          }
+        }
+      : undefined,
   );
 
   // No reducer body emits an `app.init` entry, nor what the server left for the page, so this reads
@@ -135,8 +146,10 @@ export function startEffects(host: EffectHost): EffectRuns {
     resume(deferred) {
       for (const emit of deferred) {
         const { effect } = emit;
-        const cap = own(app.effects, effect)?.cap ?? "";
-        if (STANDARD_EFFECTS.has(effect) || needsThePage(cap) || cap === "http.cancel") {
+        const eff = own(app.effects, effect);
+        const cap = eff?.cap ?? "";
+        const refused = eff?.httpError === true && app.http?.renewal !== undefined;
+        if (STANDARD_EFFECTS.has(effect) || needsThePage(cap) || cap === "http.cancel" || refused) {
           dispatchInitEntry(emit);
         } else {
           console.warn(
@@ -305,12 +318,13 @@ function makeEffectDispatcher(
   onCancel?: (targetId: string, released: boolean) => void,
   onPolicyCancel?: (token: string, effectName: string) => void,
   onDiagnostic?: (d: RuntimeDiagnostic) => void,
+  inEpisode: (trigger: string, run: () => void) => void = (_, run) => run(),
 ): Dispatcher {
   type Timer = ReturnType<typeof setTimeout>;
   type TimerEntry =
     | { kind: "debounce"; h: Timer; id: string; token: string; run: () => void }
     | { kind: "throttle"; h: Timer; id: string };
-  type QueueEntry = { id: string; token: string; run: () => Promise<void> };
+  type QueueEntry = { id: string; token: string; run: () => Promise<unknown> };
   type Queue = { tail: Promise<void>; pending: QueueEntry[] };
   type Run = {
     name: string;
@@ -399,16 +413,34 @@ function makeEffectDispatcher(
     }
   };
 
-  // What throws past a launch, outside the reducers its result runs, such as a host's episode
-  // logger recording the request, goes to `onThrow`: a promise nothing handles would drop it, and
-  // under `queue` the next entry would run as its rejection handler and discard it.
-  const launch = async (
+  const renewals = app.http?.renewal?.start((effect, status) => {
+    const eff = own(app.effects, effect);
+    if (!eff) return;
+    const id = emitId(eff, { effect, args: [] });
+    inEpisode(`app.http-${status}`, () => void launch(eff, undefined, id));
+  });
+
+  const launch = (
     eff: EffectSpec,
     input: unknown,
     id: string,
     start?: Start,
-  ): Promise<void> => {
-    if (disposed) return;
+  ): Promise<EffectResult["kind"] | undefined> => {
+    const outcome = run(eff, input, id, start);
+    renewals?.follow(eff.name, outcome);
+    return outcome;
+  };
+
+  // What throws past a launch, outside the reducers its result runs, such as a host's episode
+  // logger recording the request, goes to `onThrow`: a promise nothing handles would drop it, and
+  // under `queue` the next entry would run as its rejection handler and discard it.
+  const run = async (
+    eff: EffectSpec,
+    input: unknown,
+    id: string,
+    start?: Start,
+  ): Promise<EffectResult["kind"] | undefined> => {
+    if (disposed) return undefined;
     const presetToken = start?.token;
     let token = presetToken;
     try {
@@ -419,10 +451,10 @@ function makeEffectDispatcher(
         } finally {
           if (presetToken) onPolicyCancel?.(presetToken, eff.name);
         }
-        return;
+        return undefined;
       }
       token = presetToken ?? claim(eff, input, start?.unspend);
-      if (token === undefined) return;
+      if (token === undefined) return undefined;
       const ctl = new AbortController();
       const run: Run = {
         name: eff.name,
@@ -435,11 +467,13 @@ function makeEffectDispatcher(
       state.inflight.set(id, ctl);
       state.runs.add(run);
       // An invoke that throws, or resolves to no result, is already this request's err here.
-      const result = await runEffect(eff, input, caps, ctl.signal, (waiting) => {
+      const onWait = (waiting: boolean): void => {
         run.betweenAttempts = waiting;
         // An app that stopped let this attempt finish, and makes no further one.
         if (waiting && disposed) ctl.abort();
-      });
+      };
+      const send = () => runEffect(eff, input, caps, ctl.signal, onWait);
+      const result = await (renewals?.through(eff, send, ctl.signal, onWait) ?? send());
       const { kind: outcome, value } = result;
       if (result.kind === "err" && result.noProvider) {
         onDiagnostic?.({ kind: "capability-without-provider", effect: eff.name, cap: eff.cap });
@@ -452,10 +486,12 @@ function makeEffectDispatcher(
       }
       // Outside runEffect's catch: this is the request's one result, and what its delivery
       // throws is the app's to report, not a second result.
-      if (!state.runs.delete(run)) return;
+      if (!state.runs.delete(run)) return undefined;
       onResult(eff.name, outcome, value, input, token);
+      return outcome;
     } catch (e) {
       onThrow(eff.name, e, token);
+      return undefined;
     }
   };
 
@@ -478,7 +514,7 @@ function makeEffectDispatcher(
   const supersede = (
     isOlder: (run: Run) => boolean,
     by: string,
-    launchNewer: () => Promise<void>,
+    launchNewer: () => Promise<unknown>,
   ): void => {
     const older = [...state.runs].filter(
       (run) => isOlder(run) && state.inflight.get(run.id) === run.ctl,
@@ -656,7 +692,7 @@ function makeEffectDispatcher(
       if (policy.kind === "queue") {
         const token = claim(eff, input);
         if (token === undefined) return;
-        const run = (): Promise<void> => launch(eff, input, id, { token });
+        const run = (): Promise<unknown> => launch(eff, input, id, { token });
         if (stopping) {
           void run();
           return;
@@ -793,12 +829,20 @@ export function reducersReached<R extends Pick<ReducerSpec, "name" | "event">>(
 }
 
 /**
- * What a result hands each reducer it reaches: `$1`, what the effect answered, and `$2`, the input
- * it was emitted with, which is `()` for an emit that passes nothing.
+ * What a result hands `r`, which it reaches: `$1`, what the effect answered, and `$2`, the input it
+ * was emitted with, which is `()` for an emit that passes nothing. The effects whose failures reach
+ * a reducer on a status take inputs of any type, so to that reducer `$2` is the effect's name.
  */
-export function resultPayload(value: unknown, input: unknown): { $1: unknown; $2: unknown } {
-  return { $1: value, $2: input ?? null };
+export function resultPayload(
+  r: Pick<ReducerSpec, "event">,
+  { effect, value, input }: { effect: string; value: unknown; input: unknown },
+): { $1: unknown; $2: unknown } {
+  const onStatus = r.event.kind === "lifecycle" && STATUS_EVENT.test(r.event.name);
+  return { $1: value, $2: onStatus ? effect : (input ?? null) };
 }
+
+/** The lifecycle events a failed result raises for its status. */
+export const STATUS_EVENT: RegExp = /^app\.http-/;
 
 export function abortedHttpError(): HttpError {
   return { status: 0, message: "aborted", body: NONE };
@@ -828,6 +872,7 @@ export async function runEffect(
   signal: AbortSignal,
   onWait?: (waiting: boolean) => void,
 ): Promise<EffectResult> {
+  if (signal.aborted) return { kind: "err", value: abortedErr(eff) };
   const cancelled = new Promise<undefined>((resolve) => {
     signal.addEventListener("abort", () => resolve(undefined), { once: true });
   });

@@ -1,5 +1,5 @@
 import { assignable, typeToString, unaliasType } from "../assignable.ts";
-import type { EffectDef, Expr, TypeExpr } from "../ast.ts";
+import type { EffectDef, EventPattern, Expr, TypeExpr } from "../ast.ts";
 import {
   BUILTIN_EFFECTS,
   declaresNoInput,
@@ -10,7 +10,8 @@ import {
   REDUCER_REF,
   sendsHttpRequest,
 } from "../capabilities.ts";
-import { primType } from "../stdlib-types.ts";
+import { isStatusEvent } from "../handed-over.ts";
+import { primType, refType } from "../stdlib-types.ts";
 import { type UnkeyedPart, unkeyedPart } from "../unkeyed-part.ts";
 import { checkAnswerType } from "./answer-type.ts";
 import { type Ctx, type KumikiError, pureScope, type SymbolTable } from "./context.ts";
@@ -78,6 +79,12 @@ export function effectBindTypes(
 ): [answer: TypeExpr | null, input: TypeExpr | null] {
   const input = sym.effects.get(effect)?.inType ?? builtinInputRead(effect);
   return [effectPayloadType(effect, outcome, sym), input];
+}
+
+/** The type of each value `on` hands over by position, in order. */
+export function handedOverTypes(on: EventPattern, sym: SymbolTable): (TypeExpr | null)[] {
+  if (on.kind === "EffectEvent") return effectBindTypes(on, sym);
+  return isStatusEvent(on) ? [refType("HttpError"), primType("Text")] : [];
 }
 
 /** The type a stand-in for an effect's outcome is held to; `null` for one the checker leaves open. */

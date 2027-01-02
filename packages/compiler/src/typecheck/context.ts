@@ -302,6 +302,8 @@ export type Ctx = {
    * `let … in` can be written around reads in two of them.
    */
   rootsShareNoExpression?: true;
+  /** The trigger of the reducer this is the body of, with a name for each value it hands over. */
+  namingTrigger?: string;
   /** The effect whose own expressions are checked, when it declares `in=Unit` and so binds no `$1`. */
   noInputEffect?: string;
   /** The fragment this scope is the body of, when it is handed one value and binds no `$2`. */

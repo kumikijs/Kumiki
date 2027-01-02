@@ -340,3 +340,9 @@ function withinOneEdit(a: string, b: string): boolean {
   }
   return edits + (a.length - i) + (b.length - j) <= 1;
 }
+
+/** How to name a value a trigger hands over, where a body reads it by its position. */
+export function positionHint(name: string, { namingTrigger }: Ctx): string {
+  if (namingTrigger === undefined || !/^\$\d+$/.test(name)) return "";
+  return `. Name what the trigger hands over: ${namingTrigger}`;
+}

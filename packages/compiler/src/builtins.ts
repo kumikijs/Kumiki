@@ -215,6 +215,7 @@ export const RUNTIME_MODULE_IMPORTS: Readonly<Record<string, readonly string[]>>
   "effects-storage": ["effects-decode"],
   "effects-indexed": ["effects-decode"],
   "effects-http": ["effects", "effects-decode", "url-template"],
+  "http-renewal": ["effects"],
   "effects-confirm": ["surfaces"],
   "tiles-overlay": ["surfaces"],
   "tiles-text-link": ["router"],

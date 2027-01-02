@@ -9,6 +9,7 @@ import {
   tileModule,
   withImportedModules,
 } from "../builtins.ts";
+import { isStatusEvent } from "../handed-over.ts";
 import { emittedEffects } from "../typecheck/expr-walk.ts";
 import {
   type GenCtx,
@@ -17,6 +18,7 @@ import {
   tilePatcherVar,
   tileVar,
 } from "./context.ts";
+import { renewingHandlers } from "./emit-app.ts";
 import { type StorageHandler, storageHandlerOf } from "./emit-effect.ts";
 import { slotGate } from "./emit-slot.ts";
 
@@ -37,6 +39,7 @@ export type RuntimeUsage = {
   /** The handlers of the browser's clipboard and position referenced by generated invokes. */
   device: DeviceHandler[];
   http: boolean;
+  httpRenewal: boolean;
   toast: boolean;
   confirm: boolean;
   testkit: boolean;
@@ -67,7 +70,7 @@ export const TILE_FAMILY_ORDER: TileFamily[] = [
 /** Whether the page raises `on`: an `app.*` event that is neither the mount's nor an error's. */
 function isPageEvent(on: ReducerDef["on"]): boolean {
   if (on.kind !== "LifecycleEvent" || !on.name.startsWith("app.")) return false;
-  return on.name !== "app.start" && on.name !== "app.error";
+  return on.name !== "app.start" && on.name !== "app.error" && !isStatusEvent(on);
 }
 
 function emittedNames(app: AppDef, reducers: ReducerDef[]): Set<string> {
@@ -137,6 +140,7 @@ export function analyzeRuntimeUsage(
   if (effects.some((e) => e.cap === "clipboard.write")) device.push("clipboardWrite");
   if (effects.some((e) => e.cap === "geo.read")) device.push("geoRead");
   const http = effects.some((e) => e.cap.startsWith("http."));
+  const httpRenewal = http && renewingHandlers(app.http, gen).length > 0;
   const toast = app.caps.includes("notification.show") || emits.has("toast");
   const confirm = emits.has("confirm");
   const { testkit, router, hostMounts } = given;
@@ -183,6 +187,7 @@ export function analyzeRuntimeUsage(
     ...(indexed.length > 0 ? ["effects-indexed"] : []),
     ...(device.length > 0 ? ["effects-device"] : []),
     ...(http ? ["effects-http"] : []),
+    ...(httpRenewal ? ["http-renewal"] : []),
     ...(toast ? ["effects-toast"] : []),
     ...(confirm ? ["effects-confirm"] : []),
     ...families.map((f) => `tiles-${f}`),
@@ -198,6 +203,7 @@ export function analyzeRuntimeUsage(
     indexed,
     device,
     http,
+    httpRenewal,
     toast,
     confirm,
     testkit,
@@ -243,6 +249,7 @@ function namedImports(usage: RuntimeUsage): NamedImport[] {
     ["effects-indexed", usage.indexed],
     ["effects-device", usage.device],
     ["effects-http", usage.http ? ["httpFetch"] : []],
+    ["http-renewal", usage.httpRenewal ? ["httpRenewal"] : []],
     ["effects-toast", usage.toast ? ["installToast"] : []],
     ["effects-confirm", usage.confirm ? ["installConfirm"] : []],
     ...usage.families.map(
@@ -287,6 +294,7 @@ export function emitImportHeader(usage: RuntimeUsage, opts: RuntimeImports): str
       ...usage.indexed,
       ...usage.device,
       ...(usage.http ? ["httpFetch"] : []),
+      ...(usage.httpRenewal ? ["httpRenewal"] : []),
       ...(usage.linkTarget ? ["linkTarget"] : []),
     ];
     return [

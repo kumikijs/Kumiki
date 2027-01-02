@@ -310,9 +310,9 @@ describe("the SSR pass delivers an effect's result as a mount does", () => {
       { message: 'Error: effect "load" (http.get) resolved to undefined, not {kind, value}' },
     ],
     [
-      "hands the app.http 5xx reducer the emit's input as $2",
+      "hands the app.http 5xx reducer the effect's name as $2",
       { answers: [unavailable], on: "5xx", bind: "$2" },
-      "draft",
+      "load",
     ],
   ])("%s", async (_what, d, got) => {
     const { snapshot } = await renderToString(deliveryApp(d));

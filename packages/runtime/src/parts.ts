@@ -27,6 +27,7 @@ export {
 } from "./effects-storage.ts";
 export { installToast } from "./effects-toast.ts";
 export { startFields } from "./fields.ts";
+export { httpRenewal } from "./http-renewal.ts";
 export { keepFocus } from "./keep-focus.ts";
 export { takesKey } from "./keys.ts";
 export { motion } from "./motion.ts";

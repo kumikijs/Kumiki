@@ -307,17 +307,17 @@ function deferToThePage(
   };
   const kept: EmitSpec[] = [];
   for (const emit of emits) {
-    const { effect, args, id } = emit;
-    if (!waits(emit)) {
-      kept.push(emit);
-      continue;
-    }
-    if (id !== undefined) left.ids.add(id);
-    // Under `latest` and `latest-per-key` the page has the id from the policy.
-    const byPolicy = own(app.effects, effect)?.policy?.kind.startsWith("latest");
-    left.emits.push({ effect, args, ...(id === undefined || byPolicy ? {} : { id }) });
+    if (waits(emit)) leaveToThePage(app, emit, left);
+    else kept.push(emit);
   }
   return kept;
+}
+
+function leaveToThePage(app: AppShape, { effect, args, id }: EmitSpec, left: LeftToThePage): void {
+  if (id !== undefined) left.ids.add(id);
+  // Under `latest` and `latest-per-key` the page has the id from the policy.
+  const byPolicy = own(app.effects, effect)?.policy?.kind.startsWith("latest");
+  left.emits.push({ effect, args, ...(id === undefined || byPolicy ? {} : { id }) });
 }
 
 async function dispatchEmit(
@@ -348,13 +348,19 @@ async function dispatchEmit(
   const token = logger.recordEffectStart(emit.effect, input);
   // Never aborted: a render waits for each of its effects.
   const result = await runEffect(effect, input, caps, new AbortController().signal);
+  if (result.kind === "err" && app.http?.renewal?.needed(effect, result.value)) {
+    // What renews a sign-in is the page's: the server's answer to it would not reach the browser.
+    leaveToThePage(app, emit, left);
+    logger.cancelPendingEffect(token, emit.effect);
+    return;
+  }
   const exitScope = logger.recordEffectEnd(token, emit.effect, result.kind, result.value);
-  const payload = resultPayload(result.value, input);
   try {
     const dirty: string[] = [];
     const followUps: EmitSpec[] = [];
     const reached = reducersReached(app, emit.effect, result.kind, result.value);
     for (const r of reached) {
+      const payload = resultPayload(r, { effect: emit.effect, value: result.value, input });
       followUps.push(...applyReducerOnSsr(r, live, app.slots, payload, logger, dirty));
     }
     // A reducer that panics or is refused still took the result, as a mount counts it.

@@ -69,6 +69,7 @@ export default defineConfig([
       "effects-indexed": "src/effects-indexed.ts",
       "effects-device": "src/effects-device.ts",
       "effects-http": "src/effects-http.ts",
+      "http-renewal": "src/http-renewal.ts",
       "effects-toast": "src/effects-toast.ts",
       "effects-confirm": "src/effects-confirm.ts",
       "tiles-layout": "src/tiles-layout.ts",

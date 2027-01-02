@@ -1,6 +1,8 @@
 import type { EventPattern, Program, ReducerDef } from "../ast.ts";
+import { handedOver, namingTrigger } from "../handed-over.ts";
 import type { DefIndex } from "../references.ts";
 import { referencesIn } from "../references.ts";
+import { statusHandlersOf } from "../status-handlers.ts";
 import type { SymbolTable, UnfilledBind } from "./context.ts";
 import { triggerText } from "./test-event-trigger.ts";
 import { collectHandlerReducers } from "./tile-collect.ts";
@@ -38,8 +40,8 @@ export function reducerCallers(program: Program, index: DefIndex): ReducerCaller
     if (def.kind === "TileDef") collectHandlerReducers(def.body, handler);
     if (def.kind !== "ReducerDef" && def.kind !== "AppDef") continue;
     // The handlers of `app.http` are held to the call they get where the app names them.
-    const http = def.kind === "AppDef" ? def.http : undefined;
-    const elsewhere = new Set([http?.on401?.name, http?.on403?.name, http?.on5xx?.name]);
+    const handlers = statusHandlersOf(def.kind === "AppDef" ? def.http : undefined);
+    const elsewhere = new Set(handlers.map(({ named }) => named.name));
     for (const { layer, name } of referencesIn(def, index)) {
       if (layer === "reducer" && !elsewhere.has(name)) confirm.add(name);
     }
@@ -97,10 +99,10 @@ const CARRIED = {
 } as const;
 
 function ownTriggerMessage(name: "$el" | "$event", on: EventPattern): string {
-  const remedy =
-    on.kind === "EffectEvent"
-      ? `Name what the effect hands over in the trigger: on=${on.effect}.${on.outcome}(${on.outcome === "ok" ? "$value" : "$error"}, $input)`
-      : "Read a slot instead";
+  const handed = handedOver(on);
+  const remedy = handed
+    ? `Name what it hands over in the trigger: ${namingTrigger(handed)}`
+    : "Read a slot instead";
   return (
     `"${name}" is ${CARRIED[name]}, and \`${triggerText(on)}\` carries none, ` +
     `so every field off it reads undefined. ${remedy}`

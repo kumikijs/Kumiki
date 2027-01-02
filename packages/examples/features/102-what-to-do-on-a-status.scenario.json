@@ -1,0 +1,133 @@
+{
+  "effects": {
+    "load-profile": [
+      {
+        "outcome": "err",
+        "value": {
+          "status": 401,
+          "message": "Unauthorized",
+          "body": {
+            "_tag": "None"
+          }
+        }
+      },
+      {
+        "outcome": "ok",
+        "value": {
+          "name": "Ada"
+        }
+      },
+      {
+        "outcome": "err",
+        "value": {
+          "status": 401,
+          "message": "Unauthorized",
+          "body": {
+            "_tag": "None"
+          }
+        }
+      },
+      {
+        "outcome": "err",
+        "value": {
+          "status": 503,
+          "message": "Service Unavailable",
+          "body": {
+            "_tag": "None"
+          }
+        }
+      }
+    ],
+    "load-orders": [
+      {
+        "outcome": "err",
+        "value": {
+          "status": 401,
+          "message": "Unauthorized",
+          "body": {
+            "_tag": "None"
+          }
+        }
+      },
+      {
+        "outcome": "ok",
+        "value": ["tea", "cups"]
+      },
+      {
+        "outcome": "err",
+        "value": {
+          "status": 401,
+          "message": "Unauthorized",
+          "body": {
+            "_tag": "None"
+          }
+        }
+      },
+      {
+        "outcome": "ok",
+        "value": ["tea"]
+      }
+    ],
+    "renew": [
+      {
+        "outcome": "ok",
+        "value": "t-2"
+      },
+      {
+        "outcome": "err",
+        "value": {
+          "status": 403,
+          "message": "Forbidden",
+          "body": {
+            "_tag": "None"
+          }
+        }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "label": "both requests are refused, one run of renew answers, and both are sent again",
+      "do": {
+        "click": "#open"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "profile": "Ada",
+          "orders": ["tea", "cups"],
+          "notice": ""
+        },
+        "domIncludes": ["Name: Ada", "Orders: tea, cups"]
+      }
+    },
+    {
+      "label": "where renew fails, each request ends in its .err with the status it was refused with",
+      "do": {
+        "click": "#open"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "profile": "no profile (401)",
+          "orders": []
+        },
+        "domIncludes": ["Please sign in again."]
+      }
+    },
+    {
+      "label": "a 503 goes to .err, and to the reducer of on-5xx with the name of the effect",
+      "do": {
+        "click": "#open"
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "profile": "no profile (503)",
+          "orders": ["tea"]
+        },
+        "domIncludes": ["load-profile failed: Service Unavailable"]
+      }
+    }
+  ]
+}

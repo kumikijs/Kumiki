@@ -133,6 +133,7 @@
 | [78-http-error-body](./78-http-error-body.kumiki) | 失敗したリクエストの内容 |
 | [79-json-an-api-writes](./79-json-an-api-writes.kumiki) | API とやり取りする JSON |
 | [80-http-config-from-slots](./80-http-config-from-slots.kumiki) | 全リクエストに共通の設定 `app.http` |
+| [102-what-to-do-on-a-status](./102-what-to-do-on-a-status.kumiki) | 拒否されたときのトークンの更新と、サーバーエラーの共通の処理 |
 | [81-effect-cancel](./81-effect-cancel.kumiki) | リクエストの取り消し |
 | [82-debounced-search](./82-debounced-search.kumiki) | 入力が止まるのを待つ検索 |
 | [83-effect-policy-queue](./83-effect-policy-queue.kumiki) | `policy=queue` |

@@ -777,6 +777,29 @@ export type ThemeValue = string | number | { [k: string]: ThemeValue };
 
 export type Theme = { [k: string]: ThemeValue };
 
+/** The statuses that may name an effect which gets the app let in again. */
+export type RenewableStatus = 401 | 403;
+
+/** How `app.http` has the requests a server refused sent again. */
+export type HttpRenewal = {
+  /** Whether a failure of `eff` with `value` is one that is sent again. */
+  needed(eff: Pick<EffectSpec, "name" | "httpError">, value: unknown): boolean;
+  /** For one mounted app, where `run` launches the effect a status names. */
+  start(run: (effect: string, status: RenewableStatus) => void): Renewals;
+};
+
+export type Renewals = {
+  /** Told of each run of any effect: `outcome` is `undefined` for one that delivers no result. */
+  follow(effect: string, outcome: Promise<EffectResult["kind"] | undefined>): void;
+  /** What `send` answers, after it was called again where its failure was made good. */
+  through(
+    eff: EffectSpec,
+    send: () => Promise<EffectResult>,
+    signal: AbortSignal,
+    onWait: (waiting: boolean) => void,
+  ): Promise<EffectResult>;
+};
+
 export type AppShape = {
   slots: Record<string, SlotMeta>;
   caps: string[];
@@ -792,6 +815,8 @@ export type AppShape = {
     on401?: string;
     on403?: string;
     on5xx?: string;
+    /** Set where a status names an effect to run before the request is sent again. */
+    renewal?: HttpRenewal;
     timeout?: number;
     credentials?: RequestCredentials;
   };

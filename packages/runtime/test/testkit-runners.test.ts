@@ -788,8 +788,8 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
     };
 
     it.each<[string, Parameters<typeof statusApp>[0], number, string[]]>([
-      ["runs the reducer `on-401` names on a 401", {}, 401, ["signedOut:401:u1"]],
-      ["runs the reducer `on-403` names on a 403", {}, 403, ["forbidden:403:u1"]],
+      ["runs the reducer `on-401` names on a 401", {}, 401, ["signedOut:401:fetchMe"]],
+      ["runs the reducer `on-403` names on a 403", {}, 403, ["forbidden:403:fetchMe"]],
       [
         "runs the reducer `on-5xx` names on a 503, though it is declared on another effect's .err",
         {},
@@ -800,7 +800,7 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
         "runs it after the effect's own .err reducer, with the same binds",
         { errReducer: true },
         401,
-        ["meFailed:401:u1", "signedOut:401:u1"],
+        ["meFailed:401:u1", "signedOut:401:fetchMe"],
       ],
       [
         "runs it once when it is the effect's own .err reducer",
@@ -818,13 +818,13 @@ describe("runReducerTestFlow (reducer-test effect mocks)", () => {
       [
         "leaving one no mock answers residual",
         {},
-        ["signedOut:401:u1"],
+        ["signedOut:401:fetchMe"],
         [{ effect: "clearCache", args: [] }],
       ],
       [
         "delivering one a mock answers to its reducers",
         { clearCache: { outcome: "ok", value: { status: 204 } } },
-        ["signedOut:401:u1", "cacheCleared:204:null"],
+        ["signedOut:401:fetchMe", "cacheCleared:204:null"],
         [],
       ],
     ])("goes on with the handler's emits, %s", (_, others, log, residual) => {

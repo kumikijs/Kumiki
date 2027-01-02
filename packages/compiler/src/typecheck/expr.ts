@@ -57,6 +57,7 @@ import {
   checkCallee,
   endedScopeHint,
   laterScopeHint,
+  positionHint,
   reportRunReducerPosition,
 } from "./callee.ts";
 import {
@@ -401,7 +402,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       errors.push({
         code: "E0103",
         kind: "undef-ref",
-        message: `Reference to undefined name "${e.name}"${arithmeticHint(e.name, sym, ctx)}${didYouMean(meant)}`,
+        message: `Reference to undefined name "${e.name}"${arithmeticHint(e.name, sym, ctx)}${positionHint(e.name, ctx)}${didYouMean(meant)}`,
         pos: e.pos,
         ...(meant.names.length > 0 ? { didYouMean: meant.names } : {}),
         ...boundNames(ctx),

@@ -1,6 +1,7 @@
 import { isKeyChord, readKeyChord } from "@kumikijs/runtime/key-chord";
 import type { Expr, Lvalue, ReducerDef, Statement } from "../ast.ts";
 import { BUILTIN_EFFECTS } from "../capabilities.ts";
+import { handedOver } from "../handed-over.ts";
 import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
 import { eachStatement, walkStatements } from "../typecheck/expr-walk.ts";
 import {
@@ -32,8 +33,8 @@ function slotWriteJs(slot: string, valueJs: string, gen: GenCtx, own?: string): 
 
 export function genReducer(r: ReducerDef, gen: GenCtx): string {
   const locals = new Set<string>(RESERVED_BIND_NAMES.keys());
-  if (r.on.kind === "EffectEvent")
-    for (const b of r.on.binds) if (b.name !== "_") locals.add(b.name);
+  const binds = handedOver(r.on)?.binds ?? [];
+  for (const b of binds) if (b.name !== "_") locals.add(b.name);
   const ctx = makeEvalCtx(gen, locals, writtenSlots(r.do));
   const filled = slotsFilledInLoops(r.do);
   if (filled.size > 0) {
@@ -64,15 +65,11 @@ export function genReducer(r: ReducerDef, gen: GenCtx): string {
   stmtLines.push(`const _rejected = [];`);
   if (ctx.written.size > 0) stmtLines.push(`const _written = [];`);
   if (ctx.owners) stmtLines.push(`const ${OWN} = _s.owned();`);
-  // bind payload positional args. For effect events, $1, $2, etc. are payload props.
-  if (r.on.kind === "EffectEvent") {
-    for (let i = 0; i < r.on.binds.length; i++) {
-      const name = r.on.binds[i]!.name;
-      if (name === "_") continue;
-      const read = `_payload[${JSON.stringify(`$${i + 1}`)}]`;
-      const value = i === 1 ? wholeInputJs(r.on.effect, read) : read;
-      stmtLines.push(`const ${bindRef(ctx, name)} = ${value};`);
-    }
+  for (const [i, { name }] of binds.entries()) {
+    if (name === "_") continue;
+    const read = `_payload[${JSON.stringify(`$${i + 1}`)}]`;
+    const value = r.on.kind === "EffectEvent" && i === 1 ? wholeInputJs(r.on.effect, read) : read;
+    stmtLines.push(`const ${bindRef(ctx, name)} = ${value};`);
   }
   const read = reservedReads(r.do);
   for (const [name, seed] of RESERVED_BIND_NAMES) {

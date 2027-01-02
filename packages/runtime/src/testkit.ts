@@ -11,7 +11,7 @@ import {
   reportRejectedBatch,
   userPanicInfo,
 } from "./core.ts";
-import { reducersReached, resultPayload, standInValue } from "./effects.ts";
+import { reducersReached, resultPayload, STATUS_EVENT, standInValue } from "./effects.ts";
 import { isPositiveInt } from "./positive-int.ts";
 import type { EpisodeLogEntry, EpisodeMockPolicy } from "./testkit/episode-log.ts";
 import {
@@ -91,7 +91,7 @@ function failureWay(e: unknown): string {
 const ROUTE_ERROR = /^route\.error\((.*)\)$/;
 
 /** The `given.event` fields an effect's outcome is written as. */
-const RESULT_FIELDS = new Set(["value", "error", "key"]);
+const RESULT_FIELDS = new Set(["value", "error", "key", "effect"]);
 
 // The `$event` a test hands `r`. A panic reducer's trigger types it, so each field the test leaves
 // out holds a blank value of its type, a `route.error` reducer's `pattern` is the one it names, and
@@ -156,6 +156,9 @@ function testPayload(
   const el =
     r.event.kind === "ui" && r.event.ev === "key" ? { ...NOTHING_HELD, ...written } : written;
   const payload: Record<string, unknown> = { $el: el, $event: testEvent(r, el) };
+  if (r.event.kind === "lifecycle" && STATUS_EVENT.test(r.event.name)) {
+    Object.assign(payload, { $1: written.error, $2: written.effect });
+  }
   if (r.event.kind === "lifecycle" && ROUTE_EVENT.test(r.event.name)) payload.$route = live.route;
   return payload;
 }
@@ -396,7 +399,7 @@ export const _stdlibTest = {
       const { effect, outcome, value, input } = job;
       const handlers = reducersReached(app, effect, outcome, value);
       if (outcome === "err" && handlers.length === 0) ended.unhandledErr ??= effect;
-      for (const r of handlers) run(r, resultPayload(value, input));
+      for (const r of handlers) run(r, resultPayload(r, { effect, value, input }));
     }
     const { panic, unhandledErr, cut } = ended;
     // After the chain, as a test without mocks runs its reducer before its `expect`: a throw that is

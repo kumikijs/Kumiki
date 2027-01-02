@@ -2,6 +2,7 @@ import { VARIANT_TAG_FIELD } from "@kumikijs/runtime/variant-tag";
 import { typeToString, unaliasType } from "../assignable.ts";
 import {
   assertNever,
+  type EventPattern,
   type Expr,
   type Pos,
   type ReducerDef,
@@ -11,6 +12,7 @@ import {
 } from "../ast.ts";
 import { BUILTIN_TILES } from "../builtins.ts";
 import { forAllGenerator, noGeneratorMessage } from "../for-all-generator.ts";
+import { type HandedOver, handedOver, isStatusEvent } from "../handed-over.ts";
 import { listing } from "../listing.ts";
 import { FILE_FIELDS } from "../stdlib-types.ts";
 import {
@@ -48,7 +50,7 @@ import {
   type SymbolTable,
   wildcardText,
 } from "./context.ts";
-import { effectBindTypes, effectOutcomeType, isEffect } from "./effect.ts";
+import { effectOutcomeType, handedOverTypes, isEffect } from "./effect.ts";
 import { everyField, handsOver, type UiEvent, uiPayload } from "./event-payload.ts";
 import { checkEffectArgs, checkExpr } from "./expr.ts";
 import { walkExpr } from "./expr-walk.ts";
@@ -705,41 +707,46 @@ function reducersRunOn(t: TestDef, sym: SymbolTable): ReducerDef[] {
 }
 
 /**
- * A reducer an effect's outcome triggers. It is handed the result as `<effect>.ok($value, $input)`
- * / `.err($error, $input)` delivers it, which a test writes as the fields `value` or `error`, and
- * `key`. `types` holds the type of each of the trigger's binds, `null` for one with no declared
- * type.
+ * A reducer whose trigger is handed values by position: an effect's result, as
+ * `<effect>.ok($value, $input)`, or a failure, as `app.http-401($error, $effect)`. A test writes
+ * them as the fields {@link HandedOver} names. `types` holds the type of each, `null` for one with
+ * no declared type.
  */
-type OutcomeReader = {
+type OutcomeReader = HandedOver & {
   reducer: string;
-  on: ReducerDef["on"] & { kind: "EffectEvent" };
   types: readonly (TypeExpr | null)[];
+  /** The effect whose input the second one is. */
+  inputOf?: string;
 };
 
 function outcomeReadersOf(t: TestDef, sym: SymbolTable): OutcomeReader[] {
-  return reducersRunOn(t, sym).flatMap((r): OutcomeReader[] =>
-    r.on.kind === "EffectEvent"
-      ? [{ reducer: r.name, on: r.on, types: effectBindTypes(r.on, sym) }]
-      : [],
-  );
+  return reducersRunOn(t, sym).flatMap((r): OutcomeReader[] => {
+    const handed = readByPosition(r.on);
+    if (!handed) return [];
+    const inputOf = r.on.kind === "EffectEvent" ? { inputOf: r.on.effect } : {};
+    return [{ ...handed, reducer: r.name, types: handedOverTypes(r.on, sym), ...inputOf }];
+  });
+}
+
+/** What `on` hands over by position, but for a status event that names none of it. */
+function readByPosition(on: EventPattern): HandedOver | undefined {
+  const handed = handedOver(on);
+  return isStatusEvent(on) && handed?.binds.length === 0 ? undefined : handed;
 }
 
 /** Whether a test runs a reducer whose trigger is no effect's outcome and types no `$event`. */
 function runsUntypedReader(t: TestDef, sym: SymbolTable): boolean {
   return reducersRunOn(t, sym).some(
     (r) =>
-      r.on.kind !== "EffectEvent" && eventPayloadType(r.on) === null && uiPayload(r, sym) === null,
+      readByPosition(r.on) === undefined &&
+      eventPayloadType(r.on) === null &&
+      uiPayload(r, sym) === null,
   );
-}
-
-/** The `given.event` fields an outcome's positions are written as, in the order it binds them. */
-function resultFields(o: OutcomeReader): [string, string] {
-  return [o.on.outcome === "ok" ? "value" : "error", "key"];
 }
 
 /** Whether the trigger names the position. `_`, or no bind at all, leaves nothing to read. */
 function readsPosition(o: OutcomeReader, position: number): boolean {
-  const bind = o.on.binds[position];
+  const bind = o.binds[position];
   return bind !== undefined && bind.name !== "_";
 }
 
@@ -751,12 +758,12 @@ function reportUnwrittenResults(
   errors: KumikiError[],
 ): void {
   for (const o of outcomes) {
-    resultFields(o).forEach((field, i) => {
+    o.fields.forEach((field, i) => {
       if (!readsPosition(o, i) || written.includes(field)) return;
       errors.push({
         code: "E0214",
         kind: "missing-record-field",
-        message: `given.event is missing field "${field}", which reducer "${o.reducer}" binds as ${o.on.binds[i]?.name} on ${o.on.effect}.${o.on.outcome}`,
+        message: `given.event is missing field "${field}", which reducer "${o.reducer}" binds as ${o.binds[i]?.name} on ${o.head}`,
         pos,
       });
     });
@@ -811,12 +818,13 @@ function checkEventPayload(
     for (const type of declared) types.set(typeToString(type), { type });
     let named = records.some(({ fields }) => fields.some((d) => d.name === f.name));
     for (const o of outcomes) {
-      const position = resultFields(o).indexOf(f.name);
+      const position = o.fields.indexOf(f.name);
       if (position === -1) continue;
       named = true;
       const type = o.types[position];
       if (!type || !readsPosition(o, position)) continue;
-      const omittable = position === 1 ? effectInput(o.on.effect, sym)?.omittable : undefined;
+      const input = position === 1 && o.inputOf ? effectInput(o.inputOf, sym) : undefined;
+      const omittable = input?.omittable;
       const shown = typeToString(type);
       const other = types.get(shown);
       types.set(shown, {
@@ -974,17 +982,18 @@ function noResultFieldMessage(
 ): string {
   const [only] = outcomes;
   if (records.length === 0 && outcomes.length === 1 && only) {
-    const [result, key] = resultFields(only);
+    const [result, second] = only.fields;
+    const meaning =
+      second === "key" ? "the input the effect was emitted with" : "the name of the effect";
     return (
-      `Reducer "${only.reducer}" runs on ${only.on.effect}.${only.on.outcome}, which hands it no ` +
-      `field "${name}": a test's given.event writes the result as "${result}" and the input the ` +
-      `effect was emitted with as "${key}"`
+      `Reducer "${only.reducer}" runs on ${only.head}, which hands it no field "${name}": a test's ` +
+      `given.event writes the result as "${result}" and ${meaning} as "${second}"`
     );
   }
   const fields = [
     ...new Set([
       ...records.flatMap((r) => r.fields.map((d) => d.name)),
-      ...outcomes.flatMap(resultFields),
+      ...outcomes.flatMap((o) => o.fields),
     ]),
   ].map((f) => `"${f}"`);
   const reducers = [...records.map((r) => r.read.reducer), ...outcomes.map((o) => o.reducer)];

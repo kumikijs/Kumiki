@@ -73,6 +73,7 @@ describe("the runtime's dist/modules", () => {
       "effects-indexed",
       "effects-device",
       "effects-http",
+      "http-renewal",
       "effects-toast",
       "effects-confirm",
       ...(Object.keys(RUNTIME_FAMILIES) as TileFamily[])

@@ -1,6 +1,7 @@
 import { unaliasType } from "../assignable.ts";
 import type { EffectDef, Expr, Pattern, ReducerDef, Statement, TypeExpr } from "../ast.ts";
 import { declaresNoInput, failsWithHttpError, onlyPageAnswers } from "../capabilities.ts";
+import { statusHandlersOf } from "../status-handlers.ts";
 import { fragmentArgument } from "../stdlib-members.ts";
 import type { KumikiError, SymbolTable } from "./context.ts";
 import { childExprs, emittedEffects, nestedBodies, ownExprs } from "./expr-walk.ts";
@@ -60,12 +61,11 @@ function leftToThePage(sym: SymbolTable): EffectDef[] {
 
 /** The reducers a result of `eff` can run: its own, and those `app.http` names for a status. */
 function reducersOfResult(eff: EffectDef, sym: SymbolTable): ReducerDef[] {
-  const { on401, on403, on5xx } = sym.app?.http ?? {};
-  const forStatus = failsWithHttpError(eff.outType, sym) ? [on401, on403, on5xx] : [];
+  const forStatus = failsWithHttpError(eff.outType, sym) ? statusHandlersOf(sym.app?.http) : [];
   return [...sym.reducers.values()].filter(
     (r) =>
       (r.on.kind === "EffectEvent" && r.on.effect === eff.name) ||
-      forStatus.some((named) => named?.name === r.name),
+      forStatus.some(({ named }) => named.name === r.name),
   );
 }
 

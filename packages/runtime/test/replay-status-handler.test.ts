@@ -308,7 +308,7 @@ describe("an emit replay makes whose `err` carries a status `app.http` names", (
 });
 
 describe("a reducer `app.http` names, handed a failed result replay makes", () => {
-  it("takes the emit's input as `$2`, as the run handed it", async () => {
+  it("takes the effect's name as `$2`, as the run handed it", async () => {
     const holding: ReducerSpec = {
       name: "me",
       event: { kind: "effect", effect: "fetchMe", outcome: "ok" },
@@ -324,7 +324,7 @@ describe("a reducer `app.http` names, handed a failed result replay makes", () =
       build,
       answering({ kind: "ok", value: { name: "Yui" } }, { kind: "err", value: httpError(401) }),
     );
-    expect(slots.session).toBe("out with token-1");
+    expect(slots.session).toBe("out with refresh");
 
     const { report } = replayRecorded(replayableApp(build()), [episode], {
       refresh: { policy: "from-log" },

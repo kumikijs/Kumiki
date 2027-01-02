@@ -27,6 +27,8 @@ import {
 } from "./builtin-calls.ts";
 import { BUILTIN_TILES, positionalIsTile, tileNamedAt } from "./builtins.ts";
 import { fieldNamesReducer } from "./capabilities.ts";
+import { handedOver } from "./handed-over.ts";
+import { renews, statusHandlersOf } from "./status-handlers.ts";
 import { isReservedTypeName, STDLIB_TYPES } from "./stdlib-types.ts";
 import {
   eventParts,
@@ -441,10 +443,10 @@ class Walker {
       this.add("tile", r.on.selector.tile, r.on.selector.tilePos);
     } else if (r.on.kind === "EffectEvent") {
       this.add("effect", r.on.effect, r.on.effectPos);
-      for (const b of r.on.binds) if (b.name !== "_") locals.add(b.name);
     } else if (r.on.kind === "LifecycleEvent" && r.on.tileTarget) {
       this.add("tile", r.on.tileTarget.name, r.on.tileTarget.pos);
     }
+    for (const b of handedOver(r.on)?.binds ?? []) if (b.name !== "_") locals.add(b.name);
     this.statements(r.do, locals);
   }
 
@@ -663,8 +665,9 @@ class Walker {
       this.expr(a.http.headers, new Set());
       this.expr(a.http.timeout, new Set());
       this.expr(a.http.credentials, new Set());
-      for (const h of [a.http.on401, a.http.on403, a.http.on5xx]) {
-        if (h) this.add("reducer", h.name, h.pos);
+      for (const handler of statusHandlersOf(a.http)) {
+        const layer = renews(handler, this.index.reducer, this.index.effect) ? "effect" : "reducer";
+        this.add(layer, handler.named.name, handler.named.pos);
       }
     }
   }

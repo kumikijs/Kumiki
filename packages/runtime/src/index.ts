@@ -156,6 +156,7 @@ export {
   type SlotDiff,
   type VolatileValues,
 } from "./episode.ts";
+export { httpRenewal } from "./http-renewal.ts";
 export type { JoinedWrite } from "./joined-writes.ts";
 export type { KeyChord, KeyPress } from "./key-chord.ts";
 export { navigateFault } from "./navigate-check.ts";

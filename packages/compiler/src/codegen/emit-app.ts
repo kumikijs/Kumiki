@@ -1,7 +1,18 @@
 import type { AppDef, Expr } from "../ast.ts";
+import { renews, type StatusHandler, statusHandlersOf } from "../status-handlers.ts";
 import { cannotThrow } from "./cannot-throw.ts";
 import { type GenCtx, makeEvalCtx } from "./context.ts";
 import { effectArgJs, jsOfExpr } from "./expr.ts";
+
+/** The fields of `http` that name an effect to run before a request is sent again. */
+export function renewingHandlers(
+  http: AppDef["http"],
+  { reducers, effects }: Pick<GenCtx, "reducers" | "effects">,
+): StatusHandler[] {
+  const names = (defs: readonly { name: string }[]) => new Set(defs.map((d) => d.name));
+  const [ofReducers, ofEffects] = [names(reducers), names(effects)];
+  return statusHandlersOf(http).filter((handler) => renews(handler, ofReducers, ofEffects));
+}
 
 export function httpConfigJs(http: AppDef["http"], gen: GenCtx): string {
   if (!http) return "const _http = undefined;";
@@ -12,9 +23,15 @@ export function httpConfigJs(http: AppDef["http"], gen: GenCtx): string {
   if (http.timeout) fields.push(`get timeout() { return ${jsOfExpr(http.timeout, ctx)}; }`);
   if (http.credentials)
     fields.push(`get credentials() { return ${jsOfExpr(http.credentials, ctx)}; }`);
-  if (http.on401) fields.push(`on401: ${JSON.stringify(http.on401.name)}`);
-  if (http.on403) fields.push(`on403: ${JSON.stringify(http.on403.name)}`);
-  if (http.on5xx) fields.push(`on5xx: ${JSON.stringify(http.on5xx.name)}`);
+  const renewing = renewingHandlers(http, gen);
+  const naming = ({ status, named }: StatusHandler) => `${status}: ${JSON.stringify(named.name)}`;
+  for (const handler of statusHandlersOf(http)) {
+    if (!renewing.some(({ status }) => status === handler.status))
+      fields.push(`on${naming(handler)}`);
+  }
+  if (renewing.length > 0) {
+    fields.push(`renewal: httpRenewal({ ${renewing.map(naming).join(", ")} })`);
+  }
   return `const _http = { ${fields.join(", ")} };`;
 }
 

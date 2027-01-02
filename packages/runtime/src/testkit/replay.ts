@@ -467,8 +467,14 @@ function entryPayload(
       : { payload: {} };
   }
   const { step, at, nth } = taken;
+  const value = standInValue(app.effects[step.name], step.result, step.value);
+  const start = ep.steps.find(
+    (s): s is EffectStartStep => s.kind === "effect-start" && s.name === step.name,
+  );
+  const handed = resultPayload(entry, { effect: step.name, value, input: start?.args });
   return {
-    payload: { $1: standInValue(app.effects[step.name], step.result, step.value) },
+    // A log trimmed of the start does not say what the effect was emitted with.
+    payload: start || event.kind !== "effect" ? handed : { $1: value },
     result: { effect: step.name, at, nth },
     ...(unrouted ? { unrouted: step.name } : {}),
   };
@@ -508,12 +514,15 @@ function appInitEmits(
         continue;
       }
       const value = standInValue(app.effects[effect], outcome.result, outcome.value);
-      const payload = resultPayload(value, input?.value);
+      const result = { effect, value, input: input?.value };
       const reached = reducersReached(app, effect, outcome.result, value);
       inits.push({
         effect,
         recorded: emit,
-        reached: reached.map((reducer) => ({ reducer, payload })),
+        reached: reached.map((reducer) => ({
+          reducer,
+          payload: resultPayload(reducer, result),
+        })),
       });
     }
   }
@@ -526,6 +535,7 @@ function isStatusHandler(http: StatusHandlers | undefined, reducer: string): boo
   return http !== undefined && [http.on401, http.on403, http.on5xx].includes(reducer);
 }
 
+type EffectStartStep = Extract<EpisodeStepLite, { kind: "effect-start" }>;
 type EffectEndStep = Extract<EpisodeStepLite, { kind: "effect-end" }>;
 
 /**
@@ -1019,7 +1029,8 @@ export function executeEpisode(
       }
       const reached = reducersReached(app, eEmit.effect, outcome, value);
       for (const reducer of reached) {
-        queue.push({ reducer, payload: resultPayload(value, eEmit.args?.[0]) });
+        const result = { effect: eEmit.effect, value, input: eEmit.args?.[0] };
+        queue.push({ reducer, payload: resultPayload(reducer, result) });
       }
       const former =
         source === "from-log" && outcome === "err" ? handlerForStatus(app.http, value) : undefined;

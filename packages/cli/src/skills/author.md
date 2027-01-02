@@ -196,6 +196,9 @@ Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` exp
   when the next one goes out is aborted and reaches no reducer, so `.ok` compares nothing. `latest`
   does the same without the wait, writes included. `debounce` never aborts a write; `queue` keeps
   writes in order. `kumiki spec language/effects policy` has the table.
+- **A token that runs out is renewed by an effect `on-401` names** in `app.http`: the request that
+  was refused waits for it and is sent again, so its `.err` needs no case for 401. `on-5xx` names
+  one reducer for the failures of every request. `kumiki spec http/configuration renew`.
 - **Duration literals** (`300ms`, `5s`, `1m`; there is no `h`) are written in effect policies,
   `retry=` and `timer(…)`; in an expression, use `Duration.h(1)`.
 - **A list by key** is `todos.to-map($1.id)`, in lists by key `todos.group-by($1.status)`, and its

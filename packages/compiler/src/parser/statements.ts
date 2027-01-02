@@ -10,6 +10,7 @@ import type {
   WrittenKey,
 } from "../ast.ts";
 import { HEAD_EVENTS, isOneOf, ROUTE_EVENTS, TILE_EVENTS, UI_EVENTS } from "../event-names.ts";
+import { isStatusEvent } from "../handed-over.ts";
 import { opensDefinition } from "../mistakes.ts";
 import { ExpressionParser } from "./expressions.ts";
 import { StatementLayout } from "./statement-layout.ts";
@@ -117,7 +118,9 @@ export class StatementParser extends ExpressionParser {
         return keys.length > 0 ? { ...on, keys } : on;
       }
       if (name === "app") {
-        return { kind: "LifecycleEvent", name: `app.${sub}`, pos: t.pos };
+        const on: EventPattern = { kind: "LifecycleEvent", name: `app.${sub}`, pos: t.pos };
+        if (isStatusEvent(on) && this.matchOp("(")) on.binds = this.readBinds();
+        return on;
       }
       if (name === "tile" && isOneOf(TILE_EVENTS, sub)) {
         this.eat("op", "(");
@@ -142,14 +145,11 @@ export class StatementParser extends ExpressionParser {
         };
       }
       if (sub === "ok" || sub === "err") {
-        this.eat("op", "(");
-        const binds: NamedRef[] = [];
-        this.eatItems(")", () => binds.push(this.readBind()));
         return {
           kind: "EffectEvent",
           effect: name,
           outcome: sub,
-          binds,
+          binds: this.readBinds(),
           // `t` is the effect name itself — the pattern starts with it.
           effectPos: t.pos,
           pos: t.pos,
@@ -159,6 +159,13 @@ export class StatementParser extends ExpressionParser {
       throw new ParseError(`There is no event "${name}.${sub}"${form}`, t.pos);
     }
     this.refuse("an event, as in `ui.click(Btn)`");
+  }
+
+  private readBinds(): NamedRef[] {
+    this.eat("op", "(");
+    const binds: NamedRef[] = [];
+    this.eatItems(")", () => binds.push(this.readBind()));
+    return binds;
   }
 
   /**

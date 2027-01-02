@@ -1,6 +1,7 @@
 import type { Expr, ReducerDef, Statement, TileExpr } from "../ast.ts";
 import { assertNever, isTileExpr, writtenProp } from "../ast.ts";
 import { contentArg } from "../builtins.ts";
+import { handedOver } from "../handed-over.ts";
 import { RESERVED_BIND_NAMES } from "../reserved-binds.ts";
 import { walkExpr } from "../typecheck/expr-walk.ts";
 import { patternBinds } from "../typecheck/nested-scopes.ts";
@@ -45,7 +46,7 @@ export function holdVolatile(ctx: EvalCtx, names: readonly string[]): void {
 /** Whether `r` writes something of what it runs on, its event or an effect's answer, to a `volatile` slot. */
 export function takesVolatile(r: ReducerDef, gen: GenCtx): boolean {
   const given = new Set<string>(RESERVED_BIND_NAMES.keys());
-  if (r.on.kind === "EffectEvent") for (const { name } of r.on.binds) given.add(name);
+  for (const { name } of handedOver(r.on)?.binds ?? []) given.add(name);
   const isGiven = (e: Expr): boolean => namesAny(e, (name) => given.has(name));
   const takes = (body: readonly Statement[]): boolean => body.some(takesIn);
   const takesIn = (s: Statement): boolean => {
