@@ -145,9 +145,26 @@ In a scenario, an `effect` of the program does not reach the outside of the app.
 | Key | Value |
 |---|---|
 | `outcome` | `"ok"` or `"err"` |
-| `value` | The result or the error, written as in [`state`](#state) |
+| `value` | The [result or the error](#value) |
 | `after` | How many milliseconds the result takes, at most 60,000. Without it, the result is there at once |
 | `items` | The items of an `effect` whose `out` is a [`Stream`](../http/streams.md), ahead of the result |
+
+### `value` {#value}
+
+`value` is read by the type in the `out` of the effect, so it can be the [JSON](../http/json.md#types) that a server sends. The form of [`state`](#state) is read too. These types differ.
+
+| Type | As a server sends it | As in `state` |
+|---|---|---|
+| `Option` | `null` or no key, and the value itself | `{"_tag": "None"}`, `{"_tag": "Some", "_0": 3}` |
+| a union | as its [definition](../http/json.md#union) says: `"Low"`, `{"kind": "Due", "days": 3}` | `{"_tag": "Low"}`, `{"_tag": "Due", "_0": 3}` |
+| `Time` | milliseconds, or text in ISO 8601 | milliseconds |
+| `Bytes` | — | Base64 text |
+
+- An object with `_tag` is read as the form of `state`.
+- The run does not start when a `value` does not fit the type. The message names the effect and the position: `effects.load[0].value does not fit the out= of "load": expected Int at [0].id`.
+- An `HttpError` may leave out every field but `message`.
+- An effect whose result is `Unit` needs no `value`.
+- The `value` of `defaultEffect` stands for effects of several types, and one that does not fit is handed over as it is.
 
 ### `items` {#items}
 

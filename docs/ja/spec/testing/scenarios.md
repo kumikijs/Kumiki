@@ -145,9 +145,26 @@
 | キー | 値 |
 |---|---|
 | `outcome` | `"ok"` か `"err"` |
-| `value` | 結果かエラー。[`state`](#state) と同じ形で書く |
+| `value` | [結果かエラー](#value) |
 | `after` | 結果が届くまでのミリ秒数。60,000 まで。書かなければすぐに届く |
 | `items` | `out` が [`Stream`](../http/streams.md) の `effect` が、結果の前に渡すアイテム |
+
+### `value` {#value}
+
+`value` は、`effect` の `out` に書いた型で読みます。サーバーが返す [JSON](../http/json.md#types) をそのまま書けます。[`state`](#state) と同じ形でも書けます。2 つの形が違うのは、次の型です。
+
+| 型 | サーバーが返す形 | `state` の形 |
+|---|---|---|
+| `Option` | `null` か、キーなし。値があれば、その値 | `{"_tag": "None"}`、`{"_tag": "Some", "_0": 3}` |
+| ユニオン | [定義](../http/json.md#union)のとおり。`"Low"`、`{"kind": "Due", "days": 3}` | `{"_tag": "Low"}`、`{"_tag": "Due", "_0": 3}` |
+| `Time` | ミリ秒か、ISO 8601 の文字列 | ミリ秒 |
+| `Bytes` | — | Base64 の文字列 |
+
+- `_tag` のあるオブジェクトは、`state` の形として読みます。
+- `value` が型に合わなければ、実行を始めません。メッセージには、`effect` と位置が出ます。例: `effects.load[0].value does not fit the out= of "load": expected Int at [0].id`
+- `HttpError` は、`message` のほかのフィールドを省けます。
+- 結果が `Unit` の `effect` では、`value` は要りません。
+- `defaultEffect` の `value` は、型の違う `effect` にも使うので、合わなくてもそのまま渡します。
 
 ### `items` {#items}
 
