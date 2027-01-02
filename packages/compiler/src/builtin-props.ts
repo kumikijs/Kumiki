@@ -55,6 +55,17 @@ const DIV_CONTAINERS = [
   "scroll",
 ];
 
+/** The tiles that stand their children in a line. */
+const LINES = ["page", "column", "stack", "row"];
+
+/** The tiles that do so once a prop places the children, in a column. */
+const LINES_ONCE_PLACED = ["box", "card", "panel", "region", "form", "fieldset", "list"];
+
+const PLACES_CHILDREN = [...LINES, ...LINES_ONCE_PLACED, "grid"];
+
+/** The tiles whose text `align` aligns. */
+const LINES_OF_TEXT = ["text", "heading", "label", "link", "markdown", "table-cell"];
+
 /** The controls that hold a value the browser can find missing. */
 const REQUIRABLE = ["input", "textarea", "select", "check", "radio", "switch"];
 
@@ -214,6 +225,48 @@ export const BUILTIN_PROP_ROWS = [
     readFrom: "props",
   },
   { props: ["max-height"], tiles: ["scroll"], readFrom: "props" },
+  { props: ["gap", "gap-x", "gap-y"], tiles: PLACES_CHILDREN, readFrom: "props" },
+  { props: ["wrap"], type: "ResponsiveBool", tiles: LINES, readFrom: "props" },
+  {
+    props: ["align"],
+    type: "ResponsiveText",
+    words: ["start", "center", "end", "stretch", "baseline"],
+    css: {
+      property: "align-items",
+      words: ["normal", "flex-start", "flex-end", "self-start", "self-end", "anchor-center"],
+    },
+    tiles: PLACES_CHILDREN,
+    readFrom: "props",
+  },
+  {
+    props: ["justify"],
+    type: "ResponsiveText",
+    words: ["start", "center", "end", "between", "around", "evenly"],
+    css: {
+      property: "justify-content",
+      words: [
+        "normal",
+        "flex-start",
+        "flex-end",
+        "left",
+        "right",
+        "stretch",
+        "space-between",
+        "space-around",
+        "space-evenly",
+      ],
+    },
+    tiles: PLACES_CHILDREN,
+    readFrom: "props",
+  },
+  {
+    props: ["align"],
+    type: "ResponsiveText",
+    words: ["start", "center", "end"],
+    css: { property: "text-align", words: ["left", "right", "justify"] },
+    tiles: LINES_OF_TEXT,
+    readFrom: "props",
+  },
   // Where its layers stand, and not how the children of a flex container line up.
   {
     props: ["align"],
@@ -271,39 +324,6 @@ const TYPED_COMMON_PROPS: ReadonlyMap<string, { readonly type: BuiltinPropType }
     ["aria-label", { type: "Text" }],
     ["style", { type: "Style" }],
     ["hidden", { type: "ResponsiveBool" }],
-    ["wrap", { type: "ResponsiveBool" }],
-    [
-      "align",
-      {
-        type: "ResponsiveText",
-        words: ["start", "center", "end", "stretch", "baseline"],
-        css: {
-          property: "align-items",
-          words: ["normal", "flex-start", "flex-end", "self-start", "self-end", "anchor-center"],
-        },
-      },
-    ],
-    [
-      "justify",
-      {
-        type: "ResponsiveText",
-        words: ["start", "center", "end", "between", "around", "evenly"],
-        css: {
-          property: "justify-content",
-          words: [
-            "normal",
-            "flex-start",
-            "flex-end",
-            "left",
-            "right",
-            "stretch",
-            "space-between",
-            "space-around",
-            "space-evenly",
-          ],
-        },
-      },
-    ],
   ]);
 
 /** A prop of `tiles`, or of every tile that has no row of its own for it, that takes one of `words`. */
@@ -347,6 +367,20 @@ export const STYLE_PROP_NAMES = [
 
 export const STYLE_PROPS: ReadonlySet<string> = new Set(STYLE_PROP_NAMES);
 
+/** The style props that place what is in an element, which one that has nothing to place ignores. */
+const PLACING_PROPS: ReadonlySet<string> = new Set([
+  "gap",
+  "gap-x",
+  "gap-y",
+  "align",
+  "justify",
+  "wrap",
+]);
+
+/** Whether `prop`, spelt with a `-` or a `_`, is of the tiles that place what is in them. */
+export const isPlacingProp = (prop: string): boolean =>
+  PLACING_PROPS.has(prop.replaceAll("_", "-"));
+
 /** The props of some tiles that are CSS of their element, as {@link STYLE_PROP_NAMES} are of every one. */
 const OWN_STYLE_PROPS = ["bold", "italic", "cols", "rows", "max-height"];
 
@@ -373,7 +407,7 @@ const OPENED = new Set(["modal", "drawer", "popover"]);
  */
 export const COMMON_PROPS: ReadonlySet<string> = new Set([
   ...TYPED_COMMON_PROPS.keys(),
-  ...STYLE_PROPS,
+  ...[...STYLE_PROPS].filter((prop) => !PLACING_PROPS.has(prop)),
   "aria",
   "key",
   "hover",
@@ -428,6 +462,7 @@ export const takesOneValue = (tile: string, prop: string): boolean =>
 export function isStateStyleProp(tile: string, prop: string): boolean {
   const kebab = prop.replaceAll("_", "-");
   if (kebab === "bold" || kebab === "italic") return tile === "text";
+  if (PLACING_PROPS.has(kebab) && !isBuiltinProp(tile, kebab)) return false;
   return STYLE_PROPS.has(kebab) && DRAWN_SIZE.get(tile) !== kebab;
 }
 

@@ -1,4 +1,5 @@
 import {
+  applyContainerProps,
   collectionTiles,
   inputTiles,
   layoutTiles,
@@ -80,5 +81,18 @@ describe("a tile that a renderer by hand gives no props at first", () => {
     app._rerender?.();
     expect(control(root, "[data-kumiki-tile=skeleton]")).toBe(bone);
     expect([bone.style.height, bone.style.minHeight]).toEqual(["40px", ""]);
+  });
+});
+
+describe("an element of a host's own renderer", () => {
+  it("is given every prop that places what is in it, and lays it out as it likes", () => {
+    const el = document.createElement("div");
+    applyContainerProps(el, { gap: "9px", align: "center", justify: "between", wrap: true });
+    expect(el.style.cssText.split("; ").sort()).toEqual([
+      "align-items: center",
+      "flex-wrap: wrap;",
+      "gap: 9px",
+      "justify-content: space-between",
+    ]);
   });
 });

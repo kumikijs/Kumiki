@@ -146,21 +146,12 @@ export function propStyleDecls(props: TileProps, pick: ResponsivePick, kind?: st
   }
   const scalar = (raw: unknown) => asScalar(pick(raw));
   const text = (raw: unknown) => token(pick(raw));
-  const out: StyleDecl[] = [];
-  for (const [prop, named, ...css] of LENGTH_PROPS) {
-    const v = scalar(props[prop]);
-    if (v !== undefined) for (const name of css) out.push([name, lengthOf(v, named)]);
-  }
-  const align = scalar(props.align);
-  if (align !== undefined) out.push(["align-items", mapAlign(String(align))]);
-  const justify = scalar(props.justify);
-  if (justify !== undefined) out.push(["justify-content", mapJustify(String(justify))]);
+  const out = lengthDecls(LENGTH_PROPS, props, pick);
+  out.push(...placingDecls(props, pick, kind));
   if (kind === "scroll") out.push(...scrollDecls(props, pick));
   // `aspect` is a ratio, not a length: `1` means 1/1, and `1px` means nothing.
   const aspect = scalar(props.aspect);
   if (aspect !== undefined) out.push(["aspect-ratio", String(aspect)]);
-  const wrap = pick(props.wrap);
-  if (typeof wrap === "boolean") out.push(["flex-wrap", wrap ? "wrap" : "nowrap"]);
   const bg = text(props.bg);
   if (bg !== undefined) {
     const css = mapColor(bg);
@@ -177,6 +168,53 @@ export function propStyleDecls(props: TileProps, pick: ResponsivePick, kind?: st
   if (weight !== undefined) out.push(["font-weight", mapWeight(String(weight))]);
   if (pick(emphasis?.italic) === true) out.push(["font-style", "italic"]);
   out.push(...styleBlockDecls(props.style));
+  return out;
+}
+
+/** The tiles that stand their children in a line. */
+const LINES: ReadonlySet<string> = new Set(["page", "column", "stack", "row"]);
+
+/** The tiles that do so once a prop places the children, in a column. */
+const LINES_ONCE_PLACED: ReadonlySet<string> = new Set([
+  "box",
+  "card",
+  "panel",
+  "region",
+  "form",
+  "fieldset",
+  "list",
+]);
+
+const ON_A_LINE_OF_ITS_OWN: StyleDecl[] = [["display", "block"]];
+
+/** The tiles whose text `align` aligns, and what gives each a width to align it in. */
+const LINES_OF_TEXT: Record<string, StyleDecl[] | undefined> = {
+  text: ON_A_LINE_OF_ITS_OWN,
+  label: ON_A_LINE_OF_ITS_OWN,
+  link: ON_A_LINE_OF_ITS_OWN,
+  heading: [],
+  markdown: [],
+  "table-cell": [],
+};
+
+/**
+ * What the props write that place the children of a `kind`, or the text in it. An element of no kind
+ * is a host's own, which lays them out as it likes.
+ */
+function placingDecls(props: TileProps, pick: ResponsivePick, kind = ""): StyleDecl[] {
+  const ofText = LINES_OF_TEXT[kind];
+  const isPlaced = LINES_ONCE_PLACED.has(kind);
+  const isLine = kind === "" || LINES.has(kind);
+  if (!ofText && !isPlaced && !isLine && kind !== "grid") return [];
+  const align = asScalar(pick(props.align));
+  if (ofText) return align === undefined ? [] : [...ofText, ["text-align", String(align)]];
+  const out = lengthDecls(GAP_PROPS, props, pick);
+  if (align !== undefined) out.push(["align-items", mapAlign(String(align))]);
+  const justify = asScalar(pick(props.justify));
+  if (justify !== undefined) out.push(["justify-content", mapJustify(String(justify))]);
+  if (isPlaced && out.length > 0) out.push(["display", "flex"], ["flex-direction", "column"]);
+  const wrap = isLine ? pick(props.wrap) : undefined;
+  if (typeof wrap === "boolean") out.push(["flex-wrap", wrap ? "wrap" : "nowrap"]);
   return out;
 }
 
@@ -200,10 +238,13 @@ type LengthProp = readonly [prop: string, named: (word: string) => string, ...cs
 
 const mapFull = (word: string): string => (word === "full" ? "100%" : word);
 
-const LENGTH_PROPS: readonly LengthProp[] = [
+const GAP_PROPS: readonly LengthProp[] = [
   ["gap", mapToken, "gap"],
   ["gap_x", mapToken, "column-gap"],
   ["gap_y", mapToken, "row-gap"],
+];
+
+const LENGTH_PROPS: readonly LengthProp[] = [
   ["pad", mapToken, "padding"],
   ["pad_x", mapToken, "padding-left", "padding-right"],
   ["pad_y", mapToken, "padding-top", "padding-bottom"],
@@ -216,6 +257,16 @@ const LENGTH_PROPS: readonly LengthProp[] = [
   ["radius", mapRadius, "border-radius"],
   ["size", mapSize, "font-size"],
 ];
+
+const lengthDecls = (
+  of: readonly LengthProp[],
+  props: TileProps,
+  pick: ResponsivePick,
+): StyleDecl[] =>
+  of.flatMap(([prop, named, ...css]) => {
+    const v = asScalar(pick(props[prop]));
+    return v === undefined ? [] : css.map((name): StyleDecl => [name, lengthOf(v, named)]);
+  });
 
 const lengthOf = (v: string | number, named: (word: string) => string): string =>
   typeof v === "number" ? `${v}px` : named(v);

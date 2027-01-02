@@ -15,6 +15,7 @@ import {
   COMMON_PROPS,
   CONTAINER_ELEMENTS,
   isBuiltinProp,
+  isPlacingProp,
   isStateStyleProp,
   knownProps,
   ownBuiltinProps,
@@ -228,8 +229,21 @@ export function checkPropIsRead(
     checkStateIsReached(tile, prop, pos, sym, errors);
     return;
   }
-  if (!BUILTIN_TILES.has(tile) || isBuiltinProp(tile, prop)) return;
   if (sym.elReads.whole || sym.elReads.names.has(prop)) return;
+  if (isPlacingProp(prop)) {
+    const kinds = [...sym.tileKinds.merged(tile)].sort();
+    if (kinds.length === 0 || kinds.some((kind) => isBuiltinProp(kind, prop))) return;
+    const what = BUILTIN_TILES.has(tile) ? `${tile}()` : `${tile}, a ${kinds.join(" / ")}`;
+    errors.push({
+      code: "W0222",
+      kind: "unread-prop",
+      severity: "warning",
+      message: `"${prop}" places nothing in ${what}; it is a prop of what places its children, such as a row or a column`,
+      pos,
+    });
+    return;
+  }
+  if (!BUILTIN_TILES.has(tile) || isBuiltinProp(tile, prop)) return;
   if (prop === "strict" && refusesStrict(tile)) return; // E0219
   if (prop === "hidden") {
     errors.push({
