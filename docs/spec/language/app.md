@@ -96,7 +96,7 @@ The clauses may be in any order. Writing one twice is [E0008](../errors/program.
 
 - A `page` on the screen that has a [`title`, a `description` or an `og-image`](../stdlib/elements.md#page) uses its own.
 - [`kumiki build`](../runtime/build.md) writes them into `index.html`, where what makes a preview of a link finds them. Without a `lang`, the page is `"en"`.
-- On a page of your own that already has a `lang` or a `dir`, that one stays.
+- On a page of your own that already has a `lang` or a `dir`, that one stays. An app that is [a part of a page](../runtime/embedding.md#document) writes them on the element it is shown in, and nothing in the `<head>`.
 
 ## 1.10.5 `analytics` {#analytics}
 

@@ -21,6 +21,7 @@ const { dispose } = mount(createApp(), document.querySelector("#counter"), { rou
 | `router` | `"history"` or `"memory"` | [Where the current path is kept](#router). `"history"` when left out |
 | `initialPath` | `string` | The first path with `"memory"`. `"/"` when left out |
 | `base` | `string` | The [base path](./build.md#base) |
+| `document` | `boolean` | [Whether the page is the app's](#document) |
 | `episodeLogger` | object | [Records the episodes](#episode-logger) |
 | `onDiagnostic` | function | Receives the [diagnostics](#diagnostics) of the runtime |
 | `onCaughtPanic` | function | Receives `{message, tile}` each time an [`error-boundary`](../lifecycle/errors.md#error-boundary) receives a panic |
@@ -46,6 +47,26 @@ A page that `kumiki build` writes without `--module` takes the same options from
 
 Use `"memory"` when the address bar belongs to the page around the app. It is also the one to use in an `<iframe>` with `sandbox`, where the URL cannot be changed.
 
+### Whether the Page Is the App's {#document}
+
+`document` says whether the app is the page or a part of it. When it is left out, it follows from where the app is shown.
+
+| How the app is shown | `document` when left out |
+|---|---|
+| `mount` with `router: "history"` | `true` |
+| `mount` with `router: "memory"`, or in a shadow root | `false` |
+| `defineKumikiElement` | `false` |
+
+| | `true` | `false` |
+|---|---|---|
+| The title, the description, the picture and the icon of [`meta`](../language/app.md#meta) and of a [`page`](../stdlib/elements.md#page) | Written in the `<head>` | Not written |
+| `lang` and `dir` of `meta` | Written on `<html>`, where it has none | Written on `target`, where it has none |
+| The background and the font of the theme | On `<body>` | On `target` |
+
+- An app with `document: false` changes nothing outside `target`.
+- [`dispose()`](#dispose) gives back what the app has changed, whichever it is.
+- An app in an `<iframe>` with `router: "memory"` has the page of the `<iframe>` to itself. Give it `document: true`.
+
 ### One App in Several Places {#shared}
 
 `mount` with the same app twice shows one app in two places. They share the `slot` definitions, and `init` and `app.start` run only the first time. Use `createApp()` to show two separate apps.
@@ -57,6 +78,7 @@ Use `"memory"` when the address bar belongs to the page around the app. It is al
 1. The reducers on [`app.stop`](../lifecycle/events.md#app-stop) run.
 2. The elements of the app are removed from `target`.
 3. The timers stop, and the running effects are cancelled. Their results do not arrive.
+4. The `<head>`, `<html>` and `<body>` are again as they were before `mount`, except for what the page itself has changed since.
 
 When one app is shown in several places, it ends as the last one is disposed.
 
@@ -82,7 +104,7 @@ The element is written in HTML like any other.
 | `attributeSlots` | `{[attribute]: {slot, parse?}}` | Writes the value of an attribute to a `slot`, at the start and on each change. `parse` converts the text |
 | `events` | array of capabilities | An effect on one of these capabilities raises a `CustomEvent` of that name on the element. `detail` is the request |
 | `shadow` | `boolean` | `true` shows the app in a shadow root, so that the CSS of the page and that of the app do not affect each other |
-| `providers`, `router`, `initialPath`, `base`, `nonce` | | The same as for [`mount`](#mount) |
+| `providers`, `router`, `initialPath`, `base`, `document`, `nonce` | | The same as for [`mount`](#mount) |
 
 The element has these members, for the JavaScript of the page.
 
@@ -100,7 +122,7 @@ The element has these members, for the JavaScript of the page.
 ## 10.7.4 Several Apps on a Page {#several}
 
 - The [`theme`](../style/theme.md) and the [`motion`](../style/motion.md) definitions of an app apply only to that app.
-- The background and the font of the page are those of the first app shown. Each later app applies its own to `target`.
+- When several apps have [`document: true`](#document), the background and the font of the page are those of the first one shown. Each later one applies its own to `target`. The title is that of the last one.
 
 ## 10.7.5 Recording Episodes {#episode-logger}
 

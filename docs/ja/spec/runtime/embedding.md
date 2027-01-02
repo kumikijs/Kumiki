@@ -21,6 +21,7 @@ const { dispose } = mount(createApp(), document.querySelector("#counter"), { rou
 | `router` | `"history"` か `"memory"` | [現在のパスを置く場所](#router)。省略すると `"history"` |
 | `initialPath` | `string` | `"memory"` のときの最初のパス。省略すると `"/"` |
 | `base` | `string` | [ベースパス](./build.md#base) |
+| `document` | `boolean` | [ページ全体をアプリのものにするか](#document) |
 | `episodeLogger` | オブジェクト | [エピソードを記録する](#episode-logger) |
 | `onDiagnostic` | 関数 | ランタイムの[診断](#diagnostics)を受け取る |
 | `onCaughtPanic` | 関数 | [`error-boundary`](../lifecycle/errors.md#error-boundary) がパニックを受け取るたびに、`{message, tile}` を受け取る |
@@ -46,6 +47,26 @@ const { dispose } = mount(createApp(), document.querySelector("#counter"), { rou
 
 アドレスバーを周りのページが使うときは、`"memory"` にします。`sandbox` を付けた `<iframe>` の中では URL を変更できないので、このときも `"memory"` にします。
 
+### ページ全体をアプリのものにするか {#document}
+
+`document` は、アプリがページ全体なのか、ページの一部なのかを決めます。省略すると、表示のしかたで決まります。
+
+| 表示のしかた | 省略したときの `document` |
+|---|---|
+| `mount` で `router: "history"` | `true` |
+| `mount` で `router: "memory"`、またはシャドウルートの中 | `false` |
+| `defineKumikiElement` | `false` |
+
+| | `true` | `false` |
+|---|---|---|
+| [`meta`](../language/app.md#meta) と [`page`](../stdlib/elements.md#page) のタイトル、説明、画像、アイコン | `<head>` に書く | 書かない |
+| `meta` の `lang` と `dir` | `<html>` に無ければ書く | `target` に無ければ書く |
+| `theme` の背景とフォント | `<body>` に付ける | `target` に付ける |
+
+- `document: false` のアプリは、`target` の外を何も変更しません。
+- どちらのときも、アプリが変更したものは [`dispose()`](#dispose) で元に戻ります。
+- `<iframe>` の中で `router: "memory"` を使うアプリは、`<iframe>` のページ全体を使えます。`document: true` を指定してください。
+
 ### 1 つのアプリを複数の場所に表示する {#shared}
 
 同じアプリで `mount` を 2 回呼ぶと、1 つのアプリを 2 か所に表示します。`slot` は共有され、`init` と `app.start` は最初の 1 回だけ実行されます。別々のアプリを 2 つ表示するには、`createApp()` を使います。
@@ -57,6 +78,7 @@ const { dispose } = mount(createApp(), document.querySelector("#counter"), { rou
 1. [`app.stop`](../lifecycle/events.md#app-stop) の `reducer` を実行します。
 2. アプリの要素を `target` から取り除きます。
 3. タイマーを止め、実行中の `effect` を取り消します。結果は届きません。
+4. `<head>`、`<html>`、`<body>` を `mount` の前の状態に戻します。その間にページ側が変更したものは、そのまま残します。
 
 1 つのアプリを複数の場所に表示しているときは、最後の 1 つを `dispose` したときに終了します。
 
@@ -82,7 +104,7 @@ defineKumikiElement("my-widget", createApp, {
 | `attributeSlots` | `{[属性]: {slot, parse?}}` | 属性の値を `slot` に書き込む。最初と、属性が変わるたびに書き込む。`parse` は文字列を変換する関数 |
 | `events` | ケイパビリティの配列 | ここに書いたケイパビリティの `effect` は、要素の上で同じ名前の `CustomEvent` になる。`detail` がリクエスト |
 | `shadow` | `boolean` | `true` にすると、シャドウルートの中に表示する。ページの CSS とアプリの CSS が互いに影響しない |
-| `providers`、`router`、`initialPath`、`base`、`nonce` | | [`mount`](#mount) と同じ |
+| `providers`、`router`、`initialPath`、`base`、`document`、`nonce` | | [`mount`](#mount) と同じ |
 
 要素には、ページの JavaScript から使う次のメンバーがあります。
 
@@ -100,7 +122,7 @@ defineKumikiElement("my-widget", createApp, {
 ## 10.7.4 1 つのページに複数のアプリ {#several}
 
 - アプリの [`theme`](../style/theme.md) と [`motion`](../style/motion.md) は、そのアプリだけに適用されます。
-- ページ全体の背景とフォントは、最初に表示したアプリのものになります。2 つ目からは、自分の `target` に適用します。
+- [`document: true`](#document) のアプリが複数あるとき、ページ全体の背景とフォントは、最初に表示したアプリのものになります。2 つ目からは、自分の `target` に適用します。タイトルは、最後に表示したアプリのものになります。
 
 ## 10.7.5 エピソードの記録 {#episode-logger}
 

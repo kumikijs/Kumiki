@@ -59,7 +59,7 @@ Escape what goes into the page. `html` and `head` are HTML already, `title` is p
 | `origin` | `string` | The server that gets an HTTP request whose URL names none, such as `"https://example.com"` |
 | `providers` | object | [Implementations of capabilities](../stdlib/capabilities.md#providers) |
 | `nonce` | `string` | The nonce of the Content-Security-Policy, for the `<style>` |
-| `styleHost` | `string` | The selector of the element that gets the background and the font of the theme. `"body"` when left out |
+| `styleHost` | `string` | The selector of the element that gets the background and the font of the theme. `"body"` when left out. For an app shown with [`document: false`](./embedding.md#document), it is the selector of `target` |
 | `onEpisode` | function | Receives each complete [episode](./episodes.md) of the rendering, for a log on the server |
 
 - Make the app with `createApp()` for each request. Requests that share one app see each other's values.

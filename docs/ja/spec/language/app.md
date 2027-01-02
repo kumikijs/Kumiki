@@ -96,7 +96,7 @@ call       ::= identifier '(' expr? ')'
 
 - 表示中の `page` に [`title`、`description`、`og-image`](../stdlib/elements.md#page) があれば、そちらを使います。
 - [`kumiki build`](../runtime/build.md) は、これらを `index.html` に書き込みます。リンクのプレビューを作るサービスは、そこから読み取ります。`lang` がなければ、`"en"` になります。
-- アプリを自分のページに組み込むとき、そのページに `lang` や `dir` がすでにあれば、そちらを優先します。
+- アプリを自分のページに組み込むとき、そのページに `lang` や `dir` がすでにあれば、そちらを優先します。アプリが[ページの一部](../runtime/embedding.md#document)なら、`lang` と `dir` はアプリを表示する要素に書き、`<head>` には何も書きません。
 
 ## 1.10.5 `analytics` {#analytics}
 
