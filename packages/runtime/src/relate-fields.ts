@@ -152,31 +152,48 @@ const FOCUSED = new Set<TileNode["kind"]>([
   "details",
 ]);
 
+/** Whether `node` takes the focus, or would if it were not disabled. */
+const isControl = (node: TileNode): boolean =>
+  FOCUSED.has(node.kind) || (node.kind === "video" && node.controls === true);
+
+const isDisabled = ({ kind, props }: TileNode): boolean =>
+  props?.disabled === true || (kind === "button" && props?.loading === true);
+
 const allIn = (node: TileNode): TileNode[] =>
   childrenOf(node).flatMap((child) => (child ? [child, ...allIn(child)] : []));
 
-/** Whether a screen reader says something of `node` by itself. */
-const isNamed = (node: TileNode): boolean =>
-  !!(node as { text?: unknown }).text || !!ariaOf(node).label || !!node.props?.alt;
+/** The tiles of which a screen reader says nothing by itself, but for a name and what is in them. */
+const SILENT = new Set<TileNode["kind"]>([
+  "icon",
+  "image",
+  "box",
+  "row",
+  "column",
+  "grid",
+  "stack",
+  "overlay",
+]);
+
+const isSilent = (node: TileNode): boolean =>
+  SILENT.has(node.kind) && !ariaOf(node).label && !node.props?.alt;
 
 /**
- * Has the text of each tooltip describe the controls in it. Where it has none the tooltip takes the
- * focus itself, and where it has no text either, as around an icon, the text is its name.
+ * Has the text of each tooltip describe the controls in it. Where none of them takes the focus the
+ * tooltip does itself, and around nothing but pictures without a name the text is its name.
  */
 function describeByTooltips({ tooltips }: FieldTree, ids: string): void {
   for (const [i, tooltip] of tooltips.entries()) {
     const tip = `${ids}-tooltip-${i}`;
     tooltip.tip = tip;
     const inside = allIn(tooltip);
-    const controls = inside.filter(({ kind }) => FOCUSED.has(kind));
+    const controls = inside.filter(isControl);
     for (const control of controls) describe(control, [tip]);
-    if (controls.length > 0) continue;
+    if (!controls.every(isDisabled)) continue;
     tooltip.focusable = true;
-    if (inside.some(isNamed) || ariaOf(tooltip).label) describe(tooltip, [tip]);
-    else {
+    if (inside.every(isSilent) && !ariaOf(tooltip).label) {
       tooltip.props = { role: "img", ...tooltip.props };
       setAria(tooltip, "labelledby", tip);
-    }
+    } else describe(tooltip, [tip]);
   }
 }
 

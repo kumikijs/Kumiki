@@ -1,4 +1,10 @@
-import { type AppShape, mount, renderToString, type TileNode } from "@kumikijs/runtime";
+import {
+  type AppShape,
+  mount,
+  type RenderToStringOptions,
+  renderToString,
+  type TileNode,
+} from "@kumikijs/runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { appOf } from "./helpers/app.ts";
 import { control, freshRoot } from "./helpers/dom.ts";
@@ -71,11 +77,35 @@ describe("the text of a tooltip", () => {
       { kind: "icon", name: "info", props: { aria: { label: "Info" } } },
       "aria-describedby",
     ],
+    [
+      "names an icon in a box",
+      { kind: "box", children: [{ kind: "icon", name: "info" }] },
+      "aria-labelledby",
+    ],
+    ["describes a progress", { kind: "progress", value: 3, max: 10 }, "aria-describedby"],
+    ["describes a spinner", { kind: "spinner" }, "aria-describedby"],
+    ["describes a skeleton", { kind: "skeleton" }, "aria-describedby"],
+    ["describes a video that only plays", { kind: "video", src: "a.mp4" }, "aria-describedby"],
+    ["describes a disabled button", button("send", { disabled: true }), "aria-describedby"],
+    ["describes a button that is at work", button("send", { loading: true }), "aria-describedby"],
   ])("%s, for which the tooltip takes the focus itself", (_, child, attribute) => {
     show(() => tooltip([child]));
     const at = control(root, "[data-kumiki-tile=tooltip]");
     expect(at.tabIndex).toBe(0);
     expect(told(at, attribute)).toEqual(["More about it"]);
+    expect(at.getAttribute("role")).toBe(attribute === "aria-labelledby" ? "img" : null);
+  });
+
+  it.each<[what: string, children: TileNode[]]>([
+    ["a button beside a disabled one", [button("help"), button("send", { disabled: true })]],
+    [
+      "a video with its controls",
+      [{ kind: "video", src: "a.mp4", controls: true, props: { id: "help" } }],
+    ],
+  ])("leaves the focus to %s", (_, children) => {
+    show(() => tooltip(children));
+    expect(control(root, "[data-kumiki-tile=tooltip]").tabIndex).toBe(-1);
+    expect(told(control(root, "#help"))).toEqual(["More about it"]);
   });
 
   it("follows the program, as the controls do that it describes", () => {
@@ -105,5 +135,21 @@ describe("the text of a tooltip", () => {
     const { html } = await renderToString(appOf(() => tooltip([button("help")])));
     root.innerHTML = html;
     expect(told(control(root, "#help"))).toEqual(["More about it"]);
+  });
+
+  it.each<[what: string, more: Partial<AppShape>, ...at: RenderToStringOptions[]]>([
+    ["for an element each", {}, { styleHost: "#a" }, { styleHost: "#b" }],
+    ["of other slots", { slots: { n: { value: 1 } } }, {}, {}],
+  ])("describes its own control where two apps are served in one page, %s", async (_, more, ...at) => {
+    const served = await Promise.all(
+      ["first", "second"].map((text, i) => {
+        const app = appOf(() => tooltip([button(text)], text));
+        return renderToString(i === 0 ? app : { ...app, ...more }, at[i]);
+      }),
+    );
+    root.innerHTML = served.map(({ html }) => html).join("");
+    for (const text of ["first", "second"]) {
+      expect(told(control(root, `#${text}`))).toEqual([text]);
+    }
   });
 });

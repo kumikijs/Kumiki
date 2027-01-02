@@ -64,20 +64,24 @@ ${ANCHOR} { position: relative }
 
 const TIP = '[data-kumiki-tile="tooltip-text"]';
 const SHOWN = '[data-kumiki-tile="tooltip"]:not([data-kumiki-dismissed])';
+/** The one tile in a tooltip, which can be narrower than that. A popover in it stands beside it. */
+const EXPLAINED = `${TIP} + :last-child:not(:has(> ${PLACED}))`;
 
 // A text that is hidden describes a control still. It shows soon after the pointer is there, and at
 // once for the keyboard, and stays a moment for the pointer to come over to it.
 export const TOOLTIP_CSS: string = asDefaults(`
-:where([data-kumiki-tile="tooltip"]) { position: relative; display: inline-block; width: fit-content }
-:where(${TIP}) { position: absolute; bottom: 100%; left: 50%; translate: -50%; z-index: 9999; visibility: hidden; transition: visibility 0s 100ms; width: max-content; max-width: min(20rem, 100vw - 16px); margin: 4px; padding: 4px 8px; border: 1px solid rgb(0 0 0 / 0.15); border-radius: 4px; background: #fff; color: #1a1a1a; font-size: 14px; font-weight: 400; line-height: 1.4; text-align: start; white-space: normal }
-:where(${SHOWN}:hover) > ${TIP} { visibility: visible; transition-delay: 300ms }
+:where([data-kumiki-tile="tooltip"]) { position: relative }
+:where([data-kumiki-tile="tooltip"]:has(> [data-kumiki-tile="icon"])) { width: fit-content }
+:where(${TIP}) { position: absolute; bottom: 100%; left: 0; z-index: 9999; visibility: hidden; transition: visibility 0s 100ms; width: max-content; max-width: min(20rem, 100vw - 16px); margin: 4px; padding: 4px 8px; border: 1px solid rgb(0 0 0 / 0.15); border-radius: 4px; background: #fff; color: #1a1a1a; font-size: 14px; font-weight: 400; line-height: 1.4; text-align: start; white-space: normal }
+:where(${SHOWN}:has(> :hover)) > ${TIP} { visibility: visible; transition-delay: 300ms }
 :where(${SHOWN}:is(:focus-visible, :has(:focus-visible))) > ${TIP} { visibility: visible; transition-delay: 0s }
 :where([data-kumiki-dismissed]) > ${TIP} { transition: none }
 :where([data-placement="bottom"]) > ${TIP} { top: 100%; bottom: auto }
 :where([data-placement="left"]) > ${TIP} { top: 50%; right: 100%; bottom: auto; left: auto; translate: 0 -50% }
 :where([data-placement="right"]) > ${TIP} { top: 50%; bottom: auto; left: 100%; translate: 0 -50% }
 @supports (anchor-scope: --kumiki-tooltip) {
-  :where([data-kumiki-tile="tooltip"]) { anchor-name: --kumiki-tooltip; anchor-scope: --kumiki-tooltip }
+  :where([data-kumiki-tile="tooltip"]) { anchor-scope: --kumiki-tooltip }
+  :where([data-kumiki-tile="tooltip"], ${EXPLAINED}) { anchor-name: --kumiki-tooltip }
   [data-kumiki-tile="tooltip"] > ${TIP} { position: fixed; position-anchor: --kumiki-tooltip; inset: auto; translate: none; position-area: top; position-try-fallbacks: flip-block }
   [data-placement="bottom"] > ${TIP} { position-area: bottom }
   [data-placement="left"] > ${TIP} { position-area: left; position-try-fallbacks: flip-inline, top, bottom }

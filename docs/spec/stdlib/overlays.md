@@ -104,7 +104,7 @@ A `popover` leaves the focus where it is as it opens. When it closes with the fo
 | `text` | `Text` | The explanation |
 | `placement` | `Text` | The side it shows at: `"top"`, the default, `"bottom"`, `"left"` or `"right"`. Where it would cross an edge of the window, it shows at the opposite side |
 
-A screen reader reads the text as the description of the control, whose name stays as it is. Around something that is no control, the `tooltip` takes the focus itself. Around an icon without a name, the text is the name.
+A screen reader reads the text as the description of the control, whose name stays as it is. Around something that is no control, or a control that is disabled, the `tooltip` takes the focus itself. Around an icon or an image without a name, the text is the name.
 
 ```kumiki fragment
 tile Help = tooltip(icon(name="info")) {text: "Your address is not made public"}

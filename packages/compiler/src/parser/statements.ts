@@ -154,6 +154,14 @@ export class StatementParser extends ExpressionParser {
       if (`${name}.${sub}` === ANSWER_EVENT) {
         const on: EventPattern = { kind: "LifecycleEvent", name: ANSWER_EVENT, pos: t.pos };
         if (this.matchOp("(")) on.binds = this.readBinds();
+        const [, second] = on.binds ?? [];
+        if (second) {
+          throw new ParseError(
+            `"${ANSWER_EVENT}" hands over one value, so it takes no second name "${second.name}". ` +
+              `Give the \`value\` of the confirm a record to hand over more`,
+            second.pos,
+          );
+        }
         return on;
       }
       if (isOneOf(EFFECT_OUTCOMES, sub)) {

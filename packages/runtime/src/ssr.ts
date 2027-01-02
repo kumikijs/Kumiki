@@ -137,6 +137,12 @@ function requestedPath(app: AppShape, base: string, route: string | undefined): 
   return path + search + hash;
 }
 
+/** What the ids in a served page start with: another app may be served in the same one. */
+function servedIds(app: AppShape, { styleHost, base }: RenderToStringOptions): string {
+  const routes = app.routes?.map(({ pattern }) => pattern);
+  return `kumiki-${textHash(JSON.stringify([styleHost, base, Object.keys(app.slots), routes]))}`;
+}
+
 /** Runs `render` with the links of `app` under `base`, whatever a mount of the same app is under. */
 function underItsBase<T>(app: AppShape, base: string | undefined, render: () => T): T {
   const rendered = app as MountedApp;
@@ -250,7 +256,7 @@ export async function renderToString(
       () =>
         underItsBase(app, base, () => {
           const tree = pickRootTile(app, live);
-          relateFields(tree);
+          relateFields(tree, servedIds(app, options));
           const { result: tiles, rules } = collectingRules(() => renderTileToString(tree));
           return {
             html: `${styleToString(app, options, rules)}${tiles}`,
