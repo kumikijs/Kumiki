@@ -1,0 +1,21 @@
+# A list literal beside a `Set` in `==` is the Set of its items, so an empty selection is `== []`.
+
+type Fruit = Apple | Pear | Plum
+
+slot picked : Set(Fruit) = []
+
+reducer pick on=ui.click(Pick) do= picked := picked.toggle($el.fruit)
+
+tile Pick in=Fruit = button(text=$1.show, id=$1.show.lower) {fruit: $1}
+tile Fruits = row(for f in [Apple, Pear, Plum] Pick(f))
+
+tile Home = column(
+  Fruits,
+  when(picked == [], text("Nothing picked")),
+  when(picked == [Pear, Apple], text("An apple and a pear")),
+  when(not picked.is-empty, text(fmt("{0} picked", picked.size))))
+
+app Basket
+    caps   = []
+    routes = {"/" -> Home, "/404" -> Home}
+    init   = []

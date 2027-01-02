@@ -49,8 +49,9 @@ export function containerPositions(
 
 /** What a walk of a type's positions found. */
 export type PositionScan = {
-  /** Some position carries a refinement. */
+  /** Some position carries a refinement. Where the walk was `cut`, one it reached before that does. */
   readonly carries: boolean;
+  /** The generic that applies itself past {@link GENERIC_SELF_NESTING_LIMIT}, which ends the walk. */
   readonly cut: string | undefined;
 };
 
@@ -77,6 +78,9 @@ export function scanPositions(t: TypeExpr, env: TypeEnv): PositionScan {
     let cur = x;
     const ending = (end: Walked) => ({ end, entered, refinedAfter });
     for (;;) {
+      // A growing generic that applies itself in two places has twice the applications at each
+      // level, each of a type of its own, so the walk ends at the first path that is too deep.
+      if (cut !== undefined) return ending(none);
       const vis = inChain ?? visiting;
       switch (cur.kind) {
         case "TypeNominal":

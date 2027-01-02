@@ -167,7 +167,7 @@ The three narrowing flags select along one axis: what kind of mistake a diagnost
 
 ```bash
 kumiki fix app.kumiki                                # each diagnostic, with its repair where it has one
-kumiki fix app.kumiki E0103                          # the diagnostics of one code
+kumiki fix app.kumiki E0103                          # the diagnostics of one code, and the way to repair a warning
 kumiki fix app.kumiki --apply                        # write the repairs
 kumiki fix app.kumiki --auto-patch addsOne           # the edit that makes the failing test `addsOne` pass
 kumiki fix app.kumiki --auto-patch addsOne --apply   # write it

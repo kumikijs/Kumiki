@@ -12,7 +12,7 @@ import { scratchRoot } from "./helpers/scratch.ts";
 const TMP = scratchRoot(import.meta.url);
 
 const SOURCE = `slot n : Int = 0
-tile App = column(link(to="/about", text="about"), text(n.show))
+tile App = column(link(to="/", text="about"), text(n.show))
 ${APP_A}
 `;
 

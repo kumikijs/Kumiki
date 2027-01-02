@@ -57,6 +57,11 @@ export class TileParser extends StatementParser {
     if (this.matchKw("match")) {
       return this.parseMatch("TileMatch", () => this.parseTileExpr());
     }
+    if (this.matchOp("(") && this.matchTAt(1, "op", ")")) {
+      const open = this.next();
+      this.eat("op", ")");
+      return { kind: "TileNothing", pos: open.pos };
+    }
     const bare = !this.nameOpensCall();
     const call = this.parseTileCall();
     return bare && call.kind === "TileCall" ? { ...call, bare } : call;

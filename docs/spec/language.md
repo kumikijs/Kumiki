@@ -95,7 +95,7 @@ A `-` continues the identifier when an identifier character follows it, and ends
 
 **An expression reads a capitalised name as a variant, so a value's name starts lowercase.** That is every name an expression reads a value by: a `slot`, a `fn`, its parameters, a `let`, a `for` variable, a `for-all` name, and a bind of a pattern or an effect trigger. With `fn f(A: Int) -> S = A`, the body is the variant `A` and never the argument, so the parameter is [E0130](./errors.md#e0130-capitalised-bind) where it is written. A tile, a reducer, an effect and a type are named where only they can be, in either case.
 
-**A negative literal's `-` touches its digits.** `-1` and `-40.0` are literals. Where the grammar takes only a literal — a refinement argument, a duration, a retry count or factor, a `theme` or `motion` value, a property-test `count` — `- 1` is a parse error at the `-`, whose message gives the literal to write. In an expression, `- 1` is unary `-` applied to `1`, which is `-1`.
+**A negative literal's `-` touches its digits.** `-1` and `-40.0` are literals. Where the grammar takes only a literal — a refinement argument, a duration, a retry count or factor, a `theme` or `motion` value, a property-test `count` — `- 1` is a parse error at the `-`, whose message gives the literal to write. In an expression, `- 1` is unary `-` applied to `1`, which is `-1`. The literal is one operand, so a member is read of the negative number: `-5.abs` is `5`, and `-x.abs` is the `.abs` of `x`, negated ([§1.2.1](#_1-2-1-operators)).
 
 **A `#` with whitespace on either side of it always starts a comment.** It is the selector operator ([§1.6.1](#_1-6-1-syntax)) only in the tight form `SaveBtn#new`.
 
@@ -122,6 +122,19 @@ A line is terminated by `\n` or `\r\n`; a lone `\r` is whitespace inside a line.
 - Short-circuit AND: `&&` (recommended) or `&` (alias, internally identical)
 - Short-circuit OR : `||` (recommended) or `|` (alias, but with a heuristic to avoid collision with match arms)
 - When writing `|` as bool OR, if what follows it is "**pattern + `->`**" — `_`, a variant or binding name, `Variant(binds)`, or a tuple, then `->` (i.e. the start of a match arm) — the parser treats it as an arm separator: no expression continues with `->`, so only an arm can begin there. If any other expression follows, it is interpreted as bool OR, so `a | b`, `a | b.c` and `a | f(x)` are bool ORs. As a safe measure, use `||` when in doubt.
+
+**Precedence**, tightest first. The operators of one row group from the left, a prefix from the right, and parentheses group anything else:
+
+| Operators | Example | Read as |
+|---|---|---|
+| a literal, a negative one's `-` included | `-5.abs` | `(-5).abs` |
+| `.member` `.member(…)` `[…]` | `-x.abs` | `-(x.abs)` |
+| prefix `-` `!` `not` | `-x * y` | `(-x) * y` |
+| `*` `/` `%` | `a + b * c` | `a + (b * c)` |
+| `+` `-` | `a - b + c` | `(a - b) + c` |
+| `==` `!=` `<` `>` `<=` `>=` | `a + b < c` | `(a + b) < c` |
+| `&&` `&` | `a < b && c` | `(a < b) && c` |
+| `\|\|` `\|` | `p \|\| q && r` | `p \|\| (q && r)` |
 
 ### 1.2.2 Reserved Words
 
@@ -499,8 +512,7 @@ map-expr        ::= record-literal       ; conversion from high-level effect →
     `-Infinity` are one key
   - a `File`: two Files with the same name, size and type are one key, while
     `==` holds only of a File and itself
-- A `Set`'s key is its `==`, which itself depends on how the Set was built, so
-  a key that is or holds a `Set` is E0233 too
+
 - A `Decoder` has no `==` ([§1.9.4](#_1-9-4-operator-types)), and a key keeps
   none of the check a `Decoder.Json(T)` is, so a key that is or holds a
   `Decoder` is E0233 too
@@ -679,7 +691,7 @@ The name is dispatched, not reserved: on a record that declares a field named `g
 
 A program's own union that reads as an `Option` or a `Result` ([Standard Library §2.2.3's dispatch rule](./stdlib.md#_2-2-3-list-t)) is written through `.get` as that type: the write is held to the `Some` / `Ok` payload's type, and each step after `.get` to that payload's own. With `type Job = Ok({done: Int, note: Text}) | Err(Text)`, `job.get.note := 5` is [E0201](./errors.md#e0201-type-mismatch) `Expected Text but got Int`, and `job.get := {done: "no", note: "x"}` is E0201 at `"no"`. A payload that declares a field named `get` is written as that field, by the rule above. A union that reads as neither has no `.get` to write through ([E0108](./errors.md#e0108-undef-member)).
 
-A `bind=` target reaching through `.get` is a **read** as well as a write, so it panics while the value is empty: `input(bind=draft.get.title)` with `draft = None` fails during the first render and the app does not mount. Reach such a control through a `match` on the Option, the way any other `.get` read is reached, and keep binding the slot's path inside the arm: `| Some(_) -> input(bind=draft.get.title)`. The name an arm binds is a value, not a place, so `| Some(d) -> input(bind=d.title)` is [E0229](./errors.md#e0229-bind-target-not-slot). A step through an index is a read in the same way: `input(bind=rows[i].title)` panics the render while `i` names no element of `rows`, as the read `rows[i].title` does ([Forms §5.1](./forms.md#_5-1-two-way-binding-of-individual-inputs)).
+A `bind=` target reaching through `.get` is a **read** as well as a write, so it panics while the value is empty: `input(bind=draft.get.title)` with `draft = None` fails during the first render and the app does not mount. Reach such a control through a `match` on the Option, or behind `when(draft.is-some, …)`, the way any other `.get` read in a tile is reached ([W0238](./errors.md#w0238-unguarded-get-warning)), and keep binding the slot's path inside the arm: `| Some(_) -> input(bind=draft.get.title)`. The name an arm binds is a value, not a place, so `| Some(d) -> input(bind=d.title)` is [E0229](./errors.md#e0229-bind-target-not-slot). A step through an index is a read in the same way: `input(bind=rows[i].title)` panics the render while `i` names no element of `rows`, as the read `rows[i].title` does ([Forms §5.1](./forms.md#_5-1-two-way-binding-of-individual-inputs)).
 
 **`.copy(field=value, ...)`**: a shortcut for an immutable update of a record. It looks like a method call, but internally the named args are collected and expanded into `recordCopy(rec, {field: value, ...})`. It takes nothing but fields, so `p.copy(q)` and `p.copy()` are [E0213](./errors.md#e0213-call-arity-mismatch). You can update multiple fields at once:
 
@@ -817,6 +829,7 @@ tile-def     ::= 'tile' identifier
 tile-expr    ::= tile-call
                | match-expr
                | control-flow
+               | '()'                        ; renders nothing
 
 tile-call    ::= identifier '(' (tile-arg (',' tile-arg)*)? ')' ('{' prop (',' prop)* '}')?
 tile-arg     ::= (identifier '=')? expr
@@ -1085,7 +1098,7 @@ unop        ::= '-' | '!'
 
 **A `{ … }` literal is a record when its first key is a field name, and a Map otherwise.** A field name is an identifier or any reserved word except the four that are an expression on their own — the values `true`, `false` and `now`, and `null`, which is no value at all. It is the same name wherever a record's field is written, a record type, an assigned path (`rec.type := v`) and a `.copy(type=v)` as much as a literal, so `type Event = {id: Int, type: Text}` describes a JSON object with a `type` key. So `{type: ui.click, target: Go}` and `{for: "name"}` are records. Those four are keys. `{true: "on", false: "off"}` is a `Map(Bool, Text)`, the same Map `{(true): "on", false: "off"}` writes, and `{now: "start"}` is a `Map(Time, Text)`. `{null: 1}` is a Map too, and its key is [E0235](./errors.md#e0235-null-value). Any other first key — a string, a number, `Some(1)`, a name in parentheses `(k)` — makes the literal a Map as well. The first key decides for the whole literal: `{a: 1, true: 2}` is a parse error at `true`, which is a value, not a record field name. `{true}` and `{true = 1}` are the same parse error: a Map key is followed by `:`, so a `true` followed by `,`, `=` or `}` stands where a field name goes. A `null` in any of these places is a parse error too, and its message says `null` is not a value either.
 
-An `if` and a `match` evaluate to one of their branches, so **every branch has to fit where the expression lands**. `p := match ou with | Some(id) -> id | None -> p` is [E0201](./errors.md#e0201-type-mismatch) at the `Some` arm when `ou` is an `Option(UserId)` and `p` a `PostId` — each arm is read with the types its pattern binds, exactly as `p := ou.get-or(p)` is. Where nothing declares a type (a `let`, an operand), the expression has its branches' common type. When the branches disagree, that is the base they share, with the nominal dropped: a `UserId` branch beside a `PostId` branch gives `Text`. An `Int` branch beside a `Float` one gives `Float`, the type an `Int` widens to, as `1 + 1.5` is a `Float`. A `List` literal's elements, and a `Map` literal's keys and its values, meet the same way: `[1, 1.5]` is a `List(Float)`. A branch that leaves a `?` open meets one that decides it as the decided type, whichever is written first: `if b then None else Some(1.5)` and `if b then Some(1.5) else None` are both `Option(Float)`, and `[None, Some(1.5)]` is a `List(Option(Float))`. A branch written as a tag that a union of the program's own holds is that union's value too ([§1.3.2](#_1-3-2-built-in-generic-types)), so beside branches holding that union's values it meets them as that union: with `pick` a `Pick` (`type Pick = Some(Int) | None`), `if b then pick else None` and `if b then None else pick` are both `Pick`, and `[None, pick]` is a `List(Pick)`. Where every branch is written as a tag, there or inside a record or a container, the value is each union's that holds all of those tags: `if b then {at: Some(1)} else {at: None}` is a value of `{at: Pick}`, and not of a record whose union has no `None`. The `if` then has `Pick`'s members, so `(if b then pick else None).get-or(7, 9)` is [E0213](./errors.md#e0213-call-arity-mismatch) as `pick.get-or(7, 9)` is. A branch holding an `Option(Int)` written as no tag, such as an `Option(Int)` slot, shares no base with `pick`. A generic union's parameter that its values leave open is what the tags written beside them make it: with `type Tri(T) = Some(T) | None | Other`, `if b then Other else Some(1)` is a `Tri(Int)`, and `[Other, Some(1), Some("x")]` and `[Other, None]`, whose tags make the parameter two types that do not join or nothing, have no element type. The expression has no type, and nothing is reported against it, only when the branches share no base or one branch's type cannot be decided.
+An `if` and a `match` evaluate to one of their branches, so **every branch has to fit where the expression lands**. `p := match ou with | Some(id) -> id | None -> p` is [E0201](./errors.md#e0201-type-mismatch) at the `Some` arm when `ou` is an `Option(UserId)` and `p` a `PostId` — each arm is read with the types its pattern binds, exactly as `p := ou.get-or(p)` is. Where nothing declares a type (a `let`, an operand), the expression has its branches' common type. When the branches disagree, that is the base they share, with the nominal dropped: a `UserId` branch beside a `PostId` branch gives `Text`. An `Int` branch beside a `Float` one gives `Float`, the type an `Int` widens to, as `1 + 1.5` is a `Float`. A `List` literal's elements, and a `Map` literal's keys and its values, meet the same way: `[1, 1.5]` is a `List(Float)`. Records with the same fields, and containers of one kind, meet part by part: `{n: 1, by: u}` beside `{n: 1.5, by: p}`, with `u` a `UserId` and `p` a `PostId`, is a `{n: Float, by: Text}`. A branch that leaves a `?` open meets one that decides it as the decided type, whichever is written first: `if b then None else Some(1.5)` and `if b then Some(1.5) else None` are both `Option(Float)`, and `[None, Some(1.5)]` is a `List(Option(Float))`. A branch written as a tag that a union of the program's own holds is that union's value too ([§1.3.2](#_1-3-2-built-in-generic-types)), so beside branches holding that union's values it meets them as that union: with `pick` a `Pick` (`type Pick = Some(Int) | None`), `if b then pick else None` and `if b then None else pick` are both `Pick`, and `[None, pick]` is a `List(Pick)`. Where every branch is written as a tag, there or inside a record or a container, the value is each union's that holds all of those tags: `if b then {at: Some(1)} else {at: None}` is a value of `{at: Pick}`, and not of a record whose union has no `None`. The `if` then has `Pick`'s members, so `(if b then pick else None).get-or(7, 9)` is [E0213](./errors.md#e0213-call-arity-mismatch) as `pick.get-or(7, 9)` is. A branch holding an `Option(Int)` written as no tag, such as an `Option(Int)` slot, shares no base with `pick`. A generic union's parameter that its values leave open is what the tags written beside them make it: with `type Tri(T) = Some(T) | None | Other`, `if b then Other else Some(1)` is a `Tri(Int)`, and `[Other, Some(1), Some("x")]` and `[Other, None]`, whose tags make the parameter two types that do not join or nothing, have no element type. A list literal beside a `Set` is read as a `Set`, so with `tags` a `Set(Text)`, `if b then [] else tags` is one. A branch that shares no type with the ones before it is [E0201](./errors.md#e0201-type-mismatch). When one branch's type cannot be decided, the expression has no type and nothing is reported against it. The parts of an effect's `map-request`, of a built-in's prop and of a built-in's content are read one at a time, through the calls and members they are written in and what a fragment answers, so each may have a type of its own.
 
 A `let x = v in body` evaluates to its body, read with `x` bound to `v`'s type, so the body is what lands where the expression is written: `fn label(n: Int) -> Text = let m = n + 1 in m` is [E0201](./errors.md#e0201-type-mismatch) at `m`, and `… in m.show` checks. Where nothing declares a type, the expression has its body's type, and a member read off it is that type's member: `(let b = box in b).size` on a record with a `size` field reads the field.
 
@@ -1103,7 +1116,7 @@ match p with
   | Neither    -> "neither"
 ```
 
-A `match` statement in a reducer body ([§1.6.1](#_1-6-1-syntax)) and a `match` in tile position ([§1.7.1](#_1-7-1-syntax)) are not values, and are not held to this: a statement `match` that no arm matches runs none of its arms, as an `if` statement without `else` runs nothing on a false condition, and a tile `match` that no arm matches renders an empty `text`.
+A `match` statement in a reducer body ([§1.6.1](#_1-6-1-syntax)) and a `match` in tile position ([§1.7.1](#_1-7-1-syntax)) are not values, and may leave a value out: a statement `match` that no arm matches runs none of its arms, as an `if` statement without `else` runs nothing on a false condition, and a tile `match` that no arm matches renders an empty `text`. Since a value left out is more often forgotten than meant, `check` warns of it ([W0232](./errors.md#w0232-partial-match-warning)), naming each value as E0227 does, so a variant added to a union is reported at every `match` that has no arm for it. To leave the rest out on purpose, end the `match` with `| _ -> ()`: `()` is the statement that does nothing, and the tile that renders nothing.
 
 **A `match` that ends an arm takes every arm written after it.** Its arms go on for as long as a `|` follows, and the layout does not end them: line breaks and indentation are not read. In `match x with | Red -> match y with | Small -> 1 | Large -> 2 | _ -> 3`, `| _ -> 3` is the third arm of `match y`, and `match x` has the one arm `Red`. The same holds wherever the inner `match` is the last thing written in the arm, for example the right operand of an operator, the operand of a prefix `-` or `!`, an `else` branch, the `then` of an `if` statement without `else`, a `let … in` body, the body of a `for` written without braces, the right-hand side of a statement (`n := match …`, `let v = match …`), or the last statement of an arm. To give the arms after it to the outer `match`, close the inner one off before them. As a value, put it in parentheses: `| Red -> (match y with | Small -> 1 | Large -> 2) | _ -> 3`. As a statement, put the arm's statements in braces, ending with the inner `match`: `| Red -> { m := 0  match s with | Small -> n := 1 | Large -> n := 2 } | _ -> n := 3`. Braces open a block only at the start of an arm's body, so they go around all of its statements, not the inner `match` alone. A tile has no parentheses, so move the inner `match` into a tile of its own and name that tile in the arm. An arm the inner `match` takes after its arms above already match every value can never be reached, and `check` warns at the first such arm ([W0219](./errors.md#w0219-unreachable-nested-arm-warning) says when). A value `match` that this leaves without an arm for some of its values is [E0227](./errors.md#e0227-non-exhaustive-match), and its message then says that the `match` ending its last arm takes the arms written after it.
 
@@ -1153,7 +1166,7 @@ Every operator's operand and result types, which the compiler checks
 | `/` | both numeric | **`Float`, always** |
 | `<` `>` `<=` `>=` | both numeric, both `Text`, or both `Time` | `Bool` |
 | `&` `\|` | both `Bool` | `Bool` |
-| `==` `!=` | any two values, unless they carry two different nominal identities | `Bool` |
+| `==` `!=` | any two values, unless they are a `Set` and a `List` or carry two different nominal identities | `Bool` |
 | unary `-` | numeric | the operand's type |
 | unary `!` | `Bool` | `Bool` |
 
@@ -1177,12 +1190,17 @@ the key it is stored under, so a `Map` keyed by `0.0 / 0.0` is `==` to itself.
 `!=` is the negation. `List.contains` and `List.unique` ask the same question
 ([stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)). The test layer's comparisons ask
 it too, except that a test takes `NaN` as the same as `NaN`
-([testing.md §8.2.2](./testing.md#_8-2-2-wildcards)). A `Set` compares as the keys it is stored
-under ([stdlib §2.2.2](./stdlib.md#_2-2-2-set-t)), which depends on how the Set was
-built, so equality over Sets is not a rule a program may rely on.
+([testing.md §8.2.2](./testing.md#_8-2-2-wildcards)).
+
+Two `Set`s are equal when they hold the same members, whatever order they were
+added in. Where the other operand has a `Set`, a list literal is read as a `Set`
+([stdlib §2.2.2](./stdlib.md#_2-2-2-set-t)): `selected == []` asks whether the `Set` named
+`selected` is empty, and `Some(selected) == Some(["a"])` whether `"a"` is its one
+member. A `Set` is equal to no value that is a `List`, so comparing the two is
+[E0201](./errors.md#e0201-type-mismatch): compare the `Set` with the List's `.to-set`.
 
 `==` is total over every *shape* — an `Int` and a `Text`, an `Option` and its
-`None` — and `nominal` is the one exception. Two declarations over one base are
+`None` — but for a `Set` beside a `List`, and for `nominal`. Two declarations over one base are
 two types ([§1.3.5](#_1-3-5-type-canonicalization)), so comparing them is the
 same mistake as assigning one to the other and is the same error:
 `postId == userId` is [E0201](./errors.md#e0201-type-mismatch), exactly as

@@ -76,7 +76,15 @@ describe("the second of two emits aborts the first exactly when their keys are `
     ],
     ["two Options that differ", "Option(Text)", `Some("x")`, `Some("y")`, [false, false]],
     ["two variants that differ", "Option(Text)", `Some("x")`, "None", [false, false]],
+    ["two Sets that differ", "Set(Text)", `["a"]`, `["a", "b"]`, [false, false]],
     ["the same record twice", "{k: Text}", `{k: "x"}`, `{k: "x"}`, [true, false]],
+    [
+      "the same Set, built in another order",
+      "Set(Text)",
+      `["a", "b"]`,
+      `["b", "a"]`,
+      [true, false],
+    ],
     ["the same List twice", "List(Text)", `["a", "b"]`, `["a", "b"]`, [true, false]],
   ])("%s", { timeout: 30_000 }, async (_label, input, first, second, aborted) => {
     const app = await loadSource(twoEmits(input, first, second));

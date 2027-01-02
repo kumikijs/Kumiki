@@ -4,6 +4,7 @@ import { defined } from "./helpers/defined.ts";
 import {
   checkSource,
   codesOf,
+  errorsOf,
   pointedErrorsOf,
   summariesOf,
   textAt,
@@ -376,7 +377,7 @@ describe("a member read on a union", () => {
     [REPLY, `r.is-err`],
     [`type Gen(T) = Ok(T) | Err(Text)\nslot g : Gen(Int) = Ok(1)`, `g.get-or(0)`],
   ])("says nothing about the read, on `%s`, of `%s`", (decls, access) => {
-    expect(checkSource(withRoot(`text(${access}.show)`, decls))).toEqual([]);
+    expect(errorsOf(withRoot(`text(${access}.show)`, decls))).toEqual([]);
   });
 
   // The result is typed as the `Option` or `Result` the union reads as would type it, and an `is-`
@@ -505,7 +506,7 @@ describe("a member step written on a union", () => {
     ["written on a payload that declares get", withBody(GET_FIELD, `p.get := {get: 1}`)],
     ["read on a payload that declares get", withRoot(`text(p.get.show)`, GET_FIELD)],
   ])("says nothing about .get %s", (_side, src) => {
-    expect(checkSource(src)).toEqual([]);
+    expect(errorsOf(src)).toEqual([]);
   });
 
   it("is E0602 beside the E0117 of a payload whose type name resolves to nothing", () => {
@@ -730,7 +731,7 @@ describe.each([
 describe("a membership read and the other index reads stay legal", () => {
   it.each([
     ["Set.has", `slot s : Set(Int) = [5]`, `s.has(5)`],
-    ["Set.has through .get", `slot maybe : Option(Set(Int)) = None`, `maybe.get.has(1)`],
+    ["Set.has through .get", `slot maybe : Option(Set(Int)) = Some([])`, `maybe.get.has(1)`],
     ["a List index", `slot xs : List(Int) = [1]`, `xs[0]`],
     ["a Map index", `slot m : Map(Text, Int) = {"a": 1}`, `m["a"]`],
     ["a Map keyed by a Set", `slot s : Set(Int) = []\nslot m : Map(Set(Int), Int) = {}`, `m[s]`],
@@ -756,7 +757,7 @@ describe("a membership read and the other index reads stay legal", () => {
   });
 
   it("says nothing about an index into a value of undecided type", () => {
-    expect(checkSource(shown(`slot xs : List(Int) = [1]`, `[xs, ""].head.get[0]`))).toEqual([]);
+    expect(checkSource(shown(`slot xs : List(Int) = [1]`, `{v: xs}["v" + ""][0]`))).toEqual([]);
   });
 });
 

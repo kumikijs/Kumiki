@@ -148,6 +148,7 @@ For example, when you chain like `m.keys.filter(...)`, `m.keys` returns `List(K)
 
 ```
 size                        : Int
+is-empty                    : Bool
 has(x)                      : Bool
 add(x)                      : Set(T)
 remove(x)                   : Set(T)
@@ -159,7 +160,7 @@ filter(pred)                : Set(T)
 to-list                     : List(T)
 ```
 
-**A Set literal is a Set.** A Set is written `{}` when empty, or as a list literal wherever a `Set` is declared: `slot s : Set(Int) = [5, 5]` is the Set of one member `5`. It is the same value `{}.add(5).add(5)` builds, so `s.has(5)` is `true`, `s.size` is `1`, and `s.add(5)` still has one member. "Declared" means any position the checker reads against a type — for example a slot, a record field, a `fn` parameter or return value, a reducer write, a `let … in` body, an element of a `List(Set(T))`, a value of a `Map(K, Set(T))` or the index of a `Map(Set(T), V)`, an argument whose parameter is a `Set` type ([§2.2](#_2-2-collection-methods)) — the element of `List.push` / `contains` on a `List(Set(T))`, a key or value of `Map.insert` on a `Map` of Sets — and a test's slot values, expected effect arguments and mocked results. The argument of `union` / `intersect` / `diff` is another `Set(T)` of the receiver's type, so a `List`, a `Set` of another element type or an `Option(Set(T))` there is [E0201](./errors.md#e0201-type-mismatch). A map literal with entries is a `Map`, though the empty one is a Set too, so `{"a": 5}` where a `Set(Text)` is declared is E0201 `Expected Set(Text) but got Map(Text, Int)` at the literal, whatever its values are: write `["a"]`.
+**A Set literal is a Set.** A Set is written `{}` when empty, or as a list literal wherever a `Set` is declared: `slot s : Set(Int) = [5, 5]` is the Set of one member `5`. It is the same value `{}.add(5).add(5)` builds, so `s.has(5)` is `true`, `s.size` is `1`, and `s.add(5)` still has one member. "Declared" means any position the checker reads against a type — for example a slot, a record field, a `fn` parameter or return value, a reducer write, a `let … in` body, an element of a `List(Set(T))`, a value of a `Map(K, Set(T))` or the index of a `Map(Set(T), V)`, an argument whose parameter is a `Set` type ([§2.2](#_2-2-collection-methods)) — the element of `List.push` / `contains` on a `List(Set(T))`, a key or value of `Map.insert` on a `Map` of Sets — and a test's slot values, expected effect arguments and mocked results. So are an operand of `==` or `!=` whose other operand has a `Set` ([Language §1.9.4](./language.md#_1-9-4-operator-types)), and a branch, an item or an entry beside one that has it ([§1.9](./language.md#_1-9-expression-language)). The argument of `union` / `intersect` / `diff` is another `Set(T)` of the receiver's type, so a `List`, a `Set` of another element type or an `Option(Set(T))` there is [E0201](./errors.md#e0201-type-mismatch). A map literal with entries is a `Map`, though the empty one is a Set too, so `{"a": 5}` where a `Set(Text)` is declared is E0201 `Expected Set(Text) but got Map(Text, Int)` at the literal, whatever its values are: write `["a"]`.
 
 Where the checker cannot decide the receiver's type, neither rule applies: `r[k]`, a record read by a computed key, has no type, so the argument of `r[k].union([2])` is neither checked nor built as a Set, and stays an array. That is a gap in what the checker resolves, not a rule a program may rely on. The accumulator of a `fold` always has a type ([§2.2.3](#_2-2-3-list-t)): from a `Set(Int)` slot `seen`, `nums.fold(seen, $1.union([2]))` builds the argument as a Set, and so does `nums.fold({}, $1.union([2]))`. A fragment over a `List(Set(T))` is not such a place: there `$1` is the element, typed `Set(T)` ([§2.2.3](#_2-2-3-list-t)), so `groups.map($1.union([2]).to-list)` builds the argument as a Set and reads its keys back as `T`. A member is keyed the way `add` keys it, so a literal of records or variants holds exactly what the `add` chain of the same members holds, keyed as the paragraphs below say.
 
@@ -264,7 +265,7 @@ A fold into a Set starts from `{}` or a typed Set: `[]` is a `List`, so `xs.fold
 ```
 is-some                     : Bool
 is-none                     : Bool
-get                         : T               ; panics if None (allowed only inside a reducer)
+get                         : T               ; panics if None
 get-or(default)             : T
 map(expr)                   : Option(T')
 flat-map(expr)              : Option(T')
@@ -292,7 +293,7 @@ to-option                   : Option(T)
 
 **A `flat-map` fragment answers the receiver's own container.** On a `Some` / `Ok`, the call's result is what the fragment answers, as it is, so over an `Option(T)` the fragment answers an `Option`, and over a `Result(T, E)` a `Result` whose error is an `E`; the value inside is the fragment's to choose. `Some(…)`, `None`, `Ok(…)`, `Err(…)` of an `E`, a `fn` whose `->` is one of those, and an `if` or a `match` whose every branch is one, all are. Any other answer is [E0201](./errors.md#e0201-type-mismatch) where it is written: over an `Option(Int)`, `o.flat-map($1 + 1)` is `Expected Option(?) but got Int` and `o.flat-map({n: $1})` is `Expected Option(?) but got {n: Int}`, where `o.flat-map(Some($1 + 1))` is right, and over a `Result(Int, Text)`, `r.flat-map(Err($1))` is `Expected Text but got Int`. Over a program's own union that reads as an `Option` or a `Result`, as the fragment's `$1` reads it, the fragment answers the union itself, since its `None` / `Err` is handed back as it is: with `type Score = Some(Int) | None`, `score.flat-map(if $1 > 5 then Some($1 - 5) else None)` is right, and `score.flat-map($1.show.parse-int)` is `Expected Score but got Option(Int)`. A type argument only the `Some` / `Ok` payload holds is the fragment's to choose, as `T` is over an `Option(T)`: over `type Maybe(T) = Some(T) | None` applied as `Maybe(Int)`, the fragment answers a `Maybe(?)`, and so it does over an alias of it, such as `type Score = Maybe(Int)`. A fragment whose answer the checker cannot type — a `fn` with no `->` whose body's type is not decided — is checked against nothing.
 
-> **Panic semantics.** `Option.get` / `Result.get` (the polymorphic unwrap, also written paren-free as `value.get`) panic on the empty case (`None` / `Err`); `Result.get-err` panics on `Ok`. All raise the one controlled panic signal handled by the live runtime — see [Error Handling](./lifecycle.md#_7-2-error-handling). Prefer `get-or(default)` outside a reducer.
+> **Panic semantics.** `Option.get` / `Result.get` (the polymorphic unwrap, also written paren-free as `value.get`) panic on the empty case (`None` / `Err`); `Result.get-err` panics on `Ok`. All raise the one controlled panic signal handled by the live runtime — see [Error Handling](./lifecycle.md#_7-2-error-handling). In a reducer the panic puts back what the reducer wrote. In a tile it takes the place of the page, or of the nearest `error-boundary` ([Lifecycle §7.3](./lifecycle.md#_7-3-error-boundaries-per-tile)), so a tile reads the value with a `match`, with `get-or(default)`, or with a `.get` behind a check, `when(o.is-some, text(o.get))`. `check` warns of a `.get` in a tile that nothing checks ([W0238](./errors.md#w0238-unguarded-get-warning)).
 
 ### 2.2.6 Text
 
@@ -364,7 +365,7 @@ to-ms                       : Int             ; milliseconds since the Unix epoc
 
 `a.diff(b)` is `a` minus `b`, the time from `b` to `a`, so `b.plus(a.diff(b))` is `a` whichever of the two comes first. It is positive when `a` is the later instant, negative when it is the earlier one, and zero when both are the same instant. `due.diff(now)` is negative once `due` has passed, and `now.diff(start)` is the time elapsed since `start` ([§2.2.9](#_2-2-9-duration)). The distance between two instants, whichever is the later, is `a.diff(b).to-ms.abs`.
 
-`format` replaces each of these tokens with that field of the instant and copies the rest of the pattern through verbatim, so `"dd/MM/yyyy"` and `"[on] dd"` are both patterns:
+`format` replaces each of these tokens with that field of the instant and copies the rest of the pattern through verbatim:
 
 | token | field |
 |---|---|
@@ -375,7 +376,7 @@ to-ms                       : Int             ; milliseconds since the Unix epoc
 | `mm` | minute, `00`–`59` |
 | `ss` | second, `00`–`59` |
 
-Every occurrence of a token is replaced, including one inside a word: `format("summer dd")` renders `su05er 14`, because `mm` is a token wherever it appears. There is no escape — a pattern is tokens and separators (`-`, `/`, `:`, spaces), not prose.
+Every occurrence of a token is replaced, including one inside a word: `format("summer dd")` renders `su05er 14`, because `mm` is a token wherever it appears. There is no escape — a pattern is tokens and separators (`-`, `/`, `:`, spaces, and the `T` of `ddTHH`), not prose. Words go beside it: `"on " + at.format("dd")`. Other letters in a pattern that is written out are warned of ([W0237](./errors.md#w0237-unknown-time-token-warning)).
 
 The fields are **local** ones. The result carries no timezone in it, so it is read as the reader's wall clock; UTC fields would show the wrong day to every reader whose local date differs from the UTC one at that moment — after midnight east of Greenwich, and during the evening west of it.
 
@@ -522,7 +523,7 @@ When the text changes, the elements of the blocks before and after the change st
 | `icon` | icon | `name`, `size` |
 | `video` | video | `src`, `controls`, `autoplay` |
 
-`image` `width` / `height` are written as attributes, which is what reserves the box before the image arrives; `loading` takes `lazy` or `eager`.
+`image` `width` / `height` are written as attributes, which is what reserves the box before the image arrives.
 
 ### 2.3.4 Input Elements
 
@@ -575,8 +576,8 @@ An `editable` holds text and nothing else. Enter starts a line in the slot as it
 | `modal` | modal | `open`, `onClose`, `title` |
 | `drawer` | drawer | `open`, `onClose`, `side` |
 | `tooltip` | tooltip | `text`, `placement` |
-| `popover` | popover | `open`, `onClose`, `title`, `placement` (top/bottom/left/right) |
-| `toast` | toast notification | `kind` (info/success/warn/error — carried as `data-level`, with no built-in appearance), `text` |
+| `popover` | popover | `open`, `onClose`, `title`, `placement` |
+| `toast` | toast notification | `kind` (carried as `data-level`, with no built-in appearance), `text` |
 | `details` | native `<details>` disclosure (#190) — `summary` labels the header; children make up the collapsible panel | `summary`, `open` |
 
 A `popover` with a `placement` stands on that side of the tile it is written in, over what is there and taking no room. It lines up with the tile's left edge above or below it, and with its top edge beside it. Without a `placement` it is laid out among its siblings. A `class` or a `style` of your own wins over this layout.
@@ -609,7 +610,7 @@ A `toast` tile stays for as long as it is rendered. One that leaves by itself af
 |---|---|---|
 | `spinner` | spinner | `size` |
 | `progress` | progress bar | `value`, `max` |
-| `skeleton` | skeleton | `kind` (text/box/circle), `h` |
+| `skeleton` | skeleton | `kind`, `h` |
 
 `spinner` renders an animated loading indicator (an accessible element with `role="status"`; the animation is disabled under `prefers-reduced-motion`). `size` takes one of the tokens `sm` / `md` / `lg` / `xl`; without it the spinner scales with the surrounding text.
 
@@ -681,15 +682,34 @@ Each prop below takes a value of the type the table gives it, and a value that c
 | `ordered` | `Bool` | `list` |
 | `open` | `Bool` | `modal`, `drawer`, `popover`, `details` |
 | `value`, `max` | `Float` | `progress` |
-| `alt`, `loading` | `Text` | `image` |
+| `alt` | `Text` | `image` |
 
-A `text`'s `bold` and `italic` are a `Bool`, or a block with one for each breakpoint ([Style §4.5](./style.md#_4-5-responsive)).
+A `text`'s `bold` and `italic` are a `Bool`, or a block with one for each breakpoint ([Style §4.5](./style.md#_4-5-responsive)), and so is the `wrap` of every tile.
+
+These props take a `Text` that is one of a few words:
+
+<!-- words:start -->
+| prop | Elements | Words |
+|---|---|---|
+| `align` | every tile but an overlay | `start`, `center`, `end`, `stretch`, `baseline` |
+| `align` | `overlay` | `center`, `top`, `bottom`, `left`, `right`, `top-left`, `top-right`, `bottom-left`, `bottom-right` |
+| `justify` | every tile | `start`, `center`, `end`, `between`, `around`, `evenly` |
+| `direction` | `scroll` | `vertical`, `horizontal` |
+| `orientation` | `divider` | `horizontal`, `vertical` |
+| `side` | `drawer` | `left`, `right` |
+| `placement` | `tooltip`, `popover` | `top`, `bottom`, `left`, `right` |
+| `kind` | `toast` | `info`, `success`, `warn`, `error` |
+| `kind` | `skeleton` | `box`, `text`, `circle` |
+| `loading` | `image` | `lazy`, `eager` |
+<!-- words:end -->
+
+`align` and `justify` may have one for each breakpoint, but not the `align` of an `overlay`. Both pass a value of CSS `align-items` or `justify-content` on as it is written, such as `space-between` or `safe center`. Any other text written there does nothing, and is [W0234](./errors.md#w0234-unknown-prop-value-warning). One that is computed is held to the type alone.
 
 The first five rows type the common props of [Forms §5.3](./forms.md#_5-3-common-props-for-input-elements) on each element the row lists, and the two `form` rows are [Forms §5.2.1](./forms.md#_5-2-1-form-props). `value` on `check` / `switch` and `selected` on `radio` are the selection of a control written without `bind=` ([Forms §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)). A `Float` prop takes an `Int` too, as every `Float` position does ([E0201](./errors.md#e0201-type-mismatch)). `List({label: Text, value})` is a `List` of records that each carry a `label`, the `Text` the option shows, and a `value`, what choosing it writes; a record may carry other fields as well, which are not read. So `options=["apple", "pear"]` is refused at each entry, and so is an entry with no `label` or no `value`, or one whose `label` is not a `Text` (`{label: 7, value: "a"}`; a number is shown with `.show`). A value written as an `if`, `match` or `let` is judged branch by branch, and a literal entry by entry, so the report lands on the branch or entry that is wrong.
 
 `aria-label` is a `Text` too, on every tile and in either spelling, a user tile's call site included: it is the name of whatever element it lands on, the one a screen reader announces, and `--strict-a11y` reads it on a `button` and a `link` ([E0701](./errors.md#e0701-a11y-button), [E0703](./errors.md#e0703-a11y-link)). `alt` is that name for an `image` ([E0702](./errors.md#e0702-a11y-image)), and no other tile renders it. A number or a variant written there names the element by nothing anyone wrote as a name, and an `image` drops an `alt` that is no `Text`. So `button(aria-label=42)`, and `image(src=u) {alt: size}` with `size` a slot of a union, are each this error at the value. The `aria` map's `label` is shown like every other ARIA value ([§2.3.10](#_2-3-10-common-specification-of-props)) and is not checked here.
 
-A prop written at a user tile's call site is merged onto the element the tile renders at its root, where it replaces the one the root gives ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)): with `tile SaveBtn = button(text="Save")`, `SaveBtn(disabled="true")` would leave the button enabled, and with `tile Pic = image(src=u, alt="Logo")`, `Pic {alt: size}` would leave the image with no name, while E0702 is satisfied by the root's `alt`. So `disabled`, `readonly`, `auto-focus`, `required`, `auto-complete`, `novalidate`, `loading`, `level`, `as`, `external` and `alt` are held at the call site to the type the table gives them on the root, and are this error at the value otherwise, in either spelling. The root is whatever the tile may render there: through a `when`, a `for`, a branch of an `if` or a `match`, a tile it calls, or that tile's `error-boundary` fallback, which renders in its place. The tile's own fallback takes none of its call site's props. One branch that renders a `button` is enough for `disabled`. A root may render two kinds that type one prop apart, as `loading` is a `Bool` on a `button` and a `Text` on an `image`: a value of either type is accepted, and the kind of the other type ignores it. On a user tile whose root renders none of the elements the table lists the prop for, the prop is not checked.
+A prop written at a user tile's call site is merged onto the element the tile renders at its root, where it replaces the one the root gives ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)): with `tile SaveBtn = button(text="Save")`, `SaveBtn(disabled="true")` would leave the button enabled, and with `tile Pic = image(src=u, alt="Logo")`, `Pic {alt: size}` would leave the image with no name, while E0702 is satisfied by the root's `alt`. So `disabled`, `readonly`, `auto-focus`, `required`, `auto-complete`, `novalidate`, `loading`, `level`, `as`, `external`, `alt` and the props above that take a word, but for a `side`, a `placement` and a `toast`'s `kind`, are held at the call site to the type they have on the root, and are this error at the value otherwise, in either spelling. The root is whatever the tile may render there: through a `when`, a `for`, a branch of an `if` or a `match`, a tile it calls, or that tile's `error-boundary` fallback, which renders in its place. The tile's own fallback takes none of its call site's props. One branch that renders a `button` is enough for `disabled`. A root may render two kinds that type one prop apart, as `loading` is a `Bool` on a `button` and a `Text` on an `image`: a value of either type is accepted, and the kind of the other type ignores it. On a user tile whose root renders none of the elements the table lists the prop for, the prop is not checked.
 
 The table's other props are not read off the element's props: a builtin reads them from its own call, or nothing reads them. Written on a user tile they reach `$el` and nothing that renders ([Language §1.7.3](./language.md#_1-7-3-event-handler-props)), as `Row {value: t.id}` does over a `check`, so there they are data of any type and are not checked.
 
@@ -810,7 +830,7 @@ When you concatenate `Text` with another type using `+`, the equivalent of `show
 
 ```
 trace(label, value)        : T            ; records to the episode log with a label, returns the value as is
-panic(message)             : never        ; stops the program (inside a reducer only); message is Text
+panic(message)             : never        ; panics with the message, a Text
 ```
 
 `trace` is **not implemented yet**: a lowered expression has no route to the mount's episode logger, so recording one needs a runtime seam that does not exist. `check` reports [E0802](./errors.md#e0802-unimplemented-function) for a call to it in a program that declares no `fn trace`, rather than letting the name become an undefined global at evaluation time. `panic` is implemented.

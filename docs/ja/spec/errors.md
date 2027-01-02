@@ -20,6 +20,8 @@ type KumikiError = {
   namesInScope?: readonly string[]; // E0103 のみ：未定義の名前が書かれた位置で束縛されている名前
   untaggedType?: string;          // E0116 の `undef-variant` のみ：タグが書かれた位置で宣言された、union でない型
   nearestSection?: string;        // E0714 のみ：キーを書き換える先の、ただ 1 つのセクション
+  missingArms?: readonly string[]; // W0232 のみ：どの arm にも一致しない値それぞれのパターン
+  decoder?: string;                // W0236 のみ：`pos` のリクエストに書く decoder
   followsFrom?: string;           // `check --json` の E0801 のみ：絞り込みフラグが外した、この診断と同じことを述べる診断のコード
 };
 
@@ -36,7 +38,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 
 チェッカのコードは `packages/compiler/src/typecheck.ts` と `packages/compiler/src/typecheck/` 配下のモジュールから発行され、`E0000` は `packages/compiler/src/compile.ts` の `parseFailure` が組み立て、上記のツールがそれを呼ぶ。
 
-診断のなかには、どの修正が当てはまるか、あるいはどれも当てはまらないかを示すフィールドを持つものがあり、`kumiki fix` はメッセージではなくそのフィールドを読んで修正を選ぶ：[E0129](#e0129-unrendered-arg) の `unrendered`、[E0218](#e0218-for-over-non-list) の `accessor`、[E0103](#e0103-undef-ref-undef-slot) の `endedScope` または `laterScope`、[E0116](#e0116-undef-call-undef-variant-undef-qualifier) の `undef-variant` の `untaggedType`、[E0714](#e0714-test-section-unknown) の `nearestSection` である。どれも当てはまらない診断には現れないので、フィールドがないことにも意味がある。たとえばスコープのフィールドをどちらも持たない E0103 は、ただの綴り間違いとして読まれる。`kumiki check --json` と MCP ツールは、そのフィールドを診断にそのまま載せるので、クライアントはメッセージの文面を照合せず、フィールドからどの修正が当てはまるかを見分けられる。
+診断のなかには、どの修正が当てはまるか、あるいはどれも当てはまらないかを示すフィールドを持つものがあり、`kumiki fix` はメッセージではなくそのフィールドを読んで修正を選ぶ：[E0129](#e0129-unrendered-arg) の `unrendered`、[E0218](#e0218-for-over-non-list) の `accessor`、[E0103](#e0103-undef-ref-undef-slot) の `endedScope` または `laterScope`、[E0116](#e0116-undef-call-undef-variant-undef-qualifier) の `undef-variant` の `untaggedType`、[E0714](#e0714-test-section-unknown) の `nearestSection`、[W0232](#w0232-partial-match-warning) の `missingArms`、[W0236](#w0236-unchecked-answer-warning) の `decoder` である。どれも当てはまらない診断には現れないので、フィールドがないことにも意味がある。たとえばスコープのフィールドをどちらも持たない E0103 は、ただの綴り間違いとして読まれる。`kumiki check --json` と MCP ツールは、そのフィールドを診断にそのまま載せるので、クライアントはメッセージの文面を照合せず、フィールドからどの修正が当てはまるかを見分けられる。
 
 ## コード体系
 
@@ -55,6 +57,8 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 ## 自動修正のカバレッジ {#auto-patch-coverage}
 
 `kumiki fix`（および `kumiki fix --apply`）は、診断の一部についてソースを決定的に書き換える。適用されたパッチはすべて回帰ゲートを通る：合成後のソースを再パース・再型検査してから書き込みを確定し、結果に新しい失敗が入るか、既存の失敗を 1 つも解消できなかった場合はロールバックする。
+
+警告は、`kumiki fix app.kumiki W0232` のようにそのコードを指定したときだけ修復する。プログラムは書かれたとおりに動き、パッチが書くものに同意するか中身を埋めるかは作者が決めることだからである。コードを指定しなければ、`fix` は、警告のうち修復のあるコードを挙げる。このときゲートが求めるのは、指定した警告が 1 つは解消され、エラーが増えないことである。
 
 パッチは診断の位置だけに書く。同じ行のほかの場所にある同じ語（本体が slot を綴り間違えた名前と同じ名前の reducer など）はそのまま残る。その位置のテキストがメッセージの引用する名前でなければ、パッチは無い。
 
@@ -107,6 +111,8 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 | `E0311` | なし | `E` を `{message: Text}` に書き換えること自体は機械的だが、古い `E` に合わせて書かれた `.err` の読み取りも `message` に合わせて書き直す必要があり、古い `E` から何を得たかったかはユーザの意図である。 |
 | `E0210` | なし | 型引数の追加はユーザの意図の合成であり、静的修復の外側にある。 |
 | `E0714` | あり | キーを、メッセージが提案するセクションに書き換える。候補はテストの種別と節ごとの閉じた一覧である。診断はそのセクションを `nearestSection` に持ち、これがなければ修正を出さない：近いセクションがないか同じ近さのものが 2 つあるとき、キーがセクションの名前で始まるもっと長い名前（`slots-not`）であるとき、キーがテストのもう一方の節のセクションであるとき、その節がそのセクションをすでに書いているか 2 度綴り間違えているとき、`panic` が別のセクションと並ぶことになるとき。 |
+| `W0232` | 指定時のみ | メッセージが挙げる値ごとに、arm `\| <pattern> -> ()` を `match` の最初の arm の上に書く。中身は作者が埋める。診断はパターンを `missingArms` に持ち、これがなければ修正を出さない：メッセージが挙げる数より多くの値があるとき、書くべき arm は `_ -> …` である。 |
+| `W0236` | 指定時のみ | リクエストの最後のフィールドとして `decode: Decoder.Json(T)` を書く。`T` は `out=` が宣言する型で、それが `Bytes` なら `decode: Decoder.Bytes` を書く。診断は decoder を `decoder` に持ち、これがなければパッチもない。計算されたリクエスト、decoder に書ける名前のない `T`、中に `Bytes` をもつ `T` がこれにあたる。 |
 | その他 | なし | 現時点では自動修復の対象外（よくある形が見つかれば issue を立てること）。 |
 
 上の近傍名の提案は、すべて 1 つの順位付けである（`E0714` は短い閉じた一覧から独自の規則で選ぶ。省略形も受け付け、同点のときは候補を挙げずにスキップする）。書かれた名前から Levenshtein 距離で最も近い候補を、その距離が 2 以下、または名前の長さの 4 分の 1（切り上げ）以下であるときに残す。名前空間がプログラム自身の名前と並べて組み込みの名前を持つ場合（`E0104`・`E0116`・`E0117`）、同じ距離ならプログラムが宣言した名前が組み込みの名前に優先する：`Filtre` は宣言された `Filter` からも組み込みの `File` からも 2 編集であり、パッチは `Filter` を書く。パッチを書くのは候補が 1 つだけ残ったときに限る。2 つ以上残れば**同点**である — `count` は `countA` からも `countB` からも 1 編集 — どちらを意図したかはプログラムのどこにも書かれていないので、`kumiki fix` はどちらも書かず、その診断を理由 `close-names-tied` 付きのスキップとして報告し、同点の候補をソート順でスキップの `candidates` に挙げる。それが最初のスキップなら、`kumiki_auto_patch` の `no-patch` の結果も同じ `reason` と `candidates` を持つ。検証ティアの未知の reducer のメッセージは、代わりに同点の候補をすべて挙げる：どの reducer も指さない `{dispatch}` ステップ（[テスト §8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification)）は `no reducer named "add" — did you mean "addA" or "addB"?` で失敗する。
@@ -784,11 +790,15 @@ union がそのタグを持つとき、ほかに報告するものは無い：`t
 >
 > `Expected <declared> but got a tuple of <n> item(s)`
 >
+> `Expected <type>, the type of the <branch | arm | item | key | value> before it, but got <type>: where no type is declared, <branches | arms | items | keys | values> share one`
+>
 > `Operator "<op>" expects a number but got <type>`
 >
 > `Operator "<op>" expects Bool but got <type>`
 >
 > `Operator "<op>" cannot compare <type> with <type>`
+>
+> `Operator "<op>" cannot compare <type> with <type>: a Set is equal to no List — compare it with the List's .to-set`
 >
 > `Operator "<op>" cannot compare <type> with <type>: a Decoder has no equality`
 >
@@ -1398,11 +1408,11 @@ bind した型は先にエイリアスを解くので、`type Qty = Int where po
 
 値として使う `match` に、scrutinee の型のある値に対する arm がない（[言語 §1.9](./language.md#_1-9-式言語)）。値としての `match` はいずれかの arm の値に評価されるので、どの arm にも一致しない値があると、評価される値がなくなる。
 
-> ``This match on "<T>" has no arm for <values>[, among others], and a match used as a value has to evaluate to one of its arms. Add the missing arms, or end with `_ -> …`[. The match that ends this match's last arm takes every arm written after it: put it in parentheses, `(match … with …)`, for an arm after it to be this match's] ``
+> ``This match on "<T>" has no arm for <values>[, among others], and a match used as a value has to evaluate to one of its arms. Add the missing arms, or end with `_ -> …`[. The match that ends this match's last arm takes every arm written after it: put the inner match in parentheses: `(match … with …)`, for an arm after it to be this match's] ``
 
 取りこぼした値はそれぞれ、それに一致するパターンとして、型が variant を宣言した順（`Some` より `None`、`Err` より `Ok` が先）に書かれる。ペイロードのない variant は `Blue`、ペイロードのある variant は `Some(_)`、tuple の要素の組み合わせは `(None, Green)` である。`_` は、variant を持たない型の要素のすべての値と、どの arm も当てはまらなくなった位置より後の要素を表す。`None` を受ける arm が 1 つもなければ `(None, _)` になる。メッセージが挙げる値は 8 個までで、それより多いときは一覧が `, among others` で終わる。variant パターンの bind はどのペイロードも受けるので `Some(v)` はすべての `Some` を覆い、入れ子になるパターンは tuple だけである。`Bool`・`Int`・`Text`・レコード・`List` には variant がなく、リテラルパターンもない（[言語 §1.9.1](./language.md#_1-9-1-禁止事項)）ので、これらを覆う arm は `_` か名前である。
 
-網羅は、すべての arm のパターンが scrutinee に合っているときに判定する。合わない arm は [E0207](#e0207-pat-arity-mismatch)・[E0208](#e0208-pat-type-mismatch)・[E0209](#e0209-pat-unknown-variant) であり、それだけが報告される。scrutinee の型が決められない場合（たとえばチェッカーが props に型を付けない `$el`、計算したキーで読むレコード、`map-request` の `$1`）、ここでは何も報告せず、どの arm にも一致しない値は実行時に panic になる（[ライフサイクル §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)）。そうした要素を 1 つ含む tuple も、ほかの要素では判定され、型のその位置は `?` と書かれる。`match (r[k], c) with | (_, Red) -> 1 | (_, Green) -> 2` は `Tuple(?, Color)` について `(_, Blue)` を報告する。チェッカーが挙げられる値は、ほかの値が決められない要素に左右されるときでも報告する。reducer 本体の `match` 文とタイル位置の `match` は値ではなく、このコードの対象外である。
+網羅は、すべての arm のパターンが scrutinee に合っているときに判定する。合わない arm は [E0207](#e0207-pat-arity-mismatch)・[E0208](#e0208-pat-type-mismatch)・[E0209](#e0209-pat-unknown-variant) であり、それだけが報告される。scrutinee の型が決められない場合（たとえばチェッカーが props に型を付けない `$el`、計算したキーで読むレコード、`map-request` の `$1`）、ここでは何も報告せず、どの arm にも一致しない値は実行時に panic になる（[ライフサイクル §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)）。そうした要素を 1 つ含む tuple も、ほかの要素では判定され、型のその位置は `?` と書かれる。`match (r[k], c) with | (_, Red) -> 1 | (_, Green) -> 2` は `Tuple(?, Color)` について `(_, Blue)` を報告する。チェッカーが挙げられる値は、ほかの値が決められない要素に左右されるときでも報告する。reducer 本体の `match` 文とタイル位置の `match` は値ではなく、その取りこぼしは [W0232](#w0232-partial-match-warning) である。
 
 角括弧内の文は、最後の arm が、何にも閉じられていない `match` で終わるときに加わる（[言語 §1.9](./language.md#_1-9-式言語)）。その `match` はその後に書かれたすべての arm を取るので、末尾に足した `_ -> …` はこの `match` ではなくその `match` の arm になる。`match x with | Red -> match y with | Small -> 1 | other -> 3` は `Color` について `Green, Blue` を報告し、この文を加える。内側の `match` が決して到達しない arm も取るときは、その arm は [W0219](#w0219-unreachable-nested-arm-warning) にもなる。
 
@@ -1522,8 +1532,7 @@ field が持ちうるほかのコードは E0230 として重ねて報告しな�
 >
 > `A latest-per-key key of type <T> is not keyed by its value: it holds a File, and two Files with the same name, size and type are one key, while == holds only of a File and itself (see docs/spec/language.md)`
 >
-> `A latest-per-key key of type <T> is not keyed by its value: it is a Set, whose == depends on how it was built (see docs/spec/language.md)`
->
+
 > `A latest-per-key key of type <T> is not keyed by its value: it is a Decoder, and a key keeps none of the check a Decoder.Json(T) runs (see docs/spec/language.md)`
 
 dispatcher は各リクエストをその key で実行し、同じ key で別のリクエストが始まると実行中のリクエストを中断する（[HTTP §6.4](./http.md#_6-4-cancellation)）。key は Map の key が格納されるのと同じ書き方で書かれ（[標準ライブラリ §2.2.2](./stdlib.md#_2-2-2-set-t)）、その書き方では 2 つの型を除いて、2 つの key が 1 つの key になるのはそれらが `==` であるときに限られる — ただし宣言された型が何であれ、有限でない数は例外である。`==` が異なるとする 2 つの値を 1 つの key にする key は、プログラムからは見えない理由でリクエストを中断する：
@@ -1531,9 +1540,9 @@ dispatcher は各リクエストをその key で実行し、同じ key で別�
 - `Float`：`NaN` は 1 つの key だが `NaN == NaN` は `false` である。また、レコード・タプル・`List`・`Map` の値・バリアントの中では `NaN`、`Infinity`、`-Infinity` がすべて 1 つの key になる
 - `File`：名前・サイズ・型が同じ 2 つの File は 1 つの key になるが、`==` は File とそれ自身の間でしか成り立たない
 
-`Set` の key はその `==` であり、その `==` 自体が Set の作られ方に依存する（[言語 §1.9.4](./language.md#_1-9-4-演算子の型)）。したがって Set の key はプログラムが頼れない規則でリクエストを中断するので、これも報告する。`Decoder` も同じである：`==` を持たず、その key は `Decoder.Json(T)` であるチェックを何も保たない。
+`Decoder` も報告する：`==` を持たず、その key は `Decoder.Json(T)` であるチェックを何も保たない。
 
-メッセージは、key の型がそのいずれかであれば `it is`、エイリアス・ジェネリクス・`nominal` を通して、レコードのフィールド・バリアントのペイロード・コンテナの要素・`Map` の値にそのいずれかを持つ場合は `it holds` と言う：`$1` で key にした `type Spot = {lat: Float, lng: Float}` は報告され、`List(Set(Text))` も、`type Box(A) = {v: A}` に対する `Box(Box(Float))` も報告される。`Map` 自身の key も同じ書き方で格納されるので、2 つの Map の `==` はその key と一致し、`Map(Float, Text)` は報告しない。key はほかの式と同じく型付けされるので、`type Pt = Pt(Float) | Origin` のもとでの `Pt($1.lat)` は Float を持つ `Pt`、`$1.lat.abs` は Float であり、どちらも報告される（[言語 §1.3.1](./language.md#_1-3-1-構文)、[標準ライブラリ §2.2.7](./stdlib.md#_2-2-7-int-float)）。2 つ以上のユニオンが宣言するタグのバリアントは、そのバリアントだけからなるユニオンの値なので、`type Mark = Hit(Float) | Miss` と `type Shot = Hit(Float) | Wide` のもとでの `Hit($1.lat)` は Float を持つ `Hit(Float)` であり、これも報告される。`{}` からの `fold` の結果のように型を検査器が決められない key は報告せず、`Int` も報告しない。ただし `Int` も有限でない数（`n % 0`、あふれた `*`、有限でない Float の `.round`）を持つことがあり、そのときは Float と同じく key になる。
+メッセージは、key の型がそのいずれかであれば `it is`、エイリアス・ジェネリクス・`nominal` を通して、レコードのフィールド・バリアントのペイロード・コンテナの要素・`Map` の値にそのいずれかを持つ場合は `it holds` と言う：`$1` で key にした `type Spot = {lat: Float, lng: Float}` は報告され、`List(Float)` も、`type Box(A) = {v: A}` に対する `Box(Box(Float))` も報告される。`Map` 自身の key と `Set` の要素も同じ書き方で格納されるので、その `==` は key と一致し、`Map(Float, Text)` も `Set(Float)` も報告しない。key はほかの式と同じく型付けされるので、`type Pt = Pt(Float) | Origin` のもとでの `Pt($1.lat)` は Float を持つ `Pt`、`$1.lat.abs` は Float であり、どちらも報告される（[言語 §1.3.1](./language.md#_1-3-1-構文)、[標準ライブラリ §2.2.7](./stdlib.md#_2-2-7-int-float)）。2 つ以上のユニオンが宣言するタグのバリアントは、そのバリアントだけからなるユニオンの値なので、`type Mark = Hit(Float) | Miss` と `type Shot = Hit(Float) | Wide` のもとでの `Hit($1.lat)` は Float を持つ `Hit(Float)` であり、これも報告される。`{}` からの `fold` の結果のように型を検査器が決められない key は報告せず、`Int` も報告しない。ただし `Int` も有限でない数（`n % 0`、あふれた `*`、有限でない Float の `.round`）を持つことがあり、そのときは Float と同じく key になる。
 
 **修正**：別の型の値を key にする — リクエストを識別する入力のフィールド（`latest-per-key($1.id)`）、Float の `.show`、File の `{name: $1.name, size: $1.size}`、あるいはそのようなフィールドのレコード（`latest-per-key({user: $1.user, page: $1.page})`）。
 
@@ -1714,7 +1723,7 @@ bind していないコントロールが選択状態を読む prop — `check` 
 fn f(x: Color, y: Size) -> Int = match x with | Red -> match y with | Small -> 1 | Large -> 2 | _ -> 3
 ```
 
-では、`| _ -> 3` は `Small` と `Large` がすべての `Size` に一致した後の、`match y` の 3 つ目の arm であり、`match x` には `Green` にも `Blue` にも arm がない。同じ arm を文として書くと、[E0227](#e0227-non-exhaustive-match) は値としての `match` にしか及ばないので、ほかに報告するものがなく、`n := 3` を実行するはずのクリックはどの arm も実行しない。
+では、`| _ -> 3` は `Small` と `Large` がすべての `Size` に一致した後の、`match y` の 3 つ目の arm であり、`match x` には `Green` にも `Blue` にも arm がない。同じ arm を文として書くとビルドは通り、`n := 3` を実行するはずのクリックはどの arm も実行しない。
 
 > ``The arm `<pattern>` can never be reached: it belongs to the match at <line>:<col>, whose arms above it already match every value. That match ends an arm of the match at <line>:<col>, so it takes every arm written after it. To give this arm to the match at <line>:<col>, <fix>``
 
@@ -1724,9 +1733,34 @@ fn f(x: Color, y: Size) -> Int = match x with | Red -> match y with | Small -> 1
 - 文：``put the arm's statements in braces, ending with the inner match: `-> { … match … with … }` ``。波括弧がブロックを開くのは arm の本体の先頭だけなので、内側の `match` だけでなく、その arm の文全体を囲む。
 - 括弧を持たないタイル：`move the inner match into a tile of its own and name that tile in the arm`
 
-プログラムは構文解析されたとおりに動くので、これは警告である。文やタイルの `match` は値を取りこぼしてよい（[言語 §1.9](./language.md#_1-9-式言語)）ので、そうした arm を持つ文やタイルの `match` は `check` を通り、アプリはビルドされる。W0219 は、内側の `match` が決して到達しない最初の arm の位置で、そのパターンとして書いて、内側の `match` ごとに 1 件報告する。arm は、E0227 と同じく、すべての arm のパターンが scrutinee に合っているときに判定する。内側の scrutinee に該当する variant がない、外側のための variant（`Size` の scrutinee の下の `| Green -> …` など）は代わりに [E0209](#e0209-pat-unknown-variant) になり、その `match` では W0219 は動かない。`match` が入れ子になって arm を終えるときは、メッセージは、内側の `match` が arm を終える `match`、つまりすぐ外側のものを名指し、いちばん外側のものではない。内側の `match` によってある値の arm を欠いた値としての `match` は、引き続き [E0227](#e0227-non-exhaustive-match) になり、ビルドされない。レイアウトは読まれない。arm は、内側の `match` の行に書かれていても、外側の下にインデントされていても報告される。括弧か波括弧で閉じた `match` と、ほかの `match` の arm を終えない `match` は、どんな arm を持っていてもここでは報告されない。
+プログラムは構文解析されたとおりに動くので、これは警告である。文やタイルの `match` は値を取りこぼしてよい（[言語 §1.9](./language.md#_1-9-式言語)）ので、そうした arm を持つ文やタイルの `match` は `check` を通り、アプリはビルドされる。W0219 は、内側の `match` が決して到達しない最初の arm の位置で、そのパターンとして書いて、内側の `match` ごとに 1 件報告する。arm は、E0227 と同じく、すべての arm のパターンが scrutinee に合っているときに判定する。内側の scrutinee に該当する variant がない、外側のための variant（`Size` の scrutinee の下の `| Green -> …` など）は代わりに [E0209](#e0209-pat-unknown-variant) になり、その `match` では W0219 は動かない。`match` が入れ子になって arm を終えるときは、メッセージは、内側の `match` が arm を終える `match`、つまりすぐ外側のものを名指し、いちばん外側のものではない。内側の `match` によってある値の arm を欠いた値としての `match` は、引き続き [E0227](#e0227-non-exhaustive-match) になり、ビルドされない。文やタイルの `match` は [W0232](#w0232-partial-match-warning) にもなる。レイアウトは読まれない。arm は、内側の `match` の行に書かれていても、外側の下にインデントされていても報告される。括弧か波括弧で閉じた `match` と、ほかの `match` の arm を終えない `match` は、どんな arm を持っていてもここでは報告されない。
 
 **修正**：メッセージのとおりに内側の `match` を閉じて、arm を外側の `match` のものにするか、内側のための arm だったならその arm を削除する。
+
+### W0232 `partial-match` (warning)
+
+reducer 本体の `match` 文、またはタイル位置の `match` に、scrutinee の型のある値に対する arm がない（[言語 §1.9](./language.md#_1-9-式言語)）。
+
+> ``This match on "<T>" has no arm for <values>[, among others], and runs nothing for it. Add the missing arms, or end with `_ -> ()` to do nothing on purpose[. The match that ends this match's last arm takes every arm written after it: <fix>, for an arm after it to be this match's]``
+>
+> ``This match on "<T>" has no arm for <values>[, among others], and shows nothing for it. Add the missing arms, or end with `_ -> ()` to show nothing on purpose[. …]``
+
+```kumiki snippet
+type State = Idle | Busy | Failed(Text)
+slot s : State = Failed("offline")
+
+tile Home = match s with
+  | Idle -> text("idle")
+  | Busy -> text("busy")
+```
+
+`s` が `Failed` のあいだページは空になり、そのことは何も知らせない。見落とさないために union に宣言した状態が、誰にも見えない状態になる。union に variant を足すと、その arm がない `match` ごとに報告されるので、警告がそのまま直す場所の一覧になる。
+
+値の判定と書き方は [E0227](#e0227-non-exhaustive-match) と同じで、挙げるのは 8 個までである。scrutinee の型が決められないときと、型に合わない arm があるときは報告しない。`<fix>` は、[W0219](#w0219-unreachable-nested-arm-warning) と同じく、内側の `match` を閉じる方法である。メッセージが挙げる数より多くの値がある場合を除き、診断はパターンを `missingArms` に持つ。
+
+プログラムは動くので、これは警告である。取りこぼした値に対して、`match` 文は何も実行せず、タイルの `match` は空の `text` を描画する。
+
+**修正**：メッセージが挙げる値ごとに arm を足す。することも見せるものもない値には、そうと `()` で書く。1 つだけなら `| Busy -> ()`、残りすべてなら末尾に `| _ -> ()` と書く。後者は、あとから足した variant も受ける。`kumiki fix app.kumiki W0232` は、足りない arm を `()` で書く。中身はあとから埋める。
 
 ### W0220 `unproven-type-match` (warning)
 
@@ -1814,6 +1848,115 @@ emit navigate({path: "/todos/{id}", params: {}})
 パスか URL の位置で、名前ごとに 1 件報告する。どちらの側も、書かれたとおりに読めるときだけ読む。つまり、テキストリテラルのパスと、キーがテキストのマップリテラルか省略された `params` の組である。計算されたパス（`"/todos/" + id`）、計算された `params`、計算されたキーを持つマップは報告しない。[E0704](#e0704-unknown-icon) がアイコン名に適用する、リテラルだけを見る規則と同じである。
 
 **修正**：パスと同じ綴りの名前を `params` に加える：`params: {"id": id}`。
+
+### W0233 `unmatched-path` (warning)
+
+プログラムの移動先のパスに、`app.routes` のどのルートも一致しない。そこへ移動した利用者には `/404` のページが表示される。
+
+> `No route matches "<path>"[; did you mean "<pattern>"?] (see docs/spec/routing.md)`
+>
+> `No route matches a path that begins with "<prefix>"[; did you mean "<pattern>"?] (see docs/spec/routing.md)`
+
+```kumiki invalid
+tile Home = page(link("Post", to="/psots/1"))
+tile Post = page(text("post"))
+app A caps=[] routes={"/" -> Home, "/posts/:id" -> Post} init=[]
+```
+
+`link` の `to`、`navigate` と `navigate-replace` の `path`、`nav.push` か `nav.replace` に対する effect の `path`、そして `app.routes` と `sub-routes` のリダイレクトの移動先について報告する。パスは書かれているところまで読む：リテラル、`{name}` を任意の 1 セグメントとみなしたテンプレート、`+` や `fmt` で最初の値が入る手前までのテキスト、`if` と `match` の各分岐である。先頭から計算されるパスは報告しない。
+
+次のものも報告しない：`/*` のルートが一致するパス（その `sub-routes` によらない）、`/404`、スキームかホストを持つ URL、`#faq` のようなページに対する相対の移動先、ブラウザに任せる `external` つきの移動先（[ルーティング §3.3](./routing.md#_3-3-ルート遷移)）。
+
+**修正**：宣言したルートのパスを書くか、ルートを宣言する。`/manual.pdf` のようにサーバーが応えるパスには `external=true` を書く。
+
+### W0234 `unknown-prop-value` (warning)
+
+決まった語のどれかを取る prop に、ほかのテキストが書かれている。その値は何も起こさない。
+
+> `"<prop>" of <tile> takes no "<text>", but <word> / …[, or a value of CSS <property>][; did you mean "<word>"?] (see docs/spec/stdlib.md)`
+
+```kumiki invalid
+tile Home = column(text("a")) {align: "centre"}
+```
+
+対象の prop とその語は[標準ライブラリ §2.3.11](./stdlib.md#_2-3-11-prop-types) の表にある。prop に直接書いたテキストのほか、`if` や `match` の分岐、ブレークポイントごとの値、状態のブロック、そして描画するものへ prop を渡す user tile の呼び出しに書いたテキストも報告する。その tile が描画しうる 2 つの要素で語が違うときは、どちらの語も取れる。空のテキストは「なし」を表す。計算されたテキスト（`align: where`）は報告しない。`Text` でない値は [E0201](#e0201-type-mismatch) になる。
+
+**修正**：メッセージが挙げる語のどれかを書く。
+
+### W0235 `unknown-breakpoint` (warning)
+
+ブレークポイントごとの値に、ブレークポイントでないキーがある。その値は使われない。
+
+> `"<key>" is no breakpoint, so "<prop>" never has its value: the keys are base / sm / md / lg / xl / …[; did you mean "<key>"?] (see docs/spec/style.md)`
+
+```kumiki invalid
+tile Home = grid(text("a"), text("b")) {cols: {base: 1, mdd: 2}}
+```
+
+キーは、`base`、組み込みのブレークポイント、そしてプログラムのすべての theme の `breakpoints` である。どの theme で描画するかにはよらない（[スタイル §4.5](./style.md#_4-5-responsive)）。計算されたマップは報告しない。
+
+**修正**：メッセージが挙げるキーのどれかを書くか、theme でブレークポイントを宣言する：`theme Wide = {breakpoints: {wide: "1800px"}}`。
+
+### W0236 `unchecked-answer` (warning)
+
+`http.get`・`http.post`・`http.put`・`http.patch`・`http.delete` の effect が `decode` のないリクエストを送り、その `out=` は答えを宣言している。本文は JSON として parse され、何も検査されずにその型として `.ok` に渡る（[HTTP §6.1.4](./http.md#_6-1-4-decoder-型)）。
+
+> `Effect "<name>" sends a request with no decode, so .ok is handed whatever the server sends as <T>: add decode: Decoder.Json(<T>) to the request (see docs/spec/http.md)`
+>
+> `Effect "<name>" …: declare decode: Decoder in its in=, and emit it with Decoder.Json(<T>) (see docs/spec/http.md)`
+
+```kumiki invalid
+type User = {id: Int, name: Text}
+effect load cap=http.get in=Unit out=Result(User, HttpError)
+            map-request={url: "/api/user"}
+```
+
+`{"id": "7", "name": "a"}` が返ると、`$u.id + 1` は `Int` の中のテキスト `"71"` になり、そのことは何も知らせない。decoder があれば effect は `decode failed: expected Int at .id` で失敗する。
+
+`map-request` に書かれた `decode` のないリクエストそれぞれと、計算されたリクエストのうち型が `decode` のないレコードであるものを報告する。2 つ目のメッセージは、`map-request` がなく入力がそのままリクエストになる effect のものである。その場に書かれた union の `T` は、名前を付けないと decoder が読めない。そのときはメッセージがそう伝える。答えが `Bytes` なら `Decoder.Bytes` を伝える。中に `Bytes` をもつ答えには、読める decoder がないと伝える。JSON に `Bytes` の形はないからである。答えが `Unit` の effect は報告しない。
+
+**修正**：decoder を書く。`Decoder.Json(T)` か、JSON でない本文なら `Decoder.Text` か `Decoder.Bytes` である。`kumiki fix app.kumiki W0236` は `Decoder.Json(T)` を、答えが `Bytes` なら `Decoder.Bytes` を書く。
+
+### W0237 `unknown-time-token` (warning)
+
+`Time.format` のパターンに、トークンでない英字がある。その英字は書かれたまま表示される。
+
+> `"<pattern>" has letters that format has no token for: "<letters>", …. The tokens are yyyy / MM / dd / HH / mm / ss[; write "<token>" for "<letters>", …] (see docs/spec/stdlib.md)`
+
+```kumiki invalid
+slot due : Time = now
+tile Due = text(due.format("YYYY-MM-DD"))
+```
+
+これは `YYYY-08-DD` と表示される。続けて書かれた英字はまとめて読む。全体がトークンであるか（`yyyyMMdd`）、そうでなければ報告する。`dd` と `HH` の間の `T` は区切りである。`a`–`z` 以外の文字は報告しない（`yyyy年`）。読むのは、`format` の引数に直接書かれたパターンと、そこにある `if` と `match` の各分岐である。計算されたパターンは報告しない。
+
+**修正**：[標準ライブラリ §2.2.8](./stdlib.md#_2-2-8-time) のトークンを書き、語はパターンの外に書く：`"on " + due.format("dd")`。月や曜日の名前と 12 時間表記のトークンは無い。
+
+### W0238 `unguarded-get` (warning)
+
+tile が `None` か `Err` でありうる値の `.get` を描画し、その周りに値を確かめるものがない。値が空の間、ページの描画は panic する（[ライフサイクル §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)）。
+
+> `Drawing "<page>" panics while <value> is <None|Err>: "<value>.get" needs a match on <value>, a check of <value>.<is-some|is-ok> around it, or <value>.get-or(…) in its place (see docs/spec/stdlib.md)`
+>
+> `Drawing "<page>" panics while <value> is Ok: "<value>.get-err" needs a match on <value> or a check of <value>.is-err around it (see docs/spec/stdlib.md)`
+
+```kumiki invalid
+slot o : Option(Text) = None
+tile Home = text(o.get)
+```
+
+`<page>` は、ルートが表示する tile か、ほかのどの tile も描画しない tile である。`.get` は、その tile、それが描画する tile、どちらかが呼ぶ `fn` のどこにあってもよく、ページからそこへ至るすべての道に確認がいる。確認と読むのは次のものである：
+
+- その値に対する `match` の `Some` か `Ok` の arm と、`None` か `Err` の arm より後の `_` の arm
+- `when` と `if` の条件、および `&&` と `||` の左辺：`o.is-some`、`!o.is-none`、`o != None`、`r.is-ok`。`m.has(k)` は `m.get(k)` の、`!xs.is-empty` と `xs.length > 0` は `xs.head` と `xs.last` の確認になる
+- 本体がそうした条件である `fn` の呼び出し
+- `xs.filter($1.due.is-some)`。残った各要素の `$1.due` の確認になる
+
+`when(state == Ready, …)` のように、プログラムの組み立てによって値があるときだけ真になる条件は、確認とは読まない。`sub-routes` が `route-outlet()` に表示する tile にとっては、outlet を囲む条件も確認にならない。ルーターは outlet が描画されるかどうかによらず、その tile を描画する。
+
+1 つの tile の 1 つの値につき 1 度報告する。次のものは報告しない：reducer の `.get`、panic したときの表示を決めている `error-boundary` の下の `.get`、`error-boundary` を宣言した tile に呼び出しが渡す値の `.get`、reducer も `bind=` も `Some` か `Ok` しか書き込まない slot の `.get`、`Time.parse("2026-01-01")` のように何も読まない値の `.get`、`error(field=…)` のパス。
+
+**修正**：`match` で読む。値がないときの表示もそこで決まる。あるいは `o.get-or(default)` と書く。値があるときだけ描画する tile なら、確認で囲む：`when(o.is-some, text(o.get))`。既定値は書き込める場所ではないので、`bind=` には確認を使う。
 
 ### W0224 `unknown-style-token` (warning)
 
@@ -2746,11 +2889,11 @@ test replay-checkout =
 >
 > `Refinement "<pred>" is not a registered predicate`
 >
-> `Refinement inside slot "<slot>" is not enforced by the runtime: "<T>" applies itself to a growing argument more than 32 levels deep`
+> `Refinement inside <slot "<slot>" | Decoder.Json(<T>)> is not enforced by the runtime: "<T>" applies itself to a growing argument more than 32 levels deep`
 
 2 つ目のメッセージは、表がそもそも持っていない述語に対するもの。その名前はチェッカーへ届く前にパーサが弾くので、ここへ到達するのは手で組み立てた AST 経由だけである — コンパイラ自身のテストはその経路でこの診断を駆動している。
 
-3 つ目は、ツールチェーンが lowering *できる* refinement が、到達できない位置にある場合である。slot の型の内側に書かれた述語は値をたどる検査で確かめられる。この検査は到達した型ごとに lowering され、同じ型に到達するすべての検査で共有される。定義の連鎖は、それらの検査を 1 つのループでたどる（[§1.3.3](./language.md#_1-3-3-登録済み-refinement-述語)）。自分自身を大きくなっていく引数に適用するジェネリック — `slot t : T(Text where nonempty)` に対する `type T(A) = {v: A, next: Option(T(List(A)))}` — は段ごとに新しい型になるので、段ごとに専用の検査が要る。32 段を超えると lowering は止まり、その先は黙って通るチェックになってしまう。前の 2 つと違いこれはソースから到達できる。修正は、大きくなっていく引数で自分自身を入れ子にしない型にするか、それに沿って refinement を持たない型の slot にすることである。
+3 つ目は、ツールチェーンが lowering *できる* refinement が、到達できない位置にある場合である。slot や `Decoder.Json(T)` の型の内側に書かれた述語は値をたどる検査で確かめられる。この検査は到達した型ごとに lowering され、同じ型に到達するすべての検査で共有される。定義の連鎖は、それらの検査を 1 つのループでたどる（[§1.3.3](./language.md#_1-3-3-登録済み-refinement-述語)）。自分自身を大きくなっていく引数に適用するジェネリック — `slot t : T(Text where nonempty)` に対する `type T(A) = {v: A, next: Option(T(List(A)))}` — は段ごとに新しい型になるので、段ごとに専用の検査が要る。32 段を超えると lowering は止まり、その先は黙って通るチェックになってしまう。前の 2 つと違いこれはソースから到達できる。修正は、大きくなっていく引数で自分自身を入れ子にしない型にするか、slot やデコーダの型を、それに沿って refinement を持たない型にすることである。
 
 **現在この状態にある述語はない。** このチェックが存在するのは、代わりに何が起きていたかによる: `refinementToJs` は実装していないものをすべて `(_v) => true` へ lowering する `default` 分岐で終わっていたため、登録済み 12 述語のうち 7 つが「決して失敗しないチェック」としてランタイムへ届いていた — `slot n : Int where positive` は `-7` を受け入れ、その slot に対する `error(field=n)` は何も表示しなかった。refinement は値が slot へ入る際に通るチェックとして規定されている（[フォーム §5.6](./forms.md#_5-6-バリデーション戦略)、[ランタイム §10.3.3](./runtime.md#_10-3-3-batching)）ので、lowering のない述語はドキュメントがプログラムの実際の挙動と異なる約束をしている状態であり、しかもそれを誰も報告しなかった。パーサが受け付ける名前は lowering テーブルの名前とちょうど一致するため、今日のソースからこの診断へ到達することはない。lowering を伴わずに §1.3.3 へ述語を追加した場合に、実行時ではなくビルド時にここへ落ちる。
 

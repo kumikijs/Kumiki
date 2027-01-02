@@ -26,7 +26,7 @@ fn plusOne(n: Int) -> Int = n + 1
 fn checked(n: Int) -> Result(Int, Text) = Ok(n)
 fn checkedI(n: Int) -> Result(Int, Int) = Ok(n)
 fn positive(n: Int) -> Bool = n > 0
-fn undecided(n: Int) = [n, ""].head.get`;
+fn undecided(n: Int) = {v: n}["v" + ""]`;
 
 /** The errors of a reducer that runs `stmt`, each with the source text it is reported at. */
 const write = (stmt: string) => pointedErrorsOf(withReducer(DEFS, stmt));

@@ -58,6 +58,7 @@ import {
   checkToggleBind,
   tileAsErrorField,
 } from "./bind.ts";
+import { checkBreakpointKeys } from "./breakpoint-keys.ts";
 import { checkCallee } from "./callee.ts";
 import { checkValueName } from "./capitalised-names.ts";
 import {
@@ -78,12 +79,13 @@ import {
   elementTypeOf,
   letInScope,
   noteShown,
+  readApart,
   refuseRenderedHandle,
 } from "./expr.ts";
 import { declareFolds } from "./fold-place.ts";
 import { inferType, isReported } from "./infer.ts";
 import { nestedScopes } from "./nested-scopes.ts";
-import { checkLinkParams } from "./path-params.ts";
+import { checkLinkTarget } from "./path-params.ts";
 import {
   armScope,
   checkArmsAfterNestedMatch,
@@ -91,7 +93,10 @@ import {
   checkPatternAgainstType,
   checkPatternBinds,
   matchedType,
+  warnOfMissingArms,
 } from "./patterns.ts";
+import { checkPropWords } from "./prop-words.ts";
+import { checkRedirectTargets } from "./route-targets.ts";
 import { checkShorthandTokens } from "./style-token.ts";
 import {
   checkA11y,
@@ -191,6 +196,7 @@ export function checkRouteTargetArity(
 /** A loop through a parameter or a wildcard is not visible in the table, and is the runtime's to stop. */
 export function checkRedirects(
   entries: readonly RouteMapEntry[],
+  sym: SymbolTable,
   errors: KumikiError[],
   ownedElsewhere: ReadonlySet<string> = new Set(),
 ): void {
@@ -213,6 +219,7 @@ export function checkRedirects(
       pos: entry.pathPos,
     });
   }
+  checkRedirectTargets(entries, sym, errors);
   for (const { first, loop } of redirectCycles(entries, ownedElsewhere)) {
     errors.push({
       code: "E0010",
@@ -270,6 +277,7 @@ function checkSubRoutes(tile: TileDef, sym: SymbolTable, errors: KumikiError[]):
   // takes every path of a key, so the map never sees those paths.
   checkRedirects(
     subRoutes,
+    sym,
     errors,
     new Set([...staticPaths(routes), ...staticPaths([...shadowed.keys()])]),
   );
@@ -553,9 +561,14 @@ export function checkTileExpr(
         if (errors.length > before) patternsFit = false;
         checkTileExpr(arm.body, sym, errors, inner, { kind: "arm", of: "match" });
       });
-      if (patternsFit) checkArmsAfterNestedMatch(t, "tile", scrutType, sym, errors);
+      if (patternsFit) {
+        warnOfMissingArms(t, "tile", scrutType, sym, errors);
+        checkArmsAfterNestedMatch(t, "tile", scrutType, sym, errors);
+      }
       return;
     }
+    case "TileNothing":
+      return;
     case "TileCall":
       checkTileCall(t, sym, errors, ctx, place);
       return;
@@ -808,7 +821,7 @@ function checkTileCall(
   checkIconName(t, sym, errors);
   checkButtonType(t, errors, ctx);
   checkRuntimeAttrs(t, errors);
-  checkLinkParams(t, errors);
+  checkLinkTarget(t, sym, errors);
   checkBindStrictProp(t, errors);
   checkBindTargetSteps(t, sym, errors, ctx);
   checkBindTargetRoot(t, sym, errors, ctx);
@@ -899,12 +912,15 @@ function checkTileCall(
     }
     if (arg.name !== undefined && checkNamingProp(t.name, arg.name, v, sym, errors)) continue;
     if (arg.name !== undefined) declareBuiltinProp(t.name, arg.name, v, sym);
+    else if (!userTile) readApart(v, sym);
     checkPropValue(arg.name, v, sym, errors, ctx);
     if (shownWhereWritten(t.name, arg.name)) noteShown(v, sym, ctx);
     if (arg.name !== undefined) {
       checkBuiltinProp(t.name, arg.name, v, sym, errors, ctx);
       checkPropIsRead(t.name, arg.name, v, arg.namePos, sym, errors);
       checkShorthandTokens(t.name, arg.name, v, sym, errors, ctx);
+      checkPropWords(t.name, arg.name, v, sym, errors, ctx);
+      checkBreakpointKeys(t.name, arg.name, v, sym, errors, ctx);
     }
   }
   for (const prop of t.props) {
@@ -923,6 +939,8 @@ function checkTileCall(
       checkBuiltinProp(t.name, prop.name, prop.value, sym, errors, ctx);
       checkPropIsRead(t.name, prop.name, prop.value, prop.pos, sym, errors);
       checkShorthandTokens(t.name, prop.name, prop.value, sym, errors, ctx);
+      checkPropWords(t.name, prop.name, prop.value, sym, errors, ctx);
+      checkBreakpointKeys(t.name, prop.name, prop.value, sym, errors, ctx);
     }
   }
   checkErrorField(t, sym, errors, ctx);

@@ -1,0 +1,21 @@
+{
+  "steps": [
+    {
+      "label": "an empty Set is == []",
+      "expect": { "noErrors": true, "domIncludes": ["Nothing picked"], "domExcludes": ["1 picked"] }
+    },
+    {
+      "label": "the order the members were added in is not compared",
+      "do": { "click": "#apple" },
+      "expect": { "domIncludes": ["1 picked"], "domExcludes": ["Nothing picked"] }
+    },
+    {
+      "do": { "click": "#pear" },
+      "expect": { "domIncludes": ["An apple and a pear", "2 picked"] }
+    },
+    {
+      "do": { "click": "#plum" },
+      "expect": { "domIncludes": ["3 picked"], "domExcludes": ["An apple and a pear"] }
+    }
+  ]
+}

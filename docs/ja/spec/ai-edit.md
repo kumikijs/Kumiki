@@ -169,7 +169,7 @@ kumiki check app.kumiki --json                 # プログラムが読むため�
 
 ```bash
 kumiki fix app.kumiki                                # 各診断と、あればその修復
-kumiki fix app.kumiki E0103                          # 1 つのコードの診断
+kumiki fix app.kumiki E0103                          # 1 つのコードの診断。警告はこの形で修復する
 kumiki fix app.kumiki --apply                        # 修復を書き込む
 kumiki fix app.kumiki --auto-patch addsOne           # 失敗するテスト `addsOne` を通す編集
 kumiki fix app.kumiki --auto-patch addsOne --apply   # それを書き込む

@@ -34,7 +34,7 @@ Read it before changing anything. `kumiki spec errors` prints the whole catalog.
 - `error` lines fail `check` and `build`.
 - `warning` lines do not: `check` exits `0` with `ok (1 warning)` / `ok (N warnings)`. They
   still mark real bugs — `W0212` and `W0213` are a subscription or handler that never fires, so
-  its reducer never runs. When a scenario step leaves the state unchanged, read the warnings
+  its reducer never runs, and `W0233` is a link to the `/404` page. When a scenario step leaves the state unchanged, read the warnings
   first.
 
 ## Let `fix` propose a repair
@@ -58,6 +58,15 @@ kumiki fix app.kumiki --apply  # apply them
 
 It exits `1` while the file still has errors, so the dry run exits `1` when it has something to
 propose — read its output, not the exit code.
+
+A warning is repaired only when you name its code, and a run without one says which codes have a
+repair. Read what it writes: it is a start for you to fill in, not an answer.
+
+- `kumiki fix app.kumiki W0232 --apply`: the arms a tile or statement `match` leaves out, each as
+  `| Failed(_) -> ()`, which shows or does nothing. Add a variant to a union, then run it to get an
+  arm to fill in at every `match` on that union.
+- `kumiki fix app.kumiki W0236 --apply`: the `decode: Decoder.Json(T)` an HTTP request has none of,
+  `T` being what `out=` declares. Without it the answer is taken for a `T` whatever the server sent.
 
 It proposes nothing when two names are equally close (`close-names-tied`), for an `E0103` on a `$`
 positional, and for an `E0103` whose message says where the name is declared: `it was declared …`

@@ -9,10 +9,17 @@ import {
   requestSchema,
   sendsHttpRequest,
 } from "../capabilities.ts";
-import { undecodableErrors } from "../held-decoder.ts";
+import { holdsBytes, undecodableErrors } from "../held-decoder.ts";
 import { appType, primType, recordType, refType } from "../stdlib-types.ts";
 import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
-import { forEachLiteral, type Named, writtenCalls } from "./request-fields.ts";
+import { inferType } from "./infer.ts";
+import {
+  forEachEnd,
+  forEachLiteral,
+  type Named,
+  namedFields,
+  writtenCalls,
+} from "./request-fields.ts";
 import { resolveType } from "./types.ts";
 
 /** What a built-in handler gives `.ok`, built around the type a request's `decode` delivers. */
@@ -156,7 +163,87 @@ export function checkAnswerType(
     const { answer, decoded } = refused;
     const takes = answer.around(decoded ?? ((answer === QUERY && record) || ok));
     refuse(eff, ok, `${eff.cap} answers ${answer.is}`, takes, eff.outType.pos, sym, errors);
-  } else if (eff.mapRequest && scope) checkDecodes(eff.mapRequest, eff, ok, sym, errors, scope);
+    return;
+  }
+  if (eff.mapRequest && scope) checkDecodes(eff.mapRequest, eff, ok, sym, errors, scope);
+  checkAnswerIsRead(eff, ok, sym, errors, scope);
+}
+
+/**
+ * Warns (W0236) of each request an effect over HTTP makes with no `decode`, since its answer is then
+ * taken for what `out=` declares, whatever the server sent.
+ */
+function checkAnswerIsRead(
+  eff: EffectDef,
+  ok: TypeExpr,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  scope: Ctx | undefined,
+): void {
+  const answer = unaliasType(ok, sym);
+  if (!sendsHttpRequest(eff.cap) || (answer?.kind === "TypePrim" && answer.name === "Unit")) return;
+  const { decoder, named = true } = decoderOf(ok, sym);
+  const warn = (wayOut: string, pos: Pos, isWritten = false) =>
+    errors.push({
+      code: "W0236",
+      kind: "unchecked-answer",
+      severity: "warning",
+      message:
+        `Effect "${eff.name}" sends a request with no decode, so .ok is handed whatever the ` +
+        `server sends as ${typeToString(ok)}: ${decoder === undefined ? NO_DECODER : wayOut}` +
+        `${named ? "" : ", T being a type declared for that"} (see docs/spec/http.md)`,
+      pos,
+      ...(decoder !== undefined && named && isWritten ? { decoder } : {}),
+    });
+  if (!eff.mapRequest || !scope) {
+    if (!lacksDecode(eff.inType, sym)) return;
+    warn(`declare decode: Decoder in its in=, and emit it with ${decoder}`, eff.inType.pos);
+    return;
+  }
+  forEachEnd(eff.mapRequest, sym, scope, (request, at) => {
+    const written = namedFields(request);
+    const lacks = written
+      ? written.whole && !namesOf(written.named).includes("decode")
+      : lacksDecode(inferType(request, sym, at), sym);
+    if (lacks) warn(`add decode: ${decoder} to the request`, request.pos, written !== undefined);
+  });
+}
+
+/** Whether a request of type `t` is known to be a record with no `decode`. */
+function lacksDecode(t: TypeExpr | null, sym: SymbolTable): boolean {
+  const request = t && unaliasType(t, sym);
+  return request?.kind === "TypeRecord" && request.fields.every((f) => f.name !== "decode");
+}
+
+const NO_DECODER =
+  "no decoder reads a Bytes inside an answer's JSON, so declare in out= what that JSON holds";
+
+/**
+ * The decoder that reads an answer as `ok`, or none where no JSON holds one; `named` is false where
+ * its `T` stands for a type the program has yet to declare.
+ */
+function decoderOf(ok: TypeExpr, sym: SymbolTable): { decoder?: string; named?: boolean } {
+  const bytes = DELIVERED.get("Decoder.Bytes");
+  if (bytes && assignable(bytes, ok, sym)) return { decoder: "Decoder.Bytes" };
+  if (holdsBytes(ok, sym)) return {};
+  return spelledInDecoder(ok)
+    ? { decoder: `Decoder.Json(${typeToString(ok)})` }
+    : { decoder: "Decoder.Json(T)", named: false };
+}
+
+/** Whether `Decoder.Json` takes `t` as it is written in a declaration: a union has to have a name. */
+function spelledInDecoder(t: TypeExpr): boolean {
+  switch (t.kind) {
+    case "TypePrim":
+    case "TypeRef":
+      return true;
+    case "TypeApp":
+      return t.args.every(spelledInDecoder);
+    case "TypeRecord":
+      return t.fields.every((f) => f.default === undefined && spelledInDecoder(f.type));
+    default:
+      return false;
+  }
 }
 
 /** The decoders an `emit`'s argument writes for an effect with no `map-request`, held to its `out=`. */

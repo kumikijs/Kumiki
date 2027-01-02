@@ -1,0 +1,19 @@
+{
+  "steps": [
+    {
+      "label": "fresh makes an id of the dashed type",
+      "do": { "clickText": "add" },
+      "expect": { "noErrors": true, "domIncludes": ["ids 1"] }
+    },
+    {
+      "label": "parse reads a number the type holds",
+      "do": { "clickText": "roll 4" },
+      "expect": { "state": { "roll": 4 }, "domIncludes": ["rolled 4"] }
+    },
+    {
+      "label": "and answers None for one it does not",
+      "do": { "clickText": "roll 7" },
+      "expect": { "state": { "roll": 4 } }
+    }
+  ]
+}

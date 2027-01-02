@@ -4,7 +4,7 @@ import { checkSource } from "./helpers/diagnostics.ts";
 /** A program declaring `fetchMe` on `cap` with `out=out`, among `types`. */
 const program = (out: string, cap = "http.get", types = ""): string => `type Me = {name: Text}
 ${types}
-effect fetchMe cap=${cap} in=Unit out=${out} map-request={url: "/me"}
+effect fetchMe cap=${cap} in=Unit out=${out} map-request={url: "/me", decode: Decoder.Json(Me)}
 reducer boot on=app.start do= emit fetchMe()
 tile App = column(text("x"))
 app A

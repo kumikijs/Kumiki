@@ -148,6 +148,7 @@ opt.get-or(default)          # Option: None なら default、Some(v) なら v
 
 ```
 size                        : Int
+is-empty                    : Bool
 has(x)                      : Bool
 add(x)                      : Set(T)
 remove(x)                   : Set(T)
@@ -159,7 +160,7 @@ filter(pred)                : Set(T)
 to-list                     : List(T)
 ```
 
-**Set リテラルは Set である**。Set は空なら `{}` と書き、`Set` が宣言された位置ならどこでもリストリテラルで書ける：`slot s : Set(Int) = [5, 5]` は要素 `5` 一つの Set である。これは `{}.add(5).add(5)` が作るのと同じ値なので、`s.has(5)` は `true`、`s.size` は `1`、`s.add(5)` の要素も一つのままである。「宣言された位置」とはチェッカーが型に照らして読む位置すべてを指す——たとえば slot、レコードのフィールド、`fn` の引数や戻り値、reducer の書き込み、`let … in` の本体、`List(Set(T))` の要素、`Map(K, Set(T))` の値や `Map(Set(T), V)` のインデックス、パラメータが `Set` 型である引数（[§2.2](#_2-2-コレクションメソッド)。`List(Set(T))` に対する `List.push` / `contains` の要素、Set を持つ `Map` に対する `Map.insert` のキーや値）、テストの slot の値・期待する effect の引数・モックの結果。`union` / `intersect` / `diff` の引数はレシーバと同じ型の `Set(T)` なので、そこに `List`、要素型の違う `Set`、`Option(Set(T))` を渡すと [E0201](./errors.md#e0201-type-mismatch)。空の Map リテラルは Set でもあるが、エントリを持つものは `Map` なので、`Set(Text)` が宣言された位置の `{"a": 5}` は、値が何であれ、リテラルの位置で E0201 `Expected Set(Text) but got Map(Text, Int)` になる。`["a"]` と書く。
+**Set リテラルは Set である**。Set は空なら `{}` と書き、`Set` が宣言された位置ならどこでもリストリテラルで書ける：`slot s : Set(Int) = [5, 5]` は要素 `5` 一つの Set である。これは `{}.add(5).add(5)` が作るのと同じ値なので、`s.has(5)` は `true`、`s.size` は `1`、`s.add(5)` の要素も一つのままである。「宣言された位置」とはチェッカーが型に照らして読む位置すべてを指す——たとえば slot、レコードのフィールド、`fn` の引数や戻り値、reducer の書き込み、`let … in` の本体、`List(Set(T))` の要素、`Map(K, Set(T))` の値や `Map(Set(T), V)` のインデックス、パラメータが `Set` 型である引数（[§2.2](#_2-2-コレクションメソッド)。`List(Set(T))` に対する `List.push` / `contains` の要素、Set を持つ `Map` に対する `Map.insert` のキーや値）、テストの slot の値・期待する effect の引数・モックの結果。もう一方のオペランドが `Set` を持つ `==` と `!=` のオペランド（[言語 §1.9.4](./language.md#_1-9-4-演算子の型)）と、`Set` を持つ分岐・要素・エントリと並ぶ分岐・要素・エントリ（[§1.9](./language.md#_1-9-式言語)）もそうである。`union` / `intersect` / `diff` の引数はレシーバと同じ型の `Set(T)` なので、そこに `List`、要素型の違う `Set`、`Option(Set(T))` を渡すと [E0201](./errors.md#e0201-type-mismatch)。空の Map リテラルは Set でもあるが、エントリを持つものは `Map` なので、`Set(Text)` が宣言された位置の `{"a": 5}` は、値が何であれ、リテラルの位置で E0201 `Expected Set(Text) but got Map(Text, Int)` になる。`["a"]` と書く。
 
 チェッカーがレシーバの型を決められない位置では、どちらの規則も適用されない：計算したキーで読むレコード `r[k]` には型がないので、`r[k].union([2])` の引数は検査されず Set としても組み立てられず、配列のままである。これはチェッカーが解決できる範囲の欠落であって、プログラムが頼ってよい規則ではない。`fold` のアキュムレータには必ず型がある（[§2.2.3](#_2-2-3-list-t)）：`Set(Int)` の slot `seen` から始める `nums.fold(seen, $1.union([2]))` は引数を Set として組み立て、`nums.fold({}, $1.union([2]))` も同じである。`List(Set(T))` に対するフラグメントはそうした位置ではない：そこでの `$1` は `Set(T)` 型の要素であり（[§2.2.3](#_2-2-3-list-t)）、`groups.map($1.union([2]).to-list)` は引数を Set として組み立て、キーを `T` として読み戻す。要素は `add` と同じ方法でキー化されるので、レコードやバリアントのリテラルは同じ要素の `add` 連鎖とちょうど同じものを保持する。それらのキー化は以下の段落のとおりである。
 
@@ -263,7 +264,7 @@ Set への fold は `{}` か型の決まった Set から始める：`[]` は `L
 ```
 is-some                     : Bool
 is-none                     : Bool
-get                         : T               ; None なら panic（reducer 内のみ許可）
+get                         : T               ; None なら panic
 get-or(default)             : T
 map(expr)                   : Option(T')
 flat-map(expr)              : Option(T')
@@ -291,7 +292,7 @@ to-option                   : Option(T)
 
 **`flat-map` の式断片は受け手自身のコンテナを返す。** `Some` / `Ok` の上では、呼び出しの結果は式断片が返したものそのままなので、`Option(T)` の上では式断片は `Option` を、`Result(T, E)` の上ではエラーが `E` である `Result` を返す。中の値は式断片が決めてよい。`Some(…)`・`None`・`Ok(…)`・`E` の `Err(…)`、`->` がそのいずれかである `fn`、すべての分岐がそのいずれかである `if` や `match` は、どれもこれにあたる。それ以外を返すと、書いた位置で [E0201](./errors.md#e0201-type-mismatch) になる：`Option(Int)` 上の `o.flat-map($1 + 1)` は `Expected Option(?) but got Int`、`o.flat-map({n: $1})` は `Expected Option(?) but got {n: Int}` であり、`o.flat-map(Some($1 + 1))` が正しい。`Result(Int, Text)` 上の `r.flat-map(Err($1))` は `Expected Text but got Int` である。`Option` か `Result` として読まれるプログラム自身の union の上では、式断片は union そのものを返す。`None` / `Err` のときは受け手がそのまま返されるからである：`type Score = Some(Int) | None` では `score.flat-map(if $1 > 5 then Some($1 - 5) else None)` が正しく、`score.flat-map($1.show.parse-int)` は `Expected Score but got Option(Int)` になる。`Some` / `Ok` の payload だけが持つ型引数は、`Option(T)` の上の `T` と同じく式断片が決めてよい：`type Maybe(T) = Some(T) | None` を `Maybe(Int)` として使うとき、式断片は `Maybe(?)` を返し、`type Score = Maybe(Int)` のようなその別名の上でも同じである。返す値の型を型検査器が決められない式断片——`->` のない `fn` で本体の型が決まらないもの——は、何とも照合されない。
 
-> **panic 意味論.** `Option.get` / `Result.get`（多相 unwrap、カッコ無しで `value.get` とも書ける）は空ケース（`None` / `Err`）で panic し、`Result.get-err` は `Ok` で panic する。いずれも live runtime が扱う唯一の制御された panic シグナルを送出する — [エラー処理](./lifecycle.md#_7-2-error-handling) を参照。reducer 外では `get-or(default)` を推奨。
+> **panic 意味論.** `Option.get` / `Result.get`（多相 unwrap、カッコ無しで `value.get` とも書ける）は空ケース（`None` / `Err`）で panic し、`Result.get-err` は `Ok` で panic する。いずれも live runtime が扱う唯一の制御された panic シグナルを送出する — [エラー処理](./lifecycle.md#_7-2-error-handling) を参照。reducer では、panic はその reducer の書き込みを取り消す。tile では、ページか、最も近い `error-boundary` の位置に panic の表示が出る（[ライフサイクル §7.3](./lifecycle.md#_7-3-エラー境界-タイル単位)）。そこで tile では、`match` か `get-or(default)` で読むか、`when(o.is-some, text(o.get))` のように確かめた内側で `.get` を読む。どこでも確かめていない tile の `.get` は `check` が警告する（[W0238](./errors.md#w0238-unguarded-get-warning)）。
 
 ### 2.2.6 Text
 
@@ -363,7 +364,7 @@ to-ms                       : Int             ; Unix エポックからのミリ
 
 `a.diff(b)` は `a` から `b` を引いたもの、すなわち `b` から `a` までの時間なので、どちらが先でも `b.plus(a.diff(b))` は `a` である。`a` の方が後の時刻なら正、前の時刻なら負、同じ時刻なら 0 になる。`due.diff(now)` は `due` を過ぎると負になり、`now.diff(start)` は `start` からの経過時間である（[§2.2.9](#_2-2-9-duration)）。どちらが後かを問わない 2 つの時刻の隔たりは `a.diff(b).to-ms.abs` である。
 
-`format` は以下のトークンをその時刻のフィールドに置き換え、パターンの残りはそのまま出力する。したがって `"dd/MM/yyyy"` も `"[on] dd"` もパターンである。
+`format` は以下のトークンをその時刻のフィールドに置き換え、パターンの残りはそのまま出力する。
 
 | トークン | フィールド |
 |---|---|
@@ -374,7 +375,7 @@ to-ms                       : Int             ; Unix エポックからのミリ
 | `mm` | 分（`00`–`59`） |
 | `ss` | 秒（`00`–`59`） |
 
-トークンは語の内部にあっても置換される。`format("summer dd")` は `su05er 14` になる — `mm` はどこに現れてもトークンだからである。エスケープは無い。パターンはトークンと区切り記号（`-` `/` `:` 空白）で書くものであって、文ではない。
+トークンは語の内部にあっても置換される。`format("summer dd")` は `su05er 14` になる — `mm` はどこに現れてもトークンだからである。エスケープは無い。パターンはトークンと区切り（`-` `/` `:` 空白、そして `ddTHH` の `T`）で書くものであって、文ではない。語はパターンの外に書く：`"on " + at.format("dd")`。直接書かれたパターンにほかの英字があれば警告する（[W0237](./errors.md#w0237-unknown-time-token-warning)）。
 
 フィールドは**ローカル**のものである。結果の文字列はタイムゾーンを含まないので読み手の壁時計として読まれる。UTC のフィールドを出すと、その瞬間のローカル日付が UTC 日付と食い違う読み手全員に誤った日が表示される — グリニッジより東では深夜過ぎ、西では夕方である。
 
@@ -521,7 +522,7 @@ CommonMark と違うのは 2 点である：段落の中の改行は改行とし
 | `icon` | アイコン | `name`, `size` |
 | `video` | 動画 | `src`, `controls`, `autoplay` |
 
-`image` の `width` / `height` は属性として書かれる——画像が到着する前に領域を確保するのはこれである。`loading` は `lazy` または `eager` を取る。
+`image` の `width` / `height` は属性として書かれる——画像が到着する前に領域を確保するのはこれである。
 
 ### 2.3.4 入力要素
 
@@ -574,8 +575,8 @@ CommonMark と違うのは 2 点である：段落の中の改行は改行とし
 | `modal` | モーダル | `open`, `onClose`, `title` |
 | `drawer` | ドロワー | `open`, `onClose`, `side` |
 | `tooltip` | ツールチップ | `text`, `placement` |
-| `popover` | ポップオーバー | `open`, `onClose`, `title`, `placement` (top/bottom/left/right) |
-| `toast` | トースト通知 | `kind`（info/success/warn/error — `data-level` として載るだけで、組み込みの見た目は持たない）、`text` |
+| `popover` | ポップオーバー | `open`, `onClose`, `title`, `placement` |
+| `toast` | トースト通知 | `kind`（`data-level` として載るだけで、組み込みの見た目は持たない）、`text` |
 | `details` | ネイティブの `<details>` 開閉（#190） — `summary` がヘッダのラベル、子要素が折りたたまれるパネルになる | `summary`, `open` |
 
 `placement` を書いた `popover` は、それが書かれた tile のその側に、場所を取らずそこにあるものの上に重なって表示される。上下では tile の左端に、左右では tile の上端に揃う。`placement` がなければ兄弟の間に配置される。自分の `class` や `style` はこの配置より優先される。
@@ -608,7 +609,7 @@ box(button(text="More"), popover(Menu(), open=menuOpen, placement="bottom"))
 |---|---|---|
 | `spinner` | スピナー | `size` |
 | `progress` | プログレスバー | `value`, `max` |
-| `skeleton` | スケルトン | `kind` (text/box/circle), `h` |
+| `skeleton` | スケルトン | `kind`, `h` |
 
 `spinner` はアニメーションするローディングインジケータをレンダーする（`role="status"` を持つアクセシブルな要素。アニメーションは `prefers-reduced-motion` 下で無効化される）。`size` はトークン `sm` / `md` / `lg` / `xl` のいずれかを取り、指定がなければ周囲のテキストサイズに追従する。
 
@@ -680,15 +681,34 @@ ARIA の値はタイルのテキストと同じくその `show`（[§2.2.7](#_2-
 | `ordered` | `Bool` | `list` |
 | `open` | `Bool` | `modal`, `drawer`, `popover`, `details` |
 | `value`, `max` | `Float` | `progress` |
-| `alt`, `loading` | `Text` | `image` |
+| `alt` | `Text` | `image` |
 
-`text` の `bold` と `italic` は `Bool`、またはブレークポイントごとに `Bool` を 1 つずつ持つブロックを取る（[スタイル §4.5](./style.md#_4-5-responsive)）。
+`text` の `bold` と `italic` は `Bool`、またはブレークポイントごとに `Bool` を 1 つずつ持つブロックを取る（[スタイル §4.5](./style.md#_4-5-responsive)）。どの tile の `wrap` も同じである。
+
+次の prop は、決まった語のどれかである `Text` を取る：
+
+<!-- words:start -->
+| prop | 要素 | 語 |
+|---|---|---|
+| `align` | overlay 以外のすべての tile | `start`, `center`, `end`, `stretch`, `baseline` |
+| `align` | `overlay` | `center`, `top`, `bottom`, `left`, `right`, `top-left`, `top-right`, `bottom-left`, `bottom-right` |
+| `justify` | すべての tile | `start`, `center`, `end`, `between`, `around`, `evenly` |
+| `direction` | `scroll` | `vertical`, `horizontal` |
+| `orientation` | `divider` | `horizontal`, `vertical` |
+| `side` | `drawer` | `left`, `right` |
+| `placement` | `tooltip`, `popover` | `top`, `bottom`, `left`, `right` |
+| `kind` | `toast` | `info`, `success`, `warn`, `error` |
+| `kind` | `skeleton` | `box`, `text`, `circle` |
+| `loading` | `image` | `lazy`, `eager` |
+<!-- words:end -->
+
+`align` と `justify` は、ブレークポイントごとに 1 つずつ書ける。ただし `overlay` の `align` には書けない。どちらも CSS の `align-items` と `justify-content` の値（`space-between` や `safe center` など）を、書かれたまま渡す。それ以外のテキストは何も起こさず、[W0234](./errors.md#w0234-unknown-prop-value-warning) になる。計算された値は型だけを検査する。
 
 最初の 5 行は [フォーム §5.3](./forms.md#_5-3-入力要素の共通-props) の共通 props を、その行が挙げる各要素について型付けするものであり、`form` の 2 行は [フォーム §5.2.1](./forms.md#_5-2-1-form-props) である。`check` / `switch` の `value` と `radio` の `selected` は、`bind=` なしで書かれたコントロールの選択状態である（[フォーム §5.1.1](./forms.md#_5-1-1-elements-that-support-bind)）。`Float` の prop は、あらゆる `Float` の位置と同じく `Int` も取る（[E0201](./errors.md#e0201-type-mismatch)）。`List({label: Text, value})` は、選択肢が表示する `Text` である `label` と、選んだときに書き込まれる `value` をそれぞれ持つレコードの `List` である。レコードはほかのフィールドを持ってもよく、それらは読まれない。したがって `options=["apple", "pear"]` は各要素で拒否され、`label` か `value` の無い要素や、`label` が `Text` でない要素（`{label: 7, value: "a"}`。数値は `.show` で表示する）も同様に拒否される。`if`・`match`・`let` で書いた値は分岐ごとに、リテラルは要素ごとに判定するので、報告は誤っている分岐や要素の位置に出る。
 
 `aria-label` も `Text` であり、どの tile でも、どちらの書き方でも、user tile の呼び出し側で書いたものも含めてそうである：それが付く要素の名前、つまりスクリーンリーダーが読み上げる名前であり、`--strict-a11y` は `button` と `link` でそれを読む（[E0701](./errors.md#e0701-a11y-button)、[E0703](./errors.md#e0703-a11y-link)）。`alt` は `image` にとってのその名前であり（[E0702](./errors.md#e0702-a11y-image)）、ほかの tile はこれを描画しない。そこに書いた数値やバリアントは、誰も名前として書いていないもので要素を名付けることになり、`image` は `Text` でない `alt` を捨てる。したがって `button(aria-label=42)` も、`size` が union のスロットである `image(src=u) {alt: size}` も、それぞれ値の位置でこのエラーになる。`aria` マップの `label` はほかの ARIA の値と同じく表示され（[§2.3.10](#_2-3-10-props-の共通仕様)）、ここでは検査しない。
 
-user tile の呼び出し側に書いた prop は、その tile がルートで描画する要素にマージされ、ルートが与えるものを置き換える（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。`tile SaveBtn = button(text="Save")` のとき `SaveBtn(disabled="true")` はボタンを有効のままにし、`tile Pic = image(src=u, alt="Logo")` のとき `Pic {alt: size}` は画像の名前を無くすが、それでも E0702 はルートの `alt` で満たされる。そこで `disabled`・`readonly`・`auto-focus`・`required`・`auto-complete`・`novalidate`・`loading`・`level`・`as`・`external`・`alt` は、呼び出し側でも、表がルートの要素に与える型に照らし、そうでなければどちらの書き方でも値の位置でこのエラーになる。ルートとは、`when`・`for`・`if` や `match` の分岐・そこで呼ぶ tile・その代わりに描画される、呼んだ tile の `error-boundary` のフォールバックを通して、その tile がそこに描画しうるもののことである。その tile 自身のフォールバックは、呼び出し側の prop を受け取らない。`disabled` には `button` を描画する分岐が 1 つあれば足りる。ルートは、`button` では `Bool`、`image` では `Text` である `loading` のように、同じ prop に別の型を与える 2 つの種別を描画しうる。そこではどちらの型の値も受け付け、もう一方の型の種別はそれを無視する。ルートが、表がその prop を載せている要素を 1 つも描画しない user tile では、その prop は検査しない。
+user tile の呼び出し側に書いた prop は、その tile がルートで描画する要素にマージされ、ルートが与えるものを置き換える（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。`tile SaveBtn = button(text="Save")` のとき `SaveBtn(disabled="true")` はボタンを有効のままにし、`tile Pic = image(src=u, alt="Logo")` のとき `Pic {alt: size}` は画像の名前を無くすが、それでも E0702 はルートの `alt` で満たされる。そこで `disabled`・`readonly`・`auto-focus`・`required`・`auto-complete`・`novalidate`・`loading`・`level`・`as`・`external`・`alt` と、上の決まった語を取る prop（`side`・`placement` と `toast` の `kind` を除く）は、呼び出し側でも、ルートの要素で持つ型に照らし、そうでなければどちらの書き方でも値の位置でこのエラーになる。ルートとは、`when`・`for`・`if` や `match` の分岐・そこで呼ぶ tile・その代わりに描画される、呼んだ tile の `error-boundary` のフォールバックを通して、その tile がそこに描画しうるもののことである。その tile 自身のフォールバックは、呼び出し側の prop を受け取らない。`disabled` には `button` を描画する分岐が 1 つあれば足りる。ルートは、`button` では `Bool`、`image` では `Text` である `loading` のように、同じ prop に別の型を与える 2 つの種別を描画しうる。そこではどちらの型の値も受け付け、もう一方の型の種別はそれを無視する。ルートが、表がその prop を載せている要素を 1 つも描画しない user tile では、その prop は検査しない。
 
 表のそれ以外の prop は、要素の prop からは読まれない：builtin が自身の呼び出しから読むか、何も読まない。user tile に書いたときは `$el` に届くだけで、描画するものには届かない（[言語 §1.7.3](./language.md#_1-7-3-event-handler-props)）。`check` をルートに持つ `Row {value: t.id}` がそうで、そこでは任意の型のデータであり、検査しない。
 
@@ -809,7 +829,7 @@ fmt(template, ...args)     : Text         ; "Hello {0}, you have {1}"
 
 ```
 trace(label, value)        : T            ; episode log にラベル付きで記録、値はそのまま返す
-panic(message)             : never        ; プログラムを停止（reducer 内のみ）。message は Text
+panic(message)             : never        ; message（Text）を伴って panic する
 ```
 
 `trace` は**未実装**である。lowering された式から mount の episode logger へ到達する経路が無く、記録するには存在しないランタイム接続点が要る。`check` は `fn trace` を宣言していないプログラムでのこの呼び出しに対して [E0802](./errors.md#e0802-unimplemented-function) を報告し、名前が評価時に未定義グローバルへ落ちることを防ぐ。`panic` は実装済み。

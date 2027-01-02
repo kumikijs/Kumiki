@@ -41,7 +41,7 @@ describe("content written as text= on a text builtin", () => {
 
   it.each([
     'label(text="Name")',
-    'link(to="/x", text="Home")',
+    'link(to="/", text="Home")',
     'editable(text="draft")',
   ])("is not reported on %s, which takes it as its label", (tile) => {
     expect(codes(tile)).toEqual([]);
@@ -51,7 +51,7 @@ describe("content written as text= on a text builtin", () => {
 describe("text= beside a positional argument on label / link / editable", () => {
   it.each([
     ['label(text="A", "B")', "label"],
-    ['link(to="/x", text="A", "B")', "link"],
+    ['link(to="/", text="A", "B")', "link"],
     ['editable(text="A", "B")', "editable"],
     ['label("B", text="A")', "label"],
   ])("%s is E0129 at text=", (tile, b) => {
@@ -68,7 +68,7 @@ describe("text= beside a positional argument on label / link / editable", () => 
 describe("content written in the {…} block", () => {
   it.each([
     'label() {text: "Name"}',
-    'link(to="/x") {text: "Home"}',
+    'link(to="/") {text: "Home"}',
     'editable() {text: "draft"}',
     'image(alt="a") {src: "a.png"}',
     'icon() {name: "home"}',
@@ -80,7 +80,7 @@ describe("content written in the {…} block", () => {
 
   it.each([
     ['label("B") {text: "A"}', "label"],
-    ['link("B", to="/x") {text: "A"}', "link"],
+    ['link("B", to="/") {text: "A"}', "link"],
     ['editable("B") {text: "A"}', "editable"],
   ])("%s is E0129 at the block's text, which the positional argument shadows", (tile, b) => {
     expect(diagnostics(tile)).toEqual([
@@ -230,7 +230,7 @@ describe("a positional argument the builtin never reads", () => {
 
   it.each([
     ['label("A", "B")', "label"],
-    ['link("A", "B", to="/x")', "link"],
+    ['link("A", "B", to="/")', "link"],
     ['editable("A", "B")', "editable"],
   ])("%s reports its second positional", (tile) => {
     expect(codes(tile)).toEqual(["E0129"]);
@@ -252,7 +252,7 @@ describe("what each builtin does read is not reported", () => {
     'heading(level=2, title, test-id="h")',
     'code(lang="ts", title)',
     'label("Name")',
-    'link("Home", to="/x")',
+    'link("Home", to="/")',
     'editable(text="A")',
     'image(src="a.png", alt="a")',
     'icon(name="home")',

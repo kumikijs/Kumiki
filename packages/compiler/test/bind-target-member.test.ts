@@ -157,7 +157,7 @@ describe("a member written as a step of a bind target", () => {
   // `.get` is a step on a union whose every variant is a tag of `Result`, and no member of one with
   // a variant that is not.
   it.each([
-    ["Ok and Err", `type Outcome = Ok(Text) | Err(Text)\nslot o : Outcome = Err("e")\n`, []],
+    ["Ok and Err", `type Outcome = Ok(Text) | Err(Text)\nslot o : Outcome = Ok("e")\n`, []],
     [
       "Ok and another variant",
       `type Outcome = Ok(Text) | Fail\nslot o : Outcome = Fail\n`,

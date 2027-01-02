@@ -342,6 +342,15 @@ export function writtenVariants(t: TypeExpr | null): readonly WrittenVariant[] |
   return t === null ? undefined : writtenAs.get(t);
 }
 
+/** Whether `t`, or a type written inside it, is read as the variants it may have been written as. */
+function readsAsWritten(t: TypeExpr): boolean {
+  let found = false;
+  eachPart(t, (part) => {
+    found ||= writtenAs.has(part);
+  });
+  return found;
+}
+
 const joinedFrom = new WeakMap<TypeExpr, readonly [TypeExpr, TypeExpr]>();
 
 /** `t`, the type a value of `a` or of `b` is read as, where JSON writes the two in different forms. */
@@ -369,7 +378,7 @@ export function relationOf(
   env: TypeEnv,
 ): Relation {
   const reentries = new Map<string, number>();
-  const path = { pairs: new Set<string>(), unfolded: new Map<string, number>(), reentries };
+  const path = { met: new Set<string>(), unfolded: new Map<string, number>(), reentries };
   if (!relate(actual, declared, env, path)) return "fails";
   return [...reentries.values()].some((n) => n > REENTRY_LIMIT) ? "unproven" : "holds";
 }
@@ -381,15 +390,17 @@ export const assignable = (
   env: TypeEnv,
 ): boolean => relationOf(actual, declared, env) !== "fails";
 
-// `pairs` is keyed on the types as written, which is finite for a regular recursive type. A generic
-// that nests its argument deeper at each level (`G` against an identically shaped `H`, with
+// A comparison is one conjunction: the first part that does not fit fails all of it. So `met`, every
+// pair compared so far and keyed on the types as written, answers yes for a pair met again wherever
+// it was met, and the work grows with the pairs and not with the paths to them. The pairs are finite
+// for a regular recursive type. A generic that nests its argument deeper at each level (`G` against an identically shaped `H`, with
 // `type G(T) = Leaf(T) | Node(G(List(T)))`) writes a new pair at every level, so for a pair of heads
 // that applies such a generic, `unfolded` keeps the size it was last entered at on the way down. A
 // re-entry that grew counts against its pair of heads in `reentries`, which the whole comparison
 // shares, and past `REENTRY_LIMIT` such a re-entry answers yes, as a repeated pair does, and leaves
 // the comparison `unproven`.
 type Path = {
-  readonly pairs: ReadonlySet<string>;
+  readonly met: Set<string>;
   readonly unfolded: ReadonlyMap<string, number>;
   readonly reentries: Map<string, number>;
 };
@@ -403,10 +414,13 @@ function relate(
   env: TypeEnv,
   path: Path,
 ): boolean {
-  if (actual !== null && declared !== null) {
-    const key = `${typeToString(actual)} ⇒ ${typeToString(declared)}`;
-    if (path.pairs.has(key)) return true;
-    path = { ...path, pairs: new Set([...path.pairs, key]) };
+  // A type read as the variants it was written as reads the same as one that is not, so its pair is
+  // compared each time. It is a literal's, and no part of a literal is the literal again.
+  if (actual !== null && declared !== null && !readsAsWritten(actual)) {
+    const [from, to] = [typeToString(actual), typeToString(declared)];
+    const key = `${from} ⇒ ${to}`;
+    if (from === to || path.met.has(key)) return true;
+    path.met.add(key);
   }
   const required = nominalDecl(declared, new Set(), newWalk(env))?.name;
   if (required !== undefined) {
@@ -660,7 +674,7 @@ const argumentUsesIn = perTable((env): ReadonlyMap<string, readonly ArgumentUse[
  * The generics that nest an argument deeper at each level: following where each parameter is
  * handed, through the generics its body applies, leads back to a parameter it started from, at
  * least once inside a larger argument (`Node(G(List(T)))`). Comparing any other generics reaches
- * finitely many pairs as written, which `pairs` ends.
+ * finitely many pairs as written, which `met` ends.
  */
 export const nestingGenericsIn = perTable((env): ReadonlySet<string> => {
   const generics = [...env.types.values()].filter((d) => d.params.length > 0);

@@ -1,9 +1,10 @@
 import { isUndecided, recordFieldType, unaliasType } from "../assignable.ts";
 import type { Expr, Pos, TypeExpr } from "../ast.ts";
-import { declaredPayloads } from "./against.ts";
+
 import type { SymbolTable } from "./context.ts";
 import { containerRead, mappedPlace } from "./fragment-result.ts";
 import { receiverMemberResult } from "./infer.ts";
+import { partsBeside } from "./parts-beside.ts";
 
 /** What a diagnostic calls a `{}` that nothing has given a type. */
 export const EMPTY_BRACES = "{}, an empty Map, Set or record";
@@ -23,59 +24,21 @@ export function isEmptyBraces(e: Expr): e is EmptyBraces {
 export function declareFolds(e: Expr, declared: TypeExpr | null, sym: SymbolTable): void {
   const d = unaliasType(declared, sym);
   if (declared === null || d === null || d.kind === "TypeRef") return;
-  switch (e.kind) {
-    case "IfExpr":
-      declareFolds(e.consequent, declared, sym);
-      declareFolds(e.alternate, declared, sym);
-      return;
-    case "LetIn":
-      declareFolds(e.body, declared, sym);
-      return;
-    case "MatchExpr":
-      for (const arm of e.arms) declareFolds(arm.body, declared, sym);
-      return;
-    case "ListLit":
-      if (d.kind !== "TypeApp" || (d.name !== "List" && d.name !== "Set")) return;
-      for (const item of e.items) declareFolds(item, d.args[0] ?? null, sym);
-      return;
-    case "TupleLit":
-      if (d.kind !== "TypeApp" || d.name !== "Tuple") return;
-      for (const [i, item] of e.items.entries()) declareFolds(item, d.args[i] ?? null, sym);
-      return;
-    case "MapLit":
-      if (d.kind !== "TypeApp" || d.name !== "Map") return;
-      for (const { value } of e.entries) declareFolds(value, d.args[1] ?? null, sym);
-      return;
-    case "RecordLit":
-      if (d.kind !== "TypeRecord") return;
-      for (const f of e.fields) declareFolds(f.value, recordFieldType(d, f.name), sym);
-      return;
-    case "Variant": {
-      const payloads = declaredPayloads(d, e.name, e.pos);
-      if (!Array.isArray(payloads)) return;
-      for (const [i, p] of e.payload.entries()) declareFolds(p, payloads[i] ?? null, sym);
-      return;
-    }
-    case "MethodCall": {
-      const [init, fragment] = e.args;
-      if (e.method === "fold" && init && fragment) {
-        if (startsFromEmptyBraces(init)) sym.declaredFolds.set(e, declared);
-        else declareFolds(init, declared, sym);
-        return;
-      }
-      const there = containerRead(d, sym);
-      const at = there && mappedPlace(there, e);
-      if (there && at !== null) declareFolds(e.args[0] as Expr, there.args[at] ?? null, sym);
-      else if (there && e.method === "flat-map" && e.args[0])
-        declareFolds(e.args[0], declared, sym);
-      // A member that answers its receiver's type lands the receiver in the same place.
-      const answered = receiverMemberResult(d, e.method, e.args.length, sym, e.pos);
-      if (e.method === "copy" || answered === d) declareFolds(e.receiver, declared, sym);
-      return;
-    }
-    default:
-      return;
+  for (const [part, type] of partsBeside(e, declared, sym)) declareFolds(part, type, sym);
+  if (e.kind !== "MethodCall") return;
+  const [init, fragment] = e.args;
+  if (e.method === "fold" && init && fragment) {
+    if (startsFromEmptyBraces(init)) sym.declaredFolds.set(e, declared);
+    else declareFolds(init, declared, sym);
+    return;
   }
+  const there = containerRead(d, sym);
+  const at = there && mappedPlace(there, e);
+  if (there && at !== null) declareFolds(e.args[0] as Expr, there.args[at] ?? null, sym);
+  else if (there && e.method === "flat-map" && e.args[0]) declareFolds(e.args[0], declared, sym);
+  // A member that answers its receiver's type lands the receiver in the same place.
+  const answered = receiverMemberResult(d, e.method, e.args.length, sym, e.pos);
+  if (e.method === "copy" || answered === d) declareFolds(e.receiver, declared, sym);
 }
 
 /**

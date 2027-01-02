@@ -6,7 +6,16 @@ import {
   unaliasType,
   writtenVariants,
 } from "../assignable.ts";
-import type { EndsOuterArm, Expr, MatchArm, Pattern, Pos, TypeExpr } from "../ast.ts";
+import type {
+  EndsOuterArm,
+  Expr,
+  MatchArm,
+  Pattern,
+  Pos,
+  Statement,
+  TileExpr,
+  TypeExpr,
+} from "../ast.ts";
 import { placeOf } from "../program-files.ts";
 import { BUILTIN_UNION_TAGS } from "../stdlib-types.ts";
 import { capitalisedBindError, isCapitalised } from "./capitalised-names.ts";
@@ -326,8 +335,48 @@ function resolveToTuple(
   return isTuple(t) ? t : "not-a-tuple";
 }
 
-/** How many of the values a match leaves out E0227 names; the rest are summed up as "among others". */
+/** How many of the values a match leaves out are named; the rest are summed up as "among others". */
 const WITNESSES_SHOWN = 8;
+
+type AnyMatch =
+  | (Expr & { kind: "MatchExpr" })
+  | (Statement & { kind: "MatchStmt" })
+  | (TileExpr & { kind: "TileMatch" });
+
+/** The values `m` has no arm for, or null when it has one for each or that cannot be told. */
+function missingArms(
+  m: AnyMatch,
+  scrutType: TypeExpr | null,
+  sym: SymbolTable,
+): { on: string; shown: string[]; others: boolean } | null {
+  if (scrutType === null) return null;
+  const uncovered = uncoveredRows(
+    m.arms.map((arm) => [arm.pattern]),
+    [scrutType],
+    sym,
+    // One past what is shown, so the message knows whether there are others.
+    WITNESSES_SHOWN + 1,
+  );
+  if (uncovered === null || uncovered.length === 0) return null;
+  return {
+    on: typeToString(scrutType),
+    shown: uncovered.slice(0, WITNESSES_SHOWN).map((w) => w.join(", ")),
+    others: uncovered.length > WITNESSES_SHOWN,
+  };
+}
+
+/** The opening of a message on missing arms: the match, and each value it has none for. */
+function leavesOut({ on, shown, others }: { on: string; shown: string[]; others: boolean }) {
+  return `This match on "${on}" has no arm for ${shown.join(", ")}${others ? ", among others" : ""}`;
+}
+
+/** `_ -> …` written after a match that ends the last arm would be that match's arm. */
+function takenByLastArm(m: AnyMatch, form: MatchForm): string {
+  return endsInOpenMatch(m)
+    ? `. The match that ends this match's last arm takes every arm written after it: ${CLOSE_OFF[form]}, ` +
+        "for an arm after it to be this match's"
+    : "";
+}
 
 /**
  * Callers run this only once every arm's pattern fits: a pattern that does not is E0207 / E0208 /
@@ -339,42 +388,78 @@ export function checkMatchCovers(
   sym: SymbolTable,
   errors: KumikiError[],
 ): void {
-  if (scrutType === null) return;
-  // One past what is shown, so the message knows whether there are others.
-  const uncovered = uncoveredRows(
-    e.arms.map((arm) => [arm.pattern]),
-    [scrutType],
-    sym,
-    WITNESSES_SHOWN + 1,
-  );
-  if (uncovered === null || uncovered.length === 0) return;
-  const shown = uncovered.slice(0, WITNESSES_SHOWN).map((w) => w.join(", "));
-  const others = uncovered.length > WITNESSES_SHOWN ? ", among others" : "";
-  // `_ -> …` written after a match that ends the last arm would be that match's arm.
-  const past = endsInOpenMatch(e)
-    ? ". The match that ends this match's last arm takes every arm written after it: put it in " +
-      "parentheses, `(match … with …)`, for an arm after it to be this match's"
-    : "";
+  const missing = missingArms(e, scrutType, sym);
+  if (missing === null) return;
   errors.push({
     code: "E0227",
     kind: "non-exhaustive-match",
     message:
-      `This match on "${typeToString(scrutType)}" has no arm for ${shown.join(", ")}${others}, ` +
-      "and a match used as a value has to evaluate to one of its arms. Add the missing arms, " +
-      `or end with \`_ -> …\`${past}`,
+      `${leavesOut(missing)}, and a match used as a value has to evaluate to one of its arms. ` +
+      `Add the missing arms, or end with \`_ -> …\`${takenByLastArm(e, "value")}`,
     pos: e.pos,
   });
 }
 
-/** True when `e`'s last arm ends in a match that nothing closes off before that. */
-function endsInOpenMatch(e: Expr & { kind: "MatchExpr" }): boolean {
-  let end = e.arms[e.arms.length - 1]?.body;
+const WITHOUT_AN_ARM = {
+  statement: { does: "runs nothing for it", onPurpose: "do nothing" },
+  tile: { does: "shows nothing for it", onPurpose: "show nothing" },
+} as const;
+
+/** Run as `checkMatchCovers` is, for a match that may leave values out. */
+export function warnOfMissingArms(
+  m: AnyMatch,
+  form: keyof typeof WITHOUT_AN_ARM,
+  scrutType: TypeExpr | null,
+  sym: SymbolTable,
+  errors: KumikiError[],
+): void {
+  const missing = missingArms(m, scrutType, sym);
+  if (missing === null) return;
+  const { does, onPurpose } = WITHOUT_AN_ARM[form];
+  errors.push({
+    code: "W0232",
+    kind: "partial-match",
+    severity: "warning",
+    message:
+      `${leavesOut(missing)}, and ${does}. Add the missing arms, or end with \`_ -> ()\` to ` +
+      `${onPurpose} on purpose${takenByLastArm(m, form)}`,
+    pos: m.pos,
+    ...(missing.others ? {} : { missingArms: missing.shown }),
+  });
+}
+
+/** What ends `node`, when that may be a match that no token closes off. */
+function endOf(node: Expr | TileExpr | Statement): Expr | TileExpr | Statement | undefined {
+  switch (node.kind) {
+    case "BinOp":
+    case "UnaryOp":
+    case "SlotAssign":
+    case "LetStmt":
+      return node.rhs;
+    case "IfExpr":
+    case "TileIf":
+      return node.alternate;
+    case "IfStmt":
+      return (node.alternate.length > 0 ? node.alternate : node.consequent).at(-1);
+    case "LetIn":
+    case "TileFor":
+      return node.body;
+    case "ForStmt":
+      return node.body.at(-1);
+    default:
+      return undefined;
+  }
+}
+
+/** True when `m`'s last arm ends in a match that nothing closes off before that. */
+function endsInOpenMatch(m: AnyMatch): boolean {
+  const body = m.arms.at(-1)?.body;
+  let end = Array.isArray(body) ? body.at(-1) : body;
   while (end) {
-    if (end.kind === "MatchExpr") return end.outer !== undefined;
-    if (end.kind === "BinOp" || end.kind === "UnaryOp") end = end.rhs;
-    else if (end.kind === "IfExpr") end = end.alternate;
-    else if (end.kind === "LetIn") end = end.body;
-    else return false;
+    if (end.kind === "MatchExpr" || end.kind === "MatchStmt" || end.kind === "TileMatch") {
+      return end.outer !== undefined;
+    }
+    end = endOf(end);
   }
   return false;
 }

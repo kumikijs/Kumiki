@@ -41,6 +41,7 @@ describe("the runtime's published entry points", () => {
       expect.arrayContaining([
         ".",
         "./parts",
+        "./built-in-breakpoints",
         "./positive-int",
         "./route-target",
         "./stdlib",

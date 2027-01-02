@@ -165,7 +165,7 @@ Expressed via the `Result(T, E)` type. When an effect's return value is `Result.
 
 ### 7.2.2 Unexpected Errors (panic)
 
-- `Option.get` returned None inside a reducer
+- `Option.get` was a None
 - An index `xs[i]`, read or written, named no element of a `List` (past the end, or negative)
 - A read `m[k]` named a key the `Map` does not hold
 - `Result.get` was an Err

@@ -4,6 +4,7 @@ import {
   builtSummariesOf,
   checkSource,
   nonExhaustiveMessage,
+  partialMatchMessage,
   pointedDiagnosticsOf,
   posOf,
 } from "./helpers/diagnostics.ts";
@@ -48,14 +49,22 @@ const unreachable = (src: string, form: Form, arm: string, inner: string, outer:
     `at ${at(src, outer)}, ${CLOSE_OFF[form]}`,
 });
 
-/** E0227 for a match whose last arm ends in a match that nothing closes off. */
+/** What a match whose last arm ends in a match that nothing closes off adds to its message. */
+const past = (form: Form) =>
+  ". The match that ends this match's last arm takes every arm written after it: " +
+  `${CLOSE_OFF[form]}, for an arm after it to be this match's`;
+
 const missingPast = (type: string, values: string) =>
-  `${nonExhaustiveMessage(type, values)}. The match that ends this match's last arm takes every ` +
-  "arm written after it: put it in parentheses, `(match … with …)`, for an arm after it to be " +
-  "this match's";
+  nonExhaustiveMessage(type, values) + past("value");
 
 /** E0227 for `match x`, the outer match of every `fnOf` body below whose `Red` arm is its last. */
 const xMissing = { code: "E0227", message: missingPast("Color", "Green, Blue") };
+
+/** W0232 for `match c`, the outer match of every other body below whose `Red` arm is its last. */
+const cMissing = (form: "statement" | "tile") => ({
+  code: "W0232",
+  message: partialMatchMessage(form, "Color", "Green, Blue") + past(form),
+});
 
 const codesAndMessages = (src: string) =>
   pointedDiagnosticsOf(src).map(({ code, message }) => ({ code, message }));
@@ -107,6 +116,7 @@ describe("a match that ends an arm takes the arms written after it", () => {
         | _ -> n := 3`);
     expect(pointedDiagnosticsOf(src)).toEqual([
       { ...unreachable(src, "statement", "_", "match s", "match c"), text: "_ -> n := 3" },
+      { ...cMissing("statement"), text: expect.stringMatching(/^match c/) },
     ]);
   });
 
@@ -116,10 +126,11 @@ describe("a match that ends an arm takes the arms written after it", () => {
     );
     expect(pointedDiagnosticsOf(src)).toEqual([
       { ...unreachable(src, "tile", "_", "match s", "match c"), text: '_ -> text("3")' },
+      { ...cMissing("tile"), text: expect.stringMatching(/^match c/) },
     ]);
   });
 
-  // Only a value match is held to cover its scrutinee, so only `match x` adds E0227.
+  // The arms the inner match takes are ones the outer match has none of, so each adds that too.
   it.each([
     [
       "an operator's right operand",
@@ -146,33 +157,48 @@ describe("a match that ends an arm takes the arms written after it", () => {
     [
       "a slot write's right-hand side",
       reducerOf("match c with | Red -> n := match s with | Small -> 1 | Large -> 2 | _ -> 3"),
-      (src: string) => [unreachable(src, "value", "_", "match s", "match c")],
+      (src: string) => [
+        unreachable(src, "value", "_", "match s", "match c"),
+        cMissing("statement"),
+      ],
     ],
     [
       "a `let` statement's right-hand side",
       reducerOf("match c with | Red -> let v = match s with | Small -> 1 | Large -> 2 | _ -> 3"),
-      (src: string) => [unreachable(src, "value", "_", "match s", "match c")],
+      (src: string) => [
+        unreachable(src, "value", "_", "match s", "match c"),
+        cMissing("statement"),
+      ],
     ],
     [
       "an `if` statement's `else`",
       reducerOf(
         "match c with | Red -> if b then n := 0 else match s with | Small -> n := 1 | Large -> n := 2 | _ -> n := 3",
       ),
-      (src: string) => [unreachable(src, "statement", "_", "match s", "match c")],
+      (src: string) => [
+        unreachable(src, "statement", "_", "match s", "match c"),
+        cMissing("statement"),
+      ],
     ],
     [
       "the `then` of an `if` statement without `else`",
       reducerOf(
         "match c with | Red -> if b then match s with | Small -> n := 1 | Large -> n := 2 | _ -> n := 3",
       ),
-      (src: string) => [unreachable(src, "statement", "_", "match s", "match c")],
+      (src: string) => [
+        unreachable(src, "statement", "_", "match s", "match c"),
+        cMissing("statement"),
+      ],
     ],
     [
       "a `for` statement's body",
       reducerOf(
         "match c with | Red -> for x in xs match x with | Small -> n := 1 | Large -> n := 2 | _ -> n := 3",
       ),
-      (src: string) => [unreachable(src, "statement", "_", "match x", "match c")],
+      (src: string) => [
+        unreachable(src, "statement", "_", "match x", "match c"),
+        cMissing("statement"),
+      ],
     ],
     [
       "the last statement of an arm, after another",
@@ -182,21 +208,24 @@ describe("a match that ends an arm takes the arms written after it", () => {
           | Small -> n := 1
           | Large -> n := 2
         | _ -> n := 3`),
-      (src: string) => [unreachable(src, "statement", "_", "match s", "match c")],
+      (src: string) => [
+        unreachable(src, "statement", "_", "match s", "match c"),
+        cMissing("statement"),
+      ],
     ],
     [
       "a tile `if`'s `else`",
       tileOf(
         'match c with | Red -> if b then text("0") else match s with | Small -> text("1") | Large -> text("2") | _ -> text("3")',
       ),
-      (src: string) => [unreachable(src, "tile", "_", "match s", "match c")],
+      (src: string) => [unreachable(src, "tile", "_", "match s", "match c"), cMissing("tile")],
     ],
     [
       "a tile `for`'s body",
       tileOf(
         'match c with | Red -> for x in xs match x with | Small -> text("1") | Large -> text("2") | _ -> text("3")',
       ),
-      (src: string) => [unreachable(src, "tile", "_", "match x", "match c")],
+      (src: string) => [unreachable(src, "tile", "_", "match x", "match c"), cMissing("tile")],
     ],
   ])("warns where a match ends the arm as %s", (_, src, expected) => {
     expect(codesAndMessages(src)).toEqual(expected(src));
@@ -223,8 +252,8 @@ describe("a match that ends an arm takes the arms written after it", () => {
     ]);
   });
 
-  // A pattern that does not fit the scrutinee is E0209, which already says what is wrong. `match x`
-  // is a value match with no arm for `Green` or `Blue`, so it adds E0227.
+  // A pattern that does not fit the scrutinee is E0209, which already says what is wrong. The outer
+  // match has no arm for `Green` or `Blue`, which is a diagnostic of its own.
   it.each([
     [
       "value",
@@ -236,14 +265,14 @@ describe("a match that ends an arm takes the arms written after it", () => {
       reducerOf(
         "match c with | Red -> match s with | Small -> n := 1 | Large -> n := 2 | Green -> n := 3",
       ),
-      ["E0209"],
+      ["E0209", "W0232"],
     ],
     [
       "tile",
       tileOf(
         'match c with | Red -> match s with | Small -> text("1") | Large -> text("2") | Green -> text("3")',
       ),
-      ["E0209"],
+      ["E0209", "W0232"],
     ],
   ])("leaves a %s match whose arm does not fit its scrutinee to E0209", (_, src, codes) => {
     expect(checkSource(src).map((d) => d.code)).toEqual(codes);
@@ -251,18 +280,18 @@ describe("a match that ends an arm takes the arms written after it", () => {
 
   it("does not take an arm as covered when that hinges on an undecidable type", () => {
     const src = program(
-      "fn f(x: Color, cs: List(Color)) -> Int = match x with | Red -> match [cs.head.get, 0].head.get with | Red -> 1 | Green -> 2 | Blue -> 3 | _ -> 4 | _ -> 5",
+      'fn f(x: Color, cs: List(Color)) -> Int = match x with | Red -> match {v: cs.head.get}["v" + ""] with | Red -> 1 | Green -> 2 | Blue -> 3 | _ -> 4 | _ -> 5',
     );
     expect(pointedDiagnosticsOf(src)).toEqual([
       {
-        ...unreachable(src, "value", "_", "match [cs", "match x"),
+        ...unreachable(src, "value", "_", "match {v: cs", "match x"),
         text: "_ -> 5",
       },
       { ...xMissing, text: expect.stringMatching(/^match x/) },
     ]);
   });
 
-  // A statement or tile match may leave values out (language.md), so the program runs as parsed.
+  // A statement or tile match may leave values out, so the program runs as parsed.
   it.each([
     [
       "statement",
@@ -277,7 +306,10 @@ describe("a match that ends an arm takes the arms written after it", () => {
       ),
     ],
   ])("is a warning, so a %s match that takes the arm still builds", (_, src) => {
-    expect(checkSource(src).map((d) => [d.code, d.severity])).toEqual([["W0219", "warning"]]);
+    expect(checkSource(src).map((d) => [d.code, d.severity])).toEqual([
+      ["W0219", "warning"],
+      ["W0232", "warning"],
+    ]);
     expect(builtSummariesOf(src)).toEqual([]);
   });
 

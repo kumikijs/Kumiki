@@ -195,7 +195,7 @@ describe("modular runtime emission", () => {
       `the styles of the breakpoints to an app with ${what}`,
       `${N}slot tone : Text = "red"
 slot tones : Map(Text, Text) = {}
-fn gapOf(n: Int) = if n == 0 then {base: "sm", md: "lg"} else {base: "lg"}
+fn gapOf(n: Int) = if n == 0 then {base: "sm", md: "lg"} else {base: "lg", md: "lg"}
 tile Row = row(text("a"))
 tile App = ${tile}\napp A caps=[] ${page}`,
       ["breakpointStyles"],

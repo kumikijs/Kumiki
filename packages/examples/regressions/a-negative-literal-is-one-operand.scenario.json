@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {
+      "label": "the literal is negative before the member is read",
+      "expect": { "noErrors": true, "state": { "n": 5 } }
+    },
+    {
+      "label": "a name is negated after its member, and a minus between two operands subtracts",
+      "do": { "clickText": "show" },
+      "expect": { "state": { "shown": "-2 4 -2.5 7" } }
+    }
+  ]
+}

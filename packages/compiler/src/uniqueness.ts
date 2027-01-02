@@ -326,6 +326,8 @@ function walkTile(t: TileExpr | undefined, f: Finder): void {
       walkExpr(t.scrutinee, f);
       for (const arm of t.arms) walkTile(arm.body, f);
       return;
+    case "TileNothing":
+      return;
     default: {
       const exhaustive: never = t;
       void exhaustive;

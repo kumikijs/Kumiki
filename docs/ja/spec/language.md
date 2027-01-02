@@ -93,7 +93,7 @@ comment     ::= '#' until-eol                    ; 1 行コメントのみ
 
 **式は大文字で始まる名前を variant として読むので、値の名前は小文字で始める。** 式が値を読むときに使う名前のすべてがそうである：`slot`、`fn` とその引数、`let`、`for` の変数、`for-all` の名前、そしてパターンとエフェクトのトリガの束縛。`fn f(A: Int) -> S = A` の本体は variant `A` であって渡された値ではないので、この引数は書かれた位置で [E0130](./errors.md#e0130-capitalised-bind) になる。tile・reducer・effect・型は、それしか書けない位置で名指すので、大文字でも小文字でもよい。
 
-**負のリテラルの `-` は数字に接する。** `-1` と `-40.0` はリテラルである。文法がリテラルだけを取る位置 —— refinement の引数、duration、retry の回数と係数、`theme` / `motion` の値、property-test の `count` —— では `- 1` は `-` の位置でパースエラーになり、そのメッセージが書くべきリテラルを示す。式の中の `- 1` は `1` に単項 `-` を適用したもので、`-1` である。
+**負のリテラルの `-` は数字に接する。** `-1` と `-40.0` はリテラルである。文法がリテラルだけを取る位置 —— refinement の引数、duration、retry の回数と係数、`theme` / `motion` の値、property-test の `count` —— では `- 1` は `-` の位置でパースエラーになり、そのメッセージが書くべきリテラルを示す。式の中の `- 1` は `1` に単項 `-` を適用したもので、`-1` である。リテラルは 1 つのオペランドなので、メンバは負の数から読む。`-5.abs` は `5` であり、`-x.abs` は `x` の `.abs` の符号を反転したものである（[§1.2.1](#_1-2-1-演算子)）。
 
 **両側のどちらかに空白がある `#` は常にコメントを開始する。** セレクタ演算子（[§1.6.1](#_1-6-1-構文)）になるのは `SaveBtn#new` の形だけである。
 
@@ -120,6 +120,19 @@ comment     ::= '#' until-eol                    ; 1 行コメントのみ
 - 短絡 AND: `&&`（推奨）または `&`（alias、内部的に同一）
 - 短絡 OR : `||`（推奨）または `|`（alias、ただし match arm との衝突を避けるヒューリスティック付き）
 - `|` を bool OR として書く場合、後続が「**pattern + `->`**」（`_`、variant 名または束縛名、`Variant(binds)`、tuple のいずれかに `->` が続くもの。つまり match arm 開始）なら parser は arm separator として扱う。`->` で続く式は無いので、そこから始まりうるのは arm だけである。それ以外の expression が続く場合は bool OR として解釈するので、`a | b`、`a | b.c`、`a | f(x)` はいずれも OR になる。安全策として迷ったら `||` を使うこと
+
+**優先順位**。上にあるものほど強く結び付く。同じ行の演算子は左から、前置の演算子は右からまとまり、それ以外は括弧でまとめる：
+
+| 演算子 | 例 | 読み方 |
+|---|---|---|
+| リテラル（負のリテラルの `-` を含む） | `-5.abs` | `(-5).abs` |
+| `.member` `.member(…)` `[…]` | `-x.abs` | `-(x.abs)` |
+| 前置の `-` `!` `not` | `-x * y` | `(-x) * y` |
+| `*` `/` `%` | `a + b * c` | `a + (b * c)` |
+| `+` `-` | `a - b + c` | `(a - b) + c` |
+| `==` `!=` `<` `>` `<=` `>=` | `a + b < c` | `(a + b) < c` |
+| `&&` `&` | `a < b && c` | `(a < b) && c` |
+| `\|\|` `\|` | `p \|\| q && r` | `p \|\| (q && r)` |
 
 ### 1.2.2 予約語
 
@@ -496,8 +509,7 @@ map-expr        ::= record-literal       ; 高レベル effect → 低レベル�
     `Map` の値・バリアントの中では `NaN`、`Infinity`、`-Infinity` が 1 つの key になる
   - `File`：名前・サイズ・型が同じ 2 つの File は 1 つの key になるが、`==` は File と
     それ自身の間でしか成り立たない
-- `Set` の key はその `==` であり、その `==` 自体が Set の作られ方に依存するので、
-  `Set` である key、または `Set` を持つ key も E0233 になる
+
 - `Decoder` には `==` が無く（[§1.9.4](#_1-9-4-演算子の型)）、key は
   `Decoder.Json(T)` であるチェックを何も保たないので、`Decoder` である key、または
   `Decoder` を持つ key も E0233 になる
@@ -671,7 +683,7 @@ editor := editor.map($1.copy(body="Body"))
 
 `Option` か `Result` として読まれるプログラム自身の union ([標準ライブラリ §2.2.3 の dispatch 規則](./stdlib.md#_2-2-3-list-t)) は、`.get` を通した書き込みでもその型と同じに扱われる: 書き込む値は `Some` / `Ok` の payload の型に照らされ、`.get` の後の各ステップはその payload 自身の型に照らされる。`type Job = Ok({done: Int, note: Text}) | Err(Text)` のとき、`job.get.note := 5` は [E0201](./errors.md#e0201-type-mismatch) `Expected Text but got Int` になり、`job.get := {done: "no", note: "x"}` は `"no"` の位置で E0201 になる。`get` という名前のフィールドを宣言する payload は、上の規則どおりそのフィールドとして書き込まれる。どちらとしても読まれない union には書き込みを通す `.get` がない ([E0108](./errors.md#e0108-undef-member))。
 
-`bind=` が `.get` を経由する場合、それは書き込みであると同時に **読み取り** でもあるため、値が空のときは panic する: `draft = None` の状態で `input(bind=draft.get.title)` は初回レンダーで失敗し、アプリはマウントしない。他の `.get` 読み取りと同様に、Option の `match` を通して到達させ、アームの中でも slot のパスを bind すること：`| Some(_) -> input(bind=draft.get.title)`。アームが束縛する名前は値であって場所ではないので、`| Some(d) -> input(bind=d.title)` は [E0229](./errors.md#e0229-bind-target-not-slot) になる。インデックスを通るステップも同じく読み取りである：`i` が `rows` のどの要素も指さない間、`input(bind=rows[i].title)` は読み出し `rows[i].title` と同じく描画を panic させる（[フォーム §5.1](./forms.md#_5-1-個別入力の双方向束縛)）。
+`bind=` が `.get` を経由する場合、それは書き込みであると同時に **読み取り** でもあるため、値が空のときは panic する: `draft = None` の状態で `input(bind=draft.get.title)` は初回レンダーで失敗し、アプリはマウントしない。tile の他の `.get` 読み取りと同様に（[W0238](./errors.md#w0238-unguarded-get-warning)）、Option の `match` を通すか `when(draft.is-some, …)` の内側で到達させ、アームの中でも slot のパスを bind すること：`| Some(_) -> input(bind=draft.get.title)`。アームが束縛する名前は値であって場所ではないので、`| Some(d) -> input(bind=d.title)` は [E0229](./errors.md#e0229-bind-target-not-slot) になる。インデックスを通るステップも同じく読み取りである：`i` が `rows` のどの要素も指さない間、`input(bind=rows[i].title)` は読み出し `rows[i].title` と同じく描画を panic させる（[フォーム §5.1](./forms.md#_5-1-個別入力の双方向束縛)）。
 
 **`.copy(field=value, ...)`**: record の immutable update を行うショートカット。method 呼び出しに見えるが、内部的には named-arg を集めて `recordCopy(rec, {field: value, ...})` に展開される。取るのは field だけなので、`p.copy(q)` や `p.copy()` は [E0213](./errors.md#e0213-call-arity-mismatch) になる。複数 field を 1 度に更新できる：
 
@@ -807,6 +819,7 @@ tile-def     ::= 'tile' identifier
 tile-expr    ::= tile-call
                | match-expr
                | control-flow
+               | '()'                        ; 何も描画しない
 
 tile-call    ::= identifier '(' (tile-arg (',' tile-arg)*)? ')' ('{' prop (',' prop)* '}')?
 tile-arg     ::= (identifier '=')? expr
@@ -1071,7 +1084,7 @@ unop        ::= '-' | '!'
 
 **`{ … }` リテラルは、最初のキーがフィールド名ならレコード、そうでなければ Map である。** フィールド名は、識別子か、単独で式になる 4 つ — 値である `true`・`false`・`now` と、値ですらない `null` — を除く予約語である。レコードのフィールドを書く位置ならどこでも同じ名前であり、リテラルだけでなくレコード型、代入先のパス（`rec.type := v`）、`.copy(type=v)` にも書ける。したがって `type Event = {id: Int, type: Text}` は `type` キーを持つ JSON オブジェクトを表す。`{type: ui.click, target: Go}` や `{for: "name"}` はレコードであり、除いた 4 つはキーである。`{true: "on", false: "off"}` は `Map(Bool, Text)` で、`{(true): "on", false: "off"}` が書くのと同じ Map になり、`{now: "start"}` は `Map(Time, Text)` になる。`{null: 1}` も Map であり、そのキーは [E0235](./errors.md#e0235-null-value) になる。それ以外の最初のキー — 文字列、数値、`Some(1)`、括弧で囲んだ名前 `(k)` — もリテラルを Map にする。リテラル全体の読み方は最初のキーが決める。`{a: 1, true: 2}` は `true` の位置で構文エラーになる。`true` は値であり、レコードのフィールド名ではないからである。`{true}` や `{true = 1}` も同じ構文エラーになる。Map のキーには `:` が続くので、`,`・`=`・`}` が続く `true` はフィールド名の位置にある。これらの位置の `null` も構文エラーになり、そのメッセージは `null` が値でもないことを述べる。
 
-`if` と `match` の値はいずれかの分岐の値なので、**どの分岐も式の行き先に合っていなければならない**。`ou` が `Option(UserId)`、`p` が `PostId` のとき、`p := match ou with | Some(id) -> id | None -> p` は `Some` の arm で [E0201](./errors.md#e0201-type-mismatch) になる。各 arm はそのパターンが束縛する型で読まれ、`p := ou.get-or(p)` と同じ扱いになる。型を宣言する側がない位置（`let`、演算子のオペランド）では、式の型は分岐の共通の型になる。分岐どうしが食い違う場合、共通の型は分岐が共有する基底型で、nominal は落ちる。`UserId` の分岐と `PostId` の分岐なら `Text` になる。`Int` の分岐と `Float` の分岐なら、`Int` が広がる先の `Float` になる。`1 + 1.5` が `Float` であるのと同じである。`List` リテラルの要素、`Map` リテラルのキーと値も同じように合わさる：`[1, 1.5]` は `List(Float)` である。`?` を残す分岐とそれを決める分岐は、どちらが先に書かれていても決まった型で合わさる：`if b then None else Some(1.5)` も `if b then Some(1.5) else None` も `Option(Float)` であり、`[None, Some(1.5)]` は `List(Option(Float))` である。プログラム自身の union が保持するタグとして書かれた分岐は、その union の値でもある（[§1.3.2](#_1-3-2-ビルトイン汎化型)）ので、その union の値を持つ分岐と並べば、その union として合わさる。`pick` が `Pick`（`type Pick = Some(Int) | None`）のとき、`if b then pick else None` も `if b then None else pick` も `Pick` であり、`[None, pick]` は `List(Pick)` である。どの分岐もタグとして書かれているとき、その値は、分岐の値そのものでも record やコンテナの中でも、それらのタグをすべて持つそれぞれの union の値である：`if b then {at: Some(1)} else {at: None}` は `{at: Pick}` の値であり、`None` を持たない union を持つ record の値ではない。このとき `if` は `Pick` のメンバーを持つので、`(if b then pick else None).get-or(7, 9)` は `pick.get-or(7, 9)` と同じく [E0213](./errors.md#e0213-call-arity-mismatch) になる。`Option(Int)` の slot のように、タグとして書かれていない `Option(Int)` を持つ分岐は、`pick` と基底型を共有しない。generic な union の型引数をその値が決めないままにしているとき、型引数は並んで書かれたタグが決める。`type Tri(T) = Some(T) | None | Other` のとき、`if b then Other else Some(1)` は `Tri(Int)` であり、タグが型引数を合わさらない 2 つの型にする `[Other, Some(1), Some("x")]` や、タグが型引数を決めない `[Other, None]` は要素の型を持たない。式が型を持たず何も報告されないのは、分岐が基底型を共有しない場合か、型が決められない分岐がある場合だけである。
+`if` と `match` の値はいずれかの分岐の値なので、**どの分岐も式の行き先に合っていなければならない**。`ou` が `Option(UserId)`、`p` が `PostId` のとき、`p := match ou with | Some(id) -> id | None -> p` は `Some` の arm で [E0201](./errors.md#e0201-type-mismatch) になる。各 arm はそのパターンが束縛する型で読まれ、`p := ou.get-or(p)` と同じ扱いになる。型を宣言する側がない位置（`let`、演算子のオペランド）では、式の型は分岐の共通の型になる。分岐どうしが食い違う場合、共通の型は分岐が共有する基底型で、nominal は落ちる。`UserId` の分岐と `PostId` の分岐なら `Text` になる。`Int` の分岐と `Float` の分岐なら、`Int` が広がる先の `Float` になる。`1 + 1.5` が `Float` であるのと同じである。`List` リテラルの要素、`Map` リテラルのキーと値も同じように合わさる：`[1, 1.5]` は `List(Float)` である。同じフィールドをもつレコードどうし、同じ種類のコンテナどうしは、部分ごとに合わさる：`u` が `UserId`、`p` が `PostId` のとき、`{n: 1, by: u}` と `{n: 1.5, by: p}` は `{n: Float, by: Text}` になる。`?` を残す分岐とそれを決める分岐は、どちらが先に書かれていても決まった型で合わさる：`if b then None else Some(1.5)` も `if b then Some(1.5) else None` も `Option(Float)` であり、`[None, Some(1.5)]` は `List(Option(Float))` である。プログラム自身の union が保持するタグとして書かれた分岐は、その union の値でもある（[§1.3.2](#_1-3-2-ビルトイン汎化型)）ので、その union の値を持つ分岐と並べば、その union として合わさる。`pick` が `Pick`（`type Pick = Some(Int) | None`）のとき、`if b then pick else None` も `if b then None else pick` も `Pick` であり、`[None, pick]` は `List(Pick)` である。どの分岐もタグとして書かれているとき、その値は、分岐の値そのものでも record やコンテナの中でも、それらのタグをすべて持つそれぞれの union の値である：`if b then {at: Some(1)} else {at: None}` は `{at: Pick}` の値であり、`None` を持たない union を持つ record の値ではない。このとき `if` は `Pick` のメンバーを持つので、`(if b then pick else None).get-or(7, 9)` は `pick.get-or(7, 9)` と同じく [E0213](./errors.md#e0213-call-arity-mismatch) になる。`Option(Int)` の slot のように、タグとして書かれていない `Option(Int)` を持つ分岐は、`pick` と基底型を共有しない。generic な union の型引数をその値が決めないままにしているとき、型引数は並んで書かれたタグが決める。`type Tri(T) = Some(T) | None | Other` のとき、`if b then Other else Some(1)` は `Tri(Int)` であり、タグが型引数を合わさらない 2 つの型にする `[Other, Some(1), Some("x")]` や、タグが型引数を決めない `[Other, None]` は要素の型を持たない。`Set` と並ぶリストリテラルは `Set` として読まれるので、`tags` が `Set(Text)` のとき `if b then [] else tags` も `Set(Text)` である。それより前の分岐と型を共有しない分岐は [E0201](./errors.md#e0201-type-mismatch) である。型を決められない分岐があるとき、式は型を持たず、何も報告されない。エフェクトの `map-request`、組み込みタイルの prop、組み込みタイルの中身に書いた値は、通る呼び出しやメンバーの引数も、式断片が返すものも 1 つずつ読まれるので、それぞれが別の型でよい。
 
 `let x = v in body` の値は本体の値であり、本体は `x` を `v` の型に束縛して読まれる。したがって式の行き先に入るのは本体である。`fn label(n: Int) -> Text = let m = n + 1 in m` は `m` で [E0201](./errors.md#e0201-type-mismatch) になり、`… in m.show` は通る。型を宣言する側がない位置では、式の型は本体の型であり、そこから読むメンバはその型のメンバになる。`size` フィールドを持つレコードに対する `(let b = box in b).size` はそのフィールドを読む。
 
@@ -1089,7 +1102,7 @@ match p with
   | Neither    -> "neither"
 ```
 
-reducer 本体の `match` 文（[§1.6.1](#_1-6-1-構文)）とタイル位置の `match`（[§1.7.1](#_1-7-1-構文)）は値ではなく、この規則の対象外である。どの arm にも一致しない `match` 文は、条件が偽のときの `else` なし `if` 文と同じく何も実行せず、どの arm にも一致しないタイルの `match` は空の `text` を描画する。
+reducer 本体の `match` 文（[§1.6.1](#_1-6-1-構文)）とタイル位置の `match`（[§1.7.1](#_1-7-1-構文)）は値ではなく、値を取りこぼしてよい。どの arm にも一致しない `match` 文は、条件が偽のときの `else` なし `if` 文と同じく何も実行せず、どの arm にも一致しないタイルの `match` は空の `text` を描画する。ただし、取りこぼしは意図よりも書き忘れのことが多いので、`check` は E0227 と同じように値をそれぞれ挙げて警告する（[W0232](./errors.md#w0232-partial-match-warning)）。union に variant を足すと、その arm がない `match` がすべて報告される。残りを意図して取りこぼすときは、`match` を `| _ -> ()` で終える。`()` は、何もしない文であり、何も描画しないタイルである。
 
 **arm の終わりにある `match` は、その後に書かれたすべての arm を取る。** その `match` の arm は `|` が続くかぎり続き、レイアウトでは終わらない。改行もインデントも読まれない。`match x with | Red -> match y with | Small -> 1 | Large -> 2 | _ -> 3` では、`| _ -> 3` は `match y` の 3 つ目の arm であり、`match x` の arm は `Red` の 1 つだけである。内側の `match` が arm の最後に書かれたものであれば、どこでも同じである。たとえば演算子の右オペランド、前置の `-` や `!` のオペランド、`else` 分岐、`else` のない `if` 文の `then`、`let … in` の本体、波括弧なしで書いた `for` の本体、文の右辺（`n := match …`、`let v = match …`）、arm の最後の文がそうである。後に書かれた arm を外側の `match` に渡すには、その前で内側を閉じる。値なら括弧に入れる。`| Red -> (match y with | Small -> 1 | Large -> 2) | _ -> 3`。文なら、内側の `match` で終わる arm の文全体を波括弧に入れる。`| Red -> { m := 0  match s with | Small -> n := 1 | Large -> n := 2 } | _ -> n := 3`。波括弧がブロックを開くのは arm の本体の先頭だけなので、内側の `match` だけでなく arm の文全体を囲む。タイルには括弧がないので、内側の `match` を独自のタイルに移し、arm でそのタイルを名指す。上の arm がすでにすべての値に一致した後で内側の `match` が取る arm には決して到達せず、`check` はその最初の arm で警告する（条件は [W0219](./errors.md#w0219-unreachable-nested-arm-warning) を参照）。これによってある値の arm を欠いた値としての `match` は [E0227](./errors.md#e0227-non-exhaustive-match) になり、そのメッセージは、最後の arm を終える `match` がその後に書かれた arm を取ることを告げる。
 
@@ -1138,7 +1151,7 @@ items.fold(0, $1 + $2.price)               # ($1: acc, $2: elem)
 | `/` | 両方が数値 | **常に `Float`** |
 | `<` `>` `<=` `>=` | 両方が数値、両方が `Text`、または両方が `Time` | `Bool` |
 | `&` `\|` | 両方が `Bool` | `Bool` |
-| `==` `!=` | 任意の 2 値。ただし互いに異なる nominal 同一性を持つ 2 値を除く | `Bool` |
+| `==` `!=` | 任意の 2 値。ただし `Set` と `List` の組と、互いに異なる nominal 同一性を持つ 2 値を除く | `Bool` |
 | 単項 `-` | 数値 | オペランドと同じ型 |
 | 単項 `!` | `Bool` | `Bool` |
 
@@ -1160,11 +1173,15 @@ items.fold(0, $1 + $2.price)               # ($1: acc, $2: elem)
 `List.contains` と `List.unique` も同じ問いを立てる
 （[stdlib §2.2.3](./stdlib.md#_2-2-3-list-t)）。テスト層の比較も同じ問いを立てるが、
 テストは `NaN` を `NaN` と同じ値とみなす（[testing.md §8.2.2](./testing.md#_8-2-2-wildcards)）。
-`Set` は格納されているキーとして比較され（[stdlib §2.2.2](./stdlib.md#_2-2-2-set-t)）、
-それは Set がどう作られたかに依存するので、Set 同士の等価はプログラムが頼ってよい規則ではない。
+
+2 つの `Set` は、加えた順序によらず、同じ要素を持つとき等しい。もう一方のオペランドが `Set` を
+持つ位置のリストリテラルは `Set` として読まれる（[stdlib §2.2.2](./stdlib.md#_2-2-2-set-t)）：
+`selected == []` は `Set` である `selected` が空かどうかを、`Some(selected) == Some(["a"])` は
+その要素が `"a"` 1 つかどうかを問う。`Set` は `List` であるどの値とも等しくないので、その 2 つの
+比較は [E0201](./errors.md#e0201-type-mismatch) である。`Set` は List の `.to-set` と比較する。
 
 `==` はあらゆる *形* に対して全域である — `Int` と `Text`、`Option` とその `None` —
-が、`nominal` だけが例外である。1 つの基底型に対する 2 つの宣言は 2 つの型であり
+が、`Set` と `List` の組と、`nominal` が例外である。1 つの基底型に対する 2 つの宣言は 2 つの型であり
 （[§1.3.5](#_1-3-5-型の一意化)）、それらを比較することは一方を他方に代入するのと同じ誤り
 で、同じエラーになる：`postId == userId` は `postId := userId` とまったく同様に
 [E0201](./errors.md#e0201-type-mismatch) である。順序比較は族の理由に加えてこの理由でも

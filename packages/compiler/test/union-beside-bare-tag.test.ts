@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { errorsOf, pointedErrorsOf } from "./helpers/diagnostics.ts";
+import { apartMessage, errorsOf, pointedErrorsOf } from "./helpers/diagnostics.ts";
 import { withReducer } from "./helpers/programs.ts";
 
 const DEFS = `type Pick = Some(Int) | None
@@ -51,20 +51,26 @@ describe("a branch holding a union's value beside branches written as tags that 
   });
 
   it.each([
-    ["a Some whose payload the union's variant does not hold", '(if b then v else Some("x"))'],
-    ["an Option's value, which is written as no tag", "(if b then v else o)"],
+    [
+      "a Some whose payload the union's variant does not hold",
+      '(if b then v else Some("x"))',
+      "Option(Text)",
+    ],
+    ["an Option's value, which is written as no tag", "(if b then v else o)", "Option(Int)"],
     [
       "an else-if ending in a Some the union's variant does not hold",
       '(if b then v else if b then None else Some("x"))',
+      "Option(Text)",
     ],
-  ])("decides no type beside %s", (_what, expr) => {
-    expect(operandErrors(expr)).toEqual([]);
+  ])("shares no type with %s", (_what, expr, got) => {
+    expect(operandErrors(expr)).toEqual([`E0201 ${apartMessage("Pick", got, "branch")}`]);
   });
 
   it.each([
-    ["an if", "(if b then f else Some(1))", []],
-    ["a List", "[f, Some(1)]", ['E0201 Operator "+" expects a number but got List(?)']],
-  ])("reads %s of an Option and a Some as it does with no union of the program's own declaring Some", (_what, expr, want) => {
+    ["an if", "(if b then f else Some(1))", "Option(Float)"],
+    ["a List", "[f, Some(1)]", "List(Option(Float))"],
+  ])("reads %s of an Option and a Some as it does with no union of the program's own declaring Some", (_what, expr, type) => {
+    const want = [`E0201 Operator "+" expects a number but got ${type}`];
     expect(operandErrors(expr)).toEqual(want);
     expect(operandErrors(expr, NO_UNION_DEFS)).toEqual(want);
   });
@@ -175,5 +181,59 @@ fn empty-or(t: Bool) = if t then [] else [Some(1)]`;
     ["List(Slot)", "[]", "empty-or(b)"],
   ])("takes, in a %s of `%s`, %s", (type, start, rhs) => {
     expect(landing(type, start, rhs)).toEqual([]);
+  });
+});
+
+describe("branches written as tags that several unions hold", () => {
+  const LOADS = `type Loading = Idle | Busy
+type Save = Idle | Busy | Failed(Text)
+type Light = Red | Busy
+type Paint = Red | Blue
+slot load : Loading = Idle
+slot save : Save = Idle
+slot b : Bool = true
+slot n : Int = 0`;
+  const errorsIn = (body: string): string[] =>
+    errorsOf(withReducer(LOADS, body)).map((e) => `${e.code} ${e.message}`);
+
+  it.each([
+    [
+      "a let, then each of the unions",
+      "let v = if b then Idle else Busy\n    load := v\n    save := v",
+    ],
+    ["List items", "for x in [Idle, Busy, Idle] { load := x; save := x }"],
+    ["match arms", "let v = match save with | Failed(_) -> Idle | _ -> Busy\n    load := v"],
+    ["an else-if", "let v = if b then Idle else if n > 0 then Busy else Idle\n    save := v"],
+    ["a field of a record", "let r = if b then {at: Idle} else {at: Busy}\n    load := r.at"],
+    [
+      "a field of a record in a List, beside a number that widens",
+      "for r in [{at: [Idle], n: 1}, {at: [Busy], n: 1.5}] { for x in r.at { load := x } }",
+    ],
+  ])("are a value of those unions: %s", (_what, body) => {
+    expect(errorsIn(body)).toEqual([]);
+  });
+
+  it("are all there is to match on", () => {
+    expect(
+      errorsIn("let v = if b then Idle else Busy\n    n := match v with | Idle -> 1 | Busy -> 2"),
+    ).toEqual([]);
+  });
+
+  it("are not a value of a union that lacks one of them", () => {
+    expect(
+      pointedErrorsOf(withReducer(LOADS, "let v = if b then Red else Busy\n    load := v")),
+    ).toMatchObject([{ code: "E0201", text: "v" }]);
+  });
+
+  it("share no type where no union holds them all", () => {
+    expect(errorsIn("let v = if b then Idle else Red")).toEqual([
+      `E0201 ${apartMessage("Idle", "Red", "branch")}`,
+    ]);
+    expect(errorsIn("let v = if b then {at: Idle} else {at: Red}")).toEqual([
+      `E0201 ${apartMessage("{at: Idle}", "{at: Red}", "branch")}`,
+    ]);
+    expect(errorsIn("let v = [Idle, Busy, Red]")).toEqual([
+      `E0201 ${apartMessage("Idle | Busy", "Red", "item", 2)}`,
+    ]);
   });
 });

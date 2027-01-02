@@ -98,7 +98,7 @@ describe("a key that is no Text names no field of a record", () => {
     "c[name]",
     "c[short]",
     'c["la" + "bel"]',
-    "c[[key, 0].head.get]",
+    'c[{v: key}["v" + ""]]',
   ])("%s names a field only when it runs, so it has no type", (read) => {
     expect(errors(read, "Text")).toEqual([]);
     expect(errors(read, "Int")).toEqual([]);
@@ -122,7 +122,7 @@ describe("a tile that reads a path", () => {
       withApp(`type Form = {email: Text where email}
 slot form : Form = {email: ""}
 slot file : Option(File) = None
-tile App = column(${tile})`),
+tile App = when(file.is-some, ${tile})`),
     );
 
   it.each([

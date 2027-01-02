@@ -11,12 +11,12 @@ import {
 } from "../ast.ts";
 import {
   type BuiltinPropType,
-  builtinPropTypes,
   builtinsTaking,
   COMMON_PROPS,
   CONTAINER_ELEMENTS,
   isBuiltinProp,
   isStateStyleProp,
+  knownProps,
   ownBuiltinProps,
   STYLE_PROPS,
   takesOneValue,
@@ -28,7 +28,7 @@ import { HANDLER_NAMES } from "../ui-lifts.ts";
 import { checkAgainst } from "./against.ts";
 import { bindNamesNoPlace, refusesStrict } from "./bind.ts";
 import { type Ctx, type KumikiError, propOf, type SymbolTable } from "./context.ts";
-import { fits, letInScope, pushMismatch } from "./expr.ts";
+import { fits, letInScope, pushMismatch, readApart } from "./expr.ts";
 import { declareFolds } from "./fold-place.ts";
 import { inferType, prim } from "./infer.ts";
 import { armScope } from "./patterns.ts";
@@ -301,10 +301,28 @@ export function checkBuiltinProp(
   }
   const kinds = sym.tileKinds.merged(tile);
   if (kinds.size > 0 && [...kinds].every((kind) => takesOneValue(kind, prop))) {
-    checkOneValue([...kinds], prop, value, sym, errors, ctx);
-    return;
+    const maps: KumikiError[] = [];
+    checkOneValue([...kinds], prop, value, sym, maps, ctx);
+    if (maps.length > 0) {
+      errors.push(...maps);
+      return;
+    }
   }
-  const reports = [...builtinPropTypes(prop, kinds, on)].map((want) => {
+  checkKnownTypes(propTypes(prop, kinds, on), value, sym, errors, ctx);
+}
+
+const propTypes = (...of: Parameters<typeof knownProps>): ReadonlySet<BuiltinPropType> =>
+  new Set(knownProps(...of).flatMap(({ type }) => type ?? []));
+
+/** Reports a value that is of none of the `types`, once. */
+function checkKnownTypes(
+  types: ReadonlySet<BuiltinPropType>,
+  value: Expr,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  const reports = [...types].map((want) => {
     const report: KumikiError[] = [];
     checkPropType(want, value, sym, report, ctx);
     return report;
@@ -331,8 +349,9 @@ function checkOneValue(
 /** To be called before `value`, a prop as {@link checkBuiltinProp} takes one, is checked itself. */
 export function declareBuiltinProp(tile: string, prop: string, value: Expr, sym: SymbolTable) {
   const on = BUILTIN_TILES.has(tile) ? "builtin" : "user-tile";
-  const wants = builtinPropTypes(prop, sym.tileKinds.merged(tile), on);
-  if ([...wants].includes("TextMap")) declareFolds(value, TEXT_MAP, sym);
+  const kinds = sym.tileKinds.merged(tile);
+  if ([...kinds].some((kind) => isBuiltinProp(kind, prop))) readApart(value, sym);
+  if (propTypes(prop, kinds, on).has("TextMap")) declareFolds(value, TEXT_MAP, sym);
 }
 
 /** The types of the values in a map of breakpoints of type `t`, or `null` where `t` is no such map. */
@@ -362,14 +381,10 @@ function checkPropType(
       checkElementName(value, sym, errors, ctx);
       return;
     case "ResponsiveBool":
-      forEachBranch(value, sym, ctx, (v, scope) => {
-        const types = breakpointTypes(inferType(v, sym, scope), sym);
-        const isBool = (t: TypeExpr): boolean =>
-          isOpaque(t, sym) || assignable(t, prim("Bool", t.pos), sym);
-        const each = literalEntries(v)?.map((entry) => entry.value);
-        if (!each && types?.every(isBool)) return;
-        for (const at of each ?? [v]) checkAgainst(at, prim("Bool", at.pos), sym, errors, scope);
-      });
+      checkAtEachWidth("Bool", value, sym, errors, ctx);
+      return;
+    case "ResponsiveText":
+      checkAtEachWidth("Text", value, sym, errors, ctx);
       return;
     case "TextMap":
       checkAgainst(value, TEXT_MAP, sym, errors, ctx);
@@ -377,6 +392,22 @@ function checkPropType(
     default:
       checkAgainst(value, prim(want, value.pos), sym, errors, ctx);
   }
+}
+
+function checkAtEachWidth(
+  want: "Bool" | "Text",
+  value: Expr,
+  sym: SymbolTable,
+  errors: KumikiError[],
+  ctx: Ctx,
+): void {
+  forEachBranch(value, sym, ctx, (v, scope) => {
+    const isWanted = (t: TypeExpr): boolean =>
+      isOpaque(t, sym) || assignable(t, prim(want, t.pos), sym);
+    const each = literalEntries(v)?.map((entry) => entry.value);
+    if (!each && breakpointTypes(inferType(v, sym, scope), sym)?.every(isWanted)) return;
+    for (const at of each ?? [v]) checkAgainst(at, prim(want, at.pos), sym, errors, scope);
+  });
 }
 
 // Any `Text` is taken, and a name written out is held to the list: one the renderer does not know
@@ -436,9 +467,11 @@ function checkStateStyle(
       return;
     }
     for (const { name, value: of } of entries) {
-      if (name === "style") checkStyleBlock(of, sym, errors, scope);
-      else if (kinds.length > 0 && !kinds.some((kind) => isStateStyleProp(kind, name))) {
+      const on = kinds.filter((kind) => isStateStyleProp(kind, name));
+      if (kinds.length > 0 && on.length === 0) {
         errors.push(noStyleProp(state, name, of.pos));
+      } else {
+        checkKnownTypes(propTypes(name, new Set(on), "builtin"), of, sym, errors, scope);
       }
     }
   });

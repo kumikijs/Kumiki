@@ -4,7 +4,7 @@ import { checkAgainst } from "./against.ts";
 import { readsCapitalisedName } from "./capitalised-names.ts";
 import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
 import { fits, letInScope, pushMismatch } from "./expr.ts";
-import { inferType, runReducerState } from "./infer.ts";
+import { inferType, isReported, runReducerState } from "./infer.ts";
 import { armScope, matchedType } from "./patterns.ts";
 import { checkRouteSeed, RESERVED_SLOT_NAMES } from "./slot.ts";
 
@@ -62,7 +62,7 @@ export function checkStepReceiver(
   }
   const actual = inferType(receiver, sym, ctx);
   if (actual === null) {
-    if (!reported) {
+    if (!reported && !isReported(receiver, sym, ctx)) {
       pushMismatch(
         errors,
         "E0201",

@@ -14,6 +14,13 @@ const KNOWN_BAD: Record<string, "parse" | readonly string[]> = {
   // Colours its tiles with tokens (`success`, `warning`, `bg`) that it declares no theme for, so the
   // browser drops them.
   "learning-cost/v1-pomodoro/results/Gemini/output.kumiki": ["W0224"],
+  // These leave a variant out of a `match`, which shows or does nothing for it.
+  "learning-cost/v2-kanban/results/Gemini/output.kumiki": ["W0232"],
+  "learning-cost/v3-issue-tracker/results/GPT/output.kumiki": ["W0232"],
+  "learning-cost/v3-issue-tracker/results/Gemini/output.kumiki": ["W0232"],
+  "learning-cost/v4-project-management/results/Claude/output.kumiki": ["W0232"],
+  "learning-cost/v4-project-management/results/GPT-toolchain/output.kumiki": ["W0232"],
+  "learning-cost/v5-synced-notes/results/GPT-toolchain/output.kumiki": ["W0232"],
 };
 
 // The workspace links under benchmarks/node_modules lead into other packages' fixtures.

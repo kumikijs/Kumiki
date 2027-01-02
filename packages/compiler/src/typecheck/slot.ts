@@ -99,7 +99,7 @@ export function checkSlot(
   }
   checkValueName(slot.name, "slot", slot.pos, errors);
   resolveType(slot.type, sym, errors);
-  checkNestedLowering(slot, sym, errors);
+  checkNestedLowering(slot.type, `slot "${slot.name}"`, slot.pos, sym, errors);
   for (const ref of referencesIn(slot, index)) {
     if (ref.layer !== "slot") continue;
     errors.push({

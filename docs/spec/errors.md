@@ -20,6 +20,8 @@ type KumikiError = {
   namesInScope?: readonly string[]; // E0103 only: the names bound where the undefined one is written
   untaggedType?: string;          // E0116 `undef-variant` only: the type declared where the tag is written, which is no union
   nearestSection?: string;        // E0714 only: the one section to rename the key to
+  missingArms?: readonly string[]; // W0232 only: the pattern of each value no arm matches
+  decoder?: string;                // W0236 only: the decoder to write in the request at `pos`
   followsFrom?: string;           // E0801 in `check --json` only: the code of the diagnostic this one repeats, left out by a narrowing flag
 };
 
@@ -36,7 +38,7 @@ A parse error is `throw`n as a `ParseError` (`message` + `pos`), and a lexical o
 
 The checker's codes come from `packages/compiler/src/typecheck.ts` and the modules under `packages/compiler/src/typecheck/`; `E0000` is built by `parseFailure` in `packages/compiler/src/compile.ts`, which the tools named above call.
 
-Some diagnostics also carry a field that says which repair applies, or that none does, and `kumiki fix` reads that field, not the message, to choose it: `unrendered` on [E0129](#e0129-unrendered-arg), `accessor` on [E0218](#e0218-for-over-non-list), `endedScope` or `laterScope` on [E0103](#e0103-undef-ref-undef-slot), `untaggedType` on [E0116](#e0116-undef-call-undef-variant-undef-qualifier)'s `undef-variant`, and `nearestSection` on [E0714](#e0714-test-section-unknown). Each is absent where it does not apply, so a missing field says something too: an E0103 with neither scope field, for example, is read as a plain misspelling. `kumiki check --json` and an MCP tool carry the field on the diagnostic as it is, so a client tells which repair applies from the field instead of matching the message's wording.
+Some diagnostics also carry a field that says which repair applies, or that none does, and `kumiki fix` reads that field, not the message, to choose it: `unrendered` on [E0129](#e0129-unrendered-arg), `accessor` on [E0218](#e0218-for-over-non-list), `endedScope` or `laterScope` on [E0103](#e0103-undef-ref-undef-slot), `untaggedType` on [E0116](#e0116-undef-call-undef-variant-undef-qualifier)'s `undef-variant`, `nearestSection` on [E0714](#e0714-test-section-unknown), `missingArms` on [W0232](#w0232-partial-match-warning), and `decoder` on [W0236](#w0236-unchecked-answer-warning). Each is absent where it does not apply, so a missing field says something too: an E0103 with neither scope field, for example, is read as a plain misspelling. `kumiki check --json` and an MCP tool carry the field on the diagnostic as it is, so a client tells which repair applies from the field instead of matching the message's wording.
 
 ## The Code System
 
@@ -59,6 +61,8 @@ subset of diagnostics. All applied patches pass through a regression gate:
 the composed source is re-parsed and re-typechecked before the write commits,
 and the write is rolled back whenever the result introduces a new failure OR
 fails to resolve any pre-existing one.
+
+A warning is repaired only when its code is named, `kumiki fix app.kumiki W0232`: the program runs as it is written, and what the patch writes is for the author to agree to or to fill in. Without the code, `fix` names the codes among the warnings that have a repair. The gate then asks that one of those warnings is resolved and no error introduced.
 
 A patch writes at the diagnostic's position alone. The same word elsewhere on the line, such as a reducer that has the name the body misspells a slot by, stays as it is. When the text at the position is not the name the message quotes, there is no patch.
 
@@ -126,6 +130,8 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0310` | no | The message gives the `out=` that takes the answer, but whether the `out=` or the `decode` is the mistake is user intent, and every `.ok` read of the old type then needs rewriting. |
 | `E0311` | no | Rewriting `E` to `{message: Text}` is mechanical, but every `.err` read written to the old `E` then needs rewriting to its `message`, and what the program wanted from the old one is user intent. |
 | `E0714` | yes | Rename the key to the section the message suggests, from the closed list of the test's kind and clause. The diagnostic carries that section in `nearestSection`, and there is no patch without it: when no section is close or two are equally close, when the key is a longer name that begins with a section's (`slots-not`), when it is a section of the test's other clause, when the clause already writes that section or misspells it twice, and when it would put `panic` beside another section. |
+| `W0232` | when named | Write an arm `\| <pattern> -> ()` for each value the message names, above the `match`'s first arm, for the author to fill in. The diagnostic carries the patterns in `missingArms`, and there is no patch without it: when there are more values than the message names, `_ -> …` is the arm to write. |
+| `W0236` | when named | Write `decode: Decoder.Json(T)`, `T` being what `out=` declares, or `decode: Decoder.Bytes` where that is a `Bytes`, as the last field of the request. The diagnostic carries the decoder in `decoder`, and there is no patch without it: for a request that is computed, for a `T` with no name a decoder can be written with, and for one that holds a `Bytes` inside. |
 | Others | no | Not currently auto-repairable (open an issue if a common shape emerges). |
 
 Every close-name suggestion above is one ranking. (`E0714` picks from a short
@@ -827,11 +833,15 @@ A value does not have the type its position requires.
 >
 > `Expected <declared> but got a tuple of <n> item(s)`
 >
+> `Expected <type>, the type of the <branch | arm | item | key | value> before it, but got <type>: where no type is declared, <branches | arms | items | keys | values> share one`
+>
 > `Operator "<op>" expects a number but got <type>`
 >
 > `Operator "<op>" expects Bool but got <type>`
 >
 > `Operator "<op>" cannot compare <type> with <type>`
+>
+> `Operator "<op>" cannot compare <type> with <type>: a Set is equal to no List — compare it with the List's .to-set`
 >
 > `Operator "<op>" cannot compare <type> with <type>: a Decoder has no equality`
 >
@@ -1441,11 +1451,11 @@ A `textarea` and an `editable` write the text typed and a `slider` the number it
 
 A `match` used as a value has no arm for some value of its scrutinee's type ([Language §1.9](./language.md#_1-9-expression-language)). A value `match` evaluates to one of its arms, so a value none of them matches would leave it nothing to evaluate to.
 
-> ``This match on "<T>" has no arm for <values>[, among others], and a match used as a value has to evaluate to one of its arms. Add the missing arms, or end with `_ -> …`[. The match that ends this match's last arm takes every arm written after it: put it in parentheses, `(match … with …)`, for an arm after it to be this match's] ``
+> ``This match on "<T>" has no arm for <values>[, among others], and a match used as a value has to evaluate to one of its arms. Add the missing arms, or end with `_ -> …`[. The match that ends this match's last arm takes every arm written after it: put the inner match in parentheses: `(match … with …)`, for an arm after it to be this match's] ``
 
 Each value left out is written as the pattern that would match it, in the order the type declares its variants (`None` before `Some`, `Ok` before `Err`): `Blue` for a variant with no payload, `Some(_)` for one with a payload, and `(None, Green)` for a combination of a tuple's items. `_` stands for every value of an item whose type has no variants, and for the items after the point where no arm applies any more: `(None, _)` when no arm takes a `None` at all. The message names up to eight values; when there are more, the list ends with `, among others`. A variant pattern's binds take any payload, so `Some(v)` covers every `Some`; tuples are the only patterns that nest. `Bool`, `Int`, `Text`, a record and a `List` have no variants, and there are no literal patterns ([Language §1.9.1](./language.md#_1-9-1-prohibitions)), so `_` or a name is the arm that covers one.
 
-Coverage is judged once every arm's pattern fits the scrutinee: an arm that does not is [E0207](#e0207-pat-arity-mismatch), [E0208](#e0208-pat-type-mismatch) or [E0209](#e0209-pat-unknown-variant), reported alone. Where the scrutinee's type cannot be decided, for example `$el`, whose props the checker does not type, a record read by a computed key, or a `map-request`'s `$1`, nothing is reported here, and a value no arm matches is a panic at run time ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)). A tuple with one such item is still judged on its other items, and its type is written with `?` in that place: `match (r[k], c) with | (_, Red) -> 1 | (_, Green) -> 2` is reported on `Tuple(?, Color)` for `(_, Blue)`. The values the checker can name are reported even when other values hinge on an undecidable item. A `match` statement in a reducer body and a `match` in tile position are not values, and this code does not reach them.
+Coverage is judged once every arm's pattern fits the scrutinee: an arm that does not is [E0207](#e0207-pat-arity-mismatch), [E0208](#e0208-pat-type-mismatch) or [E0209](#e0209-pat-unknown-variant), reported alone. Where the scrutinee's type cannot be decided, for example `$el`, whose props the checker does not type, a record read by a computed key, or a `map-request`'s `$1`, nothing is reported here, and a value no arm matches is a panic at run time ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)). A tuple with one such item is still judged on its other items, and its type is written with `?` in that place: `match (r[k], c) with | (_, Red) -> 1 | (_, Green) -> 2` is reported on `Tuple(?, Color)` for `(_, Blue)`. The values the checker can name are reported even when other values hinge on an undecidable item. A `match` statement in a reducer body and a `match` in tile position are not values: what they leave out is [W0232](#w0232-partial-match-warning).
 
 The bracketed sentence is added when the last arm ends in a `match` that nothing closes off ([Language §1.9](./language.md#_1-9-expression-language)). That `match` takes every arm written after it, so a `_ -> …` added at the end would be its arm, not this one's: `match x with | Red -> match y with | Small -> 1 | other -> 3` is reported on `Color` for `Green, Blue`, with the sentence added. When the inner `match` also takes an arm it can never reach, that arm is [W0219](#w0219-unreachable-nested-arm-warning) as well.
 
@@ -1565,8 +1575,7 @@ A `policy=latest-per-key(<key>)` key has a type whose values the key does not te
 >
 > `A latest-per-key key of type <T> is not keyed by its value: it holds a File, and two Files with the same name, size and type are one key, while == holds only of a File and itself (see docs/spec/language.md)`
 >
-> `A latest-per-key key of type <T> is not keyed by its value: it is a Set, whose == depends on how it was built (see docs/spec/language.md)`
->
+
 > `A latest-per-key key of type <T> is not keyed by its value: it is a Decoder, and a key keeps none of the check a Decoder.Json(T) runs (see docs/spec/language.md)`
 
 The dispatcher runs each request under its key and aborts an in-flight request when another starts under the same one ([HTTP §6.4](./http.md#_6-4-cancellation)). The key is written the way a Map key is stored ([Stdlib §2.2.2](./stdlib.md#_2-2-2-set-t)), which makes two keys one key exactly when they are `==` but for two types — and, whatever its declared type, not for a non-finite number. A key that is one key for two values `==` calls different aborts a request for no reason the program can see:
@@ -1574,9 +1583,9 @@ The dispatcher runs each request under its key and aborts an in-flight request w
 - a `Float`: `NaN` is one key, yet `NaN == NaN` is `false`; and inside a record, a tuple, a `List`, a `Map`'s value or a variant, `NaN`, `Infinity` and `-Infinity` are all one key
 - a `File`: two Files with the same name, size and type are one key, while `==` holds only of a File and itself
 
-A `Set`'s key is its `==`, which itself depends on how the Set was built ([Language §1.9.4](./language.md#_1-9-4-operator-types)), so a Set key aborts requests by a rule the program cannot rely on, and is reported too. So is a `Decoder`, which has no `==`, and whose key keeps none of the check a `Decoder.Json(T)` is.
+A `Decoder`, which has no `==`, and whose key keeps none of the check a `Decoder.Json(T)` is, is reported too.
 
-The message says `it is` when the key's type is one of them, and `it holds` when it holds one in a record field, a variant payload, a container element or a `Map`'s value, through any alias, generic or `nominal`: `type Spot = {lat: Float, lng: Float}` keyed by `$1` is reported, and so are a `List(Set(Text))` and a `Box(Box(Float))` for a `type Box(A) = {v: A}`. A `Map`'s own keys are stored the same way, so `==` on two Maps agrees with their key, and a `Map(Float, Text)` is not reported. A key is typed as any expression is, so `Pt($1.lat)` with `type Pt = Pt(Float) | Origin` is a `Pt` that holds a Float, and `$1.lat.abs` a Float, and both are reported ([Language §1.3.1](./language.md#_1-3-1-syntax), [Stdlib §2.2.7](./stdlib.md#_2-2-7-int-float)). A variant whose tag two or more unions declare is a value of the union of that variant alone, so `Hit($1.lat)` beside `type Mark = Hit(Float) | Miss` and `type Shot = Hit(Float) | Wide` is a `Hit(Float)` that holds a Float, and is reported too. A key whose type the checker cannot decide, such as the result of a `fold` from `{}`, is not reported, and neither is an `Int`, though one can hold a non-finite number (`n % 0`, an overflowing `*`, a `.round` of a non-finite Float) and is then keyed as a Float is.
+The message says `it is` when the key's type is one of them, and `it holds` when it holds one in a record field, a variant payload, a container element or a `Map`'s value, through any alias, generic or `nominal`: `type Spot = {lat: Float, lng: Float}` keyed by `$1` is reported, and so are a `List(Float)` and a `Box(Box(Float))` for a `type Box(A) = {v: A}`. A `Map`'s own keys and a `Set`'s members are stored the same way, so `==` on two of them agrees with their key, and neither a `Map(Float, Text)` nor a `Set(Float)` is reported. A key is typed as any expression is, so `Pt($1.lat)` with `type Pt = Pt(Float) | Origin` is a `Pt` that holds a Float, and `$1.lat.abs` a Float, and both are reported ([Language §1.3.1](./language.md#_1-3-1-syntax), [Stdlib §2.2.7](./stdlib.md#_2-2-7-int-float)). A variant whose tag two or more unions declare is a value of the union of that variant alone, so `Hit($1.lat)` beside `type Mark = Hit(Float) | Miss` and `type Shot = Hit(Float) | Wide` is a `Hit(Float)` that holds a Float, and is reported too. A key whose type the checker cannot decide, such as the result of a `fold` from `{}`, is not reported, and neither is an `Int`, though one can hold a non-finite number (`n % 0`, an overflowing `*`, a `.round` of a non-finite Float) and is then keyed as a Float is.
 
 **Fix**: Key on a value of another type — a field of the input that identifies the request (`latest-per-key($1.id)`), a Float's `.show`, a File's `{name: $1.name, size: $1.size}`, or a record of such fields (`latest-per-key({user: $1.user, page: $1.page})`).
 
@@ -1757,7 +1766,7 @@ A `match` that ends an arm of another `match` takes an arm that its own arms abo
 fn f(x: Color, y: Size) -> Int = match x with | Red -> match y with | Small -> 1 | Large -> 2 | _ -> 3
 ```
 
-`| _ -> 3` is the third arm of `match y`, after `Small` and `Large` have matched every `Size`, and `match x` has no arm for `Green` or `Blue`. Written as statements, the same arms would be reported by nothing else, since [E0227](#e0227-non-exhaustive-match) reaches only a value `match`, and a click meant to run `n := 3` would run no arm.
+`| _ -> 3` is the third arm of `match y`, after `Small` and `Large` have matched every `Size`, and `match x` has no arm for `Green` or `Blue`. Written as statements, the same arms build, and a click meant to run `n := 3` runs no arm.
 
 > ``The arm `<pattern>` can never be reached: it belongs to the match at <line>:<col>, whose arms above it already match every value. That match ends an arm of the match at <line>:<col>, so it takes every arm written after it. To give this arm to the match at <line>:<col>, <fix>``
 
@@ -1767,9 +1776,34 @@ fn f(x: Color, y: Size) -> Int = match x with | Red -> match y with | Small -> 1
 - a statement: ``put the arm's statements in braces, ending with the inner match: `-> { … match … with … }` ``. Braces open a block only at the start of an arm's body, so they go around all of the arm's statements, not the inner `match` alone.
 - a tile, which has no parentheses: `move the inner match into a tile of its own and name that tile in the arm`
 
-It is a warning, because the program runs as it is parsed: a statement or tile `match` may leave values out ([Language §1.9](./language.md#_1-9-expression-language)), so a statement or tile `match` with such an arm passes `check` and the app builds. W0219 is reported at the first arm the inner `match` can never reach, written as its pattern, once for each inner `match`. The arm is judged once every arm's pattern fits the scrutinee, as for E0227: an outer-meant variant the inner scrutinee has no variant for, such as `| Green -> …` under a `Size` scrutinee, is [E0209](#e0209-pat-unknown-variant) instead, and W0219 does not run on that `match`. Where `match`es end arms one inside another, the message names the `match` whose arm the inner one ends, the next one out, not the outermost. A value `match` that the inner one leaves without an arm for some of its values is still [E0227](#e0227-non-exhaustive-match), and so does not build. The layout is not read: the arm is reported whether it is written on the inner `match`'s line or indented under the outer one. A `match` closed off in parentheses or braces, and a `match` that ends no other `match`'s arm, are not reported here, whatever arms they hold.
+It is a warning, because the program runs as it is parsed: a statement or tile `match` may leave values out ([Language §1.9](./language.md#_1-9-expression-language)), so a statement or tile `match` with such an arm passes `check` and the app builds. W0219 is reported at the first arm the inner `match` can never reach, written as its pattern, once for each inner `match`. The arm is judged once every arm's pattern fits the scrutinee, as for E0227: an outer-meant variant the inner scrutinee has no variant for, such as `| Green -> …` under a `Size` scrutinee, is [E0209](#e0209-pat-unknown-variant) instead, and W0219 does not run on that `match`. Where `match`es end arms one inside another, the message names the `match` whose arm the inner one ends, the next one out, not the outermost. A value `match` that the inner one leaves without an arm for some of its values is still [E0227](#e0227-non-exhaustive-match), and so does not build; a statement or tile `match` is [W0232](#w0232-partial-match-warning) as well. The layout is not read: the arm is reported whether it is written on the inner `match`'s line or indented under the outer one. A `match` closed off in parentheses or braces, and a `match` that ends no other `match`'s arm, are not reported here, whatever arms they hold.
 
 **Fix**: Close the inner `match` off as the message says, so that the arm is the outer `match`'s, or delete the arm if it was meant for the inner one.
+
+### W0232 `partial-match` (warning)
+
+A `match` statement in a reducer body, or a `match` in tile position, has no arm for some value of its scrutinee's type ([Language §1.9](./language.md#_1-9-expression-language)).
+
+> ``This match on "<T>" has no arm for <values>[, among others], and runs nothing for it. Add the missing arms, or end with `_ -> ()` to do nothing on purpose[. The match that ends this match's last arm takes every arm written after it: <fix>, for an arm after it to be this match's]``
+>
+> ``This match on "<T>" has no arm for <values>[, among others], and shows nothing for it. Add the missing arms, or end with `_ -> ()` to show nothing on purpose[. …]``
+
+```kumiki snippet
+type State = Idle | Busy | Failed(Text)
+slot s : State = Failed("offline")
+
+tile Home = match s with
+  | Idle -> text("idle")
+  | Busy -> text("busy")
+```
+
+The page is empty while `s` is `Failed`, and says nothing of it: the state a union is declared to keep in view is the one nobody sees. A variant added to a union is reported at each `match` that has no arm for it, so the warnings are the list of places to change.
+
+The values are judged and written as for [E0227](#e0227-non-exhaustive-match), up to eight of them, and nothing is reported where the scrutinee's type cannot be decided or an arm does not fit it. `<fix>` is how the inner `match` is closed off, as in [W0219](#w0219-unreachable-nested-arm-warning). The diagnostic carries the patterns as `missingArms`, unless there are more than the message names.
+
+It is a warning, because the program runs: a statement `match` runs nothing for a value left out, and a tile `match` renders an empty `text`.
+
+**Fix**: Add an arm for each value the message lists. Where there is nothing to do or to show for some, say so with `()`: `| Busy -> ()` for one of them, or `| _ -> ()` at the end for the rest, which then also takes a variant added later. `kumiki fix app.kumiki W0232` writes the missing arms with `()`, to be filled in.
 
 ### W0220 `unproven-type-match` (warning)
 
@@ -1857,6 +1891,115 @@ emit navigate({path: "/todos/{id}", params: {}})
 It is reported at the path or URL, once for each name. Both sides are read only where they are written out: a path that is a text literal, beside a `params` that is a literal map with text keys, or left out. A computed path (`"/todos/" + id`), a computed `params` and a map with a computed key are not reported, the same literal-only rule [E0704](#e0704-unknown-icon) applies to icon names.
 
 **Fix**: Add the name to `params`, spelt as the path spells it: `params: {"id": id}`.
+
+### W0233 `unmatched-path` (warning)
+
+A path the program goes to is matched by no route of `app.routes`, so a visitor who goes there sees the `/404` page.
+
+> `No route matches "<path>"[; did you mean "<pattern>"?] (see docs/spec/routing.md)`
+>
+> `No route matches a path that begins with "<prefix>"[; did you mean "<pattern>"?] (see docs/spec/routing.md)`
+
+```kumiki invalid
+tile Home = page(link("Post", to="/psots/1"))
+tile Post = page(text("post"))
+app A caps=[] routes={"/" -> Home, "/posts/:id" -> Post} init=[]
+```
+
+It is reported at a `link`'s `to`, at the `path` of a `navigate` or a `navigate-replace` and of an effect on `nav.push` or `nav.replace`, and at a redirect in `app.routes` or a `sub-routes` map whose target it is. The path is read as far as it is written: a literal, a template, whose `{name}` is any one segment, the text before the first value joined with `+` or put in by `fmt`, and each branch of an `if` or a `match`. A path that is computed from its start is not reported.
+
+Not reported either: a path a `/*` route matches, whatever its `sub-routes`; `/404`; a URL with a scheme or a host; a target relative to the page, such as `#faq`; and a target with `external`, which the browser takes ([Routing §3.3](./routing.md#_3-3-route-transitions)).
+
+**Fix**: Write the path of a declared route, or declare one. For a path the server answers, such as `/manual.pdf`, write `external=true`.
+
+### W0234 `unknown-prop-value` (warning)
+
+A prop that takes one of a few words is written with another text, which does nothing.
+
+> `"<prop>" of <tile> takes no "<text>", but <word> / …[, or a value of CSS <property>][; did you mean "<word>"?] (see docs/spec/stdlib.md)`
+
+```kumiki invalid
+tile Home = column(text("a")) {align: "centre"}
+```
+
+The props and their words are listed in [Standard Library §2.3.11](./stdlib.md#_2-3-11-prop-types). A text is reported where it is written as the prop, in a branch of an `if` or a `match`, at a breakpoint, in the block of a state, and at the call of a user tile that hands the prop to what it renders. Where that tile may render two that take different words, those of either are taken. An empty text stands for none. A text that is computed (`align: where`) is not reported, and a value that is no `Text` is [E0201](#e0201-type-mismatch).
+
+**Fix**: Write one of the words the message lists.
+
+### W0235 `unknown-breakpoint` (warning)
+
+A prop's value for each breakpoint has a key that is no breakpoint, so the value beside it is never used.
+
+> `"<key>" is no breakpoint, so "<prop>" never has its value: the keys are base / sm / md / lg / xl / …[; did you mean "<key>"?] (see docs/spec/style.md)`
+
+```kumiki invalid
+tile Home = grid(text("a"), text("b")) {cols: {base: 1, mdd: 2}}
+```
+
+The keys are `base`, the built-in breakpoints, and the `breakpoints` of every theme of the program, whichever it renders with ([Style §4.5](./style.md#_4-5-responsive)). A map that is computed is not reported.
+
+**Fix**: Write one of the keys the message lists, or declare the breakpoint in a theme: `theme Wide = {breakpoints: {wide: "1800px"}}`.
+
+### W0236 `unchecked-answer` (warning)
+
+An effect on `http.get`, `http.post`, `http.put`, `http.patch` or `http.delete` sends a request with no `decode`, and its `out=` declares an answer. The body is parsed as JSON and handed to `.ok` as that type with nothing checked ([HTTP §6.1.4](./http.md#_6-1-4-the-decoder-type)).
+
+> `Effect "<name>" sends a request with no decode, so .ok is handed whatever the server sends as <T>: add decode: Decoder.Json(<T>) to the request (see docs/spec/http.md)`
+>
+> `Effect "<name>" …: declare decode: Decoder in its in=, and emit it with Decoder.Json(<T>) (see docs/spec/http.md)`
+
+```kumiki invalid
+type User = {id: Int, name: Text}
+effect load cap=http.get in=Unit out=Result(User, HttpError)
+            map-request={url: "/api/user"}
+```
+
+For an answer of `{"id": "7", "name": "a"}`, `$u.id + 1` is then the text `"71"` in an `Int`, and nothing says so. With the decoder the effect fails: `decode failed: expected Int at .id`.
+
+It is reported at each request the `map-request` writes without one, and at one that is computed where its type is a record with no `decode`. The second message is for an effect with no `map-request`, whose input is the request. A `T` that is written out as a union needs a name before a decoder can read it, and the message says so. An answer that is a `Bytes` is told `Decoder.Bytes`, and one that holds a `Bytes` inside is told that no decoder reads it, as JSON has no form of one. An effect whose answer is `Unit` is not reported.
+
+**Fix**: Write the decoder: `Decoder.Json(T)`, or `Decoder.Text` or `Decoder.Bytes` for a body that is not JSON. `kumiki fix app.kumiki W0236` writes `Decoder.Json(T)`, or `Decoder.Bytes` where the answer is a `Bytes`.
+
+### W0237 `unknown-time-token` (warning)
+
+The pattern of `Time.format` has letters that are no token, so they are shown as they are written.
+
+> `"<pattern>" has letters that format has no token for: "<letters>", …. The tokens are yyyy / MM / dd / HH / mm / ss[; write "<token>" for "<letters>", …] (see docs/spec/stdlib.md)`
+
+```kumiki invalid
+slot due : Time = now
+tile Due = text(due.format("YYYY-MM-DD"))
+```
+
+This shows `YYYY-08-DD`. Letters that stand together are read together: all of them are tokens (`yyyyMMdd`), or they are reported. The `T` between `dd` and `HH` is a separator, and letters outside `a`–`z` are not reported (`yyyy年`). A pattern is read where it is the argument of `format`, or a branch of an `if` or a `match` there; a computed one is not reported.
+
+**Fix**: Write the tokens of [Standard Library §2.2.8](./stdlib.md#_2-2-8-time), and words beside the pattern: `"on " + due.format("dd")`. No token gives the name of a month or a day, or a 12-hour clock.
+
+### W0238 `unguarded-get` (warning)
+
+A tile draws the `.get` of a value that may be `None` or `Err`, and nothing around it checks the value. While the value is empty, drawing the page panics ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)).
+
+> `Drawing "<page>" panics while <value> is <None|Err>: "<value>.get" needs a match on <value>, a check of <value>.<is-some|is-ok> around it, or <value>.get-or(…) in its place (see docs/spec/stdlib.md)`
+>
+> `Drawing "<page>" panics while <value> is Ok: "<value>.get-err" needs a match on <value> or a check of <value>.is-err around it (see docs/spec/stdlib.md)`
+
+```kumiki invalid
+slot o : Option(Text) = None
+tile Home = text(o.get)
+```
+
+`<page>` is the tile a route shows, or one no tile draws. The `.get` may be in that tile, in one it draws, or in a `fn` either calls, and every way from the page to it needs a check. These are checks:
+
+- the `Some` or `Ok` arm of a `match` on the value, and a `_` arm after its `None` or `Err`
+- the condition of a `when` or an `if`, and the left of an `&&` or an `||`: `o.is-some`, `!o.is-none`, `o != None`, `r.is-ok`. `m.has(k)` checks `m.get(k)`, and `!xs.is-empty` and `xs.length > 0` check `xs.head` and `xs.last`
+- a call of a `fn` whose body is such a condition
+- `xs.filter($1.due.is-some)`, for `$1.due` of each element it keeps
+
+A condition that is true only while the value is there because of how the program works, such as `when(state == Ready, …)`, is not read as a check. Neither is one around a `route-outlet()`, for the tiles that `sub-routes` show in it: the router draws them whether or not the outlet is drawn.
+
+It is reported once for each value of a tile. Not reported: a `.get` in a reducer; one under an `error-boundary`, which says what its panic shows, and one in what a call hands a tile that declares an `error-boundary`; one of a slot that no reducer and no `bind=` writes anything but a `Some` or an `Ok`; one of a value that reads nothing, such as `Time.parse("2026-01-01")`; and the path of an `error(field=…)`.
+
+**Fix**: Read the value in a `match`, which also says what to show without it, or write `o.get-or(default)`. Where the tile is drawn only while the value is there, put the check around it: `when(o.is-some, text(o.get))`. A `bind=` takes the check, since a default is no place to write to.
 
 ### W0224 `unknown-style-token` (warning)
 
@@ -2789,11 +2932,11 @@ A `where` refinement names a predicate [§1.3.3](./language.md#_1-3-3-registered
 >
 > `Refinement "<pred>" is not a registered predicate`
 >
-> `Refinement inside slot "<slot>" is not enforced by the runtime: "<T>" applies itself to a growing argument more than 32 levels deep`
+> `Refinement inside <slot "<slot>" | Decoder.Json(<T>)> is not enforced by the runtime: "<T>" applies itself to a growing argument more than 32 levels deep`
 
 The second message answers a predicate the table does not hold at all. The parser rejects such a name before the checker sees it, so it reaches this code only through an AST built by hand — which is how the compiler's own test drives the diagnostic.
 
-The third is a refinement the toolchain *can* lower, at a position it cannot reach. A predicate written inside a slot's type is checked by a walk of the value, which lowers each type it reaches to a check shared by every walk that reaches the same type, and runs a chain of definitions as one loop over their checks ([§1.3.3](./language.md#_1-3-3-registered-refinement-predicates)). A generic that applies itself to a growing argument — `type T(A) = {v: A, next: Option(T(List(A)))}` on `slot t : T(Text where nonempty)` — is a new type at every level, so every level needs a check of its own. Past 32 levels the lowering stops, and what lies beyond would be a check that silently passes. Unlike the first two, this one is reachable from source; the fix is a type that does not nest itself in a growing argument, or a slot whose type carries no refinement along it.
+The third is a refinement the toolchain *can* lower, at a position it cannot reach. A predicate written inside the type of a slot or of a `Decoder.Json(T)` is checked by a walk of the value, which lowers each type it reaches to a check shared by every walk that reaches the same type, and runs a chain of definitions as one loop over their checks ([§1.3.3](./language.md#_1-3-3-registered-refinement-predicates)). A generic that applies itself to a growing argument — `type T(A) = {v: A, next: Option(T(List(A)))}` on `slot t : T(Text where nonempty)` — is a new type at every level, so every level needs a check of its own. Past 32 levels the lowering stops, and what lies beyond would be a check that silently passes. Unlike the first two, this one is reachable from source; the fix is a type that does not nest itself in a growing argument, or a slot or a decoder whose type carries no refinement along it.
 
 **No predicate is in this state.** The check exists because of what the alternative was: `refinementToJs` used to end in a `default` arm that lowered anything it did not implement to `(_v) => true`, so seven of the twelve registered predicates reached the runtime as a check that cannot fail — `slot n : Int where positive` accepted `-7`, and `error(field=n)` on it rendered nothing. A refinement is specified as a check the value passes on its way into the slot ([Forms §5.6](./forms.md#_5-6-validation-strategy), [Runtime §10.3.3](./runtime.md#_10-3-3-batching)), so a predicate with no lowering is the document promising something the program does not do — and nothing said so. The parser accepts exactly the names the lowering table holds, which is what makes this unreachable from source today; a predicate added to §1.3.3 without one lands here, at build time, instead.
 

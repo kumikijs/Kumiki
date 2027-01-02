@@ -40,7 +40,7 @@ describe("an effect declared under a standard effect's name", () => {
   it("is reported once per declaration, beside E0007 for the second one", () => {
     const twice = declaring("log").replace(
       "slot got",
-      `effect log cap=http.get in=Text out=Result(Text, HttpError) map-request={url: $1}\nslot got`,
+      `effect log cap=http.get in=Text out=Result(Text, HttpError) map-request={url: $1, decode: Decoder.Text}\nslot got`,
     );
     expect(locatedSummariesOf(twice).map((d) => d.slice(0, 9))).toEqual([
       "E0234 1:1",

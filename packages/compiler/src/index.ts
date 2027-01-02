@@ -8,6 +8,8 @@ export {
   isBuiltinProp,
   ownBuiltinProps,
   STYLE_PROP_NAMES,
+  WORD_PROPS,
+  type WordProp,
 } from "./builtin-props.ts";
 export {
   BUILTIN_TILES,

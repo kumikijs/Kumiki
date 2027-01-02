@@ -62,7 +62,7 @@ const MERGED: Case[] = [
   ["loading", IMAGE, `"lazy"`, "true"],
   ["level", `heading("h")`, "3", `"3"`],
   ...each(["as"], CONTAINERS, `"nav"`, "true"),
-  ["external", `link("l", to="/x")`, "true", `"true"`],
+  ["external", `link("l", to="/")`, "true", `"true"`],
   ["alt", IMAGE, `"a cat"`, "7"],
 ];
 

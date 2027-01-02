@@ -72,10 +72,9 @@ describe("an HTTP effect's out= takes what its decode delivers", () => {
     }
   });
 
-  it("leaves a request with no decode, and a decoder a name holds, to run time", () => {
-    for (const request of ["{url: $1}", "let d = Decoder.Bytes in {url: $1, decode: d}"]) {
-      expect(reportsOf({ out: "Result(Int, HttpError)", request })).toEqual([]);
-    }
+  it("leaves a decoder a name holds to run time", () => {
+    const request = "let d = Decoder.Bytes in {url: $1, decode: d}";
+    expect(reportsOf({ out: "Result(Int, HttpError)", request })).toEqual([]);
   });
 
   it("holds the decoder an emit writes, where the input is the request", () => {

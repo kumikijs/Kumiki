@@ -42,7 +42,7 @@ import { routeChainResolver } from "./typecheck/route-chain.ts";
 import { unreadServedInputs } from "./typecheck/served-input.ts";
 import { checkSlot } from "./typecheck/slot.ts";
 import { checkTest } from "./typecheck/test.ts";
-import { checkTheme, shownThemes } from "./typecheck/theme.ts";
+import { checkTheme, shownThemes, widthKeys } from "./typecheck/theme.ts";
 import { checkTile } from "./typecheck/tile.ts";
 import {
   collectPrefetchTargets,
@@ -52,6 +52,7 @@ import {
 } from "./typecheck/tile-collect.ts";
 import { tileElements } from "./typecheck/tile-elements.ts";
 import { checkTypeDef, reservedTypeName } from "./typecheck/types.ts";
+import { unguardedReads } from "./typecheck/unguarded-get.ts";
 import { unhandledReads } from "./typecheck/unhandled-read.ts";
 import { checkUnionTag } from "./typecheck/union-tag.ts";
 import { describeDuplicate, findDuplicateDefinitions, findWrittenNames } from "./uniqueness.ts";
@@ -144,6 +145,7 @@ export function symbolsOf(
   );
   const index = buildDefIndex(program);
   const kinds = tileKinds(tiles);
+  const themes = program.defs.filter((d) => d.kind === "ThemeDef");
   const sym: SymbolTable = {
     types: new Map(STDLIB_TYPES.map((t) => [t.name, t])),
     slots: new Map(),
@@ -155,12 +157,14 @@ export function symbolsOf(
     prefetchTargets: new Set(),
     reducerCallers: reducerCallers(program, index),
     typedReads: new Set(),
+    unwraps: new Map(),
     motions: new Set(),
     themes: new Set(),
     shownThemes: shownThemes(
-      program.defs.filter((d) => d.kind === "ThemeDef"),
+      themes,
       program.defs.find((d) => d.kind === "AppDef"),
     ),
+    widths: widthKeys(themes),
     iconDomain,
     elementIds: writtenTexts(tiles.values(), "id").literals,
     labelTargets: writtenTexts(tiles.values(), "for"),
@@ -190,6 +194,8 @@ export function symbolsOf(
     judgedMapLiterals: new WeakSet(),
     decoderKeyedLiterals: new Map(),
     judgedJoins: new WeakSet(),
+    apart: new WeakSet(),
+    readApart: new WeakSet(),
     joinReports: new Map(),
   };
 
@@ -283,6 +289,7 @@ function checkAll(
   }
   for (const def of program.defs) errors.push(...(found.get(def) ?? []));
   errors.push(...unhandledReads(program, sym));
+  errors.push(...unguardedReads(program, sym, index));
   errors.push(...unreadServedInputs(sym));
   checkUndeclaredIntLiterals(sym, errors);
   checkCycles(program, sym, index, errors);

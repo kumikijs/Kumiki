@@ -14,7 +14,7 @@ slot m   : Box       = {size: 7, label: "seven"}
 slot xs  : Set(Int)  = [1, 2, 3]
 slot got : Int       = 0
 reducer go on=ui.click(B)
-    do= got := let m = [xs, 0].head.get in m.size
+    do= got := let m = {v: xs}["v" + ""] in m.size
 tile B = button(text="x")
 tile App = column(B)`);
     const app = await loadSource(src);

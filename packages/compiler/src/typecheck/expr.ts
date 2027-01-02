@@ -16,7 +16,7 @@ import {
   type Pos,
   type TypeExpr,
 } from "../ast.ts";
-import { isQualifierName, RUN_REDUCER, visitDecodedParts } from "../builtin-calls.ts";
+import { qualifiedMember, RUN_REDUCER, visitDecodedParts } from "../builtin-calls.ts";
 import { fieldNamesReducer } from "../capabilities.ts";
 import { KNOWN_METHODS } from "../codegen.ts";
 import {
@@ -90,8 +90,10 @@ import {
 } from "./fold-place.ts";
 import { fragmentAnswerType, withAnyT } from "./fragment-answer.ts";
 import {
+  type Apart,
   arithmeticResult,
   commonType,
+  firstApart,
   inferType,
   isEffectId,
   isKnown,
@@ -102,7 +104,6 @@ import {
   opaqueHandleOf,
   payloadCounts,
   prim,
-  qualifiedMember,
 } from "./infer.ts";
 import {
   bindFragment,
@@ -131,9 +132,11 @@ import {
   matchedType,
 } from "./patterns.ts";
 import { routeInAppInitMessage } from "./route-chain.ts";
+import { isSetBesideList, readSetLiterals } from "./set-beside-list.ts";
 import { checkStepReceiver } from "./step-receiver.ts";
 import { checkTokenRef } from "./style-token.ts";
-import { resolveType } from "./types.ts";
+import { checkTimePattern } from "./time-pattern.ts";
+import { checkNestedLowering, resolveType } from "./types.ts";
 
 /** The type one iteration of `for x in iter` binds, given the iterated expression. */
 export function elementTypeOf(iter: Expr, sym: SymbolTable, ctx: Ctx): TypeExpr | null {
@@ -476,6 +479,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       if (e.accessKind === "shortcut") {
         refuseElements(inferType(e.base, sym, ctx), e.field, e.pos, sym, errors);
         if (e.field === "get") checkBareGetArity(e, sym, errors, ctx);
+        noteUnwrap(e, e.base, e.field, sym, ctx);
       }
       // The member, not a record's own field that happens to be named `show`.
       if (e.field === "show" && e.accessKind !== "field") noteShown(e.base, sym, ctx);
@@ -516,6 +520,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       // The chained spelling of the same thing: `run-reducer(inc).run-reducer(dec)`.
       if (ctx.kind === "test" && e.method === RUN_REDUCER && isBuiltinCall(e.method, sym)) {
         const before = errors.length;
+        readApart(e.receiver, sym);
         checkExpr(e.receiver, sym, errors, ctx);
         reportRunReducerPosition(ctx, e.pos, errors);
         if (ctx.runReducerScope) {
@@ -564,6 +569,8 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
       errors.push(...inReceiver);
       if (e.method === "copy") checkRecordUpdate(e, sym, errors, ctx);
       if (e.method === "show") noteShown(e.receiver, sym, ctx);
+      if (e.method === "format" && !lacksMember) checkTimePattern(e.args[0], sym, errors, ctx);
+      if (e.args.length === 0 && !lacksMember) noteUnwrap(e, e.receiver, e.method, sym, ctx);
       {
         const recvType =
           e.args.length > 0 || KEY_READER_NAMES.has(e.method)
@@ -650,7 +657,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
     case "ListLit":
     case "TupleLit":
       for (const it of e.items) checkExpr(it, sym, errors, ctx);
-      if (e.kind === "ListLit") checkJoined(e, partsOf(e.items, sym, ctx), sym, errors);
+      if (e.kind === "ListLit") checkJoined(e, "item", partsOf(e.items, sym, ctx), sym, errors);
       return;
     case "MapLit":
       for (const ent of e.entries) {
@@ -658,8 +665,9 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         checkExpr(ent.value, sym, errors, ctx);
       }
       refuseDecoderKeyedLiteral(e, sym, errors, ctx);
-      for (const parts of [e.entries.map((ent) => ent.key), e.entries.map((ent) => ent.value)]) {
-        checkJoined(e, partsOf(parts, sym, ctx), sym, errors);
+      for (const half of ["key", "value"] as const) {
+        const halves = e.entries.map((ent) => ent[half]);
+        checkJoined(e, half, partsOf(halves, sym, ctx), sym, errors);
       }
       return;
     case "MatchExpr":
@@ -696,6 +704,14 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
 }
 
 /** Checks a value that takes one of its branches, reading each branch with `checkBranch`. */
+function noteUnwrap(e: Expr, receiver: Expr, member: string, sym: SymbolTable, ctx: Ctx): void {
+  if (member !== "get" && member !== "get-err") return;
+  const raw = unaliasType(inferType(receiver, sym, ctx), sym);
+  const read = raw && (unionAsTagReceiver(raw, sym) ?? raw);
+  if (read?.kind !== "TypeApp") return;
+  if (read.name === "Option" || read.name === "Result") sym.unwraps.set(e, read.name);
+}
+
 function checkBranches(
   e: Expr & { kind: "MatchExpr" | "IfExpr" | "LetIn" },
   sym: SymbolTable,
@@ -717,7 +733,7 @@ function checkBranches(
         checkBranch(arm.body, inner);
         answers.push(...partsOf([arm.body], sym, inner));
       });
-      checkJoined(e, answers, sym, errors);
+      checkJoined(e, "arm", answers, sym, errors);
       if (patternsFit) {
         checkMatchCovers(e, scrutType, sym, errors);
         checkArmsAfterNestedMatch(e, "value", scrutType, sym, errors);
@@ -729,7 +745,7 @@ function checkBranches(
       checkCondition(e.cond, inferType(e.cond, sym, ctx), sym, errors, '"if"');
       checkBranch(e.consequent, ctx);
       checkBranch(e.alternate, ctx);
-      checkJoined(e, partsOf([e.consequent, e.alternate], sym, ctx), sym, errors);
+      checkJoined(e, "branch", partsOf([e.consequent, e.alternate], sym, ctx), sym, errors);
       return;
     case "LetIn": {
       checkValueName(e.name, "`let`", e.namePos, errors);
@@ -803,7 +819,11 @@ function checkDecodedArgs(
     (tuple, type) => errors.push(tupleAsType(tuple, type)),
   );
   for (const a of rest) visitDecodedParts(a, leftToTheCount, value);
-  visitDecodedParts(first, (t) => errors.push(...undecodableErrors(t, sym)), checkedAbove);
+  const lowered = (t: TypeExpr): void => {
+    errors.push(...undecodableErrors(t, sym));
+    checkNestedLowering(t, `Decoder.Json(${typeToString(t)})`, t.pos, sym, errors);
+  };
+  visitDecodedParts(first, lowered, checkedAbove);
 }
 
 // `(a, b)` only ever spells a value, so a tuple of types names no type for the decoder to check by.
@@ -1012,11 +1032,7 @@ export function noteShown(e: Expr, sym: SymbolTable, ctx: Ctx): void {
 }
 
 function shownArgs(e: Expr & { kind: "Call" }): Expr[] {
-  if (e.callee === "fmt") return e.args;
-  const dot = e.callee.indexOf(".");
-  return dot > 0 && isQualifierName(e.callee.slice(0, dot)) && e.callee.slice(dot + 1) === "show"
-    ? e.args
-    : [];
+  return e.callee === "fmt" || qualifiedMember(e.callee) === "show" ? e.args : [];
 }
 
 export function binOpResult(
@@ -1058,14 +1074,30 @@ function untypedFoldInit({ pos, of }: Undecided): KumikiError {
   };
 }
 
+/**
+ * The types of the operands of `e`. In a comparison a list literal is read by the other operand's
+ * type, and an operand whose parts that leaves apart keeps the type it had without it.
+ */
+function operandTypes(
+  e: Expr & { kind: "BinOp" },
+  sym: SymbolTable,
+  ctx: Ctx,
+): [TypeExpr | null, TypeExpr | null] {
+  const lt = inferType(e.lhs, sym, ctx);
+  const rt = inferType(e.rhs, sym, ctx);
+  if (!EQUALITY_OPS.has(e.op)) return [lt, rt];
+  const beside = (side: Expr, own: TypeExpr | null, other: TypeExpr | null) =>
+    readSetLiterals(side, other, sym) ? (inferType(side, sym, ctx) ?? own) : own;
+  return [beside(e.lhs, lt, rt), beside(e.rhs, rt, lt)];
+}
+
 function checkBinOpOperands(
   e: Expr & { kind: "BinOp" },
   sym: SymbolTable,
   errors: KumikiError[],
   ctx: Ctx,
 ): void {
-  const lt = inferType(e.lhs, sym, ctx);
-  const rt = inferType(e.rhs, sym, ctx);
+  const [lt, rt] = operandTypes(e, sym, ctx);
   const sides = [
     [lt, e.lhs],
     [rt, e.rhs],
@@ -1142,6 +1174,10 @@ function checkBinOpOperands(
     const held = heldDecoder(holder ?? null, sym);
     if (holder && held && lt && rt) {
       incomparable(`: ${noEquality(holder, held)}`);
+      return;
+    }
+    if (isSetBesideList(lt, rt, sym)) {
+      incomparable(": a Set is equal to no List — compare it with the List's .to-set");
       return;
     }
     if (!nominallyComparable(lt, rt, sym)) incomparable();
@@ -1244,34 +1280,117 @@ export function fits(
   return relation !== "fails";
 }
 
-type Part = { type: TypeExpr | null; pos: Pos };
+/**
+ * Lets the parts of `e`, and of each value written in it, have types of their own: a request's
+ * JSON, a prop a builtin reads and a tile's content are each read one value at a time. To be called
+ * before `e` is checked.
+ */
+export function readApart(e: Expr, sym: SymbolTable): void {
+  const parts = writtenParts(e);
+  if (parts === null) return;
+  sym.readApart.add(e);
+  for (const part of parts) readApart(part, sym);
+}
 
-const partsOf = (exprs: readonly Expr[], sym: SymbolTable, ctx: Ctx): Part[] =>
-  exprs.map((e) => ({ type: inferType(e, sym, ctx), pos: e.pos }));
+/** The values `e` is written as one or more of, or null where it is read as a whole. */
+function writtenParts(e: Expr): readonly Expr[] | null {
+  switch (e.kind) {
+    case "IfExpr":
+      return [e.consequent, e.alternate];
+    case "MatchExpr":
+      return e.arms.map((arm) => arm.body);
+    case "LetIn":
+      return [e.value, e.body];
+    case "ListLit":
+    case "TupleLit":
+      return e.items;
+    case "MapLit":
+      return e.entries.map((entry) => entry.value);
+    case "RecordLit":
+      return e.fields.map((field) => field.value);
+    case "Variant":
+      return e.payload;
+    case "Call":
+      return e.args;
+    case "MethodCall":
+      return [e.receiver, ...e.args];
+    case "FieldAccess":
+      return [e.base];
+    default:
+      return null;
+  }
+}
+
+/** One of the values an expression may have or holds, in the scope it is read in. */
+type Part = { value: Expr; ctx: Ctx; type: TypeExpr | null };
+
+const partsOf = (values: readonly Expr[], sym: SymbolTable, ctx: Ctx): Part[] =>
+  values.map((value) => ({ value, ctx, type: inferType(value, sym, ctx) }));
 
 /**
- * W0220 at each of `parts` whose type is joined with the first one's by a comparison that stopped
- * before its end. `whole` is the value they are the items or branches of.
+ * The first of `parts` that shares no type with the ones before it, once a list literal written
+ * where another part has a Set is read as a Set.
+ */
+function partApart(parts: readonly Part[], sym: SymbolTable): Apart | null {
+  const types = parts.map((p) => p.type);
+  const apart = firstApart(types, sym);
+  if (apart === null) return null;
+  const beside = [apart.before, types[apart.at] ?? null];
+  let changed = false;
+  for (const part of parts) {
+    for (const type of beside) {
+      if (!readSetLiterals(part.value, type, sym)) continue;
+      part.type = inferType(part.value, sym, part.ctx);
+      changed = true;
+    }
+  }
+  return changed ? partApart(parts, sym) : apart;
+}
+
+const PARTS_NAMED = {
+  arm: ["arm", "arms"],
+  branch: ["branch", "branches"],
+  item: ["item", "items"],
+  key: ["key", "keys"],
+  value: ["value", "values"],
+} as const;
+
+/**
+ * The first of `parts` that shares no type with the ones before it, or W0220 at each whose type is
+ * joined with the first one's by a comparison that stopped before its end. `whole` is the value
+ * they are each a `named` of.
  */
 function checkJoined(
   whole: Expr,
+  named: keyof typeof PARTS_NAMED,
   parts: readonly Part[],
   sym: SymbolTable,
   errors: KumikiError[],
 ): void {
-  const [first, ...others] = parts;
-  if (
-    !first?.type ||
-    commonType(
-      parts.map((p) => p.type),
-      sym,
-    ) === null
-  )
+  const apart = partApart(parts, sym);
+  const part = apart === null || sym.readApart.has(whole) ? undefined : parts[apart.at];
+  if (apart !== null && part?.type) {
+    const [one, several] = PARTS_NAMED[named];
+    const report: KumikiError = {
+      code: "E0201",
+      kind: "type-mismatch",
+      message:
+        `Expected ${typeToString(apart.before)}, the type of the ${apart.at === 1 ? one : several} ` +
+        `before it, but got ${typeToString(part.type)}: where no type is declared, ${several} share one`,
+      pos: part.value.pos,
+    };
+    errors.push(report);
+    sym.joinReports.set(report, whole);
+    sym.apart.add(whole);
     return;
-  for (const { type, pos } of others) {
+  }
+  const [first, ...others] = parts;
+  const types = parts.map((p) => p.type);
+  if (!first?.type || commonType(types, sym) === null) return;
+  for (const { type, value } of others) {
     if (type === null) continue;
     const from = errors.length;
-    fits(type, first.type, pos, sym, errors);
+    fits(type, first.type, value.pos, sym, errors);
     for (const report of errors.slice(from)) sym.joinReports.set(report, whole);
   }
 }

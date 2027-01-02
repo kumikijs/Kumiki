@@ -1,4 +1,5 @@
 import {
+  advisoryRepairs,
   applyFixPlan,
   formatDiagnostic,
   planFix,
@@ -28,7 +29,7 @@ export function registerRepairTools(tool: RegisterTool): void {
     "kumiki_fix",
     {
       title: "Plan or apply rule-based auto-fixes",
-      description: `Typecheck a file and either propose auto-patches for repairable errors (e.g. misspelled names) or write them to disk. Default is dry-run (\`apply: false\`); pass \`apply: true\` to close the loop and persist the fixes. On apply, returns \`{ applied, before, after, remaining, warnings }\`: \`before\` and \`after\` are the source, or in a program of several files each file's under its path; after re-typechecking, \`remaining\` holds the diagnostics with \`severity\` \`"error"\` and \`warnings\` those with \`"warning"\`. A refused write leaves the file unchanged with \`applied: 0\`, and \`blocked.reason\` says why: \`introduced\` (with the diagnostics the repair would have added), \`resolved-none\` or \`parse-error\` (with the parser \`message\`) from the regression gate, or \`locked\` (with the refusal \`message\`) when the repair changes a definition another agent holds an ownership lock on. The lock is asked first, so a repair both would refuse is \`locked\`. A \`writeError\` means the write did not land: it threw, or the file changed since the repair was planned. ${DIAGNOSTIC_SHAPE} Use \`only\` (e.g. "E0103") to restrict to a single diagnostic code.`,
+      description: `Typecheck a file and either propose auto-patches for repairable errors (e.g. misspelled names) or write them to disk. Default is dry-run (\`apply: false\`); pass \`apply: true\` to close the loop and persist the fixes. On apply, returns \`{ applied, before, after, remaining, warnings }\`: \`before\` and \`after\` are the source, or in a program of several files each file's under its path; after re-typechecking, \`remaining\` holds the diagnostics with \`severity\` \`"error"\` and \`warnings\` those with \`"warning"\`. A refused write leaves the file unchanged with \`applied: 0\`, and \`blocked.reason\` says why: \`introduced\` (with the diagnostics the repair would have added), \`resolved-none\` or \`parse-error\` (with the parser \`message\`) from the regression gate, or \`locked\` (with the refusal \`message\`) when the repair changes a definition another agent holds an ownership lock on. The lock is asked first, so a repair both would refuse is \`locked\`. A \`writeError\` means the write did not land: it threw, or the file changed since the repair was planned. ${DIAGNOSTIC_SHAPE} Use \`only\` (e.g. "E0103") to restrict to a single diagnostic code. A warning is repaired only when \`only\` names its code, and the dry run says which of them have a repair.`,
       inputSchema: {
         path: programPath,
         apply: z
@@ -61,14 +62,24 @@ export function registerRepairTools(tool: RegisterTool): void {
         return r.remaining.length > 0 ? failed(body) : text(body);
       }
       const plan = planFix(abs, input.only, caps);
-      const advisory = plan.warnings.map(formatDiagnostic);
-      if (plan.errors.length === 0) {
+      const told = new Set([...plan.patches, ...plan.skipped].map((p) => p.diagnostic));
+      const answer = plan.errors.length === 0 ? text : failed;
+      const errors = plan.errors.filter((e) => !plan.targets.includes(e)).map(formatDiagnostic);
+      const advisory = [
+        ...plan.warnings.filter((w) => !told.has(w)).map(formatDiagnostic),
+        ...advisoryRepairs(plan.warnings)
+          .filter((code) => code !== input.only)
+          .map((code) => `  repair ${code}: call again with only: "${code}"`),
+      ];
+      if (plan.targets.length === 0 && plan.errors.length === 0) {
         if (plan.warnings.length === 0) return text("no errors");
         return text([`no errors (${plural(plan.warnings.length)})`, ...advisory].join("\n"));
       }
       if (plan.patches.length === 0) {
-        const errors = plan.errors.map(formatDiagnostic);
-        return failed(["(no auto-patches available)", ...errors, ...advisory].join("\n"));
+        const unrepaired = plan.targets.map(formatDiagnostic);
+        return answer(
+          ["(no auto-patches available)", ...unrepaired, ...errors, ...advisory].join("\n"),
+        );
       }
       const proposals = plan.patches.flatMap((p) => [
         formatDiagnostic(p.diagnostic),
@@ -77,7 +88,7 @@ export function registerRepairTools(tool: RegisterTool): void {
       const unrepaired = plan.skipped.map(
         (s) => `${formatDiagnostic(s.diagnostic)} (no auto-patch)`,
       );
-      return failed([...proposals, ...unrepaired, ...advisory].join("\n"));
+      return answer([...proposals, ...unrepaired, ...errors, ...advisory].join("\n"));
     },
   );
 

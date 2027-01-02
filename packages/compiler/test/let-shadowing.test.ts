@@ -1207,33 +1207,33 @@ effect e cap=log.write in=Unit out=Result(Unit, Text)`;
   it.each([
     [
       "a `let … in`",
-      onClick(`n := let name = [xs, 0].head.get in name
-    t := let name = [xs, 0].head.get in name`),
+      onClick(`n := let name = {v: xs}["v" + ""] in name
+    t := let name = {v: xs}["v" + ""] in name`),
     ],
     [
       "a `let` statement",
-      onClick(`let name = [xs, 0].head.get
+      onClick(`let name = {v: xs}["v" + ""]
     n := name
     t := name`),
     ],
     [
       "a `for`",
-      onClick(`for name in [xs, 0].head.get {
+      onClick(`for name in {v: xs}["v" + ""] {
       n := name
       t := name
     }`),
     ],
     [
       "a match arm",
-      onClick(`n := match [xs, 0].head.get.head with | Some(name) -> name | None -> n
-    t := match [xs, 0].head.get.head with | Some(name) -> name | None -> t`),
+      onClick(`n := match {v: xs}["v" + ""].head with | Some(name) -> name | None -> n
+    t := match {v: xs}["v" + ""].head with | Some(name) -> name | None -> t`),
     ],
     [
       "an effect trigger's failure",
       `reducer r on=e.err(key, _) do= n := key
     t := key`,
     ],
-    ["a `for` in a tile", "tile T = column(for name in [xs, 0].head.get text(name.size.show))"],
+    ["a `for` in a tile", 'tile T = column(for name in {v: xs}["v" + ""] text(name.size.show))'],
   ])("reports nothing when %s binds it", (_, defs) => {
     expect(summaries(defs)).toEqual([]);
   });
@@ -1246,13 +1246,13 @@ effect e cap=log.write in=Unit out=Result(Unit, Text)`;
   it.each([
     [
       "a `let … in`",
-      onClick(`t := let name = [xs, 0].head.get in name
+      onClick(`t := let name = {v: xs}["v" + ""] in name
     n := name`),
       "E0201 Expected Int but got Text",
     ],
     [
       "a `for`",
-      onClick(`for name in [xs, 0].head.get {
+      onClick(`for name in {v: xs}["v" + ""] {
       t := name
     }
     n := name`),
@@ -1260,7 +1260,7 @@ effect e cap=log.write in=Unit out=Result(Unit, Text)`;
     ],
     [
       "a tile's `for`",
-      `tile T = column(for name in [xs, 0].head.get text("x"), text(name.size.show))`,
+      `tile T = column(for name in {v: xs}["v" + ""] text("x"), text(name.size.show))`,
       'E0108 Type "Text" has no member ".size" — it is a member of Map / Set',
     ],
   ])("reads the slot again once %s ends", (_, defs, expected) => {
@@ -1272,11 +1272,11 @@ describe("a `bind=` root that a local shadows", () => {
   // The lowering writes a bind's root slot whatever shadows it, so the checker refuses a local
   // root whether or not the local has a type; its type is never what the bind is checked by.
   it.each([
-    ["input", "no type", "slot draft : List(Int) = []", "draft", "[xs, 0].head.get"],
+    ["input", "no type", "slot draft : List(Int) = []", "draft", '{v: xs}["v" + ""]'],
     ["input", "a type", "slot draft : List(Int) = []", "draft", "ys"],
-    ["check", "no type", 'slot flag : Text = ""', "flag", "[xs, 0].head.get"],
+    ["check", "no type", 'slot flag : Text = ""', "flag", '{v: xs}["v" + ""]'],
     ["check", "a type", 'slot flag : Text = ""', "flag", "bs"],
-    ["editable", "no type", "slot id : EffectId = EffectId.none", "id", "[xs, 0].head.get"],
+    ["editable", "no type", "slot id : EffectId = EffectId.none", "id", '{v: xs}["v" + ""]'],
     ["editable", "a type", "slot id : EffectId = EffectId.none", "id", "ys"],
   ])("is E0229 on %s, for a `for` variable with %s", (control, _, slot, name, list) => {
     const defs = `${slot}
