@@ -25,12 +25,16 @@ const BUILT_IN = {
 
 describe("a built-in renderer that a host's puts in a frame of its own", () => {
   it.each<[node: TileNode, css: string, value: string]>([
-    [{ kind: "grid", children: [], props: { cols: 4 } }, "grid-template-columns", "repeat(4, 1fr)"],
-    [{ kind: "grid", children: [] }, "grid-template-columns", "repeat(3, 1fr)"],
+    [
+      { kind: "grid", children: [], props: { cols: 4 } },
+      "grid-template-columns",
+      "repeat(4, minmax(0, 1fr))",
+    ],
+    [{ kind: "grid", children: [] }, "grid-template-columns", "repeat(3, minmax(0, 1fr))"],
     [
       { kind: "grid", children: [], props: { cols: [1, "auto", 2.5] } },
       "grid-template-columns",
-      "1fr auto 2.5fr",
+      "minmax(0, 1fr) auto minmax(0, 2.5fr)",
     ],
     [
       { kind: "grid", children: [], props: { rows: ["40px", 1] } },

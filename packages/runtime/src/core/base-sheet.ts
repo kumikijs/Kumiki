@@ -9,9 +9,13 @@ export const asDefaults = (css: string): string => `@layer kumiki {${css}}`;
 /**
  * How a tile looks where neither the theme, nor the page, nor a prop says. A tile that few apps
  * have brings its own. What a theme says too is in `:where`, because it may come after the theme's.
+ * A word breaks where it is wider than its tile. What stands side by side is no narrower than its
+ * words for it, or the words of a menu would break where there is not enough room for all of it.
  */
 export const BASE_CSS: string = asDefaults(`
-[data-kumiki-tile] { box-sizing: border-box }
+[data-kumiki-tile] { box-sizing: border-box; overflow-wrap: anywhere }
+:is([data-kumiki-tile="row"], [data-kumiki-tile="grid"], [data-kumiki-tile="table"]) [data-kumiki-tile] { overflow-wrap: break-word }
+[data-kumiki-tile="grid"] > :is(input, textarea, select) { max-width: 100% }
 [data-kumiki-tile="page"] { padding: 24px }
 [data-kumiki-tile="page"] [data-kumiki-tile="page"] { padding: 0 }
 :where([data-kumiki-tile="heading"]) { margin: 0 0 12px }

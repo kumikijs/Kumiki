@@ -32,11 +32,13 @@ export const pickBaseValue: ResponsivePick = (raw) => {
 };
 
 const share = (n: number): string => `${n}fr`;
+/** A share of the width, which what is wider inside does not widen. */
+const column = (n: number): string => `minmax(0, ${share(n)})`;
 
 function gridDecls(props: TileProps, pick: ResponsivePick): StyleDecl[] {
   const rows = tracks(pick(props.rows), share);
   return [
-    ["grid-template-columns", tracks(pick(props.cols), share) ?? `repeat(3, ${share(1)})`],
+    ["grid-template-columns", tracks(pick(props.cols), column) ?? `repeat(3, ${column(1)})`],
     ...(rows === undefined ? [] : [["grid-template-rows", rows] as StyleDecl]),
   ];
 }

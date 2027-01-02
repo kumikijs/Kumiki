@@ -1,0 +1,21 @@
+# None of these makes the page wider than the window of a phone: a long line of `code` scrolls in its
+# own box, a word that is too long for its tile breaks, the columns of a `grid` are no wider than
+# their share, and a `row` with `wrap` goes on in the next line.
+
+slot name : Text = ""
+
+tile App = page(
+    code("const veryLongLine = someFunction(argumentNumberOne, argumentNumberTwo, argumentNumberThree)"),
+    text("https://example.com/a/very/long/path/that/does/not/break/anywhere/because/it/has/no/spaces"),
+    column(text("averyveryveryveryveryveryveryveryveryveryverylongname@example.com")) {align: "center"},
+    grid(text("someVeryLongIdentifierWithoutAnySpaces"), text("anotherVeryLongIdentifierWithout"))
+        {cols: 2, gap: "md"},
+    grid(input(bind=name, aria-label="first", w="full"), input(bind=name, aria-label="last"))
+        {cols: 2, gap: "md"},
+    row(text("Products"), text("Pricing"), text("Customers"), text("Documentation"),
+        text("Changelog"), text("Sign in")) {gap: "md", wrap: true})
+
+app Phone
+    caps   = []
+    routes = {"/" -> App, "/404" -> App}
+    init   = []

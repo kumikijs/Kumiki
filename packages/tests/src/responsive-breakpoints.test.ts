@@ -30,7 +30,7 @@ const across = (root: ParentNode, selector: string, css: string, widths: number[
 const columns = async (source: string, widths: number[]): Promise<string[]> =>
   across((await mountSource(source)).root, "#it", "grid-template-columns", widths);
 
-const repeat = (...counts: number[]): string[] => counts.map((n) => `repeat(${n}, 1fr)`);
+const repeat = (...counts: number[]): string[] => counts.map((n) => `repeat(${n}, minmax(0, 1fr))`);
 
 /** What a server sends for an app, in the document, with no script of the app run. */
 async function sent(html: string): Promise<HTMLElement> {

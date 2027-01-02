@@ -1,6 +1,11 @@
-import type { TilePatcher, TileRenderer } from "../../core.ts";
+import { asDefaults, ensureStyleNode, type TilePatcher, type TileRenderer } from "../../core.ts";
+
+export const CODE_CSS: string = asDefaults(
+  '[data-kumiki-tile="code"] { max-width: 100%; overflow-x: auto }',
+);
 
 export const codeTile: TileRenderer<"code"> = (node) => {
+  ensureStyleNode("kumiki-code", CODE_CSS);
   const pre = document.createElement("pre");
   pre.dataset.kumikiTile = "code";
   const code = document.createElement("code");

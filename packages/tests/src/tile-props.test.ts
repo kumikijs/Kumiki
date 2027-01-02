@@ -331,7 +331,10 @@ const BOTH_PATHS: Row[] = [
     name: "grid rows mirror grid cols",
     tile: 'grid(text("x")) {cols: 2, rows: 3}',
     claim: {
-      style: { "grid-template-columns": "repeat(2, 1fr)", "grid-template-rows": "repeat(3, 1fr)" },
+      style: {
+        "grid-template-columns": "repeat(2, minmax(0, 1fr))",
+        "grid-template-rows": "repeat(3, 1fr)",
+      },
     },
   },
 
