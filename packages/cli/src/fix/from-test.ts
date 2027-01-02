@@ -5,6 +5,7 @@ import type { TestResult } from "@kumikijs/runtime";
 import { formatDiagnostic } from "../diagnostic.ts";
 import { inTurn, type LoadOptions } from "../load.ts";
 import { touchedLockViolation } from "../mutate/commit.ts";
+import { authorOf } from "../mutate/op-log.ts";
 import { runTestsThisTurn } from "../smoke.ts";
 import { loadSource } from "../store.ts";
 import { messageOf } from "../text.ts";
@@ -145,6 +146,8 @@ function noCompilePatch(
 }
 
 type FixFromTestOptions = Pick<LoadOptions, "toolchainIcons"> & {
+  /** The agent that makes the repair, whom another one's lock refuses. */
+  author?: string | undefined;
   signal?: AbortSignal | undefined;
 };
 
@@ -169,7 +172,7 @@ async function fixFromTestThisTurn(
   testName: string,
   apply: boolean,
   capabilities: RegisteredCapabilities,
-  { signal, toolchainIcons = false }: FixFromTestOptions,
+  { signal, toolchainIcons = false, author }: FixFromTestOptions,
 ): Promise<FixFromTestOutcome> {
   const runTests = (source: string): Promise<TestResult[]> =>
     runTestsThisTurn(source, capabilities, { sourcePath: path, toolchainIcons });
@@ -185,7 +188,7 @@ async function fixFromTestThisTurn(
   let sectionRenamed = false;
   if (compileErrors.length > 0) {
     if (!apply) {
-      const { patches, refused, skipped, blocked } = planFix(path, undefined, capabilities);
+      const { patches, refused, skipped, blocked } = planFix(path, undefined, capabilities, author);
       if (blocked !== undefined) {
         return stamp({ ok: false, status: "compile-blocked", compileErrors, blocked });
       }
@@ -198,7 +201,7 @@ async function fixFromTestThisTurn(
         refused,
       });
     }
-    const result = applyFixPlan(path, undefined, capabilities);
+    const result = applyFixPlan(path, undefined, capabilities, author);
     warnings = result.warnings;
     if (result.applied === 0) {
       if (result.writeError !== undefined) {
@@ -279,7 +282,7 @@ async function fixFromTestThisTurn(
     tried.add(patched);
     const patch = placed(store, plan);
     // Before the gate, as for a compile fix: a patch the lock refuses is never run.
-    const locked = touchedLockViolation(path, store.source, patched);
+    const locked = touchedLockViolation(path, store.source, patched, authorOf(author));
     if (locked !== undefined) {
       refused.push({ patch, blocked: { reason: "locked", message: locked } });
       continue;
@@ -292,7 +295,7 @@ async function fixFromTestThisTurn(
     if (!apply) return stamp({ ok: true, status: "proposed", patch, ...fixedCount });
     signal?.throwIfAborted();
     // Written by the compile tier's writer, which asks the lock again as it stands at the write.
-    const unwritten = writeFix(path, store.source, patched);
+    const unwritten = writeFix(path, store.source, patched, author);
     if (unwritten !== undefined && "blocked" in unwritten) {
       const { blocked } = unwritten;
       return stamp({

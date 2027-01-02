@@ -212,10 +212,35 @@ describe("ownership locks", () => {
     expect(existsSync(`${file}.kumiki-ops.jsonl`)).toBe(false);
   });
 
+  it.each<[string, Record<string, unknown>]>([
+    ["kumiki_add", { layer: "slot", name: "total", body: "Int = 0" }],
+    ["kumiki_replace", { name: "slot.count", body: "Int = 1" }],
+    ["kumiki_edit", { name: "slot.count", patch: { find: "0", replace: "1" } }],
+    ["kumiki_rename", { name: "slot.count", newName: "total" }],
+    ["kumiki_remove", { name: ["tile.App", "app.Counter"] }],
+    [
+      "kumiki_patch_apply",
+      { ops: [{ op: "rename", layer: "slot", name: "count", newName: "total" }] },
+    ],
+  ])("%s edits as its author, whatever the server was started as", async (tool, args) => {
+    const file = join(workdir.path, "c.kumiki");
+    copyFileSync(COUNTER, file);
+    lockDef(file, "agent:a", "*");
+    process.env.KUMIKI_AUTHOR = "agent:b";
+
+    const other = await callOnce(tool, { path: file, ...args });
+    expect(other.isError).toBe(true);
+    expect(errorMessage(other.body)).toMatch(/is locked by agent:a \(pattern "\*"\)\. Ask agent:a/);
+
+    const owner = await callOnce(tool, { path: file, ...args, author: "agent:a" });
+    expect(owner).toMatchObject({ isError: false });
+    expect(readOpLog(file).map((op) => op.author)).toEqual(["agent:a"]);
+  });
+
   // The repair tools are held to the same check before they write.
   const lockedBy = (qname: string): Record<string, string> => ({
     reason: "locked",
-    message: `lock violation: ${qname} is locked by agent:a (pattern "reducer.*"). Set KUMIKI_AUTHOR=agent:a to edit.`,
+    message: `lock violation: ${qname} is locked by agent:a (pattern "reducer.*"). Ask agent:a to unlock it, or edit another definition.`,
   });
 
   /** A copy of `fixture` with `pattern` locked by agent:a, run as `agent`, and the copy's source. */
@@ -320,26 +345,33 @@ describe("ownership locks", () => {
     },
   );
 
-  it("kumiki_fix proposes the same repairs under a lock on everything, on a dry run", async () => {
-    const file = join(workdir.path, "typo.kumiki");
-    copyFileSync(FIX_COUNTER_TYPO, file);
-    const unlocked = await callOnce("kumiki_fix", { path: file });
-    lockDef(file, "agent:a", "*");
-    process.env.KUMIKI_AUTHOR = "agent:b";
-    const locked = await callOnce("kumiki_fix", { path: file });
-    expect(unlocked.body).toContain('replace "conut" with "count"');
-    expect(locked).toEqual(unlocked);
+  it("kumiki_fix says of a repair under another agent's lock that it is not written, on a dry run", async () => {
+    const { file } = lockedCopy(FIX_COUNTER_TYPO, "typo.kumiki");
+
+    const other = await callOnce("kumiki_fix", { path: file });
+    expect(other.body).toContain(
+      `  refused: replace "conut" with "count" at 2:37 in reducer.inc (${lockedBy("reducer.inc").message})`,
+    );
+
+    const owner = await callOnce("kumiki_fix", { path: file, author: "agent:a" });
+    expect(owner.body).toContain('  fix: replace "conut" with "count" at 2:37 in reducer.inc');
   });
 
-  it("kumiki_auto_patch proposes the patch under a lock on everything, on a dry run", {
+  it("kumiki_auto_patch tells of another agent's lock, and proposes the patch to its owner, on a dry run", {
     timeout: 30000,
   }, async () => {
     const { file, source } = lockedCopy(FIX_FAILING_SINGLE, "failing.kumiki", { pattern: "*" });
-    const res = await callOnce("kumiki_auto_patch", {
-      path: file,
-      testName: "greet-should-say-planet",
+    const patch = { path: file, testName: "greet-should-say-planet" };
+
+    const other = await callOnce("kumiki_auto_patch", patch);
+    expect(JSON.parse(other.body)).toMatchObject({
+      ok: false,
+      status: "test-blocked",
+      blocked: { reason: "locked" },
     });
-    expect(JSON.parse(res.body)).toMatchObject({
+
+    const owner = await callOnce("kumiki_auto_patch", { ...patch, author: "agent:a" });
+    expect(JSON.parse(owner.body)).toMatchObject({
       ok: true,
       status: "proposed",
       patch: { description: expect.stringContaining('replace "world" with "planet"') },

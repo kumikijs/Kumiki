@@ -3,7 +3,6 @@ import { resolve } from "node:path";
 import { requireSourceFile } from "../store.ts";
 import { escapeRegExp, messageOf } from "../text.ts";
 import { atomicWriteFileSync, withWriteLock } from "../write-lock.ts";
-import { authorOf } from "./op-log.ts";
 
 // Narrower than the file: rewrite the parsed object in place, so fields `lock` does not write survive.
 type LockFile = { entries: Array<{ agent: string; patterns: string[] }> };
@@ -128,16 +127,20 @@ function globsOverlap(a: string, b: string): boolean {
   return false;
 }
 
-export function lockViolation(path: string, qnames: readonly string[]): string | undefined {
+/** Why `author` may not change one of `qnames`, if another agent holds a lock on it. */
+export function lockViolation(
+  path: string,
+  qnames: readonly string[],
+  author: string,
+): string | undefined {
   const locks = readLocks(path);
   if (locks.entries.length === 0) return undefined;
-  const me = authorOf();
   for (const qname of qnames) {
     for (const e of locks.entries) {
-      if (e.agent === me) continue;
+      if (e.agent === author) continue;
       for (const pat of e.patterns) {
         if (patternToRegExp(pat).test(qname)) {
-          return `lock violation: ${qname} is locked by ${e.agent} (pattern "${pat}"). Set KUMIKI_AUTHOR=${e.agent} to edit.`;
+          return `lock violation: ${qname} is locked by ${e.agent} (pattern "${pat}"). Ask ${e.agent} to unlock it, or edit another definition.`;
         }
       }
     }
@@ -145,8 +148,8 @@ export function lockViolation(path: string, qnames: readonly string[]): string |
   return undefined;
 }
 
-export function enforceLock(path: string, qname: string): void {
-  const locked = lockViolation(path, [qname]);
+export function enforceLock(path: string, qname: string, author: string): void {
+  const locked = lockViolation(path, [qname], author);
   if (locked !== undefined) throw new Error(locked);
 }
 

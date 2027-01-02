@@ -24,6 +24,7 @@ export {
   type OpLogOptions,
   readOpLog,
   type SkippedOpLogLine,
+  type WriteOptions,
 } from "./mutate/op-log.ts";
 export {
   addDef,

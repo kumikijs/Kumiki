@@ -36,7 +36,7 @@ export function replaceTextIn(
   text: string,
   wrote: string | undefined,
 ): Committed {
-  enforceLock(draft.path, qname);
+  enforceLock(draft.path, qname, draft.author);
   const store = draft.load();
   const entry = findEntry(store, qname);
   if (!entry) throw new Error(`Definition "${qname}" not found`);
@@ -48,7 +48,7 @@ export function replaceTextIn(
 export function restoreIn(draft: Draft, defs: readonly [RestoredDef, ...RestoredDef[]]): Committed {
   const [main, ...rest] = defs;
   const qname = `${main.layer}.${main.name}`;
-  enforceLock(draft.path, qname);
+  enforceLock(draft.path, qname, draft.author);
   const specs = new Map<RestoredDef, DefSpec>();
   let next = draft.load().source;
   for (const d of placeOrder(defs)) {

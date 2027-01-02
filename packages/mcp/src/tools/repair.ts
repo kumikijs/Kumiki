@@ -10,7 +10,7 @@ import {
   runTests,
 } from "@kumikijs/cli";
 import { z } from "zod";
-import { capsForInput, pathCapabilities, programPath } from "../input.ts";
+import { capsForInput, editAuthor, pathCapabilities, programPath } from "../input.ts";
 import {
   blockedWire,
   DIAGNOSTIC_SHAPE,
@@ -42,6 +42,7 @@ export function registerRepairTools(tool: RegisterTool): void {
           .string()
           .optional()
           .describe('Restrict to a specific diagnostic code (e.g. "E0103").'),
+        author: editAuthor,
         capabilities: pathCapabilities,
       },
     },
@@ -49,7 +50,7 @@ export function registerRepairTools(tool: RegisterTool): void {
       const abs = requireSourceFile(input.path);
       const caps = capsForInput(input);
       if (input.apply) {
-        const r = applyFixPlan(abs, input.only, caps);
+        const r = applyFixPlan(abs, input.only, caps, input.author);
         const body = json({
           applied: r.applied,
           before: programWire(r.before),
@@ -64,7 +65,7 @@ export function registerRepairTools(tool: RegisterTool): void {
         });
         return r.remaining.length > 0 ? failed(body) : text(body);
       }
-      const plan = planFix(abs, input.only, caps);
+      const plan = planFix(abs, input.only, caps, input.author);
       const repairs = [...plan.patches, ...plan.refused.map((r) => r.patch)];
       const told = new Set([...repairs, ...plan.skipped].map((p) => p.diagnostic));
       const answer = plan.errors.length === 0 ? text : failed;
@@ -106,6 +107,7 @@ export function registerRepairTools(tool: RegisterTool): void {
           .boolean()
           .optional()
           .describe("Write the patch to disk. Default false = propose only."),
+        author: editAuthor,
         capabilities: pathCapabilities,
       },
     },
@@ -116,7 +118,7 @@ export function registerRepairTools(tool: RegisterTool): void {
         input.testName,
         apply,
         capsForInput(input),
-        { signal, toolchainIcons: true },
+        { signal, toolchainIcons: true, author: input.author },
       );
       const body = json(serialiseFixFromTest(outcome));
       const repaired = outcome.status === "already-pass" || (apply && outcome.ok);

@@ -190,15 +190,14 @@ describe("patch revert", () => {
 
 /** The refusal for `qname`, held by agent:a through `pattern`, word for word. */
 const message = (qname: string, pattern: string): string =>
-  `lock violation: ${qname} is locked by agent:a (pattern "${pattern}"). Set KUMIKI_AUTHOR=agent:a to edit.`;
+  `lock violation: ${qname} is locked by agent:a (pattern "${pattern}"). Ask agent:a to unlock it, or edit another definition.`;
 
 describe("touchedLockViolation", () => {
   const before = ["slot a : Int = 0", "slot b : Int = 0", ""].join("\n");
   const withA1 = (rest: string): string => `slot a : Int = 1\n${rest}`;
 
   it("is silent when there is no lock file", () => {
-    asAgent("agent:b");
-    expect(touchedLockViolation(file, before, 'tile T = text("t")\n')).toBeUndefined();
+    expect(touchedLockViolation(file, before, 'tile T = text("t")\n', "agent:b")).toBeUndefined();
   });
 
   it.each([
@@ -240,8 +239,7 @@ describe("touchedLockViolation", () => {
     ],
   ])("%s", (_, { agent, after, refused }) => {
     lockDef(file, "agent:a", "slot.b,tile.*");
-    asAgent(agent);
-    expect(touchedLockViolation(file, before, after)).toBe(refused);
+    expect(touchedLockViolation(file, before, after, agent)).toBe(refused);
   });
 });
 

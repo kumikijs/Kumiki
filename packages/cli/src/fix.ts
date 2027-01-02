@@ -116,6 +116,7 @@ export function fixCmd(
   apply: boolean,
   onlyCode?: string,
   capabilities: RegisteredCapabilities = [],
+  author?: string,
 ): number {
   const reportRest = (warnings: KumikiError[]): void => {
     reportWarnings(warnings);
@@ -124,7 +125,7 @@ export function fixCmd(
     }
   };
   if (!apply) {
-    const plan = planFix(path, onlyCode, capabilities);
+    const plan = planFix(path, onlyCode, capabilities, author);
     const { errors, warnings, targets, patches, refused, skipped } = plan;
     const failed = errors.length > 0 ? 1 : 0;
     if (targets.length === 0 && errors.length === 0) {
@@ -150,7 +151,7 @@ export function fixCmd(
     reportRest(warnings.filter((w) => !told.has(w)));
     return failed;
   }
-  const result = applyFixPlan(path, onlyCode, capabilities);
+  const result = applyFixPlan(path, onlyCode, capabilities, author);
   if (result.applied === 0) {
     if (result.writeError) {
       console.error(`could not write fixes to ${path}: ${result.writeError}`);
@@ -189,8 +190,9 @@ export async function fixFromTest(
   testName: string,
   apply: boolean,
   capabilities: RegisteredCapabilities = [],
+  author?: string,
 ): Promise<FixFromTestOutcome> {
-  const outcome = await runFixFromTest(path, testName, apply, capabilities);
+  const outcome = await runFixFromTest(path, testName, apply, capabilities, { author });
   printFixFromTest(outcome, testName, path);
   reportWarnings(outcome.warnings);
   return outcome;

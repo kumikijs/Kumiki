@@ -19,6 +19,7 @@ import { captureProblem, capturesOf } from "./definition-text.ts";
 import type { EditReport } from "./edit-report.ts";
 import { UnreadableLockFileError } from "./locks.ts";
 import {
+  authorOf,
   entriesOf,
   type OpLogOptions,
   type OpRecord,
@@ -26,6 +27,7 @@ import {
   opShapeProblem,
   type RawOp,
   readOpLog,
+  type WriteOptions,
 } from "./op-log.ts";
 import { addIn, editIn, removeIn, removeSetIn, renameIn, replaceIn } from "./verbs.ts";
 import {
@@ -49,7 +51,7 @@ export type BundleReport = {
 export function patchApplyFile(
   path: string,
   opsFile: string,
-  options: OpLogOptions = {},
+  options: WriteOptions = {},
 ): BundleReport {
   requireSourceFile(path);
   const lines = readFileSync(opsFile, "utf8").split(/\r?\n/);
@@ -76,11 +78,11 @@ const rejected = (why: string): Error => new Error(`${PATCH_APPLY} rejected: ${w
 export function patchApply(
   path: string,
   ops: readonly unknown[],
-  options: OpLogOptions = {},
+  options: WriteOptions = {},
 ): BundleReport {
   requireSourceFile(path);
   return withWriteLock(path, () => {
-    const bundle = new Bundle(path, PATCH_APPLY);
+    const bundle = new Bundle(path, PATCH_APPLY, options.author);
     const edits = ops.map((op, i) => {
       const named = nameOf(op);
       return bundle.run(`op ${i + 1}${named === undefined ? "" : ` (${named})`}`, (draft) => {
@@ -100,12 +102,14 @@ type Step = { label: string; record: OpRecord; after: Store; renamed: Renamed | 
 export class Bundle {
   private readonly path: string;
   private readonly verb: string;
+  private readonly author: string;
   private readonly before: Store;
   private readonly steps: Step[] = [];
 
-  constructor(path: string, verb: string) {
+  constructor(path: string, verb: string, author: string | undefined) {
     this.path = path;
     this.verb = verb;
+    this.author = authorOf(author);
     try {
       this.before = load(path);
     } catch (e) {
@@ -144,6 +148,7 @@ export class Bundle {
     };
     return {
       path: this.path,
+      author: this.author,
       settlesEach: false,
       load: () => this.now,
       past: () => {
@@ -157,11 +162,11 @@ export class Bundle {
           syntaxProblem(this.now, after, renamed) ??
           strayChange(this.now, after, only) ??
           missingFrom(after, of) ??
-          touchedLock(this.path, this.now, after);
+          touchedLock(this.path, this.now, after, this.author);
         if (why !== undefined) throw refused(why);
-        return step(opRecord(op(after), after, reverts), after, renamed);
+        return step(opRecord(op(after), after, { author: this.author, reverts }), after, renamed);
       },
-      log: (op) => step(opRecord(op, this.now, reverts), this.now),
+      log: (op) => step(opRecord(op, this.now, { author: this.author, reverts }), this.now),
     };
   }
 

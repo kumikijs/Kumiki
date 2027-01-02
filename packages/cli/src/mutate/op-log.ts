@@ -119,8 +119,9 @@ export function opLogPath(path: string): string {
   return `${path}.kumiki-ops.jsonl`;
 }
 
-export function authorOf(): string {
-  return process.env.KUMIKI_AUTHOR || "agent:local";
+/** Who makes an edit: `author`, or else the environment's, as a shell sets it for its agent. */
+export function authorOf(author?: string): string {
+  return author || process.env.KUMIKI_AUTHOR || "agent:local";
 }
 
 /** A torn last line of the op log that a read skipped: the log, and the line's number from 1. */
@@ -133,8 +134,11 @@ export type SkippedOpLogLine = { log: string; line: number };
  */
 export type OpLogOptions = { onSkipped?: (skipped: SkippedOpLogLine) => void };
 
+/** `author` is the agent that makes the edit, which the log records and a lock is held against. */
+export type WriteOptions = OpLogOptions & { author?: string };
+
 /** How a verb logs its op: as `patch revert` calls it, with the op it undoes. */
-export type LogOptions = OpLogOptions & Pick<OpLogEntry, "reverts">;
+export type LogOptions = WriteOptions & Pick<OpLogEntry, "reverts">;
 
 export function describeSkipped(skipped: SkippedOpLogLine): string {
   return `${skipped.log}:${skipped.line}: skipped the last line, which is not valid JSON and has no newline after it; the next op logged replaces it`;
@@ -371,6 +375,7 @@ function depsFromBody(store: Store, body: string, selfName: string): string[] {
 export type OpRecord = {
   id: string;
   ts: number;
+  author: string;
   op: RawOp;
   dependsOn: string[];
   /** The op this one undoes, when it is what `patch revert` logs. */
@@ -378,10 +383,15 @@ export type OpRecord = {
 };
 
 /** `op` as one made now, on the program that holds what it wrote. */
-export function opRecord(op: RawOp, written: Store, reverts?: string): OpRecord {
+export function opRecord(
+  op: RawOp,
+  written: Store,
+  { author, reverts }: { author: string; reverts?: string | undefined },
+): OpRecord {
   return {
     id: newId("op"),
     ts: Date.now(),
+    author,
     op,
     dependsOn: op.body === undefined ? [] : computeDependsOn(written, op.layer, op.name, op.body),
     ...(reverts === undefined ? {} : { reverts }),
@@ -405,7 +415,7 @@ export function entriesOf(
 }
 
 function entryOf(
-  { id, ts, op, dependsOn, reverts }: OpRecord,
+  { id, ts, author, op, dependsOn, reverts }: OpRecord,
   parent: string | undefined,
 ): OpLogEntry {
   return {
@@ -424,7 +434,7 @@ function entryOf(
     ...(op.created !== undefined ? { created: op.created } : {}),
     ...(op.prev !== undefined ? { prev: op.prev } : {}),
     ...(op.patch !== undefined ? { patch: op.patch } : {}),
-    author: authorOf(),
+    author,
     ts,
     "op-id": id,
     "parent-ops": parent ? [parent] : [],

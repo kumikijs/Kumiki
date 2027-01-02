@@ -172,7 +172,7 @@ test greet-says-planet =
 
     /** The write verbs' refusal for `qname`, held by agent:a through `pattern`. */
     const refusal = (qname: string, pattern: string): string =>
-      `lock violation: ${qname} is locked by agent:a (pattern "${pattern}"). Set KUMIKI_AUTHOR=agent:a to edit.`;
+      `lock violation: ${qname} is locked by agent:a (pattern "${pattern}"). Ask agent:a to unlock it, or edit another definition.`;
 
     it(
       "exits 1 and writes nothing when the repair changes another agent's definition",

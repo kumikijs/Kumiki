@@ -34,7 +34,13 @@ import {
 } from "./definition-text.ts";
 import type { EditReport, RemovedNames } from "./edit-report.ts";
 import { enforceLock } from "./locks.ts";
-import type { DefSpec, LogOptions, OpLogOptions, RawOp } from "./op-log.ts";
+import {
+  authorOf,
+  type DefSpec,
+  type LogOptions,
+  type RawOp,
+  type WriteOptions,
+} from "./op-log.ts";
 import { overwriteIn } from "./overwrite.ts";
 import { definitionGiven, logged, textLogged } from "./written-text.ts";
 
@@ -44,7 +50,7 @@ export function addDef(
   layer: string,
   name: string,
   body: string,
-  { file, ...options }: OpLogOptions & { file?: string } = {},
+  { file, ...options }: WriteOptions & { file?: string } = {},
 ): EditReport<"add"> {
   requireSourceFile(path);
   if (file !== undefined && !isProgramDirectory(path)) {
@@ -62,12 +68,12 @@ export function addDefs(
   defs: readonly [DefSpec, ...DefSpec[]],
   options: LogOptions = {},
 ): EditReport<"add"> {
-  enforceLock(path, `${defs[0].layer}.${defs[0].name}`);
+  enforceLock(path, `${defs[0].layer}.${defs[0].name}`, authorOf(options.author));
   return withWriteLock(path, () => addIn(onDisk(path, options), defs));
 }
 
 export function addIn(draft: Draft, defs: readonly [DefSpec, ...DefSpec[]]): EditReport<"add"> {
-  const { path } = draft;
+  const { path, author } = draft;
   for (const d of defs) {
     if (!isDefinitionName(d.name)) {
       throw new Error(
@@ -76,7 +82,7 @@ export function addIn(draft: Draft, defs: readonly [DefSpec, ...DefSpec[]]): Edi
     }
   }
   const qname = `${defs[0].layer}.${defs[0].name}`;
-  enforceLock(path, qname);
+  enforceLock(path, qname, author);
   const store = draft.load();
   for (const d of defs) {
     const there = findEntry(store, `${d.layer}.${d.name}`);
@@ -138,12 +144,12 @@ export function replaceDef(
   options: LogOptions = {},
 ): EditReport<"replace"> {
   requireSourceFile(path);
-  enforceLock(path, qname);
+  enforceLock(path, qname, authorOf(options.author));
   return withWriteLock(path, () => replaceIn(onDisk(path, options), qname, body));
 }
 
 export function replaceIn(draft: Draft, qname: string, body: string): EditReport<"replace"> {
-  enforceLock(draft.path, qname);
+  enforceLock(draft.path, qname, draft.author);
   const store = draft.load();
   const entry = entryOf(store, qname);
   const { layer, name } = entry;
@@ -210,7 +216,7 @@ export function removeDefs(
   const [first, ...rest] = new Set(qnames);
   if (first === undefined) throw new Error("remove rejected: no definition is named");
   const requested: RemovedNames = [first, ...rest];
-  for (const q of requested) enforceLock(path, q);
+  for (const q of requested) enforceLock(path, q, authorOf(options.author));
   return withWriteLock(path, () => removeIn(onDisk(path, options), requested, cascade));
 }
 
@@ -220,7 +226,7 @@ export function removeIn(
   cascade: boolean,
   written?: ReadonlyMap<string, Written>,
 ): EditReport<"remove"> {
-  for (const q of requested) enforceLock(draft.path, q);
+  for (const q of requested) enforceLock(draft.path, q, draft.author);
   const store = draft.load();
   for (const q of requested) entryOf(store, q);
   const taken = new Set<string>(requested);
@@ -257,7 +263,7 @@ export function removeSetIn(
   cascade: boolean,
   written?: ReadonlyMap<string, Written>,
 ): EditReport<"remove"> {
-  enforceLock(draft.path, set[0]);
+  enforceLock(draft.path, set[0], draft.author);
   const store = draft.load();
   const missing = set.filter((q) => findEntry(store, q) === undefined);
   if (missing.length > 0) {
@@ -314,12 +320,12 @@ export function renameDef(
   options: LogOptions = {},
 ): EditReport<"rename"> {
   requireSourceFile(path);
-  enforceLock(path, qname);
+  enforceLock(path, qname, authorOf(options.author));
   return withWriteLock(path, () => renameIn(onDisk(path, options), qname, newName));
 }
 
 export function renameIn(draft: Draft, qname: string, newName: string): EditReport<"rename"> {
-  enforceLock(draft.path, qname);
+  enforceLock(draft.path, qname, draft.author);
   const store = draft.load();
   const entry = entryOf(store, qname);
   if (entry.def === undefined) {
@@ -364,15 +370,15 @@ export function editDef(
   path: string,
   qname: string,
   patch: unknown,
-  options: OpLogOptions = {},
+  options: WriteOptions = {},
 ): EditReport<"edit"> {
   requireSourceFile(path);
-  enforceLock(path, qname);
+  enforceLock(path, qname, authorOf(options.author));
   return withWriteLock(path, () => editIn(onDisk(path, options), qname, patch));
 }
 
 export function editIn(draft: Draft, qname: string, patch: unknown): EditReport<"edit"> {
-  enforceLock(draft.path, qname);
+  enforceLock(draft.path, qname, draft.author);
   const store = draft.load();
   const entry = entryOf(store, qname);
   const lines = definitionText(store, entry).split("\n");

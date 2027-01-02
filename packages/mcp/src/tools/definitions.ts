@@ -29,7 +29,7 @@ import {
   viewWithDeps,
 } from "@kumikijs/cli";
 import { z } from "zod";
-import { absPath, programPath } from "../input.ts";
+import { absPath, byAuthor, editAuthor, programPath } from "../input.ts";
 import { errText, json, text } from "../wire.ts";
 import type { RegisterTool } from "./registrar.ts";
 
@@ -165,13 +165,15 @@ export function registerDefinitionTools(tool: RegisterTool): void {
           .describe(
             "What follows `<layer> <name>`, a tile's clauses or a type's parameters first: `in=Text = heading($1)`, `(T) = {v: T}`. Or the whole definition, as `kumiki_view` shows one",
           ),
+        author: editAuthor,
       },
     },
-    async ({ path, layer, name, file, body }) =>
+    async ({ path, layer, name, file, body, author }) =>
       opLogAnswer(
         (options) =>
           addDef(absPath(path), layer, name, body, {
             ...options,
+            ...byAuthor({ author }),
             ...(file === undefined ? {} : { file }),
           }),
         describeEdit,
@@ -185,10 +187,13 @@ export function registerDefinitionTools(tool: RegisterTool): void {
       description:
         "Write an existing definition anew, also one that does not parse. The body is as `kumiki_add` takes it. One that does not start with a tile's clauses or a type's parameters keeps the ones the definition has; one that starts with `=` drops them, and a whole definition has the ones it states. A comment the text starts or ends in takes the place of the one there. Returns the new op-id, and a `dropped` line for each clause or parameter the definition no longer has." +
         SKIPPED_LINE_NOTE,
-      inputSchema: { path: programPath, name: z.string(), body: z.string() },
+      inputSchema: { path: programPath, name: z.string(), body: z.string(), author: editAuthor },
     },
-    async ({ path, name, body }) =>
-      opLogAnswer((options) => replaceDef(absPath(path), name, body, options), describeEdit),
+    async ({ path, name, body, author }) =>
+      opLogAnswer(
+        (options) => replaceDef(absPath(path), name, body, { ...options, ...byAuthor({ author }) }),
+        describeEdit,
+      ),
   );
 
   tool(
@@ -208,11 +213,16 @@ export function registerDefinitionTools(tool: RegisterTool): void {
           .union([z.string(), z.array(z.string()).nonempty()])
           .describe("A qualified name, or a list of them to remove together"),
         cascade: z.boolean().optional(),
+        author: editAuthor,
       },
     },
-    async ({ path, name, cascade }) =>
+    async ({ path, name, cascade, author }) =>
       opLogAnswer(
-        (options) => removeDefs(absPath(path), [name].flat(), cascade ?? false, options),
+        (options) =>
+          removeDefs(absPath(path), [name].flat(), cascade ?? false, {
+            ...options,
+            ...byAuthor({ author }),
+          }),
         describeEdit,
       ),
   );
@@ -222,10 +232,14 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     {
       title: "Rename a definition",
       description: `Rename a definition and update all references. Returns the new op-id.${SKIPPED_LINE_NOTE}`,
-      inputSchema: { path: programPath, name: z.string(), newName: z.string() },
+      inputSchema: { path: programPath, name: z.string(), newName: z.string(), author: editAuthor },
     },
-    async ({ path, name, newName }) =>
-      opLogAnswer((options) => renameDef(absPath(path), name, newName, options), describeEdit),
+    async ({ path, name, newName, author }) =>
+      opLogAnswer(
+        (options) =>
+          renameDef(absPath(path), name, newName, { ...options, ...byAuthor({ author }) }),
+        describeEdit,
+      ),
   );
 
   tool(
@@ -244,10 +258,14 @@ export function registerDefinitionTools(tool: RegisterTool): void {
             z.record(z.string(), z.string()),
           ])
           .describe("Patch object (see description)"),
+        author: editAuthor,
       },
     },
-    async ({ path, name, patch }) =>
-      opLogAnswer((options) => editDef(absPath(path), name, patch, options), describeEdit),
+    async ({ path, name, patch, author }) =>
+      opLogAnswer(
+        (options) => editDef(absPath(path), name, patch, { ...options, ...byAuthor({ author }) }),
+        describeEdit,
+      ),
   );
 
   tool(
@@ -257,10 +275,13 @@ export function registerDefinitionTools(tool: RegisterTool): void {
       description:
         "Apply several edits in order as one write, for a change no single edit can make because the definitions it touches have to agree: a slot's type and the reducer that writes it. What they leave together is validated once, after the last; when that fails nothing is written, and each error names the ops at fault. Returns `applied <n> ops: <op-id>, …`." +
         SKIPPED_LINE_NOTE,
-      inputSchema: { path: programPath, ops: z.array(bundleOp).nonempty() },
+      inputSchema: { path: programPath, ops: z.array(bundleOp).nonempty(), author: editAuthor },
     },
-    async ({ path, ops }) =>
-      opLogAnswer((options) => patchApply(absPath(path), ops, options), describeBundle),
+    async ({ path, ops, author }) =>
+      opLogAnswer(
+        (options) => patchApply(absPath(path), ops, { ...options, ...byAuthor({ author }) }),
+        describeBundle,
+      ),
   );
 
   tool(

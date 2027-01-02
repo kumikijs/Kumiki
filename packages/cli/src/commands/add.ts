@@ -2,12 +2,12 @@ import { Argument, type Command } from "commander";
 import { addDef, describeEdit } from "../mutate.ts";
 import { LAYERS } from "../store.ts";
 import { bodyFileOption, resolveBody } from "./_shared/body-input.ts";
-import { WARN_SKIPPED } from "./_shared/op-log.ts";
+import { authorOption, writeOptions } from "./_shared/op-log.ts";
 import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage, printOrExit } from "./_shared/usage.ts";
 
 const USAGE =
-  "Usage: kumiki add <file> <layer> <name> <body> [--file <path>]\n       kumiki add <file> <layer> <name> --body-file <path> [--file <path>]";
+  "Usage: kumiki add <file> <layer> <name> <body> [--file <path>] [--author <agent-id>]\n       kumiki add <file> <layer> <name> --body-file <path> [--file <path>] [--author <agent-id>]";
 
 export function registerAdd(program: Command): string {
   program
@@ -25,6 +25,7 @@ export function registerAdd(program: Command): string {
       "--file <path>",
       "the file the definition goes to, from the program's directory; needed for a program in several files, and created when it has none there",
     )
+    .addOption(authorOption(USAGE))
     .allowExcessArguments(false)
     .action(
       async (
@@ -32,7 +33,7 @@ export function registerAdd(program: Command): string {
         layer: string,
         name: string,
         rest: string[],
-        options: { bodyFile?: string; file?: string },
+        options: { bodyFile?: string; file?: string; author?: string },
       ) => {
         if (!file || !layer || !name) exitWithUsage(USAGE);
         const body = await resolveBody({
@@ -44,7 +45,7 @@ export function registerAdd(program: Command): string {
         printOrExit(() =>
           describeEdit(
             addDef(path, layer, name, body, {
-              ...WARN_SKIPPED,
+              ...writeOptions(options),
               ...(options.file === undefined ? {} : { file: options.file }),
             }),
           ),

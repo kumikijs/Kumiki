@@ -11,18 +11,22 @@ import {
   type OpLogEntry,
   type OpLogOptions,
   readOpLog,
+  type WriteOptions,
 } from "./op-log.ts";
 import { type Place, type RestoredDef, replaceTextIn, restoreIn } from "./restore.ts";
 import { addIn, patchedLines, removeIn, removeSetIn, renameIn, replaceIn } from "./verbs.ts";
 import { assemble, definitionGiven, isWholeDefinition, textLogged } from "./written-text.ts";
 
 /** Undoes the op `opId` as one write of its own. */
-export function patchRevert(path: string, opId: string, options: OpLogOptions = {}): RevertReport {
+export function patchRevert(path: string, opId: string, options: WriteOptions = {}): RevertReport {
   requireSourceFile(path);
   return withWriteLock(path, () => {
     const log = readOpLog(path, options);
     // The commit reads the log again under this lock: a line it skips is the one handed over here.
-    const draft = onDisk(path, { reverts: opId });
+    const draft = onDisk(path, {
+      reverts: opId,
+      ...(options.author && { author: options.author }),
+    });
     const { opId: own, remaining } = revertIn(draft, log, opId);
     return { reverted: opId, opId: own, remaining };
   });
@@ -35,7 +39,7 @@ export function patchRevert(path: string, opId: string, options: OpLogOptions = 
 export function patchRevertAll(
   path: string,
   opIds: readonly string[],
-  options: OpLogOptions = {},
+  options: WriteOptions = {},
 ): RevertAllReport {
   const [first, ...rest] = new Set(opIds);
   if (first === undefined) throw new Error("patch revert: no op-id is named");
@@ -47,7 +51,7 @@ export function patchRevertAll(
   return withWriteLock(path, () => {
     const log = readOpLog(path, options);
     const placed = [first, ...rest].map((id) => ({ id, at: indexOfOp(log, id) }));
-    const bundle = new Bundle(path, "patch revert");
+    const bundle = new Bundle(path, "patch revert", options.author);
     const reverts = placed
       .sort((a, b) => b.at - a.at)
       .map(({ id }) => {

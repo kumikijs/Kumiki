@@ -15,6 +15,7 @@ import {
 import { readProgram } from "@kumikijs/compiler/node";
 import { diagnosticKey, formatDiagnostic } from "../diagnostic.ts";
 import { touchedLockViolation } from "../mutate/commit.ts";
+import { authorOf } from "../mutate/op-log.ts";
 import { type SourceChange, sourceChanges } from "../source-changes.ts";
 import { isNamed, load, loadSource, type Store } from "../store.ts";
 import { messageOf } from "../text.ts";
@@ -600,9 +601,10 @@ export function planFix(
   path: string,
   onlyCode: string | undefined,
   capabilities: RegisteredCapabilities = [],
+  author?: string,
 ): FixPlan {
   const draft = draftFix(path, onlyCode, capabilities);
-  const { refused, blocked } = tryRepairs(path, draft, readProgram(path), capabilities);
+  const { refused, blocked } = tryRepairs(path, draft, readProgram(path), capabilities, author);
   const left = new Set(refused.map((r) => r.patch));
   return {
     ...draft,
@@ -659,11 +661,12 @@ export function applyFixPlan(
   path: string,
   onlyCode: string | undefined,
   capabilities: RegisteredCapabilities = [],
+  author?: string,
 ): FixApplyResult {
   const draft = draftFix(path, onlyCode, capabilities);
   const before = readProgram(path);
   if (draft.patches.length === 0) return nothingWritten(draft, before);
-  const { refused, blocked, ...tried } = tryRepairs(path, draft, before, capabilities);
+  const { refused, blocked, ...tried } = tryRepairs(path, draft, before, capabilities, author);
   if (blocked !== undefined) {
     return {
       ...nothingWritten(draft, before, refused),
@@ -674,7 +677,7 @@ export function applyFixPlan(
     };
   }
   const { after, written, remaining, warnings } = tried;
-  const unwritten = writeFix(path, before, after);
+  const unwritten = writeFix(path, before, after, author);
   if (unwritten !== undefined) {
     return { ...nothingWritten(draft, before, refused, written.length), ...unwritten };
   }
@@ -730,6 +733,7 @@ function tryRepairs(
   draft: FixDraft,
   before: string,
   capabilities: RegisteredCapabilities,
+  author: string | undefined,
 ): Trial {
   const { patches, errors, warnings } = draft;
   const none = { after: before, written: [], remaining: errors, warnings, refused: [] };
@@ -742,7 +746,7 @@ function tryRepairs(
   const all = compose(before, patches);
   if (all.written.length === 0) return allFor({ reason: "resolved-none" });
   // Before the gate: a repair the lock refuses is refused whatever the gate would say, unchecked.
-  const locked = touchedLockViolation(path, before, all.after);
+  const locked = touchedLockViolation(path, before, all.after, authorOf(author));
   if (locked !== undefined) return allFor({ reason: "locked", message: locked });
   const gate = gatePlan(draft, all.after, capabilities);
   if (gate.blocked === undefined) {
@@ -805,7 +809,12 @@ type WriteRefusal = { blocked: Extract<FixBlock, { reason: "locked" }> } | { wri
  * on `before`: a file another writer changed since is left as it is, and every repair is held to
  * the lock.
  */
-export function writeFix(path: string, before: string, after: string): WriteRefusal | undefined {
+export function writeFix(
+  path: string,
+  before: string,
+  after: string,
+  author?: string,
+): WriteRefusal | undefined {
   try {
     return withWriteLock(path, (): WriteRefusal | undefined => {
       if (readProgram(path) !== before) {
@@ -813,7 +822,7 @@ export function writeFix(path: string, before: string, after: string): WriteRefu
           writeError: `${path} changed since the repair was planned; nothing was written. Run fix again.`,
         };
       }
-      const locked = touchedLockViolation(path, before, after);
+      const locked = touchedLockViolation(path, before, after, authorOf(author));
       if (locked !== undefined) return { blocked: { reason: "locked", message: locked } };
       writeProgram(path, before, after);
       return undefined;
