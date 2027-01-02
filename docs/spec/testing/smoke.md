@@ -47,6 +47,8 @@ Errors written to the console include these.
 - a request without [a response in the fixture](#http)
 - a use of a [capability](../stdlib/capabilities.md) that needs an implementation of the host
 
+The run ends, and fails with `[async]`, when more than 10000 `reducer` runs follow one another without waiting for anything. The message names the `reducer` that would run next. A timer, and the response to a request, start the count again.
+
 The exit code is 1 when it fails. With `--diagnostics-as-issues`, it also fails when an update of the page builds an element again instead of changing it ([Updating the page](../runtime/rendering.md#update)).
 
 ## 8.7.3 Responses to HTTP Requests {#http}

@@ -47,6 +47,8 @@ ok — mounted, rendered, 4 interaction(s), no runtime errors
 - [応答のファイル](#http)に無いリクエスト
 - ホストの実装が必要な[ケイパビリティ](../stdlib/capabilities.md)の使用
 
+`reducer` の実行が、何も待たずに 10000 回を超えて続くと、そこで終わり、`[async]` の失敗になります。メッセージには、次に実行するはずだった `reducer` が出ます。回数は、タイマーやリクエストの応答を待つと 0 に戻ります。
+
 失敗すると、終了コードは 1 です。`--diagnostics-as-issues` を付けると、画面の更新で要素を変更せずに作り直したときにも失敗します（[画面の更新](../runtime/rendering.md#update)）。
 
 ## 8.7.3 HTTP リクエストへの応答 {#http}
