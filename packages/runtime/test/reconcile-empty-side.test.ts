@@ -217,7 +217,7 @@ describe("a modal surface", () => {
     dispose();
   });
 
-  it("lets its own role and aria win, and loses the renderer's with them", () => {
+  it("lets its own role and aria win, and has its title for a name again without them", () => {
     let props: TileProps | undefined = { role: "alertdialog", aria: { label: "Careful" } };
     const app = appOf(
       () => ({ kind: "modal", open: true, title: "Confirm", children: [], props }) as TileNode,
@@ -231,7 +231,7 @@ describe("a modal surface", () => {
     app._rerender?.();
     expect(root.firstElementChild).toBe(surface);
     expect(surface.hasAttribute("role")).toBe(false);
-    expect(surface.hasAttribute("aria-label")).toBe(false);
+    expect(surface.getAttribute("aria-label")).toBe("Confirm");
     dispose();
   });
 });
