@@ -179,7 +179,7 @@ export const statusPatchers: TilePatchers = {
   toast(el, oldNode, newNode) {
     const div = el as HTMLDivElement;
     if (oldNode.level !== newNode.level || oldNode.text !== newNode.text) noteToasts();
-    if (newNode.level != null) {
+    if (newNode.level) {
       if (div.dataset.level !== newNode.level) div.dataset.level = newNode.level;
     } else if (div.dataset.level !== undefined) {
       delete div.dataset.level;

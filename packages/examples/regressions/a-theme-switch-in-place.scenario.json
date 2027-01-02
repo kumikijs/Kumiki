@@ -1,0 +1,26 @@
+{
+  "steps": [
+    {
+      "do": { "fill": "#contact", "value": "ada@examplecom" },
+      "expect": {
+        "state": { "contact": "ada@example.com" },
+        "domIncludes": "Write an address like ada@example.com"
+      }
+    },
+    {
+      "label": "the address that was refused is still there, and its message is the new theme's",
+      "do": { "click": "#flip" },
+      "expect": {
+        "state": { "look": "Night", "contact": "ada@example.com" },
+        "domIncludes": "That is no address",
+        "domExcludes": "Write an address",
+        "noErrors": true
+      }
+    },
+    {
+      "label": "and back",
+      "do": { "click": "#flip" },
+      "expect": { "domIncludes": "Write an address like ada@example.com" }
+    }
+  ]
+}

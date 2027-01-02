@@ -588,8 +588,6 @@ export type AutoFocusRuns = {
 
 export type MotionImpl = {
   ensureStyles(app: AppShape): void;
-  /** While on, a freshly built animated tile skips its entry animation (a theme repaint rebuilds them all). */
-  setSettling(on: boolean): void;
   applyMotion(el: HTMLElement, props?: TileProps): void;
   applyTransition(el: HTMLElement, props?: TileProps): void;
   /** Applies another `transition` or `transition-duration` to a tile already on the page. */

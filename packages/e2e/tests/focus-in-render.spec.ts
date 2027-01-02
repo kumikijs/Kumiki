@@ -75,6 +75,7 @@ app InlineEdit
 test.describe("a field the runtime moves or draws again while the user is in it", () => {
   const SOURCE = `slot order : List(Text) = ["a", "b", "c"]
 slot look  : Text       = "Day"
+slot boxed : Bool       = false
 slot log   : Text       = ""
 slot texts : Map(Text, Text) = {"a": "a", "b": "b", "c": "c"}
 theme Day   = {colors: {primary: "#123456"}}
@@ -82,11 +83,13 @@ theme Night = {colors: {primary: "#abcdef"}}
 reducer key on=ui.key(Row) do=
     if $event.key == "ArrowDown" then order := order.reverse
     else if $event.key == "F2" then look := "Night"
+    else if $event.key == "F3" then boxed := true
 reducer came on=ui.focus(Row) do= log := log + "+" + $el.id
 reducer left on=ui.blur(Row)  do= log := log + "-" + $el.id
 reducer kept on=ui.change(Row) do= log := log + "=" + $event.value
 tile Row in=Text = input(bind=texts[$1], id=$1, aria-label=$1)
-tile App = column(for o in order Row(o) {key: o}, text("log " + log) {id: "log"})
+tile List = column(for o in order Row(o) {key: o})
+tile App = column(if boxed then box(List) else List, text("log " + log) {id: "log"})
 app Rows
     caps   = []
     theme  = look
@@ -97,6 +100,7 @@ app Rows
   for (const [what, key] of [
     ["a keyed reorder", "ArrowDown"],
     ["a theme switch", "F2"],
+    ["another container", "F3"],
   ] as const) {
     test(`${what} runs none of its reducers, and leaving it runs each once`, async ({ page }) => {
       const errors = await open(page, SOURCE);
@@ -154,14 +158,10 @@ test.describe("a field that is drawn again with something typed in it", () => {
 tile App = ${root}
 app Redrawn
     caps   = [${caps}]
-    theme  = look
     routes = {"/" -> App, "/404" -> App}
     init   = []
 `;
-  const LOOKS = `slot look  : Text = "Day"
-slot log   : Text = ""
-theme Day   = {colors: {primary: "#123456"}}
-theme Night = {colors: {primary: "#abcdef"}}
+  const LOG = `slot log   : Text = ""
 tile Log   = text("log " + log) {id: "log"}
 tile Other = button(text="Other", id="other")`;
 
@@ -169,14 +169,15 @@ tile Other = button(text="Other", id="other")`;
     const errors = await open(
       page,
       app(
-        `${LOOKS}
+        `${LOG}
 slot title : Text = "milk"
-reducer key  on=ui.key(Title) do= if $event.key == "F2" then look := "Night"
+slot boxed : Bool = false
+reducer key  on=ui.key(Title) do= if $event.key == "F2" then boxed := true
 reducer kept on=ui.change(Title) do=
     title := $event.value
     log   := log + "[" + $event.value + "]"
 tile Title = input(value=title, id="title", aria-label="Title")`,
-        `column(Title, Other, text(title) {id: "shown"}, Log)`,
+        `column(if boxed then box(Title) else Title, Other, text(title) {id: "shown"}, Log)`,
       ),
     );
     await page.locator("#title").click();
@@ -196,7 +197,7 @@ tile Title = input(value=title, id="title", aria-label="Title")`,
     const errors = await open(
       page,
       app(
-        `${LOOKS}
+        `${LOG}
 slot draft : Text = ""
 slot count : Int  = 0
 reducer key  on=ui.key(Draft) do= if $event.key == "F2" then { count := count + 1; draft := "" }
@@ -219,7 +220,7 @@ tile Draft = input(bind=draft, id="draft", aria-label="Draft")`,
     const errors = await open(
       page,
       app(
-        `${LOOKS}
+        `${LOG}
 slot name   : Text = ""
 slot saving : Bool = false
 reducer key  on=ui.key(Name) do= if $event.key == "F2" then saving := true
@@ -241,7 +242,7 @@ tile Name = input(bind=name, id="name", aria-label="Name", disabled=saving)`,
     const errors = await open(
       page,
       app(
-        `${LOOKS}
+        `${LOG}
 slot name : Text = ""
 reducer kept on=ui.change(Name) do= log := log + "[" + $event.value + "]"
 tile Name  = input(bind=name, id="name", aria-label="Name")
@@ -260,7 +261,7 @@ tile Short = card(Name) {transition: "fade", transition-duration: "slow"}`,
     const errors = await open(
       page,
       app(
-        `${LOOKS}
+        `${LOG}
 slot name : Text = ""
 reducer kept on=ui.change(Name) do=
     name := $event.value.trim

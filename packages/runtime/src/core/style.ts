@@ -1,6 +1,7 @@
 import { pageState } from "./page-state.ts";
 import { getRenderingApp } from "./rendering.ts";
 import {
+  currentTheme,
   isSolid,
   mapAlign,
   mapColor,
@@ -11,7 +12,7 @@ import {
   mapToken,
   mapWeight,
 } from "./theme.ts";
-import type { TileProps } from "./types.ts";
+import type { Theme, TileProps } from "./types.ts";
 
 export type StyleDecl = [property: string, value: string];
 
@@ -271,10 +272,14 @@ const lengthDecls = (
 const lengthOf = (v: string | number, named: (word: string) => string): string =>
   typeof v === "number" ? `${v}px` : named(v);
 
-/** The props that an element was last styled by, and what they wrote in its style. */
+/** The props and the theme that an element was last styled by, and what they wrote in its style. */
 const WRITTEN = new WeakMap<
   HTMLElement,
-  { readonly props: TileProps | undefined; readonly decls: readonly StyleDecl[] }
+  {
+    readonly props: TileProps | undefined;
+    readonly theme: Theme | null;
+    readonly decls: readonly StyleDecl[];
+  }
 >();
 
 /** Styles `el` by its tile's `props`, and by nothing that they wrote there before. */
@@ -288,13 +293,14 @@ export function writeTileStyle(el: HTMLElement, props: TileProps | undefined, ki
     if (!decls.some(([p, v]) => p === prop && v === value)) el.style.removeProperty(prop);
   }
   for (const [prop, value] of decls) el.style.setProperty(prop, value);
-  WRITTEN.set(el, { props, decls });
+  WRITTEN.set(el, { props, theme: currentTheme(), decls });
 }
 
 /** Styles `el` by its tile's `props`, unless its renderer has done it. */
 export function ensureTileStyle(el: HTMLElement, props: TileProps | undefined, kind: string): void {
   const written = WRITTEN.get(el);
-  if (!written || written.props !== props) writeTileStyle(el, props, kind);
+  if (!written || written.props !== props || written.theme !== currentTheme())
+    writeTileStyle(el, props, kind);
 }
 
 /** An attribute a tile's props ask for. */

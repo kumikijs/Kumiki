@@ -75,13 +75,14 @@ tile RevealBtn = button(text="Reveal", onClick=reveal)`,
 
 const IDS = ["sw", "inner"] as const;
 
-function styles(root: HTMLElement): Record<string, string | null> {
+/** What each tile's style says, in no order: a later one of these does not overwrite another. */
+function styles(root: HTMLElement): Record<string, string[]> {
   return Object.fromEntries(
-    IDS.map((id) => [id, root.querySelector(`#${id}`)?.getAttribute("style") ?? null]),
+    IDS.map((id) => [id, find(root, `#${id}`).getAttribute("style")?.split(/;\s*/).sort() ?? []]),
   );
 }
 
-async function paintedAt(src: string): Promise<Record<string, string | null>> {
+async function paintedAt(src: string): Promise<Record<string, string[]>> {
   const root = freshRoot();
   const handle = mount(await loadSource(src), root);
   const out = styles(root);
@@ -102,10 +103,9 @@ describe("switching app.theme through its slot", () => {
   it("repaints unchanged tiles, nested ones included, with the new theme's values", async () => {
     const light = await paintedAt(SRC);
     const dark = await paintedAt(STARTS_DARK);
-    expect(dark.sw).not.toBe(light.sw);
-    expect(dark.inner).not.toBe(light.inner);
-    expect(dark.sw).toContain("32px");
-    expect(dark.sw).toContain("#1c1c1c");
+    expect(dark.sw).not.toEqual(light.sw);
+    expect(dark.inner).not.toEqual(light.inner);
+    expect(dark.sw).toEqual(expect.arrayContaining(["padding: 32px", "background: #1c1c1c"]));
 
     const root = freshRoot();
     const handle = mount(await loadSource(SRC), root);
@@ -150,37 +150,35 @@ describe("switching app.theme through its slot", () => {
     second.remove();
   });
 
-  it("gives a focused control its focus and selection back on the rebuilt element", async () => {
+  it("keeps a focused control, its focus and its selection", async () => {
     const root = freshRoot();
     const handle = mount(await loadSource(WITH_INPUT), root);
-    const before = find<HTMLInputElement>(root, "#name");
-    before.focus();
-    before.setSelectionRange(1, 3);
+    const control = find<HTMLInputElement>(root, "#name");
+    control.focus();
+    control.setSelectionRange(1, 3);
     await toggle(root);
-    const after = root.querySelector<HTMLInputElement>("#name");
-    expect(after).not.toBe(before);
-    expect(document.activeElement).toBe(after);
-    expect([after?.selectionStart, after?.selectionEnd]).toEqual([1, 3]);
+    expect(root.querySelector("#name")).toBe(control);
+    expect(document.activeElement).toBe(control);
+    expect([control.selectionStart, control.selectionEnd]).toEqual([1, 3]);
     handle.dispose();
     root.remove();
   });
 
-  it("drops a refused bind's text and its field error, like other DOM state no slot holds", async () => {
-    // The refused text lives only in the control the switch replaces. The rebuilt control shows the value the slot kept.
+  it("keeps a text that a slot has refused, and the error under its field", async () => {
     const root = freshRoot();
     const handle = mount(await loadSource(WITH_REFUSED), root);
     typeInto(find<HTMLInputElement>(root, "#contact"), "ada@examplecom");
     leave(root, "#contact");
-    const shownError = root.querySelector("#contact-err")?.textContent ?? "";
-    expect(shownError).toContain("Invalid email");
+    const error = root.querySelector("#contact-err")?.textContent ?? "";
+    expect(error).toContain("Invalid email");
     await toggle(root);
-    expect(root.querySelector<HTMLInputElement>("#contact")?.value).toBe("ada@example.com");
-    expect(root.querySelector("#contact-err")?.textContent ?? "").not.toContain("Invalid email");
+    expect(root.querySelector<HTMLInputElement>("#contact")?.value).toBe("ada@examplecom");
+    expect(root.querySelector("#contact-err")?.textContent).toBe(error);
     handle.dispose();
     root.remove();
   });
 
-  it("does not give the focus back to an auto-focus control it rebuilds", async () => {
+  it("leaves the focus where the user has taken it from an auto-focus control", async () => {
     const root = freshRoot();
     const handle = mount(await loadSource(WITH_AUTO_FOCUS), root);
     expect(document.activeElement?.id).toBe("first");
@@ -191,28 +189,25 @@ describe("switching app.theme through its slot", () => {
     root.remove();
   });
 
-  it("does not replay enter animations on the elements it rebuilds", async () => {
-    // A CSS animation starts whenever its element is inserted, so the rebuilt tree would fade and rise in again.
-    // The switch marks what it rebuilt as settled, and the injected motion stylesheet moves a settled element's animation straight to its end (the browser tier checks it plays that way).
+  it("starts the animation of what comes in after it, and no other again", async () => {
     const root = freshRoot();
     const handle = mount(await loadSource(WITH_MOTION), root);
-    const settled = (id: string): boolean =>
-      root.querySelector(`#${id}`)?.hasAttribute("data-kumiki-settled") ?? false;
-    expect(root.querySelector("#sw")?.classList.contains("kumiki-anim")).toBe(true);
-    expect(root.querySelector("#risen")?.classList.contains("kumiki-motion")).toBe(true);
-    expect([settled("sw"), settled("risen")]).toEqual([false, false]);
+    const animated = ["sw", "risen"].map((id) => find(root, `#${id}`));
+    const classes = animated.map((el) => el.className);
+    expect(classes).toEqual([
+      expect.stringContaining("kumiki-anim"),
+      expect.stringContaining("kumiki-motion"),
+    ]);
 
     await toggle(root);
-    expect([settled("sw"), settled("risen")]).toEqual([true, true]);
-    // The classes stay, so a settled element keeps its end state (fill-mode).
-    expect(root.querySelector("#sw")?.classList.contains("kumiki-anim")).toBe(true);
-    expect(root.querySelector("#risen")?.classList.contains("kumiki-motion")).toBe(true);
-    expect(document.head.textContent).toContain("[data-kumiki-settled]");
+    // An animation starts with its element and the class of it.
+    expect(["sw", "risen"].map((id) => find(root, `#${id}`))).toEqual(animated);
+    expect(animated.map((el) => [el.isConnected, el.className])).toEqual(
+      classes.map((name) => [true, name]),
+    );
 
-    // An ordinary re-render after the switch still animates what it inserts.
     await press(root, "Reveal");
-    expect(root.querySelector("#late")?.classList.contains("kumiki-anim")).toBe(true);
-    expect(settled("late")).toBe(false);
+    expect(find(root, "#late").classList.contains("kumiki-anim")).toBe(true);
     handle.dispose();
     root.remove();
   });

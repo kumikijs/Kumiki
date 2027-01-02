@@ -1,4 +1,4 @@
-import type { TilePatcher, TileRenderer } from "../../core.ts";
+import type { TileNode, TilePatcher, TileRenderer } from "../../core.ts";
 import { currentTheme, getRenderingApp, writeTileStyle } from "../../core.ts";
 
 const ICON_SIZE_TOKENS: Record<string, string> = {
@@ -43,45 +43,28 @@ function iconSvg(d: string, size: string): SVGSVGElement {
   return svg;
 }
 
+function drawIcon(span: HTMLElement, { name, props }: TileNode & { kind: "icon" }): void {
+  span.dataset.kumikiIconName = name;
+  const d = resolveIconPath(name);
+  const size = resolveIconSize(props?.size);
+  const svg = span.querySelector("svg");
+  if (d && svg?.firstElementChild?.getAttribute("d") === d) {
+    if (svg.getAttribute("width") !== size) svg.setAttribute("width", size);
+    if (svg.getAttribute("height") !== size) svg.setAttribute("height", size);
+  } else if (d) span.replaceChildren(iconSvg(d, size));
+  else if (span.textContent !== `[${name}]`) span.replaceChildren(`[${name}]`);
+}
+
 export const iconTile: TileRenderer<"icon"> = (node) => {
   const span = document.createElement("span");
   span.dataset.kumikiTile = "icon";
-  span.dataset.kumikiIconName = node.name;
-  const sizeRaw = node.props?.size;
   writeTileStyle(span, node.props, node.kind);
-
-  const d = resolveIconPath(node.name);
-  if (!d) {
-    span.textContent = `[${node.name}]`;
-    return span;
-  }
-
-  span.appendChild(iconSvg(d, resolveIconSize(sizeRaw)));
+  drawIcon(span, node);
   return span;
 };
 
-export const iconPatcher: TilePatcher<"icon"> = (el, oldNode, newNode) => {
-  const span = el as HTMLSpanElement;
-  const sizeRaw = newNode.props?.size;
+export const iconPatcher: TilePatcher<"icon"> = (el, _oldNode, newNode) => {
+  const span = el as HTMLElement;
   writeTileStyle(span, newNode.props, newNode.kind);
-  if (oldNode.name !== newNode.name) {
-    span.dataset.kumikiIconName = newNode.name;
-    const d = resolveIconPath(newNode.name);
-    const existing = span.querySelector("svg");
-    if (existing) span.removeChild(existing);
-    const priorPlaceholder = span.childNodes.length === 0 ? null : span.firstChild;
-    if (!d) {
-      span.textContent = `[${newNode.name}]`;
-      return;
-    }
-    if (priorPlaceholder && priorPlaceholder.nodeType === 3) span.removeChild(priorPlaceholder);
-    span.appendChild(iconSvg(d, resolveIconSize(sizeRaw)));
-    return;
-  }
-  const svg = span.querySelector("svg");
-  if (svg) {
-    const size = resolveIconSize(sizeRaw);
-    if (svg.getAttribute("width") !== size) svg.setAttribute("width", size);
-    if (svg.getAttribute("height") !== size) svg.setAttribute("height", size);
-  }
+  drawIcon(span, newNode);
 };
