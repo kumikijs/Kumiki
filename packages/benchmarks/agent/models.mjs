@@ -11,7 +11,6 @@ import OpenAI from "openai";
 
 /** USD per million tokens at list price on 2027-01-02. */
 export const MODELS = {
-  "claude-opus-5-6": { vendor: "anthropic", input: 4, write: 5, cached: 0.2, output: 20 },
   "claude-sonnet-5-6": { vendor: "anthropic", input: 2, write: 2.5, cached: 0.1, output: 10 },
   "gpt-6.2-sol": { vendor: "openai", input: 2, write: 2.5, cached: 0.1, output: 10 },
   "gemini-4-hydrogen": { vendor: "google", input: 1.5, write: 1.5, cached: 0.075, output: 7.5 },

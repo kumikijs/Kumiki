@@ -1,0 +1,7638 @@
+[
+  {
+    "app": "project-board",
+    "setup": "kumiki",
+    "model": "claude-sonnet-5-6",
+    "run": 1,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 12,
+          "write": 31900,
+          "cached": 74715,
+          "output": 2812
+        },
+        "usd": 0.11537,
+        "replies": 5,
+        "printed": {
+          "docs": 5571,
+          "program": 11638,
+          "tools": 1061
+        },
+        "reading": {
+          "docs": 0.01818,
+          "program": 0.03769,
+          "tools": 0.00328
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 8,
+          "write": 9623,
+          "cached": 102296,
+          "output": 3238
+        },
+        "usd": 0.06668,
+        "replies": 3,
+        "printed": {
+          "docs": 3948,
+          "program": 0,
+          "tools": 679
+        },
+        "reading": {
+          "docs": 0.01105,
+          "program": 0,
+          "tools": 0.00185
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 27,
+        "total": 28,
+        "failed": [
+          "06-delete-project"
+        ]
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 6,
+          "write": 2725,
+          "cached": 83230,
+          "output": 1751
+        },
+        "usd": 0.03266,
+        "replies": 2,
+        "printed": {
+          "docs": 0,
+          "program": 17,
+          "tools": 621
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00004,
+          "tools": 0.00155
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 29,
+        "total": 30,
+        "failed": [
+          "06-delete-project"
+        ]
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "kumiki",
+    "model": "claude-sonnet-5-6",
+    "run": 2,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 16,
+          "write": 31294,
+          "cached": 109706,
+          "output": 3204
+        },
+        "usd": 0.12128,
+        "replies": 7,
+        "printed": {
+          "docs": 6166,
+          "program": 10369,
+          "tools": 1904
+        },
+        "reading": {
+          "docs": 0.02285,
+          "program": 0.03757,
+          "tools": 0.00663
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 12,
+          "write": 9438,
+          "cached": 178966,
+          "output": 3613
+        },
+        "usd": 0.07765,
+        "replies": 5,
+        "printed": {
+          "docs": 2237,
+          "program": 1077,
+          "tools": 681
+        },
+        "reading": {
+          "docs": 0.00671,
+          "program": 0.00332,
+          "tools": 0.00191
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 8,
+          "write": 2064,
+          "cached": 127163,
+          "output": 1751
+        },
+        "usd": 0.0354,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 93,
+          "tools": 38
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00024,
+          "tools": 0.0001
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "kumiki",
+    "model": "claude-sonnet-5-6",
+    "run": 3,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 14,
+          "write": 32067,
+          "cached": 95225,
+          "output": 2819
+        },
+        "usd": 0.11791,
+        "replies": 6,
+        "printed": {
+          "docs": 7185,
+          "program": 10402,
+          "tools": 1858
+        },
+        "reading": {
+          "docs": 0.0237,
+          "program": 0.03433,
+          "tools": 0.00581
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 8,
+          "write": 8535,
+          "cached": 105564,
+          "output": 3580
+        },
+        "usd": 0.06771,
+        "replies": 3,
+        "printed": {
+          "docs": 2915,
+          "program": 125,
+          "tools": 553
+        },
+        "reading": {
+          "docs": 0.00816,
+          "program": 0.00035,
+          "tools": 0.00149
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 6,
+          "write": 2057,
+          "cached": 84163,
+          "output": 1823
+        },
+        "usd": 0.0318,
+        "replies": 2,
+        "printed": {
+          "docs": 0,
+          "program": 16,
+          "tools": 38
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00004,
+          "tools": 0.0001
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "kumiki-cli",
+    "model": "claude-sonnet-5-6",
+    "run": 1,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 16,
+          "write": 24497,
+          "cached": 95550,
+          "output": 3348
+        },
+        "usd": 0.10431,
+        "replies": 7,
+        "printed": {
+          "docs": 5587,
+          "program": 3961,
+          "tools": 3864
+        },
+        "reading": {
+          "docs": 0.02046,
+          "program": 0.01413,
+          "tools": 0.0137
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 10,
+          "write": 9589,
+          "cached": 109988,
+          "output": 4277
+        },
+        "usd": 0.07776,
+        "replies": 4,
+        "printed": {
+          "docs": 3,
+          "program": 1158,
+          "tools": 2297
+        },
+        "reading": {
+          "docs": 0.00001,
+          "program": 0.00347,
+          "tools": 0.00666
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 8,
+          "write": 3773,
+          "cached": 103979,
+          "output": 2304
+        },
+        "usd": 0.04289,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 660,
+          "tools": 230
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00171,
+          "tools": 0.00058
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "kumiki-cli",
+    "model": "claude-sonnet-5-6",
+    "run": 2,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 18,
+          "write": 27693,
+          "cached": 119528,
+          "output": 3635
+        },
+        "usd": 0.11757,
+        "replies": 8,
+        "printed": {
+          "docs": 8660,
+          "program": 3640,
+          "tools": 4137
+        },
+        "reading": {
+          "docs": 0.03264,
+          "program": 0.01331,
+          "tools": 0.01509
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 12,
+          "write": 14300,
+          "cached": 173266,
+          "output": 3948
+        },
+        "usd": 0.09258,
+        "replies": 5,
+        "printed": {
+          "docs": 4985,
+          "program": 1479,
+          "tools": 731
+        },
+        "reading": {
+          "docs": 0.01525,
+          "program": 0.00444,
+          "tools": 0.00206
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 8,
+          "write": 2829,
+          "cached": 131649,
+          "output": 1727
+        },
+        "usd": 0.03752,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 438,
+          "tools": 172
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00114,
+          "tools": 0.00043
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "kumiki-cli",
+    "model": "claude-sonnet-5-6",
+    "run": 3,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 18,
+          "write": 25500,
+          "cached": 122701,
+          "output": 3120
+        },
+        "usd": 0.10726,
+        "replies": 8,
+        "printed": {
+          "docs": 7717,
+          "program": 4063,
+          "tools": 3611
+        },
+        "reading": {
+          "docs": 0.02827,
+          "program": 0.01486,
+          "tools": 0.01313
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 10,
+          "write": 14406,
+          "cached": 129315,
+          "output": 4017
+        },
+        "usd": 0.08914,
+        "replies": 4,
+        "printed": {
+          "docs": 5019,
+          "program": 1329,
+          "tools": 809
+        },
+        "reading": {
+          "docs": 0.01506,
+          "program": 0.00396,
+          "tools": 0.00227
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 8,
+          "write": 3126,
+          "cached": 125379,
+          "output": 1850
+        },
+        "usd": 0.03887,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 449,
+          "tools": 263
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00117,
+          "tools": 0.00066
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "kumiki-cli",
+    "model": "gemini-4-hydrogen",
+    "run": 1,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 75348,
+          "write": 0,
+          "cached": 487845,
+          "output": 11485
+        },
+        "usd": 0.23575,
+        "replies": 24,
+        "printed": {
+          "docs": 20665,
+          "program": 5924,
+          "tools": 7087
+        },
+        "reading": {
+          "docs": 0.07817,
+          "program": 0.02403,
+          "tools": 0.02667
+        },
+        "edits": {
+          "cli": 3,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 44108,
+          "write": 0,
+          "cached": 766102,
+          "output": 10176
+        },
+        "usd": 0.19994,
+        "replies": 12,
+        "printed": {
+          "docs": 9161,
+          "program": 1883,
+          "tools": 5822
+        },
+        "reading": {
+          "docs": 0.02542,
+          "program": 0.00503,
+          "tools": 0.01339
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 21310,
+          "write": 0,
+          "cached": 658316,
+          "output": 4663
+        },
+        "usd": 0.11631,
+        "replies": 8,
+        "printed": {
+          "docs": 3,
+          "program": 810,
+          "tools": 6652
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00157,
+          "tools": 0.01057
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "kumiki-cli",
+    "model": "gemini-4-hydrogen",
+    "run": 2,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 76599,
+          "write": 0,
+          "cached": 508240,
+          "output": 12856
+        },
+        "usd": 0.24944,
+        "replies": 24,
+        "printed": {
+          "docs": 22528,
+          "program": 4885,
+          "tools": 6740
+        },
+        "reading": {
+          "docs": 0.08459,
+          "program": 0.01929,
+          "tools": 0.02479
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 42718,
+          "write": 0,
+          "cached": 846746,
+          "output": 12734
+        },
+        "usd": 0.22309,
+        "replies": 14,
+        "printed": {
+          "docs": 3943,
+          "program": 1755,
+          "tools": 3657
+        },
+        "reading": {
+          "docs": 0.01013,
+          "program": 0.00433,
+          "tools": 0.00744
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 17150,
+          "write": 0,
+          "cached": 379409,
+          "output": 7759
+        },
+        "usd": 0.11237,
+        "replies": 5,
+        "printed": {
+          "docs": 0,
+          "program": 492,
+          "tools": 2171
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00085,
+          "tools": 0.0033
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "kumiki-cli",
+    "model": "gemini-4-hydrogen",
+    "run": 3,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 74365,
+          "write": 0,
+          "cached": 508702,
+          "output": 10426
+        },
+        "usd": 0.2279,
+        "replies": 25,
+        "printed": {
+          "docs": 19019,
+          "program": 6197,
+          "tools": 5371
+        },
+        "reading": {
+          "docs": 0.07021,
+          "program": 0.02369,
+          "tools": 0.01995
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 46936,
+          "write": 0,
+          "cached": 760335,
+          "output": 11434
+        },
+        "usd": 0.21318,
+        "replies": 13,
+        "printed": {
+          "docs": 12203,
+          "program": 1727,
+          "tools": 3819
+        },
+        "reading": {
+          "docs": 0.02952,
+          "program": 0.00423,
+          "tools": 0.00719
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 12420,
+          "write": 0,
+          "cached": 307961,
+          "output": 4642
+        },
+        "usd": 0.07654,
+        "replies": 4,
+        "printed": {
+          "docs": 0,
+          "program": 823,
+          "tools": 2396
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00136,
+          "tools": 0.00363
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "kumiki-cli",
+    "model": "gpt-6.2-sol",
+    "run": 1,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 9349,
+          "write": 23876,
+          "cached": 174695,
+          "output": 2611
+        },
+        "usd": 0.12197,
+        "replies": 13,
+        "printed": {
+          "docs": 10641,
+          "program": 3454,
+          "tools": 6932
+        },
+        "reading": {
+          "docs": 0.05048,
+          "program": 0.0162,
+          "tools": 0.03142
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 5949,
+          "write": 21410,
+          "cached": 312032,
+          "output": 3056
+        },
+        "usd": 0.12719,
+        "replies": 9,
+        "printed": {
+          "docs": 12405,
+          "program": 1772,
+          "tools": 4022
+        },
+        "reading": {
+          "docs": 0.04347,
+          "program": 0.00614,
+          "tools": 0.01383
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 3305,
+          "write": 9185,
+          "cached": 245042,
+          "output": 1747
+        },
+        "usd": 0.07155,
+        "replies": 5,
+        "printed": {
+          "docs": 5731,
+          "program": 591,
+          "tools": 1019
+        },
+        "reading": {
+          "docs": 0.01569,
+          "program": 0.0016,
+          "tools": 0.00275
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "kumiki-cli",
+    "model": "gpt-6.2-sol",
+    "run": 2,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 8070,
+          "write": 22925,
+          "cached": 129852,
+          "output": 2658
+        },
+        "usd": 0.11302,
+        "replies": 11,
+        "printed": {
+          "docs": 10870,
+          "program": 3725,
+          "tools": 5527
+        },
+        "reading": {
+          "docs": 0.04928,
+          "program": 0.01655,
+          "tools": 0.02477
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 5949,
+          "write": 25137,
+          "cached": 322680,
+          "output": 3241
+        },
+        "usd": 0.13942,
+        "replies": 9,
+        "printed": {
+          "docs": 15561,
+          "program": 2136,
+          "tools": 3971
+        },
+        "reading": {
+          "docs": 0.05536,
+          "program": 0.0073,
+          "tools": 0.0131
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 3305,
+          "write": 10565,
+          "cached": 263013,
+          "output": 1676
+        },
+        "usd": 0.07608,
+        "replies": 5,
+        "printed": {
+          "docs": 5879,
+          "program": 560,
+          "tools": 2350
+        },
+        "reading": {
+          "docs": 0.01643,
+          "program": 0.00151,
+          "tools": 0.00614
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "kumiki-cli",
+    "model": "gpt-6.2-sol",
+    "run": 3,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 7929,
+          "write": 19782,
+          "cached": 108632,
+          "output": 2371
+        },
+        "usd": 0.09989,
+        "replies": 11,
+        "printed": {
+          "docs": 7951,
+          "program": 4291,
+          "tools": 4936
+        },
+        "reading": {
+          "docs": 0.03512,
+          "program": 0.01884,
+          "tools": 0.02129
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 5288,
+          "write": 21146,
+          "cached": 234048,
+          "output": 2720
+        },
+        "usd": 0.11405,
+        "replies": 8,
+        "printed": {
+          "docs": 13784,
+          "program": 1186,
+          "tools": 3312
+        },
+        "reading": {
+          "docs": 0.04654,
+          "program": 0.00402,
+          "tools": 0.01125
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 3305,
+          "write": 13633,
+          "cached": 229577,
+          "output": 1775
+        },
+        "usd": 0.0814,
+        "replies": 5,
+        "printed": {
+          "docs": 8967,
+          "program": 500,
+          "tools": 2298
+        },
+        "reading": {
+          "docs": 0.02443,
+          "program": 0.00135,
+          "tools": 0.00597
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "kumiki",
+    "model": "gemini-4-hydrogen",
+    "run": 1,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 74675,
+          "write": 0,
+          "cached": 504182,
+          "output": 9885
+        },
+        "usd": 0.22396,
+        "replies": 20,
+        "printed": {
+          "docs": 18249,
+          "program": 17382,
+          "tools": 4373
+        },
+        "reading": {
+          "docs": 0.0613,
+          "program": 0.06371,
+          "tools": 0.01535
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 41920,
+          "write": 0,
+          "cached": 798374,
+          "output": 11857
+        },
+        "usd": 0.21169,
+        "replies": 12,
+        "printed": {
+          "docs": 9186,
+          "program": 2315,
+          "tools": 2662
+        },
+        "reading": {
+          "docs": 0.02146,
+          "program": 0.0054,
+          "tools": 0.00526
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 14289,
+          "write": 0,
+          "cached": 433197,
+          "output": 4534
+        },
+        "usd": 0.08793,
+        "replies": 5,
+        "printed": {
+          "docs": 0,
+          "program": 1042,
+          "tools": 1996
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.0018,
+          "tools": 0.00313
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "kumiki",
+    "model": "gemini-4-hydrogen",
+    "run": 2,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 71579,
+          "write": 0,
+          "cached": 481888,
+          "output": 10496
+        },
+        "usd": 0.22223,
+        "replies": 19,
+        "printed": {
+          "docs": 18510,
+          "program": 15163,
+          "tools": 4277
+        },
+        "reading": {
+          "docs": 0.05763,
+          "program": 0.05298,
+          "tools": 0.01384
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 28926,
+          "write": 0,
+          "cached": 502184,
+          "output": 10559
+        },
+        "usd": 0.16025,
+        "replies": 8,
+        "printed": {
+          "docs": 2021,
+          "program": 3466,
+          "tools": 2948
+        },
+        "reading": {
+          "docs": 0.00462,
+          "program": 0.00832,
+          "tools": 0.00587
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 15750,
+          "write": 0,
+          "cached": 465146,
+          "output": 4878
+        },
+        "usd": 0.0951,
+        "replies": 6,
+        "printed": {
+          "docs": 0,
+          "program": 1998,
+          "tools": 1863
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00356,
+          "tools": 0.0028
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "kumiki",
+    "model": "gemini-4-hydrogen",
+    "run": 3,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 63412,
+          "write": 0,
+          "cached": 383227,
+          "output": 8707
+        },
+        "usd": 0.18916,
+        "replies": 17,
+        "printed": {
+          "docs": 13220,
+          "program": 14844,
+          "tools": 4232
+        },
+        "reading": {
+          "docs": 0.04583,
+          "program": 0.05416,
+          "tools": 0.01472
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 44221,
+          "write": 0,
+          "cached": 692351,
+          "output": 9977
+        },
+        "usd": 0.19309,
+        "replies": 12,
+        "printed": {
+          "docs": 4914,
+          "program": 1762,
+          "tools": 14254
+        },
+        "reading": {
+          "docs": 0.01249,
+          "program": 0.00438,
+          "tools": 0.02991
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 17739,
+          "write": 0,
+          "cached": 491474,
+          "output": 4701
+        },
+        "usd": 0.09873,
+        "replies": 6,
+        "printed": {
+          "docs": 0,
+          "program": 1506,
+          "tools": 2486
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00262,
+          "tools": 0.0039
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "kumiki",
+    "model": "gpt-6.2-sol",
+    "run": 1,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 6244,
+          "write": 21463,
+          "cached": 101548,
+          "output": 1955
+        },
+        "usd": 0.09585,
+        "replies": 9,
+        "printed": {
+          "docs": 8096,
+          "program": 8161,
+          "tools": 3041
+        },
+        "reading": {
+          "docs": 0.03448,
+          "program": 0.03428,
+          "tools": 0.01229
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 4235,
+          "write": 15983,
+          "cached": 204352,
+          "output": 2191
+        },
+        "usd": 0.09077,
+        "replies": 7,
+        "printed": {
+          "docs": 7274,
+          "program": 4185,
+          "tools": 2196
+        },
+        "reading": {
+          "docs": 0.02503,
+          "program": 0.01406,
+          "tools": 0.00683
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 3025,
+          "write": 11380,
+          "cached": 211276,
+          "output": 1642
+        },
+        "usd": 0.07205,
+        "replies": 5,
+        "printed": {
+          "docs": 6416,
+          "program": 1644,
+          "tools": 1590
+        },
+        "reading": {
+          "docs": 0.01781,
+          "program": 0.00448,
+          "tools": 0.00408
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "kumiki",
+    "model": "gpt-6.2-sol",
+    "run": 2,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 5639,
+          "write": 22554,
+          "cached": 74101,
+          "output": 2695
+        },
+        "usd": 0.10202,
+        "replies": 8,
+        "printed": {
+          "docs": 9873,
+          "program": 6758,
+          "tools": 3031
+        },
+        "reading": {
+          "docs": 0.04216,
+          "program": 0.02886,
+          "tools": 0.01265
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 4840,
+          "write": 23779,
+          "cached": 277524,
+          "output": 3520
+        },
+        "usd": 0.13208,
+        "replies": 8,
+        "printed": {
+          "docs": 11756,
+          "program": 4768,
+          "tools": 3599
+        },
+        "reading": {
+          "docs": 0.04244,
+          "program": 0.01692,
+          "tools": 0.01177
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 3630,
+          "write": 11964,
+          "cached": 313456,
+          "output": 2390
+        },
+        "usd": 0.09242,
+        "replies": 6,
+        "printed": {
+          "docs": 6707,
+          "program": 1784,
+          "tools": 977
+        },
+        "reading": {
+          "docs": 0.01924,
+          "program": 0.00495,
+          "tools": 0.00259
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "kumiki",
+    "model": "gpt-6.2-sol",
+    "run": 3,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 4991,
+          "write": 20978,
+          "cached": 60381,
+          "output": 1806
+        },
+        "usd": 0.08653,
+        "replies": 7,
+        "printed": {
+          "docs": 8993,
+          "program": 7837,
+          "tools": 2258
+        },
+        "reading": {
+          "docs": 0.03708,
+          "program": 0.03223,
+          "tools": 0.00909
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 4840,
+          "write": 20019,
+          "cached": 247743,
+          "output": 3437
+        },
+        "usd": 0.11887,
+        "replies": 8,
+        "printed": {
+          "docs": 10701,
+          "program": 2959,
+          "tools": 2683
+        },
+        "reading": {
+          "docs": 0.03713,
+          "program": 0.01055,
+          "tools": 0.00851
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 3025,
+          "write": 11916,
+          "cached": 230344,
+          "output": 1794
+        },
+        "usd": 0.07681,
+        "replies": 5,
+        "printed": {
+          "docs": 7242,
+          "program": 1173,
+          "tools": 1607
+        },
+        "reading": {
+          "docs": 0.02011,
+          "program": 0.0032,
+          "tools": 0.00412
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "react",
+    "model": "claude-sonnet-5-6",
+    "run": 1,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 10,
+          "write": 12143,
+          "cached": 15320,
+          "output": 805
+        },
+        "usd": 0.03996,
+        "replies": 4,
+        "printed": {
+          "docs": 12,
+          "program": 6172,
+          "tools": 771
+        },
+        "reading": {
+          "docs": 0.00004,
+          "program": 0.01985,
+          "tools": 0.00251
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 8,
+          "write": 6812,
+          "cached": 40691,
+          "output": 2657
+        },
+        "usd": 0.04769,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 2476,
+          "tools": 192
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00718,
+          "tools": 0.00054
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 8,
+          "write": 1945,
+          "cached": 58121,
+          "output": 865
+        },
+        "usd": 0.01934,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 588,
+          "tools": 107
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00153,
+          "tools": 0.00027
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "react",
+    "model": "claude-sonnet-5-6",
+    "run": 2,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 10,
+          "write": 10640,
+          "cached": 15216,
+          "output": 783
+        },
+        "usd": 0.03597,
+        "replies": 4,
+        "printed": {
+          "docs": 12,
+          "program": 5388,
+          "tools": 930
+        },
+        "reading": {
+          "docs": 0.00004,
+          "program": 0.01735,
+          "tools": 0.00302
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 8,
+          "write": 6283,
+          "cached": 37605,
+          "output": 2546
+        },
+        "usd": 0.04494,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 2221,
+          "tools": 181
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00644,
+          "tools": 0.00051
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 8,
+          "write": 1965,
+          "cached": 53810,
+          "output": 886
+        },
+        "usd": 0.01917,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 588,
+          "tools": 107
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00153,
+          "tools": 0.00027
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "react",
+    "model": "claude-sonnet-5-6",
+    "run": 3,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 10,
+          "write": 11471,
+          "cached": 16037,
+          "output": 798
+        },
+        "usd": 0.03828,
+        "replies": 4,
+        "printed": {
+          "docs": 9,
+          "program": 6212,
+          "tools": 743
+        },
+        "reading": {
+          "docs": 0.00003,
+          "program": 0.01999,
+          "tools": 0.00242
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 8,
+          "write": 6747,
+          "cached": 40347,
+          "output": 2808
+        },
+        "usd": 0.049,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 2321,
+          "tools": 179
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00673,
+          "tools": 0.0005
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 8,
+          "write": 1798,
+          "cached": 57693,
+          "output": 739
+        },
+        "usd": 0.01767,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 588,
+          "tools": 96
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00153,
+          "tools": 0.00024
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "react",
+    "model": "gemini-4-hydrogen",
+    "run": 1,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 32750,
+          "write": 0,
+          "cached": 113089,
+          "output": 4054
+        },
+        "usd": 0.08801,
+        "replies": 12,
+        "printed": {
+          "docs": 5,
+          "program": 12312,
+          "tools": 1495
+        },
+        "reading": {
+          "docs": 0.00001,
+          "program": 0.03398,
+          "tools": 0.00409
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 18140,
+          "write": 0,
+          "cached": 120651,
+          "output": 8031
+        },
+        "usd": 0.09649,
+        "replies": 5,
+        "printed": {
+          "docs": 0,
+          "program": 2871,
+          "tools": 423
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00601,
+          "tools": 0.00082
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 13342,
+          "write": 0,
+          "cached": 162980,
+          "output": 3450
+        },
+        "usd": 0.05811,
+        "replies": 5,
+        "printed": {
+          "docs": 0,
+          "program": 1012,
+          "tools": 381
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00172,
+          "tools": 0.00059
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "react",
+    "model": "gemini-4-hydrogen",
+    "run": 2,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 36869,
+          "write": 0,
+          "cached": 138916,
+          "output": 5112
+        },
+        "usd": 0.10406,
+        "replies": 13,
+        "printed": {
+          "docs": 5,
+          "program": 12186,
+          "tools": 1582
+        },
+        "reading": {
+          "docs": 0.00001,
+          "program": 0.0379,
+          "tools": 0.0047
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 25749,
+          "write": 0,
+          "cached": 223083,
+          "output": 7479
+        },
+        "usd": 0.11145,
+        "replies": 8,
+        "printed": {
+          "docs": 0,
+          "program": 6220,
+          "tools": 591
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.0137,
+          "tools": 0.00118
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 12089,
+          "write": 0,
+          "cached": 184797,
+          "output": 3072
+        },
+        "usd": 0.05503,
+        "replies": 5,
+        "printed": {
+          "docs": 0,
+          "program": 683,
+          "tools": 465
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00116,
+          "tools": 0.00073
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "react",
+    "model": "gemini-4-hydrogen",
+    "run": 3,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 37139,
+          "write": 0,
+          "cached": 144008,
+          "output": 5410
+        },
+        "usd": 0.10708,
+        "replies": 14,
+        "printed": {
+          "docs": 5,
+          "program": 11024,
+          "tools": 1835
+        },
+        "reading": {
+          "docs": 0.00001,
+          "program": 0.03149,
+          "tools": 0.00494
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 16895,
+          "write": 0,
+          "cached": 116255,
+          "output": 9455
+        },
+        "usd": 0.10497,
+        "replies": 5,
+        "printed": {
+          "docs": 0,
+          "program": 753,
+          "tools": 247
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00149,
+          "tools": 0.00045
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 9760,
+          "write": 0,
+          "cached": 123711,
+          "output": 3361
+        },
+        "usd": 0.04913,
+        "replies": 4,
+        "printed": {
+          "docs": 0,
+          "program": 594,
+          "tools": 217
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00098,
+          "tools": 0.00033
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "react",
+    "model": "gpt-6.2-sol",
+    "run": 1,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 1505,
+          "write": 5751,
+          "cached": 14710,
+          "output": 672
+        },
+        "usd": 0.02558,
+        "replies": 6,
+        "printed": {
+          "docs": 16,
+          "program": 4351,
+          "tools": 536
+        },
+        "reading": {
+          "docs": 0.00006,
+          "program": 0.01567,
+          "tools": 0.00188
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 350,
+          "write": 7550,
+          "cached": 44811,
+          "output": 2143
+        },
+        "usd": 0.04549,
+        "replies": 5,
+        "printed": {
+          "docs": 12,
+          "program": 4872,
+          "tools": 410
+        },
+        "reading": {
+          "docs": 0.00004,
+          "program": 0.01501,
+          "tools": 0.00121
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 210,
+          "write": 2253,
+          "cached": 40880,
+          "output": 1172
+        },
+        "usd": 0.02186,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 743,
+          "tools": 270
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00193,
+          "tools": 0.00068
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "react",
+    "model": "gpt-6.2-sol",
+    "run": 2,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 1053,
+          "write": 5526,
+          "cached": 15638,
+          "output": 797
+        },
+        "usd": 0.02545,
+        "replies": 7,
+        "printed": {
+          "docs": 21,
+          "program": 3955,
+          "tools": 565
+        },
+        "reading": {
+          "docs": 0.00008,
+          "program": 0.0139,
+          "tools": 0.00196
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 280,
+          "write": 7170,
+          "cached": 32201,
+          "output": 2033
+        },
+        "usd": 0.04204,
+        "replies": 4,
+        "printed": {
+          "docs": 0,
+          "program": 4475,
+          "tools": 561
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.01336,
+          "tools": 0.00161
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 210,
+          "write": 2109,
+          "cached": 38929,
+          "output": 1175
+        },
+        "usd": 0.02134,
+        "replies": 3,
+        "printed": {
+          "docs": 3,
+          "program": 608,
+          "tools": 247
+        },
+        "reading": {
+          "docs": 0.00001,
+          "program": 0.00158,
+          "tools": 0.00062
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "react",
+    "model": "gpt-6.2-sol",
+    "run": 3,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 854,
+          "write": 5989,
+          "cached": 12157,
+          "output": 484
+        },
+        "usd": 0.02274,
+        "replies": 6,
+        "printed": {
+          "docs": 16,
+          "program": 4736,
+          "tools": 576
+        },
+        "reading": {
+          "docs": 0.00006,
+          "program": 0.01661,
+          "tools": 0.00203
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 350,
+          "write": 5895,
+          "cached": 41306,
+          "output": 2042
+        },
+        "usd": 0.03999,
+        "replies": 5,
+        "printed": {
+          "docs": 9,
+          "program": 3277,
+          "tools": 452
+        },
+        "reading": {
+          "docs": 0.00003,
+          "program": 0.01007,
+          "tools": 0.00132
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 210,
+          "write": 2134,
+          "cached": 36615,
+          "output": 1063
+        },
+        "usd": 0.02005,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 736,
+          "tools": 269
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00191,
+          "tools": 0.00067
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "react-tests",
+    "model": "claude-sonnet-5-6",
+    "run": 1,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 12,
+          "write": 16750,
+          "cached": 34748,
+          "output": 1965
+        },
+        "usd": 0.06502,
+        "replies": 5,
+        "printed": {
+          "docs": 17,
+          "program": 8398,
+          "tools": 1250
+        },
+        "reading": {
+          "docs": 0.00006,
+          "program": 0.02767,
+          "tools": 0.00411
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 8,
+          "write": 4105,
+          "cached": 54131,
+          "output": 2936
+        },
+        "usd": 0.04505,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 475,
+          "tools": 205
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00138,
+          "tools": 0.00057
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 8,
+          "write": 2908,
+          "cached": 66158,
+          "output": 1431
+        },
+        "usd": 0.02821,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 692,
+          "tools": 253
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.0018,
+          "tools": 0.00063
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "react-tests",
+    "model": "claude-sonnet-5-6",
+    "run": 2,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 14,
+          "write": 14393,
+          "cached": 45640,
+          "output": 2040
+        },
+        "usd": 0.06097,
+        "replies": 6,
+        "printed": {
+          "docs": 17,
+          "program": 6333,
+          "tools": 1854
+        },
+        "reading": {
+          "docs": 0.00006,
+          "program": 0.02163,
+          "tools": 0.0062
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 8,
+          "write": 6004,
+          "cached": 48270,
+          "output": 2998
+        },
+        "usd": 0.04983,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 1688,
+          "tools": 246
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.0049,
+          "tools": 0.00069
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 8,
+          "write": 3716,
+          "cached": 65081,
+          "output": 1758
+        },
+        "usd": 0.03339,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 1000,
+          "tools": 280
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.0026,
+          "tools": 0.0007
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "react-tests",
+    "model": "claude-sonnet-5-6",
+    "run": 3,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 10,
+          "write": 17703,
+          "cached": 20296,
+          "output": 1771
+        },
+        "usd": 0.06402,
+        "replies": 4,
+        "printed": {
+          "docs": 0,
+          "program": 9039,
+          "tools": 922
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.02814,
+          "tools": 0.00289
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 6,
+          "write": 3382,
+          "cached": 35608,
+          "output": 2889
+        },
+        "usd": 0.04092,
+        "replies": 2,
+        "printed": {
+          "docs": 0,
+          "program": 0,
+          "tools": 256
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0,
+          "tools": 0.00072
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 8,
+          "write": 2880,
+          "cached": 64647,
+          "output": 1414
+        },
+        "usd": 0.02782,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 692,
+          "tools": 245
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.0018,
+          "tools": 0.00061
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "react-tests",
+    "model": "gemini-4-hydrogen",
+    "run": 1,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 32248,
+          "write": 0,
+          "cached": 124344,
+          "output": 5556
+        },
+        "usd": 0.09937,
+        "replies": 13,
+        "printed": {
+          "docs": 5,
+          "program": 11720,
+          "tools": 1512
+        },
+        "reading": {
+          "docs": 0.00002,
+          "program": 0.03283,
+          "tools": 0.00412
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 17482,
+          "write": 0,
+          "cached": 128516,
+          "output": 9701
+        },
+        "usd": 0.10862,
+        "replies": 5,
+        "printed": {
+          "docs": 0,
+          "program": 2746,
+          "tools": 295
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00577,
+          "tools": 0.00055
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 12269,
+          "write": 0,
+          "cached": 171268,
+          "output": 2764
+        },
+        "usd": 0.05198,
+        "replies": 5,
+        "printed": {
+          "docs": 0,
+          "program": 594,
+          "tools": 297
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00102,
+          "tools": 0.00045
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "react-tests",
+    "model": "gemini-4-hydrogen",
+    "run": 2,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 35720,
+          "write": 0,
+          "cached": 137961,
+          "output": 5732
+        },
+        "usd": 0.10692,
+        "replies": 14,
+        "printed": {
+          "docs": 5,
+          "program": 11601,
+          "tools": 1808
+        },
+        "reading": {
+          "docs": 0.00002,
+          "program": 0.03325,
+          "tools": 0.00492
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 17909,
+          "write": 0,
+          "cached": 126786,
+          "output": 7784
+        },
+        "usd": 0.09475,
+        "replies": 5,
+        "printed": {
+          "docs": 0,
+          "program": 2979,
+          "tools": 371
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00626,
+          "tools": 0.00071
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 13038,
+          "write": 0,
+          "cached": 165835,
+          "output": 3159
+        },
+        "usd": 0.05569,
+        "replies": 5,
+        "printed": {
+          "docs": 0,
+          "program": 588,
+          "tools": 380
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00101,
+          "tools": 0.00057
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "react-tests",
+    "model": "gemini-4-hydrogen",
+    "run": 3,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 30124,
+          "write": 0,
+          "cached": 107980,
+          "output": 5244
+        },
+        "usd": 0.09261,
+        "replies": 11,
+        "printed": {
+          "docs": 5,
+          "program": 12658,
+          "tools": 1757
+        },
+        "reading": {
+          "docs": 0.00001,
+          "program": 0.03314,
+          "tools": 0.00445
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 14798,
+          "write": 0,
+          "cached": 97553,
+          "output": 8119
+        },
+        "usd": 0.09041,
+        "replies": 4,
+        "printed": {
+          "docs": 0,
+          "program": 0,
+          "tools": 313
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0,
+          "tools": 0.00059
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 12765,
+          "write": 0,
+          "cached": 153166,
+          "output": 3076
+        },
+        "usd": 0.0537,
+        "replies": 5,
+        "printed": {
+          "docs": 0,
+          "program": 598,
+          "tools": 359
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00103,
+          "tools": 0.00054
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "react-tests",
+    "model": "gpt-6.2-sol",
+    "run": 1,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 1621,
+          "write": 11545,
+          "cached": 37057,
+          "output": 1670
+        },
+        "usd": 0.05251,
+        "replies": 7,
+        "printed": {
+          "docs": 42,
+          "program": 8641,
+          "tools": 1011
+        },
+        "reading": {
+          "docs": 0.00015,
+          "program": 0.03083,
+          "tools": 0.00351
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 480,
+          "write": 5609,
+          "cached": 53532,
+          "output": 2117
+        },
+        "usd": 0.04151,
+        "replies": 4,
+        "printed": {
+          "docs": 0,
+          "program": 3082,
+          "tools": 302
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00921,
+          "tools": 0.00086
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 360,
+          "write": 3064,
+          "cached": 53557,
+          "output": 881
+        },
+        "usd": 0.02255,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 1811,
+          "tools": 305
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00471,
+          "tools": 0.00077
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "react-tests",
+    "model": "gpt-6.2-sol",
+    "run": 2,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 1736,
+          "write": 12762,
+          "cached": 32183,
+          "output": 1869
+        },
+        "usd": 0.05729,
+        "replies": 6,
+        "printed": {
+          "docs": 5,
+          "program": 7339,
+          "tools": 3377
+        },
+        "reading": {
+          "docs": 0.00002,
+          "program": 0.02558,
+          "tools": 0.01175
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 480,
+          "write": 6855,
+          "cached": 59554,
+          "output": 2816
+        },
+        "usd": 0.05221,
+        "replies": 4,
+        "printed": {
+          "docs": 0,
+          "program": 3624,
+          "tools": 310
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.01083,
+          "tools": 0.00088
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 360,
+          "write": 2962,
+          "cached": 60694,
+          "output": 1041
+        },
+        "usd": 0.0246,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 1584,
+          "tools": 264
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00412,
+          "tools": 0.00066
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "project-board",
+    "setup": "react-tests",
+    "model": "gpt-6.2-sol",
+    "run": 3,
+    "requests": [
+      {
+        "name": "1-blocked",
+        "usage": {
+          "input": 1985,
+          "write": 11056,
+          "cached": 32085,
+          "output": 1390
+        },
+        "usd": 0.04872,
+        "replies": 7,
+        "printed": {
+          "docs": 41,
+          "program": 8535,
+          "tools": 905
+        },
+        "reading": {
+          "docs": 0.00015,
+          "program": 0.03001,
+          "tools": 0.00319
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 26,
+        "total": 26,
+        "failed": []
+      },
+      {
+        "name": "2-undo-delete",
+        "usage": {
+          "input": 480,
+          "write": 6941,
+          "cached": 53618,
+          "output": 2315
+        },
+        "usd": 0.04682,
+        "replies": 4,
+        "printed": {
+          "docs": 3,
+          "program": 4230,
+          "tools": 289
+        },
+        "reading": {
+          "docs": 0.00001,
+          "program": 0.01263,
+          "tools": 0.00082
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 28,
+        "total": 28,
+        "failed": []
+      },
+      {
+        "name": "3-hide-archived",
+        "usage": {
+          "input": 360,
+          "write": 3191,
+          "cached": 56143,
+          "output": 931
+        },
+        "usd": 0.02362,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 1908,
+          "tools": 282
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00496,
+          "tools": 0.00071
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 30,
+        "total": 30,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "kumiki",
+    "model": "claude-sonnet-5-6",
+    "run": 1,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 12,
+          "write": 31353,
+          "cached": 67441,
+          "output": 2000
+        },
+        "usd": 0.10515,
+        "replies": 5,
+        "printed": {
+          "docs": 17240,
+          "program": 1780,
+          "tools": 1846
+        },
+        "reading": {
+          "docs": 0.06517,
+          "program": 0.00694,
+          "tools": 0.00714
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 12,
+          "write": 7135,
+          "cached": 180584,
+          "output": 1642
+        },
+        "usd": 0.05234,
+        "replies": 5,
+        "printed": {
+          "docs": 3198,
+          "program": 6,
+          "tools": 513
+        },
+        "reading": {
+          "docs": 0.01087,
+          "program": 0.00002,
+          "tools": 0.00164
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 8,
+          "write": 2628,
+          "cached": 122019,
+          "output": 1828
+        },
+        "usd": 0.03707,
+        "replies": 3,
+        "printed": {
+          "docs": 3,
+          "program": 0,
+          "tools": 380
+        },
+        "reading": {
+          "docs": 0.00001,
+          "program": 0,
+          "tools": 0.0011
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 8,
+          "write": 6284,
+          "cached": 132362,
+          "output": 1344
+        },
+        "usd": 0.0424,
+        "replies": 3,
+        "printed": {
+          "docs": 3092,
+          "program": 232,
+          "tools": 85
+        },
+        "reading": {
+          "docs": 0.00804,
+          "program": 0.00058,
+          "tools": 0.00021
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "kumiki",
+    "model": "claude-sonnet-5-6",
+    "run": 2,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 18,
+          "write": 41304,
+          "cached": 177193,
+          "output": 3557
+        },
+        "usd": 0.15659,
+        "replies": 8,
+        "printed": {
+          "docs": 19539,
+          "program": 1792,
+          "tools": 4362
+        },
+        "reading": {
+          "docs": 0.07521,
+          "program": 0.00716,
+          "tools": 0.01621
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 8,
+          "write": 5597,
+          "cached": 128643,
+          "output": 1111
+        },
+        "usd": 0.03798,
+        "replies": 3,
+        "printed": {
+          "docs": 2789,
+          "program": 140,
+          "tools": 254
+        },
+        "reading": {
+          "docs": 0.00892,
+          "program": 0.00045,
+          "tools": 0.00079
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 8,
+          "write": 2986,
+          "cached": 143663,
+          "output": 2221
+        },
+        "usd": 0.04406,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 0,
+          "tools": 330
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0,
+          "tools": 0.00096
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 8,
+          "write": 5336,
+          "cached": 153324,
+          "output": 1927
+        },
+        "usd": 0.04796,
+        "replies": 3,
+        "printed": {
+          "docs": 2127,
+          "program": 48,
+          "tools": 184
+        },
+        "reading": {
+          "docs": 0.00553,
+          "program": 0.00012,
+          "tools": 0.00046
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "kumiki",
+    "model": "claude-sonnet-5-6",
+    "run": 3,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 12,
+          "write": 33070,
+          "cached": 69670,
+          "output": 2224
+        },
+        "usd": 0.11191,
+        "replies": 5,
+        "printed": {
+          "docs": 18587,
+          "program": 1787,
+          "tools": 814
+        },
+        "reading": {
+          "docs": 0.06512,
+          "program": 0.00643,
+          "tools": 0.00279
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 8,
+          "write": 4375,
+          "cached": 102825,
+          "output": 871
+        },
+        "usd": 0.02995,
+        "replies": 3,
+        "printed": {
+          "docs": 2260,
+          "program": 6,
+          "tools": 137
+        },
+        "reading": {
+          "docs": 0.00701,
+          "program": 0.00002,
+          "tools": 0.00041
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 6,
+          "write": 2505,
+          "cached": 75066,
+          "output": 1817
+        },
+        "usd": 0.03195,
+        "replies": 2,
+        "printed": {
+          "docs": 0,
+          "program": 0,
+          "tools": 290
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0,
+          "tools": 0.00081
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 8,
+          "write": 6065,
+          "cached": 124806,
+          "output": 1523
+        },
+        "usd": 0.04289,
+        "replies": 3,
+        "printed": {
+          "docs": 3025,
+          "program": 41,
+          "tools": 56
+        },
+        "reading": {
+          "docs": 0.00787,
+          "program": 0.00011,
+          "tools": 0.00014
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "kumiki-cli",
+    "model": "claude-sonnet-5-6",
+    "run": 1,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 18,
+          "write": 33471,
+          "cached": 128756,
+          "output": 3416
+        },
+        "usd": 0.13075,
+        "replies": 8,
+        "printed": {
+          "docs": 18231,
+          "program": 624,
+          "tools": 1605
+        },
+        "reading": {
+          "docs": 0.07245,
+          "program": 0.00257,
+          "tools": 0.00649
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 8,
+          "write": 4403,
+          "cached": 103800,
+          "output": 1018
+        },
+        "usd": 0.03158,
+        "replies": 3,
+        "printed": {
+          "docs": 1506,
+          "program": 327,
+          "tools": 326
+        },
+        "reading": {
+          "docs": 0.00512,
+          "program": 0.00111,
+          "tools": 0.00108
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 8,
+          "write": 4154,
+          "cached": 115081,
+          "output": 2226
+        },
+        "usd": 0.04417,
+        "replies": 3,
+        "printed": {
+          "docs": 12,
+          "program": 399,
+          "tools": 668
+        },
+        "reading": {
+          "docs": 0.00004,
+          "program": 0.00124,
+          "tools": 0.00202
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 12,
+          "write": 5380,
+          "cached": 219843,
+          "output": 1958
+        },
+        "usd": 0.05504,
+        "replies": 5,
+        "printed": {
+          "docs": 1077,
+          "program": 725,
+          "tools": 422
+        },
+        "reading": {
+          "docs": 0.00297,
+          "program": 0.00195,
+          "tools": 0.00108
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "kumiki-cli",
+    "model": "claude-sonnet-5-6",
+    "run": 2,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 18,
+          "write": 20374,
+          "cached": 90287,
+          "output": 3137
+        },
+        "usd": 0.09137,
+        "replies": 8,
+        "printed": {
+          "docs": 9725,
+          "program": 704,
+          "tools": 1879
+        },
+        "reading": {
+          "docs": 0.04101,
+          "program": 0.00304,
+          "tools": 0.00779
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 12,
+          "write": 4416,
+          "cached": 118805,
+          "output": 1278
+        },
+        "usd": 0.03572,
+        "replies": 5,
+        "printed": {
+          "docs": 1071,
+          "program": 254,
+          "tools": 615
+        },
+        "reading": {
+          "docs": 0.00385,
+          "program": 0.00091,
+          "tools": 0.0021
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 8,
+          "write": 4402,
+          "cached": 80212,
+          "output": 2346
+        },
+        "usd": 0.0425,
+        "replies": 3,
+        "printed": {
+          "docs": 12,
+          "program": 604,
+          "tools": 610
+        },
+        "reading": {
+          "docs": 0.00004,
+          "program": 0.00187,
+          "tools": 0.00183
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 12,
+          "write": 5098,
+          "cached": 161790,
+          "output": 2052
+        },
+        "usd": 0.04947,
+        "replies": 5,
+        "printed": {
+          "docs": 1056,
+          "program": 595,
+          "tools": 334
+        },
+        "reading": {
+          "docs": 0.00291,
+          "program": 0.00159,
+          "tools": 0.00085
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "kumiki-cli",
+    "model": "claude-sonnet-5-6",
+    "run": 3,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 18,
+          "write": 17662,
+          "cached": 100402,
+          "output": 2975
+        },
+        "usd": 0.08398,
+        "replies": 8,
+        "printed": {
+          "docs": 12417,
+          "program": 767,
+          "tools": 1280
+        },
+        "reading": {
+          "docs": 0.04798,
+          "program": 0.00307,
+          "tools": 0.00497
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 8,
+          "write": 5844,
+          "cached": 79110,
+          "output": 1034
+        },
+        "usd": 0.03288,
+        "replies": 3,
+        "printed": {
+          "docs": 2843,
+          "program": 181,
+          "tools": 333
+        },
+        "reading": {
+          "docs": 0.00938,
+          "program": 0.0006,
+          "tools": 0.00108
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 8,
+          "write": 4895,
+          "cached": 93683,
+          "output": 2671
+        },
+        "usd": 0.04833,
+        "replies": 3,
+        "printed": {
+          "docs": 12,
+          "program": 656,
+          "tools": 658
+        },
+        "reading": {
+          "docs": 0.00004,
+          "program": 0.00197,
+          "tools": 0.00192
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 10,
+          "write": 8155,
+          "cached": 154930,
+          "output": 1961
+        },
+        "usd": 0.05551,
+        "replies": 4,
+        "printed": {
+          "docs": 3095,
+          "program": 734,
+          "tools": 446
+        },
+        "reading": {
+          "docs": 0.00836,
+          "program": 0.00193,
+          "tools": 0.00114
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "kumiki-cli",
+    "model": "gemini-4-hydrogen",
+    "run": 1,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 85752,
+          "write": 0,
+          "cached": 578082,
+          "output": 12154
+        },
+        "usd": 0.26314,
+        "replies": 26,
+        "printed": {
+          "docs": 30961,
+          "program": 1378,
+          "tools": 3145
+        },
+        "reading": {
+          "docs": 0.13347,
+          "program": 0.00642,
+          "tools": 0.01335
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 24177,
+          "write": 0,
+          "cached": 336836,
+          "output": 3222
+        },
+        "usd": 0.08569,
+        "replies": 6,
+        "printed": {
+          "docs": 8214,
+          "program": 199,
+          "tools": 1014
+        },
+        "reading": {
+          "docs": 0.02587,
+          "program": 0.00064,
+          "tools": 0.00304
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 28950,
+          "write": 0,
+          "cached": 584558,
+          "output": 8765
+        },
+        "usd": 0.153,
+        "replies": 8,
+        "printed": {
+          "docs": 6455,
+          "program": 470,
+          "tools": 1937
+        },
+        "reading": {
+          "docs": 0.01743,
+          "program": 0.0013,
+          "tools": 0.00477
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 31516,
+          "write": 0,
+          "cached": 984701,
+          "output": 4670
+        },
+        "usd": 0.15615,
+        "replies": 11,
+        "printed": {
+          "docs": 6918,
+          "program": 619,
+          "tools": 1795
+        },
+        "reading": {
+          "docs": 0.01366,
+          "program": 0.00123,
+          "tools": 0.00281
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "kumiki-cli",
+    "model": "gemini-4-hydrogen",
+    "run": 2,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 84321,
+          "write": 0,
+          "cached": 627596,
+          "output": 12364
+        },
+        "usd": 0.26628,
+        "replies": 30,
+        "printed": {
+          "docs": 22430,
+          "program": 1364,
+          "tools": 2831
+        },
+        "reading": {
+          "docs": 0.10564,
+          "program": 0.00651,
+          "tools": 0.01288
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 25206,
+          "write": 0,
+          "cached": 377429,
+          "output": 3173
+        },
+        "usd": 0.08991,
+        "replies": 8,
+        "printed": {
+          "docs": 8584,
+          "program": 388,
+          "tools": 397
+        },
+        "reading": {
+          "docs": 0.02663,
+          "program": 0.00118,
+          "tools": 0.00114
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 22375,
+          "write": 0,
+          "cached": 424832,
+          "output": 7428
+        },
+        "usd": 0.12113,
+        "replies": 7,
+        "printed": {
+          "docs": 4265,
+          "program": 501,
+          "tools": 1277
+        },
+        "reading": {
+          "docs": 0.01088,
+          "program": 0.00132,
+          "tools": 0.00302
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 29129,
+          "write": 0,
+          "cached": 767247,
+          "output": 6198
+        },
+        "usd": 0.14772,
+        "replies": 10,
+        "printed": {
+          "docs": 8024,
+          "program": 408,
+          "tools": 798
+        },
+        "reading": {
+          "docs": 0.01608,
+          "program": 0.00075,
+          "tools": 0.00125
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "kumiki-cli",
+    "model": "gemini-4-hydrogen",
+    "run": 3,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 82753,
+          "write": 0,
+          "cached": 680941,
+          "output": 10998
+        },
+        "usd": 0.25769,
+        "replies": 25,
+        "printed": {
+          "docs": 38492,
+          "program": 1133,
+          "tools": 2891
+        },
+        "reading": {
+          "docs": 0.16514,
+          "program": 0.00537,
+          "tools": 0.01257
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 26208,
+          "write": 0,
+          "cached": 457466,
+          "output": 3096
+        },
+        "usd": 0.09684,
+        "replies": 7,
+        "printed": {
+          "docs": 9714,
+          "program": 232,
+          "tools": 763
+        },
+        "reading": {
+          "docs": 0.0305,
+          "program": 0.00074,
+          "tools": 0.00224
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 29431,
+          "write": 0,
+          "cached": 713506,
+          "output": 8432
+        },
+        "usd": 0.1609,
+        "replies": 9,
+        "printed": {
+          "docs": 3449,
+          "program": 367,
+          "tools": 1929
+        },
+        "reading": {
+          "docs": 0.0088,
+          "program": 0.00099,
+          "tools": 0.0045
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 116212,
+          "write": 0,
+          "cached": 743028,
+          "output": 3511
+        },
+        "usd": 0.25638,
+        "replies": 9,
+        "printed": {
+          "docs": 3232,
+          "program": 628,
+          "tools": 1442
+        },
+        "reading": {
+          "docs": 0.00637,
+          "program": 0.00116,
+          "tools": 0.00225
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "kumiki-cli",
+    "model": "gpt-6.2-sol",
+    "run": 1,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 8003,
+          "write": 22060,
+          "cached": 140464,
+          "output": 1804
+        },
+        "usd": 0.10324,
+        "replies": 11,
+        "printed": {
+          "docs": 16012,
+          "program": 759,
+          "tools": 3273
+        },
+        "reading": {
+          "docs": 0.08147,
+          "program": 0.00384,
+          "tools": 0.01617
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 3966,
+          "write": 11514,
+          "cached": 168715,
+          "output": 935
+        },
+        "usd": 0.06294,
+        "replies": 6,
+        "printed": {
+          "docs": 8099,
+          "program": 497,
+          "tools": 1884
+        },
+        "reading": {
+          "docs": 0.03356,
+          "program": 0.00206,
+          "tools": 0.00764
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 3966,
+          "write": 12295,
+          "cached": 236650,
+          "output": 2449
+        },
+        "usd": 0.08682,
+        "replies": 6,
+        "printed": {
+          "docs": 6561,
+          "program": 882,
+          "tools": 2266
+        },
+        "reading": {
+          "docs": 0.02344,
+          "program": 0.0031,
+          "tools": 0.00779
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 4627,
+          "write": 12630,
+          "cached": 368978,
+          "output": 1587
+        },
+        "usd": 0.0936,
+        "replies": 7,
+        "printed": {
+          "docs": 7975,
+          "program": 895,
+          "tools": 1983
+        },
+        "reading": {
+          "docs": 0.02358,
+          "program": 0.00254,
+          "tools": 0.00543
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "kumiki-cli",
+    "model": "gpt-6.2-sol",
+    "run": 2,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 8046,
+          "write": 16330,
+          "cached": 98627,
+          "output": 1676
+        },
+        "usd": 0.08354,
+        "replies": 11,
+        "printed": {
+          "docs": 10646,
+          "program": 732,
+          "tools": 3092
+        },
+        "reading": {
+          "docs": 0.05711,
+          "program": 0.00393,
+          "tools": 0.0162
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 3966,
+          "write": 7725,
+          "cached": 118559,
+          "output": 829
+        },
+        "usd": 0.04739,
+        "replies": 6,
+        "printed": {
+          "docs": 4737,
+          "program": 402,
+          "tools": 1620
+        },
+        "reading": {
+          "docs": 0.02073,
+          "program": 0.00177,
+          "tools": 0.0071
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 4627,
+          "write": 13120,
+          "cached": 209101,
+          "output": 2520
+        },
+        "usd": 0.08816,
+        "replies": 7,
+        "printed": {
+          "docs": 7202,
+          "program": 845,
+          "tools": 2416
+        },
+        "reading": {
+          "docs": 0.02713,
+          "program": 0.00322,
+          "tools": 0.00896
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 5949,
+          "write": 14295,
+          "cached": 408539,
+          "output": 2079
+        },
+        "usd": 0.10928,
+        "replies": 9,
+        "printed": {
+          "docs": 9494,
+          "program": 663,
+          "tools": 1846
+        },
+        "reading": {
+          "docs": 0.02915,
+          "program": 0.00211,
+          "tools": 0.00542
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "kumiki-cli",
+    "model": "gpt-6.2-sol",
+    "run": 3,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 7342,
+          "write": 25059,
+          "cached": 131564,
+          "output": 1443
+        },
+        "usd": 0.10492,
+        "replies": 10,
+        "printed": {
+          "docs": 19666,
+          "program": 698,
+          "tools": 3053
+        },
+        "reading": {
+          "docs": 0.09539,
+          "program": 0.00343,
+          "tools": 0.01448
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 3305,
+          "write": 9284,
+          "cached": 144793,
+          "output": 897
+        },
+        "usd": 0.05327,
+        "replies": 5,
+        "printed": {
+          "docs": 5977,
+          "program": 506,
+          "tools": 1812
+        },
+        "reading": {
+          "docs": 0.02409,
+          "program": 0.00204,
+          "tools": 0.00723
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 3966,
+          "write": 13594,
+          "cached": 243873,
+          "output": 2360
+        },
+        "usd": 0.0899,
+        "replies": 6,
+        "printed": {
+          "docs": 7939,
+          "program": 983,
+          "tools": 2189
+        },
+        "reading": {
+          "docs": 0.02808,
+          "program": 0.00346,
+          "tools": 0.00755
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 4627,
+          "write": 12748,
+          "cached": 384240,
+          "output": 1881
+        },
+        "usd": 0.09836,
+        "replies": 7,
+        "printed": {
+          "docs": 8512,
+          "program": 620,
+          "tools": 1543
+        },
+        "reading": {
+          "docs": 0.02496,
+          "program": 0.00185,
+          "tools": 0.00426
+        },
+        "edits": {
+          "cli": 2,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "kumiki",
+    "model": "gemini-4-hydrogen",
+    "run": 1,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 67368,
+          "write": 0,
+          "cached": 452951,
+          "output": 9295
+        },
+        "usd": 0.20474,
+        "replies": 22,
+        "printed": {
+          "docs": 25696,
+          "program": 1788,
+          "tools": 1930
+        },
+        "reading": {
+          "docs": 0.09784,
+          "program": 0.00776,
+          "tools": 0.00693
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 25975,
+          "write": 0,
+          "cached": 348221,
+          "output": 2816
+        },
+        "usd": 0.0862,
+        "replies": 7,
+        "printed": {
+          "docs": 10506,
+          "program": 24,
+          "tools": 631
+        },
+        "reading": {
+          "docs": 0.02861,
+          "program": 0.00007,
+          "tools": 0.00154
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 13560,
+          "write": 0,
+          "cached": 304658,
+          "output": 7200
+        },
+        "usd": 0.09719,
+        "replies": 5,
+        "printed": {
+          "docs": 1091,
+          "program": 1594,
+          "tools": 558
+        },
+        "reading": {
+          "docs": 0.00237,
+          "program": 0.00359,
+          "tools": 0.00114
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 22209,
+          "write": 0,
+          "cached": 517701,
+          "output": 3874
+        },
+        "usd": 0.1012,
+        "replies": 7,
+        "printed": {
+          "docs": 7385,
+          "program": 353,
+          "tools": 555
+        },
+        "reading": {
+          "docs": 0.01317,
+          "program": 0.00063,
+          "tools": 0.00083
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "kumiki",
+    "model": "gemini-4-hydrogen",
+    "run": 2,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 80673,
+          "write": 0,
+          "cached": 605665,
+          "output": 12170
+        },
+        "usd": 0.25771,
+        "replies": 22,
+        "printed": {
+          "docs": 30467,
+          "program": 1808,
+          "tools": 11099
+        },
+        "reading": {
+          "docs": 0.11872,
+          "program": 0.00784,
+          "tools": 0.0354
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 12447,
+          "write": 0,
+          "cached": 312935,
+          "output": 4427
+        },
+        "usd": 0.07534,
+        "replies": 5,
+        "printed": {
+          "docs": 2671,
+          "program": 237,
+          "tools": 468
+        },
+        "reading": {
+          "docs": 0.00741,
+          "program": 0.00062,
+          "tools": 0.0012
+        },
+        "edits": {
+          "cli": 1,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 21683,
+          "write": 0,
+          "cached": 525793,
+          "output": 8275
+        },
+        "usd": 0.13402,
+        "replies": 7,
+        "printed": {
+          "docs": 3866,
+          "program": 1626,
+          "tools": 822
+        },
+        "reading": {
+          "docs": 0.00899,
+          "program": 0.0039,
+          "tools": 0.00173
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 22421,
+          "write": 0,
+          "cached": 623536,
+          "output": 6875
+        },
+        "usd": 0.13196,
+        "replies": 7,
+        "printed": {
+          "docs": 4819,
+          "program": 75,
+          "tools": 1325
+        },
+        "reading": {
+          "docs": 0.009,
+          "program": 0.00014,
+          "tools": 0.00205
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "kumiki",
+    "model": "gemini-4-hydrogen",
+    "run": 3,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 67887,
+          "write": 0,
+          "cached": 463037,
+          "output": 13574
+        },
+        "usd": 0.23836,
+        "replies": 19,
+        "printed": {
+          "docs": 29188,
+          "program": 1993,
+          "tools": 6085
+        },
+        "reading": {
+          "docs": 0.10148,
+          "program": 0.00771,
+          "tools": 0.02006
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 29543,
+          "write": 0,
+          "cached": 451791,
+          "output": 3432
+        },
+        "usd": 0.10394,
+        "replies": 7,
+        "printed": {
+          "docs": 11952,
+          "program": 1151,
+          "tools": 1055
+        },
+        "reading": {
+          "docs": 0.03073,
+          "program": 0.00302,
+          "tools": 0.00242
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 12495,
+          "write": 0,
+          "cached": 305324,
+          "output": 7637
+        },
+        "usd": 0.09892,
+        "replies": 4,
+        "printed": {
+          "docs": 0,
+          "program": 1638,
+          "tools": 740
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00344,
+          "tools": 0.00145
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 19414,
+          "write": 0,
+          "cached": 529687,
+          "output": 3833
+        },
+        "usd": 0.0976,
+        "replies": 6,
+        "printed": {
+          "docs": 4248,
+          "program": 89,
+          "tools": 3945
+        },
+        "reading": {
+          "docs": 0.00743,
+          "program": 0.00016,
+          "tools": 0.00616
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "kumiki",
+    "model": "gpt-6.2-sol",
+    "run": 1,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 7430,
+          "write": 24879,
+          "cached": 151025,
+          "output": 1494
+        },
+        "usd": 0.1071,
+        "replies": 11,
+        "printed": {
+          "docs": 16536,
+          "program": 1823,
+          "tools": 4853
+        },
+        "reading": {
+          "docs": 0.07558,
+          "program": 0.00855,
+          "tools": 0.02083
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 2420,
+          "write": 11109,
+          "cached": 114473,
+          "output": 693
+        },
+        "usd": 0.05099,
+        "replies": 4,
+        "printed": {
+          "docs": 8445,
+          "program": 642,
+          "tools": 1210
+        },
+        "reading": {
+          "docs": 0.03072,
+          "program": 0.00238,
+          "tools": 0.00438
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 3025,
+          "write": 11091,
+          "cached": 207041,
+          "output": 1643
+        },
+        "usd": 0.07091,
+        "replies": 5,
+        "printed": {
+          "docs": 6035,
+          "program": 1811,
+          "tools": 1483
+        },
+        "reading": {
+          "docs": 0.01985,
+          "program": 0.00598,
+          "tools": 0.00471
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 3025,
+          "write": 12721,
+          "cached": 262627,
+          "output": 1275
+        },
+        "usd": 0.07687,
+        "replies": 5,
+        "printed": {
+          "docs": 7279,
+          "program": 1446,
+          "tools": 2580
+        },
+        "reading": {
+          "docs": 0.02012,
+          "program": 0.004,
+          "tools": 0.00673
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "kumiki",
+    "model": "gpt-6.2-sol",
+    "run": 2,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 5010,
+          "write": 20618,
+          "cached": 64007,
+          "output": 1226
+        },
+        "usd": 0.08023,
+        "replies": 7,
+        "printed": {
+          "docs": 15877,
+          "program": 1776,
+          "tools": 1597
+        },
+        "reading": {
+          "docs": 0.06525,
+          "program": 0.00746,
+          "tools": 0.00668
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 1815,
+          "write": 8560,
+          "cached": 68713,
+          "output": 557
+        },
+        "usd": 0.03747,
+        "replies": 3,
+        "printed": {
+          "docs": 6288,
+          "program": 772,
+          "tools": 842
+        },
+        "reading": {
+          "docs": 0.02259,
+          "program": 0.00273,
+          "tools": 0.00299
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 3630,
+          "write": 13314,
+          "cached": 215298,
+          "output": 1929
+        },
+        "usd": 0.08136,
+        "replies": 6,
+        "printed": {
+          "docs": 7371,
+          "program": 2401,
+          "tools": 1486
+        },
+        "reading": {
+          "docs": 0.02397,
+          "program": 0.00789,
+          "tools": 0.00455
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 2420,
+          "write": 7718,
+          "cached": 181973,
+          "output": 1003
+        },
+        "usd": 0.05236,
+        "replies": 4,
+        "printed": {
+          "docs": 4640,
+          "program": 817,
+          "tools": 1097
+        },
+        "reading": {
+          "docs": 0.01247,
+          "program": 0.0022,
+          "tools": 0.00284
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "kumiki",
+    "model": "gpt-6.2-sol",
+    "run": 3,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 4967,
+          "write": 19770,
+          "cached": 64109,
+          "output": 1032
+        },
+        "usd": 0.07609,
+        "replies": 7,
+        "printed": {
+          "docs": 14641,
+          "program": 1856,
+          "tools": 2078
+        },
+        "reading": {
+          "docs": 0.06198,
+          "program": 0.00795,
+          "tools": 0.00873
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 2420,
+          "write": 3181,
+          "cached": 84017,
+          "output": 649
+        },
+        "usd": 0.02768,
+        "replies": 4,
+        "printed": {
+          "docs": 1357,
+          "program": 54,
+          "tools": 1035
+        },
+        "reading": {
+          "docs": 0.00502,
+          "program": 0.0002,
+          "tools": 0.00374
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 3630,
+          "write": 15103,
+          "cached": 185038,
+          "output": 1717
+        },
+        "usd": 0.08069,
+        "replies": 6,
+        "printed": {
+          "docs": 9343,
+          "program": 1755,
+          "tools": 2154
+        },
+        "reading": {
+          "docs": 0.03024,
+          "program": 0.00579,
+          "tools": 0.00679
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 2420,
+          "write": 10585,
+          "cached": 169110,
+          "output": 1051
+        },
+        "usd": 0.05872,
+        "replies": 4,
+        "printed": {
+          "docs": 6302,
+          "program": 1822,
+          "tools": 1262
+        },
+        "reading": {
+          "docs": 0.01692,
+          "program": 0.00492,
+          "tools": 0.00325
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "react",
+    "model": "claude-sonnet-5-6",
+    "run": 1,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 8,
+          "write": 6199,
+          "cached": 5410,
+          "output": 1302
+        },
+        "usd": 0.02907,
+        "replies": 3,
+        "printed": {
+          "docs": 9,
+          "program": 2310,
+          "tools": 514
+        },
+        "reading": {
+          "docs": 0.00003,
+          "program": 0.00739,
+          "tools": 0.00163
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 6,
+          "write": 592,
+          "cached": 12529,
+          "output": 245
+        },
+        "usd": 0.00519,
+        "replies": 2,
+        "printed": {
+          "docs": 0,
+          "program": 13,
+          "tools": 173
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00004,
+          "tools": 0.0005
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 6,
+          "write": 1954,
+          "cached": 13741,
+          "output": 1596
+        },
+        "usd": 0.02223,
+        "replies": 2,
+        "printed": {
+          "docs": 0,
+          "program": 0,
+          "tools": 191
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0,
+          "tools": 0.00052
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 6,
+          "write": 2322,
+          "cached": 17731,
+          "output": 1872
+        },
+        "usd": 0.02631,
+        "replies": 2,
+        "printed": {
+          "docs": 0,
+          "program": 0,
+          "tools": 182
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0,
+          "tools": 0.00046
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "react",
+    "model": "claude-sonnet-5-6",
+    "run": 2,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 8,
+          "write": 5543,
+          "cached": 5921,
+          "output": 1263
+        },
+        "usd": 0.0271,
+        "replies": 3,
+        "printed": {
+          "docs": 12,
+          "program": 2307,
+          "tools": 487
+        },
+        "reading": {
+          "docs": 0.00004,
+          "program": 0.00761,
+          "tools": 0.00159
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 6,
+          "write": 536,
+          "cached": 12386,
+          "output": 179
+        },
+        "usd": 0.00438,
+        "replies": 2,
+        "printed": {
+          "docs": 0,
+          "program": 13,
+          "tools": 172
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00004,
+          "tools": 0.00052
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 6,
+          "write": 1837,
+          "cached": 13477,
+          "output": 1502
+        },
+        "usd": 0.02097,
+        "replies": 2,
+        "printed": {
+          "docs": 0,
+          "program": 0,
+          "tools": 184
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0,
+          "tools": 0.00052
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 8,
+          "write": 2456,
+          "cached": 27714,
+          "output": 1993
+        },
+        "usd": 0.02886,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 0,
+          "tools": 191
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0,
+          "tools": 0.00049
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "react",
+    "model": "claude-sonnet-5-6",
+    "run": 3,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 12,
+          "write": 6698,
+          "cached": 14887,
+          "output": 1723
+        },
+        "usd": 0.03549,
+        "replies": 5,
+        "printed": {
+          "docs": 14,
+          "program": 2310,
+          "tools": 936
+        },
+        "reading": {
+          "docs": 0.00005,
+          "program": 0.00762,
+          "tools": 0.00308
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 6,
+          "write": 599,
+          "cached": 14715,
+          "output": 231
+        },
+        "usd": 0.00529,
+        "replies": 2,
+        "printed": {
+          "docs": 0,
+          "program": 13,
+          "tools": 173
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00004,
+          "tools": 0.0005
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 6,
+          "write": 1949,
+          "cached": 15920,
+          "output": 1608
+        },
+        "usd": 0.02256,
+        "replies": 2,
+        "printed": {
+          "docs": 0,
+          "program": 0,
+          "tools": 183
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0,
+          "tools": 0.00049
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 6,
+          "write": 2463,
+          "cached": 19903,
+          "output": 2037
+        },
+        "usd": 0.02853,
+        "replies": 2,
+        "printed": {
+          "docs": 0,
+          "program": 0,
+          "tools": 183
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0,
+          "tools": 0.00046
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "react",
+    "model": "gemini-4-hydrogen",
+    "run": 1,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 18578,
+          "write": 0,
+          "cached": 23818,
+          "output": 5273
+        },
+        "usd": 0.0692,
+        "replies": 7,
+        "printed": {
+          "docs": 5,
+          "program": 4735,
+          "tools": 1181
+        },
+        "reading": {
+          "docs": 0.00001,
+          "program": 0.01242,
+          "tools": 0.00308
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 9018,
+          "write": 0,
+          "cached": 44092,
+          "output": 1605
+        },
+        "usd": 0.02887,
+        "replies": 4,
+        "printed": {
+          "docs": 0,
+          "program": 67,
+          "tools": 292
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00015,
+          "tools": 0.00062
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 10188,
+          "write": 0,
+          "cached": 47787,
+          "output": 4630
+        },
+        "usd": 0.05359,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 2548,
+          "tools": 314
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00497,
+          "tools": 0.00059
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 15649,
+          "write": 0,
+          "cached": 135407,
+          "output": 7613
+        },
+        "usd": 0.09073,
+        "replies": 5,
+        "printed": {
+          "docs": 0,
+          "program": 3628,
+          "tools": 992
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00626,
+          "tools": 0.00157
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "react",
+    "model": "gemini-4-hydrogen",
+    "run": 2,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 20467,
+          "write": 0,
+          "cached": 22800,
+          "output": 6965
+        },
+        "usd": 0.08465,
+        "replies": 8,
+        "printed": {
+          "docs": 5,
+          "program": 2308,
+          "tools": 1316
+        },
+        "reading": {
+          "docs": 0.00001,
+          "program": 0.00658,
+          "tools": 0.00361
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 10196,
+          "write": 0,
+          "cached": 40898,
+          "output": 1506
+        },
+        "usd": 0.02966,
+        "replies": 4,
+        "printed": {
+          "docs": 0,
+          "program": 632,
+          "tools": 274
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00147,
+          "tools": 0.0006
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 14751,
+          "write": 0,
+          "cached": 65802,
+          "output": 5907
+        },
+        "usd": 0.07136,
+        "replies": 4,
+        "printed": {
+          "docs": 0,
+          "program": 3344,
+          "tools": 291
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00677,
+          "tools": 0.00056
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 16876,
+          "write": 0,
+          "cached": 148995,
+          "output": 9050
+        },
+        "usd": 0.10436,
+        "replies": 5,
+        "printed": {
+          "docs": 0,
+          "program": 3713,
+          "tools": 724
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.0064,
+          "tools": 0.00112
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "react",
+    "model": "gemini-4-hydrogen",
+    "run": 3,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 18871,
+          "write": 0,
+          "cached": 23795,
+          "output": 4946
+        },
+        "usd": 0.06719,
+        "replies": 7,
+        "printed": {
+          "docs": 5,
+          "program": 4647,
+          "tools": 1068
+        },
+        "reading": {
+          "docs": 0.00001,
+          "program": 0.01289,
+          "tools": 0.00296
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 8989,
+          "write": 0,
+          "cached": 41275,
+          "output": 1201
+        },
+        "usd": 0.02559,
+        "replies": 4,
+        "printed": {
+          "docs": 0,
+          "program": 67,
+          "tools": 277
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00016,
+          "tools": 0.00063
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 12596,
+          "write": 0,
+          "cached": 62772,
+          "output": 4381
+        },
+        "usd": 0.05646,
+        "replies": 4,
+        "printed": {
+          "docs": 0,
+          "program": 3280,
+          "tools": 331
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00689,
+          "tools": 0.00066
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 20214,
+          "write": 0,
+          "cached": 161599,
+          "output": 6186
+        },
+        "usd": 0.08884,
+        "replies": 6,
+        "printed": {
+          "docs": 0,
+          "program": 3550,
+          "tools": 948
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00639,
+          "tools": 0.00152
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "react",
+    "model": "gpt-6.2-sol",
+    "run": 1,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 1013,
+          "write": 6511,
+          "cached": 17019,
+          "output": 1125
+        },
+        "usd": 0.03126,
+        "replies": 6,
+        "printed": {
+          "docs": 19,
+          "program": 2319,
+          "tools": 2890
+        },
+        "reading": {
+          "docs": 0.00008,
+          "program": 0.00927,
+          "tools": 0.01153
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 210,
+          "write": 605,
+          "cached": 19842,
+          "output": 270
+        },
+        "usd": 0.00662,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 105,
+          "tools": 157
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00036,
+          "tools": 0.00053
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 280,
+          "write": 4154,
+          "cached": 34503,
+          "output": 1429
+        },
+        "usd": 0.02869,
+        "replies": 4,
+        "printed": {
+          "docs": 0,
+          "program": 2326,
+          "tools": 300
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00744,
+          "tools": 0.00093
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 350,
+          "write": 4720,
+          "cached": 66312,
+          "output": 1770
+        },
+        "usd": 0.03683,
+        "replies": 5,
+        "printed": {
+          "docs": 0,
+          "program": 1871,
+          "tools": 895
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00524,
+          "tools": 0.00238
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "react",
+    "model": "gpt-6.2-sol",
+    "run": 2,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 944,
+          "write": 3641,
+          "cached": 3124,
+          "output": 521
+        },
+        "usd": 0.01651,
+        "replies": 4,
+        "printed": {
+          "docs": 20,
+          "program": 2308,
+          "tools": 655
+        },
+        "reading": {
+          "docs": 0.00007,
+          "program": 0.00831,
+          "tools": 0.00238
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 210,
+          "write": 473,
+          "cached": 11250,
+          "output": 190
+        },
+        "usd": 0.00463,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 75,
+          "tools": 126
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00025,
+          "tools": 0.00041
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 280,
+          "write": 1829,
+          "cached": 18424,
+          "output": 1212
+        },
+        "usd": 0.01909,
+        "replies": 4,
+        "printed": {
+          "docs": 5,
+          "program": 247,
+          "tools": 273
+        },
+        "reading": {
+          "docs": 0.00002,
+          "program": 0.00074,
+          "tools": 0.00079
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 210,
+          "write": 1961,
+          "cached": 19173,
+          "output": 811
+        },
+        "usd": 0.01535,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 853,
+          "tools": 136
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00222,
+          "tools": 0.00034
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "react",
+    "model": "gpt-6.2-sol",
+    "run": 3,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 745,
+          "write": 3345,
+          "cached": 6080,
+          "output": 557
+        },
+        "usd": 0.01603,
+        "replies": 5,
+        "printed": {
+          "docs": 30,
+          "program": 2247,
+          "tools": 364
+        },
+        "reading": {
+          "docs": 0.00011,
+          "program": 0.00809,
+          "tools": 0.0013
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 210,
+          "write": 475,
+          "cached": 10357,
+          "output": 202
+        },
+        "usd": 0.00466,
+        "replies": 3,
+        "printed": {
+          "docs": 11,
+          "program": 84,
+          "tools": 101
+        },
+        "reading": {
+          "docs": 0.00004,
+          "program": 0.00027,
+          "tools": 0.00031
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 210,
+          "write": 1484,
+          "cached": 12243,
+          "output": 780
+        },
+        "usd": 0.01315,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 485,
+          "tools": 127
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00141,
+          "tools": 0.00036
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 210,
+          "write": 3944,
+          "cached": 18999,
+          "output": 984
+        },
+        "usd": 0.02202,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 2404,
+          "tools": 406
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00625,
+          "tools": 0.00105
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "react-tests",
+    "model": "claude-sonnet-5-6",
+    "run": 1,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 8,
+          "write": 5992,
+          "cached": 6349,
+          "output": 1479
+        },
+        "usd": 0.03042,
+        "replies": 3,
+        "printed": {
+          "docs": 5,
+          "program": 2302,
+          "tools": 649
+        },
+        "reading": {
+          "docs": 0.00002,
+          "program": 0.00737,
+          "tools": 0.00206
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 6,
+          "write": 1003,
+          "cached": 13428,
+          "output": 503
+        },
+        "usd": 0.00889,
+        "replies": 2,
+        "printed": {
+          "docs": 0,
+          "program": 8,
+          "tools": 285
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00002,
+          "tools": 0.00083
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 6,
+          "write": 2061,
+          "cached": 15456,
+          "output": 1618
+        },
+        "usd": 0.02289,
+        "replies": 2,
+        "printed": {
+          "docs": 0,
+          "program": 0,
+          "tools": 248
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0,
+          "tools": 0.00067
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 6,
+          "write": 2819,
+          "cached": 19657,
+          "output": 2168
+        },
+        "usd": 0.03071,
+        "replies": 2,
+        "printed": {
+          "docs": 0,
+          "program": 131,
+          "tools": 224
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00033,
+          "tools": 0.00056
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "react-tests",
+    "model": "claude-sonnet-5-6",
+    "run": 2,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 8,
+          "write": 6084,
+          "cached": 6395,
+          "output": 1541
+        },
+        "usd": 0.03128,
+        "replies": 3,
+        "printed": {
+          "docs": 29,
+          "program": 2307,
+          "tools": 640
+        },
+        "reading": {
+          "docs": 0.00009,
+          "program": 0.00738,
+          "tools": 0.00203
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 6,
+          "write": 978,
+          "cached": 13616,
+          "output": 496
+        },
+        "usd": 0.00878,
+        "replies": 2,
+        "printed": {
+          "docs": 0,
+          "program": 8,
+          "tools": 264
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00002,
+          "tools": 0.00077
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 6,
+          "write": 2085,
+          "cached": 15580,
+          "output": 1710
+        },
+        "usd": 0.02388,
+        "replies": 2,
+        "printed": {
+          "docs": 0,
+          "program": 0,
+          "tools": 219
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0,
+          "tools": 0.00059
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 6,
+          "write": 2575,
+          "cached": 19852,
+          "output": 1955
+        },
+        "usd": 0.02798,
+        "replies": 2,
+        "printed": {
+          "docs": 0,
+          "program": 91,
+          "tools": 215
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00023,
+          "tools": 0.00054
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "react-tests",
+    "model": "claude-sonnet-5-6",
+    "run": 3,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 10,
+          "write": 6599,
+          "cached": 13254,
+          "output": 1597
+        },
+        "usd": 0.03381,
+        "replies": 4,
+        "printed": {
+          "docs": 29,
+          "program": 2307,
+          "tools": 968
+        },
+        "reading": {
+          "docs": 0.0001,
+          "program": 0.00761,
+          "tools": 0.00312
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 6,
+          "write": 1016,
+          "cached": 14661,
+          "output": 517
+        },
+        "usd": 0.00919,
+        "replies": 2,
+        "printed": {
+          "docs": 0,
+          "program": 13,
+          "tools": 280
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00004,
+          "tools": 0.00081
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 6,
+          "write": 2090,
+          "cached": 16718,
+          "output": 1732
+        },
+        "usd": 0.02423,
+        "replies": 2,
+        "printed": {
+          "docs": 0,
+          "program": 0,
+          "tools": 191
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0,
+          "tools": 0.00052
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 6,
+          "write": 2681,
+          "cached": 20976,
+          "output": 1962
+        },
+        "usd": 0.02843,
+        "replies": 2,
+        "printed": {
+          "docs": 0,
+          "program": 158,
+          "tools": 206
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.0004,
+          "tools": 0.00052
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "react-tests",
+    "model": "gemini-4-hydrogen",
+    "run": 1,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 19817,
+          "write": 0,
+          "cached": 29122,
+          "output": 6369
+        },
+        "usd": 0.07968,
+        "replies": 8,
+        "printed": {
+          "docs": 5,
+          "program": 2302,
+          "tools": 1043
+        },
+        "reading": {
+          "docs": 0.00002,
+          "program": 0.00742,
+          "tools": 0.00327
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 14897,
+          "write": 0,
+          "cached": 58052,
+          "output": 1892
+        },
+        "usd": 0.04089,
+        "replies": 6,
+        "printed": {
+          "docs": 0,
+          "program": 641,
+          "tools": 282
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00169,
+          "tools": 0.00069
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 11734,
+          "write": 0,
+          "cached": 63374,
+          "output": 7220
+        },
+        "usd": 0.0765,
+        "replies": 4,
+        "printed": {
+          "docs": 0,
+          "program": 0,
+          "tools": 197
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0,
+          "tools": 0.00041
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 25498,
+          "write": 0,
+          "cached": 215264,
+          "output": 11986
+        },
+        "usd": 0.14429,
+        "replies": 8,
+        "printed": {
+          "docs": 0,
+          "program": 2134,
+          "tools": 808
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00407,
+          "tools": 0.00131
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "react-tests",
+    "model": "gemini-4-hydrogen",
+    "run": 2,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 22807,
+          "write": 0,
+          "cached": 34313,
+          "output": 7770
+        },
+        "usd": 0.09506,
+        "replies": 9,
+        "printed": {
+          "docs": 5,
+          "program": 2302,
+          "tools": 1211
+        },
+        "reading": {
+          "docs": 0.00002,
+          "program": 0.00726,
+          "tools": 0.00377
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 15874,
+          "write": 0,
+          "cached": 68073,
+          "output": 1942
+        },
+        "usd": 0.04348,
+        "replies": 6,
+        "printed": {
+          "docs": 0,
+          "program": 982,
+          "tools": 289
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00251,
+          "tools": 0.00068
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 14404,
+          "write": 0,
+          "cached": 95443,
+          "output": 7058
+        },
+        "usd": 0.0817,
+        "replies": 5,
+        "printed": {
+          "docs": 0,
+          "program": 2322,
+          "tools": 294
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00505,
+          "tools": 0.00059
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 17431,
+          "write": 0,
+          "cached": 173053,
+          "output": 7717
+        },
+        "usd": 0.097,
+        "replies": 6,
+        "printed": {
+          "docs": 0,
+          "program": 2103,
+          "tools": 350
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00377,
+          "tools": 0.00053
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "react-tests",
+    "model": "gemini-4-hydrogen",
+    "run": 3,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 24052,
+          "write": 0,
+          "cached": 44221,
+          "output": 8856
+        },
+        "usd": 0.10581,
+        "replies": 10,
+        "printed": {
+          "docs": 5,
+          "program": 2277,
+          "tools": 1452
+        },
+        "reading": {
+          "docs": 0.00002,
+          "program": 0.00751,
+          "tools": 0.0047
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 17959,
+          "write": 0,
+          "cached": 93443,
+          "output": 2268
+        },
+        "usd": 0.05096,
+        "replies": 7,
+        "printed": {
+          "docs": 0,
+          "program": 1974,
+          "tools": 234
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00503,
+          "tools": 0.00055
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 14959,
+          "write": 0,
+          "cached": 110351,
+          "output": 7571
+        },
+        "usd": 0.0875,
+        "replies": 5,
+        "printed": {
+          "docs": 0,
+          "program": 2401,
+          "tools": 224
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00522,
+          "tools": 0.00044
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 20014,
+          "write": 0,
+          "cached": 208256,
+          "output": 9535
+        },
+        "usd": 0.11715,
+        "replies": 6,
+        "printed": {
+          "docs": 0,
+          "program": 2669,
+          "tools": 828
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.0048,
+          "tools": 0.00129
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 1
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "react-tests",
+    "model": "gpt-6.2-sol",
+    "run": 1,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 1433,
+          "write": 6444,
+          "cached": 5303,
+          "output": 1052
+        },
+        "usd": 0.03003,
+        "replies": 4,
+        "printed": {
+          "docs": 5,
+          "program": 2246,
+          "tools": 2997
+        },
+        "reading": {
+          "docs": 0.00002,
+          "program": 0.00831,
+          "tools": 0.01113
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 360,
+          "write": 1330,
+          "cached": 20169,
+          "output": 477
+        },
+        "usd": 0.01083,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 562,
+          "tools": 223
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00191,
+          "tools": 0.00074
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 480,
+          "write": 5249,
+          "cached": 39198,
+          "output": 1822
+        },
+        "usd": 0.03622,
+        "replies": 4,
+        "printed": {
+          "docs": 0,
+          "program": 2676,
+          "tools": 647
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.0083,
+          "tools": 0.00193
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 480,
+          "write": 4929,
+          "cached": 59709,
+          "output": 1391
+        },
+        "usd": 0.03316,
+        "replies": 4,
+        "printed": {
+          "docs": 0,
+          "program": 2361,
+          "tools": 1017
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00637,
+          "tools": 0.00265
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "react-tests",
+    "model": "gpt-6.2-sol",
+    "run": 2,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 1144,
+          "write": 4132,
+          "cached": 3050,
+          "output": 976
+        },
+        "usd": 0.02268,
+        "replies": 4,
+        "printed": {
+          "docs": 25,
+          "program": 2308,
+          "tools": 684
+        },
+        "reading": {
+          "docs": 0.00009,
+          "program": 0.00854,
+          "tools": 0.00254
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 360,
+          "write": 1202,
+          "cached": 13113,
+          "output": 432
+        },
+        "usd": 0.00936,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 489,
+          "tools": 209
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00166,
+          "tools": 0.00069
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 480,
+          "write": 3642,
+          "cached": 26724,
+          "output": 1415
+        },
+        "usd": 0.02689,
+        "replies": 4,
+        "printed": {
+          "docs": 0,
+          "program": 1593,
+          "tools": 528
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00494,
+          "tools": 0.00157
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 480,
+          "write": 5038,
+          "cached": 43421,
+          "output": 1642
+        },
+        "usd": 0.03432,
+        "replies": 4,
+        "printed": {
+          "docs": 0,
+          "program": 2360,
+          "tools": 873
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00637,
+          "tools": 0.00226
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  },
+  {
+    "app": "todomvc",
+    "setup": "react-tests",
+    "model": "gpt-6.2-sol",
+    "run": 3,
+    "requests": [
+      {
+        "name": "1-priority",
+        "usage": {
+          "input": 1148,
+          "write": 4239,
+          "cached": 3041,
+          "output": 1101
+        },
+        "usd": 0.02421,
+        "replies": 4,
+        "printed": {
+          "docs": 27,
+          "program": 2307,
+          "tools": 667
+        },
+        "reading": {
+          "docs": 0.0001,
+          "program": 0.00854,
+          "tools": 0.00248
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      {
+        "name": "2-length-limit",
+        "usage": {
+          "input": 360,
+          "write": 1384,
+          "cached": 13518,
+          "output": 532
+        },
+        "usd": 0.01085,
+        "replies": 3,
+        "printed": {
+          "docs": 0,
+          "program": 541,
+          "tools": 234
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00184,
+          "tools": 0.00077
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 10,
+        "total": 10,
+        "failed": []
+      },
+      {
+        "name": "3-archive",
+        "usage": {
+          "input": 480,
+          "write": 5226,
+          "cached": 30826,
+          "output": 1679
+        },
+        "usd": 0.0339,
+        "replies": 4,
+        "printed": {
+          "docs": 0,
+          "program": 2911,
+          "tools": 535
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00902,
+          "tools": 0.00159
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 13,
+        "total": 13,
+        "failed": []
+      },
+      {
+        "name": "4-dark-theme",
+        "usage": {
+          "input": 480,
+          "write": 5299,
+          "cached": 51376,
+          "output": 1785
+        },
+        "usd": 0.0372,
+        "replies": 4,
+        "printed": {
+          "docs": 0,
+          "program": 2389,
+          "tools": 960
+        },
+        "reading": {
+          "docs": 0,
+          "program": 0.00645,
+          "tools": 0.0025
+        },
+        "edits": {
+          "cli": 0,
+          "whole": 0
+        },
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      }
+    ]
+  }
+]

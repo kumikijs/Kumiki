@@ -10,7 +10,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { encode } from "gpt-tokenizer/encoding/o200k_base";
-import { costOf } from "../agent/models.mjs";
+import { costOf, MODELS } from "../agent/models.mjs";
 import { readApp } from "./app.mjs";
 import { byOrigin, editsOf } from "./transcript.mjs";
 
@@ -28,6 +28,8 @@ const DOCS = [join(repo, "docs", "spec"), join(repo, "packages", "cli", "src", "
   .map(textOf)
   .join("\n");
 
+const rounded = (n) => Number(n.toFixed(5));
+
 function readSession(path) {
   const [head, ...lines] = readFileSync(path, "utf8")
     .trim()
@@ -38,6 +40,9 @@ function readSession(path) {
   // What the agent writes joins the program, so reading its own change back counts as that.
   let program = source.endsWith(".kumiki") ? readFileSync(source, "utf8") : textOf(source);
   const requests = [];
+  // What a command prints goes to the cache with the next reply, and every later one reads it back.
+  const price = MODELS[model];
+  let later = lines.filter((l) => l.reply).length;
   for (const line of lines) {
     if (line.request) {
       requests.push({
@@ -46,11 +51,14 @@ function readSession(path) {
         usd: 0,
         replies: 0,
         printed: { docs: 0, program: 0, tools: 0 },
+        reading: { docs: 0, program: 0, tools: 0 },
         edits: { cli: 0, whole: 0 },
       });
     }
     const request = requests.at(-1);
     if (line.reply) {
+      later--;
+      const rate = later > 0 ? (price.write + price.cached * (later - 1)) / 1e6 : 0;
       request.replies = line.reply;
       for (const kind of Object.keys(request.usage)) request.usage[kind] += line.usage[kind];
       for (const [i, { command }] of line.calls.entries()) {
@@ -60,7 +68,9 @@ function readSession(path) {
         for (const [origin, text] of Object.entries(
           byOrigin(line.results[i].output, DOCS, program),
         )) {
-          request.printed[origin] += encode(text).length;
+          const tokens = encode(text).length;
+          request.printed[origin] += tokens;
+          request.reading[origin] += tokens * rate;
         }
       }
     }
@@ -69,7 +79,10 @@ function readSession(path) {
       Object.assign(request, { passed, total, failed: Object.keys(failed) });
     }
   }
-  for (const r of requests) r.usd = Number(costOf(model, r.usage).toFixed(5));
+  for (const r of requests) {
+    r.usd = rounded(costOf(model, r.usage));
+    for (const origin of Object.keys(r.reading)) r.reading[origin] = rounded(r.reading[origin]);
+  }
   return { app, setup, model, run, requests };
 }
 
@@ -97,13 +110,16 @@ const count = (n) => Math.round(n).toLocaleString("en-US");
 const table = (head, rows) =>
   [head, head.map(() => "---"), ...rows].map((cells) => `| ${cells.join(" | ")} |`).join("\n");
 
-/** One row for every app, model and setup, made from the sessions of its runs. */
+const EVERY_MODEL = "every model";
+const ORIGINS = ["docs", "program", "tools"];
+
+/** One row for every app, model and setup, made from its sessions, and one for the models together. */
 const rowsOf = (cells) =>
   distinct("app").flatMap((app) =>
-    distinct("model").flatMap((model) =>
+    [...distinct("model"), EVERY_MODEL].flatMap((model) =>
       distinct("setup").flatMap((setup) => {
         const runs = sessions.filter(
-          (s) => s.app === app && s.model === model && s.setup === setup,
+          (s) => s.app === app && [s.model, EVERY_MODEL].includes(model) && s.setup === setup,
         );
         return runs.length > 0 ? [[app, model, setup, ...cells(runs)]] : [];
       }),
@@ -144,12 +160,27 @@ console.log(
   ),
 );
 
-console.log("\nWhat the commands printed (o200k tokens) and how they changed the source\n");
+console.log(
+  "\nWhat the commands printed (o200k tokens, and USD to read it for the rest of the session), and how they changed the source\n",
+);
 console.log(
   table(
-    ["App", "Model", "Setup", "Docs", "Program", "Tools", "CLI edits", "Files written whole"],
+    [
+      "App",
+      "Model",
+      "Setup",
+      "Docs",
+      "Program",
+      "Tools",
+      "Docs USD",
+      "Program USD",
+      "Tools USD",
+      "CLI edits",
+      "Files written whole",
+    ],
     rowsOf((runs) => [
-      ...["docs", "program", "tools"].map((o) => count(meanOf(runs, (r) => r.printed[o]))),
+      ...ORIGINS.map((o) => count(meanOf(runs, (r) => r.printed[o]))),
+      ...ORIGINS.map((o) => meanOf(runs, (r) => r.reading[o]).toFixed(3)),
       ...["cli", "whole"].map((m) => meanOf(runs, (r) => r.edits[m]).toFixed(1)),
     ]),
   ),
