@@ -1,0 +1,45 @@
+# Feature (runtime.md): what is typed into a field of a `volatile` slot stays out
+# of the episode log, whatever the field's `type` and whichever reducer hears it.
+#
+# The code is typed into an ordinary text field, so that nothing but the slot it
+# goes to says it is a secret. The fixture next to this file was recorded from
+# this program with `kumiki run --episode-log`, by the scenario next to it. In it
+# `"[volatile]"` stands for each code, and for each key that types a character of
+# one, in the payloads of `heard`, which keeps neither, and of `typed`. The key
+# `Enter` types nothing and is there.
+#
+# A code of seven digits is refused by the slot's type, and the log says so with
+# `"refused": true` beside the reducer's name. A replay has no code to judge, so
+# it goes by that: `replay-the-codes` counts the two codes the run took, and not
+# the one it refused.
+
+type Code = Text where len-lt(7)
+
+slot code  : Code volatile = ""
+slot taken : Int  = 0
+slot last  : Text = "-"
+
+reducer heard on=ui.key(CodeBox) do= if $event.key == "Enter" then last := $event.key
+
+reducer typed on=ui.input(CodeBox) do=
+    code  := $event.value
+    taken := taken + 1
+
+tile CodeBox = input(value=code) {id: "code", aria-label: "Door code"}
+
+tile App = column(
+    CodeBox,
+    text("codes taken: " + taken.show),
+    text("last key: " + last)
+) {pad: "md", gap: "sm"}
+
+app ADoorCodeInTheEpisodeLog
+    caps   = []
+    routes = {"/" -> App}
+    init   = []
+
+test replay-the-codes =
+    episode-test
+        load   = "a-door-code-in-the-episode-log.fixture.jsonl"
+        mocks  = {}
+        expect = {slots-equal: {taken: 2, last: "Enter"}, no-panics: true}

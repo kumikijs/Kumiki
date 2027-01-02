@@ -1,4 +1,4 @@
-import { app, feature } from "@kumikijs/examples";
+import { app, regression } from "@kumikijs/examples";
 import type { AppShape, CapabilityProvider } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { clickContaining, mountApp, tick, waitUntil } from "./helpers/dom.ts";
@@ -15,7 +15,7 @@ import {
 import { loadApp, loadSource } from "./helpers/load.ts";
 
 const RETRY_APP = app("07-http");
-const EXAMPLE = feature("192-retry-backoff-cancel");
+const EXAMPLE = regression("retry-backoff-cancel");
 
 const busy = (): Response =>
   new Response("busy", { status: 503, statusText: "Service Unavailable" });

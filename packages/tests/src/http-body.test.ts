@@ -57,7 +57,7 @@ describe("an HTTP request body is sent as its HttpBody variant names", () => {
     ["Text", "raw", null],
     ["Empty", undefined, null],
     ["Record", '{"sku":"book"}', "application/json"],
-  ])("sends example 128's %s button's body as %j under Content-Type %s", async (button, body, type) => {
+  ])("sends `http-body-variants`'s %s button's body as %j under Content-Type %s", async (button, body, type) => {
     const call = await sent(await loadApp(EXAMPLE), button);
     expect(call.init.body).toBe(body);
     expect(contentType(call)).toBe(type);

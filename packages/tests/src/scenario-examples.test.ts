@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { feature, scenarioCases } from "@kumikijs/examples";
+import { feature, regression, scenarioCases } from "@kumikijs/examples";
 import { runScenario, type Scenario } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
@@ -30,8 +30,8 @@ describe("examples driven by a scenario", () => {
     expect(report.ok, failureDetail(report)).toBe(true);
   });
 
-  it("reads record fields named like methods, not the shadowing method (33-field-vs-method)", async () => {
-    const app = await loadApp(feature("33-field-vs-method"));
+  it("reads record fields named like methods, not the shadowing method (field-vs-method)", async () => {
+    const app = await loadApp(regression("field-vs-method"));
     const report = await runScenario(app, freshRoot(), {
       steps: [
         {
@@ -65,8 +65,8 @@ describe("examples driven by a scenario", () => {
 });
 
 describe("examples driven by a scenario under a memory router", () => {
-  it("resolves a relative target against the in-memory location (206-memory-router-relative-link)", async () => {
-    const label = "206-memory-router-relative-link";
+  it("resolves a relative target against the in-memory location (memory-router-relative-link)", async () => {
+    const label = "memory-router-relative-link";
     const s = defined(
       scenarioCases().find((c) => c.label === label),
       `the scenario of ${label}`,

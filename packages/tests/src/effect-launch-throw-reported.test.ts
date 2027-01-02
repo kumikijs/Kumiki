@@ -1,4 +1,4 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { createEpisodeLogger, type Episode, type EpisodeLogger } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { click, mountApp, tick, waitUntil } from "./helpers/dom.ts";
@@ -6,7 +6,7 @@ import { firstTime, SINK_DOWN } from "./helpers/episodes.ts";
 import { loadApp } from "./helpers/load.ts";
 import { reports } from "./helpers/reports.ts";
 
-const EXAMPLE = feature("296-effect-launch-throw-reported");
+const EXAMPLE = regression("effect-launch-throw-reported");
 
 /**
  * The built-in logger, whose `onEpisode` hook throws once: as it is handed the first episode a
@@ -22,7 +22,7 @@ function onEpisodeThrowingOnce(): EpisodeLogger {
 }
 
 /**
- * Mount example 296 under that logger, with a `log.write` that answers `.ok`, click Send a and
+ * Mount `effect-launch-throw-reported` under that logger, with a `log.write` that answers `.ok`, click Send a and
  * then Send b, and hand back the page text and what reached the console once both writes have
  * settled.
  */
@@ -48,7 +48,7 @@ async function sendBoth(): Promise<{ text: string; errors: string[] }> {
   }
 }
 
-describe("a throw as the first of two queued writes' episode commits (example 296)", () => {
+describe("a throw as the first of two queued writes' episode commits (`effect-launch-throw-reported`)", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });

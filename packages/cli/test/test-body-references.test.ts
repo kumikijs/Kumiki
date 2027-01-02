@@ -1,11 +1,11 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { findReferences, load, renameDef, testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { beforeEach, describe, expect, it } from "vitest";
 import { errorsOf } from "./helpers/diagnostics.ts";
 import { seedCopy } from "./helpers/files.ts";
 
-const EXAMPLE = feature("173-test-body-references");
+const EXAMPLE = regression("test-body-references");
 const TEST = "add-shouts-and-persists";
 
 /** The text of the example's test definition; the header comment mentions the names too. */

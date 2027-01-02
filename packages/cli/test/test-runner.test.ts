@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { feature } from "@kumikijs/examples";
+import { feature, regression } from "@kumikijs/examples";
 import { KumikiPanic, type TestResult } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { failureLines, runOne, runTests, runTestsSource } from "../src/smoke.ts";
@@ -62,7 +62,7 @@ describe("kumiki test", () => {
   });
 
   it("runs a reducer-test whose given and expect name a variant called Time", SPAWN, () => {
-    const { stdout, code } = runCli(["test", feature("228-primitive-named-variants")]);
+    const { stdout, code } = runCli(["test", regression("primitive-named-variants")]);
     expect(code).toBe(0);
     expect(stdout).toContain("PASS  by-time-sets-the-time-variant");
     expect(stdout).toContain("PASS  by-size-leaves-the-time-variant");
@@ -88,7 +88,7 @@ describe("kumiki test", () => {
     "--coverage counts the reducer app.http names for a mocked failure, and what it emits",
     SPAWN,
     () => {
-      const file = feature("431-coverage-counts-the-status-handler");
+      const file = regression("coverage-counts-the-status-handler");
       const { stdout, code } = runCli(["test", file, "--coverage"]);
       expect(code).toBe(0);
       expect(stdout).toMatch(/^ {2}reducers {2}3\/3$/m);
@@ -97,7 +97,7 @@ describe("kumiki test", () => {
   );
 
   it("runs a status handler on a mocked failure of an HttpError effect alone", async () => {
-    const file = feature("439-status-handler-takes-only-http-errors");
+    const file = regression("status-handler-takes-only-http-errors");
     const { results, failed } = await runTests(file, undefined, ["telemetry.track"]);
     expect(results.map((r) => [r.name, r.pass])).toEqual([
       ["a-refusal-leaves-the-session", true],

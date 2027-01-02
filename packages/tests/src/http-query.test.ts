@@ -42,7 +42,7 @@ describe("an HTTP effect's query reaches fetch", () => {
     return { url: new URL(call.url, "http://localhost/"), method: call.init.method };
   }
 
-  it("encodes each entry and appends it to example 127's own query string", async () => {
+  it("encodes each entry and appends it to `http-query-string`'s own query string", async () => {
     const { url } = await requested(await loadApp(EXAMPLE), "Search");
     expect(url.pathname).toBe("/search");
     // The `&` inside the value is escaped, so it stays one parameter.

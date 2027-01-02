@@ -9,7 +9,7 @@ import {
   renameDef,
   viewDef,
 } from "@kumikijs/cli";
-import { app, feature } from "@kumikijs/examples";
+import { app, regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { APP_A, read, renamed, seed, seedCopy, storeOf } from "./helpers/files.ts";
 
@@ -79,7 +79,7 @@ ${APP_A}`);
 
   // `badge` is a slot and a tile, `stamp` a fn and a tile: `Shelf` writes them as children, where
   // they are the tiles, and `Notes` reads them where a value belongs.
-  const SHARED = feature("290-tile-name-as-child");
+  const SHARED = regression("tile-name-as-child");
   // The line `qname` is defined on, in the example.
   const lineOf = (qname: string): number => {
     const [layer, name] = qname.split(".");

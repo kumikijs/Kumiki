@@ -1,10 +1,10 @@
 import { findReferences, load, testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { errorsOf } from "./helpers/diagnostics.ts";
 import { renamed, seedCopy } from "./helpers/files.ts";
 
-const EXAMPLE = feature("425-given-event-effect-outcome");
+const EXAMPLE = regression("given-event-effect-outcome");
 const TESTS = ["saved-says-so", "failed-says-so"];
 
 /** The example's test definitions; the header comment mentions the effect too. */

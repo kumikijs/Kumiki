@@ -1,16 +1,16 @@
 import { readFileSync } from "node:fs";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { AppShape } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { click, find, pickFile, waitUntil, withMounted } from "./helpers/dom.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
-const EXAMPLE = feature("273-stored-file-refused");
+const EXAMPLE = regression("stored-file-refused");
 
 const sessionApp = (): Promise<AppShape> =>
   loadSource(readFileSync(EXAMPLE, "utf8").replaceAll("storage.", "session."));
 
-describe("a write of a picked File is refused, and stores nothing (example 273)", () => {
+describe("a write of a picked File is refused, and stores nothing (`stored-file-refused`)", () => {
   it.each([
     ["storage.write", "localStorage", () => loadApp(EXAMPLE), () => localStorage],
     ["session.write", "sessionStorage", sessionApp, () => sessionStorage],

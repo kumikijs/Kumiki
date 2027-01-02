@@ -1,10 +1,10 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { find, served, withMounted } from "./helpers/dom.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const STRUCTURAL = feature("189-served-select-structural-value");
-const FIELD_ORDER = feature("259-select-record-field-order");
+const STRUCTURAL = regression("served-select-structural-value");
+const FIELD_ORDER = regression("select-record-field-order");
 
 const select = (root: ParentNode, selector: string): HTMLSelectElement =>
   find<HTMLSelectElement>(root, selector);

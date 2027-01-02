@@ -1,4 +1,4 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { EpisodeLogEntry } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { click, tick, waitUntil, withMounted } from "./helpers/dom.ts";
@@ -6,7 +6,7 @@ import { afterValues, recordOne, reducerStep, replayEpisode } from "./helpers/ep
 import { type FetchDouble, type Held, heldAt, holdEach, stubFetch } from "./helpers/http-double.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
-const EXAMPLE = feature("184-emit-id-per-request");
+const EXAMPLE = regression("emit-id-per-request");
 
 // Outlasts the 5ms debounce and throttle windows below, so a timer has expired before the next
 // click. Only timer expiry is ordered by it: what a request does is waited for with `waitUntil`.

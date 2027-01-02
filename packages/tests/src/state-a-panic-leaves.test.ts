@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { expect, it } from "vitest";
 import { writeSource } from "./helpers/load.ts";
 import { editedIn } from "./helpers/source.ts";
 
-const SOURCE = readFileSync(feature("450-state-a-panic-leaves"), "utf8");
+const SOURCE = readFileSync(regression("state-a-panic-leaves"), "utf8");
 const TEST = "a-lost-save-settles";
 
 // Each edit makes one part of the expectation false and leaves the others true.

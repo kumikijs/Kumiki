@@ -1,4 +1,4 @@
-// The corpus example `205-path-param-stray-percent` follows a link and a scenario `navigate`;
+// The corpus example `path-param-stray-percent` follows a link and a scenario `navigate`;
 // these are the other ways a path reaches the router.
 
 import { type AppShape, renderToString, routing } from "@kumikijs/runtime";

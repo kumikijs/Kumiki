@@ -1,4 +1,4 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { CapabilityProvider, RequestTarget } from "@kumikijs/runtime";
 import { mount, requestUrl } from "@kumikijs/runtime";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -6,7 +6,7 @@ import { click, freshRoot, settled, withMounted } from "./helpers/dom.ts";
 import { loadFactory } from "./helpers/load.ts";
 import { reports } from "./helpers/reports.ts";
 
-const EXAMPLE = feature("334-init-key-panic-reported");
+const EXAMPLE = regression("init-key-panic-reported");
 
 const PANIC = "get called on None";
 

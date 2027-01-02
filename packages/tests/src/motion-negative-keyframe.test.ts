@@ -1,9 +1,9 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { beforeAll, describe, expect, it } from "vitest";
 import { mountApp } from "./helpers/dom.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const EXAMPLE = feature("179-motion-negative-keyframe");
+const EXAMPLE = regression("motion-negative-keyframe");
 
 // A scenario cannot read a stylesheet, so the keyframes the example builds are read here.
 async function motionCss(): Promise<string> {

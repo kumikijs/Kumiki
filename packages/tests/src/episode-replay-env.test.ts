@@ -1,13 +1,13 @@
 import { readFileSync } from "node:fs";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { EpisodeLogEntry } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { afterValues, recordOne, reducerStep, replayEpisode } from "./helpers/episodes.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const EXAMPLE = feature("87-replayed-environment-read");
+const EXAMPLE = regression("replayed-environment-read");
 const FIXTURE = EXAMPLE.replace(/\.kumiki$/, ".fixture.jsonl");
-const QUALIFIED_NOW = feature("201-qualified-time-now");
+const QUALIFIED_NOW = regression("qualified-time-now");
 
 const loadOf = (example: string) => () => loadApp(example);
 

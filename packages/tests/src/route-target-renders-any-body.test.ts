@@ -1,4 +1,4 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { runScenario } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import {
@@ -164,7 +164,7 @@ app A
 });
 
 it("the example renders its list as the whole page, and again in the outlet", async () => {
-  const { app, root, errors } = await mountExample(feature("106-route-target-list"), {
+  const { app, root, errors } = await mountExample(regression("route-target-list"), {
     router: "memory",
     initialPath: "/list",
   });

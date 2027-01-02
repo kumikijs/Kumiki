@@ -1,14 +1,14 @@
 import { readFileSync } from "node:fs";
 import { testFile } from "@kumikijs/cli";
 import { parseEpisodeLogText } from "@kumikijs/compiler/node";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { EpisodeLogEntry } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
 import { recordedRender, untimed } from "./helpers/episodes.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const EXAMPLE = feature("401-replay-status-handler-result");
+const EXAMPLE = regression("replay-status-handler-result");
 const FIXTURE = EXAMPLE.replace(/\.kumiki$/, ".fixture.jsonl");
 
 const [recorded] = parseEpisodeLogText(readFileSync(FIXTURE, "utf8")) as EpisodeLogEntry[];

@@ -1,10 +1,10 @@
 import { testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { beforeEach, describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
 import { recordScenario, withFixture } from "./helpers/episodes.ts";
 
-const EXAMPLE = feature("357-replay-runs-app-error");
+const EXAMPLE = regression("replay-runs-app-error");
 
 // The scenario navigates, and the page's location outlives a run: a run that mounted where the
 // last one left off would enter the panicking route before its first step.

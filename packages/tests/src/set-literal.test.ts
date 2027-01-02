@@ -1,13 +1,13 @@
 import { testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { runScenario } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { freshRoot } from "./helpers/dom.ts";
 import { loadSource, writeSource } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
 
-const EXAMPLE = feature("124-set-literal");
-const SLOT_KEY_EXAMPLE = feature("170-slot-wildcard-key");
+const EXAMPLE = regression("set-literal");
+const SLOT_KEY_EXAMPLE = regression("slot-wildcard-key");
 
 const DEFS = `type Bag = {tags: Set(Text)}
 type P   = {x: Int}

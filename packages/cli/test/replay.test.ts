@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { ReplayEvent } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { formatEvent, parseMockArg, replayCmd } from "../src/replay.ts";
@@ -15,10 +15,10 @@ const COUNTER = resolve(here, "fixtures/replay/counter.kumiki");
 const COUNTER_LOG = resolve(here, "fixtures/replay/counter.log.jsonl");
 const PERSIST = resolve(here, "fixtures/replay/persist.kumiki");
 const PERSIST_LOG = resolve(here, "fixtures/replay/persist.log.jsonl");
-const STATUS_HANDLER = feature("401-replay-status-handler-result");
+const STATUS_HANDLER = regression("replay-status-handler-result");
 const STATUS_HANDLER_LOG = STATUS_HANDLER.replace(/\.kumiki$/, ".fixture.jsonl");
-const INIT_RESULTS = feature("430-replay-bootstrap-init-results");
-const HTTP_ERRORS_ONLY = feature("439-status-handler-takes-only-http-errors");
+const INIT_RESULTS = regression("replay-bootstrap-init-results");
+const HTTP_ERRORS_ONLY = regression("status-handler-takes-only-http-errors");
 
 const replayCounter = (...args: string[]) =>
   runCli(["replay", COUNTER, "--from-log", COUNTER_LOG, ...args]);

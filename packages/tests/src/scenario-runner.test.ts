@@ -1,4 +1,4 @@
-import { feature } from "@kumikijs/examples";
+import { feature, regression } from "@kumikijs/examples";
 import { createEpisodeLogger, runScenario } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { freshRoot } from "./helpers/dom.ts";
@@ -124,7 +124,7 @@ describe("errorIncludes", () => {
 });
 
 describe("a step cannot drive a control the platform refuses", () => {
-  const disabled = feature("95-disabled-controls-refuse-a-step");
+  const disabled = regression("disabled-controls-refuse-a-step");
   const typeIntoLocked = { fill: "#locked", value: "typed" };
 
   it("fails the step and leaves the slot where it was", async () => {

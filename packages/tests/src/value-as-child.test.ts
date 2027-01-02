@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { check, lex, parse } from "@kumikijs/compiler";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { mountApp } from "./helpers/dom.ts";
 import { loadSource } from "./helpers/load.ts";
@@ -80,7 +80,7 @@ describe("the container-child-value example's values, written bare, are each ref
     ["  text(greeting()),", "  greeting(),"],
     [`  row(text("Sum: "), text(total.show)),`, `  row(text("Sum: "), total.show),`],
   ];
-  const shown = readFileSync(feature("221-container-child-value"), "utf8").split("\n");
+  const shown = readFileSync(regression("container-child-value"), "utf8").split("\n");
   for (const [from] of bare) {
     if (shown.filter((l) => l === from).length !== 1) {
       throw new Error(`the example does not have exactly one line ${from}`);

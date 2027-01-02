@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { runOnPage } from "@kumikijs/e2e";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 360 });
-  const source = readFileSync(feature("148-a-dialog-taller-than-the-window"), "utf8");
+  const source = readFileSync(regression("a-dialog-taller-than-the-window"), "utf8");
   const report = await runOnPage(page, source, {
     steps: [{ label: "mounted", expect: { noErrors: true } }],
   });

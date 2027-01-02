@@ -1,10 +1,10 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { hydrate, renderToString } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { find, freshRoot, hydrateSource, mountSource, press, textOf, tick } from "./helpers/dom.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const EXAMPLE = feature("263-init-standard-effect-on-the-server");
+const EXAMPLE = regression("init-standard-effect-on-the-server");
 
 afterEach(() => {
   vi.restoreAllMocks();

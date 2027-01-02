@@ -1,4 +1,4 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { _stdlib, runScenario } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { freshRoot, texts, waitUntil, withMounted } from "./helpers/dom.ts";
@@ -16,10 +16,10 @@ describe("Decoder.Json reads a Time field's text by Time.parse's grammar", () =>
     double = undefined;
   });
 
-  /** What example 198 shows once its stamps request answers one stamp at `at`. */
+  /** What `time-from-text` shows once its stamps request answers one stamp at `at`. */
   async function shownFor(at: string): Promise<string[]> {
     double = stubFetch(() => new Response(JSON.stringify([{ label: "row", at }])));
-    const app = await loadApp(feature("198-time-from-text"));
+    const app = await loadApp(regression("time-from-text"));
     return withMounted(app, async (root) => {
       await waitUntil(() => texts(root).some((l) => /^row: |^problem: \S/.test(l)), {
         timeoutMs: 3000,

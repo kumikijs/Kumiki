@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 import { compile } from "@kumikijs/compiler";
 import { nodeRuntimeBundleReader, resolveCapabilities } from "@kumikijs/compiler/node";
-import { app, feature } from "@kumikijs/examples";
+import { app, feature, regression } from "@kumikijs/examples";
 import { renderToString } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { loadApp } from "../src/load.ts";
@@ -141,7 +141,7 @@ describe("kumiki build ships only the runtime modules an app uses", () => {
   });
 
   it("an app with a reducer on tile.mount ships tile-events.js and fires it", SPAWN, async () => {
-    const { outDir } = build(feature("255-whole-body-tile-mount"));
+    const { outDir } = build(regression("whole-body-tile-mount"));
     expect(existsSync(join(outDir, "runtime", "tile-events.js"))).toBe(true);
     const root = await mountBuilt(outDir);
     [...root.querySelectorAll("button")].find((b) => b.textContent === "open")?.click();
@@ -149,7 +149,7 @@ describe("kumiki build ships only the runtime modules an app uses", () => {
   });
 
   it("an app with a reducer on route.enter ships route-events.js and fires it", SPAWN, async () => {
-    const { outDir } = build(feature("153-route-specificity"));
+    const { outDir } = build(regression("route-specificity"));
     expect(existsSync(join(outDir, "runtime", "route-events.js"))).toBe(true);
     vi.stubGlobal("__kumikiMount", { router: "memory", initialPath: "/todos/new" });
     const root = await mountBuilt(outDir);

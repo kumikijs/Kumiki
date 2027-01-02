@@ -42,7 +42,7 @@ const leaving = (page: Page) => page.locator("[inert]");
 const opacityOf = (page: Page, selector: string) =>
   page.locator(selector).evaluate((el) => Number(getComputedStyle(el).opacity));
 
-test.describe("on example 458", () => {
+test.describe("on `transition-in-and-out`", () => {
   test.beforeEach(async ({ page }) => {
     await open(page, example);
   });

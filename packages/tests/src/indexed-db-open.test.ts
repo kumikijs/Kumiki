@@ -1,9 +1,9 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clickContaining, mountApp, waitUntil } from "./helpers/dom.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const EXAMPLE = feature("185-indexed-db-open-retry");
+const EXAMPLE = regression("indexed-db-open-retry");
 
 type Opening = "success" | "blocked" | "error" | "version-error";
 

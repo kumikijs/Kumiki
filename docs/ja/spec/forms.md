@@ -269,7 +269,7 @@ reducer pick on=ui.change(Topping)
 
 `bind` も値も渡されていないコントロールは、ユーザーが入れたものを保ち、プログラムはそれを変えない。再描画でタイルの `placeholder` が変わっても、入力したテキストは残る。選ばれていた選択肢が `options` からなくなった `select` は `placeholder` を表示し、`placeholder` がなければ最初の選択肢を表示する。slot が拒否した値を表示している束縛されたコントロールは、refinement のメッセージとともにその値を保つ（[§5.1.2](#_5-1-2-refinement-の扱い)）。
 
-動く例：[417-one-way-value-follows-the-slot](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/417-one-way-value-follows-the-slot.kumiki)。
+動く例：[one-way-value-follows-the-slot](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/regressions/one-way-value-follows-the-slot.kumiki)。
 
 ## 5.4 個別入力イベントを reducer に届ける
 

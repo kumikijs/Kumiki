@@ -1,8 +1,8 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { outcomesOf } from "./helpers/outcomes.ts";
 
-const EXAMPLE = feature("413-replay-mock-outcome-value");
+const EXAMPLE = regression("replay-mock-outcome-value");
 
 describe("a replay mock's outcome carries one value", () => {
   it("replays the example's recorded log as its test is written", async () => {

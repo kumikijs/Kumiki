@@ -2,11 +2,11 @@ import { readFileSync } from "node:fs";
 import { testFile } from "@kumikijs/cli";
 import { compile } from "@kumikijs/compiler";
 import { resolveCapabilities } from "@kumikijs/compiler/node";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { editedIn } from "./helpers/source.ts";
 
-const EXAMPLE = feature("211-test-slot-seed-type");
+const EXAMPLE = regression("test-slot-seed-type");
 const SOURCE = readFileSync(EXAMPLE, "utf8");
 
 /**

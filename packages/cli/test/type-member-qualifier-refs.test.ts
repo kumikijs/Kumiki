@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { findReferences, load, removeDef } from "@kumikijs/cli";
 import { lex } from "@kumikijs/compiler";
-import { app, feature } from "@kumikijs/examples";
+import { app, regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { errorsOf } from "./helpers/diagnostics.ts";
 import { APP_A, renamed, seed, seedCopy } from "./helpers/files.ts";
 
-const EXAMPLE = feature("177-type-member-qualifier-refs");
+const EXAMPLE = regression("type-member-qualifier-refs");
 const TODOMVC = app("02-todomvc");
 
 /** Whether `source` names `ident` in code. The example's header also names its type in prose. */

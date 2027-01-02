@@ -1,11 +1,11 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { AppShape } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { clickContaining, tick, withMounted } from "./helpers/dom.ts";
 import { type FetchDouble, holdEach, stubFetch } from "./helpers/http-double.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
-const EXAMPLE = feature("116-emit-id-after-key-write");
+const EXAMPLE = regression("emit-id-after-key-write");
 
 let double: FetchDouble | undefined;
 

@@ -1,6 +1,6 @@
 import { smokeSource } from "@kumikijs/cli";
 import { check, lex, parse, STANDARD_CAPABILITIES } from "@kumikijs/compiler";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import type { CapabilityProvider } from "@kumikijs/runtime";
 import { hydrate, renderToString, routing } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -244,7 +244,7 @@ describe("the input a server render sends the page", () => {
   const account = { "http.get": () => ({ kind: "ok" as const, value: ACCOUNT }) };
 
   it("holds what `greet` is emitted with, and not the account the server read", async () => {
-    const example = feature("467-only-what-the-page-reads");
+    const example = regression("only-what-the-page-reads");
     const served = await renderToString(await loadApp(example), { routing, providers: account });
     const sent = JSON.stringify(served);
     expect(sent).toContain("Signed in as Ann");

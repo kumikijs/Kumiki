@@ -1,11 +1,11 @@
 import { check, lex, parse } from "@kumikijs/compiler";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { withMounted } from "./helpers/dom.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
 
-const EXAMPLE = feature("222-builtin-prop-types");
+const EXAMPLE = regression("builtin-prop-types");
 
 const program = (select: string, modal: string, button: string) =>
   withApp(`slot fruit : Text = "apple"

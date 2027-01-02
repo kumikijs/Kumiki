@@ -6,10 +6,10 @@
 
 import { readFileSync } from "node:fs";
 import { runOnPage } from "@kumikijs/e2e";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { expect, type Page, test } from "@playwright/test";
 
-const SOURCE = readFileSync(feature("288-toast-in-the-browser"), "utf8");
+const SOURCE = readFileSync(regression("toast-in-the-browser"), "utf8");
 
 test("a toast stays in the viewport on a page taller than it", async ({ page }) => {
   // The error toast, which stays: the assertion below retries, and a banner

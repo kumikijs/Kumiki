@@ -1,11 +1,11 @@
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { type AppShape, runScenario, smoke } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { button, freshRoot, mountApp, withRoot } from "./helpers/dom.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
 
-const example = feature("136-submit-button-click");
+const example = regression("submit-button-click");
 
 /** Click as a user does, and report whether the click was cancelled. */
 function userClick(root: HTMLElement, text: string): boolean {

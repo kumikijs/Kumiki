@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { expect, it } from "vitest";
 import { renamed, seedCopy } from "./helpers/files.ts";
 
-const EXAMPLE = feature("448-confirm-in-app-init");
+const EXAMPLE = regression("confirm-in-app-init");
 
 it("a rename follows a reducer into the confirm of an emit, of app.init and of expect.effects", () => {
   const source = readFileSync(EXAMPLE, "utf8");

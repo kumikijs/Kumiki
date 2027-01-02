@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { writeSource } from "./helpers/load.ts";
 import { editedIn } from "./helpers/source.ts";
 
-const EXAMPLE = feature("394-expected-capitalised-call");
+const EXAMPLE = regression("expected-capitalised-call");
 const SOURCE = readFileSync(EXAMPLE, "utf8");
 
 describe("a capitalised effect in `expect.effects` takes the arguments its emit takes", () => {

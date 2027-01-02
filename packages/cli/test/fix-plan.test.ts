@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { applyFixPlan, fixCmd, load, planFixes, planFixesExplained } from "@kumikijs/cli";
 import { check, collectTimerNames, lex, parse, variantTagsOf } from "@kumikijs/compiler";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
 import { APP_A, seed, storeOf } from "./helpers/files.ts";
@@ -763,7 +763,7 @@ test text-shows =
   });
 
   it("repairs every misspelt target of a program in one pass (E0105)", () => {
-    const repaired = readFileSync(feature("393-misspelt-tile-targets"), "utf8");
+    const repaired = readFileSync(regression("misspelt-tile-targets"), "utf8");
     const misspellings = [
       ["-> About,", "-> Abuot,"],
       ["-> Billing,", "-> Biling,"],

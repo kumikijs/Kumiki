@@ -1,12 +1,12 @@
 import { testFile } from "@kumikijs/cli";
-import { feature } from "@kumikijs/examples";
+import { regression } from "@kumikijs/examples";
 import { type EpisodeLogEntry, replayEpisodes } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
 import { defined } from "./helpers/defined.ts";
 import { type LiveApp, recordScenario, withFixture } from "./helpers/episodes.ts";
 import { loadApp } from "./helpers/load.ts";
 
-const EXAMPLE = feature("283-episode-log-trigger-order");
+const EXAMPLE = regression("episode-log-trigger-order");
 
 /** Replay `episodes` with `save` answered from the log, as `replay-order` does. */
 async function replay(episodes: EpisodeLogEntry[]) {
