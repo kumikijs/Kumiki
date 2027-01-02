@@ -3,7 +3,7 @@
   "version": "0.1.16",
   "private": true,
   "type": "module",
-  "description": "Kumiki documentation site (VitePress) — serves the spec, guide, and design notes plus a browser playground with WebMCP tools.",
+  "description": "Kumiki documentation site (VitePress) — serves the spec and the guide plus a browser playground with WebMCP tools.",
   "license": "Apache-2.0",
   "scripts": {
     "dev": "vitepress dev",

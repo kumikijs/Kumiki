@@ -45,8 +45,11 @@ describe("kumiki playground highlighter", () => {
     const entries = Object.entries(exampleModules);
     expect(entries.length).toBeGreaterThan(0);
     for (const [path, source] of entries) {
-      expect(() => highlight(source), path).not.toThrow();
-      expect(highlight(source), path).toContain('<pre class="shiki');
+      let html = "";
+      expect(() => {
+        html = highlight(source);
+      }, path).not.toThrow();
+      expect(html, path).toContain('<pre class="shiki');
     }
   });
 
