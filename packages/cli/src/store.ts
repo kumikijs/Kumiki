@@ -1,5 +1,5 @@
 import { statSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import {
   buildDefIndex,
   type Def,
@@ -19,6 +19,7 @@ import {
   type UnreadDef,
 } from "@kumikijs/compiler";
 import { isProgramDirectory, readProgram } from "@kumikijs/compiler/node";
+import { refuseOneFile } from "./enclosing-program.ts";
 import { namesIn } from "./text.ts";
 
 /** Where a definition's text is: from its first token to its last, whatever the line layout. */
@@ -94,7 +95,7 @@ LAYER_OF satisfies Record<Def["kind"], string> &
 
 export const LAYERS: (typeof LAYER_OF)[Def["kind"]][] = Object.values(LAYER_OF);
 
-// Asks only whether there is a program at the path, not whether it parses. Among what is there, only
+// Asks only whether the path names a program, not whether it parses. Among what is there, only
 // a directory that is no program is refused, so a FIFO or a character device such as `/dev/stdin` is
 // still read as a file.
 export function requireSourceFile(path: string): string {
@@ -106,6 +107,24 @@ export function requireSourceFile(path: string): string {
   if (entry.isDirectory() && !isProgramDirectory(abs)) {
     throw new Error(
       `"${abs}" is a directory, and only one whose name ends in ".kumiki" is a program`,
+    );
+  }
+  refuseOneFile(abs);
+  return abs;
+}
+
+/** `requireSourceFile` for a verb that begins the program where there is none at the path yet. */
+export function requireSourceFileOrNew(path: string): string {
+  const abs = resolve(process.cwd(), path);
+  if (statSync(abs, { throwIfNoEntry: false }) !== undefined) return requireSourceFile(path);
+  refuseOneFile(abs);
+  const dir = dirname(abs);
+  if (statSync(dir, { throwIfNoEntry: false })?.isDirectory() !== true) {
+    throw new Error(`"${abs}" cannot be created: there is no directory "${dir}"`);
+  }
+  if (!abs.endsWith(".kumiki")) {
+    throw new Error(
+      `File "${abs}" not found, and only one whose name ends in ".kumiki" is created`,
     );
   }
   return abs;
@@ -218,12 +237,17 @@ export function spliceLines(
 const isBefore = (a: Pos, b: Pos): boolean =>
   a.line < b.line || (a.line === b.line && a.col < b.col);
 
-function buildEntries({ program, tokens }: ParsedSource, source: string): Entry[] {
+/** Tells how many characters of `source` are before a position in it. */
+export function offsetsIn(source: string): (p: Pos) => number {
   const lineStarts = [0];
   for (let i = source.indexOf("\n"); i !== -1; i = source.indexOf("\n", i + 1)) {
     lineStarts.push(i + 1);
   }
-  const offsetOf = (p: Pos): number => lineStarts[p.line - 1]! + p.col - 1;
+  return (p) => lineStarts[p.line - 1]! + p.col - 1;
+}
+
+function buildEntries({ program, tokens }: ParsedSource, source: string): Entry[] {
+  const offsetOf = offsetsIn(source);
   const placed = (own: readonly Token[]): Placed => {
     const [first, last] = [own[0]!, own.at(-1)!];
     const lastAt = offsetOf(last.pos);
@@ -395,10 +419,27 @@ function withDeps(store: Store, qname: string): string[] {
 
 export function viewWithDeps(store: Store, qname: string): string | null {
   if (findEntry(store, qname) === undefined) return null;
-  return withDeps(store, qname)
-    .map((q) => viewDef(store, q))
-    .filter((s) => s !== null)
+  return definitionsWithDeps(store, qname)
+    .map(({ text }) => text)
     .join("\n\n");
+}
+
+/** A definition as `viewWithDeps` shows it, `distance` references from the one that was asked for. */
+export type ViewedDefinition = { qname: string; text: string; distance: number };
+
+/** What `viewWithDeps` shows, one by one. */
+export function definitionsWithDeps(store: Store, qname: string): ViewedDefinition[] {
+  const distances = new Map([[qname, 0]]);
+  // A map goes on to what is added to it while it is walked.
+  for (const [q, distance] of distances) {
+    for (const dep of directDeps(store, q)) {
+      if (!distances.has(dep)) distances.set(dep, distance + 1);
+    }
+  }
+  return withDeps(store, qname).flatMap((q) => {
+    const text = viewDef(store, q);
+    return text === null ? [] : { qname: q, text, distance: distances.get(q) ?? 0 };
+  });
 }
 
 /** The syntax errors of what `viewDef` shows, or `viewWithDeps` with `deps`. */

@@ -7,7 +7,7 @@ import { NO_PROGRAM, tempDir } from "./helpers/files.ts";
 // Each case runs in a directory of its own holding only the auxiliary files some verb is given, so
 // a sidecar (a lock file, a write lock, an op log, a build directory, Vite's cache) left beside the
 // path shows up as a name that was not there before.
-describe.each(NO_PROGRAM)("a path that %s", (_what, { name, make, refusal }) => {
+describe.each(NO_PROGRAM)("a path that %s", (_what, { name, make, refusal, free }) => {
   const SCENARIO = "scenario.json";
   const OPS = "ops.jsonl";
   const LOG = "episodes.jsonl";
@@ -46,7 +46,10 @@ describe.each(NO_PROGRAM)("a path that %s", (_what, { name, make, refusal }) => 
     (f) => ["dev", f, "--port", "0"],
   ];
 
-  it.each(CASES.map((argv) => [argv(name, ".").join(" "), argv] as const))(
+  const begins = (argv: string[]): boolean => argv[0] === "add" || argv[1] === "apply";
+  const refused = CASES.filter((argv) => !(free && begins(argv(name, "."))));
+
+  it.each(refused.map((argv) => [argv(name, ".").join(" "), argv] as const))(
     "kumiki %s exits 1 naming the path, and leaves nothing beside it",
     SPAWN,
     (_label, argv) => {

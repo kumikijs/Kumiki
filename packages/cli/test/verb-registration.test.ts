@@ -95,9 +95,12 @@ describe("declaredCli", () => {
     const declared = Object.fromEntries(verbs.map(({ name, ...rest }) => [name, rest]));
     expect(declared.add).toEqual({
       args: ["<file>", "<layer>", "<name>", "[body...]"],
-      options: ["--body-file <path>", "--file <path>"],
+      options: ["--body-file <path>", "--file <path>", "--author <agent-id>"],
     });
-    expect(declared.remove).toEqual({ args: ["<file>", "<qname...>"], options: ["--cascade"] });
+    expect(declared.remove).toEqual({
+      args: ["<file>", "<qname...>"],
+      options: ["--cascade", "--author <agent-id>"],
+    });
     expect(declared["skills list"]).toEqual({ args: [], options: [] });
   });
 });

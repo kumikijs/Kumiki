@@ -92,6 +92,23 @@ app.kumiki/
 
 CLI のコマンド、MCP のツール、Vite プラグインは、どちらの形のパスも受け取ります。
 
+### フォルダの中の 1 ファイル {#one-file}
+
+ファイルの定義は、ほかのファイルの定義を参照します。そのため、フォルダの中の 1 ファイルを指定すると、コマンドとツールは拒否し、代わりに指定するフォルダを示します。
+
+```
+$ kumiki check app.kumiki/theme.kumiki
+"/work/app.kumiki/theme.kumiki" is one file of the program "/work/app.kumiki": name that directory in its place
+```
+
+次の場合は、フォルダの中のファイルを独立したプログラムとして受け取ります。
+
+- そのファイルに `app` があり、フォルダのほかのファイルにも `app` がある
+- そのファイルに `app` があり、フォルダにほかの `.kumiki` ファイルが無い
+- フォルダに `package.json` がある
+
+ただし、定義を[編集](../tools/editing.md)したり[予約](../tools/log.md#lock)したりするコマンドは、フォルダに 1 つしか無いファイルも拒否します。[編集ログ](../tools/log.md)と予約は、フォルダのものを使うためです。
+
 ## 1.1.5 記法 {#notation}
 
 この仕様書は、構文を EBNF で示します。記号の意味は次のとおりです。

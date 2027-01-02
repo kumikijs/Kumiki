@@ -1,5 +1,6 @@
 export { describeCaughtPanic, HEADLESS_ACTION_KEYS, reportText } from "@kumikijs/runtime";
-export { type BuildOptions, type BuildReport, buildFile } from "./commands/build.ts";
+export { servedUnder } from "./commands/_shared/base.ts";
+export { type BuildOptions, type BuildReport, buildFile, describeBuild } from "./commands/build.ts";
 export { type CheckScope, filterByScope } from "./commands/check.ts";
 export { type DevCmdOptions, devCmd, startDevServer } from "./dev.ts";
 export { formatDiagnostic, type ProgramDiagnostic } from "./diagnostic.ts";
@@ -9,7 +10,9 @@ export {
   advisoryRepairs,
   applyFixPlan,
   type CompilePatch,
+  describePatch,
   type FixApplyResult,
+  type FixBlock,
   type FixFromTestOutcome,
   type FixPlan,
   fixCmd,
@@ -17,11 +20,16 @@ export {
   type GateVerdict,
   gateComposed,
   iterStringLiterals,
+  type PlacedPatch,
   planFix,
   planFixes,
   planFixesExplained,
   planTestPatch,
   planTestPatchExplained,
+  proposalLines,
+  type RefusedRepair,
+  type RefusedTestPatch,
+  refusalLines,
   runFixFromTest,
   type SkipReason,
   type TestPatchBlock,
@@ -52,6 +60,7 @@ export {
   lockDef,
   type OpLogEntry,
   type OpLogOptions,
+  opLogPath,
   type PlacedError,
   patchApply,
   patchApplyFile,
@@ -70,6 +79,7 @@ export {
   unlockDef,
   viewHash,
   viewHistory,
+  type WriteOptions,
 } from "./mutate.ts";
 export { type DeclaredVerb, declaredCli } from "./program.ts";
 export { describeScenario, PAGE_TEXT_LIMIT } from "./scenario-trace.ts";
@@ -94,6 +104,7 @@ export {
   testFile,
 } from "./smoke.ts";
 export { type SmokeRun, type SmokeSurface, smokeLines } from "./smoke-report.ts";
+export type { SourceChange } from "./source-changes.ts";
 export {
   explain,
   missingCatalog,
@@ -108,6 +119,7 @@ export {
 } from "./spec.ts";
 export {
   type DefEntry,
+  definitionsWithDeps,
   describeFault,
   directDeps,
   type Entry,
@@ -124,8 +136,10 @@ export {
   requireSourceFile,
   type Store,
   type UnreadEntry,
+  type ViewedDefinition,
   viewDef,
   viewedErrors,
   viewWithDeps,
 } from "./store.ts";
 export { plural } from "./text.ts";
+export { packageVersion } from "./version.ts";

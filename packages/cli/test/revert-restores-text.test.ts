@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import {
+  addDef,
   editDef,
   lockDef,
   type OpLogEntry,
@@ -97,9 +98,7 @@ describe("patch revert of an op on definitions written by hand", () => {
 
       const ops = seed(`${JSON.stringify(lastOp(file))}\n`, "ops.jsonl");
       patchApplyFile(replay, ops);
-      expect(read(replay)).toBe(
-        expected.replace("slot   count  : N    = 0", "slot count : N    = 0"),
-      );
+      expect(read(replay)).toBe(expected);
     }
   });
 
@@ -153,6 +152,19 @@ describe("patch revert of an op on definitions written by hand", () => {
     patchRevert(file, opId);
 
     expect(read(file)).toBe(source);
+  });
+
+  it("takes away a later text that starts with what the add wrote, and brings that one back", () => {
+    const file = seed("slot z : Int = 0\n");
+    const added = addDef(file, "slot", "a", "Int = 1").opId;
+    replaceDef(file, "slot.a", "Int = 10");
+    const later = read(file);
+
+    const revert = patchRevert(file, added).opId;
+    expect(read(file)).not.toContain("slot a");
+
+    patchRevert(file, revert);
+    expect(read(file)).toBe(later);
   });
 
   it("refuses a logged `prev` that does not lex, writing nothing", () => {
@@ -450,19 +462,22 @@ describe("where patch revert of a remove puts a definition back", () => {
     expect(read(file)).toBe(reverted);
   });
 
-  it("logs the restore as an add of the bodies the remove recorded", () => {
+  it("logs the restore as an add of the texts the remove recorded", () => {
     const file = seedCopy(EXAMPLE);
     const opId = removeResetBtn(file);
-    const bodies = lastOp(file).bodies?.map(({ layer, name, body }) => ({ layer, name, body }));
+    const bodies = lastOp(file).bodies?.map(({ layer, name, body, text }) => ({
+      layer,
+      name,
+      body,
+      text,
+    }));
 
     patchRevert(file, opId);
 
-    const { op, layer, name, body, with: rest } = lastOp(file);
-    expect({ op, main: { layer, name, body }, rest }).toEqual({
-      op: "add",
-      main: bodies?.[0],
-      rest: bodies?.slice(1),
-    });
+    const { op, layer, name, body, text, with: rest } = lastOp(file);
+    expect(op).toBe("add");
+    expect({ layer, name, body, text }).toEqual(bodies?.[0]);
+    expect(rest).toMatchObject(bodies?.slice(1) ?? []);
   });
 });
 
@@ -534,6 +549,11 @@ describe("a remove's recorded text in the op log", () => {
     ["a text without a gap", { gap: undefined }, "`bodies`[0].gap must be a whole number"],
     ["a gap without a text", { text: undefined }, "`bodies`[0].text must be a string"],
     ["a last that is not a boolean", { last: "yes" }, "`bodies`[0].last must be a boolean"],
+    [
+      "a space that is more than that",
+      { beside: { side: "before", space: " # " } },
+      "`bodies`[0].beside must be",
+    ],
   ])("is refused with %s, naming the log, the line and the field", (_what, change, problem) => {
     const file = seed(ABC);
     const { opId } = removeDef(file, "slot.b", false);

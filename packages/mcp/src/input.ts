@@ -9,6 +9,19 @@ export const PROGRAM_PATH =
 
 export const programPath: z.ZodString = z.string().describe(PROGRAM_PATH);
 
+/** Who makes the edit, for the tools that write. */
+export const editAuthor: z.ZodOptional<z.ZodString> = z
+  .string()
+  .min(1)
+  .optional()
+  .describe(
+    "The agent that makes the edit, as the edit log records it and as a lock names it. Without it, the environment variable KUMIKI_AUTHOR of the server, or `agent:local`.",
+  );
+
+/** The `author` a call gave, as the verbs take it. */
+export const byAuthor = ({ author }: { author?: string | undefined }): { author?: string } =>
+  author === undefined ? {} : { author };
+
 export function absPath(path: string): string {
   return resolve(process.cwd(), path);
 }

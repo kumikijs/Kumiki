@@ -17,6 +17,9 @@ const ARGS: Record<string, Record<string, unknown>> = {
   kumiki_auto_patch: { testName: "t" },
   kumiki_run_scenario: { scenario: { steps: [] } },
   kumiki_episode: { episodeId: "ep_0001" },
+  kumiki_revert: { opId: "op_0001" },
+  kumiki_lock: { agent: "agent-1", pattern: "slot.*" },
+  kumiki_unlock: { agent: "agent-1" },
 };
 
 describe("failure reporting", () => {
@@ -45,6 +48,8 @@ describe("failure reporting", () => {
       const target = join(workdir.path, name);
       make(target);
       for (const t of withPath) {
+        // It begins a program where there is none.
+        if (t.name === "kumiki_add" && name === "none.kumiki") continue;
         const res = await call(client, t.name, {
           path: target,
           ...(ARGS[t.name] ?? {}),

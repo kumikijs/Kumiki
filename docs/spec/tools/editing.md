@@ -34,30 +34,43 @@ reducer  add  (5-8)  does not parse (E0000 at 7:11): A slot is assigned with `:=
 
 ## 9.2.2 `add` {#add}
 
-`add` adds a definition to the end of the file. The body is what follows the name of the definition.
+`add` adds a definition to the end of the file. The last argument is its body, which is what follows its name, or the whole definition, as `view` prints it.
 
 ```sh
 kumiki add app.kumiki slot count 'Int = 0'
+kumiki add app.kumiki slot count 'slot count : Int = 0'
 kumiki add app.kumiki tile Greeting 'in=Text = heading($1)'
 kumiki add app.kumiki reducer add --body-file add.txt
 ```
 
-The first line adds `slot count : Int = 0`, and the second `tile Greeting in=Text = heading($1)`.
+The first and the second line both add `slot count : Int = 0`. The third adds `tile Greeting in=Text = heading($1)`.
+
+The definition of another layer or name is refused.
+
+When `<file>` does not exist, `add` begins a new program there, and prints its path. The directory that it is in has to exist.
+
+```
+$ kumiki add app.kumiki slot count 'Int = 0'
+added slot.count  (op_01MBA1SZKGRZYZN00B57WC41G0)
+  began the program /work/app.kumiki
+```
 
 | Option | Meaning |
 |---|---|
 | `--body-file <path>` | Read the body from a file, or from the standard input for `-`. Use it for a body of several lines |
-| `--file <path>` | The file to add to, in a [program of several files](../language/program.md#files), where it is required. A file that does not exist is created |
+| `--file <path>` | The file to add to, in a [program of several files](../language/program.md#files), where it is required. A file that does not exist is created, and so is the directory of a new program |
 
 ## 9.2.3 `replace` {#replace}
 
-`replace` writes the body of a definition anew. It takes `--body-file` as `add` does.
+`replace` writes a definition anew. It takes its body or the whole definition, and `--body-file`, as `add` does.
 
 ```sh
 kumiki replace app.kumiki slot.count 'Int = 1'
 ```
 
-When the body does not start with the clauses of a `tile`, such as `in=`, or the parameters of a `type`, the definition keeps those it has. To remove them, start the body with `=`.
+When the body does not start with the clauses of a `tile`, such as `in=`, or the parameters of a `type`, the definition keeps those it has. To remove them, start the body with `=`. A whole definition has those that it states.
+
+A comment after the definition on its last line stays, unless the new text ends in a comment, which then takes its place. In the same way, a text that starts with lines of comments takes the place of those right above the definition. Empty lines at the start and the end of the text are left out.
 
 A definition that does not parse can be replaced too. If it may have clauses or parameters, the body has to start with them, or with `=`.
 
@@ -103,7 +116,7 @@ Error: Cannot remove slot.todos: 2 references (reducer.add:11, tile.Home:14). Na
 
 ## 9.2.7 `patch apply` {#patch}
 
-`patch apply` makes several edits as one. Use it for changes that have to be made together, such as the type of a `slot` and the `reducer` that writes it. When one of them is refused, none is made.
+`patch apply` makes several edits as one. Use it for changes that have to be made together, such as the type of a `slot` and the `reducer` that writes it. When one of them is refused, none is made. When the first one is an `add`, it begins a new program [as `add` does](#add).
 
 ```sh
 kumiki patch apply app.kumiki ops.jsonl
@@ -137,4 +150,4 @@ Error: replace rejected: Validation failed: it would add 1 error; nothing was wr
 
 Except for `rename`, an edit does not change the text of any other definition. Comments and line breaks outside the definition stay as they are.
 
-For a [program of several files](../language/program.md#files), `<file>` is the directory. One of its files is refused.
+For a [program of several files](../language/program.md#files), `<file>` is the directory. [One of its files](../language/program.md#one-file) is refused.

@@ -92,6 +92,23 @@ app.kumiki/
 
 The commands of the CLI, the tools of the MCP server and the Vite plugin take a path of either form.
 
+### One File of a Directory {#one-file}
+
+The definitions in one file refer to those in the others, so the commands and the tools refuse a path to one file of such a directory, and name the directory to give in its place.
+
+```
+$ kumiki check app.kumiki/theme.kumiki
+"/work/app.kumiki/theme.kumiki" is one file of the program "/work/app.kumiki": name that directory in its place
+```
+
+A file in the directory is a program of its own, and is accepted, in these cases.
+
+- The file has an `app`, and so does another file of the directory.
+- The file has an `app`, and is the only `.kumiki` file of the directory.
+- The directory has a `package.json`.
+
+A command that [edits](../tools/editing.md) or [locks](../tools/log.md#lock) definitions does not accept the only file either, because the [edit log](../tools/log.md) and the locks are those of the directory.
+
 ## 1.1.5 Notation {#notation}
 
 This specification gives syntax in EBNF, with these symbols.

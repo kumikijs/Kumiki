@@ -106,7 +106,7 @@ describe("the repair of a warning", () => {
     expect(result).toBe(0);
     expect(lines).toEqual([
       expect.stringContaining("warning W0232"),
-      "  fix: add `| Busy -> ()` `| Failed(_) -> ()` to the match at 6:12",
+      "  fix: add `| Busy -> ()` `| Failed(_) -> ()` to the match at 6:12 in tile.App",
     ]);
   });
 
@@ -124,7 +124,7 @@ describe("the repair of a warning", () => {
     const file = seed(PARTIAL_TILE);
     lockDef(file, "agent:a", "tile.App");
     const { result, out, err } = await printed(() => fixCmd(file, true, "W0232"));
-    expect([result, out]).toEqual([1, expect.stringContaining("rolled back")]);
+    expect([result, out]).toEqual([1, expect.stringContaining("auto-patch refused")]);
     expect(err).toContain("locked by agent:a");
     expect(readFileSync(file, "utf8")).toBe(PARTIAL_TILE);
   });

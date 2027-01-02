@@ -190,15 +190,14 @@ describe("patch revert", () => {
 
 /** The refusal for `qname`, held by agent:a through `pattern`, word for word. */
 const message = (qname: string, pattern: string): string =>
-  `lock violation: ${qname} is locked by agent:a (pattern "${pattern}"). Set KUMIKI_AUTHOR=agent:a to edit.`;
+  `lock violation: ${qname} is locked by agent:a (pattern "${pattern}"). Ask agent:a to unlock it, or edit another definition.`;
 
 describe("touchedLockViolation", () => {
   const before = ["slot a : Int = 0", "slot b : Int = 0", ""].join("\n");
   const withA1 = (rest: string): string => `slot a : Int = 1\n${rest}`;
 
   it("is silent when there is no lock file", () => {
-    asAgent("agent:b");
-    expect(touchedLockViolation(file, before, 'tile T = text("t")\n')).toBeUndefined();
+    expect(touchedLockViolation(file, before, 'tile T = text("t")\n', "agent:b")).toBeUndefined();
   });
 
   it.each([
@@ -240,8 +239,7 @@ describe("touchedLockViolation", () => {
     ],
   ])("%s", (_, { agent, after, refused }) => {
     lockDef(file, "agent:a", "slot.b,tile.*");
-    asAgent(agent);
-    expect(touchedLockViolation(file, before, after)).toBe(refused);
+    expect(touchedLockViolation(file, before, after, agent)).toBe(refused);
   });
 });
 
@@ -273,16 +271,28 @@ describe("fix --apply", () => {
     "",
   ].join("\n");
 
-  it("is refused when the repair changes a definition locked by another agent", () => {
+  it("leaves out the repair of a definition locked by another agent, and no other", () => {
     writeFileSync(file, TWO_TYPOS);
     lockDef(file, "agent:a", "tile.*");
     asAgent("agent:b");
     const result = applyFixPlan(file, undefined);
-    expect(result.applied).toBe(0);
-    expect(result.blocked).toEqual({ reason: "locked", message: message("tile.App", "tile.*") });
-    // The file's own errors, which the refused repair was for.
+    expect(result.applied).toBe(1);
+    expect(result.blocked).toBeUndefined();
+    expect(result.refused.map((r) => r.blocked)).toEqual([
+      { reason: "locked", message: message("tile.App", "tile.*") },
+    ]);
+    expect(result.remaining.map((e) => e.code)).toEqual(["E0103"]);
+    expect(readFileSync(file, "utf8")).toBe(TWO_TYPOS.replace("cout + 1", "count + 1"));
+  });
+
+  it("is refused when every repair changes a definition locked by another agent", () => {
+    writeFileSync(file, TWO_TYPOS);
+    lockDef(file, "agent:a", "*");
+    asAgent("agent:b");
+    const result = applyFixPlan(file, undefined);
+    expect(result).toMatchObject({ applied: 0, blocked: { reason: "locked" }, after: TWO_TYPOS });
+    // The file's own errors, which the refused repairs were for.
     expect(result.remaining.map((e) => e.code)).toEqual(["E0103", "E0103"]);
-    expect(result.after).toBe(TWO_TYPOS);
     expect(readFileSync(file, "utf8")).toBe(TWO_TYPOS);
   });
 
@@ -321,14 +331,16 @@ describe("fix --apply", () => {
     expect(readFileSync(file, "utf8")).toBe(TWO_TYPOS);
   });
 
-  it("plans the same repairs under a lock as without one", () => {
+  it("plans the same repairs under a lock as without one, as ones it does not write", () => {
     writeFileSync(file, TWO_TYPOS);
-    const descriptions = (): string[] => planFix(file, undefined).patches.map((p) => p.description);
-    const unlocked = descriptions();
+    const unlocked = planFix(file, undefined).patches.map((p) => p.description);
+    expect(unlocked).toHaveLength(2);
     lockDef(file, "agent:a", "*");
     asAgent("agent:b");
-    expect(unlocked).toHaveLength(2);
-    expect(descriptions()).toEqual(unlocked);
+    const { patches, refused, blocked } = planFix(file, undefined);
+    expect(patches).toEqual([]);
+    expect(refused.map((r) => r.patch.description)).toEqual(unlocked);
+    expect(blocked?.reason).toBe("locked");
   });
 });
 
@@ -411,12 +423,12 @@ describe("fix --auto-patch --apply", () => {
   });
 
   it("asks the lock before the test gate, so a patch both would refuse is locked", async () => {
-    // The test wants 1 where `2 + 3` gives 5; the only `5` is the refinement's bound, which 1 breaks.
+    // The test wants 1 where the sum is 5; the only `5` is the refinement's bound, which 1 breaks.
     const BREAKS_A_REFINEMENT = [
-      "type Small = nominal Int where between(2, 5)",
+      "type Small = Int where between(2, 5)",
       "slot count : Int = 0",
       "slot pick : Small = 2",
-      "reducer inc on=ui.click(Btn1) do= count := 2 + 3",
+      "reducer inc on=ui.click(Btn1) do= count := pick + 3",
       'tile Btn1 = button(text="+")',
       "tile App = column(Btn1)",
       "app A",
@@ -425,7 +437,7 @@ describe("fix --auto-patch --apply", () => {
       "    init   = []",
       "test sets-one =",
       "    reducer-test inc",
-      "        given  = {slots: {count: 0}, event: {type: ui.click, target: Btn1}}",
+      "        given  = {slots: {count: 0, pick: 2}, event: {type: ui.click, target: Btn1}}",
       "        expect = {slots: {count: 1}, effects: []}",
       "",
     ].join("\n");
@@ -454,9 +466,9 @@ describe("fix --auto-patch --apply", () => {
   });
 
   it.each([
-    ["a compile fix", { source: TYPO_AND_FAILING_TEST, status: "compile-proposed" }],
-    ["a behavioural patch", { source: COMPILE_FIXED, status: "proposed" }],
-  ])("still proposes %s under a lock on everything, on a dry run", async (_, {
+    ["a compile fix", { source: TYPO_AND_FAILING_TEST, status: "compile-blocked" }],
+    ["a behavioural patch", { source: COMPILE_FIXED, status: "test-blocked" }],
+  ])("says of %s under a lock on everything that it is not written, on a dry run", async (_, {
     source,
     status,
   }) => {
@@ -464,7 +476,7 @@ describe("fix --auto-patch --apply", () => {
     lockDef(file, "agent:a", "*");
     asAgent("agent:b");
     const outcome = await runFixFromTest(file, "greet-says-planet", false);
-    expect(outcome).toMatchObject({ ok: true, status });
+    expect(outcome).toMatchObject({ ok: false, status, blocked: { reason: "locked" } });
     expect(readFileSync(file, "utf8")).toBe(source);
   });
 });

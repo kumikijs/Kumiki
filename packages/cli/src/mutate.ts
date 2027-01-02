@@ -22,8 +22,10 @@ export {
   newId,
   type OpLogEntry,
   type OpLogOptions,
+  opLogPath,
   readOpLog,
   type SkippedOpLogLine,
+  type WriteOptions,
 } from "./mutate/op-log.ts";
 export {
   addDef,

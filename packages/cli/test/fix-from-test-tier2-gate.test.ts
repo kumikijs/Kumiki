@@ -34,12 +34,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** The test wants 1 where `2 + 3` gives 5; the only `5` is a refinement's bound, which 1 breaks. */
+/** The test wants 1 where the sum is 5; the only `5` is a refinement's bound, which 1 breaks. */
 const PATCH_BREAKS_A_REFINEMENT = [
-  "type Small = nominal Int where between(2, 5)",
+  "type Small = Int where between(2, 5)",
   "slot count : Int = 0",
   "slot pick : Small = 2",
-  "reducer inc on=ui.click(Btn1) do= count := 2 + 3",
+  "reducer inc on=ui.click(Btn1) do= count := pick + 3",
   'tile Btn1 = button(text="+")',
   "tile App = column(Btn1)",
   "",
@@ -49,7 +49,7 @@ const PATCH_BREAKS_A_REFINEMENT = [
   "    init   = []",
   "test sets-one =",
   "    reducer-test inc",
-  "        given  = {slots: {count: 0}, event: {type: ui.click, target: Btn1}}",
+  "        given  = {slots: {count: 0, pick: 2}, event: {type: ui.click, target: Btn1}}",
   "        expect = {slots: {count: 1}, effects: []}",
 ];
 
@@ -210,18 +210,19 @@ describe("token offsets on a line with CRLF, tabs and non-ASCII text", () => {
   });
 });
 
+/** The one whole token `1` the test runs is a bound it does not reach, whatever it is. */
+const STILL_FAILS = [
+  "slot count : Int = 0",
+  "fn step() -> Int = if 1 > 5 then 9 else 3 - 2",
+  "reducer inc on=ui.click(Btn1) do= count := count + step()",
+  'tile Btn1 = button(text="+")',
+  ...APP_TAIL,
+  ...ADDS_TWO_TEST,
+];
+
 describe("the behavioural write is gated", () => {
   it("refuses a patch after which the named test still fails", async () => {
-    // The one whole token `1` is an unrelated slot's initial value.
-    const file = seedLines([
-      "slot count : Int = 0",
-      "slot other : Int = 1",
-      "fn step() -> Int = 3 - 2",
-      "reducer inc on=ui.click(Btn1) do= count := count + step()",
-      'tile Btn1 = button(text="+")',
-      ...APP_TAIL,
-      ...ADDS_TWO_TEST,
-    ]);
+    const file = seedLines(STILL_FAILS);
     const before = readFileSync(file, "utf8");
     const outcome = await runFixFromTest(file, "inc-adds-two", true);
 
@@ -256,7 +257,7 @@ describe("the behavioural write is gated", () => {
     expect(said.result.status).toBe("test-blocked");
     expect(said.lines.slice(-2)).toEqual([
       "  reason: introduced",
-      "error E0804 refinement-args-invalid at 1:32: Refinement between(2, 1) has a lower bound above its upper bound, so no value satisfies it",
+      "error E0804 refinement-args-invalid at 1:24: Refinement between(2, 1) has a lower bound above its upper bound, so no value satisfies it",
     ]);
   });
 
@@ -297,15 +298,7 @@ describe("the behavioural write is gated", () => {
   });
 
   it("says the patch was refused and the file left unchanged", async () => {
-    const file = seedLines([
-      "slot count : Int = 0",
-      "slot other : Int = 1",
-      "fn step() -> Int = 3 - 2",
-      "reducer inc on=ui.click(Btn1) do= count := count + step()",
-      'tile Btn1 = button(text="+")',
-      ...APP_TAIL,
-      ...ADDS_TWO_TEST,
-    ]);
+    const file = seedLines(STILL_FAILS);
     const { lines } = await printed(() => fixFromTest(file, "inc-adds-two", true));
 
     const out = lines.join("\n");
@@ -315,17 +308,6 @@ describe("the behavioural write is gated", () => {
     expect(out).not.toContain("applied fix");
   });
 });
-
-/** One whole token `1`, an unrelated slot's: the patch is found and the test still fails. */
-const STILL_FAILS = [
-  "slot count : Int = 0",
-  "slot other : Int = 1",
-  "fn step() -> Int = 3 - 2",
-  "reducer inc on=ui.click(Btn1) do= count := count + step()",
-  'tile Btn1 = button(text="+")',
-  ...APP_TAIL,
-  ...ADDS_TWO_TEST,
-];
 
 describe("a refusal after the compile tier wrote", () => {
   const TYPO_THEN_STILL_FAILS = STILL_FAILS.map((l) =>
@@ -551,17 +533,100 @@ it("a repair given up while the gate runs it writes nothing", async () => {
   expect(readFileSync(file, "utf8")).toBe(before);
 });
 
-describe("a dry run is not gated", () => {
-  it("proposes a patch the gate would refuse, and writes nothing", async () => {
+describe("a dry run", () => {
+  it("says of a patch the gate refuses that it is not one to write, and writes nothing", async () => {
     const file = seedLines(STILL_FAILS);
     const before = readFileSync(file, "utf8");
-    const outcome = await runFixFromTest(file, "inc-adds-two", false);
+    const dry = await printed(() => fixFromTest(file, "inc-adds-two", false));
+    const applied = await printed(() => fixFromTest(file, "inc-adds-two", true));
 
-    expect(outcome.status).toBe("proposed");
-    if (outcome.status === "proposed") {
-      expect(outcome.patch.description).toContain("replace 1 with 2");
-    }
+    expect(dry.result.status).toBe("test-blocked");
+    expect(dry.lines).toEqual(applied.lines);
+    expect(dry.out).toContain("replace 1 with 2 at 2:23");
     expect(readFileSync(file, "utf8")).toBe(before);
+  });
+
+  it("says that the test passes with the patch, and where the patch is", async () => {
+    const { result, lines } = await printed(() =>
+      fixFromTest(seedLines(DIGIT_IN_IDENTIFIER), "inc-adds-two", false),
+    );
+
+    expect(result.status).toBe("proposed");
+    expect(lines).toEqual([
+      'proposed fix for "inc-adds-two", with which it passes (dry-run):',
+      "  replace 1 with 2 at 2:20 in fn.step",
+    ]);
+  });
+});
+
+describe("a literal that equals the wrong value", () => {
+  const wantsThree = (...defs: string[]): string[] => [
+    "slot count : Int = 0",
+    "slot far : Bool = false",
+    'tile Btn1 = button(text="+")',
+    ...defs,
+    ...APP_TAIL,
+    "test adds-two =",
+    "    reducer-test inc",
+    "        given  = {slots: {count: 1}, event: {type: ui.click, target: Btn1}}",
+    "        expect = {slots: {count: 3}, effects: []}",
+  ];
+  const INC = "reducer inc on=ui.click(Btn1) do= count := count + 1";
+
+  it("is left alone in a definition the test does not run", async () => {
+    const file = seedLines(wantsThree("slot unit : Int = 2", INC));
+    const before = readFileSync(file, "utf8");
+
+    const outcome = await runFixFromTest(file, "adds-two", true);
+
+    expect(outcome).toMatchObject({ status: "applied", patch: { changes: [{ line: 5 }] } });
+    expect(readFileSync(file, "utf8")).toBe(before.replace("count + 1", "count + 2"));
+  });
+
+  it("gives way to the next repair where changing it does not make the test pass", async () => {
+    const file = seedLines(wantsThree("fn big() -> Bool = 2 > 9", `${INC}; far := big()`));
+    const before = readFileSync(file, "utf8");
+
+    const outcome = await runFixFromTest(file, "adds-two", true);
+
+    expect(outcome.status).toBe("applied");
+    expect(readFileSync(file, "utf8")).toBe(before.replace("count + 1", "count + 2"));
+  });
+
+  it("is found in what a definition the test is of refers to, however far", async () => {
+    const file = seedLines(
+      wantsThree(
+        "fn step() -> Int = unit()",
+        "fn unit() -> Int = 2 - 1",
+        "reducer inc on=ui.click(Btn1) do= count := count + step()",
+      ),
+    );
+    const before = readFileSync(file, "utf8");
+
+    const outcome = await runFixFromTest(file, "adds-two", true);
+
+    expect(outcome.status).toBe("applied");
+    expect(readFileSync(file, "utf8")).toBe(before.replace("2 - 1", "3 - 1"));
+  });
+
+  it("names each repair that was tried when none of them does", async () => {
+    const file = seedLines(
+      wantsThree(
+        "fn big() -> Bool = 2 > 9",
+        "fn small() -> Bool = big() && 2 > 1",
+        `${INC}; far := small()`,
+      ).map((l) => l.replace("count: 3}", "count: 1}")),
+    );
+
+    const { result, out } = await printed(() => fixFromTest(file, "adds-two", false));
+
+    expect(result.status).toBe("test-blocked");
+    expect(out.split("\n").filter((l) => /replace|reason/.test(l))).toEqual([
+      "  replace 2 with 1 at 5:31 in fn.small",
+      "  reason: still-fails",
+      "  replace 2 with 1 at 4:20 in fn.big",
+      "  reason: still-fails",
+    ]);
   });
 });
 

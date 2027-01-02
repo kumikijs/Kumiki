@@ -1,10 +1,10 @@
 import type { Command } from "commander";
 import { describeEdit, renameDef } from "../mutate.ts";
-import { WARN_SKIPPED } from "./_shared/op-log.ts";
+import { authorOption, writeOptions } from "./_shared/op-log.ts";
 import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
 import { exitWithUsage, printOrExit } from "./_shared/usage.ts";
 
-const USAGE = "Usage: kumiki rename <file> <qname> <new-name>";
+const USAGE = "Usage: kumiki rename <file> <qname> <new-name> [--author <agent-id>]";
 
 export function registerRename(program: Command): string {
   program
@@ -13,11 +13,12 @@ export function registerRename(program: Command): string {
     .argument("<file>", PROGRAM_ARG)
     .argument("<qname>", "qualified name")
     .argument("<new-name>", "new bare name")
+    .addOption(authorOption(USAGE))
     .allowExcessArguments(false)
-    .action((file: string, qname: string, newName: string) => {
+    .action((file: string, qname: string, newName: string, options: { author?: string }) => {
       if (!file || !qname || !newName) exitWithUsage(USAGE);
       const path = sourceFileArg(file);
-      printOrExit(() => describeEdit(renameDef(path, qname, newName, WARN_SKIPPED)));
+      printOrExit(() => describeEdit(renameDef(path, qname, newName, writeOptions(options))));
     });
   return USAGE;
 }

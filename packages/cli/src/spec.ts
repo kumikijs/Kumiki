@@ -179,25 +179,42 @@ function pageName(written: string): string {
     .replace(/\/+$/, "");
 }
 
-/** The lines of a section with those of the sections below it. */
-function wholeOf(page: Page, section: Section): string[] {
-  const after = page.sections.slice(page.sections.indexOf(section) + 1);
-  const next = after.find((s) => s.depth <= section.depth);
-  return page.lines.slice(section.start, next?.start ?? page.lines.length);
+/** A section, and the ones below it. */
+function withBelow({ sections }: Page, section: Section): Section[] {
+  const at = sections.indexOf(section);
+  const next = sections.findIndex((s, i) => i > at && s.depth <= section.depth);
+  return sections.slice(at, next === -1 ? undefined : next);
 }
+
+/** The lines of a section with those of the sections below it. */
+const wholeOf = (page: Page, section: Section): string[] =>
+  page.lines.slice(section.start, withBelow(page, section).at(-1)?.end);
 
 const printed = (lines: readonly string[]): string => `${lines.join("\n").trimEnd()}\n`;
 
 const list = (rows: readonly string[]): string => rows.map((row) => `\n  ${row}`).join("");
 
-function outlineRows(page: Page): string[] {
+function outlineRows(page: Page, sections: readonly Section[] = page.sections): string[] {
   return aligned(
-    page.sections.map((s) => [
+    sections.map((s) => [
       `${"  ".repeat(s.depth - 1)}${headingOf(s)}`,
       s.id && `#${s.id}`,
       sizeOf(wholeOf(page, s)),
     ]),
   );
+}
+
+/** `lines`, which are those of `sections`, unless an outline of them is what fits in `limit`. */
+function wholeOrOutline(
+  page: Page,
+  sections: readonly Section[],
+  lines: readonly string[],
+  limit: number,
+): string {
+  const whole = printed(lines);
+  if (whole.length <= limit || sections.length < 2) return whole;
+  const why = `This is the outline of ${page.doc}, whose ${sizeOf(lines)} are too long for one answer. Read a section of it, by its number, its heading or its id.`;
+  return printed([why, "", ...outlineRows(page, sections)]);
 }
 
 /** The section of `page` that `wanted` names by its id, its number or its heading. */
@@ -218,11 +235,15 @@ const only = <T>(found: readonly T[]): T | undefined => (found.length === 1 ? fo
  * What `kumiki spec <doc> [section]` prints. `doc` is a page (`language/types`), a path or a link
  * to one, with the section after a `#` if it has one, a chapter (`language`), which answers with its
  * pages, or the last part of a page's name (`binding`) where no other page has it, or no other
- * that has it has the section.
+ * that has it has the section. What has more than `limit` characters answers with its outline.
  */
 export function readSpec(
   doc: string,
-  { section, outline = false }: { section?: string | undefined; outline?: boolean } = {},
+  {
+    section,
+    outline = false,
+    limit = Number.POSITIVE_INFINITY,
+  }: { section?: string | undefined; outline?: boolean | undefined; limit?: number } = {},
   roots: DocRoots = docRoots(),
 ): SpecAnswer {
   const [written = "", anchor] = doc.split("#");
@@ -243,14 +264,20 @@ export function readSpec(
           : `no spec page named "${doc}". \`kumiki spec\` lists them, and \`kumiki spec --search <words>\` finds a section.`,
     };
   }
-  if (!wanted) return { text: printed(outline ? outlineRows(page) : page.lines) };
+  if (!wanted) {
+    return {
+      text: outline
+        ? printed(outlineRows(page))
+        : wholeOrOutline(page, page.sections, page.lines, limit),
+    };
+  }
   const found = findSection(page, wanted);
   if (!found) {
     return {
       unknown: `no section "${wanted}" in ${page.doc}. Sections:${list(outlineRows(page))}`,
     };
   }
-  return { text: printed(wholeOf(page, found)) };
+  return { text: wholeOrOutline(page, withBelow(page, found), wholeOf(page, found), limit) };
 }
 
 const ERRORS = "errors";

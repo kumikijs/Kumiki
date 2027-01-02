@@ -92,7 +92,7 @@ tile of the app's own there.
 
 A program is one `.kumiki` file, or a directory whose name ends in `.kumiki`: then every `.kumiki`
 file in it, at any depth, is part of the one program, still without imports. Every verb takes the
-directory where it takes a file. Split a long program by feature, not by layer, so that a type, its
+directory where it takes a file, and refuses one file of it. Split a long program by feature, not by layer, so that a type, its
 slots, its reducers and its tiles are read together. `kumiki add` needs `--file <path>` there, a path
 from the directory; the other edits find the definition by its name.
 
@@ -124,7 +124,8 @@ from the directory; the other edits find the definition by its name.
    | the build's output, the dev server, embedding | `runtime/build`, `runtime/dev`, `runtime/embedding` |
    | the edit verbs, exit codes, the MCP tools | `tools/editing`, `tools/cli`, `tools/mcp` |
 
-2. Write the program.
+2. Write the program: the file itself, or a definition at a time with `kumiki add`, which creates the
+   file when there is none.
 3. Verify it. All three, every time:
 
    ```sh
@@ -158,7 +159,8 @@ kumiki rename app.kumiki slot.draft title  # the definition and every reference 
 Edit the file directly, or one definition at a time with `kumiki replace` / `add` / `remove`, which
 refuse a change that adds an error to the program and list the errors that were already there. When
 two definitions have to change together (a slot's type and the reducer that writes it), put one op
-on each line of a file and apply them as one write, `kumiki patch apply app.kumiki ops.jsonl`:
+on each line of a file and apply them as one write, `kumiki patch apply app.kumiki ops.jsonl`. A body
+is what follows the definition's name, or the whole definition, as `view` prints it:
 
 ```jsonl
 {"op": "replace", "layer": "slot", "name": "n", "body": "Bool = false"}

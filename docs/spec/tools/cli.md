@@ -24,14 +24,14 @@ An argument in `<…>` is required, and one in `[…]` may be left out. `...` ta
 | `list` | `<file> [layer]` | — | [Lists the definitions](./editing.md#read) |
 | `view` | `<file> <qname>` | `--with-deps` `--hash` `--history` | [Shows a definition](./editing.md#read) |
 | `refs` | `<file> <qname>` | — | [Lists where a definition is used](./editing.md#read) |
-| `add` | `<file> <layer> <name> [body...]` | `--body-file <path>` `--file <path>` | [Adds a definition](./editing.md#add) |
-| `replace` | `<file> <qname> [body...]` | `--body-file <path>` | [Writes a definition anew](./editing.md#replace) |
-| `edit` | `<file> <qname> [patch-json]` | `--patch-file <path>` | [Changes a part of a definition](./editing.md#edit) |
-| `rename` | `<file> <qname> <new-name>` | — | [Renames a definition](./editing.md#rename) |
-| `remove` | `<file> <qname...>` | `--cascade` | [Removes definitions](./editing.md#remove) |
-| `patch apply` | `<file> <ops-file>` | — | [Makes several edits at once](./editing.md#patch) |
-| `patch revert` | `<file> <op-id...>` | — | [Undoes edits](./log.md#revert) |
-| `fix` | `<file> [code]` | `--apply` `--auto-patch <test-name>` | [Repairs errors](./fix.md) |
+| `add` | `<file> <layer> <name> [body...]` | `--body-file <path>` `--file <path>` `--author <agent-id>` | [Adds a definition](./editing.md#add) |
+| `replace` | `<file> <qname> [body...]` | `--body-file <path>` `--author <agent-id>` | [Writes a definition anew](./editing.md#replace) |
+| `edit` | `<file> <qname> [patch-json]` | `--patch-file <path>` `--author <agent-id>` | [Changes a part of a definition](./editing.md#edit) |
+| `rename` | `<file> <qname> <new-name>` | `--author <agent-id>` | [Renames a definition](./editing.md#rename) |
+| `remove` | `<file> <qname...>` | `--cascade` `--author <agent-id>` | [Removes definitions](./editing.md#remove) |
+| `patch apply` | `<file> <ops-file>` | `--author <agent-id>` | [Makes several edits at once](./editing.md#patch) |
+| `patch revert` | `<file> <op-id...>` | `--author <agent-id>` | [Undoes edits](./log.md#revert) |
+| `fix` | `<file> [code]` | `--apply` `--auto-patch <test-name>` `--author <agent-id>` | [Repairs errors](./fix.md) |
 | `lock` | `<file> <agent-id> <pattern>` | — | [Reserves definitions](./log.md#lock) |
 | `unlock` | `<file> <agent-id>` | — | [Releases them](./log.md#lock) |
 | `explain` | `<code>` | — | [Explains an error code](#docs) |
@@ -51,7 +51,7 @@ An argument in `<…>` is required, and one in `[…]` may be left out. `...` ta
 | 1 | It ran and failed: the program has an error, a test failed, or an edit was refused |
 | 2 | The command line is wrong, such as an unknown option |
 
-Warnings do not change the exit code.
+Warnings do not change the exit code. Neither does a reader that stops reading the output early, such as `head`.
 
 ## 9.1.3 `kumiki check` {#check}
 

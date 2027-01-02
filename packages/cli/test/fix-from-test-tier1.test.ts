@@ -44,42 +44,44 @@ describe("tier-1 repair is gated the way every other write is", () => {
 
   it("prints the refusal in the same words `fix --apply` prints", async () => {
     const file = seedLines(REPAIR_INTRODUCES_AN_ERROR);
-    const rolled = /^\(auto-patch rolled back/;
-    const fromFix = (await printed(() => fixCmd(file, true))).out
-      .split("\n")
-      .filter((l) => rolled.test(l));
+    const refusal = [
+      "(auto-patch refused: it would add 1 error)",
+      "  new: error E0201 type-mismatch at 3:40: Expected Int but got Text",
+    ];
 
+    const fromFix = await printed(() => fixCmd(file, true));
     const said = await printed(() => fixFromTest(file, "bumps", true));
 
-    expect(said.out.split("\n").filter((l) => rolled.test(l))).toEqual(fromFix);
-    expect(fromFix).toHaveLength(1);
-    expect(fromFix[0]).toContain("E0201@");
+    expect(fromFix.out.split("\n")).toEqual(refusal);
+    expect(said.out.split("\n").slice(0, 2)).toEqual(refusal);
     // Never the header that says a repair landed.
     expect(said.out.split("\n").some((l) => l.startsWith("applied "))).toBe(false);
     expect(said.err).toBe('error E0103 undef-ref at 3:40: Reference to undefined name "cnt"');
   });
 
-  it("prints a proposal the way `fix` prints one: the diagnostic, and the edit under it", async () => {
+  it("says in a dry run what --apply says", async () => {
     const file = seedLines(REPAIR_INTRODUCES_AN_ERROR);
+
+    const dry = await printed(() => fixFromTest(file, "bumps", false));
+
+    expect(dry.result.status).toBe("compile-blocked");
+    expect(dry.lines).toEqual((await printed(() => fixFromTest(file, "bumps", true))).lines);
+  });
+
+  it("proposes a repair the gate accepts the way `fix` prints one, and counts it", async () => {
+    const file = seedLines(
+      REPAIR_INTRODUCES_AN_ERROR.map((l) => l.replace('slot cn : Text = ""', "slot cn : Int = 0")),
+    );
+    const before = readFileSync(file, "utf8");
 
     const said = await printed(() => fixFromTest(file, "bumps", false));
 
-    expect(said.result.status).toBe("compile-proposed");
+    expect(said.result).toMatchObject({ status: "compile-proposed", compileFixes: 1 });
     expect(said.out.split("\n")).toEqual([
       'test "bumps" is blocked by compile errors; proposed fixes (dry-run):',
       'error E0103 undef-ref at 3:40: Reference to undefined name "cnt"',
-      '  fix: replace "cnt" with "cn" at 3:40',
+      '  fix: replace "cnt" with "cn" at 3:40 in reducer.bump',
     ]);
-  });
-
-  it("still reports the planned count in a dry run, which is what it proposes", async () => {
-    const file = seedLines(REPAIR_INTRODUCES_AN_ERROR);
-    const before = readFileSync(file, "utf8");
-
-    const outcome = await runFixFromTest(file, "bumps", false);
-
-    expect(outcome.status).toBe("compile-proposed");
-    if (outcome.status === "compile-proposed") expect(outcome.compileFixes).toBe(1);
     expect(readFileSync(file, "utf8")).toBe(before);
   });
 

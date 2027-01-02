@@ -15,7 +15,9 @@ import {
 import { readProgram } from "@kumikijs/compiler/node";
 import { diagnosticKey, formatDiagnostic } from "../diagnostic.ts";
 import { touchedLockViolation } from "../mutate/commit.ts";
-import { isNamed, load, type Store } from "../store.ts";
+import { authorOf } from "../mutate/op-log.ts";
+import { type SourceChange, sourceChanges } from "../source-changes.ts";
+import { isNamed, load, loadSource, type Store } from "../store.ts";
 import { messageOf } from "../text.ts";
 import { withWriteLock } from "../write-lock.ts";
 import { writeProgram } from "../write-program.ts";
@@ -24,6 +26,7 @@ import {
   type CompilePatch,
   debugSkip,
   type PatchAnchor,
+  placed,
   type SkipReason,
 } from "./patch.ts";
 import {
@@ -507,7 +510,8 @@ export function planFixesExplained(
       const tied = candidates === undefined ? "" : ` (${candidates.join(", ")})`;
       debugSkip(`planFixes:${err.code}`, reason, `${err.message}${tied}`);
     } else {
-      patches.push({ code: err.code, message: err.message, diagnostic: err, ...planned });
+      const { code, message } = err;
+      patches.push(placed(store, { code, message, diagnostic: err, ...planned }));
     }
   }
   return { patches, skipped };
@@ -542,7 +546,18 @@ export function advisory(diagnostics: KumikiError[]): KumikiError[] {
   return diagnostics.filter((d) => severityOf(d) === "warning");
 }
 
-export type FixPlan = {
+/** Why no repair was written: the gate refused it, or an ownership lock. */
+export type FixBlock =
+  | { reason: "introduced"; introduced: KumikiError[] }
+  | { reason: "resolved-none" }
+  | { reason: "parse-error"; message: string }
+  | { reason: "locked"; message: string };
+
+/** A repair that is not written, with what a write of it is refused for. */
+export type RefusedRepair = { patch: CompilePatch; blocked: FixBlock };
+
+/** What the checker says of a program, and the repairs there are for it, none of them tried. */
+type FixDraft = {
   /** Typecheck errors on `path`, warnings excluded. Empty when the file is clean. */
   errors: KumikiError[];
   /** What the checker says only once another error is repaired, and so is not the repair's doing. */
@@ -555,11 +570,18 @@ export type FixPlan = {
   skipped: SkipReason[];
 };
 
-export function planFix(
+export type FixPlan = FixDraft & {
+  /** Those of the repairs a write of them all leaves out, or refuses. */
+  refused: RefusedRepair[];
+  /** Why `patches` is empty though there are repairs. */
+  blocked?: FixBlock;
+};
+
+function draftFix(
   path: string,
   onlyCode: string | undefined,
-  capabilities: RegisteredCapabilities = [],
-): FixPlan {
+  capabilities: RegisteredCapabilities,
+): FixDraft {
   const store = load(path);
   const diagnostics = check(store.program, { capabilities, followOns: true });
   const followOns = diagnostics.filter((d) => d.followsFrom !== undefined);
@@ -574,6 +596,24 @@ export function planFix(
   return { errors, followOns, warnings, targets, patches, skipped };
 }
 
+/** The repairs `applyFixPlan` would write to the program at `path` as it is now. */
+export function planFix(
+  path: string,
+  onlyCode: string | undefined,
+  capabilities: RegisteredCapabilities = [],
+  author?: string,
+): FixPlan {
+  const draft = draftFix(path, onlyCode, capabilities);
+  const { refused, blocked } = tryRepairs(path, draft, readProgram(path), capabilities, author);
+  const left = new Set(refused.map((r) => r.patch));
+  return {
+    ...draft,
+    patches: draft.patches.filter((p) => !left.has(p)),
+    refused,
+    ...(blocked === undefined ? {} : { blocked }),
+  };
+}
+
 export type FixApplyResult = {
   /** Number of patches actually applied. `0` when the file was already clean or nothing was auto-fixable. */
   applied: number;
@@ -584,32 +624,36 @@ export type FixApplyResult = {
   before: string;
   /** Source after writing (already on disk). */
   after: string;
+  /** The lines that were written. */
+  changes: SourceChange[];
   remaining: KumikiError[];
   warnings: KumikiError[];
   parseError?: string;
   regressionBlocked?: boolean;
-  blocked?:
-    | { reason: "introduced"; introduced: KumikiError[] }
-    | { reason: "resolved-none" }
-    | { reason: "parse-error"; message: string }
-    | { reason: "locked"; message: string };
+  blocked?: FixBlock;
   writeError?: string;
   skipped: SkipReason[];
+  /** The repairs that were left out, or all of them where `blocked` is set. */
+  refused: RefusedRepair[];
 };
 
 function nothingWritten(
-  plan: FixPlan,
+  draft: FixDraft,
   before: string,
+  refused: RefusedRepair[] = [],
   approved = 0,
-): Omit<FixApplyResult, "remaining"> & { applied: 0 } {
+): FixApplyResult & { applied: 0 } {
   return {
     applied: 0,
     written: [],
     approved,
     before,
     after: before,
-    warnings: plan.warnings,
-    skipped: plan.skipped,
+    changes: [],
+    remaining: draft.errors,
+    warnings: draft.warnings,
+    skipped: draft.skipped,
+    refused,
   };
 }
 
@@ -617,54 +661,51 @@ export function applyFixPlan(
   path: string,
   onlyCode: string | undefined,
   capabilities: RegisteredCapabilities = [],
+  author?: string,
 ): FixApplyResult {
-  const plan = planFix(path, onlyCode, capabilities);
+  const draft = draftFix(path, onlyCode, capabilities);
   const before = readProgram(path);
-  if (plan.patches.length === 0) {
-    return { ...nothingWritten(plan, before), remaining: plan.errors };
-  }
-  const planned = compose(before, plan.patches);
-  if (planned.written.length === 0) {
-    return { ...nothingWritten(plan, before), remaining: plan.errors };
-  }
-  // Before the gate: a repair the lock refuses is refused whatever the gate would say, unchecked.
-  const locked = touchedLockViolation(path, before, planned.after);
-  if (locked !== undefined) {
+  if (draft.patches.length === 0) return nothingWritten(draft, before);
+  const { refused, blocked, ...tried } = tryRepairs(path, draft, before, capabilities, author);
+  if (blocked !== undefined) {
     return {
-      ...nothingWritten(plan, before),
-      remaining: plan.errors,
-      blocked: { reason: "locked", message: locked },
+      ...nothingWritten(draft, before, refused),
+      remaining: tried.remaining,
+      blocked,
+      ...(blocked.reason === "locked" ? {} : { regressionBlocked: true }),
+      ...(blocked.reason === "parse-error" ? { parseError: blocked.message } : {}),
     };
   }
-  const full = gatePlan(plan, planned.after, capabilities);
-  const { gate, after, written, setAside } = (full.blocked?.reason === "introduced"
-    ? withoutExposingRepairs(plan, before, capabilities)
-    : undefined) ?? { gate: full, ...planned, setAside: [] };
-  const applied = written.length;
-  if (gate.blocked !== undefined) {
-    return {
-      ...nothingWritten(plan, before),
-      remaining: gate.remaining,
-      regressionBlocked: true,
-      blocked: gate.blocked,
-      ...(gate.blocked.reason === "parse-error" ? { parseError: gate.blocked.message } : {}),
-    };
-  }
-  const refused = writeFix(path, before, after);
-  if (refused !== undefined) {
-    return { ...nothingWritten(plan, before, applied), remaining: plan.errors, ...refused };
+  const { after, written, remaining, warnings } = tried;
+  const unwritten = writeFix(path, before, after, author);
+  if (unwritten !== undefined) {
+    return { ...nothingWritten(draft, before, refused, written.length), ...unwritten };
   }
   return {
-    applied,
+    applied: written.length,
     written,
-    approved: applied,
+    approved: written.length,
     before,
     after,
-    remaining: gate.remaining,
-    warnings: gate.warnings,
-    skipped: [...plan.skipped, ...setAside],
+    changes: sourceChanges(loadSource(before), after),
+    remaining,
+    warnings,
+    skipped: [...draft.skipped, ...refused.map(leftOut)],
+    refused,
   };
 }
+
+const leftOut = ({ patch: { code, message, diagnostic }, blocked }: RefusedRepair): SkipReason => ({
+  code,
+  reason:
+    blocked.reason === "locked"
+      ? "locked"
+      : code === "E0714"
+        ? "e0714-section-has-errors"
+        : "repair-shows-an-error",
+  message,
+  diagnostic,
+});
 
 /** `before` with `patches` applied, and those of them that changed it. */
 function compose(
@@ -681,49 +722,106 @@ function compose(
   return { after, written };
 }
 
+type Trial = {
+  after: string;
+  written: CompilePatch[];
+  remaining: KumikiError[];
+  warnings: KumikiError[];
+  refused: RefusedRepair[];
+  /** Why nothing can be written. */
+  blocked?: FixBlock;
+};
+
+/** What writing the repairs of `draft` over `before` comes to, without writing it. */
+function tryRepairs(
+  path: string,
+  draft: FixDraft,
+  before: string,
+  capabilities: RegisteredCapabilities,
+  author: string | undefined,
+): Trial {
+  const { patches, errors, warnings } = draft;
+  const none = { after: before, written: [], remaining: errors, warnings, refused: [] };
+  const allFor = (blocked: FixBlock): Trial => ({
+    ...none,
+    blocked,
+    refused: patches.map((patch) => ({ patch, blocked })),
+  });
+  if (patches.length === 0) return none;
+  const all = compose(before, patches);
+  if (all.written.length === 0) return allFor({ reason: "resolved-none" });
+  // Before the gate: a repair the lock refuses is refused whatever the gate would say, unchecked.
+  const lockOn = (after: string): FixBlock | undefined => {
+    const message = touchedLockViolation(path, before, after, authorOf(author));
+    return message === undefined ? undefined : { reason: "locked", message };
+  };
+  const locked = lockOn(all.after);
+  if (locked !== undefined) {
+    const held = patches.flatMap((patch): RefusedRepair[] => {
+      const blocked = lockOn(compose(before, [patch]).after);
+      return blocked === undefined ? [] : [{ patch, blocked }];
+    });
+    const isHeld = new Set(held.map(({ patch }) => patch));
+    const free = patches.filter((patch) => !isHeld.has(patch));
+    if (held.length === 0) return allFor(locked);
+    if (free.length === 0) return { ...none, blocked: locked, refused: held };
+    const rest = tryRepairs(path, { ...draft, patches: free }, before, capabilities, author);
+    return { ...rest, refused: [...held, ...rest.refused] };
+  }
+  const gate = gatePlan(draft, all.after, capabilities);
+  if (gate.blocked === undefined) {
+    return { ...all, remaining: gate.remaining, warnings: gate.warnings, refused: [] };
+  }
+  const { blocked, remaining } = gate;
+  return blocked.reason === "introduced"
+    ? withoutExposingRepairs(draft, before, capabilities, { ...none, blocked })
+    : { ...allFor(blocked), remaining };
+}
+
 /**
  * The checker does not read what an unknown name takes: a section's entries, an effect's argument
  * and capability, a tile's props. A repair of the name can therefore be what shows it an error
- * there. Leaves out each repair that does, so that the rest of the plan is written; absent when
+ * there. Leaves out each repair that does, so that the rest of the plan is written; `nothing` when
  * nothing can be.
  */
 function withoutExposingRepairs(
-  plan: FixPlan,
+  draft: FixDraft,
   before: string,
   capabilities: RegisteredCapabilities,
-) {
+  nothing: Trial,
+): Trial {
   const attempt = (patches: CompilePatch[]) => {
     const composed = compose(before, patches);
-    return { ...composed, gate: gatePlan(plan, composed.after, capabilities) };
+    return { ...composed, gate: gatePlan(draft, composed.after, capabilities) };
   };
   const kept: CompilePatch[] = [];
-  let aside = plan.patches;
+  const left = new Map<CompilePatch, FixBlock>();
+  let aside = draft.patches;
   // Again while one more is kept: a repair may need another one of the plan beside it.
   for (let tried = -1; tried !== aside.length; ) {
     tried = aside.length;
     aside = aside.filter((patch) => {
-      if (attempt([...kept, patch]).gate.blocked?.reason === "introduced") return true;
+      const { blocked } = attempt([...kept, patch]).gate;
+      if (blocked?.reason === "introduced") {
+        left.set(patch, blocked);
+        return true;
+      }
       kept.push(patch);
       return false;
     });
   }
-  const rest = attempt(kept);
-  if (rest.gate.blocked !== undefined) return undefined;
-  const setAside = aside.map(
-    ({ code, message, diagnostic }): SkipReason => ({
-      code,
-      reason: code === "E0714" ? "e0714-section-has-errors" : "repair-shows-an-error",
-      message,
-      diagnostic,
-    }),
-  );
-  return { ...rest, setAside };
+  const { gate, after, written } = attempt(kept);
+  const refused = aside.map((patch) => ({ patch, blocked: left.get(patch)! }));
+  if (gate.blocked === undefined) {
+    const { remaining, warnings } = gate;
+    return { after, written, remaining, warnings, refused };
+  }
+  const { blocked } = gate;
+  return { ...nothing, refused: [...refused, ...kept.map((patch) => ({ patch, blocked }))] };
 }
 
 /** Why a write `fix` made did not land; each member is the field it becomes on the result. */
-type WriteRefusal =
-  | { blocked: Extract<NonNullable<FixApplyResult["blocked"]>, { reason: "locked" }> }
-  | { writeError: string };
+type WriteRefusal = { blocked: Extract<FixBlock, { reason: "locked" }> } | { writeError: string };
 
 /**
  * The one place `fix` writes a source. Under the write lock, as the mutators write, so the file
@@ -731,7 +829,12 @@ type WriteRefusal =
  * on `before`: a file another writer changed since is left as it is, and every repair is held to
  * the lock.
  */
-export function writeFix(path: string, before: string, after: string): WriteRefusal | undefined {
+export function writeFix(
+  path: string,
+  before: string,
+  after: string,
+  author?: string,
+): WriteRefusal | undefined {
   try {
     return withWriteLock(path, (): WriteRefusal | undefined => {
       if (readProgram(path) !== before) {
@@ -739,7 +842,7 @@ export function writeFix(path: string, before: string, after: string): WriteRefu
           writeError: `${path} changed since the repair was planned; nothing was written. Run fix again.`,
         };
       }
-      const locked = touchedLockViolation(path, before, after);
+      const locked = touchedLockViolation(path, before, after, authorOf(author));
       if (locked !== undefined) return { blocked: { reason: "locked", message: locked } };
       writeProgram(path, before, after);
       return undefined;
@@ -752,12 +855,12 @@ export function writeFix(path: string, before: string, after: string): WriteRefu
 export type GateVerdict =
   | { blocked?: undefined; remaining: KumikiError[]; warnings: KumikiError[] }
   | {
-      blocked: Exclude<NonNullable<FixApplyResult["blocked"]>, { reason: "locked" }>;
+      blocked: Exclude<FixBlock, { reason: "locked" }>;
       remaining: KumikiError[];
     };
 
 const gatePlan = (
-  { errors, followOns, targets }: FixPlan,
+  { errors, followOns, targets }: FixDraft,
   after: string,
   capabilities: RegisteredCapabilities,
 ): GateVerdict => gateComposed(errors, after, capabilities, followOns, targets);

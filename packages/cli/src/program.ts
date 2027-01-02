@@ -108,6 +108,7 @@ async function loadVerb(verb: string, load: () => Promise<Register>): Promise<Re
 
 /** Runs `kumiki` with `argv`. Importing this module runs nothing; the `kumiki` bin calls this. */
 export async function main(argv: string[]): Promise<void> {
+  for (const stream of [process.stdout, process.stderr]) stream.on("error", onWriteError);
   const { program, usages } = await buildProgram(argv);
   try {
     await program.parseAsync(argv);
@@ -137,19 +138,19 @@ export async function main(argv: string[]): Promise<void> {
   }
 }
 
+/**
+ * A reader that has what it wants, as `head` has after a line, closes the pipe. The run goes on to
+ * its own end, since a verb may still have work to do and its exit code is the answer to that.
+ */
+function onWriteError(error: NodeJS.ErrnoException): void {
+  if (error.code === "EPIPE") return;
+  console.error(`could not write the output: ${error.message}`);
+  process.exit(1);
+}
+
 /** Settles once everything written to `streams` so far has been handed to the system. */
 async function written(...streams: NodeJS.WriteStream[]): Promise<void> {
   await Promise.all(
-    streams.map(
-      (stream) =>
-        new Promise<void>((done) =>
-          stream.write("", (error) => {
-            // A reader that has gone fails the write, and the stream then emits the failure: taken
-            // here, the way `console` takes it, it does not bury the error the run stopped on.
-            if (error) stream.once("error", () => {});
-            done();
-          }),
-        ),
-    ),
+    streams.map((stream) => new Promise<void>((done) => stream.write("", () => done()))),
   );
 }

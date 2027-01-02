@@ -10,7 +10,7 @@ export function registerUnlock(program: Command): string {
     .command("unlock")
     .description("Release all locks owned by <agent-id>")
     .argument("<file>", PROGRAM_ARG)
-    .argument("<agent-id>", "agent id whose locks to release")
+    .argument("<agent-id>", "the agent whose locks to release")
     .allowExcessArguments(false)
     .action((file: string, agentId: string) => {
       if (!file || !agentId) exitWithUsage(USAGE);

@@ -1,12 +1,21 @@
 import { readFileSync } from "node:fs";
-import { definitionText, load, loadSource, requireSourceFile, type Store } from "../store.ts";
+import {
+  definitionText,
+  load,
+  loadSource,
+  requireSourceFile,
+  requireSourceFileOrNew,
+  type Store,
+} from "../store.ts";
 import { messageOf, namesIn } from "../text.ts";
 import { withWriteLock } from "../write-lock.ts";
+import { beginning } from "../write-program.ts";
 import {
   type Change,
   type Committed,
   capabilitiesFor,
   type Draft,
+  missingFrom,
   strayChange,
   syntaxProblem,
   touched,
@@ -18,11 +27,15 @@ import { captureProblem, capturesOf } from "./definition-text.ts";
 import type { EditReport } from "./edit-report.ts";
 import { UnreadableLockFileError } from "./locks.ts";
 import {
+  authorOf,
+  entriesOf,
   type OpLogOptions,
   type OpRecord,
   opRecord,
   opShapeProblem,
   type RawOp,
+  readOpLog,
+  type WriteOptions,
 } from "./op-log.ts";
 import { addIn, editIn, removeIn, removeSetIn, renameIn, replaceIn } from "./verbs.ts";
 import {
@@ -38,6 +51,8 @@ import {
 
 /** What a bundle did: each op as its verb reports it, and the errors that were there before. */
 export type BundleReport = {
+  /** The path of the program, when the bundle is what began it. */
+  began?: string;
   edits: readonly EditReport[];
   remaining: readonly PlacedError[];
 };
@@ -46,9 +61,9 @@ export type BundleReport = {
 export function patchApplyFile(
   path: string,
   opsFile: string,
-  options: OpLogOptions = {},
+  options: WriteOptions = {},
 ): BundleReport {
-  requireSourceFile(path);
+  requireSourceFileOrNew(path);
   const lines = readFileSync(opsFile, "utf8").split(/\r?\n/);
   const ops = lines.flatMap((line, i): unknown[] => {
     if (!line.trim()) return [];
@@ -73,21 +88,26 @@ const rejected = (why: string): Error => new Error(`${PATCH_APPLY} rejected: ${w
 export function patchApply(
   path: string,
   ops: readonly unknown[],
-  options: OpLogOptions = {},
+  options: WriteOptions = {},
 ): BundleReport {
-  requireSourceFile(path);
-  return withWriteLock(path, () => {
-    const bundle = new Bundle(path, PATCH_APPLY);
-    const edits = ops.map((op, i) => {
-      const named = nameOf(op);
-      return bundle.run(`op ${i + 1}${named === undefined ? "" : ` (${named})`}`, (draft) => {
-        const problem = opProblem(op);
-        if (problem !== undefined) throw new Error(problem);
-        return applyOne(draft, op as RawOp);
+  const first = (ops[0] ?? {}) as Partial<RawOp>;
+  if (first.op === "add") requireSourceFileOrNew(path);
+  else requireSourceFile(path);
+  const begun = { inDirectory: first.file !== undefined };
+  return withWriteLock(path, () =>
+    beginning(path, begun, (began) => {
+      const bundle = new Bundle(path, PATCH_APPLY, options.author);
+      const edits = ops.map((op, i) => {
+        const named = nameOf(op);
+        return bundle.run(`op ${i + 1}${named === undefined ? "" : ` (${named})`}`, (draft) => {
+          const problem = opProblem(op);
+          if (problem !== undefined) throw new Error(problem);
+          return applyOne(draft, op as RawOp);
+        });
       });
-    });
-    return { edits, remaining: bundle.write(options) };
-  });
+      return { ...began, edits, remaining: bundle.write(options) };
+    }),
+  );
 }
 
 /** One op of a bundle, and the program as it leaves it. */
@@ -97,12 +117,14 @@ type Step = { label: string; record: OpRecord; after: Store; renamed: Renamed | 
 export class Bundle {
   private readonly path: string;
   private readonly verb: string;
+  private readonly author: string;
   private readonly before: Store;
   private readonly steps: Step[] = [];
 
-  constructor(path: string, verb: string) {
+  constructor(path: string, verb: string, author: string | undefined) {
     this.path = path;
     this.verb = verb;
+    this.author = authorOf(author);
     try {
       this.before = load(path);
     } catch (e) {
@@ -141,19 +163,25 @@ export class Bundle {
     };
     return {
       path: this.path,
+      author: this.author,
       settlesEach: false,
       load: () => this.now,
-      commit: (next: string, { verb, op, only, renamed }: Change) => {
+      past: () => {
+        const log = readOpLog(this.path);
+        return [...log, ...entriesOf(this.records, log.at(-1))];
+      },
+      commit: (next: string, { verb, op, only, of, renamed }: Change) => {
         const refused = (why: string): Error => new Error(`${verb} rejected: ${why}`);
         const after = loadSource(next);
         const why =
           syntaxProblem(this.now, after, renamed) ??
           strayChange(this.now, after, only) ??
-          touchedLock(this.path, this.now, after);
+          missingFrom(after, of) ??
+          touchedLock(this.path, this.now, after, this.author);
         if (why !== undefined) throw refused(why);
-        return step(opRecord(op(after), after, reverts), after, renamed);
+        return step(opRecord(op(after), after, { author: this.author, reverts }), after, renamed);
       },
-      log: (op) => step(opRecord(op, this.now, reverts), this.now),
+      log: (op) => step(opRecord(op, this.now, { author: this.author, reverts }), this.now),
     };
   }
 
@@ -278,12 +306,18 @@ function applyOne(draft: Draft, op: RawOp): EditReport {
   const qname = `${op.layer}.${op.name}`;
   switch (op.op as keyof typeof NEEDS) {
     case "add": {
-      const { layer, name, body = "", file } = op;
-      const main = { layer, name, body, ...(file === undefined ? {} : { file }) };
-      return addIn(draft, [main, ...(op.with ?? [])]);
+      const { layer, name, body = "", file, text } = op;
+      const main = {
+        layer,
+        name,
+        body: text ?? body,
+        ...(file === undefined ? {} : { file }),
+      };
+      const others = (op.with ?? []).map((d) => ({ ...d, body: d.text ?? d.body }));
+      return addIn(draft, [main, ...others]);
     }
     case "replace":
-      return replaceIn(draft, qname, op.body ?? "");
+      return replaceIn(draft, qname, op.text ?? op.body ?? "");
     case "edit":
       return editIn(draft, qname, op.patch);
     case "rename":

@@ -215,7 +215,7 @@ app Demo
   it("fix --auto-patch --apply exits 1 when the gate refuses the patch", SPAWN, () => {
     const src = `slot count : Int = 0
 slot other : Int = 1
-fn step() -> Int = 3 - 2
+fn step() -> Int = if 1 > 5 then 9 else 3 - 2
 reducer inc on=ui.click(Btn1) do= count := count + step()
 tile Btn1 = button(text="+")
 tile App = column(Btn1)

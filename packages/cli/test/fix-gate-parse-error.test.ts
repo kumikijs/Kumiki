@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gateComposed, rollbackLine } from "../src/fix.ts";
+import { gateComposed, refusalLines } from "../src/fix.ts";
 import { errorDiagnosticsOf } from "./helpers/diagnostics.ts";
 
 /** A file whose one error is E0105. */
@@ -35,8 +35,8 @@ describe("gateComposed refuses a composed source that does not parse", () => {
       ...errors,
       { code: "E0000", kind: "parse-error", message: reason, pos },
     ]);
-    expect(rollbackLine({ ...verdict, regressionBlocked: true })).toBe(
-      `fixes broke the file: ${message}`,
-    );
+    expect(refusalLines(verdict.blocked)).toEqual([
+      `(auto-patch refused: the program would no longer parse: ${message})`,
+    ]);
   });
 });

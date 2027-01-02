@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { BUILTIN_EFFECTS, rewriteFile, splitFiles } from "@kumikijs/compiler";
 import { isProgramDirectory } from "@kumikijs/compiler/node";
 import {
@@ -12,15 +13,15 @@ import {
   type NamedUnread,
   type RefSite,
   requireSourceFile,
+  requireSourceFileOrNew,
   type Store,
   spliceLines,
 } from "../store.ts";
 import { withWriteLock } from "../write-lock.ts";
-import { programFile } from "../write-program.ts";
+import { beginning, programFile } from "../write-program.ts";
 import { compareQNames, type Draft, onDisk } from "./commit.ts";
 import {
   appended,
-  assemble,
   bodyOf,
   definitionText,
   headerItems,
@@ -30,13 +31,20 @@ import {
   removedPlace,
   renameCapture,
   respell,
-  withHeader,
+  type Written,
   withoutDefinitions,
-  withText,
 } from "./definition-text.ts";
 import type { EditReport, RemovedNames } from "./edit-report.ts";
 import { enforceLock } from "./locks.ts";
-import type { DefSpec, LogOptions, OpLogOptions, RawOp } from "./op-log.ts";
+import {
+  authorOf,
+  type DefSpec,
+  type LogOptions,
+  type RawOp,
+  type WriteOptions,
+} from "./op-log.ts";
+import { overwriteIn } from "./overwrite.ts";
+import { definitionGiven, logged, textLogged } from "./written-text.ts";
 
 /** `file` is the one the definition goes to, which only a program directory has a choice of. */
 export function addDef(
@@ -44,10 +52,10 @@ export function addDef(
   layer: string,
   name: string,
   body: string,
-  { file, ...options }: OpLogOptions & { file?: string } = {},
+  { file, ...options }: WriteOptions & { file?: string } = {},
 ): EditReport<"add"> {
-  requireSourceFile(path);
-  if (file !== undefined && !isProgramDirectory(path)) {
+  requireSourceFileOrNew(path);
+  if (file !== undefined && existsSync(path) && !isProgramDirectory(path)) {
     throw new Error(
       `add rejected: ${path} is a program in one file, so it has no "${file}" to add to; nothing was written`,
     );
@@ -62,12 +70,18 @@ export function addDefs(
   defs: readonly [DefSpec, ...DefSpec[]],
   options: LogOptions = {},
 ): EditReport<"add"> {
-  enforceLock(path, `${defs[0].layer}.${defs[0].name}`);
-  return withWriteLock(path, () => addIn(onDisk(path, options), defs));
+  enforceLock(path, `${defs[0].layer}.${defs[0].name}`, authorOf(options.author));
+  const inDirectory = defs.some((d) => d.file !== undefined);
+  return withWriteLock(path, () =>
+    beginning(path, { inDirectory }, (began) => ({
+      ...addIn(onDisk(path, options), defs),
+      ...began,
+    })),
+  );
 }
 
 export function addIn(draft: Draft, defs: readonly [DefSpec, ...DefSpec[]]): EditReport<"add"> {
-  const { path } = draft;
+  const { path, author } = draft;
   for (const d of defs) {
     if (!isDefinitionName(d.name)) {
       throw new Error(
@@ -76,7 +90,7 @@ export function addIn(draft: Draft, defs: readonly [DefSpec, ...DefSpec[]]): Edi
     }
   }
   const qname = `${defs[0].layer}.${defs[0].name}`;
-  enforceLock(path, qname);
+  enforceLock(path, qname, author);
   const store = draft.load();
   for (const d of defs) {
     const there = findEntry(store, `${d.layer}.${d.name}`);
@@ -85,25 +99,30 @@ export function addIn(draft: Draft, defs: readonly [DefSpec, ...DefSpec[]]): Edi
       `add rejected: ${d.layer}.${d.name} is in the program and ${describeFault(there.error)}. Write it again with replace; nothing was written`,
     );
   }
-  const { source: src } = store;
-  const files = splitFiles(src);
+  const files = splitFiles(store.source);
   const stated = ({ layer, name, body, file }: DefSpec): DefSpec => ({
-    layer,
-    name,
-    body: withHeader(layer, body, () => "= "),
+    ...logged(
+      layer,
+      name,
+      definitionGiven({ layer, name, given: body }, "add", () => "= "),
+    ),
     ...(files === undefined ? {} : { file: targetFile(path, file, files) }),
   });
   const [first, ...others] = defs;
   const main = stated(first);
   const rest = others.map(stated);
-  const bodiesOf = new Map<string | undefined, string[]>();
-  for (const { layer, name, body, file } of [main, ...rest]) {
-    const bodies = bodiesOf.get(file) ?? [];
-    bodiesOf.set(file, [...bodies, assemble(layer, name, body)]);
-  }
-  let next = src;
-  for (const [file, bodies] of bodiesOf) {
-    next = rewriteFile(next, file, (text) => appended(text, bodies.join("\n\n")));
+  let next = store.source;
+  for (const file of new Set([main, ...rest].map((d) => d.file))) {
+    const here = [main, ...rest].filter((d) => d.file === file);
+    const isNew = file !== undefined && !files?.some((f) => f.path === file);
+    next = rewriteFile(next, file, (held) => {
+      const { text, breaks } = appended(held, here.map(textLogged));
+      for (const [i, d] of here.entries()) {
+        d.breaks = breaks[i]!;
+        if (isNew) d.created = true;
+      }
+      return text;
+    });
   }
   const committed = draft.commit(next, {
     verb: "add",
@@ -133,22 +152,19 @@ export function replaceDef(
   options: LogOptions = {},
 ): EditReport<"replace"> {
   requireSourceFile(path);
-  enforceLock(path, qname);
+  enforceLock(path, qname, authorOf(options.author));
   return withWriteLock(path, () => replaceIn(onDisk(path, options), qname, body));
 }
 
 export function replaceIn(draft: Draft, qname: string, body: string): EditReport<"replace"> {
-  enforceLock(draft.path, qname);
+  enforceLock(draft.path, qname, draft.author);
   const store = draft.load();
   const entry = entryOf(store, qname);
-  const prev = definitionText(store, entry);
-  const whole = withHeader(entry.layer, body, () => headerOf(store, entry, "replace"));
-  const next = withText(store, entry, assemble(entry.layer, entry.name, whole));
-  const committed = draft.commit(next, {
-    verb: "replace",
-    op: () => ({ op: "replace", layer: entry.layer, name: entry.name, body: whole, prev }),
-    only: [qname],
-  });
+  const { layer, name } = entry;
+  const text = definitionGiven({ layer, name, given: body }, "replace", () =>
+    headerOf(store, entry, "replace"),
+  );
+  const committed = overwriteIn(draft, entry, text, { op: "replace" });
   const now = headerItems(draft.load().byQName.get(qname)?.def);
   const dropped = headerItems(entry.def).filter((item) => !now.includes(item));
   return { op: "replace", qname, ...committed, dropped };
@@ -208,7 +224,7 @@ export function removeDefs(
   const [first, ...rest] = new Set(qnames);
   if (first === undefined) throw new Error("remove rejected: no definition is named");
   const requested: RemovedNames = [first, ...rest];
-  for (const q of requested) enforceLock(path, q);
+  for (const q of requested) enforceLock(path, q, authorOf(options.author));
   return withWriteLock(path, () => removeIn(onDisk(path, options), requested, cascade));
 }
 
@@ -216,8 +232,9 @@ export function removeIn(
   draft: Draft,
   requested: RemovedNames,
   cascade: boolean,
+  written?: ReadonlyMap<string, Written>,
 ): EditReport<"remove"> {
-  for (const q of requested) enforceLock(draft.path, q);
+  for (const q of requested) enforceLock(draft.path, q, draft.author);
   const store = draft.load();
   for (const q of requested) entryOf(store, q);
   const taken = new Set<string>(requested);
@@ -236,7 +253,7 @@ export function removeIn(
       );
     }
   }
-  if (!cascade) return removeSetIn(draft, requested, cascade);
+  if (!cascade) return removeSetIn(draft, requested, cascade, written);
   // A `Set` is walked in insertion order, additions made on the way included.
   for (const q of taken) for (const r of dependents(store, q)) taken.add(r.qname);
   const cascaded = [...taken].slice(requested.length).sort(compareQNames);
@@ -244,13 +261,17 @@ export function removeIn(
   return { ...report, cascaded };
 }
 
-/** Removes exactly `set`, rejecting it when anything outside it references a member. */
+/**
+ * Removes exactly `set`, rejecting it when anything outside it references a member. A member goes
+ * with all that an add wrote for it, as `written` says.
+ */
 export function removeSetIn(
   draft: Draft,
   set: RemovedNames,
   cascade: boolean,
+  written?: ReadonlyMap<string, Written>,
 ): EditReport<"remove"> {
-  enforceLock(draft.path, set[0]);
+  enforceLock(draft.path, set[0], draft.author);
   const store = draft.load();
   const missing = set.filter((q) => findEntry(store, q) === undefined);
   if (missing.length > 0) {
@@ -277,13 +298,13 @@ export function removeSetIn(
       `remove rejected: ${[...dangling].sort().join("; ")}, outside the definitions being removed (${set.join(", ")}); nothing was written`,
     );
   }
-  const { source: next, cuts } = withoutDefinitions(store, set);
-  const [main, ...rest] = cuts.map(({ entry: e, text }) => ({
-    layer: e.layer,
-    name: e.name,
-    body: bodyOf(store, e, "remove"),
-    text,
-    ...removedPlace(store, e),
+  const { source: next, cuts } = withoutDefinitions(store, set, written);
+  const [main, ...rest] = cuts.map((cut) => ({
+    layer: cut.entry.layer,
+    name: cut.entry.name,
+    body: bodyOf(store, cut.entry),
+    text: cut.text,
+    ...removedPlace(store, cut),
   }));
   if (main === undefined) throw new Error("remove rejected: nothing to remove");
   const committed = draft.commit(next, {
@@ -307,12 +328,12 @@ export function renameDef(
   options: LogOptions = {},
 ): EditReport<"rename"> {
   requireSourceFile(path);
-  enforceLock(path, qname);
+  enforceLock(path, qname, authorOf(options.author));
   return withWriteLock(path, () => renameIn(onDisk(path, options), qname, newName));
 }
 
 export function renameIn(draft: Draft, qname: string, newName: string): EditReport<"rename"> {
-  enforceLock(draft.path, qname);
+  enforceLock(draft.path, qname, draft.author);
   const store = draft.load();
   const entry = entryOf(store, qname);
   if (entry.def === undefined) {
@@ -357,34 +378,20 @@ export function editDef(
   path: string,
   qname: string,
   patch: unknown,
-  options: OpLogOptions = {},
+  options: WriteOptions = {},
 ): EditReport<"edit"> {
   requireSourceFile(path);
-  enforceLock(path, qname);
+  enforceLock(path, qname, authorOf(options.author));
   return withWriteLock(path, () => editIn(onDisk(path, options), qname, patch));
 }
 
 export function editIn(draft: Draft, qname: string, patch: unknown): EditReport<"edit"> {
-  enforceLock(draft.path, qname);
+  enforceLock(draft.path, qname, draft.author);
   const store = draft.load();
   const entry = entryOf(store, qname);
-  const prev = definitionText(store, entry);
-  const next = withText(store, entry, patchedLines(prev.split("\n"), qname, patch).join("\n"));
-  const committed = draft.commit(next, {
-    verb: "edit",
-    op: (written) => {
-      const updated = written.byQName.get(qname);
-      return {
-        op: "edit",
-        layer: entry.layer,
-        name: entry.name,
-        patch,
-        ...(updated === undefined ? {} : { body: bodyOf(written, updated, "edit") }),
-        prev,
-      };
-    },
-    only: [qname],
-  });
+  const lines = definitionText(store, entry).split("\n");
+  const text = patchedLines(lines, qname, patch).join("\n").trim();
+  const committed = overwriteIn(draft, entry, text, { op: "edit", patch });
   return { op: "edit", qname, ...committed };
 }
 

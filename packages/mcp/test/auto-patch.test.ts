@@ -178,6 +178,8 @@ describe("kumiki_auto_patch", { timeout: 30000 }, () => {
       compileErrors: errors,
       blocked: verdict.blocked,
       warnings: [],
+      before: source,
+      after: source,
     });
     expect(wire).toEqual({
       ok: false,
@@ -295,14 +297,14 @@ describe("kumiki_auto_patch", { timeout: 30000 }, () => {
 
   it("serialises an `introduced` refusal's errors as wire diagnostics", async () => {
     const file = write("introduced.kumiki", [
-      "type Small = nominal Int where between(2, 5)",
+      "type Small = Int where between(2, 5)",
       "slot count : Int = 0",
       "slot pick : Small = 2",
-      "reducer inc on=ui.click(Btn1) do= count := 2 + 3",
+      "reducer inc on=ui.click(Btn1) do= count := pick + 3",
       ...REFUSED_TAIL,
       "test sets-one =",
       "    reducer-test inc",
-      "        given  = {slots: {count: 0}, event: {type: ui.click, target: Btn1}}",
+      "        given  = {slots: {count: 0, pick: 2}, event: {type: ui.click, target: Btn1}}",
       "        expect = {slots: {count: 1}, effects: []}",
     ]);
     const original = readFileSync(file, "utf8");
@@ -333,13 +335,16 @@ describe("kumiki_auto_patch", { timeout: 30000 }, () => {
     expect(readFileSync(file, "utf8")).toBe(original);
   });
 
-  it("serialises a `still-fails` refusal with the test's result", async () => {
-    // The one token `1` is `other`'s; replacing it leaves the test failing.
+  it.each([
+    false,
+    true,
+  ])("serialises each patch that is refused, with the test's result (apply: %s)", async (apply) => {
     const file = write("still-fails.kumiki", [
       "slot count : Int = 0",
-      "slot other : Int = 1",
+      "slot far : Bool = false",
+      "fn big() -> Bool = 1 > 9",
       "fn step() -> Int = 3 - 2",
-      "reducer inc on=ui.click(Btn1) do= count := count + step()",
+      "reducer inc on=ui.click(Btn1) do= count := count + step(); far := big() && 1 > 5",
       ...REFUSED_TAIL,
       "test inc-adds-two =",
       "    reducer-test inc",
@@ -350,19 +355,38 @@ describe("kumiki_auto_patch", { timeout: 30000 }, () => {
     const res = await callOnce("kumiki_auto_patch", {
       path: file,
       testName: "inc-adds-two",
-      apply: true,
+      apply,
     });
+    const blocked = {
+      reason: "still-fails",
+      failingTest: {
+        name: "inc-adds-two",
+        pass: false,
+        diffAt: "slots.count",
+        leaf: { expected: 2, actual: 1 },
+      },
+    };
     expect(outcome(res)).toMatchObject({
       status: "test-blocked",
-      blocked: {
-        reason: "still-fails",
-        failingTest: {
-          name: "inc-adds-two",
-          pass: false,
-          diffAt: "slots.count",
-          leaf: { expected: 2, actual: 1 },
-        },
+      patch: {
+        description: "replace 1 with 2 at 5:76",
+        changes: [{ definitions: ["reducer.inc"] }],
       },
+      blocked,
+      refused: [
+        {
+          description: "replace 1 with 2 at 3:20",
+          changes: [
+            {
+              line: 3,
+              definitions: ["fn.big"],
+              before: ["fn big() -> Bool = 1 > 9"],
+              after: ["fn big() -> Bool = 2 > 9"],
+            },
+          ],
+          blocked,
+        },
+      ],
     });
     expect(readFileSync(file, "utf8")).toBe(original);
   });
@@ -391,7 +415,11 @@ describe("kumiki_auto_patch", { timeout: 30000 }, () => {
       };
       expect(parsed).toMatchObject({ status: "write-failed", ok: false, phase: "test" });
       expect(parsed.writeError).toContain("EBUSY");
-      expect(parsed.patch).toEqual({ code: "TEST", description: expect.any(String) });
+      expect(parsed.patch).toEqual({
+        code: "TEST",
+        description: expect.any(String),
+        changes: [expect.objectContaining({ definitions: ["reducer.greet"] })],
+      });
     } finally {
       writeSpy.mockRestore();
     }

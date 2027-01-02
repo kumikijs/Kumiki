@@ -215,6 +215,18 @@ export async function buildFile(
   };
 }
 
+/** The files a build wrote into `outdir`, as `kumiki build` and the MCP server say it. */
+export function describeBuild(
+  { companions, modules, linked }: Extract<BuildReport, { kind: "ok" }>,
+  outdir: string,
+  { minify }: BuildOptions,
+): string {
+  const wrote = `Wrote ${outdir}/${[...companions, "app.js"].join(", ")}`;
+  return modules.length > 0
+    ? `${wrote}${minify ? " (minified)" : ""}, runtime/ (${modules.join(", ")})`
+    : `${wrote} (bundled, minified — ${linked} runtime modules linked in)`;
+}
+
 export async function buildCmd(
   inputArg: string,
   outdirArg: string,
@@ -232,14 +244,7 @@ export async function buildCmd(
     process.exitCode = 1;
     return;
   }
-  const wrote = `Wrote ${outdir}/${[...report.companions, "app.js"].join(", ")}`;
-  if (report.modules.length > 0) {
-    console.log(
-      `${wrote}${options.minify ? " (minified)" : ""}, runtime/ (${report.modules.join(", ")})`,
-    );
-    return;
-  }
-  console.log(`${wrote} (bundled, minified — ${report.linked} runtime modules linked in)`);
+  console.log(describeBuild(report, outdir, options));
 }
 
 export function registerBuild(program: Command): string {

@@ -12,7 +12,7 @@ import {
   unknownSkill,
 } from "@kumikijs/cli";
 import { z } from "zod";
-import { text } from "../wire.ts";
+import { ANSWER_LIMIT, text } from "../wire.ts";
 import type { RegisterTool } from "./registrar.ts";
 
 /** Fail the call when the docs a tool reads are not there, saying where it looked. */
@@ -28,6 +28,7 @@ export function registerSpecTools(tool: RegisterTool): void {
     "kumiki_skills_list",
     {
       title: "List the Kumiki skills",
+      access: "reads",
       description:
         "The skills `kumiki skills` lists, one per line as `name  description`. Read 'author' with kumiki_skills_get before writing Kumiki.",
       inputSchema: {},
@@ -46,6 +47,7 @@ export function registerSpecTools(tool: RegisterTool): void {
     "kumiki_skills_get",
     {
       title: "Read a Kumiki skill",
+      access: "reads",
       description:
         "What `kumiki skills get <name>` prints: the full text of one skill, such as 'author', 'debug' or 'iterate'.",
       inputSchema: { name: z.string() },
@@ -62,6 +64,7 @@ export function registerSpecTools(tool: RegisterTool): void {
     "kumiki_explain",
     {
       title: "Explain a diagnostic",
+      access: "reads",
       description:
         "What `kumiki explain <code>` prints: the entry of a diagnostic in the spec (such as 'E0201'): the rule, an example that breaks it, and the fix.",
       inputSchema: { code: z.string() },
@@ -78,6 +81,7 @@ export function registerSpecTools(tool: RegisterTool): void {
     "kumiki_spec_list",
     {
       title: "List the pages of the spec",
+      access: "reads",
       description: "The pages `kumiki spec` lists, one per line as `name  size  title`.",
       inputSchema: {},
     },
@@ -91,13 +95,18 @@ export function registerSpecTools(tool: RegisterTool): void {
     "kumiki_spec_get",
     {
       title: "Read the spec",
+      access: "reads",
       description:
-        "What `kumiki spec <doc> [section]` prints: a page such as 'language/types', or one section of it, named by its number, its heading or its id. `doc` also takes the two joined by a '#', as a link in the spec and a search result write them.",
-      inputSchema: { doc: z.string(), section: z.string().optional() },
+        "What `kumiki spec <doc> [section]` prints: a page such as 'language/types', or one section of it, named by its number, its heading or its id. With `outline`, the headings of the page with their sizes, which is also the answer for what is too long for one. `doc` also takes the two joined by a '#', as a link in the spec and a search result write them.",
+      inputSchema: {
+        doc: z.string(),
+        section: z.string().optional(),
+        outline: z.boolean().optional().describe("Only the headings of the page, with their sizes"),
+      },
     },
-    async ({ doc, section }) => {
+    async ({ doc, section, outline }) => {
       failIfMissing(missingSpec());
-      const answer = readSpec(doc, { section });
+      const answer = readSpec(doc, { section, outline, limit: ANSWER_LIMIT });
       if ("unknown" in answer) throw new Error(answer.unknown);
       return text(answer.text);
     },
@@ -107,6 +116,7 @@ export function registerSpecTools(tool: RegisterTool): void {
     "kumiki_spec_search",
     {
       title: "Search the spec",
+      access: "reads",
       description:
         "What `kumiki spec --search <words>` prints: the sections that have all of the words, in any order and either case, the best match first. Each is `doc#id  heading` with a line of its text; read one with kumiki_spec_get.",
       inputSchema: { query: z.string() },

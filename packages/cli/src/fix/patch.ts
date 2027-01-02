@@ -1,4 +1,6 @@
 import type { KumikiError, Pos } from "@kumikijs/compiler";
+import { type SourceChange, sourceChanges } from "../source-changes.ts";
+import type { Store } from "../store.ts";
 
 export type PatchAnchor =
   | { kind: "span"; pos: Pos }
@@ -15,8 +17,17 @@ export type AutoPatch = {
   anchor: PatchAnchor;
 };
 
+/** A patch with the lines it changes, applied alone. */
+export type PlacedPatch = AutoPatch & { changes: SourceChange[] };
+
 /** A patch for a compile diagnostic, with the diagnostic, so a report can print it whole. */
-export type CompilePatch = AutoPatch & { diagnostic: KumikiError };
+export type CompilePatch = PlacedPatch & { diagnostic: KumikiError };
+
+/** `patch`, planned on the program in `store`, with what it changes there. */
+export const placed = <P extends AutoPatch>(store: Store, patch: P): P & PlacedPatch => ({
+  ...patch,
+  changes: sourceChanges(store, patch.apply(store.source)),
+});
 
 export type SkipReason = {
   code: string;

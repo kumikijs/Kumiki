@@ -1,18 +1,21 @@
 import type { RegisteredCapabilities } from "@kumikijs/compiler";
 import { CapabilityManifestError, resolveCapabilityManifest } from "@kumikijs/compiler/node";
-import { definitionText, labelOf, load, loadSource, type Store } from "../store.ts";
+import { definitionText, findEntry, labelOf, load, loadSource, type Store } from "../store.ts";
 import { messageOf } from "../text.ts";
 import { writeProgram } from "../write-program.ts";
 import { captureProblem, capturesOf } from "./definition-text.ts";
 import { lockViolation } from "./locks.ts";
 import {
   appendOps,
+  authorOf,
   type LogOptions,
   OpLogChanged,
+  type OpLogEntry,
   type OpLogOptions,
   type OpRecord,
   opRecord,
   type RawOp,
+  readOpLog,
 } from "./op-log.ts";
 import {
   type BlamedError,
@@ -34,6 +37,8 @@ export type Change = {
   op: (written: Store) => RawOp;
   /** The definitions the text may change; without it, the text may change any. */
   only?: readonly string[];
+  /** The definition the text is for. */
+  of?: string;
   renamed?: Renamed;
 };
 
@@ -50,9 +55,13 @@ export type Committed = {
  */
 export type Draft = {
   readonly path: string;
+  /** The agent that edits. */
+  readonly author: string;
   /** Whether each op has to leave a program that can be written; a bundle asks that of its last. */
   readonly settlesEach: boolean;
   load(): Store;
+  /** The ops that led to the program, the latest last. */
+  past(): readonly OpLogEntry[];
   commit(next: string, change: Change): Committed;
   /** Log an op that changes no text. */
   log(op: RawOp): Committed;
@@ -61,11 +70,15 @@ export type Draft = {
 /** The program at `path` itself: a commit validates, writes and logs. The write lock is the caller's. */
 export function onDisk(path: string, options: LogOptions): Draft {
   const { reverts } = options;
+  const author = authorOf(options.author);
   return {
     path,
+    author,
     settlesEach: true,
     load: () => load(path),
-    commit(next, { verb, op, only, renamed }) {
+    // The commit tells of a line that is skipped.
+    past: () => readOpLog(path),
+    commit(next, { verb, op, only, of, renamed }) {
       const rejected = (why: string): Error => new Error(`${verb} rejected: ${why}`);
       const capabilities = capabilitiesFor(path, rejected);
       const before = load(path);
@@ -80,10 +93,12 @@ export function onDisk(path: string, options: LogOptions): Draft {
       const mended = new Set(ended.map((e) => e.definition));
       const captured = capturesOf(before, after).find((c) => !mended.has(c.definition));
       if (captured !== undefined) throw rejected(captureProblem(captured));
+      const missing = missingFrom(after, of);
+      if (missing !== undefined) throw rejected(missing);
       if (added.length > 0) throw rejected(validationFailure(added, remaining));
-      const locked = touchedLock(path, before, after);
+      const locked = touchedLock(path, before, after, author);
       if (locked !== undefined) throw rejected(locked);
-      const record = opRecord(op(after), after, reverts);
+      const record = opRecord(op(after), after, { author, reverts });
       writeLogged(path, before.source, next, [record], verb, options);
       return { opId: record.id, remaining };
     },
@@ -91,7 +106,7 @@ export function onDisk(path: string, options: LogOptions): Draft {
       const capabilities = capabilitiesFor(path, (why) => new Error(`${op.op} rejected: ${why}`));
       const store = load(path);
       const { remaining } = programChange(store, store, capabilities, []);
-      const record = opRecord(op, store, reverts);
+      const record = opRecord(op, store, { author, reverts });
       appendOps(path, [record], options);
       return { opId: record.id, remaining };
     },
@@ -134,6 +149,13 @@ export function strayChange(
     : undefined;
 }
 
+/** Why a text for `of` is refused that does not define it, so that the op log would name no one. */
+export function missingFrom(after: Store, of: string | undefined): string | undefined {
+  return of === undefined || findEntry(after, of) !== undefined
+    ? undefined
+    : `the text does not define ${of}; to give it another name, use rename`;
+}
+
 const ofErrors = (n: number): string => `${n} error${n === 1 ? "" : "s"}`;
 
 /** Every error a refused write would add, then the ones it would only leave. */
@@ -155,12 +177,18 @@ export function touchedLockViolation(
   path: string,
   before: string,
   after: string,
+  author: string,
 ): string | undefined {
-  return touchedLock(path, loadSource(before), loadSource(after));
+  return touchedLock(path, loadSource(before), loadSource(after), author);
 }
 
-export function touchedLock(path: string, before: Store, after: Store): string | undefined {
-  return lockViolation(path, touched(before, after));
+export function touchedLock(
+  path: string,
+  before: Store,
+  after: Store,
+  author: string,
+): string | undefined {
+  return lockViolation(path, touched(before, after), author);
 }
 
 /** The definitions going from `before` to `after` changes, removes or adds, in one order. */

@@ -1,4 +1,4 @@
-import { lstatSync, mkdirSync, rmSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, posix, sep } from "node:path";
 import { splitFiles } from "@kumikijs/compiler";
 import { isProgramFilePath } from "@kumikijs/compiler/node";
@@ -14,6 +14,41 @@ export function programFile(file: string): string {
     );
   }
   return path;
+}
+
+/**
+ * Runs `write`, which adds to the program at `path`, on an empty one where there is none: a file, or
+ * a directory when what is added goes to a file of it. It is taken away again when `write` fails.
+ */
+export function beginning<T>(
+  path: string,
+  { inDirectory }: { inDirectory: boolean },
+  write: (began: { began?: string }) => T,
+): T {
+  try {
+    if (inDirectory) mkdirSync(path);
+    else writeFileSync(path, "", { flag: "wx" });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "EEXIST") return write({});
+    throw e;
+  }
+  try {
+    return write({ began: path });
+  } catch (e) {
+    if (isEmpty(path)) rmSync(path, { recursive: true, force: true });
+    throw e;
+  }
+}
+
+/** Whether nothing is in the file or the directory at `path`: another writer may have put it there. */
+function isEmpty(path: string): boolean {
+  const entry = lstatSync(path, { throwIfNoEntry: false });
+  if (entry?.isDirectory()) {
+    return readdirSync(path, { recursive: true, withFileTypes: true }).every((e) =>
+      e.isDirectory(),
+    );
+  }
+  return entry?.size === 0;
 }
 
 const textsOf = (source: string): Map<string, string> =>

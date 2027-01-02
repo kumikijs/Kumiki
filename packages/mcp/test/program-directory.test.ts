@@ -1,7 +1,14 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { callOnce, useWorkdir } from "./helpers/client.ts";
+import {
+  call,
+  callOnce,
+  errorMessage,
+  listTools,
+  useWorkdir,
+  withClient,
+} from "./helpers/client.ts";
 
 const FILES = {
   "app.kumiki":
@@ -35,6 +42,49 @@ describe("a program in several files", () => {
   ])("%s takes its directory", async (tool) => {
     const res = await callOnce(tool, { path: program() });
     expect(res).toMatchObject({ isError: false, body: expect.stringMatching(/^(build )?ok\b/) });
+  });
+
+  it("is refused by every tool that is given one file of it", async () => {
+    const dir = program();
+    const path = join(dir, "count/slots.kumiki");
+    /** What each tool needs besides the path. */
+    const rest: Record<string, Record<string, unknown>> = {
+      kumiki_run_scenario: { scenario: { steps: [] } },
+      kumiki_auto_patch: { testName: "t" },
+      kumiki_view: { name: "slot.count" },
+      kumiki_refs: { name: "slot.count" },
+      kumiki_add: { layer: "slot", name: "step", body: "Int = 1" },
+      kumiki_replace: { name: "slot.count", body: "Int = 1" },
+      kumiki_edit: { name: "slot.count", patch: { find: "0", replace: "1" } },
+      kumiki_rename: { name: "slot.count", newName: "total" },
+      kumiki_remove: { name: "slot.count" },
+      kumiki_patch_apply: { ops: [{ op: "remove", layer: "slot", name: "count" }] },
+      kumiki_history: { name: "slot.count" },
+      kumiki_revert: { opId: "op-1" },
+      kumiki_lock: { agent: "agent-1", pattern: "slot.*" },
+      kumiki_unlock: { agent: "agent-1" },
+      kumiki_episode: { episodeId: "e-1" },
+    };
+    const tools = (await listTools()).filter((t) => t.inputSchema.properties?.path !== undefined);
+
+    const refusals = await withClient(async (client) => {
+      const out: [string, string][] = [];
+      for (const { name } of tools) {
+        const res = await call(client, name, { path, ...rest[name] });
+        out.push([name, res.isError ? errorMessage(res.body) : "accepted"]);
+      }
+      return out;
+    });
+
+    expect(refusals).toEqual(
+      tools.map(({ name }) => [
+        name,
+        expect.stringContaining(
+          `"${path}" is one file of the program "${dir}": name that directory in its place`,
+        ),
+      ]),
+    );
+    expect(read(dir, "count/slots.kumiki")).toBe(FILES["count/slots.kumiki"]);
   });
 
   it("lists each definition at its lines of its file", async () => {
@@ -79,7 +129,7 @@ describe("a program in several files", () => {
 
   it("gives the text of each file before and after a repair", async () => {
     const dir = program({ "count/tiles.kumiki": TYPO });
-    const res = await callOnce("kumiki_fix", { path: dir, apply: true });
+    const res = await callOnce("kumiki_fix", { path: dir, apply: true, includeSource: true });
     expect(JSON.parse(res.body)).toMatchObject({
       applied: 1,
       before: { ...FILES, "count/tiles.kumiki": TYPO },

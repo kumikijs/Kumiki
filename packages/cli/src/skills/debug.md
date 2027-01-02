@@ -61,7 +61,12 @@ kumiki fix app.kumiki --apply  # apply them
   removes the positional and `text=` content of an `editable` that has a `bind=`.
 
 It exits `1` while the file still has errors, so the dry run exits `1` when it has something to
-propose — read its output, not the exit code.
+propose — read its output, not the exit code. A `fix:` line is what `--apply` writes. A `refused:`
+line is a repair it leaves out, with the error the repair would add: the name it found is not the one
+meant, so look for what is.
+
+`kumiki fix app.kumiki --auto-patch <test>` looks for the number, the text or the `Bool` that makes a
+failed `test` pass, and proposes only one with which it does.
 
 A warning is repaired only when you name its code, and a run without one says which codes have a
 repair. Read what it writes: it is a start for you to fill in, not an answer.

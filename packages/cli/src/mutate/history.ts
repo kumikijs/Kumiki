@@ -1,27 +1,32 @@
-import { parseSource } from "@kumikijs/compiler";
 import { loadSource, requireSourceFile } from "../store.ts";
 import { withWriteLock } from "../write-lock.ts";
 import { Bundle } from "./bundle.ts";
 import { type Committed, type Draft, onDisk } from "./commit.ts";
-import { assemble, bodyOf, nameSites, respell, splitQname } from "./definition-text.ts";
+import { nameSites, respell, splitQname, type Written } from "./definition-text.ts";
 import type { RevertAllReport, RevertReport } from "./edit-report.ts";
+import { nameNow, namesBack, namesDef, renamedBy, trail } from "./log-names.ts";
 import {
   type DefSpec,
   entriesOf,
   type OpLogEntry,
   type OpLogOptions,
   readOpLog,
+  type WriteOptions,
 } from "./op-log.ts";
 import { type Place, type RestoredDef, replaceTextIn, restoreIn } from "./restore.ts";
 import { addIn, patchedLines, removeIn, removeSetIn, renameIn, replaceIn } from "./verbs.ts";
+import { assemble, definitionGiven, isWholeDefinition, textLogged } from "./written-text.ts";
 
 /** Undoes the op `opId` as one write of its own. */
-export function patchRevert(path: string, opId: string, options: OpLogOptions = {}): RevertReport {
+export function patchRevert(path: string, opId: string, options: WriteOptions = {}): RevertReport {
   requireSourceFile(path);
   return withWriteLock(path, () => {
     const log = readOpLog(path, options);
     // The commit reads the log again under this lock: a line it skips is the one handed over here.
-    const draft = onDisk(path, { reverts: opId });
+    const draft = onDisk(path, {
+      reverts: opId,
+      ...(options.author && { author: options.author }),
+    });
     const { opId: own, remaining } = revertIn(draft, log, opId);
     return { reverted: opId, opId: own, remaining };
   });
@@ -34,7 +39,7 @@ export function patchRevert(path: string, opId: string, options: OpLogOptions = 
 export function patchRevertAll(
   path: string,
   opIds: readonly string[],
-  options: OpLogOptions = {},
+  options: WriteOptions = {},
 ): RevertAllReport {
   const [first, ...rest] = new Set(opIds);
   if (first === undefined) throw new Error("patch revert: no op-id is named");
@@ -46,7 +51,7 @@ export function patchRevertAll(
   return withWriteLock(path, () => {
     const log = readOpLog(path, options);
     const placed = [first, ...rest].map((id) => ({ id, at: indexOfOp(log, id) }));
-    const bundle = new Bundle(path, "patch revert");
+    const bundle = new Bundle(path, "patch revert", options.author);
     const reverts = placed
       .sort((a, b) => b.at - a.at)
       .map(({ id }) => {
@@ -87,10 +92,16 @@ function revertIn(draft: Draft, log: OpLogEntry[], opId: string): Committed {
   const nameOf = (did: string, qname: string): string => namesNow(did, [qname])[0]!;
   switch (target.op) {
     case "add": {
-      const added = [own, ...(target.with ?? []).map((d) => `${d.layer}.${d.name}`)];
-      const [main, ...rest] = namesNow("added", added);
-      if (target.with === undefined) return removeIn(draft, [main!], false);
-      return removeSetIn(draft, [main!, ...rest], true);
+      const { body = "", with: others = [] } = target;
+      const added = [{ ...target, body }, ...others];
+      const names = namesNow(
+        "added",
+        added.map((d) => `${d.layer}.${d.name}`),
+      );
+      const written = new Map(names.flatMap((q, i) => writtenAs(added[i]!, q)));
+      const [main, ...rest] = names;
+      if (target.with === undefined) return removeIn(draft, [main!], false, written);
+      return removeSetIn(draft, [main!, ...rest], true, written);
     }
     case "remove": {
       const placed = placedDefs(log, idx);
@@ -121,6 +132,19 @@ function revertIn(draft: Draft, log: OpLogEntry[], opId: string): Committed {
   }
 }
 
+/** What an `add` put in its file for the definition now named `qname`, when it logged that. */
+function writtenAs(spec: DefSpec, qname: string): [[string, Written]] | [] {
+  const { layer, name, breaks, created } = spec;
+  if (breaks === undefined) return [];
+  try {
+    const text = textFor({ layer, name, text: textLogged(spec) }, qname);
+    return [[qname, { text, breaks, created }]];
+  } catch {
+    // Without the text, what goes is the definition alone.
+    return [];
+  }
+}
+
 /**
  * The definitions a `remove` deleted, each with where it goes back; `undefined` when the remove did
  * not record their text.
@@ -129,7 +153,7 @@ function placedDefs(log: OpLogEntry[], idx: number): [RestoredDef, ...RestoredDe
   const recorded = log[idx]!.bodies ?? [];
   const members = new Set(recorded.map((d) => `${d.layer}.${d.name}`));
   const placed: RestoredDef[] = [];
-  for (const { layer, name, body, file, text, after, gap, last } of recorded) {
+  for (const { layer, name, body, file, text, after, gap, last, beside } of recorded) {
     if (text === undefined || gap === undefined) return undefined;
     // A member goes back with it, so the one it followed is in the file by then.
     const places =
@@ -143,6 +167,7 @@ function placedDefs(log: OpLogEntry[], idx: number): [RestoredDef, ...RestoredDe
       ...(file === undefined ? {} : { file }),
       text,
       last: last === true,
+      ...(beside === undefined ? {} : { beside }),
       places,
     });
   }
@@ -183,36 +208,14 @@ function placesFrom(
   return places;
 }
 
-/**
- * The name `qname` has after the ops from `from` on, following renames, and the last of them that
- * removed it, unless a later one put a definition of that name back.
- */
-function trail(
-  log: readonly OpLogEntry[],
-  from: number,
-  qname: string,
-): { now: string; removedAt: number | undefined } {
-  let now = qname;
-  let removedAt: number | undefined;
-  for (let i = from; i < log.length; i++) {
-    const e = log[i]!;
-    const renamed = renamedBy(e);
-    if (renamed?.from === now) now = renamed.to;
-    else if (e.op === "remove" && vacates(e, now)) removedAt = i;
-    else if (fills(e, now)) removedAt = undefined;
-  }
-  return { now, removedAt };
-}
-
 function removedDefs(
   log: OpLogEntry[],
   idx: number,
   opId: string,
 ): readonly [DefSpec, ...DefSpec[]] {
   const target = log[idx]!;
-  const writable = (d: DefSpec): DefSpec => ({ ...d, body: bodyFor(d, `${d.layer}.${d.name}`) });
   const [recorded, ...others] = target.bodies ?? [];
-  if (recorded !== undefined) return [writable(recorded), ...others.map(writable)];
+  if (recorded !== undefined) return [bodyAlone(recorded), ...others.map(bodyAlone)];
   if (target.cascade === true && target.removed === undefined) {
     throw new Error(
       `patch revert: ${opId} is a cascade that does not record what it removed, so what to restore is unknown; nothing was written`,
@@ -225,7 +228,7 @@ function removedDefs(
     const [layer, name] = splitQname(q);
     const logged = priorBody(log, idx, layer, name);
     if (logged === undefined) missing.push(q);
-    else defs.push({ ...logged, layer, name, body: bodyFor(logged, q) });
+    else defs.push(bodyAlone({ ...logged, layer, name, body: bodyFor(logged, q) }));
   }
   const [first, ...rest] = defs;
   if (missing.length > 0 || first === undefined) {
@@ -236,37 +239,22 @@ function removedDefs(
   return [first, ...rest];
 }
 
-/**
- * Whether `text` opens with the tokens `<layer> <name>`, as a whole definition does and a body does
- * not. Read as tokens, so a comment between the two does not hide them. `theme` and `motion` lex as
- * names, the other layers as keywords.
- */
-function isWholeDefinition(layer: string, name: string, text: string): boolean {
-  const [opening, named] = parseSource(text).tokens;
-  return (
-    (opening?.kind === "kw" || opening?.kind === "ident") &&
-    opening.value === layer &&
-    named?.kind === "ident" &&
-    named.value === name
-  );
-}
+/** A definition as a version that logged only bodies recorded it. */
+type DefBody = Omit<DefSpec, "text" | "breaks" | "created">;
 
-function writableBody(spec: DefSpec): DefSpec {
-  if (isWholeDefinition(spec.layer, spec.name, spec.body)) {
-    throw new Error(
-      `patch revert: the body logged for ${spec.layer}.${spec.name} starts with "${spec.layer} ${spec.name}", so it is a whole definition rather than a body and cannot be written back (earlier versions logged a tile's or a type's body that way when it had clauses or parameters); nothing was written`,
-    );
-  }
-  return spec;
-}
+const bodyAlone = ({ layer, name, body, file }: DefSpec): DefBody => ({
+  layer,
+  name,
+  body,
+  ...(file === undefined ? {} : { file }),
+});
 
-/** The logged body, respelled for the name its definition has now. */
-function bodyFor(logged: DefSpec, qname: string): string {
-  const { layer, name: from, body } = writableBody(logged);
+/** What a write of the logged body is given, under the name its definition has now. */
+function bodyFor({ layer, name: from, body }: DefBody, qname: string): string {
   const [, to] = splitQname(qname);
   if (from === to) return body;
-  const renamed = loadSource(respelled(layer, from, assemble(layer, from, body), to, "body"));
-  return bodyOf(renamed, renamed.byQName.get(qname)!, "patch revert");
+  const text = definitionGiven({ layer, name: from, given: body }, "patch revert", () => "= ");
+  return respelled(layer, from, text, to, "body");
 }
 
 /** A definition's text as the log recorded it, under the name the definition had then. */
@@ -296,7 +284,7 @@ function respelled(layer: string, from: string, text: string, to: string, what: 
  * What a `replace` or an `edit` recorded its definition was before it, under the name it had then:
  * its text, or its body when an earlier version logged that instead.
  */
-function recordedPrev(op: OpLogEntry): DefSpec | DefText | undefined {
+function recordedPrev(op: OpLogEntry): DefBody | DefText | undefined {
   const { layer, name, prev } = op;
   if (prev === undefined) return undefined;
   return isWholeDefinition(layer, name, prev)
@@ -307,7 +295,7 @@ function recordedPrev(op: OpLogEntry): DefSpec | DefText | undefined {
 /** Writes back what the log recorded `op` replaced, for the definition now named `qname`. */
 function writeBack(
   draft: Draft,
-  prev: DefSpec | DefText,
+  prev: DefBody | DefText,
   qname: string,
   op: OpLogEntry,
 ): Committed {
@@ -319,13 +307,13 @@ function writeBack(
 
 /** The text `op` wrote in place of the definition whose text was `prev`, as far as the log says. */
 function textWritten(op: OpLogEntry, prev: DefText): string | undefined {
-  if (op.op === "replace") {
-    return op.body === undefined ? undefined : assemble(op.layer, op.name, op.body);
-  }
+  const { layer, name, body, text } = op;
+  if (text !== undefined) return text;
+  if (op.op === "replace") return body === undefined ? undefined : assemble(layer, name, body);
+  // An earlier version logged an `edit` by its patch alone.
   try {
-    return patchedLines(prev.text.split("\n"), `${op.layer}.${op.name}`, op.patch).join("\n");
+    return patchedLines(prev.text.split("\n"), `${layer}.${name}`, op.patch).join("\n");
   } catch {
-    // A patch that does not apply to the text it was logged with: not one an `edit` wrote.
     return undefined;
   }
 }
@@ -335,140 +323,15 @@ function priorBody(
   idx: number,
   layer: string,
   name: string,
-): DefSpec | undefined {
+): DefBody | undefined {
   for (const [e, current] of namesBack(log, idx, `${layer}.${name}`, true)) {
     if (`${e.layer}.${e.name}` === current && typeof e.body === "string") {
       return { layer: e.layer, name: e.name, body: e.body };
     }
     const restored = e.with?.find((d) => `${d.layer}.${d.name}` === current);
-    if (restored) return restored;
+    if (restored) return bodyAlone(restored);
   }
   return undefined;
-}
-
-function renamedBy(op: OpLogEntry): { from: string; to: string } | undefined {
-  if (op.op !== "rename" || op.newName === undefined || op.newName === op.name) return undefined;
-  return { from: `${op.layer}.${op.name}`, to: `${op.layer}.${op.newName}` };
-}
-
-function vacates(op: OpLogEntry, qname: string): boolean {
-  const removes =
-    op.op === "remove" &&
-    (`${op.layer}.${op.name}` === qname || op.removed?.includes(qname) === true);
-  return removes || renamedBy(op)?.from === qname;
-}
-
-function fills(op: OpLogEntry, qname: string): boolean {
-  const adds =
-    op.op === "add" &&
-    (`${op.layer}.${op.name}` === qname ||
-      op.with?.some((d) => `${d.layer}.${d.name}` === qname) === true);
-  return adds || renamedBy(op)?.to === qname;
-}
-
-/** Where the log undoes its `remove` at `removedAt`, putting `qname` back: each time, latest first. */
-function restoresOf(log: readonly OpLogEntry[], removedAt: number, qname: string): number[] {
-  const id = log[removedAt]!["op-id"];
-  const undoes = (e: OpLogEntry): boolean =>
-    e.reverts !== undefined && e.reverts === id && fills(e, qname);
-  return log.flatMap((e, i) => (i > removedAt && undoes(e) ? [i] : [])).reverse();
-}
-
-/** The `remove` the op at `restoredAt` undoes, when it is one that took `qname`. */
-function undoneRemove(
-  log: readonly OpLogEntry[],
-  restoredAt: number,
-  qname: string,
-): number | undefined {
-  const id = log[restoredAt]!.reverts;
-  if (id === undefined) return undefined;
-  const i = log.findIndex((e) => e["op-id"] === id);
-  if (i < 0 || i >= restoredAt || log[i]!.op !== "remove") return undefined;
-  return vacates(log[i]!, qname) ? i : undefined;
-}
-
-/** Walks the log backwards from `end`, yielding each op with the name `qname` had at that point. */
-function* namesBack(
-  log: readonly OpLogEntry[],
-  end: number,
-  qname: string,
-  held: boolean,
-): Generator<[OpLogEntry, string]> {
-  let current = qname;
-  let known = held;
-  for (let i = end - 1; i >= 0; i--) {
-    const e = log[i]!;
-    if (known && vacates(e, current)) return;
-    yield [e, current];
-    const renamed = renamedBy(e);
-    if (renamed?.to === current) {
-      current = renamed.from;
-      known = true;
-    } else if (fills(e, current)) {
-      const removedAt = undoneRemove(log, i, current);
-      if (removedAt === undefined) return;
-      yield [log[removedAt]!, current];
-      known = true;
-      i = removedAt;
-    } else if (namesDef(e, current)) {
-      known = true;
-    }
-  }
-}
-
-/**
- * The name the definition `qname` was after the op at `idx` has now, or the op that ended it. A
- * `remove` undone more than once put it back more than once: the latest one still there is it.
- */
-function nameNow(
-  log: readonly OpLogEntry[],
-  idx: number,
-  qname: string,
-  ended = new Map<string, OpLogEntry>(),
-): { now: string } | { endedBy: OpLogEntry } {
-  let current = qname;
-  for (let i = idx + 1; i < log.length; i++) {
-    const e = log[i]!;
-    const renamed = renamedBy(e);
-    if (renamed?.from === current) {
-      current = renamed.to;
-    } else if (vacates(e, current)) {
-      return nameAfterRestore(log, i, current, ended);
-    } else if (fills(e, current)) {
-      return { endedBy: e };
-    }
-  }
-  return { now: current };
-}
-
-/** `nameNow` past the `remove` at `removedAt`. `ended` keeps the answer of each remove that has none. */
-function nameAfterRestore(
-  log: readonly OpLogEntry[],
-  removedAt: number,
-  qname: string,
-  ended: Map<string, OpLogEntry>,
-): { now: string } | { endedBy: OpLogEntry } {
-  const key = `${removedAt} ${qname}`;
-  const known = ended.get(key);
-  if (known) return { endedBy: known };
-  let endedBy: OpLogEntry | undefined;
-  for (const at of restoresOf(log, removedAt, qname)) {
-    const name = nameNow(log, at, qname, ended);
-    if ("now" in name) return name;
-    endedBy ??= name.endedBy;
-  }
-  endedBy ??= log[removedAt]!;
-  ended.set(key, endedBy);
-  return { endedBy };
-}
-
-/** Whether `op` names `qname`: as its own definition, in a cascade's `removed`, or in a restore's `with`. */
-function namesDef(op: OpLogEntry, qname: string): boolean {
-  return (
-    `${op.layer}.${op.name}` === qname ||
-    op.removed?.includes(qname) === true ||
-    op.with?.some((d) => `${d.layer}.${d.name}` === qname) === true
-  );
 }
 
 export function viewHistory(path: string, qname: string, options: OpLogOptions = {}): OpLogEntry[] {

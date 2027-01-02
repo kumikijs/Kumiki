@@ -24,14 +24,14 @@ kumiki check app.kumiki
 | `list` | `<file> [layer]` | — | [定義の一覧を表示する](./editing.md#read) |
 | `view` | `<file> <qname>` | `--with-deps` `--hash` `--history` | [定義を表示する](./editing.md#read) |
 | `refs` | `<file> <qname>` | — | [定義を使っている場所を表示する](./editing.md#read) |
-| `add` | `<file> <layer> <name> [body...]` | `--body-file <path>` `--file <path>` | [定義を追加する](./editing.md#add) |
-| `replace` | `<file> <qname> [body...]` | `--body-file <path>` | [定義を書き直す](./editing.md#replace) |
-| `edit` | `<file> <qname> [patch-json]` | `--patch-file <path>` | [定義の一部を変える](./editing.md#edit) |
-| `rename` | `<file> <qname> <new-name>` | — | [定義の名前を変える](./editing.md#rename) |
-| `remove` | `<file> <qname...>` | `--cascade` | [定義を削除する](./editing.md#remove) |
-| `patch apply` | `<file> <ops-file>` | — | [複数の編集をまとめて行う](./editing.md#patch) |
-| `patch revert` | `<file> <op-id...>` | — | [編集を取り消す](./log.md#revert) |
-| `fix` | `<file> [code]` | `--apply` `--auto-patch <test-name>` | [エラーを直す](./fix.md) |
+| `add` | `<file> <layer> <name> [body...]` | `--body-file <path>` `--file <path>` `--author <agent-id>` | [定義を追加する](./editing.md#add) |
+| `replace` | `<file> <qname> [body...]` | `--body-file <path>` `--author <agent-id>` | [定義を書き直す](./editing.md#replace) |
+| `edit` | `<file> <qname> [patch-json]` | `--patch-file <path>` `--author <agent-id>` | [定義の一部を変える](./editing.md#edit) |
+| `rename` | `<file> <qname> <new-name>` | `--author <agent-id>` | [定義の名前を変える](./editing.md#rename) |
+| `remove` | `<file> <qname...>` | `--cascade` `--author <agent-id>` | [定義を削除する](./editing.md#remove) |
+| `patch apply` | `<file> <ops-file>` | `--author <agent-id>` | [複数の編集をまとめて行う](./editing.md#patch) |
+| `patch revert` | `<file> <op-id...>` | `--author <agent-id>` | [編集を取り消す](./log.md#revert) |
+| `fix` | `<file> [code]` | `--apply` `--auto-patch <test-name>` `--author <agent-id>` | [エラーを直す](./fix.md) |
 | `lock` | `<file> <agent-id> <pattern>` | — | [定義を予約する](./log.md#lock) |
 | `unlock` | `<file> <agent-id>` | — | [予約を解除する](./log.md#lock) |
 | `explain` | `<code>` | — | [エラーコードの説明を表示する](#docs) |
@@ -51,7 +51,7 @@ kumiki check app.kumiki
 | 1 | 実行したが失敗した。プログラムにエラーがある、テストが失敗した、編集を拒否した、など |
 | 2 | コマンドの書き方が間違っている。存在しないオプションを指定した、など |
 
-警告があっても、終了コードは変わりません。
+警告があっても、終了コードは変わりません。`head` のように、出力を途中までしか読まない相手に渡しても同じです。
 
 ## 9.1.3 `kumiki check` {#check}
 

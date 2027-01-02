@@ -6,7 +6,10 @@ import { errorLines, type PlacedError } from "./write-errors.ts";
 export type RemovedNames = readonly [string, ...string[]];
 
 type EditDetails = {
-  add: unknown;
+  add: {
+    /** The path of the program, when the edit is the one that began it. */
+    began?: string;
+  };
   replace: {
     /** The clauses and type parameters the new body left out. */
     dropped: readonly string[];
@@ -55,20 +58,25 @@ export const describeRevert = ({ reverts, remaining }: RevertAllReport): string 
   ].join("\n");
 
 /** What a bundle did, as `kumiki` and the MCP tools print it. */
-export function describeBundle({ edits, remaining }: BundleReport): string {
+export function describeBundle({ edits, remaining, ...bundle }: BundleReport): string {
   return [
     `applied ${edits.length} ops: ${edits.map((e) => e.opId).join(", ")}`,
+    ...beganLine(bundle),
     // One with nothing to say beside its id has been named by it.
     ...edits.map(describeOp).filter((said) => said.includes("\n")),
     ...errorLines("already there", remaining),
   ].join("\n");
 }
 
+// Said, as a misspelt path begins a program too.
+const beganLine = ({ began }: { began?: string }): string[] =>
+  began === undefined ? [] : [`  began the program ${began}`];
+
 function describeOp(report: EditReport): string {
   const opIdSuffix = `  (${report.opId})`;
   switch (report.op) {
     case "add":
-      return `added ${report.qname}${opIdSuffix}`;
+      return [`added ${report.qname}${opIdSuffix}`, ...beganLine(report)].join("\n");
     case "replace":
       return [
         `replaced ${report.qname}${opIdSuffix}`,
