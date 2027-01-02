@@ -40,6 +40,7 @@ theme-section-body ::= '{' theme-entry (',' theme-entry)* '}'
 | `typography.line-height` | 行の高さ。1 つの値 | CSS の `line-height` の値 | ページ全体 |
 | `breakpoints` | 画面の幅の境目 | `px`、`rem`、`em` の長さか数値（px） | [幅ごとの値](./layout.md#responsive) |
 | `icons` | 追加するアイコン | SVG のパス | [`icon`](./icons.md#custom) |
+| `errors` | 入力の検証で表示する文 | 文字列 | [`error`](../forms/validation.md#messages) |
 
 - どの分類も、どのトークンも省略できます。名前は自由に付けられ、`colors: {brand: "#e11d48"}` のように足せます。
 - 長さの数値は 0 以上です（[E0239](../errors/e02.md#e0239)）。

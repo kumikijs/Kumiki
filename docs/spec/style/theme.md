@@ -40,6 +40,7 @@ theme-section-body ::= '{' theme-entry (',' theme-entry)* '}'
 | `typography.line-height` | the line height, one value | a value of the CSS `line-height` | the whole page |
 | `breakpoints` | the widths of the window where values change | a length in `px`, `rem` or `em`, or a number of px | [values by width](./layout.md#responsive) |
 | `icons` | icons of your own | an SVG path | [`icon`](./icons.md#custom) |
+| `errors` | the messages shown for input that is not valid | a text | [`error`](../forms/validation.md#messages) |
 
 - Every section and every token may be left out. Names are free, so `colors: {brand: "#e11d48"}` adds one.
 - A number that is a length is 0 or more ([E0239](../errors/e02.md#e0239)).
