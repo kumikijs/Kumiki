@@ -114,7 +114,7 @@ These elements take no content.
 
 | Element | Prop | Type | Meaning |
 |---|---|---|---|
-| `image`, `video` | `src` | `Text` | The URL of the file |
+| `image`, `video` | `src` | `Text` | The URL of the file ([where it goes](../runtime/build.md#public)) |
 | `image` | `alt` | `Text` | What the image shows, or `""` for decoration |
 | `image` | `width`, `height` | `Int` | The size in px, which reserves the place before the image is loaded |
 | `image` | `loading` | `Text` | `"lazy"` loads it when it comes near the screen, `"eager"` at once |

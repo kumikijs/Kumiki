@@ -28,7 +28,21 @@ dist/
 - A program with an error writes nothing. The exit code is 1.
 - A file in the folder that the build does not write stays there.
 
-## 10.4.1 Options {#options}
+## 10.4.1 Images and Other Files {#public}
+
+What the app shows from a URL, such as an image or the `favicon`, goes in `public/`, a folder next to the program. The build copies what is in it into the folder it writes, and [`kumiki dev`](./dev.md) serves the same files.
+
+| File | Where it is served | In the program |
+|---|---|---|
+| `public/logo.svg` | `/logo.svg` | `image(src="logo.svg", alt="Logo")` |
+| `public/img/cat.jpg` | `/img/cat.jpg` | `image(src="img/cat.jpg", alt="A cat")` |
+
+- A URL with no `/` before it holds under any [base path](#base).
+- A file next to the program that is not in `public/` is not served, by either command.
+- A file in `public/` with the name of one that the build writes, such as `app.js`, stops the build.
+- A URL written out in the program that there is no file for is a warning ([W0244](../errors/tiles.md#w0244)).
+
+## 10.4.2 Options {#options}
 
 | Option | Meaning |
 |---|---|
@@ -39,7 +53,7 @@ dist/
 
 `--bundle` makes the first visit the smallest. With `--minify`, a visitor who comes back after a change of the app usually loads only `app.js` again.
 
-## 10.4.2 Publishing {#publish}
+## 10.4.3 Publishing {#publish}
 
 Any server of static files can publish the folder.
 
@@ -47,7 +61,7 @@ Any server of static files can publish the folder.
 - The names of the files stay the same from build to build. Have the browser check for a newer file each time (`Cache-Control: no-cache`).
 - Opening `index.html` from the disk shows nothing, because a browser does not load modules from a `file:` URL.
 
-## 10.4.3 Base Path {#base}
+## 10.4.4 Base Path {#base}
 
 The **base path** is the path of the server below which the app is published. It is `/` unless it is set. An app at `https://example.com/my-app/` has the base path `/my-app/`.
 
@@ -72,7 +86,7 @@ The program does not contain the base path. Its `routes`, `link` and `navigate` 
 
 An app that opens outside its base path shows `/404`, and an [`app.error`](../lifecycle/errors.md#app-error) event happens. An app whose `routes` have only `/` shows that page instead.
 
-## 10.4.4 `--module` {#module}
+## 10.4.5 `--module` {#module}
 
 `--module` writes a module in place of a page. Importing it shows nothing until the page calls `mount`.
 

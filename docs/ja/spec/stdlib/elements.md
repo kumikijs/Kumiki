@@ -114,7 +114,7 @@ HTML タグ、表、取り消し線など、ほかの書き方は文字のまま
 
 | 要素 | props | 型 | 意味 |
 |---|---|---|---|
-| `image`、`video` | `src` | `Text` | ファイルの URL |
+| `image`、`video` | `src` | `Text` | ファイルの URL（[ファイルを置く場所](../runtime/build.md#public)） |
 | `image` | `alt` | `Text` | 画像の説明。飾りの画像では `""` |
 | `image` | `width`、`height` | `Int` | 画像の大きさ（px）。読み込む前に場所を確保する |
 | `image` | `loading` | `Text` | `"lazy"` にすると、画面に近づいてから読み込む。`"eager"` はすぐに読み込む |

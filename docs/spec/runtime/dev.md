@@ -21,7 +21,8 @@ kumiki dev — http://localhost:5173/
 | `--no-panel` | Leave the [panel](#panel) off the page |
 
 - An error in the program is shown over the page, with the line.
-- A `vite.config.ts` next to the program is used, except for `root`, `base` and `server.port`.
+- A `vite.config.ts` next to the program is used, except for `root`, `base`, `publicDir` and `server.port`.
+- The page gets images and other files from [`public/`](./build.md#public), as it does from a build.
 
 ## 10.5.1 Hot Reload {#hot-reload}
 

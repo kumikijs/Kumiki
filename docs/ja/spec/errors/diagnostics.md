@@ -221,6 +221,7 @@ position   ::= (file ':')? line ':' column
 | [W0241](./effects.md#w0241) | `capital-in-header-name` | `effect` とケイパビリティ |
 | [W0242](./reducers.md#w0242) | `answer-never-asked` | `slot` と `reducer` |
 | [W0243](./style.md#w0243) | `themes-differ-in-tokens` | テーマとアニメーション |
+| [W0244](./tiles.md#w0244) | `missing-file` | `tile` |
 
 <!-- codes:end -->
 

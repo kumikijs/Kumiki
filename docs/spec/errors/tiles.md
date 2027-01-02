@@ -149,6 +149,12 @@ A `.get` is not reported in these places.
 
 **Fix**: Put one of them around it, or write `note.get-or("")`.
 
+## W0244 `missing-file` {#w0244}
+
+The program writes out the URL of an image, a video or an icon, and [`kumiki build`](../runtime/build.md#public) has no file for it, so the page shows a broken one. Only a build reports this. A URL of another site is not looked at.
+
+**Fix**: Put the file in `public/`, next to the program, at the path in the message. Where the app is served under a [base path](../runtime/build.md#base), write the URL without the `/` before it: `image(src="logo.svg", alt="Logo")`.
+
 ## E0701 `a11y-button` {#e0701}
 
 A `button` has neither `text` nor `aria-label`. E0701, E0702, E0703, E0705 and E0706 are reported with [`--strict-a11y`](../tools/cli.md#check).
