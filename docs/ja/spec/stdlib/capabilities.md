@@ -19,6 +19,7 @@
 | `notification.show` | 通知を表示する | [そのほかのリクエスト](#requests) |
 | `log.write` | コンソールに出力する | [そのほかのリクエスト](#requests) |
 | `clipboard.write` | クリップボードに書く | [そのほかのリクエスト](#requests) |
+| `file.save` | テキストをファイルとして保存する | [そのほかのリクエスト](#requests) |
 | `geo.read` | 端末の位置を読む | [そのほかのリクエスト](#requests) |
 | `analytics.send` | 計測イベントを送る | `app` の [`analytics`](../language/app.md#analytics)。書かないときは実装が必要 |
 | `clipboard.read` | クリップボードを読む | [実装が必要](#providers) |
@@ -40,6 +41,7 @@
 | `notification.show` | `{kind: Text, text: Text}`。`duration: Option(Duration)` も書ける（[`toast`](./effects.md#toast) と同じ） | `Unit` |
 | `log.write` | 何でもよい | `Unit` |
 | `clipboard.write` | `Text`（コピーする文字列） | `Result(Unit, {message: Text})` |
+| `file.save` | `{name: Text, text: Text}`。`type: Text` も書ける（[ファイルの保存](#file-save)） | `Unit` |
 | `geo.read` | 下の表のフィールドを持つレコード。すべて省略できる | `Result({latitude: Float, longitude: Float, accuracy: Float}, {message: Text})` |
 
 | `geo.read` のフィールド | 型 | 意味 | 省略したとき |
@@ -77,6 +79,31 @@ reducer failed on=locate.err($e, _)    do= error := $e.message
 | そのほか | ブラウザが返したエラーの文 |
 
 どちらも、HTTPS か `localhost` のページでだけ使えます。`clipboard.write` は、ユーザーが押した操作をきっかけに発行しないと、ブラウザが拒否することがあります。
+
+### ファイルの保存 {#file-save}
+
+`file.save` は、ダウンロードのリンクを押したときのように、テキストをブラウザにファイルとして保存させます。
+
+| `file.save` のフィールド | 型 | 意味 |
+|---|---|---|
+| `name` | `Text` | `"expenses.csv"` のようなファイルの名前 |
+| `text` | `Text` | ファイルの内容。UTF-8 で書く |
+| `type` | `Text` | `"text/csv"` のようなファイルの種類。省略すると `"text/plain"` |
+
+```kumiki fragment
+slot notes : List(Text) = []
+
+effect export cap=file.save
+              in=List(Text)
+              out=Unit
+              map-request={name: "notes.txt", text: $1.join("\n")}
+
+tile ExportBtn = button(text="書き出す")
+
+reducer save on=ui.click(ExportBtn) do= emit export(notes)
+```
+
+`.ok` は、ファイルをブラウザに渡したときに届きます。ブラウザは、その後で保存する場所をユーザーに聞くことがあります。実際に保存されたかどうかはわかりません。
 
 ## 2.9.3 独自のケイパビリティ {#custom}
 

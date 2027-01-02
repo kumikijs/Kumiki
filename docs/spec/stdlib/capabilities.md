@@ -19,6 +19,7 @@ A capability is a kind of thing an app can do to the outside. Its name is writte
 | `notification.show` | Shows a notice | [Other requests](#requests) |
 | `log.write` | Writes to the console | [Other requests](#requests) |
 | `clipboard.write` | Writes to the clipboard | [Other requests](#requests) |
+| `file.save` | Saves a text as a file | [Other requests](#requests) |
 | `geo.read` | Reads where the device is | [Other requests](#requests) |
 | `analytics.send` | Sends a measurement event | [`analytics`](../language/app.md#analytics) of the `app`. Without it, an implementation is needed |
 | `clipboard.read` | Reads the clipboard | [needs an implementation](#providers) |
@@ -40,6 +41,7 @@ A capability that needs an implementation always fails until the page that shows
 | `notification.show` | `{kind: Text, text: Text}`, and `duration: Option(Duration)` too (as for [`toast`](./effects.md#toast)) | `Unit` |
 | `log.write` | anything | `Unit` |
 | `clipboard.write` | `Text`, the text to copy | `Result(Unit, {message: Text})` |
+| `file.save` | `{name: Text, text: Text}`, and `type: Text` too ([Saving a file](#file-save)) | `Unit` |
 | `geo.read` | a record of the fields below, all of which may be left out | `Result({latitude: Float, longitude: Float, accuracy: Float}, {message: Text})` |
 
 | Field of `geo.read` | Type | Meaning | When left out |
@@ -77,6 +79,31 @@ When `clipboard.write` or `geo.read` fails, the `message` of the error is one of
 | anything else | The text of the error the browser gave |
 
 Both work only on a page served over HTTPS or from `localhost`. A browser may refuse `clipboard.write` when nothing the user pressed led to it.
+
+### Saving a File {#file-save}
+
+`file.save` has the browser save a text as a file, as a link that downloads one does.
+
+| Field of `file.save` | Type | Meaning |
+|---|---|---|
+| `name` | `Text` | The name of the file, such as `"expenses.csv"` |
+| `text` | `Text` | What is in it. It is written as UTF-8 |
+| `type` | `Text` | Its media type, such as `"text/csv"`. `"text/plain"` when left out |
+
+```kumiki fragment
+slot notes : List(Text) = []
+
+effect export cap=file.save
+              in=List(Text)
+              out=Unit
+              map-request={name: "notes.txt", text: $1.join("\n")}
+
+tile ExportBtn = button(text="Export")
+
+reducer save on=ui.click(ExportBtn) do= emit export(notes)
+```
+
+The `.ok` comes once the file is handed to the browser, which may still ask the user where to put it. Whether the user saved it is not known.
 
 ## 2.9.3 Capabilities of Your Own {#custom}
 
