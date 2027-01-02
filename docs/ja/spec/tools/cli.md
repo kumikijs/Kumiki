@@ -15,7 +15,7 @@ kumiki check app.kumiki
 | コマンド | 引数 | オプション | 動作 |
 |---|---|---|---|
 | `check` | `<file>` | `--json` `--types` `--refs` `--effects` `--strict-a11y` `--strict-icons` `--strict-selector-id` | [エラーを探す](#check) |
-| `dev` | `<file>` | `--port <n>` `--base <path>` `--episode-log <path>` `--strict-a11y` | 書きながら[ブラウザで表示する](../runtime/dev.md) |
+| `dev` | `<file>` | `--port <n>` `--base <path>` `--episode-log <path>` `--strict-a11y` `--no-panel` | 書きながら[ブラウザで表示する](../runtime/dev.md) |
 | `build` | `<file> <outdir>` | `--module` `--minify` `--bundle` `--base <path>` | [アプリのファイルを書き出す](../runtime/build.md) |
 | `test` | `<file> [filter]` | `--coverage` `--watch` | [`test` を実行する](../testing/runner.md) |
 | `smoke` | `<file>` | `--path <path>` `--diagnostics-as-issues` | [すべてのルートを開き、コントロールを 1 回ずつ操作する](../testing/smoke.md) |

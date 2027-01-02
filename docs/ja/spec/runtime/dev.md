@@ -18,6 +18,7 @@ kumiki dev — http://localhost:5173/
 | `--base <path>` | [ベースパス](./build.md#base) |
 | `--episode-log <path>` | [エピソード](./episodes.md)をファイルの末尾に追加する |
 | `--strict-a11y` | [アクセシビリティ](../lifecycle/accessibility.md)の問題をエラーにする |
+| `--no-panel` | [パネル](#panel)をページに付けない |
 
 - プログラムのエラーは、行番号と一緒に画面に重ねて表示します。
 - プログラムの隣に `vite.config.ts` があれば使います。ただし、`root`、`base`、`server.port` は使いません。
@@ -40,11 +41,14 @@ kumiki dev — http://localhost:5173/
 
 ## 10.5.2 パネル {#panel}
 
-ページには、2 つのタブを持つパネルが付きます。
+ページには、2 つのタブを持つパネルが付きます。最初は右下のバッジだけを表示し、押すと開きます。
 
 | タブ | 内容 |
 |---|---|
 | Timeline | [エピソード](./episodes.md)とそのステップ |
-| Inspector | `slot` の現在の値と、ページに表示している `tile` |
+| Inspector | `slot` の現在の値と、ページに表示している `tile`。どちらもアプリの動きや画面遷移に合わせて変わる |
 
-どの `error-boundary` も受け取らなかった[パニック](../lifecycle/errors.md#panic)は、画面に重ねて表示します。ランタイムの[診断](./embedding.md#diagnostics)は、コンソールに出力します。
+- パネルは、バッジに戻すことも、隠すこともできます。その状態は再読み込みしても変わりません。新しいブラウザのタブでは、バッジの表示から始まります。
+- `--no-panel` を付けると、パネルもバッジも表示しません。
+
+パネルの有無にかかわらず、どの `error-boundary` も受け取らなかった[パニック](../lifecycle/errors.md#panic)は、画面に重ねて表示します。ランタイムの[診断](./embedding.md#diagnostics)は、コンソールに出力します。

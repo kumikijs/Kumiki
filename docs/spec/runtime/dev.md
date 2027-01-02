@@ -18,6 +18,7 @@ kumiki dev — http://localhost:5173/
 | `--base <path>` | The [base path](./build.md#base) |
 | `--episode-log <path>` | Append the [episodes](./episodes.md) to a file |
 | `--strict-a11y` | Treat problems of [accessibility](../lifecycle/accessibility.md) as errors |
+| `--no-panel` | Leave the [panel](#panel) off the page |
 
 - An error in the program is shown over the page, with the line.
 - A `vite.config.ts` next to the program is used, except for `root`, `base` and `server.port`.
@@ -40,11 +41,14 @@ A page opened while the program has an error shows the error, and loads the app 
 
 ## 10.5.2 The Panel {#panel}
 
-The page has a panel with two tabs.
+The page has a panel with two tabs. It starts as a badge in the lower right corner, which opens it.
 
 | Tab | Contents |
 |---|---|
 | Timeline | The [episodes](./episodes.md), with their steps |
-| Inspector | The current values of the `slot` definitions, and the tiles on the page |
+| Inspector | The current values of the `slot` definitions, and the tiles on the page. Both follow the app, and a navigation in it |
 
-A [panic](../lifecycle/errors.md#panic) that no `error-boundary` receives is shown over the page. The [diagnostics](./embedding.md#diagnostics) of the runtime go to the console.
+- The panel can be collapsed to its badge, or hidden. The browser tab keeps that across a reload, and a new tab has the badge again.
+- With `--no-panel` the page has neither the panel nor the badge.
+
+With or without the panel, a [panic](../lifecycle/errors.md#panic) that no `error-boundary` receives is shown over the page. The [diagnostics](./embedding.md#diagnostics) of the runtime go to the console.
