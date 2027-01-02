@@ -352,16 +352,21 @@ export function handlerMemoPreamble(gen: GenCtx): string {
   const run = "App._dispatch(n, el, press)";
   const handler = gen.takesOwnKeys
     ? [
-        "    fn = (el, press, heard) => names.reduce((taken, name) => {",
-        `      const n = name.replace("${OWN_KEYS}", "");`,
-        "      if (n !== name && heard?.has(n)) return taken;",
-        "      heard?.add(n);",
-        `      return ${run} || taken;`,
-        "    }, false);",
+        "    fn = (el, press, e) => {",
+        "      const ran = (e && _ranFor.get(e)) ?? new Set();",
+        "      if (e) _ranFor.set(e, ran);",
+        "      return names.reduce((taken, name) => {",
+        `        const n = name.replace("${OWN_KEYS}", "");`,
+        "        if (n !== name && ran.has(n)) return taken;",
+        "        ran.add(n);",
+        `        return ${run} || taken;`,
+        "      }, false);",
+        "    };",
       ]
     : [`    fn = (el, press) => names.reduce((taken, n) => ${run} || taken, false);`];
   return [
     "const _handlerCache = new Map();",
+    ...(gen.takesOwnKeys ? ["const _ranFor = new WeakMap();"] : []),
     "function _h(...names) {",
     '  const key = names.join("|");',
     "  let fn = _handlerCache.get(key);",

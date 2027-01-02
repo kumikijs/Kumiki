@@ -53,6 +53,7 @@ export default defineConfig([
       "url-template": "src/url-template.ts",
       effects: "src/effects.ts",
       "keep-focus": "src/keep-focus.ts",
+      "tile-lookup": "src/tile-lookup.ts",
       "auto-focus": "src/auto-focus.ts",
       motion: "src/motion.ts",
       breakpoints: "src/breakpoints.ts",
