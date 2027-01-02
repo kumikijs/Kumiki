@@ -27,24 +27,39 @@
 | 要素 | props | 型 | 意味 |
 |---|---|---|---|
 | `divider` `overlay` を除くすべて | `as` | `Text` | `<div>` の代わりに使う HTML 要素。`"section"`、`"header"`、`"nav"`、`"main"`、`"footer"`、`"aside"`、`"article"`、`"output"`、`"div"` のどれか |
-| `page` | `title` | `Text` | 表示している間のページのタイトル |
+| `page` | `title`, `description`, `og-image`, `canonical` | `Text` | 表示している間の[ページの情報](#page) |
 | `grid` | `cols`、`rows` | `Int`、`List`、`Text` のどれか | 列と行の分け方（[格子](../style/layout.md#grid)） |
 | `overlay` | `align` | `Text` | 重ねる位置（[重ねる](../style/layout.md#overlay)） |
 | `scroll` | `direction` | `Text` | スクロールする方向。`"vertical"` か `"horizontal"`。省略すると両方 |
 | `scroll` | `max-height` | `Int` か `Text` | この高さを超えるとスクロールする |
 | `divider` | `orientation` | `Text` | `"horizontal"`（省略時）か `"vertical"` |
 
-### ページのタイトル {#page}
+### ページの情報 {#page}
 
-`page` の `title` は、そのページを表示している間だけ、`app` の [`meta`](../language/app.md#meta) の `title` より優先します。`slot` を使った式も書けます。
+`page` には、表示している間に HTML の `<head>` へ入れる情報を書けます。
+
+| Prop | 意味 |
+|---|---|
+| `title` | ページのタイトル |
+| `description` | ページの説明。検索結果などに表示される |
+| `og-image` | SNS などで共有したときに表示する画像の URL。`https://` から書く |
+| `canonical` | 同じページを複数の URL で開けるときの、正式な URL |
 
 ```kumiki fragment
-slot unread : Int = 3
+type Product = {id: Text, name: Text, about: Text, photo: Text}
 
-tile Inbox = page(heading("受信箱")) {title: "受信箱 (" + unread + ")"}
+tile Shown in=Product = page(heading($1.name), text($1.about)) {
+    title:       $1.name,
+    description: $1.about,
+    og-image:    $1.photo,
+    canonical:   "https://shop.example/products/" + $1.id
+}
 ```
 
-`page` の中にさらに `page` があるとき（[入れ子のルート](../routing/nested.md)）は、内側の `title` を使います。
+- `slot` を使った式も書けます。`slot` が変わると、情報も変わります。
+- 省略したものは、`app` の [`meta`](../language/app.md#meta) の値になります。
+- `page` の中にさらに `page` があるとき（[入れ子のルート](../routing/nested.md)）は、内側の値を使います。
+- リンクのプレビューを作るサービスの多くは、スクリプトを実行しません。ページごとの情報を読み取れるのは、[サーバーで描画した](../runtime/ssr.md)ページだけです。
 
 ## 2.5.2 文字 {#text}
 

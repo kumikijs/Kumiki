@@ -20,7 +20,7 @@ dist/
 
 | ファイル | 内容 |
 |---|---|
-| `index.html` | ページ。id が `root` の要素があり、`app.js` を読み込む |
+| `index.html` | ページ。id が `root` の要素があり、`app.js` を読み込む。アプリの [`meta`](../language/app.md#meta) も書き込まれている |
 | `app.js` | アプリ。`#root` に自分を表示する |
 | `runtime/` | ランタイムのうち、アプリが使う部分 |
 

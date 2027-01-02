@@ -20,7 +20,7 @@ dist/
 
 | File | Contents |
 |---|---|
-| `index.html` | The page. It has an element with the id `root`, and loads `app.js` |
+| `index.html` | The page. It has an element with the id `root`, loads `app.js`, and says what the [`meta`](../language/app.md#meta) of the app says |
 | `app.js` | The app. It shows itself in `#root` |
 | `runtime/` | The parts of the runtime that the app uses |
 

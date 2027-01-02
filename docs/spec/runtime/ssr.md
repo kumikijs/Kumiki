@@ -15,13 +15,13 @@ The app comes from a module that [`kumiki build --module`](./build.md#module) wr
 import { renderToString, routing } from "@kumikijs/runtime";
 import { createApp } from "./app.kumiki";
 
-const { html, title, snapshot } = await renderToString(createApp(), {
+const { html, head, lang, snapshot } = await renderToString(createApp(), {
   route: "/todos/42",
   routing,
   origin: "https://example.com",
 });
 const state = JSON.stringify(snapshot).replaceAll("<", "\\u003c");
-// Write html into <div id="root">, title into <title>,
+// Write lang into <html lang="…">, head into <head>, html into <div id="root">,
 // and state into <script type="application/json" id="state">
 ```
 
@@ -35,7 +35,7 @@ hydrate(createApp(), document.getElementById("root"), { snapshot, bootstrapEpiso
 ```
 
 ::: warning
-Escape what goes into the page. `title` is plain text, and the values in the snapshot may come from a visitor. Without `replaceAll("<", "\\u003c")`, a text that holds `</script>` can run a script.
+Escape what goes into the page. `html` and `head` are HTML already, `title` is plain text, and the values in the snapshot may come from a visitor. Without `replaceAll("<", "\\u003c")`, a text that holds `</script>` can run a script.
 :::
 
 ## 10.3.1 `renderToString` {#render}
@@ -45,7 +45,9 @@ Escape what goes into the page. `title` is plain text, and the values in the sna
 | Value | Type | Contents |
 |---|---|---|
 | `html` | `string` | The elements of the page, with a `<style>` for them at the start |
-| `title` | `string \| undefined` | The `title` of the [`page`](../stdlib/elements.md#page) shown, or of the [`meta`](../language/app.md#meta) of the app |
+| `head` | `string` | The tags for the `<head>`: the title, and the [description, the image and the address](../stdlib/elements.md#page) of the page shown |
+| `lang`, `dir` | `string \| undefined` | The [language and the direction](../language/app.md#meta) for the `<html>` |
+| `title` | `string \| undefined` | The title alone, as text: the `title` of the [`page`](../stdlib/elements.md#page) shown, or of the [`meta`](../language/app.md#meta) of the app |
 | `snapshot` | object | [What the browser needs](#snapshot) |
 | `bootstrapEpisode` | object | The same as `snapshot.bootstrap` |
 

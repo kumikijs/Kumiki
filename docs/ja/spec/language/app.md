@@ -83,14 +83,20 @@ call       ::= identifier '(' expr? ')'
 
 ## 1.10.4 `meta` {#meta}
 
-`meta` は、HTML の `<head>` に入れる情報です。値は文字列リテラルで書きます。どのフィールドも省略できます。
+`meta` は、HTML の `<head>` と `<html>` に入れる、ページについての情報です。値は文字列リテラルで書きます。どのフィールドも省略できます。
 
 | フィールド | 意味 |
 |---|---|
-| `title` | ページのタイトル。表示中の `page` に [`title`](../stdlib/elements.md#page) があれば、そちらになる |
-| `description` | ページの説明 |
-| `og-image` | SNS などで共有したときに表示する画像の URL |
+| `title` | ページのタイトル |
+| `description` | ページの説明。検索結果などに表示される |
+| `og-image` | SNS などで共有したときに表示する画像の URL。`https://` から書く |
 | `favicon` | タブに表示するアイコンの URL |
+| `lang` | ページの言語。`"ja"` や `"en-US"` のように書く。スクリーンリーダーの声や、ブラウザが使うフォントが変わる |
+| `dir` | 文字を書く方向。`"ltr"`、`"rtl"`、`"auto"` のどれか |
+
+- 表示中の `page` に [`title`、`description`、`og-image`](../stdlib/elements.md#page) があれば、そちらを使います。
+- [`kumiki build`](../runtime/build.md) は、これらを `index.html` に書き込みます。リンクのプレビューを作るサービスは、そこから読み取ります。`lang` がなければ、`"en"` になります。
+- アプリを自分のページに組み込むとき、そのページに `lang` や `dir` がすでにあれば、そちらを優先します。
 
 ## 1.10.5 `analytics` {#analytics}
 
