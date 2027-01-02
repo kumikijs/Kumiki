@@ -269,14 +269,7 @@ export class AppParser extends TileParser {
   protected parseQualifiedList(): string[] {
     this.eat("op", "[");
     const out: string[] = [];
-    if (!this.matchOp("]")) {
-      out.push(this.readQualifiedName());
-      while (this.matchOp(",")) {
-        this.next();
-        out.push(this.readQualifiedName());
-      }
-    }
-    this.eat("op", "]");
+    this.eatItems("]", () => out.push(this.readQualifiedName()));
     return out;
   }
 
@@ -292,14 +285,7 @@ export class AppParser extends TileParser {
   protected parseRouteMap(): { path: string; tile: string; tilePos?: Pos; pathPos: Pos }[] {
     this.eat("op", "{");
     const routes: { path: string; tile: string; tilePos?: Pos; pathPos: Pos }[] = [];
-    if (!this.matchOp("}")) {
-      routes.push(this.parseRouteEntry());
-      while (this.matchOp(",")) {
-        this.next();
-        routes.push(this.parseRouteEntry());
-      }
-    }
-    this.eat("op", "}");
+    this.eatItems("}", () => routes.push(this.parseRouteEntry()));
     return routes;
   }
 
@@ -320,14 +306,7 @@ export class AppParser extends TileParser {
   protected parseInitList(): Expr[] {
     this.eat("op", "[");
     const out: Expr[] = [];
-    if (!this.matchOp("]")) {
-      out.push(this.parseInitEntry());
-      while (this.matchOp(",")) {
-        this.next();
-        out.push(this.parseInitEntry());
-      }
-    }
-    this.eat("op", "]");
+    this.eatItems("]", () => out.push(this.parseInitEntry()));
     return out;
   }
 

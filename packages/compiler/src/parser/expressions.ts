@@ -64,14 +64,7 @@ export class ExpressionParser extends TypeParser {
       const effect = effectTok.value;
       this.eat("op", "(");
       const args: Expr[] = [];
-      if (!this.matchOp(")")) {
-        args.push(this.parseExpr());
-        while (this.matchOp(",")) {
-          this.next();
-          args.push(this.parseExpr());
-        }
-      }
-      this.eat("op", ")");
+      this.eatItems(")", () => args.push(this.parseExpr()));
       return { kind: "EmitExpr", effect, args, effectPos: effectTok.pos, pos: start.pos };
     }
     return this.parseLogicOr();
@@ -228,26 +221,16 @@ export class ExpressionParser extends TypeParser {
           if (isCopyKwargs) {
             const fields: { kind: "RecordField"; name: string; value: Expr; pos: Pos }[] = [];
             const firstPos = this.peek().pos;
-            const readKwarg = (): void => {
+            this.eatItems(")", () => {
               const name = this.eatFieldName();
               this.eat("op", "=");
               const value = this.parseExpr();
               fields.push({ kind: "RecordField", name: name.value, value, pos: name.pos });
-            };
-            readKwarg();
-            while (this.matchOp(",")) {
-              this.next();
-              readKwarg();
-            }
+            });
             args.push({ kind: "RecordLit", fields, pos: firstPos } as Expr);
-          } else if (!this.matchOp(")")) {
-            args.push(this.parseExpr());
-            while (this.matchOp(",")) {
-              this.next();
-              args.push(this.parseExpr());
-            }
+          } else {
+            this.eatItems(")", () => args.push(this.parseExpr()));
           }
-          this.eat("op", ")");
           if (isNameAlone(e)) this.calledNames.add(e.name);
           e =
             isNameAlone(e) && (!this.values.has(e.name) || readsBareMemberAsCall(e.name, fld))
@@ -335,12 +318,15 @@ export class ExpressionParser extends TypeParser {
         // A tuple is a node, with its first item under it as the others are.
         this.charge(below + 1, at);
         this.next();
-        const items: [Expr, Expr, ...Expr[]] = [inner, this.parseExpr()];
-        while (this.matchOp(",")) {
-          this.next();
-          items.push(this.parseExpr());
+        if (this.matchOp(")")) {
+          throw new ParseError(
+            "A tuple holds two values or more: write one without the `,`",
+            t.pos,
+          );
         }
-        this.eat("op", ")");
+        const items: [Expr, Expr, ...Expr[]] = [inner, this.parseExpr()];
+        if (this.matchOp(",")) this.next();
+        this.eatItems(")", () => items.push(this.parseExpr()));
         return { kind: "TupleLit", items, pos: t.pos };
       }
       this.eat("op", ")");
@@ -405,14 +391,7 @@ export class ExpressionParser extends TypeParser {
       if (this.matchOp("(")) {
         this.next();
         const args: Expr[] = [];
-        if (!this.matchOp(")")) {
-          args.push(this.parseExpr());
-          while (this.matchOp(",")) {
-            this.next();
-            args.push(this.parseExpr());
-          }
-        }
-        this.eat("op", ")");
+        this.eatItems(")", () => args.push(this.parseExpr()));
         if (name[0] && name[0] >= "A" && name[0] <= "Z") {
           return args.length > 0
             ? { kind: "Variant", name, payload: args, pos: t.pos }
@@ -505,14 +484,7 @@ export class ExpressionParser extends TypeParser {
       if (this.matchOp("(")) {
         this.next();
         const binds: string[] = [];
-        if (!this.matchOp(")")) {
-          binds.push(this.parsePatternBind());
-          while (this.matchOp(",")) {
-            this.next();
-            binds.push(this.parsePatternBind());
-          }
-        }
-        this.eat("op", ")");
+        this.eatItems(")", () => binds.push(this.parsePatternBind()));
         return { kind: "PVariant", name, binds, pos: t.pos };
       }
       // bare ident: capital → variant w/o payload, lowercase → bind
@@ -523,12 +495,8 @@ export class ExpressionParser extends TypeParser {
     }
     if (this.matchOp("(")) {
       this.next();
-      const items: Pattern[] = [this.parsePattern()];
-      while (this.matchOp(",")) {
-        this.next();
-        items.push(this.parsePattern());
-      }
-      this.eat("op", ")");
+      const items: Pattern[] = [];
+      this.eatItems(")", () => items.push(this.parsePattern()));
       if (items.length < 2) {
         throw new ParseError("Tuple pattern requires at least 2 items", t.pos);
       }
@@ -580,7 +548,7 @@ export class ExpressionParser extends TypeParser {
         (k1.value === ":" && fieldNameOf(k0) !== undefined));
     if (isRecord) {
       const fields: { name: string; value: Expr; pos: Pos }[] = [];
-      while (true) {
+      this.eatItems("}", () => {
         const field = this.peekFieldName();
         const read = readField?.(field.value);
         let value: Expr;
@@ -596,19 +564,11 @@ export class ExpressionParser extends TypeParser {
           value = { kind: "Ref", name: field.value, pos: field.pos };
         }
         fields.push({ name: field.value, value, pos: field.pos });
-        if (!this.matchOp(",")) break;
-        this.next();
-      }
-      this.eat("op", "}");
+      });
       return { kind: "RecordLit", fields, pos: start.pos };
     }
     const entries: { key: Expr; value: Expr }[] = [];
-    entries.push(this.parseMapEntry());
-    while (this.matchOp(",")) {
-      this.next();
-      entries.push(this.parseMapEntry());
-    }
-    this.eat("op", "}");
+    this.eatItems("}", () => entries.push(this.parseMapEntry()));
     return { kind: "MapLit", entries, pos: start.pos };
   }
 
@@ -622,14 +582,7 @@ export class ExpressionParser extends TypeParser {
   protected parseListLit(): Expr {
     const start = this.eat("op", "[");
     const items: Expr[] = [];
-    if (!this.matchOp("]")) {
-      items.push(this.parseExpr());
-      while (this.matchOp(",")) {
-        this.next();
-        items.push(this.parseExpr());
-      }
-    }
-    this.eat("op", "]");
+    this.eatItems("]", () => items.push(this.parseExpr()));
     return { kind: "ListLit", items, pos: start.pos };
   }
 }

@@ -188,6 +188,35 @@ export class TokenStream {
     return t as Extract<Token, { kind: K }>;
   }
 
+  /**
+   * The items of a list whose opening was just read, through its `close`. A comma may follow the
+   * last one, so an item can be added, moved or removed by its line alone.
+   */
+  protected eatItems(close: string, readItem: () => void): void {
+    while (!this.matchOp(close)) {
+      this.rejectEmptyItem();
+      readItem();
+      if (!this.matchOp(",")) break;
+      this.next();
+    }
+    this.eat("op", close);
+  }
+
+  /** The `close` of a list with a fixed number of items, which a comma may come before too. */
+  protected eatClose(close: string): void {
+    if (this.matchOp(",")) this.next();
+    this.rejectEmptyItem();
+    this.eat("op", close);
+  }
+
+  private rejectEmptyItem(): void {
+    if (!this.matchOp(",")) return;
+    throw new ParseError(
+      "This `,` has no item before it: write one `,` after each",
+      this.peek().pos,
+    );
+  }
+
   protected matchTAt(offset: number, kind: Token["kind"], value?: string): boolean {
     const t = this.peek(offset);
     if (t.kind !== kind) return false;

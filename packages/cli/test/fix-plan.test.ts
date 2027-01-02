@@ -265,6 +265,26 @@ tile D = editable() {bind: s}
 `,
     },
     {
+      repair: "keeps one comma after the last argument it leaves (E0129)",
+      source: `tile A = label("Y", text="X",)
+tile B = link(
+  "Y",
+  to="/x",
+  text="X",
+)
+tile C = label(text="X", "Y",)
+tile App = column(A, B, C)
+${APP_A}`,
+      applied: 3,
+      fixed: `tile A = label("Y",)
+tile B = link(
+  "Y",
+  to="/x",
+)
+tile C = label("Y",)
+`,
+    },
+    {
       repair: "removes every argument bind= replaces in one call (E0129)",
       source: `slot s : Text = "A"
 tile App = column(editable("a", "b", bind=s, text="c"))

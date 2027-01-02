@@ -42,7 +42,7 @@ export class TileParser extends StatementParser {
       const cond = this.parseExpr();
       this.eat("op", ",");
       const body = this.parseTileExpr();
-      this.eat("op", ")");
+      this.eatClose(")");
       return { kind: "TileWhen", cond, body, pos: start.pos };
     }
     if (this.matchKw("if")) {
@@ -82,26 +82,12 @@ export class TileParser extends StatementParser {
     const args: TileArg[] = [];
     if (this.matchOp("(")) {
       this.next();
-      if (!this.matchOp(")")) {
-        args.push(this.parseTileArg(name));
-        while (this.matchOp(",")) {
-          this.next();
-          args.push(this.parseTileArg(name));
-        }
-      }
-      this.eat("op", ")");
+      this.eatItems(")", () => args.push(this.parseTileArg(name)));
     }
     const props: TileProp[] = [];
     if (this.matchOp("{")) {
       this.next();
-      if (!this.matchOp("}")) {
-        props.push(this.parseTileProp());
-        while (this.matchOp(",")) {
-          this.next();
-          props.push(this.parseTileProp());
-        }
-      }
-      this.eat("op", "}");
+      this.eatItems("}", () => props.push(this.parseTileProp()));
     }
     return { kind: "TileCall", name, args, props, pos: nameTok.pos };
   }

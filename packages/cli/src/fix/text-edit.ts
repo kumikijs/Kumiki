@@ -88,6 +88,11 @@ export function removeContentArg(text: string, pos: Pos, written: "text=" | "pos
   if (named && !("value" in first && first.value === "text")) return text;
   // An expression in parentheses is positioned inside them.
   if (!tokens.slice(before + 1, at).every((t) => isOp(t, GROUP))) return text;
+  const isLast = isOp(right, COMMA) && isOp(tokens[after + 1], CLOSING);
+  if (isLast && isOp(left, COMMA)) {
+    // `kept, dropped,` → `kept,`
+    return text.slice(0, offset(left)) + text.slice(offset(right));
+  }
   if (isOp(right, COMMA)) {
     // `dropped, next` → `next`, keeping whatever precedes the argument.
     const gap = /^[ \t]*/.exec(text.slice(offset(right) + 1))?.[0].length ?? 0;
@@ -144,7 +149,9 @@ export function addLastField(text: string, pos: Pos, field: string): string {
     const t = tokens[close]!;
     if (isOp(t, CLOSING) && --depth === 0) break;
     if (isOp(t, OPENING)) depth += 1;
-    if (depth === 1 && (close === open || isOp(t, COMMA))) last = close + 1;
+    const next = tokens[close + 1];
+    if (depth !== 1 || (next && isOp(next, CLOSING))) continue;
+    if (close === open || isOp(t, COMMA)) last = close + 1;
   }
   const [first, end] = [tokens[last], tokens[close - 1]];
   if (!first || !end || end.kind === "eof" || open === -1 || close - open < 2) return text;
@@ -152,11 +159,11 @@ export function addLastField(text: string, pos: Pos, field: string): string {
   const endLine = lineSpan(text, end.pos.line);
   if (!line || !endLine) return text;
   const indent = text.slice(line.start, line.start + first.pos.col - 1);
-  const between =
-    indent.trim() === "" ? `,${text.includes("\r\n") ? "\r\n" : "\n"}${indent}` : ", ";
+  const between = indent.trim() === "" ? `${text.includes("\r\n") ? "\r\n" : "\n"}${indent}` : " ";
   const start = endLine.start + end.pos.col - 1;
   const at = start + tokenLength(text, end, start);
-  return text.slice(0, at) + between + field + text.slice(at);
+  const added = isOp(end, COMMA) ? `${between}${field},` : `,${between}${field}`;
+  return text.slice(0, at) + added + text.slice(at);
 }
 
 /** Appends `cap` to the app's `caps` list; null when it cannot or need not. */
@@ -208,7 +215,8 @@ export function appendAppCap(text: string, cap: string): string | null {
   const start = line.start + last.pos.col - 1;
   const empty = close - 1 === open;
   const at = start + (empty ? 1 : tokenLength(text, last, start));
-  return `${text.slice(0, at)}${empty ? cap : `, ${cap}`}${text.slice(at)}`;
+  const added = last.kind === "op" && COMMA.has(last.value) ? ` ${cap},` : `, ${cap}`;
+  return `${text.slice(0, at)}${empty ? cap : added}${text.slice(at)}`;
 }
 
 /** The source length of one token: a string's is read back from its quotes. */

@@ -39,6 +39,23 @@ describe("the decoder `kumiki fix` adds to a request that has none", () => {
             }`,
     ],
     [
+      "after the comma the last field has, with one of its own",
+      `map-request={
+              url: "/a",
+              body: Json([1, 2]),
+            }`,
+      `map-request={
+              url: "/a",
+              body: Json([1, 2]),
+              ${JSON_USER},
+            }`,
+    ],
+    [
+      "in one line that ends in a comma",
+      'map-request={url: "/a",}',
+      `map-request={url: "/a", ${JSON_USER},}`,
+    ],
+    [
       "at each branch that has none",
       `map-request=if fast then {url: "/a"} else if $1 == "" then {url: "/b", ${JSON_USER}} else {url: "/c"}`,
       `map-request=if fast then {url: "/a", ${JSON_USER}} else if $1 == "" then {url: "/b", ${JSON_USER}} else {url: "/c", ${JSON_USER}}`,

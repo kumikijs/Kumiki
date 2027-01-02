@@ -33,8 +33,11 @@ export abstract class TypeParser extends TokenStream {
 
   protected parseTypeExprNested(): TypeExpr {
     const chain = this.startChain();
+    // A union may open with the `|` its other variants have, and one of a single variant has to.
+    const opened = this.matchOp("|");
+    if (opened) this.next();
     const first = this.parseTypeUnionAtom();
-    if (this.matchOp("|")) {
+    if (opened || this.matchOp("|")) {
       const variants: { name: string; payloads: TypeExpr[]; pos: Pos }[] = [
         this.typeAsVariant(first),
       ];
@@ -112,14 +115,7 @@ export abstract class TypeParser extends TokenStream {
     if (this.matchOp("{")) {
       const start = this.next();
       const fields: TypeField[] = [];
-      if (!this.matchOp("}")) {
-        fields.push(this.parseTypeField());
-        while (this.matchOp(",")) {
-          this.next();
-          fields.push(this.parseTypeField());
-        }
-      }
-      this.eat("op", "}");
+      this.eatItems("}", () => fields.push(this.parseTypeField()));
       return { kind: "TypeRecord", fields, pos: start.pos };
     }
     const t = this.eat("ident");
@@ -127,14 +123,7 @@ export abstract class TypeParser extends TokenStream {
     if (this.matchOp("(")) {
       this.next();
       const args: TypeExpr[] = [];
-      if (!this.matchOp(")")) {
-        args.push(this.parseTypeExpr());
-        while (this.matchOp(",")) {
-          this.next();
-          args.push(this.parseTypeExpr());
-        }
-      }
-      this.eat("op", ")");
+      this.eatItems(")", () => args.push(this.parseTypeExpr()));
       return { kind: "TypeApp", name, args, pos: t.pos };
     }
     if (isPrimTypeName(name)) return { kind: "TypePrim", name, pos: t.pos };
@@ -165,25 +154,17 @@ export abstract class TypeParser extends TokenStream {
     }
     const args: (number | string)[] = [];
     const numbers: RefinementNumber[] = [];
-    const parseArg = (): void => {
-      const arg = this.parseRefinementArg();
-      if (typeof arg === "string") {
-        args.push(arg);
-        return;
-      }
-      numbers.push({ ...arg, index: args.length });
-      args.push(arg.value);
-    };
     if (this.matchOp("(")) {
       this.next();
-      if (!this.matchOp(")")) {
-        parseArg();
-        while (this.matchOp(",")) {
-          this.next();
-          parseArg();
+      this.eatItems(")", () => {
+        const arg = this.parseRefinementArg();
+        if (typeof arg === "string") {
+          args.push(arg);
+          return;
         }
-      }
-      this.eat("op", ")");
+        numbers.push({ ...arg, index: args.length });
+        args.push(arg.value);
+      });
     }
     return { kind: "Refinement", pred: name, args, numbers, pos: t.pos };
   }

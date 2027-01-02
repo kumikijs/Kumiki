@@ -93,15 +93,7 @@ export class Parser extends AppParser {
   ): { [k: string]: ThemeValue } {
     this.eat("op", "{");
     const out: { [k: string]: ThemeValue } = Object.create(null);
-    if (!this.matchOp("}")) {
-      this.parseThemeEntry(out, record, path, numbers);
-      while (this.matchOp(",")) {
-        this.next();
-        if (this.matchOp("}")) break;
-        this.parseThemeEntry(out, record, path, numbers);
-      }
-    }
-    this.eat("op", "}");
+    this.eatItems("}", () => this.parseThemeEntry(out, record, path, numbers));
     return out;
   }
 
@@ -174,14 +166,7 @@ export class Parser extends AppParser {
     const params: string[] = [];
     if (this.matchOp("(")) {
       this.next();
-      if (!this.matchOp(")")) {
-        params.push(this.eat("ident").value);
-        while (this.matchOp(",")) {
-          this.next();
-          params.push(this.eat("ident").value);
-        }
-      }
-      this.eat("op", ")");
+      this.eatItems(")", () => params.push(this.eat("ident").value));
     }
     let tag: TypeDef["tag"];
     if (this.matchT("ident", "tag")) {
@@ -307,14 +292,7 @@ export class Parser extends AppParser {
     const name = this.eat("ident").value;
     this.eat("op", "(");
     const params: { name: string; type: TypeExpr; pos: Pos }[] = [];
-    if (!this.matchOp(")")) {
-      params.push(this.parseFnParam());
-      while (this.matchOp(",")) {
-        this.next();
-        params.push(this.parseFnParam());
-      }
-    }
-    this.eat("op", ")");
+    this.eatItems(")", () => params.push(this.parseFnParam()));
     let ret: TypeExpr | undefined;
     if (this.matchOp("->")) {
       this.next();
@@ -446,7 +424,7 @@ export class Parser extends AppParser {
       const n = this.eatRetryCount();
       this.eat("op", ",");
       const ms = this.parseDuration();
-      this.eat("op", ")");
+      this.eatClose(")");
       return { kind: "RetryLinear", n, ms };
     }
     if (t.value === "exponential") {
@@ -456,7 +434,7 @@ export class Parser extends AppParser {
       const ms = this.parseDuration();
       this.eat("op", ",");
       const factor = this.eatRetryFactor();
-      this.eat("op", ")");
+      this.eatClose(")");
       return { kind: "RetryExp", n, ms, factor };
     }
     throw new ParseError(`Unknown retry "${t.value}"`, t.pos);
@@ -651,17 +629,12 @@ export class Parser extends AppParser {
   private parseForAllRecord(): { name: string; type: TypeExpr; pos: Pos }[] {
     this.eat("op", "{");
     const out: { name: string; type: TypeExpr; pos: Pos }[] = [];
-    if (!this.matchOp("}")) {
-      while (true) {
-        const id = this.eat("ident");
-        this.eat("op", ":");
-        const type = this.parseTypeExpr();
-        out.push({ name: id.value, type, pos: id.pos });
-        if (!this.matchOp(",")) break;
-        this.next();
-      }
-    }
-    this.eat("op", "}");
+    this.eatItems("}", () => {
+      const id = this.eat("ident");
+      this.eat("op", ":");
+      const type = this.parseTypeExpr();
+      out.push({ name: id.value, type, pos: id.pos });
+    });
     return out;
   }
 }

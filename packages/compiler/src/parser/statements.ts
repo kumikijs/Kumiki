@@ -58,7 +58,7 @@ export class StatementParser extends ExpressionParser {
         this.eat("op", "=");
         name = this.eat("ident").value;
       }
-      this.eat("op", ")");
+      this.eatClose(")");
       return name === undefined
         ? { kind: "TimerEvent", intervalMs, pos: t.pos }
         : { kind: "TimerEvent", intervalMs, name, pos: t.pos };
@@ -107,14 +107,7 @@ export class StatementParser extends ExpressionParser {
       if (sub === "ok" || sub === "err") {
         this.eat("op", "(");
         const binds: NamedRef[] = [];
-        if (!this.matchOp(")")) {
-          binds.push(this.readBind());
-          while (this.matchOp(",")) {
-            this.next();
-            binds.push(this.readBind());
-          }
-        }
-        this.eat("op", ")");
+        this.eatItems(")", () => binds.push(this.readBind()));
         return {
           kind: "EffectEvent",
           effect: name,
@@ -260,14 +253,7 @@ export class StatementParser extends ExpressionParser {
       const effect = effectTok.value;
       this.eat("op", "(");
       const args: Expr[] = [];
-      if (!this.matchOp(")")) {
-        args.push(this.parseExpr());
-        while (this.matchOp(",")) {
-          this.next();
-          args.push(this.parseExpr());
-        }
-      }
-      this.eat("op", ")");
+      this.eatItems(")", () => args.push(this.parseExpr()));
       return { kind: "Emit", effect, args, effectPos: effectTok.pos, pos: start.pos };
     }
     // `stop-timer(N)` — clear a named timer. `stop-timer` lexes as one ident.
