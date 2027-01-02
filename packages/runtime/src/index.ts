@@ -154,6 +154,7 @@ export {
   isUnhandledPanic,
   type PanicReport,
   type PanicStep,
+  type SkipReason,
   type SlotDiff,
   type VolatileValues,
 } from "./episode.ts";

@@ -27,8 +27,8 @@ import {
 } from "./builtin-calls.ts";
 import { BUILTIN_TILES, positionalIsTile, tileNamedAt } from "./builtins.ts";
 import { BUILTIN_EFFECTS, fieldNamesReducer } from "./capabilities.ts";
+import { runningRead } from "./effect-member.ts";
 import { handedOver } from "./handed-over.ts";
-import { runningRead } from "./running-read.ts";
 import { renews, statusHandlersOf } from "./status-handlers.ts";
 import { isReservedTypeName, STDLIB_TYPES } from "./stdlib-types.ts";
 import {
@@ -622,7 +622,7 @@ class Walker {
     for (const entry of list.items) {
       const named = listedEffect(entry);
       if (!named) continue;
-      this.add("effect", named.name, entry.pos);
+      this.add("effect", named.name, named.pos);
       this.effectArgs(named.name, named.args ?? [], locals);
     }
   }

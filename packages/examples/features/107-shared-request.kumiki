@@ -1,0 +1,63 @@
+# Two parts of a page load the same user, and one request is sent for both
+
+type User = {id: Int, name: Text}
+
+slot users   : Map(Int, User) = {}
+slot answers : Int = 0
+slot draft   : Text = "Ada Lovelace"
+slot showing : Bool = true
+
+# While a request for an id is running, another emit for it joins it. For 30 seconds after the
+# answer, one sends nothing.
+effect load-user cap=http.get in=Int out=Result(User, HttpError)
+                 policy=share(fresh=30s)
+                 map-request={url: "/api/users/" + $1.show, decode: Decoder.Json(User)}
+
+effect rename-user cap=http.put in=User out=Result(Unit, HttpError)
+                   map-request={url: "/api/users/" + $1.id.show, body: Json($1), decode: Decoder.None}
+
+# Each part asks for what it shows, whether or not another part does
+reducer header-needs on=tile.mount(Header)  do= emit load-user(1)
+reducer profile-needs on=tile.mount(Profile) do= emit load-user(1)
+
+reducer loaded on=load-user.ok($user, $id)
+    do= users[$id] := $user
+        answers    := answers + 1
+reducer not-loaded on=load-user.err(_, _) do= ()
+
+reducer rename on=ui.submit(RenameForm) do= emit rename-user({id: 1, name: draft})
+
+# What was loaded is out of date now, however fresh it is
+reducer renamed     on=rename-user.ok(_, $user) do= emit load-user.refetch($user.id)
+reducer not-renamed on=rename-user.err(_, _)    do= ()
+
+reducer toggle on=ui.click(ToggleBtn) do= showing := not showing
+
+fn name-of(user: Option(User)) -> Text = match user with | Some(u) -> u.name | None -> "…"
+
+tile Header  = row(text("Signed in as " + name-of(users.get(1))))
+tile Profile = column(heading("Profile", level=2), text("Name: " + name-of(users.get(1))))
+
+tile RenameForm =
+    form(input(bind=draft, aria-label="Name"), button(text="Rename", type="submit"))
+
+tile ToggleBtn = button(text=if showing then "Hide the profile" else "Show the profile")
+
+tile Home =
+    page(
+        Header,
+        when(showing, Profile),
+        RenameForm,
+        ToggleBtn,
+        text("Answers: " + answers.show)
+    )
+
+app SharedRequest
+    caps   = [http.get, http.put]
+    routes = {"/" -> Home}
+    init   = []
+
+test a-rename-loads-the-user-again =
+    reducer-test renamed
+        given  = {event: {type: rename-user.ok, value: (), key: {id: 1, name: "Ada"}}}
+        expect = {effects: [load-user.refetch(1)]}

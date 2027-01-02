@@ -159,7 +159,7 @@ export function genStatement(s: Statement, ctx: EvalCtx, matchDepth = 0): string
     return `const ${declareBind(ctx, s.name)} = ${rhs};`;
   }
   if (s.kind === "Emit") {
-    const { binds, record } = reducerEmitJs(s.effect, s.args, ctx);
+    const { binds, record } = reducerEmitJs(s, ctx);
     return `{ ${binds}_emits.push(${record}); }`;
   }
   if (s.kind === "StopTimer") {

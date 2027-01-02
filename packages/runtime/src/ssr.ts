@@ -1,6 +1,7 @@
 import { asDefaults, BASE_CSS, servedPageCss } from "./core/base-sheet.ts";
 import { requestsApartBy } from "./core/emit-id.ts";
 import { type EnvScopeOutcome, withEnvRecord } from "./core/env.ts";
+import { type FreshOks, isFresh, keepFresh } from "./core/fresh.ts";
 import { seedInitialValues } from "./core/initial.ts";
 import { recordRenderPanic, withRenderingApp } from "./core/rendering.ts";
 import { emptyRoute, pickRootTile, unmatchedPattern } from "./core/route.ts";
@@ -14,6 +15,7 @@ import {
   type AppShape,
   type CapabilityProvider,
   type CapabilityRegistry,
+  type EffectSpec,
   type EmitSpec,
   emitId,
   type MountedApp,
@@ -36,6 +38,7 @@ import {
   type DeferredEmit,
   type Episode,
   type EpisodeLogger,
+  type SkipReason,
   withheldEpisode,
 } from "./episode.ts";
 import { relateFields } from "./relate-fields.ts";
@@ -200,7 +203,8 @@ export async function renderToString(
     caps,
     logger,
     leftIds: new Set(),
-    once: new Set(),
+    once: [],
+    fresh: new Map(),
     unanswered,
   };
   const rendered = app as MountedApp;
@@ -348,10 +352,11 @@ type ServerPass = {
   readonly logger: EpisodeLogger;
   /** The ids its reducers kept of the emits left to the page. */
   readonly leftIds: Set<string>;
-  /** The effects of `policy=once` it has run. */
-  readonly once: Set<string>;
-  /** What has had no result yet: what runs, and what is left to the page. */
-  readonly unanswered: Set<Unanswered>;
+  /** What it has run of the effects of `policy=once`. */
+  readonly once: { readonly effect: string; readonly input: unknown }[];
+  readonly fresh: FreshOks;
+  /** What has had no result yet: what runs, by its `token`, and what is left to the page. */
+  readonly unanswered: Set<Unanswered & { readonly token?: string }>;
 };
 
 /** `recorded` as the page is served it. The page runs what was `left`, so it has the arguments. */
@@ -435,6 +440,38 @@ function leaveToThePage(
   left.push({ effect, args, ...(id === undefined || byPolicy ? {} : { id }) });
 }
 
+/** Why the policy of `effect` sends nothing for `emit`, whose request is `id`, or null. */
+function skipped(
+  { once, fresh, unanswered }: ServerPass,
+  { name, policy }: EffectSpec,
+  { args: [input = null], refetch }: EmitSpec,
+  id: string,
+): SkipReason | null {
+  switch (policy?.kind) {
+    case "once":
+      if (once.some((ran) => ran.effect === name && valueEqual(ran.input, input))) return "once";
+      once.push({ effect: name, input });
+      return null;
+    case "skip-while-running":
+      return isUnanswered(unanswered, id) ? "running" : null;
+    case "share":
+      if (refetch) return null;
+      if (isUnanswered(unanswered, id)) return "running";
+      return isFresh(fresh, id) ? "fresh" : null;
+    default:
+      return null;
+  }
+}
+
+/** Ends the requests of `id`, which a newer one replaces: no reducer gets their results. */
+function supersede({ unanswered, logger }: ServerPass, id: string): void {
+  for (const older of unanswered) {
+    if (older.id !== id || older.token === undefined) continue;
+    unanswered.delete(older);
+    logger.cancelPendingEffect(older.token, older.name);
+  }
+}
+
 async function dispatchEmit(pass: ServerPass, emit: EmitSpec, left: DeferredEmit[]): Promise<void> {
   const { app, live, caps, logger, unanswered } = pass;
   const effect = own(app.effects, emit.effect);
@@ -444,13 +481,13 @@ async function dispatchEmit(pass: ServerPass, emit: EmitSpec, left: DeferredEmit
     logger.recordPanic(reportRefusedEmit(emit.effect, { category: "effect" }));
     return;
   }
-  if (effect.policy?.kind === "once") {
-    if (pass.once.has(emit.effect)) return;
-    pass.once.add(emit.effect);
-  }
   const id = emitId(effect, emit);
-  if (effect.policy?.kind === "skip-while-running" && isUnanswered(unanswered, id)) return;
   const input = emit.args[0];
+  const why = skipped(pass, effect, emit, id);
+  if (why !== null) {
+    logger.recordEffectSkip(emit.effect, input, why);
+    return;
+  }
   if (isGatedCap(effect.cap) && !caps.has(effect.cap)) {
     const token = logger.recordEffectStart(emit.effect, input);
     logger.recordPanic(
@@ -460,11 +497,14 @@ async function dispatchEmit(pass: ServerPass, emit: EmitSpec, left: DeferredEmit
     logger.cancelPendingEffect(token, emit.effect);
     return;
   }
+  const { kind } = effect.policy ?? {};
+  if (kind === "latest" || kind === "latest-per-key" || kind === "share") supersede(pass, id);
   const token = logger.recordEffectStart(emit.effect, input);
-  const running = { name: emit.effect, id, input };
+  const running = { name: emit.effect, id, input, token };
   unanswered.add(running);
   // Never aborted: a render waits for each of its effects.
   const result = await runEffect(effect, input, caps, new AbortController().signal);
+  if (!unanswered.has(running)) return;
   if (result.kind === "err" && app.http?.renewal?.needed(effect, result.value)) {
     // What renews a sign-in is the page's: the server's answer to it would not reach the browser.
     leaveToThePage(pass, emit, left, token);
@@ -472,6 +512,7 @@ async function dispatchEmit(pass: ServerPass, emit: EmitSpec, left: DeferredEmit
     return;
   }
   unanswered.delete(running);
+  if (result.kind === "ok") keepFresh(pass.fresh, effect.policy, id);
   const exitScope = logger.recordEffectEnd(token, emit.effect, result.kind, result.value);
   let started: Promise<void>[] = [];
   try {

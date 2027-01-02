@@ -19,6 +19,7 @@ import {
 import { qualifiedMember, RUN_REDUCER, visitDecodedParts } from "../builtin-calls.ts";
 import { fieldNamesReducer } from "../capabilities.ts";
 import { KNOWN_METHODS } from "../codegen.ts";
+import { runningRead } from "../effect-member.ts";
 import {
   decoderKeyError,
   heldDecoder,
@@ -27,7 +28,6 @@ import {
   undecodableErrors,
 } from "../held-decoder.ts";
 import { didYouMean, respelled } from "../other-names.ts";
-import { runningRead } from "../running-read.ts";
 import { showShapeOf } from "../show-shape.ts";
 import {
   type FixedParam,
@@ -720,7 +720,7 @@ export function checkExpr(e: Expr, sym: SymbolTable, errors: KumikiError[], ctx:
         });
         return;
       }
-      checkEmitTarget(e.effect, e.args, sym, errors, ctx, e.effectPos);
+      checkEmitTarget(e, sym, errors, ctx);
       checkEffectArgs(e.effect, e.args, sym, errors, ctx);
       return;
   }

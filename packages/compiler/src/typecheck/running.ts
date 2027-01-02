@@ -1,13 +1,15 @@
 import type { Expr } from "../ast.ts";
 import { BUILTIN_EFFECTS, declaresNoInput } from "../capabilities.ts";
+import { runningRead } from "../effect-member.ts";
 import { didYouMean, meantBy } from "../other-names.ts";
-import { type RunningRead, runningRead } from "../running-read.ts";
 import { checkAgainst, effectInput } from "./against.ts";
 import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
 import { isEffect } from "./effect.ts";
 import { currentFnName } from "./fn.ts";
 import { declareFolds } from "./fold-place.ts";
 import { laterDeclaration } from "./nested-scopes.ts";
+
+type RunningRead = NonNullable<ReturnType<typeof runningRead>>;
 
 const isValue = (name: string, sym: SymbolTable, ctx: Ctx): boolean =>
   ctx.localBinds.has(name) || sym.slots.has(name);

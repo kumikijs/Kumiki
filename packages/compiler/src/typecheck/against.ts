@@ -8,7 +8,7 @@ import {
   unaliasType,
   unknownType,
 } from "../assignable.ts";
-import type { Expr, Lvalue, NumberLiteral, Pos, TypeExpr } from "../ast.ts";
+import type { Emitted, Expr, Lvalue, NumberLiteral, Pos, TypeExpr } from "../ast.ts";
 import { numberLiteral } from "../ast.ts";
 import { BUILTIN_EFFECTS, declaresNoInput, REDUCER_REF } from "../capabilities.ts";
 import { meantBy } from "../other-names.ts";
@@ -792,13 +792,29 @@ function namesNothing(t: TypeExpr, sym: SymbolTable): boolean {
   return (t.kind === "TypeApp" || t.kind === "TypeRef") && !isKnownTypeName(t.name, sym);
 }
 
+/** E0104 for a refetch of an effect whose policy keeps nothing that one would pass over. */
+export function refetchErrors(effect: string, sym: SymbolTable, pos: Pos): KumikiError[] {
+  if (sym.effects.get(effect)?.policy?.kind === "PolShare") return [];
+  return [
+    {
+      code: "E0104",
+      kind: "undef-effect",
+      message: `"${effect}.refetch" exists only where effect "${effect}" has policy=share: write "${effect}"`,
+      pos,
+    },
+  ];
+}
+
 export function checkEmitTarget(
-  effect: string,
-  args: Expr[],
+  {
+    effect,
+    args,
+    refetch = false,
+    effectPos: pos,
+  }: Pick<Emitted, "effect" | "args" | "effectPos"> & Partial<Pick<Emitted, "refetch">>,
   sym: SymbolTable,
   errors: KumikiError[],
   ctx: Ctx,
-  pos: Pos,
 ): void {
   const input = effectInput(effect, sym);
   if (!input) {
@@ -810,6 +826,7 @@ export function checkEmitTarget(
     });
     return;
   }
+  if (refetch) errors.push(...refetchErrors(effect, sym, pos));
   const { cap, inType, omittable } = input;
   if (args[0]) declareFolds(args[0], inType, sym);
   const required = cap === null ? undefined : requiredCapability(cap, sym);

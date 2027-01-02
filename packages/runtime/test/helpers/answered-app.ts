@@ -1,4 +1,10 @@
-import type { AppShape, EffectResult, EffectSpec, EpisodeLogger } from "@kumikijs/runtime";
+import type {
+  AppShape,
+  EffectResult,
+  EffectSpec,
+  EmitSpec,
+  EpisodeLogger,
+} from "@kumikijs/runtime";
 import { createEpisodeLogger } from "@kumikijs/runtime";
 import { onTestFinished, vi } from "vitest";
 import { bareApp } from "./app.ts";
@@ -13,6 +19,8 @@ export type Request = {
 export type Answered = {
   /** Emits `work` with `input`. */
   work: (input: string) => void;
+  /** Emits `work.refetch` with `input`. */
+  refetch: (input: string) => void;
   /** Emits a cancel of the request that the emit of `input` names. */
   cancel: (input: string) => void;
   /** Lets `ms` pass. */
@@ -26,6 +34,12 @@ export type Answered = {
 
 /** What a test handed the reducer it dispatched. */
 const inputOf = ({ $el }: Record<string, unknown>): string => ($el as { input: string }).input;
+
+const workWith = (input: string): EmitSpec => ({
+  effect: "work",
+  args: [input],
+  id: `work#${input}`,
+});
 
 /**
  * An app whose `work`, of `cap`, runs under `policy`, and answers when the test says so, whether or
@@ -56,7 +70,15 @@ export function mountAnswered(
         event: { kind: "ui", ev: "click" },
         apply: (_live, payload) => ({
           slots: {},
-          emits: [{ effect: "work", args: [inputOf(payload)], id: `work#${inputOf(payload)}` }],
+          emits: [workWith(inputOf(payload))],
+        }),
+      },
+      {
+        name: "again",
+        event: { kind: "ui", ev: "click" },
+        apply: (_live, payload) => ({
+          slots: {},
+          emits: [{ ...workWith(inputOf(payload)), refetch: true }],
         }),
       },
       {
@@ -83,6 +105,7 @@ export function mountAnswered(
   onTestFinished(dispose);
   return {
     work: (input) => dispatch("go", { input }),
+    refetch: (input) => dispatch("again", { input }),
     cancel: (input) => dispatch("stop", { input }),
     pass: (ms) => vi.advanceTimersByTimeAsync(ms),
     requests,

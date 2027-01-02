@@ -1,4 +1,5 @@
 import type { BindSegment, EnvRead, PanicCategory, PanicCauseLink } from "../core.ts";
+import type { SkipReason } from "../episode.ts";
 import type { JoinedWrite } from "../joined-writes.ts";
 
 export type EpisodeReducerStep = {
@@ -60,6 +61,7 @@ export type EpisodeStepLite =
   | { kind: "effect-start"; name: string; args?: unknown; ts?: number }
   | EpisodeEffectEndStep
   | EpisodeEffectCancelStep
+  | { kind: "effect-skip"; name: string; args?: unknown; reason: SkipReason; ts?: number }
   | { kind: "signal-update"; "dirty-slots"?: string[]; "binds-updated"?: string[]; ts?: number }
   | {
       kind: "panic";

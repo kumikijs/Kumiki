@@ -321,13 +321,7 @@ export class StatementParser extends ExpressionParser {
       return { kind: "LetStmt", name: nameTok.value, namePos: nameTok.pos, rhs, pos: start.pos };
     }
     if (this.matchKw("emit")) {
-      const start = this.next();
-      const effectTok = this.eat("ident");
-      const effect = effectTok.value;
-      this.eat("op", "(");
-      const args: Expr[] = [];
-      this.eatItems(")", () => args.push(this.parseExpr()));
-      return { kind: "Emit", effect, args, effectPos: effectTok.pos, pos: start.pos };
+      return { kind: "Emit", ...this.parseEmitted() };
     }
     // `stop-timer(N)` — clear a named timer. `stop-timer` lexes as one ident.
     const cur = this.peek();

@@ -41,7 +41,13 @@ import {
   testSections,
   type WrittenSection,
 } from "../test-sections.ts";
-import { checkAgainst, effectInput, emitArityError, type Omittable } from "./against.ts";
+import {
+  checkAgainst,
+  effectInput,
+  emitArityError,
+  type Omittable,
+  refetchErrors,
+} from "./against.ts";
 import { checkValueName } from "./capitalised-names.ts";
 import {
   bindLocal,
@@ -1027,7 +1033,7 @@ function checkTestEffects(
   }
   for (const item of list.items) {
     const named = listedEffect(item);
-    if (named === undefined) {
+    if (named === undefined || (named.refetch && section === "given.running")) {
       // `null` is E0235 wherever it is written, and a whole-entry wildcard is E0109 from the
       // placement walk, so neither is also this.
       if (item.kind === "Null") checkExpr(item, sym, errors, ctx);
@@ -1041,16 +1047,16 @@ function checkTestEffects(
       }
       continue;
     }
-    const { name, args } = named;
+    const { name, args, refetch, pos } = named;
     const input = effectInput(name, sym);
     if (!input) {
       errors.push({
         code: "E0104",
         kind: "undef-effect",
         message: `Reference to undefined effect "${name}"`,
-        pos: item.pos,
+        pos,
       });
-    }
+    } else if (refetch) errors.push(...refetchErrors(name, sym, pos));
     if (args === undefined) continue;
     checkEffectArgs(name, args, sym, errors, ctx);
     if (!input) continue;

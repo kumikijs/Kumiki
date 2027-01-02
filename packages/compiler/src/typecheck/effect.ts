@@ -1,5 +1,5 @@
 import { assignable, typeToString, unaliasType } from "../assignable.ts";
-import type { EffectDef, EventPattern, Expr, TypeExpr } from "../ast.ts";
+import type { EffectDef, EventPattern, Expr, Pos, TypeExpr } from "../ast.ts";
 import { policyKey } from "../ast.ts";
 import {
   BUILTIN_EFFECTS,
@@ -190,7 +190,9 @@ export function checkEffect(eff: EffectDef, sym: SymbolTable, errors: KumikiErro
   if (key) {
     const scope = effectScope(eff, sym, key);
     checkExpr(key, sym, errors, scope);
-    checkPolicyKeyType(key, sym, scope, errors);
+    checkPolicyKeyType(eff, inferType(key, sym, scope), key.pos, sym, errors);
+  } else if (eff.policy?.kind === "PolShare") {
+    checkPolicyKeyType(eff, eff.inType, eff.policy.pos, sym, errors);
   }
 }
 
@@ -210,17 +212,22 @@ function unkeyedReason({ part, whole }: UnkeyedPart): string {
   }
 }
 
-// The dispatcher aborts an in-flight request when another starts under the same key, so a key
-// that is one key for two values `==` calls different aborts a request it has no reason to.
-function checkPolicyKeyType(key: Expr, sym: SymbolTable, scope: Ctx, errors: KumikiError[]): void {
-  const type = inferType(key, sym, scope);
+// The dispatcher takes two emits of one key for one request, so a key that is one for two values
+// `==` calls different has it abort, or not send, a request it has no reason to.
+function checkPolicyKeyType(
+  { policy }: EffectDef,
+  type: TypeExpr | null,
+  pos: Pos,
+  sym: SymbolTable,
+  errors: KumikiError[],
+): void {
   const unkeyed = unkeyedPart(type, sym);
   if (!type || !unkeyed) return;
   errors.push({
     code: "E0233",
     kind: "policy-key-type",
-    message: `A latest-per-key key of type ${typeToString(type)} is not keyed by its value: ${unkeyedReason(unkeyed)}`,
-    pos: key.pos,
+    message: `A ${policy?.kind === "PolShare" ? "share" : "latest-per-key"} key of type ${typeToString(type)} is not keyed by its value: ${unkeyedReason(unkeyed)}`,
+    pos,
   });
 }
 

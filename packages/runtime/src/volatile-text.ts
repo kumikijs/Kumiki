@@ -165,7 +165,9 @@ export function withoutVolatileText(ep: Episode, volatile: readonly VolatileValu
   const recorded = recordedTexts(ep.steps);
   const ranOn = new Set([...written].filter((text) => !recorded.has(text)));
   const steps = ep.steps.map((step): EpisodeStep => {
-    if (step.kind === "effect-start") return { ...step, args: hide(step.args, given) };
+    if (step.kind === "effect-start" || step.kind === "effect-skip") {
+      return { ...step, args: hide(step.args, given) };
+    }
     if (step.kind === "effect-end") return { ...step, value: hide(step.value, ranOn) };
     return step;
   });

@@ -380,7 +380,7 @@ function checkStmt(
     return;
   }
   if (s.kind === "Emit") {
-    checkEmitTarget(s.effect, s.args, sym, errors, ctx, s.effectPos);
+    checkEmitTarget(s, sym, errors, ctx);
     checkEffectArgs(s.effect, s.args, sym, errors, ctx);
     return;
   }

@@ -1,4 +1,5 @@
 import { keyedPolicy, requestsApartBy } from "./core/emit-id.ts";
+import { type FreshOks, isFresh, keepFresh } from "./core/fresh.ts";
 import { anyRunning, isUnanswered, type Unanswered } from "./core/running.ts";
 import {
   type AppShape,
@@ -32,6 +33,7 @@ import {
   type UnmatchableCancel,
   valueEqual,
 } from "./core.ts";
+import type { SkipReason } from "./episode.ts";
 import { needsThePage, STANDARD_EFFECTS, standardProvider } from "./standard-effects.ts";
 
 /** The effects of a mounted app: what its reducers and its `init` emit, run, and their results handed back. */
@@ -114,6 +116,7 @@ export function startEffects(host: EffectHost): EffectRuns {
     episode ? (effect, input) => episode.recordEffectStart(effect, input) : undefined,
     episode ? (targetId, released) => episode.recordEffectCancel(targetId, released) : undefined,
     episode ? (token, name) => episode.cancelPendingEffect(token, name) : undefined,
+    episode ? (effect, input, why) => episode.recordEffectSkip(effect, input, why) : undefined,
     host.onDiagnostic,
     episode
       ? (kind, run) => {
@@ -228,10 +231,14 @@ export const CLAIMS_START_AT_EMIT: { readonly [K in PolicyKind]: boolean } = {
   debounce: true,
   throttle: false,
   "skip-while-running": false,
+  share: false,
   once: false,
 };
 
-/** Whether each policy may drop an emit, which then has no `effect-start`. */
+/**
+ * Whether each policy may drop an emit, which then has no `effect-start`. A log written before
+ * there was an `effect-skip` says nothing of such an emit.
+ */
 export const DROPS_EMITS: { readonly [K in PolicyKind]: boolean } = {
   latest: false,
   "latest-per-key": false,
@@ -239,6 +246,7 @@ export const DROPS_EMITS: { readonly [K in PolicyKind]: boolean } = {
   debounce: false,
   throttle: true,
   "skip-while-running": true,
+  share: true,
   once: true,
 };
 
@@ -336,6 +344,7 @@ function makeEffectDispatcher(
   onLaunch?: (effect: string, input: unknown) => string,
   onCancel?: (targetId: string, released: boolean) => void,
   onPolicyCancel?: (token: string, effectName: string) => void,
+  onSkip?: (effect: string, input: unknown, why: SkipReason) => void,
   onDiagnostic?: (d: RuntimeDiagnostic) => void,
   inEpisode: (trigger: string, run: () => void) => void = (_, run) => run(),
 ): Dispatcher {
@@ -367,6 +376,7 @@ function makeEffectDispatcher(
     // effect, not to one emit.
     timers: Map<string, TimerEntry>;
     onceSeen: Map<string, { input: unknown; id: string }[]>;
+    fresh: FreshOks;
     queues: Map<string, Queue>;
     // The id of a `debounce` emit releasing the request it replaced, before it sets its own timer,
     // to its effect's name. A reducer the release's report runs can cancel it or emit the effect
@@ -379,6 +389,7 @@ function makeEffectDispatcher(
     absorbedBy: new Map(),
     timers: new Map(),
     onceSeen: new Map(),
+    fresh: new Map(),
     queues: new Map(),
     releasing: new Map(),
   };
@@ -521,6 +532,7 @@ function makeEffectDispatcher(
       // throws is the app's to report, not a second result.
       if (!state.runs.delete(run)) return undefined;
       changed(eff.name);
+      if (outcome === "ok") keepFresh(state.fresh, eff.policy, id);
       onResult(eff.name, outcome, value, input, token);
       return outcome;
     } catch (e) {
@@ -680,6 +692,7 @@ function makeEffectDispatcher(
         const first = seen.find((e) => valueEqual(e.input, spent));
         if (first !== undefined) {
           if (state.inflight.has(first.id)) absorb(id, first.id);
+          onSkip?.(eff.name, input, "once");
           return;
         }
         const entry = { input: spent, id };
@@ -696,7 +709,21 @@ function makeEffectDispatcher(
         return;
       }
       if (policy.kind === "skip-while-running") {
-        if (!isUnanswered(unanswered(), id)) void launch(eff, input, id);
+        if (isUnanswered(unanswered(), id)) onSkip?.(eff.name, input, "running");
+        else void launch(eff, input, id);
+        return;
+      }
+      if (policy.kind === "share") {
+        if (emit.refetch) {
+          state.fresh.delete(id);
+          supersede(
+            (run) => run.id === id,
+            id,
+            () => launch(eff, input, id),
+          );
+        } else if (isUnanswered(unanswered(), id)) onSkip?.(eff.name, input, "running");
+        else if (isFresh(state.fresh, id)) onSkip?.(eff.name, input, "fresh");
+        else void launch(eff, input, id);
         return;
       }
       if (policy.kind === "debounce") {
@@ -767,6 +794,7 @@ function makeEffectDispatcher(
         const open = state.timers.get(eff.name);
         if (open && !stopping) {
           if (state.inflight.has(open.id)) absorb(id, open.id);
+          onSkip?.(eff.name, input, "throttle");
           return;
         }
         if (!open) {

@@ -1,11 +1,11 @@
 import { VARIANT_TAG_FIELD } from "@kumikijs/runtime/variant-tag";
-import type { Expr, FnDef, FragmentShape, KeyKind, Pattern, Pos } from "../ast.ts";
+import type { Emitted, Expr, FnDef, FragmentShape, KeyKind, Pattern, Pos } from "../ast.ts";
 import { policyKey } from "../ast.ts";
 import { callsBuiltin, decodedType, qualifiedMember, RUN_REDUCER } from "../builtin-calls.ts";
 import { BUILTIN_EFFECTS, fieldNamesReducer } from "../capabilities.ts";
+import { runningRead } from "../effect-member.ts";
 import { type ParseReading, parseQualifier, qualifierType } from "../parse-reading.ts";
 import { placeOf } from "../program-files.ts";
-import { runningRead } from "../running-read.ts";
 import { fragmentArgument } from "../stdlib-members.ts";
 import {
   addBind,
@@ -806,7 +806,7 @@ export function variantJs(name: string, payload: Expr[], ctx: EvalCtx): string {
 }
 
 export function emitExprJs(e: Expr & { kind: "EmitExpr" }, ctx: EvalCtx): string {
-  const { binds, record } = reducerEmitJs(e.effect, e.args, ctx);
+  const { binds, record } = reducerEmitJs(e, ctx);
   const spec = `_effects[${JSON.stringify(e.effect)}]`;
   return `((() => { ${binds}const __e = ${record}; _emits.push(__e); return (__e.id = _s.emitId(${spec}, __e)); })())`;
 }
@@ -838,15 +838,15 @@ export function effectArgJs(effect: string, arg: Expr, ctx: EvalCtx): string {
 }
 
 export function reducerEmitJs(
-  effect: string,
-  args: Expr[],
+  { effect, args, refetch }: Emitted,
   ctx: EvalCtx,
 ): { binds: string; record: string } {
   const effectJson = JSON.stringify(effect);
+  const how = refetch ? ", refetch: true" : "";
   const argsJs = args.map((a) => effectArgJs(effect, a, ctx));
   const key = policyKey(ctx.gen.effects.find((d) => d.name === effect)?.policy);
   if (key === undefined) {
-    return { binds: "", record: `{ effect: ${effectJson}, args: [${argsJs.join(", ")}] }` };
+    return { binds: "", record: `{ effect: ${effectJson}, args: [${argsJs.join(", ")}]${how} }` };
   }
   const argBinds = argsJs.map((js, i) => `const __a${i} = ${js};`).join(" ");
   const argRefs = args.map((_, i) => `__a${i}`).join(", ");
@@ -854,7 +854,7 @@ export function reducerEmitJs(
   const keyJs = `${policyKeyOfJs(key, ctx.gen, ctx.pendingWrites)}(${inputRef})`;
   return {
     binds: `${argBinds} const __k = ${keyJs}; `,
-    record: `{ effect: ${effectJson}, args: [${argRefs}], key: __k }`,
+    record: `{ effect: ${effectJson}, args: [${argRefs}], key: __k${how} }`,
   };
 }
 

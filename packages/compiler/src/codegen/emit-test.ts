@@ -338,9 +338,12 @@ function effectListJs(list: EffectList, e: Expr, ctx: EvalCtx): string {
     const named = listedEffect(it);
     if (named === undefined) throw new Error(`E0713 ${namesNoEffectMessage(list)}`);
     const effect = JSON.stringify(named.name);
-    if (named.args === undefined) return `{ effect: ${effect}, args: [], argsSpecified: false }`;
+    const how = named.refetch ? ", refetch: true" : "";
+    if (named.args === undefined) {
+      return `{ effect: ${effect}, args: [], argsSpecified: false${how} }`;
+    }
     const args = named.args.map((a) => effectArgJs(named.name, a, ctx)).join(", ");
-    return `{ effect: ${effect}, args: [${args}], argsSpecified: true }`;
+    return `{ effect: ${effect}, args: [${args}], argsSpecified: true${how} }`;
   });
   return `[${items.join(", ")}]`;
 }

@@ -1,0 +1,4 @@
+{
+  "GET /api/users/1": { "json": { "id": 1, "name": "Ada" } },
+  "PUT /api/users/1": { "status": 204 }
+}

@@ -58,7 +58,7 @@ export function unexpectedPanic(name: string, expected: string, panic: string): 
 type StateExpect = {
   kind: "state";
   slots: Record<string, unknown>;
-  effects: { effect: string; args: unknown[]; argsSpecified?: boolean }[];
+  effects: { effect: string; args: unknown[]; argsSpecified?: boolean; refetch?: boolean }[];
 };
 
 export type ReducerExpect =
@@ -109,10 +109,14 @@ function comparePanic(name: string, expected: string, panic: string | null): Tes
   };
 }
 
+/** An emit as a program names it. */
+const nameOf = ({ effect, refetch }: { effect: string; refetch?: boolean }): string =>
+  refetch ? `${effect}.refetch` : effect;
+
 export function compareReducerExpect(
   name: string,
   finalSlots: Record<string, unknown>,
-  emits: { effect: string; args: unknown[] }[],
+  emits: { effect: string; args: unknown[]; refetch?: boolean }[],
   panic: string | null,
   expect: ReducerExpect,
   unhandledErr: string | null = null,
@@ -150,7 +154,7 @@ export function compareReducerExpect(
       for (let i = 0; i < expect.effects.length; i++) {
         const ex = expect.effects[i];
         const ac = emits[i];
-        if (!ex || !ac || ex.effect !== ac.effect) {
+        if (!ex || !ac || nameOf(ex) !== nameOf(ac)) {
           diffAt = `effects[${i}].effect`;
           break;
         }
@@ -168,8 +172,8 @@ export function compareReducerExpect(
   return {
     name,
     pass: diffAt === undefined,
-    expected: `slots=${wantedSlots} effects=${reportText(expect.effects.map((e) => e.effect))}`,
-    actual: `slots=${reportText(pickExpected(finalSlots))} effects=${reportText(emits.map((e) => e.effect))}`,
+    expected: `slots=${wantedSlots} effects=${reportText(expect.effects.map(nameOf))}`,
+    actual: `slots=${reportText(pickExpected(finalSlots))} effects=${reportText(emits.map(nameOf))}`,
     ...(diffAt ? { diffAt } : {}),
     ...(leaf ? { leaf } : {}),
   };

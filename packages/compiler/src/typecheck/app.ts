@@ -93,7 +93,7 @@ export function checkApp(
       errors.push(notAnEffectCall(e, sym));
       continue;
     }
-    checkEmitTarget(e.callee, e.args, sym, errors, initCtx, e.pos);
+    checkEmitTarget({ effect: e.callee, args: e.args, effectPos: e.pos }, sym, errors, initCtx);
     checkEffectArgs(e.callee, e.args, sym, errors, initCtx);
     for (const a of e.args) {
       for (const hop of routeReachedThroughCalls(a, sym, routeChain)) {
@@ -211,7 +211,7 @@ function checkRenewal(
     return;
   }
   const ctx: Ctx = { ...pureScope("request", []), capsAvailable: new Set(app.caps) };
-  checkEmitTarget(named.name, [], sym, errors, ctx, named.pos);
+  checkEmitTarget({ effect: named.name, args: [], effectPos: named.pos }, sym, errors, ctx);
 }
 
 type UnhandedRead = {

@@ -1,5 +1,6 @@
 import {
   type BinOp,
+  type Emitted,
   type EndsOuterArm,
   type Expr,
   isNameAlone,
@@ -58,16 +59,28 @@ export class ExpressionParser extends TypeParser {
   }
 
   protected parseExprNested(): Expr {
-    if (this.matchKw("emit")) {
-      const start = this.next();
-      const effectTok = this.eat("ident");
-      const effect = effectTok.value;
-      this.eat("op", "(");
-      const args: Expr[] = [];
-      this.eatItems(")", () => args.push(this.parseExpr()));
-      return { kind: "EmitExpr", effect, args, effectPos: effectTok.pos, pos: start.pos };
-    }
+    if (this.matchKw("emit")) return { kind: "EmitExpr", ...this.parseEmitted() };
     return this.parseLogicOr();
+  }
+
+  protected parseEmitted(): Emitted {
+    const start = this.eat("kw", "emit");
+    const { value: effect, pos: effectPos } = this.eat("ident");
+    const refetch = this.matchOp(".");
+    if (refetch) {
+      this.next();
+      const member = this.eat("ident");
+      if (member.value !== "refetch") {
+        throw new ParseError(
+          `\`emit ${effect}.${member.value}\` is no way to emit an effect: write \`emit ${effect}(…)\`, or \`emit ${effect}.refetch(…)\` to send a request of \`policy=share\` again`,
+          member.pos,
+        );
+      }
+    }
+    this.eat("op", "(");
+    const args: Expr[] = [];
+    this.eatItems(")", () => args.push(this.parseExpr()));
+    return { effect, refetch, args, effectPos, pos: start.pos };
   }
 
   protected parseLogicOr(): Expr {

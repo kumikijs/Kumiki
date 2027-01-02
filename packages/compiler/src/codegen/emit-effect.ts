@@ -118,6 +118,10 @@ export function policyJs(gen: GenCtx, p?: PolicyExpr): string {
       return `{ kind: "throttle", ms: ${p.ms} }`;
     case "PolSkipWhileRunning":
       return `{ kind: "skip-while-running" }`;
+    case "PolShare": {
+      const keyOf = p.key ? policyKeyOfJs(p.key, gen) : "_s.entryKey";
+      return `{ kind: "share", keyOf: ${keyOf}, freshMs: ${p.freshMs} }`;
+    }
     case "PolOnce":
       return `{ kind: "once" }`;
   }

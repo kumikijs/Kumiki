@@ -2,6 +2,7 @@ import type {
   AppShape,
   CapabilityProvider,
   EffectSpec,
+  EmitSpec,
   Episode,
   MountOptions,
   ParsedRoute,
@@ -36,6 +37,8 @@ const onResult = (effect: string, apply: ReducerSpec["apply"]): ReducerSpec => (
   event: { kind: "effect", effect, outcome: "ok" },
   apply,
 });
+
+const emitLoad = (input: string): EmitSpec => ({ effect: "load", args: [input] });
 
 /** Adds `line` to the `log` slot, and emits `emits`. */
 const noting =
@@ -214,19 +217,65 @@ describe("a server render enters the route it serves", () => {
     expect(opened(make, rendered, "/b/x").log()).toEqual(["b", "x"]);
   });
 
-  it("runs an effect of `policy=once` once between them", async () => {
+  const keyOf = (input: unknown): string => String(input);
+
+  it.each<[string, EffectSpec["policy"], EmitSpec, string[]]>([
+    ["once, for one value", { kind: "once" }, emitLoad("home"), ["home"]],
+    ["once, for two values", { kind: "once" }, emitLoad("a"), ["home", "a"]],
+    ["skip-while-running", { kind: "skip-while-running" }, emitLoad("a"), ["home"]],
+    ["share, for one key", { kind: "share", keyOf, freshMs: 0 }, emitLoad("home"), ["home"]],
+    ["share, for two keys", { kind: "share", keyOf, freshMs: 0 }, emitLoad("a"), ["home", "a"]],
+    [
+      "share, with a refetch",
+      { kind: "share", keyOf, freshMs: 0 },
+      { ...emitLoad("home"), refetch: true },
+      ["home"],
+    ],
+    ["latest", { kind: "latest" }, emitLoad("a"), ["a"]],
+  ])("follows the policy of an effect that both emit: %s", async (_what, policy, emit, loaded) => {
     const app = notingApp({
-      effects: { load: provided("load", "http.get", { policy: { kind: "once" } }) },
-      init: [{ effect: "load", args: ["init"] }],
-      reducers: [
-        onEnter("/a", "enterA", noting("entered", [{ effect: "load", args: ["a"] }])),
-        noteLoaded,
-      ],
+      effects: { load: provided("load", "http.get", { policy }) },
+      init: [emitLoad("home")],
+      reducers: [onEnter("/a", "enterA", noting("entered", [emit])), noteLoaded],
     });
 
     const { snapshot } = await served(app, "/a");
 
-    expect(snapshot.slots.log).toEqual(["entered", "loaded init"]);
+    expect(snapshot.slots.log).toEqual(["entered", ...loaded.map((what) => `loaded ${what}`)]);
+    const steps = [snapshot.bootstrap, ...snapshot.entered].flatMap((ep) => ep.steps);
+    const ended = steps.filter(({ kind }) => /^effect-(end|cancel|skip)$/.test(kind));
+    expect(ended).toHaveLength(2);
+  });
+
+  it("loads again on the server once a shared `ok` is not fresh", async () => {
+    const chain = (freshMs: number): AppShape =>
+      notingApp({
+        effects: {
+          load: provided("load", "http.get", { policy: { kind: "share", keyOf, freshMs } }),
+          next: provided("next", "http.get"),
+        },
+        reducers: [
+          onEnter("/a", "enterA", noting("entered", [emitLoad("home")])),
+          onResult("load", noting("loaded", [{ effect: "next", args: ["later"] }])),
+          onResult("next", (live, payload) => {
+            const again = (live.log as string[]).includes("next") ? [] : [emitLoad("home")];
+            return noting("next", again)(live, payload);
+          }),
+        ],
+      });
+
+    expect((await served(chain(60_000), "/a")).snapshot.slots.log).toEqual([
+      "entered",
+      "loaded",
+      "next",
+    ]);
+    expect((await served(chain(0), "/a")).snapshot.slots.log).toEqual([
+      "entered",
+      "loaded",
+      "next",
+      "loaded",
+      "next",
+    ]);
   });
 
   it("records a reducer that panics, and goes on with the others", async () => {

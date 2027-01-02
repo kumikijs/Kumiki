@@ -97,6 +97,14 @@ export type EpisodeStep =
       ts: number;
     }
   | {
+      kind: "effect-skip";
+      name: string;
+      /** Absent on an episode whose values are {@link Episode.withheld}. */
+      args?: unknown;
+      reason: SkipReason;
+      ts: number;
+    }
+  | {
       kind: "signal-update";
       "dirty-slots": string[];
       "binds-updated": string[];
@@ -120,6 +128,17 @@ export type EpisodeStep =
       handled?: boolean;
       ts: number;
     };
+
+/** Why an effect's policy sent nothing for an emit. */
+export type SkipReason =
+  /** A request it stands for was running. */
+  | "running"
+  /** The last `ok` of its key was still fresh. */
+  | "fresh"
+  /** Its input had been emitted before, under `once`. */
+  | "once"
+  /** The window of `throttle` was open. */
+  | "throttle";
 
 export type PanicStep = Extract<EpisodeStep, { kind: "panic" }>;
 
@@ -184,7 +203,8 @@ function withLastWrites(steps: readonly EpisodeStep[]): EpisodeStep[] {
 
 function withheldStep(step: EpisodeStep): EpisodeStep {
   switch (step.kind) {
-    case "effect-start": {
+    case "effect-start":
+    case "effect-skip": {
       const { args: _, ...kept } = step;
       return kept;
     }
@@ -339,6 +359,8 @@ export type EpisodeLogger = {
    * `released`, by default something was.
    */
   recordEffectCancel(targetId: string, released?: boolean): void;
+  /** Record, on the open episode, an emit for which the effect's policy sent nothing. */
+  recordEffectSkip(name: string, args: unknown, reason: SkipReason): void;
   /**
    * Release the request `token` names without a result: record `effect-cancel` (`targetId = name`)
    * on the episode that claimed its `effect-start`, and settle that episode. Called for a claimed
@@ -711,6 +733,9 @@ export function createEpisodeLogger(opts: EpisodeLoggerOptions = {}): EpisodeLog
         ...(released ? {} : { released }),
         ts: now(),
       });
+    },
+    recordEffectSkip(name, args, reason) {
+      topEpisode()?.steps.push({ kind: "effect-skip", name, args, reason, ts: now() });
     },
     cancelPendingEffect(token, name) {
       const ep = inflight.get(token);

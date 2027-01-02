@@ -242,7 +242,14 @@ export type ReducerSpec = {
   };
 };
 
-export type EmitSpec = { effect: string; args: unknown[]; key?: string; id?: string };
+export type EmitSpec = {
+  effect: string;
+  args: unknown[];
+  key?: string;
+  id?: string;
+  /** Send the request whatever `policy=share` knows of its key. */
+  refetch?: true;
+};
 
 /**
  * An `app.init` entry: the emit it makes, or what computing its arguments threw as the app object
@@ -260,6 +267,12 @@ export type EffectSpec = {
     | { kind: "debounce"; ms: number }
     | { kind: "throttle"; ms: number }
     | { kind: "skip-while-running" }
+    | {
+        kind: "share";
+        keyOf: (input: unknown) => string;
+        /** How long after an `ok` an emit of its key sends nothing. */
+        freshMs: number;
+      }
     | { kind: "once" };
   retry?:
     | { kind: "linear"; n: number; ms: number }
