@@ -151,6 +151,7 @@ AI 編集の op（add / replace / remove / rename、[§9.3.1](./ai-edit.md#_9-3-
 | [W0235](./errors.md#w0235-unknown-breakpoint-warning) | `unknown-breakpoint` | tile | スタイル |
 | [W0236](./errors.md#w0236-unchecked-answer-warning) | `unchecked-answer` | effect | HTTP |
 | [W0237](./errors.md#w0237-unknown-time-token-warning) | `unknown-time-token` | fn / tile / reducer | 標準ライブラリ |
+| [W0238](./errors.md#w0238-unguarded-get-warning) | `unguarded-get` | tile / fn | 標準ライブラリ |
 | [W0224](./errors.md#w0224-unknown-style-token-warning) | `unknown-style-token` | tile | スタイル |
 | [W0226](./errors.md#w0226-required-radio-without-group-warning) | `required-radio-without-group` | tile | フォーム |
 | [E0301](./errors.md#e0301-missing-capability) | `missing-capability` | effect | 標準ライブラリ |

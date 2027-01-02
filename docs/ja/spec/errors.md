@@ -1932,6 +1932,32 @@ tile Due = text(due.format("YYYY-MM-DD"))
 
 **修正**：[標準ライブラリ §2.2.8](./stdlib.md#_2-2-8-time) のトークンを書き、語はパターンの外に書く：`"on " + due.format("dd")`。月や曜日の名前と 12 時間表記のトークンは無い。
 
+### W0238 `unguarded-get` (warning)
+
+tile が `None` か `Err` でありうる値の `.get` を描画し、その周りに値を確かめるものがない。値が空の間、ページの描画は panic する（[ライフサイクル §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)）。
+
+> `Drawing "<page>" panics while <value> is <None|Err>: "<value>.get" needs a match on <value>, a check of <value>.<is-some|is-ok> around it, or <value>.get-or(…) in its place (see docs/spec/stdlib.md)`
+>
+> `Drawing "<page>" panics while <value> is Ok: "<value>.get-err" needs a match on <value> or a check of <value>.is-err around it (see docs/spec/stdlib.md)`
+
+```kumiki invalid
+slot o : Option(Text) = None
+tile Home = text(o.get)
+```
+
+`<page>` は、ルートが表示する tile か、ほかのどの tile も描画しない tile である。`.get` は、その tile、それが描画する tile、どちらかが呼ぶ `fn` のどこにあってもよく、ページからそこへ至るすべての道に確認がいる。確認と読むのは次のものである：
+
+- その値に対する `match` の `Some` か `Ok` の arm と、`None` か `Err` の arm より後の `_` の arm
+- `when` と `if` の条件、および `&&` と `||` の左辺：`o.is-some`、`!o.is-none`、`o != None`、`r.is-ok`。`m.has(k)` は `m.get(k)` の、`!xs.is-empty` と `xs.length > 0` は `xs.head` と `xs.last` の確認になる
+- 本体がそうした条件である `fn` の呼び出し
+- `xs.filter($1.due.is-some)`。残った各要素の `$1.due` の確認になる
+
+`when(state == Ready, …)` のように、プログラムの組み立てによって値があるときだけ真になる条件は、確認とは読まない。
+
+1 つの tile の 1 つの値につき 1 度報告する。次のものは報告しない：reducer の `.get`、panic したときの表示を決めている `error-boundary` の下の `.get`、`Some` か `Ok` しか書き込まれない slot の `.get`、`Time.parse("2026-01-01")` のように何も読まない値の `.get`、`error(field=…)` のパス。
+
+**修正**：`match` で読む。値がないときの表示もそこで決まる。あるいは `o.get-or(default)` と書く。値があるときだけ描画する tile なら、確認で囲む：`when(o.is-some, text(o.get))`。既定値は書き込める場所ではないので、`bind=` には確認を使う。
+
 ### W0224 `unknown-style-token` (warning)
 
 スタイルの prop が存在しないトークンを名指し、CSS にもそこでその綴りの値がない。ブラウザはその宣言を捨て、タイルはそれなしで描画される。

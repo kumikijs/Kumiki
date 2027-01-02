@@ -264,7 +264,7 @@ Set への fold は `{}` か型の決まった Set から始める：`[]` は `L
 ```
 is-some                     : Bool
 is-none                     : Bool
-get                         : T               ; None なら panic（reducer 内のみ許可）
+get                         : T               ; None なら panic
 get-or(default)             : T
 map(expr)                   : Option(T')
 flat-map(expr)              : Option(T')
@@ -292,7 +292,7 @@ to-option                   : Option(T)
 
 **`flat-map` の式断片は受け手自身のコンテナを返す。** `Some` / `Ok` の上では、呼び出しの結果は式断片が返したものそのままなので、`Option(T)` の上では式断片は `Option` を、`Result(T, E)` の上ではエラーが `E` である `Result` を返す。中の値は式断片が決めてよい。`Some(…)`・`None`・`Ok(…)`・`E` の `Err(…)`、`->` がそのいずれかである `fn`、すべての分岐がそのいずれかである `if` や `match` は、どれもこれにあたる。それ以外を返すと、書いた位置で [E0201](./errors.md#e0201-type-mismatch) になる：`Option(Int)` 上の `o.flat-map($1 + 1)` は `Expected Option(?) but got Int`、`o.flat-map({n: $1})` は `Expected Option(?) but got {n: Int}` であり、`o.flat-map(Some($1 + 1))` が正しい。`Result(Int, Text)` 上の `r.flat-map(Err($1))` は `Expected Text but got Int` である。`Option` か `Result` として読まれるプログラム自身の union の上では、式断片は union そのものを返す。`None` / `Err` のときは受け手がそのまま返されるからである：`type Score = Some(Int) | None` では `score.flat-map(if $1 > 5 then Some($1 - 5) else None)` が正しく、`score.flat-map($1.show.parse-int)` は `Expected Score but got Option(Int)` になる。`Some` / `Ok` の payload だけが持つ型引数は、`Option(T)` の上の `T` と同じく式断片が決めてよい：`type Maybe(T) = Some(T) | None` を `Maybe(Int)` として使うとき、式断片は `Maybe(?)` を返し、`type Score = Maybe(Int)` のようなその別名の上でも同じである。返す値の型を型検査器が決められない式断片——`->` のない `fn` で本体の型が決まらないもの——は、何とも照合されない。
 
-> **panic 意味論.** `Option.get` / `Result.get`（多相 unwrap、カッコ無しで `value.get` とも書ける）は空ケース（`None` / `Err`）で panic し、`Result.get-err` は `Ok` で panic する。いずれも live runtime が扱う唯一の制御された panic シグナルを送出する — [エラー処理](./lifecycle.md#_7-2-error-handling) を参照。reducer 外では `get-or(default)` を推奨。
+> **panic 意味論.** `Option.get` / `Result.get`（多相 unwrap、カッコ無しで `value.get` とも書ける）は空ケース（`None` / `Err`）で panic し、`Result.get-err` は `Ok` で panic する。いずれも live runtime が扱う唯一の制御された panic シグナルを送出する — [エラー処理](./lifecycle.md#_7-2-error-handling) を参照。reducer では、panic はその reducer の書き込みを取り消す。tile では、ページか、最も近い `error-boundary` の位置に panic の表示が出る（[ライフサイクル §7.3](./lifecycle.md#_7-3-エラー境界-タイル単位)）。そこで tile では、`match` か `get-or(default)` で読むか、`when(o.is-some, text(o.get))` のように確かめた内側で `.get` を読む。どこでも確かめていない tile の `.get` は `check` が警告する（[W0238](./errors.md#w0238-unguarded-get-warning)）。
 
 ### 2.2.6 Text
 
@@ -829,7 +829,7 @@ fmt(template, ...args)     : Text         ; "Hello {0}, you have {1}"
 
 ```
 trace(label, value)        : T            ; episode log にラベル付きで記録、値はそのまま返す
-panic(message)             : never        ; プログラムを停止（reducer 内のみ）。message は Text
+panic(message)             : never        ; message（Text）を伴って panic する
 ```
 
 `trace` は**未実装**である。lowering された式から mount の episode logger へ到達する経路が無く、記録するには存在しないランタイム接続点が要る。`check` は `fn trace` を宣言していないプログラムでのこの呼び出しに対して [E0802](./errors.md#e0802-unimplemented-function) を報告し、名前が評価時に未定義グローバルへ落ちることを防ぐ。`panic` は実装済み。

@@ -1975,6 +1975,32 @@ This shows `YYYY-08-DD`. Letters that stand together are read together: all of t
 
 **Fix**: Write the tokens of [Standard Library §2.2.8](./stdlib.md#_2-2-8-time), and words beside the pattern: `"on " + due.format("dd")`. No token gives the name of a month or a day, or a 12-hour clock.
 
+### W0238 `unguarded-get` (warning)
+
+A tile draws the `.get` of a value that may be `None` or `Err`, and nothing around it checks the value. While the value is empty, drawing the page panics ([Lifecycle §7.2.2](./lifecycle.md#_7-2-2-unexpected-errors-panic)).
+
+> `Drawing "<page>" panics while <value> is <None|Err>: "<value>.get" needs a match on <value>, a check of <value>.<is-some|is-ok> around it, or <value>.get-or(…) in its place (see docs/spec/stdlib.md)`
+>
+> `Drawing "<page>" panics while <value> is Ok: "<value>.get-err" needs a match on <value> or a check of <value>.is-err around it (see docs/spec/stdlib.md)`
+
+```kumiki invalid
+slot o : Option(Text) = None
+tile Home = text(o.get)
+```
+
+`<page>` is the tile a route shows, or one no tile draws. The `.get` may be in that tile, in one it draws, or in a `fn` either calls, and every way from the page to it needs a check. These are checks:
+
+- the `Some` or `Ok` arm of a `match` on the value, and a `_` arm after its `None` or `Err`
+- the condition of a `when` or an `if`, and the left of an `&&` or an `||`: `o.is-some`, `!o.is-none`, `o != None`, `r.is-ok`. `m.has(k)` checks `m.get(k)`, and `!xs.is-empty` and `xs.length > 0` check `xs.head` and `xs.last`
+- a call of a `fn` whose body is such a condition
+- `xs.filter($1.due.is-some)`, for `$1.due` of each element it keeps
+
+A condition that is true only while the value is there because of how the program works, such as `when(state == Ready, …)`, is not read as a check.
+
+It is reported once for each value of a tile. Not reported: a `.get` in a reducer; one under an `error-boundary`, which says what its panic shows; one of a slot that is never written anything but a `Some` or an `Ok`; one of a value that reads nothing, such as `Time.parse("2026-01-01")`; and the path of an `error(field=…)`.
+
+**Fix**: Read the value in a `match`, which also says what to show without it, or write `o.get-or(default)`. Where the tile is drawn only while the value is there, put the check around it: `when(o.is-some, text(o.get))`. A `bind=` takes the check, since a default is no place to write to.
+
 ### W0224 `unknown-style-token` (warning)
 
 A style prop names a token that does not exist, and CSS has no value of that spelling there either, so the browser drops the declaration and the tile is rendered without it.

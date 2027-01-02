@@ -265,7 +265,7 @@ A fold into a Set starts from `{}` or a typed Set: `[]` is a `List`, so `xs.fold
 ```
 is-some                     : Bool
 is-none                     : Bool
-get                         : T               ; panics if None (allowed only inside a reducer)
+get                         : T               ; panics if None
 get-or(default)             : T
 map(expr)                   : Option(T')
 flat-map(expr)              : Option(T')
@@ -293,7 +293,7 @@ to-option                   : Option(T)
 
 **A `flat-map` fragment answers the receiver's own container.** On a `Some` / `Ok`, the call's result is what the fragment answers, as it is, so over an `Option(T)` the fragment answers an `Option`, and over a `Result(T, E)` a `Result` whose error is an `E`; the value inside is the fragment's to choose. `Some(…)`, `None`, `Ok(…)`, `Err(…)` of an `E`, a `fn` whose `->` is one of those, and an `if` or a `match` whose every branch is one, all are. Any other answer is [E0201](./errors.md#e0201-type-mismatch) where it is written: over an `Option(Int)`, `o.flat-map($1 + 1)` is `Expected Option(?) but got Int` and `o.flat-map({n: $1})` is `Expected Option(?) but got {n: Int}`, where `o.flat-map(Some($1 + 1))` is right, and over a `Result(Int, Text)`, `r.flat-map(Err($1))` is `Expected Text but got Int`. Over a program's own union that reads as an `Option` or a `Result`, as the fragment's `$1` reads it, the fragment answers the union itself, since its `None` / `Err` is handed back as it is: with `type Score = Some(Int) | None`, `score.flat-map(if $1 > 5 then Some($1 - 5) else None)` is right, and `score.flat-map($1.show.parse-int)` is `Expected Score but got Option(Int)`. A type argument only the `Some` / `Ok` payload holds is the fragment's to choose, as `T` is over an `Option(T)`: over `type Maybe(T) = Some(T) | None` applied as `Maybe(Int)`, the fragment answers a `Maybe(?)`, and so it does over an alias of it, such as `type Score = Maybe(Int)`. A fragment whose answer the checker cannot type — a `fn` with no `->` whose body's type is not decided — is checked against nothing.
 
-> **Panic semantics.** `Option.get` / `Result.get` (the polymorphic unwrap, also written paren-free as `value.get`) panic on the empty case (`None` / `Err`); `Result.get-err` panics on `Ok`. All raise the one controlled panic signal handled by the live runtime — see [Error Handling](./lifecycle.md#_7-2-error-handling). Prefer `get-or(default)` outside a reducer.
+> **Panic semantics.** `Option.get` / `Result.get` (the polymorphic unwrap, also written paren-free as `value.get`) panic on the empty case (`None` / `Err`); `Result.get-err` panics on `Ok`. All raise the one controlled panic signal handled by the live runtime — see [Error Handling](./lifecycle.md#_7-2-error-handling). In a reducer the panic puts back what the reducer wrote. In a tile it takes the place of the page, or of the nearest `error-boundary` ([Lifecycle §7.3](./lifecycle.md#_7-3-error-boundaries-per-tile)), so a tile reads the value with a `match`, with `get-or(default)`, or with a `.get` behind a check, `when(o.is-some, text(o.get))`. `check` warns of a `.get` in a tile that nothing checks ([W0238](./errors.md#w0238-unguarded-get-warning)).
 
 ### 2.2.6 Text
 
@@ -830,7 +830,7 @@ When you concatenate `Text` with another type using `+`, the equivalent of `show
 
 ```
 trace(label, value)        : T            ; records to the episode log with a label, returns the value as is
-panic(message)             : never        ; stops the program (inside a reducer only); message is Text
+panic(message)             : never        ; panics with the message, a Text
 ```
 
 `trace` is **not implemented yet**: a lowered expression has no route to the mount's episode logger, so recording one needs a runtime seam that does not exist. `check` reports [E0802](./errors.md#e0802-unimplemented-function) for a call to it in a program that declares no `fn trace`, rather than letting the name become an undefined global at evaluation time. `panic` is implemented.

@@ -165,7 +165,7 @@ Kumiki では **try/catch を許可しない**。エラーは次の経路で扱�
 
 ### 7.2.2 想定外のエラー（panic） {#_7-2-2-unexpected-errors-panic}
 
-- reducer 内での `Option.get` で None を取った
+- `Option.get` で None
 - インデックス `xs[i]`（読み取りでも書き込みでも）が `List` のどの要素も指さない（末尾より先、または負）
 - 読み取り `m[k]` が `Map` の持たないキーを指した
 - `Result.get` で Err
