@@ -1,5 +1,7 @@
 import type { Pos, Token } from "./ast.ts";
+import { isDigit, isHexDigit, isIdentCont, isIdentStart, opensComment } from "./characters.ts";
 import { FILE_MARK, placeOf } from "./program-files.ts";
+import { noteUnclosedStrings, unclosedStringHint } from "./unclosed-string.ts";
 
 const KEYWORDS = new Set([
   "type",
@@ -76,6 +78,18 @@ export class LexError extends Error {
 
 export function lex(source: string): Token[] {
   const tokens: Token[] = [];
+  try {
+    readTokens(source, tokens);
+  } catch (e) {
+    noteUnclosedStrings(source, tokens, true);
+    if (e instanceof LexError) e.message += unclosedStringHint(tokens, e.pos);
+    throw e;
+  }
+  noteUnclosedStrings(source, tokens, false);
+  return tokens;
+}
+
+function readTokens(source: string, tokens: Token[]): void {
   let i = 0;
   let line = 1;
   let col = 1;
@@ -134,14 +148,7 @@ export function lex(source: string): Token[] {
     }
 
     if (c === "#") {
-      const prev = i > 0 ? source[i - 1] : undefined;
-      const next = source[i + 1];
-      const attaches =
-        prev !== undefined &&
-        (isIdentCont(prev) || prev === ")" || prev === "]" || prev === "}") &&
-        next !== undefined &&
-        isIdentStart(next);
-      if (attaches) {
+      if (!opensComment(source, i)) {
         tokens.push({ kind: "op", value: "#", pos: pos() });
         advance();
         continue;
@@ -270,21 +277,4 @@ export function lex(source: string): Token[] {
   }
 
   tokens.push({ kind: "eof", pos: pos() });
-  return tokens;
-}
-
-function isDigit(c: string): boolean {
-  return c >= "0" && c <= "9";
-}
-
-function isHexDigit(c: string): boolean {
-  return isDigit(c) || (c >= "a" && c <= "f") || (c >= "A" && c <= "F");
-}
-
-function isIdentStart(c: string): boolean {
-  return (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || c === "_";
-}
-
-function isIdentCont(c: string): boolean {
-  return isIdentStart(c) || isDigit(c) || c === "_" || c === "-";
 }

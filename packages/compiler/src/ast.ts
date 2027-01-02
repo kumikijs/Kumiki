@@ -21,7 +21,13 @@ export type Token =
   | { kind: "ident"; value: string; pos: Pos }
   | { kind: "kw"; value: string; pos: Pos }
   | { kind: "num"; value: number; raw: string; pos: Pos }
-  | { kind: "str"; value: string; pos: Pos }
+  | {
+      kind: "str";
+      value: string;
+      pos: Pos;
+      /** Its closing quote is likely missing, so that it ends at a later string's first. */
+      unclosed?: true;
+    }
   | { kind: "op"; value: string; pos: Pos }
   | { kind: "eof"; pos: Pos };
 
