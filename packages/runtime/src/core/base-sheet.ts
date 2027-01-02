@@ -22,7 +22,9 @@ export const BASE_CSS: string = asDefaults(`
 :is(button, input, textarea, select)[data-kumiki-tile] { font: inherit }
 button[data-kumiki-tile] { padding: 6px 12px; cursor: pointer }
 :is(button, input, textarea, select)[data-kumiki-tile]:disabled { cursor: not-allowed }
-[data-kumiki-tile="card"] { margin-bottom: 12px; padding: 16px; border-radius: 8px }
+:is([data-kumiki-tile="card"], [data-kumiki-tile="panel"]) { padding: 16px; border: 1px solid; border-radius: 8px }
+:where([data-kumiki-tile="card"], [data-kumiki-tile="panel"]) { border-color: #ddd }
+[data-kumiki-tile="card"] { margin-bottom: 12px; box-shadow: 0 1px 2px rgba(0,0,0,0.08) }
 [data-kumiki-tile="divider"] { flex-shrink: 9999; width: 100%; margin: 8px 0; border: 0 solid; border-top-width: 1px }
 :where([data-kumiki-tile="divider"]) { color: #ddd }
 [data-kumiki-tile="row"] > [data-kumiki-tile="divider"] { align-self: center }

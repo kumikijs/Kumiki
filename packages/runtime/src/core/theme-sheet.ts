@@ -61,7 +61,7 @@ export function themeSheet(theme: Theme, within: string): string {
   return asDefaults(`
 ${tiles("card", ...PANELS, ...CONTROLS)} { background: ${surface};${native ? ` color-scheme: ${native}` : ""} }
 ${panel}
-${tiles("card", ...CONTROLS)} { border: 1px solid ${border} }
+${tiles("card", "panel", ...CONTROLS)} { border: 1px solid ${border} }
 ${tiles("card")} { box-shadow: ${text("shadow", "sm") ?? "0 1px 2px rgba(0,0,0,0.08)"} }
 ${tiles(...PANELS, ...CONTROLS)} { color: ${fg} }
 ${tiles("button")} { border-radius: ${text("radius", "md") ?? "8px"} }
