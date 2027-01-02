@@ -319,8 +319,6 @@ function makeEffectDispatcher(
     ctl: AbortController;
     outlives: boolean;
     betweenAttempts: boolean;
-    /** Whether the program cancelled it before a newer request took its place. */
-    outdated?: boolean;
   };
   // What a launch is handed beside its request: the `effect-start` token a policy recorded at the
   // emit, or, under `once`, what gives the input back should recording it at the launch throw.
@@ -455,8 +453,7 @@ function makeEffectDispatcher(
       // Outside runEffect's catch: this is the request's one result, and what its delivery
       // throws is the app's to report, not a second result.
       if (!state.runs.delete(run)) return;
-      if (run.outdated && outcome === "ok") release(token, eff.name);
-      else onResult(eff.name, outcome, value, input, token);
+      onResult(eff.name, outcome, value, input, token);
     } catch (e) {
       onThrow(eff.name, e, token);
     }
@@ -475,24 +472,26 @@ function makeEffectDispatcher(
     }
   };
 
-  // Aborts the requests of `name` that run, whose results no reducer gets now, and has their ids
-  // name the request `by` names. One the program cancelled still owes its `.err` reducer an answer,
-  // but an `.ok` of it would be older than the newer request's.
-  const supersede = (name: string, by: string): Run[] => {
-    const older: Run[] = [];
-    for (const run of state.runs) {
-      if (run.name !== name) continue;
-      if (state.inflight.get(run.id) !== run.ctl) {
-        run.outdated = true;
-        continue;
-      }
+  // Runs `launchNewer` in place of the requests `isOlder` holds of, whose results no reducer gets
+  // now, and has their ids name the request `by` names. One the program cancelled is left alone: it
+  // still owes its `.err` reducer that answer.
+  const supersede = (
+    isOlder: (run: Run) => boolean,
+    by: string,
+    launchNewer: () => Promise<void>,
+  ): void => {
+    const older = [...state.runs].filter(
+      (run) => isOlder(run) && state.inflight.get(run.id) === run.ctl,
+    );
+    for (const run of older) {
       run.ctl.abort();
       state.runs.delete(run);
       state.inflight.delete(run.id);
-      absorb(run.id, by);
-      older.push(run);
+      if (run.id !== by) absorb(run.id, by);
     }
-    return older;
+    void launchNewer();
+    // Last, so that a reducer the release's report runs finds the newer request running.
+    for (const run of older) if (run.token) release(run.token, run.name);
   };
 
   const noteKey = (eff: EffectSpec, id: string): void => {
@@ -643,10 +642,8 @@ function makeEffectDispatcher(
         if (token === undefined) return;
         const run = (): void => {
           state.timers.delete(eff.name);
-          const older = READS.has(eff.cap) ? supersede(eff.name, id) : [];
-          void launch(eff, input, id, { token });
-          // Last, so that a reducer the release's report runs finds the newer request running.
-          for (const run of older) if (run.token) release(run.token, eff.name);
+          const isOlder = (run: Run) => READS.has(eff.cap) && run.name === eff.name;
+          supersede(isOlder, id, () => launch(eff, input, id, { token }));
         };
         if (stopping) run();
         else {
@@ -692,12 +689,8 @@ function makeEffectDispatcher(
         return;
       }
       if (policy.kind === "latest" || policy.kind === "latest-per-key") {
-        const ic = state.inflight.get(id);
-        if (ic) {
-          ic.abort();
-          state.inflight.delete(id);
-        }
-        void launch(eff, input, id);
+        const isOlder = (run: Run) => run.id === id;
+        supersede(isOlder, id, () => launch(eff, input, id));
         return;
       }
       void launch(eff, input, id);
@@ -835,6 +828,21 @@ export async function runEffect(
   signal: AbortSignal,
   onWait?: (waiting: boolean) => void,
 ): Promise<EffectResult> {
+  const cancelled = new Promise<undefined>((resolve) => {
+    signal.addEventListener("abort", () => resolve(undefined), { once: true });
+  });
+  const result = await Promise.race([attempts(eff, input, caps, signal, onWait), cancelled]);
+  // A provider need not look at the signal: it may answer a cancelled request late, or never.
+  return result === undefined || signal.aborted ? { kind: "err", value: abortedErr(eff) } : result;
+}
+
+async function attempts(
+  eff: EffectSpec,
+  input: unknown,
+  caps: CapabilityRegistry,
+  signal: AbortSignal,
+  onWait?: (waiting: boolean) => void,
+): Promise<EffectResult> {
   try {
     const policy = eff.retry;
     let last = resultOf(eff, await eff.invoke(input, caps, signal));
@@ -847,12 +855,10 @@ export async function runEffect(
       if (!retriable) return last;
       const delay =
         policy.kind === "linear" ? policy.ms : policy.ms * policy.factor ** (attempt - 1);
-      // An abort during the wait has no attempt running to answer it, so the aborted err
-      // comes from here.
       onWait?.(true);
       const goesOn = await sleep(delay, signal);
       onWait?.(false);
-      if (!goesOn) return { kind: "err", value: abortedErr(eff) };
+      if (!goesOn) return last;
       last = resultOf(eff, await eff.invoke(input, caps, signal));
     }
     return last;
@@ -876,7 +882,7 @@ function resultOf(eff: EffectSpec, got: unknown): EffectResult {
 }
 
 /**
- * The err of a request aborted between attempts: the aborted `HttpError` on an `http.*` effect,
+ * The err of a cancelled request: the aborted `HttpError` on an `http.*` effect,
  * `"aborted"` through `eff.errText` on one that fails with `Text`, and on any other the
  * `{message}` an invoke that throws delivers.
  */

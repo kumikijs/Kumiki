@@ -223,7 +223,7 @@ describe("validating a scenario's scripted effect results", () => {
     [
       "a key a script does not have",
       { effects: { load: [{ outcome: "ok", vaule: 1 }] } },
-      ['effects.load[0]: unknown key "vaule" (outcome, value) — did you mean "value"?'],
+      ['effects.load[0]: unknown key "vaule" (outcome, value, after) — did you mean "value"?'],
     ],
     [
       "a script that is text",
@@ -271,7 +271,17 @@ describe("validating a scenario's scripted effect results", () => {
     [
       "a default with a key a script does not have",
       { defaultEffect: { outcome: "ok", delay: 50 } },
-      ['defaultEffect: unknown key "delay" (outcome, value)'],
+      ['defaultEffect: unknown key "delay" (outcome, value, after)'],
+    ],
+    [
+      "a script that takes longer than a step may wait",
+      { effects: { load: [{ outcome: "ok", after: 60_001 }] } },
+      ["effects.load[0].after needs a duration in milliseconds, 0 to 60000, not 60001"],
+    ],
+    [
+      "a script that takes a time that is no number",
+      { effects: { load: [{ outcome: "ok", after: "1s" }] } },
+      ['effects.load[0].after needs a duration in milliseconds, 0 to 60000, not "1s"'],
     ],
     [
       "a default that is not a script",
@@ -325,7 +335,7 @@ describe("validating a scenario's scripted effect results", () => {
     });
     expect(problems).toEqual([
       'unknown scenario key "stpes" (steps, effects, defaultEffect) — did you mean "steps"?',
-      'effects.a[0]: unknown key "extra" (outcome, value)',
+      'effects.a[0]: unknown key "extra" (outcome, value, after)',
       'effects.a[0].outcome must be "ok" or "err", not "no"',
       'effects.b[0].outcome must be "ok" or "err"; it is missing',
       'defaultEffect.outcome must be "ok" or "err", not "maybe"',

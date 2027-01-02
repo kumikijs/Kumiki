@@ -1,20 +1,42 @@
 {
+  "effects": {
+    "loadPage": [
+      {
+        "outcome": "ok",
+        "value": "page one",
+        "after": 50
+      },
+      {
+        "outcome": "ok",
+        "value": "page two",
+        "after": 50
+      }
+    ]
+  },
   "steps": [
     {
-      "label": "nothing has been loaded yet",
-      "expect": { "noErrors": true, "state": { "pages": [] } }
-    },
-    {
-      "label": "one click starts both pages, and both answers arrive",
-      "do": { "click": "#both" },
+      "label": "two requests go out from one reducer",
+      "do": {
+        "click": "#both"
+      },
       "expect": {
         "noErrors": true,
-        "state": { "pages": ["page 1", "page 2"] },
-        "domIncludes": ["pages: page 1, page 2"]
+        "state": {
+          "pages": []
+        }
+      }
+    },
+    {
+      "label": "and both come back",
+      "do": {
+        "wait": 1000
+      },
+      "expect": {
+        "noErrors": true,
+        "state": {
+          "pages": ["page one", "page two"]
+        }
       }
     }
-  ],
-  "effects": {
-    "loadPage": [{ "outcome": "ok", "value": "page 1" }, { "outcome": "ok", "value": "page 2" }]
-  }
+  ]
 }

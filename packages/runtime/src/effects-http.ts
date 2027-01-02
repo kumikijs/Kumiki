@@ -130,15 +130,15 @@ export async function httpFetch(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   init.signal = controller.signal;
-  let externallyAborted = false;
-  const onExternalAbort = (): void => {
-    externallyAborted = true;
-    controller.abort();
+  const onExternalAbort = (): void => controller.abort();
+  if (externalSignal?.aborted) onExternalAbort();
+  externalSignal?.addEventListener("abort", onExternalAbort);
+  /** What the request ended in where it was stopped, which the response it had says nothing of. */
+  const stopped = (): EffectResult | undefined => {
+    if (externalSignal?.aborted) return { kind: "err", value: abortedHttpError() };
+    if (controller.signal.aborted) return { kind: "err", value: httpError(0, "timeout") };
+    return undefined;
   };
-  if (externalSignal) {
-    if (externalSignal.aborted) onExternalAbort();
-    else externalSignal.addEventListener("abort", onExternalAbort);
-  }
 
   let res: Response | undefined;
   try {
@@ -146,12 +146,12 @@ export async function httpFetch(
     // 401 / 403 / 5xx too: the dispatcher routes them to `app.http`'s handlers by status.
     if (!res.ok) {
       const body = await res.text().catch(() => undefined);
-      // The dispatcher delivers what this returns, so a cancel or timeout during the read must
-      // not reach `.err` as the status, which would fire `app.http`'s handler for it.
-      if (body === undefined && controller.signal.aborted) {
-        return { kind: "err", value: abortedHttpError() };
-      }
-      return { kind: "err", value: httpError(res.status, res.statusText, body) };
+      const failed: EffectResult = {
+        kind: "err",
+        value: httpError(res.status, res.statusText, body),
+      };
+      // A status whose body a cancel or a timeout cut short would fire `app.http`'s handler for it.
+      return body === undefined ? (stopped() ?? failed) : failed;
     }
     const response = res;
     const decoded = await decodeRead(decode, {
@@ -161,14 +161,12 @@ export async function httpFetch(
     if (decoded.ok) return { kind: "ok", value: decoded.value };
     return { kind: "err", value: httpError(res.status, decoded.message, decoded.text) };
   } catch (e) {
-    const aborted = externallyAborted || isAbortError(e);
-    if (aborted) return { kind: "err", value: abortedHttpError() };
     // A response that arrived keeps its status, so a 2xx whose body read failed is not retried:
     // the server already took the request.
-    return { kind: "err", value: httpError(res?.status ?? 0, String(e)) };
+    return stopped() ?? { kind: "err", value: httpError(res?.status ?? 0, String(e)) };
   } finally {
     clearTimeout(timer);
-    if (externalSignal) externalSignal.removeEventListener("abort", onExternalAbort);
+    externalSignal?.removeEventListener("abort", onExternalAbort);
   }
 }
 
@@ -323,14 +321,6 @@ function sameOrigin(url: string, base: string): boolean {
   } catch {
     return false;
   }
-}
-
-function isAbortError(e: unknown): boolean {
-  if (e instanceof Error) {
-    if (e.name === "AbortError") return true;
-    if (/aborted/i.test(e.message)) return true;
-  }
-  return false;
 }
 
 function safeCallHeaders(thunk: () => Record<string, string>): Record<string, string> {

@@ -10,7 +10,7 @@ import {
 } from "./control-check.ts";
 import { reportPanic } from "./core.ts";
 import { dispatchFault } from "./dispatch-check.ts";
-import { standInValue } from "./effects.ts";
+import { sleep, standInValue } from "./effects.ts";
 import type { EpisodeLogger } from "./episode.ts";
 import type {
   AppShape,
@@ -137,16 +137,20 @@ export async function runScenario(
       kind: s.outcome,
       value: standInValue(eff, s.outcome, s.value),
     });
-    eff.invoke = async (input) => {
+    eff.invoke = async (input, _caps, signal) => {
+      const answer = async (s: EffectScript): Promise<EffectResult> => {
+        if (s.after) await sleep(s.after, signal);
+        return result(s);
+      };
       emitBuf.push({ effect: name, args: [input] });
       const queue = scripts[name];
       if (queue && queue.length > 0) {
         const idx = cursors[name] ?? 0;
         const scripted = queue[Math.min(idx, queue.length - 1)] ?? def;
         cursors[name] = idx + 1;
-        return result(scripted);
+        return answer(scripted);
       }
-      return result(def);
+      return answer(def);
     };
   }
 

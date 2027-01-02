@@ -96,9 +96,7 @@ describe("a request superseded by `policy=latest` during its retry backoff", () 
     expect(calls()).toBe(2);
   });
 
-  it("delivers its aborted .err at once, before the newer request answers", async () => {
-    // The newer request is held until the test answers it, so `aborted` arrives first however long
-    // the event loop stalls after the click.
+  it("runs no reducer and makes no further attempt", async () => {
     const server = answerAfter(0, [busy]);
     const held: Held[] = [];
     const hold = holdEach(held);
@@ -111,16 +109,16 @@ describe("a request superseded by `policy=latest` during its retry backoff", () 
 
     clickContaining(root, "Load");
     await tick(0);
-    expect(logOf(root)).toBe("aborted;");
+    expect(logOf(root)).toBe("");
     expect(calls()).toBe(2);
 
     heldAt(held, 0).answer(QUOTE_BODY);
-    await waitUntil(() => logOf(root) !== "aborted;");
-    expect(logOf(root)).toBe("aborted;ok;");
+    await waitUntil(() => logOf(root) !== "");
+    expect(logOf(root)).toBe("ok;");
     expect(root.textContent).toContain("quote: Fresh quote");
 
     await tick(600);
-    expect(logOf(root)).toBe("aborted;ok;");
+    expect(logOf(root)).toBe("ok;");
     expect(calls()).toBe(2);
   });
 });
@@ -191,16 +189,19 @@ app M caps=[http.get, http.cancel] routes={"/" -> App, "/404" -> App} init=[]`);
 
 describe("an effect that fails with `Text`, cancelled during its retry backoff", () => {
   it("delivers `aborted` as the `Text` its `.err` declares", async () => {
-    const shape = await loadSource(`slot log : Text = ""
+    const shape = await loadSource(`slot log    : Text     = ""
+slot lastId : EffectId = EffectId.none
 effect load cap=storage.read in=Unit out=Result(Option(Text), Text)
-            policy=latest
             retry=linear(2, 500ms)
             map-request={key: "note", decode: Decoder.Json(Text)}
-reducer go    on=ui.click(GoBtn) do= emit load()
-reducer onErr on=load.err($e, _) do= log := log + $e + ";"
-tile GoBtn = button(text="Go", onClick=go)
-tile App = column(GoBtn, text("log: " + log))
-app M caps=[storage.read] routes={"/" -> App, "/404" -> App} init=[]`);
+effect cancelLoad cap=http.cancel in=EffectId out=Unit
+reducer go    on=ui.click(GoBtn)   do= lastId := emit load()
+reducer stop  on=ui.click(StopBtn) do= emit cancelLoad(lastId)
+reducer onErr on=load.err($e, _)   do= log := log + $e + ";"
+tile GoBtn   = button(text="Go", onClick=go)
+tile StopBtn = button(text="Stop", onClick=stop)
+tile App = column(GoBtn, StopBtn, text("log: " + log))
+app M caps=[storage.read, http.cancel] routes={"/" -> App, "/404" -> App} init=[]`);
     let reads = 0;
     const { root } = mountWithServer(shape, 0, {
       "storage.read": () => {
@@ -214,9 +215,9 @@ app M caps=[storage.read] routes={"/" -> App, "/404" -> App} init=[]`);
     await tick(20);
     expect(logOf(root)).toBe("");
 
-    clickContaining(root, "Go");
+    clickContaining(root, "Stop");
     await tick(0);
     expect(logOf(root)).toBe("aborted;");
-    expect(reads).toBe(2);
+    expect(reads).toBe(1);
   });
 });

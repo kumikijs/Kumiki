@@ -72,9 +72,18 @@ const STEP_KEYS = ["label", "do", "expect"] as const satisfies readonly (keyof S
 const SCRIPT_OUTCOMES = ["ok", "err"] as const;
 
 /** A result a scenario scripts in place of what an effect's provider would answer. */
-export type EffectScript = { outcome: (typeof SCRIPT_OUTCOMES)[number]; value?: unknown };
+export type EffectScript = {
+  outcome: (typeof SCRIPT_OUTCOMES)[number];
+  value?: unknown;
+  /** How many milliseconds the answer takes; at once when left out. */
+  after?: number;
+};
 
-const SCRIPT_KEYS = ["outcome", "value"] as const satisfies readonly (keyof EffectScript)[];
+const SCRIPT_KEYS = [
+  "outcome",
+  "value",
+  "after",
+] as const satisfies readonly (keyof EffectScript)[];
 
 type ActionKind<A> = A extends unknown ? keyof A : never;
 
@@ -338,7 +347,12 @@ function validateScript(script: unknown, where: string): string[] {
     if ((SCRIPT_KEYS as readonly string[]).includes(key)) continue;
     problems.push(`${where}: ${unknownKey("key", key, SCRIPT_KEYS)}`);
   }
-  const { outcome } = script as { outcome?: unknown };
+  const { outcome, after } = script as { outcome?: unknown; after?: unknown };
+  if (after !== undefined && !isWaitable(after)) {
+    problems.push(
+      `${where}.after needs a duration in milliseconds, 0 to ${MAX_WAIT_MS}, not ${shownResult(after)}`,
+    );
+  }
   if (!(SCRIPT_OUTCOMES as readonly unknown[]).includes(outcome)) {
     const outcomes = SCRIPT_OUTCOMES.map((o) => `"${o}"`).join(" or ");
     problems.push(

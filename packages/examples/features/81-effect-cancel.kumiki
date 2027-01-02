@@ -19,9 +19,8 @@ effect cancelSearch cap=http.cancel in=EffectId out=Unit
 reducer onInput  on=ui.input(SearchBox)        do= query := $event.value
                                                   let h = emit search(query)
                                                   searchEffectId := h
+                                                  result := "searching"
 reducer onCancel on=ui.click(CancelBtn)        do= emit cancelSearch(searchEffectId)
-                                                  searchEffectId := EffectId.none
-                                                  result := "cancelled"
 reducer onOk     on=search.ok($body, _)        do= result := $body
                                                   searchEffectId := EffectId.none
 reducer onErr    on=search.err($err, _)        do= result := if $err.message == "aborted" then "cancelled" else "err: " + $err.message

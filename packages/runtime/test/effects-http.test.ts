@@ -103,7 +103,7 @@ describe("httpFetch", () => {
     expect(v.status).toBe(401);
   });
 
-  it("aborts after timeout", async () => {
+  it("says that the time ran out, which a cancel does not", async () => {
     globalThis.fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
       return new Promise<Response>((_, reject) => {
         init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
@@ -112,7 +112,7 @@ describe("httpFetch", () => {
     const res = await httpFetch("GET", { url: "/slow" }, { baseUrl: "https://x", timeout: 5 });
     expect(res).toEqual({
       kind: "err",
-      value: { status: 0, message: "aborted", body: { _tag: "None" } },
+      value: { status: 0, message: "timeout", body: { _tag: "None" } },
     });
   });
 
@@ -196,7 +196,7 @@ describe("httpFetch", () => {
         })),
       ),
     ),
-  )("reports $by during a $status's body read under $decode as aborted, not what the response said", async ({
+  )("reports $by during a $status's body read under $decode as such, not what the response said", async ({
     by,
     status,
     decode,
@@ -222,9 +222,10 @@ describe("httpFetch", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(calls).toHaveLength(1);
     if (by === "a cancel") ctl.abort();
+    const message = by === "a cancel" ? "aborted" : "timeout";
     expect(await pending).toEqual({
       kind: "err",
-      value: { status: 0, message: "aborted", body: { _tag: "None" } },
+      value: { status: 0, message, body: { _tag: "None" } },
     });
   });
 
