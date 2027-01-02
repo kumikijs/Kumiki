@@ -13,7 +13,13 @@ export const APP_A = `app A
 `;
 
 /** A way a path can hold no program: its last name, how to make it, and how a verb refuses it. */
-type NoProgram = { name: string; make: (path: string) => void; refusal: (path: string) => string };
+type NoProgram = {
+  name: string;
+  make: (path: string) => void;
+  refusal: (path: string) => string;
+  /** Whether an `add` begins a program there. */
+  free?: true;
+};
 
 export const NO_PROGRAM: Array<[string, NoProgram]> = [
   [
@@ -21,6 +27,7 @@ export const NO_PROGRAM: Array<[string, NoProgram]> = [
     {
       name: "other.kumiki",
       make: () => undefined,
+      free: true,
       refusal: (path) => `File "${path}" not found`,
     },
   ],

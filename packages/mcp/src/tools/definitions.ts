@@ -5,6 +5,7 @@ import {
   describeBundle,
   describeEdit,
   describeFault,
+  describeRevert,
   describeSkipped,
   editDef,
   findEntry,
@@ -15,17 +16,20 @@ import {
   linesInFile,
   listDefs,
   load,
+  lockDef,
   MAY_REFER,
   mentionsOf,
   type OpLogEntry,
   type OpLogOptions,
   opLogPath,
   patchApply,
+  patchRevertAll,
   removeDefs,
   renameDef,
   replaceDef,
   requireSourceFile,
   type SkippedOpLogLine,
+  unlockDef,
   viewDef,
   viewedErrors,
   viewHistory,
@@ -210,7 +214,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     "kumiki_add",
     {
       title: "Add a definition",
-      description: `Append a new definition to a program. Returns the new op-id.${SKIPPED_LINE_NOTE}`,
+      description: `Append a new definition to a program. Where there is no file at \`path\`, in a directory that exists, it begins a new program there, and the answer says so. Returns the new op-id.${SKIPPED_LINE_NOTE}`,
       inputSchema: {
         path: programPath,
         layer: z.enum(LAYERS),
@@ -219,7 +223,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
           .string()
           .optional()
           .describe(
-            "For a program in several files only, which needs it: the file the definition goes to, as a path from the program's directory. One the program does not have yet is created.",
+            "For a program in several files only, which needs it: the file the definition goes to, as a path from the program's directory. One the program does not have yet is created, and so is the directory of a new program.",
           ),
         body: z
           .string()
@@ -334,7 +338,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     {
       title: "Apply several edits as one",
       description:
-        "Apply several edits in order as one write, for a change no single edit can make because the definitions it touches have to agree: a slot's type and the reducer that writes it. What they leave together is validated once, after the last; when that fails nothing is written, and each error names the ops at fault. Returns `applied <n> ops: <op-id>, …`." +
+        "Apply several edits in order as one write, for a change no single edit can make because the definitions it touches have to agree: a slot's type and the reducer that writes it. What they leave together is validated once, after the last; when that fails nothing is written, and each error names the ops at fault. Where there is no file at `path`, a first op that is an `add` begins a new program there. Returns `applied <n> ops: <op-id>, …`." +
         SKIPPED_LINE_NOTE,
       inputSchema: { path: programPath, ops: z.array(bundleOp).nonempty(), author: editAuthor },
     },
@@ -343,6 +347,71 @@ export function registerDefinitionTools(tool: RegisterTool): void {
         (options) => patchApply(absPath(path), ops, { ...options, ...byAuthor({ author }) }),
         describeBundle,
       ),
+  );
+
+  tool(
+    "kumiki_revert",
+    {
+      title: "Undo an edit",
+      description:
+        "Undo one edit, or several as one write, by the ids that the editing tools return and `kumiki_history` lists. Every definition goes back to its text before the edit, wherever it stands by now. Refused, with nothing written, when a later edit changed what the edit wrote, or when the program would have new errors. Returns the id of the edit that undoes it, which can be undone too." +
+        SKIPPED_LINE_NOTE,
+      inputSchema: {
+        path: programPath,
+        opId: z
+          .union([z.string(), z.array(z.string()).nonempty()])
+          .describe("The id of the edit, such as op_01J…, or a list of ids in any order"),
+        author: editAuthor,
+      },
+    },
+    async ({ path, opId, author }) =>
+      opLogAnswer(
+        (options) =>
+          patchRevertAll(absPath(path), [opId].flat(), { ...options, ...byAuthor({ author }) }),
+        describeRevert,
+      ),
+  );
+
+  tool(
+    "kumiki_lock",
+    {
+      title: "Reserve definitions for an agent",
+      description:
+        "Reserve definitions for one agent: an edit of them is then refused unless its `author` is that agent. Refused when the pattern overlaps one that another agent holds. `kumiki_unlock` releases them.",
+      inputSchema: {
+        path: programPath,
+        agent: z
+          .string()
+          .min(1)
+          .describe("The agent the lock is for, as its edits give it as `author`"),
+        pattern: z
+          .string()
+          .describe(
+            "Qualified names, comma-separated, where * stands for any letters: slot.todo*,reducer.add",
+          ),
+      },
+    },
+    async ({ path, agent, pattern }) => {
+      lockDef(absPath(path), agent, pattern);
+      return text(`locked ${pattern} for ${agent}`);
+    },
+  );
+
+  tool(
+    "kumiki_unlock",
+    {
+      title: "Release an agent's locks",
+      description:
+        "Release every definition of a program that is reserved for an agent. Release your own when your edits are done.",
+      inputSchema: {
+        path: programPath,
+        agent: z.string().min(1).describe("The agent whose locks to release"),
+      },
+    },
+    async ({ path, agent }) => {
+      unlockDef(absPath(path), agent);
+      return text(`unlocked ${agent}`);
+    },
   );
 
   tool(

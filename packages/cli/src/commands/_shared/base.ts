@@ -6,11 +6,14 @@ export const BASE_OPTION = [
   "the path the app is served under, such as /my-app/ (default: /)",
 ] as const;
 
-/** The path a `--base` names, as a page writes it: with a slash at both ends. */
+/** The path that `raw` names, as a page writes it: with a slash at both ends. */
+export function servedUnder(raw: string): string | undefined {
+  return leavesOrigin(raw) || /^\.|[?#]/.test(raw) ? undefined : `${basePath(raw)}/`;
+}
+
 export function parseBase(raw: string): string {
-  if (leavesOrigin(raw) || /^\.|[?#]/.test(raw)) {
-    console.error(`invalid --base '${raw}': expected a path such as /my-app/`);
-    process.exit(2);
-  }
-  return `${basePath(raw)}/`;
+  const base = servedUnder(raw);
+  if (base !== undefined) return base;
+  console.error(`invalid --base '${raw}': expected a path such as /my-app/`);
+  process.exit(2);
 }

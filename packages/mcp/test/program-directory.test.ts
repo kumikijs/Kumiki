@@ -60,6 +60,9 @@ describe("a program in several files", () => {
       kumiki_remove: { name: "slot.count" },
       kumiki_patch_apply: { ops: [{ op: "remove", layer: "slot", name: "count" }] },
       kumiki_history: { name: "slot.count" },
+      kumiki_revert: { opId: "op-1" },
+      kumiki_lock: { agent: "agent-1", pattern: "slot.*" },
+      kumiki_unlock: { agent: "agent-1" },
       kumiki_episode: { episodeId: "e-1" },
     };
     const tools = (await listTools()).filter((t) => t.inputSchema.properties?.path !== undefined);

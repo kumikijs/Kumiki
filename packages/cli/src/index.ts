@@ -1,5 +1,6 @@
 export { describeCaughtPanic, HEADLESS_ACTION_KEYS, reportText } from "@kumikijs/runtime";
-export { type BuildOptions, type BuildReport, buildFile } from "./commands/build.ts";
+export { servedUnder } from "./commands/_shared/base.ts";
+export { type BuildOptions, type BuildReport, buildFile, describeBuild } from "./commands/build.ts";
 export { type CheckScope, filterByScope } from "./commands/check.ts";
 export { type DevCmdOptions, devCmd, startDevServer } from "./dev.ts";
 export { formatDiagnostic, type ProgramDiagnostic } from "./diagnostic.ts";

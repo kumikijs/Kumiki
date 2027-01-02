@@ -3,7 +3,7 @@ import { addDef, describeEdit } from "../mutate.ts";
 import { LAYERS } from "../store.ts";
 import { bodyFileOption, resolveBody } from "./_shared/body-input.ts";
 import { authorOption, writeOptions } from "./_shared/op-log.ts";
-import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
+import { PROGRAM_ARG, sourceFileOrNewArg } from "./_shared/source-file.ts";
 import { exitWithUsage, printOrExit } from "./_shared/usage.ts";
 
 const USAGE =
@@ -12,7 +12,9 @@ const USAGE =
 export function registerAdd(program: Command): string {
   program
     .command("add")
-    .description("Add a new definition to a program")
+    .description(
+      "Add a new definition to a program, which it creates when there is none at the path",
+    )
     .argument("<file>", PROGRAM_ARG)
     .addArgument(new Argument("<layer>", "kind of definition to add").choices([...LAYERS]))
     .argument("<name>", "definition name")
@@ -41,7 +43,7 @@ export function registerAdd(program: Command): string {
           bodyFile: options.bodyFile,
           usage: USAGE,
         });
-        const path = sourceFileArg(file);
+        const path = sourceFileOrNewArg(file);
         printOrExit(() =>
           describeEdit(
             addDef(path, layer, name, body, {

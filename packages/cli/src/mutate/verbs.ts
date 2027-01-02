@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { BUILTIN_EFFECTS, rewriteFile, splitFiles } from "@kumikijs/compiler";
 import { isProgramDirectory } from "@kumikijs/compiler/node";
 import {
@@ -12,11 +13,12 @@ import {
   type NamedUnread,
   type RefSite,
   requireSourceFile,
+  requireSourceFileOrNew,
   type Store,
   spliceLines,
 } from "../store.ts";
 import { withWriteLock } from "../write-lock.ts";
-import { programFile } from "../write-program.ts";
+import { beginning, programFile } from "../write-program.ts";
 import { compareQNames, type Draft, onDisk } from "./commit.ts";
 import {
   appended,
@@ -52,8 +54,8 @@ export function addDef(
   body: string,
   { file, ...options }: WriteOptions & { file?: string } = {},
 ): EditReport<"add"> {
-  requireSourceFile(path);
-  if (file !== undefined && !isProgramDirectory(path)) {
+  requireSourceFileOrNew(path);
+  if (file !== undefined && existsSync(path) && !isProgramDirectory(path)) {
     throw new Error(
       `add rejected: ${path} is a program in one file, so it has no "${file}" to add to; nothing was written`,
     );
@@ -69,7 +71,13 @@ export function addDefs(
   options: LogOptions = {},
 ): EditReport<"add"> {
   enforceLock(path, `${defs[0].layer}.${defs[0].name}`, authorOf(options.author));
-  return withWriteLock(path, () => addIn(onDisk(path, options), defs));
+  const inDirectory = defs.some((d) => d.file !== undefined);
+  return withWriteLock(path, () =>
+    beginning(path, { inDirectory }, (began) => ({
+      ...addIn(onDisk(path, options), defs),
+      ...began,
+    })),
+  );
 }
 
 export function addIn(draft: Draft, defs: readonly [DefSpec, ...DefSpec[]]): EditReport<"add"> {

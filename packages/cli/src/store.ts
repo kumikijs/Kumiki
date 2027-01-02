@@ -1,5 +1,5 @@
 import { statSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import {
   buildDefIndex,
   type Def,
@@ -110,6 +110,23 @@ export function requireSourceFile(path: string): string {
     );
   }
   refuseOneFile(abs);
+  return abs;
+}
+
+/** `requireSourceFile` for a verb that begins the program where there is none at the path yet. */
+export function requireSourceFileOrNew(path: string): string {
+  const abs = resolve(process.cwd(), path);
+  if (statSync(abs, { throwIfNoEntry: false }) !== undefined) return requireSourceFile(path);
+  refuseOneFile(abs);
+  const dir = dirname(abs);
+  if (statSync(dir, { throwIfNoEntry: false })?.isDirectory() !== true) {
+    throw new Error(`"${abs}" cannot be created: there is no directory "${dir}"`);
+  }
+  if (!abs.endsWith(".kumiki")) {
+    throw new Error(
+      `File "${abs}" not found, and only one whose name ends in ".kumiki" is created`,
+    );
+  }
   return abs;
 }
 

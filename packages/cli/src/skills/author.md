@@ -124,7 +124,8 @@ from the directory; the other edits find the definition by its name.
    | the build's output, the dev server, embedding | `runtime/build`, `runtime/dev`, `runtime/embedding` |
    | the edit verbs, exit codes, the MCP tools | `tools/editing`, `tools/cli`, `tools/mcp` |
 
-2. Write the program.
+2. Write the program: the file itself, or a definition at a time with `kumiki add`, which creates the
+   file when there is none.
 3. Verify it. All three, every time:
 
    ```sh

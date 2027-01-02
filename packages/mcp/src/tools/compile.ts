@@ -1,8 +1,14 @@
 import {
+  type BuildOptions,
+  type BuildReport,
+  buildFile,
+  describeBuild,
   describeScenario,
   HEADLESS_ACTION_KEYS,
   PAGE_TEXT_LIMIT,
+  requireSourceFile,
   runScenarioSource,
+  servedUnder,
   smokeLines,
   smokeSource,
 } from "@kumikijs/cli";
@@ -27,6 +33,8 @@ import {
   diagnosticList,
   failed,
   RUN_WARNINGS,
+  type ToolFailure,
+  type ToolText,
   text,
   toDiagnostics,
   withWarnings,
@@ -71,6 +79,41 @@ function validate(
     failing: diagnostics.some((d) => d.severity === "error"),
     diagnostics,
   };
+}
+
+function buildFailure({
+  warnings,
+  errors,
+}: Pick<Extract<BuildReport, { kind: "fail" }>, "warnings" | "errors">): ToolFailure {
+  const [list, ...leftOut] = diagnosticList(toDiagnostics([...warnings, ...errors]));
+  return failed(`build failed:\n${list}`, ...leftOut);
+}
+
+/** `kumiki build`. */
+async function writeBuild(
+  input: { [K in "path" | "source" | "base"]?: string | undefined } & {
+    [K in "includeJs" | "module" | "minify" | "bundle"]?: boolean | undefined;
+  } & { outDir: string; capabilities?: string[] | undefined },
+): Promise<ToolText> {
+  if (input.path === undefined || input.source !== undefined) {
+    throw new Error("a build is written from a `path`, not from a `source`");
+  }
+  if (input.includeJs) throw new Error("`includeJs` and `outDir` exclude each other");
+  const base = input.base === undefined ? undefined : servedUnder(input.base);
+  if (input.base !== undefined && base === undefined) {
+    throw new Error(`\`base\` is "${input.base}", and not a path such as /my-app/`);
+  }
+  const outDir = absPath(input.outDir);
+  const options: BuildOptions = {
+    module: input.module === true,
+    minify: input.minify === true,
+    bundle: input.bundle === true,
+    ...(base === undefined ? {} : { base }),
+  };
+  const path = requireSourceFile(input.path);
+  const report = await buildFile(path, outDir, options, capsForInput(input));
+  if (report.kind === "fail") return buildFailure(report);
+  return text(...withWarnings(describeBuild(report, outDir, options), report.warnings));
 }
 
 export function registerCompileTools(tool: RegisterTool): void {
@@ -120,15 +163,46 @@ export function registerCompileTools(tool: RegisterTool): void {
     "kumiki_build",
     {
       title: "Build Kumiki source",
-      description: `Compile a Kumiki program to a self-contained JS module (runtime inlined). Pass \`source\` or \`path\`. On success the first content item is a size summary, or with \`includeJs\` the generated JS and nothing else; when the compile reported warnings, a second content item holds them, \`warnings:\` followed by a JSON list of diagnostics, and the build still succeeds. On failure the result is \`isError\` and its one item is \`build failed:\` followed by a JSON list of every diagnostic: the warnings, then the errors that failed it. ${DIAGNOSTIC_SHAPE}`,
+      description: `Compile a Kumiki program to a self-contained JS module (runtime inlined). Pass \`source\` or \`path\`. On success the first content item is a size summary, or with \`includeJs\` the generated JS and nothing else. With \`outDir\` and a \`path\`, it writes the app there as \`kumiki build\` does, index.html, app.js and the runtime modules beside it, and the first content item names the files; when the compile reported warnings, a second content item holds them, \`warnings:\` followed by a JSON list of diagnostics, and the build still succeeds. On failure the result is \`isError\` and its one item is \`build failed:\` followed by a JSON list of every diagnostic: the warnings, then the errors that failed it. ${DIAGNOSTIC_SHAPE}`,
       inputSchema: {
         source: z.string().optional(),
         path: programPath.optional(),
         includeJs: z.boolean().optional().describe("Return full JS (default: only a summary)"),
+        outDir: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("The directory to write the app to, created when it is not there"),
+        module: z
+          .boolean()
+          .optional()
+          .describe(
+            "With `outDir`: write a module that exports the app, for another page to mount, in place of a page",
+          ),
+        minify: z.boolean().optional().describe("With `outDir`: minify what is written"),
+        bundle: z
+          .boolean()
+          .optional()
+          .describe("With `outDir`: link the runtime into app.js, minified"),
+        base: z
+          .string()
+          .optional()
+          .describe(
+            "With `outDir`: the path the app is served under, such as /my-app/ (default: /)",
+          ),
         capabilities: sourceCapabilities,
       },
     },
     async (input) => {
+      if (input.outDir !== undefined) return writeBuild({ ...input, outDir: input.outDir });
+      const needless = (["module", "minify", "bundle", "base"] as const).filter(
+        (option) => input[option] !== undefined,
+      );
+      if (needless.length > 0) {
+        throw new Error(
+          `\`${needless.join("`, `")}\` is for a build that is written: give an \`outDir\``,
+        );
+      }
       const source = readSource(input);
       const result = compile(source, {
         runtimeSpecifier: "./runtime.js",
@@ -138,10 +212,7 @@ export function registerCompileTools(tool: RegisterTool): void {
         ...(await resolveBuiltinIcons(source)),
       });
       if (result.kind === "fail") {
-        const [list, ...leftOut] = diagnosticList(
-          toDiagnostics([...result.warnings, ...result.errors]),
-        );
-        return failed(`build failed:\n${list}`, ...leftOut);
+        return buildFailure(result);
       }
       const head = input.includeJs
         ? result.js

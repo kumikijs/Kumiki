@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import type { Command } from "commander";
 import { describeBundle, describeRevert, patchApplyFile, patchRevertAll } from "../mutate.ts";
 import { authorOption, writeOptions } from "./_shared/op-log.ts";
-import { PROGRAM_ARG, sourceFileArg } from "./_shared/source-file.ts";
+import { PROGRAM_ARG, sourceFileArg, sourceFileOrNewArg } from "./_shared/source-file.ts";
 import { exitWithUsage, printOrExit } from "./_shared/usage.ts";
 
 const APPLY_USAGE = "Usage: kumiki patch apply <file> <ops.jsonl> [--author <agent-id>]";
@@ -25,7 +25,7 @@ export function registerPatch(program: Command): string {
     .allowExcessArguments(false)
     .action((file: string, opsFile: string, options: { author?: string }) => {
       if (!file || !opsFile) exitWithUsage(APPLY_USAGE);
-      const path = sourceFileArg(file);
+      const path = sourceFileOrNewArg(file);
       printOrExit(() =>
         describeBundle(
           patchApplyFile(path, resolve(process.cwd(), opsFile), writeOptions(options)),

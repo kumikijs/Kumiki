@@ -138,7 +138,11 @@ describe.each(NO_PROGRAM)("every mutator, given a path that %s", (_what, no) => 
     ["patchRevert", (p) => patchRevert(p, "op_0000000000AAAAAAAAAAAAAAAA")],
   ];
 
-  it.each(WRITES)("%s refuses it, naming it and writing nothing beside it", (_name, write) => {
+  const refusing = no.free
+    ? WRITES.filter(([name]) => name !== "addDef" && name !== "patchApplyFile")
+    : WRITES;
+
+  it.each(refusing)("%s refuses it, naming it and writing nothing beside it", (_name, write) => {
     const dir = dirname(seedCopy(TODOMVC));
     const ops = join(dir, "ops.jsonl");
     writeFileSync(

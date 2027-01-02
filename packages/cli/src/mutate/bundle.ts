@@ -1,7 +1,15 @@
 import { readFileSync } from "node:fs";
-import { definitionText, load, loadSource, requireSourceFile, type Store } from "../store.ts";
+import {
+  definitionText,
+  load,
+  loadSource,
+  requireSourceFile,
+  requireSourceFileOrNew,
+  type Store,
+} from "../store.ts";
 import { messageOf, namesIn } from "../text.ts";
 import { withWriteLock } from "../write-lock.ts";
+import { beginning } from "../write-program.ts";
 import {
   type Change,
   type Committed,
@@ -43,6 +51,8 @@ import {
 
 /** What a bundle did: each op as its verb reports it, and the errors that were there before. */
 export type BundleReport = {
+  /** The path of the program, when the bundle is what began it. */
+  began?: string;
   edits: readonly EditReport[];
   remaining: readonly PlacedError[];
 };
@@ -53,7 +63,7 @@ export function patchApplyFile(
   opsFile: string,
   options: WriteOptions = {},
 ): BundleReport {
-  requireSourceFile(path);
+  requireSourceFileOrNew(path);
   const lines = readFileSync(opsFile, "utf8").split(/\r?\n/);
   const ops = lines.flatMap((line, i): unknown[] => {
     if (!line.trim()) return [];
@@ -80,19 +90,24 @@ export function patchApply(
   ops: readonly unknown[],
   options: WriteOptions = {},
 ): BundleReport {
-  requireSourceFile(path);
-  return withWriteLock(path, () => {
-    const bundle = new Bundle(path, PATCH_APPLY, options.author);
-    const edits = ops.map((op, i) => {
-      const named = nameOf(op);
-      return bundle.run(`op ${i + 1}${named === undefined ? "" : ` (${named})`}`, (draft) => {
-        const problem = opProblem(op);
-        if (problem !== undefined) throw new Error(problem);
-        return applyOne(draft, op as RawOp);
+  const first = (ops[0] ?? {}) as Partial<RawOp>;
+  if (first.op === "add") requireSourceFileOrNew(path);
+  else requireSourceFile(path);
+  const begun = { inDirectory: first.file !== undefined };
+  return withWriteLock(path, () =>
+    beginning(path, begun, (began) => {
+      const bundle = new Bundle(path, PATCH_APPLY, options.author);
+      const edits = ops.map((op, i) => {
+        const named = nameOf(op);
+        return bundle.run(`op ${i + 1}${named === undefined ? "" : ` (${named})`}`, (draft) => {
+          const problem = opProblem(op);
+          if (problem !== undefined) throw new Error(problem);
+          return applyOne(draft, op as RawOp);
+        });
       });
-    });
-    return { edits, remaining: bundle.write(options) };
-  });
+      return { ...began, edits, remaining: bundle.write(options) };
+    }),
+  );
 }
 
 /** One op of a bundle, and the program as it leaves it. */
