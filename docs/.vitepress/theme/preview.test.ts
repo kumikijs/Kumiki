@@ -56,7 +56,7 @@ describe("preview pipeline", () => {
     expect(r.kind === "err" && r.message).not.toBe("");
   });
 
-  it("lets a preview run scripts and submit forms, and nothing else", () => {
-    expect(PREVIEW_SANDBOX).toBe("allow-scripts allow-forms");
+  it("lets a preview run scripts, submit forms and save files, and nothing else", () => {
+    expect(PREVIEW_SANDBOX).toBe("allow-scripts allow-forms allow-downloads");
   });
 });

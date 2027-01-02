@@ -79,8 +79,9 @@ ${seams}</script>
 }
 
 // Without allow-forms Chromium blocks a sandboxed form's submission before `submit` fires,
-// and the form tile only reacts to `submit`.
-export const PREVIEW_SANDBOX = "allow-scripts allow-forms";
+// and the form tile only reacts to `submit`. Without allow-downloads no browser saves the file that
+// `file.save` hands it, and the app is not told.
+export const PREVIEW_SANDBOX = "allow-scripts allow-forms allow-downloads";
 
 export type ExamplePreview = { kind: "ok"; srcdoc: string } | { kind: "err"; message: string };
 
