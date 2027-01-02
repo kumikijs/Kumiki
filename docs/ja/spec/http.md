@@ -411,7 +411,7 @@ app Search caps=[http.get] routes={"/" -> Home} init=[]
 - `http.post` で送る検索は書き込みとして扱われる。その reducer は、送ったときの入力で古い応答を見分ける：`reducer shown on=search.ok($text, $q) do= if $q == query then found := $text`。
 - 順序が問題になる書き込みには `queue` を使う。どちらも実行中の 2 つの debounce された書き込みがサーバに届く順序を、Kumiki は約束できない。
 
-動く例：[361-debounced-search](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/361-debounced-search.kumiki)。
+動く例：[82-debounced-search](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/82-debounced-search.kumiki)。
 
 ---
 
@@ -728,7 +728,7 @@ tile TodoRow in=Todo = row(
 - reducer は、自分がすでに書いた値を読む。`draft := ""` の次の行では `draft` は `""` なので、テキストを先に `let` で取っておき、行とリクエストの両方に渡す。
 - 保存に失敗した行は、印と、もう一度送るボタンを付けてリストに残す。いくつ失敗してもテキストは失われず、入力欄は入力中のもののために空けておける。
 
-動作する例：[340-optimistic-update](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/340-optimistic-update.kumiki)。
+動作する例：[85-optimistic-update](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/85-optimistic-update.kumiki)。
 
 ### 6.8.4 保存した型が変わるとき {#_6-8-4-when-a-stored-type-changes}
 

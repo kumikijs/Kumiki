@@ -168,7 +168,7 @@ tile MemberForm = form(column(
 
 **空の行**。`members` は `{name: "", email: ""}` を受け取らない：初期値は行を持たないので、行が空でもよいと述べているものはなく、`members` から `Member` を読むコードはその規則に頼ってよい。入力中の行は、上の `draft` のように専用の slot に置き、送信されたときに加える。行をその場で編集し、未完成のまま残ることがあるなら、それは別の型である：規則のない型（`type MemberRow = {name: Text, email: Text}`）で行を宣言し、使うところで `Member` にする。行の規則が拒否するリテラルは [E0247](./errors.md#e0247-refused-literal) になる。
 
-動く例：[349-add-and-clear-a-form](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/349-add-and-clear-a-form.kumiki)。
+動く例：[49-add-and-clear-a-form](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/49-add-and-clear-a-form.kumiki)。
 
 ---
 
@@ -221,7 +221,7 @@ input(bind=phone, type="tel", pattern="[0-9\\-]+")
 
 `placeholder` なしで書いた `select` は必ずいずれかの option を表示するので、空にはならない。残りのコントロールには、ブラウザが見つけられる空の状態がない。`slider` は常に数値を持ち、`button` と `editable` は HTML の検証の対象ではない。それらに書いた `required` は、何にも読まれない prop として報告される（[W0222](./errors.md#w0222-unread-prop-warning)）。
 
-動く例：[456-required-controls](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/456-required-controls.kumiki)。
+動く例：[51-required-controls](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/51-required-controls.kumiki)。
 
 ### 5.3.3 `auto-focus`
 
@@ -431,7 +431,7 @@ tile SignupForm = form(
 - 不一致は、必要な場所で 2 つの slot から求める。そのため、どちらのフィールドを編集してもメッセージとボタンが追従する。2 つ目のフィールドの `ui.input` で書く slot に持たせると、1 つ目のフィールドを後から変えたことに気づかない。
 - 送信のときにもう一度確かめる。無効にしたボタンは訪問者に見せるものであって、フォームの送信はボタンを通るとは限らない。
 
-動作する例：[341-password-confirmation](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/341-password-confirmation.kumiki)。
+動作する例：[50-password-confirmation](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/50-password-confirmation.kumiki)。
 
 ---
 

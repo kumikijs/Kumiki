@@ -168,7 +168,7 @@ Each field is judged on its own, so a reducer may fill in one (`draft.name := pr
 
 **An empty row.** `members` takes no `{name: "", email: ""}`: its default holds no row, so nothing says that one may be empty, and code that reads a `Member` from it may rely on its rules. Keep the row being written in a slot of its own, as `draft` above, and add it once it is submitted. Where rows are edited in place and one may stay unfinished, that is another type: declare the rows without the rules (`type MemberRow = {name: Text, email: Text}`) and make `Member`s of them where they are used. A literal that a row's rules refuse is [E0247](./errors.md#e0247-refused-literal).
 
-Working example: [349-add-and-clear-a-form](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/349-add-and-clear-a-form.kumiki).
+Working example: [49-add-and-clear-a-form](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/49-add-and-clear-a-form.kumiki).
 
 ---
 
@@ -221,7 +221,7 @@ A form with no `novalidate=true` does not submit while a `required` control in i
 
 A `select` written without a `placeholder` always shows one of its options, so it is never empty. The other controls have no empty state for the browser to find: `slider` always has a number, and HTML validates neither a `button` nor an `editable`. A `required` written on one of those is reported as a prop nothing reads ([W0222](./errors.md#w0222-unread-prop-warning)).
 
-Working example: [456-required-controls](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/456-required-controls.kumiki).
+Working example: [51-required-controls](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/51-required-controls.kumiki).
 
 ### 5.3.3 `auto-focus`
 
@@ -431,7 +431,7 @@ tile SignupForm = form(
 - The mismatch is worked out from both slots wherever it is needed, so an edit to either field moves the message and the button. A slot written on the `ui.input` of the second field would not notice the first one changing later.
 - The submit asks again. The disabled button is for the visitor to see, and not every submit of a form goes through it.
 
-Working example: [341-password-confirmation](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/341-password-confirmation.kumiki).
+Working example: [50-password-confirmation](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/50-password-confirmation.kumiki).
 
 ---
 

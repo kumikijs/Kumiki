@@ -50,7 +50,7 @@ page(heading("Not found"), link(to="/", text="Home"))
 
 組み込みのページは、これらの tile をほかの場所に書いたときと同じように描画されるので、アプリのテーマが効く。宣言したページが現れる場所にはどこでも現れる：history ルータでも memory ルータでも、サーバーレンダリングでも、ハイドレートしたページでもである。表示中のルートも同じく `/404` であり、`route.path` は要求されたパスなので、エントリを宣言しなくても `route.enter("/404")` は発火する（[§3.4](#_3-4-ルートライフサイクル)）。プログラムの tile ではないので、`ui.*` や `tile.*` の購読がこれを指すことはなく、プログラム自身の `NotFound` という名前の tile とも関係がない。何かを変えたいときは `/404` を宣言する。キーは `"/404"` と書く：`"/404/"` のような別の書き方は E0001（`404-spelling`）である。
 
-`/` の **1 ページだけ**を持ち、そこから移るものが何もない（`link` も、ナビゲーションの effect も、`nav.*` ケイパビリティもない）アプリは、組み込みのページではなく、どのパスでもそのページを表示する。パスが指しえたほかのページはなく、他人のサイトのページに埋め込んだウィジェットもこの形のアプリである。このとき、どのパスも `/` のルートがマッチする：`route.pattern` は `"/"`、`route.path` は要求されたパスになる。したがって `route.enter("/")` はアプリがどこで開いても発火し、`/search?q=tea` は `route.query` に `q` を持つそのページである。`route.*("/404")` の reducer は、マッチするルートのないパスを `/` と区別するので、それを持つアプリは組み込みのページを表示する。動く例：[455-one-page-reads-its-url](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/455-one-page-reads-its-url.kumiki)。
+`/` の **1 ページだけ**を持ち、そこから移るものが何もない（`link` も、ナビゲーションの effect も、`nav.*` ケイパビリティもない）アプリは、組み込みのページではなく、どのパスでもそのページを表示する。パスが指しえたほかのページはなく、他人のサイトのページに埋め込んだウィジェットもこの形のアプリである。このとき、どのパスも `/` のルートがマッチする：`route.pattern` は `"/"`、`route.path` は要求されたパスになる。したがって `route.enter("/")` はアプリがどこで開いても発火し、`/search?q=tea` は `route.query` に `q` を持つそのページである。`route.*("/404")` の reducer は、マッチするルートのないパスを `/` と区別するので、それを持つアプリは組み込みのページを表示する。動く例：[67-one-page-reads-its-url](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/67-one-page-reads-its-url.kumiki)。
 
 どのパスでも同じ 1 つの tile を表示するアプリには、自分がどこにいるかを尋ねるものがないかぎり、`kumiki build` はルータを含めない。ページが 1 つだけのアプリも、`"/404"` に `"/"` と同じ tile を宣言したアプリもこれにあたる。ページ・reducer・`fn` で `route` slot（[§3.2](#_3-2-current-route-state)）を読むアプリと、`route.*` の reducer を持つアプリは、URL を読むルータを含む。
 
@@ -609,7 +609,7 @@ app SignInGuard
 - セッションを `app.init` ではなく `app.start` で読むのは、サーバが描画したページでも読むためである（[§3.5.1](#_3-5-1-enter-guard)）。
 - `signingIn` があるので、サインインは一度に 1 つしか進まない。2 つ目があると、その応答は 1 つ目が消した `wanted` を見て、受信箱へ移ってしまう。
 
-動作する例：[343-sign-in-guard](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/343-sign-in-guard.kumiki)。
+動作する例：[71-sign-in-guard](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/71-sign-in-guard.kumiki)。
 
 ---
 

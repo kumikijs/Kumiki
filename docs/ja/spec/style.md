@@ -316,7 +316,7 @@ row(Logo, Menu {hidden: {base: true, md: false}}, MenuButton {hidden: {md: true}
 
 tile はツリーに残る。描画はされ続け、要素は入力された内容を保ち、再び表示されると元のレイアウトに戻る。`overlay` の中では、それを載せたレイヤーも一緒に外れるので、ポインターは下にあるものに届く。tile をページに含めないときは `when` か `if` を使う。
 
-動く例：[360-shown-by-width](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/360-shown-by-width.kumiki)。
+動く例：[59-shown-by-width](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/59-shown-by-width.kumiki)。
 
 ---
 
@@ -397,7 +397,7 @@ button(text="Save", disabled=saving) {
 
 残りの 4 つは、レコードを返す `fn` の呼び出しのように、どんな式でブロックを与えても状態のスタイルになる。ブロックでない値は何のスタイルにもならない。builtin に書けば [E0201](./errors.md#e0201-type-mismatch) である。ただし reducer がその prop を `$el.<prop>` として読むなら、`row(…) {active: t.id == current}` のようにデータである。`check`・`switch`・`radio` の `checked` はその場合も E0201 である。そこで reducer が読むのは prop ではなく、チェックされているかどうかだからである。user tile の呼び出し側に書いたそのような値もデータであり、その tile のルートが同じ状態に持つスタイルは残る。
 
-動く例：[457-state-styles](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/457-state-styles.kumiki)。
+動く例：[57-state-styles](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/57-state-styles.kumiki)。
 
 ---
 

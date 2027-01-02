@@ -201,7 +201,7 @@ group-by(expr)              : Map(K, List(T))  ; K は expr の結果の型
 to-set                      : Set(T)
 ```
 
-`to-map(expr)` はリストに索引を付ける：各要素は、その要素について `expr` が返すキーの値になり、同じキーになる要素が複数あれば最後のものが残る。`group-by(expr)` はすべての要素を残し、同じキーの要素はリストの順に並ぶ。どちらのキーも、リストに最初に現れた順に加わる。ただしどの `Map` も、キーのうち 0 から 4294967294 までの整数を、`"10"` のような `Text` も含めて、先に小さい順に並べる：2026・2024・2025 年の投稿に対する `posts.group-by($1.year).keys` は `[2024, 2025, 2026]` である。グループを決まった順に見せるには、その `.entries` を並べ替える。`to-set` は同じ値を 1 つだけ残す。`users : List(User)` なら、`users.to-map($1.id)` は `Map(UserId, User)`、`users.to-map($1.id).map($2.name)` は `Map(UserId, Text)`、`users.map($1.team).to-set` は `Set(Text)` である。`Decoder` であるか `Decoder` を持つキーや要素は、型に書いたときと同じく [E0204](./errors.md#e0204-effect-id-misuse) になる。動く例：[348-index-a-list](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/348-index-a-list.kumiki)。
+`to-map(expr)` はリストに索引を付ける：各要素は、その要素について `expr` が返すキーの値になり、同じキーになる要素が複数あれば最後のものが残る。`group-by(expr)` はすべての要素を残し、同じキーの要素はリストの順に並ぶ。どちらのキーも、リストに最初に現れた順に加わる。ただしどの `Map` も、キーのうち 0 から 4294967294 までの整数を、`"10"` のような `Text` も含めて、先に小さい順に並べる：2026・2024・2025 年の投稿に対する `posts.group-by($1.year).keys` は `[2024, 2025, 2026]` である。グループを決まった順に見せるには、その `.entries` を並べ替える。`to-set` は同じ値を 1 つだけ残す。`users : List(User)` なら、`users.to-map($1.id)` は `Map(UserId, User)`、`users.to-map($1.id).map($2.name)` は `Map(UserId, Text)`、`users.map($1.team).to-set` は `Set(Text)` である。`Decoder` であるか `Decoder` を持つキーや要素は、型に書いたときと同じく [E0204](./errors.md#e0204-effect-id-misuse) になる。動く例：[14-index-a-list](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/14-index-a-list.kumiki)。
 
 `contains(x)` と `unique` は要素を `==` で比較し、これは値による比較である
 （[language §1.9.4](./language.md#_1-9-4-演算子の型)）：`[Admin, Editor].contains(Admin)`
@@ -541,7 +541,7 @@ CommonMark と違うのは 2 点である：段落の中の改行は改行とし
 
 `check`・`radio`・`switch` は、クライアントでもサーバーレンダリングでも、`<label>` の中の `<input>` である。コントロールは `<input>` の方で、タイルの `id`・`role`・`test-id`・`aria-*`・`data-*` はそこに付く。そのため `label {for: …}` で名付けて切り替えることができ、`switch` は `role` が `switch` のチェックボックスになる。タイルの `class` とスタイルは `<label>` に付く。3 つの `label` はボックスの横に出るテキストで、`<input>` の後ろの `<span>` になり、空なら何も出さない。ラベルはタイルのテキストと同じくその値の `show`（[§2.2.7](#_2-2-7-int-float)）であり、`Bytes` はその base64、バリアントはそのタグになる。`radio` の `group` はその `<input>` の `name` 属性であり、それを共有するラジオが 1 つの組になるのはこのためである（[フォーム §5.5.2](./forms.md#_5-5-2-radio)）。`slider` の `value` は[フォーム §5.3](./forms.md#_5-3-入力要素の共通-props) の一方向の値である：スライダーはそれを表示し、reducer が変えればそれに追従する。`bind` が併記されていればそちらが読まれる（[W0216](./errors.md#w0216-selection-beside-bind-warning)）。`group` も `value` も、引数としても props ブロックにも書ける。
 
-`editable` が保持するのはテキストだけである。Enter を押すと、画面と同じように slot でも行が始まり、`"\n"` として入る。テキストは改行と空白をそのまま表示し（`white-space: pre-wrap`）、これはクライアントでもサーバーレンダリングでも同じである。ブラウザは書式のショートカットを受け付けず、貼り付けやドロップではマークアップを除いたテキストだけを入れる。動く例：[419-editable-lines](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/419-editable-lines.kumiki)。`plaintext-only` を持たないブラウザ（136 より前の Firefox）には、代わりに `contenteditable="true"` を渡す。そこでは次に描画されるまで書式が画面に残るが、slot に入るのは改行も含めてテキストだけである。
+`editable` が保持するのはテキストだけである。Enter を押すと、画面と同じように slot でも行が始まり、`"\n"` として入る。テキストは改行と空白をそのまま表示し（`white-space: pre-wrap`）、これはクライアントでもサーバーレンダリングでも同じである。ブラウザは書式のショートカットを受け付けず、貼り付けやドロップではマークアップを除いたテキストだけを入れる。動く例：[44-editable-lines](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/44-editable-lines.kumiki)。`plaintext-only` を持たないブラウザ（136 より前の Firefox）には、代わりに `contenteditable="true"` を渡す。そこでは次に描画されるまで書式が画面に残るが、slot に入るのは改行も含めてテキストだけである。
 
 ### 2.3.5 フォーム
 
@@ -858,7 +858,7 @@ panic(message)             : never        ; プログラムを停止（reducer �
 
 **マニフェストを探す場所。** マニフェストは*プロジェクト*に対して capability を登録するものなので、`.kumiki` ファイルのあるディレクトリ、または[プログラムのディレクトリ](./language.md#_1-1-2-the-files-of-a-program)自身から 1 階層ずつ上へ、プロジェクトルート（最も近い `package.json` を持つディレクトリ。無ければファイルシステムのルート）まで含めて探索する。この上限はどのツールでも同じで、ホスト側のプロジェクトルート（Vite の `root`。`kumiki dev` では `.kumiki` ファイル自身のディレクトリ）で狭められることはない — 1 つのファイルは、どのツールが読んでも 1 つのマニフェストに解決されなければならない。読まれるのは**最も近い**マニフェスト 1 つだけで、それより上は参照しない。探索経路上に存在するが壊れているマニフェストは、そのファイル名を挙げたエラーになる — 黙って上のマニフェストへ落ちることはない。それでも `app.caps` の名前が未登録なら [E0302](./errors.md#e0302-unknown-capability) が報告され、そのメッセージが読まれたマニフェスト、または探索したディレクトリを示す。プロジェクトに属さないファイルが、`package.json` で結び付いていない上のマニフェストからケイパビリティを受け取っているときは、プログラムが通っても [W0225](./errors.md#w0225-manifest-outside-project-warning) がそのマニフェストを名指す。
 
-これは **capability 境界の登録、すなわち宣言的マニフェストであって、新しい構文や任意コードではない** — Kumiki の非ゴール「マクロ/DSL 拡張をしない」と整合する。動く例：[27-custom-capability](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/27-custom-capability.kumiki)（+ その `kumiki.caps.json`）。
+これは **capability 境界の登録、すなわち宣言的マニフェストであって、新しい構文や任意コードではない** — Kumiki の非ゴール「マクロ/DSL 拡張をしない」と整合する。動く例：[91-custom-capability](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/91-custom-capability.kumiki)（+ その `kumiki.caps.json`）。
 
 #### 実装を与える（ホストの provider） {#supplying-the-implementation-host-capability-providers}
 
@@ -917,7 +917,7 @@ effect locate cap=geo.read
 | `"timeout"` | `geo.read` が `timeout` のうちに位置を得られなかった | する |
 | `"aborted"` | `geo.read` がキャンセルされたか、新しい emit に置き換えられた（[Cancellation](./http.md#_6-4-cancellation)） | しない |
 
-クリップボードのそれ以外の失敗は、ブラウザ自身のテキストになる。どちらも、HTTPS か `localhost` で配信したページでだけ動く。クリック、タップ、キー入力をきっかけとしない effect がクリップボードに書くことを、ブラウザは拒むことがある。サーバーパス（[SSR](./runtime.md#_10-6-1-ssr)）はどちらも実行せず、ページに任せる。そのためにページには入力の全体が配信され、`map-request` がリクエストに入れなかったものも含まれる。訪問者に読まれてはならないものを入力に書いてはならない。どこからも読まれないフィールドがあれば、`check` が警告する（[W0231](./errors.md#w0231-unread-input-served-warning)）。動く例：[362-copy-a-text](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/362-copy-a-text.kumiki)、[365-where-the-device-is](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/365-where-the-device-is.kumiki)。
+クリップボードのそれ以外の失敗は、ブラウザ自身のテキストになる。どちらも、HTTPS か `localhost` で配信したページでだけ動く。クリック、タップ、キー入力をきっかけとしない effect がクリップボードに書くことを、ブラウザは拒むことがある。サーバーパス（[SSR](./runtime.md#_10-6-1-ssr)）はどちらも実行せず、ページに任せる。そのためにページには入力の全体が配信され、`map-request` がリクエストに入れなかったものも含まれる。訪問者に読まれてはならないものを入力に書いてはならない。どこからも読まれないフィールドがあれば、`check` が警告する（[W0231](./errors.md#w0231-unread-input-served-warning)）。動く例：[89-copy-a-text](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/89-copy-a-text.kumiki)、[90-where-the-device-is](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/90-where-the-device-is.kumiki)。
 
 #### `nav.*`・`log.write`・`notification.show` に対するプログラム自身の effect
 

@@ -581,7 +581,7 @@ path          ::= identifier
                 | path '[' expr ']'          ; index/key path
 ```
 
-**`ui.key`** は、タイルの中で押されたキーごとに reducer を実行し、キーを `$event.key` と `$event.code` で渡す。ただし、ユーザーの IME が受け取るキーは含まない。変換中に押されたキーと、変換を確定する Enter がそれにあたる。そのため Enter で送信するフィールドは、語がフィールドに入るまでは何も送信せず、その次の Enter で全体を送信する。Android のキーボードが受け取るキーはない。Enter はすぐに押され、ほかのキーには名前がなく、`$event.key` は `"Unidentified"` になる（[411-enter-sends-a-message](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/411-enter-sends-a-message.kumiki)）。
+**`ui.key`** は、タイルの中で押されたキーごとに reducer を実行し、キーを `$event.key` と `$event.code` で渡す。ただし、ユーザーの IME が受け取るキーは含まない。変換中に押されたキーと、変換を確定する Enter がそれにあたる。そのため Enter で送信するフィールドは、語がフィールドに入るまでは何も送信せず、その次の Enter で全体を送信する。Android のキーボードが受け取るキーはない。Enter はすぐに押され、ほかのキーには名前がなく、`$event.key` は `"Unidentified"` になる（[37-enter-sends-a-message](https://github.com/kumikijs/Kumiki/blob/main/packages/examples/features/37-enter-sends-a-message.kumiki)）。
 
 **`stmt-body` の形**:
 - 単一文: `if cond then x := 1 else x := 2`
