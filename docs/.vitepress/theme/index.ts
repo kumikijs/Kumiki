@@ -1,7 +1,9 @@
 import type { Theme } from "vitepress";
 import DefaultTheme from "vitepress/theme";
 import { type AsyncComponentLoader, defineAsyncComponent, defineComponent, h } from "vue";
+import CompareBars from "./CompareBars.vue";
 import Demo from "./Demo.vue";
+import HomeDifferences from "./HomeDifferences.vue";
 import "./custom.css";
 
 const LoadFailed = (what: string) =>
@@ -29,5 +31,7 @@ export default {
       lazy("showcase", () => import("./Showcase.vue")),
     );
     app.component("KumikiDemo", Demo);
+    app.component("HomeDifferences", HomeDifferences);
+    app.component("CompareBars", CompareBars);
   },
 } satisfies Theme;

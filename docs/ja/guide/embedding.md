@@ -1,14 +1,12 @@
 # アプリを組み込む
 
-`kumiki build` が作るのは、アプリだけのページです。別のツールがビルドするページの中にアプリを表示するには、アプリをモジュールとして import し、表示したい場所にマウントします。どのモジュールを import するかは、ページをビルドするツールで決まります。
+Kumiki を別のページの中に表示するには、アプリをモジュールとして import し、表示したい場所にマウントします。
 
 | ページをビルドするもの | import するもの |
 |---|---|
-| Vite（Vue・Svelte・Astro・React の多くのプロジェクト） | `.kumiki` ファイル。[`@kumikijs/vite`](#in-a-project-vite-builds) を使う |
+| Vite（Vue・Svelte・Astro・React の多くのプロジェクト） | `.kumiki` ファイル |
 | [Next.js](#in-next-js) や、ほかのバンドラ | `kumiki build --module` が書き出すモジュール |
 | [なし](#on-a-page-no-tool-builds) | `kumiki build --module` が書き出すモジュール |
-
-どちらも、import しただけでは何もマウントしません。
 
 ## Vite がビルドするプロジェクトで使う {#in-a-project-vite-builds}
 
@@ -17,13 +15,16 @@ npm i @kumikijs/runtime
 npm i -D @kumikijs/vite
 ```
 
-```ts
-// vite.config.ts
+::: code-group
+
+```ts [vite.config.ts]
 import { kumiki } from "@kumikijs/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({ plugins: [kumiki()] });
 ```
+
+:::
 
 ```ts
 import { mount } from "@kumikijs/runtime";
@@ -32,21 +33,23 @@ import { createApp } from "./widgets/counter.kumiki";
 const { dispose } = mount(createApp(), document.querySelector<HTMLElement>("#counter")!, { router: "memory" });
 ```
 
-- `createApp()` は、自分の状態を持つアプリを作ります。default export は 1 つのアプリで、そのファイルを import するすべてのコードが共有します。
-- `router: "memory"` を渡すと、アプリはアドレスバーに触れません。アドレスバーは、周りのページのものだからです。
+- `createApp()` は、内部で状態を持つアプリを作ります。
+- `router: "memory"` を渡すと、アプリはアドレスバーに触れずに実行します。
 - `dispose()` はアプリを止めます。ページが要素を取り除くときに呼びます。
 
 プラグインのオプションと、`.kumiki` の import に型を付ける方法は、[ランタイム §10.8.1](../spec/runtime.md#_10-8-1-vite-plugin-kumikijs-vite) にあります。
 
 ## Next.js で使う {#in-next-js}
 
-Next.js は Vite でビルドしないので、プラグインは使えません。代わりに、CLI が書き出すモジュールを import します。ローダーも `next.config` の設定も要りません。
+Next.js は Vite でビルドしないので、プラグインは使えません。代わりに、CLI が書き出すモジュールを import します。
 
 ```sh
 npm i -D kumiki
 ```
 
-```json
+::: code-group
+
+```json [package.json]
 {
   "scripts": {
     "kumiki": "kumiki build widgets/counter.kumiki generated/counter --module",
@@ -56,10 +59,13 @@ npm i -D kumiki
 }
 ```
 
+:::
+
 アプリのマウントには DOM が要ります。そのため、ページに表示されたあとにクライアントコンポーネントがマウントします。
 
-```tsx
-// app/counter.tsx
+::: code-group
+
+```tsx [app/counter.tsx]
 "use client";
 
 import { useEffect, useRef } from "react";
@@ -76,13 +82,15 @@ export function Counter() {
 }
 ```
 
-これで、どのページでも `<Counter />` を描画できます。複数置いても、それぞれが独立したアプリです。モジュールの隣にある `app.d.ts` が、import に型を付けます。同じ場所の `package.json` は、ファイルが ES モジュールであることを示します。プロジェクト自身の `package.json` を変える必要はありません。
+:::
 
-`next dev` の実行中にアプリを編集したら、`npm run kumiki` でもう一度ビルドし、ページを再読み込みすると反映されます。このディレクトリは毎回ソースから作られるので、Git に入れなくてかまいません。
+これで、どのページでも `<Counter />` を描画できます。複数レンダリングしても、それぞれが独立したアプリです。
 
-ほかのバンドラでも、同じモジュールとコンポーネントが使えます。「ページに表示された」と「ページから外れる」のフックを持つフレームワークなら、どれでも同じです。
+`next dev` の実行中にアプリを編集したら、`npm run kumiki` でもう一度ビルドし、ページを再読み込みすると反映されます。
 
-## どのツールもビルドしないページで使う {#on-a-page-no-tool-builds}
+ほかのバンドラでも、同じモジュールとコンポーネントが使えます。
+
+## ビルドしないページで使う {#on-a-page-no-tool-builds}
 
 ブラウザは、モジュールをそのまま読み込みます。`--bundle` を付けると 1 つのファイルになります。
 
@@ -101,4 +109,4 @@ kumiki build widgets/counter.kumiki public/counter --module --bundle
 
 ## カスタム要素として使う {#as-a-custom-element}
 
-`defineKumikiElement` は、アプリをタグとして登録します。タグは、どんなマークアップにも置けます。タグの場所にアプリをマウントし、属性を slot に変え、要素とともにアプリを dispose します。`.kumiki` を import する場合は `@kumikijs/runtime` から、`--module` のモジュールの場合はそのモジュールから import します。詳しくは[ランタイム §10.9.1](../spec/runtime.md#_10-9-1-web-component-embedding-definekumikielement) を参照してください。
+`defineKumikiElement` は、アプリをタグとして登録します。タグの場所にアプリをマウントし、属性を slot に変え、要素とともにアプリを dispose します。詳しくは[ランタイム §10.9.1](../spec/runtime.md#_10-9-1-web-component-embedding-definekumikielement) を参照してください。

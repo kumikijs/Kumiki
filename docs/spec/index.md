@@ -1,9 +1,5 @@
 # Kumiki Specification
 
-This is the **normative specification** of the Kumiki language and runtime. When the implementation in `packages/` and this text disagree, this text wins, and the PR records which side gets fixed.
-
-You do not have to read it end to end. [Language Core](./language.md) is the one document to read before writing Kumiki; the rest answer a question you already have. Tutorials and how-tos are not specification and live in the [guide](../guide/), and every feature has a runnable file in [examples](https://github.com/kumikijs/Kumiki/tree/main/packages/examples).
-
 ## Documents
 
 | Document | Contents |
@@ -22,10 +18,7 @@ You do not have to read it end to end. [Language Core](./language.md) is the one
 
 ## Indexes
 
-Two cross-references into the documents above, written by hand. The docs build fails when the code table leaves out or misnames a code [Error Codes](./errors.md) documents.
-
 ::: details Layer × feature matrix — where each feature touches the 7 layers
-A cell links to the section that specifies that intersection; `—` means the dimension has no layer-specific rules there.
 
 <!-- matrix:start -->
 | Feature | `type` | `slot` | `effect` | `reducer` | `tile` | `fn` | `app` |
@@ -43,7 +36,6 @@ A cell links to the section that specifies that intersection; `—` means the di
 | [Errors](./errors.md) | [E02xx](./errors.md#e02xx-—-types) | [E01xx](./errors.md#e01xx-—-name-resolution) | [E03xx](./errors.md#e03xx-—-capabilities-and-purity) | [E06xx](./errors.md#e06xx-—-reducer-write-rules) | [E04xx](./errors.md#e04xx-—-motion) [E07xx](./errors.md#e07xx-—-opt-in-checks-a11y-strict-icons-testing-dsl-invariants) | [E03xx](./errors.md#e03xx-—-capabilities-and-purity) [E08xx](./errors.md#e08xx-—-runtime-hazards) | [E00xx](./errors.md#e00xx-—-structure) |
 <!-- matrix:end -->
 
-AI-editing ops (add / replace / remove / rename, [§9.3.1](./ai-edit.md#_9-3-1-op-kinds)) apply uniformly to definitions of every layer; the matrix row lists only the layer-specific sections.
 :::
 
 ::: details Diagnostic codes — every code in Error Codes, by layer and feature

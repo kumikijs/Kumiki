@@ -12,6 +12,7 @@ import { runTogetherProblems } from "./line-breaks";
 import { registeredTools } from "./registered-tools";
 import { sectionParityProblems } from "./section-parity";
 import { toolListProblems, toolTableProblems } from "./tool-table";
+import { unlinkedPages } from "./unlinked-pages";
 import { verbTableProblems } from "./verb-table";
 import { wordTableProblems } from "./word-table";
 
@@ -25,6 +26,8 @@ export default defineConfig({
   head: [["link", { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }]],
   cleanUrls: true,
   ignoreDeadLinks: false,
+  // How to work on the site is for its repository, not for its readers.
+  srcExclude: ["README.md", "README.ja.md"],
   // A dead link fails the build, and so does each check below.
   async buildEnd(site) {
     const md = await createMarkdownRenderer(
@@ -76,13 +79,17 @@ export default defineConfig({
         `The spec's table of CLI verbs disagrees with what @kumikijs/cli declares:\n${verbProblems.join("\n")}`,
       );
     }
-    // A design note may show a command the CLI does not have.
-    const documenting = site.pages.filter((page) => !/(^|\/)design\//.test(page));
-    const commandProblems = commandLineProblems(md, documenting, read, cli);
+    const commandProblems = commandLineProblems(md, site.pages, read, cli);
     if (commandProblems.length > 0) {
       throw new Error(
         "A command line shown in a page runs as it is written; the CLI would refuse these:\n" +
           commandProblems.join("\n"),
+      );
+    }
+    const unlinked = unlinkedPages(site.site.locales, site.pages);
+    if (unlinked.length > 0) {
+      throw new Error(
+        `A reader finds these pages by search alone; link each from the nav or a sidebar:\n${unlinked.join("\n")}`,
       );
     }
     const parity = sectionParityProblems(md, site.site.locales, site.pages, read);
@@ -135,25 +142,40 @@ export default defineConfig({
         "A declarative web framework designed first and foremost for AI to write, edit, and touch in parallel",
       themeConfig: {
         nav: [
-          { text: "Guide", link: "/guide/getting-started" },
-          { text: "Spec", link: "/spec/" },
+          {
+            text: "Guide",
+            link: "/guide/what-is-kumiki",
+            activeMatch: "^/guide(?!/playground)/",
+          },
+          { text: "Spec", link: "/spec/language", activeMatch: "^/spec/" },
           { text: "Showcase", link: "/showcase" },
           { text: "Playground", link: "/guide/playground" },
         ],
         sidebar: {
           "/guide/": [
             {
-              text: "Guide",
+              text: "Introduction",
               items: [
+                { text: "What is Kumiki?", link: "/guide/what-is-kumiki" },
                 { text: "Getting Started", link: "/guide/getting-started" },
                 { text: "Your First App", link: "/guide/your-first-app" },
                 { text: "Thinking in Kumiki", link: "/guide/thinking-in-kumiki" },
-                { text: "Design Philosophy", link: "/guide/design-philosophy" },
-                { text: "Recipes", link: "/guide/recipes" },
+              ],
+            },
+            {
+              text: "Building Apps",
+              items: [
+                { text: "Verifying an App", link: "/guide/verifying" },
                 { text: "Embedding an App", link: "/guide/embedding" },
                 { text: "Using an AI Agent", link: "/guide/ai-agents" },
-                { text: "Benchmarks", link: "/guide/benchmarks" },
+              ],
+            },
+            {
+              text: "Resources",
+              items: [
+                { text: "Showcase", link: "/showcase" },
                 { text: "Playground", link: "/guide/playground" },
+                { text: "Benchmarks", link: "/guide/benchmarks" },
               ],
             },
           ],
@@ -185,25 +207,40 @@ export default defineConfig({
       description: "AI が書き・直し・並列に触ることを最優先に設計した宣言的 Web フレームワーク",
       themeConfig: {
         nav: [
-          { text: "ガイド", link: "/ja/guide/getting-started" },
-          { text: "仕様", link: "/ja/spec/" },
+          {
+            text: "ガイド",
+            link: "/ja/guide/what-is-kumiki",
+            activeMatch: "^/ja/guide(?!/playground)/",
+          },
+          { text: "仕様", link: "/ja/spec/language", activeMatch: "^/ja/spec/" },
           { text: "ショーケース", link: "/ja/showcase" },
           { text: "Playground", link: "/ja/guide/playground" },
         ],
         sidebar: {
           "/ja/guide/": [
             {
-              text: "ガイド",
+              text: "導入",
               items: [
+                { text: "Kumiki とは？", link: "/ja/guide/what-is-kumiki" },
                 { text: "はじめに", link: "/ja/guide/getting-started" },
                 { text: "最初のアプリ", link: "/ja/guide/your-first-app" },
                 { text: "Kumiki の考え方", link: "/ja/guide/thinking-in-kumiki" },
-                { text: "設計思想", link: "/ja/guide/design-philosophy" },
-                { text: "レシピ", link: "/ja/guide/recipes" },
+              ],
+            },
+            {
+              text: "開発する",
+              items: [
+                { text: "検証する", link: "/ja/guide/verifying" },
                 { text: "アプリを組み込む", link: "/ja/guide/embedding" },
                 { text: "AI エージェントと使う", link: "/ja/guide/ai-agents" },
-                { text: "ベンチマーク", link: "/ja/guide/benchmarks" },
+              ],
+            },
+            {
+              text: "資料",
+              items: [
+                { text: "ショーケース", link: "/ja/showcase" },
                 { text: "Playground", link: "/ja/guide/playground" },
+                { text: "ベンチマーク", link: "/ja/guide/benchmarks" },
               ],
             },
           ],

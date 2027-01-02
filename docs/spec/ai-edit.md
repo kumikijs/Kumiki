@@ -19,8 +19,6 @@ An edit travels a loop with three stops:
 
 So the AI reads a cross-section of the program and answers with an op, never with a text diff.
 
-An earlier design kept the program in a content-addressable CRDT graph, of which the text was a projection. None of it is implemented; [The Graph Store](../design/graph-store.md) keeps it as a design note.
-
 ---
 
 ## 9.2 The kumiki CLI
