@@ -28,7 +28,7 @@
 |---|---|---|---|
 | `divider` `overlay` を除くすべて | `as` | `Text` | `<div>` の代わりに使う HTML 要素。`"section"`、`"header"`、`"nav"`、`"main"`、`"footer"`、`"aside"`、`"article"`、`"output"`、`"div"` のどれか |
 | `page` | `title` | `Text` | 表示している間のページのタイトル |
-| `grid` | `cols`、`rows` | `Int` か `List` | 列と行の分け方（[格子](../style/layout.md#grid)） |
+| `grid` | `cols`、`rows` | `Int`、`List`、`Text` のどれか | 列と行の分け方（[格子](../style/layout.md#grid)） |
 | `overlay` | `align` | `Text` | 重ねる位置（[重ねる](../style/layout.md#overlay)） |
 | `scroll` | `direction` | `Text` | スクロールする方向。`"vertical"` か `"horizontal"`。省略すると両方 |
 | `scroll` | `max-height` | `Int` か `Text` | この高さを超えるとスクロールする |
