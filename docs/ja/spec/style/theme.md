@@ -75,11 +75,11 @@ theme-section-body ::= '{' theme-entry (',' theme-entry)* '}'
 | `colors.primary` | `link` の文字、フォーカスの枠 |
 | `colors.danger` | `error` の文字 |
 | `typography.family`、`typography.size.md`、`typography.line-height` | ページの文字 |
-| `typography.size.xl` | `heading` の文字の大きさ |
+| `typography.size.xl`、`typography.size.lg` | レベル 1、レベル 2 の `heading` の文字の大きさ |
 | `radius.md`、`radius.sm` | `button` の角、ほかの入力要素の角 |
 | `shadow.sm` | `card` の影 |
 
-`colors.bg` と `colors.fg` だけを書いた `theme` では、残りの色を、その 2 色の上で読める色にします。
+`colors.bg` と `colors.fg` だけを書いた `theme` では、残りの色を、その 2 色の上で読める色にします。`theme` に無い文字の大きさは、[既定の見た目](#defaults)のままです。
 
 ## 4.1.4 `theme` の指定と切り替え {#switching}
 
@@ -122,6 +122,7 @@ app Themed
 | すべての要素 | 幅と高さに、余白と枠を含む | `class` |
 | `page` | 余白 24px。ほかの `page` の中では 0 | `pad` |
 | `heading` | 下の余白 12px | `style` |
+| `heading` | 文字の大きさは、レベル 1 から 6 の順に、周りの文字の 2、1.5、1.17、1、0.83、0.67 倍 | `size` |
 | `button` と入力要素 | 周りと同じ書体 | `size`、`weight` |
 | `button` | 余白は上下 6px、左右 12px | `pad` |
 | `<body>` | 余白 0、書体 `system-ui, sans-serif`。アプリだけを表示するページに限る | `typography.family` |

@@ -75,11 +75,11 @@ Elements use these tokens without a prop that names them.
 | `colors.primary` | the text of a `link`, and the focus outline |
 | `colors.danger` | the text of an `error` |
 | `typography.family`, `typography.size.md`, `typography.line-height` | the text of the page |
-| `typography.size.xl` | the font size of a `heading` |
+| `typography.size.xl`, `typography.size.lg` | the font size of a `heading` of level 1, and of level 2 |
 | `radius.md`, `radius.sm` | the corners of a `button`, and of the other input elements |
 | `shadow.sm` | the shadow of a `card` |
 
-With a `theme` that has only `colors.bg` and `colors.fg`, the other colors are ones that read well on those two.
+With a `theme` that has only `colors.bg` and `colors.fg`, the other colors are ones that read well on those two. A font size that the `theme` leaves out stays as the [default look](#defaults) has it.
 
 ## 4.1.4 Choosing and Switching the `theme` {#switching}
 
@@ -122,6 +122,7 @@ Elements have this look without anything in the `theme` or the props.
 | every element | its width and height include its padding and border | `class` |
 | `page` | 24px of padding, or 0 inside another `page` | `pad` |
 | `heading` | a margin of 12px below | `style` |
+| `heading` | 2, 1.5, 1.17, 1, 0.83 and 0.67 times the font size around it, for levels 1 to 6 | `size` |
 | `button` and the input elements | the font of what is around them | `size`, `weight` |
 | `button` | 6px of padding above and below, 12px at the sides | `pad` |
 | `<body>` | no margin and the font `system-ui, sans-serif`, on a page that shows only the app | `typography.family` |
