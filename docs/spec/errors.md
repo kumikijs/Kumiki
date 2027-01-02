@@ -21,6 +21,7 @@ type KumikiError = {
   untaggedType?: string;          // E0116 `undef-variant` only: the type declared where the tag is written, which is no union
   nearestSection?: string;        // E0714 only: the one section to rename the key to
   missingArms?: readonly string[]; // W0232 only: the pattern of each value no arm matches
+  decoder?: string;                // W0236 only: the decoder to write in the request at `pos`
   followsFrom?: string;           // E0801 in `check --json` only: the code of the diagnostic this one repeats, left out by a narrowing flag
 };
 
@@ -37,7 +38,7 @@ A parse error is `throw`n as a `ParseError` (`message` + `pos`), and a lexical o
 
 The checker's codes come from `packages/compiler/src/typecheck.ts` and the modules under `packages/compiler/src/typecheck/`; `E0000` is built by `parseFailure` in `packages/compiler/src/compile.ts`, which the tools named above call.
 
-Some diagnostics also carry a field that says which repair applies, or that none does, and `kumiki fix` reads that field, not the message, to choose it: `unrendered` on [E0129](#e0129-unrendered-arg), `accessor` on [E0218](#e0218-for-over-non-list), `endedScope` or `laterScope` on [E0103](#e0103-undef-ref-undef-slot), `untaggedType` on [E0116](#e0116-undef-call-undef-variant-undef-qualifier)'s `undef-variant`, `nearestSection` on [E0714](#e0714-test-section-unknown), and `missingArms` on [W0232](#w0232-partial-match-warning). Each is absent where it does not apply, so a missing field says something too: an E0103 with neither scope field, for example, is read as a plain misspelling. `kumiki check --json` and an MCP tool carry the field on the diagnostic as it is, so a client tells which repair applies from the field instead of matching the message's wording.
+Some diagnostics also carry a field that says which repair applies, or that none does, and `kumiki fix` reads that field, not the message, to choose it: `unrendered` on [E0129](#e0129-unrendered-arg), `accessor` on [E0218](#e0218-for-over-non-list), `endedScope` or `laterScope` on [E0103](#e0103-undef-ref-undef-slot), `untaggedType` on [E0116](#e0116-undef-call-undef-variant-undef-qualifier)'s `undef-variant`, `nearestSection` on [E0714](#e0714-test-section-unknown), `missingArms` on [W0232](#w0232-partial-match-warning), and `decoder` on [W0236](#w0236-unchecked-answer-warning). Each is absent where it does not apply, so a missing field says something too: an E0103 with neither scope field, for example, is read as a plain misspelling. `kumiki check --json` and an MCP tool carry the field on the diagnostic as it is, so a client tells which repair applies from the field instead of matching the message's wording.
 
 ## The Code System
 
@@ -130,6 +131,7 @@ typo` is still caught rather than accepted, because the two differ by code.
 | `E0311` | no | Rewriting `E` to `{message: Text}` is mechanical, but every `.err` read written to the old `E` then needs rewriting to its `message`, and what the program wanted from the old one is user intent. |
 | `E0714` | yes | Rename the key to the section the message suggests, from the closed list of the test's kind and clause. The diagnostic carries that section in `nearestSection`, and there is no patch without it: when no section is close or two are equally close, when the key is a longer name that begins with a section's (`slots-not`), when it is a section of the test's other clause, when the clause already writes that section or misspells it twice, and when it would put `panic` beside another section. |
 | `W0232` | when named | Write an arm `\| <pattern> -> ()` for each value the message names, above the `match`'s first arm, for the author to fill in. The diagnostic carries the patterns in `missingArms`, and there is no patch without it: when there are more values than the message names, `_ -> …` is the arm to write. |
+| `W0236` | when named | Write `decode: Decoder.Json(T)`, `T` being what `out=` declares, as the last field of the request. The diagnostic carries the decoder in `decoder`, and there is no patch without it: for a request that is computed, and for a `T` with no name a decoder can be written with. |
 | Others | no | Not currently auto-repairable (open an issue if a common shape emerges). |
 
 Every close-name suggestion above is one ranking. (`E0714` picks from a short
@@ -1937,6 +1939,26 @@ tile Home = grid(text("a"), text("b")) {cols: {base: 1, mdd: 2}}
 The keys are `base`, the built-in breakpoints, and the `breakpoints` of every theme of the program, whichever it renders with ([Style §4.5](./style.md#_4-5-responsive)). A map that is computed is not reported.
 
 **Fix**: Write one of the keys the message lists, or declare the breakpoint in a theme: `theme Wide = {breakpoints: {wide: "1800px"}}`.
+
+### W0236 `unchecked-answer` (warning)
+
+An effect on `http.get`, `http.post`, `http.put`, `http.patch` or `http.delete` sends a request with no `decode`, and its `out=` declares an answer. The body is parsed as JSON and handed to `.ok` as that type with nothing checked ([HTTP §6.1.4](./http.md#_6-1-4-the-decoder-type)).
+
+> `Effect "<name>" sends a request with no decode, so .ok is handed whatever the server sends as <T>: add decode: Decoder.Json(<T>) to the request (see docs/spec/http.md)`
+>
+> `Effect "<name>" …: declare decode: Decoder in its in=, and emit it with Decoder.Json(<T>) (see docs/spec/http.md)`
+
+```kumiki invalid
+type User = {id: Int, name: Text}
+effect load cap=http.get in=Unit out=Result(User, HttpError)
+            map-request={url: "/api/user"}
+```
+
+For an answer of `{"id": "7", "name": "a"}`, `$u.id + 1` is then the text `"71"` in an `Int`, and nothing says so. With the decoder the effect fails: `decode failed: expected Int at .id`.
+
+It is reported at each request the `map-request` writes without one, and at one that is computed where its type is a record with no `decode`. The second message is for an effect with no `map-request`, whose input is the request. A `T` that is written out as a union needs a name before a decoder can read it, and the message says so. An effect whose answer is `Unit` is not reported.
+
+**Fix**: Write the decoder: `Decoder.Json(T)`, or `Decoder.Text` or `Decoder.Bytes` for a body that is not JSON. `kumiki fix app.kumiki W0236` writes `Decoder.Json(T)`.
 
 ### W0224 `unknown-style-token` (warning)
 

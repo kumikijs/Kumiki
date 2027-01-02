@@ -21,6 +21,7 @@ type KumikiError = {
   untaggedType?: string;          // E0116 の `undef-variant` のみ：タグが書かれた位置で宣言された、union でない型
   nearestSection?: string;        // E0714 のみ：キーを書き換える先の、ただ 1 つのセクション
   missingArms?: readonly string[]; // W0232 のみ：どの arm にも一致しない値それぞれのパターン
+  decoder?: string;                // W0236 のみ：`pos` のリクエストに書く decoder
   followsFrom?: string;           // `check --json` の E0801 のみ：絞り込みフラグが外した、この診断と同じことを述べる診断のコード
 };
 
@@ -37,7 +38,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 
 チェッカのコードは `packages/compiler/src/typecheck.ts` と `packages/compiler/src/typecheck/` 配下のモジュールから発行され、`E0000` は `packages/compiler/src/compile.ts` の `parseFailure` が組み立て、上記のツールがそれを呼ぶ。
 
-診断のなかには、どの修正が当てはまるか、あるいはどれも当てはまらないかを示すフィールドを持つものがあり、`kumiki fix` はメッセージではなくそのフィールドを読んで修正を選ぶ：[E0129](#e0129-unrendered-arg) の `unrendered`、[E0218](#e0218-for-over-non-list) の `accessor`、[E0103](#e0103-undef-ref-undef-slot) の `endedScope` または `laterScope`、[E0116](#e0116-undef-call-undef-variant-undef-qualifier) の `undef-variant` の `untaggedType`、[E0714](#e0714-test-section-unknown) の `nearestSection`、[W0232](#w0232-partial-match-warning) の `missingArms` である。どれも当てはまらない診断には現れないので、フィールドがないことにも意味がある。たとえばスコープのフィールドをどちらも持たない E0103 は、ただの綴り間違いとして読まれる。`kumiki check --json` と MCP ツールは、そのフィールドを診断にそのまま載せるので、クライアントはメッセージの文面を照合せず、フィールドからどの修正が当てはまるかを見分けられる。
+診断のなかには、どの修正が当てはまるか、あるいはどれも当てはまらないかを示すフィールドを持つものがあり、`kumiki fix` はメッセージではなくそのフィールドを読んで修正を選ぶ：[E0129](#e0129-unrendered-arg) の `unrendered`、[E0218](#e0218-for-over-non-list) の `accessor`、[E0103](#e0103-undef-ref-undef-slot) の `endedScope` または `laterScope`、[E0116](#e0116-undef-call-undef-variant-undef-qualifier) の `undef-variant` の `untaggedType`、[E0714](#e0714-test-section-unknown) の `nearestSection`、[W0232](#w0232-partial-match-warning) の `missingArms`、[W0236](#w0236-unchecked-answer-warning) の `decoder` である。どれも当てはまらない診断には現れないので、フィールドがないことにも意味がある。たとえばスコープのフィールドをどちらも持たない E0103 は、ただの綴り間違いとして読まれる。`kumiki check --json` と MCP ツールは、そのフィールドを診断にそのまま載せるので、クライアントはメッセージの文面を照合せず、フィールドからどの修正が当てはまるかを見分けられる。
 
 ## コード体系
 
@@ -111,6 +112,7 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 | `E0210` | なし | 型引数の追加はユーザの意図の合成であり、静的修復の外側にある。 |
 | `E0714` | あり | キーを、メッセージが提案するセクションに書き換える。候補はテストの種別と節ごとの閉じた一覧である。診断はそのセクションを `nearestSection` に持ち、これがなければ修正を出さない：近いセクションがないか同じ近さのものが 2 つあるとき、キーがセクションの名前で始まるもっと長い名前（`slots-not`）であるとき、キーがテストのもう一方の節のセクションであるとき、その節がそのセクションをすでに書いているか 2 度綴り間違えているとき、`panic` が別のセクションと並ぶことになるとき。 |
 | `W0232` | 指定時のみ | メッセージが挙げる値ごとに、arm `\| <pattern> -> ()` を `match` の最初の arm の上に書く。中身は作者が埋める。診断はパターンを `missingArms` に持ち、これがなければ修正を出さない：メッセージが挙げる数より多くの値があるとき、書くべき arm は `_ -> …` である。 |
+| `W0236` | 指定時のみ | リクエストの最後のフィールドとして `decode: Decoder.Json(T)` を書く。`T` は `out=` が宣言する型である。診断は decoder を `decoder` に持ち、これがなければパッチもない。計算されたリクエストと、decoder に書ける名前のない `T` がこれにあたる。 |
 | その他 | なし | 現時点では自動修復の対象外（よくある形が見つかれば issue を立てること）。 |
 
 上の近傍名の提案は、すべて 1 つの順位付けである（`E0714` は短い閉じた一覧から独自の規則で選ぶ。省略形も受け付け、同点のときは候補を挙げずにスキップする）。書かれた名前から Levenshtein 距離で最も近い候補を、その距離が 2 以下、または名前の長さの 4 分の 1（切り上げ）以下であるときに残す。名前空間がプログラム自身の名前と並べて組み込みの名前を持つ場合（`E0104`・`E0116`・`E0117`）、同じ距離ならプログラムが宣言した名前が組み込みの名前に優先する：`Filtre` は宣言された `Filter` からも組み込みの `File` からも 2 編集であり、パッチは `Filter` を書く。パッチを書くのは候補が 1 つだけ残ったときに限る。2 つ以上残れば**同点**である — `count` は `countA` からも `countB` からも 1 編集 — どちらを意図したかはプログラムのどこにも書かれていないので、`kumiki fix` はどちらも書かず、その診断を理由 `close-names-tied` 付きのスキップとして報告し、同点の候補をソート順でスキップの `candidates` に挙げる。それが最初のスキップなら、`kumiki_auto_patch` の `no-patch` の結果も同じ `reason` と `candidates` を持つ。検証ティアの未知の reducer のメッセージは、代わりに同点の候補をすべて挙げる：どの reducer も指さない `{dispatch}` ステップ（[テスト §8.10](./testing.md#_8-10-the-three-layers-of-tooling-verification)）は `no reducer named "add" — did you mean "addA" or "addB"?` で失敗する。
@@ -1894,6 +1896,26 @@ tile Home = grid(text("a"), text("b")) {cols: {base: 1, mdd: 2}}
 キーは、`base`、組み込みのブレークポイント、そしてプログラムのすべての theme の `breakpoints` である。どの theme で描画するかにはよらない（[スタイル §4.5](./style.md#_4-5-responsive)）。計算されたマップは報告しない。
 
 **修正**：メッセージが挙げるキーのどれかを書くか、theme でブレークポイントを宣言する：`theme Wide = {breakpoints: {wide: "1800px"}}`。
+
+### W0236 `unchecked-answer` (warning)
+
+`http.get`・`http.post`・`http.put`・`http.patch`・`http.delete` の effect が `decode` のないリクエストを送り、その `out=` は答えを宣言している。本文は JSON として parse され、何も検査されずにその型として `.ok` に渡る（[HTTP §6.1.4](./http.md#_6-1-4-decoder-型)）。
+
+> `Effect "<name>" sends a request with no decode, so .ok is handed whatever the server sends as <T>: add decode: Decoder.Json(<T>) to the request (see docs/spec/http.md)`
+>
+> `Effect "<name>" …: declare decode: Decoder in its in=, and emit it with Decoder.Json(<T>) (see docs/spec/http.md)`
+
+```kumiki invalid
+type User = {id: Int, name: Text}
+effect load cap=http.get in=Unit out=Result(User, HttpError)
+            map-request={url: "/api/user"}
+```
+
+`{"id": "7", "name": "a"}` が返ると、`$u.id + 1` は `Int` の中のテキスト `"71"` になり、そのことは何も知らせない。decoder があれば effect は `decode failed: expected Int at .id` で失敗する。
+
+`map-request` に書かれた `decode` のないリクエストそれぞれと、計算されたリクエストのうち型が `decode` のないレコードであるものを報告する。2 つ目のメッセージは、`map-request` がなく入力がそのままリクエストになる effect のものである。その場に書かれた union の `T` は、名前を付けないと decoder が読めない。そのときはメッセージがそう伝える。答えが `Unit` の effect は報告しない。
+
+**修正**：decoder を書く。`Decoder.Json(T)` か、JSON でない本文なら `Decoder.Text` か `Decoder.Bytes` である。`kumiki fix app.kumiki W0236` は `Decoder.Json(T)` を書く。
 
 ### W0224 `unknown-style-token` (warning)
 
