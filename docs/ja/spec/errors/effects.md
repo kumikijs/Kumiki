@@ -206,6 +206,8 @@ effect load cap=http.get in=Unit out=Result(User, HttpError)
 
 **直し方**: リクエストに `decode: Decoder.Json(User)` を追加します。`kumiki fix app.kumiki W0236` でも追加できます。`map-request` の無い `effect` は `emit` の値がリクエストなので、`in=` に `decode: Decoder` を加え、`emit` する値に `Decoder` を書きます。
 
+応答の型が `Bytes` なら、`Decoder.Bytes` を使います。`{photo: Bytes}` のように `Bytes` を含む型は、JSON に `Bytes` が無いので、どの `Decoder` でも読めません。`Text` など、JSON にある型を `out=` に書きます。
+
 ## W0230 `capability-without-provider` {#w0230}
 
 ページからの[実装が必要な](../stdlib/capabilities.md#standard)標準のケイパビリティを使っています。実装が無ければ、毎回失敗します。

@@ -13,7 +13,7 @@ import { requestSchema } from "../capabilities.ts";
 import { isHttpBody, sameJson } from "../json-shape.ts";
 import { HTTP_BODY_TAGS } from "../stdlib-types.ts";
 import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
-import { appliedTo, inferType } from "./infer.ts";
+import { inferType, unionsDeclaring } from "./infer.ts";
 import { forEachEnd, namedFields } from "./request-fields.ts";
 
 /** How a request of type `type` is sent, or `undefined` for one that has no body. */
@@ -138,16 +138,7 @@ function withParts(t: TypeExpr, read: (part: TypeExpr) => TypeExpr): TypeExpr {
 
 /** The unions that declare each variant of `written` and hold its payloads, or, with none, that declare them. */
 function unionsHolding(written: readonly WrittenVariant[], sym: SymbolTable): readonly TypeExpr[] {
-  const [first] = written;
-  if (first === undefined) return [];
-  const declaring = (sym.unionsByTag.get(first.tag) ?? []).flatMap((union) => {
-    const type = union.kind === "TypeApp" ? appliedTo(union, written, sym, union.pos) : union;
-    const shape = unaliasType(type, sym);
-    if (type === null || isHttpBody(type) || shape?.kind !== "TypeUnion") return [];
-    const declares = ({ tag, payloads }: WrittenVariant): boolean =>
-      shape.variants.some((v) => v.name === tag && v.payloads.length === payloads.length);
-    return written.every(declares) ? [type] : [];
-  });
+  const declaring = unionsDeclaring(written, sym).filter((union) => !isHttpBody(union));
   const holding = declaring.filter((union) =>
     written.every(({ tag, payloads }) => {
       const variants = [{ name: tag, payloads: [...payloads], pos: union.pos }];

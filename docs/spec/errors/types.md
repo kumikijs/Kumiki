@@ -34,7 +34,7 @@ A value does not have the type that its place takes. These are the common cases.
 | `&&`, `\|\|`, `!`, the condition of `if` and `when`, `invariant` | `Bool` |
 | a prop | the type in [Props](../stdlib/props.md) |
 | the two sides of `==` and `!=` | the same type where one is a `Set`, or both are `nominal` |
-| a branch of `if` or `match`, or an element of a list, where no type is declared | the type of the ones before it |
+| a branch of `if` or `match`, or an element of a list, where no type is declared | one that [joins](../language/expressions.md#joined) with those before it |
 
 ```kumiki invalid E0201
 slot count : Int = "0"

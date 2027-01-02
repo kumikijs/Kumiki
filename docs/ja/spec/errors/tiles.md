@@ -140,7 +140,12 @@ tile Note = text(note.get)
 | 本体がそうした条件の `fn` | `when(has-note(note), text(note.get))` |
 | `filter` | `for t in todos.filter($1.due.is-some) text(t.due.get.show)` |
 
-`m.get(k)` の条件は `m.has(k)`、`xs.head` と `xs.last` の条件は `!xs.is-empty` か `xs.length > 0` です。
+`m.get(k)` の条件は `m.has(k)`、`xs.head` と `xs.last` の条件は `!xs.is-empty` か `xs.length > 0` です。[`route-outlet()`](../routing/nested.md) を囲む条件は、子の `tile` では確かめたことになりません。子の `tile` は、`route-outlet()` が表示されないときにも作られます。
+
+次の `.get` は報告しません。
+
+- [`error-boundary`](../lifecycle/errors.md#error-boundary) のある `tile` の中と、その `tile` の呼び出しに渡す値
+- 初期値が `Some` か `Ok` で、`reducer` も `bind` もほかの値を書き込まない `slot`
 
 **直し方**: 上のどれかで囲むか、`note.get-or("")` と書きます。
 

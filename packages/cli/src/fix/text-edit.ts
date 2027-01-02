@@ -126,10 +126,10 @@ export function addFirstArms(text: string, pos: Pos, arms: readonly string[]): s
 }
 
 /**
- * Writes `field` after the last one of the record literal at `pos`, on a line of its own where the
- * last one has one.
+ * Writes the field `name` after the last one of the record or map literal at `pos`, on a line of its
+ * own where the last one has one. A map's key is an expression, so there the name is quoted.
  */
-export function addLastField(text: string, pos: Pos, field: string): string {
+export function addLastField(text: string, pos: Pos, name: string, value: string): string {
   let tokens: Token[];
   try {
     tokens = lex(text);
@@ -156,6 +156,9 @@ export function addLastField(text: string, pos: Pos, field: string): string {
     indent.trim() === "" ? `,${text.includes("\r\n") ? "\r\n" : "\n"}${indent}` : ", ";
   const start = endLine.start + end.pos.col - 1;
   const at = start + tokenLength(text, end, start);
+  const key = tokens[open + 1];
+  const isMap = key?.kind === "str" || (key?.kind === "op" && key.value === "(");
+  const field = `${isMap ? JSON.stringify(name) : name}: ${value}`;
   return text.slice(0, at) + between + field + text.slice(at);
 }
 

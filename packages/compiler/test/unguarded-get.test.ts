@@ -197,6 +197,21 @@ tile Home = text(failed.get-err)`),
     ).toEqual([]);
   });
 
+  it.each([
+    ["to the value itself", "radio(bind=draft.reply, value=None)"],
+    ["to what holds it", 'radio(bind=draft, value={reply: None, title: ""})'],
+  ])("is reported of a value that starts full and has a control bound %s", (_, control) => {
+    expect(
+      reported(
+        program(`type Draft = {reply: Option(Text), title: Text}
+slot draft : Draft = {reply: Some(""), title: ""}
+tile Home = column(text(draft.reply.get), ${control} {label: "None"})`),
+      ),
+    ).toEqual([
+      { code: "W0238", at: "draft.reply.get", while: '"Home" panics while draft.reply is None' },
+    ]);
+  });
+
   it("is reported of a value that starts full and is emptied", () => {
     expect(
       reported(
@@ -245,10 +260,12 @@ tile Edit = column(Name)`,
 tile Shell sub-routes={"/a/name" -> Name} = ${body}`,
         '{"/a/*" -> Shell}',
       );
-    expect(reported(shell("when(user.is-some, route-outlet())"))).toEqual([]);
-    expect(reported(shell("column(route-outlet())"))).toEqual([
-      { code: "W0238", at: "user.get", while: '"Shell" panics while user is None' },
-    ]);
+    // The router draws it whether or not the outlet is there.
+    for (const body of ["column(route-outlet())", "when(user.is-some, route-outlet())"]) {
+      expect(reported(shell(body))).toEqual([
+        { code: "W0238", at: "user.get", while: '"Shell" panics while user is None' },
+      ]);
+    }
   });
 
   it("is not reported where an `error-boundary` takes the panic", () => {
@@ -262,6 +279,16 @@ tile Risky error-boundary=Sorry = column(Name)`,
         ),
       ),
     ).toEqual([]);
+  });
+
+  it("is not reported where a call hands it to a tile whose `error-boundary` takes the panic", () => {
+    const defs = `tile Sorry = text("sorry")
+tile Name in=Text error-boundary=Sorry = text($1)
+tile Plain in=Text = text($1)`;
+    expect(reported(home('column(Name(o.get), Name("a", aria-label=o.get))', defs))).toEqual([]);
+    expect(reported(home("column(Plain(o.get))", defs))).toEqual([
+      { code: "W0238", at: "o.get", while: '"Home" panics while o is None' },
+    ]);
   });
 
   it("is reported in the fallback of an `error-boundary`", () => {

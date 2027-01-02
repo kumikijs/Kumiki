@@ -74,7 +74,7 @@ export type KumikiError = {
   missingArms?: readonly string[];
   /**
    * W0236 only: the decoder that reads the answer as `out=` declares it, for the request written at
-   * `pos`. Absent where the request is computed, or the type has no name for a decoder to take;
+   * `pos`. Absent where the request is computed, or no decoder written there reads the type;
    * `kumiki fix` reads it.
    */
   decoder?: string;

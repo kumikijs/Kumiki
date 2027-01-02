@@ -31,7 +31,7 @@ error E0103 undef-ref at 3:29: Reference to undefined name "tods"
 | E0301 | `app` の `caps` にケイパビリティを追加する |
 | E0714 | 項目の名前を、最も近いものに変える |
 | W0232 | 足りない値ごとに、分岐 `-> ()` を追加する。9 つ以上あるときは直さない |
-| W0236 | リクエストに `decode: Decoder.Json(T)` を追加する |
+| W0236 | リクエストに `decode: Decoder.Json(T)` を追加する。応答の型が `Bytes` なら `decode: Decoder.Bytes` を追加する |
 
 コードの意味は、[エラーコード](../errors/diagnostics.md#codes)で定義しています。
 

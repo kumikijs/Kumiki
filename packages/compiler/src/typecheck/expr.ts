@@ -1310,6 +1310,12 @@ function writtenParts(e: Expr): readonly Expr[] | null {
       return e.fields.map((field) => field.value);
     case "Variant":
       return e.payload;
+    case "Call":
+      return e.args;
+    case "MethodCall":
+      return [e.receiver, ...e.args];
+    case "FieldAccess":
+      return [e.base];
     default:
       return null;
   }

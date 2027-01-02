@@ -206,6 +206,8 @@ effect load cap=http.get in=Unit out=Result(User, HttpError)
 
 **Fix**: Add `decode: Decoder.Json(User)` to the request, as `kumiki fix app.kumiki W0236` does. An effect without a `map-request` takes the request from `emit`: put `decode: Decoder` in its `in=`, and the decoder in the value that is emitted.
 
+The decoder of a `Bytes` is `Decoder.Bytes`. None reads a type that holds a `Bytes`, such as `{photo: Bytes}`, because JSON cannot hold one: declare in `out=` what the JSON has, such as a `Text`.
+
 ## W0230 `capability-without-provider` {#w0230}
 
 An effect is on a standard capability that [needs an implementation](../stdlib/capabilities.md#standard) from the page. Without one, every use fails.

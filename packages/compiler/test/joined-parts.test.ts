@@ -87,7 +87,34 @@ describe("parts that are each read on their own", () => {
       "a built-in's prop that takes several types",
       'grid(text("a"), cols=if b then 2 else "1fr 2fr")',
     ],
+    [
+      "what a fragment makes of each item",
+      "select(options=rs.map({label: $1.title, value: if $1.id > 0 then $1.title else 0}))",
+    ],
+    ["the items a member is called on", 'text([1, "x"].map($1.show).join(","))'],
   ])("takes %s", (_what, tile) => {
     expect(checkSource(withRoot(tile, DEFS))).toEqual([]);
+  });
+
+  it.each([
+    ["an encoder's argument", 'Json(if $1.is-empty then 0 else "x")'],
+    ["what a fragment answers", 'Json($1.map(if $1 > 0 then $1 else "none"))'],
+    [
+      "a record a fragment answers",
+      "Json({rows: $1.map({id: $1, note: if $1 > 0 then $1 else None})})",
+    ],
+  ])("takes %s in a map-request", (_what, body) => {
+    const effect = `effect save cap=http.post in=List(Int) out=Result(Unit, HttpError) map-request={url: "/x", decode: Decoder.None, body: ${body}}`;
+    expect(checkSource(withRoot("column()", `${DEFS}\n${effect}`))).toEqual([]);
+  });
+
+  it.each([
+    ["a fn's parameter", 'text(twice(if b then 1 else "x").show)', "Int"],
+    ["a default", 'text(rs.map($1.id).get(0).get-or(if b then 1 else "x").show)', "Int"],
+  ])("are held to the type of %s all the same", (_what, tile, type) => {
+    const fn = "fn twice(n: Int) -> Int = n * 2";
+    expect(pointedErrorsOf(withRoot(tile, `${DEFS}\n${fn}`))).toMatchObject([
+      { code: "E0201", message: `Expected ${type} but got Text` },
+    ]);
   });
 });
