@@ -6,6 +6,7 @@ export { formatDiagnostic, type ProgramDiagnostic } from "./diagnostic.ts";
 export { type DocRoots, docRoots } from "./docs-roots.ts";
 export {
   type AutoPatch,
+  advisoryRepairs,
   applyFixPlan,
   type CompilePatch,
   type FixApplyResult,

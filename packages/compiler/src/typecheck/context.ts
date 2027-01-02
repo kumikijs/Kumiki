@@ -68,6 +68,17 @@ export type KumikiError = {
    */
   nearestSection?: string;
   /**
+   * W0232 only: the pattern of each value no arm matches, as an arm would be written for it. Absent
+   * where there are more than the message names; `kumiki fix` reads it.
+   */
+  missingArms?: readonly string[];
+  /**
+   * W0236 only: the decoder that reads the answer as `out=` declares it, for the request written at
+   * `pos`. Absent where the request is computed, or the type has no name for a decoder to take;
+   * `kumiki fix` reads it.
+   */
+  decoder?: string;
+  /**
    * E0119 only: a link prefetches the reducer too, and the `route` slot is not the route that hands
    * it; `kumiki fix` reads it to propose no rewrite.
    */
@@ -150,12 +161,16 @@ export type SymbolTable = {
   reducerCallers: ReducerCallers;
   /** The effects that read what is stored by a type, a `Decoder.Json(T)`. */
   typedReads: Set<string>;
+  /** Each `.get` and `.get-err` that reads what an `Option` or a `Result` holds, and which it is of. */
+  unwraps: Map<Expr, "Option" | "Result">;
   /** Names declared by `motion N = {…}` — the `motion` prop namespace. */
   motions: Set<string>;
   /** Names declared by `theme N = {…}` — the `app.theme` namespace. */
   themes: Set<string>;
   /** The themes the program may render with. */
   shownThemes: readonly ShownTheme[];
+  /** The keys a prop that follows the width of the window is read at, `base` first. */
+  widths: ReadonlySet<string>;
   iconDomain: Set<string>;
   elementIds: ReadonlySet<string>;
   /** What each `for` of the program names. */
@@ -218,9 +233,13 @@ export type SymbolTable = {
   judgedMapLiterals: WeakSet<Expr>;
   decoderKeyedLiterals: Map<KumikiError, Expr>;
   // The same for a value of several parts whose types are joined: a declared type that judged each
-  // part leaves nothing to join, so the W0220 of a part against the others is dropped.
+  // part leaves nothing to join, so what a part is told of the others is dropped.
   judgedJoins: WeakSet<Expr>;
   joinReports: Map<KumikiError, Expr>;
+  /** Each value of several parts that is told its parts share no type, and so has none itself. */
+  apart: WeakSet<Expr>;
+  /** Each value of several parts that `readApart` in expr.ts was called on, before it is checked. */
+  readApart: WeakSet<Expr>;
 };
 
 export type LocalBinder = "input" | "for";

@@ -142,12 +142,7 @@ describe("what the length rule leaves alone", () => {
     ["an Option of a tuple", "slot o : Option(Tuple(Int, Text)) = None", "o := Some(pair)"],
     ["a tuple a fn returns", 'fn mk(x: Int) -> Tuple(Int, Text) = (x, "a")', "pair := mk(2)"],
     ["a tuple pattern of the scrutinee's length", "", "res := match pair with\n    | (x, y) -> y"],
-    [
-      // Its branches share no type, so the `if` has none and nothing is checked against it.
-      "an if of a pair and a triple where nothing declares its type",
-      "",
-      "res := let x = if flag then pair else triple in match x with\n    | (a, b, c) -> b",
-    ],
+
     [
       "a List of tuples",
       'slot l : List(Tuple(Int, Text)) = [(1, "a"), (2, "b")]',

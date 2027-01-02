@@ -15,6 +15,7 @@
 | [03-reducer-batch-atomicity](./03-reducer-batch-atomicity.kumiki) | reducer の書き込みは、すべて反映されるか、すべて捨てられる |
 | [04-pure-fn](./04-pure-fn.kumiki) | `fn` は引数だけから値を返す |
 | [05-conditional-ui](./05-conditional-ui.kumiki) | 式としての `if … then … else …` と `when` |
+| [99-a-variant-with-nothing-to-show](./99-a-variant-with-nothing-to-show.kumiki) | 表示も実行もしない `match` の arm や `if` の枝を表す `()` |
 
 ## 型
 

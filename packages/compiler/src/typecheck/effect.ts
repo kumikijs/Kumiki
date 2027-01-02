@@ -14,7 +14,7 @@ import { primType } from "../stdlib-types.ts";
 import { type UnkeyedPart, unkeyedPart } from "../unkeyed-part.ts";
 import { checkAnswerType } from "./answer-type.ts";
 import { type Ctx, type KumikiError, pureScope, type SymbolTable } from "./context.ts";
-import { checkExpr } from "./expr.ts";
+import { checkExpr, readApart } from "./expr.ts";
 import { inferType } from "./infer.ts";
 import {
   checkDeclaredRequest,
@@ -164,6 +164,7 @@ export function checkEffect(eff: EffectDef, sym: SymbolTable, errors: KumikiErro
   if (eff.mapRequest) {
     const scope = effectScope(eff, sym, eff.mapRequest);
     declareRequestFolds(eff.mapRequest, eff, sym, scope);
+    readApart(eff.mapRequest, sym);
     checkExpr(eff.mapRequest, sym, errors, scope);
     checkRequestFields(eff.mapRequest, eff, sym, errors, scope);
     checkStorageRequest(eff.mapRequest, eff, sym, errors, scope);
@@ -192,8 +193,7 @@ function unkeyedReason({ part, whole }: UnkeyedPart): string {
         : `${subject}, and inside it NaN, Infinity and -Infinity are one key`;
     case "File":
       return `${subject}, and two Files with the same name, size and type are one key, while == holds only of a File and itself`;
-    case "Set":
-      return `${subject}, whose == depends on how it was built`;
+
     case "Decoder":
       return `${subject}, and a key keeps none of the check a Decoder.Json(T) runs`;
   }

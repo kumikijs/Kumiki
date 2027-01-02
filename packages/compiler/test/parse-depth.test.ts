@@ -399,7 +399,7 @@ const AT_STEP: readonly { name: string; source: string; line: number; col: numbe
   // The run is charged at its operand, the first token after it.
   {
     name: "a prefix operator run at its limit",
-    source: slot("Int", `${"-".repeat(255)}1`),
+    source: slot("Int", `${"-".repeat(255)}x`),
     line: 1,
     col: after(`slot v : Int = ${"-".repeat(255)}`),
   },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { errorsOf, pointedErrorsOf } from "./helpers/diagnostics.ts";
+import { apartMessage, errorsOf, pointedErrorsOf } from "./helpers/diagnostics.ts";
 import { withReducer } from "./helpers/programs.ts";
 
 const DEFS = `type Pick = Some(Int) | None
@@ -51,14 +51,19 @@ describe("a branch holding a union's value beside branches written as tags that 
   });
 
   it.each([
-    ["a Some whose payload the union's variant does not hold", '(if b then v else Some("x"))'],
-    ["an Option's value, which is written as no tag", "(if b then v else o)"],
+    [
+      "a Some whose payload the union's variant does not hold",
+      '(if b then v else Some("x"))',
+      "Option(Text)",
+    ],
+    ["an Option's value, which is written as no tag", "(if b then v else o)", "Option(Int)"],
     [
       "an else-if ending in a Some the union's variant does not hold",
       '(if b then v else if b then None else Some("x"))',
+      "Option(Text)",
     ],
-  ])("decides no type beside %s", (_what, expr) => {
-    expect(operandErrors(expr)).toEqual([]);
+  ])("shares no type with %s", (_what, expr, got) => {
+    expect(operandErrors(expr)).toEqual([`E0201 ${apartMessage("Pick", got, "branch")}`]);
   });
 
   it.each([

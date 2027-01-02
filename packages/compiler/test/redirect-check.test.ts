@@ -152,7 +152,7 @@ describe("E0125: a redirect target is a path this app serves", () => {
     "/items/1?ref=x#top",
     "/http://example.com",
   ])("accepts %s, a path or one relative to the source", (target) => {
-    expect(locatedOf(app(`"/old/x" ->> "${target}", "/items/:id" -> Item`))).toEqual([]);
+    expect(locatedOf(app(`"/old/x" ->> "${target}", "/*" -> Item`))).toEqual([]);
   });
 
   it.each([
@@ -160,7 +160,7 @@ describe("E0125: a redirect target is a path this app serves", () => {
     ["/a/b", "..//evil.com"],
     ["/old", "/.//evil.com"],
   ])("accepts %s ->> %s, which resolves against its source to the path //evil.com", (source, target) => {
-    expect(locatedOf(app(`"${source}" ->> "${target}"`))).toEqual([]);
+    expect(locatedOf(app(`"${source}" ->> "${target}", "/*" -> Item`))).toEqual([]);
   });
 
   it.each([

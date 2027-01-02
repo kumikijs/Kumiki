@@ -16,7 +16,7 @@ function only(source: string): Located {
 function app(key: string): string {
   return `slot query : Text = ""
 effect load cap=http.get in=Text out=Result(Text, HttpError)
-            map-request={url: $1} policy=latest-per-key(${key})
+            map-request={url: $1, decode: Decoder.Text} policy=latest-per-key(${key})
 tile B = button(text="b")
 tile Home = column(B)
 app M caps=[http.get] routes={"/" -> Home, "/404" -> Home} init=[]`;
@@ -66,7 +66,7 @@ describe("an effect's latest-per-key key is checked", () => {
     const source = `slot query : Text = ""
 fn norm(s: Text) -> Text = s
 effect load cap=http.get in=Text out=Result(Text, HttpError)
-            map-request={url: $1} policy=latest-per-key(norm($1))
+            map-request={url: $1, decode: Decoder.Text} policy=latest-per-key(norm($1))
 tile B = button(text="b")
 tile Home = column(B)
 app M caps=[http.get] routes={"/" -> Home, "/404" -> Home} init=[]`;
@@ -79,7 +79,7 @@ app M caps=[http.get] routes={"/" -> Home, "/404" -> Home} init=[]`;
 
   // Every other policy carries no expression, so nothing new is walked.
   it("leaves a policy that carries no expression alone", () => {
-    const source = `effect load cap=http.get in=Text out=Result(Text, HttpError) map-request={url: $1} policy=debounce(300ms)
+    const source = `effect load cap=http.get in=Text out=Result(Text, HttpError) map-request={url: $1, decode: Decoder.Text} policy=debounce(300ms)
 tile B = button(text="b")
 tile Home = column(B)
 app M caps=[http.get] routes={"/" -> Home, "/404" -> Home} init=[]`;
@@ -127,7 +127,10 @@ function urlApp(input: string, url: string): string {
 describe("`$1` in an effect's own expressions has the effect's in= type", () => {
   it.each([
     ["map-request", `map-request={url: "/api/users/" + $1.idd, decode: Decoder.Text}`],
-    ["the latest-per-key key", 'map-request={url: "/x"} policy=latest-per-key($1.idd)'],
+    [
+      "the latest-per-key key",
+      'map-request={url: "/x", decode: Decoder.Text} policy=latest-per-key($1.idd)',
+    ],
   ])("reports a field the in= record lacks, in %s, as E0108 at the access", (_where, clauses) => {
     const source = inputApp("UserQuery", clauses);
     const at = only(source);
@@ -139,7 +142,11 @@ describe("`$1` in an effect's own expressions has the effect's in= type", () => 
   // An http.get request has no body, so the body row sends with http.post.
   it.each([
     ["map-request", `map-request={url: "/api/users/" + $1.id, decode: Decoder.Text}`, "http.get"],
-    ["the latest-per-key key", 'map-request={url: "/x"} policy=latest-per-key($1.id)', "http.get"],
+    [
+      "the latest-per-key key",
+      'map-request={url: "/x", decode: Decoder.Text} policy=latest-per-key($1.id)',
+      "http.get",
+    ],
     [
       "map-request's query, headers and body",
       `map-request={url: "/u", query: {"size": $1.size.show}, headers: {"X-Id": $1.id}, body: Json({"id": $1.id}), decode: Decoder.Text}`,
@@ -174,14 +181,20 @@ describe("`$1` in an effect's own expressions has the effect's in= type", () => 
   });
 
   it("accepts Text as a latest-per-key key on in=Text", () => {
-    expect(codesOf(inputApp("Text", 'map-request={url: "/x"} policy=latest-per-key($1)'))).toEqual(
-      [],
-    );
+    expect(
+      codesOf(
+        inputApp("Text", 'map-request={url: "/x", decode: Decoder.Text} policy=latest-per-key($1)'),
+      ),
+    ).toEqual([]);
   });
 
   it.each([
     ["map-request", "UserQuery", `map-request={url: "/u/" + ($1 * 2).show, decode: Decoder.Text}`],
-    ["the latest-per-key key", "Text", 'map-request={url: "/x"} policy=latest-per-key($1 - 1)'],
+    [
+      "the latest-per-key key",
+      "Text",
+      'map-request={url: "/x", decode: Decoder.Text} policy=latest-per-key($1 - 1)',
+    ],
   ])("reports an operator applied to an input of the wrong type, in %s, as E0201", (_w, input, clauses) => {
     const source = inputApp(input, clauses);
     const at = only(source);
@@ -309,7 +322,7 @@ type Place = nominal Spot
 slot ratio : Float = 0.5
 slot user : Text = "ada"
 effect load cap=http.get in=${input} out=Result(Text, HttpError)
-            map-request={url: "/x"} policy=latest-per-key(${key})
+            map-request={url: "/x", decode: Decoder.Text} policy=latest-per-key(${key})
 tile B = button(text="b")
 tile Home = column(B)
 app M caps=[http.get] routes={"/" -> Home, "/404" -> Home} init=[]`;
@@ -345,6 +358,8 @@ describe("a latest-per-key key of a type keyed by its value is accepted", () => 
     ["a Float shown as Text", "Spot", "$1.lat.show"],
     ["a File's name and size", "File", "{name: $1.name, size: $1.size}"],
     ["a Map from Float", "Map(Float, Text)", "$1"],
+    ["a Set", "Set(Text)", "$1"],
+    ["a List of Sets", "List(Set(Text))", "$1"],
   ])("%s", (_what, input, key) => {
     expect(codesOf(keyTypeApp(input, key))).toEqual([]);
   });
@@ -355,7 +370,6 @@ describe("a latest-per-key key of a type not keyed by its value is E0233", () =>
   const HOLDS_FLOAT = "it holds a Float, and inside it NaN, Infinity and -Infinity are one key";
   const FILE =
     "a File, and two Files with the same name, size and type are one key, while == holds only of a File and itself";
-  const SET = "a Set, whose == depends on how it was built";
   const DECODER = "a Decoder, and a key keeps none of the check a Decoder.Json(T) runs";
   it.each([
     ["a Float", "Float", "$1", "Float", FLOAT],
@@ -399,15 +413,6 @@ describe("a latest-per-key key of a type not keyed by its value is E0233", () =>
     ],
     ["a Decoder", "Decoder", "$1", "Decoder", `it is ${DECODER}`],
     ["a record holding a Decoder", "{d: Decoder}", "$1", "{d: Decoder}", `it holds ${DECODER}`],
-    ["a Set", "Set(Text)", "$1", "Set(Text)", `it is ${SET}`],
-    ["a List of Sets", "List(Set(Text))", "$1", "List(Set(Text))", `it holds ${SET}`],
-    [
-      "a generic applied to itself around a Set",
-      "Box(Box(Set(Text)))",
-      "$1",
-      "Box(Box(Set(Text)))",
-      `it holds ${SET}`,
-    ],
   ])("%s", (_what, input, key, shown, why) => {
     expectUnkeyed(keyTypeApp(input, key), key, shown, why);
   });
@@ -530,7 +535,7 @@ async function load(source: string): Promise<LoadedApp> {
 }
 
 const KEYED_ON_SLOT = `effect load cap=http.get in=Text out=Result(Text, HttpError)
-            map-request={url: $1} policy=latest-per-key(noteKey)`;
+            map-request={url: $1, decode: Decoder.Text} policy=latest-per-key(noteKey)`;
 
 /** A `latest-per-key` effect (on the slot `noteKey` unless `effect` says otherwise) and one reducer `go` whose body is `body`. */
 function keyedApp(body: string[], effect = KEYED_ON_SLOT): string {
@@ -582,7 +587,7 @@ describe("a `latest-per-key` key is evaluated at the emit", () => {
   }, async () => {
     const effect = `type Page = {id: Text, size: Int}
 effect load cap=http.get in=Page out=Result(Text, HttpError)
-            map-request={url: $1.id} policy=latest-per-key($1.size)`;
+            map-request={url: $1.id, decode: Decoder.Text} policy=latest-per-key($1.size)`;
     const { id, key } = await runGo([`lastId := emit load({id: "x", size: 20})`], effect);
     expect(key).toBe("20");
     expect(id).toBe("load:20");
@@ -607,7 +612,7 @@ async function emitKeys(
   const source = `type Color = Red | Blue
 ${names.map((n) => `slot ${n} : EffectId = EffectId.none`).join("\n")}
 effect load cap=http.get in=${input} out=Result(Text, HttpError)
-            map-request={url: "/x"} policy=latest-per-key($1)
+            map-request={url: "/x", decode: Decoder.Text} policy=latest-per-key($1)
 reducer go on=ui.click(B) do= ${names.map((n, i) => `${n} := emit load(${args[i]})`).join("\n                              ")}
 tile B = button(text="b", onClick=go)
 tile Home = column(B)

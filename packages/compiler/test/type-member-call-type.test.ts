@@ -340,9 +340,9 @@ describe("a qualifier that names no type infers nothing", () => {
     ]);
   });
 
-  it("reads the qualifier by the one spelling rule the lowering does", () => {
+  it("reads a name with a dash as a type's", () => {
     expect(inReducer(IDS, `p := Post-Id.fresh()`)).toEqual([
-      'E0116 Call to undefined function "Post-Id.fresh"',
+      'E0117 Reference to undefined type "Post-Id"',
     ]);
   });
 });
@@ -387,6 +387,26 @@ describe("a qualifier that is a type constructor, not a type", () => {
     ]);
     expect(diagnostics(`${IDS}\nslot o : Option(PostId) = UserId.parse("a")`)).toEqual([
       "E0201 Expected Option(PostId) but got Option(UserId)",
+    ]);
+  });
+});
+
+describe("a type whose name has a dash", () => {
+  const defs = (slot: string) => `type Todo-Id   = nominal Text
+type Dice-Roll = Int where between(1, 6)
+${slot}`;
+
+  it.each([
+    ["fresh", "slot id : Option(Todo-Id) = None", "id := Some(Todo-Id.fresh())"],
+    ["parse", "slot n : Option(Dice-Roll) = None", 'n := Dice-Roll.parse("3")'],
+    ["show", 'slot t : Text = ""', "t := Dice-Roll.show(3)"],
+  ])("has %s", (_, slot, write) => {
+    expect(inReducer(defs(slot), write)).toEqual([]);
+  });
+
+  it("gives its own type", () => {
+    expect(inReducer(defs("slot n : Int = 0"), "n := Todo-Id.fresh()")).toEqual([
+      "E0201 Expected Int but got Todo-Id",
     ]);
   });
 });

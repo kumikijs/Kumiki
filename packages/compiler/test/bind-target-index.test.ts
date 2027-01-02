@@ -157,7 +157,7 @@ tile App = column(B)`),
 
   it.each([
     ["a List index takes an Int, as the read and the write do", 'rows["x"].title', ["E0201"]],
-    ["a call step is left to E0602", "rows.get(0).get.title", ["E0602"]],
+    ["a call step is left to E0602", "rows.get(0).title", ["E0602"]],
   ])("%s", (_label, target, expected) => {
     expect(codesOf(program(`tile App = column(input(bind=${target}))`))).toEqual(expected);
   });

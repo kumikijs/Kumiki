@@ -15,6 +15,7 @@ The numbers run by topic, and the [playground](../../../docs/guide/playground.md
 | [03-reducer-batch-atomicity](./03-reducer-batch-atomicity.kumiki) | the writes of a reducer land together or not at all |
 | [04-pure-fn](./04-pure-fn.kumiki) | a `fn` answers from its arguments alone |
 | [05-conditional-ui](./05-conditional-ui.kumiki) | `if … then … else …` as an expression, and `when` |
+| [99-a-variant-with-nothing-to-show](./99-a-variant-with-nothing-to-show.kumiki) | `()`, the arm of a `match` or the branch of an `if` with nothing to show or do |
 
 ## Types
 

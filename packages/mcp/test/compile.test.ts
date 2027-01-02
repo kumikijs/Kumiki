@@ -359,6 +359,31 @@ describe("the diagnostic wire shape", () => {
     '    routes = {"/" -> App, "/404" -> App}',
     "    init   = []",
   ];
+  const partial = (arms: string): string =>
+    [
+      "type State = Idle | Busy",
+      "slot s : State = Idle",
+      `tile App = match s with ${arms}| Idle -> text("idle")`,
+      ...APP,
+    ].join("\n");
+
+  it("repairs a warning once `only` names its code, which a run without it says", async () => {
+    const file = join(workdir.path, "partial.kumiki");
+    writeFileSync(file, partial(""));
+    const plain = await callOnce("kumiki_fix", { path: file });
+    expect(plain).toMatchObject({
+      isError: false,
+      body: expect.stringContaining('repair W0232: call again with only: "W0232"'),
+    });
+    const named = await callOnce("kumiki_fix", { path: file, only: "W0232" });
+    expect(named).toMatchObject({
+      isError: false,
+      body: expect.stringContaining("fix: add `| Busy -> ()` to the match at 3:12"),
+    });
+    await callOnce("kumiki_fix", { path: file, only: "W0232", apply: true });
+    expect(readFileSync(file, "utf8")).toBe(partial("| Busy -> () "));
+  });
+
   it.each([
     { code: "E0129", field: "unrendered", value: "positional", tile: 'column(button("Go"))' },
     {
@@ -394,6 +419,20 @@ describe("the diagnostic wire shape", () => {
       def: "test empty = tile-test App given={slot: {}} expect=column()",
       tile: "column()",
     },
+    {
+      code: "W0232",
+      field: "missingArms",
+      value: ["None"],
+      def: "slot o : Option(Int) = None",
+      tile: "match o with | Some(v) -> text(v.show)",
+    },
+    {
+      code: "W0236",
+      field: "decoder",
+      value: "Decoder.Json(Int)",
+      def: 'effect f cap=http.get in=Unit out=Result(Int, HttpError) map-request={url: "/n"}',
+      tile: "column()",
+    },
   ])("kumiki_check hands on $code's `$field` (`$value`), the field `kumiki fix` reads", async ({
     code,
     field,
@@ -403,7 +442,7 @@ describe("the diagnostic wire shape", () => {
   }) => {
     const source = [...(def ? [def] : []), `tile App = ${tile}`, ...APP].join("\n");
     const res = await callOnce("kumiki_check", { source });
-    expect(res.isError).toBe(true);
+    expect(res.isError).toBe(code.startsWith("E"));
     const listed = JSON.parse(res.body) as Record<string, unknown>[];
     expect(listed.map((d) => [d.code, d[field]])).toEqual([[code, value]]);
   });

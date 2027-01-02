@@ -2,7 +2,7 @@ import { globSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "n
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { declaredCli } from "@kumikijs/cli";
-import { STANDARD_CAPABILITIES } from "@kumikijs/compiler";
+import { STANDARD_CAPABILITIES, WORD_PROPS } from "@kumikijs/compiler";
 import { createMarkdownRenderer, defineConfig } from "vitepress";
 import { anchorProblems } from "./anchors";
 import { appTableProblems } from "./app-table";
@@ -19,6 +19,7 @@ import { specSidebar } from "./spec-sidebar";
 import { toolListProblems, toolTableProblems } from "./tool-table";
 import { unlinkedPages } from "./unlinked-pages";
 import { verbTableProblems } from "./verb-table";
+import { wordTableProblems } from "./word-table";
 
 // Node's ESM loader evaluates this config and cannot import the .ts entry of @kumikijs/syntax,
 // so the grammar JSON is required directly.
@@ -69,6 +70,12 @@ export default defineConfig({
     if (capabilities.length > 0) {
       throw new Error(
         `The spec's table of capabilities disagrees with the compiler:\n${capabilities.join("\n")}`,
+      );
+    }
+    const wordProblems = wordTableProblems(md, site.site.locales, read, WORD_PROPS);
+    if (wordProblems.length > 0) {
+      throw new Error(
+        `The spec's table of the words a prop takes disagrees with the checker:\n${wordProblems.join("\n")}`,
       );
     }
     const readOffSite = (page: string) => readFileSync(join(repository, page), "utf8");

@@ -391,7 +391,7 @@ describe("a duration is a length of time", () => {
   it("still accepts the durations a program actually writes", () => {
     clean(`slot n : Int = 0\nreducer tick on=timer(1s) do= n := n + 1${APP}`);
     clean(
-      `effect e cap=http.get in=Unit out=Result(Text, HttpError) map-request={url: "/x"} retry=exponential(3, 100ms, 2.0)${APP}`,
+      `effect e cap=http.get in=Unit out=Result(Unit, HttpError) map-request={url: "/x"} retry=exponential(3, 100ms, 2.0)${APP}`,
     );
   });
 });
@@ -529,10 +529,10 @@ app T caps=[] routes={"/" -> Width, "/404" -> Width} init=[]`;
   });
 
   it("takes only key: value pairs in a props block, never a tile", () => {
-    const props = `tile App = link(to="/x") {text("Home")}
+    const props = `tile App = link(to="/") {text("Home")}
 app T caps=[] routes={"/" -> App, "/404" -> App} init=[]`;
     expect(outcome(props)[0]).toContain("THROW");
-    clean(`tile App = link(to="/x", text="Home")
+    clean(`tile App = link(to="/", text="Home")
 app T caps=[] routes={"/" -> App, "/404" -> App} init=[]`);
   });
 

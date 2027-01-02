@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkSource, summariesOf } from "./helpers/diagnostics.ts";
+import { apartMessage, checkSource, summariesOf } from "./helpers/diagnostics.ts";
 import { withButtonApp } from "./helpers/programs.ts";
 
 const diagnostics = (src: string) => summariesOf(withButtonApp(src));
@@ -167,8 +167,10 @@ describe("a match with no declared destination has its arms' common type", () =>
       expect(inReducer(body, NUMS)).toEqual([]);
     });
 
-    it("leaves an Int beside a Text with no type", () => {
-      expect(inReducer(`let v = if true then 1 else "a"; n := v`, NUMS)).toEqual([]);
+    it("reports a Text beside an Int, and nothing at the value that has no type for it", () => {
+      expect(inReducer(`let v = if true then 1 else "a"; n := v`, NUMS)).toEqual([
+        `E0201 ${apartMessage("Int", "Text", "branch")}`,
+      ]);
     });
   });
 

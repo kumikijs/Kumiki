@@ -1,3 +1,4 @@
+import { BUILT_IN_BREAKPOINTS } from "@kumikijs/runtime/built-in-breakpoints";
 import type { AppDef, ThemeDef, ThemeValue } from "../ast.ts";
 import type { KumikiError } from "./context.ts";
 
@@ -52,6 +53,14 @@ export function checkTheme(def: ThemeDef, errors: KumikiError[]): void {
       pos,
     });
   }
+}
+
+/** What a value for each breakpoint is keyed by: `base`, and the breakpoints of any of the `themes`. */
+export function widthKeys(themes: readonly ThemeDef[]): ReadonlySet<string> {
+  const declared = themes.flatMap(({ body: { breakpoints } }) =>
+    typeof breakpoints === "object" ? Object.keys(breakpoints) : [],
+  );
+  return new Set(["base", ...Object.keys(BUILT_IN_BREAKPOINTS), ...declared]);
 }
 
 /** A theme's body, or `null` for no theme at all. */

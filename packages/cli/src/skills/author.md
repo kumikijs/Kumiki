@@ -176,6 +176,8 @@ Each of these is a diagnostic when you get it wrong; `kumiki explain <code>` exp
   `.is-err` for each of those tags it names, and `Option`'s or `Result`'s other members only when
   every variant is one of their tags (`Some(T) | None`, `Ok(T) | Err(E)`); otherwise read a payload
   with a `match`.
+- **A tile reads an `Option` with a `match`, with `.get-or(default)`, or with a `.get` behind
+  `when(draft.is-some, …)`** (`W0238`): the `.get` of a `None` panics the page.
 - **A `fn` reads no slot** (`E0305`); pass the value in as an argument.
 - **Records are updated by copy**: `profile.copy(age = profile.age + 1)`.
 - **The policy of an effect decides which answer wins.** A search sent as the user types is an

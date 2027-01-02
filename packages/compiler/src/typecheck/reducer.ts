@@ -51,6 +51,7 @@ import {
   checkMatchedType,
   checkPatternAgainstType,
   checkPatternBinds,
+  warnOfMissingArms,
 } from "./patterns.ts";
 import { triggerBinds, unfilledBinds } from "./payload-binds.ts";
 import { refusedLiterals } from "./refused-literal.ts";
@@ -363,7 +364,10 @@ function checkStmt(
       },
     }));
     checkBodies("match", arms, sym, errors, ctx, writtenRoots);
-    if (patternsFit) checkArmsAfterNestedMatch(s, "statement", scrutType, sym, errors);
+    if (patternsFit) {
+      warnOfMissingArms(s, "statement", scrutType, sym, errors);
+      checkArmsAfterNestedMatch(s, "statement", scrutType, sym, errors);
+    }
     return;
   }
   if (s.kind === "NoopStmt") return;

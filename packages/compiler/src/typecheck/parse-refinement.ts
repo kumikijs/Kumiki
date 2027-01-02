@@ -1,9 +1,10 @@
 import { assignable, refinementsOf, typeToString } from "../assignable.ts";
 import type { Expr, Refinement, TypeExpr } from "../ast.ts";
+import { qualifiedMember } from "../builtin-calls.ts";
 import { qualifierType } from "../parse-reading.ts";
 import { showArg } from "../refinements.ts";
 import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
-import { inferType, isKnown, isPrimNamed, prim, qualifiedMember } from "./infer.ts";
+import { inferType, isKnown, isPrimNamed, prim } from "./infer.ts";
 
 /**
  * The type a `parse` reads its text as, or `null` when `e` is no reading. A `T.parse` whose

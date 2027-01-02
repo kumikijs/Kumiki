@@ -4,7 +4,7 @@ import { expandNamed, GENERIC_SELF_NESTING_LIMIT, typeKey } from "./refinement-p
 import { BUILTIN_TYPE_CONSTRUCTORS } from "./stdlib-types.ts";
 
 export type UnkeyedPart = {
-  readonly part: "Float" | "File" | "Set" | "Decoder";
+  readonly part: "Float" | "File" | "Decoder";
   /** The type is that part itself, rather than holding it somewhere inside. */
   readonly whole: boolean;
 };
@@ -12,11 +12,10 @@ export type UnkeyedPart = {
 // The runtime keys a value by `entryKey`: a primitive's `String`, or a structured value's JSON
 // with sorted fields. That is `==` but for Float and File. `NaN` is one key yet not `==` to
 // itself, and inside a structured value JSON writes `NaN` and both infinities as `null`. A File's
-// JSON is its name, size and type, while `==` holds only of a File and itself. A Set's key is its
-// `==`, which itself depends on how the Set was built. A key keeps none of the check a
-// `Decoder.Json(T)` is: alone it is the function's source, and inside a structured value JSON
-// writes it as `null`. A Map stores its keys by `entryKey` already, so its key and `==` agree
-// there, and only its values are walked.
+// JSON is its name, size and type, while `==` holds only of a File and itself. A key keeps none of
+// the check a `Decoder.Json(T)` is: alone it is the function's source, and inside a structured value
+// JSON writes it as `null`. A Map and a Set store their keys by `entryKey` already, so their key and
+// `==` agree there, and only a Map's values are walked.
 // A named type is walked through what it stands for, and a part the checker cannot decide is not
 // judged. The walk ends because an instantiation met again on its own path is not entered again,
 // nor is a generic nested in itself past the limit a type applying itself to a growing argument
@@ -50,7 +49,7 @@ export function unkeyedPart(key: TypeExpr | null, env: TypeEnv): UnkeyedPart | n
           return walk(body, whole, new Set(path).add(at), [...generics, t.name]);
         }
         if (t.kind === "TypeRef") return null;
-        if (t.name === "Set") return { part: "Set", whole };
+        if (t.name === "Set") return null;
         if (t.name === "Map") return parts(t.args.slice(1));
         return BUILTIN_TYPE_CONSTRUCTORS.has(t.name) ? parts(t.args) : null;
       }

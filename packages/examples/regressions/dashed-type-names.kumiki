@@ -1,0 +1,24 @@
+# A type's name may have a dash, as every identifier may. `fresh`, `parse` and `show` are
+# called on it like on any other type.
+type Todo-Id   = nominal Text
+type Dice-Roll = Int where between(1, 6)
+
+slot ids  : List(Todo-Id) = []
+slot roll : Dice-Roll     = 1
+
+reducer add   on=ui.click(Add)   do= ids := ids.push(Todo-Id.fresh())
+reducer four  on=ui.click(Four)  do= roll := Dice-Roll.parse("4").get-or(roll)
+reducer seven on=ui.click(Seven) do= roll := Dice-Roll.parse("7").get-or(roll)
+
+tile Add   = button(text="add")
+tile Four  = button(text="roll 4")
+tile Seven = button(text="roll 7")
+tile Home  = page(
+  Add, Four, Seven,
+  text("ids " + ids.length.show),
+  text("rolled " + Dice-Roll.show(roll)))
+
+app DashedTypeNames
+    caps   = []
+    routes = {"/" -> Home}
+    init   = []

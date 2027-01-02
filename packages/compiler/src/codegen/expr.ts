@@ -1,6 +1,6 @@
 import { VARIANT_TAG_FIELD } from "@kumikijs/runtime/variant-tag";
 import type { Expr, FnDef, FragmentShape, KeyKind, Pattern, Pos } from "../ast.ts";
-import { callsBuiltin, decodedType, RUN_REDUCER } from "../builtin-calls.ts";
+import { callsBuiltin, decodedType, qualifiedMember, RUN_REDUCER } from "../builtin-calls.ts";
 import { fieldNamesReducer } from "../capabilities.ts";
 import { type ParseReading, parseQualifier } from "../parse-reading.ts";
 import { placeOf } from "../program-files.ts";
@@ -175,9 +175,10 @@ function readJs(e: Expr, ctx: EvalCtx): string {
         return `_s.runReducerStep(App, _init, ${JSON.stringify(reducerNameArg(e.args[0]))}, _event)`;
       }
       if (cn === "now") return `_s.now()`;
-      if (/^[A-Z][A-Za-z0-9_]*\.fresh$/.test(cn)) return `_s.freshId()`;
-      if (/^[A-Z][A-Za-z0-9_]*\.parse$/.test(cn)) return parseJs(cn, e.args, e.pos, ctx);
-      if (/^[A-Z][A-Za-z0-9_]*\.show$/.test(cn)) {
+      const typeMember = qualifiedMember(cn);
+      if (typeMember === "fresh") return `_s.freshId()`;
+      if (typeMember === "parse") return parseJs(cn, e.args, e.pos, ctx);
+      if (typeMember === "show") {
         return showJs(requiredArg(cn, e.args, e.pos, ctx), e.args[0], ctx.gen);
       }
       // Duration constructors → milliseconds (Time is stored as a raw ms number).

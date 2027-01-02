@@ -1,0 +1,33 @@
+{
+  "steps": [
+    {
+      "label": "an idle upload shows nothing",
+      "expect": { "noErrors": true, "domExcludes": ["sent", "retried"] }
+    },
+    {
+      "label": "a first send starts at nothing sent",
+      "do": { "clickText": "send" },
+      "expect": { "domIncludes": ["0% sent"] }
+    },
+    {
+      "label": "a send while one runs does nothing",
+      "do": { "clickText": "send" },
+      "expect": { "state": { "attempts": 0 }, "domIncludes": ["0% sent"] }
+    },
+    {
+      "label": "a failure says why",
+      "do": { "clickText": "fail" },
+      "expect": { "domIncludes": ["not sent: offline"], "domExcludes": ["retried"] }
+    },
+    {
+      "label": "a send after it is a retry",
+      "do": { "clickText": "send" },
+      "expect": { "state": { "attempts": 1 }, "domIncludes": ["0% sent", "retried"] }
+    },
+    {
+      "label": "and it ends",
+      "do": { "clickText": "finish" },
+      "expect": { "noErrors": true, "domIncludes": ["all sent"] }
+    }
+  ]
+}

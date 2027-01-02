@@ -5,9 +5,9 @@ import {
   tokenRefValue,
   tokenValue,
 } from "@kumikijs/runtime/theme-tokens";
-import { type Expr, isStateStyle, literalEntries, type Pos } from "../ast.ts";
+import type { Expr, Pos } from "../ast.ts";
 import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
-import { forEachBranch } from "./tile-props.ts";
+import { forEachPropValue, forEachStyleProp } from "./written-prop.ts";
 
 type Shorthand = {
   readonly section: TokenSection;
@@ -19,7 +19,8 @@ type Shorthand = {
 
 const words = (list: string): ReadonlySet<string> => new Set(list.split(/\s+/));
 
-const CSS_WIDE = words("inherit initial unset revert revert-layer");
+/** The words CSS reads for any property. */
+export const CSS_WIDE = words("inherit initial unset revert revert-layer");
 
 // The named colors and the system colors of CSS Color Module Level 4.
 const CSS_COLORS = words(
@@ -90,35 +91,14 @@ export function checkShorthandTokens(
   errors: KumikiError[],
   ctx: Ctx,
 ): void {
-  if (isStateStyle(prop, value)) {
-    forEachBranch(value, sym, ctx, (block, scope) => {
-      for (const entry of literalEntries(block) ?? []) {
-        checkShorthand(entry.name, entry.value, sym, errors, scope);
-      }
-    });
-    return;
-  }
   const kinds = sym.tileKinds.merged(tile);
   if (prop === "size" && OWN_SIZE.some((kind) => kinds.has(kind))) return;
-  checkShorthand(prop, value, sym, errors, ctx);
-}
-
-function checkShorthand(
-  prop: string,
-  value: Expr,
-  sym: SymbolTable,
-  errors: KumikiError[],
-  ctx: Ctx,
-): void {
-  const shorthand = SHORTHANDS.get(prop.replaceAll("_", "-"));
-  if (!shorthand) return;
-  forEachBranch(value, sym, ctx, (v, scope) => {
-    if (v.kind === "Str") checkWord(prop, shorthand, v.value, v.pos, sym, errors);
-    for (const at of literalEntries(v) ?? []) {
-      forEachBranch(at.value, sym, scope, (w) => {
-        if (w.kind === "Str") checkWord(prop, shorthand, w.value, w.pos, sym, errors);
-      });
-    }
+  forEachStyleProp(prop, value, sym, ctx, (name, of, scope) => {
+    const shorthand = SHORTHANDS.get(name.replaceAll("_", "-"));
+    if (!shorthand) return;
+    forEachPropValue(of, sym, scope, (v) => {
+      if (v.kind === "Str") checkWord(name, shorthand, v.value, v.pos, sym, errors);
+    });
   });
 }
 

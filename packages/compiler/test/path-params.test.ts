@@ -37,9 +37,11 @@ describe("a {name} no params entry fills", () => {
   });
 
   it("is reported once for each name", () => {
-    expect(reported('{path: "/{team}/{user}/{team}/{tab}", params: {"tab": id}}')).toEqual([
-      unfilled("/{team}/{user}/{team}/{tab}", "team"),
-      unfilled("/{team}/{user}/{team}/{tab}", "user"),
+    expect(
+      reported('{path: "/todos/{team}?by={user}&in={team}&tab={tab}", params: {"tab": id}}'),
+    ).toEqual([
+      unfilled("/todos/{team}?by={user}&in={team}&tab={tab}", "team"),
+      unfilled("/todos/{team}?by={user}&in={team}&tab={tab}", "user"),
     ]);
   });
 
@@ -52,11 +54,11 @@ describe("a {name} no params entry fills", () => {
 
 /** A program whose `load` requests `url` with `params`, through its `map-request` or as its input. */
 const requesting = {
-  "map-request": (request: string) => `effect load cap=http.get in=Text out=Result(Text, HttpError)
+  "map-request": (request: string) => `effect load cap=http.get in=Text out=Result(Unit, HttpError)
       map-request=${request}
 reducer open on=ui.click(Go) do= emit load("7")`,
   "an emit's argument": (request: string) => `effect load cap=http.get
-      in={url: Text, params: Map(Text, Text)} out=Result(Text, HttpError)
+      in={url: Text, params: Map(Text, Text)} out=Result(Unit, HttpError)
 reducer open on=ui.click(Go) do= emit load(${request})`,
 };
 
@@ -87,7 +89,7 @@ describe("a link's target", () => {
   const link = (call: string) =>
     pointedDiagnosticsOf(`slot id : Text = "7"
 tile Go = ${call}
-app A caps=[] routes={"/" -> Go, "/404" -> Go} init=[]
+app A caps=[] routes={"/" -> Go, "/todos/:id" -> Go, "/404" -> Go} init=[]
 `).map(({ code, message }) => ({ code, message }));
 
   it.each([
@@ -113,7 +115,7 @@ app A caps=[] routes={"/" -> Go, "/404" -> Go} init=[]
   });
 
   it.each(["params", "query"])("takes a Map(Text, Text) as its %s", (prop) => {
-    expect(link(`link(to="/todos", ${prop}={"id": 7}, text="open")`)).toEqual([
+    expect(link(`link(to="/", ${prop}={"id": 7}, text="open")`)).toEqual([
       { code: "E0201", message: "Expected Text but got Int" },
     ]);
   });
@@ -122,7 +124,7 @@ app A caps=[] routes={"/" -> Go, "/404" -> Go} init=[]
 describe("a path that is not reported", () => {
   it.each([
     ["one whose names are filled", '{path: "/todos/{id}", params: {"id": id}}'],
-    ["one with no name", '{path: "/todos", params: {}}'],
+    ["one with no name", '{path: "/", params: {}}'],
     ["a computed path", '{path: "/todos/{id}" + id, params: {}}'],
     ["one beside a computed params", '{path: "/todos/{id}", params: route.params}'],
     ["one beside a params with a computed key", '{path: "/todos/{id}", params: {"" + id: id}}'],

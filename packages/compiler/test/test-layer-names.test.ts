@@ -908,17 +908,10 @@ describe("a shape whose fallback is an assertion of its own", () => {
   });
 });
 
-describe("a qualifier is spelled the way codegen matches one", () => {
-  it("leaves a hyphenated name to E0116", () => {
+describe("a qualifier that names no type", () => {
+  it.each(["OtherId", "Other-Id"])("reports %s", (name) => {
     const src = withTest(`    reducer-test inc
-        given  = {slots: {label: Othe-Id.fresh()}, event: {type: ui.click, target: B}}
-        expect = {slots: {count: 1}, effects: []}`);
-    expect(codesOf(src)).toEqual(["E0116"]);
-  });
-
-  it("still reports one that is spelled as a qualifier", () => {
-    const src = withTest(`    reducer-test inc
-        given  = {slots: {label: OtherId.fresh()}, event: {type: ui.click, target: B}}
+        given  = {slots: {label: ${name}.fresh()}, event: {type: ui.click, target: B}}
         expect = {slots: {count: 1}, effects: []}`);
     expect(codesOf(src)).toEqual(["E0117"]);
   });

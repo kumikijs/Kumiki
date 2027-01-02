@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codesOf, pointedErrorsOf } from "./helpers/diagnostics.ts";
+import { apartMessage, codesOf, pointedErrorsOf } from "./helpers/diagnostics.ts";
 import { GIVEN, property, reducerTest } from "./helpers/test-layer.ts";
 
 // `withTest`'s program declares `count : Int` and `label : Text`; the runtime adds `route`.
@@ -35,6 +35,12 @@ describe("the receiver of a chained `.run-reducer` is a whole state", () => {
     [
       "a value a `let` binds from branches that disagree",
       `let s = if n > 2 then run-reducer(inc) else n in ${stepFrom("s")}`,
+      "n in",
+      apartMessage("{slots: {count: Int, label: Text, route: Route}}", "Int", "branch"),
+    ],
+    [
+      "a value a `let` binds whose type is not decided",
+      `let s = {v: n}["v" + ""] in ${stepFrom("s")}`,
       "s.run",
       notAState("a value whose type cannot be decided"),
     ],

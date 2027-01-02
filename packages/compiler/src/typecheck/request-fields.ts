@@ -14,7 +14,7 @@ import type { Ctx, KumikiError, SymbolTable } from "./context.ts";
 import { letInScope, type MismatchCode, pushMismatch } from "./expr.ts";
 import { declareFolds } from "./fold-place.ts";
 import { inferType, isPrimNamed } from "./infer.ts";
-import { checkRequestParams } from "./path-params.ts";
+import { checkRequestTarget } from "./path-params.ts";
 import { armScope, matchedType } from "./patterns.ts";
 
 type FieldType = (TypeExpr & { kind: "TypeRecord" })["fields"][number];
@@ -298,7 +298,7 @@ function checkRequestLiteral(
   const written = named.map((n) => n.name);
   const schema = requestSchema(eff.cap, written);
   if (!schema) return;
-  checkRequestParams(eff.name, eff.cap, named, errors);
+  checkRequestTarget(eff.name, eff.cap, named, sym, errors);
   let unknown = false;
   for (const { name, pos, value } of named) {
     const field = schema.fields.find((f) => f.name === name);
@@ -332,7 +332,7 @@ export function checkEmittedRequest(
 ): void {
   if (requestSchema(cap, []) === undefined) return;
   forEachLiteral(arg, sym, ctx, (named) => {
-    checkRequestParams(effect, cap, named, errors);
+    checkRequestTarget(effect, cap, named, sym, errors);
     const schema = requestSchema(
       cap,
       named.map((n) => n.name),

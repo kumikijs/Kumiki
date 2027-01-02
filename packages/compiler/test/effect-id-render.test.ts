@@ -6,7 +6,7 @@ import { compileOrFail } from "./helpers/module.ts";
 
 const DEFS = `slot handle : EffectId = EffectId.none
 slot hs : List(EffectId) = []
-slot o : Option(EffectId) = None
+slot o : Option(EffectId) = Some(EffectId.none)
 slot r : {id: EffectId, n: Int} = {id: EffectId.none, n: 0}
 slot t : Text = ""
 slot busy : Bool = false
@@ -173,7 +173,7 @@ describe("a handle reached through another expression is still a handle", () => 
     ["a record field", "r.id"],
     ["an Option unwrapped", "o.get"],
     ["a list element", "hs[0]"],
-    ["a list's head unwrapped", "hs.head.get"],
+    ["a list's head unwrapped", "hs.head.or(o).get"],
     ["an if over handles", "if busy then handle else EffectId.none"],
     ["an if over a let", "if busy then (let x = handle in x) else EffectId.none"],
     ["the sentinel itself", "EffectId.none"],

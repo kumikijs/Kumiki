@@ -1,12 +1,13 @@
 import { type KumikiError, placeOf, type RegisteredCapabilities } from "@kumikijs/compiler";
 import { formatDiagnostic } from "./diagnostic.ts";
-import { applyFixPlan, type FixApplyResult, planFix } from "./fix/compile.ts";
+import { advisoryRepairs, applyFixPlan, type FixApplyResult, planFix } from "./fix/compile.ts";
 import { type FixFromTestOutcome, runFixFromTest } from "./fix/from-test.ts";
 import type { CompilePatch } from "./fix/patch.ts";
 import { failureLines } from "./smoke.ts";
 import { plural } from "./text.ts";
 
 export {
+  advisoryRepairs,
   applyFixPlan,
   type FixApplyResult,
   type FixPlan,
@@ -69,26 +70,35 @@ export function fixCmd(
   onlyCode?: string,
   capabilities: RegisteredCapabilities = [],
 ): number {
+  const reportRest = (warnings: KumikiError[]): void => {
+    reportWarnings(warnings);
+    for (const code of advisoryRepairs(warnings)) {
+      if (code !== onlyCode) console.error(`  repair ${code}: kumiki fix ${path} ${code}`);
+    }
+  };
   if (!apply) {
-    const { errors, warnings, patches, skipped } = planFix(path, onlyCode, capabilities);
-    if (errors.length === 0) {
+    const { errors, warnings, targets, patches, skipped } = planFix(path, onlyCode, capabilities);
+    const failed = errors.length > 0 ? 1 : 0;
+    if (targets.length === 0 && errors.length === 0) {
       console.log(verdict("no errors", warnings));
-      reportWarnings(warnings);
+      reportRest(warnings);
       return 0;
     }
     if (patches.length === 0) {
       console.log("(no auto-patches available)");
       for (const e of errors) console.error(formatDiagnostic(e));
-      reportWarnings(warnings);
-      return 1;
+      reportRest(warnings);
+      return failed;
     }
     printProposals(patches);
     if (skipped.length > 0) {
-      console.log(`(no auto-patch for ${skipped.length} of ${errors.length})`);
+      console.log(`(no auto-patch for ${skipped.length} of ${targets.length})`);
       for (const s of skipped) console.error(`${formatDiagnostic(s.diagnostic)} [${s.reason}]`);
     }
-    reportWarnings(warnings);
-    return 1;
+    const told = new Set([...patches, ...skipped].map((p) => p.diagnostic));
+    if (targets !== errors) for (const e of errors) console.error(formatDiagnostic(e));
+    reportRest(warnings.filter((w) => !told.has(w)));
+    return failed;
   }
   const result = applyFixPlan(path, onlyCode, capabilities);
   if (result.applied === 0) {
@@ -96,25 +106,25 @@ export function fixCmd(
       console.error(`could not write fixes to ${path}: ${result.writeError}`);
       return 1;
     }
-    if (result.remaining.length === 0) {
+    if (result.remaining.length === 0 && result.blocked === undefined) {
       console.log(verdict("no errors", result.warnings));
-      reportWarnings(result.warnings);
+      reportRest(result.warnings);
       return 0;
     }
     console.log(rollbackLine(result));
     lockRefusal(result.blocked);
     for (const e of result.remaining) console.error(formatDiagnostic(e));
-    reportWarnings(result.warnings);
+    reportRest(result.warnings);
     return 1;
   }
   if (result.remaining.length === 0) {
     console.log(verdict(`applied ${result.applied} fix(es) — file now clean`, result.warnings));
-    reportWarnings(result.warnings);
+    reportRest(result.warnings);
     return 0;
   }
   console.log(`applied ${result.applied} fix(es) — ${result.remaining.length} error(s) remain`);
   for (const e of result.remaining) console.error(formatDiagnostic(e));
-  reportWarnings(result.warnings);
+  reportRest(result.warnings);
   return 1;
 }
 

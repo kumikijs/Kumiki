@@ -3,6 +3,7 @@ import {
   type EndsOuterArm,
   type Expr,
   isNameAlone,
+  numberLiteral,
   type Pattern,
   type Pos,
 } from "../ast.ts";
@@ -174,6 +175,7 @@ export class ExpressionParser extends TypeParser {
   protected parseUnary(): Expr {
     const prefixes: { op: UnaryOp; pos: Pos }[] = [];
     while (true) {
+      if (this.atNegativeLiteral()) break;
       if (this.matchOp("-")) prefixes.push({ op: "-", pos: this.next().pos });
       else if (this.matchOp("!")) prefixes.push({ op: "!", pos: this.next().pos });
       else if (this.matchT("ident", "not")) prefixes.push({ op: "!", pos: this.next().pos });
@@ -202,19 +204,15 @@ export class ExpressionParser extends TypeParser {
         this.chainStep(chain);
         const dotTok = this.next();
         const fldTok = this.peek();
-        if (e.kind === "Num" && fldTok.pos.line !== dotTok.pos.line) {
+        const named = fldTok.kind === "ident" || fldTok.kind === "kw";
+        const number = numberLiteral(e);
+        if (number !== null && (!named || fldTok.pos.line !== dotTok.pos.line)) {
           throw new ParseError(
-            `A float needs digits after the decimal point — write "${e.raw}.0"`,
+            `A float needs digits after the decimal point — write "${number.raw}.0"`,
             e.pos,
           );
         }
-        if (fldTok.kind !== "ident" && fldTok.kind !== "kw") {
-          if (e.kind === "Num") {
-            throw new ParseError(
-              `A float needs digits after the decimal point — write "${e.raw}.0"`,
-              e.pos,
-            );
-          }
+        if (!named) {
           throw new ParseError(`Expected field or method name`, fldTok.pos);
         }
         this.next();
@@ -283,8 +281,24 @@ export class ExpressionParser extends TypeParser {
     if (this.matchOp("(")) throw new ParseError(calledKeywordMessage(keyword), this.peek().pos);
   }
 
+  /** At a `-` that touches the digits after it, where an operand starts: the sign of a literal. */
+  protected atNegativeLiteral(): boolean {
+    const [sign, digits] = [this.peek(), this.peek(1)];
+    return (
+      this.matchOp("-") &&
+      digits.kind === "num" &&
+      digits.pos.line === sign.pos.line &&
+      digits.pos.col === sign.pos.col + 1
+    );
+  }
+
   protected parsePrimary(): Expr {
     const t = this.peek();
+    if (this.atNegativeLiteral()) {
+      this.next();
+      this.charge(1, this.peek().pos);
+      return { kind: "UnaryOp", op: "-", rhs: this.parsePrimary(), pos: t.pos };
+    }
     if (t.kind === "num") {
       this.next();
       return { kind: "Num", value: t.value, raw: t.raw, pos: t.pos };
