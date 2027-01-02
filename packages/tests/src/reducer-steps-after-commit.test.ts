@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { feature } from "@kumikijs/examples";
 import { type MountedApp, runScenario, type Scenario } from "@kumikijs/runtime";
 import { afterEach, describe, expect, it } from "vitest";
-import { mountFeature, tick, waitUntil, withRoot } from "./helpers/dom.ts";
+import { mountExample, tick, waitUntil, withRoot } from "./helpers/dom.ts";
 import { SINK_DOWN, throwingLogger } from "./helpers/episodes.ts";
 import { loadApp } from "./helpers/load.ts";
 import { failureDetail } from "./helpers/scenario.ts";
@@ -19,7 +19,7 @@ type Saved = {
  * click Save and wait for both effects' results.
  */
 async function saveOnce(): Promise<Saved> {
-  const { app, root } = await mountFeature("295-reducer-steps-after-commit", {
+  const { app, root } = await mountExample(feature("295-reducer-steps-after-commit"), {
     episodeLogger: throwingLogger("recordReducer", (name) => name === "save"),
   });
   await waitUntil(() => (app.live?.beats as number) > 0);

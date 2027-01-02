@@ -12,7 +12,11 @@ All examples have parsing, type checking, and build verified in CI (→ [package
 
 One feature per file (or per directory, where the feature is a program in several files). It shows each element of the language with a minimal app focused on just that. A catalog for instantly answering "how do I write this syntax again?".
 
-[`features/README.md`](./features/README.md) is a curated tour grouped by topic. The complete list of what is in the directory lives in the [spec index](../../docs/spec/index.md), which CI keeps in exact step with the files on disk.
+Each file name starts with a number of its own, which is the order the [playground](../../docs/guide/playground.md) lists them in. [`features/README.md`](./features/README.md) is a curated tour grouped by topic.
+
+### `regressions/` — reproductions of bugs
+
+The smallest program that showed a bug, with a scenario that pins the correct behavior. A file is named for the behavior it pins, without a number: `refused-bind.kumiki`, with `refused-bind.scenario.json` beside it. CI checks these the way it checks the rest, and the playground does not list them.
 
 ### `apps/` — complete apps ordered by size
 

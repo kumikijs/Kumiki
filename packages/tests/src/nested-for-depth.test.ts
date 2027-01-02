@@ -5,9 +5,10 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { compile } from "@kumikijs/compiler";
 import { nodeRuntimeBundleReader } from "@kumikijs/compiler/node";
+import { feature } from "@kumikijs/examples";
 import { smoke } from "@kumikijs/runtime";
 import { describe, expect, it } from "vitest";
-import { byText, click, mountFeature, texts, withRoot } from "./helpers/dom.ts";
+import { byText, click, mountExample, texts, withRoot } from "./helpers/dom.ts";
 import { loadSource, TMP_ROOT } from "./helpers/load.ts";
 import { withApp } from "./helpers/source.ts";
 import { WINDOWS_LIKE_STACK_KB } from "./helpers/stack.ts";
@@ -98,7 +99,7 @@ describe(`a reorder in a nest ${DEPTH} deep`, () => {
     ["in one tile", "/"],
     ["across a chain of tiles", "."],
   ])("%s moves each node's element at the outermost and the innermost level", async (_, sep) => {
-    const { root, errors } = await mountFeature("257-deep-nested-for");
+    const { root, errors } = await mountExample(feature("257-deep-nested-for"));
     const names = ["a1", "a2", "b1", "b2"].map(([o, i]) => `${o}${sep}${i}`);
     const [a1, a2, b1, b2] = names as [string, string, string, string];
     expect(texts(root).filter((s) => s.includes(sep))).toEqual([a1, a2, b1, b2]);

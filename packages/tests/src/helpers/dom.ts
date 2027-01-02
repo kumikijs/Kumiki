@@ -1,4 +1,3 @@
-import { feature } from "@kumikijs/examples";
 import { type AppShape, hydrate, mount, renderToString, routing } from "@kumikijs/runtime";
 import { onTestFinished, vi } from "vitest";
 import { loadApp, loadSource } from "./load.ts";
@@ -53,9 +52,9 @@ function mountCollecting(app: AppShape, options: MountOptions): Collected {
   return { app, root, errors };
 }
 
-/** Mount the feature example `name`, collecting the errors the console is told. */
-export async function mountFeature(name: string, options: MountOptions = {}): Promise<Collected> {
-  return mountCollecting(await loadApp(feature(name)), options);
+/** Mount the example at `file`, collecting the errors the console is told. */
+export async function mountExample(file: string, options: MountOptions = {}): Promise<Collected> {
+  return mountCollecting(await loadApp(file), options);
 }
 
 /** Compile and mount `src`, collecting the errors the console is told. */

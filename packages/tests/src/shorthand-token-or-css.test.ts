@@ -1,9 +1,10 @@
+import { feature } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
-import { click, mountFeature, tick } from "./helpers/dom.ts";
+import { click, mountExample, tick } from "./helpers/dom.ts";
 
 describe("a shorthand prop's value", () => {
   it("is a token of the theme, a built-in one, or CSS as written", async () => {
-    const { root, errors } = await mountFeature("444-a-shorthand-takes-a-token-or-css");
+    const { root, errors } = await mountExample(feature("444-a-shorthand-takes-a-token-or-css"));
     const color = (id: string): string =>
       (root.querySelector(`#${id}`) as HTMLElement).style.getPropertyValue("color");
     const colors = () => ["theme", "built-in", "named", "spelled", "branch"].map(color);

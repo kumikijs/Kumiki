@@ -33,7 +33,7 @@ const stored: CapabilityProvider = async () => ({
 });
 
 type Case = {
-  example: string;
+  file: string;
   /** What the providers do. */
   given: string;
   /** Called once per pass, as a server and a browser each have providers of their own. */
@@ -43,13 +43,13 @@ type Case = {
 
 const cases: Case[] = [
   {
-    example: "281-init-results-on-the-server",
+    file: feature("281-init-results-on-the-server"),
     given: "a quote that answers 503 once and an http.post that throws",
     providers: () => ({ "http.get": flakyQuote(), "http.post": transportDown }),
     shown: ["themeAt=dark", "quote=hello", "pinged=err [Error: transport down]"],
   },
   {
-    example: "281-init-results-on-the-server",
+    file: feature("281-init-results-on-the-server"),
     given: "providers that resolve to no result",
     providers: () => ({ "http.get": noResult, "http.post": noResult }),
     // The `{message}` record has no `status`, so the quote's err shows none.
@@ -60,7 +60,7 @@ const cases: Case[] = [
     ],
   },
   {
-    example: "64-init-slot-argument",
+    file: feature("64-init-slot-argument"),
     given: "a stored note",
     providers: () => ({ "storage.read": stored }),
     shown: ["note=stored", "scope=kumiki:note", "themeAt=kumiki:theme"],
@@ -87,7 +87,7 @@ type Pass = { shown: string[]; slots: Record<string, unknown>; delivered: Delive
 
 /** Boot the example in the browser and let every init result land. */
 async function mounted(c: Case): Promise<Pass> {
-  const app = (await loadFactory(feature(c.example)))();
+  const app = (await loadFactory(c.file))();
   const delivered = recordDeliveries(app);
   return withMounted(
     app,
@@ -103,7 +103,7 @@ async function mounted(c: Case): Promise<Pass> {
 
 /** Serve the example, carry the result through JSON as a page does, and hydrate a fresh app. */
 async function servedAndHydrated(c: Case): Promise<{ served: Pass; hydrated: string[] }> {
-  const createApp = await loadFactory(feature(c.example));
+  const createApp = await loadFactory(c.file);
   const server = createApp();
   const delivered = recordDeliveries(server);
   const rendered = await renderToString(server, { providers: c.providers() });
@@ -127,7 +127,7 @@ async function servedAndHydrated(c: Case): Promise<{ served: Pass; hydrated: str
 describe("an app.init result on the server pass", () => {
   it.each(
     cases,
-  )("$example, given $given: serves, snapshots and hydrates what a mount shows, from the binds a mount hands each reducer", async (c) => {
+  )("given $given: serves, snapshots and hydrates what a mount shows, from the binds a mount hands each reducer", async (c) => {
     const live = await mounted(c);
     const { served, hydrated } = await servedAndHydrated(c);
     expect(live.shown).toEqual(c.shown);

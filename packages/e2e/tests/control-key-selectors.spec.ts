@@ -1,7 +1,8 @@
+import { feature } from "@kumikijs/examples";
 import { expect, test } from "@playwright/test";
-import { useFeatureLog } from "./helpers/feature-log.ts";
+import { useExampleLog } from "./helpers/example-log.ts";
 
-const log = useFeatureLog("109-control-key-focus-blur-selectors");
+const log = useExampleLog(feature("109-control-key-focus-blur-selectors"));
 
 test("Enter on a link runs its ui.key reducer, then the link still navigates", async ({ page }) => {
   await page.locator("#home").focus();

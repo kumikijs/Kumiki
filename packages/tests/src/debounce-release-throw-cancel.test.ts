@@ -1,16 +1,17 @@
+import { regression } from "@kumikijs/examples";
 import { describe, expect, it } from "vitest";
-import { click, mountFeature, settled, shown } from "./helpers/dom.ts";
+import { click, mountExample, settled, shown } from "./helpers/dom.ts";
 import { SINK_DOWN, throwingLogger } from "./helpers/episodes.ts";
 import { reports } from "./helpers/reports.ts";
 
-const EXAMPLE = "316-debounce-release-throw-cancel";
+const EXAMPLE = regression("debounce-release-throw-cancel");
 
 /**
  * Mount the example under the built-in logger, which throws each time it has recorded a request
  * released before it launched, with every write succeeding.
  */
 const mounted = () =>
-  mountFeature(EXAMPLE, {
+  mountExample(EXAMPLE, {
     episodeLogger: throwingLogger("cancelPendingEffect", () => true),
     providers: { "log.write": () => ({ kind: "ok", value: null }) },
   });
