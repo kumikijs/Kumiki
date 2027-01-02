@@ -125,6 +125,40 @@ export function addFirstArms(text: string, pos: Pos, arms: readonly string[]): s
   return text.slice(0, start) + arms.map((arm) => arm + between).join("") + text.slice(start);
 }
 
+/**
+ * Writes `field` after the last one of the record literal at `pos`, on a line of its own where the
+ * last one has one.
+ */
+export function addLastField(text: string, pos: Pos, field: string): string {
+  let tokens: Token[];
+  try {
+    tokens = lex(text);
+  } catch {
+    return text;
+  }
+  const isOp = (t: Token, among: ReadonlySet<string>) => t.kind === "op" && among.has(t.value);
+  const open = tokens.findIndex((t) => t.pos.line === pos.line && t.pos.col === pos.col);
+  let last = open;
+  let close = open;
+  for (let depth = 0; close < tokens.length; close++) {
+    const t = tokens[close]!;
+    if (isOp(t, CLOSING) && --depth === 0) break;
+    if (isOp(t, OPENING)) depth += 1;
+    if (depth === 1 && (close === open || isOp(t, COMMA))) last = close + 1;
+  }
+  const [first, end] = [tokens[last], tokens[close - 1]];
+  if (!first || !end || end.kind === "eof" || open === -1 || close - open < 2) return text;
+  const line = lineSpan(text, first.pos.line);
+  const endLine = lineSpan(text, end.pos.line);
+  if (!line || !endLine) return text;
+  const indent = text.slice(line.start, line.start + first.pos.col - 1);
+  const between =
+    indent.trim() === "" ? `,${text.includes("\r\n") ? "\r\n" : "\n"}${indent}` : ", ";
+  const start = endLine.start + end.pos.col - 1;
+  const at = start + tokenLength(text, end, start);
+  return text.slice(0, at) + between + field + text.slice(at);
+}
+
 /** Appends `cap` to the app's `caps` list; null when it cannot or need not. */
 export function appendAppCap(text: string, cap: string): string | null {
   let tokens: Token[];

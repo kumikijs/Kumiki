@@ -73,6 +73,12 @@ export type KumikiError = {
    */
   missingArms?: readonly string[];
   /**
+   * W0236 only: the decoder that reads the answer as `out=` declares it, for the request written at
+   * `pos`. Absent where the request is computed, or the type has no name for a decoder to take;
+   * `kumiki fix` reads it.
+   */
+  decoder?: string;
+  /**
    * E0119 only: a link prefetches the reducer too, and the `route` slot is not the route that hands
    * it; `kumiki fix` reads it to propose no rewrite.
    */

@@ -426,6 +426,13 @@ describe("the diagnostic wire shape", () => {
       def: "slot o : Option(Int) = None",
       tile: "match o with | Some(v) -> text(v.show)",
     },
+    {
+      code: "W0236",
+      field: "decoder",
+      value: "Decoder.Json(Int)",
+      def: 'effect f cap=http.get in=Unit out=Result(Int, HttpError) map-request={url: "/n"}',
+      tile: "column()",
+    },
   ])("kumiki_check hands on $code's `$field` (`$value`), the field `kumiki fix` reads", async ({
     code,
     field,

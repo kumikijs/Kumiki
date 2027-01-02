@@ -77,7 +77,7 @@ describe("E0116 undef-call", () => {
 // A `map-request` field other than `decode` is a position no declared type judges, so a
 // capitalised name there is decided by its own resolution alone. `Status` is declared below
 // its first use.
-function inRequest(request: string, answer = "Text"): string {
+function inRequest(request: string, answer = request.includes("decode") ? "Text" : "Unit"): string {
   return `slot s : Status = Idle
 effect load cap=http.post in=Unit out=Result(${answer}, HttpError) map-request=${request}
 reducer go on=ui.click(B) do= emit load()

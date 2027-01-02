@@ -16,7 +16,7 @@ import { withApp } from "./helpers/programs.ts";
 function program(cap: string, request: string): string {
   const read = /\bkey: /.test(request) ? "Option(Text)" : "List(Text)";
   const out = cap.startsWith("http.")
-    ? "Result(Text, HttpError)"
+    ? `Result(${/\bdecode: /.test(request) ? "Text" : "Unit"}, HttpError)`
     : `Result(${cap.endsWith(".read") ? read : "Unit"}, Text)`;
   return withApp(
     `effect run cap=${cap} in=Text out=${out}
@@ -179,14 +179,17 @@ describe("where the record is written", () => {
   it.each([
     [
       "each branch of an if",
-      program("http.get", `if $1 == "" then {url: "/a"} else {urll: "/b", decode: Decoder.Text}`),
+      program(
+        "http.get",
+        `if $1 == "" then {url: "/a", decode: Decoder.Text} else {urll: "/b", decode: Decoder.Text}`,
+      ),
       'did you mean "url"?',
       /^urll:/,
     ],
     [
       "the body of a let and each arm of a match",
       withApp(
-        `effect run cap=http.get in=Option(Text) out=Result(Text, HttpError)
+        `effect run cap=http.get in=Option(Text) out=Result(Unit, HttpError)
            map-request=let base = "/a" in match $1 with
                          | Some(q) -> {url: base, qurey: {"q": q}}
                          | None    -> {url: base}
@@ -263,7 +266,7 @@ describe("an http request's own headers are a Map(Text, Text)", () => {
 
   it("holds the input an effect with no map-request declares to it", () => {
     const src = withApp(
-      `effect run cap=http.get in={url: Text, headers: Map(Text, Int)} out=Result(Text, HttpError)
+      `effect run cap=http.get in={url: Text, headers: Map(Text, Int)} out=Result(Unit, HttpError)
 tile App = text("x")`,
       { caps: "http.get" },
     );

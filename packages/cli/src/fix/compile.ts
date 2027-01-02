@@ -31,6 +31,7 @@ import {
 } from "./patch.ts";
 import {
   addFirstArms,
+  addLastField,
   appendAppCap,
   identifierAt,
   isNameAt,
@@ -418,6 +419,17 @@ const ADVISORY_PLANNERS: ReadonlyMap<string, Planner> = new Map<string, Planner>
                 pos,
                 missingArms.map((p) => `| ${p} -> ()`),
               ),
+            anchor: { kind: "span", pos },
+          },
+  ],
+  [
+    "W0236",
+    ({ decoder, pos }) =>
+      decoder === undefined
+        ? { reason: "w0236-no-request-to-write-it-in" }
+        : {
+            description: `add \`decode: ${decoder}\` to the request at ${placeOf(pos)}`,
+            apply: (text) => addLastField(text, pos, `decode: ${decoder}`),
             anchor: { kind: "span", pos },
           },
   ],

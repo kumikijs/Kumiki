@@ -54,11 +54,11 @@ describe("a {name} no params entry fills", () => {
 
 /** A program whose `load` requests `url` with `params`, through its `map-request` or as its input. */
 const requesting = {
-  "map-request": (request: string) => `effect load cap=http.get in=Text out=Result(Text, HttpError)
+  "map-request": (request: string) => `effect load cap=http.get in=Text out=Result(Unit, HttpError)
       map-request=${request}
 reducer open on=ui.click(Go) do= emit load("7")`,
   "an emit's argument": (request: string) => `effect load cap=http.get
-      in={url: Text, params: Map(Text, Text)} out=Result(Text, HttpError)
+      in={url: Text, params: Map(Text, Text)} out=Result(Unit, HttpError)
 reducer open on=ui.click(Go) do= emit load(${request})`,
 };
 

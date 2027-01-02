@@ -93,7 +93,7 @@ describe("codegen: app.http", () => {
       reducer handleUnauthorized on=ui.click(B) do= tag := "401"
       tile B = button(text="b")
       tile Home = column(B)
-      effect loadX cap=http.get in=Text out=Result(Text, HttpError) map-request={url: $1}
+      effect loadX cap=http.get in=Text out=Result(Unit, HttpError) map-request={url: $1}
       app App
         caps = [http.get]
         routes = {"/" -> Home, "/404" -> Home}
@@ -123,7 +123,7 @@ describe("codegen: app.http", () => {
       slot sendCookies : Text = "include"
       tile B = button(text="b")
       tile Home = column(B)
-      effect loadX cap=http.get in=Text out=Result(Text, HttpError) map-request={url: $1}
+      effect loadX cap=http.get in=Text out=Result(Unit, HttpError) map-request={url: $1}
       app App
         caps = [http.get]
         routes = {"/" -> Home, "/404" -> Home}
@@ -146,7 +146,7 @@ describe("codegen: app.http", () => {
       slot endpoint : Text = "https://api.example.com"
       tile B = button(text="b")
       tile Home = column(B)
-      effect loadX cap=http.get in=Text out=Result(Text, HttpError) map-request={url: $1}
+      effect loadX cap=http.get in=Text out=Result(Unit, HttpError) map-request={url: $1}
       app App
         caps = [http.get]
         routes = {"/" -> Home, "/404" -> Home}
