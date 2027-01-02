@@ -62,7 +62,7 @@ export { labelPatcher, labelTile } from "./tiles/text/label.ts";
 export { linkPatcher, linkTile } from "./tiles/text/link.ts";
 export { markdownPatcher, markdownTile } from "./tiles/text/markdown.ts";
 export { textPatcher, textTile } from "./tiles/text/text.ts";
-export { collectionPatchers, collectionTiles } from "./tiles-collection.ts";
+export { collectionPatchers, collectionTiles, headRows } from "./tiles-collection.ts";
 export { layoutPatchers, layoutTiles } from "./tiles-layout.ts";
 export { mediaPatchers, mediaTiles } from "./tiles-media.ts";
 export { overlayPatchers, overlayTiles } from "./tiles-overlay.ts";

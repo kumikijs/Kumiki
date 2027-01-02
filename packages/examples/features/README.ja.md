@@ -55,6 +55,7 @@
 | [27-handler-on-a-user-tile](./27-handler-on-a-user-tile.kumiki) | 自作の tile へのハンドラーの渡し方 |
 | [28-keyed-list-identity](./28-keyed-list-identity.kumiki) | リストが変わっても行の要素を保つ `key` |
 | [29-markdown](./29-markdown.kumiki) | `markdown` |
+| [115-a-table-with-headers](./115-a-table-with-headers.kumiki) | `caption` と、列と行の見出しを付けた `table` |
 | [30-loading-list-and-menu](./30-loading-list-and-menu.kumiki) | `skeleton`、`scroll` と位置を指定した `popover` |
 | [31-toast-stack](./31-toast-stack.kumiki) | toast の表示時間と消し方 |
 | [111-a-dialog-with-a-look](./111-a-dialog-with-a-look.kumiki) | 大きさ、色、余白を変えた `modal` |

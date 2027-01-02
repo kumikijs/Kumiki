@@ -55,6 +55,7 @@ The numbers run by topic, and the [playground](../../../docs/guide/playground.md
 | [27-handler-on-a-user-tile](./27-handler-on-a-user-tile.kumiki) | calling a tile of the program with a handler |
 | [28-keyed-list-identity](./28-keyed-list-identity.kumiki) | `key`, which keeps a row's elements as a list changes |
 | [29-markdown](./29-markdown.kumiki) | `markdown` |
+| [115-a-table-with-headers](./115-a-table-with-headers.kumiki) | a `table` with a `caption`, and the headers of its columns and rows |
 | [30-loading-list-and-menu](./30-loading-list-and-menu.kumiki) | `skeleton`, `scroll` and a placed `popover` |
 | [31-toast-stack](./31-toast-stack.kumiki) | toasts: how long they stay, and dismissing them |
 | [111-a-dialog-with-a-look](./111-a-dialog-with-a-look.kumiki) | a `modal` with a size, a color and a padding of its own |

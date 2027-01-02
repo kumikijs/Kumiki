@@ -248,7 +248,7 @@ export {
   type TestResult,
 } from "./testkit.ts";
 export { levenshtein, nearestName, nearestNames } from "./text-distance.ts";
-export { collectionPatchers, collectionTiles } from "./tiles-collection.ts";
+export { collectionPatchers, collectionTiles, headRows } from "./tiles-collection.ts";
 export { inputPatchers, inputTiles } from "./tiles-input.ts";
 export { layoutPatchers, layoutTiles } from "./tiles-layout.ts";
 export { mediaPatchers, mediaTiles } from "./tiles-media.ts";

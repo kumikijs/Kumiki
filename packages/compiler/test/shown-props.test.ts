@@ -49,6 +49,12 @@ describe("a caption or an ARIA value is handed to the renderer as its show", () 
       want: HI_SHOWN,
     },
     {
+      name: "a table's caption",
+      defs: `tile App = table(table-body(), caption=${HI})`,
+      read: (p: Props) => p.caption,
+      want: HI_SHOWN,
+    },
+    {
       name: "a value of the aria map",
       defs: `tile App = column(text("x")) {aria: {label: ${HI}}}`,
       read: (p: Props) => p.aria?.label,

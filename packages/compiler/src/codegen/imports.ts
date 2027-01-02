@@ -33,6 +33,7 @@ export type RuntimeUsage = {
   parts: CorePart[];
   router: boolean;
   linkTarget: boolean;
+  headRows: boolean;
   /** The effect handlers generated invokes call, in stable order. */
   handlers: Handler[];
   socketError: boolean;
@@ -185,6 +186,7 @@ export function analyzeRuntimeUsage(
     parts,
     router,
     linkTarget: gen.buildsLinkTarget,
+    headRows: usedTiles.has("table-head"),
     handlers,
     socketError,
     httpRenewal,
@@ -248,6 +250,7 @@ function namedImports(usage: RuntimeUsage): NamedImport[] {
     ...usage.families.map(
       (f): NamedImport => [`tiles-${f}`, [tileFamilyVar(f), tilePatcherFamilyVar(f)]],
     ),
+    ["tiles-collection", usage.headRows ? ["headRows"] : []],
     ...usage.tiles.map(
       (t): NamedImport => [tileModule(t) as string, [tileVar(t), tilePatcherVar(t)]],
     ),
@@ -289,6 +292,7 @@ export function emitImportHeader(usage: RuntimeUsage, opts: RuntimeImports): str
       ...(usage.httpRenewal ? ["httpRenewal"] : []),
       ...(usage.readsJson ? ["readJson"] : []),
       ...(usage.linkTarget ? ["linkTarget"] : []),
+      ...(usage.headRows ? ["headRows"] : []),
     ];
     return [
       `import { ${names.join(", ")} } from "${opts.runtimeSpecifier}";`,

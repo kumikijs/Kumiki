@@ -1,4 +1,8 @@
 import {
+  asDefaults,
+  attrValue,
+  childrenOf,
+  ensureStyleNode,
   PatchRequiresRebuild,
   type TileCtx,
   type TileNode,
@@ -15,6 +19,35 @@ function appendChildren(el: HTMLElement, children: TileNode[], ctx: TileCtx): vo
   }
 }
 
+/** A browser centers the text of a header over that of its column. */
+export const TABLE_CSS: string = asDefaults(
+  ':where(th[data-kumiki-tile="table-cell"]) { text-align: start }',
+);
+
+const tagOfCell = ({ header }: Node<"table-cell">): "th" | "td" => (header ? "th" : "td");
+
+/** `rows`, what stands in a `table-head`, with the cells of each as the headers of their columns. */
+export function headRows(rows: TileNode[]): TileNode[] {
+  for (const row of rows) {
+    if (row?.kind !== "table-row") continue;
+    for (const cell of childrenOf(row)) {
+      if (cell?.kind === "table-cell" && cell.header !== "") cell.header = "col";
+    }
+  }
+  return rows;
+}
+
+/** Writes the `caption` of a `table`, which stands ahead of its tiles. */
+function syncCaption(table: HTMLTableElement, { props }: TileNode): void {
+  const text = attrValue(props?.caption);
+  if (text === undefined) {
+    table.deleteCaption();
+    return;
+  }
+  const caption = table.createCaption();
+  if (caption.textContent !== String(text)) caption.textContent = String(text);
+}
+
 function renderTablePart(
   node: Node<"table" | "table-head" | "table-body" | "table-row">,
   ctx: TileCtx,
@@ -28,6 +61,7 @@ function renderTablePart(
   const el = document.createElement(tag);
   el.dataset.kumikiTile = node.kind;
   appendChildren(el, node.children, ctx);
+  if (node.kind === "table") syncCaption(el as HTMLTableElement, node);
   return el;
 }
 
@@ -50,8 +84,12 @@ export const collectionTiles: TileRenderers = {
   "table-body": renderTablePart,
   "table-row": renderTablePart,
   "table-cell"(node, ctx) {
-    const td = document.createElement("td");
+    const td = document.createElement(tagOfCell(node));
     td.dataset.kumikiTile = "table-cell";
+    if (node.header) {
+      ensureStyleNode("kumiki-table", TABLE_CSS);
+      td.scope = node.header;
+    }
     if (node.colspan) td.colSpan = node.colspan;
     if (node.rowspan) td.rowSpan = node.rowspan;
     appendChildren(td, node.children, ctx);
@@ -69,12 +107,17 @@ export const collectionPatchers: TilePatchers = {
     writeTileStyle(list, newNode.props, newNode.kind);
   },
   "list-item"() {},
-  table() {},
+  table(el, _oldNode, newNode) {
+    syncCaption(el as HTMLTableElement, newNode);
+  },
   "table-head"() {},
   "table-body"() {},
   "table-row"() {},
   "table-cell"(el, _oldNode, newNode) {
     const td = el as HTMLTableCellElement;
+    if (td.localName !== tagOfCell(newNode))
+      throw new PatchRequiresRebuild('table-cell "header" flipped');
+    if (newNode.header) td.scope = newNode.header;
     if (newNode.colspan) td.colSpan = newNode.colspan;
     else td.removeAttribute("colspan");
     if (newNode.rowspan) td.rowSpan = newNode.rowspan;

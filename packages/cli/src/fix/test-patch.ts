@@ -118,7 +118,7 @@ function reducersWritingSlot(
 // from a value of any type (`label=n` with an `Int` `n` reads "3"), so the part of a literal that
 // spells the same text is no evidence the literal renders it. An `aria-label` must be a Text, and
 // is still left alone with the other ARIA values.
-const SHOWN_LEAF = /\.(label|legend|(?:aria|data)-[\w-]+)$/;
+const SHOWN_LEAF = /\.(label|legend|caption|(?:aria|data)-[\w-]+)$/;
 
 /**
  * Plans one source edit that turns a failing test's actual leaf into the expected one:

@@ -133,6 +133,8 @@ export type TileNode = (
   | {
       kind: "table-cell";
       children: TileNode[];
+      /** What the cell is the header of. `""` is a cell in a `table-head` that the program makes none. */
+      header?: "col" | "row" | "";
       colspan?: number;
       rowspan?: number;
       props?: TileProps;

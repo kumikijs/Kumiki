@@ -327,8 +327,17 @@ export function renderTileToString(node: TileNode): string {
       );
     case "list-item":
       return el(node, "li", { "data-kumiki-tile": "list-item" }, renderChildren(node.children));
-    case "table":
-      return el(node, "table", { "data-kumiki-tile": "table" }, renderChildren(node.children));
+    case "table": {
+      const caption = attrValue(node.props?.caption);
+      const shown =
+        caption === undefined ? "" : `<caption>${escapeText(String(caption))}</caption>`;
+      return el(
+        node,
+        "table",
+        { "data-kumiki-tile": "table" },
+        shown + renderChildren(node.children),
+      );
+    }
     case "table-head":
       return el(node, "thead", { "data-kumiki-tile": "table-head" }, renderChildren(node.children));
     case "table-body":
@@ -338,8 +347,9 @@ export function renderTileToString(node: TileNode): string {
     case "table-cell":
       return el(
         node,
-        "td",
+        node.header ? "th" : "td",
         {
+          scope: node.header ? node.header : undefined,
           colspan: node.colspan ? node.colspan : undefined,
           rowspan: node.rowspan ? node.rowspan : undefined,
           "data-kumiki-tile": "table-cell",

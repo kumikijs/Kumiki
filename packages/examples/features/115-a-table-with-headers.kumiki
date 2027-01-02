@@ -1,0 +1,36 @@
+# A table that says what it is of, and what each of its rows and columns is, to a screen reader too.
+
+type Train = {name: Text, to: Text, leaves: Text}
+
+slot trains : List(Train) = [
+  {name: "Nozomi 1", to: "Tokyo", leaves: "09:02"},
+  {name: "Sakura 545", to: "Kagoshima", leaves: "09:21"}
+]
+slot sorted : Bool = false
+
+reducer sort on=ui.click(Sort) do= sorted := not sorted
+
+fn shown(all: List(Train), sorted: Bool) -> List(Train) =
+  if sorted then all.sort-by($1.to) else all
+
+tile Sort = button(text=if sorted then "By time" else "By place")
+
+tile Row in=Train = table-row(
+  # The cell that the rest of the row is about.
+  table-cell(text($1.name), header=true),
+  table-cell(text($1.to)),
+  table-cell(text($1.leaves)))
+
+tile Trains = table(
+  # A cell in the head is the header of its column.
+  table-head(table-row(
+    table-cell(text("Train")), table-cell(text("To")), table-cell(text("Leaves")))),
+  table-body(for train in shown(trains, sorted) Row(train) {key: train.name}),
+  caption="Trains from Kyoto")
+
+tile Home = page(Trains, Sort) {title: "Trains"}
+
+app Trains-app
+    caps   = []
+    routes = {"/" -> Home}
+    init   = []

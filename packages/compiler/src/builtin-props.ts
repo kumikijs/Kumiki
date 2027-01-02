@@ -182,6 +182,8 @@ export const BUILTIN_PROP_ROWS = [
     tiles: ["error"],
     readFrom: "call",
   },
+  { props: ["caption"], tiles: ["table"], readFrom: "props" },
+  { props: ["header"], type: "Bool", tiles: ["table-cell"], readFrom: "call" },
   { props: ["colspan", "rowspan"], tiles: ["table-cell"], readFrom: "call" },
   { props: ["title"], tiles: ["page"], readFrom: "props" },
   { props: ["title"], tiles: ["modal", "drawer", "popover"], readFrom: "call" },

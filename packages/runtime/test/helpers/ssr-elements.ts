@@ -20,7 +20,7 @@ const TABLE_PARTS: Record<string, { tag: string; wrap: (html: string) => string 
   "table-head": { tag: "thead", wrap: (h) => `<table>${h}</table>` },
   "table-body": { tag: "tbody", wrap: (h) => `<table>${h}</table>` },
   "table-row": { tag: "tr", wrap: (h) => `<table><tbody>${h}</tbody></table>` },
-  "table-cell": { tag: "td", wrap: (h) => `<table><tbody><tr>${h}</tr></tbody></table>` },
+  "table-cell": { tag: "td, th", wrap: (h) => `<table><tbody><tr>${h}</tr></tbody></table>` },
 };
 
 /** The server's element for the same node, parsed back into the DOM. */

@@ -475,11 +475,12 @@ function tileCallJs(
       case "fieldset":
       case "list-item":
       case "table":
-      case "table-head":
       case "table-body":
       case "table-row":
       case "panel":
         return `({ kind: ${JSON.stringify(name)}, children: ${children}, props: ${propsObj} })`;
+      case "table-head":
+        return `({ kind: "table-head", children: headRows(${children}), props: ${propsObj} })`;
       case "divider":
         return `({ kind: "divider", props: ${propsObj} })`;
       case "heading": {
@@ -644,6 +645,7 @@ function tileCallJs(
       }
       case "table-cell": {
         const fields: string[] = [`kind: "table-cell"`, `children: ${children}`];
+        field(fields, "header", "header", (js) => `((${js}) ? "row" : "")`);
         field(fields, "colspan");
         field(fields, "rowspan");
         fields.push(`props: ${propsObj}`);
