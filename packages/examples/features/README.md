@@ -134,6 +134,7 @@ The numbers run by topic, and the [playground](../../../docs/guide/playground.md
 | [79-json-an-api-writes](./79-json-an-api-writes.kumiki) | the JSON an API reads and writes |
 | [80-http-config-from-slots](./80-http-config-from-slots.kumiki) | `app.http`: what every request has in common |
 | [102-what-to-do-on-a-status](./102-what-to-do-on-a-status.kumiki) | a token renewed when a request is refused, and one reducer for every server error |
+| [103-several-values-under-one-key](./103-several-values-under-one-key.kumiki) | repeated keys in a URL, and several files sent under one field name |
 | [81-effect-cancel](./81-effect-cancel.kumiki) | cancelling a request |
 | [82-debounced-search](./82-debounced-search.kumiki) | a search that waits for the typing to pause |
 | [83-effect-policy-queue](./83-effect-policy-queue.kumiki) | `policy=queue` |

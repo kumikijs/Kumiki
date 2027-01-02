@@ -1,6 +1,6 @@
 import { feature } from "@kumikijs/examples";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { find, mountApp, pickFile } from "./helpers/dom.ts";
+import { find, mountApp, pickFiles } from "./helpers/dom.ts";
 import { loadApp, loadSource } from "./helpers/load.ts";
 
 const examplePath = feature("46-file-upload-preview");
@@ -44,7 +44,7 @@ describe("file upload — input(type=file) + $event.files + file-url()", () => {
       expect(input.getAttribute("accept")).toBe("image/*");
       expect(root.querySelector("img")).toBeNull();
 
-      pickFile(input, avatar());
+      pickFiles(input, [avatar()]);
 
       const img = root.querySelector<HTMLImageElement>("img");
       expect(img, "preview <img> must appear after picking a file").not.toBeNull();
@@ -84,7 +84,7 @@ app FileFields
 `);
     const { root, handle } = mountApp(app);
     try {
-      pickFile(find<HTMLInputElement>(root, 'input[type="file"]'), avatar());
+      pickFiles(find<HTMLInputElement>(root, 'input[type="file"]'), [avatar()]);
       expect(app.live).toMatchObject({
         pickedName: "avatar.png",
         pickedSize: avatar().size,

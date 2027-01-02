@@ -1,0 +1,74 @@
+# Feature: several values under one key, in a URL and in the body of a request.
+#
+# A key of a `query`, a `Form` or a `Multipart` holds one value or a list of them, and a list is sent
+# as the key once for each value, in its order:
+#
+#   link to   /?tag=sea&tag=sky
+#   GET       /photos?tag=sea&tag=sky
+#   POST      /photos, with one part named "photos" for each file picked
+#
+# `route.query-all` reads every value of a key back, where `route.query` holds the last one alone.
+# The `.http.json` beside this file answers those URLs and no other.
+
+slot found  : List(Text) = []
+slot title  : Text = ""
+slot picked : List(File) volatile = []
+slot notice : Text = ""
+
+fn toggled(tags: List(Text), tag: Text) -> List(Text)
+    = if tags.contains(tag) then tags.filter($1 != tag) else tags.push(tag)
+
+effect find   cap=http.get
+              in=List(Text)
+              out=Result(List(Text), HttpError)
+              map-request={url: "/photos", query: {"tag": $1}, decode: Decoder.Json(List(Text))}
+effect upload cap=http.post
+              in={title: Text, files: List(File)}
+              out=Result(Unit, HttpError)
+              map-request={url: "/photos",
+                           body: Multipart({"title": TextV($1.title), "photos": $1.files.map(FileV($1))}),
+                           decode: Decoder.None}
+
+reducer open     on=route.enter("/")     do= emit find($route.query-all.get-or("tag", []))
+reducer listed   on=find.ok($photos, _)  do= found := $photos
+reducer unlisted on=find.err($e, _)      do= notice := $e.message
+reducer pick     on=ui.change(Photos)    do= picked := $event.files
+reducer send     on=ui.submit(Upload)    do= emit upload({title: title, files: picked})
+reducer sent     on=upload.ok(_, $in)    do= notice := "sent " + $in.files.length.show + " photos"
+                                             picked := []
+reducer unsent   on=upload.err($e, _)    do= notice := $e.message
+
+tile Tag in={name: Text, chosen: List(Text)}
+    = link(to="/", query={"tag": toggled($1.chosen, $1.name)},
+           text=(if $1.chosen.contains($1.name) then "- " else "+ ") + $1.name)
+
+tile Photos = input(type="file", multiple=true, accept="image/*", aria-label="Photos") {id: "photos"}
+tile Upload = form(
+    input(bind=title, aria-label="Title") {id: "title"},
+    Photos,
+    button(text="Send", type="submit") {id: "send"})
+
+tile App = column(
+    row(for name in ["sea", "sky", "town"]
+            Tag({name: name, chosen: route.query-all.get-or("tag", [])}) {id: "tag-" + name}) {gap: "md"},
+    text("tags: " + route.query-all.get-or("tag", []).join(", ")),
+    text("last: " + route.query.get-or("tag", "-")),
+    text("photos: " + found.join(", ")),
+    Upload,
+    text("picked: " + picked.map($1.name).join(", ")),
+    text(notice)) {pad: "lg", gap: "md"}
+
+app SeveralValuesUnderOneKey
+    caps   = [http.get, http.post]
+    routes = {"/" -> App}
+    init   = []
+
+test a-second-tag-leads-to-both =
+    tile-test Tag
+        given  = {in: {name: "sky", chosen: ["sea"]}}
+        expect = link(to="/?tag=sea&tag=sky", text="+ sky")
+
+test what-the-url-names-is-asked-for =
+    reducer-test open
+        given  = {slots: {route: {query-all: {"tag": ["sea", "sky"]}}}}
+        expect = {effects: [find(["sea", "sky"])]}

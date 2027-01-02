@@ -43,7 +43,15 @@ function from(home: string, needle: string): string {
   return home.slice(at);
 }
 
-type PropType = "Bool" | "Text" | "Word" | "Float" | "Options" | "Element" | "TextMap";
+type PropType =
+  | "Bool"
+  | "Text"
+  | "Word"
+  | "Float"
+  | "Options"
+  | "Element"
+  | "TextMap"
+  | "KeyedTexts";
 
 const INPUTS = [
   "button",
@@ -104,7 +112,8 @@ const SPEC: [props: string[], type: PropType, tiles: string[], atCallSite: AtCal
   [["level"], "Float", ["heading"], "held"],
   [["as"], "Element", CONTAINERS, "held"],
   [["external"], "Bool", ["link"], "held"],
-  [["params", "query", "prefetch-args"], "TextMap", ["link"], "data"],
+  [["params", "prefetch-args"], "TextMap", ["link"], "data"],
+  [["query"], "KeyedTexts", ["link"], "data"],
   [["controls", "autoplay"], "Bool", ["video"], "data"],
   [["ordered"], "Bool", ["list"], "data"],
   [["open"], "Bool", ["modal", "drawer", "popover", "details"], "data"],
@@ -130,6 +139,7 @@ const WRONG: Record<PropType, [value: string, message: string]> = {
   Options: [`"a"`, "E0201 Expected List({label: Text, value}) but got Text"],
   Element: ["true", "E0201 Expected Text but got Bool"],
   TextMap: [`"a"`, "E0201 Expected Map(Text, Text) but got Text"],
+  KeyedTexts: [`"a"`, "E0201 Expected Map(Text, Text or List(Text)) but got Text"],
 };
 
 /** Values of the type: an `Int` is one of a `Float`. */
@@ -141,6 +151,7 @@ const RIGHT: Record<PropType, string[]> = {
   Options: [`[{label: "A", value: "a"}]`, "opts"],
   Element: [`"nav"`, "fruit"],
   TextMap: [`{"id": "7"}`, "{}", `{"id": fruit}`],
+  KeyedTexts: [`{"id": "7"}`, "{}", `{"id": ["7", fruit]}`, `{"id": [], "q": fruit}`],
 };
 
 const cases = SPEC.flatMap(([props, type, tiles, atCallSite]) =>

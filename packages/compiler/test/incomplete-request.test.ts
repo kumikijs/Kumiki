@@ -188,16 +188,18 @@ app A caps=[http.post] routes={"/" -> App, "/404" -> App} http={${http}}`,
   });
 });
 
-describe("an http request's url is a Text, and its query a Map(Text, Text)", () => {
+const KEYED_TEXTS = "Map(Text, Text or List(Text))";
+
+describe("an http request's url is a Text, and its query a map of texts", () => {
   it.each([
     ["{url: 5}", mismatch("Text", "Int", "5}")],
     ["{url: {a: 1}}", mismatch("Text", "{a: Int}", "{a: 1}}")],
-    ['{url: "/x", query: "a=b"}', mismatch("Map(Text, Text)", "Text", '"a=b"}')],
-    ['{url: "/x", query: 5}', mismatch("Map(Text, Text)", "Int", "5}")],
+    ['{url: "/x", query: "a=b"}', mismatch(KEYED_TEXTS, "Text", '"a=b"}')],
+    ['{url: "/x", query: 5}', mismatch(KEYED_TEXTS, "Int", "5}")],
     ['{url: "/x", query: {"q": Some(1)}}', mismatch("Text", 'variant "Some"', "Some(1)}}")],
     ['{url: "/x", query: {"q": 1}}', mismatch("Text", "Int", "1}}")],
-    ['{url: "/x", query: [1, 2]}', mismatch("Map(Text, Text)", "List(Int)", "[1, 2]}")],
-    ['{url: "/x", query: {q: "a"}}', mismatch("Map(Text, Text)", "{q: Text}", '{q: "a"}}')],
+    ['{url: "/x", query: [1, 2]}', mismatch(KEYED_TEXTS, "List(Int)", "[1, 2]}")],
+    ['{url: "/x", query: {q: "a"}}', mismatch(KEYED_TEXTS, "{q: Text}", '{q: "a"}}')],
   ])("map-request=%s is E0201 at the value", (request, error) => {
     for (const cap of HTTP) {
       expect(diagnosticsOf(cap, `in=Unit map-request=${request}`)).toEqual([error]);
@@ -208,7 +210,7 @@ describe("an http request's url is a Text, and its query a Map(Text, Text)", () 
     const why = `: with no map-request, effect "run"'s input is the http.get request`;
     expect(diagnosticsOf("http.get", "in={url: Int, query: Text}")).toEqual([
       { ...mismatch("Text", `Int${why}`, "Int, query: Text}") },
-      { ...mismatch("Map(Text, Text)", `Text${why}`, "Text}") },
+      { ...mismatch(KEYED_TEXTS, `Text${why}`, "Text}") },
     ]);
   });
 
@@ -216,7 +218,7 @@ describe("an http request's url is a Text, and its query a Map(Text, Text)", () 
     const built = (field: string) =>
       `: it is the "${field}" of the http.get request effect "run"'s map-request builds`;
     expect(diagnosticsOf("http.get", "in=Text map-request=page($1)")).toEqual([
-      { ...mismatch("Map(Text, Text)", `Map(Text, Int)${built("query")}`, "page($1)") },
+      { ...mismatch(KEYED_TEXTS, `Map(Text, Int)${built("query")}`, "page($1)") },
     ]);
     expect(diagnosticsOf("http.get", "in=Wild map-request=$1")).toEqual([
       { ...mismatch("Text", `Int${built("url")}`, "$1") },

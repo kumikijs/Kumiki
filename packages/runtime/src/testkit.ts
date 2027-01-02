@@ -4,6 +4,7 @@ import { refusedWrites } from "./core/slot-write.ts";
 import {
   type EmitSpec,
   isPanic,
+  type ParsedRoute,
   panicInfo,
   type ReducerSpec,
   type RefinementRejection,
@@ -41,6 +42,7 @@ import {
   seedRoute,
 } from "./testkit/replay.ts";
 import { sameValue } from "./testkit/same-value.ts";
+import { withBothQueries } from "./testkit/seeded-route.ts";
 import { serializeTileNode, tileStructEqual } from "./testkit/tile-match.ts";
 import { WILD, WILD_ENTRIES, WILD_MEMBERS, WILD_SLOT_KEYS } from "./testkit/wildcard.ts";
 
@@ -299,7 +301,7 @@ export const _stdlibTest = {
     Object.assign(live, given);
     const seeded = given.route;
     if (seeded && typeof seeded === "object" && !Array.isArray(seeded)) {
-      live.route = { ...(base as Record<string, unknown>), ...(seeded as Record<string, unknown>) };
+      live.route = { ...(base as ParsedRoute), ...withBothQueries(seeded as Partial<ParsedRoute>) };
     }
   },
   runReducerTest(input: {

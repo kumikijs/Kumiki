@@ -1,6 +1,6 @@
 import { VARIANT_TAG_FIELD } from "@kumikijs/runtime/variant-tag";
 import { type TypeEnv, typeToString, unaliasType } from "../assignable.ts";
-import { assertNever, type Expr, type TypeExpr } from "../ast.ts";
+import { assertNever, type Expr, type LeftOutField, type TypeExpr } from "../ast.ts";
 import {
   bareKeys,
   bareVariants,
@@ -12,9 +12,10 @@ import {
 } from "../json-shape.ts";
 import { keyRepresentation } from "../key-representation.ts";
 import { expandNamed, typeKey } from "../refinement-positions.ts";
-import { FILE_FIELDS, ROUTE_TYPE } from "../stdlib-types.ts";
+import { FILE_FIELDS, fieldLeftOut, ONE_OR_MANY, ROUTE_TYPE } from "../stdlib-types.ts";
 import { propertyKey } from "./context.ts";
 import type { NestedRefinements } from "./nested-refinements.ts";
+import { queryAllJs } from "./query-all.ts";
 
 /** The checks a module's `Decoder.Json(T)`s lower to, and the declarations they need. */
 export type Decoders = {
@@ -228,7 +229,13 @@ export function decoders(
         case "TypeRefinement":
           return shapeOf(t.inner, label, cuts);
         case "TypeRecord":
-          return recordOf(t.fields, label, cuts, t === ROUTE_TYPE ? ROUTE_KEPT : []);
+          return recordOf(
+            t.fields,
+            label,
+            cuts,
+            t === ROUTE_TYPE ? ROUTE_KEPT : [],
+            fieldLeftOut(t),
+          );
         case "TypeUnion":
           return unionOf(t, label, cuts, tagKey);
         default:
@@ -341,7 +348,9 @@ export function decoders(
       label: string,
       cuts: ReadonlySet<string>,
       also: readonly string[] = [],
+      leftOut?: LeftOutField,
     ): string[] => {
+      const query = `x${fields.findIndex((f) => f.name === "query")}`;
       const built = `{ ${fields.map((field, i) => `${literalKey(field.name)}: x${i}`).join(", ")} }`;
       const kept = also.map((k) => {
         const name = JSON.stringify(k);
@@ -353,7 +362,11 @@ export function decoders(
           const name = JSON.stringify(field.name);
           const held = member("v", field.name);
           const read = at(field.type, held, cuts);
-          const absent = inKey ? undefined : absentJs(field);
+          const absent = inKey
+            ? undefined
+            : field.name === leftOut
+              ? queryAllJs(query)
+              : absentJs(field);
           if (absent !== undefined) {
             const orAbsent = `Object.hasOwn(v, ${name}) ? ${read ?? held} : ${absent}`;
             return take(orAbsent, held, name, `x${i}`);
@@ -422,6 +435,10 @@ export function decoders(
               ? "return v.slice();"
               : `const o = []; for (let i = 0; i < v.length; i++) { ${take(each, "v[i]", "i", "x").join(" ")} o.push(x); } return o;`,
           ];
+        }
+        case ONE_OR_MANY: {
+          const list: TypeExpr = { ...t, name: "List" };
+          return [`return Array.isArray(v) ? ${at(list, "v", cuts)} : ${sub(a0, "v") ?? "v"};`];
         }
         case "Tuple":
           return [

@@ -894,7 +894,9 @@ export type ParsedRoute = {
   path: string;
   pattern: string;
   params: Record<string, string>;
+  /** The last value of each key. */
   query: Record<string, string>;
+  "query-all": Record<string, readonly string[]>;
   /** `Option(Text)`: what a `match route.hash` expects. */
   hash: OptionOf<string>;
   /** Matched sub-route pattern when the parent route delegates to `route-outlet`. */

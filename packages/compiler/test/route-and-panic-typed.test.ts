@@ -11,6 +11,7 @@ const ROUTE_FIELDS: Record<string, string> = {
   pattern: "Text",
   params: "Map(Text, Text)",
   query: "Map(Text, Text)",
+  "query-all": "Map(Text, List(Text))",
   hash: "Option(Text)",
 };
 const PANIC_FIELDS: Record<string, string> = {

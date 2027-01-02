@@ -9,7 +9,7 @@ import {
 } from "./types.ts";
 
 export function emptyRoute(): ParsedRoute {
-  return { path: "/", pattern: "/", params: {}, query: {}, hash: NONE };
+  return { path: "/", pattern: "/", params: {}, query: {}, "query-all": {}, hash: NONE };
 }
 
 /** The pattern of the entry that owns the paths no other matches. */

@@ -1,7 +1,7 @@
 import { paramSubstitution, substituteType, type TypeEnv, unaliasType } from "./assignable.ts";
 import { assertNever, type Refinement, type TypeExpr } from "./ast.ts";
 import { keyRepresentation } from "./key-representation.ts";
-import { BUILTIN_TYPE_CONSTRUCTORS } from "./stdlib-types.ts";
+import { isTypeConstructor } from "./stdlib-types.ts";
 
 export const GENERIC_SELF_NESTING_LIMIT = 32;
 
@@ -39,7 +39,7 @@ export function containerPositions(
   t: TypeExpr & { kind: "TypeApp" },
   env: TypeEnv,
 ): readonly TypeExpr[] {
-  if (!BUILTIN_TYPE_CONSTRUCTORS.has(t.name)) return [];
+  if (!isTypeConstructor(t.name)) return [];
   if (t.name === "Set") {
     const member = t.args[0];
     return member && setMemberIsRecoverable(member, env) ? [member] : [];

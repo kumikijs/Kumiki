@@ -1,5 +1,6 @@
 import { recordFieldType, unaliasType } from "../assignable.ts";
 import type { Expr, TypeExpr } from "../ast.ts";
+import { ONE_OR_MANY } from "../stdlib-types.ts";
 import { declaredPayloads } from "./against.ts";
 import type { SymbolTable } from "./context.ts";
 
@@ -27,7 +28,7 @@ export function partsBeside(
     case "MatchExpr":
       return e.arms.map((arm) => [arm.body, type]);
     case "ListLit": {
-      const of = args("List", "Set");
+      const of = args("List", "Set", ONE_OR_MANY);
       return of ? e.items.map((item) => [item, of[0] ?? null]) : [];
     }
     case "TupleLit": {

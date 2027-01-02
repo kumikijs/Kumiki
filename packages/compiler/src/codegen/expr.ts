@@ -32,6 +32,7 @@ import {
   updatesAgain,
   updatesPlace,
 } from "./in-place.ts";
+import { queryAllJs } from "./query-all.ts";
 
 /** Extract the reducer name from a `run-reducer(name)` argument (a bare ref). */
 export function reducerNameArg(e: Expr | undefined): string {
@@ -86,6 +87,17 @@ function parseJs(callee: string, args: Expr[], pos: Pos, ctx: EvalCtx): string {
 
 function fnCallJs(callee: string, args: Expr[], ctx: EvalCtx): string {
   return `${fnVar(callee)}(${args.map((a) => jsOfExpr(a, ctx)).join(", ")})`;
+}
+
+/** `record`, a `Route` of `fields`, with the `query-all` its `query` says. */
+function withQueryAll(
+  record: string,
+  fields: (Expr & { kind: "RecordLit" })["fields"],
+  ctx: EvalCtx,
+): string {
+  const query = fields.find((f) => f.name === "query")?.value;
+  if (query?.kind === "Wildcard") return `{ ...${record}, "query-all": ${jsOfExpr(query, ctx)} }`;
+  return `((r) => ({ ...r, "query-all": ${queryAllJs("r.query")} }))(${record})`;
 }
 
 /** A fragment as an arrow, its body parenthesized: a record or map literal would read as a block. */
@@ -220,7 +232,8 @@ function readJs(e: Expr, ctx: EvalCtx): string {
     }
     case "RecordLit": {
       const parts = e.fields.map((f) => `${propertyKey(f.name)}: ${jsOfExpr(f.value, ctx)}`);
-      return `{ ${parts.join(", ")} }`;
+      const record = `{ ${parts.join(", ")} }`;
+      return e.leftOut ? withQueryAll(record, e.fields, ctx) : record;
     }
     case "ListLit": {
       if (!e.asSet) return `[${e.items.map((it) => jsOfExpr(it, ctx)).join(", ")}]`;

@@ -53,7 +53,6 @@ import {
   type MountHandle,
   type MountOptions,
   type NavContext,
-  NONE,
   type ParsedRoute,
   type PassFocus,
   putSlot,
@@ -694,13 +693,7 @@ export function mountCore(
   seams._prefetch = (reducerName, args, to) => {
     const r = app.reducers.find((x) => x.name === reducerName);
     if (!r) return;
-    const syntheticRoute: ParsedRoute = {
-      path: to,
-      pattern: to,
-      params: args,
-      query: {},
-      hash: NONE,
-    };
+    const syntheticRoute: ParsedRoute = { ...emptyRoute(), path: to, pattern: to, params: args };
     applyReducer(r, { $route: syntheticRoute });
   };
   seams._setSlot = (name, value, at, from) => {

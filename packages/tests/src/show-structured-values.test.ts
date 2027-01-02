@@ -137,7 +137,9 @@ tile App = column(text("r: " + r))`);
 
   it("writes the route slot's Maps as Maps", async () => {
     const text = await pageText(`tile App = column(text("route: " + route))`);
-    expect(text).toContain('route: {path: "/", pattern: "/", params: {}, query: {}, hash: None}');
+    expect(text).toContain(
+      'route: {path: "/", pattern: "/", params: {}, query: {}, query-all: {}, hash: None}',
+    );
   });
 });
 

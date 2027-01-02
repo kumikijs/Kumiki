@@ -215,6 +215,7 @@ describe("Decoder.Json(T) reads a value without the keys a position's type does 
     pattern: "/settings",
     params: {},
     query: {},
+    "query-all": {},
     hash: { _tag: "None" },
     childPattern: "/settings/profile",
   };
@@ -224,6 +225,7 @@ describe("Decoder.Json(T) reads a value without the keys a position's type does 
     pattern: "/settings",
     params: {},
     query: {},
+    "query-all": {},
     hash: { _tag: "None" },
   };
 
@@ -288,6 +290,18 @@ describe("Decoder.Json(T) reads a value without the keys a position's type does 
     },
     { t: "Route", value: { ...route, x: 1 }, read: route },
     { t: "Route", value: { ...topRoute, x: 1 }, read: topRoute },
+    // One stored before a route had `query-all`.
+    {
+      t: "Route",
+      value: {
+        path: "/settings",
+        pattern: "/settings",
+        params: {},
+        query: { tag: "a" },
+        hash: { _tag: "None" },
+      },
+      read: { ...topRoute, query: { tag: "a" }, "query-all": { tag: ["a"] } },
+    },
     // A Map's value is a position like any other; its key is stored, so the next table refuses it.
     { t: "Map(User, User)", value: { [annKey]: { x: 1, ...ann } }, read: { [annKey]: ann } },
   ])("reads $value as $t into $read, leaving it as it was", async ({ t, value, read }) => {
@@ -324,7 +338,7 @@ describe("Decoder.Json(T) reads a value without the keys a position's type does 
   // The route a program stores in a Set is read back as the key it was stored under.
   it("keeps a Route's childPattern, so a Set(Route) the program stored reads back", async () => {
     const member =
-      '{"childPattern":"/settings/profile","hash":{"_tag":"None"},"params":{},"path":"/settings/profile","pattern":"/settings","query":{}}';
+      '{"childPattern":"/settings/profile","hash":{"_tag":"None"},"params":{},"path":"/settings/profile","pattern":"/settings","query":{},"query-all":{}}';
     expect(await answerOf("Set(Route)", { [member]: true })).toStrictEqual(
       readAs({ [member]: true }),
     );

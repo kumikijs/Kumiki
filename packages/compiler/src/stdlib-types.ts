@@ -1,4 +1,4 @@
-import type { Pos, RefinementPred, TypeDef, TypeExpr } from "./ast.ts";
+import type { LeftOutField, Pos, RefinementPred, TypeDef, TypeExpr } from "./ast.ts";
 
 const NO_POS: Pos = { line: 0, col: 0 };
 
@@ -50,6 +50,19 @@ export { app as appType, prim as primType, record as recordType, ref as refType 
 /** `Map(Text, Text)`, as a tile's `data=` and a request's `headers` are. */
 export const TEXT_MAP: TypeExpr = app("Map", prim("Text"), prim("Text"));
 
+/**
+ * The name of the type of a place that takes a `T` or a `List(T)`, such as a key's values in a
+ * request's `query`. A name has no space, so no program can write it.
+ */
+export const ONE_OR_MANY = "one or many";
+
+/** `Map(Text, T)`, where a key may hold a `List(T)` in place of one `T`. */
+export const keyedValues = (value: TypeExpr): TypeExpr =>
+  app("Map", prim("Text"), app(ONE_OR_MANY, value));
+
+/** What a query string or a form body is written from. */
+export const KEYED_TEXTS: TypeExpr = keyedValues(prim("Text"));
+
 const nominal = (
   inner: TypeExpr,
   pred?: RefinementPred,
@@ -84,8 +97,14 @@ export const ROUTE_TYPE: RecordType = record({
   pattern: prim("Text"),
   params: app("Map", prim("Text"), prim("Text")),
   query: app("Map", prim("Text"), prim("Text")),
+  "query-all": app("Map", prim("Text"), app("List", prim("Text"))),
   hash: app("Option", prim("Text")),
 });
+
+const MAY_LEAVE_OUT: ReadonlyMap<TypeExpr, LeftOutField> = new Map([[ROUTE_TYPE, "query-all"]]);
+
+/** The field that a literal of `type` may leave out, as what the others hold says it. */
+export const fieldLeftOut = (type: TypeExpr): LeftOutField | undefined => MAY_LEAVE_OUT.get(type);
 
 const PANIC_INFO_FIELDS = {
   message: prim("Text"),
@@ -141,8 +160,8 @@ export const STDLIB_TYPES: readonly TypeDef[] = [
     "HttpBody",
     union({
       Json: [ref("T")],
-      Form: [app("Map", prim("Text"), prim("Text"))],
-      Multipart: [app("Map", prim("Text"), ref("FormValue"))],
+      Form: [KEYED_TEXTS],
+      Multipart: [keyedValues(ref("FormValue"))],
       Text: [prim("Text")],
       Bytes: [prim("Bytes")],
       Empty: [],
@@ -205,6 +224,10 @@ export const BUILTIN_TYPE_CONSTRUCTORS: ReadonlyMap<string, number | null> = new
   ["Result", 2],
   ["Tuple", null],
 ]);
+
+/** Whether an application of `name` is a value made of its arguments' parts. */
+export const isTypeConstructor = (name: string): boolean =>
+  BUILTIN_TYPE_CONSTRUCTORS.has(name) || name === ONE_OR_MANY;
 
 // `Option` and `Result` have no body to read tags from, so each of their tags is listed with the
 // type argument its one payload holds, or null for a tag with none: `Option(T) ; Some(T) | None`

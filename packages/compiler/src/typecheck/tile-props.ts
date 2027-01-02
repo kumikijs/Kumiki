@@ -23,7 +23,7 @@ import {
 } from "../builtin-props.ts";
 import { BUILTIN_TILES, contentArg } from "../builtins.ts";
 import { isRuntimeAttr } from "../data-attrs.ts";
-import { TEXT_MAP } from "../stdlib-types.ts";
+import { KEYED_TEXTS, TEXT_MAP } from "../stdlib-types.ts";
 import { HANDLER_NAMES } from "../ui-lifts.ts";
 import { checkAgainst } from "./against.ts";
 import { bindNamesNoPlace, refusesStrict } from "./bind.ts";
@@ -352,7 +352,9 @@ export function declareBuiltinProp(tile: string, prop: string, value: Expr, sym:
   const on = BUILTIN_TILES.has(tile) ? "builtin" : "user-tile";
   const kinds = sym.tileKinds.merged(tile);
   if ([...kinds].some((kind) => isBuiltinProp(kind, prop))) readApart(value, sym);
-  if (propTypes(prop, kinds, on).has("TextMap")) declareFolds(value, TEXT_MAP, sym);
+  const types = propTypes(prop, kinds, on);
+  if (types.has("TextMap")) declareFolds(value, TEXT_MAP, sym);
+  if (types.has("KeyedTexts")) declareFolds(value, KEYED_TEXTS, sym);
 }
 
 /** The types of the values in a map of breakpoints of type `t`, or `null` where `t` is no such map. */
@@ -389,6 +391,9 @@ function checkPropType(
       return;
     case "TextMap":
       checkAgainst(value, TEXT_MAP, sym, errors, ctx);
+      return;
+    case "KeyedTexts":
+      checkAgainst(value, KEYED_TEXTS, sym, errors, ctx);
       return;
     default:
       checkAgainst(value, prim(want, value.pos), sym, errors, ctx);

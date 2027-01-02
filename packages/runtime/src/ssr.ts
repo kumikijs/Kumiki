@@ -2,7 +2,7 @@ import { asDefaults, BASE_CSS, servedPageCss } from "./core/base-sheet.ts";
 import { withEnvRecord } from "./core/env.ts";
 import { seedInitialValues } from "./core/initial.ts";
 import { recordRenderPanic, withRenderingApp } from "./core/rendering.ts";
-import { pickRootTile, unmatchedPattern } from "./core/route.ts";
+import { emptyRoute, pickRootTile, unmatchedPattern } from "./core/route.ts";
 import { commitSlots, refusedWrites, volatileAtPanic, volatileValues } from "./core/slot-write.ts";
 import { currentThemeOf } from "./core/theme.ts";
 import { hostStyles, themeSheet } from "./core/theme-sheet.ts";
@@ -13,7 +13,6 @@ import {
   type CapabilityRegistry,
   type EmitSpec,
   type MountedApp,
-  NONE,
   type ParsedRoute,
   pageTitle,
   panicInfo,
@@ -159,13 +158,11 @@ export async function renderToString(
     options.routing && app.routes && app.routes.length > 0
       ? options.routing.parseLocation(app.routes, splitPath(servedPath))
       : {
+          ...emptyRoute(),
           path: servedPath,
           pattern:
             declared(servedPath)[0]?.pattern ??
             (app.routes?.length ? unmatchedPattern(app.routes) : servedPath),
-          params: {},
-          query: {},
-          hash: NONE,
         };
   live.route = parsedRoute;
 

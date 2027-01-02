@@ -69,6 +69,7 @@ const BY_TYPE: Record<BuiltinPropType, string> = {
   Text: '"x"',
   ResponsiveText: '"center"',
   TextMap: '{"x": "1"}',
+  KeyedTexts: '{"x": ["1", "2"]}',
   Float: "2",
   Options: "[]",
   Style: '{color: "red"}',

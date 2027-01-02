@@ -93,12 +93,26 @@ export function filledWithDots(
   return undefined;
 }
 
+/** What a request or a target says under each key: one value, or a list of as many as it holds. */
+export type Keyed<T> = Record<string, T | readonly T[]>;
+
+/** Each key of `keyed` with each of its values, in the order they are given. */
+export function keyedValues<T>(keyed: Keyed<T>): [key: string, value: T][] {
+  return Object.entries(keyed).flatMap(([key, held]): [string, T][] =>
+    Array.isArray(held) ? held.map((value) => [key, value]) : [[key, held as T]],
+  );
+}
+
+/** `keyed` as a query string or a form body holds it. */
+export const formEncoded = (keyed: Keyed<string>): string =>
+  new URLSearchParams(keyedValues(keyed)).toString();
+
 /**
  * `url` with `query` after the query string it already has, in front of its fragment. An http
  * server reads a `+` as a space; what opens a `mailto:` or an `sms:` takes it as written.
  */
-export function withQuery(url: string, query: Record<string, string> = {}): string {
-  const form = new URLSearchParams(query).toString();
+export function withQuery(url: string, query: Keyed<string> = {}): string {
+  const form = formEncoded(query);
   if (!form) return url;
   const http = !namesScheme(url) || /^https?:/i.test(asParsed(url));
   const qs = http ? form : form.replaceAll("+", "%20");

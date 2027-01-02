@@ -1,7 +1,7 @@
 import type { TypeEnv } from "./assignable.ts";
 import { assertNever, type TypeExpr } from "./ast.ts";
 import { expandNamed, GENERIC_SELF_NESTING_LIMIT, typeKey } from "./refinement-positions.ts";
-import { BUILTIN_TYPE_CONSTRUCTORS } from "./stdlib-types.ts";
+import { isTypeConstructor } from "./stdlib-types.ts";
 
 export type UnkeyedPart = {
   readonly part: "Float" | "File" | "Decoder";
@@ -51,7 +51,7 @@ export function unkeyedPart(key: TypeExpr | null, env: TypeEnv): UnkeyedPart | n
         if (t.kind === "TypeRef") return null;
         if (t.name === "Set") return null;
         if (t.name === "Map") return parts(t.args.slice(1));
-        return BUILTIN_TYPE_CONSTRUCTORS.has(t.name) ? parts(t.args) : null;
+        return isTypeConstructor(t.name) ? parts(t.args) : null;
       }
       case "TypeRecord":
         return parts(t.fields.map((f) => f.type));

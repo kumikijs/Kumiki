@@ -6,7 +6,7 @@ import {
   LONGEST_TYPE_KEY,
   typeKey,
 } from "./refinement-positions.ts";
-import { BUILTIN_TYPE_CONSTRUCTORS, OPAQUE_HANDLES, type PrimName } from "./stdlib-types.ts";
+import { isTypeConstructor, OPAQUE_HANDLES, type PrimName } from "./stdlib-types.ts";
 import type { KumikiError } from "./typecheck/context.ts";
 
 /** A type that is a Decoder, or holds one somewhere inside. */
@@ -66,7 +66,7 @@ function search<R>(
       case "TypeRef":
         break;
       case "TypeApp":
-        if (BUILTIN_TYPE_CONSTRUCTORS.has(t.name)) push(parts(t));
+        if (isTypeConstructor(t.name)) push(parts(t));
         break;
       case "TypeRecord":
         push(t.fields.map((f) => f.type));
@@ -290,7 +290,7 @@ export function undecodableErrors(t: TypeExpr, env: TypeEnv): KumikiError[] {
   };
   for (let x = todo.pop(); x !== undefined; x = todo.pop()) {
     if (x.kind === "TypeRecord") push(x.fields.map((f) => f.type));
-    else if (x.kind === "TypeApp" && BUILTIN_TYPE_CONSTRUCTORS.has(x.name)) push(unkeyed(x, env));
+    else if (x.kind === "TypeApp" && isTypeConstructor(x.name)) push(unkeyed(x, env));
     else {
       const found = undecodable(x, env);
       if (found) errors.push(undecodableError(x, found));

@@ -404,6 +404,9 @@ export function literalEntries(e: Expr): readonly LiteralEntry[] | null {
   return entries.length === e.entries.length ? entries : null;
 }
 
+/** A field that a literal of a standard-library record may leave out. */
+export type LeftOutField = "query-all";
+
 export function assertNever(node: never): void {
   void node;
 }
@@ -605,7 +608,13 @@ type ExprForm =
       keyKind?: KeyKind;
       fragmentShape?: FragmentShape;
     }
-  | { kind: "RecordLit"; fields: { name: string; value: Expr; pos: Pos }[]; pos: Pos }
+  | {
+      kind: "RecordLit";
+      fields: { name: string; value: Expr; pos: Pos }[];
+      pos: Pos;
+      /** The field of a standard-library record it leaves out. Filled in by the type checker. */
+      leftOut?: LeftOutField;
+    }
   | {
       kind: "ListLit";
       items: Expr[];

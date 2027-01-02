@@ -1,7 +1,7 @@
 import { VARIANT_TAG_FIELD } from "@kumikijs/runtime/variant-tag";
 import type { EffectDef, Program, SlotDef, TypeDef, TypeExpr } from "./ast.ts";
 import { declaresNoInput, onlyHostAnswers } from "./capabilities.ts";
-import { FILE_FIELDS, type PrimName, STDLIB_TYPES } from "./stdlib-types.ts";
+import { FILE_FIELDS, ONE_OR_MANY, type PrimName, STDLIB_TYPES } from "./stdlib-types.ts";
 import type { SymbolTable } from "./typecheck/context.ts";
 import { effectOutcomeType, effectRequestType } from "./typecheck/effect.ts";
 import { symbolsOf } from "./typecheck.ts";
@@ -55,6 +55,8 @@ function tsOfType(t: TypeExpr, ctx: Ctx): string {
           return `{ ${VARIANT_TAG_FIELD}: "Some"; _0: ${arg(0)} } | { ${VARIANT_TAG_FIELD}: "None" }`;
         case "Result":
           return `{ ${VARIANT_TAG_FIELD}: "Ok"; _0: ${arg(0)} } | { ${VARIANT_TAG_FIELD}: "Err"; _0: ${arg(1)} }`;
+        case ONE_OR_MANY:
+          return `${arg(0)} | ${wrap(arg(0))}[]`;
         case "Tuple":
           return `[${t.args.map((a) => tsOfType(a, ctx)).join(", ")}]`;
         default: {

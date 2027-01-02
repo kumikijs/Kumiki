@@ -12,6 +12,9 @@ import { type Decode, decodeOf, decodeRead, decodesJson } from "./effects-decode
 import {
   filledTemplate,
   filledWithDots,
+  formEncoded,
+  type Keyed,
+  keyedValues,
   leavesOrigin,
   pathSegments,
   plainDots,
@@ -195,11 +198,11 @@ function encodeBody(body: unknown): Encoded {
       return { body: JSON.stringify(t?._0 ?? null), contentType: "application/json" };
     case "Form":
       return {
-        body: new URLSearchParams(t?._0 as Record<string, string>).toString(),
+        body: formEncoded((t?._0 ?? {}) as Keyed<string>),
         contentType: "application/x-www-form-urlencoded",
       };
     case "Multipart":
-      return { body: formDataOf(t?._0 as Record<string, unknown>) };
+      return { body: formDataOf((t?._0 ?? {}) as Keyed<unknown>) };
     case "Text":
       return { body: String(t?._0) };
     case "Bytes":
@@ -211,10 +214,10 @@ function encodeBody(body: unknown): Encoded {
   }
 }
 
-/** A `Multipart(Map(Text, FormValue))` as the `FormData` fetch encodes. */
-function formDataOf(entries: Record<string, unknown>): FormData {
+/** What a `Multipart` holds, as the `FormData` fetch encodes. */
+function formDataOf(parts: Keyed<unknown>): FormData {
   const fd = new FormData();
-  for (const [name, v] of Object.entries(entries ?? {})) {
+  for (const [name, v] of keyedValues(parts)) {
     const tagged = v !== null && typeof v === "object" && "_tag" in v ? (v as Tagged) : undefined;
     const inner = tagged ? tagged._0 : v;
     if (tagged?._tag === "FileV") {
@@ -247,7 +250,7 @@ function errorText(e: unknown): string {
 export type RequestTarget = {
   url?: string;
   params?: Record<string, string>;
-  query?: Record<string, string>;
+  query?: Keyed<string>;
 };
 
 /**

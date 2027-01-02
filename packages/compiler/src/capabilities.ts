@@ -1,7 +1,7 @@
 import type { BuiltinEffectName } from "@kumikijs/runtime";
 import { assignable, type TypeEnv, unaliasType, unknownType } from "./assignable.ts";
 import type { AppDef, Pos, TypeExpr } from "./ast.ts";
-import { appType, primType, recordType, refType } from "./stdlib-types.ts";
+import { appType, KEYED_TEXTS, primType, recordType, refType } from "./stdlib-types.ts";
 
 /** The standard capabilities the runtime answers itself, unless a host provider does. */
 const HANDLED_CAPABILITIES: ReadonlySet<string> = new Set([
@@ -70,7 +70,7 @@ const textMap = appType("Map", text, text);
 const navigation: TypeExpr = recordType({
   path: text,
   params: textMap,
-  query: textMap,
+  query: KEYED_TEXTS,
   external: primType("Bool"),
 });
 
@@ -180,7 +180,7 @@ const HEADERS = field("headers", textMap);
 
 const HTTP_URL = needed("url", text);
 const PARAMS = field("params", textMap);
-const QUERY = field("query", textMap);
+const QUERY = field("query", KEYED_TEXTS);
 const HTTP_READ = [HTTP_URL, PARAMS, HEADERS, QUERY, DECODE];
 const HTTP_SEND = [HTTP_URL, PARAMS, HEADERS, QUERY, field("body"), DECODE];
 
