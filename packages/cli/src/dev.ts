@@ -63,6 +63,8 @@ export async function startDevServer(
     server: {
       port,
       strictPort: port !== 0,
+      // Without it a save is not seen that comes within 50 ms of another, as the edits of a tool do.
+      watch: { awaitWriteFinish: { stabilityThreshold: 20, pollInterval: 5 } },
       fs: {
         allow: [
           root,

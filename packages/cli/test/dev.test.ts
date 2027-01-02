@@ -129,6 +129,23 @@ describe("kumiki dev", () => {
     expect((await page()).documentElement.lang).toBe("en");
   });
 
+  it("serves the last of two saves, however soon it follows the first", async () => {
+    const program = (text: string) =>
+      `tile Home = text("${text}")\napp A caps=[] routes={"/" -> Home} init=[]\n`;
+    const file = seed(program("first"));
+    const { server, url } = await startBound(file);
+    close = () => server.close();
+    const served = async () => (await fetch(new URL("/app.kumiki?import", url))).text();
+    await vi.waitFor(async () => expect(await served()).toContain("first"));
+    const changed = vi.fn();
+    server.watcher.on("change", changed);
+    writeFileSync(file, program("second"));
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1), { interval: 5 });
+    writeFileSync(file, program("third"));
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(2));
+    expect(await served()).toContain("third");
+  });
+
   it("says in the terminal, once, which effect of the page has no provider", async () => {
     const file = seed(`effect track cap=telemetry.track in=Unit out=Unit
 tile App = text("a")
