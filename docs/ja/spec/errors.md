@@ -131,6 +131,8 @@ type NestedScopeKind = "if" | "for" | "match" | "let-in" | "for-expr" | "match-e
 
 > `Parse error at <line>:<col>: <what was expected>`
 
+文字列は複数行にわたってよいので、`"` が 1 つ抜けると、それより後の文字列はすべて内と外が逆に読まれ、parser は離れた場所で止まる。エラーより前にそうした文字列が見つかれば、メッセージの末尾に `— does the string that starts at <line>:<col> lack its closing quote?` という問いが付く。まずその位置を見る。意図して複数行に書いた文字列については尋ねない。
+
 **修正**：報告された位置の構文を直す。この文書の他のコードはすべて、パースできるファイルを前提にしている。
 
 ### E0001 `404-is-redirect` / `404-in-sub-routes` / `404-spelling` / `no-route`

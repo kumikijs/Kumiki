@@ -174,6 +174,8 @@ The source could not be lexed or parsed. Not produced by the checker: the parser
 
 > `Parse error at <line>:<col>: <what was expected>`
 
+A string may go on over several lines, so a missing `"` turns every string after it inside out, and the parser stops far from it. Where the text before the error shows one, the message ends with the question `— does the string that starts at <line>:<col> lack its closing quote?`. Look there first. A string written over several lines on purpose is not asked about.
+
 **Fix**: Correct the syntax at the reported position. Every other code in this document presumes a file that parses.
 
 ### E0001 `404-is-redirect` / `404-in-sub-routes` / `404-spelling` / `no-route`
