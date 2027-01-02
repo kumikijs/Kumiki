@@ -862,7 +862,8 @@ function sharedType(
     numericJoin(types, sym, first.pos) ??
     writtenJoin(types, sym, first.pos);
   if (common !== null) return keepWritten(common, types);
-  return oneHoldsAll(types, sym) ? null : partsJoin(types, sym);
+  const joined = partsJoin(types, sym);
+  return joined === "none" && oneHoldsAll(types, sym) ? null : joined;
 }
 
 /** The type of records of the same fields, or of containers of one kind, whose parts share types. */
