@@ -97,9 +97,7 @@ describe("patch revert of an op on definitions written by hand", () => {
 
       const ops = seed(`${JSON.stringify(lastOp(file))}\n`, "ops.jsonl");
       patchApplyFile(replay, ops);
-      expect(read(replay)).toBe(
-        expected.replace("slot   count  : N    = 0", "slot count : N    = 0"),
-      );
+      expect(read(replay)).toBe(expected);
     }
   });
 
@@ -450,19 +448,22 @@ describe("where patch revert of a remove puts a definition back", () => {
     expect(read(file)).toBe(reverted);
   });
 
-  it("logs the restore as an add of the bodies the remove recorded", () => {
+  it("logs the restore as an add of the texts the remove recorded", () => {
     const file = seedCopy(EXAMPLE);
     const opId = removeResetBtn(file);
-    const bodies = lastOp(file).bodies?.map(({ layer, name, body }) => ({ layer, name, body }));
+    const bodies = lastOp(file).bodies?.map(({ layer, name, body, text }) => ({
+      layer,
+      name,
+      body,
+      text,
+    }));
 
     patchRevert(file, opId);
 
-    const { op, layer, name, body, with: rest } = lastOp(file);
-    expect({ op, main: { layer, name, body }, rest }).toEqual({
-      op: "add",
-      main: bodies?.[0],
-      rest: bodies?.slice(1),
-    });
+    const { op, layer, name, body, text, with: rest } = lastOp(file);
+    expect(op).toBe("add");
+    expect({ layer, name, body, text }).toEqual(bodies?.[0]);
+    expect(rest).toMatchObject(bodies?.slice(1) ?? []);
   });
 });
 

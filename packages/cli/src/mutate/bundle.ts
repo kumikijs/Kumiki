@@ -7,6 +7,7 @@ import {
   type Committed,
   capabilitiesFor,
   type Draft,
+  missingFrom,
   strayChange,
   syntaxProblem,
   touched,
@@ -18,11 +19,13 @@ import { captureProblem, capturesOf } from "./definition-text.ts";
 import type { EditReport } from "./edit-report.ts";
 import { UnreadableLockFileError } from "./locks.ts";
 import {
+  entriesOf,
   type OpLogOptions,
   type OpRecord,
   opRecord,
   opShapeProblem,
   type RawOp,
+  readOpLog,
 } from "./op-log.ts";
 import { addIn, editIn, removeIn, removeSetIn, renameIn, replaceIn } from "./verbs.ts";
 import {
@@ -143,12 +146,17 @@ export class Bundle {
       path: this.path,
       settlesEach: false,
       load: () => this.now,
-      commit: (next: string, { verb, op, only, renamed }: Change) => {
+      past: () => {
+        const log = readOpLog(this.path);
+        return [...log, ...entriesOf(this.records, log.at(-1))];
+      },
+      commit: (next: string, { verb, op, only, of, renamed }: Change) => {
         const refused = (why: string): Error => new Error(`${verb} rejected: ${why}`);
         const after = loadSource(next);
         const why =
           syntaxProblem(this.now, after, renamed) ??
           strayChange(this.now, after, only) ??
+          missingFrom(after, of) ??
           touchedLock(this.path, this.now, after);
         if (why !== undefined) throw refused(why);
         return step(opRecord(op(after), after, reverts), after, renamed);
@@ -278,12 +286,18 @@ function applyOne(draft: Draft, op: RawOp): EditReport {
   const qname = `${op.layer}.${op.name}`;
   switch (op.op as keyof typeof NEEDS) {
     case "add": {
-      const { layer, name, body = "", file } = op;
-      const main = { layer, name, body, ...(file === undefined ? {} : { file }) };
-      return addIn(draft, [main, ...(op.with ?? [])]);
+      const { layer, name, body = "", file, text } = op;
+      const main = {
+        layer,
+        name,
+        body: text ?? body,
+        ...(file === undefined ? {} : { file }),
+      };
+      const others = (op.with ?? []).map((d) => ({ ...d, body: d.text ?? d.body }));
+      return addIn(draft, [main, ...others]);
     }
     case "replace":
-      return replaceIn(draft, qname, op.body ?? "");
+      return replaceIn(draft, qname, op.text ?? op.body ?? "");
     case "edit":
       return editIn(draft, qname, op.patch);
     case "rename":

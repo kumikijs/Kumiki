@@ -1,6 +1,6 @@
 import type { RegisteredCapabilities } from "@kumikijs/compiler";
 import { CapabilityManifestError, resolveCapabilityManifest } from "@kumikijs/compiler/node";
-import { definitionText, labelOf, load, loadSource, type Store } from "../store.ts";
+import { definitionText, findEntry, labelOf, load, loadSource, type Store } from "../store.ts";
 import { messageOf } from "../text.ts";
 import { writeProgram } from "../write-program.ts";
 import { captureProblem, capturesOf } from "./definition-text.ts";
@@ -9,10 +9,12 @@ import {
   appendOps,
   type LogOptions,
   OpLogChanged,
+  type OpLogEntry,
   type OpLogOptions,
   type OpRecord,
   opRecord,
   type RawOp,
+  readOpLog,
 } from "./op-log.ts";
 import {
   type BlamedError,
@@ -34,6 +36,8 @@ export type Change = {
   op: (written: Store) => RawOp;
   /** The definitions the text may change; without it, the text may change any. */
   only?: readonly string[];
+  /** The definition the text is for. */
+  of?: string;
   renamed?: Renamed;
 };
 
@@ -53,6 +57,8 @@ export type Draft = {
   /** Whether each op has to leave a program that can be written; a bundle asks that of its last. */
   readonly settlesEach: boolean;
   load(): Store;
+  /** The ops that led to the program, the latest last. */
+  past(): readonly OpLogEntry[];
   commit(next: string, change: Change): Committed;
   /** Log an op that changes no text. */
   log(op: RawOp): Committed;
@@ -65,7 +71,9 @@ export function onDisk(path: string, options: LogOptions): Draft {
     path,
     settlesEach: true,
     load: () => load(path),
-    commit(next, { verb, op, only, renamed }) {
+    // The commit tells of a line that is skipped.
+    past: () => readOpLog(path),
+    commit(next, { verb, op, only, of, renamed }) {
       const rejected = (why: string): Error => new Error(`${verb} rejected: ${why}`);
       const capabilities = capabilitiesFor(path, rejected);
       const before = load(path);
@@ -80,6 +88,8 @@ export function onDisk(path: string, options: LogOptions): Draft {
       const mended = new Set(ended.map((e) => e.definition));
       const captured = capturesOf(before, after).find((c) => !mended.has(c.definition));
       if (captured !== undefined) throw rejected(captureProblem(captured));
+      const missing = missingFrom(after, of);
+      if (missing !== undefined) throw rejected(missing);
       if (added.length > 0) throw rejected(validationFailure(added, remaining));
       const locked = touchedLock(path, before, after);
       if (locked !== undefined) throw rejected(locked);
@@ -132,6 +142,13 @@ export function strayChange(
   return others.length > 0
     ? `writing ${only.join(", ")} would change ${others.join(", ")} too`
     : undefined;
+}
+
+/** Why a text for `of` is refused that does not define it, so that the op log would name no one. */
+export function missingFrom(after: Store, of: string | undefined): string | undefined {
+  return of === undefined || findEntry(after, of) !== undefined
+    ? undefined
+    : `the text does not define ${of}; to give it another name, use rename`;
 }
 
 const ofErrors = (n: number): string => `${n} error${n === 1 ? "" : "s"}`;

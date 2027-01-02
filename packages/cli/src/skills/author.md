@@ -158,7 +158,8 @@ kumiki rename app.kumiki slot.draft title  # the definition and every reference 
 Edit the file directly, or one definition at a time with `kumiki replace` / `add` / `remove`, which
 refuse a change that adds an error to the program and list the errors that were already there. When
 two definitions have to change together (a slot's type and the reducer that writes it), put one op
-on each line of a file and apply them as one write, `kumiki patch apply app.kumiki ops.jsonl`:
+on each line of a file and apply them as one write, `kumiki patch apply app.kumiki ops.jsonl`. A body
+is what follows the definition's name, or the whole definition, as `view` prints it:
 
 ```jsonl
 {"op": "replace", "layer": "slot", "name": "n", "body": "Bool = false"}

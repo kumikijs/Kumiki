@@ -1,10 +1,12 @@
 import { rewriteFile, splitFiles } from "@kumikijs/compiler";
-import { findEntry, homeFile, joinLines, loadSource, type Store, spliceLines } from "../store.ts";
+import { findEntry, joinLines, loadSource, type Store, spliceLines } from "../store.ts";
 import { programFile } from "../write-program.ts";
 import type { Committed, Draft } from "./commit.ts";
-import { appended, bodyOf, withText } from "./definition-text.ts";
+import { appended } from "./definition-text.ts";
 import { enforceLock } from "./locks.ts";
-import type { DefSpec } from "./op-log.ts";
+import type { Beside, DefSpec } from "./op-log.ts";
+import { overwriteIn } from "./overwrite.ts";
+import { assemble, standing } from "./written-text.ts";
 
 /**
  * Where a definition's text goes back: `gap` lines after the end of the definition `after` names,
@@ -19,12 +21,14 @@ export type RestoredDef = DefSpec & {
   last: boolean;
   /** Where it goes: at the first of these with no `after` or one in its file, or else at the end. */
   places: readonly Place[];
+  /** The definition it goes back next to, when that is at the first of `places` still. */
+  beside?: Beside;
 };
 
 /**
  * Writes `text` in place of `qname`'s definition, and logs it as a `replace`. When the file still
- * holds `wrote` from the definition's first token, up to a line break or the end of the file, it
- * takes all of that, also the comments and blank lines past the definition's last token.
+ * holds `wrote`, what the op that is undone put there, it takes all of that, also the comments and
+ * the empty lines around the definition.
  */
 export function replaceTextIn(
   draft: Draft,
@@ -36,32 +40,8 @@ export function replaceTextIn(
   const store = draft.load();
   const entry = findEntry(store, qname);
   if (!entry) throw new Error(`Definition "${qname}" not found`);
-  const { start, end } = entry.range;
-  const held = wrote === undefined ? undefined : joinLines(homeFile(store, entry).text, [wrote]);
-  const stop = start + (held?.length ?? 0);
-  const to =
-    held !== undefined && store.source.startsWith(held, start) && endsLine(store.source, stop)
-      ? Math.max(end, stop)
-      : end;
-  const prev = store.source.slice(start, to).split(/\r?\n/).join("\n");
-  const next = withText(store, { ...entry, range: { ...entry.range, end: to } }, text);
-  return draft.commit(next, {
-    verb: "replace",
-    op: (written) => {
-      const now = written.byQName.get(qname);
-      if (now === undefined) {
-        throw new Error(`replace rejected: the text written back does not define ${qname}`);
-      }
-      const body = bodyOf(written, now, "replace");
-      return { op: "replace", layer: entry.layer, name: entry.name, body, prev };
-    },
-    only: [qname],
-  });
-}
-
-/** Whether `at` is where a line of `source` ends: at a line break, or at the end of the file. */
-function endsLine(source: string, at: number): boolean {
-  return at === source.length || source.startsWith("\n", at) || source.startsWith("\r\n", at);
+  const span = wrote === undefined ? undefined : standing(store, entry, wrote);
+  return overwriteIn(draft, entry, text, { op: "replace" }, span);
 }
 
 /** Writes each definition back where it stood, and logs one `add` of the first `with` the rest. */
@@ -69,18 +49,27 @@ export function restoreIn(draft: Draft, defs: readonly [RestoredDef, ...Restored
   const [main, ...rest] = defs;
   const qname = `${main.layer}.${main.name}`;
   enforceLock(draft.path, qname);
-  const files = new Map<RestoredDef, string | undefined>();
+  const specs = new Map<RestoredDef, DefSpec>();
   let next = draft.load().source;
   for (const d of placeOrder(defs)) {
+    const { layer, name, body, text } = d;
     const file = fileFor(next, d);
-    files.set(d, file);
-    next = rewriteFile(next, file, (text) => placeText(text, d));
+    const isNew = file !== undefined && !splitFiles(next)?.some((f) => f.path === file);
+    next = rewriteFile(next, file, (held) => {
+      const placed = placeText(held, d);
+      specs.set(d, {
+        layer,
+        name,
+        body,
+        ...(file === undefined ? {} : { file }),
+        ...(assemble(layer, name, body) === text ? {} : { text }),
+        ...(placed.breaks === undefined ? {} : { breaks: placed.breaks }),
+        ...(isNew ? { created: true } : {}),
+      });
+      return placed.text;
+    });
   }
-  const spec = (d: RestoredDef): DefSpec => {
-    const { layer, name, body } = d;
-    const file = files.get(d);
-    return { layer, name, body, ...(file === undefined ? {} : { file }) };
-  };
+  const spec = (d: RestoredDef): DefSpec => specs.get(d)!;
   return draft.commit(next, {
     verb: "add",
     only: defs.map((d) => `${d.layer}.${d.name}`),
@@ -124,25 +113,56 @@ function placeOrder(defs: readonly RestoredDef[]): RestoredDef[] {
   return out;
 }
 
-function placeText(source: string, d: RestoredDef): string {
+/** Without `breaks`, the text is on a line that held another definition. */
+type Placed = { text: string; breaks?: [before: number, after: number] };
+
+/** `source`, a file's, with the text of `d` where it goes back, and the line breaks put around it. */
+function placeText(source: string, d: RestoredDef): Placed {
   const store = loadSource(source);
+  const shared = placeBeside(source, store, d);
+  if (shared !== undefined) return shared;
   for (const place of d.places) {
     const line = lineFor(store, place);
     if (line !== undefined) return writeAt(source, store, line, d);
   }
-  return appended(source, d.text);
+  const { text, breaks } = appended(source, [d.text]);
+  return { text, breaks: breaks[0]! };
+}
+
+/** `source` with the text of `d` on the line it shared with another definition, if that is there. */
+function placeBeside(source: string, store: Store, d: RestoredDef): Placed | undefined {
+  const [place] = d.places;
+  if (d.beside === undefined || place === undefined) return undefined;
+  const { side, space } = d.beside;
+  const spliced = (at: number, text: string): Placed => ({
+    text: source.slice(0, at) + joinLines(source, [text]) + source.slice(at),
+  });
+  if (side === "before") {
+    const prior = place.after === undefined ? undefined : findEntry(store, place.after);
+    return prior && spliced(prior.range.end, `${space}${d.text}`);
+  }
+  const line = lineFor(store, place);
+  const next = store.entries.find((e) => e.range.startLine === line);
+  return next && spliced(next.range.start, `${d.text}${space}`);
 }
 
 /** `d`'s text written to start on `line`, with blank lines before it where the file is shorter. */
-function writeAt(source: string, store: Store, line: number, d: RestoredDef): string {
+function writeAt(source: string, store: Store, line: number, d: RestoredDef): Placed {
   const count = store.lines.length;
   const atEnd = line > count || (line === count && store.lines[count - 1] === "");
   // A byte order mark opens the file, so a text put back on its first line goes after it.
   if (!atEnd && line === 1 && source.startsWith("﻿") && !d.text.startsWith("﻿")) {
-    return `﻿${spliceLines(source.slice(1), 1, 0, d.text.split("\n"))}`;
+    return {
+      text: `﻿${spliceLines(source.slice(1), 1, 0, d.text.split("\n"))}`,
+      breaks: [0, 1],
+    };
   }
-  if (!atEnd) return spliceLines(source, line, line - 1, d.text.split("\n"));
-  return source + joinLines(source, [`${"\n".repeat(line - count)}${d.text}${d.last ? "" : "\n"}`]);
+  if (!atEnd) {
+    return { text: spliceLines(source, line, line - 1, d.text.split("\n")), breaks: [0, 1] };
+  }
+  const breaks: [number, number] = [line - count, d.last ? 0 : 1];
+  const [before, after] = breaks.map((n) => "\n".repeat(n));
+  return { text: source + joinLines(source, [`${before}${d.text}${after}`]), breaks };
 }
 
 /**

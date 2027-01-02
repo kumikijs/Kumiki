@@ -302,17 +302,17 @@ tile IncBtn = button(text="+")
 
     expect(read(file)).toBe('slot count : Int = 0\ntile IncBtn = button(text="+")\n');
     expect(lastOp(file).bodies?.map((b) => b.text)).toEqual([
-      "slot step : Int = 2",
-      `${REDUCER}  # note`,
+      "slot step : Int = 2  # note",
+      REDUCER,
     ]);
   });
 
-  it("puts each back on a line of its own on revert, and the comment with the one it ended", () => {
+  it("puts them back on the line on revert", () => {
     const file = seed(SOURCE);
 
     patchRevert(file, removeDef(file, "slot.step", true).opId);
 
-    expect(read(file)).toBe(SOURCE.replace(`slot step : Int = 2   `, "slot step : Int = 2\n"));
+    expect(read(file)).toBe(SOURCE);
   });
 });
 
@@ -329,14 +329,35 @@ ${APP_A}`;
     expect(read(file)).toBe(SOURCE.replace("slot b : Int = 1   ", ""));
   });
 
-  it("goes back on revert on the line after the one it shared", () => {
+  it("goes back between them on revert", () => {
     const file = seed(SOURCE);
 
     patchRevert(file, removeDef(file, "slot.b", false).opId);
 
+    expect(read(file)).toBe(SOURCE);
+  });
+
+  it("goes back after the one it followed when that one ends elsewhere by then", () => {
+    const file = seed(SOURCE);
+    const { opId } = removeDef(file, "slot.b", false);
+    writeFileSync(file, read(file).replace("Int = 0   ", "Int =\n  0 # a\n"));
+
+    patchRevert(file, opId);
+
     expect(read(file)).toBe(
-      SOURCE.replace("slot b : Int = 1   ", "").replace("Int = 2\n", "Int = 2\nslot b : Int = 1\n"),
+      SOURCE.replace("Int = 0   slot b : Int = 1   ", "Int =\n  0   slot b : Int = 1 # a\n"),
     );
+  });
+
+  it("goes back on a line of its own when the one before it is gone", () => {
+    const source = `slot z : Int = 5\n${SOURCE.replace('"a=" + a + c', '"a=" + c')}`;
+    const file = seed(source);
+    const { opId } = removeDef(file, "slot.b", false);
+    removeDef(file, "slot.a", false);
+
+    patchRevert(file, opId);
+
+    expect(read(file)).toBe(source.replace(/slot a .*/, "slot b : Int = 1\nslot c : Int = 2"));
   });
 });
 
@@ -359,7 +380,7 @@ ${APP_A}`;
     expect(read(file)).toBe(SOURCE.replace(`${C}   ${HELPER}`, to));
     patchRevert(file, opId);
 
-    expect(read(file)).toBe(to === HELPER ? SOURCE.replace(`${C}   `, `${C}\n`) : SOURCE);
+    expect(read(file)).toBe(SOURCE);
   });
 });
 
@@ -438,7 +459,7 @@ describe("patch revert of a write on such a definition", () => {
     expect(read(file)).toBe(ORIGINAL);
   });
 
-  it("puts a definition that shared a line back on a line of its own, after the one it followed", () => {
+  it("puts a definition that shared a line back on it, after the one it followed", () => {
     const file = seedCopy(EXAMPLE);
 
     const { opId } = removeDef(file, "slot.step", true);
@@ -446,10 +467,11 @@ describe("patch revert of a write on such a definition", () => {
       text: "slot step : Int = 2",
       after: "fn.double",
       gap: 0,
+      beside: { side: "before", space: "   " },
     });
     patchRevert(file, opId);
 
-    expect(read(file)).toBe(ORIGINAL.replace(SHARED, `${DOUBLE}\nslot step : Int = 2`));
+    expect(read(file)).toBe(ORIGINAL);
   });
 });
 

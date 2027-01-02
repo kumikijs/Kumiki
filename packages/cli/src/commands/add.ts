@@ -18,7 +18,7 @@ export function registerAdd(program: Command): string {
     .argument("<name>", "definition name")
     .argument(
       "[body...]",
-      "body tokens: a tile's clauses or a type's parameters, if any, go first (joined by spaces; prefer --body-file for multi-line)",
+      "what follows the name, a tile's clauses or a type's parameters first, or the whole definition (joined by spaces; prefer --body-file for multi-line)",
     )
     .addOption(bodyFileOption(USAGE))
     .option(

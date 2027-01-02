@@ -218,12 +218,17 @@ export function spliceLines(
 const isBefore = (a: Pos, b: Pos): boolean =>
   a.line < b.line || (a.line === b.line && a.col < b.col);
 
-function buildEntries({ program, tokens }: ParsedSource, source: string): Entry[] {
+/** Tells how many characters of `source` are before a position in it. */
+export function offsetsIn(source: string): (p: Pos) => number {
   const lineStarts = [0];
   for (let i = source.indexOf("\n"); i !== -1; i = source.indexOf("\n", i + 1)) {
     lineStarts.push(i + 1);
   }
-  const offsetOf = (p: Pos): number => lineStarts[p.line - 1]! + p.col - 1;
+  return (p) => lineStarts[p.line - 1]! + p.col - 1;
+}
+
+function buildEntries({ program, tokens }: ParsedSource, source: string): Entry[] {
+  const offsetOf = offsetsIn(source);
   const placed = (own: readonly Token[]): Placed => {
     const [first, last] = [own[0]!, own.at(-1)!];
     const lastAt = offsetOf(last.pos);

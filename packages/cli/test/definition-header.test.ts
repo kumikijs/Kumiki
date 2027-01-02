@@ -6,6 +6,7 @@ import {
   editDef,
   LAYERS,
   load,
+  patchApply,
   patchApplyFile,
   patchRevert,
   removeDef,
@@ -16,7 +17,7 @@ import type { TileDef } from "@kumikijs/compiler";
 import { describe, expect, it } from "vitest";
 import { runCli, SPAWN } from "./helpers/cli.ts";
 import { defined } from "./helpers/defined.ts";
-import { seed as seedFile, tempDir } from "./helpers/files.ts";
+import { read, seed as seedFile, tempDir } from "./helpers/files.ts";
 import { lastOp, logPath, rewriteLogEntry } from "./helpers/op-log.ts";
 
 const seed = (source: string): string => seedFile(source, "h.kumiki");
@@ -395,7 +396,7 @@ describe("patch revert of a replace or an edit", () => {
     expect(textOf(file, "type.Box")).toBe("type Box(T) = {v: T}");
   });
 
-  it("refuses a logged body that is a whole definition, writing nothing", () => {
+  it("writes back a logged body that is a whole definition, as earlier versions logged one", () => {
     const file = seed(INPUT);
     const first = editDef(file, "tile.Greeting", { find: "Hi, ", replace: "Hello, " }).opId;
     const second = editDef(file, "tile.Greeting", { find: "Hello, ", replace: "Hey, " }).opId;
@@ -405,11 +406,10 @@ describe("patch revert of a replace or an edit", () => {
     rewriteLogEntry(file, second, (e) => {
       delete e.prev;
     });
-    const before = readFileSync(file, "utf8");
 
-    expect(() => patchRevert(file, second)).toThrowError(/whole definition/);
+    patchRevert(file, second);
 
-    expect(readFileSync(file, "utf8")).toBe(before);
+    expect(textOf(file, "tile.Greeting")).toBe('tile Greeting in=Text = heading("Hello, " + $1)');
   });
 });
 
@@ -504,6 +504,44 @@ describe("every kind of definition", () => {
     expect(textOf(file, qname)).toBe(added);
   });
 
+  it.each(KINDS)("$layer $name: add and replace take the whole definition as they take its body", ({
+    layer,
+    name,
+    body,
+  }) => {
+    const qname = `${layer}.${name}`;
+    const ofBody = seed(KIND_BASE);
+    addDef(ofBody, layer, name, body);
+    const whole = textOf(ofBody, qname);
+
+    const file = seed(KIND_BASE);
+    addDef(file, layer, name, `${whole}\n`);
+    expect(read(file)).toBe(read(ofBody));
+    expect(lastOp(file)).toMatchObject({ op: "add", layer, name, body: lastOp(ofBody).body });
+
+    replaceDef(file, qname, `${whole} # again\n`);
+    expect(read(file)).toBe(read(ofBody).replace(whole, `${whole} # again`));
+  });
+
+  it.each(KINDS)("$layer $name: add and replace refuse the definition of another", ({
+    layer,
+    name,
+    body,
+  }) => {
+    const file = seed(KIND_BASE);
+    addDef(file, layer, name, body);
+    const whole = textOf(file, `${layer}.${name}`);
+    const before = read(file);
+
+    expect(() => replaceDef(file, "slot.n", whole)).toThrowError(
+      `replace rejected: the text is the definition of ${layer}.${name}, not of slot.n; nothing was written`,
+    );
+    expect(() => addDef(file, layer, "other", whole)).toThrowError(
+      `add rejected: the text is the definition of ${layer}.${name}, not of ${layer}.other; nothing was written`,
+    );
+    expect(read(file)).toBe(before);
+  });
+
   it("replaces a test", () => {
     const file = seed(
       `${KIND_BASE}\ntest bump-adds-one =\n    reducer-test bump\n        given  = {slots: {n: 0}, event: {type: ui.click, target: Btn}}\n        expect = {slots: {n: 1}}\n`,
@@ -514,6 +552,34 @@ describe("every kind of definition", () => {
     replaceDef(file, "test.bump-adds-one", body);
 
     expect(textOf(file, "test.bump-adds-one")).toBe(`test bump-adds-one = ${body}`);
+  });
+});
+
+describe("a whole definition", () => {
+  it("keeps its name through an edit", () => {
+    const file = seed(KIND_BASE);
+    const patch = { find: "tile Oops", replace: "tile Ouch" };
+    const refused =
+      "edit rejected: the text does not define tile.Oops; to give it another name, use rename";
+
+    expect(() => editDef(file, "tile.Oops", patch)).toThrowError(refused);
+    expect(() =>
+      patchApply(file, [
+        { op: "edit", layer: "tile", name: "Oops", patch },
+        { op: "add", layer: "slot", name: "m", body: "Int = 0" },
+      ]),
+    ).toThrowError(refused);
+
+    expect(read(file)).toBe(KIND_BASE);
+  });
+
+  it("gives a tile the clauses it states, and none it does not", () => {
+    const file = seed(`${KIND_BASE}tile Greet in=Text = heading($1)\n`);
+
+    const { dropped } = replaceDef(file, "tile.Greet", 'tile Greet = heading("a")');
+
+    expect(dropped).toEqual(["in"]);
+    expect(textOf(file, "tile.Greet")).toBe('tile Greet = heading("a")');
   });
 });
 

@@ -11,12 +11,12 @@ const USAGE =
 export function registerReplace(program: Command): string {
   program
     .command("replace")
-    .description("Replace an existing definition's body")
+    .description("Write an existing definition anew")
     .argument("<file>", PROGRAM_ARG)
     .argument("<qname>", "qualified name (layer.name)")
     .argument(
       "[body...]",
-      "body tokens: a body without a tile's clauses or a type's parameters keeps the definition's, and one starting with `=` drops them (joined by spaces; prefer --body-file for multi-line)",
+      "the whole definition, or what follows its name: that keeps a tile's clauses or a type's parameters it does not state, and drops them when it starts with `=` (joined by spaces; prefer --body-file for multi-line)",
     )
     .addOption(bodyFileOption(USAGE))
     .allowExcessArguments(false)

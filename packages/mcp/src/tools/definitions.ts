@@ -163,7 +163,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
         body: z
           .string()
           .describe(
-            "The definition body (without the `<layer> <name>` prefix). A tile's clauses or a type's parameters, if any, go first: `in=Text = heading($1)`, `(T) = {v: T}`",
+            "What follows `<layer> <name>`, a tile's clauses or a type's parameters first: `in=Text = heading($1)`, `(T) = {v: T}`. Or the whole definition, as `kumiki_view` shows one",
           ),
       },
     },
@@ -183,7 +183,7 @@ export function registerDefinitionTools(tool: RegisterTool): void {
     {
       title: "Replace a definition",
       description:
-        "Replace the body of an existing definition, also of one that does not parse. A body that does not start with a tile's clauses or a type's parameters keeps the ones the definition has; one that starts with `=` drops them. Returns the new op-id, and a `dropped` line for each clause or parameter the definition no longer has." +
+        "Write an existing definition anew, also one that does not parse. The body is as `kumiki_add` takes it. One that does not start with a tile's clauses or a type's parameters keeps the ones the definition has; one that starts with `=` drops them, and a whole definition has the ones it states. A comment the text starts or ends in takes the place of the one there. Returns the new op-id, and a `dropped` line for each clause or parameter the definition no longer has." +
         SKIPPED_LINE_NOTE,
       inputSchema: { path: programPath, name: z.string(), body: z.string() },
     },
