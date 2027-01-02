@@ -127,5 +127,5 @@ mount(App, document.getElementById("root")!, {
 | result | `{kind: "ok", value}` or `{kind: "err", value}`, or a `Promise` of one |
 
 - The `.ok` and `.err` events carry the `value` as it is.
-- An exception becomes an `.err` of `{message: the text of the error}`, or of a `Text` for `storage.*`, `session.*` and `indexed.*`.
+- An exception becomes an `.err` of `{message: the text of the error}`, of a `Text` for `storage.*`, `session.*` and `indexed.*`, or of an [`HttpError`](../http/requests.md#http-error) with the status `0` for `http.*`.
 - A standard capability in `providers` is used in place of the built-in one. One for `notification.show` replaces how a `toast` is shown, but not a `confirm`.

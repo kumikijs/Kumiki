@@ -4,7 +4,7 @@
 
 | 手順 | 場所 | `@kumikijs/runtime` の関数 |
 |---|---|---|
-| 1. アプリの `init` を実行し、HTML を作る | サーバー | [`renderToString`](#render) |
+| 1. アプリの `init` と、ページの `route.enter` を実行し、HTML を作る | サーバー | [`renderToString`](#render) |
 | 2. HTML と[スナップショット](#snapshot)を送る | サーバー | |
 | 3. HTML の上でアプリを始める | ブラウザ | [`hydrate`](#hydrate) |
 
@@ -15,7 +15,11 @@
 import { renderToString, routing } from "@kumikijs/runtime";
 import { createApp } from "./app.kumiki";
 
-const { html, title, snapshot } = await renderToString(createApp(), { route: "/todos/42", routing });
+const { html, title, snapshot } = await renderToString(createApp(), {
+  route: "/todos/42",
+  routing,
+  origin: "https://example.com",
+});
 const state = JSON.stringify(snapshot).replaceAll("<", "\\u003c");
 // html は <div id="root"> に、title は <title> に、
 // state は <script type="application/json" id="state"> に書きます
@@ -50,10 +54,11 @@ hydrate(createApp(), document.getElementById("root"), { snapshot, bootstrapEpiso
 | `route` | `string` | リクエストされた URL のパス。クエリも含む。省略すると `"/"` |
 | `routing` | `@kumikijs/runtime` の `routing` | `routes` に `:名前`、`*`、子のルートがあるアプリで必要 |
 | `base` | `string` | [ベースパス](./build.md#base) |
+| `origin` | `string` | URL にサーバー名のない HTTP リクエストを送るサーバー。`"https://example.com"` のように書く |
 | `providers` | オブジェクト | [ケイパビリティの実装](../stdlib/capabilities.md#providers) |
 | `nonce` | `string` | Content-Security-Policy の nonce。`<style>` に付く |
 | `styleHost` | `string` | `theme` の背景とフォントを付ける要素のセレクタ。省略すると `"body"` |
-| `onEpisode` | 関数 | 描画の[エピソード](./episodes.md)を、値を省かずに受け取る。サーバーのログに使う |
+| `onEpisode` | 関数 | 描画の[エピソード](./episodes.md)を 1 つずつ、値を省かずに受け取る。サーバーのログに使う |
 
 - アプリは、リクエストごとに `createApp()` で作ります。1 つのアプリを複数のリクエストで使うと、互いの値が混ざります。
 - [リダイレクト](../routing/routes.md#redirects)があれば、移動先のページを描画します。
@@ -64,12 +69,16 @@ hydrate(createApp(), document.getElementById("root"), { snapshot, bootstrapEpiso
 | プログラムの部分 | サーバーでの動作 |
 |---|---|
 | [`init`](../language/app.md#init) の `effect` と、その結果を受け取る `reducer` | 実行する。すべての結果が届いてからページを作る |
-| [標準の `effect`](../stdlib/effects.md) と、`nav.*`、`log.write`、`notification.show`、`clipboard.write`、`geo.read` の `effect` | 実行せずにブラウザに渡す。ブラウザがハイドレーションのときに実行する |
+| ページの [`route.enter`](../routing/events.md) の `reducer` と、そこから `emit` した `effect` の結果を受け取る `reducer` | `init` の `effect` を始めたあとに実行する。すべての結果が届いてからページを作る |
+| `http.*` 以外のケイパビリティで、`providers` に実装のない `effect` と、[標準の `effect`](../stdlib/effects.md) | 実行せずにブラウザに渡す。ブラウザがハイドレーションのときに実行する |
+| [`volatile`](../language/slots.md#modifiers) の `slot` を変える `route.enter` の `reducer` と、その後に続く `reducer` | ブラウザに渡す |
 | [ログインを更新する `effect`](../http/configuration.md#renew) のある状態コードで失敗した HTTP リクエスト | ブラウザに渡す。ブラウザがもう一度送る |
-| [`app.start`](../lifecycle/events.md#app)、[`route.enter`](../routing/events.md)、[`timer`](../lifecycle/events.md#timer)、[`tile.mount`](../lifecycle/events.md#tile) | ブラウザだけで実行する |
+| [`app.start`](../lifecycle/events.md#app)、[`timer`](../lifecycle/events.md#timer)、[`tile.mount`](../lifecycle/events.md#tile) | ブラウザだけで実行する |
 
-- `storage.read` のようにブラウザが必要な `effect` は、サーバーでは `.err` になります。`app.start` で `emit` するか、`providers` で実装を渡してください。
-- HTTP リクエストの URL には、サーバー名が必要です。[`base-url`](../http/configuration.md#base-url) を設定してください。
+- サーバーで動く `route.enter` の `reducer` は、`app.start` が `slot` に書く値をまだ読めません。
+- `navigate` と `navigate-replace` による別のルートへの移動は、ブラウザに渡します。その後に続く `route.enter` の `reducer` は実行しません。
+- HTTP リクエストには、サーバー名が必要です。URL、[`base-url`](../http/configuration.md#base-url)、`origin` のどれかで指定してください。どれにもないと `.err` になります。
+- サーバーが送るリクエストには、訪問者の Cookie が付きません。付けるには、リクエストごとに作った実装を `providers` で渡してください。
 - ブラウザに渡す `effect` の引数は、すべてページに送られます。どの `reducer` も読まない部分があると、警告 [W0231](../errors/effects.md#w0231) になります。
 
 ## 10.3.3 スナップショット {#snapshot}
@@ -78,10 +87,11 @@ hydrate(createApp(), document.getElementById("root"), { snapshot, bootstrapEpiso
 
 | フィールド | 内容 |
 |---|---|
-| `kumiki` | 形式のバージョン。`1` |
+| `kumiki` | 形式のバージョン。`2` |
 | `route` | 描画したパス |
 | `slots` | `slot` の値。[`volatile`](../language/slots.md#modifiers) の付いたものは含まない |
-| `bootstrap` | 描画の[エピソード](./episodes.md)。`effect` に渡した値と結果は省く |
+| `bootstrap` | `init` と描画の[エピソード](./episodes.md)。`effect` に渡した値と結果は省く |
+| `entered` | `route.enter` のエピソードのリスト。`reducer` ごとに 1 つ。形は `bootstrap` と同じ |
 | `renderedAt` | 描画した時刻。1970-01-01 UTC からのミリ秒数 |
 
 `slots` の値は、どの `tile` も表示していなくても、訪問者がすべて読めます。秘密の値を入れる `slot` には `volatile` を付けるか、秘密の値を `slot` に入れないようにします。
@@ -92,11 +102,12 @@ hydrate(createApp(), document.getElementById("root"), { snapshot, bootstrapEpiso
 
 1. `slot` の値を、スナップショットの値にします。
 2. サーバーが渡した `effect` を実行します。
-3. `app.start` と、ページの `route.enter` のイベントが起きます。`init` は実行しません。
+3. `app.start` のイベントが起きます。`init` と、サーバーで実行した `route.enter` の `reducer` は、もう実行しません。
 4. HTML を、アプリの要素に置き換えます。
 
 - アプリが始まる前に入力した文字や選んだ項目は残り、そのコントロールの `bind` と `reducer` に届きます。フォーカスも残ります。
 - アプリが始まる前に `button` を押しても、何も起きません。
+- ブラウザの URL がスナップショットの `route` と違うときは、`#` が付いただけの場合も含めて、`route.enter` の `reducer` をブラウザでもすべて実行します。
 - スナップショットのバージョンが違うときは、`mount` と同じように始まります。`init` も実行します。
 
 `--module` を付けずに [`kumiki build`](./build.md) したページは、`app.js` を読み込む前に次の値を設定しておくと、ハイドレーションします。
@@ -106,5 +117,6 @@ globalThis.__kumikiMount = {
   hydrate: true,
   ssrSnapshot: snapshot.slots,
   bootstrapEpisode: snapshot.bootstrap,
+  enteredEpisodes: snapshot.entered,
 };
 ```

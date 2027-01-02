@@ -127,5 +127,5 @@ mount(App, document.getElementById("root")!, {
 | 戻り値 | `{kind: "ok", value}` か `{kind: "err", value}`。`Promise` でもよい |
 
 - `.ok` と `.err` のイベントには、`value` がそのまま届きます。
-- 例外を投げると、`{message: エラーの文}` の `.err` になります。`storage.*`、`session.*`、`indexed.*` では `Text` になります。
+- 例外を投げると、`{message: エラーの文}` の `.err` になります。`storage.*`、`session.*`、`indexed.*` では `Text` に、`http.*` では状態コードが `0` の [`HttpError`](../http/requests.md#http-error) になります。
 - `providers` に標準のケイパビリティを渡すと、組み込みの処理の代わりに使われます。`notification.show` を渡すと、`toast` の表示を置き換えられます。`confirm` は置き換えられません。
