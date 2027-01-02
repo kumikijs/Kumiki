@@ -63,11 +63,12 @@
 | `Uuid` | `nominal Text where uuid` | [ID](./functions.md#fresh) |
 | `Route` | `{path: Text, pattern: Text, params: Map(Text, Text), query: Map(Text, Text), query-all: Map(Text, List(Text)), hash: Option(Text)}` | [現在のルート](../routing/routes.md#route) |
 | `HttpStatus` | `nominal Int where between(0, 599)` | [HTTP のエラー](../http/requests.md#http-error) |
-| `HttpError` | `{status: HttpStatus, message: Text, body: Option(Text)}` | [HTTP のエラー](../http/requests.md#http-error) |
+| `HttpError` | `{status: HttpStatus, message: Text, body: Option(Text), headers: Map(Text, Text)}` | [HTTP のエラー](../http/requests.md#http-error) |
+| `HttpResponse(T)` | `{status: HttpStatus, headers: Map(Text, Text), body: T}` | [状態コードとヘッダー](../http/requests.md#response) |
 | `HttpBody(T)` | `Json(T) \| Form(Map(Text, Text)) \| Multipart(Map(Text, FormValue)) \| Text(Text) \| Bytes(Bytes) \| Empty` | [リクエストの本文](../http/requests.md#body) |
 | `FormValue` | `TextV(Text) \| NumberV(Float) \| BoolV(Bool) \| FileV(File)` | [リクエストの本文](../http/requests.md#body) |
 | `FormData` | `Map(Text, FormValue)` | [リクエストの本文](../http/requests.md#body) |
-| `Decoder` | `Decoder.Json(T)`、`Decoder.Text`、`Decoder.Bytes`、`Decoder.None` のどれか | [応答の読み方](../http/requests.md#decode) |
+| `Decoder` | `Decoder.Json(T)`、`Decoder.Text`、`Decoder.Bytes`、`Decoder.None`、`Decoder.Response(…)` のどれか | [応答の読み方](../http/requests.md#decode) |
 | `IndexRange(K)` | `{lower: Option(K), upper: Option(K), lowerOpen: Bool, upperOpen: Bool}` | [IndexedDB の検索](../http/storage.md#indexed-db) |
 | `PanicInfo` | `{message: Text, location: Text, category: Text, cause: Option(Text), episode-id: Option(Text)}` | [エラーの情報](../lifecycle/errors.md#app-error) |
 | `RouteErrorInfo` | `PanicInfo` のフィールドと `pattern: Text` | [ページのエラー](../lifecycle/errors.md#route-error) |

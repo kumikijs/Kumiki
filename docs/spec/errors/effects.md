@@ -118,7 +118,7 @@ effect load cap=http.get in=Unit out=Result(Text, Text)
             map-request={url: "/api/note", decode: Decoder.Text}
 ```
 
-**Fix**: Write `out=Result(Text, HttpError)`. [`HttpError`](../http/requests.md#http-error) has `status`, `message` and `body`.
+**Fix**: Write `out=Result(Text, HttpError)`. [`HttpError`](../http/requests.md#http-error) has `status`, `message`, `body` and `headers`.
 
 ## E0308 `not-a-storage-write` {#e0308}
 
@@ -203,6 +203,21 @@ effect load cap=http.get in=Unit out=Result(User, HttpError)
 **Fix**: Add `decode: Decoder.Json(User)` to the request, as `kumiki fix app.kumiki W0236` does. An effect without a `map-request` takes the request from `emit`: put `decode: Decoder` in its `in=`, and the decoder in the value that is emitted.
 
 The decoder of a `Bytes` is `Decoder.Bytes`. None reads a type that holds a `Bytes`, such as `{photo: Bytes}`, because JSON cannot hold one: declare in `out=` what the JSON has, such as a `Text`.
+
+## W0241 `capital-in-header-name` {#w0241}
+
+A [header of a response](../http/requests.md#response) is looked up under a name with a capital letter. The names are in small letters, so nothing is found.
+
+```kumiki invalid W0241
+slot wait : Text = ""
+
+effect load cap=http.get in=Unit out=Result(Text, HttpError)
+            map-request={url: "/api/note", decode: Decoder.Text}
+
+reducer refused on=load.err($e, _) do= wait := $e.headers.get-or("Retry-After", "")
+```
+
+**Fix**: Write the name in small letters, `"retry-after"`, as `kumiki fix app.kumiki W0241` does.
 
 ## W0230 `capability-without-provider` {#w0230}
 

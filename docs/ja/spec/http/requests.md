@@ -94,10 +94,44 @@ app Todos
 | `Decoder.Text` | `Text` |
 | `Decoder.Bytes` | `Bytes` |
 | `Decoder.None` | `Unit`。本文を読まない |
+| `Decoder.Response(…)` | [`HttpResponse(T)`](#response)。本文、状態コード、ヘッダー |
 
 - 読んだ値の型は、`out` の `Result(T, HttpError)` の `T` と同じでなければなりません（[E0310](../errors/effects.md#e0310)）。
 - `decode` を省略すると、JSON として読み、型を確かめずに渡します（[W0236](../errors/effects.md#w0236)）。
 - 本文の無い応答（204 など）には、`Decoder.None` を使います。
+
+### 状態コードとヘッダー {#response}
+
+`Decoder.Response(…)` は、応答の状態コードとヘッダーを、本文と一緒に渡します。本文は、括弧の中の `Decoder` で読みます。
+
+```kumiki fragment
+type Post = {id: Int, title: Text}
+
+slot posts : List(Post) = []
+slot total : Option(Text) = None
+
+effect load-posts
+    cap         = http.get
+    in          = Unit
+    out         = Result(HttpResponse(List(Post)), HttpError)
+    map-request = {url: "/api/posts", decode: Decoder.Response(Decoder.Json(List(Post)))}
+
+reducer loaded
+    on=load-posts.ok($response, _)
+    do= posts := $response.body
+        total := $response.headers.get("x-total-count")
+```
+
+`HttpResponse(T)` は、次のフィールドを持つレコードです。
+
+| フィールド | 型 | 意味 |
+|---|---|---|
+| `status` | `HttpStatus` | 応答の状態コード |
+| `headers` | `Map(Text, Text)` | 応答のヘッダー |
+| `body` | `T` | 本文から読んだ値 |
+
+- `headers` の名前は、サーバーの書き方によらず小文字です。大文字を含む名前では見つかりません（[W0241](../errors/effects.md#w0241)）。
+- 別オリジンからの応答では、ブラウザが見せるヘッダーは `content-type` など一部だけです。ほかのヘッダーは、サーバーが `Access-Control-Expose-Headers` に書く必要があります。`set-cookie` は常に見えません。
 
 ## 6.1.4 `HttpError` {#http-error}
 
@@ -108,6 +142,7 @@ app Todos
 | `status` | `HttpStatus` | 応答の状態コード。応答が無いときは 0 |
 | `message` | `Text` | 失敗の理由 |
 | `body` | `Option(Text)` | 応答の本文 |
+| `headers` | `Map(Text, Text)` | 応答のヘッダー。[`HttpResponse`](#response) と同じ形。応答が無いときは空 |
 
 値は、失敗の種類によって次のようになります。
 
@@ -122,6 +157,31 @@ app Todos
 
 - 送り直すかどうかは、[`retry`](../language/effects.md#retry) で決めます。
 - 状態コードごとの共通の処理は、[`on-401` など](./configuration.md#status-handlers)で決めます。
+- テストなどプログラムの中で `HttpError` を作るときは、`headers` を省略できます。
+
+### 失敗の内容が書かれた本文 {#error-body}
+
+`body` は、届いた文字列のままです。サーバーが失敗の内容を JSON で返すときは、[`型.from-json`](../stdlib/functions.md#from-json) で読みます。
+
+```kumiki fragment
+type Refusal = {message: Text, errors: Map(Text, List(Text))}
+
+slot refused : Map(Text, List(Text)) = {}
+slot notice  : Text = ""
+
+effect sign-up
+    cap         = http.post
+    in          = {name: Text}
+    out         = Result(Unit, HttpError)
+    map-request = {url: "/api/users", body: Json($1), decode: Decoder.None}
+
+reducer rejected
+    on=sign-up.err($e, _)
+    do= match Refusal.from-json($e.body.get-or("")) with
+            | Ok(refusal) -> { refused := refusal.errors
+                               notice  := refusal.message }
+            | Err(_)      -> notice := $e.message
+```
 
 ## 6.1.5 自動で付くヘッダー {#headers}
 

@@ -38,6 +38,7 @@ error E0103 undef-ref at 3:29: Reference to undefined name "tods"
 | W0232 | 足りない値ごとに、分岐 `-> ()` を追加する。9 つ以上あるときは直さない |
 | W0236 | リクエストに `decode: Decoder.Json(T)` を追加する。応答の型が `Bytes` なら `decode: Decoder.Bytes` を追加する |
 | W0239 | 本体を `{ }` で囲み、その後に置いた文が本体に入らないようにする |
+| W0241 | ヘッダーの名前を小文字にする |
 
 コードの意味は、[エラーコード](../errors/diagnostics.md#codes)で定義しています。
 

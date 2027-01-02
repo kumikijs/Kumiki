@@ -66,7 +66,7 @@ A [`map-request`](../language/effects.md#map-request) builds a record of these f
 | Remove | `storage.write` | `{key: Text}` | `Result(Unit, Text)` |
 | Remove everything | `storage.write` | `in=Unit` and no `map-request` | `Result(Unit, Text)` |
 
-- `decode` is as for [reading a response](./requests.md#decode). `Decoder.Json(T)` reads back what was written.
+- `decode` is as for [reading a response](./requests.md#decode). `Decoder.Json(T)` reads back what was written. `Decoder.Response` cannot be used ([E0201](../errors/types.md#e0201)).
 - The value of an `.err` is a `Text` that gives the reason.
 - Removing everything also removes what other apps on the same site have stored.
 - A `storage.write` without a `key` is [E0308](../errors/effects.md#e0308).

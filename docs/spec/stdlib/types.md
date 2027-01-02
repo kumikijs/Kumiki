@@ -63,11 +63,12 @@ The standard library defines these types.
 | `Uuid` | `nominal Text where uuid` | [IDs](./functions.md#fresh) |
 | `Route` | `{path: Text, pattern: Text, params: Map(Text, Text), query: Map(Text, Text), query-all: Map(Text, List(Text)), hash: Option(Text)}` | [The current route](../routing/routes.md#route) |
 | `HttpStatus` | `nominal Int where between(0, 599)` | [HTTP errors](../http/requests.md#http-error) |
-| `HttpError` | `{status: HttpStatus, message: Text, body: Option(Text)}` | [HTTP errors](../http/requests.md#http-error) |
+| `HttpError` | `{status: HttpStatus, message: Text, body: Option(Text), headers: Map(Text, Text)}` | [HTTP errors](../http/requests.md#http-error) |
+| `HttpResponse(T)` | `{status: HttpStatus, headers: Map(Text, Text), body: T}` | [The status and the headers](../http/requests.md#response) |
 | `HttpBody(T)` | `Json(T) \| Form(Map(Text, Text)) \| Multipart(Map(Text, FormValue)) \| Text(Text) \| Bytes(Bytes) \| Empty` | [The body of a request](../http/requests.md#body) |
 | `FormValue` | `TextV(Text) \| NumberV(Float) \| BoolV(Bool) \| FileV(File)` | [The body of a request](../http/requests.md#body) |
 | `FormData` | `Map(Text, FormValue)` | [The body of a request](../http/requests.md#body) |
-| `Decoder` | One of `Decoder.Json(T)`, `Decoder.Text`, `Decoder.Bytes` and `Decoder.None` | [Reading a response](../http/requests.md#decode) |
+| `Decoder` | One of `Decoder.Json(T)`, `Decoder.Text`, `Decoder.Bytes`, `Decoder.None` and `Decoder.Response(…)` | [Reading a response](../http/requests.md#decode) |
 | `IndexRange(K)` | `{lower: Option(K), upper: Option(K), lowerOpen: Bool, upperOpen: Bool}` | [Queries of IndexedDB](../http/storage.md#indexed-db) |
 | `PanicInfo` | `{message: Text, location: Text, category: Text, cause: Option(Text), episode-id: Option(Text)}` | [Information on an error](../lifecycle/errors.md#app-error) |
 | `RouteErrorInfo` | The fields of `PanicInfo` and `pattern: Text` | [Errors of a page](../lifecycle/errors.md#route-error) |

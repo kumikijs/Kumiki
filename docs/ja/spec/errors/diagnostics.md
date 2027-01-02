@@ -216,6 +216,7 @@ position   ::= (file ':')? line ':' column
 | [W0238](./tiles.md#w0238) | `unguarded-get` | `tile` |
 | [W0239](./reducers.md#w0239) | `misleading-layout` | `slot` と `reducer` |
 | [W0240](./forms.md#w0240) | `select-starts-blank` | フォーム |
+| [W0241](./effects.md#w0241) | `capital-in-header-name` | `effect` とケイパビリティ |
 
 <!-- codes:end -->
 

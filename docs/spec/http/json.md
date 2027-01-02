@@ -96,6 +96,8 @@ An id that can be outside that range, such as a 64-bit one, has to be sent as a 
 
 Keys that `T` does not have are dropped.
 
+[`T.from-json(text)`](../stdlib/functions.md#from-json) makes the same checks on a text the program has.
+
 ## 6.2.4 Missing Keys {#defaults}
 
 | Type of the field | Value when the key is missing |

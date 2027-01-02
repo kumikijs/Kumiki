@@ -94,10 +94,44 @@ A [`map-request`](../language/effects.md#map-request) builds a record of these f
 | `Decoder.Text` | `Text` |
 | `Decoder.Bytes` | `Bytes` |
 | `Decoder.None` | `Unit`. The body is not read |
+| `Decoder.Response(…)` | [`HttpResponse(T)`](#response): the body, the status and the headers |
 
 - The type of the value has to be the `T` in `Result(T, HttpError)` of `out` ([E0310](../errors/effects.md#e0310)).
 - Without a `decode`, the body is read as JSON and handed on without a check of its type ([W0236](../errors/effects.md#w0236)).
 - Use `Decoder.None` for a response without a body, such as a 204.
+
+### The Status and the Headers {#response}
+
+`Decoder.Response(…)` hands on the status and the headers of the response beside its body, which is read by the decoder in the parentheses.
+
+```kumiki fragment
+type Post = {id: Int, title: Text}
+
+slot posts : List(Post) = []
+slot total : Option(Text) = None
+
+effect load-posts
+    cap         = http.get
+    in          = Unit
+    out         = Result(HttpResponse(List(Post)), HttpError)
+    map-request = {url: "/api/posts", decode: Decoder.Response(Decoder.Json(List(Post)))}
+
+reducer loaded
+    on=load-posts.ok($response, _)
+    do= posts := $response.body
+        total := $response.headers.get("x-total-count")
+```
+
+An `HttpResponse(T)` is a record of these fields.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `status` | `HttpStatus` | The status of the response |
+| `headers` | `Map(Text, Text)` | The headers of the response |
+| `body` | `T` | The value read from the body |
+
+- The names in `headers` are in small letters, whatever the server writes. A name with a capital finds nothing ([W0241](../errors/effects.md#w0241)).
+- Of a response from another origin, the browser shows only a few headers, such as `content-type`. The server has to list any other in `Access-Control-Expose-Headers`. It never shows `set-cookie`.
 
 ## 6.1.4 `HttpError` {#http-error}
 
@@ -108,6 +142,7 @@ The `.err` of a request that failed carries an `HttpError`, a record of these fi
 | `status` | `HttpStatus` | The status of the response, or 0 when there is none |
 | `message` | `Text` | Why it failed |
 | `body` | `Option(Text)` | The body of the response |
+| `headers` | `Map(Text, Text)` | The headers of the response, as in an [`HttpResponse`](#response). Empty when there is none |
 
 Their values depend on the failure.
 
@@ -122,6 +157,31 @@ Their values depend on the failure.
 
 - Whether the request is sent again is decided by [`retry`](../language/effects.md#retry).
 - What every request does on a certain status is set by [`on-401` and the like](./configuration.md#status-handlers).
+- An `HttpError` written in a program, such as in a test, may leave out `headers`.
+
+### A Body That Says What Is Wrong {#error-body}
+
+`body` is the text as it came. When the server describes the failure in JSON, read it with [`T.from-json`](../stdlib/functions.md#from-json).
+
+```kumiki fragment
+type Refusal = {message: Text, errors: Map(Text, List(Text))}
+
+slot refused : Map(Text, List(Text)) = {}
+slot notice  : Text = ""
+
+effect sign-up
+    cap         = http.post
+    in          = {name: Text}
+    out         = Result(Unit, HttpError)
+    map-request = {url: "/api/users", body: Json($1), decode: Decoder.None}
+
+reducer rejected
+    on=sign-up.err($e, _)
+    do= match Refusal.from-json($e.body.get-or("")) with
+            | Ok(refusal) -> { refused := refusal.errors
+                               notice  := refusal.message }
+            | Err(_)      -> notice := $e.message
+```
 
 ## 6.1.5 Headers Added for You {#headers}
 

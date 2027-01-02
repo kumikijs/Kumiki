@@ -66,7 +66,7 @@ app Todos
 | 消す | `storage.write` | `{key: Text}` | `Result(Unit, Text)` |
 | すべて消す | `storage.write` | `in=Unit` とし、`map-request` を書かない | `Result(Unit, Text)` |
 
-- `decode` は、[応答の読み方](./requests.md#decode)と同じです。書いた値をそのまま読むには、`Decoder.Json(T)` を使います。
+- `decode` は、[応答の読み方](./requests.md#decode)と同じです。書いた値をそのまま読むには、`Decoder.Json(T)` を使います。`Decoder.Response` は使えません（[E0201](../errors/types.md#e0201)）。
 - `.err` の値は、理由を表す `Text` です。
 - 「すべて消す」は、同じサイトのほかのアプリが保存した値も消します。
 - `key` の無い `storage.write` は [E0308](../errors/effects.md#e0308) です。

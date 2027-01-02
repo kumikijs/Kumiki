@@ -96,6 +96,8 @@ type Shape tag="kind" = Circle({r: Float}) | Square({side: Float}) | Nothing
 
 `T` に無いキーは読み捨てます。
 
+プログラムの中にある文字列は、[`型.from-json(text)`](../stdlib/functions.md#from-json) で同じように確かめて読みます。
+
 ## 6.2.4 無いキーの扱い {#defaults}
 
 | フィールドの型 | キーが無いときの値 |

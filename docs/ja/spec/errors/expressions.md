@@ -233,7 +233,7 @@ type Point = {x: Int, y: Int}
 fn read(t: Text) -> Option(Point) = Point.parse(t)
 ```
 
-**直し方**: `Int.parse` などで部分ごとに読み取り、`fn` で値を組み立てます。id は `nominal Text` として定義します。
+**直し方**: `Int.parse` などで部分ごとに読み取り、`fn` で値を組み立てます。JSON は [`Point.from-json(t)`](../stdlib/functions.md#from-json) で読みます。id は `nominal Text` として定義します。
 
 ## W0214 `fmt-placeholder-argument-mismatch` {#w0214}
 

@@ -8,6 +8,7 @@ A built-in function can be called without defining it. When a program defines an
 | [`random()`](#random) | `Float` | A random number from 0 up to, but not including, 1 |
 | [`T.fresh()`](#fresh) | `T` | A new ID |
 | [`T.parse(text)`](#conversion) | `Option(T)` | The value the text spells |
+| [`T.from-json(text)`](#from-json) | `Result(T, Text)` | The value the JSON in the text holds |
 | `T.show(x)` | `Text` | The same as [`x.show`](./values.md#show) |
 | [`fmt(template, …)`](#fmt) | `Text` | The template with values put into it |
 | [`panic(message)`](#panic) | — | Raises a panic |
@@ -77,6 +78,21 @@ What `T` is made of decides how the text is read.
 - Blanks at the ends are not skipped. Call `trim` first where there may be some.
 - `text.parse-int` is `Int.parse(text)`, and `text.parse-float` is `Float.parse(text)`. For a type with a condition, use the `parse` of that type ([E0242](../errors/types.md#e0242) otherwise).
 - Any other type, such as a record, is [E0802](../errors/expressions.md#e0802).
+
+### `from-json` {#from-json}
+
+`T.from-json(text)` reads a text as the [JSON](../http/json.md) of a `T`, with [the same checks](../http/json.md#check) as `Decoder.Json(T)`. When it cannot, the result is an `Err` with the reason, such as `"expected Int at .id"`.
+
+```kumiki fragment
+type Draft = {title: Text, tags: List(Text) = []}
+
+fn pasted(text: Text) -> Option(Draft)
+    = match Draft.from-json(text) with
+        | Ok(draft) -> Some(draft)
+        | Err(_)    -> None
+```
+
+`T` is a name without type arguments. For a `List(Draft)`, define `type Drafts = List(Draft)` and use `Drafts.from-json(text)`.
 
 ## 2.4.5 `fmt` {#fmt}
 

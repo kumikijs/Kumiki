@@ -198,6 +198,6 @@ type Tree = {label: Text, children: List(Tree)}
 |---|---|
 | [基本の型](../stdlib/types.md#primitives) | `Text` `Int` `Float` `Bool` `Unit` `Bytes` `Time` `File` `EffectId` |
 | [型引数を取る型](../stdlib/types.md#generics) | `List` `Map` `Set` `Option` `Result` `Tuple` |
-| [ランタイムが値を作る型](../stdlib/types.md#domain) | `Route` `PanicInfo` `RouteErrorInfo` `HttpError` `HttpStatus` `HttpBody` `Decoder` `IndexRange` `Duration` `FormValue` |
+| [ランタイムが値を作る型](../stdlib/types.md#domain) | `Route` `PanicInfo` `RouteErrorInfo` `HttpError` `HttpResponse` `HttpStatus` `HttpBody` `Decoder` `IndexRange` `Duration` `FormValue` |
 
 [標準ライブラリのほかの型](../stdlib/types.md#domain)（`Email` `Url` `Uuid` `FormData`）と同じ名前の型は、定義できます。プログラムの定義が優先します。

@@ -118,7 +118,7 @@ effect load cap=http.get in=Unit out=Result(Text, Text)
             map-request={url: "/api/note", decode: Decoder.Text}
 ```
 
-**直し方**: `out=Result(Text, HttpError)` と書きます。[`HttpError`](../http/requests.md#http-error) には `status`、`message`、`body` があります。
+**直し方**: `out=Result(Text, HttpError)` と書きます。[`HttpError`](../http/requests.md#http-error) には `status`、`message`、`body`、`headers` があります。
 
 ## E0308 `not-a-storage-write` {#e0308}
 
@@ -203,6 +203,21 @@ effect load cap=http.get in=Unit out=Result(User, HttpError)
 **直し方**: リクエストに `decode: Decoder.Json(User)` を追加します。`kumiki fix app.kumiki W0236` でも追加できます。`map-request` の無い `effect` は `emit` の値がリクエストなので、`in=` に `decode: Decoder` を加え、`emit` する値に `Decoder` を書きます。
 
 応答の型が `Bytes` なら、`Decoder.Bytes` を使います。`{photo: Bytes}` のように `Bytes` を含む型は、JSON に `Bytes` が無いので、どの `Decoder` でも読めません。`Text` など、JSON にある型を `out=` に書きます。
+
+## W0241 `capital-in-header-name` {#w0241}
+
+[応答のヘッダー](../http/requests.md#response)を、大文字を含む名前で探しています。名前はすべて小文字なので、何も見つかりません。
+
+```kumiki invalid W0241
+slot wait : Text = ""
+
+effect load cap=http.get in=Unit out=Result(Text, HttpError)
+            map-request={url: "/api/note", decode: Decoder.Text}
+
+reducer refused on=load.err($e, _) do= wait := $e.headers.get-or("Retry-After", "")
+```
+
+**直し方**: `"retry-after"` のように、名前を小文字で書きます。`kumiki fix app.kumiki W0241` でも直せます。
 
 ## W0230 `capability-without-provider` {#w0230}
 
