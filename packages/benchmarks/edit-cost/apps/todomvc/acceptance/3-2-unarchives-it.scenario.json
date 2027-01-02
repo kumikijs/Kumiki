@@ -1,0 +1,60 @@
+{
+  "effects": {
+    "loadTodos": [
+      {
+        "outcome": "ok",
+        "value": {
+          "_tag": "None"
+        }
+      }
+    ]
+  },
+  "defaultEffect": {
+    "outcome": "ok",
+    "value": {
+      "_tag": "None"
+    }
+  },
+  "steps": [
+    {
+      "do": {
+        "fill": "input[type='text']",
+        "value": "walk dog"
+      }
+    },
+    {
+      "do": {
+        "clickText": "Add"
+      }
+    },
+    {
+      "do": {
+        "clickText": "Archive"
+      }
+    },
+    {
+      "do": {
+        "clickText": "Archived"
+      }
+    },
+    {
+      "label": "it leaves Archived",
+      "do": {
+        "clickText": "Unarchive"
+      },
+      "expect": {
+        "domIncludes": ["1 items left"],
+        "domExcludes": ["walk dog"]
+      }
+    },
+    {
+      "label": "and is back in All",
+      "do": {
+        "clickText": "All"
+      },
+      "expect": {
+        "domIncludes": ["walk dog"]
+      }
+    }
+  ]
+}

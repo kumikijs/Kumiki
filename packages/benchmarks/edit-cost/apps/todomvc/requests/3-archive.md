@@ -1,0 +1,1 @@
+Let a todo be archived. Each row gets a button `Archive`, which reads `Unarchive` once the todo is archived and puts it back. There is a fourth filter, `Archived`, which lists the archived todos; `All`, `Active` and `Done` leave them out, and they do not count as items left.

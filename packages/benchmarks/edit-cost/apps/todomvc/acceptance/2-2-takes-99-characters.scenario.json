@@ -1,0 +1,42 @@
+{
+  "effects": {
+    "loadTodos": [
+      {
+        "outcome": "ok",
+        "value": {
+          "_tag": "None"
+        }
+      }
+    ]
+  },
+  "defaultEffect": {
+    "outcome": "ok",
+    "value": {
+      "_tag": "None"
+    }
+  },
+  "steps": [
+    {
+      "label": "no message below the limit",
+      "do": {
+        "fill": "input[type='text']",
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expect": {
+        "domExcludes": ["Must be less than"]
+      }
+    },
+    {
+      "label": "and it is added",
+      "do": {
+        "clickText": "Add"
+      },
+      "expect": {
+        "domIncludes": [
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "1 items left"
+        ]
+      }
+    }
+  ]
+}

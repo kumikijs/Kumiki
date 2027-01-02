@@ -1,0 +1,1 @@
+Give every todo a priority, a whole number. A new todo gets priority 1. Each row shows it in front of the text, as `[P1] buy milk`. The list is sorted by priority, lowest number first, and within one priority the newest todo comes first, as today.

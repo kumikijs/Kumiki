@@ -1,0 +1,40 @@
+{
+  "effects": {
+    "loadTodos": [
+      {
+        "outcome": "ok",
+        "value": {
+          "_tag": "None"
+        }
+      }
+    ]
+  },
+  "defaultEffect": {
+    "outcome": "ok",
+    "value": {
+      "_tag": "None"
+    }
+  },
+  "steps": [
+    {
+      "do": {
+        "fill": "input[type='text']",
+        "value": "walk dog"
+      }
+    },
+    {
+      "do": {
+        "clickText": "Add"
+      }
+    },
+    {
+      "label": "a checked todo is not left",
+      "do": {
+        "click": "input[type='checkbox']"
+      },
+      "expect": {
+        "domIncludes": ["walk dog", "0 items left"]
+      }
+    }
+  ]
+}

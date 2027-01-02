@@ -1,0 +1,57 @@
+{
+  "effects": {
+    "loadTodos": [
+      {
+        "outcome": "ok",
+        "value": {
+          "_tag": "None"
+        }
+      }
+    ]
+  },
+  "defaultEffect": {
+    "outcome": "ok",
+    "value": {
+      "_tag": "None"
+    }
+  },
+  "steps": [
+    {
+      "do": {
+        "fill": "input[type='text']",
+        "value": "walk dog"
+      }
+    },
+    {
+      "do": {
+        "clickText": "Add"
+      }
+    },
+    {
+      "do": {
+        "fill": "input[type='text']",
+        "value": "buy milk"
+      }
+    },
+    {
+      "do": {
+        "clickText": "Add"
+      }
+    },
+    {
+      "do": {
+        "click": "input[type='checkbox']"
+      }
+    },
+    {
+      "label": "only the done todo goes",
+      "do": {
+        "clickText": "Clear completed"
+      },
+      "expect": {
+        "domIncludes": ["walk dog"],
+        "domExcludes": ["buy milk"]
+      }
+    }
+  ]
+}

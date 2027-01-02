@@ -1,0 +1,47 @@
+{
+  "effects": {
+    "loadTodos": [
+      {
+        "outcome": "ok",
+        "value": {
+          "_tag": "None"
+        }
+      }
+    ]
+  },
+  "defaultEffect": {
+    "outcome": "ok",
+    "value": {
+      "_tag": "None"
+    }
+  },
+  "steps": [
+    {
+      "label": "the app starts light",
+      "expect": {
+        "domIncludes": ["Dark theme"],
+        "domExcludes": ["Light theme"]
+      }
+    },
+    {
+      "label": "the button turns the dark theme on",
+      "do": {
+        "clickText": "Dark theme"
+      },
+      "expect": {
+        "domIncludes": ["Light theme"],
+        "domExcludes": ["Dark theme"]
+      }
+    },
+    {
+      "label": "and the light one back on",
+      "do": {
+        "clickText": "Light theme"
+      },
+      "expect": {
+        "domIncludes": ["Dark theme"],
+        "domExcludes": ["Light theme"]
+      }
+    }
+  ]
+}

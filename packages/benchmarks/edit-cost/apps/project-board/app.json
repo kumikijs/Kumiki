@@ -1,0 +1,10 @@
+{
+  "title": "a project management app",
+  "kumiki": "../../../learning-cost/v6-change-request/base.kumiki",
+  "acceptance": "../../../learning-cost/v6-change-request/acceptance",
+  "requests": [
+    { "file": "1-blocked.md", "criteria": ["26-", "27-", "28-"] },
+    { "file": "2-undo-delete.md", "criteria": ["29-", "30-"] },
+    { "file": "3-hide-archived.md", "criteria": ["31-", "32-"] }
+  ]
+}
